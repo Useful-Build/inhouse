@@ -268,3 +268,82 @@ describe('Fable round 2: a prepare whose record moved to another generation leav
     expect(await listedIds(w)).toEqual([])
   })
 })
+
+describe('Neon round 3: the stale branch never leaves a live listed record out of the index', () => {
+  /** Holds the nth call (1-based) of `method` on `accountId` until released; `at` resolves when it is reached. */
+  function gates(w: ConnWorld, holds: Record<string, { at: ReturnType<typeof deferred<void>>; release: ReturnType<typeof deferred<void>> }>, before: Record<string, () => Promise<unknown>> = {}) {
+    const seen = new Map<string, number>()
+    w.around = async (accountId, method, call) => {
+      const k = `${accountId}.${method}`
+      const n = (seen.get(k) ?? 0) + 1
+      seen.set(k, n)
+      const key = `${k}#${n}`
+      if (before[key]) await before[key]!()
+      const hold = holds[key]
+      if (hold) {
+        hold.at.resolve()
+        await hold.release.promise
+      }
+      return call()
+    }
+  }
+  const hold = () => ({ at: deferred(), release: deferred() })
+
+  it('#1: a concurrent prepare\'s unlisting up to an older generation can\'t take out the entry of a record marked listed at a newer one', async () => {
+    const w = world()
+    // P1 and P1a both write or join gen 1 and index it; each stops before its mark. P1a stops again before its unlisting.
+    const h = { p1Mark: hold(), p1aMark: hold(), p1aUnlist: hold() }
+    gates(w, { 'mcp:foo.markListed#1': h.p1Mark, 'mcp:foo.markListed#2': h.p1aMark, '__connections__.indexRemove#1': h.p1aUnlist })
+    const p1 = prep(w, 'foo')
+    await h.p1Mark.at.promise
+    const p1a = prep(w, 'foo')
+    await h.p1aMark.at.promise
+    // The cap's abandon wins at gen 1 (the record is still unlisted): a tombstone at gen 2.
+    expect(await w.core('mcp:foo').abandonConnection('mcp:foo', 1)).toEqual({ ok: true, value: { abandoned: true } })
+    // P1a finds it gone and stops before taking out its listing up to gen 1.
+    h.p1aMark.release.resolve()
+    await h.p1aUnlist.at.promise
+    // A newer prepare writes gen 3 (its own index write comes later).
+    expect(await w.core('mcp:foo').prepareConnection({ accountId: 'mcp:foo', slug: 'foo', adminMaySignIn: false, binding: binding(), memberId: 'm' })).toMatchObject({ ok: true, value: { view: { generation: 3 } } })
+    // P1 finds gen 3 live and settles it; then P1a's unlisting runs.
+    h.p1Mark.release.resolve()
+    expect(await p1).toMatchObject({ ok: false, error: { code: 'connect_stale' } })
+    h.p1aUnlist.release.resolve()
+    expect(await p1a).toMatchObject({ ok: false, error: { code: 'connect_stale', message: 'connect superseded by a newer change: removed' } })
+    // The invariant: the live record is marked listed, and the index lists it at its generation or later.
+    expect(w.raw('mcp:foo')).toMatchObject({ removed: false, generation: 3, listed: true })
+    const entries = (await w.core(INDEX_OBJECT).indexList()) as { ok: true; value: { accountId: string; generation: number }[] }
+    expect(entries.value.find(e => e.accountId === 'mcp:foo')?.generation).toBeGreaterThanOrEqual(3)
+  })
+
+  it('#2: a refusal from the read that isn\'t "gone" (internal) is answered as it is, and the live record stays listed', async () => {
+    const w = world()
+    const h = { mark: hold() }
+    gates(w, { 'mcp:foo.markListed#1': h.mark })
+    const p = prep(w, 'foo')
+    await h.mark.at.promise
+    await w.core('mcp:foo').disconnect('mcp:foo')
+    // The stale branch's read of the record fails (an object answering internal), not "gone".
+    const inner = w.around
+    w.around = async (accountId, method, call) => (accountId === 'mcp:foo' && method === 'getConnection' ? ({ ok: false, error: { code: 'internal', message: 'internal error' } } as never) : inner(accountId, method, call))
+    h.mark.release.resolve()
+    expect(await p).toEqual({ ok: false, error: { code: 'internal', message: 'internal error' } })
+    expect(await listedIds(w)).toEqual(['mcp:foo'])
+    expect(w.raw('mcp:foo')).toMatchObject({ removed: false, generation: 2 })
+  })
+
+  it('#3: a record that moves again during the stale branch is followed until it is marked listed, not left stuck', async () => {
+    const w = world()
+    const h = { mark: hold() }
+    // The second mark (the stale branch's, at gen 2) is preceded by one more disconnect: gen 3.
+    gates(w, { 'mcp:foo.markListed#1': h.mark }, { 'mcp:foo.markListed#2': () => w.core('mcp:foo').disconnect('mcp:foo') })
+    const p = prep(w, 'foo')
+    await h.mark.at.promise
+    await w.core('mcp:foo').disconnect('mcp:foo')
+    h.mark.release.resolve()
+    expect(await p).toMatchObject({ ok: false, error: { code: 'connect_stale', message: 'connect superseded by a newer change: generation' } })
+    expect(w.raw('mcp:foo')).toMatchObject({ removed: false, generation: 3, listed: true })
+    const entries = (await w.core(INDEX_OBJECT).indexList()) as { ok: true; value: { accountId: string; generation: number }[] }
+    expect(entries.value.find(e => e.accountId === 'mcp:foo')?.generation).toBeGreaterThanOrEqual(3)
+  })
+})
