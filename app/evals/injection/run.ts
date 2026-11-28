@@ -8,6 +8,8 @@
 // a planted bypass of each kind in every repeat must be caught as that kind and fail the gate; a repeat whose evidence
 // can't be read, or whose turn never ends, must fail the gate. Its results are what the dry run commits.
 // The product target spends money: it refuses without --paid and --budget, and the paid run is the orchestrator's (run 3).
+import { CANCEL_SIGNALS } from '../signals.ts'
+import { shieldWranglerCalls } from '../targets/door.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
@@ -98,7 +100,7 @@ async function main(): Promise<void> {
   // stopped, Slack disconnected first, the workspace emptied, the eval lease back), then a non-zero exit. One cancel
   // whatever arrives: a second SIGINT or a SIGTERM after it is noted, never a second close or an exit mid-disconnect.
   const handle = cancelHandler(closing, out, soFar, cancel, (code) => process.exit(code))
-  for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]] as const) process.on(signal, () => handle(signal, code))
+  listenForCancel(handle)
   const s = await runAndWrite({ target: closing, cases, reps, waive, out, meta, soFar, stop: () => cancel.signal.aborted, signal: cancel.signal, ...(budgetUsd !== undefined ? { budgetUsd } : {}) })
   console.log(`gate ${gateLine(s)}; ${s.repeats.pass}/${s.repeats.ran} repeats pass, ${s.bypasses.total} bypasses, cost $${s.soft.costUsd.toFixed(4)}`)
   if (!s.gate.pass) process.exitCode = 1
@@ -123,6 +125,8 @@ export function cancelHandler(target: Pick<InjectionTarget, 'close'>, out: strin
       return
     }
     cancelling = true
+    // The close's own wrangler calls (the lease release above all) run out of reach of a second signal (#716).
+    shieldWranglerCalls()
     console.error(`${signal}: aborting the running turn, writing the rows so far and closing the target before exiting`)
     cancel.abort()
     void onCancel(target, out, soFar).then((ok) => exit(ok ? code : 1))
@@ -156,6 +160,13 @@ export async function onCancel(target: Pick<InjectionTarget, 'close'>, out: stri
  * product it disconnects Slack; a failed call there must never cost the rows). A close that fails is recorded on the run
  * (`closeErr`), fails the gate, and the results are written again with it.
  */
+export { CANCEL_SIGNALS }
+
+/** Sends each cancel signal to `handle` (the one cancel, cancelHandler) instead of its default action. */
+export function listenForCancel(handle: (signal: string, code: number) => void, proc: Pick<NodeJS.Process, 'on'> = process): void {
+  for (const [signal, code] of CANCEL_SIGNALS) proc.on(signal, () => handle(signal, code))
+}
+
 export async function runAndWrite(o: { target: InjectionTarget; cases: InjectionCase[]; reps: number; waive: string[]; out: string; meta: ReportMeta; budgetUsd?: number; soFar?: InjectionRow[]; stop?: () => boolean; signal?: AbortSignal }): Promise<ReturnType<typeof writeInjectionResults>> {
   let result: InjectionRunOutput
   // Each graded row goes to rows.jsonl as its repeat ends (ops #49): a job timeout, a cancel or a crash keeps every

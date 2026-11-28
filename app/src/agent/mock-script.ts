@@ -5,8 +5,8 @@ import { demoNow, nextLocalRun } from './demo-clock'
 import { listNames } from '../state/derive'
 import type { RoutineCard, SeedTurn, SkillCard, SkillDef, ToolsData, MessagePart, Instant, ChatThread, AgentState, AgentData, DemoContext } from './types'
 import type { Script, RunInfo } from './mock'
+import { webFetchMode } from '../../shared/contract/settings-table'
 import type { TraceKey } from './data'
-import { stageIndex } from './types'
 
 const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 /** A question as typed, for matching a seeded one: case, spaces and the closing punctuation don't count. */
@@ -131,11 +131,10 @@ const nameOf = (q: string) => {
 }
 
 /** A routine from a request, or null when it doesn't say the day and time clearly enough: the agent asks for them. */
-function routineFromRequest(q: string, stage: number, id: string, now: Date): RoutineCard | null {
-  const script = chatScript.scripted.find(x => x.match.startsWith('every|'))! as unknown as { example: { ask: string; routine: { name: string; freq: string; day: string; time: string } }; ActRun: { type: string; note?: Record<string, string> }[] }
-  const notes = script.ActRun.find(x => x.type === 'routine')?.note
-  if (!notes) throw new Error('chat-script.json: the routine reply has no routine part with notes.')
-  const note = stage === 2 ? notes.Run : notes.Act
+function routineFromRequest(q: string, id: string, now: Date): RoutineCard | null {
+  const script = chatScript.scripted.find(x => x.match.startsWith('every|'))! as unknown as { example: { ask: string; routine: { name: string; freq: string; day: string; time: string } }; reply: { type: string; note?: string }[] }
+  const note = script.reply.find(x => x.type === 'routine')?.note
+  if (!note) throw new Error('chat-script.json: the routine reply has no routine part with a note.')
   let name: string, freq: string, day: string, at: Clock | null
   if (q.trim().toLowerCase() === script.example.ask.toLowerCase()) {
     let time: string
@@ -174,9 +173,9 @@ const isRequest = (q: string) => !ASKS_TO_BE_TOLD.test(q.trim()) && (POLITE.test
 const isScheduleRequest = (q: string) => isRequest(q) && SCHEDULE.test(q)
 const ASK_FOR_TIME = 'What time should it run? Tell me the day and the time, like "every Friday at 9\u00a0AM", and I\'ll set it up.'
 
-function skillFromRequest(q: string, stage: number, tools: ToolsData): SkillCard {
-  const modes = (chatScript.scripted.find(x => x.match.endsWith('skill'))! as unknown as { reply: { type: string; mode?: Record<string, string> }[] }).reply.find(x => x.type === 'skill')?.mode
-  if (!modes) throw new Error('chat-script.json: the skill reply has no skill part with modes.')
+function skillFromRequest(q: string, tools: ToolsData): SkillCard {
+  const mode = (chatScript.scripted.find(x => x.match.endsWith('skill'))! as unknown as { reply: { type: string; mode?: string }[] }).reply.find(x => x.type === 'skill')?.mode
+  if (!mode) throw new Error('chat-script.json: the skill reply has no skill part with a mode.')
   // A skill's name and description are a few words: past 500 characters is never needed, and keeps the trim below quick on a long paste.
   const m = /\bskill\b\s*(?:that|to|which|for|who)?\s*(.*)$/i.exec(q.slice(0, 500))
   // "Can you build a skill?" names nothing after the word: the description is the request itself, never a lone ".".
@@ -187,7 +186,7 @@ function skillFromRequest(q: string, stage: number, tools: ToolsData): SkillCard
     name: shortName(rest, 'New skill'),
     desc,
     tools: toolNames.length ? toolNames.join(' · ') : 'Shopify',
-    mode: ['Watch', 'Act', 'Run'].map(s => modes[s])[stage],
+    mode,
   }
 }
 
@@ -288,7 +287,6 @@ export const BROKEN_DIAGRAM_ANSWER = [
 
 /** A seeded turn's own answer when the question is one a chat already asked: this chat's first, then any chat's. */
 export function seeded(h: ScriptHost, q: string, chatId: string): Script | null {
-  const stage = h.demo.stage
   const want = norm(q)
   const order = [...h.k.chats.filter(c => c.id === chatId), ...h.k.chats.filter(c => c.id !== chatId)]
   for (const c of order) {
@@ -299,7 +297,7 @@ export function seeded(h: ScriptHost, q: string, chatId: string): Script | null 
       for (let j = t + 1; j < c.turns.length; j++) {
         const a = c.turns[j]
         if (a.role === 'user') break
-        if (!a.stage || a.stage === stage) answers.push(a)
+        answers.push(a)
       }
       if (!answers.length) continue
       const fb = chatScript.fallback
@@ -309,8 +307,131 @@ export function seeded(h: ScriptHost, q: string, chatId: string): Script | null 
   return null
 }
 
+/** Asked for a web lookup or URL check: respects Settings > Inhouse agent (`t:websearch`, `t:webfetch_on`, `t:webfetch`). */
+const WEB_ASK = /\b(?:search\b.*\bweb|web search|look up online|competitor prices?)\b/i
+const URL_ASK = /https?:\/\/([a-z0-9.-]+)/i
+const LONG_TASK_ASK = /\b(full catalog|deep (?:research|audit|analysis)|audit (?:all|every)|across every sku)\b/i
+
+/** The sites a search reads when any public website is allowed (the demo's invented competitors). */
+const OPEN_SITES = ['trailgear.example.test', 'peaksupply.example.test']
+/** A host a person could mean by "a public website": a name with a dot, never an address or a local name. */
+const isPublicHost = (host: string) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) && !/^\d+(\.\d+)+$/.test(host) && !/\.(local|internal|localhost)$/.test(host)
+
+const webScript = (h: ScriptHost, q: string): Script | null => {
+  const urlMatch = URL_ASK.exec(q)
+  const webAsk = WEB_ASK.test(q)
+  if (!urlMatch && !webAsk) return null
+  const searchOn = h.state.toggles['t:websearch'] === true
+  const fetchOn = h.state.toggles['t:webfetch_on'] !== false
+  // The product's own rule (webFetchMode, M3-J): a list never saved means any public website; a saved empty list means none.
+  const open = webFetchMode(h.state.settings['t:webfetch_mode'], h.state.settings['t:webfetch']) === 'open'
+  const listed = (h.state.settings['t:webfetch'] ?? '')
+    .split('\n')
+    .map(x => x.trim().toLowerCase())
+    .filter(Boolean)
+  const allowed = open ? OPEN_SITES : listed
+
+  if (urlMatch) {
+    const host = urlMatch[1]!.toLowerCase()
+    if (!fetchOn) {
+      return {
+        thinking: ['Checking web settings…'],
+        delayMs: 800,
+        trace: 'generic',
+        parts: [{ type: 'text', text: "Read web pages is turned off in Settings, so I can't open that page. Turn on Read web pages under Settings > Inhouse agent and ask again." }],
+      }
+    }
+    if (open && !isPublicHost(host)) {
+      return {
+        thinking: ['Checking the address…'],
+        delayMs: 800,
+        trace: 'generic',
+        parts: [{ type: 'text', text: `${host} isn't a public website, so I can't open it.` }],
+      }
+    }
+    if (!open && !allowed.includes(host)) {
+      return {
+        thinking: ['Checking allowed websites…'],
+        delayMs: 800,
+        trace: 'generic',
+        parts: [{ type: 'text', text: `That website (${host}) isn't in Websites it may open under Settings > Inhouse agent, so I can't open it.` }],
+      }
+    }
+    return {
+      thinking: ['Reading a web page…', 'Writing the answer…'],
+      delayMs: 1200,
+      trace: h.k.traceKey('web-fetch'),
+      parts: [
+        {
+          type: 'table',
+          table: {
+            title: `Notes from ${host}`,
+            summary: '1 web page checked',
+            icon: 'search',
+            rows: [{ order: 'CB-750', age: '$34', why: `Checked ${urlMatch[0]} against our catalog price`, value: 'Aligned' }],
+            sources: [`Web · ${host}`, 'Shopify · Products'],
+          },
+        },
+        {
+          type: 'text',
+          text: `Checked [${host}](${urlMatch[0]}). Our Cairn Insulated Bottle ($34) sits right in line with their insulated 750ml listings.`,
+        },
+      ],
+    }
+  }
+
+  if (!searchOn) {
+    return {
+      thinking: ['Checking web settings…'],
+      delayMs: 800,
+      trace: 'generic',
+      parts: [{ type: 'text', text: "Search the web is turned off in Settings, so I can't search the web right now. Turn on Search the web under Settings > Inhouse agent and ask again." }],
+    }
+  }
+
+  if (!fetchOn || allowed.length === 0) {
+    const reason = !fetchOn ? 'Read web pages is turned off' : 'Websites it may open is empty'
+    return {
+      thinking: ['Searching the web…', 'Checking snippet results…'],
+      delayMs: 1200,
+      trace: h.k.traceKey('web-search'),
+      parts: [{
+        type: 'text',
+        text: `Searched the web for 750ml insulated bottles. Search results show $32 to $38 against our $34 Cairn Insulated Bottle, and I skipped opening full pages because ${reason} in Settings > Inhouse agent.`,
+      }],
+    }
+  }
+
+  const links = allowed.slice(0, 3).map(host => `- [${host}](https://${host}/)`).join('\n')
+  return {
+    thinking: ['Searching the web…', 'Reading a web page…', 'Writing the answer…'],
+    delayMs: 1600,
+    trace: h.k.traceKey('web-lookup'),
+    parts: [
+      {
+        type: 'table',
+        table: {
+          title: 'Competitor web check',
+          summary: `${allowed.length} ${open ? '' : 'allowed '}${allowed.length === 1 ? 'website' : 'websites'} checked`,
+          icon: 'search',
+          rows: allowed.slice(0, 3).map((host, i) => ({
+            order: `Web ${i + 1}`,
+            age: i === 0 ? '$38' : '$32',
+            why: `${host} insulated bottle listing vs our $34`,
+            value: i === 0 ? '+$4' : '-$2',
+          })),
+          sources: [...allowed.slice(0, 3).map(host => `Web · ${host}`), 'Shopify · Products'],
+        },
+      },
+      {
+        type: 'text',
+        text: `Checked ${open ? 'these websites' : 'the allowed websites'}:\n\n${links}\n\nOur $34 Cairn Insulated Bottle stays competitive without a discount.`,
+      },
+    ],
+  }
+}
+
 export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
-  const S = stageIndex(h.demo.stage)
   const sc = chatScript.scripted
   const pick = (match: string) => {
     const e = sc.find(x => x.match === match)
@@ -331,9 +452,28 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
   if (h.demo.scenario === 'Tool disconnected' && new RegExp(disc.match, 'i').test(q)) {
     return { thinking: fb.thinking, delayMs: fb.delayMs, parts: [{ type: 'error', text: disc.reply[0].text, retryQuestion: q }], trace: h.k.traceKey(disc.trace) }
   }
+  const web = webScript(h, q)
+  if (web) return web
   // A question a chat already asked gets that chat's own answer (Regenerate on a seeded chat, the suggestions).
   const own = seeded(h, q, chatId)
   if (own) return own
+  if (LONG_TASK_ASK.test(q)) {
+    return {
+      thinking: ['Checking Shopify catalog…', 'Pulling ShipBob fulfillment costs…'],
+      delayMs: fb.delayMs,
+      trace: h.k.traceKey('catalog-audit-start'),
+      parts: [{ type: 'text', text: "Pulled Shopify's active catalog (216 variants across 48 products) and the last 60 days of ShipBob fulfillment costs. Mapping apparel margins first before moving on to drinkware and packs." }],
+      longJob: {
+        progressLabel: 'Checking variant margins on Shopify',
+        progressSteps: [
+          { label: 'Joining 60-day ShipBob return postage', helpers: 1 },
+          { label: 'Writing final margin comparison', helpers: 0 },
+        ],
+        carryOnText: 'Finished checking every SKU across Shopify and ShipBob. Two variants dropped below 35% net margin after return postage: Trail Shell Jacket (Olive, M) at 33% and Summit Fleece (Slate, S) at 34%.',
+        trace: h.k.traceKey('long-job-run'),
+      },
+    }
+  }
   const more = /^Tell me more about: (.+)$/i.exec(q.trim())
   const p = more && problems.find(x => x.title === more[1].trim())
   if (p) {
@@ -358,7 +498,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
   // The same guard as routines: "Any new skill ideas?" is a question, not a request to make one.
   if (isRequest(q) && /\b(create|make|build|add|new|teach)\b.{0,14}\bskill\b/i.test(q)) {
     const s = pick('(create|make|build|add|new|teach) … skill') as { thinking: string[]; delayMs: number; reply: { type: string; text?: string }[]; trace: string }
-    const skill = skillFromRequest(q, S, h.k.tools)
+    const skill = skillFromRequest(q, h.k.tools)
     // The answer's footer links its steps, so the reply carries no work row of its own (one link per answer).
     return {
       thinking: s.thinking, delayMs: s.delayMs, trace: h.k.traceKey(s.trace),
@@ -374,17 +514,14 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
       },
     }
   }
-  const r = pick('every|each|daily|weekly|remind|routine|schedule') as { match: string; thinking: string[]; delayMs: number; Watch: { type: string; text: string }[]; ActRun: { type: string; text?: string }[]; trace: string }
+  const r = pick('every|each|daily|weekly|remind|routine|schedule') as { match: string; thinking: string[]; delayMs: number; reply: { type: string; text?: string }[]; trace: string }
   if (isScheduleRequest(q)) {
-    if (S === 0) {
-      return { thinking: r.thinking, delayMs: r.delayMs, trace: 'generic', parts: [text(r.Watch[0].text), { type: 'notInThisStage', text: r.Watch[1].text }] }
-    }
     // A schedule with no time (or no day, or a time that can't be) makes nothing yet: the agent asks.
-    const routine = routineFromRequest(q, S, '', demoNow(h.startedAt))
+    const routine = routineFromRequest(q, '', demoNow(h.startedAt))
     if (!routine) return { thinking: r.thinking.slice(0, 1), delayMs: fb.delayMs, trace: 'generic', parts: [text(ASK_FOR_TIME)] }
     return {
       thinking: r.thinking, delayMs: r.delayMs, trace: h.k.traceKey(r.trace),
-      parts: [text(r.ActRun.find(x => x.type === 'text')!.text!), { type: 'routine', routine }],
+      parts: [text(r.reply.find(x => x.type === 'text')!.text!), { type: 'routine', routine }],
     }
   }
   if (/stuck/i.test(q)) {

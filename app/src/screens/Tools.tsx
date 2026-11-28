@@ -36,11 +36,12 @@ const CARD = 'rounded-2xl border border-border bg-card'
 /**
  * Who may change a tool here. The Inhouse team alone connects, pauses and disconnects (the server refuses every other role,
  * and `me().can.editTechnical` is its row's answer); an Admin sees the page with no controls and a line saying so; a Member
- * reads it. The demo shows the controls to everyone, as its sample Admin may do everything.
+ * reads it. The demo follows `me().can` too: its sample Admin may do everything, so it has the controls, and its "View as" Member
+ * has none, as in the product.
  */
 function useToolControls() {
   const me = useSyncExternalStore(agent.subscribe, agent.me)
-  const manage = demo !== null || !!me?.can.editTechnical
+  const manage = !!me?.can.editTechnical
   // The Admin's line: a person who edits the brand's settings but not the technical ones (`can`, never the role's name).
   return { manage, adminLine: !manage && !!me?.can.editBrandSettings }
 }
@@ -261,7 +262,6 @@ function ToolsFailed() {
 function ChannelPage({ channel: c }: { channel: ToolChannel }) {
   const ctx = useCtx()
   const go = useUi(s => s.go)
-  const openSettings = useUi(s => s.openSettings)
   const locked = stageLocked(ctx, c.need)
   const status = locked ? `Included from ${STAGE_TAGS[c.need]}` : `Connected · ${fmtDay(c.since, display())}`
   // Before Act the channel isn't live, so only the website shows.
@@ -276,13 +276,7 @@ function ChannelPage({ channel: c }: { channel: ToolChannel }) {
       </Button>
       <PageHeader className="mt-4" title={c.name} description={c.desc}
         leading={<LogoTile k={c.key} size="xl" className={cn('shadow-card', locked && 'grayscale')} />}
-        tag={<Badge variant="status" size="md">{status}</Badge>}
-        // Notification settings is a page only the demo has (settings/menu.ts).
-        actions={!locked && demo !== null && (
-          <Button variant="outline" size="lg" onClick={() => openSettings('you-notif')}>
-            <Icon name="notifications" size={17} />Notification settings
-          </Button>
-        )} />
+        tag={<Badge variant="status" size="md">{status}</Badge>} />
       <SectionHeader title="Details" className={LABEL} />
       <DetailList variant="relaxed" items={info} className={`${CARD} px-5 py-2.5 text-base`} />
     </Page>

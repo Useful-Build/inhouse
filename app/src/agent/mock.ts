@@ -6,15 +6,15 @@ import {
   problems, routines, scenarios, seedRoutine, seedTable, skillSuggestions, skillSuggestionsTitle, skills, traceDisconnectedVariant,
   traces, tools as sampleTools, usage, usageAtCap, usageHistory,
 } from './data'
-import { loadSkillBodies, routineIdOf, sampleAt, sampleRuns } from './data'
+import { draftTimes, loadSkillBodies, routineIdOf, sampleAt, sampleRuns } from './data'
 import type { ProblemSeed, TraceKey } from './data'
 import type {
   CreateChatInput, ApprovalRule, AuditLine, MemberRecord, MemberRole, Me, ResourceKey, ResourceStatus,
   AgentClient, AgentData, AgentErrorCode, AgentNotice, AgentNotification, AgentState, ApproveResult, ActiveRun, ChatList, ChatPage, ChatSendInput, ChatSummary, ChatThread, LinkState, RunFrame, SendTurnResult, StoredMessage, ClockTime, DemoContext,
   Instant, LibraryFile, MessagePart, NoticePage, RoutineCard, RoutineDef, RoutineRun, Scenario, SeedTurn, SetAsideReason, SetAsideRecord,
-  SkillDef, Stage, StampRecord, TablePart, TeamRequest, ToolSetup, ToolsData, Trace, UsageData, MemoryLine, WaitingMemory,
+  Problem, SkillDef, StageIndex, StampRecord, TablePart, TeamRequest, ToolSetup, ToolsData, Trace, UsageData, MemoryLine, WaitingMemory,
 } from './types'
-import { AgentError, CHAT_TITLE_MAX, stageIndex } from './types'
+import { AgentError, CHAT_TITLE_MAX, STAGES } from './types'
 import type { BatchCovers } from './types'
 import type { ChatEngine, Host } from './mock-chat'
 import { shownClock, shownDateTimeIn, shownTimeOn } from './upgrade-times'
@@ -28,14 +28,16 @@ import type { RoutineHistoryRun, RoutineRunHistory } from '../../shared/contract
 import type { Can } from '../../shared/contract/me'
 import type { InviteInput } from '../../shared/contract/members'
 import type { AvailableChannels, NotifyChannelList, PutNotifyChannels } from '../../shared/contract/notify-slack'
-import type { ActionCard, ActionChoice, ActionFilter, ActionItemsPage } from '../../shared/contract/actions'
+import type { ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution } from '../../shared/contract/actions'
 import type { MockActions } from './mock-actions'
+import type { DemoNotify } from './mock-notify'
+import type { MockJobs } from './mock-jobs'
 import type { Permission } from '../../shared/contract/permissions'
-import type { CeilingList, CeilingRow } from '../../shared/contract/ceiling'
+import type { CeilingList, CeilingRow, UpdateCeilingInput } from '../../shared/contract/ceiling'
 import type { Question } from '../../shared/contract/questions'
-import type { Job } from '../../shared/contract/jobs'
+import type { Job, JobOutcome } from '../../shared/contract/jobs'
 import { MEMBER_ID_PATTERN, meetsRule, settingRow } from '../../shared/contract/settings-table'
-import { pendingIds, visibleProblems } from '../state/derive'
+import { PRODUCT_STAGE, hasDraft, pendingIds } from '../state/derive'
 
 /**
  * Test hook: a brand other than the sample one. `localStorage['inhouse.demo.data.v1']` is `{ "brandName"?: string, "channels"?: false }`:
@@ -99,10 +101,12 @@ const tools: ToolsData = { ...sampleTools, ...(override.channels === false ? { c
 const STORAGE_KEY = 'inhouse.demo.v2'
 /** Run id to what the run replayed and made, so a saved answer's steps open after a reload and Regenerate updates in place. */
 const RUNS_KEY = 'inhouse.demo.runs.v1'
+/** The demo's cards, permissions and answers (mock-actions.ts `snapshot`), kept across a reload; Reset demo clears it. */
+const ACTIONS_KEY = 'inhouse.demo.actions.v1'
 /** How many runs RUNS_KEY keeps, oldest dropped first. */
 const RUNS_KEPT = 200
-/** Unique per page load, so run ids never repeat across reloads. */
-const SESSION = Date.now().toString(36)
+/** Unique per page load, so run and job ids never repeat across reloads. */
+const SESSION = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6).padEnd(4, '0')}`
 const SAVE_FAILED = "Couldn't save. Your browser storage is full."
 const TOO_LATE = 'Too late to undo. It already went out.'
 const FINISHED = 'That answer has already finished.'
@@ -122,7 +126,7 @@ const initialState = (): AgentState => ({
 
 // ---------- the read-only snapshot ----------
 
-type RawTurn = { user?: string; stage?: string; agent?: Record<string, unknown>[]; trace?: string; model?: string }
+type RawTurn = { user?: string; agent?: Record<string, unknown>[]; trace?: string; model?: string }
 /** A seeded answer's recorded trace: every one has its own, so its footer and steps are its own. */
 const needTrace = (turn: RawTurn, where: string): string => {
   if (!turn.trace) throw new Error(`Sample data: an answer in ${where} has no trace.`)
@@ -140,7 +144,6 @@ const seedPart = (a: Record<string, unknown>): MessagePart => {
     case 'text': return { type: 'text', text: a.text as string }
     case 'table': return { type: 'table', table: seedTable }
     case 'workRow': return { type: 'workRow', text: a.text as string, at: sampleAt('a work row', a.at) }
-    case 'notInThisStage': return { type: 'notInThisStage', text: a.text as string }
     case 'approval': return { type: 'approval', problemId: a.problemId as string }
     case 'routine':
       // The routine this chat set up: it is on the Routines page under its own name (routines.json).
@@ -152,7 +155,7 @@ const seedPart = (a: Record<string, unknown>): MessagePart => {
 const seedThread: SeedTurn[] = (chatScript.seedThread.turns as RawTurn[]).map((turn): SeedTurn =>
   turn.user
     ? { role: 'user', text: turn.user }
-    : { role: 'agent', stage: turn.stage as Stage | undefined, trace: traceKey(needTrace(turn, 'the seed thread')), model: needModel(turn, 'the seed thread'), parts: (turn.agent ?? []).map(seedPart) })
+    : { role: 'agent', trace: traceKey(needTrace(turn, 'the seed thread')), model: needModel(turn, 'the seed thread'), parts: (turn.agent ?? []).map(seedPart) })
 
 /** The other chats: plain text, work rows, tables with the table's own data, and the demo's action cards. */
 const chatPart = (a: Record<string, unknown>): MessagePart => {
@@ -165,15 +168,14 @@ const chatPart = (a: Record<string, unknown>): MessagePart => {
     default: throw new Error(`Unknown chat part type: ${String(a.type)}`)
   }
 }
-const STAGES_OK = ['Watch', 'Act', 'Run']
-/** The chats, newest first by `at`; an agent turn with a `stage` shows only in that stage. Bad data stops the app. */
+/** The chats, newest first by `at`. Bad data stops the app: the demo has no stages (decision A13), so no turn names one. */
 function loadChats(): ChatThread[] {
   const out = chatList.chats.map((c): ChatThread => ({
     id: c.id, title: c.title, at: sampleAt(`the chat "${c.id}"`, c.at),
     turns: c.turns === 'seedThread' ? seedThread : (c.turns as RawTurn[]).map((turn): SeedTurn => {
       if (turn.user) return { role: 'user', text: turn.user }
-      if (turn.stage !== undefined && !STAGES_OK.includes(turn.stage)) throw new Error(`Sample data: chat "${c.id}" has a turn for an unknown stage "${turn.stage}".`)
-      return { role: 'agent', stage: turn.stage as Stage | undefined, trace: traceKey(needTrace(turn, `chat "${c.id}"`)), model: needModel(turn, `chat "${c.id}"`), parts: (turn.agent ?? []).map(chatPart) }
+      if ('stage' in turn) throw new Error(`Sample data: chat "${c.id}" has a turn for a stage; the demo has none.`)
+      return { role: 'agent', trace: traceKey(needTrace(turn, `chat "${c.id}"`)), model: needModel(turn, `chat "${c.id}"`), parts: (turn.agent ?? []).map(chatPart) }
     }),
   }))
   // All chats lists them in this order, so it must be newest first by a real time (never by the shown `at`).
@@ -184,15 +186,7 @@ function loadChats(): ChatThread[] {
 }
 const chats = loadChats()
 // Every trace a scripted answer names exists, checked at load rather than when someone happens to ask.
-for (const t of [...chatScript.scripted.map(x => x.trace), chatScript.fallback.trace, chatScript.firstDayTrace, chatScript.loadingTrace, 'generic', 'stuck', 'query', 'morning', 'draft']) traceKey(t)
-
-/** When each draft was made: the time on its file in the Library's Approvals place. Every problem needs one. */
-function draftTimes(): Record<string, Instant> {
-  const out: Record<string, Instant> = {}
-  for (const f of library.files) if (f.link?.to === 'approval') out[f.link.id] = f.at
-  for (const p of problems) if (!out[p.id]) throw new Error(`Sample data: no draft file with a time for problem "${p.id}".`)
-  return out
-}
+for (const t of [...chatScript.scripted.map(x => x.trace), chatScript.fallback.trace, chatScript.firstDayTrace, chatScript.loadingTrace, 'generic', 'stuck', 'query', 'morning', 'draft', 'web-fetch', 'web-search', 'web-lookup']) traceKey(t)
 
 /** The sample routines, each with its id, and the one the stuck orders chat set up. Ids must not repeat. */
 function routineDefs(): RoutineDef[] {
@@ -208,14 +202,21 @@ function routineDefs(): RoutineDef[] {
   return out
 }
 
-const DRAFT_TIMES = draftTimes()
+/** A Slack post: the product's `slack.channel.post` card, which goes to one listed channel and has no Edit. */
+const isSlackPost = (p: { draft: { kind?: string } }): boolean => p.draft.kind === 'Slack post'
+/** The channel a post goes to, by name ("ops-alerts"). */
+const channelOf = (p: { draft: { destination?: string } }): string => (p.draft.destination ?? '').replace(/^#/, '')
+/** A draft the product couldn't make, as the finding it is: its suggestion and no draft (the product's look card, server/today/problem.ts). */
+const asFinding = <T extends ProblemSeed>(p: T): T => ({ ...p, doneText: 'Nothing done yet', draft: { title: p.next.charAt(0).toUpperCase() + p.next.slice(1), lines: [], cta: 'Approve' } })
+/** A brand with no Slack (the data override) has no Slack post to approve: such a problem is a finding. */
+const withoutSlackPost = (p: ProblemSeed): ProblemSeed => (tools.channels.some(c => c.key === 'slack') || tools.connected.includes('slack') || !isSlackPost(p) ? p : asFinding(p))
 /** A problem's draft trace id: the recorded `draft` steps, titled for that problem (see `getTrace`). */
 const DRAFT_TRACE = 'draft:'
 /** Built once, so `read()` returns the same object every time. The data for the Normal scenario (and, with their changes below, the others). */
 const DATA: AgentData = {
   status: 'ready',
   meta,
-  problems: problems.map(p => ({ ...p, trace: `${DRAFT_TRACE}${p.id}`, draftedAt: DRAFT_TIMES[p.id] })),
+  problems: problems.map(p => ({ ...withoutSlackPost(p), trace: `${DRAFT_TRACE}${p.id}`, draftedAt: draftTimes[p.id] })),
   tools,
   routines: routineDefs(),
   skills,
@@ -315,7 +316,23 @@ const linkOf = (opens: string): AgentNotification['link'] => {
 }
 /** A notification's id from what it says, so changed content arrives unread. */
 const noticeId = (text: string) => 'n-' + text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48)
-type RawNotification = { text: string | Record<string, string>; who: string; at: string; unread: boolean; opens: string | Record<string, string> }
+/**
+ * A bell row in notifications.json: a plain one (`text`), or the drafts line (`drafts`, its count from Today). `approval`:
+ * an approval notice (the outbox's words, server/notices/templates.ts), shown only where the demo shows its actions (the
+ * Normal scenario); `waiting`: it says something waits on this person.
+ */
+type RawNotification = { text?: string; drafts?: string; who: string; at: string; unread: boolean; opens: string; icon?: string; waiting?: boolean; approval?: boolean; question?: boolean }
+
+/**
+ * The view the demo shows, as the product's (decision A13, option B): no stages, pinned to the Act view (`PRODUCT_STAGE`),
+ * so what the sample data offers by stage (a routine's `need`) reads as the product does.
+ */
+const DEMO_VIEW = STAGES.indexOf(PRODUCT_STAGE) as StageIndex
+
+/** A card a Pause sent back to waiting, for its bell notice. */
+type SentBack = { id: string; actionId: string; rev: number; atMs: number; page?: 'approvals' | 'today' }
+/** The outbox's notice title for an approval a Pause sent back (server/notices/templates.ts, the lapsed approval's). */
+const APPROVAL_SENT_BACK = 'Approval sent back'
 
 // ---------- saved state: keep only known shapes ----------
 
@@ -380,6 +397,11 @@ const recConv = <T,>(v: unknown, conv: (x: unknown) => T | null, onDrop: (key: s
 
 /** A support grant as saved: `live` and `rev` are worked out when it is read. */
 type StoredGrant = Omit<SupportGrant, 'live' | 'rev'>
+type EndedJobRecord = { outcome: JobOutcome; endedAt: Instant; cost: { minor: number; currency: string } }
+const JOB_OUTCOMES: readonly JobOutcome[] = ['done', 'budget', 'cancelled', 'failed']
+const isEndedJobRecord = (x: unknown): x is EndedJobRecord =>
+  isRec(x) && JOB_OUTCOMES.includes(x.outcome as JobOutcome) && isInstant(x.endedAt)
+  && isRec(x.cost) && typeof x.cost.minor === 'number' && Number.isFinite(x.cost.minor) && str(x.cost.currency)
 /**
  * The mock's stand-in for the Worker's tables, saved beside the state. Roles, photos, removals, invitations and the grant
  * moved out of `AgentState.settings` (`p:`, `photo:`, `d:support`): the contract no longer lets a setting hold them.
@@ -405,10 +427,13 @@ interface Server {
   skillsDeleted: Record<string, true>
   skillsChanged: Record<string, Instant>
 }
-/** The demo has no actions, permissions or questions (Stage 1 M2): an answer to one names nothing it has. */
-const NO_M2_RECORD = "That isn't there any more."
 /** What the mock says to someone without `approveMemory` (the server's matrix refuses routes 77 and 78 the same way). */
 const WAITING_REFUSED = 'Only admins and the Inhouse team can see what waits for an OK.'
+/** What the mock says to a Member who picks or saves Slack channels (the server's matrix refuses routes 74 and 75 the same way). */
+const NOTIFY_REFUSED = 'Only admins and the Inhouse team can change the channel list.'
+/** What the mock says to a "View as" Member for a write the server's matrix lets only an admin (or the Inhouse team) make. */
+const ADMIN_OR_TEAM_ONLY = 'Only admins and the Inhouse team can do this.'
+const ADMIN_ONLY = 'Only admins can do this.'
 const DECIDING_REFUSED = 'Only admins and the Inhouse team can decide on what waits for an OK.'
 /** A saved team line (hand-checked, so the mock doesn't carry zod's runtime; memory.ts holds the schema). */
 const isTeamLine = (l: unknown): l is MemoryLine =>
@@ -476,6 +501,8 @@ interface Loaded {
   started: boolean
   /** Whether the upgrade filled in a value from the clock now (a team request saved before C1 has no `at`). */
   filledFromNow: boolean
+  /** Seeded jobs ended by Pause, Delete or Cancel, saved beside the state so reload keeps them stopped without changing Server/read(). */
+  endedJobs: Record<string, EndedJobRecord>
 }
 
 /**
@@ -483,7 +510,7 @@ interface Loaded {
  * in one console warning; an entry that names a routine that no longer exists is dropped on purpose, without one.
  */
 const sanitize = (raw: unknown): Loaded => {
-  if (!isRec(raw)) { const startedAt = Date.now(); return { state: initialState(), server: defaultServer(startedAt), startedAt, started: false, filledFromNow: false } }
+  if (!isRec(raw)) { const startedAt = Date.now(); return { state: initialState(), server: defaultServer(startedAt), startedAt, started: false, filledFromNow: false, endedJobs: {} } }
   const started = typeof raw.demoStartedAt === 'number' && Number.isFinite(raw.demoStartedAt)
   const demoStartedAt = started ? raw.demoStartedAt as number : Date.now()
   const dropped: string[] = []
@@ -528,11 +555,18 @@ const sanitize = (raw: unknown): Loaded => {
   }
   const toggles = recOf(raw.toggles, (x): x is boolean => typeof x === 'boolean')
   delete toggles['d:support']
+  // What the demo once offered and no longer does (#747): a saved approval, send or note on a problem that has no draft
+  // (the reorder, the Kestrel chase and the customer emails are findings now), or a note on a Slack post (it has no edit),
+  // is dropped on purpose, so a reload doesn't say "Reorder of 600 sent to Kestrel Supply" to someone who approved it before.
+  const moved = (id: string) => { const p = DATA.problems.find(x => x.id === id); return !!p && !hasDraft(p) }
+  const noEdit = (id: string) => moved(id) || problems.some(x => x.id === id && isSlackPost(x))
+  for (const id of Object.keys(approved)) if (moved(id)) delete approved[id]
+  const kept = <T,>(v: Record<string, T>, ok: (id: string) => boolean = id => !moved(id)): Record<string, T> => Object.fromEntries(Object.entries(v).filter(([id]) => ok(id)))
   const state: AgentState = {
     approved,
-    sent: flagsOf(raw.sent),
+    sent: kept(flagsOf(raw.sent)),
     undone: recConv(raw.undone, x => savedStamp(x, byId), k => drop(`undone.${k}`)),
-    edits: recOf(raw.edits, str),
+    edits: kept(recOf(raw.edits, str), id => !noEdit(id)),
     paused,
     toggles,
     routinesExtra,
@@ -568,13 +602,21 @@ const sanitize = (raw: unknown): Loaded => {
   if (dropped.length) console.warn(`Inhouse demo: dropped saved entries it could not read: ${dropped.join(', ')}.`)
   // Only a request saved without its time gets `now` itself.
   const filledFromNow = state.teamRequests.some(r => r.at === now)
-  return { state, server, startedAt: demoStartedAt, started, filledFromNow }
+  const endedJobs = recOf(raw.endedJobs, isEndedJobRecord)
+  return { state, server, startedAt: demoStartedAt, started, filledFromNow, endedJobs }
 }
 
 
 // ---------- the mock ----------
 
-export type Script = { thinking: string[]; delayMs: number; parts: MessagePart[]; trace: TraceKey; after?: (info: RunInfo, replaces?: string) => void }
+export type Script = {
+  thinking: string[]
+  delayMs: number
+  parts: MessagePart[]
+  trace: TraceKey
+  after?: (info: RunInfo, replaces?: string) => void
+  longJob?: { progressLabel: string; progressSteps?: { label: string; helpers: number }[]; carryOnText: string; trace: TraceKey }
+}
 
 /** What a run replayed and made: its recorded trace, and the routine or skill it created (Regenerate updates those in place).
  *  `kept` is a routine an earlier run made that this failed run left standing: the next answer updates it in place, so it
@@ -585,8 +627,8 @@ export type RunInfo = { trace: TraceKey; routine?: string; kept?: string; skill?
 export interface MockTurn {
   turnId: string; runId: string; chatId: string; input: ChatSendInput; ord: number; queuedAt: Instant
   state: 'queued' | 'live' | 'ended'
-  /** `interrupt` ends this turn and keeps the session; `stop` is the hard stop. Both end only this turn. */
-  interrupt: AbortController; hard: AbortController
+  /** `interrupt` ends this turn and keeps the session; `stop` is the hard stop. Both end only this turn. `cutByMessage` marks a turn ended by a person's `now` message so a running job carries on. */
+  interrupt: AbortController; hard: AbortController; cutByMessage?: boolean
 }
 /** A run in the mock: its events by seq (kept, so any attach replays them), who follows it, and its turns. */
 export interface MockRun { runId: string; chatId: string; frames: RunFrame[]; live: boolean; turns: MockTurn[]; subs: Set<(f: RunFrame) => void>; info?: RunInfo }
@@ -629,6 +671,8 @@ export class MockAgent implements AgentClient {
   /** When this demo started (epoch ms): set at first load and by Reset demo. The demo clock counts from it. Saved with the
    *  state under the same key, as it always was, but not part of `AgentState`: the real agent has no demo start. */
   private startedAt: number
+  /** Seeded jobs ended by Pause, Delete or Cancel, saved beside the state so `read()` object identity never changes. */
+  private endedJobs: Record<string, EndedJobRecord>
   private listeners = new Set<() => void>()
   /** The sample skills' instructions once `loadSkill` has loaded them (by skill name), and the load while it runs. */
   private skillBodies: Record<string, string> | null = null
@@ -651,13 +695,14 @@ export class MockAgent implements AgentClient {
   private created = new Set<string>()
   /** What each chat made with `createChat` is called and when it began. */
   private createdInfo = new Map<string, { title: string; at: Instant }>()
-  private demo: DemoContext = { stage: 'Act', scenario: 'Normal' }
+  private demo: DemoContext = { scenario: 'Normal' }
 
   constructor() {
-    const { state, server, startedAt, started, filledFromNow } = this.loadSaved()
+    const { state, server, startedAt, started, filledFromNow, endedJobs } = this.loadSaved()
     this.state = state
     this.server = server
     this.startedAt = startedAt
+    this.endedJobs = endedJobs
     // The demo clock counts from the first load: save that moment now, so a reload before any other write doesn't
     // start the clock again at 8:00 AM while the app already shows later times. An upgrade that filled in a value from
     // the clock now (a team request saved before C1 has no `at`) is saved too, so the next load doesn't set it again.
@@ -682,12 +727,19 @@ export class MockAgent implements AgentClient {
     } catch (e) {
       console.warn('Inhouse demo: could not read saved state, starting fresh.', e)
       const startedAt = Date.now()
-      return { state: initialState(), server: defaultServer(startedAt), startedAt, started: false, filledFromNow: false }
+      return { state: initialState(), server: defaultServer(startedAt), startedAt, started: false, filledFromNow: false, endedJobs: {} }
     }
   }
 
   /** What is saved under STORAGE_KEY: the state with the demo's start, in the shape it always had. */
-  private saved(): string { return JSON.stringify({ ...this.state, demoStartedAt: this.startedAt, server: this.server }) }
+  private saved(): string {
+    return JSON.stringify({
+      ...this.state,
+      demoStartedAt: this.startedAt,
+      server: this.server,
+      ...(Object.keys(this.endedJobs).length ? { endedJobs: this.endedJobs } : {}),
+    })
+  }
 
   /** DemoControls (demo-controls.ts): when this demo started, as epoch ms. The demo clock counts from it. */
   demoStartedAt(): number { return this.startedAt }
@@ -732,18 +784,20 @@ export class MockAgent implements AgentClient {
    */
   private syncFromStorage() {
     const wasSent = this.state.sent
-    const { state, server, startedAt } = this.loadSaved()
+    const { state, server, startedAt, endedJobs } = this.loadSaved()
     this.state = state
     this.server = server
     // Another tab's changes are taken as read: this client's next write is against what it now shows.
     this.seen = {}
     this.startedAt = startedAt
+    this.endedJobs = endedJobs
     for (const id of Object.keys(this.holdTimers)) {
       if (this.state.approved[id] && !this.state.sent[id]) continue
       clearTimeout(this.holdTimers[id])
       delete this.holdTimers[id]
     }
     this.resumeHolds()
+    this.jobsInstance?.syncEnded()
     this.listeners.forEach(l => l())
     for (const id of Object.keys(this.state.sent)) {
       const rec = this.state.approved[id]
@@ -765,7 +819,7 @@ export class MockAgent implements AgentClient {
   read = (): AgentData => {
     const base = DATA_FOR[this.demo.scenario]
     // Whether the grant is live changes with the clock alone, so it is part of what a view is built from.
-    const key = [this.server, this.state.settings, this.failed, this.grantNow()?.live, this.skillBodies]
+    const key = [this.server, this.state.settings, this.failed, this.grantNow()?.live, this.skillBodies, this.slackListed, this.lapsed, this.state.sent, this.demo.viewAs]
     const hit = this.views.find(x => x.base === base && x.key.every((k, i) => k === key[i]))
     if (hit) return hit.v
     const v = this.overlay(base)
@@ -784,7 +838,8 @@ export class MockAgent implements AgentClient {
     return [...SAMPLE_MEMBERS.map(m => again.get(m.id) ?? m), ...s.invited.filter(m => !sampleIds.has(m.id))].map(m => ({
       ...m,
       name: m.id === ME_ID ? this.meName() : m.name,
-      role: s.roles[m.id] ?? m.role,
+      // The demo's "View as" shows the signed-in person as a member: their saved role stays what it is.
+      role: m.id === ME_ID && this.demo.viewAs === 'member' ? 'member' as const : s.roles[m.id] ?? m.role,
       photo: m.id in s.photos ? s.photos[m.id] : m.photo,
       status: s.removed[m.id] ? 'removed' as const : m.status,
       rev: this.rev(`member:${m.id}`, m.rev),
@@ -806,6 +861,7 @@ export class MockAgent implements AgentClient {
     const brandName = this.state.settings['b:name']?.trim() || base.meta.brand.name
     return {
       ...base,
+      problems: this.slackPosts(base.problems),
       ...(brandName === base.meta.brand.name ? {} : { meta: { ...base.meta, brand: { ...base.meta.brand, name: brandName } } }),
       // The sample's own skills (`mine`) as the demo's people left them: deleted ones gone, changed ones dated. Who may
       // change one: its maker or an admin, so the demo's admin may change them all.
@@ -845,11 +901,41 @@ export class MockAgent implements AgentClient {
     return saved === 'anyone' || (saved !== undefined && saved.startsWith('m_')) ? saved : sample
   }
 
+  /**
+   * The Slack posts as the product's post card allows them (#653): one to a channel that isn't listed is a finding, not
+   * offered (a post that already went out stays as it was); one that went back to waiting says why.
+   */
+  private slackPosts(list: Problem[]): Problem[] {
+    return list.map(p => {
+      if (!isSlackPost(p)) return p
+      const gone = !this.slackListed.includes(channelOf(p)) && !this.state.sent[p.id]
+      const lapsed = this.lapsed[p.id]
+      return gone || lapsed ? { ...(gone ? asFinding(p) : p), ...(lapsed ? { lapsed } : {}) } : p
+    })
+  }
+  /** Why each Slack post went back to waiting, by problem id, in the outbox's words (mock-actions.ts). In memory, like the cards. */
+  private lapsed: Readonly<Record<string, string>> = {}
+  /**
+   * Slack posts still in their hold go back to waiting (N12): no approval, no send, the outbox's words for why and a bell
+   * notice, as for an action card. `only` picks which (the ones to a channel that left the list). One that went out stays.
+   */
+  private lapsePosts(text: string, page: 'approvals' | 'today', only: (p: ProblemSeed) => boolean = () => true) {
+    const held = problems.filter(p => isSlackPost(p) && this.state.approved[p.id] && !this.state.sent[p.id] && only(p))
+    if (held.length === 0) return
+    const approved = { ...this.state.approved }
+    for (const p of held) { delete approved[p.id]; clearTimeout(this.holdTimers[p.id]); delete this.holdTimers[p.id] }
+    this.lapsed = { ...this.lapsed, ...Object.fromEntries(held.map(p => [p.id, text])) }
+    const atMs = demoNow(this.startedAt).getTime()
+    this.sentBack = [...held.map(p => ({ id: `n-sent-back-${p.id}-${++this.postLapses}`, actionId: p.id, rev: this.postLapses, atMs, page })), ...this.sentBack]
+    this.commit({ approved })
+  }
+  private postLapses = 0
+
   private meSnap: { key: unknown[]; me: Me } | null = null
   /** The signed-in person: the sample Admin. `can` follows the role (the demo's Admin may do everything, call 10). */
   me = (): Me | null => {
     if (DATA_FOR[this.demo.scenario].status === 'loading') return null
-    const key = [this.server, this.state.settings['g:name']]
+    const key = [this.server, this.state.settings['g:name'], this.demo.viewAs]
     if (this.meSnap && key.every((k, i) => k === this.meSnap!.key[i])) return this.meSnap.me
     const m = this.members().find(x => x.id === ME_ID)!
     const admin = m.role === 'admin'
@@ -863,9 +949,9 @@ export class MockAgent implements AgentClient {
   onNotice = (l: (n: AgentNotice) => void) => { this.noticeListeners.add(l); return () => { this.noticeListeners.delete(l) } }
   /** DemoControls (demo-controls.ts), not AgentClient: the real client has neither. */
   setDemo(ctx: DemoContext) {
-    const changed = ctx.stage !== this.demo.stage || ctx.scenario !== this.demo.scenario
+    const changed = ctx.scenario !== this.demo.scenario || ctx.viewAs !== this.demo.viewAs
     this.demo = ctx
-    // What `read`, `listFiles` and `listNotifications` return follows the scenario and stage.
+    // What `read`, `listFiles` and `listNotifications` return follows the scenario.
     if (changed) this.listeners.forEach(l => l())
   }
 
@@ -876,22 +962,35 @@ export class MockAgent implements AgentClient {
     this.mockRuns.clear(); this.history.clear(); this.engine?.clear(); this.scripted = null; this.sendDelayMs = 0
     this.created.clear(); this.createdInfo.clear()
     this.runInfo.clear()
-    // A demo whose actions loaded starts them again; one that never read them has nothing to reset.
-    void this.demoActionsLoad?.then(a => a.reset())
+    // A demo whose actions or jobs loaded starts them again; one that never read them has nothing to reset.
+    this.jobsResetEpoch++
+    // At once, not when a load next settles: a read right after the reset must see the fresh cards (#772).
+    this.actionsInstance?.reset()
+    this.questionsRev++
+    this.sentBack = []
+    this.lapsed = {}
+    this.slackListed = ['ops-alerts']
+    this.notifyInstance?.reset()
+    // A Pause sent just before (its cards' lapse still queued) belongs to the demo this reset ends.
+    this.resets++
     try { localStorage.removeItem(RUNS_KEY) } catch (e) { console.warn('Inhouse demo: could not clear saved runs.', e) }
+    try { localStorage.removeItem(ACTIONS_KEY) } catch (e) { console.warn('Inhouse demo: could not clear the saved cards.', e) }
     try { localStorage.removeItem(DATA_OVERRIDE_KEY) } catch (e) { console.warn('Inhouse demo: could not clear the data override.', e) }
     this.startedAt = Date.now()
     this.seen = {}
     this.failed = {}
+    this.endedJobs = {}
     this.commit(initialState(), false, defaultServer(this.startedAt))
+    if (this.jobsInstance) {
+      this.jobsInstance.reset()
+      this.jobRev++
+    } else if (this.demoJobsLoad) {
+      this.jobRev++
+      void this.demoJobsLoad.then(j => j.reset())
+    }
   }
 
   // ----- approvals -----
-
-  /** Run: Inhouse agent did part of this job and nobody undid it. Mirrors `ranByAgent && partial` in derive.ts. */
-  private isPartial(p: ProblemSeed) {
-    return stageIndex(this.demo.stage) === 2 && !!p.done && !!p.partial && !this.state.undone[p.id]
-  }
 
   private scheduleSend(id: string, delay: number) {
     clearTimeout(this.holdTimers[id])
@@ -918,14 +1017,15 @@ export class MockAgent implements AgentClient {
     const held = !p.draft.rev
     const existing = this.state.approved[id]
     if (existing) return Promise.resolve({ record: existing, held, doneText: existing.doneText })
-    // Wording is fixed now, so history never rewrites itself when the stage or an undo changes later.
-    const part = this.isPartial(p)
-    const record = {
-      ...this.stamp(), loggedAt: instantOf(Date.now()),
-      title: part && p.draft.runTitle ? p.draft.runTitle : p.draft.title,
-      doneText: (part && p.runDoneText) || p.doneText,
-      partial: part,
+    if (isSlackPost(p)) {
+      // The outbox's gate and the post's scope (server/outbox): no approval while paused, none for a channel that isn't listed.
+      if (this.state.paused !== null) return this.rejected('conflict', 'The agent is paused.', false, { reason: REASON.paused })
+      if (!this.slackListed.includes(channelOf(p))) return this.demoActions().then(a => this.rejected('conflict', a.lapseText('channel'), false))
     }
+    // An approval moves the post past the lapse that sent it back.
+    if (this.lapsed[id] !== undefined) { const { [id]: _gone, ...rest } = this.lapsed; this.lapsed = rest }
+    // Wording is fixed now, so history never rewrites itself when an undo changes later.
+    const record = { ...this.stamp(), loggedAt: instantOf(Date.now()), title: p.draft.title, doneText: p.doneText, partial: false }
     // Approving a problem that was set aside brings it back as a normal approval everywhere.
     const setAside = { ...this.state.setAside }; delete setAside[id]
     if (!this.commit({ approved: { ...this.state.approved, [id]: record }, setAside }, true)) return this.rejected('unknown', SAVE_FAILED, false)
@@ -945,7 +1045,11 @@ export class MockAgent implements AgentClient {
     return ok
   }
 
-  editDraft(id: string, body: string) { return this.write({ edits: { ...this.state.edits, [id]: body } }) }
+  editDraft(id: string, body: string) {
+    // The product's Slack post card has no edit: it goes out as the agent wrote it.
+    if (isSlackPost(problemById(id))) return this.rejected('invalid', "A Slack post can't be edited.", true)
+    return this.write({ edits: { ...this.state.edits, [id]: body } })
+  }
 
   undoHandled(id: string): Promise<string> {
     const p = problemById(id)
@@ -957,18 +1061,41 @@ export class MockAgent implements AgentClient {
   // ----- Pause and resume -----
 
   pause(): Promise<Instant> {
+    const refused = this.refuseMember<Instant>()
+    if (refused) return refused
     const { at } = this.stamp()
     const done = this.writeThen({ paused: at }, at)
-    // A paused agent ends what is running and cancels what waits (the server's fence).
-    if (this.state.paused === at) this.engine?.fence(() => true, 'paused')
+    // A paused agent ends every running job, cancels what waits (the server's fence + idle/seeded jobs), and sends every
+    // approval still in its hold back to waiting (N12). Actions never read have none in a hold.
+    if (this.state.paused === at) {
+      this.engine?.fence(() => true, 'paused')
+      const resets = this.resets
+      // The cards and the Slack posts in their hold go back to waiting, with the outbox's words (mock-actions.ts holds them).
+      void this.demoActions().then(a => { if (this.resets !== resets) return; a.pause(); this.persistActions(); this.lapsePosts(a.lapseText('paused'), 'approvals') })
+      const pending = this.endUnboundJobs(undefined, true)
+      if (pending) return pending.then(() => done)
+    }
     return done
   }
-  resume() { return this.write({ paused: null }) }
+  resume() { return this.refuseMember<void>() ?? this.write({ paused: null }) }
+
+  // ----- what a member may not do: the matrix's admin rows, refused as the server refuses them -----
+
+  private isMember = () => this.me()?.role === 'member'
+  /**
+   * The demo's "View as" Member: the server's access matrix lets only an admin (or the Inhouse team) make these writes (rows 4,
+   * 6, 10, 12, 36, 37, 45 and 75; rows 5, 17 and 18 an admin alone, `adminOnly`), so the mock refuses a member the same way
+   * before it changes anything. Null when the person may.
+   */
+  private refuseMember<T>(adminOnly = false): Promise<T> | null {
+    return this.isMember() ? this.rejected('forbidden', adminOnly ? ADMIN_ONLY : ADMIN_OR_TEAM_ONLY, true) : null
+  }
 
   // ----- plain reads and writes -----
 
   setToggle(key: string, on: boolean) {
     const row = settingRow(key)
+    if (row && row.scope !== 'personal') { const refused = this.refuseMember<void>(); if (refused) return refused }
     // `r:<routine>` and `s:<skill>` are the routine and skill switches (P4 and P5 own them); every other key must be a switch in the registry.
     if (row ? !meetsRule(row.rule, on) : !/^[rs]:./.test(key)) return this.rejected('invalid', `"${key}" isn't a switch.`, true, { reason: row ? REASON.badType : REASON.wrongScope })
     const rec = `setting:${key}`
@@ -991,6 +1118,8 @@ export class MockAgent implements AgentClient {
   connectTool(key: string): Promise<{ authorizeUrl: string }> { return Promise.resolve({ authorizeUrl: `/tools/${encodeURIComponent(key)}?connected=1` }) }
   disconnectTool(_key: string): Promise<{ revoked: boolean }> { return this.rejected('unavailable', "Disconnecting isn't connected in this demo.", true) }
   forgetMemory(key: string, forgotten: boolean) {
+    // A team line is the brand's (row 45: an admin or the Inhouse team); a person's own is theirs to forget (row 44).
+    if (this.read().memory.team.some(g => g.lines.some(l => l.key === key))) { const refused = this.refuseMember<void>(); if (refused) return refused }
     const rec = `memory:${key}`
     const stale = this.conflict(rec, 1, () => ({ key, rev: this.rev(rec, 1) }))
     if (stale) return stale
@@ -998,23 +1127,50 @@ export class MockAgent implements AgentClient {
     if (forgotten) forgot[key] = true; else delete forgot[key]
     return this.writeRecs([[rec, 1]], { forgot })
   }
-  // Stage 1 M2 (N18): the demo has no permissions or questions: its lists are empty and every answer is refused (there is
-  // nothing it could name), with no notice. Stage 1 M3-U: its actions are the real agent's cards on sample data
-  // (mock-actions.ts), in the Normal scenario whatever the stage; in the other scenarios none, as before.
-  // They load with the first read of them (their module and sample data), outside Today's first load (check-bundle).
+  // Stage 1 M2 (N18) and the demo catch-up (PRs 1 and 3): the demo's actions, permissions, questions and ceiling are the real
+  // agent's cards, Always allowed list, "Questions for you" and "What the agent can do" on sample data (mock-actions.ts), in
+  // the Normal scenario; in the other scenarios none (the ceiling aside), as before. They load with the first read of them
+  // (their module and sample data), outside Today's first load (check-bundle).
   private demoActionsLoad: Promise<MockActions> | null = null
+  private actionListeners = new Set<(u: { actionId: string; rev: number }) => void>()
+  /** The Slack channels listed (mock-notify.ts), by name: a fresh demo lists #ops-alerts (#653). */
+  private slackListed: readonly string[] = ['ops-alerts']
+  /** Counts Reset demo, so a Pause queued before one never lapses the fresh demo's cards. */
+  private resets = 0
+  private actionsInstance: MockActions | null = null
+  /** Where the demo's cards, permissions and answers are kept across a reload (the saved state's own key keeps the rest). */
+  private persistActions() {
+    const a = this.actionsInstance
+    if (!a) return
+    try { localStorage.setItem(ACTIONS_KEY, JSON.stringify(a.snapshot())) } catch (e) { console.warn('Inhouse demo: could not save the cards.', e) }
+  }
   private demoActions(): Promise<MockActions> {
-    return this.demoActionsLoad ??= import('./mock-actions').then(m => new m.MockActions({
+    return this.demoActionsLoad ??= import('./mock-actions').then(m => { const a = new m.MockActions({
       now: () => demoNow(this.startedAt).getTime(),
       shown: () => this.demo.scenario === 'Normal',
+      hasTool: tool => { const t = this.read().tools; return tool !== 'slack' || t.connected.includes('slack') || t.channels.some(c => c.key === 'slack') },
+      listedChannels: () => this.slackListed,
       meId: ME_ID,
       memberId: memberIdOf,
-    }))
+      session: SESSION,
+      role: () => (this.demo.viewAs === 'member' ? 'member' : 'admin'),
+      paused: () => this.state.paused !== null,
+      changed: u => { this.actionListeners.forEach(l => l(u)) },
+      sentBack: u => { this.sentBack = [{ ...u, id: `n-sent-back-${u.actionId}-${u.rev}` }, ...this.sentBack]; this.listeners.forEach(l => l()) },
+    })
+    // What an earlier visit left (an answered card, a permission made or removed, an answered question) is taken back.
+    try { a.restore(JSON.parse(localStorage.getItem(ACTIONS_KEY) ?? 'null')) } catch (e) { console.warn('Inhouse demo: could not read the saved cards.', e) }
+    this.actionsInstance = a
+    // The questions an earlier visit answered change what the bell says waits.
+    this.questionsRev++
+    this.listeners.forEach(l => l())
+    return a
+  })
   }
   /** A demo action's answer: the card, or the refusal as an AgentError (no notice: the card says it). */
   private async acted<T>(run: (a: MockActions) => T): Promise<T> {
     const a = await this.demoActions()
-    try { return run(a) } catch (e) {
+    try { const out = run(a); this.persistActions(); return out } catch (e) {
       if (!(e instanceof AgentError)) throw e
       return this.rejected(e.code, e.message, false, { ...(e.reason ? { reason: e.reason } : {}), ...(e.current ? { current: e.current } : {}) })
     }
@@ -1023,21 +1179,81 @@ export class MockAgent implements AgentClient {
   action(id: string): Promise<ActionCard> { return this.acted(a => a.get(id)) }
   answerAction(id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers): Promise<ActionCard> { return this.acted(a => a.answer(id, ifRev, choice, covers)) }
   undoAction(id: string, ifRev: number): Promise<ActionCard> { return this.acted(a => a.undo(id, ifRev)) }
-  resolveAction(id: string, ifRev: number): Promise<ActionCard> { return this.acted(a => a.resolve(id, ifRev)) }
+  resolveAction(id: string, ifRev: number, outcome: ActionResolution): Promise<ActionCard> { return this.acted(a => a.resolve(id, ifRev, outcome)) }
   withdrawAction(id: string, ifRev: number): Promise<ActionCard> { return this.acted(a => a.withdraw(id, ifRev)) }
   actionItems(id: string, after: number): Promise<ActionItemsPage> { return this.acted(a => a.items(id, after)) }
-  onActionUpdated(): () => void { return () => undefined }
-  permissions(): Promise<Permission[]> { return Promise.resolve([]) }
-  removePermission(): Promise<Permission[]> { return this.rejected(NOT_FOUND, NO_M2_RECORD, false) }
-  questions(): Promise<Question[]> { return Promise.resolve([]) }
-  answerQuestion(): Promise<Question> { return this.rejected(NOT_FOUND, NO_M2_RECORD, false) }
-  // Stage 1 M1-D (N3): the demo runs no long jobs. A chat has none, and a Cancel names nothing it has.
-  job(_chatId: string): Promise<Job | null> { return Promise.resolve(null) }
-  cancelJob(_jobId: string): Promise<Job> { return this.rejected(NOT_FOUND, NO_M2_RECORD, false) }
-  // Stage 1 M3-C (N26): the demo has no ceiling (its page is the product's only, menu.ts), so a read or a change names
-  // nothing it has, refused like the M2 answers above (the same words, so Today's first load barely grows).
-  ceiling(): Promise<CeilingList> { return this.rejected(NOT_FOUND, NO_M2_RECORD, false) }
-  setCeiling(): Promise<CeilingRow> { return this.rejected(NOT_FOUND, NO_M2_RECORD, false) }
+  onActionUpdated(l: (u: { actionId: string; rev: number }) => void): () => void { this.actionListeners.add(l); return () => { this.actionListeners.delete(l) } }
+  permissions(): Promise<Permission[]> { return this.acted(a => a.permissions()) }
+  removePermission(id: string, ifRev: number): Promise<Permission[]> { return this.acted(a => a.removePermission(id, ifRev)) }
+  questions(): Promise<Question[]> { return this.acted(a => a.questions()) }
+  answerQuestion(id: string, choice: string): Promise<Question> {
+    return this.acted(a => a.answerQuestion(id, choice)).then(q => { this.questionsRev++; this.listeners.forEach(l => l()); return q })
+  }
+  loadActions(): Promise<MockActions> { return this.demoActions() }
+  loadedActions(): MockActions | null { return this.actionsInstance }
+  // Stage 1 PR 2 (J1 to J6): the demo's long jobs live in mock-jobs.ts + sample-data/jobs.json, loaded lazily on
+  // first job read or long-task run so none of its sample data sits on Today's first load.
+  private demoJobsLoad: Promise<MockJobs> | null = null
+  private jobsInstance: MockJobs | null = null
+  private jobRev = 0
+  private jobsResetEpoch = 0
+  /** Defers `chatEnded` auto-ending while a cold `endUnboundJobs` constructs MockJobs so `endWhere` notifies once. */
+  private deferChatEnded = 0
+  private demoJobs(): Promise<MockJobs> {
+    return this.demoJobsLoad ??= import('./mock-jobs').then(m => {
+      const j = new m.MockJobs({
+        session: SESSION,
+        now: () => demoNow(this.startedAt).getTime(),
+        shown: () => !isNoData(this.demo.scenario),
+        at: sampleTime => sampleAt('a job', sampleTime),
+        endedRecords: () => this.endedJobs,
+        chatEnded: chatId => this.deferChatEnded === 0 && (this.state.paused !== null || Boolean(this.state.chatDeleted[chatId])),
+        onJobEnded: job => {
+          if (!job.outcome || !job.endedAt) return
+          this.endedJobs = {
+            ...this.endedJobs,
+            [job.jobId]: { outcome: job.outcome, endedAt: job.endedAt, cost: job.cost ?? { minor: 0, currency: 'USD' } },
+          }
+          try { localStorage.setItem(STORAGE_KEY, this.saved()) }
+          catch (e) { console.warn('Inhouse demo: could not save state.', e); this.notify({ type: 'save.failed', text: SAVE_FAILED }) }
+        },
+        onChanged: () => { this.jobRev++; this.listeners.forEach(l => l()) },
+      })
+      this.jobsInstance = j
+      return j
+    })
+  }
+  loadJobs(): Promise<MockJobs> { return this.demoJobs() }
+  loadedJobs(): MockJobs | null { return this.jobsInstance }
+  private endUnboundJobs(chatIds: string[] | undefined, notify: boolean): Promise<void> | null {
+    const excluded = this.engine?.activeJobChatIds()
+    if (this.jobsInstance) {
+      this.jobsInstance.endWhere(chatIds, 'cancelled', { notify, excludeChatIds: excluded })
+      return null
+    }
+    const epoch = this.jobsResetEpoch
+    this.deferChatEnded++
+    return this.demoJobs().then(j => {
+      if (this.jobsResetEpoch !== epoch) return
+      j.endWhere(chatIds, 'cancelled', { notify, excludeChatIds: excluded })
+    }).finally(() => { this.deferChatEnded-- })
+  }
+  async job(chatId: string): Promise<Job | null> { return (await this.demoJobs()).job(chatId) }
+  async cancelJob(jobId: string): Promise<Job> {
+    const jobs = await this.demoJobs()
+    try {
+      const ended = jobs.cancelJob(jobId)
+      this.engine?.cancelJobRun(ended)
+      return ended
+    } catch (e) {
+      if (!(e instanceof AgentError)) throw e
+      return this.rejected(e.code, e.message, false, { ...(e.reason ? { reason: e.reason } : {}), ...(e.current ? { current: e.current } : {}) })
+    }
+  }
+  // Stage 1 M3-C (N26): the Inhouse ceiling, as a deployable build serves it: every operation's row, read-only (editing is
+  // off, `CEILING_EDIT_ON`), for admins; a member is refused. Its rows live with the demo's actions (mock-actions.ts).
+  ceiling(): Promise<CeilingList> { return this.acted(a => a.ceiling()) }
+  setCeiling(_operation: string, _input: UpdateCeilingInput): Promise<CeilingRow> { return this.acted(a => a.setCeiling()) }
 
   waitingMemory(): Promise<WaitingMemory[]> {
     if (!this.me()?.can.approveMemory) return this.rejected('forbidden', WAITING_REFUSED, false)
@@ -1061,6 +1277,7 @@ export class MockAgent implements AgentClient {
   }
   setSetting(key: string, value: string | null) {
     const row = settingRow(key)
+    if (row && row.scope !== 'personal') { const refused = this.refuseMember<void>(); if (refused) return refused }
     if (!row) return this.rejected('invalid', `"${key}" isn't a setting.`, true, { reason: REASON.wrongScope })
     if (value !== null && !meetsRule(row.rule, value)) return this.rejected('invalid', `That isn't a value for "${key}".`, true, { reason: REASON.badType })
     const rec = `setting:${key}`
@@ -1149,49 +1366,63 @@ export class MockAgent implements AgentClient {
 
   // ----- notifications -----
 
-  private notesFor: [AgentState, Stage, Scenario] | null = null
+  private notesFor: [AgentState, Scenario, readonly SentBack[], number, number] | null = null
+  /** Bumped when a question is answered or the saved ones are taken back: "A question is waiting" follows what still waits. */
+  private questionsRev = 0
   private notes: AgentNotification[] = []
-  /** Rebuilt only when state, stage or scenario change, so React sees the same array until then. */
+  /** The approvals a Pause sent back (mock-actions.ts), newest first: each one's bell notice. In memory, like the cards. */
+  private sentBack: readonly SentBack[] = []
+  /** Rebuilt only when state, scenario, the notices sent back, or job notices change, so React sees the same array until then. */
   listNotifications = (): AgentNotification[] => {
-    const { stage, scenario } = this.demo
+    const { scenario } = this.demo
     const f = this.notesFor
-    if (f && f[0] === this.state && f[1] === stage && f[2] === scenario) return this.notes
-    this.notesFor = [this.state, stage, scenario]
-    this.notes = this.buildNotifications(stage, scenario)
+    if (f && f[0] === this.state && f[1] === scenario && f[2] === this.sentBack && f[3] === this.jobRev && f[4] === this.questionsRev) return this.notes
+    this.notesFor = [this.state, scenario, this.sentBack, this.jobRev, this.questionsRev]
+    this.notes = this.buildNotifications(scenario)
     return this.notes
   }
 
-  private buildNotifications(stage: Stage, scenario: Scenario): AgentNotification[] {
+  private buildNotifications(scenario: Scenario): AgentNotification[] {
     // On day one, and while loading, nothing has happened yet.
     if (isNoData(scenario)) return []
-    const S = stageIndex(stage)
     const st = this.state
     const data = this.read()
-    const ctx = { S, agent: st, data }
-    // The same counts as Today: what's waiting in Act and Run, what Today lists in Watch.
-    const nNeed = S >= 1 ? pendingIds(ctx).length : visibleProblems(ctx).length
-    const out: AgentNotification[] = []
+    // The product's view (no stages, decision A13): the same count as Approvals' drafts.
+    const nNeed = pendingIds({ S: DEMO_VIEW, agent: st, data, noStages: true }).length
+    const actions = scenario === 'Normal'
+    // A Pause's notices, as the outbox sends them: "Approval sent back", to Approvals, waiting on this person again;
+    // then any live/cancelled job notices from MockJobs.
+    const sentBackNotes: AgentNotification[] = !actions ? [] : this.sentBack.map(b => ({
+      id: b.id, icon: 'undo', text: APPROVAL_SENT_BACK, who: 'Inhouse', at: instantOf(b.atMs), unread: !st.readNotices[b.id], waiting: true, link: { to: 'page', page: b.page ?? 'approvals' },
+    }))
+    const jobNotes: AgentNotification[] = (this.jobsInstance?.notifications() ?? []).map(n => ({ ...n, unread: !st.readNotices[n.id] }))
+    const out: AgentNotification[] = [...sentBackNotes, ...jobNotes]
     for (const n of notifications.notifications as RawNotification[]) {
-      if (typeof n.text !== 'string') {
+      if (n.approval && !actions) continue
+      if (n.drafts !== undefined) {
         // The waiting line. Its id carries the count, so a higher count arrives unread again; a count that fell (a draft
         // was approved) stays read.
         if (nNeed === 0) continue
-        const kind = `waiting-${S >= 1 ? 'drafts' : 'today'}`
+        const kind = 'waiting-drafts'
         const read = Object.keys(st.readNotices).some(k => k.startsWith(`${kind}-`) && Number(k.slice(kind.length + 1)) >= nNeed)
         out.push({
           id: `${kind}-${nNeed}`, icon: 'task_alt', who: n.who, at: sampleAt('a notification', n.at), unread: n.unread && !read, waiting: true,
-          text: S >= 1 ? `${nNeed} ${nNeed === 1 ? 'draft is' : 'drafts are'} waiting for your approval.` : `Today has ${nNeed} ${nNeed === 1 ? 'thing' : 'things'} that need${nNeed === 1 ? 's' : ''} you.`,
-          link: { to: 'page', page: S >= 1 ? 'approvals' : 'today' },
+          text: nNeed === 1 ? n.drafts.replace('{pending} drafts are', '1 draft is') : n.drafts.replace('{pending}', String(nNeed)),
+          link: linkOf(n.opens),
         })
         continue
       }
-      if (typeof n.opens !== 'string') throw new Error(`Sample data: notification "${n.text}" opens a stage-specific place, which only the waiting line may.`)
+      if (n.text === undefined) throw new Error(`Sample data: the notification at "${n.at}" has no text.`)
       const link = linkOf(n.opens)
       const person = data.people.members.some(m => m.name === n.who) ? n.who : undefined
       const id = noticeId(n.text)
+      // "A question is waiting" says so only while one waits: once the last is answered it is read, and waits on no one. (The
+      // questions load with the demo's actions: until then the sample's are all open.)
+      const waits = !n.question || (this.actionsInstance?.questions().length ?? 1) > 0
       out.push({
-        id, text: n.text, who: n.who, person, at: sampleAt(`the notification "${n.text}"`, n.at), unread: n.unread && !st.readNotices[id], link,
-        icon: person ? 'check_circle' : link.to === 'tool' ? 'support_agent' : link.to === 'chat' ? 'summarize' : 'notifications',
+        id, text: n.text, who: n.who, person, at: sampleAt(`the notification "${n.text}"`, n.at), unread: waits && n.unread && !st.readNotices[id], link,
+        icon: n.icon ?? (person ? 'check_circle' : link.to === 'tool' ? 'support_agent' : link.to === 'chat' ? 'summarize' : 'notifications'),
+        ...(n.waiting && waits ? { waiting: true } : {}),
       })
     }
     return out
@@ -1261,7 +1492,7 @@ export class MockAgent implements AgentClient {
       at: x.at, outcome: 'done', result: x.result ?? 'It finished', manual: true, ...(x.trace ? { trace: x.trace } : {}),
     }))
     const need = 'need' in r ? r.need : 1
-    const sample = 'last' in r && r.last && stageIndex(this.demo.stage) >= need ? sampleRuns[r.name] ?? [] : []
+    const sample = 'last' in r && r.last && DEMO_VIEW >= need ? sampleRuns[r.name] ?? [] : []
     const runs = [...now, ...sample].sort((a, b) => b.at.ms - a.at.ms).slice(0, ROUTINE_RUNS_MAX)
     return Promise.resolve({ runs })
   }
@@ -1291,6 +1522,8 @@ export class MockAgent implements AgentClient {
   }
 
   inviteMember(input: InviteInput): Promise<void> {
+    const refused = this.refuseMember<void>()
+    if (refused) return refused
     const parsed = readInvite(input)
     if (!parsed) return this.rejected('invalid', 'Check the name and the email.', true)
     const { name, email, title, role } = parsed
@@ -1313,6 +1546,8 @@ export class MockAgent implements AgentClient {
   }
 
   setMemberRole(id: string, role: MemberRole): Promise<void> {
+    const refused = this.refuseMember<void>(true)
+    if (refused) return refused
     if (!isRole(role)) return this.rejected('invalid', 'A member is an Admin or a Member.', true)
     const m = this.memberToWrite(id)
     if (m instanceof Promise) return m
@@ -1324,6 +1559,8 @@ export class MockAgent implements AgentClient {
   }
 
   removeMember(id: string): Promise<void> {
+    const refused = this.refuseMember<void>()
+    if (refused) return refused
     const m = this.memberToWrite(id)
     if (m instanceof Promise) return m
     const rec = `member:${id}`
@@ -1334,6 +1571,8 @@ export class MockAgent implements AgentClient {
   }
 
   grantSupport(hours: number): Promise<void> {
+    const refused = this.refuseMember<void>(true)
+    if (refused) return refused
     if (!(GRANT_HOURS as readonly number[]).includes(hours)) return this.rejected('invalid', 'Choose 1, 4, 24 or 72 hours.', true)
     if (this.grantNow()?.live) return this.rejected('conflict', 'Inhouse team access is already on.', true, { reason: REASON.grantLive })
     const now = demoNow(this.startedAt).getTime()
@@ -1343,6 +1582,8 @@ export class MockAgent implements AgentClient {
   }
 
   endSupportGrant(id: string): Promise<void> {
+    const refused = this.refuseMember<void>(true)
+    if (refused) return refused
     const g = this.grantNow()
     if (!g || g.id !== id || !g.live) return this.rejected(NOT_FOUND, 'There is no live grant to end.', true)
     const rec = `grant:${id}`
@@ -1373,9 +1614,34 @@ export class MockAgent implements AgentClient {
 
   // ---------- P5 (p5-w4): the Slack channels listed for notices ----------
   // The demo's list lives in ./mock-notify, loaded on first use, so none of it weighs on Today's first load.
-  listNotifyChannels = (): Promise<NotifyChannelList> => import('./mock-notify').then(m => m.demoNotify.list())
-  availableNotifyChannels = (): Promise<AvailableChannels> => import('./mock-notify').then(m => m.demoNotify.available())
-  saveNotifyChannels = (input: PutNotifyChannels): Promise<NotifyChannelList> => import('./mock-notify').then(m => m.demoNotify.save(input))
+  private notifyLoad: Promise<DemoNotify> | null = null
+  private notifyInstance: DemoNotify | null = null
+  /** This demo's own channel list (one per `MockAgent`, never shared), made on first use. */
+  private loadNotify = () => (this.notifyLoad ??= import('./mock-notify').then(m => (this.notifyInstance = m.createDemoNotify())))
+  /** The list with the alerts channel's standing permission on it, when an admin's mark gave one (M2-N, N27). */
+  private withAlertsPermission = async (list: NotifyChannelList): Promise<NotifyChannelList> => {
+    const a = await this.demoActions()
+    return { ...list, channels: list.channels.map(c => { const permission = c.alerts ? a.alertsPermission(c.name) : undefined; return permission ? { ...c, permission } : c }) }
+  }
+  listNotifyChannels = (): Promise<NotifyChannelList> => this.loadNotify().then(async m => this.withAlertsPermission(await m.list()))
+  /** Routes 74 and 75: an Admin or the Inhouse team picks and saves the list; a Member reads it only (the server's matrix refuses them). */
+  private mayEditNotify = () => this.me()?.role !== 'member'
+  availableNotifyChannels = (): Promise<AvailableChannels> => this.mayEditNotify()
+    ? this.loadNotify().then(m => m.available())
+    : this.rejected('forbidden', NOTIFY_REFUSED, false)
+  saveNotifyChannels = (input: PutNotifyChannels): Promise<NotifyChannelList> => !this.mayEditNotify() ? this.rejected('forbidden', NOTIFY_REFUSED, false) : this.loadNotify().then(async m => {
+    const before = (await m.list()).channels.find(c => c.alerts)?.channelId ?? null
+    const list = await m.save(input)
+    // Moving the alerts mark gives the brand's standing permission to the channel it lands on (an admin's mark only), and takes it from the one it left.
+    const marked = list.channels.find(c => c.alerts)
+    if ((marked?.channelId ?? null) !== before) { (await this.demoActions()).markAlerts(marked?.name ?? null); this.persistActions() }
+    // The demo's Slack cards and permissions follow the list (#653).
+    this.slackListed = m.names()
+    // A post to a channel that left the list is a finding now, and one in its hold goes back with the outbox's words.
+    void this.demoActions().then(a => { a.channelsChanged(); this.persistActions(); this.lapsePosts(a.lapseText('channel'), 'today', p => !this.slackListed.includes(channelOf(p))) })
+    this.listeners.forEach(l => l())
+    return this.withAlertsPermission(list)
+  })
   disconnect = (): void => undefined
 
   // ----- skills -----
@@ -1417,10 +1683,12 @@ export class MockAgent implements AgentClient {
   getTrace(id: string): Promise<Trace | null> { return Promise.resolve(this.traceOf(id)) }
   private traceOf(id: string): Trace | null {
     const problem = id.startsWith(DRAFT_TRACE) ? problems.find(p => p.id === id.slice(DRAFT_TRACE.length)) : undefined
-    const key = problem ? 'draft' : this.runInfo.get(id)?.trace ?? id
+    // A finding opens the routine run that found it (the morning check, as the product's does); a draft opens how it was made.
+    const finding = problem && !hasDraft(this.read().problems.find(p => p.id === problem.id) ?? { ...problem, draftedAt: draftTimes[problem.id] })
+    const key = finding ? 'morning' : problem ? 'draft' : this.runInfo.get(id)?.trace ?? id
     const found = Object.hasOwn(traces, key) ? traces[key] : undefined
     if (!found) return null
-    const base = problem ? { ...found, title: `Drafted a fix for ${problem.title}` } : found
+    const base = problem && !finding ? { ...found, title: `Drafted a fix for ${problem.title}` } : found
     let steps = base.steps
     if (key === 'morning' && this.demo.scenario === 'Tool disconnected') {
       const v = traceDisconnectedVariant
@@ -1428,8 +1696,6 @@ export class MockAgent implements AgentClient {
         ? { ...s, kind: 'fail' as const, label: v.with.label, endMs: v.with.endMs, detail: v.with.detail }
         : s)
     }
-    // In Run the message to ShipBob was sent within limits, so nothing waited.
-    if (stageIndex(this.demo.stage) === 2) steps = steps.filter(s => s.kind !== 'approval')
     return { ...base, id, steps }
   }
 
@@ -1550,8 +1816,8 @@ export class MockAgent implements AgentClient {
     }
     return this.engine
   }
-  /** Waits for the engine. The app asks at start, so a first send isn't waiting on its chunk; the tests wait for it too. */
-  preload(): Promise<void> { return this.loadEngine().then(() => undefined) }
+  /** Waits for the engine and lazy demo stores (for tests under fake clocks). */
+  preload(): Promise<void> { return Promise.all([this.loadEngine(), this.demoJobs(), this.demoActions()]).then(() => undefined) }
   async listChats(opts: { cursor?: string; limit?: number; deleted?: boolean } = {}): Promise<ChatList> { return (await this.loadEngine()).listChats(opts) }
   async getChat(id: string, cursor?: string): Promise<ChatPage> { return (await this.loadEngine()).getChat(id, cursor) }
   async resetSession(chatId: string): Promise<void> { return (await this.loadEngine()).resetSession(chatId) }
@@ -1614,8 +1880,12 @@ export class MockAgent implements AgentClient {
     const chatDeleted = { ...this.state.chatDeleted }
     for (const id of ids) chatDeleted[id] = true
     const done = this.writeRecs(ids.map(id => [`chat:${id}`, 1] as [string, number]), { chatDeleted })
-    // Their queued turns are cancelled and their live one stopped, once the delete is saved.
-    if (this.state.chatDeleted === chatDeleted) this.engine?.fence(run => ids.includes(run.chatId), 'deleted')
+    // Their queued turns are cancelled and their live/seeded jobs ended, once the delete is saved.
+    if (this.state.chatDeleted === chatDeleted) {
+      this.engine?.fence(run => ids.includes(run.chatId), 'deleted')
+      const pending = this.endUnboundJobs(ids, true)
+      if (pending) return pending.then(() => done)
+    }
     return done
   }
   restoreChats(ids: string[]) {

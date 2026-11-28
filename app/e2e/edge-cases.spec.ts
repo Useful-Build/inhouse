@@ -9,7 +9,7 @@ const out = process.env.VERIFY_DIR ?? 'e2e-artifacts'
 const FIXTURE = path.join(import.meta.dirname, 'fixtures', 'photo.png')
 
 async function start(page: Page, hash: string, scenario = 'Normal') {
-  await fxFor(page, undefined).seed({ stage: 'Act', scenario, demo: { ambient: 'Always' } })
+  await fxFor(page, undefined).seed({ scenario, demo: { ambient: 'Always' } })
   await page.goto('/?demo' + hash)
   await expect(page.getByRole('heading', { level: 1 }).or(page.getByRole('banner')).first()).toBeVisible()
 }
@@ -57,15 +57,15 @@ test('Library: the file viewer and the Delete confirm cover the Sidebar (1440)',
 
 test('A stale chat link in the middle of a session keeps what was added to the newest chat', async ({ page }) => {
   await start(page, '#/chats')
-  await expect(page.getByRole('banner')).toContainText('Stuck orders over 3 days')
+  await expect(page.getByRole('banner')).toContainText('Full catalog margin review')
   await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Which one is oldest?')
   await page.keyboard.press('Enter')
   await expect(main(page).locator('[data-chat-msg]').getByText('Which one is oldest?', { exact: true })).toBeVisible()
-  await side(page).getByRole('button', { name: 'Amazon payout gap', exact: true }).click()
-  await expect(page.getByRole('banner')).toContainText('Amazon payout gap')
+  await side(page).getByRole('button', { name: "What to feature in Friday's email", exact: true }).click()
+  await expect(page.getByRole('banner')).toContainText("What to feature in Friday's email")
   await page.evaluate(() => { location.hash = '#/chats/bogus' })
-  await expect(page.getByRole('banner')).toContainText('Stuck orders over 3 days')
-  await expect.poll(() => hash(page)).toBe('#/chats/stuck')
+  await expect(page.getByRole('banner')).toContainText('Full catalog margin review')
+  await expect.poll(() => hash(page)).toBe('#/chats/catalog-audit')
   await expect(main(page).locator('[data-chat-msg]').getByText('Which one is oldest?', { exact: true })).toBeVisible()
 })
 
@@ -98,21 +98,7 @@ test('A photo that cannot be saved is told and reverted, and a failure that is n
   await keep(page, 'photo-generic-failure-1440')
 })
 
-test('A removed member stays on the rules that name them, with a Removed tag', async ({ page, fx }) => {
-  // Call 3 (P2): approving is a job per rule, not a role, so the page can't demote Dana; a removed member is the one a rule can't keep.
-  await fx.seedSaved({ stage: 'Act', scenario: 'Normal', demo: { ambient: 'Always' } }, { server: { removed: { m_dana: true } } })
-  await fx.open('#/settings/team-approvals')
-  const rule = page.getByRole('combobox', { name: 'Orders over $5,000: Dana Kim' })
-  await expect(rule).toBeVisible()
-  await expect(page.getByText('Removed', { exact: true })).toHaveCount(1)
-  await expect(page.getByText('Removed', { exact: true }).locator('xpath=following-sibling::*').first()).toBeVisible()
-  await keep(page, 'settings-removed-approver-1440')
-  // Naming someone who is still on the team clears the tag.
-  await rule.click()
-  await page.getByRole('option', { name: 'Sam Mercer' }).click()
-  await expect(page.getByText('Removed', { exact: true })).toHaveCount(0)
-})
-
+// The Removed tag on Who approves what's rules left with that page (decision A13: the demo has no stages, as the product).
 test('Members: Invite adds a person, Remove asks first and names them, and says nothing about approval rules', async ({ page }) => {
   await start(page, '#/settings/team-members')
   await main(page).getByRole('button', { name: 'Invite', exact: true }).click()
@@ -148,8 +134,6 @@ test('Members: Invite adds a person, Remove asks first and names them, and says 
   await page.getByRole('dialog', { name: 'Remove Dana Kim?' }).getByRole('button', { name: 'Remove', exact: true }).click()
   await expect(page.getByRole('combobox', { name: 'Dana Kim: Member' })).toHaveCount(0)
   await expect(page.getByRole('status').filter({ hasText: /still named on/ })).toHaveCount(0)
-  await page.goto('/?demo#/settings/team-approvals')
-  await expect(page.getByText('Removed', { exact: true })).toHaveCount(1)
 })
 
 test("Usage: a saved cap below this month's spend shows the capped state, and there's no month picker", async ({ page }) => {

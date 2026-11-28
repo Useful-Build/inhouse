@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import type { Fx, Names, Restage, Saved, Seed, SavedDemo, Theme } from '../fx.js'
 
-export type { Names, Seed, Stage, Theme } from '../fx.js'
+export type { Names, Seed, Theme } from '../fx.js'
 
 /** What the mock keeps in the browser. Never change these: a returning visitor keeps their demo. */
 const KEYS = {
@@ -74,19 +74,21 @@ function applySeed({ id, entries, once, clear, stampStart }: Script) {
   if (once) sessionStorage.setItem(mark, '1')
 }
 
-const switches = ({ stage, scenario = 'Normal', demo }: Restage) => ({
-  [KEYS.switches]: JSON.stringify({ stage, scenario, ambient: demo?.ambient ?? 'Off', animateMark: demo?.animateMark ?? false }),
+const switches = ({ scenario = 'Normal', demo }: Restage) => ({
+  [KEYS.switches]: JSON.stringify({ scenario, ambient: demo?.ambient ?? 'Off', animateMark: demo?.animateMark ?? false }),
 })
 
 /**
- * The page's route has resolved. The Approvals, Routines, Activity, Tools and Skills pages (and the Library, Usage and Settings)
- * load their code on first visit, so right after a navigation the page can still be the loading skeleton (`data-page-loading`):
- * a spec that reads or screenshots then sees the skeleton. `main` exists in the same render as either the page or its skeleton,
- * so wait for `main`, then for the skeleton to be gone.
+ * The page's route has resolved. The Approvals, Routines, Activity, Tools and Skills pages (and the Library, Usage, Settings
+ * and Streamdown markdown renderer) load their code lazily, so right after a navigation the page or an answer can still show
+ * its Suspense fallback (`data-page-loading` or `data-markdown-loading`): a spec that reads or screenshots then sees the
+ * fallback instead of the formatted view. `main` exists in the same render as either, so wait for `main` and both fallbacks
+ * to go.
  */
 export async function routeReady(page: Page): Promise<void> {
   await page.locator('main').waitFor()
   await page.locator('[data-page-loading]').waitFor({ state: 'detached' })
+  await page.waitForFunction(() => !document.querySelector('[data-markdown-loading]'))
 }
 
 export function mockClient(page: Page, baseURL?: string): Fx & { demoStartedAt(): Promise<number> } {
@@ -98,7 +100,7 @@ export function mockClient(page: Page, baseURL?: string): Fx & { demoStartedAt()
   }
   const seedOnce = async (s: Seed, saved?: SavedDemo) => {
     const st = stateOf(page)
-    if (st.seeded) throw new Error('fx.seed: this page was already seeded. Seed once per page; use fx.restage to change the stage later, or fx.reset first.')
+    if (st.seeded) throw new Error('fx.seed: this page was already seeded. Seed once per page; use fx.restage to change the scenario later, or fx.reset first.')
     st.seeded = true
     const stored: Record<string, string> = switches(s)
     if (s.theme) stored[KEYS.theme] = s.theme

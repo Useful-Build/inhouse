@@ -3,7 +3,6 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import type { ComponentProps } from 'react'
 import { cn } from '@/lib/utils'
 import { agent, demo } from '../agent'
-import { STAGES } from '../agent/types'
 import type { SupportGrant } from '../agent'
 import { keepUnitsTogether } from '../agent/clock'
 import { STAGE_TAGS, memberFor, stageLocked, userName } from '../state/derive'
@@ -80,10 +79,33 @@ const fieldProps = (row: Row, disabled: boolean): ComponentProps<typeof Input> =
  * A settings text field. A plain field saves as you type. A typed one (an amount, an email) is checked when it loses
  * focus or on Enter: a wrong value shows why under the field and isn't saved; a right one is saved, in its tidy form.
  */
-function TextField({ row, disabled }: { row: Row; disabled: boolean }) {
+function TextField({ row, disabled, onAsk }: { row: Row; disabled: boolean; onAsk: (a: Ask) => void }) {
+  if (row.type === 'hosts') return <HostsField row={row} disabled={disabled} onAsk={onAsk} />
   return row.type
     ? <TypedField key={row.key} row={row} type={row.type} disabled={disabled} />
     : <PlainField row={row} disabled={disabled} />
+}
+
+const ANY_SITE = 'Any public website'
+const LISTED_SITES = 'Only the websites listed'
+
+/**
+ * The websites it may open: a choice first, then the list. Nothing saved is any public website; choosing the list saves
+ * it empty at once, which blocks every website until some are added (so an empty list is a deliberate choice, never a
+ * blur that saves nothing); going back clears the list, after asking when it has websites in it.
+ */
+function HostsField({ row, disabled, onAsk }: { row: Row; disabled: boolean; onAsk: (a: Ask) => void }) {
+  const save = (value: string | null) => tell(agent.setSetting(row.key!, value), row)
+  return (
+    <div className="flex max-w-full flex-col items-end gap-2.5">
+      <Select label={row.title} value={row.reach === 'open' ? ANY_SITE : LISTED_SITES} options={[ANY_SITE, LISTED_SITES]} disabled={disabled || row.pinned} minWidth={200} onChange={v => {
+        if (v === LISTED_SITES) save('')
+        else if (row.value.trim()) onAsk({ title: 'Allow any public website?', text: 'This clears the list of websites.', action: 'Allow any website', gives: true, go: () => save(null) })
+        else save(null)
+      }} />
+      {row.reach !== 'open' && <TypedField key={row.key} row={row} type="hosts" disabled={disabled} />}
+    </div>
+  )
 }
 
 /**
@@ -199,7 +221,7 @@ function Control({ row, locked, on, onToggle, onAsk, readOnly, denied, effortOk,
         : select
     }
     case 'text':
-      return <TextField row={row} disabled={locked || !row.key} />
+      return <TextField row={row} disabled={locked || !row.key} onAsk={onAsk} />
     case 'value':
       return row.value ? <span className="text-right text-base text-foreground-2">{row.value}</span> : null
     case 'button':
@@ -240,17 +262,16 @@ function download(file: string, text: string, type: string) {
 
 export function Settings() {
   const ctx = useCtx()
-  const { S, agent: st, data } = ctx
+  const { agent: st, data } = ctx
   const { usage } = data
   const ui = useUi()
   const { setTab, phone } = ui
-  const stage = STAGES[S]
   const me = useSyncExternalStore(agent.subscribe, agent.me)
   const [inviting, setInviting] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const more = useRef(single((list: 'audit' | 'members') => agent.loadMore(list), setLoadingMore)).current
-  // The grant (route 16) is for an Admin and the Inhouse team; the demo shows its switch to everyone. Until `me()` loads the product shows none.
-  const showGrant = demo !== null || (!!me && (me.can.grantSupport || me.role === 'inhouse'))
+  // The grant (route 16) is for an Admin and the Inhouse team, in the demo too (its "View as" Member has none). Until `me()` loads there is none.
+  const showGrant = !!me && (me.can.grantSupport || me.role === 'inhouse')
   const contentRef = useRef<HTMLDivElement>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
   // A "Saved" still waiting for typing to stop doesn't follow the person off the page.
@@ -293,7 +314,7 @@ export function Settings() {
   // first click's promise, so it never starts a second export (and a second audit line).
   const exportInFlight = useRef<Promise<void> | null>(null)
   const env: Env = {
-    S, stage, agent: st, data,
+    agent: st, data,
     spent: usage.total,
     phone,
     openTeam: ui.openTeam, openPop: ui.openPop, openSettings: ui.openSettings, newChat: ui.newChat,
@@ -413,10 +434,10 @@ export function Settings() {
               <Icon name="desktop_windows" size={16} className="flex-none" />Change these on a computer.
             </p>
           )}
-          {/* Stage 1 M2-H: Always allowed draws itself (the product only; content.ts names it for the search). */}
-          {setTab === 'you-permissions' && demo === null && <Permissions />}
+          {/* Stage 1 M2-H: Always allowed draws itself (content.ts names it for the search). */}
+          {setTab === 'you-permissions' && <Permissions />}
           {/* Stage 1 M3-C: What the agent can do draws itself too. */}
-          {setTab === 'team-ceiling' && demo === null && <Ceiling />}
+          {setTab === 'team-ceiling' && <Ceiling />}
           {page.sections.filter(sec => sec.rows.length > 0 || sec.empty).map((sec, si) => (
             <section key={`${si}|${sec.label}`} className={sec.label ? undefined : 'mt-4.5'}>
               {sec.label && <SectionHeader title={sec.label} className="mt-6 mb-2.5" />}
