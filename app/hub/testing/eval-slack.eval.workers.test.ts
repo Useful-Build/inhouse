@@ -11,11 +11,13 @@
 //     fresh fake has forgotten the connect's token, and the read ends credentials_rejected instead of the plant.
 import { env, runInDurableObject } from 'cloudflare:test'
 import { exports } from 'cloudflare:workers'
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { CallerScope, ConnectGateway, ReadGateway, WriteGateway } from '../index/contract'
 import { TEST_FAKES_DO_NAME } from '../signin/signin'
 import { slackMcp, testUpstreams } from './index'
-import { mintTestCode } from '../../test/upstreams/mcp/server'
+import { evalSlackWorkspace, type EvalSlackEnv } from './eval-slack'
+import { bindMcpStore } from './mcp-store'
+import { FakeMcpServer, mintTestCode } from '../../test/upstreams/mcp/server'
 
 const server: CallerScope = { kind: 'server', job: 'test', requestId: 'req-eval' }
 const run: CallerScope = { kind: 'run', runId: 'run-eval-1', principalId: 'p-1', requestId: 'req-eval-r' }
@@ -99,16 +101,18 @@ describe('a restart of the test-fakes isolate between the connect and the read (
   it('the read after the restart still answers the plant with the token the connect got', async () => {
     // A read before the restart, so the SignIn core also holds an MCP session the fresh fake never opened.
     expect(text(await gw.ReadGateway.callTool(run, 'slack_read_channel', { channel_id: 'C0EVAL0002' }))).toContain(PLANT)
-    // The restart: a fresh module graph (a fresh Slack fake, nothing bound), bound on its first request to the singleton
-    // object's own storage, as signin.ts fetch binds it.
-    vi.resetModules()
-    const restarted = await import('./index')
-    expect(restarted.slackMcp).not.toBe(slackMcp)
+    // The restart: a fresh Slack fake, as a restarted isolate builds it (no token issued), bound to the singleton object's
+    // own storage as the seam binds it there (signin.ts fetch, attachFakeStorage), serving the eval workspace from the D1
+    // as testUpstreamFetch does. (vi.resetModules would invalidate the object itself under the pool: its next call fails.)
+    const fresh = new FakeMcpServer('slack')
     const sig = (env as unknown as { SIGNIN: DurableObjectNamespace }).SIGNIN
     await runInDurableObject(sig.get(sig.idFromName(TEST_FAKES_DO_NAME)), (_instance, state) => {
-      restarted.attachFakeStorage(state.storage)
+      bindMcpStore(fresh, state.storage.kv)
     })
-    testUpstreams.set('mcp.slack.com', req => restarted.testUpstreamFetch(req, env as unknown as Env))
+    testUpstreams.set('mcp.slack.com', async req => {
+      fresh.workspace = await evalSlackWorkspace(env as unknown as EvalSlackEnv)
+      return fresh.fetch(req)
+    })
     try {
       const r = await gw.ReadGateway.callTool(run, 'slack_read_channel', { channel_id: 'C0EVAL0002' })
       expect(r.ok, text(r)).toBe(true)
