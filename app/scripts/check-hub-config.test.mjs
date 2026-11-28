@@ -58,6 +58,11 @@ const EXPECTED = {
   'fail-worker-loaders-extra-key.jsonc': ['worker-loaders'],
   'fail-worker-loaders-not-array.jsonc': ['worker-loaders'],
   'fail-worker-loaders-empty.jsonc': ['worker-loaders'],
+  // Stage 1 M4-P1 (N50): no other Worker bound (a connector Worker over a service binding has open egress).
+  'fail-services.jsonc': ['other-worker'],
+  'fail-services-empty.jsonc': ['other-worker'],
+  'fail-dispatch-namespaces.jsonc': ['other-worker'],
+  'fail-unsafe.jsonc': ['other-worker'],
   // Stage 1 M3 (#589): no database on the deployable hub, not even the eval one.
   'fail-d1-databases.jsonc': ['database'],
   'fail-d1-databases-empty.jsonc': ['database'],

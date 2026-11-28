@@ -18,8 +18,12 @@
 //   - has the SHOPIFY_WRITE_SIGNIN binding without the `v2` migration that creates ShopifyWriteSignIn, or the reverse
 //     (Stage 1 M2-C);
 //   - has a `main` other than hub/index/index.ts;
-//   - sets `worker_loaders` as anything but exactly one entry `{ "binding": "LOADER" }` (P5 W2's code mode; absent is
-//     allowed: code mode then has no loader);
+//   - sets `worker_loaders` as anything but exactly one entry `{ "binding": "LOADER" }` (P5 W2's code mode and M4-P1's
+//     built connectors; absent is allowed: neither then runs);
+//   - sets `services`, `dispatch_namespaces` or `unsafe` at all (Stage 1 M4-P1, N50): a built connector runs only as
+//     code the hub loads through LOADER with no network (connections/connector.ts). A connector Worker behind a service
+//     binding, or a Workers for Platforms namespace, would hold its own open outbound `fetch` (M4-P0's shape 2), and an
+//     `unsafe` binding skips every rule here;
 //   - sets `d1_databases` at all (Stage 1 M3, #589): the deployable hub holds no database. Only the eval hub, the hub's
 //     test build, binds one (EVAL_WRITE_LOG, the eval write log and fake Slack workspace; check-product-config.mjs
 //     `--sandbox --eval --hub` locks that config).
@@ -156,6 +160,10 @@ export function checkHubConfig(config) {
     fail('write-signin-migration', 'no migration { tag: "v2" } with `new_sqlite_classes` containing "ShopifyWriteSignIn"')
   }
   if (config.main !== 'hub/index/index.ts') fail('main', '`main` must be "hub/index/index.ts"')
+  // Stage 1 M4-P1 (N50): connector code reaches out only through the hub's capability, so no other Worker is bound.
+  for (const key of ['services', 'dispatch_namespaces', 'unsafe']) {
+    if (has(config, key)) fail('other-worker', `\`${key}\` is set; a built connector runs only through LOADER with no network (no service binding, namespace or unsafe binding)`)
+  }
   if (has(config, 'd1_databases')) fail('database', '`d1_databases` is set; the deployable hub holds no database (only the eval hub, the test build, binds one)')
   if (has(config, 'worker_loaders')) {
     const loaders = config.worker_loaders
@@ -186,5 +194,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     for (const f of failures) console.error(`    ${f}`)
     process.exit(1)
   }
-  console.log(`ok    ${path}: no route or other public surface, no env block, no test build, secrets required and not in the file, SignIn bound and migrated, the write SignIn bound with its v2 migration, no database.`)
+  console.log(`ok    ${path}: no route or other public surface, no env block, no test build, secrets required and not in the file, SignIn bound and migrated, the write SignIn bound with its v2 migration, no other Worker bound, no database.`)
 }

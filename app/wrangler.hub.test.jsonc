@@ -26,7 +26,9 @@
 		{ "tag": "v1", "new_sqlite_classes": ["SignIn"] },
 		{ "tag": "v2", "new_sqlite_classes": ["ShopifyWriteSignIn"] }
 	],
-	// P5 W2: code mode runs scripts in Dynamic Workers (env.LOADER). Exactly this one binding (check-hub-config.mjs).
+	// P5 W2: code mode runs scripts in Dynamic Workers (env.LOADER). Stage 1 M4-P1 (N50): built connectors run through it
+	// too, with no network and one capability per call (hub/connections/connector.ts), so the hub binds no other Worker.
+	// Exactly this one binding, and no `services`, `dispatch_namespaces` or `unsafe` (check-hub-config.mjs).
 	"worker_loaders": [{ "binding": "LOADER" }],
 	// Turns on the test upstream seam (hub/testing/), together with INHOUSE_TEST_BUILD below.
 	"define": {
