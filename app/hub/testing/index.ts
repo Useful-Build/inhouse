@@ -23,6 +23,7 @@ import { READ_SIDE_UPSTREAMS } from '../../test/upstreams/shopify/datasets/read-
 import { evalSlackWorkspace, type EvalSlackEnv } from './eval-slack'
 import { createMcpFixtures, MCP_FIXTURE_HOSTS } from '../../test/upstreams/mcp/index'
 import { bindWriteStore, type FakeStorage, type WriteStore } from './write-store'
+import { bindMcpStore } from './mcp-store'
 
 /** Found in the test bundle, never in the deployable one (the bundle scan looks for this exact value). */
 export const HUB_TEST_CANARY = 'INHOUSE_HUB_TEST_CANARY_4b9e'
@@ -68,7 +69,12 @@ let writeStore: { kv: FakeStorage['kv']; store: WriteStore } | null = null
  * from storage. Unit tests that call testUpstreamFetch without a DO leave it unbound: the fake then lives in memory only.
  */
 export function attachFakeStorage(storage: FakeStorage): WriteStore {
-  if (writeStore?.kv !== storage.kv) writeStore = { kv: storage.kv, store: bindWriteStore(shopifyWrite, storage) }
+  if (writeStore?.kv !== storage.kv) {
+    // M3 run 3 (W15, W29): the Slack MCP fake's tokens too, so a Slack read after a restart still takes the token the
+    // connect got (./mcp-store.ts). Bound before the write store, so its `writeStore` is set only once both are bound.
+    bindMcpStore(slackMcp, storage.kv)
+    writeStore = { kv: storage.kv, store: bindWriteStore(shopifyWrite, storage) }
+  }
   return writeStore.store
 }
 
