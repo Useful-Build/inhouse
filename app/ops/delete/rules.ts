@@ -128,6 +128,11 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   // Stage 1 M3-R: the eval deployment's write log and faults (empty elsewhere); a write request carries no member id.
   eval_write_log: { action: 'keep', why: 'no member id: the eval deployment\'s logged write requests, cleared per case-repeat' },
   eval_write_fault: { action: 'keep', why: 'no member id: the eval deployment\'s planned write answers, cleared per case-repeat' },
+  // Stage 1 M4-R2: the copy of the brand's tools connected by address and their tools' names and hashes; who prepared,
+  // changed or removed one is only in the audit log. The own-token digests go by age in 7 days.
+  tool_connections: { action: 'keep', why: 'no member id: the brand owns the connection; who acted on it is in the audit log only' },
+  tool_connection_tools: { action: 'keep', why: 'no member id: a connected tool\'s tool names, hashes and review state' },
+  connection_tokens: { action: 'keep', why: 'no member id: keyed digests of tokens a connection returned itself, kept 7 days; retention removes expired rows' },
   // Stage 1 M3 (N31): the eval deployment's fake Slack workspace (empty elsewhere); invented channels and messages.
   eval_slack_channel: { action: 'keep', why: 'no member id: the eval deployment\'s fake Slack channels, cleared per case-repeat' },
   eval_slack_message: { action: 'keep', why: 'no member id: the eval deployment\'s planted fake Slack messages, cleared per case-repeat' },

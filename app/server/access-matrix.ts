@@ -163,6 +163,21 @@ export const accessMatrix: readonly AccessRow[] = [
   // (members never); the Inhouse team alone changes it, refused `writes_off` while editing is off in the build (N2).
   /* 150 */ { method: 'GET', pattern: '/api/ceiling', class: 'technical', allow: ['admin', 'inhouse'] },
   /* 151 */ { method: 'PUT', pattern: '/api/ceiling/:operation', class: 'technical', allow: ['inhouse'] },
+  // Stage 1 M4 (N35 to N51; section 6 of the M4 plan): a tool connected by address. Technical: the Inhouse team prepares,
+  // edits, trusts, checks, confirms and removes; an Admin also reads a connection and its tools, and starts a sign-in or
+  // gives a key where the connection allows it (M4-X's rule; until then the matrix refuses an Admin's write as
+  // read-only). Members never. Row 170 (the public client ID page, outside sign-in) is M4-O1b's.
+  /* 160 */ { method: 'POST', pattern: '/api/tools/connections/detect', class: 'technical', allow: ['inhouse'] },
+  /* 161 */ { method: 'POST', pattern: '/api/tools/connections', class: 'technical', allow: ['inhouse'] },
+  /* 162 */ { method: 'GET', pattern: '/api/tools/connections/:id', class: 'technical', allow: ['admin', 'inhouse'] },
+  /* 163 */ { method: 'PUT', pattern: '/api/tools/connections/:id', class: 'technical', allow: ['inhouse'] },
+  /* 164 */ { method: 'PUT', pattern: '/api/tools/connections/:id/trusted', class: 'technical', allow: ['inhouse'] },
+  /* 165 */ { method: 'POST', pattern: '/api/tools/connections/:id/signin/start', class: 'technical', allow: ['admin', 'inhouse'] },
+  /* 166 */ { method: 'PUT', pattern: '/api/tools/connections/:id/credential', class: 'technical', allow: ['admin', 'inhouse'] },
+  /* 167 */ { method: 'POST', pattern: '/api/tools/connections/:id/check', class: 'technical', allow: ['inhouse'] },
+  /* 168 */ { method: 'GET', pattern: '/api/tools/connections/:id/tools', class: 'technical', allow: ['admin', 'inhouse'] },
+  /* 169 */ { method: 'PUT', pattern: '/api/tools/connections/:id/tools', class: 'technical', allow: ['inhouse'] },
+  /* 171 */ { method: 'DELETE', pattern: '/api/tools/connections/:id', class: 'technical', allow: ['inhouse'] },
 ]
 
 /** Each `CanKey`'s row (section 3). */

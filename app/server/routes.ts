@@ -53,9 +53,16 @@ import { answerAction, getAction, listActionItems, listActions, resolveAction, u
 import { answerQuestionRoute, listQuestions } from './api/questions.ts'
 // Stage 1 M3-C: the Inhouse ceiling ("What the agent can do").
 import { getCeiling, putCeiling } from './api/ceiling.ts'
+// Stage 1 M4 (section 6 of the M4 plan): connecting a tool by address. M4-R2 lands every row; each owner fills its file.
+import { registryHandlers } from './api/tool-connections/registry.ts'
+import { checkConnection, detectConnection } from './api/tool-connections/detect.ts'
+import { setConnectionTrusted } from './api/tool-connections/trusted.ts'
+import { startConnectionSignIn } from './api/tool-connections/signin.ts'
+import { setConnectionCredential } from './api/tool-connections/credential.ts'
+import { confirmConnectionTools, listConnectionTools } from './api/tool-connections/tools.ts'
 // P5 (p5-w1 section 9): the Inhouse team connects an OAuth tool through the hub's ConnectGateway.
 import { connectCallback, startConnect } from './api/connect.ts'
-import { toolsDepsOf, toolsHandlers } from './api/tools.ts'
+import { toolsConnectionsOf, toolsDepsOf, toolsHandlers } from './api/tools.ts'
 import { toolsAccounts } from './api/tools-accounts.ts'
 import { storesOf } from './db/handler-kit.ts'
 // P5 (p5-w4 section 10): the notice channel list.
@@ -131,7 +138,13 @@ export async function reportClientError(request: Request): Promise<Response> {
 }
 
 /** P5 W3's Tools handlers: the hub's `HUB_CONNECT` binding (route C's read carrying the test shop in test and eval builds, #337) and W1's connector store. */
-const tools = toolsHandlers(c => ({ ...toolsDepsOf(c.env), accounts: toolsAccounts(storesOf(c).connectors, storesOf(c).permissions) }))
+/** Stage 1 M4-R2's routes (161 to 163 and 171) over the build's compiled switch (`CONNECTIONS_ON`). */
+const registry = registryHandlers()
+
+const tools = toolsHandlers(c => ({
+  ...toolsDepsOf(c.env), accounts: toolsAccounts(storesOf(c).connectors, storesOf(c).permissions),
+  connections: toolsConnectionsOf(c.env, storesOf(c).toolConnections),
+}))
 
 /** One route per access-matrix row, in the table's order (the row numbers of p2-design section 3). */
 export const routes: readonly Route[] = [
@@ -262,6 +275,19 @@ export const routes: readonly Route[] = [
   // Stage 1 M3-C (rows 150 to 159): the Inhouse ceiling, read and set one operation at a time.
   /* 150 */ { method: 'GET', pattern: '/api/ceiling', handler: getCeiling },
   /* 151 */ { method: 'PUT', pattern: '/api/ceiling/:operation', handler: putCeiling },
+  // Stage 1 M4 (rows 160 to 171; 170, outside sign-in, is M4-O1b's): a tool connected by address. M4-R2's are 161 to 163
+  // and 171; each other answers `not_built` until its package fills it (api/tool-connections/kit.ts).
+  /* 160 */ { method: 'POST', pattern: '/api/tools/connections/detect', handler: detectConnection },
+  /* 161 */ { method: 'POST', pattern: '/api/tools/connections', handler: registry.prepareConnection },
+  /* 162 */ { method: 'GET', pattern: '/api/tools/connections/:id', handler: registry.getConnection },
+  /* 163 */ { method: 'PUT', pattern: '/api/tools/connections/:id', handler: registry.updateConnection },
+  /* 164 */ { method: 'PUT', pattern: '/api/tools/connections/:id/trusted', handler: setConnectionTrusted },
+  /* 165 */ { method: 'POST', pattern: '/api/tools/connections/:id/signin/start', handler: startConnectionSignIn },
+  /* 166 */ { method: 'PUT', pattern: '/api/tools/connections/:id/credential', handler: setConnectionCredential },
+  /* 167 */ { method: 'POST', pattern: '/api/tools/connections/:id/check', handler: checkConnection },
+  /* 168 */ { method: 'GET', pattern: '/api/tools/connections/:id/tools', handler: listConnectionTools },
+  /* 169 */ { method: 'PUT', pattern: '/api/tools/connections/:id/tools', handler: confirmConnectionTools },
+  /* 171 */ { method: 'DELETE', pattern: '/api/tools/connections/:id', handler: registry.removeConnection },
 ]
 
 /** A webhook route: served by server/index.ts before sign-in, its handler authenticating the request itself. */

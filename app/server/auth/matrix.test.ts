@@ -359,6 +359,20 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want, Want, Want]
   // Stage 1 M3-C (N26): the Inhouse ceiling. Admins read it, never change it (technical, read-only); members never read it.
   'GET /api/ceiling': ['no', 'ok', 'ok', 'ok', 'no', 'no', 'no'],
   'PUT /api/ceiling/:operation': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
+  // Stage 1 M4 (section 6), rows 160 to 169 and 171: a tool connected by address. The Inhouse team alone writes; an Admin
+  // reads a connection (162) and its tools (168). Rows 165 and 166 list admin for M4-X's rule, but no technical row lets an
+  // Admin write without `adminWrite`, so until then the matrix refuses an Admin there as read-only, like 160.
+  'POST /api/tools/connections/detect': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
+  'POST /api/tools/connections': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
+  'GET /api/tools/connections/:id': ['no', 'ok', 'ok', 'ok', 'no', 'no', 'no'],
+  'PUT /api/tools/connections/:id': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
+  'PUT /api/tools/connections/:id/trusted': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
+  'POST /api/tools/connections/:id/signin/start': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
+  'PUT /api/tools/connections/:id/credential': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
+  'POST /api/tools/connections/:id/check': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
+  'GET /api/tools/connections/:id/tools': ['no', 'ok', 'ok', 'ok', 'no', 'no', 'no'],
+  'PUT /api/tools/connections/:id/tools': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
+  'DELETE /api/tools/connections/:id': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
 }
 const DECISION: Record<Want, ReturnType<typeof checkAccess>> = {
   ok: { ok: true }, obj: { ok: true, objectCheck: 'required' }, no: { refused: 'forbidden' },
@@ -576,9 +590,26 @@ function invariants(name: string, rows: readonly AccessRow[], canRows: CanRows |
 invariants('the design rows (p2-design section 3)', DESIGN_ROWS, DESIGN_CAN_ROWS)
 invariants('server/access-matrix.ts', accessMatrix, committedCanRows)
 
+/**
+ * Stage 1 M4: the one overlap the approved plan's routes make (section 6: route 163 beside route 71). Only
+ * `PUT /api/tools/connections/paused` matches both; route 71 comes first and serves it (404: `connections` names no
+ * tool, and no connection id can be `paused`). It is allowed only while both rows give every principal the same
+ * decision (checked below), so the overlap can never change who gets in. A new overlap still fails.
+ */
+const SHADOW_ALLOWED = ['PUT /api/tools/:accountId/paused / /api/tools/connections/:id']
+
 describe('the committed routes', () => {
   it('no two routes with the same method match one concrete path (api.ts reads the row of the matched pattern)', () => {
-    expect(shadowProblems(routes)).toEqual([])
+    expect(shadowProblems(routes).filter(p => !SHADOW_ALLOWED.includes(p))).toEqual([])
+    // The allowed list holds only overlaps that exist, each between two rows that decide alike for every principal.
+    expect(shadowProblems(routes).filter(p => SHADOW_ALLOWED.includes(p))).toEqual(SHADOW_ALLOWED)
+    for (const pair of SHADOW_ALLOWED) {
+      const [method, rest] = [pair.slice(0, pair.indexOf(' ')), pair.slice(pair.indexOf(' ') + 1)]
+      const [a, b] = rest.split(' / ').map(pattern => rowFor(accessMatrix, method, pattern)!)
+      expect(a, pair).toBeDefined()
+      expect(b, pair).toBeDefined()
+      for (const [who, p] of COLUMNS) expect(checkAccess(p(), b, undefined, NOW), `${pair} as ${who}`).toEqual(checkAccess(p(), a, undefined, NOW))
+    }
   })
 })
 

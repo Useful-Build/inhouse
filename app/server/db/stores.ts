@@ -73,6 +73,9 @@ import type { QuestionStore } from '../questions/store.ts'
 // Stage 1 M3-C: the Inhouse ceiling's page (routes 150 and 151).
 import { ceilingStore } from '../api/ceiling-store.ts'
 import type { CeilingStore } from '../api/ceiling-store.ts'
+// Stage 1 M4-R2: the copy of the tools connected by address (routes 70, 161 to 163 and 171).
+import { toolConnectionStore } from './tool-connections.ts'
+import type { ToolConnectionStore } from './tool-connections.ts'
 
 export interface Stores extends AuthStores {
   members: MemberDirectory & MemberStore
@@ -140,6 +143,8 @@ export interface Stores extends AuthStores {
   questions: QuestionStore
   /** Stage 1 M3-C: the Inhouse ceiling, "What the agent can do" (routes 150 and 151). */
   ceiling: CeilingStore
+  /** Stage 1 M4-R2: the copy of the tools connected by address (routes 70, 161 to 163 and 171; the sync). */
+  toolConnections: ToolConnectionStore
 }
 
 /** What the stores read from the Worker's env. `AUDIT_HASH_KEY` is a secret on the product Worker (a var in the test build). */
@@ -227,5 +232,6 @@ export function openStores(env: StoresEnv, hook?: AuditHook, testing: { beforePh
     outbox: outboxStore({ db, hook }),
     questions: questionStore({ db }),
     ceiling: ceilingStore({ db, hook, env }),
+    toolConnections: toolConnectionStore({ db, hook }),
   }
 }

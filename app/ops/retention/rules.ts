@@ -105,6 +105,8 @@ export const retentionRules: Readonly<Record<string, RetentionRule>> = {
   outbox_items: { kind: 'd1', ageColumn: 'final_at_ms', idColumn: 'item_id' },
   // Stage 1 M2-Q: a question ages from when it left `open` (`ended_at_ms`, null while open), so an open one never goes.
   questions: { kind: 'd1', ageColumn: 'ended_at_ms', idColumn: 'id' },
+  // Stage 1 M4 (N49): the tokens a connection returned itself count for 7 days, as the leak check's digests do.
+  connection_tokens: { kind: 'd1', ageColumn: 'seen_at_ms', idColumn: 'n' },
 }
 
 /**
@@ -136,6 +138,7 @@ export const retentionGroups: Readonly<Record<string, PeriodName>> = {
   outbox_actions: 'steps',
   outbox_items: 'steps',
   questions: 'steps',
+  connection_tokens: 'egressTaint',
 }
 
 export type RetentionPeriods = Readonly<Record<string, number | null>>

@@ -14,7 +14,7 @@ import type { HandlerContext } from '../routes.ts'
 import { ToolsDataSchema } from '../../shared/contract/tools.ts'
 import { CONNECT_STATE_TTL_MS, buildToolsData, toolsHandlers } from './tools.ts'
 import type { AccountSummary, HubError } from '../../hub/index/contract.ts'
-import type { ConnectorAccountRow, ToolsAuditArgs, ToolsDeps, ToolsGateway } from './tools.ts'
+import type { ConnectorAccountRow, RuntimeConnection, ToolsAuditArgs, ToolsDeps, ToolsGateway } from './tools.ts'
 
 const NOW = Date.parse('2026-11-20T12:00:00.000Z')
 const inst = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
@@ -257,6 +257,8 @@ interface FakeOpts {
   enabled?: string[]
   /** The first row write throws (a failed D1 batch). */
   rowWriteFailsOnce?: boolean
+  /** Stage 1 M4-R2: what route C's connections sync reads (none by default), or its refusal. */
+  connections?: RuntimeConnection[] | { code: string }
 }
 
 function fake(o: FakeOpts = {}) {
@@ -272,6 +274,12 @@ function fake(o: FakeOpts = {}) {
   }
   const deps: ToolsDeps = {
     gateway,
+    connections: {
+      sync: async () => {
+        const c = o.connections ?? []
+        return Array.isArray(c) ? { ok: true, listed: c } : { ok: false, code: c.code }
+      },
+    },
     accounts: {
       list: async () => o.rows ?? [],
       enabledOperations: async () => o.enabled ?? [],
@@ -307,8 +315,45 @@ describe('the matrix rows (the lines in the PR body) refuse before the handler',
     expect([0, 1, 2].map(i => decide(inhouse, i))).toEqual([true, true, true])
   })
   it('the real matrix carries exactly these three rows', () => {
-    const real = accessMatrix.filter(r => r.pattern.startsWith('/api/tools')).map(r => ({ method: r.method, pattern: r.pattern, class: r.class, allow: r.allow }))
+    // Stage 1 M4's rows under /api/tools/connections are the connection routes' own (auth/matrix.test.ts pins them).
+    const real = accessMatrix.filter(r => r.pattern.startsWith('/api/tools') && !r.pattern.startsWith('/api/tools/connections')).map(r => ({ method: r.method, pattern: r.pattern, class: r.class, allow: r.allow }))
     expect(real).toEqual(rows.map(r => ({ method: r.method, pattern: r.pattern, class: r.class, allow: [...r.allow] })))
+  })
+})
+
+// Stage 1 M4-R2 (N35): route C lists each tool connected by address with the hub's word. Ways it can fail: a connection
+// shows a state, trust or pause other than the hub's; it lands in `connected` with no date (the client throws on that),
+// in the catalog or as a channel; a sync that can't read the hub is hidden behind a page that looks complete.
+describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
+  const runtime = (id: string, over: Partial<RuntimeConnection> = {}): RuntimeConnection => ({
+    id, name: 'Help desk', about: 'Tickets and replies', state: 'sign_in_again', path: 'signin', trusted: false, adminMaySignIn: true, paused: true, changed: 2, ...over,
+  })
+  it('each is in details by its account id with the hub\'s word, and nowhere else', () => {
+    const d = buildToolsData({ accounts: [acct('shopify:store', { connectedAt: inst(NOW - MIN) })], rows: [], nowMs: NOW, connections: [runtime('mcp:desk'), runtime('mcp:notes', { state: 'live', path: 'none', paused: false, trusted: true, adminMaySignIn: false, changed: 0, name: 'notes', about: '' })] })
+    expect(d.details['mcp:desk']).toEqual({
+      accountId: 'mcp:desk', name: 'Help desk', desc: 'Tickets and replies', ex: [], read: '', draft: '', run: '', conn: '', site: '', paused: true,
+      connection: { id: 'mcp:desk', state: 'sign_in_again', path: 'signin', trusted: false, adminMaySignIn: true, changed: 2 },
+    })
+    expect(d.details['mcp:notes']!.connection).toEqual({ id: 'mcp:notes', state: 'live', path: 'none', trusted: true, adminMaySignIn: false, changed: 0 })
+    expect(d.connected).toEqual(['shopify'])
+    expect(d.beingConnected).toEqual([])
+    expect(d.catalog).toEqual([])
+    expect(d.channels).toEqual([])
+    expect(d.connection).toEqual({})
+    expect(d.readDone).toBe(1)
+    expect(ToolsDataSchema.safeParse(d).success).toBe(true)
+    // None given: none listed.
+    expect(Object.keys(buildToolsData({ accounts: [], rows: [], nowMs: NOW }).details)).toEqual([])
+  })
+  it('the handler runs the sync and lists what it read; a sync the hub refused fails the page', async () => {
+    const h = toolsHandlers(() => fake({ connections: [runtime('mcp:desk', { state: 'needs_review' })] }).deps)
+    const r = await h.listTools(ctx(member, 'GET', '/api/tools', {}))
+    expect(r.status).toBe(200)
+    expect(((await r.json()) as { details: Record<string, { connection?: { state: string } }> }).details['mcp:desk']!.connection!.state).toBe('needs_review')
+    const down = await toolsHandlers(() => fake({ connections: { code: 'upstream_unavailable' } }).deps).listTools(ctx(member, 'GET', '/api/tools', {}))
+    expect(down.status).toBe(503)
+    const broken = await toolsHandlers(() => fake({ connections: { code: 'internal' } }).deps).listTools(ctx(member, 'GET', '/api/tools', {}))
+    expect(broken.status).toBe(500)
   })
 })
 
@@ -323,6 +368,7 @@ describe('route C reads the list view; D and E read the binding they act on', ()
       gateway: { ...f.deps.gateway },
       listView: { listAccounts: async () => { viewCalls.push('view'); return { ok: true, value: [acct('shopify:store', { connectedAt: inst(NOW - 60 * MIN), paused: true })] } } },
       accounts: f.deps.accounts,
+      connections: f.deps.connections,
     }
     const h = toolsHandlers(() => deps)
     const listed = (await (await h.listTools(ctx(member, 'GET', '/api/tools', {}))).json()) as { connected: string[] }

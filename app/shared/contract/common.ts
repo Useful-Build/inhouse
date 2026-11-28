@@ -48,6 +48,9 @@ export const ErrorReasonSchema = z.enum([
   // largest call the Inhouse team allows now (a ceiling lowered since the card was made); a batch answer whose totals
   // aren't those of its items 1 to `upTo` (409, with the card as `current`).
   'writes_off', 'over_limit', 'totals_changed',
+  // Stage 1 M4 (N51, section 1): connecting a tool by address is off in this build (route 161, 403); a route M4 landed
+  // before the package that fills it (503).
+  'connections_off', 'not_built',
 ])
 export type ErrorReason = z.infer<typeof ErrorReasonSchema>
 
