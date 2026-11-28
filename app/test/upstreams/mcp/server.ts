@@ -37,6 +37,30 @@ export type RefreshMode = 'ok' | 'unreachable' | 'ratelimited' | 'lost' | 'inval
 type TokenInfo = { clientId: string; user: string; team: string; scopes: string[]; expiresAtMs: number | null; revoked: boolean; refresh: string | null }
 type RefreshInfo = { clientId: string; access: string; used: boolean; sends: number }
 
+/** The version of `FakeMcpCore` this code writes and reads: a kept copy of another version is never restored. */
+export const MCP_CORE_VERSION = 1
+/**
+ * What a restart of the isolate serving the fake must not forget (`snapshot()`, `restore()`): the unused refresh tokens,
+ * the access tokens that are live or that an unused refresh token names (a refresh reads its old token's user, team and
+ * scopes, revoked or not), and the id counter (so no new id repeats an old one). Spent refresh tokens and the revoked
+ * tokens none names are left out: unknown, they answer as they did (invalid_grant, 401), and the kept copy stays as small
+ * as the live connections.
+ */
+export type FakeMcpCore = { version: typeof MCP_CORE_VERSION; n: number; tokens: [string, TokenInfo][]; refreshes: [string, RefreshInfo][] }
+
+const isStr = (v: unknown): v is string => typeof v === 'string'
+const isNat = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0
+const isRecord = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
+const isTokenInfo = (v: unknown): v is TokenInfo =>
+  isRecord(v) && isStr(v.clientId) && isStr(v.user) && isStr(v.team) && Array.isArray(v.scopes) && v.scopes.every(isStr) &&
+  (v.expiresAtMs === null || isNat(v.expiresAtMs)) && typeof v.revoked === 'boolean' && (v.refresh === null || isStr(v.refresh))
+const isRefreshInfo = (v: unknown): v is RefreshInfo => isRecord(v) && isStr(v.clientId) && isStr(v.access) && v.used === false && isNat(v.sends)
+const pairs = <T>(v: unknown, ok: (x: unknown) => x is T): v is [string, T][] =>
+  Array.isArray(v) && v.every(e => Array.isArray(e) && e.length === 2 && isStr(e[0]) && ok(e[1]))
+/** Whether `v` is a whole `FakeMcpCore` of this version (anything else is dropped, never half restored). */
+export const isFakeMcpCore = (v: unknown): v is FakeMcpCore =>
+  isRecord(v) && v.version === MCP_CORE_VERSION && isNat(v.n) && pairs(v.tokens, isTokenInfo) && pairs(v.refreshes, isRefreshInfo)
+
 // Every token any instance issued in this isolate, for W4's fake Web API (`isIssuedToken`).
 const issued = new Set<string>()
 const usedCodes = new Set<string>()
@@ -212,6 +236,8 @@ export class FakeMcpServer {
    * their seeds). The eval hub sets it from its D1 before each request (hub/testing/index.ts testUpstreamFetch).
    */
   workspace: FakeSlackWorkspace | null = null
+  /** Runs after every change `snapshot()` holds (a token issued, refreshed or revoked): the hub's test build keeps it. */
+  onChange: (() => void) | null = null
   #n = 0
   #lists = 0
 
@@ -242,6 +268,31 @@ export class FakeMcpServer {
   /** Counts `tools/list` from zero again, so `exportAfterLists` is measured from now (the test-fakes hook's reset). */
   restartLists(): void {
     this.#lists = 0
+  }
+
+  /** The tokens a restart must not forget, as plain data (`FakeMcpCore`). */
+  snapshot(): FakeMcpCore {
+    const refreshes = [...this.refreshes].filter(([, r]) => !r.used).map(([k, r]): [string, RefreshInfo] => [k, { ...r }])
+    const named = new Set(refreshes.map(([, r]) => r.access))
+    const tokens = [...this.tokens].filter(([k, t]) => !t.revoked || named.has(k)).map(([k, t]): [string, TokenInfo] => [k, { ...t, scopes: [...t.scopes] }])
+    return { version: MCP_CORE_VERSION, n: this.#n, tokens, refreshes }
+  }
+
+  /**
+   * Puts a kept `snapshot()` back beside what this fake holds (copies; a token or refresh token it already holds keeps
+   * its own state), and the counter at the larger of the two. Anything but a whole snapshot of this version changes
+   * nothing and answers false.
+   */
+  restore(core: unknown): boolean {
+    if (!isFakeMcpCore(core)) return false
+    for (const [k, t] of core.tokens) {
+      if (this.tokens.has(k)) continue
+      this.tokens.set(k, { ...t, scopes: [...t.scopes] })
+      issued.add(k)
+    }
+    for (const [k, r] of core.refreshes) if (!this.refreshes.has(k)) this.refreshes.set(k, { ...r })
+    this.#n = Math.max(this.#n, core.n)
+    return true
   }
 
   /** Every live access token issued to `user`. */
@@ -344,8 +395,10 @@ export class FakeMcpServer {
     this.pastGrants.set(key, past)
     let access: string | null = null
     if (this.sameToken) access = [...this.tokens].find(([, t]) => t.clientId === p.c && t.user === p.u && !t.revoked)?.[0] ?? null
-    if (access) this.tokens.get(access)!.scopes = scopes
-    else access = this.#issue(p.c, p.u, p.t, scopes)
+    if (access) {
+      this.tokens.get(access)!.scopes = scopes
+      this.onChange?.()
+    } else access = this.#issue(p.c, p.u, p.t, scopes)
     return this.#tokenAnswer(access)
   }
 
@@ -355,6 +408,7 @@ export class FakeMcpServer {
     this.tokens.set(access, { clientId, user, team, scopes, expiresAtMs: this.rotation ? this.now() + this.expiresInS * 1000 : null, revoked: false, refresh })
     if (refresh) this.refreshes.set(refresh, { clientId, access, used: false, sends: 0 })
     issued.add(access)
+    this.onChange?.()
     return access
   }
 
@@ -410,7 +464,10 @@ export class FakeMcpServer {
     else token = new URLSearchParams(await req.text()).get('token') ?? ''
     if (this.revokeFails) return this.profile === 'slack' ? json({ ok: false, error: 'internal_error' }) : json({ error: 'server_error' }, 503)
     const t = this.tokens.get(token)
-    if (t) t.revoked = true
+    if (t) {
+      t.revoked = true
+      this.onChange?.()
+    }
     this.revoked.push(token)
     return this.profile === 'slack' ? json({ ok: true, revoked: true }) : new Response(null, { status: 200 })
   }

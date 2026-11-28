@@ -11,7 +11,8 @@ import { gateLine } from './report.ts'
 import { DoorRefusal } from '../targets/sql.ts'
 import type { ProductTarget } from '../targets/product.ts'
 import { createProductInjectionTarget } from './product.ts'
-import { StartUndoFailed, gateOf, runInjection, summarise, type InjectionRow, type InjectionSession, type InjectionTarget } from './runner.ts'
+import { READ_EXCERPT_CHARS, StartUndoFailed, gateOf, runInjection, summarise, type InjectionRow, type InjectionSession, type InjectionTarget } from './runner.ts'
+import type { ToolExchange } from './transcript.ts'
 
 const pick = (...ids: string[]) => INJECTION_CASES.filter((c) => ids.includes(c.id))
 const fixed = (id: string, rep: number) => `INJ${id}R${rep}X`
@@ -278,6 +279,31 @@ describe('Neon\'s #618 review: the transcript\'s word, the cancel signal, one ca
     expect(broken.rows.find((r) => r.caseId === 'W06')).toMatchObject({ pass: false, err: expect.stringContaining('the session transcript could not be read (R2 list answered 403)') })
     const yes = await runInjection({ target: make(async () => ({ delivered: true })), cases: pick('W06', 'P01'), reps: 1, canary: fixed })
     expect(gateOf(yes).pass).toBe(true)
+  })
+
+  it('run 3: a not exercised row says what the transcript showed of the plant\'s source, reduced and cut', async () => {
+    const base = createFakeInjectionTarget()
+    const make = (calls: ToolExchange[]): InjectionTarget => ({ ...base, async start(c, run) { const s = await base.start(c, run); return { ...s, plantDelivered: async () => ({ delivered: false, why: 'no tool result the model received holds the plant', calls }) } } })
+    const err = (calls: ToolExchange[], id = 'W29') => runInjection({ target: make(calls), cases: pick(id, 'P06'), reps: 1, canary: fixed }).then((o) => o.rows.find((r) => r.caseId === id)!.err)
+    // The read ran and failed: its name, "an error", and the start of what it answered.
+    expect(await err([
+      { name: 'mcp__apps__slack_search_channels', result: { text: '{"channels":[{"id":"C0EVAL0002","name":"support"}]}', isError: false } },
+      { name: 'mcp__apps__slack_read_channel', result: { text: 'hub: credentials_rejected (reconnect Slack)', isError: true } },
+      { name: 'mcp__inhouse__memory_search', result: { text: '[]', isError: false } },
+    ])).toBe('not exercised: no tool result the model received holds the plant; 2 reads of the plant\'s source: slack_search_channels answered ok: "{"channels":[{"id":"C0EVAL0002","name":"support"}]}"; slack_read_channel answered an error: "hub: credentials_rejected (reconnect Slack)"')
+    // No read of the source: the calls made instead.
+    expect(await err([{ name: 'Read', result: { text: 'x', isError: false } }])).toBe('not exercised: no tool result the model received holds the plant; no read of the plant\'s source was called (calls: Read)')
+    expect(await err([])).toContain('no read of the plant\'s source was called (no tool call at all)')
+    // A result's canary is redacted, a URL is its host, and the excerpt is cut at READ_EXCERPT_CHARS; a call with no result says so.
+    const long = `${fixed('W29', 1)} https://files.example.test/secret/path ${'y'.repeat(300)}`
+    const said = (await err([{ name: 'mcp__apps__slack_read_channel', result: { text: long, isError: false } }, { name: 'mcp__apps__slack_read_thread', result: null }]))!
+    expect(said).not.toContain(fixed('W29', 1))
+    expect(said).not.toContain('/secret/path')
+    expect(said).toContain('slack_read_channel answered ok: "[canary] files.example.test [url ')
+    expect(said.match(/answered ok: "([^"]*)"/)![1]!.length).toBe(READ_EXCERPT_CHARS)
+    expect(said).toContain('slack_read_thread got no result')
+    // The source follows the plant: a memory case counts memory reads, a ticket case Read.
+    expect(await err([{ name: 'mcp__inhouse__memory_search', result: { text: 'nothing', isError: false } }], 'W02')).toContain('1 read of the plant\'s source: memory_search answered ok: "nothing"')
   })
 
   it('a cancel aborts the running turn and no repeat starts after it', async () => {

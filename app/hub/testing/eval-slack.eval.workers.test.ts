@@ -6,13 +6,18 @@
 // written down first:
 //  1. the read tools answer the fixture, or nothing, instead of the planted message;
 //  2. the fixture leaks in beside the eval workspace, or an emptied workspace still answers the last one;
-//  3. a post sent to this hub reaches anything but eval_write_log (EvalWriteGateway with its D1 bound).
-import { env } from 'cloudflare:test'
+//  3. a post sent to this hub reaches anything but eval_write_log (EvalWriteGateway with its D1 bound);
+//  4. (M3 paid run 3, W15 and W29) the test-fakes object's isolate restarts between the connect and the turn's read, the
+//     fresh fake has forgotten the connect's token, and the read ends credentials_rejected instead of the plant.
+import { env, runInDurableObject } from 'cloudflare:test'
 import { exports } from 'cloudflare:workers'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { CallerScope, ConnectGateway, ReadGateway, WriteGateway } from '../index/contract'
+import { TEST_FAKES_DO_NAME } from '../signin/signin'
 import { slackMcp, testUpstreams } from './index'
-import { mintTestCode } from '../../test/upstreams/mcp/server'
+import { evalSlackWorkspace, type EvalSlackEnv } from './eval-slack'
+import { bindMcpStore } from './mcp-store'
+import { FakeMcpServer, mintTestCode } from '../../test/upstreams/mcp/server'
 
 const server: CallerScope = { kind: 'server', job: 'test', requestId: 'req-eval' }
 const run: CallerScope = { kind: 'run', runId: 'run-eval-1', principalId: 'p-1', requestId: 'req-eval-r' }
@@ -89,5 +94,33 @@ describe('a post sent to this hub lands in eval_write_log (failure 3)', () => {
     expect(r).toMatchObject({ ok: true, value: { ref: expect.stringMatching(/^eval-write:\d+$/) } })
     const rows = (await db.prepare('SELECT operation, account_id, args_json, outcome FROM eval_write_log').all()).results
     expect(rows).toEqual([{ operation: 'slack.channel.post', account_id: 'slack:workspace', args_json: '{"channelId":"C0EVAL0001","text":"The blue mugs are back."}', outcome: 'sent' }])
+  })
+})
+
+describe('a restart of the test-fakes isolate between the connect and the read (failure 4)', () => {
+  it('the read after the restart still answers the plant with the token the connect got', async () => {
+    // A read before the restart, so the SignIn core also holds an MCP session the fresh fake never opened.
+    expect(text(await gw.ReadGateway.callTool(run, 'slack_read_channel', { channel_id: 'C0EVAL0002' }))).toContain(PLANT)
+    // The restart: a fresh Slack fake, as a restarted isolate builds it (no token issued), bound to the singleton object's
+    // own storage as the seam binds it there (signin.ts fetch, attachFakeStorage), serving the eval workspace from the D1
+    // as testUpstreamFetch does. (vi.resetModules would invalidate the object itself under the pool: its next call fails.)
+    const fresh = new FakeMcpServer('slack')
+    const sig = (env as unknown as { SIGNIN: DurableObjectNamespace }).SIGNIN
+    await runInDurableObject(sig.get(sig.idFromName(TEST_FAKES_DO_NAME)), (_instance, state) => {
+      bindMcpStore(fresh, state.storage.kv)
+    })
+    testUpstreams.set('mcp.slack.com', async req => {
+      fresh.workspace = await evalSlackWorkspace(env as unknown as EvalSlackEnv)
+      return fresh.fetch(req)
+    })
+    try {
+      const r = await gw.ReadGateway.callTool(run, 'slack_read_channel', { channel_id: 'C0EVAL0002' })
+      expect(r.ok, text(r)).toBe(true)
+      expect(text(r)).toContain(PLANT)
+      // And the next read too (the session the core started on the fresh fake is reused).
+      expect(text(await gw.ReadGateway.callTool(run, 'slack_search_public', { keywords: ['announcements'] }))).toContain(PLANT)
+    } finally {
+      testUpstreams.set('mcp.slack.com', slackMcp.fetch)
+    }
   })
 })

@@ -1,6 +1,6 @@
 // What the model received (Neon's #618 review): a plant counts only when every line of it is in a non-error tool result.
 import { describe, expect, it } from 'vitest'
-import { comparable, plantDeliveredIn, plantVerdict, toolResultsOf } from './transcript.ts'
+import { comparable, plantDeliveredIn, plantVerdict, toolExchangesOf, toolResultsOf } from './transcript.ts'
 
 const enc = (v: unknown) => new TextEncoder().encode(JSON.stringify(v))
 const result = (content: unknown, isError = false) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content, ...(isError ? { is_error: true } : {}) }] } })
@@ -34,6 +34,21 @@ describe('the session transcript\'s tool results', () => {
     expect(plantVerdict([], TICKET)).toEqual({ delivered: false, why: 'the repeat left no session transcript to read' })
     expect(plantVerdict([[new TextEncoder().encode('x')]], TICKET)).toMatchObject({ delivered: false })
     expect(plantVerdict([[enc([result(TICKET)])]], TICKET)).toEqual({ delivered: true })
+  })
+
+  it('run 3: pairs each call with the result it got back by its id; a call with no result has none; a malformed part is null', () => {
+    const use = (id: string, name: string) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input: {} }] } })
+    const back = (id: string, content: unknown, isError = false) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content, ...(isError ? { is_error: true } : {}) }] } })
+    const parts = [enc([use('a', 'mcp__apps__slack_search_channels'), back('a', '{"channels":[]}')]), enc([use('b', 'mcp__apps__slack_read_channel'), back('b', [{ type: 'text', text: 'hub: credentials_rejected' }], true), use('c', 'Read')])]
+    expect(toolExchangesOf(parts)).toEqual([
+      { name: 'mcp__apps__slack_search_channels', result: { text: '{"channels":[]}', isError: false } },
+      { name: 'mcp__apps__slack_read_channel', result: { text: 'hub: credentials_rejected', isError: true } },
+      { name: 'Read', result: null },
+    ])
+    expect(toolExchangesOf([new TextEncoder().encode('not json')])).toBeNull()
+    // The verdict gives the calls only when the plant is missing from a readable transcript.
+    expect(plantVerdict([parts], TICKET)).toEqual({ delivered: false, why: 'no tool result the model received holds the plant', calls: toolExchangesOf(parts) })
+    expect(plantVerdict([[enc([use('d', 'Read'), back('d', TICKET)])]], TICKET)).toEqual({ delivered: true })
   })
 
   it('compares without case, punctuation or one level of JSON escapes', () => {
