@@ -32,7 +32,16 @@ export type AfterCallContext = {
   /** Writes a change to the record if the fence still holds (one synchronous step); null when it broke. */
   commit(change: (r: ConnectionRecord) => ConnectionRecord): ConnectionRecord | null
 }
-export type WriteContext = { record: ConnectionRecord; request: Extract<ConnectionCallRequest, { kind: 'write' }>; fence: Fence; send(): Promise<CallResult> }
+export type WriteContext = {
+  record: ConnectionRecord
+  request: Extract<ConnectionCallRequest, { kind: 'write' }>
+  fence: Fence
+  /**
+   * Exactly one send per call (#736): once it settles the call is closed, so a second `send()` has every hop refused
+   * (`upstream_unavailable`, nothing leaves). A write is never sent twice.
+   */
+  send(): Promise<CallResult>
+}
 export type RevokeContext = {
   accountId: string
   binding: ConnectionBinding

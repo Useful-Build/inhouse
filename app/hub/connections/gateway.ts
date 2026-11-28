@@ -109,13 +109,20 @@ export async function prepareConnection(deps: ConnectionGatewayDeps, scope: Call
     return err('invalid_args', 'connections_cap')
   }
   // Marked listed in the record, in this generation, before answering ok: from then on a prepare the cap refused can't
-  // abandon it. If the record is gone or another generation (a remove, or an abandon that won), this listing is taken
-  // back out, only up to this prepare's generation, so a newer prepare's entry stays.
+  // abandon it. Not marked means the record moved since it was written. Only when it is gone (a remove, or an abandon
+  // that won) is this listing taken back out, up to this prepare's generation, so a newer prepare's entry stays. A record
+  // still live at another generation (a credential change, a disconnect, a newer prepare) stays listed and is marked so
+  // at the generation it holds now; this prepare answers stale, and the caller reads the connection again.
   const marked = await settledAnswer(object.markListed(accountId, generation))
   if (!marked.ok) return marked
   if (!marked.value.listed) {
-    await settledAnswer(deps.index().indexRemove(accountId, generation))
-    return err('connect_stale', 'removed')
+    const now = await settledAnswer(object.getConnection(accountId))
+    if (!now.ok) {
+      await settledAnswer(deps.index().indexRemove(accountId, generation))
+      return err('connect_stale', 'removed')
+    }
+    await settledAnswer(object.markListed(accountId, now.value.generation))
+    return err('connect_stale', 'generation')
   }
   return ok({ ...prepared.value.view })
 }

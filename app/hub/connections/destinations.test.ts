@@ -68,6 +68,22 @@ describe('the destination rule', () => {
     expect(destinationRefusal(d, 'mcp', d.mcp, 'key')).toBeNull()
   })
 
+  it('each credential purpose (mcp, token, revoke) sharing its address with a non-credential purpose is refused (#736)', () => {
+    const base: ConnectionDestinations = { mcp: 'https://mcp.example.com/mcp', metadata: [], issuer: null, authorize: null, token: 'https://login.example.com/token', registration: null, revoke: 'https://login.example.com/revoke' }
+    const shared: [DestinationPurpose, ConnectionDestinations][] = [
+      ['mcp', { ...base, metadata: [base.mcp] }],
+      ['mcp', { ...base, issuer: base.mcp }],
+      ['mcp', { ...base, authorize: base.mcp }],
+      ['mcp', { ...base, registration: base.mcp }],
+      ['token', { ...base, authorize: base.token }],
+      ['token', { ...base, metadata: [base.token!] }],
+      ['revoke', { ...base, registration: base.revoke }],
+      ['revoke', { ...base, issuer: base.revoke }],
+    ]
+    for (const [purpose, d] of shared) expect(bindingRefusal(d), purpose).toEqual({ purpose, refusal: 'shared' })
+    expect(bindingRefusal(base)).toBeNull()
+  })
+
   it('a binding that lists one address for a credential purpose and another purpose is refused at prepare', () => {
     const shared = 'https://login.example.com/token'
     expect(bindingRefusal({ mcp: 'https://mcp.example.com/mcp', metadata: [shared], issuer: null, authorize: null, token: shared, registration: null, revoke: null })).toEqual({ purpose: 'token', refusal: 'shared' })

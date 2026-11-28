@@ -224,3 +224,47 @@ describe('removing a slug never prepared (Fable round 1, low)', () => {
     expect(await listedIds(w)).toEqual([])
   })
 })
+
+describe('Fable round 2: a prepare whose record moved to another generation leaves it listed', () => {
+  it('a disconnect between the index write and the mark: still listed, marked at its new generation, usable; prepare answers stale', async () => {
+    const w = world()
+    const atMark = deferred()
+    const release = deferred()
+    w.around = async (accountId, method, call) => {
+      if (accountId === 'mcp:foo' && method === 'markListed' && !w.calls.slice(0, -1).some(c => c === 'mcp:foo.markListed')) {
+        atMark.resolve()
+        await release.promise
+      }
+      return call()
+    }
+    const p = prep(w, 'foo')
+    await atMark.promise
+    // The record moves on, still live: its credential is dropped, a new generation.
+    expect(await w.core('mcp:foo').disconnect('mcp:foo')).toMatchObject({ ok: true, value: { generation: 2 } })
+    release.resolve()
+    expect(await p).toMatchObject({ ok: false, error: { code: 'connect_stale', message: 'connect superseded by a newer change: generation' } })
+    expect(await listedIds(w)).toEqual(['mcp:foo'])
+    expect(w.raw('mcp:foo')).toMatchObject({ removed: false, generation: 2, listed: true })
+    const listed = await listConnections(w.deps(), server)
+    expect(listed.ok && listed.value.map(c => [c.accountId, c.generation])).toEqual([['mcp:foo', 2]])
+  })
+
+  it('the control: a record removed between the index write and the mark is unlisted', async () => {
+    const w = world()
+    const atMark = deferred()
+    const release = deferred()
+    w.around = async (accountId, method, call) => {
+      if (accountId === 'mcp:foo' && method === 'markListed') {
+        atMark.resolve()
+        await release.promise
+      }
+      return call()
+    }
+    const p = prep(w, 'foo')
+    await atMark.promise
+    await w.core('mcp:foo').removeConnection('mcp:foo')
+    release.resolve()
+    expect(await p).toMatchObject({ ok: false, error: { code: 'connect_stale', message: 'connect superseded by a newer change: removed' } })
+    expect(await listedIds(w)).toEqual([])
+  })
+})
