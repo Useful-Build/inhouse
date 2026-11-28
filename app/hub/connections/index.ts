@@ -8,9 +8,11 @@
 // Each operation below is one synchronous transaction in the index object, so parallel prepares can't pass the cap.
 // Each entry names the generation that listed it, so a stale prepare's or remove's late step can't take out a newer
 // prepare's entry: an add keeps the newest generation, and a remove takes an entry out only up to the generation it saw.
-// THE INVARIANT: every live record marked `listed` has an entry at a generation at least its own, and the index never
-// loses a live record's entry. gateway.ts marks a generation listed only after an add at that generation answered
-// `added` or `present`, and every unlisting of a record that may still be live is bounded by the generation it saw.
+// THE INVARIANT: every live record marked `listed` has an entry at or past the generation it was last marked listed at
+// (a disconnect or a credential change moves the record on and keeps it listed, while the entry stays at the older
+// generation), and the index never loses a live record's entry. gateway.ts marks a generation listed only after an add
+// at that generation answered `added` or `present`, and every unlisting of a record that may still be live is bounded by
+// the highest generation the unlisting prepare indexed or saw.
 // Key rotation and teardown walk this list (index/index.ts ServerGateway).
 import type { SyncStore } from '../signin/core'
 import { CONNECTION_CAPS } from '../index/contract'

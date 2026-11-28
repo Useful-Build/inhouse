@@ -347,3 +347,65 @@ describe('Neon round 3: the stale branch never leaves a live listed record out o
     expect(entries.value.find(e => e.accountId === 'mcp:foo')?.generation).toBeGreaterThanOrEqual(3)
   })
 })
+
+describe('Opus re-check of 29946cef: a prepare that indexed a moved record unlists it when it is found gone', () => {
+  const hold = () => ({ at: deferred(), release: deferred() })
+  /** Holds the nth call (1-based) of `method` on `accountId` until released. */
+  function gate(w: ConnWorld, key: string, h: ReturnType<typeof hold>) {
+    const seen = new Map<string, number>()
+    w.around = async (accountId, method, call) => {
+      const k = `${accountId}.${method}`
+      const n = (seen.get(k) ?? 0) + 1
+      seen.set(k, n)
+      if (`${k}#${n}` === key) {
+        h.at.resolve()
+        await h.release.promise
+      }
+      return call()
+    }
+  }
+
+  it('a remove between the stale branch\'s index write at gen 2 and its mark leaves no entry behind', async () => {
+    const w = world()
+    const first = hold()
+    gate(w, 'mcp:foo.markListed#1', first)
+    const p = prep(w, 'foo')
+    await first.at.promise
+    // The record moves to gen 2 while P waits to mark gen 1.
+    await w.core('mcp:foo').disconnect('mcp:foo')
+    // P's stale branch will index gen 2, then stop before marking it.
+    const second = hold()
+    gate(w, '__connections__.indexAdd#1', second)
+    first.release.resolve()
+    await second.at.promise
+    // A whole remove runs here: tombstone at gen 3, then the index entry (still at gen 1) taken out.
+    w.around = (_a, _m, call) => call()
+    expect(await remove(w, 'foo')).toEqual({ ok: true, value: { revoked: true } })
+    expect(await listedIds(w)).toEqual([])
+    second.release.resolve()
+    expect(await p).toMatchObject({ ok: false, error: { code: 'connect_stale', message: 'connect superseded by a newer change: removed' } })
+    // No ghost: nothing listed for the removed slug, no cap slot held.
+    expect(await listedIds(w)).toEqual([])
+    expect(w.raw('mcp:foo')).toMatchObject({ removed: true, reason: 'removed' })
+  })
+
+  it('the abandon variant: an abandon between the index write at gen 2 and the mark leaves no entry behind', async () => {
+    const w = world()
+    const first = hold()
+    gate(w, 'mcp:foo.markListed#1', first)
+    const p = prep(w, 'foo')
+    await first.at.promise
+    await w.core('mcp:foo').disconnect('mcp:foo')
+    const second = hold()
+    gate(w, 'mcp:foo.markListed#1', second)
+    first.release.resolve()
+    await second.at.promise
+    // Gen 2 is indexed but not yet marked: a cap-refused prepare's abandon at gen 2 wins.
+    expect(await w.core('mcp:foo').abandonConnection('mcp:foo', 2)).toEqual({ ok: true, value: { abandoned: true } })
+    second.release.resolve()
+    expect(await p).toMatchObject({ ok: false, error: { code: 'connect_stale', message: 'connect superseded by a newer change: removed' } })
+    expect(await listedIds(w)).toEqual([])
+    // The abandoned slug can be prepared again, its generation continuing.
+    expect(await prep(w, 'foo')).toMatchObject({ ok: true, value: { generation: 4 } })
+  })
+})

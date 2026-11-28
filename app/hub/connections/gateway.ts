@@ -108,12 +108,13 @@ export async function prepareConnection(deps: ConnectionGatewayDeps, scope: Call
     await settledAnswer(object.abandonConnection(accountId, generation))
     return err('invalid_args', 'connections_cap')
   }
-  // THE INVARIANT (index.ts): every live record marked `listed` has an index entry at a generation at least its own, and
-  // the index never loses a live record's entry. Two rules hold it:
+  // THE INVARIANT (index.ts): every live record marked `listed` has an index entry at or past the generation it was last
+  // marked listed at (a disconnect or a credential change moves the record on and keeps it listed, while the entry stays
+  // at the older generation), and the index never loses a live record's entry. Two rules hold it:
   // - a generation is marked listed only after `indexAdd` at that generation answered `added` or `present` (an add keeps
   //   the newer generation), so the entry is at or past it before the mark;
-  // - `indexRemove(upTo)` takes an entry out only up to the generation the remover saw, so it can't take out an entry a
-  //   newer generation raised.
+  // - `indexRemove(upTo)` takes an entry out only up to the highest generation the remover itself indexed or saw, so it
+  //   can't take out an entry a newer generation raised.
   // This prepare indexed `generation` above; marking it makes the record usable and safe from the cap's abandon.
   const marked = await settledAnswer(object.markListed(accountId, generation))
   if (!marked.ok) return marked
@@ -126,16 +127,19 @@ const SETTLE_TRIES = 3
 
 /**
  * The record moved after this prepare wrote it (a disconnect, a credential change, an abandon and a newer prepare, a
- * remove). Gone (`unknown_tool`): this prepare's listing goes, up to its own generation. Any other refusal is answered as
+ * remove). Gone (`unknown_tool`): this prepare's listing goes, up to the highest generation it indexed (a record that
+ * comes back after that is a newer prepare's, past the tombstone, so its entry stays). Any other refusal is answered as
  * it is, and nothing is unlisted. Live at generation g: index g first, then mark g listed; on `cap`, nothing is marked.
  * The prepare answers stale either way: the caller reads the connection again.
  */
 async function settleMovedRecord(deps: ConnectionGatewayDeps, object: ConnectionObjectStub, accountId: string, slug: string, generation: number): Promise<HubResult<never>> {
+  /** The highest generation this prepare has indexed: its own, then each moved record's it added. */
+  let upTo = generation
   for (let attempt = 0; attempt < SETTLE_TRIES; attempt++) {
     const now = await settledAnswer(object.getConnection(accountId))
     if (!now.ok) {
       if (now.error.code !== 'unknown_tool') return now
-      const unlisted = await settledAnswer(deps.index().indexRemove(accountId, generation))
+      const unlisted = await settledAnswer(deps.index().indexRemove(accountId, upTo))
       if (!unlisted.ok) return unlisted
       return err('connect_stale', 'removed')
     }
@@ -143,6 +147,7 @@ async function settleMovedRecord(deps: ConnectionGatewayDeps, object: Connection
     const added = await settledAnswer(deps.index().indexAdd({ accountId, slug, generation: g }))
     if (!added.ok) return added
     if (added.value === 'cap') return err('connect_stale', 'connections_cap')
+    upTo = Math.max(upTo, g)
     const marked = await settledAnswer(object.markListed(accountId, g))
     if (!marked.ok) return marked
     if (marked.value.listed) return err('connect_stale', 'generation')
@@ -150,7 +155,6 @@ async function settleMovedRecord(deps: ConnectionGatewayDeps, object: Connection
   log('hub_internal', { accountId, code: 'connection_kept_moving' })
   return err('connect_stale', 'generation')
 }
-
 
 /** Route 162. */
 export async function getConnection(deps: ConnectionGatewayDeps, scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<ConnectionView>> {
