@@ -105,7 +105,15 @@ export async function prepareConnection(deps: ConnectionGatewayDeps, scope: Call
   if (!added.ok) return added
   if (added.value === 'cap') {
     // Never listed, never credentialed: abandoned, so the slug may be prepared again later (its generation continues).
-    await settledAnswer(object.abandonConnection(accountId, generation))
+    // Then, as a remove does (tombstone, then unlist), any entry another prepare's stale branch added for this
+    // generation is taken out, up to it: the tombstone is at generation + 1 and a newer live record starts past that, so
+    // no live listed record's entry can go.
+    const abandoned = await settledAnswer(object.abandonConnection(accountId, generation))
+    if (!abandoned.ok) return abandoned
+    if (abandoned.value.abandoned) {
+      const unlisted = await settledAnswer(deps.index().indexRemove(accountId, generation))
+      if (!unlisted.ok) return unlisted
+    }
     return err('invalid_args', 'connections_cap')
   }
   // THE INVARIANT (index.ts): every live record marked `listed` has an index entry at least the generation that first

@@ -119,7 +119,7 @@ describe('the index under parallel prepares and removes', () => {
       await everyListedHasARecord(w)
       const listed = await listedIds(w)
       for (const id of liveIds(w)) if ((w.raw(id) as { listed: boolean }).listed) expect(listed, `${id} is live and listed but not in the index`).toContain(id)
-      for (const id of listed) expect(w.raw(id), `${id} is listed but removed`).not.toMatchObject({ removed: true, reason: 'removed' })
+      for (const id of listed) expect(w.raw(id), `${id} is listed but removed or abandoned`).not.toMatchObject({ removed: true })
     },
   )
 
@@ -463,5 +463,46 @@ describe('Neon re-check of 29946cef, #2: out of tries, the record is read once m
     expect(await p).toMatchObject({ ok: false, error: { code: 'connect_stale', message: 'connect superseded by a newer change: removed' } })
     expect(await listedIds(w)).toEqual([])
     expect(w.raw('mcp:foo')).toMatchObject({ removed: true, reason: 'removed' })
+  })
+})
+
+describe('Neon re-check of c63bac0c: an abandoned slug keeps no entry', () => {
+  it('an entry another prepare\'s stale branch added for the cap-refused generation goes with the abandon', async () => {
+    const w = world()
+    for (let i = 0; i < CONNECTION_CAPS.perBrand - 1; i++) expect((await prep(w, `tool${i}`)).ok).toBe(true)
+    const atIndex = deferred()
+    const releaseIndex = deferred()
+    const atAbandon = deferred()
+    const release = deferred()
+    let fooIndexed = false
+    w.around = async (accountId, method, call) => {
+      if (accountId === INDEX_OBJECT && method === 'indexAdd' && !fooIndexed && w.calls.includes('mcp:foo.prepareConnection')) {
+        fooIndexed = true
+        atIndex.resolve()
+        await releaseIndex.promise
+      }
+      if (accountId === 'mcp:foo' && method === 'abandonConnection') {
+        atAbandon.resolve()
+        await release.promise
+      }
+      return call()
+    }
+    // foo passes the soft check at 19 and writes gen 1; slot 20 fills before its index write, so the cap refuses it,
+    // and it stops before its abandon.
+    const p = prep(w, 'foo')
+    await atIndex.promise
+    expect((await prep(w, 'filler')).ok).toBe(true)
+    releaseIndex.resolve()
+    await atAbandon.promise
+    // A slot frees, and another prepare's stale branch indexes foo's live (unlisted) gen 1 in it.
+    expect(await remove(w, 'tool0')).toMatchObject({ ok: true })
+    expect(await w.core(INDEX_OBJECT).indexAdd({ accountId: 'mcp:foo', slug: 'foo', generation: 1 })).toEqual({ ok: true, value: 'added' })
+    release.resolve()
+    expect(await p).toMatchObject({ ok: false, error: { message: 'invalid arguments: connections_cap' } })
+    expect(w.raw('mcp:foo')).toMatchObject({ removed: true, reason: 'abandoned' })
+    // No ghost holding a cap slot: the abandoned slug isn't listed, and a new connection fits.
+    expect(await listedIds(w)).not.toContain('mcp:foo')
+    expect((await listedIds(w)).length).toBe(CONNECTION_CAPS.perBrand - 1)
+    expect((await prep(w, 'another')).ok).toBe(true)
   })
 })
