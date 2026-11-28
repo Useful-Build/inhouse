@@ -108,8 +108,8 @@ export async function prepareConnection(deps: ConnectionGatewayDeps, scope: Call
     await settledAnswer(object.abandonConnection(accountId, generation))
     return err('invalid_args', 'connections_cap')
   }
-  // THE INVARIANT (index.ts): every live record marked `listed` has an index entry at or past the generation it was last
-  // marked listed at (a disconnect or a credential change moves the record on and keeps it listed, while the entry stays
+  // THE INVARIANT (index.ts): every live record marked `listed` has an index entry at least the generation that first
+  // marked it listed (a disconnect or a credential change moves the record on and keeps it listed, while the entry stays
   // at the older generation), and the index never loses a live record's entry. Two rules hold it:
   // - a generation is marked listed only after `indexAdd` at that generation answered `added` or `present` (an add keeps
   //   the newer generation), so the entry is at or past it before the mark;
@@ -151,6 +151,15 @@ async function settleMovedRecord(deps: ConnectionGatewayDeps, object: Connection
     const marked = await settledAnswer(object.markListed(accountId, g))
     if (!marked.ok) return marked
     if (marked.value.listed) return err('connect_stale', 'generation')
+  }
+  // Out of tries: the last pass may have re-added an entry for a record a whole remove took out meanwhile, so the record
+  // is read once more. Gone: unlisted up to the highest generation indexed. Another refusal: answered as it is.
+  const last = await settledAnswer(object.getConnection(accountId))
+  if (!last.ok) {
+    if (last.error.code !== 'unknown_tool') return last
+    const unlisted = await settledAnswer(deps.index().indexRemove(accountId, upTo))
+    if (!unlisted.ok) return unlisted
+    return err('connect_stale', 'removed')
   }
   log('hub_internal', { accountId, code: 'connection_kept_moving' })
   return err('connect_stale', 'generation')

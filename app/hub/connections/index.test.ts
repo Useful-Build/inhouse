@@ -99,6 +99,30 @@ describe('the index under parallel prepares and removes', () => {
     },
   )
 
+  // Neon's re-check: with disconnects in the mix, prepare's stale branch (settleMovedRecord) runs under the same
+  // interleavings. Once settled: every live record marked listed is in the index, and nothing listed is a removed slug.
+  test.prop([fc.scheduler(), fc.array(fc.tuple(fc.constantFrom('prepare', 'remove', 'disconnect'), fc.integer({ min: 0, max: 5 })), { minLength: 1, maxLength: 30 })], { numRuns: 150 })(
+    'with disconnects: no live listed record missing from the index, no entry left for a removed slug',
+    async (s, ops) => {
+      const w = world()
+      w.around = async (_a, _m, call) => {
+        await everyListedHasARecord(w)
+        return s.schedule(Promise.resolve(), 'object call').then(call)
+      }
+      const running = ops.map(([op, n]) => {
+        const id = `mcp:tool${n}`
+        if (op === 'prepare') return prep(w, `tool${n}`)
+        if (op === 'remove') return remove(w, `tool${n}`)
+        return s.schedule(Promise.resolve(), 'disconnect').then(() => w.core(id).disconnect(id))
+      })
+      await s.waitFor(Promise.all(running))
+      await everyListedHasARecord(w)
+      const listed = await listedIds(w)
+      for (const id of liveIds(w)) if ((w.raw(id) as { listed: boolean }).listed) expect(listed, `${id} is live and listed but not in the index`).toContain(id)
+      for (const id of listed) expect(w.raw(id), `${id} is listed but removed`).not.toMatchObject({ removed: true, reason: 'removed' })
+    },
+  )
+
   test.prop([fc.scheduler()], { numRuns: 60 })('25 parallel prepares: exactly 20 listed, the rest abandoned and preparable again later', async s => {
     const w = world()
     w.around = (_a, _m, call) => s.schedule(Promise.resolve(), 'object call').then(call)
@@ -407,5 +431,37 @@ describe('Opus re-check of 29946cef: a prepare that indexed a moved record unlis
     expect(await listedIds(w)).toEqual([])
     // The abandoned slug can be prepared again, its generation continuing.
     expect(await prep(w, 'foo')).toMatchObject({ ok: true, value: { generation: 4 } })
+  })
+})
+
+describe('Neon re-check of 29946cef, #2: out of tries, the record is read once more', () => {
+  it('a whole remove during the last pass leaves no entry: the branch finds it gone and unlists up to what it indexed', async () => {
+    const w = world()
+    const seen = new Map<string, number>()
+    const lastAdd = { at: deferred(), release: deferred() }
+    // Every mark fails because a disconnect lands first; the stale branch's third pass stops before its index write.
+    w.around = async (accountId, method, call) => {
+      const k = `${accountId}.${method}`
+      const n = (seen.get(k) ?? 0) + 1
+      seen.set(k, n)
+      if (k === 'mcp:foo.markListed') await w.core('mcp:foo').disconnect('mcp:foo')
+      if (k === '__connections__.indexAdd' && n === 4) {
+        lastAdd.at.resolve()
+        await lastAdd.release.promise
+      }
+      return call()
+    }
+    const p = prep(w, 'foo')
+    await lastAdd.at.promise
+    // A whole remove: tombstone, then the entry taken out.
+    const inner = w.around
+    w.around = (_a, _m, call) => call()
+    expect(await remove(w, 'foo')).toEqual({ ok: true, value: { revoked: true } })
+    expect(await listedIds(w)).toEqual([])
+    w.around = inner
+    lastAdd.release.resolve()
+    expect(await p).toMatchObject({ ok: false, error: { code: 'connect_stale', message: 'connect superseded by a newer change: removed' } })
+    expect(await listedIds(w)).toEqual([])
+    expect(w.raw('mcp:foo')).toMatchObject({ removed: true, reason: 'removed' })
   })
 })
