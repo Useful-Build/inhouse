@@ -1,9 +1,9 @@
 // Code mode's caps and their fixed messages (P5 W2; caps per Wasim, 2026-11-21). No imports: the registry reads the
 // two messages to keep them on a rate_limited result (every other tool error detail is rebuilt to the tool's name).
 
-/** shopify_script_run calls per run id (a `server` scope counts per job). */
+/** Scripts per run id (a `server` scope counts per job): shopify_script_run and code_run together (Stage 1 M4-K1). */
 export const RUN_CAP = 50
-/** shopify_script_run calls per brand (one Shopify SignIn) per UTC day. */
+/** Scripts per brand (one Shopify SignIn) per UTC day: shopify_script_run and code_run together. */
 export const DAY_CAP = 300
 export const RUN_CAP_TTL_MS = 60 * 60_000
 
@@ -11,7 +11,11 @@ export const RUN_CAP_MESSAGE = `Code mode has reached this run's limit of ${RUN_
 export const DAY_CAP_MESSAGE = `Code mode has reached today's limit of ${DAY_CAP} scripts. It resets at midnight UTC.`
 export const CAP_MESSAGES: readonly string[] = [RUN_CAP_MESSAGE, DAY_CAP_MESSAGE]
 
-/** Calls a script may make, bytes it may read in all, its wall clock and its return size. */
+/**
+ * Calls a script may make, bytes it may read in all, its wall clock and its return size. For code_run (Stage 1 M4-K1,
+ * N47) each holds across everything the script reaches: `shop.graphql` and every `tools.<server>.<tool>` call share one
+ * count, one byte total (each answer charged before any shaping, retries included) and one call in flight.
+ */
 export const MAX_CALLS = 10
 export const MAX_READ_BYTES = 4 * 1024 * 1024
 export const DEADLINE_MS = 20_000
@@ -21,3 +25,6 @@ export const LIMITS = { cpuMs: 1_000, subRequests: 20 } as const
 export const MAX_ERROR_CHARS = 500
 /** The hub's own compatibility date (wrangler.hub.jsonc), so the sandbox runs on the runtime the hub was tested on. */
 export const COMPATIBILITY_DATE = '2026-11-11'
+
+/** code_describe: declarations for at most this many tools per answer (N47; types-gen.ts MAX_TOOLS_COUNT). */
+export const MAX_DESCRIBE_TOOLS = 20

@@ -75,7 +75,7 @@ const REVIEWED: readonly (readonly [string, string, string])[] = [
   ['server/ops/test-fakes.ts', "body.error?.message ?? 'no result'", 'a typed MCP refusal returned by the release-only test hook'],
   ['hub/codemode/api.ts', "const withField = hubError('invalid_args', FIELD_NOT_ALLOWED).message", 'a fixed hub contract string'],
   ['hub/codemode/api.ts', 'e.message === withField', 'compares a HubResult message to fixed text, returning only fixed text'],
-  ['hub/codemode/run.ts', "settled = { kind: 'error', error }", 'passes to the bounded errorText returned to the calling model only'],
+  ['hub/codemode/sandbox.ts', "settled = { kind: 'error', error }", 'passes to the bounded errorText returned to the calling model only'],
   ['hub/codemode/script.ts', 'const m = (e as { message?: unknown }).message', 'a bounded script failure returned to the calling model, never logged'],
   ['hub/registry/registry.ts', 'result.error.message === hubError', 'matches against fixed rate-limit hints and returns only a fixed hint'],
   ['hub/connectors/shopify/test-kit.ts', 'parsed.error.message', 'a test kit, never in the deployed hub'],

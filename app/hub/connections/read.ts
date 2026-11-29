@@ -32,10 +32,11 @@ import { err, ok } from '../index/errors'
 import { CONNECTION_SLUG, HUB_TOOL_NAME, RESERVED_CONNECTION_SLUGS } from '../index/schemas'
 import { log } from '../index/log'
 import { settledAnswer } from '../../shared/rpc-answer'
-import { CONNECTION_TOO_LARGE, MAX_RESULT_BYTES, type ConnectionReadAnswer, type ConnectionReads, type ConnectionReadTool } from '../registry/registry'
+import { CONNECTION_TOO_LARGE, MAX_RESULT_BYTES, type ConnectionReadAnswer, type ConnectionReadResult, type ConnectionReads, type ConnectionReadTool } from '../registry/registry'
 import type { ConnectionGatewayDeps } from './gateway'
 import type { ObjectOpContext } from './hooks'
 import { callable, callFresh } from './snapshot'
+import { DEADLINE_MS, MAX_READ_BYTES } from '../codemode/caps'
 import type { ConnectionRecord } from './record'
 import type { ConnectionState } from '../index/contract'
 
@@ -77,30 +78,42 @@ export async function readToolsOp(ctx: ObjectOpContext): Promise<HubResult<ReadS
   return r ? ok(readToolsOf(r)) : err('unknown_tool')
 }
 
-const ReadCallSchema = z.strictObject({ hubName: z.string().regex(HUB_TOOL_NAME), args: z.record(z.string(), z.unknown()) })
-
+const ReadCallSchema = z.strictObject({
+  hubName: z.string().regex(HUB_TOOL_NAME),
+  args: z.record(z.string(), z.unknown()),
+  // Stage 1 M4-K1 (N47): a script's read. Only a trusted connection answers one (checked here and at every last check,
+  // drift.ts), held to the script's budget (never more than code mode's own caps), and charged the bytes it read before
+  // any shaping.
+  trustedOnly: z.literal(true).optional(),
+  budget: z.strictObject({ bytes: z.int().min(0).max(MAX_READ_BYTES), ms: z.int().min(0).max(DEADLINE_MS) }).optional(),
+})
 
 /**
  * Inside the object: one read by our name. A name that isn't a confirmed, unhidden read tool of this record now answers
  * `unknown_tool` before anything is sent; the rest is connectionCall's (through `callFresh`).
+ * A script's read (M4-K1): an untrusted connection answers `unknown_tool` too (it isn't in a script's `tools`); the
+ * answer and a refusal carry `bytes`, what the call read off the wire; the 32 KiB display cap is for direct reads only
+ * (N47: the budget caps a script's).
  */
-export async function readCallOp(ctx: ObjectOpContext, raw: unknown): Promise<HubResult<ConnectionReadAnswer>> {
+export async function readCallOp(ctx: ObjectOpContext, raw: unknown): Promise<ConnectionReadResult> {
   const parsed = ReadCallSchema.safeParse(raw)
   if (!parsed.success) return err('invalid_args', 'req')
-  const { hubName, args } = parsed.data
+  const { hubName, args, trustedOnly, budget } = parsed.data
   const r = ctx.read()
   if (!r) return err('unknown_tool')
   const tool = r.tools.find(t => t.hubName === hubName)
   if (!tool || !readToolsOf(r).tools.some(t => t.hubName === hubName)) return err('unknown_tool', hubName)
-  const res = await callFresh(ctx, { kind: 'read', tool: tool.name, args })
+  if (trustedOnly && !r.trusted) return err('unknown_tool', hubName)
+  const res = await callFresh(ctx, { kind: 'read', tool: tool.name, args, ...(trustedOnly ? { trustedOnly } : {}), ...(budget ? { budget } : {}) })
   // Our code and our name only: a refusal's own detail can name a destination or a server's word.
-  if (!res.ok) return err(res.error.code, hubName, res.error.retryAfterMs)
+  if (!res.ok) return { ...err(res.error.code, hubName, res.error.retryAfterMs), ...(budget ? { bytes: res.bytes ?? 0 } : {}) }
   if (res.value.kind !== 'read') return err('internal', hubName)
   const answer: ConnectionReadAnswer = {
     texts: res.value.result.content.map(p => p.text),
     ...(res.value.structured !== undefined ? { structuredContent: res.value.structured } : {}),
     dropped: res.value.dropped,
   }
+  if (budget) return ok({ ...answer, bytes: res.value.bytes ?? 0 })
   if (new TextEncoder().encode(JSON.stringify(answer)).byteLength > MAX_RESULT_BYTES) return err('result_too_large', `${hubName}; ${CONNECTION_TOO_LARGE}`)
   return ok(answer)
 }
@@ -110,7 +123,8 @@ const ReadSetSchema = z.strictObject({
   trusted: z.boolean(),
   tools: z.array(z.strictObject({ hubName: z.string().regex(HUB_TOOL_NAME), description: z.string(), inputSchema: z.record(z.string(), z.unknown()) })),
 })
-const ReadAnswerSchema = z.strictObject({ texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.int().min(0) })
+const ReadAnswerSchema = z.strictObject({ texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.int().min(0), bytes: z.int().min(0).optional() })
+const ReadBytesSchema = z.int().min(0)
 
 const toolsOf = (set: ReadSet): ConnectionReadTool[] =>
   set.tools.map(t => ({ name: t.hubName, accountId: set.accountId, trusted: set.trusted, description: t.description, inputSchema: t.inputSchema }))
@@ -161,12 +175,17 @@ export function connectionReads(deps: ConnectionGatewayDeps): ConnectionReads {
       const sets = await Promise.all(listed.value.map(e => readSetOf(deps, e.accountId)))
       return sets.flatMap(s => (s ? toolsOf(s) : []))
     },
-    async call(name, args) {
+    async call(name, args, opts = {}) {
       const slug = slugOfName(name)
       if (slug === null) return err('unknown_tool')
       const accountId = `mcp:${slug}`
-      const r = await settledAnswer(deps.object(accountId).connectionOp(accountId, READ_CALL, { hubName: name, args }))
-      if (!r.ok) return r
+      const req = { hubName: name, args, ...(opts.trustedOnly ? { trustedOnly: true } : {}), ...(opts.budget ? { budget: opts.budget } : {}) }
+      const r = (await settledAnswer(deps.object(accountId).connectionOp(accountId, READ_CALL, req))) as ConnectionReadResult
+      if (!r.ok) {
+        // A script's refusal keeps the bytes it read (M4-K1), as a count only; every other field is the object's HubResult.
+        const bytes = ReadBytesSchema.safeParse(r.bytes)
+        return { ok: false, error: r.error, ...(opts.budget && bytes.success ? { bytes: bytes.data } : {}) }
+      }
       const answer = ReadAnswerSchema.safeParse(r.value)
       return answer.success ? ok(answer.data) : err('internal', 'read_answer')
     },

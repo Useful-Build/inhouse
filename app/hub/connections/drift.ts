@@ -6,6 +6,8 @@
 // - it isn't hidden (`changed`, `gone`, `rejected`), its hash is the confirmed one and the confirm is this generation's
 //   (call.ts's fence already holds the generation, `policyRev`, state and pause it started from);
 // - a write's pinned hash (N46 `expect.defHash`) is the tool's hash now;
+// - a script's read (`trustedOnly`, M4-K1) is to a connection that is trusted now (N47, N49: an untrusted one isn't in
+//   a script's `tools`, so it answers as unknown there);
 // - on a built connector, a read is of a tool its code marks `read` (the mark is the floor, N50; it is hashed too);
 // - the stored list is fresh, or is the list this call started on or a newer one, with no failure since (`refreshed`,
 //   within 30 s of that list's freshness: snapshot.ts `callFresh`, #788). A stale list blocks every other call
@@ -33,6 +35,8 @@ import { freshForCall, listFailed, markedStale, readList, withList } from './sna
 export function driftBeforeCall(ctx: BeforeCallContext): HubErrorCode | null {
   const { record: r, request: req } = ctx
   if (req.kind === 'list') return null
+  // Stage 1 M4-K1 (N47, N49): a script reaches only a trusted connection; a trust flip lands here at the next last check.
+  if (req.kind === 'read' && req.trustedOnly === true && !r.trusted) return 'unknown_tool'
   const t = r.tools.find(x => x.name === req.tool)
   // Not in the snapshot, or not confirmed for this kind: as if it weren't there (nothing lists it).
   if (!t || t.mode !== req.kind) return 'unknown_tool'
@@ -50,6 +54,8 @@ export async function driftAfterCall(ctx: AfterCallContext): Promise<CallResult>
   if (req.kind === 'list') {
     if (result.ok && result.value.kind === 'list') {
       const list = result.value
+      // A script's refresh (M4-K1) read the list whether or not it is stored: each failure below keeps its bytes.
+      const read = list.bytes !== undefined ? { bytes: list.bytes } : {}
       // Hashing is async; the commit isn't, so every tool is hashed and judged first.
       let listed: Awaited<ReturnType<typeof readList>>
       try {
@@ -58,7 +64,7 @@ export async function driftAfterCall(ctx: AfterCallContext): Promise<CallResult>
         // Defence only (readList judges what it can't read as rejected): a list that can't be read is a failed one, and
         // answers so (#791), never as a list a caller could take for stored.
         ctx.commit(r => listFailed(r, 'internal', ctx.nowMs))
-        return { ok: false, error: hubError('internal', 'list_unreadable'), sent: 'no' }
+        return { ok: false, error: hubError('internal', 'list_unreadable'), sent: 'no', ...read }
       }
       // The list answers ok only when this call stored it: a change that broke the fence meanwhile (a confirm, a pause,
       // a new generation) stored nothing, and a list that couldn't be stored is the failure it recorded (#788).
@@ -68,9 +74,11 @@ export async function driftAfterCall(ctx: AfterCallContext): Promise<CallResult>
         if (next.lastError !== null && next.lastError !== r.lastError) failed = next.lastError.code
         return next
       })
-      if (!committed) return { ok: false, error: hubError('definition_changed', 'list_not_stored'), sent: 'no' }
-      if (failed) return { ok: false, error: hubError(failed), sent: 'no' }
-    } else if (!result.ok) {
+      if (!committed) return { ok: false, error: hubError('definition_changed', 'list_not_stored'), sent: 'no', ...read }
+      if (failed) return { ok: false, error: hubError(failed), sent: 'no', ...read }
+    } else if (!result.ok && req.budget === undefined) {
+      // A script's refresh (M4-K1, `budget`) may fail on the script's own budget: that says nothing about the server, so
+      // it never marks the list failed or the connection `unavailable`.
       // Only on the list this one started from (#791): a failure that lands after another call stored a newer list
       // says nothing about that list, and must not mark it failed or the connection `unavailable`.
       const startedOn = ctx.record.list?.fetchedAtMs ?? null

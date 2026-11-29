@@ -63,7 +63,7 @@ describe('shopify_script_run: the module', () => {
     expect(t.description.length).toBeLessThanOrEqual(1024)
     expect(t.inputSchema).toMatchObject({ type: 'object', additionalProperties: false, required: ['code'] })
     const listed = (await listReadyTools(w.deps)).map(x => x.name)
-    expect(listed.sort()).toEqual([...SIX, 'shopify_script_run'].sort())
+    expect(listed.sort()).toEqual([...SIX, 'shopify_script_run', 'code_run', 'code_describe'].sort())
     expect(new Set((await listReadyTools(w.deps)).map(x => x.connector))).toEqual(new Set(['shopify']))
   })
 
