@@ -12,7 +12,7 @@ const SUB = 'mt-1 text-sm text-pretty text-foreground-3'
 const MONO = 'font-mono text-sm text-foreground'
 
 /** A value that can't be read back: dots, no reveal, and nothing a browser or a password manager offers to keep. */
-function SecretField({ id, label, value, onChange, hint, problem }: { id: string; label: string; value: string; onChange: (v: string) => void; hint?: string; problem?: string | null }) {
+export function SecretField({ id, label, value, onChange, hint, problem }: { id: string; label: string; value: string; onChange: (v: string) => void; hint?: string; problem?: string | null }) {
   const describedBy = [problem ? `${id}-problem` : null, hint ? `${id}-hint` : null].filter(Boolean).join(' ') || undefined
   return (
     <div className="mt-4">

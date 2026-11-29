@@ -41,6 +41,7 @@ function useStopOnRestore(stop: () => void) {
 export function ConnectTool() {
   const connectKey = useUi(s => s.connectKey)
   const go = useUi(s => s.go)
+  const openTool = useUi(s => s.openTool)
   const me = useSyncExternalStore(agent.subscribe, agent.me)
 
   const [address, setAddress] = useState('')
@@ -56,6 +57,8 @@ export function ConnectTool() {
   const [notice, setNotice] = useState<{ at: StepId | 'page'; n: Notice } | null>(null)
   const [busy, setBusy] = useState<Busy>(null)
   const [done, setDone] = useState<{ reads: number; writes: number; atMs: number | null } | null>(null)
+  // A live connection whose tools changed (the tool page's "Review the change"): it opens at the review again, with the changed tools in the lists.
+  const [rereview, setRereview] = useState(false)
   // The login server takes no Inhouse app by itself: the registered-app card stays until its ID and secret are saved.
   const [needsApp, setNeedsApp] = useState(false)
   // Bumped each time a connection is opened or the flow starts again, so an answer for an earlier one is ignored.
@@ -74,7 +77,7 @@ export function ConnectTool() {
     seq.current++
     connRef.current = null
     setNeedsApp(false)
-    setChecked(null); setConn(null); setSnap(null); setStart({}); setMarks({}); setNotice(null); setBusy(null); setDone(null); setAddressError(null)
+    setChecked(null); setConn(null); setSnap(null); setStart({}); setMarks({}); setNotice(null); setBusy(null); setDone(null); setRereview(false); setAddressError(null)
     setPlace({ ...DEFAULT_KEY_PLACE })
   }
 
@@ -87,6 +90,7 @@ export function ConnectTool() {
       if (!alive.current || mine !== seq.current) return false
       const m = startMarks(t.tools)
       setSnap(t); setStart(m); setMarks(m)
+      setRereview(c.state === 'live' && t.tools.some(x => x.hidden === 'changed'))
       if (c.state === 'live') {
         const confirmed = t.tools.filter(x => x.hidden === null)
         setDone({ reads: confirmed.filter(x => x.mode === 'read').length, writes: confirmed.filter(x => x.mode === 'write').length, atMs: null })
@@ -112,7 +116,7 @@ export function ConnectTool() {
     // Nothing of an earlier connection stays on screen while this one opens, and its late answers are ignored.
     const mine = ++seq.current
     connRef.current = null
-    setConn(null); setSnap(null); setStart({}); setMarks({}); setDone(null); setNeedsApp(false); setBusy('load'); setNotice(null)
+    setConn(null); setSnap(null); setStart({}); setMarks({}); setDone(null); setRereview(false); setNeedsApp(false); setBusy('load'); setNotice(null)
     try {
       const c = await agent.connections.read(idOfSlug(slug))
       if (!alive.current || mine !== seq.current) return
@@ -229,6 +233,7 @@ export function ConnectTool() {
     setBusy('credential')
     try {
       await agent.connections.giveCredential(c.id, { kind: 'key', key })
+      void agent.retry('tools')
       const now = await agent.connections.read(c.id)
       if (alive.current) enter(now)
     } catch (e) { if (alive.current) say('signin', e, 'credential') }
@@ -264,7 +269,8 @@ export function ConnectTool() {
       if (!alive.current) return
       connRef.current = now
       setConn(now)
-      if (now.state === 'live') setDone({ ...counts, atMs: Date.now() })
+      // The Tools list and the tool's page follow the hub: read them again, so "Open" shows it connected.
+      if (now.state === 'live') { setRereview(false); setDone({ ...counts, atMs: Date.now() }); void agent.retry('tools') }
       else setNotice({ at: 'review', n: { title: "We couldn't connect it", text: "The tools were saved, but the connection isn't live yet. Read them again in a moment.", advice: null, reason: null } })
     } catch (e) {
       if (!alive.current) return
@@ -307,7 +313,7 @@ export function ConnectTool() {
   const kind: Found | null = conn !== null
     ? (conn.transport === 'connector' ? 'connector' : conn.path === 'key' ? 'key' : conn.path === 'none' ? 'open' : needsApp ? 'app' : 'signin')
     : checked !== null ? foundOf(checked.detect.outcome) : null
-  const step: StepId = conn !== null ? stepOfState(conn.state) : checked !== null ? 'signin' : 'address'
+  const step: StepId = conn !== null ? (rereview ? 'review' : stepOfState(conn.state)) : checked !== null ? 'signin' : 'address'
   const at = STEP_IDS.indexOf(step)
   const stateOf = (id: StepId): StepState => (STEP_IDS.indexOf(id) < at ? 'done' : id === step ? 'now' : 'todo')
   const shownName = conn?.name ?? (checked !== null ? name : null)
@@ -377,7 +383,7 @@ export function ConnectTool() {
             </>
           )}
           {done !== null && shownName !== null
-            ? <ConnectedStep name={shownName} reads={done.reads} writes={done.writes} atMs={done.atMs} by={me.name || null} onBack={() => go('apps')} onAnother={() => { resetFlow(); setAddress(''); go('connect', { connectKey: '' }) }} />
+            ? <ConnectedStep name={shownName} reads={done.reads} writes={done.writes} atMs={done.atMs} by={me.name || null} onOpen={() => { if (conn !== null) openTool(conn.id) }} onBack={() => go('apps')} onAnother={() => { resetFlow(); setAddress(''); go('connect', { connectKey: '' }) }} />
             : notice?.at === 'connected' ? null : <p role="status" className="mt-1 text-sm text-muted-foreground">Reading what was confirmed.</p>}
         </Step>
       </Ladder>

@@ -31,6 +31,8 @@ export interface NoticeInput {
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/
 const MEMBER_ID = /^m_[A-Za-z0-9_-]{1,64}$/
+/** A tool connected by address is a tool key too (`mcp:<slug>`, the hub's `CONNECTION_ACCOUNT_ID`): its page is the link's target. */
+const CONNECTION_KEY = /^mcp:[a-z][a-z0-9]{1,23}$/
 const LinkSchema = AgentNotificationSchema.shape.link
 
 function parseLink(link: unknown): NoticeLink {
@@ -38,7 +40,7 @@ function parseLink(link: unknown): NoticeLink {
   if (!parsed.success) throw new TemplateError('the link is not a tool, page or chat link')
   const v = parsed.data
   const id = v.to === 'tool' ? v.key : v.to === 'chat' ? v.id : null
-  if (id !== null && !ID.test(id)) throw new TemplateError('a link id is 1 to 64 letters, digits, _ or -')
+  if (id !== null && !ID.test(id) && !(v.to === 'tool' && CONNECTION_KEY.test(id))) throw new TemplateError('a link id is 1 to 64 letters, digits, _ or -')
   return v
 }
 

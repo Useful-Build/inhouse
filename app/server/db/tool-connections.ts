@@ -319,7 +319,7 @@ async function toolStatements(c: HubConnection, stored: readonly ToolRow[], at: 
       if (change !== 'new' && (t.mode === 'read' || t.mode === 'write')) {
         out.push(guardedNotice({
           id: await noticeIdOf(c, t.name, t.defHash, change), audience: 'admins', template: 'connection_tool_changed', fields: {},
-          icon: 'alert', link: { to: 'page', page: 'activity' }, atMs: at.nowMs,
+          icon: 'alert', link: { to: 'tool', key: c.accountId }, atMs: at.nowMs,
         }, c.accountId, at.stamp, said))
       }
     }
@@ -352,7 +352,7 @@ async function idOf(prefix: string, parts: readonly (string | number)[]): Promis
  */
 async function adminStepNotice(v: Pick<ConnectionView, 'accountId' | 'generation' | 'policyRev' | 'adminMaySignIn' | 'state'>, stamp: string, atMs: number): Promise<Stmt | null> {
   if (!v.adminMaySignIn || !WAITING.has(v.state)) return null
-  const n = { id: await idOf('admin-step', [v.accountId, v.generation, v.policyRev]), audience: 'admins' as const, template: 'connection_admin_step', fields: {}, icon: 'key', link: { to: 'page' as const, page: 'activity' as const }, atMs }
+  const n = { id: await idOf('admin-step', [v.accountId, v.generation, v.policyRev]), audience: 'admins' as const, template: 'connection_admin_step', fields: {}, icon: 'key', link: { to: 'tool' as const, key: v.accountId }, atMs }
   const { t, link } = checkNotice(NOTICE_TEMPLATES, n)
   return stmt(
     `INSERT INTO notices (id, audience, audience_member_id, template, fields_json, body, icon, person_id, at_ms, waiting, link_json, source)
@@ -579,7 +579,7 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
     async adminGaveLogin(accountId: string, kind: 'signin' | 'key', at: At): Promise<void> {
       const n = {
         id: await idOf('login-given', [accountId, kind, at.requestId]), audience: 'admins' as const, template: 'connection_login_given', fields: {},
-        icon: 'key', link: { to: 'page' as const, page: 'activity' as const }, atMs: at.nowMs,
+        icon: 'key', link: { to: 'tool' as const, key: accountId }, atMs: at.nowMs,
       }
       const { t, link } = checkNotice(NOTICE_TEMPLATES, n)
       await runBatch(db, [stmt(

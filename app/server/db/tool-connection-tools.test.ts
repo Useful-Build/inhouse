@@ -71,7 +71,7 @@ describe('one line and one notice per change, once (failure 1)', () => {
     const changed = [tool(s, 'notes_read', { mode: 'read', defHash: H2, hidden: 'changed' }), confirmed[1]!]
     await sync([conn(s, changed, { policyRev: 2, state: 'live' })], T + 2)
     expect((await lines(since, id)).slice(2)).toEqual([{ accountId: id, tool: `${s}_notes_read`, defHash: H2, change: 'changed' }])
-    expect(await notices()).toEqual([expect.objectContaining({ audience: 'admins', template: 'connection_tool_changed', link_json: JSON.stringify({ to: 'page', page: 'activity' }) })])
+    expect(await notices()).toEqual([expect.objectContaining({ audience: 'admins', template: 'connection_tool_changed', link_json: JSON.stringify({ to: 'tool', key: id }) })])
     // A rerun: nothing more.
     expect(await sync([conn(s, changed, { policyRev: 2, state: 'live' })], T + 3)).toMatchObject({ ok: true, writes: 0 })
     expect((await lines(since, id)).length).toBe(3)

@@ -15,6 +15,9 @@ import { display } from '../state/display'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { Button, CardGrid, DetailList, Dot, EmptyState, Icon, LogoTile, Page, PageHeader, SectionHeader, StageTag } from '../ui'
+import { McpRow } from './tools/page/McpRow'
+import { McpToolPage } from './tools/page/McpToolPage'
+import { isConnected as mcpConnected, whoIs } from './tools/page/view'
 import { Confirm, SearchBox, TAP } from '../ui/fields'
 
 const AMBER_DOT = 'bg-warning'
@@ -96,8 +99,17 @@ export function Tools() {
     return { k, d: toolDetail(data, k), bad: v.state === 'disconnected', dot: DOT_OF[v.state], last: v.listLine }
   }
   const counts = toolCounts(ctx)
+  // Stage 1 M4-U2a: the tools connected by address (route C lists them in `details` with the hub's word, never in `connected`).
+  const me = useSyncExternalStore(agent.subscribe, agent.me)
+  const who = whoIs(me?.can)
+  const byConnection = Object.keys(tools.details).filter(k => tools.details[k]!.connection !== undefined && hit(tools.details[k]!.name, tools.details[k]!.desc))
+  const mcpWorked = byConnection.filter(k => mcpConnected(tools.details[k]!.connection!.state))
+  const mcpSetUp = byConnection.filter(k => !mcpConnected(tools.details[k]!.connection!.state))
+  const mcpReading = mcpWorked.filter(k => tools.details[k]!.connection!.state === 'live' && tools.details[k]!.paused !== true).length
+  const nConnected = connected.length + mcpWorked.length
+  const nBeing = beingConnected.length + mcpSetUp.length
   // "5 of 6" while a tool is paused or disconnected: Connected never claims a tool the agent can't read now.
-  const connectedCount = needle || counts.reading === counts.connected ? connected.length : `${counts.reading} of ${counts.connected}`
+  const connectedCount = needle || (counts.reading + mcpReading === counts.connected + mcpWorked.length) ? nConnected : `${counts.reading + mcpReading} of ${counts.connected + mcpWorked.length}`
   // Where the team hears from the agent (Slack, from Act): connected, but not a tool it reads (decision D6).
   const channels = tools.channels.filter(c => hit(c.name, c.desc))
   const requestCustom = () => openTeam('tool')
@@ -132,12 +144,12 @@ export function Tools() {
         </p>
       )}
 
-      {needle && connected.length + channels.length + beingConnected.length + catalog.length === 0 && (
+      {needle && nConnected + channels.length + nBeing + catalog.length === 0 && (
         <EmptyState variant="inline">No tools match "{query.trim()}". Use Request a tool and your Inhouse team builds the connection.</EmptyState>
       )}
-      {connected.length > 0 && <>
+      {nConnected > 0 && <>
       <SectionHeader title="Connected" count={connectedCount} className={SECTION_HEAD} />
-      <CardGrid size="lg" variant="rows" className={ONE(connected.length)}>
+      <CardGrid size="lg" variant="rows" className={ONE(nConnected)}>
         {connected.map(k => {
           const r = row(k)
           return (
@@ -154,8 +166,9 @@ export function Tools() {
             </button>
           )
         })}
+        {mcpWorked.map(k => <McpRow key={k} detail={tools.details[k]!} connection={tools.details[k]!.connection!} who={who} onOpen={() => openTool(k)} />)}
       </CardGrid>
-      {(channels.length > 0 || beingConnected.length > 0 || catalog.length > 0) && rule}
+      {(channels.length > 0 || nBeing > 0 || catalog.length > 0) && rule}
       </>}
 
       {channels.length > 0 && <>
@@ -178,12 +191,12 @@ export function Tools() {
           )
         })}
       </CardGrid>
-      {(beingConnected.length > 0 || catalog.length > 0) && rule}
+      {(nBeing > 0 || catalog.length > 0) && rule}
       </>}
 
-      {beingConnected.length > 0 && <>
-      <SectionHeader title="Being connected" count={beingConnected.length} className={SECTION_HEAD} />
-      <CardGrid size="lg" variant="rows" className={ONE(beingConnected.length)}>
+      {nBeing > 0 && <>
+      <SectionHeader title="Being connected" count={nBeing} className={SECTION_HEAD} />
+      <CardGrid size="lg" variant="rows" className={ONE(nBeing)}>
         {beingConnected.map(k => {
           const r = row(k)
           return (
@@ -197,6 +210,7 @@ export function Tools() {
             </button>
           )
         })}
+        {mcpSetUp.map(k => <McpRow key={k} detail={tools.details[k]!} connection={tools.details[k]!.connection!} who={who} onOpen={() => openTool(k)} />)}
       </CardGrid>
       {catalog.length > 0 && rule}
       </>}
@@ -248,6 +262,9 @@ export function ToolPage() {
   const route = toolRoute(data.tools, key, data.resources.tools.status)
   if (route === 'wait') return <ToolsLoading />
   if (route === 'failed') return <ToolsFailed />
+  // Stage 1 M4-U2a: a tool connected by address has its own page (the hub's word, by the viewer's role).
+  const found = Object.hasOwn(details, key) ? details[key] : undefined
+  if (found?.connection !== undefined) return <McpToolPage toolKey={key} detail={found} connection={found.connection} />
   // A channel that is also a tool the agent reads (Slack) gets the tool page, which carries the controls.
   return channel && !Object.hasOwn(details, key) ? <ChannelPage channel={channel} /> : <ToolDetailPage />
 }

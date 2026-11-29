@@ -10,7 +10,10 @@ describe('parseConnectReturn', () => {
     expect(parseConnectReturn('/tools/slack/', '?connected=1')?.key).toBe('slack')
   })
   test('a tool connected by address comes back as `mcp`: signed in, not yet connected, and its errors read as any other', () => {
-    expect(parseConnectReturn('/tools/mcp', '?connected=1')).toEqual({ key: 'mcp', text: 'Signed in. Review the tools next.', ok: true })
+    expect(parseConnectReturn('/tools/mcp', '?connected=1')).toEqual({ key: 'mcp', text: 'Signed in.', ok: true })
+    // A sign-in that granted less than was asked says to sign in again; the same code on Slack keeps its own line.
+    expect(parseConnectReturn('/tools/mcp', '?connect_error=scope_mismatch')).toMatchObject({ key: 'mcp', ok: false, text: "The sign-in didn't give the tool all that it needs. Sign in again." })
+    expect(parseConnectReturn('/tools/slack', '?connect_error=scope_mismatch')!.text).toMatch(/permissions don't match/)
     expect(parseConnectReturn('/tools/mcp', '?connect_error=state_invalid')).toMatchObject({ key: 'mcp', ok: false, text: 'That sign-in link has expired. Start the connection again.' })
     expect(parseConnectReturn('/tools/slack', '?connected=1')?.text).toBe('The tool is connected.')
   })

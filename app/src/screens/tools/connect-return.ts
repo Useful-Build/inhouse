@@ -14,8 +14,13 @@ const MESSAGE: Record<string, string> = {
 }
 const FALLBACK = "We couldn't connect the tool. Try again."
 const CONNECTED = 'The tool is connected.'
-// A tool connected by address (M4-U1) is signed in at this point, not yet connected: the team reviews its tools next.
-const SIGNED_IN = 'Signed in. Review the tools next.'
+// A tool connected by address (M4-U1) is signed in at this point, not yet connected: its page says what happens next, by who is
+// looking (the Inhouse team reviews its tools; an Admin or a Member waits for that), so this line says only what happened.
+const SIGNED_IN = 'Signed in.'
+// What a connection by address says where the Slack line would say something else (M4-U2a): a sign-in that granted less than was asked.
+const MCP_MESSAGE: Record<string, string> = {
+  scope_mismatch: "The sign-in didn't give the tool all that it needs. Sign in again.",
+}
 
 export interface ConnectReturn {
   /** The tool the return names, for the hash route (`#/tools/<key>`); null for `/tools`. */
@@ -35,5 +40,6 @@ export function parseConnectReturn(pathname: string, search: string): ConnectRet
   if (q.get('connected') === '1') return key === null ? null : { key, text: key === 'mcp' ? SIGNED_IN : CONNECTED, ok: true }
   const code = q.get(CONNECT_ERROR_PARAM)
   if (code === null) return null
-  return { key, text: Object.hasOwn(MESSAGE, code) ? MESSAGE[code]! : FALLBACK, ok: false }
+  const own = key === 'mcp' && Object.hasOwn(MCP_MESSAGE, code) ? MCP_MESSAGE[code]! : null
+  return { key, text: own ?? (Object.hasOwn(MESSAGE, code) ? MESSAGE[code]! : FALLBACK), ok: false }
 }

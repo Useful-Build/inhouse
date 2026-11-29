@@ -4,7 +4,7 @@
 //  3. deleting a member's notices (`audience_member_id`) leaves their bodies behind, or their read rows.
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import { addNotice, NOTICE_INSERT_SQL, noticeInsert } from './store.ts'
+import { addNotice, checkNotice, NOTICE_INSERT_SQL, noticeInsert } from './store.ts'
 import type { NoticeInput } from './store.ts'
 import { NOTICE_TEMPLATES } from './templates.ts'
 
@@ -17,6 +17,14 @@ const base: NoticeInput = { id: 'n-base', audience: 'admins', template: 'routine
 const n = async (id: string) => (await db.prepare('SELECT COUNT(*) AS c FROM notices WHERE id = ?').bind(id).first<number>('c')) ?? -1
 
 describe('notices', () => {
+  it("a link to a tool connected by address (`mcp:<slug>`) is taken, and no other id with a colon is (M4-U2a)", () => {
+    const to = (key: string) => () => checkNotice(NOTICE_TEMPLATES, { ...base, link: { to: 'tool', key } })
+    expect(to('mcp:kestreldesk')()).toMatchObject({ link: { to: 'tool', key: 'mcp:kestreldesk' } })
+    expect(to('shopify')()).toMatchObject({ link: { to: 'tool', key: 'shopify' } })
+    for (const bad of ['mcp:', 'mcp:K', 'mcp:a', 'mcp:ab:cd', 'slack:workspace', 'mcp:' + 'a'.repeat(25), 'mcp: x']) expect(to(bad), bad).toThrow(/link id/)
+    expect(() => checkNotice(NOTICE_TEMPLATES, { ...base, link: { to: 'chat', id: 'mcp:kestreldesk' } }), 'only a tool link may carry it').toThrow(/link id/)
+  })
+
   it('a repeated id is one row; a CHECK failure aborts the batch instead of vanishing (failure 1)', async () => {
     await seed()
     await db.batch([addNotice(db, { ...base, id: 'n-once' }), addNotice(db, { ...base, id: 'n-once' })])
