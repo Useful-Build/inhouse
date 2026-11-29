@@ -942,3 +942,25 @@ describe('CI round: the structure axe reads, and the open path\'s first moments'
     expect(button('Edit name')).toBeDefined()
   })
 })
+
+describe('Wasim\'s screenshot calls, 2026-11-29', () => {
+  test('a review row shows its whole description with the row closed, and nothing clamps it', async () => {
+    const long = 'Lists helpdesk tickets, newest first.\nReturns id, subject, status, assignee and updated_at for each. ' + 'More words that would run past two lines on a phone. '.repeat(6)
+    fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
+    fake.tools.mockResolvedValue(snapshot([tool('list_tickets', { readOnlyHint: true, description: long })]))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    const row = host.querySelector('[data-tool="list_tickets"]')!
+    expect(host.querySelector('[data-model-text]'), 'the row is closed').toBeNull()
+    const para = [...row.querySelectorAll('p')].find(p => p.textContent === long)
+    expect(para, 'the full description is in the list').toBeTruthy()
+    expect(row.innerHTML).not.toMatch(/line-clamp/)
+  })
+  test('the address field keeps its label for screen readers and shows it to no one (the step already says Address)', async () => {
+    await show()
+    const label = host.querySelector('label[for="connect-address"]')!
+    expect(label.textContent).toBe('Address')
+    expect(label.className).toMatch(/\bsr-only\b/)
+    expect(host.querySelector('#connect-address')?.id).toBe('connect-address')
+  })
+})

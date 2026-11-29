@@ -172,11 +172,13 @@ describe('the review', () => {
       expect(sent.length).toBe(tally(ts, marks).reads + tally(ts, marks).writes)
     }), { numRuns: 300 })
   })
-  test('a row\'s summary is the description\'s first line, else the title', () => {
-    expect(summaryOf({ title: 'T', description: '\n  First line.\nSecond.' })).toBe('First line.')
+  test('a row\'s text is the whole description, else the title (Wasim, 2026-11-29: nothing truncates)', () => {
+    expect(summaryOf({ title: 'T', description: 'First line.\nSecond line.' })).toBe('First line.\nSecond line.')
     expect(summaryOf({ title: 'Only title', description: '' })).toBe('Only title')
+    expect(summaryOf({ title: 'T', description: '  \n ' })).toBe('T')
     expect(summaryOf({ title: null, description: '' })).toBe('')
   })
+
 })
 
 describe('a credential before it is sent', () => {

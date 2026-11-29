@@ -19,7 +19,7 @@ function ToolRow({ tool, checked, onCheck, open, onOpen }: { tool: ConnectionToo
       <Checkbox id={`${id}-box`} className="mt-1" checked={checked} onCheckedChange={v => onCheck(v === true)} aria-label={`${tool.name}: only reads`} />
       <div className="min-w-0 flex-1">
         <div className="font-mono text-sm leading-snug font-strong wrap-anywhere">{tool.name}</div>
-        {!open && <p className="mt-0.5 line-clamp-2 text-sm text-pretty text-muted-foreground">{summaryOf(tool)}</p>}
+        {!open && <p className="mt-0.5 text-sm text-pretty whitespace-pre-line text-muted-foreground">{summaryOf(tool)}</p>}
         {tool.hidden === 'changed' && <p className="mt-0.5 text-sm text-warning-text">This tool changed since you last confirmed it. Read it again.</p>}
         {open && (
           <div id={`${id}-text`} className="mt-2.5">

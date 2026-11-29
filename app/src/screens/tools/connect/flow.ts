@@ -152,8 +152,5 @@ export function confirmTools(tools: readonly ConnectionTool[], marks: Record<str
   return tools.filter(selectable).map(t => ({ name: t.name, defHash: t.defHash, mode: marks[t.name] === true ? 'read' as const : 'write' as const }))
 }
 
-/** The first line of a tool's description, as the row's summary (the full text opens under it). */
-export const summaryOf = (t: Pick<ConnectionTool, 'title' | 'description'>): string => {
-  const first = t.description.split('\n').find(l => l.trim() !== '')?.trim() ?? ''
-  return first !== '' ? first : t.title ?? ''
-}
+/** A closed row's text: the whole description (nothing is cut; the open row adds the stored text and schema), else the title. */
+export const summaryOf = (t: Pick<ConnectionTool, 'title' | 'description'>): string => (t.description.trim() !== '' ? t.description : t.title ?? '')

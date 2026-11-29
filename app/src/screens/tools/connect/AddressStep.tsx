@@ -12,7 +12,8 @@ export function AddressStep({ value, onChange, onCheck, checking, host, error }:
 }) {
   return (
     <form className="mt-2" onSubmit={e => { e.preventDefault(); if (!checking) onCheck() }}>
-      <Label htmlFor="connect-address" className="mb-1.5 block text-sm font-strong">Address</Label>
+      {/* The step's own title says Address: the label stays for screen readers and is shown to no one. */}
+      <Label htmlFor="connect-address" className="sr-only">Address</Label>
       <div className="flex flex-wrap gap-2.5">
         <Input id="connect-address" className="min-w-0 flex-1 basis-60 font-mono text-sm" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false}
           placeholder="https://mcp.example.com/mcp" value={value} readOnly={checking} aria-invalid={error !== null}
