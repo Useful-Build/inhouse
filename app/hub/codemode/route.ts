@@ -1,20 +1,19 @@
-// Code mode for Shopify (P5 W2): one read tool, shopify_script_run. The module shares `id: 'shopify'` and the Shopify
-// account and scope lists with the Shopify connector, so readiness, pause and configuration are the account's: pausing
-// Shopify hides and refuses this tool with the six, and an unconfigured Shopify lists neither. The orchestrator adds
-// `codeModeConnector` to connectors/index.ts beside `shopifyConnector`.
+// Code mode for Shopify (P5 W2; Stage 1 M4-K1, N47): two read tools, code_run and code_describe (describe.ts). The
+// module shares `id: 'shopify'` and the Shopify account and scope lists with the Shopify connector, so readiness, pause
+// and configuration are the account's: pausing Shopify hides and refuses both with the six (so a script that reads only
+// Slack or a connection stops too; the split is M7's pack seam), and an unconfigured Shopify lists neither. The
+// orchestrator adds `codeModeConnector` to connectors/index.ts beside `shopifyConnector`.
 //
-// The model's code runs in a Dynamic Worker with no network (run.ts); its one reach is `shop.graphql`, which goes
-// through the Shopify SignIn exactly as the six tools do: the read-only check and the level 1 allowlist (scope/fields.ts)
-// run there before a token is opened. Raw pages never leave the hub; only the script's small return value does.
-// A script failure is a successful tool result carrying the script's own error text (the model needs it to fix its
-// code); a cap is a rate_limited error with its fixed message.
+// The model's code runs in a Dynamic Worker with no network (run.ts). It reaches `shop.graphql`, which goes through the
+// Shopify SignIn exactly as the six tools do (the read-only check and the level 1 allowlist, scope/fields.ts, run there
+// before a token is opened), and `tools.<server>.<tool>(args)` (tools-binding.ts: Shopify's and Slack's read tools and
+// trusted connections only), with the caps held across everything it reaches (api.ts). Raw pages never leave the hub;
+// only the script's small return value does. A script failure is a successful tool result carrying the script's own
+// error text (the model needs it to fix its code); a cap is a rate_limited error with its fixed message. Its answer,
+// when any connection's data reached the script, is framed as outside data (N44): our fixed words, `outside: true` and
+// the connections, around the script's result or error.
 //
-// Stage 1 M4-K1 (N47): code_run, which M4-G makes the agent's one script tool (shopify_script_run answers until then),
-// and code_describe (describe.ts), in the same module so pause and readiness stay the Shopify account's. A code_run
-// script reaches `shop.graphql` and `tools.<server>.<tool>(args)` (tools-binding.ts: Shopify's and Slack's read tools and
-// trusted connections only), with the caps held across everything it reaches (api.ts). The run and day caps count both
-// script tools together. Its answer, when any connection's data reached the script, is framed as outside data (N44): our
-// fixed words, `outside: true` and the connections, around the script's result or error.
+// Stage 1 M4-G: P5's `shopify_script_run` (Shopify only, its own sandbox wrapper) is gone; code_run is the one script tool.
 import { z } from 'zod'
 import type { ConnectorModule, ToolContext, ToolDef } from '../registry/registry'
 import { err, ok } from '../index/errors'
@@ -23,7 +22,7 @@ import { shopifyConnector } from '../connectors/shopify/route'
 import { SHOPIFY_API_VERSION } from '../connectors/shopify/documents'
 import { ScriptApi } from './api'
 import { DAY_CAP, DAY_CAP_MESSAGE, DEADLINE_MS, MAX_CALLS, MAX_READ_BYTES, MAX_RETURN_BYTES, RUN_CAP, RUN_CAP_MESSAGE, RUN_CAP_TTL_MS } from './caps'
-import { codeHashForLog, codeScriptId, scriptId } from './script'
+import { codeHashForLog, codeScriptId } from './script'
 import { codeDescribe } from './describe'
 import { ProposalList, scriptTools } from './tools-binding'
 import type { CodeMode } from './types'
@@ -31,18 +30,6 @@ import type { HubResult } from '../index/contract'
 
 export const CODEMODE_ACCOUNT = shopifyConnector.accountId
 export const MAX_CODE_CHARS = 20_000
-
-const DESCRIPTION =
-  'Run a short JavaScript function body over many Shopify orders or products when the bounded tools would need many ' +
-  'pages: counts, totals, rankings, "which of all". Not for one order or a short list: use the other ' +
-  'Shopify tools. API: `declare const shop: { graphql(query: string, variables?: Record<string, unknown>): Promise<{ ' +
-  'data: any }> }`, read-only Admin GraphQL `2026-10`. Only the fields, filters (`query` keys) and sort keys the ' +
-  'Shopify tools use are allowed; no free text on orders; at most 3 root fields. Use ' +
-  '`nodes`, not `edges`; `first` at most 250, page with `pageInfo.endCursor`. At most ' +
-  `${MAX_CALLS} calls per script, one at a time. \`return\` a small JSON value (at most 8 KB): counts, ids and the ` +
-  'few fields the answer needs, no raw pages. No network. Filter values go in double quotes ' +
-  '(sku:"A-1"); instants as processed_at:>=\'YYYY-MM-DDTHH:MM:SSZ\', no milliseconds. Order keys: financial_status, ' +
-  'fulfillment_status, return_status, sku, name, processed_at, updated_at; products: status, sku, inventory_total:<n.'
 
 const Input = z.strictObject({ code: z.string().min(1).max(MAX_CODE_CHARS) })
 
@@ -57,7 +44,7 @@ export function utcDay(nowMs: number): { key: string; endsAtMs: number } {
 export const runKey = (scope: ToolContext['scope']): string => (scope.kind === 'run' ? `run:${scope.runId}` : `job:${scope.job}`)
 
 /**
- * The run's and the day's script caps, shared by both script tools. Null when the script may run; else the refusal (a
+ * The run's and the day's script caps. Null when the script may run; else the refusal (a
  * counter's own failure, or the cap's fixed message), logged with the code's hash.
  */
 async function capRefusal(codemode: CodeMode, ctx: ToolContext, logFields: Record<string, string | number>): Promise<HubResult<never> | null> {
@@ -78,26 +65,6 @@ async function capRefusal(codemode: CodeMode, ctx: ToolContext, logFields: Recor
     return err('rate_limited', DAY_CAP_MESSAGE, ttl)
   }
   return null
-}
-
-export const shopifyScriptRun: ToolDef<z.infer<typeof Input>> = {
-  name: 'shopify_script_run',
-  description: DESCRIPTION,
-  mode: 'read',
-  input: Input,
-  async run(ctx, { code }) {
-    const codemode = ctx.codemode
-    if (!codemode) return err('not_configured', 'shopify')
-    const codeHash = codeHashForLog(await scriptId(code))
-    const refused = await capRefusal(codemode, ctx, { codeHash })
-    if (refused) return refused
-
-    const out = await codemode.run(code, new ScriptApi(ctx.shopify, SHOPIFY_API_VERSION))
-    log('hub_codemode', { codeHash, calls: out.calls, bytes: out.bytes, outcome: out.outcome, ms: out.ms })
-    return out.outcome === 'ok'
-      ? ok({ result: out.result, calls: out.calls, ms: out.ms })
-      : ok({ error: out.error, calls: out.calls, ms: out.ms })
-  },
 }
 
 const CODE_RUN_DESCRIPTION =
@@ -133,7 +100,7 @@ export const codeRun: ToolDef<z.infer<typeof Input>> = {
     // Stage 1 M4-K3 (N48): a call BrandAgent admitted (`ctx.proposals`, set only with `propose`) may propose writes.
     const proposals = ctx.proposals ? new ProposalList() : undefined
     const api = new ScriptApi(ctx.shopify, SHOPIFY_API_VERSION, {}, scriptTools(ctx.gateway, ctx.scope, proposals))
-    const out = await codemode.run(code, api, 'code')
+    const out = await codemode.run(code, api)
     // #816 round 1: the script has ended: a write it never awaited can't land in the list after this.
     proposals?.freeze()
     // Only a script that finished cleanly proposes anything: a timeout, an error or a bad return drops the list.
@@ -155,5 +122,5 @@ export const codeModeConnector: ConnectorModule = {
   accountId: shopifyConnector.accountId,
   apiVersion: shopifyConnector.apiVersion,
   scopes: shopifyConnector.scopes,
-  tools: [shopifyScriptRun, codeRun, codeDescribe],
+  tools: [codeRun, codeDescribe],
 }

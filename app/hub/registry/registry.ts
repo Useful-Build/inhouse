@@ -54,7 +54,7 @@ export type ConnectionReads = {
 
 /**
  * `mcp` is set for `oauth_mcp` tools by the ready gateway (P5 W1); H0's Shopify tools never read it. `codemode` is
- * the hub entry's code mode over env.LOADER (P5 W2), read only by shopify_script_run. `gateway` (Stage 1 M4-K1) is the
+ * the hub entry's code mode over env.LOADER (P5 W2), read only by code_run. `gateway` (Stage 1 M4-K1) is the
  * ready gateway's own deps, set only on its path (`callReadyTool`) and read only by code_run and code_describe, which
  * reach other tools through it with every check `callReadyTool` and the connection's object make (codemode/tools-binding.ts).
  */
@@ -378,7 +378,7 @@ export type GatewayDeps = {
   /** The read client for a connector's account (the SignIn stub). Tool code never sees a token. */
   shopifyFor(connector: HubConnector): ShopifyReadClient
   nowMs(): number
-  /** P5 (p5-w2): code mode, set by the hub entry (orchestrator wiring). Absent: shopify_script_run is not_configured. */
+  /** P5 (p5-w2): code mode, set by the hub entry (orchestrator wiring). Absent: code_run is not_configured. */
   codemode?: CodeMode
 }
 

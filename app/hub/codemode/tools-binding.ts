@@ -41,7 +41,7 @@ import { callReadyTool, listReadyTools, type McpClient, type McpToolResult, type
 import type { ScriptBudget, ScriptToolAnswer, ScriptTools } from './types'
 
 /** Code mode's own tools: never in a script's `tools`. */
-export const CODE_TOOL_NAMES: ReadonlySet<string> = new Set(['shopify_script_run', 'code_run', 'code_describe'])
+export const CODE_TOOL_NAMES: ReadonlySet<string> = new Set(['code_run', 'code_describe'])
 
 /** The compiled connectors in a script's `tools` (N47: the brand's own), by connector id. */
 export const OWN_SERVERS: readonly string[] = ['shopify', 'slack']

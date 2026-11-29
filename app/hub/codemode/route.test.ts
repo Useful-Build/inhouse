@@ -1,4 +1,5 @@
-// shopify_script_run through the registry (P5 W2, A.1, A.2, A.3 caps, A.7.10 and the B2 cap addendum). The counters are
+// code_run through the registry (P5 W2, A.1, A.2, A.3 caps, A.7.10 and the B2 cap addendum; shopify_script_run's
+// cases until Stage 1 M4-G removed that tool). The counters are
 // the real SignIn core's (bumpCounter) over the in-memory store with a pinned clock; the Dynamic Worker is a stand-in
 // (the workers project runs the real one). Failure modes:
 // - the 51st script of a run or the 301st of a UTC day loads a worker, or the cap's message is lost on the way out;
@@ -26,7 +27,7 @@ type World = { h: Harness; runs: string[]; readiness: Readiness; configured: boo
 
 function world(): World {
   const h = harness({ clock: { ms: LATE_MS - 60 * 60_000 } })
-  const w = { h, runs: [] as string[], readiness: { ready: true, policies: [] } as Readiness, configured: true, outcome: { outcome: 'ok', result: { n: 1 }, calls: 1, bytes: 10, ms: 5 } as CodeModeOutcome } as World
+  const w = { h, runs: [] as string[], readiness: { ready: true, policies: [] } as Readiness, configured: true, outcome: { outcome: 'ok', result: { n: 1 }, calls: 1, bytes: 10, ms: 5, carried: [] } as CodeModeOutcome } as World
   const codemode: CodeMode = {
     bumpCounter: (key, limit, ttl) => h.core.bumpCounter(key, limit, ttl),
     run: async code => {
@@ -46,7 +47,7 @@ function world(): World {
   return w
 }
 
-const call = (w: World, scope: CallerScope, code = CODE) => callReadyTool(w.deps, scope, 'shopify_script_run', { code })
+const call = (w: World, scope: CallerScope, code = CODE) => callReadyTool(w.deps, scope, 'code_run', { code })
 let lines: string[] = []
 beforeEach(() => {
   lines = []
@@ -54,16 +55,16 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 
-describe('shopify_script_run: the module', () => {
+describe('code_run: the module', () => {
   it('registers beside the six with the shopify id, account and scopes', async () => {
     const w = world()
-    const t = w.deps.registry.tools.get('shopify_script_run')!
+    const t = w.deps.registry.tools.get('code_run')!
     expect(t.connector.id).toBe('shopify')
     expect(t.connector.accountId).toBe('shopify:store')
     expect(t.description.length).toBeLessThanOrEqual(1024)
     expect(t.inputSchema).toMatchObject({ type: 'object', additionalProperties: false, required: ['code'] })
     const listed = (await listReadyTools(w.deps)).map(x => x.name)
-    expect(listed.sort()).toEqual([...SIX, 'shopify_script_run', 'code_run', 'code_describe'].sort())
+    expect(listed.sort()).toEqual([...SIX, 'code_run', 'code_describe'].sort())
     expect(new Set((await listReadyTools(w.deps)).map(x => x.connector))).toEqual(new Set(['shopify']))
   })
 
@@ -89,17 +90,17 @@ describe('shopify_script_run: the module', () => {
   it('bad input is invalid_args before any counter', async () => {
     const w = world()
     for (const args of [{}, { code: '' }, { code: 'x'.repeat(20_001) }, { code: 'return 1', extra: 1 }]) {
-      expect(await callReadyTool(w.deps, runScope('run-1'), 'shopify_script_run', args)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
+      expect(await callReadyTool(w.deps, runScope('run-1'), 'code_run', args)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
     }
     expect([...w.h.store.map.keys()].filter(k => k.startsWith('cm:'))).toEqual([])
   })
 })
 
-describe('shopify_script_run: results', () => {
+describe('code_run: results', () => {
   it('a result is { result, calls, ms }; a script failure is a successful result carrying its error', async () => {
     const w = world()
     expect(await call(w, runScope('run-1'))).toEqual({ ok: true, value: { data: { result: { n: 1 }, calls: 1, ms: 5 } } })
-    w.outcome = { outcome: 'error', error: 'TypeError: x is not a function', calls: 0, bytes: 0, ms: 2 }
+    w.outcome = { outcome: 'error', error: 'TypeError: x is not a function', calls: 0, bytes: 0, ms: 2, carried: [] }
     expect(await call(w, runScope('run-1'))).toEqual({ ok: true, value: { data: { error: 'TypeError: x is not a function', calls: 0, ms: 2 } } })
   })
 
@@ -108,12 +109,12 @@ describe('shopify_script_run: results', () => {
     await call(w, runScope('run-1'), 'return "SECRET_CODE_TEXT"')
     const cm = lines.map(l => JSON.parse(l) as Record<string, unknown>).filter(l => l.event === 'hub_codemode')
     expect(cm).toHaveLength(1)
-    expect(cm[0]).toEqual({ event: 'hub_codemode', ms: 5, codeHash: expect.stringMatching(/^[0-9a-f]{12}$/), calls: 1, bytes: 10, outcome: 'ok' })
+    expect(cm[0]).toEqual({ event: 'hub_codemode', tool: 'code_run', ms: 5, codeHash: expect.stringMatching(/^[0-9a-f]{12}$/), calls: 1, bytes: 10, outcome: 'ok' })
     expect(lines.join('\n')).not.toContain('SECRET_CODE_TEXT')
   })
 })
 
-describe('shopify_script_run: caps', () => {
+describe('code_run: caps', () => {
   it(`the ${RUN_CAP}th script of a run runs, the ${RUN_CAP + 1}st is rate_limited with its message and loads nothing`, async () => {
     const w = world()
     for (let i = 1; i <= RUN_CAP; i++) expect((await call(w, runScope('run-1'))).ok, `call ${i}`).toBe(true)

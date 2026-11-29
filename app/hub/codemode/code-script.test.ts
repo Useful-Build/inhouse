@@ -1,22 +1,21 @@
 // code_run's Dynamic Worker code (Stage 1 M4-K1, N47). Failure modes:
 // - the id depends on anything but the code (a scope, which tools exist, a time): billed twice, or the cache serves
-//   other code; or it equals a shopify_script_run id for the same code (one id, two wrappers);
+//   other code;
 // - the WorkerCode gets network or anything in env, or its wrapper names a tool, a connection or anything per call;
 // - the wrapper changes without a version bump (a warm isolate would serve the old wrapper under the same id).
 import { createHash } from 'node:crypto'
 import fc from 'fast-check'
 import { test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { CODE_WRAPPER, CODE_WRAPPER_VERSION, codeScriptId, codeUserModule, codeWorkerCode, scriptId } from './script'
+import { CODE_WRAPPER, CODE_WRAPPER_VERSION, codeScriptId, codeUserModule, codeWorkerCode } from './script'
 import { COMPATIBILITY_DATE } from './caps'
 
 const reference = (code: string) => `cr1-${createHash('sha256').update(`code_run\n${CODE_WRAPPER_VERSION}\n${code}`, 'utf8').digest('hex')}`
 
 describe('codeScriptId', () => {
-  test.prop([fc.string({ unit: 'binary' })])('is the SHA-256 of `code_run`, the version and the code; stable; never a shopify_script_run id', async code => {
+  test.prop([fc.string({ unit: 'binary' })])('is the SHA-256 of `code_run`, the version and the code; stable', async code => {
     expect(await codeScriptId(code)).toBe(reference(code))
     expect(await codeScriptId(code)).toBe(await codeScriptId(code))
-    expect((await codeScriptId(code)).slice(4)).not.toBe((await scriptId(code)).slice(4))
   })
 
   test.prop([fc.string(), fc.nat(), fc.string({ minLength: 1, maxLength: 1 })])('codes one character apart get two ids', async (code, at, ch) => {
