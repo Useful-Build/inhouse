@@ -339,7 +339,7 @@ test.describe('a sign-in', () => {
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
     expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe('/')
     expect(new URL(page.url()).hash).toBe(`#/tools/mcp:${slug}`)
-    await expect(page.locator('[data-toast]').filter({ hasText: 'Signed in.' })).toHaveCount(1)
+    await expect(page.getByText('Signed in.', { exact: true })).toHaveCount(1)
     await expect(page.locator('[data-tool-setup]')).toContainText(`Finish connecting ${name}`)
     await page.getByRole('button', { name: 'Continue connecting' }).click()
     await expect(stepOf(page, 'signin')).toHaveAttribute('data-state', 'now')

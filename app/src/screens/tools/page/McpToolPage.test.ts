@@ -15,7 +15,7 @@ import { AgentError } from '../../../agent/types'
 type Can = { editTechnical: boolean; editBrandSettings: boolean }
 const fake = vi.hoisted(() => ({
   read: vi.fn(), tools: vi.fn(), startSignIn: vi.fn(), giveCredential: vi.fn(), retry: vi.fn(), setToolPaused: vi.fn(), disconnectTool: vi.fn(),
-  leave: vi.fn(), go: vi.fn(), newChat: vi.fn(),
+  leave: vi.fn(), go: vi.fn(), newChat: vi.fn(), toast: vi.fn(),
   me: null as { name: string; can: Can } | null,
 }))
 vi.mock('../../../agent', () => ({
@@ -27,7 +27,7 @@ vi.mock('../../../agent', () => ({
 }))
 vi.mock('../connect/leave', () => ({ leaveFor: fake.leave }))
 vi.mock('../../../state/store', () => {
-  const state = { go: fake.go, newChat: fake.newChat, showToast: vi.fn(), clearToast: vi.fn(), phone: false }
+  const state = { go: fake.go, newChat: fake.newChat, showToast: fake.toast, clearToast: vi.fn(), phone: false }
   return { useUi: <T>(sel: (s: typeof state) => T): T => sel(state) }
 })
 
@@ -55,14 +55,14 @@ const snapshot = (tools: ConnectionTool[]): ConnectionToolsAnswer => ({ generati
 
 /** What route C says of the connection: the page's status and notice follow it. */
 const detailFor = (c: Partial<NonNullable<ToolDetail['connection']>>, name = 'Kestrel Desk', about = 'Helpdesk tickets and customers'): { detail: ToolDetail; connection: NonNullable<ToolDetail['connection']> } => {
-  const connection = { id: 'mcp:kestreldesk' as const, state: 'waiting_signin' as const, path: 'signin' as const, trusted: false, adminMaySignIn: true, changed: 0, ...c }
+  const connection = { id: 'mcp:kestreldesk' as `mcp:${string}`, state: 'waiting_signin' as const, path: 'signin' as const, trusted: false, adminMaySignIn: true, changed: 0, ...c }
   return { detail: { name, desc: about, ex: [], read: '', draft: '', run: '', conn: '', site: '', accountId: connection.id, connection }, connection }
 }
 
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
-  for (const f of [fake.read, fake.tools, fake.startSignIn, fake.giveCredential, fake.retry, fake.setToolPaused, fake.disconnectTool, fake.leave, fake.go, fake.newChat]) f.mockReset()
+  for (const f of [fake.read, fake.tools, fake.startSignIn, fake.giveCredential, fake.retry, fake.setToolPaused, fake.disconnectTool, fake.leave, fake.go, fake.newChat, fake.toast]) f.mockReset()
   fake.retry.mockResolvedValue(undefined)
   fake.read.mockResolvedValue(detailOf())
   fake.tools.mockResolvedValue(snapshot([]))
@@ -76,6 +76,12 @@ const flush = () => act(async () => { await Promise.resolve(); await Promise.res
 const show = async (c: Parameters<typeof detailFor>[0], opts: { name?: string; key?: string } = {}) => {
   const { detail, connection } = detailFor(c, opts.name)
   await act(async () => root.render(createElement(McpToolPage, { toolKey: opts.key ?? connection.id, detail, connection })))
+  await flush()
+}
+/** Renders another tool's page into the same root, as a click on a link to it does (the route keeps the page, the props change). */
+const showTool = async (id: `mcp:${string}`, name: string, c: Parameters<typeof detailFor>[0] = {}) => {
+  const { detail, connection } = detailFor({ id, ...c }, name)
+  await act(async () => root.render(createElement(McpToolPage, { toolKey: id, detail, connection })))
   await flush()
 }
 const text = () => host.textContent ?? ''
@@ -325,5 +331,111 @@ describe('the Inhouse team', () => {
     await show({ state: 'live' })
     expect(noticeBox()).toBeNull()
     expect(host.querySelector('[data-tool-setup]')).toBeNull()
+  })
+})
+
+describe('switching to another tool (review round 1)', () => {
+  const LEDGER = detailOf({ id: 'mcp:ledgerline', slug: 'ledgerline', name: 'Ledgerline', path: 'key', destinations: KEYED, state: 'waiting_key' })
+  test('nothing of the first tool shows under the second, and its sign-in is never started, when the second one\'s read fails', async () => {
+    await show({ state: 'waiting_signin' })
+    expect(text()).toContain('auth.kestreldesk.com')
+    fake.read.mockRejectedValue(new AgentError('unavailable', 'x'))
+    await showTool('mcp:toolb', 'Tool B', { state: 'waiting_signin' })
+    expect(host.querySelector('h1')?.textContent).toBe('Tool B')
+    expect(text()).not.toContain('auth.kestreldesk.com')
+    expect(button(/^Sign in/)?.disabled ?? true, 'no sign-in to press while the host is unknown').toBe(true)
+    await press(/^Sign in/).catch(() => undefined)
+    expect(fake.startSignIn).not.toHaveBeenCalled()
+  })
+  test('while the second tool\'s read is still on its way, the first one\'s host is not shown and its sign-in is not offered', async () => {
+    await show({ state: 'waiting_signin' })
+    expect(button('Sign in at auth.kestreldesk.com')).toBeDefined()
+    fake.read.mockReturnValue(new Promise(() => undefined))
+    await showTool('mcp:toolb', 'Tool B', { state: 'waiting_signin' })
+    expect(text()).not.toContain('auth.kestreldesk.com')
+    expect(button('Sign in at auth.kestreldesk.com')).toBeUndefined()
+    expect(button(/^Sign in/)!.disabled).toBe(true)
+  })
+  test('a late answer for the first tool is not shown under the second', async () => {
+    let late!: (c: ConnectionDetail) => void
+    fake.read.mockReturnValueOnce(new Promise<ConnectionDetail>(r => { late = r }))
+    await show({ state: 'waiting_signin' })
+    fake.read.mockResolvedValue(detailOf({ id: 'mcp:toolb', slug: 'toolb', name: 'Tool B', destinations: { ...SIGNIN, authorize: 'https://auth.toolb.example/authorize' } }))
+    await showTool('mcp:toolb', 'Tool B', { state: 'waiting_signin' })
+    await act(async () => late(detailOf())); await flush()
+    expect(text()).toContain('auth.toolb.example')
+    expect(text()).not.toContain('auth.kestreldesk.com')
+  })
+  test('a connection read whose id is not this tool\'s is not used (the sign-in goes to the page\'s own connection)', async () => {
+    fake.read.mockResolvedValue(detailOf()) // answers the first tool's connection for any id
+    await showTool('mcp:toolb', 'Tool B', { state: 'waiting_signin' })
+    expect(text()).not.toContain('auth.kestreldesk.com')
+    expect(fake.startSignIn).not.toHaveBeenCalled()
+  })
+  test('a key typed on one tool never carries over to the next', async () => {
+    fake.read.mockResolvedValue(LEDGER)
+    await show({ state: 'waiting_key', path: 'key' }, { name: 'Ledgerline' })
+    await fill('typed-on-the-first')
+    expect(field().value).toBe('typed-on-the-first')
+    fake.read.mockResolvedValue({ ...LEDGER, id: 'mcp:toolb', slug: 'toolb', name: 'Tool B' })
+    await showTool('mcp:toolb', 'Tool B', { state: 'waiting_key', path: 'key' })
+    expect(field().value).toBe('')
+    expect(host.innerHTML).not.toContain('typed-on-the-first')
+    expect(button('Check and save key')!.disabled).toBe(true)
+    expect(fake.giveCredential).not.toHaveBeenCalled()
+  })
+  test('the page that unmounts while the sign-in starts never leaves for the login page', async () => {
+    let started!: (s: unknown) => void
+    fake.startSignIn.mockReturnValue(new Promise(r => { started = r }))
+    await show({ state: 'waiting_signin' })
+    await press('Sign in at auth.kestreldesk.com')
+    await act(async () => root.render(createElement('div')))
+    await act(async () => started({ authorizeUrl: 'https://auth.kestreldesk.com/authorize?x=1', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } })); await flush()
+    expect(fake.leave).not.toHaveBeenCalled()
+    expect(sessionStorage.getItem('inhouse.connect-pending')).toBeNull()
+  })
+})
+
+describe('long names and hosts at a phone\'s width (review round 1)', () => {
+  const LONG = 'A name of forty characters, near the end'.slice(0, 40)
+  const wraps = (b: HTMLButtonElement | undefined) => {
+    expect(b, 'the button is there').toBeDefined()
+    const c = b!.className.split(/\s+/)
+    for (const want of ['whitespace-normal', 'h-auto', 'max-w-full', 'text-left', 'wrap-anywhere']) expect(c, want).toContain(want)
+    expect(c).not.toContain('whitespace-nowrap')
+  }
+  test('the sign-in, the key and the Ask about buttons wrap instead of running past the screen', async () => {
+    fake.read.mockResolvedValue(detailOf({ destinations: { ...SIGNIN, authorize: 'https://a-very-long-login-host-name.identity.kestreldesk-example.com/authorize' } }))
+    await show({ state: 'waiting_signin' }, { name: LONG })
+    wraps(button(/^Sign in at a-very-long/))
+    fake.read.mockResolvedValue(detailOf())
+    await show({ state: 'live' }, { name: LONG })
+    wraps(button(/^Ask about/))
+  })
+  test('"Add a new key" and "Check and save key" wrap too', async () => {
+    fake.read.mockResolvedValue(detailOf({ path: 'key', destinations: KEYED }))
+    await show({ state: 'needs_key', path: 'key' }, { name: LONG })
+    wraps(button('Add a new key'))
+  })
+})
+
+describe('after a key is saved (review round 1)', () => {
+  test('a toast says it was saved and what happens next, then the tools are read again', async () => {
+    fake.read.mockResolvedValue(detailOf({ path: 'key', destinations: KEYED, state: 'waiting_key' }))
+    fake.giveCredential.mockResolvedValue(undefined)
+    await show({ state: 'waiting_key', path: 'key' }, { name: 'Ledgerline' })
+    await fill('sk-test-key-1234')
+    await press('Check and save key')
+    expect(fake.toast).toHaveBeenCalledWith('Key saved. Your Inhouse team reviews the tools next.')
+    expect(fake.retry).toHaveBeenCalledWith('tools')
+    expect(JSON.stringify(fake.toast.mock.calls)).not.toContain('sk-test-key-1234')
+  })
+  test('a refused key shows no "saved" toast', async () => {
+    fake.read.mockResolvedValue(detailOf({ path: 'key', destinations: KEYED, state: 'waiting_key' }))
+    fake.giveCredential.mockRejectedValue(new AgentError('invalid', 'x', { reason: 'credential_rejected' }))
+    await show({ state: 'waiting_key', path: 'key' }, { name: 'Ledgerline' })
+    await fill('wrong-key')
+    await press('Check and save key')
+    expect(fake.toast).not.toHaveBeenCalled()
   })
 })

@@ -6,6 +6,7 @@ import type { ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '../../../ui'
+import { LONG_LABEL } from '../long-label'
 import { aboutProblem, credentialProblem, keyPlaceLine, keyPlaceProblem, nameProblem } from './flow'
 
 const SUB = 'mt-1 text-sm text-pretty text-foreground-3'
@@ -82,7 +83,7 @@ export function SignInBody({ name, host, busy, admin, onSignIn, children }: {
       </p>
       {children}
       <div className="mt-3.5 flex flex-wrap gap-2.5">
-        <Button size="lg" disabled={busy} onClick={() => onSignIn(false)}>{host !== null ? `Sign in at ${host}` : 'Sign in'}</Button>
+        <Button size="lg" className={LONG_LABEL} disabled={busy} onClick={() => onSignIn(false)}>{host !== null ? `Sign in at ${host}` : 'Sign in'}</Button>
         {admin === 'offer' && <Button variant="outline" size="lg" disabled={busy} onClick={() => onSignIn(true)}>Let the Admin sign in</Button>}
       </div>
     </div>

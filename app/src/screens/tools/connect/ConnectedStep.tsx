@@ -2,6 +2,7 @@
 import { display } from '../../../state/display'
 import { fmtTime } from '../../../lib/format'
 import { Button } from '../../../ui'
+import { LONG_LABEL } from '../long-label'
 
 export function ConnectedStep({ name, reads, writes, atMs, by, onOpen, onBack, onAnother }: {
   name: string; reads: number; writes: number; atMs: number | null; by: string | null; onOpen: () => void; onBack: () => void; onAnother: () => void
@@ -19,7 +20,7 @@ export function ConnectedStep({ name, reads, writes, atMs, by, onOpen, onBack, o
         )}
       </dl>
       <div className="mt-3.5 flex flex-wrap gap-2.5">
-        <Button size="lg" onClick={onOpen}>Open {name}</Button>
+        <Button size="lg" className={LONG_LABEL} onClick={onOpen}>Open {name}</Button>
         <Button variant="outline" size="lg" onClick={onBack}>Back to Tools</Button>
         <Button variant="ghost" size="lg" onClick={onAnother}>Connect another tool</Button>
       </div>

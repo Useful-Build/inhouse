@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { Button, DetailList, Icon } from '../../../ui'
 import { SecretField } from '../connect/FoundStep'
 import { credentialProblem } from '../connect/flow'
+import { LONG_LABEL } from '../long-label'
 
 export interface StepProps {
   name: string
@@ -65,14 +66,14 @@ export function YourStep({ name, kind, again, loginHost, toolHost, loading, busy
         <>
           <DetailList variant="relaxed" items={rows} className="mt-3.5 text-sm" />
           {problem && <Problem {...problem} />}
-          <div className="mt-3.5"><Button size="lg" disabled={busy || loading} onClick={onSignIn}>{signInLabel}</Button></div>
+          <div className="mt-3.5"><Button size="lg" className={LONG_LABEL} disabled={busy || loading} onClick={onSignIn}>{signInLabel}</Button></div>
         </>
       )}
 
       {kind === 'key' && !open && (
         <>
           <DetailList variant="relaxed" items={rows} className="mt-3.5 text-sm" />
-          <div className="mt-3.5"><Button size="lg" onClick={() => setOpen(true)}>Add a new key</Button></div>
+          <div className="mt-3.5"><Button size="lg" className={LONG_LABEL} onClick={() => setOpen(true)}>Add a new key</Button></div>
         </>
       )}
 
@@ -82,7 +83,7 @@ export function YourStep({ name, kind, again, loginHost, toolHost, loading, busy
           <SecretField id="your-step-key" label="API key" value={key} onChange={setKey} problem={keyBad} />
           <DetailList variant="relaxed" items={rows} className="mt-2 text-sm" />
           {problem && <Problem {...problem} />}
-          <div className="mt-3.5"><Button type="submit" size="lg" disabled={busy || loading || key === '' || keyBad !== null}>Check and save key</Button></div>
+          <div className="mt-3.5"><Button type="submit" size="lg" className={LONG_LABEL} disabled={busy || loading || key === '' || keyBad !== null}>Check and save key</Button></div>
         </form>
       )}
 

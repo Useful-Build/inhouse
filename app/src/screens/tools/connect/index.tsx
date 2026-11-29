@@ -82,7 +82,7 @@ export function ConnectTool() {
   }
 
   /** Reads the stored snapshot for the review; a connection already live reads it to count what was confirmed. True when it was read. */
-  async function loadTools(c: ConnectionDetail): Promise<boolean> {
+  async function loadTools(c: ConnectionDetail, at: StepId = c.state === 'live' ? 'connected' : 'review'): Promise<boolean> {
     const mine = seq.current
     setBusy('tools'); setNotice(n => (n !== null && n.at === 'page' ? n : null))
     try {
@@ -97,7 +97,7 @@ export function ConnectTool() {
       }
       return true
     } catch (e) {
-      if (alive.current && mine === seq.current) say(c.state === 'live' ? 'connected' : 'review', e, 'tools')
+      if (alive.current && mine === seq.current) say(at, e, 'tools')
       return false
     } finally { if (alive.current && mine === seq.current) setBusy(null) }
   }
@@ -164,6 +164,7 @@ export function ConnectTool() {
     setBusy('prepare')
     try {
       const c = await agent.connections.prepare({ slug, name: nm.trim(), about: ab.trim(), adminMaySignIn: admin, binding })
+      if (alive.current) void agent.retry('tools') // the Tools list shows it now (an Admin's row says "Waiting for you")
       return alive.current ? c : null
     } catch (e) {
       if (alive.current) { say('signin', e, kind === 'connector' ? 'connector' : 'prepare'); setBusy(null) }
@@ -279,7 +280,7 @@ export function ConnectTool() {
       if (e instanceof AgentError && e.code === 'conflict') {
         // The list on screen is stale: drop it, so a read that fails leaves the retry button, not a list the next Confirm would conflict on again.
         setSnap(null)
-        if (!(await loadTools(conn))) return
+        if (!(await loadTools(conn, 'review'))) return
       }
       say('review', e, 'confirm')
     } finally { if (alive.current) setBusy(b => (b === 'confirm' ? null : b)) }
@@ -368,7 +369,7 @@ export function ConnectTool() {
                 takenAtMs={snap.list?.fetchedAt.ms ?? null} busy={working} onConfirm={() => { void confirm() }} />
             : busy === 'tools' || (snap === null && notice === null) ? <p role="status" className="mt-1 text-sm text-muted-foreground">Reading its tools.</p>
             : snap !== null ? <p className="mt-1 text-sm text-pretty text-muted-foreground">{shownName ?? 'The tool'} offers no tools we can list.</p> : null}
-          {notice?.at === 'review' && snap === null && conn !== null && <Button className="mt-3" variant="outline" size="lg" disabled={working} onClick={() => { void loadTools(conn) }}>Read the tools again</Button>}
+          {notice?.at === 'review' && snap === null && conn !== null && <Button className="mt-3" variant="outline" size="lg" disabled={working} onClick={() => { void loadTools(conn, 'review') }}>Read the tools again</Button>}
           {here('review')}
         </Step>
 

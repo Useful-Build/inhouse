@@ -18,6 +18,7 @@ import { leaveFor } from '../connect/leave'
 import { hostOf, shortAddress, signInHost } from '../connect/flow'
 import { needsClient, noticeOf as refusalOf } from '../connect/words'
 import type { Where } from '../connect/words'
+import { LONG_LABEL } from '../long-label'
 import { ToolMark } from './ToolMark'
 import { YourStep } from './YourStep'
 import { abilityRows, adminSteps, isConnected, isReview, lostOf, needsAttention, noticeOf, settingUp, statusOf, waitingFor, whoIs } from './view'
@@ -64,8 +65,12 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
 
   // The page's own clock for "today at": taken once when it opens.
   const [openedAt] = useState(() => Date.now())
-  const [conn, setConn] = useState<ConnectionDetail | null>(null)
-  const [snap, setSnap] = useState<ConnectionToolsAnswer | null>(null)
+  // What was read, with the connection it was read for: a page kept while the route moves to another tool (a bell link) must never show
+  // or act on the first one's answers under the second one's name.
+  const [readConn, setConn] = useState<ConnectionDetail | null>(null)
+  const [readSnap, setSnap] = useState<{ id: string; snap: ConnectionToolsAnswer } | null>(null)
+  const conn = readConn !== null && readConn.id === connection.id ? readConn : null
+  const snap = readSnap !== null && readSnap.id === connection.id ? readSnap.snap : null
   const [toolsFailed, setToolsFailed] = useState(false)
   const [connFailed, setConnFailed] = useState(false)
   const [all, setAll] = useState(false)
@@ -83,9 +88,9 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   useEffect(() => {
     if (!reads) return
     let current = true
-    agent.connections.read(connection.id).then(c => { if (current && alive.current) { setConn(c); setConnFailed(false) } }, () => { if (current && alive.current) setConnFailed(true) })
+    agent.connections.read(connection.id).then(c => { if (current && alive.current) { setConn(c.id === connection.id ? c : null); setConnFailed(c.id !== connection.id) } }, () => { if (current && alive.current) { setConn(null); setConnFailed(true) } })
     if (listed) {
-      agent.connections.tools(connection.id).then(t => { if (current && alive.current) { setSnap(t); setToolsFailed(false) } }, () => { if (current && alive.current) setToolsFailed(true) })
+      agent.connections.tools(connection.id).then(t => { if (current && alive.current) { setSnap({ id: connection.id, snap: t }); setToolsFailed(false) } }, () => { if (current && alive.current) { setSnap(null); setToolsFailed(true) } })
     }
     return () => { current = false }
   }, [reads, listed, connection.id, connection.state, connection.changed])
@@ -110,6 +115,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     setBusy(true); setProblem(null)
     try {
       const s = await agent.connections.startSignIn(conn.id)
+      if (!alive.current) return
       const named = signInHost(conn.destinations)
       let ok = false
       try { const u = new URL(s.authorizeUrl); ok = u.protocol === 'https:' && named !== null && u.host === s.host && s.host === named } catch { /* not an address */ }
@@ -127,6 +133,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     setBusy(true); setProblem(null)
     try {
       await agent.connections.giveCredential(connection.id, { kind: 'key', key })
+      showToast('Key saved. Your Inhouse team reviews the tools next.')
       // The page's status follows the tools read: read it again, and the card gives way to what happens next.
       await agent.retry('tools')
     } catch (e) {
@@ -172,13 +179,13 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
         leading={<ToolMark name={name} size="xl" className="shadow-card" />}
         tag={tag}
         actions={live && !paused ? (
-          <Button variant="outline" size="lg" onClick={() => newChat(`In ${name}, `)}>
+          <Button variant="outline" size="lg" className={LONG_LABEL} onClick={() => newChat(`In ${name}, `)}>
             <Icon name="chat_bubble" size={17} />Ask about {name}
           </Button>
         ) : undefined} />
 
       {showStep && stepKind !== null && (
-        <YourStep name={name} kind={stepKind} again={again} loginHost={loginHost} toolHost={toolHost} loading={conn === null} busy={busy}
+        <YourStep key={connection.id} name={name} kind={stepKind} again={again} loginHost={loginHost} toolHost={toolHost} loading={conn === null} busy={busy}
           problem={problem ?? (connFailed ? { text: "We couldn't read this tool's address. Reload to try again.", advice: null } : null)} onSignIn={() => { void signIn() }} onSaveKey={k => { void saveKey(k) }} />
       )}
 

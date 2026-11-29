@@ -264,7 +264,7 @@ export function ToolPage() {
   if (route === 'failed') return <ToolsFailed />
   // Stage 1 M4-U2a: a tool connected by address has its own page (the hub's word, by the viewer's role).
   const found = Object.hasOwn(details, key) ? details[key] : undefined
-  if (found?.connection !== undefined) return <McpToolPage toolKey={key} detail={found} connection={found.connection} />
+  if (found?.connection !== undefined) return <McpToolPage key={key} toolKey={key} detail={found} connection={found.connection} />
   // A channel that is also a tool the agent reads (Slack) gets the tool page, which carries the controls.
   return channel && !Object.hasOwn(details, key) ? <ChannelPage channel={channel} /> : <ToolDetailPage />
 }
