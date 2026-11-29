@@ -7,9 +7,9 @@ import { fc, test } from '@fast-check/vitest'
 import type { Tool } from '@modelcontextprotocol/client'
 import { describe, expect, it } from 'vitest'
 import { HUB_TOOL_NAME } from '../index/schemas'
-import { checkRecord, preparedRecord, type ConnectionRecord } from './record'
+import { checkRecord, preparedRecord, summaryOf, type ConnectionRecord } from './record'
 import {
-  baseHubName, confirmed, hubNamesFor, isFresh, LIST_TTL, listTtlMs, nextTools, readList, schemaWithinBounds, TOOL_BOUNDS, toolWithinBounds, withList,
+  baseHubName, confirmed, hubNamesFor, toolsOf, isFresh, LIST_TTL, listTtlMs, nextTools, readList, schemaWithinBounds, TOOL_BOUNDS, toolWithinBounds, withList,
 } from './snapshot'
 import { binding } from './testing/kit'
 
@@ -196,3 +196,59 @@ describe('the confirm (N43)', () => {
     expect(confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'zz', defHash: h, mode: 'read' }] })).toMatchObject({ ok: false, code: 'invalid_args', detail: 'tool' })
   })
 })
+
+describe('#788: what the bounds must read', () => {
+  it('a `__proto__` subtree is measured and walked like any other key', () => {
+    // Only its size breaks a bound (an enum of 5,000 short values, about 50 KB): no description, depth or property count.
+    const big = JSON.parse(`{"type":"object","properties":{"__proto__":{"type":"string","enum":${JSON.stringify(Array.from({ length: 5_000 }, (_, i) => `v${i}xxxx`))}}}}`)
+    expect(schemaWithinBounds(big)).toBe(false)
+    const deepProto = JSON.parse(`{"type":"object","properties":{"__proto__":${JSON.stringify(deep(TOOL_BOUNDS.schemaDepth))}}}`)
+    expect(schemaWithinBounds(deepProto)).toBe(false)
+  })
+
+  it('a `$ref` that isn\'t a valid escape is unresolved, never a throw', () => {
+    expect(() => schemaWithinBounds({ type: 'object', $defs: { a: { type: 'string' } }, properties: { x: { $ref: '#/$defs/%ZZ' } } })).not.toThrow()
+    expect(schemaWithinBounds({ type: 'object', $defs: { a: { type: 'string' } }, properties: { x: { $ref: '#/$defs/%ZZ' } } })).toBe(false)
+  })
+
+  it.each([
+    ['dependencies (schema form)', (s: unknown) => ({ type: 'object', dependencies: { a: s } })],
+    ['additionalItems', (s: unknown) => ({ type: 'array', additionalItems: s })],
+    ['contentSchema', (s: unknown) => ({ type: 'string', contentSchema: s })],
+  ])('%s is walked: its depth and nested descriptions count', (_name, wrap) => {
+    expect(schemaWithinBounds({ type: 'object', properties: { p: wrap({ type: 'string' }) } })).toBe(true)
+    expect(schemaWithinBounds({ type: 'object', properties: { p: wrap({ type: 'string', description: 'd'.repeat(TOOL_BOUNDS.nestedDescription + 1) }) } })).toBe(false)
+    expect(schemaWithinBounds({ type: 'object', properties: { p: wrap(deep(TOOL_BOUNDS.schemaDepth - 1)) } })).toBe(false)
+  })
+
+  it('a confirm made in an older generation is hidden as changed at the next list, and confirmed again it shows', async () => {
+    let r = confirm(await stored(fresh(), [tool('a')]), 'a')
+    r = { ...r, generation: r.generation + 1, list: null }
+    r = await stored(r, [tool('a')])
+    expect(r.tools[0]).toMatchObject({ hidden: 'changed', mode: 'read' })
+    expect(r.state).toBe('needs_review')
+    r = confirm(r, 'a')
+    expect(r.tools[0]).toMatchObject({ hidden: null, confirmedGen: r.generation })
+  })
+
+  it('a confirm keeps an `unavailable` connection unavailable until a list recovers it', async () => {
+    let r = await stored(fresh(), [tool('a'), tool('b')])
+    r = confirm(r, 'a')
+    r = { ...r, state: 'unavailable', lastError: { code: 'upstream_unavailable', atMs: T } }
+    r = confirm(r, 'b')
+    expect(r.state).toBe('unavailable')
+    r = await stored(r, [tool('a'), tool('b')], [], T + 1)
+    expect(r.state).toBe('live')
+  })
+})
+
+describe('#788: an older generation\'s confirm reads as changed everywhere, before any new list', () => {
+  it('route 168\'s answer and the sync\'s summary say `changed` at once after a new generation', async () => {
+    let r = confirm(await stored(fresh(), [tool('a'), tool('b')]), 'a')
+    expect(toolsOf(r).tools.map(t => t.hidden)).toEqual([null, null])
+    r = { ...r, generation: r.generation + 1, list: null }
+    expect(toolsOf(r).tools.map(t => [t.name, t.hidden])).toEqual([['a', 'changed'], ['b', null]])
+    expect(summaryOf(r).tools.map(t => [t.name, t.hidden])).toEqual([['a', 'changed'], ['b', null]])
+  })
+})
+

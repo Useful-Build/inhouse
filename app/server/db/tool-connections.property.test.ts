@@ -16,26 +16,29 @@ const db = env.DB
 const T = 1_800_000_000_000
 let u = 0
 
-const row = (s: string, r: { generation: number; policyRev: number; syncedAtMs: number; removed: 'removed' | 'absent' | null }): ToolConnectionRow => ({
+const row = (s: string, r: { generation: number; policyRev: number; fetchedAtMs: number | null; syncedAtMs: number; removed: 'removed' | 'absent' | null }): ToolConnectionRow => ({
   account_id: `mcp:${s}`, slug: s, name: s, about: '', transport: 'https', path: 'none', connector: null, state: 'live', trusted: 0,
-  admin_may_sign_in: 0, paused: 0, generation: r.generation, policy_rev: r.policyRev, list_fetched_at_ms: null, list_ttl_ms: null,
-  list_complete: null, prepared_generation: null, synced_at_ms: r.syncedAtMs, removed: r.removed, removed_at_ms: r.removed === null ? null : T,
+  admin_may_sign_in: 0, paused: 0, generation: r.generation, policy_rev: r.policyRev, list_fetched_at_ms: r.fetchedAtMs, list_ttl_ms: r.fetchedAtMs === null ? null : 60_000,
+  list_complete: r.fetchedAtMs === null ? null : 1, prepared_generation: null, synced_at_ms: r.syncedAtMs, removed: r.removed, removed_at_ms: r.removed === null ? null : T,
   req_id: 'seeded', rev: 1,
 })
 // The incoming facts always differ from the row's (the state), so a write the guard lets through always moves it.
-const incoming = (s: string, c: { generation: number; policyRev: number }): HubConnection => ({
+const incoming = (s: string, c: { generation: number; policyRev: number; fetchedAtMs: number | null }): HubConnection => ({
   accountId: `mcp:${s}`, slug: s, generation: c.generation, policyRev: c.policyRev, transport: 'https', path: 'none', connector: null,
-  trusted: false, adminMaySignIn: false, paused: false, state: 'needs_review', list: null, tools: [],
+  trusted: false, adminMaySignIn: false, paused: false, state: 'needs_review',
+  list: c.fetchedAtMs === null ? null : { fetchedAtMs: c.fetchedAtMs, ttlMs: 60_000, complete: true }, tools: [],
 })
 
 describe('copyRefused matches the SQL guard (#783)', () => {
   it('over random rows, revisions and clocks: the row moved exactly when copyRefused said it would', async () => {
     const small = fc.integer({ min: 1, max: 3 })
+    // The hub's list time (#788): none, or one of three.
+    const listAt = fc.constantFrom(null, T - 30, T - 20, T - 10)
     let moved = 0
     let refused = 0
     await fc.assert(fc.asyncProperty(
-      fc.record({ generation: small, policyRev: small, syncedAtMs: fc.integer({ min: T - 2, max: T + 2 }), removed: fc.constantFrom('removed', 'absent', null) }),
-      fc.record({ generation: small, policyRev: small }),
+      fc.record({ generation: small, policyRev: small, fetchedAtMs: listAt, syncedAtMs: fc.integer({ min: T - 2, max: T + 2 }), removed: fc.constantFrom('removed', 'absent', null) }),
+      fc.record({ generation: small, policyRev: small, fetchedAtMs: listAt }),
       fc.integer({ min: T - 2, max: T + 2 }),
       async (stored, c, nowMs) => {
         const s = `p${++u}${Math.random().toString(36).slice(2, 6)}`

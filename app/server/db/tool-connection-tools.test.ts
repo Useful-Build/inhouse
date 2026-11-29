@@ -117,19 +117,38 @@ describe('one line and one notice per change, once (failure 1)', () => {
     expect((await notices()).length).toBe(1)
   })
 
-  it('a sync that read the hub earlier but commits later can\'t write a change\'s line again after a newer one moved the row on', async () => {
+  it('a sync that read an older list but commits later never puts the rows back, so the change isn\'t written again (#788)', async () => {
     const s = slug()
     const id = `mcp:${s}`
-    await sync([conn(s, [tool(s, 'a', { mode: 'read' })], { state: 'live' })])
+    const list = (at: number) => ({ fetchedAtMs: at, ttlMs: 60_000, complete: true })
+    await sync([conn(s, [tool(s, 'a', { mode: 'read' })], { state: 'live', list: list(T - 10) })])
     const since = await lastLineId(db)
-    const hidden = [conn(s, [tool(s, 'a', { mode: 'read', defHash: H2, hidden: 'changed' })], { state: 'live' })]
-    const visible = [conn(s, [tool(s, 'a', { mode: 'read' })], { state: 'live' })]
+    const hidden = [conn(s, [tool(s, 'a', { mode: 'read', defHash: H2, hidden: 'changed' })], { state: 'live', list: list(T) })]
+    const visible = [conn(s, [tool(s, 'a', { mode: 'read' })], { state: 'live', list: list(T - 10) })]
     await sync(hidden, T + 1)
-    // An older read stamped later (its answer arrived last) puts the row back; the next sync sees the change again.
+    // The older list, its answer arriving last (a later stamp): refused, by the hub's own list time.
     await sync(visible, T + 2)
+    expect(await toolRows(id)).toMatchObject([{ def_hash: H2, hidden: 'changed' }])
     await sync(hidden, T + 3)
     expect(await lines(since, id)).toEqual([{ accountId: id, tool: `${s}_a`, defHash: H2, change: 'changed' }])
     expect((await notices()).length).toBe(1)
+  })
+
+  it('a change that comes back is written again, each time: changed, back, changed; gone, back, gone (#788)', async () => {
+    const s = slug()
+    const id = `mcp:${s}`
+    const at = (n: number, tools: HubTool[], state: HubConnection['state'] = 'live') => conn(s, tools, { state, list: { fetchedAtMs: T + n, ttlMs: 60_000, complete: true } })
+    const a = (over: Partial<HubTool> = {}) => tool(s, 'a', { mode: 'read', ...over })
+    await sync([at(0, [a()])], T)
+    const since = await lastLineId(db)
+    await sync([at(1, [a({ defHash: H2, hidden: 'changed' })], 'needs_review')], T + 1)
+    await sync([at(2, [a()])], T + 2)
+    await sync([at(3, [a({ defHash: H2, hidden: 'changed' })], 'needs_review')], T + 3)
+    await sync([at(4, [a({ hidden: 'gone' })], 'needs_review')], T + 4)
+    await sync([at(5, [a()])], T + 5)
+    await sync([at(6, [a({ hidden: 'gone' })], 'needs_review')], T + 6)
+    expect((await lines(since, id)).map(l => l.change)).toEqual(['changed', 'changed', 'gone', 'gone'])
+    expect((await notices()).length).toBe(4)
   })
 })
 
@@ -193,6 +212,21 @@ describe('one batch per connection (failure 3)', () => {
 })
 
 describe('freshness (failures 4 and 5)', () => {
+  it('an absent tombstone never lands on a row written while the sync was asking the hub (#788)', async () => {
+    const s = slug()
+    const id = `mcp:${s}`
+    let clock = T
+    const hub = { listConnections: async () => {
+      // The prepare lands while the sync waits on the hub (written at T + 5, after the hub answered it), and the sync's
+      // answer was read before it, so it doesn't name the new connection.
+      await openStores(env).toolConnections.prepared({ ...conn(s, []), destinations: null, era: null, settings: {} }, { name: 'Desk', about: '' }, { actorId: 'm_system', requestId: reqId(), nowMs: T + 5 })
+      clock = T + 10
+      return { ok: true as const, value: [] } as never
+    } }
+    await syncConnections({ db, hub, requestId: reqId(), now: () => clock, log: () => {} })
+    expect(await db.prepare('SELECT removed FROM tool_connections WHERE account_id = ?').bind(id).first('removed')).toBeNull()
+  })
+
   it('an absent tombstone never lands on a row written after the sync read the list (#783)', async () => {
     const s = slug()
     const id = `mcp:${s}`

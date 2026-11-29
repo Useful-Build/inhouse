@@ -365,7 +365,17 @@ export function viewOf(r: ConnectionRecord): ConnectionView {
   }
 }
 
+/**
+ * Why a tool is hidden as anyone reads it (M4-H, #788): its stored reason, or `changed` for a confirm from an older
+ * generation (a confirm holds only in its own), which the next list stores as such. So no screen or copy calls a tool
+ * live that a call would refuse.
+ */
+export function hiddenNow(r: Pick<ConnectionRecord, 'generation'>, t: Pick<ConnectionToolRecord, 'hidden' | 'confirmedHash' | 'confirmedGen'>): ConnectionToolHidden | null {
+  if (t.hidden !== null) return t.hidden
+  return t.confirmedHash !== null && t.confirmedGen !== r.generation ? 'changed' : null
+}
+
 /** The sync's read (N35): the view, and each tool by name and hash only. */
 export function summaryOf(r: ConnectionRecord): ConnectionSummary {
-  return { ...viewOf(r), tools: r.tools.map(t => ({ name: t.name, hubName: t.hubName, defHash: t.defHash, mode: t.mode, hidden: t.hidden })) }
+  return { ...viewOf(r), tools: r.tools.map(t => ({ name: t.name, hubName: t.hubName, defHash: t.defHash, mode: t.mode, hidden: hiddenNow(r, t) })) }
 }

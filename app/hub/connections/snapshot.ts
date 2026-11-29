@@ -25,7 +25,8 @@ import { err, ok } from '../index/errors'
 import { HUB_TOOL_NAME, ServerToolNameSchema } from '../index/schemas'
 import { canonicalJson, definitionHash } from './hash'
 import type { ObjectOpContext } from './hooks'
-import { confirmedCount, withSnapshot, type ConnectionRecord, type ConnectionToolRecord } from './record'
+import type { CallResult, ConnectionCallRequest } from './call'
+import { confirmedCount, hiddenNow, withSnapshot, type ConnectionRecord, type ConnectionToolRecord } from './record'
 
 /** N43's admission bounds. */
 export const TOOL_BOUNDS = {
@@ -43,7 +44,18 @@ export const TOOL_BOUNDS = {
 } as const
 
 /** N43's freshness rules. */
-export const LIST_TTL = { maxMs: 3_600_000, legacyMs: 300_000, retryAfterFailureMs: 30_000 } as const
+export const LIST_TTL = {
+  maxMs: 3_600_000,
+  legacyMs: 300_000,
+  retryAfterFailureMs: 30_000,
+  /**
+   * How long a refresh made for one call lets that call out, whatever the list's own `ttlMs` (#788: a server with no
+   * cache hint lists `ttlMs: 0`, and a short one may lapse during the call's own awaits).
+   */
+  callGraceMs: 30_000,
+  /** Route 168 lists again at most this often, even for a list that is never fresh (a `ttlMs` of 0, #788). */
+  readFloorMs: 30_000,
+} as const
 
 /** The states a connection's list may be refreshed in: a credential that works (or none needed). */
 const REFRESHABLE: ReadonlySet<ConnectionState> = new Set(['needs_review', 'live', 'unavailable'])
@@ -53,7 +65,7 @@ const REFRESHABLE: ReadonlySet<ConnectionState> = new Set(['needs_review', 'live
 /** Where a JSON Schema keeps subschemas: a map of them, a list of them, or one. */
 const SCHEMA_MAPS = ['properties', 'patternProperties', '$defs', 'definitions', 'dependentSchemas'] as const
 const SCHEMA_LISTS = ['prefixItems', 'anyOf', 'oneOf', 'allOf'] as const
-const SCHEMA_ONES = ['items', 'additionalProperties', 'unevaluatedProperties', 'unevaluatedItems', 'contains', 'propertyNames', 'not', 'if', 'then', 'else'] as const
+const SCHEMA_ONES = ['items', 'additionalItems', 'additionalProperties', 'unevaluatedProperties', 'unevaluatedItems', 'contains', 'propertyNames', 'not', 'if', 'then', 'else', 'contentSchema'] as const
 
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 
@@ -63,7 +75,13 @@ function pointer(root: unknown, ref: string): unknown {
   if (!ref.startsWith('#/')) return undefined
   let node: unknown = root
   for (const raw of ref.slice(2).split('/')) {
-    const part = decodeURIComponent(raw).replaceAll('~1', '/').replaceAll('~0', '~')
+    let part: string
+    try {
+      part = decodeURIComponent(raw).replaceAll('~1', '/').replaceAll('~0', '~')
+    } catch {
+      // Not a valid escape (`%ZZ`): it names nothing (#788).
+      return undefined
+    }
     if (Array.isArray(node) && /^(0|[1-9][0-9]*)$/.test(part)) node = node[Number(part)]
     else if (isObject(node) && Object.hasOwn(node, part)) node = node[part]
     else return undefined
@@ -103,6 +121,14 @@ export function schemaWithinBounds(schema: unknown): boolean {
       if (k === 'properties') properties += Object.keys(m).length
       if (properties > TOOL_BOUNDS.schemaProperties) return false
       for (const child of Object.values(m)) if (!visit(child, level + 1)) return false
+    }
+    // `dependencies` (draft 7): a schema, or a list of property names (not a schema), per name.
+    if (node.dependencies !== undefined) {
+      if (!isObject(node.dependencies)) return false
+      for (const dep of Object.values(node.dependencies)) {
+        if (Array.isArray(dep)) continue
+        if (!visit(dep, level + 1)) return false
+      }
     }
     for (const k of SCHEMA_LISTS) {
       const l = node[k]
@@ -206,7 +232,14 @@ export async function readList(list: ListRead): Promise<ListedTool[]> {
         out.push({ tool: t, defHash, nameHash: await sha256Hex(String(def.name)), rejected: true })
         continue
       }
-      out.push({ tool: t, defHash, nameHash: await sha256Hex(String(def.name)), rejected: excluded || !toolWithinBounds(t) })
+      let within: boolean
+      try {
+        within = toolWithinBounds(t)
+      } catch {
+        // Anything the walk can't read is outside the bounds (#788), never a failed list.
+        within = false
+      }
+      out.push({ tool: t, defHash, nameHash: await sha256Hex(String(def.name)), rejected: excluded || !within })
     }
   }
   return out
@@ -253,7 +286,9 @@ export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[]): {
       tools.push({ name: l.tool.name, hubName, title: null, description: '', inputSchema: {}, readOnlyHint: null, defHash: l.defHash, ...reviewed, hidden: 'rejected' })
       continue
     }
-    const changed = reviewed.confirmedHash !== null && reviewed.confirmedHash !== l.defHash
+    // Changed since its confirm: another hash, or a confirm from an older generation (#788: it holds only in its own,
+    // so the screens, the copy and the line say so rather than calling the tool live).
+    const changed = reviewed.confirmedHash !== null && (reviewed.confirmedHash !== l.defHash || reviewed.confirmedGen !== r.generation)
     const hint = l.tool.annotations?.readOnlyHint
     tools.push({
       name: l.tool.name,
@@ -301,8 +336,12 @@ export function listFailed(r: ConnectionRecord, code: HubErrorCode, nowMs: numbe
   return { ...r, lastError: { code, atMs: nowMs }, state }
 }
 
-/** The stored list made stale for later calls (a `HeaderMismatch` answer, N43): the next call refreshes first. */
-export const markedStale = (r: ConnectionRecord): ConnectionRecord => (r.list === null || r.list.ttlMs === 0 ? r : { ...r, list: { ...r.list, ttlMs: 0 } })
+/**
+ * The stored list marked no longer whole for later calls (a `HeaderMismatch` answer, N43): the next call refreshes
+ * first, and no list token a call holds (`refreshed`) matches an incomplete list. Its fetch time stays (the copy orders
+ * by it), and so do the tools.
+ */
+export const markedStale = (r: ConnectionRecord): ConnectionRecord => (r.list === null || !r.list.complete ? r : { ...r, list: { ...r.list, complete: false } })
 
 /** Whether a refresh should go out now: stale, refreshable, not paused, an address, and no failure in the last 30 s. */
 export function shouldRefresh(r: ConnectionRecord, nowMs: number): boolean {
@@ -310,12 +349,63 @@ export function shouldRefresh(r: ConnectionRecord, nowMs: number): boolean {
   return r.lastError === null || nowMs >= r.lastError.atMs + LIST_TTL.retryAfterFailureMs
 }
 
-/** A stale list refreshed through connectionCall (drift.ts's `afterCall` stores it); the record as it is after. */
-export async function refreshIfStale(ctx: Pick<ObjectOpContext, 'read' | 'call' | 'now'>): Promise<ConnectionRecord | null> {
+/** A read of route 168 lists again only when there is no list or it is `readFloorMs` old (a `ttlMs` of 0, #788). */
+export const shouldRefreshForRead = (r: ConnectionRecord, nowMs: number): boolean =>
+  shouldRefresh(r, nowMs) && (r.list === null || !r.list.complete || nowMs >= r.list.fetchedAtMs + LIST_TTL.readFloorMs)
+
+/** The list a call started on (#788): one a refresh made for it stored, or one fresh when it began, by its fetch time. */
+export type Refreshed = { fetchedAtMs: number }
+
+/**
+ * Whether a call may use the stored list: fresh, or the very list the call started on (one a refresh made for it
+ * stored, or one fresh when it began), until `callGraceMs` past that list's own freshness, so a call isn't stopped by its
+ * own awaits. A newer list, a dropped one (`markedStale`) or a later failure each end that.
+ */
+export function freshForCall(r: Pick<ConnectionRecord, 'list' | 'lastError'>, refreshed: Refreshed | undefined, nowMs: number): boolean {
+  if (isFresh(r, nowMs)) return true
+  if (!refreshed || r.list === null || !r.list.complete || r.lastError !== null) return false
+  return refreshed.fetchedAtMs === r.list.fetchedAtMs && nowMs < r.list.fetchedAtMs + r.list.ttlMs + LIST_TTL.callGraceMs
+}
+
+type RefreshCtx = Pick<ObjectOpContext, 'read' | 'call' | 'now' | 'commit'>
+
+/**
+ * One list, through connectionCall (drift.ts's `afterCall` stores it or records its failure). A list stopped before it
+ * was sent (no credential, a refused destination, a record that moved) never reaches `afterCall`, so its failure is
+ * recorded here, under the record as it is now, and backs off as any failed refresh does.
+ */
+async function refreshNow(ctx: RefreshCtx): Promise<ConnectionRecord | null> {
+  const startedAtMs = ctx.now()
+  const res = await ctx.call({ kind: 'list' })
   const r = ctx.read()
-  if (!r || !shouldRefresh(r, ctx.now())) return r
-  await ctx.call({ kind: 'list' })
-  return ctx.read()
+  if (!res.ok && r && (r.lastError === null || r.lastError.atMs < startedAtMs)) {
+    return ctx.commit({ generation: r.generation, policyRev: r.policyRev, state: r.state }, x => listFailed(x, res.error.code, ctx.now())) ?? ctx.read()
+  }
+  return r
+}
+
+/** A stale list refreshed through connectionCall; the record as it is after. `forRead`: route 168's floor applies. */
+export async function refreshIfStale(ctx: RefreshCtx, opts: { forRead?: boolean } = {}): Promise<ConnectionRecord | null> {
+  const r = ctx.read()
+  if (!r || !(opts.forRead ? shouldRefreshForRead(r, ctx.now()) : shouldRefresh(r, ctx.now()))) return r
+  return refreshNow(ctx)
+}
+
+/**
+ * A read or write as the call path makes it (N43: "a call on a stale list refreshes first"): when the list is stale it
+ * is refreshed, and a refresh that stored a new list lets this call out (`refreshed`) even when the list's own `ttlMs`
+ * says it is stale already. A refresh that failed or stored nothing gives no token, so the call is refused as stale.
+ */
+export async function callFresh(ctx: RefreshCtx, req: Exclude<ConnectionCallRequest, { kind: 'list' }>): Promise<CallResult> {
+  const before = ctx.read()
+  const startedAtMs = ctx.now()
+  if (!before) return ctx.call(req)
+  // Fresh when it begins: the call keeps that list through its own awaits.
+  if (isFresh(before, startedAtMs)) return ctx.call({ ...req, refreshed: { fetchedAtMs: before.list!.fetchedAtMs } })
+  const after = await refreshIfStale(ctx)
+  // A list fetched since this refresh began (ours, or one at least as new), stored with no failure after it.
+  const stored = after?.list && after.list.complete && after.lastError === null && after.list.fetchedAtMs >= startedAtMs ? { fetchedAtMs: after.list.fetchedAtMs } : undefined
+  return ctx.call(stored ? { ...req, refreshed: stored } : req)
 }
 
 /** Route 168's answer: the stored snapshot, exactly the text the model reads. */
@@ -326,7 +416,7 @@ export function toolsOf(r: ConnectionRecord): ConnectionTools {
     list: r.list ? { ...r.list } : null,
     tools: r.tools.map((t): ConnectionTool => ({
       name: t.name, hubName: t.hubName, title: t.title, description: t.description, inputSchema: structuredClone(t.inputSchema),
-      defHash: t.defHash, mode: t.mode, confirmedHash: t.confirmedHash, hidden: t.hidden, readOnlyHint: t.readOnlyHint,
+      defHash: t.defHash, mode: t.mode, confirmedHash: t.confirmedHash, hidden: hiddenNow(r, t), readOnlyHint: t.readOnlyHint,
     })),
   }
 }
@@ -335,7 +425,7 @@ export function toolsOf(r: ConnectionRecord): ConnectionTools {
 
 /** Route 168 (inside the object): refreshed first when stale, then the stored snapshot. */
 export async function snapshotToolsOp(ctx: ObjectOpContext): Promise<HubResult<ConnectionTools>> {
-  const r = await refreshIfStale(ctx)
+  const r = await refreshIfStale(ctx, { forRead: true })
   return r ? ok(toolsOf(r)) : err('unknown_tool')
 }
 
@@ -365,7 +455,8 @@ export function confirmed(r: ConnectionRecord, req: ConfirmOp): { ok: true; reco
   })
   if (confirmedCount(tools) > CONNECTION_CAPS.confirmedTools) return { ok: false, code: 'invalid_args', detail: 'confirmed_cap' }
   const next: ConnectionRecord = { ...r, tools, policyRev: r.policyRev + 1 }
-  return { ok: true, record: { ...next, state: stateAfter(next) } }
+  // An `unavailable` connection stays so until a list recovers it (withList): a confirm doesn't make a stale list usable.
+  return { ok: true, record: { ...next, state: r.state === 'unavailable' ? 'unavailable' : stateAfter(next) } }
 }
 
 /**

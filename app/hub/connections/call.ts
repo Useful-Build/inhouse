@@ -23,12 +23,14 @@ import { destinationRefusal, type CredentialClass, type ResolvePublic } from './
 import { sendHop, type HopRefusal } from './send'
 import type { ConnectionRecord } from './record'
 import type { ConnectionHooks } from './hooks'
+/** M4-H (snapshot.ts `callFresh`): the list a refresh made for this call stored, so a list stale by its own `ttlMs` still lets it out. */
+type Refreshed = { fetchedAtMs: number }
 
 /** What a caller asks. A write names the pins it was approved under (N46); the server sets them, never a request. */
 export type ConnectionCallRequest =
   | { kind: 'list' }
-  | { kind: 'read'; tool: string; args: Record<string, unknown> }
-  | { kind: 'write'; tool: string; args: Record<string, unknown>; expect: { generation: number; defHash: string; policyRev: number } }
+  | { kind: 'read'; tool: string; args: Record<string, unknown>; refreshed?: Refreshed }
+  | { kind: 'write'; tool: string; args: Record<string, unknown>; expect: { generation: number; defHash: string; policyRev: number }; refreshed?: Refreshed }
 
 /** What the call started from. Any difference in the record now stops it. */
 export type Fence = { generation: number; policyRev: number; state: ConnectionState }

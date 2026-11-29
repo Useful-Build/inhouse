@@ -77,11 +77,13 @@ describe('the sync copies the hub (failure 1)', () => {
 
   it('a row that says something else is rewritten to the hub\'s word, every fact (the copy is never believed)', async () => {
     const a = slug()
-    await sync({ ok: true, value: [conn(a)] })
-    // The copy is tampered with: trusted, live, unpaused, a later revision's list. The hub still says otherwise.
-    await db.prepare("UPDATE tool_connections SET trusted = 1, state = 'live', admin_may_sign_in = 1, list_fetched_at_ms = 1, list_ttl_ms = 1, list_complete = 1 WHERE account_id = ?").bind(`mcp:${a}`).run()
-    expect(await sync({ ok: true, value: [conn(a, { paused: true })] })).toMatchObject({ ok: true, writes: 1 })
-    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ trusted: 0, state: 'needs_review', admin_may_sign_in: 0, paused: 1, list_fetched_at_ms: null, list_ttl_ms: null, list_complete: null }])
+    const list = { fetchedAtMs: T - 5, ttlMs: 60_000, complete: true }
+    await sync({ ok: true, value: [conn(a, { list })] })
+    // The copy is tampered with: trusted, live, unpaused, another list's freshness. The hub still says otherwise. (The
+    // list's fetch time orders writes like the generation and revision since #788, so the tampered one is older.)
+    await db.prepare("UPDATE tool_connections SET trusted = 1, state = 'live', admin_may_sign_in = 1, list_fetched_at_ms = 1, list_ttl_ms = 1, list_complete = 0 WHERE account_id = ?").bind(`mcp:${a}`).run()
+    expect(await sync({ ok: true, value: [conn(a, { paused: true, list })] })).toMatchObject({ ok: true, writes: 1 })
+    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ trusted: 0, state: 'needs_review', admin_may_sign_in: 0, paused: 1, list_fetched_at_ms: T - 5, list_ttl_ms: 60_000, list_complete: 1 }])
   })
 
   it('reads with a server scope and keeps the name and about line a prepare wrote', async () => {

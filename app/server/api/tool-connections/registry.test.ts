@@ -7,7 +7,7 @@
 //  4. a route a later package fills answers anything but 503 `not_built`, or reaches the hub;
 //  5. a hub refusal leaks its message, or reads as success.
 import { env } from 'cloudflare:workers'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { CallerScope, ConnectionView, HubResult, UpdateConnectionRequest } from '../../../hub/index/contract.ts'
 import { accessMatrix } from '../../access-matrix.ts'
 import { checkAccess } from '../../auth/matrix.ts'
@@ -370,3 +370,26 @@ describe('every route a later package fills answers not_built (failure 4)', () =
     expect(f.calls).toEqual([])
   })
 })
+
+describe('the routes stamp their rows with the clock after the hub answered (#788)', () => {
+  it('route 161\'s row: its synced_at_ms is the time the hub answered, not the request\'s start', async () => {
+    const s = slug()
+    const f = fakeHub()
+    const prepare = f.hub.prepareConnection.bind(f.hub)
+    let answeredAt = 0
+    f.hub.prepareConnection = async (scope, req) => {
+      const r = await prepare(scope, req)
+      answeredAt = T + 60_000
+      vi.spyOn(Date, 'now').mockReturnValue(answeredAt)
+      return r
+    }
+    try {
+      const r = await registryHandlers(ON).prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+      expect(r.status).toBe(201)
+    } finally {
+      vi.restoreAllMocks()
+    }
+    expect(await row(`mcp:${s}`)).toMatchObject({ synced_at_ms: answeredAt })
+  })
+})
+

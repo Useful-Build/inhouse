@@ -38,6 +38,7 @@ const FLAG = 'connections_sync_ms'
 
 /** The sweep's turn: a sync when the last one is `CONNECTIONS_SYNC_EVERY_MS` old (or there was none). */
 export async function sweepToolConnections(sql: SqlStorage, env: ConnectionsSyncEnv, nowMs: number, build: ConnectionsBuild = compiledConnectionsBuild()): Promise<'off' | 'synced' | 'failed' | 'not_due'> {
+  if (!connectionsOn(build, env)) return 'off'
   const last = sql.exec<{ value: number | string }>('SELECT value FROM flags WHERE key = ?', FLAG).toArray()[0]?.value
   if (last !== undefined && nowMs < Number(last) + CONNECTIONS_SYNC_EVERY_MS) return 'not_due'
   // Marked first: a sync that hangs or fails isn't tried again until the next period (each pass would otherwise retry).

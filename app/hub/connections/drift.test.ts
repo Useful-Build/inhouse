@@ -15,8 +15,8 @@ import type { ConnectionCallRequest } from './call'
 import * as G from './gateway'
 import { objectOps, type ConnectionHooks } from './hooks'
 import { checkRecord, withCredential, type ConnectionRecord } from './record'
-import { LIST_TTL } from './snapshot'
-import { binding, ConnWorld, deferred, inhouse, server } from './testing/kit'
+import { callFresh, LIST_TTL } from './snapshot'
+import { binding, ConnWorld, deferred, fixtureResolver, inhouse, server } from './testing/kit'
 
 const MODERN = `https://${HOSTS.modern}`
 const ID = 'mcp:helpdesk'
@@ -57,6 +57,11 @@ const confirm = (modes: Record<string, 'read' | 'write' | 'off'>, over: { genera
   })
 const call = (req: ConnectionCallRequest) => w.core(ID).connectionCall(ID, req)
 const read = (tool: string, args: Record<string, unknown> = { id: 'n1' }) => call({ kind: 'read', tool, args })
+/** A read as the read path makes it (M4-T): the list refreshed first when stale, then the call (snapshot.ts `callFresh`). */
+const freshRead = (tool: string, args: Record<string, unknown> = { id: 'n1' }) => {
+  const core = w.core(ID)
+  return callFresh({ read: () => record(), now: () => w.clock.ms, call: req => core.connectionCall(ID, req), commit: () => null }, { kind: 'read', tool, args })
+}
 const later = (ms: number) => {
   w.clock.ms += ms
 }
@@ -134,7 +139,7 @@ describe('a changed tool is hidden until it is confirmed again (the fixture\'s c
     await tools()
     await confirm({ region_lookup: 'read' })
     expect(await read('region_lookup', { region: 'eu' })).toMatchObject({ ok: false, error: { code: 'definition_changed' } })
-    expect(record().list).toMatchObject({ ttlMs: 0 })
+    expect(record().list).toMatchObject({ complete: false })
     const calls = count(url, 'tools/call')
     expect(await read('region_lookup', { region: 'eu' })).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'no' })
     expect(count(url, 'tools/call')).toBe(calls)
@@ -186,18 +191,77 @@ describe('freshness (N43)', () => {
     }
   }
 
-  it('a `ttlMs` of 0: stored, never fresh, so every call waits on a refresh and route 168 lists each time', async () => {
+  it('a `ttlMs` of 0 (the official SDK server\'s default): never fresh, so each call refreshes first and then goes out (#788)', async () => {
     const url = `${MODERN}/open/mcp`
     ttlPlant([0])
     await prepare(url)
     await tools()
     expect(record().list).toMatchObject({ ttlMs: 0, complete: true })
     await confirm({ notes_read: 'read' })
+    // A call that didn't refresh is refused, and nothing reaches the server.
     expect(await read('notes_read')).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'no' })
     expect(count(url, 'tools/call')).toBe(0)
+    // The call path refreshes first, and the refresh made for the call lets that call out: twice, two lists, two calls.
+    const discovers = count(url, 'server/discover')
+    expect(await freshRead('notes_read')).toMatchObject({ ok: true })
+    expect(await freshRead('notes_read')).toMatchObject({ ok: true })
+    expect(count(url, 'tools/call')).toBe(2)
+    // One whole list (its probe, then every page) before each call.
+    expect(count(url, 'server/discover')).toBe(discovers + 2)
+  })
+
+  it('a refresh made for a call holds only for that list, and only briefly: a forged or late token is refused', async () => {
+    const url = `${MODERN}/open/mcp`
+    ttlPlant([0])
+    await prepare(url)
+    await tools()
+    await confirm({ notes_read: 'read' })
+    const fetched = record().list!.fetchedAtMs
+    expect(await call({ kind: 'read', tool: 'notes_read', args: { id: 'n1' }, refreshed: { fetchedAtMs: fetched - 1 } })).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
+    later(LIST_TTL.callGraceMs)
+    expect(await call({ kind: 'read', tool: 'notes_read', args: { id: 'n1' }, refreshed: { fetchedAtMs: fetched } })).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
+    expect(count(url, 'tools/call')).toBe(0)
+  })
+
+  it('route 168 on a `ttlMs` 0 server lists again only after a short floor, never on every read', async () => {
+    const url = `${MODERN}/open/mcp`
+    ttlPlant([0])
+    await prepare(url)
+    await tools()
     const lists = count(url, 'tools/list')
     await tools()
+    later(LIST_TTL.readFloorMs - 1)
+    await tools()
+    expect(count(url, 'tools/list')).toBe(lists)
+    later(1)
+    await tools()
     expect(count(url, 'tools/list')).toBeGreaterThan(lists)
+  })
+
+  it('a list shorter-lived than the call\'s own awaits: the refresh made for the call still lets it out', async () => {
+    const url = `${MODERN}/open/mcp`
+    ttlPlant([1])
+    await prepare(url)
+    await tools()
+    await confirm({ notes_read: 'read' })
+    w.resolvePublic = async host => {
+      later(5)
+      return fixtureResolver(host)
+    }
+    const r = await freshRead('notes_read')
+    expect(r, JSON.stringify(r)).toMatchObject({ ok: true })
+  })
+
+  it('a refresh that fails gives the call no token: it is refused, and nothing reaches the server', async () => {
+    const url = `${MODERN}/list-fails/mcp`
+    await prepare(url)
+    await tools()
+    await confirm({ notes_read: 'read' })
+    fx.setToolsVersion(url, 2)
+    later(LIST_TTL_MS)
+    const calls = count(url, 'tools/call')
+    expect(await freshRead('notes_read')).toMatchObject({ ok: false, sent: 'no' })
+    expect(count(url, 'tools/call')).toBe(calls)
   })
 
   it('a mixed-freshness page set: the list is as fresh as its stalest page', async () => {
@@ -228,7 +292,8 @@ describe('freshness (N43)', () => {
     await tools()
     expect(record().list).toMatchObject({ complete: true })
     // The confirm is pinned to the old generation: nothing is callable, so the connection needs review again.
-    expect(record().tools.find(t => t.name === 'notes_read')).toMatchObject({ mode: 'read', hidden: null, confirmedGen: changed.generation - 1 })
+    // ... and says so: hidden as changed until confirmed again (#788), so no screen or copy calls it live.
+    expect(record().tools.find(t => t.name === 'notes_read')).toMatchObject({ mode: 'read', hidden: 'changed', confirmedGen: changed.generation - 1 })
     expect(record().state).toBe('needs_review')
     expect(await read('notes_read')).toMatchObject({ ok: false, sent: 'no' })
     // Live again through another tool, the old confirm still doesn't hold (beforeCall), and nothing reached the server.
@@ -372,6 +437,45 @@ describe('a list answered before a confirm, stored after it', () => {
     release.resolve()
     await refresh
     expect(record()).toEqual(confirmedNow)
+  })
+})
+
+describe('a schema the bounds can\'t read (#788)', () => {
+  it('a `$ref` that isn\'t a valid escape: the tool is rejected, route 168 answers, and the list is stored', async () => {
+    const url = `${MODERN}/open/mcp`
+    through = async (req, next) => {
+      const body = (await req.clone().json().catch(() => ({}))) as { method?: string }
+      const res = await next(req)
+      if (body.method !== 'tools/list') return res
+      const page = (await res.json()) as { result: { tools: Tool[] } }
+      return Response.json({ ...page, result: { ...page.result, tools: page.result.tools.map(t => (t.name === 'notes_read' ? { ...t, inputSchema: { type: 'object', $defs: { a: { type: 'string' } }, properties: { id: { $ref: '#/$defs/%ZZ' } } } } : t)) } })
+    }
+    await prepare(url)
+    const t = await tools()
+    expect(t.ok).toBe(true)
+    expect(record().tools.find(x => x.name === 'notes_read')).toMatchObject({ hidden: 'rejected' })
+    expect(record().list).toMatchObject({ complete: true })
+  })
+})
+
+describe('a refresh stopped before it is sent (#788)', () => {
+  it('a missing credential: recorded as a failure, so it isn\'t tried again for 30 s', async () => {
+    const url = `${MODERN}/key/mcp`
+    await prepare(url, 'key')
+    w.store(ID).put('record', { ...record(), state: 'needs_review' })
+    w.hooks.credentialFor = async () => ({ ok: false, error: { code: 'needs_key', message: 'needs a key' } })
+    await tools()
+    expect(record().lastError).toMatchObject({ code: 'needs_key' })
+    let asked = 0
+    w.hooks.credentialFor = async () => {
+      asked++
+      return { ok: false, error: { code: 'needs_key', message: 'needs a key' } }
+    }
+    await tools()
+    expect(asked).toBe(0)
+    later(LIST_TTL.retryAfterFailureMs)
+    await tools()
+    expect(asked).toBe(1)
   })
 })
 

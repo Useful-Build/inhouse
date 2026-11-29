@@ -44,11 +44,12 @@ type Tool = { name: string; hubName: string; defHash: string; mode: string; hidd
 const snapshot = async (request: APIRequestContext, id: string, who = inhouse) => {
   const r = await call(request, who, 'GET', `/api/tools/connections/${id}/tools`)
   expect(r.status, r.text).toBe(200)
-  return r.json as { generation: number; rev: number; list: { ttlMs: number; complete: boolean } | null; tools: Tool[] }
+  return r.json as { generation: number; rev: number; list: { fetchedAt: { ms: number }; ttlMs: number; complete: boolean } | null; tools: Tool[] }
 }
 const toolOf = (s: { tools: Tool[] }, name: string) => s.tools.find(t => t.name === name)!
-const noticeId = (id: string, tool: string, defHash: string, change: string) =>
-  `tool-changed-${createHash('sha256').update(`${id}|${tool}|${defHash}|${change}`).digest('hex').slice(0, 40)}`
+/** The notice's id (db/tool-connections.ts): the change and the hub state it was read in. */
+const noticeId = (id: string, tool: string, defHash: string, change: string, at: { generation: number; rev: number; list: { fetchedAt: { ms: number } } | null }) =>
+  `tool-changed-${createHash('sha256').update(`${id}|${tool}|${defHash}|${change}|${at.generation}|${at.rev}|${at.list?.fetchedAt.ms ?? 'none'}`).digest('hex').slice(0, 40)}`
 
 test.afterEach(async ({ request }) => {
   await toolsVersion(request, 1)
@@ -85,7 +86,8 @@ test('the fixture\'s changing tool is hidden end to end, and the Tools page says
     // The server changes notes_read. Once the stored list is stale (its ttlMs), route 168 refreshes it and hides the tool.
     await toolsVersion(request, 2)
     await expect.poll(async () => toolOf(await snapshot(request, id), 'notes_read').hidden, { timeout: 120_000, intervals: [5_000], message: 'the changed tool is hidden' }).toBe('changed')
-    const after = toolOf(await snapshot(request, id), 'notes_read')
+    const hiddenAt = await snapshot(request, id)
+    const after = toolOf(hiddenAt, 'notes_read')
     expect(after).toMatchObject({ mode: 'read', confirmedHash: before })
     expect(after.defHash).not.toBe(before)
 
@@ -98,7 +100,7 @@ test('the fixture\'s changing tool is hidden end to end, and the Tools page says
     await call(request, member, 'GET', '/api/tools')
     const changes = auditAfter(mark).filter(l => l.target_id === id && l.action === 'connection.tool_changed').map(l => JSON.parse(l.args_json))
     expect(changes.filter(c => c.change === 'changed')).toEqual([{ accountId: id, tool: `${slug}_notes_read`, defHash: after.defHash, change: 'changed' }])
-    expect(readSql('SELECT audience, template FROM notices WHERE id = ?', noticeId(id, 'notes_read', after.defHash, 'changed'))).toEqual([{ audience: 'admins', template: 'connection_tool_changed' }])
+    expect(readSql('SELECT audience, template FROM notices WHERE id = ?', noticeId(id, 'notes_read', after.defHash, 'changed', hiddenAt))).toEqual([{ audience: 'admins', template: 'connection_tool_changed' }])
 
     // Confirmed again for the new hash: visible, and the page says nothing changed.
     const now = await snapshot(request, id)

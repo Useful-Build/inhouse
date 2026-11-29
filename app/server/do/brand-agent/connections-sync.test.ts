@@ -59,6 +59,14 @@ describe('syncToolConnections', () => {
 })
 
 describe('sweepToolConnections', () => {
+  it('off in this build: writes nothing to the object and asks nothing (#788)', async () => {
+    const { sql, flags } = fakeSql()
+    const h = hubWith(async () => ({ ok: true, value: [] }))
+    expect(await sweepToolConnections(sql, { DB: env.DB, HUB_CONNECT: h.hub, INHOUSE_TEST_BUILD: '1' }, T, OFF)).toBe('off')
+    expect(flags.size).toBe(0)
+    expect(h.asked()).toBe(0)
+  })
+
   it('runs at most every 5 minutes, a failed run included; the first pass runs at once', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const { sql } = fakeSql()

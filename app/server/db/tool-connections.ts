@@ -9,12 +9,14 @@
 // - Stage 1 M4-H: each connection's tool rows (`tool_connection_tools`: the server's name, our name, the hash, the mode
 //   and why it's hidden), in the same batch as the connection's row and guarded on it, with one `connection.tool_changed`
 //   line per (connection, tool, hash, change) and, when a tool the Inhouse team confirmed is now hidden, one notice to
-//   the admins. Each line is guarded twice: on the tool row not already saying that change (so two concurrent syncs
-//   can't both write it, #783) and on no such line existing (so a sync that read the hub earlier but committed later
-//   can't write it again after a newer one moved the row on). The notice's id is the change itself, so it lands once.
-// - The freshness stamp (`synced_at_ms`) is the clock read after the hub answered, not the request's start (#783): a
-//   sync that started first but read the hub last isn't taken for the older one. An 'absent' tombstone is held to it
-//   too, so a sync that read the list before a prepare can't tombstone the row the prepare wrote after it.
+//   the admins. Each line is guarded on the tool row not already saying that change (so two concurrent syncs can't
+//   both write it, #783), and the rows never go back to an older list (FRESH orders by the hub's list time), so a sync
+//   that read the hub earlier but commits later can't make a change be written twice, while a change that comes back
+//   later is written again (#788). The notice's id is the change and the hub state it was read in.
+// - The freshness stamp (`synced_at_ms`) is the clock read after the hub answered, not the request's start (#783), here
+//   and in routes 161 and 163: a writer that started first but read the hub last isn't taken for the older one. An
+//   'absent' tombstone lands only on a row written before the sync asked the hub, so a sync whose list was read before a
+//   prepare can't tombstone the row the prepare wrote (#788).
 // - Routes 161, 163 and 171 write a row with the hub's answer to their own call, the name and about line the browser
 //   typed (the only text here a browser types, N45), and their audit line, guarded on the row this write stamped.
 // The hub is believed over the copy, always: no column here is read to decide anything but whether a row needs a write.
@@ -22,7 +24,6 @@
 import { z } from 'zod'
 import type { AuditArgs } from '../../shared/contract/audit.ts'
 import { ConnectionIdSchema, ConnectionStateSchema } from '../../shared/contract/connections.ts'
-import { AuditArgsSchema } from '../../shared/contract/audit.ts'
 import { auditInsert } from './audit.ts'
 import type { AuditHook } from './audit.ts'
 import { checkNotice } from '../notices/store.ts'
@@ -159,12 +160,15 @@ const factValues = (c: ConnectionFacts, nowMs: number) => [
 
 /**
  * The incoming facts (`excluded`) are at least as new as the row's: a newer generation, or the same generation with a
- * newer policy revision, or the same revision read no earlier than the row's last write (`synced_at_ms`, the writer's
- * request clock), so a sync that read the hub before another write landed never moves a row back.
+ * newer policy revision, or the same revision with a newer list (the hub's own `fetchedAtMs`, #788: tools change only with
+ * a list, a confirm or a generation, so the tool rows can never go back to an older list), or the same list read no
+ * earlier than the row's last write (`synced_at_ms`, the clock once the writer's hub call answered), so a sync that read
+ * the hub before another write landed never moves a row back.
  */
 const FRESH = `(excluded.generation > tool_connections.generation
   OR (excluded.generation = tool_connections.generation AND (excluded.policy_rev > tool_connections.policy_rev
-    OR (excluded.policy_rev = tool_connections.policy_rev AND excluded.synced_at_ms >= tool_connections.synced_at_ms))))`
+    OR (excluded.policy_rev = tool_connections.policy_rev AND (COALESCE(excluded.list_fetched_at_ms, -1) > COALESCE(tool_connections.list_fetched_at_ms, -1)
+      OR (COALESCE(excluded.list_fetched_at_ms, -1) = COALESCE(tool_connections.list_fetched_at_ms, -1) AND excluded.synced_at_ms >= tool_connections.synced_at_ms))))))`
 /**
  * A 'removed' tombstone is permanent: a removed slug is never prepared again (the hub's record), and route 171 writes the
  * tombstone without a generation, so a sync that read a newer generation before the remove must not bring it back.
@@ -176,6 +180,9 @@ export function copyRefused(row: ToolConnectionRow, c: ConnectionFacts, nowMs: n
   if (row.removed === 'removed') return true
   if (c.generation !== row.generation) return c.generation < row.generation
   if (c.policyRev !== row.policy_rev) return c.policyRev < row.policy_rev
+  const fetched = c.list?.fetchedAtMs ?? -1
+  const held = row.list_fetched_at_ms ?? -1
+  if (fetched !== held) return fetched < held
   return nowMs < row.synced_at_ms
 }
 
@@ -195,9 +202,9 @@ export function copyStmt(c: ConnectionFacts, nowMs: number, stamp: string): Stmt
 }
 
 /**
- * A tombstone: `absent` (the sync) only on a live row no newer than the sync's own read (`readAtMs`, so a sync that read
- * the list before a prepare never tombstones the row the prepare wrote after it, #783); `removed` (route 171) on any row
- * not already removed.
+ * A tombstone: `absent` (the sync) only on a live row written before the sync asked the hub (`readAtMs`, so a sync whose
+ * list was read before a prepare never tombstones the row the prepare wrote, #783, #788); `removed` (route 171) on any
+ * row not already removed.
  */
 function tombstoneStmt(accountId: string, kind: 'absent' | 'removed', nowMs: number, stamp: string, readAtMs?: number): Stmt {
   if (kind === 'absent') {
@@ -244,9 +251,13 @@ export const changeOf = (t: { mode: string; hidden: string | null }): ToolChange
 /** This batch's connection row write landed (the guard every tool statement carries). Two params: the account, the stamp. */
 const LANDED = 'SELECT 1 FROM tool_connections WHERE account_id = ? AND req_id = ?'
 
-/** The notice's id: the change itself (connection, tool, hash, change), so the same change is one notice, ever. */
-async function noticeIdOf(accountId: string, tool: string, defHash: string, change: ToolChange): Promise<string> {
-  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${accountId}|${tool}|${defHash}|${change}`)))
+/**
+ * The notice's id: the change and the hub state it was read in (generation, policy revision, the list's fetch time), so
+ * two syncs that read the same change write one notice, and a change that comes back in a later list writes another.
+ */
+async function noticeIdOf(c: HubConnection, tool: string, defHash: string, change: ToolChange): Promise<string> {
+  const at = `${c.generation}|${c.policyRev}|${c.list?.fetchedAtMs ?? 'none'}`
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${c.accountId}|${tool}|${defHash}|${change}|${at}`)))
   return `tool-changed-${[...bytes].slice(0, 20).map(b => b.toString(16).padStart(2, '0')).join('')}`
 }
 
@@ -281,20 +292,19 @@ async function toolStatements(c: HubConnection, stored: readonly ToolRow[], at: 
     const alreadySaid = row !== undefined && row.def_hash === t.defHash && changeOf(row) === change
     if (change !== null && !alreadySaid) {
       const args = { action: 'connection.tool_changed' as const, accountId: c.accountId, tool: t.hubName, defHash: t.defHash, change }
-      const { action: _action, ...rest } = AuditArgsSchema.parse(args)
       out.push(auditInsert({ atMs: at.nowMs, actorId: at.actorId, args, target: { kind: 'connector', id: c.accountId }, requestId: at.requestId }, {
         table: 'tool_connections',
-        // This batch's row write landed (the stamp, added by auditInsert), the tool row doesn't already say this change,
-        // and no line for it exists (a sync that read earlier but commits later).
+        // This batch's row write landed (the stamp, added by auditInsert) and the tool row doesn't already say this
+        // change (two syncs at once: the second sees the first's row). The rows never go back to an older list (FRESH),
+        // so a change that comes back after it went away is written again, as it should be (#788).
         where: `account_id = ?
-          AND NOT EXISTS (SELECT 1 FROM tool_connection_tools WHERE account_id = ? AND name = ? AND def_hash = ? AND hidden IS ? AND (mode = 'new') = ?)
-          AND NOT EXISTS (SELECT 1 FROM audit_log WHERE action = 'connection.tool_changed' AND target_id = ? AND args_json = ?)`,
-        params: [c.accountId, c.accountId, t.name, t.defHash, t.hidden, t.mode === 'new' ? 1 : 0, c.accountId, JSON.stringify(rest)],
+          AND NOT EXISTS (SELECT 1 FROM tool_connection_tools WHERE account_id = ? AND name = ? AND def_hash = ? AND hidden IS ? AND (mode = 'new') = ?)`,
+        params: [c.accountId, c.accountId, t.name, t.defHash, t.hidden, t.mode === 'new' ? 1 : 0],
         stamp: at.stamp,
       }))
       if (change !== 'new' && (t.mode === 'read' || t.mode === 'write')) {
         out.push(guardedNotice({
-          id: await noticeIdOf(c.accountId, t.name, t.defHash, change), audience: 'admins', template: 'connection_tool_changed', fields: {},
+          id: await noticeIdOf(c, t.name, t.defHash, change), audience: 'admins', template: 'connection_tool_changed', fields: {},
           icon: 'alert', link: { to: 'page', page: 'activity' }, atMs: at.nowMs,
         }, c.accountId, at.stamp))
       }
@@ -320,6 +330,8 @@ const rowGuard = (accountId: string, stamp: string) => ({ table: 'tool_connectio
  */
 export async function syncConnections(d: SyncDeps): Promise<SyncResult> {
   const scope: CallerScope = { kind: 'server', job: 'tool_connections.sync', requestId: d.requestId }
+  // Before the hub is asked: a row written after this can't be one the answer had a chance to name (#788).
+  const askedAtMs = d.now()
   let raw: unknown
   try {
     raw = await settledAnswer(d.hub.listConnections(scope))
@@ -377,7 +389,7 @@ export async function syncConnections(d: SyncDeps): Promise<SyncResult> {
   }
   if (!blind) {
     for (const row of rows.values()) {
-      if (row.removed === null && !named.has(row.account_id)) batches.push(tombstoneBatch(row.account_id, 'absent', nowMs, writeStamp(d.requestId), nowMs))
+      if (row.removed === null && !named.has(row.account_id)) batches.push(tombstoneBatch(row.account_id, 'absent', nowMs, writeStamp(d.requestId), askedAtMs))
     }
   }
   for (const [n, batch] of batches.entries()) {
