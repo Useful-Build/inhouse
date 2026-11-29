@@ -266,7 +266,8 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
       // A script's refresh (M4-K1): what it read is reported, and running past the script's bytes is too large for it.
       const bytes = out.bytes ?? 0
       const s = settle(out)
-      if (s && !s.ok) result = { ...s, ...(out.kind === 'error' && out.reason === 'over_budget' && out.wire.some(e => e.overBudget === 'bytes') ? { error: hubError('result_too_large') } : {}), bytes }
+      // Only the SDK's own failure turns into the byte cap: a fence's stop (a pause, a changed definition) keeps its code.
+      if (s && !s.ok) result = { ...s, ...(s.error.code === 'upstream_unavailable' && out.kind === 'error' && out.reason === 'over_budget' && out.wire.some(e => e.overBudget === 'bytes') ? { error: hubError('result_too_large') } : {}), bytes }
       else result = out.kind === 'ok' ? { ok: true, value: { kind: 'list', tools: out.tools, excluded: out.excluded, ttlMs: out.ttlMs, era: out.era, bytes } } : refused('internal')
     } else {
       result = settle(out) ?? (out.kind === 'ok' ? { ok: true, value: { kind: 'list', tools: out.tools, excluded: out.excluded, ttlMs: out.ttlMs, era: out.era } } : refused('internal'))

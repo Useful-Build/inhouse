@@ -397,8 +397,11 @@ type RefreshCtx = Pick<ObjectOpContext, 'read' | 'call' | 'now' | 'commit'>
 const STOPPED_FAILURES: ReadonlySet<HubErrorCode> = new Set(['needs_key', 'credentials_rejected', 'key_unavailable', 'scope_mismatch', 'invalid_args'])
 
 /** A refresh's outcome: the record as it is after, and whether this refresh stored a complete list itself. */
-/** `bytes` (M4-K1): what a script's refresh read, stored or not. */
-export type Refresh = { record: ConnectionRecord | null; stored: boolean; bytes?: number }
+/**
+ * `bytes` (M4-K1): what a script's refresh read, stored or not. `tooLarge`: the refresh was refused as too large for the
+ * script's budget (its answer may have been refused unread, by its Content-Length, so `bytes` can be 0).
+ */
+export type Refresh = { record: ConnectionRecord | null; stored: boolean; bytes?: number; tooLarge?: true }
 
 /** A script's budget (M4-K1): what its read may still read, and for how long. */
 type Budget = { bytes: number; ms: number }
@@ -416,7 +419,7 @@ async function refreshNow(ctx: RefreshCtx, budget?: Budget): Promise<Refresh> {
   if (budget) {
     // A script's refresh: its bytes are reported, and a failure is never recorded (it may be the script's own budget).
     const bytes = res.ok ? (res.value.kind === 'list' ? (res.value.bytes ?? 0) : 0) : (res.bytes ?? 0)
-    return { record: ctx.read(), stored: res.ok, bytes }
+    return { record: ctx.read(), stored: res.ok, bytes, ...(!res.ok && res.error.code === 'result_too_large' ? { tooLarge: true as const } : {}) }
   }
   if (res.ok) return { record: ctx.read(), stored: true }
   if (res.sent === 'no' && STOPPED_FAILURES.has(res.error.code) && (start.lastError === null || ctx.read()?.lastError?.atMs === start.lastError.atMs)) {
@@ -460,7 +463,7 @@ async function scriptCallFresh(ctx: RefreshCtx, req: Extract<ConnectionCallReque
   const r = await refreshIfStale(ctx, { budget })
   const listBytes = r.bytes ?? 0
   const left: Budget = { bytes: budget.bytes - listBytes, ms: budget.ms - (ctx.now() - startedMs) }
-  if (left.bytes <= 0) return { ok: false, error: hubError('result_too_large'), sent: 'no', bytes: listBytes }
+  if (r.tooLarge || left.bytes <= 0) return { ok: false, error: hubError('result_too_large'), sent: 'no', bytes: listBytes }
   if (left.ms <= 0) return { ok: false, error: hubError('upstream_unavailable'), sent: 'no', bytes: listBytes }
   const list = r.record?.list
   const res = await ctx.call({ ...req, budget: left, ...(r.stored && list ? { refreshed: tokenOf(list) } : {}) })

@@ -160,7 +160,7 @@ export class ScriptApi {
     if (this.#closed) throw this.#refusedClosed()
     // Nothing left to read: nothing more goes upstream.
     if (this.#spent || this.#bytes >= MAX_READ_BYTES) throw new Error(this.#bytesMessage)
-    const budget = { bytes: MAX_READ_BYTES - this.#bytes, ms: DEADLINE_MS - (this.#now() - this.#startedAt) }
+    const budget = { bytes: MAX_READ_BYTES - this.#bytes, ms: Math.min(DEADLINE_MS, Math.floor(DEADLINE_MS - (this.#now() - this.#startedAt))) }
     // Out of time: the deadline is about to close this object; nothing more goes upstream.
     if (budget.ms <= 0) throw new Error(TIME_MESSAGE)
     const r = await tools.call(server, tool, args, budget)

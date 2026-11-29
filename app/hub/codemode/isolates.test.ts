@@ -156,15 +156,58 @@ describe('the ledger', () => {
 
   it('acquire runs one at a time per id, other ids at once', async () => {
     const l = new IsolateLedger()
-    const r1 = await l.acquire('a')
+    const r1 = (await l.acquire('a', 5_000))!
     let second = false
-    const p = l.acquire('a').then(r => ((second = true), r))
-    const other = await l.acquire('b')
+    const p = l.acquire('a', 5_000).then(r => ((second = true), r))
+    const other = (await l.acquire('b', 5_000))!
     await new Promise(r => setTimeout(r, 0))
     expect(second).toBe(false)
     r1()
-    ;(await p)()
+    ;(await p)!()
     expect(second).toBe(true)
     other()
+    expect(l.held).toBe(0)
+  })
+
+  it('a wait is bounded: past it the waiter gets no turn (null), and the holder keeps its own', async () => {
+    const l = new IsolateLedger({ holdMs: 60_000 })
+    const holder = (await l.acquire('a', 1_000))!
+    const started = Date.now()
+    expect(await l.acquire('a', 30)).toBeNull()
+    expect(Date.now() - started).toBeLessThan(1_000)
+    expect(l.held).toBe(1)
+    holder()
+  })
+
+  it('a holder that never lets go blocks the id no longer than its hold', async () => {
+    const l = new IsolateLedger({ holdMs: 40 })
+    // Taken and never released (its request was cancelled before its finally ran).
+    expect(await l.acquire('a', 1_000)).not.toBeNull()
+    const started = Date.now()
+    const next = await l.acquire('a', 5_000)
+    expect(next).not.toBeNull()
+    expect(Date.now() - started).toBeLessThan(1_000)
+    next!()
+  })
+})
+
+describe('the sandbox gives up on a turn it can\'t get within its deadline (#808 round 2)', () => {
+  it('answers timeout without entering the isolate, and the next run of the code runs once the hold expires', async () => {
+    const loader = new StandInLoader()
+    const ledger = new IsolateLedger({ holdMs: 150 })
+    const sandbox = createSandbox({ loader: loader as unknown as WorkerLoader, bumpCounter: async () => ok({ ok: true, count: 1 }), ledger, deadlineMs: 50, bindingFor: (_k, api) => api })
+    const code = 'return 7'
+    const id = await codeScriptId(code)
+    loader.scripts.set(id, async () => 7)
+    // A holder of this id that never lets go.
+    expect(await ledger.acquire(id, 1_000)).not.toBeNull()
+    const api = () => new ScriptApi({ graphql: async () => ok({ data: null }) }, '2026-10', {}, { call: async () => ({ ok: true, value: null, bytes: 0 }) })
+    const started = Date.now()
+    expect(await sandbox.run(code, api(), 'code')).toMatchObject({ outcome: 'timeout', carried: [] })
+    expect(Date.now() - started).toBeLessThan(1_000)
+    expect(loader.gets).toBe(0)
+    await new Promise(r => setTimeout(r, 160))
+    expect(await sandbox.run(code, api(), 'code')).toMatchObject({ outcome: 'ok', result: 7 })
+    expect(loader.gets).toBe(1)
   })
 })

@@ -20,6 +20,8 @@ export type SandboxDeps = {
   onCodeRequested?: (id: string) => void
   /** The warm-isolate ledger (default: the hub isolate's one; tests pass their own). */
   ledger?: IsolateLedger
+  /** The run's deadline, its turn on the id included (default DEADLINE_MS; tests shorten it). */
+  deadlineMs?: number
   /** The script's one RpcTarget over its ScriptApi (run.ts). */
   bindingFor(kind: ScriptKind, api: ScriptApi): unknown
 }
@@ -28,6 +30,9 @@ const realTimer = (ms: number, fn: () => void): (() => void) => {
   const t = setTimeout(fn, ms)
   return () => clearTimeout(t)
 }
+
+/** The run's wait for its turn on the id ran out (it never entered the isolate). */
+class TurnTimeout extends Error {}
 
 type Settled = { kind: 'value'; value: unknown } | { kind: 'error'; error: unknown } | { kind: 'timeout' }
 
@@ -45,26 +50,30 @@ export function createSandbox(deps: SandboxDeps): CodeMode {
   const now = deps.now ?? (() => Date.now())
   const setTimer = deps.setTimer ?? realTimer
   const ledger = deps.ledger ?? sharedLedger
+  const deadlineMs = deps.deadlineMs ?? DEADLINE_MS
   return {
     bumpCounter: (key, limit, ttlMs) => deps.bumpCounter(key, limit, ttlMs),
     async run(code: string, api: ScriptApi, kind: ScriptKind = 'shop'): Promise<CodeModeOutcome> {
       const id = kind === 'code' ? await codeScriptId(code) : await scriptId(code)
-      // One live run per id: an earlier run's binding is closed before this one's exists.
-      const release = await ledger.acquire(id)
+      // The deadline covers the whole run, its wait for a turn on the id included.
       const started = now()
-      // The script's clock starts here, not while it waited its turn.
       api.begin()
       let cold = false
       let cancel: () => void = () => {}
       const deadline = new Promise<Settled>(resolve => {
-        cancel = setTimer(DEADLINE_MS, () => {
+        cancel = setTimer(deadlineMs, () => {
           api.close()
           resolve({ kind: 'timeout' })
         })
       })
       let settled: Settled
-      let carried: CodeModeOutcome['carried']
+      let carried: CodeModeOutcome['carried'] = []
+      let release: (() => void) | null = null
       try {
+        // One live run per id: an earlier run's binding is closed before this one's exists. A run that can't get its
+        // turn within its deadline answers timeout without entering the isolate.
+        release = await ledger.acquire(id, deadlineMs - (now() - started))
+        if (!release) throw new TurnTimeout()
         const worker = deps.loader.get(id, () => {
           cold = true
           deps.onCodeRequested?.(id)
@@ -77,16 +86,19 @@ export function createSandbox(deps: SandboxDeps): CodeMode {
         )
         settled = await Promise.race([call, deadline])
       } catch (error) {
-        settled = { kind: 'error', error }
+        if (error instanceof TurnTimeout) settled = { kind: 'timeout' }
+        else settled = { kind: 'error', error }
       } finally {
         cancel()
         api.close()
         // Closed first, so nothing more reaches the script's sources; then the id's history, then the next run may go.
-        carried = ledger.settle(id, cold, api.sources)
-        release()
+        if (release) {
+          carried = ledger.settle(id, cold, api.sources)
+          release()
+        }
       }
       const base = { calls: api.calls, bytes: api.bytes, ms: now() - started, carried }
-      if (settled.kind === 'timeout') return { outcome: 'timeout', error: `Error: the script ran past ${DEADLINE_MS / 1000} s`, ...base }
+      if (settled.kind === 'timeout') return { outcome: 'timeout', error: `Error: the script ran past ${deadlineMs / 1000} s`, ...base }
       if (settled.kind === 'error') return { outcome: 'error', error: errorText(settled.error), ...base }
       const read = readReturn(settled.value)
       if (!read.ok) {

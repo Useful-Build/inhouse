@@ -3,7 +3,10 @@
 // the code), and the id is a pure function of the code (N47), so one script's module state (`globalThis`) can outlive
 // its run and reach the next run of the same code. Two rules close what that state could carry:
 // - One live run per id: a run of an id waits until the last run of that id has settled (its binding closed, run.ts),
-//   so a second run never meets the first's still-open `tools` through shared state.
+//   so a second run never meets the first's still-open `tools` through shared state. The wait is bounded (a run that
+//   can't get its turn within its own deadline gives up without entering the isolate), and a hold expires on its own
+//   after HOLD_MS (a holder whose request was cancelled before it let go can't block the code forever). Each waiter
+//   times its own wait, so no timer of an abandoned request is relied on.
 // - Taint per id: a run that read a connection's data taints its id with those connections; a cold load (the loader
 //   asked for the code) starts the id clean; a warm run carries the id's taint into its own answer's sources (route.ts
 //   frames it). An id the hub has no history for (evicted from the bounded map, or a hub isolate that started after the
@@ -12,35 +15,61 @@
 
 /** Ids whose history is kept; past it the oldest is forgotten (and a warm run of it is then `unknown`). */
 export const MAX_TRACKED_IDS = 512
+/** How long one run may hold its id: its deadline (20 s, caps.ts) and a margin for its close. */
+export const HOLD_MS = 25_000
+
+type Hold = { expiresAtMs: number; done: Promise<void> }
+export type LedgerOptions = { max?: number; holdMs?: number; now?: () => number; sleep?: (ms: number) => Promise<void> }
 
 /** What a warm isolate may still hold from earlier runs of its id. */
 export type Carried = readonly string[] | 'unknown'
 
 export class IsolateLedger {
   readonly #max: number
+  readonly #holdMs: number
+  readonly #now: () => number
+  readonly #sleep: (ms: number) => Promise<void>
   /** Each id's taint (connections whose data an earlier run in its current isolate read). Insertion order is age. */
   readonly #taint = new Map<string, Set<string>>()
-  /** Each id's last run, settled or not: the next run of that id waits on it. */
-  readonly #tails = new Map<string, Promise<void>>()
+  /** Each id's live run, if any. Only held ids are here, so the map is as large as the runs going on. */
+  readonly #held = new Map<string, Hold>()
 
-  constructor(max = MAX_TRACKED_IDS) {
-    this.#max = max
+  constructor(opts: LedgerOptions | number = {}) {
+    const o = typeof opts === 'number' ? { max: opts } : opts
+    this.#max = o.max ?? MAX_TRACKED_IDS
+    this.#holdMs = o.holdMs ?? HOLD_MS
+    this.#now = o.now ?? (() => Date.now())
+    this.#sleep = o.sleep ?? (ms => new Promise(r => setTimeout(r, ms)))
   }
 
-  /** Waits for every earlier run of `id` to settle; the returned function ends this run (call it exactly once). */
-  async acquire(id: string): Promise<() => void> {
-    const prior = this.#tails.get(id) ?? Promise.resolve()
-    let release!: () => void
-    const mine = new Promise<void>(r => {
-      release = r
-    })
-    const tail = prior.then(() => mine)
-    this.#tails.set(id, tail)
-    await prior
-    return () => {
-      release()
-      if (this.#tails.get(id) === tail) this.#tails.delete(id)
+  /**
+   * This run's turn on `id`, within `waitMs`: the returned function ends it (call it once); null when the wait ran out
+   * (the run then doesn't enter the isolate). A hold older than HOLD_MS no longer counts.
+   */
+  async acquire(id: string, waitMs: number): Promise<(() => void) | null> {
+    const giveUpAtMs = this.#now() + waitMs
+    for (;;) {
+      const held = this.#held.get(id)
+      const nowMs = this.#now()
+      if (!held || held.expiresAtMs <= nowMs) {
+        let done!: () => void
+        const hold: Hold = { expiresAtMs: nowMs + this.#holdMs, done: new Promise<void>(r => (done = r)) }
+        this.#held.set(id, hold)
+        return () => {
+          if (this.#held.get(id) === hold) this.#held.delete(id)
+          done()
+        }
+      }
+      const left = giveUpAtMs - nowMs
+      if (left <= 0) return null
+      // Woken by the holder letting go, or by this waiter's own timer (the hold's expiry, or the end of its wait).
+      await Promise.race([held.done, this.#sleep(Math.min(left, held.expiresAtMs - nowMs))])
     }
+  }
+
+  /** How many ids are held now (tests). */
+  get held(): number {
+    return this.#held.size
   }
 
   /**

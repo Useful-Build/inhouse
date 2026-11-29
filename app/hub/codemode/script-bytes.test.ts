@@ -208,3 +208,50 @@ describe('a stale list\'s refresh inside a script is held to its budget and char
     expect(await apiFor().call('opn', 'notes_search', { query: 'fern' })).toMatchObject({ dropped: 0 })
   })
 })
+
+describe('a script\'s refresh, refused or not stored, is still the script\'s (#808 round 2)', () => {
+  it('a list answer refused unread by its Content-Length: too large for the script, which is then spent', async () => {
+    await connect()
+    // Real servers send Content-Length (the fixture doesn't): with it, an answer past what is left is refused unread.
+    through = async (req, next) => {
+      const res = await next(req)
+      const body = new Uint8Array(await res.arrayBuffer())
+      const headers = new Headers(res.headers)
+      headers.set('Content-Length', String(body.byteLength))
+      return new Response(body, { status: res.status, headers })
+    }
+    const big: ScriptClient = { graphql: async () => ok({ data: 'x'.repeat(MAX_READ_BYTES - 64 - 2) }) }
+    const api = apiFor(big)
+    await api.graphql('{ shop { name } }')
+    w.clock.ms += LIST_TTL_MS + 1
+    await expect(api.call('opn', 'notes_search', { query: 'fern' })).rejects.toThrow(CODE_BYTES_MESSAGE)
+    expect(toolCalls()).toEqual([])
+    await expect(api.graphql('{ shop { name } }')).rejects.toThrow(CODE_BYTES_MESSAGE)
+  })
+
+  it('a refresh read in full but not stored (past the snapshot\'s tool cap) is charged every byte it read', async () => {
+    await connect()
+    let wire = 0
+    let bent = false
+    through = async (req, next) => {
+      const list = await isList(req)
+      let res = await next(req)
+      if (list && !bent && res.headers.get('Content-Type')?.includes('json')) {
+        // The server now lists 250 tools: read whole, refused by the snapshot's cap, so nothing is stored.
+        const msg = (await res.json()) as { result: { tools: unknown[]; nextCursor?: string } }
+        delete msg.result.nextCursor
+        msg.result.tools.push(...Array.from({ length: 250 }, (_, i) => ({ name: `extra_${i}`, inputSchema: { type: 'object' } })))
+        res = new Response(JSON.stringify(msg), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        bent = true
+      }
+      wire += enc.encode(await res.clone().text()).byteLength
+      return res
+    }
+    const api = apiFor()
+    w.clock.ms += LIST_TTL_MS + 1
+    await expect(api.call('opn', 'notes_search', { query: 'fern' })).rejects.toThrow()
+    expect(bent).toBe(true)
+    expect(api.bytes).toBe(wire)
+    expect(toolCalls()).toEqual([])
+  })
+})
