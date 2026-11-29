@@ -7,10 +7,10 @@
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { accessMatrix, canRows as committedCanRows } from '../access-matrix.ts'
-import { routes as signedInRoutes, webhookRoutes } from '../routes.ts'
+import { publicRoutes, routes as signedInRoutes, webhookRoutes } from '../routes.ts'
 
-/** Every route: the signed-in table and P8a F2's webhook routes (the closed exception outside sign-in). */
-const routes = [...signedInRoutes, ...webhookRoutes]
+/** Every route: the signed-in table, P8a F2's webhook routes and M4-O1b's public page (the closed exceptions outside sign-in). */
+const routes = [...signedInRoutes, ...webhookRoutes, ...publicRoutes]
 import type { Principal } from './principal.ts'
 import { ADMIN_WRITE_OBJECT, AccessRefusedError, canFor, canRowsProblems, checkAccess, objectGate, rowFor } from './matrix.ts'
 import type { AccessObject, AccessRow, CanRows } from './matrix.ts'
@@ -373,6 +373,8 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want, Want, Want]
   'GET /api/tools/connections/:id/tools': ['no', 'ok', 'ok', 'ok', 'no', 'no', 'no'],
   'PUT /api/tools/connections/:id/tools': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
   'DELETE /api/tools/connections/:id': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
+  // Row 170 (M4-O1b): the public client ID page, outside sign-in. A `webhook` row: no principal passes it through sign-in.
+  'GET /oauth/client.json': ['no', 'no', 'no', 'no', 'no', 'no', 'no'],
 }
 const DECISION: Record<Want, ReturnType<typeof checkAccess>> = {
   ok: { ok: true }, obj: { ok: true, objectCheck: 'required' }, no: { refused: 'forbidden' },
@@ -440,10 +442,11 @@ const openProblems = (rows: readonly AccessRow[]) => {
 }
 
 /**
- * The closed list of `webhook` rows (matrix.ts, P8a F2): Shopify's three privacy webhooks, POST, no `allow`, no service,
- * each served by `webhookRoutes` (never the signed-in table).
+ * The closed list of `webhook` rows (matrix.ts, P8a F2): Shopify's three privacy webhooks (POST) and M4-O1b's public
+ * Client ID Metadata Document (GET), no `allow`, no service, each served by `webhookRoutes` or `publicRoutes` (never the
+ * signed-in table).
  */
-const WEBHOOK_ROWS = ['POST /api/webhooks/shopify/customers-data-request', 'POST /api/webhooks/shopify/customers-redact', 'POST /api/webhooks/shopify/shop-redact']
+const WEBHOOK_ROWS = ['POST /api/webhooks/shopify/customers-data-request', 'POST /api/webhooks/shopify/customers-redact', 'POST /api/webhooks/shopify/shop-redact', 'GET /oauth/client.json']
 const webhookProblems = (rows: readonly AccessRow[]) => {
   const hooks = rows.filter(x => x.class === 'webhook')
   const keys = hooks.map(x => `${x.method} ${x.pattern}`)
@@ -451,7 +454,7 @@ const webhookProblems = (rows: readonly AccessRow[]) => {
   if (rows.length) for (const k of WEBHOOK_ROWS) if (!keys.includes(k)) problems.push(`${k} is not webhook`)
   for (const x of hooks) {
     if (x.allow.length || (x.services ?? []).length) problems.push(`${x.method} ${x.pattern} lets a principal in`)
-    if (!webhookRoutes.some(r => r.method === x.method && r.pattern === x.pattern)) problems.push(`${x.method} ${x.pattern} is not a webhook route`)
+    if (![...webhookRoutes, ...publicRoutes].some(r => r.method === x.method && r.pattern === x.pattern)) problems.push(`${x.method} ${x.pattern} is not a webhook route`)
   }
   for (const r of signedInRoutes) if (keys.includes(`${r.method} ${r.pattern}`)) problems.push(`${r.method} ${r.pattern} is a webhook row on a signed-in route`)
   return problems
@@ -478,6 +481,10 @@ describe('the invariant checks catch a bad row', () => {
     const redact = rowFor(DESIGN_ROWS, 'POST', '/api/webhooks/shopify/customers-redact')!
     expect(webhookProblems(DESIGN_ROWS.map(r => (r === redact ? { ...r, allow: ['admin' as const] } : r)))).toEqual(['POST /api/webhooks/shopify/customers-redact lets a principal in'])
     expect(webhookProblems(DESIGN_ROWS.map(r => (r === redact ? { ...r, class: 'open' as const } : r)))).toEqual(['POST /api/webhooks/shopify/customers-redact is not webhook'])
+    // M4-O1b: the public client ID page is one of the closed list too: no one is let in, and it must be a served route.
+    const clientId = rowFor(DESIGN_ROWS, 'GET', '/oauth/client.json')!
+    expect(webhookProblems(DESIGN_ROWS.map(r => (r === clientId ? { ...r, allow: ['member' as const] } : r)))).toEqual(['GET /oauth/client.json lets a principal in'])
+    expect(webhookProblems(DESIGN_ROWS.filter(r => r !== clientId))).toEqual(['GET /oauth/client.json is not webhook'])
     expect(webhookProblems(DESIGN_ROWS)).toEqual([])
   })
   it('report on POST /api/members/invites, client-error not report, or a report row naming a service', () => {
@@ -562,7 +569,7 @@ function invariants(name: string, rows: readonly AccessRow[], canRows: CanRows |
     it('the report rows are exactly POST /api/client-error (a closed list), naming no service', () => {
       expect(reportProblems(rows)).toEqual([])
     })
-    it('the webhook rows are exactly Shopify\'s three privacy webhooks (a closed list), each a webhook route, and no principal passes one', () => {
+    it('the webhook rows are exactly Shopify\'s three privacy webhooks and the public client ID page (a closed list), each a webhook or public route, and no principal passes one', () => {
       expect(webhookProblems(rows)).toEqual([])
       for (const x of rows.filter(y => y.class === 'webhook')) for (const [, p] of COLUMNS) expect(checkAccess(p(), x, undefined, NOW)).toEqual({ refused: 'forbidden' })
     })

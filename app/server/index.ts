@@ -7,8 +7,9 @@ import type { ApiParts } from './api.ts'
 import { authenticate, checkAccess, checkOrigin } from './auth/index.ts'
 import { openStores } from './db/stores.ts'
 import { apiError } from './http.ts'
-import { routes, webhookRoutes } from './routes.ts'
+import { publicRoutes, routes, webhookRoutes } from './routes.ts'
 import { safeError } from './safe-error.ts'
+import { servePublic } from './public/serve.ts'
 import { serveWebhook } from './webhooks/serve.ts'
 
 // P3's classes (p3-design section 1), each in its owner's file: the Durable Objects the Worker config binds, and the
@@ -25,6 +26,10 @@ const parts: ApiParts = { authenticate, checkOrigin, checkAccess, stores: env =>
 export default {
   async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url)
+    // Stage 1 M4-O1b (N40): the public Client ID Metadata Document, outside sign-in (server/public/serve.ts; the config's
+    // `run_worker_first` sends this one path here, ahead of the static assets).
+    const open = await servePublic(publicRoutes, accessMatrix, request, env, crypto.randomUUID())
+    if (open) return open
     if (pathname !== '/api' && !pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
     const requestId = crypto.randomUUID()
     // P8a F2: Shopify's privacy webhooks, the one exception to sign-in, authenticated by Shopify's HMAC (webhooks/serve.ts).
