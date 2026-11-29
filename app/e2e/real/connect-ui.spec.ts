@@ -121,14 +121,29 @@ test.describe('who sees it', () => {
       const answer = await route.fetch()
       await route.fulfill({ response: answer, json: { ...(await answer.json()), connectionsUnreadable: true } })
     })
-    await open(page, 'inhouse', '#/tools')
+    // A reload, not another goto: the address differs by its hash alone, so a goto would not read the tools again.
+    await page.reload()
     await expect(page.locator('[data-connections-unreadable]')).toHaveText("We couldn't read the tools connected by address, so they aren't listed here. Reload to try again.")
     await checkBothThemes(page, 'tools-unreadable')
   })
 })
 
 test.describe('the address step', () => {
+  // What the page did, kept for the report when a test fails (a reload after a refusal would show as a second navigation).
+  let events: string[] = []
+  const watch = (page: Page) => {
+    events = []
+    page.on('console', m => { events.push(`console ${m.type()}: ${m.text().slice(0, 200)}`) })
+    page.on('pageerror', e => { events.push(`pageerror: ${e.name}`) })
+    page.on('framenavigated', f => { events.push(`navigated: ${f.url()}`) })
+    void page.addInitScript(() => { addEventListener('vite:preloadError', e => { console.error('vite:preloadError', String((e as Event & { payload?: { message?: string } }).payload?.message).slice(0, 200)) }) })
+  }
+  test.afterEach(async (_fixtures, info) => {
+    if (info.status !== info.expectedStatus) await info.attach('page-events', { body: events.join('\n'), contentType: 'text/plain' })
+  })
+
   test('one quiet line while it checks, then each refusal as one plain sentence of ours, and the address stays to fix', async ({ page, context }) => {
+    watch(page)
     await signedIn(page, context, 'inhouse', '#/tools/connect')
     await checkBothThemes(page, 'connect-address')
 
@@ -267,7 +282,7 @@ test.describe('no sign-in needed', () => {
     await paste(page, address)
     const review = stepOf(page, 'review')
     const fix = page.getByRole('button', { name: 'Continue to the tools' })
-    await expect(review.or(fix)).toBeVisible()
+    await expect(page.locator('[data-step="review"][data-state="now"]').or(fix)).toBeVisible()
     if (await fix.isVisible()) {
       await nameIt(page)
       await fix.click()

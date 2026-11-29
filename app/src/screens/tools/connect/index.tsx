@@ -338,7 +338,7 @@ export function ConnectTool() {
         </Step>
 
         <Step id="signin" n={2} state={stateOf('signin')} title={stepTwo} summary={stepTwoDone}>
-          {kind === 'open' && checked !== null && conn === null && (
+          {kind === 'open' && checked !== null && conn === null && !working && (
             <OpenBody name={name} host={mcpHost ?? ''} busy={held} onContinue={() => { void continueOpen() }} />
           )}
           {kind === 'signin' && <SignInBody name={shownName ?? name} host={loginHost} busy={held} admin={adminState} onSignIn={a => { void signIn(a) }} />}
@@ -350,8 +350,8 @@ export function ConnectTool() {
           {kind === 'connector' && conn === null && <ConnectorBody name={name} busy={held} onStart={() => { void startConnector() }} onNotNow={() => { setChecked(null); setNotice(null) }} />}
           {kind === 'connector' && conn !== null && <ConnectorQueued name={conn.name} />}
           {conn !== null && waiting && conn.adminMaySignIn && <WaitingForAdmin what={kind === 'key' ? 'add the key' : 'sign in'} />}
-          {checked !== null && conn === null && (
-            <dl className="m-0 mt-3.5"><Details name={name} about={about} onChange={(n, a) => { setName(n); setAbout(a) }} /></dl>
+          {checked !== null && conn === null && !(kind === 'open' && working) && (
+            <Details name={name} about={about} onChange={(n, a) => { setName(n); setAbout(a) }} />
           )}
           {here('signin')}
         </Step>

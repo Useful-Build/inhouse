@@ -25,9 +25,9 @@ function SecretField({ id, label, value, onChange, hint, problem }: { id: string
   )
 }
 
-function Row({ k, children }: { k: string; children: ReactNode }) {
+function Row({ k, children, joined }: { k: string; children: ReactNode; /** Follows another row with no gap between (the line above is that row's). */ joined?: boolean }) {
   return (
-    <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-divider py-2.5 text-sm first:border-t">
+    <div className={`flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-divider py-2.5 text-sm ${joined ? '' : 'first:border-t'}`}>
       <dt className="w-28 flex-none text-muted-foreground">{k}</dt>
       <dd className="m-0 min-w-0 flex-1 text-pretty wrap-anywhere">{children}</dd>
     </div>
@@ -41,12 +41,14 @@ export function Details({ name, about, onChange }: { name: string; about: string
   const aboutBad = aboutProblem(about)
   return (
     <>
-      <Row k="Called">
-        <span className="flex items-center gap-2">
-          <span className="min-w-0 flex-1">{name === '' ? 'No name yet' : name}</span>
-          <Button variant="ghost" size="sm" aria-expanded={open} aria-label={open ? 'Done editing name' : 'Edit name'} onClick={() => setOpen(o => !o)}>{open ? 'Done' : 'Edit'}</Button>
-        </span>
-      </Row>
+      <dl className="m-0 mt-3.5">
+        <Row k="Called">
+          <span className="flex items-center gap-2">
+            <span className="min-w-0 flex-1">{name === '' ? 'No name yet' : name}</span>
+            <Button variant="ghost" size="sm" aria-expanded={open} aria-label={open ? 'Done editing name' : 'Edit name'} onClick={() => setOpen(o => !o)}>{open ? 'Done' : 'Edit'}</Button>
+          </span>
+        </Row>
+      </dl>
       {open && (
         <div className="grid gap-3.5 border-b border-divider py-3">
           <div>
@@ -132,6 +134,7 @@ export function KeyBody({ name, host, busy, admin, place, onPlace, onSave, onAdm
     <form onSubmit={e => { e.preventDefault(); if (!busy && key !== '' && bad === null && keyBad === null) { const sent = key; setKey(''); onSave(sent) } }}>
       <p className={SUB}>Paste it once. We check it with {name} before saving, and no one can view it after that.</p>
       <SecretField id="connect-key" label="API key" value={key} onChange={setKey} problem={keyBad} />
+      {/* Separate lists with the edit panel between them: a definition list holds only its terms and values. */}
       <dl className="m-0 mt-3.5">
         <Row k="Sent as">
           <span className="flex items-center gap-2">
@@ -139,8 +142,9 @@ export function KeyBody({ name, host, busy, admin, place, onPlace, onSave, onAdm
             {place && onPlace && <Button variant="ghost" size="sm" aria-expanded={editing} aria-label={editing ? 'Done editing where the key goes' : 'Edit where the key goes'} onClick={() => setEditing(e => !e)}>{editing ? 'Done' : 'Edit'}</Button>}
           </span>
         </Row>
-        {editing && place && onPlace && (
-          <div className="grid gap-3.5 border-b border-divider py-3 sm:grid-cols-2">
+      </dl>
+      {editing && place && onPlace && (
+          <div className="grid gap-3.5 py-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="connect-key-header" className="mb-1.5 block text-sm font-strong">Header name</Label>
               <Input id="connect-key-header" className="font-mono text-sm" autoComplete="off" spellCheck={false} value={place.header} onChange={e => onPlace({ ...place, header: e.target.value })} />
@@ -151,8 +155,9 @@ export function KeyBody({ name, host, busy, admin, place, onPlace, onSave, onAdm
             </div>
             {bad && <p role="alert" className="text-sm text-destructive-text sm:col-span-2">{bad}</p>}
           </div>
-        )}
-        <Row k="Only sent to"><span className={MONO}>{host}</span></Row>
+      )}
+      <dl className="m-0">
+        <Row k="Only sent to" joined={!editing}><span className={MONO}>{host}</span></Row>
       </dl>
       <div className="mt-3.5 flex flex-wrap gap-2.5">
         <Button type="submit" size="lg" disabled={busy || key === '' || bad !== null || keyBad !== null}>Check and save key</Button>

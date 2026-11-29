@@ -892,3 +892,53 @@ describe('review round 1', () => {
     await tick()
   })
 })
+
+describe('CI round: the structure axe reads, and the open path\'s first moments', () => {
+  /** A definition list holds only `dt` and `dd`, or `div`s that hold only those (axe: definition-list, dlitem). */
+  const badLists = () => [...host.querySelectorAll('dl')].filter(dl => [...dl.children].some(c => {
+    if (c.tagName === 'DT' || c.tagName === 'DD') return false
+    return !(c.tagName === 'DIV' && [...c.children].length > 0 && [...c.children].every(g => g.tagName === 'DT' || g.tagName === 'DD'))
+  }))
+  test('every definition list stays valid with the name and the key\'s place open', async () => {
+    fake.detect.mockResolvedValue(found({ outcome: 'key', destinations: destinations({ mcp: 'https://mcp.ledgerline.io/mcp' }) }))
+    await show(); await check('https://mcp.ledgerline.io/mcp')
+    expect(host.querySelectorAll('dl').length).toBeGreaterThan(0)
+    expect(badLists()).toHaveLength(0)
+    await press('Edit name'); await press('Edit where the key goes')
+    expect(host.querySelector('#connect-name')).not.toBeNull()
+    expect(host.querySelector('#connect-key-header')).not.toBeNull()
+    expect(badLists(), 'with both edit panels open').toHaveLength(0)
+    await act(async () => root.unmount()); root = createRoot(host)
+    useUi.setState({ connectKey: '' })
+    fake.detect.mockResolvedValue(found({}))
+    await show(); await check()
+    await press('Edit name')
+    expect(badLists(), 'a sign-in with the name open').toHaveLength(0)
+    await act(async () => root.unmount()); root = createRoot(host)
+    fake.detect.mockResolvedValue(found({ outcome: 'not_mcp', reason: 'not_mcp', destinations: destinations({ mcp: 'https://parcelwise.com' }) }))
+    await show(); await check('https://parcelwise.com')
+    await press('Edit name')
+    expect(badLists(), 'the built connector card').toHaveLength(0)
+  })
+
+  test('while an open address is being set up there is no Continue card to click: it shows only if the setup was refused', async () => {
+    let prepared!: (c: ConnectionDetail) => void
+    fake.detect.mockResolvedValue(found({ outcome: 'open', era: 'modern', destinations: destinations() }))
+    fake.prepare.mockReturnValue(new Promise<ConnectionDetail>(r => { prepared = r }))
+    fake.tools.mockResolvedValue(snapshot(TICKETS))
+    await show(); await check()
+    expect(fake.prepare).toHaveBeenCalledTimes(1)
+    expect(button('Continue to the tools'), 'nothing to click while it is set up').toBeUndefined()
+    expect(button('Edit name')).toBeUndefined()
+    await act(async () => prepared(conn({ path: 'none', state: 'needs_review' }))); await flush()
+    expect(step('review').getAttribute('data-state')).toBe('now')
+    // Refused: the card is there to fix the name.
+    await act(async () => root.unmount()); root = createRoot(host)
+    useUi.setState({ connectKey: '' })
+    fake.prepare.mockReset()
+    fake.prepare.mockRejectedValue(new AgentError('invalid', 'x'))
+    await show(); await check()
+    expect(button('Continue to the tools')).toBeDefined()
+    expect(button('Edit name')).toBeDefined()
+  })
+})
