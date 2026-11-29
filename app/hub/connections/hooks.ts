@@ -33,6 +33,7 @@ import { checkConnection, checkGateOp, checkListOp } from './check'
 import { detectConnection } from './detect'
 import type { ConnectionBinding, ConnectionRecord } from './record'
 import { setTrustedMethod, setTrustedOp } from './trust'
+import { READ_CALL, READ_TOOLS, readCallOp, readToolsOp } from './read'
 import { listWriteToolsMethod, WRITE_TOOLS, writeTool, writeToolsOp } from './write'
 import { CREDENTIAL_SET, endKeyAfter, keyCredentialFor, setCredentialMethod, setCredentialOp } from './key'
 import type { ConnectorResult } from './connector'
@@ -163,11 +164,10 @@ export type ObjectOpContext = {
   /** The DNS half of the address check (destinations.ts). */
   resolvePublic: ResolvePublic
   /**
-   * The guarded sender with no binding (send.ts `bound: false`): only a request with no credential, to a public address,
-   * never redirected, with no never-sent header. For a check's request with no credential, which may carry a known server's
-   * setting (a query the exact destination rule takes none of, settings.ts).
+   * The bound sender (send.ts) for the endpoint a call asks: the binding's `mcp` address with a known server's `plain_tools`
+   * query (settings.ts), so a key's check asks the URL a later call does. The rest of the destination rule is `send`'s.
    */
-  anonymous: GuardedSend
+  endpointSend: GuardedSend
   call(req: ConnectionCallRequest): Promise<CallResult>
   /**
    * A built connector's own check with a candidate key (M4-B, N50): the transport's loader, the destination rule and the
@@ -196,6 +196,8 @@ export const objectOps: ObjectOps = {
   checkGate: checkGateOp, // M4-D: a check of a connection with no credential, refused while paused
   [SNAPSHOT_TOOLS]: ctx => snapshotToolsOp(ctx), // M4-H: route 168, refreshed first when stale
   [CONFIRM_TOOLS]: (ctx, req) => confirmToolsOp(ctx, req), // M4-H: route 169
+  [READ_TOOLS]: ctx => readToolsOp(ctx), // M4-T (read.ts): the ReadGateway's list, from the stored snapshot
+  [READ_CALL]: (ctx, req) => readCallOp(ctx, req), // M4-T (read.ts): one read by our name, through callFresh
   [WRITE_TOOLS]: ctx => writeToolsOp(ctx), // M4-W1: confirmed write tools from the stored snapshot
   [SIGNIN_START]: startSignIn, // M4-O1a: route 165's object half
   [CREDENTIAL_SET]: setCredentialOp, // M4-B: route 166's object half

@@ -217,18 +217,15 @@ async function setKey(ctx: ObjectOpContext, r0: ConnectionRecord, kind: Connecti
     if (candidate === null) return err('invalid_args', 'key')
     const endpoint = endpointWithSettings(d.mcp, b.settings)
     if (endpoint === null) return refuse('settings_invalid')
-    // Every hop stops once the record moves. The key goes through the connection's sender, whose destination rule is exact (the
-    // key class to `mcp` only). The list with no key may carry a setting's query, which that rule takes none of, so it goes
-    // through the sender with no binding: it sends no credential, only to a public address, and never follows a redirect.
-    const stopped = (req: Parameters<GuardedSend>[0]) => () => still() && (req.lastCheck?.() ?? true)
-    const send: GuardedSend = req => ctx.send({ ...req, lastCheck: stopped(req) })
-    const anonymous: GuardedSend = req => ctx.anonymous({ ...req, lastCheck: stopped(req) })
+    // Every hop stops once the record moves. Both lists ask the endpoint a call asks (the address with a known server's
+    // `plain_tools` query, #790) through the connection's bound sender: exact, the key class to that one `mcp` address only.
+    const send: GuardedSend = req => ctx.endpointSend({ ...req, lastCheck: () => still() && (req.lastCheck?.() ?? true) })
     const withKey = async (): Promise<Listing> => {
-      const out = await sdkListTools({ upstream: mcpUpstream(send, 'key', still), now: ctx.now, eras: new EraCache() }, { endpoint: d.mcp, generation: r0.generation, credential: candidate })
+      const out = await sdkListTools({ upstream: mcpUpstream(send, 'key', still), now: ctx.now, eras: new EraCache() }, { endpoint, generation: r0.generation, credential: candidate })
       return still() ? listingOfSdk(out) : staleListing
     }
     const withoutKey = async (): Promise<Listing> => {
-      const out = await anonymousListing(anonymous, endpoint, { now: ctx.now })
+      const out = await anonymousListing(send, endpoint, { now: ctx.now })
       return still() ? out : staleListing
     }
     checked = await runCheck({ path: 'key', withCredential: withKey, withoutCredential: withoutKey })

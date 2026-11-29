@@ -363,8 +363,12 @@ export function shouldRefresh(r: ConnectionRecord, nowMs: number): boolean {
 export const shouldRefreshForRead = (r: ConnectionRecord, nowMs: number): boolean =>
   shouldRefresh(r, nowMs) && (r.list === null || !r.list.complete || nowMs >= r.list.fetchedAtMs + LIST_TTL.readFloorMs)
 
-/** The list a call started on (#788): one a refresh made for it stored, or one fresh when it began, by its fetch time. */
-export type Refreshed = { fetchedAtMs: number }
+/**
+ * The list a call started on (#788): one a refresh made for it stored, or one usable when it began, by its fetch time.
+ * `untilMs` (M4-T, #791): how long it lets this call out, fixed when the call started (from that list's own freshness,
+ * never from a newer list's `ttlMs`). Absent on a token made before it existed: the stored list's `ttlMs` then.
+ */
+export type Refreshed = { fetchedAtMs: number; untilMs?: number }
 
 /**
  * Whether a call may use the stored list: fresh, or the list the call started on (one a refresh made for it stored, or
@@ -375,9 +379,13 @@ export function freshForCall(r: Pick<ConnectionRecord, 'list' | 'lastError'>, re
   if (isFresh(r, nowMs)) return true
   if (!refreshed || r.list === null || !r.list.complete || r.lastError !== null) return false
   // The stored list is the one the call started on or a newer one (#788: another call's refresh may store one while
-  // this call is in flight); the hash checks run against it. Until `callGraceMs` past the token's list's freshness.
-  return r.list.fetchedAtMs >= refreshed.fetchedAtMs && nowMs < refreshed.fetchedAtMs + r.list.ttlMs + LIST_TTL.callGraceMs
+  // this call is in flight); the hash checks run against it. Until the deadline the call started with (#791).
+  const until = refreshed.untilMs ?? refreshed.fetchedAtMs + r.list.ttlMs + LIST_TTL.callGraceMs
+  return r.list.fetchedAtMs >= refreshed.fetchedAtMs && nowMs < until
 }
+
+/** A call's token for the list it starts on, its deadline fixed now from that list's own freshness (#791). */
+const tokenOf = (list: ConnectionListFreshness): Refreshed => ({ fetchedAtMs: list.fetchedAtMs, untilMs: list.fetchedAtMs + list.ttlMs + LIST_TTL.callGraceMs })
 
 type RefreshCtx = Pick<ObjectOpContext, 'read' | 'call' | 'now' | 'commit'>
 
@@ -403,7 +411,8 @@ async function refreshNow(ctx: RefreshCtx): Promise<Refresh> {
   const res = await ctx.call({ kind: 'list' })
   if (res.ok) return { record: ctx.read(), stored: true }
   if (res.sent === 'no' && STOPPED_FAILURES.has(res.error.code) && (start.lastError === null || ctx.read()?.lastError?.atMs === start.lastError.atMs)) {
-    ctx.commit({ generation: start.generation, policyRev: start.policyRev, state: start.state }, x => (x.lastError?.atMs === start.lastError?.atMs ? listFailed(x, res.error.code, ctx.now()) : x))
+    // Only on the list it started from (#791): a newer list another call stored meanwhile isn't this failure's.
+    ctx.commit({ generation: start.generation, policyRev: start.policyRev, state: start.state }, x => (x.lastError?.atMs === start.lastError?.atMs && (x.list?.fetchedAtMs ?? null) === (start.list?.fetchedAtMs ?? null) ? listFailed(x, res.error.code, ctx.now()) : x))
   }
   return { record: ctx.read(), stored: false }
 }
@@ -425,10 +434,10 @@ export async function callFresh(ctx: RefreshCtx, req: Exclude<ConnectionCallRequ
   const before = ctx.read()
   if (!before) return ctx.call(req)
   // Fresh when it begins: the call keeps that list (or a newer one) through its own awaits.
-  if (isFresh(before, ctx.now())) return ctx.call({ ...req, refreshed: { fetchedAtMs: before.list!.fetchedAtMs } })
+  if (isFresh(before, ctx.now())) return ctx.call({ ...req, refreshed: tokenOf(before.list!) })
   const r = await refreshIfStale(ctx)
   const list = r.record?.list
-  return ctx.call(r.stored && list ? { ...req, refreshed: { fetchedAtMs: list.fetchedAtMs } } : req)
+  return ctx.call(r.stored && list ? { ...req, refreshed: tokenOf(list) } : req)
 }
 
 /** Route 168's answer: the stored snapshot, exactly the text the model reads. */

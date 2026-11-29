@@ -72,6 +72,7 @@ import { changeCode, connectionCall as runConnectionCall, stopCode, type CallHos
 import { connectionHooks as defaultConnectionHooks, objectOps as defaultObjectOps, type ConnectionHooks, type ObjectOps } from '../connections/hooks'
 import { indexAdd, indexList, indexRemove, type IndexAdd, type IndexEntry } from '../connections/index'
 import type { ResolvePublic } from '../connections/destinations'
+import { endpointWithSettings } from '../connections/settings'
 import { guardedSender } from '../connections/send'
 import { completeSignIn, failSignIn, signInItemOf, type ReturnConfig } from '../oauth/flow'
 import { ConnectReturnSchema } from '../index/schemas'
@@ -1918,8 +1919,20 @@ export class SignInCore {
       // The record's destinations as they are at each send (a rebind between two sends narrows the next one).
       send: guardedSender({ destinations: () => this.#connection(accountId)?.binding.destinations ?? null, upstream: host.upstream, resolvePublic: host.resolvePublic, bound: true }),
       resolvePublic: host.resolvePublic,
-      // Stage 1 M4-B: the sender with no binding, for a request with no credential (a key's check, with a setting's query).
-      anonymous: guardedSender({ destinations: () => null, upstream: host.upstream, resolvePublic: host.resolvePublic, bound: false }),
+      // Stage 1 M4-B: a bound sender whose one `mcp` address is the endpoint a call asks, with a known server's `plain_tools`
+      // query (settings.ts, call.ts: the check, a list and a call ask the same URL, #790). Every other rule is the bound one's.
+      endpointSend: guardedSender({
+        destinations: () => {
+          const r = this.#connection(accountId)
+          const d = r?.binding.destinations
+          if (!r || !d) return null
+          const mcp = endpointWithSettings(d.mcp, r.binding.settings)
+          return mcp === null ? null : { ...d, mcp }
+        },
+        upstream: host.upstream,
+        resolvePublic: host.resolvePublic,
+        bound: true,
+      }),
       call: req2 => runConnectionCall(host, req2),
       // Stage 1 M4-B: a built connector's own check with a candidate key, over this deployment's loader (never a caller's).
       connectorCheck: async (key, lastCheck) => {

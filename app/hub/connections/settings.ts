@@ -1,12 +1,12 @@
 // What a known server's settings do on the wire (Stage 1 M4-D, N39; connect plan 6.8). Today one setting reaches a
 // request: `plain_tools`, for a server with its own code mode (PostHog is asked for `mode=tools`, Cloudflare's for
 // `codemode=false`). Its value is the one query parameter that server wants, as `name=value`, added to the MCP endpoint of
-// a request the hub sends with no credential: detect's probes and the check's request with no credential.
+// every request the hub sends there: detect's probes, the check's request with no credential and connectionCall's.
 //
 // The destination rule (destinations.ts) is exact and takes no query, so a request that carries this one can't go through
 // a bound sender (send.ts `guardedSender` with a binding): it goes through the sender with no binding, which sends only a
-// request with no credential to a public address (the check, `deps.send`). A credentialed list or call is not changed by
-// a setting yet: that needs a rule in destinations.ts and call.ts (M4-R1's files), which the PR names.
+// request with no credential to a public address (the check, `deps.send`). A credentialed list or call (connectionCall)
+// asks the same URL (M4-T, #790): call.ts makes the endpoint with this query the one `mcp` address the call may reach.
 
 /** The one setting a request carries today. */
 export const PLAIN_TOOLS = 'plain_tools'

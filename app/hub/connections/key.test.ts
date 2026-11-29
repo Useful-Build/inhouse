@@ -281,20 +281,26 @@ describe('a replacement is saved only after its own check', () => {
     }
   })
 
-  it('a connection with a `plain_tools` setting takes a key: the list with no key carries the setting\'s query, the key goes only to the exact endpoint', async () => {
+  it('a connection with a `plain_tools` setting takes a key: both lists ask the endpoint with the setting\'s query (the URL a call asks, #790), and the key goes only there', async () => {
     const x = world()
+    const QUERY_URL = `${MCP}?mode=tools`
     const id = await prepKey(x, { slug: 'plain', binding: keyBinding(MCP, { header: 'X-Api-Key', prefix: '' }, {}, { plain_tools: 'mode=tools' }) })
     expect(await setKey(x, HELPDESK_KEY, { id })).toEqual({ ok: true, value: { state: 'needs_review' } })
     expect(raw(x, id)).toMatchObject({ state: 'needs_review', generation: 2 })
     const anonymous = x.seen.filter(s => s.headers['x-api-key'] === undefined)
-    expect(anonymous.length).toBeGreaterThan(0)
-    expect(anonymous.every(s => s.url === `${MCP}?mode=tools`)).toBe(true)
     const keyed = x.seen.filter(s => s.headers['x-api-key'] !== undefined)
+    expect(anonymous.length).toBeGreaterThan(0)
     expect(keyed.length).toBeGreaterThan(0)
-    expect(keyed.every(s => s.url === MCP)).toBe(true)
-    // The control the unbound sender must keep: a credential is never sent to the query URL, and a wrong key is still refused.
+    expect(x.seen.every(s => s.url === QUERY_URL)).toBe(true)
+    // The control: a wrong key is still refused, and goes nowhere but that one address.
     expect(refusedWith(await setKey(x, WRONG, { id }))).toBe('credential_rejected')
-    expect(whereSeen(x.seen, WRONG)).toEqual([`header:x-api-key@${MCP}`])
+    expect(whereSeen(x.seen, WRONG)).toEqual([`header:x-api-key@${QUERY_URL}`])
+    // A call on it asks the same URL (T's rule), with the key.
+    expect((await tools(x, id)).ok).toBe(true)
+    expect(await confirm(x, { tickets_search: 'read' }, id)).toMatchObject({ ok: true })
+    const before = x.seen.length
+    expect(await read(x, 'tickets_search', { query: 'order' }, id)).toMatchObject({ ok: true })
+    expect(x.seen.slice(before).every(s => s.url === QUERY_URL && s.headers['x-api-key'] === HELPDESK_KEY)).toBe(true)
   })
 
   it('two replacements at once: one is saved, the other is `connect_stale`, and the record is whole', async () => {
