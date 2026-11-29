@@ -287,6 +287,17 @@ describe('resolved as the model\'s own call would be (failure 6)', () => {
     expect(await rows()).toHaveLength(5)
   })
 
+  it('re-check: equal proposals count toward the 500 records; each copy reads "Same as proposal 1."', async () => {
+    const one = { tool: 'shopify_order_tag_add', args: { orderIds: Array.from({ length: 100 }, (_, n) => order(n)), tags: ['vip'] } }
+    const s = setup([{ data: 1, proposals: Array.from({ length: 6 }, () => one) }])
+    const out = await s.run()
+    const got = out.proposals!.proposals
+    expect(got.every(p => p.status === 'refused')).toBe(true)
+    expect(got[0]!.message).toBe(SCRIPT_WORDS.tooManyRecords)
+    expect(got.slice(1).every(p => p.message === `Same as proposal 1. ${SCRIPT_WORDS.tooManyRecords}`)).toBe(true)
+    expect(await rows()).toEqual([])
+  })
+
   it('more than 500 records in all: none goes in', async () => {
     const big = (k: number) => ({ tool: 'shopify_order_tag_add', args: { orderIds: Array.from({ length: 100 }, (_, n) => order(k * 100 + n)), tags: ['vip'] } })
     const s = setup([{ data: 1, proposals: [0, 1, 2, 3, 4, 5].map(big) }])

@@ -190,6 +190,10 @@ function connectionTool(deps: ReadyGatewayDeps, server: string, tool: string): s
  * reaches code mode, and a compiled name never falls through to a connection).
  */
 export function scriptTools(deps: ReadyGatewayDeps, scope: CallerScope, proposals?: ProposalList): ScriptTools {
+  // #816 re-check: the connection writes this script has already proposed. Only such a name is refused unlooked-up once
+  // the list is full; any other name may be a read, so it is looked up (the dispatch cap and refusals counted as calls
+  // bound those lookups, api.ts).
+  const seenWrites = new Set<string>()
   return {
     // Stage 1 M4-K3 (N48): only with a list. Null for anything that isn't a write a script may propose (the call then runs
     // as a read, counted). A connection's name asks its one object (its stored snapshot, never upstream).
@@ -201,12 +205,13 @@ export function scriptTools(deps: ReadyGatewayDeps, scope: CallerScope, proposal
         }
         const name = connectionTool(deps, server, tool)
         if (name === null || !deps.connections?.writeTool) return null
-        // #816 round 1: past the cap nothing is taken, so nothing is looked up either.
-        if (proposals.full) return ProposalList.fullAnswer()
+        // #816: past the cap a write already seen isn't looked up again (a name not seen may be a read: looked up).
+        if (proposals.full && seenWrites.has(name)) return ProposalList.fullAnswer()
         const w = await deps.connections.writeTool(name)
         if (w === null) return null
         // N49: an untrusted connection isn't in `tools`, for a write as for a read.
         if (!w.trusted) return { ok: false, error: hubError('unknown_tool'), bytes: 0 }
+        seenWrites.add(name)
         return proposals.add(w.hubName, args)
       },
     } : {}),

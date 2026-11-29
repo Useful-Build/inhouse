@@ -317,7 +317,32 @@ describe('a proposing script\'s backend calls are bounded (#816 round 1)', () =>
     expect(out.filter(o => o.status === 'rejected' && String((o.reason as Error).message) === DISPATCH_MESSAGE).length).toBe(500 - MAX_PROPOSING_DISPATCHES)
   })
 
-  it('calls past the 50th proposal to a trusted write: no lookup once the list is full (the control: 50 proposed)', async () => {
+  it('re-check: 50 proposals, then 10 connected-tool reads: every read runs and the 50 proposals stand', async () => {
+    const url = `${MODERN}/open/mcp`
+    await connect('opn', url, { reads: ['notes_search'], writes: ['notes_write'], trusted: true })
+    const r = await codeRun(async api => {
+      for (let n = 0; n < SCRIPT_PROPOSALS_MAX.proposals; n += 1) await api.call('shopify', 'order_tag_add', tag(n))
+      const reads = []
+      for (let q = 0; q < MAX_CALLS; q += 1) reads.push(await api.call('opn', 'notes_search', { query: `q${q}` }))
+      return reads.length
+    }, { propose: true })
+    expect(r.ok && r.value.data).toMatchObject({ result: MAX_CALLS })
+    expect(r.ok && r.value.proposals).toHaveLength(SCRIPT_PROPOSALS_MAX.proposals)
+    expect(toolCalls(url).filter(e => e.tool === 'notes_search')).toHaveLength(MAX_CALLS)
+  })
+
+  it('re-check: 50 distinct trusted writes and 10 reads through api.call all settle fulfilled', async () => {
+    await connect('opn', `${MODERN}/open/mcp`, { reads: ['notes_search'], writes: ['notes_write'], trusted: true })
+    const { api, list } = counted()
+    const out = await settle([
+      ...Array.from({ length: SCRIPT_PROPOSALS_MAX.proposals }, (_, i) => api.call('opn', 'notes_write', { folder: 'ops', text: `w${i}` })),
+      ...Array.from({ length: MAX_CALLS }, (_, q) => api.call('opn', 'notes_search', { query: `q${q}` })),
+    ])
+    expect(out.map(o => o.status)).toEqual(Array.from({ length: SCRIPT_PROPOSALS_MAX.proposals + MAX_CALLS }, () => 'fulfilled'))
+    expect(list.proposals).toHaveLength(SCRIPT_PROPOSALS_MAX.proposals)
+  })
+
+  it('calls past the 50th proposal to a trusted write: no lookup for a write already seen (the control: 50 proposed)', async () => {
     await connect('opw', `${MODERN}/open/mcp`, { writes: ['notes_write'], trusted: true })
     const { api, lookups, list } = counted()
     const out = await settle(Array.from({ length: 60 }, (_, i) => api.call('opw', 'notes_write', { text: `n${i}` })))
@@ -341,6 +366,9 @@ describe('a proposing script\'s backend calls are bounded (#816 round 1)', () =>
     const deps = w2.deps()
     const broken = { ...deps, object: () => ({ connectionOp: async () => { throw new Error('Network connection lost: raw transport text') } }) } as unknown as typeof deps
     expect(await connectionReads(broken).writeTool!('opw_notes_write')).toBeNull()
+    // #816 re-check: a throw before any promise exists (the object's stub itself) is caught as well.
+    const throwing = { ...deps, object: () => { throw new Error('raw transport text') } } as unknown as typeof deps
+    expect(await connectionReads(throwing).writeTool!('opw_notes_write')).toBeNull()
   })
 })
 
