@@ -18,7 +18,7 @@ import { rememberTrigger } from '../ui/dialogs'
 import { PRODUCT_STAGE, activeMode, problemById } from './derive'
 import type { Ctx } from './derive'
 
-export type Page = 'today' | 'library' | 'chats' | 'approvals' | 'routines' | 'activity' | 'apps' | 'app' | 'skills' | 'skill' | 'usage' | 'settings'
+export type Page = 'today' | 'library' | 'chats' | 'approvals' | 'routines' | 'activity' | 'apps' | 'app' | 'connect' | 'skills' | 'skill' | 'usage' | 'settings'
 export type Pop = null | 'notif' | 'me' | 'team' | 'help'
 export type RequestType = 'tool' | 'job' | 'change' | 'bug' | 'feedback'
 export type Ambient = 'When Inhouse agent works' | 'Always' | 'Off'
@@ -122,6 +122,8 @@ export interface UiState {
   // navigation
   page: Page
   appKey: string
+  /** Stage 1 M4-U1: the connection the connect page (`connect`) opens, by its slug; empty for a new one (the address step). */
+  connectKey: string
   /** The open skill's page (`skill`): the skill's slug, from `skillSlugs`. */
   skillKey: string
   setTab: string
@@ -628,7 +630,7 @@ function clearSession() {
 // ---------- end phase 1 memory ----------
 
 const initialUi = (): Omit<UiState, 'stage' | 'scenario' | 'ambient' | 'animateMark' | 'viewAs' | 'palette' | 'sideCollapsed'> => ({
-  demoOpen: false, page: 'today', appKey: 'shopify', skillKey: '', setTab: 'you-general', openId: null, queue: [], pop: null,
+  demoOpen: false, page: 'today', appKey: 'shopify', connectKey: '', skillKey: '', setTab: 'you-general', openId: null, queue: [], pop: null,
   team: { type: 'tool', title: '', text: '', shot: true }, teamWithdrawn: [], traceId: null, toasts: [], phone: false, sideOpen: false,
   editing: null, todayDraft: '', chatDraft: '', atts: [], modelSel: null, toolOff: {},
   chatId: null, chatList: false, fresh: false, extras: [], hidden: {}, stash: {}, started: [], replyTo: null,

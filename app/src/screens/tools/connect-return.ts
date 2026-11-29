@@ -14,6 +14,8 @@ const MESSAGE: Record<string, string> = {
 }
 const FALLBACK = "We couldn't connect the tool. Try again."
 const CONNECTED = 'The tool is connected.'
+// A tool connected by address (M4-U1) is signed in at this point, not yet connected: the team reviews its tools next.
+const SIGNED_IN = 'Signed in. Review the tools next.'
 
 export interface ConnectReturn {
   /** The tool the return names, for the hash route (`#/tools/<key>`); null for `/tools`. */
@@ -30,7 +32,7 @@ export function parseConnectReturn(pathname: string, search: string): ConnectRet
   if (!m) return null
   const q = new URLSearchParams(search)
   const key = m[1] ?? null
-  if (q.get('connected') === '1') return key === null ? null : { key, text: CONNECTED, ok: true }
+  if (q.get('connected') === '1') return key === null ? null : { key, text: key === 'mcp' ? SIGNED_IN : CONNECTED, ok: true }
   const code = q.get(CONNECT_ERROR_PARAM)
   if (code === null) return null
   return { key, text: Object.hasOwn(MESSAGE, code) ? MESSAGE[code]! : FALLBACK, ok: false }

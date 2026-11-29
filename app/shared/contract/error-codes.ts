@@ -49,3 +49,8 @@ export const FILE_REFUSAL = {
 export const RATE_LIMITED = 'rate_limited' satisfies AgentErrorCode
 /** The query parameter W1's sign-in callback puts a failure's code in (`/tools/slack?connect_error=<code>`), kept here so no snake_case string is in src/ (check-icons). */
 export const CONNECT_ERROR_PARAM = 'connect_error'
+/**
+ * Stage 1 M4-U1: the refusals the connect screens tell apart (route 160 to 169): connecting by address is switched off in this build,
+ * and a route landed before the package that fills it. Apart from REASON for the reason NOTIFY_REASON gives above (the entry never reads them).
+ */
+export const CONNECT_REFUSAL = { off: 'connections_off', notBuilt: 'not_built' } as const satisfies Record<string, ErrorReason>

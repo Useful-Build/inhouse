@@ -1,0 +1,76 @@
+// What the connect screens say when something is refused (Stage 1 M4-U1, N38). Every refusal is one sentence of ours: a reason from
+// the fixed list (shared/connect-reasons.ts) or the refusal's code, never text from the server or the tool, an address or a key.
+// Plain words, no dashes, no exclamation marks.
+import { REASON_NO_CLIENT, connectReasonText, isConnectReasonCode } from '../../../../shared/connect-reasons'
+import type { ConnectReasonCode } from '../../../../shared/connect-reasons'
+import { CONNECT_REFUSAL, NOT_FOUND } from '../../../../shared/contract/error-codes'
+import { AgentError } from '../../../agent/types'
+
+/** Where in the flow a call was made: the same code reads differently at each. */
+export type Where = 'detect' | 'prepare' | 'signin' | 'credential' | 'confirm' | 'load' | 'tools' | 'connector'
+
+/** A refusal as the screen shows it: the title, one sentence, what to do, and the short reason name for the team (the fixed code only). */
+export interface Notice { title: string; text: string; advice: string | null; reason: ConnectReasonCode | null }
+
+const CHECK_ADDRESS = "Check the address against the tool's docs, or ask its team for their MCP details."
+const LATER = 'Try again in a moment.'
+
+const ADVICE: Partial<Record<ConnectReasonCode, string | null>> = {
+  address_not_https: CHECK_ADDRESS, address_not_public: CHECK_ADDRESS, address_unresolved: CHECK_ADDRESS, firewall_page: CHECK_ADDRESS, redirected: CHECK_ADDRESS,
+  not_mcp: CHECK_ADDRESS, metadata_address_refused: CHECK_ADDRESS, metadata_unreadable: CHECK_ADDRESS, metadata_mismatch: CHECK_ADDRESS, list_unreadable: CHECK_ADDRESS,
+  version_unsupported: CHECK_ADDRESS, server_refused: CHECK_ADDRESS, destination_refused: CHECK_ADDRESS,
+  timed_out: LATER, unreachable: LATER, answer_too_large: LATER, rate_limited: LATER, anonymous_unproven: LATER,
+  credential_rejected: 'Check you copied all of it, then try again.',
+  open_without_credential: 'Ask its team to protect it, then try again.',
+  no_client: "Register an app on the tool's login server, then paste its ID and secret here.",
+  signin_refused: 'Try signing in again.',
+  signin_changed: 'Start again from the address.',
+  issuer_mismatch: 'Start again from the address.',
+  settings_invalid: null,
+}
+
+const TITLE: Record<Where, string> = {
+  detect: "We couldn't check that address", prepare: "We couldn't set it up", signin: "We couldn't start the sign-in", credential: "We couldn't save that",
+  confirm: "We couldn't confirm the tools", tools: "We couldn't read the tools", load: "We couldn't open this connection", connector: "We couldn't start the connector",
+}
+
+/** One fixed sentence for the codes that carry no reason. */
+function byCode(e: AgentError, at: Where): string {
+  switch (e.code) {
+    case 'forbidden': return 'Only the Inhouse team can connect tools.'
+    case NOT_FOUND: return "We can't find that connection. It may have been removed."
+    case 'conflict': return at === 'confirm' ? "The tool's list changed while you were reviewing it. It's been read again." : 'Someone changed this first. Read it again and try once more.'
+    case 'invalid': return at === 'prepare' || at === 'connector'
+      ? "We couldn't set that up. Check the name and the address, then try again."
+      : "That isn't allowed. Check it and try again."
+    default: return e.message // offline, unavailable, rate limited, signed out, unknown: the client's own fixed words
+  }
+}
+
+/** The notice for a refusal of `at`. Anything that isn't an `AgentError` reads as a plain failure; nothing it carries is shown. */
+export function noticeOf(error: unknown, at: Where): Notice {
+  const title = TITLE[at]
+  if (!(error instanceof AgentError)) return { title, text: 'Something went wrong. Try again.', advice: null, reason: null }
+  const reason = error.reason
+  if (reason !== undefined && isConnectReasonCode(reason)) return { title, text: connectReasonText(reason) ?? '', advice: ADVICE[reason] ?? null, reason }
+  if (reason === CONNECT_REFUSAL.off) return { title, text: "Connecting a tool by address isn't switched on yet.", advice: null, reason: null }
+  if (reason === CONNECT_REFUSAL.notBuilt) {
+    const text = at === 'signin' ? "Signing in from here isn't ready yet." : at === 'connector' ? "Built connectors aren't ready yet." : "That part isn't ready yet."
+    return { title, text, advice: null, reason: null }
+  }
+  return { title, text: byCode(error, at), advice: null, reason: null }
+}
+
+/** The notice for a refusal that came as an answer, not an error (detect's `blocked`): its reason from the fixed list, or a plain line when it names none. */
+export function noticeOfReason(reason: string | null, at: Where): Notice {
+  if (reason !== null && isConnectReasonCode(reason)) return { title: TITLE[at], text: connectReasonText(reason) ?? '', advice: ADVICE[reason] ?? null, reason }
+  return { title: TITLE[at], text: "We couldn't reach the tool.", advice: LATER, reason: null }
+}
+
+/** The lines "Copy details" puts on the clipboard: the title, the sentence, the short reason name, the host and the time. Never an address's path, a key or a login. */
+export function detailsText(n: Notice, host: string | null, when: string): string {
+  return [n.title, n.text, ...(n.reason ? [`Reason: ${n.reason}`] : []), ...(host ? [`Host: ${host}`] : []), `When: ${when}`].join('\n')
+}
+
+/** The login server takes no Inhouse app by itself: the screen asks for a registered app's ID and secret instead. */
+export const needsClient = (error: unknown): boolean => error instanceof AgentError && error.reason === REASON_NO_CLIENT

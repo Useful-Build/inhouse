@@ -1,5 +1,6 @@
 // Values every resource shares: the stages, the demo scenarios, a model's effort and the error codes.
 import { z } from 'zod'
+import { CONNECT_REASON_CODES } from '../connect-reasons.ts'
 import { RESOURCE_KEYS } from './keys.ts'
 
 export const StageSchema = z.enum(['Watch', 'Act', 'Run'])
@@ -51,6 +52,8 @@ export const ErrorReasonSchema = z.enum([
   // Stage 1 M4 (N51, section 1): connecting a tool by address is off in this build (route 161, 403); a route M4 landed
   // before the package that fills it (503).
   'connections_off', 'not_built',
+  // Stage 1 M4-D (N38) with M4-U1: why detect, the check or a credential refused, one of the fixed plain reasons (400 `invalid`).
+  ...CONNECT_REASON_CODES,
 ])
 export type ErrorReason = z.infer<typeof ErrorReasonSchema>
 
@@ -58,7 +61,8 @@ export type ErrorReason = z.infer<typeof ErrorReasonSchema>
 export const ErrorBodySchema = z.object({
   error: z.object({
     code: AgentErrorCodeSchema,
-    reason: ErrorReasonSchema.optional(),
+    // A reason this build doesn't know (a newer server's) is dropped, and the error keeps its code.
+    reason: ErrorReasonSchema.optional().catch(undefined),
     current: z.record(z.string(), z.unknown()).nullable().optional(),
   }),
 })

@@ -35,6 +35,12 @@ export const CONNECT_REASON_TEXT = {
 
 export type ConnectReasonCode = keyof typeof CONNECT_REASON_TEXT
 
+/** The reason a login server gives when it takes no Inhouse app by itself (the screen then asks for a registered app's ID and secret). */
+export const REASON_NO_CLIENT = 'no_client' as const satisfies ConnectReasonCode
+
+/** The codes, in the list's order: the error body's `reason` accepts each (shared/contract/common.ts), so a browser reads a refusal's reason. */
+export const CONNECT_REASON_CODES = Object.keys(CONNECT_REASON_TEXT) as [ConnectReasonCode, ...ConnectReasonCode[]]
+
 // Both directions: a code added to one list and not the other fails the type check.
 type SameCodes = [ConnectReason] extends [ConnectReasonCode] ? ([ConnectReasonCode] extends [ConnectReason] ? true : never) : never
 export const CONNECT_REASONS_MATCH: SameCodes = true
