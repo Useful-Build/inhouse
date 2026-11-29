@@ -190,13 +190,16 @@ const canary = value => ({ files }) => files.filter(f => textOf(f).includes(valu
 
 /**
  * 2. Forbidden modules in the metafile's inputs: an input counts when it resolves, from app/ or app/hub/, into a
- * `testing/` folder anywhere under app/hub/, under app/test/upstreams/, or to a test module (a node_modules/
- * path is a dependency's own business: a package's testing/ folder isn't ours).
+ * `testing/` folder anywhere under app/hub/, under app/test/upstreams/, under app/connector-kit/ (Stage 1 M4-P2: the kit's
+ * worked example is the test build's alone, a real connector's entry lives in hub/connections/), or to a test module (a
+ * node_modules/ path is a dependency's own business: a package's testing/ folder isn't ours).
  */
 const UPSTREAMS = join(root, 'test/upstreams')
+const CONNECTOR_KIT = join(root, 'connector-kit')
 const TEST_MODULE = /\.test\.[cm]?[jt]sx?$/
 const forbidden = p =>
   under(p, UPSTREAMS) ||
+  under(p, CONNECTOR_KIT) ||
   (!p.split(sep).includes('node_modules') &&
     ((under(p, hubDir) && relative(hubDir, p).split(sep).includes('testing')) || TEST_MODULE.test(p)))
 /**

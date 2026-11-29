@@ -32,7 +32,8 @@ import type { ConnectionBindingInput } from '../index/contract'
 import type { ConnectionCallRequest } from '../connections/call'
 import { dohResolver, type ResolvePublic } from '../connections/destinations'
 import { connectionHooks, objectOps } from '../connections/hooks'
-import { builtConnector, connectorCall } from '../connections/connector'
+import { BUILT_CONNECTORS, builtConnector, connectorCall } from '../connections/connector'
+import type { BuiltConnector } from '../connections/connector-gate'
 import { INDEX_OBJECT } from '../connections/index'
 import { addressVerdict } from '../../server/egress/ip'
 
@@ -208,11 +209,20 @@ const TEST_SHOP_KEY = 'test-shop'
 
 export class SignIn extends DurableObject<Env> {
   readonly #core: SignInCore
+  /** The test build's extra built connectors (hub/testing/connectors.ts), loaded before any call; always empty in a deployable build. */
+  #testConnectors: readonly BuiltConnector[] = []
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
     const storage = ctx.storage
     const hubEnv: HubEnv = env
+    // The guard is written out in full here too (esbuild drops the branch and its import from the deployable bundle).
+    if (__INHOUSE_HUB_TEST__ && hubEnv.INHOUSE_TEST_BUILD === '1') {
+      ctx.blockConcurrencyWhile(async () => {
+        const { TEST_CONNECTORS } = await import('../testing/connectors')
+        this.#testConnectors = TEST_CONNECTORS
+      })
+    }
     const store: SyncStore = {
       get: key => storage.kv.get(key),
       put: (key, value) => storage.kv.put(key, value),
@@ -251,7 +261,7 @@ export class SignIn extends DurableObject<Env> {
       objectOps,
       resolvePublic: resolverFor(hubEnv),
       // Stage 1 M4-B (N50): the built connectors, run in Dynamic Workers over the hub's own loader.
-      connectors: { find: id => builtConnector(id), call: (host, req) => connectorCall({ ...host, loader: env.LOADER }, req) },
+      connectors: { find: id => builtConnector(id, [...BUILT_CONNECTORS, ...this.#testConnectors]), call: (host, req) => connectorCall({ ...host, loader: env.LOADER }, req) },
       // Stage 1 M4-O1a (N40): the two return addresses a connection's sign-in may use, from hub config only.
       connectReturn: () => ({ inhouse: (env as HubEnv & { CONNECT_REDIRECT_URI?: unknown }).CONNECT_REDIRECT_URI, brand: (env as HubEnv & { CONNECT_REDIRECT_URI_BRAND?: unknown }).CONNECT_REDIRECT_URI_BRAND }),
     })
