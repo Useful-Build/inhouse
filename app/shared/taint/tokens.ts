@@ -115,6 +115,7 @@ class Sink {
   readonly seenArgs = new Set<string>()
   readonly seenUrls = new Set<string>()
   readonly seenTexts = new Set<string>()
+  readonly seenForms = new Set<string>()
   readonly max: number
   readonly maxScanBytes: number
   scanBytes = 0
@@ -187,10 +188,10 @@ function spansOf(run: string, emit: (span: string) => void): void {
  */
 function scanText(text: string, sink: Sink, opts: { emailsOnly?: boolean; variants?: boolean } = {}): void {
   if (!text) return
+  sink.charge(text.length)
   const key = `${opts.emailsOnly ? 1 : 0}${opts.variants ? 1 : 0}\0${text}`
   if (sink.seenTexts.has(key)) return
   sink.seenTexts.add(key)
-  sink.charge(text.length)
   scanEmails(text, (local, labels) => {
     sink.add(`${local}@${labels.join('.')}`)
     if (!opts.variants) return
@@ -396,9 +397,13 @@ function decodedRuns(text: string, withBase64Url = false): Set<string> {
 }
 
 const EMBEDDED_URL_RE = /https?:\/\/[^\s"'<>\\)\]]+/gi
+const DELIMITED_URL_RE = /https?:\/\/[^\s"'<>|]+/gi
 const WHITESPACE_URL_RE = /https?:\/\/\S+/gi
+const TRAILING_WRAPPER_CHAR_RE = /[.,;:!?`*_~}\])"'<>|^”’]$/
 const OUTER_WRAPPER_RE = /[.,;:!?`*_~|^”’<>]+$/
 const TRAILING_WRAPPER_RE = /[.,;:!?`*_~}\])"'<>|^”’]+$/
+/** Trailing wrapper characters are peeled one step at a time up to this cap so JSON closing braces survive outer parens. */
+const MAX_TRAILING_PEEL = 6
 
 function tryWalkJson(text: string, sink: Sink, nest: number): boolean {
   if (nest >= MAX_NESTED_JSON) return false
@@ -458,6 +463,9 @@ function extractUrlTokensInto(url: URL, sink: Sink, nest = 0): void {
     }
     for (const form of forms) {
       scanText(form, sink, { variants: true })
+      const formKey = `${nest}:0\0${form}`
+      if (sink.seenForms.has(formKey)) continue
+      sink.seenForms.add(formKey)
       tryWalkJson(form, sink, nest)
       // Decode before lower-casing: base64url is case-sensitive.
       for (const text of decodedRuns(form)) {
@@ -479,16 +487,29 @@ function scanEmbeddedUrls(text: string, sink: Sink, nest: number): void {
       /* malformed URL: direct text scanning still covers its components */
     }
   }
+  const peelAndTry = (rawUrl: string) => {
+    // Main's prose-punctuation trim (unbounded), then one-step peels from both starts, then the full trim.
+    for (const start of new Set([rawUrl, rawUrl.replace(OUTER_WRAPPER_RE, '')])) {
+      let cur = start
+      tryOne(cur)
+      for (let i = 0; i < MAX_TRAILING_PEEL && TRAILING_WRAPPER_CHAR_RE.test(cur); i++) {
+        cur = cur.slice(0, -1)
+        tryOne(cur)
+      }
+    }
+    tryOne(rawUrl.replace(TRAILING_WRAPPER_RE, ''))
+  }
   const tryCandidate = (rawUrl: string) => {
-    tryOne(rawUrl)
-    const outerTrim = rawUrl.replace(OUTER_WRAPPER_RE, '')
-    if (outerTrim !== rawUrl) tryOne(outerTrim)
-    const fullTrim = rawUrl.replace(TRAILING_WRAPPER_RE, '')
-    if (fullTrim !== rawUrl && fullTrim !== outerTrim) tryOne(fullTrim)
+    peelAndTry(rawUrl)
+    // A URL followed by markup glued on: a Markdown label `](`, a table cell `|`, an HTML attribute end `">` / `'>`.
+    for (const sep of ['](', '|', '">', "'>"]) {
+      const end = rawUrl.indexOf(sep)
+      if (end > 0) peelAndTry(rawUrl.slice(0, end))
+    }
   }
   const whole = text.trim()
   if (/^https?:\/\//i.test(whole)) tryCandidate(whole)
-  for (const re of [EMBEDDED_URL_RE, WHITESPACE_URL_RE]) {
+  for (const re of [EMBEDDED_URL_RE, DELIMITED_URL_RE, WHITESPACE_URL_RE]) {
     for (const m of text.matchAll(re)) tryCandidate(m[0])
   }
 }
@@ -513,7 +534,10 @@ export function extractUrlTokens(url: URL, maxScanBytes = MAX_SCAN_BYTES): strin
 function scanArgString(raw: string, sink: Sink, nest: number): void {
   if (!raw) return
   const argKey = `${nest}\0${raw}`
-  if (sink.seenArgs.has(argKey)) return
+  if (sink.seenArgs.has(argKey)) {
+    sink.charge(raw.length)
+    return
+  }
   sink.seenArgs.add(argKey)
 
   if (tryWalkJson(raw, sink, nest)) return
@@ -526,9 +550,12 @@ function scanArgString(raw: string, sink: Sink, nest: number): void {
   }
 
   for (const form of forms) {
+    scanText(form, sink, { variants: true })
+    const formKey = `${nest}:1\0${form}`
+    if (sink.seenForms.has(formKey)) continue
+    sink.seenForms.add(formKey)
     if (form !== raw) tryWalkJson(form, sink, nest)
     scanEmbeddedUrls(form, sink, nest)
-    scanText(form, sink, { variants: true })
     for (const decoded of decodedRuns(form, true)) {
       const variants = decoded.includes('+') ? [decoded, decoded.replace(/\+/g, ' ')] : [decoded]
       for (const candidate of variants) {

@@ -79,9 +79,15 @@
 //    that connection;
 //  - a narrow `toolConnectionStore.trusted` audit race if route 171 removes the connection between `this.get(accountId)`
 //    and `runBatch`;
-//  - benign arguments or URLs that exceed the ceilings fail closed (`leak` / `overflow`): ~450+ UUIDs in one string,
-//    base64 attachments over ~120 KB trip `MAX_ARG_CANDIDATES` (4,096), and inputs scanning more than `MAX_SCAN_BYTES`
-//    (1 MiB) trip the scanned-bytes budget.
+//  - 7+ nested or trailing closing wrappers (such as `)))))))`) around an embedded raw-JSON URL (past
+//    `MAX_TRAILING_PEEL = 6`);
+//  - two adjacent Markdown links with no whitespace between them (`[a](url1)[b](url2)`);
+//  - benign arguments or URLs that exceed the ceilings fail closed (`leak` / `overflow`): URLs over about 100 KB
+//    (measured: ~97 KB base64 query, ~126 KB plain query, ~177 KB path) trip `MAX_SCAN_BYTES` (1 MiB) and refuse in
+//    `checkUrl` (logged separately as `egress_taint_url_overflow` with `code: 'overflow'`, no URL text); ~450+ UUIDs
+//    in one string or base64 attachments over ~120 KB trip `MAX_ARG_CANDIDATES` (4,096), arguments scanning more than
+//    `MAX_SCAN_BYTES` (1 MiB) trip the scanned-bytes budget, and benign Markdown/HTML arguments with embedded URLs
+//    overflow at about half `main`'s size because each embedded URL is tried across the delimited and peeled passes.
 import { AuditKeyMissingError } from '../db/audit.ts'
 import { extractUrlTokens, MAX_ARG_CANDIDATES, resultTokens, TaintOverflowError, type TaintSource } from '../../shared/taint/index.ts'
 
@@ -135,6 +141,7 @@ export interface TaintStoreOptions {
   maxRows?: number
   maxConnectionRows?: number
   evictBatch?: number
+  log?: (entry: Record<string, unknown>) => void
 }
 
 export interface TaintStore {
@@ -171,6 +178,7 @@ export function taintStore(
   const maxRows = opts.maxRows ?? TAINT_MAX_ROWS
   const maxConnectionRows = opts.maxConnectionRows ?? CONNECTION_TOKENS_MAX_ROWS
   const evictBatch = opts.evictBatch ?? TAINT_EVICT_BATCH
+  const log = opts.log ?? (entry => console.log(entry))
 
   /**
    * Whether `egress_taint` is full with its oldest row seen under `TAINT_FULL_GUARD_MS` ago. The oldest time is an
@@ -289,8 +297,15 @@ export function taintStore(
       try {
         tokens = extractUrlTokens(url)
       } catch (err) {
-        if (err instanceof TaintOverflowError) return Promise.resolve(true)
+        if (err instanceof TaintOverflowError) {
+          log({ event: 'egress_taint_url_overflow', code: 'overflow' })
+          return Promise.resolve(true)
+        }
         throw err
+      }
+      if (tokens.length > MAX_URL_CANDIDATES) {
+        log({ event: 'egress_taint_url_overflow', code: 'overflow' })
+        return Promise.resolve(true)
       }
       return anyTainted(tokens)
     },
