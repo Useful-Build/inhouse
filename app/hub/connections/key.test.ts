@@ -27,7 +27,7 @@ import { connectionHooks, objectOps } from './hooks'
 import * as G from './gateway'
 import { keyActorRefusal, keyCredential, keyCredentialFor } from './key'
 import type { ConnectionRecord } from './record'
-import { admin, ConnWorld, destinations, inhouse, server } from './testing/kit'
+import { admin, ConnWorld, destinations, fixtureResolver, inhouse, server } from './testing/kit'
 
 const HELPDESK = `https://${HOSTS.helpdesk}`
 const MCP = `${HELPDESK}/mcp`
@@ -64,8 +64,8 @@ function world(): World {
   return { w, fx, seen, outputs: [], through }
 }
 
-const keyBinding = (mcp = MCP, place: { header: string; prefix: string } = { header: 'X-Api-Key', prefix: '' }, extra: Partial<ConnectionDestinations> = {}): ConnectionBindingInput =>
-  ({ transport: 'https', path: 'key', destinations: destinations(mcp, extra), key: place, settings: {} })
+const keyBinding = (mcp = MCP, place: { header: string; prefix: string } = { header: 'X-Api-Key', prefix: '' }, extra: Partial<ConnectionDestinations> = {}, settings: Record<string, string> = {}): ConnectionBindingInput =>
+  ({ transport: 'https', path: 'key', destinations: destinations(mcp, extra), key: place, settings })
 
 async function prepKey(x: World, o: { binding?: ConnectionBindingInput; slug?: string; adminMaySignIn?: boolean } = {}): Promise<string> {
   const slug = o.slug ?? 'helpdesk'
@@ -233,30 +233,68 @@ describe('a replacement is saved only after its own check', () => {
     expect(await read(x)).toMatchObject({ ok: true })
   })
 
-  it('a change that lands during the check (the policy moved, a disconnect, a remove) stops the save: `connect_stale`, the old key stays, nothing written', async () => {
-    for (const change of ['policy', 'disconnect', 'remove'] as const) {
-      const x = world()
-      await live(x)
-      const before = structuredClone(raw(x))
-      let hit = false
-      x.through.fn = async (req, next) => {
-        if (!hit && req.method === 'POST') {
+  it('a change that lands during the check, in either half (the policy moved, a disconnect, a remove), stops the save as `connect_stale`: the old key stays, nothing written', async () => {
+    for (const half of ['with the key', 'with no key'] as const) {
+      for (const change of ['policy', 'disconnect', 'remove'] as const) {
+        // How many requests carry the key in a clean check (the list with no key follows the last of them).
+        const dry = world()
+        await live(dry)
+        const keyedBefore = dry.seen.filter(q => q.headers['x-api-key'] !== undefined).length
+        dry.seen.length = 0
+        expect(await setKey(dry, HELPDESK_KEY)).toMatchObject({ ok: true })
+        const keyedRequests = dry.seen.filter(q => q.headers['x-api-key'] !== undefined).length
+        expect(keyedBefore).toBeGreaterThan(0)
+
+        const x = world()
+        await live(x)
+        const before = structuredClone(raw(x))
+        let hit = false
+        const land = async () => {
           hit = true
           if (change === 'policy') expect(await G.updateConnection(x.w.deps(), server, { actor: inhouse, accountId: ID, ifRev: raw(x).policyRev, adminMaySignIn: true })).toMatchObject({ ok: true })
           else if (change === 'disconnect') expect(await x.w.core(ID).disconnect(ID)).toMatchObject({ ok: true })
           else expect(await G.removeConnection(x.w.deps(), server, { actor: inhouse, accountId: ID })).toMatchObject({ ok: true })
         }
-        return next(req)
+        let counting = false
+        let asked = 0
+        // With the key: the change lands as the key's first request is sent. With no key: it lands while the first request of
+        // the list with no key waits on its address check, so that request's own last check finds the record moved.
+        x.through.fn = async (req, next) => {
+          if (counting && half === 'with the key' && req.headers.get('x-api-key') !== null && !hit) await land()
+          return next(req)
+        }
+        x.w.resolvePublic = async (host, signal) => {
+          if (counting && half === 'with no key' && ++asked === keyedRequests + 1 && !hit) await land()
+          return fixtureResolver(host, signal)
+        }
+        counting = true
+        const r = await setKey(x, HELPDESK_KEY)
+        const label = `${change} ${half}`
+        expect(hit, label).toBe(true)
+        expect(codeOf(r), label).toBe('connect_stale')
+        const now = x.w.raw(ID) as ConnectionRecord
+        // No new key anywhere: the record is the change's own (or a tombstone), never this save's.
+        if (change === 'policy') expect(now.key, label).toEqual(before.key)
+        else expect('key' in now ? now.key : null, label).toBeNull()
+        expect(JSON.stringify(now), label).not.toContain(HELPDESK_KEY)
       }
-      const r = await setKey(x, HELPDESK_KEY)
-      expect(hit, change).toBe(true)
-      expect(r.ok, change).toBe(false)
-      const now = x.w.raw(ID) as ConnectionRecord
-      // No new key anywhere: the record is the change's own (or a tombstone), never this save's.
-      if (change === 'policy') expect(now.key).toEqual(before.key)
-      else expect('key' in now ? now.key : null).toBeNull()
-      expect(JSON.stringify(now)).not.toContain(HELPDESK_KEY)
     }
+  })
+
+  it('a connection with a `plain_tools` setting takes a key: the list with no key carries the setting\'s query, the key goes only to the exact endpoint', async () => {
+    const x = world()
+    const id = await prepKey(x, { slug: 'plain', binding: keyBinding(MCP, { header: 'X-Api-Key', prefix: '' }, {}, { plain_tools: 'mode=tools' }) })
+    expect(await setKey(x, HELPDESK_KEY, { id })).toEqual({ ok: true, value: { state: 'needs_review' } })
+    expect(raw(x, id)).toMatchObject({ state: 'needs_review', generation: 2 })
+    const anonymous = x.seen.filter(s => s.headers['x-api-key'] === undefined)
+    expect(anonymous.length).toBeGreaterThan(0)
+    expect(anonymous.every(s => s.url === `${MCP}?mode=tools`)).toBe(true)
+    const keyed = x.seen.filter(s => s.headers['x-api-key'] !== undefined)
+    expect(keyed.length).toBeGreaterThan(0)
+    expect(keyed.every(s => s.url === MCP)).toBe(true)
+    // The control the unbound sender must keep: a credential is never sent to the query URL, and a wrong key is still refused.
+    expect(refusedWith(await setKey(x, WRONG, { id }))).toBe('credential_rejected')
+    expect(whereSeen(x.seen, WRONG)).toEqual([`header:x-api-key@${MCP}`])
   })
 
   it('two replacements at once: one is saved, the other is `connect_stale`, and the record is whole', async () => {

@@ -137,6 +137,8 @@ export function keyEnded(r: ConnectionRecord, atMs: number): ConnectionRecord {
  * that waits for one never sends). One synchronous commit under the call's fence; broken fence, nothing written.
  */
 export function endKeyAfter(ctx: Pick<AfterCallContext, 'record' | 'result' | 'nowMs' | 'commit'>): void {
+  // Only an address's key: a built connector decides itself what its service's answer means, so a call never ends its key.
+  if (ctx.record.binding.transport !== 'https') return
   if (ctx.result.ok || ctx.result.error.code !== 'needs_key' || ctx.record.binding.path !== 'key' || ctx.record.key === null) return
   ctx.commit(r => (r.key === null ? r : keyEnded(r, ctx.nowMs)))
 }
@@ -183,14 +185,16 @@ async function setKey(ctx: ObjectOpContext, r0: ConnectionRecord, kind: Connecti
   if (denied) return denied
   // Nothing leaves a paused connection (a check is a request to the server).
   if (r0.paused) return err('paused')
-  const ring = await sealingRing(ctx)
-  if (!ring.ok) return ring
   const fence = { generation: r0.generation, policyRev: r0.policyRev, state: r0.state }
   /** The record is still the one the check read; a pause, a rebind, a disconnect, a remove or a confirm makes it stale. */
   const still = (): boolean => {
     const x = ctx.read()
     return x !== null && !x.paused && changeCode(x, fence) === null
   }
+  const ring = await sealingRing(ctx)
+  if (!ring.ok) return ring
+  // A change that landed while the ring was fetched: stale, before any request.
+  if (!still()) return err('connect_stale')
 
   let checked: HubResult<{ listed: number }>
   if (b.transport === 'connector') {
@@ -213,13 +217,21 @@ async function setKey(ctx: ObjectOpContext, r0: ConnectionRecord, kind: Connecti
     if (candidate === null) return err('invalid_args', 'key')
     const endpoint = endpointWithSettings(d.mcp, b.settings)
     if (endpoint === null) return refuse('settings_invalid')
-    // Every hop stops once the record moves; the key class goes to `mcp` only (the sender's destination rule).
-    const send: GuardedSend = req => ctx.send({ ...req, lastCheck: () => still() && (req.lastCheck?.() ?? true) })
+    // Every hop stops once the record moves. The key goes through the connection's sender, whose destination rule is exact (the
+    // key class to `mcp` only). The list with no key may carry a setting's query, which that rule takes none of, so it goes
+    // through the sender with no binding: it sends no credential, only to a public address, and never follows a redirect.
+    const stopped = (req: Parameters<GuardedSend>[0]) => () => still() && (req.lastCheck?.() ?? true)
+    const send: GuardedSend = req => ctx.send({ ...req, lastCheck: stopped(req) })
+    const anonymous: GuardedSend = req => ctx.anonymous({ ...req, lastCheck: stopped(req) })
     const withKey = async (): Promise<Listing> => {
       const out = await sdkListTools({ upstream: mcpUpstream(send, 'key', still), now: ctx.now, eras: new EraCache() }, { endpoint: d.mcp, generation: r0.generation, credential: candidate })
       return still() ? listingOfSdk(out) : staleListing
     }
-    checked = await runCheck({ path: 'key', withCredential: withKey, withoutCredential: () => anonymousListing(send, endpoint, { now: ctx.now }) })
+    const withoutKey = async (): Promise<Listing> => {
+      const out = await anonymousListing(anonymous, endpoint, { now: ctx.now })
+      return still() ? out : staleListing
+    }
+    checked = await runCheck({ path: 'key', withCredential: withKey, withoutCredential: withoutKey })
   }
   if (!checked.ok) return checked
   if (!still()) return err('connect_stale')

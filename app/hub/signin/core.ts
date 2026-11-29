@@ -1918,6 +1918,8 @@ export class SignInCore {
       // The record's destinations as they are at each send (a rebind between two sends narrows the next one).
       send: guardedSender({ destinations: () => this.#connection(accountId)?.binding.destinations ?? null, upstream: host.upstream, resolvePublic: host.resolvePublic, bound: true }),
       resolvePublic: host.resolvePublic,
+      // Stage 1 M4-B: the sender with no binding, for a request with no credential (a key's check, with a setting's query).
+      anonymous: guardedSender({ destinations: () => null, upstream: host.upstream, resolvePublic: host.resolvePublic, bound: false }),
       call: req2 => runConnectionCall(host, req2),
       // Stage 1 M4-B: a built connector's own check with a candidate key, over this deployment's loader (never a caller's).
       connectorCheck: async (key, lastCheck) => {

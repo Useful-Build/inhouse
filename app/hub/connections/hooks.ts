@@ -162,6 +162,12 @@ export type ObjectOpContext = {
   send: GuardedSend
   /** The DNS half of the address check (destinations.ts). */
   resolvePublic: ResolvePublic
+  /**
+   * The guarded sender with no binding (send.ts `bound: false`): only a request with no credential, to a public address,
+   * never redirected, with no never-sent header. For a check's request with no credential, which may carry a known server's
+   * setting (a query the exact destination rule takes none of, settings.ts).
+   */
+  anonymous: GuardedSend
   call(req: ConnectionCallRequest): Promise<CallResult>
   /**
    * A built connector's own check with a candidate key (M4-B, N50): the transport's loader, the destination rule and the

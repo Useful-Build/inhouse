@@ -44,11 +44,11 @@ function transport(calls: Call[], answer?: (req: ConnectorRequest) => unknown): 
   }
 }
 
-async function setup(t: ConnectorTransport | undefined) {
+async function setup(t: ConnectorTransport | undefined, onKeyring?: () => Promise<void>) {
   const w = new ConnWorld((async () => new Response('no', { status: 500 })) as Upstream)
   w.ops = objectOps
   const core = new SignInCore({
-    store: w.store(ID), now: () => w.clock.ms, alarm: new FakeAlarm(), upstream: async () => w.upstream, keyring: () => parseKeyRing(w.ringJson), shopify: () => null, scopesFor: async () => null,
+    store: w.store(ID), now: () => w.clock.ms, alarm: new FakeAlarm(), upstream: async () => w.upstream, keyring: async () => { await onKeyring?.(); return parseKeyRing(w.ringJson) }, shopify: () => null, scopesFor: async () => null,
     connectionHooks: w.hooks, objectOps: w.ops, resolvePublic: (h, s) => w.resolvePublic(h, s), callTimeoutMs: w.timeoutMs, connectReturn: () => w.connectReturn, ...(t ? { connectors: t } : {}),
   })
   w.cores.set(ID, core)
@@ -115,6 +115,17 @@ describe('a built connector through connectionCall', () => {
     expect(calls).toHaveLength(1)
   })
 
+  it('a connector answering `needs_key` does not end its key: a call never turns a built connector\'s key off (the connector decides)', async () => {
+    const calls: Call[] = []
+    const t = transport(calls)
+    const { core, goLive, record } = await setup({ ...t, call: async (h, r) => (r.kind === 'read' ? { ok: false, error: { code: 'needs_key', message: 'the connection needs a new key' }, sent: 'unknown', egress: { sent: 1, refused: [] } } : t.call(h, r)) })
+    await goLive()
+    const before = structuredClone(record())
+    expect(await core.connectionCall(ID, { kind: 'read', tool: 'orders_search', args: {} })).toMatchObject({ ok: false, error: { code: 'needs_key' } })
+    expect(record().key).toEqual(before.key)
+    expect(record().state).toBe('live')
+  })
+
   it('a key too short for the connector transport\'s echo check (#782) is refused `credential_rejected` before the connector is asked', async () => {
     const calls: Call[] = []
     const { w } = await setup(transport(calls))
@@ -124,6 +135,20 @@ describe('a built connector through connectionCall', () => {
     const exact = await G.setConnectionCredential(w.deps(), server, { actor: inhouse, accountId: ID, credential: { kind: 'key', key: 'k'.repeat(MIN_CONNECTOR_KEY) } })
     expect(exact).toEqual({ ok: true, value: { state: 'needs_review' } })
     expect(calls.map(c => [c.req.kind, c.key])).toEqual([['check', 'k'.repeat(MIN_CONNECTOR_KEY)]])
+  })
+
+  it('a remove that lands while the key is being sealed for is `connect_stale`, not `not_built`; nothing is asked of the connector', async () => {
+    const calls: Call[] = []
+    let remove: (() => Promise<unknown>) | null = null
+    const { w } = await setup(transport(calls), async () => {
+      const go = remove
+      remove = null
+      await go?.()
+    })
+    remove = () => G.removeConnection(w.deps(), server, { actor: inhouse, accountId: ID })
+    const r = await G.setConnectionCredential(w.deps(), server, { actor: inhouse, accountId: ID, credential: { kind: 'key', key: 'k'.repeat(MIN_CONNECTOR_KEY) } })
+    expect(r).toMatchObject({ ok: false, error: { code: 'connect_stale' } })
+    expect(calls).toEqual([])
   })
 
   it('a deployment with no connector transport, or one that does not carry this connector, answers `not_built` for every call and sends nothing', async () => {

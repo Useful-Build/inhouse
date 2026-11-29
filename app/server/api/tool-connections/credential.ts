@@ -7,7 +7,9 @@
 // - The Inhouse team only. An Admin's right (N40) is M4-X's: the access matrix refuses an Admin a technical write
 //   (`admin_read_only`) until that rule lands, and this handler refuses a caller that isn't the Inhouse team as well.
 // - One audit line per answer the hub gave: `connection.credential`, who and which kind and how it ended (never the value).
-//   A connection the hub doesn't know writes none.
+//   A connection the hub doesn't know writes none. KNOWN GAP: the line is written after the hub has answered, so a failed D1
+//   write after a saved key leaves the key saved with no line (the answer is then a 500, and a retry writes one). The hub
+//   saves in its own object and D1 can't join that write; the same order as every other connection route's copy.
 // - Refused `connections_off` while the build switch is off (switch.ts, N51), before the body is read.
 import { ConnectionCredentialInputSchema, ConnectionIdSchema } from '../../../shared/contract/connections.ts'
 import { ConnectOutcomeSchema } from '../../../shared/contract/audit.ts'
