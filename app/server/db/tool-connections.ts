@@ -152,12 +152,15 @@ const factValues = (c: ConnectionFacts, nowMs: number) => [
 const FRESH = `(excluded.generation > tool_connections.generation
   OR (excluded.generation = tool_connections.generation AND (excluded.policy_rev > tool_connections.policy_rev
     OR (excluded.policy_rev = tool_connections.policy_rev AND excluded.synced_at_ms >= tool_connections.synced_at_ms))))`
-/** A 'removed' tombstone gives way only to a newer generation (none comes: a removed slug is never prepared again). */
-const NOT_REMOVED = `(tool_connections.removed IS NOT 'removed' OR excluded.generation > tool_connections.generation)`
+/**
+ * A 'removed' tombstone is permanent: a removed slug is never prepared again (the hub's record), and route 171 writes the
+ * tombstone without a generation, so a sync that read a newer generation before the remove must not bring it back.
+ */
+const NOT_REMOVED = `tool_connections.removed IS NOT 'removed'`
 
 /** What the copy's write would refuse, read in JS (FRESH and NOT_REMOVED, as the statement checks them). */
 export function copyRefused(row: ToolConnectionRow, c: ConnectionFacts, nowMs: number): boolean {
-  if (row.removed === 'removed' && c.generation <= row.generation) return true
+  if (row.removed === 'removed') return true
   if (c.generation !== row.generation) return c.generation < row.generation
   if (c.policyRev !== row.policy_rev) return c.policyRev < row.policy_rev
   return nowMs < row.synced_at_ms
@@ -198,12 +201,11 @@ export async function syncConnections(d: SyncDeps): Promise<SyncResult> {
   try {
     raw = await settledAnswer(d.hub.listConnections(scope))
   } catch {
-    d.log({ event: 'tool_connections_unreadable', why: 'threw' })
+    // Not logged here: the caller logs the answer's code once (route 70's `tool_connections_unreadable`).
     return { ok: false, code: 'upstream_unavailable' }
   }
   const answer = ListAnswerSchema.safeParse(raw)
   if (!answer.success) {
-    d.log({ event: 'tool_connections_unreadable', why: 'malformed' })
     return { ok: false, code: 'internal' }
   }
   if (!answer.data.ok) return { ok: false, code: answer.data.error.code }

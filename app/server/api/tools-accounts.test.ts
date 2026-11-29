@@ -6,7 +6,7 @@
 //  3. a pause writes a row change, or writes a line that names the wrong account, actor or arguments;
 //  4. a retry after a failed write double-writes.
 import { env } from 'cloudflare:workers'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountSummary } from '../../hub/index/contract.ts'
 import { openStores } from '../db/stores.ts'
 import type { Stores } from '../db/stores.ts'
@@ -161,6 +161,28 @@ describe('route E: the row change and its line are one batch', () => {
       expect((await t.setToolPaused(call(stores, p, 'PUT', `/api/tools/${SLACK}/paused`, { accountId: SLACK }, { paused: true }))).status).toBe(403)
       expect((await t.disconnectTool(call(stores, p, 'POST', `/api/tools/${SLACK}/disconnect`, { accountId: SLACK }, {}))).status).toBe(403)
       expect(h.calls).toEqual([])
+    }
+  })
+})
+
+// #779 round 2: a list the hub can't answer is logged once, by route C, through the real wiring.
+describe('route C when the connections list fails, through the real wiring (Stage 1 M4-R2)', () => {
+  it('a throw or a malformed answer: 200, the flag, and exactly one logged line', async () => {
+    const p = personPrincipal(await person(stores, { email: `t-${uniq()}@example.test`, subject: `st-${uniq()}`, role: 'member' }), 'member')
+    for (const [listConnections, code] of [
+      [async () => { throw new Error('gone') }, 'upstream_unavailable'],
+      [async () => ({ nonsense: true }), 'internal'],
+    ] as const) {
+      const h = toolsHandlers(() => ({ gateway: hub().gateway, accounts: toolsAccounts(stores.connectors, stores.permissions), connections: toolsConnectionsOf({ HUB_CONNECT: { listConnections } }, stores.toolConnections) }))
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const res = await h.listTools(call(stores, p, 'GET', '/api/tools', {}))
+        expect(res.status).toBe(200)
+        expect(((await res.json()) as { connectionsUnreadable?: boolean }).connectionsUnreadable).toBe(true)
+        expect(spy.mock.calls.map(c => c[0])).toEqual([{ event: 'tool_connections_unreadable', requestId: expect.any(String), code }])
+      } finally {
+        spy.mockRestore()
+      }
     }
   })
 })

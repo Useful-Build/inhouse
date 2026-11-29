@@ -219,6 +219,28 @@ describe('revisions only move forward (failure 4)', () => {
     expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ state: 'live', synced_at_ms: T + 10 }])
   })
 
+  it('a removed tombstone is permanent: a sync that read a newer generation before the remove never brings it back (#779)', async () => {
+    const a = slug()
+    const id = `mcp:${a}`
+    await sync({ ok: true, value: [conn(a, { generation: 3, policyRev: 4 })] })
+    // The sync read the hub at generation 4 (a credential change), then the remove landed before its batch.
+    const seen: string[] = []
+    const r = await sync({ ok: true, value: [conn(a, { generation: 4, policyRev: 5, state: 'live' })] }, {
+      extend: hub => { seen.push(hub.accountId); return [] },
+      beforeBatch: async () => { await store.removed(id, true, at()) },
+    })
+    expect(r).toMatchObject({ ok: true, writes: 1 })
+    expect(await rowsOf([id])).toMatchObject([{ removed: 'removed', generation: 3 }])
+    // A later sync naming it at a newer generation runs nothing either (no extension, no write).
+    seen.length = 0
+    expect(await sync({ ok: true, value: [conn(a, { generation: 5, policyRev: 1, state: 'live' })] }, { extend: hub => { seen.push(hub.accountId); return [] } })).toMatchObject({ ok: true, writes: 0 })
+    expect(seen).toEqual([])
+    expect(await rowsOf([id])).toMatchObject([{ removed: 'removed', generation: 3 }])
+    // And a route 161 write at a newer generation doesn't either.
+    await store.prepared(view(a, { generation: 6 }), { name: 'Back', about: '' }, at())
+    expect(await rowsOf([id])).toMatchObject([{ removed: 'removed', generation: 3 }])
+  })
+
   it('a write that lands between the sync\'s read and its batch wins: the statement refuses the older facts, and a guarded line with them (#779)', async () => {
     for (const [name, meanwhile] of [
       ['a newer policy revision', 'policy_rev = 3'],
