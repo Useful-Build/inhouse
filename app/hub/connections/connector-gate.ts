@@ -87,7 +87,11 @@ export const methodAllowed = (mode: ConnectorGrant['mode'], method: string): boo
 const CONNECTOR_ALWAYS_OK = ['accept', 'content-type']
 const CREDENTIAL_HEADERS = ['authorization', 'proxy-authorization', 'cookie', 'set-cookie']
 /** Headers that change what a request does (its method or route) or slice its answer: never declarable, in any mode. */
-export const OVERRIDE_HEADERS: readonly string[] = ['x-http-method-override', 'x-http-method', 'x-method-override', 'x-original-url', 'x-rewrite-url', 'range', 'if-range']
+export const OVERRIDE_HEADERS: readonly string[] = [
+  'x-http-method-override', 'x-http-method', 'x-method-override', 'x-original-method', 'x-original-url', 'x-original-host', 'x-rewrite-url', 'range', 'if-range',
+  // Who or what a request claims to come through or from (a proxy hop, a client address a server may trust): never the connector's to say.
+  'via', 'true-client-ip', 'x-client-ip',
+]
 
 /** Why a name can never be declared in a connector's `headers` (null: it may be). Lower case in. */
 export function declaredHeaderRefused(n: string): string | null {
@@ -204,6 +208,7 @@ export function keyForms(key: string, prefix: string): KeyForm[] {
     add(encodeURIComponent(s), true)
     for (const b of base64Slices(s)) {
       add(b, false)
+      add(b.replace(/\//g, '\\/'), false)
       add(b.replace(/\+/g, '-').replace(/\//g, '_'), false)
     }
   }

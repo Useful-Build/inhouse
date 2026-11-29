@@ -1725,6 +1725,8 @@ export class SignInCore {
     const r = this.#connection(req.accountId)
     if (!r) return err('unknown_tool')
     if (r.policyRev !== req.ifRev) return err('connect_stale', 'ifRev')
+    // A built connector has no known-server settings (prepare refuses them too, gateway.ts): none are taken later either.
+    if (r.binding.transport === 'connector' && req.settings !== undefined && Object.keys(req.settings).length > 0) return err('invalid_args', 'settings')
     const next = withPolicy(r, { ...(req.adminMaySignIn !== undefined ? { adminMaySignIn: req.adminMaySignIn } : {}), ...(req.settings !== undefined ? { settings: req.settings } : {}) })
     if (next !== r) this.#putConnection(next)
     return ok(viewOf(next))

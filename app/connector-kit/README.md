@@ -41,4 +41,4 @@ cd app/hub && npm run test:workers -- connector-kit   # the real loader and hub,
 cd app/connector-kit && npm run check:source          # the generated file matches the module
 ```
 
-The example is in the **test build only** (`app/hub/testing/connectors.ts`); the deployable catalog is empty until a real connector's PR adds one.
+The example is in the **test build only** (`app/hub/testing/connectors.ts`); the deployable catalog is empty until a real connector's PR adds one. The hub bundle scan fails a deployable bundle that carries `example/`, `template/`, `tests/` or `scripts/` from here, or the fixtures' domain; a real connector's own folder (`<name>/`) is what a deployable bundle may carry.

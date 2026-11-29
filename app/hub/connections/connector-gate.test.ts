@@ -78,6 +78,13 @@ describe('requestPlan', () => {
     // The key's header is the hub's alone, even in a form the shared lists don't know.
     expect(BuiltConnectorSchema.safeParse({ ...entry, key: { header: 'X-Service-Token', prefix: '' }, headers: ['x-service-token'] }).success).toBe(false)
     expect(declaredHeaderRefused('x-note')).toBeNull()
+    // The round 1 additions: a proxy hop, a client address a server may trust, a method or host a server may be told.
+    for (const h of ['via', 'x-original-method', 'true-client-ip', 'x-client-ip', 'x-original-host']) {
+      expect(declaredHeaderRefused(h), h).toBe('reserved')
+      expect(BuiltConnectorSchema.safeParse({ ...entry, headers: [h] }).success, h).toBe(false)
+      expect(requestPlan({ ...C, headers: [h] }, read, URL_OK, { headers: { [h]: 'v' } }), h).toEqual({ ok: false, refusal: 'header' })
+      expect(requestPlan(C, read, URL_OK, { headers: { [h]: 'v' } }), h).toEqual({ ok: false, refusal: 'header' })
+    }
     // Defence in depth: requestPlan refuses a declared override name even from an entry that skipped the schema.
     expect(requestPlan({ ...C, headers: ['x-http-method-override', 'range'] }, read, URL_OK, { headers: { 'X-HTTP-Method-Override': 'POST' } })).toEqual({ ok: false, refusal: 'header' })
     expect(requestPlan({ ...C, headers: ['x-api-key'] }, read, URL_OK, { headers: { 'X-Api-Key': 'v' } })).toEqual({ ok: false, refusal: 'header' })
@@ -165,6 +172,15 @@ describe('the key in an echo', () => {
     expect(containsKey(`x ${slashEscaped(`Bearer ${key}`)}`, forms)).toBe(true)
     expect(slashEscaped({ k: key })).toContain('and\\/slashes')
     expect(containsKey(`${slashEscaped({ k: 'another/value/entirely' })}\n{"next":1}`, forms)).toBe(false)
+  })
+
+  it('the `\\/` form of base64 too (round 1 of M4-P2): a base64 echo a server writes with each slash escaped', () => {
+    const key = 'k?>?>?>?>?>?>?>?>?>'
+    const forms = keyForms(key, '')
+    const e = b64(key).replace(/=+$/, '')
+    expect(e).toContain('/')
+    expect(containsKey(`${JSON.stringify({ k: e }).replace(/\//g, '\\/')}\n{"next":1}`, forms)).toBe(true)
+    expect(containsKey(`${JSON.stringify({ k: 'Zm9v/YmFy/YmF6' }).replace(/\//g, '\\/')}\n{"next":1}`, forms)).toBe(false)
   })
 
   it('only a printable, space-free key of 1 to 4096 characters is used (round 1)', () => {

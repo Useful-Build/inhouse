@@ -132,6 +132,18 @@ describe('route 167 for a built connector', () => {
   })
 })
 
+describe('route 163 for a built connector', () => {
+  it('takes no settings, as prepare takes none; the same revision with none still changes nothing', async () => {
+    const { core, record } = await setup()
+    const rev = record().policyRev
+    expect(await core.updateConnection({ accountId: ID, ifRev: rev, settings: { plain_tools: 'a=b' } })).toMatchObject({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: settings' } })
+    expect(record().binding.settings).toEqual({})
+    expect(record().policyRev).toBe(rev)
+    // The control: the Admin's right on the same record still changes (a settings-free update is taken), and empty settings are fine.
+    expect(await core.updateConnection({ accountId: ID, ifRev: rev, adminMaySignIn: true, settings: {} })).toMatchObject({ ok: true, value: { adminMaySignIn: true, policyRev: rev + 1 } })
+  })
+})
+
 describe('prepare for a built connector', () => {
   const prep = (w: ConnWorld, over: Partial<G.ConnectionGatewayDeps>, binding: unknown = { transport: 'connector', connector: CONNECTOR.id, settings: {} }) =>
     G.prepareConnection({ ...w.deps(), ...over }, server, { actor: inhouse, slug: 'orders', adminMaySignIn: false, binding } as never)

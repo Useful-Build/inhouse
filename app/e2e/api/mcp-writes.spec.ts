@@ -218,6 +218,8 @@ test('the same on a built connector (M4-P2): `order_note_add` is marked write in
     }
     const posts = async () => (await rest()).requests.filter(r => r.method === 'POST').length
     await ceiling(request, true)
+    // Read before the member asks, so a request the ask itself sent would show as one more.
+    const postsBefore = await posts()
     const args = { id: 'o-1042', text }
     const r = await hook(request, { op: 'action', as: { memberId: danaId, chatId: danaChat }, operation: 'mcp.tool.call', tool: `${slug}_order_note_add`, args })
     expect(r.status, r.text).toBe(200)
@@ -229,7 +231,7 @@ test('the same on a built connector (M4-P2): `order_note_add` is marked write in
     expect(c).toMatchObject({ state: 'waiting', approverKind: 'admins' })
     expectError(await answer(request, dana, actionId, c.rev), 403, 'forbidden', 'not_owner')
     // Asked, not sent: nothing reached the service while the card waits.
-    const postsBefore = await posts()
+    expect(await posts()).toBe(postsBefore)
     expect((await rest()).notes.filter(n => n.text === text)).toEqual([])
     const ok = await answer(request, admin, actionId, c.rev)
     expect(ok.status, ok.text).toBe(200)
