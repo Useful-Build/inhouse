@@ -1,4 +1,4 @@
-// Fetch leak check (M1-G, N8): one defence-in-depth layer against data exfiltration through WebFetch URLs.
+// Fetch and argument leak check store (M1-G, N8; extended in M4-L, N49):
 //
 // How it works:
 //  - Capture: after `/hub/` and `/mcp/` respond, and when `/files/` serves a text-like file to a session, extract
@@ -8,76 +8,53 @@
 //    junk earlier in a result can't push the real tokens out. A JSON result is parsed and its string and number leaves
 //    and object keys walked (a JSON string inside a string, such as the hub's `result.content[].text`, is unwrapped),
 //    so JSON escapes never glue characters onto a token; anything that isn't JSON is read as raw text.
+//  - Own-token record (N49): when a hub capture names a runtime connection (`source.accountId`, `mcp:<slug>`), the same
+//    digests are also stored in `connection_tokens` under that connection id, with 7-day retention (`seen_at_ms`) and a
+//    per-connection row cap (`CONNECTION_TOKENS_MAX_ROWS`). So a list-then-get on one untrusted connection still passes
+//    `argGuard` (`egress/arg-guard.ts`), while any token from another tool is refused toward an untrusted connection.
 //  - What counts as private (decision L2, 2026-11-26): customer and order data is captured (names, emails, phones,
 //    addresses, order numbers and ids, customer ids). Product catalogue data is not, decided by source and path: only
-//    the fixed-shape Shopify tools (the hub tool name read from the request) and only their catalogue paths
-//    (`CATALOG_SHAPES` in taint-tokens.ts): the product tools' titles, skus and product/variant ids, and the order
-//    tools' line-item skus (and `order_get`'s line titles). There a title or sku gives up emails only, and an id path
-//    is skipped when the whole leaf is one bare product or variant id (no query). So a storefront page, `?variant=<id>`
-//    or a sku stays fetchable after the agent read the product or an order that sold it, while the order's own fields
-//    stay tainted. Every other tool (`shopify_script_run`, Slack, anything new), `/mcp/` and `/files/` are read in full.
-//  - Check: before DNS and on every redirect hop in `WebEgress`, percent-decode URL parts (two rounds), tokenize host
-//    labels, the joined host, path segments, query names/values (also with `+` as a space) and the fragment as they
-//    are, and base64url-/hex-decode runs (base64 at offsets 0-3 and with 0-3 trailing characters dropped, hex at
-//    offsets 0-1 likewise) before lower-casing; decoded text is percent-decoded again. A URL token also yields its
-//    sub-runs split on `-` and `_` (and an email its local-part suffixes and domain prefixes), so a token with
-//    adjacent characters still matches. Any digest present in `egress_taint` (within 7 days) refuses the hop (`leak`).
-//  - Brand-wide: the web intercept knows only the container (`EgressProps`), never the turn, so the store is brand-wide.
-//  - Retention and cap: rows expire after 7 days and the table is capped at 50,000 rows (oldest evicted in bounded
-//    deletes; an exact count runs only when the cheap rowid span says the table may be over). Under heavy re-sighting
-//    churn the span stays loose and that count (over at most 50,000 rows) can run on every capture: accepted.
-//  - Junk can't evict a recent token unseen (#427, M3-F): eviction goes by age (expired rows first, then the least
-//    recently seen); one result adds at most 5,000 rows (more fails the read); and while the table is full and its
-//    oldest row was seen under a day ago (`TAINT_FULL_GUARD_MS`), every URL that carries a candidate token is refused
-//    (`leak`). So a flood of junk reads closes fetch rather than opening it: a row evicted while it was under a day old
-//    leaves the table full of rows newer than it, which keeps fetch closed until that row would be a day old. A token
-//    is protected for its full 7 days unless junk fills the table, and then for at least a day.
-//  - Fail closed: a capture failure fails the tool/file response; a check failure refuses the fetch, and so does a URL
-//    with more than `MAX_URL_CANDIDATES` candidate tokens.
-//
-// Known gaps (N8 and the review of PR #427):
-//  - paraphrased data (rewritten or summarised facts without the original token);
-//  - short numbers (fewer than 8 digits, except `#` order names with 3+ digits), phone numbers written with separators,
-//    names and street addresses (plain words);
-//  - data older than 7 days (expired from `egress_taint`), and a replayed transcript older than 7 days;
-//  - a result with more than 5,000 tokens isn't stored at all: the read fails instead (fail closed; a run's file
-//    restore leaves such a file out of the work folder rather than failing the run);
-//  - JSON embedded in non-JSON text is read as raw text, so its escapes can still glue a character onto a token
-//    (`\nalice@...` as `nalice@...`): a tool answer like `Result: {...}`, and a file of JSON or NDJSON the agent or a
-//    person saved as `text/plain` or `text/csv`, which `/files/` serves today;
-//  - the 50,000-row cap: after many large reads (junk ones included) the oldest real digests can be evicted before
-//    their 7 days, but never before a day (see "Junk can't evict" above); a brand that reads 50,000 distinct tokens
-//    in a day has fetch refused for URLs with candidate tokens until its oldest row is a day old;
-//  - binary files (office documents, PDFs, images) are not read, so nothing in them is captured;
-//  - a token split across URL parts (half in the path, half in the query), or across a `/` of a standard-base64 run;
-//  - adjacent letters or digits with no separator (`xalice@example.com`, `55500000010019`), and a token buried among
-//    more than 24 `-`/`_`-joined parts; encodings other than percent, base64/base64url and hex, or nested encodings
-//    beyond base64/hex then percent;
-//  - a base64 or hex run with 4 or more characters glued on before or after it at an unaligned offset.
+//    the fixed-shape Shopify tools (the hub tool name read from the request, never a connected `mcp:<slug>` tool) and
+//    only their catalogue paths (`CATALOG_SHAPES` in shared/taint/tokens.ts): the product tools' titles, skus and
+//    product/variant ids, and the order tools' line-item skus (and `order_get`'s line titles).
+//  - Check: before DNS and on every redirect hop in `WebEgress` (`checkUrl`), and before forwarding arguments toward an
+//    untrusted connection (`argGuard` -> `ownTokens` + `anyTainted`). Any non-expired digest present in `egress_taint`
+//    (or while `egress_taint` is full with a row under `TAINT_FULL_GUARD_MS` old) refuses (`leak`).
+//  - Retention and cap: `egress_taint` expires after 7 days and is capped at 50,000 rows; `connection_tokens` expires
+//    after 7 days and is capped per connection at 10,000 rows (`CONNECTION_TOKENS_MAX_ROWS`), evicting oldest rows
+//    strictly within that connection.
+//  - Fail closed: a capture failure fails the tool/file response; a check failure refuses the fetch/call; an argument set
+//    or URL with more than 4,096 candidate tokens refuses as `leak`.
 import { AuditKeyMissingError } from '../db/audit.ts'
-import { extractUrlTokens, resultTokens, type TaintSource } from './taint-tokens.ts'
+import { extractUrlTokens, MAX_ARG_CANDIDATES, resultTokens, type TaintSource } from '../../shared/taint/index.ts'
 
 export {
-  decodePercentTwoRounds, extractTokens, extractUrlTokens, isTextLikeContentType, resultTokens, TAINT_MAX_TOKENS_PER_RESULT,
-  TaintOverflowError, type CaptureTaint, type TaintSource,
-} from './taint-tokens.ts'
+  decodePercentTwoRounds, extractArgCandidates, extractArgTokens, extractTokens, extractUrlTokens, isTextLikeContentType,
+  MAX_ARG_CANDIDATES, resultTokens, TAINT_MAX_TOKENS_PER_RESULT, TaintOverflowError, type CaptureTaint, type TaintSource,
+} from '../../shared/taint/index.ts'
 
 export const TAINT_TTL_MS = 7 * 24 * 60 * 60 * 1000
 export const TAINT_MAX_ROWS = 50_000
+/** Maximum digest rows kept per runtime connection in `connection_tokens` (N49). */
+export const CONNECTION_TOKENS_MAX_ROWS = 10_000
 /** Bounded eviction size per capture write so one request never scans or deletes the whole table. */
 export const TAINT_EVICT_BATCH = 500
 /**
- * While the table is full, fetch stays closed (for URLs with candidate tokens) until its oldest row was seen this long
- * ago: what eviction took from a full table was never newer than that row.
+ * While `egress_taint` is full, checks stay closed (for inputs with candidate tokens not owned by the connection)
+ * until its oldest row was seen this long ago: what eviction took from a full table was never newer than that row.
  */
 export const TAINT_FULL_GUARD_MS = 24 * 60 * 60 * 1000
 /** More candidate tokens than this in one URL refuses it (fail closed) rather than hashing and looking up all of them. */
-export const MAX_URL_CANDIDATES = 4096
+export const MAX_URL_CANDIDATES = MAX_ARG_CANDIDATES
 /** The MAC input's domain separator, so a digest here can't be linked to the audit log's hashes under the same key. */
 const DIGEST_DOMAIN = 'egress-taint/v1\0'
 /** Chunk sizes stay under D1's 100 bind-parameter limit per statement. */
 const INSERT_CHUNK_ROWS = 40
+const CONN_INSERT_CHUNK_ROWS = 30
 const SELECT_CHUNK_DIGESTS = 90
+const CONN_SELECT_CHUNK_DIGESTS = 85
+
+const CONNECTION_ACCOUNT_ID = /^mcp:[a-z][a-z0-9]{1,23}$/
 
 const enc = new TextEncoder()
 const hmacKeys = new Map<string, Promise<CryptoKey>>()
@@ -97,17 +74,32 @@ export async function digestToken(hashKey: string, token: string): Promise<strin
 export interface TaintStoreOptions {
   ttlMs?: number
   maxRows?: number
+  maxConnectionRows?: number
   evictBatch?: number
 }
 
 export interface TaintStore {
-  /** Stores the digests of every high-signal token of a result (throws `TaintOverflowError` past 5,000). Returns the count. */
+  /**
+   * Stores the digests of every high-signal token of a result (throws `TaintOverflowError` past 5,000). When `source`
+   * names a runtime connection (`source.route === 'hub'` and `source.accountId`), also records them in `connection_tokens`.
+   * Returns the token count.
+   */
   capture(body: string, source: TaintSource): Promise<number>
   /**
    * Returns true if any candidate token in `url` matches a non-expired digest in `egress_taint`, if `url` has too many,
    * or if it has any while the table is full and its oldest row is under `TAINT_FULL_GUARD_MS` old.
    */
   checkUrl(url: URL): Promise<boolean>
+  /**
+   * Returns the subset of `tokens` that `accountId` previously returned within the retention window (`connection_tokens`).
+   */
+  ownTokens(accountId: string, tokens: readonly string[]): Promise<ReadonlySet<string>>
+  /**
+   * Returns true if any token in `tokens` matches a non-expired digest in `egress_taint`, if `tokens` has more than
+   * `MAX_URL_CANDIDATES`, or if `tokens` is non-empty while `egress_taint` is full and its oldest row is under
+   * `TAINT_FULL_GUARD_MS` old.
+   */
+  anyTainted(tokens: readonly string[]): Promise<boolean>
 }
 
 export function taintStore(
@@ -118,11 +110,12 @@ export function taintStore(
 ): TaintStore {
   const ttlMs = opts.ttlMs ?? TAINT_TTL_MS
   const maxRows = opts.maxRows ?? TAINT_MAX_ROWS
+  const maxConnectionRows = opts.maxConnectionRows ?? CONNECTION_TOKENS_MAX_ROWS
   const evictBatch = opts.evictBatch ?? TAINT_EVICT_BATCH
 
   /**
-   * Whether the table is full with its oldest row seen under `TAINT_FULL_GUARD_MS` ago. The oldest time is an index
-   * edge read; the count runs only when that row is recent and the rowid span (an upper bound on the count) reaches the cap.
+   * Whether `egress_taint` is full with its oldest row seen under `TAINT_FULL_GUARD_MS` ago. The oldest time is an
+   * index edge read; the count runs only when that row is recent and the rowid span reaches the cap.
    */
   async function fullOfRecent(atMs: number): Promise<boolean> {
     const edge = await db
@@ -133,14 +126,7 @@ export function taintStore(
     return count >= maxRows
   }
 
-  /**
-   * The row cap without a full count on every capture. `INSERT OR REPLACE` gives a re-sighted digest a new rowid, so
-   * the rowid span (two b-tree edge reads) bounds the row count from above; only when it passes the cap does the
-   * eviction run, as one statement that counts the table inside itself and deletes the oldest rows, by age (expired ones
-   * are the oldest), down to exactly `maxRows`. Counting inside the delete keeps overlapping captures from each deleting
-   * the same excess: the table never drops under the cap, so the full-table guard can't be switched off by two reads at
-   * once (M3-F review). Each delete is bounded by what its capture inserted (at most 5,000) or `evictBatch`.
-   */
+  /** Evicts oldest `egress_taint` rows down to `maxRows`, bounded per capture. */
   async function enforceCap(inserted: number): Promise<void> {
     const span = await db
       .prepare('SELECT (SELECT max(rowid) FROM egress_taint) - (SELECT min(rowid) FROM egress_taint) + 1 AS n')
@@ -154,15 +140,52 @@ export function taintStore(
       .run()
   }
 
+  /** Evicts oldest `connection_tokens` rows strictly for `accountId` down to `maxConnectionRows`. */
+  async function enforceConnectionCap(accountId: string, inserted: number): Promise<void> {
+    const count = (await db.prepare('SELECT COUNT(*) AS n FROM connection_tokens WHERE account_id = ?').bind(accountId).first<{ n: number }>())?.n ?? 0
+    if (count <= maxConnectionRows) return
+    await db
+      .prepare(
+        'DELETE FROM connection_tokens WHERE n IN (SELECT n FROM connection_tokens WHERE account_id = ? ORDER BY seen_at_ms ASC, n ASC LIMIT max(0, min((SELECT COUNT(*) FROM connection_tokens WHERE account_id = ?) - ?, ?)))',
+      )
+      .bind(accountId, accountId, maxConnectionRows, Math.max(evictBatch, inserted))
+      .run()
+  }
+
+  async function anyTainted(tokens: readonly string[]): Promise<boolean> {
+    const unique = [...new Set(tokens)]
+    if (unique.length === 0) return false
+    if (unique.length > MAX_URL_CANDIDATES) return true
+    const digests = await Promise.all(unique.map(t => digestToken(hashKey, t)))
+    const at = now()
+    const cutoff = at - ttlMs
+    const stmts: D1PreparedStatement[] = []
+    for (let i = 0; i < digests.length; i += SELECT_CHUNK_DIGESTS) {
+      const chunk = digests.slice(i, i + SELECT_CHUNK_DIGESTS)
+      stmts.push(
+        db
+          .prepare(`SELECT 1 AS hit FROM egress_taint WHERE seen_at_ms >= ? AND digest IN (${chunk.map(() => '?').join(', ')}) LIMIT 1`)
+          .bind(cutoff, ...chunk),
+      )
+    }
+    const results = await db.batch<{ hit: number }>(stmts)
+    if (results.some(r => r.results.length > 0)) return true
+    return fullOfRecent(at)
+  }
+
   return {
     async capture(body: string, source: TaintSource): Promise<number> {
+      const accountId = source.route === 'hub' ? source.accountId : undefined
+      if (accountId !== undefined && !CONNECTION_ACCOUNT_ID.test(accountId)) {
+        throw new Error('invalid connection accountId')
+      }
       const tokens = resultTokens(body, source)
       if (tokens.length === 0) return 0
       const digests = await Promise.all(tokens.map(t => digestToken(hashKey, t)))
       const at = now()
       const cutoff = at - ttlMs
 
-      // Bounded expiry delete first, then the digests (a re-sighted one is replaced: fresh time, fresh rowid).
+      // Bounded expiry delete first, then the digests (a re-sighted one is replaced: fresh time, fresh rowid/n).
       const stmts: D1PreparedStatement[] = [
         db
           .prepare('DELETE FROM egress_taint WHERE rowid IN (SELECT rowid FROM egress_taint WHERE seen_at_ms < ? ORDER BY seen_at_ms ASC LIMIT ?)')
@@ -174,30 +197,65 @@ export function taintStore(
         for (const d of chunk) params.push(d, at)
         stmts.push(db.prepare(`INSERT OR REPLACE INTO egress_taint (digest, seen_at_ms) VALUES ${chunk.map(() => '(?, ?)').join(', ')}`).bind(...params))
       }
+      if (accountId !== undefined) {
+        stmts.push(
+          db
+            .prepare('DELETE FROM connection_tokens WHERE n IN (SELECT n FROM connection_tokens WHERE seen_at_ms < ? ORDER BY seen_at_ms ASC, n ASC LIMIT ?)')
+            .bind(cutoff, evictBatch),
+        )
+        for (let i = 0; i < digests.length; i += CONN_INSERT_CHUNK_ROWS) {
+          const chunk = digests.slice(i, i + CONN_INSERT_CHUNK_ROWS)
+          const params: (string | number)[] = []
+          for (const d of chunk) params.push(accountId, d, at)
+          stmts.push(
+            db.prepare(`INSERT OR REPLACE INTO connection_tokens (account_id, digest, seen_at_ms) VALUES ${chunk.map(() => '(?, ?, ?)').join(', ')}`).bind(...params),
+          )
+        }
+      }
       await db.batch(stmts)
       await enforceCap(digests.length)
+      if (accountId !== undefined) await enforceConnectionCap(accountId, digests.length)
       return digests.length
     },
 
-    async checkUrl(url: URL): Promise<boolean> {
+    checkUrl(url: URL): Promise<boolean> {
       const tokens = extractUrlTokens(url)
-      if (tokens.length === 0) return false
-      if (tokens.length > MAX_URL_CANDIDATES) return true
-      const digests = await Promise.all(tokens.map(t => digestToken(hashKey, t)))
-      const at = now()
-      const cutoff = at - ttlMs
+      return anyTainted(tokens)
+    },
+
+    async ownTokens(accountId: string, tokens: readonly string[]): Promise<ReadonlySet<string>> {
+      if (!CONNECTION_ACCOUNT_ID.test(accountId)) throw new Error('invalid connection accountId')
+      const unique = [...new Set(tokens.map(t => t.toLowerCase()))]
+      if (unique.length === 0) return new Set()
+      if (unique.length > MAX_URL_CANDIDATES) throw new Error('too many candidate tokens')
+      const pairs = await Promise.all(unique.map(async t => [t, await digestToken(hashKey, t)] as const))
+      const byDigest = new Map<string, string[]>()
+      for (const [token, digest] of pairs) {
+        const list = byDigest.get(digest)
+        if (list) list.push(token)
+        else byDigest.set(digest, [token])
+      }
+      const digests = [...byDigest.keys()]
+      const cutoff = now() - ttlMs
       const stmts: D1PreparedStatement[] = []
-      for (let i = 0; i < digests.length; i += SELECT_CHUNK_DIGESTS) {
-        const chunk = digests.slice(i, i + SELECT_CHUNK_DIGESTS)
+      for (let i = 0; i < digests.length; i += CONN_SELECT_CHUNK_DIGESTS) {
+        const chunk = digests.slice(i, i + CONN_SELECT_CHUNK_DIGESTS)
         stmts.push(
           db
-            .prepare(`SELECT 1 AS hit FROM egress_taint WHERE seen_at_ms >= ? AND digest IN (${chunk.map(() => '?').join(', ')}) LIMIT 1`)
-            .bind(cutoff, ...chunk),
+            .prepare(`SELECT digest FROM connection_tokens WHERE account_id = ? AND seen_at_ms >= ? AND digest IN (${chunk.map(() => '?').join(', ')})`)
+            .bind(accountId, cutoff, ...chunk),
         )
       }
-      const results = await db.batch<{ hit: number }>(stmts)
-      if (results.some(r => r.results.length > 0)) return true
-      return fullOfRecent(at)
+      const results = await db.batch<{ digest: string }>(stmts)
+      const owned = new Set<string>()
+      for (const r of results) {
+        for (const row of r.results) {
+          for (const t of byDigest.get(row.digest) ?? []) owned.add(t)
+        }
+      }
+      return owned
     },
+
+    anyTainted,
   }
 }

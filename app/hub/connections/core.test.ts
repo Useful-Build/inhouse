@@ -210,7 +210,7 @@ describe('the new methods: scope and actor', () => {
 
   it('the methods later packages own answer not_built to a well-formed request, invalid_args to a malformed one, and echo nothing', async () => {
     const w = world()
-    for (const name of ['detectConnection', 'setTrusted', 'startConnectionSignIn', 'setConnectionCredential', 'checkConnection', 'listConnectionTools', 'confirmConnectionTools', 'listWriteTools']) {
+    for (const name of ['detectConnection', 'startConnectionSignIn', 'setConnectionCredential', 'checkConnection', 'listConnectionTools', 'confirmConnectionTools', 'listWriteTools']) {
       const r = await CALLS[name]!(w.deps(), server)
       expect(r, name).toEqual({ ok: false, error: { code: 'not_built', message: `not built yet: ${name}` } })
       expect(JSON.stringify(r)).not.toContain('sk_test_canary')
