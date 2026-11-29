@@ -20,7 +20,7 @@ import type { GuardedSend } from './send'
 import type { CallResult, ConnectionCallRequest, Fence } from './call'
 import type { CredentialClass, ResolvePublic } from './destinations'
 import type { ConnectionGatewayDeps } from './gateway'
-import { checkConnection, checkListOp } from './check'
+import { checkConnection, checkGateOp, checkListOp } from './check'
 import { detectConnection } from './detect'
 import type { ConnectionBinding, ConnectionRecord } from './record'
 
@@ -126,4 +126,5 @@ export type ObjectOps = Readonly<Record<string, (ctx: ObjectOpContext, req: unkn
 
 export const objectOps: ObjectOps = {
   checkList: checkListOp, // M4-D: the connection check's list with the credential the record holds
+  checkGate: checkGateOp, // M4-D: a check of a connection with no credential, refused while paused
 }

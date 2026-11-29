@@ -3,7 +3,8 @@
 // refuses while the build switch is off (switch.ts, N51: no deployable build asks the open internet or lists a tool
 // before M4-J's switch PR), reads the body (160) and answers what the hub said.
 // - 160 asks the address with no credential and answers an outcome, one reason when it refuses, the era it found and the
-//   addresses by purpose. Never a body, a header or a server's text: the hub carries none.
+//   addresses by purpose. Never a body, a header or a server's text: the hub carries none. An answer that fails the contract
+//   is `metadata_unreadable`, not an error.
 // - 167 lists with the credential the record holds, then with none, which must be refused (N39).
 // - A refusal is the hub's `connect_refused` with one reason from the fixed list (N38, shared/connect-reasons.ts), and is
 //   answered `invalid` with that reason as `error.reason`. A message that names no listed reason is `unknown` (500), never
@@ -58,7 +59,9 @@ export function detectHandlers(build: ConnectionsBuild = compiledConnectionsBuil
     if ('error' in body) return body.error
     const r = await settledAnswer(gatewayOf(c).detectConnection(scopeOf(c, 'tool_connections.detect'), { actor, url: body.ok.url }))
     if (!r.ok) return checkFailure(r.error)
-    return apiJson(DetectAnswerSchema.parse(r.value))
+    // An answer that doesn't fit the contract (an address past its bounds, say) is a refusal with a listed reason, never a 500.
+    const answer = DetectAnswerSchema.safeParse(r.value)
+    return answer.success ? apiJson(answer.data) : apiError('invalid', { reason: 'metadata_unreadable' })
   }
 
   /** Route 167, `POST /api/tools/connections/:id/check`. */

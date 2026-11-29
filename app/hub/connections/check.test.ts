@@ -8,7 +8,7 @@
 //  4. a settings query dropped from the request with no credential, or sent to another endpoint on the origin;
 //  5. a refusal that isn't one listed reason, or that carries what a server said.
 // Control for the "nothing happened" claims: the log holds the lists the check is expected to send.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { MODERN_KEY } from '../../test/upstreams/mcp/modern'
@@ -16,13 +16,13 @@ import { HOSTS } from '../../test/upstreams/mcp/wire'
 import type { HubResult } from '../index/contract'
 import { ok } from '../index/errors'
 import type { McpFailure } from '../connectors/mcp/sdk'
-import type { Upstream } from '../oauth/http'
+import { McpFetchRefused, type Upstream } from '../oauth/http'
 import { prepareConnection } from './gateway'
-import { anonymousListing, checkConnection, listingOfHubError, listingOfSdk, runCheck, type Listing } from './check'
+import { anonymousListing, checkConnection, listingOfHubError, listingOfSdk, runCheck, upstreamOver, type Listing } from './check'
 import { connectionHooks, objectOps } from './hooks'
 import { CONNECT_REASONS } from './reasons'
 import { binding, ConnWorld, inhouse, KEYED, OPEN, server } from './testing/kit'
-import { guardedSender } from './send'
+import { guardedSender, type GuardedSend } from './send'
 import { fixtureResolver } from './testing/kit'
 import { LEGACY, MODERN } from '../testing/fixtures/kit'
 
@@ -84,9 +84,9 @@ describe('the rule (runCheck)', () => {
       const l = listingOfHubError({ code, message: 'x' })
       expect(l.ok === false && 'reason' in l && (CONNECT_REASONS as readonly string[]).includes(l.reason), code).toBe(true)
     }
-    // Only a refusal for want of a credential counts as one.
-    for (const reason of ['unauthorized', 'forbidden', 'insufficient_scope', 'rejected'] as const) expect(listingOfSdk({ kind: 'error', reason, sent: 'no', wire: [] })).toMatchObject({ refused: true })
-    for (const reason of ['unavailable', 'lost', 'rate_limited', 'malformed', 'too_large', 'over_budget'] as const) expect(listingOfSdk({ kind: 'error', reason, sent: 'no', wire: [] })).toMatchObject({ refused: false })
+    // Only a 401 or a 403 counts as a refusal for want of a credential; any other rejection is not proof.
+    for (const reason of ['unauthorized', 'forbidden', 'insufficient_scope'] as const) expect(listingOfSdk({ kind: 'error', reason, sent: 'no', wire: [] })).toMatchObject({ refused: true })
+    for (const reason of ['rejected', 'unavailable', 'lost', 'rate_limited', 'malformed', 'too_large', 'over_budget'] as const) expect(listingOfSdk({ kind: 'error', reason, sent: 'no', wire: [] })).toMatchObject({ refused: false })
   })
 })
 
@@ -166,12 +166,57 @@ describe('the check with a credential', () => {
     expect(refusedWith(await check(w, id))).toBe('anonymous_unproven')
   })
 
+  it('a rejection that isn\'t a 401 or a 403 is not proof either: a 400 JSON-RPC error with no credential is `anonymous_unproven`', async () => {
+    const fx = createMcpFixtures()
+    const upstream: Upstream = async req => (req.headers.get('X-Api-Key') === null
+      ? Response.json({ jsonrpc: '2.0', id: 1, error: { code: -32602, message: 'bad params' } }, { status: 400 })
+      : fx.fetch(req))
+    const { w } = world(upstream, fx)
+    const id = await prep(w, 'quirky', binding(KEYED, { path: 'key' }))
+    expect(refusedWith(await check(w, id))).toBe('anonymous_unproven')
+  })
+
   it('what the hub itself can\'t do yet is answered as it is: a key not built, a connector, a connection nobody has', async () => {
     const built = new ConnWorld(createMcpFixtures().fetch)
     built.ops = objectOps
     const id = await prep(built, 'nokey', binding(KEYED, { path: 'key' }))
     expect(await check(built, id)).toMatchObject({ ok: false, error: { code: 'not_built' } })
     expect(await check(built, 'mcp:nobody')).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
+  })
+})
+
+describe('a paused or unlisted connection with no credential sends nothing', () => {
+  it('paused: refused `paused`, and not one request leaves (control: the same connection unpaused is checked)', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'paused')
+    expect(await w.core(id).setPaused(id, true)).toMatchObject({ ok: true })
+    expect(await check(w, id)).toEqual({ ok: false, error: { code: 'paused', message: 'connector paused' } })
+    expect(fx.log.entries).toEqual([])
+    expect(await w.core(id).setPaused(id, false)).toMatchObject({ ok: true })
+    expect(await check(w, id)).toEqual({ ok: true, value: { listed: 4 } })
+    expect(fx.log.entries.length).toBeGreaterThan(0)
+  })
+
+  it('unlisted: refused `not_configured`, and not one request leaves', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'unlisted')
+    w.store(id).put('record', { ...(w.raw(id) as object), listed: false })
+    expect(await check(w, id)).toMatchObject({ ok: false, error: { code: 'not_configured' } })
+    expect(fx.log.entries).toEqual([])
+  })
+})
+
+describe('the second half\'s upstream', () => {
+  it('sends a POST as a POST and refuses anything else instead of turning it into one', async () => {
+    const send = vi.fn(async (_req: Parameters<GuardedSend>[0]) => ({ ok: true as const, response: new Response('{}') }))
+    const up = upstreamOver(send as unknown as GuardedSend)
+    await up(new Request('https://x.example.com/mcp', { method: 'POST', body: '{}' }))
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send.mock.calls[0]![0]).toMatchObject({ method: 'POST', cls: 'none' })
+    for (const method of ['GET', 'DELETE', 'PUT']) {
+      await expect(up(new Request('https://x.example.com/mcp', { method })), method).rejects.toBeInstanceOf(McpFetchRefused)
+    }
+    expect(send).toHaveBeenCalledTimes(1)
   })
 })
 

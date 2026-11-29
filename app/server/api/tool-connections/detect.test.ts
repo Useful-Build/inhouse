@@ -98,11 +98,18 @@ describe('route 160, detect', () => {
     expect(f.seen).toEqual([])
   })
 
-  it('a malformed answer from the hub is never passed on (failure 5)', async () => {
-    const wrong = [{ ...ANSWER, outcome: 'fine' }, { ...ANSWER, reason: 'Not A Code!' }, { outcome: 'open' }, { ...ANSWER, destinations: { ...ANSWER.destinations, mcp: 'http://tool.example.com/mcp' } }]
+  it('an answer from the hub that fails the contract is never passed on, and never a 500: `metadata_unreadable` (failure 5)', async () => {
+    const long = `https://tool.example.com/${'a'.repeat(2100)}`
+    const wrong = [
+      { ...ANSWER, outcome: 'fine' }, { ...ANSWER, reason: 'Not A Code!' }, { outcome: 'open' },
+      { ...ANSWER, destinations: { ...ANSWER.destinations, mcp: 'http://tool.example.com/mcp' } },
+      { ...ANSWER, destinations: { ...ANSWER.destinations, metadata: [long] } },
+      { ...ANSWER, destinations: { ...ANSWER.destinations, issuer: long } },
+    ]
     for (const value of wrong) {
       const f = fakeHub({ detect: { ok: true, value } as unknown as HubResult<DetectResult> })
-      await expect(detectHandlers(ON).detect(call(f.hub, inhouse, { body: { url: 'https://tool.example.com/mcp' } }))).rejects.toThrow()
+      const r = await detectHandlers(ON).detect(call(f.hub, inhouse, { body: { url: 'https://tool.example.com/mcp' } }))
+      expect([r.status, await json(r)], JSON.stringify(value).slice(0, 80)).toEqual([400, { error: { code: 'invalid', reason: 'metadata_unreadable' } }])
     }
     // A field the contract doesn't name is dropped, never passed on.
     const f = fakeHub({ detect: { ok: true, value: { ...ANSWER, body: 'SECRET_TEXT' } as unknown as DetectResult } })

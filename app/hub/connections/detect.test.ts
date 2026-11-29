@@ -9,7 +9,7 @@
 //  6. a setting dropped from a step, or sent to a second endpoint on the same origin;
 //  7. a reason that carries what a server said.
 // Control for the "nothing happened" claims: the same log holds the lines detect is expected to send.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
 import { DETECT_ADDRESSES, DETECT_HOSTILE, DETECT_KEY_VARIANTS } from '../../test/upstreams/mcp/detect'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
@@ -294,6 +294,24 @@ describe('what a server\'s metadata may say', () => {
     expect(value(await detect(rig(none).ctx, 'https://res.example.com/mcp'))).toMatchObject({ outcome: 'key' })
   })
 
+  it('an address past 2048 characters is unreadable and never sent: the challenge\'s, an endpoint\'s, and an issuer\'s discovery address', async () => {
+    const long = (n: number) => 'a'.repeat(n)
+    // The challenge names a resource-metadata address of 2100 characters.
+    const huge: Upstream = async () => new Response(null, { status: 401, headers: { 'WWW-Authenticate': `Bearer resource_metadata="https://res.example.com/${long(2100)}"` } })
+    const a = rig(huge)
+    expect(refusedWith(await detect(a.ctx, 'https://res.example.com/mcp'))).toBe('metadata_unreadable')
+    expect(a.seen).toHaveLength(1)
+    // An endpoint of 2100 characters in the login server's document.
+    const b = rig(world(prm(), doc({ token_endpoint: `https://login.example.com/${long(2100)}` })))
+    expect(refusedWith(await detect(b.ctx, 'https://res.example.com/mcp'))).toBe('metadata_unreadable')
+    // An issuer that fits (2038) whose discovery addresses don't (2077).
+    const issuer = `https://login.example.com/${long(2012)}`
+    expect(issuer.length).toBeLessThanOrEqual(2048)
+    const c = rig(world(prm({ authorization_servers: [issuer] })))
+    expect(refusedWith(await detect(c.ctx, 'https://res.example.com/mcp'))).toBe('metadata_unreadable')
+    expect(c.seen.filter(s => s.url.includes('login.example.com'))).toEqual([])
+  })
+
   it('reads the challenge and the discovery order as the specs say', () => {
     expect(bearerChallenge('Bearer realm="x", resource_metadata="https://a.example.com/prm"')).toEqual({ bearer: true, resourceMetadata: 'https://a.example.com/prm' })
     expect(bearerChallenge('ApiKey realm="x", header="X-Api-Key"')).toEqual({ bearer: false, resourceMetadata: null })
@@ -419,6 +437,36 @@ describe('known-server settings hold on every step', () => {
       const r = await detectConnection(ctx, { url: `${MODERN}/open/mcp` }, { manifests: [{ endpoint: `${MODERN}/open/mcp`, settings: { plain_tools: bad } }] })
       expect(refusedWith(r), bad).toBe('settings_invalid')
       expect(seen, bad).toEqual([])
+    }
+  })
+})
+
+describe('what it logs', () => {
+  const lines = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.map(c => String(c[0]))
+
+  it('a bug or an unexpected failure is one fixed-code line with nothing a server said; refusals log nothing', async () => {
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      // A budget past its limit is a bug.
+      await detect(rig(fixtures().fetch).ctx, DETECT_ADDRESSES.open, { ...DETECT_LIMITS, posts: 1 })
+      expect(lines(spy)).toEqual(['{"event":"hub_internal","code":"detect_bug"}'])
+      spy.mockClear()
+      // The network failing is one line, and what it said is nowhere in it.
+      const dropped: Upstream = async () => {
+        throw new TypeError('SECRET_TEXT network down')
+      }
+      expect(refusedWith(await detect(rig(dropped).ctx, 'https://site.example.com/mcp'))).toBe('unreachable')
+      expect(lines(spy)).toEqual(['{"event":"hub_internal","code":"detect_hop_failed"}'])
+      spy.mockClear()
+      // Control: refusals a server causes (a firewall page, a redirect, a timeout, a private metadata address) log nothing.
+      const fx = fixtures()
+      const { ctx } = rig(fx.fetch)
+      for (const url of [DETECT_ADDRESSES.blocked, DETECT_HOSTILE.redirectSameOrigin.url, DETECT_HOSTILE.privateMetadata.url, DETECT_ADDRESSES.not_mcp]) await detect(ctx, url)
+      const hang: Upstream = req => new Promise((_, reject) => req.signal.addEventListener('abort', () => reject(new Error('aborted'))))
+      await detect(rig(hang).ctx, 'https://site.example.com/mcp', { ...DETECT_LIMITS, requestMs: 20 })
+      expect(lines(spy)).toEqual([])
+    } finally {
+      spy.mockRestore()
     }
   })
 })

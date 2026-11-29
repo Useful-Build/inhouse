@@ -27,7 +27,7 @@ import { endpointWithSettings } from './settings'
 
 /**
  * One list's result, as the check reads it. `refused`: the server turned the request away for want of a credential (a
- * 401, a 403, an answer that rejected it), which is what the second half needs to see. `passthrough`: a hub refusal that
+ * 401 or a 403), which is what the second half needs to see; any other rejection is not proof. `passthrough`: a hub refusal that
  * isn't one of the reasons (a connection that isn't built, paused or gone) and is answered as it is.
  */
 export type Listing =
@@ -43,8 +43,9 @@ export function listingOfSdk(out: McpListOk | McpFail): Listing {
     case 'forbidden':
     case 'insufficient_scope':
       return { ok: false, reason: 'credential_rejected', refused: true }
+    // Any other rejection (a 4xx or a JSON-RPC error) isn't proof of protection: a server may refuse a list for its own reasons.
     case 'rejected':
-      return { ok: false, reason: 'server_refused', refused: true }
+      return { ok: false, reason: 'server_refused', refused: false }
     case 'rate_limited':
       return { ok: false, reason: 'rate_limited', refused: false }
     case 'unavailable':
@@ -77,7 +78,7 @@ export function listingOfHubError(fault: HubError): Listing {
     case 'upstream_unavailable':
       return { ok: false, reason: 'unreachable', refused: false }
     case 'upstream_rejected':
-      return { ok: false, reason: 'server_refused', refused: true }
+      return { ok: false, reason: 'server_refused', refused: false }
     case 'upstream_version_mismatch':
       return { ok: false, reason: 'version_unsupported', refused: false }
     case 'rate_limited':
@@ -107,20 +108,33 @@ export async function runCheck(o: { path: 'none' | 'signin' | 'key'; withCredent
 }
 
 /** The sender with no binding as the SDK's upstream: each request is one hop (no credential, public, never redirected). */
-function upstreamOver(send: GuardedSend): Upstream {
+export function upstreamOver(send: GuardedSend): Upstream {
   return async request => {
-    const body = request.method === 'GET' || request.body === null ? undefined : await request.text()
+    // The SDK's other methods never reach here (our fetch answers a GET locally and refuses a DELETE); one that did is refused, not changed.
+    if (request.method !== 'POST') throw new McpFetchRefused('method')
+    const body = request.body === null ? undefined : await request.text()
     const headers: Record<string, string> = {}
     request.headers.forEach((value, name) => {
       headers[name] = value
     })
-    const hop = await send({ purpose: 'mcp', url: request.url, cls: 'none', method: request.method === 'GET' ? 'GET' : 'POST', headers, ...(body !== undefined ? { body } : {}), signal: request.signal })
+    const hop = await send({ purpose: 'mcp', url: request.url, cls: 'none', method: 'POST', headers, ...(body !== undefined ? { body } : {}), signal: request.signal })
     if (!hop.ok) throw new McpFetchRefused(hop.refusal)
     return hop.response
   }
 }
 
 /** `timeoutMs`: the SDK's per-request deadline (tests shorten it; the default is the hub's). */
+/**
+ * The op inside the object for a connection with no credential (hooks.ts `objectOps.checkGate`): the record must exist, be
+ * listed (connectionOp refuses an unlisted one `not_configured` before this runs) and not be paused, before the check's
+ * requests leave. Credentialed checks get the same from `connectionCall`.
+ */
+export async function checkGateOp(ctx: ObjectOpContext): Promise<HubResult<{ ready: true }>> {
+  const r = ctx.read()
+  if (!r) return err('not_configured')
+  return r.paused ? err('paused') : ok({ ready: true })
+}
+
 export type CheckOptions = { now?: () => number; timeoutMs?: number }
 
 /** A list with no credential, from a fresh client with no session and no era cache, through the sender with no binding. */
@@ -151,6 +165,11 @@ export async function checkConnection(ctx: MethodHookContext, req: { accountId: 
   if (view.transport !== 'https' || view.destinations === null) return err('not_built', 'connector')
   const endpoint = endpointWithSettings(view.destinations.mcp, view.settings)
   if (endpoint === null) return refuse('settings_invalid')
+  // A connection with no credential has no call to refuse a paused or unlisted one: ask its object first, so nothing leaves.
+  if (view.path === 'none') {
+    const gate = await settledAnswer(object.connectionOp(req.accountId, 'checkGate', {}))
+    if (!gate.ok) return gate
+  }
   const anonymous = () => anonymousListing(ctx.deps.send, endpoint, opts)
   const credentialed = async (): Promise<Listing> => {
     const op = await settledAnswer(object.connectionOp(req.accountId, 'checkList', {}))

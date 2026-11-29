@@ -25,6 +25,7 @@
 // `issuer` equal to the issuer asked for), RFC 9110 on `WWW-Authenticate`.
 import type { ConnectionDestinations, ConnectionEra, DetectOutcome, DetectResult, HubResult } from '../index/contract'
 import { err, ok } from '../index/errors'
+import { log } from '../index/log'
 import { HTTPS_ADDRESS } from '../index/schemas'
 import { SDK_CLIENT_INFO } from '../connectors/mcp/sdk'
 import { loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
@@ -243,7 +244,8 @@ class Run {
     } catch (e) {
       if (e instanceof Stop) throw e
       if (e instanceof Bug) throw e
-      // The network failed, or the deadline hit while reading.
+      // The network failed, or the deadline hit while reading. A failure that wasn't the deadline logs one fixed code.
+      if (!timedOut) log('hub_internal', { code: 'detect_hop_failed' })
       throw new Stop(timedOut ? 'timed_out' : 'unreachable')
     } finally {
       clearTimeout(timer)
@@ -291,13 +293,17 @@ export function issuerDocumentAddresses(issuer: URL): string[] {
   return [`${issuer.origin}/.well-known/oauth-authorization-server${path}`, `${issuer.origin}/.well-known/openid-configuration${path}`, `${issuer.origin}${path}/.well-known/openid-configuration`]
 }
 
+const MAX_ADDRESS = 2048
+
 /** An address a server named, as a destination: public (static check) and exact (no query, fragment or user part). */
 function namedAddress(raw: unknown, required: boolean): string | null {
   if (raw === undefined || raw === null) {
     if (required) throw new Stop('metadata_unreadable')
     return null
   }
-  if (typeof raw !== 'string') throw new Stop('metadata_unreadable')
+  // The product's answer takes an address of 2048 characters at most (shared/contract/connections.ts): a longer one is
+  // unreadable here, before it is sent or answered.
+  if (typeof raw !== 'string' || raw.length > MAX_ADDRESS) throw new Stop('metadata_unreadable')
   if (staticRefusal(raw) !== null) throw new Stop('metadata_address_refused')
   if (!HTTPS_ADDRESS.test(raw)) throw new Stop('metadata_unreadable')
   return raw
@@ -387,6 +393,8 @@ export async function detectConnection(ctx: MethodHookContext, req: { url: strin
     return await detect(run, req.url, opts.manifests ?? (await loadManifests()))
   } catch (e) {
     if (e instanceof Stop) return refuse(e.code)
+    // Nothing of the error is logged or answered: one fixed code.
+    log('hub_internal', { code: e instanceof Bug ? 'detect_bug' : 'detect_unexpected' })
     return err('internal')
   }
 }
