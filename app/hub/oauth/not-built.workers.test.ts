@@ -14,15 +14,14 @@ const gateway = exports as unknown as Record<'ConnectGateway', Record<string, (s
 
 /** Each hooked method, with a well-formed request. The list is typed so a method missing here fails the typecheck. */
 const actor = { kind: 'inhouse', memberId: 'mem_test_0001' }
+// M4-H filled listConnectionTools and confirmConnectionTools (the last describe below; connections/drift.test.ts).
 const METHODS: Record<Extract<keyof ConnectGateway, 'detectConnection' | 'setTrusted' | 'startConnectionSignIn' | 'setConnectionCredential' | 'checkConnection'
-  | 'listConnectionTools' | 'confirmConnectionTools' | 'listWriteTools'>, unknown> = {
+  | 'listWriteTools'>, unknown> = {
   detectConnection: { actor, url: 'https://mcp.example.com/mcp' },
   setTrusted: { actor, accountId: 'mcp:helpdesk', trusted: true, ifRev: 1 },
   startConnectionSignIn: { actor, accountId: 'mcp:helpdesk' },
   setConnectionCredential: { actor, accountId: 'mcp:helpdesk', credential: { kind: 'key', key: 'sk_test_canary' } },
   checkConnection: { actor, accountId: 'mcp:helpdesk' },
-  listConnectionTools: { actor, accountId: 'mcp:helpdesk' },
-  confirmConnectionTools: { actor, accountId: 'mcp:helpdesk', generation: 1, ifRev: 1, tools: [{ name: 'search', defHash: 'a'.repeat(64), mode: 'read' }] },
   listWriteTools: undefined,
 }
 
@@ -34,6 +33,20 @@ describe('ConnectGateway: the methods later packages own answer not_built until 
       if (req !== undefined) expect(await gateway.ConnectGateway[method]!(server, { junk: true })).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: req' } })
       expect(await gateway.ConnectGateway[method]!(run, req)).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: scope' } })
       expect(JSON.stringify(built)).not.toContain('sk_test_canary')
+    })
+  }
+})
+
+describe('ConnectGateway: M4-H\'s two are built (routes 168 and 169)', () => {
+  const BUILT = {
+    listConnectionTools: { actor, accountId: 'mcp:nobodyhere' },
+    confirmConnectionTools: { actor, accountId: 'mcp:nobodyhere', generation: 1, ifRev: 1, tools: [{ name: 'search', defHash: 'a'.repeat(64), mode: 'read' }] },
+  }
+  for (const [method, req] of Object.entries(BUILT)) {
+    it(`${method}: reaches the connection's object (none here: unknown_tool), invalid_args for a malformed request or any other scope`, async () => {
+      expect(await gateway.ConnectGateway[method]!(server, req)).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
+      expect(await gateway.ConnectGateway[method]!(server, { junk: true })).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: req' } })
+      expect(await gateway.ConnectGateway[method]!(run, req)).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: scope' } })
     })
   }
 })

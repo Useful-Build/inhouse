@@ -55,6 +55,8 @@ test.afterEach(async ({ request }) => {
 })
 
 test('the fixture\'s changing tool is hidden end to end, and the Tools page says so after the next sync (one line, one notice)', async ({ request }) => {
+  // The stored list stays fresh for the fixture's 60 s `ttlMs` (no op moves the hub's clock), so this test waits it out.
+  test.setTimeout(180_000)
   await toolsVersion(request, 1)
   const slug = unique()
   const id = `mcp:${slug}`
