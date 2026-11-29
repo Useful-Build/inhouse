@@ -30,6 +30,7 @@ import { detectConnection } from './detect'
 import type { ConnectionBinding, ConnectionRecord } from './record'
 import { setTrustedMethod, setTrustedOp } from './trust'
 import { READ_CALL, READ_TOOLS, readCallOp, readToolsOp } from './read'
+import { listWriteToolsMethod, WRITE_TOOLS, writeTool, writeToolsOp } from './write'
 
 export type CredentialForContext = { record: ConnectionRecord; request: ConnectionCallRequest; keyring: () => Promise<KeyRingResult>; nowMs: number }
 export type BeforeCallContext = { record: ConnectionRecord; request: ConnectionCallRequest; fence: Fence; nowMs: number }
@@ -78,7 +79,8 @@ export const connectionHooks: ConnectionHooks = {
   beforeCall: driftBeforeCall,
   // M4-H (drift.ts): a complete list stores the snapshot; a failed one only its failure; a HeaderMismatch makes it stale.
   afterCall: driftAfterCall,
-  write: async () => ({ ok: false, error: { code: 'not_built', message: 'not built yet: write' }, sent: 'no' }),
+  // M4-W1 (write.ts): one POST, never retried; sent: 'no' only when nothing left.
+  write: writeTool,
   // A sign-in's tokens are revoked by M4-O1a; until then a record holding one reports it unrevoked. A key or a client
   // has nothing to revoke at the server: dropping it from the record is the whole removal.
   revoke: async ctx => ctx.captured.token === null && ctx.captured.refresh === null,
@@ -108,7 +110,7 @@ export const methodHooks: MethodHooks = {
   // M4-H (snapshot.ts): each runs inside the connection's own object, through its `connectionOp`.
   listConnectionTools: async (ctx, req) => toolsAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, SNAPSHOT_TOOLS, {}))),
   confirmConnectionTools: async (ctx, req) => revAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, CONFIRM_TOOLS, { generation: req.generation, ifRev: req.ifRev, tools: req.tools }))),
-  listWriteTools: async () => err('not_built', 'listWriteTools'),
+  listWriteTools: listWriteToolsMethod, // M4-W1: confirmed write tools of live, unpaused connections
 }
 
 /** What an operation inside a connection's own object gets (the SignIn object's `connectionOp`). */
@@ -148,6 +150,7 @@ export const objectOps: ObjectOps = {
   [CONFIRM_TOOLS]: (ctx, req) => confirmToolsOp(ctx, req), // M4-H: route 169
   [READ_TOOLS]: ctx => readToolsOp(ctx), // M4-T (read.ts): the ReadGateway's list, from the stored snapshot
   [READ_CALL]: (ctx, req) => readCallOp(ctx, req), // M4-T (read.ts): one read by our name, through callFresh
+  [WRITE_TOOLS]: ctx => writeToolsOp(ctx), // M4-W1: confirmed write tools from the stored snapshot
 }
 
 /** An object's answer read back as the contract's type: a refusal as it is, a value only in its schema's shape. */

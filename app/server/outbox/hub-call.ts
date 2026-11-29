@@ -84,9 +84,12 @@ export function expectOf(operation: WriteOperationKey, accountGen: number, scope
   return expectFor(entry.connector, accountGen, scope, id)
 }
 
+const MCP_DEF_HASH = /^[0-9a-f]{64}$/
+const MCP_POLICY_REV = /^[1-9][0-9]*$/
+
 /**
- * `expectOf` by connector, every connector named. Stage 1 M4 (N46): a connection's write pins its generation, tool hash
- * and policy revision, which M4-W1 and M4-W2 build; until then one is refused here, never sent with Slack's expect.
+ * `expectOf` by connector, every connector named. Stage 1 M4 (N46): a connection's write pins its generation
+ * (`accountGen`), tool definition hash (`scope.defHash`) and policy revision (`scope.policyRev`) together.
  */
 export function expectFor(connector: OperationConnector, accountGen: number, scope: Record<string, string>, id: string): WriteRequest['expect'] {
   switch (connector) {
@@ -95,8 +98,22 @@ export function expectFor(connector: OperationConnector, accountGen: number, sco
     case 'shopify':
       if (typeof scope.shop !== 'string') throw new Error(`outbox: a Shopify action with no shop in its scope (${id})`)
       return { connectedAtMs: accountGen, shop: scope.shop }
-    case 'mcp':
-      throw new Error(`outbox: a connection's write has no pins until M4-W1 builds them (${id})`)
+    case 'mcp': {
+      if (!Number.isSafeInteger(accountGen) || accountGen < 1) {
+        throw new Error(`outbox: an MCP action with no valid generation (${id})`)
+      }
+      if (typeof scope.defHash !== 'string' || !MCP_DEF_HASH.test(scope.defHash)) {
+        throw new Error(`outbox: an MCP action with no defHash in its scope (${id})`)
+      }
+      if (typeof scope.policyRev !== 'string' || !MCP_POLICY_REV.test(scope.policyRev)) {
+        throw new Error(`outbox: an MCP action with no policyRev in its scope (${id})`)
+      }
+      const policyRev = Number(scope.policyRev)
+      if (!Number.isSafeInteger(policyRev) || policyRev < 1) {
+        throw new Error(`outbox: an MCP action with no valid policyRev in its scope (${id})`)
+      }
+      return { connectedAtMs: accountGen, generation: accountGen, defHash: scope.defHash, policyRev }
+    }
     default:
       throw new Error(`outbox: an action for an unknown connector (${connector satisfies never})`)
   }
