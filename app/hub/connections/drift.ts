@@ -75,6 +75,9 @@ export async function driftAfterCall(ctx: AfterCallContext): Promise<CallResult>
         return next
       })
       if (!committed) return { ok: false, error: hubError('definition_changed', 'list_not_stored'), sent: 'no', ...read }
+      // #810 (M4-K3): a script's refresh whose list was read whole but can't be held (the 200-tool cap) is the server's
+      // list refused, never "too large for the script's budget": the script isn't spent by it (codemode/api.ts).
+      if (failed === 'result_too_large' && req.budget !== undefined) return { ok: false, error: hubError('upstream_rejected', 'list_not_stored'), sent: 'no', ...read }
       if (failed) return { ok: false, error: hubError(failed), sent: 'no', ...read }
     } else if (!result.ok && req.budget === undefined) {
       // A script's refresh (M4-K1, `budget`) may fail on the script's own budget: that says nothing about the server, so

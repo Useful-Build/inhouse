@@ -17,11 +17,17 @@
 //   (handleHub) with a synthetic run grant, so the scope is built exactly as that route builds it. Answers the
 //   ReadGateway's HubResult as it came over the binding (502 `binding_failed` when the binding threw), or, for a
 //   callTool the route's read-list check (N14) or leak guard (N49, M4-T) refused before the hub,
-//   `{ ok: false, error: { code: 'not_listed' | 'leak' | 'leak_overflow' | 'leak_unchecked', message }, refusedBy: 'egress' }`.
+//   `{ ok: false, error: { code: 'not_listed' | 'leak' | 'leak_overflow' | 'leak_unchecked' | 'script_replay', message }, refusedBy: 'egress' }`.
 //   M4-T: a callTool answer that ran (`ok: true`) also carries `listed`, the names the route's per-call list answered
 //   (the egress asks for the one name), and `text`, the route's answer as the model reads it (framed for a connection);
 //   `capture` runs the egress's taint capture on the answer (as the real route does, egress/index.ts); `system` makes
 //   the grant a system routine's run (the routine engine's member, `m_system`).
+//   Stage 1 M4-K3 (N48): `script: { memberId, chatId?, turnId?, toolUseId?, replay?, admitted? }` runs a `code_run` call
+//   through the route's proposals leg as `script.memberId`'s chat (an active person). CLOSE TO AUTH, as `action`'s: N14's
+//   admission is a stand-in (admits the call as `toolUseId`, `replay` as told; `admitted: false` refuses it), and the
+//   stored sets live in this isolate (first write wins, as invocations.ts `keepScriptRun`), since no runner audited the
+//   call into BrandAgent. The hub's `propose`, the outbox's `request`, BrandAgent's `ask` part and the report are real.
+//   A callTool answer then also carries `texts`, every text part (the proposals' outcomes are the second).
 // - `notify`: { as: { memberId, chatId?, runId?, turnId? }, args }: the inhouse MCP server's own handler (handleMcp)
 //   calling `notification_send` as `as.memberId`, which must be an active person on the brand; an `as.chatId` must be
 //   that member's chat, and an `as.runId` or `as.turnId` given with it one of that chat's (both: a pair of one row).
@@ -58,6 +64,8 @@ import { z } from 'zod'
 import type { CallerScope, ConnectGateway, HubResult } from '../../hub/index/contract.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { handleHub, hubCaptureSource, hubRouteDeps, type ReadGatewayLike } from '../egress/hub.ts'
+import type { ScriptRouteDeps } from '../egress/script-proposals.ts'
+import type { StoredScriptRun } from '../do/brand-agent/invocations.ts'
 import { taintStore } from '../egress/taint.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { handleMcp } from '../mcp/server/index.ts'
@@ -96,6 +104,7 @@ const ProductOpSchema = z.discriminatedUnion('op', [
   z.strictObject({
     op: z.literal('hub'), method: z.enum(['listTools', 'callTool']), name: z.string().min(1).max(200).optional(), args: z.record(z.string(), z.unknown()).optional(),
     capture: z.boolean().optional(), system: z.boolean().optional(),
+    script: z.strictObject({ memberId: id, chatId: id.optional(), turnId: id.optional(), toolUseId: id.optional(), replay: z.boolean().optional(), admitted: z.boolean().optional() }).optional(),
   }),
   z.strictObject({ op: z.literal('notify'), as: z.strictObject({ memberId: id, chatId: id.optional(), runId: id.optional(), turnId: id.optional() }), args: z.unknown() }),
   z.strictObject({ op: z.literal('prompt') }),
@@ -188,7 +197,10 @@ async function viaHub(env: TestFakesEnv, op: unknown): Promise<TestFakesAnswer> 
 const tail = () => crypto.randomUUID().replaceAll('-', '').slice(0, 22)
 
 /** The route's own refusals of a call before the hub is asked: the read-list check (N14) and the leak guard (N49). */
-const EGRESS_REFUSALS: ReadonlySet<string> = new Set(['not_listed', 'leak', 'leak_overflow', 'leak_unchecked'])
+const EGRESS_REFUSALS: ReadonlySet<string> = new Set(['not_listed', 'leak', 'leak_overflow', 'leak_unchecked', 'script_replay'])
+
+/** Stage 1 M4-K3: the `hub` op's stored script sets (this isolate's; see the header). */
+const scriptSets = new Map<string, StoredScriptRun>()
 
 /** `hub`: the egress route's handler with a synthetic run grant; the binding's raw answer recorded on the way. */
 async function hubOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'hub' }>): Promise<TestFakesAnswer> {
@@ -206,9 +218,10 @@ async function hubOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'hub' }>): 
       listedNames = (result as { ok?: unknown }).ok === true && Array.isArray(value) ? value.map(t => String((t as { name?: unknown }).name)) : null
       return result as never
     },
-    callTool: async (scope, name, args) => {
+    // Stage 1 M4-K3: the route's options (`propose`) go through as it sent them.
+    callTool: async (scope, name, args, options) => {
       called = true
-      return (result = await hub.callTool(scope, name, args)) as never
+      return (result = await (options === undefined ? hub.callTool(scope, name, args) : hub.callTool(scope, name, args, options))) as never
     },
   }
   const grant: RunGrant = {
@@ -219,6 +232,45 @@ async function hubOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'hub' }>): 
   if (op.system) grant.memberId = SYSTEM_MEMBER_ID
   // Stage 1 M4-T (N49): the leak guard reads the same taint store the egress's capture writes, as the real route does.
   const taint = taintStore(env.DB, env.AUDIT_HASH_KEY ?? '', () => Date.now())
+  // Stage 1 M4-K3 (N48): the proposals leg, as a person's chat with the stand-in admission (see the header).
+  let scripts: ScriptRouteDeps | undefined
+  if (op.script) {
+    const member = await env.DB.prepare("SELECT id FROM members WHERE id = ? AND kind = 'person' AND status = 'active'").bind(op.script.memberId).first<{ id: string }>()
+    if (!member) return refuse(400, 'unknown_member')
+    const agent = env.BRAND_AGENT as DurableObjectNamespace<BrandAgent> | undefined
+    if (!agent) return refuse(502, 'no_brand_agent')
+    const stub = agent.getByName('brand')
+    grant.memberId = member.id
+    grant.chatId = op.script.chatId ?? grant.chatId
+    grant.turnId = op.script.turnId ?? grant.turnId
+    const toolUseId = op.script.toolUseId ?? `toolu_fakes_${tail()}`
+    const script = op.script
+    scripts = {
+      db: env.DB,
+      rpc: {
+        admitAction: async () => (script.admitted === false ? { refused: 'no_match' as const }
+          : { toolUseId, turnId: grant.turnId, runId: grant.runId, chatId: grant.chatId, ownerId: member.id, jobId: null, replay: script.replay === true }),
+        scriptRun: async (turnId, use) => scriptSets.get(`${turnId} ${use}`) ?? null,
+        keepScriptRun: async (turnId, use, run) => {
+          const key = `${turnId} ${use}`
+          if (!scriptSets.has(key)) scriptSets.set(key, structuredClone(run))
+          return scriptSets.get(key)!
+        },
+        askNoted: (turnId, actionId) => stub.askNoted(turnId, actionId),
+        beginAskWait: (turnId, actionId) => stub.beginAskWait(turnId, actionId),
+        endAskWait: (actionId, delivered) => stub.endAskWait(actionId, delivered),
+        askTurnLive: turnId => stub.askTurnLive(turnId),
+        actionChanged: actionId => stub.actionChanged(actionId),
+        poke: p => stub.poke(p),
+        hubAccounts: () => stub.hubAccounts(),
+        cardFacts: req => stub.cardFacts(req),
+        writeTools: () => stub.writeTools(),
+      },
+      mcpWritesOn: mcpWritesOnHere(env),
+      ...(env.AUDIT_HASH_KEY !== undefined ? { argGuard: taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()) } : {}),
+      now: () => Date.now(), sleep: ms => new Promise(r => setTimeout(r, ms)), requestId: () => `test-fakes-${crypto.randomUUID()}`, log: entry => console.log(entry),
+    }
+  }
   const message = op.method === 'listTools'
     ? { jsonrpc: '2.0', id: 1, method: 'tools/list' }
     : { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: op.name, arguments: op.args ?? {} } }
@@ -228,10 +280,13 @@ async function hubOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'hub' }>): 
     grant,
     // The egress's own read-list check runs here as on the real route (N14): a name the hub doesn't list as read never
     // reaches its callTool.
-    hubRouteDeps(recorder, entry => {
-      code = typeof entry.code === 'string' ? entry.code : null
-      console.log(entry)
-    }, taint),
+    {
+      ...hubRouteDeps(recorder, entry => {
+        code = typeof entry.code === 'string' ? entry.code : null
+        console.log(entry)
+      }, taint),
+      ...(scripts ? { scripts } : {}),
+    },
   )
   // `capture`: the egress's taint capture on a 200 answer, with the source the route named (a connection's own tokens).
   const text = await res.text()
@@ -244,12 +299,15 @@ async function hubOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'hub' }>): 
   // `refusedBy: 'egress'`. Stage 1 M4-T: `text` is the route's answer text as the model reads it.
   const answered = JSON.parse(text) as { result?: { content?: { text?: string }[] } }
   const said = answered.result?.content?.[0]?.text ?? ''
+  const texts = (answered.result?.content ?? []).map(c => c.text ?? '')
   if (op.method === 'callTool' && !called && result !== null && code !== null && EGRESS_REFUSALS.has(code)) {
     return ok({ ok: false, error: { code, message: said }, refusedBy: 'egress' })
   }
+  // Stage 1 M4-K3: a replay answered from its stored set never asked the hub (`fromStore`).
+  if (op.script && op.method === 'callTool' && !called && code === 'ok') return ok({ ok: true, text: said, texts, fromStore: true })
   if (result === null) return refuse(502, 'binding_failed')
   const answeredOk = typeof result === 'object' && result !== null && (result as { ok?: unknown }).ok === true
-  return ok(op.method === 'callTool' && answeredOk ? { ...(result as object), text: said, listed: listedNames } : result)
+  return ok(op.method === 'callTool' && answeredOk ? { ...(result as object), text: said, texts, listed: listedNames } : result)
 }
 
 /** `notify`: notification_send through the MCP server's handler, as an active person on the brand. */

@@ -7,6 +7,7 @@ import type {
 } from '../ports.ts'
 import type { HubAccountFacts } from '../../../outbox/facts.ts'
 import type { ConnectionWriteTools } from '../write-tools.ts'
+import type { StoredScriptRun } from '../invocations.ts'
 import type { CleanCardFacts } from '../../../outbox/detail.ts'
 import type { CardFactsRequest } from '../../../../hub/index/contract.ts'
 import type { EgressRoute, RunGrant, RunTokens, TokenRefusal } from '../tokens.ts'
@@ -119,6 +120,18 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
   }
 
   // Stage 1 M2-D (N14)
+  /** Stage 1 M4-K3: the stored sets, first write wins (as invocations.ts's `keepScriptRun`, without its admission check). */
+  readonly scriptRuns = new Map<string, StoredScriptRun>()
+  async scriptRun(turnId: string, toolUseId: string): Promise<StoredScriptRun | null> {
+    this.log('scriptRun', turnId, toolUseId)
+    return this.scriptRuns.get(`${turnId} ${toolUseId}`) ?? null
+  }
+  async keepScriptRun(turnId: string, toolUseId: string, run: StoredScriptRun): Promise<StoredScriptRun | null> {
+    this.log('keepScriptRun', turnId, toolUseId)
+    const key = `${turnId} ${toolUseId}`
+    if (!this.scriptRuns.has(key)) this.scriptRuns.set(key, structuredClone(run))
+    return this.scriptRuns.get(key)!
+  }
   async admitAction(turnId: string, tool: string, inputSha256: string): Promise<AdmitActionAnswer> {
     this.log('admitAction', turnId, tool, inputSha256)
     return typeof this.admitActionAnswer === 'function' ? this.admitActionAnswer(turnId, tool, inputSha256) : this.admitActionAnswer

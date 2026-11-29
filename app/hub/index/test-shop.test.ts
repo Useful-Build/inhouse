@@ -44,19 +44,25 @@ describe('decideTestShop', () => {
     }
   })
 
-  // Stage 1 M4 (M4-A): `propose` and `name` are in the contract before M4-K3 and M4-T build them. Until then a call that
-  // sends one is refused as an unknown option was, with or without a test shop, never run as if it hadn't sent it.
-  it('refuses the M4 options their owners have not built yet, in either build', () => {
+  // Stage 1 M4 (M4-A): `name` is listTools' option only, so a call that sends one is refused as an unknown option was,
+  // with or without a test shop, never run as if it hadn't sent it. M4-K3: `propose` (N48) passes, and changes nothing
+  // about which shop is read.
+  it('refuses `name` on a call, in either build; `propose` passes with or without a test shop', () => {
     const options = { ok: false, error: { code: 'invalid_args', message: 'invalid arguments: options' } }
     for (const testBuild of [false, true]) {
-      for (const extra of [{ propose: true }, { propose: false }, { name: 'orders_search' }]) {
+      for (const extra of [{ name: 'orders_search' }, { propose: true, name: 'orders_search' }]) {
         let asked = false
         expect(decideTestShop(extra, testBuild, () => { asked = true; return true }), JSON.stringify(extra)).toEqual(options)
         expect(decideTestShop({ testShopHost: HOST, ...extra }, testBuild, () => { asked = true; return true }), JSON.stringify(extra)).toEqual(options)
         expect(asked).toBe(false)
       }
-      // Control: the same call without them still reads as before.
+      for (const propose of [true, false]) {
+        expect(decideTestShop({ propose }, testBuild, () => true)).toEqual({ ok: true, value: { shop: null } })
+        expect(decideTestShop({ propose: 'yes' }, testBuild, () => true).ok).toBe(false)
+      }
+      // Control: the same call without them still reads as before, and a test shop with `propose` reads that shop.
       expect(decideTestShop({ testShopHost: HOST }, true, only(HOST))).toEqual({ ok: true, value: { shop: 'example-mc-late-orders' } })
+      expect(decideTestShop({ testShopHost: HOST, propose: true }, true, only(HOST))).toEqual({ ok: true, value: { shop: 'example-mc-late-orders' } })
     }
   })
 })

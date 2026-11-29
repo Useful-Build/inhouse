@@ -9,10 +9,18 @@
 // - Closed when the run settles or its deadline fires: every later or queued call is refused without going upstream.
 // - A refusal is an Error whose message is the fixed HubError text for its code, never an upstream body.
 // - `sources`: the connections (`mcp:<slug>`) whose data reached the script, so its answer is framed as outside data.
+// - Stage 1 M4-K3 (N48): with a backend that may propose (`ScriptTools.propose`), a `tools` call is first offered to it:
+//   a write is recorded as a proposal, sends nothing upstream and isn't one of the MAX_CALLS (proposals have their own
+//   caps); anything else is counted and runs as before. The count is then taken in the call's turn (one call in flight),
+//   so the call past MAX_CALLS is still refused before anything goes upstream. #816 round 1: a refused proposal is
+//   counted as a call too (only a proposal recorded isn't), and every `tools` call of a proposing script is one of at
+//   most MAX_PROPOSING_DISPATCHES, refused at the call (before its arguments are read or it is queued) past that, so a
+//   script can't make the backend look up writes without end, nor queue thousands of calls it never awaits.
 import type { HubError, HubResult } from '../index/contract'
 import { hubError } from '../index/errors'
 import { FIELD_NOT_ALLOWED } from '../scope/fields'
 import { checkVariables } from '../scope/variables'
+import { SCRIPT_PROPOSALS_MAX } from '../index/contract'
 import { DEADLINE_MS, MAX_CALLS, MAX_READ_BYTES } from './caps'
 import type { ScriptTools } from './types'
 
@@ -28,6 +36,9 @@ export const BYTES_MESSAGE = `at most ${MAX_READ_BYTES / (1024 * 1024)} MiB read
 export const CODE_CLOSED_MESSAGE = 'shop and tools are closed: the script has finished or ran out of time'
 export const CODE_CALLS_MESSAGE = `at most ${MAX_CALLS} calls per script, shop.graphql and tools together`
 export const TIME_MESSAGE = `the script ran out of its ${DEADLINE_MS / 1000} s`
+/** #816 round 1: a proposing script's `tools` calls in all (reads, proposals and refusals): the calls, the proposals, two spare. */
+export const MAX_PROPOSING_DISPATCHES = MAX_CALLS + SCRIPT_PROPOSALS_MAX.proposals + 2
+export const DISPATCH_MESSAGE = `at most ${MAX_PROPOSING_DISPATCHES} tools calls per script, reads and proposed writes together`
 export const CODE_BYTES_MESSAGE = `at most ${MAX_READ_BYTES / (1024 * 1024)} MiB read per script, every call together; ask for fewer items or fields`
 
 /** The fixed text for a HubError: its code's text, plus `field not allowed` (the one detail a script needs). */
@@ -57,6 +68,8 @@ export class ScriptApi {
   readonly #now: () => number
   #startedAt: number
   #calls = 0
+  /** #816 round 1: a proposing script's `tools` calls made, whatever they turned out to be. */
+  #dispatches = 0
   #bytes = 0
   /** Set when a call crossed the byte total (or ran past what was left): nothing more goes upstream. */
   #spent = false
@@ -118,13 +131,21 @@ export class ScriptApi {
     if (this.#closed) return Promise.reject(this.#refusedClosed())
     const tools = this.#tools
     if (!tools) return Promise.reject(new Error(scriptErrorText(hubError('unknown_tool'))))
-    if (++this.#calls > MAX_CALLS) return Promise.reject(new Error(this.#callsMessage))
+    // A call that may be a proposal is counted in its turn, once the backend said it isn't one (#sendTool).
+    const proposing = tools.propose !== undefined
+    if (!proposing && ++this.#calls > MAX_CALLS) return Promise.reject(new Error(this.#callsMessage))
+    // #816 round 1: the hard cap on a proposing script's calls, before anything of the call is read or queued.
+    if (proposing && ++this.#dispatches > MAX_PROPOSING_DISPATCHES) return Promise.reject(new Error(DISPATCH_MESSAGE))
     if (typeof server !== 'string' || typeof tool !== 'string' || !NAME_PART.test(server) || !NAME_PART.test(tool)) {
+      if (proposing && ++this.#calls > MAX_CALLS) return Promise.reject(new Error(this.#callsMessage))
       return Promise.reject(new Error(scriptErrorText(hubError('unknown_tool'))))
     }
     // The same plain-JSON copy as GraphQL variables (at most 16 KiB): nothing but data reaches the hub.
     const checked = checkVariables(args)
-    if (!checked.ok) return Promise.reject(new Error(scriptErrorText(hubError('invalid_args'))))
+    if (!checked.ok) {
+      if (proposing && ++this.#calls > MAX_CALLS) return Promise.reject(new Error(this.#callsMessage))
+      return Promise.reject(new Error(scriptErrorText(hubError('invalid_args'))))
+    }
     const plain = checked.value ?? {}
     return this.#queue(() => this.#sendTool(tools, server, tool, plain))
   }
@@ -160,9 +181,27 @@ export class ScriptApi {
     if (this.#closed) throw this.#refusedClosed()
     // Nothing left to read: nothing more goes upstream.
     if (this.#spent || this.#bytes >= MAX_READ_BYTES) throw new Error(this.#bytesMessage)
-    const budget = { bytes: MAX_READ_BYTES - this.#bytes, ms: Math.min(DEADLINE_MS, Math.floor(DEADLINE_MS - (this.#now() - this.#startedAt))) }
+    const left = () => ({ bytes: MAX_READ_BYTES - this.#bytes, ms: Math.min(DEADLINE_MS, Math.floor(DEADLINE_MS - (this.#now() - this.#startedAt))) })
+    let budget = left()
     // Out of time: the deadline is about to close this object; nothing more goes upstream.
     if (budget.ms <= 0) throw new Error(TIME_MESSAGE)
+    if (tools.propose) {
+      // Stage 1 M4-K3 (N48): a write is a proposal (nothing upstream, not counted); anything else is counted now.
+      const p = await tools.propose(server, tool, args)
+      if (this.#closed) throw this.#refusedClosed()
+      if (p !== null) {
+        if (!p.ok) {
+          // #816 round 1: a refused proposal is one of the script's calls (a recorded one isn't).
+          if (++this.#calls > MAX_CALLS) throw new Error(this.#callsMessage)
+          throw new Error(p.fixed ?? scriptErrorText(p.error))
+        }
+        return p.value
+      }
+      if (++this.#calls > MAX_CALLS) throw new Error(this.#callsMessage)
+      // The lookup took some of the time: what's left now.
+      budget = left()
+      if (budget.ms <= 0) throw new Error(TIME_MESSAGE)
+    }
     const r = await tools.call(server, tool, args, budget)
     // An answer that lands after the deadline is dropped (and charges nothing more: the run is over).
     if (this.#closed) throw this.#refusedClosed()
@@ -172,7 +211,7 @@ export class ScriptApi {
       this.#spent = true
       throw new Error(this.#bytesMessage)
     }
-    if (!r.ok) throw new Error(scriptErrorText(r.error))
+    if (!r.ok) throw new Error(r.fixed ?? scriptErrorText(r.error))
     if (r.source !== undefined) this.#sources.add(r.source)
     return r.value
   }

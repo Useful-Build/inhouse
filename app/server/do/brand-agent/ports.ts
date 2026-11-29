@@ -3,7 +3,7 @@
 // (`BrandAgentRpc`: the egress, the API handlers, the Runner objects, the health signals). W1's first PR defines them
 // with a fake of each under testing/; W2, W3 and W4 fill the real pool, files and usage ports. Every amount is in
 // micro-USD, every time in epoch ms.
-import type { AdmitRefusal, Admitted } from './invocations.ts'
+import type { AdmitRefusal, Admitted, StoredScriptRun } from './invocations.ts'
 import type { HubAccountFacts } from '../../outbox/facts.ts'
 import type { ConnectionWriteTools } from './write-tools.ts'
 import type { CleanCardFacts } from '../../outbox/detail.ts'
@@ -308,6 +308,8 @@ export const PERSON_DATA_TABLES = [
   'turn_effects', 'turn_trace', 'turn_rows', 'chat_deletion',
   // Stage 1 M1-B: a person's jobs.
   'jobs',
+  // Stage 1 M4-K3 (#816): an admitted script's stored set, by its turn (it may hold what the script read).
+  'script_runs',
 ] as const
 export type PersonDataTable = (typeof PERSON_DATA_TABLES)[number]
 /** `refused: invalid` for the system member (`m_system`): its rows are every routine's, never one person's. */
@@ -395,6 +397,13 @@ export interface BrandAgentRpc {
   // ---------- Stage 1 M2-D: the ask flow (N14; asks.ts, invocations.ts) ----------
   /** N14's admission: binds a write proposal to an unused call by the main agent in this live turn, and marks it used. */
   admitAction(turnId: string, tool: string, inputSha256: string): Promise<AdmitActionAnswer>
+  /** Stage 1 M4-K3 (N48): an admitted code_run call's stored set, or null (invocations.ts). */
+  scriptRun(turnId: string, toolUseId: string): Promise<StoredScriptRun | null>
+  /**
+   * Stage 1 M4-K3 (N48): keeps an admitted code_run call's set once (the first write wins) and answers the set that
+   * stands; null when the call isn't an admitted code_run invocation of the turn.
+   */
+  keepScriptRun(turnId: string, toolUseId: string, run: StoredScriptRun): Promise<StoredScriptRun | null>
   /** A request made or found an action for this turn: its `ask` part (once) and the chat's `action.updated`. */
   askNoted(turnId: string, actionId: string): Promise<void>
   /** A waiter starts (at most 3 per turn, one per action, only while the turn is live). */

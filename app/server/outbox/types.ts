@@ -196,7 +196,11 @@ export type OutboxRefusal = { refused: { code: AgentErrorCode; reason?: ErrorRea
 export type OutboxChange = { action: OutboxActionRow } | OutboxRefusal
 
 export interface OutboxPort {
-  request(ctx: OutboxRequestCtx, proposed: Proposed, opts: { mode: OutboxRequestMode }): Promise<OutboxRequestResult>
+  /**
+   * Stage 1 M4-K3 (N48): `collect` (a script's proposal whose kind adds up past the bulk threshold, store.ts
+   * `planScript`): the call joins its kind's collecting batch whatever the verdict, when the kind collects.
+   */
+  request(ctx: OutboxRequestCtx, proposed: Proposed, opts: { mode: OutboxRequestMode; collect?: true }): Promise<OutboxRequestResult>
   /**
    * `waiting` to `approved` or `denied`; `always` only on an `ask` row, and it adds the grant under this answer's stamp.
    * Stage 1 M3 (N22): a batch's answer carries `upTo` and the `totals` the card showed for items 1 to `upTo`.

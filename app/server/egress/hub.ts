@@ -18,12 +18,20 @@
 //   parts, `structuredContent` as JSON, the dropped count), so the taint capture parses it as JSON before anything
 //   reads it; 32 KiB of content at most (the hub's cap). The capture is told the connection (`hubCaptureSource`), so
 //   what a connection returned is its own (list-then-get on one tool works, egress/taint.ts).
+//
+// Stage 1 M4-K3 (N48): the proposals leg. A `code_run` call BrandAgent admits (script-proposals.ts `scriptLeg`: the main
+// agent, this live turn, this input's hash) is asked of the hub with `propose: true`, before anything else of it runs;
+// the hub's proposals come back in their own typed field (only when the script finished cleanly) and are kept once with
+// its answer. A replay answers from what was kept and never asks the hub again. Each proposal then goes through the
+// outbox's `request` (script-proposals.ts `requestProposals`), and the agent reads their outcomes in server words, in a
+// second text part after the script's answer. Not admitted: the call is K1's plain read (a write in the script throws).
 import { z } from 'zod'
 import type { CallerScope, HubErrorCode, ReadGateway, ToolInfo } from '../../hub/index/contract.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { MCP_PROTOCOL_VERSIONS } from '../mcp/server/index.ts'
 import { readCapped } from './http.ts'
 import { argGuard, type ArgGuardLookup } from './arg-guard.ts'
+import { keepScript, requestProposals, SCRIPT_WORDS, scriptLeg, type ScriptRouteDeps } from './script-proposals.ts'
 
 /** The two read methods; the product Worker never binds the hub's `ServerGateway` (P4 OC 4). */
 export type ReadGatewayLike = Pick<ReadGateway, 'listTools' | 'callTool'>
@@ -36,6 +44,8 @@ export type HubLogMethod = (typeof LOGGED_METHODS)[number] | 'other' | 'none'
 export type HubLogCode = 'ok' | HubErrorCode | 'binding_failed' | 'not_listed' | 'unknown_hub_code' | 'bad_request' | 'bad_params' | 'unknown_method' | 'method_not_allowed' | 'not_found' | 'too_large'
   // Stage 1 M4-T: the leak guard's refusals before the hub (`leak` is the hub code above): too much to read, or not read.
   | 'leak_overflow' | 'leak_unchecked'
+  // Stage 1 M4-K3: an admitted script's replay with no stored set (never run again).
+  | 'script_replay'
 
 /** One line per call, these fields only: never the token, its hash, arguments, results, documents or hub messages. */
 export type HubEgressLog = {
@@ -59,6 +69,11 @@ export interface HubRouteDeps {
    * the brand's own or trusted is refused whenever its arguments carry a token (fail closed), never sent unchecked.
    */
   guard?: ArgGuardLookup
+  /**
+   * Stage 1 M4-K3 (N48): the proposals leg's deps (the actions route's, with BrandAgent's stored sets). Absent: no call
+   * is ever admitted to propose, so `code_run` is always a plain read.
+   */
+  scripts?: ScriptRouteDeps
 }
 
 /** The real deps for the egress (the dispatch passes `env.HUB` and the taint store's reads). */
@@ -112,6 +127,10 @@ const ToolInfoMirror = z.object({
 type ListedInfo = z.infer<typeof ToolInfoMirror>
 const listMirror = resultMirror(z.array(ToolInfoMirror))
 const callMirror = resultMirror(z.object({ data: z.unknown() }))
+/** Stage 1 M4-K3 (N48): a proposing call's answer: `proposals` in their own field (hub contract.ts `CallToolValue`). */
+const proposingMirror = resultMirror(z.object({ data: z.unknown(), proposals: z.array(z.object({ tool: z.string().min(1).max(200), args: z.unknown() })).max(50).optional() }))
+/** The one tool whose call may propose (hub registry.ts PROPOSING_TOOLS). */
+const PROPOSING_TOOL = 'code_run'
 /** A connection read's answer (hub registry.ts `ConnectionReadAnswer`). Anything else from a connection is a binding failure. */
 const ConnectionAnswerMirror = z.object({ texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.number().int().min(0) })
 
@@ -329,6 +348,42 @@ export async function handleHub(request: Request, grant: RunGrant, deps: HubRout
           const code: HubLogCode = verdict.code === 'leak' ? 'leak' : verdict.code === 'overflow' ? 'leak_overflow' : 'leak_unchecked'
           return done(code, rpcResult(id, { content: [{ type: 'text', text: leakText(verdict.code, entry) }], isError: true }))
         }
+      }
+      // Stage 1 M4-K3 (N48): admission first, before the hub is asked anything of this call.
+      const leg = name === PROPOSING_TOOL && trust === 'own' && deps.scripts ? await scriptLeg(grant, args ?? {}, deps.scripts) : { kind: 'plain' as const }
+      if (leg.kind === 'refused') return done('script_replay', rpcResult(id, { content: [{ type: 'text', text: leg.text }], isError: true }))
+      if (leg.kind === 'stored' || leg.kind === 'fresh') {
+        let run = leg.kind === 'stored' ? leg.run : null
+        if (!run) {
+          let proposing: unknown
+          try {
+            proposing = await deps.hub.callTool(scope(), name, args ?? {}, { propose: true })
+          } catch {
+            return done('binding_failed', rpcResult(id, { content: [{ type: 'text', text: INTERNAL_TEXT }], isError: true }))
+          }
+          const got = proposingMirror.safeParse(proposing)
+          if (!got.success) return done('binding_failed', rpcResult(id, { content: [{ type: 'text', text: INTERNAL_TEXT }], isError: true }))
+          if (!got.data.ok) {
+            const error = got.data.error
+            if (!isHubCode(error.code)) return done('unknown_hub_code', rpcResult(id, { content: [{ type: 'text', text: INTERNAL_TEXT }], isError: true }))
+            return done(error.code, rpcResult(id, { content: [{ type: 'text', text: errorText({ ...error, code: error.code }) }], isError: true }))
+          }
+          run = await keepScript(leg.admitted, { data: got.data.value.data, proposals: got.data.value.proposals ?? [] }, deps.scripts!)
+        }
+        let text: string
+        try {
+          text = JSON.stringify(run.data) ?? 'null'
+        } catch {
+          return done('binding_failed', rpcResult(id, { content: [{ type: 'text', text: INTERNAL_TEXT }], isError: true }))
+        }
+        const content = [{ type: 'text', text }]
+        if (run.proposals.length > 0) {
+          const outcomes = await requestProposals(leg.admitted, run.proposals, deps.scripts!)
+          content.push({ type: 'text', text: JSON.stringify({ note: SCRIPT_WORDS.note, proposals: outcomes }) })
+        }
+        const response = rpcResult(id, { content })
+        captureSources.set(response, { tool: name })
+        return done('ok', response)
       }
       let answer: unknown
       try {

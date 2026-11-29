@@ -85,7 +85,7 @@ export async function askerFor(db: D1Database, a: Pick<Admitted, 'ownerId' | 'ch
 
 // ---------- the words ----------
 
-const isFinal = (s: ActionState) => (FINAL_STATES as readonly string[]).includes(s)
+export const isFinal = (s: ActionState) => (FINAL_STATES as readonly string[]).includes(s)
 
 /** What the agent reads about its action, in server words (N14 step 5). Never connector output: a sent ref is a safe ref. */
 export const ACTION_WORDS = {
@@ -143,7 +143,7 @@ const refOf = (resultJson: string | null): string | null => {
   return typeof ref === 'string' && ref !== '' ? ref : null
 }
 
-function wordsFor(row: OutboxActionRow, name: string): string {
+export function wordsFor(row: OutboxActionRow, name: string): string {
   switch (row.state) {
     case 'sent': return row.kind === 'batch' ? ACTION_WORDS.batchSent(refOf(row.result_json)) : ACTION_WORDS.sent(refOf(row.result_json))
     case 'denied': return ACTION_WORDS.denied
@@ -159,7 +159,7 @@ function wordsFor(row: OutboxActionRow, name: string): string {
 }
 
 /** A collected call's words: its own item's state in server words. */
-function itemWords(item: OutboxItemRow, batch: OutboxActionRow, name: string): string {
+export function itemWords(item: OutboxItemRow, batch: OutboxActionRow, name: string): string {
   const state = itemState(item, batch)
   if (state === 'waiting') return ACTION_WORDS.collected(name, Math.max(0, batch.items_n - 1))
   if (state === 'sent') return ACTION_WORDS.sent(refOf(item.result_json))
@@ -257,7 +257,7 @@ async function toolList(d: ActionsRouteDeps) {
  * the model's arguments are checked against the caps before anything is admitted (the admission hashes them). Null when
  * the name is no listed connected write. The leak rule (`leakRefusal`) runs once the call is admitted.
  */
-async function connectedCall(d: ActionsRouteDeps, name: string, args: Record<string, unknown>): Promise<
+export async function connectedCall(d: ActionsRouteDeps, name: string, args: Record<string, unknown>): Promise<
   { refused: ReturnType<typeof refused> } | { proposed: { operation: WriteOperationKey; args: Record<string, unknown> }; connections: ConnectionWriteTools[]; target: ConnectionWriteTools } | null
 > {
   const connections = await connectedWrites(d, (await enabledOperations(d.db)).mcp)
@@ -472,7 +472,7 @@ const invocationRow = async (db: D1Database, chatId: string, toolUseId: string) 
  * The approver's name as the agent reads it ("Dana"), or "the person". Stage 1 M3-X (N25): an admins card's is "an
  * admin" ("Waiting for an admin's OK. It's in Approvals.").
  */
-async function approverName(db: D1Database, row: Pick<OutboxActionRow, 'approver' | 'approver_kind'>): Promise<string> {
+export async function approverName(db: D1Database, row: Pick<OutboxActionRow, 'approver' | 'approver_kind'>): Promise<string> {
   if (row.approver_kind === 'admins') return 'an admin'
   const m = await first<{ name: string | null }>(db, stmt('SELECT name FROM members WHERE id = ?', row.approver))
   const name = m?.name?.trim()

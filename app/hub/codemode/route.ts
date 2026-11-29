@@ -25,7 +25,7 @@ import { ScriptApi } from './api'
 import { DAY_CAP, DAY_CAP_MESSAGE, DEADLINE_MS, MAX_CALLS, MAX_READ_BYTES, MAX_RETURN_BYTES, RUN_CAP, RUN_CAP_MESSAGE, RUN_CAP_TTL_MS } from './caps'
 import { codeHashForLog, codeScriptId, scriptId } from './script'
 import { codeDescribe } from './describe'
-import { scriptTools } from './tools-binding'
+import { ProposalList, scriptTools } from './tools-binding'
 import type { CodeMode } from './types'
 import type { HubResult } from '../index/contract'
 
@@ -130,8 +130,14 @@ export const codeRun: ToolDef<z.infer<typeof Input>> = {
     const refused = await capRefusal(codemode, ctx, { tool: 'code_run', codeHash })
     if (refused) return refused
 
-    const api = new ScriptApi(ctx.shopify, SHOPIFY_API_VERSION, {}, scriptTools(ctx.gateway, ctx.scope))
+    // Stage 1 M4-K3 (N48): a call BrandAgent admitted (`ctx.proposals`, set only with `propose`) may propose writes.
+    const proposals = ctx.proposals ? new ProposalList() : undefined
+    const api = new ScriptApi(ctx.shopify, SHOPIFY_API_VERSION, {}, scriptTools(ctx.gateway, ctx.scope, proposals))
     const out = await codemode.run(code, api, 'code')
+    // #816 round 1: the script has ended: a write it never awaited can't land in the list after this.
+    proposals?.freeze()
+    // Only a script that finished cleanly proposes anything: a timeout, an error or a bad return drops the list.
+    if (ctx.proposals && proposals && out.outcome === 'ok') ctx.proposals.clean = proposals.proposals
     // What this run read, and what its warm isolate may carry from earlier runs of the same code (isolates.ts): an
     // isolate whose history the hub doesn't know frames the answer too (fail closed). The sandbox always answers it.
     const carried = out.carried ?? 'unknown'
