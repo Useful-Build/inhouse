@@ -31,7 +31,11 @@ type Refreshed = { fetchedAtMs: number; untilMs?: number }
 /** What a caller asks. A write names the pins it was approved under (N46); the server sets them, never a request. */
 export type ConnectionCallRequest =
   | { kind: 'list' }
-  | { kind: 'read'; tool: string; args: Record<string, unknown>; refreshed?: Refreshed }
+  /**
+   * Stage 1 M4-K1 (N47, N49), a script's read: `trustedOnly` refuses it at every last check unless the connection is trusted
+   * now (drift.ts), and `budget` holds the call to what the script has left (sdk.ts `McpToolCall.budget`).
+   */
+  | { kind: 'read'; tool: string; args: Record<string, unknown>; refreshed?: Refreshed; trustedOnly?: true; budget?: { bytes: number; ms: number } }
   | { kind: 'write'; tool: string; args: Record<string, unknown>; expect: { generation: number; defHash: string; policyRev: number }; refreshed?: Refreshed }
 
 /** What the call started from. Any difference in the record now stops it. */
@@ -41,11 +45,15 @@ export type CallOutcome =
   /** `excluded`: tools the SDK's rule left out, whole (#659); `ttlMs`: the list's own freshness, null on 2025 (sdk.ts). */
   | { kind: 'list'; tools: Tool[]; excluded: Tool[]; ttlMs: number | null; era: Era }
   /** `structured`: the answer's `structuredContent`, a JSON object (M4-T, N44), when it carried one. */
-  | { kind: 'read'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; era: Era }
-  | { kind: 'write'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; era: Era }
+  /** `bytes` (M4-K1): answer bytes read over the call, retries included, before any shaping (sdk.ts `wireBytes`). */
+  | { kind: 'read'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; era: Era; bytes?: number }
+  | { kind: 'write'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; era: Era; bytes?: number }
 
-/** `sent`: whether a `tools/call` may have left (`no` for every list, and for a call stopped before its POST). */
-export type CallResult = { ok: true; value: CallOutcome } | { ok: false; error: HubError; sent: 'no' | 'unknown' }
+/**
+ * `sent`: whether a `tools/call` may have left (`no` for every list, and for a call stopped before its POST). `bytes`
+ * (M4-K1): on a refused call, the answer bytes it read first (a script is charged them too).
+ */
+export type CallResult = { ok: true; value: CallOutcome } | { ok: false; error: HubError; sent: 'no' | 'unknown'; bytes?: number }
 
 /** What the SignIn object gives a call: its record, synchronously, and the runtime. */
 export type CallHost = {
@@ -254,11 +262,12 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
     if (!tool) return refused('unknown_tool')
     const definition = { name: tool.name, inputSchema: tool.inputSchema as Tool['inputSchema'] }
     const send = async (): Promise<CallResult> => {
-      const out: McpCallOk | McpFail = await sdkCallTool(sdk, target, { tool: definition, args: req.args, mode: req.kind, session: null })
+      const budget = req.kind === 'read' ? req.budget : undefined
+      const out: McpCallOk | McpFail = await sdkCallTool(sdk, target, { tool: definition, args: req.args, mode: req.kind, session: null, ...(budget ? { budget } : {}) })
       const s = settle(out)
-      if (s) return s
+      if (s) return budget && !s.ok ? { ...s, bytes: out.bytes } : s
       if (out.kind !== 'ok') return refused('internal', sentNow())
-      return { ok: true, value: { kind: req.kind, result: out.result, dropped: out.dropped, ...(out.structured !== undefined ? { structured: out.structured } : {}), era: out.era } }
+      return { ok: true, value: { kind: req.kind, result: out.result, dropped: out.dropped, ...(out.structured !== undefined ? { structured: out.structured } : {}), era: out.era, ...(budget ? { bytes: out.bytes } : {}) } }
     }
     result = req.kind === 'read' ? await send() : await host.hooks.write({ record: r0, request: req, fence, send })
   }

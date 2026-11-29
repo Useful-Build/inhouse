@@ -3,13 +3,18 @@
 // Workers only (imports cloudflare:workers); the logic it leans on is in api.ts and script.ts.
 // Docs read 2026-11-21: https://developers.cloudflare.com/dynamic-workers/ (getting-started, api-reference,
 // usage/bindings, usage/limits, usage/egress-control, examples/codemode).
+// Stage 1 M4-K1 (N47): code_run's scripts run in the same sandbox with their own wrapper (script.ts `CODE_WRAPPER`); their
+// one RpcTarget (`CodeBinding`) has two methods, `graphql` and `call` (the script's `tools`), both over one ScriptApi, so
+// the caps hold across everything a script reaches. Docs re-read 2026-11-29: https://developers.cloudflare.com/dynamic-workers/
+// (api-reference: `get(id, callback)` reuses a warm isolate for the same id, so the same id must always carry the same
+// code; usage/egress-control: `globalOutbound: null` makes fetch() and connect() throw).
 import { RpcTarget } from 'cloudflare:workers'
 import type { HubResult } from '../index/contract'
 import { DEADLINE_MS, LIMITS } from './caps'
 import { CODEMODE_ACCOUNT } from './route'
 import type { ScriptApi } from './api'
-import { BAD_RETURN, errorText, readReturn, scriptId, workerCode } from './script'
-import type { CodeMode, CodeModeOutcome } from './types'
+import { BAD_RETURN, codeScriptId, codeWorkerCode, errorText, readReturn, scriptId, workerCode } from './script'
+import type { CodeMode, CodeModeOutcome, ScriptKind } from './types'
 
 /** The only thing a script can reach: one method. Its fields are private, so RPC exposes nothing else. */
 class ShopBinding extends RpcTarget {
@@ -20,6 +25,21 @@ class ShopBinding extends RpcTarget {
   }
   graphql(query: unknown, variables?: unknown): Promise<{ data: unknown }> {
     return this.#api.graphql(query, variables)
+  }
+}
+
+/** code_run's one RpcTarget: `graphql` and `call` (the script's `tools`), both over the one ScriptApi. Nothing else. */
+class CodeBinding extends RpcTarget {
+  readonly #api: ScriptApi
+  constructor(api: ScriptApi) {
+    super()
+    this.#api = api
+  }
+  graphql(query: unknown, variables?: unknown): Promise<{ data: unknown }> {
+    return this.#api.graphql(query, variables)
+  }
+  call(server: unknown, tool: unknown, args?: unknown): Promise<unknown> {
+    return this.#api.call(server, tool, args)
   }
 }
 
@@ -55,9 +75,9 @@ export function createCodeMode(deps: CodeModeDeps): CodeMode {
   const setTimer = deps.setTimer ?? realTimer
   return {
     bumpCounter: (key, limit, ttlMs) => deps.bumpCounter(key, limit, ttlMs),
-    async run(code: string, api: ScriptApi): Promise<CodeModeOutcome> {
+    async run(code: string, api: ScriptApi, kind: ScriptKind = 'shop'): Promise<CodeModeOutcome> {
       const started = now()
-      const id = await scriptId(code)
+      const id = kind === 'code' ? await codeScriptId(code) : await scriptId(code)
       let cancel: () => void = () => {}
       const deadline = new Promise<Settled>(resolve => {
         cancel = setTimer(DEADLINE_MS, () => {
@@ -69,10 +89,10 @@ export function createCodeMode(deps: CodeModeDeps): CodeMode {
       try {
         const worker = deps.loader.get(id, () => {
           deps.onCodeRequested?.(id)
-          return workerCode(code)
+          return kind === 'code' ? codeWorkerCode(code) : workerCode(code)
         })
-        const entry = worker.getEntrypoint('Script', { limits: { ...LIMITS } }) as unknown as { run(shop: unknown): Promise<unknown> }
-        const call = (async () => entry.run(new ShopBinding(api)))().then(
+        const entry = worker.getEntrypoint('Script', { limits: { ...LIMITS } }) as unknown as { run(binding: unknown): Promise<unknown> }
+        const call = (async () => entry.run(kind === 'code' ? new CodeBinding(api) : new ShopBinding(api)))().then(
           (value): Settled => ({ kind: 'value', value }),
           (error: unknown): Settled => ({ kind: 'error', error }),
         )

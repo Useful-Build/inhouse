@@ -124,6 +124,8 @@ export type McpFail = {
   sent: 'no' | 'unknown'
   retryAfterMs?: number
   wire: WireEvent[]
+  /** Answer bytes read over the whole operation, retries included (`wireBytes`); set by every failure this module makes. */
+  bytes?: number
 }
 
 /**
@@ -133,7 +135,11 @@ export type McpFail = {
  * fresh, the shortest any page said (a page without one says 0); null on a 2025 server, whose lists carry none (N43).
  */
 export type McpListOk = { kind: 'ok'; tools: Tool[]; excluded: Tool[]; ttlMs: number | null; era: Era; wire: WireEvent[] }
-export type McpCallOk = { kind: 'ok'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; era: Era; session: LegacySession | null; wire: WireEvent[] }
+/** `bytes`: answer bytes read over the whole call, retries included, before any shaping (Stage 1 M4-K1: a script is charged these). */
+export type McpCallOk = { kind: 'ok'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; era: Era; session: LegacySession | null; wire: WireEvent[]; bytes: number }
+
+/** Answer bytes an operation read, every request together (retries included), as our fetch counted them off the wire. */
+export const wireBytes = (record: readonly WireEvent[]): number => record.reduce((n, e) => n + (e.bytes ?? 0), 0)
 
 /** Output-schema validation is off in the hub: anything that asks for a validator gets a throw, never a check. */
 export const refusingValidator: jsonSchemaValidator = {
@@ -310,7 +316,7 @@ export function failureOf(event: WireEvent | undefined): { reason: McpFailure; r
 const lastSent = (record: WireEvent[], rpc?: string) => [...record].reverse().find(e => e.fate === 'sent' && (rpc === undefined || e.rpc === rpc))
 
 function fail(op: Op, reason: McpFailure, retryAfterMs?: number): McpFail {
-  return { kind: 'error', reason, sent: toolCallSent(op.record) ? 'unknown' : 'no', ...(retryAfterMs !== undefined ? { retryAfterMs } : {}), wire: op.record }
+  return { kind: 'error', reason, sent: toolCallSent(op.record) ? 'unknown' : 'no', ...(retryAfterMs !== undefined ? { retryAfterMs } : {}), wire: op.record, bytes: wireBytes(op.record) }
 }
 
 function failFrom(op: Op, deps: SdkDeps, target: McpTarget, rpc?: string): McpFail {
@@ -381,6 +387,12 @@ export type McpToolCall = {
   mode: 'read' | 'write'
   /** A 2025-era session from an earlier read on this endpoint and generation; ignored for a write. */
   session?: LegacySession | null
+  /**
+   * Stage 1 M4-K1 (N47): a script's read, held to what the script has left over the whole call, retries included: answer
+   * bytes and time (our fetch's operation budget, #648). A request that would start past it isn't sent; one in flight
+   * gets only what is left. Absent: each request has only the per-request deadline and byte cap.
+   */
+  budget?: { bytes: number; ms: number }
 }
 
 /**
@@ -408,7 +420,7 @@ function textOf(result: Record<string, unknown>): { result: McpToolResult; dropp
  */
 export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToolCall): Promise<McpCallOk | McpFail> {
   const read = call.mode === 'read'
-  const op = operation(deps, target, CALL_METHODS, read ? 2 : 1)
+  const op = operation(deps, target, CALL_METHODS, read ? 2 : 1, read ? call.budget : undefined)
   const reuse = read && call.session && call.session.endpoint === target.endpoint && call.session.generation === target.generation ? call.session : null
   let recovered = false
   let conn = connection(op, target, reuse)
@@ -476,7 +488,7 @@ export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToo
       const sid = conn.transport.sessionId
       const version = conn.client.getNegotiatedProtocolVersion() ?? usedSession?.protocolVersion
       const session = read && era === 'legacy' && sid !== undefined && version !== undefined ? { endpoint: target.endpoint, generation: target.generation, id: sid, protocolVersion: version } : null
-      return { kind: 'ok', result: text.result, dropped: text.dropped, ...(text.structured !== undefined ? { structured: text.structured } : {}), era, session, wire: op.record }
+      return { kind: 'ok', result: text.result, dropped: text.dropped, ...(text.structured !== undefined ? { structured: text.structured } : {}), era, session, wire: op.record, bytes: wireBytes(op.record) }
     }
   } finally {
     await conn.client.close()

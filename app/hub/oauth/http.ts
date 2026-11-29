@@ -191,6 +191,8 @@ export type WireEvent = {
   retryAfterMs?: number
   /** The operation's whole budget ran out here: refused before it left, or its answer cut short (#648). */
   overBudget?: true
+  /** Answer bytes read for this request (Stage 1 M4-K1: a script's reads are charged these, before any shaping). */
+  bytes?: number
 }
 
 export type McpFetchOptions = {
@@ -368,6 +370,7 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
       event.answer = 'open'
       const spend = (n: number) => {
         spentBytes += n
+        event.bytes = (event.bytes ?? 0) + n
         if (event.answer === 'too_large' && capBytes < maxBytes) event.overBudget = true
       }
       return new Response(matchedStream(res.body, id, capBytes, event, done, note, decide, o.onLost, spend), { status: 200, headers: passed })
@@ -380,6 +383,7 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
       throw new McpFetchRefused('no whole answer')
     }
     spentBytes += read.bytes
+    event.bytes = read.bytes
     event.answer = 'response'
     // Whatever the content type says: a JSON body, or the events of a stream that wasn't a 200 (#647).
     const messages = type === 'text/event-stream' ? sseMessages(read.text) : [jsonObject(read.text)]

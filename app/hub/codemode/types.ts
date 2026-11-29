@@ -1,6 +1,7 @@
 // Code mode's seam on ToolContext (P5 W2). Built in the hub entry over env.LOADER (run.ts, an orchestrator wiring
 // line in index.ts); the tool code never touches `env`.
-import type { HubResult } from '../index/contract'
+// Stage 1 M4-K1 (N47): code_run's second reach, `tools`, is a `ScriptTools` (tools-binding.ts) behind the same ScriptApi.
+import type { HubError, HubResult } from '../index/contract'
 import type { ScriptApi } from './api'
 
 export type CodeModeOutcome =
@@ -8,9 +9,30 @@ export type CodeModeOutcome =
   /** `error` is the script's own error text, or a fixed message; never an upstream body. */
   | { outcome: 'error' | 'timeout' | 'bad_return'; error: string; calls: number; bytes: number; ms: number }
 
+/** Which sandbox a script runs in: `shop` (shopify_script_run: `shop` only) or `code` (code_run: `shop` and `tools`). */
+export type ScriptKind = 'shop' | 'code'
+
 export type CodeMode = {
   /** The Shopify SignIn's counter (`cm:` + key): one read-increment-write; `ok` false past `limit`. */
   bumpCounter(key: string, limit: number, ttlMs: number): Promise<HubResult<{ ok: boolean; count: number }>>
   /** Runs `code` in a Dynamic Worker whose only reach is `api`. Closes `api` when it settles or times out. */
-  run(code: string, api: ScriptApi): Promise<CodeModeOutcome>
+  run(code: string, api: ScriptApi, kind?: ScriptKind): Promise<CodeModeOutcome>
+}
+
+/** What a script's call may still read: answer bytes and wall-clock time (code mode's caps, less what it spent). */
+export type ScriptBudget = { bytes: number; ms: number }
+
+/**
+ * One `tools.<server>.<tool>(args)` answer. `bytes`: what the call read before any shaping, retries included (charged
+ * against the script's total even on a refusal). `source`: the connection's account (`mcp:<slug>`) when the value came
+ * from a tool connected by address, so the script's answer is framed as outside data (N44). `overBudget`: the call ran
+ * past the bytes the script had left.
+ */
+export type ScriptToolAnswer =
+  | { ok: true; value: unknown; bytes: number; source?: string }
+  | { ok: false; error: HubError; bytes: number; overBudget?: true }
+
+/** The backend of a script's `tools` (tools-binding.ts `scriptTools`). */
+export type ScriptTools = {
+  call(server: string, tool: string, args: Record<string, unknown>, budget: ScriptBudget): Promise<ScriptToolAnswer>
 }

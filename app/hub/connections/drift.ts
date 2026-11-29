@@ -6,6 +6,8 @@
 // - it isn't hidden (`changed`, `gone`, `rejected`), its hash is the confirmed one and the confirm is this generation's
 //   (call.ts's fence already holds the generation, `policyRev`, state and pause it started from);
 // - a write's pinned hash (N46 `expect.defHash`) is the tool's hash now;
+// - a script's read (`trustedOnly`, M4-K1) is to a connection that is trusted now (N47, N49: an untrusted one isn't in
+//   a script's `tools`, so it answers as unknown there);
 // - the stored list is fresh, or is the list this call started on or a newer one, with no failure since (`refreshed`,
 //   within 30 s of that list's freshness: snapshot.ts `callFresh`, #788). A stale list blocks every other call
 //   (`upstream_unavailable`).
@@ -32,6 +34,8 @@ import { freshForCall, listFailed, markedStale, readList, withList } from './sna
 export function driftBeforeCall(ctx: BeforeCallContext): HubErrorCode | null {
   const { record: r, request: req } = ctx
   if (req.kind === 'list') return null
+  // Stage 1 M4-K1 (N47, N49): a script reaches only a trusted connection; a trust flip lands here at the next last check.
+  if (req.kind === 'read' && req.trustedOnly === true && !r.trusted) return 'unknown_tool'
   const t = r.tools.find(x => x.name === req.tool)
   // Not in the snapshot, or not confirmed for this kind: as if it weren't there (nothing lists it).
   if (!t || t.mode !== req.kind) return 'unknown_tool'
