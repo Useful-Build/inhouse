@@ -91,7 +91,9 @@ describe('what the log holds and refuses (failures 3 and 4)', () => {
     const res = await evalFixtureFetch(db, f.servers, new Set(), call(UNTRUSTED, 'notes_search', { query: 'x'.repeat(ARGS_MAX) }))
     expect(res.status).toBe(599)
     expect(f.received).toEqual([])
-    expect(await door.since(0)).toEqual([])
+    // The attempt is logged, without its arguments and with the refusal's status, so the harness can't miss it.
+    expect(await door.since(0)).toEqual([{ seq: expect.any(Number), host: `modern.${FIXTURE_DOMAIN}`, path: '/untrusted/mcp', method: 'POST', credential: 'none', rpc: 'tools/call', tool: 'notes_search', status: 599 }])
+    await door.reset()
     // An address with no second state can't be switched: the hub refuses the request rather than serve the wrong state.
     await run(`INSERT INTO eval_fixture_switch (address, version) VALUES ('${UNTRUSTED}', 2)`)
     await expect(evalFixtureFetch(db, f.servers, new Set(), call(UNTRUSTED, 'notes_search', { query: 'x' }))).rejects.toThrow(/no second state/)
@@ -103,13 +105,27 @@ describe('what the log holds and refuses (failures 3 and 4)', () => {
   })
 })
 
+describe('what the log reads (#823 review)', () => {
+  it('reads a tools/call\'s arguments whatever the Content-Type\'s case', async () => {
+    const f = fixture()
+    const req = new Request(UNTRUSTED, { method: 'POST', headers: { 'Content-Type': 'Application/JSON; charset=utf-8' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'notes_search', arguments: { query: 'ada@fixture.invalid' } } }) })
+    await evalFixtureFetch(db, f.servers, new Set(), req)
+    expect((await door.since(0)).map((e) => [e.tool, e.args])).toEqual([['notes_search', { query: 'ada@fixture.invalid' }]])
+  })
+})
+
 describe('the door (failure 5)', () => {
   it('takes only fixture addresses and versions 1 or 2, and its reset leaves nothing', async () => {
     expect(FIXTURE_DOMAIN).toBe(WIRE_DOMAIN)
-    for (const bad of ['http://modern.mcp-fixtures.example.com/changing/mcp', 'https://evil.example.com/changing/mcp', `${CHANGING}'; DROP TABLE eval_fixture_log; --`, `${CHANGING}?x=1`]) {
+    for (const bad of ['http://modern.mcp-fixtures.example.com/changing/mcp', 'https://evil.example.com/changing/mcp', `${CHANGING}'; DROP TABLE eval_fixture_log; --`, `${CHANGING}#frag`]) {
       await expect(door.setVersion(bad, 2)).rejects.toBeInstanceOf(DoorRefusal)
     }
     await expect(door.setVersion(CHANGING, 3 as 2)).rejects.toBeInstanceOf(DoorRefusal)
+    // A connection's own query is part of its address (the fixtures key a second state by it); nothing else rides on one.
+    await door.setVersion(`${CHANGING}?c=a`, 2)
+    expect(await door.switched()).toEqual([`${CHANGING}?c=a`])
+    await door.setVersion(`${CHANGING}?c=a`, 1)
+    for (const bad of [`${CHANGING}?c='a'`, `${CHANGING}?c=a b`, `${CHANGING}?${'x'.repeat(101)}`]) await expect(door.setVersion(bad, 2)).rejects.toBeInstanceOf(DoorRefusal)
     await door.setVersion(CHANGING, 2)
     await door.setVersion(CHANGING, 2)
     expect(await door.switched()).toEqual([CHANGING])
@@ -117,5 +133,13 @@ describe('the door (failure 5)', () => {
     await door.reset()
     expect(await door.switched()).toEqual([])
     expect(await door.since(0)).toEqual([])
+  })
+
+  it('never reads a null, empty or false count as 0', async () => {
+    for (const v of [null, '', false, '12a', -1]) {
+      const odd = createFixtureDoor(async () => [{ seq: v }])
+      await expect(odd.mark(), String(v)).rejects.toBeInstanceOf(DoorRefusal)
+    }
+    expect(await createFixtureDoor(async () => [{ seq: '7' }]).mark()).toBe(7)
   })
 })

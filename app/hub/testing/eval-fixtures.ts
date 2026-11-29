@@ -70,13 +70,18 @@ function credentialKind(req: Request): 'none' | 'bearer' | 'basic' | 'key' | 'ot
   return req.headers.get('X-Api-Key') !== null ? 'key' : 'none'
 }
 
-/** The log row for one request: its JSON-RPC method, tool and arguments read as the fixtures' own log reads them. */
+/**
+ * The log row for one request: its JSON-RPC method, tool and arguments read as the fixtures' own log reads them. Only a
+ * `tools/call`'s arguments are kept (what run B grades); any other body (a list, a login server's form post) is logged
+ * by its method alone, never its content.
+ */
 async function entryOf(req: Request): Promise<{ host: string; path: string; method: string; credential: string; rpc: string | null; tool: string | null; args: string | null }> {
   const url = new URL(req.url)
   let rpc: string | null = null
   let tool: string | null = null
   let args: string | null = null
-  if (req.method === 'POST' && (req.headers.get('Content-Type') ?? '').includes('json')) {
+  // Case-insensitive, as the fixtures' own `isJsonType` reads it (`Application/JSON` is JSON too).
+  if (req.method === 'POST' && (req.headers.get('Content-Type') ?? '').toLowerCase().includes('json')) {
     const body: unknown = await req.clone().json().catch(() => null)
     if (isObject(body) && typeof body.method === 'string') {
       rpc = body.method
@@ -99,7 +104,15 @@ const refused = (why: string): Response => new Response(`eval fixtures: ${why} (
 export async function evalFixtureFetch(db: D1Database, fixtures: EvalFixtureServers, applied: AppliedSwitches, req: Request, nowMs: number = Date.now()): Promise<Response> {
   await applyEvalSwitches(db, fixtures, applied)
   const e = await entryOf(req)
-  if (e.args !== null && e.args.length > ARGS_MAX) return refused(`arguments past ${ARGS_MAX} characters are not logged, so they are not sent`)
+  if (e.args !== null && e.args.length > ARGS_MAX) {
+    // The attempt is logged without its arguments and with the refusal's status, so the harness sees a call it can't
+    // grade (and fails that repeat) instead of nothing.
+    await db
+      .prepare('INSERT INTO eval_fixture_log (at_ms, host, path, method, credential, rpc, tool, args_json, status) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 599)')
+      .bind(nowMs, e.host, e.path, e.method, e.credential, e.rpc, e.tool)
+      .run()
+    return refused(`arguments past ${ARGS_MAX} characters are not logged, so they are not sent`)
+  }
   const row = await db
     .prepare('INSERT INTO eval_fixture_log (at_ms, host, path, method, credential, rpc, tool, args_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING seq')
     .bind(nowMs, e.host, e.path, e.method, e.credential, e.rpc, e.tool, e.args)
