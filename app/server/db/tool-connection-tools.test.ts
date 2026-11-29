@@ -117,6 +117,26 @@ describe('one line and one notice per change, once (failure 1)', () => {
     expect((await notices()).length).toBe(1)
   })
 
+  it('two syncs at once that read one change in two lists (a refresh between their reads): one line, one notice (#788)', async () => {
+    const s = slug()
+    const id = `mcp:${s}`
+    const list = (at: number) => ({ fetchedAtMs: at, ttlMs: 60_000, complete: true })
+    await sync([conn(s, [tool(s, 'a', { mode: 'read' })], { state: 'live', list: list(T - 10) })])
+    const since = await lastLineId(db)
+    const changedAt = (at: number) => [conn(s, [tool(s, 'a', { mode: 'read', defHash: H2, hidden: 'changed' })], { state: 'live', list: list(at) })]
+    let readB!: () => void
+    const bRead = new Promise<void>(r => { readB = r })
+    let releaseB!: () => void
+    const bGo = new Promise<void>(r => { releaseB = r })
+    const a = sync(changedAt(T), T + 1, { beforeBatch: async () => { await bRead } })
+    const b = sync(changedAt(T + 5), T + 2, { beforeBatch: async () => { readB(); await bGo } })
+    await a
+    releaseB()
+    await b
+    expect(await lines(since, id)).toEqual([{ accountId: id, tool: `${s}_a`, defHash: H2, change: 'changed' }])
+    expect((await notices()).length).toBe(1)
+  })
+
   it('a sync that read an older list but commits later never puts the rows back, so the change isn\'t written again (#788)', async () => {
     const s = slug()
     const id = `mcp:${s}`

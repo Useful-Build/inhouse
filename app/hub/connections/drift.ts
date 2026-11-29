@@ -6,20 +6,24 @@
 // - it isn't hidden (`changed`, `gone`, `rejected`), its hash is the confirmed one and the confirm is this generation's
 //   (call.ts's fence already holds the generation, `policyRev`, state and pause it started from);
 // - a write's pinned hash (N46 `expect.defHash`) is the tool's hash now;
-// - the stored list is fresh, or is the very list a refresh made for this call stored (`refreshed`, within 30 s:
-//   snapshot.ts `callFresh`, #788). A stale list blocks every other call (`upstream_unavailable`).
+// - the stored list is fresh, or is the list this call started on or a newer one, with no failure since (`refreshed`,
+//   within 30 s of that list's freshness: snapshot.ts `callFresh`, #788). A stale list blocks every other call
+//   (`upstream_unavailable`).
 // A list always passes: it is how the snapshot is refreshed.
 //
 // `afterCall` stores what a call learned, under the call's own fence (`commit`, one synchronous step, nothing written when
 // the record moved meanwhile):
-// - a list that answered whole: the new snapshot (snapshot.ts `withList`; only a complete list ever replaces it);
+// - a list that answered whole: the new snapshot (snapshot.ts `withList`; only a complete list ever replaces it, and
+//   never one older than the list stored now). The list answers ok only when it was stored: a store the fence refused
+//   is `definition_changed`, `sent: 'no'` (#788), so no caller takes it for a fresh list;
 // - a list that failed: the failure only (snapshot.ts `listFailed`): no tool changes, nothing is marked `gone`;
-// - a call answered `HeaderMismatch` (`definition_changed` from the server): the list is dropped, so the next call
-//   refreshes first. The answer itself is returned as it came.
+// - a call answered `HeaderMismatch` (`definition_changed` after a request left): the list is marked incomplete, so the
+//   next call refreshes first. The answer itself is returned as it came.
 // An unknown-tool answer (JSON-RPC -32602) can't be told from any other refused call through the SDK's mapping
 // (`upstream_rejected`), so it doesn't trigger a refresh here; the 2026-07-28 server answers a changed tool with
 // `HeaderMismatch` first, and the list's own `ttlMs` bounds how long a stale definition is used.
 import type { HubErrorCode } from '../index/contract'
+import { hubError } from '../index/errors'
 import type { AfterCallContext, BeforeCallContext } from './hooks'
 import type { CallResult } from './call'
 import { freshForCall, listFailed, markedStale, readList, withList } from './snapshot'
@@ -50,12 +54,23 @@ export async function driftAfterCall(ctx: AfterCallContext): Promise<CallResult>
         ctx.commit(r => listFailed(r, 'internal', ctx.nowMs))
         return result
       }
-      ctx.commit(r => withList(r, listed, list, ctx.nowMs))
+      // The list answers ok only when this call stored it: a change that broke the fence meanwhile (a confirm, a pause,
+      // a new generation) stored nothing, and a list that couldn't be stored is the failure it recorded (#788).
+      let failed: HubErrorCode | null = null
+      const committed = ctx.commit(r => {
+        const next = withList(r, listed, list, ctx.nowMs)
+        if (next.lastError !== null && next.lastError !== r.lastError) failed = next.lastError.code
+        return next
+      })
+      if (!committed) return { ok: false, error: hubError('definition_changed', 'list_not_stored'), sent: 'no' }
+      if (failed) return { ok: false, error: hubError(failed), sent: 'no' }
     } else if (!result.ok) {
       ctx.commit(r => listFailed(r, result.error.code, ctx.nowMs))
     }
     return result
   }
-  if (!result.ok && result.error.code === 'definition_changed') ctx.commit(markedStale)
+  // Only an answer from the server (a request left: `sent: 'unknown'`) marks the list stale; our own last check's
+  // refusal is about the record, not the server (#788).
+  if (!result.ok && result.error.code === 'definition_changed' && result.sent === 'unknown') ctx.commit(markedStale)
   return result
 }

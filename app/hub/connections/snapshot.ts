@@ -100,9 +100,13 @@ export function schemaWithinBounds(schema: unknown): boolean {
   }
   if (new TextEncoder().encode(text).length > TOOL_BOUNDS.schemaBytes) return false
   let properties = 0
+  /** Each schema object is walked once: a `$ref` target where it was first reached, a recursive one not again. */
+  const seen = new Set<object>()
   const visit = (node: unknown, level: number): boolean => {
     if (typeof node === 'boolean') return true
     if (!isObject(node)) return false
+    if (seen.has(node)) return true
+    seen.add(node)
     if (level > TOOL_BOUNDS.schemaDepth) return false
     if (node.description !== undefined && (typeof node.description !== 'string' || node.description.length > TOOL_BOUNDS.nestedDescription)) return false
     if (node.$ref !== undefined) {
@@ -113,6 +117,8 @@ export function schemaWithinBounds(schema: unknown): boolean {
         target = pointer(schema, target.$ref)
         if (target === undefined) return false
       }
+      // The target is held to the bounds wherever it lives (#788: under a key the walk doesn't know, say `x_defs`).
+      if (!visit(target, level + 1)) return false
     }
     for (const k of SCHEMA_MAPS) {
       const m = node[k]
@@ -315,9 +321,13 @@ export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[]): {
 
 /**
  * The record with a complete list stored: the tools, its freshness, the era it answered in, no last error, and the state
- * the tools now give. A list that can't be stored is recorded as a failed refresh instead (nothing else changes).
+ * the tools now give. A list that can't be stored is recorded as a failed refresh instead (nothing else changes). `nowMs`
+ * is when the list answered (afterCall's clock, before the hashing).
  */
 export function withList(r: ConnectionRecord, listed: readonly ListedTool[], list: Pick<ListRead, 'era' | 'ttlMs'>, nowMs: number): ConnectionRecord {
+  // A list read before the one stored now (its answer hashed while a newer one was stored): the newer one stays, its
+  // tools and time with it (#788). The list time never goes back.
+  if (r.list !== null && nowMs < r.list.fetchedAtMs) return r
   const next = nextTools(r, listed)
   if (!next.ok) return listFailed(r, next.code, nowMs)
   const fresh: ConnectionListFreshness = { fetchedAtMs: nowMs, ttlMs: listTtlMs(list), complete: true }
@@ -357,55 +367,68 @@ export const shouldRefreshForRead = (r: ConnectionRecord, nowMs: number): boolea
 export type Refreshed = { fetchedAtMs: number }
 
 /**
- * Whether a call may use the stored list: fresh, or the very list the call started on (one a refresh made for it
- * stored, or one fresh when it began), until `callGraceMs` past that list's own freshness, so a call isn't stopped by its
- * own awaits. A newer list, a dropped one (`markedStale`) or a later failure each end that.
+ * Whether a call may use the stored list: fresh, or the list the call started on (one a refresh made for it stored, or
+ * one fresh when it began) or a newer one, with no failure since, until `callGraceMs` past that list's freshness, so a
+ * call isn't stopped by its own awaits. A list marked incomplete (`markedStale`) or a failure since each end that.
  */
 export function freshForCall(r: Pick<ConnectionRecord, 'list' | 'lastError'>, refreshed: Refreshed | undefined, nowMs: number): boolean {
   if (isFresh(r, nowMs)) return true
   if (!refreshed || r.list === null || !r.list.complete || r.lastError !== null) return false
-  return refreshed.fetchedAtMs === r.list.fetchedAtMs && nowMs < r.list.fetchedAtMs + r.list.ttlMs + LIST_TTL.callGraceMs
+  // The stored list is the one the call started on or a newer one (#788: another call's refresh may store one while
+  // this call is in flight); the hash checks run against it. Until `callGraceMs` past the token's list's freshness.
+  return r.list.fetchedAtMs >= refreshed.fetchedAtMs && nowMs < refreshed.fetchedAtMs + r.list.ttlMs + LIST_TTL.callGraceMs
 }
 
 type RefreshCtx = Pick<ObjectOpContext, 'read' | 'call' | 'now' | 'commit'>
 
 /**
- * One list, through connectionCall (drift.ts's `afterCall` stores it or records its failure). A list stopped before it
- * was sent (no credential, a refused destination, a record that moved) never reaches `afterCall`, so its failure is
- * recorded here, under the record as it is now, and backs off as any failed refresh does.
+ * The codes a list stopped before it was sent answers when the reason is the connection's own (no usable credential, a
+ * refused destination): recorded as a failed refresh, so it backs off. A list stopped by a change (a confirm, a pause, a
+ * new generation or state: `definition_changed`, `paused`, the state codes) is no failure: nothing is recorded (#788).
  */
-async function refreshNow(ctx: RefreshCtx): Promise<ConnectionRecord | null> {
-  const startedAtMs = ctx.now()
+const STOPPED_FAILURES: ReadonlySet<HubErrorCode> = new Set(['needs_key', 'credentials_rejected', 'key_unavailable', 'scope_mismatch', 'invalid_args'])
+
+/** A refresh's outcome: the record as it is after, and whether this refresh stored a complete list itself. */
+export type Refresh = { record: ConnectionRecord | null; stored: boolean }
+
+/**
+ * One list, through connectionCall: drift.ts's `afterCall` stores it (answering ok only when it did) or records an
+ * upstream failure. A list stopped before it was sent never reaches `afterCall`: its failure is recorded here only for
+ * the connection's own reasons (`STOPPED_FAILURES`), and only under the fence read when it started, so a record that
+ * moved meanwhile (recovered, a new generation) is never put back into `unavailable`.
+ */
+async function refreshNow(ctx: RefreshCtx): Promise<Refresh> {
+  const start = ctx.read()
+  if (!start) return { record: null, stored: false }
   const res = await ctx.call({ kind: 'list' })
-  const r = ctx.read()
-  if (!res.ok && r && (r.lastError === null || r.lastError.atMs < startedAtMs)) {
-    return ctx.commit({ generation: r.generation, policyRev: r.policyRev, state: r.state }, x => listFailed(x, res.error.code, ctx.now())) ?? ctx.read()
+  if (res.ok) return { record: ctx.read(), stored: true }
+  if (res.sent === 'no' && STOPPED_FAILURES.has(res.error.code) && (start.lastError === null || ctx.read()?.lastError?.atMs === start.lastError.atMs)) {
+    ctx.commit({ generation: start.generation, policyRev: start.policyRev, state: start.state }, x => (x.lastError?.atMs === start.lastError?.atMs ? listFailed(x, res.error.code, ctx.now()) : x))
   }
-  return r
+  return { record: ctx.read(), stored: false }
 }
 
-/** A stale list refreshed through connectionCall; the record as it is after. `forRead`: route 168's floor applies. */
-export async function refreshIfStale(ctx: RefreshCtx, opts: { forRead?: boolean } = {}): Promise<ConnectionRecord | null> {
+/** A stale list refreshed through connectionCall. `forRead`: route 168's floor applies. */
+export async function refreshIfStale(ctx: RefreshCtx, opts: { forRead?: boolean } = {}): Promise<Refresh> {
   const r = ctx.read()
-  if (!r || !(opts.forRead ? shouldRefreshForRead(r, ctx.now()) : shouldRefresh(r, ctx.now()))) return r
+  if (!r || !(opts.forRead ? shouldRefreshForRead(r, ctx.now()) : shouldRefresh(r, ctx.now()))) return { record: r, stored: false }
   return refreshNow(ctx)
 }
 
 /**
  * A read or write as the call path makes it (N43: "a call on a stale list refreshes first"): when the list is stale it
- * is refreshed, and a refresh that stored a new list lets this call out (`refreshed`) even when the list's own `ttlMs`
- * says it is stale already. A refresh that failed or stored nothing gives no token, so the call is refused as stale.
+ * is refreshed, and only a refresh that stored a complete list itself lets this call out (`refreshed`) even when the
+ * list's own `ttlMs` says it is stale already. A refresh that failed, or whose store a change overtook, gives no token,
+ * so the call is refused as stale and sends nothing.
  */
 export async function callFresh(ctx: RefreshCtx, req: Exclude<ConnectionCallRequest, { kind: 'list' }>): Promise<CallResult> {
   const before = ctx.read()
-  const startedAtMs = ctx.now()
   if (!before) return ctx.call(req)
-  // Fresh when it begins: the call keeps that list through its own awaits.
-  if (isFresh(before, startedAtMs)) return ctx.call({ ...req, refreshed: { fetchedAtMs: before.list!.fetchedAtMs } })
-  const after = await refreshIfStale(ctx)
-  // A list fetched since this refresh began (ours, or one at least as new), stored with no failure after it.
-  const stored = after?.list && after.list.complete && after.lastError === null && after.list.fetchedAtMs >= startedAtMs ? { fetchedAtMs: after.list.fetchedAtMs } : undefined
-  return ctx.call(stored ? { ...req, refreshed: stored } : req)
+  // Fresh when it begins: the call keeps that list (or a newer one) through its own awaits.
+  if (isFresh(before, ctx.now())) return ctx.call({ ...req, refreshed: { fetchedAtMs: before.list!.fetchedAtMs } })
+  const r = await refreshIfStale(ctx)
+  const list = r.record?.list
+  return ctx.call(r.stored && list ? { ...req, refreshed: { fetchedAtMs: list.fetchedAtMs } } : req)
 }
 
 /** Route 168's answer: the stored snapshot, exactly the text the model reads. */
@@ -425,7 +448,7 @@ export function toolsOf(r: ConnectionRecord): ConnectionTools {
 
 /** Route 168 (inside the object): refreshed first when stale, then the stored snapshot. */
 export async function snapshotToolsOp(ctx: ObjectOpContext): Promise<HubResult<ConnectionTools>> {
-  const r = await refreshIfStale(ctx, { forRead: true })
+  const { record: r } = await refreshIfStale(ctx, { forRead: true })
   return r ? ok(toolsOf(r)) : err('unknown_tool')
 }
 

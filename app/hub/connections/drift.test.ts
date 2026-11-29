@@ -210,16 +210,70 @@ describe('freshness (N43)', () => {
     expect(count(url, 'server/discover')).toBe(discovers + 2)
   })
 
-  it('a refresh made for a call holds only for that list, and only briefly: a forged or late token is refused', async () => {
+  it('a token holds only briefly, and only for a list at least as new as it names: a late one or a future one is refused', async () => {
     const url = `${MODERN}/open/mcp`
     ttlPlant([0])
     await prepare(url)
     await tools()
     await confirm({ notes_read: 'read' })
     const fetched = record().list!.fetchedAtMs
-    expect(await call({ kind: 'read', tool: 'notes_read', args: { id: 'n1' }, refreshed: { fetchedAtMs: fetched - 1 } })).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
+    // A token naming a list newer than the stored one: refused.
+    expect(await call({ kind: 'read', tool: 'notes_read', args: { id: 'n1' }, refreshed: { fetchedAtMs: fetched + 1 } })).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
     later(LIST_TTL.callGraceMs)
     expect(await call({ kind: 'read', tool: 'notes_read', args: { id: 'n1' }, refreshed: { fetchedAtMs: fetched } })).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
+    expect(count(url, 'tools/call')).toBe(0)
+  })
+
+  it('two calls at once on a `ttlMs` 0 server: a newer list stored while the first is in flight doesn\'t fail it after it was sent (#788)', async () => {
+    const url = `${MODERN}/open/mcp`
+    ttlPlant([0])
+    await prepare(url)
+    await tools()
+    await confirm({ notes_read: 'read' })
+    const reached = deferred()
+    const release = deferred()
+    const plant = through
+    through = async (req, next) => {
+      const body = (await req.clone().json().catch(() => ({}))) as { method?: string }
+      const res = await plant(req, next)
+      if (body.method === 'tools/call' && count(url, 'tools/call') === 1) {
+        reached.resolve()
+        await release.promise
+      }
+      return res
+    }
+    later(1)
+    const a = freshRead('notes_read')
+    await reached.promise
+    later(1)
+    expect(await freshRead('notes_read')).toMatchObject({ ok: true })
+    release.resolve()
+    expect(await a).toMatchObject({ ok: true })
+    expect(count(url, 'tools/call')).toBe(2)
+  })
+
+  it('a refresh whose store a confirm overtook gives no token, even at the same instant: the call is refused and sends nothing (#788)', async () => {
+    const url = `${MODERN}/open/mcp`
+    ttlPlant([0])
+    await prepare(url)
+    await tools()
+    await confirm({ notes_read: 'read' })
+    // The list has answered and is being hashed when the confirm lands: its store is refused by the fence.
+    const listing = deferred()
+    const release = deferred()
+    const after = w.hooks.afterCall
+    w.hooks.afterCall = async ctx => {
+      if (ctx.request.kind === 'list' && ctx.result.ok) {
+        listing.resolve()
+        await release.promise
+      }
+      return after(ctx)
+    }
+    const pending = freshRead('notes_read')
+    await listing.promise
+    expect(await confirm({ notes_search: 'read' })).toMatchObject({ ok: true })
+    release.resolve()
+    expect(await pending).toMatchObject({ ok: false, sent: 'no' })
     expect(count(url, 'tools/call')).toBe(0)
   })
 
@@ -454,6 +508,98 @@ describe('a schema the bounds can\'t read (#788)', () => {
     const t = await tools()
     expect(t.ok).toBe(true)
     expect(record().tools.find(x => x.name === 'notes_read')).toMatchObject({ hidden: 'rejected' })
+    expect(record().list).toMatchObject({ complete: true })
+  })
+})
+
+describe('a refresh stopped by a change is not a failure (#788)', () => {
+  /** Holds the next tools/list until `release`; `listing` resolves once it is held. */
+  const holdList = () => {
+    const listing = deferred()
+    const release = deferred()
+    let held = false
+    const plant = through
+    through = async (req, next) => {
+      const body = (await req.clone().json().catch(() => ({}))) as { method?: string }
+      if (body.method === 'tools/list' && !held) {
+        held = true
+        listing.resolve()
+        await release.promise
+      }
+      return plant(req, next)
+    }
+    return { listing: listing.promise, release: () => release.resolve() }
+  }
+
+  it.each([
+    ['a confirm', async () => { await confirm({ notes_search: 'read' }) }],
+    ['a pause', async () => { await w.core(ID).setPaused(ID, true) }],
+  ])('%s landing during route 168\'s refresh: no failure recorded, the connection stays live, no backoff', async (_name, change) => {
+    const url = `${MODERN}/open/mcp`
+    await prepare(url)
+    await tools()
+    await confirm({ notes_read: 'read' })
+    later(LIST_TTL_MS)
+    const h = holdList()
+    const refresh = tools()
+    await h.listing
+    await change()
+    h.release()
+    await refresh
+    expect(record()).toMatchObject({ state: 'live', lastError: null })
+  })
+
+  it('a list read before a newer one, stored after it, never puts the list time back or the tools with it', async () => {
+    const url = `${MODERN}/changing/mcp`
+    await prepare(url)
+    await tools()
+    // Two confirmed, so hiding one leaves the connection live (the state, and so the call's fence, stays the same).
+    await confirm({ notes_read: 'read', notes_search: 'read' })
+    later(LIST_TTL_MS)
+    // The older list answers first but stores last.
+    const atStore = deferred()
+    const release = deferred()
+    const after = w.hooks.afterCall
+    let n = 0
+    w.hooks.afterCall = async ctx => {
+      if (ctx.request.kind === 'list' && ++n === 1) {
+        atStore.resolve()
+        await release.promise
+      }
+      return after(ctx)
+    }
+    const older = w.core(ID).connectionCall(ID, { kind: 'list' })
+    await atStore.promise
+    fx.setToolsVersion(url, 2)
+    later(10)
+    expect(await w.core(ID).connectionCall(ID, { kind: 'list' })).toMatchObject({ ok: true })
+    const newer = record()
+    expect(newer.tools.find(t => t.name === 'notes_read')).toMatchObject({ hidden: 'changed' })
+    release.resolve()
+    await older
+    expect(record().list).toEqual(newer.list)
+    expect(record().tools).toEqual(newer.tools)
+  })
+
+  it('a refusal of our own (a write\'s pin) doesn\'t mark the list stale; only an answer from the server does', async () => {
+    const url = `${MODERN}/open/mcp`
+    await prepare(url)
+    await tools()
+    await confirm({ notes_write: 'write' })
+    const r = record()
+    w.hooks.write = async ctx => ctx.send()
+    // Our own last check refuses it mid-call (the tool is hidden meanwhile, the fence unchanged): nothing was sent.
+    const gate = deferred<boolean>()
+    const asked = deferred()
+    w.resolvePublic = async () => {
+      asked.resolve()
+      return gate.promise
+    }
+    const pending = call({ kind: 'write', tool: 'notes_write', args: { folder: 'ops', text: 'x' }, expect: { generation: r.generation, defHash: hashOf('notes_write'), policyRev: r.policyRev } })
+    await asked.promise
+    w.store(ID).put('record', { ...record(), tools: record().tools.map(t => (t.name === 'notes_write' ? { ...t, hidden: 'changed' as const } : t)) })
+    gate.resolve(true)
+    expect(await pending).toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'no' })
     expect(record().list).toMatchObject({ complete: true })
   })
 })

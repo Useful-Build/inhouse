@@ -262,15 +262,24 @@ async function noticeIdOf(c: HubConnection, tool: string, defHash: string, chang
 }
 
 /** The notice's insert, guarded on this batch's row write (`noticeInsert` takes no guard), still `ON CONFLICT (id) DO NOTHING`. */
-function guardedNotice(n: Parameters<typeof checkNotice>[1], accountId: string, stamp: string): Stmt {
+function guardedNotice(n: Parameters<typeof checkNotice>[1], accountId: string, stamp: string, said: SaidGuard): Stmt {
   const { t, link } = checkNotice(NOTICE_TEMPLATES, n)
   return stmt(
     `INSERT INTO notices (id, audience, audience_member_id, template, fields_json, body, icon, person_id, at_ms, waiting, link_json, source)
-     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (${LANDED}) ON CONFLICT (id) DO NOTHING`,
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (${LANDED}) AND NOT EXISTS (${SAID}) ON CONFLICT (id) DO NOTHING`,
     n.id, n.audience, n.audienceMemberId ?? null, n.template, JSON.stringify(n.fields), n.body ?? null, n.icon, n.personId ?? null,
-    n.atMs, n.waiting ? 1 : 0, JSON.stringify(link), t.source, accountId, stamp,
+    n.atMs, n.waiting ? 1 : 0, JSON.stringify(link), t.source, accountId, stamp, ...saidParams(said),
   )
 }
+
+/**
+ * The tool row already says this change (the same hash, the same reason, `new` or not). Evaluated before this batch's
+ * upsert of the row, so a second sync that read the same change (in the same list or a later one, #788) writes neither
+ * its line nor its notice. Five params: `saidParams`.
+ */
+const SAID = `SELECT 1 FROM tool_connection_tools WHERE account_id = ? AND name = ? AND def_hash = ? AND hidden IS ? AND (mode = 'new') = ?`
+type SaidGuard = { accountId: string; name: string; defHash: string; hidden: string | null; isNew: boolean }
+const saidParams = (g: SaidGuard) => [g.accountId, g.name, g.defHash, g.hidden, g.isNew ? 1 : 0]
 
 /**
  * One connection's tool statements (empty when the rows already say what the hub says): each tool row written or
@@ -291,22 +300,22 @@ async function toolStatements(c: HubConnection, stored: readonly ToolRow[], at: 
     const change = changeOf(t)
     const alreadySaid = row !== undefined && row.def_hash === t.defHash && changeOf(row) === change
     if (change !== null && !alreadySaid) {
+      const said: SaidGuard = { accountId: c.accountId, name: t.name, defHash: t.defHash, hidden: t.hidden, isNew: t.mode === 'new' }
       const args = { action: 'connection.tool_changed' as const, accountId: c.accountId, tool: t.hubName, defHash: t.defHash, change }
       out.push(auditInsert({ atMs: at.nowMs, actorId: at.actorId, args, target: { kind: 'connector', id: c.accountId }, requestId: at.requestId }, {
         table: 'tool_connections',
         // This batch's row write landed (the stamp, added by auditInsert) and the tool row doesn't already say this
         // change (two syncs at once: the second sees the first's row). The rows never go back to an older list (FRESH),
         // so a change that comes back after it went away is written again, as it should be (#788).
-        where: `account_id = ?
-          AND NOT EXISTS (SELECT 1 FROM tool_connection_tools WHERE account_id = ? AND name = ? AND def_hash = ? AND hidden IS ? AND (mode = 'new') = ?)`,
-        params: [c.accountId, c.accountId, t.name, t.defHash, t.hidden, t.mode === 'new' ? 1 : 0],
+        where: `account_id = ? AND NOT EXISTS (${SAID})`,
+        params: [c.accountId, ...saidParams(said)],
         stamp: at.stamp,
       }))
       if (change !== 'new' && (t.mode === 'read' || t.mode === 'write')) {
         out.push(guardedNotice({
           id: await noticeIdOf(c, t.name, t.defHash, change), audience: 'admins', template: 'connection_tool_changed', fields: {},
           icon: 'alert', link: { to: 'page', page: 'activity' }, atMs: at.nowMs,
-        }, c.accountId, at.stamp))
+        }, c.accountId, at.stamp, said))
       }
     }
     out.push(stmt(

@@ -252,3 +252,11 @@ describe('#788: an older generation\'s confirm reads as changed everywhere, befo
   })
 })
 
+describe('#788 round 2: a `$ref` target is walked wherever it lives', () => {
+  it('a target under a key the walk doesn\'t know is still held to the bounds; a recursive one is walked once', () => {
+    expect(schemaWithinBounds({ type: 'object', x_defs: { a: { type: 'string', description: 'd'.repeat(TOOL_BOUNDS.nestedDescription + 1) } }, properties: { p: { $ref: '#/x_defs/a' } } })).toBe(false)
+    expect(schemaWithinBounds({ type: 'object', x_defs: { a: { type: 'string', description: 'short' } }, properties: { p: { $ref: '#/x_defs/a' } } })).toBe(true)
+    expect(schemaWithinBounds({ type: 'object', x_defs: { node: { type: 'object', properties: { child: { $ref: '#/x_defs/node' } } } }, properties: { root: { $ref: '#/x_defs/node' } } })).toBe(true)
+  })
+})
+
