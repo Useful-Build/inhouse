@@ -25,6 +25,15 @@ describe('toolRoute', () => {
     expect(toolRoute(tools({ details: { slack: detail } }), 'slack', 'loading')).toBe('known')
     expect(toolRoute(tools({ channels: [{ key: 'slack', name: 'Slack', desc: 'd', need: 1, since: at, site: 'slack.com' }] }), 'slack', 'ready')).toBe('known')
   })
+  test('a connection by address (`mcp:<slug>`) is failed, not unknown, while its list was unreadable; any other key is judged as before', () => {
+    const unreadable = tools({ connectionsUnreadable: true })
+    expect(toolRoute(unreadable, 'mcp:kestrel', 'ready')).toBe('failed')
+    expect(toolRoute(unreadable, 'slack', 'ready')).toBe('unknown')
+    expect(toolRoute(unreadable, 'mcp:Kestrel', 'ready'), 'a key that is no connection id').toBe('unknown')
+    expect(toolRoute(tools(), 'mcp:kestrel', 'ready'), 'control: the list was read, and the key is not in it').toBe('unknown')
+    expect(toolRoute(tools({ connectionsUnreadable: true, details: { 'mcp:kestrel': detail } }), 'mcp:kestrel', 'ready'), 'a listed one is known').toBe('known')
+    expect(toolRoute(unreadable, 'mcp:kestrel', 'loading')).toBe('wait')
+  })
   test('a key that only looks like an Object property is unknown', () => {
     expect(toolRoute(tools(), 'toString', 'ready')).toBe('unknown')
   })

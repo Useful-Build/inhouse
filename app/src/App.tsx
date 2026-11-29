@@ -240,13 +240,14 @@ const MCP_RETURN = 'mcp'
 const connectReturn = parseConnectReturn(location.pathname, location.search)
 // The return's own route wins over any hash in the same address: one consistent place, and the hash is rewritten to it.
 // A tool connected by address (Stage 1 M4-U1) comes back to `/tools/mcp`: the callback names a connector by what comes before the
-// colon of its account id, so the slug is the one the connect page left in the session before it went to sign in.
+// colon of its account id, so the slug is the one the connect page (or the tool's own page, for an Admin) left in the session
+// before it went to sign in. The return lands on the tool's own page (M4-U2a): it says what happens next, by who is looking.
 const returnedTo = connectReturn?.key === MCP_RETURN ? takePending() : null
-const returnRoute: Route | null = !connectReturn ? null : connectReturn.key === MCP_RETURN ? (returnedTo ? { page: 'connect', connectKey: returnedTo } : { page: 'apps' }) : connectReturn.key ? { page: 'app', appKey: connectReturn.key } : { page: 'apps' }
+const returnRoute: Route | null = !connectReturn ? null : connectReturn.key === MCP_RETURN ? (returnedTo ? { page: 'app', appKey: `mcp:${returnedTo}` } : { page: 'apps' }) : connectReturn.key ? { page: 'app', appKey: connectReturn.key } : { page: 'apps' }
 const initialRoute: Route | null = connectReturn ? returnRoute : fromHash(location.hash)
 if (initialRoute) applyRoute(initialRoute, true)
 if (connectReturn) {
-  leaveSignInReturn(!returnRoute ? '#/tools' : returnRoute.page === 'connect' ? `#/tools/connect/${returnRoute.connectKey}` : returnRoute.page === 'app' ? `#/tools/${returnRoute.appKey}` : '#/tools')
+  leaveSignInReturn(!returnRoute ? '#/tools' : returnRoute.page === 'app' ? `#/tools/${returnRoute.appKey}` : '#/tools')
   hashBar.adopt()
   useUi.getState().showToast(connectReturn.text, connectReturn.ok ? { key: 'connect-return' } : { icon: 'error', key: 'connect-return' })
 }

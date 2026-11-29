@@ -6,13 +6,14 @@ import type { ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '../../../ui'
+import { LONG_LABEL } from '../long-label'
 import { aboutProblem, credentialProblem, keyPlaceLine, keyPlaceProblem, nameProblem } from './flow'
 
 const SUB = 'mt-1 text-sm text-pretty text-foreground-3'
 const MONO = 'font-mono text-sm text-foreground'
 
 /** A value that can't be read back: dots, no reveal, and nothing a browser or a password manager offers to keep. */
-function SecretField({ id, label, value, onChange, hint, problem }: { id: string; label: string; value: string; onChange: (v: string) => void; hint?: string; problem?: string | null }) {
+export function SecretField({ id, label, value, onChange, hint, problem }: { id: string; label: string; value: string; onChange: (v: string) => void; hint?: string; problem?: string | null }) {
   const describedBy = [problem ? `${id}-problem` : null, hint ? `${id}-hint` : null].filter(Boolean).join(' ') || undefined
   return (
     <div className="mt-4">
@@ -82,7 +83,7 @@ export function SignInBody({ name, host, busy, admin, onSignIn, children }: {
       </p>
       {children}
       <div className="mt-3.5 flex flex-wrap gap-2.5">
-        <Button size="lg" disabled={busy} onClick={() => onSignIn(false)}>{host !== null ? `Sign in at ${host}` : 'Sign in'}</Button>
+        <Button size="lg" className={LONG_LABEL} disabled={busy} onClick={() => onSignIn(false)}>{host !== null ? `Sign in at ${host}` : 'Sign in'}</Button>
         {admin === 'offer' && <Button variant="outline" size="lg" disabled={busy} onClick={() => onSignIn(true)}>Let the Admin sign in</Button>}
       </div>
     </div>

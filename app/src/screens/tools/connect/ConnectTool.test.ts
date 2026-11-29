@@ -18,13 +18,13 @@ import type { ConnectionDetail, ConnectionTool, ConnectionToolsAnswer, DetectAns
 import { AgentError } from '../../../agent/types'
 
 const fake = vi.hoisted(() => ({
-  detect: vi.fn(), prepare: vi.fn(), read: vi.fn(), startSignIn: vi.fn(), giveCredential: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(),
+  detect: vi.fn(), prepare: vi.fn(), read: vi.fn(), startSignIn: vi.fn(), giveCredential: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), retry: vi.fn(),
   leave: vi.fn(), clipboard: vi.fn(),
   me: { name: 'Sam', can: { editTechnical: true } } as { name: string; can: { editTechnical: boolean } } | null,
 }))
 vi.mock('../../../agent', () => ({
   agent: {
-    subscribe: () => () => undefined, me: () => fake.me,
+    subscribe: () => () => undefined, me: () => fake.me, retry: fake.retry,
     connections: { detect: fake.detect, prepare: fake.prepare, read: fake.read, startSignIn: fake.startSignIn, giveCredential: fake.giveCredential, tools: fake.tools, confirmTools: fake.confirmTools },
   },
   demo: null,
@@ -69,7 +69,7 @@ const TICKETS = [
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
-  for (const f of [fake.detect, fake.prepare, fake.read, fake.startSignIn, fake.giveCredential, fake.tools, fake.confirmTools, fake.leave, fake.clipboard]) f.mockReset()
+  for (const f of [fake.detect, fake.prepare, fake.read, fake.startSignIn, fake.giveCredential, fake.tools, fake.confirmTools, fake.retry, fake.leave, fake.clipboard]) f.mockReset()
   fake.me = { name: 'Sam', can: { editTechnical: true } }
   useUi.setState({ connectKey: '', page: 'connect' })
   sessionStorage.clear()
@@ -533,6 +533,69 @@ describe('a connection that is already there', () => {
     expect(step('connected').getAttribute('data-state')).toBe('now')
     expect(step('connected').textContent).toContain('Its 1 write will ask an admin each time.')
     expect(step('connected').textContent).not.toContain('Connected Today')
+  })
+  test('a live connection with a changed tool opens at the review again, the changed tool in the lists; Confirm sends it at its new hash, then Connected and the page reads the tools again (M4-U2a)', async () => {
+    fake.read.mockResolvedValue(conn({ state: 'live' }))
+    const changed = tool('close_ticket', { mode: 'read', hidden: 'changed', confirmedHash: hash(1), defHash: hash(2), readOnlyHint: false })
+    fake.tools.mockResolvedValue(snapshot([tool('get_ticket', { mode: 'read', confirmedHash: hash('get_ticket'.length), defHash: hash('get_ticket'.length) }), changed]))
+    fake.confirmTools.mockResolvedValue({ rev: 4 })
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    expect(step('review').getAttribute('data-state')).toBe('now')
+    expect(step('connected').getAttribute('data-state')).toBe('todo')
+    expect([...host.querySelectorAll('[data-tool]')].map(r => r.getAttribute('data-tool')).sort()).toEqual(['close_ticket', 'get_ticket'])
+    await press('Confirm and connect')
+    expect(fake.confirmTools).toHaveBeenCalledWith('mcp:kestreldesk', { generation: 2, ifRev: 3, tools: [
+      { name: 'get_ticket', defHash: hash('get_ticket'.length), mode: 'read' }, { name: 'close_ticket', defHash: hash(2), mode: 'write' },
+    ] })
+    expect(step('connected').getAttribute('data-state')).toBe('now')
+    expect(fake.retry).toHaveBeenCalledWith('tools')
+  })
+  test('a re-review that hits a conflict and then fails to read keeps the failure on the review step, with its retry, never on the collapsed Connected step (review round 1)', async () => {
+    fake.read.mockResolvedValue(conn({ state: 'live' }))
+    const changed = tool('close_ticket', { mode: 'read', hidden: 'changed', confirmedHash: hash(1), defHash: hash(2), readOnlyHint: false })
+    fake.tools.mockResolvedValueOnce(snapshot([changed]))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    fake.confirmTools.mockRejectedValueOnce(new AgentError('conflict', 'x'))
+    fake.tools.mockRejectedValueOnce(new AgentError('unavailable', 'x'))
+    await press('Confirm and connect')
+    expect(step('review').getAttribute('data-state')).toBe('now')
+    expect(step('review').querySelector('[data-connect-notice]'), 'the failure is where the person is looking').not.toBeNull()
+    expect(step('connected').querySelector('[data-connect-notice]')).toBeNull()
+    fake.tools.mockResolvedValueOnce({ ...snapshot([changed]), generation: 5, rev: 9 })
+    await press('Read the tools again')
+    expect(step('review').querySelector('[data-tool="close_ticket"]')).not.toBeNull()
+    expect(notice()).toBeNull()
+  })
+  test('a connection just prepared is in the Tools list at once (the tools are read again after the prepare) (review round 1)', async () => {
+    fake.detect.mockResolvedValue(found({}))
+    fake.prepare.mockResolvedValue(conn())
+    fake.startSignIn.mockResolvedValue({ authorizeUrl: 'https://auth.kestreldesk.com/authorize?x=1', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } })
+    await show()
+    await check()
+    expect(fake.retry).not.toHaveBeenCalled()
+    await press('Let the Admin sign in')
+    expect(fake.prepare).toHaveBeenCalledTimes(1)
+    expect(fake.retry).toHaveBeenCalledWith('tools')
+  })
+  test('the sign-in and Open buttons wrap a long host or name instead of running past a phone\'s width (review round 1)', async () => {
+    const wraps = (b: HTMLButtonElement | undefined) => {
+      expect(b).toBeDefined()
+      const c = b!.className.split(/\s+/)
+      for (const want of ['whitespace-normal', 'h-auto', 'max-w-full', 'text-left', 'wrap-anywhere']) expect(c, want).toContain(want)
+      expect(c).not.toContain('whitespace-nowrap')
+    }
+    fake.detect.mockResolvedValue(found({ destinations: { ...SIGNIN, authorize: 'https://a-very-long-login-host-name.identity.kestreldesk-example.com/authorize' } }))
+    await show()
+    await check()
+    wraps(button(/^Sign in at a-very-long/))
+    await act(async () => root.unmount()); root = createRoot(host)
+    fake.read.mockResolvedValue(conn({ state: 'live' }))
+    fake.tools.mockResolvedValue(snapshot([tool('a', { mode: 'read' })]))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    wraps(button(/^Open /))
   })
   test('a link to one that can\'t be opened keeps the link and says why, with a way back to the start', async () => {
     fake.read.mockRejectedValue(new AgentError('not_found', 'x'))

@@ -413,19 +413,22 @@ describe('the Admin\'s step notices (M4-X)', () => {
   const noticesOf = async (since: number) =>
     (await db.prepare('SELECT template, audience, person_id, fields_json, body, link_json FROM notices WHERE rowid > ? ORDER BY rowid').bind(since).all()).results
   const mark = async () => (await db.prepare('SELECT coalesce(max(rowid), 0) AS n FROM notices').first<{ n: number }>())!.n
-  const STEP = { template: 'connection_admin_step', audience: 'admins', person_id: null, fields_json: '{}', body: null, link_json: '{"to":"page","page":"activity"}' }
+  // The notice opens the tool's own page (M4-U2a): its link names the connection.
+  const step = (id: string, template = 'connection_admin_step') => ({ template, audience: 'admins', person_id: null, fields_json: '{}', body: null, link_json: JSON.stringify({ to: 'tool', key: id }) })
 
   it('route 161: one notice when it is prepared for an Admin and waits for a login or a key; a retry writes no second; otherwise none', async () => {
     const since = await mark()
+    const ids: string[] = []
     for (const state of ['waiting_signin', 'waiting_key'] as const) {
       const a = slug()
+      ids.push(`mcp:${a}`)
       await store.prepared(view(a, { adminMaySignIn: true, state, path: state === 'waiting_key' ? 'key' : 'signin' }), { name: 'Desk', about: '' }, at())
       await store.prepared(view(a, { adminMaySignIn: true, state, path: state === 'waiting_key' ? 'key' : 'signin' }), { name: 'Desk', about: '' }, at())
     }
     // Not for them, or not waiting: none.
     await store.prepared(view(slug(), { adminMaySignIn: false, state: 'waiting_signin', path: 'signin' }), { name: 'Desk', about: '' }, at())
     await store.prepared(view(slug(), { adminMaySignIn: true, state: 'needs_review', path: 'none' }), { name: 'Open', about: '' }, at())
-    expect(await noticesOf(since)).toEqual([STEP, STEP])
+    expect(await noticesOf(since)).toEqual(ids.map(id => step(id)))
   })
 
   it('route 163: one notice when the right is switched on while it waits; none for another change, a flip with no wait, or a removed row', async () => {
@@ -442,7 +445,7 @@ describe('the Admin\'s step notices (M4-X)', () => {
     await store.prepared(view(c, { state: 'waiting_signin', path: 'signin' }), { name: 'Desk', about: '' }, at())
     await store.removed(`mcp:${c}`, true, at())
     await store.changed(view(c, { policyRev: 2, adminMaySignIn: true, state: 'waiting_signin', path: 'signin' }), {}, ['admin_may_sign_in'], at())
-    expect(await noticesOf(since)).toEqual([STEP])
+    expect(await noticesOf(since)).toEqual([step(`mcp:${a}`)])
   })
 
   it('an Admin gave the login: one notice to the admins per request, nothing else in it', async () => {
@@ -451,6 +454,6 @@ describe('the Admin\'s step notices (M4-X)', () => {
     const by = { ...at(), actorId: inhouseId }
     await store.adminGaveLogin(`mcp:${a}`, 'signin', by)
     await store.adminGaveLogin(`mcp:${a}`, 'signin', by)
-    expect(await noticesOf(since)).toEqual([{ ...STEP, template: 'connection_login_given' }])
+    expect(await noticesOf(since)).toEqual([step(`mcp:${a}`, 'connection_login_given')])
   })
 })

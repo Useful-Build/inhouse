@@ -8,7 +8,7 @@
 //  - a refusal (a private address, a firewall page, a redirect, a hostile metadata address) shows anything but its one sentence of ours
 //    from the fixed list, or the page leaves the address to fix;
 //  - the sign-in step doesn't name the login page's host before the button, or the button goes to anywhere but the address the
-//    API gave, or the sign-in's return (`/tools/mcp?connected=1`, which names no connection) doesn't land on the connection's own page;
+//    API gave, or the sign-in's return (`/tools/mcp?connected=1`, which names no connection) doesn't land on the tool's own page;
 //  - the key field can be revealed, or the key is anywhere on the page, in storage or in any request but the one credential call;
 //  - the review shows text that isn't word for word the stored description the model reads, or confirms a tool as a mark the boxes
 //    didn't give it, or shows a different mix of reads and writes than the server's hints;
@@ -313,7 +313,7 @@ test.describe('a sign-in', () => {
     }))
   }
 
-  test('the step names the login page\'s host first, Sign in goes to the address the API gave, and the return lands on the connection\'s own page', async ({ page, context, request }) => {
+  test('the step names the login page\'s host first, Sign in goes to the address the API gave, and the return lands on the tool\'s own page', async ({ page, context, request }) => {
     trackMade(page)
     await stubSignIn(page)
     await signedIn(page, context, 'inhouse', '#/tools/connect')
@@ -333,12 +333,15 @@ test.describe('a sign-in', () => {
     expect(made).toEqual([`mcp:${slug}`])
     expect(await detailOf(request, `mcp:${slug}`)).toMatchObject({ state: 'waiting_signin', adminMaySignIn: false })
 
-    // The callback returns to `/tools/mcp` (it names a connector by what comes before the colon): the page finds its connection.
+    // The callback returns to `/tools/mcp` (it names a connector by what comes before the colon): the page finds its connection, and
+    // since M4-U2a lands on the tool's own page (tool-page-ui.spec.ts proves the Admin's side); the team's ladder is a button away.
     await page.goto(`${originFor('inhouse')}/tools/mcp?connected=1`)
-    await expect(page.getByRole('heading', { level: 1, name: `Connect ${name}` })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
     expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe('/')
-    expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slug}`)
-    await expect(page.locator('[data-toast]').filter({ hasText: 'Signed in. Review the tools next.' })).toHaveCount(1)
+    expect(new URL(page.url()).hash).toBe(`#/tools/mcp:${slug}`)
+    await expect(page.getByText('Signed in.', { exact: true })).toHaveCount(1)
+    await expect(page.locator('[data-tool-setup]')).toContainText(`Finish connecting ${name}`)
+    await page.getByRole('button', { name: 'Continue connecting' }).click()
     await expect(stepOf(page, 'signin')).toHaveAttribute('data-state', 'now')
   })
 
