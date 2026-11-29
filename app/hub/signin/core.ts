@@ -75,6 +75,7 @@ import type { ResolvePublic } from '../connections/destinations'
 import { endpointWithSettings } from '../connections/settings'
 import { guardedSender } from '../connections/send'
 import { completeSignIn, createRenewalTracker, failSignIn, signInItemOf, type ReturnConfig } from '../oauth/flow'
+import type { ProviderProfile } from '../oauth/providers'
 import { ConnectReturnSchema } from '../index/schemas'
 import {
   bindingOf, checkRecord, checkTransition, isStoredConnection, preparedRecord, sameBinding, summaryOf, tombstoneOf, viewOf, withoutCredential, withPolicy,
@@ -187,6 +188,9 @@ export type SignInDeps = {
   // ---- Stage 1 M4-O1a (N40) ----
   /** The hub vars `CONNECT_REDIRECT_URI` and `CONNECT_REDIRECT_URI_BRAND`, raw (oauth/flow.ts validates). Absent: neither. */
   connectReturn?: () => ReturnConfig
+  // ---- Stage 1 M4-O3 (N41) ----
+  /** The named provider profiles (oauth/providers/). Absent: the shipped list; only tests pass their own. */
+  providerProfiles?: readonly ProviderProfile[]
   // ---- Stage 1 M4-B (N50) ----
   /** The built connectors this deployment carries and how to run one over the hub's loader (signin/signin.ts). Absent: none. */
   connectors?: ConnectorTransport
@@ -1960,6 +1964,7 @@ export class SignInCore {
       },
       random: this.#random(),
       connectReturn: () => this.#d.connectReturn?.() ?? { inhouse: null, brand: null },
+      ...(this.#d.providerProfiles !== undefined ? { providerProfiles: this.#d.providerProfiles } : {}),
     }, req)
   }
 

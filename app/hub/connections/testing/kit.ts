@@ -17,6 +17,7 @@ import { INDEX_OBJECT } from '../index'
 import type { ResolvePublic } from '../destinations'
 import { guardedSender } from '../send'
 import type { ReturnConfig } from '../../oauth/flow'
+import type { ProviderProfile } from '../../oauth/providers'
 
 /** The two return addresses the fixture login server and our ID page list (test/upstreams/mcp/as.ts). */
 export const RETURN: ReturnConfig = { inhouse: 'https://inhouse.example.com/api/connect/callback', brand: 'https://brand.example.com/api/connect/callback' }
@@ -61,6 +62,8 @@ export class ConnWorld {
   timeoutMs = 2_000
   /** The hub's two return addresses (M4-O1a); a test may unset either. */
   connectReturn: ReturnConfig = { ...RETURN }
+  /** The named provider profiles (M4-O3); unset, the shipped list. A test pins one to the fixture login server. */
+  providerProfiles: readonly ProviderProfile[] | undefined = undefined
   /** Every object and index call, in order. */
   readonly calls: string[] = []
   modules: readonly HubConnector[] = connectors as readonly HubConnector[]
@@ -96,6 +99,7 @@ export class ConnWorld {
         resolvePublic: (host, signal) => this.resolvePublic(host, signal),
         callTimeoutMs: this.timeoutMs,
         connectReturn: () => this.connectReturn,
+        ...(this.providerProfiles !== undefined ? { providerProfiles: this.providerProfiles } : {}),
       })
       this.cores.set(accountId, c)
     }

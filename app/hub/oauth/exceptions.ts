@@ -29,6 +29,7 @@
 //   IN THE SOFTWARE.
 import type { ConnectReason } from '../connections/reasons'
 import type { HubErrorCode } from '../index/contract'
+import { MICROSOFT_ENTRA_TEMPLATE_ISSUER, MICROSOFT_V2_NO_RESOURCE } from './providers/microsoft'
 
 export type ExceptionId = 'E1' | 'E2' | 'E3' | 'E4' | 'E5' | 'E6' | 'E7' | 'E8' | 'E9' | 'E10' | 'E11' | 'E12'
 
@@ -40,13 +41,18 @@ export type OAuthExceptionRow = {
   readonly providers: readonly string[]
   readonly reaction: string
   readonly handler: ExceptionHandler
+  /** The named provider profile that handles it (oauth/providers/), only for a `profile` row. */
+  readonly profile?: string
+  /** A security exception (M4-O3): E8 and E9 exist only as named profiles; E11 has none and is never ignored. */
+  readonly security?: true
   readonly note: string
 }
 
 /**
  * The connect plan's twelve exception rows (section 6.3).
- * M4-O2 tests and handles E1 to E7, E10 and E12. E8, E9 and E11 are security exceptions owned by M4-O3 (named
- * provider profiles for E8 and E9; v1 always compares a present `iss` for E11).
+ * M4-O2 tests and handles E1 to E7, E10 and E12 (exceptions.test.ts). E8, E9 and E11 are the three security exceptions,
+ * M4-O3's (providers/rows.test.ts): E8 and E9 are the two named provider profiles (`handler: 'profile'`); E11 has no
+ * profile, because v1 always compares a present `iss` (plan section 0).
  */
 export const OAUTH_EXCEPTIONS: readonly OAuthExceptionRow[] = [
   {
@@ -109,17 +115,21 @@ export const OAUTH_EXCEPTIONS: readonly OAuthExceptionRow[] = [
     id: 'E8',
     summary: 'Publishes its issuer as a template',
     providers: ['Microsoft ({tenantid})'],
-    reaction: 'Match a tenant issuer against the template (named provider profile, M4-O3)',
+    reaction: "Pinned discovery origin; the template with the connection's tenant, compared exactly",
     handler: 'profile',
-    note: 'Owned by M4-O3 as a named provider profile with negative controls.',
+    profile: MICROSOFT_ENTRA_TEMPLATE_ISSUER.id,
+    security: true,
+    note: 'SDK discovery refuses the template (RFC 8414 echo); providers/ skips that check only on the profile\'s one call and binds the tenant issuer.',
   },
   {
     id: 'E9',
     summary: 'Refuses the resource parameter',
     providers: ['Microsoft v2.0 (invalid_target)'],
-    reaction: 'Omit resource only for the named provider profile (M4-O3)',
+    reaction: 'Leave resource out only for the named profile; a generic invalid_target is never retried without it',
     handler: 'profile',
-    note: 'Owned by M4-O3 as a named provider profile; generic servers never retry without resource.',
+    profile: MICROSOFT_V2_NO_RESOURCE.id,
+    security: true,
+    note: 'SDK sends resource whenever given; flow.ts leaves it out of authorize, code and renewal only for a listed issuer.',
   },
   {
     id: 'E10',
@@ -133,9 +143,10 @@ export const OAUTH_EXCEPTIONS: readonly OAuthExceptionRow[] = [
     id: 'E11',
     summary: 'Sends iss on the callback when its issuer was derived',
     providers: ['Google'],
-    reaction: 'v1 always compares a present iss exactly (plan section 0; M4-O3)',
-    handler: 'profile',
-    note: 'v1 never ignores a present iss; covered by flow.ts issRefusal and M4-O3.',
+    reaction: 'v1 always compares a present iss exactly, published or derived issuer (plan section 0)',
+    handler: 'flow',
+    security: true,
+    note: 'No profile: flow.ts issRefusal compares a present iss exactly, advertised or not, also for E8\'s derived issuer.',
   },
   {
     id: 'E12',

@@ -28,6 +28,7 @@ import type { CallResult, ConnectionCallRequest, Fence } from './call'
 import type { CredentialClass, ResolvePublic } from './destinations'
 import type { Random } from '../oauth/protocol'
 import { revokeSignIn, signInCredential, SIGNIN_START, startSignIn, type RenewalTracker, type ReturnConfig } from '../oauth/flow'
+import type { ProviderProfile } from '../oauth/providers'
 import type { ConnectionGatewayDeps } from './gateway'
 import { checkConnection, checkGateOp, checkListOp } from './check'
 import { detectConnection } from './detect'
@@ -184,6 +185,8 @@ export type ObjectOpContext = {
   random: Random
   /** The hub's two configured return addresses (N40), raw: oauth/flow.ts validates them. Never a caller's. */
   connectReturn(): ReturnConfig
+  /** The named provider profiles a sign-in's start may match (M4-O3, oauth/providers/). Absent: the shipped list. */
+  providerProfiles?: readonly ProviderProfile[]
 }
 
 /** Operations later packages run inside a connection's object (a trust flip, a confirm, a credential's save). */
