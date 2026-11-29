@@ -3,10 +3,11 @@
 // `codemode=false`). Its value is the one query parameter that server wants, as `name=value`, added to the MCP endpoint of
 // every request the hub sends there: detect's probes, the check's request with no credential and connectionCall's.
 //
-// The destination rule (destinations.ts) is exact and takes no query, so a request that carries this one can't go through
-// a bound sender (send.ts `guardedSender` with a binding): it goes through the sender with no binding, which sends only a
-// request with no credential to a public address (the check, `deps.send`). A credentialed list or call (connectionCall)
-// asks the same URL (M4-T, #790): call.ts makes the endpoint with this query the one `mcp` address the call may reach.
+// The destination rule (destinations.ts) is exact and takes no query, so each caller that sends this one binds its sender to
+// the endpoint with the query: connectionCall makes it the one `mcp` address a call may reach (M4-T, #790), and a key's check
+// (M4-B, key.ts) goes through a bound sender whose `mcp` address is that same URL (core.ts `endpointSend`). The check's request
+// with no credential (`deps.send`) and detect's probes go through the sender with no binding, which sends only a request with
+// no credential to a public address.
 
 /** The one setting a request carries today. */
 export const PLAIN_TOOLS = 'plain_tools'

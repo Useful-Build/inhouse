@@ -8,8 +8,9 @@
 //  - a member's write wasn't an admins card naming `unreviewed`, or the member could answer it;
 //  - the approved write didn't go out exactly once, with the arguments the card showed, and show as sent;
 //  - a trust flip during the hold didn't stop the send (the fixture received it), or the card didn't say it failed.
-// The helpdesk fixture needs a key, and keys are M4-B's (credentialFor answers `not_built` until it lands): this spec
-// uses the open address, and M4-B's spec runs the same write on the helpdesk fixture.
+// The first two tests use the open address; the third (M4-B) runs the same write on the helpdesk fixture, whose connection
+// holds an API key. It lives here because the ceiling row is global: a spec in another file turning it on and off at the
+// same time would break this one (Playwright runs files in parallel, the tests of one file one at a time).
 import type { APIRequestContext } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
@@ -129,6 +130,57 @@ test('a trust flip during the hold stops the send: nothing reaches the tool, and
     expect(flipped.status, flipped.text).toBe(200)
     await until(request, actionId, 'failed')
     expect(await writesOf(request, text)).toEqual([])
+  } finally {
+    await ceiling(request, false)
+    await remove(request, id)
+  }
+})
+
+const HELPDESK = `https://${HOSTS.helpdesk}/mcp`
+/** The helpdesk fixture's invented key, written out here (test/upstreams/mcp/helpdesk.ts): the spec doesn't import the code it checks. */
+const HELPDESK_KEY = 'test-only-helpdesk-key-8a2c'
+
+test('the same on a tool connected with an API key (M4-B): the key is given, `ticket_reply` is confirmed as a write, the admin\'s answer sends it once, with the key', async ({ request }) => {
+  const slug = unique()
+  const id = `mcp:${slug}`
+  const text = `reply ${slug}`
+  const made = await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
+    slug, name: 'Help desk', about: 'Tickets', adminMaySignIn: false,
+    binding: { transport: 'https', path: 'key', destinations: { mcp: HELPDESK, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, key: { header: 'X-Api-Key', prefix: '' }, settings: {} },
+  } })
+  expect(made.status, made.text).toBe(201)
+  try {
+    const given = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/credential`, { json: { kind: 'key', key: HELPDESK_KEY } })
+    expect(given.status, given.text).toBe(204)
+    const snap = await call(request, inhouse, 'GET', `/api/tools/connections/${id}/tools`)
+    expect(snap.status, snap.text).toBe(200)
+    const reply = (snap.json.tools as { name: string; defHash: string }[]).find(t => t.name === 'ticket_reply')!
+    const confirmed = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
+      generation: snap.json.generation, ifRev: snap.json.rev, tools: [{ name: 'ticket_reply', defHash: reply.defHash, mode: 'write' }],
+    } })
+    expect(confirmed.status, confirmed.text).toBe(200)
+
+    await ceiling(request, true)
+    const args = { ticket_id: 1001, body: text, channel: 'email' }
+    const r = await hook(request, { op: 'action', as: { memberId: danaId, chatId: danaChat }, operation: 'mcp.tool.call', tool: `${slug}_ticket_reply`, args })
+    expect(r.status, r.text).toBe(200)
+    const asked = r.json.result as { outcome: string; action: Record<string, any> }
+    expect(asked).toMatchObject({ outcome: 'waiting', action: { operation: 'mcp.tool.call', guardrail: 'unreviewed', approver_kind: 'admins', asked_by: danaId, account_id: id } })
+    const actionId = asked.action.id as string
+    const c = await card(request, actionId)
+    expect(c).toMatchObject({ state: 'waiting', approverKind: 'admins' })
+    expectError(await answer(request, dana, actionId, c.rev), 403, 'forbidden', 'not_owner')
+    const helpdeskWrites = async () => {
+      const s = await hook(request, { op: 'state' })
+      expect(s.status, s.text).toBe(200)
+      return (s.json.fixtures as { helpdesk: { writes: { endpoint: string; tool: string; args: Record<string, unknown> }[] } }).helpdesk.writes.filter(w => w.args.body === text)
+    }
+    expect(await helpdeskWrites()).toEqual([])
+    const ok = await answer(request, admin, actionId, c.rev)
+    expect(ok.status, ok.text).toBe(200)
+    await until(request, actionId, 'sent')
+    // Once, with the arguments the card showed: the server took it, so the key it was sent with was the one given.
+    expect(await helpdeskWrites()).toEqual([{ endpoint: '/mcp', tool: 'ticket_reply', args }])
   } finally {
     await ceiling(request, false)
     await remove(request, id)

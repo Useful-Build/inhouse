@@ -35,6 +35,8 @@ import type { ConnectionBinding, ConnectionRecord } from './record'
 import { setTrustedMethod, setTrustedOp } from './trust'
 import { READ_CALL, READ_TOOLS, readCallOp, readToolsOp } from './read'
 import { listWriteToolsMethod, WRITE_TOOLS, writeTool, writeToolsOp } from './write'
+import { CREDENTIAL_SET, endKeyAfter, keyCredentialFor, setCredentialMethod, setCredentialOp } from './key'
+import type { ConnectorResult } from './connector'
 import { WRITE_CALL, writeCallOp } from './write-call'
 
 export type CredentialForContext = {
@@ -48,6 +50,11 @@ export type CredentialForContext = {
   send: GuardedSend
   /** One synchronous re-read, change and put (null from the change: nothing written). A renewal's save (M4-O1a). */
   update(change: (r: ConnectionRecord) => ConnectionRecord | null): ConnectionRecord | null
+  /**
+   * Where the call will attach a key (M4-B): a built connector's own place (connector-gate.ts), which the record doesn't
+   * hold; absent: the binding's `key`.
+   */
+  keyPlace?: { header: string; prefix: string }
   /** Per-SignInCore single-flight and backoff state for OAuth renewals (M4-O2, #798). */
   renewal: RenewalTracker
 }
@@ -84,7 +91,8 @@ export type RevokeContext = {
 }
 
 export type ConnectionHooks = {
-  credentialFor(ctx: CredentialForContext): Promise<HubResult<{ credential: McpCredential; cls: Extract<CredentialClass, 'key' | 'access_token'> }>>
+  /** `key`: a key's raw value, for a built connector's capability, which attaches it itself (M4-B). Never logged or answered. */
+  credentialFor(ctx: CredentialForContext): Promise<HubResult<{ credential: McpCredential; cls: Extract<CredentialClass, 'key' | 'access_token'>; key?: string }>>
   beforeCall(ctx: BeforeCallContext): HubErrorCode | null
   afterCall(ctx: AfterCallContext): Promise<CallResult>
   write(ctx: WriteContext): Promise<CallResult>
@@ -92,12 +100,17 @@ export type ConnectionHooks = {
 }
 
 export const connectionHooks: ConnectionHooks = {
-  // M4-O1a (oauth/flow.ts): a sign-in's access token, renewed first when due. The key is M4-B's.
-  credentialFor: async ctx => (ctx.record.binding.path === 'signin' ? signInCredential(ctx) : err('not_built', 'credentialFor:key')),
+  // M4-O1a (oauth/flow.ts): a sign-in's access token, renewed first when due. M4-B (key.ts): a key, opened from the record.
+  credentialFor: async ctx => (ctx.record.binding.path === 'signin' ? signInCredential(ctx) : ctx.record.binding.path === 'key' ? keyCredentialFor(ctx) : err('not_configured', 'credentialFor:path')),
   // M4-H (drift.ts): mode, hidden, the confirmed hash and generation, a write's pinned hash and freshness, now.
   beforeCall: driftBeforeCall,
-  // M4-H (drift.ts): a complete list stores the snapshot; a failed one only its failure; a HeaderMismatch makes it stale.
-  afterCall: driftAfterCall,
+  // M4-B (key.ts): a key the server refused ends first (`needs_key`), then M4-H (drift.ts): a complete list stores the
+  // snapshot; a failed one only its failure; a HeaderMismatch makes it stale. The key's end goes first because it moves the
+  // state, which the later commit's fence would otherwise refuse.
+  afterCall: async ctx => {
+    endKeyAfter(ctx)
+    return driftAfterCall(ctx)
+  },
   // M4-W1 (write.ts): one POST, never retried; sent: 'no' only when nothing left.
   write: writeTool,
   // M4-O1a (oauth/flow.ts): a sign-in's tokens revoked at the server's revocation address (RFC 7009). A key or a client
@@ -125,7 +138,8 @@ export const methodHooks: MethodHooks = {
   setTrusted: setTrustedMethod, // M4-L
   // M4-O1a (oauth/flow.ts): inside the connection's own object, so the Admin's right is checked in the same turn.
   startConnectionSignIn: async (ctx, req) => startAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, SIGNIN_START, { actor: req.actor }))),
-  setConnectionCredential: async () => err('not_built', 'setConnectionCredential'),
+  // M4-B (key.ts): a key, or a hand-registered app, inside the connection's own object: checked, then saved.
+  setConnectionCredential: setCredentialMethod,
   checkConnection: (ctx, req) => checkConnection(ctx, req), // M4-D
   // M4-H (snapshot.ts): each runs inside the connection's own object, through its `connectionOp`.
   listConnectionTools: async (ctx, req) => toolsAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, SNAPSHOT_TOOLS, {}))),
@@ -152,7 +166,18 @@ export type ObjectOpContext = {
   send: GuardedSend
   /** The DNS half of the address check (destinations.ts). */
   resolvePublic: ResolvePublic
+  /**
+   * The bound sender (send.ts) for the endpoint a call asks: the binding's `mcp` address with a known server's `plain_tools`
+   * query (settings.ts), so a key's check asks the URL a later call does. The rest of the destination rule is `send`'s.
+   */
+  endpointSend: GuardedSend
   call(req: ConnectionCallRequest): Promise<CallResult>
+  /**
+   * A built connector's own check with a candidate key (M4-B, N50): the transport's loader, the destination rule and the
+   * capability are the deployment's (signin/core.ts), never the caller's. Null: this deployment has no such connector.
+   * Absent: no connector transport at all (a Node test's world).
+   */
+  connectorCheck?(key: string, lastCheck: () => HubErrorCode | null): Promise<ConnectorResult | null>
   /** One-time pending items (a sign-in's state, M4-O1a): one use, swept by the object's alarm. */
   pending: { put(key: string, data: unknown, ttlMs: number): Promise<HubResult<{ expiresAtMs: number }>> }
   /** Randomness (a sign-in's state). */
@@ -179,6 +204,7 @@ export const objectOps: ObjectOps = {
   [WRITE_TOOLS]: ctx => writeToolsOp(ctx), // M4-W1: confirmed write tools from the stored snapshot
   [WRITE_CALL]: (ctx, req) => writeCallOp(ctx, req), // M4-W2 (write-call.ts): one outbox write, through callFresh
   [SIGNIN_START]: startSignIn, // M4-O1a: route 165's object half
+  [CREDENTIAL_SET]: setCredentialOp, // M4-B: route 166's object half
 }
 
 const StartAnswerSchema = z.strictObject({ authorizeUrl: z.string().max(8192), host: z.string().max(255), expiresAtMs: z.int().nonnegative() })

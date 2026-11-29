@@ -213,9 +213,11 @@ describe('the new methods: scope and actor', () => {
     // M4-D filled `detectConnection` and `checkConnection` (detect.test.ts, check.test.ts); M4-L `setTrusted` (trust.test.ts);
     // M4-H `listConnectionTools` and `confirmConnectionTools` (snapshot.test.ts, drift.test.ts); M4-W1 `listWriteTools`
     // (write.test.ts); M4-O1a `startConnectionSignIn` (oauth/flow.test.ts).
+    // M4-B built `setConnectionCredential` (key.test.ts); in this world no object operations are registered, so the object
+    // answers `not_built` for the operation it runs as (`credentialSet`).
     for (const name of ['setConnectionCredential']) {
       const r = await CALLS[name]!(w.deps(), server)
-      expect(r, name).toEqual({ ok: false, error: { code: 'not_built', message: `not built yet: ${name}` } })
+      expect(r, name).toEqual({ ok: false, error: { code: 'not_built', message: 'not built yet: credentialSet' } })
       expect(JSON.stringify(r)).not.toContain('sk_test_canary')
     }
     expect(await G.setTrusted(w.deps(), server, { junk: true } as never)).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: req' } })

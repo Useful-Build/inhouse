@@ -16,7 +16,6 @@ import { openStores } from '../../db/stores.ts'
 import { ctx, lastLineId, linesSince, person, personPrincipal, reqId } from '../../db/test-support.ts'
 import { ConnectionDetailSchema } from '../../../shared/contract/connections.ts'
 import { startConnectionSignIn } from './signin.ts'
-import { setConnectionCredential } from './credential.ts'
 import type { ConnectionsGateway } from './kit.ts'
 import { registryHandlers } from './registry.ts'
 import { CONNECTIONS_ON, connectionsOn } from './switch.ts'
@@ -356,8 +355,8 @@ describe('the routes (failure 3)', () => {
 describe('every route a later package fills answers not_built (failure 4)', () => {
   it('503 `not_built`, nothing read from the hub', async () => {
     const f = fakeHub()
-    // Routes 164 (M4-L) and 168 and 169 (M4-H, tools.test.ts) are filled now.
-    const handlers = { startConnectionSignIn, setConnectionCredential }
+    // Routes 164 (M4-L), 166 (M4-B, credential.test.ts), 168 and 169 (M4-H, tools.test.ts) are filled now.
+    const handlers = { startConnectionSignIn }
     for (const [name, handler] of Object.entries(handlers)) {
       for (const p of [inhouse, admin]) {
         const r = await handler(call(f.hub, p, { method: 'POST', path: '', params: { id: 'mcp:any' }, body: { key: 'sk_test_x' } }) as never)

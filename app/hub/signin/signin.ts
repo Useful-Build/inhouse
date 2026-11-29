@@ -32,6 +32,7 @@ import type { ConnectionBindingInput } from '../index/contract'
 import type { ConnectionCallRequest } from '../connections/call'
 import { dohResolver, type ResolvePublic } from '../connections/destinations'
 import { connectionHooks, objectOps } from '../connections/hooks'
+import { builtConnector, connectorCall } from '../connections/connector'
 import { INDEX_OBJECT } from '../connections/index'
 import { addressVerdict } from '../../server/egress/ip'
 
@@ -249,6 +250,8 @@ export class SignIn extends DurableObject<Env> {
       connectionHooks,
       objectOps,
       resolvePublic: resolverFor(hubEnv),
+      // Stage 1 M4-B (N50): the built connectors, run in Dynamic Workers over the hub's own loader.
+      connectors: { find: id => builtConnector(id), call: (host, req) => connectorCall({ ...host, loader: env.LOADER }, req) },
       // Stage 1 M4-O1a (N40): the two return addresses a connection's sign-in may use, from hub config only.
       connectReturn: () => ({ inhouse: (env as HubEnv & { CONNECT_REDIRECT_URI?: unknown }).CONNECT_REDIRECT_URI, brand: (env as HubEnv & { CONNECT_REDIRECT_URI_BRAND?: unknown }).CONNECT_REDIRECT_URI_BRAND }),
     })
