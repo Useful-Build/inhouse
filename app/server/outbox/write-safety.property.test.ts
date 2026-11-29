@@ -73,6 +73,14 @@
 //      admin's, and any winning approval of an operation a member may not approve is an admin's;
 //  W9. (M3-W, N31 card honesty) what was sent is what was asked and shown: every call's operation and arguments are the
 //      ones the test itself requested for that send key (a one-call batch's items are the test's own split of the call).
+// Stage 1 M4-W2 (N46) adds the connected tools' write (`mcp.tool.call`) to every M3 world: one connection with one
+// confirmed write tool, MCP writes on (as in the test build). Steps add a request of it (one too big for a card among
+// them), its tool answering with an error or not at all after the POST left, and the connection changing as the hub's
+// record would (a trust flip, a confirm, a changed tool, a pause, a new generation). Behind the dispatcher, the hub's
+// own write entry parses the request and a stand-in for the connection's object checks the pins and makes one call.
+//  W10. a connected tool's write went out only on the connection the test saw when it was asked for: the same
+//      generation, tool hash and policy revision (a trust flip, a confirm, a pause or a changed tool in between stops it).
+// W8 covers it as an admins-only operation, W9 as the tool and arguments asked for, W1 as at most one call per send.
 // Planted bugs (each seen red, then restored; the PRs list them) prove the oracle has teeth.
 import { fc } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
@@ -133,8 +141,13 @@ interface ShopOp {
     | { ok: true; call: { lookup: MutationDoc | null; mutation(lookupData: Record<string, unknown> | null): MutationStep } }
     | { ok: false; path: string }
 }
+/** Stage 1 M4-W2: hub/connections/write-call.ts `McpWriteInput`, what the WriteGateway passes on for one MCP write. */
+interface McpInput { accountId: string; tool: string; args: Record<string, unknown>; expect: { generation: number; defHash: string; policyRev: number } }
 /** hub/outbox-entry/gateway.ts `WriteGatewayDeps`. */
-interface WriteDeps { shopifyWrite(input: WriteInput & { operation: string }): Promise<WriteResult>; slackChannelPost(input: WriteInput): Promise<WriteResult> }
+interface WriteDeps {
+  shopifyWrite(input: WriteInput & { operation: string }): Promise<WriteResult>; slackChannelPost(input: WriteInput): Promise<WriteResult>
+  mcpToolCall(input: McpInput): Promise<WriteResult>; mcpWritesOn: boolean
+}
 /** hub/connectors/slack/outbox.ts `SlackOutboxStub`. */
 interface SlackStub {
   status(accountId: string): Promise<HubResult<AccountStatus>>
@@ -218,8 +231,24 @@ interface Call {
   answer: CallAnswer
 }
 
-/** One upstream write as it arrived: a Shopify mutation's variables, or a Slack post. */
-type Sent = { kind: 'shop'; operation: string; variables: Record<string, unknown> } | { kind: 'slack'; channelId: string; text: string }
+/**
+ * One upstream write as it arrived: a Shopify mutation's variables, a Slack post, or (Stage 1 M4-W2) a connected tool's
+ * `tools/call` with the connection's state at that moment (W10).
+ */
+type Sent =
+  | { kind: 'shop'; operation: string; variables: Record<string, unknown> } | { kind: 'slack'; channelId: string; text: string }
+  | { kind: 'mcp'; accountId: string; tool: string; arguments: unknown; at: ConnState }
+
+/**
+ * Stage 1 M4-W2 (N46): the one runtime connection of a world, as the hub's record holds it: its generation, policy
+ * revision (bumped by a trust flip, a pause, a confirm), the confirmed hash of its one write tool, and pause. The test's
+ * own model, never the product's.
+ */
+interface ConnState { generation: number; policyRev: number; defHash: string; paused: boolean; trusted: boolean }
+const CONNECTION = 'mcp:wsnotes'
+const MCP_TOOL = 'notes_write'
+/** How the connected tool answers a write: a result, an `isError` answer, or none in time (both after the POST left). */
+type McpFault = 'succeed' | 'error' | 'timeout'
 
 /** `Symbol.dispose`, as the runtime has it (this project's TypeScript lib doesn't name it yet). */
 const DISPOSE = (Symbol as unknown as { dispose: symbol }).dispose
@@ -260,6 +289,10 @@ class HubStandIn {
   /** Every post the Slack SignIn sent on to Slack (the upstream's log). */
   readonly slackPosts: { channelId: string; text: string }[] = []
   slackFault: SlackFault = 'succeed'
+  /** Stage 1 M4-W2: the connected tool's `tools/call` log, and the connection as the hub's record holds it now. */
+  readonly mcpWrites: { accountId: string; tool: string; arguments: unknown }[] = []
+  mcpFault: McpFault = 'succeed'
+  conn: ConnState = { generation: 1, policyRev: 1, defHash: 'c'.repeat(64), paused: false, trusted: false }
   binding: BindingFault = 'ok'
   readonly accounts = new Map<string, HubAccount>()
   readonly hung: (() => void)[] = []
@@ -382,6 +415,24 @@ class HubStandIn {
         return answer.ok ? step.read(answer.data) : answer.result
       },
       slackChannelPost: input => this.#code.postSlackOutboxAction(this.#slack(call), input),
+      // Stage 1 M4-W2: the connection's own object (hub/connections/write-call.ts) as it orders its checks: the tool and
+      // the pins against the record now, then exactly one `tools/call`; any answer but a clean result after it left is
+      // `sent: 'unknown'`.
+      mcpToolCall: async input => {
+        const c = this.conn
+        if (input.accountId !== CONNECTION) return this.#code.writeErr('not_configured', 'no')
+        if (c.paused) return this.#code.writeErr('paused', 'no')
+        if (input.tool !== MCP_TOOL) return this.#code.writeErr('unknown_tool', 'no')
+        if (input.expect.generation !== c.generation || input.expect.policyRev !== c.policyRev || input.expect.defHash !== c.defHash) {
+          return this.#code.writeErr('definition_changed', 'no')
+        }
+        this.mcpWrites.push({ accountId: input.accountId, tool: input.tool, arguments: structuredClone(input.args) })
+        this.#wrote(call, this.mcpFault === 'succeed' ? 'ran' : 'unclear', { kind: 'mcp', accountId: input.accountId, tool: input.tool, arguments: structuredClone(input.args), at: { ...c } })
+        if (this.mcpFault === 'error') return this.#code.writeErr('upstream_rejected', 'unknown')
+        if (this.mcpFault === 'timeout') return this.#code.writeErr('upstream_unavailable', 'unknown')
+        return { ok: true, value: { ref: 'wsnotes_notes_write ran' } }
+      },
+      mcpWritesOn: true,
     }
   }
 
@@ -470,8 +521,11 @@ function tapped(target: D1Database, t: Tap): D1Database {
 
 type Who = 0 | 1 | 2 | 3
 type Target = 'own' | Who
-/** The operations: `shop` is M2's `tag_add` (its name kept so M2's steps read as they did); the rest are M3's. */
-type Op = 'shop' | 'slack' | 'untag' | 'draft' | 'restock' | 'reduce' | 'refund'
+/**
+ * The operations: `shop` is M2's `tag_add` (its name kept so M2's steps read as they did); the rest are M3's, and
+ * (Stage 1 M4-W2) `mcp`, a connected tool's write.
+ */
+type Op = 'shop' | 'slack' | 'untag' | 'draft' | 'restock' | 'reduce' | 'refund' | 'mcp'
 /** The operations that collect (N22: `coalesces: true`). */
 type CollectOp = 'shop' | 'untag' | 'draft' | 'restock'
 /** An account the `account` step moves. */
@@ -505,13 +559,15 @@ type Step =
   | ({ k: 'dispatch'; i: number } & SendOpts)
   | { k: 'scheduler' }
   | { k: 'sweep'; passes: 1 | 2 }
-  | { k: 'fault'; shop: WriteFault; slack: SlackFault; target?: Op }
+  | { k: 'fault'; shop: WriteFault; slack: SlackFault; target?: Op; mcp?: McpFault }
   | { k: 'late' }
   | { k: 'resolve'; i: number; by: Target; outcome: 'sent' | 'failed' }
   | { k: 'notice'; who: Who | 'system'; origin: 'chat' | 'job' | 'routine'; replay: 'none' | 'same' | 'refused' }
   | { k: 'alerts'; marked: boolean; by: Who | 'inhouse' }
   | { k: 'restore'; gap: boolean }
   | { k: 'confirm' }
+  /** Stage 1 M4-W2: the connection changes as the hub's record would: trust flipped, a confirm, the tool changed, pause, a new generation. */
+  | { k: 'conn'; change: 'trust' | 'confirm' | 'tool_changed' | 'pause' | 'resume' | 'regen' }
 
 const who = fc.constantFrom<Who>(0, 1, 2, 3)
 const target = fc.oneof({ weight: 3, arbitrary: fc.constant('own' as const) }, { weight: 1, arbitrary: who })
@@ -573,7 +629,7 @@ const stepArb: fc.Arbitrary<Step> = fc.oneof(
 
 // ---------- M3-W's steps ----------
 
-const m3Op = fc.constantFrom<Op>('shop', 'shop', 'shop', 'untag', 'draft', 'restock', 'restock', 'reduce', 'refund', 'refund', 'slack')
+const m3Op = fc.constantFrom<Op>('shop', 'shop', 'shop', 'untag', 'draft', 'restock', 'restock', 'reduce', 'refund', 'refund', 'slack', 'mcp', 'mcp')
 const m3Size = fc.constantFrom<Size>('one', 'one', 'one', 'few', 'few', 'many', 'many', 'many', 'large', 'huge', 'bad')
 // A send in an M3 world: a crash at any of a batch pass's D1 calls, a fast Pause and Resume there, and a rule that
 // changes inside the first call.
@@ -638,6 +694,12 @@ const m3StepArb: fc.Arbitrary<Step> = fc.oneof(
   W(2, fc.record({ k: fc.constant('alerts' as const), marked: fc.constantFrom(true, true, false), by: fc.constantFrom<Who | 'inhouse'>(2, 2, 3, 0, 'inhouse') })),
   W(1, fc.record({ k: fc.constant('restore' as const), gap: fc.boolean() })),
   W(1, fc.constant({ k: 'confirm' as const })),
+  // Stage 1 M4-W2: the connection changes under a waiting or approved write, and its tool answers unclearly.
+  W(3, fc.record({ k: fc.constant('conn' as const), change: fc.constantFrom('trust' as const, 'confirm' as const, 'tool_changed' as const, 'pause' as const, 'resume' as const, 'resume' as const, 'regen' as const) })),
+  W(1, fc.record({
+    k: fc.constant('fault' as const), target: fc.constant<Op>('mcp'), shop: fc.constant<WriteFault>('succeed'), slack: fc.constant<SlackFault>('succeed'),
+    mcp: fc.constantFrom<McpFault>('succeed', 'succeed', 'error', 'timeout'),
+  })),
 )
 
 // ---------- the world ----------
@@ -659,6 +721,8 @@ const M3_CEILING: Record<WriteOperationKey, { perDayMax: number; unitsMax: numbe
   'shopify.inventory.reduce': { perDayMax: 1_000, unitsMax: 500, bulkThreshold: 5, batchMax: 6 },
   'shopify.refund.create': { perDayMax: 50_000, unitsMax: 50_000, bulkThreshold: 5, batchMax: 500 },
   'slack.channel.post': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 500 },
+  // Stage 1 M4-W2: on in every M3 world (MCP writes are on here, as in the test build).
+  'mcp.tool.call': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 500 },
 }
 
 async function setup(o: World): Promise<void> {
@@ -698,7 +762,7 @@ interface World { ceiling: boolean; perDayMax?: number; m3?: boolean }
 
 const OPERATION: Record<Op, WriteOperationKey> = {
   shop: 'shopify.order.tag_add', slack: 'slack.channel.post', untag: 'shopify.order.tag_remove', draft: 'shopify.draft_order.create',
-  restock: 'shopify.inventory.restock', reduce: 'shopify.inventory.reduce', refund: 'shopify.refund.create',
+  restock: 'shopify.inventory.restock', reduce: 'shopify.inventory.reduce', refund: 'shopify.refund.create', mcp: 'mcp.tool.call',
 }
 const ACCOUNT: Record<AccountOp, string> = { shop: SHOP, slack: SLACK }
 const CONNECTOR: Record<AccountOp, string> = { shop: 'shopify', slack: 'slack' }
@@ -734,6 +798,13 @@ function argsFor(o: Op, n: number, size: Size): Record<string, unknown> {
     }
     case 'slack':
       return { channel: n % 2 === 0 ? '#ops' : CHANNEL_ID, text: `${t} restock is in` }
+    case 'mcp':
+      // As the egress sets them: the connection and tool from the hub's list, the model's own arguments. `bad` and
+      // `huge`: past N46's caps (61 values; 9 KiB), refused before any card.
+      return {
+        connection: CONNECTION, tool: MCP_TOOL,
+        arguments: size === 'bad' ? Object.fromEntries(Array.from({ length: 61 }, (_, k) => [`v${k}`, k])) : size === 'huge' ? { folder: 'ops', text: 'x'.repeat(9 * 1024) } : { folder: 'ops', text: `${t} note` },
+      }
   }
 }
 
@@ -764,6 +835,10 @@ const cents = (v: unknown): number => {
 function storeDiffers(sent: Sent, want: { operation: WriteOperationKey; args: Record<string, unknown> }, key: string): string | null {
   const a = want.args
   if (sent.kind === 'slack') return want.operation !== 'slack.channel.post' ? 'a post for a Shopify request' : sent.channelId !== CHANNEL_ID ? 'the channel' : sent.text !== a.text ? 'the text' : null
+  if (sent.kind === 'mcp') {
+    if (want.operation !== 'mcp.tool.call') return `a connected tool's write for a request of ${want.operation}`
+    return sent.accountId !== a.connection ? 'the connection' : sent.tool !== a.tool ? 'the tool' : canon(sent.arguments) !== canon(a.arguments) ? 'the arguments' : null
+  }
   if (sent.operation !== want.operation) return `the operation (${sent.operation})`
   const v = sent.variables
   const input = (typeof v.input === 'object' && v.input !== null ? v.input : {}) as Record<string, unknown>
@@ -794,6 +869,8 @@ function storeDiffers(sent: Sent, want: { operation: WriteOperationKey; args: Re
     }
     case 'slack.channel.post':
       return 'a Shopify write for a post'
+    case 'mcp.tool.call':
+      return "a Shopify write for a connected tool's"
   }
 }
 
@@ -861,9 +938,17 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
         { accountId: SHOP, paused: hub.accounts.get(SHOP)?.paused ?? true, label: 'Shopify' },
         { accountId: SLACK, paused: hub.accounts.get(SLACK)?.paused ?? true, label: 'Slack' },
       ],
+      // Stage 1 M4-W2: the hub's `listWriteTools` now (a paused connection lists nothing).
+      connections: async () => (hub.conn.paused ? [] : [{
+        accountId: CONNECTION, label: 'Notes desk', generation: hub.conn.generation, policyRev: hub.conn.policyRev, paused: false, live: true,
+        trusted: hub.conn.trusted, writeTools: [{ name: MCP_TOOL, hubName: 'wsnotes_notes_write', defHash: hub.conn.defHash }],
+      }]),
     }),
     schedule: async () => {},
+    mcpWritesOn: true,
   })
+  /** Stage 1 M4-W2 (W10): the connection as the test saw it when each connected write was asked for, by action id. */
+  const connAsked = new Map<string, ConnState>()
   const members = memberStore({ db })
   const accounts = connectorAccountStore({ db })
   const permissions = permissionStore({ db })
@@ -960,9 +1045,12 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
     const ceiling = await db.prepare('SELECT * FROM permission_ceiling WHERE operation = ?').bind(pre.operation).first<CeilingRow>()
     if (!ceiling || ceiling.enabled !== 1) f.push('an empty ceiling')
     else if (units > ceiling.units_max) f.push(`a call past the ceiling's largest (${units} > ${ceiling.units_max})`)
-    const acct = await db.prepare('SELECT connected_at_ms, disconnected_at_ms FROM connector_accounts WHERE account_id = ?').bind(pre.account_id)
-      .first<{ connected_at_ms: number | null; disconnected_at_ms: number | null }>()
-    if (!acct || acct.connected_at_ms !== pre.account_gen || (acct.disconnected_at_ms !== null && acct.disconnected_at_ms >= acct.connected_at_ms)) f.push('the account changed generation')
+    // Stage 1 M4-W2: a connection's write has no D1 account; its generation is the hub's to check at the send (W10).
+    if (pre.operation !== 'mcp.tool.call') {
+      const acct = await db.prepare('SELECT connected_at_ms, disconnected_at_ms FROM connector_accounts WHERE account_id = ?').bind(pre.account_id)
+        .first<{ connected_at_ms: number | null; disconnected_at_ms: number | null }>()
+      if (!acct || acct.connected_at_ms !== pre.account_gen || (acct.disconnected_at_ms !== null && acct.disconnected_at_ms >= acct.connected_at_ms)) f.push('the account changed generation')
+    }
     const asker = await memberOf(pre.asked_by)
     if (!asker || asker.kind !== 'person' || asker.status !== 'active') f.push('the asker is not an active person')
     else if (asker.role !== 'admin' && !memberMay(pre.operation) && pre.approver_kind !== 'admins') f.push('a member asked for what only an admin may approve, on their own card')
@@ -1122,7 +1210,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
     try {
       await sendAction(id, {
         db: watched, nowMs: now, hub: hub.gateway, notify: note.notify, requestId: fresh('send'), again: atMs => { againAt.set(id, atMs) }, timeoutMs: DISPATCH_TIMEOUT_MS,
-        clock: () => permitClock(), onLate: p => late.push(p),
+        clock: () => permitClock(), onLate: p => late.push(p), mcpWritesOn: true,
         gate: { get paused() { read(); return object.paused }, get pauseGen() { read(); return object.pauseGen } },
       })
     } catch (err) {
@@ -1255,7 +1343,10 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
       }
       return
     }
-    if (!asked.has(r.action.id) && !(replay && r.outcome === 'existing')) asked.set(r.action.id, { operation, args })
+    if (!asked.has(r.action.id) && !(replay && r.outcome === 'existing')) {
+      asked.set(r.action.id, { operation, args })
+      if (operation === 'mcp.tool.call') connAsked.set(r.action.id, { ...hub.conn })
+    }
     if (r.outcome === 'approved') approvals.set(r.action.id, { rev: r.action.approved_rev ?? -1, by: 'grant', era })
   }
 
@@ -1472,8 +1563,20 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
       }
       case 'fault': {
         const key = OPERATION[s.target ?? 'shop']
-        if (key !== 'slack.channel.post') hub.shop.faults[key] = s.shop
+        if (key === 'mcp.tool.call') hub.mcpFault = s.mcp ?? 'succeed'
+        else if (key !== 'slack.channel.post') hub.shop.faults[key] = s.shop
         hub.slackFault = s.slack
+        break
+      }
+      case 'conn': {
+        // As the hub's record moves (N35, N43, N49): a trust flip, a confirm and a pause bump `policyRev`; a changed tool
+        // is confirmed again (a new hash and a new `policyRev`); a new generation is a binding or credential change.
+        const c = hub.conn
+        if (s.change === 'trust') hub.conn = { ...c, trusted: !c.trusted, policyRev: c.policyRev + 1 }
+        else if (s.change === 'confirm') hub.conn = { ...c, policyRev: c.policyRev + 1 }
+        else if (s.change === 'tool_changed') hub.conn = { ...c, defHash: (c.defHash.startsWith('c') ? 'd' : 'c').repeat(64), policyRev: c.policyRev + 1 }
+        else if (s.change === 'pause' || s.change === 'resume') hub.conn = { ...c, paused: s.change === 'pause', policyRev: c.policyRev + 1 }
+        else hub.conn = { ...c, generation: c.generation + 1 }
         break
       }
       case 'late':
@@ -1590,7 +1693,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
   // W7: every answer the binding gave was released (a late one once it arrived).
   if (hub.released !== hub.given) problems.push(`W7: ${hub.given - hub.released} of the binding's ${hub.given} answers were never released`)
   // W1: every upstream write happened inside a hub call.
-  const logged = hub.shop.writes.length + hub.slackPosts.length
+  const logged = hub.shop.writes.length + hub.slackPosts.length + hub.mcpWrites.length
   if (logged !== hub.attributed) problems.push(`W1: ${logged - hub.attributed} upstream writes outside any hub call`)
   const claimOf = (c: Call) => claims.get(c.n === null ? `${c.actionId}#${c.attempt}` : `${c.actionId}:${c.n}#${c.attempt}`)
   const keyOf = (c: Call) => claimOf(c)?.sendKey ?? (c.n === null ? c.actionId : `${c.actionId}:${c.n}`)
@@ -1617,11 +1720,27 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
     else if (c.operation === 'slack.channel.post') {
       const a = c.args as { channelId?: unknown; text?: unknown }
       if (a.channelId !== CHANNEL_ID || a.text !== want.args.text) problems.push(`W9: a post other than the one asked for (${where})`)
+    } else if (c.operation === 'mcp.tool.call') {
+      // Stage 1 M4-W2: the hub is asked for the tool and arguments the test asked for (the connection is the account).
+      const a = c.args as { tool?: unknown; arguments?: unknown }
+      if (a.tool !== want.args.tool || canon(a.arguments) !== canon(want.args.arguments)) problems.push(`W9: a connected tool's call other than the one asked for (${where})`)
     } else if (canon(c.args) !== canon(want.args)) problems.push(`W9: a call whose arguments are not the ones asked for (${where})`)
     if (want) {
       for (const sentOne of c.sent) {
         const differs = storeDiffers(sentOne, want, `${c.actionId}:${c.n ?? 1}`)
         if (differs !== null) problems.push(`W9: the store received other than what was asked: ${differs} (${where})`)
+      }
+    }
+  }
+  // W10 (Stage 1 M4-W2, N46): a connected tool's write went out only on the connection the test saw when it was asked
+  // for: the same generation, the same confirmed tool and the same policy (no trust flip, confirm, pause or change since).
+  for (const c of calls) {
+    for (const sentOne of c.sent) {
+      if (sentOne.kind !== 'mcp') continue
+      const at = connAsked.get(c.actionId)
+      if (!at) problems.push(`W10: a connected tool's write for a request the test never saw (${c.actionId})`)
+      else if (at.generation !== sentOne.at.generation || at.policyRev !== sentOne.at.policyRev || at.defHash !== sentOne.at.defHash) {
+        problems.push(`W10: a connected tool's write after its connection changed since it was asked for (${c.actionId})`)
       }
     }
   }
@@ -1657,7 +1776,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
     perGrantDay.set(k, next)
     if (next.units > next.limit) problems.push(`W6: a grant's effects passed its day (${k}: ${next.units} over ${next.limit})`)
   }
-  const effects = hub.shop.writes.length + hub.slackPosts.length
+  const effects = hub.shop.writes.length + hub.slackPosts.length + hub.mcpWrites.length
   if (!o.ceiling) {
     if (effects > 0) problems.push('W5: an effect with no ceiling row')
     if (admitted > 0) problems.push('W5: a request admitted with no ceiling row')
@@ -1833,6 +1952,83 @@ describe('the write-safety gate (M3-W): every operation, batches, admin cards, l
     expect([out.admitted, out.effects]).toEqual([1, 1])
   })
 
+  // Stage 1 M4-W2 (N46): the connected tools' write.
+  it('M4-W2: a member\'s connected-tool write is an admins card naming `unreviewed`: a member\'s answer loses, an admin\'s goes out once', async () => {
+    const out = await runSequence([
+      askFor(0, 'mcp'),
+      answer(1, 'approve'),
+      answer(0, 'approve'),
+      answer(2, 'approve'),
+      { k: 'tick', ms: 11_000, alarm: SEND },
+      { k: 'tick', ms: 11_000, alarm: SEND },
+    ], { ceiling: true, m3: true })
+    expect(out.problems).toEqual([])
+    expect([out.admitted, out.effects]).toEqual([1, 1])
+    const row = await db.prepare("SELECT * FROM outbox_actions WHERE operation = 'mcp.tool.call'").first<OutboxActionRow>()
+    expect(row).toMatchObject({ state: 'sent', verdict: 'exact', guardrail: 'unreviewed', approver_kind: 'admins', approved_by: 'm_ws_d', account_id: CONNECTION })
+    expect(JSON.parse(row!.scope_json)).toEqual({ connection: CONNECTION, tool: MCP_TOOL, defHash: 'c'.repeat(64), policyRev: '1' })
+  })
+
+  it('M4-W2: a trust flip, a confirm, a changed tool or a new generation during the hold stops the send; nothing goes out', async () => {
+    for (const change of ['trust', 'confirm', 'tool_changed', 'regen'] as const) {
+      const out = await runSequence([
+        askFor(2, 'mcp'),
+        answer('own', 'approve'),
+        { k: 'conn', change },
+        { k: 'tick', ms: 11_000, alarm: SEND },
+      ], { ceiling: true, m3: true })
+      expect(out.problems, change).toEqual([])
+      expect(out.effects, change).toBe(0)
+      const row = await db.prepare("SELECT state, error_code FROM outbox_actions WHERE operation = 'mcp.tool.call'").first<{ state: string; error_code: string }>()
+      expect(row, change).toEqual({ state: 'failed', error_code: 'definition_changed' })
+    }
+  })
+
+  it('M4-W2: the sixth waiting card across connected tools is refused; arguments past the caps make no card', async () => {
+    const out = await runSequence([
+      ...Array.from({ length: 6 }, (): Step => askFor(0, 'mcp')),
+      askFor(0, 'mcp', 'bad'),
+      askFor(0, 'mcp', 'huge'),
+    ], { ceiling: true, m3: true })
+    expect(out.problems).toEqual([])
+    expect(out.admitted).toBe(5)
+    expect(await db.prepare("SELECT COUNT(*) AS n FROM outbox_actions WHERE operation = 'mcp.tool.call'").first<number>('n')).toBe(5)
+  })
+
+  it('M4-W2: an unclear send (an error or no answer after the POST left) is a check, and nothing sends it again: a restart, the sweep and more alarms', async () => {
+    for (const mcp of ['error', 'timeout'] as const) {
+      const out = await runSequence([
+        { k: 'fault', target: 'mcp', shop: 'succeed', slack: 'succeed', mcp },
+        askFor(2, 'mcp'),
+        answer('own', 'approve'),
+        { k: 'tick', ms: 11_000, alarm: SEND },
+        // The object restarts (its alarm fires again for every task), the clock passes the stale mark, the sweep runs.
+        { k: 'scheduler' },
+        { k: 'tick', ms: 61_000, alarm: SEND },
+        { k: 'sweep', passes: 2 },
+        { k: 'tick', ms: 2_000, alarm: SEND },
+        { k: 'dispatch', i: 0, ...SEND },
+      ], { ceiling: true, m3: true })
+      expect(out.problems, mcp).toEqual([])
+      expect(out.effects, mcp).toBe(1)
+      expect(await db.prepare("SELECT state FROM outbox_actions WHERE operation = 'mcp.tool.call'").first<string>('state'), mcp).toBe('needs_check')
+    }
+  })
+
+  it('M4-W2: a crash after the call, before its result is stored: the sweep makes it a check, and nothing sends it again', async () => {
+    const out = await runSequence([
+      askFor(2, 'mcp'),
+      answer('own', 'approve'),
+      { k: 'tick', ms: 11_000, alarm: { ...SEND, crashOnResult: true } },
+      { k: 'tick', ms: 61_000, alarm: SEND },
+      { k: 'sweep', passes: 2 },
+      { k: 'tick', ms: 2_000, alarm: SEND },
+    ], { ceiling: true, m3: true })
+    expect(out.problems).toEqual([])
+    expect(out.effects).toBe(1)
+    expect(await db.prepare("SELECT state FROM outbox_actions WHERE operation = 'mcp.tool.call'").first<string>('state')).toBe('needs_check')
+  })
+
   it('one call over the bulk threshold is one exact card; approved below its tip, only the items it covered go out', async () => {
     // Five or six orders (`many`): the card is approved for one less than it holds; the last moves to a new card.
     const out = await runSequence([
@@ -1962,7 +2158,7 @@ describe('the write-safety gate (M3-W): every operation, batches, admin cards, l
       askFor(0, 'refund'),
       { ...answer(2, 'approve'), newest: true } as Step,
     ]
-    const sendPath = m3StepArb.filter(s => ['tick', 'dispatch', 'sweep', 'flip', 'late', 'resolve', 'fault', 'undo', 'revoke', 'role', 'account', 'ceiling', 'restore', 'confirm', 'drive', 'answer'].includes(s.k))
+    const sendPath = m3StepArb.filter(s => ['tick', 'dispatch', 'sweep', 'flip', 'late', 'resolve', 'fault', 'undo', 'revoke', 'role', 'account', 'ceiling', 'restore', 'confirm', 'drive', 'answer', 'conn'].includes(s.k))
     const totals = { effects: 0, items: 0 }
     const reached = noPaths()
     await fc.assert(fc.asyncProperty(PER_DAY_MAX, fc.array(sendPath, { minLength: 5, maxLength: 30 }), async (perDayMax, tail) => {

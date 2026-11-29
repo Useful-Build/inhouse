@@ -3,7 +3,9 @@
 //  - the operation is still enabled in the ceiling, the row's units within its `units_max` (Stage 1 M3-L, N23: the
 //    largest single call, whatever approved it, so a ceiling lowered during the hold stops the claim), and the row made
 //    under the current policy;
-//  - the account's generation is unchanged (`connector_accounts.connected_at_ms`, and no disconnect since);
+//  - the account's generation is unchanged (`connector_accounts.connected_at_ms`, and no disconnect since); Stage 1
+//    M4-W2: for a connection's write, MCP writes are on in this build instead (`ClaimGuardOptions`), the generation being
+//    the hub's to check at the send;
 //  - the asker is still an active person whose role may do the operation, or (Stage 1 M3-X, N25) the row is an admins
 //    card (`approver_kind = 'admins'`, never grant-backed): a member asked for what only an admin may approve;
 //  - for Slack, the channel is still listed;
@@ -27,19 +29,30 @@ const inList = (col: string, keys: readonly string[]) => (keys.length === 0 ? '0
 /** The flags the guard reads from each operation's entry. */
 export type GuardTable = Readonly<Record<WriteOperationKey, Pick<OperationEntry, 'memberMay' | 'effects' | 'connector'>>>
 
+/**
+ * Stage 1 M4-W2 (N46): `mcpWritesOn` is the build's `MCP_WRITES_ON` (api/ceiling-store.ts `mcpWritesOn`), passed by the
+ * caller that knows its env. Left out, it is off: no write to a connection is claimed, whatever its ceiling row says (a
+ * forged row included). A connection's write (`connector: 'mcp'`) has no `connector_accounts` row: its generation, the
+ * tool's hash and the policy revision are the hub's, pinned on the send and checked there against the record now, so a
+ * change during the hold stops it at the hub (`sent: 'no'`). D1's copy of a connection is never an input to a decision.
+ */
+export interface ClaimGuardOptions { mcpWritesOn?: boolean }
+
 /** `table` is the real operation table; the differential test passes made-up flags so every branch runs. */
-export function claimGuardSql(alias: string, table: GuardTable = OPERATIONS): { sql: string; params: unknown[] } {
+export function claimGuardSql(alias: string, table: GuardTable = OPERATIONS, opts: ClaimGuardOptions = {}): { sql: string; params: unknown[] } {
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(alias)) throw new Error('claimGuardSql: alias must be a plain identifier')
   const a = alias
   const memberMay = OPERATION_KEYS.filter(k => table[k].memberMay)
   const effectful = OPERATION_KEYS.filter(k => Object.values(table[k].effects).some(Boolean))
   const slack = OPERATION_KEYS.filter(k => table[k].connector === 'slack')
+  const mcp = OPERATION_KEYS.filter(k => table[k].connector === 'mcp')
   const may = (m: string) => `(${m}.role = 'admin' OR ${inList(`${a}.operation`, memberMay)})`
   const sql = `(
   EXISTS (SELECT 1 FROM permission_ceiling pc WHERE pc.operation = ${a}.operation AND pc.enabled = 1 AND ${a}.units <= pc.units_max)
   AND ${a}.policy_rev = ?
-  AND EXISTS (SELECT 1 FROM connector_accounts ca WHERE ca.account_id = ${a}.account_id AND ca.connected_at_ms = ${a}.account_gen
-    AND (ca.disconnected_at_ms IS NULL OR ca.disconnected_at_ms < ca.connected_at_ms))
+  AND (NOT ${inList(`${a}.operation`, mcp)} OR ? = 1)
+  AND (${inList(`${a}.operation`, mcp)} OR EXISTS (SELECT 1 FROM connector_accounts ca WHERE ca.account_id = ${a}.account_id AND ca.connected_at_ms = ${a}.account_gen
+    AND (ca.disconnected_at_ms IS NULL OR ca.disconnected_at_ms < ca.connected_at_ms)))
   AND EXISTS (SELECT 1 FROM members am WHERE am.id = ${a}.asked_by AND am.kind = 'person' AND am.status = 'active'
     AND (${may('am')} OR (${a}.approver_kind = 'admins' AND ${a}.grant_id IS NULL)))
   AND (NOT ${inList(`${a}.operation`, slack)} OR EXISTS (SELECT 1 FROM notify_channels nc
@@ -64,6 +77,8 @@ export function claimGuardSql(alias: string, table: GuardTable = OPERATIONS): { 
   // Parameters in the order their `?` appear above.
   const params: unknown[] = [
     POLICY_REV,
+    ...mcp, opts.mcpWritesOn === true ? 1 : 0,
+    ...mcp,
     ...memberMay,
     ...slack,
     ...effectful, POLICY_REV,

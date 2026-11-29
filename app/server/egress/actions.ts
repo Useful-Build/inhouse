@@ -28,6 +28,10 @@ import { outboxFacts } from '../outbox/facts.ts'
 import { factsView } from '../outbox/detail.ts'
 import type { CardFactsReader } from '../outbox/detail.ts'
 import { operationEntry, operationForTool, OPERATIONS } from '../outbox/operations/index.ts'
+import { argsOverCaps, MCP_ARGS_CAPS } from '../outbox/operations/mcp-tool-call.ts'
+import type { ConnectionWriteTools, ListedWriteTool } from '../do/brand-agent/write-tools.ts'
+import { argGuard } from './arg-guard.ts'
+import type { ArgGuardLookup } from './arg-guard.ts'
 import { openOutbox } from '../outbox/store.ts'
 import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
 import { itemState } from '../outbox/card.ts'
@@ -113,6 +117,25 @@ export const ACTION_WORDS = {
     `Waiting for ${name}'s OK. It's in Approvals on one card with ${others === 1 ? '1 other change' : `${others} other changes`} like it, so ${name} answers them together.`,
   notAdmitted: "That call couldn't be matched to this turn, so nothing was asked or sent.",
   unavailable: 'Actions are unavailable for a moment, so nothing was asked or sent. Try once more; if it fails again, tell the person.',
+  /**
+   * Stage 1 M4-W2 (N46): a connected tool's arguments past the caps. Refused before any card, so nothing on a card is
+   * ever cut.
+   */
+  mcpTooLarge: `Those details are too big to show in full on an approval card (at most ${MCP_ARGS_CAPS.values} values, ${MCP_ARGS_CAPS.levels} levels deep and 8 KB), so nothing was asked or sent. Send less in one call.`,
+  /**
+   * Stage 1 M4-W2 (N49): the leak rule refused a write toward a tool connected by address that Inhouse doesn't trust.
+   * No card is made. The same three reasons as the read path (arg-guard.ts), each in its own words.
+   */
+  mcpLeak: "Those details carry data from another tool, and this tool isn't one Inhouse trusts with it, so nothing was asked or sent.",
+  mcpLeakOverflow: "Those details are too big to check for another tool's data before they go to a tool Inhouse doesn't trust, so nothing was asked or sent. Send less in one call.",
+  mcpLeakUnchecked: "The check for another tool's data couldn't run just now, so nothing was asked or sent. Try once more; if it fails again, tell the person.",
+} as const
+
+/** Stage 1 M4-W2 (N49): the leak guard's refusal, by its code, as the agent reads it (no card is made). */
+const LEAK_REFUSAL = {
+  leak: { code: 'leak', text: ACTION_WORDS.mcpLeak },
+  overflow: { code: 'leak_overflow', text: ACTION_WORDS.mcpLeakOverflow },
+  store_error: { code: 'leak_unchecked', text: ACTION_WORDS.mcpLeakUnchecked },
 } as const
 
 const refOf = (resultJson: string | null): string | null => {
@@ -149,7 +172,17 @@ function itemWords(item: OutboxItemRow, batch: OutboxActionRow, name: string): s
 export interface ActionsRouteDeps {
   db: D1Database
   /** BrandAgent: admission, the asks, the send's task, and the hub's word on the accounts (the egress holds no hub binding but ReadGateway). */
-  rpc: Pick<BrandAgentRpc, 'admitAction' | 'askNoted' | 'beginAskWait' | 'endAskWait' | 'askTurnLive' | 'actionChanged' | 'poke' | 'hubAccounts' | 'cardFacts'>
+  rpc: Pick<BrandAgentRpc, 'admitAction' | 'askNoted' | 'beginAskWait' | 'endAskWait' | 'askTurnLive' | 'actionChanged' | 'poke' | 'hubAccounts' | 'cardFacts' | 'writeTools'>
+  /**
+   * Stage 1 M4-W2 (N46, N51): MCP writes are on in this build (api/ceiling-store.ts `mcpWritesOn`). Left out: off, so
+   * no connected tool's write is listed or asked for.
+   */
+  mcpWritesOn?: boolean
+  /**
+   * Stage 1 M4-W2 (N49): the leak guard's store (egress/taint.ts `taintStore`). Left out, a write toward an untrusted
+   * connection can't be checked, so it is refused (`leak_unchecked`).
+   */
+  argGuard?: ArgGuardLookup
   now(): number
   sleep(ms: number): Promise<void>
   requestId(): string
@@ -172,21 +205,82 @@ const toolAnswer = (text: string, data: Record<string, unknown>, isError = false
   ({ content: [{ type: 'text', text }, { type: 'text', text: JSON.stringify(data) }], structuredContent: { message: text, ...data }, ...(isError ? { isError: true } : {}) })
 const refused = (code: string, text: string) => ({ content: [{ type: 'text', text }], structuredContent: { error: code, message: text }, isError: true })
 
-/** The operations the brand has on (N2: none in a deployable build, so the list is empty). */
-async function enabledOperations(db: D1Database): Promise<WriteOperationKey[]> {
+/**
+ * The operations the brand has on (N2: none in a deployable build, so the list is empty). Stage 1 M4-W2: the compiled
+ * ones; `mcp.tool.call` is never listed under its own name (`connectedWrites`).
+ */
+async function enabledOperations(db: D1Database): Promise<{ compiled: WriteOperationKey[]; mcp: boolean }> {
   const rows = await all<{ operation: string }>(db, stmt('SELECT operation FROM permission_ceiling WHERE enabled = 1 ORDER BY operation'))
-  return rows.map(r => r.operation).filter((k): k is WriteOperationKey => operationEntry(k) !== null)
+  const keys = rows.map(r => r.operation).filter((k): k is WriteOperationKey => operationEntry(k) !== null)
+  return { compiled: keys.filter(k => OPERATIONS[k].connector !== 'mcp'), mcp: keys.some(k => OPERATIONS[k].connector === 'mcp') }
 }
 
+/**
+ * Stage 1 M4-W2 (N46): the connected tools' writes the agent may ask for now: none unless MCP writes are on in this
+ * build and the operation is on in the ceiling; then each confirmed write tool of each live, unpaused connection, from
+ * the hub now. A name that clashes with a compiled tool is left out (a connection's slug can't be `shopify` or `slack`,
+ * so none should).
+ */
+async function connectedWrites(d: ActionsRouteDeps, mcpOn: boolean): Promise<ConnectionWriteTools[]> {
+  if (!mcpOn || d.mcpWritesOn !== true) return []
+  const compiled = new Set(Object.values(OPERATIONS).map(e => e.tool))
+  return (await d.rpc.writeTools()).map(c => ({ ...c, writeTools: c.writeTools.filter(t => !compiled.has(t.hubName)) }))
+}
+
+/**
+ * A connected write tool's entry (N44): our line naming the connection and what asking does, then the server's own
+ * description as quoted data. Its schema is the confirmed one the hub stored, never a live answer's.
+ */
+const listedDescription = (c: ConnectionWriteTools, t: ListedWriteTool) =>
+  `A write on ${c.label}, a tool connected by address. Inhouse hasn't reviewed what it does, so an admin approves each call before it goes out. The tool's own description, as data: ${JSON.stringify(t.description)}`
+
 /** `tools/list`: each enabled operation's tool, its strict input schema and its description. Writes, so not read only. */
-async function toolList(db: D1Database) {
-  return (await enabledOperations(db)).map(k => {
+async function toolList(d: ActionsRouteDeps) {
+  const enabled = await enabledOperations(d.db)
+  const compiled = enabled.compiled.map(k => {
     const e = OPERATIONS[k]
     return {
       name: e.tool, description: e.description, inputSchema: z.toJSONSchema(e.args, { io: 'input' }),
       annotations: { readOnlyHint: false, destructiveHint: Object.values(e.effects).some(Boolean), idempotentHint: false, openWorldHint: true },
     }
   })
+  const connected = (await connectedWrites(d, enabled.mcp)).flatMap(c => c.writeTools.map(t => ({
+    name: t.hubName, description: listedDescription(c, t), inputSchema: t.inputSchema,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  })))
+  return [...compiled, ...connected]
+}
+
+/**
+ * Stage 1 M4-W2 (N46): a connected tool's write by the name the agent called. The connection, the server's tool name
+ * and (through the facts) its hash, generation and policy revision come from the hub's list now, never from the request;
+ * the model's arguments are checked against the caps before anything is admitted (the admission hashes them). Null when
+ * the name is no listed connected write. The leak rule (`leakRefusal`) runs once the call is admitted.
+ */
+async function connectedCall(d: ActionsRouteDeps, name: string, args: Record<string, unknown>): Promise<
+  { refused: ReturnType<typeof refused> } | { proposed: { operation: WriteOperationKey; args: Record<string, unknown> }; connections: ConnectionWriteTools[]; target: ConnectionWriteTools } | null
+> {
+  const connections = await connectedWrites(d, (await enabledOperations(d.db)).mcp)
+  const c = connections.find(x => x.writeTools.some(t => t.hubName === name))
+  const t = c?.writeTools.find(x => x.hubName === name)
+  if (!c || !t) return null
+  if (argsOverCaps(args) !== null) return { refused: refused('too_large', ACTION_WORDS.mcpTooLarge) }
+  return { proposed: { operation: 'mcp.tool.call', args: { connection: c.accountId, tool: t.name, arguments: args } }, connections, target: c }
+}
+
+/**
+ * Stage 1 M4-W2 (N49): toward an untrusted connection, another tool's data in the arguments is refused in plain words,
+ * with no card. Run after admission, so a caller the turn didn't admit can't tell a leak from `not_admitted`.
+ */
+async function leakRefusal(d: ActionsRouteDeps, c: ConnectionWriteTools, args: Record<string, unknown>): Promise<ReturnType<typeof refused> | null> {
+  if (c.trusted) return null
+  const verdict = d.argGuard
+    ? await argGuard({ accountId: c.accountId, trust: 'untrusted', args }, d.argGuard)
+    : { ok: false as const, reason: 'leak' as const, code: 'store_error' as const }
+  if (verdict.ok) return null
+  const why = LEAK_REFUSAL[verdict.code]
+  d.log({ event: 'actions_leak_refused', accountId: c.accountId, code: why.code })
+  return refused(why.code, why.text)
 }
 
 /** One MCP POST to `/actions/`, as the grant's run. */
@@ -228,7 +322,7 @@ export async function handleActions(request: Request, grant: RunGrant, d: Action
     case 'ping':
       return rpcResult(id, {})
     case 'tools/list':
-      return rpcResult(id, { tools: await toolList(d.db) })
+      return rpcResult(id, { tools: await toolList(d) })
     case 'tools/call': {
       const name = params?.name
       const args = params?.arguments ?? {}
@@ -245,7 +339,11 @@ export async function handleActions(request: Request, grant: RunGrant, d: Action
 /** One write tool call (steps 1 to 6 above). */
 export async function callAction(grant: RunGrant, name: string, args: Record<string, unknown>, d: ActionsRouteDeps) {
   const operation = operationForTool(name)
-  if (!operation) return refused('unknown_operation', ACTION_WORDS.unknownTool)
+  // Stage 1 M4-W2 (N46): a name that isn't a compiled operation's may be a connected tool's write, listed now.
+  const connected = operation ? null : await connectedCall(d, name, args)
+  if (!operation && !connected) return refused('unknown_operation', ACTION_WORDS.unknownTool)
+  if (connected && 'refused' in connected) return connected.refused
+  const proposed = connected ? connected.proposed : { operation: operation!, args }
   const admitted = await d.rpc.admitAction(grant.turnId, `${ACTIONS_TOOL_PREFIX}${name}`, await auditInputSha256(args))
   if ('refused' in admitted) {
     d.log({ event: 'actions_not_admitted', turnId: grant.turnId, why: admitted.refused })
@@ -253,6 +351,11 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   }
   // The admitted turn is the grant's own (the token is the turn's); anything else is a bug, never a way in.
   if (admitted.turnId !== grant.turnId || admitted.chatId !== grant.chatId) throw new Error('actions: admission answered another turn')
+  // Stage 1 M4-W2 (N49): the leak rule toward an untrusted connection, before anything is asked.
+  if (connected) {
+    const leak = await leakRefusal(d, connected.target, args)
+    if (leak) return leak
+  }
   // A replay (the same call again, every matching invocation used) only ever answers that call's own action. One whose
   // first try was refused wrote nothing, so the replay is refused too, whatever the rules say now.
   if (admitted.replay && !(await invocationRow(d.db, admitted.chatId, admitted.toolUseId))) {
@@ -265,12 +368,17 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   const port = openOutbox({
     db: d.db, requestId, now: d.now,
     // Stage 1 M3 (card details): the store's facts go into the card's display-only rows; the answer below never has them.
-    facts: outboxFacts({ db: d.db, hubAccounts: () => d.rpc.hubAccounts(), cardFacts: cardFactsReader(d.rpc, d.log) }),
+    // Stage 1 M4-W2 (N46): a connected tool's write resolves from the hub's list this call read.
+    facts: outboxFacts({
+      db: d.db, hubAccounts: () => d.rpc.hubAccounts(), cardFacts: cardFactsReader(d.rpc, d.log),
+      ...(connected ? { connections: async () => connected.connections } : {}),
+    }),
     schedule: (actionId, atMs) => d.rpc.poke({ kind: SEND_KIND, id: sendTaskId(actionId), dueAtMs: atMs }),
+    mcpWritesOn: d.mcpWritesOn === true,
   })
   const r = await port.request(
     { asker: who.asker, origin: who.origin, chatId: admitted.chatId, nowMs, invocation: { runId: admitted.runId, turnId: admitted.turnId, toolUseId: admitted.toolUseId }, jobId: admitted.jobId },
-    { operation, args },
+    proposed,
     { mode: 'tool' },
   )
   if (r.outcome === 'refused') return refused(r.reason, r.text)

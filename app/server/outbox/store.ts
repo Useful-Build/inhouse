@@ -48,6 +48,11 @@ export interface OutboxDeps {
   schedule: (actionId: string, atMs: number) => Promise<void>
   /** Tests only: swaps an audit statement (an invalid one proves the change rolls back with it). */
   hook?: AuditHook
+  /**
+   * Stage 1 M4-W2 (N46): MCP writes are on in this build (api/ceiling-store.ts `mcpWritesOn`). Left out: off, and every
+   * request of a connection's write is refused before anything is read (`over_ceiling`).
+   */
+  mcpWritesOn?: boolean
 }
 
 const refusedRequest = (reason: OutboxRefuseReason): OutboxRequestResult => ({ outcome: 'refused', reason, text: REFUSAL_TEXT[reason] })
@@ -243,6 +248,9 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
     async request(ctx, proposed, { mode }) {
       const facts = d.facts
       if (!facts) throw new Error('outbox: request needs the facts reader')
+      // Stage 1 M4-W2 (N46): no write to a connection is asked for while MCP writes are off in this build, whatever the
+      // ceiling or the facts say (a forged ceiling row included).
+      if (operationEntry(String(proposed.operation))?.connector === 'mcp' && d.mcpWritesOn !== true) return refusedRequest('over_ceiling')
       // Read again after the store's facts (#572): the rows' times and an approved row's hold count from the write.
       let nowMs = d.now()
       const rf = await facts.resolveFacts(nowMs)
@@ -265,8 +273,14 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const dup = await waitingDup(ctx.chatId, r.payloadHash)
       if (dup) return { outcome: 'waiting', action: dup, existing: true }
       const entry = operationEntry(r.operation)
-      // Stage 1 M4 (N46): a connection's write takes its label from `rf.connections` (M4-W2); none exists before then.
-      const account = entry && entry.connector !== 'mcp' ? rf.accounts[entry.connector] : null
+      // Stage 1 M4-W2 (N46): a connection's write takes its label from `rf.connections` (the connection's name, our
+      // words), and has no store to read facts from.
+      const account = !entry ? null : entry.connector === 'mcp'
+        ? (() => {
+          const c = rf.connections.find(x => x.accountId === r.accountId)
+          return c ? { label: c.label, shop: null } : null
+        })()
+        : rf.accounts[entry.connector]
       if (!entry || !account) throw new Error('outbox: a resolved action names no operation or account')
       const words = entry.card(r.args, rf)
       const card = (nudge: boolean): StoredCard => ({ title: words.title, lines: words.lines, label: account.label, nudge })

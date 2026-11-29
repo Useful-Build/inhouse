@@ -35,6 +35,7 @@ import type { ConnectionBinding, ConnectionRecord } from './record'
 import { setTrustedMethod, setTrustedOp } from './trust'
 import { READ_CALL, READ_TOOLS, readCallOp, readToolsOp } from './read'
 import { listWriteToolsMethod, WRITE_TOOLS, writeTool, writeToolsOp } from './write'
+import { WRITE_CALL, writeCallOp } from './write-call'
 
 export type CredentialForContext = {
   record: ConnectionRecord
@@ -176,6 +177,7 @@ export const objectOps: ObjectOps = {
   [READ_TOOLS]: ctx => readToolsOp(ctx), // M4-T (read.ts): the ReadGateway's list, from the stored snapshot
   [READ_CALL]: (ctx, req) => readCallOp(ctx, req), // M4-T (read.ts): one read by our name, through callFresh
   [WRITE_TOOLS]: ctx => writeToolsOp(ctx), // M4-W1: confirmed write tools from the stored snapshot
+  [WRITE_CALL]: (ctx, req) => writeCallOp(ctx, req), // M4-W2 (write-call.ts): one outbox write, through callFresh
   [SIGNIN_START]: startSignIn, // M4-O1a: route 165's object half
 }
 

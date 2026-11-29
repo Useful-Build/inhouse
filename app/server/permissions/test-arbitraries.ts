@@ -7,7 +7,7 @@ import { POLICY_REV } from './policy.ts'
 import type { Asker, CeilingFacts, DecideCtx, GrantFacts, Resolved, WriteOperationKey } from './types.ts'
 
 export const OPS: readonly WriteOperationKey[] = ['shopify.order.tag_add', 'slack.channel.post', 'shopify.order.tag_remove', 'shopify.draft_order.create',
-  'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create']
+  'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create', 'mcp.tool.call']
 
 export type Ceilings = Partial<Record<WriteOperationKey, CeilingFacts>>
 

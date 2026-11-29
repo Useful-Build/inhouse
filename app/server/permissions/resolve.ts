@@ -31,12 +31,25 @@ export const resolve: ResolveFn = async (f, p) => {
   const parsed = entry.args.safeParse(p.args)
   if (!parsed.success) return refuse('invalid_args')
   const args = parsed.data
-  // Stage 1 M4 (N46): an MCP write resolves from `f.connections` (M4-W2 builds it with its operation entry). No entry
-  // writes to a connection before then, so reaching here is a bug in the table: fail loud.
-  if (entry.connector === 'mcp') throw new Error(`resolve: ${entry.key} writes to a connection, which M4-W2 resolves`)
-  const account = f.accounts[entry.connector]
-  if (!account || !account.connected || account.paused || account.connectedAtMs === null) return refuse('account_unavailable')
-  if (entry.connector === 'shopify' && !account.shop) return refuse('account_unavailable')
+  // The account and its generation: a compiled connector's connected account, or (Stage 1 M4-W2, N46) the runtime
+  // connection the arguments name, as the hub answers for it now (`f.connections`: live, unpaused, the tool one of its
+  // confirmed write tools). Its generation is the hub's, never the request's; the tool's hash and the connection's
+  // policy revision come in through the entry's scope the same way.
+  let accountId: string
+  let accountGen: number
+  if (entry.connector === 'mcp') {
+    const named = typeof args === 'object' && args !== null ? (args as { connection?: unknown }).connection : undefined
+    const c = f.connections.find(x => x.accountId === named)
+    if (!c || !c.live || c.paused || !Number.isSafeInteger(c.generation) || c.generation < 1) return refuse('account_unavailable')
+    accountId = c.accountId
+    accountGen = c.generation
+  } else {
+    const account = f.accounts[entry.connector]
+    if (!account || !account.connected || account.paused || account.connectedAtMs === null) return refuse('account_unavailable')
+    if (entry.connector === 'shopify' && !account.shop) return refuse('account_unavailable')
+    accountId = account.accountId
+    accountGen = account.connectedAtMs
+  }
   const scope = entry.scope(args, f)
   // An entry's scope refuses a target the brand didn't list, or (Stage 1 M3-S2) an argument or account fact the brand's
   // account can't take: a refund in another currency than the shop's, or while the shop's currency isn't known.
@@ -49,11 +62,10 @@ export const resolve: ResolveFn = async (f, p) => {
   const units = entry.units(args)
   // An entry that counts nothing, or a fraction, is a bug in the table: fail loud rather than let it past the guardrails.
   if (!isCount(records) || !isCount(units)) throw new Error(`resolve: ${entry.key} counted ${records} records, ${units} units`)
-  const accountGen = account.connectedAtMs
   return {
     operation: entry.key,
     args,
-    accountId: account.accountId,
+    accountId,
     accountGen,
     scope,
     scopeKey: scopeKeyOf(scope),
@@ -61,7 +73,7 @@ export const resolve: ResolveFn = async (f, p) => {
     units,
     effects: { ...entry.effects },
     memberMay: entry.memberMay,
-    payloadHash: await payloadHashOf({ operation: entry.key, accountId: account.accountId, accountGen, scope, args }),
+    payloadHash: await payloadHashOf({ operation: entry.key, accountId, accountGen, scope, args }),
     policyRev: POLICY_REV,
   }
 }

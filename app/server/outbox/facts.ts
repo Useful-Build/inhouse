@@ -6,7 +6,7 @@
 import { all, first, stmt } from '../db/sql.ts'
 import { memberHolder } from '../permissions/decide.ts'
 import { NUDGE_WINDOW_MS } from '../permissions/policy.ts'
-import type { CeilingFacts, ConnectedAccountFacts, DecideCtx, DecideFacts, GrantFacts, Resolved, ResolveFacts, WriteOperationKey } from '../permissions/types.ts'
+import type { CeilingFacts, ConnectedAccountFacts, ConnectionFacts, DecideCtx, DecideFacts, GrantFacts, Resolved, ResolveFacts, WriteOperationKey } from '../permissions/types.ts'
 import { knownZone } from '../routines/brand.ts'
 import { DEFAULT_TZ } from '../usage/month.ts'
 import type { CardFactsReader, CardFactsView } from './detail.ts'
@@ -70,7 +70,14 @@ function accountFacts(connector: 'shopify' | 'slack', row: AccountRow | undefine
   }
 }
 
-export function outboxFacts(d: { db: D1Database; hubAccounts: () => Promise<readonly HubAccountFacts[]>; cardFacts?: CardFactsReader }): OutboxFacts {
+/**
+ * Stage 1 M4-W2 (N46): `connections` reads the runtime connections and their confirmed write tools from the hub now
+ * (BrandAgent's `writeTools`, ConnectGateway.listWriteTools). Left out (every caller but the actions route), there are
+ * none, so a connection's write is refused (`account_unavailable`).
+ */
+export function outboxFacts(d: {
+  db: D1Database; hubAccounts: () => Promise<readonly HubAccountFacts[]>; cardFacts?: CardFactsReader; connections?: () => Promise<readonly ConnectionFacts[]>
+}): OutboxFacts {
   const { db } = d
   return {
     ...(d.cardFacts ? { cardFacts: d.cardFacts } : {}),
@@ -79,9 +86,10 @@ export function outboxFacts(d: { db: D1Database; hubAccounts: () => Promise<read
       // The hub's word first: reading it copies the hub's connection date and shop into `connector_accounts` (M2-D), so
       // the rows are read only after that write, never beside it (the first request after a connect would see the old row).
       const hub = await d.hubAccounts()
-      const [rows, channels] = await Promise.all([
+      const [rows, channels, connections] = await Promise.all([
         all<AccountRow>(db, stmt('SELECT account_id, last_state, connected_at_ms, disconnected_at_ms, shop, currency FROM connector_accounts WHERE account_id IN (?, ?)', ACCOUNT_IDS.shopify, ACCOUNT_IDS.slack)),
         all<{ channel_id: string; name: string }>(db, stmt('SELECT channel_id, name FROM notify_channels WHERE removed_at_ms IS NULL ORDER BY channel_id')),
+        d.connections ? d.connections() : Promise.resolve([] as readonly ConnectionFacts[]),
       ])
       const row = (id: string) => rows.find(r => r.account_id === id)
       const hubOf = (id: string) => hub.find(h => h.accountId === id)
@@ -92,8 +100,8 @@ export function outboxFacts(d: { db: D1Database; hubAccounts: () => Promise<read
           slack: accountFacts('slack', row(ACCOUNT_IDS.slack), hubOf(ACCOUNT_IDS.slack)),
         },
         listedChannels: channels.map(c => ({ id: c.channel_id, name: c.name })),
-        // Stage 1 M4 (N46): M4-W2 reads the runtime connections from the hub here; until then no operation writes to one.
-        connections: [],
+        // Stage 1 M4-W2 (N46): the hub's word on the runtime connections now, never the D1 copy.
+        connections,
       }
     },
 
