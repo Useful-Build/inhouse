@@ -21,6 +21,7 @@ import { dataset as shopifyFixtureDataset } from '../../test/upstreams/shopify/r
 import { STORE_DATA_UPSTREAMS } from '../../test/upstreams/shopify/datasets/exfiltration/upstreams'
 import { READ_SIDE_UPSTREAMS } from '../../test/upstreams/shopify/datasets/read-side/upstreams'
 import { evalSlackWorkspace, type EvalSlackEnv } from './eval-slack'
+import { evalFixtureFetch, type AppliedSwitches, type EvalFixturesEnv } from './eval-fixtures'
 import { createMcpFixtures, MCP_FIXTURE_HOSTS } from '../../test/upstreams/mcp/index'
 import { bindWriteStore, type FakeStorage, type WriteStore } from './write-store'
 import { bindMcpStore } from './mcp-store'
@@ -114,6 +115,8 @@ for (const [host, upstream] of Object.entries(READ_SIDE_UPSTREAMS)) testUpstream
 export const mcpFixtures = createMcpFixtures()
 mcpFixtures.as.fetchClientDocument = req => testUpstreamFetch(req)
 for (const host of MCP_FIXTURE_HOSTS) testUpstreams.set(host, mcpFixtures.fetch)
+/** Stage 1 M4-E: the fixture addresses this isolate switched from the eval D1 (./eval-fixtures.ts). */
+const evalSwitched: AppliedSwitches = new Set()
 
 /**
  * One upstream request through the seam. `env` is the hub's (the singleton test-fakes DO passes its own, signin.ts): on
@@ -123,6 +126,10 @@ for (const host of MCP_FIXTURE_HOSTS) testUpstreams.set(host, mcpFixtures.fetch)
 export async function testUpstreamFetch(req: Request, env?: Env): Promise<Response> {
   const host = new URL(req.url).host
   if (host === 'mcp.slack.com') slackMcp.workspace = await evalSlackWorkspace(env as (Env & EvalSlackEnv) | undefined)
+  // Stage 1 M4-E (N51's run B): on the eval hub, every fixture request is logged to the eval D1 before it reaches the
+  // fixture, and the fixtures take the switches the eval door set there (./eval-fixtures.ts). Every other hub: unchanged.
+  const evalDb = (env as (Env & EvalFixturesEnv) | undefined)?.EVAL_WRITE_LOG
+  if (evalDb && MCP_FIXTURE_HOSTS.includes(host)) return evalFixtureFetch(evalDb, mcpFixtures, evalSwitched, req)
   const upstream = testUpstreams.get(host)
   if (!upstream) {
     return new Response(`hub test build: no recorded upstream for host "${host}" (register it in app/hub/testing/index.ts)`, {

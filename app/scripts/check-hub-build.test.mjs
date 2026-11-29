@@ -29,6 +29,8 @@ const EXPECTED = {
   'deploy-eval-write-gateway': [1, /FAIL {2}eval write gateway: the deployable.*\n.*"EvalWriteGateway" in/],
   // Stage 1 M3 (N31): the eval deployment's fake Slack workspace is the test bundle's alone.
   'deploy-eval-slack-canary': [1, /FAIL {2}eval slack canary: the deployable.*\n.*INHOUSE_EVAL_SLACK_CANARY_5d1e/],
+  // Stage 1 M4-E (N51's run B): the eval deployment's fixture log and switches are the test bundle's alone.
+  'deploy-eval-fixtures-canary': [1, /FAIL {2}eval fixtures canary: the deployable.*\n.*INHOUSE_EVAL_FIXTURES_CANARY_8c3f/],
   'deploy-fakes-canary': [1, /FAIL {2}test-fakes canary: the deployable.*\n.*INHOUSE_HUB_FAKES_CANARY_3a6f/],
   'deploy-fakes-globals': [1, /FAIL {2}test-fakes globals: the deployable.*\n.*__inhouseHubTestLogs/],
   // The deployable script keeps the define's dead branches as text: names inside `if (false)` only are fine.
@@ -136,6 +138,25 @@ test('a test bundle carrying an SDK module the hub must not have fails the scan'
     assert.match(r.out, /ok {4}mcp sdk modules: clean in the deployable hub bundle/)
     assert.match(r.out, /FAIL {2}mcp sdk modules: the test hub bundle/)
     for (const what of ['the Node shim', 'the AJV validator', 'a validators entry', 'the official server', 'ajv: module']) assert.ok(r.out.includes(what), `${what}\n${r.out}`)
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+// Stage 1 M4-E: the eval fixtures canary in the test bundle's source map alone (tree-shaken from the script) fails the scan.
+test('the eval fixtures canary only in the test bundle\'s map, not its script: the scan fails', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'check-hub-build-map-'))
+  try {
+    const canary = 'INHOUSE_EVAL_FIXTURES_CANARY_8c3f'
+    const seam = readFileSync(join(app, TEST, 'index.js'), 'utf8')
+    assert.ok(seam.includes(canary))
+    const mapOnly = bundleFolder(tmp, 'map-only', seam.split(canary).join('REMOVED'))
+    writeFileSync(join(mapOnly, 'index.js.map'), JSON.stringify({ version: 3, sourcesContent: [`export const EVAL_FIXTURES_CANARY = '${canary}'`] }))
+    const r = run('--deploy', `${FIXTURES}/deploy-clean`, '--test', mapOnly)
+    assert.equal(r.status, 1, r.out)
+    assert.match(r.out, /ok {4}eval fixtures canary: caught the test bundle/)
+    assert.match(r.out, /FAIL {2}eval fixtures canary in the script: the test bundle .* holds "INHOUSE_EVAL_FIXTURES_CANARY_8c3f" in no script/)
+    assert.match(run('--deploy', `${FIXTURES}/deploy-clean`, '--test', TEST).out, /ok {4}eval fixtures canary in the script/)
   } finally {
     rmSync(tmp, { recursive: true, force: true })
   }
