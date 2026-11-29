@@ -32,11 +32,13 @@ const CHANNEL = 'C0CLAIM0001'
 const ACCOUNT: Record<WriteOperationKey, string> = {
   'shopify.order.tag_add': 'shopify:store', 'slack.channel.post': 'slack:workspace', 'shopify.order.tag_remove': 'shopify:store', 'shopify.draft_order.create': 'shopify:store',
   'shopify.inventory.restock': 'shopify:store', 'shopify.inventory.reduce': 'shopify:store', 'shopify.refund.create': 'shopify:store',
+  'mcp.tool.call': 'mcp:notes', // Stage 1 M4-W2: a connection, with no connector_accounts row (writeState)
 }
 const SHOP = { shop: 'store-a' }
 const SCOPE: Record<WriteOperationKey, Record<string, string>> = {
   'shopify.order.tag_add': SHOP, 'slack.channel.post': { channelId: CHANNEL }, 'shopify.order.tag_remove': SHOP, 'shopify.draft_order.create': SHOP,
   'shopify.inventory.restock': SHOP, 'shopify.inventory.reduce': SHOP, 'shopify.refund.create': SHOP,
+  'mcp.tool.call': { connection: 'mcp:notes', tool: 'notes_write', defHash: 'a'.repeat(64), policyRev: '4' },
 }
 const scopeKey = (s: Record<string, string>) => Object.entries(s).map(([k, v]) => `${k}=${v}`).join('&')
 
@@ -50,8 +52,12 @@ const COLS: readonly (keyof Row)[] = [
   'records', 'units', 'approver_kind',
 ]
 
-async function passes(row: Row, table: GuardTable = OPERATIONS): Promise<boolean> {
-  const g = claimGuardSql('a', table)
+/**
+ * Stage 1 M4-W2: the differential runs with MCP writes on (decideCore has no build switch; the switch is the claim's
+ * own check, tested apart below), so a connection's row is judged on the same rules as every other.
+ */
+async function passes(row: Row, table: GuardTable = OPERATIONS, mcpWritesOn = true): Promise<boolean> {
+  const g = claimGuardSql('a', table, { mcpWritesOn })
   const n = await db.prepare(`WITH a AS (SELECT ${COLS.map(c => `? AS ${c}`).join(', ')}) SELECT COUNT(*) AS n FROM a WHERE ${g.sql}`)
     .bind(...COLS.map(c => row[c]), ...g.params).first<number>('n')
   return n === 1
@@ -76,8 +82,8 @@ const flagsArb = fc.record({
     { weight: 1, arbitrary: fc.constant({ money: false, customer: false, destructive: false, access: false, unreviewed: true } as const) },
   ),
 })
-const tableArb: fc.Arbitrary<GuardTable> = fc.record({ shop: flagsArb, slack: flagsArb, untag: flagsArb, draft: flagsArb, restock: flagsArb, reduce: flagsArb, refund: flagsArb })
-  .map(({ shop, slack, untag, draft, restock, reduce, refund }) => ({
+const tableArb: fc.Arbitrary<GuardTable> = fc.record({ shop: flagsArb, slack: flagsArb, untag: flagsArb, draft: flagsArb, restock: flagsArb, reduce: flagsArb, refund: flagsArb, mcp: flagsArb })
+  .map(({ shop, slack, untag, draft, restock, reduce, refund, mcp }) => ({
     'shopify.order.tag_add': { connector: 'shopify', ...shop },
     'slack.channel.post': { connector: 'slack', ...slack },
     'shopify.order.tag_remove': { connector: 'shopify', ...untag },
@@ -85,6 +91,8 @@ const tableArb: fc.Arbitrary<GuardTable> = fc.record({ shop: flagsArb, slack: fl
     'shopify.inventory.restock': { connector: 'shopify', ...restock },
     'shopify.inventory.reduce': { connector: 'shopify', ...reduce },
     'shopify.refund.create': { connector: 'shopify', ...refund },
+    // Stage 1 M4-W2: the table row. Its flags drawn like the rest, so every branch runs on a connection's row too.
+    'mcp.tool.call': { connector: 'mcp', ...mcp },
   }))
 const resolvedArb = (table: GuardTable): fc.Arbitrary<Resolved> => fc.record({
   operation: fc.constantFrom(...OPS),
@@ -110,7 +118,8 @@ async function writeState(c: { r: Resolved; ctx: DecideCtx & { asker: Asker }; c
   await person(db, ASKER, c.ctx.asker.role)
   await person(db, OTHER, 'admin')
   for (const op of OPS) if (c.ceilings[op]) await ceiling(db, op, c.ceilings[op]!)
-  await account(db, c.r.accountId, c.r.accountGen)
+  // Stage 1 M4-W2: a connection's write has no connector_accounts row (its account is the hub's), so none is written.
+  if (!c.r.accountId.startsWith('mcp:')) await account(db, c.r.accountId, c.r.accountGen)
   await channel(db, CHANNEL, 'claims', OTHER)
   for (const g of c.grants) await insertGrant(db, g)
 }
@@ -375,5 +384,60 @@ describe('the guard\'s limits (D4, Stage 1 M3-L)', () => {
     expect((await db.prepare(releaseItemSql({ actionId: runRow.id, actionRev: 1, n: 1, units: 1, reason: 'failed', atMs: 5 }).sql)
       .bind(...releaseItemSql({ actionId: runRow.id, actionRev: 1, n: 1, units: 1, reason: 'failed', atMs: 5 }).params).run()).meta.changes).toBe(1)
     expect(await passes(runRow)).toBe(true)
+  })
+})
+
+describe('a connection\'s write at the claim (Stage 1 M4-W2, N46)', () => {
+  const r: Resolved = {
+    operation: 'mcp.tool.call', args: {}, accountId: 'mcp:notes', accountGen: 3_000, scope: SCOPE['mcp.tool.call'], scopeKey: scopeKey(SCOPE['mcp.tool.call']),
+    records: 1, units: 1, effects: { ...OPERATIONS['mcp.tool.call'].effects }, memberMay: false, payloadHash: '0'.repeat(64), policyRev: POLICY_REV,
+  }
+  const ctx = { asker: { memberId: ASKER, role: 'member' as const }, origin: 'chat' as const, chatId: 'c_claim', nowMs: 10 }
+  const open = { enabled: true, perDayMax: 50, loweredRev: 1, ...M2_CEILING_LIMITS }
+  const row = rowOf(r, ctx, { id: 'ac_claim_mcp', verdict: 'exact', approver_kind: 'admins', approved_by: OTHER })
+  beforeEach(() => writeState({ r, ctx, ceilings: { 'mcp.tool.call': open }, grants: [] }))
+
+  it('decideCore makes a member\'s call an admins card naming `unreviewed`; it passes with MCP writes on and no connector_accounts row', async () => {
+    expect(decideCore({ ceiling: { 'mcp.tool.call': open }, grants: [], allowOnceCount: 0 }, ctx, r)).toEqual({ verdict: 'exact', guardrail: 'unreviewed', approver: 'admins' })
+    expect((await db.prepare('SELECT COUNT(*) AS n FROM connector_accounts WHERE account_id = ?').bind(r.accountId).first<number>('n'))).toBe(0)
+    expect(await passes(row)).toBe(true)
+  })
+
+  it('with MCP writes off (the default, and every deployable build) it never passes, its ceiling row on or not', async () => {
+    expect(await passes(row, OPERATIONS, false)).toBe(false)
+    const g = claimGuardSql('a')
+    expect(g.params).toContain(0)
+    const n = await db.prepare(`WITH a AS (SELECT ${COLS.map(c => `? AS ${c}`).join(', ')}) SELECT COUNT(*) AS n FROM a WHERE ${g.sql}`)
+      .bind(...COLS.map(c => row[c]), ...g.params).first<number>('n')
+    expect(n).toBe(0)
+    // The other operations don't read the switch: a Shopify row passes either way.
+    const tag: Resolved = { ...r, operation: 'shopify.order.tag_add', accountId: 'shopify:store', accountGen: 1_000, scope: SHOP, scopeKey: scopeKey(SHOP), effects: { ...OPERATIONS['shopify.order.tag_add'].effects }, memberMay: true }
+    await writeState({ r: tag, ctx, ceilings: { 'shopify.order.tag_add': open }, grants: [] })
+    expect(await passes(rowOf(tag, ctx, {}), OPERATIONS, false)).toBe(true)
+  })
+
+  it('a member\'s row as a person card, a grant-backed row and a member approver never pass', async () => {
+    expect(await passes({ ...row, approver_kind: 'person', approved_by: ASKER })).toBe(false)
+    await person(db, OTHER, 'member')
+    expect(await passes(row)).toBe(false)
+    await person(db, OTHER, 'admin')
+    expect(await passes({ ...row, verdict: 'run', grant_id: 'pg_none', approved_by: 'grant:pg_none' })).toBe(false)
+  })
+
+  it('no grant ever covers it: a covering grant and its use, held by an admin asker, still don\'t pass the claim', async () => {
+    const adminCtx = { ...ctx, asker: { memberId: ASKER, role: 'admin' as const } }
+    await person(db, ASKER, 'admin')
+    const g: GrantFacts = {
+      id: 'pg_claimMcpAAAAAAAAAAAAAAA', holder: `member:${ASKER}`, accountId: r.accountId, accountGen: r.accountGen, operation: r.operation,
+      scopeKey: r.scopeKey, perDay: 5, unitsMax: 1, policyRev: POLICY_REV, grantedRole: 'admin', ceilingRev: 1, revokedAtMs: null,
+    }
+    await insertGrant(db, g)
+    const runRow = rowOf(r, adminCtx, { id: 'ac_claim_mcp_g', verdict: 'run', grant_id: g.id, approved_by: `grant:${g.id}` })
+    await useFor(runRow.id, g.id)
+    expect(decideCore({ ceiling: { 'mcp.tool.call': open }, grants: [g], allowOnceCount: 0 }, adminCtx, r)).toEqual({ verdict: 'exact', guardrail: 'unreviewed', approver: 'asker' })
+    expect(await passes(runRow)).toBe(false)
+    // The control: the same grant-backed row of an operation with no flag passes (the grant branch is live here).
+    const table: GuardTable = { ...OPERATIONS, 'mcp.tool.call': { connector: 'mcp', memberMay: true, effects: { money: false, customer: false, destructive: false, access: false, unreviewed: false } } }
+    expect(await passes(runRow, table)).toBe(true)
   })
 })

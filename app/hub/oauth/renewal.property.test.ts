@@ -1,0 +1,348 @@
+// Property tests and named cases for OAuth renewal (Stage 1 M4-O2, N41; connect plan section 6.4, checklist 3).
+//
+// Invariants proved here (plants in N53):
+// 1. Over every HTTP status (0, 200..599) and every error code (known + arbitrary), ONLY an ended-grant error on a
+//    non-5xx, non-429 status ends the login (`sign_in_again`, tokens dropped).
+// 2. `invalid_client` (and E6 provider codes) keeps the tool connected (`live`) with credentials intact and reports
+//    `client_fault`.
+// 3. `invalid_grant` (and E7 provider codes, even on HTTP 200 or 401) ends the login (`sign_in_again`).
+// 4. A 503, a 429 or a network outage keeps the old credential intact, backs off (honouring Retry-After), never starts
+//    a new sign-in, and retries cleanly once the outage clears.
+import { fc, test } from '@fast-check/vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { endpointBaseOf, issuerOf } from '../../test/upstreams/mcp/as'
+import type { ConnectionDestinations } from '../index/contract'
+import { prepareConnection } from '../connections/gateway'
+import { connectionHooks, objectOps } from '../connections/hooks'
+import type { ConnectionRecord } from '../connections/record'
+import { freshForCall } from '../connections/snapshot'
+import { ConnWorld, inhouse, server } from '../connections/testing/kit'
+import { fixtures, MODERN } from '../testing/fixtures/kit'
+import { renewed } from './flow'
+import {
+  classifyRenewal,
+  CLIENT_FAULT_ERRORS,
+  ENDED_GRANT_ERRORS,
+  isClientFaultError,
+  isEndedGrantError,
+  RATE_LIMIT_ERRORS,
+  renewalBackoffMs,
+  UNAVAILABLE_ERRORS,
+} from './exceptions'
+
+const statusArb = fc.oneof(
+  fc.constantFrom(0, 200, 201, 204, 302, 400, 401, 403, 404, 422, 429, 500, 502, 503, 504),
+  fc.integer({ min: 200, max: 599 }),
+)
+
+const errorArb = fc.oneof(
+  fc.constant(null),
+  fc.constantFrom(...ENDED_GRANT_ERRORS),
+  fc.constantFrom(...CLIENT_FAULT_ERRORS),
+  fc.constant('invalid_client: bad secret'),
+  fc.constantFrom(...RATE_LIMIT_ERRORS),
+  fc.constantFrom(...UNAVAILABLE_ERRORS),
+  fc.constantFrom('invalid_request', 'invalid_scope', 'access_denied', 'internal_error', 'unsupported_grant_type'),
+  fc.string({ minLength: 1, maxLength: 40 }),
+)
+
+function stdDestinations(): ConnectionDestinations {
+  const ep = endpointBaseOf('std')
+  const issuer = issuerOf('std')
+  const iu = new URL(issuer)
+  return {
+    mcp: `${MODERN}/as/std/mcp`,
+    metadata: [
+      `${MODERN}/.well-known/oauth-protected-resource/as/std/mcp`,
+      `${iu.origin}/.well-known/oauth-authorization-server${iu.pathname}`,
+    ],
+    issuer,
+    authorize: `${ep}/authorize`,
+    token: `${ep}/token`,
+    registration: `${ep}/register`,
+    revoke: `${ep}/revoke`,
+  }
+}
+
+async function liveStdWorld(slug = 'ren') {
+  const fx = fixtures()
+  const w = new ConnWorld(fx.fetch)
+  w.ops = objectOps
+  w.hooks = { ...connectionHooks }
+  w.clock.ms = Date.UTC(2026, 10, 29, 9, 0, 0)
+  fx.setClock(w.clock.ms)
+  const prepped = await prepareConnection(w.deps(), server, {
+    actor: inhouse,
+    slug,
+    adminMaySignIn: false,
+    binding: { transport: 'https', path: 'signin', destinations: stdDestinations(), settings: {} },
+  })
+  expect(prepped.ok).toBe(true)
+  const id = `mcp:${slug}`
+  const started = await w.deps().hooks.startConnectionSignIn({ deps: w.deps() }, { actor: inhouse, accountId: id })
+  if (!started.ok) throw new Error('start failed')
+  const authRes = await fx.fetch(new Request(started.value.authorizeUrl))
+  const cb = new URL(authRes.headers.get('Location')!)
+  const iss = cb.searchParams.getAll('iss')
+  const done = await w.core(id).completeConnect({
+    state: cb.searchParams.get('state')!,
+    code: cb.searchParams.get('code')!,
+    memberId: inhouse.memberId,
+    actorKind: 'inhouse',
+    iss: iss.length > 0 ? iss : null,
+  })
+  expect(done.ok).toBe(true)
+  const r = w.raw(id) as ConnectionRecord
+  w.store(id).put('record', { ...r, state: 'live' })
+  // Move past token expiry so the next call triggers renewal.
+  w.clock.ms += 2 * 3600_000
+  fx.setClock(w.clock.ms)
+  return { w, fx, id }
+}
+
+let consoleNoise: string[] = []
+beforeEach(() => {
+  consoleNoise = []
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  vi.spyOn(console, 'warn').mockImplementation((...a: unknown[]) => void consoleNoise.push(a.map(String).join(' ')))
+  vi.spyOn(console, 'error').mockImplementation((...a: unknown[]) => void consoleNoise.push(a.map(String).join(' ')))
+  vi.spyOn(console, 'debug').mockImplementation((...a: unknown[]) => void consoleNoise.push(a.map(String).join(' ')))
+})
+afterEach(() => vi.restoreAllMocks())
+
+describe('property: classifyRenewal over every HTTP status and error code', () => {
+  test.prop([statusArb, errorArb, fc.option(fc.integer({ min: 1_000, max: 60_000 }), { nil: undefined })], { numRuns: 500 })(
+    'only an ended-grant error on a non-5xx, non-429 status ends the login',
+    (status, error, retryAfterMs) => {
+      const out = classifyRenewal({ status, error, ...(retryAfterMs !== undefined ? { retryAfterMs } : {}) })
+      const shouldEnd = status >= 200 && status < 500 && status !== 429 && isEndedGrantError(error)
+      expect(out.kind === 'ended').toBe(shouldEnd)
+      // Direct assertions: invalid_client and arbitrary non-ended-grant strings never end a login.
+      if (error === 'invalid_client' || !isEndedGrantError(error)) expect(out.kind).not.toBe('ended')
+
+      if (status === 429 || (error !== null && RATE_LIMIT_ERRORS.has(error))) {
+        expect(out.kind).toBe('retry')
+        expect(out.code).toBe('rate_limited')
+      } else if (status === 0 || status >= 500 || (error !== null && UNAVAILABLE_ERRORS.has(error))) {
+        expect(out.kind).toBe('retry')
+        expect(out.code).toBe('upstream_unavailable')
+      } else if (shouldEnd) {
+        expect(out).toEqual({ kind: 'ended', code: 'credentials_rejected' })
+      } else if (isClientFaultError(error) || status === 401) {
+        expect(out).toEqual({ kind: 'client_fault', code: 'client_fault' })
+      } else {
+        expect(out.kind).toBe('retry')
+        expect(['upstream_rejected', 'upstream_unavailable']).toContain(out.code)
+      }
+    },
+  )
+})
+
+describe('property: end-to-end renewal through SignInCore and flow.ts', () => {
+  const tokenResponseArb = fc.record({
+    status: fc.constantFrom(200, 400, 401, 403, 429, 500, 502, 503),
+    error: fc.oneof(
+      fc.constant(null),
+      fc.constantFrom('invalid_grant', 'bad_refresh_token', 'TOKEN_EXPIRED', 'login_required'),
+      fc.constantFrom('invalid_client', 'unauthorized_client', 'incorrect_client_credentials', 'invalid_client_id', 'invalid_client: bad'),
+      fc.constantFrom('slow_down', 'temporarily_unavailable', 'server_error', 'invalid_request', 'internal_error'),
+    ),
+    malformed: fc.boolean(),
+  })
+
+  test.prop([tokenResponseArb], { numRuns: 40 })(
+    'keeps login and credentials intact unless the server answered an ended-grant error on 200..499 (non-429)',
+    async ({ status, error, malformed }) => {
+      const { w, fx, id } = await liveStdWorld()
+      const before = w.raw(id) as ConnectionRecord
+      const base = fx.fetch
+      w.upstream = async req => {
+        if (!req.url.endsWith('/std/token')) return base(req)
+        if (malformed) return new Response('<html>not json</html>', { status, headers: { 'content-type': 'text/html' } })
+        if (error === null) return new Response(JSON.stringify({ ok: false }), { status, headers: { 'content-type': 'application/json' } })
+        return new Response(JSON.stringify({ error }), { status, headers: { 'content-type': 'application/json' } })
+      }
+
+      const out = await w.core(id).connectionCall(id, { kind: 'list' })
+      expect(out.ok).toBe(false)
+      const effectiveError = malformed ? null : error
+      const expected = classifyRenewal({ status, error: effectiveError })
+      const after = w.raw(id) as ConnectionRecord
+
+      if (expected.kind === 'ended') {
+        expect(after.state).toBe('sign_in_again')
+        expect(after.token).toBeNull()
+        expect(after.refresh).toBeNull()
+        expect(!out.ok && out.error.code).toBe('credentials_rejected')
+      } else {
+        expect(after.state).toBe('live')
+        expect(after.token).toEqual(before.token)
+        expect(after.refresh).toEqual(before.refresh)
+        expect(after.generation).toBe(before.generation)
+        expect(!out.ok && out.error.code).toBe(expected.code)
+      }
+      expect(consoleNoise).toEqual([])
+    },
+  )
+})
+
+describe('named renewal cases (checklist 3, N53 plants 1 and 2)', () => {
+  it('invalid_client keeps the tool connected with credentials intact, reports client_fault, and backs off across sequential calls (Opus M1)', async () => {
+    const { w, fx, id } = await liveStdWorld('invclient')
+    const before = w.raw(id) as ConnectionRecord
+    const base = fx.fetch
+    let tokenCalls = 0
+    w.upstream = async req => {
+      if (req.url.endsWith('/std/token')) {
+        tokenCalls++
+        return Response.json({ error: 'invalid_client' }, { status: 401 })
+      }
+      return base(req)
+    }
+    const r1 = await w.core(id).connectionCall(id, { kind: 'list' })
+    const r2 = await w.core(id).connectionCall(id, { kind: 'list' })
+    const r3 = await w.core(id).connectionCall(id, { kind: 'list' })
+    expect(r1).toMatchObject({ ok: false, error: { code: 'client_fault' }, sent: 'no' })
+    expect(r2).toMatchObject({ ok: false, error: { code: 'client_fault' }, sent: 'no' })
+    expect(r3).toMatchObject({ ok: false, error: { code: 'client_fault' }, sent: 'no' })
+    expect(tokenCalls).toBe(1)
+    const after = w.raw(id) as ConnectionRecord
+    expect(after.state).toBe('live')
+    expect(after.token).toEqual(before.token)
+    expect(after.refresh).toEqual(before.refresh)
+    expect(after.lastError?.code).toBe('client_fault')
+  })
+
+  it('renewed() preserves M4-H list-refresh lastError (freshForCall stays false) and 503 renewal does not write lastError (Opus M2)', async () => {
+    const { w, fx, id } = await liveStdWorld('lasterr')
+    const r0 = w.raw(id) as ConnectionRecord
+    const listAt = w.clock.ms - 5_000
+    const errAt = w.clock.ms - 1_000
+    const staleWithListError: ConnectionRecord = {
+      ...r0,
+      list: { fetchedAtMs: listAt, ttlMs: 0, complete: true },
+      lastError: { code: 'result_too_large', atMs: errAt },
+    }
+    expect(freshForCall(staleWithListError, { fetchedAtMs: listAt }, w.clock.ms)).toBe(false)
+    const afterRenewed = renewed(staleWithListError, r0.token!, r0.refresh!)
+    expect(afterRenewed.lastError).toEqual({ code: 'result_too_large', atMs: errAt })
+    expect(freshForCall(afterRenewed, { fetchedAtMs: listAt }, w.clock.ms)).toBe(false)
+    // Clearing only client_fault when renewed() succeeds:
+    const afterClientFault = renewed({ ...staleWithListError, lastError: { code: 'client_fault', atMs: errAt } }, r0.token!, r0.refresh!)
+    expect(afterClientFault.lastError).toBeNull()
+
+    // A 503 renewal does not overwrite ConnectionRecord.lastError (the tracker holds the backoff).
+    const base = fx.fetch
+    w.upstream = async req => (req.url.endsWith('/std/token') ? Response.json({ error: 'temporarily_unavailable' }, { status: 503 }) : base(req))
+    w.store(id).put('record', { ...r0, lastError: null })
+    expect(await w.core(id).connectionCall(id, { kind: 'list' })).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'no' })
+    expect((w.raw(id) as ConnectionRecord).lastError).toBeNull()
+
+    // Live path: a client_fault renewal must not overwrite an existing M4-H list failure (e.g. result_too_large).
+    const { w: w2, fx: fx2, id: id2 } = await liveStdWorld('lasterrcf')
+    const r2 = w2.raw(id2) as ConnectionRecord
+    const listErr = { code: 'result_too_large' as const, atMs: w2.clock.ms - 1_000 }
+    w2.store(id2).put('record', { ...r2, lastError: listErr })
+    const base2 = fx2.fetch
+    w2.upstream = async req => (req.url.endsWith('/std/token') ? Response.json({ error: 'invalid_client' }, { status: 401 }) : base2(req))
+    expect(await w2.core(id2).connectionCall(id2, { kind: 'list' })).toMatchObject({ ok: false, error: { code: 'client_fault' }, sent: 'no' })
+    expect((w2.raw(id2) as ConnectionRecord).lastError).toEqual(listErr)
+  })
+
+  it('invalid_grant and provider ended-grant codes show Reconnect (sign_in_again) and drop tokens', async () => {
+    for (const [code, status] of [
+      ['invalid_grant', 400],
+      ['bad_refresh_token', 200],
+      ['TOKEN_EXPIRED', 401],
+      ['USER_CREDENTIALS_CHANGED', 403],
+      ['refresh_token_already_used', 400],
+      ['login_required', 401],
+    ] as const) {
+      const { w, fx, id } = await liveStdWorld(`end${code.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10)}`)
+      const base = fx.fetch
+      w.upstream = async req => (req.url.endsWith('/std/token') ? Response.json({ error: code }, { status }) : base(req))
+      const out = await w.core(id).connectionCall(id, { kind: 'list' })
+      expect(out, code).toMatchObject({ ok: false, error: { code: 'credentials_rejected' }, sent: 'no' })
+      const after = w.raw(id) as ConnectionRecord
+      expect(after.state, code).toBe('sign_in_again')
+      expect(after.token, code).toBeNull()
+      expect(after.refresh, code).toBeNull()
+    }
+  })
+
+  it('a 503 outage backs off, keeps the old credential intact, never starts a new sign-in, and retries later', async () => {
+    const { w, fx, id } = await liveStdWorld('out503')
+    const before = w.raw(id) as ConnectionRecord
+    const base = fx.fetch
+    let fail = true
+    let tokenCalls = 0
+    w.upstream = async req => {
+      if (req.url.endsWith('/std/token')) {
+        tokenCalls++
+        if (fail) return Response.json({ error: 'temporarily_unavailable' }, { status: 503, headers: { 'Retry-After': '15' } })
+      }
+      return base(req)
+    }
+
+    const r1 = await w.core(id).connectionCall(id, { kind: 'list' })
+    expect(r1).toMatchObject({ ok: false, error: { code: 'upstream_unavailable', retryAfterMs: 15_000 }, sent: 'no' })
+    expect(tokenCalls).toBe(1)
+    expect(w.raw(id)).toMatchObject({ state: 'live', token: before.token, refresh: before.refresh })
+    // Never starts a new sign-in: no pending item written.
+    expect([...w.store(id).map.keys()].filter(k => k.startsWith('pending:'))).toEqual([])
+
+    // Inside backoff window: zero extra token requests.
+    w.clock.ms += 10_000
+    fx.setClock(w.clock.ms)
+    expect(await w.core(id).connectionCall(id, { kind: 'list' })).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'no' })
+    expect(tokenCalls).toBe(1)
+
+    // After Retry-After and outage recovery: retries and succeeds.
+    fail = false
+    w.clock.ms += 6_000
+    fx.setClock(w.clock.ms)
+    expect((await w.core(id).connectionCall(id, { kind: 'list' })).ok).toBe(true)
+    expect(tokenCalls).toBe(2)
+  })
+
+  it('a 429 rate limit backs off, keeps the old credential intact, and retries after Retry-After', async () => {
+    const { w, fx, id } = await liveStdWorld('rl429')
+    const before = w.raw(id) as ConnectionRecord
+    const base = fx.fetch
+    let fail = true
+    let tokenCalls = 0
+    w.upstream = async req => {
+      if (req.url.endsWith('/std/token')) {
+        tokenCalls++
+        if (fail) return Response.json({ error: 'slow_down' }, { status: 429, headers: { 'Retry-After': '20' } })
+      }
+      return base(req)
+    }
+
+    const r1 = await w.core(id).connectionCall(id, { kind: 'list' })
+    expect(r1).toMatchObject({ ok: false, error: { code: 'rate_limited', retryAfterMs: 20_000 }, sent: 'no' })
+    expect(w.raw(id)).toMatchObject({ state: 'live', token: before.token, refresh: before.refresh })
+    expect(tokenCalls).toBe(1)
+
+    w.clock.ms += 19_000
+    fx.setClock(w.clock.ms)
+    expect(await w.core(id).connectionCall(id, { kind: 'list' })).toMatchObject({ ok: false, error: { code: 'rate_limited' }, sent: 'no' })
+    expect(tokenCalls).toBe(1)
+
+    fail = false
+    w.clock.ms += 2_000
+    fx.setClock(w.clock.ms)
+    expect((await w.core(id).connectionCall(id, { kind: 'list' })).ok).toBe(true)
+    expect(tokenCalls).toBe(2)
+  })
+
+  it('backoff schedule grows across consecutive transient failures and respects Retry-After', () => {
+    expect(renewalBackoffMs(1)).toBe(1_000)
+    expect(renewalBackoffMs(2)).toBe(5_000)
+    expect(renewalBackoffMs(3)).toBe(30_000)
+    expect(renewalBackoffMs(4)).toBe(300_000)
+    expect(renewalBackoffMs(10)).toBe(300_000)
+    expect(renewalBackoffMs(1, 25_000)).toBe(25_000)
+    expect(renewalBackoffMs(4, 5_000)).toBe(300_000)
+  })
+})

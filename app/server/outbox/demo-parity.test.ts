@@ -8,7 +8,7 @@
 import { env } from 'cloudflare:workers'
 import { describe, expect, test } from 'vitest'
 import { OPERATION_TITLE } from '../../shared/audit-text.ts'
-import { ceilingStore } from '../api/ceiling-store.ts'
+import { ceilingStore, MCP_OPERATIONS } from '../api/ceiling-store.ts'
 import { OPERATIONS, OPERATION_KEYS } from './operations/index.ts'
 import { tagsBatchTitle, tagsCard } from './operations/shopify-order-tags.ts'
 import { stockCard } from './operations/shopify-inventory.ts'
@@ -76,8 +76,11 @@ describe("the demo's actions say what the server says", () => {
 
   test("What the agent can do: the demo's seven rows are the server's, in its order, each at the values the server suggests, on", async () => {
     const server = await ceilingStore({ db: env.DB, env: {}, build: { testBuild: false, evalBuild: false } }).list()
-    expect(server.map(r => r.operation)).toEqual(OPERATION_KEYS)
-    expect(demo.ceiling.map(r => r.operation)).toEqual(OPERATION_KEYS)
+    // Stage 1 M4-W2: a deployable build lists no `mcp.tool.call` (`MCP_WRITES_ON` off), so neither does the demo.
+    const listed = OPERATION_KEYS.filter(k => !MCP_OPERATIONS.includes(k))
+    expect(listed).toHaveLength(7)
+    expect(server.map(r => r.operation)).toEqual(listed)
+    expect(demo.ceiling.map(r => r.operation)).toEqual(listed)
     for (const row of server) {
       const d = demo.ceiling.find(r => r.operation === row.operation)!
       // The shop's currency is the connected store's; the demo's store sells in dollars.

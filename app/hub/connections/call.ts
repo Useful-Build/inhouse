@@ -19,6 +19,7 @@ import { hubError } from '../index/errors'
 import type { KeyRingResult } from '../crypto/keyring'
 import type { McpToolResult } from '../registry/registry'
 import { McpFetchRefused, type McpCredential, type Upstream } from '../oauth/http'
+import type { RenewalTracker } from '../oauth/flow'
 import { sdkCallTool, sdkListTools, type Era, type EraCache, type McpCallOk, type McpFail, type McpFailure, type SdkDeps } from '../connectors/mcp/sdk'
 import { destinationRefusal, type CredentialClass, type ResolvePublic } from './destinations'
 import { guardedSender, sendHop, type HopRefusal } from './send'
@@ -76,6 +77,8 @@ export type CallHost = {
   hooks: ConnectionHooks
   /** The SDK's per-request deadline and byte cap (tests shorten them). */
   timeoutMs?: number
+  /** Per-SignInCore single-flight and backoff state for OAuth renewals (M4-O2, #798). */
+  renewal: RenewalTracker
 }
 
 const STATE_CODE: Record<ConnectionState, HubErrorCode> = {
@@ -187,6 +190,7 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
       // The record's destinations at each send: a renewal reaches only the binding's `token` address (destinations.ts).
       send: guardedSender({ destinations: () => host.read()?.binding.destinations ?? null, upstream: host.upstream, resolvePublic: host.resolvePublic, bound: true }),
       update: host.update ?? (() => null),
+      renewal: host.renewal,
     })
     const moved = recheck()
     if (moved) return refused(moved)

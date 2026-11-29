@@ -27,7 +27,7 @@ import type { GuardedSend } from './send'
 import type { CallResult, ConnectionCallRequest, Fence } from './call'
 import type { CredentialClass, ResolvePublic } from './destinations'
 import type { Random } from '../oauth/protocol'
-import { revokeSignIn, signInCredential, SIGNIN_START, startSignIn, type ReturnConfig } from '../oauth/flow'
+import { revokeSignIn, signInCredential, SIGNIN_START, startSignIn, type RenewalTracker, type ReturnConfig } from '../oauth/flow'
 import type { ConnectionGatewayDeps } from './gateway'
 import { checkConnection, checkGateOp, checkListOp } from './check'
 import { detectConnection } from './detect'
@@ -35,6 +35,7 @@ import type { ConnectionBinding, ConnectionRecord } from './record'
 import { setTrustedMethod, setTrustedOp } from './trust'
 import { READ_CALL, READ_TOOLS, readCallOp, readToolsOp } from './read'
 import { listWriteToolsMethod, WRITE_TOOLS, writeTool, writeToolsOp } from './write'
+import { WRITE_CALL, writeCallOp } from './write-call'
 
 export type CredentialForContext = {
   record: ConnectionRecord
@@ -47,6 +48,8 @@ export type CredentialForContext = {
   send: GuardedSend
   /** One synchronous re-read, change and put (null from the change: nothing written). A renewal's save (M4-O1a). */
   update(change: (r: ConnectionRecord) => ConnectionRecord | null): ConnectionRecord | null
+  /** Per-SignInCore single-flight and backoff state for OAuth renewals (M4-O2, #798). */
+  renewal: RenewalTracker
 }
 export type BeforeCallContext = { record: ConnectionRecord; request: ConnectionCallRequest; fence: Fence; nowMs: number }
 export type AfterCallContext = {
@@ -174,6 +177,7 @@ export const objectOps: ObjectOps = {
   [READ_TOOLS]: ctx => readToolsOp(ctx), // M4-T (read.ts): the ReadGateway's list, from the stored snapshot
   [READ_CALL]: (ctx, req) => readCallOp(ctx, req), // M4-T (read.ts): one read by our name, through callFresh
   [WRITE_TOOLS]: ctx => writeToolsOp(ctx), // M4-W1: confirmed write tools from the stored snapshot
+  [WRITE_CALL]: (ctx, req) => writeCallOp(ctx, req), // M4-W2 (write-call.ts): one outbox write, through callFresh
   [SIGNIN_START]: startSignIn, // M4-O1a: route 165's object half
 }
 

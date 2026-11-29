@@ -37,7 +37,7 @@ const HUB_CODES: { [K in HubErrorCode]: true } = {
 const GUARDRAILS: { [K in Guardrail]: true } = { money: true, customer: true, destructive: true, access: true, bulk: true, count: true, unreviewed: true, browser: true }
 const OPERATION_SET: { [K in WriteOperationKey]: true } = {
   'shopify.order.tag_add': true, 'slack.channel.post': true, 'shopify.order.tag_remove': true, 'shopify.draft_order.create': true,
-  'shopify.inventory.restock': true, 'shopify.inventory.reduce': true, 'shopify.refund.create': true,
+  'shopify.inventory.restock': true, 'shopify.inventory.reduce': true, 'shopify.refund.create': true, 'mcp.tool.call': true,
 }
 const EFFECT_FLAGS: { [K in keyof Effects]: true } = { money: true, customer: true, destructive: true, access: true, unreviewed: true }
 const CONNECTORS: { [K in OperationConnector]: true } = { shopify: true, slack: true, mcp: true }
@@ -95,8 +95,10 @@ describe('Effects (failure 4)', () => {
   it("every operation's effects hold each flag, and no compiled operation is unreviewed", () => {
     for (const k of OPERATION_KEYS) {
       expect(sorted(Object.keys(OPERATIONS[k].effects)), k).toEqual(members(EFFECT_FLAGS))
-      expect(OPERATIONS[k].effects.unreviewed, k).toBe(false)
+      // Stage 1 M4-W2 (N46): exactly the connection's write is unreviewed; every compiled operation isn't.
+      expect(OPERATIONS[k].effects.unreviewed, k).toBe(OPERATIONS[k].connector === 'mcp')
     }
+    expect(OPERATION_KEYS.filter(k => OPERATIONS[k].effects.unreviewed)).toEqual(['mcp.tool.call'])
   })
 })
 

@@ -13,6 +13,7 @@ import { asksDeps, composePorts, jobDeps, p6Hooks, wireP6 } from './compose.ts'
 import { Asks, actionsOn, createAskTables } from './asks.ts'
 import { createInvocationTables, recordInvocation } from './invocations.ts'
 import { hubAccountFacts } from './hub-accounts.ts'
+import { hubWriteTools, type ConnectionWriteTools } from './write-tools.ts'
 import { syncToolConnections } from './connections-sync.ts'
 import { cardFactsVia } from './card-facts.ts'
 import { taintStore } from '../../egress/taint.ts'
@@ -258,6 +259,14 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     return hubAccountFacts({
       connect: this.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listAccounts'>, db: this.env.DB, nowMs: Date.now(),
       requestId: `actions-accounts-${crypto.randomUUID()}`, log: entry => console.log(entry),
+    })
+  }
+
+  /** Stage 1 M4-W2 (N46): write-tools.ts, the hub's confirmed write tools now. */
+  async writeTools(): Promise<ConnectionWriteTools[]> {
+    return hubWriteTools({
+      connect: this.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listWriteTools'>, db: this.env.DB,
+      requestId: `actions-write-tools-${crypto.randomUUID()}`, log: entry => console.log(entry),
     })
   }
 

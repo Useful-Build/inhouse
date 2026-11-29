@@ -7,6 +7,7 @@ import { shopifyOrderTagAdd } from './shopify-order-tag-add.ts'
 import { shopifyOrderTagRemove } from './shopify-order-tag-remove.ts'
 import { shopifyRefundCreate } from './shopify-refund-create.ts'
 import { slackChannelPost } from './slack-channel-post.ts'
+import { mcpToolCall } from './mcp-tool-call.ts'
 import type { GrantDefaults, OperationEntry, OperationTable, WriteOperationKey } from './types.ts'
 
 export const OPERATIONS: OperationTable = {
@@ -17,6 +18,7 @@ export const OPERATIONS: OperationTable = {
   'shopify.inventory.restock': shopifyInventoryRestock, // M3-S2
   'shopify.inventory.reduce': shopifyInventoryReduce, // M3-S2
   'shopify.refund.create': shopifyRefundCreate, // M3-S2
+  'mcp.tool.call': mcpToolCall, // M4-W2 (N46): a connected tool's write, listed per tool, never under its own name
 }
 
 export const OPERATION_KEYS = Object.keys(OPERATIONS) as WriteOperationKey[]
@@ -36,7 +38,11 @@ export function grantDefaults(key: WriteOperationKey): GrantDefaults {
   return grant
 }
 
-/** The operation the agent's tool name names (`shopify_order_tag_add`), or null. */
+/**
+ * The compiled operation the agent's tool name names (`shopify_order_tag_add`), or null. Never `mcp.tool.call`
+ * (Stage 1 M4-W2, N46): a connected tool's write is found by its own listed name (egress/actions.ts), so no call can
+ * name that operation, or its connection and tool, itself.
+ */
 export function operationForTool(tool: string): WriteOperationKey | null {
-  return OPERATION_KEYS.find(k => OPERATIONS[k].tool === tool) ?? null
+  return OPERATION_KEYS.find(k => OPERATIONS[k].connector !== 'mcp' && OPERATIONS[k].tool === tool) ?? null
 }

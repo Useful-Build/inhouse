@@ -52,6 +52,8 @@ import type { KeyRing, KeyRingResult } from '../crypto/keyring'
 import { EraCache, SDK_CLIENT_INFO, sdkListTools } from '../connectors/mcp/sdk'
 import { McpFetchRefused, TOKEN_MAX_BYTES, TOKEN_TIMEOUT_MS, type McpCredential, type Upstream } from './http'
 import { newState, STATE_TTL_MS } from './protocol'
+import { classifyCodeExchange, classifyRenewal, isDpopTokenType, parseGrantedScopes, renewalBackoffMs } from './exceptions'
+import { sanitiseResponse, type SanitiseKind, type TokenErrorTracker } from './normalise'
 import { anonymousListing, listingOfSdk, runCheck, type Listing } from '../connections/check'
 import { destinationRefusal, hrefOf, type CredentialClass, type DestinationPurpose } from '../connections/destinations'
 import type { CredentialForContext, ObjectOpContext, RevokeContext } from '../connections/hooks'
@@ -207,16 +209,32 @@ function bodyText(body: unknown): string | undefined {
   throw new FlowStop('internal')
 }
 
+function sanitiseKindOf(purpose: DestinationPurpose): SanitiseKind {
+  if (purpose === 'token') return 'token'
+  if (purpose === 'metadata') return 'metadata'
+  if (purpose === 'registration') return 'registration'
+  return 'probe'
+}
+
 /**
  * The SDK's fetch for one purpose and credential class: each request one guarded hop, under our deadline and byte cap.
  * `lastCheck` runs right before each send (the sign-in's fence). A 3xx comes back with no Location (never followed); a
  * metadata address the binding doesn't list is answered 404 here and never sent (discovery then tries the next one).
+ * Every response passes through `sanitiseResponse` (normalise.ts) before returning to an SDK helper.
  */
-export function fetchOver(send: GuardedSend, purpose: DestinationPurpose, cls: CredentialClass, lastCheck: () => boolean, stops?: StopTracker): FetchLike {
+export function fetchOver(
+  send: GuardedSend,
+  purpose: DestinationPurpose,
+  cls: CredentialClass,
+  lastCheck: () => boolean,
+  stops?: StopTracker,
+  tokenErrors?: TokenErrorTracker,
+): FetchLike {
   const stop = (code: StopCode): never => {
     if (stops) stops.code ??= code
     throw new FlowStop(code)
   }
+  const kind = sanitiseKindOf(purpose)
   return async (input, init) => {
     // A helper that swallowed an earlier stop (the SDK's resource-metadata step catches anything but a TypeError) asks
     // nothing more: the same stop again, before anything leaves.
@@ -245,12 +263,7 @@ export function fetchOver(send: GuardedSend, purpose: DestinationPurpose, cls: C
         return new Response(null, { status: res.status })
       }
       const text = await cappedText(res, TOKEN_MAX_BYTES, stop)
-      const kept = new Headers()
-      for (const name of ['content-type', 'www-authenticate', 'retry-after']) {
-        const v = res.headers.get(name)
-        if (v !== null) kept.set(name, v)
-      }
-      return new Response(res.status === 204 ? null : text, { status: res.status, headers: kept })
+      return sanitiseResponse(kind, res.status, text, res.headers, tokenErrors)
     } catch (e) {
       if (e instanceof FlowStop) throw e
       return stop(controller.signal.aborted ? 'refused:timed_out' : 'refused:unreachable')
@@ -434,7 +447,8 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
 
     // 2. The metadata, through the SDK, held to what was confirmed.
     const stops: StopTracker = { code: null }
-    const info = await discoverOAuthServerInfo(d.mcp, { resourceMetadataUrl: new URL(resourceMetadata), fetchFn: fetchOver(ctx.send, 'metadata', 'none', still, stops) })
+    const metaTracker: TokenErrorTracker = { last: null }
+    const info = await discoverOAuthServerInfo(d.mcp, { resourceMetadataUrl: new URL(resourceMetadata), fetchFn: fetchOver(ctx.send, 'metadata', 'none', still, stops, metaTracker) })
     // The SDK swallows a stop in its resource-metadata step: the real one is answered, not "unreadable".
     if (stops.code) return stopAnswer(stops.code)
     const prm = info.resourceMetadata
@@ -445,8 +459,9 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
     // The binding holds each address in its one spelling (record.ts `normalised`: a pathless issuer gains its `/`), so the
     // confirmed issuer is compared in that spelling; the issuer the item binds (and `iss` is compared with) is the
     // metadata's own string, which the SDK has already held to the one the resource metadata named (RFC 8414 3.3).
+    const revocationEndpoint = (md as { revocation_endpoint?: string }).revocation_endpoint ?? metaTracker.revocationEndpoint
     if (!sameAddress(info.authorizationServerUrl, issuer) || !sameAddress(md.issuer, issuer)) return refuse('signin_changed')
-    if (!sameAddress(md.authorization_endpoint, authorize) || !sameAddress(md.token_endpoint, token) || !sameAddress(md.registration_endpoint, d.registration) || !sameAddress((md as { revocation_endpoint?: string }).revocation_endpoint, d.revoke)) {
+    if (!sameAddress(md.authorization_endpoint, authorize) || !sameAddress(md.token_endpoint, token) || !sameAddress(md.registration_endpoint, d.registration) || !sameAddress(revocationEndpoint, d.revoke)) {
       return refuse('signin_changed')
     }
     if (destinationRefusal(d, 'authorize', md.authorization_endpoint, 'none') !== null) return refuse('destination_refused')
@@ -625,6 +640,7 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
   }
 
   let tokens: OAuthTokens
+  const tokenErrors: TokenErrorTracker = { last: null }
   try {
     tokens = await exchangeAuthorization(item.issuer, {
       metadata: boundMetadata(item),
@@ -634,19 +650,26 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
       codeVerifier: verifier.plaintext,
       redirectUri: item.redirectUri,
       resource: item.resource,
-      fetchFn: fetchOver(host.send, 'token', 'code', still),
+      fetchFn: fetchOver(host.send, 'token', 'code', still, undefined, tokenErrors),
     })
   } catch (e) {
-    return e instanceof FlowStop ? stopAnswer(e.code) : thrownAnswer(e instanceof OAuthError)
+    if (e instanceof FlowStop) return stopAnswer(e.code)
+    if (tokenErrors.last !== null) {
+      const classified = classifyCodeExchange(tokenErrors.last)
+      if (classified.code === 'connect_refused') return refuse(classified.reason)
+      return err(classified.code, undefined, 'retryAfterMs' in classified ? classified.retryAfterMs : undefined)
+    }
+    return thrownAnswer(e instanceof OAuthError)
   }
   const drop = async (result: HubResult<never>): Promise<HubResult<never>> => {
     const revoked = await revokeTokens(host.revokeSend(r0.binding.destinations!), r0.binding.destinations!.revoke, client, item.authMethods, [tokens.refresh_token ?? null, tokens.access_token])
     if (!revoked) log('revoke_failed', { accountId: item.accountId, generation: item.generation })
     return result
   }
-  // We never send DPoP proofs: a DPoP-bound token is no use to us (the rest of the token_type rules are M4-O2's).
-  if (tokens.token_type.toLowerCase() === 'dpop') return drop(refuse('signin_refused'))
-  const granted = tokens.scope === undefined ? item.scopes : tokens.scope.split(' ').filter(s => s.length > 0)
+  // E2: accept any token_type except DPoP (we never send DPoP proofs).
+  if (isDpopTokenType(tokens.token_type)) return drop(refuse('signin_refused'))
+  // E3 & E4: absent/null scope means it granted what was asked; comma-separated scopes were normalised in normalise.ts.
+  const granted = tokens.scope === undefined ? item.scopes : parseGrantedScopes(tokens.scope)
   if (!item.scopes.every(s => granted.includes(s))) return drop(err('scope_mismatch'))
 
   // The connection check (N39) with the staged token, while the record still holds the sign-in's generation.
@@ -735,14 +758,22 @@ export async function revokeSignIn(ctx: RevokeContext): Promise<boolean> {
 
 // ---------- the credential for a call (the `credentialFor` hook, sign-in path) ----------
 
-const inflight = new Map<string, Promise<HubResult<string>>>()
+export type RenewalBackoff = { failures: number; notBeforeMs: number; code: HubErrorCode }
 
-/** A renewal saved: the same generation (#788), so the tools' confirms hold. The new refresh token is kept at once. */
-export function renewed(r: ConnectionRecord, token: Envelope, refresh: Envelope): ConnectionRecord {
-  return { ...r, token, refresh }
+/** Per-SignInCore single-flight and backoff state for OAuth renewals (M4-O2, #798). */
+export type RenewalTracker = {
+  inflight: Map<string, Promise<HubResult<string>>>
+  backoff: Map<string, RenewalBackoff>
 }
 
-/** The grant is over (`invalid_grant`): both tokens dropped, `sign_in_again`. A person signs in again (a new generation then). */
+export const createRenewalTracker = (): RenewalTracker => ({ inflight: new Map(), backoff: new Map() })
+
+/** A renewal saved: the same generation (#788), so the tools' confirms hold. Clears `lastError` only when it was a renewal `client_fault` (never erases M4-H's list-refresh failure). */
+export function renewed(r: ConnectionRecord, token: Envelope, refresh: Envelope): ConnectionRecord {
+  return { ...r, token, refresh, ...(r.lastError?.code === 'client_fault' ? { lastError: null } : {}) }
+}
+
+/** The grant is over (E7 ended-grant code): both tokens dropped, `sign_in_again`. A person signs in again (a new generation then). */
 export function loginEnded(r: ConnectionRecord): ConnectionRecord {
   return { ...r, token: null, refresh: null, state: 'sign_in_again' }
 }
@@ -767,18 +798,22 @@ export async function signInCredential(ctx: CredentialForContext): Promise<HubRe
   if (login === null) return err('connect_stale')
   if (login.expiresAtMs === null || ctx.nowMs < login.expiresAtMs - RENEW_MARGIN_MS) return ok({ credential: bearer(login.accessToken), cls: 'access_token' })
   if (r.refresh === null) return err('credentials_rejected')
-  // Single flight: every call on this object that needs a renewal awaits the same one.
+  const tracker = ctx.renewal
   const key = `${r.accountId}#${r.generation}`
-  let p = inflight.get(key)
+  // Backoff after a transient renewal failure (5xx, 429, timeout): keep old credential intact and wait until due.
+  const waiting = tracker.backoff.get(key)
+  if (waiting && ctx.nowMs < waiting.notBeforeMs) return err(waiting.code, undefined, waiting.notBeforeMs - ctx.nowMs)
+  // Single flight: every call on this object that needs a renewal awaits the same one.
+  let p = tracker.inflight.get(key)
   if (!p) {
-    p = renew(ctx, r, login, ringResult.ring).finally(() => inflight.delete(key))
-    inflight.set(key, p)
+    p = renew(ctx, r, login, ringResult.ring, tracker, key).finally(() => tracker.inflight.delete(key))
+    tracker.inflight.set(key, p)
   }
   const at = await p
   return at.ok ? ok({ credential: bearer(at.value), cls: 'access_token' }) : at
 }
 
-async function renew(ctx: CredentialForContext, r: ConnectionRecord, login: SealedLogin, ring: KeyRing): Promise<HubResult<string>> {
+async function renew(ctx: CredentialForContext, r: ConnectionRecord, login: SealedLogin, ring: KeyRing, tracker: RenewalTracker, key: string): Promise<HubResult<string>> {
   const d = r.binding.destinations
   if (d === null || d.token === null || d.authorize === null || r.refresh === null) return err('not_configured')
   const refresh = await open(ring, r.accountId, 'refresh', r.refresh)
@@ -795,35 +830,63 @@ async function renew(ctx: CredentialForContext, r: ConnectionRecord, login: Seal
     return x !== null && same(x)
   }
   let tokens: OAuthTokens
+  const tokenErrors: TokenErrorTracker = { last: null }
   try {
     tokens = await refreshAuthorization(login.issuer, {
       metadata: boundMetadata({ issuer: login.issuer, authorize: d.authorize, token: d.token, authMethods: login.authMethods }),
       clientInformation: clientInfo(client.clientId, client.secret, client.method),
       refreshToken: refresh.plaintext,
       resource: login.resource,
-      fetchFn: fetchOver(ctx.send, 'token', 'refresh_token', still),
+      fetchFn: fetchOver(ctx.send, 'token', 'refresh_token', still, undefined, tokenErrors),
     })
   } catch (e) {
-    if (e instanceof OAuthError && e.code === 'invalid_grant') {
+    if (e instanceof FlowStop && e.code === 'connect_stale') return err('connect_stale')
+    const evidence =
+      e instanceof FlowStop
+        ? { status: 0, error: null }
+        : tokenErrors.last !== null
+          ? tokenErrors.last
+          : { status: 0, error: e instanceof OAuthError ? e.code : null }
+    const outcome = classifyRenewal(evidence)
+    if (outcome.kind === 'ended') {
+      tracker.backoff.delete(key)
       ctx.update(x => (same(x) ? loginEnded(x) : null))
       log('signin_grant', { accountId: r.accountId, code: 'credentials_rejected', generation: r.generation, state: 'sign_in_again' })
       return err('credentials_rejected')
     }
-    if (e instanceof FlowStop) return err(e.code.startsWith('refused:') ? 'upstream_unavailable' : (e.code as HubErrorCode))
-    return err(e instanceof OAuthError ? 'upstream_rejected' : 'upstream_unavailable')
+    if (outcome.kind === 'client_fault') {
+      // E6 / E7: client fault keeps the connection live and its credentials intact, and backs off so repeated calls
+      // don't hammer the token endpoint (Opus M1).
+      const prev = tracker.backoff.get(key)
+      const failures = (prev?.failures ?? 0) + 1
+      const waitMs = renewalBackoffMs(failures)
+      tracker.backoff.set(key, { failures, notBeforeMs: ctx.nowMs + waitMs, code: 'client_fault' })
+      ctx.update(x => (same(x) && (x.lastError === null || x.lastError.code === 'client_fault') ? { ...x, lastError: { code: 'client_fault', atMs: ctx.nowMs } } : null))
+      log('signin_grant', { accountId: r.accountId, code: 'client_fault', generation: r.generation, state: r.state })
+      return err('client_fault', undefined, waitMs)
+    }
+    // Temporary / retryable failure: keep old credential intact, record backoff + Retry-After in tracker only
+    // (never overwrite ConnectionRecord.lastError, which M4-H uses for list-refresh failures, Opus M2).
+    const prev = tracker.backoff.get(key)
+    const failures = (prev?.failures ?? 0) + 1
+    const waitMs = renewalBackoffMs(failures, outcome.retryAfterMs)
+    tracker.backoff.set(key, { failures, notBeforeMs: ctx.nowMs + waitMs, code: outcome.code })
+    log('signin_grant', { accountId: r.accountId, code: outcome.code, generation: r.generation, state: r.state })
+    return err(outcome.code, undefined, waitMs)
   }
-  if (tokens.token_type.toLowerCase() === 'dpop') return err('upstream_rejected')
+  if (isDpopTokenType(tokens.token_type)) return err('upstream_rejected')
   const next: SealedLogin = {
     ...login,
     accessToken: tokens.access_token,
     expiresAtMs: typeof tokens.expires_in === 'number' && tokens.expires_in > 0 ? ctx.nowMs + tokens.expires_in * 1000 : null,
-    scopes: tokens.scope === undefined ? login.scopes : tokens.scope.split(' ').filter(s => s.length > 0),
+    scopes: tokens.scope === undefined ? login.scopes : parseGrantedScopes(tokens.scope),
   }
   const sealedToken = await seal(ring, r.accountId, 'token', JSON.stringify(next))
   const sealedRefresh = await seal(ring, r.accountId, 'refresh', tokens.refresh_token ?? refresh.plaintext)
   if (sealedToken.ct.length > ENVELOPE_CT_MAX || sealedRefresh.ct.length > ENVELOPE_CT_MAX) return err('upstream_rejected')
   const saved = ctx.update(x => (same(x) ? renewed(x, sealedToken, sealedRefresh) : null))
   if (!saved) return err('connect_stale')
+  tracker.backoff.delete(key)
   log('signin_grant', { accountId: r.accountId, code: 'ok', generation: saved.generation, kid: sealedToken.kid, state: saved.state })
   return ok(tokens.access_token)
 }

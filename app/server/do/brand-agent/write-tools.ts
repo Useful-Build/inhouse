@@ -1,0 +1,87 @@
+// The hub's word on the connected tools' writes (Stage 1 M4-W2, N46), read inside BrandAgent: the runner's egress holds
+// no hub binding but ReadGateway (the P5 import boundary), so the `actions` route asks the object
+// (`BrandAgentRpc.writeTools`), as it does for the accounts (hub-accounts.ts).
+//
+// ConnectGateway.listWriteTools answers every confirmed `write` tool of every live, unpaused connection now, from the
+// hub's stored snapshot (never a live list), each with the connection's `generation`, `policyRev` and trust. That answer
+// is the only source of a write's connection, tool, `defHash`, generation and policy revision (N46): the product never
+// takes any of them from a request. The connection's name (`label`) is the one thing read from D1's copy
+// (`tool_connections.name`, the name the Inhouse team typed, our words): display only, never an input to a decision.
+// An answer that can't be read answers nothing (logged with a fixed code): every MCP write is then refused.
+import { z } from 'zod'
+import type { CallerScope, ConnectGateway } from '../../../hub/index/contract.ts'
+import { all, stmt } from '../../db/sql.ts'
+import type { ConnectionFacts, ConnectionWriteToolFacts } from '../../permissions/types.ts'
+import { safeError } from '../../safe-error.ts'
+import { settledAnswer } from '../../../shared/rpc-answer.ts'
+
+/** One confirmed write tool as the `actions` server lists it: its facts, plus the confirmed text and schema it shows. */
+export type ListedWriteTool = ConnectionWriteToolFacts & { description: string; inputSchema: Record<string, unknown> }
+/** A connection with its listed write tools: what `resolve` reads (`ConnectionFacts`) and what the listing shows. */
+export type ConnectionWriteTools = Omit<ConnectionFacts, 'writeTools'> & { writeTools: readonly ListedWriteTool[] }
+
+// The hub's WriteToolInfo (hub/index/schemas.ts `WriteToolInfoSchema`), written out: no hub import here.
+const WriteToolsAnswer = z.discriminatedUnion('ok', [
+  z.object({
+    ok: z.literal(true),
+    value: z.array(z.object({
+      accountId: z.string().regex(/^mcp:[a-z][a-z0-9]{1,23}$/),
+      name: z.string().regex(/^[A-Za-z0-9_.-]{1,128}$/),
+      hubName: z.string().regex(/^[a-z][a-z0-9_]{0,49}$/),
+      description: z.string().max(1024),
+      inputSchema: z.record(z.string(), z.unknown()),
+      defHash: z.string().regex(/^[0-9a-f]{64}$/),
+      generation: z.int().min(1),
+      policyRev: z.int().min(1),
+      trusted: z.boolean(),
+    })).max(2_000),
+  }),
+  z.object({ ok: z.literal(false), error: z.object({ code: z.string() }) }),
+])
+
+/** The hub's confirmed write tools now, by connection (module header). */
+export async function hubWriteTools(d: {
+  connect: Pick<ConnectGateway, 'listWriteTools'>; db: D1Database; requestId: string; log(e: Record<string, unknown>): void
+}): Promise<ConnectionWriteTools[]> {
+  const scope: CallerScope = { kind: 'server', job: 'actions.write_tools', requestId: d.requestId }
+  let raw: unknown
+  try {
+    raw = await settledAnswer(d.connect.listWriteTools(scope))
+  } catch (err) {
+    d.log({ event: 'actions_write_tools_unreadable', why: 'threw', error: safeError(err) })
+    return []
+  }
+  const parsed = WriteToolsAnswer.safeParse(raw)
+  if (!parsed.success || !parsed.data.ok) {
+    d.log({ event: 'actions_write_tools_unreadable', why: parsed.success ? 'hub_error' : 'malformed' })
+    return []
+  }
+  const tools = parsed.data.value
+  const ids = [...new Set(tools.map(t => t.accountId))]
+  if (ids.length === 0) return []
+  const names = await all<{ account_id: string; name: string }>(d.db, stmt(
+    `SELECT account_id, name FROM tool_connections WHERE account_id IN (${ids.map(() => '?').join(', ')})`, ...ids,
+  ))
+  const out: ConnectionWriteTools[] = []
+  for (const id of ids) {
+    const mine = tools.filter(t => t.accountId === id)
+    const first = mine[0]!
+    // One connection, one generation, policy and trust: an answer that mixes them is one the hub didn't give whole.
+    if (mine.some(t => t.generation !== first.generation || t.policyRev !== first.policyRev || t.trusted !== first.trusted)) {
+      d.log({ event: 'actions_write_tools_unreadable', why: 'mixed', accountId: id })
+      continue
+    }
+    out.push({
+      accountId: id,
+      label: names.find(n => n.account_id === id)?.name ?? id.slice('mcp:'.length),
+      generation: first.generation,
+      policyRev: first.policyRev,
+      // listWriteTools answers only live, unpaused connections (hub/connections/write.ts `writeToolsOf`).
+      paused: false,
+      live: true,
+      trusted: first.trusted,
+      writeTools: mine.map(t => ({ name: t.name, hubName: t.hubName, defHash: t.defHash, description: t.description, inputSchema: t.inputSchema })),
+    })
+  }
+  return out
+}
