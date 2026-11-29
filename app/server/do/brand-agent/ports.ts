@@ -5,6 +5,7 @@
 // micro-USD, every time in epoch ms.
 import type { AdmitRefusal, Admitted } from './invocations.ts'
 import type { HubAccountFacts } from '../../outbox/facts.ts'
+import type { ConnectionWriteTools } from './write-tools.ts'
 import type { CleanCardFacts } from '../../outbox/detail.ts'
 import type { CardFactsRequest } from '../../../hub/index/contract.ts'
 import type { AuditEntry, OutputFormat, PushAck, RunEvent, RunStart } from '../../../shared/protocol/index.ts'
@@ -409,6 +410,11 @@ export interface BrandAgentRpc {
    * connection date and Shopify store copied into D1 (hub-accounts.ts). Empty when the hub can't say (every write refused).
    */
   hubAccounts(): Promise<HubAccountFacts[]>
+  /**
+   * Stage 1 M4-W2 (N46): the confirmed write tools of the live, unpaused connections, by connection, read now through the
+   * object's ConnectGateway (write-tools.ts). Empty when the hub can't say (every MCP write refused).
+   */
+  writeTools(): Promise<ConnectionWriteTools[]>
   /**
    * Stage 1 M3 (card details, #488): what an approval card shows beside a write's ids, read now from the write store
    * through the object's ConnectGateway, its tokens captured for the leak check, cleaned (card-facts.ts). Null when the

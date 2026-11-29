@@ -28,6 +28,9 @@ export const OPERATION_WORDS: Record<WriteOperationKey, string> = {
   'shopify.inventory.restock': 'add stock of an item at a location in the Shopify store', // M3-S2
   'shopify.inventory.reduce': 'remove stock of an item at a location in the Shopify store', // M3-S2
   'shopify.refund.create': 'refund items or shipping on an order in the Shopify store', // M3-S2
+  // Stage 1 M4-W2: the table is complete, but the acting line never names this operation (connected.ts
+  // `enabledOperations` leaves it out: its tools are listed one by one, under their own names). M4-G writes their words.
+  'mcp.tool.call': 'use a write tool of a tool connected by address',
 }
 
 /** One operation as the acting line names it: its words and its tool (`mcp__actions__<tool>`). */

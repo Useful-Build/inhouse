@@ -98,6 +98,8 @@ function world(opts: { status?: () => Promise<HubResult<AccountStatus>>; shop?: 
   const deps: WriteGatewayDeps = {
     shopifyWrite: input => core.run(input),
     slackChannelPost: async () => { throw new Error('no Slack here') },
+    mcpToolCall: async () => { throw new Error('no MCP write here') },
+    mcpWritesOn: false,
     now: () => START_MS,
   }
   const run = async (r: WriteRequest) => {

@@ -6,6 +6,7 @@ import type {
   SubmitTurn,
 } from '../ports.ts'
 import type { HubAccountFacts } from '../../../outbox/facts.ts'
+import type { ConnectionWriteTools } from '../write-tools.ts'
 import type { CleanCardFacts } from '../../../outbox/detail.ts'
 import type { CardFactsRequest } from '../../../../hub/index/contract.ts'
 import type { EgressRoute, RunGrant, RunTokens, TokenRefusal } from '../tokens.ts'
@@ -145,5 +146,11 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
   async hubAccounts(): Promise<HubAccountFacts[]> {
     this.log('hubAccounts')
     return this.hubAccountsAnswer
+  }
+  /** Stage 1 M4-W2: the hub's confirmed write tools, as a test sets them. */
+  writeToolsAnswer: ConnectionWriteTools[] = []
+  async writeTools(): Promise<ConnectionWriteTools[]> {
+    this.log('writeTools')
+    return structuredClone(this.writeToolsAnswer)
   }
 }

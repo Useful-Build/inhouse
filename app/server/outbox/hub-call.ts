@@ -69,9 +69,11 @@ export function outcomeOf(answer: HubAnswer): SendOutcome {
  * `channelId`, `text` and, when the action has one, `title`: M2-N, a `notification_send` headline).
  */
 export function requestArgs(operation: WriteOperationKey, scope: Record<string, string>, args: Record<string, unknown>): unknown {
-  return operation === 'slack.channel.post'
-    ? { channelId: scope.channelId, text: args.text, ...(typeof args.title === 'string' ? { title: args.title } : {}) }
-    : args
+  if (operation === 'slack.channel.post') return { channelId: scope.channelId, text: args.text, ...(typeof args.title === 'string' ? { title: args.title } : {}) }
+  // Stage 1 M4-W2 (N46): an MCP write names the server's tool its scope pinned (the request's `accountId` is the
+  // connection) and the model's arguments as approved (hub/outbox-entry/gateway.ts `McpWriteArgsSchema`).
+  if (operation === 'mcp.tool.call') return { tool: scope.tool, arguments: args.arguments }
+  return args
 }
 
 /**

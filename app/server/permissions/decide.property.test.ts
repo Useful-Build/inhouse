@@ -189,7 +189,11 @@ const facts = (over: Partial<ResolveFacts> = {}): ResolveFacts => ({
     slack: { accountId: 'slack:workspace', connectedAtMs: 2_000, connected: true, paused: false, label: 'Slack', shop: null, currency: null },
   },
   listedChannels: [{ id: 'C0123ABCD', name: 'ops' }],
-  connections: [],
+  // Stage 1 M4-W2 (N46): one live connection with one confirmed write tool, as the hub's `listWriteTools` answers it.
+  connections: [{
+    accountId: 'mcp:notes', label: 'Notes desk', generation: 3_000, policyRev: 4, paused: false, trusted: false, live: true,
+    writeTools: [{ name: 'notes_write', hubName: 'notes_notes_write', defHash: 'a'.repeat(64) }],
+  }],
   ...over,
 })
 const validArgs = {
@@ -201,6 +205,8 @@ const validArgs = {
   'shopify.inventory.restock': { inventoryItemId: 'gid://shopify/InventoryItem/8', locationId: 'gid://shopify/Location/6', quantity: 1, reason: 'restock' },
   'shopify.inventory.reduce': { inventoryItemId: 'gid://shopify/InventoryItem/8', locationId: 'gid://shopify/Location/6', quantity: 1, reason: 'damaged' },
   'shopify.refund.create': { orderId: 'gid://shopify/Order/42', lines: [{ lineItemId: 'gid://shopify/LineItem/1', quantity: 1 }], amount: { minor: 1, currency: 'USD' }, restock: false, notifyCustomer: false },
+  // Stage 1 M4-W2: the server sets `connection` and `tool` (egress/actions.ts); the model's own are `arguments`.
+  'mcp.tool.call': { connection: 'mcp:notes', tool: 'notes_write', arguments: { folder: 'ops', text: 'hi' } },
 } as const
 
 describe('resolve (I8)', () => {
@@ -212,17 +218,48 @@ describe('resolve (I8)', () => {
     expect(await resolve(facts(), { operation: op, args })).toEqual({ refuse: { verdict: 'refuse', reason: 'invalid_args' } })
   })
 
-  test.prop([fc.constantFrom(...OPS), fc.dictionary(fc.constantFrom('accountId', 'accountGen', 'connectedAtMs', 'shop', 'extra'), fc.jsonValue(), { minKeys: 1 })])(
+  test.prop([fc.constantFrom(...OPS), fc.dictionary(fc.constantFrom('accountId', 'accountGen', 'connectedAtMs', 'shop', 'extra', 'defHash', 'generation', 'policyRev'), fc.jsonValue(), { minKeys: 1 })])(
     'refuses any extra key (the account never comes from the arguments)',
     async (op, extra) => {
       expect(await resolve(facts(), { operation: op, args: { ...validArgs[op], ...extra } })).toEqual({ refuse: { verdict: 'refuse', reason: 'invalid_args' } })
     },
   )
 
-  test.prop([fc.constantFrom(...OPS), fc.integer({ min: 1, max: 9e12 })])('takes the account and its generation from the connected account', async (op, gen) => {
+  test.prop([fc.constantFrom(...OPS.filter(o => o !== 'mcp.tool.call')), fc.integer({ min: 1, max: 9e12 })])('takes the account and its generation from the connected account', async (op, gen) => {
     const f = facts()
     const key = op === 'slack.channel.post' ? 'slack' : 'shopify'
     const got = await resolve({ ...f, accounts: { ...f.accounts, [key]: { ...f.accounts[key]!, connectedAtMs: gen } } }, { operation: op, args: validArgs[op] })
     expect(got).toMatchObject({ operation: op, accountId: f.accounts[key]!.accountId, accountGen: gen, policyRev: POLICY_REV, records: 1, units: 1 })
   })
+
+  // Stage 1 M4-W2 (N46): a connection's write takes its account, generation, hash and policy revision from the hub's
+  // facts now, never from the request; the arguments can't add any of them, and a connection or tool the facts don't
+  // name as live, unpaused and confirmed is refused.
+  test.prop([fc.integer({ min: 1, max: 9e12 }), fc.integer({ min: 1, max: 1e6 }), fc.stringMatching(/^[0-9a-f]{64}$/)])(
+    'mcp.tool.call: the generation, hash and policy revision are the hub\'s', async (gen, rev, hash) => {
+      const f = facts()
+      const c = { ...f.connections[0]!, generation: gen, policyRev: rev, writeTools: [{ ...f.connections[0]!.writeTools[0]!, defHash: hash }] }
+      const got = await resolve({ ...f, connections: [c] }, { operation: 'mcp.tool.call', args: validArgs['mcp.tool.call'] })
+      expect(got).toMatchObject({
+        operation: 'mcp.tool.call', accountId: 'mcp:notes', accountGen: gen, records: 1, units: 1, memberMay: false,
+        scope: { connection: 'mcp:notes', tool: 'notes_write', defHash: hash, policyRev: String(rev) },
+        effects: { money: false, customer: false, destructive: false, access: false, unreviewed: true },
+      })
+    },
+  )
+  test.prop([fc.constantFrom('paused', 'not_live', 'other_connection', 'other_tool', 'no_connections')])(
+    'mcp.tool.call: a connection or tool the hub doesn\'t name as callable now is refused', async how => {
+      const f = facts()
+      const c = f.connections[0]!
+      const args = { ...validArgs['mcp.tool.call'] } as Record<string, unknown>
+      const over: Partial<ResolveFacts> =
+        how === 'paused' ? { connections: [{ ...c, paused: true }] }
+        : how === 'not_live' ? { connections: [{ ...c, live: false }] }
+        : how === 'no_connections' ? { connections: [] }
+        : {}
+      if (how === 'other_connection') args.connection = 'mcp:other'
+      if (how === 'other_tool') args.tool = 'notes_delete'
+      expect(await resolve(facts(over), { operation: 'mcp.tool.call', args })).toEqual({ refuse: { verdict: 'refuse', reason: 'account_unavailable' } })
+    },
+  )
 })

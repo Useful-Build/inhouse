@@ -471,6 +471,7 @@ export const WRITE_OPERATIONS = [
   'shopify.inventory.restock', // M3-S2
   'shopify.inventory.reduce', // M3-S2
   'shopify.refund.create', // M3-S2
+  'mcp.tool.call', // M4-W2 (N46): a confirmed write tool of a connection, exact only, admins only
 ] as const
 export type WriteOperationKey = (typeof WRITE_OPERATIONS)[number]
 

@@ -30,6 +30,7 @@ import { detectConnection } from './detect'
 import type { ConnectionBinding, ConnectionRecord } from './record'
 import { setTrustedMethod, setTrustedOp } from './trust'
 import { listWriteToolsMethod, WRITE_TOOLS, writeTool, writeToolsOp } from './write'
+import { WRITE_CALL, writeCallOp } from './write-call'
 
 export type CredentialForContext = { record: ConnectionRecord; request: ConnectionCallRequest; keyring: () => Promise<KeyRingResult>; nowMs: number }
 export type BeforeCallContext = { record: ConnectionRecord; request: ConnectionCallRequest; fence: Fence; nowMs: number }
@@ -148,6 +149,7 @@ export const objectOps: ObjectOps = {
   [SNAPSHOT_TOOLS]: ctx => snapshotToolsOp(ctx), // M4-H: route 168, refreshed first when stale
   [CONFIRM_TOOLS]: (ctx, req) => confirmToolsOp(ctx, req), // M4-H: route 169
   [WRITE_TOOLS]: ctx => writeToolsOp(ctx), // M4-W1: confirmed write tools from the stored snapshot
+  [WRITE_CALL]: (ctx, req) => writeCallOp(ctx, req), // M4-W2 (write-call.ts): one outbox write, through callFresh
 }
 
 /** An object's answer read back as the contract's type: a refusal as it is, a value only in its schema's shape. */

@@ -31,15 +31,23 @@ const restock = { ...tag, key: 'shopify.inventory.restock' as const, tool: 'shop
 const reduce = { ...tag, key: 'shopify.inventory.reduce' as const, tool: 'shopify_inventory_reduce' }
 const refund = { ...tag, key: 'shopify.refund.create' as const, tool: 'shopify_refund_create' }
 const m3s2 = { 'shopify.inventory.restock': restock, 'shopify.inventory.reduce': reduce, 'shopify.refund.create': refund }
+// Stage 1 M4-W2: a connection's write, a made-up entry of its own class (unreviewed, admins only, exact only).
+const mcpCall: OperationEntry<{ text: string }> & { key: 'mcp.tool.call' } = {
+  key: 'mcp.tool.call', tool: 'mcp.tool.call', description: 'Made up.', args: z.strictObject({ text: z.string() }), connector: 'mcp',
+  scope: () => ({ connection: 'mcp:notes' }), records: () => 1, units: () => 1, unitsLabel: 'calls', itemLine: a => a.text,
+  effects: { money: false, customer: false, destructive: false, access: false, unreviewed: true }, memberMay: false, reversible: false,
+  idempotent: false, coalesces: false, defaults: { grant: null, ceiling: { perDayMax: 1, unitsMax: 1 } }, card: a => ({ title: 'Use', lines: [a.text] }),
+}
+const m4 = { 'mcp.tool.call': mcpCall }
 
 describe('OperationTable', () => {
   it('takes each entry under its own key only', () => {
-    const table: OperationTable = { 'shopify.order.tag_add': tag, 'slack.channel.post': post, 'shopify.order.tag_remove': untag, 'shopify.draft_order.create': draft, ...m3s2 }
+    const table: OperationTable = { 'shopify.order.tag_add': tag, 'slack.channel.post': post, 'shopify.order.tag_remove': untag, 'shopify.draft_order.create': draft, ...m3s2, ...m4 }
     // @ts-expect-error: an entry under another operation's key
-    const swapped: OperationTable = { 'shopify.order.tag_add': post, 'slack.channel.post': tag, 'shopify.order.tag_remove': untag, 'shopify.draft_order.create': draft, ...m3s2 }
+    const swapped: OperationTable = { 'shopify.order.tag_add': post, 'slack.channel.post': tag, 'shopify.order.tag_remove': untag, 'shopify.draft_order.create': draft, ...m3s2, ...m4 }
     // @ts-expect-error: a missing operation
-    const missing: OperationTable = { 'shopify.order.tag_add': tag, 'slack.channel.post': post, 'shopify.order.tag_remove': untag, 'shopify.draft_order.create': draft, 'shopify.inventory.restock': restock, 'shopify.inventory.reduce': reduce }
-    expect(Object.keys(table)).toEqual(['shopify.order.tag_add', 'slack.channel.post', 'shopify.order.tag_remove', 'shopify.draft_order.create', 'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create'])
+    const missing: OperationTable = { 'shopify.order.tag_add': tag, 'slack.channel.post': post, 'shopify.order.tag_remove': untag, 'shopify.draft_order.create': draft, ...m3s2 }
+    expect(Object.keys(table)).toEqual(['shopify.order.tag_add', 'slack.channel.post', 'shopify.order.tag_remove', 'shopify.draft_order.create', 'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create', 'mcp.tool.call'])
     expect([swapped, missing]).toHaveLength(2)
   })
 })

@@ -125,10 +125,10 @@ export const CallToolValueSchema = z.strictObject({ data: z.unknown(), proposals
 // Written out, as HubErrorCodeSchema is (this file imports nothing from contract.ts); schemas.test.ts checks it equals
 // WRITE_OPERATIONS.
 export const WriteOperationKeySchema = z.enum(['shopify.order.tag_add', 'slack.channel.post', 'shopify.order.tag_remove', 'shopify.draft_order.create',
-  'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create'])
+  'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create', 'mcp.tool.call'])
 
 /** Stage 1 M4 (N46): the write operations whose request carries an MCP write's pins. M4-W2 adds `mcp.tool.call`. */
-export const PINNED_OPERATIONS: readonly string[] = []
+export const PINNED_OPERATIONS: readonly string[] = ['mcp.tool.call']
 
 /** Stage 1 M4 (N43): a tool definition's hash, SHA-256 in lower-case hex. */
 export const DEF_HASH = /^[0-9a-f]{64}$/

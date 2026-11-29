@@ -66,6 +66,8 @@ import { OPERATIONS } from '../outbox/operations/index.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../outbox/types.ts'
 import type { BrandAgent } from '../do/brand-agent/index.ts'
 import { approvalsWiring, handleActions } from '../egress/actions.ts'
+import { taintStore } from '../egress/taint.ts'
+import { mcpWritesOnHere } from '../api/ceiling-store.ts'
 import type { ActionsRouteDeps } from '../egress/actions.ts'
 
 declare const __INHOUSE_TEST_BUILD__: boolean
@@ -73,7 +75,7 @@ declare const __INHOUSE_TEST_BUILD__: boolean
 /** The bundle-scan canary: it must be in the test build's Worker and never in a deployable one. */
 export const TEST_FAKES_CANARY = 'inhouse-test-fakes-canary-6b2f90d4'
 
-export type TestFakesEnv = { DB: D1Database; FILES?: KeyedBucket; HUB?: unknown; HUB_CONNECT?: unknown; HUB_DELIVERY?: unknown; BRAND_AGENT?: unknown }
+export type TestFakesEnv = { DB: D1Database; FILES?: KeyedBucket; HUB?: unknown; HUB_CONNECT?: unknown; HUB_DELIVERY?: unknown; BRAND_AGENT?: unknown; AUDIT_HASH_KEY?: string; INHOUSE_TEST_BUILD?: string }
 /** What the route answers: a status and a JSON body. */
 export type TestFakesAnswer = { status: number; body: unknown }
 
@@ -100,7 +102,9 @@ const ProductOpSchema = z.discriminatedUnion('op', [
   z.strictObject({
     op: z.literal('action'), as: z.strictObject({ memberId: id, chatId: id.optional() }), operation: WriteOperationArgSchema,
     args: z.record(z.string(), z.unknown()), mode: z.enum(['tool', 'ask_only']).optional(),
-  }),
+    // Stage 1 M4-W2: a connected tool's write is called by its listed name (`<slug>_<tool>`), never `mcp.tool.call`'s.
+    tool: z.string().regex(/^[a-z][a-z0-9_]{0,49}$/).optional(),
+  }).refine(o => (o.operation === 'mcp.tool.call') === (o.tool !== undefined) && !(o.tool !== undefined && o.mode === 'ask_only'), 'tool names a connected write, and only one'),
 ])
 type ProductOp = z.infer<typeof ProductOpSchema>
 
@@ -346,7 +350,12 @@ async function actionOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'action'
       hubAccounts: () => stub.hubAccounts(),
       // Stage 1 M3 (card details): the store's facts for the card, as a real request reads them.
       cardFacts: req => stub.cardFacts(req),
+      // Stage 1 M4-W2 (N46): the hub's confirmed write tools now, as a real call reads them.
+      writeTools: () => stub.writeTools(),
     },
+    // Stage 1 M4-W2 (N46, N49): as the egress wires them (index.ts `egressDeps`).
+    mcpWritesOn: mcpWritesOnHere(env),
+    ...(env.AUDIT_HASH_KEY !== undefined ? { argGuard: taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()) } : {}),
     now: () => Date.now(), sleep: ms => new Promise(r => setTimeout(r, ms)), requestId: () => `test-fakes-${crypto.randomUUID()}`, log: entry => console.log(entry),
   }
   const call = (path: string, message: unknown) =>
@@ -354,7 +363,7 @@ async function actionOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'action'
   const res = op.mode === 'ask_only'
     ? await handleMcp(call('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'approval_request', arguments: { operation: OPERATIONS[op.operation].tool, args: op.args } } }),
       { memberId: grant.memberId, chatId: grant.chatId, runId: grant.runId, turnId: grant.turnId }, { db: env.DB, approvals: approvalsWiring(deps) })
-    : await handleActions(call('/actions/', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: OPERATIONS[op.operation].tool, arguments: op.args } }), grant, deps)
+    : await handleActions(call('/actions/', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: op.tool ?? OPERATIONS[op.operation].tool, arguments: op.args } }), grant, deps)
   const body = (await res.json()) as { result?: { content: { text: string }[]; structuredContent?: Record<string, unknown>; isError?: boolean }; error?: { message?: string } }
   const tool = body.result
   if (!tool) return refuse(400, 'invalid', body.error?.message ?? 'no result')
