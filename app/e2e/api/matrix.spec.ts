@@ -65,8 +65,12 @@ async function sweep(request: APIRequestContext, row: Row, who: Principal): Prom
     ...(c.bytes ? { bytes: c.bytes.content, contentType: c.bytes.contentType } : {}),
   }
   const r = await call(request, actor(who === 'inhouseGrant' ? 'inhouse' : who), row.method, c.path, options)
-  // P8a F2: a webhook row takes no sign-in at all; unsigned by Shopify, every caller is 401 (webhooks.spec.ts).
-  if (c.design.class === 'webhook') return expectError(r, 401, 'unauthorized')
+  // P8a F2: a webhook row takes no sign-in at all; unsigned by Shopify, every caller is 401 (webhooks.spec.ts). M4-O1b's
+  // public client ID page is the one `webhook` row that answers everyone alike, so its case says 200 (connect-signin.spec.ts).
+  if (c.design.class === 'webhook') {
+    if (c.passes !== 401) return expect(r.status, `${who} ${rowKey(row)}: ${r.status} ${r.text}`).toBe(c.passes)
+    return expectError(r, 401, 'unauthorized')
+  }
   const v = verdict(row, who)
   if (v.allowed) expect([c.passes, ...(c.alsoPasses ?? [])], `${who} ${rowKey(row)}: ${r.status} ${r.text}`).toContain(r.status)
   else expectError(r, 403, 'forbidden', v.reason)

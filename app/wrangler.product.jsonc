@@ -16,8 +16,8 @@
 	"assets": {
 		"binding": "ASSETS",
 		"not_found_handling": "single-page-application",
-		// /api/* always reaches the Worker (authenticated first), never the SPA fallback.
-		"run_worker_first": ["/api/*"]
+		// /api/* always reaches the Worker (authenticated first), never the SPA fallback; so does the public client ID page (M4-O1b, route 170, served before sign-in).
+		"run_worker_first": ["/api/*", "/oauth/client.json"]
 	},
 	"d1_databases": [
 		{

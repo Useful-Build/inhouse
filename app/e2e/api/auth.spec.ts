@@ -52,6 +52,9 @@ const bads: Bad[] = [
 
 for (const row of matrixRows()) {
   const c = caseFor(row)
+  // M4-O1b's public client ID page (row 170, a `webhook` row that answers 200 to everyone, passes != 401) is outside
+  // sign-in on purpose: a bad token changes nothing there (connect-signin.spec.ts). Shopify's webhook rows stay in.
+  if (c.design.class === 'webhook' && c.passes !== 401) continue
   for (const bad of bads) {
     test(`${rowKey(row)} with ${bad.name} is 401`, async ({ request }) => {
       test.skip(!!process.env.E2E_TEST_BUILD_REMOTE && bad.remoteSkip !== undefined, bad.remoteSkip)
