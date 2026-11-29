@@ -84,7 +84,7 @@ describe('a connection tool\'s entry (N44)', () => {
     expect(listedTool(CRM).description).toBe(`${OUTSIDE_TOOL_LINE('the connected tool "crm"')} "Find a contact."`)
     // No trust word (a hub that left it out): framed too, never shown as ours.
     expect(listedTool({ ...SHOPIFY, trust: undefined, source: undefined }).description).toBe(`${OUTSIDE_TOOL_LINE('a tool connected from outside Inhouse')} "Search orders."`)
-    expect(listedTool({ ...NOTES, trust: 'something-new' }).description).toBe(listedTool(NOTES).description)
+    expect(listedTool({ ...NOTES, trust: 'something-new' as never }).description).toBe(listedTool(NOTES).description)
   })
 
   it('tools/list frames each connection tool and nothing else', async () => {

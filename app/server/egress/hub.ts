@@ -150,7 +150,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
  * A `tools/list` entry: read only, and no `_meta` at all (never `anthropic/alwaysLoad`). A tool that isn't the brand's
  * own (N44): our line naming the connection, then the server's description as quoted text (escaped as JSON).
  */
-export function listedTool(t: Pick<ToolInfo, 'name' | 'description' | 'inputSchema' | 'source'> & { trust?: string }) {
+export function listedTool(t: ToolInfo) {
   const description = trustOf(t) === 'own' ? t.description : `${OUTSIDE_TOOL_LINE(connectionName(t))} ${JSON.stringify(t.description)}`
   return { name: t.name, description, inputSchema: t.inputSchema, annotations: { readOnlyHint: true } }
 }
@@ -290,7 +290,7 @@ export async function handleHub(request: Request, grant: RunGrant, deps: HubRout
         return done(code, rpcError(id, INTERNAL_ERROR, `hub: ${code}`))
       }
       for (const t of parsed.data.value) knownTools.add(t.name)
-      return done('ok', rpcResult(id, { tools: parsed.data.value.map(listedTool) }))
+      return done('ok', rpcResult(id, { tools: parsed.data.value.map(t => listedTool({ ...t, trust: trustOf(t) })) }))
     }
     case 'tools/call': {
       const name = params?.name

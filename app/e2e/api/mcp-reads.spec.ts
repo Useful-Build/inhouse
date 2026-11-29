@@ -146,7 +146,7 @@ test('routes 71 and 72 take the connection\'s id: a pause hides its tools until 
   try {
     const names = async () => (await listed(request)).map(t => t.name).filter(n => n.startsWith(`${slug}_`))
     expect(await names()).toEqual([`${slug}_notes_search`])
-    expectError(await call(request, admin, 'PUT', `/api/tools/${id}/paused`, { json: { paused: true } }), 403, 'forbidden')
+    expectError(await call(request, admin, 'PUT', `/api/tools/${id}/paused`, { json: { paused: true } }), 403, 'forbidden', 'admin_read_only')
     const paused = await call(request, inhouse, 'PUT', `/api/tools/${id}/paused`, { json: { paused: true } })
     expect([paused.status, paused.json]).toEqual([200, { paused: true }])
     expect(await names()).toEqual([])
