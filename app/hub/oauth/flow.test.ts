@@ -27,7 +27,10 @@ import { rebound, type ConnectionRecord } from '../connections/record'
 import { admin, ConnWorld, inhouse, RETURN, server } from '../connections/testing/kit'
 import { buildRegistry } from '../registry/registry'
 import * as G from './gateway'
-import { issRefusal, MAX_SCOPES, returnAddressFor, scopesFrom, type StoredClients } from './flow'
+import { issRefusal, MAX_SCOPES, returnAddressFor, scopesFrom, signInCredential, type StoredClients } from './flow'
+import { TOKEN_TIMEOUT_MS } from './http'
+import { ringJson } from '../signin/testing/kit'
+import { removeConnection } from '../connections/gateway'
 
 const ENDPOINT = (p: ProfileId) => `${MODERN}/as/${p}/mcp`
 
@@ -98,6 +101,7 @@ const refusedWith = (r: HubResult<unknown>): string => {
 const codeOf = (r: HubResult<unknown>): string => (r.ok ? 'ok' : r.error.code)
 
 const raw = (w: ConnWorld, accountId: string) => w.raw(accountId) as ConnectionRecord
+const removeViaGateway = (w: ConnWorld, accountId: string) => removeConnection(w.deps(), server, { actor: inhouse, accountId })
 
 /** A whole clean sign-in; answers the callback it used. */
 async function signIn(w: ConnWorld, fx: McpFixtures, accountId: string, actor: ConnectionActor = inhouse): Promise<URL> {
@@ -589,3 +593,157 @@ describe('done when: the notes fixture connects on the new path from a pasted ad
   })
 })
 
+
+describe('#795 round 1: what a review found', () => {
+  it('a revocation address that never answers can\'t hold a remove: each POST gives up at the deadline, revoked false, the index entry goes', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'hangrevoke', signinDestinations('std'))
+    await signIn(w, fx, id)
+    const arrived: (() => void)[] = []
+    const arrivals = [0, 1].map(() => new Promise<void>(r => arrived.push(r)))
+    let n = 0
+    const base = fx.fetch
+    w.upstream = async req => {
+      if (!req.url.endsWith('/std/revoke')) return base(req)
+      arrived[n++]?.()
+      return new Promise<Response>((_, reject) => req.signal.addEventListener('abort', () => reject(new Error('aborted'))))
+    }
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const removing = removeViaGateway(w, id)
+      for (const a of arrivals) {
+        await a
+        await vi.advanceTimersByTimeAsync(TOKEN_TIMEOUT_MS)
+      }
+      expect(await removing).toEqual({ ok: true, value: { revoked: false } })
+    } finally {
+      vi.useRealTimers()
+    }
+    const listed = await w.index().indexList()
+    expect(listed.ok && listed.value.map(e => e.accountId)).not.toContain(id)
+  })
+
+  for (const how of ['remove', 'rebind'] as const) {
+    it(`a ${how} during the check: the staged tokens are revoked at the binding the sign-in used, nothing saved`, async () => {
+      const { w, fx } = world()
+      const id = await prep(w, `mid${how}`, signinDestinations('std'))
+      const cb = await authorize(fx, started(await start(w, id)).authorizeUrl)
+      const base = fx.fetch
+      let moved = false
+      w.upstream = async req => {
+        if (!moved && req.headers.get('Authorization')?.startsWith('Bearer ')) {
+          moved = true
+          if (how === 'remove') await w.core(id).removeConnection(id)
+          else {
+            const r = raw(w, id)
+            w.store(id).put('record', rebound(r, { ...r.binding, destinations: signinDestinations('reg-only') }))
+          }
+        }
+        return base(req)
+      }
+      expect(codeOf(await complete(w, id, cb))).toBe('connect_stale')
+      expect(fx.as.revoked).toHaveLength(2)
+      const issued = [...fx.as.tokens.keys()]
+      expect(issued.every(t => fx.as.introspect(t) === null)).toBe(true)
+      const r = w.raw(id) as ConnectionRecord & { removed?: boolean }
+      if (!r.removed) expect(r.token).toBeNull()
+    })
+  }
+
+  it('a key rotation while a renewal is in flight keeps the rotated refresh token: the next renewal still holds the login', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'rotmid', signinDestinations('std'))
+    await signIn(w, fx, id)
+    w.clock.ms += 2 * 3600_000
+    fx.setClock(w.clock.ms)
+    w.ringJson = ringJson(['k1', 'k2'], 'k2', new Map([['k1', JSON.parse(w.ringJson).keys.k1]]))
+    const base = fx.fetch
+    let rotated = false
+    w.upstream = async req => {
+      const isRefresh = req.url.endsWith('/std/token') && (await req.clone().text()).includes('grant_type=refresh_token')
+      if (isRefresh && !rotated) {
+        rotated = true
+        await w.core(id).reencrypt(id)
+      }
+      return base(req)
+    }
+    expect((await w.core(id).connectionCall(id, { kind: 'list' })).ok).toBe(true)
+    w.clock.ms += 2 * 3600_000
+    fx.setClock(w.clock.ms)
+    const second = await w.core(id).connectionCall(id, { kind: 'list' })
+    expect(second.ok, JSON.stringify(second)).toBe(true)
+    expect(raw(w, id).state).not.toBe('sign_in_again')
+    expect(fx.as.tokenRequests.filter(t => t.grant === 'refresh_token').map(t => t.outcome)).toEqual(['ok', 'ok'])
+  })
+
+  it('a call that read the record before a renewal and reaches credentialFor after it doesn\'t renew again', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'racey', signinDestinations('std'))
+    await signIn(w, fx, id)
+    w.clock.ms += 2 * 3600_000
+    fx.setClock(w.clock.ms)
+    let n = 0
+    let release!: () => void
+    const gate = new Promise<void>(r => (release = r))
+    w.hooks.credentialFor = async ctx => {
+      n++
+      if (n === 2) await gate
+      return signInCredential(ctx)
+    }
+    const a = w.core(id).connectionCall(id, { kind: 'list' })
+    const b = w.core(id).connectionCall(id, { kind: 'list' })
+    const ra = await a
+    release()
+    const rb = await b
+    expect(ra.ok && rb.ok, JSON.stringify([ra, rb])).toBe(true)
+    expect(fx.as.tokenRequests.filter(t => t.grant === 'refresh_token')).toHaveLength(1)
+  })
+
+  it('a stop the SDK swallows (an oversized resource metadata) is answered as itself, and nothing more is fetched', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'bigprm', signinDestinations('std'))
+    const base = fx.fetch
+    w.upstream = async req => (req.url.includes('/.well-known/oauth-protected-resource/') ? Response.json({ resource: ENDPOINT('std'), pad: 'x'.repeat(70_000) }) : base(req))
+    expect(refusedWith(await start(w, id))).toBe('answer_too_large')
+    expect(fx.log.entries.filter(e => e.host === HOSTS.login)).toEqual([])
+  })
+
+  it('an Admin\'s right withdrawn during the return stops the code exchange before it leaves', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'adminmid', signinDestinations('std'), { adminMaySignIn: true })
+    const cb = await authorize(fx, started(await start(w, id, admin)).authorizeUrl)
+    const resolve = w.resolvePublic
+    w.resolvePublic = async (host, signal) => {
+      if (host === HOSTS.login && raw(w, id).adminMaySignIn) await w.core(id).updateConnection({ accountId: id, ifRev: raw(w, id).policyRev, adminMaySignIn: false })
+      return resolve(host, signal)
+    }
+    expect(codeOf(await complete(w, id, cb, { memberId: admin.memberId, actorKind: 'admin' }))).toBe('connect_stale')
+    expect(fx.as.tokenRequests).toEqual([])
+    expect(raw(w, id).token).toBeNull()
+  })
+
+  it('a token too big for the record is refused answer_too_large and dropped, never a thrown write', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'bigtoken', signinDestinations('std'))
+    const cb = await authorize(fx, started(await start(w, id)).authorizeUrl)
+    const base = fx.fetch
+    const BIG = `big-${'y'.repeat(50_000)}`
+    let real = ''
+    w.upstream = async req => {
+      if (req.url.endsWith('/std/token')) {
+        const body = (await (await base(req)).json()) as Record<string, unknown>
+        real = body.access_token as string
+        return Response.json({ ...body, access_token: BIG })
+      }
+      const auth = req.headers.get('Authorization')
+      if (auth === `Bearer ${BIG}`) {
+        const headers = new Headers(req.headers)
+        headers.set('Authorization', `Bearer ${real}`)
+        return base(new Request(req, { headers }))
+      }
+      return base(req)
+    }
+    expect(refusedWith(await complete(w, id, cb))).toBe('answer_too_large')
+    expect(raw(w, id).token).toBeNull()
+  })
+})

@@ -79,7 +79,7 @@ import {
   bindingOf, checkRecord, checkTransition, isStoredConnection, preparedRecord, sameBinding, summaryOf, tombstoneOf, viewOf, withoutCredential, withPolicy,
   type ConnectionRecord, type ConnectionTombstone, type StoredConnection,
 } from '../connections/record'
-import type { ConnectionBindingInput, ConnectionState, ConnectionSummary, ConnectionView } from '../index/contract'
+import type { ConnectionBindingInput, ConnectionDestinations, ConnectionState, ConnectionSummary, ConnectionView } from '../index/contract'
 
 export type SignInRecord = {
   /** 1: H0's shape (client credentials). 2: P5's OAuth records, every field below written. 3 is a connection's (connections/record.ts). */
@@ -1156,6 +1156,7 @@ export class SignInCore {
       keyring: () => this.#d.keyring(),
       send: guardedSender({ destinations: () => this.#connection(accountId)?.binding.destinations ?? null, upstream: () => this.#d.upstream(), resolvePublic: this.#resolvePublic(), bound: true }),
       anonymous: guardedSender({ destinations: () => null, upstream: () => this.#d.upstream(), resolvePublic: this.#resolvePublic(), bound: false }),
+      revokeSend: (destinations: ConnectionDestinations) => guardedSender({ destinations: () => destinations, upstream: () => this.#d.upstream(), resolvePublic: this.#resolvePublic(), bound: true }),
       ...(this.#d.callTimeoutMs !== undefined ? { timeoutMs: this.#d.callTimeoutMs } : {}),
     }
   }

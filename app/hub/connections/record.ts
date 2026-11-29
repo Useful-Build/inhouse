@@ -107,7 +107,9 @@ export type ConnectionTombstone = {
 
 export type StoredConnection = ConnectionRecord | ConnectionTombstone
 
-const envelope = z.strictObject({ kid: z.string().min(1).max(64), iv: z.string().min(1).max(64), ct: z.string().min(1).max(65_536) }).nullable()
+/** The longest ciphertext a stored envelope may hold (a caller checks a sealed value against it before it writes, #795). */
+export const ENVELOPE_CT_MAX = 65_536
+const envelope = z.strictObject({ kid: z.string().min(1).max(64), iv: z.string().min(1).max(64), ct: z.string().min(1).max(ENVELOPE_CT_MAX) }).nullable()
 const gen = z.int().min(1).max(Number.MAX_SAFE_INTEGER)
 const settings = z.record(z.string().regex(/^[a-z][a-z0-9_]{0,39}$/), z.string().max(200)).refine(r => Object.keys(r).length <= 20)
 const DEF_HASH = /^[0-9a-f]{64}$/

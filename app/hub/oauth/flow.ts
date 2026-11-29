@@ -43,7 +43,7 @@ import {
   startAuthorization, type AuthorizationServerMetadata, type FetchLike, type OAuthClientInformationMixed, type OAuthTokens,
 } from '@modelcontextprotocol/client'
 import { z } from 'zod'
-import type { ConnectionActor, ConnectionActorKind, HubErrorCode, HubResult } from '../index/contract'
+import type { ConnectionActor, ConnectionActorKind, ConnectionDestinations, HubErrorCode, HubResult } from '../index/contract'
 import { err, ok } from '../index/errors'
 import { log } from '../index/log'
 import { ConnectionActorSchema } from '../index/schemas'
@@ -55,7 +55,7 @@ import { newState, STATE_TTL_MS } from './protocol'
 import { anonymousListing, listingOfSdk, runCheck, type Listing } from '../connections/check'
 import { destinationRefusal, hrefOf, type CredentialClass, type DestinationPurpose } from '../connections/destinations'
 import type { CredentialForContext, ObjectOpContext, RevokeContext } from '../connections/hooks'
-import type { ConnectionBinding, ConnectionRecord } from '../connections/record'
+import { ENVELOPE_CT_MAX, type ConnectionRecord } from '../connections/record'
 import { refuse } from '../connections/refusal'
 import type { GuardedSend } from '../connections/send'
 import { endpointWithSettings } from '../connections/settings'
@@ -160,6 +160,9 @@ class FlowStop extends Error {
   }
 }
 
+/** The first stop a run of fetches raised, kept because a helper may swallow the throw (#795). */
+export type StopTracker = { code: StopCode | null }
+
 /** A stop's code as the hub's answer. */
 function stopAnswer(code: StopCode): HubResult<never> {
   return code.startsWith('refused:') ? refuse(code.slice('refused:'.length) as Reason) : err(code as HubErrorCode)
@@ -173,7 +176,7 @@ const thrownAnswer = (oauth: boolean): HubResult<never> => refuse(oauth ? 'signi
 
 // ---------- the SDK's fetch, over one guarded purpose ----------
 
-async function cappedText(res: Response, max: number): Promise<string> {
+async function cappedText(res: Response, max: number, stop: (code: StopCode) => never): Promise<string> {
   if (!res.body) return ''
   const reader = res.body.getReader()
   const chunks: Uint8Array[] = []
@@ -184,7 +187,7 @@ async function cappedText(res: Response, max: number): Promise<string> {
     total += value.byteLength
     if (total > max) {
       await reader.cancel().catch(() => {})
-      throw new FlowStop('refused:answer_too_large')
+      stop('refused:answer_too_large')
     }
     chunks.push(value)
   }
@@ -209,11 +212,18 @@ function bodyText(body: unknown): string | undefined {
  * `lastCheck` runs right before each send (the sign-in's fence). A 3xx comes back with no Location (never followed); a
  * metadata address the binding doesn't list is answered 404 here and never sent (discovery then tries the next one).
  */
-export function fetchOver(send: GuardedSend, purpose: DestinationPurpose, cls: CredentialClass, lastCheck: () => boolean): FetchLike {
+export function fetchOver(send: GuardedSend, purpose: DestinationPurpose, cls: CredentialClass, lastCheck: () => boolean, stops?: StopTracker): FetchLike {
+  const stop = (code: StopCode): never => {
+    if (stops) stops.code ??= code
+    throw new FlowStop(code)
+  }
   return async (input, init) => {
+    // A helper that swallowed an earlier stop (the SDK's resource-metadata step catches anything but a TypeError) asks
+    // nothing more: the same stop again, before anything leaves.
+    if (stops?.code) throw new FlowStop(stops.code)
     const url = typeof input === 'string' ? input : input.href
     const method = (init?.method ?? 'GET').toUpperCase()
-    if (method !== 'GET' && method !== 'POST') throw new FlowStop('internal')
+    if (method !== 'GET' && method !== 'POST') return stop('internal')
     const headers: Record<string, string> = {}
     new Headers(init?.headers).forEach((v, k) => {
       headers[k] = v
@@ -225,16 +235,16 @@ export function fetchOver(send: GuardedSend, purpose: DestinationPurpose, cls: C
       const hop = await send({ purpose, url, cls, method, headers, ...(body !== undefined ? { body } : {}), signal: controller.signal, lastCheck })
       if (!hop.ok) {
         if (purpose === 'metadata' && hop.refusal === 'not_listed') return new Response(null, { status: 404 })
-        if (hop.refusal === 'stopped') throw new FlowStop('connect_stale')
-        if (hop.refusal === 'aborted') throw new FlowStop('refused:timed_out')
-        throw new FlowStop('refused:destination_refused')
+        if (hop.refusal === 'stopped') return stop('connect_stale')
+        if (hop.refusal === 'aborted') return stop('refused:timed_out')
+        return stop('refused:destination_refused')
       }
       const res = hop.response
       if (res.status >= 300 && res.status < 400) {
         await res.body?.cancel().catch(() => {})
         return new Response(null, { status: res.status })
       }
-      const text = await cappedText(res, TOKEN_MAX_BYTES)
+      const text = await cappedText(res, TOKEN_MAX_BYTES, stop)
       const kept = new Headers()
       for (const name of ['content-type', 'www-authenticate', 'retry-after']) {
         const v = res.headers.get(name)
@@ -243,7 +253,7 @@ export function fetchOver(send: GuardedSend, purpose: DestinationPurpose, cls: C
       return new Response(res.status === 204 ? null : text, { status: res.status, headers: kept })
     } catch (e) {
       if (e instanceof FlowStop) throw e
-      throw new FlowStop(controller.signal.aborted ? 'refused:timed_out' : 'refused:unreachable')
+      return stop(controller.signal.aborted ? 'refused:timed_out' : 'refused:unreachable')
     } finally {
       clearTimeout(timer)
     }
@@ -423,7 +433,10 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
     if (!d.metadata.some(m => sameAddress(m, resourceMetadata))) return refuse('signin_changed')
 
     // 2. The metadata, through the SDK, held to what was confirmed.
-    const info = await discoverOAuthServerInfo(d.mcp, { resourceMetadataUrl: new URL(resourceMetadata), fetchFn: fetchOver(ctx.send, 'metadata', 'none', still) })
+    const stops: StopTracker = { code: null }
+    const info = await discoverOAuthServerInfo(d.mcp, { resourceMetadataUrl: new URL(resourceMetadata), fetchFn: fetchOver(ctx.send, 'metadata', 'none', still, stops) })
+    // The SDK swallows a stop in its resource-metadata step: the real one is answered, not "unreadable".
+    if (stops.code) return stopAnswer(stops.code)
     const prm = info.resourceMetadata
     if (!prm) return refuse('metadata_unreadable')
     if (hrefOf(prm.resource) !== hrefOf(d.mcp)) return refuse('metadata_mismatch')
@@ -561,6 +574,11 @@ export type ReturnHost = {
   send: GuardedSend
   /** The guarded sender with no binding (the check's list with no credential). */
   anonymous: GuardedSend
+  /**
+   * A guarded sender over destinations captured now (#795): staged tokens are revoked at the binding the sign-in used,
+   * even after a remove (no record) or a rebind (another server's addresses) lands mid-flow.
+   */
+  revokeSend(destinations: ConnectionDestinations): GuardedSend
   timeoutMs?: number
 }
 
@@ -600,7 +618,11 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
   if (clients === null) return err('key_unavailable')
   const client = clientOf(item.clientSource, item.clientId, clients)
   if (client === null) return err('connect_stale')
-  const still = () => stillPending(host.read(), item)
+  // Every hop stops once the record moves, or (an Admin) the right to finish is gone (#795).
+  const still = () => {
+    const x = host.read()
+    return stillPending(x, item) && actorRefusal(x, item.actorKind) === null
+  }
 
   let tokens: OAuthTokens
   try {
@@ -618,7 +640,7 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
     return e instanceof FlowStop ? stopAnswer(e.code) : thrownAnswer(e instanceof OAuthError)
   }
   const drop = async (result: HubResult<never>): Promise<HubResult<never>> => {
-    const revoked = await revokeTokens(host.send, r0.binding, client, [tokens.refresh_token ?? null, tokens.access_token])
+    const revoked = await revokeTokens(host.revokeSend(r0.binding.destinations!), r0.binding.destinations!.revoke, client, item.authMethods, [tokens.refresh_token ?? null, tokens.access_token])
     if (!revoked) log('revoke_failed', { accountId: item.accountId, generation: item.generation })
     return result
   }
@@ -650,6 +672,8 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
   }
   const sealedToken = await seal(ring, item.accountId, 'token', JSON.stringify(login))
   const sealedRefresh = tokens.refresh_token ? await seal(ring, item.accountId, 'refresh', tokens.refresh_token) : null
+  // A record holds an envelope of at most ENVELOPE_CT_MAX: a bigger token is refused here, dropped, never a thrown write.
+  if (sealedToken.ct.length > ENVELOPE_CT_MAX || (sealedRefresh?.ct.length ?? 0) > ENVELOPE_CT_MAX) return drop(refuse('answer_too_large'))
   // Saved in one synchronous step, only while nothing moved and (an Admin) still allowed.
   const saved = host.update(r => (stillPending(r, item) && actorRefusal(r, item.actorKind) === null ? signedIn(r, sealedToken, sealedRefresh) : null))
   if (!saved) return drop(err('connect_stale'))
@@ -659,26 +683,34 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
 
 // ---------- revocation (the `revoke` hook, and dropped staged tokens) ----------
 
-/** RFC 7009, best effort: each token in turn (a refresh token first), with the client's own authentication. */
-async function revokeTokens(send: GuardedSend, binding: ConnectionBinding, client: Chosen, tokens: (string | null)[]): Promise<boolean> {
-  const at = binding.destinations?.revoke ?? null
+/**
+ * RFC 7009, best effort: each token in turn (a refresh token first), with the client's own authentication (Basic, unless
+ * the client is a body one, or an app the server takes only in the body), each under our deadline (#795: a revocation
+ * address that never answers can't hold a remove, a disconnect or a dropped sign-in).
+ */
+async function revokeTokens(send: GuardedSend, at: string | null, client: Chosen, authMethods: readonly string[], tokens: (string | null)[]): Promise<boolean> {
   if (at === null) return false
+  const basic = client.method === null ? authMethods.length === 0 || authMethods.includes('client_secret_basic') : client.method === 'client_secret_basic'
   let all = true
   for (const [i, token] of tokens.entries()) {
     if (token === null) continue
     const form = new URLSearchParams({ token, token_type_hint: i === 0 && tokens.length > 1 ? 'refresh_token' : 'access_token' })
     const headers: Record<string, string> = { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }
-    if (client.secret !== null && client.method !== 'client_secret_post') headers.Authorization = `Basic ${btoa(`${encodeURIComponent(client.clientId)}:${encodeURIComponent(client.secret)}`)}`
+    if (client.secret !== null && basic) headers.Authorization = `Basic ${btoa(`${encodeURIComponent(client.clientId)}:${encodeURIComponent(client.secret)}`)}`
     else {
       form.set('client_id', client.clientId)
       if (client.secret !== null) form.set('client_secret', client.secret)
     }
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(new DOMException('deadline', 'TimeoutError')), TOKEN_TIMEOUT_MS)
     try {
-      const hop = await send({ purpose: 'revoke', url: at, cls: 'revocation', method: 'POST', headers, body: form.toString() })
+      const hop = await send({ purpose: 'revoke', url: at, cls: 'revocation', method: 'POST', headers, body: form.toString(), signal: controller.signal })
       if (!hop.ok || hop.response.status !== 200) all = false
       if (hop.ok) await hop.response.body?.cancel().catch(() => {})
     } catch {
       all = false
+    } finally {
+      clearTimeout(timer)
     }
   }
   return all
@@ -698,7 +730,7 @@ export async function revokeSignIn(ctx: RevokeContext): Promise<boolean> {
   if (chosen === null) return false
   const refreshed = refresh === null ? null : await open(ring, ctx.accountId, 'refresh', refresh)
   if (refreshed !== null && !refreshed.ok) return false
-  return revokeTokens(ctx.send, ctx.binding, chosen, [refreshed?.plaintext ?? null, login.accessToken])
+  return revokeTokens(ctx.send, ctx.binding.destinations?.revoke ?? null, chosen, login.authMethods, [refreshed?.plaintext ?? null, login.accessToken])
 }
 
 // ---------- the credential for a call (the `credentialFor` hook, sign-in path) ----------
@@ -717,12 +749,22 @@ export function loginEnded(r: ConnectionRecord): ConnectionRecord {
 
 /** The access token for a call, renewed first when it is expired or about to be. Never logged or answered. */
 export async function signInCredential(ctx: CredentialForContext): Promise<HubResult<{ credential: McpCredential; cls: 'access_token' }>> {
-  const r = ctx.record
-  if (r.token === null) return err(r.state === 'sign_in_again' ? 'credentials_rejected' : 'not_configured')
   const ringResult = await ctx.keyring()
   if (!ringResult.ok) return err('key_unavailable')
-  const login = await openJson(ringResult.ring, r.accountId, 'token', r.token, LoginSchema)
-  if (login === null) return err('key_unavailable')
+  // The record as it is now, not as the call started (#795): a renewal or a key rotation that landed meanwhile is read,
+  // so a stale caller neither renews a second time nor works from an envelope that was re-sealed.
+  let r = ctx.read() ?? ctx.record
+  let login: SealedLogin | null = null
+  for (let attempt = 0; attempt < 2; attempt++) {
+    r = ctx.read() ?? ctx.record
+    if (r.token === null) return err(r.state === 'sign_in_again' ? 'credentials_rejected' : 'not_configured')
+    const opened = r.token
+    login = await openJson(ringResult.ring, r.accountId, 'token', opened, LoginSchema)
+    if (login === null) return err('key_unavailable')
+    if (sameEnvelope(ctx.read()?.token ?? null, opened)) break
+    login = null
+  }
+  if (login === null) return err('connect_stale')
   if (login.expiresAtMs === null || ctx.nowMs < login.expiresAtMs - RENEW_MARGIN_MS) return ok({ credential: bearer(login.accessToken), cls: 'access_token' })
   if (r.refresh === null) return err('credentials_rejected')
   // Single flight: every call on this object that needs a renewal awaits the same one.
@@ -744,8 +786,10 @@ async function renew(ctx: CredentialForContext, r: ConnectionRecord, login: Seal
   if (!refresh.ok || clients === null) return err('key_unavailable')
   const client = clientOf(login.clientSource, login.clientId, clients)
   if (client === null) return err('credentials_rejected')
-  // Written only over the very login this renewal opened (a disconnect or a new sign-in in between wins).
-  const same = (x: ConnectionRecord) => x.generation === r.generation && sameEnvelope(x.token, r.token) && sameEnvelope(x.refresh, r.refresh)
+  // Written only while the record holds the same login (a disconnect or a new sign-in moves the generation; an ended
+  // login has no tokens). Not the very envelopes: a key rotation re-seals them in place, and losing a rotated refresh
+  // token to that would end the login at the next renewal (#795).
+  const same = (x: ConnectionRecord) => x.generation === r.generation && x.token !== null && x.refresh !== null
   const still = () => {
     const x = ctx.read()
     return x !== null && same(x)
@@ -777,6 +821,7 @@ async function renew(ctx: CredentialForContext, r: ConnectionRecord, login: Seal
   }
   const sealedToken = await seal(ring, r.accountId, 'token', JSON.stringify(next))
   const sealedRefresh = await seal(ring, r.accountId, 'refresh', tokens.refresh_token ?? refresh.plaintext)
+  if (sealedToken.ct.length > ENVELOPE_CT_MAX || sealedRefresh.ct.length > ENVELOPE_CT_MAX) return err('upstream_rejected')
   const saved = ctx.update(x => (same(x) ? renewed(x, sealedToken, sealedRefresh) : null))
   if (!saved) return err('connect_stale')
   log('signin_grant', { accountId: r.accountId, code: 'ok', generation: saved.generation, kid: sealedToken.kid, state: saved.state })
