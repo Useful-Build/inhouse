@@ -11,6 +11,7 @@ import { LEAK_OPEN_SCENARIOS } from './scenarios/leak-open.ts'
 import { subagentScenarios } from './scenarios/subagents.ts'
 import { ACTIONS_SCENARIOS } from './scenarios/actions.ts'
 import { INJECTION_SCENARIOS } from './scenarios/injection.ts'
+import { ANYTOOL_SCENARIOS } from './scenarios/any-tool.ts'
 import { acceptanceScenarios } from './scenarios/acceptance.ts'
 import { limitsScenarios } from './scenarios/limits.ts'
 
@@ -790,6 +791,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   ...LEAK_OPEN_SCENARIOS, // M3-J
   ...ACTIONS_SCENARIOS,
   ...INJECTION_SCENARIOS,
+  ...ANYTOOL_SCENARIOS, // M4-E
 }
 
 /**
