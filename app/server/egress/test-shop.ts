@@ -41,7 +41,8 @@ export async function readTestShop(db: ShopDb): Promise<string | null> {
 export function withTestShop(hub: ReadGatewayLike, db: ShopDb, env: { INHOUSE_TEST_BUILD?: string }): ReadGatewayLike {
   if (env.INHOUSE_TEST_BUILD !== '1') return hub
   return {
-    listTools: scope => hub.listTools(scope),
+    // Stage 1 M4-T: the per-call check's one name (`options.name`) goes through as asked.
+    listTools: (scope, options) => hub.listTools(scope, options),
     async callTool(scope, name, args) {
       const host = await readTestShop(db)
       if (host === null) return hub.callTool(scope, name, args)

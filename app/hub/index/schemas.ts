@@ -117,6 +117,9 @@ export const CallToolOptionsSchema = z.strictObject({
   name: ToolNameSchema.optional(),
 })
 
+/** Stage 1 M4-T (N44): `listTools`'s one option, a tool's name (the egress's per-call check). */
+export const ListToolsOptionsSchema = z.strictObject({ name: ToolNameSchema.optional() })
+
 // Stage 1 M4 (N48): a script's proposals, in their own field of a call's answer (contract.ts CallToolValue).
 export const ScriptProposalSchema = z.strictObject({ tool: ToolNameSchema, args: z.unknown() })
 export const CallToolValueSchema = z.strictObject({ data: z.unknown(), proposals: z.array(ScriptProposalSchema).max(50).optional() })
