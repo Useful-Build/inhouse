@@ -1,0 +1,105 @@
+// The client's connect-by-address calls (Stage 1 M4-U1; routes 160 to 169). Ways they can fail, written first:
+//  - the wrong path or method, or an id not escaped into the path (`mcp:kestrel`);
+//  - a body built without the shared schema, so a bad address, a header with a space or a key with spaces is sent instead of refused here;
+//  - a refusal's reason lost on the way: the API answers `invalid` with a reason from the fixed list, and an error body whose reason the
+//    browser's schema doesn't know is read as a bare status, so the screen shows a generic line instead of the reason's sentence;
+//  - the key's route read as a failure for its empty 204, or answering anything back;
+//  - an answer the shared schema refuses passed on.
+import { describe, expect, test } from 'vitest'
+import { CONNECT_REASON_TEXT } from '../../../shared/connect-reasons'
+import { AgentError } from '../types'
+import { Transport } from './transport'
+import { confirmConnectionTools, detectAddress, giveConnectionCredential, prepareConnection, readConnection, readConnectionTools, startConnectionSignIn } from './connections'
+
+const instant = { iso: '2026-11-29T10:00:00.000Z', ms: Date.parse('2026-11-29T10:00:00.000Z') }
+const NO_ADDRESSES = { metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }
+const DETECT = { outcome: 'key', reason: null, era: null, destinations: { mcp: 'https://mcp.ledgerline.io/mcp', ...NO_ADDRESSES } }
+const DETAIL = {
+  id: 'mcp:ledgerline', slug: 'ledgerline', name: 'Ledgerline', about: '', generation: 1, rev: 1, transport: 'https', path: 'key', connector: null, destinations: DETECT.destinations,
+  era: null, settings: {}, trusted: false, adminMaySignIn: false, paused: false, state: 'waiting_key', list: null,
+}
+const HASH = 'a'.repeat(64)
+
+function server(status: number, body: unknown) {
+  const calls: { method: string; path: string; body: unknown }[] = []
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    calls.push({ method: init?.method ?? 'GET', path: String(input), body: init?.body ? JSON.parse(String(init.body)) : undefined })
+    return new Response(body === undefined ? null : JSON.stringify(body), { status, headers: body === undefined ? {} : { 'Content-Type': 'application/json' } })
+  }
+  return { transport: new Transport({ fetch }), calls }
+}
+
+describe('each route', () => {
+  test('160 posts the address and reads the answer through the shared schema', async () => {
+    const s = server(200, DETECT)
+    expect(await detectAddress(s.transport, 'https://mcp.ledgerline.io/mcp')).toEqual(DETECT)
+    expect(s.calls).toEqual([{ method: 'POST', path: '/api/tools/connections/detect', body: { url: 'https://mcp.ledgerline.io/mcp' } }])
+  })
+  test('161 posts the prepare body, and 162 reads a connection at its escaped id', async () => {
+    const s = server(201, DETAIL)
+    const input = { slug: 'ledgerline', name: 'Ledgerline', about: '', adminMaySignIn: false, binding: { transport: 'https' as const, path: 'key' as const, destinations: DETECT.destinations, key: { header: 'X-Api-Key', prefix: '' }, settings: {} } }
+    expect(await prepareConnection(s.transport, input)).toEqual(DETAIL)
+    expect(s.calls[0]).toEqual({ method: 'POST', path: '/api/tools/connections', body: input })
+    const r = server(200, DETAIL)
+    await readConnection(r.transport, 'mcp:ledgerline')
+    expect(r.calls).toEqual([{ method: 'GET', path: '/api/tools/connections/mcp%3Aledgerline', body: undefined }])
+  })
+  test('165 starts the sign-in at the id, 168 reads the snapshot, 169 puts the confirm', async () => {
+    const s = server(200, { authorizeUrl: 'https://auth.example.com/a', host: 'auth.example.com', expiresAt: instant })
+    expect(await startConnectionSignIn(s.transport, 'mcp:ledgerline')).toMatchObject({ host: 'auth.example.com' })
+    expect(s.calls[0]).toEqual({ method: 'POST', path: '/api/tools/connections/mcp%3Aledgerline/signin/start', body: {} })
+    const t = server(200, { generation: 2, rev: 3, list: null, tools: [] })
+    expect(await readConnectionTools(t.transport, 'mcp:ledgerline')).toEqual({ generation: 2, rev: 3, list: null, tools: [] })
+    expect(t.calls[0]).toEqual({ method: 'GET', path: '/api/tools/connections/mcp%3Aledgerline/tools', body: undefined })
+    const c = server(200, { rev: 4 })
+    const body = { generation: 2, ifRev: 3, tools: [{ name: 'a', defHash: HASH, mode: 'read' as const }] }
+    expect(await confirmConnectionTools(c.transport, 'mcp:ledgerline', body)).toEqual({ rev: 4 })
+    expect(c.calls[0]).toEqual({ method: 'PUT', path: '/api/tools/connections/mcp%3Aledgerline/tools', body })
+  })
+  test('166 puts the key and resolves with nothing: the empty 204 is the answer, and no value comes back', async () => {
+    const s = server(204, undefined)
+    expect(await giveConnectionCredential(s.transport, 'mcp:ledgerline', { kind: 'key', key: 'k-123' })).toBeUndefined()
+    expect(s.calls).toEqual([{ method: 'PUT', path: '/api/tools/connections/mcp%3Aledgerline/credential', body: { kind: 'key', key: 'k-123' } }])
+    const c = server(204, undefined)
+    await giveConnectionCredential(c.transport, 'mcp:ledgerline', { kind: 'client', clientId: 'app-1', clientSecret: null })
+    expect(c.calls[0]!.body).toEqual({ kind: 'client', clientId: 'app-1', clientSecret: null })
+  })
+  test('an answer the schema refuses is an unknown error, not passed on', async () => {
+    await expect(detectAddress(server(200, { ...DETECT, outcome: 'fine' }).transport, 'https://mcp.ledgerline.io/mcp')).rejects.toMatchObject({ code: 'unknown' })
+    await expect(readConnection(server(200, { ...DETAIL, state: 'bogus' }).transport, 'mcp:ledgerline')).rejects.toMatchObject({ code: 'unknown' })
+  })
+})
+
+describe('a body the shared schema refuses is never sent', () => {
+  test('a bad address, a key with a space, a header with a space, a tool listed twice', async () => {
+    const s = server(200, {})
+    await expect(detectAddress(s.transport, 'http://mcp.example.com/mcp')).rejects.toThrow()
+    await expect(giveConnectionCredential(s.transport, 'mcp:ledgerline', { kind: 'key', key: 'two words' })).rejects.toThrow()
+    await expect(prepareConnection(s.transport, {
+      slug: 'ledgerline', name: 'Ledgerline', about: '', adminMaySignIn: false,
+      binding: { transport: 'https', path: 'key', destinations: DETECT.destinations, key: { header: 'X Api Key', prefix: '' }, settings: {} },
+    })).rejects.toThrow()
+    await expect(confirmConnectionTools(s.transport, 'mcp:ledgerline', { generation: 1, ifRev: 1, tools: [{ name: 'a', defHash: HASH, mode: 'read' }, { name: 'a', defHash: HASH, mode: 'write' }] })).rejects.toThrow()
+    expect(s.calls).toEqual([])
+  })
+})
+
+describe('a refusal keeps its reason', () => {
+  test('each reason on the fixed list reaches the AgentError as it was sent (400 invalid), so the screen can say its sentence', async () => {
+    for (const reason of Object.keys(CONNECT_REASON_TEXT)) {
+      const s = server(400, { error: { code: 'invalid', reason } })
+      const e = await detectAddress(s.transport, 'https://mcp.example.com/mcp').then(() => null, (x: unknown) => x)
+      expect(e, reason).toBeInstanceOf(AgentError)
+      expect(e, reason).toMatchObject({ code: 'invalid', reason })
+    }
+  })
+  test('the switch being off and a route not built keep theirs; a reason nobody listed is dropped to the bare code', async () => {
+    const off = await detectAddress(server(403, { error: { code: 'forbidden', reason: 'connections_off' } }).transport, 'https://mcp.example.com/mcp').then(() => null, (x: unknown) => x)
+    expect(off).toMatchObject({ code: 'forbidden', reason: 'connections_off' })
+    const built = await startConnectionSignIn(server(503, { error: { code: 'unavailable', reason: 'not_built' } }).transport, 'mcp:ledgerline').then(() => null, (x: unknown) => x)
+    expect(built).toMatchObject({ code: 'unavailable', reason: 'not_built' })
+    const odd = await detectAddress(server(400, { error: { code: 'invalid', reason: 'who_knows' } }).transport, 'https://mcp.example.com/mcp').then(() => null, (x: unknown) => x)
+    expect(odd).toMatchObject({ code: 'invalid' })
+    expect((odd as AgentError).reason).toBeUndefined()
+  })
+})
