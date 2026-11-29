@@ -94,7 +94,7 @@ for (const theme of ['light', 'dark'] as const) {
     const rows = page.locator('main [data-ceiling]')
     await expect(rows).toHaveCount(7)
     await expect(page.locator('main').getByText('The Inhouse team sets these.', { exact: true })).toBeVisible()
-    // Editing is off, as in a deployable build: no Change button on any row.
+    // The demo is the admin's view: the Inhouse team changes these, so no Change button on any row.
     await expect(page.locator('main').getByRole('button', { name: /^Change: / })).toHaveCount(0)
     const tags = page.locator('[data-ceiling="shopify.order.tag_add"]')
     await expect(tags).toContainText('Add tags to orders')

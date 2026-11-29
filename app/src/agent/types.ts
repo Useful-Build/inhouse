@@ -345,12 +345,12 @@ export interface AgentClient {
   answerQuestion(id: string, choice: string): Promise<Question>
 
   // ---------- Stage 1 M3-C (N26): the Inhouse ceiling, "What the agent can do" ----------
-  // Plain calls like the M2 ones above. The demo has no ceiling: its list is empty, editing is off and a change is refused.
+  // Plain calls like the M2 ones above. The demo is the admin's view: the list is read-only for them and a change is refused.
   /** Route 150: every write operation with its limits. The Inhouse team and admins only (a member is refused). */
   ceiling(): Promise<CeilingList>
   /**
    * Route 151: sets one operation's whole row at the `rev` it was read at (null for one with no row yet). The Inhouse
-   * team only, while editing is on in this build (else `forbidden`, its reason saying editing is off). Resolves to the row after
+   * team only, while editing is on in this build (else `forbidden`, its reason saying editing is switched off, or for an admin that the row is read-only). Resolves to the row after
    * it. A stale rev: `conflict` with the row as it is now in `current`.
    */
   setCeiling(operation: string, input: UpdateCeilingInput): Promise<CeilingRow>

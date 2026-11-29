@@ -1,8 +1,9 @@
 // Routes 150 and 151 (Stage 1 M3-C, N26) on real D1 in the Workers runtime. Ways they can fail, written down first:
 //  1. someone other than the Inhouse team changes the ceiling (an admin or a member past the matrix, or a member reading it);
-//  2. a change goes through while editing is off in a product-shaped build (the constant false, the test build's switch
-//     not compiled in, or compiled in but not switched on, or the eval build, which runs with the switch on), through
-//     the route or straight through the store (#520);
+//  2. a change goes through while the kill switch is off (`CEILING_EDIT_ON` false: the test build's switch not compiled in,
+//     or compiled in but not switched on, or the eval build, which runs with the switch on), through the route or
+//     straight through the store (#520); or, since M3-J turned the constant on, the Inhouse team can't change the
+//     ceiling in a deployable build, or an admin or the page's `can.edit` says they can;
 //  3. a change made against a stale `rev` (or a "create" for a row that exists) changes anything or writes a line;
 //  4. lowering a value doesn't raise `lowered_rev`, or raising one does (an old grant would come back to life);
 //  5. a change and its `ceiling.changed` line don't land together (one without the other), or the line's old and new
@@ -39,13 +40,15 @@ const inhouse: Principal = { kind: 'inhouse', memberId: IH, subject: 's_ih', gra
 const admin = personPrincipal('m_ceiling_admin', 'admin')
 const member = personPrincipal('m_ceiling_member', 'member')
 
-/** A build as compiled (the defines the store reads) and its env's switch. */
-type Build = CeilingBuild & { flag: string | undefined }
-/** The test build compiled in and switched on: the one build where a change goes through before M3-J. */
+/** A build as compiled (the defines the store reads), its env's switch, and `constant` standing in for `CEILING_EDIT_ON` (unset: the real one). */
+type Build = CeilingBuild & { flag: string | undefined; constant?: boolean }
+/** The test build compiled in and switched on: where the specs change the ceiling (editing is on in every build since M3-J). */
 const ON: Build = { testBuild: true, evalBuild: false, flag: '1' }
-/** The stores of a build: the ceiling's store stands in for that build's defines and env. */
+/** A deployable build with nothing switched on in its env: only the constant decides. */
+const DEPLOYED: Build = { testBuild: false, evalBuild: false, flag: undefined }
+/** The stores of a build: the ceiling's store stands in for that build's defines, env and constant. */
 const storesFor = (build: Build, hook?: AuditHook) =>
-  ({ ...openStores(env, hook), ceiling: ceilingStore({ db, hook, env: build.flag === undefined ? {} : { INHOUSE_TEST_BUILD: build.flag }, build }) })
+  ({ ...openStores(env, hook), ceiling: ceilingStore({ db, hook, env: build.flag === undefined ? {} : { INHOUSE_TEST_BUILD: build.flag }, build, ...(build.constant === undefined ? {} : { constant: build.constant }) }) })
 const h = ceilingHandlers()
 
 function call(p: Principal, init: { method?: 'GET' | 'PUT'; operation?: string; body?: unknown }, build: Build = ON, hook?: AuditHook) {
@@ -85,19 +88,45 @@ describe('who reaches the routes (failure 1)', () => {
     for (const p of [admin, member]) await expect(put(p, { ...values(), ifRev: null })).rejects.toThrow(/only the Inhouse team/)
     expect(await dbRow()).toBeNull()
   })
+  it("an admin's change is refused by the matrix as `admin_read_only` (a technical row), a member's as plain `forbidden`: the reasons the demo's refusal repeats", () => {
+    const w = row('PUT', '/api/ceiling/:operation')
+    expect(checkAccess(admin, w, undefined, NOW)).toEqual({ refused: 'forbidden', reason: 'admin_read_only' })
+    expect(checkAccess(member, w, undefined, NOW)).toEqual({ refused: 'forbidden' })
+  })
 })
 
-describe('editing is off in a product-shaped build (failure 2)', () => {
-  it('the constant ships false, and the stores as vitest compiles them (both defines false) have editing off', () => {
-    expect(CEILING_EDIT_ON).toBe(false)
-    expect(stores.ceiling.editOn()).toBe(false)
-    expect(openStores({ ...env, INHOUSE_TEST_BUILD: '1' }).ceiling.editOn()).toBe(false)
+describe('editing is on in every build since M3-J (failure 2)', () => {
+  it('the constant ships true, so the stores as vitest compiles them (both defines false, no switch) have editing on', () => {
+    expect(CEILING_EDIT_ON).toBe(true)
+    expect(stores.ceiling.editOn()).toBe(true)
+    expect(openStores({ ...env, INHOUSE_TEST_BUILD: '1' }).ceiling.editOn()).toBe(true)
   })
+  const ANY: [string, Build][] = [
+    ['the deployable build', DEPLOYED],
+    ['the deployable build with the switch in its env', { testBuild: false, evalBuild: false, flag: '1' }],
+    ['the eval build', { testBuild: true, evalBuild: true, flag: '1' }],
+    ['the test build', ON],
+  ]
+  for (const [name, build] of ANY) {
+    it(`${name}: the Inhouse team's change goes through with its line; the list offers them the edit, an admin only the read`, async () => {
+      const since = await lastLineId(db)
+      const made = await put(inhouse, { ...values(), ifRev: null }, build)
+      expect(made.status).toBe(200)
+      expect(await dbRow()).toMatchObject({ enabled: 1, per_day_max: 200, rev: 1, updated_by: IH })
+      expect(await ceilingLines(since)).toHaveLength(1)
+      expect((await json(await call(inhouse, {}, build))).body).toMatchObject({ can: { edit: true }, writesOff: false })
+      // What the demo's admin view repeats (src/agent/mock-actions.ts `ceiling`): no edit for an admin, and not switched off.
+      expect((await json(await call(admin, {}, build))).body).toMatchObject({ can: { edit: false }, writesOff: false })
+    })
+  }
+})
+
+describe('the kill switch: `CEILING_EDIT_ON` false refuses every change in a product-shaped build (failure 2)', () => {
   const OFF: [string, Build][] = [
-    ['the deployable build', { testBuild: false, evalBuild: false, flag: '1' }],
-    ['the eval build (test issuer and switch on, but deployed)', { testBuild: true, evalBuild: true, flag: '1' }],
-    ['the test build switched off', { testBuild: true, evalBuild: false, flag: undefined }],
-    ['the test build with another flag', { testBuild: true, evalBuild: false, flag: 'true' }],
+    ['the deployable build', { testBuild: false, evalBuild: false, flag: '1', constant: false }],
+    ['the eval build (test issuer and switch on, but deployed)', { testBuild: true, evalBuild: true, flag: '1', constant: false }],
+    ['the test build switched off', { testBuild: true, evalBuild: false, flag: undefined, constant: false }],
+    ['the test build with another flag', { testBuild: true, evalBuild: false, flag: 'true', constant: false }],
   ]
   for (const [name, build] of OFF) {
     it(`${name}: refused writes_off, nothing written, no line; the list says so and offers no edit`, async () => {

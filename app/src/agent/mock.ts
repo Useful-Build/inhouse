@@ -1250,8 +1250,8 @@ export class MockAgent implements AgentClient {
       return this.rejected(e.code, e.message, false, { ...(e.reason ? { reason: e.reason } : {}), ...(e.current ? { current: e.current } : {}) })
     }
   }
-  // Stage 1 M3-C (N26): the Inhouse ceiling, as a deployable build serves it: every operation's row, read-only (editing is
-  // off, `CEILING_EDIT_ON`), for admins; a member is refused. Its rows live with the demo's actions (mock-actions.ts).
+  // Stage 1 M3-C (N26): the Inhouse ceiling, as the product serves an admin: every operation's row, read-only (the Inhouse
+  // team changes them, `CEILING_EDIT_ON` is on since M3-J); a member is refused. Its rows live with the demo's actions (mock-actions.ts).
   ceiling(): Promise<CeilingList> { return this.acted(a => a.ceiling()) }
   setCeiling(_operation: string, _input: UpdateCeilingInput): Promise<CeilingRow> { return this.acted(a => a.setCeiling()) }
 
