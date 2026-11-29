@@ -161,7 +161,8 @@ export async function checkConnection(ctx: MethodHookContext, req: { accountId: 
   const viewed = await settledAnswer(object.getConnection(req.accountId))
   if (!viewed.ok) return viewed
   const view = viewed.value
-  // A built connector's check is its own module's (M4-P1's loader, M4-P2's kit); nothing here reaches it yet.
+  // A built connector's check is its own module's `check()` with the key held, inside the object (connector-check.ts).
+  if (view.transport === 'connector') return settledAnswer(object.connectionOp(req.accountId, 'checkConnector', {})) as Promise<HubResult<{ listed: number }>>
   if (view.transport !== 'https' || view.destinations === null) return err('not_built', 'connector')
   const endpoint = endpointWithSettings(view.destinations.mcp, view.settings)
   if (endpoint === null) return refuse('settings_invalid')

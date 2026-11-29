@@ -16,6 +16,8 @@ import { log } from '../index/log'
 import { connectionsIndexFor, resolverFor, upstreamFor, envRecord, flushTestLogs, isConfiguredFrom, loadRegistry, signInFor, signInName, TEST_FAKES_DO_NAME } from '../signin/signin'
 import { methodHooks } from '../connections/hooks'
 import type { ConnectionGatewayDeps, ConnectionObjectStub, IndexStub } from '../connections/gateway'
+import { BUILT_CONNECTORS, builtConnector } from '../connections/connector'
+import type { BuiltConnector } from '../connections/connector-gate'
 import { guardedSender } from '../connections/send'
 import { isMcpConnector, type HubConnector } from '../registry/registry'
 import { decideTestShop } from '../index/test-shop'
@@ -86,7 +88,15 @@ async function deps(env: Env): Promise<G.ConnectDeps> {
 /** Stage 1 M4-R1 (N35): the connection methods' deps (connections/gateway.ts): the objects, the index and the hooks. */
 export async function connectionDeps(env: Env): Promise<ConnectionGatewayDeps> {
   const resolvePublic = resolverFor(env)
+  // Stage 1 M4-P2 (N50): the built connectors prepare may name. The test build adds the kit's worked example (the guard is
+  // written out in full, so the deployable bundle drops the branch and its import).
+  let carried: readonly BuiltConnector[] = BUILT_CONNECTORS
+  if (__INHOUSE_HUB_TEST__ && (env as Env & { INHOUSE_TEST_BUILD?: string }).INHOUSE_TEST_BUILD === '1') {
+    const { TEST_CONNECTORS } = await import('../testing/connectors')
+    carried = [...BUILT_CONNECTORS, ...TEST_CONNECTORS]
+  }
   return {
+    connectors: { find: id => builtConnector(id, carried) },
     registry: await loadRegistry(env),
     object: accountId => signInFor(env, accountId) as unknown as ConnectionObjectStub,
     index: () => connectionsIndexFor(env) as unknown as IndexStub,

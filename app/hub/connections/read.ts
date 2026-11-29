@@ -2,7 +2,7 @@
 // by address, alongside the compiled connectors (registry.ts `listReadyTools`, `callReadyTool`).
 //
 // - Listed: only a `read` tool the Inhouse team confirmed for its hash in this generation, not hidden, of a connection
-//   that is listed in the index, not paused, on an address, and `live` or `unavailable` (see "Decided" below). A `new`,
+//   that is listed in the index, not paused, on an address or a built connector (M4-P2), and `live` or `unavailable` (see "Decided" below). A `new`,
 //   `write`, `off`, changed, gone or rejected tool is never listed. The text listed is the stored, confirmed text (the
 //   snapshot, N43), never a live answer's; listing never calls the server (N43).
 // - With a name (the egress's per-call "listed now" check, contract.ts `M4CallOptions.name`), the one connection is read
@@ -54,7 +54,10 @@ export type ReadSet = { accountId: string; trusted: boolean; tools: { hubName: s
 
 /** The read tools a record lists now. Pure: the rule in the module header. */
 export function readToolsOf(r: ConnectionRecord): ReadSet {
-  const listable = !r.paused && r.listed && r.binding.transport === 'https' && r.binding.destinations !== null && LISTED_STATES.has(r.state)
+  // An address, or a built connector (M4-P2, N50: its code is the transport, so there are no destinations and its id is the target).
+  const b = r.binding
+  const reachable = (b.transport === 'https' && b.destinations !== null) || (b.transport === 'connector' && b.connector !== null)
+  const listable = !r.paused && r.listed && reachable && LISTED_STATES.has(r.state)
   const tools = listable
     ? r.tools.filter(t => callable(r, t, 'read')).map(t => ({ hubName: t.hubName, description: t.description, inputSchema: structuredClone(t.inputSchema) }))
     : []

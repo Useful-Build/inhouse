@@ -120,7 +120,7 @@ describe('an untrusted connection isn\'t in `tools` (N49)', () => {
   })
 
   it('the last check refuses a script\'s read to a connection that isn\'t trusted now (drift.ts), and passes a direct one', () => {
-    const r = { trusted: false, generation: 1, tools: [] } as unknown as ConnectionRecord
+    const r = { trusted: false, generation: 1, tools: [], binding: { transport: 'https' } } as unknown as ConnectionRecord
     const req = { kind: 'read' as const, tool: 'notes_search', args: {} }
     const ctx = (record: ConnectionRecord, request: typeof req & { trustedOnly?: true }) => ({ record, request, fence: { generation: 1, policyRev: 1, state: 'live' as const }, nowMs: 0 })
     expect(driftBeforeCall(ctx(r, { ...req, trustedOnly: true }))).toBe('unknown_tool')

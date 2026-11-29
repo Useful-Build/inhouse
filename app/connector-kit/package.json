@@ -1,0 +1,16 @@
+{
+  "name": "inhouse-connector-kit",
+  "private": true,
+  "version": "0.0.0",
+  "license": "PolyForm-Strict-1.0.0",
+  "type": "module",
+  "description": "The kit for a built connector (Stage 1 M4-P2): a template, a checklist and one worked example. No dependencies of its own: a connector is one plain JavaScript module, and its tests run on the hub's toolchain.",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "build": "node scripts/build-source.mjs",
+    "check:source": "node scripts/build-source.mjs --check",
+    "test": "npm --prefix ../hub run test:node -- connector-kit && npm --prefix ../hub run test:workers -- connector-kit"
+  }
+}

@@ -3,11 +3,13 @@
 import { fc, test as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import {
-  BuiltConnectorSchema, CONNECTOR_LIMITS, connectorHeaderRefused, connectorWorkerCode, connectorWorkerId, containsKey, keyForms, methodAllowed,
+  BuiltConnectorSchema, CONNECTOR_LIMITS, connectorHeaderRefused, connectorWorkerCode, connectorWorkerId, containsKey, declaredHeaderRefused, keyForms, methodAllowed,
   OVERRIDE_HEADERS, readConnectorReturn, readToolList, requestPlan, validKey,
 } from './connector-gate'
 
 const C = { hosts: ['api.tool.example'], key: { header: 'X-Api-Key', prefix: '' } }
+/** The same entry declaring the two plain headers some tests set (M4-P2: a connector may set only accept, content-type and what its entry declares). */
+const CH = { ...C, headers: ['x-request-id', 'x-note'] }
 const read = { mode: 'read' as const }
 const write = { mode: 'write' as const }
 const URL_OK = 'https://api.tool.example/v1/items?q=a'
@@ -50,8 +52,42 @@ describe('requestPlan', () => {
     for (const h of ['Authorization', 'x-api-key', 'X-API-KEY', 'Cookie', 'Proxy-Authorization', 'X-Forwarded-For', 'Forwarded', 'X-Real-IP', 'Host', 'Content-Length', 'Transfer-Encoding', 'Connection', 'Upgrade', 'CF-Connecting-IP', 'Mcp-Session-Id', 'bad header']) {
       expect(requestPlan(C, read, URL_OK, { headers: { [h]: 'v' } })).toEqual({ ok: false, refusal: 'header' })
     }
-    expect(requestPlan(C, write, URL_OK, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Request-Id': 'r1' }, body: '{}' })).toMatchObject({ ok: true, plan: { headers: [['accept', 'application/json'], ['content-type', 'application/json'], ['x-request-id', 'r1']] } })
-    expect(requestPlan(C, read, URL_OK, { headers: { 'X-Note': 'a\r\nAuthorization: x' } })).toEqual({ ok: false, refusal: 'header' })
+    expect(requestPlan(CH, write, URL_OK, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Request-Id': 'r1' }, body: '{}' })).toMatchObject({ ok: true, plan: { headers: [['accept', 'application/json'], ['content-type', 'application/json'], ['x-request-id', 'r1']] } })
+    expect(requestPlan(CH, read, URL_OK, { headers: { 'X-Note': 'a\r\nAuthorization: x' } })).toEqual({ ok: false, refusal: 'header' })
+  })
+
+  it('a header allowlist per connector (M4-P2): only accept, content-type and what the entry declares; an undeclared plain header is refused, and so is any override name nobody listed', () => {
+    // The control: the declared one passes on the same entry, and accept and content-type need no declaration.
+    expect(requestPlan(CH, read, URL_OK, { headers: { 'X-Request-Id': 'r1', Accept: 'text/plain' } }).ok).toBe(true)
+    expect(requestPlan(C, read, URL_OK, { headers: { Accept: 'text/plain' } }).ok).toBe(true)
+    for (const h of ['X-Request-Id', 'X-Original-Method', 'X-Original-Url', 'X-Http-Method-Override', 'X-Anything-Else', 'Accept-Language', 'If-None-Match', 'User-Agent']) {
+      expect(requestPlan(C, read, URL_OK, { headers: { [h]: 'v' } }), h).toEqual({ ok: false, refusal: 'header' })
+    }
+    // A declared name is one name only: the entry's other headers don't open a neighbour.
+    expect(requestPlan(CH, read, URL_OK, { headers: { 'X-Request-Id-2': 'r1' } })).toEqual({ ok: false, refusal: 'header' })
+  })
+
+  it('an entry cannot declare a credential, override, transport or forwarding header, or its own key header (M4-P2)', () => {
+    const entry = { id: 'backoffice', hosts: ['api.tool.example'], key: { header: 'X-Api-Key', prefix: '' }, source: 'export {}' }
+    expect(BuiltConnectorSchema.safeParse({ ...entry, headers: ['x-request-id', 'x-note'] }).success).toBe(true)
+    for (const h of ['authorization', 'cookie', 'x-api-key', 'host', 'content-length', 'range', 'if-range', 'x-http-method-override', 'x-original-url', 'x-forwarded-for', 'cf-connecting-ip', 'mcp-session-id', 'accept', 'X-Upper', 'bad header', '']) {
+      expect(BuiltConnectorSchema.safeParse({ ...entry, headers: [h] }).success, h).toBe(false)
+    }
+    expect(BuiltConnectorSchema.safeParse({ ...entry, headers: ['x-note', 'x-note'] }).success).toBe(false)
+    expect(BuiltConnectorSchema.safeParse({ ...entry, headers: Array.from({ length: 9 }, (_, i) => `x-h${i}`) }).success).toBe(false)
+    // The key's header is the hub's alone, even in a form the shared lists don't know.
+    expect(BuiltConnectorSchema.safeParse({ ...entry, key: { header: 'X-Service-Token', prefix: '' }, headers: ['x-service-token'] }).success).toBe(false)
+    expect(declaredHeaderRefused('x-note')).toBeNull()
+    // The round 1 additions: a proxy hop, a client address a server may trust, a method or host a server may be told.
+    for (const h of ['via', 'x-original-method', 'true-client-ip', 'x-client-ip', 'x-original-host']) {
+      expect(declaredHeaderRefused(h), h).toBe('reserved')
+      expect(BuiltConnectorSchema.safeParse({ ...entry, headers: [h] }).success, h).toBe(false)
+      expect(requestPlan({ ...C, headers: [h] }, read, URL_OK, { headers: { [h]: 'v' } }), h).toEqual({ ok: false, refusal: 'header' })
+      expect(requestPlan(C, read, URL_OK, { headers: { [h]: 'v' } }), h).toEqual({ ok: false, refusal: 'header' })
+    }
+    // Defence in depth: requestPlan refuses a declared override name even from an entry that skipped the schema.
+    expect(requestPlan({ ...C, headers: ['x-http-method-override', 'range'] }, read, URL_OK, { headers: { 'X-HTTP-Method-Override': 'POST' } })).toEqual({ ok: false, refusal: 'header' })
+    expect(requestPlan({ ...C, headers: ['x-api-key'] }, read, URL_OK, { headers: { 'X-Api-Key': 'v' } })).toEqual({ ok: false, refusal: 'header' })
   })
 
   it('no method or route override and no range header, in any mode and any case (round 1)', () => {
@@ -62,8 +98,8 @@ describe('requestPlan', () => {
   })
 
   it('header values are printable ASCII or tab only (round 1)', () => {
-    for (const v of ['caf\u00e9', 'a\u0001b', 'a\u007fb', '\u2028', 'a\u0000']) expect(requestPlan(C, read, URL_OK, { headers: { 'X-Note': v } })).toEqual({ ok: false, refusal: 'header' })
-    expect(requestPlan(C, read, URL_OK, { headers: { 'X-Note': 'a\tb ~' } }).ok).toBe(true)
+    for (const v of ['caf\u00e9', 'a\u0001b', 'a\u007fb', '\u2028', 'a\u0000']) expect(requestPlan(CH, read, URL_OK, { headers: { 'X-Note': v } })).toEqual({ ok: false, refusal: 'header' })
+    expect(requestPlan(CH, read, URL_OK, { headers: { 'X-Note': 'a\tb ~' } }).ok).toBe(true)
   })
 
   it('the request goes to the host as checked: a trailing dot is dropped from the URL (round 1)', () => {
@@ -89,7 +125,7 @@ describe('requestPlan', () => {
 
   prop.prop([fc.constantFrom('authorization', 'x-api-key', 'cookie', 'proxy-authorization', 'x-forwarded-host', 'host'), fc.array(fc.boolean(), { minLength: 20, maxLength: 20 })])('property: a credential or forwarding header is refused in any case', (h, caps) => {
     const mixed = [...h].map((ch, i) => (caps[i] ? ch.toUpperCase() : ch)).join('')
-    expect(connectorHeaderRefused(mixed, 'X-Api-Key')).toBe(true)
+    expect(connectorHeaderRefused(mixed, C)).toBe(true)
   })
 })
 
@@ -126,6 +162,26 @@ describe('the key in an echo', () => {
       expect(containsKey(e, keyForms(key, ''))).toBe(true)
     },
   )
+
+  it('the `\\/` form some servers write for every slash (M4-P2), as is, with the prefix, and not mistaken for a key-free answer', () => {
+    const key = 'k+y/with=chars/and/slashes'
+    const forms = keyForms(key, 'Bearer ')
+    const slashEscaped = (t: unknown) => JSON.stringify(t).replace(/\//g, '\\/')
+    // Not JSON the canonical view could unescape: the raw `\/` text is all there is, as in a line of NDJSON.
+    expect(containsKey(`${slashEscaped({ k: key })}\n{"next":1}`, forms)).toBe(true)
+    expect(containsKey(`x ${slashEscaped(`Bearer ${key}`)}`, forms)).toBe(true)
+    expect(slashEscaped({ k: key })).toContain('and\\/slashes')
+    expect(containsKey(`${slashEscaped({ k: 'another/value/entirely' })}\n{"next":1}`, forms)).toBe(false)
+  })
+
+  it('the `\\/` form of base64 too (round 1 of M4-P2): a base64 echo a server writes with each slash escaped', () => {
+    const key = 'k?>?>?>?>?>?>?>?>?>'
+    const forms = keyForms(key, '')
+    const e = b64(key).replace(/=+$/, '')
+    expect(e).toContain('/')
+    expect(containsKey(`${JSON.stringify({ k: e }).replace(/\//g, '\\/')}\n{"next":1}`, forms)).toBe(true)
+    expect(containsKey(`${JSON.stringify({ k: 'Zm9v/YmFy/YmF6' }).replace(/\//g, '\\/')}\n{"next":1}`, forms)).toBe(false)
+  })
 
   it('only a printable, space-free key of 1 to 4096 characters is used (round 1)', () => {
     for (const k of ['', 'a b', 'a\nb', 'caf\u00e9', 'x'.repeat(4097), null, 42]) expect(validKey(k)).toBe(false)
@@ -174,11 +230,20 @@ describe('the Dynamic Worker code', () => {
   })
 
   it('the id is the same for the same code and changes with it', async () => {
-    const a = await connectorWorkerId(c)
-    expect(a).toMatch(/^cn1-backoffice-[0-9a-f]{64}$/)
-    expect(await connectorWorkerId(c)).toBe(a)
-    expect(await connectorWorkerId({ ...c, source: `${c.source}\n` })).not.toBe(a)
-    expect(await connectorWorkerId({ ...c, id: 'other' })).not.toBe(a)
+    const a = await connectorWorkerId(c, 'mcp:orders', 1)
+    expect(a).toMatch(/^cn2-backoffice-[0-9a-f]{64}$/)
+    expect(await connectorWorkerId(c, 'mcp:orders', 1)).toBe(a)
+    expect(await connectorWorkerId({ ...c, source: `${c.source}\n` }, 'mcp:orders', 1)).not.toBe(a)
+    expect(await connectorWorkerId({ ...c, id: 'other' }, 'mcp:orders', 1)).not.toBe(a)
+  })
+
+  it('and with the connection and its generation (M4-P2): one warm isolate never serves two connections, nor a connection\'s two generations; no name is spelled in the id', async () => {
+    const base = await connectorWorkerId(c, 'mcp:orders', 1)
+    expect(await connectorWorkerId(c, 'mcp:other', 1)).not.toBe(base)
+    expect(await connectorWorkerId(c, 'mcp:orders', 2)).not.toBe(base)
+    // The separators can't be forged into another pair: ('mcp:a', 12) and ('mcp:a1', 2) differ, so do the neighbours.
+    expect(await connectorWorkerId(c, 'mcp:a', 12)).not.toBe(await connectorWorkerId(c, 'mcp:a1', 2))
+    expect(base).not.toContain('orders')
   })
 })
 

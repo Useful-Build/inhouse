@@ -44,6 +44,11 @@ const EXPECTED = {
   'deploy-registry-testing': [1, /module hub\/registry\/testing\/fake-registry\.ts/],
   'deploy-test-module': [1, /module hub\/scope\/scope\.test\.ts/],
   'deploy-upstreams': [1, /module test\/upstreams\/shopify\/recorded\.ts/],
+  // Stage 1 M4-P2: the connector kit's worked example is the test bundle's alone.
+  'deploy-connector-kit': [1, /module connector-kit\/example\/entry\.ts/],
+  // A real connector's own folder is allowed in a deployable bundle (README.md), and the fixture's domain is not.
+  'deploy-connector-kit-real': [0, /ok {4}module graph: clean/],
+  'deploy-connector-fixture-host': [1, /FAIL {2}connector fixture host: the deployable.*\n.*"mcp-fixtures\.example\.com" in/],
   // Stage 1 M4-C1 (N36): the official MCP client's stdio entry and cross-spawn never reach the hub; its workerd graph may.
   'deploy-sdk-stdio': [1, /FAIL {2}mcp sdk modules: the deployable.*\n.*the stdio entry: module .*stdio\.mjs\n.*cross-spawn: module/],
   'deploy-sdk-workerd': [0, /ok {4}mcp sdk modules: clean in the deployable hub bundle\.\nok {4}mcp sdk modules: clean in the test hub bundle\./],

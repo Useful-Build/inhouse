@@ -223,15 +223,20 @@ export type ListedTool = { tool: Tool; defHash: string; nameHash: string; reject
 /** A list read whole (drift.ts reads it from connectionCall's answer). */
 export type ListRead = { tools: Tool[]; excluded: Tool[]; ttlMs: number | null; era: 'modern' | 'legacy' }
 
-/** Every listed tool hashed and judged: the SDK's excluded ones are `rejected` (#659), as is any outside the bounds. */
-export async function readList(list: ListRead): Promise<ListedTool[]> {
+/**
+ * Every listed tool hashed and judged: the SDK's excluded ones are `rejected` (#659), as is any outside the bounds.
+ * `marked`: a built connector's list (N50): each tool's read or write mark, which rides as its read-only hint, is hashed too,
+ * so a mark that changes is a changed tool (`changed`, confirmed again) like a changed description.
+ */
+export async function readList(list: ListRead, marked = false): Promise<ListedTool[]> {
   const out: ListedTool[] = []
   for (const [tools, excluded] of [[list.tools, false], [list.excluded, true]] as const) {
     for (const t of tools) {
       const def = t as Tool & { outputSchema?: unknown }
       let defHash: string
       try {
-        defHash = await definitionHash({ name: def.name, title: def.title, description: def.description, inputSchema: def.inputSchema, outputSchema: def.outputSchema })
+        const mark = marked ? (def.annotations?.readOnlyHint === true ? 'read' : 'write') : undefined
+        defHash = await definitionHash({ name: def.name, title: def.title, description: def.description, inputSchema: def.inputSchema, outputSchema: def.outputSchema }, mark)
       } catch {
         // A definition JSON can't hold (it came from JSON, so this is defence only): rejected, with its name's hash.
         defHash = await sha256Hex(`unhashable:${String(def.name)}`)
@@ -517,6 +522,9 @@ export function confirmed(r: ConnectionRecord, req: ConfirmOp): { ok: true; reco
     // The reviewer saw another definition than the one held now.
     if (held.defHash !== t.defHash) return { ok: false, code: 'connect_stale', detail: 'hash' }
     if (held.hidden === 'gone' || held.hidden === 'rejected') return { ok: false, code: 'invalid_args', detail: `tool_${held.hidden}` }
+    // The floor (N50): a built connector's tool not marked `read` in code can't be confirmed `read` (the mark rides as the
+    // read-only hint). The confirmed mode is the authority; the mark only bounds it. A write mark may be confirmed `write` or `off`.
+    if (r.binding.transport === 'connector' && t.mode === 'read' && held.readOnlyHint !== true) return { ok: false, code: 'invalid_args', detail: 'mark' }
   }
   const tools = r.tools.map(t => {
     const a = asked.get(t.name)

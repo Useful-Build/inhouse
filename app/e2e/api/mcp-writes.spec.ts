@@ -9,7 +9,7 @@
 //  - the approved write didn't go out exactly once, with the arguments the card showed, and show as sent;
 //  - a trust flip during the hold didn't stop the send (the fixture received it), or the card didn't say it failed.
 // The first two tests use the open address; the third (M4-B) runs the same write on the helpdesk fixture, whose connection
-// holds an API key. It lives here because the ceiling row is global: a spec in another file turning it on and off at the
+// holds an API key; the fourth (M4-P2) on a built connector (the kit's example over the REST fixture). It lives here because the ceiling row is global: a spec in another file turning it on and off at the
 // same time would break this one (Playwright runs files in parallel, the tests of one file one at a time).
 import type { APIRequestContext } from '@playwright/test'
 import { expect, test } from '@playwright/test'
@@ -181,6 +181,64 @@ test('the same on a tool connected with an API key (M4-B): the key is given, `ti
     await until(request, actionId, 'sent')
     // Once, with the arguments the card showed: the server took it, so the key it was sent with was the one given.
     expect(await helpdeskWrites()).toEqual([{ endpoint: '/mcp', tool: 'ticket_reply', args }])
+  } finally {
+    await ceiling(request, false)
+    await remove(request, id)
+  }
+})
+
+const CONNECTOR_KEY = 'test-only-rest-key-5c9d'
+
+test('the same on a built connector (M4-P2): `order_note_add` is marked write in code and confirmed as a write; the member\'s write asks an admin with no request to the service, and the admin\'s answer sends it once', async ({ request }) => {
+  const slug = unique()
+  const id = `mcp:${slug}`
+  const text = `note ${slug}`
+  const made = await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
+    slug, name: 'Back office', about: 'Orders', adminMaySignIn: false,
+    binding: { transport: 'connector', connector: 'fixture-rest', settings: {} },
+  } })
+  expect(made.status, made.text).toBe(201)
+  try {
+    const given = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/credential`, { json: { kind: 'key', key: CONNECTOR_KEY } })
+    expect(given.status, given.text).toBe(204)
+    const snap = await call(request, inhouse, 'GET', `/api/tools/connections/${id}/tools`)
+    expect(snap.status, snap.text).toBe(200)
+    const note = (snap.json.tools as { name: string; defHash: string; readOnlyHint: boolean }[]).find(t => t.name === 'order_note_add')!
+    expect(note.readOnlyHint).toBe(false)
+    const confirmed = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
+      generation: snap.json.generation, ifRev: snap.json.rev, tools: [{ name: 'order_note_add', defHash: note.defHash, mode: 'write' }],
+    } })
+    expect(confirmed.status, confirmed.text).toBe(200)
+
+    // This test's own note, and the POSTs to notes (no other spec writes through the REST fixture).
+    const rest = async () => {
+      const s = await hook(request, { op: 'state' })
+      expect(s.status, s.text).toBe(200)
+      return (s.json.fixtures as { rest: { requests: { method: string; path: string }[]; notes: { order: string; text: string }[] } }).rest
+    }
+    const posts = async () => (await rest()).requests.filter(r => r.method === 'POST').length
+    await ceiling(request, true)
+    // Read before the member asks, so a request the ask itself sent would show as one more.
+    const postsBefore = await posts()
+    const args = { id: 'o-1042', text }
+    const r = await hook(request, { op: 'action', as: { memberId: danaId, chatId: danaChat }, operation: 'mcp.tool.call', tool: `${slug}_order_note_add`, args })
+    expect(r.status, r.text).toBe(200)
+    const asked = r.json.result as { outcome: string; action: Record<string, any> }
+    expect(asked).toMatchObject({ outcome: 'waiting', action: { operation: 'mcp.tool.call', verdict: 'exact', guardrail: 'unreviewed', approver_kind: 'admins', asked_by: danaId, account_id: id } })
+    expect(JSON.parse(asked.action.card_json)).toMatchObject({ title: `Use ${slug}_order_note_add in Back office`, lines: ['id: "o-1042"', `text: "${text}"`] })
+    const actionId = asked.action.id as string
+    const c = await card(request, actionId)
+    expect(c).toMatchObject({ state: 'waiting', approverKind: 'admins' })
+    expectError(await answer(request, dana, actionId, c.rev), 403, 'forbidden', 'not_owner')
+    // Asked, not sent: nothing reached the service while the card waits.
+    expect(await posts()).toBe(postsBefore)
+    expect((await rest()).notes.filter(n => n.text === text)).toEqual([])
+    const ok = await answer(request, admin, actionId, c.rev)
+    expect(ok.status, ok.text).toBe(200)
+    await until(request, actionId, 'sent')
+    // The control, once: one note and one more POST, with the key the connection holds (the service took it).
+    expect((await rest()).notes.filter(n => n.text === text)).toEqual([{ order: 'o-1042', text }])
+    expect(await posts()).toBe(postsBefore + 1)
   } finally {
     await ceiling(request, false)
     await remove(request, id)

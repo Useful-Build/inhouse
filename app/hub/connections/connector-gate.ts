@@ -11,12 +11,14 @@
 // - https, no user part, no fragment, the default port, a host the connector's own reviewed config lists (exact, lower
 //   case), and an address that passes the static address check (destinations.ts); the DNS half runs in connector.ts;
 // - during a `read` (and a connection check) only `GET` and `HEAD`; a `write` adds `POST`, `PUT`, `PATCH`, `DELETE`;
-// - no credential, cookie, proxy, forwarding, host or transport header from the connector, and not the key's header:
-//   the hub attaches the key itself, after these checks; no method or route override header (`X-HTTP-Method-Override`
-//   and kin, `X-Original-URL`, `X-Rewrite-URL`), so a `read`'s GET can't be turned into a write by a server that honours
-//   one; no `Range` or `If-Range`, so an echoed key can't be fetched in slices the echo check can't see. KNOWN LIMIT: a
-//   server that reads the method from the URL (`?_method=POST`) can't be stopped here; the read-only rule holds only
-//   against servers that don't;
+// - only the headers its own config allows (M4-P2): `accept` and `content-type`, plus the plain names the entry declares in
+//   `headers` (an allowlist per connector, never a denylist: a header nobody thought of, `X-Original-Method` say, is
+//   refused). A declared name can't be a credential, cookie, proxy, forwarding, host or transport header, a method or
+//   route override (`X-HTTP-Method-Override` and kin, `X-Original-URL`, `X-Rewrite-URL`: a `read`'s GET can't be turned
+//   into a write by a server that honours one), or `Range` or `If-Range` (an echoed key can't be fetched in slices the
+//   echo check can't see), and never the key's own header: the hub attaches the key itself, after these checks. KNOWN
+//   LIMIT: a server that reads the method from the URL (`?_method=POST`) can't be stopped here; the read-only rule holds
+//   only against servers that don't;
 // - header values are printable ASCII (and tab) only;
 // - a body only on a method that takes one, at most MAX_REQUEST_BODY_BYTES.
 // What comes back to the connector: the status, three plain headers and the body as text, refused whole when the key
@@ -33,8 +35,8 @@ import { addressVerdict } from '../../server/egress/ip'
 import { neverSentHeader } from './headers'
 import { hostOf, staticRefusal } from './destinations'
 
-/** Bumped whenever WRAPPER changes, so a loader id never names two different codes. */
-export const CONNECTOR_WRAPPER_VERSION = 1
+/** Bumped whenever WRAPPER or the loader id's make-up changes, so a loader id never names two different codes. */
+export const CONNECTOR_WRAPPER_VERSION = 2
 /** The hub's own compatibility date (wrangler.hub.jsonc), as code mode's (codemode/caps.ts). */
 export const CONNECTOR_COMPATIBILITY_DATE = '2026-11-11'
 
@@ -54,18 +56,21 @@ export const CONNECTOR_WORKER_LIMITS = { cpuMs: 1_000, subRequests: 25 } as cons
 
 /**
  * A connector compiled into the hub (N50): its code and the config the Inhouse team reviewed in its PR. `hosts`: the
- * only hosts its capability reaches (and so the only ones that get the key). `key`: where the key goes. `source`: one ES
- * module exporting `listTools()`, `callTool(name, args, out)` and `check(out)`; every outbound goes through `out.fetch`.
+ * only hosts its capability reaches (and so the only ones that get the key). `key`: where the key goes. `headers`: the
+ * request headers it may set besides `accept` and `content-type` (lower case, none by default). `source`: one ES module
+ * exporting `listTools()`, `callTool(name, args, out)` and `check(out)`; every outbound goes through `out.fetch`.
  */
-export type BuiltConnector = { id: string; hosts: readonly string[]; key: { header: string; prefix: string }; source: string }
+export type BuiltConnector = { id: string; hosts: readonly string[]; key: { header: string; prefix: string }; headers?: readonly string[]; source: string }
 
 const HOST = z.string().min(1).max(253).refine(h => h === h.toLowerCase() && addressVerdict(h) === null && staticRefusal(`https://${h}/`) === null && hostOf(new URL(`https://${h}/`)) === h, 'a public DNS name (not an address), lower case')
+const DECLARED_HEADER = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/).refine(h => declaredHeaderRefused(h) === null, 'a plain header: no credential, forwarding, transport or override name')
 export const BuiltConnectorSchema = z.strictObject({
   id: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/),
   hosts: z.array(HOST).min(1).max(10).refine(h => new Set(h).size === h.length, 'each host once'),
   key: ConnectionKeyPlaceSchema,
+  headers: z.array(DECLARED_HEADER).max(8).refine(h => new Set(h).size === h.length, 'each header once').optional(),
   source: z.string().min(1).max(512 * 1024),
-})
+}).refine(c => !(c.headers ?? []).includes(c.key.header.toLowerCase()), 'the key\'s header is the hub\'s alone')
 
 /** What one call's capability is bound to. `mode`: `read` for a read and a connection check, `write` for a write. */
 export type ConnectorGrant = { accountId: string; generation: number; tool: string | null; mode: 'read' | 'write' }
@@ -78,19 +83,31 @@ const READ_METHODS = ['GET', 'HEAD']
 const WRITE_METHODS = [...READ_METHODS, 'POST', 'PUT', 'PATCH', 'DELETE']
 export const methodAllowed = (mode: ConnectorGrant['mode'], method: string): boolean => (mode === 'read' ? READ_METHODS : WRITE_METHODS).includes(method)
 
-/** The connector may set these two transport headers; every other one, and every credential header, is the hub's. */
-const CONNECTOR_TRANSPORT_OK = ['accept', 'content-type']
+/** The connector may always set these two; every other header it sets is one its own entry declares. */
+const CONNECTOR_ALWAYS_OK = ['accept', 'content-type']
 const CREDENTIAL_HEADERS = ['authorization', 'proxy-authorization', 'cookie', 'set-cookie']
-/** Headers that change what a request does (its method or route) or slice its answer: refused in every mode. */
-export const OVERRIDE_HEADERS: readonly string[] = ['x-http-method-override', 'x-http-method', 'x-method-override', 'x-original-url', 'x-rewrite-url', 'range', 'if-range']
+/** Headers that change what a request does (its method or route) or slice its answer: never declarable, in any mode. */
+export const OVERRIDE_HEADERS: readonly string[] = [
+  'x-http-method-override', 'x-http-method', 'x-method-override', 'x-original-method', 'x-original-url', 'x-original-host', 'x-rewrite-url', 'range', 'if-range',
+  // Who or what a request claims to come through or from (a proxy hop, a client address a server may trust): never the connector's to say.
+  'via', 'true-client-ip', 'x-client-ip',
+]
 
-/** A header the connector may not set, given the key's own header. */
-export function connectorHeaderRefused(name: string, keyHeader: string): boolean {
+/** Why a name can never be declared in a connector's `headers` (null: it may be). Lower case in. */
+export function declaredHeaderRefused(n: string): string | null {
+  if (!/^[!#$%&'*+.^_`|~0-9a-z-]{1,64}$/.test(n)) return 'shape'
+  if (CREDENTIAL_HEADERS.includes(n) || OVERRIDE_HEADERS.includes(n) || neverSentHeader(n) || NEVER_SENT_HEADERS.includes(n) || TRANSPORT_HEADERS.includes(n)) return 'reserved'
+  if (n.startsWith('cf-') || n.startsWith('mcp-') || n.startsWith('sec-')) return 'reserved'
+  return null
+}
+
+/** A header the connector may not set: anything but `accept`, `content-type` and what its entry declares; never the key's own. */
+export function connectorHeaderRefused(name: string, c: Pick<BuiltConnector, 'key' | 'headers'>): boolean {
   const n = name.toLowerCase()
   if (!/^[!#$%&'*+.^_`|~0-9a-z-]{1,64}$/.test(n)) return true
-  if (n === keyHeader.toLowerCase() || CREDENTIAL_HEADERS.includes(n) || OVERRIDE_HEADERS.includes(n) || neverSentHeader(n) || NEVER_SENT_HEADERS.includes(n)) return true
-  if (n.startsWith('cf-') || n.startsWith('mcp-')) return true
-  return TRANSPORT_HEADERS.includes(n) && !CONNECTOR_TRANSPORT_OK.includes(n)
+  if (n === c.key.header.toLowerCase()) return true
+  if (CONNECTOR_ALWAYS_OK.includes(n)) return false
+  return !(c.headers ?? []).includes(n) || declaredHeaderRefused(n) !== null
 }
 
 export type RequestPlan = { url: string; host: string; method: string; headers: [string, string][]; body: string | null }
@@ -98,7 +115,7 @@ export type RequestPlan = { url: string; host: string; method: string; headers: 
 const plainObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype
 
 /** The static half of one capability request: a plan to send, or the refusal. The DNS half and the send are connector.ts's. */
-export function requestPlan(connector: Pick<BuiltConnector, 'hosts' | 'key'>, grant: Pick<ConnectorGrant, 'mode'>, rawUrl: unknown, rawInit: unknown): { ok: true; plan: RequestPlan } | { ok: false; refusal: EgressRefusal } {
+export function requestPlan(connector: Pick<BuiltConnector, 'hosts' | 'key' | 'headers'>, grant: Pick<ConnectorGrant, 'mode'>, rawUrl: unknown, rawInit: unknown): { ok: true; plan: RequestPlan } | { ok: false; refusal: EgressRefusal } {
   if (typeof rawUrl !== 'string' || rawUrl.length > 4096) return { ok: false, refusal: 'bad_init' }
   if (rawInit !== undefined && !plainObject(rawInit)) return { ok: false, refusal: 'bad_init' }
   const init = rawInit ?? {}
@@ -124,7 +141,7 @@ export function requestPlan(connector: Pick<BuiltConnector, 'hosts' | 'key'>, gr
   if (entries.length > CONNECTOR_LIMITS.maxHeaders) return { ok: false, refusal: 'header' }
   const headers: [string, string][] = []
   for (const [name, value] of entries) {
-    if (typeof value !== 'string' || !/^[\t\x20-\x7e]*$/.test(value) || value.length > 8192 || connectorHeaderRefused(name, connector.key.header)) return { ok: false, refusal: 'header' }
+    if (typeof value !== 'string' || !/^[\t\x20-\x7e]*$/.test(value) || value.length > 8192 || connectorHeaderRefused(name, connector)) return { ok: false, refusal: 'header' }
     headers.push([name.toLowerCase(), value])
   }
   const body = init.body ?? null
@@ -169,8 +186,13 @@ function base64Slices(s: string): string[] {
 }
 
 /**
- * The forms a key could take in an echo, for the key and for `prefix + key`: as is; JSON-escaped; percent-encoded (hex
- * in any case); base64 and base64url at every alignment, padded or not.
+ * The forms a key could take in an echo, for the key and for `prefix + key`: as is; JSON-escaped (also with `\/` for each
+ * slash); percent-encoded (hex in any case); base64 and base64url at every alignment, padded or not.
+ *
+ * KNOWN LIMIT (an echo in a form not listed here goes through): a body of NDJSON or server-sent events is searched as a
+ * whole, so a `\uXXXX` escape inside one line is not undone; JSON inside a JSON string (nested, so double-escaped); hex;
+ * UTF-16; HTML entities; a key split across two answers. The hub's other guards hold regardless: the key never enters
+ * the connector, its answer is checked in canonical JSON, and a key shorter than MIN_CONNECTOR_KEY isn't taken.
  */
 export function keyForms(key: string, prefix: string): KeyForm[] {
   const forms = new Map<string, KeyForm>()
@@ -179,10 +201,14 @@ export function keyForms(key: string, prefix: string): KeyForm[] {
   }
   for (const s of [key, prefix + key]) {
     add(s, false)
-    add(JSON.stringify(s).slice(1, -1), false)
+    const escaped = JSON.stringify(s).slice(1, -1)
+    add(escaped, false)
+    // `\/`: the JSON some servers write (PHP, Ruby's older encoders) for every slash, which a plain JSON.stringify never yields.
+    add(escaped.replace(/\//g, '\\/'), false)
     add(encodeURIComponent(s), true)
     for (const b of base64Slices(s)) {
       add(b, false)
+      add(b.replace(/\//g, '\\/'), false)
       add(b.replace(/\+/g, '-').replace(/\//g, '_'), false)
     }
   }
@@ -249,11 +275,16 @@ async function sha256Hex(text: string): Promise<string> {
   return [...digest].map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
-/** The loader id: the connector's id and a hash of the wrapper version and its source. Never per call. */
-export const connectorWorkerId = async (c: Pick<BuiltConnector, 'id' | 'source'>): Promise<string> =>
-  `cn1-${c.id}-${await sha256Hex(`${CONNECTOR_WRAPPER_VERSION}\n${c.id}\n${c.source}`)}`
+/**
+ * The loader id: the connector's id and a hash of the wrapper version, its source, the connection and its generation
+ * (M4-P2, #778's review). One warm isolate serves one id, so a connection's calls never share an isolate (and its module
+ * state) with another connection's, or with the same connection's earlier generation. Never per call: a call's own values
+ * cross as arguments. The account and generation are hashed, not spelled, so no id carries a connection's name.
+ */
+export const connectorWorkerId = async (c: Pick<BuiltConnector, 'id' | 'source'>, accountId: string, generation: number): Promise<string> =>
+  `cn2-${c.id}-${await sha256Hex(`${CONNECTOR_WRAPPER_VERSION}\n${c.id}\n${accountId}\n${generation}\n${c.source}`)}`
 
-/** Exactly the same code for the same connector: no network, nothing in env, no per-call value. */
+/** Exactly the same code for the same connector, whichever connection loads it: no network, nothing in env, no per-call value. */
 export const connectorWorkerCode = (c: Pick<BuiltConnector, 'source'>): WorkerLoaderWorkerCode => ({
   compatibilityDate: CONNECTOR_COMPATIBILITY_DATE,
   mainModule: 'main.js',

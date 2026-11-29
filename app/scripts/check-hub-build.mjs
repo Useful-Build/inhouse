@@ -186,17 +186,24 @@ const textOf = f => {
   if (!texts.has(f)) texts.set(f, read(f))
   return texts.get(f)
 }
+/** The test fixtures' own domain (test/upstreams/mcp/wire.ts FIXTURE_DOMAIN): in no deployable bundle. */
+const FIXTURE_HOST_CANARY = 'mcp-fixtures.example.com'
 const canary = value => ({ files }) => files.filter(f => textOf(f).includes(value)).map(f => `"${value}" in ${relative(root, f)}`)
 
 /**
  * 2. Forbidden modules in the metafile's inputs: an input counts when it resolves, from app/ or app/hub/, into a
- * `testing/` folder anywhere under app/hub/, under app/test/upstreams/, or to a test module (a node_modules/
- * path is a dependency's own business: a package's testing/ folder isn't ours).
+ * `testing/` folder anywhere under app/hub/, under app/test/upstreams/, under the connector kit's own non-connector folders
+ * (Stage 1 M4-P2: app/connector-kit/example/, template/, tests/ and scripts/: the worked example is the test build's alone),
+ * or to a test module (a node_modules/ path is a dependency's own business: a package's testing/ folder isn't ours). A real
+ * connector lives in its own folder, app/connector-kit/<name>/ (README.md), and its entry in BUILT_CONNECTORS is what a
+ * deployable bundle carries: that is allowed, and each such entry is its own Lane 4 PR.
  */
 const UPSTREAMS = join(root, 'test/upstreams')
+const CONNECTOR_KIT_TEST_ONLY = ['example', 'template', 'tests', 'scripts'].map(d => join(root, 'connector-kit', d))
 const TEST_MODULE = /\.test\.[cm]?[jt]sx?$/
 const forbidden = p =>
   under(p, UPSTREAMS) ||
+  CONNECTOR_KIT_TEST_ONLY.some(d => under(p, d)) ||
   (!p.split(sep).includes('node_modules') &&
     ((under(p, hubDir) && relative(hubDir, p).split(sep).includes('testing')) || TEST_MODULE.test(p)))
 /**
@@ -288,6 +295,8 @@ function main() {
     ['shopify write upstream canary', canary(SHOPIFY_WRITE_CANARY)],
     ['mcp upstream canary', canary(MCP_CANARY)],
     ['mcp fixtures canary', canary(MCP_FIXTURES_CANARY)],
+    // Stage 1 M4-P2: the fixture domain the kit's example names as its one host. A real connector's host is never this one.
+    ['connector fixture host', canary(FIXTURE_HOST_CANARY)],
     ['test-fakes canary', canary(FAKES_CANARY)],
     ['test-fakes globals', fakesGlobals],
     ['eval write gateway', canary(EVAL_WRITE_GATEWAY)],

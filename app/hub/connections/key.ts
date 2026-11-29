@@ -22,9 +22,9 @@
 // - A built connector's key (N50) is the same envelope. The connector's own code never holds it: the capability attaches it
 //   at its host list's place (connector-gate.ts), and the check is the connector's `check()` with the candidate key: it
 //   answers `{ ok: true }` for a key that works and `{ ok: false }` for one the service refuses; a throw proves nothing
-//   (M4-P2's kit follows this). A revoked key is found by a new key's check; a call can't tell one (the connector decides
-//   what an answer means), so a built connector's key is never turned `needs_key` by a call, and route 167 still answers
-//   `not_built` for one (M4-P2).
+//   (M4-P2's kit follows this). A call can't tell a revoked key (the connector decides what an answer means), so a built
+//   connector's key is never turned `needs_key` by a call. Route 167 (connector-check.ts) runs the same `check()` with the
+//   key held: a connector's own `{ ok: false }` ends the key as an address's 401 does ("Needs a new key"); a throw proves nothing.
 // - The Admin's right (N40, M4-X's screens): an Admin may give a key only while `adminMaySignIn` is on and the connection
 //   waits for one (`waiting_key` or `needs_key`); the Inhouse team may replace a key in any state. The hub decides this in
 //   the connection's own object, the same turn it saves, whatever the product checked.
@@ -199,16 +199,7 @@ async function setKey(ctx: ObjectOpContext, r0: ConnectionRecord, kind: Connecti
   let checked: HubResult<{ listed: number }>
   if (b.transport === 'connector') {
     // A built connector (N50): its own `check()` makes one harmless authenticated request with the candidate key.
-    if (!validKey(key) || key.length < MIN_CONNECTOR_KEY) return refuse('credential_rejected')
-    if (ctx.connectorCheck === undefined) return err('not_built', 'connector')
-    const res = await ctx.connectorCheck(key, () => (still() ? null : 'definition_changed'))
-    if (res === null) return err('not_built', 'connector')
-    if (!res.ok) return connectorRefusal(res.error.code)
-    // The kit's contract (M4-P2): `check()` answers `{ ok: true }` for a key that works and `{ ok: false }` for one the service
-    // refuses; a throw is a failure to prove either (`unreachable`). Anything else is not proof of a key.
-    const verdict = res.value.kind === 'check' ? res.value.result : null
-    if (typeof verdict !== 'object' || verdict === null || (verdict as { ok?: unknown }).ok !== true) return refuse('credential_rejected')
-    checked = ok({ listed: 0 })
+    checked = await checkConnectorKey(ctx, key, () => (still() ? null : 'definition_changed'))
   } else {
     const d = b.destinations
     const place = placeOf(b.key)
@@ -242,8 +233,29 @@ async function setKey(ctx: ObjectOpContext, r0: ConnectionRecord, kind: Connecti
   return ok({ state: saved.state })
 }
 
+/**
+ * A built connector's own `check()` with a key (N50): saving a key (above) and route 167 (connector-check.ts) share it. The
+ * kit's contract: `check()` answers `{ ok: true }` for a key that works and `{ ok: false }` for one the service refuses; a
+ * throw is a failure to prove either (`unreachable`). Anything else is not proof of a key. The key is under the connector's
+ * floor length or isn't a plain key: refused before the connector is asked.
+ */
+export async function checkConnectorKey(ctx: Pick<ObjectOpContext, 'connectorCheck'>, key: string, lastCheck: () => HubErrorCode | null, onServiceRefused?: () => void): Promise<HubResult<{ listed: number }>> {
+  if (!validKey(key) || key.length < MIN_CONNECTOR_KEY) return refuse('credential_rejected')
+  if (ctx.connectorCheck === undefined) return err('not_built', 'connector')
+  const res = await ctx.connectorCheck(key, lastCheck)
+  if (res === null) return err('not_built', 'connector')
+  if (!res.ok) return connectorRefusal(res.error.code)
+  const verdict = res.value.kind === 'check' ? res.value.result : null
+  if (typeof verdict !== 'object' || verdict === null || (verdict as { ok?: unknown }).ok !== true) {
+    // `onServiceRefused`: only the connector's own `{ ok: false }`, its word that the service refused this key.
+    if (typeof verdict === 'object' && verdict !== null && (verdict as { ok?: unknown }).ok === false) onServiceRefused?.()
+    return refuse('credential_rejected')
+  }
+  return ok({ listed: 0 })
+}
+
 /** A built connector's refused `check()` as a listed reason, by the hub's code alone (nothing a connector or a server said). */
-function connectorRefusal(code: HubErrorCode): Saved {
+function connectorRefusal(code: HubErrorCode): HubResult<never> {
   switch (code) {
     case 'definition_changed':
     case 'paused':

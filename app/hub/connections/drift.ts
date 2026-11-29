@@ -8,6 +8,7 @@
 // - a write's pinned hash (N46 `expect.defHash`) is the tool's hash now;
 // - a script's read (`trustedOnly`, M4-K1) is to a connection that is trusted now (N47, N49: an untrusted one isn't in
 //   a script's `tools`, so it answers as unknown there);
+// - on a built connector, a read is of a tool its code marks `read` (the mark is the floor, N50; it is hashed too);
 // - the stored list is fresh, or is the list this call started on or a newer one, with no failure since (`refreshed`,
 //   within 30 s of that list's freshness: snapshot.ts `callFresh`, #788). A stale list blocks every other call
 //   (`upstream_unavailable`).
@@ -41,6 +42,9 @@ export function driftBeforeCall(ctx: BeforeCallContext): HubErrorCode | null {
   if (!t || t.mode !== req.kind) return 'unknown_tool'
   if (t.hidden !== null || t.confirmedHash === null || t.confirmedHash !== t.defHash || t.confirmedGen !== r.generation) return 'definition_changed'
   if (req.kind === 'write' && req.expect.defHash !== t.defHash) return 'definition_changed'
+  // A built connector's mark is the floor (N50, snapshot.ts `confirmed` holds it at the confirm): a read of a tool its code
+  // doesn't mark `read` never runs, whatever the stored mode says.
+  if (req.kind === 'read' && r.binding.transport === 'connector' && t.readOnlyHint !== true) return 'write_refused'
   if (!freshForCall(r, req.refreshed, ctx.nowMs)) return 'upstream_unavailable'
   return null
 }
@@ -55,7 +59,7 @@ export async function driftAfterCall(ctx: AfterCallContext): Promise<CallResult>
       // Hashing is async; the commit isn't, so every tool is hashed and judged first.
       let listed: Awaited<ReturnType<typeof readList>>
       try {
-        listed = await readList(list)
+        listed = await readList(list, ctx.record.binding.transport === 'connector')
       } catch {
         // Defence only (readList judges what it can't read as rejected): a list that can't be read is a failed one, and
         // answers so (#791), never as a list a caller could take for stored.

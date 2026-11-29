@@ -314,7 +314,7 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
   return host.hooks.afterCall({ record: r0, request: req, fence, result, nowMs: host.now(), commit: change => host.commit(fence, change) })
 }
 
-/** A connector's tool as the SDK's list gives one: the mark (N50) rides as the read-only hint (hash and floor: M4-P2). */
+/** A connector's tool as the SDK's list gives one: the mark (N50) rides as the read-only hint (snapshot.ts hashes it and holds the floor). */
 function mcpToolOf(t: ConnectorTool): Tool {
   return { name: t.name, description: t.description, inputSchema: t.inputSchema as Tool['inputSchema'], annotations: { readOnlyHint: t.mark === 'read' } }
 }
