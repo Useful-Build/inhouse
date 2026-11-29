@@ -11,7 +11,7 @@ import { decideCore, memberHolder } from '../permissions/decide.ts'
 import { alwaysAllowStmts } from '../permissions/grants.ts'
 import { NUDGE_AFTER } from '../permissions/policy.ts'
 import { resolve } from '../permissions/resolve.ts'
-import type { DecideCtx, Resolved, Verdict } from '../permissions/types.ts'
+import type { DecideCtx, Proposed, Resolved, Verdict } from '../permissions/types.ts'
 import { reserveUseSql, useDay as dayOfUse } from '../permissions/uses.ts'
 import { itemsPage } from './batch/rows.ts'
 import { ADMINS_APPROVER, cardsOf, kindOf } from './card.ts'
@@ -54,6 +54,25 @@ export interface OutboxDeps {
    */
   mcpWritesOn?: boolean
 }
+
+/**
+ * Stage 1 M4-K3 (N48): the action key of a script's `n`th proposal (1-based, at most SCRIPT_PROPOSAL_KEYS): the admitted
+ * code_run call's `tool_use_id`, `#`, `n`. The outbox's `(chat_id, tool_use_id)` index then makes each proposal's
+ * request, made again after a crash or by a replay, return its own row or item. (notification_send keys its channels
+ * `<tool_use_id>#<channel id>` on its own call's id; a channel id is never a bare number, and the ids differ anyway.)
+ */
+export const SCRIPT_PROPOSAL_KEYS = 50
+export function proposalKey(toolUseId: string, n: number): string {
+  if (toolUseId.includes('#') || !Number.isInteger(n) || n < 1 || n > SCRIPT_PROPOSAL_KEYS) throw new Error(`outbox: no proposal key ${n} for a call`)
+  return `${toolUseId}#${n}`
+}
+/**
+ * Stage 1 M4-K3 (N48): how one script's proposals go in. A kind (operation, account, scope) of two or more proposals
+ * whose records add up past the operation's bulk threshold, when it collects, is collected (`request`'s `collect`): one
+ * item a proposal. The rest go one by one (a lone proposal over the threshold is M3's own exact batch, a line a record). Decided from the operation's facts only (its entry and the ceiling), never from a tool's text or the
+ * script's return. A proposal that doesn't resolve is left to its own request (which refuses it).
+ */
+export interface ScriptPlan { collect: boolean[]; records: number }
 
 const refusedRequest = (reason: OutboxRefuseReason): OutboxRequestResult => ({ outcome: 'refused', reason, text: REFUSAL_TEXT[reason] })
 const refusal = (code: OutboxRefusal['refused']['code'], reason?: OutboxRefusal['refused']['reason']): OutboxRefusal =>
@@ -155,6 +174,8 @@ async function cardFactsFor(facts: OutboxFacts, entry: OperationEntry, r: Resolv
 export function openOutbox(d: OutboxDeps): OutboxPort & {
   get(viewer: Viewer, id: string): Promise<OutboxActionRow | null>
   list(viewer: Viewer, filter: ActionFilter): Promise<OutboxActionRow[]>
+  /** Stage 1 M4-K3 (N48): which of one script's proposals collect, and the records they add up to (`ScriptPlan`). */
+  planScript(proposed: readonly Proposed[]): Promise<ScriptPlan>
 } {
   const { db } = d
   const hook = d.hook ?? (s => s)
@@ -245,7 +266,34 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
   }
 
   return {
-    async request(ctx, proposed, { mode }) {
+    async planScript(proposed) {
+      const facts = d.facts
+      if (!facts) throw new Error('outbox: planScript needs the facts reader')
+      const rf = await facts.resolveFacts(d.now())
+      const kinds = new Map<string, { records: number; at: number[]; collects: boolean; operation: string }>()
+      let records = 0
+      for (const [i, p] of proposed.entries()) {
+        const r = await resolve(rf, p)
+        if ('refuse' in r) continue
+        records += r.records
+        const entry = operationEntry(r.operation)
+        const key = JSON.stringify([r.operation, r.accountId, r.scopeKey])
+        const k = kinds.get(key) ?? { records: 0, at: [], collects: entry?.coalesces === true, operation: r.operation }
+        k.records += r.records
+        k.at.push(i)
+        kinds.set(key, k)
+      }
+      const collect = proposed.map(() => false)
+      for (const k of kinds.values()) {
+        // One proposal alone is one call: M3's own rules (over the threshold, its own exact batch, a line per record).
+        if (!k.collects || k.at.length < 2) continue
+        const ceiling = await first<{ bulk_threshold: number }>(db, stmt('SELECT bulk_threshold FROM permission_ceiling WHERE operation = ?', k.operation))
+        if (ceiling && k.records > ceiling.bulk_threshold) for (const i of k.at) collect[i] = true
+      }
+      return { collect, records }
+    },
+
+    async request(ctx, proposed, { mode, collect: collectAll }) {
       const facts = d.facts
       if (!facts) throw new Error('outbox: request needs the facts reader')
       // Stage 1 M4-W2 (N46): no write to a connection is asked for while MCP writes are off in this build, whatever the
@@ -323,6 +371,10 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         if (await overBatchMax(db, r.operation, r.records)) return refusedRequest('batch_full')
         return null
       }
+
+      // Stage 1 M4-K3 (N48): a script's proposal whose kind adds up past the bulk threshold joins the kind's collecting
+      // batch (one item a proposal), whatever the verdict, when the kind collects; never an admins card.
+      if (collectAll === true && entry.coalesces && !(v.verdict === 'exact' && v.approver === 'admins')) return collectAs('bulk')
 
       if (v.verdict === 'run' && splits) {
         const made = await oneCallBatch(bd, call, { kind: 'run', grantId: v.grantId, tz: await brandTimeZone(db) })

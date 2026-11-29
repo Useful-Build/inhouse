@@ -11,7 +11,7 @@ import type { Trace } from '../../../shared/contract/trace.ts'
 import type { Job } from '../../../shared/contract/jobs.ts'
 import { asksDeps, composePorts, jobDeps, p6Hooks, wireP6 } from './compose.ts'
 import { Asks, actionsOn, createAskTables } from './asks.ts'
-import { createInvocationTables, recordInvocation } from './invocations.ts'
+import { createInvocationTables, keepScriptRun, readScriptRun, recordInvocation, type StoredScriptRun } from './invocations.ts'
 import { hubAccountFacts } from './hub-accounts.ts'
 import { hubWriteTools, type ConnectionWriteTools } from './write-tools.ts'
 import { syncToolConnections } from './connections-sync.ts'
@@ -234,6 +234,14 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   }
   async admitAction(turnId: string, tool: string, inputSha256: string): Promise<AdmitActionAnswer> {
     return this.asks().admit(turnId, tool, inputSha256)
+  }
+  /** Stage 1 M4-K3 (N48): an admitted code_run call's stored set, or null (invocations.ts). */
+  async scriptRun(turnId: string, toolUseId: string): Promise<StoredScriptRun | null> {
+    return readScriptRun(this.ctx.storage.sql, turnId, toolUseId)
+  }
+  /** Stage 1 M4-K3 (N48): keeps an admitted code_run call's set once; answers the set that stands (invocations.ts). */
+  async keepScriptRun(turnId: string, toolUseId: string, run: StoredScriptRun): Promise<StoredScriptRun | null> {
+    return keepScriptRun(this.ctx.storage.sql, turnId, toolUseId, run, Date.now())
   }
   async askNoted(turnId: string, actionId: string): Promise<void> {
     this.asks().noted(turnId, actionId)

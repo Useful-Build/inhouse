@@ -43,10 +43,11 @@ export function withTestShop(hub: ReadGatewayLike, db: ShopDb, env: { INHOUSE_TE
   return {
     // Stage 1 M4-T: the per-call check's one name (`options.name`) goes through as asked.
     listTools: (scope, options) => hub.listTools(scope, options),
-    async callTool(scope, name, args) {
+    // Stage 1 M4-K3: the route's own options (`propose`) go through, with the test shop added when one is set.
+    async callTool(scope, name, args, asked?: CallToolOptions) {
       const host = await readTestShop(db)
-      if (host === null) return hub.callTool(scope, name, args)
-      const options: CallToolOptions = { testShopHost: host }
+      if (host === null) return asked === undefined ? hub.callTool(scope, name, args) : hub.callTool(scope, name, args, asked)
+      const options: CallToolOptions = { ...asked, testShopHost: host }
       console.log({ event: 'test_control', control: 'test_shop', canary: TEST_SHOP_CANARY })
       return hub.callTool(scope, name, args, options)
     },

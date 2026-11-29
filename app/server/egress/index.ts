@@ -229,7 +229,8 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     // The hub's ReadGateway (P4 H1, OC 4: the only hub entrypoint the product Worker binds). In the test and eval builds
     // only, each read carries the test shop override the eval harness set (`@test-shop`; the off module returns the hub as is).
     // Stage 1 M4-T (N49): with the leak guard's reads over the same taint store the capture writes (taint.ts).
-    hub: hubRouteDeps(withTestShop(env.HUB as unknown as ReadGatewayLike, env.DB, env), entry => console.log(entry), taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now())),
+    // Stage 1 M4-K3 (N48): with the proposals leg's deps, the actions route's own and BrandAgent's stored sets.
+    hub: { ...hubRouteDeps(withTestShop(env.HUB as unknown as ReadGatewayLike, env.DB, env), entry => console.log(entry), taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now())), scripts: { ...actions, rpc } },
     actions,
     waitUntil: p => ctx.waitUntil(p),
     setInterval: (fn, ms) => setInterval(fn, ms),

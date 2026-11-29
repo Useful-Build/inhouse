@@ -11,6 +11,12 @@
 // request body are never trusted. The same call made again (the same tool and input, with every matching invocation
 // already used) is answered with the last one's `tool_use_id`: the outbox then returns that call's action as it is,
 // and nothing new is asked or sent.
+//
+// Stage 1 M4-K3 (N48): `code_run` on the `apps` server is kept too, so a script BrandAgent admitted may propose writes.
+// One admitted call has one stored set (`script_runs`): what the hub answered (`data`) and the proposals, written once
+// (the first write wins) and read back by any replay of the same call, which never runs the script again. A row is kept
+// only for an admitted (used) code_run invocation of its turn, and goes with the invocations after INVOCATION_KEEP_MS
+// (`pruneInvocations`): it may hold data a script read, so it follows exactly what tool_invocations does.
 import type { AuditEntry } from '../../../shared/protocol/index.ts'
 
 /** The `actions` MCP server's tools as the SDK names them (`mcp__actions__<tool>`; runner/src/session/mcp-servers.ts). */
@@ -21,9 +27,12 @@ export const APPROVAL_REQUEST_TOOL = 'mcp__inhouse__approval_request'
 /** `notification_send` on the `inhouse` server: since M2-N its post to a listed Slack channel goes through the outbox. */
 export const NOTIFICATION_SEND_TOOL = 'mcp__inhouse__notification_send'
 
+/** Stage 1 M4-K3 (N48): `code_run` on the `apps` server, as the SDK names it: an admitted script may propose writes. */
+export const CODE_RUN_TOOL = 'mcp__apps__code_run'
+
 /** Whether a tool call can propose a write, so its invocation is kept for admission. */
 export const proposesWrite = (toolName: string): boolean =>
-  toolName.startsWith(ACTIONS_TOOL_PREFIX) || toolName === APPROVAL_REQUEST_TOOL || toolName === NOTIFICATION_SEND_TOOL
+  toolName.startsWith(ACTIONS_TOOL_PREFIX) || toolName === APPROVAL_REQUEST_TOOL || toolName === NOTIFICATION_SEND_TOOL || toolName === CODE_RUN_TOOL
 
 /** Invocations are kept a day: no turn lives that long (a job's turns are each shorter than its 8-hour cap). */
 export const INVOCATION_KEEP_MS = 24 * 60 * 60_000
@@ -33,6 +42,33 @@ export function createInvocationTables(sql: SqlStorage): void {
   sql.exec(`CREATE TABLE IF NOT EXISTS tool_invocations (turn_id TEXT NOT NULL, tool_use_id TEXT NOT NULL, tool_name TEXT NOT NULL,
     agent_id TEXT, input_sha256 TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0, at_ms INTEGER NOT NULL, PRIMARY KEY (turn_id, tool_use_id))`)
   sql.exec('CREATE INDEX IF NOT EXISTS tool_invocations_match ON tool_invocations(turn_id, tool_name, input_sha256)')
+  // Stage 1 M4-K3 (N48): one admitted code_run call's stored set. No person key; pruned with the invocations.
+  sql.exec(`CREATE TABLE IF NOT EXISTS script_runs (turn_id TEXT NOT NULL, tool_use_id TEXT NOT NULL, data_json TEXT NOT NULL,
+    proposals_json TEXT NOT NULL, at_ms INTEGER NOT NULL, PRIMARY KEY (turn_id, tool_use_id))`)
+}
+
+/** Stage 1 M4-K3 (N48): one admitted script's stored set, as written once. `proposals` as the hub answered them. */
+export type StoredScriptRun = { data: unknown; proposals: { tool: string; args: unknown }[] }
+
+/** The stored set of an admitted code_run call, or null when none was written. */
+export function readScriptRun(sql: SqlStorage, turnId: string, toolUseId: string): StoredScriptRun | null {
+  const row = sql.exec<{ data_json: string; proposals_json: string }>('SELECT data_json, proposals_json FROM script_runs WHERE turn_id = ? AND tool_use_id = ?', turnId, toolUseId).toArray()[0]
+  return row ? { data: JSON.parse(row.data_json) as unknown, proposals: JSON.parse(row.proposals_json) as StoredScriptRun['proposals'] } : null
+}
+
+/**
+ * Keeps an admitted code_run call's set once and answers the set that stands (this one, or an earlier write's: the first
+ * write wins). Null when the call isn't an admitted (used) code_run invocation of the turn by the main agent: nothing is
+ * kept for a call admission never let propose.
+ */
+export function keepScriptRun(sql: SqlStorage, turnId: string, toolUseId: string, run: StoredScriptRun, nowMs: number): StoredScriptRun | null {
+  sql.exec(
+    `INSERT INTO script_runs (turn_id, tool_use_id, data_json, proposals_json, at_ms)
+     SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM tool_invocations WHERE turn_id = ? AND tool_use_id = ? AND tool_name = ? AND agent_id IS NULL AND used = 1)
+     ON CONFLICT (turn_id, tool_use_id) DO NOTHING`,
+    turnId, toolUseId, JSON.stringify(run.data ?? null), JSON.stringify(run.proposals), nowMs, turnId, toolUseId, CODE_RUN_TOOL,
+  )
+  return readScriptRun(sql, turnId, toolUseId)
 }
 
 /**
@@ -96,7 +132,8 @@ export function admitAction(
 export const turnProposed = (sql: SqlStorage, turnId: string): boolean =>
   sql.exec('SELECT 1 FROM tool_invocations WHERE turn_id = ? AND used = 1 LIMIT 1', turnId).toArray().length > 0
 
-/** Drops invocations older than `INVOCATION_KEEP_MS`. */
+/** Drops invocations older than `INVOCATION_KEEP_MS`, and (Stage 1 M4-K3) the scripts' stored sets with them. */
 export const pruneInvocations = (sql: SqlStorage, nowMs: number): void => {
   sql.exec('DELETE FROM tool_invocations WHERE at_ms < ?', nowMs - INVOCATION_KEEP_MS)
+  sql.exec('DELETE FROM script_runs WHERE at_ms < ?', nowMs - INVOCATION_KEEP_MS)
 }

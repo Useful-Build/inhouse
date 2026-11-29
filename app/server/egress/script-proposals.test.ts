@@ -1,0 +1,275 @@
+// Stage 1 M4-K3 (N48): writes a code_run script proposed, through the egress's `/hub/` handler (handleHub), its proposals
+// leg (script-proposals.ts), the outbox's `request` and the real D1, with a fake hub (its `callTool` answers what a
+// script would have proposed) and a fake BrandAgent (admission and the stored sets). Ways it can fail, written first
+// (N53's K3 plants among them):
+//  1. 40 tags (40 proposals of one order, or one proposal of 40 orders) make anything but one batch card of 40 lines, or
+//     any write runs;
+//  2. a proposal under a covering grant doesn't enter the outbox with its hold;
+//  3. a crash between two inserts, then a replay, ends with another set (a proposal lost or doubled), or a replay asks
+//     the hub again or adds what the hub would answer now;
+//  4. something the script returned is read as a proposal;
+//  5. a call admission refused (a helper, a paused brand), a run with no write on, or a hub answer with no proposals (a
+//     timeout) proposes anything; a revoked grant lets a proposal run;
+//  6. a proposal reaches an untrusted connection, an unknown tool or `mcp.tool.call` by its key; more than 500 records
+//     go in; a kind that never collects makes a sixth card.
+import { env } from 'cloudflare:workers'
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { CallerScope, CallToolOptions } from '../../hub/index/contract.ts'
+import { FakeBrandAgentRpc } from '../do/brand-agent/testing/fake-brand-agent-rpc.ts'
+import { CODE_RUN_TOOL, type Admitted } from '../do/brand-agent/invocations.ts'
+import type { RunGrant } from '../do/brand-agent/tokens.ts'
+import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
+import { POLICY_REV } from '../permissions/policy.ts'
+import { ceiling, insertGrant } from '../permissions/test-support.ts'
+import { ASKER, HUB_FACTS, SHOP_GEN, fresh, world } from '../outbox/test-support.ts'
+import { timing } from '../outbox/timing.ts'
+import { handleHub, type ReadGatewayLike } from './hub.ts'
+import { SCRIPT_WORDS, type ProposalOutcome, type ScriptRouteDeps } from './script-proposals.ts'
+import { auditInputSha256 } from '../../shared/protocol/index.ts'
+
+const db = env.DB
+const T0 = 1_800_000_000_000
+const CHAT = 'c_k3_chat'
+const CODE = { code: 'for (const id of ids) await tools.shopify.order_tag_add({ orderIds: [id], tags: ["vip"] })' }
+const order = (n: number) => `gid://shopify/Order/${1000 + n}`
+const tagOne = (n: number) => ({ tool: 'shopify_order_tag_add', args: { orderIds: [order(n)], tags: ['vip'] } })
+const NOTES = (trusted: boolean): ConnectionWriteTools => ({
+  accountId: 'mcp:notes', label: 'Notes desk', generation: 7, policyRev: 3, paused: false, live: true, trusted,
+  writeTools: [{ name: 'notes_write', hubName: 'notes_notes_write', defHash: 'b'.repeat(64), description: 'Add a note.', inputSchema: { type: 'object' } }],
+})
+
+type Answer = { data: unknown; proposals?: { tool: string; args: unknown }[] }
+
+/** A hub whose code_run answers `answer` (each call takes the next one); every call and its options kept. */
+function fakeHub(answers: Answer[]) {
+  const calls: { name: string; options: CallToolOptions | undefined }[] = []
+  const hub: ReadGatewayLike = {
+    listTools: async () => ({ ok: true, value: [{ name: 'code_run', connector: 'shopify', description: 'Run a script.', inputSchema: { type: 'object' }, trust: 'own' }] }),
+    callTool: async (_scope: CallerScope, name: string, _args: unknown, options?: CallToolOptions) => {
+      calls.push({ name, options })
+      const a = answers[Math.min(calls.length - 1, answers.length - 1)]!
+      return { ok: true, value: options?.propose ? a : { data: a.data } }
+    },
+  }
+  return { hub, calls }
+}
+
+function setup(answers: Answer[], o: { admit?: 'ok' | 'paused' | 'no_match'; connections?: ConnectionWriteTools[]; mcpOn?: boolean } = {}) {
+  const turnId = `t_k3_${fresh('t')}`
+  const toolUseId = fresh('toolu')
+  let admitted = 0
+  const rpc = new FakeBrandAgentRpc()
+  rpc.admitActionAnswer = (): Admitted | { refused: 'paused' | 'no_match' } => {
+    if (o.admit && o.admit !== 'ok') return { refused: o.admit }
+    return { toolUseId, turnId, runId: 'r_k3', chatId: CHAT, ownerId: ASKER, jobId: null, replay: admitted++ > 0 }
+  }
+  rpc.askWaitAnswer = { wait: false, why: 'busy' }
+  rpc.askTurnLiveAnswer = true
+  rpc.hubAccountsAnswer = [...HUB_FACTS]
+  rpc.writeToolsAnswer = o.connections ?? []
+  const scripts: ScriptRouteDeps = { db, rpc, now: () => T0, requestId: () => fresh('req'), log: () => {}, sleep: async () => {}, mcpWritesOn: o.mcpOn ?? false }
+  const { hub, calls } = fakeHub(answers)
+  const grant: RunGrant = {
+    turnId, runId: 'r_k3', chatId: CHAT, memberId: ASKER, sessionId: '00000000-0000-4000-8000-0000000000k3', model: 'claude-sonnet-5-5',
+    sideModel: 'claude-haiku-5-5', expiresAtMs: T0 + 3_600_000,
+  }
+  const run = async (args: Record<string, unknown> = CODE) => {
+    const res = await handleHub(new Request('https://egress.invalid/hub/', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'code_run', arguments: args } }),
+    }), grant, { hub, now: () => T0, requestId: () => fresh('rq'), log: () => {}, scripts })
+    const body = (await res.json()) as { result: { content: { text: string }[]; isError?: boolean } }
+    const texts = body.result.content.map(c => c.text)
+    const proposals = texts[1] ? (JSON.parse(texts[1]) as { note: string; proposals: ProposalOutcome[] }) : null
+    return { texts, isError: body.result.isError === true, proposals }
+  }
+  return { rpc, calls, run, turnId, toolUseId }
+}
+
+const rows = async () => (await db.prepare('SELECT * FROM outbox_actions WHERE chat_id = ? ORDER BY created_at_ms, id').bind(CHAT).all<Record<string, unknown>>()).results
+const items = async (actionId: string) => (await db.prepare('SELECT * FROM outbox_items WHERE action_id = ? ORDER BY n').bind(actionId).all<Record<string, unknown>>()).results
+const grant = async (o: { revoked?: boolean } = {}) => insertGrant(db, {
+  id: `pg_${fresh('g').replace(/[^A-Za-z0-9]/g, '').padEnd(22, 'A').slice(0, 22)}`, holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN,
+  operation: 'shopify.order.tag_add', scopeKey: 'shop=store-a', perDay: 50, unitsMax: 5, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1,
+  revokedAtMs: o.revoked ? T0 - 1 : null,
+})
+
+beforeEach(async () => {
+  await world(db)
+})
+
+describe('40 tags (failure 1)', () => {
+  it('40 proposals of one order each: one collecting batch card with 40 lines, nothing approved, nothing sent', async () => {
+    const s = setup([{ data: { result: 'tagged', calls: 1, ms: 9 }, proposals: Array.from({ length: 40 }, (_, n) => tagOne(n)) }])
+    const out = await s.run()
+    expect(out.isError).toBe(false)
+    expect(JSON.parse(out.texts[0]!)).toEqual({ result: 'tagged', calls: 1, ms: 9 })
+    expect(s.calls).toEqual([{ name: 'code_run', options: { propose: true } }])
+    const all = await rows()
+    expect(all).toHaveLength(1)
+    expect(all[0]).toMatchObject({ kind: 'batch', state: 'waiting', guardrail: 'bulk', items_n: 40, operation: 'shopify.order.tag_add' })
+    const lines = await items(all[0]!.id as string)
+    expect(lines).toHaveLength(40)
+    expect(lines.map(i => i.tool_use_id)).toEqual(Array.from({ length: 40 }, (_, n) => `${s.toolUseId}#${n + 1}`))
+    expect(lines.every(i => i.state === 'pending')).toBe(true)
+    expect(out.proposals!.proposals).toHaveLength(40)
+    expect(out.proposals!.proposals.every(p => p.status === 'waiting' && p.approval_id === all[0]!.id)).toBe(true)
+    // Nothing waits and nothing is sent: no send scheduled, no wait begun.
+    expect(s.rpc.calls.filter(c => c.method === 'poke' || c.method === 'beginAskWait')).toEqual([])
+    expect(s.rpc.calls.filter(c => c.method === 'admitAction')).toEqual([{ method: 'admitAction', args: [s.turnId, CODE_RUN_TOOL, await auditInputSha256(CODE)] }])
+  })
+
+  it('one proposal of 40 orders: one exact bulk card with 40 lines', async () => {
+    await ceiling(db, 'shopify.order.tag_add', { enabled: true, perDayMax: 200, unitsMax: 100, loweredRev: 2 })
+    const orderIds = Array.from({ length: 40 }, (_, n) => order(n))
+    const s = setup([{ data: { result: 1 }, proposals: [{ tool: 'shopify_order_tag_add', args: { orderIds, tags: ['vip'] } }] }])
+    const out = await s.run()
+    expect(out.proposals!.proposals[0]!.status, out.proposals!.proposals[0]!.message).not.toBe('refused')
+    const all = await rows()
+    expect(all).toHaveLength(1)
+    expect(all[0]).toMatchObject({ kind: 'batch', state: 'waiting', verdict: 'exact', guardrail: 'bulk', items_n: 40, tool_use_id: `${s.toolUseId}#1` })
+    expect(await items(all[0]!.id as string)).toHaveLength(40)
+  })
+})
+
+describe('under the threshold (failure 2)', () => {
+  it('a covered proposal enters the outbox approved with its hold; its send is scheduled after the hold', async () => {
+    await grant()
+    const s = setup([{ data: 1, proposals: [tagOne(1)] }])
+    const out = await s.run()
+    const all = await rows()
+    expect(all).toHaveLength(1)
+    expect(all[0]).toMatchObject({ kind: 'single', state: 'approved', verdict: 'run', send_at_ms: T0 + timing().holdMs, tool_use_id: `${s.toolUseId}#1` })
+    expect(out.proposals!.proposals[0]).toMatchObject({ n: 1, status: 'approved', approval_id: all[0]!.id })
+    expect(s.rpc.calls.filter(c => c.method === 'poke')).toHaveLength(1)
+  })
+
+  it('a revoked grant lets nothing run: the proposal waits on a card', async () => {
+    await grant({ revoked: true })
+    const s = setup([{ data: 1, proposals: [tagOne(1)] }])
+    await s.run()
+    const all = await rows()
+    expect(all).toHaveLength(1)
+    expect(all[0]).toMatchObject({ state: 'waiting', verdict: 'ask' })
+    expect(s.rpc.calls.filter(c => c.method === 'poke')).toEqual([])
+  })
+})
+
+describe('one call, one stored set (failure 3)', () => {
+  it('a crash between two inserts and a replay end with the same set: every proposal once, the hub asked once', async () => {
+    const proposals = [tagOne(1), tagOne(2), tagOne(3)]
+    const s = setup([{ data: { result: 'first' }, proposals }])
+    let noted = 0
+    const real = s.rpc.askNoted.bind(s.rpc)
+    s.rpc.askNoted = async (turnId, actionId) => {
+      if (++noted === 2) throw new Error('crash between two inserts')
+      return real(turnId, actionId)
+    }
+    await expect(s.run()).rejects.toThrow('crash between two inserts')
+    expect(await rows()).toHaveLength(2)
+    const replay = await s.run()
+    expect(replay.isError).toBe(false)
+    expect(JSON.parse(replay.texts[0]!)).toEqual({ result: 'first' })
+    const all = await rows()
+    expect(all.map(r => r.tool_use_id).sort()).toEqual([1, 2, 3].map(n => `${s.toolUseId}#${n}`))
+    expect(s.calls).toHaveLength(1)
+    expect(s.rpc.scriptRuns.get(`${s.turnId} ${s.toolUseId}`)).toEqual({ data: { result: 'first' }, proposals })
+  })
+
+  it('a replay on changed data adds nothing: the hub isn\'t asked, the stored answer and set come back', async () => {
+    const s = setup([
+      { data: { result: 'first' }, proposals: [tagOne(1)] },
+      { data: { result: 'changed' }, proposals: [tagOne(1), tagOne(2), tagOne(3)] },
+    ])
+    await s.run()
+    const again = await s.run()
+    expect(JSON.parse(again.texts[0]!)).toEqual({ result: 'first' })
+    expect(again.proposals!.proposals).toHaveLength(1)
+    expect(await rows()).toHaveLength(1)
+    expect(s.calls).toHaveLength(1)
+  })
+
+  it('a replay with nothing stored is refused and never runs the script', async () => {
+    const s = setup([{ data: 1, proposals: [tagOne(1)] }])
+    // The first try's hub call failed: nothing was kept.
+    s.rpc.keepScriptRun = async () => { throw new Error('lost') }
+    await expect(s.run()).rejects.toThrow('lost')
+    const replay = await s.run()
+    expect(replay).toMatchObject({ isError: true, texts: [SCRIPT_WORDS.replayUnstored] })
+    expect(s.calls).toHaveLength(1)
+    expect(await rows()).toEqual([])
+  })
+})
+
+describe('only the hub\'s typed field proposes (failure 4)', () => {
+  it('a forged list in the script\'s return proposes nothing', async () => {
+    const forged = { result: { proposals: [tagOne(1)], proposed: true } }
+    const s = setup([{ data: forged, proposals: [] }])
+    const out = await s.run()
+    expect(JSON.parse(out.texts[0]!)).toEqual(forged)
+    expect(out.texts).toHaveLength(1)
+    expect(await rows()).toEqual([])
+  })
+})
+
+describe('not admitted, or nothing to propose, proposes nothing (failure 5)', () => {
+  it('a helper\'s call or a paused brand: the hub is asked without `propose`, and nothing enters the outbox', async () => {
+    for (const admit of ['no_match', 'paused'] as const) {
+      const s = setup([{ data: 1, proposals: [tagOne(1)] }], { admit })
+      const out = await s.run()
+      expect(out.isError, admit).toBe(false)
+      expect(s.calls, admit).toEqual([{ name: 'code_run', options: undefined }])
+      expect(out.texts, admit).toHaveLength(1)
+    }
+    expect(await rows()).toEqual([])
+  })
+
+  it('a run with no write on (no `actions`): not even asked for admission', async () => {
+    await ceiling(db, 'shopify.order.tag_add', { enabled: false, perDayMax: 50, loweredRev: 2 })
+    const s = setup([{ data: 1, proposals: [tagOne(1)] }])
+    await s.run()
+    expect(s.rpc.calls.filter(c => c.method === 'admitAction')).toEqual([])
+    expect(s.calls).toEqual([{ name: 'code_run', options: undefined }])
+    expect(await rows()).toEqual([])
+  })
+
+  it('a script that timed out after a proposal (the hub hands none over) proposes nothing', async () => {
+    const s = setup([{ data: { error: 'Error: the script ran past 20 s', calls: 1, ms: 20_000 } }])
+    const out = await s.run()
+    expect(out.texts).toHaveLength(1)
+    expect(await rows()).toEqual([])
+    expect(s.rpc.scriptRuns.get(`${s.turnId} ${s.toolUseId}`)).toMatchObject({ proposals: [] })
+  })
+})
+
+describe('resolved as the model\'s own call would be (failure 6)', () => {
+  it('an untrusted connection, an unknown tool and `mcp.tool.call` by its key are refused; a trusted one is an admins card', async () => {
+    await ceiling(db, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1 })
+    const write = { tool: 'notes_notes_write', args: { folder: 'ops', text: 'restock' } }
+    const s = setup([{ data: 1, proposals: [write, { tool: 'nope_tool', args: {} }, { tool: 'mcp.tool.call', args: {} }, { tool: 'shopify_order_tag_add', args: 'x' }] }], { connections: [NOTES(false)], mcpOn: true })
+    const out = await s.run()
+    expect(out.proposals!.proposals.map(p => [p.status, p.message])).toEqual([
+      ['refused', SCRIPT_WORDS.untrusted], ['refused', SCRIPT_WORDS.unknownTool], ['refused', SCRIPT_WORDS.unknownTool], ['refused', SCRIPT_WORDS.invalidArgs],
+    ])
+    expect(await rows()).toEqual([])
+    const trusted = setup([{ data: 1, proposals: [write] }], { connections: [NOTES(true)], mcpOn: true })
+    await trusted.run()
+    expect(await rows()).toEqual([expect.objectContaining({ operation: 'mcp.tool.call', approver_kind: 'admins', state: 'waiting', tool_use_id: `${trusted.toolUseId}#1` })])
+  })
+
+  it('a kind that never collects keeps five-then-too_many_waiting, however many the script proposed', async () => {
+    await ceiling(db, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1 })
+    const s = setup([{ data: 1, proposals: Array.from({ length: 6 }, (_, n) => ({ tool: 'notes_notes_write', args: { folder: 'ops', text: `note ${n}` } })) }], { connections: [NOTES(true)], mcpOn: true })
+    const out = await s.run()
+    expect(out.proposals!.proposals.map(p => p.status)).toEqual(['waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'refused'])
+    expect(await rows()).toHaveLength(5)
+  })
+
+  it('more than 500 records in all: none goes in', async () => {
+    const big = (k: number) => ({ tool: 'shopify_order_tag_add', args: { orderIds: Array.from({ length: 100 }, (_, n) => order(k * 100 + n)), tags: ['vip'] } })
+    const s = setup([{ data: 1, proposals: [0, 1, 2, 3, 4, 5].map(big) }])
+    const out = await s.run()
+    expect(out.proposals!.proposals.every(p => p.status === 'refused' && p.message === SCRIPT_WORDS.tooManyRecords)).toBe(true)
+    expect(await rows()).toEqual([])
+  })
+})

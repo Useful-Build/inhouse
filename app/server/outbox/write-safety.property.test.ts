@@ -81,6 +81,11 @@
 //  W10. a connected tool's write went out only on the connection the test saw when it was asked for: the same
 //      generation, tool hash and policy revision (a trust flip, a confirm, a pause or a changed tool in between stops it).
 // W8 covers it as an admins-only operation, W9 as the tool and arguments asked for, W1 as at most one call per send.
+// Stage 1 M4-K3 (N48) adds one admitted script's proposals: several writes of any operation and size from one call,
+// planned as the egress's leg plans them (store.ts `planScript`: a kind of two or more past the bulk threshold collects)
+// and each requested under its `<tool_use_id>#<n>` key, sometimes stopped part way (a crash between two inserts) and then
+// asked again in full (the replay). The oracle is the same, plus:
+//  W11. one call, one set: after the replay, each proposal's key names at most one row or item.
 // Planted bugs (each seen red, then restored; the PRs list them) prove the oracle has teeth.
 import { fc } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
@@ -110,7 +115,7 @@ import { outboxFacts } from './facts.ts'
 import { syncGate } from './gate.ts'
 import { OPERATIONS } from './operations/index.ts'
 import { holdOutbox, releaseHoldStmts } from './restore-hold.ts'
-import { openOutbox } from './store.ts'
+import { openOutbox, proposalKey } from './store.ts'
 import { sweepOutbox } from './sweep.ts'
 import { fresh, notices, resetOutbox } from './test-support.ts'
 import { timing } from './timing.ts'
@@ -568,6 +573,8 @@ type Step =
   | { k: 'confirm' }
   /** Stage 1 M4-W2: the connection changes as the hub's record would: trust flipped, a confirm, the tool changed, pause, a new generation. */
   | { k: 'conn'; change: 'trust' | 'confirm' | 'tool_changed' | 'pause' | 'resume' | 'regen' }
+  /** Stage 1 M4-K3: one admitted script's proposals; `crashAfter`: stopped after that many, then all asked again. */
+  | { k: 'script'; who: Who | 'system'; origin: 'chat' | 'job'; ops: { op: Op; size: Size }[]; crashAfter: number | null }
 
 const who = fc.constantFrom<Who>(0, 1, 2, 3)
 const target = fc.oneof({ weight: 3, arbitrary: fc.constant('own' as const) }, { weight: 1, arbitrary: who })
@@ -649,6 +656,17 @@ const m3Ceiling: fc.Arbitrary<Step> = fc.record({
 })
 const asker = fc.oneof(W(5, fc.constant<Who>(0)), W(2, fc.constant<Who>(2)), W(2, fc.constant<Who>(1)), W(1, fc.constant('system' as const)))
 
+/** Stage 1 M4-K3: one admitted script's proposals (mostly tags, so a kind passes the threshold of 3 and collects). */
+const scriptStep: fc.Arbitrary<Step> = fc.record({
+  k: fc.constant('script' as const), who: fc.oneof(W(5, fc.constant<Who>(0)), W(2, fc.constant<Who>(2)), W(1, fc.constant<Who>(1)), W(1, fc.constant('system' as const))),
+  origin: fc.constantFrom('chat' as const, 'chat' as const, 'job' as const),
+  ops: fc.oneof(
+    W(3, fc.integer({ min: 2, max: 8 }).map(n => Array.from({ length: n }, () => ({ op: 'shop' as Op, size: 'one' as Size })))),
+    W(2, fc.array(fc.record({ op: fc.constantFrom<Op>('shop', 'shop', 'untag', 'restock', 'draft', 'refund', 'mcp', 'slack'), size: m3Size }), { minLength: 1, maxLength: 6 })),
+  ),
+  crashAfter: fc.oneof(W(3, fc.constant(null)), W(1, fc.integer({ min: 0, max: 7 }))),
+})
+
 const m3StepArb: fc.Arbitrary<Step> = fc.oneof(
   W(12, fc.record({
     k: fc.constant('request' as const), who: asker, origin: fc.constantFrom('chat' as const, 'chat' as const, 'chat' as const, 'job' as const, 'routine' as const), op: m3Op,
@@ -700,6 +718,8 @@ const m3StepArb: fc.Arbitrary<Step> = fc.oneof(
     k: fc.constant('fault' as const), target: fc.constant<Op>('mcp'), shop: fc.constant<WriteFault>('succeed'), slack: fc.constant<SlackFault>('succeed'),
     mcp: fc.constantFrom<McpFault>('succeed', 'succeed', 'error', 'timeout'),
   })),
+  // Stage 1 M4-K3: a script's proposals, mostly many of one kind (so the kind collects), sometimes crashed part way.
+  W(3, scriptStep),
 )
 
 // ---------- the world ----------
@@ -1424,6 +1444,32 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
         for (const [k, r] of results.entries()) await noteRequest(r, s.op, made[k]!.args, false)
         break
       }
+      case 'script': {
+        // Stage 1 M4-K3 (N48): the egress's leg (server/egress/script-proposals.ts) as the outbox sees it: one plan for the
+        // set, then each proposal requested under its own key; a crash part way, then the whole set asked again.
+        const asker1 = s.who === 'system' ? null : await actor(PEOPLE[s.who])
+        const ctx = { asker: asker1, origin: s.who === 'system' ? 'routine' as const : s.origin, chatId: `c_ws_${s.who}`, jobId: s.origin === 'job' ? 'j_ws' : null }
+        const toolUseId = fresh('tu')
+        const made = s.ops.map(o1 => ({ op: o1.op, args: argsFor(o1.op, ++token, o1.size) }))
+        const proposed = made.map(m => ({ operation: OPERATION[m.op], args: m.args }))
+        const plan = await port.planScript(proposed)
+        const ask = (k: number) => port.request(
+          { ...ctx, nowMs: now, invocation: { runId: 'r_ws', turnId: 't_ws', toolUseId: proposalKey(toolUseId, k + 1) } },
+          proposed[k]!, { mode: 'tool', ...(plan.collect[k] ? { collect: true as const } : {}) },
+        )
+        const stop = s.crashAfter === null ? made.length : Math.min(s.crashAfter, made.length)
+        for (let k = 0; k < stop; k++) await noteRequest(await ask(k), made[k]!.op, made[k]!.args, false)
+        if (s.crashAfter !== null) {
+          for (let k = 0; k < made.length; k++) await noteRequest(await ask(k), made[k]!.op, made[k]!.args, k < stop)
+          // W11: one call, one set.
+          for (let k = 0; k < made.length; k++) {
+            const key = proposalKey(toolUseId, k + 1)
+            const held = (await db.prepare('SELECT (SELECT COUNT(*) FROM outbox_actions WHERE tool_use_id = ?) + (SELECT COUNT(*) FROM outbox_items WHERE tool_use_id = ?) AS n').bind(key, key).first<number>('n')) ?? 0
+            if (held > 1) problems.push(`W11: a script's proposal ${k + 1} is held ${held} times after its replay`)
+          }
+        }
+        break
+      }
       case 'answer': {
         // `newest`: the card the last request made (a fixed prefix names it exactly).
         const id = s.newest ? await db.prepare("SELECT id FROM outbox_actions WHERE state = 'waiting' ORDER BY created_at_ms DESC, id DESC LIMIT 1").first<string>('id') : await aim(s.i, 'waiting')
@@ -2140,6 +2186,24 @@ describe('the write-safety gate (M3-W): every operation, batches, admin cards, l
     expect(totals.effects, `writes over ${runs} runs: ${JSON.stringify(totals)}`).toBeGreaterThan(M3_FLOOR.effects)
     expect(totals.items, `item writes over ${runs} runs: ${JSON.stringify(totals)}`).toBeGreaterThan(M3_FLOOR.items)
     expect(totals.m3, `M3 operations' writes over ${runs} runs: ${JSON.stringify(totals)}`).toBeGreaterThan(M3_FLOOR.m3)
+  }, 600_000)
+
+  it('holds W1 to W11 when a script proposes: its kinds collected, crashes part way and replays, then answered and sent', async () => {
+    // Stage 1 M4-K3 (N48): script steps among the steps that answer, drive and send what they made.
+    const totals = { effects: 0, items: 0 }
+    const runs = 80
+    const steps = fc.oneof(
+      W(4, scriptStep),
+      W(3, m3StepArb.filter(s => ['drive', 'answer', 'tick', 'dispatch', 'sweep', 'revoke', 'flip', 'ceiling', 'fault', 'resolve', 'undo', 'conn'].includes(s.k))),
+    )
+    await fc.assert(fc.asyncProperty(fc.boolean(), fc.array(steps, { minLength: 15, maxLength: 50 }), async (granted, rest) => {
+      const out = await runSequence([...(granted ? allow(0, 'shop') : []), ...rest], { ceiling: true, perDayMax: 50, m3: true })
+      totals.effects += out.effects
+      totals.items += out.itemEffects
+      expect(out.problems).toEqual([])
+    }), { numRuns: runs })
+    console.info(`M4-K3 scripts: ${JSON.stringify(totals)} over ${runs} runs`)
+    expect(totals.items, `item writes over ${runs} runs: ${JSON.stringify(totals)}`).toBeGreaterThan(0)
   }, 600_000)
 
   it('holds W1 to W9 on the batch send path: item crashes, throttles, restores, rules changing mid-batch, every fault', async () => {

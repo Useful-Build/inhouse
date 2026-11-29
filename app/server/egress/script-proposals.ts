@@ -1,0 +1,179 @@
+// The proposals leg of the egress's `/hub/` route (Stage 1 M4-K3, N48): writes a `code_run` script proposed.
+//
+// 1. Admission first (N14). Only while the brand has any write operation on (asks.ts `actionsOn`, the same rule the run's
+//    start uses to give it the `actions` server; the start isn't stored, so it is read now), BrandAgent admits the call:
+//    an unused `mcp__apps__code_run` invocation of this live turn, by the main agent, with this input's hash. Only then
+//    does the hub get `propose: true`. Not admitted (a helper's call, a run with no `actions`, a hand-made request, a
+//    fenced turn): the call runs as a plain read, and a write in its script throws in the hub.
+// 2. One admitted call, one stored set: BrandAgent keeps what the hub answered and the proposals once (the first write
+//    wins, invocations.ts `keepScriptRun`). A replay of the call (the same call again: admission answers `replay`) reads
+//    that set back and never asks the hub again; a replay with no set stored is refused, so the script never runs twice.
+// 3. Then M3's paths, unchanged: each proposal goes through the outbox's `request` (the only way in), keyed
+//    `<tool_use_id>#<n>` (store.ts `proposalKey`), so asking again after a crash between two inserts, or on a replay,
+//    returns the rows already made and adds nothing. A kind whose records add up past the bulk threshold is collected
+//    (store.ts `planScript`); the rest go one by one; a kind that never collects keeps five-then-`too_many_waiting`.
+//    Each proposal is resolved exactly as the same call from the model would be (its operation's entry, the hub's write
+//    tools now for a connection's); nothing the hub or the script said is trusted. No proposal holds a wait.
+// 4. Never toward an untrusted connection: a script never reached one (N49), so a proposal naming one is refused here
+//    too, whatever the hub listed.
+// The agent reads each proposal's outcome in server words only (actions.ts), never connector output.
+import { auditInputSha256 } from '../../shared/protocol/index.ts'
+import { SCRIPT_PROPOSALS_MAX } from '../../hub/index/contract.ts'
+import type { Admitted, StoredScriptRun } from '../do/brand-agent/invocations.ts'
+import { CODE_RUN_TOOL } from '../do/brand-agent/invocations.ts'
+import { actionsOn, d1Reports, waiterGaveUp } from '../do/brand-agent/asks.ts'
+import type { BrandAgentRpc } from '../do/brand-agent/ports.ts'
+import type { RunGrant } from '../do/brand-agent/tokens.ts'
+import { itemState } from '../outbox/card.ts'
+import { outboxFacts } from '../outbox/facts.ts'
+import { operationForTool } from '../outbox/operations/index.ts'
+import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
+import { openOutbox, proposalKey } from '../outbox/store.ts'
+import type { Proposed } from '../permissions/types.ts'
+import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
+import { ACTION_WORDS, approverName, askerFor, cardFactsReader, connectedCall, isFinal, itemWords, wordsFor, type ActionsRouteDeps } from './actions.ts'
+
+/** The actions route's deps plus BrandAgent's stored sets. */
+export type ScriptRouteDeps = Omit<ActionsRouteDeps, 'rpc'> & { rpc: ActionsRouteDeps['rpc'] & Pick<BrandAgentRpc, 'scriptRun' | 'keepScriptRun'> }
+
+/** What the agent reads about its script's proposals (server words only). */
+export const SCRIPT_WORDS = {
+  /** A replay whose first try stored nothing (it failed, or is still running): it never runs the script again. */
+  replayUnstored: 'This script call was already made, and nothing from it was kept, so it did not run again and nothing was asked or sent. Run the script again if you still need it.',
+  unknownTool: 'There is no such write tool, so nothing was asked or sent.',
+  untrusted: "That tool isn't one Inhouse trusts with other tools' data, so a script can't propose a write to it. Nothing was asked or sent.",
+  invalidArgs: 'The details of that write aren\'t valid, so nothing was asked or sent.',
+  tooManyRecords: `The script proposed changes to more than ${SCRIPT_PROPOSALS_MAX.records} records in all, so none of them was asked or sent. Propose fewer at once.`,
+  note: 'Writes the script proposed. None ran inside the script: each went to Inhouse\'s approvals like a write tool call, and its status says where it stands.',
+} as const
+
+/** Where one admitted script stands before the hub is asked. */
+export type ScriptLeg =
+  /** Not admitted: a plain read, without `propose`. */
+  | { kind: 'plain' }
+  /** Admitted, first time: ask the hub with `propose`, then keep its answer. */
+  | { kind: 'fresh'; admitted: Admitted }
+  /** Admitted before and its set stored: answered from it, the hub not asked. */
+  | { kind: 'stored'; admitted: Admitted; run: StoredScriptRun }
+  /** A replay with nothing stored: refused. */
+  | { kind: 'refused'; text: string }
+
+/** Step 1 and the replay half of step 2. */
+export async function scriptLeg(grant: RunGrant, args: Record<string, unknown>, d: ScriptRouteDeps): Promise<ScriptLeg> {
+  if (!(await actionsOn(d.db))) return { kind: 'plain' }
+  const admitted = await d.rpc.admitAction(grant.turnId, CODE_RUN_TOOL, await auditInputSha256(args))
+  if ('refused' in admitted) {
+    d.log({ event: 'script_not_admitted', turnId: grant.turnId, why: admitted.refused })
+    return { kind: 'plain' }
+  }
+  // The admitted turn is the grant's own (the token is the turn's); anything else is a bug, never a way in.
+  if (admitted.turnId !== grant.turnId || admitted.chatId !== grant.chatId) throw new Error('hub: admission answered another turn')
+  const stored = await d.rpc.scriptRun(admitted.turnId, admitted.toolUseId)
+  if (stored) return { kind: 'stored', admitted, run: stored }
+  if (admitted.replay) {
+    d.log({ event: 'script_not_admitted', turnId: grant.turnId, why: 'replay_without_set' })
+    return { kind: 'refused', text: SCRIPT_WORDS.replayUnstored }
+  }
+  return { kind: 'fresh', admitted }
+}
+
+/** Step 2: keeps the hub's answer once; the set that stands (an earlier write's, if one won). */
+export async function keepScript(admitted: Admitted, run: StoredScriptRun, d: ScriptRouteDeps): Promise<StoredScriptRun> {
+  const kept = await d.rpc.keepScriptRun(admitted.turnId, admitted.toolUseId, run)
+  if (!kept) throw new Error('hub: an admitted script\'s set was not kept')
+  return kept
+}
+
+/** One proposal's outcome, as the agent reads it. */
+export type ProposalOutcome = { n: number; tool: string; status: string; message: string; approval_id?: string; item?: number }
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** Step 3 and 4: every proposal of the stored set through the outbox, in order. */
+export async function requestProposals(admitted: Admitted, proposals: StoredScriptRun['proposals'], d: ScriptRouteDeps): Promise<ProposalOutcome[]> {
+  if (proposals.length > SCRIPT_PROPOSALS_MAX.proposals) throw new Error('hub: more proposals than a script may make')
+  // The hub's word on accounts and connections, read once for this set (each request reads its facts through these).
+  let accounts: ReturnType<typeof d.rpc.hubAccounts> | null = null
+  let writes: Promise<ConnectionWriteTools[]> | null = null
+  // Each method named (a Durable Object stub can't be spread).
+  const rpc: ScriptRouteDeps['rpc'] = {
+    admitAction: d.rpc.admitAction.bind(d.rpc), scriptRun: d.rpc.scriptRun.bind(d.rpc), keepScriptRun: d.rpc.keepScriptRun.bind(d.rpc),
+    askNoted: d.rpc.askNoted.bind(d.rpc), beginAskWait: d.rpc.beginAskWait.bind(d.rpc), endAskWait: d.rpc.endAskWait.bind(d.rpc),
+    askTurnLive: d.rpc.askTurnLive.bind(d.rpc), actionChanged: d.rpc.actionChanged.bind(d.rpc), poke: d.rpc.poke.bind(d.rpc), cardFacts: d.rpc.cardFacts.bind(d.rpc),
+    hubAccounts: () => (accounts ??= d.rpc.hubAccounts()),
+    writeTools: () => (writes ??= d.rpc.writeTools()),
+  }
+  const once: ScriptRouteDeps = { ...d, rpc }
+
+  const outcomes: (ProposalOutcome | null)[] = proposals.map(() => null)
+  const asked: { i: number; proposed: Proposed }[] = []
+  let connections: ConnectionWriteTools[] | undefined
+  for (const [i, p] of proposals.entries()) {
+    const n = i + 1
+    const refuse = (status: string, message: string) => { outcomes[i] = { n, tool: p.tool, status, message } }
+    if (!isObject(p.args)) { refuse('refused', SCRIPT_WORDS.invalidArgs); continue }
+    const operation = operationForTool(p.tool)
+    if (operation) { asked.push({ i, proposed: { operation, args: p.args } }); continue }
+    const c = await connectedCall(once, p.tool, p.args)
+    if (!c) { refuse('refused', SCRIPT_WORDS.unknownTool); continue }
+    if ('refused' in c) { refuse('refused', c.refused.content[0]!.text); continue }
+    if (!c.target.trusted) { refuse('refused', SCRIPT_WORDS.untrusted); continue }
+    connections = c.connections
+    asked.push({ i, proposed: c.proposed })
+  }
+
+  const port = openOutbox({
+    db: d.db, requestId: d.requestId(), now: d.now,
+    facts: outboxFacts({
+      db: d.db, hubAccounts: () => rpc.hubAccounts(), cardFacts: cardFactsReader(rpc, d.log),
+      ...(connections ? { connections: async () => connections! } : {}),
+    }),
+    schedule: (actionId, atMs) => rpc.poke({ kind: SEND_KIND, id: sendTaskId(actionId), dueAtMs: atMs }),
+    mcpWritesOn: d.mcpWritesOn === true,
+  })
+  const plan = await port.planScript(asked.map(a => a.proposed))
+  if (plan.records > SCRIPT_PROPOSALS_MAX.records) {
+    for (const a of asked) outcomes[a.i] = { n: a.i + 1, tool: proposals[a.i]!.tool, status: 'refused', message: SCRIPT_WORDS.tooManyRecords }
+    d.log({ event: 'script_proposals_refused', turnId: admitted.turnId, why: 'too_many_records' })
+    return outcomes as ProposalOutcome[]
+  }
+
+  const who = await askerFor(d.db, admitted)
+  const store = d1Reports(d.db)
+  const noted = new Set<string>()
+  for (const [k, a] of asked.entries()) {
+    const n = a.i + 1
+    const tool = proposals[a.i]!.tool
+    const r = await port.request(
+      {
+        asker: who.asker, origin: who.origin, chatId: admitted.chatId, nowMs: d.now(), jobId: admitted.jobId,
+        invocation: { runId: admitted.runId, turnId: admitted.turnId, toolUseId: proposalKey(admitted.toolUseId, n) },
+      },
+      a.proposed,
+      { mode: 'tool', ...(plan.collect[k] ? { collect: true as const } : {}) },
+    )
+    if (r.outcome === 'refused') {
+      outcomes[a.i] = { n, tool, status: 'refused', message: r.text }
+      continue
+    }
+    const action = r.action
+    // No proposal holds a wait (N48): its result comes later, as a job's call's does. Once per action.
+    if (!noted.has(action.id)) {
+      noted.add(action.id)
+      await rpc.askNoted(admitted.turnId, action.id)
+      if (!isFinal(action.state)) {
+        await waiterGaveUp(store, action.id, false)
+        await rpc.actionChanged(action.id)
+      }
+    }
+    const name = await approverName(d.db, action)
+    if (r.outcome === 'collected') {
+      const state = itemState(r.item, action)
+      outcomes[a.i] = { n, tool, status: state, message: `${itemWords(r.item, action, name)}${isFinal(state) ? '' : ` ${ACTION_WORDS.laterNote}`}`, approval_id: action.id, item: r.item.n }
+      continue
+    }
+    outcomes[a.i] = { n, tool, status: action.state, message: `${wordsFor(action, name)}${isFinal(action.state) ? '' : ` ${ACTION_WORDS.laterNote}`}`, approval_id: action.id }
+  }
+  d.log({ event: 'script_proposals', turnId: admitted.turnId, proposals: proposals.length, asked: asked.length })
+  return outcomes as ProposalOutcome[]
+}
