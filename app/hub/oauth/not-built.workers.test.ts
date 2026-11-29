@@ -16,12 +16,10 @@ const gateway = exports as unknown as Record<'ConnectGateway', Record<string, (s
 
 /** Each hooked method, with a well-formed request. The list is typed so a method missing here fails the typecheck. */
 const actor = { kind: 'inhouse', memberId: 'mem_test_0001' }
-// M4-D filled detect and the check; M4-L setTrusted; M4-H listConnectionTools and confirmConnectionTools; M4-O1a
-// startConnectionSignIn (the describes below).
-const METHODS: Record<Extract<keyof ConnectGateway, 'setConnectionCredential'
-  | 'listWriteTools'>, unknown> = {
+// M4-D filled detect and the check; M4-L setTrusted; M4-H listConnectionTools and confirmConnectionTools; M4-W1
+// listWriteTools; M4-O1a startConnectionSignIn (the describes below).
+const METHODS: Record<Extract<keyof ConnectGateway, 'setConnectionCredential'>, unknown> = {
   setConnectionCredential: { actor, accountId: 'mcp:helpdesk', credential: { kind: 'key', key: 'sk_test_canary' } },
-  listWriteTools: undefined,
 }
 
 describe('ConnectGateway: the methods later packages own answer not_built until their hooks are filled', () => {
@@ -67,4 +65,13 @@ describe('ConnectGateway: M4-H\'s two are built (routes 168 and 169)', () => {
       expect(await gateway.ConnectGateway[method]!(run, req)).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: scope' } })
     })
   }
+})
+
+describe('ConnectGateway: M4-W1\'s listWriteTools is built', () => {
+  it('answers ok for a server scope and refuses a run scope', async () => {
+    const res = await gateway.ConnectGateway.listWriteTools!(server)
+    expect(res.ok).toBe(true)
+    if (res.ok) expect(Array.isArray(res.value)).toBe(true)
+    expect(await gateway.ConnectGateway.listWriteTools!(run)).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: scope' } })
+  })
 })

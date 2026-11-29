@@ -33,6 +33,7 @@ import { checkConnection, checkGateOp, checkListOp } from './check'
 import { detectConnection } from './detect'
 import type { ConnectionBinding, ConnectionRecord } from './record'
 import { setTrustedMethod, setTrustedOp } from './trust'
+import { listWriteToolsMethod, WRITE_TOOLS, writeTool, writeToolsOp } from './write'
 
 export type CredentialForContext = {
   record: ConnectionRecord
@@ -93,7 +94,8 @@ export const connectionHooks: ConnectionHooks = {
   beforeCall: driftBeforeCall,
   // M4-H (drift.ts): a complete list stores the snapshot; a failed one only its failure; a HeaderMismatch makes it stale.
   afterCall: driftAfterCall,
-  write: async () => ({ ok: false, error: { code: 'not_built', message: 'not built yet: write' }, sent: 'no' }),
+  // M4-W1 (write.ts): one POST, never retried; sent: 'no' only when nothing left.
+  write: writeTool,
   // M4-O1a (oauth/flow.ts): a sign-in's tokens revoked at the server's revocation address (RFC 7009). A key or a client
   // has nothing to revoke at the server: dropping it from the record is the whole removal.
   revoke: ctx => revokeSignIn(ctx),
@@ -124,7 +126,7 @@ export const methodHooks: MethodHooks = {
   // M4-H (snapshot.ts): each runs inside the connection's own object, through its `connectionOp`.
   listConnectionTools: async (ctx, req) => toolsAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, SNAPSHOT_TOOLS, {}))),
   confirmConnectionTools: async (ctx, req) => revAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, CONFIRM_TOOLS, { generation: req.generation, ifRev: req.ifRev, tools: req.tools }))),
-  listWriteTools: async () => err('not_built', 'listWriteTools'),
+  listWriteTools: listWriteToolsMethod, // M4-W1: confirmed write tools of live, unpaused connections
 }
 
 /** What an operation inside a connection's own object gets (the SignIn object's `connectionOp`). */
@@ -168,6 +170,7 @@ export const objectOps: ObjectOps = {
   checkGate: checkGateOp, // M4-D: a check of a connection with no credential, refused while paused
   [SNAPSHOT_TOOLS]: ctx => snapshotToolsOp(ctx), // M4-H: route 168, refreshed first when stale
   [CONFIRM_TOOLS]: (ctx, req) => confirmToolsOp(ctx, req), // M4-H: route 169
+  [WRITE_TOOLS]: ctx => writeToolsOp(ctx), // M4-W1: confirmed write tools from the stored snapshot
   [SIGNIN_START]: startSignIn, // M4-O1a: route 165's object half
 }
 
