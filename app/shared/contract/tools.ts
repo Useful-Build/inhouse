@@ -114,6 +114,11 @@ export const ToolsDataSchema = z.object({
   setup: z.record(z.string(), ToolSetupSchema),
   /** How many of `connected` the morning check has read so far: all of them once the agent's data is ready. */
   readDone: z.number().int().nonnegative(),
+  /**
+   * Stage 1 M4-R2: the tools connected by address couldn't be read just now (the page lists the built-in tools only and
+   * says so plainly). Absent when they were read.
+   */
+  connectionsUnreadable: z.literal(true).optional(),
 })
 export type ToolsData = z.infer<typeof ToolsDataSchema>
 

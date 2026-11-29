@@ -79,6 +79,9 @@ export const NOTES: Readonly<Record<string, Note>> = {
   eval_write_fault: { holds: 'Test only: planned answers for the evaluation deployment\'s logged writes', personal: 'None', retention: 'Cleared before each evaluation case; empty outside the evaluation deployment', deletion: 'Kept: no personal data' },
   eval_slack_channel: { holds: 'Test only: the channels of the evaluation deployment\'s fake Slack workspace', personal: 'None', retention: 'Cleared before each evaluation case; empty outside the evaluation deployment', deletion: 'Kept: no personal data' },
   eval_slack_message: { holds: 'Test only: invented messages planted in the evaluation deployment\'s fake Slack workspace', personal: 'None', retention: 'Cleared before each evaluation case; empty outside the evaluation deployment', deletion: 'Kept: no personal data' },
+  tool_connections: { holds: 'The brand\'s tools connected by address: their state, and the name and description the Inhouse team gave them', personal: 'None', retention: 'Kept while the deployment lives; a removed one is kept as a marker', deletion: 'Kept: no personal data' },
+  tool_connection_tools: { holds: 'The tool names and review state of each tool connected by address', personal: 'None', retention: 'Kept while the deployment lives', deletion: 'Kept: no personal data' },
+  connection_tokens: { holds: 'Keyed digests of values a connected tool returned, for the leak check', personal: 'None', retention: '7 days', deletion: 'Kept: no member id; removed after 7 days' },
   privacy_requests: { holds: 'Shopify privacy requests and their status', personal: 'Shopify customer and order IDs while open', retention: 'Request record kept while the deployment lives; customer and order IDs cleared on close', deletion: 'Kept: no team member ID' },
 }
 

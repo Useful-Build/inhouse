@@ -165,6 +165,17 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
     why: 'route 140: the questions asked of the caller, or of every admin',
     where: c => (person(c) ? { where: "asked_of = ? OR asked_of = 'admins'", params: [c.memberId] } : null),
   },
+  // Stage 1 M4-R2. Route 70 shows every caller the brand's tools connected by address, and route 162 an Admin and the
+  // Inhouse team each one: the copy's facts and text, without the internal request id. The tools' names and hashes are
+  // the same connections' (route 168, Admins and the Inhouse team). Neither table holds an address or a secret.
+  tool_connections: {
+    kind: 'rows',
+    why: 'routes 70 and 162: connection facts and the typed name and about line, without internal request ids',
+    where: () => ({ where: '1', params: [] }),
+    project: ({ account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused, generation, policy_rev, removed, removed_at_ms }) =>
+      ({ account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused, generation, policy_rev, removed, removed_at_ms }),
+  },
+  tool_connection_tools: { kind: 'whole', why: 'route 168: a connected tool\'s tool names, hashes and review state' },
 }
 
 /** P5 stores excluded from every export by the registry. */

@@ -6,14 +6,14 @@
 //  3. a pause writes a row change, or writes a line that names the wrong account, actor or arguments;
 //  4. a retry after a failed write double-writes.
 import { env } from 'cloudflare:workers'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountSummary } from '../../hub/index/contract.ts'
 import { openStores } from '../db/stores.ts'
 import type { Stores } from '../db/stores.ts'
 import { brokenAudit, ctx, lastLineId, linesSince, person, personPrincipal, reqId } from '../db/test-support.ts'
 import type { Principal } from '../auth/principal.ts'
 import type { HandlerContext } from '../routes.ts'
-import { toolsHandlers } from './tools.ts'
+import { toolsConnectionsOf, toolsHandlers } from './tools.ts'
 import type { ToolsGateway } from './tools.ts'
 import { toolsAccounts } from './tools-accounts.ts'
 import { setCeilingStmt } from '../permissions/ceiling.ts'
@@ -40,7 +40,7 @@ function hub(slack: Partial<AccountSummary['status']> = {}) {
   return { gateway, calls }
 }
 
-const handlers = (gateway: ToolsGateway, s: Stores) => toolsHandlers(() => ({ gateway, accounts: toolsAccounts(s.connectors, s.permissions) }))
+const handlers = (gateway: ToolsGateway, s: Stores) => toolsHandlers(() => ({ gateway, accounts: toolsAccounts(s.connectors, s.permissions), connections: { sync: async () => ({ ok: true, listed: [] }) } }))
 const call = (s: Stores, p: Principal, method: string, path: string, params: Record<string, string>, body?: unknown) =>
   ({ ...ctx(s, p, { method, path, params, body, nowMs: T }).c }) as unknown as HandlerContext
 
@@ -162,5 +162,51 @@ describe('route E: the row change and its line are one batch', () => {
       expect((await t.disconnectTool(call(stores, p, 'POST', `/api/tools/${SLACK}/disconnect`, { accountId: SLACK }, {}))).status).toBe(403)
       expect(h.calls).toEqual([])
     }
+  })
+})
+
+// #779 round 2: a list the hub can't answer is logged once, by route C, through the real wiring.
+describe('route C when the connections list fails, through the real wiring (Stage 1 M4-R2)', () => {
+  it('a throw or a malformed answer: 200, the flag, and exactly one logged line', async () => {
+    const p = personPrincipal(await person(stores, { email: `t-${uniq()}@example.test`, subject: `st-${uniq()}`, role: 'member' }), 'member')
+    for (const [listConnections, code] of [
+      [async () => { throw new Error('gone') }, 'upstream_unavailable'],
+      [async () => ({ nonsense: true }), 'internal'],
+    ] as const) {
+      const h = toolsHandlers(() => ({ gateway: hub().gateway, accounts: toolsAccounts(stores.connectors, stores.permissions), connections: toolsConnectionsOf({ HUB_CONNECT: { listConnections } }, stores.toolConnections) }))
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const res = await h.listTools(call(stores, p, 'GET', '/api/tools', {}))
+        expect(res.status).toBe(200)
+        expect(((await res.json()) as { connectionsUnreadable?: boolean }).connectionsUnreadable).toBe(true)
+        expect(spy.mock.calls.map(c => c[0])).toEqual([{ event: 'tool_connections_unreadable', requestId: expect.any(String), code }])
+      } finally {
+        spy.mockRestore()
+      }
+    }
+  })
+})
+
+// Stage 1 M4-R2 (N35): route C's connections port over the real copy store. Ways it can fail: the page shows the copy's
+// state instead of the hub's; the changed count isn't the hub's; the typed name is lost; the load doesn't sync.
+describe('route C with the real connections copy (Stage 1 M4-R2)', () => {
+  it('the page load syncs the copy and lists the hub\'s word with the typed name and the changed count', async () => {
+    const s = `tc${Math.random().toString(36).slice(2, 8)}`
+    const id = `mcp:${s}`
+    const tool = (name: string, hidden: 'changed' | null) => ({ name, hubName: `${s}_${name}`, defHash: 'b'.repeat(64), mode: 'read', hidden })
+    const summary = {
+      accountId: id, slug: s, generation: 1, policyRev: 2, transport: 'https', path: 'key', connector: null, trusted: false, adminMaySignIn: true,
+      paused: false, state: 'needs_key', list: null, tools: [tool('a', 'changed'), tool('b', 'changed'), tool('c', null)],
+    }
+    await db.prepare(`INSERT INTO tool_connections (account_id, slug, name, about, transport, path, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id)
+      VALUES (?, ?, 'Billing', 'Invoices', 'https', 'key', 'live', 1, 0, 0, 1, 1, 1, 'r')`).bind(id, s).run()
+    const connect = { listConnections: async () => ({ ok: true, value: [summary] }) }
+    const h = toolsHandlers(() => ({ gateway: hub().gateway, accounts: toolsAccounts(stores.connectors, stores.permissions), connections: toolsConnectionsOf({ HUB_CONNECT: connect }, stores.toolConnections) }))
+    const p = personPrincipal(await person(stores, { email: `t-${uniq()}@example.test`, subject: `st-${uniq()}`, role: 'member' }), 'member')
+    const res = await h.listTools(call(stores, p, 'GET', '/api/tools', {}))
+    expect(res.status).toBe(200)
+    const details = ((await res.json()) as { details: Record<string, unknown> }).details
+    expect(details[id]).toMatchObject({ name: 'Billing', desc: 'Invoices', paused: false, connection: { id, state: 'needs_key', path: 'key', trusted: false, adminMaySignIn: true, changed: 2 } })
+    expect(await stores.toolConnections.get(id)).toMatchObject({ state: 'needs_key', trusted: 0, admin_may_sign_in: 1, policy_rev: 2, name: 'Billing' })
   })
 })

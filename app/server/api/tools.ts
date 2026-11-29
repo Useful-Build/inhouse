@@ -6,6 +6,13 @@
 //
 // The gateway and the D1 side arrive as ports (`ToolsDeps`), built per request by the orchestrator's wiring line
 // (`toolsHandlers(resolve)`), so the merge rules and the guards run in plain tests with a fake hub.
+//
+// Stage 1 M4-R2 (N35): route C also runs the connections' sync (db/tool-connections.ts) and lists each tool connected
+// by address that the hub's answer names, in `details` under its account id (`mcp:<slug>`), with the hub's state, path,
+// trust, pause and how many of its confirmed tools changed (`connection`). It isn't put in `connected`: the hub gives a
+// connection no connect date, and a connected tool needs one. A sync that fails never takes the page down: it's logged,
+// the page lists the built-in tools alone and says so (`connectionsUnreadable`), and the copy's rows are never shown instead. Pause and disconnect (routes D and E) take only the
+// catalog's accounts for now.
 import { ToolPausedInputSchema } from '../../shared/contract/tools.ts'
 import type { ToolChannel, ToolDetail, ToolsData } from '../../shared/contract/tools.ts'
 import type { StageIndex } from '../../shared/contract/common.ts'
@@ -14,8 +21,10 @@ import { readBody, writer } from '../db/handler-kit.ts'
 import type { At } from '../db/members.ts'
 import { apiError, apiJson } from '../http.ts'
 import type { Handler, HandlerContext } from '../routes.ts'
-import type { AccountSummary, ConnectGateway, HubError } from '../../hub/index/contract.ts'
+import type { AccountSummary, ConnectGateway, ConnectionPath, ConnectionState, HubError } from '../../hub/index/contract.ts'
 import type { ConnectorAccount } from '../db/connector-accounts.ts'
+import type { ToolConnectionStore } from '../db/tool-connections.ts'
+import { safeError } from '../safe-error.ts'
 import { TOOL_CATALOG, catalogByAccount } from './tools-catalog.ts'
 import { withTestShopConnectInWorker } from '@test-shop'
 import type { CatalogEntry } from './tools-catalog.ts'
@@ -60,6 +69,45 @@ export interface ToolsAccounts {
   recordDisconnect(at: At, accountId: string, connector: string, line: ToolsAuditArgs): Promise<void>
 }
 
+/** Stage 1 M4-R2: one tool connected by address, as route C's sync read it now (the hub's word, the copy's text). */
+export interface RuntimeConnection {
+  id: string
+  name: string
+  about: string
+  state: ConnectionState
+  path: ConnectionPath
+  trusted: boolean
+  adminMaySignIn: boolean
+  paused: boolean
+  /** How many of its tools the hub hides because they changed since they were confirmed. */
+  changed: number
+}
+
+/** Stage 1 M4-R2: route C's sync of the connections (the hub's list into the copy), and what it read. */
+export interface ToolsConnections {
+  sync(at: { requestId: string; nowMs: number }): Promise<{ ok: true; listed: RuntimeConnection[] } | { ok: false; code: string }>
+}
+
+/** The connections port over the env's `HUB_CONNECT` and the request's copy store (route C's wiring line). */
+export function toolsConnectionsOf(env: { HUB_CONNECT?: unknown }, store: Pick<ToolConnectionStore, 'sync'>): ToolsConnections {
+  return {
+    async sync({ requestId, nowMs }) {
+      const r = await store.sync({
+        hub: env.HUB_CONNECT as Pick<ConnectGateway, 'listConnections'>, requestId, nowMs,
+        log: e => console.error({ ...e, requestId }),
+      })
+      if (!r.ok) return r
+      return {
+        ok: true,
+        listed: r.listed.map(({ hub, text }) => ({
+          id: hub.accountId, name: text.name, about: text.about, state: hub.state, path: hub.path, trusted: hub.trusted,
+          adminMaySignIn: hub.adminMaySignIn, paused: hub.paused, changed: hub.tools.filter(t => t.hidden === 'changed').length,
+        })),
+      }
+    },
+  }
+}
+
 export interface ToolsDeps {
   /** The hub's own accounts: pause and disconnect act on them, and read them for their "before" state. */
   gateway: ToolsGateway
@@ -69,6 +117,8 @@ export interface ToolsDeps {
    */
   listView?: Pick<ToolsGateway, 'listAccounts'>
   accounts: ToolsAccounts
+  /** Stage 1 M4-R2: the connections' sync, run by route C. */
+  connections: ToolsConnections
 }
 
 /** The hub's state TTL for a connect in progress (W1 section 5): an older `connecting` row is an abandoned connect. */
@@ -87,7 +137,7 @@ const SLACK_CHANNEL_NEED: StageIndex = 1
  * hub returned its account and says it's configured; every key in the lists names such an account. No timestamp is
  * invented: a time the hub and the row can't give is never replaced by the clock.
  */
-export function buildToolsData(input: { accounts: readonly AccountSummary[]; rows: readonly ConnectorAccountRow[]; nowMs: number; enabled?: readonly string[] }): ToolsData {
+export function buildToolsData(input: { accounts: readonly AccountSummary[]; rows: readonly ConnectorAccountRow[]; nowMs: number; enabled?: readonly string[]; connections?: readonly RuntimeConnection[]; connectionsUnreadable?: true }): ToolsData {
   const { nowMs } = input
   // An operation key starts with its connector (`shopify.order.tag_add`). None given: none enabled, the N2 default.
   const acting = new Set((input.enabled ?? []).map(op => op.split('.')[0]))
@@ -156,9 +206,21 @@ export function buildToolsData(input: { accounts: readonly AccountSummary[]; row
     }
   }
 
+  // Stage 1 M4-R2: each tool connected by address the hub listed, by its account id, with the hub's word. Never in
+  // `connected` (no connect date), `catalog` or `channels`.
+  for (const c of input.connections ?? []) {
+    details[c.id] = {
+      accountId: c.id, name: c.name, desc: c.about, ex: [], read: '', draft: '', run: '', conn: '', site: '', paused: c.paused,
+      connection: { id: c.id, state: c.state, path: c.path, trusted: c.trusted, adminMaySignIn: c.adminMaySignIn, changed: c.changed },
+    }
+  }
+
   // `readDone` is a STUB (like `lastRead`): the tools the agent can read now (active, not paused, no reconnect needed),
   // until the morning check records what it has read.
-  return { connected, channels, beingConnected, lastRead: { default: NEVER_READ }, catalog, details, connection, setup: {}, readDone: readable }
+  return {
+    connected, channels, beingConnected, lastRead: { default: NEVER_READ }, catalog, details, connection, setup: {}, readDone: readable,
+    ...(input.connectionsUnreadable ? { connectionsUnreadable: true as const } : {}),
+  }
 }
 
 // ---- Handlers ----
@@ -183,14 +245,32 @@ export function hubFailure(error: HubError): Response {
 /** The catalog entry a path's `:accountId` names: the hub's account id only (a connector key is unknown, 404). */
 const entryOf = (param: string | undefined): CatalogEntry | undefined => (param === undefined ? undefined : catalogByAccount(param))
 
+/**
+ * The connections the sync read now, or null when it failed (the hub refused or its answer couldn't be read, or D1
+ * threw). A failure is logged and never takes the page down: the page lists the built-in tools and says the
+ * connections couldn't be read (`connectionsUnreadable`), and never falls back to the copy's rows.
+ */
+async function syncedConnections(deps: ToolsDeps, c: HandlerContext): Promise<RuntimeConnection[] | null> {
+  try {
+    const r = await deps.connections.sync({ requestId: c.requestId, nowMs: c.nowMs })
+    if (r.ok) return r.listed
+    console.error({ event: 'tool_connections_unreadable', requestId: c.requestId, code: r.code })
+  } catch (err) {
+    console.error({ event: 'tool_connections_unreadable', requestId: c.requestId, error: safeError(err) })
+  }
+  return null
+}
+
 export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { listTools: Handler; setToolPaused: Handler; disconnectTool: Handler } {
   /** Route C, `GET /api/tools`. A query string is ignored. */
   const listTools: Handler = async c => {
     const deps = resolve(c)
-    const hub = await (deps.listView ?? deps.gateway).listAccounts(scopeOf(c, 'tools.list'))
+    // Stage 1 M4-R2 (N35): the connections' copy is synced when the Tools page loads, beside the other reads.
+    const [hub, rows, enabled, connections] = await Promise.all([
+      (deps.listView ?? deps.gateway).listAccounts(scopeOf(c, 'tools.list')), deps.accounts.list(), deps.accounts.enabledOperations(), syncedConnections(deps, c),
+    ])
     if (!hub.ok) return hubFailure(hub.error)
-    const [rows, enabled] = await Promise.all([deps.accounts.list(), deps.accounts.enabledOperations()])
-    return apiJson(buildToolsData({ accounts: hub.value, rows, nowMs: c.nowMs, enabled }))
+    return apiJson(buildToolsData({ accounts: hub.value, rows, nowMs: c.nowMs, enabled, ...(connections === null ? { connectionsUnreadable: true } : { connections }) }))
   }
 
   /**

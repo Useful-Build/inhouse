@@ -38,6 +38,8 @@ export interface Guard {
     | 'brand_skills'
     // Stage 1 M2-Q (0740_questions.sql).
     | 'questions'
+    // Stage 1 M4-R2 (0800_tool_connections.sql).
+    | 'tool_connections'
   where: string
   params: readonly SqlValue[]
   stamp: string

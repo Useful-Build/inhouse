@@ -62,6 +62,8 @@ const NO_JOB = 'j_e2eNobodyAAAAAAAAAAAAA'
 const NO_ACTION = 'ac_e2eNobodyAAAAAAAAAAAAA'
 /** A question id nobody has (`q_` + 22, questions.ts `QuestionIdSchema`). */
 const NO_QUESTION = 'q_e2eNobodyAAAAAAAAAAAAA'
+/** A connection's account id nobody has (`mcp:` + a slug, connections.ts `ConnectionIdSchema`). */
+const NO_CONNECTION = 'mcp:e2enobody'
 const ALL: Role[] = ['member', 'admin', 'inhouse']
 const PEOPLE: Role[] = ['member', 'admin']
 
@@ -221,6 +223,20 @@ export const CASES: Record<string, RouteCase> = {
     design: d('technical', ['inhouse']), path: '/api/ceiling/e2e.nobody',
     json: { enabled: false, perDayMax: 1, unitsMax: 1, bulkThreshold: 1, batchMax: 1, ifRev: null }, passes: 404,
   },
+  // Stage 1 M4 (section 6; M4-R2), rows 160 to 169 and 171: a tool connected by address. Connections are on in the test
+  // build. The prepare's and the edit's empty bodies are 400 before any hub call or write; a connection id nobody has is
+  // 404 to a read and to a remove (nothing written); every route a later package fills answers 503 `not_built`.
+  'POST /api/tools/connections/detect': { design: d('technical', ['inhouse']), path: '/api/tools/connections/detect', json: {}, passes: 503 },
+  'POST /api/tools/connections': { design: d('technical', ['inhouse']), path: '/api/tools/connections', json: {}, passes: 400 },
+  'GET /api/tools/connections/:id': { design: d('technical', ['admin', 'inhouse']), path: `/api/tools/connections/${NO_CONNECTION}`, passes: 404 },
+  'PUT /api/tools/connections/:id': { design: d('technical', ['inhouse']), path: `/api/tools/connections/${NO_CONNECTION}`, json: {}, passes: 400 },
+  'PUT /api/tools/connections/:id/trusted': { design: d('technical', ['inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/trusted`, json: {}, passes: 503 },
+  'POST /api/tools/connections/:id/signin/start': { design: d('technical', ['admin', 'inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/signin/start`, json: {}, passes: 503 },
+  'PUT /api/tools/connections/:id/credential': { design: d('technical', ['admin', 'inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/credential`, json: {}, passes: 503 },
+  'POST /api/tools/connections/:id/check': { design: d('technical', ['inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/check`, json: {}, passes: 503 },
+  'GET /api/tools/connections/:id/tools': { design: d('technical', ['admin', 'inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/tools`, passes: 503 },
+  'PUT /api/tools/connections/:id/tools': { design: d('technical', ['inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/tools`, json: {}, passes: 503 },
+  'DELETE /api/tools/connections/:id': { design: d('technical', ['inhouse']), path: `/api/tools/connections/${NO_CONNECTION}`, passes: 404 },
 }
 
 /** The case for a row, or an error naming it (routes.spec.ts reports the gap on its own; this is for the specs that use it). */

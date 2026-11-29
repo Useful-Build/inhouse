@@ -51,7 +51,9 @@ function verdict(row: Row, who: Principal): Verdict {
   // read-only, whether or not the row lists admin (p2-design section 3: Member and Admin GET technical rows only).
   if (design.class === 'technical' && !read && role === 'admin' && !design.allow.includes('admin')) return { allowed: false, reason: 'admin_read_only' }
   if (!design.allow.includes(role)) return { allowed: false }
-  if (design.class === 'technical' && !read && role === 'admin' && !design.adminWrite) return { allowed: false }
+  // Stage 1 M4 (rows 165 and 166 list admin for M4-X's rule): a technical write that lists admin but isn't `adminWrite`
+  // is refused as read-only too (p2-design section 3: an Admin writes technical only through the object rule).
+  if (design.class === 'technical' && !read && role === 'admin' && !design.adminWrite) return { allowed: false, reason: 'admin_read_only' }
   if (design.class === 'technical' && !read && role === 'member') return { allowed: false }
   return { allowed: true }
 }

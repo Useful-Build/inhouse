@@ -1,0 +1,405 @@
+// The copy of the tools connected by address (Stage 1 M4-R2, N35; migration 0800), on the real migrations, with a fake
+// hub. Every expected value is written by hand. Ways it can fail, written down first:
+//  1. the sync believes the copy over the hub: a row that says something else (trusted, state, a revision) stays;
+//  2. a rerun writes again (a second line, a second notice), or a failure between two writes leaves rows a rerun can't
+//     bring to the clean run's;
+//  3. a removed connection has no tombstone, or a stale list brings a removed one back, or a connection whose entry
+//     can't be read is tombstoned;
+//  4. an older read moves a row back to an older revision;
+//  5. something the hub's answer carries beyond the listed facts (an address, a setting, a key) reaches the copy, a
+//     backup or an export;
+//  6. a refused or unreadable answer writes anything.
+import { env } from 'cloudflare:workers'
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { CallerScope, ConnectionView, HubResult } from '../../hub/index/contract.ts'
+import { backup } from '../../ops/backup/backup.ts'
+import { planExport, runExport } from '../../ops/export/export.ts'
+import { auditInsert } from './audit.ts'
+import { SYSTEM_MEMBER_ID } from './ids.ts'
+import { stmt } from './sql.ts'
+import { NOTICE_INSERT_SQL } from '../notices/store.ts'
+import { lastLineId, linesSince, reqId } from './test-support.ts'
+import { openStores } from './stores.ts'
+import { syncConnections, toolConnectionStore } from './tool-connections.ts'
+import type { HubConnection, SyncExtension, ToolConnectionRow } from './tool-connections.ts'
+
+const db = env.DB
+const T = 1_800_000_000_000
+const store = toolConnectionStore({ db })
+let u = 0
+const slug = () => `t${++u}${Math.random().toString(36).slice(2, 7)}`
+
+const conn = (s: string, over: Partial<HubConnection> = {}): HubConnection => ({
+  accountId: `mcp:${s}`, slug: s, generation: 1, policyRev: 1, transport: 'https', path: 'none', connector: null, trusted: false,
+  adminMaySignIn: false, paused: false, state: 'needs_review', list: null, tools: [], ...over,
+})
+const view = (s: string, over: Partial<ConnectionView> = {}): ConnectionView => ({
+  accountId: `mcp:${s}`, slug: s, generation: 1, policyRev: 1, transport: 'https', path: 'none', connector: null,
+  destinations: { mcp: `https://${s}.example.com/mcp`, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null },
+  era: null, settings: {}, trusted: false, adminMaySignIn: false, paused: false, state: 'needs_review', list: null, ...over,
+})
+/** A hub whose list answers `value` (or the given result), recording each scope it was asked with. */
+const hubOf = (answer: unknown) => {
+  const scopes: CallerScope[] = []
+  return { scopes, hub: { listConnections: async (scope: CallerScope) => { scopes.push(scope); return answer as HubResult<never> } } }
+}
+const sync = (answer: unknown, extra: Partial<Parameters<typeof syncConnections>[0]> = {}) =>
+  syncConnections({ db, ...hubOf(answer), requestId: reqId(), nowMs: T, log: () => {}, ...extra })
+const rowsOf = async (ids: readonly string[]): Promise<ToolConnectionRow[]> =>
+  (await db.prepare(`SELECT * FROM tool_connections WHERE account_id IN (${ids.map(() => '?').join(', ')}) ORDER BY account_id`).bind(...ids).all<ToolConnectionRow>()).results
+/** An Inhouse team member (the routes' writer). */
+let inhouseId = ''
+const at = (nowMs = T) => ({ actorId: inhouseId, requestId: reqId(), nowMs })
+
+beforeAll(async () => {
+  const s = `ih-r2-${Math.random().toString(36).slice(2, 8)}`
+  inhouseId = (await openStores(env).members.resolveInhouse({ subject: s, email: `${s}@example.test`, requestId: reqId(), nowMs: T })).memberId
+})
+
+beforeEach(async () => {
+  // Rows from earlier tests are tombstoned by any sync that doesn't name them, which is right but noisy: start clean.
+  await db.batch([db.prepare('DELETE FROM tool_connection_tools'), db.prepare('DELETE FROM tool_connections')])
+})
+
+describe('the sync copies the hub (failure 1)', () => {
+  it('a new connection gets a row with the hub\'s facts and the slug as its name; a rerun writes nothing', async () => {
+    const a = slug()
+    const r = await sync({ ok: true, value: [conn(a, { state: 'live', trusted: true, list: { fetchedAtMs: T - 5, ttlMs: 60_000, complete: true } })] })
+    expect(r).toMatchObject({ ok: true, writes: 1, listed: [{ hub: { accountId: `mcp:${a}` }, text: { name: a, about: '' } }] })
+    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{
+      account_id: `mcp:${a}`, slug: a, name: a, about: '', transport: 'https', path: 'none', connector: null, state: 'live', trusted: 1,
+      admin_may_sign_in: 0, paused: 0, generation: 1, policy_rev: 1, list_fetched_at_ms: T - 5, list_ttl_ms: 60_000, list_complete: 1,
+      prepared_generation: null, synced_at_ms: T, removed: null, removed_at_ms: null, rev: 1,
+    }])
+    expect(await sync({ ok: true, value: [conn(a, { state: 'live', trusted: true, list: { fetchedAtMs: T - 5, ttlMs: 60_000, complete: true } })] })).toMatchObject({ ok: true, writes: 0 })
+    expect((await rowsOf([`mcp:${a}`]))[0]!.rev).toBe(1)
+  })
+
+  it('a row that says something else is rewritten to the hub\'s word, every fact (the copy is never believed)', async () => {
+    const a = slug()
+    await sync({ ok: true, value: [conn(a)] })
+    // The copy is tampered with: trusted, live, unpaused, a later revision's list. The hub still says otherwise.
+    await db.prepare("UPDATE tool_connections SET trusted = 1, state = 'live', admin_may_sign_in = 1, list_fetched_at_ms = 1, list_ttl_ms = 1, list_complete = 1 WHERE account_id = ?").bind(`mcp:${a}`).run()
+    expect(await sync({ ok: true, value: [conn(a, { paused: true })] })).toMatchObject({ ok: true, writes: 1 })
+    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ trusted: 0, state: 'needs_review', admin_may_sign_in: 0, paused: 1, list_fetched_at_ms: null, list_ttl_ms: null, list_complete: null }])
+  })
+
+  it('reads with a server scope and keeps the name and about line a prepare wrote', async () => {
+    const a = slug()
+    await store.prepared(view(a), { name: 'Help desk', about: 'Tickets and replies' }, at())
+    const h = hubOf({ ok: true, value: [conn(a, { state: 'live' })] })
+    const r = await syncConnections({ db, hub: h.hub, requestId: 'req-scope', nowMs: T, log: () => {} })
+    expect(h.scopes).toEqual([{ kind: 'server', job: 'tool_connections.sync', requestId: 'req-scope' }])
+    expect(r).toMatchObject({ ok: true, listed: [{ text: { name: 'Help desk', about: 'Tickets and replies' } }] })
+    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ name: 'Help desk', about: 'Tickets and replies', state: 'live' }])
+  })
+})
+
+describe('a failure between any two writes (failure 2)', () => {
+  /**
+   * A planted extension standing in for M4-H's: one audit line and one notice for each state the hub says that the copy
+   * doesn't, in the connection's own batch. Its notice id is the change's, so the bell's own rule keeps one row; the
+   * audit log has no such rule, so a second line would show.
+   */
+  const extension: SyncExtension = (hub, stored, a) => {
+    if (stored !== null && stored.state === hub.state && stored.removed === null) return []
+    const id = `tc_${hub.slug}_${hub.state}`.slice(0, 64)
+    return [
+      auditInsert({ atMs: a.nowMs, actorId: SYSTEM_MEMBER_ID, args: { action: 'connection.tool_changed', accountId: hub.accountId, tool: `${hub.slug}_t`, defHash: 'a'.repeat(64), change: 'new' }, target: { kind: 'connector', id: hub.accountId }, requestId: a.requestId },
+        { table: 'tool_connections', where: 'account_id = ?', params: [hub.accountId], stamp: a.stamp }),
+      stmt(NOTICE_INSERT_SQL, id, 'team', null, 'routine_failed', JSON.stringify({ code: 'x' }), null, 'tool', null, a.nowMs, 0, JSON.stringify({ to: 'page', page: 'tools' }), 'routine-slot'),
+    ]
+  }
+  /** The comparable part of a row: everything but the write's stamp. */
+  const plain = (rows: ToolConnectionRow[]) => rows.map(({ req_id: _r, ...rest }) => rest)
+
+  it('for each write k: fail before it, rerun, and the rows, lines and notices equal one clean run\'s', async () => {
+    const [a, b, c, gone] = [slug(), slug(), slug(), slug()]
+    const ids = [a, b, c, gone].map(s => `mcp:${s}`)
+    const before = [conn(a), conn(b), conn(gone)]
+    const after = { ok: true, value: [conn(a, { state: 'live', policyRev: 2 }), conn(b), conn(c, { state: 'waiting_key', path: 'key' })] }
+    const setUp = async () => {
+      await db.batch([db.prepare('DELETE FROM tool_connections')])
+      await sync({ ok: true, value: before })
+      // b's copy says something else, so it's rewritten too.
+      await db.prepare("UPDATE tool_connections SET trusted = 1 WHERE account_id = ?").bind(`mcp:${b}`).run()
+    }
+    const counts = async (since: number) => {
+      const lines = (await linesSince(db, since)).filter(l => ids.includes(l.target_id ?? ''))
+      const notices = (await db.prepare(`SELECT id FROM notices WHERE id IN (${ids.map(() => '?').join(', ')}) OR id LIKE 'tc_%'`).bind(...ids).all<{ id: string }>()).results
+      return { lines: lines.length, notices: notices.filter(n => [a, b, c, gone].some(s => n.id.startsWith(`tc_${s}_`))).map(n => n.id).sort() }
+    }
+
+    // The clean run: a (state and revision), b (tampered copy), c (new) and gone's tombstone: four writes.
+    await setUp()
+    const cleanSince = await lastLineId(db)
+    await db.prepare("DELETE FROM notices WHERE id LIKE 'tc_%'").run()
+    expect(await sync(after, { extend: extension })).toMatchObject({ ok: true, writes: 4 })
+    const clean = plain(await rowsOf(ids))
+    const cleanCounts = await counts(cleanSince)
+    // a (live) and c (new): one line and one notice each; b's state didn't change and gone has no hub word.
+    expect(cleanCounts).toEqual({ lines: 2, notices: [`tc_${a}_live`, `tc_${c}_waiting_key`].sort() })
+    expect(clean.find(r => r.account_id === `mcp:${gone}`)).toMatchObject({ removed: 'absent', removed_at_ms: T })
+    // A rerun of the clean run writes nothing more.
+    expect(await sync(after, { extend: extension })).toMatchObject({ ok: true, writes: 0 })
+    expect(await counts(cleanSince)).toEqual(cleanCounts)
+
+    for (let k = 0; k < 4; k++) {
+      await setUp()
+      await db.prepare("DELETE FROM notices WHERE id LIKE 'tc_%'").run()
+      const since = await lastLineId(db)
+      await expect(sync(after, { extend: extension, beforeBatch: n => { if (n === k) throw new Error(`planted failure before write ${k}`) } })).rejects.toThrow(`write ${k}`)
+      const rerun = await sync(after, { extend: extension })
+      expect(rerun, `k = ${k}`).toMatchObject({ ok: true, writes: 4 - k })
+      expect(plain(await rowsOf(ids)), `k = ${k}`).toEqual(clean)
+      expect(await counts(since), `k = ${k}`).toEqual(cleanCounts)
+      // And once more: nothing.
+      expect(await sync(after, { extend: extension }), `k = ${k}`).toMatchObject({ ok: true, writes: 0 })
+      expect(await counts(since), `k = ${k}`).toEqual(cleanCounts)
+    }
+  })
+
+  it('a failed batch takes its line and notice with it (one batch per connection)', async () => {
+    const a = slug()
+    const since = await lastLineId(db)
+    const broken: SyncExtension = (hub, stored, x) => [...extension(hub, stored, x) as ReturnType<typeof stmt>[], stmt('INSERT INTO no_such_table VALUES (1)')]
+    await expect(sync({ ok: true, value: [conn(a)] }, { extend: broken })).rejects.toThrow()
+    expect(await rowsOf([`mcp:${a}`])).toEqual([])
+    expect((await linesSince(db, since)).filter(l => l.target_id === `mcp:${a}`)).toEqual([])
+    expect((await db.prepare('SELECT id FROM notices WHERE id = ?').bind(`tc_${a}_needs_review`).all()).results).toEqual([])
+  })
+})
+
+describe('tombstones (failure 3)', () => {
+  it('a connection the list no longer names is tombstoned `absent`, and taken back when a list names it again', async () => {
+    const [a, b] = [slug(), slug()]
+    await sync({ ok: true, value: [conn(a), conn(b)] })
+    expect(await sync({ ok: true, value: [conn(a)] })).toMatchObject({ ok: true, writes: 1 })
+    expect(await rowsOf([`mcp:${b}`])).toMatchObject([{ removed: 'absent', removed_at_ms: T }])
+    // A second sync without it writes nothing more.
+    expect(await sync({ ok: true, value: [conn(a)] })).toMatchObject({ ok: true, writes: 0 })
+    // The hub lists it again (it had skipped a broken object): the copy follows the hub.
+    expect(await sync({ ok: true, value: [conn(a), conn(b)] })).toMatchObject({ ok: true, writes: 1 })
+    expect(await rowsOf([`mcp:${b}`])).toMatchObject([{ removed: null, removed_at_ms: null }])
+  })
+
+  it('a `removed` tombstone (route 171) is never taken back by a list read before the remove', async () => {
+    const a = slug()
+    await sync({ ok: true, value: [conn(a, { generation: 3, policyRev: 4 })] })
+    await store.removed(`mcp:${a}`, true, at())
+    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ removed: 'removed', removed_at_ms: T }])
+    await sync({ ok: true, value: [conn(a, { generation: 3, policyRev: 4 })] })
+    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ removed: 'removed' }])
+    // And an absent tombstone never replaces it.
+    await sync({ ok: true, value: [] })
+    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ removed: 'removed' }])
+  })
+
+  it('an entry that can\'t be read keeps its row; one whose account can\'t be read stops every tombstone this pass', async () => {
+    const [a, b] = [slug(), slug()]
+    await sync({ ok: true, value: [conn(a), conn(b)] })
+    const logs: Record<string, unknown>[] = []
+    // a's entry is malformed but names its account; b is missing: b goes, a stays as it was.
+    expect(await sync({ ok: true, value: [{ ...conn(a), state: 'bogus' }] }, { log: e => logs.push(e) })).toMatchObject({ ok: true, writes: 1 })
+    expect(await rowsOf([`mcp:${a}`, `mcp:${b}`])).toMatchObject([{ removed: null, state: 'needs_review' }, { removed: 'absent' }])
+    expect(logs).toEqual([{ event: 'tool_connection_unreadable', accountId: `mcp:${a}` }])
+    // An entry with no readable account: nothing is tombstoned (the hub may still hold a and b).
+    const c = slug()
+    await sync({ ok: true, value: [conn(a), conn(c)] })
+    expect(await sync({ ok: true, value: [{ nonsense: true }] })).toMatchObject({ ok: true, writes: 0 })
+    expect(await rowsOf([`mcp:${a}`, `mcp:${c}`])).toMatchObject([{ removed: null }, { removed: null }])
+  })
+})
+
+describe('revisions only move forward (failure 4)', () => {
+  it('at the same revision, a sync that started earlier doesn\'t undo a later one\'s state (#779)', async () => {
+    const a = slug()
+    await sync({ ok: true, value: [conn(a, { state: 'live' })] }, { nowMs: T + 10 })
+    await sync({ ok: true, value: [conn(a, { state: 'needs_review' })] }, { nowMs: T + 5 })
+    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ state: 'live', synced_at_ms: T + 10 }])
+  })
+
+  it('a removed tombstone is permanent: a sync that read a newer generation before the remove never brings it back (#779)', async () => {
+    const a = slug()
+    const id = `mcp:${a}`
+    await sync({ ok: true, value: [conn(a, { generation: 3, policyRev: 4 })] })
+    // The sync read the hub at generation 4 (a credential change), then the remove landed before its batch.
+    const seen: string[] = []
+    const r = await sync({ ok: true, value: [conn(a, { generation: 4, policyRev: 5, state: 'live' })] }, {
+      extend: hub => { seen.push(hub.accountId); return [] },
+      beforeBatch: async () => { await store.removed(id, true, at()) },
+    })
+    expect(r).toMatchObject({ ok: true, writes: 1 })
+    expect(await rowsOf([id])).toMatchObject([{ removed: 'removed', generation: 3 }])
+    // A later sync naming it at a newer generation runs nothing either (no extension, no write).
+    seen.length = 0
+    expect(await sync({ ok: true, value: [conn(a, { generation: 5, policyRev: 1, state: 'live' })] }, { extend: hub => { seen.push(hub.accountId); return [] } })).toMatchObject({ ok: true, writes: 0 })
+    expect(seen).toEqual([])
+    expect(await rowsOf([id])).toMatchObject([{ removed: 'removed', generation: 3 }])
+    // And a route 161 write at a newer generation doesn't either.
+    await store.prepared(view(a, { generation: 6 }), { name: 'Back', about: '' }, at())
+    expect(await rowsOf([id])).toMatchObject([{ removed: 'removed', generation: 3 }])
+  })
+
+  it('a write that lands between the sync\'s read and its batch wins: the statement refuses the older facts, and a guarded line with them (#779)', async () => {
+    for (const [name, meanwhile] of [
+      ['a newer policy revision', 'policy_rev = 3'],
+      ['the same revision, written later', `synced_at_ms = ${T + 10}`],
+    ] as const) {
+      const a = slug()
+      await sync({ ok: true, value: [conn(a)] })
+      const since = await lastLineId(db)
+      const ext: SyncExtension = (hub, _stored, x) => [auditInsert(
+        { atMs: x.nowMs, actorId: SYSTEM_MEMBER_ID, args: { action: 'connection.tool_changed', accountId: hub.accountId, tool: `${hub.slug}_t`, defHash: 'c'.repeat(64), change: 'changed' }, target: { kind: 'connector', id: hub.accountId }, requestId: x.requestId },
+        { table: 'tool_connections', where: 'account_id = ?', params: [hub.accountId], stamp: x.stamp },
+      )]
+      const r = await sync({ ok: true, value: [conn(a, { policyRev: name === 'a newer policy revision' ? 2 : 1, state: 'live' })] }, {
+        extend: ext,
+        beforeBatch: async () => { await db.prepare(`UPDATE tool_connections SET state = 'sign_in_again', ${meanwhile} WHERE account_id = ?`).bind(`mcp:${a}`).run() },
+      })
+      expect(r, name).toMatchObject({ ok: true, writes: 1 })
+      expect(await rowsOf([`mcp:${a}`]), name).toMatchObject([{ state: 'sign_in_again' }])
+      expect((await linesSince(db, since)).filter(l => l.target_id === `mcp:${a}`), name).toEqual([])
+    }
+  })
+
+  it('a stale or removed connection runs no extension and writes nothing (#779)', async () => {
+    const [a, b] = [slug(), slug()]
+    await sync({ ok: true, value: [conn(a, { generation: 3, policyRev: 4 }), conn(b, { generation: 2, policyRev: 1 })] }, { nowMs: T + 10 })
+    await store.removed(`mcp:${b}`, true, at())
+    const seen: string[] = []
+    const ext: SyncExtension = hub => { seen.push(`${hub.accountId}:${hub.generation}:${hub.policyRev}`); return [stmt(NOTICE_INSERT_SQL, `tc_stale_${hub.slug}`, 'team', null, 'routine_failed', '{}', null, 'tool', null, T, 0, '{}', 'x')] }
+    for (const stale of [conn(a, { generation: 2, policyRev: 9, state: 'live' }), conn(a, { generation: 3, policyRev: 3, state: 'live' }), conn(a, { generation: 3, policyRev: 4, state: 'live' })]) {
+      // The last one is the same revision, read before the row's write (an earlier clock).
+      expect(await sync({ ok: true, value: [stale, conn(b, { generation: 2, policyRev: 1 })] }, { extend: ext, nowMs: T + 5 })).toMatchObject({ ok: true, writes: 0 })
+    }
+    expect(seen).toEqual([])
+    expect((await db.prepare("SELECT id FROM notices WHERE id LIKE 'tc_stale_%'").all()).results).toEqual([])
+    expect(await rowsOf([`mcp:${a}`, `mcp:${b}`])).toMatchObject([{ generation: 3, policy_rev: 4, state: 'needs_review' }, { removed: 'removed' }])
+  })
+
+  it('an older generation or policy revision doesn\'t move a row back; the same revision may change the state', async () => {
+    const a = slug()
+    await sync({ ok: true, value: [conn(a, { generation: 2, policyRev: 5, state: 'live' })] })
+    await sync({ ok: true, value: [conn(a, { generation: 2, policyRev: 4, state: 'needs_review' })] })
+    await sync({ ok: true, value: [conn(a, { generation: 1, policyRev: 9, state: 'needs_review' })] })
+    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ generation: 2, policy_rev: 5, state: 'live' }])
+    await sync({ ok: true, value: [conn(a, { generation: 2, policyRev: 5, state: 'sign_in_again' })] })
+    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ generation: 2, policy_rev: 5, state: 'sign_in_again' }])
+    await sync({ ok: true, value: [conn(a, { generation: 3, policyRev: 1, state: 'waiting_signin', path: 'signin' })] })
+    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ generation: 3, policy_rev: 1, state: 'waiting_signin', path: 'signin' }])
+  })
+})
+
+describe('nothing but the listed facts reaches the copy, a backup or an export (failure 5)', () => {
+  const CANARY = 'sk_live_CANARY_r2'
+  it('a hub answer carrying an address, settings and a key: none of it in D1, the backup or the brand export', async () => {
+    const a = slug()
+    const hostile = {
+      ...conn(a, { path: 'key', state: 'live' }),
+      destinations: { mcp: `https://${CANARY.toLowerCase().replaceAll('_', '-')}.example.com/mcp`, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null },
+      settings: { tenant: CANARY }, key: CANARY, client: { secret: CANARY }, era: 'modern',
+    }
+    expect(await sync({ ok: true, value: [hostile] })).toMatchObject({ ok: true, writes: 1 })
+    // A route's own write, with a view that carries the same.
+    const b = slug()
+    await store.prepared(view(b, { settings: { tenant: CANARY }, destinations: { ...view(b).destinations!, mcp: `https://canary-${b}.example.com/${CANARY}` } }), { name: 'Billing', about: 'Invoices' }, at())
+    const all = JSON.stringify((await db.prepare('SELECT * FROM tool_connections').all()).results)
+    expect(all).toContain(`mcp:${a}`)
+    expect(all).toContain('Billing')
+    expect(all.toLowerCase()).not.toContain('canary')
+
+    const bucket = env.FILES as R2Bucket
+    const manifest = await backup({ db, bucket, nowMs: T })
+    const listed = await bucket.list({ prefix: `backups/d1/${manifest.backupId}/` })
+    let dumped = ''
+    for (const o of listed.objects) dumped += await (await bucket.get(o.key))!.text()
+    expect(dumped).toContain(`mcp:${a}`)
+    expect(dumped.toLowerCase()).not.toContain('canary')
+
+    const plan = await planExport({ db, bucket, at: { actorId: SYSTEM_MEMBER_ID, requestId: reqId(), nowMs: T } }, { kind: 'brand' })
+    if (!('ok' in plan)) throw new Error(`export refused: ${plan.refused}`)
+    const exported = await new Response(runExport({ db, bucket, at: { actorId: SYSTEM_MEMBER_ID, requestId: reqId(), nowMs: T } }, plan.ok)).text()
+    expect(exported).toContain(`mcp:${b}`)
+    expect(exported).toContain('Invoices')
+    expect(exported.toLowerCase()).not.toContain('canary')
+  })
+})
+
+describe('a refused or unreadable answer writes nothing (failure 6)', () => {
+  it('a hub error, a malformed answer and a throw each answer a code and write nothing', async () => {
+    const a = slug()
+    await sync({ ok: true, value: [conn(a)] })
+    const before = await rowsOf([`mcp:${a}`])
+    expect(await sync({ ok: false, error: { code: 'upstream_unavailable', message: 'x' } })).toEqual({ ok: false, code: 'upstream_unavailable' })
+    expect(await sync({ nonsense: 1 })).toEqual({ ok: false, code: 'internal' })
+    const thrown = await syncConnections({ db, hub: { listConnections: async () => { throw new Error('gone') } }, requestId: reqId(), nowMs: T, log: () => {} })
+    expect(thrown).toEqual({ ok: false, code: 'upstream_unavailable' })
+    expect(await rowsOf([`mcp:${a}`])).toEqual(before)
+  })
+})
+
+describe('the routes\' writes', () => {
+  it('route 161\'s write: one prepared line per generation, a retried prepare writes no second, a later generation writes its own', async () => {
+    const a = slug()
+    const since = await lastLineId(db)
+    await store.prepared(view(a), { name: 'Notes', about: '' }, at())
+    await store.prepared(view(a), { name: 'Notes', about: '' }, at())
+    // A sync placeholder before the prepare's write doesn't swallow the line: a fresh slug, synced first.
+    const b = slug()
+    await sync({ ok: true, value: [conn(b)] })
+    await store.prepared(view(b), { name: 'Desk', about: 'Help' }, at())
+    const lines = (await linesSince(db, since)).filter(l => [`mcp:${a}`, `mcp:${b}`].includes(l.target_id ?? ''))
+    expect(lines.map(l => [l.action, l.target_id, l.actor_id, JSON.parse(l.args_json)])).toEqual([
+      ['connection.prepared', `mcp:${a}`, inhouseId, { accountId: `mcp:${a}`, transport: 'https', path: 'none', generation: 1 }],
+      ['connection.prepared', `mcp:${b}`, inhouseId, { accountId: `mcp:${b}`, transport: 'https', path: 'none', generation: 1 }],
+    ])
+    expect(await rowsOf([`mcp:${a}`, `mcp:${b}`])).toMatchObject([{ name: 'Notes', prepared_generation: 1 }, { name: 'Desk', about: 'Help', prepared_generation: 1 }])
+  })
+
+  it('route 163\'s write: the text and facts, and a line naming the parts; none named, no line', async () => {
+    const a = slug()
+    await store.prepared(view(a), { name: 'Notes', about: '' }, at())
+    const since = await lastLineId(db)
+    await store.changed(view(a, { policyRev: 2, adminMaySignIn: true }), { about: 'Shared notes' }, ['about', 'admin_may_sign_in'], at())
+    await store.changed(view(a, { policyRev: 2, adminMaySignIn: true }), {}, [], at())
+    const lines = (await linesSince(db, since)).filter(l => l.target_id === `mcp:${a}`)
+    expect(lines.map(l => [l.action, JSON.parse(l.args_json)])).toEqual([['connection.changed', { accountId: `mcp:${a}`, changed: ['about', 'admin_may_sign_in'] }]])
+    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ name: 'Notes', about: 'Shared notes', admin_may_sign_in: 1, policy_rev: 2 }])
+  })
+
+  it('route 163\'s write on an absent tombstone takes it back; an older revision keeps the facts but the text and line land (#779)', async () => {
+    const a = slug()
+    await store.prepared(view(a, { generation: 2, policyRev: 5, state: 'live' }), { name: 'Notes', about: '' }, at())
+    await sync({ ok: true, value: [] })
+    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ removed: 'absent' }])
+    const since = await lastLineId(db)
+    await store.changed(view(a, { generation: 2, policyRev: 4, state: 'needs_review' }), { name: 'Desk' }, ['name'], at())
+    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ removed: null, removed_at_ms: null, name: 'Desk', generation: 2, policy_rev: 5, state: 'live' }])
+    expect((await linesSince(db, since)).filter(l => l.target_id === `mcp:${a}`).map(l => l.action)).toEqual(['connection.changed'])
+  })
+
+  it('route 161\'s write never takes back a removed tombstone (#779)', async () => {
+    const a = slug()
+    await store.prepared(view(a), { name: 'Notes', about: '' }, at())
+    await store.removed(`mcp:${a}`, true, at())
+    await store.prepared(view(a), { name: 'Back', about: '' }, at())
+    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ removed: 'removed', name: 'Notes' }])
+  })
+
+  it('route 171\'s write: a removed tombstone and one line; removing again writes nothing; no row: the line alone', async () => {
+    const a = slug()
+    await store.prepared(view(a), { name: 'Notes', about: '' }, at())
+    const since = await lastLineId(db)
+    await store.removed(`mcp:${a}`, false, at())
+    await store.removed(`mcp:${a}`, false, at())
+    const b = slug()
+    await store.removed(`mcp:${b}`, true, at())
+    const lines = (await linesSince(db, since)).filter(l => [`mcp:${a}`, `mcp:${b}`].includes(l.target_id ?? ''))
+    expect(lines.map(l => [l.action, l.target_id, JSON.parse(l.args_json)])).toEqual([
+      ['connection.removed', `mcp:${a}`, { accountId: `mcp:${a}`, revoked: false }],
+      ['connection.removed', `mcp:${b}`, { accountId: `mcp:${b}`, revoked: true }],
+    ])
+    expect(await rowsOf([`mcp:${a}`, `mcp:${b}`])).toMatchObject([{ removed: 'removed' }])
+  })
+})
