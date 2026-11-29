@@ -74,6 +74,9 @@ export const NOT_LISTED_TEXT = "not_listed: this tool isn't available to run rig
 /** The model's text when the hub's read list couldn't be read (fail closed). */
 const LIST_FAILED_TEXT = 'internal: the tool list could not be read, so the call did not run'
 
+/** The longest tool name the hub takes (hub schemas.ts `ToolNameSchema`). */
+const TOOL_NAME_MAX = 200
+
 export const HUB_PATH = '/hub/'
 export const HUB_MAX_BODY_BYTES = 64 * 1024
 export const HUB_SERVER_INFO = { name: 'apps', version: '1.0.0' } as const
@@ -296,6 +299,11 @@ export async function handleHub(request: Request, grant: RunGrant, deps: HubRout
         return done('bad_params', rpcError(id, INVALID_PARAMS, 'tools/call needs params.name (a string) and params.arguments (an object, if given)'))
       }
       tool = knownTools.has(name) ? name : 'unknown'
+      // A name no tool can have (the hub's names are 1 to 200 characters) is not listed, never asked of the hub: its
+      // `name` option would be refused as invalid and read here as a list that couldn't be read.
+      if (name.length === 0 || name.length > TOOL_NAME_MAX) {
+        return done('not_listed', rpcResult(id, { content: [{ type: 'text', text: NOT_LISTED_TEXT }], isError: true }))
+      }
       // The read-list check (N14), on every call: a tool runs only when the hub's read list, read now, names it. The
       // hub's ReadGateway refuses a write itself; this check doesn't rest on that, so a hub that grows a write tool still
       // runs none here. Writes reach the hub only through the outbox's dispatcher.

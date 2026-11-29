@@ -17,7 +17,8 @@
 //   ReadGateway's HubResult as it came over the binding (502 `binding_failed` when the binding threw), or, for a
 //   callTool the route's read-list check (N14) or leak guard (N49, M4-T) refused before the hub,
 //   `{ ok: false, error: { code: 'not_listed' | 'leak' | 'leak_overflow' | 'leak_unchecked', message }, refusedBy: 'egress' }`.
-//   M4-T: a callTool answer that ran (`ok: true`) also carries `text`, the route's answer as the model reads it (framed for a connection);
+//   M4-T: a callTool answer that ran (`ok: true`) also carries `listed`, the names the route's per-call list answered
+//   (the egress asks for the one name), and `text`, the route's answer as the model reads it (framed for a connection);
 //   `capture` runs the egress's taint capture on the answer (as the real route does, egress/index.ts); `system` makes
 //   the grant a system routine's run (the routine engine's member, `m_system`).
 // - `notify`: { as: { memberId, chatId?, runId?, turnId? }, args }: the inhouse MCP server's own handler (handleMcp)
@@ -191,8 +192,16 @@ async function hubOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'hub' }>): 
   const hub = env.HUB as ReadGatewayLike
   let result: unknown = null
   let called = false
+  // The names the last list answered (M4-T: a call's per-call list asks for its one name, so a spec can see it did).
+  let listedNames: string[] | null = null
   const recorder: ReadGatewayLike = {
-    listTools: async scope => (result = await hub.listTools(scope)) as never,
+    // The route's options (M4-T: `{ name }`) go through as it sent them.
+    listTools: async (scope, options) => {
+      result = await (options === undefined ? hub.listTools(scope) : hub.listTools(scope, options))
+      const value = (result as { ok?: unknown; value?: unknown }).value
+      listedNames = (result as { ok?: unknown }).ok === true && Array.isArray(value) ? value.map(t => String((t as { name?: unknown }).name)) : null
+      return result as never
+    },
     callTool: async (scope, name, args) => {
       called = true
       return (result = await hub.callTool(scope, name, args)) as never
@@ -236,7 +245,7 @@ async function hubOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'hub' }>): 
   }
   if (result === null) return refuse(502, 'binding_failed')
   const answeredOk = typeof result === 'object' && result !== null && (result as { ok?: unknown }).ok === true
-  return ok(op.method === 'callTool' && answeredOk ? { ...(result as object), text: said } : result)
+  return ok(op.method === 'callTool' && answeredOk ? { ...(result as object), text: said, listed: listedNames } : result)
 }
 
 /** `notify`: notification_send through the MCP server's handler, as an active person on the brand. */

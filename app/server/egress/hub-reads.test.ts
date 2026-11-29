@@ -95,6 +95,22 @@ describe('a connection tool\'s entry (N44)', () => {
   })
 })
 
+describe('a name no tool can have', () => {
+  it('an empty or 201-character name is not_listed, and the hub is never asked', async () => {
+    const f = fakeHub()
+    const logs: HubEgressLog[] = []
+    for (const name of ['', 'a'.repeat(201)]) {
+      const r = await callDirect(f, name, {}, undefined, logs)
+      expect(r, JSON.stringify(name.length)).toMatchObject({ isError: true, text: expect.stringMatching(/^not_listed: /) })
+    }
+    expect(logs.map(l => l.code)).toEqual(['not_listed', 'not_listed'])
+    expect([f.lists, f.calls]).toEqual([[], []])
+    // The control: a 200-character name is asked for (and isn't listed by this hub).
+    await callDirect(f, 'a'.repeat(200))
+    expect(f.lists).toEqual([{ name: 'a'.repeat(200) }])
+  })
+})
+
 describe('the per-call check asks for one name', () => {
   it('every tools/call lists with `{ name }` only', async () => {
     const f = fakeHub()

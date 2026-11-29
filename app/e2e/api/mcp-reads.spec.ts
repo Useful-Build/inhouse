@@ -55,7 +55,7 @@ async function remove(request: APIRequestContext, id: string) {
 async function hub(request: APIRequestContext, op: { method: 'listTools' | 'callTool'; name?: string; args?: Record<string, unknown>; capture?: boolean; system?: boolean }) {
   const r = await hook(request, { op: 'hub', ...op })
   expect(r.status, r.text).toBe(200)
-  return r.json as { ok: boolean; value?: any; error?: { code: string; message: string }; refusedBy?: string; text?: string }
+  return r.json as { ok: boolean; value?: any; error?: { code: string; message: string }; refusedBy?: string; text?: string; listed?: string[] | null }
 }
 const listed = async (request: APIRequestContext, system = false): Promise<Listed[]> => {
   const r = await hub(request, { method: 'listTools', system })
@@ -78,6 +78,9 @@ test('only the confirmed read is listed (framed, untrusted, its source); a write
     const marker = `fern-${slug}`
     const ran = await hub(request, { method: 'callTool', name: `${slug}_notes_search`, args: { query: marker } })
     expect(ran.ok, JSON.stringify(ran)).toBe(true)
+    // The per-call check asked the real hub for this one name: its list answered that tool alone (no Shopify, no other
+    // connection), which only the targeted lookup gives.
+    expect(ran.listed).toEqual([`${slug}_notes_search`])
     const log = callsAt(await fixtureLog(request), HOSTS.modern, '/untrusted/mcp')
     expect(log.filter(l => l.tool !== 'notes_search' && JSON.stringify(l.args ?? {}).includes('n1'))).toEqual([])
     expect(log.some(l => l.tool === 'notes_search' && l.args?.query === marker), 'the control call reached the fixture').toBe(true)
