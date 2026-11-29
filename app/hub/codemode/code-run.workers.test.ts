@@ -8,7 +8,7 @@
 //  2. an untrusted connection is in `tools` (N49), or is described;
 //  3. a changed tool or a paused connection still runs inside a script;
 //  4. the sandbox reaches the network;
-//  5. the loader id depends on anything but the code (a scope, which tools exist), or equals a shopify_script_run id;
+//  5. the loader id depends on anything but the code (a scope, which tools exist);
 //  6. an answer a connection's data reached isn't framed as outside data (N44), or one it didn't reach is;
 //  7. the caps don't hold across Shopify, Slack and a connection together (count, one in flight);
 //  8. code_describe gives tools it wasn't asked for.
@@ -27,7 +27,7 @@ import { HOSTS } from '../../test/upstreams/mcp/wire'
 import { CODE_CALLS_MESSAGE, ScriptApi } from './api'
 import { createCodeMode } from './run'
 import { codeModeConnector, codeRun as codeRunTool, OUTSIDE_SCRIPT_NOTE } from './route'
-import { codeScriptId, scriptId } from './script'
+import { codeScriptId } from './script'
 import { scriptTools } from './tools-binding'
 import { SHOPIFY_API_VERSION } from '../connectors/shopify/documents'
 
@@ -196,7 +196,7 @@ describe('4: the sandbox has no network', () => {
 })
 
 describe('5: the id depends on the code alone', () => {
-  it('two scopes, two sets of tools, one id: the code\'s; never the shopify_script_run id', async () => {
+  it('two scopes, two sets of tools, one id: the code\'s', async () => {
     const ids: string[] = []
     const spy = { get: (id: string, cb: () => WorkerLoaderWorkerCode) => (ids.push(id), LOADER.get(id, cb)) } as unknown as WorkerLoader
     const codemode = createCodeMode({ loader: spy, bumpCounter: async () => ({ ok: true, value: { ok: true, count: 1 } }) })
@@ -205,11 +205,10 @@ describe('5: the id depends on the code alone', () => {
     for (const scope of [run, otherRun]) {
       const deps = { ...(await readyGatewayDeps(env)), connections: connectionReads(await connectionDeps(env)) }
       const api = new ScriptApi(deps.shopifyFor(codeModeConnector), SHOPIFY_API_VERSION, {}, scriptTools(deps, scope))
-      expect(await codemode.run(code, api, 'code')).toMatchObject({ outcome: 'ok', result: 2 })
+      expect(await codemode.run(code, api)).toMatchObject({ outcome: 'ok', result: 2 })
       if (scope === run) await setTrust(slug, false)
     }
     expect(ids).toEqual([await codeScriptId(code), await codeScriptId(code)])
-    expect(ids[0]).not.toBe(await scriptId(code))
   })
 })
 

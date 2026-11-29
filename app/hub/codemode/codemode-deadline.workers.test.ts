@@ -11,7 +11,7 @@ import { RECORD_PRODUCTS } from '../connectors/shopify/documents'
 import { createShopifyUpstream } from '../../test/upstreams/shopify/server'
 import { dataset } from '../../test/upstreams/shopify/recordings/fixture/dataset'
 import { createCodeMode } from './run'
-import { codeModeConnector, shopifyScriptRun } from './route'
+import { codeModeConnector, codeRun } from './route'
 
 vi.setConfig({ testTimeout: 10_000 })
 
@@ -42,8 +42,8 @@ it('a never-settling promise ends at the deadline (injected timer)', async () =>
     },
   })
   const deps = await readyGatewayDeps(env)
-  const ctx = { shopify: deps.shopifyFor(codeModeConnector), scope: { kind: 'run' as const, runId: 'run-deadline', principalId: 'p-1', requestId: 'r-1' }, nowMs: Date.now(), codemode }
-  const r = await shopifyScriptRun.run(ctx, { code: `await shop.graphql(${JSON.stringify(RECORD_PRODUCTS)}, { first: 1 }); await new Promise(() => {})` })
+  const ctx = { shopify: deps.shopifyFor(codeModeConnector), scope: { kind: 'run' as const, runId: 'run-deadline', principalId: 'p-1', requestId: 'r-1' }, nowMs: Date.now(), codemode, gateway: deps }
+  const r = await codeRun.run(ctx, { code: `await shop.graphql(${JSON.stringify(RECORD_PRODUCTS)}, { first: 1 }); await new Promise(() => {})` })
   testUpstreams.set(HOST, createShopifyUpstream(dataset))
   expect(r).toMatchObject({ ok: true, value: { error: expect.stringMatching(/ran past 20 s/), calls: 1 } })
 })

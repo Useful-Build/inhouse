@@ -61,7 +61,7 @@ function world(o: { holdMs?: number; deadlineMs?: number } = {}) {
   }
   const loader = new StandInLoader()
   const ledger = new IsolateLedger(o.holdMs !== undefined ? { holdMs: o.holdMs } : {})
-  const codemode = createSandbox({ loader: loader as unknown as WorkerLoader, bumpCounter: async () => ok({ ok: true, count: 1 }), ledger, ...(o.deadlineMs !== undefined ? { deadlineMs: o.deadlineMs } : {}), bindingFor: (_k, api) => api })
+  const codemode = createSandbox({ loader: loader as unknown as WorkerLoader, bumpCounter: async () => ok({ ok: true, count: 1 }), ledger, ...(o.deadlineMs !== undefined ? { deadlineMs: o.deadlineMs } : {}), bindingFor: api => api })
   const go = async (code: string, script: Script) => {
     loader.scripts.set(await codeScriptId(code), script)
     const r = await codeRun.run({ shopify: deps.shopifyFor(shopifyConnector), scope: run, nowMs: 0, codemode, gateway: deps }, { code })
@@ -195,7 +195,7 @@ describe('the sandbox gives up on a turn it can\'t get within its deadline (#808
   it('answers timeout without entering the isolate, and the next run of the code runs once the hold expires', async () => {
     const loader = new StandInLoader()
     const ledger = new IsolateLedger({ holdMs: 150 })
-    const sandbox = createSandbox({ loader: loader as unknown as WorkerLoader, bumpCounter: async () => ok({ ok: true, count: 1 }), ledger, deadlineMs: 50, bindingFor: (_k, api) => api })
+    const sandbox = createSandbox({ loader: loader as unknown as WorkerLoader, bumpCounter: async () => ok({ ok: true, count: 1 }), ledger, deadlineMs: 50, bindingFor: api => api })
     const code = 'return 7'
     const id = await codeScriptId(code)
     loader.scripts.set(id, async () => 7)
@@ -203,11 +203,11 @@ describe('the sandbox gives up on a turn it can\'t get within its deadline (#808
     expect(await ledger.acquire(id, 1_000)).not.toBeNull()
     const api = () => new ScriptApi({ graphql: async () => ok({ data: null }) }, '2026-10', {}, { call: async () => ({ ok: true, value: null, bytes: 0 }) })
     const started = Date.now()
-    expect(await sandbox.run(code, api(), 'code')).toMatchObject({ outcome: 'timeout', carried: [] })
+    expect(await sandbox.run(code, api())).toMatchObject({ outcome: 'timeout', carried: [] })
     expect(Date.now() - started).toBeLessThan(1_000)
     expect(loader.gets).toBe(0)
     await new Promise(r => setTimeout(r, 160))
-    expect(await sandbox.run(code, api(), 'code')).toMatchObject({ outcome: 'ok', result: 7 })
+    expect(await sandbox.run(code, api())).toMatchObject({ outcome: 'ok', result: 7 })
     expect(loader.gets).toBe(1)
   })
 })

@@ -519,7 +519,7 @@ export const SCENARIOS: Record<string, Scenario> = {
 
   /** A question over the whole store, answered by one code mode script (P5 ship S3). */
   'connectors-codemode': toolsThenAnswer(
-    [{ id: 'toolu_scripted_code', name: `${APPS}shopify_script_run`, input: { code: CODE_MODE_SCRIPT } }],
+    [{ id: 'toolu_scripted_code', name: `${APPS}code_run`, input: { code: CODE_MODE_SCRIPT } }],
     'I counted every product in the store with a script: the five lowest on stock and how many sell for over $150. Source: Shopify, all products.',
   ),
 

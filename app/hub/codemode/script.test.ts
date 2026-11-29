@@ -1,67 +1,10 @@
-// The Dynamic Worker's code and the return check (P5 W2, A.3, A.7.7 and A.7.9). Failure modes:
-// - the id depends on anything but the code (a run id, a time, randomness): billed twice, or the cache serves other code;
-// - two codes share an id;
-// - the WorkerCode gets network or anything in env;
+// The return check (P5 W2, A.3 and A.7.7). The id and the WorkerCode are code-script.test.ts's (since M4-G, code_run's
+// wrapper is the only one). Failure modes:
 // - the hub parses more than 8 KiB, or trusts a non-string;
 // - an error's text is unbounded or read through a throwing getter.
-import { createHash } from 'node:crypto'
-import fc from 'fast-check'
-import { test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { BAD_RETURN, errorText, readReturn, scriptId, userModule, workerCode, WRAPPER, WRAPPER_VERSION } from './script'
-import { COMPATIBILITY_DATE, MAX_ERROR_CHARS, MAX_RETURN_BYTES } from './caps'
-
-/** The reference: SHA-256 over `<version>\n<code>`, by node:crypto. */
-const reference = (code: string) => `cm1-${createHash('sha256').update(`${WRAPPER_VERSION}\n${code}`, 'utf8').digest('hex')}`
-
-describe('scriptId', () => {
-  test.prop([fc.string({ unit: 'binary' })])('is the SHA-256 of the version and the code, and stable', async code => {
-    expect(await scriptId(code)).toBe(reference(code))
-    expect(await scriptId(code)).toBe(await scriptId(code))
-  })
-
-  test.prop([fc.string(), fc.nat(), fc.string({ minLength: 1, maxLength: 1 })])('codes one character apart get two ids', async (code, at, ch) => {
-    const i = Math.min(at, code.length)
-    const other = code.slice(0, i) + ch + code.slice(i)
-    expect(await scriptId(other)).not.toBe(await scriptId(code))
-  })
-})
-
-/**
- * The wrapper and runtime each version pins (review L5). A cached isolate is keyed by the id, which hashes only the
- * code and WRAPPER_VERSION: change WRAPPER or COMPATIBILITY_DATE without a bump and old ids would serve old wrappers.
- * Add a line here with the new version's hash when you bump it.
- */
-const PINNED: Record<number, string> = {
-  3: 'ea3abb2157b890671ec317d254fc09ff4b24117a1bf8bb42ac0fdd4ead43cdfd',
-}
-
-describe('WRAPPER_VERSION', () => {
-  it('pins the wrapper text and compatibility date', () => {
-    const hash = createHash('sha256').update(`${COMPATIBILITY_DATE}\n${WRAPPER}`, 'utf8').digest('hex')
-    if (PINNED[WRAPPER_VERSION] !== hash) {
-      throw new Error(`WRAPPER or COMPATIBILITY_DATE changed: bump WRAPPER_VERSION and pin its hash (${hash}) in script.test.ts`)
-    }
-    expect(Object.entries(PINNED).filter(([v, h]) => Number(v) !== WRAPPER_VERSION && h === hash)).toEqual([])
-  })
-})
-
-describe('workerCode', () => {
-  it('has no network, nothing in env, the fixed wrapper and the code as a module', () => {
-    const code = 'return 1'
-    const w = workerCode(code)
-    expect(w).toEqual({
-      compatibilityDate: '2026-11-11',
-      mainModule: 'script.js',
-      modules: { 'script.js': WRAPPER, 'user.js': userModule(code) },
-      globalOutbound: null,
-      env: {},
-    })
-    expect(Object.keys(w).sort()).toEqual(['compatibilityDate', 'env', 'globalOutbound', 'mainModule', 'modules'])
-    expect(userModule(code)).toBe('export default async (shop) => {\nreturn 1\n}\n')
-    expect(workerCode(code)).toEqual(workerCode(code))
-  })
-})
+import { BAD_RETURN, errorText, readReturn } from './script'
+import { MAX_ERROR_CHARS, MAX_RETURN_BYTES } from './caps'
 
 describe('readReturn', () => {
   it('parses a small JSON string and refuses everything else', () => {
