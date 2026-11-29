@@ -192,7 +192,12 @@ describe('the last check and the send have no await between them', () => {
     const host: CallHost = {
       accountId: ID,
       read,
-      commit: () => null,
+      // A list answers ok only once its snapshot is stored (M4-H, #788), so this host stores it.
+      commit: (_fence, change) => {
+        const next = change(record())
+        w.store(ID).put('record', next)
+        return next
+      },
       now: () => w.clock.ms,
       upstream: async () => base,
       resolvePublic: async () => true,

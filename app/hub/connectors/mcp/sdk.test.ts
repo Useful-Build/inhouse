@@ -214,12 +214,62 @@ describe('#650: a tool with an invalid x-mcp-header declaration is left out of t
       },
     }
     const out = await sdkListTools(plant, target(url))
-    expect(out).toMatchObject({ kind: 'ok', excluded: 1 })
+    expect(out).toMatchObject({ kind: 'ok', era: 'modern' })
     expect(out.kind === 'ok' && out.tools.map(t => t.name)).toEqual(['good'])
+    // #659: the left-out tool comes back whole, by name, so M4-H can mark it `rejected` (never read as `gone`).
+    expect(out.kind === 'ok' && out.excluded.map(t => [t.name, t.inputSchema])).toEqual([['bad', { type: 'object', properties }]])
   })
 
   it("control: the fixture's own valid declarations (Folder, Region) all stay", async () => {
-    expect(await sdkListTools(deps, target(`${MODERN}/open/mcp`))).toMatchObject({ kind: 'ok', excluded: 0 })
+    expect(await sdkListTools(deps, target(`${MODERN}/open/mcp`))).toMatchObject({ kind: 'ok', excluded: [] })
+  })
+
+  it('#659: on a 2025-11-25 server the rule does not apply (as in the SDK): the same tool is listed, nothing excluded', async () => {
+    const url = `${LEGACY}/mcp`
+    const bad = { name: 'bad', description: 'x', inputSchema: { type: 'object', properties: { a: { type: 'number', 'x-mcp-header': 'A' } } } }
+    const plant: SdkDeps = {
+      ...deps,
+      upstream: async req => {
+        const body = (await req.clone().json()) as { id?: unknown; method?: string }
+        if (body.method !== 'tools/list') return fx.fetch(req)
+        const answer = await fx.fetch(req)
+        const page = (await answer.json()) as { result: { tools: unknown[] } }
+        return Response.json({ jsonrpc: '2.0', id: body.id, result: { ...page.result, tools: [...page.result.tools, bad] } }, { headers: answer.headers })
+      },
+    }
+    const out = await sdkListTools(plant, target(url))
+    expect(out).toMatchObject({ kind: 'ok', era: 'legacy', excluded: [], ttlMs: null })
+    expect(out.kind === 'ok' && out.tools.map(t => t.name)).toContain('bad')
+  })
+})
+
+describe('N43: a list carries its freshness, the shortest any page said', () => {
+  const pages = (ttls: (number | undefined)[]): SdkDeps => ({
+    ...deps,
+    upstream: async req => {
+      const body = (await req.clone().json()) as { id?: unknown; method?: string; params?: { cursor?: string } }
+      if (body.method !== 'tools/list') return fx.fetch(req)
+      const n = body.params?.cursor === undefined ? 0 : Number(body.params.cursor)
+      const ttl = ttls[n]
+      return Response.json({ jsonrpc: '2.0', id: body.id, result: {
+        resultType: 'complete', cacheScope: 'public', ...(ttl === undefined ? {} : { ttlMs: ttl }),
+        tools: [{ name: `t${n}`, description: 'x', inputSchema: { type: 'object' } }], ...(n + 1 < ttls.length ? { nextCursor: String(n + 1) } : {}),
+      } })
+    },
+  })
+
+  it.each([
+    ['one page', [60_000], 60_000],
+    ['a mixed-freshness page set: the stalest page wins', [60_000, 5_000, 30_000], 5_000],
+    ['a page that says 0 makes the whole list stale at once', [60_000, 0], 0],
+  ])('%s', async (_name, ttls, expected) => {
+    const out = await sdkListTools(pages(ttls), target(`${MODERN}/open/mcp`))
+    expect(out).toMatchObject({ kind: 'ok', era: 'modern', ttlMs: expected })
+    expect(out.kind === 'ok' && out.tools.length).toBe(ttls.length)
+  })
+
+  it("the fixture's own list: its pages' ttlMs", async () => {
+    expect(await sdkListTools(deps, target(`${MODERN}/open/mcp`))).toMatchObject({ kind: 'ok', ttlMs: 60_000 })
   })
 })
 

@@ -12,6 +12,7 @@ import { ConnectionIdSchema } from '../../../shared/contract/connections.ts'
 import type { ConnectionView } from '../../../hub/index/contract.ts'
 import { apiError, apiJson } from '../../http.ts'
 import { readBody, storesOf, writer } from '../../db/handler-kit.ts'
+import type { At } from '../../db/members.ts'
 import { compiledConnectionsBuild, connectionsOn } from './switch.ts'
 import type { ConnectionsBuild } from './switch.ts'
 import { actorOf, connectionFailure, detailOf, gatewayOf, inhouseActor, scopeOf } from './kit.ts'
@@ -23,6 +24,12 @@ const idOf = (c: ConnectionsCtx): string | null => {
   const parsed = ConnectionIdSchema.safeParse(c.params.id)
   return parsed.success ? parsed.data : null
 }
+
+/**
+ * The writer, stamped with the clock now that the hub has answered (#788): the copy orders a write by it (`synced_at_ms`),
+ * so it must not be the request's start, which an earlier-reading sync could follow. Never before the request's clock.
+ */
+const answered = (c: ConnectionsCtx): At => ({ ...writer(c), nowMs: Math.max(c.nowMs, Date.now()) })
 
 /** The handlers, over the build's compiled switch (`build` stands in for it in the unit tests only). */
 export function registryHandlers(build: ConnectionsBuild = compiledConnectionsBuild()) {
@@ -36,7 +43,7 @@ export function registryHandlers(build: ConnectionsBuild = compiledConnectionsBu
     const { slug, name, about, adminMaySignIn, binding } = body.ok
     const r = await settledAnswer(gatewayOf(c).prepareConnection(scopeOf(c, 'tool_connections.prepare'), { actor, slug, adminMaySignIn, binding }))
     if (!r.ok) return connectionFailure(r.error)
-    await storesOf(c).toolConnections.prepared(r.value, { name, about }, writer(c))
+    await storesOf(c).toolConnections.prepared(r.value, { name, about }, answered(c))
     return apiJson(detailOf(r.value, { name, about }), 201)
   }
 
@@ -85,7 +92,7 @@ export function registryHandlers(build: ConnectionsBuild = compiledConnectionsBu
       ...(sameSettings(after.settings, before.value.settings) ? [] : ['settings' as const]),
     ]
     const text = { ...(name !== undefined ? { name } : {}), ...(about !== undefined ? { about } : {}) }
-    await store.changed(after, text, parts, writer(c))
+    await store.changed(after, text, parts, answered(c))
     return apiJson(detailOf(after, { ...textBefore, ...text }))
   }
 

@@ -185,6 +185,11 @@ export interface CoreDeps {
    * then carries `actions: true` (the runner's `actions` MCP server). Absent or throwing: off.
    */
   actionsOn?: () => Promise<boolean>
+  /**
+   * Stage 1 M4-H (N35): told when a turn starts (each placement attempt), so the object can sync the connections' copy
+   * beside it. Synchronous: it must start its work in the background and never hold the start up or throw.
+   */
+  onTurnStart?: () => void
 }
 
 declare const __INHOUSE_EVAL_BUILD__: boolean
@@ -655,6 +660,8 @@ export class AgentCore {
         promptActions = false
       }
     }
+    // Stage 1 M4-H (N35): the connections' copy synced beside the start (never in its way).
+    this.d.onTurnStart?.()
     let actions = false
     if (promptActions !== undefined) actions = promptActions
     else {

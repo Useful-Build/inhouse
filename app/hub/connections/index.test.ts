@@ -3,7 +3,7 @@
 // object holds nothing: N53's plant); parallel prepares passing the cap of 20; a prepare racing a remove leaving a
 // removed connection listed for good; a crash leaving something listed that a remove can't clear; a removed slug
 // prepared again with its generation starting over (N53's plant: "a generation reused after remove and prepare").
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
 import { CONNECTION_CAPS } from '../index/contract'
 import { createMcpFixtures } from '../../test/upstreams/mcp/index'
@@ -70,14 +70,42 @@ describe('prepare, list, remove', () => {
     expect(w.raw('mcp:onemore')).toBeUndefined()
   })
 
-  it('a listed connection whose object is broken or missing is skipped; the list still answers', async () => {
+  it('a listed connection whose object is broken or throws is named unreadable (#783); one holding no record is gone; the list still answers', async () => {
     const w = world()
     await prep(w, 'good')
     await prep(w, 'broken')
+    await prep(w, 'throws')
     w.store('mcp:broken').put('record', { v: 3, kind: 'mcp_runtime', accountId: 'mcp:broken', junk: true })
     await w.core(INDEX_OBJECT).indexAdd({ accountId: 'mcp:missing', slug: 'missing', generation: 1 })
+    await prep(w, 'refuses')
+    w.around = async (accountId, method, call) => {
+      if (accountId === 'mcp:throws' && method === 'connectionSummary') throw new Error('object unreachable')
+      if (accountId === 'mcp:refuses' && method === 'connectionSummary') return { ok: false, error: { code: 'rate_limited', message: 'rate limited' } } as never
+      return call()
+    }
     const listed = await listConnections(w.deps(), server)
-    expect(listed.ok && listed.value.map(c => c.accountId)).toEqual(['mcp:good'])
+    expect(listed.ok && listed.value.map(c => ('unreadable' in c ? [c.accountId, c.unreadable] : [c.accountId, 'read']))).toEqual([
+      ['mcp:broken', 'internal'], ['mcp:good', 'read'], ['mcp:refuses', 'rate_limited'], ['mcp:throws', 'internal'],
+    ])
+  })
+
+  it('the objects are read at once, not one after another (#783)', async () => {
+    const w = world()
+    for (const s of ['aa', 'bb', 'cc']) await prep(w, s)
+    const started: string[] = []
+    const release = deferred()
+    w.around = async (accountId, method, call) => {
+      if (method === 'connectionSummary') {
+        started.push(accountId)
+        await release.promise
+      }
+      return call()
+    }
+    const p = listConnections(w.deps(), server)
+    // Every summary is asked before any answers: a sequential walk would hold at the first.
+    await vi.waitFor(() => expect(started.length).toBe(3))
+    release.resolve()
+    expect((await p).ok).toBe(true)
   })
 })
 
@@ -270,7 +298,7 @@ describe('Fable round 2: a prepare whose record moved to another generation leav
     expect(await listedIds(w)).toEqual(['mcp:foo'])
     expect(w.raw('mcp:foo')).toMatchObject({ removed: false, generation: 2, listed: true })
     const listed = await listConnections(w.deps(), server)
-    expect(listed.ok && listed.value.map(c => [c.accountId, c.generation])).toEqual([['mcp:foo', 2]])
+    expect(listed.ok && listed.value.map(c => [c.accountId, 'generation' in c ? c.generation : null])).toEqual([['mcp:foo', 2]])
   })
 
   it('the control: a record removed between the index write and the mark is unlisted', async () => {

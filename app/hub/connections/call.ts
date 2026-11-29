@@ -23,18 +23,21 @@ import { destinationRefusal, type CredentialClass, type ResolvePublic } from './
 import { sendHop, type HopRefusal } from './send'
 import type { ConnectionRecord } from './record'
 import type { ConnectionHooks } from './hooks'
+/** M4-H (snapshot.ts `callFresh`): the list a refresh made for this call stored, so a list stale by its own `ttlMs` still lets it out. */
+type Refreshed = { fetchedAtMs: number }
 
 /** What a caller asks. A write names the pins it was approved under (N46); the server sets them, never a request. */
 export type ConnectionCallRequest =
   | { kind: 'list' }
-  | { kind: 'read'; tool: string; args: Record<string, unknown> }
-  | { kind: 'write'; tool: string; args: Record<string, unknown>; expect: { generation: number; defHash: string; policyRev: number } }
+  | { kind: 'read'; tool: string; args: Record<string, unknown>; refreshed?: Refreshed }
+  | { kind: 'write'; tool: string; args: Record<string, unknown>; expect: { generation: number; defHash: string; policyRev: number }; refreshed?: Refreshed }
 
 /** What the call started from. Any difference in the record now stops it. */
 export type Fence = { generation: number; policyRev: number; state: ConnectionState }
 
 export type CallOutcome =
-  | { kind: 'list'; tools: Tool[]; excluded: number; era: Era }
+  /** `excluded`: tools the SDK's rule left out, whole (#659); `ttlMs`: the list's own freshness, null on 2025 (sdk.ts). */
+  | { kind: 'list'; tools: Tool[]; excluded: Tool[]; ttlMs: number | null; era: Era }
   | { kind: 'read'; result: McpToolResult; dropped: number; era: Era }
   | { kind: 'write'; result: McpToolResult; dropped: number; era: Era }
 
@@ -222,7 +225,7 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
   let result: CallResult
   if (req.kind === 'list') {
     const out = await sdkListTools(sdk, target)
-    result = settle(out) ?? (out.kind === 'ok' ? { ok: true, value: { kind: 'list', tools: out.tools, excluded: out.excluded, era: out.era } } : refused('internal'))
+    result = settle(out) ?? (out.kind === 'ok' ? { ok: true, value: { kind: 'list', tools: out.tools, excluded: out.excluded, ttlMs: out.ttlMs, era: out.era } } : refused('internal'))
   } else {
     const tool = r0.tools.find(t => t.name === req.tool)
     if (!tool) return refused('unknown_tool')
@@ -236,5 +239,5 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
     }
     result = req.kind === 'read' ? await send() : await host.hooks.write({ record: r0, request: req, fence, send })
   }
-  return host.hooks.afterCall({ record: r0, request: req, fence, result, commit: change => host.commit(fence, change) })
+  return host.hooks.afterCall({ record: r0, request: req, fence, result, nowMs: host.now(), commit: change => host.commit(fence, change) })
 }

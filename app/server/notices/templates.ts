@@ -54,4 +54,9 @@ export const NOTICE_TEMPLATES: Readonly<Record<string, NoticeTemplate>> = {
   // (jobs/notice.ts), and for the budget what to raise.
   job_finished: { source: 'jobs', text: 'A long job finished', who: 'Your Inhouse agent', fields: {} },
   job_stopped: { source: 'jobs', text: 'A long job stopped', who: 'Your Inhouse agent', fields: {}, body: { max: 300 } },
+  // Stage 1 M4-H (N43): a connected tool the Inhouse team confirmed changed, left the list or broke its bounds, so the
+  // hub hides it. To the admins, once per change (the sync, db/tool-connections.ts). Nothing from the server's text.
+  connection_tool_changed: {
+    source: 'connections', text: "A connected tool changed. Your agent won't use it until the Inhouse team reviews it", who: 'Inhouse', fields: {},
+  },
 }

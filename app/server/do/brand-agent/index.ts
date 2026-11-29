@@ -13,6 +13,7 @@ import { asksDeps, composePorts, jobDeps, p6Hooks, wireP6 } from './compose.ts'
 import { Asks, actionsOn, createAskTables } from './asks.ts'
 import { createInvocationTables, recordInvocation } from './invocations.ts'
 import { hubAccountFacts } from './hub-accounts.ts'
+import { syncToolConnections } from './connections-sync.ts'
 import { cardFactsVia } from './card-facts.ts'
 import { taintStore } from '../../egress/taint.ts'
 import type { CleanCardFacts } from '../../outbox/detail.ts'
@@ -103,6 +104,8 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
         sockets: this.hub,
         // Stage 1 M2-D (N2): the write tools' server only while an operation is enabled.
         actionsOn: () => actionsOn(env.DB),
+        // Stage 1 M4-H (N35): the connections' copy, synced beside each turn's start.
+        onTurnStart: () => ctx.waitUntil(syncToolConnections(env, 'run_start')),
         chatGone: async chatId => {
           const c = await chatStore({ db: env.DB }).ownerOf(chatId)
           return c === null || c.deleted

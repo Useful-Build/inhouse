@@ -8,7 +8,7 @@
 // - The methods later packages own delegate to `hooks.ts`'s `methodHooks`, which answer `not_built` until filled.
 // - Every object answer is read through `settledAnswer` (copied as plain data and released).
 import type {
-  CallerScope, ConfirmToolsRequest, ConnectionActor, ConnectionActorKind, ConnectionCredential, ConnectionState, ConnectionSummary, ConnectionTools,
+  CallerScope, ConfirmToolsRequest, ConnectionActor, ConnectionActorKind, ConnectionCredential, ConnectionListEntry, ConnectionState, ConnectionSummary, ConnectionTools,
   ConnectionView, DetectResult, HubResult, Instant, PrepareConnectionRequest, UpdateConnectionRequest, WriteToolInfo,
 } from '../index/contract'
 import { CONNECTION_CAPS } from '../index/contract'
@@ -218,22 +218,30 @@ async function removeOne(deps: ConnectionGatewayDeps, accountId: string): Promis
   return ok({ revoked: removed.value.revoked })
 }
 
-/** The sync's read: every listed connection's summary. A broken or missing one is skipped, never a failed list. */
-export async function listConnections(deps: ConnectionGatewayDeps, scope: CallerScope): Promise<HubResult<ConnectionSummary[]>> {
+/**
+ * The sync's read: every listed connection's summary, the objects asked at once. A connection whose object holds no
+ * record (`unknown_tool`: a remove that tombstoned it before taking its index entry out) is left out, as it is gone. One
+ * whose object answered anything else, or threw, is named as `unreadable` with the code, never dropped: the product
+ * can't tell a silent gap from "gone" and would tombstone it (#783).
+ */
+export async function listConnections(deps: ConnectionGatewayDeps, scope: CallerScope): Promise<HubResult<ConnectionListEntry[]>> {
   if (!serverScope(scope)) return err('invalid_args', 'scope')
   const listed = await settledAnswer(deps.index().indexList())
   if (!listed.ok) return listed
-  const out: ConnectionSummary[] = []
-  for (const e of listed.value) {
+  const read = async (accountId: string): Promise<ConnectionListEntry | null> => {
     try {
-      const s = await settledAnswer(deps.object(e.accountId).connectionSummary(e.accountId))
-      if (s.ok) out.push(s.value)
-      else log('hub_internal', { accountId: e.accountId, code: `connection_skipped_${s.error.code}` })
+      const s = await settledAnswer(deps.object(accountId).connectionSummary(accountId))
+      if (s.ok) return s.value
+      if (s.error.code === 'unknown_tool') return null
+      log('hub_internal', { accountId, code: `connection_unreadable_${s.error.code}` })
+      return { accountId, unreadable: s.error.code }
     } catch {
-      log('hub_internal', { accountId: e.accountId, code: 'connection_skipped_internal' })
+      log('hub_internal', { accountId, code: 'connection_unreadable_internal' })
+      return { accountId, unreadable: 'internal' }
     }
   }
-  return ok(out)
+  const out = await Promise.all(listed.value.map(e => read(e.accountId)))
+  return ok(out.filter((e): e is ConnectionListEntry => e !== null))
 }
 
 // ---- The methods later packages own (contract.ts names each); each delegates to its hook ----

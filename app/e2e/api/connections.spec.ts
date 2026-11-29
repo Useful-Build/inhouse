@@ -37,19 +37,17 @@ async function remove(request: APIRequestContext, id: string) {
 }
 const linesFor = (mark: number, id: string) => auditAfter(mark).filter(l => l.target_id === id)
 
-test('every route a later package fills answers 503 not_built to the Inhouse team, and to an Admin where it reads', async ({ request }) => {
+test('every route a later package fills answers 503 not_built to the Inhouse team', async ({ request }) => {
   const id = 'mcp:e2enobody'
   const unfilled: [string, string, unknown?][] = [
     ['POST', `/api/tools/connections/${id}/signin/start`, {}],
     ['PUT', `/api/tools/connections/${id}/credential`, { kind: 'key', key: 'sk_test_e2e' }],
-    ['GET', `/api/tools/connections/${id}/tools`],
-    ['PUT', `/api/tools/connections/${id}/tools`, { generation: 1, ifRev: 1, tools: [{ name: 'x', defHash: 'a'.repeat(64), mode: 'read' }] }],
+    // Routes 168 and 169 are M4-H's now (connections-tools.spec.ts).
   ]
   for (const [method, path, json] of unfilled) {
     const r = await call(request, inhouse, method, path, json === undefined ? {} : { json })
     expectError(r, 503, 'unavailable', 'not_built')
   }
-  expectError(await call(request, admin, 'GET', `/api/tools/connections/${id}/tools`), 503, 'unavailable', 'not_built')
 })
 
 test('a Member and an Admin can\'t prepare, edit or remove; a Member can\'t read', async ({ request }) => {

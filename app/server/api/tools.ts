@@ -85,15 +85,16 @@ export interface RuntimeConnection {
 
 /** Stage 1 M4-R2: route C's sync of the connections (the hub's list into the copy), and what it read. */
 export interface ToolsConnections {
-  sync(at: { requestId: string; nowMs: number }): Promise<{ ok: true; listed: RuntimeConnection[] } | { ok: false; code: string }>
+  /** `now`: the clock, read by the sync once the hub has answered (its freshness stamp, #783). */
+  sync(at: { requestId: string; now(): number }): Promise<{ ok: true; listed: RuntimeConnection[] } | { ok: false; code: string }>
 }
 
 /** The connections port over the env's `HUB_CONNECT` and the request's copy store (route C's wiring line). */
 export function toolsConnectionsOf(env: { HUB_CONNECT?: unknown }, store: Pick<ToolConnectionStore, 'sync'>): ToolsConnections {
   return {
-    async sync({ requestId, nowMs }) {
+    async sync({ requestId, now }) {
       const r = await store.sync({
-        hub: env.HUB_CONNECT as Pick<ConnectGateway, 'listConnections'>, requestId, nowMs,
+        hub: env.HUB_CONNECT as Pick<ConnectGateway, 'listConnections'>, requestId, now,
         log: e => console.error({ ...e, requestId }),
       })
       if (!r.ok) return r
@@ -252,7 +253,7 @@ const entryOf = (param: string | undefined): CatalogEntry | undefined => (param 
  */
 async function syncedConnections(deps: ToolsDeps, c: HandlerContext): Promise<RuntimeConnection[] | null> {
   try {
-    const r = await deps.connections.sync({ requestId: c.requestId, nowMs: c.nowMs })
+    const r = await deps.connections.sync({ requestId: c.requestId, now: () => Date.now() })
     if (r.ok) return r.listed
     console.error({ event: 'tool_connections_unreadable', requestId: c.requestId, code: r.code })
   } catch (err) {

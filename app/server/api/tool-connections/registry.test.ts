@@ -7,7 +7,7 @@
 //  4. a route a later package fills answers anything but 503 `not_built`, or reaches the hub;
 //  5. a hub refusal leaks its message, or reads as success.
 import { env } from 'cloudflare:workers'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { CallerScope, ConnectionView, HubResult, UpdateConnectionRequest } from '../../../hub/index/contract.ts'
 import { accessMatrix } from '../../access-matrix.ts'
 import { checkAccess } from '../../auth/matrix.ts'
@@ -17,7 +17,6 @@ import { ctx, lastLineId, linesSince, person, personPrincipal, reqId } from '../
 import { ConnectionDetailSchema } from '../../../shared/contract/connections.ts'
 import { startConnectionSignIn } from './signin.ts'
 import { setConnectionCredential } from './credential.ts'
-import { confirmConnectionTools, listConnectionTools } from './tools.ts'
 import type { ConnectionsGateway } from './kit.ts'
 import { registryHandlers } from './registry.ts'
 import { CONNECTIONS_ON, connectionsOn } from './switch.ts'
@@ -357,7 +356,8 @@ describe('the routes (failure 3)', () => {
 describe('every route a later package fills answers not_built (failure 4)', () => {
   it('503 `not_built`, nothing read from the hub', async () => {
     const f = fakeHub()
-    const handlers = { startConnectionSignIn, setConnectionCredential, listConnectionTools, confirmConnectionTools }
+    // Routes 164 (M4-L) and 168 and 169 (M4-H, tools.test.ts) are filled now.
+    const handlers = { startConnectionSignIn, setConnectionCredential }
     for (const [name, handler] of Object.entries(handlers)) {
       for (const p of [inhouse, admin]) {
         const r = await handler(call(f.hub, p, { method: 'POST', path: '', params: { id: 'mcp:any' }, body: { key: 'sk_test_x' } }) as never)
@@ -368,3 +368,26 @@ describe('every route a later package fills answers not_built (failure 4)', () =
     expect(f.calls).toEqual([])
   })
 })
+
+describe('the routes stamp their rows with the clock after the hub answered (#788)', () => {
+  it('route 161\'s row: its synced_at_ms is the time the hub answered, not the request\'s start', async () => {
+    const s = slug()
+    const f = fakeHub()
+    const prepare = f.hub.prepareConnection.bind(f.hub)
+    let answeredAt = 0
+    f.hub.prepareConnection = async (scope, req) => {
+      const r = await prepare(scope, req)
+      answeredAt = T + 60_000
+      vi.spyOn(Date, 'now').mockReturnValue(answeredAt)
+      return r
+    }
+    try {
+      const r = await registryHandlers(ON).prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+      expect(r.status).toBe(201)
+    } finally {
+      vi.restoreAllMocks()
+    }
+    expect(await row(`mcp:${s}`)).toMatchObject({ synced_at_ms: answeredAt })
+  })
+})
+
