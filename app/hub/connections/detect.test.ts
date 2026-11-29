@@ -16,7 +16,7 @@ import { HOSTS } from '../../test/upstreams/mcp/wire'
 import type { Upstream } from '../oauth/http'
 import type { DetectResult, HubResult } from '../index/contract'
 import { fixtures, LEGACY, LOGIN, MODERN } from '../testing/fixtures/kit'
-import { MANIFESTS } from '../connectors/mcp/manifests/index'
+import { FIXTURE_MANIFESTS } from '../testing/manifests'
 import { fixtureResolver } from './testing/kit'
 import { guardedSender } from './send'
 import { bearerChallenge, DETECT_LIMITS, detectConnection, issuerDocumentAddresses, type DetectLimits } from './detect'
@@ -41,7 +41,7 @@ function rig(upstream: Upstream) {
   return { seen, ctx }
 }
 
-const detect = (ctx: MethodHookContext, url: string, limits?: DetectLimits) => detectConnection(ctx, { url }, limits ? { limits } : {})
+const detect = (ctx: MethodHookContext, url: string, limits?: DetectLimits) => detectConnection(ctx, { url }, { manifests: FIXTURE_MANIFESTS, ...(limits ? { limits } : {}) })
 const value = (r: HubResult<DetectResult>): DetectResult => {
   expect(r.ok, JSON.stringify(r)).toBe(true)
   return (r as { ok: true; value: DetectResult }).value
@@ -390,7 +390,7 @@ describe('known-server settings hold on every step', () => {
   const queryOf = (u: string) => new URL(u).search
 
   it('the code-mode fixture is asked for plain tools on both POSTs, and a second endpoint on its origin is not', async () => {
-    expect(MANIFESTS.map(m => m.endpoint)).toContain(`${MODERN}/codemode/mcp`)
+    expect(FIXTURE_MANIFESTS.map(m => m.endpoint)).toContain(`${MODERN}/codemode/mcp`)
     const fx = fixtures()
     const { ctx, seen } = rig(fx.fetch)
     expect(value(await detect(ctx, `${MODERN}/codemode/mcp`)).outcome).toBe('open')

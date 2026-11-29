@@ -27,7 +27,7 @@ import type { ConnectionDestinations, ConnectionEra, DetectOutcome, DetectResult
 import { err, ok } from '../index/errors'
 import { HTTPS_ADDRESS } from '../index/schemas'
 import { SDK_CLIENT_INFO } from '../connectors/mcp/sdk'
-import { manifestFor, MANIFESTS } from '../connectors/mcp/manifests/index'
+import { loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
 import { staticRefusal } from './destinations'
 import type { MethodHookContext } from './hooks'
@@ -390,7 +390,7 @@ export type DetectOptions = { manifests?: readonly McpManifest[]; limits?: Detec
 export async function detectConnection(ctx: MethodHookContext, req: { url: string }, opts: DetectOptions = {}): Promise<HubResult<DetectResult>> {
   const run = new Run(ctx.deps.send, opts.limits ?? DETECT_LIMITS)
   try {
-    return await detect(run, req.url, opts.manifests ?? MANIFESTS)
+    return await detect(run, req.url, opts.manifests ?? (await loadManifests()))
   } catch (e) {
     if (e instanceof Stop) return refuse(e.reason)
     return err('internal')
