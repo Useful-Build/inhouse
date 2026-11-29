@@ -268,7 +268,7 @@ test('S3: Ask over the whole store and the answer comes from a code mode script 
   // (asserted by name in askAndRead), however many pages it read: the answer comes from a script, not a chain of reads. That the answer is
   // SHORT is the real model's property (it writes the answer from the script's small result): the scripted answer is fixed text, so
   // "short" is the real-model smoke's check, not this recording's.
-  await askAndRead(page, request, 'connectors-codemode', 'across all the products which are lowest on stock?', CODE_MODE_ANSWER, 'S3', ['mcp__apps__shopify_script_run'])
+  await askAndRead(page, request, 'connectors-codemode', 'across all the products which are lowest on stock?', CODE_MODE_ANSWER, 'S3', ['mcp__apps__code_run'])
   await shot(page, 'S3-codemode-answer')
 })
 

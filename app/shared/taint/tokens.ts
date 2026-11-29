@@ -36,7 +36,7 @@ const BARE_GID_RE = /^gid:\/\/shopify\/([A-Za-z0-9]+)\/\d+$/
  * Catalogue data (decision L2), by source and path, never by key name alone: only the fixed-shape Shopify tools, and
  * only these paths of their data (`result.content[].text`, parsed). A `text` path gives up emails only; an
  * id path is skipped when the whole leaf is one bare id of the listed types, and read in full otherwise. The order
- * tools give up only their line items' product fields; every other tool (`shopify_script_run`, Slack, anything new,
+ * tools give up only their line items' product fields; every other tool (`code_run`, Slack, anything new,
  * and every connected `mcp:<slug>` tool), `/mcp/` and `/files/` are read in full. Written here as dotted paths for
  * reading; matched as parsed paths (`canonicalPath`), so a key holding `.` or `[]` can't stand in for a path.
  */

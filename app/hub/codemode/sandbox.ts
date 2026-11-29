@@ -7,8 +7,8 @@
 import { DEADLINE_MS, LIMITS } from './caps'
 import type { ScriptApi } from './api'
 import { sharedLedger, type IsolateLedger } from './isolates'
-import { BAD_RETURN, codeScriptId, codeWorkerCode, errorText, readReturn, scriptId, workerCode } from './script'
-import type { CodeMode, CodeModeOutcome, ScriptKind } from './types'
+import { BAD_RETURN, codeScriptId, codeWorkerCode, errorText, readReturn } from './script'
+import type { CodeMode, CodeModeOutcome } from './types'
 
 export type SandboxDeps = {
   loader: Pick<WorkerLoader, 'get'>
@@ -23,7 +23,7 @@ export type SandboxDeps = {
   /** The run's deadline, its turn on the id included (default DEADLINE_MS; tests shorten it). */
   deadlineMs?: number
   /** The script's one RpcTarget over its ScriptApi (run.ts). */
-  bindingFor(kind: ScriptKind, api: ScriptApi): unknown
+  bindingFor(api: ScriptApi): unknown
 }
 
 const realTimer = (ms: number, fn: () => void): (() => void) => {
@@ -53,8 +53,8 @@ export function createSandbox(deps: SandboxDeps): CodeMode {
   const deadlineMs = deps.deadlineMs ?? DEADLINE_MS
   return {
     bumpCounter: (key, limit, ttlMs) => deps.bumpCounter(key, limit, ttlMs),
-    async run(code: string, api: ScriptApi, kind: ScriptKind = 'shop'): Promise<CodeModeOutcome> {
-      const id = kind === 'code' ? await codeScriptId(code) : await scriptId(code)
+    async run(code: string, api: ScriptApi): Promise<CodeModeOutcome> {
+      const id = await codeScriptId(code)
       // The deadline covers the whole run, its wait for a turn on the id included.
       const started = now()
       api.begin()
@@ -83,10 +83,10 @@ export function createSandbox(deps: SandboxDeps): CodeMode {
         const worker = deps.loader.get(id, () => {
           cold = true
           deps.onCodeRequested?.(id)
-          return kind === 'code' ? codeWorkerCode(code) : workerCode(code)
+          return codeWorkerCode(code)
         })
         const entry = worker.getEntrypoint('Script', { limits: { ...LIMITS } }) as unknown as { run(binding: unknown): Promise<unknown> }
-        const call = (async () => entry.run(deps.bindingFor(kind, api)))().then(
+        const call = (async () => entry.run(deps.bindingFor(api)))().then(
           (value): Settled => ({ kind: 'value', value }),
           (error: unknown): Settled => ({ kind: 'error', error }),
         )

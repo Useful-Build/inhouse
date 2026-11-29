@@ -255,7 +255,7 @@ describe('only the brand\'s own read tools and trusted connections are reachable
     await expect(api.call('notes', 'x', { f: () => 1 })).rejects.toThrow(/^invalid_args: /)
   })
 
-  it('shopify_script_run\'s ScriptApi has no `tools`', async () => {
+  it('a ScriptApi built without `tools` reaches none', async () => {
     const api = new ScriptApi({ graphql: async () => ok({ data: null }) }, '2026-10')
     await expect(api.call('shopify', 'orders_search', {})).rejects.toThrow(/^unknown_tool: /)
     expect(api.calls).toBe(0)
@@ -320,8 +320,7 @@ describe('code_run\'s answer is framed as outside data once a connection\'s data
   /** Code mode with a stand-in sandbox: the "script" is a function over the same ScriptApi the real one gets. */
   const standIn = (script: (api: ScriptApi) => Promise<unknown>): CodeMode => ({
     bumpCounter: async () => ok({ ok: true, count: 1 }),
-    async run(_code, api, kind) {
-      expect(kind).toBe('code')
+    async run(_code, api) {
       try {
         return { outcome: 'ok', result: await script(api), calls: api.calls, bytes: api.bytes, ms: 1, carried: [] }
       } catch (e) {

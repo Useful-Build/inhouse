@@ -170,12 +170,12 @@ test('with Slack paused, notification_send to a listed channel reaches the bell,
 
 test('code mode: a script selecting email or note, aliased through a fragment, is refused and the recorded Shopify sees no request', async ({ request }) => {
   const names = await hubToolNames(request)
-  test.skip(!names.includes('shopify_script_run'), 'code mode is not listed in this build (branch B)')
+  test.skip(!names.includes('code_run'), 'code mode is not listed in this build (branch B)')
   const shopifyBefore = (await fakeState(request)).shopify?.requests.length
   expect(shopifyBefore, 'the hook reports the recorded Shopify upstream\'s requests').toBeDefined()
   for (const field of ['email', 'note']) {
     const code = `const r = await shop.graphql(\`query { orders(first: 1) { nodes { ...F } } } fragment F on Order { alias: ${field} }\`); return r.data`
-    const out = await hubCall(request, 'callTool', 'shopify_script_run', { code })
+    const out = await hubCall(request, 'callTool', 'code_run', { code })
     // A script failure is a successful tool result carrying the script's error text, which names the refusal.
     expect(JSON.stringify(out), `${field} is refused`).toContain('field not allowed')
   }

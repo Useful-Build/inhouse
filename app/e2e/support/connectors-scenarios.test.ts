@@ -7,7 +7,7 @@ import { CODE_MODE_SCRIPT, SCENARIOS } from '../../test/scripted-model/scenarios
 describe('the connector ship scenarios', () => {
   it('the code mode scenario calls the script tool with the scenarios file\'s script', () => {
     const call = (SCENARIOS['connectors-codemode']!.turns[0]!.content as { name?: string; input?: { code?: string } }[])[0]!
-    expect(call.name).toBe('mcp__apps__shopify_script_run')
+    expect(call.name).toBe('mcp__apps__code_run')
     expect(call.input?.code).toBe(CODE_MODE_SCRIPT)
   })
 
