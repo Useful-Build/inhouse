@@ -420,7 +420,8 @@ describe('the Actions line: the agent says it can act exactly when an operation 
     expect(p.actions).toBe(ops.length > 0)
     expect(CLAIM.test(p.text)).toBe(ops.length > 0)
     for (const [k, tool] of Object.entries(TOOLS)) expect(p.text.includes(`\`${tool}\``), k).toBe(ops.includes(k as Op))
-    expect(p.text.endsWith(actingLine([...new Set(ops)].sort()))).toBe(true)
+    // v7 (#818): the built path names Shopify, so `code_run` is listed and a script's writes are worded; the fallback's aren't.
+    expect(p.text.endsWith(actingLine([...new Set(ops)].sort(), [], h === 'ok'))).toBe(true)
     expect(p.text).not.toMatch(/read only/i)
     expect(p.text.split('Actions: ').length - 1).toBe(1)
     // Since M2-N a channel post is a `slack.channel.post` action: the channel line says the agent may post only while it's on.
@@ -460,7 +461,7 @@ describe('the Actions line: the agent says it can act exactly when an operation 
     quiet()
     const on = await turnSystemPrompt(depsFor('ok', async () => ['shopify.order.tag_add']), 't_on')
     expect(on).toMatchObject({ version: 7, actions: true })
-    expect(on.text).toBe(`${SYSTEM_PROMPT_V1}\n\nConnected apps: Shopify and Slack${TAIL}\n${SCRIPTS}\n${CH('#ops')}\n\n${actingLine(['shopify.order.tag_add'])}`)
+    expect(on.text).toBe(`${SYSTEM_PROMPT_V1}\n\nConnected apps: Shopify and Slack${TAIL}\n${SCRIPTS}\n${CH('#ops')}\n\n${actingLine(['shopify.order.tag_add'], [], true)}`)
     const fb = await turnSystemPrompt(depsFor('failed', async () => ['slack.channel.post']), 't_fb')
     // Its text isn't the static v2's (it names an operation), so it reports the current version, not 2.
     expect(fb).toEqual({ text: fallbackPrompt(actingLine(['slack.channel.post'])), version: 7, apps: null, actions: true })

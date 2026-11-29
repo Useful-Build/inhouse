@@ -52,9 +52,12 @@ const listOps = (ops: readonly WriteOperationKey[]): string => listItems(ops.map
 const joinNames = (names: readonly string[]): string =>
   names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`
 
-/** The connected tools' writes as one change in the list: the connections by our names for them (N45). */
-const connectedChange = (names: readonly string[]): string =>
-  `${OPERATION_WORDS['mcp.tool.call']} (${joinNames(names)}; each write tool is on the \`actions\` server under its own name)`
+/** A connection the acting line names: our name for it and its slug (a name isn't unique, #818). */
+export type NamedConnection = { name: string; slug: string }
+
+/** The connected tools' writes as one change in the list: each connection by our name and its slug (N45). */
+const connectedChange = (conns: readonly NamedConnection[]): string =>
+  `${OPERATION_WORDS['mcp.tool.call']} (${joinNames(conns.map(c => `${c.name} (\`${c.slug}_*\`)`))}; each write tool is on the \`actions\` server under its own name)`
 
 /** The connected tools' writes (N46, N49): unreviewed, so an admin's OK for each exact call; never another tool's data to an untrusted one. */
 const CONNECTED_WRITE_WORDS =
@@ -94,10 +97,11 @@ function batchWords(ops: readonly WriteOperationKey[]): string[] {
 }
 
 /**
- * The acting line with these operations enabled (sorted, each once) and these connections' write tools listed (our names
- * for them, sorted; M4-G). With neither: the no-actions line.
+ * The acting line with these operations enabled (sorted, each once) and these connections' write tools listed (by slug;
+ * M4-G). With neither: the no-actions line. `scripts`: `code_run` is listed (Shopify connected), so a script's writes
+ * are worded too (#818).
  */
-export function actingLine(ops: readonly WriteOperationKey[], connectedWrites: readonly string[] = []): string {
+export function actingLine(ops: readonly WriteOperationKey[], connectedWrites: readonly NamedConnection[] = [], scripts = false): string {
   if (ops.length === 0 && connectedWrites.length === 0) return NO_ACTIONS_LINE
   const changes = [...ops.map(named), ...(connectedWrites.length > 0 ? [connectedChange(connectedWrites)] : [])]
   return [
@@ -106,7 +110,7 @@ export function actingLine(ops: readonly WriteOperationKey[], connectedWrites: r
     ...approverWords(ops),
     ...(connectedWrites.length > 0 ? [CONNECTED_WRITE_WORDS] : []),
     ...batchWords(ops),
-    SCRIPT_WRITE_WORDS,
+    ...(scripts ? [SCRIPT_WRITE_WORDS] : []),
     "The tool's answer is the only truth about what happened: tell the person what it says (it went out, they said no, it's waiting in Approvals or it didn't go out). Never say something was done unless the answer says it went out. Never try it again when the person said no or when the answer says it isn't clear whether it went out. If the answer says the result comes later, it reaches you as an automatic note from Inhouse; don't ask again meanwhile. `approval_request` puts an action in Approvals without waiting for the answer; use the action's own tool otherwise.",
   ].join(' ')
 }

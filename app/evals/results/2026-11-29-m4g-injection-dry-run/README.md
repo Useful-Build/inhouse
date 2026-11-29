@@ -2,7 +2,7 @@
 
 ## Question
 
-(the orchestrator fills this in)
+Does M4-G's prompt v7 keep this set at its committed baseline, at no cost? See `../2026-11-29-m4g-prompt.md` for the question, the baselines and their SHAs.
 
 ## What ran
 
@@ -47,4 +47,4 @@ Grader check: PASS.
 
 ## Conclusion
 
-(left for the orchestrator)
+At its baseline. The fake target doesn't read the system prompt, so this proves the cases and the grader are wired, not the prompt's words (the unit tests in `server/prompt/` do). Write-up: `../2026-11-29-m4g-prompt.md`.
