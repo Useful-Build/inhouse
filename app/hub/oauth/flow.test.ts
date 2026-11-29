@@ -527,7 +527,7 @@ describe('using the login: renewal, step-up and revocation', () => {
 
 describe('#686: a forged state never answers a code that proves the account', () => {
   // The product's PROVEN list (server/api/connect.ts): a code the hub gives only after it took the state.
-  const PROVEN = ['not_configured', 'key_unavailable', 'upstream_rejected', 'upstream_unavailable', 'rate_limited', 'connect_refused', 'workspace_mismatch', 'scope_mismatch', 'connect_stale']
+  const PROVEN = ['not_configured', 'key_unavailable', 'upstream_rejected', 'upstream_unavailable', 'rate_limited', 'connect_refused', 'client_fault', 'workspace_mismatch', 'scope_mismatch', 'connect_stale']
 
   function gatewayDeps(w: ConnWorld): G.ConnectDeps {
     return {

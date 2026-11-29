@@ -73,7 +73,7 @@ import { connectionHooks as defaultConnectionHooks, objectOps as defaultObjectOp
 import { indexAdd, indexList, indexRemove, type IndexAdd, type IndexEntry } from '../connections/index'
 import type { ResolvePublic } from '../connections/destinations'
 import { guardedSender } from '../connections/send'
-import { completeSignIn, failSignIn, signInItemOf, type ReturnConfig } from '../oauth/flow'
+import { completeSignIn, createRenewalTracker, failSignIn, signInItemOf, type ReturnConfig } from '../oauth/flow'
 import { ConnectReturnSchema } from '../index/schemas'
 import {
   bindingOf, checkRecord, checkTransition, isStoredConnection, preparedRecord, sameBinding, summaryOf, tombstoneOf, viewOf, withoutCredential, withPolicy,
@@ -250,11 +250,15 @@ async function sha256Hex(text: string): Promise<string> {
   return [...digest].map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
-/** For an oauth_mcp record: active, a token, the exact-scope rule, and not expiring within the margin. */
-export const usableMcp = (r: SignInRecord, nowMs: number, requested: readonly string[]): boolean =>
+/** Slack keeps its exact-set rule (N40); generic OAuth only requires that granted scopes cover what was requested (N41, F4). */
+const scopesCovered = (profile: McpConnectorModule['profile'], granted: readonly string[], requested: readonly string[]): boolean =>
+  profile === 'slack' ? sameScopeSet(granted, requested) : requested.every(s => granted.includes(s))
+
+/** For an oauth_mcp record: active, a token, scopes matching its profile's rule, and not expiring within the margin. */
+export const usableMcp = (r: SignInRecord, nowMs: number, requested: readonly string[], profile: McpConnectorModule['profile'] = 'slack'): boolean =>
   r.state === 'active' &&
   r.token !== null &&
-  sameScopeSet(r.scopes, requested) &&
+  scopesCovered(profile, r.scopes, requested) &&
   (r.expiresAtMs === null || nowMs < r.expiresAtMs - EXPIRY_MARGIN_MS)
 
 const UPSTREAM_TOOL = /^[a-z][a-z0-9_]{0,63}$/
@@ -268,6 +272,8 @@ export class SignInCore {
   #session: LegacySession | null = null
   /** Each endpoint's MCP era, in object memory only, by credential generation (N36). */
   readonly #eras = new EraCache()
+  /** Per-object OAuth renewal single-flight and backoff state (M4-O2, #798). */
+  readonly #renewal = createRenewalTracker()
 
   constructor(deps: SignInDeps) {
     this.#d = deps
@@ -845,7 +851,7 @@ export class SignInCore {
     if (!p) return ok({ ready: false, code: 'not_configured' })
     const r = this.#read()
     if (!r || r.accountId !== accountId || r.kind !== 'oauth_mcp' || r.state !== 'active' || !r.token) return ok({ ready: false, code: 'not_configured' })
-    if (!sameScopeSet(r.scopes, requestedScopes(p.connector, p.clientConfig))) return ok({ ready: false, code: 'scope_mismatch' })
+    if (!scopesCovered(p.connector.profile, r.scopes, requestedScopes(p.connector, p.clientConfig))) return ok({ ready: false, code: 'scope_mismatch' })
     if (r.paused) return ok({ ready: false, code: 'paused' })
     // An expired rotating token is still ready: the call refreshes it first.
     if (r.expiresAtMs !== null && this.#d.now() >= r.expiresAtMs - EXPIRY_MARGIN_MS && !r.refresh) return ok({ ready: false, code: 'not_configured' })
@@ -872,7 +878,7 @@ export class SignInCore {
     let needsReconnect = false
     if (kind === 'oauth_mcp') {
       const p = await this.#provider(accountId)
-      needsReconnect = r.state === 'failed' || (r.state === 'active' && !!p && !sameScopeSet(r.scopes, requestedScopes(p.connector, p.clientConfig)))
+      needsReconnect = r.state === 'failed' || (r.state === 'active' && !!p && !scopesCovered(p.connector.profile, r.scopes, requestedScopes(p.connector, p.clientConfig)))
     }
     return ok({
       ...base.value,
@@ -1019,10 +1025,11 @@ export class SignInCore {
     }
     const t = exchanged.tokens
 
-    // Workspace, then the exact scope rule (the same rule readiness applies later).
+    // Workspace, then Slack's exact scope rule (generic OAuth treats absent scope as asked and accepts a superset, N41/F4).
+    const grantedScopes = p.connector.profile === 'slack' ? t.scopes : (t.scopes ?? item.scopes)
     let failed: { code: HubErrorCode; detail?: string } | null = null
     if (p.connector.profile === 'slack' && t.teamId !== p.clientConfig.teamId) failed = { code: 'workspace_mismatch' }
-    else if (!t.scopes || !sameScopeSet(t.scopes, item.scopes)) failed = { code: 'scope_mismatch', detail: describeMcpScopes(t.scopes ?? [], item.scopes) }
+    else if (!grantedScopes || !scopesCovered(p.connector.profile, grantedScopes, item.scopes)) failed = { code: 'scope_mismatch', detail: describeMcpScopes(grantedScopes ?? [], item.scopes) }
     if (failed) {
       const g0 = this.#read()?.generation
       if (await this.#isLive(accountId, ring.ring, t.accessToken)) {
@@ -1061,7 +1068,7 @@ export class SignInCore {
         connectedBy: item.memberId,
         connectedAtMs: nowMs,
         workspace: t.teamId,
-        scopes: t.scopes!,
+        scopes: grantedScopes!,
         failures: 0,
         lastError: null,
         revokeFailedAtMs: null,
@@ -1354,14 +1361,14 @@ export class SignInCore {
   // ---------- the MCP proxy ----------
 
   /** A usable token for an OAuth account, refreshing first when it expired and a refresh token is held. */
-  async #mcpAcquire(accountId: string, ring: KeyRing, requested: readonly string[], allowRefresh: boolean): Promise<Acquired> {
+  async #mcpAcquire(accountId: string, ring: KeyRing, requested: readonly string[], allowRefresh: boolean, profile: McpConnectorModule['profile']): Promise<Acquired> {
     for (let attempt = 0; attempt < 2; attempt++) {
       const r = this.#read()
       if (!r || r.accountId !== accountId || r.kind !== 'oauth_mcp') return { ok: false, code: 'not_configured' }
       if (r.state === 'failed') return { ok: false, code: 'credentials_rejected' }
       if (r.state !== 'active' || (!r.token && !r.refresh)) return { ok: false, code: 'not_configured' }
-      if (!sameScopeSet(r.scopes, requested)) return { ok: false, code: 'scope_mismatch' }
-      if (usableMcp(r, this.#d.now(), requested) && r.token) {
+      if (!scopesCovered(profile, r.scopes, requested)) return { ok: false, code: 'scope_mismatch' }
+      if (usableMcp(r, this.#d.now(), requested, profile) && r.token) {
         const opened = await open(ring, accountId, 'token', r.token)
         if (!opened.ok) return { ok: false, code: 'key_unavailable' }
         if (opened.kid !== ring.current) await this.#lazyReseal(accountId, ring, r, 'token', opened.plaintext)
@@ -1419,7 +1426,7 @@ export class SignInCore {
     const r = this.#read()
     if (!r || r.accountId !== accountId || r.kind !== 'oauth_mcp') return err('not_configured')
     const requested = requestedScopes(c, p.clientConfig)
-    if (r.state === 'active' && !sameScopeSet(r.scopes, requested)) return err('scope_mismatch')
+    if (r.state === 'active' && !scopesCovered(c.profile, r.scopes, requested)) return err('scope_mismatch')
     if (r.paused) return err('paused')
     const ring = await this.#d.keyring()
     if (!ring.ok) return err('key_unavailable')
@@ -1427,7 +1434,7 @@ export class SignInCore {
     const endpoint = c.mcp.endpoint
     const era = LEGACY_PINNED.has(c.id) ? ('legacy' as const) : undefined
 
-    const first = await this.#mcpAcquire(accountId, ring.ring, requested, true)
+    const first = await this.#mcpAcquire(accountId, ring.ring, requested, true, c.profile)
     if (!first.ok) return this.#mcpLogged(accountId, name, started, err(first.code, first.detail))
     const sdk = { upstream: await this.#d.upstream(), now: () => this.#d.now(), eras: this.#eras }
     let out = await reviewedCall(sdk, { endpoint, token: first.token, generation: first.generation, session: this.#session, name, args, era })
@@ -1441,7 +1448,7 @@ export class SignInCore {
         const g = await this.#grant(accountId)
         if (!g.ok) return this.#mcpLogged(accountId, name, started, err(g.code, g.detail))
       }
-      const second = await this.#mcpAcquire(accountId, ring.ring, requested, false)
+      const second = await this.#mcpAcquire(accountId, ring.ring, requested, false, c.profile)
       if (!second.ok) return this.#mcpLogged(accountId, name, started, err(second.code, second.detail))
       out = await reviewedCall(sdk, { endpoint, token: second.token, generation: second.generation, session: null, name, args, era })
       if (out.kind === 'unauthorized') {
@@ -1480,7 +1487,7 @@ export class SignInCore {
     if (!rd.value.ready) return err(rd.value.code)
     const ring = await this.#d.keyring()
     if (!ring.ok) return err('key_unavailable')
-    const a = await this.#mcpAcquire(accountId, ring.ring, requestedScopes(p.connector, p.clientConfig), true)
+    const a = await this.#mcpAcquire(accountId, ring.ring, requestedScopes(p.connector, p.clientConfig), true, p.connector.profile)
     if (!a.ok) return err(a.code, a.detail)
     return ok({ token: a.token, upstream: await this.#d.upstream() })
   }
@@ -1880,6 +1887,7 @@ export class SignInCore {
       resolvePublic: this.#resolvePublic(),
       keyring: () => this.#d.keyring(),
       eras: this.#eras,
+      renewal: this.#renewal,
       hooks: this.#d.connectionHooks ?? defaultConnectionHooks,
       ...(this.#d.callTimeoutMs !== undefined ? { timeoutMs: this.#d.callTimeoutMs } : {}),
     }

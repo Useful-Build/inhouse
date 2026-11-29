@@ -10,6 +10,7 @@ import { MODERN_KEY } from '../../test/upstreams/mcp/modern'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import { parseKeyRing } from '../crypto/keyring'
 import { EraCache } from '../connectors/mcp/sdk'
+import { createRenewalTracker } from '../oauth/flow'
 import type { Upstream } from '../oauth/http'
 import { connectionCall, type CallHost, type ConnectionCallRequest } from './call'
 import { connectionHooks, type ConnectionHooks } from './hooks'
@@ -203,6 +204,7 @@ describe('the last check and the send have no await between them', () => {
       resolvePublic: async () => true,
       keyring: () => parseKeyRing(w.ringJson),
       eras: new EraCache(),
+      renewal: createRenewalTracker(),
       hooks: connectionHooks,
       timeoutMs: 2_000,
     }

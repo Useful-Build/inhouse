@@ -14,6 +14,8 @@ import { fromBase64Url, toBase64Url } from '../crypto/envelope'
 import { ACCOUNT_ID } from '../index/schemas'
 import type { McpConnectorModule } from '../registry/registry'
 import { allowedUrl, jsonObject, retryAfterMs, send, TOKEN_MAX_BYTES, TOKEN_TIMEOUT_MS, type Upstream } from './http'
+import { classifyRenewal, isClientFaultError, isDpopTokenType, parseGrantedScopes } from './exceptions'
+import { normaliseTokenBody } from './normalise'
 
 export type Random = (n: number) => Uint8Array
 export const defaultRandom: Random = n => crypto.getRandomValues(new Uint8Array(n))
@@ -218,7 +220,8 @@ export type TokenResult = { ok: true; tokens: Tokens } | TokenFail
 
 export function splitScopes(raw: unknown, profile: McpConnectorModule['profile']): string[] | null {
   if (typeof raw !== 'string') return null
-  return [...new Set(raw.split(profile === 'slack' ? ',' : ' ').map(s => s.trim()).filter(s => s.length > 0))]
+  if (profile === 'slack') return [...new Set(raw.split(',').map(s => s.trim()).filter(s => s.length > 0))]
+  return parseGrantedScopes(raw)
 }
 
 const SLACK_REFUSED = new Set(['invalid_code', 'bad_redirect_uri', 'invalid_code_verifier'])
@@ -258,15 +261,23 @@ async function tokenRequest(upstream: Upstream, c: McpConnectorModule, endpoints
     const team = typeof json.team === 'object' && json.team !== null ? (json.team as Record<string, unknown>).id : undefined
     return tokensFrom(access, json.refresh_token ?? authed.refresh_token, json.expires_in ?? authed.expires_in, splitScopes(json.scope ?? authed.scope, 'slack'), typeof team === 'string' ? team : null)
   }
-  // RFC 6749: errors as 400 (401 for client auth) with `error`.
-  if (status === 400 || status === 401) {
-    if (kind === 'refresh') return { ok: false, code: 'credentials_rejected', cls: 'spent' }
-    return { ok: false, code: json?.error === 'invalid_grant' ? 'connect_refused' : 'upstream_rejected', cls: 'spent' }
+  // Generic (RFC 6749 + M4-O2 exceptions E1-E7, F1-F4): normalised through normalise.ts and classified by exceptions.ts.
+  const norm = normaliseTokenBody(status, text ?? '', h.get('retry-after') !== null ? retryAfterMs(h) : undefined)
+  if (!norm.ok) {
+    if (kind === 'refresh') {
+      const outcome = classifyRenewal({ status: norm.status, error: norm.error, retryAfterMs: norm.retryAfterMs })
+      if (outcome.kind === 'ended') return { ok: false, code: 'credentials_rejected', cls: 'spent' }
+      if (outcome.kind === 'client_fault') return { ok: false, code: 'client_fault', cls: 'not_consumed' }
+      // An unusable 2xx (HTML or JSON without access_token) means the server processed the refresh and may have rotated.
+      const cls = norm.status >= 200 && norm.status < 300 ? 'unclear' : 'not_consumed'
+      return { ok: false, code: outcome.code, ...(outcome.retryAfterMs !== undefined ? { retryAfterMs: outcome.retryAfterMs } : {}), cls }
+    }
+    if (isClientFaultError(norm.error) || (status === 401 && norm.error !== 'invalid_grant')) return { ok: false, code: 'client_fault', cls: 'spent' }
+    if (norm.error === 'invalid_grant') return { ok: false, code: 'connect_refused', cls: 'spent' }
+    return { ok: false, code: status >= 400 || norm.error !== null ? 'upstream_rejected' : 'upstream_unavailable', cls: 'unclear' }
   }
-  if (status < 200 || status > 299 || !json) return { ok: false, code: status >= 400 ? 'upstream_rejected' : 'upstream_unavailable', cls: 'unclear' }
-  if (typeof json.access_token !== 'string' || json.access_token.length === 0) return { ok: false, code: 'upstream_unavailable', cls: 'unclear' }
-  if (typeof json.token_type !== 'string' || json.token_type.toLowerCase() !== 'bearer') return { ok: false, code: 'upstream_rejected', cls: 'unclear' }
-  return tokensFrom(json.access_token, json.refresh_token, json.expires_in, splitScopes(json.scope, 'generic'), null)
+  if (isDpopTokenType(norm.body.token_type)) return { ok: false, code: 'upstream_rejected', cls: 'unclear' }
+  return tokensFrom(norm.body.access_token, norm.body.refresh_token, norm.body.expires_in, norm.body.scope !== undefined ? parseGrantedScopes(norm.body.scope) : null, null)
 }
 
 function spentOrRefused(kind: 'code' | 'refresh'): TokenFail {
