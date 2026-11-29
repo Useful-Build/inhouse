@@ -30,6 +30,7 @@ import type { Random } from '../oauth/protocol'
 import { revokeSignIn, signInCredential, SIGNIN_START, startSignIn, type RenewalTracker, type ReturnConfig } from '../oauth/flow'
 import type { ConnectionGatewayDeps } from './gateway'
 import { checkConnection, checkGateOp, checkListOp } from './check'
+import { checkConnectorOp } from './connector-check'
 import { detectConnection } from './detect'
 import type { ConnectionBinding, ConnectionRecord } from './record'
 import { setTrustedMethod, setTrustedOp } from './trust'
@@ -197,6 +198,7 @@ export const objectOps: ObjectOps = {
   setTrusted: setTrustedOp, // M4-L
   checkList: checkListOp, // M4-D: the connection check's list with the credential the record holds
   checkGate: checkGateOp, // M4-D: a check of a connection with no credential, refused while paused
+  checkConnector: ctx => checkConnectorOp(ctx), // M4-P2: route 167 for a built connector, its own check() with the key held
   [SNAPSHOT_TOOLS]: ctx => snapshotToolsOp(ctx), // M4-H: route 168, refreshed first when stale
   [CONFIRM_TOOLS]: (ctx, req) => confirmToolsOp(ctx, req), // M4-H: route 169
   [READ_TOOLS]: ctx => readToolsOp(ctx), // M4-T (read.ts): the ReadGateway's list, from the stored snapshot

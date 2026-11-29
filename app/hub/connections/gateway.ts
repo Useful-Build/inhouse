@@ -21,6 +21,7 @@ import {
 import type { Registry } from '../registry/registry'
 import { settledAnswer } from '../../shared/rpc-answer'
 import { bindingRefusal, type ResolvePublic } from './destinations'
+import type { BuiltConnector } from './connector-gate'
 import type { GuardedSend } from './send'
 import type { MethodHooks } from './hooks'
 import type { IndexAdd, IndexEntry } from './index'
@@ -51,6 +52,8 @@ export type ConnectionGatewayDeps = {
   object(accountId: string): ConnectionObjectStub
   index(): IndexStub
   hooks: MethodHooks
+  /** The built connectors this deployment carries (connector.ts `builtConnector`, plus the test build's). Absent: none. */
+  connectors?: { find(id: string): BuiltConnector | null }
   /**
    * The guarded sender (send.ts) with no binding, for a gateway-side hook's own requests (M4-D's detect): no credential,
    * a public https address, no redirect followed. Never the raw upstream.
@@ -87,11 +90,16 @@ export async function prepareConnection(deps: ConnectionGatewayDeps, scope: Call
   if (!r.ok) return r.error
   const { slug, binding, adminMaySignIn, actor } = r.req
   if (reservedByRegistry(deps.registry, slug)) return err('invalid_args', 'slug')
-  // M4-P1 builds the connector transport; until then nothing records a binding the hub can't call or check.
-  if (binding.transport === 'connector') return err('not_built', 'connector')
-  if ((binding.path === 'key') !== (binding.key !== undefined)) return err('invalid_args', 'key')
-  const bad = bindingRefusal(binding.destinations)
-  if (bad) return err('invalid_args', `destination_${bad.refusal}`)
+  if (binding.transport === 'connector') {
+    // A built connector (N50): only one this deployment carries (its hosts and key place are its own reviewed config, so
+    // the request names the id and nothing else), so nothing records a binding the hub can't call or check.
+    if (deps.connectors === undefined || deps.connectors.find(binding.connector) === null) return err('not_built', 'connector')
+    if (Object.keys(binding.settings).length > 0) return err('invalid_args', 'settings')
+  } else {
+    if ((binding.path === 'key') !== (binding.key !== undefined)) return err('invalid_args', 'key')
+    const bad = bindingRefusal(binding.destinations)
+    if (bad) return err('invalid_args', `destination_${bad.refusal}`)
+  }
   const accountId = `mcp:${slug}`
   // A soft check first, so a full brand writes nothing; the index's own transaction is the hard one.
   const listed = await settledAnswer(deps.index().indexList())
