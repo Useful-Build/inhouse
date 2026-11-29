@@ -197,7 +197,12 @@ export function connectionReads(deps: ConnectionGatewayDeps): ConnectionReads {
       const slug = slugOfName(name)
       if (slug === null) return null
       const accountId = `mcp:${slug}`
-      const r = await settledAnswer(deps.object(accountId).connectionOp(accountId, WRITE_TOOLS, {}))
+      // #816 round 1: as readSetOf, an object that can't answer is no write (logged), never an error into the script.
+      const r = await settledAnswer(deps.object(accountId).connectionOp(accountId, WRITE_TOOLS, {})).catch(() => null)
+      if (r === null) {
+        log('hub_internal', { accountId, code: 'write_tools_unreadable' })
+        return null
+      }
       if (!r.ok) return null
       const listed = z.array(WriteToolInfoSchema).safeParse(r.value)
       if (!listed.success) {

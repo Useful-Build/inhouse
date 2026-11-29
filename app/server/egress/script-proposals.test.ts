@@ -15,6 +15,8 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { CallerScope, CallToolOptions } from '../../hub/index/contract.ts'
+import { SCRIPT_PROPOSALS_MAX as HUB_SCRIPT_PROPOSALS_MAX } from '../../hub/index/contract.ts'
+import { SCRIPT_PROPOSALS_MAX } from '../outbox/store.ts'
 import { FakeBrandAgentRpc } from '../do/brand-agent/testing/fake-brand-agent-rpc.ts'
 import { CODE_RUN_TOOL, type Admitted } from '../do/brand-agent/invocations.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
@@ -96,6 +98,12 @@ const grant = async (o: { revoked?: boolean } = {}) => insertGrant(db, {
 
 beforeEach(async () => {
   await world(db)
+})
+
+describe('the product\'s copy of the hub\'s caps (#816 round 1)', () => {
+  it('SCRIPT_PROPOSALS_MAX equals the hub contract\'s (product code never imports the hub\'s value)', () => {
+    expect(SCRIPT_PROPOSALS_MAX).toEqual(HUB_SCRIPT_PROPOSALS_MAX)
+  })
 })
 
 describe('40 tags (failure 1)', () => {
@@ -187,6 +195,20 @@ describe('one call, one stored set (failure 3)', () => {
     expect(again.proposals!.proposals).toHaveLength(1)
     expect(await rows()).toHaveLength(1)
     expect(s.calls).toHaveLength(1)
+  })
+
+  it('the same write proposed twice is asked once: a replay after the first is decided adds nothing (#816 round 1)', async () => {
+    const s = setup([{ data: 1, proposals: [tagOne(1), tagOne(1)] }])
+    const out = await s.run()
+    expect(out.proposals!.proposals.map(p => [p.n, p.status])).toEqual([[1, 'waiting'], [2, 'waiting']])
+    expect(out.proposals!.proposals[1]!.message).toMatch(/^Same as proposal 1\./)
+    expect(out.proposals!.proposals[1]!.approval_id).toBe(out.proposals!.proposals[0]!.approval_id)
+    const first = await rows()
+    expect(first).toHaveLength(1)
+    await db.prepare("UPDATE outbox_actions SET state = 'denied', rev = rev + 1 WHERE id = ?").bind(first[0]!.id).run()
+    const again = await s.run()
+    expect(again.proposals!.proposals.map(p => p.status)).toEqual(['denied', 'denied'])
+    expect(await rows()).toHaveLength(1)
   })
 
   it('a replay with nothing stored is refused and never runs the script', async () => {

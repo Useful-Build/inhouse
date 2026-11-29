@@ -9,7 +9,7 @@
 //  - a proposal counts as one of the 10 upstream calls (40 tags would be refused), or the 11th read gets through;
 //  - an untrusted, paused or unconfirmed connection's write is proposable;
 //  - more than 50 proposals, or a script changing an argument after proposing it, changes the recorded set.
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import type { CallerScope, CallToolValue, HubResult } from '../index/contract'
@@ -22,9 +22,9 @@ import { objectOps } from '../connections/hooks'
 import { connectionReads } from '../connections/read'
 import type { ConnectionRecord } from '../connections/record'
 import { binding, ConnWorld, inhouse, server } from '../connections/testing/kit'
-import { CODE_CALLS_MESSAGE, type ScriptApi } from './api'
+import { CODE_CALLS_MESSAGE, DISPATCH_MESSAGE, MAX_PROPOSING_DISPATCHES, ScriptApi } from './api'
 import { MAX_CALLS } from './caps'
-import { COMPILED_WRITE_TOOLS, MAX_PROPOSAL_BYTES, PROPOSALS_BYTES_MESSAGE, PROPOSALS_FULL_MESSAGE } from './tools-binding'
+import { COMPILED_WRITE_TOOLS, MAX_PROPOSAL_BYTES, ProposalList, PROPOSALS_BYTES_MESSAGE, PROPOSALS_FULL_MESSAGE, scriptTools } from './tools-binding'
 import type { CodeMode, CodeModeOutcome } from './types'
 
 const MODERN = `https://${HOSTS.modern}`
@@ -280,5 +280,90 @@ describe('a connection\'s write in a script (N48, N49)', () => {
     const r = await codeRun(script, { propose: true })
     expect(r.ok && r.value.proposals).toBeUndefined()
     expect(toolCalls(url)).toEqual([])
+  })
+})
+
+describe('a proposing script\'s backend calls are bounded (#816 round 1)', () => {
+  /** A proposing ScriptApi over this world, counting every write-tool lookup its backend makes. */
+  function counted(): { api: ScriptApi; lookups: () => number; list: ProposalList; offered: () => number } {
+    const deps = gateway(standIn(async () => 1))
+    const reads = deps.connections!
+    let n = 0
+    const connections = { ...reads, list: reads.list, call: reads.call, writeTool: async (name: string) => { n += 1; return reads.writeTool!(name) } }
+    const list = new ProposalList()
+    const backend = scriptTools({ ...deps, connections }, run, list)
+    let offered = 0
+    const tools = { call: backend.call, propose: async (server: string, tool: string, args: Record<string, unknown>) => { offered += 1; return backend.propose!(server, tool, args) } }
+    const api = new ScriptApi(deps.shopifyFor(deps.registry.modules[0]!), '2026-10', {}, tools)
+    return { api, lookups: () => n, list, offered: () => offered }
+  }
+  const settle = (ps: Promise<unknown>[]) => Promise.allSettled(ps)
+
+  it('100 calls to an untrusted connection\'s write: at most the dispatch cap of lookups, each refusal counted as a call', async () => {
+    await connect('desk', `${MODERN}/untrusted/mcp`, { writes: ['notes_write'], trusted: false })
+    const { api, lookups, list } = counted()
+    const out = await settle(Array.from({ length: 100 }, () => api.call('desk', 'notes_write', { text: 'x' })))
+    expect(lookups()).toBeLessThanOrEqual(MAX_PROPOSING_DISPATCHES)
+    // Refusals are calls: past MAX_CALLS of them the calls cap answers.
+    expect(api.calls).toBeGreaterThan(MAX_CALLS)
+    expect(out.filter(o => o.status === 'rejected' && String((o.reason as Error).message) === CODE_CALLS_MESSAGE).length).toBeGreaterThan(0)
+    expect(list.proposals).toEqual([])
+  })
+
+  it('500 calls to connections that don\'t exist: at most the dispatch cap of lookups, the rest refused at once', async () => {
+    const { api, lookups } = counted()
+    const out = await settle(Array.from({ length: 500 }, (_, i) => api.call(`nope${i % 7}`, 'notes_write', { text: 'x' })))
+    expect(lookups()).toBeLessThanOrEqual(MAX_PROPOSING_DISPATCHES)
+    expect(out.filter(o => o.status === 'rejected' && String((o.reason as Error).message) === DISPATCH_MESSAGE).length).toBe(500 - MAX_PROPOSING_DISPATCHES)
+  })
+
+  it('calls past the 50th proposal to a trusted write: no lookup once the list is full (the control: 50 proposed)', async () => {
+    await connect('opw', `${MODERN}/open/mcp`, { writes: ['notes_write'], trusted: true })
+    const { api, lookups, list } = counted()
+    const out = await settle(Array.from({ length: 60 }, (_, i) => api.call('opw', 'notes_write', { text: `n${i}` })))
+    expect(list.proposals).toHaveLength(SCRIPT_PROPOSALS_MAX.proposals)
+    expect(lookups()).toBe(SCRIPT_PROPOSALS_MAX.proposals)
+    expect(out.slice(SCRIPT_PROPOSALS_MAX.proposals).every(o => o.status === 'rejected' && (o.reason as Error).message === PROPOSALS_FULL_MESSAGE)).toBe(true)
+  })
+
+  it('a 2000-call burst never awaited: refused at the call past the cap, never queued or offered to the backend', async () => {
+    const { api, lookups, list, offered } = counted()
+    const ps = Array.from({ length: 2000 }, (_, i) => api.call('shopify', 'order_tag_add', { orderId: `o${i}`, tags: ['vip'] }))
+    const out = await settle(ps)
+    expect(out.slice(MAX_PROPOSING_DISPATCHES).every(o => o.status === 'rejected' && (o.reason as Error).message === DISPATCH_MESSAGE)).toBe(true)
+    expect(offered()).toBe(MAX_PROPOSING_DISPATCHES)
+    expect(list.proposals).toHaveLength(SCRIPT_PROPOSALS_MAX.proposals)
+    expect(lookups()).toBe(0)
+  })
+
+  it('a lookup the connection\'s object can\'t answer is null (logged), never a raw error into the script', async () => {
+    const w2 = new ConnWorld(req => fx.fetch(req))
+    const deps = w2.deps()
+    const broken = { ...deps, object: () => ({ connectionOp: async () => { throw new Error('Network connection lost: raw transport text') } }) } as unknown as typeof deps
+    expect(await connectionReads(broken).writeTool!('opw_notes_write')).toBeNull()
+  })
+})
+
+describe('a proposal made after the script ended never lands (#816 round 1)', () => {
+  it('code_run freezes the list as soon as the run returns, before it reads it', async () => {
+    const freeze = vi.spyOn(ProposalList.prototype, 'freeze')
+    const read = vi.spyOn(ProposalList.prototype, 'proposals', 'get')
+    try {
+      const r = await codeRun(async api => api.call('shopify', 'order_tag_add', tag(1)), { propose: true })
+      expect(r.ok && r.value.proposals).toHaveLength(1)
+      expect(freeze).toHaveBeenCalledTimes(1)
+      expect(freeze.mock.invocationCallOrder[0]!).toBeLessThan(read.mock.invocationCallOrder[0]!)
+    } finally {
+      freeze.mockRestore()
+      read.mockRestore()
+    }
+  })
+
+  it('freeze: a list frozen takes nothing more', () => {
+    const list = new ProposalList()
+    expect(list.add('shopify_order_tag_add', tag(1)).ok).toBe(true)
+    list.freeze()
+    expect(list.add('shopify_order_tag_add', tag(2))).toMatchObject({ ok: false })
+    expect(list.proposals).toHaveLength(1)
   })
 })

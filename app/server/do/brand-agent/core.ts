@@ -2021,6 +2021,8 @@ export class AgentCore {
       turn_effects: byTurn('turn_effects'),
       turn_trace: byTurn('turn_trace'),
       turn_rows: byTurn('turn_rows'),
+      // Stage 1 M4-K3 (#816): a script's stored set, by the person's turns.
+      script_runs: byTurn('script_runs'),
       jobs: ['jobs WHERE owner_id = ?', [personId]],
       chat_deletion: ['chat_deletion WHERE chat_id IN (SELECT chat_id FROM chat_state WHERE owner_id = ? UNION SELECT chat_id FROM turns WHERE owner_id = ?)', [personId, personId]],
       run_tokens: ['run_tokens WHERE member_id = ?', [personId]],

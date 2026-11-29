@@ -308,6 +308,8 @@ export const PERSON_DATA_TABLES = [
   'turn_effects', 'turn_trace', 'turn_rows', 'chat_deletion',
   // Stage 1 M1-B: a person's jobs.
   'jobs',
+  // Stage 1 M4-K3 (#816): an admitted script's stored set, by its turn (it may hold what the script read).
+  'script_runs',
 ] as const
 export type PersonDataTable = (typeof PERSON_DATA_TABLES)[number]
 /** `refused: invalid` for the system member (`m_system`): its rows are every routine's, never one person's. */

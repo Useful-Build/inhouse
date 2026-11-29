@@ -62,6 +62,12 @@ export interface OutboxDeps {
  * `<tool_use_id>#<channel id>` on its own call's id; a channel id is never a bare number, and the ids differ anyway.)
  */
 export const SCRIPT_PROPOSAL_KEYS = 50
+/**
+ * Stage 1 M4-K3 (N48): the most proposals, and records across them, one script makes: the hub contract's
+ * SCRIPT_PROPOSALS_MAX, written out here because product code never imports a value from the hub (the product build's
+ * scan fails on it). script-proposals.test.ts checks the two are equal.
+ */
+export const SCRIPT_PROPOSALS_MAX = { proposals: SCRIPT_PROPOSAL_KEYS, records: 500 } as const
 export function proposalKey(toolUseId: string, n: number): string {
   if (toolUseId.includes('#') || !Number.isInteger(n) || n < 1 || n > SCRIPT_PROPOSAL_KEYS) throw new Error(`outbox: no proposal key ${n} for a call`)
   return `${toolUseId}#${n}`

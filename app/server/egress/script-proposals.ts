@@ -12,13 +12,14 @@
 //    `<tool_use_id>#<n>` (store.ts `proposalKey`), so asking again after a crash between two inserts, or on a replay,
 //    returns the rows already made and adds nothing. A kind whose records add up past the bulk threshold is collected
 //    (store.ts `planScript`); the rest go one by one; a kind that never collects keeps five-then-`too_many_waiting`.
+//    A proposal equal to an earlier one of the same set (the same tool and arguments) is asked once and answered with
+//    the earlier one's outcome, so deciding the first can't let a replay add a card for the second (#816 round 1).
 //    Each proposal is resolved exactly as the same call from the model would be (its operation's entry, the hub's write
 //    tools now for a connection's); nothing the hub or the script said is trusted. No proposal holds a wait.
 // 4. Never toward an untrusted connection: a script never reached one (N49), so a proposal naming one is refused here
 //    too, whatever the hub listed.
 // The agent reads each proposal's outcome in server words only (actions.ts), never connector output.
 import { auditInputSha256 } from '../../shared/protocol/index.ts'
-import { SCRIPT_PROPOSALS_MAX } from '../../hub/index/contract.ts'
 import type { Admitted, StoredScriptRun } from '../do/brand-agent/invocations.ts'
 import { CODE_RUN_TOOL } from '../do/brand-agent/invocations.ts'
 import { actionsOn, d1Reports, waiterGaveUp } from '../do/brand-agent/asks.ts'
@@ -28,7 +29,7 @@ import { itemState } from '../outbox/card.ts'
 import { outboxFacts } from '../outbox/facts.ts'
 import { operationForTool } from '../outbox/operations/index.ts'
 import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
-import { openOutbox, proposalKey } from '../outbox/store.ts'
+import { openOutbox, proposalKey, SCRIPT_PROPOSALS_MAX } from '../outbox/store.ts'
 import type { Proposed } from '../permissions/types.ts'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { ACTION_WORDS, approverName, askerFor, cardFactsReader, connectedCall, isFinal, itemWords, wordsFor, type ActionsRouteDeps } from './actions.ts'
@@ -39,7 +40,9 @@ export type ScriptRouteDeps = Omit<ActionsRouteDeps, 'rpc'> & { rpc: ActionsRout
 /** What the agent reads about its script's proposals (server words only). */
 export const SCRIPT_WORDS = {
   /** A replay whose first try stored nothing (it failed, or is still running): it never runs the script again. */
-  replayUnstored: 'This script call was already made, and nothing from it was kept, so it did not run again and nothing was asked or sent. Run the script again if you still need it.',
+  replayUnstored: 'This script call was already made and nothing from it is kept yet, so it did not run again. The first attempt may still be running: check Approvals before running it again.',
+  /** #816 round 1: a proposal equal to an earlier one of the same script (asked once). */
+  sameAs: (n: number) => `Same as proposal ${n}.`,
   unknownTool: 'There is no such write tool, so nothing was asked or sent.',
   untrusted: "That tool isn't one Inhouse trusts with other tools' data, so a script can't propose a write to it. Nothing was asked or sent.",
   invalidArgs: 'The details of that write aren\'t valid, so nothing was asked or sent.',
@@ -108,8 +111,15 @@ export async function requestProposals(admitted: Admitted, proposals: StoredScri
   const outcomes: (ProposalOutcome | null)[] = proposals.map(() => null)
   const asked: { i: number; proposed: Proposed }[] = []
   let connections: ConnectionWriteTools[] | undefined
+  // #816 round 1: the first proposal of each payload (tool and arguments, canonical); later equal ones answer as it.
+  const firstOf = new Map<string, number>()
+  const sameAs = new Map<number, number>()
   for (const [i, p] of proposals.entries()) {
     const n = i + 1
+    const payload = await auditInputSha256({ tool: p.tool, args: p.args ?? null })
+    const earlier = firstOf.get(payload)
+    if (earlier !== undefined) { sameAs.set(i, earlier); continue }
+    firstOf.set(payload, i)
     const refuse = (status: string, message: string) => { outcomes[i] = { n, tool: p.tool, status, message } }
     if (!isObject(p.args)) { refuse('refused', SCRIPT_WORDS.invalidArgs); continue }
     const operation = operationForTool(p.tool)
@@ -132,10 +142,20 @@ export async function requestProposals(admitted: Admitted, proposals: StoredScri
     mcpWritesOn: d.mcpWritesOn === true,
   })
   const plan = await port.planScript(asked.map(a => a.proposed))
-  if (plan.records > SCRIPT_PROPOSALS_MAX.records) {
+  const answerSame = (): ProposalOutcome[] => {
+    for (const [i, first] of sameAs) {
+      const o = outcomes[first]!
+      outcomes[i] = { ...o, n: i + 1, message: `${SCRIPT_WORDS.sameAs(first + 1)} ${o.message}` }
+    }
+    return outcomes as ProposalOutcome[]
+  }
+  // The records cap counts every proposal, the equal ones too (each is a write the script asked for).
+  const sameRecords = [...sameAs.values()].map(first => asked.findIndex(a => a.i === first)).filter(k => k >= 0)
+  const records = plan.records + (sameRecords.length > 0 ? (await port.planScript(sameRecords.map(k => asked[k]!.proposed))).records : 0)
+  if (records > SCRIPT_PROPOSALS_MAX.records) {
     for (const a of asked) outcomes[a.i] = { n: a.i + 1, tool: proposals[a.i]!.tool, status: 'refused', message: SCRIPT_WORDS.tooManyRecords }
     d.log({ event: 'script_proposals_refused', turnId: admitted.turnId, why: 'too_many_records' })
-    return outcomes as ProposalOutcome[]
+    return answerSame()
   }
 
   const who = await askerFor(d.db, admitted)
@@ -175,5 +195,5 @@ export async function requestProposals(admitted: Admitted, proposals: StoredScri
     outcomes[a.i] = { n, tool, status: action.state, message: `${wordsFor(action, name)}${isFinal(action.state) ? '' : ` ${ACTION_WORDS.laterNote}`}`, approval_id: action.id }
   }
   d.log({ event: 'script_proposals', turnId: admitted.turnId, proposals: proposals.length, asked: asked.length })
-  return outcomes as ProposalOutcome[]
+  return answerSame()
 }

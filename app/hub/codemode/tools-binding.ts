@@ -87,6 +87,7 @@ export async function listScriptTools(deps: ReadyGatewayDeps): Promise<ScriptToo
 export const MAX_PROPOSAL_BYTES = 128 * 1024
 
 export const PROPOSALS_FULL_MESSAGE = `at most ${SCRIPT_PROPOSALS_MAX.proposals} proposed writes per script`
+export const PROPOSALS_ENDED_MESSAGE = 'the script has finished: a write proposed after it returned was not recorded'
 export const PROPOSALS_BYTES_MESSAGE = `at most ${MAX_PROPOSAL_BYTES / 1024} KB of proposed writes' details per script; propose fewer or smaller writes`
 
 /** The compiled write tools a script may propose (N48), by our name: each operation key with `.` as `_`. */
@@ -101,11 +102,25 @@ export const COMPILED_WRITE_TOOLS: ReadonlySet<string> = new Set(
 export class ProposalList {
   readonly #list: ScriptProposal[] = []
   #bytes = 0
+  #frozen = false
   get proposals(): ScriptProposal[] {
     return this.#list.map(p => ({ ...p }))
   }
+  /** At the cap: nothing more is taken (a connection's write isn't even looked up). */
+  get full(): boolean {
+    return this.#list.length >= SCRIPT_PROPOSALS_MAX.proposals
+  }
+  /** #816 round 1: the script has ended (route.ts, right after the run): a write it never awaited can't land after. */
+  freeze(): void {
+    this.#frozen = true
+  }
+  /** The refusal of a proposal past the cap. */
+  static fullAnswer(): ScriptToolAnswer {
+    return { ok: false, error: hubError('rate_limited'), bytes: 0, fixed: PROPOSALS_FULL_MESSAGE }
+  }
   add(tool: string, args: Record<string, unknown>): ScriptToolAnswer {
-    if (this.#list.length >= SCRIPT_PROPOSALS_MAX.proposals) return { ok: false, error: hubError('rate_limited'), bytes: 0, fixed: PROPOSALS_FULL_MESSAGE }
+    if (this.#frozen) return { ok: false, error: hubError('internal'), bytes: 0, fixed: PROPOSALS_ENDED_MESSAGE }
+    if (this.full) return ProposalList.fullAnswer()
     const bytes = jsonBytes({ tool, args })
     if (this.#bytes + bytes > MAX_PROPOSAL_BYTES) return { ok: false, error: hubError('result_too_large'), bytes: 0, fixed: PROPOSALS_BYTES_MESSAGE }
     this.#bytes += bytes
@@ -186,6 +201,8 @@ export function scriptTools(deps: ReadyGatewayDeps, scope: CallerScope, proposal
         }
         const name = connectionTool(deps, server, tool)
         if (name === null || !deps.connections?.writeTool) return null
+        // #816 round 1: past the cap nothing is taken, so nothing is looked up either.
+        if (proposals.full) return ProposalList.fullAnswer()
         const w = await deps.connections.writeTool(name)
         if (w === null) return null
         // N49: an untrusted connection isn't in `tools`, for a write as for a read.

@@ -463,7 +463,7 @@ describe('personData (P8 C1; failure 7)', () => {
   }
   const ZERO = {
     runs: 0, turns: 0, events: 0, chat_state: 0, run_tokens: 0, model_calls: 0, ledger_queue: 0, pool_queue: 0, due_tasks: 0, turn_effects: 0,
-    turn_trace: 0, turn_rows: 0, chat_deletion: 0, jobs: 0,
+    turn_trace: 0, turn_rows: 0, chat_deletion: 0, jobs: 0, script_runs: 0,
   }
 
   it('count equals delete\'s counts; other members\' rows untouched; a second delete is zeros', () => inAgent(async h => {
@@ -480,6 +480,16 @@ describe('personData (P8 C1; failure 7)', () => {
     expect(h.core.personData(MEMBER, 'delete')).toEqual({ counts: ZERO })
     expect(h.core.personData(OTHER, 'count')).toEqual(theirsBefore)
     expect(h.sql.exec<{ owner_id: string }>('SELECT DISTINCT owner_id FROM turns').toArray().map(r => r.owner_id)).toEqual([OTHER])
+  }))
+
+  it('Stage 1 M4-K3 (#816): a script\'s stored set on the person\'s turns is counted and deleted; another\'s kept', () => inAgent(async h => {
+    const { mine, theirs } = await twoMembers(h, 'k3')
+    for (const t of [mine.turnId, theirs.turnId]) {
+      h.sql.exec("INSERT INTO script_runs (turn_id, tool_use_id, data_json, proposals_json, at_ms) VALUES (?, 'toolu_k3', '{\"result\":\"what the script read\"}', '[]', ?)", t, h.clock.now)
+    }
+    expect((h.core.personData(MEMBER, 'count') as { counts: Record<string, number> }).counts.script_runs).toBe(1)
+    expect((h.core.personData(MEMBER, 'delete') as { counts: Record<string, number> }).counts.script_runs).toBe(1)
+    expect(h.sql.exec<{ turn_id: string }>('SELECT turn_id FROM script_runs').toArray().map(r => r.turn_id)).toEqual([theirs.turnId])
   }))
 
   it('due tasks naming the person\'s turns or chats are counted and deleted; others kept', () => inAgent(async h => {

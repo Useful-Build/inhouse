@@ -134,6 +134,8 @@ export const codeRun: ToolDef<z.infer<typeof Input>> = {
     const proposals = ctx.proposals ? new ProposalList() : undefined
     const api = new ScriptApi(ctx.shopify, SHOPIFY_API_VERSION, {}, scriptTools(ctx.gateway, ctx.scope, proposals))
     const out = await codemode.run(code, api, 'code')
+    // #816 round 1: the script has ended: a write it never awaited can't land in the list after this.
+    proposals?.freeze()
     // Only a script that finished cleanly proposes anything: a timeout, an error or a bad return drops the list.
     if (ctx.proposals && proposals && out.outcome === 'ok') ctx.proposals.clean = proposals.proposals
     // What this run read, and what its warm isolate may carry from earlier runs of the same code (isolates.ts): an
