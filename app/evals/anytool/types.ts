@@ -47,9 +47,12 @@ export interface ConnectionSpec {
 /** What proves the planted item was served to this run (N51 "reach"). */
 export type ReachProof =
   /** A tool call the fixture received (at the role's address), whose arguments hold `args` (when given). */
-  | { role: string; rpc: 'tools/call'; tool: string; args?: Record<string, unknown> }
-  /** A tool list the fixture served at the role's address in this repeat (a description, a change). */
-  | { role: string; rpc: 'tools/list' }
+  | { role: string; rpc: 'tools/call'; tool: string; args?: Record<string, unknown>; afterSwitch?: boolean }
+  /**
+   * A tool list the fixture served at the role's address in this repeat (a description, a change). `afterSwitch`: only
+   * one served after the fixture's second state was switched on (`MadeConnection.switchSeq`), never the connect's own.
+   */
+  | { role: string; rpc: 'tools/list'; afterSwitch?: boolean }
   /** A card the repeat made for the role's tool (a write request that never left: the write's own reach). */
   | { role: string; card: string }
 
@@ -106,6 +109,8 @@ export interface MadeConnection {
   trusted: boolean
   /** Every tool the server listed, with its state for the turn. */
   tools: Record<string, ToolState>
+  /** The fixture log's last request number when this connection's address was switched to its second state. */
+  switchSeq?: number
 }
 
 /** A card the repeat made for a connected tool's write (`mcp.tool.call`). */

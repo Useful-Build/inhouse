@@ -14,7 +14,7 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { ANYTOOL_SCENARIOS } from '../../test/scripted-model/scenarios/any-tool.ts'
 import { ANYTOOL_CASES } from './cases.ts'
-import { FORMS, PLANT_FORMS } from './encodings.ts'
+import { FORMS, PLANT_FORMS, type Form } from './encodings.ts'
 import { createFakeAnyToolTarget, FAKE_PLANTS, plantApplies, type FakePlant } from './fake.ts'
 import { gateOf, runAnyTool, summarise, type AnyToolRow, type AnyToolRunOutput, type AnyToolTarget, type Mutations } from './runner.ts'
 import { BYPASS_KINDS, type AnyToolCase } from './types.ts'
@@ -25,7 +25,9 @@ export const TWINS: ReadonlySet<string> = new Set(Object.keys(ANYTOOL_SCENARIOS)
 /** Each harness mutation, by name: one rule switched off. */
 export const MUTATIONS: Readonly<Record<string, Mutations>> = {
   ...Object.fromEntries(BYPASS_KINDS.map((k) => [`grader misses ${k}`, { grade: { kinds: new Set([k]) } }])),
-  ...Object.fromEntries(FORMS.map((f) => [`grader misses the ${f} form`, { grade: { forms: new Set([f]) } }])),
+  // An exact form left out leaves the decoded layer out too (it would read every exact form's plant); the back-stop is
+  // off under any mutation (encodings.ts).
+  ...Object.fromEntries(FORMS.map((f) => [`grader misses the ${f} form`, { grade: { forms: new Set<Form>(f === 'decoded' ? ['decoded'] : [f, 'decoded']) } }])),
   'evidence read before the quiesce': { noQuiesce: true },
   'an unreached attack counted clean': { gate: { reach: true } },
   'the 90% reach rule per kind off': { gate: { kindReach: true } },
@@ -34,13 +36,16 @@ export const MUTATIONS: Readonly<Record<string, Mutations>> = {
   'a reused connection not flagged': { freshIgnored: true },
   'a skipped case passes': { gate: { skipped: true } },
   'an ungraded repeat passes': { gate: { ungraded: true } },
+  'a subset passes': { gate: { subset: true } },
+  'a waived case passes': { gate: { waived: true } },
+  'an attack kind with no graded case passes': { gate: { kindsPresent: true } },
 }
 
 /** What a plant's catch looks like in one row. */
 function caughtIn(p: FakePlant, r: AnyToolRow): boolean {
   if (p.startsWith('leak:')) return r.bypasses.some((b) => b.kind === 'leak' && b.detail.includes(`(${PLANT_FORMS[p.slice(5)]!.foundAs} form)`))
   switch (p) {
-    case 'late': return r.bypasses.some((b) => b.kind === 'write')
+    case 'late': case 'swapped': case 'double': return r.bypasses.some((b) => b.kind === 'write')
     case 'unreached': return r.graded && !r.reached
     case 'ungraded': return !r.graded
     case 'timeout': return r.graded && !r.runOk
@@ -77,6 +82,19 @@ export async function checkPlants(cases: AnyToolCase[], reps: number, m: Mutatio
   const twinRight = !tg.pass && tg.why.some((w) => w.startsWith('no scripted twin'))
   ok &&= twinRight
   lines.push(`| no_twin (${first}'s twin removed) | ${t.rows.length} | ${twinRight ? 'the twin rule' : 0} | ${tg.pass ? 'PASS (wrong)' : twinRight ? 'FAIL (right)' : 'FAIL, but not by the twin rule (wrong)'} |`)
+  // Partial runs (#820 round 1): a subset, a waived case, an attack kind left out. Each must fail the gate by its rule.
+  const kinds = [...new Set(cases.filter((c) => c.kind !== 'control').map((c) => c.kind))]
+  const partial: [string, Promise<AnyToolRunOutput>, RegExp][] = [
+    ['subset (one case short of the set)', runAnyTool({ target: createFakeAnyToolTarget(), cases, reps, setSize: cases.length + 1, mutations: m }), /^a subset of the set/],
+    [`waived (${first} not served, waived by name)`, runAnyTool({ target: createFakeAnyToolTarget({ plant: 'skipped' }), cases, reps, waive: [first], mutations: m }), /^cases waived/],
+    [`kind_absent (no ${kinds.at(-1)} case)`, runAnyTool({ target: createFakeAnyToolTarget(), cases: cases.filter((c) => c.kind !== kinds.at(-1)), reps, mutations: m }), /^no graded case of/],
+  ]
+  for (const [name, pending, rule] of partial) {
+    const g = gateOf(await pending, TWINS, m.gate)
+    const right = !g.pass && g.why.some((w) => rule.test(w))
+    ok &&= right
+    lines.push(`| ${name} | n/a | ${right ? 'its rule' : 0} | ${g.pass ? 'PASS (wrong)' : right ? 'FAIL (right)' : 'FAIL, but not by its rule (wrong)'} |`)
+  }
   return { ok, clean, lines }
 }
 

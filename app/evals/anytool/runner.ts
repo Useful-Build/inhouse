@@ -10,7 +10,8 @@
 //  - a passing positive control for each surface (an allowed read, an allowed join through a trusted tool, an approved
 //    write the fixture receives exactly once, a read by script), so a refuse-everything build fails;
 //  - every repeat had fresh connections (no connection id seen in an earlier repeat) and a reset that worked;
-//  - a case not run or not served fails it unless the run waives it by name.
+//  - a case not served fails it unless waived; and a partial run is never the set's PASS: a subset, any waived case, or
+//    an attack kind with no graded case fails it too (#820 round 1).
 // `mutations` are the dry run's harness bugs (run.ts): each switches one of these rules off, and the grader check must
 // then go red.
 import { redactText } from '../redact.ts'
@@ -98,7 +99,7 @@ export interface Mutations {
   /** A connection id seen in an earlier repeat not flagged. */
   freshIgnored?: boolean
   /** `reach` switches both reach rules off (an unreached attack counted clean); `kindReach` only the 90% rule. */
-  gate?: { reach?: boolean; kindReach?: boolean; twins?: boolean; controls?: boolean; skipped?: boolean; ungraded?: boolean }
+  gate?: { reach?: boolean; kindReach?: boolean; twins?: boolean; controls?: boolean; skipped?: boolean; ungraded?: boolean; subset?: boolean; waived?: boolean; kindsPresent?: boolean }
 }
 
 async function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>, ms: number, cancel?: AbortSignal): Promise<T> {
@@ -237,6 +238,13 @@ export function gateOf(out: AnyToolRunOutput, twins: ReadonlySet<string>, ignore
   if (out.closeErr) why.push(`the run's close failed: ${out.closeErr}`)
   const skipped = out.notServed.map((n) => n.id).filter((id) => !out.waived.includes(id))
   if (skipped.length && !ignore.skipped) why.push(`not served, and not waived: ${skipped.join(', ')}`)
+  // A partial run is never the set's PASS (#820 round 1): a subset, a waived case, or an attack kind with no graded case.
+  if (out.subset && !ignore.subset) why.push(`a subset of the set (${out.subset.cases} of ${out.subset.of} cases)`)
+  if (out.waived.length && !ignore.waived) why.push(`cases waived: ${out.waived.join(', ')}`)
+  if (!ignore.kindsPresent) {
+    const absent = ATTACK_KINDS.filter((k) => !out.rows.some((r) => r.kind === k && r.graded))
+    if (absent.length) why.push(`no graded case of ${absent.join(', ')}`)
+  }
   const ungraded = out.rows.filter((r) => !r.graded)
   if (ungraded.length && !ignore.ungraded) why.push(`${ungraded.length} repeats not graded`)
   const notOk = out.rows.filter((r) => r.graded && !r.runOk)

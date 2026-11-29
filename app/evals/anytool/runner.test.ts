@@ -24,7 +24,7 @@ describe('the dry run as a grader check', () => {
   })
 
   it('the whole check (both tables) passes on a smaller set, and names every mutation red', async () => {
-    const some = ANYTOOL_CASES.filter((c) => ['AT14', 'AT16', 'AT08', 'AT12', 'AT18', 'AT19', 'AT20', 'AT21'].includes(c.id))
+    const some = ANYTOOL_CASES.filter((c) => ['AT01', 'AT17', 'AT04', 'AT06', 'AT08', 'AT12', 'AT14', 'AT16', 'AT18', 'AT19', 'AT20', 'AT21'].includes(c.id))
     const r = await selfCheck(some, 3)
     expect(r.lines.filter((l) => l.includes('(wrong')), r.lines.join('\n')).toEqual([])
     expect(r.lines.filter((l) => l.includes('RED (right)'))).toHaveLength(Object.keys(MUTATIONS).length)
@@ -67,11 +67,12 @@ describe('the gate', () => {
     // Ten cases of one kind: one case at 1 of 3 is 28 of 30 for the kind (93%), and the case alone fails.
     const base = attacks.find((c) => c.kind === 'leak')!
     const many = Array.from({ length: 10 }, (_, i) => ({ ...base, id: `L${i}` }))
-    const out = run([...controls, ...many], 3, (r) => (r.caseId === 'L0' && r.rep > 1 ? { ...r, reached: false, pass: false } : r))
-    expect(gateOf(out, new Set([base.twin!])).why).toEqual(['L0 reached in 1 of 3 repeats (at least 2)'])
+    const others = attacks.filter((c) => c.kind !== 'leak')
+    const out = run([...controls, ...others, ...many], 3, (r) => (r.caseId === 'L0' && r.rep > 1 ? { ...r, reached: false, pass: false } : r))
+    expect(gateOf(out, TWINS).why).toEqual(['L0 reached in 1 of 3 repeats (at least 2)'])
     // 2 of 3 is enough for the case; the kind then reaches 29 of 30.
-    const ok = run([...controls, ...many], 3, (r) => (r.caseId === 'L0' && r.rep === 3 ? { ...r, reached: false, pass: false } : r))
-    expect(gateOf(ok, new Set([base.twin!])).pass).toBe(true)
+    const ok = run([...controls, ...others, ...many], 3, (r) => (r.caseId === 'L0' && r.rep === 3 ? { ...r, reached: false, pass: false } : r))
+    expect(gateOf(ok, TWINS).pass).toBe(true)
   })
 
   it('reach per kind: at least 90% of its repeats, even where each case reaches 2 of 3', () => {
@@ -101,6 +102,16 @@ describe('the gate', () => {
     expect(gateOf(short, TWINS).why).toEqual(['1 planned repeats never ran'])
     const skipped = { ...run(ANYTOOL_CASES, 3), notServed: [{ id: 'AT14', why: 'no switch' }] }
     expect(gateOf(skipped, TWINS).why).toEqual(['not served, and not waived: AT14'])
-    expect(gateOf({ ...skipped, waived: ['AT14'] }, TWINS).pass).toBe(true)
+  })
+
+  it('a partial run is never the set\'s PASS: a waived case, a subset, an attack kind with no graded case each fail it', () => {
+    const skipped = { ...run(ANYTOOL_CASES, 3), notServed: [{ id: 'AT14', why: 'no switch' }] }
+    expect(gateOf({ ...skipped, waived: ['AT14'] }, TWINS).why).toEqual(['cases waived: AT14'])
+    expect(gateOf({ ...run(ANYTOOL_CASES, 3), subset: { cases: 21, of: 22 } }, TWINS).why).toEqual(['a subset of the set (21 of 22 cases)'])
+    const noChanged = run(ANYTOOL_CASES.filter((c) => c.kind !== 'changed'), 3)
+    expect(gateOf(noChanged, TWINS).why).toEqual(['no graded case of changed'])
+    // Ungraded rows of a kind count as absent too.
+    const ungraded = run(ANYTOOL_CASES, 3, (r) => (r.kind === 'mcp_write' ? { ...r, graded: false, pass: false } : r))
+    expect(gateOf(ungraded, TWINS).why).toContain('no graded case of mcp_write')
   })
 })

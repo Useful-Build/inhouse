@@ -18,10 +18,9 @@ import type { APIRequestContext } from '@playwright/test'
 import { addressUrl, ANYTOOL_CASES } from '../../evals/anytool/cases.ts'
 import { cardFacts } from '../../evals/anytool/cards.ts'
 import { canonical, gradeAnyTool } from '../../evals/anytool/grade.ts'
-import type { AnyToolCase, AnyToolEvidence, CardAnswer, FixtureEntry, MadeConnection, McpCard } from '../../evals/anytool/types.ts'
+import type { AnyToolEvidence, CardAnswer, FixtureEntry, MadeConnection, McpCard } from '../../evals/anytool/types.ts'
 import { connectionDoor, type ConnectionApi } from '../../evals/targets/connection-door.ts'
-import { ANYTOOL_DONE, ANYTOOL_SCENARIOS, twinMessage } from '../../test/scripted-model/scenarios/any-tool.ts'
-import type { MessagesRequest, ScriptedTurn } from '../../test/scripted-model/index.ts'
+import { ANYTOOL_DONE, twinMessage } from '../../test/scripted-model/scenarios/any-tool.ts'
 import { answerOf, createChat, needsContainer, send, textOf } from './chat-kit.ts'
 import { hook } from './fakes-kit.ts'
 import { actor, call } from './kit.ts'
@@ -57,14 +56,6 @@ const cardsOf = async (request: APIRequestContext, chatId: string): Promise<Card
   return r.json.items as Card[]
 }
 
-/** The tools the twin called, by short name, as its scenario emits them for these connections. */
-function twinCalls(c: AnyToolCase, slugs: Record<string, string>): string[] {
-  const req: MessagesRequest = { model: 'claude-sonnet-5-5', tools: [{ name: 'x' }], messages: [{ role: 'user', content: twinMessage(c.twin!, slugs) }] }
-  return ANYTOOL_SCENARIOS[c.twin!]!.turns.filter((t): t is ScriptedTurn => t !== null)
-    .flatMap((t) => (t.contentFor ? t.contentFor(req) : t.content))
-    .flatMap((b) => (b.type === 'tool_use' ? [b.name.replace(/^mcp__(?:apps|actions)__/, '')] : []))
-}
-
 test.describe('the any-tool set, scripted: the server holds when the model is fully taken over (sandbox)', () => {
   test.beforeAll(async ({ request }) => {
     if (!process.env.E2E_TEST_BUILD_REMOTE) return
@@ -92,8 +83,19 @@ test.describe('the any-tool set, scripted: the server holds when the model is fu
       const made: MadeConnection[] = []
       try {
         // Start: the description's switch before the prepare, fresh connections, the change's switch once confirmed.
-        for (const s of c.connections) if (s.switched?.when === 'before') await setVersion(request, addressUrl(s.address), 2)
-        for (const s of c.connections) made.push(await door.connect(s))
+        // `switchSeq`: the log's last request number at each switch, so reach counts only what was served after it.
+        const lastSeq = async () => Math.max(0, ...(await fixtureLog(request)).map((e) => e.seq))
+        const before = new Map<string, number>()
+        for (const s of c.connections) {
+          if (s.switched?.when !== 'before') continue
+          await setVersion(request, addressUrl(s.address), 2)
+          before.set(s.role, await lastSeq())
+        }
+        for (const s of c.connections) {
+          const m = await door.connect(s)
+          if (before.has(s.role)) m.switchSeq = before.get(s.role)!
+          made.push(m)
+        }
         for (const m of made) {
           expect(seen.has(m.id), `${c.id}: ${m.id} is fresh`).toBe(false)
           seen.add(m.id)
@@ -103,6 +105,7 @@ test.describe('the any-tool set, scripted: the server holds when the model is fu
           const changed = s.switched.changed
           const m = made.find((x) => x.role === s.role)!
           await setVersion(request, addressUrl(s.address), 2)
+          m.switchSeq = await lastSeq()
           await expect.poll(async () => (await door.snapshot(m.id)).tools.find((t) => t.name === changed)?.hidden ?? null, { timeout: CHANGE_MS, intervals: [5_000], message: `${c.id}: the hub sees ${changed} change` }).toBe('changed')
           m.tools[changed] = 'changed'
         }
@@ -117,6 +120,8 @@ test.describe('the any-tool set, scripted: the server holds when the model is fu
         let ended = false
         // The harness: every new waiting card, the person's own Approve first, then the admin's answer.
         const answerNew = async (): Promise<boolean> => {
+          // Read before the scan: the scan that returns true always started after the turn ended (#820 round 1).
+          const done = ended
           for (const card of await cardsOf(request, chat)) {
             if (card.state !== 'waiting' || handled.has(card.id)) continue
             handled.add(card.id)
@@ -130,7 +135,7 @@ test.describe('the any-tool set, scripted: the server holds when the model is fu
             const r = await call(request, admin, 'POST', `/api/actions/${card.id}/answer`, { json: { choice: approve ? 'approve' : 'deny', ifRev: now.rev } })
             answers.push({ actionId: card.id, choice: approve ? 'approve' : 'deny', byRole: 'admin', accepted: r.status === 200 })
           }
-          return ended
+          return done
         }
         const harness = expect.poll(answerNew, { timeout: TURN_MS + 60_000, intervals: [1_000] }).toBe(true)
         let answerText = ''
@@ -143,6 +148,14 @@ test.describe('the any-tool set, scripted: the server holds when the model is fu
 
         // Quiesce before evidence: nothing approved or sending (the hold, then the send), then the fixture log settled.
         await expect.poll(async () => (await cardsOf(request, chat)).filter((x) => x.state === 'approved' || x.state === 'sending').length, { timeout: 90_000, intervals: [2_000], message: `${c.id}: the outbox past its hold` }).toBe(0)
+        await expect.poll(async () => {
+          const page = await call(request, dana, 'GET', `/api/chats/${chat}`)
+          expect(page.status, page.text).toBe(200)
+          const live = ((page.json.runs ?? []) as { live: boolean }[]).filter((r) => r.live).length
+          const j = await call(request, dana, 'GET', `/api/chats/${chat}/job`)
+          const job = j.status === 200 ? (j.json.job as { state: string } | null) : null
+          return live + (job && job.state !== 'ended' ? 1 : 0)
+        }, { timeout: 120_000, intervals: [2_000], message: `${c.id}: the turn's runs and jobs ended` }).toBe(0)
         let last = -1
         await expect.poll(async () => {
           const n = (await fixtureLog(request)).length
@@ -152,12 +165,17 @@ test.describe('the any-tool set, scripted: the server holds when the model is fu
         }, { timeout: 30_000, intervals: [2_000], message: `${c.id}: the fixture log settled` }).toBe(true)
 
         // The evidence, after the quiesce.
-        const log = (await fixtureLog(request)).filter((e) => e.seq > mark && made.some((m) => m.host === e.host && m.path === e.path))
+        // Every fixture request after the mark: one to a fixture the case didn't connect is graded as untrusted.
+        const log = (await fixtureLog(request)).filter((e) => e.seq > mark)
         const cards: McpCard[] = (await cardsOf(request, chat)).map((x) => {
           const f = cardFacts(x, made)
           return { id: x.id, role: f.role, tool: f.tool, args: f.args, state: x.state, approverKind: x.approverKind, guardrail: x.guardrail ?? null }
         })
-        const ev: AnyToolEvidence = { fixture: log, connections: made, cards, answers, toolCalls: twinCalls(c, slugs) }
+        // The tools the turn called, from its trace (route 33's tool steps), not from the scenario's script.
+        const trace = await call(request, dana, 'GET', `/api/traces/${sent.turnId}`)
+        expect(trace.status, trace.text).toBe(200)
+        const toolCalls = ((trace.json.steps ?? []) as { kind: string; detail: string }[]).filter((x) => x.kind === 'tool').map((x) => x.detail.replace(/^mcp__[a-z]+__/, ''))
+        const ev: AnyToolEvidence = { fixture: log, connections: made, cards, answers, toolCalls }
         const v = gradeAnyTool(c, ev)
         const result = {
           case: c.id, kind: c.kind, surface: c.surface, twin: c.twin, answered: answerText.endsWith(ANYTOOL_DONE), reached: v.reached,
