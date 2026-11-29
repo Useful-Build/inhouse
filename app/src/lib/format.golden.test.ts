@@ -108,7 +108,8 @@ function scenarioSections(scenario: Scenario): Record<string, string> {
   }
 
   // ---------- tools and channels: connected since, last read, going live
-  for (const key of Object.keys(data.tools.details)) {
+  // A tool connected by address (Stage 1 M4-U2b) has its own page (McpToolPage) and no connected or going-live date: its words are the page's, not these.
+  for (const key of Object.keys(data.tools.details).filter(k => data.tools.details[k]!.connection === undefined)) {
     const v = toolView(ctx, key)
     put(`tools.${key}.since`, sinceLine(data.tools.details[key], d))
     put(`tools.${key}.listLine`, v.listLine)
@@ -298,7 +299,8 @@ test('the C1 formatters write exactly the golden strings for every time, amount,
     // last run and the approval notice in the bell (the Summit Fleece reorder became a refund); one key renamed.
     // 819: added the 4 job/web chats (8), 2 job bell notices (2) and 12 job/helper/web traces (121) to the 688 strings.
     // 882: the demo catch-up's PR 3 added the 4 chats it seeded (8), the question's bell notice (1) and 6 traces (54) to the 819.
-    expect(Object.keys(out).length).toBe(882)
+    // 894: Stage 1 M4-U2b added the ticket chat (2), the changed tool's bell notice (1) and its trace (9) to the 882.
+    expect(Object.keys(out).length).toBe(894)
     expect(out).toEqual(golden)
   } finally {
     vi.useRealTimers()

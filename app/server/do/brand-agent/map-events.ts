@@ -24,6 +24,8 @@ export const STEP_LABELS: Readonly<Record<string, string>> = {
   ToolSearch: 'Finding a tool',
 }
 const MCP_PREFIX = 'mcp__inhouse__'
+/** The `actions` server's prefix (the runner's fixed local server, runner/src/session/mcp-servers.ts). */
+const ACTIONS_PREFIX = 'mcp__actions__'
 /** The tool the Agent SDK adds when a run asks for structured output (structured-outputs docs, read 2026-11-20). */
 export const STRUCTURED_OUTPUT_TOOL = 'StructuredOutput'
 const MCP_LABELS: Readonly<Record<string, string>> = {
@@ -36,8 +38,19 @@ const MCP_LABELS: Readonly<Record<string, string>> = {
   history_read: 'Reading a past chat',
 }
 
+/**
+ * Stage 1 M4-U2b: a script is its own step in a trace ("Running a script"), so a person can tell the one call that read many records
+ * from any other use of a tool. The other `actions` tools keep `Using a tool`: each connected write is named by the tool's own words,
+ * which never reach a step label (N44).
+ */
+const ACTIONS_LABELS: Readonly<Record<string, string>> = { code_run: 'Running a script' }
+
 export function stepLabel(tool: string): string {
   if (Object.hasOwn(STEP_LABELS, tool)) return STEP_LABELS[tool]
+  if (tool.startsWith(ACTIONS_PREFIX)) {
+    const name = tool.slice(ACTIONS_PREFIX.length)
+    if (Object.hasOwn(ACTIONS_LABELS, name)) return ACTIONS_LABELS[name]
+  }
   if (tool.startsWith(MCP_PREFIX)) {
     const name = tool.slice(MCP_PREFIX.length)
     if (Object.hasOwn(MCP_LABELS, name)) return MCP_LABELS[name]

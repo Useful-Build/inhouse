@@ -1,0 +1,111 @@
+// The unreviewed-write card's rows (Stage 1 M4-U2b, N46). Ways it could break, written first:
+//  - a line the server writes (`argumentLines`, any argument, any key, nested or not) isn't a row, or a row says a value other than
+//    the one sent (a string cut, a number changed, a nested value shown as another's);
+//  - one line the reader can't take whole drops or hides the others (it must hand every line back as the server wrote it);
+//  - a key that holds `: `, a dot, a bracket or a quote ends its path early and splits a value in the wrong place;
+//  - two names that read alike (`ticket_id`, `ticketId`) get one label, so two rows look the same;
+//  - a value that carries a right-to-left override or a zero-width mark reorders or hides what it says.
+import { fc, test } from '@fast-check/vitest'
+import { describe, expect } from 'vitest'
+import { argumentLines, MCP_CARD } from '../../../server/outbox/operations/mcp-tool-call'
+import { argRows, humanize, isUnreviewed, visible } from './unreviewed'
+
+describe('the rows of a card', () => {
+  test('the mockup\'s ticket: a name in words, the value as sent', () => {
+    const lines = argumentLines({ ticket_id: 4821, status: 'solved', customer_note: 'Hi Maya, your refund went out.', notify_customer: true })
+    expect(argRows(lines)).toEqual([
+      { label: 'Ticket id', value: '4821', rawLabel: false, rawValue: false },
+      { label: 'Status', value: 'solved', rawLabel: false, rawValue: false },
+      { label: 'Customer note', value: 'Hi Maya, your refund went out.', rawLabel: false, rawValue: false },
+      { label: 'Notify customer', value: 'Yes', rawLabel: false, rawValue: false },
+    ])
+  })
+  test('a nested value keeps its path exactly; an empty one says so', () => {
+    const rows = argRows(argumentLines({ customer: { name: 'Maya', tags: ['a', 'b'] }, note: '', extra: {}, none: null, off: false }))
+    expect(rows).toEqual([
+      { label: 'customer.name', value: 'Maya', rawLabel: true, rawValue: false },
+      { label: 'customer.tags[0]', value: 'a', rawLabel: true, rawValue: false },
+      { label: 'customer.tags[1]', value: 'b', rawLabel: true, rawValue: false },
+      { label: 'Note', value: '""', rawLabel: false, rawValue: true },
+      { label: 'Extra', value: '{}', rawLabel: false, rawValue: true },
+      { label: 'None', value: 'None', rawLabel: false, rawValue: false },
+      { label: 'Off', value: 'No', rawLabel: false, rawValue: false },
+    ])
+  })
+  test('a key that holds ": " or a bracket stays one path, and its value starts after it', () => {
+    const rows = argRows(argumentLines({ 'a: b]': 'x: y', 'k"q': '1' }))
+    expect(rows).toEqual([
+      { label: '["a: b]"]', value: 'x: y', rawLabel: true, rawValue: false },
+      { label: '["k\\"q"]', value: '1', rawLabel: true, rawValue: false },
+    ])
+  })
+  test('names that read alike keep the words the tool wrote, so no two rows share a label', () => {
+    const rows = argRows(argumentLines({ ticket_id: 1, ticketId: 2, status: 'open' }))!
+    expect(rows.map(r => r.label)).toEqual(['ticket_id', 'ticketId', 'Status'])
+    expect(new Set(rows.map(r => r.label)).size).toBe(3)
+  })
+  test('a call with no arguments, or a line that isn\'t the server\'s, gives no rows: the card shows its lines as they came', () => {
+    expect(argRows(argumentLines({}))).toBeNull()
+    expect(argRows([MCP_CARD.noArguments])).toBeNull()
+    expect(argRows(['status: "solved"', 'Tag: VIP'])).toBeNull()
+    expect(argRows(['status: solved'])).toBeNull()
+    expect(argRows(['status: {"a":1}'])).toBeNull()
+    expect(argRows([])).toBeNull()
+  })
+  test('a value with a right-to-left override or a zero-width mark is shown escaped; line breaks stay', () => {
+    const rows = argRows(argumentLines({ note: 'a‮b​c\nd\u0007' }))!
+    expect(rows[0]!.value).toBe('a\\u202eb\\u200bc\nd\\u0007')
+    expect(visible('a‍b')).toBe('a‍b')
+  })
+  test('humanize', () => {
+    expect(humanize('ticket_id')).toBe('Ticket id')
+    expect(humanize('notifyCustomer')).toBe('Notify customer')
+    expect(humanize('x-request-id')).toBe('X request id')
+  })
+  test('only a single card marked unreviewed is the variant', () => {
+    const batch = { itemCount: 1, firstLines: [], firstRows: [], totals: { records: 1, units: 1, unitsLabel: 'calls' } }
+    expect(isUnreviewed({ guardrail: 'unreviewed' })).toBe(true)
+    expect(isUnreviewed({ guardrail: 'unreviewed', batch })).toBe(false)
+    expect(isUnreviewed({ guardrail: 'money' })).toBe(false)
+    expect(isUnreviewed({})).toBe(false)
+  })
+})
+
+const leaf = fc.oneof(fc.string(), fc.integer(), fc.double({ noNaN: true, noDefaultInfinity: true }), fc.boolean(), fc.constant(null))
+const value: fc.Arbitrary<unknown> = fc.letrec(tie => ({
+  v: fc.oneof({ depthSize: 'small', maxDepth: 3 }, leaf, tie('arr'), tie('obj')),
+  arr: fc.array(tie('v'), { maxLength: 3 }),
+  obj: fc.dictionary(fc.string({ maxLength: 8 }), tie('v'), { maxKeys: 3 }),
+})).v
+const args = fc.dictionary(fc.string({ minLength: 1, maxLength: 12 }), value, { minKeys: 1, maxKeys: 5 })
+
+describe('whatever the arguments are', () => {
+  /** The values a call sends, in the order the server lists them, as a row shows each. */
+  const shown = (a: Record<string, unknown>): string[] => {
+    const out: string[] = []
+    const walk = (v: unknown) => {
+      if (Array.isArray(v)) { if (v.length === 0) out.push('[]'); v.forEach(walk) }
+      else if (v !== null && typeof v === 'object') { const e = Object.values(v as Record<string, unknown>); if (e.length === 0) out.push('{}'); e.forEach(walk) }
+      else out.push(typeof v === 'string' ? (v === '' ? '""' : visible(v)) : v === true ? 'Yes' : v === false ? 'No' : v === null ? 'None' : String(v))
+    }
+    Object.values(a).forEach(walk)
+    return out
+  }
+  test.prop([args], { numRuns: 400 })('every argument the server lists is a row, in its order, with the value it sent', a => {
+    const lines = argumentLines(a)
+    const rows = argRows(lines)
+    expect(rows).not.toBeNull()
+    expect(rows!.map(r => r.value)).toEqual(shown(a))
+    // No two rows share a label, so no two look the same.
+    expect(new Set(rows!.map(r => r.label)).size).toBe(rows!.length)
+  })
+  test.prop([fc.string()], { numRuns: 400 })('a string value comes back whole (its escapes made visible), however it is written', s => {
+    const rows = argRows(argumentLines({ note: s }))!
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.value).toBe(s === '' ? '""' : visible(s))
+  })
+  test.prop([fc.array(fc.string(), { maxLength: 6 })], { numRuns: 300 })('lines that are not the server\'s never throw, and never give a row for a line that is not whole', lines => {
+    const rows = argRows(lines)
+    if (rows !== null) expect(rows).toHaveLength(lines.length)
+  })
+})

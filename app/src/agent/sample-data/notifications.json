@@ -46,6 +46,14 @@
       "opens": "Approvals"
     },
     {
+      "text": "A connected tool changed. Your agent won't use it until the Inhouse team reviews it",
+      "who": "Inhouse",
+      "at": "-1d 08:20",
+      "unread": false,
+      "opens": "tool page: mcp:larkdesk",
+      "icon": "block"
+    },
+    {
       "text": "An approval expired",
       "who": "Inhouse",
       "at": "-2d 09:00",

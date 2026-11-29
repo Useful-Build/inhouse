@@ -24,6 +24,7 @@ vi.mock('../../../agent', () => ({
     connections: { read: fake.read, tools: fake.tools, startSignIn: fake.startSignIn, giveCredential: fake.giveCredential },
   },
   demo: null,
+  now: () => Date.now(),
 }))
 vi.mock('../connect/leave', () => ({ leaveFor: fake.leave }))
 vi.mock('../../../state/store', () => {

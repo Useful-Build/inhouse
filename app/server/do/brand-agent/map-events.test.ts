@@ -45,6 +45,15 @@ describe('mapSdkMessage (failure 3)', () => {
       { kind: 'step', label: 'Using a tool', tool: 'Mystery', toolUseId: 'tu2' },
     ])
   })
+  it('a script is its own step ("Running a script"); every other actions tool, and a lookalike name, stays "Using a tool"', () => {
+    const calling = (name: string) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu', name, input: {} }] } })
+    const label = (name: string) => (mapSdkMessage(calling(name), false)[0] as { label: string }).label
+    expect(label('mcp__actions__code_run')).toBe('Running a script')
+    expect(label('mcp__actions__code_describe')).toBe('Using a tool')
+    expect(label('mcp__actions__kestreldesk_close_ticket')).toBe('Using a tool')
+    expect(label('mcp__inhouse__code_run')).toBe('Using a tool')
+    expect(label('mcp__actions__toString')).toBe('Using a tool')
+  })
   it("a subagent's text is not part of the answer; its tool calls are steps", () => {
     const msg = { type: 'assistant', parent_tool_use_id: 'tu_parent', message: { content: [{ type: 'text', text: 'inner' }, { type: 'tool_use', id: 'x', name: 'WebFetch', input: {} }] } }
     expect(mapSdkMessage(msg, false)).toEqual([{ kind: 'step', label: 'Reading a web page', tool: 'WebFetch', toolUseId: 'x' }])

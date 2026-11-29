@@ -5,6 +5,9 @@
 // The demo catch-up's PR 3 adds, written first: a draft order, a stock reduction or a partly sent batch worded other than the
 // server's; a ceiling row (its title, words, limits, guardrails, who approves) that isn't the server's, or one missing or in
 // another order; a refusal the demo's chat explains with a limit other than the ceiling's.
+// Stage 1 M4-U2b adds, written first: the demo's card for a write on an unreviewed tool worded other than the operation's card (its title
+// from the tool's name and the connection's, every argument as `name: value`), or one that isn't what the operation is (unreviewed,
+// for the admins, not reversible, never a grant).
 import { env } from 'cloudflare:workers'
 import { describe, expect, test } from 'vitest'
 import { OPERATION_TITLE } from '../../shared/audit-text.ts'
@@ -12,6 +15,8 @@ import { ceilingStore, MCP_OPERATIONS } from '../api/ceiling-store.ts'
 import { OPERATIONS, OPERATION_KEYS } from './operations/index.ts'
 import { tagsBatchTitle, tagsCard } from './operations/shopify-order-tags.ts'
 import { stockCard } from './operations/shopify-inventory.ts'
+import { argumentLines, MCP_CARD } from './operations/mcp-tool-call.ts'
+import type { ResolveFacts } from '../permissions/types.ts'
 import { FAILED_TEXT, LAPSE_TEXT, NEEDS_CHECK_TEXT, SENT_TEXT } from './words.ts'
 
 type RawOperation = { title: string; unitsLabel: string; perDay: number | null; unitsMax: number | null; ceilingPerDay: number; ceilingUnitsMax: number; reversible?: boolean }
@@ -20,6 +25,7 @@ type RawBatch = { id: string; title: string; kind: string; count: number; tag: s
 const demo = JSON.parse(Object.values(import.meta.glob('../../src/agent/sample-data/actions.json', { query: '?raw', import: 'default', eager: true }))[0] as string) as {
   operations: Record<string, RawOperation>; singles: RawSingle[]; resolved: Record<string, string>; lapsed: { paused: string; permission_removed: string; channel_not_listed: string }
   batches: RawBatch[]; ceiling: Record<string, unknown>[]
+  closeTicket: { connection: { accountId: string; label: string }; tool: string; hubName: string; arguments: Record<string, unknown>; title: string; lines: string[] }
 }
 const single = (id: string) => demo.singles.find(s => s.id === id)!
 type RawDraft = { kind?: string; title: string; body?: string; destination?: string; amount?: unknown; money?: boolean; customer?: boolean; items?: unknown; lines: unknown[] }
@@ -115,6 +121,20 @@ describe("the demo's actions say what the server says", () => {
       expect([draft.money === true, draft.customer === true], id).toEqual([effects.money, effects.customer])
       expect([draft.amount, draft.items], id).toEqual([undefined, undefined])
     }
+  })
+
+  test("the card for a write on an unreviewed tool is the operation's own card, and the operation is what the demo's card says it is", () => {
+    const c = demo.closeTicket
+    const facts = {
+      connections: [{ accountId: c.connection.accountId, label: c.connection.label, generation: 1, policyRev: 1, paused: false, trusted: false, live: true, writeTools: [{ name: c.tool, hubName: c.hubName, defHash: 'a'.repeat(64) }] }],
+    } as unknown as ResolveFacts
+    const op = OPERATIONS['mcp.tool.call']
+    const card = op.card({ connection: c.connection.accountId, tool: c.tool, arguments: c.arguments as never }, facts)
+    expect({ title: c.title, lines: c.lines }).toEqual(card)
+    expect(c.title).toBe(MCP_CARD.title(c.hubName, c.connection.label))
+    expect(c.lines).toEqual(argumentLines(c.arguments))
+    // What the demo's card claims: exact, for the admins, unreviewed, not reversible, no customer, no money, and no grant can ever cover it.
+    expect([op.effects.unreviewed, op.memberMay, op.reversible, op.effects.customer, op.effects.money, op.defaults.grant]).toEqual([true, false, false, false, false, null])
   })
 
   test('the settled, needs-check and lapse words are the outbox\'s', () => {

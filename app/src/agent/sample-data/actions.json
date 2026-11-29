@@ -1,5 +1,5 @@
 {
-  "note": "The demo's agent actions and permissions: what the real agent's cards and its Always allowed list look like, on invented data, in the Normal scenario (the demo has no stages, as the product). Each batch is one card holding many changes. The VIP batch tags 450 orders, one each, its orders numbered from `firstOrder` up; its lines, rows and title are the server's words for that operation, and each row carries what the store said about its order (`customers`, invented: a name and the order's total, in turn), as the real card's details do (#488); a tag card's `order` is the same for its one order. The restock batch adds stock to 12 items at one location, one quantity each (a table with its total); it needs an exact OK because it's past Sam's Add stock permission (`count`). The refund is a teammate's, so only an admin may approve it. `singles` are one-change cards in the server's words (server/outbox/operations): `ask` ones offer Allow once, Always allow and No (`nudge`: Always allow first, after three Allow onces); one needs a check; one is Priya's, which Sam sees under Waiting on your team; one went out yesterday under Sam's permission. `operations` are each operation's permission title, units and default limits (server/outbox/operations, shared/audit-text.ts), which Always allow grants. `permissions` are the two seeded ones. Times are from the demo's Monday. Demo catch-up PR 3 adds: a finished batch that partly went out (`settled`: its failed items), a draft order and a stock reduction that went out (sent cards, their words from the operations), `ceiling` (the Inhouse ceiling's seven rows, as the page reads them: Settings > What the agent can do, read-only, editing off as in a deployable build), `questions` (what the agent asked this person: one in a chat, one a routine asked its creator, with the agent's next line per option), `chats` (the order-tags chat the agent keeps, so a late answer can add its follow-up) and `resumes` (what the agent says in a chat once a card it asked is settled).",
+  "note": "The demo's agent actions and permissions: what the real agent's cards and its Always allowed list look like, on invented data, in the Normal scenario (the demo has no stages, as the product). Each batch is one card holding many changes. The VIP batch tags 450 orders, one each, its orders numbered from `firstOrder` up; its lines, rows and title are the server's words for that operation, and each row carries what the store said about its order (`customers`, invented: a name and the order's total, in turn), as the real card's details do (#488); a tag card's `order` is the same for its one order. The restock batch adds stock to 12 items at one location, one quantity each (a table with its total); it needs an exact OK because it's past Sam's Add stock permission (`count`). The refund is a teammate's, so only an admin may approve it. `singles` are one-change cards in the server's words (server/outbox/operations): `ask` ones offer Allow once, Always allow and No (`nudge`: Always allow first, after three Allow onces); one needs a check; one is Priya's, which Sam sees under Waiting on your team; one went out yesterday under Sam's permission. `operations` are each operation's permission title, units and default limits (server/outbox/operations, shared/audit-text.ts), which Always allow grants. `permissions` are the two seeded ones. Times are from the demo's Monday. Demo catch-up PR 3 adds: a finished batch that partly went out (`settled`: its failed items), a draft order and a stock reduction that went out (sent cards, their words from the operations), `ceiling` (the Inhouse ceiling's seven rows, as the page reads them: Settings > What the agent can do, read-only, editing off as in a deployable build), `questions` (what the agent asked this person: one in a chat, one a routine asked its creator, with the agent's next line per option), `chats` (the order-tags and ticket-refund chats the agent keeps, so a late answer can add its follow-up) and `resumes` (what the agent says in a chat once a card it asked is settled). Stage 1 M4-U2b (decision D3) adds `closeTicket`: the card for a write on a tool nobody has reviewed (Larkdesk, connected by address), as the real agent asks it in the ticket-refund chat. `title` and `lines` are the server's words for `mcp.tool.call` (server/outbox/operations/mcp-tool-call.ts: the tool's name and every argument as `name: value`), held equal by server/outbox/demo-parity.test.ts. It is an admins card: the Admin sees Approve and No, a Member (View as) sees it wait for an admin and may withdraw it (its twin, `memberId`).",
   "tool": "Shopify",
   "shop": "northline-outdoor",
   "batches": [
@@ -63,6 +63,31 @@
     "amount": "238.00",
     "result": "Sent."
     },
+  "closeTicket": {
+    "adminId": "ac_demoCloseTicketAdmin00",
+    "memberId": "ac_demoCloseTicketMember0",
+    "chatId": "ticket-refund",
+    "connection": {
+      "accountId": "mcp:larkdesk",
+      "label": "Larkdesk"
+    },
+    "tool": "close_ticket",
+    "hubName": "larkdesk_close_ticket",
+    "arguments": {
+      "ticket_id": 5102,
+      "status": "solved",
+      "customer_note": "Hi Maya, your refund of $64.00 for order 4807 has gone back to your card. It should show in 3 to 5 working days. Thanks for your patience, and sorry about the torn seam.",
+      "notify_customer": true
+    },
+    "title": "Use larkdesk_close_ticket in Larkdesk",
+    "lines": [
+      "ticket_id: 5102",
+      "status: \"solved\"",
+      "customer_note: \"Hi Maya, your refund of $64.00 for order 4807 has gone back to your card. It should show in 3 to 5 working days. Thanks for your patience, and sorry about the torn seam.\"",
+      "notify_customer: true"
+    ],
+    "askedAt": "-2d 09:05"
+  },
   "tools": {
     "shopify": { "accountId": "shopify:northline-outdoor", "label": "Shopify" },
     "slack": { "accountId": "slack:northline", "label": "Slack" }
@@ -267,9 +292,53 @@
           "runId": "r_demoOrderTags000000003"
         }
       ]
+    },
+    "ticket-refund": {
+      "messages": [
+        {
+          "id": "t_demoTicketRefund000001.u",
+          "role": "user",
+          "text": "Close the refund ticket from Maya Lin and tell Maya the money went out.",
+          "at": "-2d 09:05",
+          "turnId": "t_demoTicketRefund000001",
+          "runId": "r_demoTicketRefund000001"
+        },
+        {
+          "id": "t_demoTicketRefund000001.0",
+          "role": "agent",
+          "part": {
+            "type": "text",
+            "text": "Ticket 5102 is Maya Lin's refund request, and Shopify shows the $64.00 refund on order 4807 went out. I've written the closing note below. Larkdesk's close tool hasn't been reviewed yet, so an admin needs to approve it."
+          },
+          "trace": "ticket-refund",
+          "model": "sonnet",
+          "at": "-2d 09:05",
+          "turnId": "t_demoTicketRefund000001",
+          "runId": "r_demoTicketRefund000001"
+        },
+        {
+          "id": "t_demoTicketRefund000001.1",
+          "role": "agent",
+          "part": {
+            "type": "ask",
+            "actionId": "ac_demoCloseTicketAdmin00"
+          },
+          "trace": "ticket-refund",
+          "model": "sonnet",
+          "at": "-2d 09:05",
+          "turnId": "t_demoTicketRefund000001",
+          "runId": "r_demoTicketRefund000001"
+        }
+      ]
     }
   },
   "resumes": {
+    "ac_demoCloseTicketAdmin00": {
+      "turn": "t_demoTicketRefund000002",
+      "run": "r_demoTicketRefund000002",
+      "sent": "Done. Ticket 5102 is closed, and Maya has the note.",
+      "denied": "Understood. I won’t close ticket 5102."
+    },
     "ac_demoWholesaleTag000000": {
       "turn": "t_demoOrderTags000000004",
       "run": "r_demoOrderTags000000004",
