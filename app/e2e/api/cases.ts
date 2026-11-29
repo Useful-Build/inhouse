@@ -233,7 +233,7 @@ export const CASES: Record<string, RouteCase> = {
   'PUT /api/tools/connections/:id': { design: d('technical', ['inhouse']), path: `/api/tools/connections/${NO_CONNECTION}`, json: {}, passes: 400 },
   'PUT /api/tools/connections/:id/trusted': { design: d('technical', ['inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/trusted`, json: { trusted: true, ifRev: 1 }, passes: 404 },
   'POST /api/tools/connections/:id/signin/start': { design: d('technical', ['admin', 'inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/signin/start`, json: {}, passes: 503 },
-  'PUT /api/tools/connections/:id/credential': { design: d('technical', ['admin', 'inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/credential`, json: {}, passes: 503 },
+  'PUT /api/tools/connections/:id/credential': { design: d('technical', ['admin', 'inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/credential`, json: {}, passes: 400 },
   'POST /api/tools/connections/:id/check': { design: d('technical', ['inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/check`, json: {}, passes: 404 },
   'GET /api/tools/connections/:id/tools': { design: d('technical', ['admin', 'inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/tools`, passes: 404 },
   'PUT /api/tools/connections/:id/tools': { design: d('technical', ['inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/tools`, json: {}, passes: 400 },

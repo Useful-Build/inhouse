@@ -68,7 +68,7 @@ import { boundNotice, composeSlack, isAppOrigin } from '../../shared/notify/boun
 import { linkPath } from '../../shared/notify/links'
 // Stage 1 M4-R1 (N35)
 import { CONNECTION_ACCOUNT_ID } from '../index/schemas'
-import { changeCode, connectionCall as runConnectionCall, stopCode, type CallHost, type CallResult, type ConnectionCallRequest, type Fence } from '../connections/call'
+import { changeCode, connectionCall as runConnectionCall, stopCode, type CallHost, type CallResult, type ConnectionCallRequest, type ConnectorTransport, type Fence } from '../connections/call'
 import { connectionHooks as defaultConnectionHooks, objectOps as defaultObjectOps, type ConnectionHooks, type ObjectOps } from '../connections/hooks'
 import { indexAdd, indexList, indexRemove, type IndexAdd, type IndexEntry } from '../connections/index'
 import type { ResolvePublic } from '../connections/destinations'
@@ -186,6 +186,9 @@ export type SignInDeps = {
   // ---- Stage 1 M4-O1a (N40) ----
   /** The hub vars `CONNECT_REDIRECT_URI` and `CONNECT_REDIRECT_URI_BRAND`, raw (oauth/flow.ts validates). Absent: neither. */
   connectReturn?: () => ReturnConfig
+  // ---- Stage 1 M4-B (N50) ----
+  /** The built connectors this deployment carries and how to run one over the hub's loader (signin/signin.ts). Absent: none. */
+  connectors?: ConnectorTransport
 }
 
 /** A connection's account id (`mcp:<slug>`, N35): only the v3 paths below serve it. */
@@ -1881,6 +1884,7 @@ export class SignInCore {
       keyring: () => this.#d.keyring(),
       eras: this.#eras,
       hooks: this.#d.connectionHooks ?? defaultConnectionHooks,
+      ...(this.#d.connectors ? { connectors: this.#d.connectors } : {}),
       ...(this.#d.callTimeoutMs !== undefined ? { timeoutMs: this.#d.callTimeoutMs } : {}),
     }
   }
@@ -1915,6 +1919,14 @@ export class SignInCore {
       send: guardedSender({ destinations: () => this.#connection(accountId)?.binding.destinations ?? null, upstream: host.upstream, resolvePublic: host.resolvePublic, bound: true }),
       resolvePublic: host.resolvePublic,
       call: req2 => runConnectionCall(host, req2),
+      // Stage 1 M4-B: a built connector's own check with a candidate key, over this deployment's loader (never a caller's).
+      connectorCheck: async (key, lastCheck) => {
+        const r = this.#connection(accountId)
+        const transport = this.#d.connectors
+        const connector = r !== null && r.binding.connector !== null && transport ? transport.find(r.binding.connector) : null
+        if (r === null || !transport || connector === null) return null
+        return transport.call({ connector, accountId, generation: r.generation, key, upstream: await this.#d.upstream(), resolvePublic: this.#resolvePublic(), lastCheck }, { kind: 'check' })
+      },
       // Stage 1 M4-O1a: a sign-in's pending item (swept by this object's alarm), its randomness, the return addresses.
       pending: {
         put: async (key, data, ttlMs) => {

@@ -22,7 +22,7 @@
 // The hub is believed over the copy, always: no column here is read to decide anything but whether a row needs a write.
 // Only the listed columns are copied, each checked: no address, setting, key, token or other secret.
 import { z } from 'zod'
-import type { AuditArgs } from '../../shared/contract/audit.ts'
+import type { AuditArgs, ConnectOutcome } from '../../shared/contract/audit.ts'
 import { ConnectionIdSchema, ConnectionStateSchema } from '../../shared/contract/connections.ts'
 import { auditInsert } from './audit.ts'
 import type { AuditHook } from './audit.ts'
@@ -530,6 +530,14 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
         stamp, accountId,
       )
       await runBatch(db, res.audit ? [update, line(args, accountId, at, stamp)] : [update])
+    },
+
+    /**
+     * Route 166 (M4-B): a key or a hand-registered app was given, and how the hub's check ended. One line: who, which kind and
+     * the outcome. Never the value, and no row changes (the next sync copies the state the hub holds).
+     */
+    async credentialGiven(accountId: string, kind: 'key' | 'client', outcome: ConnectOutcome, at: At): Promise<void> {
+      await runBatch(db, [line({ action: 'connection.credential', accountId, kind, outcome }, accountId, at, null)])
     },
 
     /**
