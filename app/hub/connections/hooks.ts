@@ -29,6 +29,7 @@ import { checkConnection, checkGateOp, checkListOp } from './check'
 import { detectConnection } from './detect'
 import type { ConnectionBinding, ConnectionRecord } from './record'
 import { setTrustedMethod, setTrustedOp } from './trust'
+import { READ_CALL, READ_TOOLS, readCallOp, readToolsOp } from './read'
 
 export type CredentialForContext = { record: ConnectionRecord; request: ConnectionCallRequest; keyring: () => Promise<KeyRingResult>; nowMs: number }
 export type BeforeCallContext = { record: ConnectionRecord; request: ConnectionCallRequest; fence: Fence; nowMs: number }
@@ -145,6 +146,8 @@ export const objectOps: ObjectOps = {
   checkGate: checkGateOp, // M4-D: a check of a connection with no credential, refused while paused
   [SNAPSHOT_TOOLS]: ctx => snapshotToolsOp(ctx), // M4-H: route 168, refreshed first when stale
   [CONFIRM_TOOLS]: (ctx, req) => confirmToolsOp(ctx, req), // M4-H: route 169
+  [READ_TOOLS]: ctx => readToolsOp(ctx), // M4-T (read.ts): the ReadGateway's list, from the stored snapshot
+  [READ_CALL]: (ctx, req) => readCallOp(ctx, req), // M4-T (read.ts): one read by our name, through callFresh
 }
 
 /** An object's answer read back as the contract's type: a refusal as it is, a value only in its schema's shape. */

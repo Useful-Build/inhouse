@@ -12,10 +12,14 @@
 // - `state`, `reset`, `set`, `alarm`, `var`, `seed`: forwarded as they are to the hub's ConnectGateway.testFakes (the
 //   fakes, the alarm, the var override and the seeds live in the hub isolate: hub/testing/fakes.ts). `state` gets
 //   `serverDay` added here: the UTC day key the notice day caps count by (notify-slack/store.ts `utcDay`).
-// - `hub`: { method: 'listTools' | 'callTool', name?, args? }: the egress `/hub/` route's own handler (handleHub) with a
-//   synthetic run grant, so the scope is built exactly as that route builds it. Answers the ReadGateway's HubResult as
-//   it came over the binding (502 `binding_failed` when the binding threw), or, for a callTool the route's read-list
-//   check (N14) refused before the hub, `{ ok: false, error: { code: 'not_listed', message }, refusedBy: 'egress' }`.
+// - `hub`: { method: 'listTools' | 'callTool', name?, args?, capture?, system? }: the egress `/hub/` route's own handler
+//   (handleHub) with a synthetic run grant, so the scope is built exactly as that route builds it. Answers the
+//   ReadGateway's HubResult as it came over the binding (502 `binding_failed` when the binding threw), or, for a
+//   callTool the route's read-list check (N14) or leak guard (N49, M4-T) refused before the hub,
+//   `{ ok: false, error: { code: 'not_listed' | 'leak' | 'leak_overflow' | 'leak_unchecked', message }, refusedBy: 'egress' }`.
+//   M4-T: a callTool answer that ran (`ok: true`) also carries `text`, the route's answer as the model reads it (framed for a connection);
+//   `capture` runs the egress's taint capture on the answer (as the real route does, egress/index.ts); `system` makes
+//   the grant a system routine's run (the routine engine's member, `m_system`).
 // - `notify`: { as: { memberId, chatId?, runId?, turnId? }, args }: the inhouse MCP server's own handler (handleMcp)
 //   calling `notification_send` as `as.memberId`, which must be an active person on the brand; an `as.chatId` must be
 //   that member's chat, and an `as.runId` or `as.turnId` given with it one of that chat's (both: a pair of one row).
@@ -51,7 +55,9 @@
 import { z } from 'zod'
 import type { CallerScope, ConnectGateway, HubResult } from '../../hub/index/contract.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
-import { handleHub, hubRouteDeps, type ReadGatewayLike } from '../egress/hub.ts'
+import { handleHub, hubCaptureSource, hubRouteDeps, type ReadGatewayLike } from '../egress/hub.ts'
+import { taintStore } from '../egress/taint.ts'
+import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { handleMcp } from '../mcp/server/index.ts'
 import { notifyDeps, notifyWiring } from '../mcp/tools/notifications/deps.ts'
 import { sendSystemNotice, type SystemNoticeInput } from '../notify-slack/send.ts'
@@ -73,7 +79,7 @@ declare const __INHOUSE_TEST_BUILD__: boolean
 /** The bundle-scan canary: it must be in the test build's Worker and never in a deployable one. */
 export const TEST_FAKES_CANARY = 'inhouse-test-fakes-canary-6b2f90d4'
 
-export type TestFakesEnv = { DB: D1Database; FILES?: KeyedBucket; HUB?: unknown; HUB_CONNECT?: unknown; HUB_DELIVERY?: unknown; BRAND_AGENT?: unknown }
+export type TestFakesEnv = { DB: D1Database; FILES?: KeyedBucket; HUB?: unknown; HUB_CONNECT?: unknown; HUB_DELIVERY?: unknown; BRAND_AGENT?: unknown; AUDIT_HASH_KEY?: string }
 /** What the route answers: a status and a JSON body. */
 export type TestFakesAnswer = { status: number; body: unknown }
 
@@ -82,7 +88,12 @@ export const HUB_OPS = ['state', 'reset', 'set', 'alarm', 'var', 'seed'] as cons
 
 const id = z.string().min(1).max(200)
 const ProductOpSchema = z.discriminatedUnion('op', [
-  z.strictObject({ op: z.literal('hub'), method: z.enum(['listTools', 'callTool']), name: z.string().min(1).max(200).optional(), args: z.record(z.string(), z.unknown()).optional() }),
+  // Stage 1 M4-T: `capture` runs the egress's taint capture on the answer as the real route does (index.ts), and
+  // `system` makes the grant a system routine's run (the routine engine's member) instead of the hook's own member.
+  z.strictObject({
+    op: z.literal('hub'), method: z.enum(['listTools', 'callTool']), name: z.string().min(1).max(200).optional(), args: z.record(z.string(), z.unknown()).optional(),
+    capture: z.boolean().optional(), system: z.boolean().optional(),
+  }),
   z.strictObject({ op: z.literal('notify'), as: z.strictObject({ memberId: id, chatId: id.optional(), runId: id.optional(), turnId: id.optional() }), args: z.unknown() }),
   z.strictObject({ op: z.literal('prompt') }),
   z.strictObject({ op: z.literal('systemNotice'), notice: z.unknown() }),
@@ -171,6 +182,9 @@ async function viaHub(env: TestFakesEnv, op: unknown): Promise<TestFakesAnswer> 
 
 const tail = () => crypto.randomUUID().replaceAll('-', '').slice(0, 22)
 
+/** The route's own refusals of a call before the hub is asked: the read-list check (N14) and the leak guard (N49). */
+const EGRESS_REFUSALS: ReadonlySet<string> = new Set(['not_listed', 'leak', 'leak_overflow', 'leak_unchecked'])
+
 /** `hub`: the egress route's handler with a synthetic run grant; the binding's raw answer recorded on the way. */
 async function hubOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'hub' }>): Promise<TestFakesAnswer> {
   if (op.method === 'callTool' && op.name === undefined) return refuse(400, 'invalid', 'callTool needs name')
@@ -188,6 +202,10 @@ async function hubOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'hub' }>): 
     turnId: `t_fakes_${tail()}`, runId: `r_${tail()}`, chatId: `c_fakes_${tail()}`, memberId: 'm_test_fakes', sessionId: `s_fakes_${tail()}`,
     model: 'test-fakes', sideModel: 'test-fakes', expiresAtMs: Date.now() + 60_000,
   }
+  // `system` (M4-T): a system routine's run, as the routine engine's member.
+  if (op.system) grant.memberId = SYSTEM_MEMBER_ID
+  // Stage 1 M4-T (N49): the leak guard reads the same taint store the egress's capture writes, as the real route does.
+  const taint = taintStore(env.DB, env.AUDIT_HASH_KEY ?? '', () => Date.now())
   const message = op.method === 'listTools'
     ? { jsonrpc: '2.0', id: 1, method: 'tools/list' }
     : { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: op.name, arguments: op.args ?? {} } }
@@ -200,16 +218,25 @@ async function hubOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'hub' }>): 
     hubRouteDeps(recorder, entry => {
       code = typeof entry.code === 'string' ? entry.code : null
       console.log(entry)
-    }),
+    }, taint),
   )
+  // `capture`: the egress's taint capture on a 200 answer, with the source the route named (a connection's own tokens).
+  const text = await res.text()
+  if (op.capture && res.status === 200) {
+    const source = hubCaptureSource(res)
+    await taint.capture(text, { route: 'hub', tool: source?.tool ?? null, ...(source?.accountId ? { accountId: source.accountId } : {}) })
+  }
   // The route's own answer is read so the call completes as the egress would; the spec gets the binding's HubResult, or
-  // (a callTool the read-list check refused before the hub) the route's own refusal, marked `refusedBy: 'egress'`.
-  const answered = (await res.json()) as { result?: { content?: { text?: string }[] } }
-  if (op.method === 'callTool' && !called && result !== null && code === 'not_listed') {
-    return ok({ ok: false, error: { code, message: answered.result?.content?.[0]?.text ?? '' }, refusedBy: 'egress' })
+  // (a callTool the read-list check or the leak guard refused before the hub) the route's own refusal, marked
+  // `refusedBy: 'egress'`. Stage 1 M4-T: `text` is the route's answer text as the model reads it.
+  const answered = JSON.parse(text) as { result?: { content?: { text?: string }[] } }
+  const said = answered.result?.content?.[0]?.text ?? ''
+  if (op.method === 'callTool' && !called && result !== null && code !== null && EGRESS_REFUSALS.has(code)) {
+    return ok({ ok: false, error: { code, message: said }, refusedBy: 'egress' })
   }
   if (result === null) return refuse(502, 'binding_failed')
-  return ok(result)
+  const answeredOk = typeof result === 'object' && result !== null && (result as { ok?: unknown }).ok === true
+  return ok(op.method === 'callTool' && answeredOk ? { ...(result as object), text: said } : result)
 }
 
 /** `notify`: notification_send through the MCP server's handler, as an active person on the brand. */
@@ -430,6 +457,6 @@ export async function runTestFakes(body: unknown, env: TestFakesEnv): Promise<Te
 export async function runTestFakesInWorker(body: unknown, handlerEnv: Omit<TestFakesEnv, 'DB' | 'FILES'>): Promise<TestFakesAnswer> {
   // Imported here, not at the top: scripts/check-product-build.test.mjs loads this module in Node for its canary.
   const { env } = await import('cloudflare:workers')
-  const { DB, FILES } = env as unknown as Pick<TestFakesEnv, 'DB' | 'FILES'>
-  return runTestFakes(body, { ...handlerEnv, DB, FILES })
+  const { DB, FILES, AUDIT_HASH_KEY } = env as unknown as Pick<TestFakesEnv, 'DB' | 'FILES' | 'AUDIT_HASH_KEY'>
+  return runTestFakes(body, { ...handlerEnv, DB, FILES, AUDIT_HASH_KEY })
 }

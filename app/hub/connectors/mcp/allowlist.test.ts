@@ -215,7 +215,7 @@ describe('test 13: listAccounts and the gateway rules', () => {
     expect(codeOf(await G.startConnect(connectDeps(w), SERVER, { accountId: 'nothing:here', memberId: MEMBER }))).toBe('unknown_tool')
     w.env.SLACK_CLIENT_SECRET = ''
     expect(codeOf(await G.startConnect(connectDeps(w), SERVER, { accountId: SLACK, memberId: MEMBER }))).toBe('not_configured')
-    expect(await listReadyTools(readyDeps(w))).toEqual([{ name: 'orders_list', connector: 'shopify', description: 'Lists orders.', inputSchema: expect.any(Object) }])
+    expect(await listReadyTools(readyDeps(w))).toEqual([{ name: 'orders_list', connector: 'shopify', description: 'Lists orders.', inputSchema: expect.any(Object), source: 'shopify:store', trust: 'own' }])
   })
 
   it('an unreadable state prefix is state_invalid on completeConnect and accountId null on failConnect', async () => {

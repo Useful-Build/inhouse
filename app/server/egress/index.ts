@@ -14,7 +14,7 @@ import type { EgressDeps, EgressRpc } from './deps.ts'
 import { eventsRoute } from './events.ts'
 import { filesRoute } from './files.ts'
 import { gatewayUpstream, scriptedUpstream } from './gateway.ts'
-import { handleHub, HUB_MAX_BODY_BYTES, hubRouteDeps, type ReadGatewayLike } from './hub.ts'
+import { handleHub, HUB_MAX_BODY_BYTES, hubCaptureSource, hubRouteDeps, type ReadGatewayLike } from './hub.ts'
 import { approvalsWiring, handleActions } from './actions.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import { withTestShop } from '@test-shop'
@@ -145,7 +145,9 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
     const copy = request.clone() as unknown as Request
     const res = await handleHub(withoutToken(request), grant, hub)
     if (res.status !== 200) return res
-    return captureResponse(res, d, { route: 'hub', tool: await hubToolName(copy) }, opts.captureTaint)
+    // Stage 1 M4-T (N49): a connection's answer is captured as that connection's own, by the account the hub's list named.
+    const source = hubCaptureSource(res)
+    return captureResponse(res, d, { route: 'hub', tool: await hubToolName(copy), ...(source?.accountId ? { accountId: source.accountId } : {}) }, opts.captureTaint)
   }
   if (actions !== undefined) {
     const res = await handleActions(withoutToken(request), grant, actions)
@@ -221,7 +223,8 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     mcp: mcpHandler({ db: env.DB, notify: notifyDeps(notifyWiring(approvalsWiring(actions), actions)), approvals: approvalsWiring(actions), questions: QUESTIONS_ON }),
     // The hub's ReadGateway (P4 H1, OC 4: the only hub entrypoint the product Worker binds). In the test and eval builds
     // only, each read carries the test shop override the eval harness set (`@test-shop`; the off module returns the hub as is).
-    hub: hubRouteDeps(withTestShop(env.HUB as unknown as ReadGatewayLike, env.DB, env), entry => console.log(entry)),
+    // Stage 1 M4-T (N49): with the leak guard's reads over the same taint store the capture writes (taint.ts).
+    hub: hubRouteDeps(withTestShop(env.HUB as unknown as ReadGatewayLike, env.DB, env), entry => console.log(entry), taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now())),
     actions,
     waitUntil: p => ctx.waitUntil(p),
     setInterval: (fn, ms) => setInterval(fn, ms),

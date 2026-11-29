@@ -11,7 +11,8 @@
 // - A request that has left can't be recalled. When the fence breaks after a send, the answer is dropped and the call is
 //   refused; a write is then `sent: 'unknown'` ("Needs a check"), never `no`. `sent: 'no'` only when no `tools/call` left.
 // The credential comes from `credentialFor` (M4-B's key, M4-O1a's sign-in) and goes only where destinations.ts allows
-// its class: the binding's exact `mcp` address. An open connection (`path: 'none'`) sends none and asks no hook.
+// its class: the binding's exact `mcp` address (with a known server's `plain_tools` query, M4-T). An open connection
+// (`path: 'none'`) sends none and asks no hook.
 import type { Tool } from '@modelcontextprotocol/client'
 import type { ConnectionState, HubError, HubErrorCode } from '../index/contract'
 import { hubError } from '../index/errors'
@@ -21,10 +22,11 @@ import { McpFetchRefused, type McpCredential, type Upstream } from '../oauth/htt
 import { sdkCallTool, sdkListTools, type Era, type EraCache, type McpCallOk, type McpFail, type McpFailure, type SdkDeps } from '../connectors/mcp/sdk'
 import { destinationRefusal, type CredentialClass, type ResolvePublic } from './destinations'
 import { sendHop, type HopRefusal } from './send'
+import { endpointWithSettings } from './settings'
 import type { ConnectionRecord } from './record'
 import type { ConnectionHooks } from './hooks'
 /** M4-H (snapshot.ts `callFresh`): the list a refresh made for this call stored, so a list stale by its own `ttlMs` still lets it out. */
-type Refreshed = { fetchedAtMs: number }
+type Refreshed = { fetchedAtMs: number; untilMs?: number }
 
 /** What a caller asks. A write names the pins it was approved under (N46); the server sets them, never a request. */
 export type ConnectionCallRequest =
@@ -38,8 +40,9 @@ export type Fence = { generation: number; policyRev: number; state: ConnectionSt
 export type CallOutcome =
   /** `excluded`: tools the SDK's rule left out, whole (#659); `ttlMs`: the list's own freshness, null on 2025 (sdk.ts). */
   | { kind: 'list'; tools: Tool[]; excluded: Tool[]; ttlMs: number | null; era: Era }
-  | { kind: 'read'; result: McpToolResult; dropped: number; era: Era }
-  | { kind: 'write'; result: McpToolResult; dropped: number; era: Era }
+  /** `structured`: the answer's `structuredContent`, a JSON object (M4-T, N44), when it carried one. */
+  | { kind: 'read'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; era: Era }
+  | { kind: 'write'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; era: Era }
 
 /** `sent`: whether a `tools/call` may have left (`no` for every list, and for a call stopped before its POST). */
 export type CallResult = { ok: true; value: CallOutcome } | { ok: false; error: HubError; sent: 'no' | 'unknown' }
@@ -168,7 +171,13 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
     credential = c.value.credential
     cls = c.value.cls
   }
-  const destinations = r0.binding.destinations!
+  // A known server's `plain_tools` setting (settings.ts, M4-D) rides on every request to `mcp`, credentialed or not, so
+  // the check's request with no credential and this call ask the same URL (#790). The rule stays exact: the one address
+  // a credential may reach is the endpoint with that query, read from the record this call started on (a settings
+  // change bumps `policyRev`, which stops the call).
+  const withSettings = endpointWithSettings(r0.binding.destinations!.mcp, r0.binding.settings)
+  if (withSettings === null) return refused('invalid_args', 'no', 'settings_invalid')
+  const destinations = { ...r0.binding.destinations!, mcp: withSettings }
   const endpoint = destinations.mcp
   const atStart = destinationRefusal(destinations, 'mcp', endpoint, cls)
   if (atStart) return refused('invalid_args', 'no', `destination_${atStart}`)
@@ -235,7 +244,7 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
       const s = settle(out)
       if (s) return s
       if (out.kind !== 'ok') return refused('internal', sentNow())
-      return { ok: true, value: { kind: req.kind, result: out.result, dropped: out.dropped, era: out.era } }
+      return { ok: true, value: { kind: req.kind, result: out.result, dropped: out.dropped, ...(out.structured !== undefined ? { structured: out.structured } : {}), era: out.era } }
     }
     result = req.kind === 'read' ? await send() : await host.hooks.write({ record: r0, request: req, fence, send })
   }
