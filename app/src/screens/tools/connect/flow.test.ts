@@ -121,7 +121,7 @@ describe('the key\'s place', () => {
     expect(keyPlaceProblem({ header: 'Authorization', prefix: 'Basic' })).toBe('Use a word and a space, such as "Bearer ".')
     // The hub's own rule for the Authorization prefix: a letter first, then letters, digits and hyphens, then one space.
     for (const ok of ['Bearer ', 'Token ', 'Api-Key ', 'B2 ']) expect(keyPlaceProblem({ header: 'Authorization', prefix: ok }), ok).toBeNull()
-    for (const bad of ['2fa ', '.x ', '~x ', '+x ', 'a_b ', 'a.b ', ' Bearer ', 'Bearer  ', 'Bearer']) expect(keyPlaceProblem({ header: 'Authorization', prefix: bad }), bad).toBe('Use a word and a space, such as "Bearer ".')
+    for (const bad of ['', '2fa ', '.x ', '~x ', '+x ', 'a_b ', 'a.b ', ' Bearer ', 'Bearer  ', 'Bearer']) expect(keyPlaceProblem({ header: 'Authorization', prefix: bad }), bad).toBe('Use a word and a space, such as "Bearer ".')
     expect(keyPlaceProblem({ header: 'X-Key', prefix: 'a\nb' })).toBe('The prefix is 32 plain characters at most.')
   })
 })

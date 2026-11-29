@@ -95,7 +95,7 @@ export function keyPlaceProblem(place: { header: string; prefix: string }): stri
   if (!TOKEN.test(h)) return 'The header name is letters, numbers and - only.'
   const low = h.toLowerCase()
   if (FORBIDDEN_HEADERS.includes(low) || low.startsWith('mcp-')) return "That header can't carry a key."
-  if (low === 'authorization' && place.prefix !== '' && !/^[A-Za-z][A-Za-z0-9-]* $/.test(place.prefix)) return 'Use a word and a space, such as "Bearer ".'
+  if (low === 'authorization' && !/^[A-Za-z][A-Za-z0-9-]* $/.test(place.prefix)) return 'Use a word and a space, such as "Bearer ".'
   if (/[^\x20-\x7e]/.test(place.prefix) || place.prefix.length > 32) return 'The prefix is 32 plain characters at most.'
   return null
 }

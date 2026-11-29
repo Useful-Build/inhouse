@@ -126,7 +126,8 @@ export function ConnectTool() {
 
   useEffect(() => {
     if (!manage) return
-    if (connectKey === '') { if (connRef.current !== null) resetFlow(); return }
+    // Back at the bare page: start again whatever was in flight (a connection still being read must not fill it in when it answers).
+    if (connectKey === '') { resetFlow(); return }
     if (connRef.current?.id === idOfSlug(connectKey)) return
     void load(connectKey)
   }, [connectKey, manage])
@@ -269,7 +270,11 @@ export function ConnectTool() {
       if (!alive.current) return
       // A changed list or revision: the page reads the tools again, so the next Confirm is on what is there now.
       // If it can't be read again, the read's own failure is what shows (with its retry), not a claim that it was.
-      if (e instanceof AgentError && e.code === 'conflict' && !(await loadTools(conn))) return
+      if (e instanceof AgentError && e.code === 'conflict') {
+        // The list on screen is stale: drop it, so a read that fails leaves the retry button, not a list the next Confirm would conflict on again.
+        setSnap(null)
+        if (!(await loadTools(conn))) return
+      }
       say('review', e, 'confirm')
     } finally { if (alive.current) setBusy(b => (b === 'confirm' ? null : b)) }
   }

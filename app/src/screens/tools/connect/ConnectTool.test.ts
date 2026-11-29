@@ -757,6 +757,12 @@ describe('review round 1', () => {
     await press('Edit where the key goes')
     await fill('connect-key-prefix', '2fa ')
     expect(text()).toContain('Use a word and a space, such as "Bearer ".')
+    // Authorization with no prefix is refused too (the hub's rule), and the save is held.
+    await fill('connect-key-prefix', '')
+    expect(text()).toContain('Use a word and a space, such as "Bearer ".')
+    await fill('connect-key', 'k-123')
+    expect(button('Check and save key')?.disabled).toBe(true)
+    await fill('connect-key', '')
     await fill('connect-key-prefix', 'Bearer ')
     expect(text()).not.toContain('Use a word and a space')
     await fill('connect-key', 'k-123')
@@ -838,6 +844,22 @@ describe('review round 1', () => {
     expect(notice()?.textContent).not.toContain("It's been read again.")
     expect(notice()?.textContent).toContain("We couldn't read the tools")
     expect(host.querySelectorAll('[data-connect-notice]')).toHaveLength(1)
+    // The retry is there, and it reads the list again and brings the review back.
+    fake.tools.mockResolvedValueOnce({ ...snapshot([tool('only_one', { readOnlyHint: true })]), generation: 5, rev: 9 })
+    await press('Read the tools again')
+    expect(host.querySelector('[data-tool="only_one"]')).not.toBeNull()
+    expect(notice()).toBeNull()
+  })
+
+  test('M6d: leaving a connection for the bare page before it has been read drops its late answer', async () => {
+    let slow!: (c: ConnectionDetail) => void
+    fake.read.mockReturnValue(new Promise<ConnectionDetail>(r => { slow = r }))
+    useUi.setState({ connectKey: 'first' })
+    await show()
+    await act(async () => useUi.setState({ connectKey: '' })); await flush()
+    await act(async () => slow(conn({ id: 'mcp:first', slug: 'first', name: 'First', state: 'waiting_signin' }))); await flush()
+    expect(host.querySelector('h1')?.textContent, 'the late answer was ignored').toBe('Connect a tool')
+    expect(step('address').getAttribute('data-state')).toBe('now')
   })
 
   test('L10: the key and secret fields ask browsers not to keep them', async () => {
