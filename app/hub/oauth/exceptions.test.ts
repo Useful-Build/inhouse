@@ -491,4 +491,11 @@ describe('protocol.ts generic branch: F1 to F4 closed without breaking Slack or 
     const rNull = await exchangeCode(async () => json({ access_token: 'a1', scope: null }), notesConnector, ep, client, { code: 'c', verifier: 'v', redirectUri: 'https://x/cb' })
     expect(rNull.ok && rNull.tokens.scopes).toBeNull()
   })
+
+  it('Sonnet M1: unusable 2xx on generic refresh is classified as unclear (server may have rotated)', async () => {
+    const rHtml = await refreshTokens(async () => new Response('<html>ok</html>', { status: 200 }), notesConnector, ep, client, 'rt-1')
+    expect(rHtml).toEqual({ ok: false, code: 'upstream_unavailable', cls: 'unclear' })
+    const rNoToken = await refreshTokens(async () => json({ ok: true }, 200), notesConnector, ep, client, 'rt-1')
+    expect(rNoToken).toEqual({ ok: false, code: 'upstream_unavailable', cls: 'unclear' })
+  })
 })

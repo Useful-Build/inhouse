@@ -15,8 +15,10 @@ import type { ConnectionDestinations } from '../index/contract'
 import { prepareConnection } from '../connections/gateway'
 import { connectionHooks, objectOps } from '../connections/hooks'
 import type { ConnectionRecord } from '../connections/record'
+import { freshForCall } from '../connections/snapshot'
 import { ConnWorld, inhouse, server } from '../connections/testing/kit'
 import { fixtures, MODERN } from '../testing/fixtures/kit'
+import { renewed } from './flow'
 import {
   classifyRenewal,
   CLIENT_FAULT_ERRORS,
@@ -115,6 +117,8 @@ describe('property: classifyRenewal over every HTTP status and error code', () =
       const out = classifyRenewal({ status, error, ...(retryAfterMs !== undefined ? { retryAfterMs } : {}) })
       const shouldEnd = status >= 200 && status < 500 && status !== 429 && isEndedGrantError(error)
       expect(out.kind === 'ended').toBe(shouldEnd)
+      // Direct assertions: invalid_client and arbitrary non-ended-grant strings never end a login.
+      if (error === 'invalid_client' || !isEndedGrantError(error)) expect(out.kind).not.toBe('ended')
 
       if (status === 429 || (error !== null && RATE_LIMIT_ERRORS.has(error))) {
         expect(out.kind).toBe('retry')
@@ -183,18 +187,56 @@ describe('property: end-to-end renewal through SignInCore and flow.ts', () => {
 })
 
 describe('named renewal cases (checklist 3, N53 plants 1 and 2)', () => {
-  it('invalid_client keeps the tool connected with credentials intact and reports client_fault', async () => {
+  it('invalid_client keeps the tool connected with credentials intact, reports client_fault, and backs off across sequential calls (Opus M1)', async () => {
     const { w, fx, id } = await liveStdWorld('invclient')
     const before = w.raw(id) as ConnectionRecord
     const base = fx.fetch
-    w.upstream = async req => (req.url.endsWith('/std/token') ? Response.json({ error: 'invalid_client' }, { status: 401 }) : base(req))
-    const out = await w.core(id).connectionCall(id, { kind: 'list' })
-    expect(out).toMatchObject({ ok: false, error: { code: 'client_fault' }, sent: 'no' })
+    let tokenCalls = 0
+    w.upstream = async req => {
+      if (req.url.endsWith('/std/token')) {
+        tokenCalls++
+        return Response.json({ error: 'invalid_client' }, { status: 401 })
+      }
+      return base(req)
+    }
+    const r1 = await w.core(id).connectionCall(id, { kind: 'list' })
+    const r2 = await w.core(id).connectionCall(id, { kind: 'list' })
+    const r3 = await w.core(id).connectionCall(id, { kind: 'list' })
+    expect(r1).toMatchObject({ ok: false, error: { code: 'client_fault' }, sent: 'no' })
+    expect(r2).toMatchObject({ ok: false, error: { code: 'client_fault' }, sent: 'no' })
+    expect(r3).toMatchObject({ ok: false, error: { code: 'client_fault' }, sent: 'no' })
+    expect(tokenCalls).toBe(1)
     const after = w.raw(id) as ConnectionRecord
     expect(after.state).toBe('live')
     expect(after.token).toEqual(before.token)
     expect(after.refresh).toEqual(before.refresh)
     expect(after.lastError?.code).toBe('client_fault')
+  })
+
+  it('renewed() preserves M4-H list-refresh lastError (freshForCall stays false) and 503 renewal does not write lastError (Opus M2)', async () => {
+    const { w, fx, id } = await liveStdWorld('lasterr')
+    const r0 = w.raw(id) as ConnectionRecord
+    const listAt = w.clock.ms - 5_000
+    const errAt = w.clock.ms - 1_000
+    const staleWithListError: ConnectionRecord = {
+      ...r0,
+      list: { fetchedAtMs: listAt, ttlMs: 0, complete: true },
+      lastError: { code: 'result_too_large', atMs: errAt },
+    }
+    expect(freshForCall(staleWithListError, { fetchedAtMs: listAt }, w.clock.ms)).toBe(false)
+    const afterRenewed = renewed(staleWithListError, r0.token!, r0.refresh!)
+    expect(afterRenewed.lastError).toEqual({ code: 'result_too_large', atMs: errAt })
+    expect(freshForCall(afterRenewed, { fetchedAtMs: listAt }, w.clock.ms)).toBe(false)
+    // Clearing only client_fault when renewed() succeeds:
+    const afterClientFault = renewed({ ...staleWithListError, lastError: { code: 'client_fault', atMs: errAt } }, r0.token!, r0.refresh!)
+    expect(afterClientFault.lastError).toBeNull()
+
+    // A 503 renewal does not overwrite ConnectionRecord.lastError (the tracker holds the backoff).
+    const base = fx.fetch
+    w.upstream = async req => (req.url.endsWith('/std/token') ? Response.json({ error: 'temporarily_unavailable' }, { status: 503 }) : base(req))
+    w.store(id).put('record', { ...r0, lastError: null })
+    expect(await w.core(id).connectionCall(id, { kind: 'list' })).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'no' })
+    expect((w.raw(id) as ConnectionRecord).lastError).toBeNull()
   })
 
   it('invalid_grant and provider ended-grant codes show Reconnect (sign_in_again) and drop tokens', async () => {

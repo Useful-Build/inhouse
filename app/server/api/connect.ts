@@ -100,7 +100,7 @@ export function stateAccountHint(state: string | null): string | null {
  */
 export const PROVEN: ReadonlySet<ConnectOutcome> = new Set<ConnectOutcome>([
   'not_configured', 'key_unavailable', 'upstream_rejected', 'upstream_unavailable', 'rate_limited',
-  'connect_refused', 'workspace_mismatch', 'scope_mismatch', 'connect_stale',
+  'connect_refused', 'client_fault', 'workspace_mismatch', 'scope_mismatch', 'connect_stale',
 ])
 
 /**

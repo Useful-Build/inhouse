@@ -262,13 +262,15 @@ async function tokenRequest(upstream: Upstream, c: McpConnectorModule, endpoints
     return tokensFrom(access, json.refresh_token ?? authed.refresh_token, json.expires_in ?? authed.expires_in, splitScopes(json.scope ?? authed.scope, 'slack'), typeof team === 'string' ? team : null)
   }
   // Generic (RFC 6749 + M4-O2 exceptions E1-E7, F1-F4): normalised through normalise.ts and classified by exceptions.ts.
-  const norm = normaliseTokenBody(status, text ?? '', retryAfterMs(h))
+  const norm = normaliseTokenBody(status, text ?? '', h.get('retry-after') !== null ? retryAfterMs(h) : undefined)
   if (!norm.ok) {
     if (kind === 'refresh') {
       const outcome = classifyRenewal({ status: norm.status, error: norm.error, retryAfterMs: norm.retryAfterMs })
       if (outcome.kind === 'ended') return { ok: false, code: 'credentials_rejected', cls: 'spent' }
       if (outcome.kind === 'client_fault') return { ok: false, code: 'client_fault', cls: 'not_consumed' }
-      return { ok: false, code: outcome.code, ...(outcome.retryAfterMs !== undefined ? { retryAfterMs: outcome.retryAfterMs } : {}), cls: 'not_consumed' }
+      // An unusable 2xx (HTML or JSON without access_token) means the server processed the refresh and may have rotated.
+      const cls = norm.status >= 200 && norm.status < 300 ? 'unclear' : 'not_consumed'
+      return { ok: false, code: outcome.code, ...(outcome.retryAfterMs !== undefined ? { retryAfterMs: outcome.retryAfterMs } : {}), cls }
     }
     if (isClientFaultError(norm.error) || (status === 401 && norm.error !== 'invalid_grant')) return { ok: false, code: 'client_fault', cls: 'spent' }
     if (norm.error === 'invalid_grant') return { ok: false, code: 'connect_refused', cls: 'spent' }

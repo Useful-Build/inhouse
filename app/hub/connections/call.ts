@@ -69,7 +69,7 @@ export type CallHost = {
   /** The SDK's per-request deadline and byte cap (tests shorten them). */
   timeoutMs?: number
   /** Per-SignInCore single-flight and backoff state for OAuth renewals (M4-O2, #798). */
-  renewal?: RenewalTracker
+  renewal: RenewalTracker
 }
 
 const STATE_CODE: Record<ConnectionState, HubErrorCode> = {
@@ -181,7 +181,7 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
       // The record's destinations at each send: a renewal reaches only the binding's `token` address (destinations.ts).
       send: guardedSender({ destinations: () => host.read()?.binding.destinations ?? null, upstream: host.upstream, resolvePublic: host.resolvePublic, bound: true }),
       update: host.update ?? (() => null),
-      ...(host.renewal ? { renewal: host.renewal } : {}),
+      renewal: host.renewal,
     })
     const moved = recheck()
     if (moved) return refused(moved)

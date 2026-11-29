@@ -768,16 +768,14 @@ export type RenewalTracker = {
 
 export const createRenewalTracker = (): RenewalTracker => ({ inflight: new Map(), backoff: new Map() })
 
-const fallbackTracker: RenewalTracker = createRenewalTracker()
-
-/** A renewal saved: the same generation (#788), so the tools' confirms hold. The new refresh token is kept at once. */
+/** A renewal saved: the same generation (#788), so the tools' confirms hold. Clears `lastError` only when it was a renewal `client_fault` (never erases M4-H's list-refresh failure). */
 export function renewed(r: ConnectionRecord, token: Envelope, refresh: Envelope): ConnectionRecord {
-  return { ...r, token, refresh, lastError: null }
+  return { ...r, token, refresh, ...(r.lastError?.code === 'client_fault' ? { lastError: null } : {}) }
 }
 
 /** The grant is over (E7 ended-grant code): both tokens dropped, `sign_in_again`. A person signs in again (a new generation then). */
 export function loginEnded(r: ConnectionRecord): ConnectionRecord {
-  return { ...r, token: null, refresh: null, state: 'sign_in_again', lastError: null }
+  return { ...r, token: null, refresh: null, state: 'sign_in_again' }
 }
 
 /** The access token for a call, renewed first when it is expired or about to be. Never logged or answered. */
@@ -800,7 +798,7 @@ export async function signInCredential(ctx: CredentialForContext): Promise<HubRe
   if (login === null) return err('connect_stale')
   if (login.expiresAtMs === null || ctx.nowMs < login.expiresAtMs - RENEW_MARGIN_MS) return ok({ credential: bearer(login.accessToken), cls: 'access_token' })
   if (r.refresh === null) return err('credentials_rejected')
-  const tracker = ctx.renewal ?? fallbackTracker
+  const tracker = ctx.renewal
   const key = `${r.accountId}#${r.generation}`
   // Backoff after a transient renewal failure (5xx, 429, timeout): keep old credential intact and wait until due.
   const waiting = tracker.backoff.get(key)
@@ -857,19 +855,24 @@ async function renew(ctx: CredentialForContext, r: ConnectionRecord, login: Seal
       return err('credentials_rejected')
     }
     if (outcome.kind === 'client_fault') {
-      // E6 / E7: client fault keeps the connection live and its credentials intact.
+      // E6 / E7: client fault keeps the connection live and its credentials intact, and backs off so repeated calls
+      // don't hammer the token endpoint (Opus M1).
+      const prev = tracker.backoff.get(key)
+      const failures = (prev?.failures ?? 0) + 1
+      const waitMs = renewalBackoffMs(failures)
+      tracker.backoff.set(key, { failures, notBeforeMs: ctx.nowMs + waitMs, code: 'client_fault' })
       ctx.update(x => (same(x) ? { ...x, lastError: { code: 'client_fault', atMs: ctx.nowMs } } : null))
       log('signin_grant', { accountId: r.accountId, code: 'client_fault', generation: r.generation, state: r.state })
-      return err('client_fault')
+      return err('client_fault', undefined, waitMs)
     }
-    // Temporary / retryable failure: keep old credential intact, record backoff + Retry-After.
+    // Temporary / retryable failure: keep old credential intact, record backoff + Retry-After in tracker only
+    // (never overwrite ConnectionRecord.lastError, which M4-H uses for list-refresh failures, Opus M2).
     const prev = tracker.backoff.get(key)
     const failures = (prev?.failures ?? 0) + 1
     const waitMs = renewalBackoffMs(failures, outcome.retryAfterMs)
     tracker.backoff.set(key, { failures, notBeforeMs: ctx.nowMs + waitMs, code: outcome.code })
-    ctx.update(x => (same(x) ? { ...x, lastError: { code: outcome.code, atMs: ctx.nowMs } } : null))
     log('signin_grant', { accountId: r.accountId, code: outcome.code, generation: r.generation, state: r.state })
-    return err(outcome.code, undefined, outcome.retryAfterMs ?? waitMs)
+    return err(outcome.code, undefined, waitMs)
   }
   if (isDpopTokenType(tokens.token_type)) return err('upstream_rejected')
   const next: SealedLogin = {

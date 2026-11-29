@@ -9,6 +9,10 @@
 // - E5: an error sent with a 2xx status (`{ error: "..." }` or `{ ok: false }`) is turned into a clean 400 error.
 // - Raw body isolation (N41, N53): non-JSON bodies, `error_description`, `error_uri`, and unknown fields never reach
 //   the SDK's `parseErrorResponse` (which formats `Raw body: ...` into `OAuthError.message`).
+//
+// Credit: the E1-E5 normalisation rules follow Executor's `packages/sdk/src/implementation/oauth-protocol.ts` and
+// `oauth.ts` (commit d30f09c, re-scanned at c71e513f on 2026-11-29; MIT License, Copyright (c) 2026 Rhys Sullivan;
+// full notice in `exceptions.ts`).
 import { jsonObject, retryAfterMs } from './http'
 import { parseGrantedScopes } from './exceptions'
 

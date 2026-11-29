@@ -1,41 +1,45 @@
 // Canary scan for M4-O2 (N41, connect plan section 9 checklist 4).
 //
-// Runs sign-in, renewal, and client/key envelope handling through happy paths and every failure branch using
-// fixture-only canary values for the authorization code, PKCE verifier, access token, refresh token, client secret,
-// API key, and raw upstream error text. Asserts no canary appears in hub logs, console output, API answers, or stored
-// Durable Object KV entries, and that the SDK emits zero console.warn/error/debug lines.
+// Runs sign-in, dynamic client registration, renewal, and revocation through happy paths and every failure branch
+// using fixture-only canary values for the authorization code, PKCE verifier, access token, refresh token, client
+// secret (passed through real hub registration, code exchange, renewal and revocation), and raw upstream error text.
+//
+// Sinks scanned in ConnWorld:
+// - Hub structured logs (`console.log`, `console.info`)
+// - Console warnings/errors/debug (`console.warn`, `console.error`, `console.debug`)
+// - Hub API answers (`HubResult`, `CallResult`, `AccountStatus`, `removeConnection`)
+// - Durable Object KV storage (`store.map`)
+//
+// Sinks not present in ConnWorld (covered in product-side tests): product Worker logs, D1 audit rows, HTTP 303
+// redirects, and trace events. The API-key canary belongs to M4-B (`credentialFor:key`).
 //
 // Known gap (N41): the platform's HTTP request log may hold the return URL's `code`, `state` and `iss` query
 // parameters (the code is one-use, PKCE-bound, and expires in 10 minutes).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { endpointBaseOf, issuerOf } from '../../test/upstreams/mcp/as'
+import { endpointBaseOf, issuerOf, type ProfileId } from '../../test/upstreams/mcp/as'
 import type { ConnectionDestinations, HubResult } from '../index/contract'
-import { seal } from '../crypto/envelope'
-import { parseKeyRing } from '../crypto/keyring'
 import { prepareConnection, removeConnection } from '../connections/gateway'
 import { connectionHooks, objectOps } from '../connections/hooks'
 import type { ConnectionRecord } from '../connections/record'
 import { ConnWorld, inhouse, server } from '../connections/testing/kit'
 import { fixtures, MODERN } from '../testing/fixtures/kit'
-import type { StoredClients } from './flow'
 
 const CANARY = {
   code: 'CANARY_AUTH_CODE_9f4e2a1b',
   accessToken: 'CANARY_ACCESS_TOKEN_7b2c0d9f',
   refreshToken: 'CANARY_REFRESH_TOKEN_6a1b9c8e',
   clientSecret: 'CANARY_CLIENT_SECRET_590a8b7d',
-  apiKey: 'CANARY_API_KEY_489f7a6c',
   rawBody: 'CANARY_RAW_UPSTREAM_BODY_378e695b',
 } as const
 
-function stdDestinations(): ConnectionDestinations {
-  const ep = endpointBaseOf('std')
-  const issuer = issuerOf('std')
+function destinationsFor(p: ProfileId): ConnectionDestinations {
+  const ep = endpointBaseOf(p)
+  const issuer = issuerOf(p)
   const iu = new URL(issuer)
   return {
-    mcp: `${MODERN}/as/std/mcp`,
+    mcp: `${MODERN}/as/${p}/mcp`,
     metadata: [
-      `${MODERN}/.well-known/oauth-protected-resource/as/std/mcp`,
+      `${MODERN}/.well-known/oauth-protected-resource/as/${p}/mcp`,
       `${iu.origin}/.well-known/oauth-authorization-server${iu.pathname}`,
     ],
     issuer,
@@ -67,12 +71,15 @@ function assertNoCanaries(corpus: string, secrets: readonly string[]): void {
   }
 }
 
-describe('canary scan: no secret or raw upstream body leaks through sign-in, renewal or key storage', () => {
-  it('positive control: the scanner catches a planted canary', () => {
-    expect(() => assertNoCanaries(`leaked ${CANARY.accessToken} here`, [CANARY.accessToken])).toThrow()
+describe('canary scan: no secret or raw upstream body leaks through sign-in, renewal or registration', () => {
+  it('positive control: a canary logged through console.log or console.warn fails the scan', () => {
+    console.log(JSON.stringify({ event: 'planted_log', leak: CANARY.accessToken }))
+    expect(() => assertNoCanaries(logLines.join('\n'), [CANARY.accessToken])).toThrow()
+    console.warn(`[planted-sdk] Raw body: ${CANARY.rawBody}`)
+    expect(() => assertNoCanaries(sdkNoise.join('\n'), [CANARY.rawBody])).toThrow()
   })
 
-  it('runs sign-in, renewal, revocation and key/client storage across every failure branch with zero canary leakage', async () => {
+  it('runs sign-in, client registration, renewal and revocation across every failure branch with zero canary leakage', async () => {
     const fx = fixtures()
     const w = new ConnWorld(fx.fetch)
     w.ops = objectOps
@@ -84,22 +91,40 @@ describe('canary scan: no secret or raw upstream body leaks through sign-in, ren
     const verifiers: string[] = []
     const extraSecrets: string[] = []
     const realToCanary = new Map<string, string>()
+    let sawClientSecretOnWire = false
 
     let tokenOverride: ((req: Request) => Promise<Response>) | null = null
     let checkFail = false
 
     const baseFetch = fx.fetch
     w.upstream = async req => {
-      if (req.url.endsWith('/std/token')) {
+      if (req.url.endsWith('/register')) {
+        const realRes = await baseFetch(req)
+        const data = (await realRes.json()) as Record<string, unknown>
+        // Replace the registered client_secret with our canary so it passes through real hub sealing, code exchange,
+        // renewal and revocation (and update the fixture's client record to match).
+        if (typeof data.client_secret === 'string' && typeof data.client_id === 'string') {
+          extraSecrets.push(data.client_secret)
+          const profileClients = fx.as.clients.get('reg-only')
+          const rec = profileClients?.get(data.client_id)
+          if (rec) rec.secret = CANARY.clientSecret
+          data.client_secret = CANARY.clientSecret
+        }
+        return Response.json(data, { status: realRes.status })
+      }
+      if (req.url.endsWith('/token')) {
         const body = await req.clone().text()
         const params = new URLSearchParams(body)
         const v = params.get('code_verifier')
         if (v) verifiers.push(v)
+        const authHdr = req.headers.get('Authorization') ?? ''
+        if (body.includes(CANARY.clientSecret) || authHdr.includes(btoa(CANARY.clientSecret).slice(0, 12))) {
+          sawClientSecretOnWire = true
+        }
         if (tokenOverride) return tokenOverride(req)
         const realRes = await baseFetch(req)
         if (!realRes.ok) return realRes
         const data = (await realRes.json()) as Record<string, unknown>
-        // Swap real tokens for canary values and remember the mapping for MCP auth verification.
         if (typeof data.access_token === 'string') {
           const idx = realToCanary.size + 1
           const fakeAt = `${CANARY.accessToken}_${idx}`
@@ -116,13 +141,6 @@ describe('canary scan: no secret or raw upstream body leaks through sign-in, ren
         }
         return Response.json(data, { status: 200 })
       }
-      if (req.url.endsWith('/std/register')) {
-        const realRes = await baseFetch(req)
-        const data = (await realRes.json()) as Record<string, unknown>
-        if (typeof data.client_secret === 'string') extraSecrets.push(data.client_secret)
-        return Response.json(data, { status: realRes.status })
-      }
-      // Translate canary access token back to the fixture's real token on MCP calls (or force check failure).
       const auth = req.headers.get('Authorization')
       if (auth?.startsWith('Bearer ')) {
         if (checkFail) return new Response(CANARY.rawBody, { status: 401 })
@@ -137,12 +155,12 @@ describe('canary scan: no secret or raw upstream body leaks through sign-in, ren
       return baseFetch(req)
     }
 
-    const prep = async (slug: string) => {
+    const prep = async (slug: string, p: ProfileId = 'reg-only') => {
       const r = await prepareConnection(w.deps(), server, {
         actor: inhouse,
         slug,
         adminMaySignIn: false,
-        binding: { transport: 'https', path: 'signin', destinations: stdDestinations(), settings: {} },
+        binding: { transport: 'https', path: 'signin', destinations: destinationsFor(p), settings: {} },
       })
       apiAnswers.push(r)
       expect(r.ok).toBe(true)
@@ -170,18 +188,7 @@ describe('canary scan: no secret or raw upstream body leaks through sign-in, ren
       return r
     }
 
-    // 1. Pre-registered client secret + API key stored sealed in envelopes.
-    const idKey = await prep('cankey')
-    const ring = await parseKeyRing(w.ringJson)
-    if (!ring.ok) throw new Error('ring')
-    const clients: StoredClients = { v: 1, registered: null, app: { clientId: 'app-1', clientSecret: CANARY.clientSecret } }
-    const sealedClient = await seal(ring.ring, idKey, 'client', JSON.stringify(clients))
-    const sealedKey = await seal(ring.ring, idKey, 'key', CANARY.apiKey)
-    const rk0 = w.raw(idKey) as ConnectionRecord
-    w.store(idKey).put('record', { ...rk0, client: sealedClient, key: sealedKey })
-    apiAnswers.push(await w.core(idKey).accountStatus(idKey))
-
-    // 2. Sign-in error callback and iss mismatch with canary in error_description / iss.
+    // 1. Sign-in error callback and iss mismatch with canary in iss.
     const idErr = await prep('canerr')
     const cbErr = await startAndAuth(idErr)
     apiAnswers.push(
@@ -189,7 +196,7 @@ describe('canary scan: no secret or raw upstream body leaks through sign-in, ren
         state: cbErr.searchParams.get('state')!,
         memberId: inhouse.memberId,
         actorKind: 'inhouse',
-        iss: [issuerOf('std')],
+        iss: [issuerOf('reg-only')],
       }),
     )
     const cbWrongIss = await startAndAuth(idErr)
@@ -203,7 +210,7 @@ describe('canary scan: no secret or raw upstream body leaks through sign-in, ren
       }),
     )
 
-    // 3. Code exchange failure branches carrying canaries in raw body / error_description.
+    // 2. Code exchange failure branches carrying canaries in raw body / error_description.
     const codeFailures: (() => Promise<Response>)[] = [
       async () => Response.json({ error: 'invalid_grant', error_description: `${CANARY.rawBody} ${CANARY.code}` }, { status: 400 }),
       async () => Response.json({ error: 'incorrect_client_credentials', error_description: CANARY.clientSecret }, { status: 401 }),
@@ -224,14 +231,14 @@ describe('canary scan: no secret or raw upstream body leaks through sign-in, ren
       apiAnswers.push(await w.core(id).accountStatus(id))
     }
 
-    // 4. Connection check failure after code exchange.
+    // 3. Connection check failure after code exchange.
     const idChk = await prep('canchk')
     const cbChk = await startAndAuth(idChk)
     checkFail = true
     await finish(idChk, cbChk)
     checkFail = false
 
-    // 5. Happy sign-in + every renewal failure branch carrying canaries.
+    // 4. Happy sign-in (with registered client_secret canary) + every renewal failure branch carrying canaries.
     const renewalFailures: (() => Promise<Response>)[] = [
       async () => Response.json({ error: 'invalid_client', error_description: CANARY.clientSecret }, { status: 401 }),
       async () => Response.json({ error: 'incorrect_client_credentials', error_description: CANARY.rawBody }, { status: 401 }),
@@ -259,21 +266,21 @@ describe('canary scan: no secret or raw upstream body leaks through sign-in, ren
       apiAnswers.push(await removeConnection(w.deps(), server, { actor: inhouse, accountId: id }))
     }
 
-    // Verify we actually captured PKCE verifiers and tokens (control: paths really ran).
+    // Controls: real hub code actually handled the verifiers, client_secret canary, and tokens.
     expect(verifiers.length).toBeGreaterThanOrEqual(8)
     expect(extraSecrets.length).toBeGreaterThanOrEqual(4)
+    expect(sawClientSecretOnWire).toBe(true)
     // Zero console.warn / console.error / console.debug from the SDK or hub.
     expect(sdkNoise).toEqual([])
 
     const allStored = [...w.stores.values()].map(s => JSON.stringify([...s.map])).join('\n')
-    const allLogs = logLines.join('\n')
+    const allLogs = [...logLines, ...sdkNoise].join('\n')
     const allAnswers = JSON.stringify(apiAnswers)
     const secrets = [
       CANARY.code,
       CANARY.accessToken,
       CANARY.refreshToken,
       CANARY.clientSecret,
-      CANARY.apiKey,
       CANARY.rawBody,
       ...verifiers,
       ...extraSecrets,
