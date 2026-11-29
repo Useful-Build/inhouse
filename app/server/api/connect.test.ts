@@ -8,7 +8,7 @@
 //  4. a forged state prefix changes anything but the redirect path;
 //  5. a row change lands without its audit line, or a line without its change (one batch).
 import { env } from 'cloudflare:workers'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountSummary, HubErrorCode, HubResult } from '../../hub/index/contract.ts'
 import { openStores } from '../db/stores.ts'
 import type { Stores } from '../db/stores.ts'
@@ -68,6 +68,7 @@ const row = () => db.prepare('SELECT * FROM connector_accounts WHERE account_id 
 beforeEach(async () => {
   await db.prepare('DELETE FROM connector_accounts').run()
 })
+afterEach(() => { vi.restoreAllMocks() })
 
 describe('who may connect (failure 1)', () => {
   it('an Admin or a Member never reaches the hub', async () => {
@@ -168,7 +169,6 @@ describe('route B (failures 2 to 4)', () => {
     }
     expect(logs.flatMap(l => l.mock.calls).map(a => JSON.stringify(a)).join(''), 'no log line').not.toContain(canary)
     expect(JSON.stringify(await linesSince(db, before)), 'no audit line').not.toContain(canary)
-    for (const l of logs) l.mockRestore()
   })
 
   // A malformed `iss` is the hub's to judge (M4-O1a): the product forwards each as it came, an empty one included.

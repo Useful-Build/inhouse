@@ -135,6 +135,15 @@ describe('what the page does not open', () => {
       expect(res.status, `POST ${path}`).toBe(401)
     }
   })
+  it('hands a route only INHOUSE_ACCESS and puts the security headers on its answer, whatever the route does', async () => {
+    const seen: unknown[] = []
+    const table = [{ method: 'GET', pattern: '/oauth/client.json', handler: async (c: { env: unknown }) => { seen.push(c.env); return new Response('bare') } }] as const
+    const res = await servePublic(table, accessMatrix, new Request(URL_OF_PAGE), envWith(CONFIG), 'r')
+    expect(res?.status).toBe(200)
+    expect(Object.keys(seen[0] as object)).toEqual(['INHOUSE_ACCESS'])
+    expect(res?.headers.get('X-Content-Type-Options')).toBe('nosniff')
+    expect(res?.headers.get('Cache-Control')).toBe('no-store')
+  })
   it('a public route without its matrix row answers 500 and never runs (control: the same route with its row runs)', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const handler = vi.fn(async () => new Response('ran'))

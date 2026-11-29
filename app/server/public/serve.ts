@@ -7,7 +7,7 @@ import type { AccessRow } from '../access-matrix.ts'
 import { apiError, SECURITY_HEADERS } from '../http.ts'
 import type { PublicContext } from '../api/tool-connections/client-id.ts'
 import type { PublicRoute } from '../routes.ts'
-import { respond } from '../../shared/security-headers.ts'
+import { respond, withSecurityHeaders } from '../../shared/security-headers.ts'
 import { safeError } from '../safe-error.ts'
 
 export async function servePublic(
@@ -22,7 +22,9 @@ export async function servePublic(
   }
   if (request.method !== 'GET' && request.method !== 'HEAD') return respond(SECURITY_HEADERS, 405, { headers: { Allow: 'GET, HEAD' } })
   try {
-    const res = await route.handler({ request, env, requestId })
+    // The handler gets the one binding a public route may read, never the whole env; its answer always carries the
+    // security headers, so neither is left to each route.
+    const res = withSecurityHeaders(SECURITY_HEADERS, await route.handler({ request, env: { INHOUSE_ACCESS: env.INHOUSE_ACCESS }, requestId }))
     // HEAD: the same status and headers, no body.
     return request.method === 'HEAD' ? new Response(null, { status: res.status, headers: res.headers }) : res
   } catch (err) {

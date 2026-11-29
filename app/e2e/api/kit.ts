@@ -207,6 +207,10 @@ export function routeList(): [string, string][] {
 
 export const rowKey = (r: { method: string; pattern: string }) => `${r.method} ${r.pattern}`
 
+/** Row 170 (M4-O1b): the public client ID page, served before sign-in; the one row the sign-in sweeps (401, 403, OPTIONS) don't apply to. */
+export const PUBLIC_ROW = 'GET /oauth/client.json'
+export const isPublicRow = (r: { method: string; pattern: string }) => rowKey(r) === PUBLIC_ROW
+
 /** The `/*` block of public/_headers: the security headers every Worker answer carries. */
 export function securityHeaders(): [string, string][] {
   const out: [string, string][] = []

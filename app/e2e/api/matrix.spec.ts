@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { auditText } from '../../shared/audit-text.ts'
 import { caseFor } from './cases.ts'
-import { actor, appOrigin, call, endLiveGrants, expectError, matrixRows, me, rowKey, someKey } from './kit.ts'
+import { actor, appOrigin, call, endLiveGrants, expectError, isPublicRow, matrixRows, me, rowKey, someKey } from './kit.ts'
 import type { CallOptions, Row, Who } from './kit.ts'
 import { auditMax, auditAfter } from './db.ts'
 import { AuditArgsSchema } from '../../shared/contract/audit.ts'
@@ -66,9 +66,9 @@ async function sweep(request: APIRequestContext, row: Row, who: Principal): Prom
   }
   const r = await call(request, actor(who === 'inhouseGrant' ? 'inhouse' : who), row.method, c.path, options)
   // P8a F2: a webhook row takes no sign-in at all; unsigned by Shopify, every caller is 401 (webhooks.spec.ts). M4-O1b's
-  // public client ID page is the one `webhook` row that answers everyone alike, so its case says 200 (connect-signin.spec.ts).
+  // public client ID page (`isPublicRow`) is the one `webhook` row that answers everyone alike, so its case says 200 (connect-signin.spec.ts).
   if (c.design.class === 'webhook') {
-    if (c.passes !== 401) return expect(r.status, `${who} ${rowKey(row)}: ${r.status} ${r.text}`).toBe(c.passes)
+    if (isPublicRow(row)) return expect(r.status, `${who} ${rowKey(row)}: ${r.status} ${r.text}`).toBe(c.passes)
     return expectError(r, 401, 'unauthorized')
   }
   const v = verdict(row, who)

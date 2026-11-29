@@ -2,7 +2,7 @@
 // sent with `Sec-Fetch-Site: cross-site` gets 403 `bad_origin`, before the route runs. OPTIONS answers 405 (no CORS).
 import { expect, test } from '@playwright/test'
 import { caseFor } from './cases.ts'
-import { actor, appOrigin, call, expectError, matrixRows, rowKey } from './kit.ts'
+import { actor, appOrigin, call, expectError, isPublicRow, matrixRows, rowKey } from './kit.ts'
 import type { CallOptions } from './kit.ts'
 
 // The matrix POSTs /api/pause (route 36): resume after this file so the test build's agent isn't left paused for later
@@ -55,6 +55,17 @@ for (const row of writes) {
 for (const row of rows) {
   test(`OPTIONS ${rowKey(row)} is 405, with a sign-in or without`, async ({ request }) => {
     const path = caseFor(row).path
+    // M4-O1b's public client ID page (row 170) is served before sign-in (server/public/serve.ts): 405 with its own Allow,
+    // signed in or not, and no CORS. Every /api/* row, Shopify's webhooks included, keeps the assertions below.
+    if (isPublicRow(row)) {
+      for (const token of [undefined, null]) {
+        const r = await call(request, admin, 'OPTIONS', path, token === null ? { token: null } : {})
+        expect(r.status, `${token === null ? 'unsigned' : 'signed in'}: ${r.text}`).toBe(405)
+        expect(r.headers.allow).toBe('GET, HEAD')
+        expect(r.headers['access-control-allow-origin'], 'no CORS').toBeUndefined()
+      }
+      return
+    }
     const signedIn = await call(request, admin, 'OPTIONS', path)
     expect(signedIn.status, signedIn.text).toBe(405)
     expect(signedIn.headers.allow).toBe('GET, HEAD, POST, PUT, DELETE')

@@ -3,7 +3,7 @@
 // is tried with each kind, with the right Origin on writes so the 401 is the sign-in's and nothing else's.
 import { expect, test } from '@playwright/test'
 import { caseFor } from './cases.ts'
-import { actor, appOrigin, audOf, call, expectError, matrixRows, mint, rowKey } from './kit.ts'
+import { actor, appOrigin, audOf, call, expectError, isPublicRow, matrixRows, mint, rowKey } from './kit.ts'
 import type { Actor, AppName } from './kit.ts'
 import { newTestIssuerKey } from '../../server/auth/test-issuer-mint.ts'
 import { SEED_INHOUSE, SEED_PEOPLE } from '../../server/seed/brand.ts'
@@ -52,9 +52,9 @@ const bads: Bad[] = [
 
 for (const row of matrixRows()) {
   const c = caseFor(row)
-  // M4-O1b's public client ID page (row 170, a `webhook` row that answers 200 to everyone, passes != 401) is outside
-  // sign-in on purpose: a bad token changes nothing there (connect-signin.spec.ts). Shopify's webhook rows stay in.
-  if (c.design.class === 'webhook' && c.passes !== 401) continue
+  // M4-O1b's public client ID page (row 170) is outside sign-in on purpose: a bad token changes nothing there
+  // (connect-signin.spec.ts). Shopify's webhook rows stay in.
+  if (isPublicRow(row)) continue
   for (const bad of bads) {
     test(`${rowKey(row)} with ${bad.name} is 401`, async ({ request }) => {
       test.skip(!!process.env.E2E_TEST_BUILD_REMOTE && bad.remoteSkip !== undefined, bad.remoteSkip)
