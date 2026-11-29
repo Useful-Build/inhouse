@@ -6,7 +6,7 @@
 import { safeError } from '../../server/safe-error'
 import { WorkerEntrypoint } from 'cloudflare:workers'
 import type {
-  AccountSummary, CallToolOptions, CallerScope, CardFacts, CardFactsRequest, ConfirmToolsRequest, ConnectGateway as ConnectApi, ConnectionActor,
+  AccountSummary, CallToolOptions, CallerScope, CardFacts, CardFactsRequest, ConfirmToolsRequest, ConnectGateway as ConnectApi, ConnectReturn, ConnectionActor,
   ConnectionCredential, ConnectionListEntry, ConnectionState, ConnectionTools, ConnectionView, DetectResult, HubResult, Instant, PrepareConnectionRequest,
   UpdateConnectionRequest, WriteToolInfo,
 } from '../index/contract'
@@ -95,10 +95,10 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
   async startConnect(scope: CallerScope, req: { accountId: string; memberId: string }): Promise<HubResult<{ authorizeUrl: string; expiresAt: Instant }>> {
     return answered(this.env, async () => G.startConnect(await deps(this.env), scope, req))
   }
-  async completeConnect(scope: CallerScope, req: { state: string; code: string; memberId: string }): Promise<HubResult<{ accountId: string }>> {
+  async completeConnect(scope: CallerScope, req: { state: string; code: string; memberId: string } & ConnectReturn): Promise<HubResult<{ accountId: string }>> {
     return answered(this.env, async () => G.completeConnect(await deps(this.env), scope, req))
   }
-  async failConnect(scope: CallerScope, req: { state: string; memberId: string; error: string }): Promise<HubResult<{ accountId: string | null }>> {
+  async failConnect(scope: CallerScope, req: { state: string; memberId: string; error: string } & ConnectReturn): Promise<HubResult<{ accountId: string | null }>> {
     return answered(this.env, async () => G.failConnect(await deps(this.env), scope, req))
   }
   async disconnect(scope: CallerScope, accountId: string): Promise<HubResult<{ revoked: boolean }>> {

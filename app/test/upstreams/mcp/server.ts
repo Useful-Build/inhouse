@@ -345,6 +345,8 @@ export class FakeMcpServer {
           token_endpoint: `${auth}/token`,
           registration_endpoint: `${auth}/register`,
           revocation_endpoint: `${auth}/revoke`,
+          // REQUIRED by RFC 8414 section 2 (the official client's schema refuses a document without it; M4-O1a).
+          response_types_supported: ['code'],
           token_endpoint_auth_methods_supported: ['client_secret_post'],
         }
     if (!this.noS256) meta.code_challenge_methods_supported = ['S256']

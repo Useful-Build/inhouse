@@ -411,12 +411,15 @@ describe.each([
     expect(reached(url)).toEqual([])
     w.resolvePublic = async () => true
 
-    // Refused destination via private IP in binding
+    // Refused destination via private IP in binding. Since #734 (M4-O1a, #795) no write can store this binding (checkRecord
+    // runs bindingRefusal), so it's put raw: a record from before that check is still refused by the call itself.
     const saved = record()
-    put({
+    const priv: ConnectionRecord = {
       ...saved,
       binding: { ...saved.binding, destinations: { ...saved.binding.destinations!, mcp: 'https://10.0.0.7/mcp' } },
-    })
+    }
+    expect(checkRecord(priv)).toEqual({ ok: false, reason: 'binding refused' })
+    w.store(ID).put('record', priv)
     expect(await w.core(ID).connectionCall(ID, afterUnpause)).toMatchObject({
       ok: false,
       error: { code: 'invalid_args' },

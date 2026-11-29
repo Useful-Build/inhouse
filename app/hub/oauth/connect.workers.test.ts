@@ -39,7 +39,7 @@ async function connectNotes(): Promise<HubResult<{ accountId: string }>> {
   if (!started.ok) throw new Error(started.error.code)
   const { code, state } = await mintTestCode(started.value.authorizeUrl, { nowMs: Date.now() })
   await evictAllDurableObjects()
-  return gateways.ConnectGateway.completeConnect(server, { state, code, memberId: MEMBER })
+  return gateways.ConnectGateway.completeConnect(server, { state, code, memberId: MEMBER, actorKind: 'inhouse', iss: null })
 }
 
 describe('connect on SQLite storage', () => {

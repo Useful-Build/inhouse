@@ -8,10 +8,14 @@
 //   Object, disposes it).
 // - Stage 1 M4-R1 (N35): the connection methods are connections/gateway.ts's, re-exported here; pause and disconnect
 //   (routes 71, 72) also take a connection's account id (`mcp:<slug>`), which no registry module names.
-import type { AccountStatus, AccountSummary, CallerScope, HubResult, Instant } from '../index/contract'
+// - Stage 1 M4-O1a (N40; #674, #686): the return's `actorKind` and `iss` are parsed with `ConnectReturnSchema` on every
+//   completeConnect and failConnect, before the state is routed or taken: a missing or malformed one is `invalid_args`,
+//   never read as "none". A connection's state (`mcp:<slug>` prefix) routes to that connection's object, which checks
+//   them against its pending item. Every refusal here comes before the take, so none is one of the product's `PROVEN`.
+import type { AccountStatus, AccountSummary, CallerScope, ConnectReturn, HubResult, Instant } from '../index/contract'
 import { err, ok } from '../index/errors'
 import { log } from '../index/log'
-import { AccountIdSchema, AuthCodeSchema, CallerScopeSchema, ConnectErrorSchema, ConnectStateSchema, MemberIdSchema } from '../index/schemas'
+import { AccountIdSchema, AuthCodeSchema, CallerScopeSchema, ConnectErrorSchema, ConnectReturnSchema, ConnectStateSchema, MemberIdSchema } from '../index/schemas'
 import { isMcpConnector, type HubConnector, type Registry } from '../registry/registry'
 import { stateAccount } from './protocol'
 import { settledAnswer } from '../../shared/rpc-answer'
@@ -25,8 +29,8 @@ export {
 /** The SignIn stub methods the gateway calls. */
 export type ConnectStub = {
   beginConnect(req: { accountId: string; memberId: string }): Promise<HubResult<{ authorizeUrl: string; expiresAtMs: number }>>
-  completeConnect(req: { state: string; code: string; memberId: string }): Promise<HubResult<{ accountId: string }>>
-  failConnect(req: { state: string; memberId: string }): Promise<HubResult<{ accountId: string | null }>>
+  completeConnect(req: { state: string; code: string; memberId: string } & ConnectReturn): Promise<HubResult<{ accountId: string }>>
+  failConnect(req: { state: string; memberId: string } & ConnectReturn): Promise<HubResult<{ accountId: string | null }>>
   disconnect(accountId: string): Promise<HubResult<{ generation: number; revoked?: boolean }>>
   setPaused(accountId: string, paused: boolean): Promise<HubResult<{ paused: boolean }>>
   status(accountId: string): Promise<HubResult<AccountStatus>>
@@ -74,33 +78,44 @@ export async function startConnect(deps: ConnectDeps, scope: CallerScope, req: {
   return ok({ authorizeUrl: r.value.authorizeUrl, expiresAt: instant(r.value.expiresAtMs) })
 }
 
-/** The state's account when it routes to a known oauth_mcp connector. */
+/** The state's account when it routes to a known oauth_mcp connector, or to a connection (`mcp:<slug>`, N40). */
 function routedAccount(deps: ConnectDeps, state: unknown): string | null {
   if (!ConnectStateSchema.safeParse(state).success) return null
   const accountId = stateAccount(state as string)
   if (!accountId) return null
+  if (isConnectionAccount(accountId)) return accountId
   return modulesFor(deps, accountId).some(isMcpConnector) ? accountId : null
 }
 
-export async function completeConnect(deps: ConnectDeps, scope: CallerScope, req: { state: string; code: string; memberId: string }): Promise<HubResult<{ accountId: string }>> {
+/** The return's two fields (#674), required: exactly `ConnectReturnSchema`'s, or null. */
+function connectReturnOf(req: { actorKind?: unknown; iss?: unknown }): ConnectReturn | null {
+  const parsed = ConnectReturnSchema.safeParse({ actorKind: req.actorKind, iss: req.iss })
+  return parsed.success ? parsed.data : null
+}
+
+export async function completeConnect(deps: ConnectDeps, scope: CallerScope, req: { state: string; code: string; memberId: string } & ConnectReturn): Promise<HubResult<{ accountId: string }>> {
   if (!serverScope(scope)) return err('invalid_args', 'scope')
   if (typeof req !== 'object' || req === null) return err('invalid_args')
   if (!MemberIdSchema.safeParse(req.memberId).success) return err('invalid_args', 'memberId')
   if (!AuthCodeSchema.safeParse(req.code).success) return err('invalid_args', 'code')
+  const back = connectReturnOf(req)
+  if (!back) return err('invalid_args', 'return')
   const accountId = routedAccount(deps, req.state)
   if (!accountId) return err('state_invalid')
-  return settledAnswer(deps.signIn(accountId).completeConnect({ state: req.state, code: req.code, memberId: req.memberId }))
+  return settledAnswer(deps.signIn(accountId).completeConnect({ state: req.state, code: req.code, memberId: req.memberId, ...back }))
 }
 
 /** The AS answered `?error=`. Its value is validated and dropped: never echoed, logged or stored. */
-export async function failConnect(deps: ConnectDeps, scope: CallerScope, req: { state: string; memberId: string; error: string }): Promise<HubResult<{ accountId: string | null }>> {
+export async function failConnect(deps: ConnectDeps, scope: CallerScope, req: { state: string; memberId: string; error: string } & ConnectReturn): Promise<HubResult<{ accountId: string | null }>> {
   if (!serverScope(scope)) return err('invalid_args', 'scope')
   if (typeof req !== 'object' || req === null) return err('invalid_args')
   if (!MemberIdSchema.safeParse(req.memberId).success) return err('invalid_args', 'memberId')
   if (!ConnectErrorSchema.safeParse(req.error).success) return err('invalid_args', 'error')
+  const back = connectReturnOf(req)
+  if (!back) return err('invalid_args', 'return')
   const accountId = routedAccount(deps, req.state)
   if (!accountId) return ok({ accountId: null })
-  return settledAnswer(deps.signIn(accountId).failConnect({ state: req.state, memberId: req.memberId }))
+  return settledAnswer(deps.signIn(accountId).failConnect({ state: req.state, memberId: req.memberId, ...back }))
 }
 
 /** OAuth accounts only (OC-W1-8): Shopify's credentials are deployment config with no connect flow to bring it back. */

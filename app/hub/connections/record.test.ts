@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
 import { CONNECTION_CAPS } from '../index/contract'
 import {
-  checkRecord, ConnectionRecordSchema, preparedRecord, rebound, bindingOf, tombstoneOf, withCredential, withPolicy, withSnapshot,
+  checkRecord, checkTransition, ConnectionRecordSchema, preparedRecord, rebound, bindingOf, tombstoneOf, withCredential, withoutCredential, withPolicy, withSnapshot,
   type ConnectionRecord, type ConnectionToolRecord,
 } from './record'
 import { binding, START_MS } from './testing/kit'
@@ -128,5 +128,54 @@ describe('caps: 200 tools in a snapshot, 100 confirmed', () => {
 
   it('a tool hidden as rejected is a record the check takes (#659: M4-H keeps it, counted, never listed)', () => {
     expect(checkRecord({ ...fresh(), tools: [{ ...tool(1), hidden: 'rejected' }] })).toEqual({ ok: true })
+  })
+})
+
+describe('#734 item 2: a write is checked against what it replaces, not only its shape', () => {
+  const r = (): ConnectionRecord => ({ ...fresh(binding(undefined, { path: 'key' })), listed: true })
+  const other = binding('https://other.example.com/mcp', { path: 'key' })
+
+  it('a changed binding needs a newer generation and no credential at all', () => {
+    const prev = { ...r(), key: ENVELOPE }
+    const moved = { ...prev, binding: bindingOf(other) }
+    expect(checkTransition(prev, moved)).toEqual({ ok: false, reason: 'binding changed in place' })
+    expect(checkTransition(prev, { ...moved, generation: prev.generation + 1 })).toEqual({ ok: false, reason: 'binding changed in place' })
+    // Control: the helper drops every credential and bumps the generation.
+    expect(checkTransition(prev, rebound(prev, bindingOf(other)))).toEqual({ ok: true })
+  })
+
+  it('a changed policy (trust, pause, the Admin\'s right, the settings, a tool\'s mode or confirm) needs a newer policyRev', () => {
+    const prev = { ...r(), tools: [tool(1, 'read')] }
+    const changes: [string, ConnectionRecord][] = [
+      ['trusted', { ...prev, trusted: true }],
+      ['paused', { ...prev, paused: true }],
+      ['adminMaySignIn', { ...prev, adminMaySignIn: true }],
+      ['settings', { ...prev, binding: { ...prev.binding, settings: { plain_tools: 'on' } } }],
+      ['mode', { ...prev, tools: [{ ...tool(1, 'read'), mode: 'off' }] }],
+      ['confirmedHash', { ...prev, tools: [{ ...tool(1, 'read'), confirmedHash: 'f'.repeat(64) }] }],
+      ['a confirm dropped', { ...prev, tools: [] }],
+    ]
+    for (const [name, next] of changes) {
+      expect(checkTransition(prev, next), name).toEqual({ ok: false, reason: 'policy changed in place' })
+      expect(checkTransition(prev, { ...next, policyRev: prev.policyRev + 1 }), name).toEqual({ ok: true })
+    }
+    // Controls: the helper bumps it; a new unreviewed tool, a learned era or a new credential is not a policy change.
+    expect(checkTransition(prev, withPolicy(prev, { trusted: true }))).toEqual({ ok: true })
+    expect(checkTransition(prev, { ...prev, tools: [tool(1, 'read'), tool(2)] })).toEqual({ ok: true })
+    expect(checkTransition(prev, { ...prev, binding: { ...prev.binding, era: 'modern' } })).toEqual({ ok: true })
+    expect(checkTransition(prev, withCredential(prev, 'key', ENVELOPE, 'needs_review'))).toEqual({ ok: true })
+  })
+
+  it('a binding the gateway\'s prepare would refuse fails checkRecord (a private address, a credential address shared)', () => {
+    const ok = fresh(binding(undefined, { path: 'signin', extra: { token: 'https://login.example.com/token' } }))
+    expect(checkRecord(ok)).toEqual({ ok: true })
+    expect(checkRecord({ ...ok, binding: { ...ok.binding, destinations: { ...ok.binding.destinations!, token: 'https://10.0.0.7/token' } } })).toEqual({ ok: false, reason: 'binding refused' })
+    expect(checkRecord({ ...ok, binding: { ...ok.binding, destinations: { ...ok.binding.destinations!, token: ok.binding.destinations!.mcp } } })).toEqual({ ok: false, reason: 'binding refused' })
+  })
+
+  it('#791: a new credential, or none, doesn\'t inherit the old generation\'s list backoff', () => {
+    const prev = { ...r(), lastError: { code: 'rate_limited' as const, atMs: START_MS } }
+    expect(withCredential(prev, 'key', ENVELOPE, 'needs_review').lastError).toBeNull()
+    expect(withoutCredential(prev).lastError).toBeNull()
   })
 })
