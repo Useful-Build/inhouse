@@ -157,16 +157,16 @@ export interface ServerGateway {
 export interface ConnectGateway {
   startConnect(scope: CallerScope, req: { accountId: string; memberId: string }): Promise<HubResult<{ authorizeUrl: string; expiresAt: Instant }>>
   /**
-   * Stage 1 M4 (N40; #674): `actorKind`, who finished the sign-in (the pending item binds it), and `iss`, every `iss`
-   * value the return carried, in order, or null when it carried none (two: a doubled `iss`, refused). M4-O1a checks
-   * them (a present `iss` against the issuer it recorded, on success and on error, before anything else is trusted) and
-   * makes both required here; until then the hub reads neither, as it read no `iss` before M4. They are optional here
-   * only because the hub's own test callers live under `app/hub/testing/` (Lane 4); the product's caller is held to
-   * `ConnectReturn` (server/api/connect.ts `ConnectBinding`), and the hub parses them with `ConnectReturnSchema`.
+   * Stage 1 M4 (N40; #674, M4-O1a): `actorKind`, who finished the sign-in (a connection's pending item binds it), and
+   * `iss`, every `iss` value the return carried, in order, or null when it carried none. Both are required and parsed
+   * with `ConnectReturnSchema`: a missing field is refused (`invalid_args`), never read as "none". A connection's sign-in
+   * compares a present `iss` with the issuer it recorded (one value, plain string compare; two values are refused), on
+   * success and on error, before anything else is trusted. Every refusal before the state is taken answers
+   * `invalid_args`, `state_invalid` or `internal` (#686), so a forged state's prefix never proves an account.
    */
-  completeConnect(scope: CallerScope, req: { state: string; code: string; memberId: string } & Partial<ConnectReturn>): Promise<HubResult<{ accountId: string }>>
+  completeConnect(scope: CallerScope, req: { state: string; code: string; memberId: string } & ConnectReturn): Promise<HubResult<{ accountId: string }>>
   /** The AS answered `?error=`: consume the state and record it. The error value is never echoed. `actorKind`, `iss`: as `completeConnect`'s. */
-  failConnect(scope: CallerScope, req: { state: string; memberId: string; error: string } & Partial<ConnectReturn>): Promise<HubResult<{ accountId: string | null }>>
+  failConnect(scope: CallerScope, req: { state: string; memberId: string; error: string } & ConnectReturn): Promise<HubResult<{ accountId: string | null }>>
   disconnect(scope: CallerScope, accountId: string): Promise<HubResult<{ revoked: boolean }>>
   setPaused(scope: CallerScope, accountId: string, paused: boolean): Promise<HubResult<{ paused: boolean }>>
   /**

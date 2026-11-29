@@ -7,7 +7,7 @@ import { DurableObject } from 'cloudflare:workers'
 import { safeError } from '../../server/safe-error'
 import { settledAnswer } from '../../shared/rpc-answer'
 import { connectors } from '../connectors/index'
-import type { HubResult } from '../index/contract'
+import type { ConnectReturn, HubResult } from '../index/contract'
 import { err } from '../index/errors'
 import { drainPendingTestLogs, log } from '../index/log'
 import { keyRingFor } from '../crypto/keyring'
@@ -249,6 +249,8 @@ export class SignIn extends DurableObject<Env> {
       connectionHooks,
       objectOps,
       resolvePublic: resolverFor(hubEnv),
+      // Stage 1 M4-O1a (N40): the two return addresses a connection's sign-in may use, from hub config only.
+      connectReturn: () => ({ inhouse: (env as HubEnv & { CONNECT_REDIRECT_URI?: unknown }).CONNECT_REDIRECT_URI, brand: (env as HubEnv & { CONNECT_REDIRECT_URI_BRAND?: unknown }).CONNECT_REDIRECT_URI_BRAND }),
     })
   }
 
@@ -325,10 +327,10 @@ export class SignIn extends DurableObject<Env> {
   beginConnect(req: { accountId: string; memberId: string }) {
     return this.#guard(() => this.#core.beginConnect(req))
   }
-  completeConnect(req: { state: string; code: string; memberId: string }) {
+  completeConnect(req: { state: string; code: string; memberId: string } & Partial<ConnectReturn>) {
     return this.#guard(() => this.#core.completeConnect(req))
   }
-  failConnect(req: { state: string; memberId: string }) {
+  failConnect(req: { state: string; memberId: string } & Partial<ConnectReturn>) {
     return this.#guard(() => this.#core.failConnect(req))
   }
   mcpCall(req: McpCallRequest) {

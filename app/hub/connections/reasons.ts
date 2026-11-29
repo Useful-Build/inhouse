@@ -57,6 +57,11 @@ export const CONNECT_REASONS = [
   'open_without_credential',
   'anonymous_unproven',
   'settings_invalid',
+  // A sign-in (N40, M4-O1a).
+  'signin_changed',
+  'issuer_mismatch',
+  'no_client',
+  'signin_refused',
 ] as const
 
 export type ConnectReason = (typeof CONNECT_REASONS)[number]

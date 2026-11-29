@@ -84,3 +84,29 @@ describe('guardedSender: what object operations, revocation and detect get', () 
     expect(r.sent.length).toBe(1)
   })
 })
+
+describe('#735: a bound sender reads the record\'s destinations again right before the send', () => {
+  it('a remove or a rebind that lands during the DNS await stops the hop; the caller\'s own last check is asked too', async () => {
+    const r = recording()
+    let current: ConnectionDestinations | null = D
+    const send = (moveTo: ConnectionDestinations | null) => guardedSender({
+      destinations: () => current,
+      upstream: async () => r.base,
+      resolvePublic: async () => ((current = moveTo), true),
+      bound: true,
+    })
+    // Removed during the await.
+    expect(await send(null)({ purpose: 'token', url: D.token!, cls: 'code', method: 'POST', body: 'x' })).toEqual({ ok: false, refusal: 'stopped' })
+    // Rebound to another token address during the await.
+    current = D
+    expect(await send({ ...D, token: 'https://login.example.com/other-token' })({ purpose: 'token', url: D.token!, cls: 'code', method: 'POST', body: 'x' })).toEqual({ ok: false, refusal: 'stopped' })
+    // The caller's own check (a sign-in's fence) refuses.
+    current = D
+    expect(await send(D)({ purpose: 'token', url: D.token!, cls: 'code', method: 'POST', body: 'x', lastCheck: () => false })).toEqual({ ok: false, refusal: 'stopped' })
+    expect(r.sent).toEqual([])
+    // Control: unchanged, it leaves once.
+    current = D
+    expect((await send(D)({ purpose: 'token', url: D.token!, cls: 'code', method: 'POST', body: 'x', lastCheck: () => true })).ok).toBe(true)
+    expect(r.sent.length).toBe(1)
+  })
+})

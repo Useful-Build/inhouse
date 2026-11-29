@@ -9,6 +9,8 @@
 // - afterCall (M4-H, drift.ts): the call's result, with `commit` to store what it learned under the same fence.
 // - write (M4-W1): an MCP write, through `send` (exactly one POST; `sent` as call.ts reports it).
 // - revoke (M4-O1a): best effort, the credentials a remove or a disconnect took out of the record.
+// M4-O1a fills `credentialFor` for the sign-in path, `revoke`, `startConnectionSignIn` and the `signinStart` operation
+// (oauth/flow.ts); the return leg (completeConnect, failConnect) is signin/core.ts's, over the same module.
 // - methods (gateway side) and objectOps (in the connection's own object): the ConnectGateway methods owned by later
 //   packages (contract.ts names each owner).
 import type { ConfirmToolsRequest, ConnectionActor, ConnectionCredential, ConnectionState, ConnectionTools, DetectResult, HubErrorCode, HubResult, Instant, WriteToolInfo } from '../index/contract'
@@ -24,6 +26,8 @@ import type { McpCredential } from '../oauth/http'
 import type { GuardedSend } from './send'
 import type { CallResult, ConnectionCallRequest, Fence } from './call'
 import type { CredentialClass, ResolvePublic } from './destinations'
+import type { Random } from '../oauth/protocol'
+import { revokeSignIn, signInCredential, SIGNIN_START, startSignIn, type ReturnConfig } from '../oauth/flow'
 import type { ConnectionGatewayDeps } from './gateway'
 import { checkConnection, checkGateOp, checkListOp } from './check'
 import { detectConnection } from './detect'
@@ -31,7 +35,18 @@ import type { ConnectionBinding, ConnectionRecord } from './record'
 import { setTrustedMethod, setTrustedOp } from './trust'
 import { listWriteToolsMethod, WRITE_TOOLS, writeTool, writeToolsOp } from './write'
 
-export type CredentialForContext = { record: ConnectionRecord; request: ConnectionCallRequest; keyring: () => Promise<KeyRingResult>; nowMs: number }
+export type CredentialForContext = {
+  record: ConnectionRecord
+  request: ConnectionCallRequest
+  keyring: () => Promise<KeyRingResult>
+  nowMs: number
+  /** The record now (null: gone). Synchronous. */
+  read(): ConnectionRecord | null
+  /** The guarded sender over the record's destinations at each send (a sign-in's renewal goes to `token` only). */
+  send: GuardedSend
+  /** One synchronous re-read, change and put (null from the change: nothing written). A renewal's save (M4-O1a). */
+  update(change: (r: ConnectionRecord) => ConnectionRecord | null): ConnectionRecord | null
+}
 export type BeforeCallContext = { record: ConnectionRecord; request: ConnectionCallRequest; fence: Fence; nowMs: number }
 export type AfterCallContext = {
   record: ConnectionRecord
@@ -73,16 +88,17 @@ export type ConnectionHooks = {
 }
 
 export const connectionHooks: ConnectionHooks = {
-  credentialFor: async ctx => err('not_built', ctx.record.binding.path === 'key' ? 'credentialFor:key' : 'credentialFor:signin'),
+  // M4-O1a (oauth/flow.ts): a sign-in's access token, renewed first when due. The key is M4-B's.
+  credentialFor: async ctx => (ctx.record.binding.path === 'signin' ? signInCredential(ctx) : err('not_built', 'credentialFor:key')),
   // M4-H (drift.ts): mode, hidden, the confirmed hash and generation, a write's pinned hash and freshness, now.
   beforeCall: driftBeforeCall,
   // M4-H (drift.ts): a complete list stores the snapshot; a failed one only its failure; a HeaderMismatch makes it stale.
   afterCall: driftAfterCall,
   // M4-W1 (write.ts): one POST, never retried; sent: 'no' only when nothing left.
   write: writeTool,
-  // A sign-in's tokens are revoked by M4-O1a; until then a record holding one reports it unrevoked. A key or a client
+  // M4-O1a (oauth/flow.ts): a sign-in's tokens revoked at the server's revocation address (RFC 7009). A key or a client
   // has nothing to revoke at the server: dropping it from the record is the whole removal.
-  revoke: async ctx => ctx.captured.token === null && ctx.captured.refresh === null,
+  revoke: ctx => revokeSignIn(ctx),
 }
 
 /** What a gateway-side method hook gets: the gateway's deps (registry, objects, index) and the parsed request. */
@@ -103,7 +119,8 @@ export type MethodHooks = {
 export const methodHooks: MethodHooks = {
   detectConnection: (ctx, req) => detectConnection(ctx, req), // M4-D
   setTrusted: setTrustedMethod, // M4-L
-  startConnectionSignIn: async () => err('not_built', 'startConnectionSignIn'),
+  // M4-O1a (oauth/flow.ts): inside the connection's own object, so the Admin's right is checked in the same turn.
+  startConnectionSignIn: async (ctx, req) => startAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, SIGNIN_START, { actor: req.actor }))),
   setConnectionCredential: async () => err('not_built', 'setConnectionCredential'),
   checkConnection: (ctx, req) => checkConnection(ctx, req), // M4-D
   // M4-H (snapshot.ts): each runs inside the connection's own object, through its `connectionOp`.
@@ -132,6 +149,12 @@ export type ObjectOpContext = {
   /** The DNS half of the address check (destinations.ts). */
   resolvePublic: ResolvePublic
   call(req: ConnectionCallRequest): Promise<CallResult>
+  /** One-time pending items (a sign-in's state, M4-O1a): one use, swept by the object's alarm. */
+  pending: { put(key: string, data: unknown, ttlMs: number): Promise<HubResult<{ expiresAtMs: number }>> }
+  /** Randomness (a sign-in's state). */
+  random: Random
+  /** The hub's two configured return addresses (N40), raw: oauth/flow.ts validates them. Never a caller's. */
+  connectReturn(): ReturnConfig
 }
 
 /** Operations later packages run inside a connection's object (a trust flip, a confirm, a credential's save). */
@@ -148,6 +171,17 @@ export const objectOps: ObjectOps = {
   [SNAPSHOT_TOOLS]: ctx => snapshotToolsOp(ctx), // M4-H: route 168, refreshed first when stale
   [CONFIRM_TOOLS]: (ctx, req) => confirmToolsOp(ctx, req), // M4-H: route 169
   [WRITE_TOOLS]: ctx => writeToolsOp(ctx), // M4-W1: confirmed write tools from the stored snapshot
+  [SIGNIN_START]: startSignIn, // M4-O1a: route 165's object half
+}
+
+const StartAnswerSchema = z.strictObject({ authorizeUrl: z.string().max(8192), host: z.string().max(255), expiresAtMs: z.int().nonnegative() })
+
+/** The start's answer read back as the contract's type: a refusal as it is, a value only in its schema's shape. */
+function startAnswer(r: HubResult<unknown>): HubResult<{ authorizeUrl: string; host: string; expiresAt: Instant }> {
+  if (!r.ok) return r
+  const parsed = StartAnswerSchema.safeParse(r.value)
+  if (!parsed.success) return err('internal', 'start_answer')
+  return { ok: true, value: { authorizeUrl: parsed.data.authorizeUrl, host: parsed.data.host, expiresAt: { iso: new Date(parsed.data.expiresAtMs).toISOString(), ms: parsed.data.expiresAtMs } } }
 }
 
 /** An object's answer read back as the contract's type: a refusal as it is, a value only in its schema's shape. */

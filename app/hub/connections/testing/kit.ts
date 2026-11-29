@@ -16,6 +16,10 @@ import { connectionHooks, methodHooks, type ConnectionHooks, type ObjectOps } fr
 import { INDEX_OBJECT } from '../index'
 import type { ResolvePublic } from '../destinations'
 import { guardedSender } from '../send'
+import type { ReturnConfig } from '../../oauth/flow'
+
+/** The two return addresses the fixture login server and our ID page list (test/upstreams/mcp/as.ts). */
+export const RETURN: ReturnConfig = { inhouse: 'https://inhouse.example.com/api/connect/callback', brand: 'https://brand.example.com/api/connect/callback' }
 
 export const server: CallerScope = { kind: 'server', job: 'test', requestId: 'req-conn' }
 export const run: CallerScope = { kind: 'run', runId: 'run-1', principalId: 'p-1', requestId: 'req-conn' }
@@ -55,6 +59,8 @@ export class ConnWorld {
   around: Around = (_a, _m, call) => call()
   /** A connection call's per-request deadline (cores built after a change take it). */
   timeoutMs = 2_000
+  /** The hub's two return addresses (M4-O1a); a test may unset either. */
+  connectReturn: ReturnConfig = { ...RETURN }
   /** Every object and index call, in order. */
   readonly calls: string[] = []
   modules: readonly HubConnector[] = connectors as readonly HubConnector[]
@@ -89,6 +95,7 @@ export class ConnWorld {
         objectOps: this.ops,
         resolvePublic: (host, signal) => this.resolvePublic(host, signal),
         callTimeoutMs: this.timeoutMs,
+        connectReturn: () => this.connectReturn,
       })
       this.cores.set(accountId, c)
     }

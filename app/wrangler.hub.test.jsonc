@@ -49,6 +49,8 @@
 		"SLACK_TEAM_ID": "T0TEST0001",
 		"SLACK_PRIVATE_SEARCH": "off",
 		"CONNECT_REDIRECT_URI": "https://inhouse.example.com/api/connect/callback",
+		// Stage 1 M4-O1a: invented, the brand host's return (the fixture login server and ID page list both).
+		"CONNECT_REDIRECT_URI_BRAND": "https://brand.example.com/api/connect/callback",
 		// P5 W4: invented, the product origin Slack notices link to.
 		"APP_ORIGIN": "https://inhouse.example.com",
 		// Stage 1 M2-C: TEST-ONLY invented write-scoped Shopify app on its own fake store (never the read fixture).
