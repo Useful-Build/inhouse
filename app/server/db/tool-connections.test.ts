@@ -212,6 +212,50 @@ describe('tombstones (failure 3)', () => {
 })
 
 describe('revisions only move forward (failure 4)', () => {
+  it('at the same revision, a sync that started earlier doesn\'t undo a later one\'s state (#779)', async () => {
+    const a = slug()
+    await sync({ ok: true, value: [conn(a, { state: 'live' })] }, { nowMs: T + 10 })
+    await sync({ ok: true, value: [conn(a, { state: 'needs_review' })] }, { nowMs: T + 5 })
+    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ state: 'live', synced_at_ms: T + 10 }])
+  })
+
+  it('a write that lands between the sync\'s read and its batch wins: the statement refuses the older facts, and a guarded line with them (#779)', async () => {
+    for (const [name, meanwhile] of [
+      ['a newer policy revision', 'policy_rev = 3'],
+      ['the same revision, written later', `synced_at_ms = ${T + 10}`],
+    ] as const) {
+      const a = slug()
+      await sync({ ok: true, value: [conn(a)] })
+      const since = await lastLineId(db)
+      const ext: SyncExtension = (hub, _stored, x) => [auditInsert(
+        { atMs: x.nowMs, actorId: SYSTEM_MEMBER_ID, args: { action: 'connection.tool_changed', accountId: hub.accountId, tool: `${hub.slug}_t`, defHash: 'c'.repeat(64), change: 'changed' }, target: { kind: 'connector', id: hub.accountId }, requestId: x.requestId },
+        { table: 'tool_connections', where: 'account_id = ?', params: [hub.accountId], stamp: x.stamp },
+      )]
+      const r = await sync({ ok: true, value: [conn(a, { policyRev: name === 'a newer policy revision' ? 2 : 1, state: 'live' })] }, {
+        extend: ext,
+        beforeBatch: async () => { await db.prepare(`UPDATE tool_connections SET state = 'sign_in_again', ${meanwhile} WHERE account_id = ?`).bind(`mcp:${a}`).run() },
+      })
+      expect(r, name).toMatchObject({ ok: true, writes: 1 })
+      expect(await rowsOf([`mcp:${a}`]), name).toMatchObject([{ state: 'sign_in_again' }])
+      expect((await linesSince(db, since)).filter(l => l.target_id === `mcp:${a}`), name).toEqual([])
+    }
+  })
+
+  it('a stale or removed connection runs no extension and writes nothing (#779)', async () => {
+    const [a, b] = [slug(), slug()]
+    await sync({ ok: true, value: [conn(a, { generation: 3, policyRev: 4 }), conn(b, { generation: 2, policyRev: 1 })] }, { nowMs: T + 10 })
+    await store.removed(`mcp:${b}`, true, at())
+    const seen: string[] = []
+    const ext: SyncExtension = hub => { seen.push(`${hub.accountId}:${hub.generation}:${hub.policyRev}`); return [stmt(NOTICE_INSERT_SQL, `tc_stale_${hub.slug}`, 'team', null, 'routine_failed', '{}', null, 'tool', null, T, 0, '{}', 'x')] }
+    for (const stale of [conn(a, { generation: 2, policyRev: 9, state: 'live' }), conn(a, { generation: 3, policyRev: 3, state: 'live' }), conn(a, { generation: 3, policyRev: 4, state: 'live' })]) {
+      // The last one is the same revision, read before the row's write (an earlier clock).
+      expect(await sync({ ok: true, value: [stale, conn(b, { generation: 2, policyRev: 1 })] }, { extend: ext, nowMs: T + 5 })).toMatchObject({ ok: true, writes: 0 })
+    }
+    expect(seen).toEqual([])
+    expect((await db.prepare("SELECT id FROM notices WHERE id LIKE 'tc_stale_%'").all()).results).toEqual([])
+    expect(await rowsOf([`mcp:${a}`, `mcp:${b}`])).toMatchObject([{ generation: 3, policy_rev: 4, state: 'needs_review' }, { removed: 'removed' }])
+  })
+
   it('an older generation or policy revision doesn\'t move a row back; the same revision may change the state', async () => {
     const a = slug()
     await sync({ ok: true, value: [conn(a, { generation: 2, policyRev: 5, state: 'live' })] })
@@ -300,6 +344,25 @@ describe('the routes\' writes', () => {
     const lines = (await linesSince(db, since)).filter(l => l.target_id === `mcp:${a}`)
     expect(lines.map(l => [l.action, JSON.parse(l.args_json)])).toEqual([['connection.changed', { accountId: `mcp:${a}`, changed: ['about', 'admin_may_sign_in'] }]])
     expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ name: 'Notes', about: 'Shared notes', admin_may_sign_in: 1, policy_rev: 2 }])
+  })
+
+  it('route 163\'s write on an absent tombstone takes it back; an older revision keeps the facts but the text and line land (#779)', async () => {
+    const a = slug()
+    await store.prepared(view(a, { generation: 2, policyRev: 5, state: 'live' }), { name: 'Notes', about: '' }, at())
+    await sync({ ok: true, value: [] })
+    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ removed: 'absent' }])
+    const since = await lastLineId(db)
+    await store.changed(view(a, { generation: 2, policyRev: 4, state: 'needs_review' }), { name: 'Desk' }, ['name'], at())
+    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ removed: null, removed_at_ms: null, name: 'Desk', generation: 2, policy_rev: 5, state: 'live' }])
+    expect((await linesSince(db, since)).filter(l => l.target_id === `mcp:${a}`).map(l => l.action)).toEqual(['connection.changed'])
+  })
+
+  it('route 161\'s write never takes back a removed tombstone (#779)', async () => {
+    const a = slug()
+    await store.prepared(view(a), { name: 'Notes', about: '' }, at())
+    await store.removed(`mcp:${a}`, true, at())
+    await store.prepared(view(a), { name: 'Back', about: '' }, at())
+    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ removed: 'removed', name: 'Notes' }])
   })
 
   it('route 171\'s write: a removed tombstone and one line; removing again writes nothing; no row: the line alone', async () => {

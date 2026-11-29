@@ -10,7 +10,8 @@
 // Stage 1 M4-R2 (N35): route C also runs the connections' sync (db/tool-connections.ts) and lists each tool connected
 // by address that the hub's answer names, in `details` under its account id (`mcp:<slug>`), with the hub's state, path,
 // trust, pause and how many of its confirmed tools changed (`connection`). It isn't put in `connected`: the hub gives a
-// connection no connect date, and a connected tool needs one. Pause and disconnect (routes D and E) take only the
+// connection no connect date, and a connected tool needs one. A sync that fails never takes the page down: it's logged,
+// the page lists the built-in tools alone and says so (`connectionsUnreadable`), and the copy's rows are never shown instead. Pause and disconnect (routes D and E) take only the
 // catalog's accounts for now.
 import { ToolPausedInputSchema } from '../../shared/contract/tools.ts'
 import type { ToolChannel, ToolDetail, ToolsData } from '../../shared/contract/tools.ts'
@@ -20,9 +21,10 @@ import { readBody, writer } from '../db/handler-kit.ts'
 import type { At } from '../db/members.ts'
 import { apiError, apiJson } from '../http.ts'
 import type { Handler, HandlerContext } from '../routes.ts'
-import type { AccountSummary, ConnectGateway, ConnectionPath, ConnectionState, HubError, HubErrorCode } from '../../hub/index/contract.ts'
+import type { AccountSummary, ConnectGateway, ConnectionPath, ConnectionState, HubError } from '../../hub/index/contract.ts'
 import type { ConnectorAccount } from '../db/connector-accounts.ts'
 import type { ToolConnectionStore } from '../db/tool-connections.ts'
+import { safeError } from '../safe-error.ts'
 import { TOOL_CATALOG, catalogByAccount } from './tools-catalog.ts'
 import { withTestShopConnectInWorker } from '@test-shop'
 import type { CatalogEntry } from './tools-catalog.ts'
@@ -135,7 +137,7 @@ const SLACK_CHANNEL_NEED: StageIndex = 1
  * hub returned its account and says it's configured; every key in the lists names such an account. No timestamp is
  * invented: a time the hub and the row can't give is never replaced by the clock.
  */
-export function buildToolsData(input: { accounts: readonly AccountSummary[]; rows: readonly ConnectorAccountRow[]; nowMs: number; enabled?: readonly string[]; connections?: readonly RuntimeConnection[] }): ToolsData {
+export function buildToolsData(input: { accounts: readonly AccountSummary[]; rows: readonly ConnectorAccountRow[]; nowMs: number; enabled?: readonly string[]; connections?: readonly RuntimeConnection[]; connectionsUnreadable?: true }): ToolsData {
   const { nowMs } = input
   // An operation key starts with its connector (`shopify.order.tag_add`). None given: none enabled, the N2 default.
   const acting = new Set((input.enabled ?? []).map(op => op.split('.')[0]))
@@ -215,7 +217,10 @@ export function buildToolsData(input: { accounts: readonly AccountSummary[]; row
 
   // `readDone` is a STUB (like `lastRead`): the tools the agent can read now (active, not paused, no reconnect needed),
   // until the morning check records what it has read.
-  return { connected, channels, beingConnected, lastRead: { default: NEVER_READ }, catalog, details, connection, setup: {}, readDone: readable }
+  return {
+    connected, channels, beingConnected, lastRead: { default: NEVER_READ }, catalog, details, connection, setup: {}, readDone: readable,
+    ...(input.connectionsUnreadable ? { connectionsUnreadable: true as const } : {}),
+  }
 }
 
 // ---- Handlers ----
@@ -240,17 +245,32 @@ export function hubFailure(error: HubError): Response {
 /** The catalog entry a path's `:accountId` names: the hub's account id only (a connector key is unknown, 404). */
 const entryOf = (param: string | undefined): CatalogEntry | undefined => (param === undefined ? undefined : catalogByAccount(param))
 
+/**
+ * The connections the sync read now, or null when it failed (the hub refused or its answer couldn't be read, or D1
+ * threw). A failure is logged and never takes the page down: the page lists the built-in tools and says the
+ * connections couldn't be read (`connectionsUnreadable`), and never falls back to the copy's rows.
+ */
+async function syncedConnections(deps: ToolsDeps, c: HandlerContext): Promise<RuntimeConnection[] | null> {
+  try {
+    const r = await deps.connections.sync({ requestId: c.requestId, nowMs: c.nowMs })
+    if (r.ok) return r.listed
+    console.error({ event: 'tool_connections_unreadable', requestId: c.requestId, code: r.code })
+  } catch (err) {
+    console.error({ event: 'tool_connections_unreadable', requestId: c.requestId, error: safeError(err) })
+  }
+  return null
+}
+
 export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { listTools: Handler; setToolPaused: Handler; disconnectTool: Handler } {
   /** Route C, `GET /api/tools`. A query string is ignored. */
   const listTools: Handler = async c => {
     const deps = resolve(c)
-    const hub = await (deps.listView ?? deps.gateway).listAccounts(scopeOf(c, 'tools.list'))
+    // Stage 1 M4-R2 (N35): the connections' copy is synced when the Tools page loads, beside the other reads.
+    const [hub, rows, enabled, connections] = await Promise.all([
+      (deps.listView ?? deps.gateway).listAccounts(scopeOf(c, 'tools.list')), deps.accounts.list(), deps.accounts.enabledOperations(), syncedConnections(deps, c),
+    ])
     if (!hub.ok) return hubFailure(hub.error)
-    const [rows, enabled] = await Promise.all([deps.accounts.list(), deps.accounts.enabledOperations()])
-    // Stage 1 M4-R2 (N35): the connections' copy is synced when the Tools page loads, and the page lists what the hub said.
-    const synced = await deps.connections.sync({ requestId: c.requestId, nowMs: c.nowMs })
-    if (!synced.ok) return hubFailure({ code: (synced.code as HubErrorCode), message: 'tool connections' })
-    return apiJson(buildToolsData({ accounts: hub.value, rows, nowMs: c.nowMs, enabled, connections: synced.listed }))
+    return apiJson(buildToolsData({ accounts: hub.value, rows, nowMs: c.nowMs, enabled, ...(connections === null ? { connectionsUnreadable: true } : { connections }) }))
   }
 
   /**

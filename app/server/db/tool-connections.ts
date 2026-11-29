@@ -88,10 +88,13 @@ export interface ConnectionText { name: string; about: string }
 
 /**
  * Extra statements for one connection's batch (M4-H's tool rows, their lines and notices), given the hub's word and the
- * stored row (null before the first copy). Returned statements run in the same batch as the connection's row, after it;
- * an audit line among them may guard on `{ table: 'tool_connections', where: 'account_id = ?', params: [id], stamp }`.
- * Empty: nothing for this connection. It must be idempotent: once its batch committed, it returns nothing for the same
- * hub word again.
+ * stored row (null before the first copy). Returned statements run in the same batch as the connection's row, after it.
+ * It isn't called for a connection whose row the copy's write would refuse (`copyRefused`: a removed tombstone, an older
+ * revision, or the same revision read before the row's last write). The row can still move between that read and the
+ * batch, so every statement must carry the same guard: write only where this batch's row write landed, i.e. guard on
+ * `{ table: 'tool_connections', where: 'account_id = ?', params: [id], stamp }` (an audit line's guard) or an equivalent
+ * `WHERE EXISTS (... req_id = stamp)`. Empty: nothing for this connection. It must be idempotent: once its batch
+ * committed, it returns nothing for the same hub word again.
  */
 export type SyncExtension = (hub: HubConnection, stored: ToolConnectionRow | null, at: At & { stamp: string }) => Promise<Stmt[]> | Stmt[]
 
@@ -134,25 +137,40 @@ const FACT_COLUMNS = [
   'transport', 'path', 'connector', 'state', 'trusted', 'admin_may_sign_in', 'paused', 'generation', 'policy_rev',
   'list_fetched_at_ms', 'list_ttl_ms', 'list_complete', 'synced_at_ms',
 ] as const
+/** Each fact column set from the incoming facts only where they are FRESH; otherwise kept. */
+const freshFacts = () => FACT_COLUMNS.map(k => `${k} = CASE WHEN ${FRESH} THEN excluded.${k} ELSE tool_connections.${k} END`).join(', ')
 const factValues = (c: ConnectionFacts, nowMs: number) => [
   c.transport, c.path, c.connector, c.state, bit(c.trusted), bit(c.adminMaySignIn), bit(c.paused), c.generation, c.policyRev,
   c.list?.fetchedAtMs ?? null, c.list?.ttlMs ?? null, c.list === null ? null : bit(c.list.complete), nowMs,
 ]
 
 /**
- * The sync's write of one connection's facts. A new row takes the slug as its name (a prepare names it). It never moves
- * a row back to an older revision (a sync that read the hub before another write landed), and never takes back a
- * 'removed' tombstone, which only a newer generation could (none comes: a removed slug is never prepared again).
+ * The incoming facts (`excluded`) are at least as new as the row's: a newer generation, or the same generation with a
+ * newer policy revision, or the same revision read no earlier than the row's last write (`synced_at_ms`, the writer's
+ * request clock), so a sync that read the hub before another write landed never moves a row back.
  */
+const FRESH = `(excluded.generation > tool_connections.generation
+  OR (excluded.generation = tool_connections.generation AND (excluded.policy_rev > tool_connections.policy_rev
+    OR (excluded.policy_rev = tool_connections.policy_rev AND excluded.synced_at_ms >= tool_connections.synced_at_ms))))`
+/** A 'removed' tombstone gives way only to a newer generation (none comes: a removed slug is never prepared again). */
+const NOT_REMOVED = `(tool_connections.removed IS NOT 'removed' OR excluded.generation > tool_connections.generation)`
+
+/** What the copy's write would refuse, read in JS (FRESH and NOT_REMOVED, as the statement checks them). */
+export function copyRefused(row: ToolConnectionRow, c: ConnectionFacts, nowMs: number): boolean {
+  if (row.removed === 'removed' && c.generation <= row.generation) return true
+  if (c.generation !== row.generation) return c.generation < row.generation
+  if (c.policyRev !== row.policy_rev) return c.policyRev < row.policy_rev
+  return nowMs < row.synced_at_ms
+}
+
+/** The sync's write of one connection's facts. A new row takes the slug as its name (a prepare names it). */
 function copyStmt(c: ConnectionFacts, nowMs: number, stamp: string): Stmt {
   const cols = ['account_id', 'slug', 'name', 'about', ...FACT_COLUMNS, 'req_id']
   return stmt(
     `INSERT INTO tool_connections (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})
      ON CONFLICT (account_id) DO UPDATE SET ${FACT_COLUMNS.map(k => `${k} = excluded.${k}`).join(', ')},
        removed = NULL, removed_at_ms = NULL, req_id = excluded.req_id, rev = tool_connections.rev + 1
-     WHERE (tool_connections.removed IS NOT 'removed' OR excluded.generation > tool_connections.generation)
-       AND (excluded.generation > tool_connections.generation
-         OR (excluded.generation = tool_connections.generation AND excluded.policy_rev >= tool_connections.policy_rev))`,
+     WHERE ${NOT_REMOVED} AND ${FRESH}`,
     c.accountId, c.slug, c.slug, '', ...factValues(c, nowMs), stamp,
   )
 }
@@ -213,6 +231,8 @@ export async function syncConnections(d: SyncDeps): Promise<SyncResult> {
   const batches: Stmt[][] = []
   for (const c of listed) {
     const row = rows.get(c.accountId) ?? null
+    // A write the statement would refuse runs nothing, its extension included.
+    if (row !== null && copyRefused(row, c, d.nowMs)) continue
     const stamp = writeStamp(d.requestId)
     const extra = d.extend ? await d.extend(c, row, { actorId: SYSTEM_MEMBER_ID, requestId: d.requestId, nowMs: d.nowMs, stamp }) : []
     if (row !== null && sameFacts(row, c) && extra.length === 0) continue
@@ -265,7 +285,7 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
     /**
      * Route 161: the hub prepared the connection (`view`). One batch: its facts, the typed name and about line, and the
      * `connection.prepared` line, written only when this generation's line isn't written yet (a retried prepare, which
-     * the hub answers again with the same record, writes none).
+     * the hub answers again with the same record, writes none). Never over a 'removed' tombstone; the facts only forward.
      */
     async prepared(view: ConnectionView, text: ConnectionText, at: At): Promise<void> {
       const c = factsOfView(view)
@@ -275,9 +295,10 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
         stmt(
           `INSERT INTO tool_connections (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})
            ON CONFLICT (account_id) DO UPDATE SET name = excluded.name, about = excluded.about,
-             ${FACT_COLUMNS.map(k => `${k} = excluded.${k}`).join(', ')}, removed = NULL, removed_at_ms = NULL,
+             ${freshFacts()}, removed = NULL, removed_at_ms = NULL,
              req_id = CASE WHEN tool_connections.prepared_generation IS excluded.prepared_generation THEN tool_connections.req_id ELSE excluded.req_id END,
-             prepared_generation = excluded.prepared_generation, rev = tool_connections.rev + 1`,
+             prepared_generation = excluded.prepared_generation, rev = tool_connections.rev + 1
+           WHERE ${NOT_REMOVED}`,
           c.accountId, c.slug, text.name, text.about, ...factValues(c, at.nowMs), c.generation, stamp,
         ),
         line({ action: 'connection.prepared', accountId: c.accountId, transport: c.transport, path: c.path, generation: c.generation }, c.accountId, at, stamp),
@@ -286,7 +307,8 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
 
     /**
      * Route 163: the hub's answer after the change, the text that changed, and the line naming each changed part (none:
-     * no line). One batch.
+     * no line). One batch. The hub answered it live, so an 'absent' tombstone goes; a 'removed' one stays (nothing is
+     * written). The text and the line always land; the facts only forward.
      */
     async changed(view: ConnectionView, text: Partial<ConnectionText>, parts: readonly ('name' | 'about' | 'admin_may_sign_in' | 'settings')[], at: At): Promise<void> {
       const c = factsOfView(view)
@@ -294,7 +316,7 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
       const cols = ['account_id', 'slug', 'name', 'about', ...FACT_COLUMNS, 'req_id']
       const set = [
         ...(text.name !== undefined ? ['name = excluded.name'] : []), ...(text.about !== undefined ? ['about = excluded.about'] : []),
-        ...FACT_COLUMNS.map(k => `${k} = excluded.${k}`), 'req_id = excluded.req_id', 'rev = tool_connections.rev + 1',
+        freshFacts(), 'removed = NULL', 'removed_at_ms = NULL', 'req_id = excluded.req_id', 'rev = tool_connections.rev + 1',
       ]
       await runBatch(db, [
         stmt(
