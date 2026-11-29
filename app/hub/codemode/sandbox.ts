@@ -73,12 +73,13 @@ export function createSandbox(deps: SandboxDeps): CodeMode {
       let expired = false
       try {
         // One live run per id: an earlier run's binding is closed before this one's exists. A run that can't get its
-        // turn within its deadline (or whose deadline closed it meanwhile) answers timeout without entering the isolate.
+        // turn within its deadline answers timeout without entering the isolate (one its deadline closed meanwhile
+        // enters it, and its first call is refused: codemode.workers.test.ts A.7.8).
         release = await ledger.acquire(id, deadlineMs - (now() - started), () => {
           expired = true
           api.close()
         })
-        if (!release || api.closed) throw new TurnTimeout()
+        if (!release) throw new TurnTimeout()
         const worker = deps.loader.get(id, () => {
           cold = true
           deps.onCodeRequested?.(id)
