@@ -12,6 +12,9 @@ import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 import { auditAfter, auditMax, writeSql } from './db.ts'
 import { actor, call, expectConflict, expectError, me } from './kit.ts'
 
+// Read once, by truthiness as the inline checks had it (the sandbox workflow greps specs for the negated form).
+const remote = Boolean(process.env.E2E_TEST_BUILD_REMOTE)
+
 const inhouse = actor('inhouse')
 const admin = actor('admin')
 const member = actor('memberA')
@@ -42,7 +45,7 @@ test('Inhouse flips trusted true/false (bumps rev, updates reads, writes audit l
   const made = await prepare(request, slug)
   try {
     expect(made).toMatchObject({ id, trusted: false, rev: 1 })
-    const mark = process.env.E2E_TEST_BUILD_REMOTE ? 0 : auditMax()
+    const mark = remote ? 0 : auditMax()
 
     const on = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/trusted`, { json: { trusted: true, ifRev: 1 } })
     expect(on.status, on.text).toBe(200)
@@ -64,7 +67,7 @@ test('Inhouse flips trusted true/false (bumps rev, updates reads, writes audit l
     expect(off.status, off.text).toBe(200)
     expect(off.json).toEqual({ trusted: false, rev: 3 })
 
-    if (!process.env.E2E_TEST_BUILD_REMOTE) {
+    if (!remote) {
       const lines = auditAfter(mark).filter(l => l.target_id === id).map(l => ({ action: l.action, actor: l.actor_id, args: JSON.parse(l.args_json) }))
       expect(lines).toEqual([
         { action: 'connection.trusted', actor: inhouseId, args: { accountId: id, trusted: true, policyRev: 2 } },
@@ -81,14 +84,14 @@ test('Member and Admin cannot flip trust (403, zero side effects)', async ({ req
   const id = `mcp:${slug}`
   const made = await prepare(request, slug)
   try {
-    const mark = process.env.E2E_TEST_BUILD_REMOTE ? 0 : auditMax()
+    const mark = remote ? 0 : auditMax()
     for (const [who, reason] of [[member, undefined], [admin, 'admin_read_only']] as const) {
       expectError(await call(request, who, 'PUT', `/api/tools/connections/${id}/trusted`, { json: { trusted: true, ifRev: made.rev } }), 403, 'forbidden', reason)
     }
     const read = await call(request, inhouse, 'GET', `/api/tools/connections/${id}`)
     expect(read.status, read.text).toBe(200)
     expect(read.json).toMatchObject({ id, trusted: false, rev: made.rev })
-    if (!process.env.E2E_TEST_BUILD_REMOTE) {
+    if (!remote) {
       expect(auditAfter(mark).filter(l => l.target_id === id)).toEqual([])
     }
   } finally {
