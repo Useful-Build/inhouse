@@ -67,8 +67,8 @@ export function listingOfSdk(out: McpListOk | McpFail): Listing {
 }
 
 /** A hub error from the credentialed list (`connectionCall`), as a listing. */
-export function listingOfHubError(error: HubError): Listing {
-  const code: HubErrorCode = error.code
+export function listingOfHubError(fault: HubError): Listing {
+  const code: HubErrorCode = fault.code
   switch (code) {
     case 'needs_key':
     case 'credentials_rejected':
@@ -87,7 +87,7 @@ export function listingOfHubError(error: HubError): Listing {
     case 'invalid_args':
       return { ok: false, reason: 'destination_refused', refused: false }
     default:
-      return { ok: false, passthrough: error }
+      return { ok: false, passthrough: fault }
   }
 }
 

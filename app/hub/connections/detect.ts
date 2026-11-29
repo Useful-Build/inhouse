@@ -49,12 +49,15 @@ const META = {
 
 /** Internal: a run that ends in one listed reason. Its message is the reason, never anything a server said. */
 class Stop extends Error {
-  readonly reason: ConnectReason
-  constructor(reason: ConnectReason) {
-    super(reason)
-    this.reason = reason
+  readonly code: ConnectReason
+  constructor(code: ConnectReason) {
+    super(code)
+    this.code = code
   }
 }
+
+/** Internal: a bug in this module (a budget past its limit, a hop refused as another class), never a server's doing. */
+class Bug extends Error {}
 
 type Obj = Record<string, unknown>
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -78,16 +81,7 @@ function abortable<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
     }
     const onAbort = () => reject(new Stop('timed_out'))
     signal.addEventListener('abort', onAbort, { once: true })
-    p.then(
-      v => {
-        signal.removeEventListener('abort', onAbort)
-        resolve(v)
-      },
-      e => {
-        signal.removeEventListener('abort', onAbort)
-        reject(e)
-      },
-    )
+    p.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort))
   })
 }
 
@@ -225,7 +219,7 @@ class Run {
   /** One hop and its body read, under one deadline. `own`: the address the person pasted (else one a server named). */
   async request<T>(o: { method: 'GET' | 'POST'; url: string; own: boolean; headers: Record<string, string>; body?: string }, read: (res: Response, signal: AbortSignal) => Promise<T>): Promise<T> {
     // A budget past its limit is a bug in this module, not a server's doing: it throws, and nothing is sent.
-    if (o.method === 'POST' ? ++this.posts > this.limits.posts : ++this.gets > this.limits.gets) throw new Error('detect: request budget')
+    if (o.method === 'POST' ? ++this.posts > this.limits.posts : ++this.gets > this.limits.gets) throw new Bug('detect: request budget')
     const left = this.limits.totalMs - (Date.now() - this.startedAt)
     if (left <= 0) throw new Stop('timed_out')
     const controller = new AbortController()
@@ -242,13 +236,13 @@ class Run {
       if (!hop.ok) {
         if (timedOut) throw new Stop('timed_out')
         const reason = reasonOfHop(hop.refusal, o.own)
-        if (reason === null) throw new Error('detect: a request with no credential was refused as another class')
+        if (reason === null) throw new Bug('detect: a request with no credential was refused as another class')
         throw new Stop(reason)
       }
       return await read(hop.response, controller.signal)
     } catch (e) {
       if (e instanceof Stop) throw e
-      if (e instanceof Error && e.message.startsWith('detect:')) throw e
+      if (e instanceof Bug) throw e
       // The network failed, or the deadline hit while reading.
       throw new Stop(timedOut ? 'timed_out' : 'unreachable')
     } finally {
@@ -392,7 +386,7 @@ export async function detectConnection(ctx: MethodHookContext, req: { url: strin
   try {
     return await detect(run, req.url, opts.manifests ?? (await loadManifests()))
   } catch (e) {
-    if (e instanceof Stop) return refuse(e.reason)
+    if (e instanceof Stop) return refuse(e.code)
     return err('internal')
   }
 }

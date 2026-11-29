@@ -27,9 +27,9 @@ const gatewayOf = (c: ConnectionsCtx): DetectGateway => c.env.HUB_CONNECT as unk
 const REFUSED = 'connect refused by the provider: '
 
 /** The reason after that text when it is a listed one; null for anything else. */
-export function reasonOf(error: HubError): string | null {
-  if (!error.message.startsWith(REFUSED)) return null
-  const reason = error.message.slice(REFUSED.length)
+export function reasonOf(refusal: HubError): string | null {
+  if (!refusal.message.startsWith(REFUSED)) return null
+  const reason = refusal.message.slice(REFUSED.length)
   return isConnectReasonCode(reason) ? reason : null
 }
 
