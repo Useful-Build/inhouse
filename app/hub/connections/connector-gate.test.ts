@@ -4,7 +4,7 @@ import { fc, test as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import {
   BuiltConnectorSchema, CONNECTOR_LIMITS, connectorHeaderRefused, connectorWorkerCode, connectorWorkerId, containsKey, keyForms, methodAllowed,
-  readConnectorReturn, readToolList, requestPlan,
+  OVERRIDE_HEADERS, readConnectorReturn, readToolList, requestPlan, validKey,
 } from './connector-gate'
 
 const C = { hosts: ['api.tool.example'], key: { header: 'X-Api-Key', prefix: '' } }
@@ -54,6 +54,22 @@ describe('requestPlan', () => {
     expect(requestPlan(C, read, URL_OK, { headers: { 'X-Note': 'a\r\nAuthorization: x' } })).toEqual({ ok: false, refusal: 'header' })
   })
 
+  it('no method or route override and no range header, in any mode and any case (round 1)', () => {
+    for (const h of [...OVERRIDE_HEADERS, 'X-HTTP-Method-Override', 'X-Http-Method', 'X-Method-Override', 'X-Original-URL', 'X-Rewrite-Url', 'Range', 'If-Range']) {
+      expect(requestPlan(C, read, URL_OK, { headers: { [h]: 'POST' } })).toEqual({ ok: false, refusal: 'header' })
+      expect(requestPlan(C, write, URL_OK, { method: 'POST', headers: { [h]: 'DELETE' }, body: '{}' })).toEqual({ ok: false, refusal: 'header' })
+    }
+  })
+
+  it('header values are printable ASCII or tab only (round 1)', () => {
+    for (const v of ['caf\u00e9', 'a\u0001b', 'a\u007fb', '\u2028', 'a\u0000']) expect(requestPlan(C, read, URL_OK, { headers: { 'X-Note': v } })).toEqual({ ok: false, refusal: 'header' })
+    expect(requestPlan(C, read, URL_OK, { headers: { 'X-Note': 'a\tb ~' } }).ok).toBe(true)
+  })
+
+  it('the request goes to the host as checked: a trailing dot is dropped from the URL (round 1)', () => {
+    expect(requestPlan(C, read, 'https://API.tool.example./v1?q=1', undefined)).toMatchObject({ ok: true, plan: { url: 'https://api.tool.example/v1?q=1', host: 'api.tool.example' } })
+  })
+
   it('a body only where the method takes one, and within the cap', () => {
     expect(requestPlan(C, write, URL_OK, { method: 'GET', body: 'x' })).toEqual({ ok: false, refusal: 'bad_init' })
     expect(requestPlan(C, write, URL_OK, { method: 'POST', body: 'x'.repeat(CONNECTOR_LIMITS.maxRequestBodyBytes + 1) })).toEqual({ ok: false, refusal: 'body_too_large' })
@@ -78,6 +94,44 @@ describe('requestPlan', () => {
 })
 
 describe('the key in an echo', () => {
+  const KEY = 'test-only-key-Zq9+/x="w\\a'
+  const forms = keyForms(KEY, 'Bearer ')
+  const b64 = (t: string) => btoa(String.fromCharCode(...new TextEncoder().encode(t)))
+
+  it('JSON-escaped, percent-encoded in either case, and canonical JSON of a \\u-escaped answer (round 1)', () => {
+    expect(containsKey(JSON.stringify({ k: KEY }), forms)).toBe(true)
+    expect(containsKey(`?k=${encodeURIComponent(KEY).toLowerCase()}`, forms)).toBe(true)
+    expect(containsKey(`?k=${encodeURIComponent(KEY)}`, forms)).toBe(true)
+    const escaped = `{"k":"${[...KEY].map(c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`).join('')}"}`
+    expect(escaped).not.toContain('test-only')
+    expect(containsKey(escaped, forms)).toBe(true)
+  })
+
+  it('base64 and base64url at every alignment, padded or not (round 1)', () => {
+    for (const pre of ['', 'x', 'xy', 'xyz']) {
+      for (const s of [KEY, `Bearer ${KEY}`]) {
+        const e = b64(`${pre}${s}tail`)
+        for (const v of [e, e.replace(/=+$/, ''), e.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')]) expect(containsKey(`{"echo":"${v}"}`, forms), `${pre}|${v}`).toBe(true)
+      }
+    }
+  })
+
+  prop.prop([fc.string({ unit: fc.constantFrom(...'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.~+/='), minLength: 8, maxLength: 64 }), fc.uint8Array({ maxLength: 5 }), fc.uint8Array({ maxLength: 5 }), fc.boolean()])(
+    'property: base64 of any bytes around the key holds a form',
+    (key, pre, post, url) => {
+      const k = new TextEncoder().encode(key)
+      const all = new Uint8Array([...pre, ...k, ...post])
+      let e = btoa(String.fromCharCode(...all)).replace(/=+$/, '')
+      if (url) e = e.replace(/\+/g, '-').replace(/\//g, '_')
+      expect(containsKey(e, keyForms(key, ''))).toBe(true)
+    },
+  )
+
+  it('only a printable, space-free key of 1 to 4096 characters is used (round 1)', () => {
+    for (const k of ['', 'a b', 'a\nb', 'caf\u00e9', 'x'.repeat(4097), null, 42]) expect(validKey(k)).toBe(false)
+    expect(validKey('k-1_~')).toBe(true)
+  })
+
   it('found as is, URL-encoded and in base64', () => {
     const key = 'k+y/with=chars'
     const forms = keyForms(key, 'Bearer ')
@@ -97,7 +151,7 @@ describe('the connector config', () => {
   })
 
   it('a private, local, upper-case or dotless host, a host twice or none is refused', () => {
-    for (const hosts of [['10.0.0.1'], ['localhost'], ['api.localhost'], ['169.254.169.254'], ['API.tool.example'], ['intranet'], ['a.example', 'a.example'], [], ['api.tool.example:8443'], ['api.tool.example/x']]) {
+    for (const hosts of [['10.0.0.1'], ['93.184.216.34'], ['localhost'], ['api.localhost'], ['169.254.169.254'], ['API.tool.example'], ['intranet'], ['a.example', 'a.example'], [], ['api.tool.example:8443'], ['api.tool.example/x']]) {
       expect(BuiltConnectorSchema.safeParse({ ...ok, hosts }).success).toBe(false)
     }
   })

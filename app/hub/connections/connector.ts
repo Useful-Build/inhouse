@@ -16,7 +16,11 @@
 // - A list gets no capability at all (the kit's `listTools()` takes none). A connection check and a read get a `read`
 //   capability (GET and HEAD); only a write gets a `write` one.
 // - Any refusal during a call fails the call (a connector that tries a host off its list or a POST on a read is broken
-//   or hostile; its answer isn't used). The result names reason codes only, never a URL, header or body.
+//   or hostile; its answer isn't used), and closes the capability at once: no later request leaves and every request
+//   in flight is aborted. The result names reason codes only, never a URL, header or body.
+// - One byte budget per call (maxReadBytes), taken chunk by chunk across every answer, concurrent ones included.
+// - The key is checked in every answer before the connector sees it, and in the connector's return (its canonical JSON,
+//   which is also what the hub passes on), in each form keyForms knows.
 //
 // Wiring: connectionCall (call.ts) answers `not_built` for `transport: 'connector'` until a caller with the loader and
 // the key (M4-B's `credentialFor`) delegates here; this module takes both as inputs and never reads `env` itself.
@@ -28,8 +32,8 @@ import type { Upstream } from '../oauth/http'
 import type { ResolvePublic } from './destinations'
 import {
   BuiltConnectorSchema, CONNECTOR_LIMITS, CONNECTOR_WORKER_LIMITS, RESPONSE_HEADERS, connectorWorkerCode, connectorWorkerId, containsKey, keyForms,
-  readConnectorReturn, readToolList, requestPlan, toolResultOf,
-  type BuiltConnector, type ConnectorGrant, type ConnectorTool, type EgressRefusal, type OutboundAnswer,
+  readConnectorReturn, readToolList, requestPlan, toolResultOf, validKey,
+  type BuiltConnector, type ConnectorGrant, type ConnectorTool, type EgressRefusal, type KeyForm, type OutboundAnswer,
 } from './connector-gate'
 
 /** The connectors compiled into this hub. Empty until M4-P2's first one; each entry is its own reviewed PR. */
@@ -81,8 +85,11 @@ const realTimer = (ms: number, fn: () => void): (() => void) => {
   return () => clearTimeout(t)
 }
 
-/** A body read to at most `maxBytes` (null past it). Never throws. */
-async function cappedText(res: Response, maxBytes: number): Promise<string | null> {
+/**
+ * A body read to at most `maxBytes`, each chunk also taken from the call's shared budget (`take`, false when spent): null
+ * past either. Never throws.
+ */
+async function cappedText(res: Response, maxBytes: number, take: (n: number) => boolean): Promise<string | null> {
   if (!res.body) return ''
   const reader = res.body.getReader()
   const chunks: Uint8Array[] = []
@@ -92,7 +99,7 @@ async function cappedText(res: Response, maxBytes: number): Promise<string | nul
       const { done, value } = await reader.read()
       if (done) break
       total += value.byteLength
-      if (total > maxBytes) {
+      if (total > maxBytes || !take(value.byteLength)) {
         await reader.cancel().catch(() => undefined)
         return null
       }
@@ -121,7 +128,7 @@ class Gate {
   readonly #host: ConnectorHost
   readonly #grant: ConnectorGrant
   readonly #key: string
-  readonly #forms: string[]
+  readonly #forms: KeyForm[]
   #asked = 0
 
   constructor(host: ConnectorHost, grant: ConnectorGrant, key: string) {
@@ -136,9 +143,18 @@ class Gate {
     this.#inFlight.abort()
   }
 
+  /** A refusal is recorded and closes the gate: the call has failed, so nothing more leaves and nothing in flight lands. */
   #refuse(r: EgressRefusal): OutboundAnswer {
     this.refused.push(r)
+    this.close()
     return { ok: false, refused: r }
+  }
+
+  /** Takes `n` bytes from the call's read budget; false (nothing taken) when it would run past maxReadBytes. */
+  #take = (n: number): boolean => {
+    if (this.readBytes + n > CONNECTOR_LIMITS.maxReadBytes) return false
+    this.readBytes += n
+    return true
   }
 
   async fetch(rawUrl: unknown, rawInit: unknown): Promise<OutboundAnswer> {
@@ -161,20 +177,24 @@ class Gate {
         this.stop ??= stop
         return this.#refuse('stopped')
       }
-      const headers = new Headers(plan.headers)
-      const k = this.#host.connector.key
-      headers.set(k.header, `${k.prefix}${this.#key}`)
+      let request: Request
+      try {
+        const headers = new Headers(plan.headers)
+        const k = this.#host.connector.key
+        headers.set(k.header, `${k.prefix}${this.#key}`)
+        request = new Request(plan.url, { method: plan.method, headers, body: plan.body, redirect: 'manual', signal: controller.signal })
+      } catch {
+        return this.#refuse('header')
+      }
       this.sent++
       let res: Response
       try {
-        res = await this.#host.upstream(new Request(plan.url, { method: plan.method, headers, body: plan.body, redirect: 'manual', signal: controller.signal }))
+        res = await this.#host.upstream(request)
       } catch {
         return this.#refuse(controller.signal.aborted ? 'aborted' : 'upstream_failed')
       }
-      const left = CONNECTOR_LIMITS.maxReadBytes - this.readBytes
-      const body = await cappedText(res, Math.min(CONNECTOR_LIMITS.maxResponseBytes, left))
+      const body = await cappedText(res, CONNECTOR_LIMITS.maxResponseBytes, this.#take)
       if (body === null) return this.#refuse(controller.signal.aborted ? 'aborted' : 'too_large')
-      this.readBytes += new TextEncoder().encode(body).byteLength
       const out: Record<string, string> = {}
       for (const name of RESPONSE_HEADERS) {
         const v = res.headers.get(name)
@@ -243,7 +263,7 @@ export async function connectorCall(host: ConnectorHost, req: ConnectorRequest):
   const none: EgressLog = { sent: 0, refused: [] }
   const fail = (code: HubErrorCode, detail: string, egress: EgressLog = none): ConnectorResult => ({ ok: false, error: hubError(code, detail), sent: egress.sent > 0 ? 'unknown' : 'no', egress })
   if (!BuiltConnectorSchema.safeParse(host.connector).success) return fail('not_configured', 'connector_config')
-  if (req.kind !== 'list' && host.key === null) return fail('needs_key', 'no_key')
+  if (req.kind !== 'list' && !validKey(host.key)) return fail('needs_key', host.key === null ? 'no_key' : 'bad_key')
   const first = host.lastCheck()
   if (first) return fail(first, 'stopped')
 
@@ -287,20 +307,26 @@ export async function connectorCall(host: ConnectorHost, req: ConnectorRequest):
   if (gate?.stop) return fail(gate.stop, 'stopped', egress)
   const stop = host.lastCheck()
   if (stop) return fail(stop, 'stopped', egress)
-  if (egress.refused.length > 0) return fail(REFUSAL_CODE[egress.refused[0]!], `egress_${egress.refused[0]}`, egress)
+  // The deadline first: closing the gate there aborts what was in flight, and that abort isn't the connector's fault.
   if (settled.kind === 'timeout') return fail('upstream_unavailable', 'deadline', egress)
+  if (egress.refused.length > 0) return fail(REFUSAL_CODE[egress.refused[0]!], `egress_${egress.refused[0]}`, egress)
   if (settled.kind === 'error') return fail('upstream_unavailable', 'connector_threw', egress)
   const read = readConnectorReturn(settled.value)
   if (!read.ok) {
     dispose(settled.value)
     return fail('upstream_unavailable', 'bad_return', egress)
   }
-  // The connector never holds the key; if it shows up anyway, nothing of the answer is used.
-  if (host.key !== null && containsKey(read.text, keyForms(host.key, host.connector.key.prefix))) return fail('internal', 'key_in_return', egress)
+  // What the hub passes on is the canonical JSON of what came back (no `\uXXXX` escape survives), checked for the key
+  // in every form, with the raw text too. The connector never holds the key; if it shows up anyway, nothing is used.
+  const canonical = JSON.stringify(read.value)
+  if (validKey(host.key)) {
+    const forms = keyForms(host.key, host.connector.key.prefix)
+    if (containsKey(read.text, forms) || containsKey(canonical, forms)) return fail('internal', 'key_in_return', egress)
+  }
   if (req.kind === 'list') {
     const tools = readToolList(read.value)
     return tools ? { ok: true, value: { kind: 'list', tools }, egress } : fail('upstream_unavailable', 'bad_list', egress)
   }
   if (req.kind === 'check') return { ok: true, value: { kind: 'check', result: read.value }, egress }
-  return { ok: true, value: { kind: req.kind, result: toolResultOf(read.text) }, egress }
+  return { ok: true, value: { kind: req.kind, result: toolResultOf(canonical) }, egress }
 }

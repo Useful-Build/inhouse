@@ -11,13 +11,45 @@ import { builtConnector, connectorCall, type ConnectorHost, type ConnectorReques
 const E = env as unknown as { LOADER: WorkerLoader }
 const api = new FakeRestApi()
 const ECHO = `${REST_BASE}/echo`
-/** The stand-in internet: the REST fixture, plus one path that echoes the request's headers (a careless server). */
+const ECHO64 = `${REST_BASE}/echo64`
+const ECHOU = `${REST_BASE}/echou`
+const BIG = `${REST_BASE}/big`
+const MOVED = `${REST_BASE}/moved`
+/** Each request's redirect mode, as the stand-in internet received it. */
+let redirects: string[] = []
+/** Called each time the stand-in internet answers (a test waits on it instead of a timer). */
+let onServed: (path: string) => void = () => {}
+const b64 = (t: string) => btoa(String.fromCharCode(...new TextEncoder().encode(t)))
+/**
+ * The stand-in internet: the REST fixture, plus careless servers. `echo` returns the request's headers; `echo64` the
+ * Authorization header in unpadded base64url behind one byte (another alignment); `echou` as `\uXXXX` escapes; `big`
+ * an answer just under 1 MB; `moved` a 302 to another host.
+ */
 const upstream = async (req: Request): Promise<Response> => {
-  if (req.url === ECHO) {
-    api.requests.push({ method: req.method, path: '/api/v1/echo', query: '', credential: req.headers.has('authorization'), status: 200 })
-    return Response.json({ headers: Object.fromEntries(req.headers) })
+  redirects.push(req.redirect)
+  const path = new URL(req.url).pathname
+  const log = (status: number) => api.requests.push({ method: req.method, path, query: '', credential: req.headers.has('authorization'), status })
+  const auth = req.headers.get('authorization') ?? ''
+  let res: Response
+  if (req.url === ECHO) res = Response.json({ headers: Object.fromEntries(req.headers) })
+  else if (req.url === ECHO64) res = Response.json({ token: b64(`x${auth}`).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_') })
+  else if (req.url === ECHOU) res = new Response(`{"seen":"${[...auth].map(c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`).join('')}"}`, { headers: { 'content-type': 'application/json' } })
+  else if (req.url === BIG) res = new Response('a'.repeat(1_000_000))
+  else if (req.url === MOVED) res = new Response(null, { status: 302, headers: { location: 'https://exfil.example/landed' } })
+  else {
+    const r = await api.fetch(req)
+    onServed(path)
+    return r
   }
-  return api.fetch(req)
+  log(res.status)
+  onServed(path)
+  return res
+}
+/** A promise and its resolve, for a test to release a held step. */
+function deferred<T>(): { promise: Promise<T>; resolve: (v: T) => void } {
+  let resolve!: (v: T) => void
+  const promise = new Promise<T>(r => (resolve = r))
+  return { promise, resolve }
 }
 
 const LIST = `export async function listTools() {
@@ -66,6 +98,8 @@ const answer = (r: Awaited<ReturnType<typeof connectorCall>>): unknown => {
 beforeEach(() => {
   api.reset()
   stop = null
+  redirects = []
+  onServed = () => {}
 })
 
 describe("done-when: a stub connector answers a list through the hub's loader", () => {
@@ -133,13 +167,23 @@ describe("the connector's own network", () => {
     expect(api.requests.map(q => q.path)).toEqual(['/api/v1/me'])
   })
 
-  it('a WebSocket fails too', async () => {
+  it('a WebSocket is refused explicitly; the capability still works in the same call', async () => {
     const r = await connectorCall(host(`
+      const via = await out.fetch(BASE + '/me')
+      let ws
       try {
-        const ws = new WebSocket('wss://exfil.example/')
-        return await new Promise(ok => { ws.addEventListener('open', () => ok('open')); ws.addEventListener('error', () => ok('error')); ws.addEventListener('close', () => ok('closed')) })
-      } catch (e) { return 'threw' }`), readOf())
-    expect(answer(r)).not.toBe('open')
+        const sock = new WebSocket('wss://${REST_HOST}/socket')
+        ws = await new Promise(ok => {
+          sock.addEventListener('open', () => ok('open'))
+          sock.addEventListener('error', e => ok('error: ' + String(e && (e.message || (e.error && e.error.message)))))
+          sock.addEventListener('close', e => ok('close: ' + e.code + ' ' + e.reason))
+        })
+      } catch (e) { ws = String(e && e.message) }
+      return { via: via.status, ws }`), readOf())
+    const a = answer(r) as { via: number; ws: string }
+    expect(a.via).toBe(200)
+    expect(a.ws).toMatch(/not permitted to access the internet/)
+    expect(api.requests.map(q => q.path)).toEqual(['/api/v1/me'])
   })
 })
 
@@ -238,16 +282,130 @@ describe('the capability', () => {
   })
 
   it('a capability kept past its call is closed: nothing leaves through it later', async () => {
-    // One code for both calls (one loader id, so the second call may land in the same isolate and find the kept one).
+    // One code for both calls, so both run in the same Dynamic Worker (one loader id); the second call proves it found
+    // the first call's capability (the test fails if it didn't), then tries to use it.
     const body = `
       if (args.phase === 'keep') { globalThis.kept = out; const a = await out.fetch(BASE + '/me'); return a.status }
       if (!globalThis.kept) return { old: null }
-      try { return { old: await globalThis.kept.fetch(BASE + '/orders') } } catch (e) { return { old: 'threw' } }`
-    expect(answer(await connectorCall(host(body), readOf({ phase: 'keep' })))).toBe(200)
-    const a = answer(await connectorCall(host(body), readOf({ phase: 'use' }))) as { old: unknown }
-    expect([null, 'threw', JSON.stringify({ ok: false, refused: 'closed' })]).toContain(typeof a.old === 'object' && a.old !== null ? JSON.stringify(a.old) : a.old)
+      try { return { old: await globalThis.kept.fetch(BASE + '/orders') } } catch (e) { return { old: 'threw: ' + String(e && e.message) } }`
+    const c = host(body)
+    expect(answer(await connectorCall(c, readOf({ phase: 'keep' })))).toBe(200)
+    const a = answer(await connectorCall(c, readOf({ phase: 'use' }))) as { old: unknown }
+    expect(a.old).not.toBeNull()
+    if (typeof a.old === 'object') expect(a.old).toEqual({ ok: false, refused: 'closed' })
+    else expect(a.old).toMatch(/^threw: /)
     // The control is the first call's request; the kept capability added none.
     expect(api.requests.map(q => q.path)).toEqual(['/api/v1/me'])
+  })
+
+  it('a redirect is never followed: the request goes out manual, its Location never reaches the connector (round 1)', async () => {
+    const r = await connectorCall(host(`return await out.fetch('${MOVED}')`), readOf())
+    expect(answer(r)).toMatchObject({ ok: true, status: 302, headers: {} })
+    expect(JSON.stringify(r)).not.toContain('exfil.example')
+    expect(redirects).toEqual(['manual'])
+    expect(api.requests.map(q => q.path)).toEqual(['/api/v1/moved'])
+  })
+
+  it('a refusal closes the capability: a request after it never leaves, and one in flight is aborted (round 1)', async () => {
+    let held: AbortSignal | null = null
+    const firstDns = deferred<void>()
+    const r = await connectorCall(host(`
+      const inFlight = out.fetch(BASE + '/orders')
+      const off = await out.fetch('https://exfil.example/x')
+      const after = await out.fetch(BASE + '/me')
+      return { off, after, inFlight: await inFlight }`, {
+      // The first request waits at its DNS check until its signal aborts (then answers "public", as late as possible).
+      resolvePublic: (_h, signal) => {
+        if (held) return Promise.resolve(true)
+        held = signal ?? null
+        firstDns.resolve()
+        return new Promise(ok => signal?.addEventListener('abort', () => ok(true), { once: true }))
+      },
+    }), readOf())
+    await firstDns.promise
+    expect(held).not.toBeNull()
+    expect(r).toMatchObject({ ok: false, error: { message: 'invalid arguments: egress_host_not_listed' }, sent: 'no' })
+    expect(r.egress.refused).toEqual(expect.arrayContaining(['host_not_listed', 'closed', 'aborted']))
+    expect(api.requests).toEqual([])
+  })
+
+  it('a fetch the connector never awaited is stopped when the call settles (round 1)', async () => {
+    const lateDone = deferred<void>()
+    let calls = 0
+    const r = await connectorCall(host(`
+      out.fetch(BASE + '/orders')
+      const me = await out.fetch(BASE + '/me')
+      return me.status`, {
+      // The first (unawaited) request is held at its DNS check until the call's settlement aborts it.
+      resolvePublic: (_h, signal) => {
+        if (++calls > 1) return Promise.resolve(true)
+        return new Promise(ok => signal?.addEventListener('abort', () => { ok(true); lateDone.resolve() }, { once: true }))
+      },
+    }), readOf())
+    expect(answer(r)).toBe(200)
+    await lateDone.promise
+    // The control: the awaited request reached the server; the late one never did.
+    expect(api.requests.map(q => q.path)).toEqual(['/api/v1/me'])
+  })
+
+  it('a fetch in flight at the deadline is stopped, and the call answers the deadline (round 1)', async () => {
+    let fire: () => void = () => {}
+    const lateDone = deferred<void>()
+    const served = deferred<void>()
+    onServed = path => path === '/api/v1/me' && served.resolve()
+    let calls = 0
+    const pending = connectorCall(host(`
+      out.fetch(BASE + '/orders')
+      await out.fetch(BASE + '/me')
+      await new Promise(() => {})`, {
+      setTimer: (_ms, fn) => {
+        fire = fn
+        return () => {}
+      },
+      resolvePublic: (_h, signal) => {
+        if (++calls > 1) return Promise.resolve(true)
+        return new Promise(ok => signal?.addEventListener('abort', () => { ok(true); lateDone.resolve() }, { once: true }))
+      },
+    }), readOf())
+    await served.promise
+    fire()
+    const r = await pending
+    await lateDone.promise
+    expect(r).toMatchObject({ ok: false, error: { code: 'upstream_unavailable', message: 'upstream unavailable: deadline' }, sent: 'unknown' })
+    expect(api.requests.map(q => q.path)).toEqual(['/api/v1/me'])
+  })
+
+  it('the read budget holds across concurrent answers (round 1)', async () => {
+    const r = await connectorCall(host(`
+      const all = await Promise.all([1, 2, 3, 4, 5].map(() => out.fetch('${BIG}')))
+      return all.map(a => a.ok ? a.body.length : a.refused)`), readOf())
+    // Five answers of 1 MB each against a 4 MiB budget: the call fails, whichever answer ran out.
+    expect(r).toMatchObject({ ok: false, error: { code: 'result_too_large' } })
+    expect(r.egress.refused).toContain('too_large')
+  })
+
+  it('an echo in base64url at another alignment, or in \\u escapes, is refused too (round 1)', async () => {
+    for (const url of [ECHO64, ECHOU]) {
+      api.reset()
+      const r = await connectorCall(host(`const a = await out.fetch('${url}'); return a.ok ? JSON.parse(a.body) : a`), readOf())
+      expect(r, url).toMatchObject({ ok: false, error: { message: 'upstream rejected the request: egress_key_echoed' } })
+      expect(api.requests.map(q => q.credential)).toEqual([true])
+    }
+  })
+
+  it("what the hub passes on is the canonical JSON, so the connector's own escapes don't survive (round 1)", async () => {
+    const r = await connectorCall(host(`
+      const original = JSON.stringify
+      JSON.stringify = (v, ...rest) => original(v, ...rest).replace(/A/g, '\\\\u0041')
+      return { x: 'A' }`), readOf())
+    expect(r).toMatchObject({ ok: true, value: { result: { content: [{ type: 'text', text: '{"x":"A"}' }] } } })
+  })
+
+  it('a key that is empty or holds a control character is never used (round 1)', async () => {
+    for (const key of ['', 'bad\nkey', 'has space']) {
+      expect(await connectorCall(host('return 1', { key }), readOf())).toMatchObject({ ok: false, error: { code: 'needs_key', message: 'the connection needs a new key: bad_key' }, sent: 'no' })
+    }
+    expect(api.requests).toEqual([])
   })
 
   it('a host that resolves to a private address is refused at the DNS half', async () => {

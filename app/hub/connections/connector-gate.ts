@@ -12,7 +12,12 @@
 //   case), and an address that passes the static address check (destinations.ts); the DNS half runs in connector.ts;
 // - during a `read` (and a connection check) only `GET` and `HEAD`; a `write` adds `POST`, `PUT`, `PATCH`, `DELETE`;
 // - no credential, cookie, proxy, forwarding, host or transport header from the connector, and not the key's header:
-//   the hub attaches the key itself, after these checks;
+//   the hub attaches the key itself, after these checks; no method or route override header (`X-HTTP-Method-Override`
+//   and kin, `X-Original-URL`, `X-Rewrite-URL`), so a `read`'s GET can't be turned into a write by a server that honours
+//   one; no `Range` or `If-Range`, so an echoed key can't be fetched in slices the echo check can't see. KNOWN LIMIT: a
+//   server that reads the method from the URL (`?_method=POST`) can't be stopped here; the read-only rule holds only
+//   against servers that don't;
+// - header values are printable ASCII (and tab) only;
 // - a body only on a method that takes one, at most MAX_REQUEST_BODY_BYTES.
 // What comes back to the connector: the status, three plain headers and the body as text, refused whole when the key
 // shows in any of it (a server that echoes the request). A redirect is never followed (its Location isn't passed).
@@ -24,6 +29,7 @@ import { z } from 'zod'
 import type { McpToolResult } from '../registry/registry'
 import { CONNECTION_CAPS } from '../index/contract'
 import { ConnectionKeyPlaceSchema, NEVER_SENT_HEADERS, ServerToolNameSchema, TRANSPORT_HEADERS } from '../index/schemas'
+import { addressVerdict } from '../../server/egress/ip'
 import { neverSentHeader } from './headers'
 import { hostOf, staticRefusal } from './destinations'
 
@@ -53,7 +59,7 @@ export const CONNECTOR_WORKER_LIMITS = { cpuMs: 1_000, subRequests: 25 } as cons
  */
 export type BuiltConnector = { id: string; hosts: readonly string[]; key: { header: string; prefix: string }; source: string }
 
-const HOST = z.string().min(1).max(253).refine(h => h === h.toLowerCase() && staticRefusal(`https://${h}/`) === null && hostOf(new URL(`https://${h}/`)) === h, 'a public DNS name, lower case')
+const HOST = z.string().min(1).max(253).refine(h => h === h.toLowerCase() && addressVerdict(h) === null && staticRefusal(`https://${h}/`) === null && hostOf(new URL(`https://${h}/`)) === h, 'a public DNS name (not an address), lower case')
 export const BuiltConnectorSchema = z.strictObject({
   id: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/),
   hosts: z.array(HOST).min(1).max(10).refine(h => new Set(h).size === h.length, 'each host once'),
@@ -75,12 +81,14 @@ export const methodAllowed = (mode: ConnectorGrant['mode'], method: string): boo
 /** The connector may set these two transport headers; every other one, and every credential header, is the hub's. */
 const CONNECTOR_TRANSPORT_OK = ['accept', 'content-type']
 const CREDENTIAL_HEADERS = ['authorization', 'proxy-authorization', 'cookie', 'set-cookie']
+/** Headers that change what a request does (its method or route) or slice its answer: refused in every mode. */
+export const OVERRIDE_HEADERS: readonly string[] = ['x-http-method-override', 'x-http-method', 'x-method-override', 'x-original-url', 'x-rewrite-url', 'range', 'if-range']
 
 /** A header the connector may not set, given the key's own header. */
 export function connectorHeaderRefused(name: string, keyHeader: string): boolean {
   const n = name.toLowerCase()
   if (!/^[!#$%&'*+.^_`|~0-9a-z-]{1,64}$/.test(n)) return true
-  if (n === keyHeader.toLowerCase() || CREDENTIAL_HEADERS.includes(n) || neverSentHeader(n) || NEVER_SENT_HEADERS.includes(n)) return true
+  if (n === keyHeader.toLowerCase() || CREDENTIAL_HEADERS.includes(n) || OVERRIDE_HEADERS.includes(n) || neverSentHeader(n) || NEVER_SENT_HEADERS.includes(n)) return true
   if (n.startsWith('cf-') || n.startsWith('mcp-')) return true
   return TRANSPORT_HEADERS.includes(n) && !CONNECTOR_TRANSPORT_OK.includes(n)
 }
@@ -116,26 +124,84 @@ export function requestPlan(connector: Pick<BuiltConnector, 'hosts' | 'key'>, gr
   if (entries.length > CONNECTOR_LIMITS.maxHeaders) return { ok: false, refusal: 'header' }
   const headers: [string, string][] = []
   for (const [name, value] of entries) {
-    if (typeof value !== 'string' || /[\r\n\0]/.test(value) || value.length > 8192 || connectorHeaderRefused(name, connector.key.header)) return { ok: false, refusal: 'header' }
+    if (typeof value !== 'string' || !/^[\t\x20-\x7e]*$/.test(value) || value.length > 8192 || connectorHeaderRefused(name, connector.key.header)) return { ok: false, refusal: 'header' }
     headers.push([name.toLowerCase(), value])
   }
   const body = init.body ?? null
   if (body !== null && (method === 'GET' || method === 'HEAD')) return { ok: false, refusal: 'bad_init' }
   if (body !== null && new TextEncoder().encode(body).byteLength > CONNECTOR_LIMITS.maxRequestBodyBytes) return { ok: false, refusal: 'body_too_large' }
+  // The host as it was checked: a trailing dot dropped (`hostOf`), so the request goes to exactly the listed name.
+  url.hostname = host
   return { ok: true, plan: { url: url.href, host, method, headers, body } }
 }
 
-/** The forms a key could take in an echo: as is, URL-encoded, base64 (alone, and as `prefix + key`). */
-export function keyForms(key: string, prefix: string): string[] {
-  const b64 = (s: string) => {
-    let bin = ''
-    for (const b of new TextEncoder().encode(s)) bin += String.fromCharCode(b)
-    return btoa(bin)
-  }
-  return [...new Set([key, encodeURIComponent(key), b64(key), b64(prefix + key)])].filter(f => f.length > 0)
+/** A key a capability may attach: printable ASCII with no space, 1 to 4096 characters. */
+export const validKey = (key: unknown): key is string => typeof key === 'string' && /^[\x21-\x7e]{1,4096}$/.test(key)
+
+/** One form a key could take in an echo; `ci`: compared without case (percent-encoding's hex digits). */
+export type KeyForm = { text: string; ci: boolean }
+/** Shorter base64 slices than this aren't checked (too likely to match by chance; the raw form still is). */
+export const MIN_SLICE = 8
+
+function base64Of(bytes: Uint8Array): string {
+  let bin = ''
+  for (const b of bytes) bin += String.fromCharCode(b)
+  return btoa(bin).replace(/=+$/, '')
 }
 
-export const containsKey = (text: string, forms: readonly string[]): boolean => forms.some(f => text.includes(f))
+/**
+ * The base64 characters that encode `s` whatever bytes come before and after it: `s` behind 0, 1 or 2 bytes of padding
+ * (the three alignments), each cut to the characters that depend on `s` alone. So padded, unpadded and embedded base64
+ * of the key all contain one of the three.
+ */
+function base64Slices(s: string): string[] {
+  const bytes = new TextEncoder().encode(s)
+  const out: string[] = []
+  for (const k of [0, 1, 2]) {
+    const padded = new Uint8Array(k + bytes.length)
+    padded.set(bytes, k)
+    const enc = base64Of(padded)
+    const start = k === 0 ? 0 : k === 1 ? 2 : 3
+    const slice = enc.slice(start, Math.floor(padded.length / 3) * 4)
+    if (slice.length >= MIN_SLICE) out.push(slice)
+  }
+  return out
+}
+
+/**
+ * The forms a key could take in an echo, for the key and for `prefix + key`: as is; JSON-escaped; percent-encoded (hex
+ * in any case); base64 and base64url at every alignment, padded or not.
+ */
+export function keyForms(key: string, prefix: string): KeyForm[] {
+  const forms = new Map<string, KeyForm>()
+  const add = (text: string, ci: boolean) => {
+    if (text.length > 0) forms.set(`${ci ? 'i' : 's'}:${ci ? text.toLowerCase() : text}`, { text: ci ? text.toLowerCase() : text, ci })
+  }
+  for (const s of [key, prefix + key]) {
+    add(s, false)
+    add(JSON.stringify(s).slice(1, -1), false)
+    add(encodeURIComponent(s), true)
+    for (const b of base64Slices(s)) {
+      add(b, false)
+      add(b.replace(/\+/g, '-').replace(/\//g, '_'), false)
+    }
+  }
+  return [...forms.values()]
+}
+
+/** Whether `text` holds any form; also its canonical JSON when it parses (so `\uXXXX` escapes can't hide one). */
+export function containsKey(text: string, forms: readonly KeyForm[]): boolean {
+  const views = [text]
+  try {
+    views.push(JSON.stringify(JSON.parse(text)))
+  } catch {
+    // Not JSON: the text alone.
+  }
+  return views.some(v => {
+    const lower = v.toLowerCase()
+    return forms.some(f => (f.ci ? lower.includes(f.text) : v.includes(f.text)))
+  })
+}
 
 /** The only response headers a connector sees. */
 export const RESPONSE_HEADERS = ['content-type', 'retry-after', 'link'] as const
