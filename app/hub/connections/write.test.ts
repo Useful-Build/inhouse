@@ -589,20 +589,75 @@ describe('listWriteTools (N46)', () => {
     expect(res.ok).toBe(true)
     if (res.ok) expect(res.value.map(t => t.accountId)).toEqual([id1])
   })
+
+  it('writeToolsOf lists 1 callable write tool when live, listed and unpaused; empty for every non-live state, unlisted or paused', () => {
+    const hash = 'a'.repeat(64)
+    const liveRec: ConnectionRecord = {
+      v: 3,
+      kind: 'mcp_runtime',
+      accountId: 'mcp:slug',
+      slug: 'slug',
+      removed: false,
+      generation: 1,
+      policyRev: 2,
+      binding: {
+        transport: 'https',
+        path: 'none',
+        connector: null,
+        destinations: { mcp: MODERN_OPEN, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null },
+        key: null,
+        era: 'modern',
+        settings: {},
+      },
+      key: null,
+      client: null,
+      token: null,
+      refresh: null,
+      tools: [{
+        name: 'notes_write',
+        hubName: 'slug_notes_write',
+        title: null,
+        description: 'Add a note.',
+        inputSchema: { type: 'object', properties: {} },
+        readOnlyHint: false,
+        defHash: hash,
+        mode: 'write',
+        confirmedHash: hash,
+        confirmedGen: 1,
+        hidden: null,
+      }],
+      list: null,
+      trusted: false,
+      adminMaySignIn: false,
+      paused: false,
+      state: 'live',
+      preparedBy: 'mem_test',
+      preparedAtMs: 1,
+      lastError: null,
+      listed: true,
+    }
+    // Positive control: live, listed, unpaused with 1 callable write tool lists 1.
+    expect(writeToolsOf(liveRec)).toHaveLength(1)
+    // Every non-live state lists nothing.
+    for (const state of ['waiting_signin', 'waiting_key', 'needs_review', 'sign_in_again', 'needs_key', 'unavailable'] as const) {
+      expect(writeToolsOf({ ...liveRec, state }), state).toEqual([])
+    }
+    // Unlisted lists nothing.
+    expect(writeToolsOf({ ...liveRec, listed: false })).toEqual([])
+    // Paused lists nothing.
+    expect(writeToolsOf({ ...liveRec, paused: true })).toEqual([])
+  })
 })
 
-describe('properties (fast-check)', () => {
-  it('write invariant: refused before send => 0 POSTs & sent: no; sent => 1 POST & (ok iff clean, else sent: unknown)', async () => {
+describe('exhaustive matrix and properties (fast-check)', () => {
+  it('write invariant across all 140 era x gate x outcome combinations: refused => 0 POSTs & sent: no; sent => 1 POST & (ok iff clean, else sent: unknown)', async () => {
     const eras = ['modern', 'legacy'] as const
     const gates = ['pass', 'stale_gen', 'stale_hash', 'stale_rev', 'paused', 'not_write', 'hidden_changed'] as const
     const outcomes = ['ok', 'isError', 'rpc_error', '401', '403', 'header_mismatch', 'input_required_state', 'lost', 'oversize', 'malformed'] as const
 
-    await fc.assert(
-      fc.asyncProperty(
-        fc.constantFrom(...eras),
-        fc.constantFrom(...gates),
-        fc.constantFrom(...outcomes),
-        async (era, gate, outcome) => {
+    for (const era of eras) {
+      for (const gate of gates) {
+        for (const outcome of outcomes) {
           fx = createMcpFixtures()
           through = (req, next) => next(req)
           w = new ConnWorld(req => through(req, fx.fetch))
@@ -655,51 +710,71 @@ describe('properties (fast-check)', () => {
 
           const res = await w.core(ID).connectionCall(ID, req)
           const posts = toolCalls(url)
+          const label = `${era}/${gate}/${outcome}`
           if (gate !== 'pass') {
-            expect(posts).toBe(0)
-            expect(res.ok).toBe(false)
-            if (!res.ok) expect(res.sent).toBe('no')
+            expect(posts, label).toBe(0)
+            expect(res.ok, label).toBe(false)
+            if (!res.ok) expect(res.sent, label).toBe('no')
           } else {
-            expect(posts).toBe(1)
+            expect(posts, label).toBe(1)
             if (outcome === 'ok') {
-              expect(res.ok).toBe(true)
+              expect(res.ok, label).toBe(true)
             } else {
-              expect(res.ok).toBe(false)
-              if (!res.ok) expect(res.sent).toBe('unknown')
+              expect(res.ok, label).toBe(false)
+              if (!res.ok) expect(res.sent, label).toBe('unknown')
             }
           }
-        },
-      ),
-      { numRuns: 40 },
-    )
+        }
+      }
+    }
   })
 
   it('writeToolsOf only ever returns confirmed, unhidden write tools of live, listed, unpaused connections', () => {
     const hashA = 'a'.repeat(64)
     const hashB = 'b'.repeat(64)
-    const toolArb: fc.Arbitrary<ConnectionToolRecord> = fc.record({
-      name: fc.constantFrom('t_one', 't_two', 't_three'),
-      hubName: fc.constantFrom('slug_t_one', 'slug_t_two', 'slug_t_three'),
-      title: fc.constant(null),
-      description: fc.constant('desc'),
-      inputSchema: fc.constant({ type: 'object', properties: {} }),
-      readOnlyHint: fc.constant(null),
-      defHash: fc.constantFrom(hashA, hashB),
-      mode: fc.constantFrom('new', 'read', 'write', 'off'),
-      confirmedHash: fc.constantFrom(hashA, hashB, null),
-      confirmedGen: fc.constantFrom(1, 2, null),
-      hidden: fc.constantFrom('changed', 'gone', 'rejected', null),
-    })
+    const toolForGen = (generation: number): fc.Arbitrary<ConnectionToolRecord> => {
+      const callableTool: fc.Arbitrary<ConnectionToolRecord> = fc.record({
+        name: fc.constantFrom('t_one', 't_two', 't_three'),
+        hubName: fc.constantFrom('slug_t_one', 'slug_t_two', 'slug_t_three'),
+        title: fc.constant(null),
+        description: fc.constant('desc'),
+        inputSchema: fc.constant({ type: 'object', properties: {} }),
+        readOnlyHint: fc.constant(null),
+        defHash: fc.constant(hashA),
+        mode: fc.constant('write' as const),
+        confirmedHash: fc.constant(hashA),
+        confirmedGen: fc.constant(generation),
+        hidden: fc.constant(null),
+      })
+      const uncallableTool: fc.Arbitrary<ConnectionToolRecord> = fc.record({
+        name: fc.constantFrom('t_one', 't_two', 't_three'),
+        hubName: fc.constantFrom('slug_t_one', 'slug_t_two', 'slug_t_three'),
+        title: fc.constant(null),
+        description: fc.constant('desc'),
+        inputSchema: fc.constant({ type: 'object', properties: {} }),
+        readOnlyHint: fc.constant(null),
+        defHash: fc.constantFrom(hashA, hashB),
+        mode: fc.constantFrom('new', 'read', 'write', 'off'),
+        confirmedHash: fc.constantFrom(hashA, hashB, null),
+        confirmedGen: fc.constantFrom(1, 2, null),
+        hidden: fc.constantFrom('changed', 'gone', 'rejected', null),
+      })
+      return fc.oneof({ weight: 4, arbitrary: callableTool }, { weight: 1, arbitrary: uncallableTool })
+    }
     fc.assert(
       fc.property(
-        fc.boolean(),
-        fc.boolean(),
-        fc.boolean(),
-        fc.constantFrom('waiting_signin', 'waiting_key', 'needs_review', 'live', 'sign_in_again', 'needs_key', 'unavailable'),
-        fc.constantFrom(1, 2),
-        fc.integer({ min: 1, max: 10 }),
-        fc.array(toolArb, { maxLength: 5 }),
-        (listed, paused, trusted, state, generation, policyRev, tools) => {
+        fc.constantFrom(1, 2).chain(generation =>
+          fc.record({
+            generation: fc.constant(generation),
+            listed: fc.boolean(),
+            paused: fc.boolean(),
+            trusted: fc.boolean(),
+            state: fc.constantFrom('waiting_signin', 'waiting_key', 'needs_review', 'live', 'sign_in_again', 'needs_key', 'unavailable'),
+            policyRev: fc.integer({ min: 1, max: 10 }),
+            tools: fc.array(toolForGen(generation), { minLength: 1, maxLength: 5 }),
+          }),
+        ),
+        ({ generation, listed, paused, trusted, state, policyRev, tools }) => {
           const rec: ConnectionRecord = {
             v: 3,
             kind: 'mcp_runtime',

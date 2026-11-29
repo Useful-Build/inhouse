@@ -30,8 +30,9 @@ const WriteToolListSchema = z.array(WriteToolInfoSchema)
 
 /**
  * The `connectionHooks.write` hook (N46): one `tools/call` POST, never retried.
- * `call.ts` already checked the fence and `beforeCall`; this re-checks the pins against the record before calling
- * `ctx.send()` once, and turns any unexpected throw into `sent: 'unknown'`.
+ * When called through `connectionCall`, `call.ts` (`startRefusal`) and `driftBeforeCall` have already checked `record`;
+ * the pre-checks here guard direct callers only. Any unexpected throw from `ctx.send()` is logged with a fixed code and
+ * returned as `sent: 'unknown'`.
  */
 export async function writeTool(ctx: WriteContext): Promise<CallResult> {
   const { record: r, request: req } = ctx
@@ -48,6 +49,7 @@ export async function writeTool(ctx: WriteContext): Promise<CallResult> {
   try {
     return await ctx.send()
   } catch {
+    log('hub_internal', { accountId: r.accountId, code: 'write_send_threw' })
     return { ok: false, error: hubError('internal'), sent: 'unknown' }
   }
 }
