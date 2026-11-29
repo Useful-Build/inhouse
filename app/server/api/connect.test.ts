@@ -8,7 +8,7 @@
 //  4. a forged state prefix changes anything but the redirect path;
 //  5. a row change lands without its audit line, or a line without its change (one batch).
 import { env } from 'cloudflare:workers'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountSummary, HubErrorCode, HubResult } from '../../hub/index/contract.ts'
 import { openStores } from '../db/stores.ts'
 import type { Stores } from '../db/stores.ts'
@@ -68,6 +68,7 @@ const row = () => db.prepare('SELECT * FROM connector_accounts WHERE account_id 
 beforeEach(async () => {
   await db.prepare('DELETE FROM connector_accounts').run()
 })
+afterEach(() => { vi.restoreAllMocks() })
 
 describe('who may connect (failure 1)', () => {
   it('an Admin or a Member never reaches the hub', async () => {
@@ -138,6 +139,48 @@ describe('route B (failures 2 to 4)', () => {
       { state: STATE, memberId, error: 'access_denied', actorKind: 'inhouse', iss: ['https://slack.com'] },
       { state: STATE, memberId, error: 'access_denied', actorKind: 'inhouse', iss: null },
     ])
+  })
+
+  // Stage 1 M4-O1b (N40): the return's `iss`, `code`, `state` and `error` go to the hub and nowhere else: not into the
+  // redirect, a header, a log line or an audit line, whatever the hub answers (a refusal, a proven refusal, a throw).
+  it('nothing from the query is logged or echoed, on any hub answer (control: the hub got the canary)', async () => {
+    const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map(m => vi.spyOn(console, m).mockImplementation(() => {}))
+    const canary = 'CANARY-return-61a9'
+    const p = await inhouse()
+    const before = await lastLineId(db)
+    const answers = [
+      { complete: { ok: true, value: { accountId: SLACK } } },
+      { complete: { ok: false, error: { code: 'connect_refused', message: `upstream words ${canary}` } } },
+      { complete: { ok: false, error: { code: 'internal', message: canary } } },
+    ] as const
+    for (const a of answers) {
+      const { hub, calls } = fakeHub(a as never)
+      const q = `code=${canary}-code&state=${STATE}&iss=${canary}-iss&iss=${canary}-iss2`
+      const res = await callback(p, hub, q)
+      const sent = JSON.stringify(calls.filter(c => c.method === 'completeConnect').map(c => c.args[1]))
+      expect(sent, 'control: the hub was given the canary').toContain(`${canary}-iss`)
+      expect(`${res.headers.get('Location')}${JSON.stringify([...res.headers])}${await res.text()}`).not.toContain(canary)
+    }
+    const { hub: failing } = fakeHub()
+    const throwing: ConnectBinding = { ...failing, completeConnect: async () => { throw new Error(canary) }, failConnect: async () => { throw new Error(canary) } }
+    for (const q of [`code=${canary}&state=${STATE}&iss=${canary}`, `error=${canary}&state=${STATE}&iss=${canary}`]) {
+      const res = await callback(p, throwing, q)
+      expect(`${res.headers.get('Location')}${await res.text()}`).not.toContain(canary)
+    }
+    expect(logs.flatMap(l => l.mock.calls).map(a => JSON.stringify(a)).join(''), 'no log line').not.toContain(canary)
+    expect(JSON.stringify(await linesSince(db, before)), 'no audit line').not.toContain(canary)
+  })
+
+  // A malformed `iss` is the hub's to judge (M4-O1a): the product forwards each as it came, an empty one included.
+  it('forwards a malformed iss as it came: empty, doubled and padded values are not trimmed, merged or dropped', async () => {
+    const p = await inhouse()
+    const memberId = (p as { memberId: string }).memberId
+    const { hub, calls } = fakeHub()
+    await callback(p, hub, `code=c&state=${STATE}&iss=`)
+    await callback(p, hub, `code=c&state=${STATE}&iss=&iss=`)
+    await callback(p, hub, `code=c&state=${STATE}&iss=${encodeURIComponent(' https://slack.com/ ')}&iss=https://slack.com`)
+    expect(calls.filter(c => c.method === 'completeConnect').map(c => (c.args[1] as { iss: unknown }).iss)).toEqual([[''], ['', ''], [' https://slack.com/ ', 'https://slack.com']])
+    expect(calls.every(c => c.method !== 'completeConnect' || (c.args[1] as { memberId: string }).memberId === memberId)).toBe(true)
   })
 
   it("the AS's error is never echoed: connect_refused, and the row goes back to the hub's state", async () => {

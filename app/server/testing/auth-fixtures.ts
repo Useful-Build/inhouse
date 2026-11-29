@@ -232,6 +232,8 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'GET', pattern: '/api/tools/connections/:id/tools', class: 'technical', allow: ['admin', 'inhouse'] },
   { method: 'PUT', pattern: '/api/tools/connections/:id/tools', class: 'technical', allow: ['inhouse'] },
   { method: 'DELETE', pattern: '/api/tools/connections/:id', class: 'technical', allow: ['inhouse'] },
+  // Stage 1 M4-O1b (row 170): the public Client ID Metadata Document, outside sign-in.
+  { method: 'GET', pattern: '/oauth/client.json', class: 'webhook', allow: [] },
 ]
 
 /** `CanRows` as section 3 maps them. */

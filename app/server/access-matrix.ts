@@ -166,7 +166,7 @@ export const accessMatrix: readonly AccessRow[] = [
   // Stage 1 M4 (N35 to N51; section 6 of the M4 plan): a tool connected by address. Technical: the Inhouse team prepares,
   // edits, trusts, checks, confirms and removes; an Admin also reads a connection and its tools, and starts a sign-in or
   // gives a key where the connection allows it (M4-X's rule; until then the matrix refuses an Admin's write as
-  // read-only). Members never. Row 170 (the public client ID page, outside sign-in) is M4-O1b's.
+  // read-only). Members never. Row 170 (the public client ID page, outside sign-in) is below.
   /* 160 */ { method: 'POST', pattern: '/api/tools/connections/detect', class: 'technical', allow: ['inhouse'] },
   /* 161 */ { method: 'POST', pattern: '/api/tools/connections', class: 'technical', allow: ['inhouse'] },
   /* 162 */ { method: 'GET', pattern: '/api/tools/connections/:id', class: 'technical', allow: ['admin', 'inhouse'] },
@@ -178,6 +178,10 @@ export const accessMatrix: readonly AccessRow[] = [
   /* 168 */ { method: 'GET', pattern: '/api/tools/connections/:id/tools', class: 'technical', allow: ['admin', 'inhouse'] },
   /* 169 */ { method: 'PUT', pattern: '/api/tools/connections/:id/tools', class: 'technical', allow: ['inhouse'] },
   /* 171 */ { method: 'DELETE', pattern: '/api/tools/connections/:id', class: 'technical', allow: ['inhouse'] },
+  // Stage 1 M4-O1b (N40): Inhouse's public Client ID Metadata Document, outside sign-in like the webhook rows (routes.ts
+  // `publicRoutes`, served by server/public/serve.ts before api.ts). A `webhook`-class row: refused to every principal,
+  // so it can never reach a handler through sign-in; the page needs no caller, and is static config only.
+  /* 170 */ { method: 'GET', pattern: '/oauth/client.json', class: 'webhook', allow: [] },
 ]
 
 /** Each `CanKey`'s row (section 3). */

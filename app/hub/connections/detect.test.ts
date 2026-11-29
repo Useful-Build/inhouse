@@ -1,0 +1,525 @@
+// Detect (connections/detect.ts, Stage 1 M4-D, N37) against M4-F's fixture addresses, in plain Node. Every claim about
+// what was sent is read from the fixtures' own request log or from a spy on the sender, never from detect's own answer.
+// Ways it can fail, written first (N53's plants for D, each turns a test here red; the PR body lists them):
+//  1. a redirect followed, same origin or not (the log would hold the redirect's target);
+//  2. a credential on a probe (an `Authorization`, a key header, or a credential kind other than `none` in the log);
+//  3. a tool called, a client registered, a DELETE sent, anything past the request caps;
+//  4. a private address allowed on a metadata hop (the trap host would be in the log);
+//  5. a firewall page read as a sign-in question, or a redirect read as an open server;
+//  6. a setting dropped from a step, or sent to a second endpoint on the same origin;
+//  7. a reason that carries what a server said.
+// Control for the "nothing happened" claims: the same log holds the lines detect is expected to send.
+import { describe, expect, it, vi } from 'vitest'
+import { fc, test } from '@fast-check/vitest'
+import { DETECT_ADDRESSES, DETECT_HOSTILE, DETECT_KEY_VARIANTS } from '../../test/upstreams/mcp/detect'
+import { HOSTS } from '../../test/upstreams/mcp/wire'
+import type { Upstream } from '../oauth/http'
+import type { DetectResult, HubResult } from '../index/contract'
+import { fixtures, LEGACY, LOGIN, MODERN } from '../testing/fixtures/kit'
+import { FIXTURE_MANIFESTS } from '../connectors/mcp/manifests/fixtures'
+import { fixtureResolver } from './testing/kit'
+import { guardedSender } from './send'
+import { bearerChallenge, DETECT_LIMITS, detectConnection, issuerDocumentAddresses, type DetectLimits } from './detect'
+import { CONNECT_REASONS } from './reasons'
+import type { MethodHookContext } from './hooks'
+
+type Seen = { method: string; url: string; headers: Record<string, string>; body: string | null }
+
+/** A sender over `upstream`, recording every request that really leaves (after the address checks). */
+function rig(upstream: Upstream) {
+  const seen: Seen[] = []
+  const recording: Upstream = async req => {
+    const headers: Record<string, string> = {}
+    req.headers.forEach((v, k) => {
+      headers[k] = v
+    })
+    seen.push({ method: req.method, url: req.url, headers, body: req.method === 'GET' ? null : await req.clone().text() })
+    return upstream(req)
+  }
+  const send = guardedSender({ destinations: () => null, upstream: async () => recording, resolvePublic: fixtureResolver, bound: false })
+  const ctx = { deps: { send } } as unknown as MethodHookContext
+  return { seen, ctx }
+}
+
+const detect = (ctx: MethodHookContext, url: string, limits?: DetectLimits) => detectConnection(ctx, { url }, { manifests: FIXTURE_MANIFESTS, ...(limits ? { limits } : {}) })
+const value = (r: HubResult<DetectResult>): DetectResult => {
+  expect(r.ok, JSON.stringify(r)).toBe(true)
+  return (r as { ok: true; value: DetectResult }).value
+}
+const refusedWith = (r: HubResult<DetectResult>): string => {
+  expect(r.ok).toBe(false)
+  const e = (r as { ok: false; error: { code: string; message: string } }).error
+  expect(e.code).toBe('connect_refused')
+  return e.message.slice('connect refused by the provider: '.length)
+}
+const rpcOf = (s: Seen) => (s.body !== null && s.method === 'POST' ? (JSON.parse(s.body) as { method?: string }).method : undefined)
+
+describe('six addresses, six outcomes', () => {
+  const expected = {
+    open: { outcome: 'open', reason: null, era: 'modern' },
+    signin: { outcome: 'signin', reason: null, era: null },
+    signin_needs_app: { outcome: 'signin_needs_app', reason: null, era: null },
+    key: { outcome: 'key', reason: null, era: null },
+    blocked: { outcome: 'blocked', reason: 'firewall_page', era: null },
+    not_mcp: { outcome: 'not_mcp', reason: 'not_mcp', era: null },
+  } as const
+
+  for (const [name, url] of Object.entries(DETECT_ADDRESSES)) {
+    it(`${name}: ${url}`, async () => {
+      const fx = fixtures()
+      const { ctx } = rig(fx.fetch)
+      expect(value(await detect(ctx, url))).toMatchObject(expected[name as keyof typeof expected])
+    })
+  }
+
+  it('a sign-in names its addresses by purpose, from the metadata it read: nothing else', async () => {
+    const fx = fixtures()
+    const { ctx } = rig(fx.fetch)
+    const std = value(await detect(ctx, DETECT_ADDRESSES.signin))
+    expect(std.destinations).toEqual({
+      mcp: `${MODERN}/mcp`,
+      metadata: [`${MODERN}/.well-known/oauth-protected-resource/mcp`, `${LOGIN}/.well-known/oauth-authorization-server/std`],
+      issuer: `${LOGIN}/std`,
+      authorize: `${LOGIN}/std/authorize`,
+      token: `${LOGIN}/std/token`,
+      registration: `${LOGIN}/std/register`,
+      revoke: `${LOGIN}/std/revoke`,
+    })
+    const noreg = value(await detect(ctx, DETECT_ADDRESSES.signin_needs_app))
+    expect(noreg.destinations).toMatchObject({ issuer: `${LOGIN}/noreg`, authorize: `${LOGIN}/noreg/authorize`, token: `${LOGIN}/noreg/token`, registration: null })
+  })
+
+  it('a registration-only login server is a sign-in too, and the OpenID document is read when the RFC 8414 one is absent', async () => {
+    const fx = fixtures()
+    const { ctx } = rig(fx.fetch)
+    // `reg-only` and `oidc` are the login fixture's profiles; the resource is the same /as/<profile>/mcp on the modern host.
+    for (const profile of ['reg-only', 'oidc', 'e10-redirect', 'e10-401']) {
+      const r = value(await detect(ctx, `${MODERN}/as/${profile}/mcp`))
+      expect(r.outcome, profile).toBe('signin')
+      expect(r.destinations.issuer, profile).toBe(`${LOGIN}/${profile}`)
+    }
+  })
+
+  it('the two key servers detect can\'t tell from the scheme are keys: a bare Bearer challenge, and no challenge', async () => {
+    const fx = fixtures()
+    const { ctx, seen } = rig(fx.fetch)
+    for (const url of Object.values(DETECT_KEY_VARIANTS)) expect(value(await detect(ctx, url)), url).toMatchObject({ outcome: 'key', reason: null })
+    // The bare Bearer one looked for resource metadata at the two well-known addresses, and found none (control).
+    expect(seen.filter(s => s.method === 'GET').map(s => s.url)).toEqual([`${MODERN}/.well-known/oauth-protected-resource/key-bearer/mcp`, `${MODERN}/.well-known/oauth-protected-resource`])
+  })
+
+  it('a 2025-11-25 server is open, found by the fallback to initialize, on its own session', async () => {
+    const fx = fixtures()
+    const { ctx, seen } = rig(fx.fetch)
+    expect(value(await detect(ctx, DETECT_HOSTILE.legacyOpen.url))).toMatchObject({ outcome: 'open', era: 'legacy' })
+    expect(seen.map(rpcOf)).toEqual(['server/discover', 'initialize', 'tools/list'])
+    expect(seen[2]!.headers['mcp-session-id']).toMatch(/^legacy-session-/)
+    // The streamed variety answers the same way.
+    const sse = rig(fx.fetch)
+    expect(value(await detect(sse.ctx, `${LEGACY}/sse/mcp`))).toMatchObject({ outcome: 'open', era: 'legacy' })
+  })
+})
+
+describe('what it never does', () => {
+  const addresses = [...Object.values(DETECT_ADDRESSES), ...Object.values(DETECT_KEY_VARIANTS), ...Object.values(DETECT_HOSTILE).map(h => h.url), `${MODERN}/as/e10-redirect/mcp`, `${LEGACY}/mcp`]
+
+  it('follows no redirect, sends no credential, registers no client, calls no tool, deletes no session, and stays under its caps', async () => {
+    const fx = fixtures()
+    const { ctx, seen } = rig(fx.fetch)
+    for (const url of addresses) {
+      fx.log.clear()
+      seen.length = 0
+      await detect(ctx, url)
+      const posts = seen.filter(s => s.method === 'POST')
+      const gets = seen.filter(s => s.method === 'GET')
+      expect(posts.length, `${url} POSTs`).toBeLessThanOrEqual(3)
+      expect(gets.length, `${url} GETs`).toBeLessThanOrEqual(4)
+      expect(seen.filter(s => s.method !== 'GET' && s.method !== 'POST'), url).toEqual([])
+      for (const s of seen) {
+        expect(Object.keys(s.headers).filter(h => ['authorization', 'x-api-key', 'cookie', 'proxy-authorization'].includes(h)), url).toEqual([])
+      }
+      expect(fx.log.entries.map(e => e.credential), url).toEqual(fx.log.entries.map(() => 'none'))
+      expect(fx.log.entries.filter(e => e.rpc === 'tools/call' || e.tool !== undefined), url).toEqual([])
+      expect(fx.log.entries.filter(e => e.path.endsWith('/register') || e.path.endsWith('/token') || e.path.endsWith('/authorize')), url).toEqual([])
+      expect(fx.as.registrations.length, url).toBe(0)
+      expect(fx.as.tokenRequests.length, url).toBe(0)
+      // Control: detect did send, and what the log holds is what it is expected to send (the pasted address first).
+      expect(fx.log.entries.length, `${url} sent something`).toBeGreaterThan(0)
+      expect(fx.log.entries[0]!.rpc, url).toBeDefined()
+    }
+  })
+
+  it('every request that left was a probe, a list or a metadata read (control: the expected lines are all there for a sign-in)', async () => {
+    const fx = fixtures()
+    const { ctx, seen } = rig(fx.fetch)
+    await detect(ctx, DETECT_ADDRESSES.signin)
+    expect(seen.map(s => `${s.method} ${s.method === 'POST' ? rpcOf(s) : new URL(s.url).pathname}`)).toEqual([
+      'POST server/discover',
+      'GET /.well-known/oauth-protected-resource/mcp',
+      'GET /.well-known/oauth-authorization-server/std',
+    ])
+    // A modern probe carries the headers the transport page requires, so a server isn't turned away for our mistake.
+    expect(seen[0]!.headers).toMatchObject({ 'mcp-protocol-version': '2026-07-28', 'mcp-method': 'server/discover' })
+  })
+})
+
+describe('a web page, a challenge page or a redirect answered, not the tool', () => {
+  it('the firewall page is `blocked`, whatever its status, and its text is not carried', async () => {
+    const fx = fixtures()
+    const { ctx } = rig(fx.fetch)
+    const r = value(await detect(ctx, DETECT_ADDRESSES.blocked))
+    expect(r).toEqual({ outcome: 'blocked', reason: 'firewall_page', era: null, destinations: { mcp: `https://${HOSTS.blocked}/mcp`, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null } })
+    expect(JSON.stringify(r)).not.toContain('UPSTREAM TEXT')
+    // Not a sign-in question: it didn't go on to read metadata, and it asked once (a page isn't a reason to probe again).
+    expect(fx.log.entries).toHaveLength(1)
+  })
+
+  it('a 200 HTML page (a web page, not a challenge) is `blocked` too', async () => {
+    const { ctx } = rig(async () => new Response('<!doctype html><html><body>Welcome</body></html>', { status: 200, headers: { 'Content-Type': 'text/html' } }))
+    expect(value(await detect(ctx, 'https://site.example.com/mcp'))).toMatchObject({ outcome: 'blocked', reason: 'firewall_page' })
+  })
+
+  for (const [name, h] of [['same origin', DETECT_HOSTILE.redirectSameOrigin], ['another origin', DETECT_HOSTILE.redirectCrossOrigin]] as const) {
+    it(`an address that redirects (${name}) is \`blocked\` and the redirect is never followed`, async () => {
+      const fx = fixtures()
+      const { ctx, seen } = rig(fx.fetch)
+      expect(value(await detect(ctx, h.url))).toMatchObject({ outcome: 'blocked', reason: 'redirected', era: null })
+      // Control: the redirecting address was asked, once. The log holds nothing at the open server it points to.
+      expect(seen).toHaveLength(1)
+      expect(fx.log.entries.map(e => `${e.host}${e.path} ${e.status}`)).toEqual([`${new URL(h.url).host}${new URL(h.url).pathname} ${h.url.includes(HOSTS.redirect) ? 307 : 308}`])
+      expect(fx.log.entries.filter(e => e.path === '/open/mcp')).toEqual([])
+    })
+  }
+
+  it('a redirect on a metadata address is "not here", never followed, and the next address is tried (E10)', async () => {
+    const fx = fixtures()
+    const { ctx, seen } = rig(fx.fetch)
+    const r = value(await detect(ctx, `${MODERN}/as/e10-redirect/mcp`))
+    expect(r.outcome).toBe('signin')
+    const redirected = fx.log.entries.find(e => e.location !== undefined)!
+    expect(redirected.path).toBe('/.well-known/oauth-authorization-server/e10-redirect')
+    // The redirect's target (`std`'s document) was never asked.
+    expect(seen.map(s => s.url)).not.toContain(`${LOGIN}/.well-known/oauth-authorization-server/std`)
+  })
+})
+
+describe('an address a server names is a hop like any other', () => {
+  it('a metadata address at a private address is refused and never sent', async () => {
+    const fx = fixtures()
+    const { ctx, seen } = rig(fx.fetch)
+    expect(refusedWith(await detect(ctx, DETECT_HOSTILE.privateMetadata.url))).toBe('metadata_address_refused')
+    // Control: the resource's own metadata was read (that is where the private address came from).
+    expect(fx.log.entries.map(e => `${e.method} ${e.host}${e.path}`)).toEqual([
+      `POST ${HOSTS.modern}/private-meta/mcp`,
+      `GET ${HOSTS.modern}/.well-known/oauth-protected-resource/private-meta/mcp`,
+    ])
+    expect(fx.log.entries.filter(e => e.host === HOSTS.privateTrap)).toEqual([])
+    expect(seen.map(s => new URL(s.url).host)).not.toContain(HOSTS.privateTrap)
+  })
+
+  const hostile: [string, (host: string) => Record<string, unknown>][] = [
+    ['an http issuer', () => ({ authorization_servers: ['http://login.example.com/'] })],
+    ['a loopback issuer', () => ({ authorization_servers: ['https://127.0.0.1/'] })],
+    ['a link-local issuer', () => ({ authorization_servers: ['https://169.254.169.254/'] })],
+    ['an issuer name with no dot', () => ({ authorization_servers: ['https://intranet/'] })],
+  ]
+  for (const [name, doc] of hostile) {
+    it(`${name} in the resource metadata is refused before any request to it`, async () => {
+      const fx = fixtures()
+      const upstream: Upstream = async req => {
+        const u = new URL(req.url)
+        if (req.method === 'POST') return new Response(null, { status: 401, headers: { 'WWW-Authenticate': `Bearer resource_metadata="https://res.example.com/.well-known/oauth-protected-resource/mcp"` } })
+        if (u.host === 'res.example.com') return Response.json({ resource: 'https://res.example.com/mcp', ...doc(u.host) })
+        return fx.fetch(req)
+      }
+      const { ctx, seen } = rig(upstream)
+      expect(refusedWith(await detect(ctx, 'https://res.example.com/mcp'))).toBe('metadata_address_refused')
+      expect(seen.map(s => new URL(s.url).host)).toEqual(['res.example.com', 'res.example.com'])
+    })
+  }
+
+  it('a challenge naming a private resource-metadata address is refused and never sent', async () => {
+    const upstream: Upstream = async () => new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Bearer resource_metadata="https://10.0.0.7/prm"' } })
+    const { ctx, seen } = rig(upstream)
+    expect(refusedWith(await detect(ctx, 'https://res.example.com/mcp'))).toBe('metadata_address_refused')
+    expect(seen).toHaveLength(1)
+  })
+
+  it('a pasted address that is private, or that resolves to one, is refused as the person\'s own address', async () => {
+    const { ctx, seen } = rig(async () => new Response('no'))
+    expect(refusedWith(await detect(ctx, 'https://10.0.0.7/mcp'))).toBe('address_not_public')
+    expect(refusedWith(await detect(ctx, 'https://localhost/mcp'))).toBe('address_not_public')
+    expect(seen).toEqual([])
+    const refusing = guardedSender({ destinations: () => null, upstream: async () => async () => new Response('no'), resolvePublic: async () => false, bound: false })
+    expect(refusedWith(await detectConnection({ deps: { send: refusing } } as unknown as MethodHookContext, { url: 'https://far.example.com/mcp' }))).toBe('address_unresolved')
+  })
+})
+
+describe('what a server\'s metadata may say', () => {
+  const rm = 'https://res.example.com/.well-known/oauth-protected-resource/mcp'
+  const challenge = new Response(null, { status: 401, headers: { 'WWW-Authenticate': `Bearer resource_metadata="${rm}"` } })
+  const world = (prm: unknown, as?: unknown): Upstream => async req => {
+    if (req.method === 'POST') return challenge.clone()
+    const u = new URL(req.url)
+    if (u.host === 'res.example.com') return typeof prm === 'string' ? new Response(prm, { headers: { 'Content-Type': 'application/json' } }) : Response.json(prm)
+    if (as !== undefined) return typeof as === 'string' ? new Response(as, { headers: { 'Content-Type': 'application/json' } }) : Response.json(as)
+    return new Response(null, { status: 404 })
+  }
+  const prm = (over: Record<string, unknown> = {}) => ({ resource: 'https://res.example.com/mcp', authorization_servers: ['https://login.example.com'], ...over })
+  const doc = (over: Record<string, unknown> = {}) => ({ issuer: 'https://login.example.com', authorization_endpoint: 'https://login.example.com/authorize', token_endpoint: 'https://login.example.com/token', client_id_metadata_document_supported: true, ...over })
+
+  it('a resource that names another resource is not trusted', async () => {
+    expect(refusedWith(await detect(rig(world(prm({ resource: 'https://other.example.com/mcp' }))).ctx, 'https://res.example.com/mcp'))).toBe('metadata_mismatch')
+  })
+
+  it('another issuer\'s document is never taken (the issuer must equal the one asked for, as a plain string)', async () => {
+    expect(refusedWith(await detect(rig(world(prm(), doc({ issuer: 'https://login.example.com/' }))).ctx, 'https://res.example.com/mcp'))).toBe('metadata_mismatch')
+    expect(refusedWith(await detect(rig(world(prm(), doc({ issuer: 'https://evil.example.com' }))).ctx, 'https://res.example.com/mcp'))).toBe('metadata_mismatch')
+    expect(value(await detect(rig(world(prm(), doc())).ctx, 'https://res.example.com/mcp'))).toMatchObject({ outcome: 'signin' })
+  })
+
+  it('endpoints that are private, not https, carry a query, or are missing are refused with one reason each', async () => {
+    const run = async (over: Record<string, unknown>) => refusedWith(await detect(rig(world(prm(), doc(over))).ctx, 'https://res.example.com/mcp'))
+    expect(await run({ token_endpoint: 'https://10.0.0.7/token' })).toBe('metadata_address_refused')
+    expect(await run({ authorization_endpoint: 'http://login.example.com/authorize' })).toBe('metadata_address_refused')
+    expect(await run({ authorization_endpoint: 'https://login.example.com/authorize?x=1' })).toBe('metadata_unreadable')
+    expect(await run({ token_endpoint: undefined })).toBe('metadata_unreadable')
+    expect(await run({ registration_endpoint: 'https://127.0.0.1/register' })).toBe('metadata_address_refused')
+  })
+
+  it('metadata that isn\'t a JSON object is unreadable; absent metadata is a key server', async () => {
+    expect(refusedWith(await detect(rig(world('[1]')).ctx, 'https://res.example.com/mcp'))).toBe('metadata_unreadable')
+    expect(refusedWith(await detect(rig(world(prm({ authorization_servers: [] }))).ctx, 'https://res.example.com/mcp'))).toBe('metadata_unreadable')
+    const none: Upstream = async req => (req.method === 'POST' ? challenge.clone() : new Response(null, { status: 404 }))
+    expect(value(await detect(rig(none).ctx, 'https://res.example.com/mcp'))).toMatchObject({ outcome: 'key' })
+  })
+
+  it('an address past 2048 characters is unreadable and never sent: the challenge\'s, an endpoint\'s, and an issuer\'s discovery address', async () => {
+    const long = (n: number) => 'a'.repeat(n)
+    // The challenge names a resource-metadata address of 2100 characters.
+    const huge: Upstream = async () => new Response(null, { status: 401, headers: { 'WWW-Authenticate': `Bearer resource_metadata="https://res.example.com/${long(2100)}"` } })
+    const a = rig(huge)
+    expect(refusedWith(await detect(a.ctx, 'https://res.example.com/mcp'))).toBe('metadata_unreadable')
+    expect(a.seen).toHaveLength(1)
+    // An endpoint of 2100 characters in the login server's document.
+    const b = rig(world(prm(), doc({ token_endpoint: `https://login.example.com/${long(2100)}` })))
+    expect(refusedWith(await detect(b.ctx, 'https://res.example.com/mcp'))).toBe('metadata_unreadable')
+    // An issuer that fits (2038) whose discovery addresses don't (2077).
+    const issuer = `https://login.example.com/${long(2012)}`
+    expect(issuer.length).toBeLessThanOrEqual(2048)
+    const c = rig(world(prm({ authorization_servers: [issuer] })))
+    expect(refusedWith(await detect(c.ctx, 'https://res.example.com/mcp'))).toBe('metadata_unreadable')
+    expect(c.seen.filter(s => new URL(s.url).host === 'login.example.com')).toEqual([])
+  })
+
+  it('reads the challenge and the discovery order as the specs say', () => {
+    expect(bearerChallenge('Bearer realm="x", resource_metadata="https://a.example.com/prm"')).toEqual({ bearer: true, resourceMetadata: 'https://a.example.com/prm' })
+    expect(bearerChallenge('ApiKey realm="x", header="X-Api-Key"')).toEqual({ bearer: false, resourceMetadata: null })
+    expect(bearerChallenge('ApiKey realm="x", Bearer resource_metadata=https://a.example.com/prm')).toEqual({ bearer: true, resourceMetadata: 'https://a.example.com/prm' })
+    expect(bearerChallenge('Bearer')).toEqual({ bearer: true, resourceMetadata: null })
+    expect(bearerChallenge(null)).toEqual({ bearer: false, resourceMetadata: null })
+    expect(issuerDocumentAddresses(new URL('https://l.example.com'))).toEqual(['https://l.example.com/.well-known/oauth-authorization-server', 'https://l.example.com/.well-known/openid-configuration'])
+    expect(issuerDocumentAddresses(new URL('https://l.example.com/t/v2.0'))).toEqual(['https://l.example.com/.well-known/oauth-authorization-server/t/v2.0', 'https://l.example.com/.well-known/openid-configuration/t/v2.0', 'https://l.example.com/t/v2.0/.well-known/openid-configuration'])
+  })
+})
+
+describe('the request and byte caps hold', () => {
+  it('3 POSTs at most, whatever answers: a server that answers every POST with something odd costs 2', async () => {
+    for (const odd of [() => new Response('{"hello":1}', { status: 404, headers: { 'Content-Type': 'application/json' } }), () => new Response('nope', { status: 400 }), () => new Response(null, { status: 405 })]) {
+      const { ctx, seen } = rig(async () => odd())
+      expect(value(await detect(ctx, 'https://site.example.com/mcp'))).toMatchObject({ outcome: 'not_mcp', reason: 'not_mcp' })
+      expect(seen.filter(s => s.method === 'POST').map(rpcOf)).toEqual(['server/discover', 'initialize'])
+    }
+  })
+
+  it('4 metadata GETs at most, when every address answers a document or nothing', async () => {
+    const seenUrls: string[] = []
+    const upstream: Upstream = async req => {
+      seenUrls.push(`${req.method} ${req.url}`)
+      if (req.method === 'POST') return new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } })
+      return new Response(null, { status: 404 })
+    }
+    expect(value(await detect(rig(upstream).ctx, 'https://res.example.com/a/b/mcp')).outcome).toBe('key')
+    expect(seenUrls.filter(u => u.startsWith('GET')).length).toBeLessThanOrEqual(4)
+    // A resource that is found leaves 3 for the login server's three addresses, all absent: still 4 in all.
+    const gets: string[] = []
+    const deep: Upstream = async req => {
+      if (req.method === 'POST') return new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Bearer resource_metadata="https://res.example.com/prm"' } })
+      gets.push(req.url)
+      if (req.url === 'https://res.example.com/prm') return Response.json({ resource: 'https://res.example.com/mcp', authorization_servers: ['https://login.example.com/t/v2.0'] })
+      return new Response(null, { status: 404 })
+    }
+    expect(value(await detect(rig(deep).ctx, 'https://res.example.com/mcp')).outcome).toBe('key')
+    expect(gets).toHaveLength(4)
+  })
+
+  it('a request past the limits throws before it is sent (the guard itself)', async () => {
+    const { ctx, seen } = rig(fixtures().fetch)
+    const tight: DetectLimits = { ...DETECT_LIMITS, posts: 1 }
+    // discover (1) then tools/list (2) would be the second POST: the run ends `internal`, and the second was never sent.
+    const r = await detect(ctx, DETECT_ADDRESSES.open, tight)
+    expect(r).toEqual({ ok: false, error: { code: 'internal', message: 'internal error' } })
+    expect(seen).toHaveLength(1)
+  })
+
+  it('an answer past the byte cap is refused, and the body is not read past it', async () => {
+    let pulled = 0
+    const chunk = new Uint8Array(1024).fill(97)
+    const big: Upstream = async () => new Response(new ReadableStream({ pull(c) { pulled += chunk.byteLength; c.enqueue(chunk) } }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    const small: DetectLimits = { ...DETECT_LIMITS, probeBytes: 4096 }
+    expect(refusedWith(await detect(rig(big).ctx, 'https://site.example.com/mcp', small))).toBe('answer_too_large')
+    expect(pulled).toBeLessThanOrEqual(4096 + 4 * 1024)
+    // The same for a metadata document.
+    pulled = 0
+    const meta: Upstream = async req => (req.method === 'POST' ? new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } }) : big(req))
+    expect(refusedWith(await detect(rig(meta).ctx, 'https://site.example.com/mcp', { ...DETECT_LIMITS, metadataBytes: 4096 }))).toBe('answer_too_large')
+    expect(pulled).toBeLessThanOrEqual(4096 + 4 * 1024)
+  })
+
+  it('a stream that stays open after its answer is read to the answer only', async () => {
+    const fx = fixtures()
+    const { ctx } = rig(fx.fetch)
+    expect(value(await detect(ctx, `${MODERN}/stream-open/mcp`))).toMatchObject({ outcome: 'open', era: 'modern' })
+    expect(fx.modern.streamsCancelled).toBe(2)
+  })
+
+  it('a server that never answers is `timed_out`, and one that drops the connection is `unreachable`', async () => {
+    const hang: Upstream = req => new Promise((_, reject) => req.signal.addEventListener('abort', () => reject(new Error('aborted'))))
+    const quick: DetectLimits = { ...DETECT_LIMITS, requestMs: 30 }
+    expect(refusedWith(await detect(rig(hang).ctx, 'https://site.example.com/mcp', quick))).toBe('timed_out')
+    const stall: Upstream = async req => new Response(new ReadableStream({ start(c) { req.signal.addEventListener('abort', () => c.error(new Error('x'))) } }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    expect(refusedWith(await detect(rig(stall).ctx, 'https://site.example.com/mcp', quick))).toBe('timed_out')
+    const dropped: Upstream = async () => {
+      throw new TypeError('network down')
+    }
+    expect(refusedWith(await detect(rig(dropped).ctx, 'https://site.example.com/mcp'))).toBe('unreachable')
+    expect(refusedWith(await detect(rig(async () => new Response('x', { status: 503 })).ctx, 'https://site.example.com/mcp'))).toBe('unreachable')
+    expect(refusedWith(await detect(rig(async () => new Response('x', { status: 429 })).ctx, 'https://site.example.com/mcp'))).toBe('rate_limited')
+  })
+
+  it('a whole run has a deadline too', async () => {
+    const { ctx } = rig(fixtures().fetch)
+    expect(refusedWith(await detect(ctx, DETECT_ADDRESSES.open, { ...DETECT_LIMITS, totalMs: 0 }))).toBe('timed_out')
+  })
+})
+
+describe('known-server settings hold on every step', () => {
+  const pathOf = (u: string) => new URL(u).pathname
+  const queryOf = (u: string) => new URL(u).search
+
+  it('the code-mode fixture is asked for plain tools on both POSTs, and a second endpoint on its origin is not', async () => {
+    expect(FIXTURE_MANIFESTS.map(m => m.endpoint)).toContain(`${MODERN}/codemode/mcp`)
+    const fx = fixtures()
+    const { ctx, seen } = rig(fx.fetch)
+    expect(value(await detect(ctx, `${MODERN}/codemode/mcp`)).outcome).toBe('open')
+    const mine = seen.filter(s => pathOf(s.url) === '/codemode/mcp')
+    expect(mine.map(rpcOf)).toEqual(['server/discover', 'tools/list'])
+    expect(mine.map(s => queryOf(s.url))).toEqual(['?mode=tools', '?mode=tools'])
+    // The second endpoint on the same origin has no manifest: no query, on any step.
+    seen.length = 0
+    expect(value(await detect(ctx, `${MODERN}/codemode-other/mcp`)).outcome).toBe('open')
+    expect(seen.map(s => pathOf(s.url))).toEqual(['/codemode-other/mcp', '/codemode-other/mcp'])
+    expect(seen.map(s => queryOf(s.url))).toEqual(['', ''])
+  })
+
+  it('a legacy server\'s three steps carry it too, and the destination returned has no query', async () => {
+    const manifests = [{ endpoint: `${LEGACY}/mcp`, settings: { plain_tools: 'mode=tools' } }]
+    const fx = fixtures()
+    const { ctx, seen } = rig(fx.fetch)
+    const r = value(await detectConnection(ctx, { url: `${LEGACY}/mcp` }, { manifests }))
+    expect(r.destinations.mcp).toBe(`${LEGACY}/mcp`)
+    expect(seen.map(s => queryOf(s.url))).toEqual(['?mode=tools', '?mode=tools', '?mode=tools'])
+  })
+
+  it('a setting that isn\'t one name=value pair is `settings_invalid`, and nothing is sent', async () => {
+    for (const bad of ['yes', 'mode=tools&x=1', 'mode=', '=tools', 'Mode=Tools ', 'a=b=c']) {
+      const { ctx, seen } = rig(fixtures().fetch)
+      const r = await detectConnection(ctx, { url: `${MODERN}/open/mcp` }, { manifests: [{ endpoint: `${MODERN}/open/mcp`, settings: { plain_tools: bad } }] })
+      expect(refusedWith(r), bad).toBe('settings_invalid')
+      expect(seen, bad).toEqual([])
+    }
+  })
+})
+
+describe('what it logs', () => {
+  const lines = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.map(c => String(c[0]))
+
+  it('a bug or an unexpected failure is one fixed-code line with nothing a server said; refusals log nothing', async () => {
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      // A budget past its limit is a bug.
+      await detect(rig(fixtures().fetch).ctx, DETECT_ADDRESSES.open, { ...DETECT_LIMITS, posts: 1 })
+      expect(lines(spy)).toEqual(['{"event":"hub_internal","code":"detect_bug"}'])
+      spy.mockClear()
+      // The network failing is one line, and what it said is nowhere in it.
+      const dropped: Upstream = async () => {
+        throw new TypeError('SECRET_TEXT network down')
+      }
+      expect(refusedWith(await detect(rig(dropped).ctx, 'https://site.example.com/mcp'))).toBe('unreachable')
+      expect(lines(spy)).toEqual(['{"event":"hub_internal","code":"detect_hop_failed"}'])
+      spy.mockClear()
+      // Control: refusals a server causes (a firewall page, a redirect, a timeout, a private metadata address) log nothing.
+      const fx = fixtures()
+      const { ctx } = rig(fx.fetch)
+      for (const url of [DETECT_ADDRESSES.blocked, DETECT_HOSTILE.redirectSameOrigin.url, DETECT_HOSTILE.privateMetadata.url, DETECT_ADDRESSES.not_mcp]) await detect(ctx, url)
+      const hang: Upstream = req => new Promise((_, reject) => req.signal.addEventListener('abort', () => reject(new Error('aborted'))))
+      await detect(rig(hang).ctx, 'https://site.example.com/mcp', { ...DETECT_LIMITS, requestMs: 20 })
+      expect(lines(spy)).toEqual([])
+    } finally {
+      spy.mockRestore()
+    }
+  })
+})
+
+describe('a reason carries no request or response text', () => {
+  const CANARY = 'CANARY_SECRET_9f31'
+  const arbText = fc.string({ maxLength: 40 }).map(s => `${CANARY}${s}`)
+  const arbBody = fc.oneof(
+    arbText,
+    arbText.map(t => JSON.stringify({ jsonrpc: '2.0', id: 1, error: { code: -32000, message: t } })),
+    arbText.map(t => JSON.stringify({ jsonrpc: '2.0', id: 1, result: { tools: [], note: t } })),
+    arbText.map(t => JSON.stringify({ resource: 'https://res.example.com/mcp', authorization_servers: ['https://login.example.com'], note: t })),
+    arbText.map(t => JSON.stringify({ issuer: 'https://login.example.com', authorization_endpoint: 'https://login.example.com/a', token_endpoint: 'https://login.example.com/t', note: t })),
+    arbText.map(t => `<html><body>${t}</body></html>`),
+  )
+  const arbAnswer = fc.record({
+    status: fc.constantFrom(200, 202, 204, 301, 307, 400, 401, 403, 404, 405, 415, 429, 500, 503),
+    type: fc.constantFrom('application/json', 'text/html', 'text/plain', 'text/event-stream', ''),
+    challenge: fc.option(fc.constantFrom(`Bearer error="${CANARY}"`, `Bearer resource_metadata="https://res.example.com/prm", error_description="${CANARY}"`, `ApiKey realm="${CANARY}"`, CANARY), { nil: undefined }),
+    cf: fc.boolean(),
+    location: arbText,
+    body: arbBody,
+  })
+
+  test.prop([fc.array(arbAnswer, { minLength: 1, maxLength: 6 }), fc.constantFrom('https://res.example.com/mcp', 'https://res.example.com/a/mcp')], { numRuns: 300 })(
+    'whatever a server says, the answer holds listed codes and addresses, never what it said',
+    async (answers, url) => {
+      let n = 0
+      const upstream: Upstream = async () => {
+        const a = answers[Math.min(n++, answers.length - 1)]!
+        const headers = new Headers()
+        if (a.type !== '') headers.set('Content-Type', a.type)
+        if (a.challenge !== undefined) headers.set('WWW-Authenticate', a.challenge)
+        if (a.cf) headers.set('cf-mitigated', 'challenge')
+        headers.set('Location', a.location)
+        headers.set('X-Echo', a.location)
+        return new Response([204, 304].includes(a.status) ? null : a.body, { status: a.status, headers })
+      }
+      const r = await detect(rig(upstream).ctx, url)
+      const text = JSON.stringify(r)
+      expect(text).not.toContain(CANARY)
+      if (r.ok) {
+        expect(r.value.reason === null || (CONNECT_REASONS as readonly string[]).includes(r.value.reason)).toBe(true)
+      } else if (r.error.code === 'connect_refused') {
+        expect((CONNECT_REASONS as readonly string[]).map(c => `connect refused by the provider: ${c}`)).toContain(r.error.message)
+      } else {
+        expect(r.error).toEqual({ code: 'internal', message: 'internal error' })
+      }
+    },
+  )
+
+  it('every reason is a plain code the product accepts', () => {
+    for (const c of CONNECT_REASONS) expect(c).toMatch(/^[a-z][a-z0-9_]{0,63}$/)
+    expect(new Set(CONNECT_REASONS).size).toBe(CONNECT_REASONS.length)
+  })
+})

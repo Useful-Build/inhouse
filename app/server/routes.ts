@@ -59,6 +59,8 @@ import { checkConnection, detectConnection } from './api/tool-connections/detect
 import { setConnectionTrusted } from './api/tool-connections/trusted.ts'
 import { startConnectionSignIn } from './api/tool-connections/signin.ts'
 import { setConnectionCredential } from './api/tool-connections/credential.ts'
+import { getClientId } from './api/tool-connections/client-id.ts'
+import type { PublicContext } from './api/tool-connections/client-id.ts'
 import { confirmConnectionTools, listConnectionTools } from './api/tool-connections/tools.ts'
 // P5 (p5-w1 section 9): the Inhouse team connects an OAuth tool through the hub's ConnectGateway.
 import { connectCallback, startConnect } from './api/connect.ts'
@@ -302,6 +304,18 @@ export const webhookRoutes: readonly WebhookRoute[] = [
   /* 91 */ { method: 'POST', pattern: '/api/webhooks/shopify/customers-data-request', handler: customersDataRequest },
   /* 92 */ { method: 'POST', pattern: '/api/webhooks/shopify/customers-redact', handler: customersRedact },
   /* 93 */ { method: 'POST', pattern: '/api/webhooks/shopify/shop-redact', handler: shopRedact },
+]
+
+/** A route outside sign-in that isn't a webhook (route 170): served by server/index.ts before sign-in, from static config only. */
+export interface PublicRoute { readonly method: 'GET'; readonly pattern: string; readonly handler: (c: PublicContext) => Promise<Response> }
+
+/**
+ * Stage 1 M4-O1b: the public Client ID Metadata Document (N40), the one route outside sign-in besides Shopify's webhooks.
+ * Its row is a `webhook`-class row (access-matrix.ts: refused to every principal, so api.ts never serves it); it is
+ * listed in the Worker config's `assets.run_worker_first`, since it isn't under /api/*.
+ */
+export const publicRoutes: readonly PublicRoute[] = [
+  /* 170 */ { method: 'GET', pattern: '/oauth/client.json', handler: getClientId },
 ]
 
 /** The route for this method and path, with its params, or null (404 `not_found`). */

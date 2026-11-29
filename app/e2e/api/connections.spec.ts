@@ -40,10 +40,8 @@ const linesFor = (mark: number, id: string) => auditAfter(mark).filter(l => l.ta
 test('every route a later package fills answers 503 not_built to the Inhouse team, and to an Admin where it reads', async ({ request }) => {
   const id = 'mcp:e2enobody'
   const unfilled: [string, string, unknown?][] = [
-    ['POST', '/api/tools/connections/detect', { url: open }],
     ['POST', `/api/tools/connections/${id}/signin/start`, {}],
     ['PUT', `/api/tools/connections/${id}/credential`, { kind: 'key', key: 'sk_test_e2e' }],
-    ['POST', `/api/tools/connections/${id}/check`, {}],
     ['GET', `/api/tools/connections/${id}/tools`],
     ['PUT', `/api/tools/connections/${id}/tools`, { generation: 1, ifRev: 1, tools: [{ name: 'x', defHash: 'a'.repeat(64), mode: 'read' }] }],
   ]

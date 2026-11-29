@@ -20,6 +20,8 @@ import type { GuardedSend } from './send'
 import type { CallResult, ConnectionCallRequest, Fence } from './call'
 import type { CredentialClass, ResolvePublic } from './destinations'
 import type { ConnectionGatewayDeps } from './gateway'
+import { checkConnection, checkGateOp, checkListOp } from './check'
+import { detectConnection } from './detect'
 import type { ConnectionBinding, ConnectionRecord } from './record'
 import { setTrustedMethod, setTrustedOp } from './trust'
 
@@ -88,11 +90,11 @@ export type MethodHooks = {
 }
 
 export const methodHooks: MethodHooks = {
-  detectConnection: async () => err('not_built', 'detectConnection'),
-  setTrusted: setTrustedMethod,
+  detectConnection: (ctx, req) => detectConnection(ctx, req), // M4-D
+  setTrusted: setTrustedMethod, // M4-L
   startConnectionSignIn: async () => err('not_built', 'startConnectionSignIn'),
   setConnectionCredential: async () => err('not_built', 'setConnectionCredential'),
-  checkConnection: async () => err('not_built', 'checkConnection'),
+  checkConnection: (ctx, req) => checkConnection(ctx, req), // M4-D
   listConnectionTools: async () => err('not_built', 'listConnectionTools'),
   confirmConnectionTools: async () => err('not_built', 'confirmConnectionTools'),
   listWriteTools: async () => err('not_built', 'listWriteTools'),
@@ -124,5 +126,7 @@ export type ObjectOpContext = {
 export type ObjectOps = Readonly<Record<string, (ctx: ObjectOpContext, req: unknown) => Promise<HubResult<unknown>>>>
 
 export const objectOps: ObjectOps = {
-  setTrusted: setTrustedOp,
+  setTrusted: setTrustedOp, // M4-L
+  checkList: checkListOp, // M4-D: the connection check's list with the credential the record holds
+  checkGate: checkGateOp, // M4-D: a check of a connection with no credential, refused while paused
 }
