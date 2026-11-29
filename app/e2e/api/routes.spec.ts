@@ -21,7 +21,7 @@ test('every row has a case in the matrix spec, and every case a row', () => {
   expect(cases.filter(c => !rows.includes(c)), 'cases with no row').toEqual([])
 })
 
-test('each server row says what the design says: class, allow, services, adminWrite and ownerObject', () => {
+test('each server row says what the design says: class, allow, services, adminWrite, adminStep and ownerObject', () => {
   const sorted = (v: readonly string[]) => [...v].sort()
   for (const row of matrixRows()) {
     const design = CASES[rowKey(row)]?.design
@@ -31,6 +31,7 @@ test('each server row says what the design says: class, allow, services, adminWr
     expect(sorted(row.allow), `${rowKey(row)}: allow`).toEqual(sorted(design.allow))
     expect(sorted(row.services), `${rowKey(row)}: services`).toEqual(sorted(design.services))
     expect(row.adminWrite, `${rowKey(row)}: adminWrite`).toBe(design.adminWrite)
+    expect(row.adminStep, `${rowKey(row)}: adminStep`).toBe(design.adminStep)
     expect(row.ownerObject, `${rowKey(row)}: ownerObject`).toBe(design.ownerObject)
   }
 })
@@ -56,5 +57,7 @@ test('the matrix keeps the design\'s invariants over every row', () => {
     if (row.class === 'open') expect(row.allow, `${where}: no person reaches an open row`).toEqual([])
     if (row.ownerObject) expect(row.class, `${where}: ownerObject is a brand_data flag`).toBe('brand_data')
     if (row.adminWrite) expect(row.class).toBe('technical')
+    // Stage 1 M4-X (N40): the connection step rule is a technical write that lists admin, never also adminWrite.
+    if (row.adminStep) expect([row.class, row.method !== 'GET', row.allow.includes('admin'), row.adminWrite], `${where}: adminStep`).toEqual(['technical', true, true, false])
   }
 })

@@ -51,9 +51,11 @@ function verdict(row: Row, who: Principal): Verdict {
   // read-only, whether or not the row lists admin (p2-design section 3: Member and Admin GET technical rows only).
   if (design.class === 'technical' && !read && role === 'admin' && !design.allow.includes('admin')) return { allowed: false, reason: 'admin_read_only' }
   if (!design.allow.includes(role)) return { allowed: false }
-  // Stage 1 M4 (rows 165 and 166 list admin for M4-X's rule): a technical write that lists admin but isn't `adminWrite`
-  // is refused as read-only too (p2-design section 3: an Admin writes technical only through the object rule).
-  if (design.class === 'technical' && !read && role === 'admin' && !design.adminWrite) return { allowed: false, reason: 'admin_read_only' }
+  // Stage 1 M4: a technical write that lists admin but is neither `adminWrite` nor `adminStep` is refused as read-only too
+  // (p2-design section 3: an Admin writes technical only through an object rule). M4-X's `adminStep` rows (165, 166) let
+  // the Admin through to the handler, whose object check (the connection step) refuses on a real connection; the case's
+  // connection names nothing, so the handler answers before that check.
+  if (design.class === 'technical' && !read && role === 'admin' && !design.adminWrite && !design.adminStep) return { allowed: false, reason: 'admin_read_only' }
   if (design.class === 'technical' && !read && role === 'member') return { allowed: false }
   return { allowed: true }
 }

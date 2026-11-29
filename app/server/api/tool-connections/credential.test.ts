@@ -8,11 +8,15 @@
 //  5. a hub refusal is answered as success, or as something but its one listed reason (a wrong key: 400 `invalid`,
 //     `credential_rejected`), or a moved connection isn't a 409;
 //  6. no audit line for a given key, or two, or one carrying the value, or one for a connection the hub doesn't know.
+// Stage 1 M4-X (N40, W1), an Admin's key, through the matrix's real object check (`objectGate` on row 166):
+//  7. an Admin reaches the hub on a connection not prepared for them, or not waiting for a key (one waiting for a sign-in,
+//     one that has its credential), or with a hand-registered app; a refused step writes a line or a notice;
+//  8. an Admin's saved key has no audit line naming them, or rings no admins' notice (or one for a refused key).
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { CallerScope, ConnectionActor, ConnectionCredential, HubError, HubResult } from '../../../hub/index/contract.ts'
 import { accessMatrix } from '../../access-matrix.ts'
-import { checkAccess } from '../../auth/matrix.ts'
+import { checkAccess, objectGate } from '../../auth/matrix.ts'
 import type { Principal } from '../../auth/principal.ts'
 import { openStores } from '../../db/stores.ts'
 import { ctx, lastLineId, linesSince, person, personPrincipal, reqId } from '../../db/test-support.ts'
@@ -98,13 +102,15 @@ describe('route 166, the credential', () => {
     expect(open.status).toBe(204)
   })
 
-  it('an Admin, a Member and a service caller are refused (403) and the hub is never asked (failure 2)', async () => {
+  // Changed for M4-X: an Admin now goes on to the object check (the connection step, the describe below); a Member and a
+  // service caller are still refused before the hub.
+  it('a Member and a service caller are refused (403) and the hub is never asked; an Admin needs the object check (failure 2)', async () => {
     const row = accessMatrix.find(x => x.method === 'PUT' && x.pattern === '/api/tools/connections/:id/credential')!
     expect(checkAccess(member, row, undefined, T)).toEqual({ refused: 'forbidden' })
-    expect(checkAccess(admin, row, undefined, T)).toEqual({ refused: 'forbidden', reason: 'admin_read_only' })
+    expect(checkAccess(admin, row, undefined, T)).toEqual({ ok: true, objectCheck: 'required' })
     expect(checkAccess(inhouse, row, undefined, T)).toEqual({ ok: true })
     const since = await lastLineId(db)
-    for (const p of [admin, member, { kind: 'service', name: 'smoke', memberId: 'mem_smoke', requestId: 'req-s' } as Principal]) {
+    for (const p of [member, { kind: 'service', name: 'smoke', memberId: 'mem_smoke', requestId: 'req-s' } as Principal]) {
       const f = fakeHub()
       const r = await credentialHandlers(ON).setConnectionCredential(call(f.hub, p, ID, { kind: 'key', key: KEY }))
       expect(r.status, p.kind).toBe(403)
@@ -187,5 +193,89 @@ describe('route 166, the credential', () => {
   it('a hub that throws is not caught into a success: the request fails loud, and the error carries no key', async () => {
     const hub = { setConnectionCredential: async () => { throw new Error('hub down') } }
     await expect(credentialHandlers(ON).setConnectionCredential(call(hub, inhouse, ID, { kind: 'key', key: KEY }))).rejects.toThrow('hub down')
+  })
+})
+
+describe('route 166, an Admin\'s key (M4-X, N40)', () => {
+  const ROW = accessMatrix.find(x => x.method === 'PUT' && x.pattern === '/api/tools/connections/:id/credential')!
+  type View = { path: 'signin' | 'key' | 'none'; state: string; adminMaySignIn: boolean }
+  const view = (v: View) => ({
+    accountId: ID, slug: 'keydesk', generation: 1, policyRev: 1, transport: 'https', connector: null, destinations: null, era: null, settings: {},
+    trusted: false, paused: false, list: null, ...v,
+  })
+  /** A hub that answers the read with `v` and the credential as `fakeHub` does, recording both. */
+  function stepHub(v: View | null, answer?: HubResult<{ state: string }>) {
+    const f = fakeHub(answer)
+    const reads: unknown[] = []
+    const hub = { ...f.hub, async getConnection(scope: CallerScope, req: unknown) {
+      reads.push({ scope, req })
+      return v === null ? refused('unknown_tool', 'unknown tool') : { ok: true, value: view(v) }
+    } }
+    return { hub, seen: f.seen, reads }
+  }
+  /** The handler as api.ts runs it: the real object gate on row 166, and its outcome (a thrown refusal is a 403). */
+  async function asAdmin(hub: unknown, body: unknown, who: Principal = { ...admin, requestId: reqId() }): Promise<{ status: number; reason?: string; passed: boolean }> {
+    const c = call(hub, who, ID, body)
+    const gate = objectGate(who, ROW, T)
+    try {
+      const r = await credentialHandlers(ON).setConnectionCredential({ ...c, access: { requireObject: gate.requireObject } })
+      return { status: r.status, passed: gate.passed }
+    } catch (e) {
+      expect(gate.refusal).not.toBeNull()
+      return { status: 403, reason: (e as { reason?: string }).reason, passed: gate.passed }
+    }
+  }
+  const notices = async (since: number) => (await db.prepare('SELECT template, audience, person_id FROM notices WHERE at_ms = ? AND rowid > ?').bind(T, since).all()).results
+  const noticeMark = async () => (await db.prepare('SELECT coalesce(max(rowid), 0) AS n FROM notices').first<{ n: number }>())!.n
+
+  it('gives the key on a connection prepared for an Admin that waits for one: 204, one line by the Admin, one admins notice', async () => {
+    for (const state of ['waiting_key', 'needs_key']) {
+      const f = stepHub({ path: 'key', state, adminMaySignIn: true })
+      const since = await lastLineId(db)
+      const marked = await noticeMark()
+      expect(await asAdmin(f.hub, { kind: 'key', key: KEY }), state).toEqual({ status: 204, passed: true })
+      expect(f.reads).toEqual([{ scope: { kind: 'server', job: 'tool_connections.admin_step', requestId: expect.any(String) }, req: { actor: { kind: 'admin', memberId: mid(admin) }, accountId: ID } }])
+      expect(f.seen.map(x => x.req)).toEqual([{ actor: { kind: 'admin', memberId: mid(admin) }, accountId: ID, credential: { kind: 'key', key: KEY } }])
+      const lines = (await linesSince(db, since)).filter(l => l.target_id === ID)
+      expect(lines.map(l => [l.action, l.actor_id, JSON.parse(l.args_json)])).toEqual([['connection.credential', mid(admin), { accountId: ID, kind: 'key', outcome: 'ok' }]])
+      expect(await notices(marked)).toEqual([{ template: 'connection_login_given', audience: 'admins', person_id: null }])
+      const all = JSON.stringify((await db.prepare('SELECT * FROM notices WHERE rowid > ?').bind(marked).all()).results)
+      expect(all).not.toContain(KEY)
+    }
+  })
+
+  it('refuses (403 admin_read_only) before the hub on a connection not prepared for an Admin, not waiting for a key, or for an app (failure 7)', async () => {
+    const cases: [View, unknown][] = [
+      [{ path: 'key', state: 'waiting_key', adminMaySignIn: false }, { kind: 'key', key: KEY }],
+      [{ path: 'key', state: 'needs_review', adminMaySignIn: true }, { kind: 'key', key: KEY }],
+      [{ path: 'key', state: 'live', adminMaySignIn: true }, { kind: 'key', key: KEY }],
+      [{ path: 'key', state: 'unavailable', adminMaySignIn: true }, { kind: 'key', key: KEY }],
+      [{ path: 'signin', state: 'waiting_signin', adminMaySignIn: true }, { kind: 'key', key: KEY }],
+      [{ path: 'none', state: 'live', adminMaySignIn: true }, { kind: 'key', key: KEY }],
+      [{ path: 'signin', state: 'waiting_signin', adminMaySignIn: true }, { kind: 'client', clientId: 'app-1', clientSecret: SECRET }],
+      [{ path: 'key', state: 'waiting_key', adminMaySignIn: true }, { kind: 'client', clientId: 'app-1', clientSecret: null }],
+    ]
+    for (const [v, body] of cases) {
+      const f = stepHub(v)
+      const since = await lastLineId(db)
+      const marked = await noticeMark()
+      expect(await asAdmin(f.hub, body), JSON.stringify([v, body])).toEqual({ status: 403, reason: 'admin_read_only', passed: false })
+      // The control: the connection was read (the check ran on it); the credential never left.
+      expect(f.reads).toHaveLength(1)
+      expect(f.seen).toEqual([])
+      expect(await linesSince(db, since)).toEqual([])
+      expect(await notices(marked)).toEqual([])
+    }
+  })
+
+  it('a connection the hub does not hold is 404 with no step checked; the hub refusing the Admin after the read is not a success', async () => {
+    const gone = stepHub(null)
+    expect(await asAdmin(gone.hub, { kind: 'key', key: KEY })).toEqual({ status: 404, passed: false })
+    expect(gone.seen).toEqual([])
+    // The right switched off between the product's read and the hub's own turn: the hub refuses (its rule is the truth).
+    const late = stepHub({ path: 'key', state: 'waiting_key', adminMaySignIn: true }, refused('invalid_args', 'invalid arguments: actor'))
+    const marked = await noticeMark()
+    expect(await asAdmin(late.hub, { kind: 'key', key: KEY })).toEqual({ status: 400, passed: true })
+    expect(await notices(marked)).toEqual([])
   })
 })

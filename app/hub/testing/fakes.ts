@@ -24,6 +24,7 @@ import { dataset as shopifyFixtureValue } from '../../test/upstreams/shopify/rec
 import type { Dataset } from '../../test/upstreams/shopify/dataset'
 import { attachFakeStorage, mcpFixtures, notesMcp, shopifyIssuedTokens, shopifyRequests, shopifyWrite, slackMcp, slackWeb } from './index'
 import { FIXTURE_KEYS, type FixtureKeyName } from '../../test/upstreams/mcp/index'
+import { HOSTS } from '../../test/upstreams/mcp/wire'
 import type { FakeStorage } from './write-store'
 
 /** Found in the hub's test bundle, never in the deployable one (scripts/check-hub-build.mjs reads it from here). */
@@ -111,6 +112,9 @@ export const HubFakesOpSchema = z.discriminatedUnion('op', [
     fixtures: FixturesSwitchesSchema.optional(),
   }),
   z.strictObject({ op: z.literal('alarm'), accountId: AccountIdSchema }),
+  // Stage 1 M4-X: the fixture login server's "person" approves one authorize address (a GET there approves at once and
+  // answers the redirect, as.ts), so an API spec can finish a connection's sign-in with no browser. Login hosts only.
+  z.strictObject({ op: z.literal('authorize'), url: z.string().url().max(4000) }),
   z.strictObject({ op: z.literal('var'), name: z.literal('SLACK_PRIVATE_SEARCH'), value: z.enum(['on', 'off']) }),
   z.strictObject({ op: z.literal('logs'), since: z.number().int().min(0).optional() }),
   z.strictObject({
@@ -331,8 +335,21 @@ export function runHubFakesInDo(storage: FakeStorage, input: unknown): HubResult
     case 'seed':
       return applySeed(op)
     case 'alarm':
+    case 'authorize':
       return err('invalid_args', 'op')
   }
+}
+
+/**
+ * Stage 1 M4-X: GET one authorize address at the fixture login server (only its login hosts, https), as the person's
+ * browser would, and answer the redirect it gives: `{ status, location }` (the return address with `code`, `state` and
+ * `iss`, or an error reply). Runs in this isolate, where the hub's own fixture login server lives in the local test build.
+ */
+async function authorizeAt(url: string): Promise<HubResult<{ status: number; location: string | null }>> {
+  const u = new URL(url)
+  if (u.protocol !== 'https:' || (u.host !== HOSTS.login && u.host !== HOSTS.loginForeign)) return err('invalid_args', 'url')
+  const res = await mcpFixtures.fetch(new Request(u, { method: 'GET', redirect: 'manual' }))
+  return { ok: true, value: { status: res.status, location: res.headers.get('location') } }
 }
 
 /**
@@ -347,6 +364,8 @@ export async function runHubFakesOp(env: Env, input: unknown): Promise<HubResult
   switch (op.op) {
     case 'alarm':
       return env.SIGNIN.get(env.SIGNIN.idFromName(op.accountId)).testFireAlarm()
+    case 'authorize':
+      return authorizeAt(op.url)
     case 'state': {
       const local = (await fakes.testFakesOp(op)) as HubResult<Record<string, unknown>>
       if (!local.ok) return local

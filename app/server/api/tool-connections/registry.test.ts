@@ -4,7 +4,7 @@
 //  2. a prepare runs in a product build (`CONNECTIONS_ON` false), whatever its env says, or reads its body first;
 //  3. the copy, the hub call or the audit line don't follow each other: a line for a refused call, a second line for a
 //     retried prepare, a stale `ifRev` that changes something, a remove of nothing that writes a line;
-//  4. a route a later package fills answers anything but 503 `not_built`, or reaches the hub;
+//  4. (retired with M4-X: route 165, the last route a later package filled, is built; signin.test.ts is its own);
 //  5. a hub refusal leaks its message, or reads as success.
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
@@ -15,7 +15,6 @@ import type { Principal } from '../../auth/principal.ts'
 import { openStores } from '../../db/stores.ts'
 import { ctx, lastLineId, linesSince, person, personPrincipal, reqId } from '../../db/test-support.ts'
 import { ConnectionDetailSchema } from '../../../shared/contract/connections.ts'
-import { startConnectionSignIn } from './signin.ts'
 import type { ConnectionsGateway } from './kit.ts'
 import { registryHandlers } from './registry.ts'
 import { CONNECTIONS_ON, connectionsOn } from './switch.ts'
@@ -349,22 +348,6 @@ describe('the routes (failure 3)', () => {
     expect(r.status).toBe(200)
     expect(await row(id)).toMatchObject({ removed: 'removed' })
     expect(await linesFor(since, id)).toHaveLength(1)
-  })
-})
-
-describe('every route a later package fills answers not_built (failure 4)', () => {
-  it('503 `not_built`, nothing read from the hub', async () => {
-    const f = fakeHub()
-    // Routes 164 (M4-L), 166 (M4-B, credential.test.ts), 168 and 169 (M4-H, tools.test.ts) are filled now.
-    const handlers = { startConnectionSignIn }
-    for (const [name, handler] of Object.entries(handlers)) {
-      for (const p of [inhouse, admin]) {
-        const r = await handler(call(f.hub, p, { method: 'POST', path: '', params: { id: 'mcp:any' }, body: { key: 'sk_test_x' } }) as never)
-        expect(r.status, name).toBe(503)
-        expect(await json(r), name).toEqual({ error: { code: 'unavailable', reason: 'not_built' } })
-      }
-    }
-    expect(f.calls).toEqual([])
   })
 })
 

@@ -1,11 +1,18 @@
 // Routes A and B (P5 W1, p5-w1.md section 9): the Inhouse team connects an OAuth tool (Slack) through the hub's
-// ConnectGateway (binding `HUB_CONNECT`, product server code only). Both rows are `technical`, allow `inhouse`, so an
-// Admin or Member gets 403 from the matrix before any hub call; each handler checks the principal again.
+// ConnectGateway (binding `HUB_CONNECT`, product server code only). Both rows are `technical`; route A allows `inhouse`
+// and route B `admin` and `inhouse` (M4-X, below), so a Member (and an Admin on route A) gets 403 from the matrix before
+// any hub call; each handler checks the principal again.
 // - No token, code or verifier is logged by our code, stored in D1 or returned. Route B reads only `code`, `state` and
 //   `error` from its query and forwards nothing else; the AS's `error` value is never echoed.
 // - Route B is a GET (the AS redirects the browser), so P2's Origin check doesn't apply: the state's member binding at
 //   the hub is the CSRF guard. Stated residual: the platform's request logs may record B's URL with `code` and `state`;
 //   both are one-use, PKCE-bound and expire in 10 minutes.
+// - Stage 1 M4-X (W1, section 6): route B also takes an Admin, on the brand's host, back from a connection's sign-in they
+//   started (route 165). The actor kind forwarded is the caller's own (`admin`), and the hub's pending item binds the
+//   member and the kind, so only the Admin who started may finish, and only while the connection still allows it (the hub
+//   checks the right again before the code leaves). An Admin's return is only ever a connection's (`mcp:`): any other
+//   state is `state_invalid` here, before the hub. An Admin's saved login also rings the admins' bell
+//   (`connection_login_given`). Route A stays the Inhouse team's.
 import type { CallerScope, ConnectGateway, ConnectReturn } from '../../hub/index/contract.ts'
 import { ConnectOutcomeSchema, ConnectorAccountIdSchema } from '../../shared/contract/audit.ts'
 import type { ConnectOutcome } from '../../shared/contract/audit.ts'
@@ -39,6 +46,17 @@ const scope = (c: ApiCtx) => ({ kind: 'server' as const, job: 'connect', request
 
 /** The Inhouse member calling, now (P2's principal); null for anyone else. */
 const inhouseMember = (c: ApiCtx): string | null => (c.principal.kind === 'inhouse' ? c.principal.memberId : null)
+
+/** Who finishes a sign-in at route B: the Inhouse team, or (M4-X) an Admin. Null for anyone else. */
+function finisherOf(c: ApiCtx): { memberId: string; actorKind: ConnectReturn['actorKind'] } | null {
+  const p = c.principal
+  if (p.kind === 'inhouse') return { memberId: p.memberId, actorKind: 'inhouse' }
+  if (p.kind === 'person' && p.role === 'admin') return { memberId: p.memberId, actorKind: 'admin' }
+  return null
+}
+
+/** A connection's account id (`mcp:<slug>`), the only kind an Admin signs in to (M4-X). */
+const isConnection = (accountId: string | null): boolean => accountId !== null && connectorOf(accountId) === 'mcp'
 
 /** `slack:workspace` → `slack`. */
 const connectorOf = (accountId: string) => accountId.split(':')[0]!
@@ -125,28 +143,34 @@ function redirect(location: string): Response {
 
 /**
  * Route B, `GET /api/connect/callback`: the AS redirects the browser here. `completeConnect` (or `failConnect` on
- * `?error=`) with the signed-in Inhouse member's id, then `303` to `/tools/<connector>?connected=1`, to
+ * `?error=`) with the signed-in Inhouse member's (or, for a connection, the Admin's) id and actor kind, then `303` to `/tools/<connector>?connected=1`, to
  * `/tools/<connector>?connect_error=<code>` when the account is known, or `/tools?connect_error=<code>`. The code is
  * from the closed list, never upstream text. The row and its `tools.connect` line are written once, and only for a
  * state the hub accepted (a `state_invalid` writes nothing).
  */
 export async function connectCallback(c: ConnectCtx): Promise<Response> {
-  const memberId = inhouseMember(c)
-  if (!memberId) return apiError('forbidden')
+  const finisher = finisherOf(c)
+  if (!finisher) return apiError('forbidden')
+  const { memberId, actorKind } = finisher
   const q = new URL(c.request.url).searchParams
   const state = q.get('state')
   const code = q.get('code')
   const error = q.get('error')
-  // Stage 1 M4 (N40, #674): every `iss` the return carried, in order (null for none), and who finished it (this route is
-  // the Inhouse team's). Forwarded as they are; M4-O1a's hub checks them.
+  // Stage 1 M4 (N40, #674): every `iss` the return carried, in order (null for none), and who finished it (the caller's
+  // own kind, M4-X). Forwarded as they are; M4-O1a's hub checks them.
   const iss = q.getAll('iss')
-  const forwarded: ConnectReturn = { actorKind: 'inhouse', iss: iss.length > 0 ? iss : null }
+  const forwarded: ConnectReturn = { actorKind, iss: iss.length > 0 ? iss : null }
   const hub = gateway(c)
 
   let outcome: ConnectOutcome
   let confirmed: string | null = null
+  // M4-X: an Admin finishes only a connection's sign-in. Slack's (or a forged) state never reaches the hub from an Admin,
+  // and the redirect doesn't name the account it pointed at.
+  const notTheirs = actorKind === 'admin' && !isConnection(stateAccountHint(state))
   try {
-    if (error !== null) {
+    if (notTheirs) {
+      outcome = 'state_invalid'
+    } else if (error !== null) {
       const r = await hub.failConnect(scope(c), { state: state ?? '', memberId, error: error.slice(0, 512), ...forwarded })
       if (r.ok && r.value.accountId) {
         outcome = 'connect_refused'
@@ -171,8 +195,9 @@ export async function connectCallback(c: ConnectCtx): Promise<Response> {
   if (confirmed) {
     const last = outcome === 'ok' ? 'connected' : await hubLastState(c, confirmed)
     await storesOf(c).connectors.connectEnded(confirmed, connectorOf(confirmed), outcome, last, writer(c))
+    if (outcome === 'ok' && actorKind === 'admin') await storesOf(c).toolConnections.adminGaveLogin(confirmed, 'signin', writer(c))
   }
-  const account = confirmed ?? stateAccountHint(state)
+  const account = notTheirs ? null : confirmed ?? stateAccountHint(state)
   if (outcome === 'ok' && account) return redirect(`/tools/${connectorOf(account)}?connected=1`)
   return redirect(account ? `/tools/${connectorOf(account)}?connect_error=${outcome}` : `/tools?connect_error=${outcome}`)
 }
