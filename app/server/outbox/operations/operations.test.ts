@@ -173,10 +173,13 @@ describe('the table', () => {
     expect(operationForTool('shopify_inventory_reduce')).toBe('shopify.inventory.reduce')
     expect(operationForTool('shopify_refund_create')).toBe('shopify.refund.create')
     expect(operationForTool('notification_send')).toBeNull()
+    // Stage 1 M4-W2 (N46): no call names the connections' operation itself (each tool is listed under its own name).
+    expect(operationForTool('mcp.tool.call')).toBeNull()
+    expect(operationForTool(OPERATIONS['mcp.tool.call'].tool)).toBeNull()
     // M3-S2 adds the first operations with an effect flag (reduce: destructive; refund: money and the customer, admins
     // only; stock-refund.test.ts). Every other one has none, so a member may ask for it and a grant may cover it. None
     // resends by itself.
-    const flagged: readonly string[] = ['shopify.inventory.reduce', 'shopify.refund.create']
+    const flagged: readonly string[] = ['shopify.inventory.reduce', 'shopify.refund.create', 'mcp.tool.call']
     for (const e of Object.values(OPERATIONS)) {
       expect(e.idempotent, e.key).toBe(false)
       if (flagged.includes(e.key)) continue
@@ -210,7 +213,8 @@ describe('the table', () => {
 // the entry.
 describe('the table keeps the class rules (M3-A)', () => {
   const entries = Object.values(OPERATIONS)
-  const flagged = (e: (typeof entries)[number]) => e.effects.money || e.effects.customer || e.effects.destructive || e.effects.access
+  // Stage 1 M4-W2: `unreviewed` is an effect flag like the rest (no grant, no daily count).
+  const flagged = (e: (typeof entries)[number]) => e.effects.money || e.effects.customer || e.effects.destructive || e.effects.access || e.effects.unreviewed
   it('never collects money, destructive or admin-only operations', () => {
     for (const e of entries) if (e.effects.money || e.effects.destructive || !e.memberMay) expect(e.coalesces, e.key).toBe(false)
   })

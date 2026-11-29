@@ -254,12 +254,5 @@ test('the whole run: one audit line for each attempt (who, which kind, how it en
   expect(dump).toContain('connection.credential')
   for (const secret of [HELPDESK_KEY, MODERN_BEARER_KEY, WRONG]) expect(dump.includes(secret), secret).toBe(false)
 })
-
-// TODO(M4-W2, #802): repeat W2's write flow on the helpdesk (key) fixture once #802 is on main (its `ceiling` and `action`
-// hook ops are not there yet). W2's spec runs it on the open address; the same steps here prove a key connection's write:
-// prepare the helpdesk connection with a key, confirm `ticket_reply` as a write, turn the `mcp.tool.call` ceiling on, ask as a
-// member (`op: 'action'`, args `{ ticket_id: 1001, body: <text>, channel: 'email' }`: with no `channel` the server asks for
-// input the hub can't give), expect an admins card with guardrail `unreviewed`, a member's answer refused, an admin's
-// answered once, the card `sent`, and the fixture's `helpdesk.writes` holding exactly one `ticket_reply` with those arguments;
-// then the key's end: a write after `revokeKey: 'helpdesk'` is `needs_key`, `sent: 'unknown'`.
-test.fixme('a write on the helpdesk (key) fixture asks an admin, goes out once and shows as sent (waits for M4-W2, #802)', async () => {})
+// The write on the helpdesk (key) fixture (M4-W2's flow repeated with a key) is the third test of mcp-writes.spec.ts: the ceiling
+// row it turns on is global, so it runs in that file, where the tests are serial.

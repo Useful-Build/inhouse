@@ -22,6 +22,7 @@ import { first, runBatch, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
 import type { DueTask, TaskContext, TaskHandler, TaskResult } from '../do/brand-agent/scheduler.ts'
 import { safeError } from '../safe-error.ts'
+import { mcpWritesOnHere } from '../api/ceiling-store.ts'
 import { sendBatch } from './batch/send.ts'
 import { claimStmt, lapseStmts, whyRefused } from './claim.ts'
 import { expectOf, outcomeOf, partialJson, requestArgs, startCall } from './hub-call.ts'
@@ -55,6 +56,11 @@ export interface DispatchDeps {
   clock?: () => number
   /** Tests only: the hub call's limit (default `timing().hubTimeoutMs`). */
   timeoutMs?: number
+  /**
+   * Stage 1 M4-W2 (N46): MCP writes are on in this build (api/ceiling-store.ts `mcpWritesOn`). Left out: off, so the
+   * claim refuses every write to a connection.
+   */
+  mcpWritesOn?: boolean
 }
 
 const SYSTEM = 'm_system'
@@ -160,11 +166,11 @@ export async function sendAction(actionId: string, d: DispatchDeps): Promise<Sen
 
   const gen = d.gate.pauseGen
   const stamp = writeStamp(d.requestId)
-  await runBatch(db, [claimStmt({ actionId, nowMs, pauseGen: gen, stamp })])
+  await runBatch(db, [claimStmt({ actionId, nowMs, pauseGen: gen, stamp, mcpWritesOn: d.mcpWritesOn === true })])
   const claimed = await first<OutboxActionRow>(db, stmt('SELECT * FROM outbox_actions WHERE id = ?', actionId))
   if (!claimed || claimed.stamp !== stamp) {
     if (!claimed) return { kind: 'not_claimed' }
-    const why = await whyRefused(db, claimed, nowMs, gen)
+    const why = await whyRefused(db, claimed, nowMs, gen, { mcpWritesOn: d.mcpWritesOn === true })
     if (why.kind === 'gone') return { kind: 'not_claimed' }
     if (why.kind === 'wait') {
       d.again(why.atMs)
@@ -230,6 +236,7 @@ export const outboxSend: TaskHandler = async (task: DueTask, ctx: TaskContext): 
   const hub = (ctx.env as unknown as { HUB_WRITE?: WriteGateway }).HUB_WRITE ?? null
   await sendAction(actionId, {
     db: ctx.env.DB, nowMs: ctx.nowMs, gate: ctx, hub, clock: () => Date.now(), notify: outboxNotifier(ctx.env), requestId: `outbox-send-${crypto.randomUUID()}`,
+    mcpWritesOn: mcpWritesOnHere(ctx.env as { INHOUSE_TEST_BUILD?: unknown }),
     again: atMs => ctx.scheduler.schedule({ id: task.id, kind: SEND_KIND, dueAtMs: atMs }),
   })
   return { done: true }

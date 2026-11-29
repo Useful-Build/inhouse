@@ -139,8 +139,9 @@ describe('schemas.ts mirrors contract.ts', () => {
   // result that says it failed without saying whether anything went out, or a `sent` other than 'no' and 'unknown'.
   it('write requests and results parse strictly', () => {
     // M3-S1 adds tag_remove and draft_order.create, M3-S2 restock, reduce and refund (plan section 0, Q1); nothing else.
+    // Stage 1 M4-W2 (N46): `mcp.tool.call`, the one write on a tool connected by address (the plan's section 6 ledger).
     expect(WRITE_OPERATIONS).toEqual(['shopify.order.tag_add', 'slack.channel.post', 'shopify.order.tag_remove', 'shopify.draft_order.create',
-      'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create'])
+      'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create', 'mcp.tool.call'])
     expect(WriteOperationKeySchema.options).toEqual([...WRITE_OPERATIONS])
     const req = { actionId: 'a_1', attempt: 1, requestId: 'q', accountId: 'shopify:store', expect: { connectedAtMs: 5 }, operation: 'shopify.order.tag_add', args: { orderId: '1', tags: ['x'] } }
     expect(WriteRequestSchema.safeParse(req).success).toBe(true)
@@ -217,10 +218,14 @@ describe('schemas.ts mirrors contract.ts', () => {
   it('an MCP write pins generation, defHash and policyRev together, and only where an operation reads them', () => {
     const req = { actionId: 'ac_1', attempt: 1, requestId: 'ac_1:1', accountId: 'shopify:store', expect: { connectedAtMs: 5 }, operation: 'shopify.order.tag_add', args: {} }
     const pins = { generation: 3, defHash: 'a'.repeat(64), policyRev: 7 }
-    expect(PINNED_OPERATIONS).toEqual([])
+    // Stage 1 M4-W2: `mcp.tool.call` reads them, and only it: with all three it parses, without them it doesn't; every
+    // other operation refuses them.
+    expect(PINNED_OPERATIONS).toEqual(['mcp.tool.call'])
     expect(WriteRequestSchema.safeParse(req).success).toBe(true)
     for (const operation of WRITE_OPERATIONS) {
-      expect(WriteRequestSchema.safeParse({ ...req, operation, expect: { connectedAtMs: 5, ...pins } }).success, operation).toBe(false)
+      const pinned = operation === 'mcp.tool.call'
+      expect(WriteRequestSchema.safeParse({ ...req, operation, expect: { connectedAtMs: 5, ...pins } }).success, operation).toBe(pinned)
+      if (pinned) expect(WriteRequestSchema.safeParse({ ...req, operation }).success, operation).toBe(false)
     }
     for (const k of Object.keys(pins) as (keyof typeof pins)[]) {
       const { [k]: _, ...rest } = pins

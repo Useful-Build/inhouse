@@ -25,6 +25,12 @@ import { TEXT as APPROVAL_TEXT } from '../mcp/tools/approvals/words.ts'
 
 const CLAIM = /`actions` server|you can make these changes|you can (?:change|send|post|tag)/i
 
+
+/**
+ * Stage 1 M4-W2: the operations the acting line can be given (connected.ts `enabledOperations` never names
+ * `mcp.tool.call`, whose tools the `actions` server lists one by one; M4-G words them).
+ */
+const ACTING_KEYS = OPERATION_KEYS.filter(k => OPERATIONS[k].connector !== 'mcp')
 describe('the no-actions line', () => {
   it('says nothing can be changed yet, and never that something was done, sent or asked for', () => {
     expect(actingLine([])).toBe(NO_ACTIONS_LINE)
@@ -37,10 +43,10 @@ describe('the no-actions line', () => {
 })
 
 describe('the acting line', () => {
-  test.prop([fc.subarray(OPERATION_KEYS, { minLength: 1 })])('names exactly the enabled operations, by their tools', ops => {
+  test.prop([fc.subarray(ACTING_KEYS, { minLength: 1 })])('names exactly the enabled operations, by their tools', ops => {
     const line = actingLine(ops)
     expect(line).toMatch(CLAIM)
-    for (const k of OPERATION_KEYS) {
+    for (const k of ACTING_KEYS) {
       expect(line.includes(`\`${OPERATIONS[k].tool}\``), k).toBe(ops.includes(k))
       expect(line.includes(OPERATION_WORDS[k]), k).toBe(ops.includes(k))
     }
@@ -63,7 +69,7 @@ describe('the acting line', () => {
   })
   it('has words for every operation in the table, and no em dash anywhere', () => {
     expect(Object.keys(OPERATION_WORDS).sort()).toEqual([...OPERATION_KEYS].sort())
-    for (const t of [NO_ACTIONS_LINE, actingLine(OPERATION_KEYS)]) expect(t).not.toContain('—')
+    for (const t of [NO_ACTIONS_LINE, actingLine(ACTING_KEYS)]) expect(t).not.toContain('—')
   })
 })
 
@@ -80,6 +86,12 @@ describe('enabledOperations: the same list as the `actions` server', () => {
   it('an unknown operation row is never named', async () => {
     await env.DB.prepare("INSERT INTO permission_ceiling (operation, enabled, per_day_max, lowered_rev, updated_at_ms, updated_by) VALUES ('shopify.order.refund', 1, 5, 1, 1, 'm_x')").run()
     expect(await enabledOperations(env.DB)).toEqual([])
+  })
+  it('Stage 1 M4-W2: never names mcp.tool.call, on or not (the actions server lists its tools one by one)', async () => {
+    await ceiling(env.DB, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1 })
+    expect(await enabledOperations(env.DB)).toEqual([])
+    await ceiling(env.DB, 'slack.channel.post', { enabled: true, perDayMax: 50, loweredRev: 1 })
+    expect(await enabledOperations(env.DB)).toEqual(['slack.channel.post'])
   })
 })
 
@@ -144,8 +156,8 @@ describe('the acting line names exact-only and admin-only operations, and the ba
   const SINGLE_HEAD = 'These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: '
 
   it('the table agrees with the plan: refund and stock reduction are exact-only, refund admin-only', () => {
-    expect(OPERATION_KEYS.filter(exactOnly).sort()).toEqual(EXACT)
-    expect(OPERATION_KEYS.filter(adminOnly)).toEqual(ADMIN)
+    expect(ACTING_KEYS.filter(exactOnly).sort()).toEqual(EXACT)
+    expect(ACTING_KEYS.filter(adminOnly)).toEqual(ADMIN)
   })
 
   it('with no operation enabled: no approver, no Always allow and no batch words, so no claim it can act', () => {
@@ -155,13 +167,13 @@ describe('the acting line names exact-only and admin-only operations, and the ba
     }
   })
 
-  test.prop([fc.subarray(OPERATION_KEYS, { minLength: 1 })])('names each enabled exact-only and admin-only operation as such, and only those', ops => {
+  test.prop([fc.subarray(ACTING_KEYS, { minLength: 1 })])('names each enabled exact-only and admin-only operation as such, and only those', ops => {
     const line = actingLine(ops)
     const exact = sentence(line, EXACT_HEAD)
     const admin = sentence(line, ADMIN_HEAD)
     expect(exact !== '').toBe(ops.some(k => EXACT.includes(k)))
     expect(admin !== '').toBe(ops.some(k => ADMIN.includes(k)))
-    for (const k of OPERATION_KEYS) {
+    for (const k of ACTING_KEYS) {
       const tool = `\`${OPERATIONS[k].tool}\``
       expect(exact.includes(tool), `${k} exact`).toBe(ops.includes(k) && EXACT.includes(k))
       expect(admin.includes(tool), `${k} admin`).toBe(ops.includes(k) && ADMIN.includes(k))
@@ -170,13 +182,13 @@ describe('the acting line names exact-only and admin-only operations, and the ba
     expect(line).not.toContain('\u2014')
   })
 
-  test.prop([fc.subarray(OPERATION_KEYS, { minLength: 1 })])('the batch words show only for an operation that takes many records or collects', ops => {
+  test.prop([fc.subarray(ACTING_KEYS, { minLength: 1 })])('the batch words show only for an operation that takes many records or collects', ops => {
     const line = actingLine(ops)
     expect(line.includes(SPLIT)).toBe(ops.some(k => MANY.includes(k)))
     expect(line.includes(COLLECT)).toBe(ops.some(k => COLLECTS.includes(k)))
     const single = sentence(line, SINGLE_HEAD)
     expect(single !== '').toBe(ops.some(k => !COLLECTS.includes(k)))
-    for (const k of OPERATION_KEYS) expect(single.includes(`\`${OPERATIONS[k].tool}\``), k).toBe(single !== '' && ops.includes(k) && !COLLECTS.includes(k))
+    for (const k of ACTING_KEYS) expect(single.includes(`\`${OPERATIONS[k].tool}\``), k).toBe(single !== '' && ops.includes(k) && !COLLECTS.includes(k))
     expect(line).not.toMatch(/split (?:it|them|the change) (?:into|in)|smaller calls to/i)
   })
 

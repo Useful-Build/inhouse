@@ -3,12 +3,14 @@
 //
 // The binding (`HUB_WRITE`) is the boundary: there is no caller-supplied scope to trust. Every request is checked by
 // `WriteRequestSchema` strictly at run time; an unknown operation or malformed request is refused with `sent: 'no'`.
+import { z } from 'zod'
 import { WRITE_OPERATIONS, type WriteRequest, type WriteResult } from '../index/contract'
 import { hubError } from '../index/errors'
 import { log } from '../index/log'
-import { WriteRequestSchema } from '../index/schemas'
+import { CONNECTION_ACCOUNT_ID, HubErrorCodeSchema, ServerToolNameSchema, WriteRequestSchema, WriteResultSchema } from '../index/schemas'
 import { settledAnswer } from '../../shared/rpc-answer'
 import type { ShopifyWriteKey } from '../connectors/shopify/write/ops/index'
+import { WRITE_CALL, type McpWriteInput } from '../connections/write-call'
 
 export type WriteOperationInput = {
   accountId: string
@@ -24,8 +26,24 @@ export type ShopifyWriteOperationInput = WriteOperationInput & { operation: Shop
 export type WriteGatewayDeps = {
   shopifyWrite(input: ShopifyWriteOperationInput): Promise<WriteResult>
   slackChannelPost(input: WriteOperationInput): Promise<WriteResult>
+  /**
+   * Stage 1 M4-W2 (N46): one MCP write through the connection's own object (connections/write-call.ts). Reached only
+   * while `mcpWritesOn` is true; the arguments are checked first (`McpWriteArgsSchema`).
+   */
+  mcpToolCall(input: McpWriteInput): Promise<WriteResult>
+  /** Stage 1 M4-W2 (N46, N51): the hub's half of `MCP_WRITES_ON`. False: every MCP write is refused, `sent: 'no'`. */
+  mcpWritesOn: boolean
   now?: () => number
 }
+
+/**
+ * Stage 1 M4-W2 (N46, N51): whether MCP writes may go out from this hub. Off in every deployable build; nothing in M4
+ * flips it. The test build turns it on for its own specs (compiled in AND switched on, entry.ts).
+ */
+export const MCP_WRITES_ON = false
+
+/** Stage 1 M4-W2 (N46): an MCP write's arguments as the product sends them: the server's tool name and the model's arguments. */
+export const McpWriteArgsSchema = z.strictObject({ tool: ServerToolNameSchema, arguments: z.record(z.string(), z.unknown()) })
 
 /** The write SignIn's method the test build's `shopifyWrite` calls (entry.ts). */
 export type ShopifyWriteStub = { runWrite(input: ShopifyWriteOperationInput): unknown }
@@ -37,6 +55,42 @@ export type ShopifyWriteStub = { runWrite(input: ShopifyWriteOperationInput): un
 export async function shopifyWriteVia(stub: ShopifyWriteStub, input: ShopifyWriteOperationInput): Promise<WriteResult> {
   return (await settledAnswer(stub.runWrite(input))) as WriteResult
 }
+
+/** The connection's SignIn object method an MCP write goes through (entry.ts). */
+export type ConnectionOpStub = { connectionOp(accountId: string, op: string, req: unknown): unknown }
+
+/** The pre-op refusals of `connectionOp` (signin/core.ts): each answered before the operation ran, so nothing was sent. */
+const BEFORE_OP: ReadonlySet<string> = new Set(['invalid_args', 'not_built', 'unknown_tool', 'not_configured'])
+
+/**
+ * Stage 1 M4-W2 (N46): one MCP write through the connection's object (connections/write-call.ts `writeCallOp`), its
+ * answer read as plain data and released. The op answers its WriteResult inside `ok`; a refusal the object gave before
+ * the op ran sent nothing (`sent: 'no'`); anything else (a thrown op, `internal`, an answer that isn't a WriteResult) may
+ * have followed a send, so it is `sent: 'unknown'` ("Needs a check"), never `no`.
+ */
+export async function mcpWriteVia(stub: ConnectionOpStub, input: McpWriteInput): Promise<WriteResult> {
+  if (!CONNECTION_ACCOUNT_ID.test(input.accountId)) return { ok: false, error: hubError('invalid_args', 'accountId'), sent: 'no' }
+  let answer: unknown
+  try {
+    answer = await settledAnswer(stub.connectionOp(input.accountId, WRITE_CALL, { tool: input.tool, args: input.args, expect: input.expect }))
+  } catch {
+    log('hub_internal', { accountId: input.accountId, code: 'mcp_write_threw' })
+    return { ok: false, error: hubError('internal'), sent: 'unknown' }
+  }
+  const parsed = OpAnswerSchema.safeParse(answer)
+  if (!parsed.success) {
+    log('hub_internal', { accountId: input.accountId, code: 'mcp_write_answer' })
+    return { ok: false, error: hubError('internal'), sent: 'unknown' }
+  }
+  const a = parsed.data
+  if (!a.ok) return { ok: false, error: hubError(a.error.code), sent: BEFORE_OP.has(a.error.code) ? 'no' : 'unknown' }
+  return a.value as WriteResult
+}
+
+const OpAnswerSchema = z.union([
+  z.strictObject({ ok: z.literal(true), value: WriteResultSchema }),
+  z.object({ ok: z.literal(false), error: z.object({ code: HubErrorCodeSchema }) }),
+])
 
 const isUnknownOperation = (req: unknown): boolean => {
   if (typeof req !== 'object' || req === null || Array.isArray(req)) return false
@@ -77,6 +131,21 @@ export async function runWriteAction(deps: WriteGatewayDeps, req: WriteRequest):
     case 'slack.channel.post':
       result = await deps.slackChannelPost({ accountId, expect, args })
       break
+    case 'mcp.tool.call': {
+      // Stage 1 M4-W2 (N46): the switch first, then the arguments, then the pins (the schema already holds all three
+      // together for this operation); only then the connection's object. Each refusal here sent nothing.
+      const mcpArgs = McpWriteArgsSchema.safeParse(args)
+      if (!deps.mcpWritesOn) result = { ok: false, error: hubError('not_configured', 'mcp_writes_off'), sent: 'no' }
+      else if (!mcpArgs.success || expect.generation === undefined || expect.defHash === undefined || expect.policyRev === undefined) {
+        result = { ok: false, error: hubError('invalid_args', 'args'), sent: 'no' }
+      } else {
+        result = await deps.mcpToolCall({
+          accountId, tool: mcpArgs.data.tool, args: mcpArgs.data.arguments,
+          expect: { generation: expect.generation, defHash: expect.defHash, policyRev: expect.policyRev },
+        })
+      }
+      break
+    }
   }
 
   log('hub_call', {
