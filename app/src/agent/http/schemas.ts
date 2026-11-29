@@ -35,6 +35,10 @@ import { PermissionSchema, PermissionsListSchema, RemovePermissionInputSchema } 
 import { AnswerQuestionInputSchema, QuestionSchema, QuestionsListSchema } from '../../../shared/contract/questions'
 import { ChatJobSchema } from '../../../shared/contract/jobs'
 import { CeilingListSchema, CeilingRowSchema, UpdateCeilingInputSchema } from '../../../shared/contract/ceiling'
+import {
+  ConfirmToolsInputSchema, ConfirmToolsResultSchema, ConnectionCredentialInputSchema, ConnectionDetailSchema, ConnectionSignInStartSchema, ConnectionToolsAnswerSchema,
+  DetectAnswerSchema, DetectInputSchema, PrepareConnectionInputSchema,
+} from '../../../shared/contract/connections'
 
 /** What each route answers with. */
 export const ANSWERS = {
@@ -74,6 +78,9 @@ export const ANSWERS = {
   chatJob: ChatJobSchema,
   // Stage 1 M3-C (N26): the Inhouse ceiling (route 150) and one operation's row after a change (151).
   ceiling: CeilingListSchema, ceilingRow: CeilingRowSchema,
+  // Stage 1 M4-U1: a tool connected by address (routes 160 to 169). The key's route answers 204: no body.
+  connectionDetect: DetectAnswerSchema, connection: ConnectionDetailSchema, connectionSignIn: ConnectionSignInStartSchema, connectionTools: ConnectionToolsAnswerSchema,
+  connectionConfirmed: ConfirmToolsResultSchema, connectionKeySaved: z.undefined(),
 }
 
 /** What each write sends. */
@@ -98,6 +105,8 @@ export const BODIES = {
   removePermission: RemovePermissionInputSchema, answerQuestion: AnswerQuestionInputSchema,
   // Stage 1 M3-C (N26).
   updateCeiling: UpdateCeilingInputSchema,
+  // Stage 1 M4-U1.
+  connectionDetect: DetectInputSchema, connectionPrepare: PrepareConnectionInputSchema, connectionCredential: ConnectionCredentialInputSchema, connectionConfirm: ConfirmToolsInputSchema,
 }
 
 /** What the socket sends the browser and the events inside its frames; `accepts` is whether this build reads a frame's version. */

@@ -26,6 +26,9 @@ import type { Permission } from '../../shared/contract/permissions'
 import type { CeilingList, CeilingRow, UpdateCeilingInput } from '../../shared/contract/ceiling'
 import type { Question } from '../../shared/contract/questions'
 import type { Job } from '../../shared/contract/jobs'
+import type {
+  ConfirmToolsInput, ConfirmToolsResult, ConnectionCredentialInput, ConnectionDetail, ConnectionSignInStart, ConnectionToolsAnswer, DetectAnswer, PrepareConnectionInput,
+} from '../../shared/contract/connections'
 
 export type { Stage, StageIndex, Scenario, Effort, AgentErrorCode, ErrorReason, ResourceKey, ResourceStatus, Instant, Money, ClockTime, Prose } from '../../shared/contract/common'
 export type { AgentMeta } from '../../shared/contract/meta'
@@ -69,6 +72,33 @@ export type { Guardrail, Permission, PermissionHolder } from '../../shared/contr
 export type { CeilingList, CeilingMeasure, CeilingRow, CeilingValues, UpdateCeilingInput } from '../../shared/contract/ceiling'
 export type { Question } from '../../shared/contract/questions'
 export type { Job, JobOutcome, JobProgress, JobState } from '../../shared/contract/jobs'
+export type {
+  ConfirmToolsInput, ConfirmToolsResult, ConnectionCredentialInput, ConnectionDestinations, ConnectionDetail, ConnectionSignInStart, ConnectionTool, ConnectionToolsAnswer,
+  DetectAnswer, PrepareConnectionInput,
+} from '../../shared/contract/connections'
+
+/**
+ * Stage 1 M4-U1 (N35 to N43): connecting a tool by address, for the Inhouse team's screens (routes 160 to 169). Plain calls: a
+ * refusal rejects with an `AgentError` (its reason one of the fixed plain reasons, or the switch being off, or a route not built yet) and
+ * sends no notice; the screen says it in its own sentence. Nothing here returns a credential: `giveCredential` resolves with
+ * nothing. The demo refuses every one (D3: it shows only what a brand's people see).
+ */
+export interface ConnectionsClient {
+  /** Route 160: asks an address what it needs, with no credential. */
+  detect(url: string): Promise<DetectAnswer>
+  /** Route 161: prepares the connection; it waits for its login, key or review as its state says. */
+  prepare(input: PrepareConnectionInput): Promise<ConnectionDetail>
+  /** Route 162: the connection as the hub says it stands now. */
+  read(id: string): Promise<ConnectionDetail>
+  /** Route 165: where the browser goes to sign in. */
+  startSignIn(id: string): Promise<ConnectionSignInStart>
+  /** Route 166: a key, or a registered app's id and secret. Write-only. */
+  giveCredential(id: string, input: ConnectionCredentialInput): Promise<void>
+  /** Route 168: the stored tool snapshot, exactly as the model reads it. */
+  tools(id: string): Promise<ConnectionToolsAnswer>
+  /** Route 169: confirms each tool as a read, a write or off. A stale generation or revision is `conflict`. */
+  confirmTools(id: string, input: ConfirmToolsInput): Promise<ConfirmToolsResult>
+}
 
 export const STAGES: Stage[] = ['Watch', 'Act', 'Run']
 export const SCENARIOS: Scenario[] = ['Normal', 'First day', 'Loading', 'Tool disconnected', 'Cap reached']
@@ -361,6 +391,10 @@ export interface AgentClient {
   job(chatId: string): Promise<Job | null>
   /** Route 101: the chat owner's Cancel. Resolves to the job after it (one that had already ended, as it is). */
   cancelJob(jobId: string): Promise<Job>
+
+  // ---------- Stage 1 M4-U1: connecting a tool by address ----------
+  /** The Inhouse team's connect-by-address calls (routes 160 to 169). */
+  readonly connections: ConnectionsClient
 }
 
 /** The longest chat title a person can set. Longer titles are cut. */

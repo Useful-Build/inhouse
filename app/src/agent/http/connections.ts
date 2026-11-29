@@ -1,0 +1,48 @@
+// Stage 1 M4-U1 (N35 to N43): connecting a tool by address, over HTTP (routes 160 to 166, 168 and 169; 161 prepares, 162 reads).
+// The Inhouse team's screens call these; no zod here (the entry's size budget, schemas.ts): the transport parses each answer
+// with the lazily loaded schemas, and a body is built from them. This module loads on the first call, never with Today.
+// A credential goes in through `giveConnectionCredential` and never comes back: the route answers 204 with no body.
+import type {
+  ConfirmToolsInput, ConfirmToolsResult, ConnectionCredentialInput, ConnectionDetail, ConnectionSignInStart, ConnectionToolsAnswer, DetectAnswer, PrepareConnectionInput,
+} from '../../../shared/contract/connections'
+import type { Transport } from './transport'
+
+const enc = encodeURIComponent
+const BASE = '/api/tools/connections'
+const at = (id: string, tail = ''): string => `${BASE}/${enc(id)}${tail}`
+
+/** Route 160: asks the address what it needs, with no credential. */
+export async function detectAddress(http: Transport, url: string): Promise<DetectAnswer> {
+  const k = await http.contract()
+  return http.call({ method: 'POST', path: `${BASE}/detect`, schema: 'connectionDetect', json: k.BODIES.connectionDetect.parse({ url }) })
+}
+
+/** Route 161: prepares the connection (the hub records it; no credential yet). */
+export async function prepareConnection(http: Transport, input: PrepareConnectionInput): Promise<ConnectionDetail> {
+  const k = await http.contract()
+  return http.call({ method: 'POST', path: BASE, schema: 'connection', json: k.BODIES.connectionPrepare.parse(input) })
+}
+
+/** Route 162: the connection as the hub says it stands. */
+export const readConnection = (http: Transport, id: string): Promise<ConnectionDetail> =>
+  http.call({ method: 'GET', path: at(id), schema: 'connection' })
+
+/** Route 165: where the browser goes to sign in. The caller navigates there. */
+export const startConnectionSignIn = (http: Transport, id: string): Promise<ConnectionSignInStart> =>
+  http.call({ method: 'POST', path: at(id, '/signin/start'), schema: 'connectionSignIn', json: {} })
+
+/** Route 166: a key, or a registered app's id and secret. Write-only: resolves with nothing; the value is never read back. */
+export async function giveConnectionCredential(http: Transport, id: string, input: ConnectionCredentialInput): Promise<void> {
+  const k = await http.contract()
+  await http.call({ method: 'PUT', path: at(id, '/credential'), schema: 'connectionKeySaved', json: k.BODIES.connectionCredential.parse(input) })
+}
+
+/** Route 168: the stored tool snapshot, exactly as the model reads it. */
+export const readConnectionTools = (http: Transport, id: string): Promise<ConnectionToolsAnswer> =>
+  http.call({ method: 'GET', path: at(id, '/tools'), schema: 'connectionTools' })
+
+/** Route 169: confirms each tool as a read, a write or off, at the generation and revision the page read. */
+export async function confirmConnectionTools(http: Transport, id: string, input: ConfirmToolsInput): Promise<ConfirmToolsResult> {
+  const k = await http.contract()
+  return http.call({ method: 'PUT', path: at(id, '/tools'), schema: 'connectionConfirmed', json: k.BODIES.connectionConfirm.parse(input) })
+}

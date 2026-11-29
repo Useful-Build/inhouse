@@ -1,0 +1,75 @@
+// What the connect screens say when something is refused (Stage 1 M4-U1, N38). Ways it could break, written first:
+//  - a reason on the fixed list reaches the screen as nothing, or as another reason's sentence, or with the server's words;
+//  - a refusal that names no reason shows text from the server or the error (a message, a stack, an address);
+//  - the same code reads the same at every step when it shouldn't (a refused name at prepare, a conflict at confirm);
+//  - "Copy details" carries a path, a key or a login.
+import { describe, expect, test } from 'vitest'
+import { CONNECT_REASON_TEXT } from '../../../../shared/connect-reasons'
+import type { ConnectReasonCode } from '../../../../shared/connect-reasons'
+import { AgentError } from '../../../agent/types'
+import type { ErrorReason } from '../../../agent/types'
+import { detailsText, noticeOf, noticeOfReason } from './words'
+import type { Where } from './words'
+
+const WHERE: Where[] = ['detect', 'prepare', 'signin', 'credential', 'confirm', 'load', 'tools', 'connector']
+const REASONS = Object.keys(CONNECT_REASON_TEXT) as ConnectReasonCode[]
+
+describe('a reason on the fixed list', () => {
+  test('each shows its own sentence and short name at every step, and the sentences are the list\'s (the control: a code off the list shows none of them)', () => {
+    for (const at of WHERE) for (const reason of REASONS) {
+      const n = noticeOf(new AgentError('invalid', 'Server said: leak https://x.example/secret', { reason }), at)
+      expect(n.text, `${at} ${reason}`).toBe(CONNECT_REASON_TEXT[reason])
+      expect(n.reason).toBe(reason)
+      expect(JSON.stringify(n)).not.toContain('leak')
+    }
+    const off = noticeOf(new AgentError('invalid', 'Server said: leak', { reason: 'not_a_reason' as ErrorReason }), 'detect')
+    expect(off.reason).toBeNull()
+    expect(Object.values(CONNECT_REASON_TEXT)).not.toContain(off.text)
+    expect(off.text).not.toContain('leak')
+  })
+  test('a detect answer that refuses (blocked) shows its reason\'s sentence; none, or one off the list, shows a plain line and no reason', () => {
+    expect(noticeOfReason('firewall_page', 'detect')).toMatchObject({ text: CONNECT_REASON_TEXT.firewall_page, reason: 'firewall_page' })
+    for (const odd of [null, 'who_knows', 'x'.repeat(70)]) expect(noticeOfReason(odd, 'detect')).toMatchObject({ text: "We couldn't reach the tool.", reason: null })
+  })
+  test('every sentence has advice or says it needs none, and no advice carries a dash or an exclamation mark', () => {
+    for (const reason of REASONS) {
+      const n = noticeOf(new AgentError('invalid', 'x', { reason }), 'detect')
+      expect(n.advice === null || n.advice.length > 10, reason).toBe(true)
+      expect(`${n.text} ${n.advice ?? ''}`, reason).not.toMatch(/[—–!]/)
+    }
+  })
+})
+
+describe('a refusal with no reason', () => {
+  test('the switch being off, a route not built and each code have one fixed sentence; the message of the error is never shown for a code with its own', () => {
+    expect(noticeOf(new AgentError('forbidden', 'x', { reason: 'connections_off' }), 'detect').text).toBe("Connecting a tool by address isn't switched on yet.")
+    expect(noticeOf(new AgentError('unavailable', 'x', { reason: 'not_built' }), 'signin').text).toBe("Signing in from here isn't ready yet.")
+    expect(noticeOf(new AgentError('unavailable', 'x', { reason: 'not_built' }), 'connector').text).toBe("Built connectors aren't ready yet.")
+    expect(noticeOf(new AgentError('unavailable', 'x', { reason: 'not_built' }), 'prepare').text).toBe("That part isn't ready yet.")
+    expect(noticeOf(new AgentError('forbidden', 'raw words'), 'prepare').text).toBe('Only the Inhouse team can connect tools.')
+    expect(noticeOf(new AgentError('not_found', 'raw words'), 'load').text).toBe("We can't find that connection. It may have been removed.")
+    expect(noticeOf(new AgentError('conflict', 'raw words'), 'confirm').text).toBe("The tool's list changed while you were reviewing it. It's been read again.")
+    expect(noticeOf(new AgentError('conflict', 'raw words'), 'prepare').text).toBe('Someone changed this first. Read it again and try once more.')
+    expect(noticeOf(new AgentError('invalid', 'raw words'), 'prepare').text).toBe('That name is already used by another tool, or you have reached the limit of 20. Choose a different name.')
+    expect(noticeOf(new AgentError('invalid', 'raw words'), 'connector').text).toContain('Choose a different name')
+    expect(noticeOf(new AgentError('invalid', 'raw words'), 'credential').text).toBe("That isn't allowed. Check it and try again.")
+  })
+  test('the client\'s own fixed words come through for a network or server failure; anything that isn\'t an AgentError is a plain failure and shows nothing it carries', () => {
+    expect(noticeOf(new AgentError('offline', "You're offline. Check your connection and try again."), 'detect').text).toBe("You're offline. Check your connection and try again.")
+    expect(noticeOf(new Error('TypeError at https://x.example/key=abc'), 'detect').text).toBe('Something went wrong. Try again.')
+    expect(noticeOf('a string', 'detect').text).toBe('Something went wrong. Try again.')
+    expect(noticeOf(null, 'signin').reason).toBeNull()
+  })
+  test('each step has its own title', () => {
+    expect(new Set(WHERE.map(w => noticeOf(null, w).title)).size).toBe(WHERE.length)
+  })
+})
+
+describe('Copy details', () => {
+  test('is the title, the sentence, the short reason, the host and the time, and nothing that could hold a path, key or login', () => {
+    const n = noticeOf(new AgentError('invalid', 'x', { reason: 'firewall_page' }), 'detect')
+    const text = detailsText(n, 'mcp.kestreldesk.com', 'today at 10:41 AM')
+    expect(text).toBe(["We couldn't check that address", CONNECT_REASON_TEXT.firewall_page, 'Reason: firewall_page', 'Host: mcp.kestreldesk.com', 'When: today at 10:41 AM'].join('\n'))
+    expect(detailsText(noticeOf(null, 'detect'), null, 'now')).toBe(["We couldn't check that address", 'Something went wrong. Try again.', 'When: now'].join('\n'))
+  })
+})

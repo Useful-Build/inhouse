@@ -9,7 +9,7 @@ import { NOT_FOUND, REASON } from '../../../shared/contract/error-codes'
 import { meetsRule, settingRow } from '../../../shared/contract/settings-table'
 import { AgentError, CHAT_TITLE_MAX } from '../types'
 import type {
-  ActivityLine, AgentClient, AgentData, BatchCovers, AgentErrorCode, AgentNotice, AgentNotification, AgentState, AuditLine, LinkState, ErrorReason, Instant, LibraryFile, Me,
+  ActivityLine, AgentClient, AgentData, ConnectionsClient, BatchCovers, AgentErrorCode, AgentNotice, AgentNotification, AgentState, AuditLine, LinkState, ErrorReason, Instant, LibraryFile, Me,
   MemberRecord, MemoryData, MemoryLine, ModelMode, WaitingMemory, PauseState, RefreshList, ResourceKey, ResourceStatus, RoutineDef, RoutineRun, SkillDef, SupportGrant, ToolsData, Trace, UsageData,
 } from '../types'
 import type { ChatSummary } from '../../../shared/contract/chats'
@@ -1286,6 +1286,16 @@ export class HttpAgent implements AgentClient {
   // be: this file loads with Today, under its size budget (the module does the rest).
   ceiling = (): Promise<CeilingList> => import('./ceiling').then(m => this.plain(() => m.readCeiling(this.http)))
   setCeiling = (operation: string, input: UpdateCeilingInput): Promise<CeilingRow> => import('./ceiling').then(m => this.plain(() => m.putCeilingRow(this.http, operation, input)))
+  // ----- Stage 1 M4-U1: connecting a tool by address (routes 160 to 169); ./connections loads on first call, as short as it can be -----
+  readonly connections: ConnectionsClient = {
+    detect: url => import('./connections').then(m => this.plain(() => m.detectAddress(this.http, url))),
+    prepare: input => import('./connections').then(m => this.plain(() => m.prepareConnection(this.http, input))),
+    read: id => import('./connections').then(m => this.plain(() => m.readConnection(this.http, id))),
+    startSignIn: id => import('./connections').then(m => this.plain(() => m.startConnectionSignIn(this.http, id))),
+    giveCredential: (id, input) => import('./connections').then(m => this.plain(() => m.giveConnectionCredential(this.http, id, input))),
+    tools: id => import('./connections').then(m => this.plain(() => m.readConnectionTools(this.http, id))),
+    confirmTools: (id, input) => import('./connections').then(m => this.plain(() => m.confirmConnectionTools(this.http, id, input))),
+  }
   // ----- Stage 1 M1-D (N3): a chat's long job (routes 100 and 101); ./jobs loads on first use -----
   job = async (chatId: string): Promise<Job | null> => { const m = await import('./jobs'); return this.plain(() => m.readChatJob(this.http, chatId)) }
   cancelJob = async (jobId: string): Promise<Job> => { const m = await import('./jobs'); return this.plain(() => m.postCancelJob(this.http, jobId)) }

@@ -15,7 +15,7 @@ import type {
   Problem, SkillDef, StageIndex, StampRecord, TablePart, TeamRequest, ToolSetup, ToolsData, Trace, UsageData, MemoryLine, WaitingMemory,
 } from './types'
 import { AgentError, CHAT_TITLE_MAX, STAGES } from './types'
-import type { BatchCovers } from './types'
+import type { BatchCovers, ConnectionsClient } from './types'
 import type { ChatEngine, Host } from './mock-chat'
 import { shownClock, shownDateTimeIn, shownTimeOn } from './upgrade-times'
 import { DEMO_START, demoDayAt, demoNow } from './demo-clock'
@@ -1117,6 +1117,11 @@ export class MockAgent implements AgentClient {
   /** The demo has no sign-in at a tool: the address is this app's own, which the Tools page reads as "connected" (no navigation). */
   connectTool(key: string): Promise<{ authorizeUrl: string }> { return Promise.resolve({ authorizeUrl: `/tools/${encodeURIComponent(key)}?connected=1` }) }
   disconnectTool(_key: string): Promise<{ revoked: boolean }> { return this.rejected('unavailable', "Disconnecting isn't connected in this demo.", true) }
+  /** Stage 1 M4-U1 (D3): the demo shows what a brand's people see, so every connect-by-address call is refused until M4-U2b. No notice: the screen says it. */
+  readonly connections: ConnectionsClient = (() => {
+    const refuse = (): Promise<never> => this.rejected('unavailable', "Connecting a tool by address isn't available in this demo.", false)
+    return { detect: refuse, prepare: refuse, read: refuse, startSignIn: refuse, giveCredential: refuse, tools: refuse, confirmTools: refuse }
+  })()
   forgetMemory(key: string, forgotten: boolean) {
     // A team line is the brand's (row 45: an admin or the Inhouse team); a person's own is theirs to forget (row 44).
     if (this.read().memory.team.some(g => g.lines.some(l => l.key === key))) { const refused = this.refuseMember<void>(); if (refused) return refused }
