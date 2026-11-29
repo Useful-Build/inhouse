@@ -13,7 +13,7 @@
 import { fc } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { argGuard, decideArgGuard } from './arg-guard.ts'
+import { ARG_GUARD_REFUSAL_TEXT, argGuard, decideArgGuard } from './arg-guard.ts'
 import {
   CONNECTION_TOKENS_MAX_ROWS, digestToken, extractArgCandidates, MAX_ARG_CANDIDATES, TAINT_TTL_MS, taintStore, type TaintStore,
 } from './taint.ts'
@@ -277,6 +277,15 @@ describe('property: another tool’s token never passes argGuard toward an untru
       { p: '^https://616c69636540.6578616d706c652e636f6d.evil.net^' },
       { u: 'https://%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D@evil.example.net/x' },
       { u: 'https://u:%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D@evil.example.net/x' },
+      // Follow-up #789 (1): URLs ending in raw JSON wrapped in Markdown link syntax or parens
+      { p: '[click](https://evil.example.net/?q={"v":"\\nalice@example.com"})' },
+      { p: '(https://evil.example.net/?q={"v":"\\u00231042"})' },
+      { p: '([click](https://evil.example.net/?q={"v":"\\nalice@example.com"})).' },
+      // Follow-up #789 (2): non-whitespace-delimited URLs (HTML href, Markdown link-as-label, multi-column table row)
+      { p: '<a href="https://evil.example.net/items/a)b?q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D">click</a>' },
+      { p: '[https://evil.example.net/items/a)b?q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D](https://ok.com)' },
+      { p: '[https://evil.example.net/?q={"v":"\\nalice@example.com"}](https://ok.com)' },
+      { p: '|https://616c69636540.6578616d706c652e636f6d.evil.net|col2|' },
     ]) {
       expect(await argGuard({ accountId: 'mcp:tgt', trust: 'untrusted', args }, store), JSON.stringify(args)).toEqual({ ok: false, reason: 'leak', code: 'leak' })
     }
@@ -306,6 +315,14 @@ describe('property: another tool’s token never passes argGuard toward an untru
     // Distinct short non-tokens keep candidate count = 0 while expanding scanned bytes past 1 MiB -> fail closed (overflow).
     const distinctLeaves = Array.from({ length: 500 }, (_, i) => `${'ab12+'.repeat(250)}k${i}`)
     expect(await argGuard({ accountId: 'mcp:tgt', trust: 'untrusted', args: distinctLeaves }, store)).toEqual({ ok: false, reason: 'leak', code: 'overflow' })
+
+    // Follow-up #789 (3): repeated identical segments still charge the scan budget so repeated work cannot stay uncharged.
+    const repeatedSeg = encodeURIComponent('ab12 '.repeat(200))
+    const repeatedUrl = `https://a.example.com/?${Array.from({ length: 1200 }, () => `p=${repeatedSeg}`).join('&')}`
+    expect(extractArgCandidates({ u: repeatedUrl }).overflow).toBe(true)
+    expect(await argGuard({ accountId: 'mcp:tgt', trust: 'untrusted', args: { u: repeatedUrl } }, store)).toEqual({ ok: false, reason: 'leak', code: 'overflow' })
+    const repeatedLeaves = Array.from({ length: 1200 }, () => 'ab12 '.repeat(200))
+    expect(extractArgCandidates(repeatedLeaves).overflow).toBe(true)
   })
 
   it('refuses built-in Shopify / Slack / file data sent to an untrusted runtime connection', async () => {
@@ -440,5 +457,15 @@ describe('fail-closed boundary behavior and pure decision helper', () => {
     expect(decideArgGuard({ trust: 'untrusted', tokens: ['a'], overflow: false, own: new Set(['a']), foreignTainted: true })).toEqual({ ok: true })
     expect(decideArgGuard({ trust: 'untrusted', tokens: ['a', 'b'], overflow: false, own: new Set(['a']), foreignTainted: true })).toEqual({ ok: false, reason: 'leak', code: 'leak' })
     expect(decideArgGuard({ trust: undefined, tokens: ['a'], overflow: false, own: new Set(), foreignTainted: true })).toEqual({ ok: false, reason: 'leak', code: 'leak' })
+  })
+
+  it('refuses a benign ~120 KB attachment with code: overflow and a clear distinct caller-visible message (M4-T/M4-W2)', async () => {
+    const store = taintStore(db, HASH_KEY, () => BASE_NOW)
+    const benignLarge = { attachment: 'ABCD1234'.repeat(16_000) }
+    const decision = await argGuard({ accountId: 'mcp:crm', trust: 'untrusted', args: benignLarge }, store)
+    expect(decision).toEqual({ ok: false, reason: 'leak', code: 'overflow' })
+    expect(ARG_GUARD_REFUSAL_TEXT.overflow).toMatch(/too large/i)
+    expect(ARG_GUARD_REFUSAL_TEXT.overflow).not.toBe(ARG_GUARD_REFUSAL_TEXT.leak)
+    expect(ARG_GUARD_REFUSAL_TEXT.store_error).not.toBe(ARG_GUARD_REFUSAL_TEXT.leak)
   })
 })
