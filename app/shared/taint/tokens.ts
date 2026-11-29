@@ -1,5 +1,5 @@
 // High-signal tokenizer for leak checks (M1-G, N8; moved to shared for M4-L, N49): pure functions, no storage.
-// What it captures, what it skips (decision L2) and its known gaps are documented in server/egress/taint.ts.
+// What it captures, what it skips (decision L2) and its known gaps are documented in app/server/egress/taint.ts.
 
 /**
  * Every token of a result is captured, up to this ceiling; a result with more fails the read (`TaintOverflowError`),
@@ -345,9 +345,9 @@ function decodeHex(s: string): string | null {
 }
 
 /**
- * Every decoding of the base64 and hex runs in `text`, at each alignment (offset and trailing cut), then percent-decoded.
- * `withBase64Url`: also scans `[A-Za-z0-9_-]` without `/`, so a `/` in an unsplit string or URL path can't shift a
- * base64url run past `maxShift`.
+ * Every decoding of the base64 and hex runs in `text`, at each alignment (offset and trailing cut), then 1 and 2 rounds
+ * of percent-decoding. `withBase64Url`: also scans `[A-Za-z0-9_-]` without `/`, so a `/` in an unsplit string or URL
+ * path can't shift a base64url run past `maxShift`.
  */
 function decodedRuns(text: string, withBase64Url = false): Set<string> {
   const out = new Set<string>()
@@ -358,8 +358,12 @@ function decodedRuns(text: string, withBase64Url = false): Set<string> {
         const t = decode(run.slice(off, run.length - cut))
         if (!t) continue
         out.add(t)
-        const p = decodePercentTwoRounds(t)
-        if (p !== t) out.add(p)
+        const p1 = decodePercentOnce(t)
+        if (p1 !== t) {
+          out.add(p1)
+          const p2 = decodePercentOnce(p1)
+          if (p2 !== p1) out.add(p2)
+        }
       }
     }
   }
@@ -371,7 +375,19 @@ function decodedRuns(text: string, withBase64Url = false): Set<string> {
   return out
 }
 
-function extractUrlTokensInto(url: URL, sink: Sink): void {
+const EMBEDDED_URL_RE = /https?:\/\/[^\s"'<>\\)\]]+/gi
+
+function tryWalkJson(text: string, sink: Sink, nest: number): boolean {
+  if (nest >= MAX_NESTED_JSON) return false
+  const head = text.trimStart()[0]
+  if (head !== '{' && head !== '[' && head !== '"') return false
+  const inner = parseJson(text)
+  if (!inner.ok) return false
+  walkArgValue(inner.value, sink, nest + 1, new WeakSet())
+  return true
+}
+
+function extractUrlTokensInto(url: URL, sink: Sink, nest = 0): void {
   const segments: { raw: string; isQuery?: boolean }[] = []
 
   const host = url.hostname.replace(/\.$/, '')
@@ -403,21 +419,45 @@ function extractUrlTokensInto(url: URL, sink: Sink): void {
   }
 
   for (const { raw, isQuery } of segments) {
-    const decoded = decodePercentTwoRounds(raw)
-    // In a query `+` is a space: decode both ways so `?q=hi+<base64url>` aligns on the encoded run.
-    const forms = isQuery && decoded.includes('+') ? [decoded, decoded.replace(/\+/g, ' ')] : [decoded]
+    const r1 = decodePercentOnce(raw)
+    const r2 = r1 === raw ? r1 : decodePercentOnce(r1)
+    const forms = new Set<string>([r1, r2])
+    // In a query `+` is a space: keep both 1- and 2-round forms and their `+`-to-space variants.
+    if (isQuery) {
+      for (const f of [...forms]) if (f.includes('+')) forms.add(f.replace(/\+/g, ' '))
+    }
     for (const form of forms) {
       scanText(form, sink, { variants: true })
+      tryWalkJson(form, sink, nest)
       // Decode before lower-casing: base64url is case-sensitive.
-      for (const text of decodedRuns(form)) scanText(text, sink, { variants: true })
+      for (const text of decodedRuns(form)) {
+        scanText(text, sink, { variants: true })
+        tryWalkJson(text, sink, nest)
+      }
     }
+  }
+}
+
+function scanEmbeddedUrls(text: string, sink: Sink, nest: number): void {
+  const tryUrl = (candidate: string) => {
+    try {
+      extractUrlTokensInto(new URL(candidate), sink, nest)
+    } catch {
+      /* malformed URL: direct text scanning still covers its components */
+    }
+  }
+  for (const m of text.matchAll(EMBEDDED_URL_RE)) {
+    const rawUrl = m[0]
+    tryUrl(rawUrl)
+    const trimmed = rawUrl.replace(/[.,;:!?]+$/, '')
+    if (trimmed !== rawUrl) tryUrl(trimmed)
   }
 }
 
 /**
  * Extracts every candidate token from a URL's host labels, path segments, query names and values, and fragment.
- * Runs two rounds of percent-decoding, tokenizes each part as-is (with adjacent-character variants), and base64url-/
- * hex-decodes runs before lower-casing and tokenizing.
+ * Runs 1 and 2 rounds of percent-decoding, unwraps JSON in segments, tokenizes each part as-is (with
+ * adjacent-character variants), and base64url-/hex-decodes runs before lower-casing and tokenizing.
  */
 export function extractUrlTokens(url: URL): string[] {
   const sink = new Sink(Number.POSITIVE_INFINITY)
@@ -426,50 +466,32 @@ export function extractUrlTokens(url: URL): string[] {
 }
 
 /**
- * Scans an arbitrary tool-call argument string for every encoding the fetch check knows: raw text, 1-2 rounds of
- * percent-decoding (plus `+` as space), `http://`/`https://` URLs embedded in arguments, nested JSON strings (so JSON
- * escapes don't glue onto tokens), base64, base64url, and hex runs (including base64/hex payloads holding JSON or URLs).
+ * Scans an arbitrary tool-call argument string for every encoding the fetch check knows: raw text, 1 and 2 rounds of
+ * percent-decoding (plus `+` as space), `http://`/`https://` URLs embedded anywhere in arguments or decoded strings,
+ * nested JSON strings (including percent-decoded and URL-carried JSON, so JSON escapes don't glue onto tokens),
+ * base64, base64url, and hex runs.
  */
 function scanArgString(raw: string, sink: Sink, nest: number): void {
   if (!raw) return
-  const trimmed = raw.trimStart()
-  const head = trimmed[0]
-  if (nest < MAX_NESTED_JSON && (head === '{' || head === '[' || head === '"')) {
-    const inner = parseJson(raw)
-    if (inner.ok) {
-      walkArgValue(inner.value, sink, nest + 1, new WeakSet())
-      return
-    }
+  if (tryWalkJson(raw, sink, nest)) return
+
+  const pct1 = decodePercentOnce(raw)
+  const pct2 = pct1 === raw ? pct1 : decodePercentOnce(pct1)
+  const forms = new Set<string>([raw, pct1, pct2])
+  for (const f of [...forms]) {
+    if (f.includes('+')) forms.add(f.replace(/\+/g, ' '))
   }
-  const pct = decodePercentTwoRounds(raw)
-  const forms = new Set<string>([raw])
-  if (pct !== raw) forms.add(pct)
-  if (raw.includes('+')) forms.add(raw.replace(/\+/g, ' '))
-  if (pct.includes('+')) forms.add(pct.replace(/\+/g, ' '))
 
   for (const form of forms) {
-    if (/^https?:\/\//i.test(form)) {
-      try {
-        extractUrlTokensInto(new URL(form), sink)
-      } catch {
-        /* malformed URL: still scanned directly below */
-      }
-    }
+    if (form !== raw) tryWalkJson(form, sink, nest)
+    scanEmbeddedUrls(form, sink, nest)
     scanText(form, sink, { variants: true })
     for (const decoded of decodedRuns(form, true)) {
-      scanText(decoded, sink, { variants: true })
-      if (decoded.includes('+')) scanText(decoded.replace(/\+/g, ' '), sink, { variants: true })
-      if (/^https?:\/\//i.test(decoded)) {
-        try {
-          extractUrlTokensInto(new URL(decoded), sink)
-        } catch {
-          /* ignore */
-        }
-      }
-      const dHead = decoded.trimStart()[0]
-      if (nest < MAX_NESTED_JSON && (dHead === '{' || dHead === '[' || dHead === '"')) {
-        const inner = parseJson(decoded)
-        if (inner.ok) walkArgValue(inner.value, sink, nest + 1, new WeakSet())
+      const variants = decoded.includes('+') ? [decoded, decoded.replace(/\+/g, ' ')] : [decoded]
+      for (const candidate of variants) {
+        scanText(candidate, sink, { variants: true })
+        scanEmbeddedUrls(candidate, sink, nest)
+        tryWalkJson(candidate, sink, nest)
       }
     }
   }
@@ -518,13 +540,6 @@ export function extractArgCandidates(args: unknown, maxCandidates = MAX_ARG_CAND
     if (err instanceof TaintOverflowError) return { tokens: [], overflow: true }
     throw err
   }
-}
-
-/** Convenience wrapper around `extractArgCandidates` that throws `TaintOverflowError` past `MAX_ARG_CANDIDATES`. */
-export function extractArgTokens(args: unknown): string[] {
-  const r = extractArgCandidates(args, MAX_ARG_CANDIDATES)
-  if (r.overflow) throw new TaintOverflowError()
-  return r.tokens
 }
 
 /** Whether a file's content type is text-like and should be scanned for tokens when served to a session. */

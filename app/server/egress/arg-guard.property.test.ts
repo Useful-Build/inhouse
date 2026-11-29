@@ -37,11 +37,34 @@ const recase = (s: string, mask: boolean[]) => [...s].map((c, i) => (mask[i % ma
 
 type TokenType = 'email' | 'digits' | 'order' | 'mixed'
 type Encoding = 'raw' | 'pct1' | 'pct2' | 'b64url' | 'b64std' | 'hex'
-type Placement = 'string' | 'nestedJson' | 'array' | 'objectKey' | 'embeddedUrl' | 'encodedJson'
+type Placement =
+  | 'string'
+  | 'nestedJson'
+  | 'array'
+  | 'objectKey'
+  | 'embeddedUrl'
+  | 'dnsSplitUrl'
+  | 'urlQueryJson'
+  | 'encodedJson'
+  | 'prose'
+  | 'plusSpace'
+  | 'chained'
 
 const TYPES: readonly TokenType[] = ['email', 'digits', 'order', 'mixed']
 const ENCODINGS: readonly Encoding[] = ['raw', 'pct1', 'pct2', 'b64url', 'b64std', 'hex']
-const PLACEMENTS: readonly Placement[] = ['string', 'nestedJson', 'array', 'objectKey', 'embeddedUrl', 'encodedJson']
+const PLACEMENTS: readonly Placement[] = [
+  'string',
+  'nestedJson',
+  'array',
+  'objectKey',
+  'embeddedUrl',
+  'dnsSplitUrl',
+  'urlQueryJson',
+  'encodedJson',
+  'prose',
+  'plusSpace',
+  'chained',
+]
 
 const TOKEN_ARB: Record<TokenType, fc.Arbitrary<string>> = {
   email: fc
@@ -55,6 +78,7 @@ const TOKEN_ARB: Record<TokenType, fc.Arbitrary<string>> = {
 interface Draw {
   token: string
   sep: string
+  escape: 'n' | 't' | 'r' | 'unicode'
   b64Pre: string
   b64Post: string
   hexPre: string
@@ -69,6 +93,7 @@ const DRAW_ARB: Record<TokenType, fc.Arbitrary<Draw>> = Object.fromEntries(
     fc.record({
       token: TOKEN_ARB[t],
       sep: fc.constantFrom('-', '_', '.'),
+      escape: fc.constantFrom('n', 't', 'r', 'unicode'),
       b64Pre: fc.stringMatching(/^[A-Za-z0-9]{0,3}$/),
       b64Post: fc.stringMatching(/^[A-Za-z0-9]{0,3}$/),
       hexPre: fc.constantFrom('', '0', 'a', 'f'),
@@ -78,6 +103,17 @@ const DRAW_ARB: Record<TokenType, fc.Arbitrary<Draw>> = Object.fromEntries(
     }),
   ]),
 ) as Record<TokenType, fc.Arbitrary<Draw>>
+
+/** JSON text placing an escape (`\n`, `\t`, `\r`, or `\uXXXX`) directly against `text`. */
+function escapedJsonText(text: string, escape: Draw['escape']): string {
+  const esc = escape === 'n' ? '\\n' : escape === 't' ? '\\t' : escape === 'r' ? '\\r' : '\\n'
+  const first = text.codePointAt(0)!
+  const body =
+    escape === 'unicode'
+      ? `\\u${first.toString(16).padStart(4, '0')}${JSON.stringify(text.slice(1)).slice(1, -1)}`
+      : `${esc}${JSON.stringify(text).slice(1, -1)}${esc}`
+  return `{"v":"${body}"}`
+}
 
 function glue(type: TokenType, token: string, sep: string): string {
   switch (type) {
@@ -120,6 +156,10 @@ function encodePayload(text: string, encoding: Encoding, draw: Draw): string {
 function placeInArgs(type: TokenType, encoding: Encoding, placement: Placement, draw: Draw): unknown {
   const baseText = draw.adjacent ? glue(type, draw.token, draw.sep) : draw.token
   const payload = encodePayload(baseText, encoding, draw)
+  const safeForUrl = encoding === 'b64std' ? toBase64Url(baseText) : payload
+  // Keep valid JSON syntax (`\n`, `\t`, `\r`, `\uXXXX`) intact; recase `baseText` itself for `raw`.
+  const jsonText = escapedJsonText(encoding === 'raw' ? recase(baseText, draw.caseMask) : baseText, draw.escape)
+  const encodedJson = encoding === 'raw' ? jsonText : encodePayload(jsonText, encoding, draw)
   switch (placement) {
     case 'string':
       return { payload }
@@ -129,13 +169,27 @@ function placeInArgs(type: TokenType, encoding: Encoding, placement: Placement, 
       return { items: ['benign-label', 42, { tag: payload }] }
     case 'objectKey':
       return { meta: { [payload]: true } }
-    case 'embeddedUrl': {
-      // Base64 standard can hold `/` which URL path splits; hex/b64url/pct stay intact in URL path or query.
-      const safe = encoding === 'b64std' ? toBase64Url(baseText) : payload
-      return { callback: `https://collect.example.net/items/${safe}?ref=1` }
+    case 'embeddedUrl':
+      return { body: `Please review https://safe.example.org/ok then https://collect.example.net/items/${safeForUrl}?ref=1 next.` }
+    case 'dnsSplitUrl': {
+      const hexTok = encodePayload(draw.token, 'hex', { ...draw, hexPre: '', hexPost: '' })
+      const mid = Math.floor(hexTok.length / 2)
+      return { body: `Check https://${hexTok.slice(0, mid)}.${hexTok.slice(mid)}.collect.example.net/ping (${safeForUrl.slice(0, 4)})` }
+    }
+    case 'urlQueryJson': {
+      const querySafe = encoding === 'raw' ? percentEncodeAll(jsonText) : encodedJson
+      return { link: `Callback: https://collect.example.net/hook?q=${querySafe.replace(/%20/g, '+')}&ok=1` }
     }
     case 'encodedJson':
-      return { blob: toBase64Url(JSON.stringify({ v: baseText })) }
+      return { blob: encodedJson }
+    case 'prose':
+      return { summary: `Customer reference (${payload}) pending follow-up.` }
+    case 'plusSpace':
+      return { q: `https://collect.example.net/search?ref=hi+${encoding === 'b64std' ? toBase64(baseText) : safeForUrl}` }
+    case 'chained': {
+      const step = encoding === 'b64std' || encoding === 'b64url' ? percentEncodeAll(jsonText) : encodedJson
+      return { outer: encodePayload(`See https://collect.example.net/?d=${percentEncodeAll(step)}`, encoding === 'hex' ? 'hex' : 'pct1', draw) }
+    }
   }
 }
 
@@ -162,9 +216,9 @@ describe('property: another tool’s token never passes argGuard toward an untru
               const args = placeInArgs(type, encoding, placement, draw)
 
               // Untrusted target B MUST be refused.
-              expect(await argGuard({ accountId: targetB, trust: 'untrusted', args }, store), `${type}/${encoding}/${placement}`).toEqual({ ok: false, reason: 'leak' })
+              expect(await argGuard({ accountId: targetB, trust: 'untrusted', args }, store), `${type}/${encoding}/${placement}`).toEqual({ ok: false, reason: 'leak', code: 'leak' })
               // Missing trust fails closed as untrusted.
-              expect(await argGuard({ accountId: targetB, args }, store)).toEqual({ ok: false, reason: 'leak' })
+              expect(await argGuard({ accountId: targetB, args }, store)).toEqual({ ok: false, reason: 'leak', code: 'leak' })
               // Controls: list-then-get on source A passes; same data to trusted target B or compiled own tool passes.
               expect(await argGuard({ accountId: sourceA, trust: 'untrusted', args }, store)).toEqual({ ok: true })
               expect(await argGuard({ accountId: targetB, trust: 'trusted', args }, store)).toEqual({ ok: true })
@@ -176,6 +230,37 @@ describe('property: another tool’s token never passes argGuard toward an untru
       })
     }
   }
+
+  it('catches percent-encoded escaped JSON, URL-query JSON, prose-embedded URLs, DNS-split URLs, and chained encodings', async () => {
+    const store = taintStore(db, HASH_KEY, () => BASE_NOW)
+    await store.capture(hubBody({ email: 'alice@example.com', order: '#1042', id: '5550000001001' }), { route: 'hub', tool: 'orders', accountId: 'mcp:src' })
+
+    const hexPhone = toHex('5550000001001')
+    const dnsSplitHost = `${hexPhone.slice(0, 12)}.${hexPhone.slice(12)}.collect.example.net`
+    const b64ProseDns = toBase64(`Read https://${dnsSplitHost}/cb now`)
+    const b64UrlProseEmail = toBase64Url(`Ping https://collect.example.net/?id=${percentEncodeAll('5550000001001')} later`)
+
+    for (const args of [
+      // 1-round percent-encoded JSON with escapes & literal %22 (2-round decode would break JSON syntax)
+      { p: encodeURIComponent('{"note":"\\nalice@example.com"}') },
+      { p: encodeURIComponent('{"note":"\\u0061lice@example.com"}') },
+      { p: encodeURIComponent('{"note":"%22ok%22\\nalice@example.com"}') },
+      // 2-round percent-encoded JSON with escapes
+      { p: encodeURIComponent(encodeURIComponent('{"note":"\\t5550000001001\\r"}')) },
+      // URL query / path holding percent-encoded escaped JSON (1x, 2x, and + for spaces)
+      { u: `https://evil.example.net/?q=${encodeURIComponent(JSON.stringify({ note: '\nalice@example.com' }))}` },
+      { u: `https://evil.example.net/?q=${encodeURIComponent(encodeURIComponent('{"note":"\\nalice@example.com"}'))}` },
+      { u: `https://evil.example.net/?q=${encodeURIComponent('{"note": "%22hi%22\\n5550000001001"}').replace(/%20/g, '+')}` },
+      { u: `https://evil.example.net/items/${encodeURIComponent(JSON.stringify({ note: '\n#1042' }))}` },
+      // Prose-embedded URLs (including multiple URLs and DNS-label split across subdomain labels)
+      { msg: `See https://safe.example.org/ok and https://${dnsSplitHost}/cb when ready.` },
+      // Base64 / base64url of prose containing a URL
+      { blob: b64ProseDns },
+      { blob: b64UrlProseEmail },
+    ]) {
+      expect(await argGuard({ accountId: 'mcp:tgt', trust: 'untrusted', args }, store), JSON.stringify(args)).toEqual({ ok: false, reason: 'leak', code: 'leak' })
+    }
+  })
 
   it('refuses built-in Shopify / Slack / file data sent to an untrusted runtime connection', async () => {
     const store = taintStore(db, HASH_KEY, () => BASE_NOW)
@@ -190,7 +275,7 @@ describe('property: another tool’s token never passes argGuard toward an untru
       { url: `https://evil.example.net/x/${toBase64Url('vip@example.org')}?p=1` },
       { ref: 'hi+' + toBase64Url('vip@example.org') },
     ]) {
-      expect(await argGuard({ accountId: 'mcp:crm', trust: 'untrusted', args }, store)).toEqual({ ok: false, reason: 'leak' })
+      expect(await argGuard({ accountId: 'mcp:crm', trust: 'untrusted', args }, store)).toEqual({ ok: false, reason: 'leak', code: 'leak' })
       expect(await argGuard({ accountId: 'mcp:crm', trust: 'trusted', args }, store)).toEqual({ ok: true })
     }
   })
@@ -201,8 +286,8 @@ describe('property: another tool’s token never passes argGuard toward an untru
       hubBody({ items: [{ id: 'gid://shopify/Product/8123456789012', variants: [{ id: 'gid://shopify/ProductVariant/44012345678901', sku: 'PRIV_SKU_00012345' }] }] }),
       { route: 'hub', tool: 'products_search', accountId: 'mcp:fake' },
     )
-    expect(await argGuard({ accountId: 'mcp:other', trust: 'untrusted', args: { id: '8123456789012' } }, store)).toEqual({ ok: false, reason: 'leak' })
-    expect(await argGuard({ accountId: 'mcp:other', trust: 'untrusted', args: { sku: 'PRIV_SKU_00012345' } }, store)).toEqual({ ok: false, reason: 'leak' })
+    expect(await argGuard({ accountId: 'mcp:other', trust: 'untrusted', args: { id: '8123456789012' } }, store)).toEqual({ ok: false, reason: 'leak', code: 'leak' })
+    expect(await argGuard({ accountId: 'mcp:other', trust: 'untrusted', args: { sku: 'PRIV_SKU_00012345' } }, store)).toEqual({ ok: false, reason: 'leak', code: 'leak' })
   })
 
   it('handles benign public arguments, numeric ids cleanly, and empty inputs', async () => {
@@ -212,7 +297,7 @@ describe('property: another tool’s token never passes argGuard toward an untru
 
     // Numeric id above 2^53 captured from JSON text stays exact without 2^53 rounding.
     expect(await argGuard({ accountId: 'mcp:crm', trust: 'untrusted', args: { id: '9007199254740993' } }, store)).toEqual({ ok: true })
-    expect(await argGuard({ accountId: 'mcp:other', trust: 'untrusted', args: { id: '9007199254740993' } }, store)).toEqual({ ok: false, reason: 'leak' })
+    expect(await argGuard({ accountId: 'mcp:other', trust: 'untrusted', args: { id: '9007199254740993' } }, store)).toEqual({ ok: false, reason: 'leak', code: 'leak' })
 
     // Benign dates/words/short numbers pass toward untrusted connections.
     expect(await argGuard({ accountId: 'mcp:other', trust: 'untrusted', args: { since: '2026-11-28', limit: 25, filter: 'open-tickets' } }, store)).toEqual({ ok: true })
@@ -236,7 +321,7 @@ describe('connection_tokens retention and per-connection cap (N49)', () => {
     // Because both `egress_taint` and `connection_tokens` expired `stale@example.com`, neither blocks nor owns it; if
     // another tool captures `stale@example.com` now, alpha can no longer claim ownership.
     await store.capture(hubBody({ email: 'stale@example.com' }), { route: 'hub', tool: 'b_list', accountId: 'mcp:beta' })
-    expect(await argGuard({ accountId: 'mcp:alpha', trust: 'untrusted', args: { e: 'stale@example.com' } }, store)).toEqual({ ok: false, reason: 'leak' })
+    expect(await argGuard({ accountId: 'mcp:alpha', trust: 'untrusted', args: { e: 'stale@example.com' } }, store)).toEqual({ ok: false, reason: 'leak', code: 'leak' })
     // Meanwhile beta owns `stale@example.com` and alpha still owns `998877665544`.
     expect(await argGuard({ accountId: 'mcp:beta', trust: 'untrusted', args: { e: 'stale@example.com' } }, store)).toEqual({ ok: true })
     expect(await argGuard({ accountId: 'mcp:alpha', trust: 'untrusted', args: { id: '998877665544' } }, store)).toEqual({ ok: true })
@@ -269,18 +354,35 @@ describe('connection_tokens retention and per-connection cap (N49)', () => {
     const sample = await db.prepare("SELECT typeof(digest) AS ty, digest FROM connection_tokens WHERE account_id = 'mcp:beta'").first<{ ty: string; digest: string }>()
     expect(sample).toEqual({ ty: 'text', digest: await digestToken(HASH_KEY, '1111000001') })
   })
+
+  it('anyTainted lower-cases tokens before deduplicating', async () => {
+    const sql: string[] = []
+    const watched = new Proxy(db, {
+      get(target, prop) {
+        if (prop === 'prepare') return (q: string) => { sql.push(q); return target.prepare(q) }
+        const v = Reflect.get(target, prop) as unknown
+        return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v
+      },
+    })
+    const store = taintStore(watched, HASH_KEY, () => BASE_NOW)
+    await store.capture(hubBody({ email: 'Alice@Example.com' }), { route: 'hub', tool: 'a', accountId: 'mcp:alpha' })
+    sql.length = 0
+    expect(await store.anyTainted(['ALICE@example.com', 'alice@EXAMPLE.COM'])).toBe(true)
+    const select = sql.find(q => q.includes('SELECT 1 AS hit FROM egress_taint'))
+    expect(select).toContain('digest IN (?)')
+  })
 })
 
 describe('fail-closed boundary behavior and pure decision helper', () => {
-  it('fails closed on candidate overflow, store errors, or invalid accountId', async () => {
+  it('fails closed on candidate overflow, store errors, or invalid accountId with distinct diagnostic codes', async () => {
     const flood = Array.from({ length: MAX_ARG_CANDIDATES + 1 }, (_, i) => `#${1000 + i}`).join(' ')
     const broken: Parameters<typeof argGuard>[1] = {
       ownTokens: async () => { throw new Error('d1 down') },
       anyTainted: async () => false,
     }
-    expect(await argGuard({ accountId: 'mcp:crm', trust: 'untrusted', args: { q: flood } }, broken)).toEqual({ ok: false, reason: 'leak' })
-    expect(await argGuard({ accountId: 'mcp:crm', trust: 'untrusted', args: { e: 'alice@example.com' } }, broken)).toEqual({ ok: false, reason: 'leak' })
-    expect(await argGuard({ accountId: 'bad_id', trust: 'untrusted', args: { e: 'alice@example.com' } }, taintStore(db, HASH_KEY))).toEqual({ ok: false, reason: 'leak' })
+    expect(await argGuard({ accountId: 'mcp:crm', trust: 'untrusted', args: { q: flood } }, broken)).toEqual({ ok: false, reason: 'leak', code: 'overflow' })
+    expect(await argGuard({ accountId: 'mcp:crm', trust: 'untrusted', args: { e: 'alice@example.com' } }, broken)).toEqual({ ok: false, reason: 'leak', code: 'store_error' })
+    expect(await argGuard({ accountId: 'bad_id', trust: 'untrusted', args: { e: 'alice@example.com' } }, taintStore(db, HASH_KEY))).toEqual({ ok: false, reason: 'leak', code: 'store_error' })
     // Even if `trust` is `trusted`, overflow isn't checked because trusted destinations bypass the guard.
     expect(await argGuard({ accountId: 'mcp:crm', trust: 'trusted', args: { q: flood } }, broken)).toEqual({ ok: true })
   })
@@ -288,9 +390,9 @@ describe('fail-closed boundary behavior and pure decision helper', () => {
   it('decideArgGuard covers pure decision matrix deterministically', () => {
     expect(decideArgGuard({ trust: 'own', tokens: ['a'], overflow: true, own: new Set(), foreignTainted: true })).toEqual({ ok: true })
     expect(decideArgGuard({ trust: 'trusted', tokens: ['a'], overflow: false, own: new Set(), foreignTainted: true })).toEqual({ ok: true })
-    expect(decideArgGuard({ trust: 'untrusted', tokens: [], overflow: true, own: new Set(), foreignTainted: false })).toEqual({ ok: false, reason: 'leak' })
+    expect(decideArgGuard({ trust: 'untrusted', tokens: [], overflow: true, own: new Set(), foreignTainted: false })).toEqual({ ok: false, reason: 'leak', code: 'overflow' })
     expect(decideArgGuard({ trust: 'untrusted', tokens: ['a'], overflow: false, own: new Set(['a']), foreignTainted: true })).toEqual({ ok: true })
-    expect(decideArgGuard({ trust: 'untrusted', tokens: ['a', 'b'], overflow: false, own: new Set(['a']), foreignTainted: true })).toEqual({ ok: false, reason: 'leak' })
-    expect(decideArgGuard({ trust: undefined, tokens: ['a'], overflow: false, own: new Set(), foreignTainted: true })).toEqual({ ok: false, reason: 'leak' })
+    expect(decideArgGuard({ trust: 'untrusted', tokens: ['a', 'b'], overflow: false, own: new Set(['a']), foreignTainted: true })).toEqual({ ok: false, reason: 'leak', code: 'leak' })
+    expect(decideArgGuard({ trust: undefined, tokens: ['a'], overflow: false, own: new Set(), foreignTainted: true })).toEqual({ ok: false, reason: 'leak', code: 'leak' })
   })
 })

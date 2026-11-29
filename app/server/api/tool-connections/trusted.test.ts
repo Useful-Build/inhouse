@@ -194,4 +194,25 @@ describe('Route 164 PUT /api/tools/connections/:id/trusted (M4-L, N49)', () => {
     expect(rDown.status).toBe(503)
     expect(await json(rDown)).toEqual({ error: { code: 'unavailable' } })
   })
+
+  it('keeps synced_at_ms monotonic on equal policy_rev and still audits when the D1 row is removed', async () => {
+    const s = slug()
+    const id = `mcp:${s}`
+    await stores.toolConnections.prepared(view(s, { policyRev: 2, trusted: false }), { name: 'Monotonic', about: 'Sync' }, { actorId: mid(inhouse), requestId: reqId(), nowMs: T + 500 })
+    const since = await lastLineId(db)
+
+    // Equal policy_rev at an earlier clock must NOT move synced_at_ms backwards.
+    await stores.toolConnections.trusted(id, { trusted: true, policyRev: 2, audit: false }, { actorId: mid(inhouse), requestId: reqId(), nowMs: T })
+    expect(await row(id)).toMatchObject({ policy_rev: 2, synced_at_ms: T + 500 })
+    expect(await linesFor(since, id)).toEqual([])
+
+    // Removing the D1 copy creates a 'removed' tombstone; an audited trusted() write must keep the tombstone AND record the audit line.
+    await stores.toolConnections.removed(id, true, { actorId: mid(inhouse), requestId: reqId(), nowMs: T + 600 })
+    const afterRemove = await lastLineId(db)
+    await stores.toolConnections.trusted(id, { trusted: true, policyRev: 3, audit: true }, { actorId: mid(inhouse), requestId: reqId(), nowMs: T + 700 })
+    expect(await row(id)).toMatchObject({ removed: 'removed', policy_rev: 2 })
+    expect(await linesFor(afterRemove, id)).toEqual([
+      ['connection.trusted', mid(inhouse), { accountId: id, trusted: true, policyRev: 3 }],
+    ])
+  })
 })

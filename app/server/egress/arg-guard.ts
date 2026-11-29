@@ -22,7 +22,7 @@ export type ArgGuardInput = {
   args: unknown
 }
 
-export type ArgGuardDecision = { ok: true } | { ok: false; reason: 'leak' }
+export type ArgGuardDecision = { ok: true } | { ok: false; reason: 'leak'; code: 'leak' | 'overflow' | 'store_error' }
 
 export interface ArgGuardLookup {
   ownTokens(accountId: string, tokens: readonly string[]): Promise<ReadonlySet<string>>
@@ -32,8 +32,7 @@ export interface ArgGuardLookup {
 const EMPTY_SET: ReadonlySet<string> = new Set()
 
 /**
- * Pure verdict over pre-fetched own and tainted token sets. Extracted so the decision logic can also be exercised
- * synchronously without IO.
+ * Pure verdict over pre-fetched own and tainted token sets. Shared by `argGuard` and direct synchronous unit tests.
  */
 export function decideArgGuard(input: {
   trust?: ToolTrust
@@ -43,28 +42,29 @@ export function decideArgGuard(input: {
   foreignTainted: boolean
 }): ArgGuardDecision {
   if (input.trust === 'own' || input.trust === 'trusted') return { ok: true }
-  if (input.overflow) return { ok: false, reason: 'leak' }
+  if (input.overflow) return { ok: false, reason: 'leak', code: 'overflow' }
   if (input.tokens.length === 0) return { ok: true }
   const hasForeign = input.tokens.some(t => !input.own.has(t))
   if (!hasForeign) return { ok: true }
-  return input.foreignTainted ? { ok: false, reason: 'leak' } : { ok: true }
+  return input.foreignTainted ? { ok: false, reason: 'leak', code: 'leak' } : { ok: true }
 }
 
 /**
  * Checks whether forwarding `input.args` to a tool with `input.trust` (`input.accountId`) would leak a high-signal
- * token returned by another tool. Fails closed on missing `trust`, candidate overflow, or lookup error.
+ * token returned by another tool. Fails closed on missing `trust`, candidate overflow (`overflow`), lookup error
+ * (`store_error`), or tainted foreign token (`leak`).
  */
 export async function argGuard(input: ArgGuardInput, lookup: ArgGuardLookup): Promise<ArgGuardDecision> {
   if (input.trust === 'own' || input.trust === 'trusted') return { ok: true }
   const { tokens, overflow } = extractArgCandidates(input.args, MAX_ARG_CANDIDATES)
-  if (overflow) return { ok: false, reason: 'leak' }
+  if (overflow) return decideArgGuard({ trust: input.trust, tokens, overflow: true, own: EMPTY_SET, foreignTainted: false })
   if (tokens.length === 0) return { ok: true }
   try {
     const own = input.accountId ? await lookup.ownTokens(input.accountId, tokens) : EMPTY_SET
     const foreign = tokens.filter(t => !own.has(t))
-    if (foreign.length === 0) return { ok: true }
-    return (await lookup.anyTainted(foreign)) ? { ok: false, reason: 'leak' } : { ok: true }
+    const foreignTainted = foreign.length > 0 ? await lookup.anyTainted(foreign) : false
+    return decideArgGuard({ trust: input.trust, tokens, overflow: false, own, foreignTainted })
   } catch {
-    return { ok: false, reason: 'leak' }
+    return { ok: false, reason: 'leak', code: 'store_error' }
   }
 }

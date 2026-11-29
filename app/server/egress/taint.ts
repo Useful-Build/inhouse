@@ -1,4 +1,5 @@
-// Fetch and argument leak check store (M1-G, N8; extended in M4-L, N49):
+// Fetch leak check (M1-G, N8) and connected-tool argument leak guard store (M4-L, N49):
+// one defence-in-depth layer against data exfiltration through WebFetch URLs and untrusted tool arguments.
 //
 // How it works:
 //  - Capture: after `/hub/` and `/mcp/` respond, and when `/files/` serves a text-like file to a session, extract
@@ -10,26 +11,73 @@
 //    so JSON escapes never glue characters onto a token; anything that isn't JSON is read as raw text.
 //  - Own-token record (N49): when a hub capture names a runtime connection (`source.accountId`, `mcp:<slug>`), the same
 //    digests are also stored in `connection_tokens` under that connection id, with 7-day retention (`seen_at_ms`) and a
-//    per-connection row cap (`CONNECTION_TOKENS_MAX_ROWS`). So a list-then-get on one untrusted connection still passes
-//    `argGuard` (`egress/arg-guard.ts`), while any token from another tool is refused toward an untrusted connection.
+//    per-connection row cap (`CONNECTION_TOKENS_MAX_ROWS`, 10,000), evicting oldest rows strictly within that
+//    connection. So a list-then-get on one untrusted connection still passes `argGuard` (`egress/arg-guard.ts`), while
+//    any token from another tool is refused toward an untrusted connection.
 //  - What counts as private (decision L2, 2026-11-26): customer and order data is captured (names, emails, phones,
 //    addresses, order numbers and ids, customer ids). Product catalogue data is not, decided by source and path: only
 //    the fixed-shape Shopify tools (the hub tool name read from the request, never a connected `mcp:<slug>` tool) and
-//    only their catalogue paths (`CATALOG_SHAPES` in shared/taint/tokens.ts): the product tools' titles, skus and
-//    product/variant ids, and the order tools' line-item skus (and `order_get`'s line titles).
-//  - Check: before DNS and on every redirect hop in `WebEgress` (`checkUrl`), and before forwarding arguments toward an
-//    untrusted connection (`argGuard` -> `ownTokens` + `anyTainted`). Any non-expired digest present in `egress_taint`
-//    (or while `egress_taint` is full with a row under `TAINT_FULL_GUARD_MS` old) refuses (`leak`).
-//  - Retention and cap: `egress_taint` expires after 7 days and is capped at 50,000 rows; `connection_tokens` expires
-//    after 7 days and is capped per connection at 10,000 rows (`CONNECTION_TOKENS_MAX_ROWS`), evicting oldest rows
-//    strictly within that connection.
-//  - Fail closed: a capture failure fails the tool/file response; a check failure refuses the fetch/call; an argument set
-//    or URL with more than 4,096 candidate tokens refuses as `leak`.
+//    only their catalogue paths (`CATALOG_SHAPES` in `app/shared/taint/tokens.ts`): the product tools' titles, skus and
+//    product/variant ids, and the order tools' line-item skus (and `order_get`'s line titles). There a title or sku
+//    gives up emails only, and an id path is skipped when the whole leaf is one bare product or variant id (no query).
+//    So a storefront page, `?variant=<id>` or a sku stays fetchable after the agent read the product or an order that
+//    sold it, while the order's own fields stay tainted. Every other tool (`shopify_script_run`, Slack, anything new,
+//    and every connected `mcp:<slug>` tool), `/mcp/` and `/files/` are read in full.
+//  - Check: before DNS and on every redirect hop in `WebEgress`, percent-decode URL parts (1 and 2 rounds), unwrap
+//    URL-embedded JSON, tokenize host labels, the joined host, path segments, query names/values (also with `+` as a
+//    space) and the fragment as they are, and base64url-/hex-decode runs (base64 at offsets 0-3 and with 0-3 trailing
+//    characters dropped, hex at offsets 0-1 likewise) before lower-casing; decoded text is percent-decoded again. Before
+//    forwarding arguments toward an untrusted connection (`argGuard` -> `ownTokens` + `anyTainted`), recursively scan
+//    argument strings, keys, arrays, numbers, embedded URLs, percent-encoded strings/JSON, base64/base64url/hex runs,
+//    and nested JSON using the same tokenizer. A URL/argument token also yields its sub-runs split on `-` and `_` (and
+//    an email its local-part suffixes and domain prefixes), so a token with adjacent characters still matches. Any
+//    non-expired digest present in `egress_taint` (within 7 days) not owned by the target connection refuses (`leak`).
+//  - Brand-wide: the web intercept knows only the container (`EgressProps`), never the turn, so the store is brand-wide.
+//  - Retention and cap: rows expire after 7 days and `egress_taint` is capped at 50,000 rows (oldest evicted in bounded
+//    deletes; an exact count runs only when the cheap rowid span says the table may be over). Under heavy re-sighting
+//    churn the span stays loose and that count (over at most 50,000 rows) can run on every capture: accepted.
+//  - Junk can't evict a recent token unseen (#427, M3-F): eviction goes by age (expired rows first, then the least
+//    recently seen); one result adds at most 5,000 rows (more fails the read); and while the table is full and its
+//    oldest row was seen under a day ago (`TAINT_FULL_GUARD_MS`), every check carrying a candidate token not owned by the
+//    connection is refused (`leak`). So a flood of junk reads closes egress rather than opening it: a row evicted while
+//    it was under a day old leaves the table full of rows newer than it, which keeps egress closed until that row would
+//    be a day old. A token is protected for its full 7 days unless junk fills the table, and then for at least a day.
+//  - Fail closed: a capture failure fails the tool/file response; a check failure refuses the fetch/call, and so does a
+//    URL or argument set with more than `MAX_URL_CANDIDATES` / `MAX_ARG_CANDIDATES` candidate tokens.
+//
+// Known gaps (N8 and the review of PR #427):
+//  - paraphrased data (rewritten or summarised facts without the original token);
+//  - short numbers (fewer than 8 digits, except `#` order names with 3+ digits), phone numbers written with separators,
+//    names and street addresses (plain words);
+//  - data older than 7 days (expired from `egress_taint`), and a replayed transcript older than 7 days;
+//  - a result with more than 5,000 tokens isn't stored at all: the read fails instead (fail closed; a run's file
+//    restore leaves such a file out of the work folder rather than failing the run);
+//  - JSON embedded in non-JSON text is read as raw text, so its escapes can still glue a character onto a token
+//    (`\nalice@...` as `nalice@...`): a tool answer like `Result: {...}`, and a file of JSON or NDJSON the agent or a
+//    person saved as `text/plain` or `text/csv`, which `/files/` serves today;
+//  - the 50,000-row cap: after many large reads (junk ones included) the oldest real digests can be evicted before
+//    their 7 days, but never before a day (see "Junk can't evict" above); a brand that reads 50,000 distinct tokens
+//    in a day has fetch refused for URLs with candidate tokens until its oldest row is a day old;
+//  - binary files (office documents, PDFs, images) are not read, so nothing in them is captured;
+//  - a token split across URL parts (half in the path, half in the query), or across a `/` of a standard-base64 run;
+//  - adjacent letters or digits with no separator (`xalice@example.com`, `55500000010019`), and a token buried among
+//    more than 24 `-`/`_`-joined parts; encodings other than percent, base64/base64url and hex, or nested encodings
+//    beyond base64/hex then percent;
+//  - a base64 or hex run with 4 or more characters glued on before or after it at an unaligned offset.
+//
+// Additional known gaps for connected-tool arguments (M4-L, N49):
+//  - a value the model re-types by hand in a paraphrased or reformatted form;
+//  - JSON embedded inside prose within a tool argument string (`Result: {"e":"\n<email>"}`);
+//  - JSON nested more than 4 levels deep (`MAX_NESTED_JSON = 4`);
+//  - `connection_tokens` is keyed by `accountId` without `generation`, so own tokens survive a connection rebinding
+//    for up to 7 days;
+//  - low-entropy enumeration: an untrusted server returning `#1000`–`#9999` makes every 4-digit order name "own" for
+//    that connection.
 import { AuditKeyMissingError } from '../db/audit.ts'
 import { extractUrlTokens, MAX_ARG_CANDIDATES, resultTokens, type TaintSource } from '../../shared/taint/index.ts'
 
 export {
-  decodePercentTwoRounds, extractArgCandidates, extractArgTokens, extractTokens, extractUrlTokens, isTextLikeContentType,
+  decodePercentTwoRounds, extractArgCandidates, extractTokens, extractUrlTokens, isTextLikeContentType,
   MAX_ARG_CANDIDATES, resultTokens, TAINT_MAX_TOKENS_PER_RESULT, TaintOverflowError, type CaptureTaint, type TaintSource,
 } from '../../shared/taint/index.ts'
 
@@ -40,8 +88,9 @@ export const CONNECTION_TOKENS_MAX_ROWS = 10_000
 /** Bounded eviction size per capture write so one request never scans or deletes the whole table. */
 export const TAINT_EVICT_BATCH = 500
 /**
- * While `egress_taint` is full, checks stay closed (for inputs with candidate tokens not owned by the connection)
- * until its oldest row was seen this long ago: what eviction took from a full table was never newer than that row.
+ * While `egress_taint` is full, fetch and untrusted argument checks stay closed (for inputs with candidate tokens not
+ * owned by the connection) until its oldest row was seen this long ago: what eviction took from a full table was never
+ * newer than that row.
  */
 export const TAINT_FULL_GUARD_MS = 24 * 60 * 60 * 1000
 /** More candidate tokens than this in one URL refuses it (fail closed) rather than hashing and looking up all of them. */
@@ -126,7 +175,14 @@ export function taintStore(
     return count >= maxRows
   }
 
-  /** Evicts oldest `egress_taint` rows down to `maxRows`, bounded per capture. */
+  /**
+   * The row cap without a full count on every capture. `INSERT OR REPLACE` gives a re-sighted digest a new rowid, so
+   * the rowid span (two b-tree edge reads) bounds the row count from above; only when it passes the cap does the
+   * eviction run, as one statement that counts the table inside itself and deletes the oldest rows, by age (expired ones
+   * are the oldest), down to exactly `maxRows`. Counting inside the delete keeps overlapping captures from each deleting
+   * the same excess: the table never drops under the cap, so the full-table guard can't be switched off by two reads at
+   * once (M3-F review). Each delete is bounded by what its capture inserted (at most 5,000) or `evictBatch`.
+   */
   async function enforceCap(inserted: number): Promise<void> {
     const span = await db
       .prepare('SELECT (SELECT max(rowid) FROM egress_taint) - (SELECT min(rowid) FROM egress_taint) + 1 AS n')
@@ -153,7 +209,7 @@ export function taintStore(
   }
 
   async function anyTainted(tokens: readonly string[]): Promise<boolean> {
-    const unique = [...new Set(tokens)]
+    const unique = [...new Set(tokens.map(t => t.toLowerCase()))]
     if (unique.length === 0) return false
     if (unique.length > MAX_URL_CANDIDATES) return true
     const digests = await Promise.all(unique.map(t => digestToken(hashKey, t)))
