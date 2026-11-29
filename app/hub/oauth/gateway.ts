@@ -47,6 +47,12 @@ export type ConnectDeps = {
    * null when unknown. Only the test build reads it (the write SignIn's `shopCurrency`); elsewhere it's absent.
    */
   currencyOf?(connector: HubConnector): Promise<string | null>
+  /**
+   * Stage 1 M4-X (#813): whether the connections index (`__connections__`, N35: the one list of connections) lists this
+   * connection. A sign-in's return for one it doesn't list is refused before that connection's object is addressed, so a
+   * forged `mcp:<slug>` state wakes no object. Absent: every connection return is refused (fail closed).
+   */
+  connectionListed?(accountId: string): Promise<boolean>
 }
 
 const instant = (ms: number): Instant => ({ iso: new Date(ms).toISOString(), ms })
@@ -78,14 +84,24 @@ export async function startConnect(deps: ConnectDeps, scope: CallerScope, req: {
   return ok({ authorizeUrl: r.value.authorizeUrl, expiresAt: instant(r.value.expiresAtMs) })
 }
 
-/** The state's account when it routes to a known oauth_mcp connector, or to a connection (`mcp:<slug>`, N40). */
-function routedAccount(deps: ConnectDeps, state: unknown): string | null {
+/**
+ * The state's account when it routes to a known oauth_mcp connector, or to a connection (`mcp:<slug>`, N40) the index lists
+ * (#813: a made-up slug wakes no object). A routing hint only: the object takes the state and decides.
+ */
+async function routedAccount(deps: ConnectDeps, state: unknown): Promise<string | null> {
   if (!ConnectStateSchema.safeParse(state).success) return null
   const accountId = stateAccount(state as string)
   if (!accountId) return null
-  if (isConnectionAccount(accountId)) return accountId
+  if (isConnectionAccount(accountId)) return deps.connectionListed !== undefined && (await deps.connectionListed(accountId)) ? accountId : null
   return modulesFor(deps, accountId).some(isMcpConnector) ? accountId : null
 }
+
+/**
+ * Stage 1 M4-X (#813): an Admin's return is only ever a connection's (route 165 is the only start an Admin makes). An
+ * admin-kind return on any other state (Slack's) is refused before its object, so it can neither finish that connect nor
+ * spend the Inhouse team's pending state.
+ */
+const adminOffConnection = (back: ConnectReturn, accountId: string) => back.actorKind === 'admin' && !isConnectionAccount(accountId)
 
 /** The return's two fields (#674), required: exactly `ConnectReturnSchema`'s, or null. */
 function connectReturnOf(req: { actorKind?: unknown; iss?: unknown }): ConnectReturn | null {
@@ -100,8 +116,9 @@ export async function completeConnect(deps: ConnectDeps, scope: CallerScope, req
   if (!AuthCodeSchema.safeParse(req.code).success) return err('invalid_args', 'code')
   const back = connectReturnOf(req)
   if (!back) return err('invalid_args', 'return')
-  const accountId = routedAccount(deps, req.state)
+  const accountId = await routedAccount(deps, req.state)
   if (!accountId) return err('state_invalid')
+  if (adminOffConnection(back, accountId)) return err('invalid_args', 'actor')
   return settledAnswer(deps.signIn(accountId).completeConnect({ state: req.state, code: req.code, memberId: req.memberId, ...back }))
 }
 
@@ -113,8 +130,9 @@ export async function failConnect(deps: ConnectDeps, scope: CallerScope, req: { 
   if (!ConnectErrorSchema.safeParse(req.error).success) return err('invalid_args', 'error')
   const back = connectReturnOf(req)
   if (!back) return err('invalid_args', 'return')
-  const accountId = routedAccount(deps, req.state)
+  const accountId = await routedAccount(deps, req.state)
   if (!accountId) return ok({ accountId: null })
+  if (adminOffConnection(back, accountId)) return err('invalid_args', 'actor')
   return settledAnswer(deps.signIn(accountId).failConnect({ state: req.state, memberId: req.memberId, ...back }))
 }
 

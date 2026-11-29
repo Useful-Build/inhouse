@@ -25,6 +25,9 @@
 // - `iss` (MCP authorization "Authorization Response Validation", RFC 9207): on success and on error, before anything
 //   from the reply is used. Advertised and absent: refused. Present: exactly one value, equal to the bound issuer by a
 //   plain string compare (no normalising), advertised or not (section 0: E11 is never ignored).
+// - Named provider profiles (M4-O3, providers/): E8, a template issuer on a pinned origin, binds the template with the
+//   connection's tenant; E9 leaves `resource` out of the authorize, code and renewal requests for a listed issuer only.
+//   Both are matched from the connection's confirmed issuer, never from an answer.
 // - Staged, then saved: the tokens are a candidate until the connection check (N39) passes with them while the record
 //   still holds the generation the sign-in started under; only then are they written, in one synchronous step (a new
 //   generation, `needs_review`). On any failure they are dropped and revoked where the server can.
@@ -54,6 +57,7 @@ import { McpFetchRefused, TOKEN_MAX_BYTES, TOKEN_TIMEOUT_MS, type McpCredential,
 import { newState, STATE_TTL_MS } from './protocol'
 import { classifyCodeExchange, classifyRenewal, isDpopTokenType, parseGrantedScopes, renewalBackoffMs } from './exceptions'
 import { sanitiseResponse, type SanitiseKind, type TokenErrorTracker } from './normalise'
+import { omitsResource, PROVIDER_PROFILES, templateIssuerFor, templateIssuerOf } from './providers'
 import { anonymousListing, listingOfSdk, runCheck, type Listing } from '../connections/check'
 import { destinationRefusal, hrefOf, type CredentialClass, type DestinationPurpose } from '../connections/destinations'
 import type { CredentialForContext, ObjectOpContext, RevokeContext } from '../connections/hooks'
@@ -86,6 +90,8 @@ export type ConnectionSignInItem = {
   clientSource: ClientSource
   authMethods: string[]
   resource: string
+  /** E9 (a named profile): `resource` is left out of the code exchange and every renewal. Absent: it's sent. */
+  omitResource?: true
   scopes: string[]
   redirectUri: string
   authorize: string
@@ -114,6 +120,8 @@ const LoginSchema = z.strictObject({
   scopes: z.array(z.string()),
   issuer: z.string(),
   resource: z.string(),
+  /** E9 (a named profile): renewals leave `resource` out. */
+  omitResource: z.literal(true).optional(),
   clientId: z.string().min(1),
   clientSource: z.enum(['saved', 'cimd', 'registered', 'app']),
   authMethods: z.array(z.string()),
@@ -132,6 +140,7 @@ const ItemSchema = z.strictObject({
   clientSource: z.enum(['saved', 'cimd', 'registered', 'app']),
   authMethods: z.array(z.string()),
   resource: z.string(),
+  omitResource: z.literal(true).optional(),
   scopes: z.array(z.string()),
   redirectUri: z.string(),
   authorize: z.string(),
@@ -433,6 +442,9 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
   const token = d.token
   // Every hop stops once the record leaves the generation (a rebind, a disconnect, a remove) this start read.
   const still = () => ctx.read()?.generation === r0.generation
+  const profiles = ctx.providerProfiles ?? PROVIDER_PROFILES
+  // E8: a named profile, from the confirmed issuer alone. Null for every other server.
+  const template = templateIssuerFor(issuer, profiles)
 
   try {
     // 1. The challenge, with no credential: its `scope`, and the resource metadata it names.
@@ -448,7 +460,9 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
     // 2. The metadata, through the SDK, held to what was confirmed.
     const stops: StopTracker = { code: null }
     const metaTracker: TokenErrorTracker = { last: null }
-    const info = await discoverOAuthServerInfo(d.mcp, { resourceMetadataUrl: new URL(resourceMetadata), fetchFn: fetchOver(ctx.send, 'metadata', 'none', still, stops, metaTracker) })
+    // The SDK's issuer echo check is skipped only on this one call, only under a matched E8 profile; the checks below
+    // replace it (the generic one, or the profile's exact template).
+    const info = await discoverOAuthServerInfo(d.mcp, { resourceMetadataUrl: new URL(resourceMetadata), fetchFn: fetchOver(ctx.send, 'metadata', 'none', still, stops, metaTracker), ...(template !== null ? { skipIssuerMetadataValidation: true } : {}) })
     // The SDK swallows a stop in its resource-metadata step: the real one is answered, not "unreadable".
     if (stops.code) return stopAnswer(stops.code)
     const prm = info.resourceMetadata
@@ -460,7 +474,16 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
     // confirmed issuer is compared in that spelling; the issuer the item binds (and `iss` is compared with) is the
     // metadata's own string, which the SDK has already held to the one the resource metadata named (RFC 8414 3.3).
     const revocationEndpoint = (md as { revocation_endpoint?: string }).revocation_endpoint ?? metaTracker.revocationEndpoint
-    if (!sameAddress(info.authorizationServerUrl, issuer) || !sameAddress(md.issuer, issuer)) return refuse('signin_changed')
+    // E8: under a matched profile (the SDK's echo check skipped), either the generic check holds, or discovery went to
+    // one of the profile's shared addresses and the metadata there publishes exactly its template: the item then binds
+    // the template with the connection's tenant, and `iss` is compared with that exactly.
+    // The echo the SDK skipped under a profile is held here exactly (RFC 8414 section 3.3) before the generic check counts.
+    const echoed = template === null || md.issuer === info.authorizationServerUrl
+    const generic = echoed && sameAddress(info.authorizationServerUrl, issuer) && sameAddress(md.issuer, issuer)
+    const boundIssuer = generic ? md.issuer : template !== null ? templateIssuerOf(template, info.authorizationServerUrl, md.issuer) : null
+    if (boundIssuer === null) return refuse('signin_changed')
+    // E9: a named profile leaves `resource` out; the resource metadata above still had to name our endpoint.
+    const omitResource = omitsResource(boundIssuer, profiles)
     if (!sameAddress(md.authorization_endpoint, authorize) || !sameAddress(md.token_endpoint, token) || !sameAddress(md.registration_endpoint, d.registration) || !sameAddress(revocationEndpoint, d.revoke)) {
       return refuse('signin_changed')
     }
@@ -468,25 +491,27 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
     // PKCE S256 must be listed (MCP authorization: refuse when the server doesn't say it).
     if (!Array.isArray(md.code_challenge_methods_supported) || !md.code_challenge_methods_supported.includes('S256')) return refuse('metadata_unreadable')
     const scopes = scopesFrom(challenge.scope, prm.scopes_supported)
-    const issSupported = (md as { authorization_response_iss_parameter_supported?: unknown }).authorization_response_iss_parameter_supported === true
+    // E8's template branch: the authorize and token addresses are shared by every tenant, so `iss` is the only tenant check
+    // and is required whatever the shared document advertises (fail closed; #811).
+    const issSupported = !generic || (md as { authorization_response_iss_parameter_supported?: unknown }).authorization_response_iss_parameter_supported === true
 
     // 3. The client.
     const ringResult = await ctx.keyring()
     if (!ringResult.ok) return err('key_unavailable')
     const ring = ringResult.ring
-    const chosen = await chooseClient(ctx, r0, md, ring, still)
+    const chosen = await chooseClient(ctx, r0, md, boundIssuer, ring, still)
     if (!chosen.ok) return chosen
     const client = chosen.value
 
     // 4. PKCE (the SDK's helper), the state, the item.
     const state = newState(r0.accountId, ctx.random)
-    const started = await startAuthorization(md.issuer, {
+    const started = await startAuthorization(boundIssuer, {
       metadata: md,
       clientInformation: clientInfo(client.clientId, null, null),
       redirectUrl: redirectUri,
       ...(scopes.length > 0 ? { scope: scopes.join(' ') } : {}),
       state,
-      resource: prm.resource,
+      ...(omitResource ? {} : { resource: prm.resource }),
     })
     const authorizeUrl = started.authorizationUrl
     const at = new URL(authorizeUrl.href)
@@ -499,12 +524,13 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
       memberId: actor.memberId,
       actorKind: actor.kind,
       generation: r0.generation,
-      issuer: md.issuer,
+      issuer: boundIssuer,
       issSupported,
       clientId: client.clientId,
       clientSource: client.source,
       authMethods: (md.token_endpoint_auth_methods_supported ?? []).filter((m): m is string => typeof m === 'string'),
       resource: prm.resource,
+      ...(omitResource ? { omitResource: true as const } : {}),
       scopes,
       redirectUri,
       authorize,
@@ -526,13 +552,16 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
   }
 }
 
-/** The client, in N40's order. A new registration is saved (sealed, for this issuer) before the item names it. */
-async function chooseClient(ctx: ObjectOpContext, r0: ConnectionRecord, md: AuthorizationServerMetadata, ring: KeyRing, still: () => boolean): Promise<HubResult<Chosen>> {
+/**
+ * The client, in N40's order. A new registration is saved (sealed, for the issuer the sign-in binds: E8's tenant issuer,
+ * never the template every tenant shares) before the item names it.
+ */
+async function chooseClient(ctx: ObjectOpContext, r0: ConnectionRecord, md: AuthorizationServerMetadata, issuer: string, ring: KeyRing, still: () => boolean): Promise<HubResult<Chosen>> {
   const clients = await storedClients(ring, r0)
   if (clients === null) return err('key_unavailable')
   const reg = clients.registered
   // 1. A registration saved for this issuer, unexpired.
-  if (reg !== null && reg.issuer === md.issuer && (reg.expiresAtMs === null || ctx.now() < reg.expiresAtMs - RENEW_MARGIN_MS)) {
+  if (reg !== null && reg.issuer === issuer && (reg.expiresAtMs === null || ctx.now() < reg.expiresAtMs - RENEW_MARGIN_MS)) {
     return ok({ clientId: reg.clientId, source: 'saved', secret: reg.clientSecret, method: reg.authMethod })
   }
   // 2. Our ID page.
@@ -548,7 +577,7 @@ async function chooseClient(ctx: ObjectOpContext, r0: ConnectionRecord, md: Auth
     if (method !== null && uris.length > 0) {
       const seen = { status: 0 }
       try {
-        const got = await registerClient(md.issuer, {
+        const got = await registerClient(issuer, {
           metadata: md,
           clientMetadata: { client_name: 'Inhouse', redirect_uris: uris, grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: method, application_type: 'web' } as Parameters<typeof registerClient>[1]['clientMetadata'],
           fetchFn: seenStatus(fetchOver(ctx.send, 'registration', 'none', still), seen),
@@ -557,7 +586,7 @@ async function chooseClient(ctx: ObjectOpContext, r0: ConnectionRecord, md: Auth
         const secret = typeof got.client_secret === 'string' && got.client_secret.length > 0 ? got.client_secret : null
         if (!authMethod.success || (authMethod.data !== 'none' && secret === null)) return refuse('signin_refused')
         const expires = typeof got.client_secret_expires_at === 'number' && got.client_secret_expires_at > 0 ? got.client_secret_expires_at * 1000 : null
-        const next: StoredClients = { ...clients, registered: { issuer: md.issuer, clientId: got.client_id, clientSecret: secret, authMethod: authMethod.data, expiresAtMs: expires } }
+        const next: StoredClients = { ...clients, registered: { issuer, clientId: got.client_id, clientSecret: secret, authMethod: authMethod.data, expiresAtMs: expires } }
         const sealed = await seal(ring, r0.accountId, 'client', JSON.stringify(next))
         // Client metadata, not the login: no new generation. Written only while the record is the one this start read
         // and still holds the clients it opened.
@@ -649,7 +678,7 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
       ...(back.iss !== null ? { iss: back.iss[0]! } : {}),
       codeVerifier: verifier.plaintext,
       redirectUri: item.redirectUri,
-      resource: item.resource,
+      ...(item.omitResource ? {} : { resource: item.resource }),
       fetchFn: fetchOver(host.send, 'token', 'code', still, undefined, tokenErrors),
     })
   } catch (e) {
@@ -689,6 +718,7 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
     scopes: granted,
     issuer: item.issuer,
     resource: item.resource,
+    ...(item.omitResource ? { omitResource: true as const } : {}),
     clientId: client.clientId,
     clientSource: client.source,
     authMethods: item.authMethods,
@@ -836,7 +866,7 @@ async function renew(ctx: CredentialForContext, r: ConnectionRecord, login: Seal
       metadata: boundMetadata({ issuer: login.issuer, authorize: d.authorize, token: d.token, authMethods: login.authMethods }),
       clientInformation: clientInfo(client.clientId, client.secret, client.method),
       refreshToken: refresh.plaintext,
-      resource: login.resource,
+      ...(login.omitResource ? {} : { resource: login.resource }),
       fetchFn: fetchOver(ctx.send, 'token', 'refresh_token', still, undefined, tokenErrors),
     })
   } catch (e) {

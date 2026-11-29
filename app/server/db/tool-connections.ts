@@ -19,6 +19,11 @@
 //   prepare can't tombstone the row the prepare wrote (#788).
 // - Routes 161, 163 and 171 write a row with the hub's answer to their own call, the name and about line the browser
 //   typed (the only text here a browser types, N45), and their audit line, guarded on the row this write stamped.
+// - Stage 1 M4-X (W1): the Admin's credential step rings the admins' bell twice, with nothing from a server's text. When
+//   route 161 prepares, or route 163 switches "an Admin may give the login" on for, a connection that waits for a login or
+//   a key (`connection_admin_step`, guarded on the row write, one per generation and revision); and when an Admin gave the
+//   login (routes 69 and 166, `connection_login_given`; who did is the route's audit line), since the Inhouse team
+//   reviews the tools next.
 // The hub is believed over the copy, always: no column here is read to decide anything but whether a row needs a write.
 // Only the listed columns are copied, each checked: no address, setting, key, token or other secret.
 import { z } from 'zod'
@@ -331,6 +336,31 @@ async function toolStatements(c: HubConnection, stored: readonly ToolRow[], at: 
 
 const rowGuard = (accountId: string, stamp: string) => ({ table: 'tool_connections' as const, where: 'account_id = ?', params: [accountId], stamp })
 
+/** States in which a connection waits for a credential (a login or a key): an Admin's step (M4-X, N40). */
+const WAITING: ReadonlySet<string> = new Set(['waiting_signin', 'sign_in_again', 'waiting_key', 'needs_key'])
+
+/** A short, stable notice id from its parts (`<prefix>-` and 40 hex characters). */
+async function idOf(prefix: string, parts: readonly (string | number)[]): Promise<string> {
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(parts.join('|'))))
+  return `${prefix}-${[...bytes].slice(0, 20).map(b => b.toString(16).padStart(2, '0')).join('')}`
+}
+
+/**
+ * M4-X: `connection_admin_step` to the admins, guarded on this batch's row write, when the connection the hub answered
+ * allows the Admin's step and waits for one. Null otherwise. One per (connection, generation, revision): a retried write
+ * that the hub answered the same writes none.
+ */
+async function adminStepNotice(v: Pick<ConnectionView, 'accountId' | 'generation' | 'policyRev' | 'adminMaySignIn' | 'state'>, stamp: string, atMs: number): Promise<Stmt | null> {
+  if (!v.adminMaySignIn || !WAITING.has(v.state)) return null
+  const n = { id: await idOf('admin-step', [v.accountId, v.generation, v.policyRev]), audience: 'admins' as const, template: 'connection_admin_step', fields: {}, icon: 'key', link: { to: 'page' as const, page: 'activity' as const }, atMs }
+  const { t, link } = checkNotice(NOTICE_TEMPLATES, n)
+  return stmt(
+    `INSERT INTO notices (id, audience, audience_member_id, template, fields_json, body, icon, person_id, at_ms, waiting, link_json, source)
+     SELECT ?, ?, NULL, ?, ?, NULL, ?, NULL, ?, 0, ?, ? WHERE EXISTS (${LANDED}) ON CONFLICT (id) DO NOTHING`,
+    n.id, n.audience, n.template, JSON.stringify(n.fields), n.icon, n.atMs, JSON.stringify(link), t.source, v.accountId, stamp,
+  )
+}
+
 /**
  * Reads the hub's list and writes the copy (N35). Each connection whose row differs, or whose `extend` has statements,
  * is one batch; each live row the list doesn't name is one tombstone batch. A connection the answer names but whose
@@ -460,6 +490,7 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
           c.accountId, c.slug, text.name, text.about, ...factValues(c, at.nowMs), c.generation, stamp,
         ),
         line({ action: 'connection.prepared', accountId: c.accountId, transport: c.transport, path: c.path, generation: c.generation }, c.accountId, at, stamp),
+        ...[await adminStepNotice(view, stamp, at.nowMs)].filter((x): x is Stmt => x !== null),
       ])
     },
 
@@ -483,6 +514,7 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
           c.accountId, c.slug, text.name ?? c.slug, text.about ?? '', ...factValues(c, at.nowMs), stamp,
         ),
         ...(parts.length > 0 ? [line({ action: 'connection.changed', accountId: c.accountId, changed: [...parts] }, c.accountId, at, stamp)] : []),
+        ...(parts.includes('admin_may_sign_in') ? [await adminStepNotice(view, stamp, at.nowMs)].filter((x): x is Stmt => x !== null) : []),
       ])
     },
 
@@ -538,6 +570,23 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
      */
     async credentialGiven(accountId: string, kind: 'key' | 'client', outcome: ConnectOutcome, at: At): Promise<void> {
       await runBatch(db, [line({ action: 'connection.credential', accountId, kind, outcome }, accountId, at, null)])
+    },
+
+    /**
+     * Routes 69 and 166 (M4-X, W1): an Admin gave the login (a sign-in that saved, or a key the hub checked and saved).
+     * `connection_login_given` to the admins; one per request. Who gave it is the route's own audit line (Activity).
+     */
+    async adminGaveLogin(accountId: string, kind: 'signin' | 'key', at: At): Promise<void> {
+      const n = {
+        id: await idOf('login-given', [accountId, kind, at.requestId]), audience: 'admins' as const, template: 'connection_login_given', fields: {},
+        icon: 'key', link: { to: 'page' as const, page: 'activity' as const }, atMs: at.nowMs,
+      }
+      const { t, link } = checkNotice(NOTICE_TEMPLATES, n)
+      await runBatch(db, [stmt(
+        `INSERT INTO notices (id, audience, audience_member_id, template, fields_json, body, icon, person_id, at_ms, waiting, link_json, source)
+         VALUES (?, ?, NULL, ?, ?, NULL, ?, NULL, ?, 0, ?, ?) ON CONFLICT (id) DO NOTHING`,
+        n.id, n.audience, n.template, JSON.stringify(n.fields), n.icon, n.atMs, JSON.stringify(link), t.source,
+      )])
     },
 
     /**

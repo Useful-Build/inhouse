@@ -59,4 +59,8 @@ export const NOTICE_TEMPLATES: Readonly<Record<string, NoticeTemplate>> = {
   connection_tool_changed: {
     source: 'connections', text: "A connected tool changed. Your agent won't use it until the Inhouse team reviews it", who: 'Inhouse', fields: {},
   },
+  // Stage 1 M4-X (W1): the Admin's credential step. To the admins: a tool the Inhouse team prepared waits for an admin's
+  // sign-in or key; and an admin gave it, so the Inhouse team reviews its tools next (db/tool-connections.ts).
+  connection_admin_step: { source: 'connections', text: 'A tool is ready for an admin to sign in and finish connecting it', who: 'Inhouse', fields: {} },
+  connection_login_given: { source: 'connections', text: 'An admin gave a tool its login. The Inhouse team reviews its tools next', who: 'Inhouse', fields: {} },
 }

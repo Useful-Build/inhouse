@@ -75,6 +75,7 @@ import type { ResolvePublic } from '../connections/destinations'
 import { endpointWithSettings } from '../connections/settings'
 import { guardedSender } from '../connections/send'
 import { completeSignIn, createRenewalTracker, failSignIn, signInItemOf, type ReturnConfig } from '../oauth/flow'
+import type { ProviderProfile } from '../oauth/providers'
 import { ConnectReturnSchema } from '../index/schemas'
 import {
   bindingOf, checkRecord, checkTransition, isStoredConnection, preparedRecord, sameBinding, summaryOf, tombstoneOf, viewOf, withoutCredential, withPolicy,
@@ -187,6 +188,9 @@ export type SignInDeps = {
   // ---- Stage 1 M4-O1a (N40) ----
   /** The hub vars `CONNECT_REDIRECT_URI` and `CONNECT_REDIRECT_URI_BRAND`, raw (oauth/flow.ts validates). Absent: neither. */
   connectReturn?: () => ReturnConfig
+  // ---- Stage 1 M4-O3 (N41) ----
+  /** The named provider profiles (oauth/providers/). Absent: the shipped list; only tests pass their own. */
+  providerProfiles?: readonly ProviderProfile[]
   // ---- Stage 1 M4-B (N50) ----
   /** The built connectors this deployment carries and how to run one over the hub's loader (signin/signin.ts). Absent: none. */
   connectors?: ConnectorTransport
@@ -997,6 +1001,8 @@ export class SignInCore {
   async completeConnect(req: { state: string; code: string; memberId: string; actorKind?: unknown; iss?: unknown }): Promise<HubResult<{ accountId: string }>> {
     if (typeof req !== 'object' || req === null || typeof req.code !== 'string' || req.code.length === 0) return err('invalid_args')
     if (typeof req.state === 'string' && isConnectionAccount(stateAccount(req.state))) return this.#completeConnection(req)
+    // Stage 1 M4-X (#813): an Admin's return is only ever a connection's; never take a connector's state for one.
+    if (req.actorKind === 'admin') return err('invalid_args', 'actor')
     const item = await this.#takeConnect(req.state, req.memberId)
     if (!item) {
       log('connect_complete', { code: 'state_invalid' })
@@ -1128,6 +1134,7 @@ export class SignInCore {
   async failConnect(req: { state: string; memberId: string; actorKind?: unknown; iss?: unknown }): Promise<HubResult<{ accountId: string | null }>> {
     if (typeof req !== 'object' || req === null) return err('invalid_args')
     if (typeof req.state === 'string' && isConnectionAccount(stateAccount(req.state))) return this.#failConnection(req)
+    if (req.actorKind === 'admin') return err('invalid_args', 'actor')
     const item = await this.#takeConnect(req.state, req.memberId)
     if (!item) {
       log('connect_complete', { code: 'state_invalid' })
@@ -1960,6 +1967,7 @@ export class SignInCore {
       },
       random: this.#random(),
       connectReturn: () => this.#d.connectReturn?.() ?? { inhouse: null, brand: null },
+      ...(this.#d.providerProfiles !== undefined ? { providerProfiles: this.#d.providerProfiles } : {}),
     }, req)
   }
 
