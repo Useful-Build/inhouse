@@ -1,0 +1,449 @@
+// Detect (Stage 1 M4-D, N37; connect plan section 5 step 0, checklist 1): asks an address with no credential and says
+// which of six things it is, with the addresses it found, by purpose (N35), for the Inhouse team to confirm at prepare.
+//
+//   open              server/discover (or initialize) answers and tools/list answers with no credential
+//   signin            a 401 with a Bearer challenge; the resource and login-server metadata read cleanly; the login
+//                     server takes our ID page or offers registration
+//   signin_needs_app  the same, but neither is offered
+//   key               anonymous use is refused and there's no usable sign-in metadata
+//   blocked           a web page, a challenge page or a redirect answered, not the tool
+//   not_mcp           no MCP answer at the address
+//
+// Hard limits, each with a test: at most 3 POSTs to the pasted address (modern: discover, list; 2025: discover, initialize,
+// list) and 4 metadata GETs; each request has a deadline and a byte cap, and the whole run has a deadline. Every hop goes
+// through `deps.send`, the sender with no binding (send.ts): no credential, a public https address (a name is resolved
+// over DNS first), `redirect: 'manual'`. A 3xx is an answer and is never followed, same origin or not. Metadata addresses
+// a server names are hops like any other, so one that names a private address is refused and never sent.
+//
+// Never: a credential, a registration, a tool call, a DELETE, a request to an address the checks refuse. The answer is an
+// outcome, one reason and addresses; nothing a server said (a body, a header, an error text) is carried in it, and a
+// refusal is `connect_refused` with one listed reason (reasons.ts, N38).
+//
+// Docs read on the day (2026-11-29): MCP 2026-07-28 basic/versioning and streamable-http ("server/discover", the headers
+// `MCP-Protocol-Version` and `Mcp-Method`, the per-request `_meta`), 2025-11-25 lifecycle (`initialize`), authorization
+// (the 401 challenge's `resource_metadata`, RFC 9728 resource metadata, RFC 8414 and OpenID discovery order, the metadata's
+// `issuer` equal to the issuer asked for), RFC 9110 on `WWW-Authenticate`.
+import type { ConnectionDestinations, ConnectionEra, DetectOutcome, DetectResult, HubResult } from '../index/contract'
+import { err, ok } from '../index/errors'
+import { HTTPS_ADDRESS } from '../index/schemas'
+import { SDK_CLIENT_INFO } from '../connectors/mcp/sdk'
+import { manifestFor, MANIFESTS } from '../connectors/mcp/manifests/index'
+import type { McpManifest } from '../connectors/mcp/manifests/types'
+import { staticRefusal } from './destinations'
+import type { MethodHookContext } from './hooks'
+import type { ConnectReason } from './reasons'
+import { reasonOfHop, refuse } from './refusal'
+import type { GuardedSend, HopResult } from './send'
+import { endpointWithSettings } from './settings'
+
+export type DetectLimits = { posts: number; gets: number; probeBytes: number; metadataBytes: number; requestMs: number; totalMs: number }
+export const DETECT_LIMITS: DetectLimits = { posts: 3, gets: 4, probeBytes: 256 * 1024, metadataBytes: 64 * 1024, requestMs: 10_000, totalMs: 40_000 }
+
+const MODERN_VERSION = '2026-07-28'
+const LEGACY_VERSION = '2025-11-25'
+const META = {
+  protocolVersion: 'io.modelcontextprotocol/protocolVersion',
+  clientInfo: 'io.modelcontextprotocol/clientInfo',
+  clientCapabilities: 'io.modelcontextprotocol/clientCapabilities',
+} as const
+
+/** Internal: a run that ends in one listed reason. Its message is the reason, never anything a server said. */
+class Stop extends Error {
+  readonly reason: ConnectReason
+  constructor(reason: ConnectReason) {
+    super(reason)
+    this.reason = reason
+  }
+}
+
+type Obj = Record<string, unknown>
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** What a request to the pasted address came back as. */
+type Verdict =
+  | { v: 'redirected' }
+  | { v: 'firewall' }
+  | { v: 'auth'; challenge: string | null }
+  | { v: 'rpc'; message: Obj; session: string | null }
+  | { v: 'other' }
+
+/** What a metadata address came back as. Only a 200 JSON object is a document; any other answer is "not here". */
+type Doc = { v: 'absent' } | { v: 'doc'; body: Obj } | { v: 'bad' }
+
+function abortable<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new Stop('timed_out'))
+      return
+    }
+    const onAbort = () => reject(new Stop('timed_out'))
+    signal.addEventListener('abort', onAbort, { once: true })
+    p.then(
+      v => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(v)
+      },
+      e => {
+        signal.removeEventListener('abort', onAbort)
+        reject(e)
+      },
+    )
+  })
+}
+
+const cancel = (res: Response) => res.body?.cancel().catch(() => undefined) ?? Promise.resolve()
+
+/** A body read to at most `cap` bytes; past it, or past the deadline, the run stops. */
+async function readText(res: Response, cap: number, signal: AbortSignal): Promise<string> {
+  if (!res.body) return ''
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder('utf-8')
+  let total = 0
+  let text = ''
+  try {
+    for (;;) {
+      const { done, value } = await abortable(reader.read(), signal)
+      if (done) break
+      total += value.byteLength
+      if (total > cap) throw new Stop('answer_too_large')
+      text += decoder.decode(value, { stream: true })
+    }
+    return text + decoder.decode()
+  } finally {
+    await reader.cancel().catch(() => undefined)
+  }
+}
+
+/** A server-sent event stream read event by event, stopped at the message that answers `id` (a stream may stay open). */
+async function readStream(res: Response, id: number, cap: number, signal: AbortSignal): Promise<Obj | null> {
+  if (!res.body) return null
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder('utf-8')
+  let total = 0
+  let buffer = ''
+  try {
+    for (;;) {
+      const { done, value } = await abortable(reader.read(), signal)
+      if (done) return null
+      total += value.byteLength
+      if (total > cap) throw new Stop('answer_too_large')
+      buffer += decoder.decode(value, { stream: true })
+      for (;;) {
+        const end = /\r?\n\r?\n/.exec(buffer)
+        if (!end) break
+        const event = buffer.slice(0, end.index)
+        buffer = buffer.slice(end.index + end[0].length)
+        const data = event.split(/\r?\n/).filter(l => l.startsWith('data:')).map(l => l.slice(5).replace(/^ /, '')).join('\n')
+        const message = parseJson(data)
+        if (isObj(message) && message.id === id && ('result' in message || 'error' in message)) return message
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined)
+  }
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
+/** The 2025-era session id an answer carried, when it is a plain visible token (it goes back in one header only). */
+function sessionOf(res: Response): string | null {
+  const id = res.headers.get('mcp-session-id')
+  return id !== null && /^[\x21-\x7e]{1,256}$/.test(id) ? id : null
+}
+
+/** What a POST's answer is: a redirect, a challenge page, a refusal to sign in, a JSON-RPC message, or something else. */
+async function readProbe(res: Response, id: number, cap: number, signal: AbortSignal): Promise<Verdict> {
+  const status = res.status
+  if (status >= 300 && status < 400) {
+    await cancel(res)
+    return { v: 'redirected' }
+  }
+  const type = (res.headers.get('content-type') ?? '').toLowerCase()
+  if (res.headers.has('cf-mitigated') || type.includes('html')) {
+    await cancel(res)
+    return { v: 'firewall' }
+  }
+  if (status === 401 || status === 403) {
+    await cancel(res)
+    return { v: 'auth', challenge: res.headers.get('www-authenticate') }
+  }
+  if (status === 429) {
+    await cancel(res)
+    throw new Stop('rate_limited')
+  }
+  if (status >= 500) {
+    await cancel(res)
+    throw new Stop('unreachable')
+  }
+  if (type.includes('text/event-stream')) {
+    const message = await readStream(res, id, cap, signal)
+    return message ? { v: 'rpc', message, session: sessionOf(res) } : { v: 'other' }
+  }
+  const text = await readText(res, cap, signal)
+  const message = parseJson(text)
+  if (isObj(message) && message.jsonrpc === '2.0' && ('result' in message || 'error' in message)) return { v: 'rpc', message, session: sessionOf(res) }
+  // A page with no content type that says so: still not a tool.
+  return /^\s*<(?:!doctype html|html)/i.test(text) ? { v: 'firewall' } : { v: 'other' }
+}
+
+async function readDoc(res: Response, cap: number, signal: AbortSignal): Promise<Doc> {
+  if (res.status !== 200) {
+    await cancel(res)
+    return { v: 'absent' }
+  }
+  const type = (res.headers.get('content-type') ?? '').toLowerCase()
+  if (type.includes('html')) {
+    await cancel(res)
+    return { v: 'absent' }
+  }
+  const body = parseJson(await readText(res, cap, signal))
+  return isObj(body) ? { v: 'doc', body } : { v: 'bad' }
+}
+
+/** One run: the sender, the counts and the clocks. */
+class Run {
+  posts = 0
+  gets = 0
+  readonly startedAt = Date.now()
+  readonly send: GuardedSend
+  readonly limits: DetectLimits
+  constructor(send: GuardedSend, limits: DetectLimits) {
+    this.send = send
+    this.limits = limits
+  }
+
+  canGet(): boolean {
+    return this.gets < this.limits.gets
+  }
+
+  /** One hop and its body read, under one deadline. `own`: the address the person pasted (else one a server named). */
+  async request<T>(o: { method: 'GET' | 'POST'; url: string; own: boolean; headers: Record<string, string>; body?: string }, read: (res: Response, signal: AbortSignal) => Promise<T>): Promise<T> {
+    // A budget past its limit is a bug in this module, not a server's doing: it throws, and nothing is sent.
+    if (o.method === 'POST' ? ++this.posts > this.limits.posts : ++this.gets > this.limits.gets) throw new Error('detect: request budget')
+    const left = this.limits.totalMs - (Date.now() - this.startedAt)
+    if (left <= 0) throw new Stop('timed_out')
+    const controller = new AbortController()
+    let timedOut = false
+    const timer = setTimeout(() => {
+      timedOut = true
+      controller.abort()
+    }, Math.min(this.limits.requestMs, left))
+    try {
+      const hop: HopResult = await abortable(
+        this.send({ purpose: o.method === 'POST' ? 'mcp' : 'metadata', url: o.url, cls: 'none', method: o.method, headers: o.headers, ...(o.body !== undefined ? { body: o.body } : {}), signal: controller.signal }),
+        controller.signal,
+      )
+      if (!hop.ok) {
+        if (timedOut) throw new Stop('timed_out')
+        const reason = reasonOfHop(hop.refusal, o.own)
+        if (reason === null) throw new Error('detect: a request with no credential was refused as another class')
+        throw new Stop(reason)
+      }
+      return await read(hop.response, controller.signal)
+    } catch (e) {
+      if (e instanceof Stop) throw e
+      if (e instanceof Error && e.message.startsWith('detect:')) throw e
+      // The network failed, or the deadline hit while reading.
+      throw new Stop(timedOut ? 'timed_out' : 'unreachable')
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  /** A POST of one JSON-RPC request to the pasted address. */
+  post(url: string, headers: Record<string, string>, id: number, method: string, params: Obj): Promise<Verdict> {
+    const body = JSON.stringify({ jsonrpc: '2.0', id, method, params })
+    return this.request({ method: 'POST', url, own: true, headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers }, body }, (res, signal) => readProbe(res, id, this.limits.probeBytes, signal))
+  }
+
+  /** A GET of a metadata address (the hop is a server's to name, so a refusal of it is `metadata_address_refused`). */
+  doc(url: string): Promise<Doc> {
+    return this.request({ method: 'GET', url, own: false, headers: { Accept: 'application/json' } }, (res, signal) => readDoc(res, this.limits.metadataBytes, signal))
+  }
+}
+
+/** The headers a 2026-07-28 request carries (streamable-http "Request Metadata"). */
+const modernHeaders = (method: string): Record<string, string> => ({ 'MCP-Protocol-Version': MODERN_VERSION, 'Mcp-Method': method })
+const modernParams = (): Obj => ({ _meta: { [META.protocolVersion]: MODERN_VERSION, [META.clientInfo]: SDK_CLIENT_INFO, [META.clientCapabilities]: {} } })
+
+const rpcResult = (v: Verdict): Obj | null => (v.v === 'rpc' && isObj(v.message.result) ? v.message.result : null)
+const rpcErrorCode = (v: Verdict): number | null => (v.v === 'rpc' && isObj(v.message.error) && typeof v.message.error.code === 'number' ? v.message.error.code : null)
+
+function destinationsOf(mcp: string, over: Partial<ConnectionDestinations> = {}): ConnectionDestinations {
+  return { mcp, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null, ...over }
+}
+
+const answer = (outcome: DetectOutcome, reason: ConnectReason | null, era: ConnectionEra | null, destinations: ConnectionDestinations): HubResult<DetectResult> => ok({ outcome, reason, era, destinations })
+
+/** A Bearer challenge's `resource_metadata` address, when the header has one (RFC 9728 section 5.1). */
+export function bearerChallenge(header: string | null): { bearer: boolean; resourceMetadata: string | null } {
+  if (header === null || header.length > 4096) return { bearer: false, resourceMetadata: null }
+  const bearer = /(?:^|,)\s*Bearer(?:\s|,|$)/i.test(header)
+  if (!bearer) return { bearer: false, resourceMetadata: null }
+  const m = /resource_metadata\s*=\s*(?:"([^"]*)"|([^\s,]+))/i.exec(header)
+  return { bearer: true, resourceMetadata: m ? (m[1] ?? m[2] ?? null) : null }
+}
+
+/** RFC 8414 and OpenID discovery, in the spec's order, for one issuer. */
+export function issuerDocumentAddresses(issuer: URL): string[] {
+  const path = issuer.pathname.replace(/\/+$/, '')
+  if (path === '') return [`${issuer.origin}/.well-known/oauth-authorization-server`, `${issuer.origin}/.well-known/openid-configuration`]
+  return [`${issuer.origin}/.well-known/oauth-authorization-server${path}`, `${issuer.origin}/.well-known/openid-configuration${path}`, `${issuer.origin}${path}/.well-known/openid-configuration`]
+}
+
+/** An address a server named, as a destination: public (static check) and exact (no query, fragment or user part). */
+function namedAddress(raw: unknown, required: boolean): string | null {
+  if (raw === undefined || raw === null) {
+    if (required) throw new Stop('metadata_unreadable')
+    return null
+  }
+  if (typeof raw !== 'string') throw new Stop('metadata_unreadable')
+  if (staticRefusal(raw) !== null) throw new Stop('metadata_address_refused')
+  if (!HTTPS_ADDRESS.test(raw)) throw new Stop('metadata_unreadable')
+  return raw
+}
+
+/**
+ * The anonymous request was refused: key, or a sign-in the metadata describes. At most 4 metadata GETs in all. A document
+ * of another issuer or another resource is never accepted, and nothing here follows a redirect.
+ */
+async function signInKind(run: Run, target: URL, challenge: string | null, era: ConnectionEra | null): Promise<HubResult<DetectResult>> {
+  const key = () => answer('key', null, era, destinationsOf(target.href))
+  const { bearer, resourceMetadata } = bearerChallenge(challenge)
+  if (!bearer) return key()
+
+  // The resource's metadata: the address the challenge names, else the two well-known addresses (RFC 9728 section 3).
+  const resourceAddresses = resourceMetadata !== null
+    ? [resourceMetadata]
+    : [`${target.origin}/.well-known/oauth-protected-resource${target.pathname === '/' ? '' : target.pathname}`, ...(target.pathname === '/' ? [] : [`${target.origin}/.well-known/oauth-protected-resource`])]
+  let resource: Obj | null = null
+  let resourceAddress: string | null = null
+  for (const raw of resourceAddresses) {
+    if (!run.canGet()) break
+    const address = namedAddress(raw, true)!
+    const d = await run.doc(address)
+    if (d.v === 'bad') throw new Stop('metadata_unreadable')
+    if (d.v === 'doc') {
+      resource = d.body
+      resourceAddress = address
+      break
+    }
+  }
+  if (resource === null || resourceAddress === null) return key()
+
+  if (typeof resource.resource !== 'string' || hrefOrNull(resource.resource) !== target.href) throw new Stop('metadata_mismatch')
+  const servers = resource.authorization_servers
+  if (!Array.isArray(servers) || typeof servers[0] !== 'string') throw new Stop('metadata_unreadable')
+  const issuerRaw = namedAddress(servers[0], true)!
+  const issuer = new URL(issuerRaw)
+
+  // The login server's metadata, in the spec's order.
+  let doc: Obj | null = null
+  let docAddress: string | null = null
+  for (const address of issuerDocumentAddresses(issuer)) {
+    if (!run.canGet()) break
+    const checked = namedAddress(address, true)!
+    const d = await run.doc(checked)
+    if (d.v === 'bad') throw new Stop('metadata_unreadable')
+    if (d.v === 'doc') {
+      // Another issuer's document is never taken, whatever address served it (RFC 8414 section 3.3: a plain comparison).
+      if (d.body.issuer !== issuerRaw) throw new Stop('metadata_mismatch')
+      doc = d.body
+      docAddress = checked
+      break
+    }
+  }
+  if (doc === null || docAddress === null) return key()
+
+  const authorize = namedAddress(doc.authorization_endpoint, true)
+  const token = namedAddress(doc.token_endpoint, true)
+  const registration = namedAddress(doc.registration_endpoint, false)
+  const revoke = namedAddress(doc.revocation_endpoint, false)
+  const takesOurPage = doc.client_id_metadata_document_supported === true
+  return answer(takesOurPage || registration !== null ? 'signin' : 'signin_needs_app', null, era, destinationsOf(target.href, { metadata: [resourceAddress, docAddress], issuer: issuerRaw, authorize, token, registration, revoke }))
+}
+
+function hrefOrNull(raw: string): string | null {
+  try {
+    return new URL(raw).href
+  } catch {
+    return null
+  }
+}
+
+/** What a refusal verdict stands for, when it's one that ends detect with no sign-in question; null otherwise. */
+function blocked(v: Verdict, mcp: string, era: ConnectionEra | null): HubResult<DetectResult> | null {
+  if (v.v === 'redirected') return answer('blocked', 'redirected', era, destinationsOf(mcp))
+  if (v.v === 'firewall') return answer('blocked', 'firewall_page', era, destinationsOf(mcp))
+  return null
+}
+
+export type DetectOptions = { manifests?: readonly McpManifest[]; limits?: DetectLimits }
+
+/** Route 160's hub half: the address as asked with no credential. */
+export async function detectConnection(ctx: MethodHookContext, req: { url: string }, opts: DetectOptions = {}): Promise<HubResult<DetectResult>> {
+  const run = new Run(ctx.deps.send, opts.limits ?? DETECT_LIMITS)
+  try {
+    return await detect(run, req.url, opts.manifests ?? MANIFESTS)
+  } catch (e) {
+    if (e instanceof Stop) return refuse(e.reason)
+    return err('internal')
+  }
+}
+
+async function detect(run: Run, url: string, manifests: readonly McpManifest[]): Promise<HubResult<DetectResult>> {
+  let target: URL
+  try {
+    target = new URL(url)
+  } catch {
+    return refuse('address_not_https')
+  }
+  // Settings hold on every step: a known server with its own code mode is asked for plain tools on each probe.
+  const manifest = manifestFor(target.href, manifests)
+  const probe = endpointWithSettings(target.href, manifest?.settings)
+  if (probe === null) return refuse('settings_invalid')
+  const mcp = target.href
+
+  // 1. The 2026-07-28 probe.
+  const discover = await run.post(probe, modernHeaders('server/discover'), 1, 'server/discover', modernParams())
+  const early = blocked(discover, mcp, null)
+  if (early) return early
+  if (discover.v === 'auth') return signInKind(run, target, discover.challenge, null)
+
+  let era: ConnectionEra
+  let list: Verdict
+  if (rpcResult(discover) !== null) {
+    era = 'modern'
+    list = await run.post(probe, modernHeaders('tools/list'), 2, 'tools/list', modernParams())
+  } else {
+    // 2. Not modern (or not MCP): the 2025 handshake, then a list on its session.
+    const init = await run.post(probe, {}, 2, 'initialize', { protocolVersion: LEGACY_VERSION, capabilities: {}, clientInfo: SDK_CLIENT_INFO })
+    const stopped = blocked(init, mcp, null)
+    if (stopped) return stopped
+    if (init.v === 'auth') return signInKind(run, target, init.challenge, null)
+    const started = rpcResult(init)
+    if (started === null) {
+      // Neither handshake got an MCP answer. A server that named a version we don't speak is that; any other is not MCP.
+      if (rpcErrorCode(discover) === -32022) return refuse('version_unsupported')
+      return answer('not_mcp', 'not_mcp', null, destinationsOf(mcp))
+    }
+    era = 'legacy'
+    const session = init.v === 'rpc' ? init.session : null
+    const version = typeof started.protocolVersion === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(started.protocolVersion) ? started.protocolVersion : LEGACY_VERSION
+    list = await run.post(probe, { 'MCP-Protocol-Version': version, ...(session !== null ? { 'Mcp-Session-Id': session } : {}) }, 3, 'tools/list', {})
+  }
+
+  // 3. The list, with no credential.
+  const stopped = blocked(list, mcp, era)
+  if (stopped) return stopped
+  if (list.v === 'auth') return signInKind(run, target, list.challenge, era)
+  const result = rpcResult(list)
+  if (result !== null && Array.isArray(result.tools)) return answer('open', null, era, destinationsOf(mcp))
+  return refuse('list_unreadable')
+}

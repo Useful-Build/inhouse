@@ -15,7 +15,6 @@ import type { Principal } from '../../auth/principal.ts'
 import { openStores } from '../../db/stores.ts'
 import { ctx, lastLineId, linesSince, person, personPrincipal, reqId } from '../../db/test-support.ts'
 import { ConnectionDetailSchema } from '../../../shared/contract/connections.ts'
-import { checkConnection, detectConnection } from './detect.ts'
 import { setConnectionTrusted } from './trusted.ts'
 import { startConnectionSignIn } from './signin.ts'
 import { setConnectionCredential } from './credential.ts'
@@ -359,7 +358,7 @@ describe('the routes (failure 3)', () => {
 describe('every route a later package fills answers not_built (failure 4)', () => {
   it('503 `not_built`, nothing read from the hub', async () => {
     const f = fakeHub()
-    const handlers = { detectConnection, checkConnection, setConnectionTrusted, startConnectionSignIn, setConnectionCredential, listConnectionTools, confirmConnectionTools }
+    const handlers = { setConnectionTrusted, startConnectionSignIn, setConnectionCredential, listConnectionTools, confirmConnectionTools }
     for (const [name, handler] of Object.entries(handlers)) {
       for (const p of [inhouse, admin]) {
         const r = await handler(call(f.hub, p, { method: 'POST', path: '', params: { id: 'mcp:any' }, body: { key: 'sk_test_x' } }) as never)
