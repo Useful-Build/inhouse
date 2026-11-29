@@ -2,7 +2,7 @@
 // a manifest for one endpoint applied to another path, port or scheme on its origin; an entry that isn't an exact href.
 import { describe, expect, it } from 'vitest'
 import { HTTPS_ADDRESS } from '../../../index/schemas'
-import { FIXTURE_MANIFESTS } from '../../../testing/manifests'
+import { FIXTURE_MANIFESTS } from './fixtures'
 import { loadManifests, manifestFor, MANIFESTS } from './index'
 import type { McpManifest } from './types'
 

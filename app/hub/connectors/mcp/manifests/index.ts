@@ -7,13 +7,12 @@ import type { McpManifest } from './types'
 export const MANIFESTS: readonly McpManifest[] = []
 
 /**
- * The manifests this build knows. The hub's TEST bundle adds the fixtures' (hub/testing/manifests.ts: a server with its
- * own code mode on an invented host); the deployable bundle drops that branch, so no host is named here (the ledger's
- * "fixture hosts exist in test bundles only").
+ * The manifests this build knows. The hub's TEST bundle adds the fixtures' (./fixtures.ts: a server with its own code
+ * mode on an invented domain); the deployable bundle drops that branch and names no domain here.
  */
 export async function loadManifests(): Promise<readonly McpManifest[]> {
   if (__INHOUSE_HUB_TEST__) {
-    const { FIXTURE_MANIFESTS } = await import('../../../testing/manifests')
+    const { FIXTURE_MANIFESTS } = await import('./fixtures')
     return [...MANIFESTS, ...FIXTURE_MANIFESTS]
   }
   return MANIFESTS
