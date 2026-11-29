@@ -3,8 +3,8 @@
 // `PUT /api/ceiling/:operation`: the Inhouse team alone sets one operation's whole row at the `rev` it read (`ifRev`),
 // through the store (api/ceiling-store.ts), which holds the change's one batch with its audit line.
 //
-// Writes stay off (N2): a PUT is refused `writes_off` unless editing is on in this build (`CEILING_EDIT_ON`, in the
-// store, which checks it again inside `set`, #520). The eval door sets rows its own way.
+// A PUT is refused `writes_off` unless editing is on in this build (`CEILING_EDIT_ON`, true since M3-J, so that refusal
+// is the kill switch; the store checks it again inside `set`, #520). The eval door sets rows its own way.
 import { CeilingListSchema, UpdateCeilingInputSchema } from '../../shared/contract/ceiling.ts'
 import type { CeilingList } from '../../shared/contract/ceiling.ts'
 import { readBody, storesOf, writer } from '../db/handler-kit.ts'

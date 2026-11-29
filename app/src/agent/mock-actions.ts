@@ -11,7 +11,7 @@
 // notice), and no approval while paused. Demo catch-up PR 3 adds: the agent's questions (Approvals' "Questions for you", an
 // answer closes one and the agent's next line joins its chat), the follow-up the agent adds to a chat once a card it asked
 // is settled (the late answer), a batch that partly went out (its failed items in the full list), a draft order and a
-// stock reduction that went out, the Inhouse ceiling's seven rows (read-only: editing is off, as in a deployable build),
+// stock reduction that went out, the Inhouse ceiling's seven rows (the admin's read-only view, as the product serves it: the Inhouse team changes them),
 // the alerts channel's standing permission (an admin's mark gives it), and the "View as" switch: a Member sees only their
 // own cards, and an admins card of theirs waits for an admin until they withdraw it. Kept across a reload (`inhouse.demo.actions.v1`, `snapshot`
 // and `restore`) and cleared by Reset demo.
@@ -19,7 +19,7 @@ import actionsRaw from '@sample/actions.json'
 import type { ActionCard, ActionChoice, ActionFilter, ActionItem, ActionItemsPage, ActionResolution, BatchCovers, CeilingList, CeilingRow, MessagePart, Permission, Question, StoredMessage } from './types'
 import { AgentError } from './types'
 import { FORBIDDEN, NOT_FOUND, REASON, TOTALS_CHANGED } from '../../shared/contract/error-codes'
-import { WRITES_OFF } from '../../shared/contract/ceiling-codes'
+import { ADMIN_READ_ONLY } from '../../shared/contract/ceiling-codes'
 import { NEEDS_CHECK } from '../../shared/contract/action-states'
 import { demoAt } from './demo-clock'
 import { instantOf as instant } from '../lib/format'
@@ -87,8 +87,8 @@ export const FIRST_LINES = 10
 const scoped = (session: string, id: string): string => `${id.slice(0, 2)}${session.padEnd(12, '0').slice(0, 12)}${id.slice(-9).padStart(10, '0')}`
 /** How long after a card settles (or a question is answered) the agent picks its chat up again. */
 const RESUME_AFTER_MS = 3_000
-/** The server's words for a refused ceiling change (the outbox words for a switched-off build, server/outbox/words.ts). */
-const WRITES_OFF_TEXT = 'Changing what the agent can do is switched off in this build, so nothing changed.'
+/** The client's words for any 403 whose body has no message of its own (src/agent/http/schemas.ts), as an admin's refused ceiling change reads. */
+const FORBIDDEN_TEXT = "You can't do that."
 /** The demo's hold, as the product's (N11). */
 export const DEMO_HOLD_MS = 10_000
 const NONE: ActionCard['can'] = { allowOnce: false, alwaysAllow: false, approve: false, deny: false, undo: false, resolve: false, withdraw: false }
@@ -616,19 +616,20 @@ export class MockActions {
   // ---------- the Inhouse ceiling (Settings > What the agent can do) ----------
 
   /**
-   * Every operation's row, as the page reads them: the Inhouse team's values, read-only, since editing is off in a deployable
-   * build (`CEILING_EDIT_ON` is false, N2). Only admins and the Inhouse team read it (route 150): a member is refused.
+   * Every operation's row, as an admin reads them (the demo is the admin's view): the Inhouse team's values, read-only for
+   * an admin, with editing on in the build (`CEILING_EDIT_ON`, true since M3-J: `writesOff` false, `can.edit` the Inhouse
+   * team's alone). Only admins and the Inhouse team read it (route 150): a member is refused.
    */
   ceiling(): CeilingList {
     if (this.h.role() === 'member') throw new AgentError(FORBIDDEN, 'Only admins and the Inhouse team can see this.')
     const at = demoAt(raw.ceilingSetAt)
     return {
       items: raw.ceiling.map((r): CeilingRow => ({ ...r, rev: 1, updatedAt: at, updatedBy: 'Inhouse team' })),
-      can: { edit: false }, writesOff: true,
+      can: { edit: false }, writesOff: false,
     }
   }
-  /** A change is refused as a deployable build's server refuses it: no one's, while editing is off. */
+  /** An admin's change is refused as the server refuses it (route 151 is the Inhouse team's alone): a 403 whose reason is the access matrix's "admin is read-only" (`ADMIN_READ_ONLY`). A member never gets this far: the read is refused. */
   setCeiling(): never {
-    throw new AgentError(FORBIDDEN, WRITES_OFF_TEXT, { reason: WRITES_OFF })
+    throw new AgentError(FORBIDDEN, FORBIDDEN_TEXT, { reason: ADMIN_READ_ONLY })
   }
 }
