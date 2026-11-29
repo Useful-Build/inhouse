@@ -27,7 +27,7 @@ import type { GuardedSend } from './send'
 import type { CallResult, ConnectionCallRequest, Fence } from './call'
 import type { CredentialClass, ResolvePublic } from './destinations'
 import type { Random } from '../oauth/protocol'
-import { revokeSignIn, signInCredential, SIGNIN_START, startSignIn, type ReturnConfig } from '../oauth/flow'
+import { revokeSignIn, signInCredential, SIGNIN_START, startSignIn, type RenewalTracker, type ReturnConfig } from '../oauth/flow'
 import type { ConnectionGatewayDeps } from './gateway'
 import { checkConnection, checkGateOp, checkListOp } from './check'
 import { detectConnection } from './detect'
@@ -46,6 +46,8 @@ export type CredentialForContext = {
   send: GuardedSend
   /** One synchronous re-read, change and put (null from the change: nothing written). A renewal's save (M4-O1a). */
   update(change: (r: ConnectionRecord) => ConnectionRecord | null): ConnectionRecord | null
+  /** Per-SignInCore single-flight and backoff state for OAuth renewals (M4-O2, #798). */
+  renewal?: RenewalTracker
 }
 export type BeforeCallContext = { record: ConnectionRecord; request: ConnectionCallRequest; fence: Fence; nowMs: number }
 export type AfterCallContext = {
