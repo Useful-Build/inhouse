@@ -331,6 +331,43 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
     },
 
     /**
+     * Route 164 (M4-L, N49): the hub flipped (or confirmed) trust. One batch: update the copy's `trusted` and
+     * `policy_rev` if the row is present and not removed, and write the `connection.trusted` audit line when `audit`
+     * is true (the revision moved). Never reads `trusted` from D1 to decide anything.
+     */
+    async trusted(accountId: string, res: { trusted: boolean; policyRev: number; audit: boolean }, at: At): Promise<void> {
+      const args: AuditArgs = { action: 'connection.trusted', accountId, trusted: res.trusted, policyRev: res.policyRev }
+      const existing = res.audit ? await this.get(accountId) : null
+      if (res.audit && (existing === null || existing.removed === 'removed')) {
+        await runBatch(db, [line(args, accountId, at, null)])
+        return
+      }
+      const stamp = writeStamp(at.requestId)
+      const update = stmt(
+        `UPDATE tool_connections
+         SET trusted = CASE
+               WHEN policy_rev < ? THEN ?
+               WHEN policy_rev = ? AND synced_at_ms <= ? THEN ?
+               ELSE trusted
+             END,
+             policy_rev = CASE WHEN policy_rev <= ? THEN ? ELSE policy_rev END,
+             synced_at_ms = CASE
+               WHEN policy_rev < ? THEN ?
+               WHEN policy_rev = ? THEN max(synced_at_ms, ?)
+               ELSE synced_at_ms
+             END,
+             removed = NULL, removed_at_ms = NULL,
+             req_id = ?, rev = rev + 1
+         WHERE account_id = ? AND ${NOT_REMOVED}`,
+        res.policyRev, bit(res.trusted), res.policyRev, at.nowMs, bit(res.trusted),
+        res.policyRev, res.policyRev,
+        res.policyRev, at.nowMs, res.policyRev, at.nowMs,
+        stamp, accountId,
+      )
+      await runBatch(db, res.audit ? [update, line(args, accountId, at, stamp)] : [update])
+    },
+
+    /**
      * Route 171: the hub removed it. One batch: the `removed` tombstone and the `connection.removed` line, guarded on it;
      * with no row (the hub prepared it and the copy never got it), the line alone.
      */

@@ -15,9 +15,8 @@ const gateway = exports as unknown as Record<'ConnectGateway', Record<string, (s
 
 /** Each hooked method, with a well-formed request. The list is typed so a method missing here fails the typecheck. */
 const actor = { kind: 'inhouse', memberId: 'mem_test_0001' }
-const METHODS: Record<Extract<keyof ConnectGateway, 'setTrusted' | 'startConnectionSignIn' | 'setConnectionCredential'
+const METHODS: Record<Extract<keyof ConnectGateway, 'startConnectionSignIn' | 'setConnectionCredential'
   | 'listConnectionTools' | 'confirmConnectionTools' | 'listWriteTools'>, unknown> = {
-  setTrusted: { actor, accountId: 'mcp:helpdesk', trusted: true, ifRev: 1 },
   startConnectionSignIn: { actor, accountId: 'mcp:helpdesk' },
   setConnectionCredential: { actor, accountId: 'mcp:helpdesk', credential: { kind: 'key', key: 'sk_test_canary' } },
   listConnectionTools: { actor, accountId: 'mcp:helpdesk' },
