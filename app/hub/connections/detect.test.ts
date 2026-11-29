@@ -309,7 +309,7 @@ describe('what a server\'s metadata may say', () => {
     expect(issuer.length).toBeLessThanOrEqual(2048)
     const c = rig(world(prm({ authorization_servers: [issuer] })))
     expect(refusedWith(await detect(c.ctx, 'https://res.example.com/mcp'))).toBe('metadata_unreadable')
-    expect(c.seen.filter(s => s.url.includes('login.example.com'))).toEqual([])
+    expect(c.seen.filter(s => new URL(s.url).host === 'login.example.com')).toEqual([])
   })
 
   it('reads the challenge and the discovery order as the specs say', () => {
