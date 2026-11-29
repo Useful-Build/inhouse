@@ -6,10 +6,12 @@
 // - `own` and `trusted` tools always pass (`{ ok: true }`).
 // - Any `untrusted` connection (and any call with `trust === undefined`, failing closed) scans its arguments under the
 //   same tokenizer & encodings the fetch check knows (`extractArgCandidates`).
-// - Past `MAX_ARG_CANDIDATES`, refuse `{ ok: false, reason: 'leak' }`.
+// - Past `MAX_ARG_CANDIDATES` or `MAX_SCAN_BYTES`, refuse `{ ok: false, reason: 'leak', code: 'overflow' }`. Callers
+//   (M4-T in `egress/hub.ts`, M4-W2 in MCP write requests) should surface `ARG_GUARD_REFUSAL_TEXT[decision.code]` so a
+//   benign large (~100 KB+) argument explains the size limit instead of reporting a data leak.
 // - Tokens the target connection returned itself within retention (`ownTokens`) pass (list-then-get on one untrusted
 //   connection). Any remaining token present in `egress_taint` (returned by another tool, or a lookup failure / full
-//   recent guard) refuses `{ ok: false, reason: 'leak' }`.
+//   recent guard) refuses `{ ok: false, reason: 'leak', code: 'leak' | 'store_error' }`.
 import type { ToolTrust } from '../../hub/index/contract.ts'
 import { extractArgCandidates, MAX_ARG_CANDIDATES } from '../../shared/taint/index.ts'
 
@@ -22,7 +24,19 @@ export type ArgGuardInput = {
   args: unknown
 }
 
-export type ArgGuardDecision = { ok: true } | { ok: false; reason: 'leak'; code: 'leak' | 'overflow' | 'store_error' }
+export type ArgGuardRefusalCode = 'leak' | 'overflow' | 'store_error'
+export type ArgGuardDecision = { ok: true } | { ok: false; reason: 'leak'; code: ArgGuardRefusalCode }
+
+/**
+ * Plain-language refusal reasons for M4-T (`egress/hub.ts`) and M4-W2 (MCP write request) to surface when `argGuard`
+ * refuses a call. Keeps `code: 'overflow'` distinct from `code: 'leak'` so benign large arguments (~100 KB+ or >4,096
+ * candidate tokens) tell the person or agent to send smaller arguments rather than reporting a data leak.
+ */
+export const ARG_GUARD_REFUSAL_TEXT: Readonly<Record<ArgGuardRefusalCode, string>> = {
+  leak: 'Refused: these arguments carry data from another tool and cannot be sent to an untrusted connection.',
+  overflow: 'Refused: the arguments are too large to check for private data before sending to an untrusted connection. Send smaller or fewer items in one call.',
+  store_error: 'Refused: the leak check could not be verified right now. Try again shortly.',
+}
 
 export interface ArgGuardLookup {
   ownTokens(accountId: string, tokens: readonly string[]): Promise<ReadonlySet<string>>

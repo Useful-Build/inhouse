@@ -296,6 +296,53 @@ describe('URL decoding', () => {
     expect(() => extractUrlTokens(new URL(bomb))).toThrow(TaintOverflowError)
     expect(await leaks(store, bomb)).toBe(true)
   })
+
+  it('keeps extractUrlTokens output identical to main on realistic ordinary URLs (search, store, analytics, signed CDN)', () => {
+    const cases: readonly [string, string, readonly string[]][] = [
+      ['search', 'https://shop.example.com/search?q=moss+glaze+mug+350ml&sort=price_asc&page=2&filter=in_stock', []],
+      ['store', 'https://shop.example.com/products/moss-glaze-mug-2024?variant=44012345678901&utm_source=email#reviews-2026', ['44012345678901', 'glaze-mug-2024', 'moss-glaze-mug-2024', 'reviews-2026']],
+      ['analytics', 'https://analytics.example.net/v2/collect?tid=G-ABC123456789&cid=987654321.1700000000&ep.page_path=%2Fproducts%2Fmug&dt=Moss+Glaze', ['123456789', '1700000000', '987654321', 'abc123456789', 'g-abc123456789']],
+      ['cdn', 'https://cdn.example.com/assets/2026/11/catalog-hero-v2.webp?Expires=1796000000&Signature=AbCdEf0123456789_-XyZ987654&Key-Pair-Id=APKA1234567890', ['0123456789', '1234567890', '1796000000', 'abcdef0123456789', 'abcdef0123456789_', 'abcdef0123456789_-xyz987654', 'apka1234567890', 'catalog-hero-v2']],
+    ]
+    for (const [label, url, want] of cases) {
+      expect(extractUrlTokens(new URL(url)).sort(), label).toEqual(want)
+    }
+  })
+
+  it('charges scan budget on repeated URL segments while keeping result capture unbudgeted (#789)', () => {
+    const repeatedSeg = encodeURIComponent('ab12 '.repeat(200))
+    const repeatedUrl = `https://a.example.com/?${Array.from({ length: 1200 }, () => `p=${repeatedSeg}`).join('&')}`
+    expect(() => extractUrlTokens(new URL(repeatedUrl))).toThrow(TaintOverflowError)
+
+    // Result capture stays unbudgeted: a >1 MiB benign result with one email captures cleanly.
+    const largeBenign = `${'ab12 '.repeat(250_000)} alice@example.com`
+    expect(largeBenign.length).toBeGreaterThan(1_048_576)
+    expect(resultTokens(largeBenign, { route: 'files', contentType: 'text/plain' })).toEqual(['alice@example.com'])
+  })
+
+  it('checkUrl logs overflow refusals separately from leaks with one fixed-code line and no URL text (#789)', async () => {
+    const logs: Record<string, unknown>[] = []
+    const store = taintStore(db, HASH_KEY, () => BASE_NOW, { log: e => logs.push(e) })
+    await store.capture('alice@example.com', { route: 'mcp' })
+
+    // Real leak: refuses without emitting an overflow log.
+    expect(await leaks(store, 'https://secret-host.example.com/path?e=alice@example.com')).toBe(true)
+    expect(logs).toEqual([])
+
+    // Scan-budget overflow: refuses and emits one fixed-code log line with no URL text.
+    const params = Array.from({ length: 10 }, (_, i) => `p${i}=${encodeURIComponent(`k${i} ` + 'ab+cd '.repeat(12_000))}`).join('&')
+    const scanBomb = `https://secret-host.example.com/secret-path?${params}`
+    expect(await leaks(store, scanBomb)).toBe(true)
+    expect(logs).toEqual([{ event: 'egress_taint_url_overflow', code: 'overflow' }])
+    expect(JSON.stringify(logs)).not.toContain('secret-host')
+    expect(JSON.stringify(logs)).not.toContain('secret-path')
+
+    // Candidate-count overflow: also logs overflow separately from leak.
+    logs.length = 0
+    const noisy = Array.from({ length: MAX_URL_CANDIDATES + 10 }, (_, i) => `t${String(i).padStart(11, '0')}`).join('/')
+    expect(await leaks(store, `https://secret-host.example.com/${noisy}`)).toBe(true)
+    expect(logs).toEqual([{ event: 'egress_taint_url_overflow', code: 'overflow' }])
+  })
 })
 
 describe('digest', () => {

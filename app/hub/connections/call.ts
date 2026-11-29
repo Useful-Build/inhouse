@@ -21,7 +21,7 @@ import type { McpToolResult } from '../registry/registry'
 import { McpFetchRefused, type McpCredential, type Upstream } from '../oauth/http'
 import { sdkCallTool, sdkListTools, type Era, type EraCache, type McpCallOk, type McpFail, type McpFailure, type SdkDeps } from '../connectors/mcp/sdk'
 import { destinationRefusal, type CredentialClass, type ResolvePublic } from './destinations'
-import { sendHop, type HopRefusal } from './send'
+import { guardedSender, sendHop, type HopRefusal } from './send'
 import { endpointWithSettings } from './settings'
 import type { ConnectionRecord } from './record'
 import type { ConnectionHooks } from './hooks'
@@ -54,6 +54,11 @@ export type CallHost = {
   read(): ConnectionRecord | null
   /** Re-reads under the fence and writes the change in one synchronous step; null when the fence broke (nothing written). */
   commit(fence: Fence, change: (r: ConnectionRecord) => ConnectionRecord): ConnectionRecord | null
+  /**
+   * One synchronous re-read, change and put with the change's own rule (a sign-in's renewal, M4-O1a: the same login
+   * still stored, whatever else moved); null from the change writes nothing. Absent: no renewal can be saved.
+   */
+  update?(change: (r: ConnectionRecord) => ConnectionRecord | null): ConnectionRecord | null
   now(): number
   upstream(): Promise<Upstream>
   resolvePublic: ResolvePublic
@@ -164,7 +169,16 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
   let credential: McpCredential | null = null
   let cls: CredentialClass = 'none'
   if (r0.binding.path !== 'none') {
-    const c = await host.hooks.credentialFor({ record: r0, request: req, keyring: host.keyring, nowMs: host.now() })
+    const c = await host.hooks.credentialFor({
+      record: r0,
+      request: req,
+      keyring: host.keyring,
+      nowMs: host.now(),
+      read: host.read,
+      // The record's destinations at each send: a renewal reaches only the binding's `token` address (destinations.ts).
+      send: guardedSender({ destinations: () => host.read()?.binding.destinations ?? null, upstream: host.upstream, resolvePublic: host.resolvePublic, bound: true }),
+      update: host.update ?? (() => null),
+    })
     const moved = recheck()
     if (moved) return refused(moved)
     if (!c.ok) return { ok: false, error: c.error, sent: 'no' }

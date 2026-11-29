@@ -200,8 +200,8 @@ describe('test 13: listAccounts and the gateway rules', () => {
     const d = connectDeps(world())
     const results = [
       await G.startConnect(d, RUN, { accountId: SLACK, memberId: MEMBER }),
-      await G.completeConnect(d, RUN, { state: 'x.y', code: 'c', memberId: MEMBER }),
-      await G.failConnect(d, RUN, { state: 'x.y', memberId: MEMBER, error: 'access_denied' }),
+      await G.completeConnect(d, RUN, { state: 'x.y', code: 'c', memberId: MEMBER , actorKind: 'inhouse', iss: null }),
+      await G.failConnect(d, RUN, { state: 'x.y', memberId: MEMBER, error: 'access_denied', actorKind: 'inhouse', iss: null }),
       await G.disconnect(d, RUN, SLACK),
       await G.setPaused(d, RUN, SLACK, true),
       await G.listAccounts(d, RUN),
@@ -220,8 +220,8 @@ describe('test 13: listAccounts and the gateway rules', () => {
 
   it('an unreadable state prefix is state_invalid on completeConnect and accountId null on failConnect', async () => {
     const d = connectDeps(world())
-    expect(codeOf(await G.completeConnect(d, SERVER, { state: 'not-a-state', code: 'c', memberId: MEMBER }))).toBe('state_invalid')
-    expect(await G.failConnect(d, SERVER, { state: 'not-a-state', memberId: MEMBER, error: 'access_denied' })).toEqual({ ok: true, value: { accountId: null } })
+    expect(codeOf(await G.completeConnect(d, SERVER, { state: 'not-a-state', code: 'c', memberId: MEMBER , actorKind: 'inhouse', iss: null }))).toBe('state_invalid')
+    expect(await G.failConnect(d, SERVER, { state: 'not-a-state', memberId: MEMBER, error: 'access_denied', actorKind: 'inhouse', iss: null })).toEqual({ ok: true, value: { accountId: null } })
   })
 })
 

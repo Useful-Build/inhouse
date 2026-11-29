@@ -52,11 +52,23 @@ export async function sendHop(hop: Hop, request: Request): Promise<HopResult> {
 }
 
 /** A sender for one request at a time (hooks.ts contexts): the same hop, built from plain parts. */
-export type GuardedSend = (req: { purpose: DestinationPurpose; url: string; cls: CredentialClass; method: 'GET' | 'POST'; headers?: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<HopResult>
+export type GuardedSend = (req: {
+  purpose: DestinationPurpose
+  url: string
+  cls: CredentialClass
+  method: 'GET' | 'POST'
+  headers?: Record<string, string>
+  body?: string
+  signal?: AbortSignal
+  /** The caller's own synchronous check, run right before the send (a sign-in's fence, M4-O1a): false stops the hop. */
+  lastCheck?: () => boolean
+}) => Promise<HopResult>
 
 /**
  * `bound`: the sender serves a connection (an operation, a revocation), so no binding (the record gone, or a built
  * connector's) refuses every request; unbound (detect) means only a credential-free request to a public address.
+ * A bound sender reads `destinations()` again right before the send (#735), with no await between that read and the
+ * send, as connectionCall's last check does: a remove or a rebind that landed during the DNS await stops the hop.
  */
 export function guardedSender(o: { destinations: () => ConnectionDestinations | null; upstream: () => Promise<Upstream>; resolvePublic: ResolvePublic; bound: boolean }): GuardedSend {
   return async req => {
@@ -68,6 +80,12 @@ export function guardedSender(o: { destinations: () => ConnectionDestinations | 
     } catch {
       return { ok: false, refusal: 'not_https' }
     }
-    return sendHop({ destinations, purpose: req.purpose, cls: req.cls, resolvePublic: o.resolvePublic, base: await o.upstream() }, request)
+    const lastCheck = o.bound
+      ? () => {
+        const now = o.destinations()
+        return now !== null && destinationRefusal(now, req.purpose, request.url, req.cls) === null && (req.lastCheck?.() ?? true)
+      }
+      : req.lastCheck
+    return sendHop({ destinations, purpose: req.purpose, cls: req.cls, resolvePublic: o.resolvePublic, base: await o.upstream(), ...(lastCheck ? { lastCheck } : {}) }, request)
   }
 }

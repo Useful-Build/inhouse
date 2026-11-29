@@ -295,7 +295,11 @@ describe('each check of the call is pinned (#732)', () => {
 
   it('the destination check at the start: a stored private endpoint is refused by name, before any hop, even with a resolver that says public', async () => {
     await prepare()
-    put({ ...record(), binding: { ...record().binding, destinations: { ...record().binding.destinations!, mcp: 'https://10.0.0.7/mcp' } } })
+    // Since #734 no write can store this binding (checkRecord runs bindingRefusal), so it's put raw: a record from before
+    // that check, or a store edited behind the core's back, is still refused by the call itself.
+    const priv: ConnectionRecord = { ...record(), binding: { ...record().binding, destinations: { ...record().binding.destinations!, mcp: 'https://10.0.0.7/mcp' } } }
+    expect(checkRecord(priv)).toEqual({ ok: false, reason: 'binding refused' })
+    w.store(ID).put('record', priv)
     w.resolvePublic = async () => true
     const sent: string[] = []
     w.upstream = async req => (sent.push(req.url), new Response('{}'))

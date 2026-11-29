@@ -121,7 +121,7 @@ describe('WriteGateway through Worker exports (workerd)', () => {
     const started = await gw.ConnectGateway.startConnect(serverScope, { accountId: 'slack:workspace', memberId: 'mem_test_0001' })
     if (!started.ok) throw new Error(started.error.code)
     const { code, state } = await mintTestCode(started.value.authorizeUrl)
-    const done = await gw.ConnectGateway.completeConnect(serverScope, { state, code, memberId: 'mem_test_0001' })
+    const done = await gw.ConnectGateway.completeConnect(serverScope, { state, code, memberId: 'mem_test_0001', actorKind: 'inhouse', iss: null })
     expect(done.ok).toBe(true)
 
     const statusRes = (await env.SIGNIN.get(env.SIGNIN.idFromName('slack:workspace')).status('slack:workspace')) as HubResult<AccountStatus>

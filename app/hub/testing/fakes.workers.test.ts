@@ -135,7 +135,7 @@ describe('state: tokens and the Shopify log (failure 2)', () => {
     const started = await gw.ConnectGateway.startConnect(server, { accountId: NOTES_ACCOUNT, memberId: 'mem_test_0001' })
     if (!started.ok) throw new Error(started.error.code)
     const { code, state } = await mintTestCode(started.value.authorizeUrl)
-    await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001' })
+    await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', actorKind: 'inhouse', iss: null })
     const s1 = await value<{ notes: { issuedTokens: string[]; liveTokens: string[] } }>({ op: 'state' })
     const token = s1.notes.issuedTokens.at(-1)!
     expect(token).toMatch(/^notes-at-/)
@@ -224,7 +224,7 @@ describe('alarm (failure 6)', () => {
     const started = await gw.ConnectGateway.startConnect(server, { accountId: NOTES_ACCOUNT, memberId: 'mem_test_0001' })
     if (!started.ok) throw new Error(started.error.code)
     const { code, state } = await mintTestCode(started.value.authorizeUrl)
-    expect(await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001' })).toEqual({ ok: true, value: { accountId: NOTES_ACCOUNT } })
+    expect(await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', actorKind: 'inhouse', iss: null })).toEqual({ ok: true, value: { accountId: NOTES_ACCOUNT } })
     const stub = env.SIGNIN.get(env.SIGNIN.idFromName(NOTES_ACCOUNT))
     await runInDurableObject(stub, (_i, s) => {
       const r = s.storage.kv.get<SignInRecord>('record')!
@@ -288,7 +288,7 @@ describe('seed and the rest of state (failure 8)', () => {
     const started = await gw.ConnectGateway.startConnect(server, { accountId: NOTES_ACCOUNT, memberId: 'mem_test_0001' })
     if (!started.ok) throw new Error(started.error.code)
     const { code, state } = await mintTestCode(started.value.authorizeUrl)
-    const done = await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001' })
+    const done = await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', actorKind: 'inhouse', iss: null })
     const s = await value<{ connect: { bodies: string[] }; accounts: { accountId: string; scopes: string[] }[] }>({ op: 'state' })
     expect(s.connect.bodies).toEqual([JSON.stringify(started), JSON.stringify(done)])
     const notes = s.accounts.find(a => a.accountId === NOTES_ACCOUNT)
@@ -318,7 +318,7 @@ describe('singleton test-fakes DO isolation', () => {
     const started = await gw.ConnectGateway.startConnect(server, { accountId: 'slack:workspace', memberId: 'mem_test_0001' })
     if (!started.ok) throw new Error(started.error.code)
     const { code, state } = await mintTestCode(started.value.authorizeUrl)
-    expect(await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001' })).toEqual({ ok: true, value: { accountId: 'slack:workspace' } })
+    expect(await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', actorKind: 'inhouse', iss: null })).toEqual({ ok: true, value: { accountId: 'slack:workspace' } })
     await value({ op: 'set', web: { throwNextPost: true } })
     const upstream = await upstreamFor(env)
     await expect(upstream(new Request('https://slack.com/api/chat.postMessage', {

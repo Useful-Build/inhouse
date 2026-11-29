@@ -460,6 +460,8 @@ const CANDIDATE_HUB_VARS = {
   SLACK_PRIVATE_SEARCH: [v => v === 'off', 'must be "off": the candidate hub has no Slack (master plan decision 11)'],
   APP_ORIGIN: [v => v === '', 'must be empty: the candidate hub has no Slack connect flow (master plan decision 11)'],
   CONNECT_REDIRECT_URI: [v => v === '', 'must be empty: the candidate hub has no Slack connect flow (master plan decision 11)'],
+  // Stage 1 M4-O1a: a connection's sign-in return on the brand's host. The candidate has no connections (CONNECTIONS_ON off).
+  CONNECT_REDIRECT_URI_BRAND: [v => v === '', 'must be empty: the candidate hub has no connection sign-in (Stage 1 M4, CONNECTIONS_ON off)'],
 }
 /**
  * (P4, the morning-check graded run) The one other set of vars the eval hub may carry: exactly app/wrangler.hub.test.jsonc's
@@ -480,6 +482,8 @@ export const EVAL_TEST_HUB_VARS = Object.freeze({
   SLACK_TEAM_ID: 'T0TEST0001',
   SLACK_PRIVATE_SEARCH: 'off',
   CONNECT_REDIRECT_URI: 'https://inhouse.example.com/api/connect/callback',
+  // Stage 1 M4-O1a: the test config's invented brand-host return (the fixture login server and ID page list both).
+  CONNECT_REDIRECT_URI_BRAND: 'https://brand.example.com/api/connect/callback',
   APP_ORIGIN: 'https://inhouse.example.com',
   // Stage 1 M2-C: the test config's invented write-scoped Shopify app (fake upstream in test/upstreams/shopify/write/).
   SHOPIFY_WRITE_SHOP: 'example-write',
