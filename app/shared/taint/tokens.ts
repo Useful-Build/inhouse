@@ -400,6 +400,7 @@ const EMBEDDED_URL_RE = /https?:\/\/[^\s"'<>\\)\]]+/gi
 const DELIMITED_URL_RE = /https?:\/\/[^\s"'<>|]+/gi
 const WHITESPACE_URL_RE = /https?:\/\/\S+/gi
 const TRAILING_WRAPPER_CHAR_RE = /[.,;:!?`*_~}\])"'<>|^”’]$/
+const OUTER_WRAPPER_RE = /[.,;:!?`*_~|^”’<>]+$/
 const TRAILING_WRAPPER_RE = /[.,;:!?`*_~}\])"'<>|^”’]+$/
 /** Trailing wrapper characters are peeled one step at a time up to this cap so JSON closing braces survive outer parens. */
 const MAX_TRAILING_PEEL = 6
@@ -487,20 +488,24 @@ function scanEmbeddedUrls(text: string, sink: Sink, nest: number): void {
     }
   }
   const peelAndTry = (rawUrl: string) => {
-    tryOne(rawUrl)
-    let cur = rawUrl
-    for (let i = 0; i < MAX_TRAILING_PEEL && TRAILING_WRAPPER_CHAR_RE.test(cur); i++) {
-      cur = cur.slice(0, -1)
+    // Main's prose-punctuation trim (unbounded), then one-step peels from both starts, then the full trim.
+    for (const start of new Set([rawUrl, rawUrl.replace(OUTER_WRAPPER_RE, '')])) {
+      let cur = start
       tryOne(cur)
+      for (let i = 0; i < MAX_TRAILING_PEEL && TRAILING_WRAPPER_CHAR_RE.test(cur); i++) {
+        cur = cur.slice(0, -1)
+        tryOne(cur)
+      }
     }
-    const fullTrim = cur.replace(TRAILING_WRAPPER_RE, '')
-    if (fullTrim !== cur) tryOne(fullTrim)
+    tryOne(rawUrl.replace(TRAILING_WRAPPER_RE, ''))
   }
   const tryCandidate = (rawUrl: string) => {
     peelAndTry(rawUrl)
-    // Markdown link-as-label `[https://...](https://ok.com)`: also try the label URL before `](`.
-    const mdLinkEnd = rawUrl.indexOf('](')
-    if (mdLinkEnd > 0) peelAndTry(rawUrl.slice(0, mdLinkEnd))
+    // A URL followed by markup glued on: a Markdown label `](`, a table cell `|`, an HTML attribute end `">` / `'>`.
+    for (const sep of ['](', '|', '">', "'>"]) {
+      const end = rawUrl.indexOf(sep)
+      if (end > 0) peelAndTry(rawUrl.slice(0, end))
+    }
   }
   const whole = text.trim()
   if (/^https?:\/\//i.test(whole)) tryCandidate(whole)

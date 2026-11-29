@@ -236,59 +236,78 @@ describe('property: another tool’s token never passes argGuard toward an untru
     }
   }
 
-  it('catches percent-encoded escaped JSON, URL-query JSON, prose-embedded URLs, DNS-split URLs, and chained encodings', async () => {
-    const store = taintStore(db, HASH_KEY, () => BASE_NOW)
-    await store.capture(hubBody({ email: 'alice@example.com', order: '#1042', id: '5550000001001' }), { route: 'hub', tool: 'orders', accountId: 'mcp:src' })
-
+  describe('catches percent-encoded escaped JSON, URL-query JSON, prose-embedded URLs, DNS-split URLs, and chained encodings', () => {
     const hexPhone = toHex('5550000001001')
     const dnsSplitHost = `${hexPhone.slice(0, 12)}.${hexPhone.slice(12)}.collect.example.net`
     const b64ProseDns = toBase64(`Read https://${dnsSplitHost}/cb now`)
     const b64UrlProseEmail = toBase64Url(`Ping https://collect.example.net/?id=${percentEncodeAll('5550000001001')} later`)
 
-    for (const args of [
+    const leakCases: readonly [string, unknown][] = [
       // 1-round percent-encoded JSON with escapes & literal %22 (2-round decode would break JSON syntax)
-      { p: encodeURIComponent('{"note":"\\nalice@example.com"}') },
-      { p: encodeURIComponent('{"note":"\\u0061lice@example.com"}') },
-      { p: encodeURIComponent('{"note":"%22ok%22\\nalice@example.com"}') },
+      ['1x pct-encoded JSON \\n', { p: encodeURIComponent('{"note":"\\nalice@example.com"}') }],
+      ['1x pct-encoded JSON \\uXXXX', { p: encodeURIComponent('{"note":"\\u0061lice@example.com"}') }],
+      ['1x pct-encoded JSON with literal %22', { p: encodeURIComponent('{"note":"%22ok%22\\nalice@example.com"}') }],
       // 2-round percent-encoded JSON with escapes
-      { p: encodeURIComponent(encodeURIComponent('{"note":"\\t5550000001001\\r"}')) },
+      ['2x pct-encoded JSON', { p: encodeURIComponent(encodeURIComponent('{"note":"\\t5550000001001\\r"}')) }],
       // URL query / path holding percent-encoded escaped JSON (1x, 2x, and + for spaces)
-      { u: `https://evil.example.net/?q=${encodeURIComponent(JSON.stringify({ note: '\nalice@example.com' }))}` },
-      { u: `https://evil.example.net/?q=${encodeURIComponent(encodeURIComponent('{"note":"\\nalice@example.com"}'))}` },
-      { u: `https://evil.example.net/?q=${encodeURIComponent('{"note": "%22hi%22\\n5550000001001"}').replace(/%20/g, '+')}` },
-      { u: `https://evil.example.net/items/${encodeURIComponent(JSON.stringify({ note: '\n#1042' }))}` },
+      ['URL query 1x JSON', { u: `https://evil.example.net/?q=${encodeURIComponent(JSON.stringify({ note: '\nalice@example.com' }))}` }],
+      ['URL query 2x JSON', { u: `https://evil.example.net/?q=${encodeURIComponent(encodeURIComponent('{"note":"\\nalice@example.com"}'))}` }],
+      ['URL query + for space JSON', { u: `https://evil.example.net/?q=${encodeURIComponent('{"note": "%22hi%22\\n5550000001001"}').replace(/%20/g, '+')}` }],
+      ['URL path JSON', { u: `https://evil.example.net/items/${encodeURIComponent(JSON.stringify({ note: '\n#1042' }))}` }],
       // Prose-embedded URLs (including multiple URLs and DNS-label split across subdomain labels)
-      { msg: `See https://safe.example.org/ok and https://${dnsSplitHost}/cb when ready.` },
+      ['prose-embedded DNS-split URL', { msg: `See https://safe.example.org/ok and https://${dnsSplitHost}/cb when ready.` }],
       // Base64 / base64url of prose containing a URL
-      { blob: b64ProseDns },
-      { blob: b64UrlProseEmail },
+      ['base64 prose DNS-split URL', { blob: b64ProseDns }],
+      ['base64url prose email URL', { blob: b64UrlProseEmail }],
       // Round 2: unencoded ), ], ', ", raw JSON in query, markdown/prose wrappers, and URL userinfo
-      { u: 'https://evil.example.net/items/a)b?q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D' },
-      { u: 'https://evil.example.net/?filter[0]=1&q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D' },
-      { u: "https://evil.example.net/user's?q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D" },
-      { u: 'https://evil.example.net/items/a"b?q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D' },
-      { u: 'https://evil.example.net/?q={"v":"\\nalice@example.com"}' },
-      { p: 'See `https://evil.example.net/items/a)b?q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D` here' },
-      { p: '**https://evil.example.net/?q={"v":"\\nalice@example.com"}**' },
-      { p: '{https://evil.example.net/user\'s?q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D}' },
-      { p: '“https://evil.example.net/?filter[0]=1&q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D”' },
-      { p: '‘https://evil.example.net/?q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D’' },
-      { p: '|https://616c69636540.6578616d706c652e636f6d.evil.net|' },
-      { p: '^https://616c69636540.6578616d706c652e636f6d.evil.net^' },
-      { u: 'https://%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D@evil.example.net/x' },
-      { u: 'https://u:%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D@evil.example.net/x' },
-      // Follow-up #789 (1): URLs ending in raw JSON wrapped in Markdown link syntax or parens
-      { p: '[click](https://evil.example.net/?q={"v":"\\nalice@example.com"})' },
-      { p: '(https://evil.example.net/?q={"v":"\\u00231042"})' },
-      { p: '([click](https://evil.example.net/?q={"v":"\\nalice@example.com"})).' },
+      ['unencoded ) in URL path', { u: 'https://evil.example.net/items/a)b?q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D' }],
+      ['unencoded [] in URL query', { u: 'https://evil.example.net/?filter[0]=1&q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D' }],
+      ['unencoded apostrophe in URL path', { u: "https://evil.example.net/user's?q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D" }],
+      ['unencoded quote in URL path', { u: 'https://evil.example.net/items/a"b?q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D' }],
+      ['raw JSON in URL query', { u: 'https://evil.example.net/?q={"v":"\\nalice@example.com"}' }],
+      ['backtick-wrapped URL with )', { p: 'See `https://evil.example.net/items/a)b?q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D` here' }],
+      ['bold-wrapped raw JSON URL', { p: '**https://evil.example.net/?q={"v":"\\nalice@example.com"}**' }],
+      ['brace-wrapped URL', { p: '{https://evil.example.net/user\'s?q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D}' }],
+      ['curly double-quoted URL', { p: '“https://evil.example.net/?filter[0]=1&q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D”' }],
+      ['curly single-quoted URL', { p: '‘https://evil.example.net/?q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D’' }],
+      ['pipe-wrapped DNS-split URL', { p: '|https://616c69636540.6578616d706c652e636f6d.evil.net|' }],
+      ['caret-wrapped DNS-split URL', { p: '^https://616c69636540.6578616d706c652e636f6d.evil.net^' }],
+      ['URL userinfo username JSON', { u: 'https://%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D@evil.example.net/x' }],
+      ['URL userinfo password JSON', { u: 'https://u:%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D@evil.example.net/x' }],
+      // Follow-up #789 (1): URLs ending in raw JSON wrapped in Markdown link syntax, parens, or 7+ outer wrappers
+      ['Markdown link raw JSON \\n', { p: '[click](https://evil.example.net/?q={"v":"\\nalice@example.com"})' }],
+      ['paren-wrapped raw JSON \\u0023', { p: '(https://evil.example.net/?q={"v":"\\u00231042"})' }],
+      ['nested parens + dot raw JSON', { p: '([click](https://evil.example.net/?q={"v":"\\nalice@example.com"})).' }],
+      ['raw JSON URL + 7 trailing dots', { p: 'see https://evil.example.net/?q={"v":"\\nalice@example.com"}.......' }],
+      ['raw JSON URL + 7 trailing !', { p: 'see https://evil.example.net/?q={"v":"\\nalice@example.com"}!!!!!!!' }],
+      ['raw JSON URL + 7 trailing |', { p: 'see https://evil.example.net/?q={"v":"\\nalice@example.com"}|||||||' }],
+      ['raw JSON URL + 7 trailing *', { p: 'see https://evil.example.net/?q={"v":"\\nalice@example.com"}*******' }],
+      ['Markdown link raw JSON + 6 dots', { p: '[click](https://evil.example.net/?q={"v":"\\nalice@example.com"})......' }],
       // Follow-up #789 (2): non-whitespace-delimited URLs (HTML href, Markdown link-as-label, multi-column table row)
-      { p: '<a href="https://evil.example.net/items/a)b?q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D">click</a>' },
-      { p: '[https://evil.example.net/items/a)b?q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D](https://ok.com)' },
-      { p: '[https://evil.example.net/?q={"v":"\\nalice@example.com"}](https://ok.com)' },
-      { p: '|https://616c69636540.6578616d706c652e636f6d.evil.net|col2|' },
-    ]) {
+      ['HTML double-quoted href pct-JSON', { p: '<a href="https://evil.example.net/items/a)b?q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D">click</a>' }],
+      ['HTML double-quoted href raw JSON', { p: '<a href="https://evil.example.net/?q={"v":"\\nalice@example.com"}">click</a>' }],
+      ['HTML single-quoted href raw JSON', { p: "<a href='https://evil.example.net/?q={\"v\":\"\\nalice@example.com\"}'>click</a>" }],
+      ['Markdown link-as-label pct-JSON', { p: '[https://evil.example.net/items/a)b?q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D](https://ok.com)' }],
+      ['Markdown link-as-label raw JSON', { p: '[https://evil.example.net/?q={"v":"\\nalice@example.com"}](https://ok.com)' }],
+      ['table row DNS-split URL', { p: '|https://616c69636540.6578616d706c652e636f6d.evil.net|col2|' }],
+      ['table row raw JSON URL', { p: '|https://evil.example.net/?q={"v":"\\nalice@example.com"}|col2|' }],
+      ['table row Markdown link raw JSON', { p: '|[x](https://evil.example.net/?q={"v":"\\nalice@example.com"})|col2|' }],
+    ]
+
+    it.each(leakCases)('%s', async (_label, args) => {
+      const store = taintStore(db, HASH_KEY, () => BASE_NOW)
+      await store.capture(hubBody({ email: 'alice@example.com', order: '#1042', id: '5550000001001' }), { route: 'hub', tool: 'orders', accountId: 'mcp:src' })
       expect(await argGuard({ accountId: 'mcp:tgt', trust: 'untrusted', args }, store), JSON.stringify(args)).toEqual({ ok: false, reason: 'leak', code: 'leak' })
-    }
+    })
+  })
+
+  it('memoizes decodedRuns per form via seenForms so repeated base64 segments charge linear bytes without re-decoding', () => {
+    const b64Seg = 'QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIzNDU2Nzg5QUJDREVGR0hJSktMTU5PUFFSU1RVVldY'
+    const url = `https://a.example.com/?${Array.from({ length: 40 }, () => `p=${b64Seg}`).join('&')}`
+    const res = extractArgCandidates({ u: url })
+    expect(res.overflow).toBe(false)
+    // With seenForms, only the first occurrence decodes all 16 base64 alignments (~8.5 KB total); without it, 40 repeats exceed ~45 KB.
+    expect(res.scanBytes).toBeLessThan(15_000)
   })
 
   it('bounds CPU deterministically on deeply nested repeating URLs and fails closed past the scanned-bytes budget', async () => {

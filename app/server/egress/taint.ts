@@ -79,11 +79,15 @@
 //    that connection;
 //  - a narrow `toolConnectionStore.trusted` audit race if route 171 removes the connection between `this.get(accountId)`
 //    and `runBatch`;
-//  - benign arguments or URLs that exceed the ceilings fail closed (`leak` / `overflow`): URLs over ~46-65 KB
-//    (depending on percent/base64/hex expansion across segments) trip `MAX_SCAN_BYTES` (1 MiB) and refuse in
+//  - 7+ nested or trailing closing wrappers (such as `)))))))`) around an embedded raw-JSON URL (past
+//    `MAX_TRAILING_PEEL = 6`);
+//  - two adjacent Markdown links with no whitespace between them (`[a](url1)[b](url2)`);
+//  - benign arguments or URLs that exceed the ceilings fail closed (`leak` / `overflow`): URLs over about 100 KB
+//    (measured: ~97 KB base64 query, ~126 KB plain query, ~177 KB path) trip `MAX_SCAN_BYTES` (1 MiB) and refuse in
 //    `checkUrl` (logged separately as `egress_taint_url_overflow` with `code: 'overflow'`, no URL text); ~450+ UUIDs
-//    in one string or base64 attachments over ~120 KB trip `MAX_ARG_CANDIDATES` (4,096), and arguments scanning more
-//    than `MAX_SCAN_BYTES` (1 MiB) trip the scanned-bytes budget.
+//    in one string or base64 attachments over ~120 KB trip `MAX_ARG_CANDIDATES` (4,096), arguments scanning more than
+//    `MAX_SCAN_BYTES` (1 MiB) trip the scanned-bytes budget, and benign Markdown/HTML arguments with embedded URLs
+//    overflow at about half `main`'s size because each embedded URL is tried across the delimited and peeled passes.
 import { AuditKeyMissingError } from '../db/audit.ts'
 import { extractUrlTokens, MAX_ARG_CANDIDATES, resultTokens, TaintOverflowError, type TaintSource } from '../../shared/taint/index.ts'
 
