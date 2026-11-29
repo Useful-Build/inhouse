@@ -2,7 +2,8 @@
 // a manifest for one endpoint applied to another path, port or scheme on its origin; an entry that isn't an exact href.
 import { describe, expect, it } from 'vitest'
 import { HTTPS_ADDRESS } from '../../../index/schemas'
-import { manifestFor, MANIFESTS } from './index'
+import { FIXTURE_MANIFESTS } from './fixtures'
+import { loadManifests, manifestFor, MANIFESTS } from './index'
 import type { McpManifest } from './types'
 
 describe('manifestFor', () => {
@@ -17,10 +18,18 @@ describe('manifestFor', () => {
   })
 
   it('every listed manifest names an exact https endpoint in its one spelling, with bounded settings', () => {
-    for (const m of MANIFESTS) {
+    for (const m of [...MANIFESTS, ...FIXTURE_MANIFESTS]) {
       expect(m.endpoint).toBe(new URL(m.endpoint).href)
       expect(HTTPS_ADDRESS.test(m.endpoint)).toBe(true)
       expect(Object.keys(m.settings).length).toBeLessThanOrEqual(20)
     }
+  })
+})
+
+describe('loadManifests', () => {
+  it('a deployable build knows no host: the fixtures\' manifests load only where the test seam is on (the e2e spec proves the test bundle)', async () => {
+    // This project compiles `__INHOUSE_HUB_TEST__` false, as the deployable hub does.
+    expect(await loadManifests()).toEqual([...MANIFESTS])
+    expect(MANIFESTS).toEqual([])
   })
 })
