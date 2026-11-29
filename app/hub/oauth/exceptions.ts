@@ -119,7 +119,7 @@ export const OAUTH_EXCEPTIONS: readonly OAuthExceptionRow[] = [
     handler: 'profile',
     profile: MICROSOFT_ENTRA_TEMPLATE_ISSUER.id,
     security: true,
-    note: 'SDK discovery refuses the template (RFC 8414 echo); providers/ skips that check only on the profile\'s one call and binds the tenant issuer.',
+    note: 'SDK discovery refuses the template (RFC 8414 echo); providers/ skips that check only on the profile\'s one call, binds the tenant issuer and requires iss (the only tenant check on shared endpoints; real Entra completes only if it sends iss, else Stage 2\'s tid check).',
   },
   {
     id: 'E9',

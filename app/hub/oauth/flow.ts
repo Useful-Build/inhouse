@@ -491,7 +491,9 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
     // PKCE S256 must be listed (MCP authorization: refuse when the server doesn't say it).
     if (!Array.isArray(md.code_challenge_methods_supported) || !md.code_challenge_methods_supported.includes('S256')) return refuse('metadata_unreadable')
     const scopes = scopesFrom(challenge.scope, prm.scopes_supported)
-    const issSupported = (md as { authorization_response_iss_parameter_supported?: unknown }).authorization_response_iss_parameter_supported === true
+    // E8's template branch: the authorize and token addresses are shared by every tenant, so `iss` is the only tenant check
+    // and is required whatever the shared document advertises (fail closed; #811).
+    const issSupported = !generic || (md as { authorization_response_iss_parameter_supported?: unknown }).authorization_response_iss_parameter_supported === true
 
     // 3. The client.
     const ringResult = await ctx.keyring()
@@ -503,7 +505,7 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
 
     // 4. PKCE (the SDK's helper), the state, the item.
     const state = newState(r0.accountId, ctx.random)
-    const started = await startAuthorization(md.issuer, {
+    const started = await startAuthorization(boundIssuer, {
       metadata: md,
       clientInformation: clientInfo(client.clientId, null, null),
       redirectUrl: redirectUri,

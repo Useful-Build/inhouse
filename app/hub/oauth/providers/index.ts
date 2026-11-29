@@ -3,7 +3,8 @@
 // - E8, an issuer published as a template (`TemplateIssuerProfile`): the discovery origin is pinned, the connection's
 //   confirmed issuer names one concrete tenant, and the expected issuer is the published template with that tenant,
 //   compared exactly. Another tenant, a shared name in the tenant's place, or a template from any other origin or path
-//   is refused. The SDK's `skipIssuerMetadataValidation` is set only on the one discovery call a matched profile makes,
+//   is refused. On the template branch `iss` is required even when the shared document doesn't advertise it: the
+//   shared authorize and token addresses answer for every tenant, so `iss` is the only tenant check (#811). The SDK's `skipIssuerMetadataValidation` is set only on the one discovery call a matched profile makes,
 //   never as a global, and our own checks replace the echo it skips.
 // - E9, a server that refuses `resource` (`NoResourceProfile`): `resource` is left out of the authorize, code and
 //   renewal requests only for an issuer a named profile lists. The resource metadata must still name our endpoint and
@@ -93,10 +94,10 @@ export function templateIssuerFor(issuer: string, profiles: readonly ProviderPro
     for (const template of p.templates) {
       const tenant = tenantIn(template, at.path, p.tenant, p.shared)
       if (tenant === null) continue
-      const concrete = `${p.origin}${template.replace(TENANT, tenant)}`
+      const concrete = `${p.origin}${template.replace(TENANT, () => tenant)}`
       // The issuer is exactly the template with its tenant (no other spelling of the same address).
       if (concrete !== issuer) continue
-      return { profile: p, published: `${p.origin}${template}`, tenant, issuer: concrete, discovery: p.shared.map(s => `${p.origin}${template.replace(TENANT, s)}`) }
+      return { profile: p, published: `${p.origin}${template}`, tenant, issuer: concrete, discovery: p.shared.map(s => `${p.origin}${template.replace(TENANT, () => s)}`) }
     }
   }
   return null
@@ -110,7 +111,7 @@ export function templateIssuerFor(issuer: string, profiles: readonly ProviderPro
 export function templateIssuerOf(match: TemplateMatch, authorizationServerUrl: string, publishedIssuer: string): string | null {
   if (!match.discovery.includes(authorizationServerUrl)) return null
   if (publishedIssuer !== match.published) return null
-  return match.published.replace(TENANT, match.tenant)
+  return match.published.replace(TENANT, () => match.tenant)
 }
 
 /** E9: whether a sign-in bound to this issuer leaves `resource` out. True only for an issuer a named profile lists. */
@@ -122,7 +123,7 @@ export function omitsResource(issuer: string, profiles: readonly ProviderProfile
     return p.issuers.some(path => {
       if (!path.includes(TENANT)) return path === at.path && `${p.origin}${path}` === issuer
       const tenant = tenantIn(path, at.path, p.tenant, [])
-      return tenant !== null && `${p.origin}${path.replace(TENANT, tenant)}` === issuer
+      return tenant !== null && `${p.origin}${path.replace(TENANT, () => tenant)}` === issuer
     })
   })
 }

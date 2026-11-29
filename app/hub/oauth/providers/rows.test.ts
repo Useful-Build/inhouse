@@ -9,6 +9,9 @@
 //  4. a generic server's `invalid_target` retried without `resource`;
 //  5. the named profile's resource metadata not held to our endpoint, or its token sent anywhere else;
 //  6. a present `iss` ignored: when it wasn't advertised, or when the issuer was derived (E8) rather than published.
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { E8_OTHER_TENANT, E8_TENANT, endpointBaseOf, issuerOf, recordedIssuerOf, type ProfileId } from '../../../test/upstreams/mcp/as'
 import type { McpFixtures } from '../../../test/upstreams/mcp/index'
@@ -122,6 +125,18 @@ const refusedWith = (r: HubResult<unknown>): string => {
 
 const raw = (w: ConnWorld, id: string) => w.raw(id) as ConnectionRecord
 
+/** The shared discovery document a template profile's binding lists (OpenID discovery by appending). */
+const sharedDocOf = (p: ProfileId) => `${LOGIN}/${p}/common/v2.0/.well-known/openid-configuration`
+
+/** A rewrite that serves the shared document without `authorization_response_iss_parameter_supported` (as Entra's does). */
+const unadvertised = (p: ProfileId) => (req: Request, f: McpFixtures): Promise<Response> | null => {
+  if (req.url !== sharedDocOf(p)) return null
+  return f.fetch(req).then(async res => {
+    const { authorization_response_iss_parameter_supported: _dropped, ...doc } = (await res.json()) as Record<string, unknown>
+    return Response.json(doc)
+  })
+}
+
 /** Marks a signed-in connection live (the Inhouse team's confirm, outside this package). */
 function goLive(w: ConnWorld, id: string): void {
   w.store(id).put('record', { ...raw(w, id), state: 'live' })
@@ -146,6 +161,16 @@ describe('the table: twelve rows, three security exceptions, two of them named p
   })
 })
 
+describe('providerProfiles is a test seam only', () => {
+  it('no deployable hub file passes it: only the seam (core.ts, hooks.ts, flow.ts, the profiles header) and the test kit name it', () => {
+    const root = fileURLToPath(new URL('../../', import.meta.url).href)
+    const files = (readdirSync(root, { recursive: true }) as string[]).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts') && !f.includes('node_modules'))
+    const naming = files.filter(f => readFileSync(join(root, f), 'utf8').includes('providerProfiles')).sort()
+    expect(naming).toEqual(['connections/hooks.ts', 'connections/testing/kit.ts', 'oauth/flow.ts', 'oauth/providers/index.ts', 'signin/core.ts'])
+    for (const f of ['signin/signin.ts', 'oauth/entry.ts']) expect(readFileSync(join(root, f), 'utf8')).not.toContain('providerProfiles')
+  })
+})
+
 describe('E8: the shipped profile fits Microsoft\'s shape (read live 2026-11-29)', () => {
   it('a tenant issuer on the pinned origin matches; discovery may name common or organizations; the template is exact', () => {
     const m = templateIssuerFor(`${MS}/${GUID}/v2.0`, PROVIDER_PROFILES)
@@ -160,6 +185,7 @@ describe('E8: the shipped profile fits Microsoft\'s shape (read live 2026-11-29)
       `${MS}/organizations/v2.0`,
       `${MS}/consumers/v2.0`,
       `${MS}/contoso.onmicrosoft.com/v2.0`,
+      `${MS}/${GUID.toUpperCase()}/v2.0`,
       `${MS}/%7Btenantid%7D/v2.0`,
       `${MS}/${GUID}/v2.0/`,
       `${MS}/${GUID}/oauth2/v2.0`,
@@ -229,6 +255,22 @@ describe('E8 over the fixture login server (a template issuer, Microsoft-like)',
     expect(refusedWith(await complete(w, id, cb))).toBe('issuer_mismatch')
     expect(fx.as.tokenRequests).toEqual([])
     expect(raw(w, id).token).toBeNull()
+  })
+
+  it('negative control (#811): with `iss` unadvertised (as Entra), another tenant\'s callback with no `iss` is refused; `iss` is the only tenant check', async () => {
+    const { w, fx } = world(FIXTURE_PROFILES, unadvertised('e8-other'))
+    const id = await prep(w, 'tplnoiss', templateDestinations('e8-other', recordedIssuerOf('e8-other', E8_TENANT)))
+    const cb = await authorize(fx, authorizeUrlOf(await start(w, id)))
+    // The callback comes from another tenant; its `iss` is dropped (omitted by the server, or stripped on the way).
+    expect(issOf(cb)).toEqual([recordedIssuerOf('e8-other', E8_OTHER_TENANT)])
+    expect(refusedWith(await complete(w, id, cb, null))).toBe('issuer_mismatch')
+    expect(fx.as.tokenRequests).toEqual([])
+    expect(raw(w, id).token).toBeNull()
+    // The control: the same unadvertised document, the right tenant sending a matching `iss`, signs in.
+    const ok = world(FIXTURE_PROFILES, unadvertised('e8'))
+    const id2 = await prep(ok.w, 'tplnoissok', templateDestinations('e8', recordedIssuerOf('e8')))
+    const cb2 = await authorize(ok.fx, authorizeUrlOf(await start(ok.w, id2)))
+    expect(await complete(ok.w, id2, cb2)).toEqual({ ok: true, value: { accountId: id2 } })
   })
 
   it('negative control: a connection naming another tenant than the one that signs in is refused', async () => {
@@ -385,7 +427,7 @@ describe('E11: a present `iss` is always compared exactly, whether the issuer wa
   }
 
   const tenantIssuer = recordedIssuerOf('e8')
-  const derived: { iss: string[] | null; want: 'ok' | 'issuer_mismatch'; row: string }[] = [
+  const derived: { iss: string[] | null; want: 'ok' | 'issuer_mismatch'; row: string; unadvertised?: true }[] = [
     { iss: [tenantIssuer], want: 'ok', row: 'the tenant issuer, equal' },
     { iss: [issuerOf('e8')], want: 'issuer_mismatch', row: 'the template itself' },
     { iss: [`${tenantIssuer}/`], want: 'issuer_mismatch', row: 'a trailing slash' },
@@ -393,10 +435,12 @@ describe('E11: a present `iss` is always compared exactly, whether the issuer wa
     { iss: [`${LOGIN}/e8/common/v2.0`], want: 'issuer_mismatch', row: 'the shared discovery address' },
     { iss: [tenantIssuer.toUpperCase()], want: 'issuer_mismatch', row: 'another spelling (no normalising)' },
     { iss: null, want: 'issuer_mismatch', row: 'absent, while advertised' },
+    { iss: null, want: 'issuer_mismatch', row: 'absent, unadvertised (required on the template branch, #811)', unadvertised: true },
+    { iss: [tenantIssuer], want: 'ok', row: 'the tenant issuer, unadvertised', unadvertised: true },
   ]
   for (const [n, c] of derived.entries()) {
     it(`derived issuer (E8), success reply, ${c.row}: ${c.want}`, async () => {
-      const { w, fx } = world()
+      const { w, fx } = world(FIXTURE_PROFILES, c.unadvertised ? unadvertised('e8') : undefined)
       const id = await prep(w, `der${n}`, templateDestinations('e8', tenantIssuer))
       const cb = await authorize(fx, authorizeUrlOf(await start(w, id)))
       const r = await complete(w, id, cb, c.iss)
