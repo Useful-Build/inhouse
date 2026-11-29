@@ -4,7 +4,7 @@
 // where the build can be stood in for. Each test prepares and removes its own `mcp:<unique>` connection (an open
 // address on the MCP fixtures' host: prepared, never called). It would fail if:
 //  - a Member or an Admin prepared, edited or removed a connection, or a Member read one;
-//  - a route a later package fills answered anything but 503 `not_built`;
+//  - (retired with M4-X: every route is built; route 165's own spec is connections-admin.spec.ts);
 //  - the Tools list didn't show a prepared connection with the hub's state, or still showed a removed one;
 //  - a removed connection left no tombstone, or its copy, its lines or its detail outlived it at the hub.
 import type { APIRequestContext } from '@playwright/test'
@@ -36,18 +36,6 @@ async function remove(request: APIRequestContext, id: string) {
   expect([200, 404], r.text).toContain(r.status)
 }
 const linesFor = (mark: number, id: string) => auditAfter(mark).filter(l => l.target_id === id)
-
-test('every route a later package fills answers 503 not_built to the Inhouse team', async ({ request }) => {
-  const id = 'mcp:e2enobody'
-  const unfilled: [string, string, unknown?][] = [
-    ['POST', `/api/tools/connections/${id}/signin/start`, {}],
-    // Routes 166 (connections-key.spec.ts), 168 and 169 (connections-tools.spec.ts) are filled now.
-  ]
-  for (const [method, path, json] of unfilled) {
-    const r = await call(request, inhouse, method, path, json === undefined ? {} : { json })
-    expectError(r, 503, 'unavailable', 'not_built')
-  }
-})
 
 test('a Member and an Admin can\'t prepare, edit or remove; a Member can\'t read', async ({ request }) => {
   const slug = unique()

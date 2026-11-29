@@ -12,8 +12,8 @@ import { publicRoutes, routes as signedInRoutes, webhookRoutes } from '../routes
 /** Every route: the signed-in table, P8a F2's webhook routes and M4-O1b's public page (the closed exceptions outside sign-in). */
 const routes = [...signedInRoutes, ...webhookRoutes, ...publicRoutes]
 import type { Principal } from './principal.ts'
-import { ADMIN_WRITE_OBJECT, AccessRefusedError, canFor, canRowsProblems, checkAccess, objectGate, rowFor } from './matrix.ts'
-import type { AccessObject, AccessRow, CanRows } from './matrix.ts'
+import { ADMIN_WRITE_OBJECT, AccessRefusedError, adminStepAllowed, canFor, canRowsProblems, checkAccess, objectGate, rowFor } from './matrix.ts'
+import type { AccessObject, AccessRow, CanRows, ConnectionStep } from './matrix.ts'
 import { CanKeySchema } from '../../shared/contract/me.ts'
 import { AuditArgsSchema } from '../../shared/contract/audit.ts'
 import { DESIGN_CAN_ROWS, DESIGN_ROWS, SMOKE_MEMBER, principals } from '../testing/auth-fixtures.ts'
@@ -43,7 +43,18 @@ const object: fc.Arbitrary<AccessObject | undefined> = fc.option(fc.record({
   ownerId: fc.option(memberId, { nil: undefined }),
   settingKey: fc.option(fc.oneof(fc.constantFrom('tm:gpt:on', 'tm:x:on', 'tm::on', 'tm:a:b:on', 'brand:name', 'tm:x:off'), anchorBreaking, fc.string()), { nil: undefined }),
   value: fc.option(fc.oneof(fc.constantFrom('off', 'on', 'OFF', false, 0), fc.anything()), { nil: undefined }),
+  // Stage 1 M4-X: an Admin's connection step (`adminStep` rows 165 and 166), well-formed or not.
+  step: fc.option(fc.oneof(
+    fc.record({ adminMaySignIn: fc.boolean(), waitsFor: fc.constantFrom('signin' as const, 'key' as const, null), gives: fc.constantFrom('signin' as const, 'key' as const, 'client' as const) }),
+    fc.anything() as fc.Arbitrary<never>,
+  ), { nil: undefined }),
 }, { requiredKeys: [] }), { nil: undefined })
+/** The step rule without the code's helper: the right on (exactly true), a sign-in or a key, the kind it waits for. */
+const stepAllowed = (s: unknown): boolean => {
+  if (typeof s !== 'object' || s === null) return false
+  const { adminMaySignIn, waitsFor, gives } = s as Record<string, unknown>
+  return adminMaySignIn === true && ((gives === 'signin' && waitsFor === 'signin') || (gives === 'key' && waitsFor === 'key'))
+}
 const ok = (d: ReturnType<typeof checkAccess>) => 'ok' in d && !d.objectCheck
 /**
  * Item 19 (2026-11-20): a brand_data write row that lists inhouse (row 45 once the orchestrator lists inhouse on it).
@@ -76,7 +87,9 @@ describe('checkAccess properties', () => {
     expect(o?.ownerId).toBe('memberId' in p ? p.memberId : Symbol('none'))
   })
 
-  test.prop([row, object])('an Admin never writes technical except tm:<id>:on = on or off, and only through requireObject', (r, o) => {
+  // Changed for Stage 1 M4-X (N40): an `adminStep` row (165, 166) also lets an Admin write, only through requireObject
+  // with a step the rule allows (the right on, the kind the connection waits for, never a hand-registered app).
+  test.prop([row, object])('an Admin never writes technical except tm:<id>:on = on or off, or an allowed connection step, and only through requireObject', (r, o) => {
     fc.pre(r.class === 'technical' && r.method !== 'GET')
     const admin = principals.admin()
     const before = checkAccess(admin, r, undefined, NOW)
@@ -87,7 +100,7 @@ describe('checkAccess properties', () => {
       expect(err).toBeInstanceOf(AccessRefusedError)
       passed = false
     }
-    const allowed = !!r.adminWrite && isSwitchKey(o?.settingKey) && (o?.value === 'off' || o?.value === 'on')
+    const allowed = r.adminStep ? stepAllowed(o?.step) : !!r.adminWrite && isSwitchKey(o?.settingKey) && (o?.value === 'off' || o?.value === 'on')
     expect(passed).toBe(allowed)
     expect(gate.passed).toBe(allowed)
   })
@@ -96,6 +109,22 @@ describe('checkAccess properties', () => {
     'row 12 lets an Admin write exactly the keys tm:<id>:on, anchored, to exactly on or off', (key, value) => {
     const row12 = rowFor(DESIGN_ROWS, 'PUT', '/api/settings/technical/:key')!
     expect(ok(checkAccess(principals.admin(), row12, { settingKey: key, value }, NOW))).toBe(isSwitchKey(key) && (value === 'off' || value === 'on'))
+  })
+
+  test.prop([fc.constantFrom('PUT /api/tools/connections/:id/credential', 'POST /api/tools/connections/:id/signin/start'), fc.boolean(), fc.constantFrom('signin', 'key', null, 'client', '', undefined), fc.constantFrom('signin', 'key', 'client', 'SIGNIN', null, undefined), fc.constantFrom(true, false, 'true', 1, null, undefined)])(
+    'rows 165 and 166 let an Admin write exactly when the right is on (true), and they give the kind the connection waits for', (key, member, waitsFor, gives, right) => {
+    const [method, pattern] = key.split(' ') as [string, string]
+    const x = rowFor(DESIGN_ROWS, method, pattern)!
+    const step = { adminMaySignIn: right, waitsFor, gives } as unknown as ConnectionStep
+    const want = right === true && (gives === 'signin' || gives === 'key') && waitsFor === gives
+    expect(adminStepAllowed(step)).toBe(want)
+    expect(checkAccess(principals.admin(), x, undefined, NOW)).toEqual({ ok: true, objectCheck: 'required' })
+    expect(ok(checkAccess(principals.admin(), x, { step }, NOW))).toBe(want)
+    if (!want) expect(checkAccess(principals.admin(), x, { step }, NOW)).toEqual({ refused: 'forbidden', reason: 'admin_read_only' })
+    // A Member never, whatever the step; the Inhouse team always (the hub's own rule is apart).
+    const m = member ? principals.member() : principals.smoke()
+    expect(ok(checkAccess(m, x, { step: { adminMaySignIn: true, waitsFor: 'key', gives: 'key' } }, NOW))).toBe(false)
+    expect(checkAccess(principals.inhouse(), x, undefined, NOW)).toEqual({ ok: true })
   })
 
   // Changed in P3 (p3-design section 3): "smoke only reads" became "smoke only on rows that list it, never open or
@@ -301,9 +330,10 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want, Want, Want]
   'POST /api/routines/:id/run': ['ok', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
   'POST /api/routines/:id/delete': ['ok', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
   'POST /api/routines/:id/restore': ['ok', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
-  // Routes 68 and 69 (P5 W1): the Inhouse team alone, grant or not; a Member or an Admin is refused even a GET.
+  // Routes 68 and 69 (P5 W1): the Inhouse team alone, grant or not; a Member or an Admin is refused even a GET. Changed
+  // for Stage 1 M4-X (W1): an Admin comes back to route 69 from a connection's sign-in (the hub's state decides whose).
   'POST /api/connect/:accountId/start': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
-  'GET /api/connect/callback': ['no', 'no', 'ok', 'ok', 'no', 'no', 'no'],
+  'GET /api/connect/callback': ['no', 'ok', 'ok', 'ok', 'no', 'no', 'no'],
   // Routes 70 to 72 (P5 W3): everyone reads the Tools page; the Inhouse team alone pauses, resumes and disconnects.
   'GET /api/tools': ['ok', 'ok', 'ok', 'ok', 'no', 'no', 'no'],
   'PUT /api/tools/:accountId/paused': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
@@ -360,15 +390,15 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want, Want, Want]
   'GET /api/ceiling': ['no', 'ok', 'ok', 'ok', 'no', 'no', 'no'],
   'PUT /api/ceiling/:operation': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
   // Stage 1 M4 (section 6), rows 160 to 169 and 171: a tool connected by address. The Inhouse team alone writes; an Admin
-  // reads a connection (162) and its tools (168). Rows 165 and 166 list admin for M4-X's rule, but no technical row lets an
-  // Admin write without `adminWrite`, so until then the matrix refuses an Admin there as read-only, like 160.
+  // reads a connection (162) and its tools (168). Changed for M4-X (N40): rows 165 and 166 are `adminStep`, so an Admin
+  // goes on to the object rule (the connection step), never through on `allow` alone.
   'POST /api/tools/connections/detect': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
   'POST /api/tools/connections': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
   'GET /api/tools/connections/:id': ['no', 'ok', 'ok', 'ok', 'no', 'no', 'no'],
   'PUT /api/tools/connections/:id': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
   'PUT /api/tools/connections/:id/trusted': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
-  'POST /api/tools/connections/:id/signin/start': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
-  'PUT /api/tools/connections/:id/credential': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
+  'POST /api/tools/connections/:id/signin/start': ['no', 'obj', 'ok', 'ok', 'no', 'no', 'no'],
+  'PUT /api/tools/connections/:id/credential': ['no', 'obj', 'ok', 'ok', 'no', 'no', 'no'],
   'POST /api/tools/connections/:id/check': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
   'GET /api/tools/connections/:id/tools': ['no', 'ok', 'ok', 'ok', 'no', 'no', 'no'],
   'PUT /api/tools/connections/:id/tools': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
@@ -562,6 +592,20 @@ function invariants(name: string, rows: readonly AccessRow[], canRows: CanRows |
         if (x.method !== 'GET') expect(ok(checkAccess(principals.admin(), x, ADMIN_WRITE_OBJECT, NOW))).toBe(!!x.adminWrite)
         if (x.adminWrite) expect(x.allow).toContain('admin')
       }
+    })
+    // Stage 1 M4-X (N40): the connection step rule is a closed list of two technical writes that list admin, never also
+    // `adminWrite`; an allowed step passes only those two.
+    it('adminStep rows are exactly 165 and 166, technical writes that list admin; an allowed step passes no other technical write', () => {
+      const steps = rows.filter(x => x.adminStep).map(x => `${x.method} ${x.pattern}`).sort()
+      expect(steps).toEqual(['POST /api/tools/connections/:id/signin/start', 'PUT /api/tools/connections/:id/credential'])
+      for (const x of rows.filter(y => y.adminStep)) {
+        expect(x.class).toBe('technical')
+        expect(x.method).not.toBe('GET')
+        expect(x.allow).toContain('admin')
+        expect(x.adminWrite).toBeUndefined()
+      }
+      const allowed = { step: { adminMaySignIn: true, waitsFor: 'key', gives: 'key' } } as AccessObject
+      for (const x of rows.filter(y => y.class === 'technical' && y.method !== 'GET' && !y.adminStep && !y.adminWrite)) expect(ok(checkAccess(principals.admin(), x, allowed, NOW)), `${x.method} ${x.pattern}`).toBe(false)
     })
     it('no non-GET brand_data or personal row lists inhouse', () => {
       expect(inhouseWriteProblems(rows)).toEqual([])

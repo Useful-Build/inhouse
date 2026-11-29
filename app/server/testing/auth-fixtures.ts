@@ -162,9 +162,10 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'POST', pattern: '/api/routines/:id/run', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   { method: 'POST', pattern: '/api/routines/:id/delete', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   { method: 'POST', pattern: '/api/routines/:id/restore', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
-  // Routes 68 and 69 (P5 W1, p5-w1.md section 9): connect start and the OAuth callback, the Inhouse team alone.
+  // Routes 68 and 69 (P5 W1, p5-w1.md section 9): connect start and the OAuth callback, the Inhouse team alone. Stage 1
+  // M4-X (W1): an Admin also comes back to route 69, on the brand's host, from a connection's sign-in they started.
   { method: 'POST', pattern: '/api/connect/:accountId/start', class: 'technical', allow: ['inhouse'] },
-  { method: 'GET', pattern: '/api/connect/callback', class: 'technical', allow: ['inhouse'] },
+  { method: 'GET', pattern: '/api/connect/callback', class: 'technical', allow: ['admin', 'inhouse'] },
   // Routes 70 to 72 (P5 W3): the Tools page; everyone reads, the Inhouse team alone writes.
   { method: 'GET', pattern: '/api/tools', class: 'technical', allow: ['member', 'admin', 'inhouse'] },
   { method: 'PUT', pattern: '/api/tools/:accountId/paused', class: 'technical', allow: ['inhouse'] },
@@ -226,8 +227,9 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'GET', pattern: '/api/tools/connections/:id', class: 'technical', allow: ['admin', 'inhouse'] },
   { method: 'PUT', pattern: '/api/tools/connections/:id', class: 'technical', allow: ['inhouse'] },
   { method: 'PUT', pattern: '/api/tools/connections/:id/trusted', class: 'technical', allow: ['inhouse'] },
-  { method: 'POST', pattern: '/api/tools/connections/:id/signin/start', class: 'technical', allow: ['admin', 'inhouse'] },
-  { method: 'PUT', pattern: '/api/tools/connections/:id/credential', class: 'technical', allow: ['admin', 'inhouse'] },
+  // Rows 165 and 166 (M4-X, N40): an Admin's write only through the connection step rule (`adminStep`).
+  { method: 'POST', pattern: '/api/tools/connections/:id/signin/start', class: 'technical', allow: ['admin', 'inhouse'], adminStep: true },
+  { method: 'PUT', pattern: '/api/tools/connections/:id/credential', class: 'technical', allow: ['admin', 'inhouse'], adminStep: true },
   { method: 'POST', pattern: '/api/tools/connections/:id/check', class: 'technical', allow: ['inhouse'] },
   { method: 'GET', pattern: '/api/tools/connections/:id/tools', class: 'technical', allow: ['admin', 'inhouse'] },
   { method: 'PUT', pattern: '/api/tools/connections/:id/tools', class: 'technical', allow: ['inhouse'] },

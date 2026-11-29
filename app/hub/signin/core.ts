@@ -1001,6 +1001,8 @@ export class SignInCore {
   async completeConnect(req: { state: string; code: string; memberId: string; actorKind?: unknown; iss?: unknown }): Promise<HubResult<{ accountId: string }>> {
     if (typeof req !== 'object' || req === null || typeof req.code !== 'string' || req.code.length === 0) return err('invalid_args')
     if (typeof req.state === 'string' && isConnectionAccount(stateAccount(req.state))) return this.#completeConnection(req)
+    // Stage 1 M4-X (#813): an Admin's return is only ever a connection's; never take a connector's state for one.
+    if (req.actorKind === 'admin') return err('invalid_args', 'actor')
     const item = await this.#takeConnect(req.state, req.memberId)
     if (!item) {
       log('connect_complete', { code: 'state_invalid' })
@@ -1132,6 +1134,7 @@ export class SignInCore {
   async failConnect(req: { state: string; memberId: string; actorKind?: unknown; iss?: unknown }): Promise<HubResult<{ accountId: string | null }>> {
     if (typeof req !== 'object' || req === null) return err('invalid_args')
     if (typeof req.state === 'string' && isConnectionAccount(stateAccount(req.state))) return this.#failConnection(req)
+    if (req.actorKind === 'admin') return err('invalid_args', 'actor')
     const item = await this.#takeConnect(req.state, req.memberId)
     if (!item) {
       log('connect_complete', { code: 'state_invalid' })

@@ -86,8 +86,10 @@ export const accessMatrix: readonly AccessRow[] = [
   // P5 W1 (p5-w1.md section 9): technical, the Inhouse team alone. Route B is a GET the AS redirects the browser to, on
   // the Inhouse team's host (OC-W1-11): it needs that host's Access session like any route (401 before routing without
   // one; a top-level redirect carries it), so no open row. Its CSRF guard is the state's member binding at the hub.
+  // Stage 1 M4-X (W1, section 6): route 69 also takes an Admin, on the brand's host, back from a connection's sign-in
+  // they started (the hub's state binds the member and the actor kind; an Admin's return is a connection's, never Slack's).
   /* 68 */ { method: 'POST', pattern: '/api/connect/:accountId/start', class: 'technical', allow: ['inhouse'] },
-  /* 69 */ { method: 'GET', pattern: '/api/connect/callback', class: 'technical', allow: ['inhouse'] },
+  /* 69 */ { method: 'GET', pattern: '/api/connect/callback', class: 'technical', allow: ['admin', 'inhouse'] },
   // P5 W3 (p5-w3.md): the Tools page. Everyone reads; only the Inhouse team pauses, resumes and disconnects (an Admin's write is read-only).
   /* 70 */ { method: 'GET', pattern: '/api/tools', class: 'technical', allow: ['member', 'admin', 'inhouse'] },
   /* 71 */ { method: 'PUT', pattern: '/api/tools/:accountId/paused', class: 'technical', allow: ['inhouse'] },
@@ -165,15 +167,16 @@ export const accessMatrix: readonly AccessRow[] = [
   /* 151 */ { method: 'PUT', pattern: '/api/ceiling/:operation', class: 'technical', allow: ['inhouse'] },
   // Stage 1 M4 (N35 to N51; section 6 of the M4 plan): a tool connected by address. Technical: the Inhouse team prepares,
   // edits, trusts, checks, confirms and removes; an Admin also reads a connection and its tools, and starts a sign-in or
-  // gives a key where the connection allows it (M4-X's rule; until then the matrix refuses an Admin's write as
-  // read-only). Members never. Row 170 (the public client ID page, outside sign-in) is below.
+  // gives a key where the connection allows it: rows 165 and 166 are `adminStep` (M4-X, N40), so an Admin passes only
+  // through the connection step rule (auth/matrix.ts), and the hub checks it again. Members never. Row 170 (the public
+  // client ID page, outside sign-in) is below.
   /* 160 */ { method: 'POST', pattern: '/api/tools/connections/detect', class: 'technical', allow: ['inhouse'] },
   /* 161 */ { method: 'POST', pattern: '/api/tools/connections', class: 'technical', allow: ['inhouse'] },
   /* 162 */ { method: 'GET', pattern: '/api/tools/connections/:id', class: 'technical', allow: ['admin', 'inhouse'] },
   /* 163 */ { method: 'PUT', pattern: '/api/tools/connections/:id', class: 'technical', allow: ['inhouse'] },
   /* 164 */ { method: 'PUT', pattern: '/api/tools/connections/:id/trusted', class: 'technical', allow: ['inhouse'] },
-  /* 165 */ { method: 'POST', pattern: '/api/tools/connections/:id/signin/start', class: 'technical', allow: ['admin', 'inhouse'] },
-  /* 166 */ { method: 'PUT', pattern: '/api/tools/connections/:id/credential', class: 'technical', allow: ['admin', 'inhouse'] },
+  /* 165 */ { method: 'POST', pattern: '/api/tools/connections/:id/signin/start', class: 'technical', allow: ['admin', 'inhouse'], adminStep: true },
+  /* 166 */ { method: 'PUT', pattern: '/api/tools/connections/:id/credential', class: 'technical', allow: ['admin', 'inhouse'], adminStep: true },
   /* 167 */ { method: 'POST', pattern: '/api/tools/connections/:id/check', class: 'technical', allow: ['inhouse'] },
   /* 168 */ { method: 'GET', pattern: '/api/tools/connections/:id/tools', class: 'technical', allow: ['admin', 'inhouse'] },
   /* 169 */ { method: 'PUT', pattern: '/api/tools/connections/:id/tools', class: 'technical', allow: ['inhouse'] },
