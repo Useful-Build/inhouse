@@ -61,7 +61,8 @@ export type ErrorReason = z.infer<typeof ErrorReasonSchema>
 export const ErrorBodySchema = z.object({
   error: z.object({
     code: AgentErrorCodeSchema,
-    reason: ErrorReasonSchema.optional(),
+    // A reason this build doesn't know (a newer server's) is dropped, and the error keeps its code.
+    reason: ErrorReasonSchema.optional().catch(undefined),
     current: z.record(z.string(), z.unknown()).nullable().optional(),
   }),
 })

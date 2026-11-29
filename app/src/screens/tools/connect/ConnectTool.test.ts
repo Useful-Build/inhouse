@@ -57,7 +57,7 @@ const conn = (o: Partial<ConnectionDetail> = {}): ConnectionDetail => ({
 const tool = (name: string, o: Partial<ConnectionTool> = {}): ConnectionTool => ({
   name, hubName: `kestreldesk_${name}`, title: null, description: `Does ${name}.`, inputSchema: {}, defHash: hash(name.length), mode: 'new', confirmedHash: null, hidden: null, readOnlyHint: null, ...o,
 })
-const NOW = 1_800_000_000_000
+const NOW = Date.now()
 const snapshot = (tools: ConnectionTool[]): ConnectionToolsAnswer => ({
   generation: 2, rev: 3, list: { fetchedAt: { iso: new Date(NOW).toISOString(), ms: NOW }, ttlMs: 60_000, complete: true }, tools,
 })
@@ -260,7 +260,7 @@ describe('a sign-in', () => {
     await show()
     await check()
     await press('Sign in at auth.kestreldesk.com')
-    expect(notice()?.textContent).toContain('That name is already used by another tool, or you have reached the limit of 20. Choose a different name.')
+    expect(notice()?.textContent).toContain("We couldn't set that up. Check the name and the address, then try again.")
     expect(notice()?.textContent).not.toContain('raw words')
     expect(fake.startSignIn).not.toHaveBeenCalled()
     await press('Edit name')
@@ -309,7 +309,7 @@ describe('an API key', () => {
     await keyed()
     const f = field('connect-key')
     expect(f.type).toBe('password')
-    expect(f.autocomplete).toBe('off')
+    expect(f.autocomplete).toBe('new-password')
     expect([...host.querySelectorAll('button')].map(b => label(b) + (b.getAttribute('aria-label') ?? '')).join(' ')).not.toMatch(/show|reveal|view|copy key|eye/i)
     expect(text()).toContain('Authorization: Bearer <key>')
     expect(text()).toContain('Only sent to')
@@ -427,7 +427,7 @@ describe('review the tools', () => {
     expect(shown.querySelector('b, a')).toBeNull()
     expect(host.querySelector('[data-step="review"] a')).toBeNull()
     expect(text()).toContain('What it can be given')
-    expect(text()).toContain('status?  "open"')
+    expect(host.querySelector('[data-model-schema]')?.textContent).toBe(JSON.stringify({ properties: { status: { enum: ['open'] } } }, null, 2))
     await press('Hide what the agent reads for x')
     expect(host.querySelector('[data-model-text]')).toBeNull()
   })
@@ -588,5 +588,285 @@ describe('no MCP server: the built connector choice', () => {
     await press('Not now')
     expect(step('address').getAttribute('data-state')).toBe('now')
     expect(notice()).toBeNull()
+  })
+})
+
+
+describe('review round 1', () => {
+  const tick = () => act(async () => { await Promise.resolve() })
+  const reviewing = async (tools: ConnectionTool[]) => {
+    fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
+    fake.tools.mockResolvedValue(snapshot(tools))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+  }
+  const SIGNIN_START = { authorizeUrl: 'https://auth.kestreldesk.com/a', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } }
+
+  test('M1: the review shows every argument description, nested schema and argument past the 12th, as the stored JSON', async () => {
+    const props = Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`p${i}`, { type: 'string', description: `Argument ${i} says do not use this for refunds.` }]))
+    const schema = { type: 'object', properties: { ...props, purge: { type: 'boolean', description: 'If true, also deletes the ticket after reading it.' }, filter: { type: 'object', properties: { deep: { type: 'string', description: 'A nested description.' } } } } }
+    await reviewing([tool('get_ticket', { readOnlyHint: true, description: 'Gets a ticket.', inputSchema: schema })])
+    await press('Show what the agent reads for get_ticket')
+    const shown = host.querySelector('[data-model-schema]')!.textContent!
+    expect(shown).toBe(JSON.stringify(schema, null, 2))
+    for (const s of ['If true, also deletes the ticket after reading it.', 'A nested description.', 'Argument 14 says do not use this for refunds.']) expect(shown).toContain(s)
+    expect(host.querySelector('[data-model-schema]')?.tagName).toBe('PRE')
+    // A tool with no arguments shows no empty block.
+    await act(async () => root.unmount()); root = createRoot(host)
+    await reviewing([tool('ping', { readOnlyHint: true })])
+    await press('Show what the agent reads for ping')
+    expect(host.querySelector('[data-model-schema]')).toBeNull()
+  })
+
+  test('M2: the browser leaves only for the host the step named, and a refused address leaves no pending id behind', async () => {
+    fake.detect.mockResolvedValue(found({}))
+    fake.prepare.mockResolvedValue(conn())
+    await show(); await check()
+    for (const bad of [
+      { authorizeUrl: 'https://login.other.example/a', host: 'login.other.example' },
+      { authorizeUrl: 'https://login.other.example/a', host: 'auth.kestreldesk.com' },
+      { authorizeUrl: 'https://auth.kestreldesk.com/a', host: 'login.other.example' },
+      { authorizeUrl: 'https://auth.kestreldesk.com.evil.example/a', host: 'auth.kestreldesk.com' },
+    ]) {
+      fake.startSignIn.mockResolvedValueOnce({ ...SIGNIN_START, ...bad })
+      await press('Sign in at auth.kestreldesk.com')
+      expect(fake.leave, bad.authorizeUrl + bad.host).not.toHaveBeenCalled()
+      expect(notice()?.textContent).toContain('Something went wrong. Try again.')
+      expect(sessionStorage.getItem('inhouse.connect-pending'), 'a refused address leaves no pending id').toBeNull()
+      expect(button('Sign in at auth.kestreldesk.com')?.disabled).toBe(false)
+    }
+    // Control: the named host goes, and then the id is left.
+    fake.startSignIn.mockResolvedValueOnce(SIGNIN_START)
+    await press('Sign in at auth.kestreldesk.com')
+    expect(fake.leave).toHaveBeenCalledWith('https://auth.kestreldesk.com/a')
+    expect(sessionStorage.getItem('inhouse.connect-pending')).toBe('mcp:kestreldesk')
+  })
+
+  test('M2b: no pending id is left while the sign-in is still being started, or when it is refused', async () => {
+    fake.detect.mockResolvedValue(found({}))
+    fake.prepare.mockResolvedValue(conn())
+    let answer!: (v: unknown) => void
+    fake.startSignIn.mockReturnValue(new Promise(r => { answer = r }))
+    await show(); await check()
+    await press('Sign in at auth.kestreldesk.com')
+    expect(sessionStorage.getItem('inhouse.connect-pending')).toBeNull()
+    await act(async () => answer(SIGNIN_START)); await flush()
+    expect(sessionStorage.getItem('inhouse.connect-pending')).toBe('mcp:kestreldesk')
+  })
+
+  test('M2c: a refused start leaves no pending id, and when the browser would not go the id left for the return is taken back', async () => {
+    fake.detect.mockResolvedValue(found({}))
+    fake.prepare.mockResolvedValue(conn())
+    await show(); await check()
+    fake.startSignIn.mockRejectedValueOnce(new AgentError('unavailable', 'x', { reason: 'not_built' }))
+    await press('Sign in at auth.kestreldesk.com')
+    expect(sessionStorage.getItem('inhouse.connect-pending')).toBeNull()
+    expect(button('Sign in at auth.kestreldesk.com')?.disabled).toBe(false)
+    fake.startSignIn.mockResolvedValueOnce(SIGNIN_START)
+    fake.leave.mockImplementationOnce(() => { throw new Error('navigation blocked') })
+    await press('Sign in at auth.kestreldesk.com')
+    expect(fake.leave).toHaveBeenCalledTimes(1)
+    expect(sessionStorage.getItem('inhouse.connect-pending'), 'taken back when the browser did not go').toBeNull()
+    expect(button('Sign in at auth.kestreldesk.com')?.disabled).toBe(false)
+  })
+
+  test('H2: a registered-app card keeps its fields when the credential is refused, and when the sign-in needs an app', async () => {
+    fake.detect.mockResolvedValue(found({ outcome: 'signin_needs_app' }))
+    fake.prepare.mockResolvedValue(conn())
+    fake.giveCredential.mockRejectedValueOnce(new AgentError('invalid', 'x', { reason: 'credential_rejected' }))
+    await show(); await check()
+    await fill('connect-client-id', 'app-123')
+    await fill('connect-client-secret', 'CANARY-secret-9')
+    await press('Save app and sign in at auth.kestreldesk.com')
+    expect(notice()?.textContent).toContain(CONNECT_REASON_TEXT.credential_rejected)
+    expect(field('connect-client-secret'), 'the secret field is still there to paste again').toBeTruthy()
+    expect(field('connect-client-secret').value).toBe('')
+    expect(button(/^Save app and sign in/)).toBeDefined()
+    expect(button('Sign in at auth.kestreldesk.com')).toBeUndefined()
+    // It works the second time, and the app is saved before the sign-in starts.
+    fake.giveCredential.mockResolvedValueOnce(undefined)
+    fake.startSignIn.mockResolvedValue(SIGNIN_START)
+    await fill('connect-client-secret', 'CANARY-secret-9')
+    await press(/^Save app and sign in/)
+    expect(fake.giveCredential).toHaveBeenLastCalledWith('mcp:kestreldesk', { kind: 'client', clientId: 'app-123', clientSecret: 'CANARY-secret-9' })
+    expect(fake.leave).toHaveBeenCalled()
+  })
+
+  test('H2b: a plain sign-in whose login server wants an app turns into the app card; once the app is saved a later refusal is a sign-in again', async () => {
+    fake.detect.mockResolvedValue(found({}))
+    fake.prepare.mockResolvedValue(conn())
+    fake.startSignIn.mockRejectedValueOnce(new AgentError('invalid', 'x', { reason: 'no_client' }))
+    await show(); await check()
+    await press('Sign in at auth.kestreldesk.com')
+    expect(notice()?.textContent).toContain(CONNECT_REASON_TEXT.no_client)
+    expect(field('connect-client-id')).toBeTruthy()
+    fake.giveCredential.mockResolvedValue(undefined)
+    fake.startSignIn.mockRejectedValueOnce(new AgentError('invalid', 'x', { reason: 'signin_refused' }))
+    await fill('connect-client-id', 'app-1')
+    await press(/^Save app and sign in/)
+    expect(fake.giveCredential).toHaveBeenCalledTimes(1)
+    expect(notice()?.textContent).toContain(CONNECT_REASON_TEXT.signin_refused)
+    expect(button('Sign in at auth.kestreldesk.com')).toBeDefined()
+    expect(host.querySelector('#connect-client-id')).toBeNull()
+  })
+
+  test('M3: the address help is one live element before and during the check; an error is wired to the field', async () => {
+    let answer!: (d: DetectAnswer) => void
+    fake.detect.mockReturnValue(new Promise<DetectAnswer>(r => { answer = r }))
+    await show()
+    const help = host.querySelector('#connect-address-help')!
+    expect(help.getAttribute('role')).toBe('status')
+    expect(help.getAttribute('aria-live') ?? 'polite').toBe('polite')
+    await fill('connect-address', 'mcp.kestreldesk.com/mcp')
+    await press('Check address')
+    expect(host.querySelector('#connect-address-help')).toBe(help)
+    expect(help.textContent).toContain('Asking mcp.kestreldesk.com')
+    await act(async () => answer(found({}))); await flush()
+    // Back at the address (Change): the same element is there again, with its first words.
+    await press('Change')
+    expect(host.querySelector('#connect-address-help')).not.toBeNull()
+    expect(host.querySelector('#connect-address-help')!.getAttribute('role')).toBe('status')
+    await fill('connect-address', 'http://x.example.com')
+    await press('Check address')
+    const err = host.querySelector('#connect-address-error')!
+    expect(err.textContent).toBe(CONNECT_REASON_TEXT.address_not_https)
+    expect(field('connect-address').getAttribute('aria-describedby')?.split(' ')).toEqual(expect.arrayContaining(['connect-address-error', 'connect-address-help']))
+  })
+
+  test('M3b: when a step becomes the current one after the page is open, focus moves to its heading; on first open it does not', async () => {
+    fake.detect.mockResolvedValue(found({}))
+    await show()
+    expect(document.activeElement?.tagName).not.toBe('H2')
+    await check()
+    const h2 = step('signin').querySelector('h2')!
+    expect(h2.getAttribute('tabindex')).toBe('-1')
+    expect(document.activeElement).toBe(h2)
+    // A page opened on a connection (a link, a return) doesn't take focus.
+    await act(async () => root.unmount()); root = createRoot(host)
+    ;(document.activeElement as HTMLElement | null)?.blur?.()
+    fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
+    fake.tools.mockResolvedValue(snapshot(TICKETS))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    expect(document.activeElement?.tagName).not.toBe('H2')
+  })
+
+  test('M4: the Authorization prefix follows the hub\'s rule, and a refused prepare is said neutrally', async () => {
+    fake.detect.mockResolvedValue(found({ outcome: 'key', destinations: destinations({ mcp: 'https://mcp.ledgerline.io/mcp' }) }))
+    await show(); await check('https://mcp.ledgerline.io/mcp')
+    await press('Edit where the key goes')
+    await fill('connect-key-prefix', '2fa ')
+    expect(text()).toContain('Use a word and a space, such as "Bearer ".')
+    await fill('connect-key-prefix', 'Bearer ')
+    expect(text()).not.toContain('Use a word and a space')
+    await fill('connect-key', 'k-123')
+    fake.prepare.mockRejectedValueOnce(new AgentError('invalid', 'x'))
+    await press('Check and save key')
+    expect(notice()?.textContent).toContain("We couldn't set that up. Check the name and the address, then try again.")
+    expect(notice()?.textContent).not.toContain('already used')
+  })
+
+  test('M5: Let the Admin add it empties the key field; a key or secret with a space is refused at the page before anything is prepared', async () => {
+    fake.detect.mockResolvedValue(found({ outcome: 'key', destinations: destinations({ mcp: 'https://mcp.ledgerline.io/mcp' }) }))
+    await show(); await check('https://mcp.ledgerline.io/mcp')
+    await fill('connect-key', 'CANARY-key-typed')
+    fake.prepare.mockResolvedValue(conn({ path: 'key', state: 'waiting_key', adminMaySignIn: true }))
+    await press('Let the Admin add it')
+    expect(document.body.innerHTML).not.toContain('CANARY-key-typed')
+    await act(async () => root.unmount()); root = createRoot(host)
+    useUi.setState({ connectKey: '' })
+    fake.prepare.mockReset()
+    await show(); await check('https://mcp.ledgerline.io/mcp')
+    await fill('connect-key', 'two words')
+    expect(text()).toContain("That has a space or a character we can't send. Paste it again.")
+    expect(text()).not.toContain('two words')
+    expect(button('Check and save key')?.disabled).toBe(true)
+    expect(fake.prepare).not.toHaveBeenCalled()
+    await act(async () => root.unmount()); root = createRoot(host)
+    fake.detect.mockResolvedValue(found({ outcome: 'signin_needs_app' }))
+    await show(); await check()
+    await fill('connect-client-id', 'app-1')
+    await fill('connect-client-secret', 'a b')
+    expect(text()).toContain("That has a space or a character we can't send. Paste it again.")
+    expect(button(/^Save app and sign in/)?.disabled).toBe(true)
+    expect(fake.prepare).not.toHaveBeenCalled()
+  })
+
+  test('M6a: a live connection whose tools can\'t be read says so at Connected, with a way to read again and a way back', async () => {
+    fake.read.mockResolvedValue(conn({ state: 'live' }))
+    fake.tools.mockRejectedValueOnce(new AgentError('unavailable', 'We couldn\'t save that. Try again in a moment.'))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    expect(step('connected').textContent).toContain("We couldn't read the tools")
+    expect(step('connected').textContent).not.toContain('Reading what was confirmed.')
+    fake.tools.mockResolvedValueOnce(snapshot([tool('a', { mode: 'read' })]))
+    await press('Read the tools again')
+    expect(step('connected').textContent).toContain('Your Inhouse agent can read Kestreldesk now.')
+    expect(button('Back to Tools')).toBeDefined()
+  })
+
+  test('M6b: opening another connection drops the last one at once, and a slow answer for the first never replaces the second', async () => {
+    let slow!: (c: ConnectionDetail) => void
+    fake.read.mockImplementation((id: string) => id === 'mcp:first' ? new Promise(r => { slow = r as (c: ConnectionDetail) => void }) : Promise.resolve(conn({ id: 'mcp:second', slug: 'second', name: 'Second', state: 'waiting_signin' })))
+    useUi.setState({ connectKey: 'first' })
+    await show()
+    expect(text()).toContain('Opening the connection.')
+    await act(async () => useUi.setState({ connectKey: 'second' })); await flush()
+    expect(host.querySelector('h1')?.textContent).toBe('Connect Second')
+    await act(async () => slow(conn({ id: 'mcp:first', slug: 'first', name: 'First', state: 'needs_review' }))); await flush()
+    expect(host.querySelector('h1')?.textContent, 'the late answer was ignored').toBe('Connect Second')
+    expect(fake.tools).not.toHaveBeenCalled()
+  })
+
+  test('M6b2: a connection that is gone while another is open shows nothing of the old one', async () => {
+    fake.read.mockResolvedValueOnce(conn({ state: 'waiting_signin' }))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    expect(host.querySelector('h1')?.textContent).toBe('Connect Kestreldesk')
+    fake.read.mockRejectedValueOnce(new AgentError('not_found', 'x'))
+    await act(async () => useUi.setState({ connectKey: 'gone' })); await flush()
+    expect(host.querySelector('h1')?.textContent).toBe('Connect a tool')
+    expect(text()).not.toContain('Kestreldesk')
+    expect(notice()?.textContent).toContain("We can't find that connection.")
+  })
+
+  test('M6c: after a conflict the "read again" sentence shows only when the read worked; when it did not, the read\'s own failure shows with a way to retry', async () => {
+    await reviewing(TICKETS)
+    fake.confirmTools.mockRejectedValueOnce(new AgentError('conflict', 'x'))
+    fake.tools.mockRejectedValueOnce(new AgentError('unavailable', 'We couldn\'t save that. Try again in a moment.'))
+    await press('Confirm and connect')
+    expect(notice()?.textContent).not.toContain("It's been read again.")
+    expect(notice()?.textContent).toContain("We couldn't read the tools")
+    expect(host.querySelectorAll('[data-connect-notice]')).toHaveLength(1)
+  })
+
+  test('L10: the key and secret fields ask browsers not to keep them', async () => {
+    fake.detect.mockResolvedValue(found({ outcome: 'key', destinations: destinations({ mcp: 'https://mcp.ledgerline.io/mcp' }) }))
+    await show(); await check('https://mcp.ledgerline.io/mcp')
+    for (const id of ['connect-key']) {
+      const f = field(id)
+      expect(f.getAttribute('autocomplete')).toBe('new-password')
+      expect(f.hasAttribute('data-1p-ignore')).toBe(true)
+      expect(f.getAttribute('data-lpignore')).toBe('true')
+    }
+    await act(async () => root.unmount()); root = createRoot(host)
+    fake.detect.mockResolvedValue(found({ outcome: 'signin_needs_app' }))
+    await show(); await check()
+    const s = field('connect-client-secret')
+    expect(s.getAttribute('autocomplete')).toBe('new-password')
+    expect(s.hasAttribute('data-1p-ignore')).toBe(true)
+    expect(s.getAttribute('data-lpignore')).toBe('true')
+  })
+
+  test('L12: the snapshot time reads as a day word, not always "today"', async () => {
+    const old = snapshot(TICKETS)
+    old.list = { ...old.list!, fetchedAt: { iso: new Date(Date.now() - 3 * 86_400_000).toISOString(), ms: Date.now() - 3 * 86_400_000 } }
+    fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
+    fake.tools.mockResolvedValue(old)
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    expect(text()).toContain('Taken')
+    expect(text()).not.toContain('Taken today at')
+    await tick()
   })
 })

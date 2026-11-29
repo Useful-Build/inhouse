@@ -6,14 +6,14 @@ import { useId, useState } from 'react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { cn } from '@/lib/utils'
 import { display } from '../../../state/display'
-import { fmtTime } from '../../../lib/format'
+import { fmtDayWord, fmtTime } from '../../../lib/format'
 import { Button, Icon } from '../../../ui'
 import type { ConnectionTool } from '../../../agent/types'
-import { argumentLines, groupTools, summaryOf, tally } from './flow'
+import { groupTools, summaryOf, tally } from './flow'
 
 function ToolRow({ tool, checked, onCheck, open, onOpen }: { tool: ConnectionTool; checked: boolean; onCheck: (on: boolean) => void; open: boolean; onOpen: () => void }) {
   const id = useId()
-  const args = argumentLines(tool.inputSchema)
+  const hasArgs = Object.keys(tool.inputSchema).length > 0
   return (
     <li data-tool={tool.name} className={cn('flex items-start gap-3.5 px-4.5 py-2.5', open && 'bg-muted')}>
       <Checkbox id={`${id}-box`} className="mt-1" checked={checked} onCheckedChange={v => onCheck(v === true)} aria-label={`${tool.name}: only reads`} />
@@ -25,9 +25,9 @@ function ToolRow({ tool, checked, onCheck, open, onOpen }: { tool: ConnectionToo
           <div id={`${id}-text`} className="mt-2.5">
             <div className="mb-1.5 text-xs text-muted-foreground">What the agent reads</div>
             <pre data-model-text className="m-0 max-h-80 overflow-auto rounded-lg border border-border bg-card px-3.5 py-3 font-mono text-xs/relaxed wrap-anywhere whitespace-pre-wrap text-foreground-2" tabIndex={0}>{tool.description === '' ? '(no description)' : tool.description}</pre>
-            {args.length > 0 && <>
+            {hasArgs && <>
               <div className="mt-3 mb-1.5 text-xs text-muted-foreground">What it can be given</div>
-              <pre className="m-0 overflow-x-auto rounded-lg border border-border bg-card px-3.5 py-3 font-mono text-xs/relaxed text-foreground-2" tabIndex={0}>{args.join('\n')}</pre>
+              <pre data-model-schema className="m-0 max-h-80 overflow-auto rounded-lg border border-border bg-card px-3.5 py-3 font-mono text-xs/relaxed whitespace-pre text-foreground-2" tabIndex={0}>{JSON.stringify(tool.inputSchema, null, 2)}</pre>
             </>}
             {tool.readOnlyHint !== null && <p className="mt-2 text-xs text-muted-foreground">{tool.readOnlyHint ? 'The server says it only reads.' : 'The server says it can change things.'}</p>}
           </div>
@@ -83,7 +83,7 @@ export function ReviewStep({ name, tools, start, marks, onMark, takenAtMs, busy,
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-divider px-4.5 py-3.5">
           <span aria-live="polite" className="min-w-0 flex-1 basis-40 text-sm text-muted-foreground">
             {`${count.reads} ${count.reads === 1 ? 'read' : 'reads'}, ${count.writes} ${count.writes === 1 ? 'write' : 'writes'}`}
-            {takenAtMs !== null && ` · Taken today at ${fmtTime(takenAtMs, display())}`}
+            {takenAtMs !== null && ` · Taken ${fmtDayWord(takenAtMs, Date.now(), display())} at ${fmtTime(takenAtMs, display())}`}
           </span>
           <Button size="lg" className="w-full sm:w-auto" disabled={busy || total === 0} onClick={onConfirm}>Confirm and connect</Button>
         </div>

@@ -302,7 +302,7 @@ test.describe('a sign-in', () => {
     const body = stepOf(page, 'signin')
     await expect(body).toHaveAttribute('data-state', 'now')
     // The host comes first in the words and is on the button; no sign-in has been started and nothing is prepared yet.
-    await expect(body.locator('p').first()).toContainText(new RegExp(`^${HOSTS.login.replaceAll('.', '\\.')} is where you sign in\\.`))
+    expect(((await body.locator('p').first().textContent()) ?? '').startsWith(`${HOSTS.login} is where you sign in.`), 'the words begin with the host').toBe(true)
     await expect(body.getByRole('button', { name: `Sign in at ${HOSTS.login}` })).toBeVisible()
     await expect(body.getByRole('button', { name: 'Let the Admin sign in' })).toBeVisible()
     expect(made).toEqual([])

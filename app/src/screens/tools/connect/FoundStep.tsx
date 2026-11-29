@@ -6,18 +6,20 @@ import type { ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '../../../ui'
-import { aboutProblem, keyPlaceLine, keyPlaceProblem, nameProblem } from './flow'
+import { aboutProblem, credentialProblem, keyPlaceLine, keyPlaceProblem, nameProblem } from './flow'
 
 const SUB = 'mt-1 text-sm text-pretty text-foreground-3'
 const MONO = 'font-mono text-sm text-foreground'
 
-/** A value that can't be read back: dots, no reveal, nothing the browser fills or keeps. */
-function SecretField({ id, label, value, onChange, hint }: { id: string; label: string; value: string; onChange: (v: string) => void; hint?: string }) {
+/** A value that can't be read back: dots, no reveal, and nothing a browser or a password manager offers to keep. */
+function SecretField({ id, label, value, onChange, hint, problem }: { id: string; label: string; value: string; onChange: (v: string) => void; hint?: string; problem?: string | null }) {
+  const describedBy = [problem ? `${id}-problem` : null, hint ? `${id}-hint` : null].filter(Boolean).join(' ') || undefined
   return (
     <div className="mt-4">
       <Label htmlFor={id} className="mb-1.5 block text-sm font-strong">{label}</Label>
-      <Input id={id} type="password" className="font-mono text-sm" autoComplete="off" autoCapitalize="none" spellCheck={false} data-write-only
-        value={value} onChange={e => onChange(e.target.value)} aria-describedby={hint ? `${id}-hint` : undefined} />
+      <Input id={id} type="password" className="font-mono text-sm" autoComplete="new-password" autoCapitalize="none" spellCheck={false} data-write-only data-1p-ignore data-lpignore="true"
+        value={value} onChange={e => onChange(e.target.value)} aria-invalid={problem ? true : undefined} aria-describedby={describedBy} />
+      {problem && <p id={`${id}-problem`} role="alert" className="mt-1.5 text-sm text-destructive-text">{problem}</p>}
       {hint && <p id={`${id}-hint`} className="mt-1.5 text-sm text-muted-foreground">{hint}</p>}
     </div>
   )
@@ -91,20 +93,24 @@ export function AppBody({ name, host, busy, onSave }: {
 }) {
   const [id, setId] = useState('')
   const [secret, setSecret] = useState('')
+  const idBad = credentialProblem(id.trim(), 512)
+  const secretBad = credentialProblem(secret, 4096)
+  const held = busy || id.trim() === '' || idBad !== null || secretBad !== null
   return (
     // The secret empties as it's sent, win or lose.
-    <form onSubmit={e => { e.preventDefault(); if (!busy && id.trim() !== '') { const sent = secret; setSecret(''); onSave(id.trim(), sent === '' ? null : sent) } }}>
+    <form onSubmit={e => { e.preventDefault(); if (!held) { const sent = secret; setSecret(''); onSave(id.trim(), sent === '' ? null : sent) } }}>
       <p className={SUB}>
         {host !== null && <><span className={MONO}>{host}</span> doesn't take Inhouse by itself. </>}
         Register an app there, then paste its ID and secret. {name} can't be signed in to without it.
       </p>
       <div className="mt-4">
         <Label htmlFor="connect-client-id" className="mb-1.5 block text-sm font-strong">Client ID</Label>
-        <Input id="connect-client-id" className="font-mono text-sm" autoComplete="off" autoCapitalize="none" spellCheck={false} data-write-only value={id} onChange={e => setId(e.target.value)} />
+        <Input id="connect-client-id" className="font-mono text-sm" autoComplete="off" autoCapitalize="none" spellCheck={false} data-write-only value={id} aria-invalid={idBad ? true : undefined} aria-describedby={idBad ? 'connect-client-id-problem' : undefined} onChange={e => setId(e.target.value)} />
+        {idBad && <p id="connect-client-id-problem" role="alert" className="mt-1.5 text-sm text-destructive-text">{idBad}</p>}
       </div>
-      <SecretField id="connect-client-secret" label="Client secret" value={secret} onChange={setSecret} hint="Pasted once. No one can view it after that." />
+      <SecretField id="connect-client-secret" label="Client secret" value={secret} onChange={setSecret} problem={secretBad} hint="Pasted once. No one can view it after that." />
       <div className="mt-3.5 flex flex-wrap gap-2.5">
-        <Button type="submit" size="lg" disabled={busy || id.trim() === ''}>{host !== null ? `Save app and sign in at ${host}` : 'Save app and sign in'}</Button>
+        <Button type="submit" size="lg" disabled={held}>{host !== null ? `Save app and sign in at ${host}` : 'Save app and sign in'}</Button>
       </div>
     </form>
   )
@@ -120,11 +126,12 @@ export function KeyBody({ name, host, busy, admin, place, onPlace, onSave, onAdm
   const [key, setKey] = useState('')
   const [editing, setEditing] = useState(false)
   const bad = place ? keyPlaceProblem(place) : null
+  const keyBad = credentialProblem(key, 4096)
   return (
     // The field empties as it's sent, win or lose: a refused key is pasted again, and none lingers on the page.
-    <form onSubmit={e => { e.preventDefault(); if (!busy && key !== '' && bad === null) { const sent = key; setKey(''); onSave(sent) } }}>
+    <form onSubmit={e => { e.preventDefault(); if (!busy && key !== '' && bad === null && keyBad === null) { const sent = key; setKey(''); onSave(sent) } }}>
       <p className={SUB}>Paste it once. We check it with {name} before saving, and no one can view it after that.</p>
-      <SecretField id="connect-key" label="API key" value={key} onChange={setKey} />
+      <SecretField id="connect-key" label="API key" value={key} onChange={setKey} problem={keyBad} />
       <dl className="m-0 mt-3.5">
         <Row k="Sent as">
           <span className="flex items-center gap-2">
@@ -148,8 +155,8 @@ export function KeyBody({ name, host, busy, admin, place, onPlace, onSave, onAdm
         <Row k="Only sent to"><span className={MONO}>{host}</span></Row>
       </dl>
       <div className="mt-3.5 flex flex-wrap gap-2.5">
-        <Button type="submit" size="lg" disabled={busy || key === '' || bad !== null}>Check and save key</Button>
-        {admin === 'offer' && onAdmin && <Button variant="outline" size="lg" disabled={busy || bad !== null} onClick={onAdmin}>Let the Admin add it</Button>}
+        <Button type="submit" size="lg" disabled={busy || key === '' || bad !== null || keyBad !== null}>Check and save key</Button>
+        {admin === 'offer' && onAdmin && <Button variant="outline" size="lg" disabled={busy || bad !== null} onClick={() => { setKey(''); onAdmin() }}>Let the Admin add it</Button>}
       </div>
     </form>
   )

@@ -95,9 +95,14 @@ export function keyPlaceProblem(place: { header: string; prefix: string }): stri
   if (!TOKEN.test(h)) return 'The header name is letters, numbers and - only.'
   const low = h.toLowerCase()
   if (FORBIDDEN_HEADERS.includes(low) || low.startsWith('mcp-')) return "That header can't carry a key."
-  if (low === 'authorization' && place.prefix !== '' && !/^[A-Za-z0-9._~+-]+ $/.test(place.prefix)) return 'Use a word and a space, such as "Bearer ".'
+  if (low === 'authorization' && place.prefix !== '' && !/^[A-Za-z][A-Za-z0-9-]* $/.test(place.prefix)) return 'Use a word and a space, such as "Bearer ".'
   if (/[^\x20-\x7e]/.test(place.prefix) || place.prefix.length > 32) return 'The prefix is 32 plain characters at most.'
   return null
+}
+/** Why a key or a client secret can't be sent, in words that never repeat it, or null: 1 to `max` printable characters with no space (the contract's rule for route 166). */
+export function credentialProblem(value: string, max: number): string | null {
+  if (value === '') return null
+  return value.length <= max && /^[\x21-\x7e]+$/.test(value) ? null : "That has a space or a character we can't send. Paste it again."
 }
 /** The key's place as a line: `Authorization: Bearer <key>`. */
 export const keyPlaceLine = (place: { header: string; prefix: string }): string => `${place.header}: ${place.prefix}<key>`
@@ -145,31 +150,6 @@ export function tally(tools: readonly ConnectionTool[], marks: Record<string, bo
 /** The confirm's tools: each one the person saw, at the hash they saw, as a read or a write (N43). */
 export function confirmTools(tools: readonly ConnectionTool[], marks: Record<string, boolean>): { name: string; defHash: string; mode: 'read' | 'write' }[] {
   return tools.filter(selectable).map(t => ({ name: t.name, defHash: t.defHash, mode: marks[t.name] === true ? 'read' as const : 'write' as const }))
-}
-
-interface SchemaShape { properties?: unknown; required?: unknown }
-const asRecord = (v: unknown): Record<string, unknown> | null => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : null)
-
-/** A property's type in a few plain words: its listed values (`"open" | "solved"`), or its type, or `any`. */
-function typeWords(p: unknown): string {
-  const o = asRecord(p)
-  if (!o) return 'any'
-  if (Array.isArray(o.enum) && o.enum.length > 0 && o.enum.length <= 8) return o.enum.map(v => JSON.stringify(v)).join(' | ')
-  if (typeof o.type === 'string') return o.type === 'array' ? 'list' : o.type
-  if (Array.isArray(o.type)) return o.type.filter((t): t is string => typeof t === 'string').join(' | ') || 'any'
-  return 'any'
-}
-
-/** What a tool can be given, one line per property: `status?  "open" | "solved"` (`?` for optional). At most 12 lines, then how many more. */
-export function argumentLines(schema: Record<string, unknown>): string[] {
-  const s = schema as SchemaShape
-  const props = asRecord(s.properties)
-  if (!props) return []
-  const required = new Set(Array.isArray(s.required) ? s.required.filter((r): r is string => typeof r === 'string') : [])
-  const names = Object.keys(props)
-  const width = Math.min(24, Math.max(...names.map(n => n.length + (required.has(n) ? 0 : 1))))
-  const lines = names.slice(0, 12).map(n => `${(required.has(n) ? n : `${n}?`).padEnd(width)}  ${typeWords(props[n])}`)
-  return names.length > 12 ? [...lines, `and ${names.length - 12} more`] : lines
 }
 
 /** The first line of a tool's description, as the row's summary (the full text opens under it). */

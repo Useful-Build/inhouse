@@ -50,8 +50,8 @@ describe('a refusal with no reason', () => {
     expect(noticeOf(new AgentError('not_found', 'raw words'), 'load').text).toBe("We can't find that connection. It may have been removed.")
     expect(noticeOf(new AgentError('conflict', 'raw words'), 'confirm').text).toBe("The tool's list changed while you were reviewing it. It's been read again.")
     expect(noticeOf(new AgentError('conflict', 'raw words'), 'prepare').text).toBe('Someone changed this first. Read it again and try once more.')
-    expect(noticeOf(new AgentError('invalid', 'raw words'), 'prepare').text).toBe('That name is already used by another tool, or you have reached the limit of 20. Choose a different name.')
-    expect(noticeOf(new AgentError('invalid', 'raw words'), 'connector').text).toContain('Choose a different name')
+    expect(noticeOf(new AgentError('invalid', 'raw words'), 'prepare').text).toBe("We couldn't set that up. Check the name and the address, then try again.")
+    expect(noticeOf(new AgentError('invalid', 'raw words'), 'connector').text).toBe("We couldn't set that up. Check the name and the address, then try again.")
     expect(noticeOf(new AgentError('invalid', 'raw words'), 'credential').text).toBe("That isn't allowed. Check it and try again.")
   })
   test('the client\'s own fixed words come through for a network or server failure; anything that isn\'t an AgentError is a plain failure and shows nothing it carries', () => {

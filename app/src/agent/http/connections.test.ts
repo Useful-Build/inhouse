@@ -102,4 +102,11 @@ describe('a refusal keeps its reason', () => {
     expect(odd).toMatchObject({ code: 'invalid' })
     expect((odd as AgentError).reason).toBeUndefined()
   })
+  test('an unknown reason never costs the error its code: the body\'s code is kept whatever the status says', async () => {
+    const e = await detectAddress(server(400, { error: { code: 'forbidden', reason: 'who_knows' } }).transport, 'https://mcp.example.com/mcp').then(() => null, (x: unknown) => x)
+    expect(e).toMatchObject({ code: 'forbidden' })
+    expect((e as AgentError).reason).toBeUndefined()
+    const c = await readConnection(server(500, { error: { code: 'conflict', reason: 'also_unknown' } }).transport, 'mcp:ledgerline').then(() => null, (x: unknown) => x)
+    expect(c).toMatchObject({ code: 'conflict' })
+  })
 })

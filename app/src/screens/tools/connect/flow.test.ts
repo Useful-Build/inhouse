@@ -11,7 +11,7 @@ import { CONNECT_REASON_TEXT } from '../../../../shared/connect-reasons'
 import { ConnectionStateSchema, DetectInputSchema, DetectOutcomeSchema, RESERVED_CONNECTION_SLUGS } from '../../../../shared/contract/connections'
 import type { ConnectionTool } from '../../../agent/types'
 import {
-  RESERVED_SLUGS, STEP_IDS, argumentLines, confirmTools, foundOf, groupTools, hostOf, keyPlaceLine, keyPlaceProblem, nameOfHost, nameProblem, parseAddress, settingsFor, shortAddress,
+  RESERVED_SLUGS, STEP_IDS, credentialProblem, confirmTools, foundOf, groupTools, hostOf, keyPlaceLine, keyPlaceProblem, nameOfHost, nameProblem, parseAddress, settingsFor, shortAddress,
   signInHost, slugOfId, slugOfName, startMarks, stepOfState, summaryOf, tally,
 } from './flow'
 
@@ -119,6 +119,9 @@ describe('the key\'s place', () => {
       expect(keyPlaceProblem({ header, prefix: '' }), header).not.toBeNull()
     }
     expect(keyPlaceProblem({ header: 'Authorization', prefix: 'Basic' })).toBe('Use a word and a space, such as "Bearer ".')
+    // The hub's own rule for the Authorization prefix: a letter first, then letters, digits and hyphens, then one space.
+    for (const ok of ['Bearer ', 'Token ', 'Api-Key ', 'B2 ']) expect(keyPlaceProblem({ header: 'Authorization', prefix: ok }), ok).toBeNull()
+    for (const bad of ['2fa ', '.x ', '~x ', '+x ', 'a_b ', 'a.b ', ' Bearer ', 'Bearer  ', 'Bearer']) expect(keyPlaceProblem({ header: 'Authorization', prefix: bad }), bad).toBe('Use a word and a space, such as "Bearer ".')
     expect(keyPlaceProblem({ header: 'X-Key', prefix: 'a\nb' })).toBe('The prefix is 32 plain characters at most.')
   })
 })
@@ -169,20 +172,23 @@ describe('the review', () => {
       expect(sent.length).toBe(tally(ts, marks).reads + tally(ts, marks).writes)
     }), { numRuns: 300 })
   })
-  test('what a tool can be given reads one line a property, optional marked, listed values spelled out, at most 12 then how many more', () => {
-    expect(argumentLines({})).toEqual([])
-    expect(argumentLines({ type: 'object', properties: { status: { enum: ['open', 'solved'] }, limit: { type: 'number' }, id: { type: 'string' } }, required: ['id'] })).toEqual([
-      'status?  "open" | "solved"', 'limit?   number', 'id       string',
-    ])
-    const many = Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`p${i}`, { type: 'array' }]))
-    const lines = argumentLines({ properties: many })
-    expect(lines).toHaveLength(13)
-    expect(lines[12]).toBe('and 3 more')
-    expect(argumentLines({ properties: { x: 5 } as unknown as Record<string, unknown> })[0]).toContain('any')
-  })
   test('a row\'s summary is the description\'s first line, else the title', () => {
     expect(summaryOf({ title: 'T', description: '\n  First line.\nSecond.' })).toBe('First line.')
     expect(summaryOf({ title: 'Only title', description: '' })).toBe('Only title')
     expect(summaryOf({ title: null, description: '' })).toBe('')
+  })
+})
+
+describe('a credential before it is sent', () => {
+  test('a key or secret is 1 to the limit of printable characters with no space, checked with a plain message that never echoes it', () => {
+    expect(credentialProblem('abc-DEF_123', 4096)).toBeNull()
+    expect(credentialProblem('a'.repeat(4096), 4096)).toBeNull()
+    for (const bad of ['two words', 'tab\there', 'new\nline', 'caf\u00e9', 'a'.repeat(4097)]) {
+      const p = credentialProblem(bad, 4096)
+      expect(p, bad).toBe("That has a space or a character we can't send. Paste it again.")
+      expect(p).not.toContain(bad)
+    }
+    expect(credentialProblem('a'.repeat(513), 512)).not.toBeNull()
+    expect(credentialProblem('', 4096)).toBeNull()
   })
 })

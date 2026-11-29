@@ -9,6 +9,11 @@ export function rememberPending(id: string): void {
   try { sessionStorage.setItem(KEY, id) } catch (e) { console.warn('Inhouse: could not remember the connection across the sign-in.', e) }
 }
 
+/** Forgets it: the sign-in didn't start. */
+export function forgetPending(): void {
+  try { sessionStorage.removeItem(KEY) } catch (e) { console.warn('Inhouse: could not forget the connection the sign-in was for.', e) }
+}
+
 /** The slug of the connection the sign-in was for, once; null when none was remembered. */
 export function takePending(): string | null {
   try {

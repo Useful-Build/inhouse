@@ -1,7 +1,7 @@
 // What the connect screens say when something is refused (Stage 1 M4-U1, N38). Every refusal is one sentence of ours: a reason from
 // the fixed list (shared/connect-reasons.ts) or the refusal's code, never text from the server or the tool, an address or a key.
 // Plain words, no dashes, no exclamation marks.
-import { connectReasonText, isConnectReasonCode } from '../../../../shared/connect-reasons'
+import { REASON_NO_CLIENT, connectReasonText, isConnectReasonCode } from '../../../../shared/connect-reasons'
 import type { ConnectReasonCode } from '../../../../shared/connect-reasons'
 import { CONNECT_REFUSAL, NOT_FOUND } from '../../../../shared/contract/error-codes'
 import { AgentError } from '../../../agent/types'
@@ -41,7 +41,7 @@ function byCode(e: AgentError, at: Where): string {
     case NOT_FOUND: return "We can't find that connection. It may have been removed."
     case 'conflict': return at === 'confirm' ? "The tool's list changed while you were reviewing it. It's been read again." : 'Someone changed this first. Read it again and try once more.'
     case 'invalid': return at === 'prepare' || at === 'connector'
-      ? 'That name is already used by another tool, or you have reached the limit of 20. Choose a different name.'
+      ? "We couldn't set that up. Check the name and the address, then try again."
       : "That isn't allowed. Check it and try again."
     default: return e.message // offline, unavailable, rate limited, signed out, unknown: the client's own fixed words
   }
@@ -71,3 +71,6 @@ export function noticeOfReason(reason: string | null, at: Where): Notice {
 export function detailsText(n: Notice, host: string | null, when: string): string {
   return [n.title, n.text, ...(n.reason ? [`Reason: ${n.reason}`] : []), ...(host ? [`Host: ${host}`] : []), `When: ${when}`].join('\n')
 }
+
+/** The login server takes no Inhouse app by itself: the screen asks for a registered app's ID and secret instead. */
+export const needsClient = (error: unknown): boolean => error instanceof AgentError && error.reason === REASON_NO_CLIENT

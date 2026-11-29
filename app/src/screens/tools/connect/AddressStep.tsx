@@ -16,13 +16,14 @@ export function AddressStep({ value, onChange, onCheck, checking, host, error }:
       <div className="flex flex-wrap gap-2.5">
         <Input id="connect-address" className="min-w-0 flex-1 basis-60 font-mono text-sm" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false}
           placeholder="https://mcp.example.com/mcp" value={value} readOnly={checking} aria-invalid={error !== null}
-          aria-describedby="connect-address-help" onChange={e => onChange(e.target.value)} />
+          aria-describedby={error !== null ? 'connect-address-error connect-address-help' : 'connect-address-help'} onChange={e => onChange(e.target.value)} />
         <Button type="submit" size="lg" disabled={checking || value.trim() === ''} className="min-w-35">
           {checking ? <><Spinner aria-hidden="true" />Checking</> : 'Check address'}
         </Button>
       </div>
-      {error !== null && <p role="alert" className="mt-2 text-sm text-pretty text-destructive-text">{error}</p>}
-      <p id="connect-address-help" role={checking ? 'status' : undefined} className="mt-2.5 text-sm text-pretty text-muted-foreground">
+      {error !== null && <p id="connect-address-error" role="alert" className="mt-2 text-sm text-pretty text-destructive-text">{error}</p>}
+      {/* One live region, there before the check and after it: only its words change. */}
+      <p id="connect-address-help" role="status" aria-live="polite" className="mt-2.5 text-sm text-pretty text-muted-foreground">
         {checking && host !== null ? `Asking ${host} what it needs. No login is sent.` : 'We only ask the server what it needs. No login is sent and no tool is run.'}
       </p>
       {!checking && <p className="mt-2 text-sm text-pretty text-muted-foreground">Only have the tool's website? Paste that. We'll tell you if it needs a built connector.</p>}
