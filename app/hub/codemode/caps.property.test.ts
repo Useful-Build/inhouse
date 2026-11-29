@@ -101,8 +101,8 @@ function model(steps: Step[]): { expected: Expected[]; total: number } {
   let spent = false
   const expected = steps.map((s, i): Expected => {
     if (i >= MAX_CALLS) return { outcome: 'calls', reached: false }
-    // GraphQL stops once the total is past the cap; a tools call once nothing is left.
-    if (spent || (s.kind === 'graphql' ? total > MAX_READ_BYTES : total >= MAX_READ_BYTES)) return { outcome: 'bytes', reached: false }
+    // Every kind stops once nothing is left.
+    if (spent || total >= MAX_READ_BYTES) return { outcome: 'bytes', reached: false }
     const left = MAX_READ_BYTES - total
     const raw = s.kind === 'conn' ? s.size : s.size + 2
     // A connection's read stops at what is left (charged that much); the other two read their whole answer.

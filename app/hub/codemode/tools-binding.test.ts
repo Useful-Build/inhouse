@@ -88,7 +88,7 @@ function gateway(o: { shopify?: ScriptClient; slack?: (upstream: string, args: R
     connections: connectionReads(w.deps()),
   }
 }
-const apiFor = (deps: ReadyGatewayDeps, shopify?: ScriptClient) => new ScriptApi(shopify ?? deps.shopifyFor(deps.registry.modules[0]!), '2026-10', { now: () => w.clock.ms }, scriptTools(deps, run))
+const apiFor = (deps: ReadyGatewayDeps, shopify?: ScriptClient) => new ScriptApi(shopify ?? deps.shopifyFor(deps.registry.modules[0]!), '2026-10', {}, scriptTools(deps, run))
 
 describe('an untrusted connection isn\'t in `tools` (N49)', () => {
   it('its read is unknown inside a script and nothing reaches it; trusted, the same call runs (the control)', async () => {
@@ -189,7 +189,8 @@ describe('bytes are charged before any shaping (N47)', () => {
     expect(api.bytes).toBe(MAX_READ_BYTES - 64)
     await expect(api.call('opn', 'notes_search', { query: 'kestrel' })).rejects.toThrow(CODE_BYTES_MESSAGE)
     expect(api.sources).toEqual([])
-    expect(api.bytes).toBeLessThanOrEqual(MAX_READ_BYTES)
+    // Every byte its cut-off answer read is charged too (#808: the total may pass the cap by that last read, never more).
+    expect(api.bytes).toBeGreaterThan(MAX_READ_BYTES - 64)
     // Spent: nothing more goes upstream, whatever the call.
     const before = toolCalls(url).length
     await expect(api.call('opn', 'notes_search', { query: 'fern' })).rejects.toThrow(CODE_BYTES_MESSAGE)
@@ -322,9 +323,9 @@ describe('code_run\'s answer is framed as outside data once a connection\'s data
     async run(_code, api, kind) {
       expect(kind).toBe('code')
       try {
-        return { outcome: 'ok', result: await script(api), calls: api.calls, bytes: api.bytes, ms: 1 }
+        return { outcome: 'ok', result: await script(api), calls: api.calls, bytes: api.bytes, ms: 1, carried: [] }
       } catch (e) {
-        return { outcome: 'error', error: `Error: ${(e as Error).message}`, calls: api.calls, bytes: api.bytes, ms: 1 }
+        return { outcome: 'error', error: `Error: ${(e as Error).message}`, calls: api.calls, bytes: api.bytes, ms: 1, carried: [] }
       } finally {
         api.close()
       }

@@ -21,7 +21,7 @@ import type { Tool } from '@modelcontextprotocol/client'
 import { z } from 'zod'
 import type { ConnectionListFreshness, ConnectionState, ConnectionTool, ConnectionTools, HubErrorCode, HubResult } from '../index/contract'
 import { CONNECTION_CAPS } from '../index/contract'
-import { err, ok } from '../index/errors'
+import { err, hubError, ok } from '../index/errors'
 import { HUB_TOOL_NAME, ServerToolNameSchema } from '../index/schemas'
 import { canonicalJson, definitionHash } from './hash'
 import type { ObjectOpContext } from './hooks'
@@ -397,7 +397,11 @@ type RefreshCtx = Pick<ObjectOpContext, 'read' | 'call' | 'now' | 'commit'>
 const STOPPED_FAILURES: ReadonlySet<HubErrorCode> = new Set(['needs_key', 'credentials_rejected', 'key_unavailable', 'scope_mismatch', 'invalid_args'])
 
 /** A refresh's outcome: the record as it is after, and whether this refresh stored a complete list itself. */
-export type Refresh = { record: ConnectionRecord | null; stored: boolean }
+/** `bytes` (M4-K1): what a script's refresh read, stored or not. */
+export type Refresh = { record: ConnectionRecord | null; stored: boolean; bytes?: number }
+
+/** A script's budget (M4-K1): what its read may still read, and for how long. */
+type Budget = { bytes: number; ms: number }
 
 /**
  * One list, through connectionCall: drift.ts's `afterCall` stores it (answering ok only when it did) or records an
@@ -405,10 +409,15 @@ export type Refresh = { record: ConnectionRecord | null; stored: boolean }
  * the connection's own reasons (`STOPPED_FAILURES`), and only under the fence read when it started, so a record that
  * moved meanwhile (recovered, a new generation) is never put back into `unavailable`.
  */
-async function refreshNow(ctx: RefreshCtx): Promise<Refresh> {
+async function refreshNow(ctx: RefreshCtx, budget?: Budget): Promise<Refresh> {
   const start = ctx.read()
   if (!start) return { record: null, stored: false }
-  const res = await ctx.call({ kind: 'list' })
+  const res = await ctx.call(budget ? { kind: 'list', budget } : { kind: 'list' })
+  if (budget) {
+    // A script's refresh: its bytes are reported, and a failure is never recorded (it may be the script's own budget).
+    const bytes = res.ok ? (res.value.kind === 'list' ? (res.value.bytes ?? 0) : 0) : (res.bytes ?? 0)
+    return { record: ctx.read(), stored: res.ok, bytes }
+  }
   if (res.ok) return { record: ctx.read(), stored: true }
   if (res.sent === 'no' && STOPPED_FAILURES.has(res.error.code) && (start.lastError === null || ctx.read()?.lastError?.atMs === start.lastError.atMs)) {
     // Only on the list it started from (#791): a newer list another call stored meanwhile isn't this failure's.
@@ -418,10 +427,10 @@ async function refreshNow(ctx: RefreshCtx): Promise<Refresh> {
 }
 
 /** A stale list refreshed through connectionCall. `forRead`: route 168's floor applies. */
-export async function refreshIfStale(ctx: RefreshCtx, opts: { forRead?: boolean } = {}): Promise<Refresh> {
+export async function refreshIfStale(ctx: RefreshCtx, opts: { forRead?: boolean; budget?: Budget } = {}): Promise<Refresh> {
   const r = ctx.read()
   if (!r || !(opts.forRead ? shouldRefreshForRead(r, ctx.now()) : shouldRefresh(r, ctx.now()))) return { record: r, stored: false }
-  return refreshNow(ctx)
+  return refreshNow(ctx, opts.budget)
 }
 
 /**
@@ -435,9 +444,28 @@ export async function callFresh(ctx: RefreshCtx, req: Exclude<ConnectionCallRequ
   if (!before) return ctx.call(req)
   // Fresh when it begins: the call keeps that list (or a newer one) through its own awaits.
   if (isFresh(before, ctx.now())) return ctx.call({ ...req, refreshed: tokenOf(before.list!) })
+  const budget = req.kind === 'read' ? req.budget : undefined
+  if (budget) return scriptCallFresh(ctx, req as Extract<ConnectionCallRequest, { kind: 'read' }>, budget)
   const r = await refreshIfStale(ctx)
   const list = r.record?.list
   return ctx.call(r.stored && list ? { ...req, refreshed: tokenOf(list) } : req)
+}
+
+/**
+ * A script's read on a stale list (M4-K1, N47): the refresh is held to the script's budget and charged to the read
+ * (what it read is added to the call's `bytes`, stored or not, refused or not), and the read gets only what is left.
+ */
+async function scriptCallFresh(ctx: RefreshCtx, req: Extract<ConnectionCallRequest, { kind: 'read' }>, budget: Budget): Promise<CallResult> {
+  const startedMs = ctx.now()
+  const r = await refreshIfStale(ctx, { budget })
+  const listBytes = r.bytes ?? 0
+  const left: Budget = { bytes: budget.bytes - listBytes, ms: budget.ms - (ctx.now() - startedMs) }
+  if (left.bytes <= 0) return { ok: false, error: hubError('result_too_large'), sent: 'no', bytes: listBytes }
+  if (left.ms <= 0) return { ok: false, error: hubError('upstream_unavailable'), sent: 'no', bytes: listBytes }
+  const list = r.record?.list
+  const res = await ctx.call({ ...req, budget: left, ...(r.stored && list ? { refreshed: tokenOf(list) } : {}) })
+  if (res.ok) return res.value.kind === 'read' ? { ok: true, value: { ...res.value, bytes: (res.value.bytes ?? 0) + listBytes } } : res
+  return { ...res, bytes: (res.bytes ?? 0) + listBytes }
 }
 
 /** Route 168's answer: the stored snapshot, exactly the text the model reads. */

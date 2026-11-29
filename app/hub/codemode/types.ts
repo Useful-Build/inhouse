@@ -3,11 +3,16 @@
 // Stage 1 M4-K1 (N47): code_run's second reach, `tools`, is a `ScriptTools` (tools-binding.ts) behind the same ScriptApi.
 import type { HubError, HubResult } from '../index/contract'
 import type { ScriptApi } from './api'
+import type { Carried } from './isolates'
 
+/**
+ * `carried` (M4-K1, isolates.ts): the connections whose data a warm isolate may still hold from earlier runs of the same
+ * code, or `unknown`; route.ts frames a code_run answer with them. Always set by the sandbox.
+ */
 export type CodeModeOutcome =
-  | { outcome: 'ok'; result: unknown; calls: number; bytes: number; ms: number }
+  | { outcome: 'ok'; result: unknown; calls: number; bytes: number; ms: number; carried?: Carried }
   /** `error` is the script's own error text, or a fixed message; never an upstream body. */
-  | { outcome: 'error' | 'timeout' | 'bad_return'; error: string; calls: number; bytes: number; ms: number }
+  | { outcome: 'error' | 'timeout' | 'bad_return'; error: string; calls: number; bytes: number; ms: number; carried?: Carried }
 
 /** Which sandbox a script runs in: `shop` (shopify_script_run: `shop` only) or `code` (code_run: `shop` and `tools`). */
 export type ScriptKind = 'shop' | 'code'

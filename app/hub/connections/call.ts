@@ -30,7 +30,8 @@ type Refreshed = { fetchedAtMs: number; untilMs?: number }
 
 /** What a caller asks. A write names the pins it was approved under (N46); the server sets them, never a request. */
 export type ConnectionCallRequest =
-  | { kind: 'list' }
+  /** `budget` (M4-K1): a list a script's read makes first (a stale list's refresh), held to what the script has left. */
+  | { kind: 'list'; budget?: { bytes: number; ms: number } }
   /**
    * Stage 1 M4-K1 (N47, N49), a script's read: `trustedOnly` refuses it at every last check unless the connection is trusted
    * now (drift.ts), and `budget` holds the call to what the script has left (sdk.ts `McpToolCall.budget`).
@@ -43,7 +44,7 @@ export type Fence = { generation: number; policyRev: number; state: ConnectionSt
 
 export type CallOutcome =
   /** `excluded`: tools the SDK's rule left out, whole (#659); `ttlMs`: the list's own freshness, null on 2025 (sdk.ts). */
-  | { kind: 'list'; tools: Tool[]; excluded: Tool[]; ttlMs: number | null; era: Era }
+  | { kind: 'list'; tools: Tool[]; excluded: Tool[]; ttlMs: number | null; era: Era; bytes?: number }
   /** `structured`: the answer's `structuredContent`, a JSON object (M4-T, N44), when it carried one. */
   /** `bytes` (M4-K1): answer bytes read over the call, retries included, before any shaping (sdk.ts `wireBytes`). */
   | { kind: 'read'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; era: Era; bytes?: number }
@@ -255,8 +256,17 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
 
   let result: CallResult
   if (req.kind === 'list') {
-    const out = await sdkListTools(sdk, target)
-    result = settle(out) ?? (out.kind === 'ok' ? { ok: true, value: { kind: 'list', tools: out.tools, excluded: out.excluded, ttlMs: out.ttlMs, era: out.era } } : refused('internal'))
+    const budget = req.budget
+    const out = await sdkListTools(sdk, target, budget ? { budget } : {})
+    if (budget) {
+      // A script's refresh (M4-K1): what it read is reported, and running past the script's bytes is too large for it.
+      const bytes = out.bytes ?? 0
+      const s = settle(out)
+      if (s && !s.ok) result = { ...s, ...(out.kind === 'error' && out.reason === 'over_budget' && out.wire.some(e => e.overBudget === 'bytes') ? { error: hubError('result_too_large') } : {}), bytes }
+      else result = out.kind === 'ok' ? { ok: true, value: { kind: 'list', tools: out.tools, excluded: out.excluded, ttlMs: out.ttlMs, era: out.era, bytes } } : refused('internal')
+    } else {
+      result = settle(out) ?? (out.kind === 'ok' ? { ok: true, value: { kind: 'list', tools: out.tools, excluded: out.excluded, ttlMs: out.ttlMs, era: out.era } } : refused('internal'))
+    }
   } else {
     const tool = r0.tools.find(t => t.name === req.tool)
     if (!tool) return refused('unknown_tool')

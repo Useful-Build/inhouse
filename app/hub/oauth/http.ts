@@ -66,14 +66,15 @@ export async function send(
   }
 }
 
-type Capped = { kind: 'ok'; text: string; bytes: number } | { kind: 'too_large' } | { kind: 'bad_utf8' } | { kind: 'failed' }
+/** `bytes`: what was read off the body before it ended, whatever the outcome (M4-K1 charges every one). */
+type Capped = { kind: 'ok'; text: string; bytes: number } | { kind: 'too_large'; bytes: number } | { kind: 'bad_utf8'; bytes: number } | { kind: 'failed'; bytes: number }
 
 async function readCapped(res: Response, limit: number): Promise<Capped> {
   if (!res.body) return { kind: 'ok', text: '', bytes: 0 }
   const declared = Number(res.headers.get('Content-Length'))
   if (Number.isFinite(declared) && declared > limit) {
     await res.body.cancel().catch(() => {})
-    return { kind: 'too_large' }
+    return { kind: 'too_large', bytes: 0 }
   }
   const reader = res.body.getReader()
   const chunks: Uint8Array[] = []
@@ -85,12 +86,12 @@ async function readCapped(res: Response, limit: number): Promise<Capped> {
       total += value.byteLength
       if (total > limit) {
         await reader.cancel().catch(() => {})
-        return { kind: 'too_large' }
+        return { kind: 'too_large', bytes: total }
       }
       chunks.push(value)
     }
   } catch {
-    return { kind: 'failed' }
+    return { kind: 'failed', bytes: total }
   }
   const all = new Uint8Array(total)
   let at = 0
@@ -101,7 +102,7 @@ async function readCapped(res: Response, limit: number): Promise<Capped> {
   try {
     return { kind: 'ok', text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(all), bytes: total }
   } catch {
-    return { kind: 'bad_utf8' }
+    return { kind: 'bad_utf8', bytes: total }
   }
 }
 
@@ -189,8 +190,11 @@ export type WireEvent = {
   modernVersions?: boolean
   insufficientScope?: boolean
   retryAfterMs?: number
-  /** The operation's whole budget ran out here: refused before it left, or its answer cut short (#648). */
-  overBudget?: true
+  /**
+   * The operation's whole budget ran out here: refused before it left, or its answer cut short (#648). Which half ran
+   * out (Stage 1 M4-K1): `bytes` (a script's read is then too large for what it had left) or `time`.
+   */
+  overBudget?: 'bytes' | 'time'
   /** Answer bytes read for this request (Stage 1 M4-K1: a script's reads are charged these, before any shaping). */
   bytes?: number
 }
@@ -281,7 +285,7 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
     const leftMs = o.budget ? o.budget.ms - (Date.now() - startedAt) : Infinity
     const leftBytes = o.budget ? o.budget.bytes - spentBytes : Infinity
     if (leftMs <= 0 || leftBytes <= 0) {
-      event.overBudget = true
+      event.overBudget = leftBytes <= 0 ? 'bytes' : 'time'
       throw new McpFetchRefused('over the operation budget')
     }
     if (rpc === 'tools/call') calls++
@@ -296,7 +300,7 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
     let timedOut = false
     const timer = setTimeout(() => {
       timedOut = true
-      if (deadlineMs < timeoutMs) event.overBudget = true
+      if (deadlineMs < timeoutMs) event.overBudget = 'time'
       controller.abort(new DOMException('upstream deadline', 'TimeoutError'))
     }, deadlineMs)
     const outer = init?.signal ?? null
@@ -371,19 +375,21 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
       const spend = (n: number) => {
         spentBytes += n
         event.bytes = (event.bytes ?? 0) + n
-        if (event.answer === 'too_large' && capBytes < maxBytes) event.overBudget = true
+        if (event.answer === 'too_large' && capBytes < maxBytes) event.overBudget = 'bytes'
       }
       return new Response(matchedStream(res.body, id, capBytes, event, done, note, decide, o.onLost, spend), { status: 200, headers: passed })
     }
     const read = await readCapped(res, capBytes)
     done()
-    if (read.kind !== 'ok') {
-      event.answer = read.kind === 'failed' ? 'lost' : read.kind === 'too_large' ? 'too_large' : 'malformed'
-      if (read.kind === 'too_large' && capBytes < maxBytes) event.overBudget = true
-      throw new McpFetchRefused('no whole answer')
-    }
+    // Every byte read is spent and charged, whether or not the answer came whole (M4-K1: a lost, oversize or malformed
+    // attempt still counts against the operation, so a retry can't read past its budget).
     spentBytes += read.bytes
     event.bytes = read.bytes
+    if (read.kind !== 'ok') {
+      event.answer = read.kind === 'failed' ? 'lost' : read.kind === 'too_large' ? 'too_large' : 'malformed'
+      if (read.kind === 'too_large' && capBytes < maxBytes) event.overBudget = 'bytes'
+      throw new McpFetchRefused('no whole answer')
+    }
     event.answer = 'response'
     // Whatever the content type says: a JSON body, or the events of a stream that wasn't a 200 (#647).
     const messages = type === 'text/event-stream' ? sseMessages(read.text) : [jsonObject(read.text)]
@@ -489,6 +495,8 @@ function matchedStream(
       finished = true
       event.answer = 'lost'
       done()
+      // What was read before the reader went away is spent too (M4-K1).
+      spend(total)
       await reader.cancel()
     },
   })

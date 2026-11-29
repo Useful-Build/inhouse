@@ -27,6 +27,7 @@ export const BYTES_MESSAGE = `at most ${MAX_READ_BYTES / (1024 * 1024)} MiB read
 /** code_run's: one count and one total across `shop.graphql` and `tools`. */
 export const CODE_CLOSED_MESSAGE = 'shop and tools are closed: the script has finished or ran out of time'
 export const CODE_CALLS_MESSAGE = `at most ${MAX_CALLS} calls per script, shop.graphql and tools together`
+export const TIME_MESSAGE = `the script ran out of its ${DEADLINE_MS / 1000} s`
 export const CODE_BYTES_MESSAGE = `at most ${MAX_READ_BYTES / (1024 * 1024)} MiB read per script, every call together; ask for fewer items or fields`
 
 /** The fixed text for a HubError: its code's text, plus `field not allowed` (the one detail a script needs). */
@@ -54,7 +55,7 @@ export class ScriptApi {
   readonly #hooks: ScriptApiHooks
   readonly #tools: ScriptTools | null
   readonly #now: () => number
-  readonly #startedAt: number
+  #startedAt: number
   #calls = 0
   #bytes = 0
   /** Set when a call crossed the byte total (or ran past what was left): nothing more goes upstream. */
@@ -88,6 +89,11 @@ export class ScriptApi {
 
   close(): void {
     this.#closed = true
+  }
+
+  /** The script starts now (the sandbox calls it once its turn comes): a `tools` call's time budget counts from here. */
+  begin(): void {
+    this.#startedAt = this.#now()
   }
 
   get #callsMessage(): string {
@@ -136,8 +142,8 @@ export class ScriptApi {
 
   async #send(query: string, variables: Record<string, unknown> | undefined): Promise<{ data: unknown }> {
     if (this.#closed) throw this.#refusedClosed()
-    // Once the total is past the cap, nothing more goes upstream.
-    if (this.#spent || this.#bytes > MAX_READ_BYTES) throw new Error(this.#bytesMessage)
+    // Nothing left to read (the total reached, or crossed): nothing more goes upstream.
+    if (this.#spent || this.#bytes >= MAX_READ_BYTES) throw new Error(this.#bytesMessage)
     const r = await this.#client.graphql(query, variables, this.#apiVersion)
     // An answer that lands after the deadline is dropped.
     if (this.#closed) throw this.#refusedClosed()
@@ -154,7 +160,9 @@ export class ScriptApi {
     if (this.#closed) throw this.#refusedClosed()
     // Nothing left to read: nothing more goes upstream.
     if (this.#spent || this.#bytes >= MAX_READ_BYTES) throw new Error(this.#bytesMessage)
-    const budget = { bytes: MAX_READ_BYTES - this.#bytes, ms: Math.max(0, DEADLINE_MS - (this.#now() - this.#startedAt)) }
+    const budget = { bytes: MAX_READ_BYTES - this.#bytes, ms: DEADLINE_MS - (this.#now() - this.#startedAt) }
+    // Out of time: the deadline is about to close this object; nothing more goes upstream.
+    if (budget.ms <= 0) throw new Error(TIME_MESSAGE)
     const r = await tools.call(server, tool, args, budget)
     // An answer that lands after the deadline is dropped (and charges nothing more: the run is over).
     if (this.#closed) throw this.#refusedClosed()

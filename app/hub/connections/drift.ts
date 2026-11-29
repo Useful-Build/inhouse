@@ -70,7 +70,9 @@ export async function driftAfterCall(ctx: AfterCallContext): Promise<CallResult>
       })
       if (!committed) return { ok: false, error: hubError('definition_changed', 'list_not_stored'), sent: 'no' }
       if (failed) return { ok: false, error: hubError(failed), sent: 'no' }
-    } else if (!result.ok) {
+    } else if (!result.ok && req.budget === undefined) {
+      // A script's refresh (M4-K1, `budget`) may fail on the script's own budget: that says nothing about the server, so
+      // it never marks the list failed or the connection `unavailable`.
       // Only on the list this one started from (#791): a failure that lands after another call stored a newer list
       // says nothing about that list, and must not mark it failed or the connection `unavailable`.
       const startedOn = ctx.record.list?.fetchedAtMs ?? null

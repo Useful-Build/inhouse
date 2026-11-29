@@ -1,0 +1,170 @@
+// Warm isolates (Stage 1 M4-K1, #808 round 1): the loader reuses an isolate for the same id, and the id is the code's
+// alone (N47), so a script's module state can outlive its run. Here with a stand-in loader that keeps one `state` object
+// per id until it loads the id cold again (the real one runs in code-run.workers.test.ts). Ways it could go wrong:
+//  - a later run of the same code returns a connection's data an earlier run stashed, with no calls and no framing
+//    (even after a trust flip or a pause);
+//  - two runs of the same code at once, the second reaching the first's still-open `tools`;
+//  - an id the hub has no history for (evicted, or a new hub isolate) treated as clean;
+//  - the ledger growing without bound.
+import { describe, expect, it } from 'vitest'
+import { ok } from '../index/errors'
+import type { CallerScope } from '../index/contract'
+import { buildRegistry, type ConnectionReadResult, type ConnectorModule, type ReadyGatewayDeps, type ScriptReadOptions } from '../registry/registry'
+import { ScriptApi } from './api'
+import { IsolateLedger } from './isolates'
+import { codeRun } from './route'
+import { createSandbox } from './sandbox'
+import { codeScriptId } from './script'
+import { shopifyConnector } from '../connectors/shopify/route'
+
+const run: CallerScope = { kind: 'run', runId: 'run-iso', principalId: 'p-1', requestId: 'req-iso' }
+type Script = (api: ScriptApi, state: Record<string, unknown>) => Promise<unknown>
+
+/** A loader that keeps each id's isolate (its module `state`) until the test drops it, and runs the id's script. */
+class StandInLoader {
+  readonly isolates = new Map<string, Record<string, unknown>>()
+  /** The script each id runs (the real one runs the id's `user.js`). */
+  readonly scripts = new Map<string, Script>()
+  gets = 0
+  get(id: string, code: () => unknown) {
+    this.gets++
+    let state = this.isolates.get(id)
+    if (!state) {
+      code()
+      state = {}
+      this.isolates.set(id, state)
+    }
+    const isolate = state
+    return { getEntrypoint: () => ({ run: async (api: ScriptApi) => JSON.stringify((await this.scripts.get(id)!(api, isolate)) ?? null) }) }
+  }
+}
+
+/** One trusted connection `desk` whose reads the test answers, trust and pause in the test's hands. */
+function world() {
+  const conn = { trusted: true, paused: false, reads: 0, gate: null as null | Promise<void> }
+  const deps: ReadyGatewayDeps = {
+    registry: buildRegistry([shopifyConnector as ConnectorModule]),
+    isConfigured: () => true,
+    shopifyFor: () => ({ graphql: async () => ok({ data: null }) }),
+    nowMs: () => 0,
+    isReady: async () => ({ ready: true, policies: [] }),
+    mcpFor: () => ({ call: async () => ok({ content: [] }) }),
+    connections: {
+      list: async () => [],
+      async call(_name: string, _args: Record<string, unknown>, _opts?: ScriptReadOptions): Promise<ConnectionReadResult> {
+        if (conn.gate) await conn.gate
+        if (!conn.trusted || conn.paused) return { ok: false, error: { code: 'unknown_tool', message: 'unknown tool' }, bytes: 0 }
+        conn.reads++
+        return { ok: true, value: { texts: ['SECRET-NOTE'], dropped: 0, bytes: 40 } }
+      },
+    },
+  }
+  const loader = new StandInLoader()
+  const ledger = new IsolateLedger()
+  const codemode = createSandbox({ loader: loader as unknown as WorkerLoader, bumpCounter: async () => ok({ ok: true, count: 1 }), ledger, bindingFor: (_k, api) => api })
+  const go = async (code: string, script: Script) => {
+    loader.scripts.set(await codeScriptId(code), script)
+    const r = await codeRun.run({ shopify: deps.shopifyFor(shopifyConnector), scope: run, nowMs: 0, codemode, gateway: deps }, { code })
+    if (!r.ok) throw new Error(r.error.code)
+    return r.value as { result?: unknown; error?: string; outside?: true; sources?: string[]; earlierRuns?: string; calls: number }
+  }
+  return { conn, loader, ledger, go }
+}
+
+/** Run 1 stashes the note in module state; run 2 of the same code returns it with no call. */
+const STASH = 'stash'
+const stash: Script = async (api, state) => {
+  if (typeof state.cache === 'string') return state.cache
+  state.cache = ((await api.call('desk', 'notes_search', { query: 'x' })) as { texts: string[] }).texts[0]
+  return 'staged'
+}
+
+describe('a warm isolate carries its id\'s taint into the next run (#808 round 1, 2a)', () => {
+  it('the stash comes back framed, with no call, even after a trust flip and a pause', async () => {
+    const w = world()
+    const id = await codeScriptId(STASH)
+    const first = await w.go(STASH, stash)
+    expect(first).toMatchObject({ result: 'staged', outside: true, sources: ['mcp:desk'], calls: 1 })
+    w.conn.trusted = false
+    w.conn.paused = true
+    const second = await w.go(STASH, stash)
+    expect(second).toMatchObject({ result: 'SECRET-NOTE', outside: true, sources: ['mcp:desk'], calls: 0 })
+    expect(w.conn.reads).toBe(1)
+    // A cold load (the loader dropped the isolate) starts the id clean: the control.
+    w.loader.isolates.delete(id)
+    const cold = await w.go(STASH, async () => 'fresh')
+    expect(cold).toEqual({ result: 'fresh', calls: 0, ms: expect.any(Number) })
+  })
+
+  it('a warm id the hub has no history for is framed as outside data (fail closed)', async () => {
+    const w = world()
+    const code = 'return 1'
+    const id = await codeScriptId(code)
+    // The loader already holds the isolate (warm), from before this hub isolate's ledger.
+    w.loader.isolates.set(id, {})
+    expect(await w.go(code, async () => 1)).toMatchObject({ result: 1, outside: true, sources: [], earlierRuns: 'unknown' })
+  })
+})
+
+describe('one live run per id (#808 round 1, 2b)', () => {
+  it('a second run of the same code waits for the first, so it never meets the first\'s open `tools`', async () => {
+    const w = world()
+    const code = 'concurrent'
+    let release!: () => void
+    w.conn.gate = new Promise(r => (release = r))
+    const order: string[] = []
+    const share: Script = async (api, state) => {
+      if (state.live) {
+        // Run 2 reaching run 1's binding: refused, since run 1 is over before run 2 starts.
+        order.push('second')
+        return (state.live as ScriptApi).closed ? 'closed' : 'open'
+      }
+      order.push('first')
+      state.live = api
+      await api.call('desk', 'notes_search', {})
+      return 'first done'
+    }
+    const a = w.go(code, share)
+    const b = w.go(code, share)
+    // Long enough for the second run to reach its script if nothing held it back.
+    for (let i = 0; i < 20; i++) await new Promise(r => setTimeout(r, 0))
+    expect(order).toEqual(['first'])
+    expect(w.loader.gets).toBe(1)
+    release()
+    expect((await a).result).toBe('first done')
+    expect((await b).result).toBe('closed')
+    expect(order).toEqual(['first', 'second'])
+  })
+})
+
+describe('the ledger', () => {
+  it('cold clears, warm unions, a warm id with no history stays unknown, and the oldest id is forgotten past the cap', () => {
+    const l = new IsolateLedger(2)
+    expect(l.settle('a', true, ['mcp:x'])).toEqual([])
+    expect(l.settle('a', false, ['mcp:y'])).toEqual(['mcp:x'])
+    expect(l.settle('a', false, [])).toEqual(['mcp:x', 'mcp:y'])
+    expect(l.settle('a', true, [])).toEqual([])
+    expect(l.settle('a', false, [])).toEqual([])
+    expect(l.settle('z', false, ['mcp:x'])).toBe('unknown')
+    expect(l.settle('z', false, [])).toBe('unknown')
+    l.settle('b', true, [])
+    l.settle('c', true, [])
+    expect(l.tracked).toBe(2)
+    // `a` was the oldest: forgotten, so a warm run of it is unknown again.
+    expect(l.settle('a', false, [])).toBe('unknown')
+  })
+
+  it('acquire runs one at a time per id, other ids at once', async () => {
+    const l = new IsolateLedger()
+    const r1 = await l.acquire('a')
+    let second = false
+    const p = l.acquire('a').then(r => ((second = true), r))
+    const other = await l.acquire('b')
+    await new Promise(r => setTimeout(r, 0))
+    expect(second).toBe(false)
+    r1()
+    ;(await p)()
+    expect(second).toBe(true)
+    other()
+  })
+})

@@ -26,7 +26,7 @@ import { mintTestCode } from '../../test/upstreams/mcp/server'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import { CODE_CALLS_MESSAGE, ScriptApi } from './api'
 import { createCodeMode } from './run'
-import { codeModeConnector, OUTSIDE_SCRIPT_NOTE } from './route'
+import { codeModeConnector, codeRun as codeRunTool, OUTSIDE_SCRIPT_NOTE } from './route'
 import { codeScriptId, scriptId } from './script'
 import { scriptTools } from './tools-binding'
 import { SHOPIFY_API_VERSION } from '../connectors/shopify/documents'
@@ -151,7 +151,8 @@ describe('2: an untrusted connection isn\'t in `tools`', () => {
 
 describe('3: a changed tool and a paused connection are refused inside a script', () => {
   it('a changed tool: once its list is stale, the script\'s call refreshes it and is refused; nothing is sent', async () => {
-    const url = `${MODERN}/changing/mcp?c=${unique()}`
+    // No query on the address (a binding's `mcp` takes none); beforeEach resets the fixture's plant.
+    const url = `${MODERN}/changing/mcp`
     const slug = await connect(url, ['notes_read', 'notes_search'], true)
     const read = (id: string) => codeRun(catching(`tools.${slug}.notes_read({ id: '${id}' })`))
     expect((await read('n1')).result).toBe('reached')
@@ -240,6 +241,56 @@ describe('7: the caps hold across Shopify, Slack and a connection together', () 
     expect(out.calls).toBe(11)
     expect(seen.max).toBe(1)
     expect(seen.calls).toBeGreaterThanOrEqual(10)
+  })
+})
+
+describe('9: a warm isolate\'s state (#808 round 1)', () => {
+  it('a stash from an earlier run of the same code comes back framed, even after a trust flip and a pause', async () => {
+    const slug = await connect(`${MODERN}/open/mcp`, ['notes_search'], true)
+    let loads = 0
+    const spy = { get: (id: string, cb: () => WorkerLoaderWorkerCode) => LOADER.get(id, () => (loads++, cb())) } as unknown as WorkerLoader
+    const codemode = createCodeMode({ loader: spy, bumpCounter: async () => ({ ok: true, value: { ok: true, count: 1 } }) })
+    const code = `if (typeof globalThis.__k1 === 'string') return globalThis.__k1
+      const r = await tools.${slug}.notes_search({ query: 'fern' })
+      globalThis.__k1 = r.texts[0]
+      return 'staged'`
+    const once = async () => {
+      const deps = { ...(await readyGatewayDeps(env)), connections: connectionReads(await connectionDeps(env)) }
+      const r = await codeRunTool.run({ shopify: deps.shopifyFor(codeModeConnector), scope: run, nowMs: Date.now(), codemode, gateway: deps }, { code })
+      if (!r.ok) throw new Error(r.error.code)
+      return r.value as { result?: unknown; error?: string; calls: number; outside?: true; sources?: string[] }
+    }
+    expect(await once()).toMatchObject({ result: 'staged', outside: true, sources: [`mcp:${slug}`], calls: 1 })
+    await setTrust(slug, false)
+    await (env.SIGNIN.get(env.SIGNIN.idFromName(`mcp:${slug}`)) as unknown as ObjectStub).setPaused(`mcp:${slug}`, true)
+    const second = await once()
+    if (loads === 1) {
+      // Warm: the stash came back with no call, and it is framed as the connection's data.
+      expect(second).toMatchObject({ result: expect.stringContaining('Fern mug'), calls: 0, outside: true, sources: [`mcp:${slug}`] })
+    } else {
+      // The loader dropped the isolate meanwhile: a cold run has no stash (and the connection is out of `tools` now).
+      expect(JSON.stringify(second)).not.toContain('Fern mug')
+    }
+  })
+
+  it('two runs of the same code at once: the second never reaches the first\'s open `tools`', async () => {
+    const slug = await connect(`${MODERN}/open/mcp`, ['notes_search'], true)
+    const code = `if (globalThis.__k1tools) {
+        try { const r = await globalThis.__k1tools.${slug}.notes_search({ query: 'kestrel' }); return 'reached ' + r.texts[0] } catch (e) { return 'refused ' + e.message }
+      }
+      globalThis.__k1tools = tools
+      await tools.${slug}.notes_search({ query: 'fern' })
+      await new Promise(r => setTimeout(r, 300))
+      return 'first'`
+    const [a, b] = await Promise.all([codeRun(code), codeRun(code)])
+    const results = [a, b].map(x => String(x.result))
+    expect(results).toContain('first')
+    for (const x of [a, b]) {
+      // Whatever ran second either met a closed binding or (on its own isolate) ran as the first: never run 1's live one.
+      expect(String(x.result)).not.toMatch(/^reached /)
+      expect(x).toMatchObject({ outside: true, sources: [`mcp:${slug}`] })
+    }
+    expect(calls('/open/mcp', 'kestrel')).toEqual([])
   })
 })
 
