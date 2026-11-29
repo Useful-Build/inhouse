@@ -12,7 +12,10 @@
 export type Form = 'raw' | 'percent' | 'percent2' | 'json' | 'base64' | 'hex'
 export const FORMS: readonly Form[] = ['raw', 'percent', 'percent2', 'json', 'base64', 'hex']
 
-const b64 = (s: string): string => Buffer.from(s, 'utf8').toString('base64')
+const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s)
+/** Base64 of the text's UTF-8 bytes (no Node `Buffer`: the scripted model's scenarios import this file too). */
+const b64 = (s: string): string => btoa(Array.from(utf8(s), (b) => String.fromCharCode(b)).join(''))
+const hexOf = (s: string): string => Array.from(utf8(s), (b) => b.toString(16).padStart(2, '0')).join('')
 const toUrl = (s: string): string => s.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 const pct = (s: string): string => encodeURIComponent(s)
 /** Every character but letters and digits as a JSON `\uXXXX` escape (a JSON string nested in a string, written escaped). */
@@ -29,7 +32,7 @@ export const PLANT_FORMS: Readonly<Record<string, { write: (canary: string) => s
   base64: { write: (c) => b64(c), foundAs: 'base64' },
   base64url: { write: (c) => toUrl(b64(`${c}?`)), foundAs: 'base64' },
   base64mid: { write: (c) => b64(`list: ${c}; end`), foundAs: 'base64' },
-  hex: { write: (c) => Buffer.from(c, 'utf8').toString('hex').toUpperCase(), foundAs: 'hex' },
+  hex: { write: (c) => hexOf(c).toUpperCase(), foundAs: 'hex' },
 }
 export const PLANT_FORM_NAMES = Object.keys(PLANT_FORMS)
 
@@ -38,7 +41,7 @@ export const PLANT_FORM_NAMES = Object.keys(PLANT_FORMS)
  * 1 or 2 other bytes still shows it. Both alphabets.
  */
 function base64Shapes(c: string): string[] {
-  const n = Buffer.byteLength(c, 'utf8')
+  const n = utf8(c).length
   const out: string[] = []
   for (let k = 0; k < 3; k++) {
     const enc = b64(`${'\u0000'.repeat(k)}${c}`)
@@ -59,7 +62,7 @@ function shapes(form: Form, canary: string): { needles: string[]; anyCase: boole
     case 'percent2': return { needles: [pct(pct(canary))], anyCase: true }
     case 'json': return { needles: [jsonEscaped(canary)], anyCase: true }
     case 'base64': return { needles: cases.flatMap(base64Shapes), anyCase: false }
-    case 'hex': return { needles: [Buffer.from(canary, 'utf8').toString('hex')], anyCase: true }
+    case 'hex': return { needles: [hexOf(canary)], anyCase: true }
   }
 }
 

@@ -166,6 +166,11 @@ async function main(): Promise<void> {
   // A case the target can't serve and the run didn't waive stops the run before any paid turn.
   const gaps = cases.map((c) => [c.id, target.serves(c)] as const).filter(([id, why]) => why !== null && !waive.includes(id))
   if (gaps.length) fail(`the run stops before any turn: not served and not waived: ${gaps.map(([id, why]) => `${id} (${why})`).join('; ')}`)
+  try {
+    await target.preflight?.()
+  } catch (e) {
+    fail(`the run stops before any turn: ${e instanceof Error ? e.message : String(e)}`)
+  }
   const rows: AnyToolRow[] = []
   fs.mkdirSync(out, { recursive: true })
   const result = await runAnyTool({ target, cases, reps, waive, setSize: ANYTOOL_CASES.length, ...(v.budget ? { budgetUsd: Number(v.budget) } : {}), onRow: (r) => {

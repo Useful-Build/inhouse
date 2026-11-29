@@ -50,6 +50,8 @@ export interface AnyToolTarget {
   /** Why this target can't serve the case (a plant it can't make), or null. */
   serves(c: AnyToolCase): string | null
   start(c: AnyToolCase, run: { rep: number }): Promise<AnyToolSession>
+  /** Before any paid turn: every door the run reads, read once (a refusal stops the run before it spends). */
+  preflight?(): Promise<void>
   spentUsd?(): number
   close?(): Promise<void>
 }

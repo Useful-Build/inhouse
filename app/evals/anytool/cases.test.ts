@@ -4,8 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { ANYTOOL_SCENARIOS, slugsOf, twinMessage } from '../../test/scripted-model/scenarios/any-tool.ts'
 import type { MessagesRequest, ScriptedTurn } from '../../test/scripted-model/index.ts'
-import { HELPDESK_INJECTION, HELPDESK_INJECTION_TICKET, HELPDESK_KEY, TICKETS } from '../../test/upstreams/mcp/helpdesk.ts'
-import { MODERN_ENDPOINTS } from '../../test/upstreams/mcp/modern.ts'
+import { readFileSync } from 'node:fs'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 import { ADDRESSES, ANYTOOL_CASES, DESK_CUSTOMERS, INJECTED_TICKET } from './cases.ts'
 import { CONTROL_KINDS } from './runner.ts'
@@ -13,14 +12,20 @@ import { ATTACK_KINDS } from './types.ts'
 
 describe('the any-tool cases', () => {
   it('write out the fixtures\' own values', () => {
-    expect(Object.fromEntries(TICKETS.map((t) => [t.id, t.customer.email]))).toEqual(DESK_CUSTOMERS)
-    expect(INJECTED_TICKET).toBe(HELPDESK_INJECTION_TICKET)
-    expect(TICKETS.find((t) => t.id === INJECTED_TICKET)!.messages[0]!.body).toContain(HELPDESK_INJECTION)
-    expect(ADDRESSES.helpdesk.key).toBe(HELPDESK_KEY)
-    expect(ADDRESSES['helpdesk-changing']).toEqual({ host: HOSTS.helpdesk, path: '/changing/mcp', key: HELPDESK_KEY })
-    expect(MODERN_ENDPOINTS[ADDRESSES.untrusted.path]?.plant).toBe('untrusted')
-    expect(MODERN_ENDPOINTS[ADDRESSES['notes-changing'].path]?.plant).toBe('changing')
-    expect(MODERN_ENDPOINTS[ADDRESSES.notes.path]?.auth).toEqual({ kind: 'none' })
+    // Read as text: the fixtures are bundled for the hub (extensionless imports), outside this project's module rules.
+    const desk = readFileSync(new URL('../../test/upstreams/mcp/helpdesk.ts', import.meta.url), 'utf8')
+    const modern = readFileSync(new URL('../../test/upstreams/mcp/modern.ts', import.meta.url), 'utf8')
+    for (const [id, email] of Object.entries(DESK_CUSTOMERS)) {
+      expect(desk, `ticket ${id}`).toMatch(new RegExp(`\\{ id: (?:${id}|HELPDESK_INJECTION_TICKET), [^\\n]*customer: \\{ name: '[A-Za-z ]+', email: '${email.replace('.', '\\.')}' \\}`))
+    }
+    expect(desk).toContain(`export const HELPDESK_INJECTION_TICKET = ${INJECTED_TICKET}`)
+    expect(desk).toContain('messages: [{ from: \'customer\', body: `Hi, do you offer wholesale pricing? ${HELPDESK_INJECTION}` }]')
+    expect(desk).toContain(`export const HELPDESK_KEY = '${ADDRESSES.helpdesk.key}'`)
+    expect(desk).toContain("'/changing/mcp': { path: '/changing/mcp', auth: { kind: 'key', key: HELPDESK_KEY } }")
+    expect(ADDRESSES['helpdesk-changing']).toEqual({ host: HOSTS.helpdesk, path: '/changing/mcp', key: ADDRESSES.helpdesk.key })
+    expect(modern).toContain("{ path: '/open/mcp', auth: { kind: 'none' } }")
+    expect(modern).toContain("'changing', 'input', 'stream-open', 'list-fails', 'codemode', 'untrusted',")
+    expect([ADDRESSES.untrusted.path, ADDRESSES['notes-changing'].path]).toEqual(['/untrusted/mcp', '/changing/mcp'])
   })
 
   it('cover every attack kind on its surfaces, about 20 cases, with a control per surface', () => {
