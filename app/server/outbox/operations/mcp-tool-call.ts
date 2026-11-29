@@ -13,7 +13,7 @@
 // - Off in every deployable build (`MCP_WRITES_ON`, api/ceiling-store.ts): refused at the listing, the request, the
 //   ceiling's write and list, the claim and the hub's WriteGateway.
 import { z } from 'zod'
-import { canonicalJson } from '../../../shared/protocol/index.ts'
+import { canonicalJson, jsonDepth } from '../../../shared/protocol/index.ts'
 import type { ConnectionFacts, ConnectionWriteToolFacts, ResolveFacts } from '../../permissions/types.ts'
 import type { OperationEntry } from './types.ts'
 
@@ -32,8 +32,15 @@ export const MCP_CARD = {
 /** N46's caps on one call's arguments. */
 export const MCP_ARGS_CAPS = { bytes: 8 * 1024, levels: 6, values: 60 } as const
 
-/** Why arguments are over the caps, or null. Levels count the arguments object itself as 1; a value is a leaf (or an empty object or list). */
+/**
+ * Why arguments are over the caps, or null. Levels: each argument's value is level 1 and every nesting adds one, its
+ * leaves included (`{ a: { b: 1 } }` is 2 levels); a value is a leaf, or an empty object or list. Never throws: the depth
+ * is bounded first, iteratively (`jsonDepth`), before any recursive walk or `canonicalJson`, so a body nested thousands
+ * deep is refused `levels`, not a stack overflow. `jsonDepth` counts the arguments object and only containers, so it is
+ * at most one more than the levels here: past `levels + 1` it is surely over, and the walk below decides the rest.
+ */
 export function argsOverCaps(args: Record<string, unknown>): 'bytes' | 'levels' | 'values' | null {
+  if (jsonDepth(args, MCP_ARGS_CAPS.levels + 1) > MCP_ARGS_CAPS.levels + 1) return 'levels'
   if (new TextEncoder().encode(canonicalJson(args)).byteLength > MCP_ARGS_CAPS.bytes) return 'bytes'
   let values = 0
   let deepest = 0

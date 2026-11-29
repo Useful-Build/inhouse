@@ -252,30 +252,35 @@ async function toolList(d: ActionsRouteDeps) {
 }
 
 /**
- * Stage 1 M4-W2 (N46, N49): a connected tool's write by the name the agent called. The connection, the server's tool
- * name and (through the facts) its hash, generation and policy revision come from the hub's list now, never from the
- * request; the model's arguments are checked against the caps and, toward an untrusted connection, the leak rule, before
- * anything is admitted or asked. Null when the name is no listed connected write.
+ * Stage 1 M4-W2 (N46): a connected tool's write by the name the agent called. The connection, the server's tool name
+ * and (through the facts) its hash, generation and policy revision come from the hub's list now, never from the request;
+ * the model's arguments are checked against the caps before anything is admitted (the admission hashes them). Null when
+ * the name is no listed connected write. The leak rule (`leakRefusal`) runs once the call is admitted.
  */
 async function connectedCall(d: ActionsRouteDeps, name: string, args: Record<string, unknown>): Promise<
-  { refused: ReturnType<typeof refused> } | { proposed: { operation: WriteOperationKey; args: Record<string, unknown> }; connections: ConnectionWriteTools[] } | null
+  { refused: ReturnType<typeof refused> } | { proposed: { operation: WriteOperationKey; args: Record<string, unknown> }; connections: ConnectionWriteTools[]; target: ConnectionWriteTools } | null
 > {
   const connections = await connectedWrites(d, (await enabledOperations(d.db)).mcp)
   const c = connections.find(x => x.writeTools.some(t => t.hubName === name))
   const t = c?.writeTools.find(x => x.hubName === name)
   if (!c || !t) return null
   if (argsOverCaps(args) !== null) return { refused: refused('too_large', ACTION_WORDS.mcpTooLarge) }
-  if (!c.trusted) {
-    const verdict = d.argGuard
-      ? await argGuard({ accountId: c.accountId, trust: 'untrusted', args }, d.argGuard)
-      : { ok: false as const, reason: 'leak' as const, code: 'store_error' as const }
-    if (!verdict.ok) {
-      const why = LEAK_REFUSAL[verdict.code]
-      d.log({ event: 'actions_leak_refused', accountId: c.accountId, code: why.code })
-      return { refused: refused(why.code, why.text) }
-    }
-  }
-  return { proposed: { operation: 'mcp.tool.call', args: { connection: c.accountId, tool: t.name, arguments: args } }, connections }
+  return { proposed: { operation: 'mcp.tool.call', args: { connection: c.accountId, tool: t.name, arguments: args } }, connections, target: c }
+}
+
+/**
+ * Stage 1 M4-W2 (N49): toward an untrusted connection, another tool's data in the arguments is refused in plain words,
+ * with no card. Run after admission, so a caller the turn didn't admit can't tell a leak from `not_admitted`.
+ */
+async function leakRefusal(d: ActionsRouteDeps, c: ConnectionWriteTools, args: Record<string, unknown>): Promise<ReturnType<typeof refused> | null> {
+  if (c.trusted) return null
+  const verdict = d.argGuard
+    ? await argGuard({ accountId: c.accountId, trust: 'untrusted', args }, d.argGuard)
+    : { ok: false as const, reason: 'leak' as const, code: 'store_error' as const }
+  if (verdict.ok) return null
+  const why = LEAK_REFUSAL[verdict.code]
+  d.log({ event: 'actions_leak_refused', accountId: c.accountId, code: why.code })
+  return refused(why.code, why.text)
 }
 
 /** One MCP POST to `/actions/`, as the grant's run. */
@@ -346,6 +351,11 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   }
   // The admitted turn is the grant's own (the token is the turn's); anything else is a bug, never a way in.
   if (admitted.turnId !== grant.turnId || admitted.chatId !== grant.chatId) throw new Error('actions: admission answered another turn')
+  // Stage 1 M4-W2 (N49): the leak rule toward an untrusted connection, before anything is asked.
+  if (connected) {
+    const leak = await leakRefusal(d, connected.target, args)
+    if (leak) return leak
+  }
   // A replay (the same call again, every matching invocation used) only ever answers that call's own action. One whose
   // first try was refused wrote nothing, so the replay is refused too, whatever the rules say now.
   if (admitted.replay && !(await invocationRow(d.db, admitted.chatId, admitted.toolUseId))) {

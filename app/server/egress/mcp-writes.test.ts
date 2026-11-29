@@ -77,6 +77,20 @@ beforeEach(async () => {
 })
 
 describe('the arguments (N46): 8 KiB, 6 levels, 60 values, and every value on the card', () => {
+  it('a body nested thousands deep is refused `levels`, never a stack overflow, through the route and the function', async () => {
+    // #802 round 1 (Neon): `{"a":` + 15000 `[` + `1` + 15000 `]` + `}`, under the route's 64 KiB body limit.
+    const body = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"notes_notes_write","arguments":{"a":${'['.repeat(15_000)}1${']'.repeat(15_000)}}}}`
+    expect(body.length).toBeLessThan(64 * 1024)
+    const deep = (JSON.parse(body) as { params: { arguments: Record<string, unknown> } }).params.arguments
+    expect(argsOverCaps(deep)).toBe('levels')
+    const w = setup()
+    const res = await handleActions(new Request('https://egress.invalid/actions/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }), grantOf(w.turnId), w.deps)
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as { result: unknown }).result).toMatchObject({ isError: true, structuredContent: { error: 'too_large' } })
+    expect(methods(w.rpc)).not.toContain('admitAction')
+    expect(await count()).toBe(0)
+  })
+
   it('the caps, at their edges', () => {
     const values = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, k) => [`v${k}`, k]))
     expect(argsOverCaps(values(MCP_ARGS_CAPS.values))).toBeNull()
@@ -253,8 +267,13 @@ describe('the leak rule toward an untrusted connection (N49)', () => {
     const w = setup()
     const leaked = { folder: 'ops', text: 'Customer ada.fixture@example.com asked again' }
     expect(await w.call('notes_notes_write', leaked)).toMatchObject({ isError: true, structuredContent: { error: 'leak', message: ACTION_WORDS.mcpLeak } })
-    expect(methods(w.rpc)).not.toContain('admitAction')
+    // Refused once admitted (#802 round 1), and before anything is asked: no account read, no card.
+    expect(methods(w.rpc)).toEqual(['writeTools', 'admitAction'])
     expect(await count()).toBe(0)
+    // A call the turn didn't admit can't tell a leak from any other unmatched call.
+    const stranger = setup()
+    stranger.rpc.admitActionAnswer = () => ({ refused: 'no_match' as const })
+    expect(await stranger.call('notes_notes_write', leaked)).toMatchObject({ isError: true, structuredContent: { error: 'not_admitted' } })
     // Trusted: the same data goes on to a card.
     const t = setup({ connections: [{ ...NOTES, trusted: true }] })
     expect((await t.call('notes_notes_write', leaked)).isError).toBeUndefined()
