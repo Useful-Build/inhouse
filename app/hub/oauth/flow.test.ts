@@ -1,0 +1,591 @@
+// A connection's sign-in, hub half (oauth/flow.ts, Stage 1 M4-O1a, N40), over real connection objects and M4-F's fixture
+// login server, in plain Node. Every claim about what was sent is read from the fixtures' request log or the login
+// server's own logs. Ways it can fail, written first (N53's plants for O1a, and the brief's tests):
+//  1. `iss` not compared when unadvertised (E11's trailing slash would pass); an error reply trusted; a doubled `iss`;
+//  2. tokens saved before the check (a refused staged token would be stored);
+//  3. the brand's return address used for an Inhouse start (or a caller's);
+//  4. a client source out of order, a refused registration ending the start, `application_type` missing;
+//  5. a changed issuer or endpoint, a disconnect or a rebind during a pending sign-in not stopping the save;
+//  6. scopes from the resource metadata when the challenge names them, or more than 40;
+//  7. a 403 `insufficient_scope` refreshed, re-signed or re-sent (step-up silent);
+//  8. the state usable by another person or actor kind;
+//  9. a refusal before the take answering one of the product's `PROVEN` codes (#686);
+// 10. a renewal bumping the generation (#788) or a renewal racing itself (two refreshes).
+// Control for each "nothing happened": the same test shows the path that does happen (a clean sign-in in the same world).
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { endpointBaseOf, FIXTURE_APP, issuerOf, type ProfileId } from '../../test/upstreams/mcp/as'
+import type { McpFixtures } from '../../test/upstreams/mcp/index'
+import { createMcpUpstream, mintTestCode, NOTES_TEST } from '../../test/upstreams/mcp/server'
+import { HOSTS } from '../../test/upstreams/mcp/wire'
+import type { CallerScope, ConnectionActor, ConnectionDestinations, HubResult } from '../index/contract'
+import { parseKeyRing } from '../crypto/keyring'
+import { seal } from '../crypto/envelope'
+import { CLIENT_DOC_URL, fixtures, MODERN } from '../testing/fixtures/kit'
+import { prepareConnection } from '../connections/gateway'
+import { connectionHooks, objectOps } from '../connections/hooks'
+import { rebound, type ConnectionRecord } from '../connections/record'
+import { admin, ConnWorld, inhouse, RETURN, server } from '../connections/testing/kit'
+import { buildRegistry } from '../registry/registry'
+import * as G from './gateway'
+import { issRefusal, MAX_SCOPES, returnAddressFor, scopesFrom, type StoredClients } from './flow'
+
+const ENDPOINT = (p: ProfileId) => `${MODERN}/as/${p}/mcp`
+
+/** The binding detect would hand the Inhouse team for a fixture profile (N37's destinations). */
+function signinDestinations(p: ProfileId, over: Partial<ConnectionDestinations> = {}): ConnectionDestinations {
+  const ep = endpointBaseOf(p)
+  const issuer = issuerOf(p)
+  const iu = new URL(issuer)
+  return {
+    mcp: ENDPOINT(p),
+    metadata: [`${MODERN}/.well-known/oauth-protected-resource/as/${p}/mcp`, `${iu.origin}/.well-known/oauth-authorization-server${iu.pathname}`],
+    issuer,
+    authorize: `${ep}/authorize`,
+    token: `${ep}/token`,
+    registration: p === 'noreg' ? null : `${ep}/register`,
+    revoke: `${ep}/revoke`,
+    ...over,
+  }
+}
+
+type World = { w: ConnWorld; fx: McpFixtures }
+
+function world(fx: McpFixtures = fixtures()): World {
+  const w = new ConnWorld(fx.fetch)
+  w.ops = objectOps
+  w.hooks = { ...connectionHooks }
+  // The fixtures' clock and the objects' clock move together.
+  w.clock.ms = Date.UTC(2026, 10, 28, 9, 0, 0)
+  return { w, fx }
+}
+
+async function prep(w: ConnWorld, slug: string, d: ConnectionDestinations, opts: { adminMaySignIn?: boolean } = {}): Promise<string> {
+  const r = await prepareConnection(w.deps(), server, { actor: inhouse, slug, adminMaySignIn: opts.adminMaySignIn ?? false, binding: { transport: 'https', path: 'signin', destinations: d, settings: {} } })
+  expect(r.ok, JSON.stringify(r)).toBe(true)
+  return `mcp:${slug}`
+}
+
+const start = (w: ConnWorld, accountId: string, actor: ConnectionActor = inhouse) => w.deps().hooks.startConnectionSignIn({ deps: w.deps() }, { actor, accountId })
+
+type Started = { authorizeUrl: string; host: string; expiresAt: { ms: number } }
+const started = (r: HubResult<unknown>): Started => {
+  expect(r.ok, JSON.stringify(r)).toBe(true)
+  return (r as { ok: true; value: Started }).value
+}
+
+/** The "person" at the login server: GET the authorize address, read the redirect back. */
+async function authorize(fx: McpFixtures, url: string): Promise<URL> {
+  const res = await fx.fetch(new Request(url))
+  expect(res.status, await res.clone().text()).toBe(302)
+  return new URL(res.headers.get('Location')!)
+}
+
+const complete = (w: ConnWorld, accountId: string, cb: URL, over: { memberId?: string; actorKind?: unknown; iss?: unknown } = {}) =>
+  w.core(accountId).completeConnect({
+    state: cb.searchParams.get('state')!,
+    code: cb.searchParams.get('code')!,
+    memberId: over.memberId ?? inhouse.memberId,
+    actorKind: 'actorKind' in over ? over.actorKind : 'inhouse',
+    iss: 'iss' in over ? over.iss : cb.searchParams.getAll('iss').length > 0 ? cb.searchParams.getAll('iss') : null,
+  })
+
+const refusedWith = (r: HubResult<unknown>): string => {
+  expect(r.ok, JSON.stringify(r)).toBe(false)
+  const e = (r as { ok: false; error: { code: string; message: string } }).error
+  expect(e.code).toBe('connect_refused')
+  return e.message.slice('connect refused by the provider: '.length)
+}
+const codeOf = (r: HubResult<unknown>): string => (r.ok ? 'ok' : r.error.code)
+
+const raw = (w: ConnWorld, accountId: string) => w.raw(accountId) as ConnectionRecord
+
+/** A whole clean sign-in; answers the callback it used. */
+async function signIn(w: ConnWorld, fx: McpFixtures, accountId: string, actor: ConnectionActor = inhouse): Promise<URL> {
+  const s = started(await start(w, accountId, actor))
+  const cb = await authorize(fx, s.authorizeUrl)
+  const done = await complete(w, accountId, cb, { memberId: actor.memberId, actorKind: actor.kind })
+  expect(done, JSON.stringify(done)).toEqual({ ok: true, value: { accountId } })
+  return cb
+}
+
+/** Seals the `client` envelope as M4-B's write-only field would (the app the Inhouse team registered). */
+async function storeApp(w: ConnWorld, accountId: string, app = { clientId: FIXTURE_APP.clientId, clientSecret: FIXTURE_APP.clientSecret }): Promise<void> {
+  const ring = await parseKeyRing(w.ringJson)
+  if (!ring.ok) throw new Error('ring')
+  const clients: StoredClients = { v: 1, registered: null, app }
+  const r = raw(w, accountId)
+  w.store(accountId).put('record', { ...r, client: await seal(ring.ring, accountId, 'client', JSON.stringify(clients)) })
+}
+
+let consoleCalls: unknown[][] = []
+beforeEach(() => {
+  consoleCalls = []
+  for (const m of ['log', 'warn', 'error', 'info', 'debug'] as const) vi.spyOn(console, m).mockImplementation((...a: unknown[]) => void consoleCalls.push(a))
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+  const lines = consoleCalls.map(a => a.map(String).join(' '))
+  // The hub's own structured lines (index/log.ts) carry no secret: no code, verifier, token or client secret.
+  for (const l of lines) expect(l).not.toMatch(/fixture-(at|rt|code)-|test-only|notes-(at|secret)-|"code_verifier"/)
+  // N36: nothing else is printed during a sign-in, a renewal or a refusal (the SDK's own warnings included).
+  expect(lines.filter(l => !l.startsWith('{"event":'))).toEqual([])
+})
+
+describe('a clean sign-in (control for every refusal below)', () => {
+  it('starts, returns, checks the staged tokens and saves them: needs_review, a new generation, nothing printed', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'notesstd', signinDestinations('std'))
+    const before = raw(w, id)
+    const s = started(await start(w, id))
+    expect(s.host).toBe(HOSTS.login)
+    const u = new URL(s.authorizeUrl)
+    expect(`${u.origin}${u.pathname}`).toBe(`${endpointBaseOf('std')}/authorize`)
+    expect(u.searchParams.get('client_id')).toBe(CLIENT_DOC_URL)
+    expect(u.searchParams.get('redirect_uri')).toBe(RETURN.inhouse)
+    expect(u.searchParams.get('resource')).toBe(ENDPOINT('std'))
+    expect(u.searchParams.get('code_challenge_method')).toBe('S256')
+    const cb = await authorize(fx, s.authorizeUrl)
+    expect(await complete(w, id, cb)).toEqual({ ok: true, value: { accountId: id } })
+    const after = raw(w, id)
+    expect(after.state).toBe('needs_review')
+    expect(after.generation).toBe(before.generation + 1)
+    expect(after.token).not.toBeNull()
+    expect(after.refresh).not.toBeNull()
+    // The code went only to the token endpoint, with `resource` (N40), and the check listed with the token, then without.
+    expect(fx.as.tokenRequests).toEqual([{ profile: 'std', grant: 'authorization_code', authMethod: 'none', resourceSent: true, outcome: 'ok' }])
+    // The access token went only to the endpoint; the check's second half asked the endpoint with no credential, after.
+    const modern = fx.log.entries.filter(e => e.host === HOSTS.modern)
+    const bearers = modern.filter(e => e.credential === 'bearer')
+    expect(bearers.length).toBeGreaterThan(0)
+    expect(new Set(bearers.map(e => e.path))).toEqual(new Set(['/as/std/mcp']))
+    expect(fx.log.entries.filter(e => e.credential === 'bearer' && e.host !== HOSTS.modern)).toEqual([])
+    expect(modern.filter(e => e.credential === 'none' && e.path === '/as/std/mcp' && e.seq > bearers.at(-1)!.seq).length).toBeGreaterThan(0)
+    expect(fx.log.entries.some(e => e.rpc === 'tools/call')).toBe(false)
+  })
+})
+
+describe('where the client comes from, in order (N40)', () => {
+  it('our ID page when the server takes it: no registration', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'cimd', signinDestinations('std'))
+    await signIn(w, fx, id)
+    expect(fx.as.registrations).toEqual([])
+    expect(fx.as.clientDocFetches.map(f => f.outcome)).toEqual(['ok'])
+  })
+
+  it('registration when there is no ID page: application_type "web" and both return addresses; then that registration is reused for this issuer', async () => {
+    const { w, fx } = world()
+    let registered: Record<string, unknown> | null = null
+    const base = fx.fetch
+    w.upstream = async req => {
+      if (req.url === `${endpointBaseOf('reg-only')}/register`) registered = (await req.clone().json()) as Record<string, unknown>
+      return base(req)
+    }
+    const id = await prep(w, 'regonly', signinDestinations('reg-only'))
+    await signIn(w, fx, id)
+    expect(fx.as.registrations).toEqual([{ profile: 'reg-only', applicationType: 'web', outcome: 'created' }])
+    expect(registered).toMatchObject({ application_type: 'web', redirect_uris: [RETURN.inhouse, RETURN.brand], client_name: 'Inhouse' })
+    // Saved for this issuer: the next start uses it and registers nothing.
+    const s = started(await start(w, id))
+    expect(new URL(s.authorizeUrl).searchParams.get('client_id')).toMatch(/^reg-only-client-/)
+    expect(fx.as.registrations).toHaveLength(1)
+  })
+
+  it('a registration offered and refused falls through to the app the Inhouse team registered', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'regrefused', signinDestinations('reg-refused'))
+    await storeApp(w, id)
+    const s = started(await start(w, id))
+    expect(fx.as.registrations).toEqual([{ profile: 'reg-refused', applicationType: 'web', outcome: 'refused' }])
+    expect(new URL(s.authorizeUrl).searchParams.get('client_id')).toBe(FIXTURE_APP.clientId)
+    const cb = await authorize(fx, s.authorizeUrl)
+    expect(await complete(w, id, cb)).toEqual({ ok: true, value: { accountId: id } })
+    expect(fx.as.tokenRequests.at(-1)).toMatchObject({ authMethod: 'client_secret_basic', outcome: 'ok' })
+  })
+
+  it('no source at all is `no_client`, and nothing is written', async () => {
+    const { w } = world()
+    const id = await prep(w, 'noreg', signinDestinations('noreg'))
+    const before = raw(w, id)
+    expect(refusedWith(await start(w, id))).toBe('no_client')
+    expect(raw(w, id)).toEqual(before)
+  })
+
+  it('a registration saved for one issuer is never used at another', async () => {
+    const { w } = world()
+    const id = await prep(w, 'otherreg', signinDestinations('noreg'))
+    const ring = await parseKeyRing(w.ringJson)
+    if (!ring.ok) throw new Error('ring')
+    const clients: StoredClients = { v: 1, registered: { issuer: issuerOf('reg-only'), clientId: 'reg-only-client-9999', clientSecret: 's', authMethod: 'client_secret_basic', expiresAtMs: null }, app: null }
+    w.store(id).put('record', { ...raw(w, id), client: await seal(ring.ring, id, 'client', JSON.stringify(clients)) })
+    expect(refusedWith(await start(w, id))).toBe('no_client')
+  })
+})
+
+describe('iss (MCP authorization "Authorization Response Validation", RFC 9207)', () => {
+  const rows: { profile: ProfileId; want: 'ok' | 'issuer_mismatch'; row: string }[] = [
+    { profile: 'std', want: 'ok', row: 'advertised, present, equal' },
+    { profile: 'iss-absent', want: 'issuer_mismatch', row: 'advertised, absent: refused' },
+    { profile: 'iss-quiet', want: 'ok', row: 'not advertised, absent: proceed' },
+    { profile: 'e11', want: 'issuer_mismatch', row: 'not advertised, present, a trailing slash: compared, refused (E11 never ignored)' },
+    { profile: 'e11-match', want: 'ok', row: 'not advertised, present, equal: proceed' },
+  ]
+  for (const { profile, want, row } of rows) {
+    it(`success reply, ${row}`, async () => {
+      const { w, fx } = world()
+      const id = await prep(w, `iss${profile.replaceAll('-', '')}`.slice(0, 24), signinDestinations(profile))
+      const s = started(await start(w, id))
+      const cb = await authorize(fx, s.authorizeUrl)
+      const r = await complete(w, id, cb)
+      if (want === 'ok') expect(r).toEqual({ ok: true, value: { accountId: id } })
+      else {
+        expect(refusedWith(r)).toBe('issuer_mismatch')
+        // Nothing from the reply was used: the code never reached the token endpoint.
+        expect(fx.as.tokenRequests).toEqual([])
+        expect(raw(w, id).token).toBeNull()
+      }
+    })
+  }
+
+  it('an advertised issuer with another value present is refused before the exchange', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'isswrong', signinDestinations('std'))
+    const cb = await authorize(fx, started(await start(w, id)).authorizeUrl)
+    expect(refusedWith(await complete(w, id, cb, { iss: [`${issuerOf('std')}/`] }))).toBe('issuer_mismatch')
+    expect(fx.as.tokenRequests).toEqual([])
+  })
+
+  it('a doubled iss is refused after the take (the state is spent), even when both values match', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'issdouble', signinDestinations('std'))
+    const cb = await authorize(fx, started(await start(w, id)).authorizeUrl)
+    expect(refusedWith(await complete(w, id, cb, { iss: [issuerOf('std'), issuerOf('std')] }))).toBe('issuer_mismatch')
+    expect(codeOf(await complete(w, id, cb))).toBe('state_invalid')
+    expect(fx.as.tokenRequests).toEqual([])
+  })
+
+  it('a malformed or missing iss or actorKind is invalid_args before the take: the state still works after', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'issmalformed', signinDestinations('std'))
+    const cb = await authorize(fx, started(await start(w, id)).authorizeUrl)
+    for (const over of [{ iss: [] }, { iss: [42] }, { iss: 'x' }, { iss: ['a', 'b', 'c', 'd', 'e'] }, { iss: undefined }, { actorKind: undefined }, { actorKind: 'member' }]) {
+      expect(codeOf(await complete(w, id, cb, over)), JSON.stringify(over)).toBe('invalid_args')
+    }
+    expect(await complete(w, id, cb)).toEqual({ ok: true, value: { accountId: id } })
+  })
+
+  it('an error reply: a wrong iss is refused and nothing from it is used; a matching one answers the account', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'isserror', signinDestinations('iss-error-mismatch'))
+    const cb = await authorize(fx, started(await start(w, id)).authorizeUrl)
+    expect(cb.searchParams.get('error')).toBe('access_denied')
+    const r = await w.core(id).failConnect({ state: cb.searchParams.get('state')!, memberId: inhouse.memberId, actorKind: 'inhouse', iss: cb.searchParams.getAll('iss') })
+    expect(refusedWith(r)).toBe('issuer_mismatch')
+    expect(JSON.stringify(r)).not.toContain('UPSTREAM TEXT')
+    // Control: an error reply whose iss matches.
+    const id2 = await prep(w, 'isserrorok', signinDestinations('std'))
+    const s2 = new URL(started(await start(w, id2)).authorizeUrl)
+    expect(await w.core(id2).failConnect({ state: s2.searchParams.get('state')!, memberId: inhouse.memberId, actorKind: 'inhouse', iss: [issuerOf('std')] })).toEqual({ ok: true, value: { accountId: id2 } })
+    // Advertised and absent on an error reply: refused too.
+    const id3 = await prep(w, 'isserrorabsent', signinDestinations('std'))
+    const s3 = new URL(started(await start(w, id3)).authorizeUrl)
+    expect(refusedWith(await w.core(id3).failConnect({ state: s3.searchParams.get('state')!, memberId: inhouse.memberId, actorKind: 'inhouse', iss: null }))).toBe('issuer_mismatch')
+    expect(raw(w, id).token).toBeNull()
+  })
+
+  it('the rule itself, plain string compare', () => {
+    const item = { issuer: 'https://login.example.com/t', issSupported: false }
+    expect(issRefusal(item, null)).toBeNull()
+    expect(issRefusal({ ...item, issSupported: true }, null)).not.toBeNull()
+    expect(issRefusal(item, ['https://login.example.com/t'])).toBeNull()
+    for (const v of ['https://login.example.com/t/', 'https://LOGIN.example.com/t', 'https://login.example.com:443/t', ' https://login.example.com/t']) expect(issRefusal(item, [v]), v).not.toBeNull()
+  })
+})
+
+describe('the record moving during a pending sign-in', () => {
+  it('a disconnect between start and return: connect_stale, and the code never reaches the token endpoint', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'disconnect', signinDestinations('std'))
+    const cb = await authorize(fx, started(await start(w, id)).authorizeUrl)
+    expect(codeOf(await w.core(id).disconnect(id))).toBe('ok')
+    expect(codeOf(await complete(w, id, cb))).toBe('connect_stale')
+    expect(fx.as.tokenRequests).toEqual([])
+    expect(raw(w, id).token).toBeNull()
+  })
+
+  it('a changed issuer or endpoint (a rebind, a new generation) between start and return: connect_stale, nothing exchanged', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'rebind', signinDestinations('std'))
+    const cb = await authorize(fx, started(await start(w, id)).authorizeUrl)
+    const r = raw(w, id)
+    w.store(id).put('record', rebound(r, { ...r.binding, destinations: signinDestinations('reg-only') }))
+    expect(codeOf(await complete(w, id, cb))).toBe('connect_stale')
+    expect(fx.as.tokenRequests).toEqual([])
+  })
+
+  it('a disconnect while the check runs: the staged tokens are dropped and revoked, never saved', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'midcheck', signinDestinations('std'))
+    const cb = await authorize(fx, started(await start(w, id)).authorizeUrl)
+    const base = fx.fetch
+    w.upstream = async req => {
+      if (req.headers.get('Authorization')?.startsWith('Bearer ')) await w.core(id).disconnect(id)
+      return base(req)
+    }
+    expect(codeOf(await complete(w, id, cb))).toBe('connect_stale')
+    expect(raw(w, id).token).toBeNull()
+    expect(raw(w, id).state).toBe('waiting_signin')
+    expect(fx.as.revoked.length).toBeGreaterThan(0)
+  })
+
+  it('metadata that no longer matches what was confirmed refuses the start: issuer, token or authorize address', async () => {
+    const { w, fx } = world()
+    for (const [slug, over] of [
+      ['chgissuer', { issuer: issuerOf('reg-only') }],
+      ['chgtoken', { token: `${endpointBaseOf('reg-only')}/token` }],
+      ['chgauthorize', { authorize: `${endpointBaseOf('reg-only')}/authorize` }],
+    ] as const) {
+      const id = await prep(w, slug, signinDestinations('std', over))
+      expect(refusedWith(await start(w, id)), slug).toBe('signin_changed')
+    }
+    expect(fx.as.tokenRequests).toEqual([])
+  })
+})
+
+describe('who signs in, and where they come back', () => {
+  it('the return address is the hub\'s own by actor kind: the Inhouse team\'s host, an Admin the brand\'s', async () => {
+    const { w } = world()
+    const id = await prep(w, 'byactor', signinDestinations('std'), { adminMaySignIn: true })
+    expect(new URL(started(await start(w, id, inhouse)).authorizeUrl).searchParams.get('redirect_uri')).toBe(RETURN.inhouse)
+    expect(new URL(started(await start(w, id, admin)).authorizeUrl).searchParams.get('redirect_uri')).toBe(RETURN.brand)
+    expect(returnAddressFor('inhouse', RETURN)).toBe(RETURN.inhouse)
+    expect(returnAddressFor('admin', { inhouse: RETURN.inhouse, brand: 'http://brand.example.com/api/connect/callback' })).toBeNull()
+  })
+
+  it('an Admin only while adminMaySignIn is on and the connection waits for a login, at the start and at the return', async () => {
+    const { w, fx } = world()
+    const off = await prep(w, 'adminoff', signinDestinations('std'))
+    expect(codeOf(await start(w, off, admin))).toBe('invalid_args')
+    const on = await prep(w, 'adminon', signinDestinations('std'), { adminMaySignIn: true })
+    await signIn(w, fx, on, admin)
+    expect(raw(w, on).state).toBe('needs_review')
+    // It no longer waits for a login: an Admin can't start another.
+    expect(codeOf(await start(w, on, admin))).toBe('invalid_args')
+    // Turned off between the start and the return: the return is refused, nothing saved.
+    const late = await prep(w, 'adminlate', signinDestinations('std'), { adminMaySignIn: true })
+    const cb = await authorize(fx, started(await start(w, late, admin)).authorizeUrl)
+    await w.core(late).updateConnection({ accountId: late, ifRev: raw(w, late).policyRev, adminMaySignIn: false })
+    expect(codeOf(await complete(w, late, cb, { memberId: admin.memberId, actorKind: 'admin' }))).toBe('invalid_args')
+    expect(raw(w, late).token).toBeNull()
+  })
+
+  it('no brand return address configured: an Admin can\'t start, and our ID page isn\'t offered', async () => {
+    const { w, fx } = world()
+    w.connectReturn = { inhouse: RETURN.inhouse, brand: null }
+    const id = await prep(w, 'nobrand', signinDestinations('std'), { adminMaySignIn: true })
+    expect(await start(w, id, admin)).toEqual({ ok: false, error: { code: 'not_configured', message: expect.stringContaining('return_address') } })
+    // std offers registration too: with no ID page, the start registers.
+    started(await start(w, id, inhouse))
+    expect(fx.as.registrations).toHaveLength(1)
+  })
+
+  it('the state binds the person and the actor kind: another member or kind spends it and gets nothing', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'person', signinDestinations('std'))
+    const cb = await authorize(fx, started(await start(w, id)).authorizeUrl)
+    expect(codeOf(await complete(w, id, cb, { memberId: 'mem_someone_else' }))).toBe('state_invalid')
+    expect(codeOf(await complete(w, id, cb))).toBe('state_invalid')
+    const cb2 = await authorize(fx, started(await start(w, id)).authorizeUrl)
+    expect(codeOf(await complete(w, id, cb2, { actorKind: 'admin' }))).toBe('state_invalid')
+    expect(fx.as.tokenRequests).toEqual([])
+  })
+})
+
+describe('staged, then saved (N40)', () => {
+  it('a staged token the check refuses is dropped (revoked), never saved', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'staged', signinDestinations('std'))
+    const cb = await authorize(fx, started(await start(w, id)).authorizeUrl)
+    const base = fx.fetch
+    w.upstream = async req => (req.headers.get('Authorization')?.startsWith('Bearer ') ? new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"' } }) : base(req))
+    const before = raw(w, id)
+    expect(refusedWith(await complete(w, id, cb))).toBe('credential_rejected')
+    expect(raw(w, id)).toEqual(before)
+    expect(fx.as.revoked).toHaveLength(2)
+  })
+
+  it('a server that answers the list with no credential isn\'t connected (open_without_credential)', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'openanon', signinDestinations('std'))
+    const cb = await authorize(fx, started(await start(w, id)).authorizeUrl)
+    const base = fx.fetch
+    let bearer = ''
+    w.upstream = async req => {
+      const auth = req.headers.get('Authorization')
+      if (auth) bearer = auth
+      // The anonymous list is answered as if it carried the staged token.
+      return base(auth || req.method !== 'POST' || !req.url.startsWith(ENDPOINT('std')) ? req : new Request(req, { headers: { ...Object.fromEntries(req.headers), Authorization: bearer } }))
+    }
+    expect(refusedWith(await complete(w, id, cb))).toBe('open_without_credential')
+    expect(raw(w, id).token).toBeNull()
+  })
+
+  it('a granted set that doesn\'t cover what was asked is scope_mismatch, dropped', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'narrow', signinDestinations('std'))
+    const cb = await authorize(fx, started(await start(w, id)).authorizeUrl)
+    const base = fx.fetch
+    w.upstream = async req => {
+      const res = await base(req)
+      if (!req.url.endsWith('/std/token')) return res
+      const body = (await res.json()) as Record<string, unknown>
+      return Response.json({ ...body, scope: 'other:scope' })
+    }
+    expect(codeOf(await complete(w, id, cb))).toBe('scope_mismatch')
+    expect(raw(w, id).token).toBeNull()
+  })
+})
+
+describe('scopes (N40): the challenge first, else the resource metadata, at most 40', () => {
+  it('the challenge names notes:read: that is what is asked', async () => {
+    const { w } = world()
+    const id = await prep(w, 'scopes', signinDestinations('std'))
+    expect(new URL(started(await start(w, id)).authorizeUrl).searchParams.get('scope')).toBe('notes:read')
+  })
+
+  it('the rule', () => {
+    expect(scopesFrom('a b a', ['x'])).toEqual(['a', 'b'])
+    expect(scopesFrom(undefined, ['x', 'y'])).toEqual(['x', 'y'])
+    expect(scopesFrom('  ', ['x'])).toEqual(['x'])
+    expect(scopesFrom(undefined, undefined)).toEqual([])
+    const many = Array.from({ length: 50 }, (_, i) => `s${i}`)
+    expect(scopesFrom(many.join(' '), undefined)).toEqual(many.slice(0, MAX_SCOPES))
+    expect(scopesFrom('ok "quoted" back\\slash', undefined)).toEqual(['ok'])
+  })
+})
+
+describe('using the login: renewal, step-up and revocation', () => {
+  it('an expired token is renewed once for two calls at once, saved at once, and the generation is unchanged (#788)', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'renew', signinDestinations('std'))
+    await signIn(w, fx, id)
+    const signed = raw(w, id)
+    w.clock.ms += 2 * 3600_000
+    fx.setClock(w.clock.ms)
+    const [a, b] = await Promise.all([w.core(id).connectionCall(id, { kind: 'list' }), w.core(id).connectionCall(id, { kind: 'list' })])
+    expect(a.ok && b.ok, JSON.stringify([a, b])).toBe(true)
+    expect(fx.as.tokenRequests.filter(t => t.grant === 'refresh_token')).toEqual([{ profile: 'std', grant: 'refresh_token', authMethod: 'none', resourceSent: true, outcome: 'ok' }])
+    const renewed = raw(w, id)
+    expect(renewed.generation).toBe(signed.generation)
+    expect(renewed.policyRev).toBe(signed.policyRev)
+    expect(renewed.token).not.toEqual(signed.token)
+    expect(renewed.refresh).not.toEqual(signed.refresh)
+  })
+
+  it('a renewal refused invalid_grant ends the login: sign_in_again, both tokens dropped, the call refused credentials_rejected', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'grantover', signinDestinations('e7-grant'))
+    await signIn(w, fx, id)
+    w.clock.ms += 2 * 3600_000
+    fx.setClock(w.clock.ms)
+    expect(await w.core(id).connectionCall(id, { kind: 'list' })).toMatchObject({ ok: false, error: { code: 'credentials_rejected' }, sent: 'no' })
+    const r = raw(w, id)
+    expect(r.state).toBe('sign_in_again')
+    expect(r.token).toBeNull()
+    expect(r.refresh).toBeNull()
+  })
+
+  it('a 403 insufficient_scope is answered scope_mismatch: no refresh, no new sign-in, no second send (step-up never silent)', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'stepup', signinDestinations('std'))
+    await signIn(w, fx, id)
+    const r = raw(w, id)
+    // A confirmed read of notes_write, which needs notes:write (the login holds notes:read only).
+    w.hooks.beforeCall = () => null
+    const tool = { name: 'notes_write', hubName: 'stepup_notes_write', title: null, description: 'x', inputSchema: { type: 'object' }, readOnlyHint: null, defHash: 'a'.repeat(64), mode: 'read' as const, confirmedHash: 'a'.repeat(64), confirmedGen: r.generation, hidden: null }
+    w.store(id).put('record', { ...r, state: 'live', tools: [tool], policyRev: r.policyRev + 1 })
+    const tokensBefore = fx.as.tokenRequests.length
+    const out = await w.core(id).connectionCall(id, { kind: 'read', tool: 'notes_write', args: { text: 'x' } })
+    expect(out).toMatchObject({ ok: false, error: { code: 'scope_mismatch' } })
+    expect(fx.as.tokenRequests).toHaveLength(tokensBefore)
+    expect(fx.log.entries.filter(e => e.rpc === 'tools/call')).toHaveLength(1)
+    expect(raw(w, id).token).toEqual(r.token)
+  })
+
+  it('a remove revokes both tokens at the server\'s revocation address', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'revoke', signinDestinations('std'))
+    await signIn(w, fx, id)
+    expect(await w.core(id).removeConnection(id)).toMatchObject({ ok: true, value: { revoked: true } })
+    expect(fx.as.revoked).toHaveLength(2)
+  })
+})
+
+describe('#686: a forged state never answers a code that proves the account', () => {
+  // The product's PROVEN list (server/api/connect.ts): a code the hub gives only after it took the state.
+  const PROVEN = ['not_configured', 'key_unavailable', 'upstream_rejected', 'upstream_unavailable', 'rate_limited', 'connect_refused', 'workspace_mismatch', 'scope_mismatch', 'connect_stale']
+
+  function gatewayDeps(w: ConnWorld): G.ConnectDeps {
+    return {
+      registry: buildRegistry(w.modules),
+      isConfigured: () => true,
+      signIn: accountId => w.core(accountId) as unknown as G.ConnectStub,
+    }
+  }
+
+  it('through the gateway: every new refusal, a real connection prefix, no pending item', async () => {
+    const { w } = world()
+    const id = await prep(w, 'forged', signinDestinations('std'))
+    const forged = `${Buffer.from(id).toString('base64url')}.${Buffer.alloc(32, 7).toString('base64url')}`
+    const scope: CallerScope = server
+    const base = { state: forged, code: 'c', memberId: inhouse.memberId }
+    const variants: Record<string, unknown>[] = [
+      { ...base, actorKind: 'inhouse', iss: null },
+      { ...base, actorKind: 'inhouse', iss: [issuerOf('std'), issuerOf('std')] },
+      { ...base, actorKind: 'inhouse', iss: ['https://elsewhere.example.com'] },
+      { ...base, actorKind: 'admin', iss: null },
+      { ...base, iss: null },
+      { ...base, actorKind: 'inhouse' },
+      { ...base, actorKind: 'inhouse', iss: [] },
+      { ...base, actorKind: 'inhouse', iss: [7] },
+    ]
+    for (const v of variants) {
+      const c = await G.completeConnect(gatewayDeps(w), scope, v as never)
+      expect(PROVEN, JSON.stringify(v)).not.toContain(codeOf(c))
+      expect(['invalid_args', 'state_invalid']).toContain(codeOf(c))
+      const f = await G.failConnect(gatewayDeps(w), scope, { ...(v as object), error: 'access_denied' } as never)
+      expect(f.ok ? (f.value.accountId === null ? 'null' : 'account') : f.error.code, JSON.stringify(v)).toMatch(/^(null|invalid_args)$/)
+    }
+  })
+
+  it('Slack\'s path takes both fields too: missing ones are invalid_args before its state is read', async () => {
+    const { w } = world()
+    const forged = `${Buffer.from('slack:workspace').toString('base64url')}.${Buffer.alloc(32, 7).toString('base64url')}`
+    expect(codeOf(await G.completeConnect(gatewayDeps(w), server, { state: forged, code: 'c', memberId: inhouse.memberId } as never))).toBe('invalid_args')
+    expect(codeOf(await G.completeConnect(gatewayDeps(w), server, { state: forged, code: 'c', memberId: inhouse.memberId, actorKind: 'inhouse', iss: null }))).toBe('state_invalid')
+  })
+})
+
+describe('done when: the notes fixture connects on the new path from a pasted address, with no code change', () => {
+  it('detect, prepare, sign in, check, list: the generic path end to end', async () => {
+    const notes = createMcpUpstream('notes')
+    const w = new ConnWorld(notes.fetch)
+    w.ops = objectOps
+    w.hooks = { ...connectionHooks }
+    const url = `https://${NOTES_TEST.mcpHost}/mcp`
+    const found = await w.deps().hooks.detectConnection({ deps: w.deps() }, { actor: inhouse, url })
+    expect(found.ok && found.value.outcome, JSON.stringify(found)).toBe('signin')
+    if (!found.ok) return
+    const prepared = await prepareConnection(w.deps(), server, { actor: inhouse, slug: 'notes', adminMaySignIn: false, binding: { transport: 'https', path: 'signin', destinations: found.value.destinations, settings: {} } })
+    expect(prepared.ok, JSON.stringify(prepared)).toBe(true)
+    const id = 'mcp:notes'
+    const s = started(await start(w, id))
+    const minted = await mintTestCode(s.authorizeUrl, { scope: [] })
+    const cb = new URL(minted.callbackUrl)
+    expect(await complete(w, id, cb)).toEqual({ ok: true, value: { accountId: id } })
+    expect(raw(w, id).state).toBe('needs_review')
+    const listed = await w.core(id).connectionCall(id, { kind: 'list' })
+    expect(listed.ok && listed.value.kind === 'list' ? listed.value.tools.map(t => t.name).slice(0, 3) : listed).toEqual(['notes_search', 'notes_read', 'notes_delete'])
+  })
+})
+

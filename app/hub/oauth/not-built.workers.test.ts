@@ -2,7 +2,8 @@
 // `server` request, `invalid_args` to a malformed one and to any other scope, through the Worker's exports, and echoes
 // nothing it was sent. M4-R1 parses each request before its hook (M4-A's stubs read nothing, so a malformed request
 // answered `not_built` there); prepare, get, update, remove and the list are built (connections.workers.test.ts), and M4-D
-// built detect and the check (detect.test.ts, check.test.ts; the scope and shape checks for them stay here).
+// built detect and the check (detect.test.ts, check.test.ts; the scope and shape checks for them stay here); M4-O1a the
+// sign-in's start (likewise).
 // Ways it can go wrong, written first: a hook answers ok or another code (a caller would treat a half-built method as
 // working); a `run` scope gets past the scope check; a malformed request throws instead of answering.
 import { exports } from 'cloudflare:workers'
@@ -15,10 +16,10 @@ const gateway = exports as unknown as Record<'ConnectGateway', Record<string, (s
 
 /** Each hooked method, with a well-formed request. The list is typed so a method missing here fails the typecheck. */
 const actor = { kind: 'inhouse', memberId: 'mem_test_0001' }
-// M4-D filled detect and the check; M4-L setTrusted; M4-H listConnectionTools and confirmConnectionTools (the describes below).
-const METHODS: Record<Extract<keyof ConnectGateway, 'startConnectionSignIn' | 'setConnectionCredential'
+// M4-D filled detect and the check; M4-L setTrusted; M4-H listConnectionTools and confirmConnectionTools; M4-O1a
+// startConnectionSignIn (the describes below).
+const METHODS: Record<Extract<keyof ConnectGateway, 'setConnectionCredential'
   | 'listWriteTools'>, unknown> = {
-  startConnectionSignIn: { actor, accountId: 'mcp:helpdesk' },
   setConnectionCredential: { actor, accountId: 'mcp:helpdesk', credential: { kind: 'key', key: 'sk_test_canary' } },
   listWriteTools: undefined,
 }
@@ -37,6 +38,14 @@ describe('ConnectGateway: the methods later packages own answer not_built until 
 
 describe('ConnectGateway: detect and the check (M4-D) refuse a malformed request or another scope before they reach the network', () => {
   const BUILT = { detectConnection: { actor, url: 'https://mcp.example.com/mcp' }, checkConnection: { actor, accountId: 'mcp:helpdesk' } }
+  // M4-O1a built the sign-in's start (oauth/flow.test.ts, flow.workers.test.ts): an Admin may call it (the hub checks
+  // the connection's own rule), so only the scope and shape refusals are pinned here, plus a connection never prepared.
+  it('startConnectionSignIn: invalid_args for a malformed request or a `run` scope; unknown_tool for a connection never prepared', async () => {
+    const req = { actor, accountId: 'mcp:helpdesk' }
+    expect(await gateway.ConnectGateway.startConnectionSignIn!(server, { junk: true })).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: req' } })
+    expect(await gateway.ConnectGateway.startConnectionSignIn!(run, req)).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: scope' } })
+    expect(await gateway.ConnectGateway.startConnectionSignIn!(server, req)).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
+  })
   for (const [method, req] of Object.entries(BUILT)) {
     it(`${method}: invalid_args for a malformed request, a \`run\` scope and an Admin (the Inhouse team only)`, async () => {
       expect(await gateway.ConnectGateway[method]!(server, { junk: true })).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: req' } })

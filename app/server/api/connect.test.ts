@@ -217,9 +217,10 @@ describe('route B (failures 2 to 4)', () => {
   })
 
   // #676: the codes that prove the hub took the state are an allow-list. Every hub code is tried; only the ones the hub
-  // answers after its state check (written out here, as the hub's signin/core.ts gives them) write a row, and any code
-  // added later (M4's included) writes nothing until someone shows it's proof.
-  const PROVEN_BY_HUB = ['not_configured', 'key_unavailable', 'credentials_rejected', 'upstream_rejected', 'upstream_unavailable', 'rate_limited',
+  // answers after its state check (written out here, as the hub's signin/core.ts and oauth/flow.ts give them) write a
+  // row, and any code added later (M4's included) writes nothing until someone shows it's proof. #686: no code exchange
+  // answers `credentials_rejected` (only a refresh does), so it's not proof and writes nothing.
+  const PROVEN_BY_HUB = ['not_configured', 'key_unavailable', 'upstream_rejected', 'upstream_unavailable', 'rate_limited',
     'connect_refused', 'workspace_mismatch', 'scope_mismatch', 'connect_stale']
   it('only a code the hub gives after its state check writes the row; every other code, new ones included, writes nothing', async () => {
     expect([...PROVEN].sort()).toEqual([...PROVEN_BY_HUB].sort())

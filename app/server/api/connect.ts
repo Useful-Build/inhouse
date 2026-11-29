@@ -94,10 +94,12 @@ export function stateAccountHint(state: string | null): string | null {
  * code exchange, its checks and the connect's own epoch), so the state's prefix names the account and may become a D1
  * key. An allow-list (#676): any other answer, `state_invalid`, `invalid_args`, `internal` and every code added since
  * (M4's `not_built`, `connections_off` and the rest) included, proves nothing, since a refusal that comes before the
- * state check, or a forged state, could produce it.
+ * state check, or a forged state, could produce it. `credentials_rejected` is not on it (#686): a code exchange never
+ * answers it (only a refresh does), so it proves nothing. The hub pins its side: every refusal before the take is
+ * `invalid_args`, `state_invalid` or `internal` (hub/oauth/flow.test.ts, "a forged state").
  */
 export const PROVEN: ReadonlySet<ConnectOutcome> = new Set<ConnectOutcome>([
-  'not_configured', 'key_unavailable', 'credentials_rejected', 'upstream_rejected', 'upstream_unavailable', 'rate_limited',
+  'not_configured', 'key_unavailable', 'upstream_rejected', 'upstream_unavailable', 'rate_limited',
   'connect_refused', 'workspace_mismatch', 'scope_mismatch', 'connect_stale',
 ])
 

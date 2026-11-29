@@ -211,8 +211,9 @@ describe('the new methods: scope and actor', () => {
   it('the methods later packages own answer not_built to a well-formed request, invalid_args to a malformed one, and echo nothing', async () => {
     const w = world()
     // M4-D filled `detectConnection` and `checkConnection` (detect.test.ts, check.test.ts); M4-L `setTrusted` (trust.test.ts);
-    // M4-H `listConnectionTools` and `confirmConnectionTools` (snapshot.test.ts, drift.test.ts).
-    for (const name of ['startConnectionSignIn', 'setConnectionCredential', 'listWriteTools']) {
+    // M4-H `listConnectionTools` and `confirmConnectionTools` (snapshot.test.ts, drift.test.ts); M4-O1a
+    // `startConnectionSignIn` (oauth/flow.test.ts).
+    for (const name of ['setConnectionCredential', 'listWriteTools']) {
       const r = await CALLS[name]!(w.deps(), server)
       expect(r, name).toEqual({ ok: false, error: { code: 'not_built', message: `not built yet: ${name}` } })
       expect(JSON.stringify(r)).not.toContain('sk_test_canary')

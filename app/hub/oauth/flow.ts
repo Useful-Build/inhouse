@@ -1,0 +1,784 @@
+// A connection's sign-in, hub half (Stage 1 M4-O1a, N40): the official client's exported helpers composed on the two
+// interactive legs (`discoverOAuthServerInfo`, `registerClient`, `startAuthorization`, `exchangeAuthorization`), the
+// renewal behind the `credentialFor` hook (`refreshAuthorization`), and the revocation behind the `revoke` hook. The hub
+// never calls the SDK's `auth()` and gives it no provider class (N36): every value it keeps is ours, sealed in the record.
+//
+// Rules (each with a test in flow.test.ts, plants in the PR body):
+// - Every request goes through the connection's guarded sender (connections/send.ts): one exact address of the binding
+//   for its purpose and a credential class that purpose takes (metadata, issuer, authorize, registration: none; the code,
+//   a client secret and a refresh token: `token` only; an access token: `mcp` only), the address check, no redirect
+//   followed. The SDK's fetch here drops a 3xx's Location (its same-origin follow never happens), answers a metadata
+//   address the binding doesn't list with a local 404 (never sent), and reads every answer under a deadline and a cap.
+// - Start re-reads the metadata with no credential and holds it to what the Inhouse team confirmed at prepare: the same
+//   issuer (plain compare), the same authorize, token, registration and revocation addresses, and a resource metadata
+//   naming our endpoint. Anything else is `signin_changed`: only a new prepare and confirm widen a binding (N35).
+// - The authorize address is https and the binding's own, checked at every start; `host` names it before anyone leaves.
+// - The return address is the hub's own config by who acts (`CONNECT_REDIRECT_URI` for the Inhouse team,
+//   `CONNECT_REDIRECT_URI_BRAND` for an Admin), never a caller's or a `Host` header's, and the same on both legs.
+// - The client, in order: a registration saved for this issuer; our ID page when the server says
+//   `client_id_metadata_document_supported`; registration (`application_type: "web"`, both return addresses; a refusal
+//   falls through); the app the Inhouse team registered. None: `no_client`.
+// - Scopes: the 401 challenge's, else the resource metadata's `scopes_supported`, else none; at most 40 (the first 40).
+// - The pending item (one use, 10 minutes) binds the issuer, whether it said it sends `iss`, the client, the resource,
+//   the scopes, the return address, the validated endpoints, the person, the actor kind, the generation and the PKCE
+//   verifier (sealed). The state's prefix only routes.
+// - `iss` (MCP authorization "Authorization Response Validation", RFC 9207): on success and on error, before anything
+//   from the reply is used. Advertised and absent: refused. Present: exactly one value, equal to the bound issuer by a
+//   plain string compare (no normalising), advertised or not (section 0: E11 is never ignored).
+// - Staged, then saved: the tokens are a candidate until the connection check (N39) passes with them while the record
+//   still holds the generation the sign-in started under; only then are they written, in one synchronous step (a new
+//   generation, `needs_review`). On any failure they are dropped and revoked where the server can.
+// - Renewal keeps the generation (#788): the same login, so the tools' confirms still hold; a new refresh token is saved
+//   at once. Only `invalid_grant` ends the login (`sign_in_again`); anything else keeps it. Single flight per object.
+// - A wider scope is always a fresh sign-in by a person: a 403 `insufficient_scope` is answered `scope_mismatch` and
+//   never refreshes, re-signs or re-sends (call.ts and the SDK's `onInsufficientScope: 'throw'`).
+//
+// Docs read on the day (2026-11-29): MCP 2026-07-28 basic/authorization (the flow, `resource` on both requests, the
+// `iss` table, scope selection from the challenge, step-up) and authorization/client-registration (the source order, the
+// ID page, `application_type`, credentials bound to their issuer); RFC 9207, RFC 7591, RFC 7009, RFC 8707; the client
+// 2.4.0's `public-*.mjs` read for each helper used (none logs; `fetchWithinOrigin` follows a same-origin 3xx, hence the
+// Location drop above; `exchangeAuthorization` checks a passed `iss` against `metadata.issuer` again).
+import {
+  discoverOAuthServerInfo, exchangeAuthorization, extractWWWAuthenticateParams, OAuthError, refreshAuthorization, registerClient, RegistrationRejectedError,
+  startAuthorization, type AuthorizationServerMetadata, type FetchLike, type OAuthClientInformationMixed, type OAuthTokens,
+} from '@modelcontextprotocol/client'
+import { z } from 'zod'
+import type { ConnectionActor, ConnectionActorKind, HubErrorCode, HubResult } from '../index/contract'
+import { err, ok } from '../index/errors'
+import { log } from '../index/log'
+import { ConnectionActorSchema } from '../index/schemas'
+import { open, seal, sameEnvelope, type Envelope } from '../crypto/envelope'
+import type { KeyRing, KeyRingResult } from '../crypto/keyring'
+import { EraCache, SDK_CLIENT_INFO, sdkListTools } from '../connectors/mcp/sdk'
+import { McpFetchRefused, TOKEN_MAX_BYTES, TOKEN_TIMEOUT_MS, type McpCredential, type Upstream } from './http'
+import { newState, STATE_TTL_MS } from './protocol'
+import { anonymousListing, listingOfSdk, runCheck, type Listing } from '../connections/check'
+import { destinationRefusal, hrefOf, type CredentialClass, type DestinationPurpose } from '../connections/destinations'
+import type { CredentialForContext, ObjectOpContext, RevokeContext } from '../connections/hooks'
+import type { ConnectionBinding, ConnectionRecord } from '../connections/record'
+import { refuse } from '../connections/refusal'
+import type { GuardedSend } from '../connections/send'
+import { endpointWithSettings } from '../connections/settings'
+
+/** The op a start runs as, inside the connection's own object (hooks.ts `objectOps`). */
+export const SIGNIN_START = 'signinStart'
+export const MAX_SCOPES = 40
+/** The ID page's path on the brand's host (server/api/tool-connections/client-id-doc.ts `CLIENT_ID_PATH`). */
+export const CLIENT_ID_PATH = '/oauth/client.json'
+/** A token this close to its expiry is renewed before it's used. */
+export const RENEW_MARGIN_MS = 60_000
+
+export type ClientSource = 'saved' | 'cimd' | 'registered' | 'app'
+type AuthMethod = 'client_secret_basic' | 'client_secret_post' | 'none'
+
+/** A connection's pending sign-in (the state's item). Everything the return leg trusts comes from here. */
+export type ConnectionSignInItem = {
+  v: 3
+  accountId: string
+  memberId: string
+  actorKind: ConnectionActorKind
+  generation: number
+  issuer: string
+  issSupported: boolean
+  clientId: string
+  clientSource: ClientSource
+  authMethods: string[]
+  resource: string
+  scopes: string[]
+  redirectUri: string
+  authorize: string
+  token: string
+  /** The PKCE verifier, sealed under field `pkce`. */
+  pkce: Envelope
+  startedAtMs: number
+}
+
+const AUTH_METHOD = z.enum(['client_secret_basic', 'client_secret_post', 'none'])
+const RegisteredSchema = z.strictObject({ issuer: z.string(), clientId: z.string().min(1), clientSecret: z.string().nullable(), authMethod: AUTH_METHOD, expiresAtMs: z.number().nullable() })
+const AppSchema = z.strictObject({ clientId: z.string().min(1), clientSecret: z.string().nullable() })
+/**
+ * The `client` envelope's plaintext: a registration saved for one issuer, and the app the Inhouse team registered (M4-B
+ * writes `app` through route 166's write-only field and keeps `registered`). Neither is ever used at another issuer.
+ */
+export const StoredClientsSchema = z.strictObject({ v: z.literal(1), registered: RegisteredSchema.nullable(), app: AppSchema.nullable() })
+export type StoredClients = z.infer<typeof StoredClientsSchema>
+export const NO_CLIENTS: StoredClients = { v: 1, registered: null, app: null }
+
+/** The `token` envelope's plaintext: the access token and what its renewal needs. Never logged or answered. */
+const LoginSchema = z.strictObject({
+  v: z.literal(1),
+  accessToken: z.string().min(1),
+  expiresAtMs: z.number().nullable(),
+  scopes: z.array(z.string()),
+  issuer: z.string(),
+  resource: z.string(),
+  clientId: z.string().min(1),
+  clientSource: z.enum(['saved', 'cimd', 'registered', 'app']),
+  authMethods: z.array(z.string()),
+})
+export type SealedLogin = z.infer<typeof LoginSchema>
+
+const ItemSchema = z.strictObject({
+  v: z.literal(3),
+  accountId: z.string(),
+  memberId: z.string(),
+  actorKind: z.enum(['inhouse', 'admin']),
+  generation: z.int().min(1),
+  issuer: z.string(),
+  issSupported: z.boolean(),
+  clientId: z.string(),
+  clientSource: z.enum(['saved', 'cimd', 'registered', 'app']),
+  authMethods: z.array(z.string()),
+  resource: z.string(),
+  scopes: z.array(z.string()),
+  redirectUri: z.string(),
+  authorize: z.string(),
+  token: z.string(),
+  pkce: z.strictObject({ kid: z.string(), iv: z.string(), ct: z.string() }),
+  startedAtMs: z.number(),
+})
+
+/** A stored pending item read back as a connection's, or null (another flow's item, or not an item). */
+export function signInItemOf(raw: unknown): ConnectionSignInItem | null {
+  const parsed = ItemSchema.safeParse(raw)
+  return parsed.success ? parsed.data : null
+}
+
+type Reason = Parameters<typeof refuse>[0]
+/** What a stop answers: a hub code, or `refused:<reason>` (connect_refused with one listed reason). */
+type StopCode = HubErrorCode | `refused:${Reason}`
+
+/**
+ * A refusal raised inside our fetch, so the SDK's own handling never turns it into something else. Its one field is
+ * `code`, so a catch reads nothing from it but that (build-support/no-raw-error-text.test.ts).
+ */
+class FlowStop extends Error {
+  readonly code: StopCode
+  constructor(code: StopCode) {
+    super('flow stop')
+    this.code = code
+  }
+}
+
+/** A stop's code as the hub's answer. */
+function stopAnswer(code: StopCode): HubResult<never> {
+  return code.startsWith('refused:') ? refuse(code.slice('refused:'.length) as Reason) : err(code as HubErrorCode)
+}
+
+/**
+ * Anything a helper threw that isn't our own stop: a login server's OAuth error is `signin_refused`; a schema the answer
+ * didn't fit or an issuer that didn't echo (the SDK's own checks) is unreadable, never trusted. Nothing from its text.
+ */
+const thrownAnswer = (oauth: boolean): HubResult<never> => refuse(oauth ? 'signin_refused' : 'metadata_unreadable')
+
+// ---------- the SDK's fetch, over one guarded purpose ----------
+
+async function cappedText(res: Response, max: number): Promise<string> {
+  if (!res.body) return ''
+  const reader = res.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > max) {
+      await reader.cancel().catch(() => {})
+      throw new FlowStop('refused:answer_too_large')
+    }
+    chunks.push(value)
+  }
+  const all = new Uint8Array(total)
+  let at = 0
+  for (const c of chunks) {
+    all.set(c, at)
+    at += c.byteLength
+  }
+  return new TextDecoder().decode(all)
+}
+
+function bodyText(body: unknown): string | undefined {
+  if (body === undefined || body === null) return undefined
+  if (typeof body === 'string') return body
+  if (body instanceof URLSearchParams) return body.toString()
+  throw new FlowStop('internal')
+}
+
+/**
+ * The SDK's fetch for one purpose and credential class: each request one guarded hop, under our deadline and byte cap.
+ * `lastCheck` runs right before each send (the sign-in's fence). A 3xx comes back with no Location (never followed); a
+ * metadata address the binding doesn't list is answered 404 here and never sent (discovery then tries the next one).
+ */
+export function fetchOver(send: GuardedSend, purpose: DestinationPurpose, cls: CredentialClass, lastCheck: () => boolean): FetchLike {
+  return async (input, init) => {
+    const url = typeof input === 'string' ? input : input.href
+    const method = (init?.method ?? 'GET').toUpperCase()
+    if (method !== 'GET' && method !== 'POST') throw new FlowStop('internal')
+    const headers: Record<string, string> = {}
+    new Headers(init?.headers).forEach((v, k) => {
+      headers[k] = v
+    })
+    const body = bodyText(init?.body)
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(new DOMException('deadline', 'TimeoutError')), TOKEN_TIMEOUT_MS)
+    try {
+      const hop = await send({ purpose, url, cls, method, headers, ...(body !== undefined ? { body } : {}), signal: controller.signal, lastCheck })
+      if (!hop.ok) {
+        if (purpose === 'metadata' && hop.refusal === 'not_listed') return new Response(null, { status: 404 })
+        if (hop.refusal === 'stopped') throw new FlowStop('connect_stale')
+        if (hop.refusal === 'aborted') throw new FlowStop('refused:timed_out')
+        throw new FlowStop('refused:destination_refused')
+      }
+      const res = hop.response
+      if (res.status >= 300 && res.status < 400) {
+        await res.body?.cancel().catch(() => {})
+        return new Response(null, { status: res.status })
+      }
+      const text = await cappedText(res, TOKEN_MAX_BYTES)
+      const kept = new Headers()
+      for (const name of ['content-type', 'www-authenticate', 'retry-after']) {
+        const v = res.headers.get(name)
+        if (v !== null) kept.set(name, v)
+      }
+      return new Response(res.status === 204 ? null : text, { status: res.status, headers: kept })
+    } catch (e) {
+      if (e instanceof FlowStop) throw e
+      throw new FlowStop(controller.signal.aborted ? 'refused:timed_out' : 'refused:unreachable')
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+}
+
+/** A fetch that remembers the last answer's status (a registration's refusal is told from an outage by it). */
+function seenStatus(f: FetchLike, seen: { status: number }): FetchLike {
+  return async (input, init) => {
+    const res = await f(input, init)
+    seen.status = res.status
+    return res
+  }
+}
+
+/** The SDK client's upstream over a guarded purpose `mcp` with a class (a staged token's list: `access_token`). */
+export function mcpUpstream(send: GuardedSend, cls: CredentialClass, lastCheck: () => boolean): Upstream {
+  return async request => {
+    if (request.method !== 'POST') throw new McpFetchRefused('method')
+    const body = request.body === null ? undefined : await request.text()
+    const headers: Record<string, string> = {}
+    request.headers.forEach((value, name) => {
+      headers[name] = value
+    })
+    const hop = await send({ purpose: 'mcp', url: request.url, cls, method: 'POST', headers, ...(body !== undefined ? { body } : {}), signal: request.signal, lastCheck })
+    if (!hop.ok) throw new McpFetchRefused(hop.refusal)
+    return hop.response
+  }
+}
+
+// ---------- config ----------
+
+/** An https address with no user part, query or fragment, or null. */
+function httpsAddress(v: unknown): string | null {
+  if (typeof v !== 'string' || v.length === 0 || v.length > 2048) return null
+  try {
+    const u = new URL(v)
+    return u.protocol === 'https:' && u.username === '' && u.password === '' && u.search === '' && u.hash === '' ? u.href : null
+  } catch {
+    return null
+  }
+}
+
+export type ReturnConfig = { inhouse: unknown; brand: unknown }
+
+/** The hub's two configured return addresses (N40), each an https address or null. */
+export function returnAddresses(c: ReturnConfig): { inhouse: string | null; brand: string | null } {
+  return { inhouse: httpsAddress(c.inhouse), brand: httpsAddress(c.brand) }
+}
+
+/** The return address for who acts: the hub's own, never a caller's. Null when this deployment doesn't set it. */
+export function returnAddressFor(kind: ConnectionActorKind, c: ReturnConfig): string | null {
+  const a = returnAddresses(c)
+  return kind === 'admin' ? a.brand : a.inhouse
+}
+
+/** Our ID page (route 170) on the brand's host, from the brand's configured return address. */
+export function clientIdPageOf(c: ReturnConfig): string | null {
+  const brand = returnAddresses(c).brand
+  return brand === null ? null : `${new URL(brand).origin}${CLIENT_ID_PATH}`
+}
+
+// ---------- small rules ----------
+
+/** A login the connection waits for (an Admin may give one only then, N40). */
+const waitsForLogin = (r: ConnectionRecord) => r.state === 'waiting_signin' || r.state === 'sign_in_again'
+
+/** The hub's own Admin rule (N40, M4-X): only while `adminMaySignIn` is on and the connection waits for a login. */
+export function actorRefusal(r: ConnectionRecord, kind: ConnectionActorKind): HubResult<never> | null {
+  if (kind === 'inhouse') return null
+  return r.adminMaySignIn && waitsForLogin(r) ? null : err('invalid_args', 'actor')
+}
+
+/** Scope tokens (RFC 6749 section 3.3), deduplicated, at most 40. */
+export function scopesFrom(challenge: string | undefined, supported: readonly string[] | undefined): string[] {
+  const token = /^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/
+  const from = challenge !== undefined && challenge.trim().length > 0 ? challenge.split(' ') : (supported ?? [])
+  return [...new Set(from.filter(s => token.test(s)))].slice(0, MAX_SCOPES)
+}
+
+/** The `iss` rule on a return (success or error): null when it may go on. */
+export function issRefusal(item: Pick<ConnectionSignInItem, 'issuer' | 'issSupported'>, iss: readonly string[] | null): HubResult<never> | null {
+  if (iss === null) return item.issSupported ? refuse('issuer_mismatch') : null
+  if (iss.length !== 1) return refuse('issuer_mismatch')
+  return iss[0] === item.issuer ? null : refuse('issuer_mismatch')
+}
+
+const sameAddress = (a: string | null | undefined, b: string | null) => (a ?? null) === null ? b === null : b !== null && hrefOf(a!) === hrefOf(b)
+
+async function openJson<T>(ring: KeyRing, accountId: string, field: 'client' | 'token', env: Envelope, schema: z.ZodType<T>): Promise<T | null> {
+  const opened = await open(ring, accountId, field, env)
+  if (!opened.ok) return null
+  try {
+    const parsed = schema.safeParse(JSON.parse(opened.plaintext))
+    return parsed.success ? parsed.data : null
+  } catch {
+    return null
+  }
+}
+
+/** The record's stored clients (none when it holds no `client`); null when the envelope can't be opened or read. */
+export async function storedClients(ring: KeyRing, r: Pick<ConnectionRecord, 'accountId' | 'client'>): Promise<StoredClients | null> {
+  return r.client === null ? NO_CLIENTS : openJson(ring, r.accountId, 'client', r.client, StoredClientsSchema)
+}
+
+/** The registration auth method we ask for: a secret where the server takes one (RFC 8414's default is Basic). */
+function registrationMethod(supported: readonly string[] | undefined): AuthMethod | null {
+  const offered = supported ?? ['client_secret_basic']
+  return (['client_secret_post', 'client_secret_basic', 'none'] as const).find(m => offered.includes(m)) ?? null
+}
+
+/** The client a leg authenticates as, for the SDK (`token_endpoint_auth_method` only when we know it). */
+function clientInfo(clientId: string, secret: string | null, method: AuthMethod | null): OAuthClientInformationMixed {
+  return { client_id: clientId, ...(secret !== null ? { client_secret: secret } : {}), ...(method !== null ? { token_endpoint_auth_method: method } : {}) } as OAuthClientInformationMixed
+}
+
+type Chosen = { clientId: string; source: ClientSource; secret: string | null; method: AuthMethod | null }
+
+/** The client for a stored login or a pending item, from the record's clients now. Null when it's gone or changed. */
+function clientOf(source: ClientSource, clientId: string, clients: StoredClients): Chosen | null {
+  if (source === 'cimd') return { clientId, source, secret: null, method: 'none' }
+  if (source === 'app') return clients.app?.clientId === clientId ? { clientId, source, secret: clients.app.clientSecret, method: null } : null
+  const reg = clients.registered
+  return reg?.clientId === clientId ? { clientId, source, secret: reg.clientSecret, method: reg.authMethod } : null
+}
+
+/** The login server's metadata as the SDK's helpers take it, from what a pending item or a login bound. */
+function boundMetadata(b: { issuer: string; authorize: string; token: string; authMethods: string[]; issSupported?: boolean }): AuthorizationServerMetadata {
+  return {
+    issuer: b.issuer,
+    authorization_endpoint: b.authorize,
+    token_endpoint: b.token,
+    response_types_supported: ['code'],
+    token_endpoint_auth_methods_supported: b.authMethods,
+    ...(b.issSupported ? { authorization_response_iss_parameter_supported: true } : {}),
+  } as AuthorizationServerMetadata
+}
+
+const bearer = (token: string): McpCredential => ({ header: 'Authorization', value: `Bearer ${token}` })
+
+// ---------- start (route 165's object half) ----------
+
+const StartRequestSchema = z.strictObject({ actor: ConnectionActorSchema })
+
+/**
+ * A sign-in's start, inside the connection's object: the Admin's right, the metadata held to the binding, the client,
+ * PKCE, the pending item. Answers the authorize address and its host; writes only the item (and a new registration).
+ */
+export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<HubResult<{ authorizeUrl: string; host: string; expiresAtMs: number }>> {
+  const parsed = StartRequestSchema.safeParse(raw)
+  if (!parsed.success) return err('invalid_args', 'req')
+  const actor: ConnectionActor = parsed.data.actor
+  const r0 = ctx.read()
+  if (!r0) return err('not_configured')
+  const d = r0.binding.destinations
+  if (r0.binding.transport !== 'https' || r0.binding.path !== 'signin' || d === null) return err('invalid_args', 'path')
+  const denied = actorRefusal(r0, actor.kind)
+  if (denied) return denied
+  const redirectUri = returnAddressFor(actor.kind, ctx.connectReturn())
+  if (redirectUri === null) return err('not_configured', 'return_address')
+  if (d.issuer === null || d.authorize === null || d.token === null || d.metadata.length === 0) return refuse('metadata_unreadable')
+  const issuer = d.issuer
+  const authorize = d.authorize
+  const token = d.token
+  // Every hop stops once the record leaves the generation (a rebind, a disconnect, a remove) this start read.
+  const still = () => ctx.read()?.generation === r0.generation
+
+  try {
+    // 1. The challenge, with no credential: its `scope`, and the resource metadata it names.
+    const probe = await fetchOver(ctx.send, 'mcp', 'none', still)(d.mcp, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: SDK_CLIENT_INFO } }),
+    })
+    const challenge = probe.status === 401 ? extractWWWAuthenticateParams(probe) : {}
+    const resourceMetadata = challenge.resourceMetadataUrl?.href ?? d.metadata[0]!
+    if (!d.metadata.some(m => sameAddress(m, resourceMetadata))) return refuse('signin_changed')
+
+    // 2. The metadata, through the SDK, held to what was confirmed.
+    const info = await discoverOAuthServerInfo(d.mcp, { resourceMetadataUrl: new URL(resourceMetadata), fetchFn: fetchOver(ctx.send, 'metadata', 'none', still) })
+    const prm = info.resourceMetadata
+    if (!prm) return refuse('metadata_unreadable')
+    if (hrefOf(prm.resource) !== hrefOf(d.mcp)) return refuse('metadata_mismatch')
+    const md = info.authorizationServerMetadata
+    if (!md) return refuse('metadata_unreadable')
+    // The binding holds each address in its one spelling (record.ts `normalised`: a pathless issuer gains its `/`), so the
+    // confirmed issuer is compared in that spelling; the issuer the item binds (and `iss` is compared with) is the
+    // metadata's own string, which the SDK has already held to the one the resource metadata named (RFC 8414 3.3).
+    if (!sameAddress(info.authorizationServerUrl, issuer) || !sameAddress(md.issuer, issuer)) return refuse('signin_changed')
+    if (!sameAddress(md.authorization_endpoint, authorize) || !sameAddress(md.token_endpoint, token) || !sameAddress(md.registration_endpoint, d.registration) || !sameAddress((md as { revocation_endpoint?: string }).revocation_endpoint, d.revoke)) {
+      return refuse('signin_changed')
+    }
+    if (destinationRefusal(d, 'authorize', md.authorization_endpoint, 'none') !== null) return refuse('destination_refused')
+    // PKCE S256 must be listed (MCP authorization: refuse when the server doesn't say it).
+    if (!Array.isArray(md.code_challenge_methods_supported) || !md.code_challenge_methods_supported.includes('S256')) return refuse('metadata_unreadable')
+    const scopes = scopesFrom(challenge.scope, prm.scopes_supported)
+    const issSupported = (md as { authorization_response_iss_parameter_supported?: unknown }).authorization_response_iss_parameter_supported === true
+
+    // 3. The client.
+    const ringResult = await ctx.keyring()
+    if (!ringResult.ok) return err('key_unavailable')
+    const ring = ringResult.ring
+    const chosen = await chooseClient(ctx, r0, md, ring, still)
+    if (!chosen.ok) return chosen
+    const client = chosen.value
+
+    // 4. PKCE (the SDK's helper), the state, the item.
+    const state = newState(r0.accountId, ctx.random)
+    const started = await startAuthorization(md.issuer, {
+      metadata: md,
+      clientInformation: clientInfo(client.clientId, null, null),
+      redirectUrl: redirectUri,
+      ...(scopes.length > 0 ? { scope: scopes.join(' ') } : {}),
+      state,
+      resource: prm.resource,
+    })
+    const authorizeUrl = started.authorizationUrl
+    const at = new URL(authorizeUrl.href)
+    at.search = ''
+    if (at.protocol !== 'https:' || !sameAddress(at.href, authorize)) return refuse('destination_refused')
+    const pkce = await seal(ring, r0.accountId, 'pkce', started.codeVerifier)
+    const item: ConnectionSignInItem = {
+      v: 3,
+      accountId: r0.accountId,
+      memberId: actor.memberId,
+      actorKind: actor.kind,
+      generation: r0.generation,
+      issuer: md.issuer,
+      issSupported,
+      clientId: client.clientId,
+      clientSource: client.source,
+      authMethods: (md.token_endpoint_auth_methods_supported ?? []).filter((m): m is string => typeof m === 'string'),
+      resource: prm.resource,
+      scopes,
+      redirectUri,
+      authorize,
+      token,
+      pkce,
+      startedAtMs: ctx.now(),
+    }
+    // The record must still be the one this start read, and the Admin still allowed, when the item is written.
+    const r1 = ctx.read()
+    if (!r1 || r1.generation !== r0.generation) return err('connect_stale')
+    const late = actorRefusal(r1, actor.kind)
+    if (late) return late
+    const put = await ctx.pending.put(state, item, STATE_TTL_MS)
+    if (!put.ok) return put
+    log('connect_start', { accountId: r0.accountId, memberId: actor.memberId, outcome: client.source })
+    return ok({ authorizeUrl: authorizeUrl.href, host: authorizeUrl.host, expiresAtMs: put.value.expiresAtMs })
+  } catch (e) {
+    return e instanceof FlowStop ? stopAnswer(e.code) : thrownAnswer(e instanceof OAuthError)
+  }
+}
+
+/** The client, in N40's order. A new registration is saved (sealed, for this issuer) before the item names it. */
+async function chooseClient(ctx: ObjectOpContext, r0: ConnectionRecord, md: AuthorizationServerMetadata, ring: KeyRing, still: () => boolean): Promise<HubResult<Chosen>> {
+  const clients = await storedClients(ring, r0)
+  if (clients === null) return err('key_unavailable')
+  const reg = clients.registered
+  // 1. A registration saved for this issuer, unexpired.
+  if (reg !== null && reg.issuer === md.issuer && (reg.expiresAtMs === null || ctx.now() < reg.expiresAtMs - RENEW_MARGIN_MS)) {
+    return ok({ clientId: reg.clientId, source: 'saved', secret: reg.clientSecret, method: reg.authMethod })
+  }
+  // 2. Our ID page.
+  const page = clientIdPageOf(ctx.connectReturn())
+  if ((md as { client_id_metadata_document_supported?: unknown }).client_id_metadata_document_supported === true && page !== null) {
+    return ok({ clientId: page, source: 'cimd', secret: null, method: 'none' })
+  }
+  // 3. Registration. A refusal (4xx) falls through to the app.
+  if (typeof md.registration_endpoint === 'string') {
+    const method = registrationMethod(md.token_endpoint_auth_methods_supported)
+    const back = returnAddresses(ctx.connectReturn())
+    const uris = [back.inhouse, back.brand].filter((u): u is string => u !== null)
+    if (method !== null && uris.length > 0) {
+      const seen = { status: 0 }
+      try {
+        const got = await registerClient(md.issuer, {
+          metadata: md,
+          clientMetadata: { client_name: 'Inhouse', redirect_uris: uris, grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: method, application_type: 'web' } as Parameters<typeof registerClient>[1]['clientMetadata'],
+          fetchFn: seenStatus(fetchOver(ctx.send, 'registration', 'none', still), seen),
+        })
+        const authMethod = AUTH_METHOD.safeParse(got.token_endpoint_auth_method ?? method)
+        const secret = typeof got.client_secret === 'string' && got.client_secret.length > 0 ? got.client_secret : null
+        if (!authMethod.success || (authMethod.data !== 'none' && secret === null)) return refuse('signin_refused')
+        const expires = typeof got.client_secret_expires_at === 'number' && got.client_secret_expires_at > 0 ? got.client_secret_expires_at * 1000 : null
+        const next: StoredClients = { ...clients, registered: { issuer: md.issuer, clientId: got.client_id, clientSecret: secret, authMethod: authMethod.data, expiresAtMs: expires } }
+        const sealed = await seal(ring, r0.accountId, 'client', JSON.stringify(next))
+        // Client metadata, not the login: no new generation. Written only while the record is the one this start read
+        // and still holds the clients it opened.
+        const saved = ctx.commit({ generation: r0.generation, policyRev: r0.policyRev, state: r0.state }, x => (sameEnvelope(x.client, r0.client) ? { ...x, client: sealed } : x))
+        if (!saved || !sameEnvelope(saved.client, sealed)) return err('connect_stale')
+        return ok({ clientId: got.client_id, source: 'registered', secret, method: authMethod.data })
+      } catch (e) {
+        // Refused (a 4xx answer): fall through. An outage, our own stop or an unreadable answer ends the start.
+        const refused = e instanceof RegistrationRejectedError && seen.status >= 400 && seen.status < 500
+        if (!refused) return e instanceof FlowStop ? stopAnswer(e.code) : thrownAnswer(e instanceof OAuthError)
+      }
+    }
+  }
+  // 4. The app the Inhouse team registered.
+  if (clients.app !== null) return ok({ clientId: clients.app.clientId, source: 'app', secret: clients.app.clientSecret, method: null })
+  return refuse('no_client')
+}
+
+// ---------- the return leg ----------
+
+/** What the return leg runs over, inside the connection's object (signin/core.ts builds it). */
+export type ReturnHost = {
+  read(): ConnectionRecord | null
+  /** One synchronous re-read, change and put; the change answers null to write nothing. */
+  update(change: (r: ConnectionRecord) => ConnectionRecord | null): ConnectionRecord | null
+  now(): number
+  keyring(): Promise<KeyRingResult>
+  /** The guarded sender over the record's destinations as they are at each send. */
+  send: GuardedSend
+  /** The guarded sender with no binding (the check's list with no credential). */
+  anonymous: GuardedSend
+  timeoutMs?: number
+}
+
+/** The record still holds the generation the sign-in started under (a disconnect, rebind or remove moves it). */
+const stillPending = (r: ConnectionRecord | null, item: ConnectionSignInItem): r is ConnectionRecord =>
+  r !== null && r.generation === item.generation && r.binding.path === 'signin' && r.binding.destinations !== null && sameAddress(r.binding.destinations.token, item.token)
+
+/** A sign-in saved: a new generation (a new login; the tools are confirmed again), `needs_review`, no inherited error. */
+export function signedIn(r: ConnectionRecord, token: Envelope, refresh: Envelope | null): ConnectionRecord {
+  return { ...r, token, refresh, generation: r.generation + 1, list: null, state: 'needs_review', lastError: null }
+}
+
+/**
+ * The error reply (`?error=`): its `iss` checked first; a match is noted only in the log (the reply's text is never
+ * used or kept). Answers the account so the product can say the sign-in was refused.
+ */
+export function failSignIn(item: ConnectionSignInItem, iss: readonly string[] | null): HubResult<{ accountId: string }> {
+  const bad = issRefusal(item, iss)
+  log('connect_complete', { accountId: item.accountId, memberId: item.memberId, code: bad ? 'issuer_mismatch' : 'connect_refused' })
+  return bad ?? ok({ accountId: item.accountId })
+}
+
+/** The success reply: `iss`, the code exchange, the check with the staged tokens, then the save. */
+export async function completeSignIn(host: ReturnHost, item: ConnectionSignInItem, back: { code: string; iss: readonly string[] | null }): Promise<HubResult<{ accountId: string }>> {
+  const bad = issRefusal(item, back.iss)
+  if (bad) return bad
+  const r0 = host.read()
+  if (!stillPending(r0, item)) return err('connect_stale')
+  const denied = actorRefusal(r0, item.actorKind)
+  if (denied) return denied
+  const ringResult = await host.keyring()
+  if (!ringResult.ok) return err('key_unavailable')
+  const ring = ringResult.ring
+  const verifier = await open(ring, item.accountId, 'pkce', item.pkce)
+  if (!verifier.ok) return err('key_unavailable')
+  const clients = await storedClients(ring, r0)
+  if (clients === null) return err('key_unavailable')
+  const client = clientOf(item.clientSource, item.clientId, clients)
+  if (client === null) return err('connect_stale')
+  const still = () => stillPending(host.read(), item)
+
+  let tokens: OAuthTokens
+  try {
+    tokens = await exchangeAuthorization(item.issuer, {
+      metadata: boundMetadata(item),
+      clientInformation: clientInfo(client.clientId, client.secret, client.method),
+      authorizationCode: back.code,
+      ...(back.iss !== null ? { iss: back.iss[0]! } : {}),
+      codeVerifier: verifier.plaintext,
+      redirectUri: item.redirectUri,
+      resource: item.resource,
+      fetchFn: fetchOver(host.send, 'token', 'code', still),
+    })
+  } catch (e) {
+    return e instanceof FlowStop ? stopAnswer(e.code) : thrownAnswer(e instanceof OAuthError)
+  }
+  const drop = async (result: HubResult<never>): Promise<HubResult<never>> => {
+    const revoked = await revokeTokens(host.send, r0.binding, client, [tokens.refresh_token ?? null, tokens.access_token])
+    if (!revoked) log('revoke_failed', { accountId: item.accountId, generation: item.generation })
+    return result
+  }
+  // We never send DPoP proofs: a DPoP-bound token is no use to us (the rest of the token_type rules are M4-O2's).
+  if (tokens.token_type.toLowerCase() === 'dpop') return drop(refuse('signin_refused'))
+  const granted = tokens.scope === undefined ? item.scopes : tokens.scope.split(' ').filter(s => s.length > 0)
+  if (!item.scopes.every(s => granted.includes(s))) return drop(err('scope_mismatch'))
+
+  // The connection check (N39) with the staged token, while the record still holds the sign-in's generation.
+  const endpoint = endpointWithSettings(r0.binding.destinations!.mcp, r0.binding.settings)
+  if (endpoint === null) return drop(refuse('settings_invalid'))
+  const staged = async (): Promise<Listing> => {
+    const out = await sdkListTools({ upstream: mcpUpstream(host.send, 'access_token', still), now: host.now, eras: new EraCache(), ...(host.timeoutMs !== undefined ? { timeoutMs: host.timeoutMs } : {}) }, { endpoint: r0.binding.destinations!.mcp, generation: item.generation, credential: bearer(tokens.access_token) })
+    return still() ? listingOfSdk(out) : { ok: false, passthrough: { code: 'connect_stale', message: 'connect stale' } }
+  }
+  const checked = await runCheck({ path: 'signin', withCredential: staged, withoutCredential: () => anonymousListing(host.anonymous, endpoint, { now: host.now, ...(host.timeoutMs !== undefined ? { timeoutMs: host.timeoutMs } : {}) }) })
+  if (!checked.ok) return drop(checked)
+
+  const login: SealedLogin = {
+    v: 1,
+    accessToken: tokens.access_token,
+    expiresAtMs: typeof tokens.expires_in === 'number' && tokens.expires_in > 0 ? host.now() + tokens.expires_in * 1000 : null,
+    scopes: granted,
+    issuer: item.issuer,
+    resource: item.resource,
+    clientId: client.clientId,
+    clientSource: client.source,
+    authMethods: item.authMethods,
+  }
+  const sealedToken = await seal(ring, item.accountId, 'token', JSON.stringify(login))
+  const sealedRefresh = tokens.refresh_token ? await seal(ring, item.accountId, 'refresh', tokens.refresh_token) : null
+  // Saved in one synchronous step, only while nothing moved and (an Admin) still allowed.
+  const saved = host.update(r => (stillPending(r, item) && actorRefusal(r, item.actorKind) === null ? signedIn(r, sealedToken, sealedRefresh) : null))
+  if (!saved) return drop(err('connect_stale'))
+  log('signin_grant', { accountId: item.accountId, code: 'ok', generation: saved.generation, kid: sealedToken.kid, state: saved.state })
+  return ok({ accountId: item.accountId })
+}
+
+// ---------- revocation (the `revoke` hook, and dropped staged tokens) ----------
+
+/** RFC 7009, best effort: each token in turn (a refresh token first), with the client's own authentication. */
+async function revokeTokens(send: GuardedSend, binding: ConnectionBinding, client: Chosen, tokens: (string | null)[]): Promise<boolean> {
+  const at = binding.destinations?.revoke ?? null
+  if (at === null) return false
+  let all = true
+  for (const [i, token] of tokens.entries()) {
+    if (token === null) continue
+    const form = new URLSearchParams({ token, token_type_hint: i === 0 && tokens.length > 1 ? 'refresh_token' : 'access_token' })
+    const headers: Record<string, string> = { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }
+    if (client.secret !== null && client.method !== 'client_secret_post') headers.Authorization = `Basic ${btoa(`${encodeURIComponent(client.clientId)}:${encodeURIComponent(client.secret)}`)}`
+    else {
+      form.set('client_id', client.clientId)
+      if (client.secret !== null) form.set('client_secret', client.secret)
+    }
+    try {
+      const hop = await send({ purpose: 'revoke', url: at, cls: 'revocation', method: 'POST', headers, body: form.toString() })
+      if (!hop.ok || hop.response.status !== 200) all = false
+      if (hop.ok) await hop.response.body?.cancel().catch(() => {})
+    } catch {
+      all = false
+    }
+  }
+  return all
+}
+
+/** The `revoke` hook (N35): what a remove or a disconnect took out of the record. True only on a clear yes for each. */
+export async function revokeSignIn(ctx: RevokeContext): Promise<boolean> {
+  const { token, refresh, client } = ctx.captured
+  if (token === null && refresh === null) return true
+  const ringResult = await ctx.keyring()
+  if (!ringResult.ok || token === null) return false
+  const ring = ringResult.ring
+  const login = await openJson(ring, ctx.accountId, 'token', token, LoginSchema)
+  const clients = await storedClients(ring, { accountId: ctx.accountId, client })
+  if (login === null || clients === null) return false
+  const chosen = clientOf(login.clientSource, login.clientId, clients)
+  if (chosen === null) return false
+  const refreshed = refresh === null ? null : await open(ring, ctx.accountId, 'refresh', refresh)
+  if (refreshed !== null && !refreshed.ok) return false
+  return revokeTokens(ctx.send, ctx.binding, chosen, [refreshed?.plaintext ?? null, login.accessToken])
+}
+
+// ---------- the credential for a call (the `credentialFor` hook, sign-in path) ----------
+
+const inflight = new Map<string, Promise<HubResult<string>>>()
+
+/** A renewal saved: the same generation (#788), so the tools' confirms hold. The new refresh token is kept at once. */
+export function renewed(r: ConnectionRecord, token: Envelope, refresh: Envelope): ConnectionRecord {
+  return { ...r, token, refresh }
+}
+
+/** The grant is over (`invalid_grant`): both tokens dropped, `sign_in_again`. A person signs in again (a new generation then). */
+export function loginEnded(r: ConnectionRecord): ConnectionRecord {
+  return { ...r, token: null, refresh: null, state: 'sign_in_again' }
+}
+
+/** The access token for a call, renewed first when it is expired or about to be. Never logged or answered. */
+export async function signInCredential(ctx: CredentialForContext): Promise<HubResult<{ credential: McpCredential; cls: 'access_token' }>> {
+  const r = ctx.record
+  if (r.token === null) return err(r.state === 'sign_in_again' ? 'credentials_rejected' : 'not_configured')
+  const ringResult = await ctx.keyring()
+  if (!ringResult.ok) return err('key_unavailable')
+  const login = await openJson(ringResult.ring, r.accountId, 'token', r.token, LoginSchema)
+  if (login === null) return err('key_unavailable')
+  if (login.expiresAtMs === null || ctx.nowMs < login.expiresAtMs - RENEW_MARGIN_MS) return ok({ credential: bearer(login.accessToken), cls: 'access_token' })
+  if (r.refresh === null) return err('credentials_rejected')
+  // Single flight: every call on this object that needs a renewal awaits the same one.
+  const key = `${r.accountId}#${r.generation}`
+  let p = inflight.get(key)
+  if (!p) {
+    p = renew(ctx, r, login, ringResult.ring).finally(() => inflight.delete(key))
+    inflight.set(key, p)
+  }
+  const at = await p
+  return at.ok ? ok({ credential: bearer(at.value), cls: 'access_token' }) : at
+}
+
+async function renew(ctx: CredentialForContext, r: ConnectionRecord, login: SealedLogin, ring: KeyRing): Promise<HubResult<string>> {
+  const d = r.binding.destinations
+  if (d === null || d.token === null || d.authorize === null || r.refresh === null) return err('not_configured')
+  const refresh = await open(ring, r.accountId, 'refresh', r.refresh)
+  const clients = await storedClients(ring, r)
+  if (!refresh.ok || clients === null) return err('key_unavailable')
+  const client = clientOf(login.clientSource, login.clientId, clients)
+  if (client === null) return err('credentials_rejected')
+  // Written only over the very login this renewal opened (a disconnect or a new sign-in in between wins).
+  const same = (x: ConnectionRecord) => x.generation === r.generation && sameEnvelope(x.token, r.token) && sameEnvelope(x.refresh, r.refresh)
+  const still = () => {
+    const x = ctx.read()
+    return x !== null && same(x)
+  }
+  let tokens: OAuthTokens
+  try {
+    tokens = await refreshAuthorization(login.issuer, {
+      metadata: boundMetadata({ issuer: login.issuer, authorize: d.authorize, token: d.token, authMethods: login.authMethods }),
+      clientInformation: clientInfo(client.clientId, client.secret, client.method),
+      refreshToken: refresh.plaintext,
+      resource: login.resource,
+      fetchFn: fetchOver(ctx.send, 'token', 'refresh_token', still),
+    })
+  } catch (e) {
+    if (e instanceof OAuthError && e.code === 'invalid_grant') {
+      ctx.update(x => (same(x) ? loginEnded(x) : null))
+      log('signin_grant', { accountId: r.accountId, code: 'credentials_rejected', generation: r.generation, state: 'sign_in_again' })
+      return err('credentials_rejected')
+    }
+    if (e instanceof FlowStop) return err(e.code.startsWith('refused:') ? 'upstream_unavailable' : (e.code as HubErrorCode))
+    return err(e instanceof OAuthError ? 'upstream_rejected' : 'upstream_unavailable')
+  }
+  if (tokens.token_type.toLowerCase() === 'dpop') return err('upstream_rejected')
+  const next: SealedLogin = {
+    ...login,
+    accessToken: tokens.access_token,
+    expiresAtMs: typeof tokens.expires_in === 'number' && tokens.expires_in > 0 ? ctx.nowMs + tokens.expires_in * 1000 : null,
+    scopes: tokens.scope === undefined ? login.scopes : tokens.scope.split(' ').filter(s => s.length > 0),
+  }
+  const sealedToken = await seal(ring, r.accountId, 'token', JSON.stringify(next))
+  const sealedRefresh = await seal(ring, r.accountId, 'refresh', tokens.refresh_token ?? refresh.plaintext)
+  const saved = ctx.update(x => (same(x) ? renewed(x, sealedToken, sealedRefresh) : null))
+  if (!saved) return err('connect_stale')
+  log('signin_grant', { accountId: r.accountId, code: 'ok', generation: saved.generation, kid: sealedToken.kid, state: saved.state })
+  return ok(tokens.access_token)
+}

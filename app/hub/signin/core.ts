@@ -19,6 +19,14 @@
 // v2 path refuses a connection account up front, `#read` throws on a v3 record (so a path that slipped past fails loud,
 // as `internal`, and writes nothing), `#write` never puts a v1 or v2 record for a connection account, and a v3 record is
 // written only through `#putConnection`, whole and checked. Later packages fill connections/hooks.ts, never this file.
+//
+// Stage 1 M4-O1a (N40) adds a connection's sign-in return leg here (oauth/flow.ts holds the rules): completeConnect and
+// failConnect on a state whose prefix is a connection account take the pending item (one use, the member and the actor
+// kind it was started by), then flow.ts checks `iss`, exchanges the code, runs the check with the staged tokens and
+// saves them in one synchronous step. The return's `actorKind` and `iss` are required there (#674): a missing or
+// malformed one is `invalid_args` before the take. Every refusal before the take is `invalid_args` or `state_invalid`
+// (#686). The start is the `signinStart` operation (connectionOp), which gets the pending store, randomness and the
+// hub's two return addresses here.
 import type { AccountStatus, HubErrorCode, HubResult, Instant, SignInState } from '../index/contract'
 import type { McpClientConfig, McpConnectorModule, McpToolResult } from '../registry/registry'
 import { MCP_SCOPE, requestedScopes, sameScopeSet, type Readiness } from '../registry/registry'
@@ -65,6 +73,8 @@ import { connectionHooks as defaultConnectionHooks, objectOps as defaultObjectOp
 import { indexAdd, indexList, indexRemove, type IndexAdd, type IndexEntry } from '../connections/index'
 import type { ResolvePublic } from '../connections/destinations'
 import { guardedSender } from '../connections/send'
+import { completeSignIn, failSignIn, signInItemOf, type ReturnConfig } from '../oauth/flow'
+import { ConnectReturnSchema } from '../index/schemas'
 import {
   bindingOf, checkRecord, checkTransition, isStoredConnection, preparedRecord, sameBinding, summaryOf, tombstoneOf, viewOf, withoutCredential, withPolicy,
   type ConnectionRecord, type ConnectionTombstone, type StoredConnection,
@@ -173,6 +183,9 @@ export type SignInDeps = {
   resolvePublic?: ResolvePublic
   /** A connection call's per-request deadline (the SDK's default when absent). */
   callTimeoutMs?: number
+  // ---- Stage 1 M4-O1a (N40) ----
+  /** The hub vars `CONNECT_REDIRECT_URI` and `CONNECT_REDIRECT_URI_BRAND`, raw (oauth/flow.ts validates). Absent: neither. */
+  connectReturn?: () => ReturnConfig
 }
 
 /** A connection's account id (`mcp:<slug>`, N35): only the v3 paths below serve it. */
@@ -970,9 +983,10 @@ export class SignInCore {
     return item
   }
 
-  /** The callback (section 5, steps 2 to 10). */
-  async completeConnect(req: { state: string; code: string; memberId: string }): Promise<HubResult<{ accountId: string }>> {
+  /** The callback (section 5, steps 2 to 10). A connection's state goes to its own leg (Stage 1 M4-O1a). */
+  async completeConnect(req: { state: string; code: string; memberId: string; actorKind?: unknown; iss?: unknown }): Promise<HubResult<{ accountId: string }>> {
     if (typeof req !== 'object' || req === null || typeof req.code !== 'string' || req.code.length === 0) return err('invalid_args')
+    if (typeof req.state === 'string' && isConnectionAccount(stateAccount(req.state))) return this.#completeConnection(req)
     const item = await this.#takeConnect(req.state, req.memberId)
     if (!item) {
       log('connect_complete', { code: 'state_invalid' })
@@ -1100,8 +1114,9 @@ export class SignInCore {
   }
 
   /** The AS answered `?error=` (section 5): consume the state the same way and record `connect_refused`. */
-  async failConnect(req: { state: string; memberId: string }): Promise<HubResult<{ accountId: string | null }>> {
+  async failConnect(req: { state: string; memberId: string; actorKind?: unknown; iss?: unknown }): Promise<HubResult<{ accountId: string | null }>> {
     if (typeof req !== 'object' || req === null) return err('invalid_args')
+    if (typeof req.state === 'string' && isConnectionAccount(stateAccount(req.state))) return this.#failConnection(req)
     const item = await this.#takeConnect(req.state, req.memberId)
     if (!item) {
       log('connect_complete', { code: 'state_invalid' })
@@ -1110,6 +1125,63 @@ export class SignInCore {
     this.#noteError(item.accountId, 'connect_refused')
     log('connect_complete', { accountId: item.accountId, memberId: item.memberId, code: 'connect_refused' })
     return ok({ accountId: item.accountId })
+  }
+
+  // ---------- Stage 1 M4-O1a (N40): a connection's sign-in, the return leg ----------
+
+  /**
+   * The return's two fields, parsed (#674): required, never read as "none" when missing. Null when either is absent or
+   * malformed (the caller answers `invalid_args` before the state is taken, #686).
+   */
+  #connectReturn(req: { actorKind?: unknown; iss?: unknown }): { actorKind: 'inhouse' | 'admin'; iss: string[] | null } | null {
+    const parsed = ConnectReturnSchema.safeParse({ actorKind: req.actorKind, iss: req.iss })
+    return parsed.success ? parsed.data : null
+  }
+
+  /** Takes a connection's pending item: one use, spent whoever presents it; only its own member and actor kind may use it. */
+  async #takeConnection(state: string, memberId: unknown, actorKind: 'inhouse' | 'admin') {
+    const taken = await this.takePending(state)
+    const item = taken.ok ? signInItemOf(taken.value) : null
+    if (!item || stateAccount(state) !== item.accountId) return null
+    if (item.memberId !== memberId || item.actorKind !== actorKind) return null
+    return item
+  }
+
+  /** What the return leg runs over: this object's record, its guarded senders and the clock (oauth/flow.ts `ReturnHost`). */
+  #returnHost(accountId: string) {
+    return {
+      read: () => this.#connection(accountId),
+      update: (change: (r: ConnectionRecord) => ConnectionRecord | null) => this.#update(accountId, change),
+      now: () => this.#d.now(),
+      keyring: () => this.#d.keyring(),
+      send: guardedSender({ destinations: () => this.#connection(accountId)?.binding.destinations ?? null, upstream: () => this.#d.upstream(), resolvePublic: this.#resolvePublic(), bound: true }),
+      anonymous: guardedSender({ destinations: () => null, upstream: () => this.#d.upstream(), resolvePublic: this.#resolvePublic(), bound: false }),
+      ...(this.#d.callTimeoutMs !== undefined ? { timeoutMs: this.#d.callTimeoutMs } : {}),
+    }
+  }
+
+  async #completeConnection(req: { state: string; code: string; memberId: string; actorKind?: unknown; iss?: unknown }): Promise<HubResult<{ accountId: string }>> {
+    const back = this.#connectReturn(req)
+    if (!back) return err('invalid_args', 'return')
+    const item = await this.#takeConnection(req.state, req.memberId, back.actorKind)
+    if (!item) {
+      log('connect_complete', { code: 'state_invalid' })
+      return err('state_invalid')
+    }
+    const result = await completeSignIn(this.#returnHost(item.accountId), item, { code: req.code, iss: back.iss })
+    log('connect_complete', { accountId: item.accountId, memberId: item.memberId, code: result.ok ? 'ok' : result.error.code })
+    return result
+  }
+
+  async #failConnection(req: { state: string; memberId: string; actorKind?: unknown; iss?: unknown }): Promise<HubResult<{ accountId: string | null }>> {
+    const back = this.#connectReturn(req)
+    if (!back) return err('invalid_args', 'return')
+    const item = await this.#takeConnection(req.state, req.memberId, back.actorKind)
+    if (!item) {
+      log('connect_complete', { code: 'state_invalid' })
+      return ok({ accountId: null })
+    }
+    return failSignIn(item, back.iss)
   }
 
   /**
@@ -1786,11 +1858,22 @@ export class SignInCore {
     return next
   }
 
+  /** One synchronous re-read, change and put; the change's own rule decides (null: nothing written). */
+  #update(accountId: string, change: (r: ConnectionRecord) => ConnectionRecord | null): ConnectionRecord | null {
+    const r = this.#connection(accountId)
+    if (!r) return null
+    const next = change(r)
+    if (next === null) return null
+    this.#putConnection(next)
+    return next
+  }
+
   #callHost(accountId: string): CallHost {
     return {
       accountId,
       read: () => this.#connection(accountId),
       commit: (fence, change) => this.#commit(accountId, fence, change, 'call'),
+      update: change => this.#update(accountId, change),
       now: () => this.#d.now(),
       upstream: () => this.#d.upstream(),
       resolvePublic: this.#resolvePublic(),
@@ -1831,6 +1914,16 @@ export class SignInCore {
       send: guardedSender({ destinations: () => this.#connection(accountId)?.binding.destinations ?? null, upstream: host.upstream, resolvePublic: host.resolvePublic, bound: true }),
       resolvePublic: host.resolvePublic,
       call: req2 => runConnectionCall(host, req2),
+      // Stage 1 M4-O1a: a sign-in's pending item (swept by this object's alarm), its randomness, the return addresses.
+      pending: {
+        put: async (key, data, ttlMs) => {
+          const put = await this.putPending(key, data, ttlMs)
+          if (put.ok) await this.#ensureSweepAlarm(accountId)
+          return put
+        },
+      },
+      random: this.#random(),
+      connectReturn: () => this.#d.connectReturn?.() ?? { inhouse: null, brand: null },
     }, req)
   }
 

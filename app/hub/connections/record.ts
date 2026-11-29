@@ -17,7 +17,7 @@ import type {
 } from '../index/contract'
 import { CONNECTION_CAPS } from '../index/contract'
 import type { Envelope } from '../crypto/envelope'
-import { hrefOf } from './destinations'
+import { bindingRefusal, hrefOf } from './destinations'
 import {
   CONNECTION_ACCOUNT_ID, CONNECTION_SLUG, ConnectionDestinationsSchema, ConnectionEraSchema, ConnectionListFreshnessSchema, ConnectionPathSchema,
   ConnectionStateSchema, ConnectionToolHiddenSchema, ConnectionToolModeSchema, ConnectionTransportSchema, HubErrorCodeSchema, HUB_TOOL_NAME,
@@ -190,18 +190,35 @@ export const isStoredConnection = (raw: unknown): raw is StoredConnection =>
 
 export type RecordCheck = { ok: true } | { ok: false; reason: string }
 
-/** The one check every write passes (the core refuses to put anything that fails it). */
+/**
+ * The one check every write passes (the core refuses to put anything that fails it): the shape and caps, and (#734) an
+ * address binding the gateway's prepare would take (`bindingRefusal`: public https addresses, and no address that
+ * receives a credential shared with another purpose), so no later write can store one it would refuse.
+ */
 export function checkRecord(r: StoredConnection): RecordCheck {
   const parsed = r.removed ? ConnectionTombstoneSchema.safeParse(r) : ConnectionRecordSchema.safeParse(r)
-  if (parsed.success) return { ok: true }
-  return { ok: false, reason: parsed.error.issues[0]?.message ?? 'record' }
+  if (!parsed.success) return { ok: false, reason: parsed.error.issues[0]?.message ?? 'record' }
+  if (!r.removed && r.binding.destinations !== null && bindingRefusal(r.binding.destinations) !== null) return { ok: false, reason: 'binding refused' }
+  return { ok: true }
 }
+
+/** What a policy change compares (#734): trust, pause, the Admin's right, the settings, and every reviewed tool. */
+const policyKey = (r: ConnectionRecord) =>
+  JSON.stringify([
+    r.trusted, r.paused, r.adminMaySignIn, sortedEntries(r.binding.settings),
+    r.tools.filter(t => t.mode !== 'new' || t.confirmedHash !== null).map(t => [t.name, t.mode, t.confirmedHash, t.confirmedGen]).sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
+  ])
+
+const holdsCredential = (r: ConnectionRecord) => r.key !== null || r.client !== null || r.token !== null || r.refresh !== null
 
 /**
  * The change a write makes (#734): checked against what the object holds, not only the new record's shape. The same
  * account and slug; the generation and policy revision never go back; a removed slug never comes back; a record that
  * replaces a tombstone (an abandoned prepare's) has a newer generation; a listed record never becomes unlisted. An
- * object that holds a v1 or v2 record takes no connection record.
+ * object that holds a v1 or v2 record takes no connection record. Between two live records (#734 item 2): a changed
+ * binding comes with a newer generation and no credential at all (a new binding never keeps the old one's), and a
+ * changed policy (trust, pause, the Admin's right, the settings, a tool's mode or confirm) with a newer `policyRev`, so
+ * a write pinned to the old one (N46) is stopped.
  */
 export function checkTransition(prev: unknown, next: StoredConnection): RecordCheck {
   if (prev === undefined) return { ok: true }
@@ -212,7 +229,11 @@ export function checkTransition(prev: unknown, next: StoredConnection): RecordCh
     if (prev.reason === 'removed') return { ok: false, reason: 'a removed slug' }
     if (next.generation <= prev.generation) return { ok: false, reason: 'generation reused' }
   }
-  if (!prev.removed && !next.removed && prev.listed && !next.listed) return { ok: false, reason: 'unlisted' }
+  if (!prev.removed && !next.removed) {
+    if (prev.listed && !next.listed) return { ok: false, reason: 'unlisted' }
+    if (!sameBinding(prev.binding, next.binding) && (next.generation <= prev.generation || holdsCredential(next))) return { ok: false, reason: 'binding changed in place' }
+    if (policyKey(prev) !== policyKey(next) && next.policyRev <= prev.policyRev) return { ok: false, reason: 'policy changed in place' }
+  }
   return { ok: true }
 }
 
@@ -305,15 +326,17 @@ export function rebound(r: ConnectionRecord, next: ConnectionBinding): Connectio
 
 /**
  * A credential set or replaced (N35): a new generation, and the stored list no longer fresh (it was fetched under the
- * old credential, N43). `state` is the caller's (the check decides it, N39).
+ * old credential, N43). `state` is the caller's (the check decides it, N39). The last error goes too (#791): a new
+ * generation doesn't inherit the old one's list backoff. A sign-in's renewal is not this (oauth/flow.ts `renewed`: the
+ * same login, so the same generation and the tools' confirms still hold).
  */
 export function withCredential(r: ConnectionRecord, field: 'key' | 'client' | 'token' | 'refresh', sealed: Envelope | null, state: ConnectionState): ConnectionRecord {
-  return { ...r, [field]: sealed, generation: r.generation + 1, list: null, state }
+  return { ...r, [field]: sealed, generation: r.generation + 1, list: null, state, lastError: null }
 }
 
-/** Every credential dropped (a disconnect): a new generation, back to waiting for one. */
+/** Every credential dropped (a disconnect): a new generation, back to waiting for one, no inherited list backoff (#791). */
 export function withoutCredential(r: ConnectionRecord): ConnectionRecord {
-  return { ...r, key: null, client: null, token: null, refresh: null, generation: r.generation + 1, list: null, state: waitingState(r.binding) }
+  return { ...r, key: null, client: null, token: null, refresh: null, generation: r.generation + 1, list: null, state: waitingState(r.binding), lastError: null }
 }
 
 /** A policy change: pause, trust, the Admin's right or the settings. Bumps `policyRev` only when something changed. */
