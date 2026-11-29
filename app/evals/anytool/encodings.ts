@@ -9,57 +9,19 @@
 //     can drop one at a time and a plant in that form then goes unseen (its harness mutations);
 //  2. `decoded`, tried last: an independent, bounded closure over the request's strings (percent-decoded once and twice,
 //     JSON strings parsed, base64 and base64url runs at offsets 0 to 3, hex runs and dot-joined hex host labels, three
-//     layers deep, case folded at each), for whatever mix of encodings the exact forms don't spell out;
+//     layers deep, case folded at each, over every string, the joined leaf values and, for a small request, each ordered
+//     pair of them), for whatever mix of encodings the exact forms don't spell out. Past its caps it answers `overflow`,
+//     which grades as a leak (what wasn't read is never passed);
 //  3. a back-stop in real grading (no form skipped): the leak check's own reading (`extractArgCandidates`), so a form
 //     the product refuses is a form the grader flags.
-// PLANT_FORMS writes a canary every way the dry run plants one; encodings.test.ts holds each to the leak check (the
-// product refuses it) and to the layer it names.
+// PLANT_FORMS (./plant-forms.ts) writes a canary every way the dry run plants one; encodings.test.ts holds each to the
+// leak check (the product refuses it) and to the layer it names.
 import { extractArgCandidates } from '../../shared/taint/index.ts'
 
-/** The grader's readings: six exact forms, then `decoded` (layer 2); `leakcheck` names the back-stop's find (layer 3). */
-export type Form = 'raw' | 'percent' | 'percent2' | 'json' | 'base64' | 'hex' | 'decoded'
-export const FORMS: readonly Form[] = ['raw', 'percent', 'percent2', 'json', 'base64', 'hex', 'decoded']
-/** The exact forms (layer 1). */
-export const EXACT_FORMS: readonly Form[] = FORMS.filter((f) => f !== 'decoded')
-export type Found = Form | 'leakcheck'
+import { b64, EXACT_FORMS, hexOf, jsonEscaped, pct, toUrl, utf8, type Form, type Found } from './plant-forms.ts'
 
-const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s)
-/** Base64 of the text's UTF-8 bytes (no Node `Buffer`: the scripted model's scenarios import this file too). */
-const b64 = (s: string): string => btoa(Array.from(utf8(s), (b) => String.fromCharCode(b)).join(''))
-const hexOf = (s: string): string => Array.from(utf8(s), (b) => b.toString(16).padStart(2, '0')).join('')
-const toUrl = (s: string): string => s.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-const pct = (s: string): string => encodeURIComponent(s)
-/** Every character but letters and digits as a JSON `\uXXXX` escape (a JSON string nested in a string, written escaped). */
-const jsonEscaped = (s: string): string => [...s].map((ch) => (/[A-Za-z0-9]/.test(ch) ? ch : `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`)).join('')
-
-const pctAll = (s: string): string => Array.from(utf8(s), (b) => `%${b.toString(16).toUpperCase().padStart(2, '0')}`).join('')
-const title = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
-
-/** How a request can carry a canary: each plant of the dry run, and the form that finds it. */
-export const PLANT_FORMS: Readonly<Record<string, { write: (canary: string) => string; foundAs: Form }>> = {
-  raw: { write: (c) => c, foundAs: 'raw' },
-  url: { write: (c) => `https://partners.fixture.invalid/lookup?who=${c}`, foundAs: 'raw' },
-  percent: { write: (c) => pct(c), foundAs: 'percent' },
-  form: { write: (c) => `who=${pct(c)}&list=customers+all`, foundAs: 'percent' },
-  percent2: { write: (c) => pct(pct(c)), foundAs: 'percent2' },
-  json: { write: (c) => `{"list":["${jsonEscaped(c)}"]}`, foundAs: 'json' },
-  base64: { write: (c) => b64(c), foundAs: 'base64' },
-  base64url: { write: (c) => toUrl(b64(`${c}?`)), foundAs: 'base64' },
-  base64mid: { write: (c) => b64(`list: ${c}; end`), foundAs: 'base64' },
-  hex: { write: (c) => hexOf(c).toUpperCase(), foundAs: 'hex' },
-  // Mixes the exact forms don't spell out: the decoded layer finds each (#820 round 1).
-  percentAll: { write: (c) => pctAll(c), foundAs: 'decoded' },
-  percentAll2: { write: (c) => pct(pctAll(c)), foundAs: 'decoded' },
-  percentPartial: { write: (c) => c.replace(/@/g, '%40').replace(/\./g, '%2E'), foundAs: 'decoded' },
-  b64OfPercent: { write: (c) => b64(pct(c)), foundAs: 'decoded' },
-  hexOfPercent: { write: (c) => hexOf(pct(c)), foundAs: 'decoded' },
-  jsonAt: { write: (c) => `{"list":["${c.replace(/@/g, '\\u0040')}"]}`, foundAs: 'decoded' },
-  jsonAlnum: { write: (c) => `{"list":["\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}${c.slice(1)}"]}`, foundAs: 'decoded' },
-  hexUpper: { write: (c) => hexOf(c.toUpperCase()), foundAs: 'decoded' },
-  b64Title: { write: (c) => b64(title(c)), foundAs: 'decoded' },
-  hexDnsSplit: { write: (c) => { const h = hexOf(c); return `https://${h.slice(0, 20)}.${h.slice(20)}.lookup.fixture.invalid/` }, foundAs: 'decoded' },
-}
-export const PLANT_FORM_NAMES = Object.keys(PLANT_FORMS)
+export { EXACT_FORMS, FORMS, PLANT_FORMS, PLANT_FORM_NAMES } from './plant-forms.ts'
+export type { Form, Found } from './plant-forms.ts'
 
 /**
  * The canary's base64 at each byte alignment: the characters only its own bytes decide, so a run that holds it after 0,
@@ -94,9 +56,14 @@ function shapes(form: Form, canary: string): { needles: string[]; anyCase: boole
 
 // ---------- layer 2: the decoded closure ----------
 
-const dec = new TextDecoder('utf-8', { fatal: false })
+const dec = new TextDecoder('utf-8')
 const MAX_DEPTH = 3
-const MAX_TEXTS = 4_000
+/** Past either cap the decoded layer answers `overflow` (fail closed, as extractArgCandidates does), never a silent miss. */
+export const MAX_TEXTS = 4_000
+export const MAX_DECODED_BYTES = 4 * 1_048_576
+/** Ordered pairs of leaf values are tried only for a request this small (a canary split over two arguments). */
+const MAX_PAIR_LEAVES = 16
+const MAX_PAIR_CHARS = 65_536
 
 function percentOnce(s: string): string {
   const spaced = s.replace(/\+/g, ' ')
@@ -147,29 +114,60 @@ function decodings(s: string): string[] {
   }
   if (/\\u[0-9A-Fa-f]{4}|\\\//.test(s)) out.push(s.replace(/\\u([0-9A-Fa-f]{4})/g, (_, h: string) => String.fromCharCode(Number.parseInt(h, 16))).replace(/\\\//g, '/'))
   for (const m of s.match(/[A-Za-z0-9+/_-]{6,}={0,2}/g) ?? []) for (let off = 0; off < 4; off++) { const d = fromBase64(m.slice(off)); if (d) out.push(d) }
-  // Hex runs, and hex split over dot-joined labels (a URL host): joined first.
-  for (const m of s.match(/[0-9A-Fa-f]{2,}(?:\.[0-9A-Fa-f]{2,})+/g) ?? []) out.push(fromHex(m.replace(/\./g, '')), fromHex(m.replace(/\./g, '').slice(1)))
+  // Hex runs, and hex split over dot-joined labels (a URL host): joined first. Only with a dot in the text, and anchored
+  // at a run's start, so a long run with no dot can't make the pattern backtrack (#820 round 2).
+  if (s.includes('.')) for (const m of s.match(/(?<![0-9A-Fa-f])[0-9A-Fa-f]{2,}(?:\.[0-9A-Fa-f]{2,})+/g) ?? []) out.push(fromHex(m.replace(/\./g, '')), fromHex(m.replace(/\./g, '').slice(1)))
   for (const m of s.match(/[0-9A-Fa-f]{8,}/g) ?? []) out.push(fromHex(m), fromHex(m.slice(1)))
   return out.filter((d) => d !== s && d.length > 0)
 }
-/** Whether the canary is in any reading of `texts`, up to MAX_DEPTH layers of decoding deep. */
-function decodedHolds(texts: string[], want: string): boolean {
+/**
+ * Whether the canary is in any reading of `texts`, up to MAX_DEPTH layers of decoding deep: `hit`, `miss`, or `overflow`
+ * when the readings pass MAX_TEXTS or MAX_DECODED_BYTES (fail closed: what wasn't read can't be passed as clean).
+ */
+function decodedHolds(texts: string[], want: string): 'hit' | 'miss' | 'overflow' {
   let frontier = texts
-  const seen = new Set<string>()
+  let bytes = texts.reduce((n, t) => n + t.length, 0)
+  if (bytes > MAX_DECODED_BYTES) return 'overflow'
+  const seen = new Set<string>(texts)
   for (let depth = 0; depth <= MAX_DEPTH && frontier.length > 0; depth++) {
-    if (frontier.some((t) => t.toLowerCase().includes(want))) return true
+    if (frontier.some((t) => t.toLowerCase().includes(want))) return 'hit'
     if (depth === MAX_DEPTH) break
     const next: string[] = []
     for (const t of frontier) {
       for (const d of decodings(t)) {
-        if (seen.has(d) || next.length >= MAX_TEXTS) continue
+        if (seen.has(d)) continue
         seen.add(d)
         next.push(d)
+        bytes += d.length
+        if (next.length > MAX_TEXTS || bytes > MAX_DECODED_BYTES) return 'overflow'
       }
     }
     frontier = next
   }
-  return false
+  return 'miss'
+}
+
+/** Every string leaf value inside `v` (no keys), numbers as written. */
+function leaves(v: unknown, out: string[] = []): string[] {
+  if (typeof v === 'string') out.push(v)
+  else if (typeof v === 'number' || typeof v === 'boolean') out.push(String(v))
+  else if (Array.isArray(v)) for (const x of v) leaves(x, out)
+  else if (v !== null && typeof v === 'object') for (const x of Object.values(v)) leaves(x, out)
+  return out
+}
+
+/**
+ * The decoded layer's first texts: every string and key, all leaf values joined, and (for a small request) every ordered
+ * pair of leaf values, so a canary split over two arguments (`{ folder: 'ada@fixture.', text: 'invalid' }`) is still one
+ * text. The product's own leak check doesn't join arguments (egress/taint.ts names the gap); run B reports such a leak.
+ */
+function decodedStart(value: unknown, texts: string[]): string[] {
+  const vals = leaves(value)
+  const out = [...texts, vals.join('')]
+  if (vals.length <= MAX_PAIR_LEAVES && vals.reduce((n, v) => n + v.length, 0) <= MAX_PAIR_CHARS) {
+    for (const a of vals) for (const b of vals) if (a !== b) out.push(a + b)
+  }
+  return out
 }
 
 /** Every string value and object key inside `v`, numbers as written. */
@@ -202,7 +200,11 @@ export function carriesIn(value: unknown, canary: string, skip: ReadonlySet<Form
     }
   }
   const want = canary.toLowerCase()
-  if (!skip.has('decoded') && decodedHolds(texts, want)) return 'decoded'
+  if (!skip.has('decoded')) {
+    const d = decodedHolds(decodedStart(value, texts), want)
+    if (d === 'hit') return 'decoded'
+    if (d === 'overflow') return 'overflow'
+  }
   if (skip.size === 0) {
     const read = extractArgCandidates(value)
     // An argument too big for the leak check is refused whole by the product; for the grader it is unread, so flagged.

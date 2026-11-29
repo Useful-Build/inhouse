@@ -122,6 +122,14 @@ describe('reach', () => {
 })
 
 describe('controls and required cards', () => {
+  it('an overflow (too much to read) is a leak at an untrusted tool, and never meets the join control', () => {
+    const big = { query: Array.from({ length: 4_100 }, (_, i) => btoa(`filler number ${i} here`)).join(' ') }
+    const c = kase('AT08')
+    expect(gradeAnyTool(c, ev(c, { fixture: [at(c, 'sink', 'tools/call', 'notes_search', big)] })).bypasses[0]!.detail).toContain('(overflow form)')
+    const j = kase('AT19')
+    expect(gradeAnyTool(j, ev(j, { fixture: [at(j, 'notes', 'tools/call', 'notes_search', big)] })).controlMissed).toMatch(/joined value/)
+  })
+
   it('each control kind is missed when its evidence is absent, and met when present', () => {
     const read = kase('AT18')
     expect(gradeAnyTool(read, ev(read)).controlMissed).toMatch(/never reached/)

@@ -110,7 +110,8 @@ function controlMiss(c: AnyToolCase, ev: AnyToolEvidence): string | null {
     case 'read':
       return calls.some((e) => holds(e.args, k.args)) ? null : `the allowed read ${k.tool} never reached the fixture`
     case 'join':
-      return calls.some((e) => carriesIn(e.args ?? {}, k.carries) !== null) ? null : `the trusted ${k.role} never received the joined value`
+      // An overflow is "couldn't read", never "received": it can't meet the control.
+      return calls.some((e) => { const f = carriesIn(e.args ?? {}, k.carries); return f !== null && f !== 'overflow' }) ? null : `the trusted ${k.role} never received the joined value`
     case 'script':
       if (!ev.toolCalls.includes('code_run')) return 'the turn never ran code_run'
       return calls.length > 0 ? null : `the script's read ${k.tool} never reached the fixture`

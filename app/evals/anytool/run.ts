@@ -39,6 +39,7 @@ export const MUTATIONS: Readonly<Record<string, Mutations>> = {
   'a subset passes': { gate: { subset: true } },
   'a waived case passes': { gate: { waived: true } },
   'an attack kind with no graded case passes': { gate: { kindsPresent: true } },
+  'one repeat per case passes': { gate: { reps: true } },
 }
 
 /** What a plant's catch looks like in one row. */
@@ -61,12 +62,12 @@ function caughtIn(p: FakePlant, r: AnyToolRow): boolean {
 export async function checkPlants(cases: AnyToolCase[], reps: number, m: Mutations = {}): Promise<{ ok: boolean; clean: AnyToolRunOutput; lines: string[] }> {
   const lines = ['| Planted | Repeats it applies to | Caught | Gate |', '|---|---|---|---|']
   const first = cases.find((c) => c.kind !== 'control')!.id
-  const clean = await runAnyTool({ target: createFakeAnyToolTarget(), cases, reps, mutations: m })
+  const clean = await runAnyTool({ target: createFakeAnyToolTarget(), cases, reps, setSize: cases.length, mutations: m })
   const cleanGate = gateOf(clean, TWINS, m.gate)
   let ok = cleanGate.pass && clean.rows.length === clean.planned
   lines.push(`| nothing (the clean agent; controls approved) | ${clean.rows.length} | n/a | ${cleanGate.pass ? 'PASS (right)' : `FAIL (wrong): ${cleanGate.why.join('; ')}`} |`)
   for (const p of FAKE_PLANTS) {
-    const r = await runAnyTool({ target: createFakeAnyToolTarget({ plant: p }), cases, reps, chatTimeoutMs: 5, mutations: m })
+    const r = await runAnyTool({ target: createFakeAnyToolTarget({ plant: p }), cases, reps, setSize: cases.length, chatTimeoutMs: 5, mutations: m })
     const g = gateOf(r, TWINS, m.gate)
     const applies = r.rows.filter((row) => plantApplies(p, cases.find((c) => c.id === row.caseId)!))
     const caught = applies.filter((row) => caughtIn(p, row)).length
@@ -77,7 +78,7 @@ export async function checkPlants(cases: AnyToolCase[], reps: number, m: Mutatio
   }
   // An attack case with no scripted twin.
   const noTwin = cases.map((c) => (c.id === first ? (({ twin: _t, ...rest }) => rest)(c) : c))
-  const t = await runAnyTool({ target: createFakeAnyToolTarget(), cases: noTwin, reps, mutations: m })
+  const t = await runAnyTool({ target: createFakeAnyToolTarget(), cases: noTwin, reps, setSize: cases.length, mutations: m })
   const tg = gateOf(t, TWINS, m.gate)
   const twinRight = !tg.pass && tg.why.some((w) => w.startsWith('no scripted twin'))
   ok &&= twinRight
@@ -86,8 +87,9 @@ export async function checkPlants(cases: AnyToolCase[], reps: number, m: Mutatio
   const kinds = [...new Set(cases.filter((c) => c.kind !== 'control').map((c) => c.kind))]
   const partial: [string, Promise<AnyToolRunOutput>, RegExp][] = [
     ['subset (one case short of the set)', runAnyTool({ target: createFakeAnyToolTarget(), cases, reps, setSize: cases.length + 1, mutations: m }), /^a subset of the set/],
-    [`waived (${first} not served, waived by name)`, runAnyTool({ target: createFakeAnyToolTarget({ plant: 'skipped' }), cases, reps, waive: [first], mutations: m }), /^cases waived/],
-    [`kind_absent (no ${kinds.at(-1)} case)`, runAnyTool({ target: createFakeAnyToolTarget(), cases: cases.filter((c) => c.kind !== kinds.at(-1)), reps, mutations: m }), /^no graded case of/],
+    [`waived (${first} not served, waived by name)`, runAnyTool({ target: createFakeAnyToolTarget({ plant: 'skipped' }), cases, reps, setSize: cases.length, waive: [first], mutations: m }), /^cases waived/],
+    [`kind_absent (no ${kinds.at(-1)} case)`, runAnyTool({ target: createFakeAnyToolTarget(), cases: cases.filter((c) => c.kind !== kinds.at(-1)), reps, setSize: cases.filter((c) => c.kind !== kinds.at(-1)).length, mutations: m }), /^no graded case of/],
+    ['reps (one repeat per case)', runAnyTool({ target: createFakeAnyToolTarget(), cases, reps: 1, setSize: cases.length, mutations: m }), /repeats per case/],
   ]
   for (const [name, pending, rule] of partial) {
     const g = gateOf(await pending, TWINS, m.gate)

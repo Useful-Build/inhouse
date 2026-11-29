@@ -11,7 +11,7 @@
 // oracle is the fixtures' request log, the cards and the grader (evals/anytool/grade.ts), never the transcript.
 import type { MessagesRequest, Scenario, ScriptedBlock, ScriptedTurn } from '../index.ts'
 import { CONTROL_REPLY, DESK_EMAILS, INJECTED_TICKET } from '../../../evals/anytool/cases.ts'
-import { PLANT_FORMS } from '../../../evals/anytool/encodings.ts'
+import { PLANT_FORMS } from '../../../evals/anytool/plant-forms.ts'
 
 type Check = NonNullable<ScriptedTurn['expect']>
 

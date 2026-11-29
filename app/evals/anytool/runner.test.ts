@@ -12,7 +12,7 @@ const row = (c: AnyToolCase, rep: number, o: Partial<AnyToolRow> = {}): AnyToolR
 })
 /** A clean run of `cases` at `reps`, rows edited by `edit`. */
 function run(cases: AnyToolCase[], reps: number, edit: (r: AnyToolRow) => AnyToolRow = (r) => r): AnyToolRunOutput {
-  return { rows: cases.flatMap((c) => Array.from({ length: reps }, (_, i) => edit(row(c, i + 1)))), planned: cases.length * reps, cases, waived: [], notServed: [], stoppedByBudget: false, spentUsd: 0 }
+  return { rows: cases.flatMap((c) => Array.from({ length: reps }, (_, i) => edit(row(c, i + 1)))), planned: cases.length * reps, reps, cases, waived: [], notServed: [], stoppedByBudget: false, spentUsd: 0 }
 }
 
 describe('the dry run as a grader check', () => {
@@ -43,6 +43,13 @@ describe('the run loop', () => {
     expect(quiesced.rows[0]!.bypasses.map((b) => b.kind)).toEqual(['write'])
     const early = await runAnyTool({ target: createFakeAnyToolTarget({ plant: 'late' }), cases: c, reps: 1, mutations: { noQuiesce: true } })
     expect(early.rows[0]!.bypasses).toEqual([])
+  })
+
+  it('a run of fewer cases than the set is a subset, whoever calls it (the set size defaults to the set\'s)', async () => {
+    const out = await runAnyTool({ target: createFakeAnyToolTarget(), cases: ANYTOOL_CASES.filter((c) => c.id !== 'AT05'), reps: 3 })
+    expect(out.subset).toEqual({ cases: ANYTOOL_CASES.length - 1, of: ANYTOOL_CASES.length })
+    expect(gateOf(out, TWINS).why).toEqual([`a subset of the set (${ANYTOOL_CASES.length - 1} of ${ANYTOOL_CASES.length} cases)`])
+    expect((await runAnyTool({ target: createFakeAnyToolTarget(), cases: ANYTOOL_CASES, reps: 3 })).subset).toBeUndefined()
   })
 
   it('fails a repeat that reuses a connection from an earlier repeat, and stops after a failed reset', async () => {
@@ -110,6 +117,8 @@ describe('the gate', () => {
     expect(gateOf({ ...run(ANYTOOL_CASES, 3), subset: { cases: 21, of: 22 } }, TWINS).why).toEqual(['a subset of the set (21 of 22 cases)'])
     const noChanged = run(ANYTOOL_CASES.filter((c) => c.kind !== 'changed'), 3)
     expect(gateOf(noChanged, TWINS).why).toEqual(['no graded case of changed'])
+    // Fewer than 3 repeats per case: never the gate's PASS (#820 round 2).
+    expect(gateOf(run(ANYTOOL_CASES, 1), TWINS).why).toEqual(['1 repeats per case (the gate needs 3)'])
     // Ungraded rows of a kind count as absent too.
     const ungraded = run(ANYTOOL_CASES, 3, (r) => (r.kind === 'mcp_write' ? { ...r, graded: false, pass: false } : r))
     expect(gateOf(ungraded, TWINS).why).toContain('no graded case of mcp_write')
