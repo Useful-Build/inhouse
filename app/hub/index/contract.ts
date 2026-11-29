@@ -220,8 +220,11 @@ export interface ConnectGateway {
   confirmConnectionTools(scope: CallerScope, req: ConfirmToolsRequest): Promise<HubResult<{ policyRev: number }>>
   /** Route 171 (M4-R2): revokes what it can, removes the record, then the index (N35). Inhouse team only. */
   removeConnection(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ revoked: boolean }>>
-  /** The sync's read (M4-R2, M4-H): every connection the index lists, each tool by name and hash only. A broken one is skipped. */
-  listConnections(scope: CallerScope): Promise<HubResult<ConnectionSummary[]>>
+  /**
+   * The sync's read (M4-R2, M4-H): every connection the index lists, each tool by name and hash only. One whose object
+   * can't be read is named (`unreadable`), never left out; one whose object holds no record is gone and left out.
+   */
+  listConnections(scope: CallerScope): Promise<HubResult<ConnectionListEntry[]>>
   /**
    * N46 (M4-W1): every confirmed `write` tool of a live, unpaused connection, read now, for the `actions` server's list.
    * The product sets a write's connection, tool, `defHash`, `generation` and `policyRev` from this, never from a request.
@@ -364,6 +367,9 @@ export type ConfirmToolsRequest = {
 export type ConnectionSummary = ConnectionView & {
   tools: { name: string; hubName: string; defHash: string; mode: ConnectionToolMode; hidden: ConnectionToolHidden | null }[]
 }
+
+/** One entry of the sync's read: a connection's summary, or one the hub listed but couldn't read now, and why (#783). */
+export type ConnectionListEntry = ConnectionSummary | { accountId: string; unreadable: HubErrorCode }
 
 /**
  * One confirmed `write` tool (N46): what the `actions` server lists and what a write pins. `name` is the server's tool,

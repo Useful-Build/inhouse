@@ -7,7 +7,7 @@ import { safeError } from '../../server/safe-error'
 import { WorkerEntrypoint } from 'cloudflare:workers'
 import type {
   AccountSummary, CallToolOptions, CallerScope, CardFacts, CardFactsRequest, ConfirmToolsRequest, ConnectGateway as ConnectApi, ConnectionActor,
-  ConnectionCredential, ConnectionState, ConnectionSummary, ConnectionTools, ConnectionView, DetectResult, HubResult, Instant, PrepareConnectionRequest,
+  ConnectionCredential, ConnectionListEntry, ConnectionState, ConnectionTools, ConnectionView, DetectResult, HubResult, Instant, PrepareConnectionRequest,
   UpdateConnectionRequest, WriteToolInfo,
 } from '../index/contract'
 import { CardFactsRequestSchema } from '../index/schemas'
@@ -188,7 +188,7 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
   async removeConnection(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ revoked: boolean }>> {
     return answered(this.env, async () => G.removeConnection(await connectionDeps(this.env), scope, req))
   }
-  async listConnections(scope: CallerScope): Promise<HubResult<ConnectionSummary[]>> {
+  async listConnections(scope: CallerScope): Promise<HubResult<ConnectionListEntry[]>> {
     return answered(this.env, async () => G.listConnections(await connectionDeps(this.env), scope))
   }
   async listWriteTools(scope: CallerScope): Promise<HubResult<WriteToolInfo[]>> {

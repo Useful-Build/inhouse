@@ -4,15 +4,20 @@
 // `beforeCall`, refuses every read and write), so nothing half built can send.
 //
 // - credentialFor (M4-B the key, M4-O1a the sign-in): the credential for a call, and its class. Never logged or returned.
-// - beforeCall (M4-H): part of the last check, synchronous, on every request; refuses unless mode, generation, the
-//   confirmed hash and freshness hold now. A list passes until M4-H says otherwise.
-// - afterCall (M4-H): the call's result, with `commit` to store what it learned under the same fence.
+// - beforeCall (M4-H, drift.ts): part of the last check, synchronous, on every request; refuses unless mode, generation,
+//   the confirmed hash and freshness hold now. A list always passes.
+// - afterCall (M4-H, drift.ts): the call's result, with `commit` to store what it learned under the same fence.
 // - write (M4-W1): an MCP write, through `send` (exactly one POST; `sent` as call.ts reports it).
 // - revoke (M4-O1a): best effort, the credentials a remove or a disconnect took out of the record.
 // - methods (gateway side) and objectOps (in the connection's own object): the ConnectGateway methods owned by later
 //   packages (contract.ts names each owner).
 import type { ConfirmToolsRequest, ConnectionActor, ConnectionCredential, ConnectionState, ConnectionTools, DetectResult, HubErrorCode, HubResult, Instant, WriteToolInfo } from '../index/contract'
+import { z } from 'zod'
 import { err } from '../index/errors'
+import { ConnectionToolsSchema } from '../index/schemas'
+import { settledAnswer } from '../../shared/rpc-answer'
+import { driftAfterCall, driftBeforeCall } from './drift'
+import { confirmToolsOp, snapshotToolsOp } from './snapshot'
 import type { Envelope } from '../crypto/envelope'
 import type { KeyRingResult } from '../crypto/keyring'
 import type { McpCredential } from '../oauth/http'
@@ -29,6 +34,8 @@ export type AfterCallContext = {
   request: ConnectionCallRequest
   fence: Fence
   result: CallResult
+  /** The object's clock when the call settled (M4-H stamps a stored list with it). */
+  nowMs: number
   /** Writes a change to the record if the fence still holds (one synchronous step); null when it broke. */
   commit(change: (r: ConnectionRecord) => ConnectionRecord): ConnectionRecord | null
 }
@@ -63,8 +70,10 @@ export type ConnectionHooks = {
 
 export const connectionHooks: ConnectionHooks = {
   credentialFor: async ctx => err('not_built', ctx.record.binding.path === 'key' ? 'credentialFor:key' : 'credentialFor:signin'),
-  beforeCall: ctx => (ctx.request.kind === 'list' ? null : 'not_built'),
-  afterCall: async ctx => ctx.result,
+  // M4-H (drift.ts): mode, hidden, the confirmed hash and generation, a write's pinned hash and freshness, now.
+  beforeCall: driftBeforeCall,
+  // M4-H (drift.ts): a complete list stores the snapshot; a failed one only its failure; a HeaderMismatch makes it stale.
+  afterCall: driftAfterCall,
   write: async () => ({ ok: false, error: { code: 'not_built', message: 'not built yet: write' }, sent: 'no' }),
   // A sign-in's tokens are revoked by M4-O1a; until then a record holding one reports it unrevoked. A key or a client
   // has nothing to revoke at the server: dropping it from the record is the whole removal.
@@ -92,8 +101,9 @@ export const methodHooks: MethodHooks = {
   startConnectionSignIn: async () => err('not_built', 'startConnectionSignIn'),
   setConnectionCredential: async () => err('not_built', 'setConnectionCredential'),
   checkConnection: async () => err('not_built', 'checkConnection'),
-  listConnectionTools: async () => err('not_built', 'listConnectionTools'),
-  confirmConnectionTools: async () => err('not_built', 'confirmConnectionTools'),
+  // M4-H (snapshot.ts): each runs inside the connection's own object, through its `connectionOp`.
+  listConnectionTools: async (ctx, req) => toolsAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, SNAPSHOT_TOOLS, {}))),
+  confirmConnectionTools: async (ctx, req) => revAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, CONFIRM_TOOLS, { generation: req.generation, ifRev: req.ifRev, tools: req.tools }))),
   listWriteTools: async () => err('not_built', 'listWriteTools'),
 }
 
@@ -119,7 +129,27 @@ export type ObjectOpContext = {
   call(req: ConnectionCallRequest): Promise<CallResult>
 }
 
-/** Operations later packages run inside a connection's object (a trust flip, a confirm, a credential's save). None yet. */
+/** Operations later packages run inside a connection's object (a trust flip, a confirm, a credential's save). */
 export type ObjectOps = Readonly<Record<string, (ctx: ObjectOpContext, req: unknown) => Promise<HubResult<unknown>>>>
 
-export const objectOps: ObjectOps = {}
+/** M4-H's operations' names (snapshot.ts). */
+export const SNAPSHOT_TOOLS = 'snapshotTools'
+export const CONFIRM_TOOLS = 'confirmTools'
+
+export const objectOps: ObjectOps = {
+  [SNAPSHOT_TOOLS]: ctx => snapshotToolsOp(ctx),
+  [CONFIRM_TOOLS]: (ctx, req) => confirmToolsOp(ctx, req),
+}
+
+/** An object's answer read back as the contract's type: a refusal as it is, a value only in its schema's shape. */
+function toolsAnswer(r: HubResult<unknown>): HubResult<ConnectionTools> {
+  if (!r.ok) return r
+  const parsed = ConnectionToolsSchema.safeParse(r.value)
+  return parsed.success ? { ok: true, value: parsed.data } : err('internal', 'tools_answer')
+}
+function revAnswer(r: HubResult<unknown>): HubResult<{ policyRev: number }> {
+  if (!r.ok) return r
+  const parsed = RevAnswerSchema.safeParse(r.value)
+  return parsed.success ? { ok: true, value: parsed.data } : err('internal', 'confirm_answer')
+}
+const RevAnswerSchema = z.strictObject({ policyRev: z.int().min(1) })

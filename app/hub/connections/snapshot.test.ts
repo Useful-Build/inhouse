@@ -1,0 +1,198 @@
+// The snapshot's pure rules (connections/snapshot.ts, Stage 1 M4-H, N43, N45): the admission bounds, our names, how a
+// list is merged into what the record holds, freshness and the confirm. Ways it could go wrong, written first: a tool
+// past a bound stored with its text (and so shown or confirmable); a bound off by one; a name that depends on page order,
+// runs past 50 or is given again after its tool left; a never-reviewed tool kept as `gone` forever; a reviewed one
+// dropped instead of `gone`; a changed hash that stays visible; a confirm taken for another generation, revision or hash.
+import { fc, test } from '@fast-check/vitest'
+import type { Tool } from '@modelcontextprotocol/client'
+import { describe, expect, it } from 'vitest'
+import { HUB_TOOL_NAME } from '../index/schemas'
+import { checkRecord, preparedRecord, type ConnectionRecord } from './record'
+import {
+  baseHubName, confirmed, hubNamesFor, isFresh, LIST_TTL, listTtlMs, nextTools, readList, schemaWithinBounds, TOOL_BOUNDS, toolWithinBounds, withList,
+} from './snapshot'
+import { binding } from './testing/kit'
+
+const T = 1_800_000_000_000
+const fresh = (): ConnectionRecord => ({ ...preparedRecord({ slug: 'helpdesk', input: binding(), adminMaySignIn: false, memberId: 'mem_test_inhouse', nowMs: T, after: null }), listed: true })
+const tool = (name: string, over: Partial<Tool> = {}): Tool => ({ name, description: `${name} does a thing`, inputSchema: { type: 'object', properties: { id: { type: 'string' } } }, ...over } as Tool)
+const props = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`p${i}`, { type: 'string' }]))
+/** A schema `levels` levels deep (the root is level 1). */
+const deep = (levels: number): Record<string, unknown> => (levels === 1 ? { type: 'object' } : { type: 'object', properties: { next: deep(levels - 1) } })
+const stored = async (r: ConnectionRecord, tools: Tool[], excluded: Tool[] = [], nowMs = T) => withList(r, await readList({ tools, excluded, ttlMs: 60_000, era: 'modern' }), { era: 'modern', ttlMs: 60_000 }, nowMs)
+
+const confirm = (r: ConnectionRecord, name: string, mode: 'read' | 'write' | 'off' = 'read'): ConnectionRecord => {
+  const t = r.tools.find(x => x.name === name)!
+  const c = confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name, defHash: t.defHash, mode }] })
+  if (!c.ok) throw new Error(c.detail)
+  return c.record
+}
+
+describe('admission bounds (N43): each at its limit passes, one past it is rejected', () => {
+  it.each([
+    ['properties', props(TOOL_BOUNDS.schemaProperties), props(TOOL_BOUNDS.schemaProperties + 1)],
+    ['depth', deep(TOOL_BOUNDS.schemaDepth), deep(TOOL_BOUNDS.schemaDepth + 1)],
+    ['a nested description', { type: 'object', properties: { a: { type: 'string', description: 'd'.repeat(TOOL_BOUNDS.nestedDescription) } } }, { type: 'object', properties: { a: { type: 'string', description: 'd'.repeat(TOOL_BOUNDS.nestedDescription + 1) } } }],
+  ])('%s', (_name, ok, over) => {
+    const wrap = (s: Record<string, unknown>) => ('properties' in s && s.type === 'object' ? s : { type: 'object', properties: s })
+    expect(schemaWithinBounds(wrap(ok))).toBe(true)
+    expect(schemaWithinBounds(wrap(over))).toBe(false)
+  })
+
+  it('size: 16 KiB of canonical JSON passes, a byte more is rejected', () => {
+    const overhead = JSON.stringify({ $comment: '', type: 'object' }).length
+    const at = { type: 'object', $comment: 'x'.repeat(TOOL_BOUNDS.schemaBytes - overhead) }
+    expect(new TextEncoder().encode(JSON.stringify({ $comment: at.$comment, type: 'object' })).length).toBe(TOOL_BOUNDS.schemaBytes)
+    expect(schemaWithinBounds(at)).toBe(true)
+    expect(schemaWithinBounds({ ...at, $comment: `${at.$comment}x` })).toBe(false)
+    // Bytes, not characters: a two-byte character in place of a one-byte one is over.
+    expect(schemaWithinBounds({ ...at, $comment: `${at.$comment.slice(1)}é` })).toBe(false)
+  })
+
+  it('a description: 1,024 characters pass, 1,025 are rejected; a title past 200 is rejected', () => {
+    expect(toolWithinBounds(tool('a', { description: 'd'.repeat(TOOL_BOUNDS.description) }))).toBe(true)
+    expect(toolWithinBounds(tool('a', { description: 'd'.repeat(TOOL_BOUNDS.description + 1) }))).toBe(false)
+    expect(toolWithinBounds(tool('a', { title: 't'.repeat(TOOL_BOUNDS.title) }))).toBe(true)
+    expect(toolWithinBounds(tool('a', { title: 't'.repeat(TOOL_BOUNDS.title + 1) }))).toBe(false)
+  })
+
+  it('local references only, each resolving, in a bounded number of hops', () => {
+    const withRef = (ref: string, defs: Record<string, unknown> = { a: { type: 'string' } }) => ({ type: 'object', $defs: defs, properties: { x: { $ref: ref } } })
+    expect(schemaWithinBounds(withRef('#/$defs/a'))).toBe(true)
+    // A recursive schema is fine: it isn't expanded, only checked to resolve.
+    expect(schemaWithinBounds({ type: 'object', $defs: { node: { type: 'object', properties: { child: { $ref: '#/$defs/node' } } } }, properties: { root: { $ref: '#/$defs/node' } } })).toBe(true)
+    expect(schemaWithinBounds(withRef('https://evil.example/schema.json'))).toBe(false)
+    expect(schemaWithinBounds(withRef('other.json#/a'))).toBe(false)
+    expect(schemaWithinBounds(withRef('#/$defs/missing'))).toBe(false)
+    const chain = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`r${i}`, i === n - 1 ? { type: 'string' } : { $ref: `#/$defs/r${i + 1}` }]))
+    expect(schemaWithinBounds(withRef('#/$defs/r0', chain(TOOL_BOUNDS.refHops)))).toBe(true)
+    expect(schemaWithinBounds(withRef('#/$defs/r0', chain(TOOL_BOUNDS.refHops + 1)))).toBe(false)
+    expect(schemaWithinBounds(withRef('#/$defs/a', { a: { $ref: '#/$defs/a' } }))).toBe(false)
+  })
+
+  it('an input schema that is not an object schema is rejected', () => {
+    expect(toolWithinBounds(tool('a', { inputSchema: { type: 'string' } as never }))).toBe(false)
+    expect(toolWithinBounds(tool('a', { inputSchema: [] as never }))).toBe(false)
+  })
+
+  it('a rejected tool is stored with no text from it, can\'t be confirmed, and the record still passes its check', async () => {
+    const r = await stored(fresh(), [tool('ok'), tool('big', { description: 'd'.repeat(2000) })])
+    expect(checkRecord(r)).toEqual({ ok: true })
+    const big = r.tools.find(t => t.name === 'big')!
+    expect(big).toMatchObject({ hidden: 'rejected', description: '', title: null, inputSchema: {}, mode: 'new' })
+    expect(confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'big', defHash: big.defHash, mode: 'read' }] })).toMatchObject({ ok: false, detail: 'tool_rejected' })
+  })
+})
+
+describe('names (N45)', () => {
+  it('the base name when it fits and nothing shares it', () => {
+    expect(baseHubName('helpdesk', 'Notes.Read-v2')).toBe('helpdesk_notes_read_v2')
+  })
+
+  test.prop([fc.uniqueArray(fc.stringMatching(/^[A-Za-z0-9_.-]{1,60}$/), { minLength: 1, maxLength: 12 }), fc.integer()], { numRuns: 200 })(
+    'unique, at most 50, our shape, and the same whatever the page order',
+    async (names, seed) => {
+      const adding = await readList({ tools: names.map(n => tool(n)), excluded: [], ttlMs: 0, era: 'modern' })
+      const one = hubNamesFor('helpdesk', adding.map(a => ({ name: a.tool.name, nameHash: a.nameHash })), [])
+      const reversed = seed % 2 === 0 ? [...adding].reverse() : [...adding.slice(1), adding[0]!]
+      const two = hubNamesFor('helpdesk', reversed.map(a => ({ name: a.tool.name, nameHash: a.nameHash })), [])
+      expect(new Set(one.values()).size).toBe(names.length)
+      for (const n of names) {
+        expect(one.get(n)).toMatch(HUB_TOOL_NAME)
+        expect(one.get(n)!.length).toBeLessThanOrEqual(50)
+        expect(two.get(n)).toBe(one.get(n))
+      }
+    },
+  )
+
+  it('two server names with one base both end in their own hash; a cut name does too', async () => {
+    const adding = await readList({ tools: [tool('a-b'), tool('a_b'), tool('x'.repeat(60))], excluded: [], ttlMs: 0, era: 'modern' })
+    const names = hubNamesFor('helpdesk', adding.map(a => ({ name: a.tool.name, nameHash: a.nameHash })), [])
+    expect(names.get('a-b')).toMatch(/^helpdesk_a_b_[0-9a-f]{6}$/)
+    expect(names.get('a_b')).toMatch(/^helpdesk_a_b_[0-9a-f]{6}$/)
+    expect(names.get('a-b')).not.toBe(names.get('a_b'))
+    expect(names.get('x'.repeat(60))).toMatch(/^helpdesk_x+_[0-9a-f]{6}$/)
+    expect(names.get('x'.repeat(60))!.length).toBe(50)
+  })
+
+  it('fixed at first snapshot; a gone tool keeps its name, and a new tool never takes it', async () => {
+    let r = confirm(await stored(fresh(), [tool('notes_read')]), 'notes_read')
+    r = await stored(r, [tool('notes.read')])
+    expect(r.tools.map(t => [t.name, t.hubName, t.hidden])).toEqual([
+      ['notes.read', expect.stringMatching(/^helpdesk_notes_read_[0-9a-f]{6}$/), null],
+      ['notes_read', 'helpdesk_notes_read', 'gone'],
+    ])
+  })
+})
+
+describe('merging a list into the snapshot', () => {
+  it('a new tool is `new` and the connection needs review; a confirm makes it live and bumps policyRev', async () => {
+    const r = await stored(fresh(), [tool('a'), tool('b')])
+    expect(r.tools.map(t => [t.name, t.mode, t.hidden])).toEqual([['a', 'new', null], ['b', 'new', null]])
+    expect(r.state).toBe('needs_review')
+    const c = confirm(r, 'a')
+    expect(c).toMatchObject({ state: 'live', policyRev: r.policyRev + 1 })
+    expect(c.tools[0]).toMatchObject({ mode: 'read', confirmedHash: r.tools[0]!.defHash, confirmedGen: r.generation, hidden: null })
+  })
+
+  it('a changed hash hides a reviewed tool until confirmed again; an unreviewed one just takes the new hash', async () => {
+    let r = confirm(await stored(fresh(), [tool('a'), tool('b')]), 'a')
+    r = await stored(r, [tool('a', { description: 'now different' }), tool('b', { description: 'also different' })])
+    expect(r.tools.map(t => [t.name, t.hidden])).toEqual([['a', 'changed'], ['b', null]])
+    expect(r.state).toBe('needs_review')
+    r = confirm(r, 'a')
+    expect(r.tools[0]).toMatchObject({ hidden: null, mode: 'read' })
+    expect(r.state).toBe('live')
+  })
+
+  it('a tool that leaves: `gone` when it was reviewed, dropped when it never was; back again, it is judged afresh', async () => {
+    let r = confirm(await stored(fresh(), [tool('a'), tool('b')]), 'a', 'off')
+    r = await stored(r, [])
+    expect(r.tools.map(t => [t.name, t.hidden])).toEqual([['a', 'gone']])
+    r = await stored(r, [tool('a')])
+    expect(r.tools.map(t => [t.name, t.hidden, t.mode])).toEqual([['a', null, 'off']])
+  })
+
+  it('a listed name the record can\'t hold isn\'t stored; the same name twice refuses the list; past 200 refuses it', async () => {
+    const r = await stored(fresh(), [tool('ok'), tool('has space')])
+    expect(r.tools.map(t => t.name)).toEqual(['ok'])
+    const twice = nextTools(fresh(), await readList({ tools: [tool('a'), tool('a')], excluded: [], ttlMs: 0, era: 'modern' }))
+    expect(twice).toEqual({ ok: false, code: 'upstream_rejected' })
+    const many = nextTools(fresh(), await readList({ tools: Array.from({ length: 201 }, (_, i) => tool(`t${i}`)), excluded: [], ttlMs: 0, era: 'modern' }))
+    expect(many).toEqual({ ok: false, code: 'result_too_large' })
+  })
+
+  it('a list that can\'t be stored changes no tool and is recorded as a failure', async () => {
+    const r = confirm(await stored(fresh(), [tool('a')]), 'a')
+    const after = withList(r, await readList({ tools: [tool('a'), tool('a')], excluded: [], ttlMs: 0, era: 'modern' }), { era: 'modern', ttlMs: 0 }, T + 1)
+    expect(after.tools).toEqual(r.tools)
+    expect(after.lastError).toEqual({ code: 'upstream_rejected', atMs: T + 1 })
+  })
+})
+
+describe('freshness (N43)', () => {
+  it('no floor, at most an hour, 5 minutes for a 2025 server', () => {
+    expect(listTtlMs({ era: 'modern', ttlMs: 0 })).toBe(0)
+    expect(listTtlMs({ era: 'modern', ttlMs: 7_200_000 })).toBe(LIST_TTL.maxMs)
+    expect(listTtlMs({ era: 'modern', ttlMs: null })).toBe(0)
+    expect(listTtlMs({ era: 'legacy', ttlMs: null })).toBe(LIST_TTL.legacyMs)
+  })
+
+  it('fresh only inside its ttl; a ttl of 0 is never fresh', () => {
+    expect(isFresh({ list: { fetchedAtMs: T, ttlMs: 1000, complete: true } }, T + 999)).toBe(true)
+    expect(isFresh({ list: { fetchedAtMs: T, ttlMs: 1000, complete: true } }, T + 1000)).toBe(false)
+    expect(isFresh({ list: { fetchedAtMs: T, ttlMs: 0, complete: true } }, T)).toBe(false)
+    expect(isFresh({ list: null }, T)).toBe(false)
+  })
+})
+
+describe('the confirm (N43)', () => {
+  it('refused for another generation, another revision, another hash, or a tool not held; nothing changes', async () => {
+    const r = await stored(fresh(), [tool('a')])
+    const h = r.tools[0]!.defHash
+    expect(confirmed(r, { generation: r.generation + 1, ifRev: r.policyRev, tools: [{ name: 'a', defHash: h, mode: 'read' }] })).toMatchObject({ ok: false, code: 'connect_stale', detail: 'generation' })
+    expect(confirmed(r, { generation: r.generation, ifRev: r.policyRev - 1 || 99, tools: [{ name: 'a', defHash: h, mode: 'read' }] })).toMatchObject({ ok: false, code: 'connect_stale', detail: 'rev' })
+    expect(confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'a', defHash: 'f'.repeat(64), mode: 'read' }] })).toMatchObject({ ok: false, code: 'connect_stale', detail: 'hash' })
+    expect(confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'zz', defHash: h, mode: 'read' }] })).toMatchObject({ ok: false, code: 'invalid_args', detail: 'tool' })
+  })
+})

@@ -1,0 +1,53 @@
+// The call's two drift hooks (Stage 1 M4-H, N43), filled into connections/hooks.ts:
+//
+// `beforeCall` is part of call.ts's last check: synchronous, run at the start, after every await and on every hop right
+// before the send, with no await between it and the send. A read or a write passes only when, in the record read now:
+// - the tool is in the snapshot and confirmed for exactly this kind (`read` or `write`; `new` and `off` never run);
+// - it isn't hidden (`changed`, `gone`, `rejected`), its hash is the confirmed one and the confirm is this generation's
+//   (call.ts's fence already holds the generation, `policyRev`, state and pause it started from);
+// - a write's pinned hash (N46 `expect.defHash`) is the tool's hash now;
+// - the stored list is fresh. A stale list blocks every call (`upstream_unavailable`) until a refresh stores a new one.
+// A list always passes: it is how the snapshot is refreshed.
+//
+// `afterCall` stores what a call learned, under the call's own fence (`commit`, one synchronous step, nothing written when
+// the record moved meanwhile):
+// - a list that answered whole: the new snapshot (snapshot.ts `withList`; only a complete list ever replaces it);
+// - a list that failed: the failure only (snapshot.ts `listFailed`): no tool changes, nothing is marked `gone`;
+// - a call answered `HeaderMismatch` (`definition_changed` from the server): the list is made stale, so the next call
+//   refreshes first. The answer itself is returned as it came.
+// An unknown-tool answer (JSON-RPC -32602) can't be told from any other refused call through the SDK's mapping
+// (`upstream_rejected`), so it doesn't trigger a refresh here; the 2026-07-28 server answers a changed tool with
+// `HeaderMismatch` first, and the list's own `ttlMs` bounds how long a stale definition is used.
+import type { HubErrorCode } from '../index/contract'
+import type { AfterCallContext, BeforeCallContext } from './hooks'
+import type { CallResult } from './call'
+import { isFresh, listFailed, markedStale, readList, withList } from './snapshot'
+
+export function driftBeforeCall(ctx: BeforeCallContext): HubErrorCode | null {
+  const { record: r, request: req } = ctx
+  if (req.kind === 'list') return null
+  const t = r.tools.find(x => x.name === req.tool)
+  // Not in the snapshot, or not confirmed for this kind: as if it weren't there (nothing lists it).
+  if (!t || t.mode !== req.kind) return 'unknown_tool'
+  if (t.hidden !== null || t.confirmedHash === null || t.confirmedHash !== t.defHash || t.confirmedGen !== r.generation) return 'definition_changed'
+  if (req.kind === 'write' && req.expect.defHash !== t.defHash) return 'definition_changed'
+  if (!isFresh(r, ctx.nowMs)) return 'upstream_unavailable'
+  return null
+}
+
+export async function driftAfterCall(ctx: AfterCallContext): Promise<CallResult> {
+  const { request: req, result } = ctx
+  if (req.kind === 'list') {
+    if (result.ok && result.value.kind === 'list') {
+      const list = result.value
+      // Hashing is async; the commit isn't, so every tool is hashed and judged first.
+      const listed = await readList(list)
+      ctx.commit(r => withList(r, listed, list, ctx.nowMs))
+    } else if (!result.ok) {
+      ctx.commit(r => listFailed(r, result.error.code, ctx.nowMs))
+    }
+    return result
+  }
+  if (!result.ok && result.error.code === 'definition_changed') ctx.commit(markedStale)
+  return result
+}

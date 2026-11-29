@@ -126,8 +126,13 @@ export type McpFail = {
   wire: WireEvent[]
 }
 
-/** `excluded`: tools left out for an invalid `x-mcp-header` declaration. */
-export type McpListOk = { kind: 'ok'; tools: Tool[]; excluded: number; era: Era; wire: WireEvent[] }
+/**
+ * `excluded`: the tools left out for an invalid `x-mcp-header` declaration, whole (#659: M4-H marks each one
+ * `hidden: 'rejected'` by name, so a confirmed tool that gains a bad declaration isn't read as `gone`). Only on a modern
+ * connection, as the SDK does: on 2025-11-25 the key means nothing and the tool is listed. `ttlMs`: how long the list is
+ * fresh, the shortest any page said (a page without one says 0); null on a 2025 server, whose lists carry none (N43).
+ */
+export type McpListOk = { kind: 'ok'; tools: Tool[]; excluded: Tool[]; ttlMs: number | null; era: Era; wire: WireEvent[] }
 export type McpCallOk = { kind: 'ok'; result: McpToolResult; dropped: number; era: Era; session: LegacySession | null; wire: WireEvent[] }
 
 /** Output-schema validation is off in the hub: anything that asks for a validator gets a throw, never a check. */
@@ -331,9 +336,10 @@ export async function sdkListTools(deps: SdkDeps, target: McpTarget, opts: { era
     }
     const era = remember(deps, target, client)
     if (!era) return fail(op, 'malformed')
-    if (!client.getServerCapabilities()?.tools) return { kind: 'ok', tools: [], excluded: 0, era, wire: op.record }
+    if (!client.getServerCapabilities()?.tools) return { kind: 'ok', tools: [], excluded: [], ttlMs: era === 'modern' ? 0 : null, era, wire: op.record }
     const tools: Tool[] = []
-    let excluded = 0
+    const excluded: Tool[] = []
+    let ttlMs: number | null = null
     const seen = new Set<string>()
     let cursor: string | undefined
     for (let page = 0; ; page++) {
@@ -344,17 +350,24 @@ export async function sdkListTools(deps: SdkDeps, target: McpTarget, opts: { era
       } catch {
         return failFrom(op, deps, target, 'tools/list')
       }
-      // A tool whose x-mcp-header declarations break the rule is left out, and counted (#650).
+      // A tool whose x-mcp-header declarations break the rule is left out, and named (#650, #659). The rule is the
+      // 2026-07-28 transport's, so on a 2025 server, as in the SDK (`_excludeInvalidXMcpHeaderTools`), it doesn't apply.
       for (const t of res.tools) {
-        if (validMcpHeaders(t.inputSchema)) tools.push(t)
-        else excluded++
+        if (era !== 'modern' || validMcpHeaders(t.inputSchema)) tools.push(t)
+        else excluded.push(t)
+      }
+      if (era === 'modern') {
+        // A page's `ttlMs` (2026-07-28 server/tools, CacheableResult): the list is as fresh as its stalest page.
+        const pageTtl = (res as { ttlMs?: unknown }).ttlMs
+        const t = typeof pageTtl === 'number' && Number.isSafeInteger(pageTtl) && pageTtl >= 0 ? pageTtl : 0
+        ttlMs = ttlMs === null ? t : Math.min(ttlMs, t)
       }
       if (res.nextCursor === undefined) break
       if (seen.has(res.nextCursor)) return fail(op, 'malformed')
       seen.add(res.nextCursor)
       cursor = res.nextCursor
     }
-    return { kind: 'ok', tools, excluded, era, wire: op.record }
+    return { kind: 'ok', tools, excluded, ttlMs, era, wire: op.record }
   } finally {
     await client.close()
   }
