@@ -81,6 +81,7 @@ export function Tools() {
   const showToast = useUi(s => s.showToast)
   const clearToast = useUi(s => s.clearToast)
   const openTeam = useUi(s => s.openTeam)
+  const go = useUi(s => s.go)
   const tap = useUi(s => s.phone) ? TAP : undefined
   const [query, setQuery] = useState('')
   const needle = query.trim().toLowerCase()
@@ -101,6 +102,9 @@ export function Tools() {
   const channels = tools.channels.filter(c => hit(c.name, c.desc))
   const requestCustom = () => openTeam('tool')
   const { manage } = useToolControls()
+  // Stage 1 M4-U1: the Inhouse team connects a tool by its address (its own page). Never for an Admin or a Member, and not in the
+  // demo, which shows only what a brand's people see (D3).
+  const byAddress = manage && demo === null
   const [connecting, setConnecting] = useState<string | null>(null)
   useResetOnRestore(() => setConnecting(null))
   const connect = async (k: string) => { setConnecting(k); if (!(await connectTool(k, 'Connect', say))) setConnecting(null) }
@@ -109,13 +113,24 @@ export function Tools() {
   return (
     <Page>
       <PageHeader title="Tools" description="The tools your Inhouse agent works with. Every tool you use is included, and we connect them one at a time." />
-      <div className="mt-5.5 flex gap-2.5">
-        <SearchBox value={query} onChange={setQuery} placeholder="Search tools" label="Search tools" />
+      <div className={cn('mt-5.5 flex gap-2.5', byAddress && 'flex-wrap')}>
+        <SearchBox value={query} onChange={setQuery} placeholder="Search tools" label="Search tools" className={byAddress ? 'basis-55' : undefined} />
+        {byAddress && (
+          <Button variant="outline" size="lg" onClick={() => go('connect', { connectKey: '' })}>
+            <Icon name="link" size={18} />Connect by address
+          </Button>
+        )}
         <Button size="lg" onClick={requestCustom}>
           <Icon name="add" size={18} />Request a tool
         </Button>
       </div>
       <Separator className="mt-6.5 mb-4.5 bg-border" />
+      {/* The connections by address couldn't be read just now: the list below is the built-in tools only, and says so (M4-R2's flag). */}
+      {tools.connectionsUnreadable === true && (
+        <p role="status" data-connections-unreadable className="mb-4.5 text-sm text-pretty text-warning-text">
+          {"We couldn't read the tools connected by address, so they aren't listed here. Reload to try again."}
+        </p>
+      )}
 
       {needle && connected.length + channels.length + beingConnected.length + catalog.length === 0 && (
         <EmptyState variant="inline">No tools match "{query.trim()}". Use Request a tool and your Inhouse team builds the connection.</EmptyState>

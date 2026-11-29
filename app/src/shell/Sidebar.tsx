@@ -106,7 +106,7 @@ export function Sidebar() {
     <IconButton data-team-button icon="support_agent" label="Your Inhouse team" tipSide={rail ? 'right' : undefined}
       variant="chrome" size={18} onClick={() => openTeam('tool')} />
   )
-  const activeKey = page === 'app' ? 'apps' : page === 'skill' ? 'skills' : page
+  const activeKey = page === 'app' || page === 'connect' ? 'apps' : page === 'skill' ? 'skills' : page
   // Stage 1 M2-H: the agent's actions and questions waiting on this person count too, so a card never waits unseen.
   const asks = useAsksCount()
   const drafts = ctx.S >= 1 ? pendingIds(ctx).length : 0

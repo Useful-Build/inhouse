@@ -30,9 +30,11 @@ describe('the error body', () => {
     for (const reason of ErrorReasonSchema.options) expect(ErrorBodySchema.safeParse({ error: { code: 'forbidden', reason } }).success, reason).toBe(true)
     expect(ErrorBodySchema.parse({ error: { code: 'conflict', current: { id: 'm_x', rev: 3 } } }).error.current).toEqual({ id: 'm_x', rev: 3 })
   })
-  it('refuses an unknown code or reason, and a body with no error', () => {
+  it('refuses an unknown code and a body with no error; an unknown reason is dropped and the code kept (M4-U1 review: a newer server\'s reason must not cost the error its code)', () => {
     expect(ErrorBodySchema.safeParse({ error: { code: 'teapot' } }).success).toBe(false)
-    expect(ErrorBodySchema.safeParse({ error: { code: 'conflict', reason: 'because' } }).success).toBe(false)
+    const odd = ErrorBodySchema.safeParse({ error: { code: 'conflict', reason: 'because' } })
+    expect(odd.success).toBe(true)
+    expect(odd.data?.error).toEqual({ code: 'conflict' })
     expect(ErrorBodySchema.safeParse({ code: 'conflict' }).success).toBe(false)
   })
   it('has the four codes P2 adds, and a resource key for each list', () => {

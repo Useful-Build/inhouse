@@ -9,7 +9,7 @@ import { NOT_FOUND, REASON } from '../../../shared/contract/error-codes'
 import { meetsRule, settingRow } from '../../../shared/contract/settings-table'
 import { AgentError, CHAT_TITLE_MAX } from '../types'
 import type {
-  ActivityLine, AgentClient, AgentData, BatchCovers, AgentErrorCode, AgentNotice, AgentNotification, AgentState, AuditLine, LinkState, ErrorReason, Instant, LibraryFile, Me,
+  ActivityLine, AgentClient, AgentData, ConnectionsClient, BatchCovers, AgentErrorCode, AgentNotice, AgentNotification, AgentState, AuditLine, LinkState, ErrorReason, Instant, LibraryFile, Me,
   MemberRecord, MemoryData, MemoryLine, ModelMode, WaitingMemory, PauseState, RefreshList, ResourceKey, ResourceStatus, RoutineDef, RoutineRun, SkillDef, SupportGrant, ToolsData, Trace, UsageData,
 } from '../types'
 import type { ChatSummary } from '../../../shared/contract/chats'
@@ -1284,8 +1284,19 @@ export class HttpAgent implements AgentClient {
   answerQuestion = (id: string, choice: string): Promise<Question> => this.m2((m, k) => m.postQuestionAnswer(this.http, k, id, choice), 'question')
   // ----- Stage 1 M3-C (N26): the Inhouse ceiling (routes 150 and 151); ./ceiling loads on first use. As short as it can
   // be: this file loads with Today, under its size budget (the module does the rest).
-  ceiling = (): Promise<CeilingList> => import('./ceiling').then(m => this.plain(() => m.readCeiling(this.http)))
-  setCeiling = (operation: string, input: UpdateCeilingInput): Promise<CeilingRow> => import('./ceiling').then(m => this.plain(() => m.putCeilingRow(this.http, operation, input)))
+  // The import is a statement of its own: chained with `.then`, Vite's preload helper wraps the call too and an API refusal reloads the page.
+  ceiling = async (): Promise<CeilingList> => { const m = await import('./ceiling'); return this.plain(() => m.readCeiling(this.http)) }
+  setCeiling = async (operation: string, input: UpdateCeilingInput): Promise<CeilingRow> => { const m = await import('./ceiling'); return this.plain(() => m.putCeilingRow(this.http, operation, input)) }
+  // ----- Stage 1 M4-U1: connecting a tool by address (routes 160 to 169); ./connections loads on first call, as short as it can be -----
+  readonly connections: ConnectionsClient = {
+    detect: async (url) => { const m = await import('./connections'); return this.plain(() => m.detectAddress(this.http, url)) },
+    prepare: async (input) => { const m = await import('./connections'); return this.plain(() => m.prepareConnection(this.http, input)) },
+    read: async (id) => { const m = await import('./connections'); return this.plain(() => m.readConnection(this.http, id)) },
+    startSignIn: async (id) => { const m = await import('./connections'); return this.plain(() => m.startConnectionSignIn(this.http, id)) },
+    giveCredential: async (id, input) => { const m = await import('./connections'); return this.plain(() => m.giveConnectionCredential(this.http, id, input)) },
+    tools: async (id) => { const m = await import('./connections'); return this.plain(() => m.readConnectionTools(this.http, id)) },
+    confirmTools: async (id, input) => { const m = await import('./connections'); return this.plain(() => m.confirmConnectionTools(this.http, id, input)) },
+  }
   // ----- Stage 1 M1-D (N3): a chat's long job (routes 100 and 101); ./jobs loads on first use -----
   job = async (chatId: string): Promise<Job | null> => { const m = await import('./jobs'); return this.plain(() => m.readChatJob(this.http, chatId)) }
   cancelJob = async (jobId: string): Promise<Job> => { const m = await import('./jobs'); return this.plain(() => m.postCancelJob(this.http, jobId)) }

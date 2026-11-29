@@ -1,0 +1,386 @@
+// Connect a tool by address (Stage 1 M4-U1, mockups set 1 as Wasim picked them): the Inhouse team pastes a tool's address and the
+// step ladder takes it from there, address, sign in or key, review the tools, connected. Its own page (`#/tools/connect`, and
+// `#/tools/connect/<slug>` for a connection already prepared, which is where a sign-in's return lands). Lazy-loaded (App.tsx).
+// The team only: the access matrix refuses everyone else, and a Member or an Admin who finds the page is told so.
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { agent } from '../../../agent'
+import type { ConnectionDetail, ConnectionToolsAnswer, DetectAnswer, PrepareConnectionInput } from '../../../agent/types'
+import { AgentError } from '../../../agent/types'
+import { useUi } from '../../../state/store'
+import { Button, EmptyState, Icon, Page, PageHeader } from '../../../ui'
+import { AddressStep } from './AddressStep'
+import { ConnectedStep } from './ConnectedStep'
+import { AppBody, ConnectorBody, ConnectorQueued, Details, KeyBody, OpenBody, SignInBody, WaitingForAdmin } from './FoundStep'
+import { Ladder, Step } from './Ladder'
+import type { StepState } from './Ladder'
+import { NoticeCard } from './NoticeCard'
+import { ReviewStep } from './ReviewStep'
+import {
+  DEFAULT_KEY_PLACE, STEP_IDS, confirmTools, detailsOk, foundOf, hostOf, idOfSlug, nameOfHost, parseAddress, settingsFor, shortAddress, signInHost, slugOfName, startMarks, stepOfState, tally,
+} from './flow'
+import type { Found, StepId } from './flow'
+import { leaveFor } from './leave'
+import { forgetPending, rememberPending } from './pending'
+import { needsClient, noticeOf, noticeOfReason } from './words'
+import type { Notice, Where } from './words'
+
+/** What the page is waiting on, so each button can stand still while it does. */
+type Busy = 'detect' | 'prepare' | 'signin' | 'credential' | 'tools' | 'confirm' | 'load' | null
+
+const FAILED_PLAIN: Notice = { title: "We couldn't start the sign-in", text: 'Something went wrong. Try again.', advice: null, reason: null }
+
+/** Back from the tool's sign-in page can restore this page as it was (the browser's back-forward cache): stop waiting then. */
+function useStopOnRestore(stop: () => void) {
+  useEffect(() => {
+    const on = (e: PageTransitionEvent) => { if (e.persisted) stop() }
+    window.addEventListener('pageshow', on)
+    return () => window.removeEventListener('pageshow', on)
+  })
+}
+
+export function ConnectTool() {
+  const connectKey = useUi(s => s.connectKey)
+  const go = useUi(s => s.go)
+  const me = useSyncExternalStore(agent.subscribe, agent.me)
+
+  const [address, setAddress] = useState('')
+  const [addressError, setAddressError] = useState<string | null>(null)
+  const [checked, setChecked] = useState<{ url: string; detect: DetectAnswer } | null>(null)
+  const [name, setName] = useState('')
+  const [about, setAbout] = useState('')
+  const [place, setPlace] = useState<{ header: string; prefix: string }>({ ...DEFAULT_KEY_PLACE })
+  const [conn, setConn] = useState<ConnectionDetail | null>(null)
+  const [snap, setSnap] = useState<ConnectionToolsAnswer | null>(null)
+  const [start, setStart] = useState<Record<string, boolean>>({})
+  const [marks, setMarks] = useState<Record<string, boolean>>({})
+  const [notice, setNotice] = useState<{ at: StepId | 'page'; n: Notice } | null>(null)
+  const [busy, setBusy] = useState<Busy>(null)
+  const [done, setDone] = useState<{ reads: number; writes: number; atMs: number | null } | null>(null)
+  // The login server takes no Inhouse app by itself: the registered-app card stays until its ID and secret are saved.
+  const [needsApp, setNeedsApp] = useState(false)
+  // Bumped each time a connection is opened or the flow starts again, so an answer for an earlier one is ignored.
+  const seq = useRef(0)
+  // The latest connection, read by the route effect and the actions: state set a moment ago isn't in their closures yet.
+  const connRef = useRef<ConnectionDetail | null>(null)
+  const alive = useRef(true)
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  useStopOnRestore(() => setBusy(null))
+
+  const manage = !!me?.can.editTechnical
+  const working = busy !== null
+  const say = (at: StepId | 'page', error: unknown, where: Where) => setNotice({ at, n: noticeOf(error, where) })
+
+  const resetFlow = () => {
+    seq.current++
+    connRef.current = null
+    setNeedsApp(false)
+    setChecked(null); setConn(null); setSnap(null); setStart({}); setMarks({}); setNotice(null); setBusy(null); setDone(null); setAddressError(null)
+    setPlace({ ...DEFAULT_KEY_PLACE })
+  }
+
+  /** Reads the stored snapshot for the review; a connection already live reads it to count what was confirmed. True when it was read. */
+  async function loadTools(c: ConnectionDetail): Promise<boolean> {
+    const mine = seq.current
+    setBusy('tools'); setNotice(n => (n !== null && n.at === 'page' ? n : null))
+    try {
+      const t = await agent.connections.tools(c.id)
+      if (!alive.current || mine !== seq.current) return false
+      const m = startMarks(t.tools)
+      setSnap(t); setStart(m); setMarks(m)
+      if (c.state === 'live') {
+        const confirmed = t.tools.filter(x => x.hidden === null)
+        setDone({ reads: confirmed.filter(x => x.mode === 'read').length, writes: confirmed.filter(x => x.mode === 'write').length, atMs: null })
+      }
+      return true
+    } catch (e) {
+      if (alive.current && mine === seq.current) say(c.state === 'live' ? 'connected' : 'review', e, 'tools')
+      return false
+    } finally { if (alive.current && mine === seq.current) setBusy(null) }
+  }
+
+  /** The connection is prepared (or read): the page follows its state from here, and its link is the slug's. */
+  function enter(c: ConnectionDetail): void {
+    connRef.current = c
+    setConn(c); setNotice(null)
+    go('connect', { connectKey: c.slug })
+    const at = stepOfState(c.state)
+    if (at === 'review' || at === 'connected') void loadTools(c)
+    else setBusy(null)
+  }
+
+  async function load(slug: string): Promise<void> {
+    // Nothing of an earlier connection stays on screen while this one opens, and its late answers are ignored.
+    const mine = ++seq.current
+    connRef.current = null
+    setConn(null); setSnap(null); setStart({}); setMarks({}); setDone(null); setNeedsApp(false); setBusy('load'); setNotice(null)
+    try {
+      const c = await agent.connections.read(idOfSlug(slug))
+      if (!alive.current || mine !== seq.current) return
+      connRef.current = c
+      setConn(c); setName(c.name); setAbout(c.about)
+      const at = stepOfState(c.state)
+      if (at === 'review' || at === 'connected') await loadTools(c)
+    } catch (e) { if (alive.current && mine === seq.current) say('page', e, 'load') }
+    finally { if (alive.current && mine === seq.current) setBusy(b => (b === 'load' ? null : b)) }
+  }
+
+  useEffect(() => {
+    if (!manage) return
+    // Back at the bare page: start again whatever was in flight (a connection still being read must not fill it in when it answers).
+    if (connectKey === '') { resetFlow(); return }
+    if (connRef.current?.id === idOfSlug(connectKey)) return
+    void load(connectKey)
+  }, [connectKey, manage])
+
+  async function check(): Promise<void> {
+    const a = parseAddress(address)
+    if (!a.ok) { setAddressError(a.text); return }
+    setAddressError(null); setNotice(null); setBusy('detect')
+    try {
+      const d = await agent.connections.detect(a.url)
+      if (!alive.current) return
+      const kind = foundOf(d.outcome)
+      if (kind === 'refused') { setNotice({ at: 'address', n: noticeOfReason(d.reason, 'detect') }); return }
+      const found = { url: a.url, detect: d }
+      const nm = nameOfHost(hostOf(a.url)) || 'Tool'
+      setChecked(found); setName(nm); setAbout(''); setNeedsApp(kind === 'app')
+      // An address that needs no sign-in goes straight to the review; if its name can't be saved, the step opens to fix it.
+      if (kind === 'open' && detailsOk(nm, '')) { const c = await prepare(found, nm, '', false, 'open'); if (c !== null) enter(c) }
+    } catch (e) { if (alive.current) say('address', e, 'detect') }
+    finally { if (alive.current) setBusy(b => (b === 'detect' ? null : b)) }
+  }
+
+  /** Prepares the connection from what was found: the binding is the destinations detect read, the settings a known server's. Null when refused (told). */
+  async function prepare(found: { url: string; detect: DetectAnswer }, nm: string, ab: string, admin: boolean, kind: Found): Promise<ConnectionDetail | null> {
+    const settings = settingsFor(found.detect.destinations.mcp)
+    const slug = slugOfName(nm)
+    const binding: PrepareConnectionInput['binding'] = kind === 'connector'
+      ? { transport: 'connector', connector: slug, settings }
+      : { transport: 'https', path: kind === 'open' ? 'none' : kind === 'key' ? 'key' : 'signin', destinations: found.detect.destinations, ...(kind === 'key' ? { key: { header: place.header.trim(), prefix: place.prefix } } : {}), settings }
+    setBusy('prepare')
+    try {
+      const c = await agent.connections.prepare({ slug, name: nm.trim(), about: ab.trim(), adminMaySignIn: admin, binding })
+      return alive.current ? c : null
+    } catch (e) {
+      if (alive.current) { say('signin', e, kind === 'connector' ? 'connector' : 'prepare'); setBusy(null) }
+      return null
+    }
+  }
+
+  /**
+   * Where the browser goes to sign in. It goes only to the host the step named (the connection's own authorize address, N40) and only
+   * over https; the connection's id is left in the session just before it leaves, so the return finds its page, and never otherwise.
+   */
+  async function beginSignIn(c: ConnectionDetail): Promise<boolean> {
+    setBusy('signin')
+    try {
+      const s = await agent.connections.startSignIn(c.id)
+      const named = c.destinations !== null ? signInHost(c.destinations) : null
+      let ok = false
+      try { const u = new URL(s.authorizeUrl); ok = u.protocol === 'https:' && named !== null && u.host === s.host && s.host === named } catch { /* not an address */ }
+      if (!ok) { if (alive.current) setNotice({ at: 'signin', n: FAILED_PLAIN }); return false }
+      rememberPending(c.id)
+      leaveFor(s.authorizeUrl)
+      return true // on its way: stay still
+    } catch (e) {
+      forgetPending()
+      if (alive.current) { if (needsClient(e)) setNeedsApp(true); say('signin', e, 'signin') }
+      return false
+    }
+  }
+
+  async function signIn(admin: boolean): Promise<void> {
+    if (conn !== null) { if (!(await beginSignIn(conn))) setBusy(null); return }
+    if (checked === null) return
+    const c = await prepare(checked, name, about, admin, foundOf(checked.detect.outcome))
+    if (c === null) return
+    if (admin) { enter(c); return }
+    connRef.current = c
+    setConn(c); go('connect', { connectKey: c.slug })
+    if (!(await beginSignIn(c))) setBusy(null)
+  }
+
+  async function saveApp(clientId: string, clientSecret: string | null): Promise<void> {
+    let c = conn
+    if (c === null) {
+      if (checked === null) return
+      c = await prepare(checked, name, about, false, 'app')
+      if (c === null) return
+      connRef.current = c
+      setConn(c); go('connect', { connectKey: c.slug })
+    }
+    setBusy('credential')
+    try {
+      await agent.connections.giveCredential(c.id, { kind: 'client', clientId, clientSecret })
+      if (alive.current) setNeedsApp(false)
+    } catch (e) { if (alive.current) { say('signin', e, 'credential'); setBusy(null) } return }
+    if (!(await beginSignIn(c))) setBusy(null)
+  }
+
+  async function saveKey(key: string): Promise<void> {
+    let c = conn
+    if (c === null) {
+      if (checked === null) return
+      c = await prepare(checked, name, about, false, 'key')
+      if (c === null) return
+      connRef.current = c
+      setConn(c); go('connect', { connectKey: c.slug })
+    }
+    setBusy('credential')
+    try {
+      await agent.connections.giveCredential(c.id, { kind: 'key', key })
+      const now = await agent.connections.read(c.id)
+      if (alive.current) enter(now)
+    } catch (e) { if (alive.current) say('signin', e, 'credential') }
+    finally { if (alive.current) setBusy(b => (b === 'credential' ? null : b)) }
+  }
+
+  async function askAdmin(): Promise<void> {
+    if (checked === null) return
+    const c = await prepare(checked, name, about, true, foundOf(checked.detect.outcome))
+    if (c !== null) enter(c)
+  }
+
+  /** A tool with no MCP server: the built connector choice. Its real run is M4-J's; a refusal ("not ready yet") is told in the step. */
+  async function startConnector(): Promise<void> {
+    if (checked === null) return
+    const c = await prepare(checked, name, about, false, 'connector')
+    if (c !== null) enter(c)
+  }
+
+  async function continueOpen(): Promise<void> {
+    if (checked === null) return
+    const c = await prepare(checked, name, about, false, 'open')
+    if (c !== null) enter(c)
+  }
+
+  async function confirm(): Promise<void> {
+    if (conn === null || snap === null) return
+    const counts = tally(snap.tools, marks)
+    setBusy('confirm'); setNotice(null)
+    try {
+      await agent.connections.confirmTools(conn.id, { generation: snap.generation, ifRev: snap.rev, tools: confirmTools(snap.tools, marks) })
+      const now = await agent.connections.read(conn.id)
+      if (!alive.current) return
+      connRef.current = now
+      setConn(now)
+      if (now.state === 'live') setDone({ ...counts, atMs: Date.now() })
+      else setNotice({ at: 'review', n: { title: "We couldn't connect it", text: "The tools were saved, but the connection isn't live yet. Read them again in a moment.", advice: null, reason: null } })
+    } catch (e) {
+      if (!alive.current) return
+      // A changed list or revision: the page reads the tools again, so the next Confirm is on what is there now.
+      // If it can't be read again, the read's own failure is what shows (with its retry), not a claim that it was.
+      if (e instanceof AgentError && e.code === 'conflict') {
+        // The list on screen is stale: drop it, so a read that fails leaves the retry button, not a list the next Confirm would conflict on again.
+        setSnap(null)
+        if (!(await loadTools(conn))) return
+      }
+      say('review', e, 'confirm')
+    } finally { if (alive.current) setBusy(b => (b === 'confirm' ? null : b)) }
+  }
+
+  if (me === null) return null
+  const back = <Button variant="quiet" onClick={() => go('apps')} className="gap-1"><Icon name="arrow_back" size={17} />Tools</Button>
+  if (!manage) {
+    return (
+      <Page className="pt-4.5">
+        {back}
+        <PageHeader className="mt-4" title="Connect a tool" />
+        <EmptyState className="mt-6" variant="inline">Your Inhouse team connects tools.</EmptyState>
+      </Page>
+    )
+  }
+  // A link to a connection the page can't open (removed, or not the team's): the link stays, and the page says why.
+  if (connectKey !== '' && conn === null) {
+    return (
+      <Page className="pt-4.5">
+        {back}
+        <PageHeader className="mt-4" title="Connect a tool" />
+        {notice?.at === 'page'
+          ? <><NoticeCard notice={notice.n} host={null} /><Button className="mt-4" size="lg" onClick={() => go('connect', { connectKey: '' })}>Connect a tool</Button></>
+          : <EmptyState className="mt-6" variant="inline">Opening the connection.</EmptyState>}
+      </Page>
+    )
+  }
+
+  // ---- what the ladder shows ----
+  const kind: Found | null = conn !== null
+    ? (conn.transport === 'connector' ? 'connector' : conn.path === 'key' ? 'key' : conn.path === 'none' ? 'open' : needsApp ? 'app' : 'signin')
+    : checked !== null ? foundOf(checked.detect.outcome) : null
+  const step: StepId = conn !== null ? stepOfState(conn.state) : checked !== null ? 'signin' : 'address'
+  const at = STEP_IDS.indexOf(step)
+  const stateOf = (id: StepId): StepState => (STEP_IDS.indexOf(id) < at ? 'done' : id === step ? 'now' : 'todo')
+  const shownName = conn?.name ?? (checked !== null ? name : null)
+  const mcp = conn?.destinations?.mcp ?? checked?.detect.destinations.mcp ?? null
+  const mcpHost = mcp !== null ? hostOf(mcp) : null
+  const destinations = conn?.destinations ?? checked?.detect.destinations ?? null
+  const loginHost = destinations !== null ? signInHost(destinations) : null
+  const asked = parseAddress(address)
+  // Before the connection exists its name and about line must be savable: the first action saves them.
+  const held = working || (conn === null && checked !== null && !detailsOk(name, about))
+  const here = (id: StepId) => (notice !== null && notice.at === id ? <NoticeCard notice={notice.n} host={mcpHost ?? (asked.ok ? hostOf(asked.url) : null)} /> : null)
+  const adminState = conn === null ? 'offer' as const : 'none' as const
+  const waiting = conn !== null && stepOfState(conn.state) === 'signin'
+  const stepTwo = kind === 'key' ? 'Add the key' : kind === 'connector' ? 'Built connector' : 'Sign in'
+  const stepTwoDone = kind === 'key' ? `Key saved. It's sent only to ${mcpHost ?? 'the tool'}.` : kind === 'open' ? 'No sign-in needed.' : loginHost !== null ? `Signed in at ${loginHost}.` : 'Signed in.'
+
+  return (
+    <Page className="pt-4.5">
+      {back}
+      <PageHeader className="mt-4" title={shownName !== null && shownName !== '' ? `Connect ${shownName}` : 'Connect a tool'} />
+      <Ladder>
+        <Step id="address" n={1} state={stateOf('address')} title="Address"
+          summary={<span className="font-mono text-sm">{shortAddress(mcp ?? address)}</span>}
+          aside={conn === null && checked !== null ? <Button variant="ghost" size="sm" disabled={working} onClick={() => { setChecked(null); setNotice(null) }}>Change</Button> : undefined}>
+          <AddressStep value={address} onChange={v => { setAddress(v); setAddressError(null) }} onCheck={() => { void check() }} checking={busy === 'detect'}
+            host={asked.ok ? hostOf(asked.url) : null} error={addressError} />
+          {here('address')}
+        </Step>
+
+        <Step id="signin" n={2} state={stateOf('signin')} title={stepTwo} summary={stepTwoDone}>
+          {kind === 'open' && checked !== null && conn === null && !working && (
+            <OpenBody name={name} host={mcpHost ?? ''} busy={held} onContinue={() => { void continueOpen() }} />
+          )}
+          {kind === 'signin' && <SignInBody name={shownName ?? name} host={loginHost} busy={held} admin={adminState} onSignIn={a => { void signIn(a) }} />}
+          {kind === 'app' && <AppBody name={shownName ?? name} host={loginHost} busy={held} onSave={(id, secret) => { void saveApp(id, secret) }} />}
+          {kind === 'key' && mcpHost !== null && (
+            <KeyBody name={shownName ?? name} host={mcpHost} busy={held} admin={adminState}
+              place={conn === null ? place : undefined} onPlace={conn === null ? setPlace : undefined} onSave={k => { void saveKey(k) }} onAdmin={() => { void askAdmin() }} />
+          )}
+          {kind === 'connector' && conn === null && <ConnectorBody name={name} busy={held} onStart={() => { void startConnector() }} onNotNow={() => { setChecked(null); setNotice(null) }} />}
+          {kind === 'connector' && conn !== null && <ConnectorQueued name={conn.name} />}
+          {conn !== null && waiting && conn.adminMaySignIn && <WaitingForAdmin what={kind === 'key' ? 'add the key' : 'sign in'} />}
+          {checked !== null && conn === null && !(kind === 'open' && working) && (
+            <Details name={name} about={about} onChange={(n, a) => { setName(n); setAbout(a) }} />
+          )}
+          {here('signin')}
+        </Step>
+
+        <Step id="review" n={3} state={stateOf('review')} title="Review the tools" summary={done !== null ? `${done.reads} ${done.reads === 1 ? 'read' : 'reads'}, ${done.writes} ${done.writes === 1 ? 'write' : 'writes'} confirmed.` : undefined}>
+          {snap !== null && snap.tools.length > 0
+            ? <ReviewStep name={shownName ?? name} tools={snap.tools} start={start} marks={marks} onMark={(n, on) => setMarks(m => ({ ...m, [n]: on }))}
+                takenAtMs={snap.list?.fetchedAt.ms ?? null} busy={working} onConfirm={() => { void confirm() }} />
+            : busy === 'tools' || (snap === null && notice === null) ? <p role="status" className="mt-1 text-sm text-muted-foreground">Reading its tools.</p>
+            : snap !== null ? <p className="mt-1 text-sm text-pretty text-muted-foreground">{shownName ?? 'The tool'} offers no tools we can list.</p> : null}
+          {notice?.at === 'review' && snap === null && conn !== null && <Button className="mt-3" variant="outline" size="lg" disabled={working} onClick={() => { void loadTools(conn) }}>Read the tools again</Button>}
+          {here('review')}
+        </Step>
+
+        <Step id="connected" n={4} state={stateOf('connected')} title="Connected">
+          {done === null && notice?.at === 'connected' && conn !== null && (
+            <>
+              {here('connected')}
+              <div className="mt-3.5 flex flex-wrap gap-2.5">
+                <Button variant="outline" size="lg" disabled={working} onClick={() => { void loadTools(conn) }}>Read the tools again</Button>
+                <Button variant="ghost" size="lg" onClick={() => go('apps')}>Back to Tools</Button>
+              </div>
+            </>
+          )}
+          {done !== null && shownName !== null
+            ? <ConnectedStep name={shownName} reads={done.reads} writes={done.writes} atMs={done.atMs} by={me.name || null} onBack={() => go('apps')} onAnother={() => { resetFlow(); setAddress(''); go('connect', { connectKey: '' }) }} />
+            : notice?.at === 'connected' ? null : <p role="status" className="mt-1 text-sm text-muted-foreground">Reading what was confirmed.</p>}
+        </Step>
+      </Ladder>
+    </Page>
+  )
+}

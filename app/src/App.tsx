@@ -18,6 +18,7 @@ import type { StartScreen } from './shell/start-screen'
 import { createHashSync } from './shell/route-sync'
 import { hashBar, leaveSignInReturn } from './shell/hash-bar'
 import { parseConnectReturn } from './screens/tools/connect-return'
+import { takePending } from './screens/tools/connect/pending'
 import { toolName, toolRoute } from './shell/tool-route'
 import { CRASH_KEY, RouteBoundary } from './ErrorBoundary'
 import { reportError } from './report-error'
@@ -52,6 +53,8 @@ const Routines = lazyRoute(() => import('./screens/Routines'), m => m.Routines)
 const Activity = lazyRoute(() => import('./screens/Activity'), m => m.Activity)
 const Tools = lazyRoute(() => import('./screens/Tools'), m => m.Tools)
 const ToolPage = lazyRoute(() => import('./screens/Tools'), m => m.ToolPage)
+// Stage 1 M4-U1: connecting a tool by address (the Inhouse team's page). Loads on first use; Today's first load never carries it.
+const ConnectTool = lazyRoute(() => import('./screens/tools/connect'), m => m.ConnectTool)
 const Skills = lazyRoute(() => import('./screens/Skills'), m => m.Skills)
 const SkillPage = lazyRoute(() => import('./screens/Skills'), m => m.SkillPage)
 // Once the shell has painted and the browser is idle, these five load in the background, so a first visit finds its chunk
@@ -108,7 +111,7 @@ const closePalette = () => useUi.getState().patch({ palette: false })
 
 const SCREENS: Record<Page, React.ComponentType> = {
   today: Today, library: Library, chats: Chats, approvals: Approvals, routines: Routines, activity: Activity,
-  apps: Tools, app: ToolPage, skills: Skills, skill: SkillPage, usage: Usage, settings: Settings,
+  apps: Tools, app: ToolPage, connect: ConnectTool, skills: Skills, skill: SkillPage, usage: Usage, settings: Settings,
 }
 
 // A tab left open across a deploy (or a rollback) asks for a chunk the new build no longer has. Vite fires
@@ -170,14 +173,14 @@ function RouteFocus({ slug }: { slug: string }) {
 
 // ---------- hash routes: #/today, #/tools/shopify, #/skills/morning-check, #/settings/team-memory, #/chats/all, #/chats/<id> ----------
 // On a phone, #/settings alone is the settings menu, so Back from a settings page returns to it.
-const PAGE_SLUG: Record<Page, string> = { today: 'today', library: 'library', chats: 'chats', approvals: 'approvals', routines: 'routines', activity: 'activity', apps: 'tools', app: 'tools', skills: 'skills', skill: 'skills', usage: 'usage', settings: 'settings' }
-const toHash = (page: Page, appKey: string, setTab: string, chat: string, menu = false, skill = '') =>
-  '#/' + PAGE_SLUG[page] + (page === 'app' ? '/' + appKey : page === 'skill' ? '/' + skill : page === 'settings' ? (menu ? '' : '/' + setTab) : page === 'chats' ? '/' + encodeURIComponent(chat) : '')
+const PAGE_SLUG: Record<Page, string> = { today: 'today', library: 'library', chats: 'chats', approvals: 'approvals', routines: 'routines', activity: 'activity', apps: 'tools', app: 'tools', connect: 'tools', skills: 'skills', skill: 'skills', usage: 'usage', settings: 'settings' }
+const toHash = (page: Page, appKey: string, setTab: string, chat: string, menu = false, skill = '', connect = '') =>
+  '#/' + PAGE_SLUG[page] + (page === 'app' ? '/' + appKey : page === 'connect' ? '/connect' + (connect ? '/' + connect : '') : page === 'skill' ? '/' + skill : page === 'settings' ? (menu ? '' : '/' + setTab) : page === 'chats' ? '/' + encodeURIComponent(chat) : '')
 /** The pages a `#/settings/<id>` link may name: the product has no "Who approves what" or "Run limits", so a link to one lands on General. */
 const SETTINGS_TABS = settingsTabs(demo === null)
 /** The list each page shows that the agent's work fills (read again when the page opens). */
 const PAGE_LIST: Partial<Record<Page, RefreshList>> = { today: 'problems', approvals: 'problems', library: 'library', activity: 'activity', skills: 'skills', skill: 'skills' }
-const PAGE_LABEL: Record<Page, string> = { today: 'Today', library: 'Library', chats: 'Chats', approvals: 'Approvals', routines: 'Routines', activity: 'Activity', apps: 'Tools', app: 'Tools', skills: 'Skills', skill: 'Skills', usage: 'Usage', settings: 'Settings' }
+const PAGE_LABEL: Record<Page, string> = { today: 'Today', library: 'Library', chats: 'Chats', approvals: 'Approvals', routines: 'Routines', activity: 'Activity', apps: 'Tools', app: 'Tools', connect: 'Tools', skills: 'Skills', skill: 'Skills', usage: 'Usage', settings: 'Settings' }
 /** A link that names a page, tool or tab that doesn't exist lands where it did before, and says so. */
 const notFound = (where: string) => useUi.getState().showToast(`That page doesn't exist. You're on ${where}.`, { icon: 'info', key: 'route-notice' })
 const SETTINGS_DEFAULT = 'you-general'
@@ -186,7 +189,7 @@ const settingsLabel = (tab: string) => SETTINGS_PAGES.find(p => p.id === tab)?.l
 /** The hash names something (as opposed to an empty hash). */
 const hasSlug = (hash: string) => hash.startsWith('#/') && !!hash.slice(2).split('/')[0]
 /** `chat` is `all` (See all), `new` (a chat with nothing asked yet) or a chat id. */
-type Route = Partial<{ page: Page; appKey: string; skillKey: string; setTab: string; chat: string; setMenu: boolean }>
+type Route = Partial<{ page: Page; appKey: string; connectKey: string; skillKey: string; setTab: string; chat: string; setMenu: boolean }>
 /** A chat id as written in the hash: percent-encoded, like Copy link's URL. A malformed escape is read as typed, and names no chat. */
 function chatIdFrom(raw: string | undefined): string | undefined {
   if (!raw) return raw
@@ -200,9 +203,11 @@ function chatIdFrom(raw: string | undefined): string | undefined {
 function fromHash(hash: string): Route | null {
   // Routes are "#/page". A plain anchor ("#main", the skip link's, opened in a new tab) names no page.
   if (!hash.startsWith('#/')) return null
-  const [slug, rawSub] = hash.replace(/^#\/?/, '').split('/')
+  const [slug, rawSub, rawThird] = hash.replace(/^#\/?/, '').split('/')
   if (!slug) return null
   const sub = slug === 'chats' ? chatIdFrom(rawSub) : rawSub
+  // `#/tools/connect` is the connect page (Stage 1 M4-U1), `#/tools/connect/<slug>` a connection already prepared.
+  if (slug === 'tools' && sub === 'connect') return { page: 'connect', connectKey: rawThird ?? '' }
   if (slug === 'tools') return sub ? { page: 'app', appKey: sub } : { page: 'apps' }
   if (slug === 'skills') return sub ? { page: 'skill', skillKey: sub } : { page: 'skills' }
   if (slug === 'settings') return sub ? { page: 'settings', setTab: sub, setMenu: false } : { page: 'settings', setMenu: true }
@@ -230,12 +235,18 @@ function applyRoute(r: Route, first: boolean) {
 // Apply a deep link before the first render.
 // The sign-in at a tool sends the browser back to /tools/<tool>?connected=1 (or ?connect_error=<code>): open that tool, say what
 // happened from a closed list of lines, and drop the query from the address.
+/** What the sign-in's return names for a connection by address: the callback's `connectorOf` of `mcp:<slug>`. */
+const MCP_RETURN = 'mcp'
 const connectReturn = parseConnectReturn(location.pathname, location.search)
 // The return's own route wins over any hash in the same address: one consistent place, and the hash is rewritten to it.
-const initialRoute: Route | null = connectReturn ? (connectReturn.key ? { page: 'app', appKey: connectReturn.key } : { page: 'apps' }) : fromHash(location.hash)
+// A tool connected by address (Stage 1 M4-U1) comes back to `/tools/mcp`: the callback names a connector by what comes before the
+// colon of its account id, so the slug is the one the connect page left in the session before it went to sign in.
+const returnedTo = connectReturn?.key === MCP_RETURN ? takePending() : null
+const returnRoute: Route | null = !connectReturn ? null : connectReturn.key === MCP_RETURN ? (returnedTo ? { page: 'connect', connectKey: returnedTo } : { page: 'apps' }) : connectReturn.key ? { page: 'app', appKey: connectReturn.key } : { page: 'apps' }
+const initialRoute: Route | null = connectReturn ? returnRoute : fromHash(location.hash)
 if (initialRoute) applyRoute(initialRoute, true)
 if (connectReturn) {
-  leaveSignInReturn(connectReturn.key ? `#/tools/${connectReturn.key}` : '#/tools')
+  leaveSignInReturn(!returnRoute ? '#/tools' : returnRoute.page === 'connect' ? `#/tools/connect/${returnRoute.connectKey}` : returnRoute.page === 'app' ? `#/tools/${returnRoute.appKey}` : '#/tools')
   hashBar.adopt()
   useUi.getState().showToast(connectReturn.text, connectReturn.ok ? { key: 'connect-return' } : { icon: 'error', key: 'connect-return' })
 }
@@ -243,12 +254,13 @@ if (connectReturn) {
 const bootUnknownPage = !initialRoute && hasSlug(location.hash)
 
 const hashSync = createHashSync(hashBar, {
-  toHash: p => toHash(p.page as Page, p.appKey, p.setTab, p.chatKey, p.menu, p.skillKey), fromHash, takeReplaceEntry, fromMenuState: FROM_SETTINGS_MENU,
+  toHash: p => toHash(p.page as Page, p.appKey, p.setTab, p.chatKey, p.menu, p.skillKey, p.connectKey), fromHash, takeReplaceEntry, fromMenuState: FROM_SETTINGS_MENU,
 })
 
 function useHashRoute() {
   const page = useUi(s => s.page)
   const appKey = useUi(s => s.appKey)
+  const connectKey = useUi(s => s.connectKey)
   const skillKey = useUi(s => s.skillKey)
   const setTab = useUi(s => s.setTab)
   const chatId = useUi(s => s.chatId)
@@ -287,7 +299,7 @@ function useHashRoute() {
       hashBar.adopt()
       if (r) { applyRoute(r, false); return }
       const named = hasSlug(location.hash)
-      hashBar.replace(toHash(ui.page, ui.appKey, ui.setTab, ui.chatList ? 'all' : openChatKey(ui, agent.read()) ?? 'new', ui.phone && ui.setMenu, ui.skillKey))
+      hashBar.replace(toHash(ui.page, ui.appKey, ui.setTab, ui.chatList ? 'all' : openChatKey(ui, agent.read()) ?? 'new', ui.phone && ui.setMenu, ui.skillKey, ui.connectKey))
       if (named) notFound(ui.page === 'app' ? toolName(agent.read().tools, ui.appKey) ?? 'Tools' : ui.page === 'settings' ? settingsLabel(ui.setTab) : PAGE_LABEL[ui.page])
     }
     window.addEventListener('hashchange', apply)
@@ -336,8 +348,8 @@ function useHashRoute() {
     }
     if (chatUnknown) return // replaced above
     // The hash follows the app unless someone else just set one (see shell/route-sync.ts).
-    hashSync.sync({ page, appKey, skillKey, setTab, chatKey, menu, phone, chatIsNew, defaultChat: defaultChatId(data) })
-  }, [page, appKey, skillKey, skillKnown, skillsStatus, data.status, setTab, data.tools, data.resources.tools.status, chatKey, chatUnknown, chatIsNew, menu, phone])
+    hashSync.sync({ page, appKey, connectKey, skillKey, setTab, chatKey, menu, phone, chatIsNew, defaultChat: defaultChatId(data) })
+  }, [page, appKey, connectKey, skillKey, skillKnown, skillsStatus, data.status, setTab, data.tools, data.resources.tools.status, chatKey, chatUnknown, chatIsNew, menu, phone])
 }
 
 function Shell() {
@@ -366,6 +378,7 @@ function Shell() {
     void agent.refresh('notifications')
   }, [page])
   const appKey = useUi(s => s.appKey)
+  const connectKey = useUi(s => s.connectKey)
   const shellData = useAgentData()
   const route = toolRoute(shellData.tools, appKey, shellData.resources.tools.status)
   const toolKnown = route === 'known'
@@ -436,14 +449,14 @@ function Shell() {
   // The tab's title names the page ("Usage · Inhouse"), a tool or a settings page by its own name.
   // Settings pages read "<Page> · Settings · Inhouse". A layout effect runs before RouteFocus's effect, so the title is
   // already the new page's when its h1 takes focus.
-  const label = page === 'app' ? toolName(tools, appKey) ?? 'Tools' : page === 'skill' ? skill?.n ?? 'Skills' : page === 'settings' ? (phone && setMenu ? 'Settings' : `${settingsLabel(SETTINGS_TABS.includes(setTab) ? setTab : SETTINGS_DEFAULT)} · Settings`) : PAGE_LABEL[page]
+  const label = page === 'app' ? toolName(tools, appKey) ?? 'Tools' : page === 'connect' ? 'Connect a tool' : page === 'skill' ? skill?.n ?? 'Skills' : page === 'settings' ? (phone && setMenu ? 'Settings' : `${settingsLabel(SETTINGS_TABS.includes(setTab) ? setTab : SETTINGS_DEFAULT)} · Settings`) : PAGE_LABEL[page]
   useLayoutEffect(() => { document.title = `${label} · Inhouse` }, [label])
-  const focusKey = PAGE_SLUG[page] + (page === 'app' ? (toolKnown ? `/${appKey}` : '') : page === 'skill' ? (skill ? `/${skillKey}` : '') : page === 'settings' && phone && setMenu ? '/menu' : '')
+  const focusKey = PAGE_SLUG[page] + (page === 'app' ? (toolKnown ? `/${appKey}` : '') : page === 'connect' ? '/connect' : page === 'skill' ? (skill ? `/${skillKey}` : '') : page === 'settings' && phone && setMenu ? '/menu' : '')
 
   // An unknown tool key shows the Tools list until `useHashRoute` has moved the route there.
   // While the tools are still being read, the tool page itself says so (it knows nothing of the key yet).
   const Screen = page === 'app' && route === 'unknown' ? Tools : page === 'skill' && !skill ? Skills : SCREENS[page]
-  const subKey = page === 'app' ? appKey : page === 'skill' ? skillKey : page === 'settings' ? setTab : page === 'chats' ? (chatList ? 'all' : fresh ? 'new' : chatId ?? '') : ''
+  const subKey = page === 'app' ? appKey : page === 'connect' ? connectKey : page === 'skill' ? skillKey : page === 'settings' ? setTab : page === 'chats' ? (chatList ? 'all' : fresh ? 'new' : chatId ?? '') : ''
   // Full-shell Turrell Skyspace behind both the sidebar and main: hero on Today and blank New chat, softly quieted in an active chat, off on other pages.
   const skyspace = page === 'today' || (page === 'chats' && !chatList && chatBlank) ? 'hero' : page === 'chats' && !chatList ? 'subtle' : null
   const skyspaceOffset = phone ? 'none' : sideCollapsed ? 'rail' : 'full'
