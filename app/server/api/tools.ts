@@ -11,8 +11,11 @@
 // by address that the hub's answer names, in `details` under its account id (`mcp:<slug>`), with the hub's state, path,
 // trust, pause and how many of its confirmed tools changed (`connection`). It isn't put in `connected`: the hub gives a
 // connection no connect date, and a connected tool needs one. A sync that fails never takes the page down: it's logged,
-// the page lists the built-in tools alone and says so (`connectionsUnreadable`), and the copy's rows are never shown instead. Pause and disconnect (routes D and E) take only the
-// catalog's accounts for now.
+// the page lists the built-in tools alone and says so (`connectionsUnreadable`), and the copy's rows are never shown instead.
+//
+// Stage 1 M4-T (section 6): routes D and E also take a connection's id (`mcp:<slug>`), still Inhouse team only. Its
+// "before" state is the hub's own record (`getConnection`); pause is a policy change there (any call in flight stops),
+// and disconnect drops the credential it holds (a connection with none, or none yet, has nothing to disconnect: 409).
 import { ToolPausedInputSchema } from '../../shared/contract/tools.ts'
 import type { ToolChannel, ToolDetail, ToolsData } from '../../shared/contract/tools.ts'
 import type { StageIndex } from '../../shared/contract/common.ts'
@@ -21,7 +24,8 @@ import { readBody, writer } from '../db/handler-kit.ts'
 import type { At } from '../db/members.ts'
 import { apiError, apiJson } from '../http.ts'
 import type { Handler, HandlerContext } from '../routes.ts'
-import type { AccountSummary, ConnectGateway, ConnectionPath, ConnectionState, HubError } from '../../hub/index/contract.ts'
+import type { AccountSummary, ConnectGateway, ConnectionPath, ConnectionState, ConnectionView, HubError } from '../../hub/index/contract.ts'
+import { ConnectionIdSchema } from '../../shared/contract/connections.ts'
 import type { ConnectorAccount } from '../db/connector-accounts.ts'
 import type { ToolConnectionStore } from '../db/tool-connections.ts'
 import { safeError } from '../safe-error.ts'
@@ -29,8 +33,11 @@ import { TOOL_CATALOG, catalogByAccount } from './tools-catalog.ts'
 import { withTestShopConnectInWorker } from '@test-shop'
 import type { CatalogEntry } from './tools-catalog.ts'
 
-/** The ConnectGateway methods these routes call (W1's contract, app/hub/index/contract.ts). */
-export type ToolsGateway = Pick<ConnectGateway, 'listAccounts' | 'setPaused' | 'disconnect'>
+/**
+ * The ConnectGateway methods these routes call (W1's contract, app/hub/index/contract.ts). `getConnection` (Stage 1
+ * M4-T): routes D and E read a connection's "before" state with it; absent, they refuse a connection's id (404).
+ */
+export type ToolsGateway = Pick<ConnectGateway, 'listAccounts' | 'setPaused' | 'disconnect'> & Partial<Pick<ConnectGateway, 'getConnection'>>
 
 /**
  * Route 70's ports over the env's `HUB_CONNECT` (#337 rounds 3 and 4): `gateway` is the binding as it is, and `listView`
@@ -280,6 +287,7 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
    */
   const setToolPaused: Handler = async c => {
     if (c.principal.kind !== 'inhouse') return apiError('forbidden')
+    if (isConnectionId(c.params.accountId)) return setConnectionPaused(c, c.params.accountId)
     const entry = entryOf(c.params.accountId)
     if (!entry) return apiError('not_found')
     const body = await readBody(c.request, ToolPausedInputSchema)
@@ -306,6 +314,7 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
    */
   const disconnectTool: Handler = async c => {
     if (c.principal.kind !== 'inhouse') return apiError('forbidden')
+    if (isConnectionId(c.params.accountId)) return disconnectConnection(c, c.params.accountId)
     const entry = entryOf(c.params.accountId)
     if (!entry) return apiError('not_found')
     const body = await readBody(c.request, NoBody)
@@ -334,5 +343,54 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
     return apiJson({ revoked })
   }
 
+  /** The hub's record of a connection now, by the Inhouse team's actor: the view, or the answer that refuses the route. */
+  const connectionNow = async (c: HandlerContext, deps: ToolsDeps, accountId: string, job: string): Promise<{ view: ConnectionView } | { refused: Response }> => {
+    if (!deps.gateway.getConnection || c.principal.kind !== 'inhouse') return { refused: apiError('not_found') }
+    const r = await deps.gateway.getConnection(scopeOf(c, job), { actor: { kind: 'inhouse', memberId: c.principal.memberId }, accountId })
+    if (!r.ok) return { refused: r.error.code === 'unknown_tool' ? apiError('not_found') : hubFailure(r.error) }
+    return { view: r.value }
+  }
+
+  /** Route D on a connection (Stage 1 M4-T): the hub's record is the "before" state; a change writes one line, as for a tool. */
+  const setConnectionPaused = async (c: HandlerContext, accountId: string): Promise<Response> => {
+    const body = await readBody(c.request, ToolPausedInputSchema)
+    if ('error' in body) return body.error
+    const deps = resolve(c)
+    const was = await connectionNow(c, deps, accountId, 'tools.pause')
+    if ('refused' in was) return was.refused
+    const r = await deps.gateway.setPaused(scopeOf(c, 'tools.pause'), accountId, body.ok.paused)
+    if (!r.ok) return r.error.code === 'unknown_tool' ? apiError('not_found') : hubFailure(r.error)
+    if (was.view.paused !== r.value.paused) {
+      await deps.accounts.recordPause(writer(c), accountId, { action: 'tools.pause', accountId, paused: r.value.paused })
+    }
+    return apiJson({ paused: r.value.paused })
+  }
+
+  /**
+   * Route E on a connection (Stage 1 M4-T): only one that holds a credential (a sign-in or a key in use). An open
+   * connection has none (`not_disconnectable`); one still waiting for its first has none yet (`not_connected`).
+   */
+  const disconnectConnection = async (c: HandlerContext, accountId: string): Promise<Response> => {
+    const body = await readBody(c.request, NoBody)
+    if ('error' in body) return body.error
+    const deps = resolve(c)
+    const was = await connectionNow(c, deps, accountId, 'tools.disconnect')
+    if ('refused' in was) return was.refused
+    if (was.view.path === 'none') return apiError('conflict', { reason: 'not_disconnectable' })
+    if (was.view.state === 'waiting_signin' || was.view.state === 'waiting_key') return apiError('conflict', { reason: 'not_connected' })
+    const r = await deps.gateway.disconnect(scopeOf(c, 'tools.disconnect'), accountId)
+    if (!r.ok) return r.error.code === 'unknown_tool' ? apiError('not_found') : hubFailure(r.error)
+    // KNOWN GAP: if this row write fails (5xx), the hub has already dropped the credential (the connection is waiting
+    // again), so a retry answers 409 `not_connected` and this row and line are never written. Unlike a catalog tool's,
+    // nothing here reads the row; the hub's record stays the truth.
+    await deps.accounts.recordDisconnect(writer(c), accountId, CONNECTION_CONNECTOR, { action: 'tools.disconnect', accountId, revoked: r.value.revoked })
+    return apiJson({ revoked: r.value.revoked })
+  }
+
   return { listTools, setToolPaused, disconnectTool }
 }
+
+/** A connection's id (`mcp:<slug>`, the hub's `CONNECTION_ACCOUNT_ID`): routes D and E take it beside the catalog's. */
+const isConnectionId = (param: string | undefined): param is string => param !== undefined && ConnectionIdSchema.safeParse(param).success
+/** The `connector` a connection's lifecycle row names in `connector_accounts` (N35). */
+const CONNECTION_CONNECTOR = 'mcp'

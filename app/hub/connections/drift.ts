@@ -16,7 +16,8 @@
 // - a list that answered whole: the new snapshot (snapshot.ts `withList`; only a complete list ever replaces it, and
 //   never one older than the list stored now). The list answers ok only when it was stored: a store the fence refused
 //   is `definition_changed`, `sent: 'no'` (#788), so no caller takes it for a fresh list;
-// - a list that failed: the failure only (snapshot.ts `listFailed`): no tool changes, nothing is marked `gone`;
+// - a list that failed: the failure only (snapshot.ts `listFailed`): no tool changes, nothing is marked `gone`; and only
+//   when the stored list is still the one it started from (#791: a late failure never lands on a newer list);
 // - a call answered `HeaderMismatch` (`definition_changed` after a request left): the list is marked incomplete, so the
 //   next call refreshes first. The answer itself is returned as it came.
 // An unknown-tool answer (JSON-RPC -32602) can't be told from any other refused call through the SDK's mapping
@@ -50,9 +51,10 @@ export async function driftAfterCall(ctx: AfterCallContext): Promise<CallResult>
       try {
         listed = await readList(list)
       } catch {
-        // Defence only (readList judges what it can't read as rejected): a list that can't be read is a failed one.
+        // Defence only (readList judges what it can't read as rejected): a list that can't be read is a failed one, and
+        // answers so (#791), never as a list a caller could take for stored.
         ctx.commit(r => listFailed(r, 'internal', ctx.nowMs))
-        return result
+        return { ok: false, error: hubError('internal', 'list_unreadable'), sent: 'no' }
       }
       // The list answers ok only when this call stored it: a change that broke the fence meanwhile (a confirm, a pause,
       // a new generation) stored nothing, and a list that couldn't be stored is the failure it recorded (#788).
@@ -65,7 +67,10 @@ export async function driftAfterCall(ctx: AfterCallContext): Promise<CallResult>
       if (!committed) return { ok: false, error: hubError('definition_changed', 'list_not_stored'), sent: 'no' }
       if (failed) return { ok: false, error: hubError(failed), sent: 'no' }
     } else if (!result.ok) {
-      ctx.commit(r => listFailed(r, result.error.code, ctx.nowMs))
+      // Only on the list this one started from (#791): a failure that lands after another call stored a newer list
+      // says nothing about that list, and must not mark it failed or the connection `unavailable`.
+      const startedOn = ctx.record.list?.fetchedAtMs ?? null
+      ctx.commit(r => ((r.list?.fetchedAtMs ?? null) === startedOn ? listFailed(r, result.error.code, ctx.nowMs) : r))
     }
     return result
   }

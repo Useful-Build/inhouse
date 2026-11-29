@@ -13,7 +13,7 @@ import type { Principal } from '../auth/index.ts'
 import type { HandlerContext } from '../routes.ts'
 import { ToolsDataSchema } from '../../shared/contract/tools.ts'
 import { CONNECT_STATE_TTL_MS, buildToolsData, toolsHandlers } from './tools.ts'
-import type { AccountSummary, HubError } from '../../hub/index/contract.ts'
+import type { AccountSummary, ConnectionView, HubError } from '../../hub/index/contract.ts'
 import type { ConnectorAccountRow, RuntimeConnection, ToolsAuditArgs, ToolsDeps, ToolsGateway } from './tools.ts'
 
 const NOW = Date.parse('2026-11-20T12:00:00.000Z')
@@ -584,5 +584,75 @@ describe('route E handler', () => {
     expect((await post(bad, inhouse, 'slack:workspace')).status).toBe(500)
     expect(bad.lines).toEqual([])
     expect(bad.rowWrites).toEqual([])
+  })
+})
+
+// Stage 1 M4-T (section 6): routes D and E take a connection's id (`mcp:<slug>`), Inhouse team only. Ways it can fail:
+// the "before" state read from anywhere but the hub's record (a line for a change that didn't happen, or none for one
+// that did); a connection with no credential "disconnected"; an Admin getting through; an unknown connection reaching
+// the hub's write; a hub that can't read connections treated as one that can.
+describe('routes D and E on a connection (Stage 1 M4-T)', () => {
+  const view = (over: Partial<ConnectionView> = {}): ConnectionView => ({
+    accountId: 'mcp:notes', slug: 'notes', generation: 1, policyRev: 2, transport: 'https', path: 'key', connector: null, destinations: null,
+    era: 'modern', settings: {}, trusted: false, adminMaySignIn: false, paused: false, state: 'live', list: null, ...over,
+  })
+  function connFake(v: ConnectionView | null, opts: { noGet?: boolean } = {}) {
+    const f = fake()
+    const reads: unknown[] = []
+    if (!opts.noGet) {
+      f.deps.gateway.getConnection = async (_s, req) => {
+        reads.push(req)
+        return v === null ? { ok: false, error: { code: 'unknown_tool', message: 'unknown tool' } } : { ok: true, value: v }
+      }
+    }
+    return { ...f, reads }
+  }
+  const put = (f: ReturnType<typeof fake>, p: Principal, body: unknown) => f.handlers.setToolPaused(ctx(p, 'PUT', '/api/tools/mcp:notes/paused', { accountId: 'mcp:notes' }, body))
+  const post = (f: ReturnType<typeof fake>, p: Principal) => f.handlers.disconnectTool(ctx(p, 'POST', '/api/tools/mcp:notes/disconnect', { accountId: 'mcp:notes' }, {}))
+
+  it('pause: the hub\'s record is the before state, read as the Inhouse team; a change writes one line, a repeat none', async () => {
+    const f = connFake(view())
+    const res = await put(f, inhouse, { paused: true })
+    expect([res.status, await res.json()]).toEqual([200, { paused: true }])
+    expect(f.reads).toEqual([{ actor: { kind: 'inhouse', memberId: 'm_inhouse1' }, accountId: 'mcp:notes' }])
+    expect(f.hubCalls).toEqual(['pause:mcp:notes:true'])
+    expect(f.lines.map(l => [l.target, l.line])).toEqual([['mcp:notes', { action: 'tools.pause', accountId: 'mcp:notes', paused: true }]])
+    const again = connFake(view({ paused: true }))
+    expect((await put(again, inhouse, { paused: true })).status).toBe(200)
+    expect(again.lines).toEqual([])
+  })
+
+  it('disconnect: a connection holding a credential is disconnected, with its row and line; one with none is refused before the hub', async () => {
+    const f = connFake(view())
+    const res = await post(f, inhouse)
+    expect([res.status, await res.json()]).toEqual([200, { revoked: true }])
+    expect(f.hubCalls).toEqual(['disconnect:mcp:notes'])
+    expect(f.rowWrites).toEqual([{ accountId: 'mcp:notes', connector: 'mcp' }])
+    expect(f.lines.map(l => l.line)).toEqual([{ action: 'tools.disconnect', accountId: 'mcp:notes', revoked: true }])
+    for (const [over, reason] of [[{ path: 'none' }, 'not_disconnectable'], [{ state: 'waiting_key' }, 'not_connected'], [{ state: 'waiting_signin', path: 'signin' }, 'not_connected']] as const) {
+      const g = connFake(view(over))
+      const r = await post(g, inhouse)
+      expect([r.status, (await errBody(r)).reason], JSON.stringify(over)).toEqual([409, reason])
+      expect(g.hubCalls).toEqual([])
+      expect(g.lines).toEqual([])
+    }
+  })
+
+  it('an unknown connection is 404 and nothing is written; an Admin is refused before anything is read', async () => {
+    const none = connFake(null)
+    expect((await put(none, inhouse, { paused: true })).status).toBe(404)
+    expect((await post(none, inhouse)).status).toBe(404)
+    expect(none.hubCalls).toEqual([])
+    const f = connFake(view())
+    expect((await put(f, admin, { paused: true })).status).toBe(403)
+    expect((await post(f, admin)).status).toBe(403)
+    expect([f.reads, f.hubCalls, f.lines]).toEqual([[], [], []])
+  })
+
+  it('a gateway that can\'t read connections refuses a connection id (404), never acts on it blind', async () => {
+    const f = connFake(view(), { noGet: true })
+    expect((await put(f, inhouse, { paused: true })).status).toBe(404)
+    expect((await post(f, inhouse)).status).toBe(404)
+    expect(f.hubCalls).toEqual([])
   })
 })

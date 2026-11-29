@@ -133,7 +133,7 @@ export type McpFail = {
  * fresh, the shortest any page said (a page without one says 0); null on a 2025 server, whose lists carry none (N43).
  */
 export type McpListOk = { kind: 'ok'; tools: Tool[]; excluded: Tool[]; ttlMs: number | null; era: Era; wire: WireEvent[] }
-export type McpCallOk = { kind: 'ok'; result: McpToolResult; dropped: number; era: Era; session: LegacySession | null; wire: WireEvent[] }
+export type McpCallOk = { kind: 'ok'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; era: Era; session: LegacySession | null; wire: WireEvent[] }
 
 /** Output-schema validation is off in the hub: anything that asks for a validator gets a throw, never a check. */
 export const refusingValidator: jsonSchemaValidator = {
@@ -383,8 +383,12 @@ export type McpToolCall = {
   session?: LegacySession | null
 }
 
-/** Text parts only; other part types are dropped and counted. Null when `content` isn't a list. */
-function textOf(result: Record<string, unknown>): { result: McpToolResult; dropped: number } | null {
+/**
+ * Text parts only; other part types are dropped and counted. Null when `content` isn't a list. `structured`: the
+ * result's `structuredContent` when it is a JSON object (Stage 1 M4-T, N44: kept as JSON for a connection's read, apart
+ * from `result`, so a compiled connector's answer is unchanged); anything else there isn't kept.
+ */
+function textOf(result: Record<string, unknown>): { result: McpToolResult; dropped: number; structured?: Record<string, unknown> } | null {
   if (!Array.isArray(result.content)) return null
   const content: McpToolResult['content'] = []
   let dropped = 0
@@ -393,6 +397,8 @@ function textOf(result: Record<string, unknown>): { result: McpToolResult; dropp
     if (typeof p === 'object' && p !== null && p.type === 'text' && typeof p.text === 'string') content.push({ type: 'text', text: p.text })
     else dropped++
   }
+  const sc = result.structuredContent
+  if (typeof sc === 'object' && sc !== null && !Array.isArray(sc)) return { result: { content }, dropped, structured: sc as Record<string, unknown> }
   return { result: { content }, dropped }
 }
 
@@ -470,7 +476,7 @@ export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToo
       const sid = conn.transport.sessionId
       const version = conn.client.getNegotiatedProtocolVersion() ?? usedSession?.protocolVersion
       const session = read && era === 'legacy' && sid !== undefined && version !== undefined ? { endpoint: target.endpoint, generation: target.generation, id: sid, protocolVersion: version } : null
-      return { kind: 'ok', result: text.result, dropped: text.dropped, era, session, wire: op.record }
+      return { kind: 'ok', result: text.result, dropped: text.dropped, ...(text.structured !== undefined ? { structured: text.structured } : {}), era, session, wire: op.record }
     }
   } finally {
     await conn.client.close()

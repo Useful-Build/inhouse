@@ -13,7 +13,7 @@
 // as `withoutCredential`, so a credential is checked before it is saved. `checkConnection` is route 167's hub half: the
 // credential the record holds (a list through `connectionCall`, inside the object, op `checkList`), then the second half
 // through the sender with no binding (send.ts). A known server's settings (settings.ts) ride on the requests with no
-// credential, which that sender takes; a credentialed list isn't changed by them yet (see settings.ts).
+// credential, which that sender takes; a credentialed list (connectionCall) carries the same query (M4-T, settings.ts).
 import type { HubError, HubErrorCode, HubResult } from '../index/contract'
 import { err, ok } from '../index/errors'
 import { settledAnswer } from '../../shared/rpc-answer'
