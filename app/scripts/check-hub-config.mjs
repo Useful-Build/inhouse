@@ -18,11 +18,20 @@
 //   - has the SHOPIFY_WRITE_SIGNIN binding without the `v2` migration that creates ShopifyWriteSignIn, or the reverse
 //     (Stage 1 M2-C);
 //   - has a `main` other than hub/index/index.ts;
-//   - sets `worker_loaders` as anything but exactly one entry `{ "binding": "LOADER" }` (P5 W2's code mode; absent is
-//     allowed: code mode then has no loader);
+//   - sets `worker_loaders` as anything but exactly one entry `{ "binding": "LOADER" }` (P5 W2's code mode and M4-P1's
+//     built connectors; absent is allowed: neither then runs);
+//   - sets `services`, `dispatch_namespaces` or `unsafe` at all (Stage 1 M4-P1, N50): a built connector runs only as
+//     code the hub loads through LOADER with no network (connections/connector.ts). A connector Worker behind a service
+//     binding, or a Workers for Platforms namespace, would hold its own open outbound `fetch` (M4-P0's shape 2), and an
+//     `unsafe` binding skips every rule here;
 //   - sets `d1_databases` at all (Stage 1 M3, #589): the deployable hub holds no database. Only the eval hub, the hub's
 //     test build, binds one (EVAL_WRITE_LOG, the eval write log and fake Slack workspace; check-product-config.mjs
 //     `--sandbox --eval --hub` locks that config).
+//   - (Stage 1 M4-P1, round 1) sets any top-level key outside TOP_LEVEL_KEYS, the hub template's own keys plus the few
+//     the ops repo may add (an allowlist, so a new kind of binding, `workflows`, `tail_consumers`, `containers`, `queues`
+//     and the rest, is refused until this script names it); keys a rule above already refuses fail that rule instead;
+//   - has a `durable_objects.bindings` entry other than exactly { name: "SIGNIN", class_name: "SignIn" } and
+//     { name: "SHOPIFY_WRITE_SIGNIN", class_name: "ShopifyWriteSignIn" } (no `script_name`, no other key, no third binding);
 // Not checked: `compatibility_flags` (allowed; a flag changes runtime behaviour, not the route, secret or bundle rules).
 // It passes on wrangler.hub.jsonc and must FAIL on wrangler.hub.test.jsonc (CI asserts both). No dependencies: the
 // hub's CI job doesn't install app/. scripts/check-hub-config.test.mjs runs it on one fixture per rule
@@ -96,6 +105,16 @@ const KNOWN_VARS = ['SHOPIFY_SHOP', 'SHOPIFY_CLIENT_ID', 'SLACK_CLIENT_ID', 'SLA
   // Stage 1 M2-C: the separate write-scoped Shopify app (empty in Stage 1).
   'SHOPIFY_WRITE_SHOP', 'SHOPIFY_WRITE_CLIENT_ID']
 const PUBLIC_SURFACES = ['assets', 'site']
+/**
+ * (Stage 1 M4-P1) Every top-level key a deployable hub config may hold: wrangler.hub.jsonc's own, plus `account_id`,
+ * `limits` and `send_metrics` (the ops repo's; check-product-config.mjs HUB_KEYS allows the same for a sandbox hub).
+ */
+const TOP_LEVEL_KEYS = ['$schema', 'name', 'account_id', 'main', 'compatibility_date', 'compatibility_flags', 'workers_dev', 'preview_urls', 'observability',
+  'durable_objects', 'migrations', 'worker_loaders', 'define', 'vars', 'secrets', 'limits', 'send_metrics']
+/** Keys a named rule refuses (so a fixture breaking one fails that rule alone, not `unknown-key` as well). */
+const RULED_KEYS = ['routes', 'route', 'triggers', 'assets', 'site', 'alias', 'no_bundle', 'build', 'env', 'd1_databases', 'services', 'dispatch_namespaces', 'unsafe']
+/** The hub's Durable Object bindings, exactly. */
+const DO_BINDINGS = [{ name: 'SIGNIN', class_name: 'SignIn' }, { name: 'SHOPIFY_WRITE_SIGNIN', class_name: 'ShopifyWriteSignIn' }]
 const BUNDLER_SWAPS = ['alias', 'no_bundle', 'build']
 
 /** Every rule the config breaks, as `<rule>: <why>` lines. Empty means it passes. */
@@ -115,6 +134,9 @@ export function checkHubConfig(config) {
   }
   for (const key of BUNDLER_SWAPS) {
     if (has(config, key)) fail('bundler', `\`${key}\` is set; it swaps a module or skips the bundle the scan reads`)
+  }
+  for (const key of Object.keys(config).filter(k => !TOP_LEVEL_KEYS.includes(k) && !RULED_KEYS.includes(k))) {
+    fail('unknown-key', `\`${key}\` isn't a key the hub config may set (add it to TOP_LEVEL_KEYS in this script when the hub needs it)`)
   }
   if (has(config, 'env')) fail('env', '`env` is set; env blocks inherit routes and triggers and can override every rule here')
 
@@ -142,6 +164,11 @@ export function checkHubConfig(config) {
   if (!bindings.some(b => b?.name === 'SIGNIN' && b?.class_name === 'SignIn' && !has(b, 'script_name'))) {
     fail('signin-binding', 'no `durable_objects.bindings` entry { name: "SIGNIN", class_name: "SignIn" } on this Worker')
   }
+  const exactDo = b => b !== null && typeof b === 'object' && !Array.isArray(b) && Object.keys(b).length === 2 && DO_BINDINGS.some(d => d.name === b.name && d.class_name === b.class_name)
+  const doBindings = config.durable_objects?.bindings
+  if (has(config, 'durable_objects') && (!Array.isArray(doBindings) || doBindings.some(b => !exactDo(b)) || new Set(doBindings.map(b => b.name)).size !== doBindings.length || Object.keys(config.durable_objects).some(k => k !== 'bindings'))) {
+    fail('do-bindings', '`durable_objects` may hold only `bindings`, each exactly { name: "SIGNIN", class_name: "SignIn" } or { name: "SHOPIFY_WRITE_SIGNIN", class_name: "ShopifyWriteSignIn" }, once (no script_name, no other key or class)')
+  }
   const migrations = Array.isArray(config.migrations) ? config.migrations : []
   if (!migrations.some(m => Array.isArray(m?.new_sqlite_classes) && m.new_sqlite_classes.includes('SignIn'))) {
     fail('signin-migration', 'no migration with `new_sqlite_classes` containing "SignIn"')
@@ -156,6 +183,10 @@ export function checkHubConfig(config) {
     fail('write-signin-migration', 'no migration { tag: "v2" } with `new_sqlite_classes` containing "ShopifyWriteSignIn"')
   }
   if (config.main !== 'hub/index/index.ts') fail('main', '`main` must be "hub/index/index.ts"')
+  // Stage 1 M4-P1 (N50): connector code reaches out only through the hub's capability, so no other Worker is bound.
+  for (const key of ['services', 'dispatch_namespaces', 'unsafe']) {
+    if (has(config, key)) fail('other-worker', `\`${key}\` is set; a built connector runs only through LOADER with no network (no service binding, namespace or unsafe binding)`)
+  }
   if (has(config, 'd1_databases')) fail('database', '`d1_databases` is set; the deployable hub holds no database (only the eval hub, the test build, binds one)')
   if (has(config, 'worker_loaders')) {
     const loaders = config.worker_loaders
@@ -186,5 +217,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     for (const f of failures) console.error(`    ${f}`)
     process.exit(1)
   }
-  console.log(`ok    ${path}: no route or other public surface, no env block, no test build, secrets required and not in the file, SignIn bound and migrated, the write SignIn bound with its v2 migration, no database.`)
+  console.log(`ok    ${path}: no route or other public surface, no env block, no test build, secrets required and not in the file, SignIn bound and migrated, the write SignIn bound with its v2 migration, no other Worker bound, only the two SignIn bindings, no key outside the allowlist, no database.`)
 }

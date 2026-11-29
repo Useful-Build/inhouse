@@ -160,7 +160,7 @@ export const accessMatrix: readonly AccessRow[] = [
   /* 140 */ { method: 'GET', pattern: '/api/questions', class: 'baseline', allow: ['member', 'admin'] },
   /* 141 */ { method: 'POST', pattern: '/api/questions/:id/answer', class: 'baseline', allow: ['member', 'admin'] },
   // Stage 1 M3-C (N26): the Inhouse ceiling, "What the agent can do". Technical: the Inhouse team and admins read it
-  // (members never); the Inhouse team alone changes it, refused `writes_off` while editing is off in the build (N2).
+  // (members never); the Inhouse team alone changes it, refused `writes_off` while editing is switched off (N2, `CEILING_EDIT_ON`).
   /* 150 */ { method: 'GET', pattern: '/api/ceiling', class: 'technical', allow: ['admin', 'inhouse'] },
   /* 151 */ { method: 'PUT', pattern: '/api/ceiling/:operation', class: 'technical', allow: ['inhouse'] },
   // Stage 1 M4 (N35 to N51; section 6 of the M4 plan): a tool connected by address. Technical: the Inhouse team prepares,

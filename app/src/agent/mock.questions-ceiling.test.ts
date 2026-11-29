@@ -234,11 +234,11 @@ describe('View as: Admin and Member (B6)', () => {
 })
 
 describe('What the agent can do (B9)', () => {
-  it('lists all seven operations on, read-only: no edit, and the page says editing is off', async () => {
+  it('lists all seven operations on, read-only for an admin, as the product serves them (editing is on in the build, so writesOff is false)', async () => {
     const a = fresh()
     const list = await a.ceiling()
     CeilingListSchema.parse(list)
-    expect(list).toMatchObject({ can: { edit: false }, writesOff: true })
+    expect(list).toMatchObject({ can: { edit: false }, writesOff: false })
     expect(list.items.map(r => [r.title, r.enabled, r.approverKind])).toEqual([
       ['Add tags to orders', true, 'person'], ['Post messages to a channel', true, 'person'], ['Remove tags from orders', true, 'person'], ['Create draft orders', true, 'person'],
       ['Add stock', true, 'person'], ['Remove stock', true, 'person'], ['Refund orders', true, 'admins'],
@@ -247,11 +247,11 @@ describe('What the agent can do (B9)', () => {
     expect(list.items.find(r => r.operation === 'shopify.inventory.reduce')).toMatchObject({ guardrails: ['destructive'], applies: { perDay: false, batch: false } })
   })
 
-  it('a change is refused as a deployable build refuses it: switched off, nothing changed', async () => {
+  it("an admin's change is refused as the product refuses it (the access matrix: 403 admin_read_only, not writes_off), nothing changed", async () => {
     const a = fresh()
     const e = await errorOf(a.setCeiling('shopify.order.tag_add', { enabled: false, perDayMax: 200, unitsMax: 100, bulkThreshold: 5, batchMax: 500, ifRev: 1 }))
     expect(e).toBeInstanceOf(AgentError)
-    expect(e).toMatchObject({ code: 'forbidden', reason: 'writes_off' })
+    expect(e).toMatchObject({ code: 'forbidden', reason: 'admin_read_only' })
     expect((await a.ceiling()).items.every(r => r.enabled)).toBe(true)
   })
 
