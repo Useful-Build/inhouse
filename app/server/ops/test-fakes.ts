@@ -17,7 +17,7 @@
 //   (handleHub) with a synthetic run grant, so the scope is built exactly as that route builds it. Answers the
 //   ReadGateway's HubResult as it came over the binding (502 `binding_failed` when the binding threw), or, for a
 //   callTool the route's read-list check (N14) or leak guard (N49, M4-T) refused before the hub,
-//   `{ ok: false, error: { code: 'not_listed' | 'leak' | 'leak_overflow' | 'leak_unchecked', message }, refusedBy: 'egress' }`.
+//   `{ ok: false, error: { code: 'not_listed' | 'leak' | 'leak_overflow' | 'leak_unchecked' | 'script_replay', message }, refusedBy: 'egress' }`.
 //   M4-T: a callTool answer that ran (`ok: true`) also carries `listed`, the names the route's per-call list answered
 //   (the egress asks for the one name), and `text`, the route's answer as the model reads it (framed for a connection);
 //   `capture` runs the egress's taint capture on the answer (as the real route does, egress/index.ts); `system` makes

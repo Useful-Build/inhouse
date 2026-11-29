@@ -145,7 +145,7 @@ test.describe.serial('writes from a script (M4-K3)', () => {
     expect(r.status, r.text).toBe(200)
   }
   type ScriptAnswer = { ok: boolean; text: string; texts: string[]; fromStore?: true; error?: { code: string; message: string } }
-  const script = async (request: APIRequestContext, code: string, extra: { toolUseId?: string; replay?: boolean; admitted?: boolean } = {}) => {
+  const script = async (request: APIRequestContext, code: string, extra: { toolUseId?: string; turnId?: string; replay?: boolean; admitted?: boolean } = {}) => {
     const r = await hook(request, { op: 'hub', method: 'callTool', name: 'code_run', args: { code }, script: { memberId: danaId, chatId: danaChat, ...extra } })
     expect(r.status, r.text).toBe(200)
     return r.json as unknown as ScriptAnswer
@@ -180,7 +180,9 @@ test.describe.serial('writes from a script (M4-K3)', () => {
   test('40 tags, 40 proposals of one order each: one batch card with 40 lines and no write', async ({ request }) => {
     const tag = unique()
     const toolUseId = `toolu_k3a_${unique()}`
-    const out = await script(request, tagsLoop(tag), { toolUseId })
+    // One turn for the call and its replay: a stored set is the turn's call's (the hook mints a fresh turn otherwise).
+    const turnId = `t_k3a_${unique()}`
+    const out = await script(request, tagsLoop(tag), { toolUseId, turnId })
     expect(out.ok, JSON.stringify(out)).toBe(true)
     expect(JSON.parse(out.text)).toMatchObject({ result: 40, calls: 0 })
     const outcomes = JSON.parse(out.texts[1]!) as { proposals: { status: string; approval_id: string }[] }
@@ -191,10 +193,18 @@ test.describe.serial('writes from a script (M4-K3)', () => {
     expect(outcomes.proposals.every(p => p.approval_id === cards[0]!.id)).toBe(true)
     expect(await storeWrites(request, tag)).toEqual([])
 
-    // The same call again (a replay): answered from what was kept; the script isn't run again and nothing is added.
-    const again = await script(request, tagsLoop(`${tag}x`), { toolUseId, replay: true })
+    // The same call again (a replay: the same turn, call and code): answered from what was kept; the script isn't run
+    // again and nothing is added. (Admission's own hash check, which refuses other code for a call, is the real
+    // BrandAgent's: proven in server/do/brand-agent/script-runs.test.ts. This hook's admission is a stand-in.)
+    const again = await script(request, tagsLoop(tag), { toolUseId, turnId, replay: true })
     expect(again).toMatchObject({ ok: true, fromStore: true })
     expect(JSON.parse(again.text)).toMatchObject({ result: 40 })
+    expect(cardsWith(toolUseId)).toEqual(cards)
+    expect(linesOf(cards[0]!.id)).toHaveLength(40)
+
+    // A replay of a call nothing was kept for (here: another turn's) is refused and never runs the script.
+    const unkept = await script(request, tagsLoop(tag), { toolUseId, turnId: `t_k3a_${unique()}`, replay: true })
+    expect(unkept).toMatchObject({ ok: false, error: { code: 'script_replay' } })
     expect(cardsWith(toolUseId)).toEqual(cards)
     expect(linesOf(cards[0]!.id)).toHaveLength(40)
   })
