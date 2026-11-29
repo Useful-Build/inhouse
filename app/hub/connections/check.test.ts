@@ -176,11 +176,13 @@ describe('the check with a credential', () => {
     expect(refusedWith(await check(w, id))).toBe('anonymous_unproven')
   })
 
-  it('what the hub itself can\'t do yet is answered as it is: a key not built, a connector, a connection nobody has', async () => {
-    const built = new ConnWorld(createMcpFixtures().fetch)
+  it('what the hub itself can\'t answer is answered as it is: a key path with no key held (M4-B: `credential_rejected`, nothing sent), a connection nobody has', async () => {
+    const fx = createMcpFixtures()
+    const built = new ConnWorld(fx.fetch)
     built.ops = objectOps
     const id = await prep(built, 'nokey', binding(KEYED, { path: 'key' }))
-    expect(await check(built, id)).toMatchObject({ ok: false, error: { code: 'not_built' } })
+    expect(refusedWith(await check(built, id))).toBe('credential_rejected')
+    expect(fx.log.entries).toEqual([])
     expect(await check(built, 'mcp:nobody')).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
   })
 })

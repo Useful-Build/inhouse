@@ -353,9 +353,9 @@ export function listFailed(r: ConnectionRecord, code: HubErrorCode, nowMs: numbe
  */
 export const markedStale = (r: ConnectionRecord): ConnectionRecord => (r.list === null || !r.list.complete ? r : { ...r, list: { ...r.list, complete: false } })
 
-/** Whether a refresh should go out now: stale, refreshable, not paused, an address, and no failure in the last 30 s. */
+/** Whether a refresh should go out now: stale, refreshable, not paused, and no failure in the last 30 s (an address or a built connector, M4-B). */
 export function shouldRefresh(r: ConnectionRecord, nowMs: number): boolean {
-  if (isFresh(r, nowMs) || r.paused || r.binding.transport !== 'https' || !REFRESHABLE.has(r.state)) return false
+  if (isFresh(r, nowMs) || r.paused || !REFRESHABLE.has(r.state)) return false
   return r.lastError === null || nowMs >= r.lastError.atMs + LIST_TTL.retryAfterFailureMs
 }
 

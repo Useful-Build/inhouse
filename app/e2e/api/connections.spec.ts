@@ -41,8 +41,7 @@ test('every route a later package fills answers 503 not_built to the Inhouse tea
   const id = 'mcp:e2enobody'
   const unfilled: [string, string, unknown?][] = [
     ['POST', `/api/tools/connections/${id}/signin/start`, {}],
-    ['PUT', `/api/tools/connections/${id}/credential`, { kind: 'key', key: 'sk_test_e2e' }],
-    // Routes 168 and 169 are M4-H's now (connections-tools.spec.ts).
+    // Routes 166 (connections-key.spec.ts), 168 and 169 (connections-tools.spec.ts) are filled now.
   ]
   for (const [method, path, json] of unfilled) {
     const r = await call(request, inhouse, method, path, json === undefined ? {} : { json })

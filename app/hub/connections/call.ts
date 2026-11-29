@@ -13,6 +13,9 @@
 // The credential comes from `credentialFor` (M4-B's key, M4-O1a's sign-in) and goes only where destinations.ts allows
 // its class: the binding's exact `mcp` address (with a known server's `plain_tools` query, M4-T). An open connection
 // (`path: 'none'`) sends none and asks no hook.
+// A built connector (`transport: 'connector'`, N50, M4-P1's code) goes through the same start check, fence and hooks, then
+// `throughConnector` below: a list needs no key, a read or a write asks `credentialFor` for the key and hands it to the
+// connector's capability, which attaches it itself.
 import type { Tool } from '@modelcontextprotocol/client'
 import type { ConnectionState, HubError, HubErrorCode } from '../index/contract'
 import { hubError } from '../index/errors'
@@ -26,6 +29,8 @@ import { guardedSender, sendHop, type HopRefusal } from './send'
 import { endpointWithSettings } from './settings'
 import type { ConnectionRecord } from './record'
 import type { ConnectionHooks } from './hooks'
+import type { BuiltConnector, ConnectorTool } from './connector-gate'
+import type { ConnectorHost, ConnectorRequest, ConnectorResult } from './connector'
 /** M4-H (snapshot.ts `callFresh`): the list a refresh made for this call stored, so a list stale by its own `ttlMs` still lets it out. */
 type Refreshed = { fetchedAtMs: number; untilMs?: number }
 
@@ -57,6 +62,19 @@ export type CallOutcome =
  */
 export type CallResult = { ok: true; value: CallOutcome } | { ok: false; error: HubError; sent: 'no' | 'unknown'; bytes?: number }
 
+/**
+ * The built connectors a deployment carries and how to run one (M4-P1's `builtConnector` and `connectorCall`, bound to the
+ * hub's loader in signin/signin.ts). Absent: a connector's connection answers `not_built`. The loader never reaches this
+ * module: the host hands over everything else.
+ */
+export type ConnectorTransport = {
+  find(id: string): BuiltConnector | null
+  call(host: Omit<ConnectorHost, 'loader'>, req: ConnectorRequest): Promise<ConnectorResult>
+}
+
+/** A built connector's list is code, not a server's answer: fresh for as long as a 2025 server's (snapshot.ts LIST_TTL). */
+const CONNECTOR_LIST_TTL_MS = 5 * 60_000
+
 /** What the SignIn object gives a call: its record, synchronously, and the runtime. */
 export type CallHost = {
   accountId: string
@@ -75,6 +93,8 @@ export type CallHost = {
   keyring(): Promise<KeyRingResult>
   eras: EraCache
   hooks: ConnectionHooks
+  /** Built connectors (M4-B wires them in, N50). */
+  connectors?: ConnectorTransport
   /** The SDK's per-request deadline and byte cap (tests shorten them). */
   timeoutMs?: number
   /** Per-SignInCore single-flight and backoff state for OAuth renewals (M4-O2, #798). */
@@ -164,7 +184,10 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
     // A record whose prepare never listed it (a crash before its index write) is unusable until the same prepare
     // lists it (#733): so no credential or call reaches a connection the walks of the index can't see.
     if (!r.listed) return 'not_configured'
-    if (r.binding.transport !== 'https' || !r.binding.destinations) return 'not_built' // M4-P1's transport
+    const b = r.binding
+    if (b.transport === 'connector') {
+      if (!host.connectors || b.connector === null || host.connectors.find(b.connector) === null) return 'not_built' // no such connector here
+    } else if (b.transport !== 'https' || !b.destinations) return 'not_built'
     if (req.kind !== 'list' && r.state !== 'live') return STATE_CODE[r.state] === 'internal' ? 'not_configured' : STATE_CODE[r.state]
     if (req.kind === 'write' && (req.expect.generation !== r.generation || req.expect.policyRev !== r.policyRev)) return 'definition_changed'
     return host.hooks.beforeCall({ record: r, request: req, fence, nowMs: host.now() })
@@ -176,6 +199,8 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
     const r = host.read()
     return stopCode(r, fence) ?? host.hooks.beforeCall({ record: r!, request: req, fence, nowMs: host.now() })
   }
+
+  if (r0.binding.transport === 'connector') return throughConnector(host, r0, req, fence, recheck)
 
   // The credential, and the class destinations.ts judges it by.
   let credential: McpCredential | null = null
@@ -283,6 +308,77 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
       if (s) return budget && !s.ok ? { ...s, bytes: out.bytes } : s
       if (out.kind !== 'ok') return refused('internal', sentNow())
       return { ok: true, value: { kind: req.kind, result: out.result, dropped: out.dropped, ...(out.structured !== undefined ? { structured: out.structured } : {}), era: out.era, ...(budget ? { bytes: out.bytes } : {}) } }
+    }
+    result = req.kind === 'read' ? await send() : await host.hooks.write({ record: r0, request: req, fence, send })
+  }
+  return host.hooks.afterCall({ record: r0, request: req, fence, result, nowMs: host.now(), commit: change => host.commit(fence, change) })
+}
+
+/** A connector's tool as the SDK's list gives one: the mark (N50) rides as the read-only hint (hash and floor: M4-P2). */
+function mcpToolOf(t: ConnectorTool): Tool {
+  return { name: t.name, description: t.description, inputSchema: t.inputSchema as Tool['inputSchema'], annotations: { readOnlyHint: t.mark === 'read' } }
+}
+
+/**
+ * A call to a built connector (N50): the same fence and hooks as an address, the transport its code. A list takes no key
+ * (the kit's `listTools()` has no capability); a read or a write asks `credentialFor` for the key, which only the
+ * connector's capability then holds. The capability's last check is this call's own (`recheck`), so a change that lands
+ * after the code started stops the request before it leaves. Every failure is a hub error with a fixed text.
+ */
+async function throughConnector(host: CallHost, r0: ConnectionRecord, req: ConnectionCallRequest, fence: Fence, recheck: () => HubErrorCode | null): Promise<CallResult> {
+  const connector = r0.binding.connector === null ? null : host.connectors?.find(r0.binding.connector) ?? null
+  if (!host.connectors || connector === null) return refused('not_built')
+  const transport = host.connectors
+
+  let key: string | null = null
+  if (req.kind !== 'list') {
+    const c = await host.hooks.credentialFor({
+      record: r0,
+      request: req,
+      keyring: host.keyring,
+      nowMs: host.now(),
+      read: host.read,
+      // A connector's key goes through its capability, never a hop of ours: this sender has no binding, so it sends nothing.
+      send: guardedSender({ destinations: () => null, upstream: host.upstream, resolvePublic: host.resolvePublic, bound: true }),
+      update: host.update ?? (() => null),
+      renewal: host.renewal,
+      keyPlace: connector.key,
+    })
+    const moved = recheck()
+    if (moved) return refused(moved)
+    if (!c.ok) return { ok: false, error: c.error, sent: 'no' }
+    if (c.value.key === undefined) return refused('internal', 'no', 'no_key')
+    key = c.value.key
+  }
+  const upstream = await host.upstream()
+  const movedAfterUpstream = recheck()
+  if (movedAfterUpstream) return refused(movedAfterUpstream)
+
+  const run = (creq: ConnectorRequest): Promise<ConnectorResult> =>
+    transport.call({ connector, accountId: host.accountId, generation: r0.generation, key, upstream, resolvePublic: host.resolvePublic, lastCheck: recheck }, creq)
+  const outcome = (cr: ConnectorResult, kind: 'read' | 'write' | 'list'): CallResult => {
+    if (!cr.ok) return { ok: false, error: cr.error, sent: cr.sent }
+    if (cr.value.kind === 'list' && kind === 'list') {
+      const tools = cr.value.tools.map(mcpToolOf)
+      // A schema that isn't an object can't be a tool's input (the SDK's own rule): left out whole, `rejected`.
+      const objectInput = (t: Tool) => t.inputSchema.type === 'object'
+      return { ok: true, value: { kind: 'list', tools: tools.filter(objectInput), excluded: tools.filter(t => !objectInput(t)), ttlMs: CONNECTOR_LIST_TTL_MS, era: 'modern' } }
+    }
+    if ((cr.value.kind === 'read' || cr.value.kind === 'write') && kind !== 'list') return { ok: true, value: { kind, result: cr.value.result, dropped: 0, era: 'modern' } }
+    return refused('internal')
+  }
+
+  let result: CallResult
+  if (req.kind === 'list') {
+    result = outcome(await run({ kind: 'list' }), 'list')
+  } else {
+    if (!r0.tools.some(t => t.name === req.tool)) return refused('unknown_tool')
+    let used = false
+    const send = async (): Promise<CallResult> => {
+      // Exactly one send per call (#736): a second finds the call closed and nothing leaves.
+      if (used) return refused('upstream_unavailable')
+      used = true
+      return outcome(await run({ kind: req.kind, tool: req.tool, args: req.args }), req.kind)
     }
     result = req.kind === 'read' ? await send() : await host.hooks.write({ record: r0, request: req, fence, send })
   }

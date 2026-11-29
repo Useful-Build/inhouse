@@ -1,14 +1,14 @@
-// Stage 1 M4 (M4-A #675, then M4-R1): every connection method a later package owns answers `not_built` to a well-formed
-// `server` request, `invalid_args` to a malformed one and to any other scope, through the Worker's exports, and echoes
+// Stage 1 M4 (M4-A #675, then M4-R1): every connection method a later package owned answered `not_built` to a well-formed
+// `server` request, `invalid_args` to a malformed one and to any other scope, through the Worker's exports, and echoed
 // nothing it was sent. M4-R1 parses each request before its hook (M4-A's stubs read nothing, so a malformed request
 // answered `not_built` there); prepare, get, update, remove and the list are built (connections.workers.test.ts), and M4-D
 // built detect and the check (detect.test.ts, check.test.ts; the scope and shape checks for them stay here); M4-O1a the
-// sign-in's start (likewise).
+// sign-in's start (likewise); M4-B the credential (all are built now, so the first describe below is its own).
 // Ways it can go wrong, written first: a hook answers ok or another code (a caller would treat a half-built method as
 // working); a `run` scope gets past the scope check; a malformed request throws instead of answering.
 import { exports } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import type { CallerScope, ConnectGateway, HubResult } from '../index/contract'
+import type { CallerScope, HubResult } from '../index/contract'
 
 const server: CallerScope = { kind: 'server', job: 'test', requestId: 'req-nb' }
 const run: CallerScope = { kind: 'run', runId: 'run-1', principalId: 'p-1', requestId: 'req-nb' }
@@ -17,21 +17,21 @@ const gateway = exports as unknown as Record<'ConnectGateway', Record<string, (s
 /** Each hooked method, with a well-formed request. The list is typed so a method missing here fails the typecheck. */
 const actor = { kind: 'inhouse', memberId: 'mem_test_0001' }
 // M4-D filled detect and the check; M4-L setTrusted; M4-H listConnectionTools and confirmConnectionTools; M4-W1
-// listWriteTools; M4-O1a startConnectionSignIn (the describes below).
-const METHODS: Record<Extract<keyof ConnectGateway, 'setConnectionCredential'>, unknown> = {
-  setConnectionCredential: { actor, accountId: 'mcp:helpdesk', credential: { kind: 'key', key: 'sk_test_canary' } },
-}
+// listWriteTools; M4-O1a startConnectionSignIn; M4-B setConnectionCredential (the describes below). Every connection
+// method is built now: this describe pins the scope and shape refusals of the last one, and a connection never prepared.
+const CREDENTIAL = { actor, accountId: 'mcp:helpdesk', credential: { kind: 'key', key: 'sk_test_canary' } }
 
-describe('ConnectGateway: the methods later packages own answer not_built until their hooks are filled', () => {
-  for (const [method, req] of Object.entries(METHODS)) {
-    it(`${method}: not_built for a server scope, invalid_args for a malformed request or any other scope, and nothing of the request in the answer`, async () => {
-      const built = await gateway.ConnectGateway[method]!(server, req)
-      expect(built).toEqual({ ok: false, error: { code: 'not_built', message: `not built yet: ${method}` } })
-      if (req !== undefined) expect(await gateway.ConnectGateway[method]!(server, { junk: true })).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: req' } })
-      expect(await gateway.ConnectGateway[method]!(run, req)).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: scope' } })
-      expect(JSON.stringify(built)).not.toContain('sk_test_canary')
-    })
-  }
+describe('ConnectGateway: setConnectionCredential (M4-B) refuses a malformed request or another scope, reaches the connection\'s object, and echoes nothing', () => {
+  it('unknown_tool for a connection never prepared, invalid_args for a malformed request, a `run` scope, and an Admin giving an app', async () => {
+    const method = 'setConnectionCredential'
+    const built = await gateway.ConnectGateway[method]!(server, CREDENTIAL)
+    expect(built).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
+    expect(JSON.stringify(built)).not.toContain('sk_test_canary')
+    expect(await gateway.ConnectGateway[method]!(server, { junk: true })).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: req' } })
+    expect(await gateway.ConnectGateway[method]!(run, CREDENTIAL)).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: scope' } })
+    const app = { ...CREDENTIAL, actor: { kind: 'admin', memberId: 'mem_test_0002' }, credential: { kind: 'client', clientId: 'c', clientSecret: 's' } }
+    expect(await gateway.ConnectGateway[method]!(server, app)).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: actor' } })
+  })
 })
 
 describe('ConnectGateway: detect and the check (M4-D) refuse a malformed request or another scope before they reach the network', () => {

@@ -82,10 +82,10 @@ describe('the control: a call goes through', () => {
     expect(fx.log.entries.every(e => e.path === '/key/mcp')).toBe(true)
   })
 
-  it('a hook not built yet sends nothing: no credential for a key path, no read or write past beforeCall', async () => {
+  it('a key path with no key held sends nothing (M4-B: the hook answers `needs_key`, it is no longer `not_built`)', async () => {
     await prepare(KEYED, 'key')
     w.hooks.credentialFor = connectionHooks.credentialFor
-    expect(await w.core(ID).connectionCall(ID, LIST)).toMatchObject({ ok: false, error: { code: 'not_built' }, sent: 'no' })
+    expect(await w.core(ID).connectionCall(ID, LIST)).toMatchObject({ ok: false, error: { code: 'needs_key' }, sent: 'no' })
     expect(fx.log.entries).toEqual([])
   })
 })
