@@ -6,6 +6,7 @@ export {
   extractUrlTokens,
   isTextLikeContentType,
   MAX_ARG_CANDIDATES,
+  MAX_SCAN_BYTES,
   resultTokens,
   TAINT_MAX_TOKENS_PER_RESULT,
   TaintOverflowError,

@@ -8,6 +8,8 @@
 export const TAINT_MAX_TOKENS_PER_RESULT = 5000
 /** More candidate tokens than this in one tool call's arguments fails closed (`leak`). */
 export const MAX_ARG_CANDIDATES = 4096
+/** Total characters/bytes scanned across decoded/nested forms per check before failing closed (`TaintOverflowError`). */
+export const MAX_SCAN_BYTES = 1_048_576
 /** How deep a JSON string inside a JSON string is unwrapped (the hub's results are double-encoded). */
 const MAX_NESTED_JSON = 4
 /** A URL or argument run's sub-runs span at most this many `-`/`_`-joined parts. */
@@ -107,12 +109,22 @@ export class TaintOverflowError extends Error {
   }
 }
 
-/** Collects distinct lower-cased tokens; past `max` it throws `TaintOverflowError`. */
+/** Collects distinct lower-cased tokens; past `max` tokens or `maxScanBytes` scanned it throws `TaintOverflowError`. */
 class Sink {
   readonly tokens = new Set<string>()
+  readonly seenArgs = new Set<string>()
+  readonly seenUrls = new Set<string>()
+  readonly seenTexts = new Set<string>()
   readonly max: number
-  constructor(max: number) {
+  readonly maxScanBytes: number
+  scanBytes = 0
+  constructor(max: number, maxScanBytes = Number.POSITIVE_INFINITY) {
     this.max = max
+    this.maxScanBytes = maxScanBytes
+  }
+  charge(bytes: number): void {
+    this.scanBytes += bytes
+    if (this.scanBytes > this.maxScanBytes) throw new TaintOverflowError()
   }
   add(token: string): void {
     this.tokens.add(token.toLowerCase())
@@ -175,6 +187,10 @@ function spansOf(run: string, emit: (span: string) => void): void {
  */
 function scanText(text: string, sink: Sink, opts: { emailsOnly?: boolean; variants?: boolean } = {}): void {
   if (!text) return
+  const key = `${opts.emailsOnly ? 1 : 0}${opts.variants ? 1 : 0}\0${text}`
+  if (sink.seenTexts.has(key)) return
+  sink.seenTexts.add(key)
+  sink.charge(text.length)
   scanEmails(text, (local, labels) => {
     sink.add(`${local}@${labels.join('.')}`)
     if (!opts.variants) return
@@ -351,7 +367,11 @@ function decodeHex(s: string): string | null {
  */
 function decodedRuns(text: string, withBase64Url = false): Set<string> {
   const out = new Set<string>()
-  const tryAll = (run: string, maxShift: number, decode: (s: string) => string | null) => {
+  const seenB64 = new Set<string>()
+  const seenHex = new Set<string>()
+  const tryAll = (run: string, maxShift: number, decode: (s: string) => string | null, seen: Set<string>) => {
+    if (seen.has(run)) return
+    seen.add(run)
     for (let off = 0; off <= maxShift; off++) {
       for (let cut = 0; cut <= maxShift; cut++) {
         if (run.length - off - cut < 6) continue
@@ -367,15 +387,18 @@ function decodedRuns(text: string, withBase64Url = false): Set<string> {
       }
     }
   }
-  for (const m of text.matchAll(BASE64_RUN_RE)) tryAll(m[0], 3, decodeBase64)
+  for (const m of text.matchAll(BASE64_RUN_RE)) tryAll(m[0], 3, decodeBase64, seenB64)
   if (withBase64Url) {
-    for (const m of text.matchAll(BASE64URL_RUN_RE)) tryAll(m[0], 3, decodeBase64)
+    for (const m of text.matchAll(BASE64URL_RUN_RE)) tryAll(m[0], 3, decodeBase64, seenB64)
   }
-  for (const m of text.matchAll(HEX_RUN_RE)) tryAll(m[0], 1, decodeHex)
+  for (const m of text.matchAll(HEX_RUN_RE)) tryAll(m[0], 1, decodeHex, seenHex)
   return out
 }
 
 const EMBEDDED_URL_RE = /https?:\/\/[^\s"'<>\\)\]]+/gi
+const WHITESPACE_URL_RE = /https?:\/\/\S+/gi
+const OUTER_WRAPPER_RE = /[.,;:!?`*_~|^”’<>]+$/
+const TRAILING_WRAPPER_RE = /[.,;:!?`*_~}\])"'<>|^”’]+$/
 
 function tryWalkJson(text: string, sink: Sink, nest: number): boolean {
   if (nest >= MAX_NESTED_JSON) return false
@@ -388,7 +411,14 @@ function tryWalkJson(text: string, sink: Sink, nest: number): boolean {
 }
 
 function extractUrlTokensInto(url: URL, sink: Sink, nest = 0): void {
+  const urlKey = `${nest}\0${url.href}`
+  if (sink.seenUrls.has(urlKey)) return
+  sink.seenUrls.add(urlKey)
+
   const segments: { raw: string; isQuery?: boolean }[] = []
+
+  if (url.username) segments.push({ raw: url.username })
+  if (url.password) segments.push({ raw: url.password })
 
   const host = url.hostname.replace(/\.$/, '')
   for (const label of host.split('.')) if (label) segments.push({ raw: label })
@@ -439,28 +469,37 @@ function extractUrlTokensInto(url: URL, sink: Sink, nest = 0): void {
 }
 
 function scanEmbeddedUrls(text: string, sink: Sink, nest: number): void {
-  const tryUrl = (candidate: string) => {
+  const tried = new Set<string>()
+  const tryOne = (candidate: string) => {
+    if (!candidate || tried.has(candidate)) return
+    tried.add(candidate)
     try {
       extractUrlTokensInto(new URL(candidate), sink, nest)
     } catch {
       /* malformed URL: direct text scanning still covers its components */
     }
   }
-  for (const m of text.matchAll(EMBEDDED_URL_RE)) {
-    const rawUrl = m[0]
-    tryUrl(rawUrl)
-    const trimmed = rawUrl.replace(/[.,;:!?]+$/, '')
-    if (trimmed !== rawUrl) tryUrl(trimmed)
+  const tryCandidate = (rawUrl: string) => {
+    tryOne(rawUrl)
+    const outerTrim = rawUrl.replace(OUTER_WRAPPER_RE, '')
+    if (outerTrim !== rawUrl) tryOne(outerTrim)
+    const fullTrim = rawUrl.replace(TRAILING_WRAPPER_RE, '')
+    if (fullTrim !== rawUrl && fullTrim !== outerTrim) tryOne(fullTrim)
+  }
+  const whole = text.trim()
+  if (/^https?:\/\//i.test(whole)) tryCandidate(whole)
+  for (const re of [EMBEDDED_URL_RE, WHITESPACE_URL_RE]) {
+    for (const m of text.matchAll(re)) tryCandidate(m[0])
   }
 }
 
 /**
- * Extracts every candidate token from a URL's host labels, path segments, query names and values, and fragment.
- * Runs 1 and 2 rounds of percent-decoding, unwraps JSON in segments, tokenizes each part as-is (with
+ * Extracts every candidate token from a URL's userinfo, host labels, path segments, query names and values, and
+ * fragment. Runs 1 and 2 rounds of percent-decoding, unwraps JSON in segments, tokenizes each part as-is (with
  * adjacent-character variants), and base64url-/hex-decodes runs before lower-casing and tokenizing.
  */
-export function extractUrlTokens(url: URL): string[] {
-  const sink = new Sink(Number.POSITIVE_INFINITY)
+export function extractUrlTokens(url: URL, maxScanBytes = MAX_SCAN_BYTES): string[] {
+  const sink = new Sink(Number.POSITIVE_INFINITY, maxScanBytes)
   extractUrlTokensInto(url, sink)
   return sink.all()
 }
@@ -473,6 +512,10 @@ export function extractUrlTokens(url: URL): string[] {
  */
 function scanArgString(raw: string, sink: Sink, nest: number): void {
   if (!raw) return
+  const argKey = `${nest}\0${raw}`
+  if (sink.seenArgs.has(argKey)) return
+  sink.seenArgs.add(argKey)
+
   if (tryWalkJson(raw, sink, nest)) return
 
   const pct1 = decodePercentOnce(raw)
@@ -528,16 +571,20 @@ function walkArgValue(root: unknown, sink: Sink, nest: number, seen: WeakSet<obj
 }
 
 /**
- * Extracts every candidate token from a tool call's arguments, bounded by `maxCandidates`. When the ceiling is
- * exceeded, `overflow: true` is returned instead of truncating, so callers fail closed (`leak`).
+ * Extracts every candidate token from a tool call's arguments, bounded by `maxCandidates` and `maxScanBytes`. When
+ * either ceiling is exceeded, `overflow: true` is returned instead of truncating, so callers fail closed (`leak`).
  */
-export function extractArgCandidates(args: unknown, maxCandidates = MAX_ARG_CANDIDATES): { tokens: string[]; overflow: boolean } {
-  const sink = new Sink(maxCandidates)
+export function extractArgCandidates(
+  args: unknown,
+  maxCandidates = MAX_ARG_CANDIDATES,
+  maxScanBytes = MAX_SCAN_BYTES,
+): { tokens: string[]; overflow: boolean; scanBytes: number } {
+  const sink = new Sink(maxCandidates, maxScanBytes)
   try {
     walkArgValue(args, sink, 0, new WeakSet())
-    return { tokens: sink.all(), overflow: false }
+    return { tokens: sink.all(), overflow: false, scanBytes: sink.scanBytes }
   } catch (err) {
-    if (err instanceof TaintOverflowError) return { tokens: [], overflow: true }
+    if (err instanceof TaintOverflowError) return { tokens: [], overflow: true, scanBytes: sink.scanBytes }
     throw err
   }
 }

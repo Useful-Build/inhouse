@@ -68,17 +68,27 @@
 // Additional known gaps for connected-tool arguments (M4-L, N49):
 //  - a value the model re-types by hand in a paraphrased or reformatted form;
 //  - JSON embedded inside prose within a tool argument string (`Result: {"e":"\n<email>"}`);
+//  - prose ahead of percent-encoded JSON within one argument string;
 //  - JSON nested more than 4 levels deep (`MAX_NESTED_JSON = 4`);
+//  - a URL inside a URL's query (3 rounds of encoding) and 3+ rounds of percent-encoding in general;
+//  - `;` used as a query parameter separator, and non-HTTP schemes such as `ws://` or `ftp://` URLs;
+//  - mixed-case base64 split across host labels (URL hostnames are lower-cased);
 //  - `connection_tokens` is keyed by `accountId` without `generation`, so own tokens survive a connection rebinding
 //    for up to 7 days;
 //  - low-entropy enumeration: an untrusted server returning `#1000`–`#9999` makes every 4-digit order name "own" for
-//    that connection.
+//    that connection;
+//  - a narrow `toolConnectionStore.trusted` audit race if route 171 removes the connection between `this.get(accountId)`
+//    and `runBatch`;
+//  - benign arguments or URLs that exceed the ceilings fail closed (`leak` / `overflow`): ~450+ UUIDs in one string,
+//    base64 attachments over ~120 KB trip `MAX_ARG_CANDIDATES` (4,096), and inputs scanning more than `MAX_SCAN_BYTES`
+//    (1 MiB) trip the scanned-bytes budget.
 import { AuditKeyMissingError } from '../db/audit.ts'
-import { extractUrlTokens, MAX_ARG_CANDIDATES, resultTokens, type TaintSource } from '../../shared/taint/index.ts'
+import { extractUrlTokens, MAX_ARG_CANDIDATES, resultTokens, TaintOverflowError, type TaintSource } from '../../shared/taint/index.ts'
 
 export {
   decodePercentTwoRounds, extractArgCandidates, extractTokens, extractUrlTokens, isTextLikeContentType,
-  MAX_ARG_CANDIDATES, resultTokens, TAINT_MAX_TOKENS_PER_RESULT, TaintOverflowError, type CaptureTaint, type TaintSource,
+  MAX_ARG_CANDIDATES, MAX_SCAN_BYTES, resultTokens, TAINT_MAX_TOKENS_PER_RESULT, TaintOverflowError,
+  type CaptureTaint, type TaintSource,
 } from '../../shared/taint/index.ts'
 
 export const TAINT_TTL_MS = 7 * 24 * 60 * 60 * 1000
@@ -275,7 +285,13 @@ export function taintStore(
     },
 
     checkUrl(url: URL): Promise<boolean> {
-      const tokens = extractUrlTokens(url)
+      let tokens: string[]
+      try {
+        tokens = extractUrlTokens(url)
+      } catch (err) {
+        if (err instanceof TaintOverflowError) return Promise.resolve(true)
+        throw err
+      }
       return anyTainted(tokens)
     },
 

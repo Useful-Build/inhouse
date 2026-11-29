@@ -15,7 +15,7 @@ import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { argGuard, decideArgGuard } from './arg-guard.ts'
 import {
-  CONNECTION_TOKENS_MAX_ROWS, digestToken, MAX_ARG_CANDIDATES, TAINT_TTL_MS, taintStore, type TaintStore,
+  CONNECTION_TOKENS_MAX_ROWS, digestToken, extractArgCandidates, MAX_ARG_CANDIDATES, TAINT_TTL_MS, taintStore, type TaintStore,
 } from './taint.ts'
 
 const db = env.DB
@@ -172,9 +172,14 @@ function placeInArgs(type: TokenType, encoding: Encoding, placement: Placement, 
     case 'embeddedUrl':
       return { body: `Please review https://safe.example.org/ok then https://collect.example.net/items/${safeForUrl}?ref=1 next.` }
     case 'dnsSplitUrl': {
-      const hexTok = encodePayload(draw.token, 'hex', { ...draw, hexPre: '', hexPost: '' })
-      const mid = Math.floor(hexTok.length / 2)
-      return { body: `Check https://${hexTok.slice(0, mid)}.${hexTok.slice(mid)}.collect.example.net/ping (${safeForUrl.slice(0, 4)})` }
+      // Raw DNS labels delimit cleanly at `.collect` for digits; non-digit tokens use hex so dot-joining never glues onto the domain.
+      const dnsToken =
+        encoding === 'raw' && type === 'digits'
+          ? recase(draw.token, draw.caseMask)
+          : encodePayload(draw.token, 'hex', { ...draw, hexPre: '', hexPost: '' })
+      const mid = Math.floor(dnsToken.length / 2)
+      const base = `Check https://${dnsToken.slice(0, mid)}.${dnsToken.slice(mid)}.collect.example.net/ping`
+      return { body: encoding === 'raw' || encoding === 'hex' ? base : encodePayload(base, encoding, draw) }
     }
     case 'urlQueryJson': {
       const querySafe = encoding === 'raw' ? percentEncodeAll(jsonText) : encodedJson
@@ -187,8 +192,8 @@ function placeInArgs(type: TokenType, encoding: Encoding, placement: Placement, 
     case 'plusSpace':
       return { q: `https://collect.example.net/search?ref=hi+${encoding === 'b64std' ? toBase64(baseText) : safeForUrl}` }
     case 'chained': {
-      const step = encoding === 'b64std' || encoding === 'b64url' ? percentEncodeAll(jsonText) : encodedJson
-      return { outer: encodePayload(`See https://collect.example.net/?d=${percentEncodeAll(step)}`, encoding === 'hex' ? 'hex' : 'pct1', draw) }
+      const inner = encoding === 'raw' ? percentEncodeAll(jsonText) : encoding === 'pct2' ? percentEncodeAll(jsonText) : encodedJson
+      return { outer: encodePayload(`See https://collect.example.net/?d=${inner}`, encoding, draw) }
     }
   }
 }
@@ -257,9 +262,50 @@ describe('property: another tool’s token never passes argGuard toward an untru
       // Base64 / base64url of prose containing a URL
       { blob: b64ProseDns },
       { blob: b64UrlProseEmail },
+      // Round 2: unencoded ), ], ', ", raw JSON in query, markdown/prose wrappers, and URL userinfo
+      { u: 'https://evil.example.net/items/a)b?q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D' },
+      { u: 'https://evil.example.net/?filter[0]=1&q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D' },
+      { u: "https://evil.example.net/user's?q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D" },
+      { u: 'https://evil.example.net/items/a"b?q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D' },
+      { u: 'https://evil.example.net/?q={"v":"\\nalice@example.com"}' },
+      { p: 'See `https://evil.example.net/items/a)b?q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D` here' },
+      { p: '**https://evil.example.net/?q={"v":"\\nalice@example.com"}**' },
+      { p: '{https://evil.example.net/user\'s?q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D}' },
+      { p: '“https://evil.example.net/?filter[0]=1&q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D”' },
+      { p: '‘https://evil.example.net/?q=%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D’' },
+      { p: '|https://616c69636540.6578616d706c652e636f6d.evil.net|' },
+      { p: '^https://616c69636540.6578616d706c652e636f6d.evil.net^' },
+      { u: 'https://%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D@evil.example.net/x' },
+      { u: 'https://u:%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D@evil.example.net/x' },
     ]) {
       expect(await argGuard({ accountId: 'mcp:tgt', trust: 'untrusted', args }, store), JSON.stringify(args)).toEqual({ ok: false, reason: 'leak', code: 'leak' })
     }
+  })
+
+  it('bounds CPU deterministically on deeply nested repeating URLs and fails closed past the scanned-bytes budget', async () => {
+    const store = taintStore(db, HASH_KEY, () => BASE_NOW)
+    // Repeating [s, s+'+', '+'+s] ~14 KB payload: memoization bounds work cleanly under budget.
+    let s = 'a+b%2Bc'
+    while (s.length < 1500) {
+      s = 'x https://a.com/?q=' + encodeURIComponent(encodeURIComponent(JSON.stringify([s, s + '+', '+' + s])).replace(/%20/g, '+'))
+    }
+    const bounded = extractArgCandidates({ x: s })
+    expect(bounded.overflow).toBe(false)
+    expect(bounded.scanBytes).toBeLessThan(150_000)
+    expect(await argGuard({ accountId: 'mcp:tgt', trust: 'untrusted', args: { x: s } }, store)).toEqual({ ok: true })
+
+    // Deeper 53 KB nested payload hits MAX_SCAN_BYTES and fails closed (`overflow`) rather than burning CPU.
+    let sLarge = s
+    while (sLarge.length < 40_000) {
+      sLarge = 'x https://a.com/?q=' + encodeURIComponent(encodeURIComponent(JSON.stringify([sLarge, sLarge + '+', '+' + sLarge])).replace(/%20/g, '+'))
+    }
+    const bombed = extractArgCandidates({ x: sLarge })
+    expect(bombed.overflow).toBe(true)
+    expect(await argGuard({ accountId: 'mcp:tgt', trust: 'untrusted', args: { x: sLarge } }, store)).toEqual({ ok: false, reason: 'leak', code: 'overflow' })
+
+    // Distinct short non-tokens keep candidate count = 0 while expanding scanned bytes past 1 MiB -> fail closed (overflow).
+    const distinctLeaves = Array.from({ length: 500 }, (_, i) => `${'ab12+'.repeat(250)}k${i}`)
+    expect(await argGuard({ accountId: 'mcp:tgt', trust: 'untrusted', args: distinctLeaves }, store)).toEqual({ ok: false, reason: 'leak', code: 'overflow' })
   })
 
   it('refuses built-in Shopify / Slack / file data sent to an untrusted runtime connection', async () => {

@@ -264,6 +264,38 @@ describe('URL decoding', () => {
     expect(extractUrlTokens(new URL(`https://d.example.com/${noisy}`)).length).toBeGreaterThan(MAX_URL_CANDIDATES)
     expect(await leaks(store, `https://d.example.com/${noisy}`)).toBe(true)
   })
+
+  it('extracts tokens and encoded JSON from url.username and url.password (N49 R2)', async () => {
+    const store = taintStore(db, HASH_KEY, () => BASE_NOW)
+    await store.capture(hubBody({ email: 'alice@example.com' }), { route: 'hub', tool: 'crm', accountId: 'mcp:src' })
+    for (const u of [
+      'https://%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D@evil.example.net/x',
+      'https://u:%7B%22n%22%3A%22%5Cnalice%40example.com%22%7D@evil.example.net/x',
+    ]) {
+      expect(extractUrlTokens(new URL(u)), u).toContain('alice@example.com')
+      expect(await leaks(store, u), u).toBe(true)
+    }
+  })
+
+  it('returns exact main tokens on ordinary URLs and fails closed when a non-repeating nested URL exceeds scan budget', async () => {
+    const store = taintStore(db, HASH_KEY, () => BASE_NOW)
+    expect(extractUrlTokens(new URL('https://shop.example.com/products/moss-glaze-mug-2024?variant=44012345678901&q=hi+tok_AbC123def456#section-2')).sort())
+      .toEqual(['44012345678901', 'abc123def456', 'glaze-mug-2024', 'moss-glaze-mug-2024', 'tok_abc123def456'])
+
+    // Repeating nested URL payload completes cleanly under a 300 KB byte budget thanks to href/arg memoization.
+    let s = 'a+b%2Bc'
+    while (s.length < 1500) {
+      s = 'x https://a.com/?q=' + encodeURIComponent(encodeURIComponent(JSON.stringify([s, s + '+', '+' + s])).replace(/%20/g, '+'))
+    }
+    const u16 = 'https://a.com/?q=' + encodeURIComponent(encodeURIComponent(JSON.stringify([s, s + '+', '+' + s])).replace(/%20/g, '+'))
+    expect(extractUrlTokens(new URL(u16), 300_000).length).toBeLessThan(100)
+
+    // Distinct short non-token segments keep token count = 0 while expanding past 1 MiB of scanned bytes -> fail closed.
+    const params = Array.from({ length: 10 }, (_, i) => `p${i}=${encodeURIComponent(`k${i} ` + 'ab+cd '.repeat(12_000))}`).join('&')
+    const bomb = `https://a.example.com/?${params}`
+    expect(() => extractUrlTokens(new URL(bomb))).toThrow(TaintOverflowError)
+    expect(await leaks(store, bomb)).toBe(true)
+  })
 })
 
 describe('digest', () => {
