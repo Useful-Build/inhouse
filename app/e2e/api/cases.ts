@@ -225,15 +225,16 @@ export const CASES: Record<string, RouteCase> = {
   },
   // Stage 1 M4 (section 6; M4-R2), rows 160 to 169 and 171: a tool connected by address. Connections are on in the test
   // build. The prepare's and the edit's empty bodies are 400 before any hub call or write; a connection id nobody has is
-  // 404 to a read and to a remove (nothing written); every route a later package fills answers 503 `not_built`.
-  'POST /api/tools/connections/detect': { design: d('technical', ['inhouse']), path: '/api/tools/connections/detect', json: {}, passes: 503 },
+  // 404 to a read and to a remove (nothing written); every route a later package fills answers 503 `not_built`. M4-D filled
+  // 160 (an empty body is 400, before any hub call) and 167 (a connection nobody has is 404).
+  'POST /api/tools/connections/detect': { design: d('technical', ['inhouse']), path: '/api/tools/connections/detect', json: {}, passes: 400 },
   'POST /api/tools/connections': { design: d('technical', ['inhouse']), path: '/api/tools/connections', json: {}, passes: 400 },
   'GET /api/tools/connections/:id': { design: d('technical', ['admin', 'inhouse']), path: `/api/tools/connections/${NO_CONNECTION}`, passes: 404 },
   'PUT /api/tools/connections/:id': { design: d('technical', ['inhouse']), path: `/api/tools/connections/${NO_CONNECTION}`, json: {}, passes: 400 },
   'PUT /api/tools/connections/:id/trusted': { design: d('technical', ['inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/trusted`, json: {}, passes: 503 },
   'POST /api/tools/connections/:id/signin/start': { design: d('technical', ['admin', 'inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/signin/start`, json: {}, passes: 503 },
   'PUT /api/tools/connections/:id/credential': { design: d('technical', ['admin', 'inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/credential`, json: {}, passes: 503 },
-  'POST /api/tools/connections/:id/check': { design: d('technical', ['inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/check`, json: {}, passes: 503 },
+  'POST /api/tools/connections/:id/check': { design: d('technical', ['inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/check`, json: {}, passes: 404 },
   'GET /api/tools/connections/:id/tools': { design: d('technical', ['admin', 'inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/tools`, passes: 503 },
   'PUT /api/tools/connections/:id/tools': { design: d('technical', ['inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/tools`, json: {}, passes: 503 },
   'DELETE /api/tools/connections/:id': { design: d('technical', ['inhouse']), path: `/api/tools/connections/${NO_CONNECTION}`, passes: 404 },

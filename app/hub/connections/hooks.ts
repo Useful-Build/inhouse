@@ -20,6 +20,8 @@ import type { GuardedSend } from './send'
 import type { CallResult, ConnectionCallRequest, Fence } from './call'
 import type { CredentialClass, ResolvePublic } from './destinations'
 import type { ConnectionGatewayDeps } from './gateway'
+import { checkConnection, checkGateOp, checkListOp } from './check'
+import { detectConnection } from './detect'
 import type { ConnectionBinding, ConnectionRecord } from './record'
 
 export type CredentialForContext = { record: ConnectionRecord; request: ConnectionCallRequest; keyring: () => Promise<KeyRingResult>; nowMs: number }
@@ -87,11 +89,11 @@ export type MethodHooks = {
 }
 
 export const methodHooks: MethodHooks = {
-  detectConnection: async () => err('not_built', 'detectConnection'),
+  detectConnection: (ctx, req) => detectConnection(ctx, req), // M4-D
   setTrusted: async () => err('not_built', 'setTrusted'),
   startConnectionSignIn: async () => err('not_built', 'startConnectionSignIn'),
   setConnectionCredential: async () => err('not_built', 'setConnectionCredential'),
-  checkConnection: async () => err('not_built', 'checkConnection'),
+  checkConnection: (ctx, req) => checkConnection(ctx, req), // M4-D
   listConnectionTools: async () => err('not_built', 'listConnectionTools'),
   confirmConnectionTools: async () => err('not_built', 'confirmConnectionTools'),
   listWriteTools: async () => err('not_built', 'listWriteTools'),
@@ -119,7 +121,10 @@ export type ObjectOpContext = {
   call(req: ConnectionCallRequest): Promise<CallResult>
 }
 
-/** Operations later packages run inside a connection's object (a trust flip, a confirm, a credential's save). None yet. */
+/** Operations later packages run inside a connection's object (a trust flip, a confirm, a credential's save). */
 export type ObjectOps = Readonly<Record<string, (ctx: ObjectOpContext, req: unknown) => Promise<HubResult<unknown>>>>
 
-export const objectOps: ObjectOps = {}
+export const objectOps: ObjectOps = {
+  checkList: checkListOp, // M4-D: the connection check's list with the credential the record holds
+  checkGate: checkGateOp, // M4-D: a check of a connection with no credential, refused while paused
+}
