@@ -3,7 +3,7 @@
 // `#/tools/connect/<slug>` for a connection already prepared, which is where a sign-in's return lands). Lazy-loaded (App.tsx).
 // The team only: the access matrix refuses everyone else, and a Member or an Admin who finds the page is told so.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { agent } from '../../../agent'
+import { agent, demo } from '../../../agent'
 import type { ConnectionDetail, ConnectionToolsAnswer, DetectAnswer, PrepareConnectionInput } from '../../../agent/types'
 import { AgentError } from '../../../agent/types'
 import { useUi } from '../../../state/store'
@@ -69,7 +69,8 @@ export function ConnectTool() {
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   useStopOnRestore(() => setBusy(null))
 
-  const manage = !!me?.can.editTechnical
+  // Never in the demo, which shows only what a brand's people see (D3): its sample Admin has the technical right, the page is the Inhouse team's.
+  const manage = !!me?.can.editTechnical && demo === null
   const working = busy !== null
   const say = (at: StepId | 'page', error: unknown, where: Where) => setNotice({ at, n: noticeOf(error, where) })
 

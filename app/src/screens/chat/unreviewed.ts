@@ -70,9 +70,16 @@ export function humanize(name: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-/** A value as a person reads it: a string as it is (its line breaks kept), a number as its digits, true and false as Yes and No. */
+/** A string the card would otherwise show like another kind of value: Yes, No, None, [], {}, nothing, or digits (a number). */
+const LOOKALIKE = /^(?:Yes|No|None|\[\]|\{\}|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)?$/
+
+/**
+ * A value as a person reads it: a string as it is (its line breaks kept), a number as its digits, true and false as Yes and No. A string
+ * that looks like one of those (the text "Yes", "4821", "[]") is shown quoted in the mono face, so on an exact approval the text and
+ * the true, the number or the empty list never read alike.
+ */
 function show(v: unknown): { value: string; rawValue: boolean } | null {
-  if (typeof v === 'string') return { value: v === '' ? '""' : visible(v), rawValue: v === '' }
+  if (typeof v === 'string') return LOOKALIKE.test(v) ? { value: JSON.stringify(v), rawValue: true } : { value: visible(v), rawValue: false }
   if (typeof v === 'number') return { value: String(v), rawValue: false }
   if (v === true) return { value: 'Yes', rawValue: false }
   if (v === false) return { value: 'No', rawValue: false }
@@ -99,7 +106,7 @@ export function argRows(lines: readonly string[]): ArgRow[] | null {
     raw.push({ path: p.path, ...v })
   }
   if (raw.length === 0) return null
-  const words = raw.map(r => (/^[A-Za-z_][A-Za-z0-9_-]*$/.test(r.path) ? humanize(r.path) : null))
+  const words = raw.map(r => (/^[A-Za-z_][A-Za-z0-9_-]*$/.test(r.path) ? humanize(r.path) || null : null))
   const clash = new Set(words.filter((w, i) => w !== null && words.indexOf(w) !== i))
   return raw.map((r, i) => {
     const w = words[i]

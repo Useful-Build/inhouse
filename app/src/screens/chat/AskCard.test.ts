@@ -585,3 +585,21 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     expect(host.querySelector('[data-card-risk]')?.textContent).toBe("Can't be taken back · Reaches customers")
   })
 })
+
+describe("the chat's part names one card at a time (Stage 1 M4-U2b review)", () => {
+  test('when the part names another card (View as: Admin to Member), it shows that card, never the first one as it was', async () => {
+    const B = 'ac_BBBBBBBBBBBBBBBBBBBBBB'
+    fake.role = 'admin'
+    fake.action.mockImplementation(async (id: string) => (id === AC
+      ? card({ id: AC, rev: 5, state: 'sent', result: 'Sent.', can: NONE, title: 'Admin card' })
+      : card({ id: B, state: 'waiting', title: 'Member card', can: { ...NONE, withdraw: true }, approverKind: 'admins' })))
+    await act(async () => root.render(createElement(AskPart, { actionId: AC })))
+    await flush()
+    expect(text()).toContain('Admin card')
+    await act(async () => root.render(createElement(AskPart, { actionId: B })))
+    await flush()
+    expect(text()).toContain('Member card')
+    expect(text()).not.toContain('Admin card')
+    expect(buttons()).toEqual(['Withdraw'])
+  })
+})

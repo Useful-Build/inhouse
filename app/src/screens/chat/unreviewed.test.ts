@@ -36,7 +36,7 @@ describe('the rows of a card', () => {
     const rows = argRows(argumentLines({ 'a: b]': 'x: y', 'k"q': '1' }))
     expect(rows).toEqual([
       { label: '["a: b]"]', value: 'x: y', rawLabel: true, rawValue: false },
-      { label: '["k\\"q"]', value: '1', rawLabel: true, rawValue: false },
+      { label: '["k\\"q"]', value: '"1"', rawLabel: true, rawValue: true },
     ])
   })
   test('names that read alike keep the words the tool wrote, so no two rows share a label', () => {
@@ -56,6 +56,20 @@ describe('the rows of a card', () => {
     const rows = argRows(argumentLines({ note: 'a‮b​c\nd\u0007' }))!
     expect(rows[0]!.value).toBe('a\\u202eb\\u200bc\nd\\u0007')
     expect(visible('a‍b')).toBe('a‍b')
+  })
+  test('a name of underscores alone has no words, so it keeps the name the tool wrote', () => {
+    const rows = argRows(argumentLines({ _: 1, x: 2 }))!
+    expect(rows.map(r => [r.label, r.rawLabel])).toEqual([['_', true], ['X', false]])
+    expect(rows.every(r => r.label !== '')).toBe(true)
+  })
+  test('a string that reads like another kind of value is shown quoted, so "Yes" and true, "4821" and 4821, "None" and null never look the same', () => {
+    const rows = argRows(argumentLines({ a: 'Yes', b: true, c: 'No', d: false, e: 'None', f: null, g: '4821', h: 4821, i: '[]', j: [], k: '{}', l: {}, m: '', n: 'yes' }))!
+    expect(rows.map(r => [r.value, r.rawValue])).toEqual([
+      ['"Yes"', true], ['Yes', false], ['"No"', true], ['No', false], ['"None"', true], ['None', false], ['"4821"', true], ['4821', false],
+      ['"[]"', true], ['[]', true], ['"{}"', true], ['{}', true], ['""', true], ['yes', false],
+    ])
+    // Every row's value is different from the next one's: no two arguments of different kinds read alike.
+    expect(new Set(rows.map(r => r.value)).size).toBe(rows.length)
   })
   test('humanize', () => {
     expect(humanize('ticket_id')).toBe('Ticket id')
@@ -86,7 +100,7 @@ describe('whatever the arguments are', () => {
     const walk = (v: unknown) => {
       if (Array.isArray(v)) { if (v.length === 0) out.push('[]'); v.forEach(walk) }
       else if (v !== null && typeof v === 'object') { const e = Object.values(v as Record<string, unknown>); if (e.length === 0) out.push('{}'); e.forEach(walk) }
-      else out.push(typeof v === 'string' ? (v === '' ? '""' : visible(v)) : v === true ? 'Yes' : v === false ? 'No' : v === null ? 'None' : String(v))
+      else out.push(typeof v === 'string' ? (/^(?:Yes|No|None|\[\]|\{\}|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)?$/.test(v) ? JSON.stringify(v) : visible(v)) : v === true ? 'Yes' : v === false ? 'No' : v === null ? 'None' : String(v))
     }
     Object.values(a).forEach(walk)
     return out
@@ -102,7 +116,7 @@ describe('whatever the arguments are', () => {
   test.prop([fc.string()], { numRuns: 400 })('a string value comes back whole (its escapes made visible), however it is written', s => {
     const rows = argRows(argumentLines({ note: s }))!
     expect(rows).toHaveLength(1)
-    expect(rows[0]!.value).toBe(s === '' ? '""' : visible(s))
+    expect(rows[0]!.value).toBe(/^(?:Yes|No|None|\[\]|\{\}|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)?$/.test(s) ? JSON.stringify(s) : visible(s))
   })
   test.prop([fc.array(fc.string(), { maxLength: 6 })], { numRuns: 300 })('lines that are not the server\'s never throw, and never give a row for a line that is not whole', lines => {
     const rows = argRows(lines)

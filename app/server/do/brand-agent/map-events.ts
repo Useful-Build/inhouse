@@ -4,6 +4,7 @@
 // type are ignored. The outcome map turns a `finished` or `failed` event into the turn's outcome.
 import type { TurnFailure } from '../../../shared/contract/runs.ts'
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
+import { CODE_RUN_TOOL } from './invocations.ts'
 
 /** A step's `toolUseId`: its tool_use block's id, when it's a string (the eval trace keys a call's kept input by it). */
 export type MappedBlock = { kind: 'text'; text: string } | { kind: 'step'; label: string; tool: string; toolUseId?: string }
@@ -24,8 +25,6 @@ export const STEP_LABELS: Readonly<Record<string, string>> = {
   ToolSearch: 'Finding a tool',
 }
 const MCP_PREFIX = 'mcp__inhouse__'
-/** The `actions` server's prefix (the runner's fixed local server, runner/src/session/mcp-servers.ts). */
-const ACTIONS_PREFIX = 'mcp__actions__'
 /** The tool the Agent SDK adds when a run asks for structured output (structured-outputs docs, read 2026-11-20). */
 export const STRUCTURED_OUTPUT_TOOL = 'StructuredOutput'
 const MCP_LABELS: Readonly<Record<string, string>> = {
@@ -40,17 +39,13 @@ const MCP_LABELS: Readonly<Record<string, string>> = {
 
 /**
  * Stage 1 M4-U2b: a script is its own step in a trace ("Running a script"), so a person can tell the one call that read many records
- * from any other use of a tool. The other `actions` tools keep `Using a tool`: each connected write is named by the tool's own words,
- * which never reach a step label (N44).
+ * from any other use of a tool. `code_run` is served on the `apps` server (invocations.ts `CODE_RUN_TOOL`); every other tool keeps `Using a tool`.
  */
-const ACTIONS_LABELS: Readonly<Record<string, string>> = { code_run: 'Running a script' }
+const SCRIPT_LABEL = 'Running a script'
 
 export function stepLabel(tool: string): string {
   if (Object.hasOwn(STEP_LABELS, tool)) return STEP_LABELS[tool]
-  if (tool.startsWith(ACTIONS_PREFIX)) {
-    const name = tool.slice(ACTIONS_PREFIX.length)
-    if (Object.hasOwn(ACTIONS_LABELS, name)) return ACTIONS_LABELS[name]
-  }
+  if (tool === CODE_RUN_TOOL) return SCRIPT_LABEL
   if (tool.startsWith(MCP_PREFIX)) {
     const name = tool.slice(MCP_PREFIX.length)
     if (Object.hasOwn(MCP_LABELS, name)) return MCP_LABELS[name]

@@ -66,7 +66,8 @@ export function AskPart({ actionId }: { actionId: string }) {
   if (inhouse) {
     return <div className={cn(ACTION_CARD, 'px-4.5 pt-4 text-sm text-muted-foreground')} data-action-card="hidden">Your Inhouse agent proposed an action here. Only the brand's team can see it.</div>
   }
-  return <AskCard actionId={actionId} />
+  // Keyed by the action: another card is another card (View as switches the chat's part from the Admin's card to the Member's).
+  return <AskCard key={actionId} actionId={actionId} />
 }
 
 /**
@@ -307,7 +308,6 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
           {args.map((r, i) => (
             <li key={`${i}|${r.label}`} className="flex flex-wrap gap-x-4 gap-y-0.5 border-b border-divider py-2.5" data-arg>
               <span className={cn('shrink-0 basis-36 text-muted-foreground wrap-anywhere', r.rawLabel && 'font-mono text-xs leading-5')} data-arg-label>{r.label}</span>
-              <span className="sr-only">: </span>
               <span className={cn('min-w-0 grow basis-48 whitespace-pre-wrap text-foreground wrap-anywhere', r.rawValue && 'font-mono text-xs leading-5')} data-arg-value>{r.value}</span>
             </li>
           ))}
