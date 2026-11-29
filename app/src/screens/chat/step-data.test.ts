@@ -4,7 +4,7 @@ import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
 import type { AgentData, MessagePart, Trace, TraceStep, TraceStepKind } from '../../agent/types'
 import { ICON_NAMES } from '../../ui/icon-manifest'
-import { KIND_ICON, mapLiveStepsToTraceRows, mapTraceToTraceRows, sourcesOf, stepRows, type TraceLiveOutcome, type TraceRow } from './step-data'
+import { KIND_ICON, isScriptStep, mapLiveStepsToTraceRows, mapTraceToTraceRows, SCRIPT_STEP, sourcesOf, stepRows, toolInText, toolKeyOf, type TraceLiveOutcome, type TraceRow } from './step-data'
 
 const data = { tools: { details: { klaviyo: { name: 'Klaviyo' }, gmail: { name: 'Gmail' }, library: { name: 'Library' }, shopify: { name: 'Shopify' }, shipbob: { name: 'ShipBob' } } } } as unknown as AgentData
 const step = (label: string, startMs = 0, endMs = 100, kind: TraceStepKind = 'tool', depth = 1, detail = ''): TraceStep => ({ label, kind, startMs, endMs, depth, detail })
@@ -104,6 +104,34 @@ describe('mapTraceToTraceRows', () => {
   test('every kind icon exists in ICON_NAMES', () => {
     const known = new Set<string>(ICON_NAMES)
     for (const icon of Object.values(KIND_ICON)) expect(known.has(icon)).toBe(true)
+  })
+})
+
+// Stage 1 M4-U2b. Ways it could break, written first: a script's step reads as any tool's (no icon of its own, so a person can't tell
+// the one call that read from several tools); a step that names a tool connected by address asks for a logo file that doesn't exist
+// (a broken image in the trace); a step labelled like a script but of another kind (a model's, a failure) takes the script's icon.
+describe('a script step and the tools connected by address', () => {
+  const withAddress = { tools: { details: { shopify: { name: 'Shopify' }, 'mcp:kestreldesk': { name: 'Kestrel Desk' } } } } as unknown as AgentData
+  test('a script step has its own icon, and every icon is a real one', () => {
+    const rows = flatten(mapTraceToTraceRows(withAddress, { ...trace(), steps: [step(SCRIPT_STEP), step('Shopify · paid orders')] }))
+    expect(rows[0]).toMatchObject({ icon: 'code', title: SCRIPT_STEP, tool: null })
+    expect(rows[1]).toMatchObject({ icon: KIND_ICON.tool, tool: 'shopify' })
+    expect(ICON_NAMES as readonly string[]).toContain('code')
+  })
+  test('only a tool step with that label is a script step', () => {
+    expect(isScriptStep(step(SCRIPT_STEP))).toBe(true)
+    expect(isScriptStep(step(SCRIPT_STEP, 0, 1, 'model'))).toBe(false)
+    expect(isScriptStep(step(SCRIPT_STEP, 0, 1, 'fail'))).toBe(false)
+    expect(isScriptStep(step('Running a command'))).toBe(false)
+  })
+  test('a step that names a tool connected by address shows no logo, in a finished trace and a live one', () => {
+    expect(toolKeyOf(withAddress, 'Kestrel Desk')).toBeNull()
+    expect(toolKeyOf(withAddress, 'Shopify')).toBe('shopify')
+    expect(toolInText(withAddress, 'Reading Kestrel Desk tickets', ['shopify', 'mcp:kestreldesk'])).toBeNull()
+    const [row] = mapTraceToTraceRows(withAddress, { ...trace(), steps: [step('Kestrel Desk · open tickets')] })
+    expect(row).toMatchObject({ tool: null, title: 'Kestrel Desk · open tickets' })
+    expect(mapLiveStepsToTraceRows(withAddress, [{ label: 'Kestrel Desk · open tickets', tool: 'Kestrel Desk' }])[0]).toMatchObject({ tool: null })
+    expect(stepRows(withAddress, trace('Kestrel Desk · open tickets'))[0]).toMatchObject({ tool: null, read: false })
   })
 })
 

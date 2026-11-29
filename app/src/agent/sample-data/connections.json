@@ -1,0 +1,174 @@
+{
+  "note": "The two tools connected by address in the demo (Stage 1 M4-U2b, decision D3: only what a brand's people see). `detail` is route 162's answer, `tools` route 168's tools, each as the Admin's page reads them. Times are sample times (\"-3d 09:00\"). The summary the Tools list reads (tools.json details) must say the same state, path and changed count (mock.connections.test.ts holds them equal). All invented: the addresses are .example, the hashes are made up. Larkdesk is live with one tool that changed since the Inhouse team confirmed it; Ledgerline waits for an Admin's sign-in. Nothing here signs in or sends a key: the demo's steps refuse.",
+  "connections": {
+    "mcp:larkdesk": {
+      "detail": {
+        "id": "mcp:larkdesk",
+        "slug": "larkdesk",
+        "name": "Larkdesk",
+        "about": "Helpdesk tickets and customers",
+        "generation": 1,
+        "rev": 4,
+        "transport": "https",
+        "path": "signin",
+        "connector": null,
+        "destinations": {
+          "mcp": "https://mcp.larkdesk.example/mcp",
+          "metadata": [
+            "https://mcp.larkdesk.example/.well-known/oauth-protected-resource"
+          ],
+          "issuer": "https://login.larkdesk.example",
+          "authorize": "https://login.larkdesk.example/authorize",
+          "token": "https://login.larkdesk.example/token",
+          "registration": null,
+          "revoke": null
+        },
+        "era": "modern",
+        "settings": {},
+        "trusted": false,
+        "adminMaySignIn": true,
+        "paused": false,
+        "state": "live",
+        "list": {
+          "fetchedAt": "0d 06:00",
+          "ttlMs": 3600000,
+          "complete": true
+        }
+      },
+      "tools": [
+        {
+          "name": "search_tickets",
+          "hubName": "larkdesk_search_tickets",
+          "title": "Read tickets",
+          "description": "Find tickets by status, customer or assignee",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "query"
+            ]
+          },
+          "defHash": "9763938941739de72a0fce98f30e235761a0152455cba9d9cfc28ec3ed611b2c",
+          "mode": "read",
+          "confirmedHash": "9763938941739de72a0fce98f30e235761a0152455cba9d9cfc28ec3ed611b2c",
+          "hidden": null,
+          "readOnlyHint": true
+        },
+        {
+          "name": "get_customer",
+          "hubName": "larkdesk_get_customer",
+          "title": "Read customers",
+          "description": "Profiles, past tickets and satisfaction",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "email": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "email"
+            ]
+          },
+          "defHash": "f9b3c49ff75a2a6058686610d81459a6eac7bc5fdaef44be32a56d5f886c3430",
+          "mode": "read",
+          "confirmedHash": "f9b3c49ff75a2a6058686610d81459a6eac7bc5fdaef44be32a56d5f886c3430",
+          "hidden": null,
+          "readOnlyHint": true
+        },
+        {
+          "name": "close_ticket",
+          "hubName": "larkdesk_close_ticket",
+          "title": "Close a ticket",
+          "description": "Close a ticket and tell the customer",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "ticket_id": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "customer_note": {
+                "type": "string"
+              },
+              "notify_customer": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "ticket_id"
+            ]
+          },
+          "defHash": "abcf3b4156f3bb684f50272c12d3aae64d51f46c2199b22a40d3cf241d44cc1b",
+          "mode": "write",
+          "confirmedHash": "abcf3b4156f3bb684f50272c12d3aae64d51f46c2199b22a40d3cf241d44cc1b",
+          "hidden": null,
+          "readOnlyHint": false
+        },
+        {
+          "name": "update_ticket",
+          "hubName": "larkdesk_update_ticket",
+          "title": "Update a ticket",
+          "description": "Change a ticket's status, priority or assignee",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "ticket_id": {
+                "type": "integer"
+              },
+              "priority": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ticket_id"
+            ]
+          },
+          "defHash": "0b03a0d2f9be97ab3437fe97f22308f6c9460d7e7b72312447763117b3fbbc8f",
+          "mode": "write",
+          "confirmedHash": "945b95bb2e028e92ce30e98dc22c16d68b5aa07740abe0db449af1d6aefb5ebb",
+          "hidden": "changed",
+          "readOnlyHint": false
+        }
+      ]
+    },
+    "mcp:ledgerline": {
+      "detail": {
+        "id": "mcp:ledgerline",
+        "slug": "ledgerline",
+        "name": "Ledgerline",
+        "about": "Invoices, payouts and refunds",
+        "generation": 1,
+        "rev": 1,
+        "transport": "https",
+        "path": "signin",
+        "connector": null,
+        "destinations": {
+          "mcp": "https://mcp.ledgerline.example/mcp",
+          "metadata": [
+            "https://mcp.ledgerline.example/.well-known/oauth-protected-resource"
+          ],
+          "issuer": "https://auth.ledgerline.example",
+          "authorize": "https://auth.ledgerline.example/authorize",
+          "token": "https://auth.ledgerline.example/token",
+          "registration": null,
+          "revoke": null
+        },
+        "era": "modern",
+        "settings": {},
+        "trusted": false,
+        "adminMaySignIn": true,
+        "paused": false,
+        "state": "waiting_signin",
+        "list": null
+      },
+      "tools": []
+    }
+  }
+}

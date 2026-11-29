@@ -172,6 +172,46 @@
       "conn": "Klaviyo official connection, being set up by the Inhouse team",
       "site": "klaviyo.com",
       "liveBy": "+4d 09:00"
+    },
+    "mcp:larkdesk": {
+      "accountId": "mcp:larkdesk",
+      "name": "Larkdesk",
+      "desc": "Helpdesk tickets and customers",
+      "ex": [],
+      "read": "",
+      "draft": "",
+      "run": "",
+      "conn": "",
+      "site": "",
+      "paused": false,
+      "connection": {
+        "id": "mcp:larkdesk",
+        "state": "live",
+        "path": "signin",
+        "trusted": false,
+        "adminMaySignIn": true,
+        "changed": 1
+      }
+    },
+    "mcp:ledgerline": {
+      "accountId": "mcp:ledgerline",
+      "name": "Ledgerline",
+      "desc": "Invoices, payouts and refunds",
+      "ex": [],
+      "read": "",
+      "draft": "",
+      "run": "",
+      "conn": "",
+      "site": "",
+      "paused": false,
+      "connection": {
+        "id": "mcp:ledgerline",
+        "state": "waiting_signin",
+        "path": "signin",
+        "trusted": false,
+        "adminMaySignIn": true,
+        "changed": 0
+      }
     }
   },
   "fieldGuide": {
@@ -182,6 +222,7 @@
     "conn": "how it is connected",
     "catalog.need": "lowest stage index that includes it (0 Watch, 1 Act, 2 Run)",
     "channels": "where the team hears from the agent (decision D6): not a tool it reads. need is the stage it starts at; since is when it was connected",
-    "details.acts": "a write operation on this tool is on, so the agent may draft changes for approval (the product's `acts`). As in the product, only Shopify has one (#654)"
+    "details.acts": "a write operation on this tool is on, so the agent may draft changes for approval (the product's `acts`). As in the product, only Shopify has one (#654)",
+    "details.connection": "a tool connected by address (Stage 1 M4-U2b, decision D3): its list row and page read this summary and sample-data/connections.json's detail. Never in `connected`, as in the product. Only the Normal scenario has them; Tool disconnected says it couldn't read them (`connectionsUnreadable`)"
   }
 }

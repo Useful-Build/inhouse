@@ -15,7 +15,7 @@ import type {
   Problem, SkillDef, StageIndex, StampRecord, TablePart, TeamRequest, ToolSetup, ToolsData, Trace, UsageData, MemoryLine, WaitingMemory,
 } from './types'
 import { AgentError, CHAT_TITLE_MAX, STAGES } from './types'
-import type { BatchCovers, ConnectionsClient } from './types'
+import type { BatchCovers, ConnectionDetail, ConnectionsClient, ConnectionToolsAnswer } from './types'
 import type { ChatEngine, Host } from './mock-chat'
 import { shownClock, shownDateTimeIn, shownTimeOn } from './upgrade-times'
 import { DEMO_START, demoDayAt, demoNow } from './demo-clock'
@@ -30,6 +30,7 @@ import type { InviteInput } from '../../shared/contract/members'
 import type { AvailableChannels, NotifyChannelList, PutNotifyChannels } from '../../shared/contract/notify-slack'
 import type { ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution } from '../../shared/contract/actions'
 import type { MockActions } from './mock-actions'
+import type { MockConnections } from './mock-connections'
 import type { DemoNotify } from './mock-notify'
 import type { MockJobs } from './mock-jobs'
 import type { Permission } from '../../shared/contract/permissions'
@@ -95,6 +96,11 @@ const brandedMeta = override.brandName ? { ...sampleMeta, brand: { ...sampleMeta
 const meta = { ...brandedMeta, currentUser: { ...brandedMeta.currentUser, id: ME_ID } }
 /** Every tool connected and read: the scenarios below set `connection`, `setup` and `readDone` their own way. */
 const tools: ToolsData = { ...sampleTools, ...(override.channels === false ? { channels: [] } : {}), connection: {}, setup: {}, readDone: sampleTools.connected.length }
+/**
+ * The tools connected by address (Stage 1 M4-U2b, D3) show in the Normal scenario and the one at the cap: the brand's days. Not on the
+ * first day (nothing is connected yet), while the morning check is still reading, or when the hub couldn't answer for them.
+ */
+const withoutAddressTools = (t: ToolsData): ToolsData => ({ ...t, details: Object.fromEntries(Object.entries(t.details).filter(([, d]) => d.connection === undefined)) })
 
 /** v2: times are on the demo clock and records carry who did it. v1 is dropped. Before C1 (P1) a time was saved as it
  *  showed ("8:03 AM", with a sortable minute); `sanitize` turns those into instants, so the key doesn't change. */
@@ -272,7 +278,7 @@ const FIRST_DAY_TOOLS = [...tools.connected, ...tools.beingConnected.filter(k =>
 const FIRST_DAY: AgentData = {
   ...DATA,
   ...NOTHING_YET,
-  tools: { ...DATA.tools, connected: [], channels: [], beingConnected: FIRST_DAY_TOOLS, setup: firstDaySetup(FIRST_DAY_TOOLS), readDone: 0 },
+  tools: { ...withoutAddressTools(DATA.tools), connected: [], channels: [], beingConnected: FIRST_DAY_TOOLS, setup: firstDaySetup(FIRST_DAY_TOOLS), readDone: 0 },
   routines: DATA.routines.filter(r => !r.inChat).map(({ last: _last, ...r }) => r),
   skills: skills.filter(s => !s.mine).map(s => ({ ...s, used: 'Not used yet' })),
 }
@@ -280,13 +286,15 @@ const FIRST_DAY: AgentData = {
  * Still loading: a real client starts here, with empty lists, until the agent's data arrives. The tools are known (the
  * morning check is reading them, scenarios.json `readDone` of them so far); everything they hold isn't yet.
  */
-const LOADING: AgentData = { ...DATA, ...NOTHING_YET, status: 'loading', resources: Object.fromEntries(RESOURCE_KEYS.map(k => [k, { status: 'loading' }])) as Record<ResourceKey, ResourceStatus>, routines: [], skills: [], skillSuggestions: [], tools: { ...DATA.tools, readDone: scenarios.Loading.today.readDone } }
+const LOADING: AgentData = { ...DATA, ...NOTHING_YET, status: 'loading', resources: Object.fromEntries(RESOURCE_KEYS.map(k => [k, { status: 'loading' }])) as Record<ResourceKey, ResourceStatus>, routines: [], skills: [], skillSuggestions: [], tools: { ...withoutAddressTools(DATA.tools), readDone: scenarios.Loading.today.readDone } }
 /** One tool's login expired this morning (scenarios.json): it stays connected but can't be read. */
 const LOST_TOOL = scenarios['Tool disconnected'].tool
 if (!Object.hasOwn(tools.details, LOST_TOOL)) throw new Error('Sample data: the Tool disconnected scenario names an unknown tool.')
 const TOOL_DISCONNECTED: AgentData = {
   ...DATA,
-  tools: { ...DATA.tools, connection: { [LOST_TOOL]: { status: 'disconnected', since: sampleAt('the Tool disconnected scenario', scenarios['Tool disconnected'].at) } } },
+  // The hub couldn't answer for the tools connected by address (`connectionsUnreadable`, route C's flag, #779): the list holds the built-in tools
+  // alone and says so, and a link to one of them says it couldn't be read.
+  tools: { ...withoutAddressTools(DATA.tools), connection: { [LOST_TOOL]: { status: 'disconnected', since: sampleAt('the Tool disconnected scenario', scenarios['Tool disconnected'].at) } }, connectionsUnreadable: true },
 }
 /** At the cap: this month's own usage with spend at the cap (usage.json `capReached`), so the chart, the cost per
  *  conversation and the breakdowns agree with it. Earlier months don't change. */
@@ -1117,11 +1125,31 @@ export class MockAgent implements AgentClient {
   /** The demo has no sign-in at a tool: the address is this app's own, which the Tools page reads as "connected" (no navigation). */
   connectTool(key: string): Promise<{ authorizeUrl: string }> { return Promise.resolve({ authorizeUrl: `/tools/${encodeURIComponent(key)}?connected=1` }) }
   disconnectTool(_key: string): Promise<{ revoked: boolean }> { return this.rejected('unavailable', "Disconnecting isn't connected in this demo.", true) }
-  /** Stage 1 M4-U1 (D3): the demo shows what a brand's people see, so every connect-by-address call is refused until M4-U2b. No notice: the screen says it. */
+  /**
+   * Stage 1 M4-U1 and M4-U2b (D3): the demo shows what a brand's people see, so the Inhouse team's calls (detect, prepare, the tools' confirm)
+   * are refused, with no notice (the screen says it). An Admin or the team reads a connection and its tools on sample data
+   * (mock-connections.ts), as the product's routes 162 and 168 answer; a Member is refused, as they are. The Admin's own step is a refusing stub
+   * in the demo's style: no sign-in starts and no key is sent or kept.
+   */
   readonly connections: ConnectionsClient = (() => {
     const refuse = (): Promise<never> => this.rejected('unavailable', "Connecting a tool by address isn't available in this demo.", false)
-    return { detect: refuse, prepare: refuse, read: refuse, startSignIn: refuse, giveCredential: refuse, tools: refuse, confirmTools: refuse }
+    const refuseStep = (words: string) => (): Promise<never> => this.rejected('unavailable', words, false)
+    const load = this.demoConnections.bind(this)
+    return {
+      detect: refuse, prepare: refuse, confirmTools: refuse,
+      startSignIn: refuseStep("Signing in isn't available in this demo."),
+      giveCredential: refuseStep("Saving a key isn't available in this demo."),
+      read: id => this.refuseMember<ConnectionDetail>() ?? load().then(c => c.read(id)),
+      tools: id => this.refuseMember<ConnectionToolsAnswer>() ?? load().then(c => c.tools(id)),
+    }
   })()
+  /** The demo's tools connected by address (mock-connections.ts): loaded with the first read of one, outside Today's first load. */
+  private demoConnectionsLoad: Promise<MockConnections> | null = null
+  private demoConnections(): Promise<MockConnections> {
+    return this.demoConnectionsLoad ??= import('./mock-connections').then(m => new m.MockConnections({
+      listed: id => this.read().tools.details[id]?.connection !== undefined,
+    }))
+  }
   forgetMemory(key: string, forgotten: boolean) {
     // A team line is the brand's (row 45: an admin or the Inhouse team); a person's own is theirs to forget (row 44).
     if (this.read().memory.team.some(g => g.lines.some(l => l.key === key))) { const refused = this.refuseMember<void>(); if (refused) return refused }
@@ -1419,6 +1447,8 @@ export class MockAgent implements AgentClient {
       }
       if (n.text === undefined) throw new Error(`Sample data: the notification at "${n.at}" has no text.`)
       const link = linkOf(n.opens)
+      // A tool connected by address the scenario doesn't list (the hub couldn't answer for them) has no page to open.
+      if (link.to === 'tool' && !Object.hasOwn(data.tools.details, link.key)) continue
       const person = data.people.members.some(m => m.name === n.who) ? n.who : undefined
       const id = noticeId(n.text)
       // "A question is waiting" says so only while one waits: once the last is answered it is read, and waits on no one. (The

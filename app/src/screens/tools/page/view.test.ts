@@ -17,12 +17,17 @@ const WHO: Who[] = ['team', 'admin', 'member']
 const conn = (state: State, path: (typeof PATHS)[number], adminMaySignIn: boolean, changed = 0) => ({ state, path, adminMaySignIn, changed })
 
 describe('who is looking', () => {
-  test('from what the server says they may do, never a role name; nothing known is a Member', () => {
+  test('from what the server says they may do (a known role other than the Inhouse team\'s never makes a person the team); nothing known is a Member', () => {
     expect(whoIs({ editTechnical: true, editBrandSettings: true })).toBe('team')
     expect(whoIs({ editTechnical: false, editBrandSettings: true })).toBe('admin')
     expect(whoIs({ editTechnical: false, editBrandSettings: false })).toBe('member')
     expect(whoIs(null)).toBe('member')
     expect(whoIs(undefined)).toBe('member')
+    // The demo's sample Admin may do everything, the technical right too, and is still an Admin (Stage 1 M4-U2b, D3).
+    expect(whoIs({ editTechnical: true, editBrandSettings: true }, 'admin')).toBe('admin')
+    expect(whoIs({ editTechnical: true, editBrandSettings: true }, 'inhouse')).toBe('team')
+    expect(whoIs({ editTechnical: false, editBrandSettings: true }, 'inhouse')).toBe('admin')
+    expect(whoIs({ editTechnical: true, editBrandSettings: false }, 'member')).toBe('member')
   })
 })
 

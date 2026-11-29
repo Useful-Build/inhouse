@@ -7,6 +7,8 @@
 // with its first opening), and its answer covers exactly the items and totals on screen when the press began. A waiting
 // batch reads itself every few seconds, since items joining it keep its rev (no `action.updated`). An admins card says
 // whom it waits for, and its asker may withdraw it.
+// Stage 1 M4-U2b (N46; mockup set 2, screen 4A): a write on a tool nobody has reviewed says so in one sentence and lists every
+// argument the tool will receive as a name and its value, in full (unreviewed.ts). Nothing from the tool's own words is on it.
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { agent } from '../../agent'
 import type { ActionCard } from '../../agent/types'
@@ -29,6 +31,7 @@ import { display } from '../../state/display'
 import type { BatchSheetProps } from './BatchSheet'
 import { ItemRowView, RowLine } from './ItemRow'
 import { detailRows } from './item-detail'
+import { argRows, isUnreviewed, UNREVIEWED_TEXT } from './unreviewed'
 
 /** How often a waiting batch reads itself: items joining it keep its rev, so no `action.updated` names them. */
 export const BATCH_REFRESH_MS = 5000
@@ -63,7 +66,8 @@ export function AskPart({ actionId }: { actionId: string }) {
   if (inhouse) {
     return <div className={cn(ACTION_CARD, 'px-4.5 pt-4 text-sm text-muted-foreground')} data-action-card="hidden">Your Inhouse agent proposed an action here. Only the brand's team can see it.</div>
   }
-  return <AskCard actionId={actionId} />
+  // Keyed by the action: another card is another card (View as switches the chat's part from the Admin's card to the Member's).
+  return <AskCard key={actionId} actionId={actionId} />
 }
 
 /**
@@ -245,7 +249,10 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
     onResolve: (outcome, n) => send({ kind: 'resolve', outcome, label: '', primary: false, key: 'item' }, card, n),
   }
   const sub = gone ? { text: GONE_KICKER, warn: false } : subtitleOf(card, whose)
-  const risk = gone ? null : riskLine(card)
+  // A write on an unreviewed tool says why it asks in its own sentence; the generic risk line adds nothing then.
+  const unreviewed = !gone && isUnreviewed(card)
+  const args = unreviewed ? argRows(card.lines) : null
+  const risk = gone || unreviewed ? null : riskLine(card)
   const table = !!batch && isTable(batch)
   const rows = batch ? batch.firstRows.slice(0, previewRows(batch)) : []
   const more = batch ? batch.itemCount - rows.length : 0
@@ -295,7 +302,18 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
           {rows.map((r, i) => <ItemRowView key={i} row={r} detail={batch.firstDetails?.[i]} />)}
         </ul>
       ))}
-      {!batch && card.lines.length > 0 && (
+      {unreviewed && <p className="m-0 mx-4.5 mb-2.5 text-sm text-pretty text-muted-foreground" data-card-unreviewed>{UNREVIEWED_TEXT}</p>}
+      {args !== null && (
+        <ul className="m-0 mx-4.5 list-none border-t border-divider p-0 text-sm" data-card-rows data-card-args>
+          {args.map((r, i) => (
+            <li key={`${i}|${r.label}`} className="flex flex-wrap gap-x-4 gap-y-0.5 border-b border-divider py-2.5" data-arg>
+              <span className={cn('shrink-0 basis-36 text-muted-foreground wrap-anywhere', r.rawLabel && 'font-mono text-xs leading-5')} data-arg-label>{r.label}</span>
+              <span className={cn('min-w-0 grow basis-48 whitespace-pre-wrap text-foreground wrap-anywhere', r.rawValue && 'font-mono text-xs leading-5')} data-arg-value>{r.value}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!batch && args === null && card.lines.length > 0 && (
         <ul className="m-0 mx-4.5 list-none border-t border-divider p-0 text-sm text-foreground-2" data-card-rows>
           {card.lines.map((l, i) => <li key={`${i}|${l}`} className="border-b border-divider py-2.25 leading-prose wrap-anywhere">{l}</li>)}
         </ul>

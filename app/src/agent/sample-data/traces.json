@@ -16,7 +16,8 @@
     "morning": "the 6:00 AM morning check",
     "draft": "drafting one fix (opened from Activity)",
     "generic": "an answer from this morning's findings, and the off-script answer",
-    "other keys": "one per seeded answer (chats.json) and per scripted answer (chat-script.json), named in its \"trace\""
+    "other keys": "one per seeded answer (chats.json) and per scripted answer (chat-script.json), named in its \"trace\"",
+    "ticket-refund": "the answer in the ticket chat (a script reads two tools; its one change waits for an admin: Stage 1 M4-U2b)"
   },
   "toolDisconnectedVariant": {
     "trace": "morning",
@@ -2583,6 +2584,57 @@
           "kind": "answer",
           "startSeconds": 322,
           "endSeconds": 324,
+          "depth": 1,
+          "detail": "Sent to Chats"
+        }
+      ]
+    },
+    "ticket-refund": {
+      "title": "Close the refund ticket from Maya Lin and tell Maya the money went out.",
+      "durationSeconds": 9.2,
+      "cost": {
+        "minor": 4,
+        "currency": "USD"
+      },
+      "tokens": "11.4k",
+      "steps": [
+        {
+          "label": "Inhouse agent",
+          "kind": "root",
+          "startSeconds": 0,
+          "endSeconds": 9.2,
+          "depth": 0,
+          "detail": "Question in Chats"
+        },
+        {
+          "label": "Running a script",
+          "kind": "tool",
+          "startSeconds": 0.3,
+          "endSeconds": 4.6,
+          "depth": 1,
+          "detail": "Input: Maya Lin's open ticket in Larkdesk, the refund on order 4807 in Shopify · Output: ticket 5102, and a $64.00 refund that went out · 1 change waits for an admin"
+        },
+        {
+          "label": "Waits for an admin",
+          "kind": "approval",
+          "startSeconds": 4.7,
+          "endSeconds": 4.8,
+          "depth": 1,
+          "detail": "Nothing goes out until an admin allows it"
+        },
+        {
+          "label": "Wrote the answer",
+          "kind": "model",
+          "startSeconds": 4.9,
+          "endSeconds": 8.9,
+          "depth": 1,
+          "detail": "Sonnet 5.5"
+        },
+        {
+          "label": "Answer",
+          "kind": "answer",
+          "startSeconds": 8.9,
+          "endSeconds": 9.2,
           "depth": 1,
           "detail": "Sent to Chats"
         }

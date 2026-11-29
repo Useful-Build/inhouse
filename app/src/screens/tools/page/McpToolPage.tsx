@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
-import { agent } from '../../../agent'
+import { agent, now } from '../../../agent'
 import type { ConnectionDetail, ConnectionToolsAnswer, ToolDetail } from '../../../agent/types'
 import { fmtDayWord, fmtTime } from '../../../lib/format'
 import { display } from '../../../state/display'
@@ -57,14 +57,14 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   const clearToast = useUi(s => s.clearToast)
   const phone = useUi(s => s.phone)
   const me = useSyncExternalStore(agent.subscribe, agent.me)
-  const who = whoIs(me?.can)
+  const who = whoIs(me?.can, me?.role)
   const name = detail.name
   const paused = detail.paused === true
   const slug = connection.id.slice('mcp:'.length)
   const tap = phone ? TAP : undefined
 
-  // The page's own clock for "today at": taken once when it opens.
-  const [openedAt] = useState(() => Date.now())
+  // The page's own clock for "today at": taken once when it opens, on the app's clock (the demo's own in the demo).
+  const [openedAt] = useState(() => now())
   // What was read, with the connection it was read for: a page kept while the route moves to another tool (a bell link) must never show
   // or act on the first one's answers under the second one's name.
   const [readConn, setConn] = useState<ConnectionDetail | null>(null)

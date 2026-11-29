@@ -61,6 +61,8 @@ type RawMessage = { id: string; role: 'user' | 'agent'; text?: string; part?: Me
 const raw = actionsRaw as {
   tool: string; shop: string; batches: RawBatch[]; batchResult: string
   refund: { id: string; askedBy: string; title: string; lines: string[]; askedAt: string; order: number; customer: string; amount: string; result: string }
+  /** A write on a tool connected by address that no one at Inhouse has reviewed (Stage 1 M4-U2b): an admins card in a chat of the signed-in person's. */
+  closeTicket: { adminId: string; memberId: string; chatId: string; connection: { accountId: string; label: string }; title: string; lines: string[]; askedAt: string }
   ceilingSetAt: string
   ceiling: RawCeiling[]
   questions: RawQuestion[]
@@ -222,6 +224,24 @@ function refundRow(h: MockActionsHost, view: 'admin' | 'member'): Row {
   }
 }
 
+/**
+ * The unreviewed write the signed-in person asked in their chat (Stage 1 M4-U2b, N46): an admins card, exact, `unreviewed`, one call, never
+ * grantable. As an Admin they approve it; "View as" a Member they see it wait for an admin and may withdraw it (its twin, as the refund's).
+ */
+function closeTicketRow(h: MockActionsHost, view: 'admin' | 'member'): Row {
+  const c = raw.closeTicket
+  const mine = view === 'member'
+  const can = mine ? { ...NONE, withdraw: true } : { ...NONE, approve: true, deny: true }
+  return {
+    sendAtMs: null, items: [], waitingCan: can, only: view,
+    card: {
+      id: mine ? c.memberId : c.adminId, rev: 1, kind: 'exact', state: 'waiting', title: c.title, lines: c.lines, tool: c.connection, records: 1, reachesCustomer: false,
+      reversible: false, guardrail: 'unreviewed', chatId: c.chatId, askedBy: h.meId, askedAt: demoAt(c.askedAt), serverNow: demoAt(c.askedAt),
+      can, nudgeAlways: false, approverKind: 'admins', ...(mine ? { waitingFor: WAITING_FOR_ADMIN } : {}),
+    },
+  }
+}
+
 function operationOf(key: string): RawOperation {
   const op = Object.hasOwn(raw.operations, key) ? raw.operations[key] : undefined
   if (!op) throw new Error(`Sample data: actions.json names an unknown operation "${key}".`)
@@ -297,7 +317,7 @@ export class MockActions {
   constructor(h: MockActionsHost) { this.h = h; this.rows = this.fresh(); this.grants = this.freshGrants(); this.asked = this.freshQuestions() }
 
   private fresh(): Row[] {
-    return [...raw.batches.map(b => batchRow(this.h, b)), refundRow(this.h, 'admin'), refundRow(this.h, 'member'), ...raw.singles.map(s => singleRow(this.h, s))]
+    return [...raw.batches.map(b => batchRow(this.h, b)), refundRow(this.h, 'admin'), refundRow(this.h, 'member'), closeTicketRow(this.h, 'admin'), closeTicketRow(this.h, 'member'), ...raw.singles.map(s => singleRow(this.h, s))]
   }
   /** The questions asked of this person, open: each lives 7 days (the server's expiry). */
   private freshQuestions(): QRow[] {
@@ -579,7 +599,9 @@ export class MockActions {
     return raw.chats[chatId]!.messages.map(m => {
       const at = demoAt(m.at)
       const base = { id: m.id, turnId: m.turnId, runId: m.runId, pos: 0, at }
-      return m.role === 'user' ? { ...base, role: 'user' as const, text: m.text! } : { ...base, role: 'agent' as const, part: m.part!, trace: m.trace!, model: m.model! }
+      // The ticket chat names the Admin's card; "View as" a Member, the same card as theirs (its twin).
+      const part = m.part?.type === 'ask' && m.part.actionId === raw.closeTicket.adminId && this.h.role() === 'member' ? { ...m.part, actionId: raw.closeTicket.memberId } : m.part
+      return m.role === 'user' ? { ...base, role: 'user' as const, text: m.text! } : { ...base, role: 'agent' as const, part: part!, trace: m.trace!, model: m.model! }
     })
   }
   /**

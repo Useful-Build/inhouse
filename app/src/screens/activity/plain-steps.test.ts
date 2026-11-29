@@ -41,6 +41,9 @@ describe('plain steps', () => {
     expect(plainSteps(run(step('Searching memory', 'tool'), step('Using a tool', 'tool'), step('Using a tool', 'tool'))))
       .toEqual(['Searched memory.', 'Used a tool.'])
   })
+  test('a script is said in the past, in one plain line (Stage 1 M4-U2b)', () => {
+    expect(plainSteps(run(step('Running a script', 'tool'), step('Saved the closing note', 'model')))).toEqual(['Ran a script.', 'Saved the closing note.'])
+  })
   test('every demo trace gives plain sentences with no mechanics (failure 4)', () => {
     // The recorded file keeps seconds, not the contract's ms: only each step's label and kind matter here.
     for (const [key, t] of Object.entries(traces.traces)) {

@@ -287,6 +287,20 @@ export const STATES: UiState[] = [
   page_('act-chat-draft-orders', 'Normal', '#/chats/draft-orders', 'Create a draft order of 12 items', true),
   page_('act-chat-stock-fixes', 'Normal', '#/chats/stock-fixes', 'Remove 40 units of stock from item 8012', true),
   page_('act-chat-order-note', 'Normal', '#/chats/order-note', 'came from the order, not from you', true),
+  // Stage 1 M4-U2b (D3: the demo shows what a brand's people see): the changed tool's page (one notice), the Admin's step, the card for a
+  // write on an unreviewed tool in its chat, that chat's steps with a script's step opened, and what the demo says when it couldn't
+  // read the tools connected by address. The Tools list above (act-tools) lists both tools.
+  page_('act-tool-larkdesk', 'Normal', '#/tools/mcp:larkdesk', "One tool changed, so it's hidden", true),
+  page_('act-tool-ledgerline', 'Normal', '#/tools/mcp:ledgerline', 'Sign in to finish connecting', true),
+  page_('act-chat-ticket-refund', 'Normal', '#/chats/ticket-refund', "hasn't reviewed this tool yet", true),
+  {
+    name: 'act-chat-ticket-refund-steps', scenario: 'Normal', hash: '#/chats/ticket-refund', ready: "hasn't reviewed this tool yet", a11y: true,
+    act: async page => {
+      await page.getByRole('log', { name: 'Conversation' }).locator('[data-steps] > button').click()
+      await expect(page.getByRole('log', { name: 'Conversation' }).locator('[data-steps]')).toContainText('Running a script')
+    },
+  },
+  page_('act-tool-disconnected-unreadable', 'Tool disconnected', '#/tools', "couldn't read the tools connected by address"),
 ]
 
 /** Opens a state from a clean demo: a fixed theme, no agent-mark animation, no dot sweep. */
