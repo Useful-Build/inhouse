@@ -10,6 +10,8 @@ import { defineConfig } from 'vitest/config'
 // (the product's migrations applied), for `*.eval.workers.test.ts` only: that binding switches the Slack fake to the
 // eval workspace, so the other workers tests keep the fixture. CI runs it with the other two (`npm test`). Globals, because
 // its files live in app/test/, where CI has no node_modules to resolve `vitest` from (they type the two globals they use).
+// Stage 1 M4-P2: the connector kit's tests (app/connector-kit/tests/) run in the node and workers projects, so they use the
+// globals too (`vitest/globals` is in tsconfig.json's types): the kit is a package with no install of its own.
 export default defineConfig({
   test: {
     projects: [
@@ -20,8 +22,9 @@ export default defineConfig({
           name: 'node',
           environment: 'node',
           // P5 W5: the nightly connector cases' own test (test/connectors/mcp/run.test.ts) runs here too.
-          include: ['**/*.test.ts', '../test/connectors/mcp/**/*.test.ts'],
-          exclude: ['**/*.workers.test.ts', '**/node_modules/**'],
+          include: ['**/*.test.ts', '../test/connectors/mcp/**/*.test.ts', '../connector-kit/**/*.test.ts'],
+          exclude: ['**/*.workers.test.ts', '../connector-kit/**/*.workers.test.ts', '**/node_modules/**'],
+          globals: true,
         },
       },
       {
@@ -30,8 +33,9 @@ export default defineConfig({
         define: { __INHOUSE_HUB_TEST__: 'true' },
         test: {
           name: 'workers',
-          include: ['**/*.workers.test.ts'],
+          include: ['**/*.workers.test.ts', '../connector-kit/**/*.workers.test.ts'],
           exclude: ['**/node_modules/**', '**/*.eval.workers.test.ts'],
+          globals: true,
         },
       },
       {
