@@ -193,11 +193,11 @@ describe('route B (failures 2 to 4)', () => {
     expect(JSON.stringify(await linesSince(db, 0))).not.toContain('access_denied')
   })
 
-  // Review fold (#251): every accepted-state failure against every hub state, in a plain loop (7 x 4). `internal` is
+  // Review fold (#251): every accepted-state failure against every hub state, in a plain loop (8 x 4). `internal` is
   // not among them: it doesn't prove the hub took the state, so it writes nothing (next test).
-  const accepted: HubErrorCode[] = ['scope_mismatch', 'workspace_mismatch', 'connect_stale', 'connect_refused', 'upstream_unavailable', 'rate_limited', 'not_configured']
+  const accepted: HubErrorCode[] = ['scope_mismatch', 'workspace_mismatch', 'connect_stale', 'connect_refused', 'client_fault', 'upstream_unavailable', 'rate_limited', 'not_configured']
   const states = ['failed', 'disconnected', 'active', 'empty'] as const
-  it('an accepted state that failed: one row change and one line, never connecting, a closed-list code (7 x 4)', async () => {
+  it('an accepted state that failed: one row change and one line, never connecting, a closed-list code (8 x 4)', async () => {
     for (const code of accepted) {
       for (const hubState of states) {
         await db.prepare('DELETE FROM connector_accounts').run()
@@ -221,7 +221,7 @@ describe('route B (failures 2 to 4)', () => {
   // row, and any code added later (M4's included) writes nothing until someone shows it's proof. #686: no code exchange
   // answers `credentials_rejected` (only a refresh does), so it's not proof and writes nothing.
   const PROVEN_BY_HUB = ['not_configured', 'key_unavailable', 'upstream_rejected', 'upstream_unavailable', 'rate_limited',
-    'connect_refused', 'workspace_mismatch', 'scope_mismatch', 'connect_stale']
+    'connect_refused', 'client_fault', 'workspace_mismatch', 'scope_mismatch', 'connect_stale']
   it('only a code the hub gives after its state check writes the row; every other code, new ones included, writes nothing', async () => {
     expect([...PROVEN].sort()).toEqual([...PROVEN_BY_HUB].sort())
     for (const code of HUB_ERROR_CODES) {
@@ -235,8 +235,8 @@ describe('route B (failures 2 to 4)', () => {
       expect(rows, code).toBe(PROVEN_BY_HUB.includes(code) ? 1 : 0)
       expect((await linesSince(db, before)).length, code).toBe(PROVEN_BY_HUB.includes(code) ? 1 : 0)
     }
-    // Control: every M4 code is among those tried, and none is proof.
-    for (const code of ['needs_key', 'definition_changed', 'needs_input', 'leak', 'client_fault', 'not_built', 'connections_off'] as const) {
+    // Control: every remaining M4 code is among those tried, and none is proof.
+    for (const code of ['needs_key', 'definition_changed', 'needs_input', 'leak', 'not_built', 'connections_off'] as const) {
       expect(HUB_ERROR_CODES, code).toContain(code)
       expect(PROVEN.has(code), code).toBe(false)
     }

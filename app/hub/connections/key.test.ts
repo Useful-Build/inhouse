@@ -22,7 +22,7 @@ import { parseKeyRing } from '../crypto/keyring'
 import { open } from '../crypto/envelope'
 import { CLIENT_DOC_URL, MODERN } from '../testing/fixtures/kit'
 import type { Upstream } from '../oauth/http'
-import { StoredClientsSchema } from '../oauth/flow'
+import { createRenewalTracker, StoredClientsSchema } from '../oauth/flow'
 import { connectionHooks, objectOps } from './hooks'
 import * as G from './gateway'
 import { keyActorRefusal, keyCredential, keyCredentialFor } from './key'
@@ -559,7 +559,7 @@ describe('the credentialFor hook for a key', () => {
     const r = raw(x)
     const ctx = (record: ConnectionRecord) => ({
       record, request: { kind: 'list' } as const, keyring: () => parseKeyRing(x.w.ringJson), nowMs: x.w.clock.ms, read: () => record,
-      send: (async () => ({ ok: false, refusal: 'not_listed' })) as never, update: () => null,
+      send: (async () => ({ ok: false, refusal: 'not_listed' })) as never, update: () => null, renewal: createRenewalTracker(),
     })
     expect(await keyCredentialFor(ctx(r))).toEqual({ ok: true, value: { credential: { header: 'X-Api-Key', value: HELPDESK_KEY }, cls: 'key', key: HELPDESK_KEY } })
     expect(await keyCredentialFor(ctx({ ...r, key: null }))).toMatchObject({ ok: false, error: { code: 'needs_key' } })
