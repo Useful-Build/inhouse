@@ -18,7 +18,7 @@ const admin = actor('admin')
 const member = actor('memberA')
 
 /** A slug no other test or run takes (a removed slug is never prepared again). */
-const unique = () => `e2e${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
+const unique = () => `e2e${crypto.randomUUID().replaceAll('-', '').slice(0, 20)}`
 const open = `https://${HOSTS.modern}/open/mcp`
 const body = (slug: string, over: Record<string, unknown> = {}) => ({
   slug, name: 'Probe desk', about: 'Tickets and replies', adminMaySignIn: false,
