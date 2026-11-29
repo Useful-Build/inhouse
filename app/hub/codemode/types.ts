@@ -34,10 +34,17 @@ export type ScriptBudget = { bytes: number; ms: number }
  * past the bytes the script had left.
  */
 export type ScriptToolAnswer =
-  | { ok: true; value: unknown; bytes: number; source?: string }
-  | { ok: false; error: HubError; bytes: number; overBudget?: true }
+  | { ok: true; value: unknown; bytes: number; source?: string; proposed?: true }
+  | { ok: false; error: HubError; bytes: number; overBudget?: true; fixed?: string }
+// Stage 1 M4-K3 (N48): `proposed`: the call recorded a write proposal (nothing went upstream; not one of the script's
+// calls). `fixed`: one of tools-binding.ts's own fixed messages (the proposal caps), shown as is.
 
 /** The backend of a script's `tools` (tools-binding.ts `scriptTools`). */
 export type ScriptTools = {
   call(server: string, tool: string, args: Record<string, unknown>, budget: ScriptBudget): Promise<ScriptToolAnswer>
+  /**
+   * Stage 1 M4-K3 (N48): present only on a call that may propose. Null when the name is no write a script may propose
+   * (the call then runs through `call`, counted as ever); else the proposal's answer.
+   */
+  propose?(server: string, tool: string, args: Record<string, unknown>): Promise<ScriptToolAnswer | null>
 }

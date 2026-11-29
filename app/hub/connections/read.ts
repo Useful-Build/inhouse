@@ -37,6 +37,8 @@ import type { ConnectionGatewayDeps } from './gateway'
 import type { ObjectOpContext } from './hooks'
 import { callable, callFresh } from './snapshot'
 import { DEADLINE_MS, MAX_READ_BYTES } from '../codemode/caps'
+import { WriteToolInfoSchema } from '../index/schemas'
+import { WRITE_TOOLS } from './write'
 import type { ConnectionRecord } from './record'
 import type { ConnectionState } from '../index/contract'
 
@@ -185,6 +187,21 @@ export function connectionReads(deps: ConnectionGatewayDeps): ConnectionReads {
       }
       const answer = ReadAnswerSchema.safeParse(r.value)
       return answer.success ? ok(answer.data) : err('internal', 'read_answer')
+    },
+    // Stage 1 M4-K3 (N48): a script's write proposal names a confirmed write of a live, unpaused connection, read from
+    // the one object its slug names (write.ts `writeToolsOp`: the stored snapshot, never upstream). Anything else: null.
+    async writeTool(name) {
+      const slug = slugOfName(name)
+      if (slug === null) return null
+      const accountId = `mcp:${slug}`
+      const r = await settledAnswer(deps.object(accountId).connectionOp(accountId, WRITE_TOOLS, {}))
+      if (!r.ok) return null
+      const listed = z.array(WriteToolInfoSchema).safeParse(r.value)
+      if (!listed.success) {
+        log('hub_internal', { accountId, code: 'write_tools_answer' })
+        return null
+      }
+      return listed.data.find(t => t.hubName === name && t.accountId === accountId) ?? null
     },
   }
 }

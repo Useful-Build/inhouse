@@ -20,7 +20,21 @@
 // client refuses any request once the script's total is spent. Slack's raw answer is read inside its SignIn
 // (app/hub/signin/, Lane 4), so a Slack call is charged its result as the proxy hands it over (non-text parts already
 // dropped there): the closest point outside that object.
-import type { CallerScope, HubResult } from '../index/contract'
+//
+// Stage 1 M4-K3 (N48): writes from a script. Only on a code_run call BrandAgent admitted (`propose`, so a `ProposalList`
+// is passed), a script call that names a write doesn't run: it records a proposal (the write tool's name as the `actions`
+// server lists it, and the arguments, unchecked) and answers `{ proposed: true }`. Nothing goes upstream and it isn't one
+// of the script's 10 calls. The writes a script can name:
+// - `tools.shopify.<tool>` and `tools.slack.<tool>` that are a compiled write operation's tool (`shopify_order_tag_add`:
+//   WRITE_OPERATIONS with `.` as `_`), never `mcp.tool.call`;
+// - `tools.<slug>.<tool>` that its connection's object lists, now, as a confirmed write of a live, unpaused, trusted
+//   connection (N49: an untrusted connection isn't in `tools`, for writes as for reads: it answers `unknown_tool`).
+// At most SCRIPT_PROPOSALS_MAX.proposals a script and MAX_PROPOSAL_BYTES of arguments in all; past either the call
+// throws. Without a list (a helper, a run with no `actions`, a call BrandAgent didn't admit) the binding is K1's: a write
+// names no read tool and throws. The product resolves each proposal as it would the same call from the model (records,
+// leak and trust included); nothing here is trusted there.
+import type { CallerScope, HubResult, ScriptProposal } from '../index/contract'
+import { SCRIPT_PROPOSALS_MAX, WRITE_OPERATIONS } from '../index/contract'
 import { err, hubError } from '../index/errors'
 import { CONNECTION_SLUG, HUB_TOOL_NAME, RESERVED_CONNECTION_SLUGS } from '../index/schemas'
 import { callReadyTool, listReadyTools, type McpClient, type McpToolResult, type ReadyGatewayDeps, type ShopifyReadClient } from '../registry/registry'
@@ -67,6 +81,38 @@ export async function listScriptTools(deps: ReadyGatewayDeps): Promise<ScriptToo
     out.push({ server: slug, tool: t.name.slice(slug.length + 1), name: t.name, kind: 'connection', description: t.description, inputSchema: t.inputSchema })
   }
   return out
+}
+
+/** Stage 1 M4-K3 (N48): the most bytes of arguments, all of a script's proposals together (JSON). */
+export const MAX_PROPOSAL_BYTES = 128 * 1024
+
+export const PROPOSALS_FULL_MESSAGE = `at most ${SCRIPT_PROPOSALS_MAX.proposals} proposed writes per script`
+export const PROPOSALS_BYTES_MESSAGE = `at most ${MAX_PROPOSAL_BYTES / 1024} KB of proposed writes' details per script; propose fewer or smaller writes`
+
+/** The compiled write tools a script may propose (N48), by our name: each operation key with `.` as `_`. */
+export const COMPILED_WRITE_TOOLS: ReadonlySet<string> = new Set(
+  WRITE_OPERATIONS.filter(k => k !== 'mcp.tool.call').map(k => k.replaceAll('.', '_')),
+)
+
+/**
+ * One script's proposals (N48), in order. Filled only through `scriptTools`' `propose`; read once the script has finished
+ * (route.ts hands them over only when it finished cleanly).
+ */
+export class ProposalList {
+  readonly #list: ScriptProposal[] = []
+  #bytes = 0
+  get proposals(): ScriptProposal[] {
+    return this.#list.map(p => ({ ...p }))
+  }
+  add(tool: string, args: Record<string, unknown>): ScriptToolAnswer {
+    if (this.#list.length >= SCRIPT_PROPOSALS_MAX.proposals) return { ok: false, error: hubError('rate_limited'), bytes: 0, fixed: PROPOSALS_FULL_MESSAGE }
+    const bytes = jsonBytes({ tool, args })
+    if (this.#bytes + bytes > MAX_PROPOSAL_BYTES) return { ok: false, error: hubError('result_too_large'), bytes: 0, fixed: PROPOSALS_BYTES_MESSAGE }
+    this.#bytes += bytes
+    // A copy: the script's own object never changes what was recorded.
+    this.#list.push({ tool, args: JSON.parse(JSON.stringify(args)) as Record<string, unknown> })
+    return { ok: true, value: { proposed: true }, bytes: 0, proposed: true }
+  }
 }
 
 /** What a compiled tool's upstream clients have read for one script call, against what the script had left. */
@@ -128,8 +174,25 @@ function connectionTool(deps: ReadyGatewayDeps, server: string, tool: string): s
  * runs with are the gateway's own, its upstream clients metered, with no code mode and no connections (so no script
  * reaches code mode, and a compiled name never falls through to a connection).
  */
-export function scriptTools(deps: ReadyGatewayDeps, scope: CallerScope): ScriptTools {
+export function scriptTools(deps: ReadyGatewayDeps, scope: CallerScope, proposals?: ProposalList): ScriptTools {
   return {
+    // Stage 1 M4-K3 (N48): only with a list. Null for anything that isn't a write a script may propose (the call then runs
+    // as a read, counted). A connection's name asks its one object (its stored snapshot, never upstream).
+    ...(proposals ? {
+      async propose(server: string, tool: string, args: Record<string, unknown>): Promise<ScriptToolAnswer | null> {
+        if (OWN_SERVERS.includes(server)) {
+          const name = `${server}_${tool}`
+          return COMPILED_WRITE_TOOLS.has(name) ? proposals.add(name, args) : null
+        }
+        const name = connectionTool(deps, server, tool)
+        if (name === null || !deps.connections?.writeTool) return null
+        const w = await deps.connections.writeTool(name)
+        if (w === null) return null
+        // N49: an untrusted connection isn't in `tools`, for a write as for a read.
+        if (!w.trusted) return { ok: false, error: hubError('unknown_tool'), bytes: 0 }
+        return proposals.add(w.hubName, args)
+      },
+    } : {}),
     async call(server: string, tool: string, args: Record<string, unknown>, budget: ScriptBudget): Promise<ScriptToolAnswer> {
       const own = ownTool(deps, server, tool)
       if (own !== null) {

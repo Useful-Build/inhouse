@@ -13,7 +13,7 @@
 // override, test-shop.ts), each inside the guarded branch
 // `__INHOUSE_HUB_TEST__ && env.INHOUSE_TEST_BUILD === '1'`; wrangler.hub.jsonc defines it "false", so esbuild drops it.
 import { WorkerEntrypoint } from 'cloudflare:workers'
-import type { AccountStatus, CallerScope, CallToolOptions, HubResult, ReadGateway as ReadApi, ServerGateway as ServerApi, ToolInfo } from './contract'
+import type { AccountStatus, CallerScope, CallToolOptions, CallToolValue, HubResult, ReadGateway as ReadApi, ServerGateway as ServerApi, ToolInfo } from './contract'
 import { err } from './errors'
 import { log } from './log'
 import { AccountIdSchema, CallerScopeSchema, ListToolsOptionsSchema, ToolNameSchema } from './schemas'
@@ -91,7 +91,7 @@ export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
     })
   }
 
-  async callTool(scope: CallerScope, name: string, args: unknown, options?: CallToolOptions): Promise<HubResult<{ data: unknown }>> {
+  async callTool(scope: CallerScope, name: string, args: unknown, options?: CallToolOptions): Promise<HubResult<CallToolValue>> {
     const started = Date.now()
     const parsedScope = CallerScopeSchema.safeParse(scope)
     const parsedName = ToolNameSchema.safeParse(name)
@@ -100,10 +100,13 @@ export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
       if (!parsedName.success) return err('invalid_args', 'name')
       const shop = await shopFor(this.env, options)
       if (!shop.ok) return shop
+      // Stage 1 M4-K3 (N48): `propose` (checked by shopFor's strict parse) lets a code_run script record writes as proposals;
+      // they come back in their own field (registry.ts), never inside `data`.
+      const propose = (options as CallToolOptions | undefined)?.propose === true
       // P5 (p5-w2): code mode over env.LOADER, read only by shopify_script_run. Its reads go through the same shopifyFor,
       // so a test shop (shopFor) holds for scripts too and the hub's SHOPIFY_SHOP is never read while one is set.
       // Stage 1 M4-T: and the tools connected by address (connections/read.ts), each run inside its own object.
-      return callReadyTool({ ...(await readyGatewayDeps(this.env, shop.value.shop)), codemode: codeModeFor(this.env), connections: connectionReads(await connectionDeps(this.env)) }, parsedScope.data, parsedName.data, args)
+      return callReadyTool({ ...(await readyGatewayDeps(this.env, shop.value.shop)), codemode: codeModeFor(this.env), connections: connectionReads(await connectionDeps(this.env)) }, parsedScope.data, parsedName.data, args, propose ? { propose } : {})
     })
     // A malformed registry already logged hub_config_invalid; this line then names no tool.
     const registry = await loadRegistry(this.env).catch(() => null)

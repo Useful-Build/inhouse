@@ -2,7 +2,7 @@
 // fixture connector) and throws at startup on any malformed module: loud, never half open. listTools and callTool are
 // the ReadGateway's logic, kept here as plain functions so the Node project tests them without workerd.
 import { z } from 'zod'
-import type { CallerScope, HubError, HubResult, ToolInfo } from '../index/contract'
+import type { CallerScope, CallToolValue, HubError, HubResult, ScriptProposal, ToolInfo, WriteToolInfo } from '../index/contract'
 import { ACCOUNT_ID, HUB_TOOL_NAME } from '../index/schemas'
 import { err, hubError, isHubErrorCode, ok } from '../index/errors'
 // P5 (p5-w2)
@@ -44,6 +44,12 @@ export type ConnectionReads = {
   list(name?: string): Promise<ConnectionReadTool[]>
   /** One read by our name, inside its connection's object (the confirm, pause, freshness and destination rule hold there). */
   call(name: string, args: Record<string, unknown>, opts?: ScriptReadOptions): Promise<ConnectionReadResult>
+  /**
+   * Stage 1 M4-K3 (N48): the confirmed write tool our name names, from its connection's stored snapshot now (never
+   * upstream), or null when the connection doesn't list it as a confirmed write (paused, not live, gone, unconfirmed).
+   * Left out (a test stand-in), no connection write is ever proposed.
+   */
+  writeTool?(name: string): Promise<WriteToolInfo | null>
 }
 
 /**
@@ -52,7 +58,21 @@ export type ConnectionReads = {
  * ready gateway's own deps, set only on its path (`callReadyTool`) and read only by code_run and code_describe, which
  * reach other tools through it with every check `callReadyTool` and the connection's object make (codemode/tools-binding.ts).
  */
-export type ToolContext = { shopify: ShopifyReadClient; scope: CallerScope; nowMs: number; mcp?: McpClient; codemode?: CodeMode; gateway?: ReadyGatewayDeps }
+export type ToolContext = {
+  shopify: ShopifyReadClient; scope: CallerScope; nowMs: number; mcp?: McpClient; codemode?: CodeMode; gateway?: ReadyGatewayDeps
+  /**
+   * Stage 1 M4-K3 (N48): set only on a call with `propose` (to a tool in PROPOSING_TOOLS). The tool sets `clean` to the
+   * writes its script proposed, and only when the script finished cleanly; `callReadyTool` hands them back in their own
+   * field. Left null, nothing is proposed.
+   */
+  proposals?: ProposalSink
+}
+
+/** Stage 1 M4-K3 (N48): where a script's proposals land (`clean` stays null unless the script finished cleanly). */
+export type ProposalSink = { clean: ScriptProposal[] | null }
+
+/** Stage 1 M4-K3 (N48): the only tools a call with `propose` may name. Any other is refused, never run as a plain read. */
+export const PROPOSING_TOOLS: ReadonlySet<string> = new Set(['code_run'])
 
 export type ToolDef<I> = {
   name: string
@@ -406,7 +426,7 @@ export async function callReadTool(deps: GatewayDeps, scope: CallerScope, name: 
   return runTool(deps, scope, t, args, undefined)
 }
 
-async function runTool(deps: GatewayDeps, scope: CallerScope, t: RegisteredTool, args: unknown, mcp: McpClient | undefined, gateway?: ReadyGatewayDeps): Promise<HubResult<{ data: unknown }>> {
+async function runTool(deps: GatewayDeps, scope: CallerScope, t: RegisteredTool, args: unknown, mcp: McpClient | undefined, gateway?: ReadyGatewayDeps, sink?: ProposalSink): Promise<HubResult<CallToolValue>> {
   const name = t.name
   const parsed = t.input.safeParse(args)
   if (!parsed.success) return err('invalid_args', name)
@@ -414,6 +434,7 @@ async function runTool(deps: GatewayDeps, scope: CallerScope, t: RegisteredTool,
   if (mcp) ctx.mcp = mcp
   if (deps.codemode) ctx.codemode = deps.codemode
   if (gateway) ctx.gateway = gateway
+  if (sink) ctx.proposals = sink
   const result = await t.run(ctx, parsed.data)
   if (!result.ok) {
     // Rebuilt here from the code alone: a tool's own message could carry upstream text, and it never reaches the runner.
@@ -434,7 +455,8 @@ async function runTool(deps: GatewayDeps, scope: CallerScope, t: RegisteredTool,
   if (json !== undefined && new TextEncoder().encode(json).byteLength > MAX_RESULT_BYTES) {
     return err('result_too_large', isMcpConnector(t.connector) ? `${name}; ${MCP_TOO_LARGE}` : name)
   }
-  return ok({ data: result.value })
+  // Stage 1 M4-K3 (N48): a script's proposals, in their own field and only when it finished cleanly (the tool says so).
+  return ok(sink?.clean ? { data: result.value, proposals: sink.clean } : { data: result.value })
 }
 
 /** Readiness once per account for one listing or call. */
@@ -475,7 +497,9 @@ export async function listReadyTools(deps: ReadyGatewayDeps, options: { name?: s
  * write_refused, any other unlisted name unknown_tool, an unconfigured or disconnected account not_configured, a scope
  * difference scope_mismatch, a paused account paused, a tool whose policy is off unknown_tool (it isn't listed).
  */
-export async function callReadyTool(deps: ReadyGatewayDeps, scope: CallerScope, name: string, args: unknown): Promise<HubResult<{ data: unknown }>> {
+export async function callReadyTool(deps: ReadyGatewayDeps, scope: CallerScope, name: string, args: unknown, opts: { propose?: boolean } = {}): Promise<HubResult<CallToolValue>> {
+  // Stage 1 M4-K3 (N48): `propose` is for a script tool only; on any other name it's refused before anything runs.
+  if (opts.propose === true && !PROPOSING_TOOLS.has(name)) return err('invalid_args', 'options')
   const t = deps.registry.tools.get(name)
   if (!t) {
     if (deps.registry.knownWrites?.has(name)) return err('write_refused', TOOL_NAME.test(name) ? name : undefined)
@@ -489,7 +513,7 @@ export async function callReadyTool(deps: ReadyGatewayDeps, scope: CallerScope, 
   const r = (await readinessByAccount(deps, [t.connector.accountId])).get(t.connector.accountId)!
   if (!r.ready) return err(r.code, t.connector.id)
   if (t.policy !== undefined && !r.policies.includes(t.policy)) return err('unknown_tool', name)
-  return runTool(deps, scope, t, args, isMcpConnector(t.connector) ? deps.mcpFor(t.connector) : undefined, deps)
+  return runTool(deps, scope, t, args, isMcpConnector(t.connector) ? deps.mcpFor(t.connector) : undefined, deps, opts.propose === true ? { clean: null } : undefined)
 }
 
 /** One connection read: arguments must be an object (the egress sends `{}` for none); the answer is capped as any tool's. */
