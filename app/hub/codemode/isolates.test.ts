@@ -40,7 +40,7 @@ class StandInLoader {
 }
 
 /** One trusted connection `desk` whose reads the test answers, trust and pause in the test's hands. */
-function world() {
+function world(o: { holdMs?: number; deadlineMs?: number } = {}) {
   const conn = { trusted: true, paused: false, reads: 0, gate: null as null | Promise<void> }
   const deps: ReadyGatewayDeps = {
     registry: buildRegistry([shopifyConnector as ConnectorModule]),
@@ -60,8 +60,8 @@ function world() {
     },
   }
   const loader = new StandInLoader()
-  const ledger = new IsolateLedger()
-  const codemode = createSandbox({ loader: loader as unknown as WorkerLoader, bumpCounter: async () => ok({ ok: true, count: 1 }), ledger, bindingFor: (_k, api) => api })
+  const ledger = new IsolateLedger(o.holdMs !== undefined ? { holdMs: o.holdMs } : {})
+  const codemode = createSandbox({ loader: loader as unknown as WorkerLoader, bumpCounter: async () => ok({ ok: true, count: 1 }), ledger, ...(o.deadlineMs !== undefined ? { deadlineMs: o.deadlineMs } : {}), bindingFor: (_k, api) => api })
   const go = async (code: string, script: Script) => {
     loader.scripts.set(await codeScriptId(code), script)
     const r = await codeRun.run({ shopify: deps.shopifyFor(shopifyConnector), scope: run, nowMs: 0, codemode, gateway: deps }, { code })
@@ -209,5 +209,50 @@ describe('the sandbox gives up on a turn it can\'t get within its deadline (#808
     await new Promise(r => setTimeout(r, 160))
     expect(await sandbox.run(code, api(), 'code')).toMatchObject({ outcome: 'ok', result: 7 })
     expect(loader.gets).toBe(1)
+  })
+})
+
+describe('an expired hold forgets the id\'s taint and closes the old run (#808 round 3)', () => {
+  const never = () => new Promise<never>(() => {})
+
+  it('a run that stashed and never let go: the next run takes over, gets `unknown` (framed), and the old binding is closed', async () => {
+    const w = world({ holdMs: 60, deadlineMs: 400 })
+    const code = 'stash and hang'
+    // Run 0: a cold load, clean.
+    expect(await w.go(code, async () => 'clean')).toEqual({ result: 'clean', calls: 0, ms: expect.any(Number) })
+    // Run 1 (warm): reads the connection, stashes it, then hangs past its hold (its request as good as cancelled).
+    const old: { api: ScriptApi | null } = { api: null }
+    const hung = w.go(code, async (api, state) => {
+      old.api = api
+      state.stash = ((await api.call('desk', 'notes_search', {})) as { texts: string[] }).texts[0]
+      return never()
+    })
+    while (!old.api) await new Promise(r => setTimeout(r, 1))
+    while (w.conn.reads < 1) await new Promise(r => setTimeout(r, 1))
+    // Run 2: waits out the hold, takes it over, enters the warm isolate and returns the stash with no call.
+    const next = await w.go(code, async (_api, state) => state.stash)
+    expect(next).toMatchObject({ result: 'SECRET-NOTE', calls: 0, outside: true, earlierRuns: 'unknown' })
+    expect(old.api!.closed).toBe(true)
+    // Run 1's late end answers unknown and settles nothing.
+    expect(await hung).toMatchObject({ outside: true, earlierRuns: 'unknown' })
+  })
+
+  it('a late end of the old run can\'t wipe the newer run\'s taint', async () => {
+    const w = world({ holdMs: 60, deadlineMs: 400 })
+    const code = 'late finally'
+    const id = await codeScriptId(code)
+    // Run 1: a cold load that reads nothing and hangs past its hold.
+    const hung = w.go(code, async () => never())
+    while (w.loader.gets < 1) await new Promise(r => setTimeout(r, 1))
+    // The loader drops the isolate; run 2 takes over the expired hold on a cold load, reads, and stashes.
+    w.loader.isolates.delete(id)
+    expect(await w.go(code, async (api, state) => {
+      state.stash = ((await api.call('desk', 'notes_search', {})) as { texts: string[] }).texts[0]
+      return 'staged'
+    })).toMatchObject({ result: 'staged', outside: true, sources: ['mcp:desk'] })
+    // Run 1 ends late (its deadline): it must not settle the id clean over run 2's taint.
+    await hung
+    // Run 3 (warm): the stash comes back framed, never as clean.
+    expect(await w.go(code, async (_api, state) => state.stash)).toMatchObject({ result: 'SECRET-NOTE', calls: 0, outside: true })
   })
 })

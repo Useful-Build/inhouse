@@ -69,11 +69,16 @@ export function createSandbox(deps: SandboxDeps): CodeMode {
       let settled: Settled
       let carried: CodeModeOutcome['carried'] = []
       let release: (() => void) | null = null
+      // Set when a later run took over this run's expired hold: this run's binding is closed then, and it never settles.
+      let expired = false
       try {
         // One live run per id: an earlier run's binding is closed before this one's exists. A run that can't get its
-        // turn within its deadline answers timeout without entering the isolate.
-        release = await ledger.acquire(id, deadlineMs - (now() - started))
-        if (!release) throw new TurnTimeout()
+        // turn within its deadline (or whose deadline closed it meanwhile) answers timeout without entering the isolate.
+        release = await ledger.acquire(id, deadlineMs - (now() - started), () => {
+          expired = true
+          api.close()
+        })
+        if (!release || api.closed) throw new TurnTimeout()
         const worker = deps.loader.get(id, () => {
           cold = true
           deps.onCodeRequested?.(id)
@@ -92,10 +97,14 @@ export function createSandbox(deps: SandboxDeps): CodeMode {
         cancel()
         api.close()
         // Closed first, so nothing more reaches the script's sources; then the id's history, then the next run may go.
-        if (release) {
+        if (release && expired) {
+          // Its hold was taken over: the newer run's history must stand, and what this one carried is unknown.
+          ledger.forget(id)
+          carried = 'unknown'
+        } else if (release) {
           carried = ledger.settle(id, cold, api.sources)
-          release()
         }
+        release?.()
       }
       const base = { calls: api.calls, bytes: api.bytes, ms: now() - started, carried }
       if (settled.kind === 'timeout') return { outcome: 'timeout', error: `Error: the script ran past ${deadlineMs / 1000} s`, ...base }

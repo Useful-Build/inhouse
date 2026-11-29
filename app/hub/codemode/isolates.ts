@@ -6,7 +6,9 @@
 //   so a second run never meets the first's still-open `tools` through shared state. The wait is bounded (a run that
 //   can't get its turn within its own deadline gives up without entering the isolate), and a hold expires on its own
 //   after HOLD_MS (a holder whose request was cancelled before it let go can't block the code forever). Each waiter
-//   times its own wait, so no timer of an abandoned request is relied on.
+//   times its own wait, so no timer of an abandoned request is relied on. Taking over an expired hold forgets the id's
+//   taint (the old run may have stashed data it never settled, so the next warm run is `unknown`) and closes the old
+//   run's binding (`expire`); the old run, if it ever reaches its end, then answers `unknown` and never settles.
 // - Taint per id: a run that read a connection's data taints its id with those connections; a cold load (the loader
 //   asked for the code) starts the id clean; a warm run carries the id's taint into its own answer's sources (route.ts
 //   frames it). An id the hub has no history for (evicted from the bounded map, or a hub isolate that started after the
@@ -18,8 +20,18 @@ export const MAX_TRACKED_IDS = 512
 /** How long one run may hold its id: its deadline (20 s, caps.ts) and a margin for its close. */
 export const HOLD_MS = 25_000
 
-type Hold = { expiresAtMs: number; done: Promise<void> }
-export type LedgerOptions = { max?: number; holdMs?: number; now?: () => number; sleep?: (ms: number) => Promise<void> }
+type Hold = { expiresAtMs: number; done: Promise<void>; expire?: () => void }
+/** A waiter's own timer: settles after `ms`, or is cancelled when the holder lets go first. */
+export type Timer = { promise: Promise<void>; cancel(): void }
+export type LedgerOptions = { max?: number; holdMs?: number; now?: () => number; timer?: (ms: number) => Timer }
+
+const realTimer = (ms: number): Timer => {
+  let t: ReturnType<typeof setTimeout> | undefined
+  const promise = new Promise<void>(r => {
+    t = setTimeout(r, ms)
+  })
+  return { promise, cancel: () => clearTimeout(t) }
+}
 
 /** What a warm isolate may still hold from earlier runs of its id. */
 export type Carried = readonly string[] | 'unknown'
@@ -28,7 +40,7 @@ export class IsolateLedger {
   readonly #max: number
   readonly #holdMs: number
   readonly #now: () => number
-  readonly #sleep: (ms: number) => Promise<void>
+  readonly #timer: (ms: number) => Timer
   /** Each id's taint (connections whose data an earlier run in its current isolate read). Insertion order is age. */
   readonly #taint = new Map<string, Set<string>>()
   /** Each id's live run, if any. Only held ids are here, so the map is as large as the runs going on. */
@@ -39,32 +51,44 @@ export class IsolateLedger {
     this.#max = o.max ?? MAX_TRACKED_IDS
     this.#holdMs = o.holdMs ?? HOLD_MS
     this.#now = o.now ?? (() => Date.now())
-    this.#sleep = o.sleep ?? (ms => new Promise(r => setTimeout(r, ms)))
+    this.#timer = o.timer ?? realTimer
   }
 
   /**
    * This run's turn on `id`, within `waitMs`: the returned function ends it (call it once); null when the wait ran out
-   * (the run then doesn't enter the isolate). A hold older than HOLD_MS no longer counts.
+   * (the run then doesn't enter the isolate). A hold older than HOLD_MS no longer counts: taking it over forgets the
+   * id's taint and calls the old hold's `expire`. `expire` is this run's own, called if its hold is ever taken over.
    */
-  async acquire(id: string, waitMs: number): Promise<(() => void) | null> {
+  async acquire(id: string, waitMs: number, expire?: () => void): Promise<(() => void) | null> {
     const giveUpAtMs = this.#now() + waitMs
     for (;;) {
       const held = this.#held.get(id)
       const nowMs = this.#now()
+      if (nowMs >= giveUpAtMs) return null
       if (!held || held.expiresAtMs <= nowMs) {
+        if (held) {
+          // The old run never let go: whatever it read may sit in the isolate unsettled, and its binding is closed now.
+          this.forget(id)
+          held.expire?.()
+        }
         let done!: () => void
-        const hold: Hold = { expiresAtMs: nowMs + this.#holdMs, done: new Promise<void>(r => (done = r)) }
+        const hold: Hold = { expiresAtMs: nowMs + this.#holdMs, done: new Promise<void>(r => (done = r)), ...(expire ? { expire } : {}) }
         this.#held.set(id, hold)
         return () => {
           if (this.#held.get(id) === hold) this.#held.delete(id)
           done()
         }
       }
-      const left = giveUpAtMs - nowMs
-      if (left <= 0) return null
       // Woken by the holder letting go, or by this waiter's own timer (the hold's expiry, or the end of its wait).
-      await Promise.race([held.done, this.#sleep(Math.min(left, held.expiresAtMs - nowMs))])
+      const timer = this.#timer(Math.min(giveUpAtMs - nowMs, held.expiresAtMs - nowMs))
+      await Promise.race([held.done, timer.promise])
+      timer.cancel()
     }
+  }
+
+  /** Drops the id's history: its next warm run carries `unknown` (an expired hold, isolates.ts header). */
+  forget(id: string): void {
+    this.#taint.delete(id)
   }
 
   /** How many ids are held now (tests). */
