@@ -1,0 +1,114 @@
+// The ReadGateway's ready list and call with tools connected by address (Stage 1 M4-T, N44, N45, N49), over a fake
+// `ConnectionReads` (connections/read.test.ts runs the real one against the fixtures). Ways it could go wrong, written
+// first:
+//  - a compiled tool listed without `trust: 'own'` (the egress would then run the leak guard on Shopify) or a
+//    connection's tool listed as `own` (the leak guard skipped);
+//  - the per-call lookup of a compiled name reading connections, or a connection name reading every connection;
+//  - a connection's tool that takes a compiled tool's name shadowing it (one name, two tools);
+//  - a connection's oversize answer or its own error text reaching the egress;
+//  - with no connections, anything changing for the compiled tools.
+import { describe, expect, it } from 'vitest'
+import { z } from 'zod'
+import type { CallerScope } from '../index/contract'
+import { err } from '../index/errors'
+import {
+  buildRegistry, callReadyTool, CONNECTION_TOO_LARGE, listReadyTools, MAX_RESULT_BYTES,
+  type ConnectionReadAnswer, type ConnectionReads, type ConnectionReadTool, type ConnectorModule, type ReadyGatewayDeps,
+} from './registry'
+
+const scope: CallerScope = { kind: 'run', runId: 'run-1', principalId: 'p-1', requestId: 'req-1' }
+const shopify: ConnectorModule = {
+  id: 'shopify', accountId: 'shopify:store', apiVersion: '2026-10',
+  scopes: { read: ['read_orders', 'read_returns'], required: ['read_returns'] },
+  tools: [{ name: 'orders_list', description: 'Lists orders.', mode: 'read', input: z.strictObject({ limit: z.number().int().max(50) }), run: async (_c, input) => ({ ok: true, value: { echoed: input } }) }],
+}
+
+const tool = (name: string, over: Partial<ConnectionReadTool> = {}): ConnectionReadTool => ({ name, accountId: `mcp:${name.split('_')[0]}`, trusted: false, description: `${name} text`, inputSchema: { type: 'object' }, ...over })
+
+/** A fake connections half: what it lists, what each call answers, and every list and call it was asked. */
+function fakeConnections(listed: ConnectionReadTool[], answer: (name: string) => Awaited<ReturnType<ConnectionReads['call']>> = () => ({ ok: true, value: { texts: ['hi'], dropped: 0 } })) {
+  const asked: { list: (string | undefined)[]; call: { name: string; args: unknown }[] } = { list: [], call: [] }
+  const reads: ConnectionReads = {
+    list: async name => {
+      asked.list.push(name)
+      return name === undefined ? listed : listed.filter(t => t.name === name)
+    },
+    call: async (name, args) => {
+      asked.call.push({ name, args })
+      return answer(name)
+    },
+  }
+  return { reads, asked }
+}
+
+const deps = (connections?: ConnectionReads): ReadyGatewayDeps => ({
+  registry: buildRegistry([shopify]),
+  isConfigured: () => true,
+  shopifyFor: () => ({ graphql: async () => ({ ok: true, value: { data: null } }) }),
+  nowMs: () => 0,
+  isReady: async () => ({ ready: true, policies: [] }),
+  mcpFor: () => ({ call: async () => err('not_configured') }),
+  ...(connections ? { connections } : {}),
+})
+
+describe('the ready list with connections', () => {
+  it('a compiled tool is `own` with its account as source; a connection\'s carries the hub\'s trust and its account', async () => {
+    const { reads } = fakeConnections([tool('notes_search'), tool('crm_find', { trusted: true })])
+    expect(await listReadyTools(deps(reads))).toEqual([
+      { name: 'orders_list', connector: 'shopify', description: 'Lists orders.', inputSchema: expect.any(Object), source: 'shopify:store', trust: 'own' },
+      { name: 'notes_search', connector: 'mcp:notes', description: 'notes_search text', inputSchema: { type: 'object' }, source: 'mcp:notes', trust: 'untrusted' },
+      { name: 'crm_find', connector: 'mcp:crm', description: 'crm_find text', inputSchema: { type: 'object' }, source: 'mcp:crm', trust: 'trusted' },
+    ])
+  })
+
+  it('with no connections half (or none listed), the compiled list is exactly as before plus `source` and `trust`', async () => {
+    const without = await listReadyTools(deps())
+    expect(await listReadyTools(deps(fakeConnections([]).reads))).toEqual(without)
+    expect(without.map(t => t.name)).toEqual(['orders_list'])
+  })
+
+  it('a name asks only its own side: a compiled name never reads connections, a connection name only its own', async () => {
+    const { reads, asked } = fakeConnections([tool('notes_search'), tool('crm_find')])
+    expect((await listReadyTools(deps(reads), { name: 'orders_list' })).map(t => t.name)).toEqual(['orders_list'])
+    expect(asked.list).toEqual([])
+    expect((await listReadyTools(deps(reads), { name: 'crm_find' })).map(t => t.name)).toEqual(['crm_find'])
+    expect(asked.list).toEqual(['crm_find'])
+  })
+
+  it('a connection tool whose name a compiled tool holds is never listed, and the call runs the compiled one', async () => {
+    const { reads, asked } = fakeConnections([tool('orders_list', { accountId: 'mcp:orders' }), tool('notes_search')])
+    expect((await listReadyTools(deps(reads))).filter(t => t.name === 'orders_list')).toEqual([expect.objectContaining({ trust: 'own', source: 'shopify:store' })])
+    expect(await callReadyTool(deps(reads), scope, 'orders_list', { limit: 1 })).toEqual({ ok: true, value: { data: { echoed: { limit: 1 } } } })
+    expect(asked.call).toEqual([])
+  })
+})
+
+describe('a connection call through the ready gateway', () => {
+  it('runs inside its connection (the arguments as given) and answers its shape as data', async () => {
+    const { reads, asked } = fakeConnections([tool('notes_search')])
+    expect(await callReadyTool(deps(reads), scope, 'notes_search', { query: 'fern' })).toEqual({ ok: true, value: { data: { texts: ['hi'], dropped: 0 } } })
+    expect(asked.call).toEqual([{ name: 'notes_search', args: { query: 'fern' } }])
+  })
+
+  it('arguments that aren\'t an object are refused before the connection is asked', async () => {
+    const { reads, asked } = fakeConnections([tool('notes_search')])
+    for (const args of [null, [1], 'x', 3]) expect(await callReadyTool(deps(reads), scope, 'notes_search', args)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
+    expect(asked.call).toEqual([])
+  })
+
+  it('its refusal is rebuilt from the code alone (our name, never its own text); an unknown code is internal', async () => {
+    const { reads } = fakeConnections([], name => (name === 'notes_bad' ? { ok: false, error: { code: 'nope' as never, message: 'UPSTREAM TEXT' } } : { ok: false, error: { code: 'upstream_rejected', message: 'UPSTREAM TEXT', retryAfterMs: 5 } }))
+    expect(await callReadyTool(deps(reads), scope, 'notes_search', {})).toEqual({ ok: false, error: { code: 'upstream_rejected', message: 'upstream rejected the request: notes_search', retryAfterMs: 5 } })
+    expect(await callReadyTool(deps(reads), scope, 'notes_bad', {})).toEqual({ ok: false, error: { code: 'internal', message: 'internal error: notes_bad' } })
+  })
+
+  it('an answer over 32 KiB is refused with the fixed hint, never cut', async () => {
+    const big: ConnectionReadAnswer = { texts: ['x'.repeat(MAX_RESULT_BYTES)], dropped: 0 }
+    const { reads } = fakeConnections([], () => ({ ok: true, value: big }))
+    expect(await callReadyTool(deps(reads), scope, 'notes_search', {})).toEqual({ ok: false, error: { code: 'result_too_large', message: `result too large: notes_search; ${CONNECTION_TOO_LARGE}` } })
+  })
+
+  it('without a connections half, any other name is unknown_tool, as before', async () => {
+    expect(await callReadyTool(deps(), scope, 'notes_search', {})).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
+  })
+})

@@ -31,9 +31,11 @@ const ERROR_CODES: HubErrorCode[] = [
   'upstream_unavailable', 'upstream_rejected', 'upstream_version_mismatch', 'rate_limited', 'result_too_large', 'internal',
   'state_invalid', 'workspace_mismatch', 'connect_stale', 'connect_refused', 'paused',
 ]
+// The brand's own tools as a hub lists them since M4-T (`source` and `trust` on every tool; a missing `trust` reads as
+// untrusted, so a pre-M4-T fake would run the leak guard on every call).
 const TOOLS: ToolInfo[] = [
-  { name: 'orders_search', connector: 'shopify', description: 'Search orders.', inputSchema: { type: 'object', properties: { q: { type: 'string' } } } },
-  { name: 'products_get', connector: 'shopify', description: 'Get a product.', inputSchema: { type: 'object', additionalProperties: false } },
+  { name: 'orders_search', connector: 'shopify', description: 'Search orders.', inputSchema: { type: 'object', properties: { q: { type: 'string' } } }, source: 'shopify:store', trust: 'own' },
+  { name: 'products_get', connector: 'shopify', description: 'Get a product.', inputSchema: { type: 'object', additionalProperties: false }, source: 'shopify:store', trust: 'own' },
 ]
 
 interface Fake {

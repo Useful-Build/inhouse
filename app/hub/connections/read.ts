@@ -1,0 +1,171 @@
+// Reads from a connection, live (Stage 1 M4-T, N44, N45, N49). What the ReadGateway lists and runs for a tool connected
+// by address, alongside the compiled connectors (registry.ts `listReadyTools`, `callReadyTool`).
+//
+// - Listed: only a `read` tool the Inhouse team confirmed for its hash in this generation, not hidden, of a connection
+//   that is listed in the index, not paused, on an address, and `live` or `unavailable` (see "Decided" below). A `new`,
+//   `write`, `off`, changed, gone or rejected tool is never listed. The text listed is the stored, confirmed text (the
+//   snapshot, N43), never a live answer's; listing never calls the server (N43).
+// - With a name (the egress's per-call "listed now" check, contract.ts `M4CallOptions.name`), the one connection is read
+//   from the name's slug and only that object is asked: a slug has no `_`, so `<slug>_<tool>` names exactly one.
+// - A call resolves our name to the server's inside the connection's own object, checks it is a confirmed read now, and
+//   goes through snapshot.ts `callFresh` (a stale list is refreshed first) and so through connectionCall: the fence, pause,
+//   the destination rule and drift.ts's last check on every hop. Its answer is the text parts, `structuredContent` as JSON
+//   and the count of dropped parts; the egress frames it as outside data (egress/hub.ts). Nothing from the server's
+//   error text is kept: a refusal is our code and our tool name.
+// - The connection's trust (the leak rule's word, N49) is the hub's record, listed with each tool; the egress's
+//   `argGuard` reads it from this list, never from D1.
+//
+// Decided here (#791, the first production caller of `callFresh`):
+// - An `unavailable` connection (a stale list a refresh couldn't replace) stays listed: its calls are still refused
+//   (`upstream_unavailable`) until a list recovers, but a call is what refreshes it (`callFresh`, after the 30 s back-off).
+//   Leaving it out of the list would leave nothing to recover it but the Tools page's route 168.
+// - N43 stands as written: no floor on `ttlMs`, so on a server whose lists carry a `ttlMs` of 0 every call lists first,
+//   and one failed list makes the connection `unavailable` and blocks calls for the 30 s back-off (fail closed, as v1
+//   chose). Since it stays listed, the next call after the back-off refreshes it and recovers it.
+// - A failure since a call's list was stored still drops that call's answer (fail closed): a read just fails, and the
+//   model may ask again. (A write's answer dropped this way is `sent: 'unknown'`: M4-W1's to weigh.)
+// - A late list failure never lands on a newer list (drift.ts, snapshot.ts `refreshNow`), and a call's grace deadline
+//   is fixed from the list it started on (`Refreshed.untilMs`), never a newer list's `ttlMs`.
+import { z } from 'zod'
+import type { HubErrorCode, HubResult } from '../index/contract'
+import { err, ok } from '../index/errors'
+import { CONNECTION_SLUG, HUB_TOOL_NAME, RESERVED_CONNECTION_SLUGS } from '../index/schemas'
+import { log } from '../index/log'
+import { settledAnswer } from '../../shared/rpc-answer'
+import { CONNECTION_TOO_LARGE, MAX_RESULT_BYTES, type ConnectionReadAnswer, type ConnectionReads, type ConnectionReadTool } from '../registry/registry'
+import type { ConnectionGatewayDeps } from './gateway'
+import type { ObjectOpContext } from './hooks'
+import { callable, callFresh } from './snapshot'
+import type { ConnectionRecord } from './record'
+import type { ConnectionState } from '../index/contract'
+
+/** The two operations inside a connection's object (hooks.ts `objectOps`). */
+export const READ_TOOLS = 'readTools'
+export const READ_CALL = 'readCall'
+
+/** The states whose confirmed read tools are listed (see the module header). */
+const LISTED_STATES: ReadonlySet<ConnectionState> = new Set(['live', 'unavailable'])
+
+/** What a connection's object answers for its list: its id, the hub's trust and each listable read tool. */
+export type ReadSet = { accountId: string; trusted: boolean; tools: { hubName: string; description: string; inputSchema: Record<string, unknown> }[] }
+
+/** The read tools a record lists now. Pure: the rule in the module header. */
+export function readToolsOf(r: ConnectionRecord): ReadSet {
+  const listable = !r.paused && r.listed && r.binding.transport === 'https' && r.binding.destinations !== null && LISTED_STATES.has(r.state)
+  const tools = listable
+    ? r.tools.filter(t => callable(r, t, 'read')).map(t => ({ hubName: t.hubName, description: t.description, inputSchema: structuredClone(t.inputSchema) }))
+    : []
+  return { accountId: r.accountId, trusted: r.trusted, tools }
+}
+
+/** The slug a name of ours starts with, or null when the name can't be one of a connection's tools. */
+export function slugOfName(name: string): string | null {
+  if (!HUB_TOOL_NAME.test(name)) return null
+  const at = name.indexOf('_')
+  if (at < 0) return null
+  const slug = name.slice(0, at)
+  if (!CONNECTION_SLUG.test(slug) || (RESERVED_CONNECTION_SLUGS as readonly string[]).includes(slug)) return null
+  return slug
+}
+
+/** Inside the object: the record's listable read tools (no upstream request). */
+export async function readToolsOp(ctx: ObjectOpContext): Promise<HubResult<ReadSet>> {
+  const r = ctx.read()
+  return r ? ok(readToolsOf(r)) : err('unknown_tool')
+}
+
+const ReadCallSchema = z.strictObject({ hubName: z.string().regex(HUB_TOOL_NAME), args: z.record(z.string(), z.unknown()) })
+
+
+/**
+ * Inside the object: one read by our name. A name that isn't a confirmed, unhidden read tool of this record now answers
+ * `unknown_tool` before anything is sent; the rest is connectionCall's (through `callFresh`).
+ */
+export async function readCallOp(ctx: ObjectOpContext, raw: unknown): Promise<HubResult<ConnectionReadAnswer>> {
+  const parsed = ReadCallSchema.safeParse(raw)
+  if (!parsed.success) return err('invalid_args', 'req')
+  const { hubName, args } = parsed.data
+  const r = ctx.read()
+  if (!r) return err('unknown_tool')
+  const tool = r.tools.find(t => t.hubName === hubName)
+  if (!tool || !readToolsOf(r).tools.some(t => t.hubName === hubName)) return err('unknown_tool', hubName)
+  const res = await callFresh(ctx, { kind: 'read', tool: tool.name, args })
+  // Our code and our name only: a refusal's own detail can name a destination or a server's word.
+  if (!res.ok) return err(res.error.code, hubName, res.error.retryAfterMs)
+  if (res.value.kind !== 'read') return err('internal', hubName)
+  const answer: ConnectionReadAnswer = {
+    texts: res.value.result.content.map(p => p.text),
+    ...(res.value.structured !== undefined ? { structuredContent: res.value.structured } : {}),
+    dropped: res.value.dropped,
+  }
+  if (new TextEncoder().encode(JSON.stringify(answer)).byteLength > MAX_RESULT_BYTES) return err('result_too_large', `${hubName}; ${CONNECTION_TOO_LARGE}`)
+  return ok(answer)
+}
+
+const ReadSetSchema = z.strictObject({
+  accountId: z.string(),
+  trusted: z.boolean(),
+  tools: z.array(z.strictObject({ hubName: z.string().regex(HUB_TOOL_NAME), description: z.string(), inputSchema: z.record(z.string(), z.unknown()) })),
+})
+const ReadAnswerSchema = z.strictObject({ texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.int().min(0) })
+
+const toolsOf = (set: ReadSet): ConnectionReadTool[] =>
+  set.tools.map(t => ({ name: t.hubName, accountId: set.accountId, trusted: set.trusted, description: t.description, inputSchema: t.inputSchema }))
+
+/** One object's read set, or null when it couldn't be read now (logged with our code; the list goes on without it). */
+async function readSetOf(deps: ConnectionGatewayDeps, accountId: string): Promise<ReadSet | null> {
+  let code: HubErrorCode | 'shape' = 'internal'
+  try {
+    const r = await settledAnswer(deps.object(accountId).connectionOp(accountId, READ_TOOLS, {}))
+    if (r.ok) {
+      const set = ReadSetSchema.safeParse(r.value)
+      if (set.success && set.data.accountId === accountId) return set.data
+      code = 'shape'
+    } else {
+      // No record (a remove that tombstoned it before the index entry left) or not listed yet: nothing to list, quietly.
+      if (r.error.code === 'unknown_tool' || r.error.code === 'not_configured') return null
+      code = r.error.code
+    }
+  } catch {
+    code = 'internal'
+  }
+  log('hub_internal', { accountId, code: `connection_read_skipped_${code}` })
+  return null
+}
+
+/** The ReadGateway's half for connections, over the gateway's deps (the index and each connection's object). */
+export function connectionReads(deps: ConnectionGatewayDeps): ConnectionReads {
+  return {
+    async list(name) {
+      if (name !== undefined) {
+        // The per-call check: exactly one object, the one the name's slug names.
+        const slug = slugOfName(name)
+        if (slug === null) return []
+        const set = await readSetOf(deps, `mcp:${slug}`)
+        return set ? toolsOf(set).filter(t => t.name === name) : []
+      }
+      let listed: Awaited<ReturnType<ReturnType<ConnectionGatewayDeps['index']>['indexList']>>
+      try {
+        listed = await settledAnswer(deps.index().indexList())
+      } catch {
+        log('hub_internal', { code: 'connection_index_unreadable' })
+        return []
+      }
+      if (!listed.ok) {
+        log('hub_internal', { code: `connection_index_unreadable_${listed.error.code}` })
+        return []
+      }
+      const sets = await Promise.all(listed.value.map(e => readSetOf(deps, e.accountId)))
+      return sets.flatMap(s => (s ? toolsOf(s) : []))
+    },
+    async call(name, args) {
+      const slug = slugOfName(name)
+      if (slug === null) return err('unknown_tool')
+      const accountId = `mcp:${slug}`
+      const r = await settledAnswer(deps.object(accountId).connectionOp(accountId, READ_CALL, { hubName: name, args }))
+      if (!r.ok) return r
+      const answer = ReadAnswerSchema.safeParse(r.value)
+      return answer.success ? ok(answer.data) : err('internal', 'read_answer')
+    },
+  }
+}

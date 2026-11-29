@@ -16,7 +16,7 @@ import { WorkerEntrypoint } from 'cloudflare:workers'
 import type { AccountStatus, CallerScope, CallToolOptions, HubResult, ReadGateway as ReadApi, ServerGateway as ServerApi, ToolInfo } from './contract'
 import { err } from './errors'
 import { log } from './log'
-import { AccountIdSchema, CallerScopeSchema, ToolNameSchema } from './schemas'
+import { AccountIdSchema, CallerScopeSchema, ListToolsOptionsSchema, ToolNameSchema } from './schemas'
 import { callReadyTool, listReadyTools, toolNameForLog } from '../registry/registry'
 import { flushTestLogs, loadRegistry, readyGatewayDeps } from '../signin/signin'
 import { codeModeFor } from '../codemode/run'
@@ -24,6 +24,7 @@ import { decideTestShop } from './test-shop'
 import { settledAnswer } from '../../shared/rpc-answer'
 import { connectionDeps } from '../oauth/entry'
 import { reencryptConnections, teardownConnections } from '../connections/gateway'
+import { connectionReads } from '../connections/read'
 
 export { SignIn } from '../signin/signin'
 export { ConnectGateway } from '../oauth/entry'
@@ -76,10 +77,17 @@ async function guarded<T>(env: Env, fn: () => Promise<HubResult<T>>): Promise<Hu
 }
 
 export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
-  async listTools(scope: CallerScope): Promise<HubResult<ToolInfo[]>> {
+  async listTools(scope: CallerScope, options?: CallToolOptions): Promise<HubResult<ToolInfo[]>> {
     return guarded(this.env, async () => {
       if (!CallerScopeSchema.safeParse(scope).success) return err('invalid_args', 'scope')
-      return { ok: true, value: await listReadyTools(await readyGatewayDeps(this.env)) }
+      // Stage 1 M4-T (N44): `name` only (the egress's per-call check); any other option is refused, never ignored.
+      let name: string | undefined
+      if (options !== undefined) {
+        const opts = ListToolsOptionsSchema.safeParse(options)
+        if (!opts.success) return err('invalid_args', 'options')
+        name = opts.data.name
+      }
+      return { ok: true, value: await listReadyTools({ ...(await readyGatewayDeps(this.env)), connections: connectionReads(await connectionDeps(this.env)) }, name === undefined ? {} : { name }) }
     })
   }
 
@@ -94,7 +102,8 @@ export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
       if (!shop.ok) return shop
       // P5 (p5-w2): code mode over env.LOADER, read only by shopify_script_run. Its reads go through the same shopifyFor,
       // so a test shop (shopFor) holds for scripts too and the hub's SHOPIFY_SHOP is never read while one is set.
-      return callReadyTool({ ...(await readyGatewayDeps(this.env, shop.value.shop)), codemode: codeModeFor(this.env) }, parsedScope.data, parsedName.data, args)
+      // Stage 1 M4-T: and the tools connected by address (connections/read.ts), each run inside its own object.
+      return callReadyTool({ ...(await readyGatewayDeps(this.env, shop.value.shop)), codemode: codeModeFor(this.env), connections: connectionReads(await connectionDeps(this.env)) }, parsedScope.data, parsedName.data, args)
     })
     // A malformed registry already logged hub_config_invalid; this line then names no tool.
     const registry = await loadRegistry(this.env).catch(() => null)
