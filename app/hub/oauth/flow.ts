@@ -861,7 +861,7 @@ async function renew(ctx: CredentialForContext, r: ConnectionRecord, login: Seal
       const failures = (prev?.failures ?? 0) + 1
       const waitMs = renewalBackoffMs(failures)
       tracker.backoff.set(key, { failures, notBeforeMs: ctx.nowMs + waitMs, code: 'client_fault' })
-      ctx.update(x => (same(x) ? { ...x, lastError: { code: 'client_fault', atMs: ctx.nowMs } } : null))
+      ctx.update(x => (same(x) && (x.lastError === null || x.lastError.code === 'client_fault') ? { ...x, lastError: { code: 'client_fault', atMs: ctx.nowMs } } : null))
       log('signin_grant', { accountId: r.accountId, code: 'client_fault', generation: r.generation, state: r.state })
       return err('client_fault', undefined, waitMs)
     }

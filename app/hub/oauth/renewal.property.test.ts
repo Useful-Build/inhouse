@@ -237,6 +237,16 @@ describe('named renewal cases (checklist 3, N53 plants 1 and 2)', () => {
     w.store(id).put('record', { ...r0, lastError: null })
     expect(await w.core(id).connectionCall(id, { kind: 'list' })).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'no' })
     expect((w.raw(id) as ConnectionRecord).lastError).toBeNull()
+
+    // Live path: a client_fault renewal must not overwrite an existing M4-H list failure (e.g. result_too_large).
+    const { w: w2, fx: fx2, id: id2 } = await liveStdWorld('lasterrcf')
+    const r2 = w2.raw(id2) as ConnectionRecord
+    const listErr = { code: 'result_too_large' as const, atMs: w2.clock.ms - 1_000 }
+    w2.store(id2).put('record', { ...r2, lastError: listErr })
+    const base2 = fx2.fetch
+    w2.upstream = async req => (req.url.endsWith('/std/token') ? Response.json({ error: 'invalid_client' }, { status: 401 }) : base2(req))
+    expect(await w2.core(id2).connectionCall(id2, { kind: 'list' })).toMatchObject({ ok: false, error: { code: 'client_fault' }, sent: 'no' })
+    expect((w2.raw(id2) as ConnectionRecord).lastError).toEqual(listErr)
   })
 
   it('invalid_grant and provider ended-grant codes show Reconnect (sign_in_again) and drop tokens', async () => {

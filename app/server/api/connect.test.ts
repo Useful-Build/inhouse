@@ -193,11 +193,11 @@ describe('route B (failures 2 to 4)', () => {
     expect(JSON.stringify(await linesSince(db, 0))).not.toContain('access_denied')
   })
 
-  // Review fold (#251): every accepted-state failure against every hub state, in a plain loop (7 x 4). `internal` is
+  // Review fold (#251): every accepted-state failure against every hub state, in a plain loop (8 x 4). `internal` is
   // not among them: it doesn't prove the hub took the state, so it writes nothing (next test).
   const accepted: HubErrorCode[] = ['scope_mismatch', 'workspace_mismatch', 'connect_stale', 'connect_refused', 'client_fault', 'upstream_unavailable', 'rate_limited', 'not_configured']
   const states = ['failed', 'disconnected', 'active', 'empty'] as const
-  it('an accepted state that failed: one row change and one line, never connecting, a closed-list code (7 x 4)', async () => {
+  it('an accepted state that failed: one row change and one line, never connecting, a closed-list code (8 x 4)', async () => {
     for (const code of accepted) {
       for (const hubState of states) {
         await db.prepare('DELETE FROM connector_accounts').run()
