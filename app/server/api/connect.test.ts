@@ -85,7 +85,9 @@ describe('who may connect (failure 1)', () => {
         // Slack's state (and a forged or missing one) from an Admin: state_invalid, before the hub, nothing written.
         expect(back.status).toBe(303)
         expect(back.headers.get('Location')).toBe('/tools?connect_error=state_invalid')
-        for (const q of [`error=access_denied&state=${STATE}`, `code=c&state=${FORGED}`, 'code=c&state=nodot', 'code=c']) {
+        // #813 round 1: a state whose prefix only looks like a connection's (`mcp`, `mcp:a-b`, a one-letter slug) too.
+        const like = (id: string) => `${btoa(id).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')}.${'D'.repeat(43)}`
+        for (const q of [`error=access_denied&state=${STATE}`, `code=c&state=${FORGED}`, 'code=c&state=nodot', 'code=c', `code=c&state=${like('mcp')}`, `code=c&state=${like('mcp:a-b')}`, `code=c&state=${like('mcp:a')}`]) {
           expect((await callback(p, hub, q)).headers.get('Location'), q).toBe('/tools?connect_error=state_invalid')
         }
       }

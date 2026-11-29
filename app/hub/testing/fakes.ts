@@ -343,12 +343,14 @@ export function runHubFakesInDo(storage: FakeStorage, input: unknown): HubResult
 /**
  * Stage 1 M4-X: GET one authorize address at the fixture login server (only its login hosts, https), as the person's
  * browser would, and answer the redirect it gives: `{ status, location }` (the return address with `code`, `state` and
- * `iss`, or an error reply). Runs in this isolate, where the hub's own fixture login server lives in the local test build.
+ * `iss`, or an error reply). Sent through the singleton test-fakes object (`fakes`), which serves every upstream fetch of
+ * the test hub (signin.ts `upstreamFor`), so the login server that registered the client is the one asked (#813: on a
+ * deployed test hub, another isolate's fixtures don't know it).
  */
-async function authorizeAt(url: string): Promise<HubResult<{ status: number; location: string | null }>> {
+export async function authorizeAt(fakes: { fetch(req: Request): Promise<Response> }, url: string): Promise<HubResult<{ status: number; location: string | null }>> {
   const u = new URL(url)
   if (u.protocol !== 'https:' || (u.host !== HOSTS.login && u.host !== HOSTS.loginForeign)) return err('invalid_args', 'url')
-  const res = await mcpFixtures.fetch(new Request(u, { method: 'GET', redirect: 'manual' }))
+  const res = await fakes.fetch(new Request(u, { method: 'GET', redirect: 'manual' }))
   return { ok: true, value: { status: res.status, location: res.headers.get('location') } }
 }
 
@@ -365,7 +367,7 @@ export async function runHubFakesOp(env: Env, input: unknown): Promise<HubResult
     case 'alarm':
       return env.SIGNIN.get(env.SIGNIN.idFromName(op.accountId)).testFireAlarm()
     case 'authorize':
-      return authorizeAt(op.url)
+      return authorizeAt(fakes, op.url)
     case 'state': {
       const local = (await fakes.testFakesOp(op)) as HubResult<Record<string, unknown>>
       if (!local.ok) return local

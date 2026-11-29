@@ -15,6 +15,7 @@
 //   (`connection_login_given`). Route A stays the Inhouse team's.
 import type { CallerScope, ConnectGateway, ConnectReturn } from '../../hub/index/contract.ts'
 import { ConnectOutcomeSchema, ConnectorAccountIdSchema } from '../../shared/contract/audit.ts'
+import { ConnectionIdSchema } from '../../shared/contract/connections.ts'
 import type { ConnectOutcome } from '../../shared/contract/audit.ts'
 import type { AgentErrorCode } from '../../shared/contract/index.ts'
 import { respond } from '../../shared/security-headers.ts'
@@ -55,8 +56,8 @@ function finisherOf(c: ApiCtx): { memberId: string; actorKind: ConnectReturn['ac
   return null
 }
 
-/** A connection's account id (`mcp:<slug>`), the only kind an Admin signs in to (M4-X). */
-const isConnection = (accountId: string | null): boolean => accountId !== null && connectorOf(accountId) === 'mcp'
+/** A connection's account id (`mcp:<slug>`, exactly the route schema's), the only kind an Admin signs in to (M4-X). */
+const isConnection = (accountId: string | null): boolean => accountId !== null && ConnectionIdSchema.safeParse(accountId).success
 
 /** `slack:workspace` → `slack`. */
 const connectorOf = (accountId: string) => accountId.split(':')[0]!

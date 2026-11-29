@@ -12,6 +12,8 @@ import { describe, expect, it } from 'vitest'
 import type { CallerScope, HubResult } from '../index/contract'
 import { endpointBaseOf, issuerOf } from '../../test/upstreams/mcp/as'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
+import { mintTestCode } from '../../test/upstreams/mcp/server'
+import { authorizeAt } from '../testing/fakes'
 
 const server: CallerScope = { kind: 'server', job: 'test', requestId: 'req-m4x' }
 type Method = (scope: CallerScope, req?: unknown) => Promise<HubResult<unknown>>
@@ -143,6 +145,56 @@ describe('an Admin\'s sign-in round trip at the hub (the test-fakes `authorize` 
     expect(await connect.testFakes!(server, { op: 'authorize', url: `${MODERN}/open/mcp` })).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
     expect(await connect.testFakes!(server, { op: 'authorize', url: `http://${HOSTS.login}/reg-only/authorize` })).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
     await connect.removeConnection!(server, { actor: inhouse, accountId: id })
+  })
+})
+
+// #813 round 1 (Neon, High): an Admin's return is only ever a connection's, at the hub too. Called with the product bypassed,
+// an admin-kind return on Slack's state must neither finish Slack's connect nor spend the Inhouse team's pending state.
+describe('#813: the hub refuses an admin-kind return on a state that is not a connection\'s', () => {
+  it('completeConnect and failConnect as `admin` on Slack\'s state answer actor; the Inhouse team\'s state still completes', async () => {
+    const started = (await connect.startConnect!(server, { accountId: 'slack:workspace', memberId: inhouse.memberId })) as HubResult<{ authorizeUrl: string }>
+    if (!started.ok) throw new Error(JSON.stringify(started))
+    const { code, state } = await mintTestCode(started.value.authorizeUrl)
+    // The Admin presents it, with their own member id and with the Inhouse member's: refused before any object.
+    for (const memberId of [admin.memberId, inhouse.memberId]) {
+      expect(await connect.completeConnect!(server, { state, code, memberId, actorKind: 'admin', iss: null }), memberId).toEqual(ACTOR)
+      expect(await connect.failConnect!(server, { state, memberId, error: 'access_denied', actorKind: 'admin', iss: null }), memberId).toEqual(ACTOR)
+    }
+    // The control: the Inhouse team's return, with the same state, still completes (nothing was spent).
+    expect(await connect.completeConnect!(server, { state, code, memberId: inhouse.memberId, actorKind: 'inhouse', iss: null })).toEqual({ ok: true, value: { accountId: 'slack:workspace' } })
+    expect(await connect.disconnect!(server, 'slack:workspace')).toMatchObject({ ok: true })
+  })
+})
+
+// #813 round 1 (Sonnet, Medium): a forged connection state names a connection the index doesn't list; it is refused before
+// any connection object is addressed (the index is the one list of connections, N35).
+describe('#813: a return naming a connection the index doesn\'t list is refused before its object', () => {
+  it('state_invalid (complete) and no account (fail) for an unlisted slug; a listed connection\'s forged state still reaches its object', async () => {
+    const forged = (id: string) => `${btoa(id).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')}.${'Q'.repeat(43)}`
+    for (const actor of [admin, inhouse]) {
+      const back = { memberId: actor.memberId, actorKind: actor.kind, iss: null }
+      expect(await connect.completeConnect!(server, { state: forged('mcp:wkxnobody'), code: 'c', ...back })).toEqual({ ok: false, error: { code: 'state_invalid', message: expect.any(String) } })
+      expect(await connect.failConnect!(server, { state: forged('mcp:wkxnobody'), error: 'access_denied', ...back })).toEqual({ ok: true, value: { accountId: null } })
+    }
+    // That no object was addressed is oauth/routed.test.ts's (a spy on the objects; this file can't see a wake-up).
+    // The control: a listed connection's (forged) state reaches its object, which refuses it there (state_invalid: no item).
+    const id = await prepare('wkxlisted', SIGNIN, true)
+    expect(await connect.completeConnect!(server, { state: forged(id), code: 'c', memberId: admin.memberId, actorKind: 'admin', iss: null })).toMatchObject({ ok: false, error: { code: 'state_invalid' } })
+    await connect.removeConnection!(server, { actor: inhouse, accountId: id })
+  })
+})
+
+// #813 round 1 (Neon, Medium): the hook's `authorize` asks the singleton test-fakes object (where every connection's login
+// server lives on a deployed test hub), never this isolate's own fixtures.
+describe('#813: the `authorize` op goes through the test-fakes object', () => {
+  it('sends one GET with manual redirects to the stub, answers its redirect; refuses other hosts and http before the stub', async () => {
+    const asked: Request[] = []
+    const stub = { fetch: async (req: Request) => { asked.push(req); return new Response(null, { status: 302, headers: { Location: 'https://brand.example.com/api/connect/callback?code=a&state=b' } }) } }
+    const url = `https://${HOSTS.login}/reg-only/authorize?client_id=x`
+    expect(await authorizeAt(stub, url)).toEqual({ ok: true, value: { status: 302, location: 'https://brand.example.com/api/connect/callback?code=a&state=b' } })
+    expect(asked.map(r => [r.method, r.url, r.redirect])).toEqual([['GET', url, 'manual']])
+    for (const bad of [`${MODERN}/open/mcp`, `http://${HOSTS.login}/reg-only/authorize`]) expect(await authorizeAt(stub, bad)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
+    expect(asked).toHaveLength(1)
   })
 })
 
