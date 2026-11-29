@@ -1,0 +1,229 @@
+// The sync's tool rows (Stage 1 M4-H, N35, N43; migration 0800's `tool_connection_tools`), on the real migrations, with
+// a fake hub. Every expected value is written by hand. Ways it can fail, written down first:
+//  1. a change gives no line, or two (a rerun, two syncs at once, or a sync that read the hub earlier but committed later
+//     after a newer one moved the row on), or a notice more than once, or a notice for a tool nobody confirmed;
+//  2. the rows aren't the hub's word (a tool the hub dropped kept, a hash or mode not copied), or survive a tombstone;
+//  3. a failure between the connection's row and its tool rows leaves one without the other;
+//  4. an 'absent' tombstone lands on a row a prepare wrote after the sync read the list (#783);
+//  5. the freshness stamp is the request's start, not the moment the hub answered (#783).
+import { env } from 'cloudflare:workers'
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { CallerScope, HubResult } from '../../hub/index/contract.ts'
+import { lastLineId, linesSince, reqId } from './test-support.ts'
+import { openStores } from './stores.ts'
+import { changeOf, syncConnections } from './tool-connections.ts'
+import type { HubConnection, ToolRow } from './tool-connections.ts'
+
+const db = env.DB
+const T = 1_800_000_000_000
+const H1 = '1'.repeat(64)
+const H2 = '2'.repeat(64)
+let u = 0
+const slug = () => `h${++u}${Math.random().toString(36).slice(2, 7)}`
+
+type HubTool = HubConnection['tools'][number]
+const tool = (s: string, name: string, over: Partial<HubTool> = {}): HubTool => ({ name, hubName: `${s}_${name}`, defHash: H1, mode: 'new', hidden: null, ...over })
+const conn = (s: string, tools: HubTool[], over: Partial<HubConnection> = {}): HubConnection => ({
+  accountId: `mcp:${s}`, slug: s, generation: 1, policyRev: 1, transport: 'https', path: 'none', connector: null, trusted: false,
+  adminMaySignIn: false, paused: false, state: 'needs_review', list: { fetchedAtMs: T - 5, ttlMs: 60_000, complete: true }, tools, ...over,
+})
+const hubOf = (answer: unknown) => ({ listConnections: async (_scope: CallerScope) => answer as HubResult<never> })
+const sync = (value: unknown[], nowMs = T, extra: Partial<Parameters<typeof syncConnections>[0]> = {}) =>
+  syncConnections({ db, hub: hubOf({ ok: true, value }), requestId: reqId(), now: () => nowMs, log: () => {}, ...extra })
+const toolRows = async (id: string) => (await db.prepare('SELECT * FROM tool_connection_tools WHERE account_id = ? ORDER BY name').bind(id).all<ToolRow>()).results
+const lines = async (since: number, id: string) =>
+  (await linesSince(db, since)).filter(l => l.target_id === id && l.action === 'connection.tool_changed').map(l => JSON.parse(l.args_json) as Record<string, unknown>)
+const notices = async () => (await db.prepare("SELECT id, audience, template, link_json FROM notices WHERE id LIKE 'tool-changed-%'").all<Record<string, string>>()).results
+
+beforeEach(async () => {
+  await db.batch([db.prepare('DELETE FROM tool_connection_tools'), db.prepare('DELETE FROM tool_connections'), db.prepare("DELETE FROM notices WHERE id LIKE 'tool-changed-%'")])
+})
+
+describe('what a tool\'s state tells', () => {
+  it('a new tool, a hidden one by its reason, and nothing for a reviewed tool in use', () => {
+    expect(changeOf({ mode: 'new', hidden: null })).toBe('new')
+    expect(changeOf({ mode: 'read', hidden: 'changed' })).toBe('changed')
+    expect(changeOf({ mode: 'off', hidden: 'gone' })).toBe('gone')
+    expect(changeOf({ mode: 'new', hidden: 'rejected' })).toBe('rejected')
+    expect(changeOf({ mode: 'read', hidden: null })).toBeNull()
+    expect(changeOf({ mode: 'off', hidden: null })).toBeNull()
+  })
+})
+
+describe('one line and one notice per change, once (failure 1)', () => {
+  it('the fixture\'s changing tool: new, confirmed, changed, confirmed again; each change one line, the hidden confirmed tool one notice', async () => {
+    const s = slug()
+    const id = `mcp:${s}`
+    const since = await lastLineId(db)
+    // First list: two new tools. Two lines, no notice (nobody confirmed them).
+    await sync([conn(s, [tool(s, 'notes_read'), tool(s, 'notes_search')])])
+    expect(await lines(since, id)).toEqual([
+      { accountId: id, tool: `${s}_notes_read`, defHash: H1, change: 'new' },
+      { accountId: id, tool: `${s}_notes_search`, defHash: H1, change: 'new' },
+    ])
+    expect(await notices()).toEqual([])
+    // Confirmed (a new policy revision): rows follow, no line (route 169 wrote its own).
+    const confirmed = [tool(s, 'notes_read', { mode: 'read' }), tool(s, 'notes_search', { mode: 'read' })]
+    await sync([conn(s, confirmed, { policyRev: 2, state: 'live' })], T + 1)
+    expect((await lines(since, id)).length).toBe(2)
+    expect((await toolRows(id)).map(r => [r.name, r.mode, r.hidden])).toEqual([['notes_read', 'read', null], ['notes_search', 'read', null]])
+    // The server changed notes_read: hidden, one line, one notice to the admins.
+    const changed = [tool(s, 'notes_read', { mode: 'read', defHash: H2, hidden: 'changed' }), confirmed[1]!]
+    await sync([conn(s, changed, { policyRev: 2, state: 'live' })], T + 2)
+    expect((await lines(since, id)).slice(2)).toEqual([{ accountId: id, tool: `${s}_notes_read`, defHash: H2, change: 'changed' }])
+    expect(await notices()).toEqual([expect.objectContaining({ audience: 'admins', template: 'connection_tool_changed', link_json: JSON.stringify({ to: 'page', page: 'activity' }) })])
+    // A rerun: nothing more.
+    expect(await sync([conn(s, changed, { policyRev: 2, state: 'live' })], T + 3)).toMatchObject({ ok: true, writes: 0 })
+    expect((await lines(since, id)).length).toBe(3)
+    expect((await notices()).length).toBe(1)
+    // Confirmed again for H2: visible, no new line or notice.
+    await sync([conn(s, [tool(s, 'notes_read', { mode: 'read', defHash: H2 }), confirmed[1]!], { policyRev: 3, state: 'live' })], T + 4)
+    expect((await lines(since, id)).length).toBe(3)
+    expect((await notices()).length).toBe(1)
+    expect((await toolRows(id))[0]).toMatchObject({ def_hash: H2, mode: 'read', hidden: null, synced_at_ms: T + 4 })
+  })
+
+  it('gone and rejected: a reviewed tool that leaves or breaks its bounds gets a line and a notice; a new rejected one a line only', async () => {
+    const s = slug()
+    const id = `mcp:${s}`
+    await sync([conn(s, [tool(s, 'a', { mode: 'read' }), tool(s, 'b', { mode: 'write' })], { state: 'live' })])
+    const since = await lastLineId(db)
+    await sync([conn(s, [tool(s, 'a', { mode: 'read', hidden: 'gone' }), tool(s, 'b', { mode: 'write', hidden: 'rejected', defHash: H2 }), tool(s, 'c', { hidden: 'rejected' })], { state: 'needs_review' })], T + 1)
+    expect(await lines(since, id)).toEqual([
+      { accountId: id, tool: `${s}_a`, defHash: H1, change: 'gone' },
+      { accountId: id, tool: `${s}_b`, defHash: H2, change: 'rejected' },
+      { accountId: id, tool: `${s}_c`, defHash: H1, change: 'rejected' },
+    ])
+    expect((await notices()).length).toBe(2)
+  })
+
+  it('two syncs at once that read the same change: one line, one notice', async () => {
+    const s = slug()
+    const id = `mcp:${s}`
+    await sync([conn(s, [tool(s, 'a', { mode: 'read' })], { state: 'live' })])
+    const since = await lastLineId(db)
+    const changed = [conn(s, [tool(s, 'a', { mode: 'read', defHash: H2, hidden: 'changed' })], { state: 'live' })]
+    // Both read the copy before either writes: each holds the change ready.
+    let readB!: () => void
+    const bRead = new Promise<void>(r => { readB = r })
+    let releaseB!: () => void
+    const bGo = new Promise<void>(r => { releaseB = r })
+    const a = sync(changed, T + 1, { beforeBatch: async () => { await bRead } })
+    const b = sync(changed, T + 2, { beforeBatch: async () => { readB(); await bGo } })
+    await a
+    releaseB()
+    await b
+    expect(await lines(since, id)).toEqual([{ accountId: id, tool: `${s}_a`, defHash: H2, change: 'changed' }])
+    expect((await notices()).length).toBe(1)
+  })
+
+  it('a sync that read the hub earlier but commits later can\'t write a change\'s line again after a newer one moved the row on', async () => {
+    const s = slug()
+    const id = `mcp:${s}`
+    await sync([conn(s, [tool(s, 'a', { mode: 'read' })], { state: 'live' })])
+    const since = await lastLineId(db)
+    const hidden = [conn(s, [tool(s, 'a', { mode: 'read', defHash: H2, hidden: 'changed' })], { state: 'live' })]
+    const visible = [conn(s, [tool(s, 'a', { mode: 'read' })], { state: 'live' })]
+    await sync(hidden, T + 1)
+    // An older read stamped later (its answer arrived last) puts the row back; the next sync sees the change again.
+    await sync(visible, T + 2)
+    await sync(hidden, T + 3)
+    expect(await lines(since, id)).toEqual([{ accountId: id, tool: `${s}_a`, defHash: H2, change: 'changed' }])
+    expect((await notices()).length).toBe(1)
+  })
+})
+
+describe('the rows are the hub\'s word (failure 2)', () => {
+  it('a tool the hub dropped goes; a tombstone takes every row with it; a stale sync writes none', async () => {
+    const s = slug()
+    const id = `mcp:${s}`
+    await sync([conn(s, [tool(s, 'a'), tool(s, 'b')])])
+    await sync([conn(s, [tool(s, 'a')])], T + 1)
+    expect((await toolRows(id)).map(r => r.name)).toEqual(['a'])
+    // Stale (an older generation): refused whole, its tools included.
+    await sync([conn(s, [tool(s, 'a'), tool(s, 'zz')], { generation: 1, policyRev: 1 }), conn(slug(), [])], T - 100)
+    expect((await toolRows(id)).map(r => r.name)).toEqual(['a'])
+    // The hub no longer names it: absent, and no tool row left.
+    await sync([], T + 2)
+    expect(await toolRows(id)).toEqual([])
+    // Named again: taken back, its tools with it.
+    await sync([conn(s, [tool(s, 'a', { mode: 'read' })])], T + 3)
+    expect((await toolRows(id)).map(r => [r.name, r.mode])).toEqual([['a', 'read']])
+    // Route 171's remove: the tombstone and no tool row.
+    await openStores(env).toolConnections.removed(id, true, { actorId: 'm_system', requestId: reqId(), nowMs: T + 4 })
+    expect(await toolRows(id)).toEqual([])
+  })
+})
+
+describe('a newer write that lands between the sync\'s read and its batch (failure 1)', () => {
+  it('the copy refuses the older facts, and its tool rows, line and notice go with them (every statement is guarded)', async () => {
+    const s = slug()
+    const id = `mcp:${s}`
+    await sync([conn(s, [tool(s, 'a', { mode: 'read' })], { state: 'live' })])
+    const since = await lastLineId(db)
+    const changed = [conn(s, [tool(s, 'a', { mode: 'read', defHash: H2, hidden: 'changed' })], { state: 'live' })]
+    // Route 163's write lands after this sync read the copy: a newer policy revision.
+    const newer = async () => {
+      await openStores(env).toolConnections.changed({ ...conn(s, [], { policyRev: 2, state: 'live' }), destinations: null, era: null, settings: {} }, {}, [], { actorId: 'm_system', requestId: reqId(), nowMs: T + 2 })
+    }
+    expect(await sync(changed, T + 1, { beforeBatch: newer })).toMatchObject({ ok: true, writes: 1 })
+    expect(await db.prepare('SELECT policy_rev FROM tool_connections WHERE account_id = ?').bind(id).first('policy_rev')).toBe(2)
+    expect(await toolRows(id)).toMatchObject([{ def_hash: H1, hidden: null }])
+    expect(await lines(since, id)).toEqual([])
+    expect(await notices()).toEqual([])
+  })
+})
+
+describe('one batch per connection (failure 3)', () => {
+  it('a failed batch leaves neither the connection\'s row nor its tool rows, lines or notices; a rerun writes them once', async () => {
+    const s = slug()
+    const id = `mcp:${s}`
+    await sync([conn(s, [tool(s, 'a', { mode: 'read' })], { state: 'live' })])
+    const since = await lastLineId(db)
+    const changed = [conn(s, [tool(s, 'a', { mode: 'read', defHash: H2, hidden: 'changed' })], { state: 'live', policyRev: 2 })]
+    await expect(sync(changed, T + 1, { extend: () => [{ sql: 'INSERT INTO no_such_table VALUES (1)', params: [] }] })).rejects.toThrow()
+    expect(await toolRows(id)).toMatchObject([{ def_hash: H1, hidden: null }])
+    expect(await lines(since, id)).toEqual([])
+    expect(await notices()).toEqual([])
+    await sync(changed, T + 2)
+    expect(await toolRows(id)).toMatchObject([{ def_hash: H2, hidden: 'changed' }])
+    expect((await lines(since, id)).length).toBe(1)
+    expect((await notices()).length).toBe(1)
+  })
+})
+
+describe('freshness (failures 4 and 5)', () => {
+  it('an absent tombstone never lands on a row written after the sync read the list (#783)', async () => {
+    const s = slug()
+    const id = `mcp:${s}`
+    // A prepare's write at T + 10; a sync whose list was read at T + 5 (before the prepare) doesn't name it.
+    await openStores(env).toolConnections.prepared({ ...conn(s, []), destinations: null, era: null, settings: {} }, { name: 'Desk', about: '' }, { actorId: 'm_system', requestId: reqId(), nowMs: T + 10 })
+    await sync([], T + 5)
+    expect(await db.prepare('SELECT removed FROM tool_connections WHERE account_id = ?').bind(id).first('removed')).toBeNull()
+    // The control: a sync that read the list after the write tombstones it.
+    await sync([], T + 20)
+    expect(await db.prepare('SELECT removed FROM tool_connections WHERE account_id = ?').bind(id).first('removed')).toBe('absent')
+  })
+
+  it('the stamp is read after the hub answered, not at the request\'s start (#783)', async () => {
+    const s = slug()
+    let clock = T
+    const hub = { listConnections: async () => {
+      clock = T + 50 // the hub answers later than the request started
+      return { ok: true as const, value: [conn(s, [])] } as never
+    } }
+    await syncConnections({ db, hub, requestId: reqId(), now: () => clock, log: () => {} })
+    expect(await db.prepare('SELECT synced_at_ms FROM tool_connections WHERE account_id = ?').bind(`mcp:${s}`).first('synced_at_ms')).toBe(T + 50)
+  })
+
+  it('an entry the hub names as unreadable keeps its row and tools, and is logged with its code (#783)', async () => {
+    const s = slug()
+    const id = `mcp:${s}`
+    await sync([conn(s, [tool(s, 'a')])])
+    const logged: Record<string, unknown>[] = []
+    await sync([{ accountId: id, unreadable: 'internal' }], T + 1, { log: e => { logged.push(e) } })
+    expect(await db.prepare('SELECT removed FROM tool_connections WHERE account_id = ?').bind(id).first('removed')).toBeNull()
+    expect((await toolRows(id)).map(r => r.name)).toEqual(['a'])
+    expect(logged).toEqual([{ event: 'tool_connection_unreadable', accountId: id, code: 'internal' }])
+  })
+})

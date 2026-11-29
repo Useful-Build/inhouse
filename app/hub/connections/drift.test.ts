@@ -347,6 +347,34 @@ describe('a call racing a confirm sees one or the other', () => {
   })
 })
 
+describe('a list answered before a confirm, stored after it', () => {
+  it('the confirm lands while the answer is being hashed: the list is never stored over it (the call\'s fence)', async () => {
+    const url = `${MODERN}/changing/mcp`
+    await prepare(url)
+    await tools()
+    await confirm({ notes_read: 'read' })
+    fx.setToolsVersion(url, 2)
+    later(LIST_TTL_MS)
+    const atStore = deferred()
+    const release = deferred()
+    const after = w.hooks.afterCall
+    w.hooks.afterCall = async ctx => {
+      if (ctx.request.kind === 'list' && ctx.result.ok) {
+        atStore.resolve()
+        await release.promise
+      }
+      return after(ctx)
+    }
+    const refresh = tools()
+    await atStore.promise
+    expect(await confirm({ notes_search: 'read' })).toMatchObject({ ok: true })
+    const confirmedNow = record()
+    release.resolve()
+    await refresh
+    expect(record()).toEqual(confirmedNow)
+  })
+})
+
 describe('#659: a tool the SDK leaves out is `rejected` by name, never `gone`', () => {
   it('a confirmed tool that gains a bad x-mcp-header declaration is hidden as rejected, its text not kept', async () => {
     const url = `${MODERN}/open/mcp`

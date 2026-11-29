@@ -1,0 +1,157 @@
+// Routes 168 and 169 (Stage 1 M4-H, N43), on the real migrations, with a fake ConnectGateway. Every expected value is
+// written by hand. Ways they can fail, written down first:
+//  1. a Member reads a connection's tools, or anyone but the Inhouse team confirms them (the matrix refuses first; each
+//     handler again, before the hub is asked);
+//  2. the answer isn't the hub's stored snapshot as the contract shapes it (a field dropped, renamed or added);
+//  3. a confirm the hub refused writes a line, or one it took writes none, or the wrong counts;
+//  4. a hub refusal leaks its message, or reads as success.
+import { env } from 'cloudflare:workers'
+import { beforeAll, describe, expect, it } from 'vitest'
+import type { ConfirmToolsRequest, ConnectGateway, ConnectionTools, HubResult } from '../../../hub/index/contract.ts'
+import { accessMatrix } from '../../access-matrix.ts'
+import { checkAccess } from '../../auth/matrix.ts'
+import type { Principal } from '../../auth/principal.ts'
+import { openStores } from '../../db/stores.ts'
+import { ctx, lastLineId, linesSince, person, personPrincipal, reqId } from '../../db/test-support.ts'
+import { ConnectionToolsAnswerSchema } from '../../../shared/contract/connections.ts'
+import { confirmConnectionTools, listConnectionTools } from './tools.ts'
+
+const db = env.DB
+const stores = openStores(env)
+const T = 1_800_000_000_000
+const H1 = 'a'.repeat(64)
+const H2 = 'b'.repeat(64)
+
+type Gateway = Pick<ConnectGateway, 'listConnectionTools' | 'confirmConnectionTools'>
+const snapshot: ConnectionTools = {
+  generation: 2, policyRev: 5, list: { fetchedAtMs: T - 1000, ttlMs: 60_000, complete: true },
+  tools: [
+    { name: 'notes_read', hubName: 'helpdesk_notes_read', title: null, description: 'Read one note by id.', inputSchema: { type: 'object', properties: { id: { type: 'string' } } }, defHash: H1, mode: 'read', confirmedHash: H1, hidden: null, readOnlyHint: true },
+    { name: 'notes_write', hubName: 'helpdesk_notes_write', title: 'Write', description: 'Add a note.', inputSchema: { type: 'object' }, defHash: H2, mode: 'new', confirmedHash: null, hidden: null, readOnlyHint: null },
+  ],
+}
+
+function fakeHub(init: { tools?: HubResult<ConnectionTools>; confirm?: HubResult<{ policyRev: number }> } = {}) {
+  const calls: { method: string; req: unknown }[] = []
+  const hub: Gateway = {
+    async listConnectionTools(_scope, req) {
+      calls.push({ method: 'listConnectionTools', req })
+      return init.tools ?? { ok: true, value: snapshot }
+    },
+    async confirmConnectionTools(_scope, req: ConfirmToolsRequest) {
+      calls.push({ method: 'confirmConnectionTools', req })
+      return init.confirm ?? { ok: true, value: { policyRev: req.ifRev + 1 } }
+    },
+  }
+  return { hub, calls }
+}
+
+let inhouse: Principal
+let admin: Principal
+let member: Principal
+beforeAll(async () => {
+  const s = `ih-${Math.random().toString(36).slice(2, 8)}`
+  const ih = await stores.members.resolveInhouse({ subject: s, email: `${s}@example.test`, requestId: reqId(), nowMs: T })
+  inhouse = { kind: 'inhouse', memberId: ih.memberId, subject: ih.subject, grant: null, requestId: reqId(), expMs: 4_102_444_800_000 }
+  const k = Math.random().toString(36).slice(2, 8)
+  admin = personPrincipal(await person(stores, { email: `a-${k}@example.test`, subject: `a-${k}`, role: 'admin' }), 'admin')
+  member = personPrincipal(await person(stores, { email: `m-${k}@example.test`, subject: `m-${k}`, role: 'member' }), 'member')
+})
+
+const call = (hub: Gateway, p: Principal, init: { method: string; body?: unknown; id?: string }) => {
+  const { c } = ctx(stores, p, { method: init.method, path: '', params: { id: init.id ?? 'mcp:helpdesk' }, ...(init.body !== undefined ? { body: init.body } : {}), nowMs: T })
+  return { ...c, env: { HUB_CONNECT: hub } } as unknown as Parameters<typeof listConnectionTools>[0]
+}
+const json = async (r: Response) => (await r.json()) as Record<string, any>
+const body = (over: Record<string, unknown> = {}) => ({ generation: 2, ifRev: 5, tools: [{ name: 'notes_write', defHash: H2, mode: 'write' }, { name: 'notes_read', defHash: H1, mode: 'off' }], ...over })
+
+describe('who may read and confirm (failure 1)', () => {
+  it('the matrix: 168 for the Inhouse team and Admins, 169 for the Inhouse team only', () => {
+    const list = accessMatrix.find(x => x.method === 'GET' && x.pattern === '/api/tools/connections/:id/tools')!
+    const confirm = accessMatrix.find(x => x.method === 'PUT' && x.pattern === '/api/tools/connections/:id/tools')!
+    expect(checkAccess(member, list, undefined, T)).toEqual({ refused: 'forbidden' })
+    expect(checkAccess(admin, list, undefined, T)).toEqual({ ok: true })
+    expect(checkAccess(inhouse, list, undefined, T)).toEqual({ ok: true })
+    expect(checkAccess(member, confirm, undefined, T)).toEqual({ refused: 'forbidden' })
+    expect(checkAccess(admin, confirm, undefined, T)).toMatchObject({ refused: 'forbidden' })
+    expect(checkAccess(inhouse, confirm, undefined, T)).toEqual({ ok: true })
+  })
+
+  it('each handler refuses again before the hub is asked: a Member reads nothing, an Admin confirms nothing', async () => {
+    const f = fakeHub()
+    expect((await listConnectionTools(call(f.hub, member, { method: 'GET' }))).status).toBe(403)
+    expect((await confirmConnectionTools(call(f.hub, member, { method: 'PUT', body: body() }))).status).toBe(403)
+    expect((await confirmConnectionTools(call(f.hub, admin, { method: 'PUT', body: body() }))).status).toBe(403)
+    expect(f.calls).toEqual([])
+    // The control: an Admin reads.
+    expect((await listConnectionTools(call(f.hub, admin, { method: 'GET' }))).status).toBe(200)
+    expect(f.calls).toEqual([{ method: 'listConnectionTools', req: { actor: { kind: 'admin', memberId: 'memberId' in admin ? admin.memberId : '' }, accountId: 'mcp:helpdesk' } }])
+  })
+
+  it('an id that names no connection is 404 and asks nothing', async () => {
+    const f = fakeHub()
+    expect((await listConnectionTools(call(f.hub, inhouse, { method: 'GET', id: 'helpdesk' }))).status).toBe(404)
+    expect((await confirmConnectionTools(call(f.hub, inhouse, { method: 'PUT', id: 'mcp:', body: body() }))).status).toBe(404)
+    expect(f.calls).toEqual([])
+  })
+})
+
+describe('route 168 answers the hub\'s stored snapshot (failure 2)', () => {
+  it('every field, in the API\'s shape (rev is the policy revision, the fetch time an instant)', async () => {
+    const r = await listConnectionTools(call(fakeHub().hub, inhouse, { method: 'GET' }))
+    expect(r.status).toBe(200)
+    const got = await json(r)
+    expect(ConnectionToolsAnswerSchema.strict().safeParse(got).success).toBe(true)
+    expect(got).toEqual({
+      generation: 2, rev: 5, list: { fetchedAt: { iso: new Date(T - 1000).toISOString(), ms: T - 1000 }, ttlMs: 60_000, complete: true },
+      tools: snapshot.tools,
+    })
+  })
+})
+
+describe('route 169 confirms through the hub, then one line (failure 3)', () => {
+  it('the hub gets the tools by name, hash and generation with ifRev; one line, counts by mode; the answer is the new rev', async () => {
+    const f = fakeHub()
+    const since = await lastLineId(db)
+    const r = await confirmConnectionTools(call(f.hub, inhouse, { method: 'PUT', body: body() }))
+    expect(r.status).toBe(200)
+    expect(await json(r)).toEqual({ rev: 6 })
+    expect(f.calls).toEqual([{ method: 'confirmConnectionTools', req: { actor: { kind: 'inhouse', memberId: 'memberId' in inhouse ? inhouse.memberId : '' }, accountId: 'mcp:helpdesk', ...body() } }])
+    const lines = (await linesSince(db, since)).filter(l => l.target_id === 'mcp:helpdesk')
+    expect(lines.map(l => [l.action, JSON.parse(l.args_json)])).toEqual([
+      ['connection.tools_confirmed', { accountId: 'mcp:helpdesk', generation: 2, policyRev: 6, read: 0, write: 1, off: 1 }],
+    ])
+  })
+
+  it('a malformed body is 400 and asks nothing (a tool twice, a bad hash, a `new` mode)', async () => {
+    const f = fakeHub()
+    for (const b of [
+      body({ tools: [{ name: 'a', defHash: H1, mode: 'read' }, { name: 'a', defHash: H1, mode: 'off' }] }),
+      body({ tools: [{ name: 'a', defHash: 'xyz', mode: 'read' }] }),
+      body({ tools: [{ name: 'a', defHash: H1, mode: 'new' }] }),
+      body({ tools: [] }),
+    ]) expect((await confirmConnectionTools(call(f.hub, inhouse, { method: 'PUT', body: b }))).status).toBe(400)
+    expect(f.calls).toEqual([])
+  })
+})
+
+describe('a hub refusal (failure 3 and 4)', () => {
+  it.each([
+    ['connect_stale', 409, 'conflict'],
+    ['invalid_args', 400, 'invalid'],
+    ['unknown_tool', 404, 'not_found'],
+    ['upstream_unavailable', 503, 'unavailable'],
+    ['internal', 500, 'unknown'],
+  ] as const)('%s: %i, no message echoed, no line', async (code, status, apiCode) => {
+    const refusal = { ok: false as const, error: { code, message: 'secret upstream text sk_test_canary' } }
+    const f = fakeHub({ tools: refusal, confirm: refusal })
+    const since = await lastLineId(db)
+    for (const r of [await listConnectionTools(call(f.hub, inhouse, { method: 'GET' })), await confirmConnectionTools(call(f.hub, inhouse, { method: 'PUT', body: body() }))]) {
+      expect(r.status).toBe(status)
+      const text = await r.text()
+      expect(JSON.parse(text)).toMatchObject({ error: { code: apiCode } })
+      expect(text).not.toContain('sk_test_canary')
+    }
+    expect((await linesSince(db, since)).filter(l => l.target_id === 'mcp:helpdesk')).toEqual([])
+  })
+})

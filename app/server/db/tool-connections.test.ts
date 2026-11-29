@@ -44,7 +44,7 @@ const hubOf = (answer: unknown) => {
   return { scopes, hub: { listConnections: async (scope: CallerScope) => { scopes.push(scope); return answer as HubResult<never> } } }
 }
 const sync = (answer: unknown, extra: Partial<Parameters<typeof syncConnections>[0]> = {}) =>
-  syncConnections({ db, ...hubOf(answer), requestId: reqId(), nowMs: T, log: () => {}, ...extra })
+  syncConnections({ db, ...hubOf(answer), requestId: reqId(), now: () => T, log: () => {}, ...extra })
 const rowsOf = async (ids: readonly string[]): Promise<ToolConnectionRow[]> =>
   (await db.prepare(`SELECT * FROM tool_connections WHERE account_id IN (${ids.map(() => '?').join(', ')}) ORDER BY account_id`).bind(...ids).all<ToolConnectionRow>()).results
 /** An Inhouse team member (the routes' writer). */
@@ -88,7 +88,7 @@ describe('the sync copies the hub (failure 1)', () => {
     const a = slug()
     await store.prepared(view(a), { name: 'Help desk', about: 'Tickets and replies' }, at())
     const h = hubOf({ ok: true, value: [conn(a, { state: 'live' })] })
-    const r = await syncConnections({ db, hub: h.hub, requestId: 'req-scope', nowMs: T, log: () => {} })
+    const r = await syncConnections({ db, hub: h.hub, requestId: 'req-scope', now: () => T, log: () => {} })
     expect(h.scopes).toEqual([{ kind: 'server', job: 'tool_connections.sync', requestId: 'req-scope' }])
     expect(r).toMatchObject({ ok: true, listed: [{ text: { name: 'Help desk', about: 'Tickets and replies' } }] })
     expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ name: 'Help desk', about: 'Tickets and replies', state: 'live' }])
@@ -214,8 +214,8 @@ describe('tombstones (failure 3)', () => {
 describe('revisions only move forward (failure 4)', () => {
   it('at the same revision, a sync that started earlier doesn\'t undo a later one\'s state (#779)', async () => {
     const a = slug()
-    await sync({ ok: true, value: [conn(a, { state: 'live' })] }, { nowMs: T + 10 })
-    await sync({ ok: true, value: [conn(a, { state: 'needs_review' })] }, { nowMs: T + 5 })
+    await sync({ ok: true, value: [conn(a, { state: 'live' })] }, { now: () => T + 10 })
+    await sync({ ok: true, value: [conn(a, { state: 'needs_review' })] }, { now: () => T + 5 })
     expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ state: 'live', synced_at_ms: T + 10 }])
   })
 
@@ -265,13 +265,13 @@ describe('revisions only move forward (failure 4)', () => {
 
   it('a stale or removed connection runs no extension and writes nothing (#779)', async () => {
     const [a, b] = [slug(), slug()]
-    await sync({ ok: true, value: [conn(a, { generation: 3, policyRev: 4 }), conn(b, { generation: 2, policyRev: 1 })] }, { nowMs: T + 10 })
+    await sync({ ok: true, value: [conn(a, { generation: 3, policyRev: 4 }), conn(b, { generation: 2, policyRev: 1 })] }, { now: () => T + 10 })
     await store.removed(`mcp:${b}`, true, at())
     const seen: string[] = []
     const ext: SyncExtension = hub => { seen.push(`${hub.accountId}:${hub.generation}:${hub.policyRev}`); return [stmt(NOTICE_INSERT_SQL, `tc_stale_${hub.slug}`, 'team', null, 'routine_failed', '{}', null, 'tool', null, T, 0, '{}', 'x')] }
     for (const stale of [conn(a, { generation: 2, policyRev: 9, state: 'live' }), conn(a, { generation: 3, policyRev: 3, state: 'live' }), conn(a, { generation: 3, policyRev: 4, state: 'live' })]) {
       // The last one is the same revision, read before the row's write (an earlier clock).
-      expect(await sync({ ok: true, value: [stale, conn(b, { generation: 2, policyRev: 1 })] }, { extend: ext, nowMs: T + 5 })).toMatchObject({ ok: true, writes: 0 })
+      expect(await sync({ ok: true, value: [stale, conn(b, { generation: 2, policyRev: 1 })] }, { extend: ext, now: () => T + 5 })).toMatchObject({ ok: true, writes: 0 })
     }
     expect(seen).toEqual([])
     expect((await db.prepare("SELECT id FROM notices WHERE id LIKE 'tc_stale_%'").all()).results).toEqual([])
@@ -333,7 +333,7 @@ describe('a refused or unreadable answer writes nothing (failure 6)', () => {
     const before = await rowsOf([`mcp:${a}`])
     expect(await sync({ ok: false, error: { code: 'upstream_unavailable', message: 'x' } })).toEqual({ ok: false, code: 'upstream_unavailable' })
     expect(await sync({ nonsense: 1 })).toEqual({ ok: false, code: 'internal' })
-    const thrown = await syncConnections({ db, hub: { listConnections: async () => { throw new Error('gone') } }, requestId: reqId(), nowMs: T, log: () => {} })
+    const thrown = await syncConnections({ db, hub: { listConnections: async () => { throw new Error('gone') } }, requestId: reqId(), now: () => T, log: () => {} })
     expect(thrown).toEqual({ ok: false, code: 'upstream_unavailable' })
     expect(await rowsOf([`mcp:${a}`])).toEqual(before)
   })

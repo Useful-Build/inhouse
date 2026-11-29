@@ -19,7 +19,6 @@ import { checkConnection, detectConnection } from './detect.ts'
 import { setConnectionTrusted } from './trusted.ts'
 import { startConnectionSignIn } from './signin.ts'
 import { setConnectionCredential } from './credential.ts'
-import { confirmConnectionTools, listConnectionTools } from './tools.ts'
 import type { ConnectionsGateway } from './kit.ts'
 import { registryHandlers } from './registry.ts'
 import { CONNECTIONS_ON, connectionsOn } from './switch.ts'
@@ -359,7 +358,8 @@ describe('the routes (failure 3)', () => {
 describe('every route a later package fills answers not_built (failure 4)', () => {
   it('503 `not_built`, nothing read from the hub', async () => {
     const f = fakeHub()
-    const handlers = { detectConnection, checkConnection, setConnectionTrusted, startConnectionSignIn, setConnectionCredential, listConnectionTools, confirmConnectionTools }
+    // Routes 168 and 169 are M4-H's now (tools.test.ts).
+    const handlers = { detectConnection, checkConnection, setConnectionTrusted, startConnectionSignIn, setConnectionCredential }
     for (const [name, handler] of Object.entries(handlers)) {
       for (const p of [inhouse, admin]) {
         const r = await handler(call(f.hub, p, { method: 'POST', path: '', params: { id: 'mcp:any' }, body: { key: 'sk_test_x' } }) as never)

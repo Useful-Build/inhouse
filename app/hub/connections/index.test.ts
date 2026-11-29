@@ -77,13 +77,15 @@ describe('prepare, list, remove', () => {
     await prep(w, 'throws')
     w.store('mcp:broken').put('record', { v: 3, kind: 'mcp_runtime', accountId: 'mcp:broken', junk: true })
     await w.core(INDEX_OBJECT).indexAdd({ accountId: 'mcp:missing', slug: 'missing', generation: 1 })
+    await prep(w, 'refuses')
     w.around = async (accountId, method, call) => {
       if (accountId === 'mcp:throws' && method === 'connectionSummary') throw new Error('object unreachable')
+      if (accountId === 'mcp:refuses' && method === 'connectionSummary') return { ok: false, error: { code: 'rate_limited', message: 'rate limited' } } as never
       return call()
     }
     const listed = await listConnections(w.deps(), server)
     expect(listed.ok && listed.value.map(c => ('unreadable' in c ? [c.accountId, c.unreadable] : [c.accountId, 'read']))).toEqual([
-      ['mcp:broken', 'internal'], ['mcp:good', 'read'], ['mcp:throws', 'internal'],
+      ['mcp:broken', 'internal'], ['mcp:good', 'read'], ['mcp:refuses', 'rate_limited'], ['mcp:throws', 'internal'],
     ])
   })
 

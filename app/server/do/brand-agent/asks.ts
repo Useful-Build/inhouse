@@ -20,6 +20,7 @@
 //  M2-G (from #444's review): a resume turn goes in whenever the chat and its owner are there, even when the asking
 //  turn's row is gone (the chat's owner asks) or its model is off (the brand's default model); a turn's end flips every
 //  action that turn asked about or waited on, not only the ones it first made.
+import { sweepToolConnections } from './connections-sync.ts'
 import type { ActionState } from '../../../shared/contract/actions.ts'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
@@ -527,6 +528,8 @@ export const askTurnEnd: TaskHandler = async (task: DueTask, ctx: TaskContext) =
 export const asksSweep: TaskHandler = withSeed(async (task: DueTask, ctx: TaskContext) => {
   await asksOf(ctx).sweep()
   ctx.scheduler.schedule({ id: task.id, kind: ASKS_SWEEP_KIND, dueAtMs: ctx.nowMs + ASKS_SWEEP_EVERY_MS })
+  // Stage 1 M4-H (N35): the connections' copy on the sweep, at most every 5 minutes; it never fails the sweep.
+  await sweepToolConnections(ctx.sql, ctx.env, ctx.nowMs)
   return { done: true }
 }, { id: ASKS_SWEEP_KIND })
 
