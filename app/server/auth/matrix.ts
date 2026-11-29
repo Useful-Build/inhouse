@@ -12,7 +12,7 @@ import type { Method } from '../routes.ts'
  * - `baseline`: per `allow`, Inhouse included, reads and writes, never needing a grant (decision 19: the Inhouse team
  *   holds every Admin control). A brand's chats, memory and audit log are `brand_data`, never `baseline`.
  * - `technical`: Inhouse reads and writes; Member and Admin GET only; an Admin write only on an `adminWrite` row whose
- *   object check passes.
+ *   object check passes, or (Stage 1 M4-X, N40) on an `adminStep` row whose connection step check passes.
  * - `personal`: only the owner (`object.ownerId === principal.memberId`), never Inhouse.
  * - `open`: the closed list: `GET /api/health` for `monitor`, and P3's drain and warm-up rows for `release`. No person
  *   and no Inhouse principal reaches an `open` row.
@@ -45,6 +45,14 @@ export interface AccessRow {
    */
   readonly adminWrite?: true
   /**
+   * Stage 1 M4-X (N40, W1): a `technical` row an Admin may write only through the connection step rule: the connection was
+   * prepared with "an Admin may give the login" on, it waits for a credential now, and the Admin gives exactly the kind it
+   * waits for (a sign-in or a key; never a hand-registered app). Rows 165 and 166 only. Such a row lists `admin` in `allow`
+   * too; `allow` alone never lets an Admin write it. The handler reads the connection from the hub and calls
+   * `requireObject({ step })`; the hub checks the same rule again in the connection's own object turn (the truth).
+   */
+  readonly adminStep?: true
+  /**
    * P3 (p3-design section 3): a `brand_data` row whose objects each belong to one member (a chat). Persons and `smoke`
    * get `objectCheck: 'required'` and pass only on their own object (`requireObject({ ownerId })`); Inhouse under a
    * live grant passes without an owner. The handler answers another member's object 404 before calling
@@ -62,6 +70,19 @@ export interface AccessObject {
   settingKey?: string
   /** `adminWrite`: the value being written. */
   value?: unknown
+  /**
+   * `adminStep` (Stage 1 M4-X): the connection as the hub answered it just now, and what the Admin gives. `waitsFor` is the
+   * credential the connection waits for (`signin` in `waiting_signin` or `sign_in_again` on a sign-in path, `key` in
+   * `waiting_key` or `needs_key` on a key path), null when it waits for none.
+   */
+  step?: ConnectionStep
+}
+
+/** What an Admin's connection step is checked against (`adminStep` rows). */
+export interface ConnectionStep {
+  adminMaySignIn: boolean
+  waitsFor: 'signin' | 'key' | null
+  gives: 'signin' | 'key' | 'client'
 }
 
 /** The `forbidden` reasons p2-design section 4 lets the body name; any other refusal is a bare `forbidden`. */
@@ -134,6 +155,16 @@ const ADMIN_WRITE_KEY = /^tm:[^:]+:on$/
 /** The values an Admin may write to an `ADMIN_WRITE_KEY` key. */
 const ADMIN_WRITE_VALUES: readonly unknown[] = ['on', 'off']
 
+/**
+ * The connection step rule (`adminStep`, N40): the right is on, the connection waits for a credential, and the Admin
+ * gives exactly that kind. Checked by value (`=== true`), so a missing or odd field refuses.
+ */
+export function adminStepAllowed(step: unknown): boolean {
+  if (typeof step !== 'object' || step === null) return false
+  const s = step as Partial<Record<keyof ConnectionStep, unknown>>
+  return s.adminMaySignIn === true && (s.gives === 'signin' || s.gives === 'key') && s.waitsFor === s.gives
+}
+
 /** An object an Admin's allowed `adminWrite` write has, for `canFor` (`as: 'adminWrite'`). */
 export const ADMIN_WRITE_OBJECT: AccessObject = { settingKey: 'tm:any:on', value: 'off' }
 
@@ -178,8 +209,12 @@ export const checkAccess: CheckAccess = (principal, row, object, nowMs) => {
   const role = principal.role
   if (!row.allow.includes(role)) return row.class === 'technical' && !read && role === 'admin' ? { refused: 'forbidden', reason: 'admin_read_only' } : NO
   if (row.class === 'technical' && !read) {
-    // A Member never writes technical; an Admin only on an `adminWrite` row, and only through the object rule.
+    // A Member never writes technical; an Admin only on an `adminWrite` or `adminStep` row, and only through the object rule.
     if (role !== 'admin') return NO
+    if (row.adminStep) {
+      if (object === undefined) return OBJECT_REQUIRED
+      return adminStepAllowed(object.step) ? OK : { refused: 'forbidden', reason: 'admin_read_only' }
+    }
     if (!row.adminWrite) return { refused: 'forbidden', reason: 'admin_read_only' }
     if (object === undefined) return OBJECT_REQUIRED
     return typeof object.settingKey === 'string' && ADMIN_WRITE_KEY.test(object.settingKey) && ADMIN_WRITE_VALUES.includes(object.value)

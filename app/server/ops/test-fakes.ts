@@ -9,7 +9,8 @@
 // spec can drive those paths without a container. The route is release-token only and 404 outside the test build.
 //
 // Ops (body `{ op, ... }`):
-// - `state`, `reset`, `set`, `alarm`, `var`, `seed`: forwarded as they are to the hub's ConnectGateway.testFakes (the
+// - `state`, `reset`, `set`, `alarm`, `var`, `seed`, `authorize` (M4-X: the fixture login server approves one authorize
+//   address and answers its redirect): forwarded as they are to the hub's ConnectGateway.testFakes (the
 //   fakes, the alarm, the var override and the seeds live in the hub isolate: hub/testing/fakes.ts). `state` gets
 //   `serverDay` added here: the UTC day key the notice day caps count by (notify-slack/store.ts `utcDay`).
 // - `hub`: { method: 'listTools' | 'callTool', name?, args?, capture?, system? }: the egress `/hub/` route's own handler
@@ -86,7 +87,7 @@ export type TestFakesEnv = { DB: D1Database; FILES?: KeyedBucket; HUB?: unknown;
 export type TestFakesAnswer = { status: number; body: unknown }
 
 /** The ops forwarded to the hub as they are (hub/testing/fakes.ts validates their fields). */
-export const HUB_OPS = ['state', 'reset', 'set', 'alarm', 'var', 'seed'] as const
+export const HUB_OPS = ['state', 'reset', 'set', 'alarm', 'var', 'seed', 'authorize'] as const
 
 const id = z.string().min(1).max(200)
 const ProductOpSchema = z.discriminatedUnion('op', [

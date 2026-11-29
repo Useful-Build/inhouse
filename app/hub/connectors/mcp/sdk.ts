@@ -124,6 +124,8 @@ export type McpFail = {
   sent: 'no' | 'unknown'
   retryAfterMs?: number
   wire: WireEvent[]
+  /** Answer bytes read over the whole operation, retries included (`wireBytes`); set by every failure this module makes. */
+  bytes?: number
 }
 
 /**
@@ -132,8 +134,12 @@ export type McpFail = {
  * connection, as the SDK does: on 2025-11-25 the key means nothing and the tool is listed. `ttlMs`: how long the list is
  * fresh, the shortest any page said (a page without one says 0); null on a 2025 server, whose lists carry none (N43).
  */
-export type McpListOk = { kind: 'ok'; tools: Tool[]; excluded: Tool[]; ttlMs: number | null; era: Era; wire: WireEvent[] }
-export type McpCallOk = { kind: 'ok'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; era: Era; session: LegacySession | null; wire: WireEvent[] }
+export type McpListOk = { kind: 'ok'; tools: Tool[]; excluded: Tool[]; ttlMs: number | null; era: Era; wire: WireEvent[]; bytes?: number }
+/** `bytes`: answer bytes read over the whole call, retries included, before any shaping (Stage 1 M4-K1: a script is charged these). */
+export type McpCallOk = { kind: 'ok'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; era: Era; session: LegacySession | null; wire: WireEvent[]; bytes: number }
+
+/** Answer bytes an operation read, every request together (retries included), as our fetch counted them off the wire. */
+export const wireBytes = (record: readonly WireEvent[]): number => record.reduce((n, e) => n + (e.bytes ?? 0), 0)
 
 /** Output-schema validation is off in the hub: anything that asks for a validator gets a throw, never a check. */
 export const refusingValidator: jsonSchemaValidator = {
@@ -163,6 +169,8 @@ export function transportOptions(fetch: McpFetch, session: LegacySession | null)
 }
 
 type Op = {
+  /** A call (not a list): a byte budget that runs out is `too_large` for it. */
+  call: boolean
   fetch: McpFetch
   record: WireEvent[]
   abort: AbortController
@@ -174,7 +182,7 @@ type Op = {
 function operation(deps: SdkDeps, target: McpTarget, allow: ReadonlySet<string>, maxCalls: number, budget?: { bytes: number; ms: number }): Op {
   const record: WireEvent[] = []
   const timeoutMs = deps.timeoutMs ?? MCP_TIMEOUT_MS
-  const op: Op = { fetch: null as unknown as McpFetch, record, abort: new AbortController(), timeoutMs, lost: () => {} }
+  const op: Op = { call: allow.has('tools/call'), fetch: null as unknown as McpFetch, record, abort: new AbortController(), timeoutMs, lost: () => {} }
   op.lost = () => op.abort.abort(new DOMException('answer lost', 'AbortError'))
   op.fetch = mcpFetch(deps.upstream, {
     endpoint: target.endpoint,
@@ -310,10 +318,20 @@ export function failureOf(event: WireEvent | undefined): { reason: McpFailure; r
 const lastSent = (record: WireEvent[], rpc?: string) => [...record].reverse().find(e => e.fate === 'sent' && (rpc === undefined || e.rpc === rpc))
 
 function fail(op: Op, reason: McpFailure, retryAfterMs?: number): McpFail {
-  return { kind: 'error', reason, sent: toolCallSent(op.record) ? 'unknown' : 'no', ...(retryAfterMs !== undefined ? { retryAfterMs } : {}), wire: op.record }
+  return { kind: 'error', reason, sent: toolCallSent(op.record) ? 'unknown' : 'no', ...(retryAfterMs !== undefined ? { retryAfterMs } : {}), wire: op.record, bytes: wireBytes(op.record) }
+}
+
+/** What a budget that ran out on this operation's last request makes of the failure (M4-K1), or null. */
+function budgetFailure(op: Op): McpFail | null {
+  const last = op.record[op.record.length - 1]
+  if (!last?.overBudget) return null
+  // A script's read past the bytes it had left is too large for it; a list keeps #648's own reason.
+  return fail(op, last.overBudget === 'bytes' && op.call ? 'too_large' : 'over_budget')
 }
 
 function failFrom(op: Op, deps: SdkDeps, target: McpTarget, rpc?: string): McpFail {
+  const spent = budgetFailure(op)
+  if (spent) return spent
   if (op.record.some(e => e.overBudget)) return fail(op, 'over_budget')
   const f = failureOf(rpc ? (lastSent(op.record, rpc) ?? lastSent(op.record)) : lastSent(op.record))
   if (f.reason === 'version') deps.eras.drop(target.endpoint, target.generation)
@@ -324,8 +342,10 @@ function failFrom(op: Op, deps: SdkDeps, target: McpTarget, rpc?: string): McpFa
  * Every tool an endpoint lists, page by page, from the wire. Negotiates afresh (a probe, or the 2025 handshake), and
  * caches the era it found; `era: 'legacy'` pins the plain 2025 handshake, so no `server/discover` is sent.
  */
-export async function sdkListTools(deps: SdkDeps, target: McpTarget, opts: { era?: 'legacy' } = {}): Promise<McpListOk | McpFail> {
-  const op = operation(deps, target, LIST_METHODS, 0, deps.listBudget ?? LIST_BUDGET)
+export async function sdkListTools(deps: SdkDeps, target: McpTarget, opts: { era?: 'legacy'; budget?: { bytes: number; ms: number } } = {}): Promise<McpListOk | McpFail> {
+  // Stage 1 M4-K1: a list a script's read makes first (a stale list's refresh) is held to what the script has left too.
+  const whole = deps.listBudget ?? LIST_BUDGET
+  const op = operation(deps, target, LIST_METHODS, 0, opts.budget ? { bytes: Math.min(whole.bytes, opts.budget.bytes), ms: Math.min(whole.ms, opts.budget.ms) } : whole)
   const { client, transport } = connection(op, target, null)
   try {
     try {
@@ -336,7 +356,7 @@ export async function sdkListTools(deps: SdkDeps, target: McpTarget, opts: { era
     }
     const era = remember(deps, target, client)
     if (!era) return fail(op, 'malformed')
-    if (!client.getServerCapabilities()?.tools) return { kind: 'ok', tools: [], excluded: [], ttlMs: era === 'modern' ? 0 : null, era, wire: op.record }
+    if (!client.getServerCapabilities()?.tools) return { kind: 'ok', tools: [], excluded: [], ttlMs: era === 'modern' ? 0 : null, era, wire: op.record, bytes: wireBytes(op.record) }
     const tools: Tool[] = []
     const excluded: Tool[] = []
     let ttlMs: number | null = null
@@ -367,7 +387,7 @@ export async function sdkListTools(deps: SdkDeps, target: McpTarget, opts: { era
       seen.add(res.nextCursor)
       cursor = res.nextCursor
     }
-    return { kind: 'ok', tools, excluded, ttlMs, era, wire: op.record }
+    return { kind: 'ok', tools, excluded, ttlMs, era, wire: op.record, bytes: wireBytes(op.record) }
   } finally {
     await client.close()
   }
@@ -381,6 +401,12 @@ export type McpToolCall = {
   mode: 'read' | 'write'
   /** A 2025-era session from an earlier read on this endpoint and generation; ignored for a write. */
   session?: LegacySession | null
+  /**
+   * Stage 1 M4-K1 (N47): a script's read, held to what the script has left over the whole call, retries included: answer
+   * bytes and time (our fetch's operation budget, #648). A request that would start past it isn't sent; one in flight
+   * gets only what is left. Absent: each request has only the per-request deadline and byte cap.
+   */
+  budget?: { bytes: number; ms: number }
 }
 
 /**
@@ -408,7 +434,7 @@ function textOf(result: Record<string, unknown>): { result: McpToolResult; dropp
  */
 export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToolCall): Promise<McpCallOk | McpFail> {
   const read = call.mode === 'read'
-  const op = operation(deps, target, CALL_METHODS, read ? 2 : 1)
+  const op = operation(deps, target, CALL_METHODS, read ? 2 : 1, read ? call.budget : undefined)
   const reuse = read && call.session && call.session.endpoint === target.endpoint && call.session.generation === target.generation ? call.session : null
   let recovered = false
   let conn = connection(op, target, reuse)
@@ -420,7 +446,8 @@ export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToo
     try {
       await connect(op, conn, prior)
     } catch {
-      deps.eras.drop(target.endpoint, target.generation)
+      // A budget that ran out says nothing about the server's era: the cache stays (M4-K1).
+      if (!budgetFailure(op)) deps.eras.drop(target.endpoint, target.generation)
       return failFrom(op, deps, target)
     }
     if (session) return 'legacy'
@@ -437,6 +464,10 @@ export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToo
       try {
         res = (await conn.client.callTool(params as { name: string; arguments: Record<string, unknown> }, { ...requestOptions(op), toolDefinition: definition, allowInputRequired: true })) as Record<string, unknown>
       } catch {
+        // M4-K1: the budget ran out on the last request (a retry refused before it left, or an answer cut short): that
+        // is the failure, never an earlier answer that came whole (an `input_required` 200 read as malformed).
+        const spent = budgetFailure(op)
+        if (spent) return spent
         const last = lastSent(op.record, 'tools/call')
         const f = failureOf(last)
         if (read && !recovered && last && f.reason === 'lost') {
@@ -476,7 +507,7 @@ export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToo
       const sid = conn.transport.sessionId
       const version = conn.client.getNegotiatedProtocolVersion() ?? usedSession?.protocolVersion
       const session = read && era === 'legacy' && sid !== undefined && version !== undefined ? { endpoint: target.endpoint, generation: target.generation, id: sid, protocolVersion: version } : null
-      return { kind: 'ok', result: text.result, dropped: text.dropped, ...(text.structured !== undefined ? { structured: text.structured } : {}), era, session, wire: op.record }
+      return { kind: 'ok', result: text.result, dropped: text.dropped, ...(text.structured !== undefined ? { structured: text.structured } : {}), era, session, wire: op.record, bytes: wireBytes(op.record) }
     }
   } finally {
     await conn.client.close()

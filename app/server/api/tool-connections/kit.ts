@@ -1,14 +1,14 @@
 // What the connection routes share (Stage 1 M4, routes 160 to 171; section 6 of the M4 plan): the hub's ConnectGateway
-// as the binding `HUB_CONNECT`, the caller as the hub's actor, a hub refusal as this API's error, and the answer of
-// every route M4-R2 landed before the package that fills it. One file per route group in this folder; each owner fills
-// its own (registry.ts is M4-R2's: 161 to 163 and 171).
+// as the binding `HUB_CONNECT`, the caller as the hub's actor and a hub refusal as this API's error. One file per route
+// group in this folder; each owner fills its own (registry.ts is M4-R2's: 161 to 163 and 171). Every route is built now
+// (M4-X filled the last, 165), so the `not_built` placeholder M4-R2 landed is gone.
 import type { CallerScope, ConnectGateway, ConnectionActor, ConnectionView, HubError } from '../../../hub/index/contract.ts'
 import { ConnectionDetailSchema } from '../../../shared/contract/connections.ts'
 import type { ConnectionDetail } from '../../../shared/contract/connections.ts'
 import { apiError } from '../../http.ts'
 import type { ApiCtx } from '../../db/handler-kit.ts'
 import type { ConnectionText } from '../../db/tool-connections.ts'
-import type { Handler, HandlerEnv } from '../../routes.ts'
+import type { HandlerEnv } from '../../routes.ts'
 
 /** The ConnectGateway methods M4-R2's routes call. */
 export type ConnectionsGateway = Pick<ConnectGateway, 'prepareConnection' | 'getConnection' | 'updateConnection' | 'removeConnection' | 'listConnections'>
@@ -36,12 +36,6 @@ export function inhouseActor(c: Pick<ApiCtx, 'principal'>): ConnectionActor | nu
   const a = actorOf(c)
   return a?.kind === 'inhouse' ? a : null
 }
-
-/**
- * A route M4 landed before its package (section 1): 503 `unavailable`, reason `not_built`. Nothing is read or written.
- * The matrix's rule still runs first (a refused caller gets 403, as for any route).
- */
-export const notBuilt: Handler = async () => apiError('unavailable', { reason: 'not_built' })
 
 /**
  * A hub refusal as this API's answer, by its code alone (the hub's message is never read or echoed). `invalid_args`

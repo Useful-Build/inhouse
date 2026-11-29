@@ -2,7 +2,7 @@
 // fixture connector) and throws at startup on any malformed module: loud, never half open. listTools and callTool are
 // the ReadGateway's logic, kept here as plain functions so the Node project tests them without workerd.
 import { z } from 'zod'
-import type { CallerScope, HubResult, ToolInfo } from '../index/contract'
+import type { CallerScope, HubError, HubResult, ToolInfo } from '../index/contract'
 import { ACCOUNT_ID, HUB_TOOL_NAME } from '../index/schemas'
 import { err, hubError, isHubErrorCode, ok } from '../index/errors'
 // P5 (p5-w2)
@@ -28,20 +28,31 @@ export type ConnectionReadTool = { name: string; accountId: string; trusted: boo
  * A connection's read answer: the text parts, `structuredContent` as JSON, and how many other parts were dropped. The
  * egress frames it as outside data (server/egress/hub.ts); nothing here is shaped for the model.
  */
-export type ConnectionReadAnswer = { texts: string[]; structuredContent?: Record<string, unknown>; dropped: number }
+export type ConnectionReadAnswer = { texts: string[]; structuredContent?: Record<string, unknown>; dropped: number; bytes?: number }
+
+/**
+ * A read's result. `bytes` (Stage 1 M4-K1, a script's read only): the answer bytes the call read off the wire, retries
+ * included, before any shaping; on a refusal too.
+ */
+export type ConnectionReadResult = { ok: true; value: ConnectionReadAnswer } | { ok: false; error: HubError; bytes?: number }
+
+/** M4-K1 (N47, N49): a script's read. Only a trusted connection answers it, within what the script has left. */
+export type ScriptReadOptions = { trustedOnly?: true; budget?: { bytes: number; ms: number } }
 
 export type ConnectionReads = {
   /** Every live connection's listable read tools; with `name`, only the one connection that name's slug names is asked. */
   list(name?: string): Promise<ConnectionReadTool[]>
   /** One read by our name, inside its connection's object (the confirm, pause, freshness and destination rule hold there). */
-  call(name: string, args: Record<string, unknown>): Promise<HubResult<ConnectionReadAnswer>>
+  call(name: string, args: Record<string, unknown>, opts?: ScriptReadOptions): Promise<ConnectionReadResult>
 }
 
 /**
  * `mcp` is set for `oauth_mcp` tools by the ready gateway (P5 W1); H0's Shopify tools never read it. `codemode` is
- * the hub entry's code mode over env.LOADER (P5 W2), read only by shopify_script_run.
+ * the hub entry's code mode over env.LOADER (P5 W2), read only by shopify_script_run. `gateway` (Stage 1 M4-K1) is the
+ * ready gateway's own deps, set only on its path (`callReadyTool`) and read only by code_run and code_describe, which
+ * reach other tools through it with every check `callReadyTool` and the connection's object make (codemode/tools-binding.ts).
  */
-export type ToolContext = { shopify: ShopifyReadClient; scope: CallerScope; nowMs: number; mcp?: McpClient; codemode?: CodeMode }
+export type ToolContext = { shopify: ShopifyReadClient; scope: CallerScope; nowMs: number; mcp?: McpClient; codemode?: CodeMode; gateway?: ReadyGatewayDeps }
 
 export type ToolDef<I> = {
   name: string
@@ -395,13 +406,14 @@ export async function callReadTool(deps: GatewayDeps, scope: CallerScope, name: 
   return runTool(deps, scope, t, args, undefined)
 }
 
-async function runTool(deps: GatewayDeps, scope: CallerScope, t: RegisteredTool, args: unknown, mcp: McpClient | undefined): Promise<HubResult<{ data: unknown }>> {
+async function runTool(deps: GatewayDeps, scope: CallerScope, t: RegisteredTool, args: unknown, mcp: McpClient | undefined, gateway?: ReadyGatewayDeps): Promise<HubResult<{ data: unknown }>> {
   const name = t.name
   const parsed = t.input.safeParse(args)
   if (!parsed.success) return err('invalid_args', name)
   const ctx: ToolContext = { shopify: deps.shopifyFor(t.connector), scope, nowMs: deps.nowMs() }
   if (mcp) ctx.mcp = mcp
   if (deps.codemode) ctx.codemode = deps.codemode
+  if (gateway) ctx.gateway = gateway
   const result = await t.run(ctx, parsed.data)
   if (!result.ok) {
     // Rebuilt here from the code alone: a tool's own message could carry upstream text, and it never reaches the runner.
@@ -477,7 +489,7 @@ export async function callReadyTool(deps: ReadyGatewayDeps, scope: CallerScope, 
   const r = (await readinessByAccount(deps, [t.connector.accountId])).get(t.connector.accountId)!
   if (!r.ready) return err(r.code, t.connector.id)
   if (t.policy !== undefined && !r.policies.includes(t.policy)) return err('unknown_tool', name)
-  return runTool(deps, scope, t, args, isMcpConnector(t.connector) ? deps.mcpFor(t.connector) : undefined)
+  return runTool(deps, scope, t, args, isMcpConnector(t.connector) ? deps.mcpFor(t.connector) : undefined, deps)
 }
 
 /** One connection read: arguments must be an object (the egress sends `{}` for none); the answer is capped as any tool's. */

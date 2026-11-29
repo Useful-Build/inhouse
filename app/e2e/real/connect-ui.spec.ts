@@ -131,19 +131,20 @@ test.describe('who sees it', () => {
 test.describe('the address step', () => {
   // What the page did, kept for the report when a test fails (a reload after a refusal would show as a second navigation).
   let events: string[] = []
-  const watch = (page: Page) => {
+  const watch = async (page: Page) => {
     events = []
     page.on('console', m => { events.push(`console ${m.type()}: ${m.text().slice(0, 200)}`) })
     page.on('pageerror', e => { events.push(`pageerror: ${e.name}`) })
     page.on('framenavigated', f => { events.push(`navigated: ${f.url()}`) })
-    void page.addInitScript(() => { addEventListener('vite:preloadError', e => { console.error('vite:preloadError', String((e as Event & { payload?: { message?: string } }).payload?.message).slice(0, 200)) }) })
+    await page.addInitScript(() => { addEventListener('vite:preloadError', e => { console.error('vite:preloadError', String((e as Event & { payload?: { message?: string } }).payload?.message).slice(0, 200)) }) })
   }
-  test.afterEach(async (_fixtures, info) => {
+  // Playwright wants the fixtures argument as an object pattern, even an empty one.
+  test.afterEach(async ({}, info) => {
     if (info.status !== info.expectedStatus) await info.attach('page-events', { body: events.join('\n'), contentType: 'text/plain' })
   })
 
   test('one quiet line while it checks, then each refusal as one plain sentence of ours, and the address stays to fix', async ({ page, context }) => {
-    watch(page)
+    await watch(page) // before the first open(): an init script only applies to later navigations
     await signedIn(page, context, 'inhouse', '#/tools/connect')
     await checkBothThemes(page, 'connect-address')
 
@@ -306,7 +307,10 @@ test.describe('a sign-in', () => {
     await page.route('**/api/tools/connections/*/signin/start', route => route.fulfill({
       json: { authorizeUrl: AUTHORIZE, host: HOSTS.login, expiresAt: { iso: new Date(Date.now() + 600_000).toISOString(), ms: Date.now() + 600_000 } },
     }))
-    await page.route(`${LOGIN}/**`, route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Login</title><p>fixture login</p>' }))
+    // The stub login page carries a Content-Security-Policy as a real one does, so the CSP guard (e2e/csp.ts) sees a guarded page.
+    await page.route(`${LOGIN}/**`, route => route.fulfill({
+      contentType: 'text/html', headers: { 'content-security-policy': "default-src 'none'" }, body: '<!doctype html><title>Login</title><p>fixture login</p>',
+    }))
   }
 
   test('the step names the login page\'s host first, Sign in goes to the address the API gave, and the return lands on the connection\'s own page', async ({ page, context, request }) => {

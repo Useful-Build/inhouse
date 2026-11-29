@@ -124,7 +124,12 @@ describe('exceptions table metadata (E1 to E12)', () => {
       expect(row.note.length).toBeGreaterThan(10)
       expect(row.providers.length).toBeGreaterThan(0)
     }
-    expect(OAUTH_EXCEPTIONS.filter(r => r.handler === 'profile').map(r => r.id)).toEqual(['E8', 'E9', 'E11'])
+    // M4-O3: the three security exceptions; E8 and E9 are the two named profiles, E11 has none.
+    expect(OAUTH_EXCEPTIONS.filter(r => r.security === true).map(r => r.id)).toEqual(['E8', 'E9', 'E11'])
+    expect(OAUTH_EXCEPTIONS.filter(r => r.handler === 'profile').map(r => [r.id, r.profile])).toEqual([
+      ['E8', 'microsoft-entra-template-issuer'],
+      ['E9', 'microsoft-v2-no-resource'],
+    ])
   })
 })
 

@@ -61,6 +61,11 @@ async function deps(env: Env): Promise<G.ConnectDeps> {
     registry,
     isConfigured: c => isConfiguredFrom(env, record, c),
     signIn: accountId => signInFor(env, accountId) as unknown as G.ConnectStub,
+    // Stage 1 M4-X (#813): a sign-in's return names a connection the index lists, or wakes no object (N35's one list).
+    connectionListed: async accountId => {
+      const listed = await settledAnswer((connectionsIndexFor(env) as unknown as IndexStub).indexList())
+      return listed.ok && listed.value.some(e => e.accountId === accountId)
+    },
     // Stage 1 M2-D: the store the write app writes to (its handle only), when the write app is configured; else none, so
     // the product refuses a Shopify write (fail closed).
     shopOf: c => (c.id === 'shopify' ? parseShopifyWriteConfig(env as Parameters<typeof parseShopifyWriteConfig>[0])?.shop ?? null : null),

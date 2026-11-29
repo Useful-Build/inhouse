@@ -177,6 +177,8 @@ export interface Row {
   allow: string[]
   services: string[]
   adminWrite: boolean
+  /** Stage 1 M4-X: rows 165 and 166, an Admin's write only through the connection step rule. */
+  adminStep: boolean
   ownerObject: boolean
 }
 
@@ -186,9 +188,9 @@ const list = (s: string | undefined) => (s ?? '').split(',').map(x => x.trim().r
 /** `server/access-matrix.ts`'s rows. Fails loud when a line that looks like a row isn't read as one. */
 export function matrixRows(): Row[] {
   const source = appFile('server/access-matrix.ts')
-  const re = /\{ method: '(\w+)', pattern: '([^']+)', class: '(\w+)', allow: \[([^\]]*)\](?:, services: \[([^\]]*)\])?(, adminWrite: true)?(, ownerObject: true)? \}/g
+  const re = /\{ method: '(\w+)', pattern: '([^']+)', class: '(\w+)', allow: \[([^\]]*)\](?:, services: \[([^\]]*)\])?(, adminWrite: true)?(, adminStep: true)?(, ownerObject: true)? \}/g
   const rows = [...source.matchAll(re)].map(m => ({
-    method: m[1], pattern: m[2], class: m[3], allow: list(m[4]), services: list(m[5]), adminWrite: m[6] !== undefined, ownerObject: m[7] !== undefined,
+    method: m[1], pattern: m[2], class: m[3], allow: list(m[4]), services: list(m[5]), adminWrite: m[6] !== undefined, adminStep: m[7] !== undefined, ownerObject: m[8] !== undefined,
   }))
   // Every row line, numbered or not (the canRows map has `{ method:` too, but no `class:`).
   const lines = source.split('\n').filter(l => l.includes("{ method: '") && l.includes('class:')).length
