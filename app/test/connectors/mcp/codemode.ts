@@ -1,6 +1,6 @@
 // Shopify code mode, nightly (P5 W5 section 1, branch A): W2's four reference scripts (hub/codemode/measure/scripts.ts) run through
-// the deployed hub's `shopify_script_run` against the read fixture store. Each result must equal the oracle computed from the
-// store's recorded copy (hub/codemode/measure/oracle.ts, written apart from the scripts) and stay under 2 KiB. The store is
+// the deployed hub's `code_run` (shopify_script_run until Stage 1 M4-G) against the read fixture store. Each result must
+// equal the oracle computed from the store's recorded copy (hub/codemode/measure/oracle.ts, written apart from the scripts) and stay under 2 KiB. The store is
 // seeded once and never changes, so the recorded copy is its truth. Prints case names and fixed texts only.
 import { dataset } from '../../upstreams/shopify/recordings/fixture/dataset'
 import type { Dataset } from '../../upstreams/shopify/dataset'
@@ -24,7 +24,7 @@ export function codeModeCases(hub: NightlyHub): NightlyCase[] {
     name: `code mode: ${c.id} equals the oracle and stays under 2 KiB`,
     run: async () => {
       if (!(c.id in ORACLE)) return 'no oracle for this case'
-      const r = await hub.callTool('shopify_script_run', { code: c.code })
+      const r = await hub.callTool('code_run', { code: c.code })
       if (!r.ok) return `call: ${r.code}`
       const out = r.value.data as { result?: unknown; error?: unknown }
       if (out.error !== undefined) return 'the script failed'

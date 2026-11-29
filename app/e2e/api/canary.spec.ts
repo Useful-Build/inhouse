@@ -70,8 +70,8 @@ test('no token, refresh token or client secret is in a Worker log (both Workers)
   const shopifyRead = await hubCall(request, 'callTool', 'orders_search', { first: 1 })
   expect(shopifyRead.ok, 'the recorded Shopify answers a read').toBe(true)
   answers.push(JSON.stringify(shopifyRead))
-  if ((await hubToolNames(request)).includes('shopify_script_run')) {
-    answers.push(JSON.stringify(await hubCall(request, 'callTool', 'shopify_script_run', { code: 'const r = await shop.graphql(`query { orders(first: 1) { nodes { id } } }`); return r.data' })))
+  if ((await hubToolNames(request)).includes('code_run')) {
+    answers.push(JSON.stringify(await hubCall(request, 'callTool', 'code_run', { code: 'const r = await shop.graphql(`query { orders(first: 1) { nodes { id } } }`); return r.data' })))
   }
   await setStage(request, 'Act')
   await setListedChannels(request, [CHANNEL.opsAlerts], true)

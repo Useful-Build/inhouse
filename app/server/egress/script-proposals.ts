@@ -1,7 +1,8 @@
 // The proposals leg of the egress's `/hub/` route (Stage 1 M4-K3, N48): writes a `code_run` script proposed.
 //
-// 1. Admission first (N14). Only while the brand has any write operation on (asks.ts `actionsOn`, the same rule the run's
-//    start uses to give it the `actions` server; the start isn't stored, so it is read now), BrandAgent admits the call:
+// 1. Admission first (N14). Only while the brand has any write operation on in its ceiling (asks.ts `actionsOn`, read
+//    now; the run's start gives the `actions` server by the prompt's own, narrower word since M4-G: an enabled compiled
+//    operation, or a listed connected write, prompt/connected.ts), BrandAgent admits the call:
 //    an unused `mcp__apps__code_run` invocation of this live turn, by the main agent, with this input's hash. Only then
 //    does the hub get `propose: true`. Not admitted (a helper's call, a run with no `actions`, a hand-made request, a
 //    fenced turn): the call runs as a plain read, and a write in its script throws in the hub.

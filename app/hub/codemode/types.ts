@@ -14,14 +14,11 @@ export type CodeModeOutcome =
   /** `error` is the script's own error text, or a fixed message; never an upstream body. */
   | { outcome: 'error' | 'timeout' | 'bad_return'; error: string; calls: number; bytes: number; ms: number; carried?: Carried }
 
-/** Which sandbox a script runs in: `shop` (shopify_script_run: `shop` only) or `code` (code_run: `shop` and `tools`). */
-export type ScriptKind = 'shop' | 'code'
-
 export type CodeMode = {
   /** The Shopify SignIn's counter (`cm:` + key): one read-increment-write; `ok` false past `limit`. */
   bumpCounter(key: string, limit: number, ttlMs: number): Promise<HubResult<{ ok: boolean; count: number }>>
   /** Runs `code` in a Dynamic Worker whose only reach is `api`. Closes `api` when it settles or times out. */
-  run(code: string, api: ScriptApi, kind?: ScriptKind): Promise<CodeModeOutcome>
+  run(code: string, api: ScriptApi): Promise<CodeModeOutcome>
 }
 
 /** What a script's call may still read: answer bytes and wall-clock time (code mode's caps, less what it spent). */

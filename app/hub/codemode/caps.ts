@@ -1,9 +1,9 @@
 // Code mode's caps and their fixed messages (P5 W2; caps per Wasim, 2026-11-21). No imports: the registry reads the
 // two messages to keep them on a rate_limited result (every other tool error detail is rebuilt to the tool's name).
 
-/** Scripts per run id (a `server` scope counts per job): shopify_script_run and code_run together (Stage 1 M4-K1). */
+/** code_run scripts per run id (a `server` scope counts per job). */
 export const RUN_CAP = 50
-/** Scripts per brand (one Shopify SignIn) per UTC day: shopify_script_run and code_run together. */
+/** code_run scripts per brand (one Shopify SignIn) per UTC day. */
 export const DAY_CAP = 300
 export const RUN_CAP_TTL_MS = 60 * 60_000
 

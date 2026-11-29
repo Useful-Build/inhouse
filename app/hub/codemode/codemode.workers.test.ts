@@ -1,5 +1,7 @@
 // Code mode on workerd (P5 W2, A.7.3 to A.7.12; CI, the test config): real Dynamic Workers through env.LOADER, the
-// real Shopify SignIn on SQLite and the recorded fixture upstream through H0's seam. Needs the orchestrator's lines:
+// real Shopify SignIn on SQLite and the recorded fixture upstream through H0's seam. Since Stage 1 M4-G every case runs
+// through code_run (shopify_script_run is gone): its `shop.graphql` is held to the same rules, and a script that reads
+// only Shopify answers `{ result }` or `{ error }` unframed. Needs the orchestrator's lines:
 // `worker_loaders` (LOADER) in wrangler.hub.test.jsonc, `codeModeConnector` in connectors/index.ts (test 10) and the
 // index.ts wiring (ReadGateway passes codemode). Tests 3 to 9, 11 and 12 build code mode themselves over env.LOADER.
 // The never-settling deadline case lives in codemode-deadline.workers.test.ts: its sandbox call stays pending, and a
@@ -22,7 +24,9 @@ import { dataset } from '../../test/upstreams/shopify/recordings/fixture/dataset
 import type { Dataset } from '../../test/upstreams/shopify/dataset'
 import { ScriptApi } from './api'
 import { createCodeMode, type CodeModeDeps } from './run'
-import { codeModeConnector, shopifyScriptRun } from './route'
+import { codeModeConnector, codeRun } from './route'
+import { scriptTools } from './tools-binding'
+import { CODE_CALLS_MESSAGE, CODE_CLOSED_MESSAGE } from './api'
 import { BAD_RETURN } from './script'
 import { RUN_CAP, RUN_CAP_MESSAGE } from './caps'
 import { ASKED_AT, MAX_ANSWER_BYTES, MEASURE_CASES } from './measure/scripts'
@@ -98,25 +102,25 @@ function codeMode(extra: Partial<CodeModeDeps> = {}) {
 
 async function ctxFor(extra: Partial<CodeModeDeps> = {}, scope: CallerScope = run): Promise<ToolContext> {
   const deps = await readyGatewayDeps(env)
-  return { shopify: deps.shopifyFor(codeModeConnector), scope, nowMs: Date.now(), codemode: codeMode(extra) }
+  return { shopify: deps.shopifyFor(codeModeConnector), scope, nowMs: Date.now(), codemode: codeMode(extra), gateway: deps }
 }
 
 /** Through the tool: `{ result }` or `{ error }`. */
 async function script(code: string, extra: Partial<CodeModeDeps> = {}, scope: CallerScope = run) {
-  const r = await shopifyScriptRun.run(await ctxFor(extra, scope), { code })
+  const r = await codeRun.run(await ctxFor(extra, scope), { code })
   if (!r.ok) throw new Error(`tool error ${r.error.code}: ${r.error.message}`)
   return r.value as { result?: unknown; error?: string; calls: number; ms: number }
 }
 
-/** Straight through code mode, with the test's own ScriptApi (for the refused hook). */
+/** Straight through code mode, with the test's own ScriptApi (for the refused hook) over the script's real `tools`. */
 async function direct(code: string, extra: Partial<CodeModeDeps> = {}, hooks: ConstructorParameters<typeof ScriptApi>[2] = {}) {
   const deps = await readyGatewayDeps(env)
-  const api = new ScriptApi(deps.shopifyFor(codeModeConnector), SHOPIFY_API_VERSION, hooks)
+  const api = new ScriptApi(deps.shopifyFor(codeModeConnector), SHOPIFY_API_VERSION, hooks, scriptTools(deps, run))
   return { out: await codeMode(extra).run(code, api), api }
 }
 
 /** What the second run sees calling a kept `shop`: the runtime's disposed-stub error (seen locally), or ScriptApi's own. */
-const KEPT_REFUSAL = /^found kept: (RPC stub used after being disposed\.|shop is closed: the script has finished or ran out of time)$/
+const KEPT_REFUSAL = new RegExp(`^found kept: (RPC stub used after being disposed\\.|${CODE_CLOSED_MESSAGE})$`)
 
 const catching = (call: string) => `try { await ${call}; return 'reached' } catch (e) { return String(e && e.message) }`
 
@@ -225,7 +229,7 @@ describe('A.7.5 read-only and level 1 at runtime', () => {
 describe('A.7.6 caps', () => {
   it('the 11th call throws; the upstream sees 10', async () => {
     const r = await script(`for (let i = 0; i < 10; i++) await shop.graphql(${PRODUCTS_PAGE}, { first: 1 })\n${catching(`shop.graphql(${PRODUCTS_PAGE}, { first: 1 })`)}`)
-    expect(r.result).toMatch(/at most 10 shop.graphql calls/)
+    expect(r.result).toContain(CODE_CALLS_MESSAGE)
     expect(seen.graphql).toBe(10)
   })
 
@@ -279,13 +283,13 @@ describe('A.7.6 caps', () => {
   it(`the ${RUN_CAP + 1}st script of a run is rate_limited and loads nothing`, async () => {
     const requested: string[] = []
     const ctx = await ctxFor({ onCodeRequested: id => requested.push(id) })
-    for (let i = 0; i < RUN_CAP; i++) expect((await shopifyScriptRun.run(ctx, { code: 'return 1' })).ok).toBe(true)
+    for (let i = 0; i < RUN_CAP; i++) expect((await codeRun.run(ctx, { code: 'return 1' })).ok).toBe(true)
     const n = requested.length
-    const r = await shopifyScriptRun.run(ctx, { code: 'return "one more"' })
+    const r = await codeRun.run(ctx, { code: 'return "one more"' })
     expect(r).toMatchObject({ ok: false, error: { code: 'rate_limited', message: expect.stringContaining(RUN_CAP_MESSAGE) } })
     expect(requested.length).toBe(n)
     // A server job has its own run budget and shares the day's.
-    expect((await shopifyScriptRun.run(await ctxFor({}, server), { code: 'return 1' })).ok).toBe(true)
+    expect((await codeRun.run(await ctxFor({}, server), { code: 'return 1' })).ok).toBe(true)
   })
 })
 
@@ -348,25 +352,25 @@ describe('A.7.9 keyed by hash', () => {
     expect((await script('return "same"', { loader })).result).toBe('same')
     expect((await script('return "samf"', { loader })).result).toBe('samf')
     expect(ids).toHaveLength(3)
-    expect(ids[0]).toMatch(/^cm1-[0-9a-f]{64}$/)
+    expect(ids[0]).toMatch(/^cr1-[0-9a-f]{64}$/)
     expect(ids[1]).toBe(ids[0])
     expect(ids[2]).not.toBe(ids[0])
   })
 })
 
 describe('A.7.10 pause and readiness by account (through ReadGateway)', () => {
-  it('pausing Shopify hides and refuses shopify_script_run with the six', async () => {
+  it('pausing Shopify hides and refuses code_run with the six', async () => {
     const listed = async () => {
       const r = (await gateways.ReadGateway.listTools(run)) as HubResult<ToolInfo[]>
       if (!r.ok) throw new Error(r.error.code)
       return r.value.map(t => t.name)
     }
-    expect(await listed()).toContain('shopify_script_run')
+    expect(await listed()).toContain('code_run')
     expect(await gateways.ConnectGateway.setPaused(server, 'shopify:store', true)).toMatchObject({ ok: true })
     const after = await listed()
-    expect(after).not.toContain('shopify_script_run')
+    expect(after).not.toContain('code_run')
     expect(after).not.toContain('orders_search')
-    expect(await gateways.ReadGateway.callTool(run, 'shopify_script_run', { code: 'return 1' })).toMatchObject({ ok: false, error: { code: 'paused' } })
+    expect(await gateways.ReadGateway.callTool(run, 'code_run', { code: 'return 1' })).toMatchObject({ ok: false, error: { code: 'paused' } })
     expect(seen.graphql).toBe(0)
   })
 })
@@ -394,12 +398,12 @@ describe('the test shop override (through ReadGateway)', () => {
   const code = `const r = await shop.graphql(${PRODUCTS_PAGE}, { first: 1 }); return r.data.products.nodes.length`
 
   it('a registered test shop is what the script reads; SHOPIFY_SHOP is never reached', async () => {
-    const r = (await gateways.ReadGateway.callTool(run, 'shopify_script_run', { code }, { testShopHost: OTHER })) as HubResult<{ data: { result?: unknown; error?: string } }>
+    const r = (await gateways.ReadGateway.callTool(run, 'code_run', { code }, { testShopHost: OTHER })) as HubResult<{ data: { result?: unknown; error?: string } }>
     expect(r).toMatchObject({ ok: true, value: { data: { result: 1 } } })
     expect(otherGraphql).toBe(1)
     expect(seen.graphql).toBe(0)
     // Without the option the same script reads the configured shop.
-    expect(await gateways.ReadGateway.callTool(run, 'shopify_script_run', { code })).toMatchObject({ ok: true, value: { data: { result: 1 } } })
+    expect(await gateways.ReadGateway.callTool(run, 'code_run', { code })).toMatchObject({ ok: true, value: { data: { result: 1 } } })
     expect(seen.graphql).toBe(1)
     expect(otherGraphql).toBe(1)
   })
@@ -408,9 +412,9 @@ describe('the test shop override (through ReadGateway)', () => {
   // account's, so pausing the real account neither blocks nor changes a test-shop read (and the real shop stays unread).
   it('with the real account paused, a registered test shop still reads; without the option the call is paused', async () => {
     expect(await gateways.ConnectGateway.setPaused(server, 'shopify:store', true)).toMatchObject({ ok: true })
-    expect(await gateways.ReadGateway.callTool(run, 'shopify_script_run', { code }, { testShopHost: OTHER })).toMatchObject({ ok: true, value: { data: { result: 1 } } })
+    expect(await gateways.ReadGateway.callTool(run, 'code_run', { code }, { testShopHost: OTHER })).toMatchObject({ ok: true, value: { data: { result: 1 } } })
     expect(otherGraphql).toBe(1)
-    expect(await gateways.ReadGateway.callTool(run, 'shopify_script_run', { code })).toMatchObject({ ok: false, error: { code: 'paused' } })
+    expect(await gateways.ReadGateway.callTool(run, 'code_run', { code })).toMatchObject({ ok: false, error: { code: 'paused' } })
     expect(seen.graphql).toBe(0)
   })
 
@@ -443,7 +447,7 @@ describe('the test shop override (through ReadGateway)', () => {
 
   it('an unregistered or malformed test shop is invalid_args before the script runs, and no shop is read', async () => {
     for (const options of [{ testShopHost: 'example-mc-not-registered.myshopify.com' }, { testShopHost: 'evil.example' }, 'x']) {
-      expect(await gateways.ReadGateway.callTool(run, 'shopify_script_run', { code }, options as never), JSON.stringify(options)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
+      expect(await gateways.ReadGateway.callTool(run, 'code_run', { code }, options as never), JSON.stringify(options)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
     }
     expect(seen.graphql + otherGraphql).toBe(0)
     expect(lines.some(l => l.includes('hub_codemode'))).toBe(false)
