@@ -22,7 +22,7 @@ import { shopifyConnector } from '../connectors/shopify/route'
 import { SLACK_KNOWN_WRITES, slackTools } from '../connectors/mcp/slack/route'
 import { listScriptTools, scriptTools } from '../codemode/tools-binding'
 import { buildRegistry, callReadyTool, listReadyTools, type ConnectionReads, type ConnectionReadTool, type McpConnectorModule, type ReadyGatewayDeps, type ScriptReadOptions } from './registry'
-import { inUnattendedSet, malformedUnattended, restrictedDeps, UNATTENDED_OWN_READS, unattendedGate } from './unattended'
+import { inUnattendedSet, malformedUnattended, restrictConnections, restrictedDeps, UNATTENDED_OWN_READS, unattendedGate } from './unattended'
 
 const scope: CallerScope = { kind: 'run', runId: 'run-u', principalId: 'p-u', requestId: 'req-u' }
 const registry = buildRegistry(connectors)
@@ -224,6 +224,21 @@ describe('a trust flip between the list and the call (failure 4)', () => {
     trust.crm_find = false
     expect(await callReadyTool(gated(o), scope, 'crm_find', {})).toMatchObject({ ok: false })
     expect(sent.connection.map(c => c.opts?.trustedOnly)).toEqual([true, true])
+  })
+})
+
+describe('the restricted connections half on its own (failure 4)', () => {
+  it('every read through it is trustedOnly whatever its caller asked, an allowlist bounds it, and it offers no writes', async () => {
+    const asked: (ScriptReadOptions | undefined)[] = []
+    const inner: ConnectionReads = { list: async () => [connTool('crm_find', true), connTool('notes_search', false)], call: async (_n, _a, opts) => { asked.push(opts); return ok({ texts: [], dropped: 0 }) }, writeTool: async () => null }
+    const half = restrictConnections(unattendedGate({ slackChannels: [], tools: ['crm_find', 'notes_search'] }, async () => err('internal')), inner)
+    await half.call('crm_find', {})
+    await half.call('crm_find', {}, { budget: { bytes: 10, ms: 10 } })
+    expect(asked).toEqual([{ trustedOnly: true }, { budget: { bytes: 10, ms: 10 }, trustedOnly: true }])
+    expect(await half.call('wiki_page', {})).toMatchObject({ ok: false, error: { code: 'unattended_refused' } })
+    expect(asked.length).toBe(2)
+    expect((await half.list()).map(t => t.name)).toEqual(['crm_find'])
+    expect(half.writeTool).toBeUndefined()
   })
 })
 
