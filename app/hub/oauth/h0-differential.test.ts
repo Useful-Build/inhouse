@@ -15,7 +15,7 @@ import { parseKeyRing, type KeyRingResult } from '../crypto/keyring'
 import { SignInCore } from '../signin/core'
 import { ACCOUNT, API, FakeAlarm, FakeShop, MemStore, ringJson, SCOPES, START_MS } from '../signin/testing/kit'
 import { H0SignInCore } from './testing/h0-core'
-import { shopifyReadProvider } from '../signin/providers/shopify'
+import { shopifyReadProvider } from '../connectors/shopify/read-provider'
 
 afterEach(() => vi.restoreAllMocks())
 

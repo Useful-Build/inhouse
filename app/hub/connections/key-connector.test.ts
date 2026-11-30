@@ -20,7 +20,7 @@ import { objectOps } from './hooks'
 import { MIN_CONNECTOR_KEY } from './key'
 import { preparedRecord, type ConnectionRecord } from './record'
 import { ConnWorld, inhouse, server } from './testing/kit'
-import { shopifyReadProvider } from '../signin/providers/shopify'
+import { shopifyReadProvider } from '../connectors/shopify/read-provider'
 
 const ID = 'mcp:orders'
 const KEY = 'CANARY-connector-key-4d1a9e'

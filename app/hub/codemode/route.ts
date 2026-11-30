@@ -128,4 +128,6 @@ export const codeModeConnector: ConnectorModule = {
   apiVersion: CODE_MODE_HOST.apiVersion,
   scopes: CODE_MODE_HOST.scopes,
   tools: [codeRun, codeDescribe],
+  // Stage 1 M7-H1 (N79): configured exactly when its host is (signin/signin.ts `isConfiguredFrom`).
+  provider: CODE_MODE_HOST.provider,
 }

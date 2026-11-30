@@ -63,14 +63,18 @@ export type PackWriteSide = {
   writeSignIn(env: Env): PackWriteSignInStub
 }
 
-/** The write sides by connector id. Throws when two name one connector or one account. */
-export function writeSideTableOf(sides: readonly PackWriteSide[]): ReadonlyMap<string, PackWriteSide> {
+/**
+ * The write sides by connector id. Throws when two name one connector or one account, or when a pack write key has no
+ * side (no side's `connectorId` and a dot start it).
+ */
+export function writeSideTableOf(keys: readonly string[], sides: readonly PackWriteSide[]): ReadonlyMap<string, PackWriteSide> {
   const table = new Map<string, PackWriteSide>()
   for (const side of sides) {
     if (table.has(side.connectorId)) throw new Error(`hub writes: two write sides for ${side.connectorId}`)
     if ([...table.values()].some(s => s.accountId === side.accountId)) throw new Error(`hub writes: two write sides for ${side.accountId}`)
     table.set(side.connectorId, side)
   }
+  for (const key of keys) writeSideForKey(table, key)
   return table
 }
 

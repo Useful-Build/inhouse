@@ -8,8 +8,8 @@ import { SHOPIFY_WRITE_HANDLERS, shopifyWriteSide } from '../connectors/shopify/
 /** Every pack write key's handler. */
 export const WRITE_HANDLERS = writeHandlerTableOf(PACK_WRITE_KEYS, [SHOPIFY_WRITE_HANDLERS])
 
-/** The packs' write sides, by connector id. */
-export const WRITE_SIDES: ReadonlyMap<string, PackWriteSide> = writeSideTableOf([shopifyWriteSide])
+/** The packs' write sides, by connector id: every pack write key has one (checked at load). */
+export const WRITE_SIDES: ReadonlyMap<string, PackWriteSide> = writeSideTableOf(PACK_WRITE_KEYS, [shopifyWriteSide])
 
 /** The write side a pack write key's write goes to. Throws when none. */
 export const writeSideFor = (key: string): PackWriteSide => writeSideForKey(WRITE_SIDES, key)

@@ -3,7 +3,7 @@
 // read_orders for orders and refunds, read_products for products and variants, read_inventory for stock,
 // read_locations for a level's location name, read_returns for returns).
 import type { ConnectorModule } from '../../registry/registry'
-import { shopifyReadProvider } from '../../signin/providers/shopify'
+import { shopifyReadProvider } from './read-provider'
 import { SHOPIFY_API_VERSION, SHOPIFY_READ_SCOPES } from './documents'
 import { inventoryLevelsGet } from './tools/inventory-levels-get'
 import { orderGet } from './tools/order-get'

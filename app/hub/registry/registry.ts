@@ -94,9 +94,9 @@ export type ConnectorModule = {
   scopes: { read: readonly string[]; required: readonly string[] }
   tools: readonly ToolDef<any>[]
   /**
-   * Stage 1 M7-H1 (N79): the read provider its account signs in and reads through (signin/provider.ts). A module that
-   * shares its `id` (code mode, the test build's fixture) is configured exactly when this provider reads its settings
-   * from env (signin/signin.ts `isConfiguredFrom`).
+   * Stage 1 M7-H1 (N79): the read provider its account signs in and reads through (signin/provider.ts). A client
+   * credentials module is configured exactly when its provider reads its settings from env (signin/signin.ts
+   * `isConfiguredFrom`); without one it is unconfigured. Code mode carries its host's.
    */
   provider?: ReadProvider
 }

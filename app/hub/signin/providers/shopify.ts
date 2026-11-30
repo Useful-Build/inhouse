@@ -6,8 +6,7 @@
 // - https://shopify.dev/docs/api/admin-graphql and https://shopify.dev/docs/api/usage/response-codes
 // - https://shopify.dev/docs/api/usage/versioning (X-Shopify-API-Version on fall-forward)
 import { err, ok } from '../../index/errors'
-import { checkShopifyFields } from '../../scope/fields'
-import type { GrantFail, GrantOk, ReadOutcome, ReadProvider, Upstream } from '../provider'
+import type { GrantFail, GrantOk, ReadOutcome, Upstream } from '../provider'
 
 // Stage 1 M7-H1 (N79): `Upstream` and the grant and read outcomes are the core's (signin/provider.ts); re-exported for
 // this file's existing importers.
@@ -234,16 +233,4 @@ async function read(
   }
   if (!('data' in body)) return { kind: 'result', result: err('upstream_unavailable') }
   return { kind: 'result', result: ok({ data: body.data }) }
-}
-
-/**
- * Stage 1 M7-H1 (N79): Shopify as the core's read provider (signin/provider.ts), carried by the Shopify connector module
- * (connectors/shopify/route.ts) and code mode's (codemode/route.ts). The core reaches these functions only through it.
- */
-export const shopifyReadProvider: ReadProvider = {
-  readConfig: parseShopifyConfig,
-  apiVersion: API_VERSION,
-  checkFields: (document, variables) => checkShopifyFields(document, variables),
-  requestGrant,
-  sendRead,
 }
