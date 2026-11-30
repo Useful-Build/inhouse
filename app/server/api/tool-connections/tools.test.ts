@@ -6,7 +6,7 @@
 //  3. a confirm the hub refused writes a line, or one it took writes none, or the wrong counts;
 //  4. a hub refusal leaks its message, or reads as success.
 import { env } from 'cloudflare:workers'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { ConfirmToolsRequest, ConnectGateway, ConnectionTools, HubResult } from '../../../hub/index/contract.ts'
 import { accessMatrix } from '../../access-matrix.ts'
 import { checkAccess } from '../../auth/matrix.ts'
@@ -22,7 +22,8 @@ const T = 1_800_000_000_000
 const H1 = 'a'.repeat(64)
 const H2 = 'b'.repeat(64)
 
-type Gateway = Pick<ConnectGateway, 'listConnectionTools' | 'confirmConnectionTools'>
+type Gateway = Pick<ConnectGateway, 'listConnectionTools' | 'confirmConnectionTools'> & Partial<Pick<ConnectGateway, 'listConnections'>>
+afterEach(() => vi.restoreAllMocks())
 const snapshot: ConnectionTools = {
   generation: 2, policyRev: 5, list: { fetchedAtMs: T - 1000, ttlMs: 60_000, complete: true },
   tools: [
@@ -37,6 +38,11 @@ function fakeHub(init: { tools?: HubResult<ConnectionTools>; confirm?: HubResult
     async listConnectionTools(_scope, req) {
       calls.push({ method: 'listConnectionTools', req })
       return init.tools ?? { ok: true, value: snapshot }
+    },
+    // Route 169's refresh reads the hub's list; this hub names none, so the refresh writes nothing.
+    async listConnections() {
+      calls.push({ method: 'listConnections', req: null })
+      return { ok: true, value: [] }
     },
     async confirmConnectionTools(_scope, req: ConfirmToolsRequest) {
       calls.push({ method: 'confirmConnectionTools', req })
@@ -116,11 +122,26 @@ describe('route 169 confirms through the hub, then one line (failure 3)', () => 
     const r = await confirmConnectionTools(call(f.hub, inhouse, { method: 'PUT', body: body() }))
     expect(r.status).toBe(200)
     expect(await json(r)).toEqual({ rev: 6 })
-    expect(f.calls).toEqual([{ method: 'confirmConnectionTools', req: { actor: { kind: 'inhouse', memberId: 'memberId' in inhouse ? inhouse.memberId : '' }, accountId: 'mcp:helpdesk', ...body() } }])
+    expect(f.calls).toEqual([
+      { method: 'confirmConnectionTools', req: { actor: { kind: 'inhouse', memberId: 'memberId' in inhouse ? inhouse.memberId : '' }, accountId: 'mcp:helpdesk', ...body() } },
+      { method: 'listConnections', req: null },
+    ])
     const lines = (await linesSince(db, since)).filter(l => l.target_id === 'mcp:helpdesk')
     expect(lines.map(l => [l.action, JSON.parse(l.args_json)])).toEqual([
       ['connection.tools_confirmed', { accountId: 'mcp:helpdesk', generation: 2, policyRev: 6, read: 0, write: 1, off: 1 }],
     ])
+  })
+
+  it('a hub without a list (the refresh can\'t read it): the confirm still answers its rev and its line, and the refresh is logged', async () => {
+    const f = fakeHub()
+    const { listConnections: _l, ...hub } = f.hub
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const since = await lastLineId(db)
+    const r = await confirmConnectionTools(call(hub, inhouse, { method: 'PUT', body: body() }))
+    expect(r.status).toBe(200)
+    expect(await json(r)).toEqual({ rev: 6 })
+    expect((await linesSince(db, since)).filter(l => l.target_id === 'mcp:helpdesk').map(l => l.action)).toEqual(['connection.tools_confirmed'])
+    expect(logged.mock.calls.map(x => x[0]).filter(e => e.event === 'tool_connection_refresh_failed')).toMatchObject([{ job: 'tool_connections.confirm', accountId: 'mcp:helpdesk', code: 'upstream_unavailable' }])
   })
 
   it('a malformed body is 400 and asks nothing (a tool twice, a bad hash, a `new` mode)', async () => {

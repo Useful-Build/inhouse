@@ -113,8 +113,8 @@ async function seed(f: ReturnType<typeof fakeHub>, s: string, over: Partial<Conn
   return id
 }
 
-const route = (f: ReturnType<typeof fakeHub>, method: string, id: string, body?: unknown) => {
-  const { c } = ctx(stores, inhouse, { method, path: '', params: { id }, ...(body !== undefined ? { body } : {}), nowMs: T })
+const route = (f: ReturnType<typeof fakeHub>, method: string, id: string, body?: unknown, nowMs = T) => {
+  const { c } = ctx(stores, inhouse, { method, path: '', params: { id }, ...(body !== undefined ? { body } : {}), nowMs })
   return { ...c, env: { HUB_CONNECT: f.hub } } as unknown as Parameters<typeof confirmConnectionTools>[0]
 }
 const confirm = (f: ReturnType<typeof fakeHub>, id: string, ifRev: number, tools: { name: string; defHash: string; mode: 'read' | 'write' | 'off' }[]) =>
@@ -194,8 +194,8 @@ describe('route 169: a confirmed tool is in the prompt at once (failure 1)', () 
 })
 
 describe('route 164: trust is in the prompt at once (failure 2)', () => {
-  const trust = (f: ReturnType<typeof fakeHub>, id: string, trusted: boolean, ifRev: number) =>
-    setConnectionTrusted(route(f, 'PUT', id, { trusted, ifRev }))
+  const trust = (f: ReturnType<typeof fakeHub>, id: string, trusted: boolean, ifRev: number, nowMs = T) =>
+    setConnectionTrusted(route(f, 'PUT', id, { trusted, ifRev }, nowMs))
 
   it('a confirmed connection the copy holds: trusting it, then stopping, shows in the next prompt read each time', async () => {
     const f = fakeHub()
@@ -209,6 +209,20 @@ describe('route 164: trust is in the prompt at once (failure 2)', () => {
     expect((await trust(f, id, false, 3)).status).toBe(200)
     expect((await promptConnections(db, true)).list.map(c => c.trusted)).toEqual([false])
     expect((await turnPrompt()).text).toContain("None of them is trusted with other tools' data.")
+  })
+
+  it('a request clock ahead of the real one (the copy stamped by it) doesn\'t make the refresh skip a change at the same revision', async () => {
+    const f = fakeHub()
+    const s = slug()
+    const id = `mcp:${s}`
+    const ahead = Date.now() + 3_600_000
+    f.held.set(id, { view: viewOf(s), tools: toolsOf(s) })
+    await stores.toolConnections.sync({ hub: f.hub, requestId: reqId(), now: () => ahead, log: () => {} })
+    // The hub's tools are confirmed without a revision move (same list, same revision); a no-op trust call then refreshes.
+    for (const t of f.held.get(id)!.tools) t.mode = t.name === 'notes_write' ? 'write' : 'read'
+    expect(await promptConnections(db, true)).toEqual({ list: [], dropped: 0 })
+    expect((await trust(f, id, false, 1, ahead)).status).toBe(200)
+    expect((await promptConnections(db, true)).list.map(c => [c.reads, c.writes])).toEqual([[1, 1]])
   })
 
   it('a connection the hub holds with confirmed tools but the copy lacks: trusting it brings it in, tools and all', async () => {

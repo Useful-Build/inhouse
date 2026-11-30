@@ -9,7 +9,8 @@
 //  - the approved write didn't go out exactly once, with the arguments the card showed, and show as sent;
 //  - the first turn after the confirm (no GET /api/tools in between) didn't offer the confirmed write: the prompt the
 //    Worker builds then (the hook's `prompt` op, the turn's own builder) must name the connection in its acting line,
-//    since that line's presence is the turn's `actions` flag, which decides whether the tool is offered at all;
+//    since that line's presence is the turn's `actions` flag, which decides whether the tool is offered at all (the strict
+//    guard is server/api/tool-connections/copy-sync.test.ts; this is its end to end check on the test build);
 //  - a trust flip during the hold didn't stop the send (the fixture received it), or the card didn't say it failed.
 // The first two tests use the open address; the third (M4-B) runs the same write on the helpdesk fixture, whose connection
 // holds an API key; the fourth (M4-P2) on a built connector (the kit's example over the REST fixture). It lives here because the ceiling row is global: a spec in another file turning it on and off at the

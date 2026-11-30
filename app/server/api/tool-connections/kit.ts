@@ -78,7 +78,9 @@ export function detailOf(v: ConnectionView, text: ConnectionText): ConnectionDet
 export async function refreshCopy(c: ConnectionsCtx, accountId: string, job: string): Promise<void> {
   try {
     const r = await storesOf(c).toolConnections.sync({
-      hub: gatewayOf(c), requestId: c.requestId, now: () => Date.now(), only: accountId,
+      hub: gatewayOf(c), requestId: c.requestId, only: accountId,
+      // As registry.ts's `answered`: the clock once the hub has answered, never before the request's own (#788).
+      now: () => Math.max(c.nowMs, Date.now()),
       log: e => console.error({ ...e, requestId: c.requestId }),
     })
     if (!r.ok) console.error({ event: 'tool_connection_refresh_failed', job, accountId, requestId: c.requestId, code: r.code })
