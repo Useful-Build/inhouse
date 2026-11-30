@@ -1,7 +1,7 @@
 // The `findings` op (Stage 1 M5-D): lets a spec on the test build make a check and feed its polls to the real findings code,
 // until M5-E1's tick and M5-P1b's runner do it for real. Body `{ op: 'findings', action, ... }`:
 // - `check`: writes an `active` watchlist row (a threshold check, a fixed harmless script text, a pinned hash) and answers its id.
-//   `tools` default to a Shopify tool name (the source Today marks); `ruleField`, `entity` and `watch` name the item's fields.
+//   `tools` default to two of the hub's Shopify read tools (the source Today marks); `ruleField`, `entity` and `watch` name the item's fields.
 // - `setState`: moves a check to `active`, `removed` or `declined` (a removed or declined check's findings leave Today).
 // - `poll`: `applyPoll` (server/proactive/findings.ts) with the given items as the rule-passing candidates, `complete` as the
 //   script said, the verdict every changed or new candidate gets (`tell` by default, `byEntity` overrides one), and the brand's
@@ -24,7 +24,7 @@ const FindingsSchema = z.discriminatedUnion('action', [
   z.strictObject({
     op: Op, action: z.literal('check'), id: WatchCheckIdSchema.optional(), name: z.string().min(1).max(WATCH_LIMITS.nameMax), urgent: z.boolean().default(false),
     ruleField: WatchFieldSchema, entity: WatchFieldSchema, watch: z.array(WatchFieldSchema).max(WATCH_LIMITS.watchFieldsMax).default([]),
-    tools: z.array(z.string().min(1).max(WATCH_LIMITS.toolNameMax)).max(20).default(['shopify.orders_list']),
+    tools: z.array(z.string().min(1).max(WATCH_LIMITS.toolNameMax)).max(20).default(['inventory_levels_get', 'orders_search']),
   }),
   z.strictObject({ op: Op, action: z.literal('setState'), checkId: WatchCheckIdSchema, state: z.enum(['active', 'removed', 'declined']) }),
   z.strictObject({
@@ -35,8 +35,9 @@ const FindingsSchema = z.discriminatedUnion('action', [
   z.strictObject({ op: Op, action: z.literal('list') }),
 ])
 
-const RANDOM = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-'
-const randomId = (prefix: string): string => `${prefix}${[...crypto.getRandomValues(new Uint8Array(22))].map(b => RANDOM[b % RANDOM.length]).join('')}`
+/** `wc_` + 128 random bits as base64url, as the contract's `WatchCheckIdSchema` and `server/db/ids.ts` make ids. */
+const randomId = (prefix: string): string =>
+  `${prefix}${btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')}`
 const SCRIPT = 'return { complete: true, items: [] }'
 const sha256Hex = async (text: string): Promise<string> =>
   [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map(b => b.toString(16).padStart(2, '0')).join('')

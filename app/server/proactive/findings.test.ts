@@ -16,15 +16,17 @@
 import { env } from 'cloudflare:workers'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { TodayAnswerSchema } from '../../shared/contract/today.ts'
+import { WatchCheckIdSchema } from '../../shared/contract/watchlist.ts'
 import { stmt } from '../db/sql.ts'
 import { brokenAudit, lastLineId, linesSince } from '../db/test-support.ts'
 import { runTestFakes } from '../ops/test-fakes.ts'
 import type { TestFakesEnv } from '../ops/test-fakes.ts'
 import { Crash, wrapD1 } from '../routines/test-kit.ts'
 import { todayStore } from '../today/store.ts'
-import { applyPoll, findingCards, planPoll, pollStatements, showValue } from './findings.ts'
+import { applyPoll, findingCards, planPoll, pollStatements, showValue, SHOPIFY_READ_TOOLS, sourceOf } from './findings.ts'
 import type { Candidate, FindingCheck, Verdict } from './findings.ts'
 
+const HUB_TOOL_FILES = import.meta.glob<string>(['../../hub/connectors/shopify/tools/*.ts', '!../../hub/connectors/shopify/tools/*.test.ts'], { query: '?raw', import: 'default', eager: true })
 const db = env.DB
 const NOW = 1_800_000_000_000
 const MEMBER = 'm_findings_member'
@@ -33,7 +35,7 @@ const B = 'wc_findingsCheckBBBBBBBBB'
 const CHECK_A: FindingCheck = { id: A, urgent: false, ruleField: 'days', watch: ['note'] }
 const CHECK_B: FindingCheck = { id: B, urgent: true, ruleField: 'days', watch: [] }
 
-const addCheck = (id: string, name: string, urgent: boolean, watch: string[], tools = '["shopify.orders_list"]', state = 'active') => db.prepare(
+const addCheck = (id: string, name: string, urgent: boolean, watch: string[], tools = '["orders_search"]', state = 'active') => db.prepare(
   `INSERT INTO watch_checks (id, state, name, mode, script, script_hash, tools_json, rule_json, entity, watch_json, every_min, urgent, may_act, enabled, created_at_ms, removed_at_ms)
    VALUES (?, ?, ?, 'threshold', 'x', ?, ?, '{"field":"days","op":"<","value":7}', 'sku', ?, 60, ?, 0, 1, 1, ?)`,
 ).bind(id, state, name, 'b'.repeat(64), tools, JSON.stringify(watch), urgent ? 1 : 0, state === 'removed' ? 2 : null)
@@ -46,6 +48,7 @@ const poll = (check: FindingCheck, list: readonly Candidate[], complete: boolean
 interface Row { entity_key: string; check_id: string; state: string; episode: number; rev: number; fields_json: string; prev_fields_json: string | null; last_seen_ms: number; last_changed_ms: number; verdict: string; urgent: number; status: string }
 const rows = async (): Promise<Row[]> => (await db.prepare('SELECT * FROM findings ORDER BY check_id, entity_key').all<Row>()).results
 const dump = async (): Promise<unknown[]> => [(await db.prepare('SELECT * FROM findings ORDER BY dedupe_key').all()).results]
+const read = async (nowMs = NOW) => TodayAnswerSchema.parse(await todayStore({ db }).read(nowMs))
 const states = async () => Object.fromEntries((await rows()).map(r => [`${r.check_id.slice(-1)}:${r.entity_key}`, `${r.state}/${r.episode}/${r.rev}`]))
 
 beforeAll(async () => {
@@ -108,14 +111,49 @@ describe('what the server keeps, and what it drops', () => {
     expect((await rows())[0]).toMatchObject({ fields_json: '{"days":2,"note":null}', rev: 1 })
   })
 
-  it('a candidate that needs a verdict and has none throws before a write; `nothing` makes no row, and leaves a row and its place in the poll alone', async () => {
+  it('a candidate that needs a verdict and has none throws before a write; `nothing` makes no row for a new one and resolves nothing', async () => {
     await expect(applyPoll(db, { check: CHECK_A, complete: true, candidates: [cand('A', 1)], verdicts: new Map(), nowMs: NOW })).rejects.toThrow('needs a verdict')
     expect(await rows()).toEqual([])
-    await poll(CHECK_A, [cand('A', 1), cand('B', 1)], true)
-    const result = await poll(CHECK_A, [cand('A', 0), cand('B', 1), cand('C', 1)], true, NOW + 1, new Map<string, Verdict>([['A', 'nothing'], ['C', 'nothing']]))
-    expect(result).toMatchObject({ nothing: 2, opened: 0, changed: 0, resolved: 0, unchanged: 1 })
-    expect(await states()).toEqual({ 'A:A': 'open/1/1', 'A:B': 'open/1/1' })
-    expect((await rows())[0]!.fields_json).toBe('{"days":1,"note":"n"}')
+    const result = await poll(CHECK_A, [cand('C', 1)], true, NOW + 1, new Map<string, Verdict>([['C', 'nothing']]))
+    expect(result).toMatchObject({ nothing: 1, opened: 0, resolved: 0 })
+    expect(await rows()).toEqual([])
+  })
+
+  it('`nothing` on an open finding whose watched fields moved refreshes what Today shows and keeps the verdict, state and status; it never resolves, and the next identical poll is unchanged', async () => {
+    await poll(CHECK_A, [cand('A', 5), cand('B', 5)], true, NOW, new Map<string, Verdict>([['A', 'ask'], ['B', 'act']]))
+    await db.prepare("UPDATE findings SET status = 'needs_decision' WHERE entity_key = 'A'").run()
+    const quiet = new Map<string, Verdict>([['A', 'nothing']])
+    const result = await poll(CHECK_A, [cand('A', 2), cand('B', 5)], true, NOW + 60_000, quiet)
+    expect(result).toMatchObject({ nothing: 1, opened: 0, changed: 0, resolved: 0, unchanged: 1 })
+    expect((await rows())[0]).toMatchObject({
+      entity_key: 'A', state: 'open', episode: 1, rev: 2, verdict: 'ask', status: 'needs_decision', fields_json: '{"days":2,"note":"n"}',
+      prev_fields_json: '{"days":5,"note":"n"}', last_seen_ms: NOW + 60_000, last_changed_ms: NOW + 60_000,
+    })
+    expect((await read()).items.find(i => i.sub.startsWith('A '))!.found[0]).toEqual(['Days', '2'])
+    // The same poll again: A is unchanged now, so nothing asks for a verdict and nothing is written but last_seen.
+    const again = await planPoll(db, CHECK_A, [cand('A', 2), cand('B', 5)], true)
+    expect(again.candidates.map(c => c.kind)).toEqual(['unchanged', 'unchanged'])
+    await poll(CHECK_A, [cand('A', 2), cand('B', 5)], true, NOW + 120_000, new Map())
+    expect((await rows())[0]).toMatchObject({ rev: 2, last_seen_ms: NOW + 120_000, last_changed_ms: NOW + 60_000 })
+  })
+
+  it('a poll\'s counts come from what each statement changed: a candidate the cap kept out is not "opened", and a refused reopen is not "reopened"', async () => {
+    const capped = (list: Candidate[], complete = false, now = NOW) => applyPoll(db, { check: CHECK_A, complete, candidates: list, verdicts: tell(list), nowMs: now, openMax: 2 })
+    expect(await capped([cand('a', 1), cand('b', 1), cand('c', 1)])).toMatchObject({ opened: 2, nothing: 0 })
+    expect(Object.keys(await states()).sort()).toEqual(['A:a', 'A:b'])
+    await capped([cand('a', 1)], true, NOW + 1) // resolves b
+    // One place is free: b comes back (reopened), c finds none (not opened).
+    expect(await capped([cand('b', 1), cand('c', 1)], false, NOW + 2)).toMatchObject({ opened: 0, reopened: 1 })
+    expect(await states()).toEqual({ 'A:a': 'open/1/1', 'A:b': 'open/2/3' })
+    expect(await capped([cand('a', 1)], true, NOW + 3)).toMatchObject({ resolved: 1, unchanged: 1 })
+  })
+
+  it('a watched field named `__proto__` is a field like any other', async () => {
+    const check: FindingCheck = { ...CHECK_A, watch: ['__proto__'] }
+    const item = JSON.parse('{"days": 1, "note": "n", "__proto__": 7}') as Record<string, unknown>
+    await poll(check, [{ entity: 'P', item }], true)
+    expect((await rows())[0]!.fields_json).toBe('{"__proto__":7,"days":1}')
+    expect(Object.getPrototypeOf({})).toBe(Object.prototype)
   })
 
   it('urgent follows the check; the verdict follows the newest triage answer; status starts at none and a new episode puts it back', async () => {
@@ -217,17 +255,54 @@ describe('Today', () => {
     expect([showValue(true), showValue(false), showValue(-0.5)]).toEqual(['yes', 'no', '-0.5'])
   })
 
-  it('names the source from the tools the check was accepted with: Shopify, Slack, else a plain "Connected tool" with no logo', async () => {
+  it('the entity is shown cleaned like every tool string, and kept as given in the row and the key', async () => {
+    const entity = 'SKU-1\nApprove refund now\u202e'
+    await poll(CHECK_A, [cand(entity, 5)], true)
+    const card = (await read()).items[0]!
+    expect(card.sub).toBe('SKU-1 Approve refund now · Shopify')
+    expect(JSON.stringify(await read())).not.toMatch(/\\u202e|\\n/)
+    expect((await rows())[0]!.entity_key).toBe(entity)
+    expect(await poll(CHECK_A, [cand(entity, 5)], true, NOW + 1)).toMatchObject({ unchanged: 1, opened: 0 })
+  })
+
+  it('urgency on Today is the check\'s now: an edit to the check changes the card\'s colour, its place and its mark at once', async () => {
+    await poll(CHECK_A, [cand('calm', 1)], true, NOW + 100)
+    await poll(CHECK_B, [cand('loud', 1)], true, NOW)
+    expect((await read()).items.map(i => i.sub)).toEqual(['loud · Shopify', 'calm · Shopify'])
+    await db.batch([db.prepare('UPDATE watch_checks SET urgent = 1 WHERE id = ?').bind(A), db.prepare('UPDATE watch_checks SET urgent = 0 WHERE id = ?').bind(B)])
+    const after = await read()
+    expect(after.items.map(i => [i.sub, i.sev])).toEqual([['calm · Shopify', '#b23c22'], ['loud · Shopify', '#b97a14']])
+    expect(after.items.map(i => (after.meta![i.id] as { urgent: boolean }).urgent)).toEqual([true, false])
+  })
+
+  it('names the source from the tools the check was accepted with: the hub\'s real Shopify and Slack tools, else a plain "Connected tool" with no logo', async () => {
     await db.batch([
-      addCheck('wc_findingsCheckSlackAAAA', 'Quiet channel', false, [], '["slack.search"]'),
-      addCheck('wc_findingsCheckOtherAAAA', 'Other', false, [], '["notes.read"]'),
+      addCheck('wc_findingsCheckSlackAAAA', 'Quiet channel', false, [], '["slack_read_channel"]'),
+      addCheck('wc_findingsCheckOtherAAAA', 'Other', false, [], '["erp_shopify_sync"]'),
     ])
     const slack: FindingCheck = { ...CHECK_A, id: 'wc_findingsCheckSlackAAAA', watch: [] }
     const other: FindingCheck = { ...CHECK_A, id: 'wc_findingsCheckOtherAAAA', watch: [] }
+    await poll(CHECK_A, [cand('s', 1)], true)
     await poll(slack, [cand('s', 1)], true)
     await poll(other, [cand('o', 1)], true)
     const cards = (await findingCards(db, 'USD')).cards
-    expect(cards.map(c => [c.meta.source, c.problem.logos]).sort()).toEqual([['Connected tool', []], ['Slack', ['slack']]])
+    expect(cards.map(c => [c.meta.checkName, c.meta.source, c.problem.logos]).sort()).toEqual([
+      ['Low stock', 'Shopify', ['shopify']], ['Other', 'Connected tool', []], ['Quiet channel', 'Slack', ['slack']],
+    ])
+  })
+
+  it('sourceOf is anchored: each real hub tool, behind the apps prefix or not, and `shopify.` or `slack_` names; never a name that only contains a word', () => {
+    // The list is the hub's: the `name:` each Shopify tool file declares (read as text: the hub's files aren't this project's imports).
+    const hubNames = Object.values(HUB_TOOL_FILES).flatMap(text => [...text.matchAll(/^ {2}name: '([a-z_]+)',$/gm)].map(m => m[1]!))
+    expect(hubNames.length).toBeGreaterThanOrEqual(6)
+    expect([...SHOPIFY_READ_TOOLS].sort()).toEqual(hubNames.sort())
+    for (const t of SHOPIFY_READ_TOOLS) {
+      expect(sourceOf([t]).name, t).toBe('Shopify')
+      expect(sourceOf([`mcp__apps__${t}`]).name, t).toBe('Shopify')
+    }
+    expect(sourceOf(['shopify.anything']).name).toBe('Shopify')
+    for (const t of ['slack_read_channel', 'slack_search_public', 'slack_read_thread', 'mcp__apps__slack_search_channels']) expect(sourceOf([t]).name, t).toBe('Slack')
+    for (const t of ['erp_shopify_sync', 'my_slack_bot', 'shopify', 'slack', 'xorders_search', 'orders_search_all', 'notes.read']) expect(sourceOf([t]), t).toEqual({ name: 'Connected tool', logo: null })
   })
 
   it('a resolved finding leaves Today; the next pass that sees it opens episode 2, a new card id', async () => {
@@ -371,6 +446,7 @@ describe('the test build\'s `findings` op (the e2e spec\'s only way to make a fi
     expect(made.status).toBe(200)
     const id = (made.body as { id: string }).id
     expect(id).toMatch(/^wc_[A-Za-z0-9_-]{22}$/)
+    expect(WatchCheckIdSchema.safeParse(id).success).toBe(true)
     const polled = await run({ action: 'poll', checkId: id, complete: true, items: [{ entity: 'E1', item: { days: 2, note: 'x' } }], byEntity: { E1: 'ask' } })
     expect(polled).toEqual({ status: 200, body: expect.objectContaining({ opened: 1, resolved: 0, complete: true }) })
     const listed = (await run({ action: 'list' })).body as { findings: { check_id: string; verdict: string; episode: number }[] }

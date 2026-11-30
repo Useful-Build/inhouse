@@ -124,7 +124,8 @@ const chunks = <T>(list: readonly T[], size: number): T[][] => {
 function pick(check: FindingCheck, item: Readonly<Record<string, unknown>>): { fields: Fields; json: string } | null {
   const names = watched(check)
   if (names.length > FINDING_FIELDS_MAX) return null
-  const fields: Fields = {}
+  // No prototype: a watched field named `__proto__` is a field like any other.
+  const fields: Fields = Object.create(null) as Fields
   for (const name of names) {
     const v = Object.hasOwn(item, name) ? item[name] : null
     const checked = FindingFieldValueSchema.safeParse(v === undefined ? null : v)
@@ -181,7 +182,7 @@ export const needsVerdict = (plan: Plan): Prepared[] => plan.candidates.filter(c
  * old fields kept as `prev_fields_json`); an open row with the same fingerprint is left as it is. In an UPDATE's SET every column
  * on the right is the row's old value.
  */
-const upsert = (id: string, c: Prepared, check: FindingCheck, verdict: FindingVerdict, nowMs: number): Stmt => stmt(
+const upsert = (id: string, c: Prepared, check: FindingCheck, verdict: FindingVerdict, nowMs: number, openMax: number): Stmt => stmt(
   `INSERT INTO findings (id, dedupe_key, check_id, entity_key, episode, state, urgent, fields_json, prev_fields_json, fingerprint, verdict, status, pinged_episode, run_episode, first_seen_ms, last_seen_ms, last_changed_ms, rev)
    SELECT ?, ?, ?, ?, 1, 'open', ?, ?, NULL, ?, ?, 'none', 0, 0, ?, ?, ?, 1
     WHERE (SELECT count(*) FROM findings f JOIN watch_checks w ON w.id = f.check_id WHERE f.state = 'open' AND w.state = 'active') < ?
@@ -199,7 +200,7 @@ const upsert = (id: string, c: Prepared, check: FindingCheck, verdict: FindingVe
      last_changed_ms = excluded.last_changed_ms,
      rev = rev + 1
    WHERE state = 'resolved' OR fingerprint <> excluded.fingerprint`,
-  id, c.dedupeKey, check.id, c.entity, check.urgent ? 1 : 0, c.fieldsJson, c.fingerprint, verdict, nowMs, nowMs, nowMs, OPEN_FINDINGS_MAX, c.dedupeKey,
+  id, c.dedupeKey, check.id, c.entity, check.urgent ? 1 : 0, c.fieldsJson, c.fingerprint, verdict, nowMs, nowMs, nowMs, openMax, c.dedupeKey,
 )
 
 /** Unchanged findings: `last_seen_ms` and nothing else, in as few statements as the bind limit allows (N66). Guarded by the fingerprint read. */
@@ -214,31 +215,56 @@ const resolveStmts = (check: FindingCheck, keys: readonly string[], nowMs: numbe
 ))
 
 /**
- * The statements a plan writes, in order: the resolves, the upserts, then the `last_seen_ms` touch. `verdicts` is by entity and must hold one for each candidate that isn't `unchanged`
- * (a missing one is a caller bug and throws before anything is written: triage's own failures are `tell`, decided by E1).
- * `nothing` writes no finding and leaves an existing row exactly as it is (the poll still saw the entity, so nothing resolves).
- * An unchanged poll with nothing to resolve gives only the `last_seen_ms` statement.
+ * A `nothing` verdict on an open finding whose watched fields moved: the facts Today shows are refreshed (`fields_json`, the old
+ * ones kept as `prev_fields_json`, the fingerprint, `last_seen_ms`, `last_changed_ms`, `rev`) and the verdict, state, urgency
+ * and status stay as they were. It never resolves, and the next identical poll is `unchanged`.
  */
-export async function pollStatements(plan: Plan, verdicts: ReadonlyMap<string, Verdict>, nowMs: number): Promise<Stmt[]> {
-  // Resolves first: a poll that swaps one finding for another stays inside the 200-open cap.
-  const out: Stmt[] = [...resolveStmts(plan.check, plan.resolve, nowMs)]
+const refresh = (c: Prepared, nowMs: number): Stmt => stmt(
+  `UPDATE findings SET prev_fields_json = fields_json, fields_json = ?, fingerprint = ?, last_seen_ms = ?, last_changed_ms = ?, rev = rev + 1
+    WHERE dedupe_key = ? AND state = 'open' AND fingerprint <> ?`,
+  c.fieldsJson, c.fingerprint, nowMs, nowMs, c.dedupeKey, c.fingerprint,
+)
+
+type Tag = 'resolve' | 'new' | 'changed' | 'reopened' | 'refresh' | 'touch'
+interface Tagged { stmt: Stmt; tag: Tag }
+
+async function build(plan: Plan, verdicts: ReadonlyMap<string, Verdict>, nowMs: number, openMax: number): Promise<Tagged[]> {
+  // Resolves first: a poll that swaps one finding for another stays inside the cap.
+  const out: Tagged[] = resolveStmts(plan.check, plan.resolve, nowMs).map(stmt => ({ stmt, tag: 'resolve' }))
   for (const c of plan.candidates) {
     if (c.kind === 'unchanged') continue
     const verdict = verdicts.get(c.entity)
     if (verdict === undefined) throw new Error('findings: a candidate that needs a verdict has none')
-    if (verdict === 'nothing') continue
-    out.push(upsert(await findingRowId(c.dedupeKey), c, plan.check, verdict, nowMs))
+    if (verdict === 'nothing') {
+      // Nothing makes no finding. An open one keeps what it says, but its facts stay current.
+      if (c.kind === 'changed') out.push({ stmt: refresh(c, nowMs), tag: 'refresh' })
+      continue
+    }
+    out.push({ stmt: upsert(await findingRowId(c.dedupeKey), c, plan.check, verdict, nowMs, openMax), tag: c.kind })
   }
-  out.push(...touch(plan.candidates.filter(c => c.kind === 'unchanged'), nowMs))
+  out.push(...touch(plan.candidates.filter(c => c.kind === 'unchanged'), nowMs).map(stmt => ({ stmt, tag: 'touch' as const })))
   return out
 }
 
+/**
+ * The statements a plan writes, in order: the resolves, the upserts, then the `last_seen_ms` touch. `verdicts` is by entity and
+ * must hold one for each candidate that isn't `unchanged` (a missing one is a caller bug and throws before anything is written:
+ * triage's own failures are `tell`, decided by E1). `nothing` makes no finding: for an open one whose fields moved it only
+ * refreshes the facts (`refresh`), for a new or reopened candidate it writes nothing (E1 and E2 own the quiet memo that stops
+ * such a candidate being triaged again each poll). An unchanged poll with nothing to resolve gives only the `last_seen_ms`
+ * statement.
+ */
+export async function pollStatements(plan: Plan, verdicts: ReadonlyMap<string, Verdict>, nowMs: number, openMax: number = OPEN_FINDINGS_MAX): Promise<Stmt[]> {
+  return (await build(plan, verdicts, nowMs, openMax)).map(t => t.stmt)
+}
+
 export interface ApplyResult {
-  /** Counts of what the poll did to findings (a `nothing` verdict counts as `nothing`, and a candidate the cap kept out isn't known here: Today's cap line says so). */
+  /** Counts of what the batch did, from each statement's own `meta.changes`: a candidate the cap kept out is not counted as opened or reopened. */
   opened: number
   changed: number
   reopened: number
   unchanged: number
+  /** Candidates whose verdict was `nothing` (an open one whose fields moved was refreshed). */
   nothing: number
   resolved: number
   dropped: number
@@ -248,21 +274,21 @@ export interface ApplyResult {
 
 /**
  * Plans and writes one poll in one batch, with `extra` (E1's check-row statements) in the same transaction. Nothing is written
- * for a poll with nothing to say beyond `extra`.
+ * for a poll with nothing to say beyond `extra`. `openMax` is the open-findings cap (N59); only a test passes another.
  */
 export async function applyPoll(
   db: D1Database,
-  input: { check: FindingCheck; complete: boolean; candidates: readonly Candidate[]; verdicts: ReadonlyMap<string, Verdict>; nowMs: number },
+  input: { check: FindingCheck; complete: boolean; candidates: readonly Candidate[]; verdicts: ReadonlyMap<string, Verdict>; nowMs: number; openMax?: number },
   extra: readonly Stmt[] = [],
 ): Promise<ApplyResult> {
   const plan = await planPoll(db, input.check, input.candidates, input.complete)
-  const statements = [...await pollStatements(plan, input.verdicts, input.nowMs), ...extra]
-  if (statements.length > 0) await runBatch(db, statements)
-  const count = (k: CandidateKind, skipNothing = true) => plan.candidates.filter(c => c.kind === k && (!skipNothing || input.verdicts.get(c.entity) !== 'nothing')).length
+  const built = await build(plan, input.verdicts, input.nowMs, input.openMax ?? OPEN_FINDINGS_MAX)
+  const results = built.length + extra.length > 0 ? await runBatch(db, [...built.map(t => t.stmt), ...extra]) : []
+  const sum = (tag: Tag): number => built.reduce((n, t, i) => n + (t.tag === tag ? (results[i]?.meta.changes ?? 0) : 0), 0)
   return {
-    opened: count('new'), changed: count('changed'), reopened: count('reopened'), unchanged: count('unchanged', false),
+    opened: sum('new'), changed: sum('changed'), reopened: sum('reopened'), unchanged: plan.candidates.filter(c => c.kind === 'unchanged').length,
     nothing: plan.candidates.filter(c => c.kind !== 'unchanged' && input.verdicts.get(c.entity) === 'nothing').length,
-    resolved: plan.resolve.length, dropped: plan.dropped, complete: plan.complete,
+    resolved: sum('resolve'), dropped: plan.dropped, complete: plan.complete,
   }
 }
 
@@ -272,15 +298,26 @@ const SEV = { amber: '#b97a14', red: '#b23c22' } as const
 /** Fixed words (no model words, no tool words). */
 const NEXT = { tell: 'Take a look', ask: 'Needs a decision' } as const
 const CONTROLS_AND_DIRECTION_MARKS = /[\p{Cc}\p{Cf}]/gu
-const SOURCES: readonly (readonly [RegExp, string, string])[] = [[/shopify/i, 'Shopify', 'shopify'], [/slack/i, 'Slack', 'slack']]
+/** The shop's read tools, as the hub names them (hub/connectors/shopify/tools; findings.test.ts pins this list to the hub's own). */
+export const SHOPIFY_READ_TOOLS = ['orders_search', 'order_get', 'refunds_search', 'returns_search', 'products_search', 'inventory_levels_get'] as const
+/** A tool name as a check is accepted with it: bare, or behind the `apps` server's prefix. Anchored: a tool that merely contains a word doesn't match. */
+const SOURCES: readonly (readonly [RegExp, string, string])[] = [
+  [new RegExp(`^(?:mcp__apps__)?(?:${SHOPIFY_READ_TOOLS.join('|')}|shopify[._].+)$`), 'Shopify', 'shopify'],
+  [/^(?:mcp__apps__)?slack[._].+$/, 'Slack', 'slack'],
+]
 
-/** A stored value as plain text: controls and direction marks out, white space collapsed, cut at DISPLAY_MAX. */
+/** Text from a tool as a card shows it: controls and direction marks out, white space collapsed, cut at `max` characters. */
+export function showText(v: string, max: number): string {
+  const clean = v.replace(CONTROLS_AND_DIRECTION_MARKS, ' ').replace(/\s+/g, ' ').trim()
+  return [...clean].length > max ? `${[...clean].slice(0, max - 1).join('')}…` : clean
+}
+
+/** A stored value as plain text: a string through `showText` at DISPLAY_MAX. */
 export function showValue(v: FieldValue): string {
   if (v === null) return 'none'
   if (typeof v === 'boolean') return v ? 'yes' : 'no'
   if (typeof v === 'number') return String(v)
-  const clean = v.replace(CONTROLS_AND_DIRECTION_MARKS, ' ').replace(/\s+/g, ' ').trim()
-  return clean.length > DISPLAY_MAX ? `${[...clean].slice(0, DISPLAY_MAX - 1).join('')}…` : clean
+  return showText(v, DISPLAY_MAX)
 }
 
 /** `days_of_stock` as "Days of stock". */
@@ -289,7 +326,7 @@ export const showField = (name: string): string => {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-/** The source tool a check read, from the tool names it was accepted with: a closed list of words, else a plain "Connected tool". */
+/** The source tool a check read, from the tool names it was accepted with: the closed lists above, else a plain "Connected tool". */
 export function sourceOf(tools: readonly string[]): { name: string; logo: string | null } {
   for (const [pattern, name, logo] of SOURCES) if (tools.some(t => pattern.test(t))) return { name, logo }
   return { name: 'Connected tool', logo: null }
@@ -329,15 +366,16 @@ const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 export interface FindingCard { problem: Problem; meta: Extract<TodayCardMeta, { kind: 'finding' }> }
 
 /**
- * Open findings of active checks, urgent first, then the newest change (at most 200, N59). A row that doesn't parse throws: Today
+ * Open findings of active checks, urgent first (the check's own urgency, read now, so an Admin's edit shows at once), then the
+ * newest change (at most 200, N59). A row that doesn't parse throws: Today
  * never guesses. Removed and declined checks' findings are not shown (their check is no longer being watched).
  */
 export async function findingCards(db: D1Database, currency: string): Promise<{ cards: FindingCard[]; open: number }> {
   const rows = await all<OpenRow>(db, stmt(
-    `SELECT f.dedupe_key, f.entity_key, f.episode, f.urgent, f.fields_json, f.prev_fields_json, f.verdict, f.status, f.last_changed_ms, c.name, c.tools_json, c.rule_json
+    `SELECT f.dedupe_key, f.entity_key, f.episode, c.urgent, f.fields_json, f.prev_fields_json, f.verdict, f.status, f.last_changed_ms, c.name, c.tools_json, c.rule_json
        FROM findings f JOIN watch_checks c ON c.id = f.check_id
       WHERE f.state = 'open' AND c.state = 'active'
-      ORDER BY f.urgent DESC, f.last_changed_ms DESC, f.id LIMIT ?`, OPEN_FINDINGS_MAX,
+      ORDER BY c.urgent DESC, f.last_changed_ms DESC, f.id LIMIT ?`, OPEN_FINDINGS_MAX,
   ))
   const cards = await Promise.all(rows.map(async (r): Promise<FindingCard> => {
     const fields = FindingFieldsSchema.parse(JSON.parse(r.fields_json)) as Fields
@@ -352,7 +390,7 @@ export async function findingCards(db: D1Database, currency: string): Promise<{ 
     const at = instant(r.last_changed_ms)
     return {
       problem: {
-        id, sev: r.urgent === 1 ? SEV.red : SEV.amber, area: 'Orders', title: r.name, sub: `${r.entity_key} · ${source.name}`, logos: source.logo === null ? [] : [source.logo],
+        id, sev: r.urgent === 1 ? SEV.red : SEV.amber, area: 'Orders', title: r.name, sub: `${showText(r.entity_key, WATCH_LIMITS.entityMax)} · ${source.name}`, logos: source.logo === null ? [] : [source.logo],
         cost: { minor: 0, currency }, costNote: '', next, doneText: DONE_TEXT,
         found: order.map(k => [showField(k), showValue(fields[k]!)] as [string, string]), sources: [],
         draft: { title: next, lines: [], cta: 'Approve' }, draftedAt: at,

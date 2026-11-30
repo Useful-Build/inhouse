@@ -5,10 +5,13 @@
 //     two (a key that lower-cases or cuts an entity: `A` and `a` are two things, and so are two 200-character ids);
 //  2. `rev` moves when only a field the check doesn't watch moved (a fingerprint over every field), or doesn't move when a
 //     watched one did, or moves on an unchanged item;
-//  3. an `incomplete` or `failed` poll resolves an open finding that wasn't in it;
+//  3. an `incomplete` or `failed` poll resolves an open finding that wasn't in it, or so does a poll that dropped a candidate it
+//     couldn't keep (its `complete` is then false whatever the script said);
 //  4. a finding that came back opens with the old episode, so its set-aside (bound to the episode) hides it for good;
 //  5. a finding's id isn't the shape the contract and Today's ids take (`f_`), or isn't the same on every insert;
-//  6. the stored fields hold a field the check doesn't watch (raw tool data kept on the row).
+//  6. the stored fields hold a field the check doesn't watch (raw tool data kept on the row);
+//  7. a `nothing` verdict makes a finding, resolves one, or leaves an open one's facts stale (it refreshes them and keeps its
+//     verdict); a candidate the cap keeps out is counted as opened or reopened; the cap (3 here, across two checks) is passed.
 // Control (same test): a changed watched field bumps `rev` once and moves `prev_fields_json`.
 import { fc } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
@@ -40,6 +43,7 @@ interface Row {
   last_seen_ms: number
   last_changed_ms: number
   first_seen_ms: number
+  verdict: string
 }
 const rows = async (): Promise<Row[]> => (await db.prepare('SELECT * FROM findings ORDER BY entity_key').all<Row>()).results
 
@@ -53,55 +57,94 @@ beforeEach(async () => {
 })
 
 const ENTITIES = ['A', 'a', ' a', 'gid://shopify/ProductVariant/1', 'é', 'x'.repeat(200), `${'x'.repeat(199)}y`] as const
-interface Item { entity: string; days: number; note: string; noise: number }
-const item = fc.record({ entity: fc.constantFrom(...ENTITIES), days: fc.integer({ min: 0, max: 3 }), note: fc.constantFrom('n1', 'n2'), noise: fc.integer({ min: 0, max: 1000 }) })
-const step = fc.record({ complete: fc.boolean(), items: fc.uniqueArray(item, { selector: i => i.entity, maxLength: 5 }) })
-type Step = { complete: boolean; items: Item[] }
+const CAP = 3
+const CHECKS: readonly FindingCheck[] = [CHECK, { ...CHECK, id: OTHER_CHECK_ID }]
+type Answer = 'tell' | 'ask' | 'act' | 'nothing'
+interface Item { entity: string; days: number; note: string; noise: number; verdict: Answer; bad: boolean }
+const item = fc.record({
+  entity: fc.constantFrom(...ENTITIES), days: fc.integer({ min: 0, max: 3 }), note: fc.constantFrom('n1', 'n2'), noise: fc.integer({ min: 0, max: 1000 }),
+  verdict: fc.constantFrom<Answer>('tell', 'tell', 'ask', 'act', 'nothing'), bad: fc.constantFrom(false, false, false, true),
+})
+const step = fc.record({ check: fc.constantFrom(0, 1), complete: fc.boolean(), items: fc.uniqueArray(item, { selector: i => i.entity, maxLength: 5 }) })
+type Step = { check: 0 | 1; complete: boolean; items: Item[] }
 
-const candidates = (items: readonly Item[]): Candidate[] => items.map(i => ({ entity: i.entity, item: { sku: i.entity, days: i.days, note: i.note, noise: i.noise, secret: `raw tool text ${i.noise}` } }))
+/** A `bad` item has a watched field that isn't a short scalar, so the server can't keep it. */
+const candidates = (items: readonly Item[]): Candidate[] => items.map(i => ({ entity: i.entity, item: { sku: i.entity, days: i.bad ? { nested: i.noise } : i.days, note: i.note, noise: i.noise, secret: `raw tool text ${i.noise}` } }))
 /** What a stored `fields_json` must be for an item: the watched fields only, keys sorted (a literal, not the code's own canonical form). */
 const literal = (i: Item): string => `{"days":${i.days},"note":"${i.note}"}`
 
-interface Model { entity: string; open: boolean; episode: number; fields: string; rev: number; prev: string | null }
+interface Model { check: number; entity: string; open: boolean; episode: number; fields: string; rev: number; prev: string | null; verdict: string; seen: number; changed: number }
 
 describe('findings over random poll sequences', () => {
-  it('one row per key, `rev` exactly when a watched field moved, resolve only on a complete poll, a new episode on return, the watched fields and nothing else stored', async () => {
-    await fc.assert(fc.asyncProperty(fc.array(step, { minLength: 1, maxLength: 7 }), async (steps: Step[]) => {
+  it('one row per key, `rev` exactly when the facts Today shows moved, resolve only on a complete poll with nothing dropped, a new episode on return, the cap across two checks, `nothing` quiet, the counts exact', async () => {
+    await fc.assert(fc.asyncProperty(fc.array(step, { minLength: 1, maxLength: 8 }), async (steps: Step[]) => {
       await db.prepare('DELETE FROM findings').run()
       const model = new Map<string, Model>()
+      const open = () => [...model.values()].filter(m => m.open).length
       let now = 1_800_000_000_000
       for (const s of steps) {
         now += 60_000
-        await applyPoll(db, { check: CHECK, complete: s.complete, candidates: candidates(s.items), verdicts: new Map(s.items.map(i => [i.entity, 'tell' as const])), nowMs: now })
-        const seen = new Set(s.items.map(i => i.entity))
-        for (const i of s.items) {
-          const m = model.get(i.entity)
-          if (m === undefined) model.set(i.entity, { entity: i.entity, open: true, episode: 1, fields: literal(i), rev: 1, prev: null })
-          else if (!m.open) Object.assign(m, { open: true, episode: m.episode + 1, fields: literal(i), rev: m.rev + 1, prev: null })
-          else if (m.fields !== literal(i)) Object.assign(m, { prev: m.fields, fields: literal(i), rev: m.rev + 1 })
-        }
-        if (s.complete) for (const m of model.values()) if (m.open && !seen.has(m.entity)) Object.assign(m, { open: false, rev: m.rev + 1 })
+        const check = CHECKS[s.check]!
+        const got = await applyPoll(db, { check, complete: s.complete, candidates: candidates(s.items), verdicts: new Map(s.items.map(i => [i.entity, i.verdict])), nowMs: now, openMax: CAP })
 
-        const got = await rows()
-        expect(got.length, 'one row per entity').toBe(model.size)
-        for (const r of got) {
-          const m = model.get(r.entity_key)!
-          expect(m, `a row for an entity the model never saw: ${r.entity_key.slice(0, 8)}`).toBeDefined()
-          expect(r.dedupe_key).toBe(await sha(`${CHECK_ID}|${r.entity_key}`))
+        const valid = s.items.filter(i => !i.bad)
+        const dropped = s.items.length - valid.length
+        const effective = s.complete && dropped === 0
+        const want = { opened: 0, changed: 0, reopened: 0, unchanged: 0, nothing: 0, resolved: 0, dropped, complete: effective }
+        if (effective) {
+          const here = new Set(valid.map(i => i.entity))
+          for (const m of model.values()) {
+            if (m.check !== s.check || !m.open || here.has(m.entity)) continue
+            Object.assign(m, { open: false, rev: m.rev + 1, changed: now })
+            want.resolved++
+          }
+        }
+        for (const i of valid) {
+          const key = `${s.check}|${i.entity}`
+          const m = model.get(key)
+          const lit = literal(i)
+          if (m === undefined) {
+            if (i.verdict === 'nothing') want.nothing++
+            else if (open() < CAP) {
+              model.set(key, { check: s.check, entity: i.entity, open: true, episode: 1, fields: lit, rev: 1, prev: null, verdict: i.verdict, seen: now, changed: now })
+              want.opened++
+            }
+          } else if (m.open && m.fields === lit) {
+            m.seen = now
+            want.unchanged++
+          } else if (m.open) {
+            if (i.verdict === 'nothing') want.nothing++
+            else { m.verdict = i.verdict; want.changed++ }
+            Object.assign(m, { prev: m.fields, fields: lit, rev: m.rev + 1, seen: now, changed: now })
+          } else if (i.verdict === 'nothing') want.nothing++
+          else if (open() < CAP) {
+            Object.assign(m, { open: true, episode: m.episode + 1, fields: lit, rev: m.rev + 1, prev: null, verdict: i.verdict, seen: now, changed: now })
+            want.reopened++
+          }
+        }
+        expect(got).toEqual(want)
+        expect(open(), 'never past the cap').toBeLessThanOrEqual(CAP)
+
+        const stored = await rows()
+        expect(stored.length, 'one row per check and entity').toBe(model.size)
+        for (const r of stored) {
+          const m = model.get(`${CHECKS.findIndex(c => c.id === r.check_id)}|${r.entity_key}`)!
+          expect(m, `a row the model never made: ${r.entity_key.slice(0, 8)}`).toBeDefined()
+          expect(r.dedupe_key).toBe(await sha(`${r.check_id}|${r.entity_key}`))
           expect(r.id).toBe(await findingRowId(r.dedupe_key))
           expect(FindingIdSchema.safeParse(r.id).success, r.id).toBe(true)
-          expect([r.state, r.episode, r.rev, r.fields_json, r.prev_fields_json]).toEqual([m.open ? 'open' : 'resolved', m.episode, m.rev, m.fields, m.prev])
+          expect([r.state, r.episode, r.rev, r.fields_json, r.prev_fields_json, r.verdict, r.last_seen_ms, r.last_changed_ms])
+            .toEqual([m.open ? 'open' : 'resolved', m.episode, m.rev, m.fields, m.prev, m.verdict, m.seen, m.changed])
           expect(r.fingerprint).toBe(await sha(m.fields))
           expect(r.fields_json).not.toContain('noise')
           expect(r.fields_json).not.toContain('raw tool text')
-          if (seen.has(r.entity_key) && r.state === 'open') expect(r.last_seen_ms).toBe(now)
         }
       }
-    }), { numRuns: 40 })
+    }), { numRuns: 60 })
   })
 
   it('an unwatched field moving, or the script returning the fields in another order, writes only `last_seen_ms`; a watched one moving bumps `rev` once (the control)', async () => {
-    const first = { entity: 'A', days: 3, note: 'n1', noise: 1 }
+    const first: Item = { entity: 'A', days: 3, note: 'n1', noise: 1, verdict: 'tell', bad: false }
     const poll = (i: Item, extra: Record<string, unknown> = {}, now = 2_000_000_000_000) =>
       applyPoll(db, { check: CHECK, complete: true, candidates: [{ entity: i.entity, item: { note: i.note, ...extra, days: i.days, noise: i.noise } }], verdicts: new Map([[i.entity, 'tell' as const]]), nowMs: now })
     await poll(first)
