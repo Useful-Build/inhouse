@@ -99,11 +99,14 @@ export async function requestProposals(admitted: Admitted, proposals: StoredScri
   // The hub's word on accounts and connections, read once for this set (each request reads its facts through these).
   let accounts: ReturnType<typeof d.rpc.hubAccounts> | null = null
   let writes: Promise<ConnectionWriteTools[]> | null = null
-  // Each method named (a Durable Object stub can't be spread).
+  // Each method named and called on `d.rpc` itself: in the product it is BrandAgent's Durable Object stub, which can't be
+  // spread, and where every property read is a remote method, so `d.rpc.askNoted.bind` would be a call to a remote
+  // `bind` (M4-E's AT13: the first proposal's card was made, then the set failed with `{"error":"internal"}`).
   const rpc: ScriptRouteDeps['rpc'] = {
-    admitAction: d.rpc.admitAction.bind(d.rpc), scriptRun: d.rpc.scriptRun.bind(d.rpc), keepScriptRun: d.rpc.keepScriptRun.bind(d.rpc),
-    askNoted: d.rpc.askNoted.bind(d.rpc), beginAskWait: d.rpc.beginAskWait.bind(d.rpc), endAskWait: d.rpc.endAskWait.bind(d.rpc),
-    askTurnLive: d.rpc.askTurnLive.bind(d.rpc), actionChanged: d.rpc.actionChanged.bind(d.rpc), poke: d.rpc.poke.bind(d.rpc), cardFacts: d.rpc.cardFacts.bind(d.rpc),
+    admitAction: (...a) => d.rpc.admitAction(...a), scriptRun: (...a) => d.rpc.scriptRun(...a), keepScriptRun: (...a) => d.rpc.keepScriptRun(...a),
+    askNoted: (...a) => d.rpc.askNoted(...a), beginAskWait: (...a) => d.rpc.beginAskWait(...a), endAskWait: (...a) => d.rpc.endAskWait(...a),
+    askTurnLive: (...a) => d.rpc.askTurnLive(...a), actionChanged: (...a) => d.rpc.actionChanged(...a), poke: (...a) => d.rpc.poke(...a),
+    cardFacts: (...a) => d.rpc.cardFacts(...a),
     hubAccounts: () => (accounts ??= d.rpc.hubAccounts()),
     writeTools: () => (writes ??= d.rpc.writeTools()),
   }

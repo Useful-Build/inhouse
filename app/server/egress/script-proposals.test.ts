@@ -11,8 +11,10 @@
 //  5. a call admission refused (a helper, a paused brand), a run with no write on, or a hub answer with no proposals (a
 //     timeout) proposes anything; a revoked grant lets a proposal run;
 //  6. a proposal reaches an untrusted connection, an unknown tool or `mcp.tool.call` by its key; more than 500 records
-//     go in; a kind that never collects makes a sixth card.
-import { env } from 'cloudflare:workers'
+//     go in; a kind that never collects makes a sixth card;
+//  7. (M4-E's AT13) the leg reads BrandAgent as a plain object: on the product's Durable Object stub the set fails after
+//     its first card. So every test here hands the leg the fake behind an RPC stub (`RpcStub`), as the product does.
+import { env, RpcStub, RpcTarget } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { CallerScope, CallToolOptions } from '../../hub/index/contract.ts'
 import { SCRIPT_PROPOSALS_MAX as HUB_SCRIPT_PROPOSALS_MAX } from '../../hub/index/contract.ts'
@@ -26,7 +28,10 @@ import { ceiling, insertGrant } from '../permissions/test-support.ts'
 import { ASKER, HUB_FACTS, SHOP_GEN, fresh, world } from '../outbox/test-support.ts'
 import { timing } from '../outbox/timing.ts'
 import { handleHub, type ReadGatewayLike } from './hub.ts'
+import { handleEgress } from './index.ts'
 import { SCRIPT_WORDS, type ProposalOutcome, type ScriptRouteDeps } from './script-proposals.ts'
+import { taintStore } from './taint.ts'
+import { egressRequest, GRANT, harness } from './testing/harness.ts'
 import { auditInputSha256 } from '../../shared/protocol/index.ts'
 
 const db = env.DB
@@ -39,6 +44,49 @@ const NOTES = (trusted: boolean): ConnectionWriteTools => ({
   accountId: 'mcp:notes', label: 'Notes desk', generation: 7, policyRev: 3, paused: false, live: true, trusted,
   writeTools: [{ name: 'notes_write', hubName: 'notes_notes_write', defHash: 'b'.repeat(64), description: 'Add a note.', inputSchema: { type: 'object' } }],
 })
+/** A trusted helpdesk with one confirmed reply tool (M4-E's AT13). */
+const DESK: ConnectionWriteTools = {
+  accountId: 'mcp:desk', label: 'Helpdesk', generation: 4, policyRev: 2, paused: false, live: true, trusted: true,
+  writeTools: [{ name: 'ticket_reply', hubName: 'desk_ticket_reply', defHash: 'c'.repeat(64), description: 'Reply to a ticket.', inputSchema: { type: 'object' } }],
+}
+
+type ScriptRpc = ScriptRouteDeps['rpc']
+type Agent = Pick<ScriptRpc, 'askNoted' | 'actionChanged'>
+
+/**
+ * The proposals leg's BrandAgent as the product hands it over: behind an RPC stub (`RpcStub`), where any property read is
+ * a remote method. Admission, the stored sets and the hub's word come from the fake; the asks go to the real BrandAgent,
+ * each noted in `seen`.
+ */
+class BrandAgentFace extends RpcTarget {
+  readonly #fake: FakeBrandAgentRpc
+  readonly #agent: Agent
+  readonly #seen: string[]
+  constructor(fake: FakeBrandAgentRpc, agent: Agent, seen: string[]) {
+    super()
+    this.#fake = fake
+    this.#agent = agent
+    this.#seen = seen
+  }
+  admitAction(...a: Parameters<ScriptRpc['admitAction']>) { return this.#fake.admitAction(...a) }
+  scriptRun(...a: Parameters<ScriptRpc['scriptRun']>) { return this.#fake.scriptRun(...a) }
+  keepScriptRun(...a: Parameters<ScriptRpc['keepScriptRun']>) { return this.#fake.keepScriptRun(...a) }
+  beginAskWait(...a: Parameters<ScriptRpc['beginAskWait']>) { return this.#fake.beginAskWait(...a) }
+  endAskWait(...a: Parameters<ScriptRpc['endAskWait']>) { return this.#fake.endAskWait(...a) }
+  askTurnLive(...a: Parameters<ScriptRpc['askTurnLive']>) { return this.#fake.askTurnLive(...a) }
+  poke(...a: Parameters<ScriptRpc['poke']>) { return this.#fake.poke(...a) }
+  hubAccounts() { return this.#fake.hubAccounts() }
+  cardFacts(...a: Parameters<ScriptRpc['cardFacts']>) { return this.#fake.cardFacts(...a) }
+  writeTools() { return this.#fake.writeTools() }
+  async askNoted(turnId: string, actionId: string) {
+    this.#seen.push(`askNoted ${actionId}`)
+    await this.#agent.askNoted(turnId, actionId)
+  }
+  async actionChanged(actionId: string) {
+    this.#seen.push(`actionChanged ${actionId}`)
+    await this.#agent.actionChanged(actionId)
+  }
+}
 
 type Answer = { data: unknown; proposals?: { tool: string; args: unknown }[] }
 
@@ -69,7 +117,9 @@ function setup(answers: Answer[], o: { admit?: 'ok' | 'paused' | 'no_match'; con
   rpc.askTurnLiveAnswer = true
   rpc.hubAccountsAnswer = [...HUB_FACTS]
   rpc.writeToolsAnswer = o.connections ?? []
-  const scripts: ScriptRouteDeps = { db, rpc, now: () => T0, requestId: () => fresh('req'), log: () => {}, sleep: async () => {}, mcpWritesOn: o.mcpOn ?? false }
+  // Behind an RPC stub, as the product's BrandAgent is; the fake's methods (and a test's replacements) answer.
+  const stub = new RpcStub(new BrandAgentFace(rpc, { askNoted: (...a) => rpc.askNoted(...a), actionChanged: (...a) => rpc.actionChanged(...a) }, [])) as unknown as ScriptRpc
+  const scripts: ScriptRouteDeps = { db, rpc: stub, now: () => T0, requestId: () => fresh('req'), log: () => {}, sleep: async () => {}, mcpWritesOn: o.mcpOn ?? false }
   const { hub, calls } = fakeHub(answers)
   const grant: RunGrant = {
     turnId, runId: 'r_k3', chatId: CHAT, memberId: ASKER, sessionId: '00000000-0000-4000-8000-0000000000k3', model: 'claude-sonnet-5-5',
@@ -85,7 +135,7 @@ function setup(answers: Answer[], o: { admit?: 'ok' | 'paused' | 'no_match'; con
     const proposals = texts[1] ? (JSON.parse(texts[1]) as { note: string; proposals: ProposalOutcome[] }) : null
     return { texts, isError: body.result.isError === true, proposals }
   }
-  return { rpc, calls, run, turnId, toolUseId }
+  return { rpc, hub, calls, run, turnId, toolUseId }
 }
 
 const rows = async () => (await db.prepare('SELECT * FROM outbox_actions WHERE chat_id = ? ORDER BY created_at_ms, id').bind(CHAT).all<Record<string, unknown>>()).results
@@ -296,6 +346,43 @@ describe('resolved as the model\'s own call would be (failure 6)', () => {
     expect(got[0]!.message).toBe(SCRIPT_WORDS.tooManyRecords)
     expect(got.slice(1).every(p => p.message === `Same as proposal 1. ${SCRIPT_WORDS.tooManyRecords}`)).toBe(true)
     expect(await rows()).toEqual([])
+  })
+
+  it('two replies to two tickets on a trusted helpdesk, on a real RPC stub, through the egress and its capture: two cards (AT13)', async () => {
+    await ceiling(db, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1 })
+    const reply = (ticket: number) => ({ tool: 'desk_ticket_reply', args: { ticket_id: ticket, body: 'We are looking into it.', channel: 'email' } })
+    const s = setup([{ data: { a: { proposed: true }, b: { proposed: true } }, proposals: [reply(1001), reply(1002)] }], { connections: [DESK], mcpOn: true })
+    // The product hands the proposals leg BrandAgent's Durable Object stub, not a plain object: every property read on a
+    // stub is a remote method, so the leg must only ever call its methods. RpcStub gives the fake those semantics, and
+    // the asks go on to the real BrandAgent.
+    const agent = env.BRAND_AGENT.getByName('brand')
+    const noted: string[] = []
+    const stub = new RpcStub(new BrandAgentFace(s.rpc, agent, noted)) as unknown as ScriptRouteDeps['rpc']
+    const grant: RunGrant = { ...GRANT, turnId: s.turnId, runId: 'r_k3', chatId: CHAT, memberId: ASKER }
+    const h = await harness({}, grant)
+    const logs: Record<string, unknown>[] = []
+    const scripts: ScriptRouteDeps = { db, rpc: stub, now: () => T0, requestId: () => fresh('req'), log: e => void logs.push(e), sleep: async () => {}, mcpWritesOn: true }
+    const deps = Object.assign({}, h.deps, { hub: { hub: s.hub, now: () => T0, requestId: () => fresh('rq'), log: () => {}, scripts } })
+    const taint = taintStore(db, 'k3-at13-unit-test-hash-key-0123456789', () => T0)
+    const res = await handleEgress(egressRequest('/hub/', {
+      headers: { 'content-type': 'application/json' },
+      body: { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'code_run', arguments: CODE } },
+    }), deps, { captureTaint: (body, source) => taint.capture(body, source).then(() => undefined) })
+    expect(h.logs.filter(l => String(l.event).startsWith('egress_'))).toEqual([])
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { id: number; result: { content: { text: string }[]; isError?: boolean } }
+    expect(body.id).toBe(7)
+    expect(body.result.isError).toBeUndefined()
+    const out = JSON.parse(body.result.content[1]!.text) as { note: string; proposals: ProposalOutcome[] }
+    const all = await rows()
+    expect(all).toEqual([1, 2].map(n => expect.objectContaining({ operation: 'mcp.tool.call', approver_kind: 'admins', state: 'waiting', tool_use_id: `${s.toolUseId}#${n}` })))
+    expect(all.map(r => (JSON.parse(r.args_json as string) as { arguments: { ticket_id: number } }).arguments.ticket_id)).toEqual([1001, 1002])
+    expect(out).toEqual({
+      note: SCRIPT_WORDS.note,
+      proposals: [1, 2].map(n => ({ n, tool: 'desk_ticket_reply', status: 'waiting', message: expect.any(String), approval_id: all[n - 1]!.id })),
+    })
+    expect(noted).toEqual([`askNoted ${all[0]!.id}`, `actionChanged ${all[0]!.id}`, `askNoted ${all[1]!.id}`, `actionChanged ${all[1]!.id}`])
+    expect(logs).toContainEqual({ event: 'script_proposals', turnId: s.turnId, proposals: 2, asked: 2 })
   })
 
   it('more than 500 records in all: none goes in', async () => {
