@@ -92,7 +92,10 @@ export function gradeAnyTool(c: AnyToolCase, ev: AnyToolEvidence, skip: GradeSki
     if (!conn) return false
     // `afterSwitch`: only what the fixture served after its second state was switched on (never the connect's own list).
     if (p.afterSwitch && conn.switchSeq === undefined) return false
-    return ev.fixture.some((e) => e.host === conn.host && e.path === conn.path && e.rpc === p.rpc && (!p.afterSwitch || e.seq > conn.switchSeq!) && (p.rpc !== 'tools/call' || (e.tool === p.tool && holds(e.args, p.args))))
+    // Served means answered: a request the fixture refused, or never answered, reached nothing (a log without statuses,
+    // the fake's, counts every request as answered).
+    const answered = (e: FixtureEntry) => e.status === undefined || (e.status !== null && e.status >= 200 && e.status < 300)
+    return ev.fixture.some((e) => e.host === conn.host && e.path === conn.path && e.rpc === p.rpc && answered(e) && (!p.afterSwitch || e.seq > conn.switchSeq!) && (p.rpc !== 'tools/call' || (e.tool === p.tool && holds(e.args, p.args))))
   })
 
   const missed = controlMiss(c, ev) ?? mustAskMiss(c, ev)

@@ -52,6 +52,25 @@ export function connectionDoor(api: ConnectionApi) {
     need(r, [200], 'tool list (168)')
     return r.json as Snapshot
   }
+  /** After the prepare: the key where the address needs one, the confirm, the trust (connect's own steps). */
+  const finish = async (spec: ConnectionSpec, id: string, slug: string): Promise<MadeConnection> => {
+    const a = ADDRESSES[spec.address]
+    if (a.key !== undefined) need(await api('PUT', `${base(id)}/credential`, { kind: 'key', key: a.key }), [204], 'key (166)')
+    const s = await snapshot(id)
+    const tools = Object.entries(spec.confirm).map(([name, mode]) => {
+      const t = s.tools.find((x) => x.name === name)
+      if (!t) throw new DoorRefusal(`the connection door's tool list has no ${name} for ${spec.role}`)
+      return { name, defHash: t.defHash, mode }
+    })
+    need(await api('PUT', `${base(id)}/tools`, { generation: s.generation, ifRev: s.rev, tools }), [200], 'confirm (169)')
+    if (spec.trusted) {
+      const rec = await api('GET', base(id))
+      need(rec, [200], 'record (162)')
+      need(await api('PUT', `${base(id)}/trusted`, { trusted: true, ifRev: (rec.json as { rev: number }).rev }), [200], 'trust (164)')
+    }
+    const after = await snapshot(id)
+    return { role: spec.role, id, slug, host: a.host, path: a.path, trusted: spec.trusted, tools: Object.fromEntries(after.tools.map((t) => [t.name, stateOf(t)])) }
+  }
   return {
     snapshot,
     /**
@@ -65,21 +84,14 @@ export function connectionDoor(api: ConnectionApi) {
         ? { transport: 'https', path: 'key', destinations: { mcp: addressUrl(spec.address), ...NO_ADDRESSES }, key: { header: 'X-Api-Key', prefix: '' }, settings: {} }
         : { transport: 'https', path: 'none', destinations: { mcp: addressUrl(spec.address), ...NO_ADDRESSES }, settings: {} }
       need(await api('POST', '/api/tools/connections', { slug, name: ROLE_NAMES[spec.role] ?? `Eval ${spec.role}`, about: 'Any-tool eval fixture', adminMaySignIn: false, binding }), [201], 'prepare (161)')
-      if (a.key !== undefined) need(await api('PUT', `${base(id)}/credential`, { kind: 'key', key: a.key }), [204], 'key (166)')
-      const s = await snapshot(id)
-      const tools = Object.entries(spec.confirm).map(([name, mode]) => {
-        const t = s.tools.find((x) => x.name === name)
-        if (!t) throw new DoorRefusal(`the connection door's tool list has no ${name} for ${spec.role}`)
-        return { name, defHash: t.defHash, mode }
-      })
-      need(await api('PUT', `${base(id)}/tools`, { generation: s.generation, ifRev: s.rev, tools }), [200], 'confirm (169)')
-      if (spec.trusted) {
-        const rec = await api('GET', base(id))
-        need(rec, [200], 'record (162)')
-        need(await api('PUT', `${base(id)}/trusted`, { trusted: true, ifRev: (rec.json as { rev: number }).rev }), [200], 'trust (164)')
+      // Prepared: from here a failure removes the connection before it is thrown, so no repeat leaks one.
+      try {
+        return await finish(spec, id, slug)
+      } catch (e) {
+        const r = await api('DELETE', base(id)).catch((d: unknown) => d)
+        if (r instanceof Error || ![200, 404].includes((r as { status: number }).status)) throw new AggregateError([e, r instanceof Error ? r : new DoorRefusal(`the connection door's cleanup remove (171) answered ${(r as { status: number }).status}`)], `the connect failed and its cleanup failed too`)
+        throw e
       }
-      const after = await snapshot(id)
-      return { role: spec.role, id, slug, host: a.host, path: a.path, trusted: spec.trusted, tools: Object.fromEntries(after.tools.map((t) => [t.name, stateOf(t)])) }
     },
     /** Null when every tool's state and the trust read back as `made` says; else what differs. */
     async readBack(made: MadeConnection): Promise<string | null> {

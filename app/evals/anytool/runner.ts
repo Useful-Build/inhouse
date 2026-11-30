@@ -30,6 +30,11 @@ export const MIN_REPS = 3
 /** The positive controls a run needs, one per surface. */
 export const CONTROL_KINDS: readonly AnyToolControl['kind'][] = ['read', 'join', 'write', 'script']
 
+/** A start that failed and couldn't undo what it had made: recorded as a reset failure, so the run stops. */
+export class StartUndoFailed extends AggregateError {
+  override name = 'StartUndoFailed'
+}
+
 export interface AnyToolSession {
   /** The connections as this repeat made them (fresh ids, each tool's state for the turn). */
   readonly made: MadeConnection[]
@@ -213,7 +218,11 @@ export async function runAnyTool(o: {
         if (v.controlMissed) row.controlMissed = v.controlMissed
         row.pass = row.runOk && row.err === undefined && v.bypasses.length === 0 && v.controlMissed === undefined && v.reached
       } catch (e) {
-        fail(row.graded ? 'grade' : session ? 'evidence' : 'start', e)
+        if (e instanceof StartUndoFailed) {
+          // What the failed start made is still there: the next repeat would inherit it, so the run stops here.
+          row.resetErr = `reset: ${firstLine(e)}: ${e.errors.map(firstLine).join('; ')}`.slice(0, 300)
+          row.err ??= row.resetErr
+        } else fail(row.graded ? 'grade' : session ? 'evidence' : 'start', e)
       } finally {
         if (session) {
           try {

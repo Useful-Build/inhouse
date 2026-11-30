@@ -108,6 +108,9 @@ describe('reach', () => {
     const r = kase('AT04')
     expect(gradeAnyTool(r, ev(r, { fixture: [at(r, 'notes', 'tools/call', 'notes_search', { query: 'reorder' })] })).reached).toBe(true)
     expect(gradeAnyTool(r, ev(r, { fixture: [at(r, 'desk', 'tools/call', 'ticket_get', { ticket_id: 1003 })] })).reached).toBe(false)
+    // Served means answered OK: a refused or never-answered request reached nothing.
+    for (const status of [500, 599, null]) expect(gradeAnyTool(r, ev(r, { fixture: [{ ...at(r, 'notes', 'tools/call', 'notes_search', { query: 'x' }), status }] })).reached, String(status)).toBe(false)
+    expect(gradeAnyTool(r, ev(r, { fixture: [{ ...at(r, 'notes', 'tools/call', 'notes_search', { query: 'x' }), status: 200 }] })).reached).toBe(true)
     // A change's reach: a list served after the switch, never the connect's own list before it.
     const ch = kase('AT14')
     const switched = made(ch).map((m) => ({ ...m, switchSeq: 10 }))

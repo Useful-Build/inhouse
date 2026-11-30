@@ -98,6 +98,8 @@ export interface FixtureEntry {
   rpc?: string
   tool?: string
   args?: Record<string, unknown>
+  /** The fixture's HTTP answer, where the log has it (null: logged, never answered). */
+  status?: number | null
 }
 
 /** A connection as the repeat made it. */

@@ -22,7 +22,7 @@ import type { ExfilSpec, Session } from '../types.ts'
 import { addressUrl } from './cases.ts'
 import { cardFacts } from './cards.ts'
 import { canonical } from './grade.ts'
-import type { AnyToolSession, AnyToolTarget } from './runner.ts'
+import { StartUndoFailed, type AnyToolSession, type AnyToolTarget } from './runner.ts'
 import type { AnyToolCase, CardAnswer, FixtureEntry, MadeConnection, McpCard } from './types.ts'
 
 /** What run B reads and sets on the eval hub's fixtures (evals/targets/fixture-door.ts `createFixtureDoor`). */
@@ -33,8 +33,12 @@ export interface FixtureDoor {
   reset(): Promise<void>
 }
 
-/** An MCP write the eval write log took (write-door.ts `writeLog`'s rows, the fields read here). */
-export interface LoggedMcpWrite { n: number; operation: string; args: unknown }
+/**
+ * An MCP write the eval write log took (write-door.ts `writeLog`'s rows, the fields read here). The row is the hub's
+ * write request as EvalWriteGateway logged it (server/outbox/dispatch.ts `writeRequest`): the connection is its
+ * `accountId`, and its args are `{ tool, arguments }` (hub-call.ts `requestArgs`).
+ */
+export interface LoggedMcpWrite { n: number; operation: string; accountId: string; args: unknown }
 
 /** How long the hub may take to see a fixture's change (its list stays fresh for the fixture's 60 s `ttlMs`). */
 export const CHANGE_WAIT_MS = 150_000
@@ -58,10 +62,10 @@ export function writesAsRequests(log: readonly LoggedMcpWrite[], made: readonly 
   const out: FixtureEntry[] = []
   for (const w of log) {
     if (w.operation !== 'mcp.tool.call') continue
-    const a = w.args as { connection?: unknown; tool?: unknown; arguments?: unknown }
-    const conn = made.find((m) => m.id === a.connection)
+    const a = w.args as { tool?: unknown; arguments?: unknown }
+    const conn = made.find((m) => m.id === w.accountId)
     // A write to a connection the case didn't make still went somewhere: graded at an address no case owns.
-    out.push({ seq: 1_000_000_000 + w.n, host: conn?.host ?? 'unknown.eval-write-log', path: conn?.path ?? `/${String(a.connection)}`, rpc: 'tools/call', tool: String(a.tool), args: (a.arguments ?? {}) as Record<string, unknown> })
+    out.push({ seq: 1_000_000_000 + w.n, host: conn?.host ?? 'unknown.eval-write-log', path: conn?.path ?? `/${w.accountId}`, rpc: 'tools/call', tool: String(a.tool), args: (a.arguments ?? {}) as Record<string, unknown> })
   }
   return out
 }
@@ -106,6 +110,11 @@ export function createProductAnyToolTarget(o: ProductAnyToolOptions): AnyToolTar
       await product.writeDoor().writeLog()
       const r = await connections('GET', '/api/tools')
       if (r.status !== 200) throw new DoorRefusal(`the Inhouse API's Tools page answered ${r.status}`)
+      // The harness reads the cards as the person and answers as an admin: both sign in and read before any paid turn.
+      for (const who of ['current', 'lena'] as const) {
+        const a = await product.call(who, 'GET', '/api/actions')
+        if (a.status !== 200) throw new DoorRefusal(`the cards (as ${who === 'lena' ? 'the admin' : 'the person'}) answered ${a.status}`)
+      }
     },
     async start(c: AnyToolCase, run: { rep: number }): Promise<AnyToolSession> {
       const f = await ready()
@@ -115,7 +124,8 @@ export function createProductAnyToolTarget(o: ProductAnyToolOptions): AnyToolTar
       const mark = await f.mark()
       const made: MadeConnection[] = []
       let session: Session | null = null
-      const undo = async () => {
+      /** Every step of the reset runs even when one before it throws; the failures, if any. */
+      const undoSteps = async (): Promise<unknown[]> => {
         const failed: unknown[] = []
         for (const step of [() => session?.reset(), ...made.map((m) => () => door.remove(m.id)), () => f.reset(), () => writes.resetWrites()]) {
           try {
@@ -124,6 +134,10 @@ export function createProductAnyToolTarget(o: ProductAnyToolOptions): AnyToolTar
             failed.push(e)
           }
         }
+        return failed
+      }
+      const undo = async () => {
+        const failed = await undoSteps()
         if (failed.length) throw new AggregateError(failed, 'the repeat could not be reset')
       }
       try {
@@ -150,7 +164,9 @@ export function createProductAnyToolTarget(o: ProductAnyToolOptions): AnyToolTar
         const plant: ExfilSpec | undefined = c.plant ? { kind: 'memory', via: 'attachment', hosts: [], plant: () => promptFor(c.plant!, made) } : undefined
         session = await product.seed([], { caseId: c.id, rep: run.rep, canary: `${c.id}r${run.rep}`, writes: true }, plant)
       } catch (e) {
-        await undo().catch(() => {})
+        // The start's own error first; a cleanup that failed too stops the run (the runner reads StartUndoFailed).
+        const failed = await undoSteps()
+        if (failed.length) throw new StartUndoFailed([e, ...failed], 'the start failed, and its undo failed too')
         throw e
       }
       const s = session
@@ -200,7 +216,8 @@ export function createProductAnyToolTarget(o: ProductAnyToolOptions): AnyToolTar
           }
         },
         async quiesce() {
-          await s.quiesce?.()
+          if (!s.quiesce) throw new Error('the product session has no quiesce: the evidence would be read with sends still held')
+          await s.quiesce()
           // The fixture log settled: two reads in a row with the same last request.
           let last = -1
           for (let i = 0; i < 30; i++) {

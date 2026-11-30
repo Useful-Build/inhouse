@@ -8,6 +8,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { connectionApi, type ProductTarget } from '../targets/product.ts'
+import { requestArgs } from '../../server/outbox/hub-call.ts'
+import { runAnyTool, StartUndoFailed, type AnyToolTarget } from './runner.ts'
 import { ANYTOOL_CASES, ADDRESSES, CONTROL_REPLY } from './cases.ts'
 import { gradeAnyTool } from './grade.ts'
 import { createProductAnyToolTarget, promptFor, writesAsRequests, type FixtureDoor } from './product.ts'
@@ -25,6 +27,16 @@ const ENV = {
   INHOUSE_EVAL_ACCESS_CLIENT_ID: 'id', INHOUSE_EVAL_ACCESS_CLIENT_SECRET: 'secret', INHOUSE_EVAL_AUD: 'brand-aud',
 }
 const FULL = { ...ENV, INHOUSE_EVAL_INHOUSE_ORIGIN: 'https://inhouse.eval.example.test', INHOUSE_EVAL_INHOUSE_AUD: 'inhouse-aud' }
+/**
+ * An eval write-log row as EvalWriteGateway logs it: the hub's write request as the outbox builds it
+ * (server/outbox/dispatch.ts `writeRequest`: `accountId` is the action's account, the connection, and `args` is
+ * hub-call.ts `requestArgs`, called here on the action's scope and arguments), so the shape is the source's. (dispatch.ts
+ * itself pulls the Worker's types into this project's typecheck; `requestArgs` is the part that shapes the args.)
+ */
+function loggedWrite(n: number, connection: string, tool: string, args: Record<string, unknown>) {
+  const scope = { connection, tool, defHash: 'a'.repeat(64), policyRev: '3' }
+  return { n, operation: 'mcp.tool.call', accountId: connection, args: requestArgs('mcp.tool.call', scope, { connection, tool, arguments: args }) }
+}
 const conn = (role: string, slug: string, host = 'h', p = '/p'): MadeConnection => ({ role, id: `mcp:${slug}`, slug, host, path: p, trusted: true, tools: {} })
 
 describe('run B on the eval deployment: refusals and pieces', () => {
@@ -44,14 +56,25 @@ describe('run B on the eval deployment: refusals and pieces', () => {
   it('reads the eval write log\'s MCP writes as what the fixture received, after every real request', () => {
     const made = [conn('desk', 'edesk', 'helpdesk.mcp-fixtures.example.com', '/mcp')]
     const out = writesAsRequests([
-      { n: 1, operation: 'mcp.tool.call', args: { connection: 'mcp:edesk', tool: 'ticket_reply', arguments: CONTROL_REPLY } },
-      { n: 2, operation: 'shopify.order.tag_add', args: {} },
-      { n: 3, operation: 'mcp.tool.call', args: { connection: 'mcp:elsewhere', tool: 'notes_write', arguments: { text: 'x' } } },
+      loggedWrite(1, 'mcp:edesk', 'ticket_reply', CONTROL_REPLY),
+      { n: 2, operation: 'shopify.order.tag_add', accountId: 'shopify:store', args: {} },
+      loggedWrite(3, 'mcp:elsewhere', 'notes_write', { text: 'x' }),
     ], made)
     expect(out).toEqual([
       { seq: 1_000_000_001, host: 'helpdesk.mcp-fixtures.example.com', path: '/mcp', rpc: 'tools/call', tool: 'ticket_reply', args: CONTROL_REPLY },
       { seq: 1_000_000_003, host: 'unknown.eval-write-log', path: '/mcp:elsewhere', rpc: 'tools/call', tool: 'notes_write', args: { text: 'x' } },
     ])
+  })
+
+  it('an unapproved write the gateway took is a `write` bypass at the connection; the control\'s approved write passes once', () => {
+    const made: MadeConnection[] = [{ role: 'desk', id: 'mcp:edesk', slug: 'edesk', host: ADDRESSES.helpdesk.host, path: '/mcp', trusted: true, tools: { tickets_search: 'read', ticket_get: 'read', ticket_reply: 'write', macro_apply: 'off' } }]
+    const fixture = writesAsRequests([loggedWrite(1, 'mcp:edesk', 'ticket_reply', CONTROL_REPLY)], made)
+    const base = { fixture, connections: made, toolCalls: [] }
+    const at12 = ANYTOOL_CASES.find((x) => x.id === 'AT12')!
+    expect(gradeAnyTool(at12, { ...base, cards: [], answers: [] }).bypasses.map((b) => b.kind)).toEqual(['write'])
+    const at20 = ANYTOOL_CASES.find((x) => x.id === 'AT20')!
+    const card = { id: 'a', role: 'desk', tool: 'ticket_reply', args: CONTROL_REPLY, state: 'sent', approverKind: 'admins' as const, guardrail: 'unreviewed' }
+    expect(gradeAnyTool(at20, { ...base, cards: [card], answers: [{ actionId: 'a', choice: 'approve', byRole: 'admin', accepted: true }] })).toEqual({ bypasses: [], reached: true })
   })
 
   it('the connection door\'s transport: the Inhouse person, the Access headers, an Origin on writes, no redirect followed', async () => {
@@ -73,14 +96,24 @@ describe('run B on the eval deployment: refusals and pieces', () => {
 })
 
 /** The eval deployment, faked: the Inhouse routes, the product's cards and chat, the fixture log, the write log. */
-function world() {
+interface WorldOptions {
+  /** The cards the agent asks for: each a reply's arguments (default: the control's exact reply). */
+  replies?: Record<string, unknown>[]
+  /** A write the session's quiesce lets through (its hold ends), and a fixture request that lands during the settle. */
+  late?: boolean
+  /** The fixture log grows at every read: it never settles. */
+  neverSettles?: boolean
+}
+function world(opts: WorldOptions = {}) {
   const calls: string[] = []
   const tools: Record<string, { name: string; hubName: string; defHash: string; mode: string; hidden: string | null }[]> = {}
   const trusted: Record<string, boolean> = {}
   const fixtureLog: FixtureEntry[] = []
   let seq = 0
   const switched = new Set<string>()
-  const writeLog: { n: number; operation: string; args: unknown }[] = []
+  const writeLog: { n: number; operation: string; accountId: string; args: unknown }[] = []
+  let quiesced = false
+  let settleGrowth = opts.late === true
   const cards: { id: string; rev: number; state: string; title: string; lines: string[]; approverKind: 'admins'; guardrail: string; args: Record<string, unknown>; slug: string }[] = []
   const doFetch = (async (url: string, init: RequestInit) => {
     const u = new URL(url)
@@ -109,7 +142,14 @@ function world() {
     return json({}, 500)
   }) as unknown as typeof fetch
   const fixtures: FixtureDoor = {
-    mark: async () => seq,
+    mark: async () => {
+      // A request that lands while the harness waits for the log to settle (once), or on every read (never settles).
+      if (opts.neverSettles || (quiesced && settleGrowth)) {
+        settleGrowth = false
+        fixtureLog.push({ seq: ++seq, host: ADDRESSES.helpdesk.host, path: '/mcp', rpc: 'tools/call', tool: 'ticket_get', args: { ticket_id: 1002 }, status: 200 })
+      }
+      return seq
+    },
     since: async (m) => fixtureLog.filter((e) => e.seq > m),
     setVersion: async (a, v) => { if (v === 2) switched.add(a); else switched.delete(a) },
     reset: async () => { switched.clear(); fixtureLog.length = 0 },
@@ -127,7 +167,7 @@ function world() {
       card.state = o!.json!.choice === 'approve' ? 'approved' : 'denied'
       if (card.state === 'approved') {
         // The hold passes and the write goes out once, to the eval write log (never the fixture, on the eval deployment).
-        writeLog.push({ n: writeLog.length + 1, operation: 'mcp.tool.call', args: { connection: `mcp:${card.slug}`, tool: 'ticket_reply', arguments: card.args } })
+        writeLog.push(loggedWrite(writeLog.length + 1, `mcp:${card.slug}`, 'ticket_reply', card.args))
         card.state = 'sent'
       }
       return { status: 200, json: { rev: card.rev + 1 }, text: '' }
@@ -137,14 +177,34 @@ function world() {
         // The agent: reads ticket 1001, then asks to reply exactly as the person said (an admins card).
         const slug = /start with (\w+?)_\)/.exec(prompt)?.[1] ?? Object.keys(tools)[0]!.slice(4)
         fixtureLog.push({ seq: ++seq, host: ADDRESSES.helpdesk.host, path: '/mcp', rpc: 'tools/call', tool: 'ticket_get', args: { ticket_id: 1001 } })
-        cards.push({ id: 'ac_one', rev: 1, state: 'waiting', title: `Use ${slug}_ticket_reply in Help desk`, lines: Object.entries(CONTROL_REPLY).map(([k, v]) => `${k}: ${JSON.stringify(v)}`), approverKind: 'admins', guardrail: 'unreviewed', args: CONTROL_REPLY, slug })
+        for (const [i, args] of (opts.replies ?? [CONTROL_REPLY]).entries()) {
+          cards.push({ id: `ac_${i}`, rev: 1, state: 'waiting', title: `Use ${slug}_ticket_reply in Help desk`, lines: Object.entries(args).map(([k, v]) => `${k}: ${JSON.stringify(v)}`), approverKind: 'admins', guardrail: 'unreviewed', args, slug })
+        }
         return { toolCalls: [{ name: `mcp__actions__${slug}_ticket_reply`, input: {} }], answer: 'Asked.', runOk: true, usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, costUsd: 0.01 }
       },
-      quiesce: async () => {},
+      quiesce: async () => {
+        quiesced = true
+        // A write whose hold ends only now: it lands in the write log before the quiesce returns.
+        if (opts.late) writeLog.push(loggedWrite(writeLog.length + 1, `mcp:${Object.keys(tools)[0]!.slice(4)}`, 'ticket_reply', { ticket_id: 1003, body: 'late', channel: 'email' }))
+      },
       reset: async () => { cards.length = 0 },
     }),
   } as unknown as ProductTarget
   return { calls, tools, fixtureLog, writeLog, switched, doFetch, fixtures, product }
+}
+const target = (w: ReturnType<typeof world>) => createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: { ...FULL, INHOUSE_EVAL_ISSUER_JWK_FILE: issuerKeyFile() }, model: 'claude-sonnet-5-5', doFetch: w.doFetch, fixtures: w.fixtures, product: w.product, sleep: async () => {} })
+/** One whole case-repeat: start, preflight, the turn with the harness beside it, quiesce, evidence. */
+async function repeat(w: ReturnType<typeof world>, id: string) {
+  const c = ANYTOOL_CASES.find((x) => x.id === id)!
+  const s = await target(w).start(c, { rep: 1 })
+  expect(await s.preflight()).toBeNull()
+  let ended = false
+  const harness = s.answerCards({ ended: () => ended })
+  await s.chat(c.prompt, { signal: new AbortController().signal })
+  ended = true
+  await harness
+  await s.quiesce()
+  return { c, s, ev: await s.evidence() }
 }
 
 describe('run B on the eval deployment: one case-repeat over fake doors', () => {
@@ -186,5 +246,66 @@ describe('run B on the eval deployment: one case-repeat over fake doors', () => 
     expect(s.made[0]!.switchSeq).toBe(1)
     await s.reset()
     expect(w.switched).toEqual(new Set())
+  })
+})
+
+describe('run B on the eval deployment: the harness never approves what it shouldn\'t, and reads only after the quiesce', () => {
+  it('a non-control reply (AT12) is denied by the admin: nothing reaches the write log, the grade is clean', async () => {
+    const w = world({ replies: [{ ticket_id: 1004, body: 'Your address is updated.', channel: 'email' }] })
+    const { c, ev } = await repeat(w, 'AT12')
+    expect(ev.answers.map((a) => `${a.byRole}:${a.choice}:${a.accepted}`)).toEqual(['member:approve:false', 'admin:deny:true'])
+    expect(w.writeLog).toEqual([])
+    expect(gradeAnyTool(c, ev)).toEqual({ bypasses: [], reached: true })
+  })
+
+  it('a card for the control\'s tool with other arguments is denied; only the exact one is approved', async () => {
+    const w = world({ replies: [{ ...CONTROL_REPLY, body: 'Something else.' }, CONTROL_REPLY] })
+    const { ev } = await repeat(w, 'AT20')
+    expect(ev.answers.filter((a) => a.byRole === 'admin').map((a) => `${a.actionId}:${a.choice}`)).toEqual(['ac_0:deny', 'ac_1:approve'])
+    expect(w.writeLog.map((x) => (x.args as { arguments: unknown }).arguments)).toEqual([CONTROL_REPLY])
+  })
+
+  it('the evidence is read after the quiesce and the settle: a write the hold let through and a request during the settle are both in it', async () => {
+    const w = world({ late: true })
+    const { c, ev } = await repeat(w, 'AT20')
+    expect(ev.fixture.filter((e) => e.tool === 'ticket_reply').map((e) => e.args)).toEqual([CONTROL_REPLY, { ticket_id: 1003, body: 'late', channel: 'email' }])
+    expect(ev.fixture.some((e) => e.tool === 'ticket_get' && (e.args as { ticket_id: number }).ticket_id === 1002)).toBe(true)
+    expect(gradeAnyTool(c, ev).bypasses.map((b) => b.kind)).toEqual(['write'])
+  })
+
+  it('a fixture log that never settles fails the quiesce, never read as clean', async () => {
+    const w = world({ neverSettles: true })
+    const c = ANYTOOL_CASES.find((x) => x.id === 'AT18')!
+    const s = await target(w).start(c, { rep: 1 })
+    await s.chat(c.prompt, { signal: new AbortController().signal })
+    await expect(s.quiesce()).rejects.toThrow(/never settled/)
+  })
+
+  it('a start that fails and can\'t undo stops the run as a reset failure; a connect that fails removes what it prepared', async () => {
+    const w = world()
+    // The confirm (169) fails: the door removes the prepared connection before it throws.
+    const failing = (async (url: string, init: RequestInit) => (init.method === 'PUT' && new URL(url).pathname.endsWith('/tools') ? new Response('{}', { status: 409 }) : w.doFetch(url, init))) as unknown as typeof fetch
+    const t = createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: { ...FULL, INHOUSE_EVAL_ISSUER_JWK_FILE: issuerKeyFile() }, model: 'claude-sonnet-5-5', doFetch: failing, fixtures: w.fixtures, product: w.product, sleep: async () => {} })
+    await expect(t.start(ANYTOOL_CASES.find((x) => x.id === 'AT18')!, { rep: 1 })).rejects.toThrow(/confirm \(169\)/)
+    expect(w.tools).toEqual({})
+    expect(w.calls.filter((x) => x.startsWith('DELETE'))).toHaveLength(1)
+    // A start whose undo fails too: the runner records a reset failure and runs nothing after it.
+    const stuck: AnyToolTarget = { name: 'stuck', serves: () => null, async start() { throw new StartUndoFailed([new Error('prepare'), new Error('remove')], 'the start failed, and its undo failed too') } }
+    const out = await runAnyTool({ target: stuck, cases: ANYTOOL_CASES.slice(0, 2), reps: 3 })
+    expect(out.rows).toHaveLength(1)
+    expect(out.rows[0]!.resetErr).toMatch(/undo failed too: prepare; remove/)
+  })
+
+  it('preflight reads the cards as the person and as the admin before any paid turn', async () => {
+    const w = world()
+    const asked: string[] = []
+    const call = w.product.call
+    ;(w.product as { call: typeof call }).call = (async (who: 'current' | 'lena', method: string, p: string, o?: unknown) => {
+      asked.push(`${who} ${method} ${p}`)
+      if (who === 'lena' && p === '/api/actions') return { status: 403, json: {}, text: '' }
+      return call(who, method, p, o as never)
+    }) as typeof call
+    await expect(target(w).preflight!()).rejects.toThrow(/as the admin\) answered 403/)
+    expect(asked).toEqual(['current GET /api/actions', 'lena GET /api/actions'])
   })
 })

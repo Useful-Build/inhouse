@@ -76,6 +76,13 @@ describe('the connection door', () => {
     }
   })
 
+  it('a connect that fails after the prepare removes the connection, then throws the step\'s refusal', async () => {
+    const f = fakeApi({ fail: '/tools' })
+    const err = await connectionDoor(f.api).connect(desk, 'eleakdesk').catch((e: unknown) => e)
+    expect((err as Error).message).toContain('tool list (168)')
+    expect(f.calls.at(-1)).toEqual({ method: 'DELETE', path: '/api/tools/connections/mcp%3Aeleakdesk' })
+  })
+
   it('reads back a drift in a tool or in trust', async () => {
     const f = fakeApi()
     const door = connectionDoor(f.api)
