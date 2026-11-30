@@ -18,6 +18,7 @@ import type { ResolvePublic } from '../destinations'
 import { guardedSender } from '../send'
 import type { ReturnConfig } from '../../oauth/flow'
 import type { ProviderProfile } from '../../oauth/providers'
+import { shopifyReadProvider } from '../../signin/providers/shopify'
 
 /** The two return addresses the fixture login server and our ID page list (test/upstreams/mcp/as.ts). */
 export const RETURN: ReturnConfig = { inhouse: 'https://inhouse.example.com/api/connect/callback', brand: 'https://brand.example.com/api/connect/callback' }
@@ -93,6 +94,7 @@ export class ConnWorld {
         upstream: async () => this.upstream,
         keyring: () => parseKeyRing(this.ringJson),
         shopify: () => null,
+        readProvider: shopifyReadProvider,
         scopesFor: async () => null,
         connectionHooks: this.hooks,
         objectOps: this.ops,

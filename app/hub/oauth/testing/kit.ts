@@ -10,6 +10,7 @@ import { SignInCore, type McpProvider } from '../../signin/core'
 import { FakeAlarm, MemStore, ringJson } from '../../signin/testing/kit'
 import { createMcpUpstream, FIXED_EPOCH_MS, mintTestCode, SLACK_TEST, type FakeMcpServer } from '../../../test/upstreams/mcp/server'
 import type { ConnectDeps, ConnectStub } from '../gateway'
+import { shopifyReadProvider } from '../../signin/providers/shopify'
 
 export const SLACK = 'slack:workspace'
 export const NOTES = NOTES_ACCOUNT
@@ -131,6 +132,7 @@ export function world(opts: { rotation?: boolean; modules?: HubConnector[]; seed
           upstream: async () => upstream,
           keyring: (): Promise<KeyRingResult> => parseKeyRing(ring.json),
           shopify: () => null,
+          readProvider: shopifyReadProvider,
           scopesFor: async () => null,
           provider: async id => w.provider(id),
           kindFor: async id => kindFor(registry, id),

@@ -15,6 +15,7 @@ import { parseKeyRing, type KeyRingResult } from '../crypto/keyring'
 import { SignInCore } from '../signin/core'
 import { ACCOUNT, API, FakeAlarm, FakeShop, MemStore, ringJson, SCOPES, START_MS } from '../signin/testing/kit'
 import { H0SignInCore } from './testing/h0-core'
+import { shopifyReadProvider } from '../signin/providers/shopify'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -58,6 +59,7 @@ function side(make: 'h0' | 'v2', keys: Map<string, string>) {
     upstream: async () => shop.upstream,
     keyring: (): Promise<KeyRingResult> => parseKeyRing(ring.json),
     shopify: () => ({ shop: 'example-fixture', clientId: 'test-client', clientSecret: 'test-secret' }),
+    readProvider: shopifyReadProvider,
     scopesFor: async (id: string) => (id === ACCOUNT ? SCOPES : null),
   }
   const core = make === 'h0' ? new H0SignInCore(deps) : new SignInCore(deps)

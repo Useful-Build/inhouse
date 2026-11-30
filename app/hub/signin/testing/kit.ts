@@ -2,7 +2,7 @@
 // store, a fake clock and alarm, and a fake Shopify upstream that issues tokens and checks them on every read.
 import type { KeyRingResult } from '../../crypto/keyring'
 import { parseKeyRing } from '../../crypto/keyring'
-import type { ShopifyConfig, Upstream } from '../providers/shopify'
+import { shopifyReadProvider, type ShopifyConfig, type Upstream } from '../providers/shopify'
 import { SignInCore, type SignInRecord, type SyncStore } from '../core'
 
 export class MemStore implements SyncStore {
@@ -190,6 +190,7 @@ export function harness(opts: { store?: MemStore; ring?: { json: string | undefi
     upstream: async () => shop.upstream,
     keyring: (): Promise<KeyRingResult> => parseKeyRing(ring.json),
     shopify: () => config.value,
+    readProvider: shopifyReadProvider,
     scopesFor: async id => (id === ACCOUNT ? SCOPES : null),
   })
   return { core, store, alarm, shop, clock, ring, config }

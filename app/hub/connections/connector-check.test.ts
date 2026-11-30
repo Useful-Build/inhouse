@@ -18,6 +18,7 @@ import * as G from './gateway'
 import { objectOps } from './hooks'
 import { preparedRecord, type ConnectionRecord } from './record'
 import { ConnWorld, inhouse, server } from './testing/kit'
+import { shopifyReadProvider } from '../signin/providers/shopify'
 
 const ID = 'mcp:orders'
 const KEY = 'CANARY-connector-key-4d1a9e'
@@ -41,7 +42,7 @@ async function setup(verdict: Verdict = () => okCheck({ ok: true })) {
   const w = new ConnWorld((async () => new Response('no', { status: 500 })) as Upstream)
   w.ops = objectOps
   const core = new SignInCore({
-    store: w.store(ID), now: () => w.clock.ms, alarm: new FakeAlarm(), upstream: async () => w.upstream, keyring: () => parseKeyRing(w.ringJson), shopify: () => null, scopesFor: async () => null,
+    store: w.store(ID), now: () => w.clock.ms, alarm: new FakeAlarm(), upstream: async () => w.upstream, keyring: () => parseKeyRing(w.ringJson), shopify: () => null, scopesFor: async () => null, readProvider: shopifyReadProvider,
     connectionHooks: w.hooks, objectOps: w.ops, resolvePublic: (h, s) => w.resolvePublic(h, s), callTimeoutMs: w.timeoutMs, connectReturn: () => w.connectReturn, connectors: t,
   })
   w.cores.set(ID, core)

@@ -19,6 +19,7 @@ import * as G from './gateway'
 import { objectOps } from './hooks'
 import { preparedRecord, type ConnectionRecord } from './record'
 import { ConnWorld, inhouse, server } from './testing/kit'
+import { shopifyReadProvider } from '../signin/providers/shopify'
 
 const E = env as unknown as { LOADER: WorkerLoader }
 const ID = 'mcp:orders'
@@ -53,7 +54,7 @@ async function world() {
   })
   w.ops = objectOps
   const core = new SignInCore({
-    store: w.store(ID), now: () => w.clock.ms, alarm: new FakeAlarm(), upstream: async () => w.upstream, keyring: () => parseKeyRing(w.ringJson), shopify: () => null, scopesFor: async () => null,
+    store: w.store(ID), now: () => w.clock.ms, alarm: new FakeAlarm(), upstream: async () => w.upstream, keyring: () => parseKeyRing(w.ringJson), shopify: () => null, scopesFor: async () => null, readProvider: shopifyReadProvider,
     connectionHooks: w.hooks, objectOps: w.ops, resolvePublic: (h, s) => w.resolvePublic(h, s), callTimeoutMs: w.timeoutMs, connectReturn: () => w.connectReturn,
     connectors: { find: id => builtConnector(id, [CONNECTOR]), call: (host, req) => connectorCall({ ...host, loader: E.LOADER }, req) },
   })

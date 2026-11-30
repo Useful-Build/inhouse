@@ -7,7 +7,7 @@ import { ok } from '../../index/errors'
 import { parseKeyRing } from '../../crypto/keyring'
 import type { ShopifyReadClient, ToolContext, ToolDef } from '../../registry/registry'
 import { SignInCore } from '../../signin/core'
-import type { Upstream } from '../../signin/providers/shopify'
+import { shopifyReadProvider, type Upstream } from '../../signin/providers/shopify'
 import { FakeAlarm, MemStore, START_MS, ringJson } from '../../signin/testing/kit'
 import { createShopifyUpstream, TEST_CLIENT_ID, TEST_CLIENT_SECRET, type ShopifyUpstreamOptions } from '../../../test/upstreams/shopify/server'
 import { dataset as handDataset } from '../../../test/upstreams/shopify/recordings/hand/dataset'
@@ -45,6 +45,7 @@ export function signInClient(upstream: Upstream, nowMs: () => number = () => STA
     upstream: async () => upstream,
     keyring: () => parseKeyRing(ring),
     shopify: () => ({ shop: 'example-fixture', clientId: TEST_CLIENT_ID, clientSecret: TEST_CLIENT_SECRET }),
+    readProvider: shopifyReadProvider,
     scopesFor: async id => (id === shopifyConnector.accountId ? shopifyConnector.scopes : null),
   })
   const client: ShopifyReadClient = {

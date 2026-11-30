@@ -9,6 +9,7 @@ import { slackConnector } from '../../mcp/slack/route'
 import { createMcpUpstream, FIXED_EPOCH_MS, mintTestCode, type FakeMcpServer } from '../../../../test/upstreams/mcp/server'
 import { createSlackWebUpstream, SLACK_WEB_PATHS, type FakeSlackWeb } from '../../../../test/upstreams/slack/server'
 import type { DeliveryDeps, DeliveryStub } from '../gateway'
+import { shopifyReadProvider } from '../../../signin/providers/shopify'
 
 export const SLACK = 'slack:workspace'
 export const ORIGIN = 'https://app.example.com'
@@ -45,6 +46,7 @@ export function deliveryWorld(): DeliveryWorld {
     upstream: async () => upstream,
     keyring: (): Promise<KeyRingResult> => parseKeyRing(ring),
     shopify: () => null,
+    readProvider: shopifyReadProvider,
     scopesFor: async () => null,
     provider: async id => {
       if (id !== SLACK) return null

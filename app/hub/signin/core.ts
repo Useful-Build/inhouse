@@ -58,9 +58,8 @@ import { open, sameEnvelope, seal, type Envelope, type EnvelopeField } from '../
 import type { KeyRing, KeyRingResult } from '../crypto/keyring'
 import { checkGrantedScopes, describeScopeMismatch } from '../scope/scopes'
 import { checkReadDocument } from '../scope/graphql'
-import { checkShopifyFields, FIELD_NOT_ALLOWED } from '../scope/fields'
 import { checkVariables } from '../scope/variables'
-import { API_VERSION, requestGrant, sendRead, type ShopifyConfig, type Upstream } from './providers/shopify'
+import { FIELD_NOT_ALLOWED, type ClientCredentialsConfig, type ReadProvider, type Upstream } from './provider'
 // P5 (p5-w4)
 import { callWeb, LIST_LIMIT, parseChannel, POSTABLE_CHANNEL, refusalFor, type WebOutcome } from '../connectors/slack/web'
 import type { SlackChannel, SlackPostExpect, SlackPostRequest } from '../connectors/slack/contract'
@@ -164,7 +163,9 @@ export type SignInDeps = {
   alarm: AlarmControl
   upstream: () => Promise<Upstream>
   keyring: () => Promise<KeyRingResult>
-  shopify: () => ShopifyConfig | null
+  shopify: () => ClientCredentialsConfig | null
+  /** Stage 1 M7-H1 (N79): the read provider the client credentials paths grant and read through (signin/provider.ts). */
+  readProvider: ReadProvider
   /** The connector's scope lists for an account, from the registry. Null: no connector names this account. */
   scopesFor: (accountId: string) => Promise<ConnectorScopes | null>
   // ---- P5 (p5-w1), optional so H0's test kits compile unchanged ----
@@ -399,7 +400,7 @@ export class SignInCore {
     if (!ring.ok) return this.#grantFailed(accountId, g0, 'key_unavailable')
     const upstream = await this.#d.upstream()
 
-    const grant = await requestGrant(upstream, config, this.#d.now)
+    const grant = await this.#d.readProvider.requestGrant(upstream, config, this.#d.now)
     if (!grant.ok) return this.#grantFailed(accountId, g0, grant.code)
 
     const check = checkGrantedScopes(grant.scope, scopes)
@@ -525,7 +526,7 @@ export class SignInCore {
     if (typeof req !== 'object' || req === null) return err('invalid_args')
     const { accountId, document, variables, apiVersion } = req
     if (typeof accountId !== 'string') return err('invalid_args')
-    if (typeof apiVersion !== 'string' || !API_VERSION.test(apiVersion)) return err('invalid_args', 'apiVersion')
+    if (typeof apiVersion !== 'string' || !this.#d.readProvider.apiVersion.test(apiVersion)) return err('invalid_args', 'apiVersion')
     if (variables !== undefined && (typeof variables !== 'object' || variables === null || Array.isArray(variables))) {
       return err('invalid_args', 'variables')
     }
@@ -537,7 +538,7 @@ export class SignInCore {
     // Only the plain copy is used from here on: the input itself is never serialised.
     const vars = checkVariables(variables)
     if (!vars.ok) return err('invalid_args', 'variables')
-    if (!checkShopifyFields(document as string, vars.value).ok) return err('invalid_args', FIELD_NOT_ALLOWED)
+    if (!this.#d.readProvider.checkFields(document as string, vars.value).ok) return err('invalid_args', FIELD_NOT_ALLOWED)
 
     if (isConnectionAccount(accountId)) return err('not_configured')
     const r = this.#recordFor(accountId)
@@ -552,7 +553,7 @@ export class SignInCore {
     const first = await this.#acquire(accountId, ring.ring, true)
     if (!first.ok) return err(first.code, first.detail)
     const upstream = await this.#d.upstream()
-    const sent = await sendRead(upstream, config, first.token, apiVersion, document as string, vars.value)
+    const sent = await this.#d.readProvider.sendRead(upstream, config, first.token, apiVersion, document as string, vars.value)
     if (sent.kind === 'result') return sent.result
 
     // A 401: grant once if the token we used is still the current one, then re-send once. Only reads are re-sent.
@@ -564,7 +565,7 @@ export class SignInCore {
     }
     const second = await this.#acquire(accountId, ring.ring, false)
     if (!second.ok) return err(second.code, second.detail)
-    const resent = await sendRead(upstream, config, second.token, apiVersion, document as string, vars.value)
+    const resent = await this.#d.readProvider.sendRead(upstream, config, second.token, apiVersion, document as string, vars.value)
     if (resent.kind === 'result') return resent.result
     // A second 401: rejected. The token is deleted under the generation check.
     this.#grantFailed(accountId, second.generation, 'credentials_rejected')

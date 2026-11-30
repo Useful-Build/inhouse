@@ -1,0 +1,27 @@
+// Shopify's write handlers and write-side hooks (Stage 1 M7-H1, N79): what the hub's write and connect paths run for
+// Shopify, reached by the core only through hub/packs/writes.ts. Plain functions over env: the test-build guards stay
+// written out in full at each core call site. Never imports ./signin.ts (the cycle in N75).
+import type { PackWriteHandler, PackWriteSide, PackWriteSignInStub } from '../../../outbox-entry/pack-writes'
+import type { ShopifyWriteKey } from './ops/index'
+import { parseShopifyWriteConfig, SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_SIGNIN_ACCOUNT } from './provider'
+
+/** Every Shopify operation goes to the write SignIn (`deps.shopifyWrite`), which runs every `shopify.` operation (M3-S1). */
+const viaWriteSignIn = <K extends ShopifyWriteKey>(key: K): PackWriteHandler<K> => ({ key, run: (deps, input) => deps.shopifyWrite(input) })
+
+/** One entry per `shopify.` write key: a key with no entry fails the typecheck. */
+export const SHOPIFY_WRITE_HANDLERS: { readonly [K in ShopifyWriteKey]: PackWriteHandler<K> } = {
+  'shopify.order.tag_add': viaWriteSignIn('shopify.order.tag_add'),
+  'shopify.order.tag_remove': viaWriteSignIn('shopify.order.tag_remove'),
+  'shopify.draft_order.create': viaWriteSignIn('shopify.draft_order.create'),
+  'shopify.inventory.restock': viaWriteSignIn('shopify.inventory.restock'),
+  'shopify.inventory.reduce': viaWriteSignIn('shopify.inventory.reduce'),
+  'shopify.refund.create': viaWriteSignIn('shopify.refund.create'),
+}
+
+export const shopifyWriteSide: PackWriteSide = {
+  connectorId: 'shopify',
+  accountId: SHOPIFY_WRITE_ACCOUNT,
+  // Stage 1 M2-D: the store the write app writes to (its handle only); none when it isn't configured.
+  shopOf: env => parseShopifyWriteConfig(env as Parameters<typeof parseShopifyWriteConfig>[0])?.shop ?? null,
+  writeSignIn: (env): PackWriteSignInStub => env.SHOPIFY_WRITE_SIGNIN.get(env.SHOPIFY_WRITE_SIGNIN.idFromName(SHOPIFY_WRITE_SIGNIN_ACCOUNT)),
+}

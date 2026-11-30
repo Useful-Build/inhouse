@@ -22,7 +22,7 @@ import { guardedSender } from '../connections/send'
 import { isMcpConnector, type HubConnector } from '../registry/registry'
 import { decideTestShop } from '../index/test-shop'
 import { refuseTestFakes } from './test-gate'
-import { parseShopifyWriteConfig, SHOPIFY_WRITE_SIGNIN_ACCOUNT } from '../connectors/shopify/write/provider'
+import { WRITE_SIDES, writeSideOfAccount } from '../packs/writes'
 import * as G from './gateway'
 import { settledAnswer } from '../../shared/rpc-answer'
 
@@ -69,16 +69,16 @@ async function deps(env: Env): Promise<G.ConnectDeps> {
       return listed.ok && listed.value.some(e => e.accountId === accountId)
     },
     // Stage 1 M2-D: the store the write app writes to (its handle only), when the write app is configured; else none, so
-    // the product refuses a Shopify write (fail closed).
-    shopOf: c => (c.id === 'shopify' ? parseShopifyWriteConfig(env as Parameters<typeof parseShopifyWriteConfig>[0])?.shop ?? null : null),
+    // the product refuses a Shopify write (fail closed). Stage 1 M7-H1 (N79): the connector's write side, if it has one.
+    shopOf: c => WRITE_SIDES.get(c.id)?.shopOf(env) ?? null,
     // Stage 1 M3-S2 (N21): the write store's currency, read by the write SignIn in the test build only (writes are off
     // elsewhere, so the deployable build neither asks nor reads; the guard is written out in full).
     ...(__INHOUSE_HUB_TEST__ && (env as Env & { INHOUSE_TEST_BUILD?: string }).INHOUSE_TEST_BUILD === '1'
       ? {
         currencyOf: async (c: HubConnector) => {
-          if (c.id !== 'shopify') return null
-          const ns = env.SHOPIFY_WRITE_SIGNIN
-          return (await settledAnswer(ns.get(ns.idFromName(SHOPIFY_WRITE_SIGNIN_ACCOUNT)).shopCurrency())) as string | null
+          const side = WRITE_SIDES.get(c.id)
+          if (!side) return null
+          return (await settledAnswer(side.writeSignIn(env).shopCurrency())) as string | null
         },
       }
       : {}),
@@ -161,8 +161,8 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
       const parsed = CardFactsRequestSchema.safeParse(req)
       if (!parsed.success) return err('invalid_args', 'req')
       if (__INHOUSE_HUB_TEST__ && (this.env as Env & { INHOUSE_TEST_BUILD?: string }).INHOUSE_TEST_BUILD === '1') {
-        const ns = this.env.SHOPIFY_WRITE_SIGNIN
-        return (await settledAnswer(ns.get(ns.idFromName(SHOPIFY_WRITE_SIGNIN_ACCOUNT)).cardFacts(parsed.data))) as HubResult<CardFacts>
+        // Stage 1 M7-H1 (N79): the write SignIn of the pack whose account the request names (hub/packs/writes.ts).
+        return (await settledAnswer(writeSideOfAccount(parsed.data.accountId).writeSignIn(this.env).cardFacts(parsed.data))) as HubResult<CardFacts>
       }
       return err('not_configured', 'shopify_write')
     })
