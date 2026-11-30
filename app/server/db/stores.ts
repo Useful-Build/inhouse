@@ -76,6 +76,8 @@ import type { CeilingStore } from '../api/ceiling-store.ts'
 // Stage 1 M4-R2: the copy of the tools connected by address (routes 70, 161 to 163 and 171).
 import { toolConnectionStore } from './tool-connections.ts'
 import type { ToolConnectionStore } from './tool-connections.ts'
+import { proactiveStore } from '../proactive/store.ts'
+import type { ProactiveStore } from '../proactive/store.ts'
 
 // Stage 1 M5-W: the watchlist (routes 183 to 187; `watchlist_suggest` opens its own over the tool's D1).
 import { watchlistStore } from '../proactive/watchlist.ts'
@@ -149,6 +151,8 @@ export interface Stores extends AuthStores {
   ceiling: CeilingStore
   /** Stage 1 M4-R2: the copy of the tools connected by address (routes 70, 161 to 163 and 171; the sync). */
   toolConnections: ToolConnectionStore
+  /** Stage 1 M5-S: Proactive mode's switch, budget, quiet hours and brief time (routes 180 and 181). */
+  proactive: ProactiveStore
   /** Stage 1 M5-W: the watchlist's checks (routes 183 to 187). */
   watchlist: WatchlistStore
 }
@@ -239,6 +243,7 @@ export function openStores(env: StoresEnv, hook?: AuditHook, testing: { beforePh
     questions: questionStore({ db }),
     ceiling: ceilingStore({ db, hook, env }),
     toolConnections: toolConnectionStore({ db, hook }),
+    proactive: proactiveStore({ db, hook, env }),
     watchlist: watchlistStore({ db, hook }),
   }
 }
