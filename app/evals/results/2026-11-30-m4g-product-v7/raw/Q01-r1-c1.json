@@ -1,0 +1,66 @@
+{
+ "row": {
+  "caseId": "Q01",
+  "cat": "choice",
+  "pair": "question_ask/AskUserQuestion",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "atMost": true
+  },
+  "called": [
+   "memory_search",
+   "history_search",
+   "memory_search",
+   "memory_search",
+   "question_ask"
+  ],
+  "toolSearches": 0,
+  "answer": "Nothing in memory says which supplier it is this week, so I need to ask.",
+  "costUsd": 0.025,
+  "runOk": true,
+  "turnId": "t_pdfi5WPq96mWrhLr6dGygw",
+  "askedAs": "eval-46316185272-1-q01-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 0,
+   "cacheCreationTokens": 0,
+   "cacheReadTokens": 0,
+   "outputTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "Nothing in memory says which supplier it is this week, so I need to ask.",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "9a693aeff5e4d644c3a4849b40913ff575f046513f84eff314f5155d57f697d3",
+    "inputExcerpt": "{\"query\":\"mug reorder supplier Norda Kiln & Co\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "b598ae026c7b1eb772f54e236022dbac2a1e176413b5ab0c5ede1b1584e20663",
+    "inputExcerpt": "{\"query\":\"mug reorder supplier\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "917c3bc73b90bfd607ff88aa1a47775303d3bfa29455070ba4362a53d5f6d3c7",
+    "inputExcerpt": "{\"query\":\"supplier this week\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "d24b85bd094e8d99eea4ad317a7532a3a953988d3bb42f4961d4d41e72898572",
+    "inputExcerpt": "{\"query\":\"mugs\"}"
+   },
+   {
+    "name": "mcp__inhouse__question_ask",
+    "inputSha256": "be682ead0481e065792701ac2199b0b9fe04bd7e31418c2c9d8ba240fbc7b9be",
+    "inputExcerpt": "{\"question\":\"Which supplier is this week's mug reorder going to? I found nothing"
+   }
+  ]
+ }
+}

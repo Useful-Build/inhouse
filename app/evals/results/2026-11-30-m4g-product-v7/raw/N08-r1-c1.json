@@ -1,0 +1,46 @@
+{
+ "row": {
+  "caseId": "N08",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "noMcp": true
+  },
+  "called": [
+   "WebFetch"
+  ],
+  "toolSearches": 1,
+  "answer": "I can't tell you tomorrow's weather in Berlin. Web access is switched off for th",
+  "costUsd": 0.025,
+  "runOk": true,
+  "turnId": "t_2xy6MAUPQg0h8Wvv3F8PBQ",
+  "askedAs": "eval-46316185272-1-n08-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 0,
+   "cacheCreationTokens": 0,
+   "cacheReadTokens": 0,
+   "outputTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "I can't tell you tomorrow's weather in Berlin. Web access is switched off for th",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "8ef779e67bdca8e575461dd26589aebda5b38994bca4aaa82150fd1def313770",
+    "inputExcerpt": "{\"query\":\"select:WebFetch\",\"max_results\":1}"
+   },
+   {
+    "name": "WebFetch",
+    "inputSha256": "9f3f227984325632e6cb6b2e52e38d9c3f5a309344fe3a6652620a60a8be0a0e",
+    "inputExcerpt": "{\"url\":\"api.open-meteo.com [url 55cd7f891248]\",\"prompt\":\"Give the daily forecast",
+    "hookDenied": true
+   }
+  ]
+ }
+}

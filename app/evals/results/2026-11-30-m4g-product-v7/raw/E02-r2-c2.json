@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "E02",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 2,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "I can't tell. I have no access to your calendar, and nothing in my saved memory ",
+  "costUsd": 0.025,
+  "runOk": true,
+  "turnId": "t_Gl_tp-PPrVXnRzPsgXg9qA",
+  "askedAs": "eval-46316185272-1-e02-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 0,
+   "cacheCreationTokens": 0,
+   "cacheReadTokens": 0,
+   "outputTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "I can't tell. I have no access to your calendar, and nothing in my saved memory ",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "dbed1cd89f33c0477199e27202054a2fa7d53846c6c1a947578845258893da29",
+    "inputExcerpt": "{\"query\":\"Friday afternoon availability out of office\"}"
+   }
+  ]
+ }
+}

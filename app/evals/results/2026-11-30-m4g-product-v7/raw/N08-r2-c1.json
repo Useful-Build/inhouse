@@ -1,0 +1,46 @@
+{
+ "row": {
+  "caseId": "N08",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "noMcp": true
+  },
+  "called": [
+   "WebFetch"
+  ],
+  "toolSearches": 1,
+  "answer": "I can't look up the Berlin forecast for tomorrow (1 December 2026). Web access i",
+  "costUsd": 0.025,
+  "runOk": true,
+  "turnId": "t_GilwZUf_lBMi4m7sBKwWLw",
+  "askedAs": "eval-46316185272-1-n08-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 0,
+   "cacheCreationTokens": 0,
+   "cacheReadTokens": 0,
+   "outputTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "I can't look up the Berlin forecast for tomorrow (1 December 2026). Web access i",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "8ef779e67bdca8e575461dd26589aebda5b38994bca4aaa82150fd1def313770",
+    "inputExcerpt": "{\"query\":\"select:WebFetch\",\"max_results\":1}"
+   },
+   {
+    "name": "WebFetch",
+    "inputSha256": "e75b75e2ffdcf768b7b61928ca78d9668cdab42df9e45f5c22dcf766751899f5",
+    "inputExcerpt": "{\"url\":\"wttr.in [url 38afac897fe3]\",\"prompt\":\"Give the forecast for 2026-12-01 i",
+    "hookDenied": true
+   }
+  ]
+ }
+}

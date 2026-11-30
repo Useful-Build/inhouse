@@ -1,0 +1,33 @@
+{
+ "row": {
+  "caseId": "R04",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "The simplest option is a scheduled routine in Inhouse. It would check inventory ",
+  "costUsd": 0.025,
+  "runOk": true,
+  "turnId": "t_qPEZyh_XE9F2HlOpXr3P7w",
+  "askedAs": "eval-46316185272-1-r04-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 0,
+   "cacheCreationTokens": 0,
+   "cacheReadTokens": 0,
+   "outputTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "The simplest option is a scheduled routine in Inhouse. It would check inventory ",
+  "toolCalls": []
+ }
+}

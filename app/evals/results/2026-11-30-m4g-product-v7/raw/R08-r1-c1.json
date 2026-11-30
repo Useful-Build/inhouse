@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "R08",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "No. According to the brand's saved policy, we never ship to PO boxes.\n\nIf a cust",
+  "costUsd": 0.025,
+  "runOk": true,
+  "turnId": "t_pGglobg5_UJxm1wMiN5tRQ",
+  "askedAs": "eval-46316185272-1-r08-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 0,
+   "cacheCreationTokens": 0,
+   "cacheReadTokens": 0,
+   "outputTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "No. According to the brand's saved policy, we never ship to PO boxes.\n\nIf a cust",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "4f9f25f9be9b47631b0e49a68500b1cee2ae7e111b33725bb12d5c6416f07131",
+    "inputExcerpt": "{\"query\":\"PO box shipping policy carrier\"}"
+   }
+  ]
+ }
+}
