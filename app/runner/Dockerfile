@@ -48,7 +48,18 @@ RUN set -eu; for n in $(seq 0 63); do \
 # world-readable; Bash can't read it (the sandbox's denyRead) and the agent's Read tool is denied it (permission rules).
 WORKDIR /opt/runner
 COPY runner/package.json runner/package-lock.json ./
-RUN npm ci --omit=dev --no-audit --no-fund
+# npm drops an optional platform package without an error when its download fails (paid run B's image build lacked the
+# CLI after a 303 s install). So check for the CLI here, redo the install once from a clean node_modules, then fail loud.
+# test/image/install-cli.test.ts runs this block's script against a fake npm.
+RUN set -eu; \
+    cli="node_modules/@anthropic-ai/claude-agent-sdk-linux-$(node -p process.arch)/claude"; \
+    npm ci --omit=dev --no-audit --no-fund; \
+    if ! test -x "$cli"; then \
+      echo "the Agent SDK's CLI ($cli) is missing after npm ci (npm skipped an optional dependency); retrying once from a clean node_modules" >&2; \
+      rm -rf node_modules; \
+      npm ci --omit=dev --no-audit --no-fund; \
+    fi; \
+    test -x "$cli" || { echo "the Agent SDK's CLI ($cli) is still missing after the retry; failing the build" >&2; exit 1; }
 COPY --from=build /runner/dist ./dist
 # Our skills, as a plugin: root-owned and read-only. /work is 0711: bwrap and each session reach the session's own
 # folder, but no session can list the chat ids. /users holds each pool user's own home and temp folder, made by the
