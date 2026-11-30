@@ -187,6 +187,8 @@ describe('40 tags (failure 1)', () => {
     expect(all).toHaveLength(1)
     expect(all[0]).toMatchObject({ kind: 'batch', state: 'waiting', verdict: 'exact', guardrail: 'bulk', items_n: 40, tool_use_id: `${s.toolUseId}#1` })
     expect(await items(all[0]!.id as string)).toHaveLength(40)
+    // The card's store facts were asked for through the stub (a failed hop is swallowed: the card is made without them).
+    expect(s.rpc.cardFactsAsked).toHaveLength(1)
   })
 })
 
@@ -374,7 +376,8 @@ describe('resolved as the model\'s own call would be (failure 6)', () => {
     expect(body.id).toBe(7)
     expect(body.result.isError).toBeUndefined()
     const out = JSON.parse(body.result.content[1]!.text) as { note: string; proposals: ProposalOutcome[] }
-    const all = await rows()
+    // Both cards share one clock, so in proposal order (their keys), not by their random ids.
+    const all = (await rows()).sort((a, b) => String(a.tool_use_id).localeCompare(String(b.tool_use_id)))
     expect(all).toEqual([1, 2].map(n => expect.objectContaining({ operation: 'mcp.tool.call', approver_kind: 'admins', state: 'waiting', tool_use_id: `${s.toolUseId}#${n}` })))
     expect(all.map(r => (JSON.parse(r.args_json as string) as { arguments: { ticket_id: number } }).arguments.ticket_id)).toEqual([1001, 1002])
     expect(out).toEqual({
