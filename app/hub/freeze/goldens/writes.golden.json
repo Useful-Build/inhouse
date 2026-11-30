@@ -192,7 +192,7 @@
     "shopify.order.tag_add": {
       "ok": true,
       "value": {
-        "ref": "shopify account=shopify:store idempotencyKey=ac_freeze:1"
+        "ref": "shopify operation=shopify.order.tag_add account=shopify:store idempotencyKey=ac_freeze:1"
       }
     },
     "slack.channel.post": {
@@ -204,31 +204,31 @@
     "shopify.order.tag_remove": {
       "ok": true,
       "value": {
-        "ref": "shopify account=shopify:store idempotencyKey=ac_freeze:1"
+        "ref": "shopify operation=shopify.order.tag_remove account=shopify:store idempotencyKey=ac_freeze:1"
       }
     },
     "shopify.draft_order.create": {
       "ok": true,
       "value": {
-        "ref": "shopify account=shopify:store idempotencyKey=ac_freeze:1"
+        "ref": "shopify operation=shopify.draft_order.create account=shopify:store idempotencyKey=ac_freeze:1"
       }
     },
     "shopify.inventory.restock": {
       "ok": true,
       "value": {
-        "ref": "shopify account=shopify:store idempotencyKey=ac_freeze:1"
+        "ref": "shopify operation=shopify.inventory.restock account=shopify:store idempotencyKey=ac_freeze:1"
       }
     },
     "shopify.inventory.reduce": {
       "ok": true,
       "value": {
-        "ref": "shopify account=shopify:store idempotencyKey=ac_freeze:1"
+        "ref": "shopify operation=shopify.inventory.reduce account=shopify:store idempotencyKey=ac_freeze:1"
       }
     },
     "shopify.refund.create": {
       "ok": true,
       "value": {
-        "ref": "shopify account=shopify:store idempotencyKey=ac_freeze:1"
+        "ref": "shopify operation=shopify.refund.create account=shopify:store idempotencyKey=ac_freeze:1"
       }
     },
     "mcp.tool.call": {

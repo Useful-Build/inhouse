@@ -78,14 +78,20 @@ async function renderDescribe(): Promise<string> {
 
 /**
  * The handlers runWriteAction is handed: the one literal M7-H1 may reshape (N79), and nothing else in this folder. Each
- * answers with its own target (shopify, slack, mcp) and what it was handed (the account, the idempotency key), so a key
- * sent to another target's handler, or a key that loses its idempotency key on the way, turns the golden red. After H1
+ * answers with its own target (shopify, slack, mcp) and what it was handed (the account, the idempotency key; Shopify's
+ * also the operation), so a key sent to another target's or another Shopify key's handler, or a key that loses its
+ * idempotency key on the way, turns the golden red. After H1
  * the Shopify pack's write handlers answer as `shopify`, built from the real registry; `writes.golden.json` must not change.
  */
 function writeDeps(): WriteGatewayDeps {
   const answers = (target: string) => async (input: { accountId: string; idempotencyKey?: string }): Promise<WriteResult> =>
     ({ ok: true, value: { ref: `${target} account=${input.accountId} idempotencyKey=${input.idempotencyKey ?? 'none'}` } })
-  return { shopifyWrite: answers('shopify'), slackChannelPost: answers('slack'), mcpToolCall: answers('mcp'), mcpWritesOn: true, now: () => 0 }
+  return {
+    // The Shopify handler also says which operation it was asked to run. After H1 each pack handler, built from the real
+    // registry, answers its own registry key here.
+    shopifyWrite: input => answers(`shopify operation=${input.operation}`)(input),
+    slackChannelPost: answers('slack'), mcpToolCall: answers('mcp'), mcpWritesOn: true, now: () => 0,
+  }
 }
 
 /** Each key's answer from runWriteAction: which handler it reaches and with what, and the answer for any other key. */
