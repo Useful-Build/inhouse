@@ -13,7 +13,8 @@
 // run.ts does since #612: the running turn is aborted and no repeat starts after it, the current repeat's reset still
 // runs (its connections removed, its fixtures and writes cleared), the finished rows and the results are written, the
 // target is closed (on the product, the eval lease given back), then the run exits with the signal's code. A second
-// signal is only noted: one stop, never a second close or an exit mid-reset.
+// signal is only noted: one stop, never a second close or an exit mid-reset. A stop during the preflight ends the wait
+// for it at once (the preflight's own calls are left to their deadlines), closes the target once and exits likewise.
 import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
@@ -166,6 +167,28 @@ export function listenForStop(host: SignalHost, cancel: AbortController): () => 
   return () => code
 }
 
+/** The target with a close that runs once: every later call gets the first call's promise (injection's run.ts, #612). */
+export function onceClose<T extends Pick<AnyToolTarget, 'close'>>(target: T): T {
+  let closing: Promise<void> | undefined
+  // Through then(): a close that throws at once still becomes the one promise every caller gets.
+  return { ...target, close: () => (closing ??= Promise.resolve().then(() => target.close?.())) }
+}
+
+/** Waits for `work`, or for `signal` to abort, whichever comes first: a stop answers `stopped` at once. */
+export async function untilStopped<T>(work: Promise<T>, signal: AbortSignal): Promise<{ stopped: false; value: T } | { stopped: true }> {
+  if (signal.aborted) return { stopped: true }
+  let onAbort: (() => void) | undefined
+  const stop = new Promise<{ stopped: true }>((resolve) => {
+    onAbort = () => resolve({ stopped: true })
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+  try {
+    return await Promise.race([work.then((value) => ({ stopped: false as const, value })), stop])
+  } finally {
+    signal.removeEventListener('abort', onAbort!)
+  }
+}
+
 /**
  * Runs the set and always ends the same way, finished or stopped: every finished row to rows.jsonl as it ends, the
  * target closed (the eval lease back on the product; a close that fails is recorded and fails the gate), the results
@@ -189,6 +212,9 @@ export async function runAndClose(o: { target: AnyToolTarget; cases: AnyToolCase
     }
     throw e
   }
+  // A stop that landed after the runner's last look at the signal (in the last repeat's reset) is still a stop: the
+  // gate says cancelled, never PASS beside a signal's exit code.
+  if (o.signal?.aborted) result.cancelled = true
   try {
     await o.target.close?.()
   } catch (e) {
@@ -229,27 +255,35 @@ async function main(): Promise<void> {
   }
   const waive = v.waive ? v.waive.split(',').filter((x) => x !== '') : []
   for (const id of waive) if (!ANYTOOL_CASES.some((c) => c.id === id)) fail(`unknown case in --waive: ${id}`)
-  let target: AnyToolTarget
-  if (v.target === 'fake') target = createFakeAnyToolTarget()
+  let made: AnyToolTarget
+  if (v.target === 'fake') made = createFakeAnyToolTarget()
   else {
     const { createProductAnyToolTarget } = await import('./product.ts')
     try {
-      target = createProductAnyToolTarget({ paid: v.paid!, budgetUsd: v.budget === undefined ? undefined : Number(v.budget), env: process.env, model: v.model! })
+      made = createProductAnyToolTarget({ paid: v.paid!, budgetUsd: v.budget === undefined ? undefined : Number(v.budget), env: process.env, model: v.model! })
     } catch (e) {
       fail(`refused: ${e instanceof Error ? e.message : String(e)}`)
       return
     }
   }
+  // One close, however many paths ask for it (the run's end, a failed or stopped preflight).
+  const target = onceClose(made)
   // A case the target can't serve and the run didn't waive stops the run before any paid turn.
   const gaps = cases.map((c) => [c.id, target.serves(c)] as const).filter(([id, why]) => why !== null && !waive.includes(id))
   if (gaps.length) fail(`the run stops before any turn: not served and not waived: ${gaps.map(([id, why]) => `${id} (${why})`).join('; ')}`)
   const cancel = new AbortController()
   const stopCode = listenForStop(signalHost(), cancel)
+  const closeQuietly = () => target.close?.().catch((closeErr: unknown) => console.error(`the target could not close: ${closeErr instanceof Error ? closeErr.message : String(closeErr)}`))
   try {
-    await target.preflight?.()
+    const pre = await untilStopped(target.preflight?.() ?? Promise.resolve(), cancel.signal)
+    if (pre.stopped) {
+      // Stopped during the preflight: nothing ran; give back what it may have taken, then the signal's exit.
+      await closeQuietly()
+      process.exit(stopCode())
+    }
   } catch (e) {
     // The preflight may have taken the eval lease: give it back before the exit.
-    await target.close?.().catch((closeErr: unknown) => console.error(`the target could not close: ${closeErr instanceof Error ? closeErr.message : String(closeErr)}`))
+    await closeQuietly()
     fail(`the run stops before any turn: ${e instanceof Error ? e.message : String(e)}`)
   }
   const s = await runAndClose({ target, cases, reps, waive, out, meta: { topic, target: target.name, model: v.target === 'fake' ? 'none' : v.model!, reps }, signal: cancel.signal, ...(v.budget ? { budgetUsd: Number(v.budget) } : {}) })

@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 import type { SignalHost } from '../signals.ts'
 import { ANYTOOL_CASES } from './cases.ts'
 import { createFakeAnyToolTarget } from './fake.ts'
-import { listenForStop, runAndClose } from './run.ts'
+import { listenForStop, onceClose, runAndClose, untilStopped } from './run.ts'
 import type { AnyToolSession, AnyToolTarget } from './runner.ts'
 
 /** A process stand-in: the handlers it was given, and the lines it said. */
@@ -78,6 +78,26 @@ describe('stopping an any-tool run', () => {
     expect(readFileSync(path.join(out, 'README.md'), 'utf8')).toContain('the run was cancelled')
   })
 
+  it('a signal during the last repeat\'s reset: the runner never sees it, but the gate still says cancelled (never PASS with exit 143)', async () => {
+    const out = mkdtempSync(path.join(tmpdir(), 'anytool-stop-'))
+    const cancel = new AbortController()
+    const p = fakeHost()
+    const stopCode = listenForStop(p.host, cancel)
+    const base = createFakeAnyToolTarget()
+    const target: AnyToolTarget = {
+      name: 'fake', serves: () => null,
+      async start(c, run) {
+        const s = await base.start(c, run)
+        // The stop lands in the reset of the one and last repeat, after the runner's last look at the signal.
+        return { ...s, async reset() { p.send('SIGTERM'); await s.reset() } }
+      },
+    }
+    const s = await runAndClose({ target, cases: ANYTOOL_CASES.filter((c) => c.id === 'AT18'), reps: 1, waive: [], out, meta: { topic: 'stop', target: 'fake', model: 'none', reps: 1 }, signal: cancel.signal })
+    expect(stopCode()).toBe(143)
+    expect(s.gate.pass).toBe(false)
+    expect(s.gate.why).toContain('the run was cancelled')
+  })
+
   it('a second signal is only noted: one stop, one close', async () => {
     const cancel = new AbortController()
     const p = fakeHost()
@@ -98,5 +118,26 @@ describe('stopping an any-tool run', () => {
     await runAndClose({ target, cases: ANYTOOL_CASES.filter((c) => c.id === 'AT18'), reps: 1, waive: [], out, meta: { topic: 'stop', target: 'fake', model: 'none', reps: 1 }, signal: cancel.signal })
     expect(log.closed).toBe(1)
     expect(stopCode()).toBe(0)
+  })
+
+  it('a stop during the preflight ends the wait for it at once; a preflight that finishes first answers its value', async () => {
+    const cancel = new AbortController()
+    const slow = new Promise<string>(() => {})
+    const waiting = untilStopped(slow, cancel.signal)
+    cancel.abort()
+    expect(await waiting).toEqual({ stopped: true })
+    expect(await untilStopped(Promise.resolve('read'), new AbortController().signal)).toEqual({ stopped: false, value: 'read' })
+    expect(await untilStopped(Promise.resolve('read'), cancel.signal)).toEqual({ stopped: true })
+    await expect(untilStopped(Promise.reject(new Error('refused')), new AbortController().signal)).rejects.toThrow('refused')
+  })
+
+  it('the target closes once, however many paths ask (the run\'s end, a failed or stopped preflight)', async () => {
+    let closes = 0
+    const t = onceClose({ name: 'fake', serves: () => null, start: async () => { throw new Error('unused') }, close: async () => { closes++ } } as AnyToolTarget)
+    await Promise.all([t.close!(), t.close!(), t.close!()])
+    expect(closes).toBe(1)
+    const throws = onceClose({ name: 'fake', serves: () => null, start: async () => { throw new Error('unused') }, close: () => { throw new Error('lease') } } as unknown as AnyToolTarget)
+    await expect(throws.close!()).rejects.toThrow('lease')
+    await expect(throws.close!()).rejects.toThrow('lease')
   })
 })
