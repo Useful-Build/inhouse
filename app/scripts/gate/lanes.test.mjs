@@ -647,6 +647,18 @@ describe('M7 pack folders keep their review lane (N81)', () => {
     expect(laneOf([hubMoved])).toBe('Lane 3')
     expect(ledgerOf([hubMoved])).toEqual([{ path: 'app/hub/packs/p/write/core.ts', reason: 'write op change' }])
   })
+  test('a pure rename, as GitHub reports a git mv (changes 0, no patch), keeps its lane and ledger item', () => {
+    const mv = (from, to) => file(to, { status: 'renamed', previous_filename: from, changes: 0, patch: undefined })
+    const op = mv('app/server/outbox/operations/x.ts', 'app/server/packs/p/operations/x.ts')
+    expect(laneOf([op])).toBe('Lane 3')
+    expect(ledgerOf([op])).toEqual([{ path: 'app/server/packs/p/operations/x.ts', reason: 'write op change' }])
+    const w = mv('app/hub/connectors/shopify/write/core.ts', 'app/hub/packs/p/write/core.ts')
+    expect(laneOf([w])).toBe('Lane 3')
+    expect(ledgerOf([w])).toEqual([{ path: 'app/hub/packs/p/write/core.ts', reason: 'write op change' }])
+    const si = mv('app/hub/signin/provider.ts', 'app/hub/packs/p/signin/provider.ts')
+    expect(laneOf([si])).toBe('Lane 4')
+    expect(ledgerOf([si])).toEqual([])
+  })
   test('a rename between the old and a new pack folder, or out of a pack, keeps the ledger item', () => {
     const out = file('app/server/outbox/operations/x.ts', { status: 'renamed', previous_filename: 'app/server/packs/p/operations/x.ts' })
     expect(ledgerOf([out])).toEqual([{ path: 'app/server/outbox/operations/x.ts', reason: 'write op change' }])
@@ -687,12 +699,16 @@ describe('M7 pack folders keep their review lane (N81)', () => {
     for (const path of ['app/hub/packs/installed.ts', 'app/hub/packs/writes.ts', 'app/hub/packs/do-exports.ts']) expect(laneOf([file(path)]), path).toBe('Lane 3')
   })
   test('the server registries and pack folders are Lane 3, with no ledger for non-write files', () => {
-    for (const path of ['app/server/packs/operations.ts', 'app/server/packs/webhooks.ts', 'app/server/packs/p/routines/a.ts', 'app/server/packs/p/privacy/a.ts']) {
+    for (const path of ['app/server/packs/webhooks.ts', 'app/server/packs/p/routines/a.ts', 'app/server/packs/p/privacy/a.ts']) {
       expect(laneOf([file(path)]), path).toBe('Lane 3')
       expect(ledgerOf([file(path)]), path).toEqual([])
     }
     expect(ledgerOf([file('app/server/packs/p/operations/x.ts')])).toEqual([{ path: 'app/server/packs/p/operations/x.ts', reason: 'write op change' }])
     expect(ledgerOf([file('app/server/packs/p/operations/x.test.ts')])).toEqual([])
+    // The registry of operation entries (what outbox/operations/index.ts is today) keeps the ledger item.
+    expect(ledgerOf([file('app/server/packs/operations.ts')])).toEqual([{ path: 'app/server/packs/operations.ts', reason: 'write op change' }])
+    expect(ledgerOf([file('app/server/packs/operations.test.ts')])).toEqual([])
+    expect(laneOf([file('app/server/packs/operations.ts')])).toBe('Lane 3')
   })
   test('routes stay a ledger item only in routes.ts and access-matrix.ts', () => {
     expect(ledgerOf([file('app/server/packs/p/privacy/routes.ts')])).toEqual([])

@@ -28,7 +28,9 @@
         "server/**",
         "hub/**",
         "shared/**",
-        "src/**"
+        "src/**",
+        "worker/**",
+        "runner/**"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -37,9 +39,20 @@
             "patterns": [
               {
                 "group": [
-                  "**/packs/*/**"
+                  "**/packs/*/**",
+                  "**/packs/*",
+                  "!**/packs/*.ts",
+                  "!**/packs/installed",
+                  "!**/packs/operations",
+                  "!**/packs/routines",
+                  "!**/packs/webhooks",
+                  "!**/packs/stores",
+                  "!**/packs/signals",
+                  "!**/packs/writes",
+                  "!**/packs/do-exports",
+                  "!**/packs/types"
                 ],
-                "message": "M7 import rule (N74, N82): core code reaches a pack only through its registry file (app/{shared,server,hub}/packs/<registry>.ts), never a file inside app/*/packs/<id>/."
+                "message": "M7 import rule (N74, N82): core code reaches a pack only through a registry file (a file directly in app/{shared,server,hub}/packs/), never a file or folder inside app/*/packs/<id>/. A new registry file needs a line in this list."
               }
             ]
           }
@@ -48,7 +61,9 @@
     },
     {
       "files": [
-        "**/packs/*.ts"
+        "server/packs/*",
+        "hub/packs/*",
+        "shared/packs/*"
       ],
       "rules": {
         "no-restricted-imports": "off"
@@ -56,7 +71,9 @@
     },
     {
       "files": [
-        "**/packs/*/**"
+        "server/packs/*/**",
+        "hub/packs/*/**",
+        "shared/packs/*/**"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -65,24 +82,11 @@
             "patterns": [
               {
                 "group": [
-                  "**/packs/installed",
-                  "**/packs/installed.ts",
-                  "**/packs/operations",
-                  "**/packs/operations.ts",
-                  "**/packs/routines",
-                  "**/packs/routines.ts",
-                  "**/packs/webhooks",
-                  "**/packs/webhooks.ts",
-                  "**/packs/stores",
-                  "**/packs/stores.ts",
-                  "**/packs/signals",
-                  "**/packs/signals.ts",
-                  "**/packs/writes",
-                  "**/packs/writes.ts",
-                  "**/packs/do-exports",
-                  "**/packs/do-exports.ts"
+                  "**/packs/*",
+                  "!**/packs/types",
+                  "!**/packs/types.ts"
                 ],
-                "message": "M7 import rule (N74, N82): a pack never imports a registry (the registries import the packs, not the other way round). Types come from app/shared/packs/types.ts."
+                "message": "M7 import rule (N74, N82): a pack never imports a registry (a file directly in app/{shared,server,hub}/packs/; they import the packs, not the other way round). Only packs/types is allowed."
               }
             ]
           }
@@ -91,8 +95,9 @@
     },
     {
       "files": [
-        "**/packs/*/*.ts",
-        "**/packs/*/*.tsx"
+        "server/packs/*/*",
+        "hub/packs/*/*",
+        "shared/packs/*/*"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -101,45 +106,20 @@
             "patterns": [
               {
                 "group": [
-                  "../installed",
-                  "../installed.ts",
-                  "../operations",
-                  "../operations.ts",
-                  "../routines",
-                  "../routines.ts",
-                  "../webhooks",
-                  "../webhooks.ts",
-                  "../stores",
-                  "../stores.ts",
-                  "../signals",
-                  "../signals.ts",
-                  "../writes",
-                  "../writes.ts",
-                  "../do-exports",
-                  "../do-exports.ts"
+                  "../*",
+                  "./../*",
+                  "!../types",
+                  "!../types.ts"
                 ],
-                "message": "M7 import rule (N74, N82): a pack never imports a registry (the registries import the packs, not the other way round). Types come from app/shared/packs/types.ts."
+                "message": "M7 import rule (N74, N82): a pack never imports a registry (a file directly in app/{shared,server,hub}/packs/; they import the packs, not the other way round). Only packs/types is allowed."
               },
               {
                 "group": [
-                  "**/packs/installed",
-                  "**/packs/installed.ts",
-                  "**/packs/operations",
-                  "**/packs/operations.ts",
-                  "**/packs/routines",
-                  "**/packs/routines.ts",
-                  "**/packs/webhooks",
-                  "**/packs/webhooks.ts",
-                  "**/packs/stores",
-                  "**/packs/stores.ts",
-                  "**/packs/signals",
-                  "**/packs/signals.ts",
-                  "**/packs/writes",
-                  "**/packs/writes.ts",
-                  "**/packs/do-exports",
-                  "**/packs/do-exports.ts"
+                  "**/packs/*",
+                  "!**/packs/types",
+                  "!**/packs/types.ts"
                 ],
-                "message": "M7 import rule (N74, N82): a pack never imports a registry (the registries import the packs, not the other way round). Types come from app/shared/packs/types.ts."
+                "message": "M7 import rule (N74, N82): a pack never imports a registry (a file directly in app/{shared,server,hub}/packs/; they import the packs, not the other way round). Only packs/types is allowed."
               }
             ]
           }
@@ -148,8 +128,9 @@
     },
     {
       "files": [
-        "**/packs/*/*/*.ts",
-        "**/packs/*/*/*.tsx"
+        "server/packs/*/*/*",
+        "hub/packs/*/*/*",
+        "shared/packs/*/*/*"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -158,45 +139,20 @@
             "patterns": [
               {
                 "group": [
-                  "../../installed",
-                  "../../installed.ts",
-                  "../../operations",
-                  "../../operations.ts",
-                  "../../routines",
-                  "../../routines.ts",
-                  "../../webhooks",
-                  "../../webhooks.ts",
-                  "../../stores",
-                  "../../stores.ts",
-                  "../../signals",
-                  "../../signals.ts",
-                  "../../writes",
-                  "../../writes.ts",
-                  "../../do-exports",
-                  "../../do-exports.ts"
+                  "../../*",
+                  "./../../*",
+                  "!../../types",
+                  "!../../types.ts"
                 ],
-                "message": "M7 import rule (N74, N82): a pack never imports a registry (the registries import the packs, not the other way round). Types come from app/shared/packs/types.ts."
+                "message": "M7 import rule (N74, N82): a pack never imports a registry (a file directly in app/{shared,server,hub}/packs/; they import the packs, not the other way round). Only packs/types is allowed."
               },
               {
                 "group": [
-                  "**/packs/installed",
-                  "**/packs/installed.ts",
-                  "**/packs/operations",
-                  "**/packs/operations.ts",
-                  "**/packs/routines",
-                  "**/packs/routines.ts",
-                  "**/packs/webhooks",
-                  "**/packs/webhooks.ts",
-                  "**/packs/stores",
-                  "**/packs/stores.ts",
-                  "**/packs/signals",
-                  "**/packs/signals.ts",
-                  "**/packs/writes",
-                  "**/packs/writes.ts",
-                  "**/packs/do-exports",
-                  "**/packs/do-exports.ts"
+                  "**/packs/*",
+                  "!**/packs/types",
+                  "!**/packs/types.ts"
                 ],
-                "message": "M7 import rule (N74, N82): a pack never imports a registry (the registries import the packs, not the other way round). Types come from app/shared/packs/types.ts."
+                "message": "M7 import rule (N74, N82): a pack never imports a registry (a file directly in app/{shared,server,hub}/packs/; they import the packs, not the other way round). Only packs/types is allowed."
               }
             ]
           }
@@ -205,8 +161,9 @@
     },
     {
       "files": [
-        "**/packs/*/*/*/*.ts",
-        "**/packs/*/*/*/*.tsx"
+        "server/packs/*/*/*/*",
+        "hub/packs/*/*/*/*",
+        "shared/packs/*/*/*/*"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -215,45 +172,20 @@
             "patterns": [
               {
                 "group": [
-                  "../../../installed",
-                  "../../../installed.ts",
-                  "../../../operations",
-                  "../../../operations.ts",
-                  "../../../routines",
-                  "../../../routines.ts",
-                  "../../../webhooks",
-                  "../../../webhooks.ts",
-                  "../../../stores",
-                  "../../../stores.ts",
-                  "../../../signals",
-                  "../../../signals.ts",
-                  "../../../writes",
-                  "../../../writes.ts",
-                  "../../../do-exports",
-                  "../../../do-exports.ts"
+                  "../../../*",
+                  "./../../../*",
+                  "!../../../types",
+                  "!../../../types.ts"
                 ],
-                "message": "M7 import rule (N74, N82): a pack never imports a registry (the registries import the packs, not the other way round). Types come from app/shared/packs/types.ts."
+                "message": "M7 import rule (N74, N82): a pack never imports a registry (a file directly in app/{shared,server,hub}/packs/; they import the packs, not the other way round). Only packs/types is allowed."
               },
               {
                 "group": [
-                  "**/packs/installed",
-                  "**/packs/installed.ts",
-                  "**/packs/operations",
-                  "**/packs/operations.ts",
-                  "**/packs/routines",
-                  "**/packs/routines.ts",
-                  "**/packs/webhooks",
-                  "**/packs/webhooks.ts",
-                  "**/packs/stores",
-                  "**/packs/stores.ts",
-                  "**/packs/signals",
-                  "**/packs/signals.ts",
-                  "**/packs/writes",
-                  "**/packs/writes.ts",
-                  "**/packs/do-exports",
-                  "**/packs/do-exports.ts"
+                  "**/packs/*",
+                  "!**/packs/types",
+                  "!**/packs/types.ts"
                 ],
-                "message": "M7 import rule (N74, N82): a pack never imports a registry (the registries import the packs, not the other way round). Types come from app/shared/packs/types.ts."
+                "message": "M7 import rule (N74, N82): a pack never imports a registry (a file directly in app/{shared,server,hub}/packs/; they import the packs, not the other way round). Only packs/types is allowed."
               }
             ]
           }
@@ -262,9 +194,106 @@
     },
     {
       "files": [
-        "**/*.test.ts",
-        "**/*.test.tsx",
-        "**/*.test.mjs",
+        "server/packs/*/*/*/*/*",
+        "hub/packs/*/*/*/*/*",
+        "shared/packs/*/*/*/*/*"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "../../../../*",
+                  "./../../../../*",
+                  "!../../../../types",
+                  "!../../../../types.ts"
+                ],
+                "message": "M7 import rule (N74, N82): a pack never imports a registry (a file directly in app/{shared,server,hub}/packs/; they import the packs, not the other way round). Only packs/types is allowed."
+              },
+              {
+                "group": [
+                  "**/packs/*",
+                  "!**/packs/types",
+                  "!**/packs/types.ts"
+                ],
+                "message": "M7 import rule (N74, N82): a pack never imports a registry (a file directly in app/{shared,server,hub}/packs/; they import the packs, not the other way round). Only packs/types is allowed."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "server/packs/*/*/*/*/*/*",
+        "hub/packs/*/*/*/*/*/*",
+        "shared/packs/*/*/*/*/*/*"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "../../../../../*",
+                  "./../../../../../*",
+                  "!../../../../../types",
+                  "!../../../../../types.ts"
+                ],
+                "message": "M7 import rule (N74, N82): a pack never imports a registry (a file directly in app/{shared,server,hub}/packs/; they import the packs, not the other way round). Only packs/types is allowed."
+              },
+              {
+                "group": [
+                  "**/packs/*",
+                  "!**/packs/types",
+                  "!**/packs/types.ts"
+                ],
+                "message": "M7 import rule (N74, N82): a pack never imports a registry (a file directly in app/{shared,server,hub}/packs/; they import the packs, not the other way round). Only packs/types is allowed."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "server/packs/*/*/*/*/*/*/*",
+        "hub/packs/*/*/*/*/*/*/*",
+        "shared/packs/*/*/*/*/*/*/*"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "../../../../../../*",
+                  "./../../../../../../*",
+                  "!../../../../../../types",
+                  "!../../../../../../types.ts"
+                ],
+                "message": "M7 import rule (N74, N82): a pack never imports a registry (a file directly in app/{shared,server,hub}/packs/; they import the packs, not the other way round). Only packs/types is allowed."
+              },
+              {
+                "group": [
+                  "**/packs/*",
+                  "!**/packs/types",
+                  "!**/packs/types.ts"
+                ],
+                "message": "M7 import rule (N74, N82): a pack never imports a registry (a file directly in app/{shared,server,hub}/packs/; they import the packs, not the other way round). Only packs/types is allowed."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "**/*.test.*",
         "**/testing/**"
       ],
       "rules": {
@@ -341,9 +370,20 @@
               },
               {
                 "group": [
-                  "**/packs/*/**"
+                  "**/packs/*/**",
+                  "**/packs/*",
+                  "!**/packs/*.ts",
+                  "!**/packs/installed",
+                  "!**/packs/operations",
+                  "!**/packs/routines",
+                  "!**/packs/webhooks",
+                  "!**/packs/stores",
+                  "!**/packs/signals",
+                  "!**/packs/writes",
+                  "!**/packs/do-exports",
+                  "!**/packs/types"
                 ],
-                "message": "M7 import rule (N74, N82): core code reaches a pack only through its registry file (app/{shared,server,hub}/packs/<registry>.ts), never a file inside app/*/packs/<id>/."
+                "message": "M7 import rule (N74, N82): core code reaches a pack only through a registry file (a file directly in app/{shared,server,hub}/packs/), never a file or folder inside app/*/packs/<id>/. A new registry file needs a line in this list."
               }
             ]
           }

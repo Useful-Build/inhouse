@@ -84,8 +84,8 @@ const LANE3_PATHS = [
 const MIGRATIONS = /^app\/server\/migrations\//
 const ROUTES = /^app\/server\/(?:routes|access-matrix)\.ts$/
 const EGRESS_CODE = /^app\/(?:server\/egress|hub\/connectors|hub\/packs)\//
-// M7 (N81): a write operation keeps its ledger item when it moves under a pack (and the pack data that declares its key).
-const WRITE_OPS = /^app\/(?:hub\/connectors\/[^/]+\/write|server\/outbox\/operations|server\/packs\/[^/]+\/operations|hub\/packs\/[^/]+\/write|shared\/packs)\//
+// M7 (N81): a write operation keeps its ledger item when it moves under a pack (the pack data that declares its key, and the server's registry of operation entries).
+const WRITE_OPS = /^app\/(?:(?:hub\/connectors\/[^/]+\/write|server\/outbox\/operations|server\/packs\/[^/]+\/operations|hub\/packs\/[^/]+\/write|shared\/packs)\/|server\/packs\/operations\.ts$)/
 /** The check scripts folders: existing files there are the referee. */
 const SCRIPTS = /^app\/(?:hub\/|runner\/|runner\/harness\/)?scripts\//
 const PACKAGE_JSON = /(?:^|\/)package\.json$/

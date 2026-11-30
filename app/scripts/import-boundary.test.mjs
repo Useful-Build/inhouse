@@ -4,9 +4,9 @@
 // that folder by an override. This test runs the real config over a scratch tree laid out like app/: each forbidden
 // import is reported, an allowed one (ReadGateway) isn't, and the same imports outside server/egress/ aren't.
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
 
@@ -89,9 +89,9 @@ describe('the outbox dispatcher boundary', () => {
 // Stage 1 M7 (N74, N82): core code reaches a pack only through a registry file, and a pack never imports a registry.
 // A pack is app/{shared,server,hub}/packs/<id>/; a registry is a file directly in app/{shared,server,hub}/packs/. The
 // rule is stated per file by `no-restricted-imports` overrides; tests and testing/ folders are neither core nor pack.
-// The cases run over a scratch tree for each of the four roots (`src` has no packs folder of its own: its core files
-// are checked against the other roots' packs).
-const ROOTS = ['server', 'hub', 'shared', 'src']
+// Core is server, hub, shared, src, worker and runner (N74); only the first three have a packs/ folder. The cases run
+// over a scratch tree for each root. A new registry file needs a negation line in the core group of .oxlintrc.json.
+const ROOTS = ['server', 'hub', 'shared', 'src', 'worker', 'runner']
 const PACK_ROOTS = ['server', 'hub', 'shared']
 const ALL = ROOTS
 /** Whether `file` (a path under the scratch app/) has a restricted-import hit. */
@@ -106,6 +106,10 @@ describe('the M7 pack import rule: forbidden', () => {
       [`${root}/deep/er/core.ts`]: imp('../../packs/p/sub/a.ts'),
       [`${root}/typed.ts`]: "import type { T } from './packs/p/a.ts'\nexport type U = T\n",
       [`${root}/reexport.ts`]: "export { x } from './packs/p/a.ts'\n",
+      // A folder import resolves to the pack's index.ts.
+      [`${root}/folder.ts`]: imp('./packs/p'),
+      [`${root}/folder-slash.ts`]: imp('./packs/p/'),
+      [`${root}/deep/folder.ts`]: imp('../packs/ecommerce-shopify'),
     }
     // Every root's core may not reach into another root's packs either (the scratch tree is checked as one app/).
     for (const other of PACK_ROOTS) if (other !== root) files[`${root}/cross-${other}.ts`] = imp(`../${other}/packs/p/a.ts`)
@@ -125,6 +129,28 @@ describe('the M7 pack import rule: forbidden', () => {
       [`${root}/packs/p/g.ts`]: imp('../../../shared/packs/installed.ts'),
       [`${root}/packs/p/h.ts`]: imp('../../../hub/packs/writes.ts'),
       [`${root}/packs/p/i.ts`]: imp('../../../server/packs/stores.ts'),
+      // Any file directly in packs/ is a registry, listed by name or not (N74, N75), in any spelling.
+      [`${root}/packs/p/j.ts`]: imp('../notices.ts'),
+      [`${root}/packs/p/k.ts`]: imp('./../installed.ts'),
+      [`${root}/packs/p/l.ts`]: imp('../installed.js'),
+      [`${root}/packs/p/m.mts`]: imp('../installed.ts'),
+      [`${root}/packs/p/a/b/c/d.ts`]: imp('../../../../installed.ts'),
+      [`${root}/packs/p/a/b/c/e/f/g.ts`]: imp('../../../../../../installed.ts'),
+      [`${root}/packs/p/n.ts`]: imp('../installed.ts?raw'),
+    }
+    const r = lint(files, ALL)
+    expect(r.status).toBe(1)
+    for (const f of Object.keys(files)) expect(hitsIn(r, f), f).toBe(true)
+  })
+})
+
+describe('the M7 pack import rule: look-alike folders', () => {
+  test('a folder named packs outside the three pack roots is core, not a pack or a registry', () => {
+    const files = {
+      'src/packs/bridge.ts': imp('../../server/packs/p/a.ts'),
+      'server/outbox/packs/bridge.ts': imp('../../../server/packs/p/a.ts'),
+      'server/outbox/packs/fake/bridge.ts': imp('../../../packs/real/a.ts'),
+      'hub/x/packs/y/bridge.ts': imp('../../../packs/real/a.ts'),
     }
     const r = lint(files, ALL)
     expect(r.status).toBe(1)
@@ -185,17 +211,42 @@ describe('the M7 pack import rule: allowed', () => {
       'server/egress/b.ts': imp('../packs/p/a.ts'),
       'server/egress/fine.ts': imp('../packs/installed.ts'),
       'server/egress/fine.test.ts': imp('../outbox/store.ts'),
+      // Stricter than N74 on purpose: a test file under server/egress/ keeps the egress override, which carries the core rule.
+      'server/egress/pack.test.ts': imp('../packs/p/a.ts'),
     }, ALL)
     expect(r.status).toBe(1)
     expect(hitsIn(r, 'server/egress/a.ts')).toBe(true)
     expect(hitsIn(r, 'server/egress/b.ts')).toBe(true)
     expect(hitsIn(r, 'server/egress/fine.ts')).toBe(false)
     expect(hitsIn(r, 'server/egress/fine.test.ts')).toBe(false)
+    expect(hitsIn(r, 'server/egress/pack.test.ts')).toBe(true)
   })
 
   test('files outside the four roots are not bound by it', () => {
     const r = lint({ 'test/a.ts': imp('../server/packs/p/a.ts'), 'evals/b.ts': imp('../server/packs/p/a.ts') }, ['test', 'evals'])
     expect(lines(r.out)).toEqual([])
     expect(r.status).toBe(0)
+  })
+})
+
+// oxlint's no-restricted-imports sees `import ... from`, `export ... from` and `import()` expressions, but not an
+// `import('...').T` type query or `require()`. This scan covers those spellings over the real tree (core files only).
+describe('the M7 pack import rule: spellings oxlint cannot see', () => {
+  test('no core file reaches a pack through an import() type or require()', () => {
+    const SKIP = /\.test\.[^/]+$|(?:^|\/)testing\/|^(?:server|hub|shared)\/packs\//
+    const files = dir => existsSync(dir)
+      ? readdirSync(dir, { withFileTypes: true }).flatMap(e => e.name === 'node_modules' ? [] : e.isDirectory() ? files(join(dir, e.name)) : /\.[cm]?tsx?$/.test(e.name) ? [join(dir, e.name)] : [])
+      : []
+    const bad = []
+    for (const root of ['server', 'hub', 'shared', 'src', 'worker', 'runner/src']) {
+      for (const f of files(join(app, root))) {
+        const rel = relative(app, f)
+        if (SKIP.test(rel)) continue
+        for (const m of readFileSync(f, 'utf8').matchAll(/\b(?:import|require)\(\s*['"]([^'"]+)['"]/g)) {
+          if (/(?:^|\/)packs\/[^/]+\/./.test(m[1])) bad.push(`${rel}: ${m[1]}`)
+        }
+      }
+    }
+    expect(bad).toEqual([])
   })
 })
