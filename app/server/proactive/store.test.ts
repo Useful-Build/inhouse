@@ -19,6 +19,8 @@ import type { Stmt } from '../db/sql.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
 import { insertGrant, person } from '../permissions/test-support.ts'
 import { ASKER, SHOP_GEN, fresh, outbox, requestCtx, rowOf, tagArgs, unreleasedUses, world } from '../outbox/test-support.ts'
+import { cardOf } from '../outbox/card.ts'
+import { LAPSE_TEXT, WITHDRAWN_TEXT } from '../outbox/words.ts'
 import { proactiveOn, readGateRow } from './gate.ts'
 import { proactiveStore } from './store.ts'
 import type { ProactiveActor, ProactiveGen } from './store.ts'
@@ -38,7 +40,8 @@ let n = 0
 const at = (who: ProactiveActor, nowMs = T0) => ({ actorId: who.memberId, requestId: `req-px-${++n}`, nowMs })
 const store = (o: { testBuild?: boolean; hook?: (s: Stmt) => Stmt } = {}) =>
   proactiveStore({ db, env: ON_ENV, build: { testBuild: o.testBuild ?? true }, hook: o.hook })
-const rev = async () => { const r = await readGateRow(db); return r.kind === 'row' ? r.gate.rev : 0 }
+/** The stored revision, read raw (a corrupt row's too). */
+const rev = async () => (await db.prepare('SELECT rev FROM proactive_gate WHERE id = 1').first<number>('rev')) ?? 0
 const put = async (who: ProactiveActor, change: Record<string, unknown>, s = store()) =>
   s.update(ProactiveUpdateSchema.parse({ ifRev: await rev(), ...change }), who, at(who), agent)
 const gateRow = () => db.prepare('SELECT * FROM proactive_gate WHERE id = 1').first<Record<string, unknown>>()
@@ -95,15 +98,45 @@ describe('turning it on (failure 1)', () => {
     // A wrapped window that ends at the brief is fine (the end isn't quiet); equal values are none.
     expect(await put(ADMIN, { quietFrom: '08:15', quietTo: '08:15' })).toMatchObject({ ok: { quietFrom: '08:15', quietTo: '08:15' } })
   })
+
+  it('refuses the brief in quiet hours on a save while off too, so a later plain "on" is never refused for it; an off is never refused', async () => {
+    await put(ADMIN, { budgetMicro: 100 * USD })
+    const before = { row: await gateRow(), line: await lastLineId(db) }
+    expect(await put(ADMIN, { briefAt: '06:30' })).toEqual({ invalid: 'brief_in_quiet' })
+    expect(await put(ADMIN, { quietTo: '08:00' })).toEqual({ invalid: 'brief_in_quiet' })
+    expect(await put(INHOUSE, { quietTo: '07:45' })).toEqual({ invalid: 'brief_in_quiet' })
+    expect(await gateRow()).toEqual(before.row)
+    expect(await linesSince(db, before.line)).toEqual([])
+    // Times that stay clear of each other save while off, and then a plain "on" goes through.
+    expect(await put(ADMIN, { briefAt: '06:30', quietTo: '06:00' })).toMatchObject({ ok: { enabled: false, briefAt: '06:30', quietTo: '06:00' } })
+    expect(await put(ADMIN, { enabled: true })).toMatchObject({ ok: { enabled: true } })
+    // Turning off with quiet hours moved over the brief in the same save: the off isn't held back.
+    expect(await put(INHOUSE, { enabled: false, quietTo: '07:00' })).toMatchObject({ ok: { enabled: false, quietTo: '07:00' } })
+  })
+
+  it('refuses `tz_invalid` when the brand\'s zone is one the runtime doesn\'t know, writing nothing', async () => {
+    await put(ADMIN, { budgetMicro: 100 * USD })
+    await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 'g:tz', ?, 1, 0, 'm_system', 'r') ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json")
+      .bind(JSON.stringify('Mars/Olympus_Mons')).run()
+    const before = { row: await gateRow(), line: await lastLineId(db) }
+    expect(await put(ADMIN, { enabled: true })).toEqual({ invalid: 'tz_invalid' })
+    expect(await gateRow()).toEqual(before.row)
+    expect(await linesSince(db, before.line)).toEqual([])
+    expect(raised).toEqual([])
+    // Back to a known zone: on.
+    await db.prepare("DELETE FROM settings WHERE owner = 'brand' AND key = 'g:tz'").run()
+    expect(await put(ADMIN, { enabled: true })).toMatchObject({ ok: { enabled: true } })
+  })
 })
 
 describe('Q12: the Inhouse team within an Admin-set budget (failure 2)', () => {
   it('without an Admin-set budget the Inhouse team changes nothing but "off"', async () => {
     const line = await lastLineId(db)
-    expect(await put(INHOUSE, { budgetMicro: 50 * USD })).toEqual({ refused: 'forbidden' })
-    expect(await put(INHOUSE, { enabled: true, budgetMicro: 50 * USD })).toEqual({ refused: 'forbidden' })
-    expect(await put(INHOUSE, { quietFrom: '22:00' })).toEqual({ refused: 'forbidden' })
-    expect(await put(INHOUSE, { enabled: true })).toEqual({ refused: 'forbidden' })
+    // Setting the first budget is an Admin's (`admin_only_budget`); anything else waits for one (`admin_budget_required`).
+    expect(await put(INHOUSE, { budgetMicro: 50 * USD })).toEqual({ refused: 'admin_only_budget' })
+    expect(await put(INHOUSE, { enabled: true, budgetMicro: 50 * USD })).toEqual({ refused: 'admin_only_budget' })
+    expect(await put(INHOUSE, { quietFrom: '22:00' })).toEqual({ refused: 'admin_budget_required' })
+    expect(await put(INHOUSE, { enabled: true })).toEqual({ refused: 'admin_budget_required' })
     // "Off" when it's already off changes nothing and is answered.
     expect(await put(INHOUSE, { enabled: false })).toMatchObject({ ok: { enabled: false, rev: 0 } })
     expect(await gateRow()).toBeNull()
@@ -115,8 +148,8 @@ describe('Q12: the Inhouse team within an Admin-set budget (failure 2)', () => {
     expect(await put(INHOUSE, { enabled: true })).toMatchObject({ ok: { enabled: true, budgetSetBy: ADMIN.memberId } })
     expect(await put(INHOUSE, { budgetMicro: 40 * USD })).toMatchObject({ ok: { budgetMicro: 40 * USD, budgetSetBy: ADMIN.memberId, adminBudgetSet: true } })
     const before = { row: await gateRow(), line: await lastLineId(db) }
-    expect(await put(INHOUSE, { budgetMicro: 40 * USD + 1 })).toEqual({ refused: 'forbidden' })
-    expect(await put(INHOUSE, { budgetMicro: 1000 * USD, quietFrom: '21:00' })).toEqual({ refused: 'forbidden' })
+    expect(await put(INHOUSE, { budgetMicro: 40 * USD + 1 })).toEqual({ refused: 'admin_only_budget' })
+    expect(await put(INHOUSE, { budgetMicro: 1000 * USD, quietFrom: '21:00' })).toEqual({ refused: 'admin_only_budget' })
     expect(await gateRow()).toEqual(before.row)
     expect(await linesSince(db, before.line)).toEqual([])
     expect(await put(INHOUSE, { quietFrom: '21:00', quietTo: '06:00' })).toMatchObject({ ok: { quietFrom: '21:00', quietTo: '06:00' } })
@@ -183,6 +216,17 @@ describe('turning it off (failure 3)', () => {
 
     for (const id of [rows.waiting, rows.approved]) expect(await rowOf(db, id), id).toMatchObject({ state: 'withdrawn', lapsed_reason: 'proactive_off', final_at_ms: T0 })
     expect(await unreleasedUses(db, rows.approved)).toEqual([])
+    // The formerly approved row keeps no approval, send time or permission, as every lapse clears them; its card names
+    // no permission and says why, to its asker and to an admin.
+    const approvedRow = (await rowOf(db, rows.approved))!
+    expect(approvedRow).toMatchObject({ approved_by: null, approved_rev: null, approved_at_ms: null, approved_epoch: null, send_at_ms: null, grant_id: null })
+    for (const viewer of [{ memberId: ASKER, role: 'member' as const }, { memberId: ADMIN.memberId, role: 'admin' as const }]) {
+      const card = cardOf(approvedRow, viewer, T0)
+      expect(card).not.toHaveProperty('permissionId')
+      expect(card.lapsed).toBe('Proactive was turned off, so this was withdrawn.')
+    }
+    // `proactive_off` only ever withdraws, so its lapse words say so too (never "needs an OK again").
+    expect(LAPSE_TEXT.proactive_off).toBe(WITHDRAWN_TEXT.proactive_off)
     expect(await rowOf(db, rows.chatWaiting)).toEqual(before.chatWaiting)
     expect(await rowOf(db, rows.chatApproved)).toEqual(before.chatApproved)
     expect(await unreleasedUses(db, rows.chatApproved)).toHaveLength(1)
@@ -269,20 +313,73 @@ describe('epochs after a restore (failure 5, #830\'s note)', () => {
 })
 
 describe('a corrupt row (failure 6)', () => {
-  it('is off for every start, and the routes fail loud instead of showing it', async () => {
-    await put(ADMIN, { enabled: true, budgetMicro: 100 * USD })
+  it('is off for every start; route 180 shows it off and `unreadable` with what still parses', async () => {
+    await put(ADMIN, { enabled: true, budgetMicro: 100 * USD, quietFrom: '21:00' })
     expect(await isOn()).toBe(true)
     await db.prepare('UPDATE proactive_gate SET budget_micro = 5 WHERE id = 1').run()
     expect(await isOn()).toBe(false)
-    await expect(store().state(T0)).rejects.toThrow(/doesn't parse/)
-    await expect(put(ADMIN, { enabled: false })).rejects.toThrow(/doesn't parse/)
+    expect(await store().state(T0)).toMatchObject({
+      unreadable: true, enabled: false, budgetMicro: null, budgetSetBy: null, adminBudgetSet: false, quietFrom: '21:00', epoch: 1, rev: 1, pool: { state: 'off', capMicro: 0 },
+    })
+  })
+
+  it('an Admin\'s save at its stored rev rewrites it, taking the epoch past the stored one; the Inhouse team may only turn it off', async () => {
+    await put(ADMIN, { enabled: true, budgetMicro: 100 * USD })
+    const rows = await backgroundWorld(1)
+    await db.prepare('UPDATE proactive_gate SET budget_micro = 5 WHERE id = 1').run()
+    const line = await lastLineId(db)
+    expect(await put(INHOUSE, { budgetMicro: 50 * USD })).toEqual({ refused: 'admin_only_budget' })
+    expect(await put(INHOUSE, { quietFrom: '21:00' })).toEqual({ refused: 'admin_budget_required' })
+    expect(await put(INHOUSE, { enabled: true })).toEqual({ refused: 'admin_budget_required' })
+    expect(await put(ADMIN, { enabled: true })).toEqual({ invalid: 'budget_required' })
+    expect(await linesSince(db, line)).toEqual([])
+    // A stale rev is a conflict showing the unreadable state.
+    expect(await store().update({ ifRev: 0, budgetMicro: 80 * USD }, ADMIN, at(ADMIN), agent)).toMatchObject({ conflict: { unreadable: true, rev: 1 } })
+    // The repair: an Admin sets a budget. The row parses again, the epoch passes the stored one, and the background
+    // rows made under it are withdrawn (it stays off).
+    const fixed = await put(ADMIN, { budgetMicro: 80 * USD })
+    expect(fixed).toMatchObject({ ok: { unreadable: false, enabled: false, budgetMicro: 80 * USD, budgetSetBy: ADMIN.memberId, epoch: 2, rev: 2 } })
+    expect((await readGateRow(db)).kind).toBe('row')
+    for (const id of [rows.waiting, rows.approved]) expect((await rowOf(db, id))!.state).toBe('withdrawn')
+    expect((await linesSince(db, line)).filter(l => l.action.startsWith('proactive.')).map(l => [l.action, JSON.parse(l.args_json)])).toEqual([
+      ['proactive.switched', { enabled: false, epoch: 2 }],
+      ['proactive.settings_changed', { changed: ['budget'], budgetMicro: 80 * USD }],
+    ])
+    expect(await put(ADMIN, { enabled: true })).toMatchObject({ ok: { enabled: true, epoch: 3 } })
+    expect(await isOn()).toBe(true)
+  })
+
+  it('the Inhouse team\'s off repairs it, keeping what still parses', async () => {
+    await put(ADMIN, { enabled: true, budgetMicro: 100 * USD, briefAt: '08:00' })
+    await db.prepare("UPDATE proactive_gate SET budget_set_by = 'not a member id' WHERE id = 1").run()
+    expect(await isOn()).toBe(false)
+    expect(await put(INHOUSE, { enabled: false })).toMatchObject({ ok: { unreadable: false, enabled: false, budgetMicro: null, briefAt: '08:00', epoch: 2 } })
+  })
+
+  it('even when its Admin budget still parses, the Inhouse team may only turn a corrupt row off', async () => {
+    await put(ADMIN, { enabled: true, budgetMicro: 100 * USD })
+    // Corrupt by its last writer's id alone: the budget and its Admin still parse.
+    await db.prepare("UPDATE proactive_gate SET updated_by = 'not a member id' WHERE id = 1").run()
+    expect(await isOn()).toBe(false)
+    expect(await store().state(T0)).toMatchObject({ unreadable: true, adminBudgetSet: true, budgetMicro: 100 * USD, enabled: false })
+    expect(await put(INHOUSE, { quietFrom: '21:00' })).toEqual({ refused: 'admin_budget_required' })
+    expect(await put(INHOUSE, { budgetMicro: 50 * USD })).toEqual({ refused: 'admin_budget_required' })
+    expect(await put(INHOUSE, { enabled: true })).toEqual({ refused: 'admin_budget_required' })
+    expect(await put(INHOUSE, { enabled: false })).toMatchObject({ ok: { unreadable: false, enabled: false, budgetMicro: 100 * USD, epoch: 2 } })
+  })
+
+  it('a budget over the maximum isn\'t corrupt: the gate stays on and the pool\'s cap clamps to the maximum', async () => {
+    await put(ADMIN, { enabled: true, budgetMicro: 100 * USD })
+    await db.prepare('UPDATE proactive_gate SET budget_micro = ? WHERE id = 1').bind(2000 * USD).run()
+    expect(await isOn()).toBe(true)
+    expect(await store().state(T0)).toMatchObject({ unreadable: false, budgetMicro: 2000 * USD, pool: { capMicro: 1000 * USD, state: 'ok' } })
   })
 
   it('a missing row is off, and route 180 shows the defaults', async () => {
     expect(await isOn()).toBe(false)
     expect(await store().state(T0)).toEqual({
       available: true, enabled: false, budgetMicro: null, budgetSetBy: null, adminBudgetSet: false, quietFrom: '20:00', quietTo: '07:00', briefAt: '07:30',
-      epoch: 0, rev: 0, updatedBy: null, updatedAt: null, pool: { capMicro: 0, spentMicro: 0, todayMicro: 0, dayShareMicro: 0, state: 'off' },
+      epoch: 0, rev: 0, updatedBy: null, updatedAt: null, pool: { capMicro: 0, spentMicro: 0, todayMicro: 0, dayShareMicro: 0, state: 'off' }, unreadable: false,
     })
   })
 })

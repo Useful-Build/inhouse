@@ -172,6 +172,10 @@ describe('the answer `always_background` (failure 6)', () => {
 describe('the refusal words are members of the unions they belong to', () => {
   it('`proactive_off_build` is an error reason, and the screens\' constants name members', () => {
     expect(ErrorReasonSchema.options).toContain('proactive_off_build')
+    // M5-S (#836 review): route 181's refusals, each a reason and each named by the screens' constant.
+    const route181 = ['budget_required', 'brief_in_quiet', 'tz_invalid', 'admin_budget_required', 'admin_only_budget']
+    for (const r of route181) expect(ErrorReasonSchema.options, r).toContain(r)
+    expect(Object.values(PROACTIVE_REFUSAL)).toEqual(expect.arrayContaining(route181))
     for (const v of Object.values(PROACTIVE_REFUSAL)) expect(ErrorReasonSchema.options, v).toContain(v)
   })
   it('`budget_day`, `budget_month` and `pace` are turn failures and cancel reasons; `proactive_off` a cancel reason; the screens\' constants name members', () => {

@@ -19,7 +19,8 @@ const GATE_STAMPED = 'EXISTS (SELECT 1 FROM proactive_gate WHERE id = 1 AND stam
 /**
  * The withdrawal's statements: mark every unclaimed background row with the stamp, one `action.lapsed` line each (reason
  * `proactive_off`, whether its use was released), release the uses of the approved ones (at the revision they were
- * approved at, before the state's own `rev` moves), then withdraw them.
+ * approved at, before the state's own `rev` moves), then withdraw them, clearing the approval as every lapse does
+ * (claim.ts, gate.ts, sweep.ts), so a withdrawn card names no approval, send time or permission.
  */
 export function withdrawBackgroundStmts(stamp: string, at: { nowMs: number; actorId: string; requestId: string }): Stmt[] {
   const who = { atMs: at.nowMs, actorId: at.actorId, requestId: at.requestId }
@@ -40,7 +41,8 @@ export function withdrawBackgroundStmts(stamp: string, at: { nowMs: number; acto
       at.nowMs, stamp,
     ),
     stmt(
-      `UPDATE outbox_actions SET state = 'withdrawn', rev = rev + 1, lapsed_reason = 'proactive_off', final_at_ms = ?, updated_at_ms = ?
+      `UPDATE outbox_actions SET state = 'withdrawn', rev = rev + 1, approved_by = NULL, approved_rev = NULL, approved_at_ms = NULL,
+         approved_epoch = NULL, send_at_ms = NULL, grant_id = NULL, lapsed_reason = 'proactive_off', final_at_ms = ?, updated_at_ms = ?
        WHERE stamp = ? AND state IN ('waiting', 'approved')`,
       at.nowMs, at.nowMs, stamp,
     ),

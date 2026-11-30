@@ -58,4 +58,9 @@ export const CONNECT_REFUSAL = { off: 'connections_off', notBuilt: 'not_built' }
 /** Stage 1 M5 (N63, route 122): the answer an Admin gives a background card ("Always allow ... in background work"), named here so no snake_case string is in src/. */
 export const ALWAYS_BACKGROUND = 'always_background' satisfies ActionChoice
 /** Stage 1 M5 (M5-A): the refusals the Proactive screens tell apart (routes 180 to 191): the build's switch is off, and a route landed before the package that fills it. */
-export const PROACTIVE_REFUSAL = { offBuild: 'proactive_off_build', notBuilt: 'not_built' } as const satisfies Record<string, ErrorReason>
+export const PROACTIVE_REFUSAL = {
+  offBuild: 'proactive_off_build', notBuilt: 'not_built',
+  // Stage 1 M5-S (#836 review): route 181's refusals the Settings screen words apart.
+  budgetRequired: 'budget_required', briefInQuiet: 'brief_in_quiet', tzInvalid: 'tz_invalid',
+  adminBudgetRequired: 'admin_budget_required', adminOnlyBudget: 'admin_only_budget',
+} as const satisfies Record<string, ErrorReason>

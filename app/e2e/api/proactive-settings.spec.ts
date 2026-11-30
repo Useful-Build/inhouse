@@ -1,7 +1,8 @@
 // Stage 1 M5-S (N54, N55, Q12) on the test build: routes 180 and 181 through the real Worker, its sign-in and its access
 // matrix, with the build switch on (the test build turns `PROACTIVE_ON` on by its `INHOUSE_TEST_BUILD`). It would fail if:
 //  - route 180 didn't show the state to a Member, an Admin and the Inhouse team, or wrote anything;
-//  - on were taken without an Admin-set budget, with the brief in quiet hours, or with a budget under $10;
+//  - on were taken without an Admin-set budget, with the brief in quiet hours, or with a budget under $10, or a refusal
+//    came without its reason (`budget_required`, `brief_in_quiet`, `admin_budget_required`, `admin_only_budget`);
 //  - the Inhouse team set the first budget, raised one, or the Admin's name came off a budget it lowered;
 //  - a switch didn't take the epoch past the last one (after a restore included), or went unaudited;
 //  - a Member reached route 181.
@@ -38,7 +39,7 @@ test('route 180 shows the state to every role and writes nothing; it is availabl
   for (const who of [member, admin, inhouse]) {
     expect(await state(request, who)).toEqual({
       available: true, enabled: false, budgetMicro: null, budgetSetBy: null, adminBudgetSet: false, quietFrom: '20:00', quietTo: '07:00', briefAt: '07:30',
-      epoch: 0, rev: 0, updatedBy: null, updatedAt: null, pool: { capMicro: 0, spentMicro: 0, todayMicro: 0, dayShareMicro: 0, state: 'off' },
+      epoch: 0, rev: 0, updatedBy: null, updatedAt: null, pool: { capMicro: 0, spentMicro: 0, todayMicro: 0, dayShareMicro: 0, state: 'off' }, unreadable: false,
     })
   }
   expect(auditAfter(mark)).toEqual([])
@@ -47,11 +48,12 @@ test('route 180 shows the state to every role and writes nothing; it is availabl
 
 test('on needs an Admin-set budget of at least $10 and the brief outside quiet hours; the Inhouse team acts only within it', async ({ request }) => {
   const mark = auditMax()
-  expectError(await put(request, admin, { ifRev: 0, enabled: true }), 400, 'invalid')
+  expectError(await put(request, admin, { ifRev: 0, enabled: true }), 400, 'invalid', 'budget_required')
   expectError(await put(request, admin, { ifRev: 0, enabled: true, budgetMicro: 9 * USD }), 400, 'invalid')
-  expectError(await put(request, inhouse, { ifRev: 0, enabled: true, budgetMicro: 50 * USD }), 403, 'forbidden')
+  expectError(await put(request, inhouse, { ifRev: 0, enabled: true, budgetMicro: 50 * USD }), 403, 'forbidden', 'admin_only_budget')
+  expectError(await put(request, inhouse, { ifRev: 0, enabled: true }), 403, 'forbidden', 'admin_budget_required')
   expectError(await put(request, member, { ifRev: 0, enabled: true, budgetMicro: 50 * USD }), 403, 'forbidden')
-  expectError(await put(request, admin, { ifRev: 0, enabled: true, budgetMicro: 100 * USD, briefAt: '06:00' }), 400, 'invalid')
+  expectError(await put(request, admin, { ifRev: 0, enabled: true, budgetMicro: 100 * USD, briefAt: '06:00' }), 400, 'invalid', 'brief_in_quiet')
   expect(auditAfter(mark)).toEqual([])
 
   const on = await put(request, admin, { ifRev: 0, enabled: true, budgetMicro: 100 * USD })
@@ -59,11 +61,11 @@ test('on needs an Admin-set budget of at least $10 and the brief outside quiet h
   // Nothing spent yet: the pool is open.
   expect(on.json).toMatchObject({ enabled: true, epoch: 1, rev: 1, budgetMicro: 100 * USD, budgetSetBy: ids.admin, adminBudgetSet: true, pool: { capMicro: 100 * USD, state: 'ok' } })
 
-  expectError(await put(request, inhouse, { ifRev: 1, budgetMicro: 100 * USD + 1 }), 403, 'forbidden')
+  expectError(await put(request, inhouse, { ifRev: 1, budgetMicro: 100 * USD + 1 }), 403, 'forbidden', 'admin_only_budget')
   const lowered = await put(request, inhouse, { ifRev: 1, budgetMicro: 40 * USD, quietFrom: '21:00' })
   expect(lowered.status, lowered.text).toBe(200)
   expect(lowered.json).toMatchObject({ budgetMicro: 40 * USD, budgetSetBy: ids.admin, quietFrom: '21:00', rev: 2 })
-  expectError(await put(request, inhouse, { ifRev: 2, quietTo: '08:00' }), 400, 'invalid')
+  expectError(await put(request, inhouse, { ifRev: 2, quietTo: '08:00' }), 400, 'invalid', 'brief_in_quiet')
   // A stale revision: 409 with the state as it is.
   const stale = await put(request, admin, { ifRev: 1, briefAt: '08:00' })
   expect(stale.status).toBe(409)

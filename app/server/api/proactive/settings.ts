@@ -4,9 +4,12 @@
 // the store's. Answers:
 //  - 181 `ifRev` stale: 409 `conflict` with the state as it is;
 //  - on in a build whose switch is off: 403 `forbidden`, reason `proactive_off_build`;
-//  - the Inhouse team past Q12 (raising the budget, or changing anything but "off" without an Admin-set budget): 403;
-//  - on without an Admin-set budget, or with the brief time in quiet hours: 400 `invalid` (a budget outside $10 to the
-//    maximum is refused by the body's schema, also 400).
+//  - the Inhouse team past Q12: 403 `forbidden`, reason `admin_only_budget` (raising the budget or setting the first
+//    one) or `admin_budget_required` (anything but "off" without an Admin-set budget, or on a corrupt row);
+//  - 400 `invalid`, reason `budget_required` (on without an Admin-set budget), `brief_in_quiet` (the brief time in quiet
+//    hours) or `tz_invalid` (on in a zone the runtime doesn't know). A budget outside $10 to the maximum is refused by
+//    the body's schema (400 with no reason).
+//  - a corrupt row: 180 answers it off with `unreadable`; an Admin's 181 at its stored `rev` rewrites it.
 import { ProactiveUpdateSchema } from '../../../shared/contract/proactive.ts'
 import { readBody, storesOf, writer } from '../../db/handler-kit.ts'
 import { apiError, apiJson } from '../../http.ts'
@@ -38,7 +41,7 @@ export const putProactive: Handler = async c => {
   if ('error' in body) return body.error
   const done = await storesOf(c).proactive.update(body.ok, by, writer(c), brandAgentGen(c))
   if ('conflict' in done) return apiError('conflict', { current: done.conflict })
-  if ('refused' in done) return apiError('forbidden', done.refused === 'proactive_off_build' ? { reason: 'proactive_off_build' } : {})
-  if ('invalid' in done) return apiError('invalid')
+  if ('refused' in done) return apiError('forbidden', { reason: done.refused })
+  if ('invalid' in done) return apiError('invalid', { reason: done.invalid })
   return apiJson(done.ok)
 }

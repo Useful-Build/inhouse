@@ -51,7 +51,7 @@ const gateArb: fc.Arbitrary<Gate> = fc.record({
 })
 const readArb: fc.Arbitrary<GateRead> = fc.oneof(
   { weight: 1, arbitrary: fc.constant<GateRead>({ kind: 'absent' }) },
-  { weight: 1, arbitrary: fc.constant<GateRead>({ kind: 'corrupt', why: 'budget_micro' }) },
+  { weight: 1, arbitrary: fc.constant<GateRead>({ kind: 'corrupt', why: 'budget_micro', raw: { budget_micro: 5 } }) },
   { weight: 6, arbitrary: gateArb.map(gate => ({ kind: 'row' as const, gate })) },
 )
 const inputArb: fc.Arbitrary<GateInput> = fc.record({
@@ -61,7 +61,7 @@ const inputArb: fc.Arbitrary<GateInput> = fc.record({
   paused: fc.boolean(),
   // Across 2026, DST days included.
   nowMs: fc.integer({ min: Date.parse('2026-01-01T00:00:00Z'), max: Date.parse('2027-01-01T00:00:00Z') }),
-  zone: fc.oneof({ weight: 12, arbitrary: fc.constantFrom(...TIME_ZONE_IDS) }, { weight: 1, arbitrary: fc.constant('Mars/Olympus_Mons') }),
+  zone: fc.oneof({ weight: 9, arbitrary: fc.constantFrom(...TIME_ZONE_IDS) }, { weight: 2, arbitrary: fc.constant('Mars/Olympus_Mons') }),
   pool: fc.record({
     monthMicro: fc.oneof(fc.constant(0), fc.integer({ min: 0, max: 1200 * USD })),
     dayMicro: fc.oneof(fc.constant(0), fc.integer({ min: 0, max: 200 * USD })),
@@ -85,8 +85,8 @@ describe('gateOf, pure (N57)', () => {
       const on = i.buildOn && i.gate.kind === 'row' && i.gate.gate.enabled && i.gate.gate.budgetMicro !== null && i.gate.gate.budgetSetBy !== null
       if (!on) expect(answer).toBe('off')
       else if (i.paused) expect(answer).toBe('paused')
-      else if (!zoneKnown(i.zone)) expect(answer).toBe('off')
-      else expect(['off', 'paused']).not.toContain(answer)
+      else if (!zoneKnown(i.zone)) expect(answer).toBe('tz_invalid')
+      else expect(['off', 'paused', 'tz_invalid']).not.toContain(answer)
       // `go` needs every part: what N54 calls on.
       if (answer === 'go') expect(on && !i.paused && zoneKnown(i.zone)).toBe(true)
     }), { numRuns: RUNS })
@@ -155,6 +155,10 @@ describe('gateOf, pure (N57)', () => {
     expect(gateOf({ ...base, op: 'brief', pool: { monthMicro: 100 * USD, dayMicro: 50 * USD, holdMicro: 0 } })).toBe('go')
     // Off by the build alone, with the row on.
     expect(gateOf({ ...base, op: 'poll', buildOn: false })).toBe('off')
+    // A zone the runtime doesn't know: every start answers `tz_invalid` (the caller raises N55's alert), after off and paused.
+    for (const op of GATE_OPS) expect(gateOf({ ...base, op, zone: 'Mars/Olympus_Mons' }), op).toBe('tz_invalid')
+    expect(gateOf({ ...base, op: 'poll', zone: 'Mars/Olympus_Mons', paused: true })).toBe('paused')
+    expect(gateOf({ ...base, op: 'poll', zone: 'Mars/Olympus_Mons', buildOn: false })).toBe('off')
   })
 })
 
@@ -177,7 +181,7 @@ const stepArb: fc.Arbitrary<Step> = fc.oneof(
   { weight: 4, arbitrary: fc.record({ k: fc.constant('on' as const), by: fc.constantFrom('admin' as const, 'inhouse' as const) }) },
   { weight: 3, arbitrary: fc.record({ k: fc.constant('off' as const), by: fc.constantFrom('admin' as const, 'inhouse' as const) }) },
   { weight: 3, arbitrary: fc.record({ k: fc.constant('budget' as const), by: fc.constantFrom('admin' as const, 'inhouse' as const), usd: fc.integer({ min: 10, max: 1000 }) }) },
-  { weight: 1, arbitrary: fc.record({ k: fc.constant('quiet' as const), from: fc.constantFrom('20:00', '22:00', '00:00'), to: fc.constantFrom('07:00', '06:00', '00:00') }) },
+  { weight: 1, arbitrary: fc.record({ k: fc.constant('quiet' as const), from: fc.constantFrom('20:00', '22:00', '00:00'), to: fc.constantFrom('07:00', '06:00', '00:00', '08:00') }) },
   { weight: 1, arbitrary: fc.constant({ k: 'pause' as const }) },
   { weight: 1, arbitrary: fc.constant({ k: 'resume' as const }) },
   { weight: 1, arbitrary: fc.constant({ k: 'restore' as const }) },
@@ -190,7 +194,7 @@ const ADMIN = 'm_gate_admin'
 const INHOUSE = 'm_gate_inhouse'
 let restores = 0
 /** The control: the sequences reached each state the property is about, so a refuse-everything store fails it. */
-const reached = { on: 0, offAfterOn: 0, restoreAfterOn: 0, agentResetThenOn: 0, inhouseRefused: 0 }
+const reached = { on: 0, offAfterOn: 0, restoreAfterOn: 0, agentResetThenOn: 0, inhouseRefused: 0, briefRefused: 0, repaired: 0 }
 
 /** The model: what the switch should say, kept apart from the code under test. */
 interface Model { enabled: boolean; budgetUsd: number | null; adminSet: boolean; paused: boolean; corrupt: boolean }
@@ -204,14 +208,22 @@ async function runSequence(steps: Step[], nowMs: number): Promise<void> {
   /** Every epoch a background row may carry: each epoch the gate was on at. An off or a restore must leave them behind. */
   const onEpochs: number[] = []
   let maxSeen = 0
-  const rev = async () => (await readGateRow(db)).kind === 'row' ? ((await readGateRow(db)) as { gate: Gate }).gate.rev : 0
+  /** The stored revision, read raw: a corrupt row's too (a save names it to repair the row). */
+  const rev = async () => (await db.prepare('SELECT rev FROM proactive_gate WHERE id = 1').first<number>('rev')) ?? 0
+  /** The stored epoch, read raw. */
+  const storedEpoch = async () => (await db.prepare('SELECT epoch FROM proactive_gate WHERE id = 1').first<number>('epoch')) ?? 0
   const actor = (by: 'admin' | 'inhouse') => ({ kind: by, memberId: by === 'admin' ? ADMIN : INHOUSE })
   let i = 0
   for (const s of steps) {
     const at = { actorId: s.k === 'on' || s.k === 'off' || s.k === 'budget' ? actor(s.by).memberId : ADMIN, requestId: `req-g-${i++}`, nowMs }
     if (s.k === 'pause') m.paused = true
     else if (s.k === 'resume') m.paused = false
-    else if (s.k === 'agent_reset') gen = 0
+    else if (s.k === 'agent_reset') {
+      // BrandAgent's generation is gone; what's left to pass is in D1: the row's epoch and every on-epoch a background
+      // row there may carry.
+      gen = 0
+      maxSeen = Math.max(0, await storedEpoch(), ...onEpochs)
+    }
     else if (s.k === 'drop_row') {
       await db.prepare('DELETE FROM proactive_gate').run()
       Object.assign(m, { enabled: false, budgetUsd: null, adminSet: false, corrupt: false })
@@ -227,39 +239,56 @@ async function runSequence(steps: Step[], nowMs: number): Promise<void> {
       const before = await readGateRow(db)
       await holdProactive(db, { restoreId: `20261130T000000000Z-${(restores++).toString(16).padStart(8, '0')}`, nowMs, actorId: ADMIN })
       if (before.kind !== 'absent') m.enabled = false
-    } else if (!m.corrupt) {
+    } else {
       const change = s.k === 'on' ? { enabled: true } : s.k === 'off' ? { enabled: false } : s.k === 'budget' ? { budgetMicro: s.usd * USD } : { quietFrom: s.from, quietTo: s.to }
       const by = s.k === 'quiet' ? actor('admin') : actor(s.by)
-      const epochBefore = readGateRow(db).then(r => (r.kind === 'row' ? r.gate.epoch : 0))
-      await epochBefore
+      const epochBefore = await storedEpoch()
+      const wasCorrupt = m.corrupt
+      if (wasCorrupt) {
+        // A corrupt row's budget doesn't parse (5 micro-USD), so it reads as none and the switch as off (salvage).
+        Object.assign(m, { enabled: false, budgetUsd: null, adminSet: false })
+      }
       const done = await store.update({ ifRev: await rev(), ...change }, by, at, agent)
-      // The model's answer for each.
-      // A switch that went through: BrandAgent's generation is the gate's new epoch (the final permit compares them).
-      const after = await readGateRow(db)
-      if ((s.k === 'on' || s.k === 'off') && 'ok' in done && after.kind === 'row' && after.gate.epoch !== (await epochBefore)) expect(gen).toBe(after.gate.epoch)
+      // Any save that moved the epoch (a switch, a repair): BrandAgent's generation is the gate's new epoch (the final
+      // permit compares them), and it passed the one stored before.
+      const epochAfter = await storedEpoch()
+      if ('ok' in done && epochAfter !== epochBefore) {
+        expect(gen).toBe(epochAfter)
+        expect(epochAfter).toBeGreaterThan(epochBefore)
+      }
       if ('refused' in done && by.kind === 'inhouse') reached.inhouseRefused++
+      // The model's answer for each.
       if (s.k === 'on') {
-        if (by.kind === 'inhouse' && !m.adminSet) expect(done).toEqual({ refused: 'forbidden' })
+        if (by.kind === 'inhouse' && !m.adminSet) expect(done).toEqual({ refused: 'admin_budget_required' })
         else if (!m.adminSet) expect(done).toEqual({ invalid: 'budget_required' })
-        else if (!('ok' in done)) expect(done).toEqual({ invalid: 'brief_in_quiet' })
-        else m.enabled = true
+        else {
+          // The brief can't be in quiet hours here: no save leaves it there (the quiet step below is refused first).
+          expect('ok' in done).toBe(true)
+          m.enabled = true
+        }
       } else if (s.k === 'off') {
         if (by.kind === 'inhouse' && !m.adminSet && m.enabled) throw new Error('model: on without an Admin budget')
         expect('ok' in done).toBe(true)
         m.enabled = false
       } else if (s.k === 'budget') {
         const raise = m.budgetUsd === null || s.usd > m.budgetUsd
-        if (by.kind === 'inhouse' && (!m.adminSet || (raise && s.usd !== m.budgetUsd))) {
-          if (s.usd !== m.budgetUsd) expect(done).toEqual({ refused: 'forbidden' })
-        } else {
+        if (by.kind === 'inhouse' && s.usd !== m.budgetUsd && raise) expect(done).toEqual({ refused: 'admin_only_budget' })
+        else if (by.kind === 'inhouse' && s.usd !== m.budgetUsd && !m.adminSet) expect(done).toEqual({ refused: 'admin_budget_required' })
+        else {
           expect('ok' in done).toBe(true)
           if (by.kind === 'admin') m.adminSet = true
           m.budgetUsd = s.usd
         }
-      } else if (!('ok' in done)) {
-        // New quiet hours that cover the brief are refused while on.
+      } else if (s.to === '08:00') {
+        // Quiet hours over the brief (07:30) are refused on every save but an off, on or off (N55).
         expect(done).toEqual({ invalid: 'brief_in_quiet' })
-        expect(m.enabled).toBe(true)
+        reached.briefRefused++
+      } else {
+        expect('ok' in done).toBe(true)
+      }
+      if (wasCorrupt && 'ok' in done) {
+        m.corrupt = false
+        reached.repaired++
       }
     }
 
@@ -314,6 +343,12 @@ describe('N54 across the store, restores and BrandAgent (failures 1 to 3)', () =
         [[{ k: 'budget', by: 'admin', usd: 50 }, { k: 'on', by: 'admin' }, { k: 'off', by: 'admin' }, { k: 'on', by: 'admin' }, { k: 'agent_reset' }, { k: 'restore' }, { k: 'on', by: 'admin' }]],
         // The Inhouse team before any Admin budget, then raising one.
         [[{ k: 'on', by: 'inhouse' }, { k: 'budget', by: 'inhouse', usd: 20 }, { k: 'budget', by: 'admin', usd: 30 }, { k: 'budget', by: 'inhouse', usd: 40 }, { k: 'on', by: 'inhouse' }, { k: 'pause' }, { k: 'resume' }]],
+        // #836's review (seed 1394064757): D1 and BrandAgent both wiped, so epoch 1 is new again.
+        [[{ k: 'budget', by: 'admin', usd: 10 }, { k: 'on', by: 'admin' }, { k: 'drop_row' }, { k: 'budget', by: 'admin', usd: 10 }, { k: 'agent_reset' }, { k: 'on', by: 'admin' }]],
+        // A corrupt row while on: off for every start; the Inhouse team's other changes refused, its off repairs it.
+        [[{ k: 'budget', by: 'admin', usd: 100 }, { k: 'on', by: 'admin' }, { k: 'corrupt' }, { k: 'budget', by: 'inhouse', usd: 50 }, { k: 'off', by: 'inhouse' }, { k: 'on', by: 'admin' }, { k: 'budget', by: 'admin', usd: 60 }, { k: 'on', by: 'admin' }]],
+        // Quiet hours over the brief, refused while off as well as on.
+        [[{ k: 'quiet', from: '22:00', to: '08:00' }, { k: 'budget', by: 'admin', usd: 30 }, { k: 'on', by: 'admin' }, { k: 'quiet', from: '00:00', to: '08:00' }]],
       ],
     })
     for (const [what, n] of Object.entries(reached)) expect(n, what).toBeGreaterThan(0)

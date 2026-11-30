@@ -37,14 +37,16 @@ export interface GateDbRow {
 }
 
 /**
- * The row as the gate trusts it. Stricter than the table's CHECKs: a budget outside $10 to the maximum, an epoch or rev
- * past the contract's bound, or a `budget_set_by` that isn't a member id is a corrupt row, and a corrupt row is off.
+ * The row as the gate trusts it. Stricter than the table's CHECKs: a budget under $10, an epoch or rev past the
+ * contract's bound, or a `budget_set_by` that isn't a member id is a corrupt row, and a corrupt row is off. A budget over
+ * the maximum isn't corrupt (a later, lower maximum must not switch a brand off by surprise): writes hold the maximum,
+ * and the pool's cap clamps to it (`capOf`).
  */
 const GateRowSchema = z.object({
   id: z.literal(1),
   enabled: z.union([z.literal(0), z.literal(1)]),
   epoch: ProactiveEpochSchema,
-  budget_micro: z.number().int().min(PROACTIVE_BUDGET_MICRO.min).max(PROACTIVE_BUDGET_MICRO.max).nullable(),
+  budget_micro: z.number().int().min(PROACTIVE_BUDGET_MICRO.min).nullable(),
   budget_set_by: MemberIdSchema.nullable(),
   quiet_from: LocalTimeSchema,
   quiet_to: LocalTimeSchema,
@@ -68,13 +70,16 @@ export interface Gate {
   updatedAtMs: number
 }
 
-/** What a read of the row found: no row (off, N54: no seed), a row that doesn't parse (off), or the row. */
-export type GateRead = { kind: 'absent' } | { kind: 'corrupt'; why: string } | { kind: 'row'; gate: Gate }
+/**
+ * What a read of the row found: no row (off, N54: no seed), a row that doesn't parse (off; `raw` is the row as stored,
+ * for the store's repair), or the row.
+ */
+export type GateRead = { kind: 'absent' } | { kind: 'corrupt'; why: string; raw: Record<string, unknown> } | { kind: 'row'; gate: Gate }
 
 export function parseGate(raw: unknown): GateRead {
   if (raw === null || raw === undefined) return { kind: 'absent' }
   const p = GateRowSchema.safeParse(raw)
-  if (!p.success) return { kind: 'corrupt', why: p.error.issues.map(i => i.path.join('.')).join(',') }
+  if (!p.success) return { kind: 'corrupt', why: p.error.issues.map(i => i.path.join('.')).join(','), raw: { ...(raw as Record<string, unknown>) } }
   const r = p.data
   return {
     kind: 'row',
@@ -171,7 +176,7 @@ export interface GateInput {
   /** BrandAgent's pause flag. */
   paused: boolean
   nowMs: number
-  /** The brand's zone (`g:tz`). One the runtime doesn't know stops everything (N55's `tz_invalid`; the caller raises it). */
+  /** The brand's zone (`g:tz`). One the runtime doesn't know stops everything: `tz_invalid` (N55; the caller raises it). */
   zone: string
   /** What the pool has used, and the hold this start would add (0 for a start that books nothing). */
   pool: PoolUse & { holdMicro: number }
@@ -185,7 +190,8 @@ export interface GateInput {
 const QUIET_OPS: ReadonlySet<GateOp> = new Set(['run_start', 'grant_send', 'slack_line'])
 
 /**
- * N57. No I/O. Order: off, then paused; then a zone the runtime doesn't know (off); then the month's budget spent
+ * N57. No I/O. Order: off, then paused; then a zone the runtime doesn't know (`tz_invalid`: the caller raises N55's
+ * alert); then the month's budget spent
  * (everything but the brief, which is free); then quiet hours for a run start, a new run's turn start, a grant-backed
  * send and a Slack line; then the day, with the new hold: past 3 times the share `budget_day`, past 80% `urgent_only`
  * unless the check is urgent (everything but the brief).
@@ -198,11 +204,11 @@ export function gateOf(i: GateInput): GateAnswer {
   try {
     month = monthOf(i.nowMs, i.zone)
   } catch (e) {
-    if (e instanceof RangeError) return 'off'
+    if (e instanceof RangeError) return 'tz_invalid'
     throw e
   }
   const q = quietAt({ nowMs: i.nowMs, zone: i.zone, from: g.quietFrom, to: g.quietTo })
-  if ('tzInvalid' in q) return 'off'
+  if ('tzInvalid' in q) return 'tz_invalid'
   if (i.op === 'brief') return 'go'
   const cap = capOf(g)
   if (i.pool.monthMicro >= cap) return 'budget_month'

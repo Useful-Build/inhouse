@@ -204,7 +204,7 @@ describe('routes 180 and 181, filled by M5-S, through the whole /api/* path (thi
     for (const role of ['member', 'admin', 'inhouse'] as const) {
       const r = await call(r180, role)
       expect(r.status, role).toBe(200)
-      expect(r.body, role).toMatchObject({ available: false, enabled: false, rev: 0, budgetMicro: null, pool: { state: 'off', capMicro: 0 } })
+      expect(r.body, role).toMatchObject({ available: false, enabled: false, rev: 0, budgetMicro: null, pool: { state: 'off', capMicro: 0 }, unreadable: false })
     }
     expect(await linesAfter(before)).toEqual([])
     expect(await rowCounts()).toEqual(Object.fromEntries(M5_TABLES.map(t => [t, 0])))
@@ -217,7 +217,9 @@ describe('routes 180 and 181, filled by M5-S, through the whole /api/* path (thi
     expect(await rowCounts()).toMatchObject({ proactive_gate: 0 })
     const saved = await send('PUT', '/api/proactive', 'admin', { ifRev: 0, budgetMicro: 100_000_000 })
     expect(saved).toMatchObject({ status: 200, body: { budgetMicro: 100_000_000, budgetSetBy: who.admin, adminBudgetSet: true, rev: 1, enabled: false } })
-    expect(await send('PUT', '/api/proactive', 'inhouse', { ifRev: 1, budgetMicro: 100_000_001 })).toEqual(FORBIDDEN)
+    expect(await send('PUT', '/api/proactive', 'inhouse', { ifRev: 1, budgetMicro: 100_000_001 })).toEqual({ status: 403, body: { error: { code: 'forbidden', reason: 'admin_only_budget' } } })
+    expect(await send('PUT', '/api/proactive', 'admin', { ifRev: 1, enabled: true, briefAt: '06:00' })).toEqual({ status: 403, body: { error: { code: 'forbidden', reason: 'proactive_off_build' } } })
+    expect(await send('PUT', '/api/proactive', 'admin', { ifRev: 1, briefAt: '06:00' })).toEqual({ status: 400, body: { error: { code: 'invalid', reason: 'brief_in_quiet' } } })
     expect(await send('PUT', '/api/proactive', 'inhouse', { ifRev: 1, budgetMicro: 9_000_000 })).toEqual({ status: 400, body: { error: { code: 'invalid' } } })
     expect(await send('PUT', '/api/proactive', 'inhouse', { ifRev: 1, budgetMicro: 50_000_000 })).toMatchObject({ status: 200, body: { budgetMicro: 50_000_000, budgetSetBy: who.admin, rev: 2 } })
     const stale = await send('PUT', '/api/proactive', 'admin', { ifRev: 1, quietFrom: '21:00' })
