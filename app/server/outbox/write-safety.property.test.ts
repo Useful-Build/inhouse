@@ -86,6 +86,11 @@
 // and each requested under its `<tool_use_id>#<n>` key, sometimes stopped part way (a crash between two inserts) and then
 // asked again in full (the replay). The oracle is the same, plus:
 //  W11. one call, one set: after the replay, each proposal's key names at most one row or item.
+// Stage 1 M5-G1a (N63, N65) adds a background run's request (origin `proactive`, no asker) among the M3 steps, with brand
+// and member grants on the same tags made by the steps before it:
+//  W12. a background request writes nothing and is refused: the outbox resolves it with the chat scope, so `decideCore`
+//       refuses it `not_in_background` (or a refusal that comes before it), whatever grants exist. M5-G1b, which wires
+//       the background scope and the Admins card, widens this to the card and the grant path.
 // Planted bugs (each seen red, then restored; the PRs list them) prove the oracle has teeth.
 import { fc } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
@@ -575,6 +580,8 @@ type Step =
   | { k: 'conn'; change: 'trust' | 'confirm' | 'tool_changed' | 'pause' | 'resume' | 'regen' }
   /** Stage 1 M4-K3: one admitted script's proposals; `crashAfter`: stopped after that many, then all asked again. */
   | { k: 'script'; who: Who | 'system'; origin: 'chat' | 'job'; ops: { op: Op; size: Size }[]; crashAfter: number | null }
+  /** Stage 1 M5-G1a (N65): a background run's request (origin `proactive`, no asker) through the outbox's own path. */
+  | { k: 'background'; op: Op; size: Size }
 
 const who = fc.constantFrom<Who>(0, 1, 2, 3)
 const target = fc.oneof({ weight: 3, arbitrary: fc.constant('own' as const) }, { weight: 1, arbitrary: who })
@@ -917,6 +924,8 @@ interface Outcome {
   /** #597: the rare paths this run reached. */
   paths: { grantItemCalls: number; restoreInItemCall: number; crashBeforeItemResult: number }
   m3Effects: number
+  /** Stage 1 M5-G1a (W12): background requests made, and how many `decideCore`'s background steps refused. */
+  background: { asked: number; notInBackground: number }
   problems: string[]
 }
 
@@ -1018,6 +1027,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
   let flipInCall = false
   const late: Promise<void>[] = []
   let admitted = 0
+  const background = { asked: 0, notInBackground: 0 }
   const problems: string[] = []
 
   hub.onCall = req => {
@@ -1433,6 +1443,23 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
         if (!replay) last.request = { invocation, args, op: opNow, ctx }
         break
       }
+      case 'background': {
+        // Stage 1 M5-G1a (W12): the outbox resolves a request with the operation's chat scope (`{ shop }`), and until M5-G1b
+        // resolves background requests with their background scope (permissions/background.ts `resolveBackground`),
+        // `decideCore` refuses every background request `not_in_background` (or a refusal before it). Nothing is written.
+        const before = await db.prepare('SELECT (SELECT COUNT(*) FROM outbox_actions) + (SELECT COUNT(*) FROM outbox_items) + (SELECT COUNT(*) FROM permission_uses) AS n').first<number>('n')
+        const r = await port.request(
+          { asker: null, origin: 'proactive', chatId: 'c_ws_bg', jobId: null, nowMs: now, invocation: { runId: 'r_ws_bg', turnId: 't_ws_bg', toolUseId: fresh('tu') } },
+          { operation: OPERATION[s.op], args: argsFor(s.op, ++token, s.size) }, { mode: 'tool' },
+        )
+        background.asked++
+        if (r.outcome !== 'refused') problems.push(`W12: a background request was ${r.outcome}`)
+        else if (r.reason === 'not_in_background') background.notInBackground++
+        else if (!['over_ceiling', 'over_limit', 'invalid_args', 'account_unavailable', 'not_listed'].includes(r.reason)) problems.push(`W12: a background request refused ${r.reason}`)
+        const after = await db.prepare('SELECT (SELECT COUNT(*) FROM outbox_actions) + (SELECT COUNT(*) FROM outbox_items) + (SELECT COUNT(*) FROM permission_uses) AS n').first<number>('n')
+        if (after !== before) problems.push('W12: a background request wrote a row')
+        break
+      }
       case 'burst': {
         // Parallel appends: calls of one kind from one chat at once (each its own invocation).
         const asker1 = await actor(PEOPLE[s.who])
@@ -1830,7 +1857,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
   const itemEffects = calls.filter(c => c.n !== null).reduce((a, c) => a + c.writes.length, 0)
   const m3Effects = calls.filter(c => c.operation !== 'shopify.order.tag_add' && c.operation !== 'slack.channel.post').reduce((a, c) => a + c.writes.length, 0)
   paths.grantItemCalls = calls.filter(c => c.n !== null && (claimOf(c)?.grantId ?? null) !== null).length
-  return { effects, admitted, itemEffects, m3Effects, paths, problems }
+  return { effects, admitted, itemEffects, m3Effects, paths, background, problems }
 }
 
 /** The world's daily maximum for Shopify tags: tight in a third of the runs each, so a grant's day fills. */
@@ -2186,6 +2213,29 @@ describe('the write-safety gate (M3-W): every operation, batches, admin cards, l
     expect(totals.effects, `writes over ${runs} runs: ${JSON.stringify(totals)}`).toBeGreaterThan(M3_FLOOR.effects)
     expect(totals.items, `item writes over ${runs} runs: ${JSON.stringify(totals)}`).toBeGreaterThan(M3_FLOOR.items)
     expect(totals.m3, `M3 operations' writes over ${runs} runs: ${JSON.stringify(totals)}`).toBeGreaterThan(M3_FLOOR.m3)
+  }, 600_000)
+
+  it('M5-G1a: holds W1 to W12 with background requests among the M3 steps; none is admitted or writes', async () => {
+    const totals = { effects: 0, asked: 0, refused: 0 }
+    const runs = 40
+    const steps = fc.oneof(
+      W(2, fc.record({ k: fc.constant('background' as const), op: m3Op, size: m3Size })),
+      W(5, m3StepArb),
+    )
+    await fc.assert(fc.asyncProperty(fc.boolean(), fc.array(steps, { minLength: 20, maxLength: 50 }), async (granted, rest) => {
+      // Half the worlds start with a member's "Always allow" on the tags, so a chat grant on the same shop exists.
+      const out = await runSequence([...(granted ? allow(0, 'shop') : []), ...rest], { ceiling: true, perDayMax: 50, m3: true })
+      totals.effects += out.effects
+      totals.asked += out.background.asked
+      totals.refused += out.background.notInBackground
+      expect(out.problems).toEqual([])
+    }), { numRuns: runs })
+    console.info(`M5-G1a W12: ${JSON.stringify(totals)} over ${runs} runs`)
+    // Controls: background requests were made and reached the background steps of decideCore, and the chat steps around
+    // them still sent.
+    expect(totals.asked).toBeGreaterThan(runs)
+    expect(totals.refused).toBeGreaterThan(runs / 2)
+    expect(totals.effects).toBeGreaterThan(0)
   }, 600_000)
 
   it('holds W1 to W11 when a script proposes: its kinds collected, crashes part way and replays, then answered and sent', async () => {

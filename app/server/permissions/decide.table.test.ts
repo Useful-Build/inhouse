@@ -14,14 +14,19 @@ import { decideCore } from './decide.ts'
 import { POLICY_REV } from './policy.ts'
 import type { Asker, CeilingFacts, DecideCtx, GrantFacts, Origin, Resolved, Verdict } from './types.ts'
 
-const PERTURBATIONS = ['none', 'holder_other', 'holder_brand_member', 'holder_brand_admin', 'account', 'gen', 'operation', 'scope', 'policy', 'role', 'ceiling', 'revoked'] as const
+// Stage 1 M5 (N63): `background` (a grant made for background work), `expired` (its expiry is the decision's time) and
+// `expiring` (its expiry still ahead).
+const PERTURBATIONS = ['none', 'holder_other', 'holder_brand_member', 'holder_brand_admin', 'account', 'gen', 'operation', 'scope', 'policy', 'role', 'ceiling', 'revoked',
+  'background', 'expired', 'expiring'] as const
 type Perturbation = (typeof PERTURBATIONS)[number]
 const CEILINGS = ['enabled_rev1', 'enabled_rev2', 'disabled', 'absent'] as const
+/** The decision's clock. */
+const NOW = 1_000
 
 function grantFor(p: Perturbation, r: Resolved, loweredRev: number, mineRole: 'member' | 'admin'): GrantFacts {
   const g: GrantFacts = {
     id: 'pg_tableAAAAAAAAAAAAAAAAA', holder: 'member:m_asker', accountId: r.accountId, accountGen: r.accountGen, operation: r.operation,
-    scopeKey: r.scopeKey, perDay: 5, unitsMax: 1, policyRev: POLICY_REV, grantedRole: mineRole, ceilingRev: loweredRev, revokedAtMs: null,
+    scopeKey: r.scopeKey, perDay: 5, unitsMax: 1, policyRev: POLICY_REV, grantedRole: mineRole, ceilingRev: loweredRev, revokedAtMs: null, runsIn: 'all', expiresAtMs: null,
   }
   switch (p) {
     case 'none': return g
@@ -36,12 +41,15 @@ function grantFor(p: Perturbation, r: Resolved, loweredRev: number, mineRole: 'm
     case 'role': return { ...g, grantedRole: 'admin' }
     case 'ceiling': return { ...g, ceilingRev: loweredRev + 1 }
     case 'revoked': return { ...g, revokedAtMs: 1 }
+    case 'background': return { ...g, runsIn: 'background' }
+    case 'expired': return { ...g, expiresAtMs: NOW }
+    case 'expiring': return { ...g, expiresAtMs: NOW + 1 }
   }
 }
 
 /** Whether the scenario's grant covers, from its meaning: the asker's own at or below their role, or an admin's brand grant. */
 function stillCovers(p: Perturbation, asker: Asker, mineRole: 'member' | 'admin'): boolean {
-  if (p === 'none') return asker.role === 'admin' || mineRole === 'member'
+  if (p === 'none' || p === 'expiring') return asker.role === 'admin' || mineRole === 'member'
   if (p === 'holder_brand_admin') return true
   if (p === 'role') return asker.role === 'admin'
   return false
@@ -65,7 +73,7 @@ describe('decideCore, every combination', () => {
           const ceiling: CeilingFacts | undefined = c === 'absent' ? undefined
             : { enabled: c !== 'disabled', perDayMax: 50, loweredRev, unitsMax: ceilingAdmits ? units : units - 1, bulkThreshold, batchMax: 500, rev: 1 }
           const asker: Asker | null = askerRole === null ? null : { memberId: 'm_asker', role: askerRole }
-          const ctx: DecideCtx = { asker, origin, chatId: 'c_t', nowMs: 1 }
+          const ctx: DecideCtx = { asker, origin, chatId: 'c_t', nowMs: NOW }
           const g = { ...grantFor(p, r, loweredRev, mineRole), unitsMax: grantAdmits ? units : units - 1 }
           const got = decideCore({ ceiling: ceiling ? { 'shopify.order.tag_add': ceiling } : {}, grants: [g], allowOnceCount: allowOnce }, ctx, r)
 

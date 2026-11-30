@@ -37,7 +37,7 @@ let k = 0
 const grantId = () => `pg_lim${Date.now().toString(36)}${++k}`.padEnd(25, 'A').slice(0, 25)
 const grantOf = (over: Partial<GrantFacts> = {}): GrantFacts => ({
   id: grantId(), holder: `member:${HOLDER}`, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add',
-  scopeKey: `shop=lim-${k}`, perDay: 50, unitsMax: 1, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null, ...over,
+  scopeKey: `shop=lim-${k}`, perDay: 50, unitsMax: 1, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null, runsIn: 'all', expiresAtMs: null, ...over,
 })
 const exec = (s: { sql: string; params: readonly unknown[] }) => db.prepare(s.sql).bind(...s.params)
 const run = (s: { sql: string; params: readonly unknown[] }) => exec(s).run()

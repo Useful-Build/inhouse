@@ -60,7 +60,13 @@ export const ceilingsArb = (op: WriteOperationKey): fc.Arbitrary<Ceilings> => fc
   return out
 })
 
-const PERTURB = ['none', 'none', 'none', 'none', 'none', 'none', 'none', 'none', 'holder_other', 'holder_brand', 'account', 'gen', 'operation', 'scope', 'policy', 'role', 'ceiling', 'revoked'] as const
+/** `ctxArb`'s clock: every drawn decision is at this instant, so a grant's expiry is judged against it. */
+export const NOW_MS = 1_800_000_000_000
+
+// Stage 1 M5 (N63): `background` (a grant made for background work, which never covers a chat, a job or a routine),
+// `expired` (its expiry is now: covers nothing) and `expiring` (its expiry is still ahead: covers as `none` does).
+const PERTURB = ['none', 'none', 'none', 'none', 'none', 'none', 'none', 'none', 'holder_other', 'holder_brand', 'account', 'gen', 'operation', 'scope', 'policy', 'role', 'ceiling', 'revoked',
+  'background', 'expired', 'expiring'] as const
 
 /** One grant for this action: covering, or covering but for one perturbation. */
 export const grantArb = (r: Resolved, ceilings: Ceilings, asker: Asker | null, i: number, ids: { other: string }): fc.Arbitrary<GrantFacts> =>
@@ -71,7 +77,7 @@ export const grantArb = (r: Resolved, ceilings: Ceilings, asker: Asker | null, i
     const role = asker?.role === 'admin' ? mineRole : 'member'
     const g: GrantFacts = {
       id: `pg_t${String(i).padStart(21, '0')}`, holder: `member:${askerId}`, accountId: r.accountId, accountGen: r.accountGen,
-      operation: r.operation, scopeKey: r.scopeKey, perDay, unitsMax, policyRev: POLICY_REV, grantedRole: role, ceilingRev: loweredRev, revokedAtMs: null,
+      operation: r.operation, scopeKey: r.scopeKey, perDay, unitsMax, policyRev: POLICY_REV, grantedRole: role, ceilingRev: loweredRev, revokedAtMs: null, runsIn: 'all', expiresAtMs: null,
     }
     switch (p) {
       case 'none': return g
@@ -85,6 +91,9 @@ export const grantArb = (r: Resolved, ceilings: Ceilings, asker: Asker | null, i
       case 'role': return { ...g, grantedRole: 'admin' }
       case 'ceiling': return { ...g, ceilingRev: loweredRev + 1 }
       case 'revoked': return { ...g, revokedAtMs: 5 }
+      case 'background': return { ...g, runsIn: 'background' }
+      case 'expired': return { ...g, expiresAtMs: NOW_MS }
+      case 'expiring': return { ...g, expiresAtMs: NOW_MS + 1 }
     }
   })
 
@@ -96,7 +105,7 @@ export const ctxArb = (askerId: string, withNull: boolean): fc.Arbitrary<DecideC
     : fc.record({ memberId: fc.constant(askerId), role: fc.constantFrom('member' as const, 'admin' as const) }),
   origin: originArb,
   chatId: fc.constant('c_chat'),
-  nowMs: fc.constant(1_800_000_000_000),
+  nowMs: fc.constant(NOW_MS),
 })
 
 /** The action's policy revision: current most of the time. */

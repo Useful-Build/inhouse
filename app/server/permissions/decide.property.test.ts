@@ -24,12 +24,13 @@
 //      origin, grants or nudge count, its guardrail the effect's (else `bulk`, else `access`); every other exact card is
 //      the asker's, and nothing is refused `needs_admin` any more.
 import { fc, test } from '@fast-check/vitest'
-import { describe, expect } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { decideCore } from './decide.ts'
 import { POLICY_REV } from './policy.ts'
 import { resolve } from './resolve.ts'
-import { OPS, ceilingsArb, ctxArb, grantArb, policyRevArb, recordsArb, unitsArb } from './test-arbitraries.ts'
-import type { Asker, DecideFacts, GrantFacts, Resolved, ResolveFacts, WriteOperationKey } from './types.ts'
+import { NOW_MS, OPS, ceilingsArb, ctxArb, grantArb, policyRevArb, recordsArb, unitsArb } from './test-arbitraries.ts'
+import { OTHER_CHECK, SHOP, bgGrantArb, bgResolvedArb, bgScope, bgWant, keyOf } from './test-background.ts'
+import type { Asker, DecideCtx, DecideFacts, GrantFacts, Resolved, ResolveFacts, WriteOperationKey } from './types.ts'
 
 const ASKER_ID = 'm_asker'
 
@@ -63,13 +64,16 @@ const caseArb = fc.tuple(resolvedArb, ctxArb(ASKER_ID, true)).chain(([r, ctx]) =
 // ---------- the reference, written from N9's words ----------
 
 const rank = (role: 'member' | 'admin') => (role === 'admin' ? 2 : 1)
-/** I1's reference: which grants cover this action for this asker. */
+/**
+ * I1's reference: which grants cover this action for this asker. Stage 1 M5 (N63): only a grant made for chats, jobs and
+ * routines (`runs_in = 'all'`), and not expired at the decision's time (`ctxArb`'s fixed `NOW_MS`).
+ */
 function covering(f: DecideFacts, asker: Asker, r: Resolved): GrantFacts[] {
   const c = f.ceiling[r.operation]
   if (!c) return []
   return f.grants.filter(g => {
     const holderOk = g.holder === 'brand' ? g.grantedRole === 'admin' : g.holder === `member:${asker.memberId}` && rank(asker.role) >= rank(g.grantedRole)
-    return holderOk && g.revokedAtMs === null && g.accountId === r.accountId && g.accountGen === r.accountGen &&
+    return holderOk && g.revokedAtMs === null && g.runsIn === 'all' && (g.expiresAtMs === null || NOW_MS < g.expiresAtMs) && g.accountId === r.accountId && g.accountGen === r.accountGen &&
       g.operation === r.operation && g.scopeKey === r.scopeKey && g.ceilingRev === c.loweredRev &&
       g.policyRev === POLICY_REV && r.policyRev === POLICY_REV
   })
@@ -262,4 +266,119 @@ describe('resolve (I8)', () => {
       expect(await resolve(facts(over), { operation: 'mcp.tool.call', args })).toEqual({ refuse: { verdict: 'refuse', reason: 'account_unavailable' } })
     },
   )
+})
+
+// ---------- Stage 1 M5-G1a: a background run's request (N63, N65) ----------
+// Invariants, written before the code (the reference is test-background.ts, sharing no code with decide.ts):
+//  B1. for origin `proactive`, `decideCore` gives exactly N65's verdict: over_ceiling, then over_limit past the ceiling's
+//      largest call, then `not_in_background` for any operation but `tag_add`, a request not on its own background scope
+//      (the chat's `{ shop }`, unsorted or other tags, a malformed check, a key that isn't the scope's) or any guardrail;
+//      then `run` under a live, unexpired brand grant an Admin made for background work on that scope that admits the
+//      units, `over_limit` when such grants exist and none admits them, else an Admins card (`ask`, no nudge);
+//  B2. the asker never matters to a background decision (it has none; one passed in is ignored);
+//  B3. a background grant never covers a chat, a job or a routine, whatever its scope;
+//  B4. never an `exact` card, never a nudge, and never a grant held by a member, made for `all`, made by a member role,
+//      expired, revoked or on another tag or check.
+describe('decideCore for a background run (M5-G1a)', () => {
+  const bgCaseArb = bgResolvedArb().chain(c => ceilingsArb(c.r.operation).chain(ceilings => fc.record({
+    c: fc.constant(c),
+    f: fc.record({
+      ceiling: fc.constant(ceilings),
+      grants: fc.integer({ min: 0, max: 4 }).chain(n => fc.tuple(...Array.from({ length: n }, (_, i) => bgGrantArb(c, ceilings, i)))),
+      allowOnceCount: fc.integer({ min: 0, max: 5 }),
+    }) as fc.Arbitrary<DecideFacts>,
+  })))
+  const bgCtx = { asker: null, origin: 'proactive' as const, chatId: 'c_bg', nowMs: NOW_MS }
+  const tally = new Map<string, number>()
+  const count = (k: string) => tally.set(k, (tally.get(k) ?? 0) + 1)
+
+  test.prop([bgCaseArb], { numRuns: 2_000 })('B1: exactly N65\'s verdict', ({ c, f }) => {
+    const v = decideCore(f, bgCtx, c.r)
+    expect(v, JSON.stringify({ scoping: c.scoping, grants: f.grants })).toEqual(bgWant(f, c.r, NOW_MS))
+    count(v.verdict === 'refuse' ? v.reason : v.verdict)
+  })
+
+  test.prop([bgCaseArb, fc.constantFrom('member' as const, 'admin' as const)])('B2: the asker never matters', ({ c, f }, role) => {
+    expect(decideCore(f, { ...bgCtx, asker: { memberId: ASKER_ID, role } }, c.r)).toEqual(decideCore(f, bgCtx, c.r))
+  })
+
+  test.prop([bgCaseArb, fc.constantFrom('chat' as const, 'job' as const, 'routine' as const), fc.constantFrom('member' as const, 'admin' as const)])(
+    'B3: a background grant never covers a chat, a job or a routine', ({ c, f }, origin, role) => {
+      const v = decideCore(f, { ...bgCtx, origin, asker: { memberId: ASKER_ID, role } }, c.r)
+      if (v.verdict === 'run') expect(f.grants.find(g => g.id === v.grantId)!.runsIn).toBe('all')
+      // Every grant drawn here is a brand grant; only those made for `all` may run anything outside background work.
+      if (f.grants.every(g => g.runsIn === 'background')) expect(v.verdict).not.toBe('run')
+    },
+  )
+
+  test.prop([bgCaseArb])('B4: never exact, never a nudge, never a grant N63 rules out', ({ c, f }) => {
+    const v = decideCore(f, bgCtx, c.r)
+    expect(v.verdict).not.toBe('exact')
+    if (v.verdict === 'ask') expect(v).toEqual({ verdict: 'ask', nudge: false, approver: 'admins' })
+    if (v.verdict === 'run') {
+      const g = f.grants.find(x => x.id === v.grantId) as GrantFacts & { p: string }
+      expect(['none', 'expiring']).toContain(g.p)
+    }
+  })
+
+  it('reached every answer (a generator that stops drawing one proves nothing)', () => {
+    for (const k of ['run', 'ask', 'over_ceiling', 'over_limit', 'not_in_background']) expect(tally.get(k) ?? 0, k).toBeGreaterThan(10)
+  })
+
+  // The plants, one by one (N72): each is a grant the property draws, pinned here so its answer is never left to chance.
+  describe('the G1a plants, pinned', () => {
+    const ceiling = { enabled: true, perDayMax: 50, loweredRev: 1, unitsMax: 5, bulkThreshold: 5, batchMax: 500, rev: 1 }
+    const r: Resolved = {
+      operation: 'shopify.order.tag_add', args: { orderIds: ['gid://shopify/Order/1'], tags: ['vip'] }, accountId: 'shopify:store', accountGen: 1_000,
+      scope: bgScope(['vip']), scopeKey: keyOf(bgScope(['vip'])), records: 1, units: 1,
+      effects: { money: false, customer: false, destructive: false, access: false, unreviewed: false }, memberMay: true, payloadHash: '0'.repeat(64), policyRev: POLICY_REV,
+    }
+    const grant: GrantFacts = {
+      id: 'pg_bgPinAAAAAAAAAAAAAAAA', holder: 'brand', accountId: r.accountId, accountGen: r.accountGen, operation: r.operation, scopeKey: r.scopeKey,
+      perDay: 50, unitsMax: 5, policyRev: POLICY_REV, grantedRole: 'admin', ceilingRev: 1, revokedAtMs: null, runsIn: 'background', expiresAtMs: NOW_MS + 1,
+    }
+    const decide = (g: Partial<GrantFacts>, rr: Partial<Resolved> = {}, ctx: Partial<DecideCtx> = {}) =>
+      decideCore({ ceiling: { [r.operation]: ceiling }, grants: [{ ...grant, ...g }], allowOnceCount: 9 }, { ...bgCtx, ...ctx }, { ...r, ...rr })
+    const ASKS = { verdict: 'ask', nudge: false, approver: 'admins' }
+
+    it('control: the covering background grant runs it', () => expect(decide({})).toEqual({ verdict: 'run', grantId: grant.id }))
+    it('a member grant used in background asks', () => expect(decide({ holder: 'member:m_asker' })).toEqual(ASKS))
+    it('an `all` grant used in background asks', () => expect(decide({ runsIn: 'all' })).toEqual(ASKS))
+    it('a background grant used in a chat never runs', () => {
+      expect(decide({}, { scope: { shop: SHOP }, scopeKey: `shop=${SHOP}` }, { origin: 'chat', asker: { memberId: ASKER_ID, role: 'admin' } }).verdict).toBe('ask')
+      expect(decide({ scopeKey: `shop=${SHOP}` }, { scope: { shop: SHOP }, scopeKey: `shop=${SHOP}` }, { origin: 'chat', asker: { memberId: ASKER_ID, role: 'admin' } }).verdict).toBe('ask')
+      // Control: the same grant made for `all` runs the chat's call.
+      expect(decide({ scopeKey: `shop=${SHOP}`, runsIn: 'all' }, { scope: { shop: SHOP }, scopeKey: `shop=${SHOP}` }, { origin: 'chat', asker: { memberId: ASKER_ID, role: 'admin' } }).verdict).toBe('run')
+    })
+    it('an expired grant asks, at its expiry and after; a moment before, it runs', () => {
+      expect(decide({ expiresAtMs: NOW_MS })).toEqual(ASKS)
+      expect(decide({ expiresAtMs: NOW_MS - 1 })).toEqual(ASKS)
+      expect(decide({ expiresAtMs: NOW_MS + 1 })).toEqual({ verdict: 'run', grantId: grant.id })
+      // The same in a chat: an expired `all` grant covers nothing.
+      const chat = { scope: { shop: SHOP }, scopeKey: `shop=${SHOP}` }
+      const asker = { origin: 'chat' as const, asker: { memberId: ASKER_ID, role: 'admin' as const } }
+      expect(decide({ scopeKey: `shop=${SHOP}`, runsIn: 'all', expiresAtMs: NOW_MS }, chat, asker).verdict).toBe('ask')
+      expect(decide({ scopeKey: `shop=${SHOP}`, runsIn: 'all', expiresAtMs: NOW_MS + 1 }, chat, asker).verdict).toBe('run')
+    })
+    it('another tag is not covered: a grant for vip never runs vip and rush, or rush', () => {
+      for (const tags of [['vip', 'Rush'], ['Rush']]) {
+        expect(decide({}, { args: { orderIds: ['gid://shopify/Order/1'], tags }, scope: bgScope(tags), scopeKey: keyOf(bgScope(tags)) })).toEqual(ASKS)
+      }
+      // Nor the same tag for another check.
+      expect(decide({}, { scope: bgScope(['vip'], OTHER_CHECK), scopeKey: keyOf(bgScope(['vip'], OTHER_CHECK)) })).toEqual(ASKS)
+    })
+    it('a guarded operation is refused, never carded', () => {
+      expect(decide({}, { effects: { ...r.effects, customer: true } })).toEqual({ verdict: 'refuse', reason: 'not_in_background' })
+      expect(decide({}, { records: 6, units: 1 })).toEqual({ verdict: 'refuse', reason: 'not_in_background' })
+      for (const op of OPS.filter(o => o !== 'shopify.order.tag_add')) {
+        expect(decideCore({ ceiling: { [op]: ceiling }, grants: [], allowOnceCount: 0 }, bgCtx, { ...r, operation: op }), op).toEqual({ verdict: 'refuse', reason: 'not_in_background' })
+      }
+    })
+    it('a request on the chat\'s scope is refused, so no grant made from it could cover any tag', () => {
+      expect(decide({ scopeKey: `shop=${SHOP}` }, { scope: { shop: SHOP }, scopeKey: `shop=${SHOP}` })).toEqual({ verdict: 'refuse', reason: 'not_in_background' })
+    })
+    it('a covering grant past its largest call is refused over_limit, never a count card', () => {
+      expect(decide({ unitsMax: 1 }, { units: 2, records: 2 })).toEqual({ verdict: 'refuse', reason: 'over_limit' })
+    })
+  })
 })

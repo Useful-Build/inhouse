@@ -54,21 +54,23 @@ export async function channel(db: D1Database, id: string, name: string, addedBy:
 }
 
 /**
- * A grant row as the facts say (scope JSON from the key's one `name=value`). `unitsMax` may be left out: the row then
- * takes 0760's default of 1, M2's one unit per call.
+ * A grant row as the facts say (scope JSON from the key's `name=value` pairs). `unitsMax` may be left out: the row then
+ * takes 0760's default of 1, M2's one unit per call. Stage 1 M5: `runsIn` and `expiresAtMs` may be left out too, for
+ * 0840's defaults (`all`, no expiry), every grant made before M5.
  */
-export type GrantRowInput = Omit<GrantFacts, 'unitsMax'> & { unitsMax?: number }
+export type GrantRowInput = Omit<GrantFacts, 'unitsMax' | 'runsIn' | 'expiresAtMs'> & { unitsMax?: number; runsIn?: GrantFacts['runsIn']; expiresAtMs?: number | null }
 
 export async function insertGrant(db: D1Database, g: GrantRowInput, at = 1): Promise<void> {
-  const [k, v] = g.scopeKey.split('=')
+  const scope = Object.fromEntries(g.scopeKey.split('&').map(p => p.split('=').map(decodeURIComponent)))
   await db.prepare(
     `INSERT INTO permission_grants (id, holder, holder_member, account_id, account_gen, operation, scope_json, scope_key, per_day,
-       units_max, policy_rev, granted_by, granted_role, ceiling_rev, granted_at_ms, revoked_at_ms)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       units_max, policy_rev, granted_by, granted_role, ceiling_rev, granted_at_ms, revoked_at_ms, runs_in, expires_at_ms)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(
     g.id, g.holder, g.holder.startsWith('member:') ? g.holder.slice('member:'.length) : null, g.accountId, g.accountGen, g.operation,
-    JSON.stringify({ [decodeURIComponent(k)]: decodeURIComponent(v) }), g.scopeKey, g.perDay, g.unitsMax ?? 1, g.policyRev,
+    JSON.stringify(scope), g.scopeKey, g.perDay, g.unitsMax ?? 1, g.policyRev,
     g.holder.startsWith('member:') ? g.holder.slice('member:'.length) : 'm_system', g.grantedRole, g.ceilingRev, at, g.revokedAtMs,
+    g.runsIn ?? 'all', g.expiresAtMs ?? null,
   ).run()
 }
 

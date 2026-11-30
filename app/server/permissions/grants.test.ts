@@ -32,7 +32,7 @@ const uid = () => `${Date.now().toString(36)}${++k}`
 const grantId = () => `pg_${uid().padEnd(22, 'A').slice(0, 22)}`
 const shopGrant = (holder: string, over: Partial<GrantFacts> = {}): GrantFacts => ({
   id: grantId(), holder, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add', scopeKey: 'shop=store-a',
-  perDay: 5, unitsMax: 1, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null, ...over,
+  perDay: 5, unitsMax: 1, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null, runsIn: 'all', expiresAtMs: null, ...over,
 })
 const reserve = (grant: string, actionId: string, units = 1, day = '2026-11-26') =>
   reserveUseSql({ actionId, actionRev: 1, grantId: grant, day, units, atMs: NOW })
@@ -126,7 +126,7 @@ describe('reserving a use (failures 1 and 2)', () => {
       const guard = claimGuardSql('a')
       const passes = await db.prepare(`WITH a AS (SELECT ? AS id, 1 AS rev, 'run' AS verdict, 'chat' AS origin, 'm_use_d' AS asked_by, NULL AS approved_by,
           ? AS grant_id, 'shopify:store' AS account_id, ? AS account_gen, 'shopify.order.tag_add' AS operation, ? AS policy_rev, ? AS scope_key,
-          '{"shop":"store-a"}' AS scope_json, 1 AS records, 1 AS units, 'person' AS approver_kind) SELECT COUNT(*) AS n FROM a WHERE ${guard.sql}`)
+          '{"shop":"store-a"}' AS scope_json, 1 AS records, 1 AS units, 'person' AS approver_kind, 'single' AS kind, NULL AS proactive_epoch) SELECT COUNT(*) AS n FROM a WHERE ${guard.sql}`)
         .bind(`ac_${order}`, g.id, SHOP_GEN, POLICY_REV, g.scopeKey, ...guard.params).first<number>('n')
       expect(passes).toBe(0)
     }

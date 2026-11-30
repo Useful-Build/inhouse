@@ -124,7 +124,7 @@ describe('decideCore on the new operations (N23; M3-X changes only the member re
   const ctx = (role: 'member' | 'admin'): DecideCtx => ({ asker: { memberId: 'm_asker', role }, origin: 'chat', chatId: 'c_1', nowMs: 1 })
   const grant = (r: Resolved): GrantFacts => ({
     id: 'pg_AAAAAAAAAAAAAAAAAAAAAA', holder: 'member:m_asker', accountId: r.accountId, accountGen: r.accountGen, operation: r.operation, scopeKey: r.scopeKey,
-    perDay: 200, unitsMax: 50, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
+    perDay: 200, unitsMax: 50, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null, runsIn: 'all', expiresAtMs: null,
   })
   const decide = async (operation: WriteOperationKey, args: unknown, role: 'member' | 'admin', c: Partial<CeilingFacts> = {}, withGrant = true) => {
     const r = await resolve(facts(), { operation, args })

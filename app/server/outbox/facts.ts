@@ -48,6 +48,7 @@ type CeilingRow = {
 type GrantRow = {
   id: string; holder: string; account_id: string; account_gen: number; operation: WriteOperationKey; scope_key: string; per_day: number; units_max: number
   policy_rev: number; granted_role: 'member' | 'admin'; ceiling_rev: number; revoked_at_ms: number | null
+  runs_in: 'all' | 'background'; expires_at_ms: number | null
 }
 
 const DEFAULT_LABEL = { shopify: 'Shopify', slack: 'Slack' } as const
@@ -106,16 +107,22 @@ export function outboxFacts(d: {
     },
 
     async decideFacts(r, ctx) {
-      const holders = ctx.asker ? [memberHolder(ctx.asker.memberId), 'brand'] : ['brand']
+      // Stage 1 M5 (N63, N65): a background run reads only the brand's background grants; everything else only grants
+      // made for chats, jobs and routines (`runs_in = 'all'`). `decideCore` checks both again, and the expiry.
+      const background = ctx.origin === 'proactive'
+      const holders = background ? ['brand'] : ctx.asker ? [memberHolder(ctx.asker.memberId), 'brand'] : ['brand']
       const [ceilings, grants, once] = await Promise.all([
         all<CeilingRow>(db, stmt('SELECT operation, enabled, per_day_max, lowered_rev, units_max, bulk_threshold, batch_max, rev FROM permission_ceiling')),
         all<GrantRow>(db, stmt(
-          `SELECT id, holder, account_id, account_gen, operation, scope_key, per_day, units_max, policy_rev, granted_role, ceiling_rev, revoked_at_ms
-           FROM permission_grants WHERE revoked_at_ms IS NULL AND operation = ? AND account_id = ? AND holder IN (${holders.map(() => '?').join(', ')})`,
-          r.operation, r.accountId, ...holders,
+          `SELECT id, holder, account_id, account_gen, operation, scope_key, per_day, units_max, policy_rev, granted_role, ceiling_rev, revoked_at_ms,
+             runs_in, expires_at_ms
+           FROM permission_grants WHERE revoked_at_ms IS NULL AND operation = ? AND account_id = ? AND runs_in = ?
+             AND holder IN (${holders.map(() => '?').join(', ')})`,
+          r.operation, r.accountId, background ? 'background' : 'all', ...holders,
         )),
-        // "Allow once" answers: an `ask` card this member approved for this operation and scope, with no grant.
-        ctx.asker
+        // "Allow once" answers: an `ask` card this member approved for this operation and scope, with no grant. None for a
+        // background run (no one asked; its card never nudges).
+        ctx.asker && !background
           ? first<{ n: number }>(db, stmt(
             `SELECT COUNT(*) AS n FROM outbox_actions WHERE asked_by = ? AND approved_by = ? AND operation = ? AND scope_key = ?
                AND verdict = 'ask' AND grant_id IS NULL AND approved_at_ms >= ?`,
@@ -135,7 +142,7 @@ export function outboxFacts(d: {
         grants: grants.map((g): GrantFacts => ({
           id: g.id, holder: g.holder, accountId: g.account_id, accountGen: g.account_gen, operation: g.operation, scopeKey: g.scope_key,
           perDay: g.per_day, unitsMax: g.units_max, policyRev: g.policy_rev, grantedRole: g.granted_role, ceilingRev: g.ceiling_rev,
-          revokedAtMs: g.revoked_at_ms,
+          revokedAtMs: g.revoked_at_ms, runsIn: g.runs_in, expiresAtMs: g.expires_at_ms,
         })),
         allowOnceCount: once?.n ?? 0,
       }

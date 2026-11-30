@@ -2,7 +2,8 @@
 // while the grant is live, the operation enabled, the grant made under the current ceiling and policy and on the
 // account's current generation (defence in depth: the claim checks them too), the call's units within both the grant's
 // and the ceiling's `units_max` (the largest single call), and the day's unreleased units for the grant, less the batch
-// items released from them, plus these units stay within `MIN(grant.per_day, ceiling.per_day_max)`. A revoked grant or a disabled operation
+// items released from them, plus these units stay within `MIN(grant.per_day, ceiling.per_day_max)`. Stage 1 M5 (N63): and
+// the grant unexpired at the reservation (`expires_at_ms` after `atMs`, or none). A revoked grant or a disabled operation
 // leaves the minimum NULL, so nothing is inserted. A zero-row insert doesn't fail a D1 batch, so the outbox composes
 // its batch on the ledger's stamp pattern: its later statements act only where this row exists (N11). The caller mints
 // the action id first; `decide` returns no statements.
@@ -44,7 +45,7 @@ const isCount = (n: number) => Number.isSafeInteger(n) && n >= 1
 
 /**
  * The one statement that reserves a use, or inserts nothing (the grant's day is spent, the call is past a `units_max`,
- * the grant revoked or out of ceiling).
+ * the grant revoked, expired or out of ceiling).
  */
 export function reserveUseSql(r: UseReservation): Stmt {
   if (!isCount(r.units)) throw new Error('reserveUseSql: units must be a whole number, at least 1')
@@ -53,12 +54,12 @@ export function reserveUseSql(r: UseReservation): Stmt {
      SELECT ?, ?, ?, g.id, ?, ?, ?
      FROM permission_grants g
      JOIN permission_ceiling c ON c.operation = g.operation AND c.enabled = 1
-     WHERE g.id = ? AND g.revoked_at_ms IS NULL AND g.ceiling_rev = c.lowered_rev AND g.policy_rev = ?
+     WHERE g.id = ? AND g.revoked_at_ms IS NULL AND (g.expires_at_ms IS NULL OR g.expires_at_ms > ?) AND g.ceiling_rev = c.lowered_rev AND g.policy_rev = ?
        AND EXISTS (SELECT 1 FROM connector_accounts ca WHERE ca.account_id = g.account_id AND ca.connected_at_ms = g.account_gen
          AND (ca.disconnected_at_ms IS NULL OR ca.disconnected_at_ms < ca.connected_at_ms))
        AND ? <= g.units_max AND ? <= c.units_max
        AND ${DAY_IN_USE} + ? <= MIN(g.per_day, c.per_day_max)`,
-    `${r.actionId}#${r.actionRev}`, r.actionId, r.actionRev, r.day, r.units, r.atMs, r.grantId, POLICY_REV, r.units, r.units, r.day, r.day, r.units,
+    `${r.actionId}#${r.actionRev}`, r.actionId, r.actionRev, r.day, r.units, r.atMs, r.grantId, r.atMs, POLICY_REV, r.units, r.units, r.day, r.day, r.units,
   )
 }
 

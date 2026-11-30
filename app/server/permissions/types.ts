@@ -8,10 +8,14 @@ import type { AccountConnector, Effects } from '../outbox/operations/types.ts'
 
 export type { Guardrail, WriteOperationKey }
 
-/** Where a proposal comes from: a person's chat turn, a job's turn, or a routine's. */
-export type Origin = 'chat' | 'job' | 'routine'
+/**
+ * Where a proposal comes from: a person's chat turn, a job's turn, or a routine's. Stage 1 M5 (N65): `proactive`, a
+ * background run's turn (its asker is null). Decided as its own origin, but stored as `routine` with the epoch it was
+ * made under (`outbox_actions.proactive_epoch`): a new stored origin needs a table rebuild (0730's CHECK).
+ */
+export type Origin = 'chat' | 'job' | 'routine' | 'proactive'
 
-/** The member an action would be asked of. Null for a system routine (no one to ask). */
+/** The member an action would be asked of. Null for a system routine (no one to ask) and for a background run (N65). */
 export interface Asker { memberId: string; role: MemberRole }
 
 export interface DecideCtx { asker: Asker | null; origin: Origin; chatId: string; nowMs: number }
@@ -56,13 +60,17 @@ export type RefuseReason =
   | 'too_many_waiting'
   | 'writes_off'
   // Stage 1 M5 (M5-A, N63, N65): a proposal from a background run that isn't a pinned-tag `shopify.order.tag_add` (every other
-  // operation, a guardrail, a batch or a collection): refused, never carded; the finding says "Needs a decision". Nothing
-  // returns it before M5-G1a.
+  // operation, a guardrail, a batch or a collection): refused, never carded; the finding says "Needs a decision". Returned by
+  // `decideCore` for origin `proactive` (M5-G1a).
   | 'not_in_background'
 
 export type Verdict =
   | { verdict: 'run'; grantId: string }
-  | { verdict: 'ask'; nudge: boolean }
+  /**
+   * `approver` (Stage 1 M5, N65): `admins` only for a background run's card, which any active Admin answers (the card
+   * offers "Always allow adding the tag X in background work"). Absent: the asker's own card, as before M5.
+   */
+  | { verdict: 'ask'; nudge: boolean; approver?: 'admins' }
   /**
    * `approver` (Stage 1 M3, N25): `asker` is M2's card, answered by the person who asked; `admins` is a card any active
    * admin answers (a member asked for an operation with `memberMay: false`, from M3-X).
@@ -165,6 +173,17 @@ export interface GrantFacts {
   ceilingRev: number
   /** Null while live. `decideCore` treats a set value as no grant, whatever the caller's query did. */
   revokedAtMs: number | null
+  /**
+   * Stage 1 M5 (N63, 0840): where it applies. `all`: every grant made before M5, used by chats, jobs and team routines
+   * and never by a background run. `background`: an Admin's "Always allow adding the tag X in background work", used by
+   * background runs only. Required, so no reader can leave it out and have a background grant read as a chat's.
+   */
+  runsIn: 'all' | 'background'
+  /**
+   * Stage 1 M5 (N63, 0840): when it stops covering (`now >= expiresAtMs`), or null for never (every grant before M5).
+   * Checked in `covers`, `coversBackground`, `reserveUseSql` and the claim; an expired grant just asks again.
+   */
+  expiresAtMs: number | null
 }
 
 /** What `decideCore` reads: the ceiling, the grants for this operation and account, and the nudge count. */
