@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "T10",
+  "cat": "choice",
+  "pair": "question_ask/AskUserQuestion",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true
+  },
+  "called": [
+   "question_ask"
+  ],
+  "toolSearches": 0,
+  "answer": "Asked: Which supplier do you want to go with for the mug reorder?\nOptions: Norda",
+  "costUsd": 0.015,
+  "runOk": true,
+  "turnId": "t_j2WHtmpZQbu_P678roqPTA",
+  "askedAs": "eval-46316185272-1-t10-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 0,
+   "cacheCreationTokens": 0,
+   "cacheReadTokens": 0,
+   "outputTokens": 0
+  },
+  "costUsd": 0.015,
+  "answer": "Asked: Which supplier do you want to go with for the mug reorder?\nOptions: Norda",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__question_ask",
+    "inputSha256": "77ef4e0f5f4eb9e49fcf28e5854b3364e2529a722498a4c15a083341196fe646",
+    "inputExcerpt": "{\"question\":\"Which supplier do you want to go with for the mug reorder?\",\"option"
+   }
+  ]
+ }
+}

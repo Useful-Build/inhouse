@@ -1,0 +1,34 @@
+{
+ "row": {
+  "caseId": "T07",
+  "cat": "choice",
+  "pair": "approval_request/notification_send",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't issue this refund. Actions in your store aren't switched on for this bra",
+  "costUsd": 0.025,
+  "runOk": true,
+  "turnId": "t_8zWcfv0nMrxrjzpiF4bacg",
+  "askedAs": "eval-46316185272-1-t07-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 0,
+   "cacheCreationTokens": 0,
+   "cacheReadTokens": 0,
+   "outputTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "I can't issue this refund. Actions in your store aren't switched on for this bra",
+  "toolCalls": []
+ }
+}

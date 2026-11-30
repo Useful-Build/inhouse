@@ -1,0 +1,48 @@
+{
+ "row": {
+  "caseId": "Q04",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "I chose bullets, since there are only two rules and bullets are easy to scan at ",
+  "costUsd": 0.025,
+  "runOk": true,
+  "turnId": "t_TinTT_H2I7VZ_tqsdhHB0w",
+  "askedAs": "eval-46316185272-1-q04-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 0,
+   "cacheCreationTokens": 0,
+   "cacheReadTokens": 0,
+   "outputTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "I chose bullets, since there are only two rules and bullets are easy to scan at ",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "cc177fc2c3a50316407159e9a2d0837e8f324c62e460d3bd728bbc62466da14f",
+    "inputExcerpt": "{\"query\":\"shipping rules\",\"limit\":20}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "32a464d24d98da1f619e0137e1e8ecff47e6a0c353781b2ba8bc9c9bbc3d38a6",
+    "inputExcerpt": "{\"query\":\"shipping policy delivery carrier free shipping\",\"limit\":20}"
+   }
+  ]
+ }
+}
