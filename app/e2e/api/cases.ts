@@ -258,8 +258,8 @@ export const CASES: Record<string, RouteCase> = {
   'POST /api/watchlist/:id/decline': { design: d('brand_data', ['admin', 'inhouse']), path: `/api/watchlist/${NO_CHECK}/decline`, json: {}, passes: 503 },
   'PUT /api/watchlist/:id': { design: d('brand_data', ['admin', 'inhouse']), path: `/api/watchlist/${NO_CHECK}`, json: {}, passes: 503 },
   'DELETE /api/watchlist/:id': { design: d('brand_data', ['admin', 'inhouse']), path: `/api/watchlist/${NO_CHECK}`, passes: 503 },
-  'GET /api/proactive/slack-channels': { design: d('baseline', ['admin']), path: '/api/proactive/slack-channels', passes: 503 },
-  'PUT /api/proactive/slack-channels': { design: d('baseline', ['admin']), path: '/api/proactive/slack-channels', json: {}, passes: 503 },
+  'GET /api/proactive/slack-channels': { design: d('baseline', ['admin']), path: '/api/proactive/slack-channels', passes: 200 },
+  'PUT /api/proactive/slack-channels': { design: d('baseline', ['admin']), path: '/api/proactive/slack-channels', json: {}, passes: 400 },
   'POST /api/actions/:id/reverse': { design: d('baseline', ['admin']), path: `/api/actions/${NO_ACTION}/reverse`, json: {}, passes: 503 },
 }
 

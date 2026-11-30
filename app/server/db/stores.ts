@@ -76,6 +76,9 @@ import type { CeilingStore } from '../api/ceiling-store.ts'
 // Stage 1 M4-R2: the copy of the tools connected by address (routes 70, 161 to 163 and 171).
 import { toolConnectionStore } from './tool-connections.ts'
 import type { ToolConnectionStore } from './tool-connections.ts'
+// Stage 1 M5-K: the public Slack channels background work may read (routes 189 and 190).
+import { proactiveSlackStore } from '../proactive/slack-scope.ts'
+import type { ProactiveSlackStore } from '../proactive/slack-scope.ts'
 
 export interface Stores extends AuthStores {
   members: MemberDirectory & MemberStore
@@ -145,6 +148,8 @@ export interface Stores extends AuthStores {
   ceiling: CeilingStore
   /** Stage 1 M4-R2: the copy of the tools connected by address (routes 70, 161 to 163 and 171; the sync). */
   toolConnections: ToolConnectionStore
+  /** Stage 1 M5-K: the public Slack channels background work may read (routes 189 and 190). */
+  proactiveSlack: ProactiveSlackStore
 }
 
 /** What the stores read from the Worker's env. `AUDIT_HASH_KEY` is a secret on the product Worker (a var in the test build). */
@@ -233,5 +238,6 @@ export function openStores(env: StoresEnv, hook?: AuditHook, testing: { beforePh
     questions: questionStore({ db }),
     ceiling: ceilingStore({ db, hook, env }),
     toolConnections: toolConnectionStore({ db, hook }),
+    proactiveSlack: proactiveSlackStore({ db, hook }),
   }
 }

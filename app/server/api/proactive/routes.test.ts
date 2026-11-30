@@ -29,7 +29,7 @@ const db = env.DB
 const AUTH_CALLS = new Set(['resolvePerson', 'resolveInhouse', 'serviceMember', 'active', 'supportAccess'])
 
 type Role = 'member' | 'admin' | 'inhouse'
-interface LedgerRow { n: number; method: 'GET' | 'PUT' | 'POST' | 'DELETE'; pattern: string; class: 'baseline' | 'brand_data'; allow: Role[]; path: string }
+interface LedgerRow { n: number; method: 'GET' | 'PUT' | 'POST' | 'DELETE'; pattern: string; class: 'baseline' | 'brand_data'; allow: Role[]; path: string; built?: true }
 
 const NO_CHECK = 'wc_AAAAAAAAAAAAAAAAAAAAAA'
 const NO_ACTION = 'ac_AAAAAAAAAAAAAAAAAAAAAA'
@@ -42,8 +42,8 @@ const LEDGER: readonly LedgerRow[] = [
   { n: 185, method: 'POST', pattern: '/api/watchlist/:id/decline', class: 'brand_data', allow: ['admin', 'inhouse'], path: `/api/watchlist/${NO_CHECK}/decline` },
   { n: 186, method: 'PUT', pattern: '/api/watchlist/:id', class: 'brand_data', allow: ['admin', 'inhouse'], path: `/api/watchlist/${NO_CHECK}` },
   { n: 187, method: 'DELETE', pattern: '/api/watchlist/:id', class: 'brand_data', allow: ['admin', 'inhouse'], path: `/api/watchlist/${NO_CHECK}` },
-  { n: 189, method: 'GET', pattern: '/api/proactive/slack-channels', class: 'baseline', allow: ['admin'], path: '/api/proactive/slack-channels' },
-  { n: 190, method: 'PUT', pattern: '/api/proactive/slack-channels', class: 'baseline', allow: ['admin'], path: '/api/proactive/slack-channels' },
+  { n: 189, method: 'GET', pattern: '/api/proactive/slack-channels', class: 'baseline', allow: ['admin'], path: '/api/proactive/slack-channels', built: true },
+  { n: 190, method: 'PUT', pattern: '/api/proactive/slack-channels', class: 'baseline', allow: ['admin'], path: '/api/proactive/slack-channels', built: true },
   { n: 191, method: 'POST', pattern: '/api/actions/:id/reverse', class: 'baseline', allow: ['admin'], path: `/api/actions/${NO_ACTION}/reverse` },
 ]
 const key = (r: { method: string; pattern: string }) => `${r.method} ${r.pattern}`
@@ -129,10 +129,10 @@ describe('the rows are section 6, exactly (failure 1)', () => {
   })
 })
 
-describe('every M5 route answers `not_built` to whoever its row lets in, and nothing else runs (failure 2)', () => {
+describe('every unbuilt M5 route answers `not_built` to whoever its row lets in, and nothing else runs (failure 2)', () => {
   it('Admins, Members on the reads, and the Inhouse team on 180 and 181 without a grant: 503 not_built, no store call, no line, no row', async () => {
     const before = await lastAuditId()
-    for (const l of LEDGER) {
+    for (const l of LEDGER.filter(x => !x.built)) {
       for (const role of ['admin', 'member', 'inhouse'] as const) {
         if (!l.allow.includes(role) || (role === 'inhouse' && l.class === 'brand_data')) continue
         calls = []

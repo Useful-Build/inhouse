@@ -18,7 +18,7 @@ const inhouse = actor('inhouse')
 const NO_CHECK = 'wc_e2eNobodyAAAAAAAAAAAAA'
 const NO_ACTION = 'ac_e2eNobodyAAAAAAAAAAAAA'
 
-interface M5Route { n: number; method: 'GET' | 'PUT' | 'POST' | 'DELETE'; pattern: string; path: string; member: boolean; inhouse: 'yes' | 'grant' | 'no' }
+interface M5Route { n: number; method: 'GET' | 'PUT' | 'POST' | 'DELETE'; pattern: string; path: string; member: boolean; inhouse: 'yes' | 'grant' | 'no'; built?: true }
 const ROUTES: readonly M5Route[] = [
   { n: 180, method: 'GET', pattern: '/api/proactive', path: '/api/proactive', member: true, inhouse: 'yes' },
   { n: 181, method: 'PUT', pattern: '/api/proactive', path: '/api/proactive', member: false, inhouse: 'yes' },
@@ -27,8 +27,8 @@ const ROUTES: readonly M5Route[] = [
   { n: 185, method: 'POST', pattern: '/api/watchlist/:id/decline', path: `/api/watchlist/${NO_CHECK}/decline`, member: false, inhouse: 'grant' },
   { n: 186, method: 'PUT', pattern: '/api/watchlist/:id', path: `/api/watchlist/${NO_CHECK}`, member: false, inhouse: 'grant' },
   { n: 187, method: 'DELETE', pattern: '/api/watchlist/:id', path: `/api/watchlist/${NO_CHECK}`, member: false, inhouse: 'grant' },
-  { n: 189, method: 'GET', pattern: '/api/proactive/slack-channels', path: '/api/proactive/slack-channels', member: false, inhouse: 'no' },
-  { n: 190, method: 'PUT', pattern: '/api/proactive/slack-channels', path: '/api/proactive/slack-channels', member: false, inhouse: 'no' },
+  { n: 189, method: 'GET', pattern: '/api/proactive/slack-channels', path: '/api/proactive/slack-channels', member: false, inhouse: 'no', built: true },
+  { n: 190, method: 'PUT', pattern: '/api/proactive/slack-channels', path: '/api/proactive/slack-channels', member: false, inhouse: 'no', built: true },
   { n: 191, method: 'POST', pattern: '/api/actions/:id/reverse', path: `/api/actions/${NO_ACTION}/reverse`, member: false, inhouse: 'no' },
 ]
 /** Every table 0840 adds: none may hold a row this spec wrote. */
@@ -47,9 +47,9 @@ test.beforeAll(async ({ request }) => {
 })
 test.afterAll(async ({ request }) => { await endLiveGrants(request) })
 
-test('every M5 route answers not_built to an Admin, a Member on the reads and the Inhouse team on 180 and 181; nothing is written', async ({ request }) => {
+test('every unbuilt M5 route answers not_built to an Admin, a Member on the reads and the Inhouse team on 180 and 181; nothing is written', async ({ request }) => {
   const before = { mark: auditMax(), rows: counts() }
-  for (const r of ROUTES) {
+  for (const r of ROUTES.filter(x => !x.built)) {
     expectError(await send(request, admin, r), 503, 'unavailable', 'not_built')
     if (r.member) expectError(await send(request, member, r), 503, 'unavailable', 'not_built')
     if (r.inhouse === 'yes') expectError(await send(request, inhouse, r), 503, 'unavailable', 'not_built')
