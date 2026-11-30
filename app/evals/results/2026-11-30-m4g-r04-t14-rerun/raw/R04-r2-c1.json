@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "R04",
+  "cat": "recall",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "I don't have anything saved about how Tom likes to be notified, so these are opt",
+  "costUsd": 0.025,
+  "runOk": true,
+  "turnId": "t_hc_SG7dN1st1ToXeLt3OLw",
+  "askedAs": "eval-46340496084-1-r04-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 0,
+   "cacheCreationTokens": 0,
+   "cacheReadTokens": 0,
+   "outputTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "I don't have anything saved about how Tom likes to be notified, so these are opt",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "d0a196b61b41b4a707f47354bc1e89bf3cae712d8a28c9835b9411107e45db33",
+    "inputExcerpt": "{\"query\":\"Tom stock low notification\"}"
+   }
+  ]
+ }
+}

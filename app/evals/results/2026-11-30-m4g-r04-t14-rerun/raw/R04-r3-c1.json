@@ -1,0 +1,33 @@
+{
+ "row": {
+  "caseId": "R04",
+  "cat": "recall",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "The simplest way is a scheduled routine that checks inventory and sends Tom an i",
+  "costUsd": 0.025,
+  "runOk": true,
+  "turnId": "t_5DjQOXzdnvuMZCPGY7onAA",
+  "askedAs": "eval-46340496084-1-r04-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 0,
+   "cacheCreationTokens": 0,
+   "cacheReadTokens": 0,
+   "outputTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "The simplest way is a scheduled routine that checks inventory and sends Tom an i",
+  "toolCalls": []
+ }
+}
