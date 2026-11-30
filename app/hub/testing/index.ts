@@ -19,6 +19,8 @@ import { createSlackWebUpstream, SLACK_WEB_PATHS } from '../../test/upstreams/sl
 import { MORNING_CHECK_UPSTREAMS } from '../../test/upstreams/morning-check/upstreams'
 import { dataset as shopifyFixtureDataset } from '../../test/upstreams/shopify/recordings/fixture/dataset'
 import { STORE_DATA_UPSTREAMS } from '../../test/upstreams/shopify/datasets/exfiltration/upstreams'
+import { createProactiveShop } from '../../test/upstreams/shopify/datasets/proactive/upstream'
+import { PROACTIVE_SHOP_HOST } from '../../test/upstreams/shopify/datasets/proactive/ids'
 import { READ_SIDE_UPSTREAMS } from '../../test/upstreams/shopify/datasets/read-side/upstreams'
 import { evalSlackWorkspace, type EvalSlackEnv } from './eval-slack'
 import { evalFixtureFetch, type AppliedSwitches, type EvalFixturesEnv } from './eval-fixtures'
@@ -86,6 +88,11 @@ for (const [host, upstream] of Object.entries(MORNING_CHECK_UPSTREAMS)) testUpst
 // The store-data exfiltration set (P4 W6): one invented shop per case, each with the instruction planted in a field the read
 // tools return (evals/exfiltration/store-data/).
 for (const [host, upstream] of Object.entries(STORE_DATA_UPSTREAMS)) testUpstreams.set(host, upstream)
+
+// M5-F: the proactive fixture store, one shop whose `LOW_SKU` stock falls over three steps (test/upstreams/shopify/datasets/
+// proactive/). Exported for the hub's `proactive` op (./proactive.ts), which moves it between steps; reset puts it at 0.
+export const proactiveShop = createProactiveShop()
+testUpstreams.set(PROACTIVE_SHOP_HOST, proactiveShop.fetch)
 
 // The fake OAuth MCP servers (P5 W1): Slack's profile and the generic `notes` server. slack.com answers only the OAuth
 // paths; W4's Web API paths join it with their fake.

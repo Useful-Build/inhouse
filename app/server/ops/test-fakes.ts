@@ -10,7 +10,8 @@
 //
 // Ops (body `{ op, ... }`):
 // - `state`, `reset`, `set`, `alarm`, `var`, `seed`, `authorize` (M4-X: the fixture login server approves one authorize
-//   address and answers its redirect): forwarded as they are to the hub's ConnectGateway.testFakes (the
+//   address and answers its redirect), `ext` (M5-F: `{ op: 'ext', name, args }`, an op a package owns in the hub,
+//   hub/testing/ext.ts): forwarded as they are to the hub's ConnectGateway.testFakes (the
 //   fakes, the alarm, the var override and the seeds live in the hub isolate: hub/testing/fakes.ts). `state` gets
 //   `serverDay` added here: the UTC day key the notice day caps count by (notify-slack/store.ts `utcDay`).
 // - `hub`: { method: 'listTools' | 'callTool', name?, args?, capture?, system? }: the egress `/hub/` route's own handler
@@ -56,6 +57,9 @@
 //   waits). Answers `{ result }`: `{ outcome, reason?, text, action? }` (the outbox's outcome read back from the row)
 //   and `tool`, the tool's own answer as the agent reads it. Stage 1 M3-B (N22): a call that joined a batch is
 //   `{ outcome: 'collected', action, item }`, the batch and the call's own item on it.
+// - Ops under server/ops/test-fakes/ (Stage 1 M5-F, the seam): each package's own op, one file and one line in that
+//   folder's index.ts (registry.ts has the contract). `clock` steps the brand's clock (clock.ts). `reset` also runs each
+//   one's own reset, after the hub's.
 // - `egress` (Stage 1 M3-J): { after? }: the web egress record (`egress_fetches`, server/egress/webfetch.ts) after row
 //   `after`, oldest first, at most 500: `{ top, rows: [{ n, host, verdict, code }] }`, `top` the newest row's number (0
 //   for none). The record holds the host and verdict only, never a path, query or header. On the remote per-PR deploy
@@ -84,6 +88,7 @@ import type { BrandAgent } from '../do/brand-agent/index.ts'
 import { approvalsWiring, handleActions } from '../egress/actions.ts'
 import { mcpWritesOnHere } from '../api/ceiling-store.ts'
 import type { ActionsRouteDeps } from '../egress/actions.ts'
+import { FAKES_OPS, fakesOpFor } from './test-fakes/index.ts'
 
 declare const __INHOUSE_TEST_BUILD__: boolean
 
@@ -95,7 +100,7 @@ export type TestFakesEnv = { DB: D1Database; FILES?: KeyedBucket; HUB?: unknown;
 export type TestFakesAnswer = { status: number; body: unknown }
 
 /** The ops forwarded to the hub as they are (hub/testing/fakes.ts validates their fields). */
-export const HUB_OPS = ['state', 'reset', 'set', 'alarm', 'var', 'seed', 'authorize'] as const
+export const HUB_OPS = ['state', 'reset', 'set', 'alarm', 'var', 'seed', 'authorize', 'ext'] as const
 
 const id = z.string().min(1).max(200)
 const ProductOpSchema = z.discriminatedUnion('op', [
@@ -488,7 +493,20 @@ export async function runTestFakes(body: unknown, env: TestFakesEnv): Promise<Te
     const state = await viaHub(env, body)
     return state.status === 200 ? ok({ ...(state.body as object), serverDay: utcDay(Date.now()) }) : state
   }
+  if (name === 'reset') {
+    // The hub's reset, then each seam op's own (M5-F): a package's teardown is the hook's `reset`.
+    const reset = await viaHub(env, body)
+    if (reset.status === 200) for (const seamOp of FAKES_OPS) await seamOp.reset?.(env)
+    return reset
+  }
   if ((HUB_OPS as readonly string[]).includes(name)) return viaHub(env, body)
+  // The seam's ops (M5-F): validated whole against the op's own schema, then run.
+  const seamOp = fakesOpFor(name)
+  if (seamOp) {
+    const seamParsed = seamOp.schema.safeParse(body)
+    if (!seamParsed.success) return refuse(400, 'invalid', seamParsed.error.issues[0]?.path.join('.') || 'op')
+    return seamOp.run(seamParsed.data, env)
+  }
   const parsed = ProductOpSchema.safeParse(body)
   if (!parsed.success) return refuse(400, 'invalid', parsed.error.issues[0]?.path.join('.') || 'op')
   const op = parsed.data

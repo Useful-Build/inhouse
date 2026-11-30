@@ -13,6 +13,7 @@
 import { readFileSync } from 'node:fs'
 import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
+import { TRIAGE_SCENARIOS } from '../../../test/scripted-model/scenarios/proactive.ts'
 import { createScriptedModel, type MessagesRequest, type ScriptedBranch, type ScriptedTurn } from '../../../test/scripted-model/index.ts'
 import { HARNESS_MODEL, MORNING_CHECK_ANSWER, MORNING_CHECK_OUTAGE_ANSWER, SCENARIOS, mainLoop, resultOf, STRUCTURED_BAD_TURNS, STRUCTURED_SCHEMA, openParallelHold, parallelSubagents, subagentMarker } from '../../../test/scripted-model/scenarios.ts'
 
@@ -109,7 +110,9 @@ describe('the scripted model', () => {
 
   const toolResult = (id: string): Msg => ({ role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'Friday works.' }] })
 
-  it.each(Object.keys(SCENARIOS))('%s: a side request on turn 0 (no tool list, or another model) is a miss', async (name) => {
+  // M5-F: the triage scenarios answer the proactive tick's one-shot call, which is a request with no tool list (and a model of
+  // its own), so the main-loop rule below can't hold for them; they have the opposite one, pinned in the next test.
+  it.each(Object.keys(SCENARIOS).filter((name) => !(name in TRIAGE_SCENARIOS)))('%s: a side request on turn 0 (no tool list, or another model) is a miss', async (name) => {
     const model = createScriptedModel(SCENARIOS)
     const messages: Msg[] = [{ role: 'user', content: 'q [fx0a1b2c3d]' }]
     expect((await model.handle(req(messages, false, { model: HARNESS_MODEL }), name)).status).toBe(400)
@@ -117,6 +120,14 @@ describe('the scripted model', () => {
     // The miss names the failed check (#tool-turns): no tool list, then the wrong model.
     expect(model.misses.map((m) => m.reason)).toEqual(['the request does not match the turn: no tool list (a side request)', `the request does not match the turn: model claude-haiku-5-5, not ${HARNESS_MODEL}`])
     expect((await model.handle(mainFor(name)(messages), name)).status).toBe(200)
+  })
+
+  it.each(Object.keys(TRIAGE_SCENARIOS))('%s: a request with a tool list is a miss that says so; one naming candidates is answered', async (name) => {
+    const model = createScriptedModel(SCENARIOS)
+    const messages: Msg[] = [{ role: 'user', content: 'Candidates: [{"id":"cand_1"}]' }]
+    expect((await model.handle(req(messages, false, { model: 'claude-haiku-5-5', tools: [{ name: 'Bash' }] }), name)).status).toBe(400)
+    expect((await model.handle(req(messages, false, { model: HARNESS_MODEL }), name)).status).toBe(200)
+    expect(model.misses.map((m) => m.reason)).toEqual(['the request does not match the turn: a triage request sends no tools'])
   })
 
   it.each([
