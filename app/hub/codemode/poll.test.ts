@@ -124,12 +124,36 @@ describe('1. inside a poll only the allowlist runs', () => {
     expect(w.mcp).toHaveLength(1)
   })
 
-  it('an empty allowlist runs a script that calls nothing, and refuses every call', async () => {
+  it('an empty allowlist is refused before any count or load (a check that reads nothing vouches for nothing)', async () => {
     const w = world()
-    w.script = async api => catching(api.call('shopify', 'products_search', {}))
-    const r = await codeRun(gated(w, { slackChannels: [], tools: [] }), poll())
-    expect(r).toMatchObject({ ok: true, value: { data: { result: expect.stringMatching(/^unattended_refused/), failedCalls: 1 } } })
-    expect(w.shopify).toBe(0)
+    expect(await codeRun(gated(w, { slackChannels: [], tools: [] }), poll())).toMatchObject({ ok: false, error: { code: 'unattended_refused' } })
+    expect(w.runs).toEqual([])
+    expect(counters(w)).toEqual([])
+    // The control: one tool in the list, and the same poll runs.
+    expect((await codeRun(gated(w, { slackChannels: [], tools: ['inventory_levels_get'] }), poll())).ok).toBe(true)
+  })
+
+  it('a call the script never awaited counts as failed: the poll can\'t be complete off a read that never finished', async () => {
+    const w = world()
+    let release: () => void = () => {}
+    const held = new Promise<void>(r => { release = r })
+    // Shopify answers only after the script has returned.
+    w.deps.shopifyFor = () => ({ graphql: async () => { w.shopify++; await held; return ok({ data: { productVariants: { nodes: [], pageInfo: { hasNextPage: false } } } }) } })
+    w.script = async api => {
+      void api.call('shopify', 'inventory_levels_get', { sku: 'PS-11' }).catch(() => {})
+      return { complete: true, items: [] }
+    }
+    const r = await codeRun(gated(w, { slackChannels: [], tools: ['inventory_levels_get'] }), poll())
+    release()
+    expect(r).toMatchObject({ ok: true, value: { data: { result: { complete: true, items: [] } } } })
+    expect((r.ok ? (r.value.data as { failedCalls: number }) : { failedCalls: 0 }).failedCalls).toBeGreaterThanOrEqual(1)
+    // The control: the same call awaited is no failure.
+    w.deps.shopifyFor = () => ({ graphql: async () => ok({ data: { productVariants: { nodes: [], pageInfo: { hasNextPage: false } } } }) })
+    w.script = async api => {
+      await api.call('shopify', 'inventory_levels_get', { sku: 'PS-11' })
+      return { complete: true, items: [] }
+    }
+    expect(await codeRun(gated(w, { slackChannels: [], tools: ['inventory_levels_get'] }), poll(CHECK_A, 'p2'))).toMatchObject({ ok: true, value: { data: { failedCalls: 0 } } })
   })
 })
 
@@ -177,7 +201,7 @@ describe('2. code_run under a gate runs only as a poll', () => {
 
   it('never proposes', async () => {
     const w = world()
-    const r = await callReadyTool(gated(w, { slackChannels: [], tools: [] }), poll(), 'code_run', { code: 'return 1' }, { propose: true })
+    const r = await callReadyTool(gated(w, { slackChannels: [], tools: ['inventory_levels_get'] }), poll(), 'code_run', { code: 'return 1' }, { propose: true })
     expect(r).toMatchObject({ ok: false, error: { code: 'unattended_refused' } })
     expect(w.runs).toEqual([])
   })
@@ -186,7 +210,7 @@ describe('2. code_run under a gate runs only as a poll', () => {
 describe('3. warm state', () => {
   it('a poll runs keyed by its check; a chat\'s script with the same code is keyed by the code alone', async () => {
     const w = world()
-    const d = gated(w, { slackChannels: [], tools: [] })
+    const d = gated(w, { slackChannels: [], tools: ['inventory_levels_get'] })
     await codeRun(d, poll(CHECK_A, 'a'))
     await codeRun(d, poll(CHECK_B, 'b'))
     await codeRun(w.deps, run)
@@ -210,7 +234,7 @@ describe('4. the answer', () => {
   it('a poll\'s answer carries failedCalls; a chat\'s answer is unchanged', async () => {
     const w = world()
     w.script = async () => ({ complete: true, items: [{ sku: 'PS-11', days: 5 }] })
-    expect(await codeRun(gated(w, { slackChannels: [], tools: [] }), poll())).toEqual({ ok: true, value: { data: { result: { complete: true, items: [{ sku: 'PS-11', days: 5 }] }, failedCalls: 0, calls: 0, ms: 1 } } })
+    expect(await codeRun(gated(w, { slackChannels: [], tools: ['inventory_levels_get'] }), poll())).toEqual({ ok: true, value: { data: { result: { complete: true, items: [{ sku: 'PS-11', days: 5 }] }, failedCalls: 0, calls: 0, ms: 1 } } })
     expect(await codeRun(w.deps, run)).toEqual({ ok: true, value: { data: { result: { complete: true, items: [{ sku: 'PS-11', days: 5 }] }, calls: 0, ms: 1 } } })
   })
 
@@ -220,7 +244,7 @@ describe('4. the answer', () => {
       await api.call('shopify', 'orders_search', {})
       return 1
     }
-    const r = await codeRun(gated(w, { slackChannels: [], tools: [] }), poll())
+    const r = await codeRun(gated(w, { slackChannels: [], tools: ['inventory_levels_get'] }), poll())
     expect(r).toMatchObject({ ok: true, value: { data: { error: expect.stringMatching(/unattended_refused/), failedCalls: 1 } } })
   })
 })
@@ -228,12 +252,12 @@ describe('4. the answer', () => {
 describe('5. Shopify paused or missing', () => {
   it('stops a poll before anything is counted or loaded, with its code', async () => {
     const w = world()
-    const d = gated(w, { slackChannels: [], tools: [] })
+    const d = gated(w, { slackChannels: [], tools: ['inventory_levels_get'] })
     w.readiness = { ready: false, code: 'paused' }
     expect(await codeRun(d, poll())).toMatchObject({ ok: false, error: { code: 'paused' } })
     w.readiness = { ready: true, policies: [] }
     w.deps.isConfigured = () => false
-    expect(await codeRun(gated(w, { slackChannels: [], tools: [] }), poll())).toMatchObject({ ok: false, error: { code: 'not_configured' } })
+    expect(await codeRun(gated(w, { slackChannels: [], tools: ['inventory_levels_get'] }), poll())).toMatchObject({ ok: false, error: { code: 'not_configured' } })
     expect(w.runs).toEqual([])
     expect(counters(w)).toEqual([])
   })
@@ -242,7 +266,7 @@ describe('5. Shopify paused or missing', () => {
 describe('the log', () => {
   it('a refused unattended code_run logs our fields only', async () => {
     const w = world()
-    await codeRun(gated(w, { slackChannels: [], tools: [] }), run)
+    await codeRun(gated(w, { slackChannels: [], tools: ['inventory_levels_get'] }), run)
     const cm = lines.map(l => JSON.parse(l) as Record<string, unknown>).filter(l => l.event === 'hub_codemode')
     expect(cm).toEqual([{ event: 'hub_codemode', tool: 'code_run', calls: 0, bytes: 0, ms: 0, outcome: 'unattended_refused' }])
   })

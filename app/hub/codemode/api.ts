@@ -78,6 +78,8 @@ export class ScriptApi {
   readonly #sources = new Set<string>()
   /** Stage 1 M5-P1b (N60): calls that threw (refused, failed or past a cap), so a poll is `complete` only when none did. */
   #failed = 0
+  /** Calls not yet settled: once the object is closed, any still pending never finished for the script (#843 review). */
+  #pending = 0
 
   constructor(client: ScriptClient, apiVersion: string, hooks: ScriptApiHooks = {}, tools: ScriptTools | null = null) {
     this.#client = client
@@ -94,9 +96,13 @@ export class ScriptApi {
   get bytes(): number {
     return this.#bytes
   }
-  /** Calls the script made that threw, whatever the reason (the script may have caught them). */
+  /**
+   * Calls the script made that threw, whatever the reason (the script may have caught them), and, once the object is
+   * closed, every call still pending: one the script never awaited (`forEach(async ...)`, a `void` call) didn't finish
+   * before it returned, so what it read never reached the answer.
+   */
   get failed(): number {
-    return this.#failed
+    return this.#failed + (this.#closed ? this.#pending : 0)
   }
   get closed(): boolean {
     return this.#closed
@@ -131,12 +137,20 @@ export class ScriptApi {
     return this.#counted(this.#call(server, tool, args))
   }
 
-  /** Counts a call that threw (the rejection is passed on unchanged). */
+  /** Counts a call that threw (the rejection is passed on unchanged), and the calls not yet settled. */
   #counted<T>(p: Promise<T>): Promise<T> {
-    return p.catch((e: unknown) => {
-      this.#failed++
-      throw e
-    })
+    this.#pending++
+    return p.then(
+      v => {
+        this.#pending--
+        return v
+      },
+      (e: unknown) => {
+        this.#pending--
+        this.#failed++
+        throw e
+      },
+    )
   }
 
   #graphql(query: unknown, variables?: unknown): Promise<{ data: unknown }> {

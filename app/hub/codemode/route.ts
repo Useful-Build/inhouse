@@ -111,11 +111,12 @@ export const codeRun: ToolDef<z.infer<typeof Input>> = {
     const codemode = ctx.codemode
     // The ready gateway's own deps (registry.ts): absent off its path, so `tools` can't be built.
     if (!codemode || !ctx.gateway) return err('not_configured', 'shopify')
-    // Stage 1 M5-P1b (N60, N64): under an unattended gate code_run runs only as a poll (poll.ts), with its allowlist; the
-    // poll job never runs without the gate. Refused before any counter or load.
+    // Stage 1 M5-P1b (N60, N64): under an unattended gate code_run runs only as a poll (poll.ts), with a non-empty allowlist
+    // (a check that reads nothing can't vouch for anything); the poll job never runs without the gate. Refused before any
+    // counter or load.
     const poll = pollOf(ctx.scope)
     const gate = ctx.gateway.unattended
-    if (poll === 'malformed' || ((gate !== undefined || poll !== null) && (gate === undefined || poll === null || gate.tools === null))) {
+    if (poll === 'malformed' || ((gate !== undefined || poll !== null) && (gate === undefined || poll === null || gate.tools === null || gate.tools.size === 0))) {
       log('hub_codemode', { tool: 'code_run', calls: 0, bytes: 0, ms: 0, outcome: 'unattended_refused' })
       return err('unattended_refused', 'code_run')
     }

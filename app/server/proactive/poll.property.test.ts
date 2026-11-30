@@ -121,7 +121,7 @@ describe('the answer (failures 3, 5)', () => {
 })
 
 describe('what is sent (failures 1, 2)', () => {
-  test.prop([fc.string({ minLength: 1, maxLength: 300 }), fc.boolean(), fc.nat({ max: 4_102_444_800_000 }), fc.subarray(['C0PROA0001', 'C0PROA0002', 'C0PROA0004']), fc.subarray(['inventory_levels_get', 'slack_read_channel', 'orders_search', 'desk_notes'])], { numRuns: 150 })(
+  test.prop([fc.string({ minLength: 1, maxLength: 300 }), fc.boolean(), fc.nat({ max: 4_102_444_800_000 }), fc.subarray(['C0PROA0001', 'C0PROA0002', 'C0PROA0004']), fc.subarray(['inventory_levels_get', 'slack_read_channel', 'orders_search', 'desk_notes'], { minLength: 1 })], { numRuns: 150 })(
     'a changed script never reaches the hub; an accepted one is sent once, as the check\'s poll, its attempt stable across retries',
     async (script, changed, dueMs, channels, tools) => {
       const c = await check(script, { tools })
@@ -147,6 +147,14 @@ describe('what is sent (failures 1, 2)', () => {
       expect(h.sent[1]).toEqual(want)
     },
   )
+
+  it('a check with no tools is refused before the hub; the control with one tool is sent', async () => {
+    const h = hub(answer({ result: { complete: true, items: [] }, failedCalls: 0, calls: 0, ms: 1 }))
+    expect(await runPoll({ hub: h, slackChannels: [] }, await check(undefined, { tools: [] }), { dueMs: 3 })).toEqual({ status: 'failed', reason: 'refused', hubAsked: false })
+    expect(h.sent).toEqual([])
+    expect(await runPoll({ hub: h, slackChannels: [] }, await check(), { dueMs: 3 })).toMatchObject({ status: 'complete' })
+    expect(h.sent).toHaveLength(1)
+  })
 
   it('another due time is another attempt; the job is the hub\'s poll prefix; a bad due time throws before anything is sent', async () => {
     const c = await check()

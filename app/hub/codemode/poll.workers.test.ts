@@ -8,19 +8,19 @@
 //  4. concurrent attempts at the real object slip past its guard;
 //  5. a poll meets a warm isolate a chat's script with the same code left;
 //  6. Shopify paused still runs a poll.
-import { env, reset } from 'cloudflare:test'
+import { env, reset, runInDurableObject } from 'cloudflare:test'
 import { exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CallerScope, CallToolOptions, ConnectGateway, HubResult, ReadGateway } from '../index/contract'
 import { slackMcp } from '../testing/index'
-import { readyGatewayDeps } from '../signin/signin'
+import { readyGatewayDeps, signInName } from '../signin/signin'
 import { restrictedDeps, unattendedGate } from '../registry/unattended'
 import { mintTestCode } from '../../test/upstreams/mcp/server'
 import { LOW_SKU, PROACTIVE_SHOP_HOST, STEP_STOCK } from '../../test/upstreams/shopify/datasets/proactive/ids'
 import { DAY_CAP, DAY_CAP_MESSAGE, POLL_DAY_CAP, POLL_DAY_CAP_MESSAGE } from './caps'
 import { pollJob } from './poll'
 import { createCodeMode } from './run'
-import { codeModeConnector, codeRun } from './route'
+import { codeModeConnector, codeRun, utcDay } from './route'
 import type { CounterBumpAnswer } from './types'
 
 const run: CallerScope = { kind: 'run', runId: 'run-p1b', principalId: 'p-1', requestId: 'req-p1b' }
@@ -28,7 +28,7 @@ const server: CallerScope = { kind: 'server', job: 'test', requestId: 'req-p1b-s
 const gw = exports as unknown as { ReadGateway: ReadGateway; ConnectGateway: Required<ConnectGateway> }
 const LOADER = (env as unknown as { LOADER: WorkerLoader }).LOADER
 const shopifySignIn = () => env.SIGNIN.get(env.SIGNIN.idFromName(codeModeConnector.accountId))
-type Paused = { setPaused(accountId: string, paused: boolean): Promise<unknown> }
+type Paused = { setPaused(accountId: string, paused: boolean): Promise<HubResult<{ paused: boolean }>> }
 
 const LISTED = ['C0PROA0001', 'C0PROA0002']
 const checkId = (i: number) => `wc_${String(i).padStart(22, 'W')}`
@@ -116,14 +116,14 @@ describe('3. the day\'s counts', () => {
     const code = 'return { complete: true, items: [] }'
     // Four checks, so no check reaches its run cap (50 an hour) first.
     for (let i = 0; i < POLL_DAY_CAP; i++) {
-      const r = await poll(code, [], i % 4, `poll-${i}`)
+      const r = await poll(code, ['inventory_levels_get'], i % 4, `poll-${i}`)
       expect(r.ok, `attempt ${i + 1}: ${JSON.stringify(r)}`).toBe(true)
     }
-    const refused = await poll(code, [], 1, 'poll-new')
+    const refused = await poll(code, ['inventory_levels_get'], 1, 'poll-new')
     expect(refused).toMatchObject({ ok: false, error: { code: 'rate_limited' } })
     expect(!refused.ok && refused.error.message).toContain(POLL_DAY_CAP_MESSAGE)
     // A replay of an attempt the day counted runs.
-    expect((await poll(code, [], 0, 'poll-0')).ok).toBe(true)
+    expect((await poll(code, ['inventory_levels_get'], 0, 'poll-0')).ok).toBe(true)
     // Chat: DAY_CAP - POLL_DAY_CAP more scripts today, then the day's cap. Each run id stays under its own cap.
     for (let i = 0; i < DAY_CAP - POLL_DAY_CAP; i++) {
       const r = await gw.ReadGateway.callTool({ ...run, runId: `run-${Math.floor(i / 40)}` }, 'code_run', { code: 'return 1' })
@@ -159,7 +159,7 @@ describe('5. warm state', () => {
       globalThis.__p1b = 'stashed by an earlier run'
       return { complete: true, items: seen ? [{ seen }] : [] }`
     const deps = await readyGatewayDeps(env)
-    const gated = restrictedDeps(deps, unattendedGate({ slackChannels: [], tools: [] }, async () => ({ ok: false, error: { code: 'internal', message: 'unused' } })))
+    const gated = restrictedDeps(deps, unattendedGate({ slackChannels: [], tools: ['inventory_levels_get'] }, async () => ({ ok: false, error: { code: 'internal', message: 'unused' } })))
     const once = async (scope: CallerScope, gateway = deps) => {
       const r = await codeRun.run({ shopify: deps.shopifyFor(codeModeConnector), scope, nowMs: Date.now(), codemode, gateway }, { code })
       if (!r.ok) throw new Error(r.error.code)
@@ -179,11 +179,32 @@ describe('5. warm state', () => {
 })
 
 describe('6. Shopify paused', () => {
-  it('a poll is refused paused before anything is counted or loaded; the control runs once Shopify is back', async () => {
-    const stub = shopifySignIn() as unknown as Paused
-    await stub.setPaused(codeModeConnector.accountId, true)
-    expect(await poll('return { complete: true, items: [] }', [])).toMatchObject({ ok: false, error: { code: 'paused' } })
-    await stub.setPaused(codeModeConnector.accountId, false)
-    expect((await poll('return { complete: true, items: [] }', [])).ok).toBe(true)
+  it('a poll is refused paused before anything is counted or marked; after the resume the same attempt counts, and a fresh one runs', async () => {
+    const code = `const r = await tools.shopify.inventory_levels_get({ sku: '${LOW_SKU}' })
+      return { complete: true, items: [{ sku: '${LOW_SKU}', n: r.matches.length }] }`
+    const tools = ['inventory_levels_get']
+    // A read through the test shop first: a call with testShopHost reads (and pauses) the test shop's own SignIn object.
+    expect((await poll(code, tools, 0, 'warm-up')).ok).toBe(true)
+    const handle = PROACTIVE_SHOP_HOST.slice(0, -'.myshopify.com'.length)
+    const testShopObject = env.SIGNIN.get(env.SIGNIN.idFromName(signInName(codeModeConnector.accountId, handle))) as unknown as Paused
+    // Code mode's counters live on the account's own object.
+    const day = utcDay(Date.now()).key
+    const kv = <T>(key: string) => runInDurableObject(shopifySignIn(), (_i, state) => state.storage.kv.get<T>(key))
+    const polls = async () => (await kv<{ count: number }>(`cm:pday:${day}`))?.count ?? 0
+    expect(await polls()).toBe(1)
+
+    expect(await testShopObject.setPaused(codeModeConnector.accountId, true)).toMatchObject({ ok: true, value: { paused: true } })
+    expect(await poll(code, tools, 0, 'paused-1')).toMatchObject({ ok: false, error: { code: 'paused' } })
+    expect(await polls()).toBe(1)
+    expect(await kv(`cm:pa:${day}:${checkId(0)}:paused-1`)).toBeUndefined()
+
+    expect(await testShopObject.setPaused(codeModeConnector.accountId, false)).toMatchObject({ ok: true, value: { paused: false } })
+    // The control: a fresh attempt runs and counts.
+    expect((await poll(code, tools, 0, 'after-1')).ok).toBe(true)
+    expect(await polls()).toBe(2)
+    // The paused attempt was never marked: tried again now, it is counted, not read as a replay.
+    expect((await poll(code, tools, 0, 'paused-1')).ok).toBe(true)
+    expect(await polls()).toBe(3)
+    expect(await kv(`cm:pa:${day}:${checkId(0)}:paused-1`)).toBeDefined()
   })
 })

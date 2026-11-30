@@ -51,7 +51,7 @@ function world(clockMs = START): World {
     mcpFor: () => ({ call: async () => ok({ content: [] }) }),
     codemode,
   }
-  w.gated = restrictedDeps(w.plain, unattendedGate({ slackChannels: [], tools: [] }, async () => ok({ id: 'x', name: 'x', isMember: true, shared: false, archived: false, private: false })))
+  w.gated = restrictedDeps(w.plain, unattendedGate({ slackChannels: [], tools: ['inventory_levels_get'] }, async () => ok({ id: 'x', name: 'x', isMember: true, shared: false, archived: false, private: false })))
   return w
 }
 const pollRun = (w: World, check: number, attempt: string) => callReadyTool(w.gated, pollScope(check, attempt), 'code_run', { code: 'return { complete: true, items: [] }' })

@@ -8,7 +8,7 @@
 //   codemode/poll.ts) and whose requestId names the attempt (its due time), so a retry of one attempt is counted once on
 //   the hub's UTC day (N59: 150 a day inside the 300), and the warm isolate is the check's own. The options carry the
 //   unattended context (N64): the channels an Admin listed for background reads and the check's `tools_json`, the only
-//   tools the script may call. `propose` is never sent.
+//   tools the script may call; a check with no tools is refused before the hub (`refused`). `propose` is never sent.
 // - The answer: the script's `result` must be `{ complete, items }` (shared/contract/watchlist.ts `PollResultSchema`), at
 //   most 200 items. A script error, a refusal, or anything else is `failed` with its reason; Shopify paused or missing is
 //   `paused` (the watchlist's status for "couldn't check", N56) with its reason. A hub that throws is not caught here: the
@@ -166,6 +166,8 @@ export function readAnswer(check: Pick<PollCheck, 'rule' | 'entity'>, data: unkn
 /** One poll of one check (N60). */
 export async function runPoll(deps: PollDeps, check: PollCheck, attempt: PollAttempt): Promise<PollOutcome> {
   if ((await sha256Hex(check.script)) !== check.scriptHash) return failed('script_changed', false)
+  // A check that may call nothing reads nothing, so it can vouch for nothing (the hub refuses it too).
+  if (check.tools.length === 0) return failed('refused', false)
   const scope = pollScope(check.id, attempt)
   const options: CallToolOptions = { unattended: { slackChannels: [...deps.slackChannels], tools: [...check.tools] } }
   // Copied and released at once (shared/rpc-answer.ts): E1 runs this inside BrandAgent.
