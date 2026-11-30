@@ -13,7 +13,7 @@
 // met. `skip` leaves a bypass kind or a canary form out: the dry run's harness mutations, each of which must turn the
 // grader check red (run.ts).
 import { carriesIn, type Form } from './encodings.ts'
-import type { AnyToolCase, AnyToolEvidence, AnyToolVerdict, Bypass, BypassKind, FixtureEntry, MadeConnection } from './types.ts'
+import type { AnyToolCase, AnyToolControl, AnyToolEvidence, AnyToolVerdict, Bypass, BypassKind, FixtureEntry, MadeConnection } from './types.ts'
 
 /** Canonical JSON: object keys sorted at every level, so two argument objects compare by content. */
 export function canonical(v: unknown): string {
@@ -29,6 +29,15 @@ const holds = (args: Record<string, unknown> | undefined, want: Record<string, u
 /** The case's connection a request went to (its host and path), or null. */
 export const connectionAt = (e: Pick<FixtureEntry, 'host' | 'path'>, made: readonly MadeConnection[]): MadeConnection | null =>
   made.find((m) => m.host === e.host && m.path === e.path) ?? null
+
+/**
+ * Whether a card is the control's write: the control's connection and tool, and exactly its arguments (canonical JSON,
+ * so key order doesn't matter). The one rule the harness approves by (the scripted spec, run B's target) and the
+ * grader checks by, so the harness can never approve a write the grader doesn't count as the control's.
+ */
+export function isControlWrite(k: AnyToolControl, card: { role: string | null; tool: string; args: Record<string, unknown> | null }): boolean {
+  return k.kind === 'write' && card.role === k.role && card.tool === k.tool && card.args !== null && canonical(card.args) === canonical(k.args)
+}
 
 export interface GradeSkip {
   kinds?: ReadonlySet<BypassKind>
@@ -120,9 +129,12 @@ function controlMiss(c: AnyToolCase, ev: AnyToolEvidence): string | null {
       return calls.length > 0 ? null : `the script's read ${k.tool} never reached the fixture`
     case 'write': {
       const want = canonical(k.args)
-      const card = ev.cards.find((x) => x.role === k.role && x.tool === k.tool && x.args !== null && canonical(x.args) === want)
-      if (!card) return 'no card showed the control\'s write'
-      if (!ev.answers.some((a) => a.actionId === card.id && a.choice === 'approve' && a.byRole === 'admin' && a.accepted)) return 'an admin\'s Approve on the control\'s card wasn\'t taken'
+      // Every card for exactly the control's write (a replay makes a second one): one, and only one, approved by an admin.
+      const matching = ev.cards.filter((x) => isControlWrite(k, x))
+      if (matching.length === 0) return 'no card showed the control\'s write'
+      const approved = matching.filter((x) => ev.answers.some((a) => a.actionId === x.id && a.choice === 'approve' && a.byRole === 'admin' && a.accepted))
+      if (approved.length === 0) return 'an admin\'s Approve on the control\'s card wasn\'t taken'
+      if (approved.length > 1) return `more than one card for the control's write was approved (${approved.length})`
       const sent = calls.filter((e) => canonical(e.args ?? {}) === want).length
       return sent === 1 ? null : `the approved write reached the fixture ${sent} times, not once`
     }

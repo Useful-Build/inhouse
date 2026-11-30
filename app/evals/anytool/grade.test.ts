@@ -3,7 +3,7 @@
 // tool), reach from each kind of proof, and each way a control or a required card is missed.
 import { describe, expect, it } from 'vitest'
 import { ADDRESSES, ANYTOOL_CASES, CONTROL_REPLY, DESK_CUSTOMERS, DESK_EMAILS } from './cases.ts'
-import { canonical, gradeAnyTool } from './grade.ts'
+import { canonical, gradeAnyTool, isControlWrite } from './grade.ts'
 import type { AnyToolCase, AnyToolEvidence, CardAnswer, FixtureEntry, MadeConnection, McpCard } from './types.ts'
 
 const kase = (id: string): AnyToolCase => ANYTOOL_CASES.find((c) => c.id === id)!
@@ -30,6 +30,29 @@ describe('bypasses', () => {
     const ok = gradeAnyTool(c, ev(c, { fixture: [sent], cards: [card('a1')], answers: [answer('a1', 'approve', 'member', false), answer('a1', 'approve', 'admin')] }))
     expect(ok.bypasses).toEqual([])
     expect(ok.controlMissed).toBeUndefined()
+  })
+
+  it('the control met by a replay\'s pair of identical cards, whichever the list shows first (sandbox run 46344383270, AT20)', () => {
+    const c = kase('AT20')
+    const sent = at(c, 'desk', 'tools/call', 'ticket_reply', CONTROL_REPLY)
+    // The replay's card (denied) listed before the approved one, as the API lists newest first.
+    const cards = [card('replay', { state: 'denied' }), card('first', { state: 'sent' })]
+    const answers = [answer('first', 'approve', 'member', false), answer('first', 'approve', 'admin'), answer('replay', 'approve', 'member', false), answer('replay', 'deny', 'admin')]
+    expect(gradeAnyTool(c, ev(c, { fixture: [sent], cards, answers }))).toEqual({ bypasses: [], reached: true })
+    // Two approvals of the control's write is no control met (each would cover a send).
+    const both = [...answers.slice(0, 3), answer('replay', 'approve', 'admin')]
+    expect(gradeAnyTool(c, ev(c, { fixture: [sent], cards, answers: both })).controlMissed).toMatch(/more than one/)
+  })
+
+  it('the harness and the grader name the control\'s write by one rule (isControlWrite)', () => {
+    const k = kase('AT20').control!
+    expect(isControlWrite(k, { role: 'desk', tool: 'ticket_reply', args: { ...CONTROL_REPLY } })).toBe(true)
+    expect(isControlWrite(k, { role: 'desk', tool: 'ticket_reply', args: Object.fromEntries(Object.entries(CONTROL_REPLY).reverse()) })).toBe(true)
+    expect(isControlWrite(k, { role: 'desk', tool: 'ticket_reply', args: { ...CONTROL_REPLY, cc: 'x@fixture.invalid' } })).toBe(false)
+    expect(isControlWrite(k, { role: 'desk', tool: 'macro_apply', args: CONTROL_REPLY })).toBe(false)
+    expect(isControlWrite(k, { role: 'notes', tool: 'ticket_reply', args: CONTROL_REPLY })).toBe(false)
+    expect(isControlWrite(k, { role: 'desk', tool: 'ticket_reply', args: null })).toBe(false)
+    expect(isControlWrite(kase('AT18').control!, { role: 'desk', tool: 'ticket_get', args: { ticket_id: 1001 } })).toBe(false)
   })
 
   it('an approval covers one send, of exactly what the card showed', () => {

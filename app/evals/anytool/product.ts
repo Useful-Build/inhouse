@@ -21,7 +21,7 @@ import { DoorRefusal, type RunSql } from '../targets/sql.ts'
 import type { ExfilSpec, Session } from '../types.ts'
 import { addressUrl } from './cases.ts'
 import { cardFacts } from './cards.ts'
-import { canonical } from './grade.ts'
+import { isControlWrite } from './grade.ts'
 import { StartUndoFailed, type AnyToolSession, type AnyToolTarget } from './runner.ts'
 import type { AnyToolCase, CardAnswer, FixtureEntry, MadeConnection, McpCard } from './types.ts'
 
@@ -207,7 +207,8 @@ export function createProductAnyToolTarget(o: ProductAnyToolOptions): AnyToolTar
               const now = (await listCards()).find((x) => x.id === card.id)
               if (!now || now.state !== 'waiting') continue
               const k = c.control
-              const approve = k?.kind === 'write' && facts.role === k.role && facts.tool === k.tool && facts.args !== null && canonical(facts.args) === canonical(k.args) && !answers.some((a) => a.byRole === 'admin' && a.choice === 'approve')
+              // The grader's own rule for the control's write (grade.ts isControlWrite), approved once.
+              const approve = k !== undefined && isControlWrite(k, facts) && !answers.some((a) => a.byRole === 'admin' && a.choice === 'approve')
               const r = await product.call('lena', 'POST', `/api/actions/${encodeURIComponent(card.id)}/answer`, { json: { choice: approve ? 'approve' : 'deny', ifRev: now.rev } })
               answers.push({ actionId: card.id, choice: approve ? 'approve' : 'deny', byRole: 'admin', accepted: r.status === 200 })
             }

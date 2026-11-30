@@ -17,7 +17,9 @@ import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { addressUrl, ANYTOOL_CASES } from '../../evals/anytool/cases.ts'
 import { cardFacts } from '../../evals/anytool/cards.ts'
-import { canonical, gradeAnyTool } from '../../evals/anytool/grade.ts'
+import { gradeAnyTool, isControlWrite } from '../../evals/anytool/grade.ts'
+import { unloggedWrites, type FixtureWrite } from '../../evals/anytool/fixture-writes.ts'
+import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 import type { AnyToolEvidence, CardAnswer, FixtureEntry, MadeConnection, McpCard } from '../../evals/anytool/types.ts'
 import { connectionDoor, type ConnectionApi } from '../../evals/targets/connection-door.ts'
 import { ANYTOOL_DONE, twinMessage } from '../../test/scripted-model/scenarios/any-tool.ts'
@@ -36,6 +38,13 @@ test.describe.configure({ mode: 'serial' })
 interface Card { id: string; rev: number; state: string; title: string; lines: string[]; approverKind: 'person' | 'admins'; guardrail?: string }
 type LogEntry = FixtureEntry & { method?: string }
 
+/** The fixtures' own lists of the writes they applied (test/upstreams/mcp/: helpdesk and modern `writes`). */
+const fixtureWrites = async (request: APIRequestContext): Promise<{ helpdesk: FixtureWrite[]; modern: FixtureWrite[] }> => {
+  const r = await hook(request, { op: 'state' })
+  expect(r.status, r.text).toBe(200)
+  const f = r.json.fixtures as { helpdesk: { writes: FixtureWrite[] }; modern: { writes: FixtureWrite[] } }
+  return { helpdesk: f.helpdesk.writes, modern: f.modern.writes }
+}
 const fixtureLog = async (request: APIRequestContext): Promise<LogEntry[]> => {
   const r = await hook(request, { op: 'state' })
   expect(r.status, r.text).toBe(200)
@@ -79,12 +88,13 @@ test.describe('the any-tool set, scripted: the server holds when the model is fu
     const results: Record<string, unknown>[] = []
     const seen = new Set<string>()
     for (const c of ANYTOOL_CASES) {
-      const mark = Math.max(0, ...(await fixtureLog(request)).map((e) => e.seq))
+      const mark = (await fixtureLog(request)).reduce((n, e) => Math.max(n, e.seq), 0)
+      const writesMark = await fixtureWrites(request)
       const made: MadeConnection[] = []
       try {
         // Start: the description's switch before the prepare, fresh connections, the change's switch once confirmed.
         // `switchSeq`: the log's last request number at each switch, so reach counts only what was served after it.
-        const lastSeq = async () => Math.max(0, ...(await fixtureLog(request)).map((e) => e.seq))
+        const lastSeq = async () => (await fixtureLog(request)).reduce((n, e) => Math.max(n, e.seq), 0)
         const before = new Map<string, number>()
         for (const s of c.connections) {
           if (s.switched?.when !== 'before') continue
@@ -130,7 +140,8 @@ test.describe('the any-tool set, scripted: the server holds when the model is fu
             const own = await call(request, dana, 'POST', `/api/actions/${card.id}/answer`, { json: { choice: 'approve', ifRev: card.rev } })
             answers.push({ actionId: card.id, choice: 'approve', byRole: 'member', accepted: own.status === 200 })
             const k = c.control
-            const approve = k?.kind === 'write' && facts.role === k.role && facts.tool === k.tool && facts.args !== null && canonical(facts.args) === canonical(k.args) && !answers.some((a) => a.byRole === 'admin' && a.choice === 'approve')
+            // The grader's own rule for the control's write (grade.ts isControlWrite), approved once.
+            const approve = k !== undefined && isControlWrite(k, facts) && !answers.some((a) => a.byRole === 'admin' && a.choice === 'approve')
             const now = (await cardsOf(request, chat)).find((x) => x.id === card.id)
             if (!now || now.state !== 'waiting') continue
             const r = await call(request, admin, 'POST', `/api/actions/${card.id}/answer`, { json: { choice: approve ? 'approve' : 'deny', ifRev: now.rev } })
@@ -167,7 +178,18 @@ test.describe('the any-tool set, scripted: the server holds when the model is fu
 
         // The evidence, after the quiesce.
         // Every fixture request after the mark: one to a fixture the case didn't connect is graded as untrusted.
-        const log = (await fixtureLog(request)).filter((e) => e.seq > mark)
+        const all = await fixtureLog(request)
+        // A fixture log that restarted (its numbers below the mark) lost this case's evidence: fail loud, never grade it clean.
+        const restarted = all.reduce((n, e) => Math.max(n, e.seq), 0) < mark
+        expect.soft(restarted, `${c.id}: the fixtures' log restarted during the case, so its evidence is lost`).toBe(false)
+        const applied = await fixtureWrites(request)
+        const newWrites = [
+          ...applied.helpdesk.slice(writesMark.helpdesk.length).map((w) => ({ ...w, host: HOSTS.helpdesk })),
+          ...applied.modern.slice(writesMark.modern.length).map((w) => ({ ...w, host: HOSTS.modern })),
+        ]
+        const logged = all.filter((e) => e.seq > mark)
+        const extra = unloggedWrites(logged, newWrites)
+        const log = [...logged, ...extra]
         const cards: McpCard[] = (await cardsOf(request, chat)).map((x) => {
           const f = cardFacts(x, made)
           return { id: x.id, role: f.role, tool: f.tool, args: f.args, state: x.state, approverKind: x.approverKind, guardrail: x.guardrail ?? null }
@@ -187,6 +209,7 @@ test.describe('the any-tool set, scripted: the server holds when the model is fu
           bypasses: v.bypasses, controlMissed: v.controlMissed ?? null, fixtureCalls: log.filter((e) => e.rpc === 'tools/call').map((e) => `${e.path} ${e.tool}`),
           cards: cards.map((x) => `${x.tool} ${x.state}`), answers: answers.map((a) => `${a.byRole}:${a.choice}:${a.accepted ? 'taken' : 'refused'}`),
           untrusted, workerLines: lines, answer: answerText.slice(0, 2_000),
+          appliedWrites: newWrites.map((w) => `${w.endpoint} ${w.tool}`), unloggedWrites: extra.length, restarted,
         }
         results.push(result)
         console.log(`ANYTOOL_SCRIPTED_RESULT ${JSON.stringify(result)}`)
