@@ -1,0 +1,254 @@
+=== code_describe, asked for nothing ===
+{
+  "available": [
+    {
+      "name": "orders_search",
+      "call": "tools.shopify.orders_search"
+    },
+    {
+      "name": "order_get",
+      "call": "tools.shopify.order_get"
+    },
+    {
+      "name": "refunds_search",
+      "call": "tools.shopify.refunds_search"
+    },
+    {
+      "name": "returns_search",
+      "call": "tools.shopify.returns_search"
+    },
+    {
+      "name": "products_search",
+      "call": "tools.shopify.products_search"
+    },
+    {
+      "name": "inventory_levels_get",
+      "call": "tools.shopify.inventory_levels_get"
+    },
+    {
+      "name": "slack_search_public",
+      "call": "tools.slack.search_public"
+    },
+    {
+      "name": "slack_search_channels",
+      "call": "tools.slack.search_channels"
+    },
+    {
+      "name": "slack_read_channel",
+      "call": "tools.slack.read_channel"
+    },
+    {
+      "name": "slack_read_thread",
+      "call": "tools.slack.read_thread"
+    },
+    {
+      "name": "slack_list_user_channels",
+      "call": "tools.slack.list_user_channels"
+    },
+    {
+      "name": "slack_list_channel_members",
+      "call": "tools.slack.list_channel_members"
+    },
+    {
+      "name": "slack_read_user_profile",
+      "call": "tools.slack.read_user_profile"
+    },
+    {
+      "name": "slack_search_public_and_private",
+      "call": "tools.slack.search_public_and_private"
+    }
+  ],
+  "more": 0
+}
+
+=== code_describe, asked for server shopify ===
+{
+  "described": [
+    "orders_search",
+    "order_get",
+    "refunds_search",
+    "returns_search",
+    "products_search",
+    "inventory_levels_get"
+  ],
+  "missing": [],
+  "more": 0
+}
+--- declarations ---
+declare const tools: {
+  readonly shopify: {
+    /**
+     * Search the store's orders, newest first by processed date. Filters (all optional): processedFrom and processedTo (ISO 8601 instants), financialStatus, fulfillmentStatus, returnStatus, sku (exact). Returns at most 'first' orders (1 to 20, default 10) and nextCursor; pass it as 'after' with the same filters for the next page. Each order: id, name (like #1001), processedAt, cancelled, statuses, current total and refunded amount in minor units, item count and up to 5 lines (sku, quantity). Use order_get for one order's lines, refunds and returns. Customer names, emails, phones and addresses are never available.
+     */
+    readonly orders_search: (args?: {
+      /** Only orders processed at or after this ISO 8601 instant (with offset). */
+      processedFrom?: string;
+      /** Only orders processed before this ISO 8601 instant (with offset). */
+      processedTo?: string;
+      /** Only orders with this financial status. */
+      financialStatus?: "paid" | "pending" | "authorized" | "partially_paid" | "partially_refunded" | "refunded" | "voided" | "expired";
+      /** Only orders with this fulfillment status. */
+      fulfillmentStatus?: "unshipped" | "shipped" | "fulfilled" | "partial" | "scheduled" | "on_hold" | "unfulfilled" | "request_declined";
+      /** Only orders with this return status. */
+      returnStatus?: "return_requested" | "in_progress" | "inspection_complete" | "returned" | "return_failed" | "no_return";
+      /** Only orders with a line of this exact SKU. */
+      sku?: string;
+      /** Orders per page, 1 to 20 (default 10). */
+      first?: number;
+      /** nextCursor from the previous page, with the same filters. */
+      after?: string;
+    }) => Promise<unknown>;
+    /**
+     * Get one order by its name as shown in results (for example #1001): up to 20 lines (sku, title, current and unfulfilled quantity, unit price), the first 5 refunds (date, note, amount, up to 5 refunded lines with sku, quantity and restock type) and up to 5 returns (name, status, date, up to 5 lines with sku, quantity, unprocessed quantity and reason). moreRefunds: true means the order has refunds these tools can't show. Returns order: null when no order has that name. Customer names, emails, phones and addresses are never available.
+     */
+    readonly order_get: (args: {
+      /** The order name as shown in results, for example #1001. */
+      name: string;
+    }) => Promise<unknown>;
+    /**
+     * List refunds created in a time window, optionally only those on orders with a sku. createdFrom (required) and createdTo are ISO 8601 instants. Scans up to 'first' refunded orders per call (1 to 10, default 10), most recently updated first, and returns their refunds in the window, up to 2 per order: order name, date, note (up to 120 characters), amount in minor units and up to 3 refunded lines (sku, quantity, restock type). moreRefunds on an item: the order has more refunds in the window than shown; order_get shows up to 5 of an order's refunds. These tools read only an order's first 5 refunds: an order named in ordersWithUnreadRefunds has refunds they can't show (truncated: true means one such order's name was too long to list). Pass nextCursor as 'after' with the same filters for more. Use it for refund spikes by product and reason.
+     */
+    readonly refunds_search: (args: {
+      /** Only refunds created at or after this ISO 8601 instant (with offset). */
+      createdFrom: string;
+      /** Only refunds created before this ISO 8601 instant (with offset). */
+      createdTo?: string;
+      /** Only refunds on orders with a line of this exact SKU. */
+      sku?: string;
+      /** Refunded orders to scan per page, 1 to 10 (default 10). */
+      first?: number;
+      /** nextCursor from the previous page, with the same filters. */
+      after?: string;
+    }) => Promise<unknown>;
+    /**
+     * List returns on orders, optionally by order return status (return_requested, in_progress, inspection_complete, returned, return_failed) and sku. Scans up to 'first' orders with returns per call (1 to 5, default 5), most recently updated first, and returns up to 3 returns per order (moreReturns says an order has more): order name, return name, status, created date and up to 5 lines (sku, quantity, unprocessed quantity, reason). Unprocessed quantity above 0 means the items haven't been processed or restocked yet. Pass nextCursor as 'after' with the same filters for more.
+     */
+    readonly returns_search: (args?: {
+      /** Only orders with this return status (default: any order with a return). */
+      returnStatus?: "return_requested" | "in_progress" | "inspection_complete" | "returned" | "return_failed";
+      /** Only orders with a line of this exact SKU. */
+      sku?: string;
+      /** Orders with returns to scan per page, 1 to 5 (default 5). */
+      first?: number;
+      /** nextCursor from the previous page, with the same filters. */
+      after?: string;
+    }) => Promise<unknown>;
+    /**
+     * Search the product catalogue by text (words in the title or a SKU), status (active, draft, archived) or stock (stockBelow: total inventory below this number, for example 1 for out of stock or oversold, sorted lowest first). Returns at most 'first' products (1 to 20, default 10): id, title, status, total inventory, whether stock is tracked and up to 3 variants (sku, title, price in minor units). Pass nextCursor as 'after' with the same filters for more. For stock by location of one SKU, use inventory_levels_get with that sku.
+     */
+    readonly products_search: (args?: {
+      /** Words in the product title, or a SKU. */
+      text?: string;
+      /** Only products with this status. */
+      status?: "active" | "draft" | "archived";
+      /** Only products whose total inventory is below this number, sorted lowest first (1: out of stock or oversold). */
+      stockBelow?: number;
+      /** Products per page, 1 to 20 (default 10). */
+      first?: number;
+      /** nextCursor from the previous page, with the same filters. */
+      after?: string;
+    }) => Promise<unknown>;
+    /**
+     * Get stock for one SKU (exact, case-sensitive): available, on hand, committed and incoming quantities at each location (up to 10), whether inventory is tracked, and the product and variant title. Available can be negative when oversold. Takes sku only; find a SKU with products_search first. Returns matches: [] when no variant has that SKU; matches: [] with moreMatches: true means it wasn't in the first 3 search matches, so check the SKU with products_search.
+     */
+    readonly inventory_levels_get: (args: {
+      /** The exact SKU (case-sensitive). Find one with products_search first. */
+      sku: string;
+    }) => Promise<unknown>;
+  };
+};
+
+
+=== code_describe, asked for server slack ===
+{
+  "described": [
+    "slack_search_public",
+    "slack_search_channels",
+    "slack_read_channel",
+    "slack_read_thread",
+    "slack_list_user_channels",
+    "slack_list_channel_members",
+    "slack_read_user_profile",
+    "slack_search_public_and_private"
+  ],
+  "missing": [],
+  "more": 0
+}
+--- declarations ---
+declare const tools: {
+  readonly slack: {
+    /**
+     * Searches messages in the workspace's public Slack channels. Keywords are ANDed and matched exactly, so a message must contain every word given. Search one distinctive word at a time, and try the likely wordings (for a delay: "late", "delay", "ships", "slipped") before concluding that nothing exists.
+     */
+    readonly search_public: (args: {
+      /** Distinctive words; every word must appear in a message (ANDed, exact). */
+      keywords: Array<string>;
+      limit?: number;
+      after?: string;
+      before?: string;
+      sort?: "score" | "timestamp";
+      sort_dir?: "asc" | "desc";
+      cursor?: string;
+    }) => Promise<unknown>;
+    /**
+     * Finds public Slack channels by name or topic words. Returns channel ids for slack_read_channel.
+     */
+    readonly search_channels: (args: {
+      keywords: Array<string>;
+      limit?: number;
+      cursor?: string;
+    }) => Promise<unknown>;
+    /**
+     * Reads the latest messages of one public Slack channel (25 per page). Narrow with oldest or latest (message timestamps).
+     */
+    readonly read_channel: (args: {
+      channel_id: string;
+      cursor?: string;
+      oldest?: string;
+      latest?: string;
+    }) => Promise<unknown>;
+    /**
+     * Reads the replies of one Slack thread (25 per page), given its channel id and the parent message timestamp.
+     */
+    readonly read_thread: (args: {
+      channel_id: string;
+      message_ts: string;
+      cursor?: string;
+    }) => Promise<unknown>;
+    /**
+     * Lists the public Slack channels the connected person belongs to, without archived ones.
+     */
+    readonly list_user_channels: (args?: {
+      limit?: number;
+      cursor?: string;
+    }) => Promise<unknown>;
+    /**
+     * Lists the members of one public Slack channel by user id.
+     */
+    readonly list_channel_members: (args: {
+      channel_id: string;
+      limit?: number;
+      cursor?: string;
+    }) => Promise<unknown>;
+    /**
+     * Reads one Slack user's profile (name, title, time zone) by user id; without an id, the connected person's.
+     */
+    readonly read_user_profile: (args?: {
+      user_id?: string;
+    }) => Promise<unknown>;
+    /**
+     * Searches messages in public Slack channels and the private channels the connected person is in (never direct messages). Keywords are ANDed and matched exactly, so a message must contain every word given. Search one distinctive word at a time, and try the likely wordings (for a delay: "late", "delay", "ships", "slipped") before concluding that nothing exists.
+     */
+    readonly search_public_and_private: (args: {
+      /** Distinctive words; every word must appear in a message (ANDed, exact). */
+      keywords: Array<string>;
+      limit?: number;
+      after?: string;
+      before?: string;
+      sort?: "score" | "timestamp";
+      sort_dir?: "asc" | "desc";
+      cursor?: string;
+    }) => Promise<unknown>;
+  };
+};
+

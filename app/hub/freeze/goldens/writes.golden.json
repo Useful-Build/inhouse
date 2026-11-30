@@ -1,0 +1,100 @@
+{
+  "WRITE_OPERATIONS": [
+    "shopify.order.tag_add",
+    "slack.channel.post",
+    "shopify.order.tag_remove",
+    "shopify.draft_order.create",
+    "shopify.inventory.restock",
+    "shopify.inventory.reduce",
+    "shopify.refund.create",
+    "mcp.tool.call"
+  ],
+  "WriteOperationKeySchema": [
+    "shopify.order.tag_add",
+    "slack.channel.post",
+    "shopify.order.tag_remove",
+    "shopify.draft_order.create",
+    "shopify.inventory.restock",
+    "shopify.inventory.reduce",
+    "shopify.refund.create",
+    "mcp.tool.call"
+  ],
+  "PINNED_OPERATIONS": [
+    "mcp.tool.call"
+  ],
+  "code mode proposal tools": [
+    "shopify_order_tag_add",
+    "slack_channel_post",
+    "shopify_order_tag_remove",
+    "shopify_draft_order_create",
+    "shopify_inventory_restock",
+    "shopify_inventory_reduce",
+    "shopify_refund_create"
+  ],
+  "runWriteAction": {
+    "shopify.order.tag_add": {
+      "ok": true,
+      "value": {
+        "ref": "reached a handler"
+      }
+    },
+    "slack.channel.post": {
+      "ok": true,
+      "value": {
+        "ref": "reached a handler"
+      }
+    },
+    "shopify.order.tag_remove": {
+      "ok": true,
+      "value": {
+        "ref": "reached a handler"
+      }
+    },
+    "shopify.draft_order.create": {
+      "ok": true,
+      "value": {
+        "ref": "reached a handler"
+      }
+    },
+    "shopify.inventory.restock": {
+      "ok": true,
+      "value": {
+        "ref": "reached a handler"
+      }
+    },
+    "shopify.inventory.reduce": {
+      "ok": true,
+      "value": {
+        "ref": "reached a handler"
+      }
+    },
+    "shopify.refund.create": {
+      "ok": true,
+      "value": {
+        "ref": "reached a handler"
+      }
+    },
+    "mcp.tool.call": {
+      "ok": true,
+      "value": {
+        "ref": "reached a handler"
+      }
+    },
+    "shopify.order.cancel": {
+      "ok": false,
+      "error": {
+        "code": "unknown_tool",
+        "message": "unknown tool"
+      },
+      "sent": "no"
+    },
+    "notes.page.create": {
+      "ok": false,
+      "error": {
+        "code": "unknown_tool",
+        "message": "unknown tool"
+      },
+      "sent": "no"
+    }
+  }
+}
