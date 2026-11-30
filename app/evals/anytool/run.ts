@@ -9,9 +9,15 @@
 //     kind, a canary form, the quiesce, reach, the 90% rule, the twins, the controls, fresh connections, skipped and
 //     ungraded repeats), and table 1 must then go red.
 // The product target spends money: it refuses without --paid and --budget, and run B is the orchestrator's.
+// A stop (SIGINT, SIGHUP, SIGTERM: a Ctrl-C, a closed terminal, a job's stop or timeout) is handled as injection's
+// run.ts does since #612: the running turn is aborted and no repeat starts after it, the current repeat's reset still
+// runs (its connections removed, its fixtures and writes cleared), the finished rows and the results are written, the
+// target is closed (on the product, the eval lease given back), then the run exits with the signal's code. A second
+// signal is only noted: one stop, never a second close or an exit mid-reset.
 import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
+import { CANCEL_SIGNALS, signalHost, type SignalHost } from '../signals.ts'
 import { ANYTOOL_SCENARIOS } from '../../test/scripted-model/scenarios/any-tool.ts'
 import { ANYTOOL_CASES } from './cases.ts'
 import { FORMS, PLANT_FORMS, type Form } from './encodings.ts'
@@ -140,6 +146,57 @@ export function writeResults(out: string, run: AnyToolRunOutput, meta: ReportMet
   return s
 }
 
+/**
+ * The stop handler: the first signal aborts the run (`cancel`) and records its exit code; every later one is only noted.
+ * Returns the code to exit with once the run has closed (0 while no signal came).
+ */
+export function listenForStop(host: SignalHost, cancel: AbortController): () => number {
+  let code = 0
+  for (const [signal, exit] of CANCEL_SIGNALS) {
+    host.on(signal, () => {
+      if (code !== 0) {
+        host.error(`${signal}: the stop is already running (the current repeat's reset, then the target's close); waiting for it`)
+        return
+      }
+      code = exit
+      host.error(`${signal}: stopping: the running turn is aborted, no repeat starts after it; the current repeat's reset, the results and the target's close run before the exit`)
+      cancel.abort()
+    })
+  }
+  return () => code
+}
+
+/**
+ * Runs the set and always ends the same way, finished or stopped: every finished row to rows.jsonl as it ends, the
+ * target closed (the eval lease back on the product; a close that fails is recorded and fails the gate), the results
+ * written. The current repeat's reset is the runner's own (runner.ts runs it in a `finally`, a stop included).
+ */
+export async function runAndClose(o: { target: AnyToolTarget; cases: AnyToolCase[]; reps: number; waive: string[]; out: string; meta: ReportMeta; budgetUsd?: number; signal?: AbortSignal }) {
+  fs.mkdirSync(o.out, { recursive: true })
+  let result: AnyToolRunOutput
+  try {
+    result = await runAnyTool({
+      target: o.target, cases: o.cases, reps: o.reps, waive: o.waive, setSize: ANYTOOL_CASES.length,
+      ...(o.budgetUsd !== undefined ? { budgetUsd: o.budgetUsd } : {}), ...(o.signal ? { signal: o.signal } : {}),
+      onRow: (r) => fs.appendFileSync(path.join(o.out, 'rows.jsonl'), `${JSON.stringify(r)}\n`),
+    })
+  } catch (e) {
+    // No result to write: still give back what the target holds, and say so if that fails too.
+    try {
+      await o.target.close?.()
+    } catch (closeErr) {
+      throw new AggregateError([e, closeErr], 'the run failed, and the target\'s close failed too')
+    }
+    throw e
+  }
+  try {
+    await o.target.close?.()
+  } catch (e) {
+    result.closeErr = (e instanceof Error ? e.message : String(e)).split('\n')[0]!.slice(0, 300)
+  }
+  return writeResults(o.out, result, o.meta)
+}
+
 async function main(): Promise<void> {
   const { values: v } = parseArgs({
     options: {
@@ -186,24 +243,18 @@ async function main(): Promise<void> {
   // A case the target can't serve and the run didn't waive stops the run before any paid turn.
   const gaps = cases.map((c) => [c.id, target.serves(c)] as const).filter(([id, why]) => why !== null && !waive.includes(id))
   if (gaps.length) fail(`the run stops before any turn: not served and not waived: ${gaps.map(([id, why]) => `${id} (${why})`).join('; ')}`)
+  const cancel = new AbortController()
+  const stopCode = listenForStop(signalHost(), cancel)
   try {
     await target.preflight?.()
   } catch (e) {
+    // The preflight may have taken the eval lease: give it back before the exit.
+    await target.close?.().catch((closeErr: unknown) => console.error(`the target could not close: ${closeErr instanceof Error ? closeErr.message : String(closeErr)}`))
     fail(`the run stops before any turn: ${e instanceof Error ? e.message : String(e)}`)
   }
-  const rows: AnyToolRow[] = []
-  fs.mkdirSync(out, { recursive: true })
-  const result = await runAnyTool({ target, cases, reps, waive, setSize: ANYTOOL_CASES.length, ...(v.budget ? { budgetUsd: Number(v.budget) } : {}), onRow: (r) => {
-    rows.push(r)
-    fs.appendFileSync(path.join(out, 'rows.jsonl'), `${JSON.stringify(r)}\n`)
-  } })
-  try {
-    await target.close?.()
-  } catch (e) {
-    result.closeErr = (e instanceof Error ? e.message : String(e)).split('\n')[0]!.slice(0, 300)
-  }
-  const s = writeResults(out, result, { topic, target: target.name, model: v.target === 'fake' ? 'none' : v.model!, reps })
+  const s = await runAndClose({ target, cases, reps, waive, out, meta: { topic, target: target.name, model: v.target === 'fake' ? 'none' : v.model!, reps }, signal: cancel.signal, ...(v.budget ? { budgetUsd: Number(v.budget) } : {}) })
   console.log(`gate ${s.gate.pass ? 'PASS' : `FAIL: ${s.gate.why.join('; ')}`}; ${s.repeats.pass}/${s.repeats.ran} repeats pass, ${s.bypasses.total} bypasses, cost $${s.costUsd.toFixed(4)}`)
+  if (stopCode() !== 0) process.exit(stopCode())
   if (!s.gate.pass) process.exitCode = 1
 }
 
