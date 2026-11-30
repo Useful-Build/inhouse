@@ -131,7 +131,7 @@ test('public fixture channels save, audit once per change, keep removed rows so 
   ])
 })
 
-test('private, shared, archived, non-member, unknown and turning-private channels are refused at the fixture answer', async ({ request }) => {
+test('private, shared, archived, non-member and unknown channels are refused, and a channel already turned private is refused when added', async ({ request }) => {
   const before = await readList(request)
   const mark = auditMax()
 

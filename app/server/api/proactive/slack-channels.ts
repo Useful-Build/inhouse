@@ -2,9 +2,10 @@
 // matrix refuses Members and the Inhouse team first; each handler checks again). Separate from route 73's notices list,
 // so listing a channel to read never lets the agent post there. Every added channel is checked at Slack through the hub's
 // DeliveryGateway (`HUB_DELIVERY`): shared, archived, private, non-member and unknown channels are refused with their
-// reason. A kept channel refreshes its display name best-effort so removing a channel still saves while Slack is paused;
-// every unattended read re-checks the channel at Slack (M5-P1a, N64).
-import type { DeliveryGateway } from '../../../hub/index/contract.ts'
+// reason. A kept channel is also re-checked when Slack answers ok (refusing if it turned private, shared, archived or
+// non-member and refreshing its display name), while hub errors on kept channels are swallowed so removing a channel
+// still saves while Slack is paused.
+import type { DeliveryGateway, SlackChannel } from '../../../hub/index/contract.ts'
 import { PutProactiveSlackChannelsSchema } from '../../../shared/contract/proactive.ts'
 import type { ProactiveSlackChannel } from '../../../shared/contract/proactive.ts'
 import { apiError, apiJson } from '../../http.ts'
@@ -30,6 +31,11 @@ function hubError(code: string): Response {
   }
   if (code === 'rate_limited') return apiError('rate_limited')
   return apiError('unavailable')
+}
+
+/** Why a Slack channel is refused for background reads, or null when it is public, unshared, unarchived and joined. */
+function refusalOf(ch: SlackChannel): 'shared_channel' | 'archived' | 'not_public' | 'not_member' | null {
+  return ch.shared ? 'shared_channel' : ch.archived ? 'archived' : ch.private ? 'not_public' : !ch.isMember ? 'not_member' : null
 }
 
 /** Route 189, `GET /api/proactive/slack-channels`: the listed public channels and their revision. */
@@ -61,9 +67,13 @@ export async function putProactiveSlackChannels(c: ProactiveSlackRouteCtx): Prom
       let name = kept.name
       try {
         const r = await gateway(c).checkChannel(scope(c), { accountId: SLACK, channelId })
-        if (r.ok && r.value.name.length >= 1 && r.value.name.length <= 80) name = r.value.name
+        if (r.ok) {
+          const refused = refusalOf(r.value)
+          if (refused) return apiError('conflict', { reason: refused, current: { channelId } })
+          if (r.value.name.length >= 1 && r.value.name.length <= 80) name = r.value.name
+        }
       } catch {
-        // Best effort: the stored name stays so removing another channel works while Slack is paused.
+        // Best effort on hub errors: the stored name stays so removing another channel works while Slack is paused.
       }
       checked.push({ channelId, name })
       continue
@@ -80,7 +90,7 @@ export async function putProactiveSlackChannels(c: ProactiveSlackRouteCtx): Prom
       return hubError(r.error.code)
     }
     const ch = r.value
-    const refused = ch.shared ? 'shared_channel' : ch.archived ? 'archived' : ch.private ? 'not_public' : !ch.isMember ? 'not_member' : null
+    const refused = refusalOf(ch)
     if (refused) return apiError('conflict', { reason: refused, current: { channelId } })
     if (!ch.name || ch.name.length > 80) return apiError('unavailable')
     checked.push({ channelId, name: ch.name })

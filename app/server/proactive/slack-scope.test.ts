@@ -77,6 +77,27 @@ async function inhouse(withGrant = false): Promise<Principal> {
   }
 }
 
+/** Wraps `env.DB` in a Proxy whose first `batch()` runs `competing` first, landing a race between `save()`'s re-read and `db.batch`. */
+function racedStores(competing: () => Promise<unknown>) {
+  let fired = false
+  const proxy = new Proxy(db, {
+    get(target, prop) {
+      if (prop === 'batch') {
+        return async (statements: D1PreparedStatement[]) => {
+          if (!fired) {
+            fired = true
+            await competing()
+          }
+          return target.batch(statements)
+        }
+      }
+      const value = Reflect.get(target, prop) as unknown
+      return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value
+    },
+  })
+  return openStores({ ...env, DB: proxy } as typeof env)
+}
+
 function routeCtx(p: Principal, hub: ProactiveSlackGateway, init: { method?: string; path: string; body?: unknown }, customStores = stores): ProactiveSlackRouteCtx {
   return { ...ctx(customStores, p, init).c, env: { HUB_DELIVERY: hub as unknown as Service } } as ProactiveSlackRouteCtx
 }
@@ -197,6 +218,25 @@ describe('routes 189 and 190: proactive Slack channels', () => {
     expect(removed).toEqual({ status: 200, body: { rev: 2, channels: [{ channelId: 'C0PROA0001', name: 'stock-alerts' }] } })
   })
 
+  it('refuses keeping a listed channel that turned private at Slack, while still allowing it to be removed', async () => {
+    const p = await admin()
+    const { hub, channels } = fakeHub()
+    expect((await put(p, hub, { channelIds: ['C0PROA0001', 'C0PROA0004'], ifRev: 0 })).status).toBe(200)
+    const mark = (await auditLines()).length
+
+    // C0PROA0004 turns private at Slack: saving a list that still keeps C0PROA0004 is refused 409 not_public.
+    channels.C0PROA0004 = { ...channels.C0PROA0004!, private: true }
+    const keptPrivate = await json(await put(p, hub, { channelIds: ['C0PROA0004'], ifRev: 1 }))
+    expect(keptPrivate.status).toBe(409)
+    expect(ErrorBodySchema.parse(keptPrivate.body)).toMatchObject({ error: { code: 'conflict', reason: 'not_public', current: { channelId: 'C0PROA0004' } } })
+    expect(await listProactiveSlackChannelIds(db)).toEqual(['C0PROA0001', 'C0PROA0004'])
+    expect(await auditLines(mark)).toEqual([])
+
+    // Removing the private channel while keeping C0PROA0001 succeeds.
+    const cleaned = await json(await put(p, hub, { channelIds: ['C0PROA0001'], ifRev: 1 }))
+    expect(cleaned).toEqual({ status: 200, body: { rev: 2, channels: [{ channelId: 'C0PROA0001', name: 'stock-alerts' }] } })
+  })
+
   it('keeps removed rows so rev never goes backwards, rejects stale ifRev, and allows re-adding only if still public', async () => {
     const p = await admin()
     const { hub, channels } = fakeHub()
@@ -296,6 +336,57 @@ describe('routes 189 and 190: proactive Slack channels', () => {
       { added: ['C0PROA0002'], removed: [] },
       { added: ['C0PROA0005'], removed: [] },
     ])
+  })
+
+  it('enforces in-batch SQL guards when an ifRev = 0 race lands between save() re-read and db.batch', async () => {
+    const p = await admin()
+    const { hub } = fakeHub()
+    const loser = await json(await put(
+      p,
+      hub,
+      { channelIds: ['C0PROA0001'], ifRev: 0 },
+      racedStores(async () => {
+        expect((await put(p, hub, { channelIds: ['C0PROA0002'], ifRev: 0 })).status).toBe(200)
+      }),
+    ))
+    expect(loser.status).toBe(409)
+    expect(ErrorBodySchema.parse(loser.body)).toMatchObject({
+      error: { code: 'conflict', current: { rev: 1, channels: [{ channelId: 'C0PROA0002', name: 'supplier-notes' }] } },
+    })
+    expect(await listProactiveSlackChannelIds(db)).toEqual(['C0PROA0002'])
+    expect((await auditLines(auditMark)).map(l => l.args)).toEqual([{ added: ['C0PROA0002'], removed: [] }])
+  })
+
+  it('enforces in-batch SQL guards when an ifRev = 1 removal races an add between save() re-read and db.batch', async () => {
+    const p = await admin()
+    const { hub } = fakeHub()
+    expect((await put(p, hub, { channelIds: ['C0PROA0001'], ifRev: 0 })).status).toBe(200)
+    const mark = (await auditLines()).length
+
+    const loser = await json(await put(
+      p,
+      hub,
+      { channelIds: [], ifRev: 1 },
+      racedStores(async () => {
+        expect((await put(p, hub, { channelIds: ['C0PROA0001', 'C0PROA0002'], ifRev: 1 })).status).toBe(200)
+      }),
+    ))
+    expect(loser.status).toBe(409)
+    expect(ErrorBodySchema.parse(loser.body)).toMatchObject({
+      error: {
+        code: 'conflict',
+        current: {
+          rev: 2,
+          channels: [
+            { channelId: 'C0PROA0001', name: 'stock-alerts' },
+            { channelId: 'C0PROA0002', name: 'supplier-notes' },
+          ],
+        },
+      },
+    })
+    expect(await listProactiveSlackChannelIds(db)).toEqual(['C0PROA0001', 'C0PROA0002'])
+    expect((await json(await get(p))).body.rev).toBe(2)
+    expect((await auditLines(mark)).map(l => l.args)).toEqual([{ added: ['C0PROA0002'], removed: [] }])
   })
 
   it('rolls back the entire batch on failure-between-writes (audit hook failure) at both ifRev = 0 and ifRev >= 1', async () => {
