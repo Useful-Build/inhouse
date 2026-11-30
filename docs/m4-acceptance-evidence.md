@@ -7,7 +7,7 @@ file, or a CI run) and the result. Paths are under `app/`. This is part 1; part 
 **How to read "Result".** Proofs that were on `main` before this PR are green in the CI of the PR that merged them (every merge needs
 `ci`, `pr-gates`, `e2e` and `test-build` to pass, not skipped); the last of them, #820, ran green at its head `45ff60db` (`hub`,
 `test-build`, `e2e` 1 to 4, `ci`) and merged as `35cec7a8`. The proofs this PR adds (`e2e/real/m4-flow.spec.ts`,
-`hub/connections/credit.test.ts`) run in this PR's CI; its `test-build` run: PLACEHOLDER (fill in the run id once it is green). A row says **not proven** when nothing shows it, and what is missing.
+`hub/connections/credit.test.ts`) run in this PR's CI; its proof is the green `test-build` job of PR #840's CI on its final head (the merge comment on the PR links the run). A row says **not proven** when nothing shows it, and what is missing.
 
 ## Where each kind of proof runs
 
