@@ -3,19 +3,23 @@
 //
 // - The tool listing (names, descriptions, input schemas, sources, trust) from the deployable registry, with Shopify
 //   configured and ready, unconfigured, and paused (Slack ready, every policy on, throughout): code mode's tools must
-//   stay hidden whenever Shopify isn't ready. Built with `listReadyTools`, ReadGateway.listTools's own function.
+//   stay hidden whenever Shopify isn't ready. And the unattended listing (a background run's). Built with
+//   `listReadyTools`, ReadGateway.listTools's own function.
 // - `code_describe`'s answers, through `callReadyTool` (ReadGateway.callTool's own function): asked for nothing, for
 //   Shopify's tools and for Slack's.
-// - The writes: the hub's key list and enum, the keys `runWriteAction` (WriteGateway.write's own function) hands to a
-//   handler and the answer for any other key, the operations that carry pins, and code mode's proposal tools.
+// - The writes: the hub's key list and enum, which handler `runWriteAction` (WriteGateway.write's own function) hands
+//   each key to and with what, the answer for any other key, the operations that carry pins, code mode's proposal
+//   tools, and the write and card facts request schemas (N84).
 // Read through the hub's connector list and registry (stable across M7-H1 and H2), never a Shopify file's path.
 /// <reference types="vite/client" />
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { connectors } from '../connectors/index'
 import { COMPILED_WRITE_TOOLS } from '../codemode/tools-binding'
 import { WRITE_OPERATIONS, type WriteRequest, type WriteResult } from '../index/contract'
-import { PINNED_OPERATIONS, WriteOperationKeySchema } from '../index/schemas'
+import { CardFactsRequestSchema, PINNED_OPERATIONS, WriteOperationKeySchema, WriteRequestSchema } from '../index/schemas'
 import { runWriteAction, type WriteGatewayDeps } from '../outbox-entry/gateway'
+import { restrictedDeps, unattendedGate } from '../registry/unattended'
 import { buildRegistry, callReadyTool, listReadyTools, type HubConnector, type Readiness, type ReadyGatewayDeps } from '../registry/registry'
 
 const GOLDENS = import.meta.glob<string>('./goldens/*', { query: '?raw', import: 'default', eager: true })
@@ -52,6 +56,9 @@ function deps(shopify: ShopifyState): ReadyGatewayDeps {
 async function renderListing(): Promise<string> {
   const doc: Record<string, unknown> = { policies: POLICIES, knownWrites: [...(registry.knownWrites ?? [])].sort() }
   for (const s of ['ready', 'unconfigured', 'paused'] as const) doc[`shopify ${s}, slack ready`] = await listReadyTools(deps(s))
+  // What a background run's agent is listed (M5-P1a, N64): the unattended set, through the gate ReadGateway applies.
+  const gate = unattendedGate({ slackChannels: ['C0FREEZE01'] }, async () => { throw new Error('the freeze reaches no upstream (slack)') })
+  doc['unattended: shopify ready, slack ready'] = await listReadyTools(restrictedDeps(deps('ready'), gate))
   return `${JSON.stringify(doc, null, 2)}\n`
 }
 
@@ -69,14 +76,24 @@ async function renderDescribe(): Promise<string> {
   return out.join('\n')
 }
 
-/** Each key's answer from runWriteAction, with every handler answering the same: which keys reach one, and the rest's answer. */
+/**
+ * The handlers runWriteAction is handed: the one literal M7-H1 may reshape (N79), and nothing else in this folder. Each
+ * answers with its own target (shopify, slack, mcp) and what it was handed (the account, the idempotency key), so a key
+ * sent to another target's handler, or a key that loses its idempotency key on the way, turns the golden red. After H1
+ * the Shopify pack's write handlers answer as `shopify`, built from the real registry; `writes.golden.json` must not change.
+ */
+function writeDeps(): WriteGatewayDeps {
+  const answers = (target: string) => async (input: { accountId: string; idempotencyKey?: string }): Promise<WriteResult> =>
+    ({ ok: true, value: { ref: `${target} account=${input.accountId} idempotencyKey=${input.idempotencyKey ?? 'none'}` } })
+  return { shopifyWrite: answers('shopify'), slackChannelPost: answers('slack'), mcpToolCall: answers('mcp'), mcpWritesOn: true, now: () => 0 }
+}
+
+/** Each key's answer from runWriteAction: which handler it reaches and with what, and the answer for any other key. */
 async function renderWrites(): Promise<string> {
-  const reached: WriteResult = { ok: true, value: { ref: 'reached a handler' } }
-  const handlers = { shopifyWrite: async () => reached, slackChannelPost: async () => reached, mcpToolCall: async () => reached }
-  const d: WriteGatewayDeps = { ...handlers, mcpWritesOn: true, now: () => 0 }
+  const d = writeDeps()
   const pins = { generation: 1, defHash: '0'.repeat(64), policyRev: 1 }
   const request = (operation: string): WriteRequest => ({
-    actionId: 'ac_freeze', attempt: 1, requestId: 'req-freeze',
+    actionId: 'ac_freeze', attempt: 1, requestId: 'req-freeze', idempotencyKey: 'ac_freeze:1',
     accountId: operation.startsWith('slack.') ? SLACK : operation.startsWith('mcp.') ? 'mcp:helpdesk' : SHOPIFY,
     expect: { connectedAtMs: 1, ...(PINNED_OPERATIONS.includes(operation) ? pins : {}) },
     operation: operation as WriteRequest['operation'],
@@ -88,6 +105,9 @@ async function renderWrites(): Promise<string> {
     WRITE_OPERATIONS: [...WRITE_OPERATIONS],
     WriteOperationKeySchema: [...WriteOperationKeySchema.options],
     PINNED_OPERATIONS: [...PINNED_OPERATIONS],
+    // The wire contract N84 keeps frozen: the write request (the shop pin, the MCP pins) and the card facts request.
+    WriteRequestSchema: z.toJSONSchema(WriteRequestSchema, { io: 'input' }),
+    CardFactsRequestSchema: z.toJSONSchema(CardFactsRequestSchema, { io: 'input' }),
     'code mode proposal tools': [...COMPILED_WRITE_TOOLS],
     runWriteAction: dispatch,
   }

@@ -22,6 +22,163 @@
   "PINNED_OPERATIONS": [
     "mcp.tool.call"
   ],
+  "WriteRequestSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "actionId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "attempt": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
+      "requestId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "accountId": {
+        "type": "string",
+        "pattern": "^[a-z]+(:[a-z0-9-]{1,40})?$"
+      },
+      "expect": {
+        "type": "object",
+        "properties": {
+          "connectedAtMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "shop": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,59}$"
+          },
+          "generation": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "defHash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "policyRev": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "connectedAtMs"
+        ],
+        "additionalProperties": false
+      },
+      "operation": {
+        "type": "string",
+        "enum": [
+          "shopify.order.tag_add",
+          "slack.channel.post",
+          "shopify.order.tag_remove",
+          "shopify.draft_order.create",
+          "shopify.inventory.restock",
+          "shopify.inventory.reduce",
+          "shopify.refund.create",
+          "mcp.tool.call"
+        ]
+      },
+      "args": {},
+      "item": {
+        "type": "object",
+        "properties": {
+          "n": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          },
+          "of": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          }
+        },
+        "required": [
+          "n",
+          "of"
+        ],
+        "additionalProperties": false
+      },
+      "idempotencyKey": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_:-]{1,200}$"
+      }
+    },
+    "required": [
+      "actionId",
+      "attempt",
+      "requestId",
+      "accountId",
+      "expect",
+      "operation",
+      "args"
+    ],
+    "additionalProperties": false
+  },
+  "CardFactsRequestSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "accountId": {
+        "type": "string",
+        "const": "shopify:store"
+      },
+      "expect": {
+        "type": "object",
+        "properties": {
+          "connectedAtMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "shop": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,59}$"
+          }
+        },
+        "required": [
+          "connectedAtMs",
+          "shop"
+        ],
+        "additionalProperties": false
+      },
+      "orderIds": {
+        "maxItems": 100,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^gid:\\/\\/shopify\\/Order\\/[1-9][0-9]{0,19}$"
+        }
+      },
+      "variantIds": {
+        "maxItems": 20,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^gid:\\/\\/shopify\\/ProductVariant\\/[1-9][0-9]{0,19}$"
+        }
+      }
+    },
+    "required": [
+      "accountId",
+      "expect",
+      "orderIds",
+      "variantIds"
+    ],
+    "additionalProperties": false
+  },
   "code mode proposal tools": [
     "shopify_order_tag_add",
     "slack_channel_post",
@@ -35,49 +192,49 @@
     "shopify.order.tag_add": {
       "ok": true,
       "value": {
-        "ref": "reached a handler"
+        "ref": "shopify account=shopify:store idempotencyKey=ac_freeze:1"
       }
     },
     "slack.channel.post": {
       "ok": true,
       "value": {
-        "ref": "reached a handler"
+        "ref": "slack account=slack:workspace idempotencyKey=none"
       }
     },
     "shopify.order.tag_remove": {
       "ok": true,
       "value": {
-        "ref": "reached a handler"
+        "ref": "shopify account=shopify:store idempotencyKey=ac_freeze:1"
       }
     },
     "shopify.draft_order.create": {
       "ok": true,
       "value": {
-        "ref": "reached a handler"
+        "ref": "shopify account=shopify:store idempotencyKey=ac_freeze:1"
       }
     },
     "shopify.inventory.restock": {
       "ok": true,
       "value": {
-        "ref": "reached a handler"
+        "ref": "shopify account=shopify:store idempotencyKey=ac_freeze:1"
       }
     },
     "shopify.inventory.reduce": {
       "ok": true,
       "value": {
-        "ref": "reached a handler"
+        "ref": "shopify account=shopify:store idempotencyKey=ac_freeze:1"
       }
     },
     "shopify.refund.create": {
       "ok": true,
       "value": {
-        "ref": "reached a handler"
+        "ref": "shopify account=shopify:store idempotencyKey=ac_freeze:1"
       }
     },
     "mcp.tool.call": {
       "ok": true,
       "value": {
-        "ref": "reached a handler"
+        "ref": "mcp account=mcp:helpdesk idempotencyKey=none"
       }
     },
     "shopify.order.cancel": {

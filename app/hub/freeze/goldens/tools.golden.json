@@ -1215,5 +1215,329 @@
       "source": "slack:workspace",
       "trust": "own"
     }
+  ],
+  "unattended: shopify ready, slack ready": [
+    {
+      "name": "orders_search",
+      "connector": "shopify",
+      "description": "Search the store's orders, newest first by processed date. Filters (all optional): processedFrom and processedTo (ISO 8601 instants), financialStatus, fulfillmentStatus, returnStatus, sku (exact). Returns at most `first` orders (1 to 20, default 10) and nextCursor; pass it as `after` with the same filters for the next page. Each order: id, name (like #1001), processedAt, cancelled, statuses, current total and refunded amount in minor units, item count and up to 5 lines (sku, quantity). Use order_get for one order's lines, refunds and returns. Customer names, emails, phones and addresses are never available.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "processedFrom": {
+            "description": "Only orders processed at or after this ISO 8601 instant (with offset).",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "processedTo": {
+            "description": "Only orders processed before this ISO 8601 instant (with offset).",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "financialStatus": {
+            "description": "Only orders with this financial status.",
+            "type": "string",
+            "enum": [
+              "paid",
+              "pending",
+              "authorized",
+              "partially_paid",
+              "partially_refunded",
+              "refunded",
+              "voided",
+              "expired"
+            ]
+          },
+          "fulfillmentStatus": {
+            "description": "Only orders with this fulfillment status.",
+            "type": "string",
+            "enum": [
+              "unshipped",
+              "shipped",
+              "fulfilled",
+              "partial",
+              "scheduled",
+              "on_hold",
+              "unfulfilled",
+              "request_declined"
+            ]
+          },
+          "returnStatus": {
+            "description": "Only orders with this return status.",
+            "type": "string",
+            "enum": [
+              "return_requested",
+              "in_progress",
+              "inspection_complete",
+              "returned",
+              "return_failed",
+              "no_return"
+            ]
+          },
+          "sku": {
+            "description": "Only orders with a line of this exact SKU.",
+            "type": "string",
+            "pattern": "^[\\x21-\\x7E][\\x20-\\x7E]{0,63}$"
+          },
+          "first": {
+            "description": "Orders per page, 1 to 20 (default 10).",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "after": {
+            "description": "nextCursor from the previous page, with the same filters.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/=_-]{1,512}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "source": "shopify:store",
+      "trust": "own"
+    },
+    {
+      "name": "order_get",
+      "connector": "shopify",
+      "description": "Get one order by its name as shown in results (for example #1001): up to 20 lines (sku, title, current and unfulfilled quantity, unit price), the first 5 refunds (date, note, amount, up to 5 refunded lines with sku, quantity and restock type) and up to 5 returns (name, status, date, up to 5 lines with sku, quantity, unprocessed quantity and reason). moreRefunds: true means the order has refunds these tools can't show. Returns order: null when no order has that name. Customer names, emails, phones and addresses are never available.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^#?[A-Za-z0-9-]{1,32}$",
+            "description": "The order name as shown in results, for example #1001."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "source": "shopify:store",
+      "trust": "own"
+    },
+    {
+      "name": "refunds_search",
+      "connector": "shopify",
+      "description": "List refunds created in a time window, optionally only those on orders with a sku. createdFrom (required) and createdTo are ISO 8601 instants. Scans up to `first` refunded orders per call (1 to 10, default 10), most recently updated first, and returns their refunds in the window, up to 2 per order: order name, date, note (up to 120 characters), amount in minor units and up to 3 refunded lines (sku, quantity, restock type). moreRefunds on an item: the order has more refunds in the window than shown; order_get shows up to 5 of an order's refunds. These tools read only an order's first 5 refunds: an order named in ordersWithUnreadRefunds has refunds they can't show (truncated: true means one such order's name was too long to list). Pass nextCursor as `after` with the same filters for more. Use it for refund spikes by product and reason.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "createdFrom": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "description": "Only refunds created at or after this ISO 8601 instant (with offset)."
+          },
+          "createdTo": {
+            "description": "Only refunds created before this ISO 8601 instant (with offset).",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "sku": {
+            "description": "Only refunds on orders with a line of this exact SKU.",
+            "type": "string",
+            "pattern": "^[\\x21-\\x7E][\\x20-\\x7E]{0,63}$"
+          },
+          "first": {
+            "description": "Refunded orders to scan per page, 1 to 10 (default 10).",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          },
+          "after": {
+            "description": "nextCursor from the previous page, with the same filters.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/=_-]{1,512}$"
+          }
+        },
+        "required": [
+          "createdFrom"
+        ],
+        "additionalProperties": false
+      },
+      "source": "shopify:store",
+      "trust": "own"
+    },
+    {
+      "name": "returns_search",
+      "connector": "shopify",
+      "description": "List returns on orders, optionally by order return status (return_requested, in_progress, inspection_complete, returned, return_failed) and sku. Scans up to `first` orders with returns per call (1 to 5, default 5), most recently updated first, and returns up to 3 returns per order (moreReturns says an order has more): order name, return name, status, created date and up to 5 lines (sku, quantity, unprocessed quantity, reason). Unprocessed quantity above 0 means the items haven't been processed or restocked yet. Pass nextCursor as `after` with the same filters for more.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "returnStatus": {
+            "description": "Only orders with this return status (default: any order with a return).",
+            "type": "string",
+            "enum": [
+              "return_requested",
+              "in_progress",
+              "inspection_complete",
+              "returned",
+              "return_failed"
+            ]
+          },
+          "sku": {
+            "description": "Only orders with a line of this exact SKU.",
+            "type": "string",
+            "pattern": "^[\\x21-\\x7E][\\x20-\\x7E]{0,63}$"
+          },
+          "first": {
+            "description": "Orders with returns to scan per page, 1 to 5 (default 5).",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "after": {
+            "description": "nextCursor from the previous page, with the same filters.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/=_-]{1,512}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "source": "shopify:store",
+      "trust": "own"
+    },
+    {
+      "name": "products_search",
+      "connector": "shopify",
+      "description": "Search the product catalogue by text (words in the title or a SKU), status (active, draft, archived) or stock (stockBelow: total inventory below this number, for example 1 for out of stock or oversold, sorted lowest first). Returns at most `first` products (1 to 20, default 10): id, title, status, total inventory, whether stock is tracked and up to 3 variants (sku, title, price in minor units). Pass nextCursor as `after` with the same filters for more. For stock by location of one SKU, use inventory_levels_get with that sku.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "text": {
+            "description": "Words in the product title, or a SKU.",
+            "type": "string",
+            "pattern": "^[\\p{L}\\p{N}][\\p{L}\\p{N} .'&-]{0,59}$"
+          },
+          "status": {
+            "description": "Only products with this status.",
+            "type": "string",
+            "enum": [
+              "active",
+              "draft",
+              "archived"
+            ]
+          },
+          "stockBelow": {
+            "description": "Only products whose total inventory is below this number, sorted lowest first (1: out of stock or oversold).",
+            "type": "integer",
+            "minimum": -100000,
+            "maximum": 100000
+          },
+          "first": {
+            "description": "Products per page, 1 to 20 (default 10).",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "after": {
+            "description": "nextCursor from the previous page, with the same filters.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/=_-]{1,512}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "source": "shopify:store",
+      "trust": "own"
+    },
+    {
+      "name": "inventory_levels_get",
+      "connector": "shopify",
+      "description": "Get stock for one SKU (exact, case-sensitive): available, on hand, committed and incoming quantities at each location (up to 10), whether inventory is tracked, and the product and variant title. Available can be negative when oversold. Takes sku only; find a SKU with products_search first. Returns matches: [] when no variant has that SKU; matches: [] with moreMatches: true means it wasn't in the first 3 search matches, so check the SKU with products_search.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "sku": {
+            "type": "string",
+            "pattern": "^[\\x21-\\x7E][\\x20-\\x7E]{0,63}$",
+            "description": "The exact SKU (case-sensitive). Find one with products_search first."
+          }
+        },
+        "required": [
+          "sku"
+        ],
+        "additionalProperties": false
+      },
+      "source": "shopify:store",
+      "trust": "own"
+    },
+    {
+      "name": "slack_read_channel",
+      "connector": "slack",
+      "description": "Reads the latest messages of one public Slack channel (25 per page). Narrow with oldest or latest (message timestamps).",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "channel_id": {
+            "type": "string",
+            "pattern": "^[CG][A-Z0-9]{2,20}$"
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "oldest": {
+            "type": "string",
+            "pattern": "^\\d{1,12}\\.\\d{1,8}$"
+          },
+          "latest": {
+            "type": "string",
+            "pattern": "^\\d{1,12}\\.\\d{1,8}$"
+          }
+        },
+        "required": [
+          "channel_id"
+        ],
+        "additionalProperties": false
+      },
+      "source": "slack:workspace",
+      "trust": "own"
+    },
+    {
+      "name": "slack_read_thread",
+      "connector": "slack",
+      "description": "Reads the replies of one Slack thread (25 per page), given its channel id and the parent message timestamp.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "channel_id": {
+            "type": "string",
+            "pattern": "^[CG][A-Z0-9]{2,20}$"
+          },
+          "message_ts": {
+            "type": "string",
+            "pattern": "^\\d{1,12}\\.\\d{1,8}$"
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "channel_id",
+          "message_ts"
+        ],
+        "additionalProperties": false
+      },
+      "source": "slack:workspace",
+      "trust": "own"
+    }
   ]
 }

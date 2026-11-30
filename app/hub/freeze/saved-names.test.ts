@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { connectors } from '../connectors/index'
 import { SLACK_ACCOUNT } from '../connectors/slack/post'
+import { RESERVED_CONNECTION_SLUGS } from '../index/schemas'
 import { testUpstreams } from '../testing/index'
 
 const text = (files: Record<string, string>, f: string): string => {
@@ -25,6 +26,10 @@ describe('saved names (N76), hub side', () => {
   it('connector id shopify on account shopify:store (its tools and code mode), and Slack on slack:workspace', () => {
     expect(connectors.map(c => [c.id, c.accountId])).toEqual([['shopify', 'shopify:store'], ['shopify', 'shopify:store'], ['slack', 'slack:workspace']])
     expect(SLACK_ACCOUNT).toBe('slack:workspace')
+  })
+
+  it('the slugs no connection may take (the hub copy; the product\'s two in server/freeze/saved-names.test.ts)', () => {
+    expect([...RESERVED_CONNECTION_SLUGS]).toEqual(['shopify', 'slack', 'code', 'inhouse', 'member', 'index'])
   })
 
   it('the DO class ShopifyWriteSignIn, its migration tag v2 and its binding SHOPIFY_WRITE_SIGNIN, in both hub configs', () => {

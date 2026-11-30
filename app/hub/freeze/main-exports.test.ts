@@ -20,7 +20,8 @@ describe('the hub main module freeze (M7-0b), from its text', () => {
     const names = [
       ...[...text.matchAll(/^export (?:abstract )?class (\w+)/gm)].map(m => m[1]!),
       ...[...text.matchAll(/^export (?:const|let|var|function|async function) (\w+)/gm)].map(m => m[1]!),
-      ...[...text.matchAll(/^export \{([^}]+)\}/gm)].flatMap(m => m[1]!.split(',').map(n => n.trim().split(/\s+as\s+/).at(-1)!).filter(n => n !== '' && !n.startsWith('type '))),
+      // A type-only specifier (`type Foo` or `type Foo as Bar`) is no runtime export: dropped before its alias is read.
+      ...[...text.matchAll(/^export \{([^}]+)\}/gm)].flatMap(m => m[1]!.split(',').map(n => n.trim()).filter(n => n !== '' && !n.startsWith('type ')).map(n => n.split(/\s+as\s+/).at(-1)!)),
       ...(/^export default /m.test(text) ? ['default'] : []),
     ].sort()
     expect(`${names.join('\n')}\n`).toBe(golden('main-exports.golden.txt'))

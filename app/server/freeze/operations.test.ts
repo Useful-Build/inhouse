@@ -28,6 +28,13 @@ const golden = (name: string): string => {
   return text
 }
 
+/**
+ * M7-K adds `promptWords` and `pageLine` to each entry (N77). Neither exists at the M7 start; their text is frozen below
+ * through its readers (`actingLine`, the settings row's line). Any other added, dropped or changed field still turns the
+ * golden red.
+ */
+const ADDED_BY_K: ReadonlySet<string> = new Set(['promptWords', 'pageLine'])
+
 /** An entry's own fields: every non-function value as it is, and the names of the functions it carries. */
 function entryFields(k: WriteOperationKey): { values: Record<string, unknown>; functions: string[] } {
   const e = OPERATIONS[k] as unknown as Record<string, unknown>
@@ -35,7 +42,7 @@ function entryFields(k: WriteOperationKey): { values: Record<string, unknown>; f
   const functions: string[] = []
   for (const f of Object.keys(e).sort()) {
     const v = e[f]
-    if (f === 'args') continue // a zod schema: frozen below as the JSON Schema the agent is sent
+    if (f === 'args' || ADDED_BY_K.has(f)) continue // args: a zod schema, frozen below as the JSON Schema the agent is sent
     if (typeof v === 'function') functions.push(f)
     else values[f] = v
   }

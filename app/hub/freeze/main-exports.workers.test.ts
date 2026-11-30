@@ -18,4 +18,10 @@ describe('the hub main module freeze (M7-0b)', () => {
   it('its export names are byte for byte the golden', async () => {
     expect(`${Object.keys(main).sort().join('\n')}\n`).toBe(golden('main-exports.golden.txt'))
   })
+
+  it('each class is exported under its own name (a DO binding or entrypoint never points at another class)', () => {
+    const classes = Object.entries(main).filter(([k]) => k !== 'default')
+    expect(classes.map(([k, v]) => [k, (v as { name: string }).name])).toEqual(classes.map(([k]) => [k, k]))
+    expect(typeof main.default.fetch).toBe('function')
+  })
 })

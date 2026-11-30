@@ -13,6 +13,7 @@ import { OPERATIONS } from '../outbox/operations/index.ts'
 import { RESULT_HANDLERS } from '../routines/results.ts'
 import { SYSTEM_ROUTINE_DESCRIPTIONS, SYSTEM_ROUTINE_PROMPTS } from '../routines/prompts.ts'
 import { routes, webhookRoutes } from '../routes.ts'
+import { RESERVED_CONNECTION_SLUGS } from '../../shared/contract/connections.ts'
 
 /** The server's own sources (no tests), read as text: what reads a deployed secret by name. Comments are stripped. */
 const SOURCES = import.meta.glob<string>(['../**/*.ts', '!../**/*.test.ts', '!../**/*.d.ts'], { query: '?raw', import: 'default', eager: true })
@@ -43,15 +44,30 @@ describe('saved names (N76), product Worker side', () => {
     expect(columns).toContain('currency')
   })
 
-  it('the privacy store writes privacy_requests, and its notice carries the source shopify-privacy', async () => {
+  it('the privacy store writes privacy_requests for each topic, and each notice carries its template, the source shopify-privacy and its words', async () => {
+    const NOTICES = {
+      'customers/data_request': ['privacy_data_request', 'Shopify sent a customer data request. The Inhouse team will answer it within 30 days'],
+      'customers/redact': ['privacy_customer_redact', "Shopify asked to erase a customer's data. The Inhouse team will handle it within 30 days"],
+      'shop/redact': ['privacy_shop_redact', "Shopify asked to erase this store's data. The Inhouse team will follow up with you"],
+    } as const
     const stores = openStores(env)
-    const { id } = await stores.privacyRequests.record(
-      { webhookId: 'freeze-webhook-1', bodySha256: '0'.repeat(64), topic: 'shop/redact', parsed: null },
-      { nowMs: 1_800_000_000_000, requestId: 'req-freeze' },
-    )
-    expect(await first(env.DB, stmt('SELECT topic FROM privacy_requests WHERE id = ?', id))).toEqual({ topic: 'shop/redact' })
-    expect(await first(env.DB, stmt('SELECT template, source FROM notices WHERE id = ?', `privacy-${id}`))).toEqual({ template: 'privacy_shop_redact', source: 'shopify-privacy' })
-    for (const t of ['privacy_data_request', 'privacy_customer_redact', 'privacy_shop_redact']) expect(NOTICE_TEMPLATES[t]?.source, t).toBe('shopify-privacy')
+    for (const [topic, [template, text]] of Object.entries(NOTICES) as [keyof typeof NOTICES, (typeof NOTICES)[keyof typeof NOTICES]][]) {
+      const { id, created } = await stores.privacyRequests.record(
+        { webhookId: `freeze-webhook-${topic}`, bodySha256: topic.length.toString(16).padStart(64, '0'), topic, parsed: null },
+        { nowMs: 1_800_000_000_000, requestId: `req-freeze-${template}` },
+      )
+      expect(created, topic).toBe(true)
+      expect(await first(env.DB, stmt('SELECT topic FROM privacy_requests WHERE id = ?', id)), topic).toEqual({ topic })
+      expect(await first(env.DB, stmt('SELECT template, source FROM notices WHERE id = ?', `privacy-${id}`)), topic).toEqual({ template, source: 'shopify-privacy' })
+      expect(NOTICE_TEMPLATES[template], topic).toMatchObject({ source: 'shopify-privacy', text })
+    }
+  })
+
+  it('the slugs no connection may take, in the product\'s two copies (the hub\'s in hub/freeze/saved-names.test.ts)', () => {
+    expect([...RESERVED_CONNECTION_SLUGS]).toEqual(['shopify', 'slack', 'code', 'inhouse', 'member', 'index'])
+    // The connect screen's copy, read as text: the browser module doesn't typecheck under the server's settings.
+    const flow = Object.values(import.meta.glob<string>('../../src/screens/tools/connect/flow.ts', { query: '?raw', import: 'default', eager: true }))[0] ?? ''
+    expect(/^export const RESERVED_SLUGS: readonly string\[\] = (\[[^\]\n]*\])$/m.exec(flow)?.[1]).toBe("['shopify', 'slack', 'code', 'inhouse', 'member', 'index']")
   })
 
   it('the morning check: prompt_ref morning-check and result kind morning_check, in code and in the seeded routine row', async () => {
