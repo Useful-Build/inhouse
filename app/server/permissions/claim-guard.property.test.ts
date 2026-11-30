@@ -521,22 +521,31 @@ describe('claimGuardSql on background rows agrees with decideCore (M5-G1a)', () 
 
   it('D6: a grant-backed background row passes exactly when decideCore runs with that grant, the switch is on at its epoch and it isn\'t quiet', async () => {
     const tally: string[] = []
-    await fc.assert(fc.asyncProperty(bgCase, async raw => {
-      const x = { ...raw, grants: storable(raw.grants) }
+    // Biased toward the edges the pinned cases name (#842 review): a brand grant made under a member role, and a claim
+    // clock exactly at a grant's expiry or one moment before it.
+    const edges = fc.record({ memberRole: fc.array(fc.boolean(), { minLength: 4, maxLength: 4 }), clock: fc.constantFrom('now', 'now', 'at_expiry', 'before_expiry') })
+    await fc.assert(fc.asyncProperty(bgCase, edges, async (raw, e) => {
+      const drawn = raw.grants.map((g, i) => (e.memberRole[i] && g.p === 'none' ? { ...g, grantedRole: 'member' as const } : g))
+      const x = { ...raw, grants: storable(drawn) }
       await writeBg(x)
       for (const [i, g] of x.grants.entries()) {
         const id = `ac_bg_${i}`
         await useFor(id, g.id)
-        const v = decideCore({ ceiling: x.ceilings, grants: [g], allowOnceCount: 0 }, bgCtx, x.c.r)
+        const nowMs = g.expiresAtMs === null || e.clock === 'now' ? NOW_MS : e.clock === 'at_expiry' ? g.expiresAtMs : g.expiresAtMs - 1
+        const v = decideCore({ ceiling: x.ceilings, grants: [g], allowOnceCount: 0 }, { ...bgCtx, nowMs }, x.c.r)
         const want = v.verdict === 'run' && v.grantId === g.id && gateOk(x.gate) && x.buildOn && !x.quiet
         const got = await passes(bgRow(x.c.r, { id, verdict: 'run', grant_id: g.id, approved_by: `grant:${g.id}` }), x.table, true,
-          { nowMs: NOW_MS, proactive: { buildOn: x.buildOn, quiet: x.quiet } })
-        tally.push(`${want}/${got}`)
-        expect(got, JSON.stringify({ g, gate: x.gate, buildOn: x.buildOn, quiet: x.quiet })).toBe(want)
+          { nowMs, proactive: { buildOn: x.buildOn, quiet: x.quiet } })
+        const edge = g.grantedRole === 'member' ? '/member_role' : nowMs === g.expiresAtMs ? '/at_expiry' : ''
+        tally.push(`${want}/${got}${edge}`)
+        expect(got, JSON.stringify({ g, nowMs, gate: x.gate, buildOn: x.buildOn, quiet: x.quiet })).toBe(want)
       }
     }), { numRuns: 400 })
     expect(tally).toContain('true/true')
     expect(tally).toContain('false/false')
+    // The edges were drawn, and each refused.
+    expect(tally).toContain('false/false/member_role')
+    expect(tally).toContain('false/false/at_expiry')
   })
 
   it('D7: an Admins card passes exactly when the decision allows a card, the switch is on at its epoch and an active Admin approved it', async () => {

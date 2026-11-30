@@ -71,28 +71,51 @@ export async function resolveBackground(f: ResolveFacts, p: Proposed, check: str
   }
 }
 
-/** SQL: `col` is a member id (`MEMBER_ID_PATTERN`, shared/contract/settings-table.ts: `m_` and 1 to 64 of `[A-Za-z0-9_-]`). */
+/**
+ * SQL: `col` is a member id (`MEMBER_ID_PATTERN`, shared/contract/settings-table.ts: `m_` and 1 to 64 of `[A-Za-z0-9_-]`).
+ * `length()` and GLOB stop at an embedded NUL, so the bytes are counted too: an id is ASCII, so its byte length equals its
+ * character length, and a NUL (or anything else past it) makes them differ.
+ */
 const memberIdSql = (col: string) =>
-  `(typeof(${col}) = 'text' AND ${col} GLOB 'm_?*' AND length(${col}) <= 66 AND substr(${col}, 3) NOT GLOB '*[^A-Za-z0-9_-]*')`
+  `((typeof(${col}) = 'text' AND length(CAST(${col} AS BLOB)) = length(${col})) AND (length(${col}) <= 66
+    AND (${col} GLOB 'm_?*' AND substr(${col}, 3) NOT GLOB '*[^A-Za-z0-9_-]*')))`
+
+/** SQL: `col` is a local time as S's parse takes it: text of exactly 5 bytes (the table's CHECK holds the pattern). */
+const localTimeSql = (col: string) => `(typeof(${col}) = 'text' AND length(CAST(${col} AS BLOB)) = 5)`
 
 /** The contract's bound on an epoch and a revision (`ProactiveEpochSchema`, the gate row's `rev`). */
 const COUNTER_MAX = 999_999_999
 
 /**
  * The claim's read of the brand's switch (N54, N65): `proactive_gate`'s row is on at the epoch `epochSql` names. A SQL
- * twin of M5-S's `parseGate` plus `switchedOn` (server/proactive/gate.ts, #836, not on `main` yet; the claim is one
- * conditional statement, so it can't call the parse): every field that parse checks is checked here to the same bound,
- * so a row S calls corrupt never reads as on here. The quiet and brief times need no check of their own: the table's
- * CHECKs are the parse's pattern. Fails closed: no row, a value of the wrong type, a budget outside $10 to the code
- * maximum, a missing or malformed `budget_set_by` or `updated_by`, an epoch or rev past the contract's bound.
+ * twin of M5-S's `parseGate` plus `switchedOn` (server/proactive/gate.ts; the claim is one conditional statement, so it
+ * can't call the parse): every field that parse checks is checked here to the same bound, so a row S calls corrupt never
+ * reads as on here (background.test.ts compares the two on random and pinned rows). Fails closed: no row, a value of the wrong type, a budget under
+ * $10 (a budget past the code maximum is S's to clamp, not corrupt), a missing or malformed `budget_set_by` or
+ * `updated_by` (an embedded NUL included), a quiet or brief time that isn't 5 bytes of text, an epoch or rev past the
+ * contract's bound, or a timestamp past a safe integer. Integers are bounded by `Number.MAX_SAFE_INTEGER`, as zod's
+ * `.int()` bounds them.
  */
 export function gateOnAtSql(epochSql: string): { sql: string; params: unknown[] } {
+  // The conditions in `?` order. Joined as a balanced tree, not one long AND chain: SQLite counts a subquery's depth into
+  // the statement holding it (at most 100), and the batch item's claim nests this guard deep.
+  const conds = [
+    'pg.id = 1', "typeof(pg.enabled) = 'integer'", 'pg.enabled = 1',
+    "typeof(pg.epoch) = 'integer'", 'pg.epoch BETWEEN 0 AND ?', `pg.epoch = ${epochSql}`,
+    "typeof(pg.budget_micro) = 'integer'", 'pg.budget_micro BETWEEN ? AND ?', memberIdSql('pg.budget_set_by'),
+    localTimeSql('pg.quiet_from'), localTimeSql('pg.quiet_to'), localTimeSql('pg.brief_at'),
+    "typeof(pg.rev) = 'integer'", 'pg.rev BETWEEN 1 AND ?', memberIdSql('pg.updated_by'),
+    "typeof(pg.updated_at_ms) = 'integer'", 'pg.updated_at_ms BETWEEN 0 AND ?',
+  ]
   return {
-    sql: `EXISTS (SELECT 1 FROM proactive_gate pg WHERE pg.id = 1 AND typeof(pg.enabled) = 'integer' AND pg.enabled = 1
-      AND typeof(pg.epoch) = 'integer' AND pg.epoch BETWEEN 0 AND ? AND pg.epoch = ${epochSql}
-      AND typeof(pg.budget_micro) = 'integer' AND pg.budget_micro BETWEEN ? AND ? AND ${memberIdSql('pg.budget_set_by')}
-      AND typeof(pg.rev) = 'integer' AND pg.rev BETWEEN 1 AND ? AND ${memberIdSql('pg.updated_by')}
-      AND typeof(pg.updated_at_ms) = 'integer' AND pg.updated_at_ms >= 0)`,
-    params: [COUNTER_MAX, PROACTIVE_BUDGET_MICRO.min, PROACTIVE_BUDGET_MICRO.max, COUNTER_MAX],
+    sql: `EXISTS (SELECT 1 FROM proactive_gate pg WHERE ${andTree(conds)})`,
+    params: [COUNTER_MAX, PROACTIVE_BUDGET_MICRO.min, Number.MAX_SAFE_INTEGER, COUNTER_MAX, Number.MAX_SAFE_INTEGER],
   }
+}
+
+/** `a AND b AND ...` as a balanced tree of parenthesised halves (depth log2(n), not n), in the same order. */
+function andTree(conds: readonly string[]): string {
+  if (conds.length === 1) return conds[0]!
+  const mid = Math.ceil(conds.length / 2)
+  return `(${andTree(conds.slice(0, mid))} AND ${andTree(conds.slice(mid))})`
 }

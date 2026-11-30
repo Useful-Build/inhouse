@@ -2,21 +2,21 @@
 // background decision reads, and the real claim statements on background rows. Ways it can fail, written down first:
 //  1. the scope: the tags not sorted (one grant per order of the same tags), the check or the tags left out (a grant on one
 //     card covers any tag or check), the payload hash over the chat's scope, an operation other than `tag_add` scoped;
-//  2. the switch's twin (`gateOnAtSql`) looser than M5-S's parse: a row S calls corrupt reads as on at the claim;
+//  2. the switch's twin (`gateOnAtSql`) looser or stricter than M5-S's `parseGate`: a row S calls corrupt reads as on at
+//     the claim, or a row S calls on never claims;
 //  3. a use reserved on an expired grant (at its expiry or after);
 //  4. the facts: a background decision reading a member's or an `all` grant, or a chat's reading a background grant;
 //  5. the real claims: a background single or batch row claimed through the statements on `main` before M5-G1b passes the
 //     claim's options (a forged row included), or the guard's new columns missing from a statement's row (an SQL error).
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
-import { z } from 'zod'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { MemberIdSchema } from '../../shared/contract/members.ts'
-import { LocalTimeSchema, PROACTIVE_BUDGET_MICRO, ProactiveEpochSchema } from '../../shared/contract/proactive.ts'
+import { PROACTIVE_BUDGET_MICRO } from '../../shared/contract/proactive.ts'
 import { runBatch } from '../db/sql.ts'
 import { claimStmt } from '../outbox/claim.ts'
 import { outboxFacts } from '../outbox/facts.ts'
 import { batchClaimStmt } from '../outbox/batch/send.ts'
+import { parseGate, switchedOn } from '../proactive/gate.ts'
 import { ADMIN, ASKER, HUB_FACTS, SHOP_GEN, outbox, requestCtx, rowOf, tagArgs, world } from '../outbox/test-support.ts'
 import { BACKGROUND_OPERATIONS, backgroundScopeOf, gateOnAtSql, isBackgroundScoped, resolveBackground } from './background.ts'
 import { POLICY_REV } from './policy.ts'
@@ -86,46 +86,31 @@ describe('the background scope (failure 1)', () => {
 
 // ---------- the switch's SQL twin (failure 2) ----------
 
-/**
- * M5-S's row schema (server/proactive/gate.ts `GateRowSchema` on #836), copied here from the same contract pieces it uses,
- * with `switchedOn`'s "enabled with an Admin-set budget". When #836 merges, this copy is replaced by an import of
- * `parseGate` itself.
- */
-const S_GATE = z.object({
-  id: z.literal(1),
-  enabled: z.union([z.literal(0), z.literal(1)]),
-  epoch: ProactiveEpochSchema,
-  budget_micro: z.number().int().min(PROACTIVE_BUDGET_MICRO.min).max(PROACTIVE_BUDGET_MICRO.max).nullable(),
-  budget_set_by: MemberIdSchema.nullable(),
-  quiet_from: LocalTimeSchema,
-  quiet_to: LocalTimeSchema,
-  brief_at: LocalTimeSchema,
-  rev: z.number().int().min(1).max(999_999_999),
-  updated_by: MemberIdSchema,
-  updated_at_ms: z.number().int().min(0),
-})
+/** M5-S's own read of the row (server/proactive/gate.ts): `parseGate`, then `switchedOn` with the build on, at `epoch`. */
 const sOnAt = (row: Record<string, unknown> | null, epoch: number): boolean => {
-  const p = S_GATE.safeParse(row)
-  return p.success && p.data.enabled === 1 && p.data.budget_micro !== null && p.data.budget_micro > 0 && p.data.budget_set_by !== null && p.data.epoch === epoch
+  const read = parseGate(row)
+  return switchedOn(true, read) && read.gate.epoch === epoch
 }
 
 const memberArb = fc.oneof(
   { weight: 4, arbitrary: fc.constant('m_admin_1') },
-  { weight: 1, arbitrary: fc.constantFrom('nobody', 'm_', 'm_has space', `m_${'a'.repeat(64)}`, `m_${'a'.repeat(65)}`, 'm_ok-_9', 'M_upper', 'm_é') },
+  { weight: 1, arbitrary: fc.constantFrom('nobody', 'm_', 'm_has space', `m_${'a'.repeat(64)}`, `m_${'a'.repeat(65)}`, 'm_ok-_9', 'M_upper', 'm_é', 'm_a\u0000!', 'm_a\u0000') },
 )
 const gateRowArb = fc.record({
   enabled: fc.constantFrom(0, 1, 1, 1),
   epoch: fc.oneof({ weight: 4, arbitrary: fc.constantFrom(7, 8) }, { weight: 1, arbitrary: fc.constantFrom(0, 999_999_999, 1_000_000_000, 7.5) }),
   budget_micro: fc.oneof(
     { weight: 4, arbitrary: fc.constantFrom(PROACTIVE_BUDGET_MICRO.min, 100_000_000, PROACTIVE_BUDGET_MICRO.max) },
-    { weight: 2, arbitrary: fc.constantFrom(PROACTIVE_BUDGET_MICRO.min - 1, PROACTIVE_BUDGET_MICRO.max + 1, 1, 12_000_000.5) },
+    { weight: 2, arbitrary: fc.constantFrom(PROACTIVE_BUDGET_MICRO.min - 1, PROACTIVE_BUDGET_MICRO.max + 1, Number.MAX_SAFE_INTEGER, 1, 12_000_000.5) },
     { weight: 1, arbitrary: fc.constant(null) },
   ),
   budget_set_by: fc.oneof({ weight: 6, arbitrary: memberArb }, { weight: 1, arbitrary: fc.constant(null) }),
   rev: fc.oneof({ weight: 4, arbitrary: fc.constantFrom(1, 2) }, { weight: 1, arbitrary: fc.constantFrom(999_999_999, 1_000_000_000, 1.5) }),
   updated_by: memberArb,
-  updated_at_ms: fc.oneof({ weight: 4, arbitrary: fc.constant(1_800_000_000_000) }, { weight: 1, arbitrary: fc.constantFrom(-1, 2.5) }),
-}).map(r => ({ id: 1, ...r, quiet_from: '20:00', quiet_to: '07:00', brief_at: '07:30' }))
+  updated_at_ms: fc.oneof({ weight: 4, arbitrary: fc.constant(1_800_000_000_000) }, { weight: 1, arbitrary: fc.constantFrom(-1, 2.5, Number.MAX_SAFE_INTEGER) }),
+  quiet_from: fc.oneof({ weight: 6, arbitrary: fc.constant('20:00') }, { weight: 1, arbitrary: fc.constant('20:00\u0000') }),
+  brief_at: fc.oneof({ weight: 6, arbitrary: fc.constant('07:30') }, { weight: 1, arbitrary: fc.constant('07:30\u0000x') }),
+}).map(r => ({ id: 1, ...r, quiet_to: '07:00' }))
 
 /** Writes the row as given, or reports that the table's own CHECKs refused it (then the row is absent). */
 async function writeGate(row: Record<string, unknown>): Promise<boolean> {
@@ -164,6 +149,29 @@ describe('gateOnAtSql: the claim reads the switch no looser than M5-S\'s parse (
     }), { numRuns: 400 })
     expect(tally).toContain('true/true')
     expect(tally).toContain('false/false')
+  })
+
+  // The shapes the #842 reviews found (each beside S's own answer): values a bound parameter can't carry are written
+  // as SQL over a good row, so both sides read exactly what D1 holds.
+  const PINNED: readonly { name: string; set: string; on: boolean }[] = [
+    { name: 'a budget past the code maximum (S clamps it)', set: `budget_micro = ${PROACTIVE_BUDGET_MICRO.max + 1}`, on: true },
+    { name: 'a budget at the largest safe integer', set: `budget_micro = ${Number.MAX_SAFE_INTEGER}`, on: true },
+    { name: 'a budget past a safe integer', set: 'budget_micro = 9007199254740993', on: false },
+    { name: 'a NUL inside budget_set_by', set: "budget_set_by = 'm_a' || char(0) || '!'", on: false },
+    { name: 'a NUL at the end of budget_set_by', set: "budget_set_by = 'm_a' || char(0)", on: false },
+    { name: 'a NUL inside updated_by', set: "updated_by = 'm_a' || char(0) || ' x'", on: false },
+    { name: 'quiet_from as a BLOB', set: "quiet_from = CAST('20:00' AS BLOB)", on: false },
+    { name: 'quiet_to with a NUL after it', set: "quiet_to = '07:00' || char(0)", on: false },
+    { name: 'brief_at with a NUL and more after it', set: "brief_at = '07:30' || char(0) || 'x'", on: false },
+    { name: 'updated_at_ms past a safe integer', set: 'updated_at_ms = 9007199254740993', on: false },
+    { name: 'updated_at_ms at the largest safe integer', set: `updated_at_ms = ${Number.MAX_SAFE_INTEGER}`, on: true },
+  ]
+  it.each(PINNED)('pinned: $name', async ({ set, on }) => {
+    expect(await writeGate({ id: 1, enabled: 1, epoch: 7, budget_micro: 100_000_000, budget_set_by: 'm_a', quiet_from: '20:00', quiet_to: '07:00', brief_at: '07:30', rev: 1, updated_by: 'm_a', updated_at_ms: 1 })).toBe(true)
+    await db.prepare(`UPDATE proactive_gate SET ${set} WHERE id = 1`).run()
+    const read = await db.prepare('SELECT * FROM proactive_gate WHERE id = 1').first<Record<string, unknown>>()
+    expect(sOnAt(read, 7)).toBe(on)
+    expect(await sqlOnAt(7)).toBe(on)
   })
 
   it('no row is off; a row on at its epoch is on (the control)', async () => {
