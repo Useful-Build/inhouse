@@ -4,11 +4,13 @@ import type { FakesOp } from './registry.ts'
 import { clockOp } from './clock.ts'
 import { findingsOp } from './findings.ts'
 import { testShopOp } from './shop.ts'
+import { hubUnattendedOp } from './unattended.ts'
 
 /** The ops, in the order their `reset` runs. */
 export const FAKES_OPS: readonly FakesOp[] = [
   clockOp,
   testShopOp,
+  hubUnattendedOp,
   findingsOp,
 ]
 

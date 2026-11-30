@@ -66,9 +66,10 @@ describe('decideTestShop', () => {
     }
   })
 
-  // Stage 1 M5 (M5-A, N64): `unattended` is refused the same way until M5-P1a builds the restriction, with or without a test shop, so a
-  // background call never runs as if it were a chat's. A plain control beside it proves the same call without it still reads.
-  it('refuses `unattended` on a call, in either build, until M5-P1a builds it', () => {
+  // Stage 1 M5 (M5-A, N64): without the caller's allow (ConnectGateway.listAccounts, which has no restricted mode), `unattended` is
+  // refused, with or without a test shop, so a background call never runs as if it were a chat's. A plain control beside it proves the
+  // same call without it still reads. (M5-P1a: ReadGateway.callTool allows it; the next test.)
+  it('refuses `unattended` on a call, in either build, without the caller\'s allow', () => {
     const options = { ok: false, error: { code: 'invalid_args', message: 'invalid arguments: options' } }
     const unattended = { slackChannels: ['C0TEST0001'] }
     for (const testBuild of [false, true]) {
@@ -81,5 +82,18 @@ describe('decideTestShop', () => {
       // Control: the call without it reads as before.
       expect(decideTestShop({}, testBuild, () => true)).toEqual({ ok: true, value: { shop: null } })
     }
+  })
+
+  // Stage 1 M5-P1a (N64): ReadGateway.callTool allows `unattended`: it comes back with the shop choice, a test shop included, and a
+  // bad context or a bad host still refuses. Plant: the allow ignored (the context dropped) turns this red.
+  it('with the allow, hands the context back beside the shop; everything else as before', () => {
+    const unattended = { slackChannels: ['C0TEST0001'], tools: ['orders_search'] }
+    for (const testBuild of [false, true]) {
+      expect(decideTestShop({ unattended }, testBuild, () => true, { unattended: true })).toEqual({ ok: true, value: { shop: null, unattended } })
+      expect(decideTestShop({}, testBuild, () => true, { unattended: true })).toEqual({ ok: true, value: { shop: null } })
+      expect(decideTestShop({ unattended: { slackChannels: ['G0TEST0001'] } }, testBuild, () => true, { unattended: true })).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: options' } })
+    }
+    expect(decideTestShop({ testShopHost: HOST, unattended }, true, only(HOST), { unattended: true })).toEqual({ ok: true, value: { shop: 'example-mc-late-orders', unattended } })
+    expect(decideTestShop({ testShopHost: HOST, unattended }, false, only(HOST), { unattended: true })).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
   })
 })

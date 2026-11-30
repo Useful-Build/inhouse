@@ -18,7 +18,7 @@ const at = { iso: '2026-11-30T08:00:00.000Z', ms: Date.UTC(2026, 10, 30, 8) }
 const pool = { capMicro: 100 * MICRO_PER_USD, spentMicro: 0, todayMicro: 0, dayShareMicro: 3_333_333, state: 'ok' as const }
 const state = {
   available: true, enabled: false, budgetMicro: null, budgetSetBy: null, adminBudgetSet: false, quietFrom: '20:00', quietTo: '07:00', briefAt: '07:30',
-  epoch: 0, rev: 0, updatedBy: null, updatedAt: null, pool: { ...pool, capMicro: 0, state: 'off' as const },
+  epoch: 0, rev: 0, updatedBy: null, updatedAt: null, pool: { ...pool, capMicro: 0, state: 'off' as const }, unreadable: false,
 }
 const ok = (schema: { safeParse(v: unknown): { success: boolean } }, v: unknown) => schema.safeParse(v).success
 
@@ -87,7 +87,7 @@ describe('route 180 and the pool', () => {
   })
   it('the gate has the seven ops and seven answers N57 names', () => {
     expect([...GATE_OPS]).toEqual(['poll', 'triage', 'run_start', 'turn_start', 'grant_send', 'slack_line', 'brief'])
-    expect([...GATE_ANSWERS]).toEqual(['go', 'urgent_only', 'wait_quiet', 'off', 'paused', 'budget_month', 'budget_day'])
+    expect([...GATE_ANSWERS]).toEqual(['go', 'urgent_only', 'wait_quiet', 'off', 'paused', 'budget_month', 'budget_day', 'tz_invalid'])
   })
 })
 
