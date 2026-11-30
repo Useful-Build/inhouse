@@ -30,6 +30,7 @@ export const FAILURE_TEXT: Record<TurnFailure, string> = {
   // Only a background turn is refused by the proactive pool's pace (Stage 1 M5, N58), and no person's chat shows one: the generic
   // words, never the chat's own spending-cap text (a pool refusal never says the chat's cap).
   [FAIL.budgetDay]: RUN_FAILED,
+  [FAIL.budgetMonth]: RUN_FAILED,
   [FAIL.pace]: RUN_FAILED,
 }
 
@@ -74,6 +75,7 @@ export const CANCELLED_TEXT: Record<(typeof CANCEL)[keyof typeof CANCEL], string
   // Only a background turn is cancelled for the switch or the pool's pace (Stage 1 M5): nothing to say in a person's chat.
   [CANCEL.proactiveOff]: null,
   [CANCEL.budgetDay]: null,
+  [CANCEL.budgetMonth]: null,
   [CANCEL.pace]: null,
 }
 

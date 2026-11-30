@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest'
 import {
   ActionCardSchema, ActionChoiceSchema, AnswerActionInputSchema, ReverseActionInputSchema,
 } from './actions.ts'
-import { AuditActionSchema, AuditArgsSchema, ConnectOutcomeSchema, LapseReasonSchema, RevokeReasonSchema, StoredAuditArgsSchema } from './audit.ts'
+import { AuditActionSchema, AuditArgsSchema, ConnectOutcomeSchema, LapseReasonSchema, NotifySourceSchema, RevokeReasonSchema, StoredAuditArgsSchema, SystemNoticeKindSchema } from './audit.ts'
 import { PermissionSchema } from './permissions.ts'
 import { TODAY_COVERAGE_MAX, TodayAnswerSchema, TodayCardMetaSchema, TodayCoverageLineSchema } from './today.ts'
 import { UsageDataSchema } from './usage.ts'
@@ -128,6 +128,36 @@ describe('background actions, their reversal and the pinned grant (failure 4)', 
   })
 })
 
+describe("N63's background scope key fits the audit line (review round 1)", () => {
+  const granted = (scopeKey: string) => ({ action: 'permission.granted', permissionId: `pg_${R}`, operation: 'shopify.order.tag_add', accountId: 'shopify:store', scopeKey, holder: 'brand', perDay: 5, runsIn: 'background' })
+  /** The key `scopeKeyOf` makes: entries sorted by name, each part URI-encoded. */
+  const keyOf = (scope: Record<string, string>) => Object.keys(scope).sort().map(k => `${encodeURIComponent(k)}=${encodeURIComponent(scope[k]!)}`).join('&')
+  const maximal = ['\u{1F600}'.repeat(40), '\u{1F601}'.repeat(40), '\u{1F602}'.repeat(40), '\u{1F603}'.repeat(40), '\u{1F604}'.repeat(40)] // 5 tags of 40 characters, 12 encoded characters each
+  it('five maximal non-ASCII tags, a check and a shop parse (about 2,400 encoded characters in the tags value)', () => {
+    const tags = maximal.slice().sort().join(',')
+    const key = keyOf({ check: `wc_${R}`, shop: 'store-a', tags })
+    expect(encodeURIComponent(tags).length).toBeGreaterThan(2300)
+    expect(encodeURIComponent(tags).length).toBeLessThanOrEqual(2500)
+    expect(ok(AuditArgsSchema, granted(key))).toBe(true)
+  })
+  it('tags with ! \' ( ) * (which encodeURIComponent leaves as they are) parse', () => {
+    for (const tag of ["Don't ship", 'rush!', '(vip)', 'a*b', "!'()*"]) {
+      const key = keyOf({ check: `wc_${R}`, shop: 'store-a', tags: tag })
+      expect(key, tag).toMatch(/[!'()*]|%/)
+      expect(ok(AuditArgsSchema, granted(key)), tag).toBe(true)
+    }
+    expect(keyOf({ tags: "Don't ship" })).toContain("'")
+  })
+  it('a value of 2,501 characters, and a value with a space, a comma, a slash or an at sign, are still refused', () => {
+    expect(ok(AuditArgsSchema, granted(`tags=${'a'.repeat(2500)}`))).toBe(true)
+    expect(ok(AuditArgsSchema, granted(`tags=${'a'.repeat(2501)}`))).toBe(false)
+    for (const bad of ['tags=Don t', 'tags=a,b', 'tags=a/b', 'tags=a@b', 'tags=a;b', 'Don t ship', 'tags=', '=x']) expect(ok(AuditArgsSchema, granted(bad)), bad).toBe(false)
+  })
+  it('a personal string still cannot ride in the key: an email, a name, a bare value', () => {
+    for (const bad of ['sam@example.com', 'Dana Kim', 'Dana', 'tags=Dana Kim', 'shop=a@b.c']) expect(ok(AuditArgsSchema, granted(bad)), bad).toBe(false)
+  })
+})
+
 describe('the answer `always_background` (failure 6)', () => {
   it('is a fifth choice, and the four before it are unchanged', () => {
     expect([...ActionChoiceSchema.options]).toEqual(['once', 'always', 'approve', 'deny', 'always_background'])
@@ -144,8 +174,8 @@ describe('the refusal words are members of the unions they belong to', () => {
     expect(ErrorReasonSchema.options).toContain('proactive_off_build')
     for (const v of Object.values(PROACTIVE_REFUSAL)) expect(ErrorReasonSchema.options, v).toContain(v)
   })
-  it('`budget_day` and `pace` are turn failures and cancel reasons; `proactive_off` a cancel reason; the screens\' constants name members', () => {
-    for (const w of ['budget_day', 'pace']) {
+  it('`budget_day`, `budget_month` and `pace` are turn failures and cancel reasons; `proactive_off` a cancel reason; the screens\' constants name members', () => {
+    for (const w of ['budget_day', 'budget_month', 'pace']) {
       expect(TurnFailureSchema.options, w).toContain(w)
       expect(CancelWhySchema.options, w).toContain(w)
     }
@@ -160,6 +190,18 @@ describe('the refusal words are members of the unions they belong to', () => {
     expect(LapseReasonSchema.options).toEqual(expect.arrayContaining(['proactive_off', 'quiet_hours']))
     expect(RevokeReasonSchema.options).toContain('check_removed')
     expect(ConnectOutcomeSchema.options).toContain('unattended_refused')
+  })
+})
+
+describe("M5-N's notify words are in the audit's closed lists (review round 1)", () => {
+  const send = { action: 'notify.send', source: 'agent', kind: 'bell', target: 'admins', outcome: 'posted', textLength: 40, noticeSha256: 'ab'.repeat(32), runId: `r_${R}` }
+  it('`proactive` is a notice source and `finding_urgent` a system notice kind, and an unknown one is still refused', () => {
+    expect(ok(AuditArgsSchema, { ...send, source: 'proactive' })).toBe(true)
+    expect(ok(AuditArgsSchema, { ...send, source: 'system', noticeKind: 'finding_urgent', systemKey: 'fu_abc_1' })).toBe(false)
+    expect(ok(AuditArgsSchema, { ...send, source: 'routines', noticeKind: 'finding_urgent', systemKey: 'fu_abc_1' })).toBe(true)
+    expect(ok(AuditArgsSchema, { ...send, source: 'routines', noticeKind: 'finding_found' })).toBe(false)
+    expect(NotifySourceSchema.options).toContain('proactive')
+    expect(SystemNoticeKindSchema.options).toContain('finding_urgent')
   })
 })
 
@@ -209,9 +251,13 @@ describe('the new audit lines (failure 5)', () => {
   it('the lines that gained fields take them, and the old shapes still parse', () => {
     const requested = { action: 'action.requested', actionId: `ac_${R}`, operation: 'shopify.order.tag_add', verdict: 'run', origin: 'routine', records: 3, units: 3, permissionId: `pg_${R}` }
     expect(ok(AuditArgsSchema, requested)).toBe(true)
-    expect(ok(AuditArgsSchema, { ...requested, proactiveEpoch: 4 })).toBe(true)
     expect(ok(AuditArgsSchema, { ...requested, origin: 'proactive', proactiveEpoch: 4 })).toBe(true)
-    expect(ok(AuditArgsSchema, { ...requested, proactiveEpoch: -1 })).toBe(false)
+    expect(ok(AuditArgsSchema, { ...requested, origin: 'proactive', proactiveEpoch: -1 })).toBe(false)
+    // N65: the decision's origin is `proactive` (the stored column stays `routine`), and the epoch comes with it, both ways.
+    expect(ok(AuditArgsSchema, { ...requested, origin: 'proactive' })).toBe(false)
+    expect(ok(AuditArgsSchema, { ...requested, origin: 'routine', proactiveEpoch: 4 })).toBe(false)
+    expect(ok(AuditArgsSchema, { ...requested, origin: 'chat', proactiveEpoch: 0 })).toBe(false)
+    expect(ok(AuditArgsSchema, { ...requested, origin: 'proactive', proactiveEpoch: 0 })).toBe(true)
     const granted = { action: 'permission.granted', permissionId: `pg_${R}`, operation: 'shopify.order.tag_add', accountId: 'shopify:store', scopeKey: 'shop=store&tags=low-stock&check=wc', holder: 'brand', perDay: 5 }
     expect(ok(AuditArgsSchema, granted)).toBe(true)
     expect(ok(AuditArgsSchema, { ...granted, runsIn: 'background', expiresAtMs: at.ms + 90 * 86_400_000 })).toBe(true)

@@ -11,6 +11,10 @@
 //  6. the egress's relay list, the schema and the audit's outcome list drift from the codes M5 added (the hub's own text table is hub/index/schemas.test.ts's).
 import { describe, expect, it } from 'vitest'
 import type { HubErrorCode } from '../hub/index/contract.ts'
+import type { GateRefusal } from './do/brand-agent/gate.ts'
+import type { AdmitAnswer, PoolRefusal, ReserveInput, UsageExtendRefusal, UsageLedgerPort } from './do/brand-agent/ports.ts'
+import type { RunGrant } from './do/brand-agent/tokens.ts'
+import { CancelWhySchema, TurnFailureSchema } from '../shared/contract/runs.ts'
 import { HubErrorCodeSchema } from '../hub/index/schemas.ts'
 import { auditText } from '../shared/audit-text.ts'
 import { ActionChoiceSchema } from '../shared/contract/actions.ts'
@@ -159,6 +163,30 @@ describe('hub codes (failure 6)', () => {
       expect(HUB_ERROR_CODES, code).toContain(code)
       expect(ActionFailCodeSchema.options as readonly string[], code).toContain(code)
       // The hub's own text table (hub/index/errors.ts) is checked against the schema in hub/index/schemas.test.ts, which the app's project can't import.
+    }
+  })
+})
+
+// ---- the pool's refusals reach every port and gate that speaks the ledger's refusals (review round 1) ----
+// Written as type assertions: the compiler fails this file when a pool refusal can't be returned by the reserve, the extend or the
+// admit port or named by the gate, or when `RunGrant` can't carry the unattended fact, exactly as `JobBudgetRefusal` is carried.
+const POOL_REFUSALS: { [K in PoolRefusal]: true } = { budget_day: true, budget_month: true, pace: true }
+type Refused<T> = Extract<T, { refused: unknown }>['refused']
+type Reserved = Awaited<ReturnType<UsageLedgerPort['reserve']>>
+const poolIsReserveRefusal: PoolRefusal extends Refused<Reserved> ? true : never = true
+const poolIsExtendRefusal: PoolRefusal extends UsageExtendRefusal ? true : never = true
+const poolIsAdmitRefusal: PoolRefusal extends Refused<AdmitAnswer> ? true : never = true
+const poolIsGateRefusal: PoolRefusal extends GateRefusal ? true : never = true
+const grantCanBeUnattended: RunGrant['unattended'] = true
+const reserveCanBePool: ReserveInput['pool'] = { urgent: false }
+void [poolIsReserveRefusal, poolIsExtendRefusal, poolIsAdmitRefusal, poolIsGateRefusal, grantCanBeUnattended, reserveCanBePool]
+
+describe('the pool refusals (review round 1)', () => {
+  it('are the three N58 names, each a turn failure and a cancel reason', () => {
+    expect(members(POOL_REFUSALS)).toEqual(['budget_day', 'budget_month', 'pace'])
+    for (const w of members(POOL_REFUSALS)) {
+      expect(TurnFailureSchema.options as readonly string[], w).toContain(w)
+      expect(CancelWhySchema.options as readonly string[], w).toContain(w)
     }
   })
 })

@@ -23,8 +23,8 @@ describe('a turn failure and a cancel reason always have words (failure 1)', () 
 })
 
 describe("the pool's refusals never say chat's spending cap (failure 2)", () => {
-  it('`budget_day` and `pace` are not the cap words, and are not blank', () => {
-    for (const f of [FAIL.budgetDay, FAIL.pace]) {
+  it('`budget_day`, `budget_month` and `pace` are not the cap words, and are not blank', () => {
+    for (const f of [FAIL.budgetDay, FAIL.budgetMonth, FAIL.pace]) {
       expect(FAILURE_TEXT[f], f).toMatch(/\S/)
       expect(FAILURE_TEXT[f], f).not.toBe(FAILURE_TEXT[FAIL.capReached])
       expect(FAILURE_TEXT[f], f).not.toMatch(/spending cap/i)
@@ -34,7 +34,7 @@ describe("the pool's refusals never say chat's spending cap (failure 2)", () => 
 
 describe('what only a background turn can be cancelled for says nothing in a chat (failure 3)', () => {
   it('the switch going off and the pool\'s pace are silent, streamed or not', () => {
-    for (const why of [CANCEL.proactiveOff, CANCEL.budgetDay, CANCEL.pace]) {
+    for (const why of [CANCEL.proactiveOff, CANCEL.budgetDay, CANCEL.budgetMonth, CANCEL.pace]) {
       expect(CANCELLED_TEXT[why], why).toBeNull()
       expect(cancelledText(why, true), why).toBeNull()
       expect(cancelledText(why, false), why).toBeNull()

@@ -183,11 +183,14 @@ const CONNECTION_TOOLS = z.number().int().min(0).max(200)
 /** What a connection edit changed (route 163), never the new text. */
 export const ConnectionChangeSchema = z.enum(['name', 'about', 'admin_may_sign_in', 'settings'])
 // P5 (p5-w4): notices. Ids, closed codes, a length and a hash only; never the notice's text, a title or a name.
-export const NotifySourceSchema = z.enum(['agent', 'approvals', 'questions', 'routines'])
+// Stage 1 M5 (M5-A, N68): `proactive` is a finding's urgent line (M5-N).
+export const NotifySourceSchema = z.enum(['agent', 'approvals', 'questions', 'routines', 'proactive'])
 /** The server's own notice kinds (p5-w4 section 3a); `question_asked` is stored as `question_waiting`. */
 export const SystemNoticeKindSchema = z.enum([
   'approval_waiting', 'approval_lapsed', 'approval_sent', 'approval_failed', 'needs_check', 'approval_expired',
   'restore_reconciled', 'question_waiting', 'question_closed', 'routine_failed',
+  // Stage 1 M5 (M5-A, N68): a finding's urgent notice (M5-N writes it).
+  'finding_urgent',
 ])
 /** A public Slack channel id (never `U…`, `D…` or `G…`). */
 export const SlackChannelIdSchema = z.string().regex(/^C[A-Z0-9]{8,}$/)
@@ -224,7 +227,12 @@ export const WriteOperationArgSchema = z.enum(['shopify.order.tag_add', 'slack.c
 const sameOperations: [z.infer<typeof WriteOperationArgSchema>, WriteOperationKey] extends [WriteOperationKey, z.infer<typeof WriteOperationArgSchema>] ? true : never = true
 void sameOperations
 /** A scope as one key (server/permissions/resolve.ts `scopeKeyOf`): `name=value` pairs, URI-encoded, joined by `&`. */
-export const ScopeKeyArgSchema = z.string().regex(/^[A-Za-z0-9%._~-]+=[A-Za-z0-9%._~-]{1,200}(?:&[A-Za-z0-9%._~-]+=[A-Za-z0-9%._~-]{1,200}){0,7}$/)
+/**
+ * Stage 1 M5 (N63): a value may hold `! ' ( ) *`, which `encodeURIComponent` leaves as they are ("Don't ship"), and is up to 2,500
+ * characters: a background scope's tags value is up to 5 tags of 40 characters, each up to 12 encoded characters, joined. The
+ * `name=value` structure stays, so a bare person's string (an email, a name) is still refused.
+ */
+export const ScopeKeyArgSchema = z.string().regex(/^[A-Za-z0-9%._~-]+=[A-Za-z0-9%._~!'()*-]{1,2500}(?:&[A-Za-z0-9%._~-]+=[A-Za-z0-9%._~!'()*-]{1,2500}){0,7}$/)
 /** Why a live permission was revoked (server/permissions/policy.ts `REVOKE_REASONS`). */
 /**
  * `superseded`: a grant made under an older ceiling, policy or account generation, ended when a new "Always allow"
@@ -414,6 +422,9 @@ const otherLines = [
     origin: z.enum(['chat', 'job', 'routine', 'proactive']), records: ACTION_RECORDS, units: ACTION_UNITS, permissionId: PermissionIdSchema.optional(),
     // Stage 1 M5 (N65): the switch's epoch a background action was made under (stored beside `origin = 'routine'`).
     proactiveEpoch: EPOCH.optional(),
+  }).superRefine((a, ctx) => {
+    // N65: the decision's origin is `proactive` (the stored column stays `routine`), and the epoch comes with it, both ways.
+    if ((a.origin === 'proactive') !== (a.proactiveEpoch !== undefined)) ctx.addIssue({ code: 'custom', path: ['proactiveEpoch'], message: 'A background action carries its epoch, and only it' })
   }),
   /** `permissionId`: the permission an "Always allow" made or found, whose use this action reserved. */
   /**

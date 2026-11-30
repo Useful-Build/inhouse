@@ -32,7 +32,7 @@ describe('lists (failure 1)', () => {
     expect(JobOutcomeSchema.options).toEqual(['done', 'failed', 'budget', 'cancelled', 'time', 'stuck', 'taken_over'])
     expect(QuestionStateSchema.options).toEqual(['open', 'answered', 'expired', 'closed'])
     expect(TurnSourceSchema.options).toEqual(['job', 'action', 'question'])
-    expect([...CancelWhySchema.options].sort()).toEqual(['budget_day', 'cap_reached', 'deleted', 'job_budget', 'pace', 'paused', 'pool_full', 'proactive_off', 'removed', 'session_unusable']) // M5-A added budget_day, pace and proactive_off
+    expect([...CancelWhySchema.options].sort()).toEqual(['budget_day', 'budget_month', 'cap_reached', 'deleted', 'job_budget', 'pace', 'paused', 'pool_full', 'proactive_off', 'removed', 'session_unusable']) // M5-A added budget_day, budget_month, pace and proactive_off
   })
 })
 

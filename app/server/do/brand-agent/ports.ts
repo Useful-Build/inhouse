@@ -122,15 +122,16 @@ export interface ReserveInput {
 /**
  * Stage 1 M5 (M5-A, N58): why the proactive pool refused a start or an extend beyond chat's `cap_reached` and `budget_busy`:
  * the day's reserved and spent plus this hold passes 3 times the day's share (`budget_day`), or, for a call that isn't urgent,
- * 80% of it (`pace`). Nothing returns either before M5-L; M5-E2 maps them to the turn's failure or cancel.
+ * 80% of it (`pace`), or the pool's month is spent (`budget_month`). Nothing returns any before M5-L; M5-E2 maps them to the turn's
+ * failure or cancel. Unioned into the reserve, extend and admit answers below, as `JobBudgetRefusal` is.
  */
-export type PoolRefusal = 'budget_day' | 'pace'
+export type PoolRefusal = 'budget_day' | 'budget_month' | 'pace'
 
 export interface OpenJobInput { jobId: string; rootTurnId: string; nowMs: number }
 
 // W0-A failure-code seam: the ledger and admission ports speak N3's code even before the shared event schema does.
 export type JobBudgetRefusal = 'job_budget'
-export type UsageExtendRefusal = 'cap_reached' | 'turn_budget' | 'held' | JobBudgetRefusal
+export type UsageExtendRefusal = 'cap_reached' | 'turn_budget' | 'held' | JobBudgetRefusal | PoolRefusal
 
 export interface UsageLedgerPort {
   /** Snapshot the job budget and charge its root turn once. */
@@ -138,7 +139,7 @@ export interface UsageLedgerPort {
   /** Fence new holds. Existing holds still settle or release. */
   closeJob(jobId: string): Promise<void>
   /** The turn's start hold, idempotent by turn id. */
-  reserve(t: ReserveInput): Promise<{ reservedMicro: number } | { refused: 'cap_reached' | 'budget_busy' | JobBudgetRefusal }>
+  reserve(t: ReserveInput): Promise<{ reservedMicro: number } | { refused: 'cap_reached' | 'budget_busy' | JobBudgetRefusal | PoolRefusal }>
   /** Raise the turn's hold before admitting a call, idempotent by `(turnId, callId)`; every answer carries the hold after it. */
   extend(turnId: string, callId: string, needMicro: number): Promise<({ ok: true } | { refused: UsageExtendRefusal }) & { ledgerHold: number }>
   /** Record a call's actual cost and set the turn's hold to `holdMicro`; a no-op once the turn is final. */
@@ -210,7 +211,7 @@ export interface ModelCallUsage {
 }
 
 /** `granted`: send the upstream call after one confirming renew; `refused`: answer 400; `busy`: answer 503 for this call. */
-export type AdmitAnswer = { granted: true } | { refused: 'cap_reached' | 'turn_budget' | 'budget_busy' | JobBudgetRefusal } | { busy: true }
+export type AdmitAnswer = { granted: true } | { refused: 'cap_reached' | 'turn_budget' | 'budget_busy' | JobBudgetRefusal | PoolRefusal } | { busy: true }
 /** `gone`: the row was already closed (lease or unconfirmed grant): abort the upstream call. */
 export type LeaseAnswer = { ok: true } | { gone: true }
 
