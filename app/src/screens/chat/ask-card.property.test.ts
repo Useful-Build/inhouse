@@ -44,7 +44,7 @@ describe('buttons follow can and state (1, 2)', () => {
     for (const b of buttonsOf(card)) {
       if (b.kind === 'answer') {
         expect(card.state).toBe('waiting')
-        const key = { once: 'allowOnce', always: 'alwaysAllow', approve: 'approve', deny: 'deny' } as const
+        const key = { once: 'allowOnce', always: 'alwaysAllow', approve: 'approve', deny: 'deny', always_background: 'alwaysBackground' } as const
         expect(card.can[key[b.choice]]).toBe(true)
       } else if (b.kind === 'undo') {
         expect([card.state, card.can.undo]).toEqual(['approved', true])

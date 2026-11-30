@@ -485,6 +485,9 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       if (before.approver_kind === 'admins' ? actor.role !== 'admin' : before.approver !== actor.memberId) return refusal('forbidden', 'not_owner')
       // M2-D (N11): a card whose chat was deleted can't be answered (its deletion withdraws it; this covers the race).
       if (await chatDeleted(before.chat_id)) return refusal('conflict')
+      // Stage 1 M5 (M5-A, N63): the contract names `always_background` (route 122) but nothing builds it before M5-G1b, which replaces
+      // this line. Refused for a single card and a batch alike, so it can never fall through to an ordinary approval.
+      if (input.choice === 'always_background') return refusal('invalid')
       const kind = kindOf(before)
       if (before.kind === 'batch') return answerBatch(actor, before, input, nowMs)
       // Stage 1 M3 (N33): `upTo` and `totals` belong to a batch's answer only.

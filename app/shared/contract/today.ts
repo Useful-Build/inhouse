@@ -5,6 +5,8 @@ import { z } from 'zod'
 import { SetAsideReasonSchema } from './state.ts'
 import { InstantSchema, MoneySchema } from './common.ts'
 import { ProblemSchema } from './problem.ts'
+import { FindingStatusSchema } from './findings.ts'
+import { WatchNameSchema } from './watchlist.ts'
 
 /** The sample data's severity and area values (src/agent/sample-data/problems.json): the only values a card draws. */
 export const SEVERITIES = ['#b97a14', '#b23c22'] as const
@@ -53,10 +55,52 @@ export const TodayAsideSchema = z.strictObject({
 })
 export type TodayAside = z.infer<typeof TodayAsideSchema>
 
-/** Route 57 `GET /api/today`: the cards to show (set aside ones left out) and the records for every card of the shown run. */
+/**
+ * Stage 1 M5 (N62, N69): what marks a Needs you card as a finding or the morning brief, beside the card (`items` are still
+ * ordinary problems, so the card panel opens as it does). A finding's card is updated in place: `updatedAt` is its last change
+ * and `changed` the server's one "what changed" line ("Days of stock: 9 to 6"), null before a change. `source` is the tool
+ * the check read ("Shopify"). Server words and rule-field values only: no tool result, script or model text.
+ */
+export const TodayCardMetaSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('finding'),
+    updatedAt: InstantSchema,
+    changed: z.string().max(140).nullable(),
+    source: z.string().min(1).max(40),
+    checkName: WatchNameSchema,
+    urgent: z.boolean(),
+    status: FindingStatusSchema,
+    episode: z.number().int().min(1),
+  }),
+  z.strictObject({ kind: z.literal('brief'), localDate: z.string().regex(/^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/), builtAt: InstantSchema }),
+])
+export type TodayCardMeta = z.infer<typeof TodayCardMetaSchema>
+
+/**
+ * Stage 1 M5 (N60, N62, N58): a line about what Today could not check, in server words from these parts: a check that
+ * failed three polls in a row ("We couldn't check: <name>"), findings that stand since a time because the month's budget
+ * is spent ("not checked since"), and more open findings than Today shows (200).
+ */
+export const TodayCoverageLineSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('check_failed'), name: WatchNameSchema }),
+  z.strictObject({ kind: z.literal('not_checked'), since: InstantSchema }),
+  z.strictObject({ kind: z.literal('findings_capped') }),
+])
+export type TodayCoverageLine = z.infer<typeof TodayCoverageLineSchema>
+
+/** The most coverage lines one answer carries. */
+export const TODAY_COVERAGE_MAX = 12
+
+/**
+ * Route 57 `GET /api/today`: the cards to show (set aside ones left out) and the records for every card of the shown run.
+ * Stage 1 M5: `meta` (a card's finding or brief mark, by its id) and `coverage` come only while Proactive has something
+ * to show, so an answer without them parses as it always did.
+ */
 export const TodayAnswerSchema = z.strictObject({
   items: z.array(ProblemSchema),
   aside: z.record(z.string(), TodayAsideSchema),
+  meta: z.record(z.string(), TodayCardMetaSchema).optional(),
+  coverage: z.array(TodayCoverageLineSchema).max(TODAY_COVERAGE_MAX).optional(),
 })
 export type TodayAnswer = z.infer<typeof TodayAnswerSchema>
 

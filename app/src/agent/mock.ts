@@ -15,7 +15,7 @@ import type {
   Problem, SkillDef, StageIndex, StampRecord, TablePart, TeamRequest, ToolSetup, ToolsData, Trace, UsageData, MemoryLine, WaitingMemory,
 } from './types'
 import { AgentError, CHAT_TITLE_MAX, STAGES } from './types'
-import type { BatchCovers, ConnectionDetail, ConnectionsClient, ConnectionToolsAnswer } from './types'
+import type { BatchCovers, ConnectionDetail, ConnectionsClient, ConnectionToolsAnswer, ProactiveClient, WatchlistClient } from './types'
 import type { ChatEngine, Host } from './mock-chat'
 import { shownClock, shownDateTimeIn, shownTimeOn } from './upgrade-times'
 import { DEMO_START, demoDayAt, demoNow } from './demo-clock'
@@ -1143,6 +1143,15 @@ export class MockAgent implements AgentClient {
       tools: id => this.refuseMember<ConnectionToolsAnswer>() ?? load().then(c => c.tools(id)),
     }
   })()
+  /** Stage 1 M5-A: Proactive's settings and channels and the watchlist are refusing stubs until M5-U4 gives the demo its minimal story (Q8). */
+  readonly proactive: ProactiveClient = (() => {
+    const refuse = (): Promise<never> => this.rejected('unavailable', "Proactive isn't available in this demo.", false)
+    return { read: refuse, update: refuse, slackChannels: refuse, saveSlackChannels: refuse }
+  })()
+  readonly watchlist: WatchlistClient = (() => {
+    const refuse = (): Promise<never> => this.rejected('unavailable', "The watchlist isn't available in this demo.", false)
+    return { read: refuse, accept: refuse, decline: refuse, update: refuse, remove: refuse }
+  })()
   /** The demo's tools connected by address (mock-connections.ts): loaded with the first read of one, outside Today's first load. */
   private demoConnectionsLoad: Promise<MockConnections> | null = null
   private demoConnections(): Promise<MockConnections> {
@@ -1214,6 +1223,8 @@ export class MockAgent implements AgentClient {
   undoAction(id: string, ifRev: number): Promise<ActionCard> { return this.acted(a => a.undo(id, ifRev)) }
   resolveAction(id: string, ifRev: number, outcome: ActionResolution): Promise<ActionCard> { return this.acted(a => a.resolve(id, ifRev, outcome)) }
   withdrawAction(id: string, ifRev: number): Promise<ActionCard> { return this.acted(a => a.withdraw(id, ifRev)) }
+  /** Stage 1 M5-A: a refusing stub until M5-U3/M5-U4 (the demo shows one background action in Activity, with its Undo). */
+  reverseAction(_id: string, _ifRev: number): Promise<ActionCard> { return this.rejected('unavailable', "Taking back a background action isn't available in this demo.", false) }
   actionItems(id: string, after: number): Promise<ActionItemsPage> { return this.acted(a => a.items(id, after)) }
   onActionUpdated(l: (u: { actionId: string; rev: number }) => void): () => void { this.actionListeners.add(l); return () => { this.actionListeners.delete(l) } }
   permissions(): Promise<Permission[]> { return this.acted(a => a.permissions()) }

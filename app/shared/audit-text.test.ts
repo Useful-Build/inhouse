@@ -83,6 +83,16 @@ const sample: Record<AuditArgs['action'], AuditArgs> = {
   'connection.tools_confirmed': { action: 'connection.tools_confirmed', accountId: 'mcp:helpdesk', generation: 1, policyRev: 3, read: 2, write: 1, off: 0 },
   'connection.tool_changed': { action: 'connection.tool_changed', accountId: 'mcp:helpdesk', tool: 'helpdesk_search', defHash: 'a'.repeat(64), change: 'changed' },
   'connection.removed': { action: 'connection.removed', accountId: 'mcp:helpdesk', revoked: false },
+  // Stage 1 M5 (M5-A)
+  'proactive.switched': { action: 'proactive.switched', enabled: true, epoch: 2 },
+  'proactive.settings_changed': { action: 'proactive.settings_changed', changed: ['budget', 'quiet_hours'], budgetMicro: 100_000_000 },
+  'watch.suggested': { action: 'watch.suggested', checkId: 'wc_AAAAAAAAAAAAAAAAAAAAAA', mode: 'triage' },
+  'watch.accepted': { action: 'watch.accepted', checkId: 'wc_AAAAAAAAAAAAAAAAAAAAAA', scriptHash: 'ab'.repeat(32) },
+  'watch.declined': { action: 'watch.declined', checkId: 'wc_AAAAAAAAAAAAAAAAAAAAAA' },
+  'watch.changed': { action: 'watch.changed', checkId: 'wc_AAAAAAAAAAAAAAAAAAAAAA', changed: ['every', 'may_act'] },
+  'watch.removed': { action: 'watch.removed', checkId: 'wc_AAAAAAAAAAAAAAAAAAAAAA', grantsRevoked: 1 },
+  'slack_scope.changed': { action: 'slack_scope.changed', added: ['C0TEST0001'], removed: [] },
+  'action.reversed': { action: 'action.reversed', actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA', reverses: 'ac_BBBBBBBBBBBBBBBBBBBBBB' },
 }
 const names = (id: string) => ({ m_a: 'Ada Example' } as Record<string, string>)[id] ?? null
 

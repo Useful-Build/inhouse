@@ -18,7 +18,7 @@
 import actionsRaw from '@sample/actions.json'
 import type { ActionCard, ActionChoice, ActionFilter, ActionItem, ActionItemsPage, ActionResolution, BatchCovers, CeilingList, CeilingRow, MessagePart, Permission, Question, StoredMessage } from './types'
 import { AgentError } from './types'
-import { FORBIDDEN, NOT_FOUND, REASON, TOTALS_CHANGED } from '../../shared/contract/error-codes'
+import { ALWAYS_BACKGROUND, FORBIDDEN, NOT_FOUND, REASON, TOTALS_CHANGED } from '../../shared/contract/error-codes'
 import { ADMIN_READ_ONLY } from '../../shared/contract/ceiling-codes'
 import { NEEDS_CHECK } from '../../shared/contract/action-states'
 import { demoAt } from './demo-clock'
@@ -411,7 +411,9 @@ export class MockActions {
     const row = this.settled(this.find(id))
     const c = row.card
     if (c.rev !== ifRev || c.state !== 'waiting') this.conflict(row)
-    const allowed = choice === 'once' ? c.can.allowOnce : choice === 'always' ? c.can.alwaysAllow : choice === 'approve' ? c.can.approve : c.can.deny
+    // Stage 1 M5 (M5-A review): the background answer is its own branch (it was reading the deny flag): refused until M5-U4 sets `can.alwaysBackground`.
+    const allowed = choice === 'once' ? c.can.allowOnce : choice === 'always' ? c.can.alwaysAllow : choice === 'approve' ? c.can.approve
+      : choice === ALWAYS_BACKGROUND ? c.can.alwaysBackground === true : c.can.deny
     if (!allowed) throw new AgentError('forbidden', "You can't answer this one.")
     // The outbox's gate: no approval while the agent is paused (server/outbox/store.ts), with no card in the refusal.
     if (choice !== 'deny' && this.h.paused()) throw new AgentError('conflict', 'The agent is paused.', { reason: REASON.paused })

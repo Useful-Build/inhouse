@@ -7,6 +7,10 @@
 // It would fail if:
 //  - a member's write wasn't an admins card naming `unreviewed`, or the member could answer it;
 //  - the approved write didn't go out exactly once, with the arguments the card showed, and show as sent;
+//  - the first turn after the confirm (no GET /api/tools in between) didn't offer the confirmed write: the prompt the
+//    Worker builds then (the hook's `prompt` op, the turn's own builder) must name the connection in its acting line,
+//    since that line's presence is the turn's `actions` flag, which decides whether the tool is offered at all (the strict
+//    guard is server/api/tool-connections/copy-sync.test.ts; this is its end to end check on the test build);
 //  - a trust flip during the hold didn't stop the send (the fixture received it), or the card didn't say it failed.
 // The first two tests use the open address; the third (M4-B) runs the same write on the helpdesk fixture, whose connection
 // holds an API key; the fourth (M4-P2) on a built connector (the kit's example over the REST fixture). It lives here because the ceiling row is global: a spec in another file turning it on and off at the
@@ -15,7 +19,7 @@ import type { APIRequestContext } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 import { createChat } from './chat-kit.ts'
-import { hook } from './fakes-kit.ts'
+import { hook, turnPrompt } from './fakes-kit.ts'
 import { actor, call, expectError, me } from './kit.ts'
 
 const inhouse = actor('inhouse')
@@ -92,6 +96,10 @@ test('a write on a connected tool asks an admin, goes out once and shows as sent
   const text = `restock ${slug}`
   try {
     await ceiling(request, true)
+    // The first turn after the confirm, with no Tools page load in between: the write is offered (named in the acting line).
+    const acting = /make a change through a write tool of a tool connected by address \(([^;]*); each write tool is on the `actions` server/.exec(await turnPrompt(request))
+    expect(acting, 'the prompt has no acting line for a connected write').not.toBeNull()
+    expect(acting![1]).toContain(`Notes desk (\`${slug}_*\`)`)
     const asked = await ask(request, slug, text)
     expect(asked).toMatchObject({
       outcome: 'waiting',

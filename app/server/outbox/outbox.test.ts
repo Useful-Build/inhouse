@@ -703,6 +703,24 @@ describe('the routes (120 to 124)', () => {
     const resolve = await resolveAction(withEnv(handlerCtx(stores, personPrincipal(ADMIN, 'admin'), { method: 'POST', path: `/api/actions/${a.id}/resolve`, params: { id: a.id }, body: { outcome: 'sent', ifRev: 3 }, nowMs: now }).c))
     expect(resolve.status).toBe(409)
   })
+
+  // Stage 1 M5 (M5-A review, round 1): `always_background` parses at route 122 (the contract names it) but nothing builds it until
+  // M5-G1b, so it must be refused before it can fall through to an ordinary approval. Plant: take the refusal out and a Member's
+  // waiting ask card is approved by it, with a false `action.answered` line.
+  it('refuses `always_background` until M5-G1b: 400 invalid, the card stays waiting, no answered line (control: Allow once still approves)', async () => {
+    const a = await waitingId()
+    const mark = await lastLineId(db)
+    const post = (choice: string, ifRev: number) => answerAction(withEnv(handlerCtx(stores, personPrincipal(ASKER, 'member'), { method: 'POST', path: `/api/actions/${a.id}/answer`, params: { id: a.id }, body: { choice, ifRev }, nowMs: now }).c))
+    const refused = await post('always_background', a.rev)
+    expect(refused.status).toBe(400)
+    expect(await refused.json()).toMatchObject({ error: { code: 'invalid' } })
+    expect(await db.prepare('SELECT state, rev FROM outbox_actions WHERE id = ?').bind(a.id).first()).toEqual({ state: 'waiting', rev: a.rev })
+    expect((await parsedSince(mark)).map(l => l.action)).toEqual([])
+    // Control: the same card, answered with Allow once, is approved and says so.
+    const once = await post('once', a.rev)
+    expect(once.status).toBe(200)
+    expect((await parsedSince(mark)).map(l => l.action)).toEqual(['action.answered'])
+  })
 })
 
 /** Keeps the row type in view for the helpers above. */

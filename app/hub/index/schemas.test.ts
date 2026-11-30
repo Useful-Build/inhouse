@@ -46,6 +46,7 @@ import {
   PrepareConnectionRequestSchema,
   ReturnIssSchema,
   ScriptProposalSchema,
+  UnattendedOptionsSchema,
   SetCredentialRequestSchema,
   SetTrustedRequestSchema,
   ToolTrustSchema,
@@ -190,6 +191,29 @@ describe('schemas.ts mirrors contract.ts', () => {
   // Stage 1 M4 (M4-A): the codes, the call options, the answer and the write pins. Ways they can go wrong, written first:
   // a new code missing from the schema; `propose` or `name` taking a non-boolean or an empty name; proposals that ride
   // in `data` or past the cap; an MCP write pinned by one or two of its three facts, or by a hash that isn't hex.
+  // Stage 1 M5 (M5-A, N64): the code and the `unattended` option. Ways they can go wrong, written first: the code missing from the
+  // schema or the text table; `unattended` taking a private, user or direct channel id, a repeat-free list past 50, a non-array,
+  // a missing `slackChannels` (so a call could ask to be unattended with no context), an empty tool name or an extra key; a
+  // call-option object that lets `unattended` in beside `name`'s listTools-only rule without the hub refusing it until P1a.
+  it('M5 code and the unattended option parse strictly', () => {
+    expect(HubErrorCodeSchema.safeParse('unattended_refused').success).toBe(true)
+    expect(isHubErrorCode('unattended_refused')).toBe(true)
+    const listed = { slackChannels: ['C0TEST0001', 'C0TEST0002'] }
+    expect(UnattendedOptionsSchema.safeParse(listed).success).toBe(true)
+    expect(UnattendedOptionsSchema.safeParse({ slackChannels: [] }).success).toBe(true)
+    expect(UnattendedOptionsSchema.safeParse({ ...listed, tools: ['orders_search', 'products_search'] }).success).toBe(true)
+    expect(CallToolOptionsSchema.safeParse({ unattended: listed }).success).toBe(true)
+    expect(CallToolOptionsSchema.safeParse({ unattended: listed, propose: true }).success).toBe(true)
+    const bads: unknown[] = [
+      {}, { tools: ['x'] }, { slackChannels: 'C0TEST0001' }, { slackChannels: ['G0TEST0001'] }, { slackChannels: ['U0TEST0001'] }, { slackChannels: ['D0TEST0001'] },
+      { slackChannels: ['general'] }, { slackChannels: Array.from({ length: 51 }, (_, i) => `C${String(i).padStart(9, '0')}`) },
+      { ...listed, tools: [''] }, { ...listed, tools: 'orders_search' }, { ...listed, tools: Array.from({ length: 101 }, (_, i) => `t${i}`) }, { ...listed, extra: 1 }, null, true,
+    ]
+    for (const bad of bads) {
+      expect(UnattendedOptionsSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
+      expect(CallToolOptionsSchema.safeParse({ unattended: bad }).success, JSON.stringify(bad)).toBe(false)
+    }
+  })
   it('M4 codes, call options and proposals parse strictly', () => {
     for (const code of ['needs_key', 'definition_changed', 'needs_input', 'leak', 'client_fault', 'not_built', 'connections_off'])
       expect(HubErrorCodeSchema.safeParse(code).success, code).toBe(true)

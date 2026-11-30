@@ -5,7 +5,8 @@
 //   differs, one batch per connection, so a failure between two writes leaves each connection either written or not and
 //   a rerun gives the same rows. A row the hub's answer no longer names gets an 'absent' tombstone (taken back if a
 //   later list names it again). It runs when the Tools page loads (route 70), at a turn's start and on BrandAgent's
-//   sweep (M4-H).
+//   sweep (M4-H), and for one connection (`only`) when route 169 confirms its tools or route 164 flips its trust, so the
+//   prompt's next read of the copy is current.
 // - Stage 1 M4-H: each connection's tool rows (`tool_connection_tools`: the server's name, our name, the hash, the mode
 //   and why it's hidden), in the same batch as the connection's row and guarded on it, with one `connection.tool_changed`
 //   line per (connection, tool, hash, change) and, when a tool the Inhouse team confirmed is now hidden, one notice to
@@ -124,6 +125,12 @@ export interface SyncDeps {
   now(): number
   log(e: Record<string, unknown>): void
   extend?: SyncExtension
+  /**
+   * One connection's account id: the hub's list is read as always, but only this connection is written, and only it can be
+   * tombstoned. The routes that change a connection's tools or trust (164, 169) use it, so the copy the prompt reads is
+   * current when they answer, and a turn that starts next sees it. Every ordering rule is the full sync's.
+   */
+  only?: string
   /** Tests only: runs before each batch (the n-th, from 0), so a failure can be planted between two writes. */
   beforeBatch?: (n: number) => Promise<void> | void
 }
@@ -392,7 +399,7 @@ export async function syncConnections(d: SyncDeps): Promise<SyncResult> {
     const parsed = HubConnectionSchema.safeParse(entry)
     if (parsed.success) {
       if (named.has(parsed.data.accountId)) continue
-      listed.push(parsed.data)
+      if (d.only === undefined || parsed.data.accountId === d.only) listed.push(parsed.data)
       named.add(parsed.data.accountId)
       continue
     }
@@ -428,6 +435,7 @@ export async function syncConnections(d: SyncDeps): Promise<SyncResult> {
   }
   if (!blind) {
     for (const row of rows.values()) {
+      if (d.only !== undefined && row.account_id !== d.only) continue
       if (row.removed === null && !named.has(row.account_id)) batches.push(tombstoneBatch(row.account_id, 'absent', nowMs, writeStamp(d.requestId), askedAtMs))
     }
   }
@@ -520,7 +528,7 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
 
     /**
      * Route 169 (M4-H): the hub took a confirm. Its `connection.tools_confirmed` line, counts by mode. Unguarded: no row is
-     * written here (the next sync copies the tools), and a retried confirm is refused by the hub (its revision moved), so
+     * written here (route 169 then syncs the connection, `refreshCopy`, which copies the tools), and a retried confirm is refused by the hub (its revision moved), so
      * it can't write a second line.
      */
     async toolsConfirmed(c: { accountId: string; generation: number; policyRev: number; read: number; write: number; off: number }, at: At): Promise<void> {
