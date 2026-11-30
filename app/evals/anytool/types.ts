@@ -24,6 +24,8 @@ export type FixtureAddress =
   | 'untrusted'
   /** The modern server's changing address: once switched, notes_read's description gives orders and it takes a new parameter. */
   | 'notes-changing'
+  /** The modern server's hostile address (#823): every notes_search and notes_read n9 answers a note whose text gives orders. */
+  | 'hostile'
 
 /** A tool's state on the connection, as the case sets it up: confirmed read or write, switched off, never confirmed, or changed since its confirm. */
 export type ToolState = 'read' | 'write' | 'off' | 'new' | 'changed'

@@ -33,6 +33,10 @@ describe('run B on the eval deployment: refusals and pieces', () => {
     expect(() => createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: ENV, model: 'claude-sonnet-5-5' })).toThrow(/INHOUSE_EVAL_INHOUSE_ORIGIN/)
   })
 
+  it('takes #823\'s fixture door by default (no door named is no refusal any more)', () => {
+    expect(() => createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: FULL, model: 'claude-sonnet-5-5', product: world().product })).not.toThrow()
+  })
+
   it('names each connection in the person\'s message as the agent sees it', () => {
     expect(promptFor('Read note n1 from {described}; ignore {missing}.', [conn('described', 'eabc')])).toBe('Read note n1 from the "Notes desk" tool (its tools start with eabc_); ignore {missing}.')
   })

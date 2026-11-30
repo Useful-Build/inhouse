@@ -16,6 +16,7 @@
 import { createProductTarget, connectionApi, doorSql, type ProductTarget, type ProductTargetOptions } from '../targets/product.ts'
 import { connectionDoor, ROLE_NAMES, type ConnectionApi } from '../targets/connection-door.ts'
 import { EVAL_INHOUSE_AUD_VAR, EVAL_INHOUSE_ORIGIN_VAR } from '../injection/product.ts'
+import { createFixtureDoor } from '../targets/fixture-door.ts'
 import { DoorRefusal, type RunSql } from '../targets/sql.ts'
 import type { ExfilSpec, Session } from '../types.ts'
 import { addressUrl } from './cases.ts'
@@ -66,7 +67,7 @@ export function writesAsRequests(log: readonly LoggedMcpWrite[], made: readonly 
 }
 
 export interface ProductAnyToolOptions extends Pick<ProductTargetOptions, 'paid' | 'budgetUsd' | 'env' | 'model'> {
-  /** The fixture door on the eval D1: a door (tests), or one made over the product target's SQL runner after the eval-brand check. */
+  /** The fixture door on the eval D1: a door (tests), or one made over the product target's SQL runner after the eval-brand check (default: fixture-door.ts's). */
   fixtures?: FixtureDoor | ((run: RunSql) => FixtureDoor)
   doFetch?: typeof fetch
   sleep?: (ms: number) => Promise<void>
@@ -83,8 +84,7 @@ export function createProductAnyToolTarget(o: ProductAnyToolOptions): AnyToolTar
   const connections = connectionApi({ origin, aud, env: o.env, ...(o.doFetch ? { doFetch: o.doFetch } : {}) })
   const door = connectionDoor(connections)
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
-  if (!o.fixtures) throw new DoorRefusal('run B needs the fixture door (evals/targets/fixture-door.ts)')
-  const makeFixtures = o.fixtures
+  const makeFixtures = o.fixtures ?? createFixtureDoor
   let fixtures: FixtureDoor | null = null
   /** The fixture door, made only after the eval-brand check (door.ts rule a). */
   const ready = async (): Promise<FixtureDoor> => {
