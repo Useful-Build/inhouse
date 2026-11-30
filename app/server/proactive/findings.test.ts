@@ -27,6 +27,7 @@ import { applyPoll, findingCards, planPoll, pollStatements, showValue, SHOPIFY_R
 import type { Candidate, FindingCheck, Verdict } from './findings.ts'
 
 const HUB_TOOL_FILES = import.meta.glob<string>(['../../hub/connectors/shopify/tools/*.ts', '!../../hub/connectors/shopify/tools/*.test.ts'], { query: '?raw', import: 'default', eager: true })
+const HUB_TOOL_NAME = /^\s*name:\s*['"`]([a-z_]+)['"`]/gm
 const db = env.DB
 const NOW = 1_800_000_000_000
 const MEMBER = 'm_findings_member'
@@ -138,7 +139,7 @@ describe('what the server keeps, and what it drops', () => {
   })
 
   it('a poll\'s counts come from what each statement changed: a candidate the cap kept out is not "opened", and a refused reopen is not "reopened"', async () => {
-    const capped = (list: Candidate[], complete = false, now = NOW) => applyPoll(db, { check: CHECK_A, complete, candidates: list, verdicts: tell(list), nowMs: now, openMax: 2 })
+    const capped = (list: Candidate[], complete = false, now = NOW) => applyPoll(db, { check: CHECK_A, complete, candidates: list, verdicts: tell(list), nowMs: now, testOpenMax: 2 })
     expect(await capped([cand('a', 1), cand('b', 1), cand('c', 1)])).toMatchObject({ opened: 2, nothing: 0 })
     expect(Object.keys(await states()).sort()).toEqual(['A:a', 'A:b'])
     await capped([cand('a', 1)], true, NOW + 1) // resolves b
@@ -293,8 +294,10 @@ describe('Today', () => {
 
   it('sourceOf is anchored: each real hub tool, behind the apps prefix or not, and `shopify.` or `slack_` names; never a name that only contains a word', () => {
     // The list is the hub's: the `name:` each Shopify tool file declares (read as text: the hub's files aren't this project's imports).
-    const hubNames = Object.values(HUB_TOOL_FILES).flatMap(text => [...text.matchAll(/^ {2}name: '([a-z_]+)',$/gm)].map(m => m[1]!))
-    expect(hubNames.length).toBeGreaterThanOrEqual(6)
+    const perFile = Object.entries(HUB_TOOL_FILES).map(([file, text]) => [file, [...text.matchAll(HUB_TOOL_NAME)].map(m => m[1]!)] as const)
+    for (const [file, names] of perFile) expect(names, `${file} declares exactly one tool name`).toHaveLength(1)
+    expect(perFile.length).toBeGreaterThanOrEqual(6)
+    const hubNames = perFile.flatMap(([, names]) => names)
     expect([...SHOPIFY_READ_TOOLS].sort()).toEqual(hubNames.sort())
     for (const t of SHOPIFY_READ_TOOLS) {
       expect(sourceOf([t]).name, t).toBe('Shopify')
@@ -302,7 +305,7 @@ describe('Today', () => {
     }
     expect(sourceOf(['shopify.anything']).name).toBe('Shopify')
     for (const t of ['slack_read_channel', 'slack_search_public', 'slack_read_thread', 'mcp__apps__slack_search_channels']) expect(sourceOf([t]).name, t).toBe('Slack')
-    for (const t of ['erp_shopify_sync', 'my_slack_bot', 'shopify', 'slack', 'xorders_search', 'orders_search_all', 'notes.read']) expect(sourceOf([t]), t).toEqual({ name: 'Connected tool', logo: null })
+    for (const t of ['erp_shopify_sync', 'my_slack_bot', 'crm_slack_export', 'shopify', 'slack', 'xorders_search', 'orders_search_all', 'notes.read']) expect(sourceOf([t]), t).toEqual({ name: 'Connected tool', logo: null })
   })
 
   it('a resolved finding leaves Today; the next pass that sees it opens episode 2, a new card id', async () => {
@@ -420,6 +423,19 @@ describe('the 200-open cap (N59)', () => {
     await poll(CHECK_A, [...swap.slice(1), cand('e0', 1)], true, NOW + 4)
     expect((await states())['A:e0']).toBe('open/2/3')
     expect(await open()).toBe(200)
+  })
+
+  it('a test\'s `testOpenMax` can lower the cap but never raise it: 10,000 still stops at 200', async () => {
+    const list = many(200, 'k')
+    await applyPoll(db, { check: CHECK_A, complete: false, candidates: list, verdicts: tell(list), nowMs: NOW, testOpenMax: 10_000 })
+    expect(await open()).toBe(200)
+    const more = [cand('one-more', 1)]
+    expect(await applyPoll(db, { check: CHECK_A, complete: false, candidates: more, verdicts: tell(more), nowMs: NOW + 1, testOpenMax: 10_000 })).toMatchObject({ opened: 0 })
+    expect(await open()).toBe(200)
+    const plan = await planPoll(db, CHECK_A, more, false)
+    const [write] = await pollStatements(plan, tell(more), NOW + 2, 10_000)
+    expect(write!.params).toContain(200)
+    expect(write!.params).not.toContain(10_000)
   })
 
   it('the cap counts the findings of active checks only: a removed check\'s open findings don\'t fill it and don\'t show', async () => {

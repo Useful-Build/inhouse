@@ -85,7 +85,7 @@ describe('findings over random poll sequences', () => {
       for (const s of steps) {
         now += 60_000
         const check = CHECKS[s.check]!
-        const got = await applyPoll(db, { check, complete: s.complete, candidates: candidates(s.items), verdicts: new Map(s.items.map(i => [i.entity, i.verdict])), nowMs: now, openMax: CAP })
+        const got = await applyPoll(db, { check, complete: s.complete, candidates: candidates(s.items), verdicts: new Map(s.items.map(i => [i.entity, i.verdict])), nowMs: now, testOpenMax: CAP })
 
         const valid = s.items.filter(i => !i.bad)
         const dropped = s.items.length - valid.length

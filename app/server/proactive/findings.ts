@@ -203,6 +203,9 @@ const upsert = (id: string, c: Prepared, check: FindingCheck, verdict: FindingVe
   id, c.dedupeKey, check.id, c.entity, check.urgent ? 1 : 0, c.fieldsJson, c.fingerprint, verdict, nowMs, nowMs, nowMs, openMax, c.dedupeKey,
 )
 
+/** The cap a poll writes under: the quota, or a test's lower one. Never higher than the quota. */
+const capOf = (testOpenMax: number | undefined): number => Math.min(testOpenMax ?? OPEN_FINDINGS_MAX, OPEN_FINDINGS_MAX)
+
 /** Unchanged findings: `last_seen_ms` and nothing else, in as few statements as the bind limit allows (N66). Guarded by the fingerprint read. */
 const touch = (unchanged: readonly Prepared[], nowMs: number): Stmt[] => chunks(unchanged, 45).map(part => stmt(
   `UPDATE findings SET last_seen_ms = ? WHERE state = 'open' AND (dedupe_key, fingerprint) IN (VALUES ${part.map(() => '(?, ?)').join(', ')})`,
@@ -254,8 +257,8 @@ async function build(plan: Plan, verdicts: ReadonlyMap<string, Verdict>, nowMs: 
  * such a candidate being triaged again each poll). An unchanged poll with nothing to resolve gives only the `last_seen_ms`
  * statement.
  */
-export async function pollStatements(plan: Plan, verdicts: ReadonlyMap<string, Verdict>, nowMs: number, openMax: number = OPEN_FINDINGS_MAX): Promise<Stmt[]> {
-  return (await build(plan, verdicts, nowMs, openMax)).map(t => t.stmt)
+export async function pollStatements(plan: Plan, verdicts: ReadonlyMap<string, Verdict>, nowMs: number, testOpenMax?: number): Promise<Stmt[]> {
+  return (await build(plan, verdicts, nowMs, capOf(testOpenMax))).map(t => t.stmt)
 }
 
 export interface ApplyResult {
@@ -274,15 +277,15 @@ export interface ApplyResult {
 
 /**
  * Plans and writes one poll in one batch, with `extra` (E1's check-row statements) in the same transaction. Nothing is written
- * for a poll with nothing to say beyond `extra`. `openMax` is the open-findings cap (N59); only a test passes another.
+ * for a poll with nothing to say beyond `extra`. `testOpenMax` lets a test lower the open-findings cap (N59) to reach it with a few findings; it can never raise it.
  */
 export async function applyPoll(
   db: D1Database,
-  input: { check: FindingCheck; complete: boolean; candidates: readonly Candidate[]; verdicts: ReadonlyMap<string, Verdict>; nowMs: number; openMax?: number },
+  input: { check: FindingCheck; complete: boolean; candidates: readonly Candidate[]; verdicts: ReadonlyMap<string, Verdict>; nowMs: number; testOpenMax?: number },
   extra: readonly Stmt[] = [],
 ): Promise<ApplyResult> {
   const plan = await planPoll(db, input.check, input.candidates, input.complete)
-  const built = await build(plan, input.verdicts, input.nowMs, input.openMax ?? OPEN_FINDINGS_MAX)
+  const built = await build(plan, input.verdicts, input.nowMs, capOf(input.testOpenMax))
   const results = built.length + extra.length > 0 ? await runBatch(db, [...built.map(t => t.stmt), ...extra]) : []
   const sum = (tag: Tag): number => built.reduce((n, t, i) => n + (t.tag === tag ? (results[i]?.meta.changes ?? 0) : 0), 0)
   return {
