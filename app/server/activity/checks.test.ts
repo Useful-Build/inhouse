@@ -63,8 +63,8 @@ describe('the tables (failure 2)', () => {
   })
   it('the activity template ids are the literal list', () => {
     expect(Object.keys(ACTIVITY_TEMPLATES).sort()).toEqual([
-      'library_deleted', 'library_restored', 'library_uploaded', 'morning_check_ran', 'routine_changed', 'routine_deleted', 'routine_failed',
-      'routine_lost', 'routine_made', 'routine_missed', 'routine_ran', 'routine_restored', 'today_set_aside',
+      'library_deleted', 'library_restored', 'library_uploaded', 'morning_check_ran', 'proactive_ran', 'proactive_switched', 'routine_changed', 'routine_deleted', 'routine_failed',
+      'routine_lost', 'routine_made', 'routine_missed', 'routine_ran', 'routine_restored', 'today_set_aside', 'watch_accepted', 'watch_removed',
     ])
   })
   it("every notice row fills only declared field slots and person; P4's own rows take no body", () => {
@@ -72,11 +72,12 @@ describe('the tables (failure 2)', () => {
       const allowed = new Set([...Object.keys(t.fields), 'person'])
       for (const s of slotsOfRow([t.text, t.who])) expect(allowed.has(s), `${id} slot ${s}`).toBe(true)
     }
-    for (const id of ['morning_check_found', 'routine_failed', 'privacy_customer_redact', 'privacy_data_request', 'privacy_shop_redact', 'job_finished', 'connection_tool_changed', 'connection_admin_step', 'connection_login_given']) expect(NOTICE_TEMPLATES[id]!.body, id).toBeUndefined()
+    for (const id of ['morning_check_found', 'routine_failed', 'privacy_customer_redact', 'privacy_data_request', 'privacy_shop_redact', 'job_finished', 'connection_tool_changed', 'connection_admin_step', 'connection_login_given', 'finding_urgent', 'proactive_brief', 'proactive_paused', 'proactive_problem', 'watch_suggested']) expect(NOTICE_TEMPLATES[id]!.body, id).toBeUndefined()
     // P5 W4's eleven rows (p5-w4 section 3) carry a body; its own test checks them against a hand-copied list.
     expect(Object.keys(NOTICE_TEMPLATES).sort()).toEqual([
-      'approval_expired', 'approval_failed', 'approval_lapsed', 'approval_sent', 'approval_waiting', 'connection_admin_step', 'connection_login_given', 'connection_tool_changed', 'job_finished', 'job_stopped', 'morning_check_found',
-      'needs_check', 'notify_message', 'notify_report', 'privacy_customer_redact', 'privacy_data_request', 'privacy_shop_redact', 'question_closed', 'question_waiting', 'restore_reconciled', 'routine_failed',
+      'approval_expired', 'approval_failed', 'approval_lapsed', 'approval_sent', 'approval_waiting', 'connection_admin_step', 'connection_login_given', 'connection_tool_changed', 'finding_urgent', 'job_finished', 'job_stopped', 'morning_check_found',
+      'needs_check', 'notify_message', 'notify_report', 'privacy_customer_redact', 'privacy_data_request', 'privacy_shop_redact', 'proactive_brief', 'proactive_paused', 'proactive_problem', 'question_closed', 'question_waiting', 'restore_reconciled', 'routine_failed',
+      'watch_suggested',
     ])
   })
 })

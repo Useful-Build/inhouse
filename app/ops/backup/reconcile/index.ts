@@ -10,7 +10,8 @@
 //     `do_gen = -1`), every `approved` or `sending` row, and every `waiting` row the re-appended lines show approved, to
 //     "Needs a check", every live grant revoked; a `waiting` row the re-appended lines show denied, withdrawn or expired
 //     closed again. After step 3, whose lines it reads; its own lines carry this restore's
-//     request id (`restoreStamp`), so step 3 on a re-run knows them. Only the confirm clears the hold;
+//     request id (`restoreStamp`), so step 3 on a re-run knows them. Only the confirm clears the hold. Stage 1 M5 (N71):
+//     beside it, Proactive mode switched off and its epoch raised (proactive.ts); the confirm doesn't turn it back on;
 //  5. the deletion-log replay past the watermark (replay.ts).
 // The record stays `restored_unreconciled`; only an admin's audited confirm (confirm.ts) makes it `restored`. A refusal
 // is stored on the record (`reconcile.refusal`) and returned, never thrown.
@@ -28,6 +29,7 @@ import { FtsRecordSchema, rebuildAfterRestore } from '../fts/rebuild.ts'
 import type { RebuildDeps, RebuildResult } from '../fts/rebuild.ts'
 import type { RestoreRecord } from '../manifest.ts'
 import { holdOutbox } from '../../../server/outbox/restore-hold.ts'
+import { holdProactive } from './proactive.ts'
 import { reappendAudit, restoreStamp } from './audit.ts'
 import { reapplyMemberChanges } from './members.ts'
 import { emptyReconcile, readRecord, writeRecord } from './record.ts'
@@ -94,6 +96,8 @@ export async function reconcile(deps: ReconcileDeps): Promise<ReconcileResult> {
       restoreId: deps.restoreId, afterId: audit.afterId, gap: audit.gap !== null,
       at: { nowMs: deps.at.nowMs, actorId: deps.at.actorId, requestId: restoreStamp(deps.restoreId) },
     })
+    // 4 (Stage 1 M5, N71). Proactive mode off and its epoch raised, beside the outbox hold (proactive.ts).
+    await holdProactive(deps.target, { restoreId: deps.restoreId, nowMs: deps.at.nowMs, actorId: deps.at.actorId })
     // 5. The deletion log past the watermark.
     const replay = await replayDeletionLog({
       bucket: deps.bucket, target: deps.target, at: deps.at, registry: deps.registry ?? realRegistry,

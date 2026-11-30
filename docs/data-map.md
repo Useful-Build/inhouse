@@ -79,6 +79,14 @@ The block below is generated from the table registry (`app/ops/tables`) by `data
 | `tool_connections` | D1 table | The brand's tools connected by address: their state, and the name and description the Inhouse team gave them | None | Kept while the deployment lives; a removed one is kept as a marker | Yes | Kept: no personal data | Nightly, exact |  |
 | `tool_connection_tools` | D1 table | The tool names and review state of each tool connected by address | None | Kept while the deployment lives | Yes | Kept: no personal data | Nightly, exact |  |
 | `connection_tokens` | D1 table | Keyed digests of values a connected tool returned, for the leak check | None | 7 days | No | Kept: no member id; removed after 7 days | Nightly, copied in pages (may lag the snapshot by minutes) |  |
+| `proactive_gate` | D1 table | Proactive mode's switch, monthly budget, quiet hours and brief time | Member ids of who set the budget and who last changed the settings | Kept while the deployment lives | No | Kept: the member ids no longer name anyone | Nightly, exact |  |
+| `watch_checks` | D1 table | The watchlist: the checks the agent suggested and an admin accepted, with their scripts and schedules | Member ids of who suggested and who accepted each check | Kept while the deployment lives; a removed check is deleted 30 days after its removal | Yes | Kept: the member ids no longer name anyone | Nightly, exact |  |
+| `findings` | D1 table | What the watchlist checks found: the check, the item and the watched values | None | Steps setting (default 12 months) from the last change once resolved; open ones are kept | Yes | Kept: no personal data | Nightly, copied in pages (may lag the snapshot by minutes) |  |
+| `proactive_briefs` | D1 table | The morning brief: counts of what background work found and did, and the checks' names | None | Steps setting (default 12 months) | Yes | Kept: no personal data | Nightly, exact |  |
+| `proactive_slack_channels` | D1 table | The public Slack channels background work may read | Member id of who listed each channel | Kept while the deployment lives | No | Kept: the member id no longer names anyone | Nightly, exact |  |
+| `proactive_runs` | D1 table | Background runs: the finding each worked on, when it ran and how it ended | None | Steps setting (default 12 months) from when it ended | No | Kept: no personal data | Nightly, copied in pages (may lag the snapshot by minutes) |  |
+| `usage_calls` | D1 table | The cost of each quick check background work asks the model to make | None | Steps setting (default 12 months) from when it settled | No | Kept: no personal data | Nightly, copied in pages (may lag the snapshot by minutes) |  |
+| `usage_pool_days` | D1 table | Background work's spend per day | None | Kept while the deployment lives | No | Kept: no personal data | Nightly, exact |  |
 <!-- stores:end -->
 
 ## Terms

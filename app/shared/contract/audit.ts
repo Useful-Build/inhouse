@@ -96,12 +96,15 @@ const RoutePatternSchema = z.enum([
   '/api/routines/:id/runs',
   // P8a D (route 95): Export everything; (route 96) its check.
   '/api/data-access/export', '/api/data-access/export/check',
+  // Stage 1 M5 (route 183): the watchlist (scripts only for Admins and the Inhouse team under a live grant).
+  '/api/watchlist',
 ])
 /**
  * The `brand_data` PUT routes the Inhouse team may use under a live grant (item 19, p3-design section 10): forgetting
  * a team fact; P4: turning a routine on or off and setting aside an item on Today; P6a: approving or rejecting a
  * waiting team fact. `support.access` pairs `PUT` with
- * these only, `POST` with `PostPatternSchema` only and `GET` with `RoutePatternSchema` only.
+ * these only, `POST` with `PostPatternSchema` only, `DELETE` with `DeletePatternSchema` only and `GET` with
+ * `RoutePatternSchema` only.
  */
 const WritePatternSchema = z.enum([
   '/api/memory/brand/:id/forgotten',
@@ -109,6 +112,8 @@ const WritePatternSchema = z.enum([
   '/api/routines/:id/enabled', '/api/today/:id/aside',
   // P6a (PR0, route 78): approving or rejecting a waiting team fact.
   '/api/memory/brand/:id/approved',
+  // Stage 1 M5 (route 186): editing a watchlist check.
+  '/api/watchlist/:id',
 ])
 /**
  * The `brand_data` POST routes the Inhouse team may use under a live grant, one block per phase, appended in phase
@@ -118,7 +123,14 @@ const WritePatternSchema = z.enum([
 const PostPatternSchema = z.enum([
   // P4.
   '/api/routines/:id/run', '/api/routines/:id/delete', '/api/routines/:id/restore', '/api/library/delete', '/api/library/restore',
+  // Stage 1 M5 (routes 184 and 185): accepting or declining a suggested watchlist check.
+  '/api/watchlist/:id/accept', '/api/watchlist/:id/decline',
 ])
+/**
+ * Stage 1 M5: the `brand_data` DELETE routes the Inhouse team may use under a live grant: removing a watchlist check
+ * (route 187, a soft removal). `support.access` pairs `DELETE` with these only.
+ */
+const DeletePatternSchema = z.enum(['/api/watchlist/:id'])
 const MemoryIdArgSchema = z.string().regex(/^mem_[A-Za-z0-9_-]{22}$/)
 const PhotoTypeSchema = z.enum(['image/png', 'image/jpeg', 'image/webp'])
 /**
@@ -316,10 +328,10 @@ const otherLines = [
   line('grant.created', { grantId: GrantIdSchema, hours: GrantHoursSchema }),
   line('grant.ended', { grantId: GrantIdSchema }),
   line('grant.expired', { grantId: GrantIdSchema }),
-  line('support.access', { grantId: GrantIdSchema, method: z.enum(['GET', 'PUT', 'POST']), route: z.union([RoutePatternSchema, WritePatternSchema, PostPatternSchema]) })
+  line('support.access', { grantId: GrantIdSchema, method: z.enum(['GET', 'PUT', 'POST', 'DELETE']), route: z.union([RoutePatternSchema, WritePatternSchema, PostPatternSchema, DeletePatternSchema]) })
     .superRefine((a, ctx) => {
       // Runs even when a field above failed (zod 4), so it checks each value's type before using it.
-      const pattern = a.method === 'GET' ? RoutePatternSchema : a.method === 'PUT' ? WritePatternSchema : a.method === 'POST' ? PostPatternSchema : null
+      const pattern = a.method === 'GET' ? RoutePatternSchema : a.method === 'PUT' ? WritePatternSchema : a.method === 'POST' ? PostPatternSchema : a.method === 'DELETE' ? DeletePatternSchema : null
       if (pattern && !pattern.safeParse(a.route).success) ctx.addIssue({ code: 'custom', path: ['route'], message: 'Not a route for this method' })
     }),
   line('agent.paused', {}),
