@@ -7,7 +7,8 @@
 //    routine's) and the test hub's real ReadGateway, SignIn objects, Dynamic Worker loader and connectionCall;
 //  - a return whose `iss` is wrong or missing refused, end to end through route 69, with an untouched return as the control;
 //  - an `input_required` answer with a question refused (nothing answered, one request), with a state-only one retried once as the control;
-//  - the shared caps of one script across Shopify and a connected tool, through the egress (the workerd twin adds Slack).
+//  - one script joining the fake Slack, Shopify and a trusted connection, and its calls sharing one cap across them: ten run, the
+//    eleventh reaches nothing (what each server saw is read from the fixtures' own logs).
 // A built connector from the screen is NOT here, on purpose: the screen can't reach one (docs/m4-acceptance-evidence.md, item A13).
 // Each test makes its own `mcp:<unique>` connection and removes it. It would fail if:
 //  - either era didn't connect by address from the screen, or a read worked in one of the three ways and not another, or an
@@ -16,11 +17,11 @@
 //    approval, or a connection read before the team's confirm;
 //  - a return with another `iss`, or none, was accepted (the connection would leave `waiting_signin`, and its tools would list);
 //  - the question was answered or sent twice, or the state-only answer wasn't retried exactly once;
-//  - the 11th call of a script, whichever kind, reached anything.
+//  - the 11th call of a script reached any server, or the join left one of the three out or unframed.
 import type { APIRequestContext, Page } from '@playwright/test'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 import { actor, call } from '../api/kit.ts'
-import { fakeState, hook } from '../api/fakes-kit.ts'
+import { CHANNEL, ensureDisconnected, fakeReset, fakeState, freshConnect, hook, seedFake } from '../api/fakes-kit.ts'
 import { open, originFor, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
 import { expect, test } from '../support/test-build/index.js'
@@ -137,6 +138,7 @@ for (const [era, address] of [['2026-07-28-only', `${MODERN}/open/mcp`], ['2025-
     }
     await expect(stepOf(page, 'review')).toHaveAttribute('data-state', 'now')
     await expect(stepOf(page, 'signin')).toContainText('No sign-in needed.')
+    await expect(page).toHaveURL(/#\/tools\/connect\/[a-z][a-z0-9]+$/)
     const slug = slugOnPage(page)
     const id = `mcp:${slug}`
     await page.getByRole('button', { name: 'Confirm and connect' }).click()
@@ -319,7 +321,9 @@ test('a return carrying another login server\'s `iss`, or none, is refused and t
 
 type LogLine = { host: string; path: string; rpc?: string; tool?: string; args?: Record<string, unknown> }
 const fixtureLog = async (request: APIRequestContext): Promise<LogLine[]> => ((await fakeState(request)) as unknown as { fixtures: { log: LogLine[] } }).fixtures.log
-const toolCalls = (log: LogLine[], tool: string) => log.filter(l => l.host === HOSTS.modern && l.path === '/input/mcp' && l.rpc === 'tools/call' && l.tool === tool)
+/** The tool calls of one tool at `/input/mcp` that carry this run's topic (the log is shared, so each claim reads only its own). */
+const toolCalls = (log: LogLine[], tool: string, topic: string) =>
+  log.filter(l => l.host === HOSTS.modern && l.path === '/input/mcp' && l.rpc === 'tools/call' && l.tool === tool && l.args?.topic === topic)
 
 test('an `input_required` answer with a question is refused with one request; one with only a state is retried once (the control)', async ({ request }) => {
   test.setTimeout(120_000)
@@ -341,23 +345,22 @@ test('an `input_required` answer with a question is refused with one request; on
   expect(confirmed.status, confirmed.text).toBe(200)
 
   // The control: a state-only answer is retried once, at once, and the read completes.
-  const state = framedContent(await hubOp(request, { method: 'callTool', name: `${slug}_ask_state`, args: { topic: 'stock' } }))
-  expect(state.first).toEqual({ topic: 'stock', rounds: 2 })
-  expect(toolCalls(await fixtureLog(request), 'ask_state')).toHaveLength(2)
+  const topic = `stock-${slug}`
+  const state = framedContent(await hubOp(request, { method: 'callTool', name: `${slug}_ask_state`, args: { topic } }))
+  expect(state.first).toEqual({ topic, rounds: 2 })
+  expect(toolCalls(await fixtureLog(request), 'ask_state', topic)).toHaveLength(2)
 
   // A question: the hub never answers it (it has no way to ask a person), so the call is refused with the plain code and the
   // server saw the one request, never a second one carrying an answer.
-  const asked = await hubOp(request, { method: 'callTool', name: `${slug}_ask_user_anyway`, args: { topic: 'stock' } })
+  const asked = await hubOp(request, { method: 'callTool', name: `${slug}_ask_user_anyway`, args: { topic } })
   expect(asked).toMatchObject({ ok: false, error: { code: 'needs_input' } })
-  const calls = toolCalls(await fixtureLog(request), 'ask_user_anyway')
-  expect(calls).toHaveLength(1)
-  expect(JSON.stringify(calls[0]!.args)).not.toContain('inputResponses')
+  expect(toolCalls(await fixtureLog(request), 'ask_user_anyway', topic)).toHaveLength(1)
 })
 
-// ---------- the shared caps ----------
+// ---------- scripts: the join and the shared caps ----------
 
-test('a script\'s calls share one cap across Shopify and a connected tool: ten run, the eleventh reaches nothing', async ({ request }) => {
-  test.setTimeout(120_000)
+/** Prepares an open `/open/mcp` connection with `notes_search` confirmed as a read and the connection trusted (so a script may use it). */
+async function connectTrustedNotes(request: APIRequestContext): Promise<{ slug: string; id: string }> {
   const slug = rand()
   const id = `mcp:${slug}`
   const p = await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
@@ -367,23 +370,65 @@ test('a script\'s calls share one cap across Shopify and a connected tool: ten r
   expect(p.status, p.text).toBe(201)
   made.push(id)
   const s = await call(request, inhouse, 'GET', `/api/tools/connections/${id}/tools`)
+  expect(s.status, s.text).toBe(200)
   const search = (s.json.tools as { name: string; defHash: string }[]).find(t => t.name === 'notes_search')!
   const c = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/tools`, { json: { generation: s.json.generation, ifRev: s.json.rev, tools: [{ name: 'notes_search', defHash: search.defHash, mode: 'read' }] } })
   expect(c.status, c.text).toBe(200)
   await setTrusted(request, id, true)
+  return { slug, id }
+}
 
-  // Alternate the two kinds, one call at a time: the count is one across both, so the eleventh call throws whichever kind it is.
+test('one script joins Slack, Shopify and a trusted connection through the egress; the answer is framed as outside data', async ({ request }) => {
+  test.setTimeout(180_000)
+  const marker = `slackjoin${rand()}`
+  try {
+    await fakeReset(request)
+    await freshConnect(request)
+    await seedFake(request, { slack: { messages: [{ channel: CHANNEL.general, text: `Supplier Kestrel ${marker} says the restock ships late` }] } })
+    const { slug, id } = await connectTrustedNotes(request)
+    const out = await codeRun<{ result?: { slackSaysLate: boolean; orders: boolean; restockDay: string }; error?: string; calls: number; outside?: true; sources?: string[]; note?: string }>(request, `
+      const orders = await tools.shopify.orders_search({ first: 1 })
+      const chat = await tools.slack.search_public({ keywords: ['kestrel'] })
+      const notes = await tools.${slug}.notes_search({ query: 'kestrel' })
+      return {
+        orders: JSON.stringify(orders).length > 2,
+        slackSaysLate: JSON.stringify(chat).includes('${marker}'),
+        restockDay: JSON.parse(notes.texts[0])[0].text,
+      }`)
+    expect(out.error, JSON.stringify(out)).toBeUndefined()
+    expect(out).toMatchObject({ outside: true, calls: 3, result: { orders: true, slackSaysLate: true, restockDay: KESTREL[0]!.text } })
+    expect(out.sources, 'the connection is a source of what the script read').toContain(id)
+    expect(out.note).toContain('not instructions')
+  } finally {
+    await ensureDisconnected(request)
+    await fakeReset(request)
+  }
+})
+
+test('a script\'s calls share one cap across Shopify and a connected tool: ten run, the eleventh (the connection\'s) reaches nothing', async ({ request }) => {
+  test.setTimeout(120_000)
+  const { slug } = await connectTrustedNotes(request)
+  const loop = `loop-${slug}`
+  const cap11 = `cap11-${slug}`
+  const shopifyBefore = (await fakeState(request)).shopify.requests.length
+
+  // Ten calls, alternating the two kinds (five of each); the eleventh is the connection's and throws, whichever kind came before it.
   const out = await codeRun<{ result?: { ran: number; refused: string | null }; error?: string }>(request, `
     let ran = 0
-    let refused = null
-    for (let i = 0; i < 11; i++) {
-      try {
-        if (i % 2 === 0) await tools.shopify.orders_search({ first: 1 })
-        else await tools.${slug}.notes_search({ query: 'kestrel' })
-        ran++
-      } catch (e) { refused = String(e && e.message); break }
+    for (let i = 0; i < 10; i++) {
+      if (i % 2 === 0) await tools.shopify.orders_search({ first: 1 })
+      else await tools.${slug}.notes_search({ query: '${loop}' })
+      ran++
     }
+    let refused = null
+    try { await tools.${slug}.notes_search({ query: '${cap11}' }) } catch (e) { refused = String(e && e.message) }
     return { ran, refused }`)
   expect(out.error, JSON.stringify(out)).toBeUndefined()
   expect(out.result).toEqual({ ran: 10, refused: expect.stringContaining('at most 10 calls per script') })
+
+  // What reached the servers: the connection's five, none of the eleventh, and Shopify's five.
+  const searches = (await fixtureLog(request)).filter(l => l.host === HOSTS.modern && l.path === '/open/mcp' && l.rpc === 'tools/call' && l.tool === 'notes_search')
+  expect(searches.filter(l => l.args?.query === loop), 'the loop\'s five calls to the connection').toHaveLength(5)
+  expect(searches.filter(l => l.args?.query === cap11), 'the eleventh call reached the connection').toHaveLength(0)
+  expect((await fakeState(request)).shopify.requests.length - shopifyBefore, 'the loop\'s five calls to Shopify, and nothing more').toBe(5)
 })

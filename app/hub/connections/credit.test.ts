@@ -3,7 +3,7 @@
 // that drops a header, or a new module that cites the commit with no notice, fails here:
 //  1. the four modules known to carry something over still name the commit and the copyright line, and each holds the
 //     notice's text itself or says which file does;
-//  2. no other hub source names the commit without the copyright line (a new carried-over module needs its notice);
+//  2. no other hub source names Executor or the commit (a new carried-over module has to join the list above, with its notice);
 //  3. docs/adopted-libraries.md names Executor, the commit it was read at, its licence and the layer it informed.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
@@ -43,8 +43,8 @@ describe('credit to Executor (checklist 11)', () => {
     }
   })
 
-  it('no other hub source names the commit without the copyright line', () => {
-    const naming = sources(HUB).filter(f => text(f).includes(COMMIT)).map(f => relative(HUB, f)).sort()
+  it('no other hub source names Executor or its commit: the credited set is exactly the four', () => {
+    const naming = sources(HUB).filter(f => text(f).includes(COMMIT) || text(f).includes('Executor')).map(f => relative(HUB, f)).sort()
     expect(naming).toEqual(Object.keys(CARRIED).sort())
   })
 
