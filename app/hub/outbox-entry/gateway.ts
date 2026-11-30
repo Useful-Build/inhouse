@@ -9,8 +9,9 @@ import { hubError } from '../index/errors'
 import { log } from '../index/log'
 import { CONNECTION_ACCOUNT_ID, HubErrorCodeSchema, ServerToolNameSchema, WriteRequestSchema, WriteResultSchema } from '../index/schemas'
 import { settledAnswer } from '../../shared/rpc-answer'
-import type { ShopifyWriteKey } from '../connectors/shopify/write/ops/index'
 import { WRITE_CALL, type McpWriteInput } from '../connections/write-call'
+import { WRITE_HANDLERS } from '../packs/writes'
+import type { PackWriteKey } from './pack-writes'
 
 export type WriteOperationInput = {
   accountId: string
@@ -20,8 +21,11 @@ export type WriteOperationInput = {
   idempotencyKey?: string
 }
 
-/** A Shopify write: the operation travels with the input (the write SignIn runs every `shopify.` operation, M3-S1). */
-export type ShopifyWriteOperationInput = WriteOperationInput & { operation: ShopifyWriteKey }
+/**
+ * A Shopify write: the operation travels with the input (the write SignIn runs every `shopify.` operation, M3-S1). Stage 1
+ * M7-H1 (N79): typed by the pack write keys (pack-writes.ts), the core's name for the same keys.
+ */
+export type ShopifyWriteOperationInput = WriteOperationInput & { operation: PackWriteKey }
 
 export type WriteGatewayDeps = {
   shopifyWrite(input: ShopifyWriteOperationInput): Promise<WriteResult>
@@ -118,16 +122,6 @@ export async function runWriteAction(deps: WriteGatewayDeps, req: WriteRequest):
   const { requestId, accountId, expect, operation, args, idempotencyKey } = parsed.data
   let result: WriteResult
   switch (operation) {
-    case 'shopify.order.tag_add':
-    case 'shopify.order.tag_remove':
-    case 'shopify.draft_order.create':
-    case 'shopify.inventory.restock':
-    case 'shopify.inventory.reduce':
-    case 'shopify.refund.create':
-      // One hub call per item (N22): `item` changes nothing here. The idempotency key goes on to the write core, which
-      // requires it for an operation whose mutation takes one (stock and refunds, M3-S2) and ignores it elsewhere.
-      result = await deps.shopifyWrite({ operation, accountId, expect, args, ...(idempotencyKey !== undefined ? { idempotencyKey } : {}) })
-      break
     case 'slack.channel.post':
       result = await deps.slackChannelPost({ accountId, expect, args })
       break
@@ -146,6 +140,11 @@ export async function runWriteAction(deps: WriteGatewayDeps, req: WriteRequest):
       }
       break
     }
+    default:
+      // Stage 1 M7-H1 (N79): every other key is a pack's, run by its handler (hub/packs/writes.ts; the table is complete at
+      // load). One hub call per item (N22): `item` changes nothing here. The idempotency key goes on to the write core, which
+      // requires it for an operation whose mutation takes one (stock and refunds, M3-S2) and ignores it elsewhere.
+      result = await WRITE_HANDLERS[operation].run(deps, { operation, accountId, expect, args, ...(idempotencyKey !== undefined ? { idempotencyKey } : {}) })
   }
 
   log('hub_call', {

@@ -24,7 +24,7 @@ import {
   type Registry,
   type ShopifyReadClient,
 } from '../registry/registry'
-import { parseShopifyConfig, type Upstream } from './providers/shopify'
+import type { ReadProvider, Upstream } from './provider'
 import type { SlackPostExpect, SlackPostRequest } from '../connectors/slack/contract'
 import { SignInCore, type McpCallRequest, type McpProvider, type QueryRequest, type SyncStore } from './core'
 // Stage 1 M4-R1 (N35)
@@ -128,9 +128,22 @@ export async function envRecord(env: HubEnv): Promise<Readonly<Record<string, un
   return env as unknown as Readonly<Record<string, unknown>>
 }
 
-/** Env only, synchronous over a pre-loaded env record. Shopify: H0's three settings. An oauth_mcp connector: its own `configure(env)` (P5 W1). */
+/**
+ * Stage 1 M7-H1 (N79): the one read provider this deployment's client credentials accounts grant and read through
+ * (SignInDeps.readProvider). None, or more than one, is a broken connector list, so it throws (never a guess).
+ */
+export function readProviderOf(modules: readonly HubConnector[]): ReadProvider {
+  const found = [...new Set(modules.flatMap(c => (!isMcpConnector(c) && c.provider !== undefined ? [c.provider] : [])))]
+  if (found.length !== 1) throw new Error(`hub: the connector list carries ${found.length} read providers, not one`)
+  return found[0]!
+}
+
+/** Checked when this module loads (connectors/index.ts never imports it back, so no cycle can leave the list empty here). */
+const READ_PROVIDER = readProviderOf(connectors as readonly HubConnector[])
+
+/** Env only, synchronous over a pre-loaded env record. Client credentials: its own read provider's settings (H0's three, for Shopify; none: unconfigured). An oauth_mcp connector: its own `configure(env)` (P5 W1). */
 export const isConfiguredFrom = (env: HubEnv, record: Readonly<Record<string, unknown>>, connector: HubConnector): boolean =>
-  isMcpConnector(connector) ? connector.configure(record) !== null : connector.id === 'shopify' && parseShopifyConfig(env) !== null
+  isMcpConnector(connector) ? connector.configure(record) !== null : (connector.provider?.readConfig(env) ?? null) !== null
 
 /** The OAuth provider for an account: its module and this deployment's client settings. Null when unconfigured. */
 export async function providerFor(env: HubEnv, accountId: string): Promise<McpProvider | null> {
@@ -230,6 +243,7 @@ export class SignIn extends DurableObject<Env> {
       list: prefix => storage.kv.list({ prefix }),
       transactionSync: fn => storage.transactionSync(fn),
     }
+    const readProvider = READ_PROVIDER
     this.#core = new SignInCore({
       store,
       now: () => Date.now(),
@@ -244,13 +258,14 @@ export class SignIn extends DurableObject<Env> {
       // A test shop's object reads that shop (stored by its first query, so a refresh alarm in a new isolate still has it);
       // every other object, and every object in the deployable build, reads SHOPIFY_SHOP.
       shopify: () => {
-        const config = parseShopifyConfig(env)
+        const config = readProvider.readConfig(env)
         if (__INHOUSE_HUB_TEST__ && hubEnv.INHOUSE_TEST_BUILD === '1') {
           const testShop = storage.kv.get(TEST_SHOP_KEY)
           if (config !== null && typeof testShop === 'string') return { ...config, shop: testShop }
         }
         return config
       },
+      readProvider,
       scopesFor: async accountId => scopesFor(await loadRegistry(env), accountId),
       provider: accountId => providerFor(env, accountId),
       kindFor: async accountId => kindFor(await loadRegistry(env), accountId),

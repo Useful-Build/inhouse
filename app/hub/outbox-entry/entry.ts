@@ -11,22 +11,20 @@ import type { WriteGateway as WriteApi, WriteRequest, WriteResult } from '../ind
 import { hubError } from '../index/errors'
 import { log } from '../index/log'
 import { flushTestLogs, signInFor } from '../signin/signin'
-import { SHOPIFY_WRITE_SIGNIN_ACCOUNT } from '../connectors/shopify/write/provider'
-import type { HubWriteEnv } from '../connectors/shopify/write/signin'
+import { writeSideFor } from '../packs/writes'
 import { postSlackOutboxAction, type SlackOutboxStub } from '../connectors/slack/outbox'
 import { SLACK_ACCOUNT } from '../connectors/slack/post'
 import { MCP_WRITES_ON, mcpWriteVia, runWriteAction, shopifyWriteVia, type ConnectionOpStub, type WriteGatewayDeps } from './gateway'
 
+type HubEnv = Env & { INHOUSE_TEST_BUILD?: string }
+
 export class WriteGateway extends WorkerEntrypoint<Env> implements WriteApi {
   #deps(): WriteGatewayDeps {
-    const hubEnv: HubWriteEnv = this.env
+    const hubEnv: HubEnv = this.env
     if (__INHOUSE_HUB_TEST__ && hubEnv.INHOUSE_TEST_BUILD === '1') {
       return {
-        shopifyWrite: async input => {
-          const ns = hubEnv.SHOPIFY_WRITE_SIGNIN
-          const stub = ns.get(ns.idFromName(SHOPIFY_WRITE_SIGNIN_ACCOUNT))
-          return shopifyWriteVia(stub, input)
-        },
+        // Stage 1 M7-H1 (N79): the write SignIn of the pack the key belongs to (hub/packs/writes.ts).
+        shopifyWrite: async input => shopifyWriteVia(writeSideFor(input.operation).writeSignIn(hubEnv), input),
         slackChannelPost: input =>
           postSlackOutboxAction(signInFor(this.env, SLACK_ACCOUNT) as unknown as SlackOutboxStub, input),
         // Stage 1 M4-W2 (N46): the connection's own object runs the write (connections/write-call.ts). The test build

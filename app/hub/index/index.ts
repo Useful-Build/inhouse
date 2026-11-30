@@ -34,7 +34,8 @@ export { ConnectGateway } from '../oauth/entry'
 export { DeliveryGateway } from '../connectors/slack/delivery'
 // Stage 1 M2-C (N13): outbox-only write entrypoint (HUB_WRITE) and write-scoped Shopify SignIn DO.
 export { WriteGateway } from '../outbox-entry/entry'
-export { ShopifyWriteSignIn } from '../connectors/shopify/write/signin'
+// Stage 1 M7-H1 (N79): the pack's Durable Object class, by name, from its registry.
+export { ShopifyWriteSignIn } from '../packs/do-exports'
 
 const notFound = (): Response =>
   new Response(JSON.stringify({ error: 'not_found' }), {

@@ -5,10 +5,12 @@
 // - https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens/client-credentials-grant
 // - https://shopify.dev/docs/api/admin-graphql and https://shopify.dev/docs/api/usage/response-codes
 // - https://shopify.dev/docs/api/usage/versioning (X-Shopify-API-Version on fall-forward)
-import type { HubErrorCode, HubResult } from '../../index/contract'
 import { err, ok } from '../../index/errors'
+import type { GrantFail, GrantOk, ReadOutcome, Upstream } from '../provider'
 
-export type Upstream = (req: Request) => Promise<Response>
+// Stage 1 M7-H1 (N79): `Upstream` and the grant and read outcomes are the core's (signin/provider.ts); re-exported for
+// this file's existing importers.
+export type { Upstream }
 
 export type ShopifyConfig = { shop: string; clientId: string; clientSecret: string }
 
@@ -32,9 +34,6 @@ export function parseShopifyConfig(env: {
   if (typeof clientSecret !== 'string' || clientSecret.length === 0) return null
   return { shop, clientId, clientSecret }
 }
-
-export type GrantOk = { ok: true; accessToken: string; scope: string | undefined; expiresAtMs: number; startMs: number }
-export type GrantFail = { ok: false; code: Extract<HubErrorCode, 'upstream_unavailable' | 'credentials_rejected'> }
 
 type Capped = { ok: true; text: string } | { ok: false; reason: 'too_large' | 'failed' }
 
@@ -141,8 +140,6 @@ async function grant(upstream: Upstream, config: ShopifyConfig, nowMs: () => num
     startMs,
   }
 }
-
-export type ReadOutcome = { kind: 'unauthorized' } | { kind: 'result'; result: HubResult<{ data: unknown }> }
 
 type GraphQLError = { extensions?: { code?: unknown } }
 type Throttle = { requestedQueryCost?: unknown; currentlyAvailable?: unknown; restoreRate?: unknown }
