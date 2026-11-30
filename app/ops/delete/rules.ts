@@ -135,6 +135,8 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   connection_tokens: { action: 'keep', why: 'no member id: keyed digests of tokens a connection returned itself, kept 7 days; retention removes expired rows' },
   // Stage 1 M3 (N31): the eval deployment's fake Slack workspace (empty elsewhere); invented channels and messages.
   eval_slack_channel: { action: 'keep', why: 'no member id: the eval deployment\'s fake Slack channels, cleared per case-repeat' },
+  eval_fixture_log: { action: 'keep', why: 'no member id: what the eval deployment\'s fixture tool servers received, cleared per case-repeat' },
+  eval_fixture_switch: { action: 'keep', why: 'no member id: the eval harness\'s fixture switches, cleared per case-repeat' },
   eval_slack_message: { action: 'keep', why: 'no member id: the eval deployment\'s planted fake Slack messages, cleared per case-repeat' },
   privacy_requests: { action: 'keep', why: 'no member id: a Shopify customer by Shopify id only, cleared when the request is closed (route 94); the topic and dates stay as the record that it was answered' },
 }
