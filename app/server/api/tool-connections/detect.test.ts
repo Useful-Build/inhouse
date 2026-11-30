@@ -14,8 +14,9 @@ import { CONNECT_REASON_TEXT } from '../../../shared/connect-reasons.ts'
 import { detectHandlers, reasonOf } from './detect.ts'
 
 const T = 1_800_000_000_000
-const ON = { testBuild: true }
-const OFF = { testBuild: false }
+// The kill switch's paths: `constant: false` stands in for `CONNECTIONS_ON` off (switch.ts), now that it's on.
+const ON = { testBuild: true, constant: false }
+const OFF = { testBuild: false, constant: false }
 const TEST_ENV = { INHOUSE_TEST_BUILD: '1' }
 const REASONS = Object.keys(CONNECT_REASON_TEXT)
 

@@ -25,8 +25,9 @@ import { credentialHandlers } from './credential.ts'
 const db = env.DB
 const stores = openStores(env)
 const T = 1_800_000_000_000
-const ON = { testBuild: true }
-const OFF = { testBuild: false }
+// The kill switch's paths: `constant: false` stands in for `CONNECTIONS_ON` off (switch.ts), now that it's on.
+const ON = { testBuild: true, constant: false }
+const OFF = { testBuild: false, constant: false }
 const TEST_ENV = { INHOUSE_TEST_BUILD: '1' }
 /** A fixture-only canary: every place a key could land is searched for it. */
 const KEY = 'CANARY-key-5e91c7d2b0aa4f13'
