@@ -3,11 +3,13 @@
 import type { FakesOp } from './registry.ts'
 import { clockOp } from './clock.ts'
 import { testShopOp } from './shop.ts'
+import { usagePoolOp } from './usage-pool.ts'
 
 /** The ops, in the order their `reset` runs. */
 export const FAKES_OPS: readonly FakesOp[] = [
   clockOp,
   testShopOp,
+  usagePoolOp,
 ]
 
 const seen = new Set<string>()

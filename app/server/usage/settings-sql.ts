@@ -3,6 +3,7 @@
 // (`settings.value_json`): `s:cap` is the money field's saved text (`"$320"`, `"$300.50"`, settings-table.ts
 // `CAP_PATTERN` and `capOk`), `s:job_cap` uses the same format, and `s:alert` is one of `ALERT_AT`. A reset stores `null`.
 import { DEFAULT_JOB_BUDGET_USD, MAX_JOB_BUDGET_USD, MIN_JOB_BUDGET_USD } from '../../shared/contract/settings-table.ts'
+import { PROACTIVE_BUDGET_MICRO } from '../../shared/contract/proactive.ts'
 
 const moneyMicroSql = (key: 's:cap' | 's:job_cap') => `(SELECT CASE
     WHEN w <> '' AND w NOT GLOB '*[^0-9]*' AND length(w) <= 6
@@ -39,3 +40,14 @@ export const DEFAULT_ALERT_PCT = 80
 export const ALERT_PCT_SQL = `COALESCE((SELECT CASE json_extract(value_json, '$')
     WHEN '50%' THEN 50 WHEN '70%' THEN 70 WHEN '80%' THEN 80 WHEN '90%' THEN 90 WHEN '100%' THEN 100 END
   FROM settings WHERE owner = 'brand' AND key = 's:alert' AND json_valid(value_json)), ${DEFAULT_ALERT_PCT})`
+
+/**
+ * Stage 1 M5-L (N58): the proactive pool's cap in micro-USD, as the ledger reads it inside the stamped batch: the brand's
+ * `proactive_gate.budget_micro`, at most `PROACTIVE_BUDGET_MICRO.max`, while the row is `enabled = 1`, and the build
+ * switch (`buildOn`, `proactiveBuildOn`) is on; **else 0**, so nothing can be reserved or extended on the pool while either
+ * is off. A missing row is 0. `buildOn` false compiles to the literal 0: the gate row isn't even read.
+ */
+export const poolCapMicroSql = (buildOn: boolean): string => buildOn
+  ? `COALESCE((SELECT CASE WHEN enabled = 1 AND budget_micro > 0 THEN MIN(budget_micro, ${PROACTIVE_BUDGET_MICRO.max}) ELSE 0 END
+      FROM proactive_gate WHERE id = 1), 0)`
+  : '0'

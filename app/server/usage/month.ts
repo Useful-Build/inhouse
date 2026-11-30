@@ -40,3 +40,9 @@ export function daysIn(month: string): number {
 const NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 /** The month's English name, as the Usage page shows it ("November"). */
 export const monthName = (month: string): string => NAMES[Number(month.slice(5, 7)) - 1]
+
+/** `YYYY-MM-DD` of the instant in the zone: the proactive pool's day (N58), fixed at reserve. */
+export function dateOf(ms: number, tz: string): string {
+  const { year, month, day } = partsOf(ms, tz)
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}

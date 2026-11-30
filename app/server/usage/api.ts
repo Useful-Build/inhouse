@@ -2,12 +2,16 @@
 // admin, inhouse). From D1 only. `capReached` and `alertCrossed` are computed on every read from the cap as Settings
 // holds it now and the month's spend, so a raised cap clears them at once. Money is shown in USD cents (`Money.minor`):
 // the ledger is micro-USD, rounded half up to the cent here and only here.
+// Stage 1 M5-L (N58): `pool`, the proactive pool for the month shown, in micro-USD as route 180's, only where Proactive is
+// built (`proactiveBuildOn`); everything else on the page stays chat's.
 import { z } from 'zod'
 import type { UsageData, UsageRow } from '../../shared/contract/usage.ts'
 import { readQuery, storesOf } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
 import { apiError, apiJson } from '../http.ts'
 import { CATALOG } from '../model/catalog.ts'
+import { compiledProactiveBuild, proactiveBuildOn } from '../proactive/switch.ts'
+import type { ProactiveBuild } from '../proactive/switch.ts'
 import { START_HOLD_MICRO } from './ledger.ts'
 import { MONTH_KEY, monthName } from './month.ts'
 import type { UsageGroupRow, UsageMonthView } from './store.ts'
@@ -59,11 +63,20 @@ export function toUsageData(v: UsageMonthView): UsageData {
   }
 }
 
-/** Route 42, `GET /api/usage?month`. W4. */
-export async function getUsage(c: ApiCtx): Promise<Response> {
+/** Route 42 for a build (tests pass theirs); `env` is the Worker's (`INHOUSE_TEST_BUILD`). */
+export const usageRoute = (build: ProactiveBuild) => async (c: ApiCtx & { env?: object }): Promise<Response> => {
   const query = readQuery(c.request, QuerySchema)
   if ('error' in query) return query.error
-  const view = await storesOf(c).usage.month({ month: query.ok.month ?? null, nowMs: c.nowMs })
+  const month = query.ok.month ?? null
+  const view = await storesOf(c).usage.month({ month, nowMs: c.nowMs })
   if (!view) return apiError('invalid')
-  return apiJson(toUsageData(view))
+  const data = toUsageData(view)
+  const buildOn = proactiveBuildOn(build, c.env ?? {})
+  if (!buildOn) return apiJson(data)
+  const pool = await storesOf(c).usage.pool({ month: view.month, nowMs: c.nowMs, buildOn })
+  if (!pool) throw new Error('usage: the pool view is missing for a month the usage view has')
+  return apiJson({ ...data, pool })
 }
+
+/** Route 42, `GET /api/usage?month`. W4; the pool, M5-L. */
+export const getUsage = usageRoute(compiledProactiveBuild())
