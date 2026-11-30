@@ -10,6 +10,9 @@
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",
     "noEmit": true,
+    // Stage 1 M7-K (N77): shared/packs/installed.ts is imported with its .ts extension, which plain Node (node evals/run.ts)
+    // and the app's nodenext projects need. Allowed because nothing is emitted.
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true,
 
     "strict": true,
