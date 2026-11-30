@@ -1,6 +1,7 @@
 // Stage 1 M5-R (section 6 of the M5 plan) on the test build: routes 180 to 191 through the real Worker, its sign-in and
-// its access matrix. Every route answers 503 `not_built` until its package fills it (M5-S, M5-W, M5-K, M5-V); matrix.spec.ts
-// sweeps the statuses, and this spec pins the reason and the rest. It would fail if:
+// its access matrix. Every route answers 503 `not_built` until its package fills it (M5-W, M5-K, M5-V); matrix.spec.ts
+// sweeps the statuses, and this spec pins the reason and the rest. M5-S filled 180 and 181 (proactive-settings.spec.ts
+// drives them; here they stay in the Member and Inhouse refusals only). It would fail if:
 //  - a caller a row lets through got anything but `not_built` (another handler, or the support.access line refused,
 //    which answers 503 with no reason), or a request wrote a line other than the Inhouse team's support.access;
 //  - a Member reached a write (181, 184 to 187, 190, 191) or the background channel list (189);
@@ -47,12 +48,15 @@ test.beforeAll(async ({ request }) => {
 })
 test.afterAll(async ({ request }) => { await endLiveGrants(request) })
 
-test('every M5 route answers not_built to an Admin, a Member on the reads and the Inhouse team on 180 and 181; nothing is written', async ({ request }) => {
+/** The rows their packages filled: M5-S (180, 181). */
+const FILLED: ReadonlySet<number> = new Set([180, 181])
+
+test('every M5 route not yet filled answers not_built to an Admin and a Member on the reads; nothing is written', async ({ request }) => {
   const before = { mark: auditMax(), rows: counts() }
-  for (const r of ROUTES) {
+  expect(ROUTES.filter(r => !FILLED.has(r.n) && r.inhouse === 'yes')).toEqual([])
+  for (const r of ROUTES.filter(x => !FILLED.has(x.n))) {
     expectError(await send(request, admin, r), 503, 'unavailable', 'not_built')
     if (r.member) expectError(await send(request, member, r), 503, 'unavailable', 'not_built')
-    if (r.inhouse === 'yes') expectError(await send(request, inhouse, r), 503, 'unavailable', 'not_built')
   }
   expect(auditAfter(before.mark)).toEqual([])
   expect(counts()).toEqual(before.rows)

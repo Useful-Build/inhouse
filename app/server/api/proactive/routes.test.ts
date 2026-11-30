@@ -2,7 +2,8 @@
 // path (server/api.ts): real sign-in (a local issuer), the committed access rows, the stores on the test D1. Ways it can
 // fail, written down first:
 //  1. a row differs from section 6's gate ledger (method, path, class, who it lets in), or the ledger gains a row;
-//  2. a route answers anything but 503 `not_built` to a caller its row lets through, or its handler reads or writes;
+//  2. a route its package hasn't filled answers anything but 503 `not_built` to a caller its row lets through, or its
+//     handler reads or writes (M5-S filled 180 and 181: their own describe at the end);
 //  3. a Member reaches a write (181, 184 to 187, 190, 191);
 //  4. the Inhouse team reaches 189 to 191, with or without a live grant;
 //  5. the Inhouse team reaches the watchlist (183 to 187) without a live grant, or reaches it with one but no
@@ -103,6 +104,7 @@ const GRANT_REQUIRED = { status: 403, body: { error: { code: 'forbidden', reason
 beforeAll(async () => { good = await issuer() })
 beforeEach(async () => {
   await reset(db)
+  await db.prepare('DELETE FROM proactive_gate').run()
   k++
   const stores = openStores(env)
   for (const role of ['admin', 'member'] as const) {
@@ -129,10 +131,13 @@ describe('the rows are section 6, exactly (failure 1)', () => {
   })
 })
 
-describe('every M5 route answers `not_built` to whoever its row lets in, and nothing else runs (failure 2)', () => {
-  it('Admins, Members on the reads, and the Inhouse team on 180 and 181 without a grant: 503 not_built, no store call, no line, no row', async () => {
+/** The rows their packages filled: M5-S (180, 181). Every other row still answers `not_built`. */
+const FILLED: ReadonlySet<number> = new Set([180, 181])
+
+describe('every M5 route not yet filled answers `not_built` to whoever its row lets in, and nothing else runs (failure 2)', () => {
+  it('Admins, Members on the reads, and the Inhouse team on the baseline rows without a grant: 503 not_built, no store call, no line, no row', async () => {
     const before = await lastAuditId()
-    for (const l of LEDGER) {
+    for (const l of LEDGER.filter(x => !FILLED.has(x.n))) {
       for (const role of ['admin', 'member', 'inhouse'] as const) {
         if (!l.allow.includes(role) || (role === 'inhouse' && l.class === 'brand_data')) continue
         calls = []
@@ -184,9 +189,44 @@ describe('the Inhouse team reaches the watchlist only under a live grant, each r
     for (const l of watchlist) expect(await call(l, 'inhouse'), `${l.n} with a grant`).toEqual(NOT_BUILT)
     expect(handlerCalls()).toEqual([])
     expect(await linesAfter(before)).toEqual(watchlist.map(l => [who.inhouse, 'support.access', { grantId, method: l.method, route: l.pattern }]))
-    // Baseline rows never write the line, grant or not.
+    // Baseline rows never write the line, grant or not (180 answers the state, 181 refuses the empty body).
     const quiet = await lastAuditId()
-    for (const l of LEDGER.filter(x => x.n === 180 || x.n === 181)) expect(await call(l, 'inhouse')).toEqual(NOT_BUILT)
+    expect((await call(LEDGER.find(x => x.n === 180)!, 'inhouse')).status).toBe(200)
+    expect(await call(LEDGER.find(x => x.n === 181)!, 'inhouse')).toEqual({ status: 400, body: { error: { code: 'invalid' } } })
     expect(await linesAfter(quiet)).toEqual([])
+  })
+})
+
+describe('routes 180 and 181, filled by M5-S, through the whole /api/* path (this suite\'s build is product-shaped: the build switch is off)', () => {
+  const r180 = LEDGER.find(l => l.n === 180)!
+  it('180 answers the state to a Member, an Admin and the Inhouse team without a grant, writing nothing', async () => {
+    const before = await lastAuditId()
+    for (const role of ['member', 'admin', 'inhouse'] as const) {
+      const r = await call(r180, role)
+      expect(r.status, role).toBe(200)
+      expect(r.body, role).toMatchObject({ available: false, enabled: false, rev: 0, budgetMicro: null, pool: { state: 'off', capMicro: 0 }, unreadable: false })
+    }
+    expect(await linesAfter(before)).toEqual([])
+    expect(await rowCounts()).toEqual(Object.fromEntries(M5_TABLES.map(t => [t, 0])))
+  })
+
+  it('181: on refused `proactive_off_build` in this build; an Admin\'s budget saved and audited; the Inhouse team can\'t raise it; stale is 409', async () => {
+    const before = await lastAuditId()
+    expect(await send('PUT', '/api/proactive', 'admin', { ifRev: 0, enabled: true, budgetMicro: 100_000_000 }))
+      .toEqual({ status: 403, body: { error: { code: 'forbidden', reason: 'proactive_off_build' } } })
+    expect(await rowCounts()).toMatchObject({ proactive_gate: 0 })
+    const saved = await send('PUT', '/api/proactive', 'admin', { ifRev: 0, budgetMicro: 100_000_000 })
+    expect(saved).toMatchObject({ status: 200, body: { budgetMicro: 100_000_000, budgetSetBy: who.admin, adminBudgetSet: true, rev: 1, enabled: false } })
+    expect(await send('PUT', '/api/proactive', 'inhouse', { ifRev: 1, budgetMicro: 100_000_001 })).toEqual({ status: 403, body: { error: { code: 'forbidden', reason: 'admin_only_budget' } } })
+    expect(await send('PUT', '/api/proactive', 'admin', { ifRev: 1, enabled: true, briefAt: '06:00' })).toEqual({ status: 403, body: { error: { code: 'forbidden', reason: 'proactive_off_build' } } })
+    expect(await send('PUT', '/api/proactive', 'admin', { ifRev: 1, briefAt: '06:00' })).toEqual({ status: 400, body: { error: { code: 'invalid', reason: 'brief_in_quiet' } } })
+    expect(await send('PUT', '/api/proactive', 'inhouse', { ifRev: 1, budgetMicro: 9_000_000 })).toEqual({ status: 400, body: { error: { code: 'invalid' } } })
+    expect(await send('PUT', '/api/proactive', 'inhouse', { ifRev: 1, budgetMicro: 50_000_000 })).toMatchObject({ status: 200, body: { budgetMicro: 50_000_000, budgetSetBy: who.admin, rev: 2 } })
+    const stale = await send('PUT', '/api/proactive', 'admin', { ifRev: 1, quietFrom: '21:00' })
+    expect(stale).toMatchObject({ status: 409, body: { error: { code: 'conflict', current: { rev: 2, quietFrom: '20:00' } } } })
+    expect(await linesAfter(before)).toEqual([
+      [who.admin, 'proactive.settings_changed', { changed: ['budget'], budgetMicro: 100_000_000 }],
+      [who.inhouse, 'proactive.settings_changed', { changed: ['budget'], budgetMicro: 50_000_000 }],
+    ])
   })
 })
