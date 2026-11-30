@@ -244,7 +244,7 @@ function clearSeeds(): void {
  * Clears the fakes' logs (and the ConnectGateway answers kept), restores every switch to a fresh fake's value and the
  * channels to the fixture's, drops the var overrides and the seeds. Issued tokens stay (a live connection keeps working).
  */
-export function resetFakes(kv?: Pick<SyncKvStorage, 'delete'>): void {
+export function resetFakes(kv?: Pick<SyncKvStorage, 'get' | 'put' | 'delete'>): void {
   for (const f of [slackMcp, notesMcp]) {
     const fresh = new FakeMcpServer(f.profile) as unknown as Record<string, unknown>
     const live = f as unknown as Record<string, unknown>
@@ -270,16 +270,16 @@ export function resetFakes(kv?: Pick<SyncKvStorage, 'delete'>): void {
   mcpFixtures.reset()
   kv?.delete(TEST_FAKES_VARS_KEY)
   clearSeeds()
-  for (const e of HUB_EXT_OPS) e.reset?.()
+  for (const e of HUB_EXT_OPS) e.reset?.(kv)
 }
 
 /** Stage 1 M5-F: one ext op, its args validated by its own schema first (a bad name or args is `invalid_args`, nothing run). */
-function runExt(op: Extract<HubFakesOp, { op: 'ext' }>): HubResult<unknown> {
+function runExt(op: Extract<HubFakesOp, { op: 'ext' }>, kv: Pick<SyncKvStorage, 'get' | 'put' | 'delete'>): HubResult<unknown> {
   const ext = HUB_EXT_OPS.find(e => e.name === op.name)
   if (!ext) return err('invalid_args', 'ext.name')
-  const parsed = ext.schema.safeParse(op.args ?? {})
+  const parsed = ext.schema.safeParse(op.args === undefined ? {} : op.args)
   if (!parsed.success) return err('invalid_args', `ext.args.${parsed.error.issues[0]?.path.join('.') ?? ''}`)
-  return ext.run(parsed.data)
+  return ext.run(parsed.data, kv)
 }
 
 function applySet(op: Extract<HubFakesOp, { op: 'set' }>): HubResult<{ set: true }> {
@@ -348,7 +348,7 @@ export function runHubFakesInDo(storage: FakeStorage, input: unknown): HubResult
     case 'seed':
       return applySeed(op)
     case 'ext': {
-      const r = runExt(op)
+      const r = runExt(op, kv)
       writeStore.save()
       return r
     }

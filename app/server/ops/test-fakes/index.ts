@@ -2,10 +2,12 @@
 // else in the hook. A merge conflict in this file is two packages each adding a line: keep both.
 import type { FakesOp } from './registry.ts'
 import { clockOp } from './clock.ts'
+import { testShopOp } from './shop.ts'
 
 /** The ops, in the order their `reset` runs. */
 export const FAKES_OPS: readonly FakesOp[] = [
   clockOp,
+  testShopOp,
 ]
 
 const seen = new Set<string>()

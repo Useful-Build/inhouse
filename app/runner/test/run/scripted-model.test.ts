@@ -122,12 +122,20 @@ describe('the scripted model', () => {
     expect((await model.handle(mainFor(name)(messages), name)).status).toBe(200)
   })
 
-  it.each(Object.keys(TRIAGE_SCENARIOS))('%s: a request with a tool list is a miss that says so; one naming candidates is answered', async (name) => {
+  it.each(Object.keys(TRIAGE_SCENARIOS))('%s: only the triage model with no tools and candidate ids is answered', async (name) => {
     const model = createScriptedModel(SCENARIOS)
-    const messages: Msg[] = [{ role: 'user', content: 'Candidates: [{"id":"cand_1"}]' }]
-    expect((await model.handle(req(messages, false, { model: 'claude-haiku-5-5', tools: [{ name: 'Bash' }] }), name)).status).toBe(400)
-    expect((await model.handle(req(messages, false, { model: HARNESS_MODEL }), name)).status).toBe(200)
-    expect(model.misses.map((m) => m.reason)).toEqual(['the request does not match the turn: a triage request sends no tools'])
+    const withIds: Msg[] = [{ role: 'user', content: 'Candidates: [{"id":"cand_1"}]' }]
+    const noIds: Msg[] = [{ role: 'user', content: 'Candidates: none' }]
+    // The harness's own model (a main loop's), a tool list, and no candidate id are each a 400.
+    expect((await model.handle(req(withIds, false, { model: HARNESS_MODEL }), name)).status).toBe(400)
+    expect((await model.handle(req(withIds, false, { model: 'claude-haiku-5-5', tools: [{ name: 'Bash' }] }), name)).status).toBe(400)
+    expect((await model.handle(req(noIds, false, { model: 'claude-haiku-5-5' }), name)).status).toBe(400)
+    expect(model.misses.map((m) => m.reason)).toEqual([
+      `the request does not match the turn: a triage request is for claude-haiku-5-5, not ${HARNESS_MODEL}`,
+      'the request does not match the turn: a triage request sends no tools',
+      'the request does not match the turn: a triage request names no candidate id (JSON "id": "<id>" pairs)',
+    ])
+    expect((await model.handle(req(withIds, false, { model: 'claude-haiku-5-5' }), name)).status).toBe(200)
   })
 
   it.each([

@@ -39,6 +39,13 @@ const STEPS = [...PROACTIVE_STEPS] as ProactiveStep[]
 const BASE_MESSAGES = SLACK_MESSAGES.length
 /** The extra channels the MCP fake holds when this file loads, before any test or op has run: none. */
 const EXTRA_AT_LOAD = [...EXTRA_SLACK_CHANNELS]
+/** A stand-in for the object's sync KV. */
+class MemKv {
+  readonly m = new Map<string, unknown>()
+  get<T>(key: string): T | undefined { return this.m.has(key) ? (structuredClone(this.m.get(key)) as T) : undefined }
+  put<T>(key: string, value: T): void { this.m.set(key, structuredClone(value)) }
+  delete(key: string): boolean { return this.m.delete(key) }
+}
 const SERVER: CallerScope = { kind: 'server', job: 'notify', requestId: 'req-test' }
 
 describe('the Shopify store at each step (failure 1)', () => {
@@ -146,6 +153,70 @@ describe('the store as an upstream (failure 2)', () => {
     expect(testUpstreams.get(PROACTIVE_SHOP_HOST)).toBe(proactiveShop.fetch)
     const res = await testUpstreamFetch(new Request(`https://${PROACTIVE_SHOP_HOST}/admin/oauth/access_token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'client_credentials', client_id: TEST_CLIENT_ID, client_secret: TEST_CLIENT_SECRET }).toString() }))
     expect(res.status).toBe(200)
+  })
+})
+
+describe('the sales window follows the brand\'s clock (reanchor)', () => {
+  /** Days of stock of the low SKU as the hub's own tools read it with the clock at `at`. */
+  async function toolDays(shop: ReturnType<typeof createProactiveShop>, at: number): Promise<number> {
+    const read = signInClient(shop.fetch, () => at).client
+    let units = 0
+    for (let after: string | null = null, pages = 0; pages < 10; pages++) {
+      const r = await call('orders_search', { sku: LOW_SKU, processedFrom: new Date(at - 14 * DAY).toISOString(), first: 20, ...(after === null ? {} : { after }) }, read, at)
+      if (!r.ok) throw new Error(r.error.code)
+      const v = r.value as { items: { lines: { sku: string | null; quantity: number }[] }[]; nextCursor: string | null }
+      units += v.items.flatMap(o => o.lines).filter(l => l.sku === LOW_SKU).reduce((t, l) => t + l.quantity, 0)
+      after = v.nextCursor
+      if (after === null) break
+    }
+    const inv = await call('inventory_levels_get', { sku: LOW_SKU }, read, at)
+    if (!inv.ok) throw new Error(inv.error.code)
+    return (inv.value as { matches: { levels: { available: number }[] }[] }).matches[0]!.levels[0]!.available / (units / 14)
+  }
+
+  it('control: read days after its build, without reanchor, the days of stock and the top 20 drift', () => {
+    const shop = createProactiveShop(() => NOW)
+    expect(daysOfStock(shop.dataset(), LOW_SKU, NOW + 4 * DAY)).not.toBe(12)
+    expect(topSkus(shop.dataset(), NOW + 8 * DAY)).not.toEqual(topSkus(shop.dataset(), NOW))
+    expect(daysOfStock(shop.dataset(), LOW_SKU, NOW - 0.5 * DAY)).toBe(12)
+  })
+
+  for (const [label, shift] of [['+10 days', 10 * DAY], ['+3 days', 3 * DAY], ['+2 days', 2 * DAY], ['-0.5 days', -0.5 * DAY], ['-3 days', -3 * DAY]] as const) {
+    it(`re-anchored to ${label}: 12, 9, 5 hold at every step, in the dataset and through the hub's tools, with the same grant`, async () => {
+      const shop = createProactiveShop(() => NOW)
+      const client = signInClient(shop.fetch, () => NOW + shift).client
+      expect(shop.anchorMs).toBeNull()
+      shop.reanchor(NOW + shift)
+      expect(shop.anchorMs).toBe(NOW + shift)
+      for (const [step, days] of [[0, 12], [1, 9], [2, 5]] as const) {
+        shop.setStep(step)
+        expect(daysOfStock(shop.dataset(), LOW_SKU, NOW + shift), `${label} step ${step}`).toBe(days)
+        expect(topSkus(shop.dataset(), NOW + shift)).toHaveLength(20)
+      }
+      expect(await toolDays(shop, NOW + shift)).toBe(5)
+      void client
+    })
+  }
+
+  it('re-anchoring a built store shifts its dates in place: the same token still reads, and a second shift composes', async () => {
+    const shop = createProactiveShop(() => NOW)
+    const first = signInClient(shop.fetch, () => NOW).client
+    const r = await call('inventory_levels_get', { sku: LOW_SKU }, first, NOW)
+    expect(r.ok).toBe(true)
+    expect(shop.built).toBe(true)
+    const dataset = shop.dataset()
+    shop.reanchor(NOW + 3 * DAY)
+    expect(shop.dataset()).toBe(dataset)
+    expect(await call('inventory_levels_get', { sku: LOW_SKU }, first, NOW)).toMatchObject({ ok: true })
+    shop.reanchor(NOW - 0.5 * DAY)
+    expect(daysOfStock(shop.dataset(), LOW_SKU, NOW - 0.5 * DAY)).toBe(12)
+    expect(dataset.orders.every(o => o.name !== '' && Number.isFinite(Date.parse(o.processedAt)) && Number.isFinite(Date.parse(o.updatedAt)))).toBe(true)
+    expect(checkDataset(dataset)).toBe(dataset)
+    shop.reset()
+    expect(shop.step).toBe(0)
+    // Reset goes back to the clock the store was made with (the real one in the hub).
+    expect(shop.anchorMs).toBe(NOW)
+    expect(daysOfStock(shop.dataset(), LOW_SKU, NOW)).toBe(12)
   })
 })
 
@@ -268,7 +339,7 @@ describe('the Slack channels on the fakes\' own answers (failure 4)', () => {
 
 describe('the hub op that moves them (failure 5)', () => {
   beforeEach(() => {
-    proactiveOp.reset!()
+    proactiveOp.reset!(new MemKv())
     shopifyWrite.reset()
     slackWeb.channels = new Map(WEB_CHANNELS.map(c => [c.id, { ...c }]))
     SLACK_MESSAGES.length = BASE_MESSAGES
@@ -276,15 +347,16 @@ describe('the hub op that moves them (failure 5)', () => {
   const run = (args: unknown) => {
     const parsed = proactiveOp.schema.safeParse(args)
     if (!parsed.success) throw new Error(`schema: ${parsed.error.issues[0]?.path.join('.')}`)
-    return proactiveOp.run(parsed.data)
+    return proactiveOp.run(parsed.data, new MemKv())
   }
 
-  it('is in the ext list, named proactive', () => {
+  it('is in the ext list, named proactive; names are unique and never a hub op\'s', () => {
     expect(HUB_EXT_OPS.map(o => o.name)).toEqual(['proactive'])
+    expect(new Set(HUB_EXT_OPS.map(o => o.name)).size).toBe(HUB_EXT_OPS.length)
   })
 
   it('shopifyStep moves the store and seeds the write store with the eight orders, never resetting a tag a run added', () => {
-    expect(run({ shopifyStep: 1 })).toEqual({ ok: true, value: { shopifyStep: 1, shopBuilt: expect.any(Boolean), slack: false, launchRoomPrivate: null } })
+    expect(run({ shopifyStep: 1 })).toEqual({ ok: true, value: { shopifyStep: 1, shopBuilt: expect.any(Boolean), anchorMs: expect.toSatisfy((v: unknown) => v === null || typeof v === 'number'), slack: false, launchRoomPrivate: null } })
     expect(proactiveShop.step).toBe(1)
     const four = shopifyWrite.orders.get(orderGid(4005))!
     expect(four.tags).toEqual([])
@@ -333,9 +405,24 @@ describe('the hub op that moves them (failure 5)', () => {
     }
   })
 
+  it('nowMs re-anchors the store to the brand\'s clock (12, 9, 5 hold), and reset re-anchors it to the real clock', () => {
+    const at = Date.now() + 3 * DAY
+    expect(run({ shopifyStep: 2, nowMs: at })).toMatchObject({ ok: true, value: { shopifyStep: 2, anchorMs: at } })
+    expect(daysOfStock(proactiveShop.dataset(), LOW_SKU, at)).toBe(5)
+    run({ shopifyStep: 0, nowMs: at - 6 * DAY })
+    expect(daysOfStock(proactiveShop.dataset(), LOW_SKU, at - 6 * DAY)).toBe(12)
+    proactiveOp.reset!(new MemKv())
+    expect(Math.abs(proactiveShop.anchorMs! - Date.now())).toBeLessThan(5_000)
+    expect(daysOfStock(proactiveShop.dataset(), LOW_SKU, Date.now())).toBe(12)
+  })
+
+  it('a nowMs that is not a whole instant is refused by the schema', () => {
+    for (const bad of [{ nowMs: -1 }, { nowMs: 1.5 }, { nowMs: '5' }, { nowMs: 8_640_000_000_000_001 }]) expect(() => run(bad), JSON.stringify(bad)).toThrow('schema')
+  })
+
   it('reset (the hook\'s) steps the store back to 0 and takes the channels away', () => {
     run({ shopifyStep: 2, slack: 'on', turnPrivate: true })
-    proactiveOp.reset!()
+    proactiveOp.reset!(new MemKv())
     expect(proactiveShop.step).toBe(0)
     expect(EXTRA_SLACK_CHANNELS).toEqual([])
     expect(slackWeb.channels.has('C0PROA0001')).toBe(false)

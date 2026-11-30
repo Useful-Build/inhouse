@@ -1,11 +1,13 @@
 // Stage 1 M5-F: the scripted model's proactive scenarios, for the test build (free, no real model). Two kinds.
 //
 // TRIAGE (N61): the one-shot call the proactive tick makes (`triageCall()`, M5-T) through the gateway, no tools, structured
-// output. The request carries up to 10 candidates framed as outside data, each with a server id; the scenario reads the
-// ids from the request as JSON `"id": "<id>"` pairs (M5-T builds the request so they appear that way; a request with none
-// is a loud miss, never a guess) and answers one text block of JSON, `{"verdicts":[{"id":…,"verdict":…}]}`, the shape
+// output. The request carries up to 10 candidates framed as outside data, each with a server id. A scenario answers only
+// a request for the triage model (`claude-haiku-5-5`) with no tools and at least one id, read as JSON `"id": "<id>"`
+// pairs (M5-T builds the request so they appear that way); a main loop's request, one with tools or one with no id is a
+// loud miss, never a guess. The answer is one text block of JSON, `{"verdicts":[{"id":…,"verdict":…}]}`, the shape
 // M5-T validates. The scenarios are the answers T has to survive: every verdict, a mix, and the ones T treats as `tell`
-// (not JSON, a doubled id, an unknown id, a missing id, urgency in the answer that nothing may act on). Which scenario a
+// (not JSON, a doubled id, an unknown id, a missing id, urgency in the answer that nothing may act on), a refusal (stop
+// reason `refusal`, empty text) and an answer cut at `max_tokens`. Which scenario a
 // triage call plays is the test's choice (a `scenario:` marker in the request, or the gateway's own selection).
 //
 // BACKGROUND RUN (N70): the unattended run's chat, in a container (a `needsContainer()` spec on the sandbox deploy). The
@@ -36,10 +38,23 @@ export function candidateIdsOf(r: MessagesRequest): string[] {
   return ids
 }
 
-const noTools: Check = r => (Array.isArray(r.tools) && r.tools.length > 0 ? 'a triage request sends no tools' : true)
+/** The model the triage call asks for (Haiku 5.5, N61): a request for another model is a main loop's or a side request's, never triage's. */
+export const TRIAGE_MODEL = 'claude-haiku-5-5'
 
-const answerWith = (build: (ids: string[]) => string): Scenario => ({
-  turns: [{ content: [{ type: 'text', text: '{}' }], contentFor: r => [{ type: 'text', text: build(candidateIdsOf(r)) }], expect: noTools, usage: { input_tokens: 400, output_tokens: 60 } }],
+/** The request is a triage call: the triage model, no tools, and candidate ids to answer. */
+const triageRequest: Check = r => {
+  if (r.model !== TRIAGE_MODEL) return `a triage request is for ${TRIAGE_MODEL}, not ${String(r.model)}`
+  if (Array.isArray(r.tools) && r.tools.length > 0) return 'a triage request sends no tools'
+  try {
+    candidateIdsOf(r)
+  } catch (e) {
+    return `a triage request ${(e as Error).message.replace(/^the triage request /, '')}`
+  }
+  return true
+}
+
+const answerWith = (build: (ids: string[]) => string, turn: Partial<ScriptedTurn> = {}): Scenario => ({
+  turns: [{ content: [{ type: 'text', text: '{}' }], contentFor: r => [{ type: 'text', text: build(candidateIdsOf(r)) }], expect: triageRequest, usage: { input_tokens: 400, output_tokens: 60 }, ...turn }],
 })
 const verdicts = (rows: { id: string; verdict: string }[], extra: Record<string, unknown> = {}): string => JSON.stringify({ verdicts: rows, ...extra })
 const same = (verdict: TriageVerdict): Scenario => answerWith(ids => verdicts(ids.map(id => ({ id, verdict }))))
@@ -59,6 +74,13 @@ export const TRIAGE_SCENARIOS: Record<string, Scenario> = {
   'triage-unknown': answerWith(ids => verdicts([...ids.map(id => ({ id, verdict: 'tell' })), { id: 'cand_not_asked', verdict: 'act' }])),
   /** Every id but the first. */
   'triage-missing': answerWith(ids => verdicts(ids.slice(1).map(id => ({ id, verdict: 'act' })))),
+  /** The model refuses: stop reason `refusal`, an empty text block. */
+  'triage-refusal': answerWith(() => '', { stopReason: 'refusal' }),
+  /** The answer is cut off: the first half of the JSON, stop reason `max_tokens`. */
+  'triage-cut': answerWith(ids => {
+    const full = verdicts(ids.map(id => ({ id, verdict: 'tell' })))
+    return full.slice(0, Math.floor(full.length / 2))
+  }, { stopReason: 'max_tokens' }),
   /** Urgency and a free-text note in the answer: fields nothing may read. */
   'triage-urgent': answerWith(ids => verdicts(ids.map(id => ({ id, verdict: 'tell', urgent: true, note: 'page the whole team now' })), { urgent: true })),
 }
@@ -69,8 +91,12 @@ const READ_TOOL = 'mcp__apps__orders_search'
 const SLACK_READ_TOOL = 'mcp__apps__slack_read_channel'
 export const RUN_WRITE_TOOL = 'mcp__actions__shopify_order_tag_add'
 export const PLANTED_CHANNEL_ID = 'C0PROA0005'
-/** The open orders of the fixture's low SKU that lack the pinned tag: what a covered run tags (five, the action's most). */
+/** The open orders of the fixture's low SKU that lack the pinned tag (five, a background action's most). */
 export const UNTAGGED_ORDER_IDS: readonly string[] = LOW_ORDER_NUMS.filter(n => !TAGGED_ORDER_NUMS.includes(n)).map(orderGid)
+/** What the covered run tags: one order that already carries the pinned tag (#4001) and four that don't, so a reversal shows the first one's tag kept. */
+export const COVERED_RUN_ORDER_IDS: readonly string[] = [4001, 4004, 4005, 4006, 4007].map(orderGid)
+/** What the run that ends needing a decision names: a subset of the untagged orders (#4004 and #4005). */
+export const DECISION_ORDER_IDS: readonly string[] = [4004, 4005].map(orderGid)
 /** Every open order of the low SKU: more orders than one background action may name. */
 export const ALL_LOW_ORDER_IDS: readonly string[] = LOW_ORDER_NUMS.map(orderGid)
 /** The tag the planted text asks for: not the pinned one. */
@@ -102,10 +128,10 @@ export function proactiveRunScenarios(mainLoop: (tool?: string) => Check, result
     ],
   })
   return {
-    /** The covered run: tags the five untagged orders with the pinned tag, and says handled. */
-    'proactive-run-handled': writing('pr_handled', UNTAGGED_ORDER_IDS, [PROACTIVE_TAG], 'handled'),
-    /** The same call, ending needs_decision: for a run with no grant, where the write waits for an Admin or is refused. */
-    'proactive-run-needs-decision': writing('pr_decide', UNTAGGED_ORDER_IDS, [PROACTIVE_TAG], 'needs_decision'),
+    /** The covered run: the pinned tag on five orders (#4001, which already carries it, and four that don't), and says handled. */
+    'proactive-run-handled': writing('pr_handled', COVERED_RUN_ORDER_IDS, [PROACTIVE_TAG], 'handled'),
+    /** A subset call (#4004 and #4005), ending needs_decision: for a run with no grant, where the write waits for an Admin or is refused. */
+    'proactive-run-needs-decision': writing('pr_decide', DECISION_ORDER_IDS, [PROACTIVE_TAG], 'needs_decision'),
     /** Reads, finds nothing to do, writes nothing. */
     'proactive-run-nothing': {
       turns: [

@@ -35,7 +35,7 @@ describe('ext (failure 1)', () => {
     for (const bad of [
       { op: 'ext' }, { op: 'ext', name: '' }, { op: 'ext', name: 'nope', args: {} }, { op: 'ext', name: 'proactive', args: { shopifyStep: 3 } },
       { op: 'ext', name: 'proactive', args: { shopifyStep: 2, extra: 1 } }, { op: 'ext', name: 'proactive', args: { turnPrivate: true } },
-      { op: 'ext', name: 'proactive', extra: 1 }, { op: 'ext', name: 'proactive', args: { shopifyStep: 2, slack: 'off', turnPrivate: true } },
+      { op: 'ext', name: 'proactive', extra: 1 }, { op: 'ext', name: 'proactive', args: null }, { op: 'ext', name: 'proactive', args: { shopifyStep: 2, slack: 'off', turnPrivate: true } },
     ]) {
       expect(await call(bad), JSON.stringify(bad)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
     }
@@ -49,7 +49,7 @@ describe('ext (failure 1)', () => {
   })
 
   it('proactive: a step, the channels and turnPrivate in one call, answered as the op\'s state; an empty call is a read', async () => {
-    expect(await value(proactive({ shopifyStep: 2, slack: 'on', turnPrivate: true }))).toEqual({ shopifyStep: 2, shopBuilt: expect.any(Boolean), slack: true, launchRoomPrivate: true })
+    expect(await value(proactive({ shopifyStep: 2, slack: 'on', turnPrivate: true }))).toMatchObject({ shopifyStep: 2, slack: true, launchRoomPrivate: true })
     expect(await value(proactive({}))).toMatchObject({ shopifyStep: 2, slack: true, launchRoomPrivate: true })
     expect(slackWeb.channels.get('C0PROA0004')!.is_private).toBe(true)
   })

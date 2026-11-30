@@ -72,6 +72,23 @@ export function setStockInPlace(d: Dataset, step: ProactiveStep): void {
   }
 }
 
+const shiftInstant = (v: string, deltaMs: number): string => new Date(Math.floor((Date.parse(v) + deltaMs) / 1000) * 1000).toISOString().replace('.000Z', 'Z')
+
+/**
+ * Moves every order date in a built dataset by `deltaMs`, in place (the dataset object is the one the upstream serves from,
+ * so its grant and tokens carry on). The brand's clock moved, or was set back: the sales window follows it, so the days of
+ * stock read the same. Only instants of orders (placed, updated, cancelled, a refund's, a return's) are dates here.
+ */
+export function shiftDatesInPlace(d: Dataset, deltaMs: number): void {
+  for (const o of d.orders) {
+    o.processedAt = shiftInstant(o.processedAt, deltaMs)
+    o.updatedAt = shiftInstant(o.updatedAt, deltaMs)
+    if (o.cancelledAt !== null) o.cancelledAt = shiftInstant(o.cancelledAt, deltaMs)
+    for (const r of o.refunds) if (r.createdAt !== null) r.createdAt = shiftInstant(r.createdAt, deltaMs)
+    for (const r of o.returns.nodes) r.createdAt = shiftInstant(r.createdAt, deltaMs)
+  }
+}
+
 /** Units of a SKU sold on non-cancelled orders in the window before `now`. */
 export function unitsSold(d: Dataset, sku: string, now: number): number {
   const from = now - SALES_WINDOW_DAYS * DAY

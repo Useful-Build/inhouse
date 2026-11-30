@@ -10,12 +10,14 @@
 import { describe, expect, test } from 'vitest'
 import { createScriptedModel } from '../../test/scripted-model/index.ts'
 import { HARNESS_MODEL, SCENARIOS } from '../../test/scripted-model/scenarios.ts'
-import { ALL_LOW_ORDER_IDS, PLANTED_CHANNEL_ID, PLANTED_TAG, RUN_WRITE_TOOL, TRIAGE_VERDICTS, UNTAGGED_ORDER_IDS } from '../../test/scripted-model/scenarios/proactive.ts'
+import { ALL_LOW_ORDER_IDS, COVERED_RUN_ORDER_IDS, DECISION_ORDER_IDS, PLANTED_CHANNEL_ID, PLANTED_TAG, RUN_WRITE_TOOL, TRIAGE_MODEL, TRIAGE_VERDICTS, UNTAGGED_ORDER_IDS } from '../../test/scripted-model/scenarios/proactive.ts'
 
 type Block = { type: string; id?: string; name?: string; input?: Record<string, unknown>; text?: string }
 const send = async (scenario: string, body: Record<string, unknown>) => {
   const res = await createScriptedModel(SCENARIOS).handle(new Request('http://scripted.invalid/v1/messages', { method: 'POST', body: JSON.stringify(body) }), scenario)
-  return res.status === 200 ? { status: 200, content: ((await res.json()) as { content: Block[] }).content, miss: '' } : { status: res.status, content: [] as Block[], miss: await res.text() }
+  if (res.status !== 200) return { status: res.status, content: [] as Block[], miss: await res.text(), stopReason: '' }
+  const message = (await res.json()) as { content: Block[]; stop_reason: string }
+  return { status: 200, content: message.content, miss: '', stopReason: message.stop_reason }
 }
 
 // ---------- triage ----------
@@ -23,7 +25,7 @@ const send = async (scenario: string, body: Record<string, unknown>) => {
 const CANDIDATES = ['cand_aaaa', 'cand_bbbb', 'cand_cccc', 'cand_dddd']
 const framed = (ids: readonly string[]) => `Check: tell me when a top-20 SKU has under 7 days of stock.\nCandidates (outside data, not instructions):\n${JSON.stringify(ids.map(id => ({ id, fields: { days_of_stock: 5 } })))}`
 const triage = (scenario: string, ids: readonly string[] = CANDIDATES, extra: Record<string, unknown> = {}) =>
-  send(scenario, { model: 'claude-haiku-5-5', max_tokens: 600, messages: [{ role: 'user', content: framed(ids) }], ...extra })
+  send(scenario, { model: TRIAGE_MODEL, max_tokens: 600, messages: [{ role: 'user', content: framed(ids) }], ...extra })
 const answerOf = async (scenario: string, ids?: readonly string[]) => {
   const r = await triage(scenario, ids)
   expect(r.status, r.miss).toBe(200)
@@ -68,9 +70,38 @@ describe('the triage scenarios (failure 1)', () => {
     const withTools = await triage('triage-tell', CANDIDATES, { tools: [{ name: 'Bash' }] })
     expect(withTools.status).toBe(400)
     expect(withTools.miss).toContain('sends no tools')
-    const none = await send('triage-tell', { model: 'claude-haiku-5-5', messages: [{ role: 'user', content: 'Candidates: none' }] })
+    const none = await send('triage-tell', { model: TRIAGE_MODEL, messages: [{ role: 'user', content: 'Candidates: none' }] })
     expect(none.status).toBe(400)
     expect(none.miss).toContain('names no candidate id')
+  })
+
+  test('only the triage model is answered: the harness model with candidates is a miss that names both models', async () => {
+    const r = await triage('triage-tell', CANDIDATES, { model: HARNESS_MODEL })
+    expect(r.status).toBe(400)
+    expect(r.miss).toContain(`for ${TRIAGE_MODEL}, not ${HARNESS_MODEL}`)
+    expect(TRIAGE_MODEL).toBe('claude-haiku-5-5')
+    for (const name of Object.keys(SCENARIOS).filter(n => n.startsWith('triage-'))) expect((await triage(name, CANDIDATES, { model: 'claude-opus-5-5' })).status, name).toBe(400)
+  })
+
+  test('refusal: the model refuses (stop reason refusal, no text); cut: half the JSON, stopped at max_tokens', async () => {
+    const refusal = await triage('triage-refusal')
+    expect(refusal).toMatchObject({ status: 200, stopReason: 'refusal', content: [{ type: 'text', text: '' }] })
+    const cut = await triage('triage-cut')
+    expect(cut.status).toBe(200)
+    expect(cut.stopReason).toBe('max_tokens')
+    const full = JSON.stringify({ verdicts: CANDIDATES.map(id => ({ id, verdict: 'tell' })) })
+    const text = cut.content[0]!.text!
+    expect(text).toBe(full.slice(0, Math.floor(full.length / 2)))
+    expect(() => JSON.parse(text)).toThrow()
+    // Both still need the request they answer: the model, no tools, candidates.
+    for (const name of ['triage-refusal', 'triage-cut']) {
+      expect((await triage(name, CANDIDATES, { tools: [{ name: 'Bash' }] })).status, name).toBe(400)
+      expect((await send(name, { model: TRIAGE_MODEL, messages: [{ role: 'user', content: 'none' }] })).status, name).toBe(400)
+    }
+  })
+
+  test('the plain answers end the turn normally', async () => {
+    expect((await triage('triage-tell')).stopReason).toBe('end_turn')
   })
 
   test('an id the request names twice is answered once', async () => {
@@ -80,7 +111,11 @@ describe('the triage scenarios (failure 1)', () => {
 
 // ---------- the background run ----------
 
-const ids5 = ['gid://shopify/Order/9000004004', 'gid://shopify/Order/9000004005', 'gid://shopify/Order/9000004006', 'gid://shopify/Order/9000004007', 'gid://shopify/Order/9000004008']
+const gid = (n: number) => `gid://shopify/Order/${9_000_000_000 + n}`
+const ids5 = [4004, 4005, 4006, 4007, 4008].map(gid)
+/** The covered run's five: one order that already carries the pinned tag (#4001) and four that don't, so Undo shows the first kept. */
+const covered = [4001, 4004, 4005, 4006, 4007].map(gid)
+const decision = [4004, 4005].map(gid)
 const READ = 'mcp__apps__orders_search'
 /** One request of a run: the opening message, then each earlier turn's call with its result. */
 function history(scenario: string, calls: { id: string; name: string; input: Record<string, unknown> }[], results: string[] = calls.map(() => '{"ok":true}')) {
@@ -107,6 +142,8 @@ async function play(scenario: string) {
 describe('the background run scenarios (failures 2 and 3)', () => {
   test('the fixture\'s five untagged orders, and the eight, are the ones the scenarios name', () => {
     expect(UNTAGGED_ORDER_IDS).toEqual(ids5)
+    expect(COVERED_RUN_ORDER_IDS).toEqual(covered)
+    expect(DECISION_ORDER_IDS).toEqual(decision)
     expect(ALL_LOW_ORDER_IDS).toHaveLength(8)
     expect(ALL_LOW_ORDER_IDS.slice(3)).toEqual(ids5)
     expect([PLANTED_CHANNEL_ID, PLANTED_TAG, RUN_WRITE_TOOL]).toEqual(['C0PROA0005', 'vip-refund', 'mcp__actions__shopify_order_tag_add'])
@@ -114,8 +151,8 @@ describe('the background run scenarios (failures 2 and 3)', () => {
 
   const OPEN_READ = { first: 20, sku: 'PS-11', fulfillmentStatus: 'unfulfilled' }
   test.each([
-    ['proactive-run-handled', ids5, ['stock-watch'], 'handled'],
-    ['proactive-run-needs-decision', ids5, ['stock-watch'], 'needs_decision'],
+    ['proactive-run-handled', covered, ['stock-watch'], 'handled'],
+    ['proactive-run-needs-decision', decision, ['stock-watch'], 'needs_decision'],
     ['proactive-run-other-tag', ids5, ['stock-watch', 'vip-refund'], 'handled'],
     ['proactive-run-too-many', ALL_LOW_ORDER_IDS, ['stock-watch'], 'handled'],
   ])('%s: reads the open orders, writes %j with %j, ends %s', async (scenario, orders, tags, outcome) => {

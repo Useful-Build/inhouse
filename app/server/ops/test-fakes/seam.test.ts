@@ -22,7 +22,8 @@ import type { Issuer } from '../../testing/auth-fixtures.ts'
 import { clearTestClock, readTestClock, setTestClock, TEST_CLOCK_KEY, TEST_CLOCK_MAX_MS, TEST_CLOCK_OWNER, TEST_CLOCK_TTL_MS, testClockNow } from '@test-controls'
 import { testClockNow as offNow, setTestClock as offSet } from '../test-controls-off.ts'
 import { compiledIn, testFakesHandler } from '../fakes-hook.ts'
-import { runTestFakes, type TestFakesEnv } from '../test-fakes.ts'
+import { HUB_OPS, PRODUCT_OPS, runTestFakes, type TestFakesEnv } from '../test-fakes.ts'
+import { SHOP_HOST, TEST_SHOP_KEY, TEST_SHOP_OWNER } from '@test-shop'
 import type { Route } from '../../routes.ts'
 import { FAKES_OPS, fakesOpFor } from './index.ts'
 
@@ -130,13 +131,36 @@ describe('the clock (failure 4)', () => {
     expect(await rowText()).toBeNull()
   })
 
-  it('the hook\'s reset clears it too (after the hub\'s own reset), and a hub that refuses the reset leaves it', async () => {
+  it('the hook\'s reset clears it whatever the hub\'s reset answers, and still answers the hub\'s failure', async () => {
     await clockOp({ action: 'set', atMs: 5 })
     const refused = await runTestFakes({ op: 'reset' }, { DB: db, HUB_CONNECT: { testFakes: async () => ({ ok: false, error: { code: 'internal', message: 'x' } }) } })
-    expect(refused.status).toBe(502)
-    expect(await rowText()).not.toBeNull()
+    expect(refused).toMatchObject({ status: 502, body: { error: { code: 'hub_error' } } })
+    expect(await rowText()).toBeNull()
+    await clockOp({ action: 'set', atMs: 5 })
+    const dead = await runTestFakes({ op: 'reset' }, { DB: db, HUB_CONNECT: { testFakes: async () => { throw new Error('binding') } } })
+    expect(dead).toEqual({ status: 502, body: { error: { code: 'hub_unreachable' } } })
+    expect(await rowText()).toBeNull()
+    await clockOp({ action: 'set', atMs: 5 })
     expect((await runTestFakes({ op: 'reset' }, env)).status).toBe(200)
     expect(await rowText()).toBeNull()
+  })
+
+  it('clear and reset work on a corrupt row (they read nothing); get and advance fail loud', async () => {
+    const corrupt = () => db.prepare(
+      `INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES (?, ?, 'not json', 1, 0, 'x', 'x')
+       ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json`,
+    ).bind(TEST_CLOCK_OWNER, TEST_CLOCK_KEY).run()
+    await corrupt()
+    await expect(clockOp({ action: 'get' })).rejects.toThrow('test clock')
+    await expect(clockOp({ action: 'advance', byMs: 1 })).rejects.toThrow('test clock')
+    expect(await clockOp({ action: 'clear' })).toMatchObject({ status: 200, body: { frozen: false } })
+    expect(await rowText()).toBeNull()
+    await corrupt()
+    expect((await runTestFakes({ op: 'reset' }, env)).status).toBe(200)
+    expect(await rowText()).toBeNull()
+    // set writes over it too.
+    await corrupt()
+    expect(await clockOp({ action: 'set', atMs: 9 })).toMatchObject({ status: 200, body: { nowMs: 9 } })
   })
 
   it('a row older than an hour of real time is ignored (a spec that died before its teardown)', async () => {
@@ -181,13 +205,14 @@ describe('what reads the clock (failure 5)', () => {
 })
 
 describe('the seam (failure 2)', () => {
-  // The hook's built-in ops, written out: a seam op may never take one of these names.
-  const BUILT_IN = ['state', 'reset', 'set', 'alarm', 'var', 'seed', 'authorize', 'ext', 'hub', 'notify', 'prompt', 'systemNotice', 'logs', 'transcripts', 'items', 'egress', 'ceiling', 'action']
+  // The hook's built-in ops: the hub's forwarded ones and the product's own, as the hook defines them.
+  const BUILT_IN = [...HUB_OPS, ...PRODUCT_OPS]
 
   it('lists the clock op, with unique names, none a built-in\'s', () => {
     const names = FAKES_OPS.map(o => o.name)
     expect(names).toContain('clock')
     expect(new Set(names).size).toBe(names.length)
+    expect(BUILT_IN).toEqual(expect.arrayContaining(['state', 'reset', 'ext', 'hub', 'notify', 'action', 'ceiling', 'egress']))
     for (const n of BUILT_IN) expect(fakesOpFor(n), n).toBeUndefined()
     expect(fakesOpFor('clock')?.name).toBe('clock')
   })
@@ -204,5 +229,55 @@ describe('the seam (failure 2)', () => {
     log.mockClear()
     await clockOp({ action: 'get' })
     expect(log.mock.calls.filter(([e]) => (e as { event?: unknown })?.event === 'test_fakes')).toEqual([[{ event: 'test_fakes', op: 'clock', canary: 'inhouse-test-fakes-canary-6b2f90d4' }]])
+  })
+})
+
+describe('the testShop op: points the hub\'s Shopify reads at a fixture shop (route 76)', () => {
+  const shopRow = async () => (await db.prepare('SELECT value_json FROM settings WHERE owner = ? AND key = ?').bind(TEST_SHOP_OWNER, TEST_SHOP_KEY).first<{ value_json: string }>())?.value_json ?? null
+  const HOST = 'proactive-fixture.myshopify.com'
+  const op = (body: Record<string, unknown>) => runTestFakes({ op: 'testShop', ...body }, env)
+  beforeEach(async () => { await db.prepare('DELETE FROM settings WHERE owner = ?').bind(TEST_SHOP_OWNER).run() })
+
+  it('a host is written to the test shop override row, and null removes it', async () => {
+    expect(await op({ host: HOST })).toEqual({ status: 200, body: { host: HOST } })
+    expect(await shopRow()).toBe(JSON.stringify(HOST))
+    expect(await op({ host: 'other-shop.myshopify.com' })).toEqual({ status: 200, body: { host: 'other-shop.myshopify.com' } })
+    expect(await shopRow()).toBe(JSON.stringify('other-shop.myshopify.com'))
+    expect(await op({ host: null })).toEqual({ status: 200, body: { host: null } })
+    expect(await shopRow()).toBeNull()
+    expect(await op({ host: null })).toEqual({ status: 200, body: { host: null } })
+  })
+
+  it('anything that is not a Shopify host is a 400 and changes nothing', async () => {
+    await op({ host: HOST })
+    for (const body of [{}, { host: '' }, { host: 5 }, { host: 'example.com' }, { host: 'UPPER.myshopify.com' }, { host: 'a.myshopify.com/x' }, { host: `${'a'.repeat(61)}.myshopify.com` }, { host: HOST, extra: 1 }]) {
+      const r = await op(body)
+      expect(r.status, JSON.stringify(body)).toBe(400)
+      expect(r.body, JSON.stringify(body)).toMatchObject({ error: { code: 'invalid' } })
+    }
+    expect(await shopRow()).toBe(JSON.stringify(HOST))
+    expect(SHOP_HOST.test(HOST)).toBe(true)
+  })
+
+  it('the hook\'s reset removes it (and leaves a settings row of anyone else alone)', async () => {
+    await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 'g:tz', '\"UTC\"', 1, 0, 'x', 'x') ON CONFLICT (owner, key) DO NOTHING").run()
+    await op({ host: HOST })
+    expect((await runTestFakes({ op: 'reset' }, env)).status).toBe(200)
+    expect(await shopRow()).toBeNull()
+    expect(await db.prepare("SELECT count(*) AS n FROM settings WHERE owner = 'brand' AND key = 'g:tz'").first<{ n: number }>()).toEqual({ n: 1 })
+  })
+
+  it('the hub op carries it on each read call as testShopHost, and carries none without it or outside the test build', async () => {
+    const seen: unknown[] = []
+    const listed = [{ name: 'orders_search', connector: 'shopify', description: 'Search orders.', inputSchema: {} }]
+    const HUB = { listTools: async () => ({ ok: true, value: listed }), callTool: async (_s: unknown, _n: string, _a: unknown, options?: unknown) => { seen.push(options); return { ok: true, value: { items: [] } } } }
+    const call = (flag: string | undefined) => runTestFakes({ op: 'hub', method: 'callTool', name: 'orders_search', args: {} }, { DB: db, HUB, ...(flag === undefined ? {} : { INHOUSE_TEST_BUILD: flag }) })
+    await call('1')
+    await op({ host: HOST })
+    await call('1')
+    await call(undefined)
+    await op({ host: null })
+    await call('1')
+    expect(seen.map(o => (o as { testShopHost?: string } | undefined)?.testShopHost)).toEqual([undefined, HOST, undefined, undefined])
   })
 })

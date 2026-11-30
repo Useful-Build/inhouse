@@ -23,17 +23,14 @@ export const clockOp = defineFakesOp({
   schema: ClockSchema,
   async run(op, env) {
     const realMs = Date.now()
-    const current = await readTestClock(env.DB, realMs)
-    let now = current?.atMs
-    if (op.action === 'set') now = (await setTestClock(env.DB, op.atMs, realMs)).atMs
+    let now: number | undefined
+    if (op.action === 'get') now = (await readTestClock(env.DB, realMs))?.atMs
+    else if (op.action === 'set') now = (await setTestClock(env.DB, op.atMs, realMs)).atMs
     else if (op.action === 'advance') {
-      const to = (current?.atMs ?? realMs) + op.byMs
+      const to = ((await readTestClock(env.DB, realMs))?.atMs ?? realMs) + op.byMs
       if (to > TEST_CLOCK_MAX_MS) return { status: 400, body: { error: { code: 'invalid', detail: 'byMs' } } }
       now = (await setTestClock(env.DB, to, realMs)).atMs
-    } else if (op.action === 'clear') {
-      await clearTestClock(env.DB)
-      now = undefined
-    }
+    } else await clearTestClock(env.DB)
     return ok({ nowMs: now ?? realMs, frozen: now !== undefined, realMs })
   },
   async reset(env) {

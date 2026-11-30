@@ -389,7 +389,7 @@ test.each([
 })
 test('the seam\'s files exist where the scan looks for them, and the test build carrying them passes (part 9)', () => {
   const app = fileURLToPath(new URL('..', import.meta.url))
-  for (const f of [FAKES_CLOCK_MODULE, 'server/ops/test-fakes/index.ts', 'server/ops/test-fakes/registry.ts']) expect(existsSync(join(app, f)), f).toBe(true)
+  for (const f of [FAKES_CLOCK_MODULE, 'server/ops/test-fakes/index.ts', 'server/ops/test-fakes/registry.ts', 'server/ops/test-fakes/shop.ts']) expect(existsSync(join(app, f)), f).toBe(true)
   const r = run({ ...FAKES_OK, productTest: { ...FAKES_OK.productTest, serverModules: [...FAKES_OK.productTest.serverModules, FAKES_CLOCK_MODULE] } })
   expect(r.stdout).toContain('ok    test fakes: caught the test build.')
   expect(r.status).toBe(0)

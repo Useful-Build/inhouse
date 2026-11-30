@@ -58,8 +58,9 @@
 //   and `tool`, the tool's own answer as the agent reads it. Stage 1 M3-B (N22): a call that joined a batch is
 //   `{ outcome: 'collected', action, item }`, the batch and the call's own item on it.
 // - Ops under server/ops/test-fakes/ (Stage 1 M5-F, the seam): each package's own op, one file and one line in that
-//   folder's index.ts (registry.ts has the contract). `clock` steps the brand's clock (clock.ts). `reset` also runs each
-//   one's own reset, after the hub's.
+//   folder's index.ts (registry.ts has the contract). `clock` steps the brand's clock (clock.ts); `testShop` points the
+//   hub's Shopify reads at a fixture shop (shop.ts, and the `hub` op carries it on each call). `reset` also runs each
+//   one's own reset, after the hub's, whatever the hub answered.
 // - `egress` (Stage 1 M3-J): { after? }: the web egress record (`egress_fetches`, server/egress/webfetch.ts) after row
 //   `after`, oldest first, at most 500: `{ top, rows: [{ n, host, verdict, code }] }`, `top` the newest row's number (0
 //   for none). The record holds the host and verdict only, never a path, query or header. On the remote per-PR deploy
@@ -89,6 +90,7 @@ import { approvalsWiring, handleActions } from '../egress/actions.ts'
 import { mcpWritesOnHere } from '../api/ceiling-store.ts'
 import type { ActionsRouteDeps } from '../egress/actions.ts'
 import { FAKES_OPS, fakesOpFor } from './test-fakes/index.ts'
+import { withTestShop } from '@test-shop'
 
 declare const __INHOUSE_TEST_BUILD__: boolean
 
@@ -133,6 +135,8 @@ const ProductOpSchema = z.discriminatedUnion('op', [
   }).refine(o => (o.operation === 'mcp.tool.call') === (o.tool !== undefined) && !(o.tool !== undefined && o.mode === 'ask_only'), 'tool names a connected write, and only one'),
 ])
 type ProductOp = z.infer<typeof ProductOpSchema>
+/** The product's own ops' names (the schema's), beside HUB_OPS: the names a seam op may never take. */
+export const PRODUCT_OPS: readonly string[] = ProductOpSchema.options.map(o => o.shape.op.value)
 
 const ok = (body: unknown): TestFakesAnswer => ({ status: 200, body })
 const refuse = (status: number, code: string, detail?: string): TestFakesAnswer => ({ status, body: { error: { code, ...(detail ? { detail } : {}) } } })
@@ -210,7 +214,8 @@ const scriptSets = new Map<string, StoredScriptRun>()
 /** `hub`: the egress route's handler with a synthetic run grant; the binding's raw answer recorded on the way. */
 async function hubOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'hub' }>): Promise<TestFakesAnswer> {
   if (op.method === 'callTool' && op.name === undefined) return refuse(400, 'invalid', 'callTool needs name')
-  const hub = env.HUB as ReadGatewayLike
+  // The test shop override (M5-F, the `testShop` op) goes on each read call, as the egress route wires it (egress/index.ts).
+  const hub = withTestShop(env.HUB as ReadGatewayLike, env.DB, env) as ReadGatewayLike
   let result: unknown = null
   let called = false
   // The names the last list answered (M4-T: a call's per-call list asks for its one name, so a spec can see it did).
@@ -495,8 +500,9 @@ export async function runTestFakes(body: unknown, env: TestFakesEnv): Promise<Te
   }
   if (name === 'reset') {
     // The hub's reset, then each seam op's own (M5-F): a package's teardown is the hook's `reset`.
+    // Whatever the hub answers: a hub hiccup must not leave a package's state (a frozen clock) behind. Its failure is still the answer.
     const reset = await viaHub(env, body)
-    if (reset.status === 200) for (const seamOp of FAKES_OPS) await seamOp.reset?.(env)
+    for (const seamOp of FAKES_OPS) await seamOp.reset?.(env)
     return reset
   }
   if ((HUB_OPS as readonly string[]).includes(name)) return viaHub(env, body)
