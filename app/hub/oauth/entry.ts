@@ -16,7 +16,7 @@ import { log } from '../index/log'
 import { connectionsIndexFor, resolverFor, upstreamFor, envRecord, flushTestLogs, isConfiguredFrom, loadRegistry, signInFor, signInName, TEST_FAKES_DO_NAME } from '../signin/signin'
 import { methodHooks } from '../connections/hooks'
 import type { ConnectionGatewayDeps, ConnectionObjectStub, IndexStub } from '../connections/gateway'
-import { BUILT_CONNECTORS, builtConnector } from '../connections/connector'
+import { BUILT_CONNECTORS, builtConnector, builtConnectorForHost } from '../connections/connector'
 import type { BuiltConnector } from '../connections/connector-gate'
 import { guardedSender } from '../connections/send'
 import { isMcpConnector, type HubConnector } from '../registry/registry'
@@ -96,7 +96,7 @@ export async function connectionDeps(env: Env): Promise<ConnectionGatewayDeps> {
     carried = [...BUILT_CONNECTORS, ...TEST_CONNECTORS]
   }
   return {
-    connectors: { find: id => builtConnector(id, carried) },
+    connectors: { find: id => builtConnector(id, carried), forHost: host => builtConnectorForHost(host, carried) },
     registry: await loadRegistry(env),
     object: accountId => signInFor(env, accountId) as unknown as ConnectionObjectStub,
     index: () => connectionsIndexFor(env) as unknown as IndexStub,

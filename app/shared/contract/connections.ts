@@ -62,12 +62,16 @@ export type ConnectionDestinations = z.infer<typeof ConnectionDestinationsSchema
 // ---- Route 160: `POST /api/tools/connections/detect` (M4-D) ----
 export const DetectInputSchema = z.object({ url: AddressSchema }).strict()
 export type DetectInput = z.infer<typeof DetectInputSchema>
-/** `reason`: one of M4-D's fixed codes (N38; `app/shared/connect-reasons.ts` says each in words) when it refuses. */
+/**
+ * `reason`: one of M4-D's fixed codes (N38; `app/shared/connect-reasons.ts` says each in words) when it refuses.
+ * `connector`: only on `not_mcp`, the id of the built connector the hub carries for that host (A13): the id route 161 takes, never made from a name.
+ */
 export const DetectAnswerSchema = z.object({
   outcome: DetectOutcomeSchema,
   reason: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).nullable(),
   era: ConnectionEraSchema.nullable(),
   destinations: ConnectionDestinationsSchema,
+  connector: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/).nullable(),
 })
 export type DetectAnswer = z.infer<typeof DetectAnswerSchema>
 

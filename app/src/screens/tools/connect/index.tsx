@@ -10,7 +10,7 @@ import { useUi } from '../../../state/store'
 import { Button, EmptyState, Icon, Page, PageHeader } from '../../../ui'
 import { AddressStep } from './AddressStep'
 import { ConnectedStep } from './ConnectedStep'
-import { AppBody, ConnectorBody, ConnectorQueued, Details, KeyBody, OpenBody, SignInBody, WaitingForAdmin } from './FoundStep'
+import { AppBody, ConnectorBody, Details, KeyBody, OpenBody, SignInBody, WaitingForAdmin } from './FoundStep'
 import { Ladder, Step } from './Ladder'
 import type { StepState } from './Ladder'
 import { NoticeCard } from './NoticeCard'
@@ -144,7 +144,7 @@ export function ConnectTool() {
     try {
       const d = await agent.connections.detect(a.url)
       if (!alive.current) return
-      const kind = foundOf(d.outcome)
+      const kind = foundOf(d)
       if (kind === 'refused') { setNotice({ at: 'address', n: noticeOfReason(d.reason, 'detect') }); return }
       const found = { url: a.url, detect: d }
       const nm = nameOfHost(hostOf(a.url)) || 'Tool'
@@ -159,8 +159,11 @@ export function ConnectTool() {
   async function prepare(found: { url: string; detect: DetectAnswer }, nm: string, ab: string, admin: boolean, kind: Found): Promise<ConnectionDetail | null> {
     const settings = settingsFor(found.detect.destinations.mcp)
     const slug = slugOfName(nm)
-    const binding: PrepareConnectionInput['binding'] = kind === 'connector'
-      ? { transport: 'connector', connector: slug, settings }
+    // A built connector is the one detect named, never one made from the tool's name (the id has hyphens a slug can't).
+    const named = found.detect.connector
+    if (kind === 'connector' && named === null) throw new Error('a built connector was started with none named')
+    const binding: PrepareConnectionInput['binding'] = kind === 'connector' && named !== null
+      ? { transport: 'connector', connector: named, settings }
       : { transport: 'https', path: kind === 'open' ? 'none' : kind === 'key' ? 'key' : 'signin', destinations: found.detect.destinations, ...(kind === 'key' ? { key: { header: place.header.trim(), prefix: place.prefix } } : {}), settings }
     setBusy('prepare')
     try {
@@ -198,7 +201,7 @@ export function ConnectTool() {
   async function signIn(admin: boolean): Promise<void> {
     if (conn !== null) { if (!(await beginSignIn(conn))) setBusy(null); return }
     if (checked === null) return
-    const c = await prepare(checked, name, about, admin, foundOf(checked.detect.outcome))
+    const c = await prepare(checked, name, about, admin, foundOf(checked.detect))
     if (c === null) return
     if (admin) { enter(c); return }
     connRef.current = c
@@ -244,11 +247,11 @@ export function ConnectTool() {
 
   async function askAdmin(): Promise<void> {
     if (checked === null) return
-    const c = await prepare(checked, name, about, true, foundOf(checked.detect.outcome))
+    const c = await prepare(checked, name, about, true, foundOf(checked.detect))
     if (c !== null) enter(c)
   }
 
-  /** A tool with no MCP server: the built connector choice. Its real run is M4-J's; a refusal ("not ready yet") is told in the step. */
+  /** A tool with no MCP server that detect found a built connector for: prepares it by that connector's id; a refusal is told in the step. */
   async function startConnector(): Promise<void> {
     if (checked === null) return
     const c = await prepare(checked, name, about, false, 'connector')
@@ -313,14 +316,17 @@ export function ConnectTool() {
 
   // ---- what the ladder shows ----
   const kind: Found | null = conn !== null
-    ? (conn.transport === 'connector' ? 'connector' : conn.path === 'key' ? 'key' : conn.path === 'none' ? 'open' : needsApp ? 'app' : 'signin')
-    : checked !== null ? foundOf(checked.detect.outcome) : null
+    // A built connector takes a key and has its tools reviewed, as a key server does; its choice card is only before it is prepared.
+    ? (conn.transport === 'connector' || conn.path === 'key' ? 'key' : conn.path === 'none' ? 'open' : needsApp ? 'app' : 'signin')
+    : checked !== null ? foundOf(checked.detect) : null
   const step: StepId = conn !== null ? (rereview ? 'review' : stepOfState(conn.state)) : checked !== null ? 'signin' : 'address'
   const at = STEP_IDS.indexOf(step)
   const stateOf = (id: StepId): StepState => (STEP_IDS.indexOf(id) < at ? 'done' : id === step ? 'now' : 'todo')
   const shownName = conn?.name ?? (checked !== null ? name : null)
   const mcp = conn?.destinations?.mcp ?? checked?.detect.destinations.mcp ?? null
   const mcpHost = mcp !== null ? hostOf(mcp) : null
+  // A built connector's key goes to the hosts its own reviewed config lists, which the screen doesn't name: never the address that was pasted.
+  const builtKey = conn?.transport === 'connector'
   const destinations = conn?.destinations ?? checked?.detect.destinations ?? null
   const loginHost = destinations !== null ? signInHost(destinations) : null
   const asked = parseAddress(address)
@@ -330,7 +336,7 @@ export function ConnectTool() {
   const adminState = conn === null ? 'offer' as const : 'none' as const
   const waiting = conn !== null && stepOfState(conn.state) === 'signin'
   const stepTwo = kind === 'key' ? 'Add the key' : kind === 'connector' ? 'Built connector' : 'Sign in'
-  const stepTwoDone = kind === 'key' ? `Key saved. It's sent only to ${mcpHost ?? 'the tool'}.` : kind === 'open' ? 'No sign-in needed.' : loginHost !== null ? `Signed in at ${loginHost}.` : 'Signed in.'
+  const stepTwoDone = kind === 'key' ? `Key saved. It's sent only to ${builtKey ? 'the tool' : mcpHost ?? 'the tool'}.` : kind === 'open' ? 'No sign-in needed.' : loginHost !== null ? `Signed in at ${loginHost}.` : 'Signed in.'
 
   return (
     <Page className="pt-4.5">
@@ -351,12 +357,11 @@ export function ConnectTool() {
           )}
           {kind === 'signin' && <SignInBody name={shownName ?? name} host={loginHost} busy={held} admin={adminState} onSignIn={a => { void signIn(a) }} />}
           {kind === 'app' && <AppBody name={shownName ?? name} host={loginHost} busy={held} onSave={(id, secret) => { void saveApp(id, secret) }} />}
-          {kind === 'key' && mcpHost !== null && (
-            <KeyBody name={shownName ?? name} host={mcpHost} busy={held} admin={adminState}
+          {kind === 'key' && (mcpHost !== null || builtKey) && (
+            <KeyBody name={shownName ?? name} host={builtKey ? null : mcpHost} busy={held} admin={adminState}
               place={conn === null ? place : undefined} onPlace={conn === null ? setPlace : undefined} onSave={k => { void saveKey(k) }} onAdmin={() => { void askAdmin() }} />
           )}
           {kind === 'connector' && conn === null && <ConnectorBody name={name} busy={held} onStart={() => { void startConnector() }} onNotNow={() => { setChecked(null); setNotice(null) }} />}
-          {kind === 'connector' && conn !== null && <ConnectorQueued name={conn.name} />}
           {conn !== null && waiting && conn.adminMaySignIn && <WaitingForAdmin what={kind === 'key' ? 'add the key' : 'sign in'} />}
           {checked !== null && conn === null && !(kind === 'open' && working) && (
             <Details name={name} about={about} onChange={(n, a) => { setName(n); setAbout(a) }} />

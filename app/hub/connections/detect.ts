@@ -30,7 +30,7 @@ import { HTTPS_ADDRESS } from '../index/schemas'
 import { SDK_CLIENT_INFO } from '../connectors/mcp/sdk'
 import { loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
-import { staticRefusal } from './destinations'
+import { hostOf, staticRefusal } from './destinations'
 import type { MethodHookContext } from './hooks'
 import type { ConnectReason } from './reasons'
 import { reasonOfHop, refuse } from './refusal'
@@ -275,7 +275,7 @@ function destinationsOf(mcp: string, over: Partial<ConnectionDestinations> = {})
   return { mcp, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null, ...over }
 }
 
-const answer = (outcome: DetectOutcome, reason: ConnectReason | null, era: ConnectionEra | null, destinations: ConnectionDestinations): HubResult<DetectResult> => ok({ outcome, reason, era, destinations })
+const answer = (outcome: DetectOutcome, reason: ConnectReason | null, era: ConnectionEra | null, destinations: ConnectionDestinations, connector: string | null = null): HubResult<DetectResult> => ok({ outcome, reason, era, destinations, connector })
 
 /** A Bearer challenge's `resource_metadata` address, when the header has one (RFC 9728 section 5.1). */
 export function bearerChallenge(header: string | null): { bearer: boolean; resourceMetadata: string | null } {
@@ -390,7 +390,7 @@ export type DetectOptions = { manifests?: readonly McpManifest[]; limits?: Detec
 export async function detectConnection(ctx: MethodHookContext, req: { url: string }, opts: DetectOptions = {}): Promise<HubResult<DetectResult>> {
   const run = new Run(ctx.deps.send, opts.limits ?? DETECT_LIMITS)
   try {
-    return await detect(run, req.url, opts.manifests ?? (await loadManifests()))
+    return await detect(run, req.url, opts.manifests ?? (await loadManifests()), ctx.deps.connectors)
   } catch (e) {
     if (e instanceof Stop) return refuse(e.code)
     // Nothing of the error is logged or answered: one fixed code.
@@ -399,7 +399,7 @@ export async function detectConnection(ctx: MethodHookContext, req: { url: strin
   }
 }
 
-async function detect(run: Run, url: string, manifests: readonly McpManifest[]): Promise<HubResult<DetectResult>> {
+async function detect(run: Run, url: string, manifests: readonly McpManifest[], built: { forHost(host: string): { id: string } | null } | undefined): Promise<HubResult<DetectResult>> {
   let target: URL
   try {
     target = new URL(url)
@@ -433,7 +433,9 @@ async function detect(run: Run, url: string, manifests: readonly McpManifest[]):
     if (started === null) {
       // Neither handshake got an MCP answer. A server that named a version we don't speak is that; any other is not MCP.
       if (rpcErrorCode(discover) === -32022) return refuse('version_unsupported')
-      return answer('not_mcp', 'not_mcp', null, destinationsOf(mcp))
+      // A REST API with no MCP server: when a built connector this deployment carries lists the host (no port: its requests take none), name it.
+      const connector = target.port === '' ? (built?.forHost(hostOf(target))?.id ?? null) : null
+      return answer('not_mcp', 'not_mcp', null, destinationsOf(mcp), connector)
     }
     era = 'legacy'
     const session = init.v === 'rpc' ? init.session : null

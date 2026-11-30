@@ -6,7 +6,7 @@ import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeRestApi, REST_BASE, REST_HOST, REST_KEY } from '../../test/upstreams/rest/server'
 import type { HubErrorCode } from '../index/contract'
-import { builtConnector, connectorCall, type ConnectorHost, type ConnectorRequest } from './connector'
+import { BUILT_CONNECTORS, builtConnector, builtConnectorForHost, connectorCall, type ConnectorHost, type ConnectorRequest } from './connector'
 
 const E = env as unknown as { LOADER: WorkerLoader }
 const api = new FakeRestApi()
@@ -127,6 +127,15 @@ describe("done-when: a stub connector answers a list through the hub's loader", 
     expect(builtConnector('fixture-rest')).toBeNull()
     expect(builtConnector('fixture-rest', [connectorWith('return 1')])).not.toBeNull()
     expect(builtConnector('fixture-rest', [{ ...connectorWith('return 1'), hosts: ['10.0.0.1'] }])).toBeNull()
+  })
+
+  // A13: detect names a connector by its host. The deployable catalog is empty, so it names nothing there.
+  it('a host names the connector that lists it, from the catalog it is given alone, and never one that is malformed', () => {
+    expect(BUILT_CONNECTORS).toEqual([])
+    expect(builtConnectorForHost(REST_HOST)).toBeNull()
+    expect(builtConnectorForHost(REST_HOST, [connectorWith('return 1')])?.id).toBe('fixture-rest')
+    expect(builtConnectorForHost(`x.${REST_HOST}`, [connectorWith('return 1')])).toBeNull()
+    expect(builtConnectorForHost(REST_HOST, [{ ...connectorWith('return 1'), hosts: [REST_HOST, '10.0.0.1'] }])).toBeNull()
   })
 })
 
