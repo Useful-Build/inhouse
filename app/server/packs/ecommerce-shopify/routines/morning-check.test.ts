@@ -3,9 +3,9 @@
 // back; the routine preamble (no person, no questions) goes missing.
 import { describe, expect, it } from 'vitest'
 import { MORNING_CHECK_PROMPT_V1, MORNING_CHECK_PROMPT_VERSION } from './morning-check.ts'
-import { ROUTINE_PREAMBLE } from './common.ts'
-import { GAP_AREAS } from '../../../shared/contract/today.ts'
-import { SYSTEM_ROUTINE_PROMPTS } from '../../routines/prompts.ts'
+import { ROUTINE_PREAMBLE } from '../../../prompt/routines/common.ts'
+import { GAP_AREAS } from '../../../../shared/contract/today.ts'
+import { SYSTEM_ROUTINE_PROMPTS } from '../../../routines/prompts.ts'
 
 const AMBER = 'Amber'
 const RED = 'Red'

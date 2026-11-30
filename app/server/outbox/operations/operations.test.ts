@@ -8,9 +8,9 @@ import { resolve } from '../../permissions/resolve.ts'
 import type { ResolveFacts } from '../../permissions/types.ts'
 import { WRITE_OPERATIONS, operationData } from '../../../shared/packs/installed.ts'
 import { OPERATIONS, grantDefaults, operationForTool } from './index.ts'
-import { TagAddArgsSchema, type TagAddArgs } from './shopify-order-tag-add.ts'
+import { TagAddArgsSchema, type TagAddArgs } from '../../packs/ecommerce-shopify/operations/shopify-order-tag-add.ts'
 import type { OperationEntry } from './types.ts'
-import { DraftOrderArgsSchema } from './shopify-draft-order-create.ts'
+import { DraftOrderArgsSchema } from '../../packs/ecommerce-shopify/operations/shopify-draft-order-create.ts'
 import { PostArgsSchema } from './slack-channel-post.ts'
 
 const facts: ResolveFacts = {
@@ -66,7 +66,7 @@ describe('shopify.order.tag_add', () => {
 // item, so its line must name every order); tag_remove's words say add; a draft's line or card drops a product, a
 // quantity, the note or a tag; a draft takes a field that could reach a customer or hold stock.
 describe.each(['shopify.order.tag_add', 'shopify.order.tag_remove'] as const)('%s items and lines (M3-S1)', key => {
-  // Both entries take the same arguments (shopify-order-tags.ts).
+  // Both entries take the same arguments (packs/ecommerce-shopify/operations/shopify-order-tags.ts).
   const e = OPERATIONS[key] as OperationEntry<TagAddArgs>
   const verb = key === 'shopify.order.tag_add' ? 'add' : 'remove'
   it('splits a call into one item per order, each its own valid arguments, the units adding up', () => {

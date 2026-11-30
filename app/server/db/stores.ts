@@ -57,8 +57,8 @@ import { dataExportStore } from '../data-access/store.ts'
 import type { DataExportStore } from '../data-access/store.ts'
 
 // P8a F2's slot.
-import { privacyRequestStore } from '../webhooks/shopify-privacy/store.ts'
-import type { PrivacyRequestStore } from '../webhooks/shopify-privacy/store.ts'
+import { privacyRequestStore } from '../packs/stores.ts'
+import type { PrivacyRequestStore } from '../packs/stores.ts'
 
 // Stage 1 M2-A's slot.
 import { permissionStore } from '../permissions/grants.ts'

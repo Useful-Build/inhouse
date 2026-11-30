@@ -1,7 +1,7 @@
 // The morning check's turn text, v1 (p4-w3.md section 7; the eight problem kinds are the p4-w3.md addendum "the
 // problem-kind list"). Orchestrator only: a change is a new version with a graded-set run (app/evals/morning-check).
 // The JSON shape is not here: the runner passes the reduced wire schema as `outputFormat`.
-import { ROUTINE_PREAMBLE } from './common.ts'
+import { ROUTINE_PREAMBLE } from '../../../prompt/routines/common.ts'
 
 export const MORNING_CHECK_PROMPT_VERSION = 1
 

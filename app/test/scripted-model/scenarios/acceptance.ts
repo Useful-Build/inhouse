@@ -16,7 +16,7 @@ export const LATE_TOOL = 'mcp__actions__shopify_order_tag_add'
 export const LATE_ORDER_ID = 'gid://shopify/Order/9001'
 /** The tag the late answer's write carries; the spec counts the fake store's writes with it before and after. */
 export const LATE_TAG = 'm2j-late-answer'
-/** The card's title for that write, as the operation table words it (server/outbox/operations/shopify-order-tag-add.ts). */
+/** The card's title for that write, as the operation table words it (server/packs/ecommerce-shopify/operations/shopify-order-tag-add.ts). */
 export const LATE_TITLE = 'Add a tag to order 9001'
 export const LATE_STARTED = 'Asking to add the tag.'
 export const LATE_WAITING = 'The tag is waiting for your OK in Approvals.'

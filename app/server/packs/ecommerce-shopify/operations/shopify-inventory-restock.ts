@@ -4,8 +4,8 @@
 // call). Calls collect into one batch card past a grant's count. Shared shape: ./shopify-inventory.ts.
 import { RestockArgsSchema, stockCard, stockItemLine, stockItemRow, STOCK_ROW_HEADS, type RestockArgs } from './shopify-inventory.ts'
 import { shopScope } from './shopify-order-tags.ts'
-import type { OperationEntry } from './types.ts'
-import { countOf } from './count-words.ts'
+import type { OperationEntry } from '../../../outbox/operations/types.ts'
+import { countOf } from '../../../outbox/operations/count-words.ts'
 
 export const shopifyInventoryRestock: OperationEntry<RestockArgs> & { key: 'shopify.inventory.restock' } = {
   key: 'shopify.inventory.restock',

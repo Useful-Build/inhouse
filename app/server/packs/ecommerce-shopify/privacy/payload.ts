@@ -4,7 +4,7 @@
 // (`OTHER_TOPIC_KEYS`), and the handler records such a body unparsed, never drops it. Shopify may know a customer by
 // email only, so `customer.id` may be null.
 import { z } from 'zod'
-import { PrivacyTopicSchema } from '../../../shared/contract/audit.ts'
+import { PrivacyTopicSchema } from '../../../../shared/contract/audit.ts'
 
 export type PrivacyTopic = z.infer<typeof PrivacyTopicSchema>
 

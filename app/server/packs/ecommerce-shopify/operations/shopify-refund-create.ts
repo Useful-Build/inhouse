@@ -9,9 +9,9 @@
 // (hub/connectors/shopify/write/ops/refund-create.ts). `notifyCustomer` sends only Shopify's own refund email; the card
 // says whether it will.
 import { z } from 'zod'
-import { detailOf, orderRow } from '../detail.ts'
+import { detailOf, orderRow } from '../../../outbox/detail.ts'
 import { shopScope } from './shopify-order-tags.ts'
-import type { MoneyAmount, OperationEntry } from './types.ts'
+import type { MoneyAmount, OperationEntry } from '../../../outbox/operations/types.ts'
 
 const ORDER_ID = /^gid:\/\/shopify\/Order\/[1-9][0-9]{0,19}$/
 const LINE_ITEM_ID = /^gid:\/\/shopify\/LineItem\/[1-9][0-9]{0,19}$/

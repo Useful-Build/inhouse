@@ -1,0 +1,19 @@
+// Stage 1 M7-S (N75): the installed packs' write operations, listed once. Read only by outbox/operations/index.ts, which
+// builds the operation table from these and its own core entries (operationTableOf) and throws when a key has no entry.
+// A new pack adds its operation files here and its keys to its data in shared/packs.
+import type { OperationEntry } from '../outbox/operations/types.ts'
+import { shopifyDraftOrderCreate } from './ecommerce-shopify/operations/shopify-draft-order-create.ts'
+import { shopifyInventoryReduce } from './ecommerce-shopify/operations/shopify-inventory-reduce.ts'
+import { shopifyInventoryRestock } from './ecommerce-shopify/operations/shopify-inventory-restock.ts'
+import { shopifyOrderTagAdd } from './ecommerce-shopify/operations/shopify-order-tag-add.ts'
+import { shopifyOrderTagRemove } from './ecommerce-shopify/operations/shopify-order-tag-remove.ts'
+import { shopifyRefundCreate } from './ecommerce-shopify/operations/shopify-refund-create.ts'
+
+export const PACK_OPERATIONS: readonly OperationEntry[] = [
+  shopifyOrderTagAdd,
+  shopifyOrderTagRemove, // M3-S1
+  shopifyDraftOrderCreate, // M3-S1
+  shopifyInventoryRestock, // M3-S2
+  shopifyInventoryReduce, // M3-S2
+  shopifyRefundCreate, // M3-S2
+]

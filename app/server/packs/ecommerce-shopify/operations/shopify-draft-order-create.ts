@@ -3,10 +3,10 @@
 // discount, invoice or held stock, so it reaches no customer and moves no money: no effect flag, one record, one unit.
 // The hub checks the arguments again, strictly, and sends nothing else (hub/connectors/shopify/write/ops/draft-order-create.ts).
 import { z } from 'zod'
-import { detailOf, PRODUCTS_UNREAD_TEXT, variantRow } from '../detail.ts'
+import { detailOf, PRODUCTS_UNREAD_TEXT, variantRow } from '../../../outbox/detail.ts'
 import { shopScope, TagsSchema } from './shopify-order-tags.ts'
-import type { OperationEntry } from './types.ts'
-import { countOf } from './count-words.ts'
+import type { OperationEntry } from '../../../outbox/operations/types.ts'
+import { countOf } from '../../../outbox/operations/count-words.ts'
 
 const VARIANT_ID = /^gid:\/\/shopify\/ProductVariant\/[1-9][0-9]{0,19}$/
 /** A staff note: up to 500 characters, line breaks allowed, no other control or format character (bidi, zero-width). */

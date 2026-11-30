@@ -2,7 +2,7 @@
 // `morning_check` by an orchestrator line. A handler reads what it needs before the end's batch and returns idempotent
 // statements keyed by the slot, so a re-delivered end writes nothing twice.
 import type { OutputFormat } from '../../shared/protocol/index.ts'
-import { morningCheckHandler } from '../today/result.ts'
+import { PACK_ROUTINES } from '../packs/routines.ts'
 import type { ActivityTemplateId } from '../activity/templates.ts'
 import type { FieldValues } from '../activity/fields.ts'
 import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
@@ -51,4 +51,33 @@ export interface ResultContext {
   runId: string
 }
 
-export const RESULT_HANDLERS: Readonly<Record<string, ResultHandler>> = { morning_check: morningCheckHandler }
+/** Stage 1 M7-S (N75): a pack's system routine, by its saved names (`prompt_ref` and result kind; N76). */
+export interface PackRoutine {
+  promptRef: string
+  kind: string
+  prompt: string
+  /** The Routines page's `what` for it: one line. */
+  description: string
+  handler: ResultHandler
+}
+
+/** The prompt, description and handler tables of `routines`. Throws on a repeated `prompt_ref` or kind. Pure: the seam tests call it. */
+export function routineTablesOf(routines: readonly PackRoutine[]) {
+  const prompts: Record<string, string> = {}
+  const descriptions: Record<string, string> = {}
+  const handlers: Record<string, ResultHandler> = {}
+  for (const r of routines) {
+    if (Object.hasOwn(prompts, r.promptRef)) throw new Error(`pack routines: ${r.promptRef} is listed twice`)
+    if (Object.hasOwn(handlers, r.kind)) throw new Error(`pack routines: kind ${r.kind} is listed twice`)
+    prompts[r.promptRef] = r.prompt
+    descriptions[r.promptRef] = r.description
+    handlers[r.kind] = r.handler
+  }
+  return { prompts, descriptions, handlers }
+}
+
+const PACK_TABLES = routineTablesOf(PACK_ROUTINES)
+
+export const SYSTEM_PROMPTS_OF_PACKS: Readonly<Record<string, string>> = PACK_TABLES.prompts
+export const SYSTEM_DESCRIPTIONS_OF_PACKS: Readonly<Record<string, string>> = PACK_TABLES.descriptions
+export const RESULT_HANDLERS: Readonly<Record<string, ResultHandler>> = PACK_TABLES.handlers
