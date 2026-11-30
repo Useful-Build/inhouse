@@ -1,6 +1,8 @@
 // The hub's service binding contract (P4 H0). Plain TypeScript types only, no zod-inferred types and no imports, so
 // the product Worker can `import type` this file without the hub's dependencies. schemas.ts mirrors every type here
-// with zod, and schemas.test.ts asserts the two agree.
+// with zod, and schemas.test.ts asserts the two agree. Stage 1 M7-K (N77): its one import is the write operations' list,
+// pure data in shared/packs/installed.ts with no package dependency (a type import here, and the re-export below).
+import type { WriteOperationKey } from '../../shared/packs/installed.ts'
 
 /** C1's time format. */
 export type Instant = { iso: string; ms: number }
@@ -485,20 +487,13 @@ export interface DeliveryGateway {
 // ---- Stage 1 M2 (W0-A): the write entrypoint's contract (N13). M2-C builds it. ----
 
 /**
- * The writes the hub runs (M2's two; Stage 1 M3 adds one line per operation, a shared entry file). The server's operation
- * table is typed `Record<WriteOperationKey, OperationEntry>`.
+ * The writes the hub runs. Stage 1 M7-K (N77): defined once, in `shared/packs/installed.ts` (the core's two and every
+ * installed pack's, in their `order`), and re-exported here so no import site changes. The product may only
+ * `import type` from this file, so the list can't live here. The server's operation table is typed
+ * `Record<WriteOperationKey, OperationEntry>`.
  */
-export const WRITE_OPERATIONS = [
-  'shopify.order.tag_add',
-  'slack.channel.post',
-  'shopify.order.tag_remove', // M3-S1
-  'shopify.draft_order.create', // M3-S1
-  'shopify.inventory.restock', // M3-S2
-  'shopify.inventory.reduce', // M3-S2
-  'shopify.refund.create', // M3-S2
-  'mcp.tool.call', // M4-W2 (N46): a confirmed write tool of a connection, exact only, admins only
-] as const
-export type WriteOperationKey = (typeof WRITE_OPERATIONS)[number]
+export { WRITE_OPERATIONS } from '../../shared/packs/installed.ts'
+export type { WriteOperationKey } from '../../shared/packs/installed.ts'
 
 /**
  * One send from the outbox dispatcher (`app/server/outbox/dispatch.ts`, the only holder of `HUB_WRITE`). `actionId` and

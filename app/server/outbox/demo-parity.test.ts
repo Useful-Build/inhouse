@@ -10,7 +10,7 @@
 // for the admins, not reversible, never a grant).
 import { env } from 'cloudflare:workers'
 import { describe, expect, test } from 'vitest'
-import { OPERATION_TITLE } from '../../shared/audit-text.ts'
+import { operationData } from '../../shared/packs/installed.ts'
 import { ceilingStore, MCP_OPERATIONS } from '../api/ceiling-store.ts'
 import { OPERATIONS, OPERATION_KEYS } from './operations/index.ts'
 import { tagsBatchTitle, tagsCard } from './operations/shopify-order-tags.ts'
@@ -37,7 +37,7 @@ describe("the demo's actions say what the server says", () => {
     for (const [key, op] of Object.entries(demo.operations)) {
       const server = OPERATIONS[key as keyof typeof OPERATIONS]
       expect(server, key).toBeDefined()
-      expect(op.title, key).toBe(OPERATION_TITLE[key as keyof typeof OPERATION_TITLE])
+      expect(op.title, key).toBe(operationData(key as keyof typeof OPERATIONS).title)
       expect(op.unitsLabel, key).toBe(server.unitsLabel)
       // An operation no grant covers (a stock reduction) has none, and the demo says so.
       expect([op.perDay, op.unitsMax], key).toEqual([server.defaults.grant?.perDay ?? null, server.defaults.grant?.unitsMax ?? null])

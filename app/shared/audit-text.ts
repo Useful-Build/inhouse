@@ -4,6 +4,7 @@
 // key audit-safe (a line written under an older registry may hold a value a later one redacts); otherwise none.
 import type { AuditArgs, RevokeReason } from './contract/audit.ts'
 import { settingLabel, settingSpec } from './contract/settings.ts'
+import { operationData, type WriteOperationKey } from './packs/installed.ts'
 
 export interface AuditText {
   what: string
@@ -141,24 +142,16 @@ const REQUEST_STATUS = { done: 'marked a request done', declined: 'declined a re
 
 const hours = (h: number) => (h === 1 ? '1 hour' : `${h} hours`)
 
-/** Stage 1 M2: what each write operation does, as a person reads it (the audit log and the permissions list). */
-export const OPERATION_TITLE: Readonly<Record<'shopify.order.tag_add' | 'slack.channel.post' | 'shopify.order.tag_remove' | 'shopify.draft_order.create'
-  | 'shopify.inventory.restock' | 'shopify.inventory.reduce' | 'shopify.refund.create' | 'mcp.tool.call', string>> = {
-  'shopify.order.tag_add': 'Add tags to orders',
-  'slack.channel.post': 'Post messages to a channel',
-  'shopify.order.tag_remove': 'Remove tags from orders',
-  'shopify.draft_order.create': 'Create draft orders',
-  'shopify.inventory.restock': 'Add stock', // M3-S2
-  'shopify.inventory.reduce': 'Remove stock', // M3-S2
-  'shopify.refund.create': 'Refund orders', // M3-S2
-  'mcp.tool.call': 'Use a write tool', // M4-W2
+/**
+ * Stage 1 M7-K (N77): an operation's tool in the audit line's words: its data's label, but `mcp.tool.call`'s, which the
+ * audit line says in lower case ("a connected tool"; the permissions list's is "A connected tool").
+ */
+const AUDIT_TOOL_LABEL: Readonly<Partial<Record<WriteOperationKey, string>>> = { 'mcp.tool.call': 'a connected tool' }
+/** Stage 1 M2: what an operation does and in which tool, as the audit line says it (its title from the operation's data). */
+const operation = (op: WriteOperationKey) => {
+  const d = operationData(op)
+  return `${d.title} in ${AUDIT_TOOL_LABEL[op] ?? d.toolLabel}`
 }
-const OPERATION_TOOL = {
-  'shopify.order.tag_add': 'Shopify', 'slack.channel.post': 'Slack', 'shopify.order.tag_remove': 'Shopify', 'shopify.draft_order.create': 'Shopify',
-  'shopify.inventory.restock': 'Shopify', 'shopify.inventory.reduce': 'Shopify', 'shopify.refund.create': 'Shopify',
-  'mcp.tool.call': 'a connected tool',
-} as const
-const operation = (op: keyof typeof OPERATION_TITLE) => `${OPERATION_TITLE[op]} in ${OPERATION_TOOL[op]}`
 /** Every reason but `removed` (a person removed it, said as its own `what`). Typed so a new reason fails the typecheck. */
 const REVOKED: Readonly<Record<Exclude<RevokeReason, 'removed'>, string>> = {
   member_removed: 'its holder left the team',
@@ -202,31 +195,15 @@ const FAILED: Record<string, string> = {
 }
 const thousands = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 
-/**
- * Stage 1 M3 (N24, N26): which ceiling values mean something for each operation, as the ceiling screen's `applies` and
- * `measure` say them. `perDay`: a grant can cover it (no effect flag). `batch`: its calls can become a batch. `money`:
- * its units are the shop's minor currency units. The operation that adds an entry adds its line here (as it does to
- * `OPERATION_TITLE`); server/outbox/operations/operations.test.ts checks every line against the operation table.
- */
-export const OPERATION_LIMITS: Readonly<Record<keyof typeof OPERATION_TITLE, { perDay: boolean; batch: boolean; money: boolean }>> = {
-  'shopify.order.tag_add': { perDay: true, batch: true, money: false },
-  'slack.channel.post': { perDay: true, batch: false, money: false },
-  'shopify.order.tag_remove': { perDay: true, batch: true, money: false },
-  'shopify.draft_order.create': { perDay: true, batch: true, money: false },
-  'shopify.inventory.restock': { perDay: true, batch: true, money: false }, // M3-S2
-  'shopify.inventory.reduce': { perDay: false, batch: false, money: false }, // M3-S2
-  'shopify.refund.create': { perDay: false, batch: false, money: true }, // M3-S2
-  'mcp.tool.call': { perDay: false, batch: false, money: false }, // M4-W2
-}
-
 type CeilingValues = { enabled: boolean; perDayMax: number; unitsMax: number; bulkThreshold: number; batchMax: number }
 /**
  * Stage 1 M3 (N26): an operation's ceiling in plain words, only the values that apply to it. Counts only, so the line
  * holds nothing a person typed; a money limit says it's in the shop's minor currency units (the line has no currency).
  */
-function ceilingWords(op: keyof typeof OPERATION_TITLE, v: CeilingValues): string {
+function ceilingWords(op: WriteOperationKey, v: CeilingValues): string {
   if (!v.enabled) return 'off'
-  const applies = OPERATION_LIMITS[op]
+  // Stage 1 M7-K (N77): which values apply comes from the operation's data (shared/packs).
+  const applies = operationData(op).limits
   return [
     'on',
     ...(applies.perDay ? [`up to ${thousands(v.perDayMax)} a day`] : []),

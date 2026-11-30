@@ -3,11 +3,12 @@
 // old policy or ceiling revision, a higher granted role, revoked), so both sides of every rule are drawn often; a
 // generator of independent random fields almost never draws a covering grant.
 import { fc } from '@fast-check/vitest'
+import { WRITE_OPERATIONS } from '../../shared/packs/installed.ts'
 import { POLICY_REV } from './policy.ts'
 import type { Asker, CeilingFacts, DecideCtx, GrantFacts, Resolved, WriteOperationKey } from './types.ts'
 
-export const OPS: readonly WriteOperationKey[] = ['shopify.order.tag_add', 'slack.channel.post', 'shopify.order.tag_remove', 'shopify.draft_order.create',
-  'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create', 'mcp.tool.call']
+/** Every write operation, in `WRITE_OPERATIONS` order (Stage 1 M7-K: its one source, shared/packs/installed.ts). */
+export const OPS: readonly WriteOperationKey[] = WRITE_OPERATIONS
 
 export type Ceilings = Partial<Record<WriteOperationKey, CeilingFacts>>
 

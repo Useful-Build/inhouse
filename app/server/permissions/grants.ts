@@ -4,7 +4,7 @@
 // stamp is, so a line is written exactly when its change applied. Lines hold ids, the operation, the scope key, counts
 // and closed codes; never an argument.
 import type { AuditArgs } from '../../shared/contract/audit.ts'
-import { OPERATION_TITLE } from '../../shared/audit-text.ts'
+import { operationData } from '../../shared/packs/installed.ts'
 import type { Permission } from '../../shared/contract/permissions.ts'
 import type { MemberRole } from '../../shared/contract/members.ts'
 import { auditInsert } from '../db/audit.ts'
@@ -216,24 +216,19 @@ export interface Viewer { memberId: string; role: MemberRole }
 type ListRow = GrantRow & { channel_name: string | null; ceiling_per_day_max: number; ceiling_units_max: number }
 
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
-const TOOL: Readonly<Record<WriteOperationKey, string>> = {
-  'shopify.order.tag_add': 'Shopify', 'slack.channel.post': 'Slack', 'shopify.order.tag_remove': 'Shopify', 'shopify.draft_order.create': 'Shopify',
-  'shopify.inventory.restock': 'Shopify', 'shopify.inventory.reduce': 'Shopify', 'shopify.refund.create': 'Shopify',
-  // Stage 1 M4-W2: no grant ever covers an MCP write (`unreviewed`); the line is here because the table is complete.
-  'mcp.tool.call': 'A connected tool',
-}
-
 /** A grant as the list shows it: server words only (the operation's title, the tool, the scope in plain words). */
 export function permissionOf(r: ListRow, viewer: Viewer): Permission {
   const scope = JSON.parse(r.scope_json) as Record<string, string>
-  const tool = TOOL[r.operation]
+  // Stage 1 M7-K (N77): the operation's title and tool label from its data (shared/packs). No grant ever covers an MCP
+  // write (`unreviewed`); its label is there because every operation has one.
+  const { title, toolLabel: tool } = operationData(r.operation)
   const where = r.operation === 'slack.channel.post' ? (r.channel_name === null ? 'a channel no longer listed' : `#${r.channel_name}`) : scope.shop ?? r.account_id
   return {
     id: r.id,
     rev: r.rev,
     holder: r.holder === 'brand' ? { kind: 'brand' } : { kind: 'member', memberId: r.holder_member as string },
     operation: r.operation,
-    title: OPERATION_TITLE[r.operation],
+    title,
     tool: { accountId: r.account_id, label: tool },
     scope: where,
     perDay: r.per_day,

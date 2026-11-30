@@ -17,7 +17,7 @@ import { ActionStateSchema } from '../../shared/contract/actions.ts'
 import { SendTurnInputSchema } from '../../shared/contract/runs.ts'
 import { OPERATIONS, OPERATION_KEYS } from '../outbox/operations/index.ts'
 import { ceiling, resetPermissions } from '../permissions/test-support.ts'
-import { ACTION_TEXTS, NO_ACTIONS_LINE, OPERATION_WORDS, actingLine, adminOnly, exactOnly } from './actions.ts'
+import { ACTION_TEXTS, NO_ACTIONS_LINE, actingLine, adminOnly, exactOnly } from './actions.ts'
 import { enabledOperations, turnPromptDeps, turnSystemPrompt } from './connected.ts'
 import { JOB_NOTE_PREFIX } from './job.ts'
 import { ACTION_WORDS } from '../egress/actions.ts'
@@ -48,7 +48,7 @@ describe('the acting line', () => {
     expect(line).toMatch(CLAIM)
     for (const k of ACTING_KEYS) {
       expect(line.includes(`\`${OPERATIONS[k].tool}\``), k).toBe(ops.includes(k))
-      expect(line.includes(OPERATION_WORDS[k]), k).toBe(ops.includes(k))
+      expect(line.includes(OPERATIONS[k].promptWords), k).toBe(ops.includes(k))
     }
     expect(line).not.toMatch(/, (?:and|or) /)
   })
@@ -68,7 +68,7 @@ describe('the acting line', () => {
       '(`shopify_order_tag_add`); and post a message in a Slack channel the brand listed for notices (`slack_channel_post`).')
   })
   it('has words for every operation in the table, and no em dash anywhere', () => {
-    expect(Object.keys(OPERATION_WORDS).sort()).toEqual([...OPERATION_KEYS].sort())
+    for (const k of OPERATION_KEYS) expect(OPERATIONS[k].promptWords.trim().length, k).toBeGreaterThan(0)
     for (const t of [NO_ACTIONS_LINE, actingLine(ACTING_KEYS)]) expect(t).not.toContain('—')
   })
 })

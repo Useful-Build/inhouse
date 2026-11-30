@@ -7,7 +7,7 @@ import type { OperationEntry, OperationTable } from './types.ts'
 
 const effects = { money: false, customer: false, destructive: false, access: false, unreviewed: false } as const
 const tag: OperationEntry<{ orderId: string; tags: string[] }> & { key: 'shopify.order.tag_add' } = {
-  key: 'shopify.order.tag_add', tool: 'shopify_order_tag_add', description: 'Adds tags to one order.',
+  key: 'shopify.order.tag_add', tool: 'shopify_order_tag_add', description: 'Adds tags to one order.', promptWords: 'add tags', pageLine: 'Adds tags.',
   args: z.strictObject({ orderId: z.string(), tags: z.array(z.string()).min(1).max(5) }), connector: 'shopify',
   scope: () => ({ shop: 'example' }), records: () => 1, units: () => 1, effects, memberMay: true, reversible: true,
   unitsLabel: 'orders', itemLine: a => `Order ${a.orderId}: add ${a.tags.join(', ')}`,
@@ -15,7 +15,7 @@ const tag: OperationEntry<{ orderId: string; tags: string[] }> & { key: 'shopify
   card: a => ({ title: `Tag order ${a.orderId}`, lines: a.tags }),
 }
 const post: OperationEntry<{ channel: string; text: string }> & { key: 'slack.channel.post' } = {
-  key: 'slack.channel.post', tool: 'slack_channel_post', description: 'Posts to a listed channel.',
+  key: 'slack.channel.post', tool: 'slack_channel_post', description: 'Posts to a listed channel.', promptWords: 'post a message', pageLine: 'Posts a message.',
   args: z.strictObject({ channel: z.string(), text: z.string() }), connector: 'slack',
   scope: (a, f): Record<string, string> | { refuse: 'not_listed' } => { const c = f.listedChannels.find(x => x.name === a.channel); return c ? { channelId: c.id } : { refuse: 'not_listed' } },
   records: () => 1, units: () => 1, unitsLabel: 'posts', itemLine: a => `${a.channel}: ${a.text}`, effects, memberMay: true,
@@ -33,7 +33,7 @@ const refund = { ...tag, key: 'shopify.refund.create' as const, tool: 'shopify_r
 const m3s2 = { 'shopify.inventory.restock': restock, 'shopify.inventory.reduce': reduce, 'shopify.refund.create': refund }
 // Stage 1 M4-W2: a connection's write, a made-up entry of its own class (unreviewed, admins only, exact only).
 const mcpCall: OperationEntry<{ text: string }> & { key: 'mcp.tool.call' } = {
-  key: 'mcp.tool.call', tool: 'mcp.tool.call', description: 'Made up.', args: z.strictObject({ text: z.string() }), connector: 'mcp',
+  key: 'mcp.tool.call', tool: 'mcp.tool.call', description: 'Made up.', promptWords: 'made up', pageLine: 'Made up.', args: z.strictObject({ text: z.string() }), connector: 'mcp',
   scope: () => ({ connection: 'mcp:notes' }), records: () => 1, units: () => 1, unitsLabel: 'calls', itemLine: a => a.text,
   effects: { money: false, customer: false, destructive: false, access: false, unreviewed: true }, memberMay: false, reversible: false,
   idempotent: false, coalesces: false, defaults: { grant: null, ceiling: { perDayMax: 1, unitsMax: 1 } }, card: a => ({ title: 'Use', lines: [a.text] }),
@@ -58,7 +58,7 @@ describe('OperationTable', () => {
 // grant defaults on an operation no grant can cover.
 type Refund = { orderId: string; minor: number }
 const base = {
-  key: 'shopify.order.tag_add' as const, tool: 'made_up', description: 'Made up.', args: z.strictObject({ orderId: z.string(), minor: z.int() }),
+  key: 'shopify.order.tag_add' as const, tool: 'made_up', description: 'Made up.', promptWords: 'made up', pageLine: 'Made up.', args: z.strictObject({ orderId: z.string(), minor: z.int() }),
   connector: 'shopify' as const, scope: () => ({ shop: 'example' }), records: () => 1, units: (a: Refund) => a.minor, unitsLabel: 'minor units',
   itemLine: (a: Refund) => `Order ${a.orderId}: refund ${a.minor}`, idempotent: false as const, card: (a: Refund) => ({ title: `Refund ${a.orderId}`, lines: [] }),
 }

@@ -24,22 +24,11 @@ import { NO_ACTIONS_LINE } from './system.ts'
 
 export { NO_ACTIONS_LINE }
 
-/** What each operation does, in the prompt's words. Typed by the operation table: a new operation needs its words here. */
-export const OPERATION_WORDS: Record<WriteOperationKey, string> = {
-  'shopify.order.tag_add': 'add tags to orders in the Shopify store',
-  'slack.channel.post': 'post a message in a Slack channel the brand listed for notices',
-  'shopify.order.tag_remove': 'remove tags from orders in the Shopify store',
-  'shopify.draft_order.create': 'create a draft order in the Shopify store',
-  'shopify.inventory.restock': 'add stock of an item at a location in the Shopify store', // M3-S2
-  'shopify.inventory.reduce': 'remove stock of an item at a location in the Shopify store', // M3-S2
-  'shopify.refund.create': 'refund items or shipping on an order in the Shopify store', // M3-S2
-  // Stage 1 M4-W2: never named by its own tool (the `actions` server lists each connected write tool under its own name);
-  // M4-G: the acting line names it with the connections whose write tools are listed (`connectedChange`).
-  'mcp.tool.call': 'make a change through a write tool of a tool connected by address',
-}
-
-/** One operation as the acting line names it: its words and its tool (`mcp__actions__<tool>`). */
-const named = (k: WriteOperationKey): string => `${OPERATION_WORDS[k]} (\`${OPERATIONS[k].tool}\`)`
+/**
+ * One operation as the acting line names it: its words and its tool (`mcp__actions__<tool>`). Stage 1 M7-K (N77): the
+ * words are its entry's `promptWords`, so a new operation can't be added without them.
+ */
+const named = (k: WriteOperationKey): string => `${OPERATIONS[k].promptWords} (\`${OPERATIONS[k].tool}\`)`
 
 /** "X", "X; and Y" style list (each item's words can hold commas). */
 const listItems = (items: readonly string[]): string =>
@@ -57,7 +46,7 @@ export type NamedConnection = { name: string; slug: string }
 
 /** The connected tools' writes as one change in the list: each connection by our name and its slug (N45). */
 const connectedChange = (conns: readonly NamedConnection[]): string =>
-  `${OPERATION_WORDS['mcp.tool.call']} (${joinNames(conns.map(c => `${c.name} (\`${c.slug}_*\`)`))}; each write tool is on the \`actions\` server under its own name)`
+  `${OPERATIONS['mcp.tool.call'].promptWords} (${joinNames(conns.map(c => `${c.name} (\`${c.slug}_*\`)`))}; each write tool is on the \`actions\` server under its own name)`
 
 /** The connected tools' writes (N46, N49): unreviewed, so an admin's OK for each exact call; never another tool's data to an untrusted one. */
 const CONNECTED_WRITE_WORDS =

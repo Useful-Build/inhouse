@@ -53,6 +53,8 @@ export const shopifyRefundCreate: OperationEntry<RefundArgs> & { key: 'shopify.r
   key: 'shopify.refund.create',
   tool: 'shopify_refund_create',
   description: 'Refund line items and shipping on one order in the connected Shopify store, for an exact amount in the shop\'s currency (minor units, such as cents). An admin approves every refund exactly. Shopify refuses it if its own suggested refund for those lines differs from the amount.',
+  promptWords: 'refund items or shipping on an order in the Shopify store',
+  pageLine: "Refunds line items, and shipping if asked, on one order in the shop's currency. Shopify may send the customer its own refund notice.",
   args: RefundArgsSchema,
   connector: 'shopify',
   scope: (a, f) => {

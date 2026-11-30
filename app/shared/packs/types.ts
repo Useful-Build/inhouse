@@ -1,0 +1,37 @@
+// Stage 1 M7-K (N75, N77): the shape of a pack's data and of one write operation's browser-safe data. Core owns these
+// types; a pack's `pack.ts` declares its data `as const satisfies PackData`. Types only: this file imports nothing, so
+// the browser, the product Worker and the hub can all bundle the data built on it. Server-only text (the prompt's words,
+// the ceiling page's line) is never here: it is a field on the operation's server entry.
+
+/** Which ceiling values mean something for an operation (shared/audit-text.ts `ceilingWords`, the ceiling page's `applies`). */
+export interface OperationLimits {
+  /** A grant can cover it (no effect flag): it has a daily count. */
+  readonly perDay: boolean
+  /** Its calls can become a batch. */
+  readonly batch: boolean
+  /** Its units are the shop's minor currency units. */
+  readonly money: boolean
+}
+
+/** One write operation's data, the same in every bundle. */
+export interface OperationData {
+  /** The saved operation key (N76), `<connector id>.<...>` for a pack's operation. */
+  readonly key: string
+  /**
+   * Its place in `WRITE_OPERATIONS`, which the settings list and code mode's proposal tools follow. Unique across core
+   * and every installed pack: the builder sorts by it and throws on a duplicate.
+   */
+  readonly order: number
+  /** What it does, as a person reads it (the audit log, the permissions list, the ceiling page). */
+  readonly title: string
+  /** The tool it writes to, as the permissions list and the audit log name it ("Shopify"). */
+  readonly toolLabel: string
+  readonly limits: OperationLimits
+}
+
+/** An installed pack's data: its id (its folder's name), the connector ids its keys start with, and its operations. */
+export interface PackData {
+  readonly id: string
+  readonly connectors: readonly string[]
+  readonly operations: readonly OperationData[]
+}

@@ -26,7 +26,7 @@ import { brokenAudit, ctx, lastLineId, linesSince, personPrincipal } from '../db
 import { stmt } from '../db/sql.ts'
 import { OPERATION_KEYS } from '../outbox/operations/index.ts'
 import { account, resetPermissions } from '../permissions/test-support.ts'
-import { OPERATION_LIMITS, OPERATION_TITLE } from '../../shared/audit-text.ts'
+import { operationData } from '../../shared/packs/installed.ts'
 import { ceilingAtRev, setCeilingStmt } from '../permissions/ceiling.ts'
 import { ceilingHandlers } from './ceiling.ts'
 import { CEILING_EDIT_ON, ceilingStore } from './ceiling-store.ts'
@@ -245,10 +245,11 @@ describe('the list (failure 6)', () => {
       expect(list.items.map(i => i.operation)).toEqual(OPERATION_KEYS)
       for (const i of list.items) {
         const key = i.operation as (typeof OPERATION_KEYS)[number]
-        expect(i.title, key).toBe(OPERATION_TITLE[key])
+        const data = operationData(key)
+        expect(i.title, key).toBe(data.title)
         expect(i.description.length, key).toBeGreaterThan(10)
-        expect(i.measure.kind, key).toBe(OPERATION_LIMITS[key].money ? 'money' : 'count')
-        expect(i.applies, key).toEqual({ perDay: OPERATION_LIMITS[key].perDay, batch: OPERATION_LIMITS[key].batch })
+        expect(i.measure.kind, key).toBe(data.limits.money ? 'money' : 'count')
+        expect(i.applies, key).toEqual({ perDay: data.limits.perDay, batch: data.limits.batch })
       }
     }
     // Every operation in the table has a row on the page, so none can be missing its words (the typecheck holds the map).

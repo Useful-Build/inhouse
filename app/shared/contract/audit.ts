@@ -10,6 +10,7 @@ import { CeilingValuesSchema, LIMIT_MAX } from './ceiling.ts'
 import { GuardrailSchema, PermissionIdSchema } from './permissions.ts'
 import { QuestionIdSchema } from './questions.ts'
 import type { WriteOperationKey } from '../../hub/index/contract.ts'
+import { WRITE_OPERATIONS } from '../packs/installed.ts'
 import { SettingKeySchema, SettingScopeSchema, SettingValueSchema, settingSpec } from './settings.ts'
 import { ConnectionIdSchema } from './connections.ts'
 import { ScriptHashSchema, WatchCheckIdSchema, WatchModeSchema } from './watchlist.ts'
@@ -232,9 +233,11 @@ export const BrandSkillIdSchema = z.string().regex(new RegExp(`^bs_${RANDOM}$`))
 
 // ---------- Stage 1 M2's argument shapes (N10, N18): ids, closed codes and counts; never an argument, a card's words,
 // a question or an answer's text ----------
-/** A write operation's key, written out (the client bundle imports nothing from the hub); the hub's `WRITE_OPERATIONS`. */
-export const WriteOperationArgSchema = z.enum(['shopify.order.tag_add', 'slack.channel.post', 'shopify.order.tag_remove', 'shopify.draft_order.create',
-  'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create', 'mcp.tool.call'])
+/**
+ * A write operation's key: the hub's `WRITE_OPERATIONS`, from its one source (Stage 1 M7-K, N77), shared/packs/installed.ts
+ * (pure data; the client bundle imports nothing from the hub).
+ */
+export const WriteOperationArgSchema = z.enum(WRITE_OPERATIONS)
 // Fails the typecheck when the two lists differ, either way.
 const sameOperations: [z.infer<typeof WriteOperationArgSchema>, WriteOperationKey] extends [WriteOperationKey, z.infer<typeof WriteOperationArgSchema>] ? true : never = true
 void sameOperations
