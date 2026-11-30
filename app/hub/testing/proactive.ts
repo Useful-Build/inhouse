@@ -116,6 +116,8 @@ export const proactiveOp: HubExtOp = {
     const kept = KeptSchema.safeParse(raw)
     if (!kept.success) {
       console.error({ event: 'test_fakes_bad_row', key: PROACTIVE_KV_KEY, detail: kept.error.issues[0]?.path.join('.') ?? '' })
+      // Dropped for good: it would log on every restart, and the next `run` writes a good one.
+      kv.delete(PROACTIVE_KV_KEY)
       return
     }
     const { step, slack, launchRoomPrivate, anchorMs } = kept.data

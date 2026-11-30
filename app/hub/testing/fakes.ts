@@ -26,7 +26,7 @@ import { attachFakeStorage, mcpFixtures, notesMcp, shopifyIssuedTokens, shopifyR
 import { FIXTURE_KEYS, type FixtureKeyName } from '../../test/upstreams/mcp/index'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import type { FakeStorage } from './write-store'
-import { HUB_EXT_OPS } from './ext'
+import { hubExtOps } from './ext'
 
 /** Found in the hub's test bundle, never in the deployable one (scripts/check-hub-build.mjs reads it from here). */
 export const HUB_FAKES_CANARY = 'INHOUSE_HUB_FAKES_CANARY_3a6f'
@@ -270,12 +270,12 @@ export function resetFakes(kv?: Pick<SyncKvStorage, 'get' | 'put' | 'delete'>): 
   mcpFixtures.reset()
   kv?.delete(TEST_FAKES_VARS_KEY)
   clearSeeds()
-  for (const e of HUB_EXT_OPS) e.reset?.(kv)
+  for (const e of hubExtOps()) e.reset?.(kv)
 }
 
 /** Stage 1 M5-F: one ext op, its args validated by its own schema first (a bad name or args is `invalid_args`, nothing run). */
 function runExt(op: Extract<HubFakesOp, { op: 'ext' }>, kv: Pick<SyncKvStorage, 'get' | 'put' | 'delete'>): HubResult<unknown> {
-  const ext = HUB_EXT_OPS.find(e => e.name === op.name)
+  const ext = hubExtOps().find(e => e.name === op.name)
   if (!ext) return err('invalid_args', 'ext.name')
   const parsed = ext.schema.safeParse(op.args === undefined ? {} : op.args)
   if (!parsed.success) return err('invalid_args', `ext.args.${parsed.error.issues[0]?.path.join('.') ?? ''}`)

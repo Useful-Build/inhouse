@@ -30,7 +30,7 @@ import { TEST_CLIENT_ID, TEST_CLIENT_SECRET } from '../../test/upstreams/shopify
 import { PROACTIVE_CHANNELS, PROACTIVE_PLANTED_TEXT, proactiveMcpChannels, proactiveWebChannels, TURNS_PRIVATE_ID } from '../../test/upstreams/slack/proactive'
 import { WEB_CHANNELS } from '../../test/upstreams/slack/server'
 import { proactiveShop, shopifyWrite, slackWeb, testUpstreamFetch, testUpstreams } from './index'
-import { HUB_EXT_OPS } from './ext'
+import { hubExtOps } from './ext'
 import { proactiveOp } from './proactive'
 
 const NOW = Date.parse('2026-11-30T09:00:00Z')
@@ -351,8 +351,8 @@ describe('the hub op that moves them (failure 5)', () => {
   }
 
   it('is in the ext list, named proactive; names are unique and never a hub op\'s', () => {
-    expect(HUB_EXT_OPS.map(o => o.name)).toEqual(['proactive'])
-    expect(new Set(HUB_EXT_OPS.map(o => o.name)).size).toBe(HUB_EXT_OPS.length)
+    expect(hubExtOps().map(o => o.name)).toEqual(['proactive'])
+    expect(new Set(hubExtOps().map(o => o.name)).size).toBe(hubExtOps().length)
   })
 
   it('shopifyStep moves the store and seeds the write store with the eight orders, never resetting a tag a run added', () => {

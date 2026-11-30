@@ -111,9 +111,12 @@ describe('the fixtures across a restart (the write store keeps its orders; the r
     for (const bad of ['x', { step: 7, slack: true, launchRoomPrivate: false, anchorMs: AT }, { step: 1, slack: 'yes' }, { step: 1, slack: true, launchRoomPrivate: true, anchorMs: 'x' }, null]) {
       kv.kv.put(KEY, bad)
       const b = await restart()
-      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
       b.seam.attachFakeStorage(kv)
       expect(stateOf(b), JSON.stringify(bad)).toMatchObject({ step: 0, channels: [] })
+      // Logged once, then dropped: the next restart finds nothing to complain about.
+      expect(kv.kv.get(KEY), JSON.stringify(bad)).toBeUndefined()
+      expect(error).toHaveBeenCalledTimes(1)
       vi.restoreAllMocks()
     }
   })

@@ -27,7 +27,7 @@ import { evalFixtureFetch, type AppliedSwitches, type EvalFixturesEnv } from './
 import { createMcpFixtures, MCP_FIXTURE_HOSTS } from '../../test/upstreams/mcp/index'
 import { bindWriteStore, type FakeStorage, type WriteStore } from './write-store'
 import { bindMcpStore } from './mcp-store'
-import { HUB_EXT_OPS } from './ext'
+import { hubExtOps } from './ext'
 
 /** Found in the test bundle, never in the deployable one (the bundle scan looks for this exact value). */
 export const HUB_TEST_CANARY = 'INHOUSE_HUB_TEST_CANARY_4b9e'
@@ -79,7 +79,7 @@ export function attachFakeStorage(storage: FakeStorage): WriteStore {
     bindMcpStore(slackMcp, storage.kv)
     writeStore = { kv: storage.kv, store: bindWriteStore(shopifyWrite, storage) }
     // Stage 1 M5-F: each ext op's kept state (the proactive fixtures' step, channels and anchor), in this fresh isolate.
-    for (const e of HUB_EXT_OPS) e.restore?.(storage.kv)
+    for (const e of hubExtOps()) e.restore?.(storage.kv)
   }
   return writeStore.store
 }
