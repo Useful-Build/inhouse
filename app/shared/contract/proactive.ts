@@ -81,9 +81,10 @@ export type GateOp = z.infer<typeof GateOpSchema>
 
 /**
  * The gate's answer (N57). `go`: start. `urgent_only`: start only an urgent check's work. `wait_quiet`: not in quiet hours.
- * `off` and `paused` win first; `budget_month` and `budget_day` are the money stops.
+ * `off` and `paused` win first; `budget_month` and `budget_day` are the money stops. `tz_invalid` (M5-S, #836 review): the
+ * brand's zone is one the runtime doesn't know, so nothing starts and the caller raises N55's alert.
  */
-export const GATE_ANSWERS = ['go', 'urgent_only', 'wait_quiet', 'off', 'paused', 'budget_month', 'budget_day'] as const
+export const GATE_ANSWERS = ['go', 'urgent_only', 'wait_quiet', 'off', 'paused', 'budget_month', 'budget_day', 'tz_invalid'] as const
 export const GateAnswerSchema = z.enum(GATE_ANSWERS)
 export type GateAnswer = z.infer<typeof GateAnswerSchema>
 
@@ -128,6 +129,11 @@ export const ProactiveStateSchema = z.strictObject({
   updatedBy: MemberIdSchema.nullable(),
   updatedAt: InstantSchema.nullable(),
   pool: ProactivePoolSchema,
+  /**
+   * M5-S (#836 review): the stored row doesn't parse. The gate reads it as off; the values shown are the ones that still
+   * parse (the rest are the defaults), and an Admin's save rewrites the row (the Inhouse team may only turn it off).
+   */
+  unreadable: z.boolean(),
 })
 export type ProactiveState = z.infer<typeof ProactiveStateSchema>
 

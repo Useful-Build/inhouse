@@ -44,7 +44,7 @@ export const LAPSE_TEXT: Readonly<Record<LapseReason, string>> = {
   // Stage 1 M3-A (N23): nothing lapses for it before M3-L.
   over_limit: 'It’s over the limit the Inhouse team set now, so it can’t be approved as it is.',
   // Stage 1 M5 (M5-A): nothing lapses for either before M5-S and M5-G1a.
-  proactive_off: 'Proactive was turned off, so this needs an admin’s OK again.',
+  proactive_off: 'Proactive was turned off, so this was withdrawn.',
   quiet_hours: 'It reached its send in quiet hours, so it needs an admin’s OK.',
 }
 
