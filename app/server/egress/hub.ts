@@ -302,18 +302,19 @@ export async function handleHub(request: Request, grant: RunGrant, deps: HubRout
   // Stage 1 M5-P1a (N64): a background run's restricted context, on every hub call below; none readable, nothing is asked.
   let restricted: { unattended: UnattendedOptions } | undefined
   if (grant.unattended === true && (message.method === 'tools/list' || message.method === 'tools/call')) {
-    let context: UnattendedOptions | null = null
+    let context: unknown = null
     try {
       context = deps.unattended ? await deps.unattended(grant) : null
     } catch {
       context = null
     }
-    if (context === null) {
+    // Anything but a plain object (null, undefined, an array, a string) is no context: refused here, never sent on.
+    if (context === null || typeof context !== 'object' || Array.isArray(context)) {
       return message.method === 'tools/list'
         ? done('unattended_refused', rpcError(id, INTERNAL_ERROR, 'hub: unattended_refused'))
         : done('unattended_refused', rpcResult(id, { content: [{ type: 'text', text: UNATTENDED_CONTEXT_TEXT }], isError: true }))
     }
-    restricted = { unattended: context }
+    restricted = { unattended: context as UnattendedOptions }
   }
 
   switch (message.method) {

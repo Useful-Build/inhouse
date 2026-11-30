@@ -74,6 +74,9 @@ describe('no context, no hub (failure 2)', () => {
   for (const [label, over] of [
     ['no reader wired', {}],
     ['a reader that throws', { unattended: async () => { throw new Error('d1 down') } }],
+    ['a reader that answers undefined', { unattended: async () => undefined as unknown as UnattendedOptions }],
+    ['a reader that answers null', { unattended: async () => null as unknown as UnattendedOptions }],
+    ['a reader that answers an array', { unattended: async () => [] as unknown as UnattendedOptions }],
   ] as const) {
     it(`${label}: tools/list is an error, tools/call an isError answer, and the hub is never asked`, async () => {
       const f = fake(over as Partial<HubRouteDeps>)
