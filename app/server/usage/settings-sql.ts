@@ -41,13 +41,30 @@ export const ALERT_PCT_SQL = `COALESCE((SELECT CASE json_extract(value_json, '$'
     WHEN '50%' THEN 50 WHEN '70%' THEN 70 WHEN '80%' THEN 80 WHEN '90%' THEN 90 WHEN '100%' THEN 100 END
   FROM settings WHERE owner = 'brand' AND key = 's:alert' AND json_valid(value_json)), ${DEFAULT_ALERT_PCT})`
 
+/** A member id as `MEMBER_ID_PATTERN` has it (`m_` and 1 to 64 of letters, digits, `_` and `-`), as SQL over a column. */
+const memberIdSql = (col: string) =>
+  `(typeof(${col}) = 'text' AND length(${col}) BETWEEN 3 AND 66 AND substr(${col}, 1, 2) = 'm_' AND substr(${col}, 3) NOT GLOB '*[^A-Za-z0-9_-]*')`
+const intBetween = (col: string, lo: number, hi: number) => `(typeof(${col}) = 'integer' AND ${col} BETWEEN ${lo} AND ${hi})`
+
+/**
+ * The gate row as M5-S's `parseGate` (server/proactive/gate.ts, #836) takes it, field by field: anything that parse calls
+ * corrupt (a budget outside $10 to $1,000, a member id of the wrong shape, an epoch or revision out of range, a value of the
+ * wrong type) fails here too, so the ledger never reads a row as on that the gate reads as off.
+ */
+const GATE_ROW_OK_SQL = `(${intBetween('enabled', 0, 1)} AND ${intBetween('epoch', 0, 999_999_999)}
+    AND (budget_micro IS NULL OR ${intBetween('budget_micro', PROACTIVE_BUDGET_MICRO.min, PROACTIVE_BUDGET_MICRO.max)})
+    AND (budget_set_by IS NULL OR ${memberIdSql('budget_set_by')}) AND ${intBetween('rev', 1, 999_999_999)}
+    AND ${memberIdSql('updated_by')} AND ${intBetween('updated_at_ms', 0, Number.MAX_SAFE_INTEGER)})`
+
 /**
  * Stage 1 M5-L (N58): the proactive pool's cap in micro-USD, as the ledger reads it inside the stamped batch: the brand's
- * `proactive_gate.budget_micro`, at most `PROACTIVE_BUDGET_MICRO.max`, while the row is `enabled = 1`, and the build
- * switch (`buildOn`, `proactiveBuildOn`) is on; **else 0**, so nothing can be reserved or extended on the pool while either
- * is off. A missing row is 0. `buildOn` false compiles to the literal 0: the gate row isn't even read.
+ * `proactive_gate.budget_micro` while the row is whole by `parseGate`'s rules, `enabled = 1` with a budget an Admin set
+ * (`budget_set_by`), and the build switch (`buildOn`, `proactiveBuildOn`) is on; **else 0**, so nothing can be reserved or
+ * extended on the pool while any of them fails. A missing row is 0. `MIN` with the maximum is kept as a second guard.
+ * `buildOn` false compiles to the literal 0: the gate row isn't even read.
  */
 export const poolCapMicroSql = (buildOn: boolean): string => buildOn
-  ? `COALESCE((SELECT CASE WHEN enabled = 1 AND budget_micro > 0 THEN MIN(budget_micro, ${PROACTIVE_BUDGET_MICRO.max}) ELSE 0 END
+  ? `COALESCE((SELECT CASE WHEN ${GATE_ROW_OK_SQL} AND enabled = 1 AND budget_micro > 0 AND budget_set_by IS NOT NULL
+        THEN MIN(budget_micro, ${PROACTIVE_BUDGET_MICRO.max}) ELSE 0 END
       FROM proactive_gate WHERE id = 1), 0)`
   : '0'

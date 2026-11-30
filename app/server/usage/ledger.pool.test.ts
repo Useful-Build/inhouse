@@ -75,7 +75,7 @@ describe('the pool row (failures 1, 2)', () => {
     expect(await dayRow(DAY)).toEqual({ reserved_micro: 0, spent_micro: 200_000 })
   })
 
-  it('has a cap of 0 with no gate row, with the gate off, and with the build off; MIN(budget, $1,000) when on', async () => {
+  it('has a cap of 0 with no gate row, with the gate off, with the build off, and for a row M5-S\'s parse calls corrupt', async () => {
     const refusedOff = async (l: UsageLedger, turnId: string) => {
       expect(await l.reserve(poolTurnIn(turnId, { nowMs: NOV, urgent: true }))).toEqual({ refused: 'budget_month' })
       expect(await monthRow(POOL)).toMatchObject({ cap_micro: 0, reserved_micro: 0 })
@@ -87,10 +87,20 @@ describe('the pool row (failures 1, 2)', () => {
     await setGate({ enabled: true, budgetMicro: BUDGET })
     await refusedOff(createUsageLedger({ db }), 'no-build')
     await refusedOff(createUsageLedger({ db, proactiveBuild: false }), 'build-false')
-    // On, and over the maximum: clamped to $1,000.
+    // On with a budget the gate's parse rejects (#836: outside $10 to $1,000, or set by no member id): 0, never clamped.
     await setGate({ enabled: true, budgetMicro: 5_000_000_000 })
-    expect(await ledger.reserve(poolTurnIn('big', { nowMs: NOV }))).toEqual({ reservedMicro: START })
+    await refusedOff(ledger, 'over-max')
+    await setGate({ enabled: true, budgetMicro: 9_999_999 })
+    await refusedOff(ledger, 'under-min')
+    await setGate({ enabled: true, budgetMicro: BUDGET })
+    await db.prepare("UPDATE proactive_gate SET budget_set_by = 'not a member'").run()
+    await refusedOff(ledger, 'bad-setter')
+    // The edges the parse takes: $1,000 and $10.
+    await setGate({ enabled: true, budgetMicro: 1_000_000_000 })
+    expect(await ledger.reserve(poolTurnIn('max', { nowMs: NOV }))).toEqual({ reservedMicro: START })
     expect(await monthRow(POOL)).toMatchObject({ cap_micro: 1_000_000_000 })
+    await setGate({ enabled: true, budgetMicro: 10_000_000 })
+    expect(await ledger.reserve(poolTurnIn('min', { nowMs: NOV, urgent: true }))).toEqual({ reservedMicro: START })
     // Nothing was ever charged to chat, and no paused notice while off.
     expect(await monthRow('2026-11')).toBeNull()
     expect(await notices()).toEqual([])
@@ -272,6 +282,92 @@ describe('the month\'s budget notice (failure 8)', () => {
   })
 })
 
+describe('the month used up by spend, not by a refusal (failure 8, Neon #837)', () => {
+  /** This month's pool row has $0.50 left: one start hold fits, and spending it leaves less than a start hold. */
+  const leave = async (micro: number) => setPoolSpent(BUDGET - micro)
+  const ids = async () => (await notices()).map(n => (n as { id: string }).id)
+
+  it('a settle that leaves the month unable to take a start hold writes the notice in its own batch', async () => {
+    await ledger.reserve(poolTurnIn('b1', { nowMs: NOV, urgent: true }))
+    await leave(500_000)
+    // $0.50 left; settling $0.20 leaves $0.30: still a start hold's room. No notice.
+    await ledger.settle('b1', 200_000, NOV)
+    expect(await ids()).toEqual([])
+    await ledger.reserve(poolTurnIn('b2', { nowMs: NOV, urgent: true }))
+    // $0.30 left; settling $0.10 leaves $0.20: used up. The notice, once.
+    await ledger.settle('b2', 100_000, NOV + 60_000)
+    expect(await ids()).toEqual(['pp_2026-11'])
+    expect(await db.prepare("SELECT at_ms FROM notices WHERE id = 'pp_2026-11'").first()).toEqual({ at_ms: NOV + 60_000 })
+    // A repeat settle and a refused reserve after it: still one.
+    await ledger.settle('b2', 100_000, NOV + 120_000)
+    expect(await ledger.reserve(poolTurnIn('b3', { nowMs: NOV, urgent: true }))).toEqual({ refused: 'budget_month' })
+    expect(await notices()).toHaveLength(1)
+  })
+
+  it('a release, a call\'s settle, its charge at the bound and the stale charge each write it the same way', async () => {
+    const cases: [string, () => Promise<unknown>][] = [
+      ['release', async () => { await ledger.reserve(poolTurnIn('r', { nowMs: NOV, urgent: true })); await ledger.extend('r', 'k', 50_000); await ledger.close('r', 'k', 120_000, START); await leave(360_000); await ledger.release('r', NOV) }],
+      ['settleCall', async () => { await ledger.reserveCall({ callId: 'c', nowMs: NOV, holdMicro: 100_000, urgent: true }); await leave(200_000); await ledger.settleCall('c', 50_000, NOV) }],
+      ['settleCallAtBound', async () => { await ledger.reserveCall({ callId: 'c', nowMs: NOV, holdMicro: 100_000, urgent: true }); await leave(200_000); await ledger.settleCallAtBound('c', NOV) }],
+      ['settleStaleCalls', async () => { await ledger.reserveCall({ callId: 'c', nowMs: NOV, holdMicro: 100_000, urgent: true }); await leave(200_000); await ledger.settleStaleCalls(NOV + 11 * 60_000) }],
+    ]
+    for (const [name, run] of cases) {
+      await resetUsage('$10')
+      await setGate({ enabled: true, budgetMicro: BUDGET })
+      await run()
+      expect(await ids(), name).toEqual(['pp_2026-11'])
+    }
+  })
+
+  it('never for a late settle of an earlier month, with the switch off, on a build without Proactive, or for chat', async () => {
+    // October's turn settles in November and uses October up: October is over, no notice for either month.
+    const oct = Date.UTC(2026, 9, 31, 12)
+    await ledger.reserve(poolTurnIn('oct', { nowMs: oct, urgent: true }))
+    await setPoolSpent(BUDGET - 300_000, '2026-10:proactive')
+    await ledger.settle('oct', 200_000, NOV)
+    expect(await monthRow('2026-10:proactive')).toMatchObject({ spent_micro: BUDGET - 100_000 })
+    expect(await ids()).toEqual([])
+    // This month, used up while the switch is off: no notice (the cap now is 0).
+    await ledger.reserve(poolTurnIn('off', { nowMs: NOV, urgent: true }))
+    await leave(300_000)
+    await setGate({ enabled: false, budgetMicro: BUDGET })
+    await ledger.settle('off', 200_000, NOV)
+    expect(await ids()).toEqual([])
+    // On again, but settled by a ledger whose build has no Proactive: none either.
+    await setGate({ enabled: true, budgetMicro: BUDGET })
+    await ledger.reserveCall({ callId: 'c', nowMs: NOV, holdMicro: 50_000, urgent: true })
+    await createUsageLedger({ db }).settleCall('c', 10_000, NOV)
+    expect(await ids()).toEqual([])
+    // Chat's own cap used up by a settle: never a pool notice.
+    await resetUsage('$0.30')
+    await ledger.reserve(turnIn('chat'))
+    await ledger.settle('chat', 290_000, NOV)
+    expect(await ids()).toEqual([])
+  })
+})
+
+describe('chat and the pool across one month end together (Neon #837)', () => {
+  it('each turn books to its own month\'s row, before and after midnight, and neither moves the other', async () => {
+    const lastHour = Date.UTC(2026, 9, 31, 23, 30)
+    const firstHour = Date.UTC(2026, 10, 1, 0, 30)
+    await ledger.reserve(turnIn('chat-oct', { nowMs: lastHour }))
+    await ledger.reserve(poolTurnIn('bg-oct', { nowMs: lastHour, urgent: true }))
+    await ledger.reserve(turnIn('chat-nov', { nowMs: firstHour }))
+    await ledger.reserve(poolTurnIn('bg-nov', { nowMs: firstHour, urgent: true }))
+    // Every one settles in November.
+    await ledger.settle('chat-oct', 11_000, firstHour)
+    await ledger.settle('bg-oct', 22_000, firstHour)
+    await ledger.settle('chat-nov', 33_000, firstHour)
+    await ledger.settle('bg-nov', 44_000, firstHour)
+    expect(await monthRow('2026-10')).toMatchObject({ reserved_micro: 0, spent_micro: 11_000 })
+    expect(await monthRow('2026-10:proactive')).toMatchObject({ reserved_micro: 0, spent_micro: 22_000 })
+    expect(await monthRow('2026-11')).toMatchObject({ reserved_micro: 0, spent_micro: 33_000 })
+    expect(await monthRow(POOL)).toMatchObject({ reserved_micro: 0, spent_micro: 44_000 })
+    expect(await dayRow('2026-10-31')).toEqual({ reserved_micro: 0, spent_micro: 22_000 })
+    expect(await dayRow('2026-11-01')).toEqual({ reserved_micro: 0, spent_micro: 44_000 })
+  })
+})
+
 describe('triage calls (failure 9)', () => {
   it('holds the bound on the pool\'s month and day, settles from usage, and repeats are answered from the row', async () => {
     const call = { callId: 'tc1', nowMs: NOV, holdMicro: 40_000, urgent: false }
@@ -411,6 +507,20 @@ describe('the hourly sweep (failure 11)', () => {
     expect(await monthRow(POOL)).toMatchObject({ reserved_micro: 0, spent_micro: 80_000 })
     expect(await dayRow(DAY)).toEqual({ reserved_micro: 0, spent_micro: 80_000 })
     expect(await monthRow('2026-11')).toBeNull()
+  })
+})
+
+describe('jobs (Neon #837)', () => {
+  it('a background turn is never a job\'s root: openJob refuses it and makes no job row', async () => {
+    await ledger.reserve(poolTurnIn('bg', { nowMs: NOV, urgent: true }))
+    await setSetting('s:job_cap', '$25')
+    await expect(ledger.openJob({ jobId: 'job_bg', rootTurnId: 'bg', nowMs: NOV })).rejects.toThrow(/background turn/)
+    expect(await db.prepare("SELECT COUNT(*) AS n FROM usage_jobs WHERE job_id = 'job_bg'").first()).toEqual({ n: 0 })
+    expect(await turnRow('bg')).toMatchObject({ month: POOL, reserved_micro: START })
+    // The control: a chat turn opens one.
+    await ledger.reserve(turnIn('chat', { nowMs: NOV }))
+    await ledger.openJob({ jobId: 'job_chat', rootTurnId: 'chat', nowMs: NOV })
+    expect(await db.prepare("SELECT reserved_micro FROM usage_jobs WHERE job_id = 'job_chat'").first()).toEqual({ reserved_micro: START })
   })
 })
 

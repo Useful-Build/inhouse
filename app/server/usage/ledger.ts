@@ -26,7 +26,8 @@
 // journal (`usage_calls`): held at their bounded worst case, then settled from usage, charged at the bound when the
 // outcome is unclear, released only when proven unsent; a call held past 10 minutes is charged at its bound by
 // `settleStaleCalls` (the proactive tick runs it). The month's budget reached gives one Admins notice a month
-// (`proactive_paused`, `pp_<month>`), in the refused reserve's own batch.
+// (`proactive_paused`, `pp_<month>`), written in the batch that found it: a refused reserve, or a settle, release, call end
+// or stale-call charge whose spend left this month's pool unable to take a start hold.
 import { PROACTIVE_QUOTAS } from '../../shared/contract/proactive.ts'
 import { StoreUnavailableError } from '../db/sql.ts'
 import type { PoolRefusal, ReserveInput, UsageLedgerPort } from '../do/brand-agent/ports.ts'
@@ -132,17 +133,21 @@ const PAUSED_NOTICE = (() => {
   const { t, link } = checkNotice(NOTICE_TEMPLATES, n)
   return { icon: n.icon, link: JSON.stringify(link), source: t.source }
 })()
-/**
- * Inserts the paused notice for `month` when the request named by `existsSql` left no row (it was refused) because the
- * pool's month can't take its hold and can't take a start hold either, while the pool's cap is above 0 (the switch on).
- */
-const pausedNotice = (month: string, poolKey: string, hold: number, nowMs: number, existsSql: string, rowId: string): Q =>
+/** The paused notice for the brand-local `month` (`YYYY-MM`), written only `WHERE whereSql` holds; once a month by its id. */
+const pausedNoticeWhere = (month: string, nowMs: number, whereSql: string, ...whereParams: Val[]): Q =>
   q(`INSERT INTO notices (id, audience, audience_member_id, template, fields_json, body, icon, person_id, at_ms, waiting, link_json, source)
      SELECT ?, 'admins', NULL, 'proactive_paused', '{}', NULL, ?, NULL, ?, 0, ?, ?
-     WHERE NOT EXISTS (${existsSql})
-       AND EXISTS (SELECT 1 FROM usage_months WHERE month = ? AND cap_micro > 0 AND cap_micro - spent_micro < ? AND cap_micro - spent_micro < ?)
+     WHERE ${whereSql}
      ON CONFLICT (id) DO NOTHING`,
-  `pp_${month}`, PAUSED_NOTICE.icon, nowMs, PAUSED_NOTICE.link, PAUSED_NOTICE.source, rowId, poolKey, hold, START_HOLD_MICRO)
+  `pp_${month}`, PAUSED_NOTICE.icon, nowMs, PAUSED_NOTICE.link, PAUSED_NOTICE.source, ...whereParams)
+/**
+ * At a reserve: the notice when the request named by `existsSql` left no row (it was refused) because the pool's month
+ * can't take its hold and can't take a start hold either, while the pool's cap (refreshed in this batch) is above 0.
+ */
+const pausedNotice = (month: string, poolKey: string, hold: number, nowMs: number, existsSql: string, rowId: string): Q =>
+  pausedNoticeWhere(month, nowMs, `NOT EXISTS (${existsSql})
+       AND EXISTS (SELECT 1 FROM usage_months WHERE month = ? AND cap_micro > 0 AND cap_micro - spent_micro < ? AND cap_micro - spent_micro < ?)`,
+  rowId, poolKey, hold, START_HOLD_MICRO)
 
 const amount = (what: string, v: number) => {
   if (!Number.isSafeInteger(v) || v < 0) throw new Error(`usage: ${what} must be a non-negative integer of micro-USD, got ${v}`)
@@ -192,9 +197,26 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
     return zoneOf(value)
   }
 
-  /** Settle's batch: books `microSql` (bound with `microParams`) once, at `final = 0`, and records the first alert crossing. */
-  const finalize = async (turnId: string, microSql: string, microParams: Val[], nowMs: number, runnerCost: number | null) => {
+  /**
+   * After spend is booked on a pool row (N58, Neon #837): the notice when this batch's write (stamp `s`) left the pool row
+   * of the brand-local month at `nowMs` unable to take a start hold, while the live cap (the gate now) is above 0. A late
+   * settle of an earlier month's row, an off switch and a build without Proactive never write one.
+   */
+  const spentNotice = async (nowMs: number, s: string): Promise<Q> => {
+    const month = monthOf(nowMs, await tzNow())
+    return pausedNoticeWhere(month, nowMs,
+      `EXISTS (SELECT 1 FROM usage_months WHERE month = ? AND stamp = ? AND ${poolCap} > 0 AND ${poolCap} - spent_micro < ?)`,
+      poolKeyOf(month), s, START_HOLD_MICRO)
+  }
+
+  /**
+   * Settle's batch: books `microSql` (bound with `microParams`) once, at `final = 0`, and records the first alert crossing.
+   * `poolDay`: the turn's pool day (null for chat's turns, which take no extra read): a background turn's batch also writes
+   * the paused notice when its spend used the month up.
+   */
+  const finalize = async (turnId: string, microSql: string, microParams: Val[], nowMs: number, runnerCost: number | null, poolDay: string | null) => {
     const s = stamp()
+    const notice = poolDay === null ? [] : [await spentNotice(nowMs, s)]
     await batch([
       q(`UPDATE usage_months SET spent_micro = spent_micro + ${microSql},
            reserved_micro = reserved_micro - (SELECT reserved_micro FROM usage_turns WHERE turn_id = ?), stamp = ?
@@ -209,6 +231,7 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
       q(`UPDATE usage_months SET alert_crossed_at_ms = ?
          WHERE stamp = ? AND ${isCalendarMonthSql('month')} AND alert_crossed_at_ms IS NULL AND cap_micro > 0
            AND spent_micro * 100 >= cap_micro * ${ALERT_PCT_SQL}`, nowMs, s),
+      ...notice,
     ])
   }
 
@@ -220,6 +243,7 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
   const endCall = async (callId: string, state: 'settled' | 'released', microSql: string, microParams: Val[], nowMs: number, mustExist: boolean) => {
     if (!Number.isSafeInteger(nowMs)) throw new Error('usage: a call needs an integer time')
     const s = stamp()
+    const notice = await spentNotice(nowMs, s)
     const held = (col: string) => `(SELECT ${col} FROM usage_calls WHERE call_id = ? AND state = 'held')`
     const r = await batch([
       q(`UPDATE usage_months SET spent_micro = spent_micro + ${microSql}, reserved_micro = reserved_micro - ${held('reserved_micro')}, stamp = ?
@@ -228,9 +252,10 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
          WHERE day = ${held('pool_day')} AND EXISTS (SELECT 1 FROM usage_months WHERE stamp = ?)`, ...microParams, callId, s, callId, s),
       q(`UPDATE usage_calls SET state = ?, settled_micro = ${microSql}, settled_at_ms = ?, stamp = ?
          WHERE call_id = ? AND state = 'held' AND EXISTS (SELECT 1 FROM usage_months WHERE stamp = ?)`, state, ...microParams, nowMs, s, callId, s),
+      notice,
       q('SELECT 1 AS one FROM usage_calls WHERE call_id = ?', callId),
     ])
-    if (mustExist && !row(r[3])) throw new Error('usage: a call cost or bound for a call that holds nothing')
+    if (mustExist && !row(r[4])) throw new Error('usage: a call cost or bound for a call that holds nothing')
   }
 
   return {
@@ -242,13 +267,14 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
         q(`INSERT INTO usage_jobs (job_id, budget_micro, reserved_micro, spent_micro, state, created_at_ms, stamp)
            SELECT ?, ${JOB_BUDGET_MICRO_SQL}, CASE WHEN final = 0 THEN reserved_micro ELSE 0 END,
              CASE WHEN final = 1 THEN settled_micro ELSE 0 END, 'open', ?, ?
-           FROM usage_turns WHERE turn_id = ? AND job_id IS NULL ON CONFLICT (job_id) DO NOTHING`,
+           FROM usage_turns WHERE turn_id = ? AND job_id IS NULL AND pool_day IS NULL ON CONFLICT (job_id) DO NOTHING`,
           jobId, input.nowMs, s, rootTurnId),
         q(`UPDATE usage_turns SET job_id = ?, stamp = ? WHERE turn_id = ?
            AND EXISTS (SELECT 1 FROM usage_jobs WHERE job_id = ? AND stamp = ?)`, jobId, s, rootTurnId, jobId, s),
         q('SELECT 1 FROM usage_turns WHERE turn_id = ? AND job_id = ?', rootTurnId, jobId),
       ])
-      if (!row(job)) throw new Error('usage: job root is missing or linked to another job')
+      // A background turn is never a job's root (its money is the pool's).
+      if (!row(job)) throw new Error('usage: job root is missing, linked to another job or a background turn')
     },
 
     async closeJob(jobIdIn) {
@@ -418,7 +444,7 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
       const turnId = id('turn id', turnIdIn)
       amount('settled cost', micro)
       if (runnerCostMicro !== null) amount('runner cost', runnerCostMicro)
-      const known = await db.prepare('SELECT 1 AS one FROM usage_turns WHERE turn_id = ?').bind(turnId).first().catch((err: unknown) => {
+      const known = await db.prepare('SELECT pool_day FROM usage_turns WHERE turn_id = ?').bind(turnId).first<{ pool_day: string | null }>().catch((err: unknown) => {
         throw new StoreUnavailableError('usage ledger', err)
       })
       if (!known) {
@@ -426,7 +452,7 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
         if (micro > 0) throw new Error('usage: settle with a cost for a turn that holds nothing')
         return
       }
-      await finalize(turnId, '?', [micro], nowMs, runnerCostMicro)
+      await finalize(turnId, '?', [micro], nowMs, runnerCostMicro, known.pool_day)
     },
 
     async release(turnIdIn, nowMs) {
@@ -434,12 +460,13 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
       // A call extended and not closed would be booked at $0 and its cost lost: refuse. (A call admitted without an extend
       // is invisible here: the port's doc says release is only for a turn with no call open.)
       // A final turn's release is a no-op whatever its rows say.
-      const open = await db.prepare(`SELECT COUNT(*) AS n FROM usage_extends WHERE turn_id = ? AND closed = 0
-          AND EXISTS (SELECT 1 FROM usage_turns WHERE turn_id = ? AND final = 0)`).bind(turnId, turnId).first<{ n: number }>()
+      const open = await db.prepare(`SELECT (SELECT COUNT(*) FROM usage_extends WHERE turn_id = ? AND closed = 0
+          AND EXISTS (SELECT 1 FROM usage_turns WHERE turn_id = ? AND final = 0)) AS n,
+          (SELECT pool_day FROM usage_turns WHERE turn_id = ?) AS pool_day`).bind(turnId, turnId, turnId).first<{ n: number; pool_day: string | null }>()
         .catch((err: unknown) => { throw new StoreUnavailableError('usage ledger', err) })
       if ((open?.n ?? 0) > 0) throw new Error('usage: release with a call still open (close it first)')
       // Settle with what the tally holds: the closed calls' actual costs (none for a turn cancelled before any call).
-      await finalize(turnId, '(SELECT COALESCE(SUM(actual_micro), 0) FROM usage_extends WHERE turn_id = ? AND closed = 1)', [turnId], nowMs, null)
+      await finalize(turnId, '(SELECT COALESCE(SUM(actual_micro), 0) FROM usage_extends WHERE turn_id = ? AND closed = 1)', [turnId], nowMs, null, open?.pool_day ?? null)
     },
 
     // ---------- the pool's triage calls (N58, N61) ----------
@@ -494,6 +521,7 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
       if (!Number.isSafeInteger(nowMs)) throw new Error('usage: the sweep needs an integer time')
       const before = nowMs - HELD_CALL_STALE_MS
       const s = stamp()
+      const notice = await spentNotice(nowMs, s)
       const stale = (key: string) => `(SELECT SUM(reserved_micro) FROM usage_calls WHERE state = 'held' AND created_at_ms < ? AND ${key})`
       // One batch: each month and day row takes its stale calls' bounds as spent, then the calls are marked settled.
       const [, , calls] = await batch([
@@ -505,6 +533,7 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
            WHERE day IN (SELECT pool_day FROM usage_calls WHERE state = 'held' AND created_at_ms < ?)`, before, before, s, before),
         q(`UPDATE usage_calls SET state = 'settled', settled_micro = reserved_micro, settled_at_ms = ?, stamp = ?
            WHERE state = 'held' AND created_at_ms < ?`, nowMs, s, before),
+        notice,
       ])
       return { settled: calls?.meta.changes ?? 0 }
     },

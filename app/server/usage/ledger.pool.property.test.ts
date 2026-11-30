@@ -1,26 +1,33 @@
 // Stage 1 M5-L (N58): the proactive pool under generated histories (fast-check, D1 in the Workers pool). Three properties:
-//  A. Chat never sees the pool: a generated chat history answers and books exactly the same with generated pool activity
-//     around it (the pool full, busy with holds, stranded turns never settled, held calls, at 0 with the switch or the
-//     build off, budgets changing) as it does alone on a ledger with the build off and no gate row.
+//  A. Chat never sees the pool: a generated chat history (reserve, extend, close, settle, release) answers and books
+//     exactly the same with generated pool activity around it (the pool full, busy with holds, stranded turns never
+//     ended, held calls, closes and releases, at 0 with the switch or the build off, budgets changing) as it does alone on
+//     a ledger with the build off and no gate row. Time steps across midnights, both DST changes and the October month end,
+//     `g:tz` is edited, and some steps race the chat call against the pool's (`Promise.all`). Every calendar month row,
+//     chat turn and chat call is compared.
 //  B. The pool against a reference model written here (it shares no code with ledger.ts, pool.ts or month.ts): background
 //     turns and triage calls with time stepping across midnights, a month end and both DST changes, zone edits, budget
 //     changes and switch flips, every request's reply maybe lost (then retried) or sent twice. The model predicts every
-//     answer and every month row, day row and paused notice, and chat's cap stays 0 throughout (background work works
-//     with chat's cap spent). Ways it can fail: the day in UTC or re-bucketed by a zone edit, the pace without the hold,
-//     the stop missed, a pool refusal shown as `cap_reached`, a cap not 0 while off, a settle or a call booked twice or to
-//     the wrong row, an unclear call left at $0, a held call swept early or late.
-//  C. The cap expression and the month-length expression against plain numbers.
+//     answer and every month row, day row and paused notice (from a refused reserve, and from a settle, release, call end
+//     or stale charge that used this month up), and chat's cap stays 0 throughout (background work works with chat's cap
+//     spent). Ways it can fail: the day in UTC or re-bucketed by a zone edit, the pace without the hold, the stop missed
+//     (at reserve or at extend), a pool refusal shown as `cap_reached`, a cap not 0 while off, a settle or a call booked
+//     twice or to the wrong row, an unclear call left at $0, a held call swept early or late, the notice missed after a
+//     settle or written for another month.
+//  C. The cap expression against a copy of M5-S's gate parse (a row it calls corrupt is 0), and the month-length
+//     expression against plain numbers.
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import { PROACTIVE_BUDGET_MICRO } from '../../shared/contract/proactive.ts'
+import { MEMBER_ID_PATTERN } from '../../shared/contract/settings-table.ts'
 import { createUsageLedger } from './ledger.ts'
-import { daysInSql } from './pool.ts'
+import { daysInSql, isCalendarMonthSql } from './pool.ts'
 import { poolCapMicroSql } from './settings-sql.ts'
-import { db, lossyDb, monthRow, resetUsage, setGate, setSetting, turnIn } from './test-fixtures.ts'
+import { db, lossyDb, resetUsage, setGate, setSetting, turnIn } from './test-fixtures.ts'
 
 const START = 250_000
 const UNIT = 50_000
-const NOV = Date.UTC(2026, 10, 15, 12, 0)
 const HOUR = 3_600_000
 const CEILING: Record<string, number> = { 'claude-sonnet-5-5': 14_680_000, 'claude-haiku-5-5': 5_320_000 }
 const RUN_CEILING = 1_000_000
@@ -37,108 +44,6 @@ const sender = (lossy: Lossy) => async <T>(o: { lose: boolean; dup: boolean }, f
   return a
 }
 
-// ---------- A. chat never sees the pool ----------
-
-const chatOpArb = fc.record({
-  kind: fc.constantFrom('reserve', 'reserve', 'extend', 'extend', 'extend', 'close', 'close', 'settle'),
-  turn: fc.nat(3), units: fc.integer({ min: 1, max: 30 }), cost: fc.nat(100), lose: fc.boolean(), dup: fc.boolean(),
-})
-const noiseOpArb = fc.record({
-  kind: fc.constantFrom('reserve', 'reserve', 'extend', 'settle', 'call', 'call', 'callEnd', 'fill', 'off', 'on', 'budget', 'stale'),
-  turn: fc.nat(5), units: fc.integer({ min: 1, max: 40 }), urgent: fc.boolean(), budgetDollars: fc.integer({ min: 10, max: 120 }),
-  end: fc.constantFrom('settle', 'bound', 'release'),
-})
-const chatHistoryArb = fc.record({
-  capDollars: fc.integer({ min: 1, max: 4 }),
-  steps: fc.array(fc.record({ chat: chatOpArb, noise: fc.array(noiseOpArb, { maxLength: 3 }) }), { minLength: 8, maxLength: 35 }),
-})
-
-type ChatTurn = { id: string; phase: 'new' | 'open' | 'done'; hold: number; tally: number; calls: { id: string; need: number }[]; n: number }
-
-type ChatHistory = typeof chatHistoryArb extends fc.Arbitrary<infer T> ? T : never
-
-async function runChat(h: ChatHistory, withPool: boolean) {
-  await resetUsage(`$${h.capDollars}`)
-  const lossy = lossyDb()
-  // Alone: the build off and no gate row. With the pool: one ledger, the build on, for chat and pool alike.
-  const ledger = createUsageLedger({ db: lossy.db, proactiveBuild: withPool })
-  const send = sender(lossy)
-  if (withPool) await setGate({ enabled: true, budgetMicro: 40_000_000 })
-  const turns: ChatTurn[] = [0, 1, 2, 3].map(i => ({ id: `chat${i}`, phase: 'new', hold: 0, tally: 0, calls: [], n: 0 }))
-  const answers: unknown[] = []
-  let calls = 0
-  let poolAdmitted = 0
-  const admittedCalls: string[] = []
-  const poolTurns = new Map<number, number>()
-  for (const step of h.steps) {
-    if (withPool) {
-      for (const o of step.noise) {
-        const id = `bg${o.turn}`
-        if (o.kind === 'reserve' && !poolTurns.has(o.turn)) {
-          const a = await ledger.reserve({ ...turnIn(id, { memberId: 'm_system' }), pool: { urgent: o.urgent } })
-          if ('reservedMicro' in a) {
-            poolTurns.set(o.turn, 0)
-            poolAdmitted++
-          }
-        } else if (o.kind === 'extend' && poolTurns.has(o.turn)) {
-          const n = poolTurns.get(o.turn)!
-          poolTurns.set(o.turn, n + 1)
-          await ledger.extend(id, `e${n}`, o.units * UNIT)
-        } else if (o.kind === 'settle' && poolTurns.has(o.turn)) {
-          // Settled at an amount of its own; a turn never settled stays stranded.
-          await ledger.settle(id, o.units * 1_000, NOV)
-        } else if (o.kind === 'call') {
-          const callId = `tc${calls++}`
-          const a = await ledger.reserveCall({ callId, nowMs: NOV, holdMicro: o.units * 1_000, urgent: o.urgent })
-          if ('reservedMicro' in a) admittedCalls.push(callId)
-        } else if (o.kind === 'callEnd' && admittedCalls.length > 0) {
-          const callId = admittedCalls[o.turn % admittedCalls.length]
-          if (o.end === 'settle') await ledger.settleCall(callId, 0, NOV)
-          else if (o.end === 'bound') await ledger.settleCallAtBound(callId, NOV)
-          else await ledger.releaseCall(callId, NOV)
-        } else if (o.kind === 'fill') {
-          await db.prepare("UPDATE usage_months SET spent_micro = cap_micro WHERE month = '2026-11:proactive'").run()
-        } else if (o.kind === 'off') await setGate({ enabled: false, budgetMicro: 40_000_000 })
-        else if (o.kind === 'on') await setGate({ enabled: true, budgetMicro: 40_000_000 })
-        else if (o.kind === 'budget') await setGate({ enabled: true, budgetMicro: o.budgetDollars * 1_000_000 })
-        else if (o.kind === 'stale') await ledger.settleStaleCalls(NOV + HOUR)
-      }
-    }
-    const o = step.chat
-    const t = turns[o.turn]
-    if (o.kind === 'reserve' && t.phase === 'new') {
-      const a = await send(o, () => ledger.reserve(turnIn(t.id)))
-      answers.push(a)
-      if ('reservedMicro' in a) { t.phase = 'open'; t.hold = a.reservedMicro }
-    } else if (o.kind === 'extend' && t.phase === 'open') {
-      const callId = `c${t.n++}`
-      const need = o.units * UNIT
-      const a = await send(o, () => ledger.extend(t.id, callId, need))
-      answers.push(a)
-      t.hold = a.ledgerHold
-      if ('ok' in a) t.calls.push({ id: callId, need })
-    } else if (o.kind === 'close' && t.phase === 'open' && t.calls.length > 0) {
-      const call = t.calls.shift()!
-      const actual = Math.floor(call.need * o.cost / 100)
-      t.tally += actual
-      const a = await send(o, () => ledger.close(t.id, call.id, actual, Math.max(START, t.tally + t.calls.reduce((s, c) => s + c.need, 0))))
-      answers.push(a)
-      t.hold = a.ledgerHold
-    } else if (o.kind === 'settle' && t.phase === 'open' && t.calls.length === 0) {
-      await send(o, () => ledger.settle(t.id, t.tally, NOV))
-      answers.push('settled')
-      t.phase = 'done'
-    }
-  }
-  const chatRow = await monthRow('2026-11')
-  const chatTurns = (await db.prepare(`SELECT turn_id, month, reserved_micro, settled_micro, final, ceiling_micro, pool_day FROM usage_turns
-    WHERE turn_id LIKE 'chat%' ORDER BY turn_id`).all()).results
-  const poolTurnCount = (await db.prepare("SELECT COUNT(*) AS n FROM usage_turns WHERE month = '2026-11:proactive'").first<{ n: number }>())!.n
-  return { answers, chatRow, chatTurns, poolTurnCount, poolAdmitted }
-}
-
-// ---------- B. the pool against a reference model ----------
-
 const ZONES = ['Europe/London', 'America/New_York', 'Australia/Sydney'] as const
 const fmt = new Map<string, Intl.DateTimeFormat>()
 /** `YYYY-MM-DD` in the zone (en-CA prints ISO dates): the model's own reading of the brand's day. */
@@ -149,16 +54,176 @@ const localDate = (ms: number, tz: string) => {
 }
 const monthDays = (month: string) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate()
 
+// ---------- A. chat never sees the pool ----------
+
+const chatOpArb = fc.record({
+  kind: fc.constantFrom('reserve', 'reserve', 'extend', 'extend', 'extend', 'close', 'close', 'settle', 'release'),
+  turn: fc.nat(9), units: fc.integer({ min: 1, max: 30 }), cost: fc.nat(100), lose: fc.boolean(), dup: fc.boolean(),
+})
+const noiseOpArb = fc.record({
+  kind: fc.constantFrom('reserve', 'reserve', 'extend', 'extendClose', 'extendClose', 'close', 'settle', 'release', 'call', 'call', 'callEnd', 'fill', 'off', 'on', 'budget', 'stale'),
+  turn: fc.nat(9), units: fc.integer({ min: 1, max: 40 }), urgent: fc.boolean(), budgetDollars: fc.integer({ min: 10, max: 120 }),
+  end: fc.constantFrom('settle', 'bound', 'release'),
+})
+const chatHistoryArb = fc.record({
+  capDollars: fc.integer({ min: 2, max: 6 }),
+  // From 24 Oct 2026 (London leaves summer time on the 25th, New York on 1 November, the month ends on the 31st).
+  startHours: fc.integer({ min: 0, max: 200 }),
+  // At this step the clock jumps to the next month's first day (plus some hours), so chat and the pool both work on
+  // either side of a month end in one history.
+  cross: fc.record({ at: fc.nat(), hours: fc.integer({ min: 0, max: 30 }) }),
+  steps: fc.array(fc.record({
+    chat: chatOpArb,
+    noise: fc.array(noiseOpArb, { maxLength: 3 }),
+    advance: fc.option(fc.record({ hours: fc.integer({ min: 0, max: 30 }), minutes: fc.nat(59) }), { nil: null, freq: 2 }),
+    zone: fc.option(fc.constantFrom(...ZONES), { nil: null, freq: 8 }),
+    // The chat call and the pool calls of this step race (`Promise.all`); a lost reply is then not planted (the loss
+    // would land on whichever batch came first).
+    concurrent: fc.boolean(),
+  }), { minLength: 8, maxLength: 35 }),
+})
+
+type ChatTurn = { id: string; phase: 'new' | 'open' | 'done'; hold: number; tally: number; calls: { id: string; need: number }[]; n: number }
+type ChatHistory = typeof chatHistoryArb extends fc.Arbitrary<infer T> ? T : never
+type PoolNoiseTurn = { open: { id: string; need: number }[]; n: number; done: boolean; gen: number }
+
+async function runChat(h: ChatHistory, withPool: boolean) {
+  await resetUsage(`$${h.capDollars}`)
+  const lossy = lossyDb()
+  // Alone: the build off and no gate row. With the pool: one ledger, the build on, for chat and pool alike.
+  const ledger = createUsageLedger({ db: lossy.db, proactiveBuild: withPool })
+  const send = sender(lossy)
+  if (withPool) await setGate({ enabled: true, budgetMicro: 40_000_000 })
+  let now = Date.UTC(2026, 9, 24, 0, 0) + h.startHours * HOUR
+  const turns: ChatTurn[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => ({ id: `chat${i}`, phase: 'new', hold: 0, tally: 0, calls: [], n: 0 }))
+  const answers: unknown[] = []
+  let calls = 0
+  let poolAdmitted = 0
+  let chatReleases = 0
+  let poolCloses = 0
+  const admittedCalls: string[] = []
+  const poolTurns = new Map<number, PoolNoiseTurn>()
+
+  const noise = async (o: ChatHistory['steps'][number]['noise'][number], at: number) => {
+    // Four pool slots, so a turn's extend and its close often meet; a slot whose turn ended takes a new turn id.
+    const n = o.turn % 4
+    const t = poolTurns.get(n)
+    const id = `bg${n}_${t?.gen ?? 0}`
+    if (o.kind === 'reserve' && (!t || t.done)) {
+      const gen = t === undefined ? 0 : t.gen + 1
+      poolTurns.set(n, { open: [], n: 0, done: true, gen })
+      const a = await ledger.reserve({ ...turnIn(`bg${n}_${gen}`, { memberId: 'm_system', nowMs: at }), pool: { urgent: o.urgent } })
+      if ('reservedMicro' in a) {
+        poolTurns.set(n, { open: [], n: 0, done: false, gen })
+        poolAdmitted++
+      }
+    } else if ((o.kind === 'extend' || o.kind === 'extendClose') && t && !t.done) {
+      const callId = `e${t.n++}`
+      // Within a run's $1 ceiling, so most are granted and a later close has something to give back.
+      const need = (o.units % 10 + 1) * UNIT
+      const a = await ledger.extend(id, callId, need)
+      if ('ok' in a) t.open.push({ id: callId, need })
+      if (o.kind === 'extendClose' && t.open.length > 0) {
+        const c = t.open.shift()!
+        await ledger.close(id, c.id, Math.floor(c.need / 2), START)
+        poolCloses++
+      }
+    } else if (o.kind === 'close' && t && !t.done && t.open.length > 0) {
+      const c = t.open.shift()!
+      await ledger.close(id, c.id, Math.floor(c.need / 2), START)
+      poolCloses++
+    } else if (o.kind === 'settle' && t && !t.done) {
+      // Settled at an amount of its own; a turn never settled or released stays stranded.
+      t.done = true
+      await ledger.settle(id, o.units * 1_000, at)
+    } else if (o.kind === 'release' && t && !t.done && t.open.length === 0) {
+      t.done = true
+      await ledger.release(id, at)
+    } else if (o.kind === 'call') {
+      const callId = `tc${calls++}`
+      const a = await ledger.reserveCall({ callId, nowMs: at, holdMicro: o.units * 1_000, urgent: o.urgent })
+      if ('reservedMicro' in a) admittedCalls.push(callId)
+    } else if (o.kind === 'callEnd' && admittedCalls.length > 0) {
+      const callId = admittedCalls[o.turn % admittedCalls.length]
+      if (o.end === 'settle') await ledger.settleCall(callId, 0, at)
+      else if (o.end === 'bound') await ledger.settleCallAtBound(callId, at)
+      else await ledger.releaseCall(callId, at)
+    } else if (o.kind === 'fill') {
+      await db.prepare(`UPDATE usage_months SET spent_micro = cap_micro WHERE NOT ${isCalendarMonthSql('month')}`).run()
+    } else if (o.kind === 'off') await setGate({ enabled: false, budgetMicro: 40_000_000 })
+    else if (o.kind === 'on') await setGate({ enabled: true, budgetMicro: 40_000_000 })
+    else if (o.kind === 'budget') await setGate({ enabled: true, budgetMicro: o.budgetDollars * 1_000_000 })
+    else if (o.kind === 'stale') await ledger.settleStaleCalls(at + HOUR)
+  }
+
+  const chatStep = async (o: ChatHistory['steps'][number]['chat'], at: number, lossOk: boolean) => {
+    const t = turns[o.turn]
+    const r = { lose: lossOk && o.lose, dup: o.dup }
+    if (o.kind === 'reserve' && t.phase === 'new') {
+      const a = await send(r, () => ledger.reserve(turnIn(t.id, { nowMs: at })))
+      answers.push(a)
+      if ('reservedMicro' in a) { t.phase = 'open'; t.hold = a.reservedMicro }
+    } else if (o.kind === 'extend' && t.phase === 'open') {
+      const callId = `c${t.n++}`
+      const need = o.units * UNIT
+      const a = await send(r, () => ledger.extend(t.id, callId, need))
+      answers.push(a)
+      t.hold = a.ledgerHold
+      if ('ok' in a) t.calls.push({ id: callId, need })
+    } else if (o.kind === 'close' && t.phase === 'open' && t.calls.length > 0) {
+      const call = t.calls.shift()!
+      const actual = Math.floor(call.need * o.cost / 100)
+      t.tally += actual
+      const a = await send(r, () => ledger.close(t.id, call.id, actual, Math.max(START, t.tally + t.calls.reduce((s, c) => s + c.need, 0))))
+      answers.push(a)
+      t.hold = a.ledgerHold
+    } else if ((o.kind === 'settle' || o.kind === 'release') && t.phase === 'open' && t.calls.length === 0) {
+      await send(r, () => (o.kind === 'settle' ? ledger.settle(t.id, t.tally, at) : ledger.release(t.id, at)))
+      answers.push(o.kind)
+      if (o.kind === 'release') chatReleases++
+      t.phase = 'done'
+    }
+  }
+
+  for (const [i, step] of h.steps.entries()) {
+    if (i === h.cross.at % h.steps.length) {
+      const d = new Date(now)
+      now = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) + h.cross.hours * HOUR
+    }
+    if (step.advance) now += step.advance.hours * HOUR + step.advance.minutes * 60_000
+    if (step.zone) await setSetting('g:tz', step.zone)
+    const at = now
+    const pool = async () => { if (withPool) for (const o of step.noise) await noise(o, at) }
+    if (step.concurrent) await Promise.all([chatStep(step.chat, at, false), pool()])
+    else {
+      await pool()
+      await chatStep(step.chat, at, true)
+    }
+  }
+  const calendarRows = (await db.prepare(`SELECT month, cap_micro, reserved_micro, spent_micro, last_reserve_micro, alert_crossed_at_ms
+    FROM usage_months WHERE ${isCalendarMonthSql('month')} ORDER BY month`).all()).results
+  const chatTurns = (await db.prepare(`SELECT turn_id, month, reserved_micro, settled_micro, final, ceiling_micro, pool_day FROM usage_turns
+    WHERE turn_id LIKE 'chat%' ORDER BY turn_id`).all()).results
+  const chatExtends = (await db.prepare(`SELECT turn_id, call_id, need_micro, actual_micro, closed FROM usage_extends
+    WHERE turn_id LIKE 'chat%' ORDER BY turn_id, call_id`).all()).results
+  const poolTurnCount = (await db.prepare(`SELECT COUNT(*) AS n FROM usage_turns WHERE pool_day IS NOT NULL`).first<{ n: number }>())!.n
+  const poolMonths = (await db.prepare(`SELECT COUNT(DISTINCT month) AS n FROM usage_turns WHERE pool_day IS NOT NULL`).first<{ n: number }>())!.n
+  const chatMonths = (await db.prepare(`SELECT COUNT(DISTINCT month) AS n FROM usage_turns WHERE turn_id LIKE 'chat%'`).first<{ n: number }>())!.n
+  return { answers, calendarRows, chatTurns, chatExtends, poolTurnCount, poolAdmitted, poolMonths, chatMonths, chatReleases, poolCloses }
+}
+
+// ---------- B. the pool against a reference model ----------
+
 const poolOpArb = fc.record({
-  kind: fc.constantFrom('reserve', 'reserve', 'reserve', 'extend', 'extend', 'close', 'end', 'call', 'call', 'callEnd', 'stale',
-    'advance', 'advance', 'zone', 'budget', 'switch', 'spend'),
-  left: fc.integer({ min: 0, max: 800_000 }),
-  turn: fc.nat(11), call: fc.nat(11), units: fc.integer({ min: 1, max: 30 }), cost: fc.nat(100), urgent: fc.boolean(),
-  hold: fc.constantFrom(undefined, 50_000, 400_000, 1_500_000), ceiling: fc.constantFrom(undefined, 600_000, 3_000_000),
+  kind: fc.constantFrom('reserve', 'reserve', 'reserve', 'extend', 'extend', 'extend', 'bigExtend', 'close', 'end', 'call', 'call', 'callEnd', 'stale',
+    'advance', 'advance', 'zone', 'budget', 'switch', 'spend', 'end'),
+  left: fc.oneof(fc.integer({ min: 0, max: 240_000 }), fc.integer({ min: 0, max: 800_000 })),
+  turn: fc.nat(11), call: fc.nat(11), units: fc.integer({ min: 1, max: 10 }), cost: fc.nat(100), urgent: fc.boolean(),
+  hold: fc.constantFrom(undefined, undefined, undefined, 50_000, 400_000, 1_500_000), ceiling: fc.constantFrom(undefined, undefined, 300_000, 600_000, 3_000_000),
   bigCall: fc.boolean(),
   model: fc.constantFrom('claude-sonnet-5-5', 'claude-haiku-5-5'),
   hours: fc.integer({ min: 0, max: 40 }), minutes: fc.nat(59), zone: fc.constantFrom(...ZONES),
-  budgetDollars: fc.integer({ min: 10, max: 60 }), enabled: fc.boolean(), buildOff: fc.boolean(),
+  budgetDollars: fc.integer({ min: 10, max: 60 }), enabled: fc.constantFrom(true, true, true, false), buildOff: fc.constantFrom(false, false, false, false, false, true),
   end: fc.constantFrom('settle', 'bound', 'release'), lose: fc.boolean(), dup: fc.boolean(),
 })
 // From 24 Oct 2026: London leaves summer time on the 25th, New York on 1 November; Sydney enters it on 4 October.
@@ -171,19 +236,28 @@ type Call = { key: string; day: string; hold: number; at: number; state: 'held' 
 
 describe('the proactive pool', () => {
   it('A: chat answers and books the same with the pool full, busy, stranded or at 0 as with no pool at all', async () => {
-    let busyRuns = 0
+    const reached = { busy: 0, rollover: 0, releases: 0, poolCloses: 0 }
     await fc.assert(fc.asyncProperty(chatHistoryArb, async h => {
       const alone = await runChat(h, false)
       const beside = await runChat(h, true)
       expect(beside.answers).toEqual(alone.answers)
-      expect(beside.chatRow).toEqual(alone.chatRow)
+      // Every calendar month row, every chat turn and every chat call, across midnights, DST, the month end and zone edits.
+      expect(beside.calendarRows).toEqual(alone.calendarRows)
       expect(beside.chatTurns).toEqual(alone.chatTurns)
+      expect(beside.chatExtends).toEqual(alone.chatExtends)
       expect(beside.poolTurnCount).toBe(beside.poolAdmitted)
       expect(alone.poolTurnCount).toBe(0)
-      if (beside.poolAdmitted > 0) busyRuns++
-    }), { numRuns: 30 })
-    // The control: the pool really held money beside chat in most runs.
-    expect(busyRuns).toBeGreaterThan(10)
+      if (beside.poolAdmitted > 0) reached.busy++
+      if (beside.chatMonths > 1 && beside.poolMonths > 1) reached.rollover++
+      reached.releases += beside.chatReleases
+      reached.poolCloses += beside.poolCloses
+    }), { numRuns: 60 })
+    // The controls: the pool really held money beside chat, chat and the pool both crossed a month end in one history,
+    // chat turns were released, not only settled, and pool calls were closed beside chat.
+    expect(reached.busy).toBeGreaterThan(20)
+    expect(reached.rollover).toBeGreaterThan(0)
+    expect(reached.releases).toBeGreaterThan(0)
+    expect(reached.poolCloses).toBeGreaterThan(0)
   }, 300_000)
 
   it('B: answers and books as the reference model predicts through time, zones, budgets and switch flips', async () => {
@@ -205,7 +279,16 @@ describe('the proactive pool', () => {
       const notices = new Set<string>()
       let admitted = 0
 
-      const capNow = (buildOn: boolean) => (buildOn && gate.enabled && gate.budget > 0 ? Math.min(gate.budget, PROACTIVE_BUDGET_MICRO.max) : 0)
+      const capNow = (buildOn: boolean) => (buildOn && gate.enabled && gate.budget >= PROACTIVE_BUDGET_MICRO.min && gate.budget <= PROACTIVE_BUDGET_MICRO.max ? gate.budget : 0)
+      /** After spend on `key`: the paused notice when it's this month's pool row and the live cap can't take a start hold. */
+      const afterSpend = (key: string, buildOn: boolean) => {
+        const month = localDate(now, tz).slice(0, 7)
+        const cap = capNow(buildOn)
+        if (key === `${month}:proactive` && cap > 0 && cap - rowOf(key).spent < START && !notices.has(`pp_${month}`)) {
+          notices.add(`pp_${month}`)
+          seen.add('notice:after_spend')
+        }
+      }
       const rowOf = (key: string) => rows.get(key) ?? (rows.set(key, { cap: 0, spent: 0, reserved: 0 }), rows.get(key)!)
       const dayOf = (day: string) => days.get(day) ?? (days.set(day, { reserved: 0, spent: 0 }), days.get(day)!)
       /** What the model predicts for a new hold (a turn's or a call's) at `now`. */
@@ -274,10 +357,11 @@ describe('the proactive pool', () => {
             seen.add('admitted')
             turns.set(o.turn, { key: expected.key, day: expected.day, hold, ceiling: Math.min(o.ceiling ?? RUN_CEILING, CEILING[o.model]), tally: 0, calls: [], n: 0, done: false })
           } else seen.add(a.refused)
-        } else if (o.kind === 'extend' && turns.get(o.turn)?.done === false) {
+        } else if ((o.kind === 'extend' || o.kind === 'bigExtend') && turns.get(o.turn)?.done === false) {
           const t = turns.get(o.turn)!
           const id = `bg${o.turn}`
-          const need = o.units * UNIT
+          // A big extend takes the turn to its own ceiling, so only the day's stop (or the month) can refuse it.
+          const need = o.kind === 'bigExtend' ? Math.max(UNIT, Math.floor((t.ceiling - t.hold) / UNIT) * UNIT) : o.units * UNIT
           const callId = `k${t.n++}`
           const m = rowOf(t.key)
           m.cap = capNow(buildOn)
@@ -288,6 +372,7 @@ describe('the proactive pool', () => {
           const a = await send(o, () => ledger.extend(id, callId, need))
           if (ok) {
             expect(a).toEqual({ ok: true, ledgerHold: t.hold + need })
+            seen.add('extend:ok')
             t.hold += need
             m.reserved += need
             d.reserved += need
@@ -295,6 +380,7 @@ describe('the proactive pool', () => {
           } else {
             const refused = m.cap - m.spent - t.hold < need ? 'budget_month' : dayTotal > m.cap * 3 ? 'budget_day' : t.hold + need > t.ceiling ? 'turn_budget' : 'held'
             expect(a).toEqual({ refused, ledgerHold: t.hold })
+            seen.add(`extend:${refused}`)
           }
         } else if (o.kind === 'close' && turns.get(o.turn)?.done === false && turns.get(o.turn)!.calls.length > 0) {
           const t = turns.get(o.turn)!
@@ -311,6 +397,7 @@ describe('the proactive pool', () => {
           // Release books the closed calls' actuals, which is the tally: both end the turn at the same spend.
           await send(o, () => (o.end === 'release' ? ledger.release(`bg${o.turn}`, now) : ledger.settle(`bg${o.turn}`, t.tally, now)))
           endHold(t.key, t.day, t.hold, t.tally)
+          afterSpend(t.key, buildOn)
           t.done = true
         } else if (o.kind === 'call' && !calls.has(o.call)) {
           const hold = o.bigCall ? 1_500_000 : o.units * 5_000
@@ -329,6 +416,7 @@ describe('the proactive pool', () => {
           c.settled = o.end === 'settle' ? used : o.end === 'bound' ? c.hold : 0
           c.state = o.end === 'release' ? 'released' : 'settled'
           endHold(c.key, c.day, c.hold, c.settled)
+          afterSpend(c.key, buildOn)
         } else if (o.kind === 'stale') {
           const stale = [...calls.values()].filter(c => c.state === 'held' && c.at < now - 10 * 60_000)
           // Not idempotent in its count (a repeat finds nothing left): a lost reply's retry answers 0.
@@ -342,6 +430,7 @@ describe('the proactive pool', () => {
             c.settled = c.hold
             endHold(c.key, c.day, c.hold, c.hold)
           }
+          for (const key of new Set(stale.map(c => c.key))) afterSpend(key, buildOn)
         } else continue
 
         // Every row as the model has it; no row it doesn't know; chat's never made; one notice a month at most.
@@ -358,25 +447,52 @@ describe('the proactive pool', () => {
       }
       expect(seen.has('cap_reached')).toBe(false)
       expect(admitted).toBeGreaterThanOrEqual(0)
-    }), { numRuns: 60 })
+    }), { numRuns: 200 })
+    // The control: across the runs every answer below was reached (each in at least about 5% of runs when measured), so a
+    // refuse-everything or admit-everything pool, an extend that never stops, or a notice never written after spend fails.
     // The control: across the runs every answer was reached, so a refuse-everything (or admit-everything) pool fails.
-    expect([...seen].sort()).toEqual(['admitted', 'budget_busy', 'budget_day', 'budget_month', 'pace'])
+    for (const k of ['admitted', 'budget_busy', 'budget_day', 'budget_month', 'pace', 'extend:ok', 'extend:budget_day', 'extend:budget_month',
+      'extend:turn_budget', 'notice:after_spend']) expect(seen, k).toContain(k)
+    expect(seen).not.toContain('cap_reached')
   }, 600_000)
 
-  it('C: the pool\'s cap is MIN(budget, $1,000) only while the gate is on and the build is on, else 0', async () => {
-    const arb = fc.record({
-      row: fc.option(fc.record({ enabled: fc.boolean(), budget: fc.option(fc.oneof(fc.constant(0), fc.integer({ min: 1, max: 3_000_000_000 })), { nil: null }) }), { nil: null }),
-      build: fc.boolean(),
+  it('C: the pool\'s cap is the budget only for a gate row M5-S\'s parse takes as whole and on, with the build on; else 0', async () => {
+    // A copy of M5-S's `GateRowSchema` (server/proactive/gate.ts on #836): a row it calls corrupt must read as 0 here too.
+    const GateRow = z.object({
+      id: z.literal(1), enabled: z.union([z.literal(0), z.literal(1)]), epoch: z.number().int().min(0).max(999_999_999),
+      budget_micro: z.number().int().min(PROACTIVE_BUDGET_MICRO.min).max(PROACTIVE_BUDGET_MICRO.max).nullable(),
+      budget_set_by: z.string().regex(MEMBER_ID_PATTERN).nullable(), quiet_from: z.string(), quiet_to: z.string(), brief_at: z.string(),
+      rev: z.number().int().min(1).max(999_999_999), updated_by: z.string().regex(MEMBER_ID_PATTERN), updated_at_ms: z.number().int().min(0),
     })
+    /** Mostly a value the parse takes, sometimes one it rejects. */
+    const mostly = <T>(good: T[], bad: T[]) => fc.oneof({ arbitrary: fc.constantFrom(...good), weight: 6 }, { arbitrary: fc.constantFrom(...bad), weight: 1 })
+    const member = mostly(['m_admin', 'm_ok-1_x', `m_${'a'.repeat(64)}`], [`m_${'a'.repeat(65)}`, 'm_', 'x', 'm_a b', 'm_\u00e9', 'M_admin'])
+    const arb = fc.record({
+      present: fc.boolean(), build: fc.boolean(), enabled: fc.constantFrom(0, 1),
+      epoch: mostly([0, 7, 999_999_999], [1_000_000_000]),
+      budget: mostly<number | null>([null, 10_000_000, 55_500_000, 1_000_000_000], [0, 1, 9_999_999, 1_000_000_001, 5_000_000_000, 10_000_000.5]),
+      setBy: fc.option(member, { nil: null, freq: 6 }), rev: mostly([1, 999_999_999], [1_000_000_000]), updatedBy: member,
+      updatedAt: mostly([0, 1], [-1]),
+    })
+    let onRows = 0
     await fc.assert(fc.asyncProperty(arb, async a => {
+      // The table's own CHECKs: such a row can't exist.
+      fc.pre(a.enabled === 0 || (a.budget !== null && a.budget > 0 && a.setBy !== null))
       await db.prepare('DELETE FROM proactive_gate').run()
-      // The table's CHECK refuses `enabled` without a positive budget: such a row can't exist.
-      const row = a.row !== null && a.row.enabled && !(a.row.budget !== null && a.row.budget > 0) ? { ...a.row, enabled: false } : a.row
-      if (row !== null) await setGate({ enabled: row.enabled, budgetMicro: row.budget })
+      const row = { id: 1, enabled: a.enabled, epoch: a.epoch, budget_micro: a.budget, budget_set_by: a.setBy, quiet_from: '20:00',
+        quiet_to: '07:00', brief_at: '07:30', rev: a.rev, updated_by: a.updatedBy, updated_at_ms: a.updatedAt }
+      if (a.present) {
+        await db.prepare(`INSERT INTO proactive_gate (id, enabled, epoch, budget_micro, budget_set_by, quiet_from, quiet_to, brief_at, rev, updated_by, updated_at_ms)
+          VALUES (1, ?, ?, ?, ?, '20:00', '07:00', '07:30', ?, ?, ?)`).bind(a.enabled, a.epoch, a.budget, a.setBy, a.rev, a.updatedBy, a.updatedAt).run()
+      }
       const got = (await db.prepare(`SELECT ${poolCapMicroSql(a.build)} AS cap`).first<{ cap: number }>())!.cap
-      const expected = a.build && row !== null && row.enabled ? Math.min(row.budget!, 1_000_000_000) : 0
-      expect(got).toBe(expected)
-    }), { numRuns: 200 })
+      const whole = a.present && GateRow.safeParse(row).success
+      const on = a.build && whole && a.enabled === 1 && (a.budget ?? 0) > 0 && a.setBy !== null
+      if (on) onRows++
+      expect(got).toBe(on ? a.budget : 0)
+    }), { numRuns: 400 })
+    // The control: some rows really were on.
+    expect(onRows).toBeGreaterThan(5)
   })
 
   it('C: the month-length expression gives every month\'s days, leap years included, for calendar and pool keys', async () => {
