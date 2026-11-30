@@ -250,9 +250,10 @@ export const CASES: Record<string, RouteCase> = {
   // sign-in). It needs no caller: every caller, a JWT or none, gets the same 200 document (connect-signin.spec.ts reads it).
   'GET /oauth/client.json': { design: d('webhook', []), path: '/oauth/client.json', passes: 200 },
   // Stage 1 M5 (section 6 of the M5 plan; M5-R), rows 180 to 191: Proactive mode. Every route answers 503 `not_built`
-  // until its package fills it (M5-S 180 and 181, M5-W 183 to 187, M5-K 189 and 190, M5-V 191), so nothing is written.
-  'GET /api/proactive': { design: d('baseline', ALL), path: '/api/proactive', passes: 503 },
-  'PUT /api/proactive': { design: d('baseline', ['admin', 'inhouse']), path: '/api/proactive', json: {}, passes: 503 },
+  // until its package fills it (M5-W 183 to 187, M5-K 189 and 190, M5-V 191), so nothing is written. M5-S filled 180
+  // (the state) and 181 (the empty body fails its schema: 400, nothing written).
+  'GET /api/proactive': { design: d('baseline', ALL), path: '/api/proactive', passes: 200 },
+  'PUT /api/proactive': { design: d('baseline', ['admin', 'inhouse']), path: '/api/proactive', json: {}, passes: 400 },
   'GET /api/watchlist': { design: d('brand_data', ALL), path: '/api/watchlist', passes: 503 },
   'POST /api/watchlist/:id/accept': { design: d('brand_data', ['admin', 'inhouse']), path: `/api/watchlist/${NO_CHECK}/accept`, json: {}, passes: 503 },
   'POST /api/watchlist/:id/decline': { design: d('brand_data', ['admin', 'inhouse']), path: `/api/watchlist/${NO_CHECK}/decline`, json: {}, passes: 503 },

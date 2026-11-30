@@ -9,6 +9,10 @@
 // - https://docs.slack.dev/reference/methods/auth.revoke
 // Tool and argument names follow S4's `tools/list`; the orchestrator's live check confirms them before freezing, and
 // the nightly (W5) fails on drift.
+// Stage 1 M5-P1a (N64): background work reads Slack only through the two entries marked `unattended` (one channel each,
+// named by `channel_id`): an unattended call runs them only for a channel an Admin listed for background reads, re-checked
+// at Slack on every call (registry/unattended.ts). Every search, the channel lists, the members and the profiles are left
+// out of background work, and so is any entry added later until it is marked here.
 import { z } from 'zod'
 import type { McpClientConfig, McpConnectorModule, McpToolEntry } from '../../../registry/registry'
 
@@ -56,6 +60,7 @@ export const slackTools: readonly McpToolEntry[] = [
     description: 'Reads the latest messages of one public Slack channel (25 per page). Narrow with oldest or latest (message timestamps).',
     input: z.strictObject({ channel_id: CHANNEL_ID, cursor: CURSOR.optional(), oldest: TS.optional(), latest: TS.optional() }),
     fixed: { response_format: 'concise', limit: 25 },
+    unattended: { channelArg: 'channel_id' },
   },
   {
     name: 'slack_read_thread',
@@ -63,6 +68,7 @@ export const slackTools: readonly McpToolEntry[] = [
     description: 'Reads the replies of one Slack thread (25 per page), given its channel id and the parent message timestamp.',
     input: z.strictObject({ channel_id: CHANNEL_ID, message_ts: TS, cursor: CURSOR.optional() }),
     fixed: { response_format: 'concise', limit: 25 },
+    unattended: { channelArg: 'channel_id' },
   },
   {
     name: 'slack_list_user_channels',
