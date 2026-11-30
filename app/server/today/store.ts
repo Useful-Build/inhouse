@@ -3,7 +3,7 @@
 // (`TodayItemSchema`) and fail loud on a row that doesn't parse.
 import type { Problem } from '../../shared/contract/problem.ts'
 import { TodayItemSchema } from '../../shared/contract/today.ts'
-import type { TodayAside, TodayItem } from '../../shared/contract/today.ts'
+import type { TodayAnswer, TodayAside, TodayCardMeta, TodayCoverageLine, TodayItem } from '../../shared/contract/today.ts'
 import { recordActivity } from '../activity/store.ts'
 import { auditInsert } from '../db/audit.ts'
 import type { AuditHook } from '../db/audit.ts'
@@ -11,6 +11,7 @@ import { writeStamp } from '../db/ids.ts'
 import type { At, Outcome } from '../db/members.ts'
 import { all, first, storage, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
+import { findingCards, findingCoverage } from '../proactive/findings.ts'
 import { DEFAULT_TZ } from '../usage/month.ts'
 import { intlZone } from '../routines/slots.ts'
 import { brandCurrency } from './result.ts'
@@ -51,8 +52,11 @@ export function hides(r: Pick<AsideRow, 'reason' | 'at_ms'>, nowMs: number, zone
 }
 
 interface Shown {
-  /** The cards to list, in order: the shown run's items, then the status cards. */
+  /** The cards to list, in order: the shown run's items, then the status cards, then the open findings (urgent first, then the newest change; Stage 1 M5-D). */
   problems: Problem[]
+  /** The finding cards' marks, by id (Stage 1 M5-D), and the coverage lines Proactive adds. Both empty while nothing is being watched. */
+  meta: Record<string, TodayCardMeta>
+  coverage: TodayCoverageLine[]
   /** Which of them are items of the shown run or cards: every id the aside rows may name. */
   ids: string[]
   zone: (ms: number) => { date: string }
@@ -82,8 +86,12 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
       db, stmt('SELECT item_json FROM today_items WHERE slot_key = ? ORDER BY rowid', view.shown.slot_key),
     )).map(r => TodayItemSchema.parse(JSON.parse(r.item_json)))
     const cards = await Promise.all(view.cards.map(async c => cardProblem(c, await cardId(c.localDate, c.cause, c.hashed), currency)))
-    const problems = [...items.map(i => toProblem(i, currency)), ...cards]
-    return { problems, ids: problems.map(p => p.id), zone }
+    const found = await findingCards(db, currency)
+    const problems = [...items.map(i => toProblem(i, currency)), ...cards, ...found.cards.map(f => f.problem)]
+    return {
+      problems, ids: problems.map(p => p.id), zone,
+      meta: Object.fromEntries(found.cards.map(f => [f.problem.id, f.meta])), coverage: findingCoverage(found.open),
+    }
   }
 
   const asideRows = async (ids: readonly string[]): Promise<AsideRow[]> => {
@@ -97,14 +105,22 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
   }
 
   return {
-    /** Route 57: the cards to show (set aside ones left out) and the records of every card of the shown run. */
-    async read(nowMs: number): Promise<{ items: Problem[]; aside: Record<string, TodayAside> }> {
+    /**
+     * Route 57: the cards to show (set aside ones left out) and the records of every card of the shown run. Stage 1 M5-D: `meta`
+     * (a finding's mark, by its card's id, for the cards shown) and `coverage` come only when there is something to say, so an
+     * answer with no findings is what it always was.
+     */
+    async read(nowMs: number): Promise<TodayAnswer> {
       const s = await shown(nowMs)
       const rows = await asideRows(s.ids)
       const byId = new Map(rows.map(r => [r.item_id, r]))
+      const items = s.problems.filter(p => { const r = byId.get(p.id); return r === undefined || !hides(r, nowMs, s.zone) })
+      const meta = Object.fromEntries(items.flatMap(p => (s.meta[p.id] ? [[p.id, s.meta[p.id]!] as const] : [])))
       return {
-        items: s.problems.filter(p => { const r = byId.get(p.id); return r === undefined || !hides(r, nowMs, s.zone) }),
+        items,
         aside: Object.fromEntries(rows.map(r => [r.item_id, record(r)])),
+        ...(Object.keys(meta).length > 0 ? { meta } : {}),
+        ...(s.coverage.length > 0 ? { coverage: s.coverage } : {}),
       }
     },
 
