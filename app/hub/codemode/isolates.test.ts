@@ -124,10 +124,31 @@ describe('one live run per id (#808 round 1, 2b)', () => {
       await api.call('desk', 'notes_search', {})
       return 'first done'
     }
-    const a = w.go(code, share)
-    const b = w.go(code, share)
-    // Long enough for the second run to reach its script if nothing held it back.
-    for (let i = 0; i < 20; i++) await new Promise(r => setTimeout(r, 0))
+    // Explicit signals, no waiting on the clock: run 1 is inside its script, and run 2 has asked the ledger for its turn.
+    let firstIn!: () => void
+    const firstEntered = new Promise<void>(r => (firstIn = r))
+    let secondAsked!: () => void
+    const secondAsking = new Promise<void>(r => (secondAsked = r))
+    let acquires = 0
+    let secondGotTurn = false
+    const acquire = w.ledger.acquire.bind(w.ledger)
+    w.ledger.acquire = (...args) => {
+      const n = ++acquires
+      if (n === 2) secondAsked()
+      return acquire(...args).then(turn => {
+        if (n === 2) secondGotTurn = true
+        return turn
+      })
+    }
+    const gated: Script = async (api, state) => {
+      if (!state.live) firstIn()
+      return share(api, state)
+    }
+    const a = w.go(code, gated)
+    const b = w.go(code, gated)
+    await Promise.all([firstEntered, secondAsking])
+    // Run 2 is at the ledger, run 1 holds the id (open on the gate): run 2 has not got its turn, so not its script.
+    expect(secondGotTurn).toBe(false)
     expect(order).toEqual(['first'])
     expect(w.loader.gets).toBe(1)
     release()
