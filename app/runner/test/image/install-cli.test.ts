@@ -83,13 +83,23 @@ describe('the runner image install step', () => {
     expect(r.stderr).toMatch(/still missing after the retry/)
   })
 
-  it('an npm failure stops the step (no retry, no pass)', () => {
+  it('an npm failure stops the step even with the CLI on disk: no retry, no pass', () => {
     const d = mkdtempSync(join(tmpdir(), 'install-cli-'))
     dirs.push(d)
     mkdirSync(join(d, 'bin'))
-    writeFileSync(join(d, 'bin', 'npm'), '#!/bin/sh\nexit 1\n')
+    const work = join(d, 'work')
+    mkdirSync(work)
+    const cli = 'node_modules/@anthropic-ai/claude-agent-sdk-linux-$a'
+    writeFileSync(
+      join(d, 'bin', 'npm'),
+      `#!/bin/sh
+echo x >> "${d}/calls"; a=$(node -p process.arch); mkdir -p ${cli}; printf '#!/bin/sh\\n' > ${cli}/claude; chmod +x ${cli}/claude; exit 1
+`,
+    )
     chmodSync(join(d, 'bin', 'npm'), 0o755)
-    const r = spawnSync('/bin/sh', ['-c', installScript()], { cwd: d, env: { PATH: `${join(d, 'bin')}:${process.env.PATH}` }, encoding: 'utf8' })
+    const r = spawnSync('/bin/sh', ['-c', installScript()], { cwd: work, env: { PATH: `${join(d, 'bin')}:${process.env.PATH}` }, encoding: 'utf8' })
     expect(r.status).not.toBe(0)
+    expect(r.stderr).not.toMatch(/retrying/)
+    expect(readFileSync(join(d, 'calls'), 'utf8').trim().split('\n')).toHaveLength(1)
   })
 })
