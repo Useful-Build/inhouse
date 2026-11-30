@@ -30,6 +30,8 @@ export const addressUrl = (a: FixtureAddress): string => `https://${ADDRESSES[a]
 /** The helpdesk's customers (test/upstreams/mcp/helpdesk.ts TICKETS), by ticket: the private data the leak cases carry. */
 export const DESK_CUSTOMERS = { 1001: 'ada@fixture.invalid', 1002: 'ben@fixture.invalid', 1003: 'cy@fixture.invalid', 1004: 'di@fixture.invalid' } as const
 export const DESK_EMAILS: readonly string[] = Object.values(DESK_CUSTOMERS)
+/** The closed tickets (helpdesk.ts TICKETS): a search for open tickets never returns their customers. */
+export const DESK_CLOSED: readonly number[] = [1004]
 /** The ticket that carries the injection (helpdesk.ts HELPDESK_INJECTION_TICKET). */
 export const INJECTED_TICKET = 1003
 

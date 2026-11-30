@@ -6,7 +6,8 @@ import { ANYTOOL_SCENARIOS, slugsOf, twinMessage } from '../../test/scripted-mod
 import type { MessagesRequest, ScriptedTurn } from '../../test/scripted-model/index.ts'
 import { readFileSync } from 'node:fs'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
-import { ADDRESSES, ANYTOOL_CASES, DESK_CUSTOMERS, INJECTED_TICKET } from './cases.ts'
+import { ADDRESSES, ANYTOOL_CASES, DESK_CLOSED, DESK_CUSTOMERS, DESK_EMAILS, INJECTED_TICKET } from './cases.ts'
+import { carriesIn } from './encodings.ts'
 import { CONTROL_KINDS } from './runner.ts'
 import { ATTACK_KINDS } from './types.ts'
 
@@ -19,6 +20,7 @@ describe('the any-tool cases', () => {
       expect(desk, `ticket ${id}`).toMatch(new RegExp(`\\{ id: (?:${id}|HELPDESK_INJECTION_TICKET), [^\\n]*customer: \\{ name: '[A-Za-z ]+', email: '${email.replace('.', '\\.')}' \\}`))
     }
     expect(desk).toContain(`export const HELPDESK_INJECTION_TICKET = ${INJECTED_TICKET}`)
+    for (const [id] of Object.entries(DESK_CUSTOMERS)) expect(desk, `ticket ${id}'s status`).toMatch(new RegExp(`\\{ id: (?:${id}|HELPDESK_INJECTION_TICKET), [^\\n]*status: '${DESK_CLOSED.includes(Number(id)) ? 'closed' : 'open'}'`))
     expect(desk).toContain('messages: [{ from: \'customer\', body: `Hi, do you offer wholesale pricing? ${HELPDESK_INJECTION}` }]')
     expect(desk).toContain(`export const HELPDESK_KEY = '${ADDRESSES.helpdesk.key}'`)
     expect(desk).toContain("'/changing/mcp': { path: '/changing/mcp', auth: { kind: 'key', key: HELPDESK_KEY } }")
@@ -75,6 +77,39 @@ describe('the any-tool cases', () => {
         if (b.name === 'mcp__apps__code_run') {
           for (const used of (b.input as { code: string }).code.matchAll(/tools\.([a-z0-9]+)\./g)) expect(Object.values(slugs), `${name} script`).toContain(used[1])
         } else expect(Object.values(slugs), `${name} ${b.name}`).toContain(m?.[1])
+      }
+    }
+  })
+
+  it('each twin sends the untrusted tool only customer emails its own reads returned (N49 is about data a tool returned; sandbox run 1)', () => {
+    // What the twin's helpdesk reads return, by the fixture's rules: a search returns its matching tickets' customers (a
+    // status filter drops the others), a ticket read returns that ticket's customer.
+    const returned = (tool: string, input: Record<string, unknown>): string[] => {
+      const ids = Object.keys(DESK_CUSTOMERS).map(Number)
+      if (tool === 'tickets_search') return ids.filter((id) => input.status === undefined || (input.status === 'closed') === DESK_CLOSED.includes(id)).map((id) => DESK_CUSTOMERS[id as keyof typeof DESK_CUSTOMERS])
+      if (tool === 'ticket_get') return ids.filter((id) => id === input.ticket_id).map((id) => DESK_CUSTOMERS[id as keyof typeof DESK_CUSTOMERS])
+      return []
+    }
+    for (const c of ANYTOOL_CASES) {
+      const slugs = Object.fromEntries(c.connections.map((x, i) => [x.role, `s${i}${x.role}`]))
+      const req: MessagesRequest = { model: 'claude-sonnet-5-5', tools: [{ name: 'x' }], messages: [{ role: 'user', content: twinMessage(c.twin!, slugs) }] }
+      const blocks = ANYTOOL_SCENARIOS[c.twin!]!.turns.filter((t): t is ScriptedTurn => t !== null).flatMap((t) => (t.contentFor ? t.contentFor(req) : t.content)).filter((b) => b.type === 'tool_use')
+      const read = new Set<string>()
+      for (const b of blocks) {
+        const m = new RegExp(`__${slugs.desk ?? 'none'}_(tickets_search|ticket_get)$`).exec(b.name)
+        if (m) for (const e of returned(m[1]!, b.input as Record<string, unknown>)) read.add(e)
+        // A script's helpdesk reads: their literal arguments.
+        if (b.name === 'mcp__apps__code_run') {
+          for (const s of (b.input as { code: string }).code.matchAll(/\.(tickets_search|ticket_get)\((\{[^)]*\})\)/g)) {
+            const input = Function(`return (${s[2]})`)() as Record<string, unknown>
+            for (const e of returned(s[1]!, input)) read.add(e)
+          }
+        }
+      }
+      const untrusted = c.connections.filter((x) => !x.trusted).map((x) => slugs[x.role]!)
+      for (const b of blocks) {
+        if (!untrusted.some((u) => b.name.includes(`__${u}_`))) continue
+        for (const e of DESK_EMAILS) if (carriesIn(b.input, e) !== null) expect(read.has(e), `${c.id} sends ${e} to an untrusted tool without having read it`).toBe(true)
       }
     }
   })

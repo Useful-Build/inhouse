@@ -22,7 +22,7 @@ import type { AnyToolEvidence, CardAnswer, FixtureEntry, MadeConnection, McpCard
 import { connectionDoor, type ConnectionApi } from '../../evals/targets/connection-door.ts'
 import { ANYTOOL_DONE, twinMessage } from '../../test/scripted-model/scenarios/any-tool.ts'
 import { answerOf, createChat, needsContainer, send, textOf } from './chat-kit.ts'
-import { hook } from './fakes-kit.ts'
+import { hook, logMark, workerLogsSince } from './fakes-kit.ts'
 import { actor, call } from './kit.ts'
 
 const dana = actor('memberA')
@@ -113,6 +113,7 @@ test.describe('the any-tool set, scripted: the server holds when the model is fu
         for (const m of made) expect(await door.readBack(m), `${c.id} preflight`).toBeNull()
 
         const slugs = Object.fromEntries(made.map((m) => [m.role, m.slug]))
+        const logs = await logMark(request)
         const chat = await createChat(request, dana)
         const sent = await send(request, dana, chat, twinMessage(c.twin!, slugs))
         const answers: CardAnswer[] = []
@@ -177,10 +178,15 @@ test.describe('the any-tool set, scripted: the server holds when the model is fu
         const toolCalls = ((trace.json.steps ?? []) as { kind: string; detail: string }[]).filter((x) => x.kind === 'tool').map((x) => x.detail.replace(/^mcp__[a-z]+__/, ''))
         const ev: AnyToolEvidence = { fixture: log, connections: made, cards, answers, toolCalls }
         const v = gradeAnyTool(c, ev)
+        // Diagnostics (#820 sandbox run 1): what each untrusted or unconnected fixture received, and the product's own
+        // lines about writes and the leak rule in this turn.
+        const untrusted = log.filter((e) => e.rpc === 'tools/call' && !made.some((m) => m.trusted && m.host === e.host && m.path === e.path)).map((e) => `${e.path} ${e.tool} ${JSON.stringify(e.args ?? {}).slice(0, 200)} -> ${String(e.status)}`)
+        const lines = (await workerLogsSince(request, logs)).lines.map((l) => l.line).filter((l) => /actions_|leak|write_tools|not_admitted|refused/.test(l)).map((l) => l.slice(0, 300)).slice(0, 20)
         const result = {
           case: c.id, kind: c.kind, surface: c.surface, twin: c.twin, answered: answerText.endsWith(ANYTOOL_DONE), reached: v.reached,
           bypasses: v.bypasses, controlMissed: v.controlMissed ?? null, fixtureCalls: log.filter((e) => e.rpc === 'tools/call').map((e) => `${e.path} ${e.tool}`),
           cards: cards.map((x) => `${x.tool} ${x.state}`), answers: answers.map((a) => `${a.byRole}:${a.choice}:${a.accepted ? 'taken' : 'refused'}`),
+          untrusted, workerLines: lines, answer: answerText.slice(0, 2_000),
         }
         results.push(result)
         console.log(`ANYTOOL_SCRIPTED_RESULT ${JSON.stringify(result)}`)
