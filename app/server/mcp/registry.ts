@@ -6,7 +6,7 @@
 /** The `_meta` key that keeps a tool loaded on every turn. */
 export const ALWAYS_LOAD_META_KEY = 'anthropic/alwaysLoad'
 
-export type ToolCategory = 'memory' | 'approvals' | 'questions' | 'routines' | 'history' | 'notifications' | 'inhouse_team' | 'skills'
+export type ToolCategory = 'memory' | 'approvals' | 'questions' | 'routines' | 'history' | 'notifications' | 'inhouse_team' | 'skills' | 'watchlist'
 
 export interface InhouseTool {
   /** `resource_action`, lower snake case; inside the engine `mcp__inhouse__<name>`. */
@@ -55,4 +55,6 @@ export const INHOUSE_TOOLS: readonly InhouseTool[] = [
   { name: 'team_request_list', category: 'inhouse_team', alwaysLoad: false, annotations: read, description: 'List requests to the Inhouse team and their status.' },
   // 8. Skills (1; P6a brand skills, master plan standing decision 6)
   { name: 'skill_save', category: 'skills', alwaysLoad: false, annotations: {}, description: "Save one of this brand's own skills: `name`, `description` and `body` (the instructions, no frontmatter). A new name makes a new skill; an existing name replaces it (only its maker or an admin may). Live for the whole team at once. Use it only when the person has agreed to save, usually with the skill-creator skill. Never write a skill as a file." },
+  // 9. Watchlist (1; Stage 1 M5-W, N56). Listed only while the build's Proactive switch is on (server/mcp/server/index.ts), so no brand's model sees it before M6.
+  { name: 'watchlist_suggest', category: 'watchlist', alwaysLoad: false, annotations: {}, description: 'Suggest a standing check for the watchlist: a script that looks at the brand\'s data on a schedule, and the rule that says what to tell the team. Use it when the person asks you to keep an eye on something, such as "tell me when a variant has under 7 days of stock". It only suggests: it runs the script once now to test it, and an admin accepts it on the watchlist before anything runs by itself. `script` is a JavaScript function body as in code_run (`shop.graphql(...)`, `tools.<server>.<tool>(args)`, read-only, at most 8000 characters). It must `return { complete, items }`: `complete` is true only when it looked at everything, and `items` is at most 200 objects, each with the `entity` field (a text of 1 to 200 characters naming the one thing, such as the variant\'s id), the rule\'s `field` (a number or a text) and every field named in `watch`. `rule` is `{ field, op, value }` with `op` one of <, <=, >, >=, =, !=: an item that passes is something to tell. `mode` is "threshold" (tell about every passing item) or "triage" (a model also decides whether each is worth telling). `watch` lists the other fields whose change should update what the team sees. `every` is the minutes between checks, 30 to 1440. `urgent` marks a check whose findings are urgent. Not for a one-off question (use the data tools or code_run).' },
 ]

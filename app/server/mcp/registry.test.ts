@@ -17,6 +17,8 @@ const THE_20 = [
   'team_request_create', 'team_request_list',
   // P6a brand skills (master plan standing decision 6).
   'skill_save',
+  // Stage 1 M5-W (N56): the 23rd; the server lists it only while the build's Proactive switch is on.
+  'watchlist_suggest',
 ]
 const THE_6 = ['memory_search', 'memory_save', 'approval_request', 'question_ask', 'history_search', 'notification_send']
 

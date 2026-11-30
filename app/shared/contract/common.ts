@@ -54,6 +54,9 @@ export const ErrorReasonSchema = z.enum([
   'connections_off', 'not_built',
   // Stage 1 M5 (M5-A, Q11, N54): turning Proactive on (route 181, 403) in a build whose switch (`PROACTIVE_ON`) is off.
   'proactive_off_build',
+  // Stage 1 M5-W (routes 184 to 187): a check that isn't waiting (accept, decline) or isn't active (an edit), a script that isn't the one
+  // the request pinned, and the watchlist's caps: 10 active checks, and at most 150 planned polls a day.
+  'not_suggested', 'not_active', 'script_changed', 'too_many_active', 'too_many_polls',
   // Stage 1 M4-D (N38) with M4-U1: why detect, the check or a credential refused, one of the fixed plain reasons (400 `invalid`).
   ...CONNECT_REASON_CODES,
 ])

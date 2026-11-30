@@ -15,6 +15,7 @@ import { notAvailableYet } from '../tools/stubs/index.ts'
 import type { ToolScope } from './tool.ts'
 import type { ApprovalsWiring } from '../tools/approvals/index.ts'
 import type { NotifyDeps } from '../tools/notifications/deps.ts'
+import type { WatchWiring } from '../tools/watchlist/dry-run.ts'
 
 /** The protocol versions this server speaks, newest first; an `initialize` asking for another gets the newest. */
 export const MCP_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'] as const
@@ -40,10 +41,17 @@ export interface McpDeps {
    * since M2-H's answer screen). Absent is off: it isn't listed, and a call to it gets `not_available_yet`.
    */
   questions?: boolean
+  /**
+   * Stage 1 M5-W (N56): `watchlist_suggest`'s wiring, passed on to the tool as it is. The tool is listed and served only
+   * while this is present and its `on()` answers true (the build's Proactive switch); absent is off.
+   */
+  watch?: WatchWiring
 }
 
 /** The tools this server leaves out while questions are off. */
 export const QUESTION_TOOLS: readonly string[] = ['question_ask']
+/** The tools this server leaves out while the Proactive switch is off (no wiring, or `on()` false). */
+export const WATCH_TOOLS: readonly string[] = ['watchlist_suggest']
 
 /** The largest body a call may send. */
 const MAX_BODY_BYTES = 256 * 1024
@@ -63,10 +71,10 @@ const rpcResult = (id: Id, result: unknown) => json({ jsonrpc: '2.0', id, result
 
 /**
  * `tools/list`: the registry's tools in order, each with its input schema, annotations and the always-load mark; without
- * `question_ask` while questions are off.
+ * `question_ask` while questions are off, and without `watchlist_suggest` while the Proactive switch is off.
  */
-function toolList(questions: boolean) {
-  return INHOUSE_TOOLS.filter(t => questions || !QUESTION_TOOLS.includes(t.name)).map(t => ({
+function toolList(questions: boolean, watch: boolean) {
+  return INHOUSE_TOOLS.filter(t => (questions || !QUESTION_TOOLS.includes(t.name)) && (watch || !WATCH_TOOLS.includes(t.name))).map(t => ({
     name: t.name,
     description: t.description,
     inputSchema: z.toJSONSchema(TOOL_HANDLERS.get(t.name)!.input, { io: 'input' }),
@@ -74,6 +82,9 @@ function toolList(questions: boolean) {
     ...(t.alwaysLoad ? { _meta: { [ALWAYS_LOAD_META_KEY]: true } } : {}),
   }))
 }
+
+/** Whether `watchlist_suggest` is on: a wiring, and the build's switch on now (read at each list and call). */
+const watchOn = (deps: McpDeps): boolean => deps.watch !== undefined && deps.watch.on()
 
 const isId = (v: unknown): v is Id => typeof v === 'string' || (typeof v === 'number' && Number.isInteger(v))
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -130,7 +141,7 @@ export async function handleMcp(request: Request, scope: McpScope, deps: McpDeps
     case 'ping':
       return rpcResult(id, {})
     case 'tools/list':
-      return rpcResult(id, { tools: toolList(deps.questions === true) })
+      return rpcResult(id, { tools: toolList(deps.questions === true, watchOn(deps)) })
     case 'tools/call': {
       const name = params?.name
       const args = params?.arguments ?? {}
@@ -138,6 +149,8 @@ export async function handleMcp(request: Request, scope: McpScope, deps: McpDeps
       if (!impl) return rpcError(id, INVALID_PARAMS, `Unknown tool: ${typeof name === 'string' ? name : '(no name)'}`)
       // Questions off: the stub's answer, before the arguments are read (nothing is asked, nothing waits).
       if (deps.questions !== true && QUESTION_TOOLS.includes(name as string)) return rpcResult(id, await notAvailableYet(name as string).call({}, { ...scope, nowMs: (deps.now ?? Date.now)(), requestId: `mcp-${crypto.randomUUID()}` }, { db: deps.db }))
+      // The Proactive switch off: the same stub answer, before the arguments are read (nothing is checked, nothing is written).
+      if (!watchOn(deps) && WATCH_TOOLS.includes(name as string)) return rpcResult(id, await notAvailableYet(name as string).call({}, { ...scope, nowMs: (deps.now ?? Date.now)(), requestId: `mcp-${crypto.randomUUID()}` }, { db: deps.db }))
       const parsed = impl.input.safeParse(args)
       // Input errors are tool execution errors (2025-11-25), so the model can read them and correct its call.
       if (!parsed.success) return rpcResult(id, refusal('invalid_arguments', `The arguments don't fit ${name}: ${issues(parsed.error)}. Fix them and call it again.`))
@@ -145,7 +158,7 @@ export async function handleMcp(request: Request, scope: McpScope, deps: McpDeps
       const toolUseId = toolUseIdOf(params?._meta)
       const call: ToolScope = { ...scope, nowMs: now(), requestId: `mcp-${crypto.randomUUID()}`, ...(toolUseId ? { toolUseId } : {}) }
       try {
-        return rpcResult(id, await impl.call(parsed.data, call, { db: deps.db, ...(deps.notify ? { notify: deps.notify } : {}), ...(deps.approvals ? { approvals: deps.approvals } : {}) }))
+        return rpcResult(id, await impl.call(parsed.data, call, { db: deps.db, ...(deps.notify ? { notify: deps.notify } : {}), ...(deps.approvals ? { approvals: deps.approvals } : {}), ...(deps.watch ? { watch: deps.watch } : {}) }))
       } catch (err) {
         if (err instanceof StoreUnavailableError) {
           console.error({ event: 'mcp_store_unavailable', tool: name, error: safeError(err) })

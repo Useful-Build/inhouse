@@ -29,7 +29,7 @@ const db = env.DB
 const AUTH_CALLS = new Set(['resolvePerson', 'resolveInhouse', 'serviceMember', 'active', 'supportAccess'])
 
 type Role = 'member' | 'admin' | 'inhouse'
-interface LedgerRow { n: number; method: 'GET' | 'PUT' | 'POST' | 'DELETE'; pattern: string; class: 'baseline' | 'brand_data'; allow: Role[]; path: string }
+interface LedgerRow { n: number; method: 'GET' | 'PUT' | 'POST' | 'DELETE'; pattern: string; class: 'baseline' | 'brand_data'; allow: Role[]; path: string; built?: true }
 
 const NO_CHECK = 'wc_AAAAAAAAAAAAAAAAAAAAAA'
 const NO_ACTION = 'ac_AAAAAAAAAAAAAAAAAAAAAA'
@@ -37,11 +37,11 @@ const NO_ACTION = 'ac_AAAAAAAAAAAAAAAAAAAAAA'
 const LEDGER: readonly LedgerRow[] = [
   { n: 180, method: 'GET', pattern: '/api/proactive', class: 'baseline', allow: ['member', 'admin', 'inhouse'], path: '/api/proactive' },
   { n: 181, method: 'PUT', pattern: '/api/proactive', class: 'baseline', allow: ['admin', 'inhouse'], path: '/api/proactive' },
-  { n: 183, method: 'GET', pattern: '/api/watchlist', class: 'brand_data', allow: ['member', 'admin', 'inhouse'], path: '/api/watchlist' },
-  { n: 184, method: 'POST', pattern: '/api/watchlist/:id/accept', class: 'brand_data', allow: ['admin', 'inhouse'], path: `/api/watchlist/${NO_CHECK}/accept` },
-  { n: 185, method: 'POST', pattern: '/api/watchlist/:id/decline', class: 'brand_data', allow: ['admin', 'inhouse'], path: `/api/watchlist/${NO_CHECK}/decline` },
-  { n: 186, method: 'PUT', pattern: '/api/watchlist/:id', class: 'brand_data', allow: ['admin', 'inhouse'], path: `/api/watchlist/${NO_CHECK}` },
-  { n: 187, method: 'DELETE', pattern: '/api/watchlist/:id', class: 'brand_data', allow: ['admin', 'inhouse'], path: `/api/watchlist/${NO_CHECK}` },
+  { n: 183, method: 'GET', pattern: '/api/watchlist', class: 'brand_data', allow: ['member', 'admin', 'inhouse'], path: '/api/watchlist', built: true },
+  { n: 184, method: 'POST', pattern: '/api/watchlist/:id/accept', class: 'brand_data', allow: ['admin', 'inhouse'], path: `/api/watchlist/${NO_CHECK}/accept`, built: true },
+  { n: 185, method: 'POST', pattern: '/api/watchlist/:id/decline', class: 'brand_data', allow: ['admin', 'inhouse'], path: `/api/watchlist/${NO_CHECK}/decline`, built: true },
+  { n: 186, method: 'PUT', pattern: '/api/watchlist/:id', class: 'brand_data', allow: ['admin', 'inhouse'], path: `/api/watchlist/${NO_CHECK}`, built: true },
+  { n: 187, method: 'DELETE', pattern: '/api/watchlist/:id', class: 'brand_data', allow: ['admin', 'inhouse'], path: `/api/watchlist/${NO_CHECK}`, built: true },
   { n: 189, method: 'GET', pattern: '/api/proactive/slack-channels', class: 'baseline', allow: ['admin'], path: '/api/proactive/slack-channels' },
   { n: 190, method: 'PUT', pattern: '/api/proactive/slack-channels', class: 'baseline', allow: ['admin'], path: '/api/proactive/slack-channels' },
   { n: 191, method: 'POST', pattern: '/api/actions/:id/reverse', class: 'baseline', allow: ['admin'], path: `/api/actions/${NO_ACTION}/reverse` },
@@ -129,10 +129,10 @@ describe('the rows are section 6, exactly (failure 1)', () => {
   })
 })
 
-describe('every M5 route answers `not_built` to whoever its row lets in, and nothing else runs (failure 2)', () => {
+describe('every unbuilt M5 route answers `not_built` to whoever its row lets in, and nothing else runs (failure 2)', () => {
   it('Admins, Members on the reads, and the Inhouse team on 180 and 181 without a grant: 503 not_built, no store call, no line, no row', async () => {
     const before = await lastAuditId()
-    for (const l of LEDGER) {
+    for (const l of LEDGER.filter(x => !x.built)) {
       for (const role of ['admin', 'member', 'inhouse'] as const) {
         if (!l.allow.includes(role) || (role === 'inhouse' && l.class === 'brand_data')) continue
         calls = []
@@ -174,15 +174,16 @@ describe('the Inhouse team is refused on 189 to 191, with or without a live gran
 })
 
 describe('the Inhouse team reaches the watchlist only under a live grant, each request logged first (failure 5)', () => {
-  it('without a grant 183 to 187 are grant_required; with one each answers not_built after its support.access line', async () => {
+  it('without a grant 183 to 187 are grant_required; with one each runs its handler after its support.access line (M5-W filled them: 183 reads, a write with an empty body is refused)', async () => {
     const watchlist = LEDGER.filter(l => l.class === 'brand_data')
     expect(watchlist.map(l => l.n)).toEqual([183, 184, 185, 186, 187])
     for (const l of watchlist) expect(await call(l, 'inhouse'), `${l.n} without a grant`).toEqual(GRANT_REQUIRED)
     const grantId = await liveGrant()
     const before = await lastAuditId()
     calls = []
-    for (const l of watchlist) expect(await call(l, 'inhouse'), `${l.n} with a grant`).toEqual(NOT_BUILT)
-    expect(handlerCalls()).toEqual([])
+    for (const l of watchlist) expect((await call(l, 'inhouse')).status, `${l.n} with a grant`).toBe(l.n === 183 ? 200 : 400)
+    // Only the read touches the watchlist's store; a write's empty body is refused before any store call.
+    expect(handlerCalls()).toEqual(['list'])
     expect(await linesAfter(before)).toEqual(watchlist.map(l => [who.inhouse, 'support.access', { grantId, method: l.method, route: l.pattern }]))
     // Baseline rows never write the line, grant or not.
     const quiet = await lastAuditId()

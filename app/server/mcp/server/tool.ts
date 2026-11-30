@@ -3,6 +3,7 @@
 import type { z } from 'zod'
 import type { NotifyDeps } from '../tools/notifications/deps.ts'
 import type { ApprovalsWiring } from '../tools/approvals/index.ts'
+import type { WatchWiring } from '../tools/watchlist/dry-run.ts'
 
 /** Who and what a call runs for: the run token's grant (the egress), plus this call's clock and request id. */
 export interface ToolScope {
@@ -27,7 +28,7 @@ export interface ToolResult {
   isError?: true
 }
 
-/** The 22 tool names of the registry (agent-tools, plus P6a's `skill_save` and M3-T's `member_find`); `tools/index.ts` checks at load that they equal the registry's. */
+/** The 23 tool names of the registry (agent-tools, plus P6a's `skill_save`, M3-T's `member_find` and M5-W's `watchlist_suggest`); `tools/index.ts` checks at load that they equal the registry's. */
 export const INHOUSE_TOOL_NAMES = [
   'memory_search', 'memory_save', 'memory_update', 'memory_forget', 'memory_list',
   'approval_request', 'approval_get', 'approval_list', 'approval_withdraw',
@@ -37,6 +38,8 @@ export const INHOUSE_TOOL_NAMES = [
   'notification_send', 'member_find',
   'team_request_create', 'team_request_list',
   'skill_save',
+  // Stage 1 M5-W (N56): listed only while the build's Proactive switch is on.
+  'watchlist_suggest',
 ] as const
 export type InhouseToolName = (typeof INHOUSE_TOOL_NAMES)[number]
 
@@ -47,6 +50,8 @@ export interface ToolDeps {
   notify?: NotifyDeps
   // Stage 1 M2-D: approval_request's wiring from the egress (the hub's accounts, N14's admission). Absent: refused.
   approvals?: ApprovalsWiring
+  // Stage 1 M5-W: `watchlist_suggest`'s wiring (the build switch and the dry run). Absent: the tool isn't listed and is refused.
+  watch?: WatchWiring
 }
 
 /**
