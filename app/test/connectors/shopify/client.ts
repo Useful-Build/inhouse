@@ -6,7 +6,7 @@ import { err, ok } from '../../../hub/index/errors'
 import type { ShopifyReadClient } from '../../../hub/registry/registry'
 import { checkReadDocument } from '../../../hub/scope/graphql'
 import { checkGrantedScopes, describeScopeMismatch } from '../../../hub/scope/scopes'
-import { requestGrant, sendRead, type ShopifyConfig, type Upstream } from '../../../hub/signin/providers/shopify'
+import { requestGrant, sendRead, type ShopifyConfig, type Upstream } from '../../../hub/packs/ecommerce-shopify/signin/provider'
 
 export type HubReadClient = ShopifyReadClient & { grant(): Promise<HubResult<string[]>> }
 

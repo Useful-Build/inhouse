@@ -18,7 +18,7 @@ import type { ResolvePublic } from '../destinations'
 import { guardedSender } from '../send'
 import type { ReturnConfig } from '../../oauth/flow'
 import type { ProviderProfile } from '../../oauth/providers'
-import { shopifyReadProvider } from '../../connectors/shopify/read-provider'
+import { shopifyReadProvider } from '../../packs/ecommerce-shopify/read-provider'
 
 /** The two return addresses the fixture login server and our ID page list (test/upstreams/mcp/as.ts). */
 export const RETURN: ReturnConfig = { inhouse: 'https://inhouse.example.com/api/connect/callback', brand: 'https://brand.example.com/api/connect/callback' }

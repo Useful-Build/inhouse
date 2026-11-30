@@ -2,8 +2,8 @@
 // store, a fake clock and alarm, and a fake Shopify upstream that issues tokens and checks them on every read.
 import type { KeyRingResult } from '../../crypto/keyring'
 import { parseKeyRing } from '../../crypto/keyring'
-import type { ShopifyConfig, Upstream } from '../providers/shopify'
-import { shopifyReadProvider } from '../../connectors/shopify/read-provider'
+import type { ShopifyConfig, Upstream } from '../../packs/ecommerce-shopify/signin/provider'
+import { shopifyReadProvider } from '../../packs/ecommerce-shopify/read-provider'
 import { SignInCore, type SignInRecord, type SyncStore } from '../core'
 
 export class MemStore implements SyncStore {

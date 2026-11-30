@@ -10,7 +10,7 @@
 //   range  := KEY ':' ('>=' | '<') "'" YYYY-MM-DDTHH:MM:SSZ "'"
 //   below  := KEY ':<' INTEGER
 //   phrase := QUOTED                     QUOTED: "...", with \\ and \" the only escapes
-import { QUERY_INSTANT, type Clause, type EqClause, type EqField } from '../connectors/shopify/documents'
+import { QUERY_INSTANT, type Clause, type EqClause, type EqField } from '../documents'
 
 export type SearchRoot = 'orders' | 'products' | 'productVariants'
 

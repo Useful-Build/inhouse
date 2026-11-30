@@ -2,8 +2,8 @@
 // reduce in the sandbox, return a small answer. They use only allowlisted fields, arguments, `query` keys and sort keys
 // (the recorded test upstream answers only the recorded documents, so the scripts send those texts verbatim).
 // Their expected answers come from oracle.ts, written separately over the dataset (no shared code).
-import { RECORD_ORDERS, RECORD_PRODUCTS, RECORD_REFUNDS, RECORD_RETURNS } from '../../connectors/shopify/documents'
-import { buildQuery } from '../../connectors/shopify/search'
+import { RECORD_ORDERS, RECORD_PRODUCTS, RECORD_REFUNDS, RECORD_RETURNS } from '../documents'
+import { buildQuery } from '../search'
 
 /** The "now" the questions are asked at: the evening of the recording day. */
 export const ASKED_AT = '2026-11-20T18:00:00Z'

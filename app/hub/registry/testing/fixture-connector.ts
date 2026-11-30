@@ -2,7 +2,7 @@
 // in signin/signin.ts; the bundle scan refuses any testing/ folder in the deployable bundle. Invented names only.
 import { z } from 'zod'
 import type { ConnectorModule, ToolDef } from '../registry'
-import { shopifyReadProvider } from '../../connectors/shopify/read-provider'
+import { shopifyReadProvider } from '../../packs/ecommerce-shopify/read-provider'
 
 export const FIXTURE_ACCOUNT = 'shopify:fixture'
 export const FIXTURE_API_VERSION = '2026-10'

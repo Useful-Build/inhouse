@@ -10,7 +10,7 @@ import { SignInCore, type McpProvider } from '../../signin/core'
 import { FakeAlarm, MemStore, ringJson } from '../../signin/testing/kit'
 import { createMcpUpstream, FIXED_EPOCH_MS, mintTestCode, SLACK_TEST, type FakeMcpServer } from '../../../test/upstreams/mcp/server'
 import type { ConnectDeps, ConnectStub } from '../gateway'
-import { shopifyReadProvider } from '../../connectors/shopify/read-provider'
+import { shopifyReadProvider } from '../../packs/ecommerce-shopify/read-provider'
 
 export const SLACK = 'slack:workspace'
 export const NOTES = NOTES_ACCOUNT

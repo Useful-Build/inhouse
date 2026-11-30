@@ -17,11 +17,11 @@ import { WriteResultSchema } from '../index/schemas'
 import { ok } from '../index/errors'
 import { parseKeyRing } from '../crypto/keyring'
 import { MemStore, ringJson, START_MS } from '../signin/testing/kit'
-import { CURRENCY_MAX_AGE_MS, ShopifyWriteCore, type WriteTokenRecord } from '../connectors/shopify/write/core'
-import { SHOPIFY_WRITE_ACCOUNT } from '../connectors/shopify/write/provider'
-import { SHOPIFY_WRITE_OPS, type ShopifyWriteKey } from '../connectors/shopify/write/ops/index'
-import { fromMinor, minorDigits, toMinor } from '../connectors/shopify/write/ops/money'
-import { REFUND_CREATE_MUTATION } from '../connectors/shopify/write/ops/refund-create'
+import { CURRENCY_MAX_AGE_MS, ShopifyWriteCore, type WriteTokenRecord } from '../packs/ecommerce-shopify/write/core'
+import { SHOPIFY_WRITE_ACCOUNT } from '../packs/ecommerce-shopify/write/provider'
+import { SHOPIFY_WRITE_OPS, type ShopifyWriteKey } from '../packs/ecommerce-shopify/write/ops/index'
+import { fromMinor, minorDigits, toMinor } from '../packs/ecommerce-shopify/write/ops/money'
+import { REFUND_CREATE_MUTATION } from '../packs/ecommerce-shopify/write/ops/refund-create'
 import {
   createShopifyWriteUpstream,
   SHOPIFY_WRITE_SHOP,

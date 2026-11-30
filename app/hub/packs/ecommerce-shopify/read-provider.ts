@@ -3,8 +3,8 @@
 // Its own file, so signin/providers/shopify.ts stays free of scope/fields.ts and `graphql`: the app's server project
 // imports that file (server/outbox/write-safety.property.test.ts) and doesn't install `graphql`.
 import type { ReadProvider } from '../../signin/provider'
-import { API_VERSION, parseShopifyConfig, requestGrant, sendRead } from '../../signin/providers/shopify'
-import { checkShopifyFields } from '../../scope/fields'
+import { API_VERSION, parseShopifyConfig, requestGrant, sendRead } from './signin/provider'
+import { checkShopifyFields } from './scope/fields'
 
 export const shopifyReadProvider: ReadProvider = {
   readConfig: parseShopifyConfig,

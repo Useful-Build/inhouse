@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_BODY_BYTES, parseShopifyConfig, requestGrant, sendRead, type ShopifyConfig, type Upstream } from './shopify'
+import { MAX_BODY_BYTES, parseShopifyConfig, requestGrant, sendRead, type ShopifyConfig, type Upstream } from './provider'
 
 const config: ShopifyConfig = { shop: 'example-fixture', clientId: 'test-client', clientSecret: 'test-secret' }
 const now = () => 1_000_000

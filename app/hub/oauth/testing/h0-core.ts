@@ -18,7 +18,7 @@ import { open, sameEnvelope, seal, type Envelope, type EnvelopeField } from '../
 import type { KeyRing, KeyRingResult } from '../../crypto/keyring'
 import { checkGrantedScopes, describeScopeMismatch } from '../../scope/scopes'
 import { checkReadDocument } from '../../scope/graphql'
-import { API_VERSION, requestGrant, sendRead, type ShopifyConfig, type Upstream } from '../../signin/providers/shopify'
+import { API_VERSION, requestGrant, sendRead, type ShopifyConfig, type Upstream } from '../../packs/ecommerce-shopify/signin/provider'
 
 export type SignInRecord = {
   v: 1

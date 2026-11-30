@@ -175,8 +175,8 @@ interface HubCode {
   hubError(code: HubErrorCode, detail?: string): HubError
 }
 const HUB_FILES = [
-  '../../hub/outbox-entry/gateway.ts', '../../hub/connectors/shopify/write/provider.ts', '../../hub/connectors/shopify/write/ops/index.ts', '../../hub/connectors/slack/outbox.ts',
-  '../../hub/signin/providers/shopify.ts', '../../hub/index/errors.ts',
+  '../../hub/outbox-entry/gateway.ts', '../../hub/packs/ecommerce-shopify/write/provider.ts', '../../hub/packs/ecommerce-shopify/write/ops/index.ts', '../../hub/connectors/slack/outbox.ts',
+  '../../hub/packs/ecommerce-shopify/signin/provider.ts', '../../hub/index/errors.ts',
 ]
 const HUB_NAMES: readonly (keyof HubCode)[] = [
   'runWriteAction', 'postMutation', 'SHOPIFY_WRITE_OPS', 'SHOPIFY_WRITE_ACCOUNT', 'writeErr', 'postSlackOutboxAction', 'requestGrant', 'hubError',

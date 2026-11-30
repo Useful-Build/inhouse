@@ -13,10 +13,10 @@ import { WriteResultSchema } from '../index/schemas'
 import { ok } from '../index/errors'
 import { parseKeyRing } from '../crypto/keyring'
 import { MemStore, ringJson, START_MS } from '../signin/testing/kit'
-import { ShopifyWriteCore } from '../connectors/shopify/write/core'
-import { SHOPIFY_WRITE_ACCOUNT, throttleWaitMs } from '../connectors/shopify/write/provider'
-import { SHOPIFY_WRITE_OPS } from '../connectors/shopify/write/ops/index'
-import { ORDERS_PER_CALL_MAX } from '../connectors/shopify/write/ops/tags'
+import { ShopifyWriteCore } from '../packs/ecommerce-shopify/write/core'
+import { SHOPIFY_WRITE_ACCOUNT, throttleWaitMs } from '../packs/ecommerce-shopify/write/provider'
+import { SHOPIFY_WRITE_OPS } from '../packs/ecommerce-shopify/write/ops/index'
+import { ORDERS_PER_CALL_MAX } from '../packs/ecommerce-shopify/write/ops/tags'
 import {
   createShopifyWriteUpstream,
   FAKE_THROTTLE,

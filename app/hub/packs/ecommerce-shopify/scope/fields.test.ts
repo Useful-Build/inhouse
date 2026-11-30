@@ -9,11 +9,11 @@ import fc from 'fast-check'
 import { test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { checkShopifyFields } from './fields'
-import { DOCUMENT_FIELDS } from '../connectors/shopify/fields'
-import { OPERATIONS, RECORDER, type Clause, type EqField } from '../connectors/shopify/documents'
-import { buildQuery } from '../connectors/shopify/search'
-import { variablesFor as inventoryVariables } from '../connectors/shopify/tools/inventory-levels-get'
-import { variablesFor as orderGetVariables } from '../connectors/shopify/tools/order-get'
+import { DOCUMENT_FIELDS } from '../fields'
+import { OPERATIONS, RECORDER, type Clause, type EqField } from '../documents'
+import { buildQuery } from '../search'
+import { variablesFor as inventoryVariables } from '../tools/inventory-levels-get'
+import { variablesFor as orderGetVariables } from '../tools/order-get'
 
 const passes = (doc: string, variables?: Record<string, unknown>) => checkShopifyFields(doc, variables).ok
 
