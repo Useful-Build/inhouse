@@ -22,6 +22,8 @@ export const REFUSAL_TEXT: Readonly<Record<OutboxRefuseReason, string>> = {
   too_many_waiting: 'Five of these are already waiting for an answer in this chat, so nothing was asked or sent. Wait for an answer first.',
   writes_off: 'Changing what the agent can do is switched off in this build, so nothing changed.',
   busy: 'Many changes like this one arrived at once, so this one wasn’t added. Nothing was asked or sent; try it once more.',
+  // Stage 1 M5-A (N63): nothing returns it before M5-G1a.
+  not_in_background: 'Background work can only add the tags an admin pinned, so nothing was asked or sent. A person has to decide this one in a chat.',
 }
 
 /** Why an approval lapsed, as the card says it. */
@@ -41,6 +43,9 @@ export const LAPSE_TEXT: Readonly<Record<LapseReason, string>> = {
   chat_deleted: 'The chat it was asked in was deleted.',
   // Stage 1 M3-A (N23): nothing lapses for it before M3-L.
   over_limit: 'It’s over the limit the Inhouse team set now, so it can’t be approved as it is.',
+  // Stage 1 M5 (M5-A): nothing lapses for either before M5-S and M5-G1a.
+  proactive_off: 'Proactive was turned off, so this needs an admin’s OK again.',
+  quiet_hours: 'It reached its send in quiet hours, so it needs an admin’s OK.',
 }
 
 /**
@@ -53,6 +58,7 @@ export const WITHDRAWN_TEXT: Readonly<Partial<Record<LapseReason, string>>> = {
   asker_removed: 'The person who asked left the team, so this was withdrawn.',
   chat_deleted: 'The chat it was asked in was deleted, so this was withdrawn.',
   over_limit: 'It’s over the limit the Inhouse team set now, so this was withdrawn. Ask the agent to propose it again within the limit.',
+  proactive_off: 'Proactive was turned off, so this was withdrawn.', // M5-A: off withdraws every unclaimed background row (N54)
 }
 
 /** A needs-check row's words on its card. */

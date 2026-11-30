@@ -22,6 +22,8 @@ import type { ChatList, ChatPage } from '../../shared/contract/chats'
 import type { AttachmentRef } from '../../shared/contract/attachments'
 import type { RunFrame } from '../../shared/contract/run-event'
 import type { ActionAnswerTotals, ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution } from '../../shared/contract/actions'
+import type { ProactiveSlackChannels, ProactiveState, ProactiveUpdate, PutProactiveSlackChannels } from '../../shared/contract/proactive'
+import type { AcceptWatchBody, UpdateWatchBody, WatchCheck, WatchlistAnswer } from '../../shared/contract/watchlist'
 import type { Permission } from '../../shared/contract/permissions'
 import type { CeilingList, CeilingRow, UpdateCeilingInput } from '../../shared/contract/ceiling'
 import type { Question } from '../../shared/contract/questions'
@@ -62,6 +64,8 @@ export type { ApprovalRecord, ApproveResult, TeamRequest, StampRecord, SetAsideR
 export type { AgentNotice, NoticePage, AgentNotification } from '../../shared/contract/notice'
 export type { AgentData } from '../../shared/contract/data'
 export type { ActionCard, ActionChoice, ActionFilter, ActionItem, ActionItemsPage, ActionKind, ActionResolution, ActionState } from '../../shared/contract/actions'
+export type { ProactiveSlackChannel, ProactiveSlackChannels, ProactiveState, ProactiveUpdate, PutProactiveSlackChannels } from '../../shared/contract/proactive'
+export type { AcceptWatchBody, UpdateWatchBody, WatchCheck, WatchlistAnswer } from '../../shared/contract/watchlist'
 
 /**
  * Stage 1 M3 (N22, N33): what a batch's answer covers: items 1 to `upTo` and their totals, exactly as the card that was
@@ -98,6 +102,39 @@ export interface ConnectionsClient {
   tools(id: string): Promise<ConnectionToolsAnswer>
   /** Route 169: confirms each tool as a read, a write or off. A stale generation or revision is `conflict`. */
   confirmTools(id: string, input: ConfirmToolsInput): Promise<ConfirmToolsResult>
+}
+
+/**
+ * Stage 1 M5 (M5-A; N54, N64): Proactive mode's settings and the Slack channels background work may read (routes 180, 181, 189 and 190).
+ * Plain calls like the connections': a refusal rejects with an `AgentError` (its reason says the build's switch is off, or that the route isn't built yet, or is a
+ * plain one the handler gives) and sends no notice; the screen says it in its own sentence. Until M5-U1 fills them every one refuses.
+ */
+export interface ProactiveClient {
+  /** Route 180: the settings and the pool, for every role. */
+  read(): Promise<ProactiveState>
+  /** Route 181: switches it, sets the budget, quiet hours or the brief's time, at the rev read. A stale rev: `conflict` with the state as it is now. */
+  update(input: ProactiveUpdate): Promise<ProactiveState>
+  /** Route 189: the public channels background work may read. Admins only. */
+  slackChannels(): Promise<ProactiveSlackChannels>
+  /** Route 190: saves the whole list at the rev read; each channel is checked at Slack. Admins only. */
+  saveSlackChannels(input: PutProactiveSlackChannels): Promise<ProactiveSlackChannels>
+}
+
+/**
+ * Stage 1 M5 (M5-A; N56): the watchlist (routes 183 to 187). Plain calls; each write resolves to the check after it, and a
+ * stale rev is `conflict` with the check as it is now. Until M5-U2 fills them every one refuses.
+ */
+export interface WatchlistClient {
+  /** Route 183: the checks; a script only for an Admin or the Inhouse team under a grant. */
+  read(): Promise<WatchlistAnswer>
+  /** Route 184: accepts a suggestion by its script's hash and the rev read; the Admin may set what N56 allows. Admins only. */
+  accept(id: string, input: AcceptWatchBody): Promise<WatchCheck>
+  /** Route 185: declines a suggestion. Admins only. */
+  decline(id: string, ifRev: number): Promise<WatchCheck>
+  /** Route 186: changes a check's name, how often, urgent, may act or on or off; never its script or tools. Admins only. */
+  update(id: string, input: UpdateWatchBody): Promise<WatchCheck>
+  /** Route 187: removes a check (soft) and ends its background permissions. Admins only. */
+  remove(id: string, ifRev: number): Promise<WatchCheck>
 }
 
 export const STAGES: Stage[] = ['Watch', 'Act', 'Run']
@@ -354,6 +391,12 @@ export interface AgentClient {
    * can't answer). A card no longer waiting: `conflict` with the card as it is now.
    */
   withdrawAction(id: string, ifRev: number): Promise<ActionCard>
+  /**
+   * Route 191 (Stage 1 M5, N67): takes back a sent background tag action: it resolves to the reversal's card (`reverses` names the
+   * original). An active Admin only (`can.reverse`); one reversal per action. A card that can't be taken back: `conflict` with the
+   * card as it is now. Until M5-U3 fills it, it refuses.
+   */
+  reverseAction(id: string, ifRev: number): Promise<ActionCard>
   /** Route 125 (Stage 1 M3, N22): one page of a batch's items after position `after` (0 for the first). A single card has none (not found). */
   actionItems(id: string, after: number): Promise<ActionItemsPage>
   /**
@@ -395,6 +438,12 @@ export interface AgentClient {
   // ---------- Stage 1 M4-U1: connecting a tool by address ----------
   /** The Inhouse team's connect-by-address calls (routes 160 to 169). */
   readonly connections: ConnectionsClient
+
+  // ---------- Stage 1 M5-A: Proactive mode ----------
+  /** Proactive's settings and channels (routes 180, 181, 189 and 190). */
+  readonly proactive: ProactiveClient
+  /** The watchlist (routes 183 to 187). */
+  readonly watchlist: WatchlistClient
 }
 
 /** The longest chat title a person can set. Longer titles are cut. */

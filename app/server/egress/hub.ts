@@ -114,6 +114,8 @@ export const HUB_ERROR_CODES: readonly HubErrorCode[] = [
   'state_invalid', 'workspace_mismatch', 'connect_stale', 'connect_refused', 'paused',
   // Stage 1 M4 (M4-A): checked against HubErrorCode by contract-coverage.test.ts.
   'needs_key', 'definition_changed', 'needs_input', 'leak', 'client_fault', 'not_built', 'connections_off',
+  // Stage 1 M5 (M5-A).
+  'unattended_refused',
 ]
 const isHubCode = (c: string): c is HubErrorCode => (HUB_ERROR_CODES as readonly string[]).includes(c)
 const HubErrorMirror = z.object({ code: z.string(), message: z.string(), retryAfterMs: z.number().optional() })

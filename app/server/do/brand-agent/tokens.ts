@@ -20,6 +20,11 @@ export interface RunGrant {
    * A token read back always has it (null for none); a mint may leave it out (none).
    */
   subagentModel?: string | null
+  /**
+   * Stage 1 M5 (M5-A, N64, N70; M5-E2 sets it at the mint, M5-P1a reads it in `egress/hub.ts`): the run's chat is unattended, so the
+   * egress passes the restricted `unattended` context on every hub call. Absent: a person's or a routine's turn. Type only here.
+   */
+  unattended?: boolean
   expiresAtMs: number
 }
 

@@ -45,6 +45,13 @@ export type HubErrorCode =
   | 'not_built'
   /** Connections are switched off in this build (`CONNECTIONS_ON = false`, N51). */
   | 'connections_off'
+  // Stage 1 M5 (M5-A, N64).
+  /**
+   * A background (unattended) call the hub refused: a tool outside the unattended set (a Slack search, a profile, the
+   * channel members, an untrusted connection), a Slack channel that isn't in the list or isn't public, unshared, unarchived
+   * and readable now, or an `unattended` context that is missing or malformed. Never treated as a chat's call.
+   */
+  | 'unattended_refused'
 
 /** `message` is a fixed text per code plus safe names. Never an upstream body, header, token, secret or argument. */
 export type HubError = { code: HubErrorCode; message: string; retryAfterMs?: number }
@@ -101,7 +108,7 @@ export type AccountSummary = { accountId: string; connector: string; configured:
  * and INHOUSE_TEST_BUILD=1) and only for a host its test seam registers (hub/testing/index.ts). Anything else is refused
  * (`invalid_args`), never read from SHOPIFY_SHOP instead.
  */
-export type CallToolOptions = { testShopHost?: string } & M4CallOptions
+export type CallToolOptions = { testShopHost?: string } & M4CallOptions & M5CallOptions
 
 /**
  * Stage 1 M4's call options (M4-A), kept apart so `CallToolOptions`'s first line stays as
@@ -120,6 +127,21 @@ export type M4CallOptions = {
    * superset, so a "listed now" check still holds). `callTool` refuses it (`invalid_args`).
    */
   name?: string
+}
+
+/**
+ * What an unattended call may reach (Stage 1 M5, N64), sent by the product's egress on every `listTools` and `callTool` of a
+ * background run, and by a poll from its server scope: `slackChannels` are the channels an Admin listed for background reads
+ * (public channel ids; each read re-checks the channel), and `tools`, for a poll, the check's `tools_json` allowlist (absent
+ * for a run, whose set is the unattended one). The hub lists and calls only the unattended set and refuses the rest
+ * `unattended_refused`. A call whose context is missing is refused, never read as a chat's.
+ */
+export type UnattendedOptions = { slackChannels: string[]; tools?: string[] }
+
+/** Stage 1 M5's call options (M5-A), kept apart from M4's so each package's block reads on its own. */
+export type M5CallOptions = {
+  /** Stage 1 M5 (N64, M5-P1a): restricts the call to the unattended set. Until M5-P1a builds the restriction the hub refuses it (`invalid_args`), never ignores it. */
+  unattended?: UnattendedOptions
 }
 
 /** Stage 1 M4 (N48): the most proposals, and the most records across them, one script records. */

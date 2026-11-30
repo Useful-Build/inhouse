@@ -4,7 +4,7 @@
 import type { ActionCard, ActionChoice, ActionItem, ActionResolution, ActionState, BatchCovers, Guardrail } from '../../agent/types'
 import { AgentError } from '../../agent/types'
 import { NEEDS_CHECK } from '../../../shared/contract/action-states'
-import { NOT_FOUND } from '../../../shared/contract/error-codes'
+import { ALWAYS_BACKGROUND, NOT_FOUND } from '../../../shared/contract/error-codes'
 import { fmtCount } from '../../lib/format'
 import { display } from '../../state/display'
 
@@ -296,6 +296,7 @@ export function answeredToast(choice: ActionChoice | 'undo' | 'withdraw' | Actio
     case 'withdraw': return 'Withdrawn. Nothing goes out.'
     case 'once': return 'Allowed once. It goes out in a few seconds.'
     case 'always': return "Allowed. Your Inhouse agent won't ask next time."
+    case ALWAYS_BACKGROUND: return "Allowed in background work. Your Inhouse agent won't ask next time."
     case 'approve': return 'Approved. It goes out in a few seconds.'
     case 'deny': return 'Not approved. Nothing goes out.'
     case 'undo': return 'Taken back. Nothing went out.'

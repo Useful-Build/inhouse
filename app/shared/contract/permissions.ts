@@ -62,6 +62,13 @@ export const PermissionSchema = z.object({
   grantedAt: InstantSchema,
   /** Display only: the server checks again on remove (N15). */
   can: z.object({ remove: z.boolean() }),
+  /**
+   * Stage 1 M5 (N63): where it applies. `background`: an Admin's "Always allow adding the tag X in background work", used by
+   * background runs only (a chat never uses it); `all`: every grant before M5. Absent reads as `all`.
+   */
+  runsIn: z.enum(['all', 'background']).optional(),
+  /** Stage 1 M5 (N63): when it ends (90 days after it was made); null or absent: it never does. */
+  expiresAt: InstantSchema.nullable().optional(),
 })
 export type Permission = z.infer<typeof PermissionSchema>
 

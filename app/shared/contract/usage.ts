@@ -1,6 +1,7 @@
 // Spend against the monthly cap, by day and by person, job, model and tool.
 import { z } from 'zod'
 import { MoneySchema } from './common.ts'
+import { ProactivePoolSchema } from './proactive.ts'
 
 export const UsageRowSchema = z.object({
   name: z.string(),
@@ -33,5 +34,7 @@ export const UsageDataSchema = z.object({
   alertCrossed: z.boolean().optional(),
   /** The months with usage, as `YYYY-MM`, newest first, this month always first: what the month picker offers. */
   months: z.array(z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)).optional(),
+  /** Stage 1 M5 (N58, route 42): the proactive pool beside chat's cap, for the month shown. Absent where Proactive isn't built. */
+  pool: ProactivePoolSchema.optional(),
 })
 export type UsageData = z.infer<typeof UsageDataSchema>
