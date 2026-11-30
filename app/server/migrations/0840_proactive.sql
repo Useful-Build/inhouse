@@ -38,7 +38,7 @@ CREATE TABLE watch_checks (
   script_hash TEXT NOT NULL CHECK (length(script_hash) = 64),
   tools_json TEXT NOT NULL,
   rule_json TEXT NOT NULL,
-  entity TEXT NOT NULL CHECK (length(entity) BETWEEN 1 AND 64),
+  entity TEXT NOT NULL CHECK (length(entity) >= 1),
   watch_json TEXT NOT NULL,
   every_min INTEGER NOT NULL CHECK (every_min BETWEEN 30 AND 1440),
   urgent INTEGER NOT NULL CHECK (urgent IN (0, 1)),
@@ -65,7 +65,7 @@ CREATE INDEX watch_checks_due ON watch_checks(next_due_ms) WHERE state = 'active
 -- `episode` counts reopenings, and a ping and a run happen once per episode (`pinged_episode`, `run_episode`). An open
 -- finding is never removed by retention; a resolved one goes by `last_changed_ms` (the steps period).
 CREATE TABLE findings (
-  id TEXT PRIMARY KEY CHECK (id GLOB 'fd_*' AND length(id) = 25),
+  id TEXT PRIMARY KEY,
   dedupe_key TEXT NOT NULL UNIQUE CHECK (length(dedupe_key) = 64),
   check_id TEXT NOT NULL,
   entity_key TEXT NOT NULL CHECK (length(entity_key) BETWEEN 1 AND 200),

@@ -188,9 +188,13 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
   proactive_briefs: { kind: 'whole', why: 'route 57: the morning brief\'s counts and accepted check names' },
   watch_checks: {
     kind: 'rows',
-    why: 'route 183: an Admin sees every check and its script; the Inhouse team gets none here',
+    why: 'route 183: an Admin sees every check and its script, the suggesting chat only for their own; the Inhouse team gets none here',
     where: c => (person(c) ? { where: '1', params: [] } : null),
-    project: ({ stamp: _stamp, ...rest }) => rest,
+    project: ({ stamp: _stamp, ...rest }, c) => {
+      if (rest.suggested_by === c.memberId) return rest
+      const { suggested_chat: _chat, ...others } = rest
+      return others
+    },
   },
 }
 

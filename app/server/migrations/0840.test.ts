@@ -118,6 +118,14 @@ describe('0840_proactive', () => {
     expect(await fails(grant, 'pg_a', 'k_a', 'chat')).toBe(true)
     expect(await fails(grant, 'pg_b', 'k_b', 'background')).toBe(false)
     expect(await db.prepare("SELECT runs_in, expires_at_ms FROM permission_grants WHERE id = 'pg_b'").first()).toEqual({ runs_in: 'background', expires_at_ms: null })
+    // #830 review: the shapes the plan's notes don't fix stay the code's (no CHECK to rebuild later): a finding's id, and a
+    // check's entity field name past 64 characters.
+    expect(await fails(`INSERT INTO findings (id, dedupe_key, check_id, entity_key, episode, state, urgent, fields_json, fingerprint, verdict, status, first_seen_ms, last_seen_ms, last_changed_ms)
+      VALUES ('finding-of-another-shape', ?, 'wc_x', 'sku-1', 1, 'open', 0, '{}', ?, 'tell', 'none', 1, 1, 1)`, 'd'.repeat(64), 'e'.repeat(64))).toBe(false)
+    const check = `INSERT INTO watch_checks (id, state, name, mode, script, script_hash, tools_json, rule_json, entity, watch_json, every_min, urgent, may_act, enabled, created_at_ms)
+      VALUES (?, 'suggested', 'A check', 'threshold', 'return 1', ?, '[]', '{}', ?, '[]', 120, 0, 0, 1, 1)`
+    expect(await fails(check, `wc_${'L'.repeat(22)}`, 'a'.repeat(64), 'e'.repeat(100))).toBe(false)
+    expect(await fails(check, `wc_${'E'.repeat(22)}`, 'a'.repeat(64), '')).toBe(true)
     const idx = (await db.prepare("SELECT sql FROM sqlite_master WHERE name = 'outbox_actions_reverses'").first<string>('sql'))!
     expect(clean(idx)).toBe('CREATE UNIQUE INDEX outbox_actions_reverses ON outbox_actions(reverses) WHERE reverses IS NOT NULL')
   })

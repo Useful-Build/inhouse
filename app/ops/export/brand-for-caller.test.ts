@@ -141,6 +141,10 @@ describe('every exported store declares how (failure 1)', () => {
     expect(admin.rows('watch_checks').find(r => r.id === 'wc_exportAAAAAAAAAAAAAAAA')).toMatchObject({ name: 'Low stock', script: 'return { complete: true, items: [] }' })
     expect(admin.rows('findings').find(r => r.id === 'fd_exportAAAAAAAAAAAAAAAA')).toMatchObject({ entity_key: 'sku-1', fields_json: '{"days":3}' })
     expect(admin.text).not.toContain('stamp-marker')
+    // Another person's suggesting chat stays out; the suggester's own export keeps it (#830 review).
+    await db.prepare("UPDATE watch_checks SET suggested_by = ?, suggested_chat = 'c_suggestMarker' WHERE id = 'wc_exportAAAAAAAAAAAAAAAA'").bind(seeded.members.dana).run()
+    expect((await exportFor({ kind: 'person', memberId: seeded.members.admin })).rows('watch_checks').find(r => r.id === 'wc_exportAAAAAAAAAAAAAAAA')).not.toHaveProperty('suggested_chat')
+    expect((await exportFor({ kind: 'person', memberId: seeded.members.dana })).rows('watch_checks').find(r => r.id === 'wc_exportAAAAAAAAAAAAAAAA')).toMatchObject({ suggested_chat: 'c_suggestMarker' })
     const inhouse = await exportFor({ kind: 'inhouse', memberId: seeded.members.inhouse })
     expect(inhouse.rows('watch_checks')).toEqual([])
     expect(inhouse.text).not.toContain('return { complete')
