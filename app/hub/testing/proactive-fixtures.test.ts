@@ -37,6 +37,8 @@ const NOW = Date.parse('2026-11-30T09:00:00Z')
 const STEPS = [...PROACTIVE_STEPS] as ProactiveStep[]
 /** The default workspace's message count: what every reset cuts back to. */
 const BASE_MESSAGES = SLACK_MESSAGES.length
+/** The extra channels the MCP fake holds when this file loads, before any test or op has run: none. */
+const EXTRA_AT_LOAD = [...EXTRA_SLACK_CHANNELS]
 const SERVER: CallerScope = { kind: 'server', job: 'notify', requestId: 'req-test' }
 
 describe('the Shopify store at each step (failure 1)', () => {
@@ -258,7 +260,7 @@ describe('the Slack channels on the fakes\' own answers (failure 4)', () => {
     const w = deliveryWorld()
     await connectSlack(w)
     expect([...w.web.channels.keys()]).toEqual(WEB_CHANNELS.map(c => c.id))
-    expect(EXTRA_SLACK_CHANNELS).toEqual([])
+    expect(EXTRA_AT_LOAD).toEqual([])
     expect((await readChannel(w as never, 'C0PROA0001')).isError).toBe(true)
     expect(SLACK_CHANNELS.map(c => c.id)).toEqual(['C0TEST0001', 'C0TEST0002', 'G0TEST0001'])
   })
