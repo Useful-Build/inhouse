@@ -121,7 +121,8 @@ export function AppBody({ name, host, busy, onSave }: {
 
 /** An API key (N42): write-only, checked with the tool before it's saved. Where it goes is shown, and the team can change it before the first save. */
 export function KeyBody({ name, host, busy, admin, place, onPlace, onSave, onAdmin }: {
-  name: string; host: string; busy: boolean; admin: Admin
+  /** `host`: where the key goes. Null for a built connector, whose hosts are its own reviewed config and not the screen's to name. */
+  name: string; host: string | null; busy: boolean; admin: Admin
   /** The header and prefix the key goes in. `onPlace` is absent once the connection exists (the hub holds where it goes). */
   place?: { header: string; prefix: string }; onPlace?: (p: { header: string; prefix: string }) => void
   onSave: (key: string) => void; onAdmin?: () => void
@@ -157,9 +158,11 @@ export function KeyBody({ name, host, busy, admin, place, onPlace, onSave, onAdm
             {bad && <p role="alert" className="text-sm text-destructive-text sm:col-span-2">{bad}</p>}
           </div>
       )}
-      <dl className="m-0">
-        <Row k="Only sent to" joined={!editing}><span className={MONO}>{host}</span></Row>
-      </dl>
+      {host !== null && (
+        <dl className="m-0">
+          <Row k="Only sent to" joined={!editing}><span className={MONO}>{host}</span></Row>
+        </dl>
+      )}
       <div className="mt-3.5 flex flex-wrap gap-2.5">
         <Button type="submit" size="lg" disabled={busy || key === '' || bad !== null || keyBad !== null}>Check and save key</Button>
         {admin === 'offer' && onAdmin && <Button variant="outline" size="lg" disabled={busy || bad !== null} onClick={() => { setKey(''); onAdmin() }}>Let the Admin add it</Button>}
@@ -168,7 +171,7 @@ export function KeyBody({ name, host, busy, admin, place, onPlace, onSave, onAdm
   )
 }
 
-/** No MCP server at the address: the built connector choice (mockup 4ii). Its real run is M4-J's. */
+/** No MCP server at the address, but a built connector the hub carries names its host: the built connector choice (mockup 4ii). */
 export function ConnectorBody({ name, busy, onStart, onNotNow }: { name: string; busy: boolean; onStart: () => void; onNotNow: () => void }) {
   return (
     <div>
@@ -184,11 +187,6 @@ export function ConnectorBody({ name, busy, onStart, onNotNow }: { name: string;
       </div>
     </div>
   )
-}
-
-/** A built connector was asked for: it shows under Being connected until it's ready. */
-export function ConnectorQueued({ name }: { name: string }) {
-  return <p className={SUB}>The job is filed. Your coding agent writes the {name} connector, and it shows under Being connected on the Tools page until it's ready.</p>
 }
 
 /** The Admin was asked (the "Let the Admin ..." buttons): this step now waits for them. */

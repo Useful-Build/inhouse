@@ -59,12 +59,13 @@ async function detected(request: APIRequestContext, url: string) {
 
 test('the six addresses report the six outcomes, each answer exactly as the contract says', async ({ request }) => {
   const cases = [
-    ['open', { outcome: 'open', reason: null, era: 'modern' }],
-    ['signin', { outcome: 'signin', reason: null, era: null }],
-    ['signin_needs_app', { outcome: 'signin_needs_app', reason: null, era: null }],
-    ['key', { outcome: 'key', reason: null, era: null }],
-    ['blocked', { outcome: 'blocked', reason: 'firewall_page', era: null }],
-    ['not_mcp', { outcome: 'not_mcp', reason: 'not_mcp', era: null }],
+    ['open', { outcome: 'open', reason: null, era: 'modern', connector: null }],
+    ['signin', { outcome: 'signin', reason: null, era: null, connector: null }],
+    ['signin_needs_app', { outcome: 'signin_needs_app', reason: null, era: null, connector: null }],
+    ['key', { outcome: 'key', reason: null, era: null, connector: null }],
+    ['blocked', { outcome: 'blocked', reason: 'firewall_page', era: null, connector: null }],
+    // A13: the REST fixture's host is the example built connector's one host (connector-kit/example/entry.ts), so on the test build it is named.
+    ['not_mcp', { outcome: 'not_mcp', reason: 'not_mcp', era: null, connector: 'fixture-rest' }],
   ] as const
   for (const [name, expected] of cases) expect(await detected(request, DETECT_ADDRESSES[name]), name).toMatchObject(expected)
   // A sign-in names where to sign in, from the server's own metadata, and a firewall page names nothing.
@@ -73,6 +74,13 @@ test('the six addresses report the six outcomes, each answer exactly as the cont
   expect((await detected(request, DETECT_ADDRESSES.blocked)).destinations).toEqual({ mcp: `https://${HOSTS.blocked}/mcp`, ...NO_ADDRESSES })
   for (const url of Object.values(DETECT_KEY_VARIANTS)) expect(await detected(request, url), url).toMatchObject({ outcome: 'key' })
   expect(await detected(request, DETECT_HOSTILE.legacyOpen.url)).toMatchObject({ outcome: 'open', era: 'legacy' })
+})
+
+test('a built connector is named only for an address with no MCP server on a host it lists; an MCP answer and a firewall page name none', async ({ request }) => {
+  // The control: the REST fixture's host is named. (A port and an unlisted host are the hub's detect.test.ts.)
+  expect((await detected(request, `https://${HOSTS.rest}/api/v1`)).connector).toBe('fixture-rest')
+  expect((await detected(request, `${MODERN}/open/mcp`)).connector).toBeNull()
+  expect((await detected(request, DETECT_ADDRESSES.blocked)).connector).toBeNull()
 })
 
 test('a redirect is `blocked`, never followed, same origin or not; the log holds the one request', async ({ request }) => {

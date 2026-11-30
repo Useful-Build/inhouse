@@ -40,9 +40,11 @@ function byCode(e: AgentError, at: Where): string {
     case 'forbidden': return 'Only the Inhouse team can connect tools.'
     case NOT_FOUND: return "We can't find that connection. It may have been removed."
     case 'conflict': return at === 'confirm' ? "The tool's list changed while you were reviewing it. It's been read again." : 'Someone changed this first. Read it again and try once more.'
-    case 'invalid': return at === 'prepare' || at === 'connector'
-      ? "We couldn't set that up. Check the name and the address, then try again."
-      : "That isn't allowed. Check it and try again."
+    case 'invalid': return at === 'connector'
+      ? "We couldn't set that up. Check the name, then try again."
+      : at === 'prepare'
+        ? "We couldn't set that up. Check the name and the address, then try again."
+        : "That isn't allowed. Check it and try again."
     default: return e.message // offline, unavailable, rate limited, signed out, unknown: the client's own fixed words
   }
 }
@@ -55,7 +57,7 @@ export function noticeOf(error: unknown, at: Where): Notice {
   if (reason !== undefined && isConnectReasonCode(reason)) return { title, text: connectReasonText(reason) ?? '', advice: ADVICE[reason] ?? null, reason }
   if (reason === CONNECT_REFUSAL.off) return { title, text: "Connecting a tool by address isn't switched on yet.", advice: null, reason: null }
   if (reason === CONNECT_REFUSAL.notBuilt) {
-    const text = at === 'signin' ? "Signing in from here isn't ready yet." : at === 'connector' ? "Built connectors aren't ready yet." : "That part isn't ready yet."
+    const text = at === 'signin' ? "Signing in from here isn't ready yet." : at === 'connector' ? "This deployment doesn't carry that connector." : "That part isn't ready yet."
     return { title, text, advice: null, reason: null }
   }
   return { title, text: byCode(error, at), advice: null, reason: null }

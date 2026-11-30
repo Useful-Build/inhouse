@@ -25,7 +25,7 @@ const member: Principal = { kind: 'person', memberId: 'mem_member_1', role: 'mem
 const smoke: Principal = { kind: 'service', name: 'smoke', memberId: 'mem_smoke', requestId: 'req-s' }
 
 const ANSWER: DetectResult = {
-  outcome: 'signin', reason: null, era: 'modern',
+  outcome: 'signin', reason: null, era: 'modern', connector: null,
   destinations: { mcp: 'https://tool.example.com/mcp', metadata: ['https://tool.example.com/.well-known/oauth-protected-resource/mcp'], issuer: 'https://login.example.com', authorize: 'https://login.example.com/authorize', token: 'https://login.example.com/token', registration: null, revoke: null },
 }
 
@@ -105,12 +105,17 @@ describe('route 160, detect', () => {
       { ...ANSWER, destinations: { ...ANSWER.destinations, mcp: 'http://tool.example.com/mcp' } },
       { ...ANSWER, destinations: { ...ANSWER.destinations, metadata: [long] } },
       { ...ANSWER, destinations: { ...ANSWER.destinations, issuer: long } },
+      // A13: the connector is an id or null, never absent, never a name.
+      { ...ANSWER, connector: 'Not An Id' }, { ...ANSWER, connector: undefined },
     ]
     for (const value of wrong) {
       const f = fakeHub({ detect: { ok: true, value } as unknown as HubResult<DetectResult> })
       const r = await detectHandlers(ON).detect(call(f.hub, inhouse, { body: { url: 'https://tool.example.com/mcp' } }))
       expect([r.status, await json(r)], JSON.stringify(value).slice(0, 80)).toEqual([400, { error: { code: 'invalid', reason: 'metadata_unreadable' } }])
     }
+    // A13: the connector the hub named is passed on as it is (the control for the two plants above).
+    const named = fakeHub({ detect: { ok: true, value: { ...ANSWER, outcome: 'not_mcp', reason: 'not_mcp', era: null, connector: 'fixture-rest' } } })
+    expect(await json(await detectHandlers(ON).detect(call(named.hub, inhouse, { body: { url: 'https://tool.example.com/mcp' } })))).toMatchObject({ outcome: 'not_mcp', connector: 'fixture-rest' })
     // A field the contract doesn't name is dropped, never passed on.
     const f = fakeHub({ detect: { ok: true, value: { ...ANSWER, body: 'SECRET_TEXT' } as unknown as DetectResult } })
     expect(await json(await detectHandlers(ON).detect(call(f.hub, inhouse, { body: { url: 'https://tool.example.com/mcp' } })))).toEqual(ANSWER)

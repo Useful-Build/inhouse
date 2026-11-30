@@ -300,8 +300,11 @@ export type ConnectionDestinations = {
 
 /** Detect's six outcomes (N37). */
 export type DetectOutcome = 'open' | 'signin' | 'signin_needs_app' | 'key' | 'blocked' | 'not_mcp'
-/** `reason`: one of M4-D's fixed codes (N38) when the outcome refuses (`blocked`, `not_mcp`), else null. Never a body. */
-export type DetectResult = { outcome: DetectOutcome; reason: string | null; era: ConnectionEra | null; destinations: ConnectionDestinations }
+/**
+ * `reason`: one of M4-D's fixed codes (N38) when the outcome refuses (`blocked`, `not_mcp`), else null. Never a body.
+ * `connector`: only on `not_mcp`, the id of the built connector this deployment carries whose `hosts` list the address's host (M4 A13), else null.
+ */
+export type DetectResult = { outcome: DetectOutcome; reason: string | null; era: ConnectionEra | null; destinations: ConnectionDestinations; connector: string | null }
 
 /** Where a key goes on the request (N42): a header name and a prefix (`Bearer `). */
 export type ConnectionKeyPlace = { header: string; prefix: string }

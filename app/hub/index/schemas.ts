@@ -259,6 +259,7 @@ export const DetectResultSchema = z.strictObject({
   reason: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).nullable(),
   era: ConnectionEraSchema.nullable(),
   destinations: ConnectionDestinationsSchema,
+  connector: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/).nullable(),
 })
 export const DetectRequestSchema = z.strictObject({ actor: ConnectionActorSchema, url: address })
 

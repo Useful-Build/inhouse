@@ -98,8 +98,13 @@ describe('addresses on screen', () => {
 
 describe('the closed lists', () => {
   test('every outcome reads as one found kind, and only the two that aren\'t an MCP answer ask for something other than a sign-in or a key', () => {
-    const kinds = DetectOutcomeSchema.options.map(o => [o, foundOf(o)])
-    expect(kinds).toEqual([['open', 'open'], ['signin', 'signin'], ['signin_needs_app', 'app'], ['key', 'key'], ['blocked', 'refused'], ['not_mcp', 'connector']])
+    const kinds = DetectOutcomeSchema.options.map(o => [o, foundOf({ outcome: o, connector: null })])
+    expect(kinds).toEqual([['open', 'open'], ['signin', 'signin'], ['signin_needs_app', 'app'], ['key', 'key'], ['blocked', 'refused'], ['not_mcp', 'refused']])
+  })
+  test('no MCP server is the built connector choice only when detect named a connector; no other outcome is, whatever it names', () => {
+    expect(foundOf({ outcome: 'not_mcp', connector: 'fixture-rest' })).toBe('connector')
+    expect(foundOf({ outcome: 'not_mcp', connector: null })).toBe('refused')
+    for (const o of DetectOutcomeSchema.options.filter(x => x !== 'not_mcp')) expect(foundOf({ outcome: o, connector: 'fixture-rest' }), o).not.toBe('connector')
   })
   test('every state is a step: waiting for a login or a key is the sign-in step, a credential with no confirmed tool is the review, live is done', () => {
     expect(ConnectionStateSchema.options.map(s => [s, stepOfState(s)])).toEqual([
