@@ -468,10 +468,12 @@ Every user-facing change updates `FEATURE_MAP.md`.
 **Parked (Wasim, 2026-11-30).** M5 stops here and will be rethought smaller before it resumes (a "watch and tell,
 never act" version is the starting idea). On `main` at the park, all inert behind `PROACTIVE_ON` (off in every
 deployable build): M5-A (contracts), M5-F (fixtures and the brand clock), M5-R (routes, migration 0840, the build
-switch), M5-P1a (unattended reads), M5-S (the switch, quiet hours and the gate), M5-L (the background pool), and the
-approved M5-K (Slack channels), M5-D (findings and Today), M5-W (the watchlist) and M5-P1b (polls) as they merge.
-M5-G1a (background actions: decide and claim, #842) stays an open, unmerged PR until the rethink. No other M5 package
+switch), M5-P1a (unattended reads), M5-S (the switch, quiet hours and the gate) and M5-L (the background pool). The
+other five reviewed M5 PRs (#834 K, #839 D, #842 G1a, #843 P1b, #844 W) were closed unmerged, their branches kept. No other M5 package
 starts; the plan of record for the parked work is `verify/stage1-build/m5-plan.md` v1. Next: finish M4, then M6.
+Until then, **routines are the "watch and tell" feature**: they run in the cloud on the brand's schedule (Durable
+Object alarms), whether or not anyone's computer is on. Whoever reopens M5 starts from "are routines enough?" (their
+gaps: a repeat issue is reported again each run, each check is a full agent turn, and they spend the main cap).
 
 
 - **Goal (plain):** switch it on and the agent watches your tools, tells you what matters and handles what it's
