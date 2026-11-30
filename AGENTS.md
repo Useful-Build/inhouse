@@ -23,7 +23,7 @@ React 19, TypeScript, Vite, Tailwind v4, shadcn/ui on Radix, zustand, Cloudflare
 - `app/shared/`: zod schemas and shared types for everything the client and server exchange.
 - `app/server/`: product Worker (auth, D1 layer, API handlers, Durable Objects, migrations, prompts).
 - `app/hub/` and `app/runner/`: standalone packages with their own `package.json` and test suites.
-- Packs (M7): a pack is three sibling folders under one id, `app/shared/packs/<id>/` (data), `app/server/packs/<id>/` and `app/hub/packs/<id>/`. Files directly in each `packs/` folder are the registries. Core code imports registries only, never a file inside a pack, and a pack never imports a registry (oxlint `no-restricted-imports`; tests and `testing/` folders are exempt)). Cross-pack imports between pack ids are not lint-enforced yet (deferred until a second real pack).
+- Packs (M7): a pack is three sibling folders under one id, `app/shared/packs/<id>/` (data), `app/server/packs/<id>/` and `app/hub/packs/<id>/`. Files directly in each `packs/` folder are the registries. Core code imports registries only, never a file inside a pack, and a pack never imports a registry (oxlint `no-restricted-imports`; tests and `testing/` folders are exempt). Cross-pack imports between pack ids are not lint-enforced yet (deferred until a second real pack).
 - `app/e2e/`, `app/evals/`, `app/ops/tables/`: Playwright specs, eval harness, and storage registry.
 
 ## 4. Commands

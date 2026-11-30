@@ -370,20 +370,13 @@
               },
               {
                 "group": [
-                  "**/packs/*/**",
-                  "**/packs/*",
-                  "!**/packs/*.ts",
-                  "!**/packs/installed",
-                  "!**/packs/operations",
-                  "!**/packs/routines",
-                  "!**/packs/webhooks",
-                  "!**/packs/stores",
-                  "!**/packs/signals",
-                  "!**/packs/writes",
-                  "!**/packs/do-exports",
-                  "!**/packs/types"
+                  "**/packs/*/**"
                 ],
-                "message": "M7 import rule (N74, N82): core code reaches a pack only through a registry file (a file directly in app/{shared,server,hub}/packs/), never a file or folder inside app/*/packs/<id>/. A new registry file needs a line in this list."
+                "message": "M7 import rule (N74, N82): core code reaches a pack only through a registry file (a file directly in app/{shared,server,hub}/packs/), never a file or folder inside app/*/packs/<id>/."
+              },
+              {
+                "regex": "(?:^|/)packs/[^/.]+/?$",
+                "message": "M7 import rule (N74, N82): core code reaches a pack only through a registry file (a file directly in app/{shared,server,hub}/packs/), never a file or folder inside app/*/packs/<id>/. From server/egress/, spell a registry import with its .ts ending."
               }
             ]
           }
