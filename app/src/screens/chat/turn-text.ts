@@ -27,6 +27,11 @@ export const FAILURE_TEXT: Record<TurnFailure, string> = {
   [FAIL.structuredOutput]: RUN_FAILED,
   // Only a job's turn fails for its job budget (Stage 1, N5), and jobs are off until M1-P: the generic words. M1-D words it.
   [FAIL.jobBudget]: RUN_FAILED,
+  // Only a background turn is refused by the proactive pool's pace (Stage 1 M5, N58), and no person's chat shows one: the generic
+  // words, never the chat's own spending-cap text (a pool refusal never says the chat's cap).
+  [FAIL.budgetDay]: RUN_FAILED,
+  [FAIL.budgetMonth]: RUN_FAILED,
+  [FAIL.pace]: RUN_FAILED,
 }
 
 /** A file the agent made that wasn't saved (the `file.refused` event), with its name. */
@@ -67,6 +72,11 @@ export const CANCELLED_TEXT: Record<(typeof CANCEL)[keyof typeof CANCEL], string
   [CANCEL.sessionUnusable]: "This chat's memory couldn't be saved, so this question was not asked.",
   // Only a job's turn is cancelled for its job budget (Stage 1, N5); the job's own end says why. Jobs are off until M1-P.
   [CANCEL.jobBudget]: null,
+  // Only a background turn is cancelled for the switch or the pool's pace (Stage 1 M5): nothing to say in a person's chat.
+  [CANCEL.proactiveOff]: null,
+  [CANCEL.budgetDay]: null,
+  [CANCEL.budgetMonth]: null,
+  [CANCEL.pace]: null,
 }
 
 /**

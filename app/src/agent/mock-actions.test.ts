@@ -395,3 +395,16 @@ describe('asking first and Always allow (the demo catch-up, PR 1)', () => {
     expect(a.get(card.id).state).toBe('sent')
   })
 })
+
+describe('Stage 1 M5-A review: the demo refuses `always_background` until M5-U4 sets `can.alwaysBackground`', () => {
+  test('a waiting card answered with it is forbidden and stays waiting; Allow once on the same card still works (control)', () => {
+    const { a } = world()
+    const card = byTitle(a, WHOLESALE)
+    expect(card.state).toBe('waiting')
+    const e = (() => { try { a.answer(card.id, card.rev, 'always_background') } catch (x) { return x } return null })()
+    expect(e).toBeInstanceOf(AgentError)
+    expect((e as AgentError).code).toBe('forbidden')
+    expect(a.get(card.id)).toMatchObject({ state: 'waiting', rev: card.rev })
+    expect(a.answer(card.id, card.rev, 'once')).toMatchObject({ state: 'approved' })
+  })
+})

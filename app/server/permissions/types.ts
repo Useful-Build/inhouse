@@ -55,6 +55,10 @@ export type RefuseReason =
   | 'batch_full'
   | 'too_many_waiting'
   | 'writes_off'
+  // Stage 1 M5 (M5-A, N63, N65): a proposal from a background run that isn't a pinned-tag `shopify.order.tag_add` (every other
+  // operation, a guardrail, a batch or a collection): refused, never carded; the finding says "Needs a decision". Nothing
+  // returns it before M5-G1a.
+  | 'not_in_background'
 
 export type Verdict =
   | { verdict: 'run'; grantId: string }

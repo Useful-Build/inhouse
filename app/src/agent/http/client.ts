@@ -9,7 +9,7 @@ import { NOT_FOUND, REASON } from '../../../shared/contract/error-codes'
 import { meetsRule, settingRow } from '../../../shared/contract/settings-table'
 import { AgentError, CHAT_TITLE_MAX } from '../types'
 import type {
-  ActivityLine, AgentClient, AgentData, ConnectionsClient, BatchCovers, AgentErrorCode, AgentNotice, AgentNotification, AgentState, AuditLine, LinkState, ErrorReason, Instant, LibraryFile, Me,
+  ActivityLine, AgentClient, AgentData, ConnectionsClient, BatchCovers, ProactiveClient, WatchlistClient, AgentErrorCode, AgentNotice, AgentNotification, AgentState, AuditLine, LinkState, ErrorReason, Instant, LibraryFile, Me,
   MemberRecord, MemoryData, MemoryLine, ModelMode, WaitingMemory, PauseState, RefreshList, ResourceKey, ResourceStatus, RoutineDef, RoutineRun, SkillDef, SupportGrant, ToolsData, Trace, UsageData,
 } from '../types'
 import type { ChatSummary } from '../../../shared/contract/chats'
@@ -1277,6 +1277,7 @@ export class HttpAgent implements AgentClient {
   undoAction = (id: string, ifRev: number): Promise<ActionCard> => this.m2((m, k) => m.postUndo(this.http, k, id, ifRev), 'actionCard')
   resolveAction = (id: string, ifRev: number, outcome: ActionResolution, item?: number): Promise<ActionCard> => this.m2((m, k) => m.postResolve(this.http, k, id, ifRev, outcome, item), 'actionCard')
   withdrawAction = (id: string, ifRev: number): Promise<ActionCard> => this.m2((m, k) => m.postWithdraw(this.http, k, id, ifRev), 'actionCard')
+  reverseAction = (id: string, ifRev: number): Promise<ActionCard> => this.m2(m => m.postReverse(this.http, id, ifRev), 'actionCard')
   actionItems = (id: string, after: number): Promise<ActionItemsPage> => this.m2(m => m.readActionItems(this.http, id, after))
   permissions = (): Promise<Permission[]> => this.m2(m => m.readPermissions(this.http))
   removePermission = (id: string, ifRev: number): Promise<Permission[]> => this.m2((m, k) => m.postRemovePermission(this.http, k, id, ifRev), 'permission')
@@ -1296,6 +1297,20 @@ export class HttpAgent implements AgentClient {
     giveCredential: async (id, input) => { const m = await import('./connections'); return this.plain(() => m.giveConnectionCredential(this.http, id, input)) },
     tools: async (id) => { const m = await import('./connections'); return this.plain(() => m.readConnectionTools(this.http, id)) },
     confirmTools: async (id, input) => { const m = await import('./connections'); return this.plain(() => m.confirmConnectionTools(this.http, id, input)) },
+  }
+  // ----- Stage 1 M5-A: Proactive (routes 180, 181, 189, 190) and the watchlist (183 to 187). Refusing stubs in their area files until M5-U1 and M5-U2 fill them. -----
+  readonly proactive: ProactiveClient = {
+    read: async () => { const m = await import('./proactive'); return this.plain(() => m.readProactive(this.http)) },
+    update: async (input) => { const m = await import('./proactive'); return this.plain(() => m.putProactive(this.http, input)) },
+    slackChannels: async () => { const m = await import('./proactive'); return this.plain(() => m.readProactiveSlackChannels(this.http)) },
+    saveSlackChannels: async (input) => { const m = await import('./proactive'); return this.plain(() => m.putProactiveSlackChannels(this.http, input)) },
+  }
+  readonly watchlist: WatchlistClient = {
+    read: async () => { const m = await import('./watchlist'); return this.plain(() => m.readWatchlist(this.http)) },
+    accept: async (id, input) => { const m = await import('./watchlist'); return this.plain(() => m.acceptWatchCheck(this.http, id, input)) },
+    decline: async (id, ifRev) => { const m = await import('./watchlist'); return this.plain(() => m.declineWatchCheck(this.http, id, ifRev)) },
+    update: async (id, input) => { const m = await import('./watchlist'); return this.plain(() => m.putWatchCheck(this.http, id, input)) },
+    remove: async (id, ifRev) => { const m = await import('./watchlist'); return this.plain(() => m.removeWatchCheck(this.http, id, ifRev)) },
   }
   // ----- Stage 1 M1-D (N3): a chat's long job (routes 100 and 101); ./jobs loads on first use -----
   job = async (chatId: string): Promise<Job | null> => { const m = await import('./jobs'); return this.plain(() => m.readChatJob(this.http, chatId)) }

@@ -65,4 +65,21 @@ describe('decideTestShop', () => {
       expect(decideTestShop({ testShopHost: HOST, propose: true }, true, only(HOST))).toEqual({ ok: true, value: { shop: 'example-mc-late-orders' } })
     }
   })
+
+  // Stage 1 M5 (M5-A, N64): `unattended` is refused the same way until M5-P1a builds the restriction, with or without a test shop, so a
+  // background call never runs as if it were a chat's. A plain control beside it proves the same call without it still reads.
+  it('refuses `unattended` on a call, in either build, until M5-P1a builds it', () => {
+    const options = { ok: false, error: { code: 'invalid_args', message: 'invalid arguments: options' } }
+    const unattended = { slackChannels: ['C0TEST0001'] }
+    for (const testBuild of [false, true]) {
+      let asked = false
+      for (const extra of [{ unattended }, { propose: true, unattended }, { unattended: { ...unattended, tools: ['orders_search'] } }]) {
+        expect(decideTestShop(extra, testBuild, () => { asked = true; return true }), JSON.stringify(extra)).toEqual(options)
+        expect(decideTestShop({ testShopHost: HOST, ...extra }, testBuild, () => { asked = true; return true }), JSON.stringify(extra)).toEqual(options)
+      }
+      expect(asked).toBe(false)
+      // Control: the call without it reads as before.
+      expect(decideTestShop({}, testBuild, () => true)).toEqual({ ok: true, value: { shop: null } })
+    }
+  })
 })

@@ -3,6 +3,7 @@
 // (Also keeps `scripts/check-icons.mjs` from reading a snake_case code in src/ as an icon name.)
 import type { AgentErrorCode, ErrorReason } from './common.ts'
 import type { FileRefusalReason } from './attachments.ts'
+import type { ActionChoice } from './actions.ts'
 
 export const NOT_FOUND = 'not_found' satisfies AgentErrorCode
 export const CONFLICT = 'conflict' satisfies AgentErrorCode
@@ -54,3 +55,7 @@ export const CONNECT_ERROR_PARAM = 'connect_error'
  * and a route landed before the package that fills it. Apart from REASON for the reason NOTIFY_REASON gives above (the entry never reads them).
  */
 export const CONNECT_REFUSAL = { off: 'connections_off', notBuilt: 'not_built' } as const satisfies Record<string, ErrorReason>
+/** Stage 1 M5 (N63, route 122): the answer an Admin gives a background card ("Always allow ... in background work"), named here so no snake_case string is in src/. */
+export const ALWAYS_BACKGROUND = 'always_background' satisfies ActionChoice
+/** Stage 1 M5 (M5-A): the refusals the Proactive screens tell apart (routes 180 to 191): the build's switch is off, and a route landed before the package that fills it. */
+export const PROACTIVE_REFUSAL = { offBuild: 'proactive_off_build', notBuilt: 'not_built' } as const satisfies Record<string, ErrorReason>
