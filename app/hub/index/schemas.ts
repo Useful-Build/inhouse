@@ -130,7 +130,11 @@ export const CallToolOptionsSchema = z.strictObject({
 })
 
 /** Stage 1 M4-T (N44): `listTools`'s one option, a tool's name (the egress's per-call check). */
-export const ListToolsOptionsSchema = z.strictObject({ name: ToolNameSchema.optional() })
+export const ListToolsOptionsSchema = z.strictObject({
+  name: ToolNameSchema.optional(),
+  // Stage 1 M5-P1a (N64): the unattended restriction, on every listing of a background call.
+  unattended: UnattendedOptionsSchema.optional(),
+})
 
 // Stage 1 M4 (N48): a script's proposals, in their own field of a call's answer (contract.ts CallToolValue).
 export const ScriptProposalSchema = z.strictObject({ tool: ToolNameSchema, args: z.unknown() })
@@ -255,6 +259,7 @@ export const DetectResultSchema = z.strictObject({
   reason: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).nullable(),
   era: ConnectionEraSchema.nullable(),
   destinations: ConnectionDestinationsSchema,
+  connector: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/).nullable(),
 })
 export const DetectRequestSchema = z.strictObject({ actor: ConnectionActorSchema, url: address })
 

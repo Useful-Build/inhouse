@@ -83,7 +83,14 @@ export function signInHost(d: Pick<ConnectionDestinations, 'authorize' | 'issuer
 /** How a detect answer reads on screen. `open` goes straight to the review; `refused` is a notice in the address step. */
 export type Found = 'open' | 'signin' | 'app' | 'key' | 'connector' | 'refused'
 const FOUND: Record<DetectAnswer['outcome'], Found> = { open: 'open', signin: 'signin', signin_needs_app: 'app', key: 'key', blocked: 'refused', not_mcp: 'connector' }
-export const foundOf = (o: DetectAnswer['outcome']): Found => FOUND[o]
+/**
+ * An address with no MCP server is offered the built connector choice only when detect named one the hub carries (`connector`, the id
+ * route 161 takes); with none named it is refused in the address step like any other answer we can't use.
+ */
+export function foundOf(d: Pick<DetectAnswer, 'outcome' | 'connector'>): Found {
+  const kind = FOUND[d.outcome]
+  return kind === 'connector' && d.connector === null ? 'refused' : kind
+}
 
 /** The key's place before anyone edits it: `Authorization: Bearer <key>`, the common one. */
 export const DEFAULT_KEY_PLACE = { header: 'Authorization', prefix: 'Bearer ' } as const

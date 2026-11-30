@@ -147,7 +147,7 @@ describe('route 163 for a built connector', () => {
 describe('prepare for a built connector', () => {
   const prep = (w: ConnWorld, over: Partial<G.ConnectionGatewayDeps>, binding: unknown = { transport: 'connector', connector: CONNECTOR.id, settings: {} }) =>
     G.prepareConnection({ ...w.deps(), ...over }, server, { actor: inhouse, slug: 'orders', adminMaySignIn: false, binding } as never)
-  const carried = { find: (id: string) => (id === CONNECTOR.id ? CONNECTOR : null) }
+  const carried = { find: (id: string) => (id === CONNECTOR.id ? CONNECTOR : null), forHost: (host: string) => (CONNECTOR.hosts.includes(host) ? CONNECTOR : null) }
 
   it('records a connector this deployment carries (a key path, no addresses), and nothing for one it does not or for settings', async () => {
     const w = new ConnWorld((async () => new Response('no', { status: 500 })) as Upstream)

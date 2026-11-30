@@ -44,6 +44,7 @@ import {
   DetectRequestSchema,
   DetectResultSchema,
   PrepareConnectionRequestSchema,
+  ListToolsOptionsSchema,
   ReturnIssSchema,
   ScriptProposalSchema,
   UnattendedOptionsSchema,
@@ -214,6 +215,13 @@ describe('schemas.ts mirrors contract.ts', () => {
       expect(CallToolOptionsSchema.safeParse({ unattended: bad }).success, JSON.stringify(bad)).toBe(false)
     }
   })
+  // Stage 1 M5-P1a (N64): listTools takes `unattended` beside `name` (the egress's per-call check of a background run), as strictly.
+  it('listTools options take the unattended context, strictly', () => {
+    expect(ListToolsOptionsSchema.safeParse({ unattended: { slackChannels: ['C0TEST0001'] } }).success).toBe(true)
+    expect(ListToolsOptionsSchema.safeParse({ name: 'orders_search', unattended: { slackChannels: [], tools: ['orders_search'] } }).success).toBe(true)
+    for (const bad of [{ unattended: {} }, { unattended: { slackChannels: ['G0TEST0001'] } }, { unattended: null }, { propose: true }, { testShopHost: 'a.myshopify.com' }])
+      expect(ListToolsOptionsSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
+  })
   it('M4 codes, call options and proposals parse strictly', () => {
     for (const code of ['needs_key', 'definition_changed', 'needs_input', 'leak', 'client_fault', 'not_built', 'connections_off'])
       expect(HubErrorCodeSchema.safeParse(code).success, code).toBe(true)
@@ -307,8 +315,12 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(ConnectionViewSchema.safeParse(view).success).toBe(true)
     expect(ConnectionViewSchema.safeParse({ ...view, key: 'sk_live_abc' }).success).toBe(false)
     expect(ConnectionSummarySchema.safeParse({ ...view, tools: [{ name: 'search', hubName: 'helpdesk_search', defHash: hash, mode: 'new', hidden: null }] }).success).toBe(true)
-    expect(DetectResultSchema.safeParse({ outcome: 'blocked', reason: 'redirected', era: null, destinations }).success).toBe(true)
-    expect(DetectResultSchema.safeParse({ outcome: 'blocked', reason: 'Redirected to <a>', era: null, destinations }).success).toBe(false)
+    expect(DetectResultSchema.safeParse({ outcome: 'blocked', reason: 'redirected', era: null, destinations, connector: null }).success).toBe(true)
+    expect(DetectResultSchema.safeParse({ outcome: 'blocked', reason: 'Redirected to <a>', era: null, destinations, connector: null }).success).toBe(false)
+    // A13: the connector is an id or null, never absent, never a name with spaces.
+    expect(DetectResultSchema.safeParse({ outcome: 'not_mcp', reason: 'not_mcp', era: null, destinations, connector: 'fixture-rest' }).success).toBe(true)
+    expect(DetectResultSchema.safeParse({ outcome: 'not_mcp', reason: 'not_mcp', era: null, destinations }).success).toBe(false)
+    expect(DetectResultSchema.safeParse({ outcome: 'not_mcp', reason: 'not_mcp', era: null, destinations, connector: 'Fixture Rest' }).success).toBe(false)
     expect(WriteToolInfoSchema.safeParse({ accountId: 'mcp:helpdesk', name: 'reply', hubName: 'helpdesk_reply', description: 'Replies', inputSchema: {}, defHash: hash, generation: 1, policyRev: 2, trusted: false }).success).toBe(true)
     expect(ReturnIssSchema.safeParse(['https://login.example.com', 'https://login.example.com']).success).toBe(true)
     expect(ReturnIssSchema.safeParse(null).success).toBe(true)

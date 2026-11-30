@@ -13,7 +13,7 @@ import { confirmConnectionTools, detectAddress, giveConnectionCredential, prepar
 
 const instant = { iso: '2026-11-29T10:00:00.000Z', ms: Date.parse('2026-11-29T10:00:00.000Z') }
 const NO_ADDRESSES = { metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }
-const DETECT = { outcome: 'key', reason: null, era: null, destinations: { mcp: 'https://mcp.ledgerline.io/mcp', ...NO_ADDRESSES } }
+const DETECT = { outcome: 'key', reason: null, era: null, connector: null, destinations: { mcp: 'https://mcp.ledgerline.io/mcp', ...NO_ADDRESSES } }
 const DETAIL = {
   id: 'mcp:ledgerline', slug: 'ledgerline', name: 'Ledgerline', about: '', generation: 1, rev: 1, transport: 'https', path: 'key', connector: null, destinations: DETECT.destinations,
   era: null, settings: {}, trusted: false, adminMaySignIn: false, paused: false, state: 'waiting_key', list: null,
@@ -34,6 +34,12 @@ describe('each route', () => {
     const s = server(200, DETECT)
     expect(await detectAddress(s.transport, 'https://mcp.ledgerline.io/mcp')).toEqual(DETECT)
     expect(s.calls).toEqual([{ method: 'POST', path: '/api/tools/connections/detect', body: { url: 'https://mcp.ledgerline.io/mcp' } }])
+  })
+  test('160 carries the built connector the hub named, and refuses an answer with none said (A13)', async () => {
+    const named = { ...DETECT, outcome: 'not_mcp', reason: 'not_mcp', connector: 'fixture-rest' }
+    expect(await detectAddress(server(200, named).transport, 'https://rest.example.com/api/v1')).toEqual(named)
+    const { connector: _none, ...bare } = named
+    await expect(detectAddress(server(200, bare).transport, 'https://rest.example.com/api/v1')).rejects.toMatchObject({ code: 'unknown' })
   })
   test('161 posts the prepare body, and 162 reads a connection at its escaped id', async () => {
     const s = server(201, DETAIL)

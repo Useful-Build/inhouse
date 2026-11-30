@@ -31,6 +31,8 @@ vi.mock('../../../agent', () => ({
   get demo() { return fake.demo },
 }))
 vi.mock('./leave', () => ({ leaveFor: fake.leave }))
+// A known server's settings for Parcelwise's address alone, to show a built connector never carries them (the hub refuses any on one).
+vi.mock('./known-servers', async importOriginal => ({ ...(await importOriginal<typeof import('./known-servers')>()), settingsFor: (e: string) => (e.includes('parcelwise') ? { plain_tools: 'a=b' } : {}) }))
 vi.mock('../../../state/store', async () => {
   const { create } = await import('zustand')
   const useUi = create<{ connectKey: string; page: string; go: (page: string, extra?: { connectKey?: string }) => void }>(set => ({
@@ -50,7 +52,7 @@ const destinations = (o: Partial<DetectAnswer['destinations']> = {}): DetectAnsw
   mcp: 'https://mcp.kestreldesk.com/mcp', metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null, ...o,
 })
 const SIGNIN = destinations({ issuer: 'https://id.kestreldesk.com', authorize: 'https://auth.kestreldesk.com/authorize', token: 'https://auth.kestreldesk.com/token' })
-const found = (o: Partial<DetectAnswer>): DetectAnswer => ({ outcome: 'signin', reason: null, era: null, destinations: SIGNIN, ...o })
+const found = (o: Partial<DetectAnswer>): DetectAnswer => ({ outcome: 'signin', reason: null, era: null, destinations: SIGNIN, connector: null, ...o })
 const conn = (o: Partial<ConnectionDetail> = {}): ConnectionDetail => ({
   id: 'mcp:kestreldesk', slug: 'kestreldesk', name: 'Kestreldesk', about: '', generation: 1, rev: 1, transport: 'https', path: 'signin', connector: null, destinations: SIGNIN,
   era: null, settings: {}, trusted: false, adminMaySignIn: false, paused: false, state: 'waiting_signin', list: null, ...o,
@@ -629,7 +631,9 @@ describe('a connection that is already there', () => {
 })
 
 describe('no MCP server: the built connector choice', () => {
-  const NOT_MCP = found({ outcome: 'not_mcp', reason: 'not_mcp', destinations: destinations({ mcp: 'https://parcelwise.com' }) })
+  // Detect names the connector (`fixture-rest`: a hyphen no slug can hold); the tool's own name is Parcelwise.
+  const NOT_MCP = found({ outcome: 'not_mcp', reason: 'not_mcp', destinations: destinations({ mcp: 'https://parcelwise.com' }), connector: 'parcel-wise' })
+  const PREPARED = conn({ id: 'mcp:parcelwise', slug: 'parcelwise', name: 'Parcelwise', transport: 'connector', connector: 'parcel-wise', path: 'key', destinations: null, state: 'waiting_key' })
   const choose = async () => {
     fake.detect.mockResolvedValue(NOT_MCP)
     await show()
@@ -644,21 +648,67 @@ describe('no MCP server: the built connector choice', () => {
     expect(button('Start a built connector')).toBeDefined()
     expect(notice()).toBeNull()
   })
-  test('Start a built connector asks for a connector binding named for the tool, and says it is filed', async () => {
-    await choose()
-    fake.prepare.mockResolvedValue(conn({ id: 'mcp:parcelwise', slug: 'parcelwise', name: 'Parcelwise', transport: 'connector', connector: 'parcelwise', path: 'key', destinations: null, state: 'waiting_key' }))
-    await press('Start a built connector')
-    expect(fake.prepare).toHaveBeenCalledWith({ slug: 'parcelwise', name: 'Parcelwise', about: '', adminMaySignIn: false, binding: { transport: 'connector', connector: 'parcelwise', settings: {} } })
-    expect(text()).toContain('The job is filed.')
-    expect(text()).toContain('it shows under Being connected on the Tools page until it\'s ready.')
+  test('a plant: with no connector named the choice is not offered, and the address says why in the reason\'s own words', async () => {
+    fake.detect.mockResolvedValue(found({ ...NOT_MCP, connector: null }))
+    await show()
+    await check('https://parcelwise.com')
     expect(button('Start a built connector')).toBeUndefined()
+    expect(notice()?.textContent).toContain(CONNECT_REASON_TEXT.not_mcp)
+    expect(fake.prepare).not.toHaveBeenCalled()
+    expect(step('address').getAttribute('data-state')).toBe('now')
   })
-  test('a refusal (not built yet) says so and files nothing; Not now goes back to the address', async () => {
+  test('Start a built connector sends the id detect named and no settings, never one made from the name, and the ladder then asks for the key', async () => {
+    await choose()
+    fake.prepare.mockResolvedValue(PREPARED)
+    await press('Start a built connector')
+    expect(fake.prepare).toHaveBeenCalledWith({ slug: 'parcelwise', name: 'Parcelwise', about: '', adminMaySignIn: false, binding: { transport: 'connector', connector: 'parcel-wise', settings: {} } })
+    expect(button('Start a built connector')).toBeUndefined()
+    // The ladder is the key server's: a key step now, then the review, then Connected.
+    expect(step('signin').getAttribute('data-state')).toBe('now')
+    expect(step('signin').querySelector('h2, h3')?.textContent ?? step('signin').textContent).toContain('Add the key')
+    expect(field('connect-key').type).toBe('password')
+    expect(text()).not.toContain('The job is filed.')
+    expect(text()).not.toContain('Only sent to')
+    expect(text()).toContain('Paste it once. We check it with Parcelwise before saving, and no one can view it after that.')
+  })
+  test('the key goes to the credential route alone, then the tools are read for the review, and the key is nowhere on the page', async () => {
+    const KEY = 'CANARY-built-key-1c2d'
+    await choose()
+    fake.prepare.mockResolvedValue(PREPARED)
+    await press('Start a built connector')
+    fake.giveCredential.mockResolvedValue(undefined)
+    fake.read.mockResolvedValue({ ...PREPARED, state: 'needs_review' })
+    fake.tools.mockResolvedValue(snapshot(TICKETS))
+    await fill('connect-key', KEY)
+    await press('Check and save key')
+    expect(fake.giveCredential).toHaveBeenCalledWith('mcp:parcelwise', { kind: 'key', key: KEY })
+    expect(JSON.stringify(fake.prepare.mock.calls)).not.toContain(KEY)
+    expect(fake.tools).toHaveBeenCalledWith('mcp:parcelwise')
+    expect(step('review').getAttribute('data-state')).toBe('now')
+    expect(step('signin').textContent).toContain('Key saved.')
+    expect(document.body.innerHTML).not.toContain(KEY)
+  })
+  test('a prepared built connector that waits for its key opens at the key step, and one with a refused key is asked for a new one', async () => {
+    fake.read.mockResolvedValueOnce(PREPARED)
+    useUi.setState({ connectKey: 'parcelwise' })
+    await show()
+    expect(step('signin').getAttribute('data-state')).toBe('now')
+    expect(field('connect-key').type).toBe('password')
+    expect(button('Check and save key')).toBeDefined()
+    expect(text()).not.toContain('The job is filed.')
+    await act(async () => root.unmount()); root = createRoot(host)
+    fake.read.mockResolvedValueOnce({ ...PREPARED, state: 'needs_key' })
+    useUi.setState({ connectKey: 'parcelwise' })
+    await show()
+    expect(field('connect-key').type).toBe('password')
+  })
+  test('a refusal (this deployment does not carry it) says so and files nothing; Not now goes back to the address', async () => {
     await choose()
     fake.prepare.mockRejectedValue(new AgentError('unavailable', 'x', { reason: 'not_built' }))
     await press('Start a built connector')
-    expect(notice()?.textContent).toContain("Built connectors aren't ready yet.")
-    expect(text()).not.toContain('The job is filed.')
+    expect(notice()?.textContent).toContain("This deployment doesn't carry that connector.")
+    expect(notice()?.textContent).not.toContain("aren't ready yet")
+    expect(step('signin').querySelector('#connect-key')).toBeNull()
     await press('Not now')
     expect(step('address').getAttribute('data-state')).toBe('now')
     expect(notice()).toBeNull()
@@ -989,7 +1039,7 @@ describe('CI round: the structure axe reads, and the open path\'s first moments'
     await press('Edit name')
     expect(badLists(), 'a sign-in with the name open').toHaveLength(0)
     await act(async () => root.unmount()); root = createRoot(host)
-    fake.detect.mockResolvedValue(found({ outcome: 'not_mcp', reason: 'not_mcp', destinations: destinations({ mcp: 'https://parcelwise.com' }) }))
+    fake.detect.mockResolvedValue(found({ outcome: 'not_mcp', reason: 'not_mcp', destinations: destinations({ mcp: 'https://parcelwise.com' }), connector: 'parcel-wise' }))
     await show(); await check('https://parcelwise.com')
     await press('Edit name')
     expect(badLists(), 'the built connector card').toHaveLength(0)

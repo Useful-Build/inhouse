@@ -9,7 +9,7 @@
 //  - an `input_required` answer with a question refused (nothing answered, one request), with a state-only one retried once as the control;
 //  - one script joining the fake Slack, Shopify and a trusted connection, and its calls sharing one cap across them: ten run, the
 //    eleventh reaches nothing (what each server saw is read from the fixtures' own logs).
-// A built connector from the screen is NOT here, on purpose: the screen can't reach one (docs/m4-acceptance-evidence.md, item A13).
+// The built connector from the screen is e2e/real/connect-built-ui.spec.ts (#841), not here (docs/m4-acceptance-evidence.md, item A13).
 // Each test makes its own `mcp:<unique>` connection and removes it. It would fail if:
 //  - either era didn't connect by address from the screen, or a read worked in one of the three ways and not another, or an
 //    answer weren't the fixture's own (the data is the witness), or a script reached an untrusted or unconfirmed tool;

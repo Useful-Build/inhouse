@@ -50,6 +50,12 @@ export function builtConnector(id: string, catalog: readonly BuiltConnector[] = 
   return c && BuiltConnectorSchema.safeParse(c).success ? c : null
 }
 
+/** The connector (checked against the schema) whose `hosts` list this host, or null: what detect names for an address with no MCP server. */
+export function builtConnectorForHost(host: string, catalog: readonly BuiltConnector[] = BUILT_CONNECTORS): BuiltConnector | null {
+  const c = catalog.find(x => x.hosts.includes(host))
+  return c && BuiltConnectorSchema.safeParse(c).success ? c : null
+}
+
 export type ConnectorRequest =
   | { kind: 'list' }
   | { kind: 'check' }

@@ -26,7 +26,7 @@ import type { MethodHookContext } from './hooks'
 type Seen = { method: string; url: string; headers: Record<string, string>; body: string | null }
 
 /** A sender over `upstream`, recording every request that really leaves (after the address checks). */
-function rig(upstream: Upstream) {
+function rig(upstream: Upstream, connectors?: { find(id: string): null; forHost(host: string): { id: string } | null }) {
   const seen: Seen[] = []
   const recording: Upstream = async req => {
     const headers: Record<string, string> = {}
@@ -37,7 +37,7 @@ function rig(upstream: Upstream) {
     return upstream(req)
   }
   const send = guardedSender({ destinations: () => null, upstream: async () => recording, resolvePublic: fixtureResolver, bound: false })
-  const ctx = { deps: { send } } as unknown as MethodHookContext
+  const ctx = { deps: { send, ...(connectors ? { connectors } : {}) } } as unknown as MethodHookContext
   return { seen, ctx }
 }
 
@@ -56,12 +56,12 @@ const rpcOf = (s: Seen) => (s.body !== null && s.method === 'POST' ? (JSON.parse
 
 describe('six addresses, six outcomes', () => {
   const expected = {
-    open: { outcome: 'open', reason: null, era: 'modern' },
-    signin: { outcome: 'signin', reason: null, era: null },
-    signin_needs_app: { outcome: 'signin_needs_app', reason: null, era: null },
-    key: { outcome: 'key', reason: null, era: null },
-    blocked: { outcome: 'blocked', reason: 'firewall_page', era: null },
-    not_mcp: { outcome: 'not_mcp', reason: 'not_mcp', era: null },
+    open: { outcome: 'open', reason: null, era: 'modern', connector: null },
+    signin: { outcome: 'signin', reason: null, era: null, connector: null },
+    signin_needs_app: { outcome: 'signin_needs_app', reason: null, era: null, connector: null },
+    key: { outcome: 'key', reason: null, era: null, connector: null },
+    blocked: { outcome: 'blocked', reason: 'firewall_page', era: null, connector: null },
+    not_mcp: { outcome: 'not_mcp', reason: 'not_mcp', era: null, connector: null },
   } as const
 
   for (const [name, url] of Object.entries(DETECT_ADDRESSES)) {
@@ -71,6 +71,26 @@ describe('six addresses, six outcomes', () => {
       expect(value(await detect(ctx, url))).toMatchObject(expected[name as keyof typeof expected])
     })
   }
+
+  // A13: an address with no MCP server is named for the built connector whose hosts list it, and only then.
+  it('not_mcp names the built connector that lists the host; nothing else ever does (the plants: other host, a port, another outcome, no catalog)', async () => {
+    const fx = fixtures()
+    const REST = DETECT_ADDRESSES.not_mcp
+    const restHost = new URL(REST).hostname
+    const catalog = { find: () => null, forHost: (h: string) => (h === restHost || h === new URL(MODERN).hostname ? { id: 'built-one' } : null) }
+    // The control: the listed host is named.
+    expect(value(await detect(rig(fx.fetch, catalog).ctx, REST))).toMatchObject({ outcome: 'not_mcp', connector: 'built-one' })
+    // No catalog (the deployable build today): null.
+    expect(value(await detect(rig(fx.fetch).ctx, REST))).toMatchObject({ outcome: 'not_mcp', connector: null })
+    // A catalog that doesn't list the host: null.
+    expect(value(await detect(rig(fx.fetch, { find: () => null, forHost: () => null }).ctx, REST))).toMatchObject({ outcome: 'not_mcp', connector: null })
+    // A listed host that answers MCP is its own outcome and names nothing.
+    expect(value(await detect(rig(fx.fetch, catalog).ctx, DETECT_ADDRESSES.open))).toMatchObject({ outcome: 'open', connector: null })
+    // A port: a connector's requests take none, so none is named.
+    // (The fixture serves the port-less host only, so the port is taken off on the wire.)
+    const viaPlain: Upstream = req => fx.fetch(new Request(req.url.replace(':8443', ''), req))
+    expect(value(await detect(rig(viaPlain, catalog).ctx, `https://${restHost}:8443/api/v1`))).toMatchObject({ outcome: 'not_mcp', connector: null })
+  })
 
   it('a sign-in names its addresses by purpose, from the metadata it read: nothing else', async () => {
     const fx = fixtures()
@@ -168,7 +188,7 @@ describe('a web page, a challenge page or a redirect answered, not the tool', ()
     const fx = fixtures()
     const { ctx } = rig(fx.fetch)
     const r = value(await detect(ctx, DETECT_ADDRESSES.blocked))
-    expect(r).toEqual({ outcome: 'blocked', reason: 'firewall_page', era: null, destinations: { mcp: `https://${HOSTS.blocked}/mcp`, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null } })
+    expect(r).toEqual({ outcome: 'blocked', reason: 'firewall_page', era: null, connector: null, destinations: { mcp: `https://${HOSTS.blocked}/mcp`, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null } })
     expect(JSON.stringify(r)).not.toContain('UPSTREAM TEXT')
     // Not a sign-in question: it didn't go on to read metadata, and it asked once (a page isn't a reason to probe again).
     expect(fx.log.entries).toHaveLength(1)

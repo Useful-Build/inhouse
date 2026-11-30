@@ -53,7 +53,7 @@ export type ConnectionGatewayDeps = {
   index(): IndexStub
   hooks: MethodHooks
   /** The built connectors this deployment carries (connector.ts `builtConnector`, plus the test build's). Absent: none. */
-  connectors?: { find(id: string): BuiltConnector | null }
+  connectors?: { find(id: string): BuiltConnector | null; forHost(host: string): BuiltConnector | null }
   /**
    * The guarded sender (send.ts) with no binding, for a gateway-side hook's own requests (M4-D's detect): no credential,
    * a public https address, no redirect followed. Never the raw upstream.
