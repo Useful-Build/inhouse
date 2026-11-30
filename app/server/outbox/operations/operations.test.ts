@@ -6,7 +6,7 @@ import { TEXT_MAX } from '../../../shared/notify/bound.ts'
 import { auditInputSha256 } from '../../../shared/protocol/index.ts'
 import { resolve } from '../../permissions/resolve.ts'
 import type { ResolveFacts } from '../../permissions/types.ts'
-import { OPERATION_LIMITS } from '../../../shared/audit-text.ts'
+import { WRITE_OPERATIONS, operationData } from '../../../shared/packs/installed.ts'
 import { OPERATIONS, grantDefaults, operationForTool } from './index.ts'
 import { TagAddArgsSchema, type TagAddArgs } from './shopify-order-tag-add.ts'
 import type { OperationEntry } from './types.ts'
@@ -237,10 +237,10 @@ describe('the table keeps the class rules (M3-A)', () => {
       for (const n of [g.perDay, g.unitsMax, e.defaults.ceiling.perDayMax, e.defaults.ceiling.unitsMax]) expect(Number.isSafeInteger(n) && n >= 1, e.key).toBe(true)
     }
   })
-  it('says which limits apply as the entry does (audit-text OPERATION_LIMITS)', () => {
-    expect(Object.keys(OPERATION_LIMITS).sort()).toEqual(Object.keys(OPERATIONS).sort())
+  it('says which limits apply as the entry does (its data\'s limits, shared/packs)', () => {
+    expect([...WRITE_OPERATIONS].sort()).toEqual(Object.keys(OPERATIONS).sort())
     for (const e of entries) {
-      expect(OPERATION_LIMITS[e.key], e.key).toEqual({ perDay: !flagged(e), batch: e.coalesces || e.items !== undefined, money: e.effects.money })
+      expect(operationData(e.key).limits, e.key).toEqual({ perDay: !flagged(e), batch: e.coalesces || e.items !== undefined, money: e.effects.money })
     }
   })
   it('shows every word a post holds in its item line', () => {

@@ -8,6 +8,8 @@ export const shopifyOrderTagRemove: OperationEntry<OrderTagsArgs> & { key: 'shop
   key: 'shopify.order.tag_remove',
   tool: 'shopify_order_tag_remove',
   description: 'Remove 1 to 5 tags from 1 to 100 orders in the connected Shopify store. A person approves it first unless they chose "Always allow"; more than 5 orders at once always needs their OK.',
+  promptWords: 'remove tags from orders in the Shopify store',
+  pageLine: 'Removes 1 to 5 tags from orders in the connected store.',
   args: OrderTagsArgsSchema,
   connector: 'shopify',
   scope: (_a, f) => shopScope('shopify.order.tag_remove', f),

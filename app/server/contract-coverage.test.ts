@@ -15,7 +15,7 @@ import type { HubErrorCode, WriteOperationKey } from '../hub/index/contract.ts'
 import { WRITE_OPERATIONS } from '../hub/index/contract.ts'
 import { HubErrorCodeSchema, WriteOperationKeySchema } from '../hub/index/schemas.ts'
 import { auditText } from '../shared/audit-text.ts'
-import { OPERATION_LIMITS, OPERATION_TITLE } from '../shared/audit-text.ts'
+import { operationData } from '../shared/packs/installed.ts'
 import { ActionFailCodeSchema, ConnectOutcomeSchema, WriteOperationArgSchema } from '../shared/contract/audit.ts'
 import type { Guardrail } from '../shared/contract/permissions.ts'
 import { GuardrailSchema } from '../shared/contract/permissions.ts'
@@ -25,7 +25,6 @@ import { ACCOUNT_IDS } from './outbox/facts.ts'
 import { OPERATION_KEYS, OPERATIONS } from './outbox/operations/index.ts'
 import type { AccountConnector, Effects, OperationConnector } from './outbox/operations/types.ts'
 import { EFFECT_GUARDRAILS } from './permissions/decide.ts'
-import { OPERATION_WORDS } from './prompt/actions.ts'
 
 // ---- each set's members, once; the mapped types make the compiler check them against the set ----
 const HUB_CODES: { [K in HubErrorCode]: true } = {
@@ -80,9 +79,11 @@ describe('WriteOperationKey (failure 3)', () => {
     expect(sorted(WriteOperationArgSchema.options)).toEqual(all)
     expect(sorted(Object.keys(OPERATIONS))).toEqual(all)
     expect(sorted(OPERATION_KEYS)).toEqual(all)
-    expect(sorted(Object.keys(OPERATION_TITLE))).toEqual(all)
-    expect(sorted(Object.keys(OPERATION_LIMITS))).toEqual(all)
-    expect(sorted(Object.keys(OPERATION_WORDS))).toEqual(all)
+    // Stage 1 M7-K (N77): each key's words are its data (shared/packs) and its entry's server-only fields.
+    expect(sorted(all.map(k => operationData(k as WriteOperationKey).key))).toEqual(all)
+    for (const k of all as WriteOperationKey[]) {
+      for (const words of [operationData(k).title, operationData(k).toolLabel, OPERATIONS[k].promptWords, OPERATIONS[k].pageLine]) expect(words.trim().length, k).toBeGreaterThan(0)
+    }
   })
 })
 

@@ -49,6 +49,17 @@ export interface OperationBase<A> {
   tool: string
   /** What the actions server lists. */
   description: string
+  /**
+   * Stage 1 M7-K (N77): what the operation does, in the system prompt's words (prompt/actions.ts, the acting line). Server
+   * only: prompt text never goes into the shared data the browser bundles. A change is a prompt change (a new
+   * SYSTEM_PROMPT_VERSION with eval results).
+   */
+  promptWords: string
+  /**
+   * Stage 1 M7-K (N77): its line on the Inhouse team's ceiling page, in plain words (api/ceiling-store.ts; the page's own,
+   * where `description` is the agent's).
+   */
+  pageLine: string
   /** Strict. */
   args: z.ZodType<A>
   connector: OperationConnector

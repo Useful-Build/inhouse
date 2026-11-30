@@ -17,7 +17,7 @@
 import { CeilingRowSchema } from '../../shared/contract/ceiling.ts'
 import type { CeilingRow, CeilingValues } from '../../shared/contract/ceiling.ts'
 import type { Guardrail } from '../../shared/contract/permissions.ts'
-import { OPERATION_LIMITS, OPERATION_TITLE } from '../../shared/audit-text.ts'
+import { operationData } from '../../shared/packs/installed.ts'
 import { auditInsert } from '../db/audit.ts'
 import type { AuditHook } from '../db/audit.ts'
 import type { At } from '../db/members.ts'
@@ -27,21 +27,6 @@ import { OPERATION_KEYS, operationEntry } from '../outbox/operations/index.ts'
 import type { OperationEntry, WriteOperationKey } from '../outbox/operations/types.ts'
 import { CEILING_LIMIT_DEFAULTS, ceilingAtRev, setCeilingStmt } from '../permissions/ceiling.ts'
 
-/**
- * Each operation's line on the page, in plain words (the page's own; the agent's description lives on the entry). Keyed
- * by the operation table's keys, so an operation added there without its line here fails the typecheck; the list
- * (ceiling.test.ts) checks every operation reads back too.
- */
-const DESCRIPTION: Readonly<Record<WriteOperationKey, string>> = {
-  'shopify.order.tag_add': 'Adds 1 to 5 tags to orders in the connected store.',
-  'shopify.order.tag_remove': 'Removes 1 to 5 tags from orders in the connected store.',
-  'shopify.draft_order.create': 'Creates a draft order with products, quantities, a note and tags. It has no customer and is never sent or completed.',
-  'slack.channel.post': 'Posts a message to a Slack channel the brand listed for notices. Links are removed and mentions stay silent.',
-  'shopify.inventory.restock': 'Raises the available stock of one product at one location in the connected store.',
-  'shopify.inventory.reduce': "Lowers the available stock of one product at one location in the connected store. It can't be undone.",
-  'shopify.refund.create': "Refunds line items, and shipping if asked, on one order in the shop's currency. Shopify may send the customer its own refund notice.",
-  'mcp.tool.call': "Runs a write tool of a tool connected by address, one the Inhouse team confirmed. Inhouse hasn't reviewed what it does, so only an admin approves each call.",
-}
 /** `mcp` (Stage 1 M4, N46): an MCP tool's write; M4-W2 names the connection where the screen needs it. */
 export const TOOL: Readonly<Record<OperationEntry['connector'], string>> = { shopify: 'Shopify', slack: 'Slack', mcp: 'A connected tool' }
 /** The guardrails an operation's effects always apply, each an `Effects` flag (contract-coverage.test.ts checks every one is). */
@@ -71,7 +56,9 @@ const valuesOf = (r: CeilingDbRow): CeilingValues =>
 function rowOf(key: WriteOperationKey, r: CeilingDbRow | undefined, currency: string | null): CeilingRow {
   const e = operationEntry(key)
   if (!e) throw new Error(`ceiling: ${key} is not in the operation table`)
-  const limits = OPERATION_LIMITS[key]
+  // Stage 1 M7-K (N77): the title and which limits apply come from the operation's data (shared/packs), its line on
+  // this page from its entry (`pageLine`).
+  const { title, limits } = operationData(key)
   const suggested = e.defaults.ceiling
   const values: CeilingValues = r
     ? valuesOf(r)
@@ -79,8 +66,8 @@ function rowOf(key: WriteOperationKey, r: CeilingDbRow | undefined, currency: st
   return CeilingRowSchema.parse({
     ...values,
     operation: key,
-    title: OPERATION_TITLE[key],
-    description: DESCRIPTION[key],
+    title,
+    description: e.pageLine,
     tool: TOOL[e.connector],
     // A money operation's units are the shop's minor currency units (#515): the page shows them as money in its currency.
     measure: limits.money ? { kind: 'money', currency } : { kind: 'count', label: e.unitsLabel },
