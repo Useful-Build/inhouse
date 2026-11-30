@@ -76,6 +76,8 @@ export class ScriptApi {
   #closed = false
   #tail: Promise<unknown> = Promise.resolve()
   readonly #sources = new Set<string>()
+  /** Stage 1 M5-P1b (N60): calls that threw (refused, failed or past a cap), so a poll is `complete` only when none did. */
+  #failed = 0
 
   constructor(client: ScriptClient, apiVersion: string, hooks: ScriptApiHooks = {}, tools: ScriptTools | null = null) {
     this.#client = client
@@ -91,6 +93,10 @@ export class ScriptApi {
   }
   get bytes(): number {
     return this.#bytes
+  }
+  /** Calls the script made that threw, whatever the reason (the script may have caught them). */
+  get failed(): number {
+    return this.#failed
   }
   get closed(): boolean {
     return this.#closed
@@ -117,6 +123,23 @@ export class ScriptApi {
   }
 
   graphql(query: unknown, variables?: unknown): Promise<{ data: unknown }> {
+    return this.#counted(this.#graphql(query, variables))
+  }
+
+  /** `tools.<server>.<tool>(args)` (code_run only): through the backend, with every check it and the hub make. */
+  call(server: unknown, tool: unknown, args?: unknown): Promise<unknown> {
+    return this.#counted(this.#call(server, tool, args))
+  }
+
+  /** Counts a call that threw (the rejection is passed on unchanged). */
+  #counted<T>(p: Promise<T>): Promise<T> {
+    return p.catch((e: unknown) => {
+      this.#failed++
+      throw e
+    })
+  }
+
+  #graphql(query: unknown, variables?: unknown): Promise<{ data: unknown }> {
     if (this.#closed) return Promise.reject(this.#refusedClosed())
     if (++this.#calls > MAX_CALLS) return Promise.reject(new Error(this.#callsMessage))
     if (typeof query !== 'string') return Promise.reject(new Error(scriptErrorText(hubError('invalid_args'))))
@@ -126,8 +149,7 @@ export class ScriptApi {
     return this.#queue(() => this.#send(query, vars.value))
   }
 
-  /** `tools.<server>.<tool>(args)` (code_run only): through the backend, with every check it and the hub make. */
-  call(server: unknown, tool: unknown, args?: unknown): Promise<unknown> {
+  #call(server: unknown, tool: unknown, args?: unknown): Promise<unknown> {
     if (this.#closed) return Promise.reject(this.#refusedClosed())
     const tools = this.#tools
     if (!tools) return Promise.reject(new Error(scriptErrorText(hubError('unknown_tool'))))

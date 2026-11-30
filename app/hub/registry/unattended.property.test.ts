@@ -54,7 +54,7 @@ const CONNECTION_NAMES = ['crm_find', 'notes_search', 'wiki_page']
 
 /** One world: the fakes and what reached each upstream. */
 function world(trust: Record<string, boolean>, channels: Record<string, SlackChannel> = CHANNELS) {
-  const sent = { mcp: [] as { upstream: string; args: Record<string, unknown> }[], shopify: 0, channelChecks: [] as string[], connection: [] as { name: string; opts: ScriptReadOptions | undefined }[] }
+  const sent = { mcp: [] as { upstream: string; args: Record<string, unknown> }[], shopify: 0, channelChecks: [] as string[], connection: [] as { name: string; opts: ScriptReadOptions | undefined }[], counters: 0, scripts: 0 }
   const connections: ConnectionReads = {
     list: async name => CONNECTION_NAMES.filter(n => name === undefined || n === name).map(n => connTool(n, trust[n] === true)),
     call: async (name, _args, opts) => {
@@ -74,6 +74,12 @@ function world(trust: Record<string, boolean>, channels: Record<string, SlackCha
     isReady: async () => ({ ready: true, policies: ['privateSearch'] }),
     mcpFor: (_c: McpConnectorModule) => ({ call: async (upstream, args) => { sent.mcp.push({ upstream, args }); return ok({ content: [{ type: 'text', text: 'messages' }] }) } }),
     connections,
+    // M5-P1b: code mode wired, so code_run under a gate meets its own check (a run's scope is never a poll), not a missing seam.
+    codemode: {
+      bumpCounter: async () => { sent.counters++; return ok({ ok: true, count: 1 }) },
+      bumpCounters: async () => { sent.counters++; return ok({ ok: true, replay: false }) },
+      run: async () => { sent.scripts++; return { outcome: 'ok', result: null, calls: 0, bytes: 0, ms: 0, carried: [] } },
+    },
   }
   const channelInfo = async (id: string): Promise<HubResult<SlackChannel>> => {
     sent.channelChecks.push(id)
@@ -85,7 +91,7 @@ function world(trust: Record<string, boolean>, channels: Record<string, SlackCha
 }
 
 const argsFor = (name: string, channel: string): Record<string, unknown> =>
-  name === 'slack_read_thread' ? { channel_id: channel, message_ts: '1763800000.000100' } : name === 'slack_read_channel' ? { channel_id: channel } : name.startsWith('slack_search') ? { keywords: ['late'] } : {}
+  name === 'slack_read_thread' ? { channel_id: channel, message_ts: '1763800000.000100' } : name === 'slack_read_channel' ? { channel_id: channel } : name.startsWith('slack_search') ? { keywords: ['late'] } : name === 'code_run' ? { code: 'return 1' } : {}
 
 const ALL_NAMES = [...SET_COMPILED, ...OUTSIDE_COMPILED, ...SLACK_KNOWN_WRITES, ...CONNECTION_NAMES, 'orders_update', 'nosuch_tool']
 const context = fc.record({
@@ -159,6 +165,9 @@ describe('calling (failures 1, 2, 4, 5, 7)', () => {
       } else {
         expect(r.ok).toBe(false)
         if (!r.ok) expect(['unattended_refused', 'write_refused', 'unknown_tool']).toContain(r.error.code)
+        // M5-P1b: code_run with an allowlist passes the gate to its own check, which refuses a run's scope before any count.
+        if (name === 'code_run') expect(r).toMatchObject({ ok: false, error: { code: 'unattended_refused' } })
+        expect(sent).toMatchObject({ counters: 0, scripts: 0 })
         expect(sent.mcp).toEqual([])
         expect(sent.shopify).toBe(0)
         expect(sent.channelChecks).toEqual([])

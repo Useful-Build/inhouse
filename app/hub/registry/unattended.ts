@@ -12,6 +12,8 @@
 //   the call is refused inside the connection's object (read.ts `readCallOp`, drift.ts's last check).
 // With `tools` (a poll's allowlist), only the set's tools it names. Everything else is refused `unattended_refused` (an
 // untrusted connection's tool answers `unknown_tool` from its own object, as it does for a script). No proposals.
+// Stage 1 M5-P1b: with `tools`, code_run also passes this gate (never listed), for a poll's script only: code mode then
+// refuses anything but a poll's server scope (codemode/poll.ts), and the script's own calls meet this same gate.
 //
 // The channel check is cached per gate, which is one ReadGateway call (a script's reads of one channel share it): the
 // next call checks again, so a channel turned private after it was listed is refused at the next read.
@@ -24,6 +26,9 @@ import type { ConnectionReads, ConnectionReadTool, ReadyGatewayDeps, RegisteredT
 export const UNATTENDED_OWN_READS: ReadonlySet<string> = new Set([
   'orders_search', 'order_get', 'refunds_search', 'returns_search', 'products_search', 'inventory_levels_get',
 ])
+
+/** Stage 1 M5-P1b (N60): the script tool a poll calls (codemode/route.ts), the one tool outside the set a gate may run. */
+export const POLL_SCRIPT_TOOL = 'code_run'
 
 export type UnattendedGate = {
   slackChannels: ReadonlySet<string>
@@ -84,6 +89,9 @@ export const connectionListedUnattended = (gate: UnattendedGate, t: ConnectionRe
  * the channel the live check must still pass (null when the tool reads no channel).
  */
 export function unattendedStatic(gate: UnattendedGate, t: RegisteredTool, args: unknown): { refused: HubError } | { channel: string | null } {
+  // Stage 1 M5-P1b (N60): a poll's script. Never listed; past here only under an allowlist, and code_run itself runs only
+  // for a poll's server scope (codemode/poll.ts), its own calls under this same gate.
+  if (gate.tools !== null && t.mode === 'read' && t.connector.id === 'shopify' && t.name === POLL_SCRIPT_TOOL) return { channel: null }
   if (!listedUnattended(gate, t)) return { refused: refused(t.name) }
   const arg = t.unattendedChannelArg
   if (arg === undefined) return { channel: null }

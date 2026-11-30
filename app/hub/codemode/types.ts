@@ -14,11 +14,24 @@ export type CodeModeOutcome =
   /** `error` is the script's own error text, or a fixed message; never an upstream body. */
   | { outcome: 'error' | 'timeout' | 'bad_return'; error: string; calls: number; bytes: number; ms: number; carried?: Carried }
 
+/**
+ * Stage 1 M5-P1b (N59): counters bumped together, once per attempt (the SignIn core's `bumpCounters`). `once` marks the
+ * attempt; `counters` must all be below their limits, or none is bumped.
+ */
+export type CounterBump = { once: string; counters: { key: string; limit: number }[]; ttlMs: number }
+/** `replay`: `once` was already marked, so nothing was counted again. `full`: the first counter at its limit (nothing written). */
+export type CounterBumpAnswer = { ok: true; replay: boolean } | { ok: false; full: string }
+
 export type CodeMode = {
   /** The Shopify SignIn's counter (`cm:` + key): one read-increment-write; `ok` false past `limit`. */
   bumpCounter(key: string, limit: number, ttlMs: number): Promise<HubResult<{ ok: boolean; count: number }>>
-  /** Runs `code` in a Dynamic Worker whose only reach is `api`. Closes `api` when it settles or times out. */
-  run(code: string, api: ScriptApi): Promise<CodeModeOutcome>
+  /** Stage 1 M5-P1b: several of the SignIn's counters in one transaction, once per attempt (a poll's day counts). */
+  bumpCounters(req: CounterBump): Promise<HubResult<CounterBumpAnswer>>
+  /**
+   * Runs `code` in a Dynamic Worker whose only reach is `api`. Closes `api` when it settles or times out. `warm` (Stage 1
+   * M5-P1b, N60): a poll's check, which keys the isolate apart from every other script's (script.ts `codeScriptId`).
+   */
+  run(code: string, api: ScriptApi, warm?: { check: string }): Promise<CodeModeOutcome>
 }
 
 /** What a script's call may still read: answer bytes and wall-clock time (code mode's caps, less what it spent). */

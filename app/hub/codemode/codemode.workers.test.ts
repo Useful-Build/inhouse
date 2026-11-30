@@ -24,6 +24,7 @@ import { dataset } from '../../test/upstreams/shopify/recordings/fixture/dataset
 import type { Dataset } from '../../test/upstreams/shopify/dataset'
 import { ScriptApi } from './api'
 import { createCodeMode, type CodeModeDeps } from './run'
+import type { CounterBumpAnswer } from './types'
 import { codeModeConnector, codeRun } from './route'
 import { scriptTools } from './tools-binding'
 import { CODE_CALLS_MESSAGE, CODE_CLOSED_MESSAGE } from './api'
@@ -96,6 +97,7 @@ function codeMode(extra: Partial<CodeModeDeps> = {}) {
   return createCodeMode({
     loader: LOADER,
     bumpCounter: async (k, l, t) => (await signIn().bumpCounter(k, l, t)) as HubResult<{ ok: boolean; count: number }>,
+    bumpCounters: async req => (await signIn().bumpCounters(req)) as HubResult<CounterBumpAnswer>,
     ...extra,
   })
 }

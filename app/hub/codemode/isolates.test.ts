@@ -61,7 +61,7 @@ function world(o: { holdMs?: number; deadlineMs?: number } = {}) {
   }
   const loader = new StandInLoader()
   const ledger = new IsolateLedger(o.holdMs !== undefined ? { holdMs: o.holdMs } : {})
-  const codemode = createSandbox({ loader: loader as unknown as WorkerLoader, bumpCounter: async () => ok({ ok: true, count: 1 }), ledger, ...(o.deadlineMs !== undefined ? { deadlineMs: o.deadlineMs } : {}), bindingFor: api => api })
+  const codemode = createSandbox({ loader: loader as unknown as WorkerLoader, bumpCounter: async () => ok({ ok: true, count: 1 }), bumpCounters: async () => ok({ ok: true, replay: false }), ledger, ...(o.deadlineMs !== undefined ? { deadlineMs: o.deadlineMs } : {}), bindingFor: api => api })
   const go = async (code: string, script: Script) => {
     loader.scripts.set(await codeScriptId(code), script)
     const r = await codeRun.run({ shopify: deps.shopifyFor(shopifyConnector), scope: run, nowMs: 0, codemode, gateway: deps }, { code })
@@ -216,7 +216,7 @@ describe('the sandbox gives up on a turn it can\'t get within its deadline (#808
   it('answers timeout without entering the isolate, and the next run of the code runs once the hold expires', async () => {
     const loader = new StandInLoader()
     const ledger = new IsolateLedger({ holdMs: 150 })
-    const sandbox = createSandbox({ loader: loader as unknown as WorkerLoader, bumpCounter: async () => ok({ ok: true, count: 1 }), ledger, deadlineMs: 50, bindingFor: api => api })
+    const sandbox = createSandbox({ loader: loader as unknown as WorkerLoader, bumpCounter: async () => ok({ ok: true, count: 1 }), bumpCounters: async () => ok({ ok: true, replay: false }), ledger, deadlineMs: 50, bindingFor: api => api })
     const code = 'return 7'
     const id = await codeScriptId(code)
     loader.scripts.set(id, async () => 7)

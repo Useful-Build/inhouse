@@ -9,7 +9,13 @@ export const RUN_CAP_TTL_MS = 60 * 60_000
 
 export const RUN_CAP_MESSAGE = `Code mode has reached this run's limit of ${RUN_CAP} scripts. Answer with what you have, or use the other Shopify tools.`
 export const DAY_CAP_MESSAGE = `Code mode has reached today's limit of ${DAY_CAP} scripts. It resets at midnight UTC.`
-export const CAP_MESSAGES: readonly string[] = [RUN_CAP_MESSAGE, DAY_CAP_MESSAGE]
+/**
+ * Stage 1 M5-P1b (N59): proactive polls' scripts per UTC day, counted inside DAY_CAP (a poll bumps both, together, once per
+ * attempt), so chat always keeps DAY_CAP - POLL_DAY_CAP of the day.
+ */
+export const POLL_DAY_CAP = 150
+export const POLL_DAY_CAP_MESSAGE = `Background checks have reached today's limit of ${POLL_DAY_CAP} scripts. It resets at midnight UTC.`
+export const CAP_MESSAGES: readonly string[] = [RUN_CAP_MESSAGE, DAY_CAP_MESSAGE, POLL_DAY_CAP_MESSAGE]
 
 /**
  * Calls a script may make, bytes it may read in all, its wall clock and its return size. For code_run (Stage 1 M4-K1,

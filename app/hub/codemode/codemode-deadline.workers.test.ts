@@ -11,6 +11,7 @@ import { RECORD_PRODUCTS } from '../connectors/shopify/documents'
 import { createShopifyUpstream } from '../../test/upstreams/shopify/server'
 import { dataset } from '../../test/upstreams/shopify/recordings/fixture/dataset'
 import { createCodeMode } from './run'
+import type { CounterBumpAnswer } from './types'
 import { codeModeConnector, codeRun } from './route'
 
 vi.setConfig({ testTimeout: 10_000 })
@@ -35,6 +36,8 @@ it('a never-settling promise ends at the deadline (injected timer)', async () =>
     loader: LOADER,
     bumpCounter: async (k, l, t) =>
       (await env.SIGNIN.get(env.SIGNIN.idFromName(codeModeConnector.accountId)).bumpCounter(k, l, t)) as HubResult<{ ok: boolean; count: number }>,
+    bumpCounters: async req =>
+      (await env.SIGNIN.get(env.SIGNIN.idFromName(codeModeConnector.accountId)).bumpCounters(req)) as HubResult<CounterBumpAnswer>,
     setTimer: (ms, fn) => {
       expect(ms).toBe(20_000)
       void fired.then(fn)

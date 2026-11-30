@@ -67,6 +67,7 @@ async function connect(slug: string, url: string, o: { reads?: string[]; writes?
 function standIn(script: (api: ScriptApi) => Promise<unknown>, end?: CodeModeOutcome['outcome']): CodeMode {
   return {
     bumpCounter: async () => ok({ ok: true, count: 1 }),
+    bumpCounters: async () => ok({ ok: true, replay: false }),
     async run(_code, api) {
       const base = (): Omit<CodeModeOutcome, 'outcome' | 'result' | 'error'> => ({ calls: api.calls, bytes: api.bytes, ms: 1, carried: [] })
       try {

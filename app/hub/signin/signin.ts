@@ -29,6 +29,7 @@ import type { SlackPostExpect, SlackPostRequest } from '../connectors/slack/cont
 import { SignInCore, type McpCallRequest, type McpProvider, type QueryRequest, type SyncStore } from './core'
 // Stage 1 M4-R1 (N35)
 import type { ConnectionBindingInput } from '../index/contract'
+import type { CounterBump } from '../codemode/types'
 import type { ConnectionCallRequest } from '../connections/call'
 import { dohResolver, type ResolvePublic } from '../connections/destinations'
 import { connectionHooks, objectOps } from '../connections/hooks'
@@ -353,6 +354,10 @@ export class SignIn extends DurableObject<Env> {
   /** Code mode's per-run and per-day script caps (cm: keys). */
   bumpCounter(key: string, limit: number, ttlMs: number) {
     return this.#guard(() => this.#core.bumpCounter(key, limit, ttlMs))
+  }
+  /** Stage 1 M5-P1b (N59): a poll's day counts, bumped together once per attempt (the core checks the request). */
+  bumpCounters(req: CounterBump) {
+    return this.#guard(() => this.#core.bumpCounters(req))
   }
   // ---- P5 (p5-w4): Slack delivery, the only Web API calls (section 6) ----
   slackChannelInfo(accountId: string, channelId: string) {

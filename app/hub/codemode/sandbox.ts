@@ -13,6 +13,7 @@ import type { CodeMode, CodeModeOutcome } from './types'
 export type SandboxDeps = {
   loader: Pick<WorkerLoader, 'get'>
   bumpCounter: CodeMode['bumpCounter']
+  bumpCounters: CodeMode['bumpCounters']
   now?: () => number
   /** The deadline's timer; tests inject one. Returns a cancel. */
   setTimer?: (ms: number, fn: () => void) => () => void
@@ -53,8 +54,9 @@ export function createSandbox(deps: SandboxDeps): CodeMode {
   const deadlineMs = deps.deadlineMs ?? DEADLINE_MS
   return {
     bumpCounter: (key, limit, ttlMs) => deps.bumpCounter(key, limit, ttlMs),
-    async run(code: string, api: ScriptApi): Promise<CodeModeOutcome> {
-      const id = await codeScriptId(code)
+    bumpCounters: req => deps.bumpCounters(req),
+    async run(code: string, api: ScriptApi, warm?: { check: string }): Promise<CodeModeOutcome> {
+      const id = await codeScriptId(code, warm)
       // The deadline covers the whole run, its wait for a turn on the id included.
       const started = now()
       api.begin()

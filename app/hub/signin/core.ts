@@ -28,6 +28,7 @@
 // (#686). The start is the `signinStart` operation (connectionOp), which gets the pending store, randomness and the
 // hub's two return addresses here.
 import type { AccountStatus, HubErrorCode, HubResult, Instant, SignInState } from '../index/contract'
+import type { CounterBump, CounterBumpAnswer } from '../codemode/types'
 import type { McpClientConfig, McpConnectorModule, McpToolResult } from '../registry/registry'
 import { MCP_SCOPE, requestedScopes, sameScopeSet, type Readiness } from '../registry/registry'
 import { LEGACY_PINNED, reviewedCall } from '../connectors/mcp/reviewed-call'
@@ -711,6 +712,55 @@ export class SignInCore {
       log('hub_internal', { code: 'alarm_op' })
     }
     return ok({ ok: out.ok, count: out.count })
+  }
+
+  /**
+   * Stage 1 M5-P1b (N59): several `cm:` counters bumped as one, once per attempt. One synchronous transaction: when `once`
+   * is already marked and live (a retry or replay of an attempt counted before) nothing is counted and the answer is
+   * `replay`; else every counter must be below its limit, and then each is bumped and `once` is marked, or nothing is
+   * written and the answer names the first full counter. Each item lives until `ttlMs` after its first write (a later
+   * bump keeps that expiry), so a refused attempt leaves no mark and a later try of it is a new attempt.
+   */
+  async bumpCounters(req: CounterBump): Promise<HubResult<CounterBumpAnswer>> {
+    if (typeof req !== 'object' || req === null) return err('invalid_args')
+    const { once, counters, ttlMs } = req
+    const keyOk = (k: unknown): k is string => typeof k === 'string' && k.length > 0 && k.length <= 300
+    if (!keyOk(once)) return err('invalid_args', 'once')
+    if (!Array.isArray(counters) || counters.length === 0 || counters.length > 4) return err('invalid_args', 'counters')
+    for (const c of counters) {
+      if (typeof c !== 'object' || c === null || !keyOk(c.key) || c.key === once) return err('invalid_args', 'counters')
+      if (!Number.isSafeInteger(c.limit) || c.limit < 1) return err('invalid_args', 'limit')
+    }
+    if (new Set(counters.map(c => c.key)).size !== counters.length) return err('invalid_args', 'counters')
+    if (typeof ttlMs !== 'number' || !Number.isFinite(ttlMs) || ttlMs <= 0 || ttlMs > MAX_COUNTER_TTL_MS) return err('invalid_args', 'ttlMs')
+    const nowMs = this.#d.now()
+    type Item = { count: number; expiresAtMs: number }
+    const live = (id: string): Item | null => {
+      const found = this.#d.store.get<Item>(id)
+      return found && nowMs < found.expiresAtMs ? found : null
+    }
+    const out = this.#d.store.transactionSync((): { answer: CounterBumpAnswer; expiresAtMs: number | null } => {
+      const mark = live(COUNTER + once)
+      if (mark) return { answer: { ok: true, replay: true }, expiresAtMs: null }
+      const items = counters.map(c => ({ c, item: live(COUNTER + c.key) ?? { count: 0, expiresAtMs: nowMs + ttlMs } }))
+      const full = items.find(x => x.item.count >= x.c.limit)
+      if (full) return { answer: { ok: false, full: full.c.key }, expiresAtMs: null }
+      let earliest = nowMs + ttlMs
+      for (const { c, item } of items) {
+        this.#d.store.put(COUNTER + c.key, { count: item.count + 1, expiresAtMs: item.expiresAtMs })
+        earliest = Math.min(earliest, item.expiresAtMs)
+      }
+      this.#d.store.put(COUNTER + once, { count: 1, expiresAtMs: nowMs + ttlMs })
+      return { answer: { ok: true, replay: false }, expiresAtMs: earliest }
+    })
+    if (out.expiresAtMs !== null) {
+      try {
+        await this.#ensureAlarmBy(out.expiresAtMs)
+      } catch {
+        log('hub_internal', { code: 'alarm_op' })
+      }
+    }
+    return ok(out.answer)
   }
 
   /** Expired one-time items under `pending:` and W2's `cm:`, for every record kind (P5's lock sweep). */

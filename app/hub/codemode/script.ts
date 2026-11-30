@@ -7,7 +7,7 @@
 //   `call(server, tool, args)`, so nothing about which tools exist is in the module.
 // - The id is `cr1-` + SHA-256 of `code_run`, CODE_WRAPPER_VERSION and the code alone (the loader's "same id, same code"
 //   rule, and the pricing's count per id): never a run id, a scope, a connection, a time or a random value. Nothing per
-//   call is in `env`.
+//   call is in `env`. Stage 1 M5-P1b: a poll's id (`cp1-`) also carries its check, so its warm state is its check's own.
 // - The hub trusts nothing the sandbox returns: a string of at most MAX_RETURN_BYTES (UTF-8), parsed here. The wrapper
 //   refuses a non-string or over-long return before it crosses (review round 1 L1); the hub's check stays.
 // - Stage 1 M4-G: P5's Shopify-only wrapper (`cm1-` ids, shopify_script_run's) is gone with that tool.
@@ -80,8 +80,15 @@ async function sha256Hex(text: string): Promise<string> {
   return [...digest].map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
-/** code_run's loader id: a pure function of the code and CODE_WRAPPER_VERSION. */
-export const codeScriptId = async (code: string): Promise<string> => `cr1-${await sha256Hex(`code_run\n${CODE_WRAPPER_VERSION}\n${code}`)}`
+/**
+ * code_run's loader id: a pure function of the code and CODE_WRAPPER_VERSION. Stage 1 M5-P1b (N60): a poll's id is also a
+ * function of its check (`cp1-`, its own hash domain), so a poll never meets a warm isolate a chat's script (a dry run
+ * included) or another check's poll left: still never a run id, a time or a random value, so one id always carries one code.
+ */
+export const codeScriptId = async (code: string, warm?: { check: string }): Promise<string> =>
+  warm === undefined
+    ? `cr1-${await sha256Hex(`code_run\n${CODE_WRAPPER_VERSION}\n${code}`)}`
+    : `cp1-${await sha256Hex(`code_run poll\n${CODE_WRAPPER_VERSION}\n${warm.check}\n${code}`)}`
 
 /** The first 12 hex of the id's hash, for the log line. */
 export const codeHashForLog = (id: string): string => id.slice(4, 16)

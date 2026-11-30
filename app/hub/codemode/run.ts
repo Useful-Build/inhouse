@@ -13,7 +13,7 @@ import type { HubResult } from '../index/contract'
 import { CODEMODE_ACCOUNT } from './route'
 import type { ScriptApi } from './api'
 import { createSandbox, type SandboxDeps } from './sandbox'
-import type { CodeMode } from './types'
+import type { CodeMode, CounterBumpAnswer } from './types'
 
 /** code_run's one RpcTarget: `graphql` and `call` (the script's `tools`), both over the one ScriptApi. Nothing else. */
 class CodeBinding extends RpcTarget {
@@ -43,5 +43,6 @@ export function codeModeFor(env: { LOADER: WorkerLoader; SIGNIN: Env['SIGNIN'] }
   return createCodeMode({
     loader: env.LOADER,
     bumpCounter: async (key, limit, ttlMs) => (await signIn().bumpCounter(key, limit, ttlMs)) as HubResult<{ ok: boolean; count: number }>,
+    bumpCounters: async req => (await signIn().bumpCounters(req)) as HubResult<CounterBumpAnswer>,
   })
 }

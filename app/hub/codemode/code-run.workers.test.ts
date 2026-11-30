@@ -199,7 +199,7 @@ describe('5: the id depends on the code alone', () => {
   it('two scopes, two sets of tools, one id: the code\'s', async () => {
     const ids: string[] = []
     const spy = { get: (id: string, cb: () => WorkerLoaderWorkerCode) => (ids.push(id), LOADER.get(id, cb)) } as unknown as WorkerLoader
-    const codemode = createCodeMode({ loader: spy, bumpCounter: async () => ({ ok: true, value: { ok: true, count: 1 } }) })
+    const codemode = createCodeMode({ loader: spy, bumpCounter: async () => ({ ok: true, value: { ok: true, count: 1 } }), bumpCounters: async () => ({ ok: true, value: { ok: true, replay: false } }) })
     const code = 'return 1 + 1'
     const slug = await connect(`${MODERN}/open/mcp`, ['notes_search'], true)
     for (const scope of [run, otherRun]) {
@@ -248,7 +248,7 @@ describe('9: a warm isolate\'s state (#808 round 1)', () => {
     const slug = await connect(`${MODERN}/open/mcp`, ['notes_search'], true)
     let loads = 0
     const spy = { get: (id: string, cb: () => WorkerLoaderWorkerCode) => LOADER.get(id, () => (loads++, cb())) } as unknown as WorkerLoader
-    const codemode = createCodeMode({ loader: spy, bumpCounter: async () => ({ ok: true, value: { ok: true, count: 1 } }) })
+    const codemode = createCodeMode({ loader: spy, bumpCounter: async () => ({ ok: true, value: { ok: true, count: 1 } }), bumpCounters: async () => ({ ok: true, value: { ok: true, replay: false } }) })
     const code = `if (typeof globalThis.__k1 === 'string') return globalThis.__k1
       const r = await tools.${slug}.notes_search({ query: 'fern' })
       globalThis.__k1 = r.texts[0]

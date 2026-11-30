@@ -30,6 +30,7 @@ function world(): World {
   const w = { h, runs: [] as string[], readiness: { ready: true, policies: [] } as Readiness, configured: true, outcome: { outcome: 'ok', result: { n: 1 }, calls: 1, bytes: 10, ms: 5, carried: [] } as CodeModeOutcome } as World
   const codemode: CodeMode = {
     bumpCounter: (key, limit, ttl) => h.core.bumpCounter(key, limit, ttl),
+    bumpCounters: req => h.core.bumpCounters(req),
     run: async code => {
       w.runs.push(code)
       return w.outcome

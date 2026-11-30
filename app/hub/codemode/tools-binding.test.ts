@@ -320,6 +320,7 @@ describe('code_run\'s answer is framed as outside data once a connection\'s data
   /** Code mode with a stand-in sandbox: the "script" is a function over the same ScriptApi the real one gets. */
   const standIn = (script: (api: ScriptApi) => Promise<unknown>): CodeMode => ({
     bumpCounter: async () => ok({ ok: true, count: 1 }),
+    bumpCounters: async () => ok({ ok: true, replay: false }),
     async run(_code, api) {
       try {
         return { outcome: 'ok', result: await script(api), calls: api.calls, bytes: api.bytes, ms: 1, carried: [] }
