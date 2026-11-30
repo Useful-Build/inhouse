@@ -637,6 +637,71 @@ describe('ledger items', () => {
   test('a SQL comment that mentions DROP is not', () => expect(laneOf([added('app/server/migrations/0750_x.sql', ['-- never DROP TABLE x here', 'CREATE TABLE y (id TEXT);'])])).toBe('Lane 3'))
 })
 
+describe('M7 pack folders keep their review lane (N81)', () => {
+  const ledgerOf = files => classify({ files }).ledger
+  test('a write op moved under a pack is a "write op change", never "new write op" and never no ledger', () => {
+    const moved = file('app/server/packs/p/operations/x.ts', { status: 'renamed', previous_filename: 'app/server/outbox/operations/x.ts' })
+    expect(laneOf([moved])).toBe('Lane 3')
+    expect(ledgerOf([moved])).toEqual([{ path: 'app/server/packs/p/operations/x.ts', reason: 'write op change' }])
+    const hubMoved = file('app/hub/packs/p/write/core.ts', { status: 'renamed', previous_filename: 'app/hub/connectors/shopify/write/core.ts' })
+    expect(laneOf([hubMoved])).toBe('Lane 3')
+    expect(ledgerOf([hubMoved])).toEqual([{ path: 'app/hub/packs/p/write/core.ts', reason: 'write op change' }])
+  })
+  test('a rename between the old and a new pack folder, or out of a pack, keeps the ledger item', () => {
+    const out = file('app/server/outbox/operations/x.ts', { status: 'renamed', previous_filename: 'app/server/packs/p/operations/x.ts' })
+    expect(ledgerOf([out])).toEqual([{ path: 'app/server/outbox/operations/x.ts', reason: 'write op change' }])
+    const across = file('app/server/packs/q/operations/x.ts', { status: 'renamed', previous_filename: 'app/server/packs/p/operations/x.ts' })
+    expect(ledgerOf([across])).toEqual([{ path: 'app/server/packs/q/operations/x.ts', reason: 'write op change' }])
+  })
+  test('a file brought in from outside the write folders is a new write op', () => {
+    const into = file('app/server/packs/p/operations/x.ts', { status: 'renamed', previous_filename: 'app/server/other/x.ts' })
+    expect(ledgerOf([into])).toEqual([{ path: 'app/server/packs/p/operations/x.ts', reason: 'new write op' }])
+    expect(ledgerOf([added('app/hub/packs/p/write/refund.ts', ['x'])])).toEqual([{ path: 'app/hub/packs/p/write/refund.ts', reason: 'new write op' }])
+  })
+  test('a file under hub/packs/*/{signin,scope,testing}/ is Lane 4', () => {
+    for (const path of ['app/hub/packs/p/signin/a.ts', 'app/hub/packs/p/scope/a.ts', 'app/hub/packs/p/testing/kit.ts']) {
+      expect(laneOf([file(path)]), path).toBe('Lane 4')
+      expect(laneOf([file(path, { status: 'renamed', previous_filename: 'app/hub/signin/a.ts' })]), `${path} (moved)`).toBe('Lane 4')
+    }
+  })
+  test('a hub pack write folder is Lane 3 with the ledger', () => {
+    expect(laneOf([file('app/hub/packs/p/write/core.ts')])).toBe('Lane 3')
+    expect(ledgerOf([file('app/hub/packs/p/write/core.ts')])).toEqual([{ path: 'app/hub/packs/p/write/core.ts', reason: 'write op change' }])
+    expect(ledgerOf([file('app/hub/packs/p/write/core.test.ts')])).toEqual([])
+    expect(ledgerOf([file('app/hub/packs/p/write/testing/kit.ts')])).toEqual([])
+  })
+  test('hub pack tools get the egress check hub/connectors gets today', () => {
+    const egress = (path, line) => ledgerOf([file(path, { patch: hunk([], [line]) })])
+    expect(egress('app/hub/packs/p/tools/a.ts', "  'api.stripe.com',")).toEqual([{ path: 'app/hub/packs/p/tools/a.ts', reason: 'adds an egress host: api.stripe.com' }])
+    expect(egress('app/hub/packs/p/tools/a.ts', '  allowedHosts: [A],')).toEqual([{ path: 'app/hub/packs/p/tools/a.ts', reason: 'changes a host list line (allowedHosts, hosts or HOSTS)' }])
+    expect(egress('app/hub/packs/p/tools/a.test.ts', "  'api.stripe.com',")).toEqual([])
+    expect(egress('app/hub/connectors/p/tools/a.ts', "  'api.stripe.com',")).toHaveLength(1)
+  })
+  test('pack data is Lane 3 with the ledger', () => {
+    expect(laneOf([file('app/shared/packs/p/pack.ts')])).toBe('Lane 3')
+    expect(ledgerOf([file('app/shared/packs/p/pack.ts')])).toEqual([{ path: 'app/shared/packs/p/pack.ts', reason: 'write op change' }])
+    expect(ledgerOf([added('app/shared/packs/p/pack.ts', ['x'])])).toEqual([{ path: 'app/shared/packs/p/pack.ts', reason: 'new write op' }])
+    expect(ledgerOf([file('app/shared/packs/installed.ts')])).toEqual([{ path: 'app/shared/packs/installed.ts', reason: 'write op change' }])
+  })
+  test('the hub registries (files directly in hub/packs/) are Lane 3', () => {
+    for (const path of ['app/hub/packs/installed.ts', 'app/hub/packs/writes.ts', 'app/hub/packs/do-exports.ts']) expect(laneOf([file(path)]), path).toBe('Lane 3')
+  })
+  test('the server registries and pack folders are Lane 3, with no ledger for non-write files', () => {
+    for (const path of ['app/server/packs/operations.ts', 'app/server/packs/webhooks.ts', 'app/server/packs/p/routines/a.ts', 'app/server/packs/p/privacy/a.ts']) {
+      expect(laneOf([file(path)]), path).toBe('Lane 3')
+      expect(ledgerOf([file(path)]), path).toEqual([])
+    }
+    expect(ledgerOf([file('app/server/packs/p/operations/x.ts')])).toEqual([{ path: 'app/server/packs/p/operations/x.ts', reason: 'write op change' }])
+    expect(ledgerOf([file('app/server/packs/p/operations/x.test.ts')])).toEqual([])
+  })
+  test('routes stay a ledger item only in routes.ts and access-matrix.ts', () => {
+    expect(ledgerOf([file('app/server/packs/p/privacy/routes.ts')])).toEqual([])
+  })
+  test('look-alike folders are not pack paths', () => {
+    for (const path of ['app/server/packsx/a.ts', 'app/hub/packsx/a.ts', 'app/src/packs/a.ts', 'app/hub/packs/p/read/a.ts']) expect(laneOf([file(path)]), path).toBe('Lane 1/2')
+  })
+})
+
 describe('egress hosts', () => {
   const egress = (removed, addedLines, path = 'app/server/egress/hosts.ts') => classify({ files: [file(path, { patch: hunk(removed, addedLines) })] }).ledger
   test.each([

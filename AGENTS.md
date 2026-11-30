@@ -23,6 +23,7 @@ React 19, TypeScript, Vite, Tailwind v4, shadcn/ui on Radix, zustand, Cloudflare
 - `app/shared/`: zod schemas and shared types for everything the client and server exchange.
 - `app/server/`: product Worker (auth, D1 layer, API handlers, Durable Objects, migrations, prompts).
 - `app/hub/` and `app/runner/`: standalone packages with their own `package.json` and test suites.
+- Packs (M7): a pack is three sibling folders under one id, `app/shared/packs/<id>/` (data), `app/server/packs/<id>/` and `app/hub/packs/<id>/`. Files directly in each `packs/` folder are the registries. Core code imports registries only, never a file inside a pack, and a pack never imports a registry (oxlint `no-restricted-imports`; tests and `testing/` folders are exempt).
 - `app/e2e/`, `app/evals/`, `app/ops/tables/`: Playwright specs, eval harness, and storage registry.
 
 ## 4. Commands
@@ -57,5 +58,5 @@ Work end to end without check-ins on routine steps. Use one strong model by defa
 - Secrets and environment: keep account IDs, hosts, store logins, and secrets out of this repo. Never run bare `env`, `printenv`, or `set` in shell commands (pass env vars inline instead so session tokens never print to logs).
 - Data and migrations: sample data stays 100% invented. Migrations in `app/server/migrations/` are forward-only (never drop or rename in the release that stops using a column). Register every new D1 table, DO store, or R2 prefix in `app/ops/tables/`.
 - Hub isolation: code bundled into `app/hub/` from outside it (such as `app/test/upstreams/`) imports no npm packages. The hub never exposes a public route.
-- Prompts and evals: eval results are versioned and never deleted. Any edit to `app/server/prompt/` runs the eval suite and the morning-check set (`VERIFY.md`) and commits the results files.
+- Prompts and evals: eval results are versioned and never deleted. Any edit to `app/server/prompt/`, or to pack prompt text (an operation entry's `promptWords`, a routine prompt under `app/server/packs/*/routines/`), runs the eval suite and the morning-check set (`VERIFY.md`) and commits the results files.
 - CI and deploys: never enable GitHub Actions cache in workflows (if adding `packageManager` or `devEngines.packageManager` to `app/package.json`, add `package-manager-cache: false` to every `setup-node` step first). Candidate deploys go to the separate sandbox account only; nothing from `fleet/*` deploys to house or a brand account. Never deploy production from a laptop (`deploy.yml` owns production; brand releases run from the private ops repo).
