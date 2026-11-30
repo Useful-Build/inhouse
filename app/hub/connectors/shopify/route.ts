@@ -3,6 +3,7 @@
 // read_orders for orders and refunds, read_products for products and variants, read_inventory for stock,
 // read_locations for a level's location name, read_returns for returns).
 import type { ConnectorModule } from '../../registry/registry'
+import { shopifyReadProvider } from './read-provider'
 import { SHOPIFY_API_VERSION, SHOPIFY_READ_SCOPES } from './documents'
 import { inventoryLevelsGet } from './tools/inventory-levels-get'
 import { orderGet } from './tools/order-get'
@@ -18,4 +19,6 @@ export const shopifyConnector: ConnectorModule = {
   apiVersion: SHOPIFY_API_VERSION,
   scopes: { read: SHOPIFY_READ_SCOPES, required: SHOPIFY_READ_SCOPES },
   tools: [ordersSearch, orderGet, refundsSearch, returnsSearch, productsSearch, inventoryLevelsGet],
+  // Stage 1 M7-H1 (N79): the core's sign-in and readiness reach Shopify's grant, read and field check only through this.
+  provider: shopifyReadProvider,
 }

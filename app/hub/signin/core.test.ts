@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BACKOFF_MS, describeMcpScopes, EXPIRY_MARGIN_MS, MAX_PENDING_TTL_MS, REJECTED_COOLDOWN_MS, SignInCore } from './core'
 import { ACCOUNT, API, harness, LIFETIME_S, MemStore, readQuery, ringJson, SCOPES, START_MS, type Harness } from './testing/kit'
 import { parseKeyRing } from '../crypto/keyring'
+import { shopifyReadProvider } from '../connectors/shopify/read-provider'
 
 // Quiet the JSON log lines; tests that inspect them install their own spy.
 beforeEach(() => void vi.spyOn(console, 'log').mockImplementation(() => {}))
@@ -575,6 +576,7 @@ describe('the canary token (property 8)', () => {
 const depsOf = (h: Harness) => ({
   store: h.store, now: () => h.clock.ms, alarm: h.alarm, upstream: async () => h.shop.upstream,
   keyring: () => parseKeyRing(h.ring.json), shopify: () => h.config.value,
+  readProvider: shopifyReadProvider,
   scopesFor: async (id: string) => (id === ACCOUNT ? SCOPES : null),
 })
 

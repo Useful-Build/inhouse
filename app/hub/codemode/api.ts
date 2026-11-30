@@ -18,7 +18,7 @@
 //   script can't make the backend look up writes without end, nor queue thousands of calls it never awaits.
 import type { HubError, HubResult } from '../index/contract'
 import { hubError } from '../index/errors'
-import { FIELD_NOT_ALLOWED } from '../scope/fields'
+import { FIELD_NOT_ALLOWED } from '../signin/provider'
 import { checkVariables } from '../scope/variables'
 import { SCRIPT_PROPOSALS_MAX } from '../index/contract'
 import { DEADLINE_MS, MAX_CALLS, MAX_READ_BYTES } from './caps'

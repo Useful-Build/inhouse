@@ -18,8 +18,7 @@ import { z } from 'zod'
 import type { ConnectorModule, ToolContext, ToolDef } from '../registry/registry'
 import { err, ok } from '../index/errors'
 import { log } from '../index/log'
-import { shopifyConnector } from '../connectors/shopify/route'
-import { SHOPIFY_API_VERSION } from '../connectors/shopify/documents'
+import { CODE_MODE_HOST } from '../packs/installed'
 import { ScriptApi } from './api'
 import { DAY_CAP, DAY_CAP_MESSAGE, DEADLINE_MS, MAX_CALLS, MAX_READ_BYTES, MAX_RETURN_BYTES, RUN_CAP, RUN_CAP_MESSAGE, RUN_CAP_TTL_MS } from './caps'
 import { codeHashForLog, codeScriptId } from './script'
@@ -28,8 +27,14 @@ import { ProposalList, scriptTools } from './tools-binding'
 import type { CodeMode } from './types'
 import type { HubResult } from '../index/contract'
 
-export const CODEMODE_ACCOUNT = shopifyConnector.accountId
+export const CODEMODE_ACCOUNT = CODE_MODE_HOST.accountId
 export const MAX_CODE_CHARS = 20_000
+
+/** Stage 1 M7-H1 (N79): the host's pinned API version, the one `shop.graphql` sends. A host without one can't host code mode. */
+const HOST_API_VERSION: string = (() => {
+  if (CODE_MODE_HOST.apiVersion === undefined) throw new Error('code mode: its host connector pins no API version')
+  return CODE_MODE_HOST.apiVersion
+})()
 
 const Input = z.strictObject({ code: z.string().min(1).max(MAX_CODE_CHARS) })
 
@@ -99,7 +104,7 @@ export const codeRun: ToolDef<z.infer<typeof Input>> = {
 
     // Stage 1 M4-K3 (N48): a call BrandAgent admitted (`ctx.proposals`, set only with `propose`) may propose writes.
     const proposals = ctx.proposals ? new ProposalList() : undefined
-    const api = new ScriptApi(ctx.shopify, SHOPIFY_API_VERSION, {}, scriptTools(ctx.gateway, ctx.scope, proposals))
+    const api = new ScriptApi(ctx.shopify, HOST_API_VERSION, {}, scriptTools(ctx.gateway, ctx.scope, proposals))
     const out = await codemode.run(code, api)
     // #816 round 1: the script has ended: a write it never awaited can't land in the list after this.
     proposals?.freeze()
@@ -118,9 +123,11 @@ export const codeRun: ToolDef<z.infer<typeof Input>> = {
 }
 
 export const codeModeConnector: ConnectorModule = {
-  id: shopifyConnector.id,
-  accountId: shopifyConnector.accountId,
-  apiVersion: shopifyConnector.apiVersion,
-  scopes: shopifyConnector.scopes,
+  id: CODE_MODE_HOST.id,
+  accountId: CODE_MODE_HOST.accountId,
+  apiVersion: CODE_MODE_HOST.apiVersion,
+  scopes: CODE_MODE_HOST.scopes,
   tools: [codeRun, codeDescribe],
+  // Stage 1 M7-H1 (N79): configured exactly when its host is (signin/signin.ts `isConfiguredFrom`).
+  provider: CODE_MODE_HOST.provider,
 }

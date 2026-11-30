@@ -7,6 +7,7 @@ import { ACCOUNT_ID, HUB_TOOL_NAME } from '../index/schemas'
 import { err, hubError, isHubErrorCode, ok } from '../index/errors'
 // P5 (p5-w2)
 import type { CodeMode } from '../codemode/types'
+import type { ReadProvider } from '../signin/provider'
 import { CAP_MESSAGES } from '../codemode/caps'
 // Stage 1 M5-P1a (N64)
 import { connectionListedUnattended, listedUnattended, unattendedStatic, type UnattendedGate } from './unattended'
@@ -92,6 +93,12 @@ export type ConnectorModule = {
   apiVersion?: string
   scopes: { read: readonly string[]; required: readonly string[] }
   tools: readonly ToolDef<any>[]
+  /**
+   * Stage 1 M7-H1 (N79): the read provider its account signs in and reads through (signin/provider.ts). A client
+   * credentials module is configured exactly when its provider reads its settings from env (signin/signin.ts
+   * `isConfiguredFrom`); without one it is unconfigured. Code mode carries its host's.
+   */
+  provider?: ReadProvider
 }
 
 // ---------- P5 (p5-w1): connectors that publish an official MCP server, reached through OAuth ----------

@@ -45,9 +45,6 @@ const MAX_CURSOR = 1_000
 const QUANTITIES_PATH = /\.inventoryLevels\.nodes\.quantities$/
 const DENIED = new Set(DENIED_FIELDS)
 
-/** The fixed detail SignIn.query answers with (`invalid_args: field not allowed`). */
-export const FIELD_NOT_ALLOWED = 'field not allowed'
-
 export type FieldCheck = { ok: true } | { ok: false }
 
 class Refused extends Error {}

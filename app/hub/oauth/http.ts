@@ -2,7 +2,7 @@
 // a deadline whose timer is cleared when the call settles (never AbortSignal.timeout), a byte cap on every body, and
 // every URL's host checked against the connector's allowed hosts (exact, https only) before the request leaves.
 // Nothing here throws on an upstream answer; nothing from a body or header reaches a result except what callers parse.
-import type { Upstream } from '../signin/providers/shopify'
+import type { Upstream } from '../signin/provider'
 import { forbiddenKeyHeader } from '../connections/headers'
 
 export type { Upstream }
