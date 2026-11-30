@@ -15,7 +15,7 @@
 //  7. (M4-E's AT13) the leg reads BrandAgent as a plain object: on the product's Durable Object stub the set fails after
 //     its first card. So every test here hands the leg the fake behind an RPC stub (`RpcStub`), as the product does.
 import { env, RpcStub, RpcTarget } from 'cloudflare:workers'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { CallerScope, CallToolOptions } from '../../hub/index/contract.ts'
 import { SCRIPT_PROPOSALS_MAX as HUB_SCRIPT_PROPOSALS_MAX } from '../../hub/index/contract.ts'
 import { SCRIPT_PROPOSALS_MAX } from '../outbox/store.ts'
@@ -31,6 +31,7 @@ import { handleHub, type ReadGatewayLike } from './hub.ts'
 import { handleEgress } from './index.ts'
 import { SCRIPT_WORDS, type ProposalOutcome, type ScriptRouteDeps } from './script-proposals.ts'
 import { taintStore } from './taint.ts'
+import { readCardFacts } from '../outbox/detail.ts'
 import { egressRequest, GRANT, harness } from './testing/harness.ts'
 import { auditInputSha256 } from '../../shared/protocol/index.ts'
 
@@ -119,7 +120,7 @@ function setup(answers: Answer[], o: { admit?: 'ok' | 'paused' | 'no_match'; con
   rpc.writeToolsAnswer = o.connections ?? []
   // Behind an RPC stub, as the product's BrandAgent is; the fake's methods (and a test's replacements) answer.
   const stub = new RpcStub(new BrandAgentFace(rpc, { askNoted: (...a) => rpc.askNoted(...a), actionChanged: (...a) => rpc.actionChanged(...a) }, [])) as unknown as ScriptRpc
-  const scripts: ScriptRouteDeps = { db, rpc: stub, now: () => T0, requestId: () => fresh('req'), log: () => {}, sleep: async () => {}, mcpWritesOn: o.mcpOn ?? false }
+  const scripts: ScriptRouteDeps = { db, rpc: stub, now: () => T0, requestId: () => fresh('req'), log: e => void logged.push(e), sleep: async () => {}, mcpWritesOn: o.mcpOn ?? false }
   const { hub, calls } = fakeHub(answers)
   const grant: RunGrant = {
     turnId, runId: 'r_k3', chatId: CHAT, memberId: ASKER, sessionId: '00000000-0000-4000-8000-0000000000k3', model: 'claude-sonnet-5-5',
@@ -146,8 +147,17 @@ const grant = async (o: { revoked?: boolean } = {}) => insertGrant(db, {
   revokedAtMs: o.revoked ? T0 - 1 : null,
 })
 
+/** What the proposals leg logged in this test (setup's and AT13's). */
+const logged: Record<string, unknown>[] = []
+
 beforeEach(async () => {
+  logged.length = 0
   await world(db)
+})
+
+// The store's facts are never lost on the way through the stub: no test here sees a failed hop to BrandAgent.
+afterEach(() => {
+  expect(logged.filter(e => e.event === 'card_facts_unread')).toEqual([])
 })
 
 describe('the product\'s copy of the hub\'s caps (#816 round 1)', () => {
@@ -177,18 +187,29 @@ describe('40 tags (failure 1)', () => {
     expect(s.rpc.calls.filter(c => c.method === 'admitAction')).toEqual([{ method: 'admitAction', args: [s.turnId, CODE_RUN_TOOL, await auditInputSha256(CODE)] }])
   })
 
-  it('one proposal of 40 orders: one exact bulk card with 40 lines', async () => {
+  it('one proposal of 40 orders: one exact bulk card with 40 lines, each with its order\'s store details', async () => {
     await ceiling(db, 'shopify.order.tag_add', { enabled: true, perDayMax: 200, unitsMax: 100, loweredRev: 2 })
     const orderIds = Array.from({ length: 40 }, (_, n) => order(n))
+    // The store's answer as BrandAgent's `cardFacts` hands it back, through the stub (card-details.test.ts's pattern).
+    const facts = readCardFacts({ ok: true, value: { orders: orderIds.map((id, n) => ({ id, found: true, name: `#${1000 + n}`, customer: `Customer ${n}`, total: { amount: '642.10', currencyCode: 'USD' } })), variants: null } }, { orderIds, variantIds: [] })
+    if (facts.facts === null) throw new Error(`facts didn't read: ${facts.why}`)
     const s = setup([{ data: { result: 1 }, proposals: [{ tool: 'shopify_order_tag_add', args: { orderIds, tags: ['vip'] } }] }])
+    s.rpc.cardFactsAnswer = facts.facts
     const out = await s.run()
     expect(out.proposals!.proposals[0]!.status, out.proposals!.proposals[0]!.message).not.toBe('refused')
     const all = await rows()
     expect(all).toHaveLength(1)
     expect(all[0]).toMatchObject({ kind: 'batch', state: 'waiting', verdict: 'exact', guardrail: 'bulk', items_n: 40, tool_use_id: `${s.toolUseId}#1` })
-    expect(await items(all[0]!.id as string)).toHaveLength(40)
-    // The card's store facts were asked for through the stub (a failed hop is swallowed: the card is made without them).
-    expect(s.rpc.cardFactsAsked).toHaveLength(1)
+    expect(s.rpc.cardFactsAsked).toEqual([{ accountId: 'shopify:store', expect: { connectedAtMs: SHOP_GEN, shop: 'store-a' }, orderIds, variantIds: [] }])
+    // End to end: each line of the card carries its order's row, as people see it.
+    const lines = await items(all[0]!.id as string)
+    expect(lines.map(i => JSON.parse(i.detail_json as string))).toEqual(orderIds.map((_, n) => ({
+      rows: [{ ref: `Order ${1000 + n}`, order: `#${1000 + n}`, customer: `Customer ${n}`, amount: '$642.10', currency: 'USD' }],
+    })))
+    // Never in the words the agent reads back: the lines, the card's own words or the script's answer.
+    for (const l of lines) expect(l.line).not.toContain('Customer')
+    expect(all[0]!.card_json).not.toContain('Customer')
+    expect(JSON.stringify(out)).not.toContain('Customer')
   })
 })
 
@@ -362,8 +383,7 @@ describe('resolved as the model\'s own call would be (failure 6)', () => {
     const stub = new RpcStub(new BrandAgentFace(s.rpc, agent, noted)) as unknown as ScriptRouteDeps['rpc']
     const grant: RunGrant = { ...GRANT, turnId: s.turnId, runId: 'r_k3', chatId: CHAT, memberId: ASKER }
     const h = await harness({}, grant)
-    const logs: Record<string, unknown>[] = []
-    const scripts: ScriptRouteDeps = { db, rpc: stub, now: () => T0, requestId: () => fresh('req'), log: e => void logs.push(e), sleep: async () => {}, mcpWritesOn: true }
+    const scripts: ScriptRouteDeps = { db, rpc: stub, now: () => T0, requestId: () => fresh('req'), log: e => void logged.push(e), sleep: async () => {}, mcpWritesOn: true }
     const deps = Object.assign({}, h.deps, { hub: { hub: s.hub, now: () => T0, requestId: () => fresh('rq'), log: () => {}, scripts } })
     const taint = taintStore(db, 'k3-at13-unit-test-hash-key-0123456789', () => T0)
     const res = await handleEgress(egressRequest('/hub/', {
@@ -385,7 +405,7 @@ describe('resolved as the model\'s own call would be (failure 6)', () => {
       proposals: [1, 2].map(n => ({ n, tool: 'desk_ticket_reply', status: 'waiting', message: expect.any(String), approval_id: all[n - 1]!.id })),
     })
     expect(noted).toEqual([`askNoted ${all[0]!.id}`, `actionChanged ${all[0]!.id}`, `askNoted ${all[1]!.id}`, `actionChanged ${all[1]!.id}`])
-    expect(logs).toContainEqual({ event: 'script_proposals', turnId: s.turnId, proposals: 2, asked: 2 })
+    expect(logged).toContainEqual({ event: 'script_proposals', turnId: s.turnId, proposals: 2, asked: 2 })
   })
 
   it('more than 500 records in all: none goes in', async () => {
