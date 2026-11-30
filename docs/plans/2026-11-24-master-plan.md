@@ -389,7 +389,7 @@ Every user-facing change updates `FEATURE_MAP.md`.
 | M2 | Permissions and the first write | In progress |
 | M3 | Guardrails and the write set | To build |
 | M4 | Any MCP (+ optional browser) | To build |
-| M5 | Proactive mode | To build |
+| M5 | Proactive mode | Parked (2026-11-30) |
 | M6 | Capability gate | To build |
 | M7 | Pack seam | To build |
 | After | Operator tools | After the build |
@@ -464,6 +464,15 @@ Every user-facing change updates `FEATURE_MAP.md`.
   its own code mode is asked for plain tools. Browser (if built): its capability case passes; logins only by handoff.
 
 ### M5: Proactive mode
+
+**Parked (Wasim, 2026-11-30).** M5 stops here and will be rethought smaller before it resumes (a "watch and tell,
+never act" version is the starting idea). On `main` at the park, all inert behind `PROACTIVE_ON` (off in every
+deployable build): M5-A (contracts), M5-F (fixtures and the brand clock), M5-R (routes, migration 0840, the build
+switch), M5-P1a (unattended reads), M5-S (the switch, quiet hours and the gate), M5-L (the background pool), and the
+approved M5-K (Slack channels), M5-D (findings and Today), M5-W (the watchlist) and M5-P1b (polls) as they merge.
+M5-G1a (background actions: decide and claim, #842) stays an open, unmerged PR until the rethink. No other M5 package
+starts; the plan of record for the parked work is `verify/stage1-build/m5-plan.md` v1. Next: finish M4, then M6.
+
 
 - **Goal (plain):** switch it on and the agent watches your tools, tells you what matters and handles what it's
   allowed to, inside a budget.
