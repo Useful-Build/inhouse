@@ -1,7 +1,8 @@
 // Routes 161 to 171 (Stage 1 M4-R2; section 6 of the M4 plan), on the real migrations, with a fake ConnectGateway.
 // Every expected value is written by hand. Ways they can fail, written down first:
 //  1. a Member or an Admin prepares, edits or removes a connection (the matrix refuses first; each handler again);
-//  2. a prepare runs in a product build (`CONNECTIONS_ON` false), whatever its env says, or reads its body first;
+//  2. with the kill switch off (`CONNECTIONS_ON` false), a prepare runs in a product build, whatever its env says, or
+//     reads its body first; or with it on (the source since M4-J), a product build still refuses;
 //  3. the copy, the hub call or the audit line don't follow each other: a line for a refused call, a second line for a
 //     retried prepare, a stale `ifRev` that changes something, a remove of nothing that writes a line;
 //  4. (retired with M4-X: route 165, the last route a later package filled, is built; signin.test.ts is its own);
@@ -17,15 +18,16 @@ import { ctx, lastLineId, linesSince, person, personPrincipal, reqId } from '../
 import { ConnectionDetailSchema } from '../../../shared/contract/connections.ts'
 import type { ConnectionsGateway } from './kit.ts'
 import { registryHandlers } from './registry.ts'
-import { CONNECTIONS_ON, connectionsOn } from './switch.ts'
+import { CONNECTIONS_ON, compiledConnectionsBuild, connectionsOn } from './switch.ts'
 
 const db = env.DB
 const stores = openStores(env)
 const T = 1_800_000_000_000
 let u = 0
 const slug = () => `r${++u}${Math.random().toString(36).slice(2, 7)}`
-const ON = { testBuild: true }
-const OFF = { testBuild: false }
+// The kill switch's paths: `constant: false` stands in for `CONNECTIONS_ON` off (switch.ts), now that it's on.
+const ON = { testBuild: true, constant: false }
+const OFF = { testBuild: false, constant: false }
 const TEST_ENV = { INHOUSE_TEST_BUILD: '1' }
 
 const destinations = (s: string) => ({ mcp: `https://${s}.example.com/mcp`, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null })
@@ -162,10 +164,16 @@ describe('a Member and an Admin never prepare, edit or remove (failure 1)', () =
 })
 
 describe('the build switch (failure 2)', () => {
-  it('is off in the source: only M4-J\'s switch PR turns it on', () => {
-    expect(CONNECTIONS_ON).toBe(false)
+  it('is on in the source since M4-J\'s switch PR: a product build prepares, whatever its env says', async () => {
+    expect(CONNECTIONS_ON).toBe(true)
+    expect(connectionsOn(compiledConnectionsBuild(), {})).toBe(true)
+    expect(connectionsOn({ testBuild: false }, {})).toBe(true)
+    expect(connectionsOn({ testBuild: false }, TEST_ENV)).toBe(true)
+    const f = fakeHub()
+    const ok = await registryHandlers({ testBuild: false }).prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(slug()) }, {}))
+    expect(ok.status).toBe(201)
   })
-  it('a product-shaped build refuses a prepare `connections_off` whatever its env says, before the body is read', async () => {
+  it('with the kill switch off, a product-shaped build refuses a prepare `connections_off` whatever its env says, before the body is read', async () => {
     expect(connectionsOn(OFF, TEST_ENV)).toBe(false)
     expect(connectionsOn(OFF, {})).toBe(false)
     expect(connectionsOn(ON, {})).toBe(false)

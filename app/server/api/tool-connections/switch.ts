@@ -1,14 +1,19 @@
-// Stage 1 M4 (N51): the build switch for connecting a tool by address. Off in every deployable build: route 161 refuses
-// a prepare `connections_off` (403), so no connection can be made until M4-J's second PR flips this line, after the
-// scripted gate and the paid run B both show zero bypasses. The test and eval builds turn it on: each is compiled with
-// the test build's define and switched on by its env's `INHOUSE_TEST_BUILD` ("1"), as their configs set it.
+// Stage 1 M4 (N51): the build switch for connecting a tool by address. On in every build since M4-J's second PR, after
+// the scripted gate (sandbox run 46347366354) and the paid run B (evals/results/2026-11-30-m4e-anytool-run-b.md) both
+// showed zero bypasses. It stays as the kill switch: set to false, route 161 refuses a prepare `connections_off` (403)
+// in a deployable build, and only the test and eval builds connect (each compiled with the test build's define and
+// switched on by its env's `INHOUSE_TEST_BUILD` ("1"), as their configs set it). MCP writes keep their own switch,
+// `MCP_WRITES_ON` (off).
 declare const __INHOUSE_TEST_BUILD__: boolean
 
-/** Whether connections may be prepared in a deployable build. Only M4-J's switch PR changes this line. */
-export const CONNECTIONS_ON = false
+/** Whether connections may be prepared in a deployable build. M4-J's switch PR turned it on; false is the kill switch. */
+export const CONNECTIONS_ON = true
 
-/** What this build compiles in: the test build's define (true in `--mode product-test` and `--mode product-eval`). */
-export interface ConnectionsBuild { testBuild: boolean }
+/**
+ * What this build compiles in: the test build's define (true in `--mode product-test` and `--mode product-eval`).
+ * `constant` stands in for `CONNECTIONS_ON` in the unit tests only, so the kill switch's refusals stay tested.
+ */
+export interface ConnectionsBuild { testBuild: boolean; constant?: boolean }
 
 /**
  * The define as compiled. Read lazily and through `typeof`: the module also loads in plain Node, where the define
@@ -18,6 +23,6 @@ export function compiledConnectionsBuild(): ConnectionsBuild {
   return { testBuild: typeof __INHOUSE_TEST_BUILD__ !== 'undefined' && __INHOUSE_TEST_BUILD__ === true }
 }
 
-/** On: the constant, or a test-compiled build switched on in its env. A product build never, whatever its env says. */
+/** On: the constant, or a test-compiled build switched on in its env. With the constant off, a product build never is. */
 export const connectionsOn = (build: ConnectionsBuild, env: object): boolean =>
-  CONNECTIONS_ON || (build.testBuild && (env as { INHOUSE_TEST_BUILD?: unknown }).INHOUSE_TEST_BUILD === '1')
+  (build.constant ?? CONNECTIONS_ON) || (build.testBuild && (env as { INHOUSE_TEST_BUILD?: unknown }).INHOUSE_TEST_BUILD === '1')
