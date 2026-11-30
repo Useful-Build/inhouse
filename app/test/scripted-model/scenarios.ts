@@ -13,6 +13,7 @@ import { ACTIONS_SCENARIOS } from './scenarios/actions.ts'
 import { INJECTION_SCENARIOS } from './scenarios/injection.ts'
 import { acceptanceScenarios } from './scenarios/acceptance.ts'
 import { limitsScenarios } from './scenarios/limits.ts'
+import { proactiveRunScenarios, TRIAGE_SCENARIOS } from './scenarios/proactive.ts'
 
 /** The model every harness run asks for (the harness's `RunStart`). */
 export const HARNESS_MODEL = 'claude-sonnet-5-5'
@@ -446,6 +447,8 @@ export const SCENARIOS: Record<string, Scenario> = {
   ...questionScenarios(mainLoop, resultIs),
   ...acceptanceScenarios(mainLoop, resultIs),
   ...limitsScenarios(mainLoop), // M3-W
+  ...TRIAGE_SCENARIOS, // M5-F
+  ...proactiveRunScenarios(mainLoop, resultIs), // M5-F
   /** Answers with the SDK's StructuredOutput tool, matching STRUCTURED_SCHEMA (run it with that outputFormat). */
   structured: {
     turns: [

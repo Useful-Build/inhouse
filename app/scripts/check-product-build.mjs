@@ -374,8 +374,11 @@ for (const [label, dir] of [['the test build', testWorker], ['the eval build', e
 const TEST_FAKES_CANARY = 'inhouse-test-fakes-canary-6b2f90d4'
 /** The synthetic principal the hook's `hub` op calls the ReadGateway as (test-fakes.ts): a run scope only it builds. */
 const TEST_FAKES_PRINCIPAL = 'm_test_fakes'
-/** The real module only: the off stand-in (test-fakes-off.ts) is what every other build bundles. */
-const TEST_FAKES_MODULE = /(^|\/)server\/ops\/test-fakes\.ts($|\?)/
+/**
+ * The real module and the seam's files under server/ops/test-fakes/ (M5-F: the clock op and every package's op): the off
+ * stand-in (test-fakes-off.ts) is what every other build bundles.
+ */
+const TEST_FAKES_MODULE = /(^|\/)server\/ops\/test-fakes(\.ts|\/[^?]+\.ts)($|\?)/
 /** The hook's canary and synthetic principal in a Worker's files (its source maps included), and its module in the graph. */
 function testFakesScan(dir) {
   const hits = []

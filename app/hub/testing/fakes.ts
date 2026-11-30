@@ -26,6 +26,7 @@ import { attachFakeStorage, mcpFixtures, notesMcp, shopifyIssuedTokens, shopifyR
 import { FIXTURE_KEYS, type FixtureKeyName } from '../../test/upstreams/mcp/index'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import type { FakeStorage } from './write-store'
+import { hubExtOps } from './ext'
 
 /** Found in the hub's test bundle, never in the deployable one (scripts/check-hub-build.mjs reads it from here). */
 export const HUB_FAKES_CANARY = 'INHOUSE_HUB_FAKES_CANARY_3a6f'
@@ -117,6 +118,8 @@ export const HubFakesOpSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('authorize'), url: z.string().url().max(4000) }),
   z.strictObject({ op: z.literal('var'), name: z.literal('SLACK_PRIVATE_SEARCH'), value: z.enum(['on', 'off']) }),
   z.strictObject({ op: z.literal('logs'), since: z.number().int().min(0).optional() }),
+  // Stage 1 M5-F: an op a later package owns (./ext.ts): its name, and args its own schema validates.
+  z.strictObject({ op: z.literal('ext'), name: z.string().min(1).max(60), args: z.unknown().optional() }),
   z.strictObject({
     op: z.literal('seed'),
     slack: z.strictObject({ messages: z.array(z.strictObject({ channel: z.string().min(1).max(40), text: z.string().min(1).max(4000) })).min(1).max(50) }).optional(),
@@ -241,7 +244,7 @@ function clearSeeds(): void {
  * Clears the fakes' logs (and the ConnectGateway answers kept), restores every switch to a fresh fake's value and the
  * channels to the fixture's, drops the var overrides and the seeds. Issued tokens stay (a live connection keeps working).
  */
-export function resetFakes(kv?: Pick<SyncKvStorage, 'delete'>): void {
+export function resetFakes(kv?: Pick<SyncKvStorage, 'get' | 'put' | 'delete'>): void {
   for (const f of [slackMcp, notesMcp]) {
     const fresh = new FakeMcpServer(f.profile) as unknown as Record<string, unknown>
     const live = f as unknown as Record<string, unknown>
@@ -267,6 +270,16 @@ export function resetFakes(kv?: Pick<SyncKvStorage, 'delete'>): void {
   mcpFixtures.reset()
   kv?.delete(TEST_FAKES_VARS_KEY)
   clearSeeds()
+  for (const e of hubExtOps()) e.reset?.(kv)
+}
+
+/** Stage 1 M5-F: one ext op, its args validated by its own schema first (a bad name or args is `invalid_args`, nothing run). */
+function runExt(op: Extract<HubFakesOp, { op: 'ext' }>, kv: Pick<SyncKvStorage, 'get' | 'put' | 'delete'>): HubResult<unknown> {
+  const ext = hubExtOps().find(e => e.name === op.name)
+  if (!ext) return err('invalid_args', 'ext.name')
+  const parsed = ext.schema.safeParse(op.args === undefined ? {} : op.args)
+  if (!parsed.success) return err('invalid_args', `ext.args.${parsed.error.issues[0]?.path.join('.') ?? ''}`)
+  return ext.run(parsed.data, kv)
 }
 
 function applySet(op: Extract<HubFakesOp, { op: 'set' }>): HubResult<{ set: true }> {
@@ -334,6 +347,11 @@ export function runHubFakesInDo(storage: FakeStorage, input: unknown): HubResult
       return { ok: true, value: hubLogs(op.since) }
     case 'seed':
       return applySeed(op)
+    case 'ext': {
+      const r = runExt(op, kv)
+      writeStore.save()
+      return r
+    }
     case 'alarm':
     case 'authorize':
       return err('invalid_args', 'op')
@@ -380,6 +398,7 @@ export async function runHubFakesOp(env: Env, input: unknown): Promise<HubResult
     case 'set':
     case 'var':
     case 'seed':
+    case 'ext':
       return (await fakes.testFakesOp(op)) as HubResult<unknown>
   }
 }

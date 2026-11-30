@@ -348,6 +348,7 @@ test.each([
 const FAKES = 'inhouse-test-fakes-canary-6b2f90d4'
 const FAKES_MODULE = 'server/ops/test-fakes.ts'
 const FAKES_IMPORT = { 'ops/fakes-hook.ts': "import { runTestFakesInWorker } from '@test-fakes'" }
+const FAKES_CLOCK_MODULE = 'server/ops/test-fakes/clock.ts'
 const PRINCIPAL = 'm_test_fakes'
 const FAKES_OK = { server: { ...ISSUER_OK.server, ...FAKES_IMPORT }, productTest: { workerJs: `const c = '${CANARY}'; const h = '${HEADER}'; const f = '${FAKES}'; const p = '${PRINCIPAL}'`, serverModules: ['server/index.ts', FAKES_MODULE] } }
 
@@ -374,6 +375,10 @@ test.each([
   ['the deployable Worker', 'its module', { product: { serverModules: ['server/index.ts', FAKES_MODULE] } }],
   ['the eval build', 'its canary', { productEval: { ...EVAL_OK, workerJs: `${EVAL_OK.workerJs}; const f = '${FAKES}'` } }],
   ['the eval build', 'its module', { productEval: { ...EVAL_OK, serverModules: [...EVAL_OK.serverModules, FAKES_MODULE] } }],
+  // M5-F: the seam's files (the clock op, a package's op) are the hook's too, whatever imports them and by which path.
+  ['the deployable Worker', 'the clock op\'s module', { product: { serverModules: ['server/index.ts', FAKES_CLOCK_MODULE] } }],
+  ['the deployable Worker', 'the seam\'s import list', { product: { serverModules: ['server/index.ts', 'server/ops/test-fakes/index.ts'] } }],
+  ['the eval build', 'the clock op\'s module', { productEval: { ...EVAL_OK, serverModules: [...EVAL_OK.serverModules, FAKES_CLOCK_MODULE] } }],
   ['the deployable Worker', 'the synthetic principal in its script', { product: { workerJs: `const p = '${PRINCIPAL}'` } }],
   ['the deployable Worker', 'the synthetic principal in its source map', { product: { extra: { 'inhouse_product/index.js.map': `{"sourcesContent":["memberId: '${PRINCIPAL}'"]}` } } }],
   ['the eval build', 'the synthetic principal in its source map', { productEval: { ...EVAL_OK, extra: { 'inhouse_product/index.js.map': `{"sourcesContent":["${PRINCIPAL}"]}` } } }],
@@ -381,6 +386,13 @@ test.each([
   const r = run({ ...FAKES_OK, ...opts })
   expect(r.stderr).toContain(`FAIL  test fakes: ${label}`)
   expect(r.status).toBe(1)
+})
+test('the seam\'s files exist where the scan looks for them, and the test build carrying them passes (part 9)', () => {
+  const app = fileURLToPath(new URL('..', import.meta.url))
+  for (const f of [FAKES_CLOCK_MODULE, 'server/ops/test-fakes/index.ts', 'server/ops/test-fakes/registry.ts', 'server/ops/test-fakes/shop.ts']) expect(existsSync(join(app, f)), f).toBe(true)
+  const r = run({ ...FAKES_OK, productTest: { ...FAKES_OK.productTest, serverModules: [...FAKES_OK.productTest.serverModules, FAKES_CLOCK_MODULE] } })
+  expect(r.stdout).toContain('ok    test fakes: caught the test build.')
+  expect(r.status).toBe(0)
 })
 test('the off stand-in in the deployable Worker\'s graph passes (part 9)', () => {
   const r = run({ ...FAKES_OK, product: { serverModules: ['server/index.ts', 'server/ops/test-fakes-off.ts'] } })
