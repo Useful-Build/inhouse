@@ -87,18 +87,17 @@ describe('the pool row (failures 1, 2)', () => {
     await setGate({ enabled: true, budgetMicro: BUDGET })
     await refusedOff(createUsageLedger({ db }), 'no-build')
     await refusedOff(createUsageLedger({ db, proactiveBuild: false }), 'build-false')
-    // On with a budget the gate's parse rejects (#836: outside $10 to $1,000, or set by no member id): 0, never clamped.
-    await setGate({ enabled: true, budgetMicro: 5_000_000_000 })
-    await refusedOff(ledger, 'over-max')
+    // On with a budget the gate's parse rejects (#836 at 23cbbb3b: under $10, or set by no member id): 0.
     await setGate({ enabled: true, budgetMicro: 9_999_999 })
     await refusedOff(ledger, 'under-min')
     await setGate({ enabled: true, budgetMicro: BUDGET })
     await db.prepare("UPDATE proactive_gate SET budget_set_by = 'not a member'").run()
     await refusedOff(ledger, 'bad-setter')
-    // The edges the parse takes: $1,000 and $10.
-    await setGate({ enabled: true, budgetMicro: 1_000_000_000 })
+    // Over the maximum the parse takes, and the cap is clamped to $1,000 (as S's `capOf`).
+    await setGate({ enabled: true, budgetMicro: 5_000_000_000 })
     expect(await ledger.reserve(poolTurnIn('max', { nowMs: NOV }))).toEqual({ reservedMicro: START })
     expect(await monthRow(POOL)).toMatchObject({ cap_micro: 1_000_000_000 })
+    // The minimum's edge, $10, the parse takes.
     await setGate({ enabled: true, budgetMicro: 10_000_000 })
     expect(await ledger.reserve(poolTurnIn('min', { nowMs: NOV, urgent: true }))).toEqual({ reservedMicro: START })
     // Nothing was ever charged to chat, and no paused notice while off.

@@ -47,20 +47,21 @@ const memberIdSql = (col: string) =>
 const intBetween = (col: string, lo: number, hi: number) => `(typeof(${col}) = 'integer' AND ${col} BETWEEN ${lo} AND ${hi})`
 
 /**
- * The gate row as M5-S's `parseGate` (server/proactive/gate.ts, #836) takes it, field by field: anything that parse calls
- * corrupt (a budget outside $10 to $1,000, a member id of the wrong shape, an epoch or revision out of range, a value of the
- * wrong type) fails here too, so the ledger never reads a row as on that the gate reads as off.
+ * The gate row as M5-S's `parseGate` (server/proactive/gate.ts, #836 at 23cbbb3b) takes it, field by field: anything that
+ * parse calls corrupt (a budget under $10 or not a whole number, a member id of the wrong shape, an epoch or revision out of
+ * range, a value of the wrong type) fails here too, so the ledger never reads a row as on that the gate reads as off. A
+ * budget over the maximum isn't corrupt there (`capOf` clamps it), so it's clamped here too.
  */
 const GATE_ROW_OK_SQL = `(${intBetween('enabled', 0, 1)} AND ${intBetween('epoch', 0, 999_999_999)}
-    AND (budget_micro IS NULL OR ${intBetween('budget_micro', PROACTIVE_BUDGET_MICRO.min, PROACTIVE_BUDGET_MICRO.max)})
+    AND (budget_micro IS NULL OR ${intBetween('budget_micro', PROACTIVE_BUDGET_MICRO.min, Number.MAX_SAFE_INTEGER)})
     AND (budget_set_by IS NULL OR ${memberIdSql('budget_set_by')}) AND ${intBetween('rev', 1, 999_999_999)}
     AND ${memberIdSql('updated_by')} AND ${intBetween('updated_at_ms', 0, Number.MAX_SAFE_INTEGER)})`
 
 /**
  * Stage 1 M5-L (N58): the proactive pool's cap in micro-USD, as the ledger reads it inside the stamped batch: the brand's
  * `proactive_gate.budget_micro` while the row is whole by `parseGate`'s rules, `enabled = 1` with a budget an Admin set
- * (`budget_set_by`), and the build switch (`buildOn`, `proactiveBuildOn`) is on; **else 0**, so nothing can be reserved or
- * extended on the pool while any of them fails. A missing row is 0. `MIN` with the maximum is kept as a second guard.
+ * (`budget_set_by`), and the build switch (`buildOn`, `proactiveBuildOn`) is on, at most `PROACTIVE_BUDGET_MICRO.max` (as
+ * M5-S's `capOf`); **else 0**, so nothing can be reserved or extended on the pool while any of them fails. A missing row is 0.
  * `buildOn` false compiles to the literal 0: the gate row isn't even read.
  */
 export const poolCapMicroSql = (buildOn: boolean): string => buildOn

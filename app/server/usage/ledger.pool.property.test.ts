@@ -456,11 +456,12 @@ describe('the proactive pool', () => {
     expect(seen).not.toContain('cap_reached')
   }, 600_000)
 
-  it('C: the pool\'s cap is the budget only for a gate row M5-S\'s parse takes as whole and on, with the build on; else 0', async () => {
-    // A copy of M5-S's `GateRowSchema` (server/proactive/gate.ts on #836): a row it calls corrupt must read as 0 here too.
+  it('C: the pool\'s cap is the budget (at most $1,000) only for a gate row M5-S\'s parse takes as whole and on, with the build on; else 0', async () => {
+    // A copy of M5-S's `GateRowSchema` (server/proactive/gate.ts on #836 at 23cbbb3b): a row it calls corrupt must read as
+    // 0 here too; a whole row's cap is its budget clamped to $1,000 (S's `capOf`).
     const GateRow = z.object({
       id: z.literal(1), enabled: z.union([z.literal(0), z.literal(1)]), epoch: z.number().int().min(0).max(999_999_999),
-      budget_micro: z.number().int().min(PROACTIVE_BUDGET_MICRO.min).max(PROACTIVE_BUDGET_MICRO.max).nullable(),
+      budget_micro: z.number().int().min(PROACTIVE_BUDGET_MICRO.min).nullable(),
       budget_set_by: z.string().regex(MEMBER_ID_PATTERN).nullable(), quiet_from: z.string(), quiet_to: z.string(), brief_at: z.string(),
       rev: z.number().int().min(1).max(999_999_999), updated_by: z.string().regex(MEMBER_ID_PATTERN), updated_at_ms: z.number().int().min(0),
     })
@@ -470,7 +471,7 @@ describe('the proactive pool', () => {
     const arb = fc.record({
       present: fc.boolean(), build: fc.boolean(), enabled: fc.constantFrom(0, 1),
       epoch: mostly([0, 7, 999_999_999], [1_000_000_000]),
-      budget: mostly<number | null>([null, 10_000_000, 55_500_000, 1_000_000_000], [0, 1, 9_999_999, 1_000_000_001, 5_000_000_000, 10_000_000.5]),
+      budget: mostly<number | null>([null, 10_000_000, 55_500_000, 1_000_000_000, 1_000_000_001, 5_000_000_000], [0, 1, 9_999_999, 10_000_000.5]),
       setBy: fc.option(member, { nil: null, freq: 6 }), rev: mostly([1, 999_999_999], [1_000_000_000]), updatedBy: member,
       updatedAt: mostly([0, 1], [-1]),
     })
@@ -489,7 +490,7 @@ describe('the proactive pool', () => {
       const whole = a.present && GateRow.safeParse(row).success
       const on = a.build && whole && a.enabled === 1 && (a.budget ?? 0) > 0 && a.setBy !== null
       if (on) onRows++
-      expect(got).toBe(on ? a.budget : 0)
+      expect(got).toBe(on ? Math.min(a.budget!, PROACTIVE_BUDGET_MICRO.max) : 0)
     }), { numRuns: 400 })
     // The control: some rows really were on.
     expect(onRows).toBeGreaterThan(5)
