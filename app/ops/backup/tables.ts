@@ -121,6 +121,19 @@ export const TABLE_RULES: readonly TableRule[] = [
   { name: 'tool_connections', orderBy: ['account_id'], mode: 'snapshot' },
   { name: 'tool_connection_tools', orderBy: ['account_id', 'name'], mode: 'snapshot', after: ['tool_connections'] },
   { name: 'connection_tokens', orderBy: ['n'], mode: 'paged', createdColumn: 'seen_at_ms' },
+  // Stage 1 M5-R (0840): Proactive mode. The gate (one row), the watchlist (at most 10 active and 20 suggested checks
+  // plus the declined and removed ones), the listed channels and the pool's days (one a day) stay small: whole
+  // snapshots. Findings (one per check and entity, updated in place), background runs and the triage calls' journal
+  // (up to 200 a day) grow with use and are updated after they're made: paged by their creation time. The briefs, one a
+  // local day and never updated, stay small: a snapshot. A triage call names its month row (a foreign key).
+  { name: 'proactive_gate', orderBy: ['id'], mode: 'snapshot' },
+  { name: 'watch_checks', orderBy: ['id'], mode: 'snapshot' },
+  { name: 'findings', orderBy: ['id'], mode: 'paged', createdColumn: 'first_seen_ms' },
+  { name: 'proactive_briefs', orderBy: ['local_date'], mode: 'snapshot' },
+  { name: 'proactive_slack_channels', orderBy: ['channel_id'], mode: 'snapshot' },
+  { name: 'proactive_runs', orderBy: ['id'], mode: 'paged', createdColumn: 'claimed_at_ms' },
+  { name: 'usage_calls', orderBy: ['call_id'], mode: 'paged', createdColumn: 'created_at_ms', after: ['usage_months'] },
+  { name: 'usage_pool_days', orderBy: ['day'], mode: 'snapshot' },
 ]
 
 /** A name that goes into SQL as a quoted identifier: letters, digits and `_` only. */

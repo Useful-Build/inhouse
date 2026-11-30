@@ -133,6 +133,18 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   tool_connections: { action: 'keep', why: 'no member id: the brand owns the connection; who acted on it is in the audit log only' },
   tool_connection_tools: { action: 'keep', why: 'no member id: a connected tool\'s tool names, hashes and review state' },
   connection_tokens: { action: 'keep', why: 'no member id: keyed digests of tokens a connection returned itself, kept 7 days; retention removes expired rows' },
+  // Stage 1 M5-R (0840): Proactive mode. The switch, the watchlist and the listed channels are the brand's: who set the
+  // budget, changed the settings, suggested or accepted a check or listed a channel keeps the pseudonymous id (a check
+  // runs on after its suggester leaves, as a routine does). Findings, briefs, runs, the triage journal and the pool's
+  // days hold no member id.
+  proactive_gate: { action: 'keep', why: 'the brand\'s switch and budget: budget_set_by and updated_by keep the pseudonymous id', kept: ['budget_set_by', 'updated_by'] },
+  watch_checks: { action: 'keep', why: 'a check runs on after its suggester or accepter is removed: suggested_by and accepted_by keep the pseudonymous id', kept: ['suggested_by', 'accepted_by'] },
+  findings: { action: 'keep', why: 'no member id: a check\'s finding, the rule\'s and watched fields only' },
+  proactive_briefs: { action: 'keep', why: 'no member id: the morning brief\'s counts and accepted check names' },
+  proactive_slack_channels: { action: 'keep', why: 'the brand owns the channel list; attribution stays pseudonymous', kept: ['added_by'] },
+  proactive_runs: { action: 'keep', why: 'no member id: a background run\'s finding, epoch and outcome' },
+  usage_calls: { action: 'keep', why: 'no member id: the brand\'s triage calls and their cost' },
+  usage_pool_days: { action: 'keep', why: 'no person data: the brand\'s background spend per day' },
   // Stage 1 M3 (N31): the eval deployment's fake Slack workspace (empty elsewhere); invented channels and messages.
   eval_slack_channel: { action: 'keep', why: 'no member id: the eval deployment\'s fake Slack channels, cleared per case-repeat' },
   eval_fixture_log: { action: 'keep', why: 'no member id: what the eval deployment\'s fixture tool servers received, cleared per case-repeat' },

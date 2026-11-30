@@ -128,6 +128,26 @@ describe('every exported store declares how (failure 1)', () => {
     expect(text).not.toContain('request-marker')
   })
 
+  // Stage 1 M5-R (N71): the watchlist, scripts as text, goes to an Admin only; findings go to every caller without the
+  // write guard; the switch, the channels, the runs and the pool's journal go to nobody.
+  it('exports the watchlist with its scripts to an Admin and none to the Inhouse team; findings without the write guard', async () => {
+    await db.batch([
+      db.prepare(`INSERT OR REPLACE INTO watch_checks (id, state, name, mode, script, script_hash, tools_json, rule_json, entity, watch_json, every_min, urgent, may_act, enabled, created_at_ms, stamp)
+        VALUES ('wc_exportAAAAAAAAAAAAAAAA', 'active', 'Low stock', 'threshold', 'return { complete: true, items: [] }', ?, '[]', '{}', 'sku', '[]', 120, 0, 0, 1, ?, 'check-stamp-marker')`).bind('a'.repeat(64), BASE),
+      db.prepare(`INSERT OR REPLACE INTO findings (id, dedupe_key, check_id, entity_key, episode, state, urgent, fields_json, fingerprint, verdict, status, first_seen_ms, last_seen_ms, last_changed_ms, stamp)
+        VALUES ('fd_exportAAAAAAAAAAAAAAAA', ?, 'wc_exportAAAAAAAAAAAAAAAA', 'sku-1', 1, 'open', 0, '{"days":3}', ?, 'tell', 'none', ?, ?, ?, 'finding-stamp-marker')`).bind('b'.repeat(64), 'c'.repeat(64), BASE, BASE, BASE),
+    ])
+    const admin = await exportFor({ kind: 'person', memberId: seeded.members.admin })
+    expect(admin.rows('watch_checks').find(r => r.id === 'wc_exportAAAAAAAAAAAAAAAA')).toMatchObject({ name: 'Low stock', script: 'return { complete: true, items: [] }' })
+    expect(admin.rows('findings').find(r => r.id === 'fd_exportAAAAAAAAAAAAAAAA')).toMatchObject({ entity_key: 'sku-1', fields_json: '{"days":3}' })
+    expect(admin.text).not.toContain('stamp-marker')
+    const inhouse = await exportFor({ kind: 'inhouse', memberId: seeded.members.inhouse })
+    expect(inhouse.rows('watch_checks')).toEqual([])
+    expect(inhouse.text).not.toContain('return { complete')
+    expect(inhouse.rows('findings').map(r => r.id)).toContain('fd_exportAAAAAAAAAAAAAAAA')
+    for (const store of ['proactive_gate', 'proactive_slack_channels', 'proactive_runs', 'usage_calls', 'usage_pool_days']) expect(Object.keys(admin.plan.counts), store).not.toContain(store)
+  })
+
   it('refuses to plan an exported store that has no policy, by name', async () => {
     const extra = { kind: 'd1' as const, name: 'later_table', retention: 'config' as const, personKeys: [], export: true }
     await expect(planExport({ ...d(), registry: [...tables, extra] }, { kind: 'brandForCaller', caller: { kind: 'person', memberId: seeded.members.admin } }))

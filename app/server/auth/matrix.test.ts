@@ -405,6 +405,19 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want, Want, Want]
   'DELETE /api/tools/connections/:id': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
   // Row 170 (M4-O1b): the public client ID page, outside sign-in. A `webhook` row: no principal passes it through sign-in.
   'GET /oauth/client.json': ['no', 'no', 'no', 'no', 'no', 'no', 'no'],
+  // Stage 1 M5 (section 6 of the M5 plan), rows 180 to 191: Proactive mode. 180 and 181 baseline (every role reads; an
+  // Admin and the Inhouse team change it, no grant). 183 to 187 brand data: a Member reads the watchlist, never writes it;
+  // the Inhouse team only under a live grant, audited. 189 to 191 Admins only: never a Member, never the Inhouse team.
+  'GET /api/proactive': ['ok', 'ok', 'ok', 'ok', 'no', 'no', 'no'],
+  'PUT /api/proactive': ['no', 'ok', 'ok', 'ok', 'no', 'no', 'no'],
+  'GET /api/watchlist': ['ok', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
+  'POST /api/watchlist/:id/accept': ['no', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
+  'POST /api/watchlist/:id/decline': ['no', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
+  'PUT /api/watchlist/:id': ['no', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
+  'DELETE /api/watchlist/:id': ['no', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
+  'GET /api/proactive/slack-channels': ['no', 'ok', 'no', 'no', 'no', 'no', 'no'],
+  'PUT /api/proactive/slack-channels': ['no', 'ok', 'no', 'no', 'no', 'no', 'no'],
+  'POST /api/actions/:id/reverse': ['no', 'ok', 'no', 'no', 'no', 'no', 'no'],
 }
 const DECISION: Record<Want, ReturnType<typeof checkAccess>> = {
   ok: { ok: true }, obj: { ok: true, objectCheck: 'required' }, no: { refused: 'forbidden' },

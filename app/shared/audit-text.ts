@@ -51,6 +51,11 @@ const ROUTE: Record<string, string> = {
   '/api/data-access/export': 'Export everything',
   // P8a D (route 96).
   '/api/data-access/export/check': 'The size of Export everything',
+  // Stage 1 M5 (routes 183 to 187).
+  '/api/watchlist': 'The watchlist',
+  '/api/watchlist/:id': 'A watchlist check',
+  '/api/watchlist/:id/accept': 'A watchlist check',
+  '/api/watchlist/:id/decline': 'A watchlist check',
 }
 
 /** P4: what a routine edit changed, in a fixed order whatever order the line lists them. */
