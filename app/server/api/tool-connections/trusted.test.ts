@@ -6,7 +6,8 @@
 //  4. a no-op trust write emits a duplicate audit line, or a stale `ifRev` does not return 409 with `{ current }`;
 //  5. a missing/malformed connection id answers anything other than 404, or malformed body reaches the hub.
 import { env } from 'cloudflare:workers'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+afterEach(() => vi.restoreAllMocks())
 import type { CallerScope, ConnectionView, HubResult } from '../../../hub/index/contract.ts'
 import { accessMatrix } from '../../access-matrix.ts'
 import { checkAccess } from '../../auth/matrix.ts'
@@ -45,6 +46,11 @@ function fakeHub(refuseSetTrusted?: { code: string; message: string }) {
       const next = { ...v, trusted: req.trusted, policyRev: v.policyRev + 1 }
       held.set(req.accountId, next)
       return { ok: true, value: { trusted: next.trusted, policyRev: next.policyRev } }
+    },
+    // Route 164's refresh reads the hub's list: each held connection, with no tool.
+    async listConnections(scope: CallerScope): Promise<HubResult<never>> {
+      calls.push({ method: 'listConnections', scope, req: null })
+      return { ok: true, value: [...held.values()].map(v => ({ ...v, tools: [] })) as never }
     },
     async getConnection(scope: CallerScope, req: { actor: unknown; accountId: string }): Promise<HubResult<ConnectionView>> {
       calls.push({ method: 'getConnection', scope, req })
@@ -164,11 +170,11 @@ describe('Route 164 PUT /api/tools/connections/:id/trusted (M4-L, N49)', () => {
     f.held.set(id, view(s))
     const since = await lastLineId(db)
 
-    // No D1 row yet: still commits hub trust and writes connection.trusted audit line.
+    // No D1 row yet: still commits hub trust and writes connection.trusted audit line; the refresh then copies the hub's row.
     const okNoRow = await setConnectionTrusted(call(f.hub, inhouse, id, { trusted: true, ifRev: 1 }))
     expect(okNoRow.status).toBe(200)
     expect(await json(okNoRow)).toEqual({ trusted: true, rev: 2 })
-    expect(await row(id)).toBeNull()
+    expect(await row(id)).toMatchObject({ account_id: id, slug: s, name: s, about: '', trusted: 1, policy_rev: 2, generation: 1, removed: null })
     expect(await linesFor(since, id)).toEqual([
       ['connection.trusted', mid(inhouse), { accountId: id, trusted: true, policyRev: 2 }],
     ])
@@ -193,6 +199,22 @@ describe('Route 164 PUT /api/tools/connections/:id/trusted (M4-L, N49)', () => {
     const rDown = await setConnectionTrusted(call(down.hub, inhouse, id, { trusted: true, ifRev: 1 }))
     expect(rDown.status).toBe(503)
     expect(await json(rDown)).toEqual({ error: { code: 'unavailable' } })
+  })
+
+  it('a hub without a list (the refresh can\'t read it): the flip still answers and audits, the refresh is logged, no row is made', async () => {
+    const f = fakeHub()
+    const s = slug()
+    const id = `mcp:${s}`
+    f.held.set(id, view(s))
+    const { listConnections: _l, ...hub } = f.hub
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const since = await lastLineId(db)
+    const r = await setConnectionTrusted(call(hub, inhouse, id, { trusted: true, ifRev: 1 }))
+    expect(r.status).toBe(200)
+    expect(await json(r)).toEqual({ trusted: true, rev: 2 })
+    expect(await row(id)).toBeNull()
+    expect(await linesFor(since, id)).toEqual([['connection.trusted', mid(inhouse), { accountId: id, trusted: true, policyRev: 2 }]])
+    expect(logged.mock.calls.map(x => x[0]).filter(e => e.event === 'tool_connection_refresh_failed')).toMatchObject([{ job: 'tool_connections.trusted', accountId: id, code: 'upstream_unavailable' }])
   })
 
   it('keeps synced_at_ms monotonic on equal policy_rev and still audits when the D1 row is removed', async () => {
