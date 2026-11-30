@@ -149,7 +149,17 @@ export const ActionCardSchema = z.object({
    * `withdraw` (Stage 1 M3, N25): the asker may take back a card someone else answers (an admins card); the route is
    * M3-X's. False on every card before then.
    */
-  can: z.object({ allowOnce: z.boolean(), alwaysAllow: z.boolean(), approve: z.boolean(), deny: z.boolean(), undo: z.boolean(), resolve: z.boolean(), withdraw: z.boolean() }),
+  can: z.object({
+    allowOnce: z.boolean(), alwaysAllow: z.boolean(), approve: z.boolean(), deny: z.boolean(), undo: z.boolean(), resolve: z.boolean(), withdraw: z.boolean(),
+    /**
+     * Stage 1 M5 (N67, route 191): this person may take back what the action did, after it was sent (an active Admin, a
+     * sent background tag action not reversed yet). Absent on every card before M5-V, so a card that never offers it parses
+     * as before. `reversible` above is not this: it says whether the kind of action can be taken back at all.
+     */
+    reverse: z.boolean().optional(),
+    /** Stage 1 M5 (N63): this person may answer `always_background` (an active Admin, on a background card). Absent: no. */
+    alwaysBackground: z.boolean().optional(),
+  }),
   /** Offer Always allow first: this person said Allow once 3 times for this operation and scope in 30 days. */
   nudgeAlways: z.boolean(),
   /** Stage 1 M3 (N22, N33): set only for a batch (one action with an item list). */
@@ -160,6 +170,16 @@ export const ActionCardSchema = z.object({
   approverKind: ActionApproverKindSchema,
   /** Stage 1 M3 (N25): whom a waiting card waits for, in server words ("an admin"), for a viewer who can't answer it. */
   waitingFor: z.string().optional(),
+  /**
+   * Stage 1 M5 (N65): set only for an action a background run proposed (stored with a `proactive_epoch`, shown with a
+   * "Background" mark; the stored origin stays `routine`). `checkName` is the accepted check's name, which the card leads
+   * with; null when its check was removed since. Admins see these cards; a chat never does.
+   */
+  background: z.strictObject({ checkName: z.string().min(1).max(140).nullable() }).optional(),
+  /** Stage 1 M5 (N67): set only on a reversal: the sent action it takes back. One reversal per action. */
+  reverses: ActionIdSchema.optional(),
+  /** Stage 1 M5 (N67): set on a sent action that was taken back: the reversal's own card. */
+  reversedBy: ActionIdSchema.optional(),
 })
 export type ActionCard = z.infer<typeof ActionCardSchema>
 
@@ -173,8 +193,12 @@ export type ActionFilter = z.infer<typeof ActionFilterSchema>
 export const ActionsListSchema = z.object({ items: z.array(ActionCardSchema) })
 export type ActionsList = z.infer<typeof ActionsListSchema>
 
-/** `once` and `always` answer an `ask` card, `approve` an `exact` one; `deny` either. */
-export const ActionChoiceSchema = z.enum(['once', 'always', 'approve', 'deny'])
+/**
+ * `once` and `always` answer an `ask` card, `approve` an `exact` one; `deny` either. Stage 1 M5 (N63, route 122):
+ * `always_background` answers a background card only, and only an active Admin may: it sends that one action and makes a
+ * background grant ("Always allow adding the tag X in background work").
+ */
+export const ActionChoiceSchema = z.enum(['once', 'always', 'approve', 'deny', 'always_background'])
 export type ActionChoice = z.infer<typeof ActionChoiceSchema>
 
 /**
@@ -199,6 +223,10 @@ export type AnswerActionInput = z.infer<typeof AnswerActionInputSchema>
 /** `undoAction(id, ifRev)`: an approved action, before its claim. */
 export const UndoActionInputSchema = z.object({ ifRev: RowIfRevSchema }).strict()
 export type UndoActionInput = z.infer<typeof UndoActionInputSchema>
+
+/** Stage 1 M5 (N67, route 191): takes back a sent background tag action. An active Admin only; one reversal per action. */
+export const ReverseActionInputSchema = z.object({ ifRev: RowIfRevSchema }).strict()
+export type ReverseActionInput = z.infer<typeof ReverseActionInputSchema>
 
 /** What a person says about a "Needs a check" action. */
 export const ActionResolutionSchema = z.enum(['sent', 'failed'])

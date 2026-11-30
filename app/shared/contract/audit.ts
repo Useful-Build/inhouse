@@ -12,6 +12,7 @@ import { QuestionIdSchema } from './questions.ts'
 import type { WriteOperationKey } from '../../hub/index/contract.ts'
 import { SettingKeySchema, SettingScopeSchema, SettingValueSchema, settingSpec } from './settings.ts'
 import { ConnectionIdSchema } from './connections.ts'
+import { ScriptHashSchema, WatchCheckIdSchema, WatchModeSchema } from './watchlist.ts'
 
 /** An audit row formatted for display, also used by the demo. */
 export const AuditEntrySchema = z.object({ at: InstantSchema, who: z.string(), what: z.string(), detail: z.string() })
@@ -68,6 +69,10 @@ export const AuditActionSchema = z.enum([
   // lines with the connection's account id (`mcp:<slug>`).
   'connection.prepared', 'connection.changed', 'connection.trusted', 'connection.credential', 'connection.tools_confirmed',
   'connection.tool_changed', 'connection.removed',
+  // Stage 1 M5 (M5-A; N71): Proactive mode's switch and budget, the watchlist, the channels background work may read, and a
+  // sent background action taken back.
+  'proactive.switched', 'proactive.settings_changed', 'watch.suggested', 'watch.accepted', 'watch.declined', 'watch.changed',
+  'watch.removed', 'slack_scope.changed', 'action.reversed',
 ])
 export type AuditAction = z.infer<typeof AuditActionSchema>
 
@@ -167,6 +172,8 @@ export const ConnectOutcomeSchema = z.enum([
   'result_too_large', 'internal', 'state_invalid', 'workspace_mismatch', 'connect_stale', 'connect_refused', 'paused',
   // Stage 1 M4 (M4-A)
   'needs_key', 'definition_changed', 'needs_input', 'leak', 'client_fault', 'not_built', 'connections_off',
+  // Stage 1 M5 (M5-A, N64): a background call the hub refused (not in the unattended set, a channel not listed or no longer public).
+  'unattended_refused',
 ])
 export type ConnectOutcome = z.infer<typeof ConnectOutcomeSchema>
 // Stage 1 M4 (M4-A): a connection by address. Its account id (connections.ts `ConnectionIdSchema`), a revision, a count.
@@ -223,7 +230,9 @@ export const ScopeKeyArgSchema = z.string().regex(/^[A-Za-z0-9%._~-]+=[A-Za-z0-9
  * `superseded`: a grant made under an older ceiling, policy or account generation, ended when a new "Always allow"
  * took its key. `channel_unlisted`: the Slack channel it posts to was taken off the list.
  */
-export const RevokeReasonSchema = z.enum(['removed', 'member_removed', 'role_lowered', 'account_disconnected', 'account_reconnected', 'restore', 'superseded', 'channel_unlisted'])
+export const RevokeReasonSchema = z.enum(['removed', 'member_removed', 'role_lowered', 'account_disconnected', 'account_reconnected', 'restore', 'superseded', 'channel_unlisted',
+  // Stage 1 M5 (N63): the check a background grant belongs to was removed.
+  'check_removed'])
 export type RevokeReason = z.infer<typeof RevokeReasonSchema>
 /**
  * Why an approval lapsed, or a waiting card expired (N11, N12): the brand paused or a restore held the outbox; or, at
@@ -241,6 +250,9 @@ export const LapseReasonSchema = z.enum([
   // Stage 1 M3 (N23): the Inhouse team lowered the largest call allowed below this action's (checked at the answer and
   // the claim), so it needs a new OK within the new limit.
   'over_limit',
+  // Stage 1 M5 (N54, N55): a background action whose switch went off (the epoch it was made under isn't current), and a
+  // grant-backed background send reaching its claim in quiet hours (it lapses to an Admins card).
+  'proactive_off', 'quiet_hours',
 ])
 /** A failed send's code: the hub's closed error codes (app/hub/index/contract.ts `HubErrorCode`), never upstream text. */
 export const ActionFailCodeSchema = ConnectOutcomeSchema.exclude(['ok'])
@@ -272,6 +284,15 @@ const RestoreIdSchema = z.string().regex(/^\d{8}T\d{9}Z-[0-9a-f]{8}$/)
 export const PrivacyRequestIdSchema = z.string().regex(new RegExp(`^pr_${RANDOM}$`))
 /** Shopify's three compliance topics (https://shopify.dev/docs/apps/build/compliance/privacy-law-compliance). */
 export const PrivacyTopicSchema = z.enum(['customers/data_request', 'customers/redact', 'shop/redact'])
+
+// ---------- Stage 1 M5's argument shapes (N71): ids, closed codes and counts; never a check's name, script or a finding's text ----------
+/** The switch's epoch (proactive.ts `ProactiveEpochSchema`; written out, as this file imports nothing from it). */
+const EPOCH = z.number().int().min(0).max(999_999_999)
+/** What a settings edit changed (route 181), each once; the budget's own value rides in `budgetMicro`. */
+export const ProactiveChangeSchema = z.enum(['budget', 'quiet_hours', 'brief_at'])
+/** What an edit of a check changed (route 186), each once; never the new name. */
+export const WatchChangeSchema = z.enum(['name', 'every', 'urgent', 'may_act', 'enabled'])
+const uniqueList = <T extends z.ZodType>(item: T, max: number) => z.array(item).min(1).max(max).refine(c => new Set(c).size === c.length, 'Each part once')
 
 const otherLines = [
   line('member.invited', { ...member, role: MemberRoleSchema }),
@@ -383,12 +404,16 @@ const otherLines = [
   line('permission.granted', {
     permissionId: PermissionIdSchema, operation: WriteOperationArgSchema, accountId: ConnectorAccountIdSchema, scopeKey: ScopeKeyArgSchema,
     holder: z.enum(['member', 'brand']), perDay: z.number().int().min(1).max(LIMIT_MAX), actionId: ActionIdSchema.optional(),
+    // Stage 1 M5 (N63): a background grant says so and when it ends (epoch ms); every earlier line has neither.
+    runsIn: z.enum(['all', 'background']).optional(), expiresAtMs: z.number().int().min(0).optional(),
   }),
   line('permission.revoked', { permissionId: PermissionIdSchema, operation: WriteOperationArgSchema, reason: RevokeReasonSchema }),
   /** `permissionId`: a `run` under that permission, its use reserved with the action. */
   line('action.requested', {
     actionId: ActionIdSchema, operation: WriteOperationArgSchema, verdict: z.enum(['run', 'ask', 'exact']), guardrail: GuardrailSchema.optional(),
-    origin: z.enum(['chat', 'job', 'routine']), records: ACTION_RECORDS, units: ACTION_UNITS, permissionId: PermissionIdSchema.optional(),
+    origin: z.enum(['chat', 'job', 'routine', 'proactive']), records: ACTION_RECORDS, units: ACTION_UNITS, permissionId: PermissionIdSchema.optional(),
+    // Stage 1 M5 (N65): the switch's epoch a background action was made under (stored beside `origin = 'routine'`).
+    proactiveEpoch: EPOCH.optional(),
   }),
   /** `permissionId`: the permission an "Always allow" made or found, whose use this action reserved. */
   /**
@@ -454,6 +479,27 @@ const otherLines = [
   }),
   /** Route 171 (M4-R2): removed, and whether its login was revoked at its source. */
   line('connection.removed', { accountId: ConnectionAccountArgSchema, revoked: z.boolean() }),
+  // Stage 1 M5 (M5-A, N71). Ids, the epoch, closed lists, counts and a budget's number: never a check's name, script or tool text.
+  /** Route 181: Proactive turned on or off (the Inhouse team's too; the actor is the line's own). `epoch` is the gate's after it. */
+  line('proactive.switched', { enabled: z.boolean(), epoch: EPOCH }),
+  /** Route 181: the budget, quiet hours or the brief's time changed. `budgetMicro`: the budget after it, only when `budget` changed. */
+  line('proactive.settings_changed', { changed: uniqueList(ProactiveChangeSchema, 3), budgetMicro: z.number().int().min(0).optional() }).superRefine((a, ctx) => {
+    if (!Array.isArray(a.changed)) return
+    if (a.changed.includes('budget') !== (a.budgetMicro !== undefined)) ctx.addIssue({ code: 'custom', path: ['budgetMicro'], message: 'The budget changed if and only if its value is kept' })
+  }),
+  /** `watchlist_suggest` wrote a `suggested` check (N56). */
+  line('watch.suggested', { checkId: WatchCheckIdSchema, mode: WatchModeSchema }),
+  /** Route 184: accepted at this script (its hash pins what the Admin saw). */
+  line('watch.accepted', { checkId: WatchCheckIdSchema, scriptHash: ScriptHashSchema }),
+  line('watch.declined', { checkId: WatchCheckIdSchema }),
+  /** Route 186: which parts changed, each once. */
+  line('watch.changed', { checkId: WatchCheckIdSchema, changed: uniqueList(WatchChangeSchema, 5) }),
+  /** Route 187: a soft removal, and how many of its background grants it revoked. */
+  line('watch.removed', { checkId: WatchCheckIdSchema, grantsRevoked: z.number().int().min(0).max(1000) }),
+  /** Routes 189 and 190: the channels background work may read (N64), as `notify.channels` records the notices list. */
+  line('slack_scope.changed', { added: z.array(SlackChannelIdSchema).max(100), removed: z.array(SlackChannelIdSchema).max(100) }),
+  /** Route 191: a sent background action taken back (N67). `actionId` is the reversal, `reverses` the original. */
+  line('action.reversed', { actionId: ActionIdSchema, reverses: ActionIdSchema }),
 ] as const
 
 /**

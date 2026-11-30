@@ -46,13 +46,18 @@ export const TurnFailureSchema = z.enum([
   'structured_output',
   // Stage 1 M1 (N5): a job's turn the job's budget can't take a start hold for.
   'job_budget',
+  // Stage 1 M5 (M5-A, N58): a background turn the proactive pool's pace refused: past 3 times the day's share
+  // (`budget_day`), or past 80% of it for a check that isn't urgent (`pace`). Background turns only; chat never sees them.
+  'budget_day', 'pace',
 ])
 export type TurnFailure = z.infer<typeof TurnFailureSchema>
 
 /** Why a turn that never ran was cancelled. */
 export const CancelWhySchema = z.enum(['paused', 'removed', 'deleted', 'cap_reached', 'pool_full', 'session_unusable',
   // Stage 1 M1 (N5): a job's turn its budget refused at the start.
-  'job_budget'])
+  'job_budget',
+  // Stage 1 M5 (M5-A, N54, N58): a background turn that never ran because the switch went off, or the pool's pace refused it.
+  'proactive_off', 'budget_day', 'pace'])
 export type CancelWhy = z.infer<typeof CancelWhySchema>
 
 /**

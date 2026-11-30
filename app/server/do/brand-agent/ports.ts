@@ -104,7 +104,27 @@ export interface ReserveInput {
   nowMs: number
   /** An already opened job to charge alongside this turn's calendar month. */
   jobId?: string
+  /**
+   * Stage 1 M5 (M5-A, N58; M5-L fills it, M5-E2 sends it): a background turn. Its hold books to the brand's proactive pool row
+   * (`<YYYY-MM>:proactive`) and its day, never to chat's month row. `urgent`: the check is urgent, so past 80% of the day's
+   * share still admits it (`pace`). Absent: a chat's or a routine's turn, booked as before.
+   */
+  pool?: { urgent: boolean }
+  /**
+   * Stage 1 M5 (N58): the start hold in micro-USD when it isn't the turn's usual start hold (a triage call's bounded worst
+   * case, N61). Absent: the usual hold.
+   */
+  holdMicro?: number
+  /** Stage 1 M5 (N58): this run's ceiling in micro-USD (a background run's $1); extend takes the lower of it and the model's turn ceiling. Absent: the model's. */
+  ceilingMicro?: number
 }
+
+/**
+ * Stage 1 M5 (M5-A, N58): why the proactive pool refused a start or an extend beyond chat's `cap_reached` and `budget_busy`:
+ * the day's reserved and spent plus this hold passes 3 times the day's share (`budget_day`), or, for a call that isn't urgent,
+ * 80% of it (`pace`). Nothing returns either before M5-L; M5-E2 maps them to the turn's failure or cancel.
+ */
+export type PoolRefusal = 'budget_day' | 'pace'
 
 export interface OpenJobInput { jobId: string; rootTurnId: string; nowMs: number }
 
@@ -236,7 +256,16 @@ export interface OnEnd { kind: string; id: string }
  * run's structured-output format (into `RunStart.outputFormat`) and the task its end schedules. Never from route 29's
  * body: `BrandAgentRpc.submitTurn` drops both.
  */
-export type InternalSubmit = SubmitTurn & { outputFormat?: OutputFormat; onEnd?: OnEnd }
+export type InternalSubmit = SubmitTurn & {
+  outputFormat?: OutputFormat
+  onEnd?: OnEnd
+  /**
+   * Stage 1 M5 (M5-A, N64, N70; M5-E2 reads it): the run's chat is unattended, a stored fact copied into BrandAgent's chat row at
+   * first submit and read at every token mint and by the egress. Set by `proactive/run.ts`'s one submit site only; never from
+   * route 29's body. Absent: a person's or a routine's chat.
+   */
+  unattended?: boolean
+}
 
 /**
  * The payload of a turn's `onEnd` task, fixed in the step that stores the turn final. `outcome` names how it ended:

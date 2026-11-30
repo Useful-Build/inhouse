@@ -27,12 +27,12 @@ describe('lists (failure 1)', () => {
   it('are exactly the plan\'s', () => {
     expect(ActionStateSchema.options).toEqual(['waiting', 'approved', 'sending', 'sent', 'failed', 'needs_check', 'undone', 'denied', 'withdrawn', 'expired'])
     expect(GuardrailSchema.options).toEqual(['money', 'customer', 'destructive', 'access', 'bulk', 'count', 'unreviewed', 'browser'])
-    expect(ActionChoiceSchema.options).toEqual(['once', 'always', 'approve', 'deny'])
+    expect(ActionChoiceSchema.options).toEqual(['once', 'always', 'approve', 'deny', 'always_background']) // M5-A (N63) added the last
     expect(JobStateSchema.options).toEqual(['running', 'waiting', 'ended'])
     expect(JobOutcomeSchema.options).toEqual(['done', 'failed', 'budget', 'cancelled', 'time', 'stuck', 'taken_over'])
     expect(QuestionStateSchema.options).toEqual(['open', 'answered', 'expired', 'closed'])
     expect(TurnSourceSchema.options).toEqual(['job', 'action', 'question'])
-    expect([...CancelWhySchema.options].sort()).toEqual(['cap_reached', 'deleted', 'job_budget', 'paused', 'pool_full', 'removed', 'session_unusable'])
+    expect([...CancelWhySchema.options].sort()).toEqual(['budget_day', 'cap_reached', 'deleted', 'job_budget', 'pace', 'paused', 'pool_full', 'proactive_off', 'removed', 'session_unusable']) // M5-A added budget_day, pace and proactive_off
   })
 })
 
