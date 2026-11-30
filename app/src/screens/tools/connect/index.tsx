@@ -159,11 +159,10 @@ export function ConnectTool() {
   async function prepare(found: { url: string; detect: DetectAnswer }, nm: string, ab: string, admin: boolean, kind: Found): Promise<ConnectionDetail | null> {
     const settings = settingsFor(found.detect.destinations.mcp)
     const slug = slugOfName(nm)
-    // A built connector is the one detect named, never one made from the tool's name (the id has hyphens a slug can't).
-    const named = found.detect.connector
-    if (kind === 'connector' && named === null) throw new Error('a built connector was started with none named')
-    const binding: PrepareConnectionInput['binding'] = kind === 'connector' && named !== null
-      ? { transport: 'connector', connector: named, settings }
+    // A built connector is the one detect named, never one made from the tool's name (the id has hyphens a slug can't). It takes no
+    // settings (the hub refuses any on one), and startConnector has already refused a connector detect didn't name.
+    const binding: PrepareConnectionInput['binding'] = kind === 'connector'
+      ? { transport: 'connector', connector: found.detect.connector ?? '', settings: {} }
       : { transport: 'https', path: kind === 'open' ? 'none' : kind === 'key' ? 'key' : 'signin', destinations: found.detect.destinations, ...(kind === 'key' ? { key: { header: place.header.trim(), prefix: place.prefix } } : {}), settings }
     setBusy('prepare')
     try {
@@ -254,6 +253,8 @@ export function ConnectTool() {
   /** A tool with no MCP server that detect found a built connector for: prepares it by that connector's id; a refusal is told in the step. */
   async function startConnector(): Promise<void> {
     if (checked === null) return
+    // Only a connector detect named is ever started; the choice isn't offered otherwise, so this is a state that shouldn't happen: told, never thrown.
+    if (checked.detect.connector === null) { say('signin', new Error('no connector named'), 'connector'); return }
     const c = await prepare(checked, name, about, false, 'connector')
     if (c !== null) enter(c)
   }

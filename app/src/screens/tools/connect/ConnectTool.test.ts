@@ -31,6 +31,8 @@ vi.mock('../../../agent', () => ({
   get demo() { return fake.demo },
 }))
 vi.mock('./leave', () => ({ leaveFor: fake.leave }))
+// A known server's settings for Parcelwise's address alone, to show a built connector never carries them (the hub refuses any on one).
+vi.mock('./known-servers', async importOriginal => ({ ...(await importOriginal<typeof import('./known-servers')>()), settingsFor: (e: string) => (e.includes('parcelwise') ? { plain_tools: 'a=b' } : {}) }))
 vi.mock('../../../state/store', async () => {
   const { create } = await import('zustand')
   const useUi = create<{ connectKey: string; page: string; go: (page: string, extra?: { connectKey?: string }) => void }>(set => ({
@@ -655,7 +657,7 @@ describe('no MCP server: the built connector choice', () => {
     expect(fake.prepare).not.toHaveBeenCalled()
     expect(step('address').getAttribute('data-state')).toBe('now')
   })
-  test('Start a built connector sends the id detect named, never one made from the name, and the ladder then asks for the key', async () => {
+  test('Start a built connector sends the id detect named and no settings, never one made from the name, and the ladder then asks for the key', async () => {
     await choose()
     fake.prepare.mockResolvedValue(PREPARED)
     await press('Start a built connector')

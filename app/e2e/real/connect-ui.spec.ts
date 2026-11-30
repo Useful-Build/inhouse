@@ -12,7 +12,7 @@
 //  - the key field can be revealed, or the key is anywhere on the page, in storage or in any request but the one credential call;
 //  - the review shows text that isn't word for word the stored description the model reads, or confirms a tool as a mark the boxes
 //    didn't give it, or shows a different mix of reads and writes than the server's hints;
-//  - a tool with no MCP server isn't offered the built connector choice;
+//  - an address with no MCP server on a host a built connector lists isn't offered the built connector choice;
 //  - the tools by address couldn't be read and the Tools page says nothing;
 //  - any state fails axe (WCAG 2.1 A and AA) in light or dark, or scrolls sideways.
 // Route 165 (the sign-in's start) is M4-X's and still answers `not built` on main: the sign-in tests answer it at the browser with the

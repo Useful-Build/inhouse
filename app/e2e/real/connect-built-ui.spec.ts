@@ -122,5 +122,5 @@ test('from the pasted address to a read: the connector detect named, its key, it
   // The write tool isn't a run's to call (it would ask an admin first), and neither key was ever in the answers.
   const write = await hook(request, { op: 'hub', method: 'callTool', name: `${slug}_order_note_add`, args: { id: 'o-1042', text: `marker-${slug}` } })
   expect(JSON.parse(write.text)).toMatchObject({ ok: false, error: { code: 'not_listed' } })
-  expect(`${listed.text}${read.text}${write.text}`).not.toContain(REST_KEY)
+  for (const secret of [REST_KEY, WRONG]) expect(`${listed.text}${read.text}${write.text}`, secret).not.toContain(secret)
 })
