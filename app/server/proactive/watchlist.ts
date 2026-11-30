@@ -155,9 +155,11 @@ export interface WatchlistDeps {
   db: D1Database
   /** Tests only: swaps every audit statement (an invalid one proves the batch rolls back with it). */
   hook?: AuditHook
+  /** Tests only: runs between a refused batch and the re-read that works out why (a cap may free up in that gap). */
+  beforeReread?: () => Promise<void>
 }
 
-export function watchlistStore({ db, hook }: WatchlistDeps): WatchlistStore {
+export function watchlistStore({ db, hook, beforeReread }: WatchlistDeps): WatchlistStore {
   const swap = hook ?? ((s: Stmt) => s)
   const prepare = (s: Stmt): D1PreparedStatement => db.prepare(s.sql).bind(...s.params)
   const batch = (stmts: readonly Stmt[]): Promise<D1Result[]> => storage('D1', () => db.batch(stmts.map(prepare)))
@@ -358,6 +360,7 @@ export function watchlistStore({ db, hook }: WatchlistDeps): WatchlistStore {
 
   /** Why a write that changed nothing did, worked out from the rows as they are now (a race may have moved them). */
   async function refusedAfter(id: string, ifRev: number, op: 'accept' | 'decline' | 'update' | 'remove', enabled: boolean, every: number): Promise<WriteOutcome> {
+    await beforeReread?.()
     const row = await readRow(id)
     if (!row) return { notFound: true }
     const cur = checkOf(row, true)
@@ -375,7 +378,10 @@ export function watchlistStore({ db, hook }: WatchlistDeps): WatchlistStore {
         if ((sum ?? 0) + plannedPolls(every) > PROACTIVE_QUOTAS.plannedPollsPerDay) return { conflict: cur, reason: 'too_many_polls' }
       }
     }
-    // Nothing explains it (a write that matched this row's `rev` and state and still changed nothing): fail loud, never a guess.
+    // A cap that refused the batch had freed up by the re-read (another write moved the rows between the two): the check is as it
+    // was, so this is a plain conflict (409, no reason) and the caller reads it again. Never a 500 for a lost race.
+    if (op === 'accept' || op === 'update') return { conflict: cur }
+    // Decline and remove have no cap: a write that matched this row's `rev` and state and still changed nothing is a bug. Fail loud.
     throw new Error(`watchlist: ${op} of ${id} changed nothing and no rule explains it`)
   }
 }

@@ -19,7 +19,7 @@ const inhouse = actor('inhouse')
 const NO_CHECK = 'wc_e2eNobodyAAAAAAAAAAAAA'
 const NO_ACTION = 'ac_e2eNobodyAAAAAAAAAAAAA'
 
-interface M5Route { n: number; method: 'GET' | 'PUT' | 'POST' | 'DELETE'; pattern: string; path: string; member: boolean; inhouse: 'yes' | 'grant' | 'no'; built?: true }
+interface M5Route { n: number; method: 'GET' | 'PUT' | 'POST' | 'DELETE'; pattern: string; path: string; member: boolean; inhouse: 'yes' | 'grant' | 'no' }
 const ROUTES: readonly M5Route[] = [
   { n: 180, method: 'GET', pattern: '/api/proactive', path: '/api/proactive', member: true, inhouse: 'yes' },
   { n: 181, method: 'PUT', pattern: '/api/proactive', path: '/api/proactive', member: false, inhouse: 'yes' },
@@ -81,8 +81,8 @@ test('the Inhouse team is refused on 189 to 191 with or without a live grant, an
   const inhouseId = (await me(request, inhouse)).memberId
   const mark = auditMax()
   for (const r of adminOnly) expectError(await send(request, inhouse, r), 403, 'forbidden')
-  // M5-W filled 183 to 187: the read answers, and a write with an empty body is refused by its schema (watchlist.spec.ts has the rest).
-  for (const r of watchlist) expect((await send(request, inhouse, r)).status, `${r.n}`).toBe(r.n === 183 ? 200 : 400)
+  // M5-W filled 183 to 187: the read answers, and 184 is Admins only (403), and the other writes refuse an empty body (watchlist.spec.ts has the rest).
+  for (const r of watchlist) expect((await send(request, inhouse, r)).status, `${r.n}`).toBe(r.n === 183 ? 200 : r.n === 184 ? 403 : 400)
   expect(auditAfter(mark).map(l => [l.actor_id, l.action, JSON.parse(l.args_json)])).toEqual(
     watchlist.map(r => [inhouseId, 'support.access', { grantId: made.json.id, method: r.method, route: r.pattern }]),
   )

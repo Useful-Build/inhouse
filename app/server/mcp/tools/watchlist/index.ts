@@ -34,6 +34,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
     async call(a, scope, deps) {
       const wiring = deps.watch
       if (!wiring || !wiring.on()) return refusal('not_available_yet', "watchlist_suggest isn't available yet: it arrives in a later release. Tell the person you can't do this yet, and offer what you can do instead.")
+      if (a.name.trim() === '') return refusal('invalid_arguments', "The arguments don't fit watchlist_suggest: name: it must have a word in it. Fix it and call it again.")
       if (scope.memberId === SYSTEM_MEMBER_ID) return refusal('forbidden', NEEDS_PERSON_TEXT)
       // Fail closed: a chat row that isn't there, or isn't plainly attended, is not a person's chat.
       const chat = await deps.db.prepare('SELECT unattended FROM chats WHERE id = ?').bind(scope.chatId).first<{ unattended: number }>()
@@ -54,7 +55,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       const judged = judgeDryRun(a, ran)
       if ('refused' in judged) return refusal(judged.refused, `The script ran, but it isn't a check the watchlist can poll: ${judged.detail}. Fix it and suggest it again.`)
 
-      const made = await store.suggest(a, judged.tools, { actorId: scope.memberId, requestId: scope.requestId, nowMs: scope.nowMs, chatId: scope.chatId })
+      const made = await store.suggest({ ...a, name: a.name.trim() }, judged.tools, { actorId: scope.memberId, requestId: scope.requestId, nowMs: scope.nowMs, chatId: scope.chatId })
       if ('refused' in made) return made.refused === 'inactive' ? refusal('forbidden', INACTIVE_TEXT) : refusal('too_many', TOO_MANY_TEXT)
       return answer(SUGGESTED_TEXT, { check_id: made.ok.id, state: made.ok.state, tools: made.ok.tools })
     },

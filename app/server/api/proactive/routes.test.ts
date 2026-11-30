@@ -30,7 +30,7 @@ const db = env.DB
 const AUTH_CALLS = new Set(['resolvePerson', 'resolveInhouse', 'serviceMember', 'active', 'supportAccess'])
 
 type Role = 'member' | 'admin' | 'inhouse'
-interface LedgerRow { n: number; method: 'GET' | 'PUT' | 'POST' | 'DELETE'; pattern: string; class: 'baseline' | 'brand_data'; allow: Role[]; path: string; built?: true }
+interface LedgerRow { n: number; method: 'GET' | 'PUT' | 'POST' | 'DELETE'; pattern: string; class: 'baseline' | 'brand_data'; allow: Role[]; path: string }
 
 const NO_CHECK = 'wc_AAAAAAAAAAAAAAAAAAAAAA'
 const NO_ACTION = 'ac_AAAAAAAAAAAAAAAAAAAAAA'
@@ -179,14 +179,14 @@ describe('the Inhouse team is refused on 189 to 191, with or without a live gran
 })
 
 describe('the Inhouse team reaches the watchlist only under a live grant, each request logged first (failure 5)', () => {
-  it('without a grant 183 to 187 are grant_required; with one each runs its handler after its support.access line (M5-W filled them: 183 reads, a write with an empty body is refused)', async () => {
+  it('without a grant 183 to 187 are grant_required; with one each runs its handler after its support.access line (M5-W filled them: 183 reads, 184 is Admins only so the team gets 403, the other writes refuse an empty body)', async () => {
     const watchlist = LEDGER.filter(l => l.class === 'brand_data')
     expect(watchlist.map(l => l.n)).toEqual([183, 184, 185, 186, 187])
     for (const l of watchlist) expect(await call(l, 'inhouse'), `${l.n} without a grant`).toEqual(GRANT_REQUIRED)
     const grantId = await liveGrant()
     const before = await lastAuditId()
     calls = []
-    for (const l of watchlist) expect((await call(l, 'inhouse')).status, `${l.n} with a grant`).toBe(l.n === 183 ? 200 : 400)
+    for (const l of watchlist) expect((await call(l, 'inhouse')).status, `${l.n} with a grant`).toBe(l.n === 183 ? 200 : l.n === 184 ? 403 : 400)
     // Only the read touches the watchlist's store; a write's empty body is refused before any store call.
     expect(handlerCalls()).toEqual(['list'])
     expect(await linesAfter(before)).toEqual(watchlist.map(l => [who.inhouse, 'support.access', { grantId, method: l.method, route: l.pattern }]))

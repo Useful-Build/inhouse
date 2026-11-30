@@ -165,11 +165,19 @@ describe('accept (route 184) (failure 1, 2)', () => {
     expect(lines).toEqual([['watch.accepted', { checkId: c.id, scriptHash: c.scriptHash }], ['watch.changed', { checkId: c.id, changed: ['name', 'every', 'urgent', 'may_act', 'enabled'] }]])
   })
 
-  it('the Inhouse team under its grant may accept too (the matrix lets it in), as itself', async () => {
+  it('the Inhouse team under its grant can\'t accept (Admins only: accepting starts spending the pool), writes nothing, and may still decline, edit and remove', async () => {
     const c = await suggest()
+    const mark = await lastLineId(db)
     const r = await accept(c, inhouseP)
-    expect(r.status).toBe(200)
-    expect(WatchCheckSchema.parse(r.body).acceptedBy).toBe(inhouse)
+    expect(r.status).toBe(403)
+    expect(await row(c.id)).toMatchObject({ state: 'suggested', rev: 1, accepted_by: null })
+    expect(await linesSince(db, mark)).toEqual([])
+    // Control: an Admin accepts the same request; then the team edits, turns it off and removes it.
+    expect((await accept(c)).status).toBe(200)
+    expect((await json(await call(updateWatch, inhouseP, { method: 'PUT', id: c.id, body: { ifRev: 2, enabled: false } }))).status).toBe(200)
+    expect((await json(await call(removeWatch, inhouseP, { method: 'DELETE', id: c.id, body: { ifRev: 3 } }))).status).toBe(200)
+    const d = await suggest()
+    expect((await json(await call(declineWatch, inhouseP, { method: 'POST', id: d.id, path: `/api/watchlist/${d.id}/decline`, body: { ifRev: 1 } }))).status).toBe(200)
   })
 
   it('refuses a body that names the script, its hash as a change, its tools or any field N56 doesn\'t allow, and an empty name (400, nothing written)', async () => {
@@ -301,6 +309,35 @@ describe('the caps, refused in a reason of their own (failure 3)', () => {
     expect(results.map(r => r.status).sort()).toEqual([200, 409])
     expect((await linesSince(db, mark)).filter(l => l.action === 'watch.accepted')).toHaveLength(1)
     expect(await count("SELECT count(*) AS n FROM activity_lines WHERE source_key = ?", `${c.id}:watch_accepted`)).toBe(1)
+  })
+})
+
+describe('a cap that frees up between the refused batch and the re-read (a lost race, not a bug)', () => {
+  it('accept and update answer a plain 409 (no reason) with the check as it is, never a 500; the check is unchanged', async () => {
+    const made: WatchCheck[] = []
+    for (let i = 0; i < 11; i++) made.push(await suggest({ every: 1440 }))
+    for (const c of made.slice(0, 10)) await accept(c)
+    // The 11th accept is refused by the 10-active cap; before the re-read another write removes one active check.
+    const racing = watchlistStore({ db, beforeReread: async () => { await db.prepare("UPDATE watch_checks SET state = 'declined' WHERE id = ?").bind(made[0]!.id).run() } })
+    const o = await racing.accept(made[10]!.id, { scriptHash: made[10]!.scriptHash, ifRev: 1 }, at(admin))
+    expect(o).toMatchObject({ conflict: { id: made[10]!.id, state: 'suggested' } })
+    expect('reason' in o).toBe(false)
+    expect(await row(made[10]!.id)).toMatchObject({ state: 'suggested', rev: 1 })
+  })
+
+  it('an update refused by the poll cap whose room appears before the re-read is a plain 409 too', async () => {
+    const fast = [await suggest({ every: 30 }), await suggest({ every: 30 }), await suggest({ every: 30 })]
+    for (const c of fast) await accept(c)
+    const slow = await suggest({ every: 1440 })
+    await accept(slow)
+    // 144 + 1 planned; speeding `slow` up to every 30 minutes (48) is refused. Before the re-read one fast check goes off.
+    const racing = watchlistStore({ db, beforeReread: async () => { await db.prepare('UPDATE watch_checks SET enabled = 0 WHERE id = ?').bind(fast[0]!.id).run() } })
+    const o = await racing.update(slow.id, { ifRev: 2, every: 30 }, at(admin))
+    expect(o).toMatchObject({ conflict: { id: slow.id, every: 1440 } })
+    expect('reason' in o).toBe(false)
+    expect(await row(slow.id)).toMatchObject({ every_min: 1440, rev: 2 })
+    // Control: with the room already there, the same update goes through on the plain store.
+    expect(await watchlistStore({ db }).update(slow.id, { ifRev: 2, every: 30 }, at(admin))).toMatchObject({ ok: { every: 30 } })
   })
 })
 

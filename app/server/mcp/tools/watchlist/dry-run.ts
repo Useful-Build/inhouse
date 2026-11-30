@@ -57,6 +57,9 @@ export const hubDryRun = (hub: DryRunHub): WatchWiring['dryRun'] => async ({ scr
   if (!r.ok) return { ok: false, why: r.error.code === 'rate_limited' ? 'over_cap' : 'unavailable' }
   const a = AnswerSchema.safeParse(r.value)
   if (!a.success) return { ok: false, why: 'unavailable' }
+  // An answer framed as outside data (a connection was read, or earlier runs of the code are unknown) can't be judged here: its
+  // error text may be that connection's, and a watchlist check reads Shopify and Slack only. Refused, never passed on unframed.
+  if ('outside' in a.data) return { ok: false, why: 'unavailable' }
   if (a.data.error !== undefined) return { ok: false, why: 'script_error', detail: [...a.data.error].slice(0, ERROR_DETAIL_MAX).join('') }
   const tools = ToolsSchema.safeParse(a.data.tools)
   if (!tools.success || !('result' in a.data)) return { ok: false, why: 'unavailable' }
@@ -91,7 +94,7 @@ export function judgeDryRun(def: WatchDefinition, answer: { result: unknown; too
       return { refused: 'bad_items', detail: `item ${i} has no \`${def.rule.field}\` as ${wantsNumber ? 'a number' : 'a text'}, which the rule compares` }
     }
     for (const f of def.watch) {
-      if (item[f] === undefined) return { refused: 'bad_items', detail: `item ${i} has no \`${f}\`, which the check watches` }
+      if (!Object.hasOwn(item, f)) return { refused: 'bad_items', detail: `item ${i} has no \`${f}\`, which the check watches` }
     }
   }
   return { ok: true, tools: [...new Set(tools.data)].sort() }

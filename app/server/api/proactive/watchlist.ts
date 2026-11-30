@@ -1,7 +1,8 @@
 // Routes 183 to 187 (Stage 1 M5-W, N56): the watchlist, through the `watchlist` store (server/proactive/watchlist.ts), which
 // holds the rules and the one batch each write is. The access matrix lets Members, Admins and the Inhouse team read (183;
 // the Inhouse team only under a live support grant, which logs it) and Admins and the Inhouse team write (184 to 187, the
-// same grant rule). Answers:
+// same grant rule), except 184, which the handler leaves to Admins (the Inhouse team gets 403: accepting starts spending the
+// pool, N56 and Q12). Answers:
 //  - 183: the checks; `script` only for an Admin and the Inhouse team (a Member sees what a check reads, never its script);
 //  - a malformed id: 404 `not_found` (as an id nothing has);
 //  - a stale `ifRev`: 409 `conflict` with the check as it is (no reason);
@@ -44,9 +45,12 @@ export const listWatchlist: Handler = async c => {
   return apiJson(await storesOf(c).watchlist.list({ scripts: seesScripts(c) }))
 }
 
-/** Route 184, `POST /api/watchlist/:id/accept`: by the script's hash and the `ifRev` read; the Admin may also set what N56 allows. */
+/** Route 184, `POST /api/watchlist/:id/accept`: Admins only, by the script's hash and the `ifRev` read; the Admin may also set what N56 allows. */
 export const acceptWatch: Handler = async c => {
   assertWriter(c)
+  // N56 ("an Admin accepts") and Q12 (the team can't approve): accepting starts spending the pool, so the Inhouse team, though the
+  // matrix row lets it in under a grant, is refused here. It may still decline, edit, turn a check off and remove.
+  if (c.principal.kind === 'inhouse') return apiError('forbidden')
   const id = idOf(c)
   if (id === null) return apiError('not_found')
   const body = await readBody(c.request, AcceptWatchBodySchema)

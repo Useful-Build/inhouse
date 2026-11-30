@@ -17,7 +17,8 @@ import { needsLocalD1 } from './watch-kit.ts'
 
 const admin = actor('admin')
 const member = actor('memberA')
-const CANARY = 'ZEBRA-CANARY-e2e-4d2b'
+/** In the script only: the name is shown to a Member (it is the team's own list), the script never is. */
+const SCRIPT_CANARY = 'ZEBRA-SCRIPT-CANARY-e2e-4d2b'
 
 let adminId: string
 let memberId: string
@@ -40,7 +41,7 @@ test.describe('the watchlist: routes 183 to 187 and watchlist_suggest', () => {
   test.afterAll(() => { clear() })
 
   const DEF = {
-    name: `${CANARY} stock check`, script: `// ${CANARY}\nreturn { complete: true, items: [] }`, mode: 'threshold',
+    name: 'Stock check', script: `// ${SCRIPT_CANARY}\nreturn { complete: true, items: [] }`, mode: 'threshold',
     rule: { field: 'daysOfStock', op: '<', value: 7 }, entity: 'variantId', watch: ['title'], every: 120, urgent: false,
   }
   const OK = { kind: 'ok', result: { complete: true, items: [{ variantId: 'gid://shopify/ProductVariant/1', daysOfStock: 3, title: 'Blue' }] }, tools: ['orders_search', 'inventory_levels_get'] }
@@ -98,7 +99,7 @@ test.describe('the watchlist: routes 183 to 187 and watchlist_suggest', () => {
     expect(lines.map(l => [l.actor_id, l.action])).toEqual([[memberId, 'watch.suggested']])
     const notice = readSql<Record<string, any>>('SELECT audience, template, fields_json, body FROM notices WHERE id = ?', `ws_${checkId}`)
     expect(notice).toEqual([{ audience: 'admins', template: 'watch_suggested', fields_json: '{}', body: null }])
-    expect(JSON.stringify([lines, notice])).not.toContain(CANARY)
+    for (const text of [SCRIPT_CANARY, DEF.name]) expect(JSON.stringify([lines, notice])).not.toContain(text)
   })
 
   test('the Admin reads the script and the tools; a Member reads the check without its script; nothing is running', async ({ request }) => {
@@ -107,7 +108,7 @@ test.describe('the watchlist: routes 183 to 187 and watchlist_suggest', () => {
     const forMember = (await read(request, member)).checks.find(c => c.id === checkId)!
     expect(forMember).toMatchObject({ state: 'suggested', scriptHash: hash, tools: ['inventory_levels_get', 'orders_search'] })
     expect('script' in forMember).toBe(false)
-    expect(JSON.stringify(await read(request, member))).not.toContain(CANARY)
+    expect(JSON.stringify(await read(request, member))).not.toContain(SCRIPT_CANARY)
   })
 
   test('a Member can\'t accept, decline, edit or remove; the answers say 403 and nothing changes', async ({ request }) => {
