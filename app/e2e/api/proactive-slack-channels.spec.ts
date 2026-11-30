@@ -147,8 +147,8 @@ test('private, shared, archived, non-member and unknown channels are refused, an
     const r = await call(request, admin, 'PUT', '/api/proactive/slack-channels', {
       json: { channelIds: [PROACTIVE.stockAlerts, channelId], ifRev: before.rev },
     })
-    expectError(r, 409, 'conflict', reason)
-    expect(r.json.error.current).toEqual({ channelId })
+    expect(r.status, r.text).toBe(409)
+    expect(r.json).toEqual({ error: { code: 'conflict', reason, current: { channelId } } })
   }
 
   // G-prefixed private channel (`finance-private`) is refused at schema validation (400).
@@ -162,8 +162,8 @@ test('private, shared, archived, non-member and unknown channels are refused, an
   const turned = await call(request, admin, 'PUT', '/api/proactive/slack-channels', {
     json: { channelIds: [PROACTIVE.launchRoom], ifRev: before.rev },
   })
-  expectError(turned, 409, 'conflict', 'not_public')
-  expect(turned.json.error.current).toEqual({ channelId: PROACTIVE.launchRoom })
+  expect(turned.status, turned.text).toBe(409)
+  expect(turned.json).toEqual({ error: { code: 'conflict', reason: 'not_public', current: { channelId: PROACTIVE.launchRoom } } })
 
   // Nothing changed and no audit lines were written.
   expect(await readList(request)).toEqual(before)
