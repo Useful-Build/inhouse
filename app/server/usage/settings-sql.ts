@@ -41,21 +41,28 @@ export const ALERT_PCT_SQL = `COALESCE((SELECT CASE json_extract(value_json, '$'
     WHEN '50%' THEN 50 WHEN '70%' THEN 70 WHEN '80%' THEN 80 WHEN '90%' THEN 90 WHEN '100%' THEN 100 END
   FROM settings WHERE owner = 'brand' AND key = 's:alert' AND json_valid(value_json)), ${DEFAULT_ALERT_PCT})`
 
+/**
+ * Text with no NUL in it. SQLite's `length` and `GLOB` stop at a NUL, so a value such as `m_admin` + NUL + anything passes
+ * them (and the table's CHECKs); `instr` doesn't stop there.
+ */
+const textNoNulSql = (col: string) => `(typeof(${col}) = 'text' AND instr(${col}, char(0)) = 0)`
 /** A member id as `MEMBER_ID_PATTERN` has it (`m_` and 1 to 64 of letters, digits, `_` and `-`), as SQL over a column. */
 const memberIdSql = (col: string) =>
-  `(typeof(${col}) = 'text' AND length(${col}) BETWEEN 3 AND 66 AND substr(${col}, 1, 2) = 'm_' AND substr(${col}, 3) NOT GLOB '*[^A-Za-z0-9_-]*')`
+  `(${textNoNulSql(col)} AND length(${col}) BETWEEN 3 AND 66 AND substr(${col}, 1, 2) = 'm_' AND substr(${col}, 3) NOT GLOB '*[^A-Za-z0-9_-]*')`
 const intBetween = (col: string, lo: number, hi: number) => `(typeof(${col}) = 'integer' AND ${col} BETWEEN ${lo} AND ${hi})`
 
 /**
  * The gate row as M5-S's `parseGate` (server/proactive/gate.ts, #836 at 23cbbb3b) takes it, field by field: anything that
- * parse calls corrupt (a budget under $10 or not a whole number, a member id of the wrong shape, an epoch or revision out of
+ * parse calls corrupt (a budget under $10 or not a whole number, a member id of the wrong shape or with a NUL in it, a
+ * quiet-hours or brief time that isn't NUL-free text (the table's CHECKs hold its shape), an epoch or revision out of
  * range, a value of the wrong type) fails here too, so the ledger never reads a row as on that the gate reads as off. A
  * budget over the maximum isn't corrupt there (`capOf` clamps it), so it's clamped here too.
  */
 const GATE_ROW_OK_SQL = `(${intBetween('enabled', 0, 1)} AND ${intBetween('epoch', 0, 999_999_999)}
     AND (budget_micro IS NULL OR ${intBetween('budget_micro', PROACTIVE_BUDGET_MICRO.min, Number.MAX_SAFE_INTEGER)})
     AND (budget_set_by IS NULL OR ${memberIdSql('budget_set_by')}) AND ${intBetween('rev', 1, 999_999_999)}
-    AND ${memberIdSql('updated_by')} AND ${intBetween('updated_at_ms', 0, Number.MAX_SAFE_INTEGER)})`
+    AND ${memberIdSql('updated_by')} AND ${intBetween('updated_at_ms', 0, Number.MAX_SAFE_INTEGER)}
+    AND ${textNoNulSql('quiet_from')} AND ${textNoNulSql('quiet_to')} AND ${textNoNulSql('brief_at')})`
 
 /**
  * Stage 1 M5-L (N58): the proactive pool's cap in micro-USD, as the ledger reads it inside the stamped batch: the brand's

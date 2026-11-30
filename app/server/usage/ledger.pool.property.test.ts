@@ -14,13 +14,13 @@
 //     (at reserve or at extend), a pool refusal shown as `cap_reached`, a cap not 0 while off, a settle or a call booked
 //     twice or to the wrong row, an unclear call left at $0, a held call swept early or late, the notice missed after a
 //     settle or written for another month.
-//  C. The cap expression against a copy of M5-S's gate parse (a row it calls corrupt is 0), and the month-length
-//     expression against plain numbers.
+//  C. The cap expression against M5-S's own read of the gate row (`readGateRow`, `switchedOn`, `capOf`: a row it calls
+//     corrupt is 0), each corrupt shape that gets past the table's CHECKs pinned, and the month-length expression against
+//     plain numbers.
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { z } from 'zod'
 import { PROACTIVE_BUDGET_MICRO } from '../../shared/contract/proactive.ts'
-import { MEMBER_ID_PATTERN } from '../../shared/contract/settings-table.ts'
+import { capOf, readGateRow, switchedOn } from '../proactive/gate.ts'
 import { createUsageLedger } from './ledger.ts'
 import { daysInSql, isCalendarMonthSql } from './pool.ts'
 import { poolCapMicroSql } from './settings-sql.ts'
@@ -457,43 +457,63 @@ describe('the proactive pool', () => {
   }, 600_000)
 
   it('C: the pool\'s cap is the budget (at most $1,000) only for a gate row M5-S\'s parse takes as whole and on, with the build on; else 0', async () => {
-    // A copy of M5-S's `GateRowSchema` (server/proactive/gate.ts on #836 at 23cbbb3b): a row it calls corrupt must read as
-    // 0 here too; a whole row's cap is its budget clamped to $1,000 (S's `capOf`).
-    const GateRow = z.object({
-      id: z.literal(1), enabled: z.union([z.literal(0), z.literal(1)]), epoch: z.number().int().min(0).max(999_999_999),
-      budget_micro: z.number().int().min(PROACTIVE_BUDGET_MICRO.min).nullable(),
-      budget_set_by: z.string().regex(MEMBER_ID_PATTERN).nullable(), quiet_from: z.string(), quiet_to: z.string(), brief_at: z.string(),
-      rev: z.number().int().min(1).max(999_999_999), updated_by: z.string().regex(MEMBER_ID_PATTERN), updated_at_ms: z.number().int().min(0),
-    })
+    // The oracle is M5-S's own read of the row (server/proactive/gate.ts): `readGateRow` (its `parseGate` over the stored
+    // row), `switchedOn` and `capOf`. A row it calls corrupt must read as 0 here; a whole, on row's cap is its `capOf`.
     /** Mostly a value the parse takes, sometimes one it rejects. */
     const mostly = <T>(good: T[], bad: T[]) => fc.oneof({ arbitrary: fc.constantFrom(...good), weight: 6 }, { arbitrary: fc.constantFrom(...bad), weight: 1 })
-    const member = mostly(['m_admin', 'm_ok-1_x', `m_${'a'.repeat(64)}`], [`m_${'a'.repeat(65)}`, 'm_', 'x', 'm_a b', 'm_\u00e9', 'M_admin'])
+    const member = mostly(['m_admin', 'm_ok-1_x', `m_${'a'.repeat(64)}`],
+      [`m_${'a'.repeat(65)}`, 'm_', 'x', 'm_a b', 'm_\u00e9', 'M_admin', 'm_admin\u0000x', 'm_ad\u0000min'])
+    // A NUL or a blob passes the table's GLOB CHECK on these columns: SQLite's GLOB stops at a NUL and reads a blob as text.
+    const time = (good: string) => mostly<string | Uint8Array>([good], [`${good}\u0000x`, new TextEncoder().encode(good)])
     const arb = fc.record({
       present: fc.boolean(), build: fc.boolean(), enabled: fc.constantFrom(0, 1),
       epoch: mostly([0, 7, 999_999_999], [1_000_000_000]),
       budget: mostly<number | null>([null, 10_000_000, 55_500_000, 1_000_000_000, 1_000_000_001, 5_000_000_000], [0, 1, 9_999_999, 10_000_000.5]),
       setBy: fc.option(member, { nil: null, freq: 6 }), rev: mostly([1, 999_999_999], [1_000_000_000]), updatedBy: member,
-      updatedAt: mostly([0, 1], [-1]),
+      updatedAt: mostly([0, 1], [-1]), quietFrom: time('20:00'), quietTo: time('07:00'), briefAt: time('07:30'),
     })
     let onRows = 0
     await fc.assert(fc.asyncProperty(arb, async a => {
       // The table's own CHECKs: such a row can't exist.
       fc.pre(a.enabled === 0 || (a.budget !== null && a.budget > 0 && a.setBy !== null))
       await db.prepare('DELETE FROM proactive_gate').run()
-      const row = { id: 1, enabled: a.enabled, epoch: a.epoch, budget_micro: a.budget, budget_set_by: a.setBy, quiet_from: '20:00',
-        quiet_to: '07:00', brief_at: '07:30', rev: a.rev, updated_by: a.updatedBy, updated_at_ms: a.updatedAt }
       if (a.present) {
         await db.prepare(`INSERT INTO proactive_gate (id, enabled, epoch, budget_micro, budget_set_by, quiet_from, quiet_to, brief_at, rev, updated_by, updated_at_ms)
-          VALUES (1, ?, ?, ?, ?, '20:00', '07:00', '07:30', ?, ?, ?)`).bind(a.enabled, a.epoch, a.budget, a.setBy, a.rev, a.updatedBy, a.updatedAt).run()
+          VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+          .bind(a.enabled, a.epoch, a.budget, a.setBy, a.quietFrom, a.quietTo, a.briefAt, a.rev, a.updatedBy, a.updatedAt).run()
       }
       const got = (await db.prepare(`SELECT ${poolCapMicroSql(a.build)} AS cap`).first<{ cap: number }>())!.cap
-      const whole = a.present && GateRow.safeParse(row).success
-      const on = a.build && whole && a.enabled === 1 && (a.budget ?? 0) > 0 && a.setBy !== null
-      if (on) onRows++
-      expect(got).toBe(on ? Math.min(a.budget!, PROACTIVE_BUDGET_MICRO.max) : 0)
+      const read = await readGateRow(db)
+      const expected = switchedOn(a.build, read) ? capOf(read.gate) : 0
+      if (expected > 0) onRows++
+      expect(got).toBe(expected)
     }), { numRuns: 400 })
     // The control: some rows really were on.
     expect(onRows).toBeGreaterThan(5)
+  })
+
+  it('C: each corrupt shape that passes the table\'s CHECKs reads as 0, as M5-S reads it corrupt (pinned)', async () => {
+    const whole = { set_by: 'm_admin', quiet_from: '20:00', quiet_to: '07:00', brief_at: '07:30', updated_by: 'm_admin' } as Record<string, unknown>
+    const shapes: [string, Record<string, unknown>][] = [
+      ['a whole row (the control)', {}],
+      ['budget_set_by with a NUL', { set_by: 'm_admin\u0000x' }],
+      ['updated_by with a NUL', { updated_by: 'm_ad\u0000min' }],
+      ['quiet_from with a NUL', { quiet_from: '20:00\u0000x' }],
+      ['quiet_to with a NUL', { quiet_to: '07:00\u0000x' }],
+      ['brief_at with a NUL', { brief_at: '07:30\u0000x' }],
+      ['quiet_from as a blob', { quiet_from: new TextEncoder().encode('20:00') }],
+      ['quiet_to as a blob', { quiet_to: new TextEncoder().encode('07:00') }],
+      ['brief_at as a blob', { brief_at: new TextEncoder().encode('07:30') }],
+    ]
+    for (const [name, change] of shapes) {
+      const v = { ...whole, ...change }
+      await db.prepare('DELETE FROM proactive_gate').run()
+      await db.prepare(`INSERT INTO proactive_gate (id, enabled, epoch, budget_micro, budget_set_by, quiet_from, quiet_to, brief_at, rev, updated_by, updated_at_ms)
+        VALUES (1, 1, 0, 30000000, ?, ?, ?, ?, 1, ?, 1)`).bind(v.set_by, v.quiet_from, v.quiet_to, v.brief_at, v.updated_by).run()
+      const control = name.startsWith('a whole row')
+      expect((await readGateRow(db)).kind, name).toBe(control ? 'row' : 'corrupt')
+      expect((await db.prepare(`SELECT ${poolCapMicroSql(true)} AS cap`).first<{ cap: number }>())!.cap, name).toBe(control ? 30_000_000 : 0)
+    }
   })
 
   it('C: the month-length expression gives every month\'s days, leap years included, for calendar and pool keys', async () => {
