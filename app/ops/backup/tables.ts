@@ -113,6 +113,8 @@ export const TABLE_RULES: readonly TableRule[] = [
   // Stage 1 M3 (N31): the eval deployment's fake Slack workspace, likewise.
   { name: 'eval_slack_channel', orderBy: ['channel_id'], mode: 'snapshot' },
   { name: 'eval_slack_message', orderBy: ['ts'], mode: 'snapshot', after: ['eval_slack_channel'] },
+  { name: 'eval_fixture_log', orderBy: ['seq'], mode: 'snapshot' },
+  { name: 'eval_fixture_switch', orderBy: ['address'], mode: 'snapshot' },
   // Stage 1 M4-R2 (0800): the copy of the tools connected by address, at most 20 live a brand plus their tombstones, and
   // at most 200 tools each: whole snapshots, the tools after their connections (a foreign key). The own-token digests
   // grow with every capture, and `seen_at_ms` moves on a repeat (as egress_taint): paged.

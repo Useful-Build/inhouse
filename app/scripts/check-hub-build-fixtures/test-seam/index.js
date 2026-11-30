@@ -6,6 +6,7 @@ const mcpFixtures = "INHOUSE_MCP_FIXTURES_CANARY_61a9"
 const connectorHost = "rest.mcp-fixtures.example.com"
 const fakes = "INHOUSE_HUB_FAKES_CANARY_3a6f"
 const evalSlack = "INHOUSE_EVAL_SLACK_CANARY_5d1e"
+const evalFixtures = "INHOUSE_EVAL_FIXTURES_CANARY_8c3f"
 class EvalWriteGateway {}
 const logs = globalThis.__inhouseHubTestLogs
 const doName = "__test-fakes__"
@@ -18,4 +19,4 @@ async function calls(s) {
   await s.testAppendLogs([])
 }
 export { EvalWriteGateway }
-export default { canary, shopify, shopifyWrite, mcp, mcpFixtures, fakes, evalSlack, logs, doName, varsKey, throwHeader, calls }
+export default { canary, shopify, shopifyWrite, mcp, mcpFixtures, fakes, evalSlack, evalFixtures, logs, doName, varsKey, throwHeader, calls }
