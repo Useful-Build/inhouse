@@ -119,7 +119,7 @@ describe('the hub freeze (M7-0b)', () => {
   beforeEach(() => void vi.spyOn(console, 'log').mockImplementation(() => {}))
   afterEach(() => vi.restoreAllMocks())
 
-  it('the tool listing, with Shopify ready, unconfigured and paused, is byte for byte the golden', async () => {
+  it('the tool listing, with Shopify ready, unconfigured and paused, and the unattended listing, are byte for byte the golden', async () => {
     expect(await renderListing()).toBe(golden('tools.golden.json'))
   })
 
