@@ -4,12 +4,13 @@
 // The core runs `slack.channel.post` and `mcp.tool.call` itself (gateway.ts); every other write key is a pack's.
 import { WRITE_OPERATIONS, type CardFactsRequest, type WriteOperationKey, type WriteResult } from '../index/contract'
 import type { ShopifyWriteStub, WriteGatewayDeps, WriteOperationInput } from './gateway'
+import { CORE_OPERATIONS, type CoreOperationKey } from '../../shared/packs/installed.ts'
 
-/** The write operations the core runs itself (gateway.ts's own cases). */
-export const CORE_WRITE_KEYS = ['slack.channel.post', 'mcp.tool.call'] as const satisfies readonly WriteOperationKey[]
+/** The write operations the core runs itself (gateway.ts's own cases): the core's operations (Stage 1 M7-K, shared/packs/installed.ts). */
+export const CORE_WRITE_KEYS: readonly CoreOperationKey[] = CORE_OPERATIONS.map(o => o.key)
 
 /** A write operation a pack runs: every key in `WRITE_OPERATIONS` but the core's. */
-export type PackWriteKey = Exclude<WriteOperationKey, (typeof CORE_WRITE_KEYS)[number]>
+export type PackWriteKey = Exclude<WriteOperationKey, CoreOperationKey>
 
 const isCoreWriteKey = (key: string): boolean => (CORE_WRITE_KEYS as readonly string[]).includes(key)
 
