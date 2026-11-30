@@ -13,12 +13,14 @@
 // override, test-shop.ts), each inside the guarded branch
 // `__INHOUSE_HUB_TEST__ && env.INHOUSE_TEST_BUILD === '1'`; wrangler.hub.jsonc defines it "false", so esbuild drops it.
 import { WorkerEntrypoint } from 'cloudflare:workers'
-import type { AccountStatus, CallerScope, CallToolOptions, CallToolValue, HubResult, ReadGateway as ReadApi, ServerGateway as ServerApi, ToolInfo } from './contract'
+import type { AccountStatus, CallerScope, CallToolOptions, CallToolValue, HubResult, ReadGateway as ReadApi, ServerGateway as ServerApi, SlackChannel, ToolInfo, UnattendedOptions } from './contract'
 import { err } from './errors'
 import { log } from './log'
 import { AccountIdSchema, CallerScopeSchema, ListToolsOptionsSchema, ToolNameSchema } from './schemas'
-import { callReadyTool, listReadyTools, toolNameForLog } from '../registry/registry'
-import { flushTestLogs, loadRegistry, readyGatewayDeps } from '../signin/signin'
+import { callReadyTool, listReadyTools, toolNameForLog, type ReadyGatewayDeps } from '../registry/registry'
+import { malformedUnattended, restrictedDeps, unattendedGate, UNATTENDED_CONTEXT_REFUSED } from '../registry/unattended'
+import { flushTestLogs, loadRegistry, readyGatewayDeps, signInFor as slackSignInFor } from '../signin/signin'
+import { SLACK_ACCOUNT } from '../connectors/slack/post'
 import { codeModeFor } from '../codemode/run'
 import { decideTestShop } from './test-shop'
 import { settledAnswer } from '../../shared/rpc-answer'
@@ -57,12 +59,22 @@ type HubEnv = Env & { INHOUSE_TEST_BUILD?: string }
  * The call's shop (test-shop.ts): the hub's own unless a test build is asked for a host its seam registers. The guard is
  * written out in full (never behind a helper), so the deployable build drops the branch and its dynamic import.
  */
-async function shopFor(env: HubEnv, options: unknown): Promise<HubResult<{ shop: string | null }>> {
+async function shopFor(env: HubEnv, options: unknown): Promise<HubResult<{ shop: string | null; unattended?: UnattendedOptions }>> {
   if (__INHOUSE_HUB_TEST__ && env.INHOUSE_TEST_BUILD === '1') {
     const { testUpstreams } = await import('../testing/index')
-    return decideTestShop(options, true, host => testUpstreams.has(host))
+    return decideTestShop(options, true, host => testUpstreams.has(host), { unattended: true })
   }
-  return decideTestShop(options, false, () => false)
+  return decideTestShop(options, false, () => false, { unattended: true })
+}
+
+/**
+ * Stage 1 M5-P1a (N64): the deps under an unattended call's gate. The channel check is the Slack SignIn's own
+ * `conversations.info` with the pinned login (the check route 73's save makes), answered as plain data.
+ */
+function underGate(env: Env, deps: ReadyGatewayDeps, unattended: UnattendedOptions | undefined): ReadyGatewayDeps {
+  if (unattended === undefined) return deps
+  const slack = slackSignInFor(env, SLACK_ACCOUNT) as unknown as { slackChannelInfo(accountId: string, channelId: string): Promise<HubResult<SlackChannel>> }
+  return restrictedDeps(deps, unattendedGate(unattended, async channelId => (await settledAnswer(slack.slackChannelInfo(SLACK_ACCOUNT, channelId))) as HubResult<SlackChannel>))
 }
 
 async function guarded<T>(env: Env, fn: () => Promise<HubResult<T>>): Promise<HubResult<T>> {
@@ -81,13 +93,18 @@ export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
     return guarded(this.env, async () => {
       if (!CallerScopeSchema.safeParse(scope).success) return err('invalid_args', 'scope')
       // Stage 1 M4-T (N44): `name` only (the egress's per-call check); any other option is refused, never ignored.
+      // Stage 1 M5-P1a (N64): and `unattended`, which lists only the unattended set; a malformed context is refused as such.
       let name: string | undefined
+      let unattended: UnattendedOptions | undefined
       if (options !== undefined) {
+        if (malformedUnattended(options)) return { ok: false, error: UNATTENDED_CONTEXT_REFUSED }
         const opts = ListToolsOptionsSchema.safeParse(options)
         if (!opts.success) return err('invalid_args', 'options')
         name = opts.data.name
+        unattended = opts.data.unattended
       }
-      return { ok: true, value: await listReadyTools({ ...(await readyGatewayDeps(this.env)), connections: connectionReads(await connectionDeps(this.env)) }, name === undefined ? {} : { name }) }
+      const deps = underGate(this.env, { ...(await readyGatewayDeps(this.env)), connections: connectionReads(await connectionDeps(this.env)) }, unattended)
+      return { ok: true, value: await listReadyTools(deps, name === undefined ? {} : { name }) }
     })
   }
 
@@ -98,6 +115,8 @@ export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
     const result = await guarded(this.env, async () => {
       if (!parsedScope.success) return err('invalid_args', 'scope')
       if (!parsedName.success) return err('invalid_args', 'name')
+      // Stage 1 M5-P1a (N64): a malformed `unattended` context is refused as such, never read as a chat's call.
+      if (malformedUnattended(options)) return { ok: false, error: UNATTENDED_CONTEXT_REFUSED }
       const shop = await shopFor(this.env, options)
       if (!shop.ok) return shop
       // Stage 1 M4-K3 (N48): `propose` (checked by shopFor's strict parse) lets a code_run script record writes as proposals;
@@ -106,7 +125,9 @@ export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
       // P5 (p5-w2): code mode over env.LOADER, read only by shopify_script_run. Its reads go through the same shopifyFor,
       // so a test shop (shopFor) holds for scripts too and the hub's SHOPIFY_SHOP is never read while one is set.
       // Stage 1 M4-T: and the tools connected by address (connections/read.ts), each run inside its own object.
-      return callReadyTool({ ...(await readyGatewayDeps(this.env, shop.value.shop)), codemode: codeModeFor(this.env), connections: connectionReads(await connectionDeps(this.env)) }, parsedScope.data, parsedName.data, args, propose ? { propose } : {})
+      // Stage 1 M5-P1a (N64): with `unattended`, under its gate (registry/unattended.ts), a script's calls included.
+      const deps = underGate(this.env, { ...(await readyGatewayDeps(this.env, shop.value.shop)), codemode: codeModeFor(this.env), connections: connectionReads(await connectionDeps(this.env)) }, shop.value.unattended)
+      return callReadyTool(deps, parsedScope.data, parsedName.data, args, propose ? { propose } : {})
     })
     // A malformed registry already logged hub_config_invalid; this line then names no tool.
     const registry = await loadRegistry(this.env).catch(() => null)

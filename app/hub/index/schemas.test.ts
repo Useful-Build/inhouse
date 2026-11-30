@@ -44,6 +44,7 @@ import {
   DetectRequestSchema,
   DetectResultSchema,
   PrepareConnectionRequestSchema,
+  ListToolsOptionsSchema,
   ReturnIssSchema,
   ScriptProposalSchema,
   UnattendedOptionsSchema,
@@ -213,6 +214,13 @@ describe('schemas.ts mirrors contract.ts', () => {
       expect(UnattendedOptionsSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
       expect(CallToolOptionsSchema.safeParse({ unattended: bad }).success, JSON.stringify(bad)).toBe(false)
     }
+  })
+  // Stage 1 M5-P1a (N64): listTools takes `unattended` beside `name` (the egress's per-call check of a background run), as strictly.
+  it('listTools options take the unattended context, strictly', () => {
+    expect(ListToolsOptionsSchema.safeParse({ unattended: { slackChannels: ['C0TEST0001'] } }).success).toBe(true)
+    expect(ListToolsOptionsSchema.safeParse({ name: 'orders_search', unattended: { slackChannels: [], tools: ['orders_search'] } }).success).toBe(true)
+    for (const bad of [{ unattended: {} }, { unattended: { slackChannels: ['G0TEST0001'] } }, { unattended: null }, { propose: true }, { testShopHost: 'a.myshopify.com' }])
+      expect(ListToolsOptionsSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
   })
   it('M4 codes, call options and proposals parse strictly', () => {
     for (const code of ['needs_key', 'definition_changed', 'needs_input', 'leak', 'client_fault', 'not_built', 'connections_off'])
