@@ -7,9 +7,9 @@ import fc from 'fast-check'
 import { test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { parseSearchQuery, type SearchRoot } from './search-query'
-import { buildQuery } from '../connectors/shopify/search'
-import type { Clause, EqClause, EqField } from '../connectors/shopify/documents'
-import { parseQuery } from '../../test/upstreams/shopify/query'
+import { buildQuery } from '../search'
+import type { Clause, EqClause, EqField } from '../documents'
+import { parseQuery } from '../../../../test/upstreams/shopify/query'
 
 const KEYS: Record<SearchRoot, EqField[]> = {
   orders: ['financial_status', 'fulfillment_status', 'return_status', 'sku', 'name'],

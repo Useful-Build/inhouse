@@ -78,7 +78,7 @@ const REVIEWED: readonly (readonly [string, string, string])[] = [
   ['hub/codemode/sandbox.ts', "settled = { kind: 'error', error }", 'passes to the bounded errorText returned to the calling model only'],
   ['hub/codemode/script.ts', 'const m = (e as { message?: unknown }).message', 'a bounded script failure returned to the calling model, never logged'],
   ['hub/registry/registry.ts', 'result.error.message === hubError', 'matches against fixed rate-limit hints and returns only a fixed hint'],
-  ['hub/connectors/shopify/test-kit.ts', 'parsed.error.message', 'a test kit, never in the deployed hub'],
+  ['hub/packs/ecommerce-shopify/test-kit.ts', 'parsed.error.message', 'a test kit, never in the deployed hub'],
   ['server/egress/deny.ts', 'e => console.log(e)', '`e` is the structured log entry, not an error'],
   ['server/egress/webfetch.ts', 'log: e => console.log(e)', 'as above'],
   ['server/egress/http.ts', 'const m = body?.error?.message', "the model API's invalid_request_error text, passed back to the session's own SDK, never logged"],

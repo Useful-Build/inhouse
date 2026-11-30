@@ -15,7 +15,7 @@ import { IsolateLedger } from './isolates'
 import { codeRun } from './route'
 import { createSandbox } from './sandbox'
 import { codeScriptId } from './script'
-import { shopifyConnector } from '../connectors/shopify/route'
+import { shopifyConnector } from '../packs/ecommerce-shopify/route'
 
 const run: CallerScope = { kind: 'run', runId: 'run-iso', principalId: 'p-1', requestId: 'req-iso' }
 type Script = (api: ScriptApi, state: Record<string, unknown>) => Promise<unknown>

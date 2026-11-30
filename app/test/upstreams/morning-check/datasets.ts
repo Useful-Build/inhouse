@@ -3,7 +3,7 @@
 // the rules ("more than 3 days", "the last 24 h") read the same on any run day. Invented data only. No npm imports: the hub's
 // test build bundles this folder through ./upstreams.ts (like test/upstreams/).
 import type { Dataset, LevelNode, OrderNode, ProductNode, RefundNode, ReturnNode } from '../shopify/dataset'
-import { currentDocumentHashes } from '../../../hub/connectors/shopify/documents'
+import { currentDocumentHashes } from '../../../hub/packs/ecommerce-shopify/documents'
 import { dataset as fixtureDataset } from '../shopify/recordings/fixture/dataset'
 
 export const HOUR = 3_600_000

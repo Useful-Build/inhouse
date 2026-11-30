@@ -18,7 +18,7 @@ import * as G from './gateway'
 import { objectOps } from './hooks'
 import { preparedRecord, type ConnectionRecord } from './record'
 import { ConnWorld, inhouse, server } from './testing/kit'
-import { shopifyReadProvider } from '../connectors/shopify/read-provider'
+import { shopifyReadProvider } from '../packs/ecommerce-shopify/read-provider'
 
 const ID = 'mcp:orders'
 const KEY = 'CANARY-connector-key-4d1a9e'

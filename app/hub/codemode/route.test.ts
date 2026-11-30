@@ -10,7 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildRegistry, callReadyTool, listReadyTools, type ReadyGatewayDeps, type Readiness } from '../registry/registry'
 import type { CallerScope, HubResult } from '../index/contract'
-import { shopifyConnector } from '../connectors/shopify/route'
+import { shopifyConnector } from '../packs/ecommerce-shopify/route'
 import { harness, type Harness } from '../signin/testing/kit'
 import { codeModeConnector, utcDay } from './route'
 import { DAY_CAP, DAY_CAP_MESSAGE, RUN_CAP, RUN_CAP_MESSAGE } from './caps'

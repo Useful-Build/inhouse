@@ -3,7 +3,7 @@
 // recording never finds out first. The scenarios file is read as text: importing it would pull the runner's program into the hub's.
 /// <reference types="vite/client" />
 import { describe, expect, it } from 'vitest'
-import scenariosSource from '../../../test/scripted-model/scenarios.ts?raw'
+import scenariosSource from '../../../../test/scripted-model/scenarios.ts?raw'
 import { MEASURE_CASES } from './scripts'
 
 describe('the connectors-codemode scenario', () => {

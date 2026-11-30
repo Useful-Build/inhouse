@@ -14,8 +14,8 @@
 // - At most 3 root fields (aliased fan-out per call).
 // - Directives: `@include` and `@skip` only.
 import { Kind, parse, type DocumentNode, type FieldNode, type FragmentDefinitionNode, type OperationDefinitionNode, type SelectionSetNode, type ValueNode } from 'graphql'
-import { QUANTITY_NAMES } from '../connectors/shopify/documents'
-import { DENIED_FIELDS, DOCUMENT_FIELDS, ORDER_NOTE } from '../connectors/shopify/fields'
+import { QUANTITY_NAMES } from '../documents'
+import { DENIED_FIELDS, DOCUMENT_FIELDS, ORDER_NOTE } from '../fields'
 import { parseSearchQuery, type SearchRoot } from './search-query'
 
 /** The union of every tool and recorder document's leaf paths. */

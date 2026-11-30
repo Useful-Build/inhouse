@@ -10,8 +10,8 @@ import type { CallerScope, ConnectGateway } from '../index/contract'
 import { EXTRA_SLACK_CHANNELS } from '../../test/upstreams/mcp/server'
 import { LOW_SKU, orderGid, PROACTIVE_SHOP_HOST } from '../../test/upstreams/shopify/datasets/proactive/ids'
 import { TEST_CLIENT_ID, TEST_CLIENT_SECRET } from '../../test/upstreams/shopify/server'
-import { INVENTORY_LEVELS_GET, SHOPIFY_API_VERSION } from '../connectors/shopify/documents'
-import { variablesFor } from '../connectors/shopify/tools/inventory-levels-get'
+import { INVENTORY_LEVELS_GET, SHOPIFY_API_VERSION } from '../packs/ecommerce-shopify/documents'
+import { variablesFor } from '../packs/ecommerce-shopify/tools/inventory-levels-get'
 import { proactiveShop, shopifyWrite, slackWeb, testUpstreamFetch } from './index'
 
 const server: CallerScope = { kind: 'server', job: 'test-fakes', requestId: 'req-f' }

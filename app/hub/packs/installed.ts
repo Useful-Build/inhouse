@@ -2,7 +2,7 @@
 // connectors/index.ts (the connector list) and codemode/route.ts (the host its two tools share an account with). It
 // imports exactly the pack files those two imported before M7-H1, so the module graph gains one hop and no cycle.
 import type { ConnectorModule } from '../registry/registry'
-import { shopifyConnector } from '../connectors/shopify/route'
+import { shopifyConnector } from './ecommerce-shopify/route'
 
 /** The packs' connector modules, in the connector list's order (connectors/index.ts puts them first, as before). */
 export const PACK_CONNECTORS: readonly ConnectorModule[] = [shopifyConnector]

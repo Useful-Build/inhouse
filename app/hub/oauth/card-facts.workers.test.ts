@@ -8,8 +8,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { AccountStatus, CallerScope, CardFacts, ConnectGateway, HubResult, ReadGateway } from '../index/contract'
 import { CardFactsSchema, hubResultSchema } from '../index/schemas'
 import { ConnectGateway as ConnectGatewayClass } from './entry'
-import { ShopifyWriteSignIn } from '../connectors/shopify/write/signin'
-import { SHOPIFY_WRITE_SIGNIN_ACCOUNT } from '../connectors/shopify/write/provider'
+import { ShopifyWriteSignIn } from '../packs/ecommerce-shopify/write/signin'
+import { SHOPIFY_WRITE_SIGNIN_ACCOUNT } from '../packs/ecommerce-shopify/write/provider'
 import { shopifyWrite } from '../testing/index'
 
 const gw = exports as unknown as { ConnectGateway: Required<ConnectGateway>; ReadGateway: ReadGateway }
