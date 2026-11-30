@@ -172,6 +172,81 @@ describe('a failure between any two writes (failure 2)', () => {
   })
 })
 
+describe('a sync of one connection (`only`, routes 169 and 164)', () => {
+  const tool = (name: string, mode: 'new' | 'read' | 'write', over: Record<string, unknown> = {}) => ({ name, hubName: `x${++u}_${name}`, defHash: 'c'.repeat(64), mode, hidden: null, ...over })
+  const toolsOf = async (id: string) => (await db.prepare('SELECT name, mode FROM tool_connection_tools WHERE account_id = ? ORDER BY name').bind(id).all()).results
+
+  it('writes only the named connection, with the full sync\'s rows; the others and the tombstones are left alone', async () => {
+    const [a, b, gone] = [slug(), slug(), slug()]
+    await sync({ ok: true, value: [conn(a, { tools: [tool('t1', 'new')] }), conn(b, { tools: [tool('t1', 'new')] }), conn(gone)] })
+    const others = await rowsOf([`mcp:${b}`, `mcp:${gone}`])
+    // The hub moved a (a confirm) and b, and no longer names `gone`.
+    const answer = { ok: true, value: [conn(a, { policyRev: 2, tools: [tool('t1', 'write')] }), conn(b, { policyRev: 2, state: 'live', tools: [tool('t1', 'read')] })] }
+    expect(await sync(answer, { only: `mcp:${a}` })).toMatchObject({ ok: true, writes: 1 })
+    expect(await toolsOf(`mcp:${a}`)).toEqual([{ name: 't1', mode: 'write' }])
+    expect(await rowsOf([`mcp:${b}`, `mcp:${gone}`])).toEqual(others)
+    expect(await toolsOf(`mcp:${b}`)).toEqual([{ name: 't1', mode: 'new' }])
+    // The full sync after it writes what is left (b, and gone's tombstone), and nothing for a: no second line.
+    expect(await sync(answer)).toMatchObject({ ok: true, writes: 2 })
+    expect(await sync(answer)).toMatchObject({ ok: true, writes: 0 })
+  })
+
+  it('the named connection the list no longer names is tombstoned `absent`; a list that names it again takes it back', async () => {
+    const [a, b] = [slug(), slug()]
+    await sync({ ok: true, value: [conn(a), conn(b)] })
+    expect(await sync({ ok: true, value: [] }, { only: `mcp:${a}` })).toMatchObject({ ok: true, writes: 1 })
+    expect(await rowsOf([`mcp:${a}`, `mcp:${b}`])).toMatchObject([{ removed: 'absent' }, { removed: null }])
+    expect(await sync({ ok: true, value: [conn(a)] }, { only: `mcp:${a}` })).toMatchObject({ ok: true, writes: 1 })
+    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ removed: null }])
+  })
+
+  it('a removed tombstone and an older revision are refused as in the full sync (nothing written)', async () => {
+    const [a, b] = [slug(), slug()]
+    await sync({ ok: true, value: [conn(a, { policyRev: 3 }), conn(b, { policyRev: 3 })] })
+    await store.removed(`mcp:${a}`, true, at())
+    const before = await rowsOf([`mcp:${a}`, `mcp:${b}`])
+    expect(await sync({ ok: true, value: [conn(a, { policyRev: 9 })] }, { only: `mcp:${a}` })).toMatchObject({ ok: true, writes: 0 })
+    expect(await sync({ ok: true, value: [conn(b, { policyRev: 2, state: 'live' })] }, { only: `mcp:${b}` })).toMatchObject({ ok: true, writes: 0 })
+    expect(await rowsOf([`mcp:${a}`, `mcp:${b}`])).toEqual(before)
+  })
+
+  it('a failure before the batch writes nothing for the connection, and a rerun gives the clean run\'s rows, line and notice once', async () => {
+    const a = slug()
+    const id = `mcp:${a}`
+    const first = { ok: true, value: [conn(a, { state: 'live', tools: [tool('t1', 'read')] })] }
+    // Confirmed read, then the tool changes under it (a reviewed tool now hidden): a line and an admin notice.
+    const moved = { ok: true, value: [conn(a, { state: 'live', policyRev: 2, tools: [tool('t1', 'read', { defHash: 'd'.repeat(64), hidden: 'changed' })] })] }
+    const counts = async (since: number) => ({
+      lines: (await linesSince(db, since)).filter(l => l.target_id === id).map(l => l.action),
+      notices: (await db.prepare("SELECT COUNT(*) AS n FROM notices WHERE template = 'connection_tool_changed' AND link_json LIKE ?").bind(`%${id}%`).first<number>('n')),
+    })
+    await sync(first)
+    const cleanSince = await lastLineId(db)
+    const noticesBefore = (await counts(cleanSince)).notices!
+    expect(await sync(moved, { only: id })).toMatchObject({ ok: true, writes: 1 })
+    const clean = { rows: await rowsOf([id]), tools: await db.prepare('SELECT name, mode, hidden, def_hash FROM tool_connection_tools WHERE account_id = ?').bind(id).all() }
+    const cleanCounts = await counts(cleanSince)
+    expect(cleanCounts.lines).toEqual(['connection.tool_changed'])
+    expect(cleanCounts.notices).toBe(noticesBefore! + 1)
+
+    await db.batch([db.prepare('DELETE FROM tool_connection_tools'), db.prepare('DELETE FROM tool_connections')])
+    await db.prepare('DELETE FROM notices WHERE template = \'connection_tool_changed\'').run()
+    await sync(first)
+    const since = await lastLineId(db)
+    await expect(sync(moved, { only: id, beforeBatch: () => { throw new Error('planted failure before the write') } })).rejects.toThrow('planted')
+    expect(await toolsOf(id)).toEqual([{ name: 't1', mode: 'read' }])
+    expect((await counts(since)).lines).toEqual([])
+    expect(await sync(moved, { only: id })).toMatchObject({ ok: true, writes: 1 })
+    const rerun = { rows: await rowsOf([id]), tools: await db.prepare('SELECT name, mode, hidden, def_hash FROM tool_connection_tools WHERE account_id = ?').bind(id).all() }
+    const strip = (r: typeof clean) => ({ rows: r.rows.map(({ req_id: _r, synced_at_ms: _s, ...x }) => x), tools: r.tools.results })
+    expect(strip(rerun)).toEqual(strip(clean))
+    expect((await counts(since)).lines).toEqual(['connection.tool_changed'])
+    expect(await sync(moved, { only: id })).toMatchObject({ ok: true, writes: 0 })
+    expect(await sync(moved)).toMatchObject({ ok: true, writes: 0 })
+    expect((await counts(since)).lines).toEqual(['connection.tool_changed'])
+  })
+})
+
 describe('tombstones (failure 3)', () => {
   it('a connection the list no longer names is tombstoned `absent`, and taken back when a list names it again', async () => {
     const [a, b] = [slug(), slug()]

@@ -6,7 +6,9 @@ import type { CallerScope, ConnectGateway, ConnectionActor, ConnectionView, HubE
 import { ConnectionDetailSchema } from '../../../shared/contract/connections.ts'
 import type { ConnectionDetail } from '../../../shared/contract/connections.ts'
 import { apiError } from '../../http.ts'
+import { storesOf } from '../../db/handler-kit.ts'
 import type { ApiCtx } from '../../db/handler-kit.ts'
+import { safeError } from '../../safe-error.ts'
 import type { ConnectionText } from '../../db/tool-connections.ts'
 import type { HandlerEnv } from '../../routes.ts'
 
@@ -64,4 +66,23 @@ export function detailOf(v: ConnectionView, text: ConnectionText): ConnectionDet
     trusted: v.trusted, adminMaySignIn: v.adminMaySignIn, paused: v.paused, state: v.state,
     list: v.list === null ? null : { fetchedAt: instant(v.list.fetchedAtMs), ttlMs: v.list.ttlMs, complete: v.list.complete },
   } satisfies ConnectionDetail)
+}
+
+/**
+ * After the hub took a change to one connection's tools or trust (routes 169 and 164): copy that connection from the hub
+ * into D1 now, so the prompt (which reads the copy, `promptConnections`) is current when the route answers and the next
+ * turn builds on it. The full sync's rules apply (`only` narrows it to this connection). The hub's change is already made,
+ * so a failure here can't fail the route (the caller would see an error for a change that happened, and retry into a
+ * stale-revision refusal): it is logged by its code, and the turn-start, sweep or Tools-page sync catches the copy up.
+ */
+export async function refreshCopy(c: ConnectionsCtx, accountId: string, job: string): Promise<void> {
+  try {
+    const r = await storesOf(c).toolConnections.sync({
+      hub: gatewayOf(c), requestId: c.requestId, now: () => Date.now(), only: accountId,
+      log: e => console.error({ ...e, requestId: c.requestId }),
+    })
+    if (!r.ok) console.error({ event: 'tool_connection_refresh_failed', job, accountId, requestId: c.requestId, code: r.code })
+  } catch (err) {
+    console.error({ event: 'tool_connection_refresh_failed', job, accountId, requestId: c.requestId, error: safeError(err) })
+  }
 }

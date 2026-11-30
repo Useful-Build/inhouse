@@ -6,7 +6,7 @@ import { ConnectionIdSchema, ConnectionTrustedInputSchema, ConnectionTrustedResu
 import { settledAnswer } from '../../../shared/rpc-answer.ts'
 import { readBody, storesOf, writer } from '../../db/handler-kit.ts'
 import { apiError, apiJson } from '../../http.ts'
-import { connectionFailure, detailOf, inhouseActor, scopeOf } from './kit.ts'
+import { connectionFailure, detailOf, inhouseActor, refreshCopy, scopeOf } from './kit.ts'
 import type { ConnectionsCtx } from './kit.ts'
 
 const idOf = (c: ConnectionsCtx): string | null => {
@@ -34,5 +34,7 @@ export async function setConnectionTrusted(c: ConnectionsCtx): Promise<Response>
   }
   const result = ConnectionTrustedResultSchema.parse({ trusted: r.value.trusted, rev: r.value.policyRev })
   await storesOf(c).toolConnections.trusted(id, { trusted: result.trusted, policyRev: result.rev, audit: result.rev !== ifRev }, writer(c))
+  // Trust is the copy's own column (written just above, only forward); the sync also brings a row the copy lacks or holds behind.
+  await refreshCopy(c, id, 'tool_connections.trusted')
   return apiJson(result)
 }
