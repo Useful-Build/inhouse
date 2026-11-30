@@ -25,8 +25,14 @@
 // its answer. A replay answers from what was kept and never asks the hub again. Each proposal then goes through the
 // outbox's `request` (script-proposals.ts `requestProposals`), and the agent reads their outcomes in server words, in a
 // second text part after the script's answer. Not admitted: the call is K1's plain read (a write in the script throws).
+//
+// Stage 1 M5-P1a (N64): a grant whose chat is unattended (`RunGrant.unattended`, a stored fact) is a background run. Every
+// `listTools` and `callTool` it makes carries the restricted context (`unattended`: the channels an Admin listed for
+// background reads, read fresh per message through `deps.unattended`), so the hub lists and runs only the unattended set.
+// No context (no reader wired, or the reader failed): the message is refused here and the hub is never asked; never sent
+// as a chat's. Such a run never takes the proposals leg.
 import { z } from 'zod'
-import type { CallerScope, HubErrorCode, ReadGateway, ToolInfo } from '../../hub/index/contract.ts'
+import type { CallerScope, HubErrorCode, ReadGateway, ToolInfo, UnattendedOptions } from '../../hub/index/contract.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { MCP_PROTOCOL_VERSIONS } from '../mcp/server/index.ts'
 import { readCapped } from './http.ts'
@@ -74,6 +80,11 @@ export interface HubRouteDeps {
    * is ever admitted to propose, so `code_run` is always a plain read.
    */
   scripts?: ScriptRouteDeps
+  /**
+   * Stage 1 M5-P1a (N64): an unattended grant's restricted context (the background channel list), read once per message.
+   * Absent, or throwing: every hub message of an unattended grant is refused here (fail closed). Not read for any other grant.
+   */
+  unattended?: (grant: RunGrant) => Promise<UnattendedOptions>
 }
 
 /** The real deps for the egress (the dispatch passes `env.HUB` and the taint store's reads). */
@@ -86,6 +97,8 @@ export function hubRouteDeps(hub: ReadGatewayLike, log: (e: Record<string, unkno
  * through the `actions` server and a person's OK (server/egress/actions.ts), never through `apps`.
  */
 export const NOT_LISTED_TEXT = "not_listed: this tool isn't available to run right now, so it didn't run and nothing outside Inhouse was changed. Only reading tools run here, and only while their app is connected: if the person expected it to work, ask them to check its app in Tools (it may be paused or need a reconnect)."
+/** Stage 1 M5-P1a: the model's text when a background run's restricted context couldn't be read (fail closed). */
+export const UNATTENDED_CONTEXT_TEXT = "unattended_refused: this background run's read limits couldn't be read, so the call didn't run and nothing outside Inhouse was asked."
 /** The model's text when the hub's read list couldn't be read (fail closed). */
 const LIST_FAILED_TEXT = 'internal: the tool list could not be read, so the call did not run'
 
@@ -286,6 +299,23 @@ export async function handleHub(request: Request, grant: RunGrant, deps: HubRout
   // The run's ids from the grant, a fresh request id per call; never a chat id, a token or anything from the body.
   const scope = (): CallerScope => ({ kind: 'run', runId: grant.runId, principalId: grant.memberId, requestId: deps.requestId() })
 
+  // Stage 1 M5-P1a (N64): a background run's restricted context, on every hub call below; none readable, nothing is asked.
+  let restricted: { unattended: UnattendedOptions } | undefined
+  if (grant.unattended === true && (message.method === 'tools/list' || message.method === 'tools/call')) {
+    let context: UnattendedOptions | null = null
+    try {
+      context = deps.unattended ? await deps.unattended(grant) : null
+    } catch {
+      context = null
+    }
+    if (context === null) {
+      return message.method === 'tools/list'
+        ? done('unattended_refused', rpcError(id, INTERNAL_ERROR, 'hub: unattended_refused'))
+        : done('unattended_refused', rpcResult(id, { content: [{ type: 'text', text: UNATTENDED_CONTEXT_TEXT }], isError: true }))
+    }
+    restricted = { unattended: context }
+  }
+
   switch (message.method) {
     case 'initialize': {
       const asked = params?.protocolVersion
@@ -299,7 +329,7 @@ export async function handleHub(request: Request, grant: RunGrant, deps: HubRout
       // No pagination: the hub's list is short, and a `cursor` is ignored.
       let answer: unknown
       try {
-        answer = await deps.hub.listTools(scope())
+        answer = await (restricted ? deps.hub.listTools(scope(), restricted) : deps.hub.listTools(scope()))
       } catch {
         return done('binding_failed', rpcError(id, INTERNAL_ERROR, 'hub: internal', 503))
       }
@@ -331,7 +361,7 @@ export async function handleHub(request: Request, grant: RunGrant, deps: HubRout
       // Stage 1 M4-T: the list asked for this one name, so the hub reads only that tool's own account or connection.
       let listed: unknown
       try {
-        listed = await deps.hub.listTools(scope(), { name })
+        listed = await deps.hub.listTools(scope(), { name, ...restricted })
       } catch {
         return done('binding_failed', rpcResult(id, { content: [{ type: 'text', text: LIST_FAILED_TEXT }], isError: true }))
       }
@@ -352,7 +382,8 @@ export async function handleHub(request: Request, grant: RunGrant, deps: HubRout
         }
       }
       // Stage 1 M4-K3 (N48): admission first, before the hub is asked anything of this call.
-      const leg = name === PROPOSING_TOOL && trust === 'own' && deps.scripts ? await scriptLeg(grant, args ?? {}, deps.scripts) : { kind: 'plain' as const }
+      // M5-P1a: a background run never proposes (its listing has no code_run; this holds even if one appeared).
+      const leg = name === PROPOSING_TOOL && trust === 'own' && deps.scripts && !restricted ? await scriptLeg(grant, args ?? {}, deps.scripts) : { kind: 'plain' as const }
       if (leg.kind === 'refused') return done('script_replay', rpcResult(id, { content: [{ type: 'text', text: leg.text }], isError: true }))
       if (leg.kind === 'stored' || leg.kind === 'fresh') {
         let run = leg.kind === 'stored' ? leg.run : null
@@ -389,7 +420,7 @@ export async function handleHub(request: Request, grant: RunGrant, deps: HubRout
       }
       let answer: unknown
       try {
-        answer = await deps.hub.callTool(scope(), name, args ?? {})
+        answer = await (restricted ? deps.hub.callTool(scope(), name, args ?? {}, restricted) : deps.hub.callTool(scope(), name, args ?? {}))
       } catch {
         return done('binding_failed', rpcResult(id, { content: [{ type: 'text', text: INTERNAL_TEXT }], isError: true }))
       }
