@@ -48,6 +48,7 @@ const PRIYA = 'Remove a tag from order 4470'
 const SENT = 'Add 40 units of stock to item 8012'
 const DRAFT = 'Create a draft order of 12 items'
 const REDUCED = 'Remove 40 units of stock from item 8012'
+const CLOSE = 'Use larkdesk_close_ticket in Larkdesk'
 // The server's words, as sample-data/actions.json holds them (server/outbox/demo-parity.test.ts holds the two equal).
 const SENT_TEXT = 'Sent.'
 const FAILED_TEXT = 'It didn’t go out.'
@@ -64,7 +65,7 @@ describe('the demo actions', () => {
     expect(a.list().map(c => [c.title, c.approverKind, c.batch?.itemCount ?? null, c.state])).toEqual([
       ['Tag 450 orders as VIP', 'person', 450, 'waiting'], ['Restock 12 items', 'person', 12, 'waiting'], [PRIYA, 'person', null, 'waiting'],
       ['Refund $238.00 (USD) on order 4838', 'admins', null, 'waiting'], [SENT, 'person', null, 'sent'], ['Tag 450 orders as Loyalty', 'person', 450, 'sent'],
-      [DRAFT, 'person', null, 'sent'], [REDUCED, 'person', null, 'sent'],
+      [DRAFT, 'person', null, 'sent'], [REDUCED, 'person', null, 'sent'], [CLOSE, 'admins', null, 'waiting'],
       [POST, 'person', null, 'waiting'], [WHOLESALE, 'person', null, 'waiting'], [GIFT, 'person', null, 'needs_check'],
     ])
     for (const c of a.list()) ActionCardSchema.parse(c)
@@ -112,7 +113,7 @@ describe('the demo actions', () => {
     expect(a.answer(card.id, card.rev, 'deny', { upTo: 450, totals: { records: 450, units: 450 } }).state).toBe('denied')
     expect(new Set(a.items(card.id, 0).items.map(i => i.state))).toEqual(new Set(['withdrawn']))
     a.reset()
-    expect(a.list().map(c => c.state)).toEqual(['waiting', 'waiting', 'waiting', 'waiting', 'sent', 'sent', 'sent', 'sent', 'waiting', 'waiting', 'needs_check'])
+    expect(a.list().map(c => c.state)).toEqual(['waiting', 'waiting', 'waiting', 'waiting', 'sent', 'sent', 'sent', 'sent', 'waiting', 'waiting', 'waiting', 'needs_check'])
   })
   test('the admins card: an admin answers it; a stale rev is a conflict with the card as it is now', () => {
     const { a } = world()
@@ -131,6 +132,67 @@ describe('the demo actions', () => {
     a.pause()
     expect(a.get(card.id)).toMatchObject({ state: 'waiting', can: { approve: true, deny: true }, lapsed: LAPSE_TEXT.paused })
     expect(new Set(a.items(card.id, 0).items.map(i => i.state))).toEqual(new Set(['pending']))
+  })
+})
+
+// Stage 1 M4-U2b (D3, N46). Ways it could break, written first:
+//  - the unreviewed card isn't an exact admins card with the `unreviewed` guardrail (so the card's sentence and rows don't show), offers Allow
+//    once or Always allow (no grant covers it), or names another tool or other arguments than the server's words (demo-parity.test.ts);
+//  - a Member (View as) can approve it, or the Admin's card and the Member's twin are two cards for one chat message (it reads gone);
+//  - it goes out before its hold, or never says it went out; Reset demo leaves it answered.
+describe('the write on an unreviewed tool (M4-U2b)', () => {
+  const lines = ['ticket_id: 5102', 'status: "solved"']
+  test("it is an exact admins card for the Admin, in the ticket chat, with every argument and the tool's own label", () => {
+    const { a } = world()
+    const card = byTitle(a, CLOSE)
+    ActionCardSchema.parse(card)
+    expect(card).toMatchObject({
+      kind: 'exact', state: 'waiting', approverKind: 'admins', guardrail: 'unreviewed', reversible: false, reachesCustomer: false, records: 1, chatId: 'ticket-refund', askedBy: 'm_sam',
+      tool: { accountId: 'mcp:larkdesk', label: 'Larkdesk' }, can: { approve: true, deny: true, allowOnce: false, alwaysAllow: false, withdraw: false }, nudgeAlways: false,
+    })
+    expect(card.lines.slice(0, 2)).toEqual(lines)
+    expect(card.lines).toHaveLength(4)
+    expect(refused(() => a.answer(card.id, card.rev, 'once')).code).toBe('forbidden')
+    expect(refused(() => a.answer(card.id, card.rev, 'always')).code).toBe('forbidden')
+  })
+  test('Approve holds 10 seconds on the demo clock, then it went out; No says nothing went out; Reset puts it back', () => {
+    const { a, tick } = world()
+    const card = byTitle(a, CLOSE)
+    const approved = a.answer(card.id, card.rev, 'approve')
+    expect(approved).toMatchObject({ state: 'approved', can: { undo: true } })
+    tick(DEMO_HOLD_MS - 1)
+    expect(a.get(card.id).state).toBe('approved')
+    tick(1)
+    expect(a.get(card.id)).toMatchObject({ state: 'sent', result: SENT_TEXT })
+    a.reset()
+    expect(byTitle(a, CLOSE)).toMatchObject({ state: 'waiting', rev: 1 })
+    const again = byTitle(a, CLOSE)
+    expect(a.answer(again.id, again.rev, 'deny')).toMatchObject({ state: 'denied' })
+  })
+  test("as a Member it is the same message's twin: it waits for an admin, may only be withdrawn, and the chat names the twin", () => {
+    const { a, as } = world()
+    const admin = byTitle(a, CLOSE)
+    as('member')
+    const mine = byTitle(a, CLOSE)
+    expect(mine.id).not.toBe(admin.id)
+    expect(mine).toMatchObject({ waitingFor: 'an admin', approverKind: 'admins', guardrail: 'unreviewed', can: { withdraw: true, approve: false, deny: false } })
+    expect(refused(() => a.answer(mine.id, mine.rev, 'approve')).code).toBe('forbidden')
+    expect(refused(() => a.get(admin.id)).code).toBe('not_found')
+    const part = (m: ReturnType<MockActions['messages']>[number]) => (m.role === 'agent' && m.part.type === 'ask' ? m.part.actionId : null)
+    expect(a.messages('ticket-refund').map(part).filter(Boolean)).toEqual([mine.id])
+    as('admin')
+    expect(a.messages('ticket-refund').map(part).filter(Boolean)).toEqual([admin.id])
+    as('member')
+    expect(a.withdraw(mine.id, mine.rev)).toMatchObject({ state: 'withdrawn' })
+  })
+  test('once settled, the agent picks the chat up again with its line for a card that went out, and for one that was refused', () => {
+    const { a, tick } = world()
+    const card = byTitle(a, CLOSE)
+    a.answer(card.id, card.rev, 'approve')
+    tick(DEMO_HOLD_MS)
+    a.get(card.id)
+    const texts = a.followUps('ticket-refund').flatMap(m => (m.role === 'agent' && m.part.type === 'text' ? [m.part.text] : []))
+    expect(texts).toEqual(['Done. Ticket 5102 is closed, and Maya has the note.'])
   })
 })
 

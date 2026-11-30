@@ -17,6 +17,9 @@
 //      workspace, which only the test bundle's seam reads from the eval D1. The module names it in runtime code, so the
 //      test bundle must hold it in a script (.js), not only in a source map (#588): otherwise a leak of the module into
 //      a bundle would show only in its map.
+//      Stage 1 M4-E (N51's run B): EVAL_FIXTURES_CANARY (read from app/hub/testing/eval-fixtures.ts), the eval
+//      deployment's fixture log and switches, which only the test bundle's seam reads and writes in the eval D1. Its
+//      runtime code names it, so the test bundle must hold it in a script, not only in a source map.
 //      The test-fakes hook (W5): HUB_FAKES_CANARY (read from app/hub/testing/fakes.ts), and the hook's three in-isolate
 //      globals (`__inhouseHubTestVars`, `__inhouseHubTestLogs`, `__inhouseHubTestConnectBodies`), which must sit only
 //      inside `if (false)` blocks of the deployable script (the define's dead branches: wrangler doesn't minify, so their
@@ -116,8 +119,13 @@ function readCanaries() {
   if (!existsSync(evalSlack)) fail(`${relative(root, evalSlack)} is missing: there's no eval Slack canary to look for.`)
   const evalSlackMatch = read(evalSlack).match(/export const EVAL_SLACK_CANARY = '([^']+)'/)
   if (!evalSlackMatch) fail(`no \`export const EVAL_SLACK_CANARY = '...'\` in ${relative(root, evalSlack)}; the module's shape changed.`)
+  const evalFixtures = join(hubDir, 'testing/eval-fixtures.ts')
+  if (!existsSync(evalFixtures)) fail(`${relative(root, evalFixtures)} is missing: there's no eval fixtures canary to look for.`)
+  const evalFixturesMatch = read(evalFixtures).match(/export const EVAL_FIXTURES_CANARY = '([^']+)'/)
+  if (!evalFixturesMatch) fail(`no \`export const EVAL_FIXTURES_CANARY = '...'\` in ${relative(root, evalFixtures)}; the module's shape changed.`)
   return {
     EVAL_WRITE_GATEWAY: evalWriteMatch[1],
+    EVAL_FIXTURES_CANARY: evalFixturesMatch[1],
     EVAL_SLACK_CANARY: evalSlackMatch[1],
     CANARY: canaryMatch[1],
     SHOPIFY_CANARY: shopifyMatch[1],
@@ -287,7 +295,7 @@ function moduleGraph({ inputs }) {
 function main() {
   const deployDir = flag('--deploy', join(root, 'dist-hub'))
   const testDir = flag('--test', join(root, 'dist-hub-test'))
-  const { CANARY, SHOPIFY_CANARY, SHOPIFY_WRITE_CANARY, MCP_CANARY, MCP_FIXTURES_CANARY, FAKES_CANARY, EVAL_WRITE_GATEWAY, EVAL_SLACK_CANARY } = readCanaries()
+  const { CANARY, SHOPIFY_CANARY, SHOPIFY_WRITE_CANARY, MCP_CANARY, MCP_FIXTURES_CANARY, FAKES_CANARY, EVAL_WRITE_GATEWAY, EVAL_SLACK_CANARY, EVAL_FIXTURES_CANARY } = readCanaries()
 
   const PARTS = [
     ['canary string', canary(CANARY)],
@@ -301,6 +309,7 @@ function main() {
     ['test-fakes globals', fakesGlobals],
     ['eval write gateway', canary(EVAL_WRITE_GATEWAY)],
     ['eval slack canary', canary(EVAL_SLACK_CANARY)],
+    ['eval fixtures canary', canary(EVAL_FIXTURES_CANARY)],
     ['module graph', moduleGraph],
   ]
 
@@ -345,6 +354,12 @@ function main() {
     bad = true
     console.error(`FAIL  eval slack canary in the script: the test bundle (${relative(root, testDir)}) holds "${EVAL_SLACK_CANARY}" in no script, so hub/testing/eval-slack.ts's runtime code no longer names it.`)
   } else console.log('ok    eval slack canary in the script: the test bundle\'s script holds it.')
+
+  // (M4-E) The eval fixtures canary must be in the test bundle's script too: the module's runtime code names it.
+  if (!testScripts.some(f => textOf(f).includes(EVAL_FIXTURES_CANARY))) {
+    bad = true
+    console.error(`FAIL  eval fixtures canary in the script: the test bundle (${relative(root, testDir)}) holds "${EVAL_FIXTURES_CANARY}" in no script, so hub/testing/eval-fixtures.ts's runtime code no longer names it.`)
+  } else console.log('ok    eval fixtures canary in the script: the test bundle\'s script holds it.')
 
   // (M4-F) The MCP fixtures canary must be in the test bundle's script too: the seam's runtime code names it.
   if (!testScripts.some(f => textOf(f).includes(MCP_FIXTURES_CANARY))) {

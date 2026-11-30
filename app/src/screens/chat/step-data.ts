@@ -5,11 +5,24 @@ import type { IconName } from '../../ui/icon-manifest'
 
 const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
+/**
+ * A tool connected by address (`mcp:<slug>`) has no logo file: a step that names one shows the plain step icon, never a broken image
+ * (Stage 1 M4-U2b). Only a built-in tool is a key a step's logo is drawn for.
+ */
+const hasLogo = (key: string): boolean => !key.startsWith('mcp:')
+
 /** The key (and logo) of a connected tool by its name ("Meta Ads" is `meta-ads`), or null when no tool has that name. */
 export function toolKeyOf(data: AgentData, name: string): string | null {
   const n = name.trim().toLowerCase()
-  return Object.keys(data.tools.details).find(k => data.tools.details[k].name.toLowerCase() === n) ?? null
+  return Object.keys(data.tools.details).find(k => hasLogo(k) && data.tools.details[k].name.toLowerCase() === n) ?? null
 }
+
+/**
+ * The step of a script (Stage 1 M4-U2b): the agent's one call that read from several tools or many records and sent its changes
+ * for approval. The server labels it so (server/do/brand-agent/map-events.ts); the trace draws it with its own icon.
+ */
+export const SCRIPT_STEP = 'Running a script'
+export const isScriptStep = (s: Pick<TraceStep, 'kind' | 'label'>): boolean => s.kind === 'tool' && s.label === SCRIPT_STEP
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -21,7 +34,7 @@ export function toolInText(data: AgentData, text: string, keys: readonly string[
   let best: { key: string; at: number } | null = null
   for (const key of keys) {
     const name = data.tools.details[key]?.name
-    if (!name) continue
+    if (!name || !hasLogo(key)) continue
     const m = new RegExp(`(^|\\W)${escapeRe(name)}(?!\\w)`, 'i').exec(text)
     const at = m ? m.index + m[1].length : -1
     if (at >= 0 && (best === null || at < best.at)) best = { key, at }
@@ -235,7 +248,7 @@ export function mapTraceToTraceRows(
       title: tool !== null ? cap1(text) : s.label,
       status,
       tool,
-      icon: KIND_ICON[s.kind],
+      icon: isScriptStep(s) ? 'code' : KIND_ICON[s.kind],
       depth: Math.max(0, s.depth),
       kind: s.kind,
       startMs: s.startMs,

@@ -13,9 +13,10 @@ async function start(page: Page, fx: Fx, scenario = 'Normal', hash = '#/today', 
 const badge = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ })
 /**
  * The demo's agent cards wait on Sam too, beside the drafts: two batches and a teammate's refund (Stage 1 M3-U), two ask
- * cards and one that needs a check (the demo catch-up's PR 1). A teammate's own ask isn't Sam's to answer.
+ * cards and one that needs a check (the demo catch-up's PR 1), the two questions that wait (PR 3) and a write on a tool nobody has reviewed
+ * (Stage 1 M4-U2b). A teammate's own ask isn't Sam's to answer.
  */
-const ASKS = 8
+const ASKS = 9
 const card = (page: Page, title: string) => page.getByRole('article').filter({ hasText: title })
 // The payout's post to #ops-alerts in Slack: a draft with the 10 s hold and no Undo after it (#726: the Kestrel reorder,
 // which these checks used before, is a finding now, as no tool sends a purchase order).

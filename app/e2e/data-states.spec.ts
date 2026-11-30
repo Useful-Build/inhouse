@@ -67,9 +67,9 @@ test('Tools: pausing a tool and a disconnected tool change the count, the tool p
   await expect(ability(page, 'draft')).toContainText('Paused')
   await expect(page.locator('[data-tool-example]')).toHaveCount(0)
   await shot(page, 'tool-paused-page')
-  // Tools: five of six read now, Shopify's row says paused.
+  // Tools: six of seven read now (Larkdesk, connected by address, is the seventh; Stage 1 M4-U2b), Shopify's row says paused.
   await go(page, '#/tools')
-  await expect(toolsCount(page)).toContainText('5 of 6')
+  await expect(toolsCount(page)).toContainText('6 of 7')
   await expect(toolRow(page, 'Shopify')).toContainText('Access paused')
   // The composer: Shopify isn't among the tools read, and the count agrees.
   await side(page).getByRole('button', { name: 'New chat' }).click()

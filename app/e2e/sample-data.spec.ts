@@ -552,8 +552,9 @@ test('Facts agree across screens: PO-1187, the waiting count and the stuck-order
   // The waiting count: Today, the nav badge, the bell and Approvals.
   await expect(page.getByRole('heading', { level: 1 })).toContainText('3 left to approve today.')
   // The badge adds the demo's six agent cards waiting on Sam: two batches and a teammate's refund (Stage 1 M3-U), two
-  // ask cards and one that needs a check (the demo catch-up's PR 1), and the two questions that wait (PR 3).
-  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ })).toContainText('11')
+  // ask cards and one that needs a check (the demo catch-up's PR 1), the two questions that wait (PR 3) and a write on a tool
+  // nobody has reviewed (Stage 1 M4-U2b).
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ })).toContainText('12')
   await page.getByRole('button', { name: /^Notifications/ }).click()
   await expect(page.getByRole('dialog', { name: 'Notifications' })).toContainText('3 drafts are waiting for your approval.')
   await page.keyboard.press('Escape')

@@ -21,13 +21,14 @@ const fake = vi.hoisted(() => ({
   detect: vi.fn(), prepare: vi.fn(), read: vi.fn(), startSignIn: vi.fn(), giveCredential: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), retry: vi.fn(),
   leave: vi.fn(), clipboard: vi.fn(),
   me: { name: 'Sam', can: { editTechnical: true } } as { name: string; can: { editTechnical: boolean } } | null,
+  demo: null as object | null,
 }))
 vi.mock('../../../agent', () => ({
   agent: {
     subscribe: () => () => undefined, me: () => fake.me, retry: fake.retry,
     connections: { detect: fake.detect, prepare: fake.prepare, read: fake.read, startSignIn: fake.startSignIn, giveCredential: fake.giveCredential, tools: fake.tools, confirmTools: fake.confirmTools },
   },
-  demo: null,
+  get demo() { return fake.demo },
 }))
 vi.mock('./leave', () => ({ leaveFor: fake.leave }))
 vi.mock('../../../state/store', async () => {
@@ -116,6 +117,16 @@ describe('who sees it', () => {
       expect(host.querySelector('input')).toBeNull()
       expect(fake.detect).not.toHaveBeenCalled()
     }
+  })
+  test("the demo shows only what a brand's people see: even a sample Admin with the technical right is told the team connects tools (D3)", async () => {
+    fake.demo = {}
+    try {
+      fake.me = { name: 'Sam', can: { editTechnical: true } }
+      await show()
+      expect(text()).toContain('Your Inhouse team connects tools.')
+      expect(host.querySelector('input')).toBeNull()
+      expect(host.querySelector('[data-step]')).toBeNull()
+    } finally { fake.demo = null }
   })
   test('the team gets the ladder with its four steps, the address step current and the rest waiting', async () => {
     await show()

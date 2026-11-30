@@ -101,7 +101,7 @@ export function Tools() {
   const counts = toolCounts(ctx)
   // Stage 1 M4-U2a: the tools connected by address (route C lists them in `details` with the hub's word, never in `connected`).
   const me = useSyncExternalStore(agent.subscribe, agent.me)
-  const who = whoIs(me?.can)
+  const who = whoIs(me?.can, me?.role)
   const byConnection = Object.keys(tools.details).filter(k => tools.details[k]!.connection !== undefined && hit(tools.details[k]!.name, tools.details[k]!.desc))
   const mcpWorked = byConnection.filter(k => mcpConnected(tools.details[k]!.connection!.state))
   const mcpSetUp = byConnection.filter(k => !mcpConnected(tools.details[k]!.connection!.state))

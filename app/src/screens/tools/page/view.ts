@@ -7,10 +7,15 @@ import type { ToolConnectionDetail } from '../../../../shared/contract/tools'
 /** Who is looking: the Inhouse team connects and reviews, an Admin may give a login only when the team prepared it for them, a Member reads. */
 export type Who = 'team' | 'admin' | 'member'
 
-/** The person from what the server says they may do (`can`), never from a role's name (the Tools page's own rule). */
-export function whoIs(can: { editTechnical: boolean; editBrandSettings: boolean } | null | undefined): Who {
+/**
+ * The person from what the server says they may do (`can`), not from a role's name (the Tools page's own rule). One exception, the
+ * demo's (Stage 1 M4-U2b): its sample Admin may do everything (`editTechnical` too, call 10), yet is an Admin, who sees only what a
+ * brand's people see (D3). So when the role is known and isn't the Inhouse team's, the technical right alone doesn't make a person
+ * the team. The product's Admin never has it, so nothing changes there.
+ */
+export function whoIs(can: { editTechnical: boolean; editBrandSettings: boolean } | null | undefined, role?: string): Who {
   if (!can) return 'member'
-  return can.editTechnical ? 'team' : can.editBrandSettings ? 'admin' : 'member'
+  return can.editTechnical && (role === undefined || role === 'inhouse') ? 'team' : can.editBrandSettings ? 'admin' : 'member'
 }
 
 export type State = ToolConnectionDetail['state']

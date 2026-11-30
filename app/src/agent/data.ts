@@ -152,8 +152,14 @@ const loadChannels = (): ToolChannel[] => {
 /** Each tool's dates: connected `since`, or `liveBy` while the Inhouse team is connecting it. One or the other, checked. */
 type RawToolDetail = Omit<ToolDetail, 'since' | 'liveBy'> & { since?: string; liveBy?: string }
 const loadDetails = (): Record<string, ToolDetail> => Object.fromEntries(Object.entries(toolsJson.details as Record<string, RawToolDetail>).map(([k, d]) => {
-  if ((d.since === undefined) === (d.liveBy === undefined)) throw new Error(`Tools data: "${k}" needs either "since" (connected) or "liveBy" (being connected).`)
   const { since, liveBy, ...rest } = d
+  // A tool connected by address (Stage 1 M4-U2b) carries neither date, as the product's list doesn't: its page and row read `connection`.
+  if (d.connection !== undefined) {
+    if (since !== undefined || liveBy !== undefined) throw new Error(`Tools data: "${k}" is connected by address, so it has no "since" or "liveBy".`)
+    if (d.connection.id !== k || !k.startsWith('mcp:')) throw new Error(`Tools data: "${k}" is connected by address, so its key is its connection's id ("mcp:<slug>").`)
+    return [k, rest]
+  }
+  if ((since === undefined) === (liveBy === undefined)) throw new Error(`Tools data: "${k}" needs either "since" (connected) or "liveBy" (being connected).`)
   return [k, { ...rest, ...(since !== undefined ? { since: sampleAt(`the tool "${k}"`, since) } : { liveBy: sampleAt(`the tool "${k}"`, liveBy) }) }]
 }))
 

@@ -539,3 +539,67 @@ describe('card details (Stage 1 M3 card details, PR 555, issue 578)', () => {
     expect(host.querySelector('[data-card-detail-note]')?.textContent).toBe('Product names couldn’t be read.')
   })
 })
+
+describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
+  const NOTE = "Hi Maya, your refund of $42.00 went out this morning and should reach your card in 3 to 5 working days. Thanks for your patience, and sorry for the wait."
+  const ARGS = ['ticket_id: 4821', 'status: "solved"', `customer_note: ${JSON.stringify(NOTE)}`, 'notify_customer: true']
+  const write = (o: Partial<ActionCard> = {}): ActionCard => card({
+    kind: 'exact', guardrail: 'unreviewed', reversible: false, title: 'Use kestreldesk_close_ticket in Kestrel Desk', lines: ARGS,
+    tool: { accountId: 'mcp:kestreldesk', label: 'Kestrel Desk' }, approverKind: 'admins', can: { ...NONE, approve: true, deny: true }, ...o,
+  })
+  const args = () => [...host.querySelectorAll('[data-arg]')].map(r => [r.querySelector('[data-arg-label]')?.textContent, r.querySelector('[data-arg-value]')?.textContent])
+  test('it names the tool, says it is unreviewed and lists every argument by name and value, in full', async () => {
+    await show({ actionId: AC, initial: write() })
+    expect(host.querySelector('h3')?.textContent).toBe('Use kestreldesk_close_ticket in Kestrel Desk')
+    expect(host.querySelector('[data-card-subtitle]')?.textContent).toBe("Kestrel Desk · Needs an admin's approval")
+    expect(host.querySelector('[data-card-unreviewed]')?.textContent).toBe("Your Inhouse team hasn't reviewed this tool yet, so an admin approves each use.")
+    expect(args()).toEqual([['Ticket id', '4821'], ['Status', 'solved'], ['Customer note', NOTE], ['Notify customer', 'Yes']])
+    // The generic risk line gives way to the sentence, and the buttons are an admin's.
+    expect(host.querySelector('[data-card-risk]')).toBeNull()
+    expect(buttons()).toEqual(['Approve', 'No'])
+  })
+  test('the asker, a member, reads the same arguments and who it waits for, and may only withdraw', async () => {
+    await show({ actionId: AC, initial: write({ waitingFor: 'an admin', can: { ...NONE, withdraw: true } }) })
+    expect(text()).toContain('Waiting for an admin')
+    expect(args()).toHaveLength(4)
+    expect(buttons()).toEqual(['Withdraw'])
+  })
+  test('Approve sends the rev read, and nothing else from the card', async () => {
+    fake.answerAction.mockResolvedValueOnce(write({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), can: { ...NONE, undo: true } }))
+    await show({ actionId: AC, initial: write() })
+    await press('Approve')
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', undefined)
+  })
+  test('a line the reader can\'t take whole puts every line back as the server wrote it, never fewer', async () => {
+    await show({ actionId: AC, initial: write({ lines: ['ticket_id: 4821', 'Something else'] }) })
+    expect(host.querySelector('[data-card-args]')).toBeNull()
+    expect([...host.querySelectorAll('[data-card-rows] li')].map(l => l.textContent)).toEqual(['ticket_id: 4821', 'Something else'])
+    expect(host.querySelector('[data-card-unreviewed]')).not.toBeNull()
+  })
+  test('a call with no arguments says so; a card of another guardrail is not this variant', async () => {
+    await show({ actionId: AC, initial: write({ lines: ['No details.'] }) })
+    expect(text()).toContain('No details.')
+    await show({ actionId: 'ac_BBBBBBBBBBBBBBBBBBBBBB', initial: write({ id: 'ac_BBBBBBBBBBBBBBBBBBBBBB', guardrail: 'customer', reachesCustomer: true }) })
+    expect(host.querySelector('[data-card-unreviewed]')).toBeNull()
+    expect(host.querySelector('[data-card-args]')).toBeNull()
+    expect(host.querySelector('[data-card-risk]')?.textContent).toBe("Can't be taken back · Reaches customers")
+  })
+})
+
+describe("the chat's part names one card at a time (Stage 1 M4-U2b review)", () => {
+  test('when the part names another card (View as: Admin to Member), it shows that card, never the first one as it was', async () => {
+    const B = 'ac_BBBBBBBBBBBBBBBBBBBBBB'
+    fake.role = 'admin'
+    fake.action.mockImplementation(async (id: string) => (id === AC
+      ? card({ id: AC, rev: 5, state: 'sent', result: 'Sent.', can: NONE, title: 'Admin card' })
+      : card({ id: B, state: 'waiting', title: 'Member card', can: { ...NONE, withdraw: true }, approverKind: 'admins' })))
+    await act(async () => root.render(createElement(AskPart, { actionId: AC })))
+    await flush()
+    expect(text()).toContain('Admin card')
+    await act(async () => root.render(createElement(AskPart, { actionId: B })))
+    await flush()
+    expect(text()).toContain('Member card')
+    expect(text()).not.toContain('Admin card')
+    expect(buttons()).toEqual(['Withdraw'])
+  })
+})
