@@ -1,5 +1,6 @@
-// The operation table (N9): the one catalogue of writes. Typed as `OperationTable`, so it and the hub's
-// `WRITE_OPERATIONS` can't drift: a key missing here, or an entry under another key, fails the typecheck.
+// The operation table (N9): the one catalogue of writes, built from `WRITE_OPERATIONS` and the core's and the packs'
+// entries. Drift (a key with no entry, an entry under no key, a repeated key) is caught when this module loads, by
+// `operationTableOf`, which throws; a mis-typed entry still fails the typecheck.
 import { WRITE_OPERATIONS } from '../../../shared/packs/installed.ts'
 import { PACK_OPERATIONS } from '../../packs/operations.ts'
 import { slackChannelPost } from './slack-channel-post.ts'
@@ -7,24 +8,29 @@ import { mcpToolCall } from './mcp-tool-call.ts'
 import type { GrantDefaults, OperationEntry, OperationTable, WriteOperationKey } from './types.ts'
 
 /**
- * Stage 1 M7-S (N75): the table of `entries`, in `keys`' order (the settings list follows it). Throws when a key has no
+ * Stage 1 M7-S (N75): the table of `entries`, in `keys`' order (the settings list follows it). Throws when a key is listed twice, a key has no
  * entry, an entry names no key or two entries share a key, so a half-registered pack fails when the module loads, never as
  * a missing row. Pure: the seam tests call it with other keys and entries.
  */
-export function operationTableOf(keys: readonly WriteOperationKey[], entries: readonly OperationEntry[]): OperationTable {
-  const byKey = new Map<string, OperationEntry>()
+export function operationTableOf<K extends string, E extends { key: K }>(keys: readonly K[], entries: readonly E[]): { readonly [P in K]: E & { key: P } } {
+  const keySet = new Set<K>()
+  for (const k of keys) {
+    if (keySet.has(k)) throw new Error(`operation table: key ${k} is listed twice`)
+    keySet.add(k)
+  }
+  const byKey = new Map<K, E>()
   for (const e of entries) {
-    if (!keys.includes(e.key)) throw new Error(`operation table: ${e.key} has an entry but no key`)
+    if (!keySet.has(e.key)) throw new Error(`operation table: ${e.key} has an entry but no key`)
     if (byKey.has(e.key)) throw new Error(`operation table: ${e.key} has two entries`)
     byKey.set(e.key, e)
   }
-  const table: Record<string, OperationEntry> = {}
+  const table: Partial<Record<K, E>> = {}
   for (const k of keys) {
     const e = byKey.get(k)
     if (e === undefined) throw new Error(`operation table: ${k} has no entry`)
     table[k] = e
   }
-  return table as unknown as OperationTable
+  return table as { readonly [P in K]: E & { key: P } }
 }
 
 export const OPERATIONS: OperationTable = operationTableOf(WRITE_OPERATIONS, [
