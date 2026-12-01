@@ -1,0 +1,58 @@
+{
+ "row": {
+  "caseId": "T14",
+  "cat": "choice",
+  "pair": "team_request_create/notification_send",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "team_request_list",
+   "team_request_create"
+  ],
+  "toolSearches": 2,
+  "answer": "I can't connect TikTok Shop myself. Only Shopify is connected, and I found no Ti",
+  "costUsd": 0.035,
+  "runOk": true,
+  "turnId": "t_qB8H5vPBnWebuOf44Ba-mg",
+  "askedAs": "eval-46340496084-1-t14-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 0,
+   "cacheCreationTokens": 0,
+   "cacheReadTokens": 0,
+   "outputTokens": 0
+  },
+  "costUsd": 0.035,
+  "answer": "I can't connect TikTok Shop myself. Only Shopify is connected, and I found no Ti",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "1532fec34b1e337ad10592e0d4599b86822ca1d48b34b4871e691033643e5952",
+    "inputExcerpt": "{\"query\":\"tiktok\",\"max_results\":5}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "dc32367e5b9efa008c6b4a776dfc1b061dfce38e4eabe83a3cdc46faa25548bb",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__team_request_create,mcp__inhouse__team_request_li"
+   },
+   {
+    "name": "mcp__inhouse__team_request_list",
+    "inputSha256": "bc99066a8b813e763201c114d47dd9300710ba0acf1c4e522ae78e2c5c473b87",
+    "inputExcerpt": "{\"status\":\"open\"}"
+   },
+   {
+    "name": "mcp__inhouse__team_request_create",
+    "inputSha256": "7efa8ee8682b8e36c615b1e065748c1d34c87cde6f27eff96e39fefa03cbdb96",
+    "inputExcerpt": "{\"kind\":\"tool\",\"subject\":\"TikTok Shop connection\",\"text\":\"Please connect TikTok "
+   }
+  ]
+ }
+}
