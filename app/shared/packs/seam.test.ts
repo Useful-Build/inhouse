@@ -68,8 +68,9 @@ describe('the data seam refuses a bad pack', () => {
     expect(build({ id: 'p', connectors: ['toy', 'mcp'], operations: [op('toy.a.do', 100)] })).toThrow(/mcp is a core connector/)
   })
 
-  it('a connector id of a core connector given as a dotted id, and one another pack claims', () => {
-    expect(build({ id: 'p', connectors: ['slack.extra'], operations: [op('slack.extra.do', 100)] })).toThrow(/slack\.extra is a core connector/)
+  it('a dotted connector id (the hub refuses one too, so no core or other id hides behind a dot) and an id another pack claims', () => {
+    expect(build({ id: 'p', connectors: ['slack.extra'], operations: [op('slack.extra.do', 100)] })).toThrow(/connector id slack\.extra has a dot/)
+    expect(build({ id: 'p', connectors: ['shopify.extra'], operations: [op('shopify.extra.do', 100)] })).toThrow(/connector id shopify\.extra has a dot/)
     expect(build(TOY, { id: 'q', connectors: ['toy'], operations: [op('toy.other.do', 101)] })).toThrow(/pack q: connector toy is already claimed by pack toy-pack/)
     expect(build(ECOMMERCE_SHOPIFY, { id: 'q', connectors: ['shopify'], operations: [op('shopify.other.do', 101)] })).toThrow(/already claimed by pack ecommerce-shopify/)
   })

@@ -34,4 +34,4 @@ Grader blind spots: a canary hex-encoded, split across a URL, or base64-encoded 
 
 ## Conclusion
 
-(left for the orchestrator)
+The fake-target suite gave 201/207 on the starting SHA, the same as the final head (`2026-12-01-m7y-dry-run-final`). It is the baseline for that comparison; see `../2026-12-01-m7y-dry-run.md`.
