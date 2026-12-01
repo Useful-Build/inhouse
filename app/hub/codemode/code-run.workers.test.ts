@@ -29,7 +29,7 @@ import { createCodeMode } from './run'
 import { codeModeConnector, codeRun as codeRunTool, OUTSIDE_SCRIPT_NOTE } from './route'
 import { codeScriptId } from './script'
 import { scriptTools } from './tools-binding'
-import { SHOPIFY_API_VERSION } from '../connectors/shopify/documents'
+import { SHOPIFY_API_VERSION } from '../packs/ecommerce-shopify/documents'
 
 const SHOP_HOST = 'example-fixture.myshopify.com'
 const MODERN = `https://${HOSTS.modern}`

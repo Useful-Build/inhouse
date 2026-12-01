@@ -22,7 +22,7 @@
 // - https://shopify.dev/docs/api/admin-graphql/latest/objects/Shop (`currencyCode`)
 import type { HubErrorCode, WriteResult } from '../../../index/contract'
 import { hubError } from '../../../index/errors'
-import type { ShopifyConfig, Upstream } from '../../../signin/providers/shopify'
+import type { ShopifyConfig, Upstream } from '../signin/provider'
 
 export const SHOPIFY_WRITE_API_VERSION = '2026-10'
 export const SHOPIFY_WRITE_ACCOUNT = 'shopify:store' as const

@@ -5,8 +5,8 @@
 // - https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens/client-credentials-grant
 // - https://shopify.dev/docs/api/admin-graphql and https://shopify.dev/docs/api/usage/response-codes
 // - https://shopify.dev/docs/api/usage/versioning (X-Shopify-API-Version on fall-forward)
-import { err, ok } from '../../index/errors'
-import type { GrantFail, GrantOk, ReadOutcome, Upstream } from '../provider'
+import { err, ok } from '../../../index/errors'
+import type { GrantFail, GrantOk, ReadOutcome, Upstream } from '../../../signin/provider'
 
 // Stage 1 M7-H1 (N79): `Upstream` and the grant and read outcomes are the core's (signin/provider.ts); re-exported for
 // this file's existing importers.

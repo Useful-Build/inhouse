@@ -3,7 +3,7 @@
 // HX-0062), an open return not processed (#1004 on HX-0089), a SKU near running out (HX-0013 at 29), an oversold SKU
 // (HX-0038 at -4); plus a cancelled order (#1005), a USD shop, one order over every nested cap (#1006), one product
 // over the variant cap and one variant over the level cap (Camp chair), and a title past its cap in multibyte text.
-import { currentDocumentHashes } from '../../../../../hub/connectors/shopify/documents'
+import { currentDocumentHashes } from '../../../../../hub/packs/ecommerce-shopify/documents'
 
 const usd = (amount: string) => ({ shopMoney: { amount, currencyCode: 'USD' } })
 const order = (n: number) => `gid://shopify/Order/555000000${1000 + n}`

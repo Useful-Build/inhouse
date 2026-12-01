@@ -10,7 +10,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { checkReadDocument } from '../../../hub/scope/graphql'
-import { shopifyConnector } from '../../../hub/connectors/shopify/route'
+import { shopifyConnector } from '../../../hub/packs/ecommerce-shopify/route'
 import {
   currentDocumentHashes,
   RECORD_ORDERS,
@@ -21,8 +21,8 @@ import {
   RECORDER,
   SHOPIFY_API_VERSION,
   SHOPIFY_READ_SCOPES,
-} from '../../../hub/connectors/shopify/documents'
-import { buildQuery } from '../../../hub/connectors/shopify/search'
+} from '../../../hub/packs/ecommerce-shopify/documents'
+import { buildQuery } from '../../../hub/packs/ecommerce-shopify/search'
 import { ok } from '../../../hub/index/errors'
 import { CASES, casesFor, windowSource, type LiveCase, type WindowSource } from '../../connectors/shopify/cases'
 import { hubReadClient } from '../../connectors/shopify/client'

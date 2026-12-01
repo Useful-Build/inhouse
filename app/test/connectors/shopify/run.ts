@@ -3,7 +3,7 @@
 import type { HubResult } from '../../../hub/index/contract'
 import { err, ok } from '../../../hub/index/errors'
 import type { ShopifyReadClient, ToolDef } from '../../../hub/registry/registry'
-import { shopifyConnector } from '../../../hub/connectors/shopify/route'
+import { shopifyConnector } from '../../../hub/packs/ecommerce-shopify/route'
 import type { LiveCase } from './cases'
 
 export const TOOLS: ReadonlyMap<string, ToolDef<any>> = new Map(shopifyConnector.tools.map(t => [t.name, t]))

@@ -1,7 +1,7 @@
 // The four S4 answers computed straight from the recorded dataset with plain loops (A.5). Written apart from
 // scripts.ts and sharing no code with it: the scripts read through Shopify's documents and paging, this reads the
 // dataset file. Ties break the same documented way (stock, then title; units, then count, then key).
-import type { Dataset } from '../../../test/upstreams/shopify/dataset'
+import type { Dataset } from '../../../../test/upstreams/shopify/dataset'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 

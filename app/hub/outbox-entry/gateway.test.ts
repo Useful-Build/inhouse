@@ -16,11 +16,11 @@ import { parseKeyRing } from '../crypto/keyring'
 import { connectors } from '../connectors/index'
 import { buildRegistry, callReadyTool, listReadyTools } from '../registry/registry'
 import { MemStore, ringJson, START_MS } from '../signin/testing/kit'
-import { ShopifyWriteCore } from '../connectors/shopify/write/core'
+import { ShopifyWriteCore } from '../packs/ecommerce-shopify/write/core'
 import {
   parseShopifyWriteConfig,
   SHOPIFY_WRITE_ACCOUNT,
-} from '../connectors/shopify/write/provider'
+} from '../packs/ecommerce-shopify/write/provider'
 import { postSlackOutboxAction, type SlackOutboxStub } from '../connectors/slack/outbox'
 import { connectSlack, deliveryWorld, SLACK, type DeliveryWorld } from '../connectors/slack/testing/kit'
 import {

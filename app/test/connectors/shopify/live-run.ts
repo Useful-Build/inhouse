@@ -2,11 +2,11 @@
 // `run` on H0's grant, scope check, document check and read call. The nightly runs it (live.live.ts); a node test
 // runs it against the recorded upstream to prove it never prints a token, secret, body or header.
 // It prints case names and fixed outcome texts only.
-import { RESULT_FIELDS } from '../../../hub/connectors/shopify/fields'
-import { SHOPIFY_API_VERSION } from '../../../hub/connectors/shopify/documents'
-import { shopifyConnector } from '../../../hub/connectors/shopify/route'
-import { RESULT_BUDGET_BYTES } from '../../../hub/connectors/shopify/shape'
-import { parseShopifyConfig, type Upstream } from '../../../hub/signin/providers/shopify'
+import { RESULT_FIELDS } from '../../../hub/packs/ecommerce-shopify/fields'
+import { SHOPIFY_API_VERSION } from '../../../hub/packs/ecommerce-shopify/documents'
+import { shopifyConnector } from '../../../hub/packs/ecommerce-shopify/route'
+import { RESULT_BUDGET_BYTES } from '../../../hub/packs/ecommerce-shopify/shape'
+import { parseShopifyConfig, type Upstream } from '../../../hub/packs/ecommerce-shopify/signin/provider'
 import { checkDataset } from '../../upstreams/shopify/dataset'
 import { createShopifyUpstream, TEST_CLIENT_ID, TEST_CLIENT_SECRET } from '../../upstreams/shopify/server'
 import { casesFor, windowSource, type LiveCase } from './cases'

@@ -3,7 +3,7 @@
 // (the write store, its currency and card facts). It imports the pack files those readers imported before M7-H1, and
 // never a write SignIn's class at run time (the cycle in N75). Both tables check themselves complete at load.
 import { PACK_WRITE_KEYS, writeHandlerTableOf, writeSideForAccount, writeSideForKey, writeSideTableOf, type PackWriteSide } from '../outbox-entry/pack-writes'
-import { SHOPIFY_WRITE_HANDLERS, shopifyWriteSide } from '../connectors/shopify/write/hooks'
+import { SHOPIFY_WRITE_HANDLERS, shopifyWriteSide } from './ecommerce-shopify/write/hooks'
 
 /** Every pack write key's handler. */
 export const WRITE_HANDLERS = writeHandlerTableOf(PACK_WRITE_KEYS, [SHOPIFY_WRITE_HANDLERS])

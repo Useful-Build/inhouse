@@ -4,8 +4,8 @@
 // seeded once and never changes, so the recorded copy is its truth. Prints case names and fixed texts only.
 import { dataset } from '../../upstreams/shopify/recordings/fixture/dataset'
 import type { Dataset } from '../../upstreams/shopify/dataset'
-import { ASKED_AT, MAX_ANSWER_BYTES, MEASURE_CASES } from '../../../hub/codemode/measure/scripts'
-import { lowestStock, openReturnsNotRestocked, refundsByProductAndReason, unfulfilledOverThreeDays } from '../../../hub/codemode/measure/oracle'
+import { ASKED_AT, MAX_ANSWER_BYTES, MEASURE_CASES } from '../../../hub/packs/ecommerce-shopify/measure/scripts'
+import { lowestStock, openReturnsNotRestocked, refundsByProductAndReason, unfulfilledOverThreeDays } from '../../../hub/packs/ecommerce-shopify/measure/oracle'
 import type { NightlyHub } from './client'
 import type { NightlyCase } from './cases'
 

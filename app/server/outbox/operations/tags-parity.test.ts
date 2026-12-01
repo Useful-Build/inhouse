@@ -9,7 +9,7 @@ import { TagsSchema } from '../../packs/ecommerce-shopify/operations/shopify-ord
 // Loaded at run time, as write-safety.property.test.ts loads the hub: the hub's imports are extensionless (it builds with
 // `bundler` resolution), so a static import would pull its files into the app's `nodenext` typecheck.
 type SafeParse = { safeParse(v: unknown): { success: true; data: unknown } | { success: false } }
-const HUB_TAGS: string = '../../../hub/connectors/shopify/write/ops/tags.ts'
+const HUB_TAGS: string = '../../../hub/packs/ecommerce-shopify/write/ops/tags.ts'
 let ShopifyTagsSchema!: SafeParse
 beforeAll(async () => {
   const mod = (await import(/* @vite-ignore */ HUB_TAGS)) as { ShopifyTagsSchema?: SafeParse }

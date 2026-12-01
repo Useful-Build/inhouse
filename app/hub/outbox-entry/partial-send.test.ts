@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import type { WriteResult } from '../index/contract'
 import { hubError } from '../index/errors'
-import { ORDERS_PER_CALL_MAX as HUB_ORDERS_PER_CALL_MAX, readTags } from '../connectors/shopify/write/ops/tags'
+import { ORDERS_PER_CALL_MAX as HUB_ORDERS_PER_CALL_MAX, readTags } from '../packs/ecommerce-shopify/write/ops/tags'
 import { ORDERS_PER_CALL_MAX, PARTIAL_PREFIX, partialOf } from '../../shared/partial-send'
 
 const order = (n: number) => `gid://shopify/Order/${n}`

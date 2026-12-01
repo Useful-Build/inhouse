@@ -5,7 +5,7 @@
 //
 // Bundled into the hub's TEST build through app/hub/testing/index.ts, so: no npm package, relative imports and runtime
 // globals only; no clock and no randomness (every answer is a function of the dataset and the request).
-import { documentHash, OPERATIONS, SHOPIFY_READ_SCOPES, type Clause } from '../../../hub/connectors/shopify/documents'
+import { documentHash, OPERATIONS, SHOPIFY_READ_SCOPES, type Clause } from '../../../hub/packs/ecommerce-shopify/documents'
 import { checkDataset, type Dataset, type OrderNode, type ProductNode } from './dataset'
 import { parseQuery } from './query'
 

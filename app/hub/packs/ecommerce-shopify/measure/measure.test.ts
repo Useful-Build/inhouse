@@ -2,13 +2,13 @@
 // fixture upstream (token and all), equals its oracle, stays under the S4 bound and passes the level 1 allowlist on
 // every call. The workers project runs the same scripts in a real Dynamic Worker (measure.workers.test.ts).
 import { describe, expect, it } from 'vitest'
-import { checkShopifyFields } from '../../scope/fields'
-import { ScriptApi } from '../api'
-import { MAX_CALLS } from '../caps'
-import { SHOPIFY_API_VERSION } from '../../connectors/shopify/documents'
-import { createShopifyUpstream, TEST_CLIENT_ID, TEST_CLIENT_SECRET } from '../../../test/upstreams/shopify/server'
-import { dataset } from '../../../test/upstreams/shopify/recordings/fixture/dataset'
-import type { Dataset } from '../../../test/upstreams/shopify/dataset'
+import { checkShopifyFields } from '../scope/fields'
+import { ScriptApi } from '../../../codemode/api'
+import { MAX_CALLS } from '../../../codemode/caps'
+import { SHOPIFY_API_VERSION } from '../documents'
+import { createShopifyUpstream, TEST_CLIENT_ID, TEST_CLIENT_SECRET } from '../../../../test/upstreams/shopify/server'
+import { dataset } from '../../../../test/upstreams/shopify/recordings/fixture/dataset'
+import type { Dataset } from '../../../../test/upstreams/shopify/dataset'
 import { ASKED_AT, MAX_ANSWER_BYTES, MEASURE_CASES } from './scripts'
 import { lowestStock, openReturnsNotRestocked, refundsByProductAndReason, unfulfilledOverThreeDays } from './oracle'
 

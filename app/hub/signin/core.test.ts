@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BACKOFF_MS, describeMcpScopes, EXPIRY_MARGIN_MS, MAX_PENDING_TTL_MS, REJECTED_COOLDOWN_MS, SignInCore } from './core'
 import { ACCOUNT, API, harness, LIFETIME_S, MemStore, readQuery, ringJson, SCOPES, START_MS, type Harness } from './testing/kit'
 import { parseKeyRing } from '../crypto/keyring'
-import { shopifyReadProvider } from '../connectors/shopify/read-provider'
+import { shopifyReadProvider } from '../packs/ecommerce-shopify/read-provider'
 
 // Quiet the JSON log lines; tests that inspect them install their own spy.
 beforeEach(() => void vi.spyOn(console, 'log').mockImplementation(() => {}))
