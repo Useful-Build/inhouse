@@ -6,7 +6,15 @@ import type { AccessRow } from '../access-matrix.ts'
 import { apiError } from '../http.ts'
 import type { WebhookRoute } from '../routes.ts'
 import { safeError } from '../safe-error.ts'
-import type { WebhookContext } from './shopify-privacy/handler.ts'
+
+/** What a webhook route's handler gets: no principal (Shopify's HMAC stands in for sign-in) and the whole env. */
+export interface WebhookContext {
+  request: Request
+  env: Pick<Env, 'DB' | 'SHOPIFY_WEBHOOK_SECRETS'>
+  requestId: string
+  nowMs: number
+}
+export type WebhookHandler = (c: WebhookContext) => Promise<Response>
 
 export async function serveWebhook(
   table: readonly WebhookRoute[], rows: readonly AccessRow[], request: Request, env: WebhookContext['env'], requestId: string,

@@ -4,7 +4,7 @@
 // of refusing it, and took "VIP" and "vip" as two tags. A differential property over both schemas.
 import { fc, test } from '@fast-check/vitest'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { TagsSchema } from './shopify-order-tags.ts'
+import { TagsSchema } from '../../packs/ecommerce-shopify/operations/shopify-order-tags.ts'
 
 // Loaded at run time, as write-safety.property.test.ts loads the hub: the hub's imports are extensionless (it builds with
 // `bundler` resolution), so a static import would pull its files into the app's `nodenext` typecheck.

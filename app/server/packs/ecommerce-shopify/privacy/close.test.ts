@@ -4,10 +4,10 @@
 // request; a second close writes a second line.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { openStores } from '../../db/stores.ts'
-import { ctx, lastLineId, reqId } from '../../db/test-support.ts'
-import type { Principal } from '../../auth/index.ts'
-import type { HandlerContext } from '../../routes.ts'
+import { openStores } from '../../../db/stores.ts'
+import { ctx, lastLineId, reqId } from '../../../db/test-support.ts'
+import type { Principal } from '../../../auth/index.ts'
+import type { HandlerContext } from '../../../routes.ts'
 import { closePrivacyRequest } from './close.ts'
 import { privacyRequestStore } from './store.ts'
 

@@ -5,7 +5,7 @@
 // 500 stock units at most in one call. Shared shape: ./shopify-inventory.ts.
 import { ReduceArgsSchema, stockCard, stockItemLine, stockItemRow, STOCK_ROW_HEADS, type ReduceArgs } from './shopify-inventory.ts'
 import { shopScope } from './shopify-order-tags.ts'
-import type { OperationEntry } from './types.ts'
+import type { OperationEntry } from '../../../outbox/operations/types.ts'
 
 export const shopifyInventoryReduce: OperationEntry<ReduceArgs> & { key: 'shopify.inventory.reduce' } = {
   key: 'shopify.inventory.reduce',

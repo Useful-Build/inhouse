@@ -18,12 +18,12 @@
 // 10. a captured body replayed under a fresh webhook id, or the same request delivered by the brand's other app,
 //     records a second row, line or notice.
 import { env } from 'cloudflare:workers'
-import worker from '../../index.ts'
+import worker from '../../../index.ts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { accessMatrix } from '../../access-matrix.ts'
-import { webhookRoutes } from '../../routes.ts'
-import { lastLineId } from '../../db/test-support.ts'
-import { serveWebhook } from '../serve.ts'
+import { accessMatrix } from '../../../access-matrix.ts'
+import { webhookRoutes } from '../../../routes.ts'
+import { lastLineId } from '../../../db/test-support.ts'
+import { serveWebhook } from '../../../webhooks/serve.ts'
 import { MAX_BODY_BYTES } from './handler.ts'
 import { MAX_ORDER_IDS } from './payload.ts'
 import { signShopifyBody } from './hmac.ts'

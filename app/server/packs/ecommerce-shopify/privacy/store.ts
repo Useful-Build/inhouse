@@ -3,12 +3,12 @@
 // request delivered by the brand's other app); the audit line and the notice are both inserted only when the row was,
 // each guarded on this write's stamp. A repeat can add order IDs to the existing request without adding a row, line
 // or notice.
-import { auditInsert } from '../../db/audit.ts'
-import { SYSTEM_MEMBER_ID, writeStamp } from '../../db/ids.ts'
-import { all, first, stmt, storage } from '../../db/sql.ts'
-import type { Stmt } from '../../db/sql.ts'
-import { checkNotice } from '../../notices/store.ts'
-import { NOTICE_TEMPLATES } from '../../notices/templates.ts'
+import { auditInsert } from '../../../db/audit.ts'
+import { SYSTEM_MEMBER_ID, writeStamp } from '../../../db/ids.ts'
+import { all, first, stmt, storage } from '../../../db/sql.ts'
+import type { Stmt } from '../../../db/sql.ts'
+import { checkNotice } from '../../../notices/store.ts'
+import { NOTICE_TEMPLATES } from '../../../notices/templates.ts'
 import { MAX_ORDER_IDS } from './payload.ts'
 import type { ParsedRequest, PrivacyTopic } from './payload.ts'
 

@@ -6,7 +6,7 @@
 // - `shopify_webhook_secrets`: red when SHOPIFY_WEBHOOK_SECRETS is set but doesn't parse (every delivery then answers
 //   503), amber when unset (a deployment with no Shopify app, the eval and sandbox ones; a brand release can't deploy
 //   without it, since it's in `secrets.required`).
-import type { Signal, SignalResult } from '../../ops/signals/types.ts'
+import type { Signal, SignalResult } from '../../../ops/signals/types.ts'
 import { webhookSecrets } from './handler.ts'
 import type { PrivacyRequestStore } from './store.ts'
 

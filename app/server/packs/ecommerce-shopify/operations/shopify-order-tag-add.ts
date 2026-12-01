@@ -3,7 +3,7 @@
 // reaches no customer and moves no money), so a member may ask for it and "Always allow" may cover it within its limits.
 // Shared shape: ./shopify-order-tags.ts.
 import { itemsPerOrder, OrderTagsArgsSchema, shopScope, tagsBatchTitle, tagsCard, tagsDetail, tagsFacts, tagsItemLine, tagsItemRow, type OrderTagsArgs } from './shopify-order-tags.ts'
-import type { OperationEntry } from './types.ts'
+import type { OperationEntry } from '../../../outbox/operations/types.ts'
 
 export { OrderTagsArgsSchema as TagAddArgsSchema }
 export type TagAddArgs = OrderTagsArgs

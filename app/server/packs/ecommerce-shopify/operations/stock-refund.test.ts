@@ -8,11 +8,11 @@
 //   card for any active admin (Stage 1 M3-X, N25);
 // - a card or item line drops the amount, the currency, a line, the shipping, the restock or the customer's email.
 import { describe, expect, it } from 'vitest'
-import { decideCore } from '../../permissions/decide.ts'
-import { POLICY_REV } from '../../permissions/policy.ts'
-import { resolve } from '../../permissions/resolve.ts'
-import type { CeilingFacts, DecideCtx, DecideFacts, GrantFacts, Resolved, ResolveFacts, WriteOperationKey } from '../../permissions/types.ts'
-import { OPERATIONS } from './index.ts'
+import { decideCore } from '../../../permissions/decide.ts'
+import { POLICY_REV } from '../../../permissions/policy.ts'
+import { resolve } from '../../../permissions/resolve.ts'
+import type { CeilingFacts, DecideCtx, DecideFacts, GrantFacts, Resolved, ResolveFacts, WriteOperationKey } from '../../../permissions/types.ts'
+import { OPERATIONS } from '../../../outbox/operations/index.ts'
 import { ReduceArgsSchema, RestockArgsSchema } from './shopify-inventory.ts'
 import { moneyWords, RefundArgsSchema, type RefundArgs } from './shopify-refund-create.ts'
 

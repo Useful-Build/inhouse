@@ -3,7 +3,7 @@
 // `{ shop }`, one record, `units` = the quantity ("stock units"). The hub checks the same arguments again, strictly, and
 // sends them as `inventoryAdjustQuantities` with the action's idempotency key (hub/connectors/shopify/write/ops/inventory.ts).
 import { z } from 'zod'
-import type { ResolveFacts } from '../../permissions/types.ts'
+import type { ResolveFacts } from '../../../permissions/types.ts'
 
 const ITEM_ID = /^gid:\/\/shopify\/InventoryItem\/[1-9][0-9]{0,19}$/
 const LOCATION_ID = /^gid:\/\/shopify\/Location\/[1-9][0-9]{0,19}$/

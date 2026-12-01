@@ -11,9 +11,10 @@
 // 200. A repeat (the same webhook id, the same signed body, or the same open request from the other app) answers 200
 // and writes nothing.
 import { z } from 'zod'
-import { readCapped } from '../../db/handler-kit.ts'
-import { StoreUnavailableError } from '../../db/sql.ts'
-import { apiError, apiJson } from '../../http.ts'
+import { readCapped } from '../../../db/handler-kit.ts'
+import { StoreUnavailableError } from '../../../db/sql.ts'
+import { apiError, apiJson } from '../../../http.ts'
+import type { WebhookHandler } from '../../../webhooks/serve.ts'
 import { verifyShopifyHmac } from './hmac.ts'
 import { parsePayload } from './payload.ts'
 import type { ParsedRequest, PrivacyTopic } from './payload.ts'
@@ -21,15 +22,6 @@ import { privacyRequestStore } from './store.ts'
 
 /** The most a compliance payload may be. An order list of a few thousand ids fits many times over. */
 export const MAX_BODY_BYTES = 256 * 1024
-
-/** What a webhook route's handler gets: no principal (Shopify's HMAC stands in for sign-in) and the whole env. */
-export interface WebhookContext {
-  request: Request
-  env: Pick<Env, 'DB' | 'SHOPIFY_WEBHOOK_SECRETS'>
-  requestId: string
-  nowMs: number
-}
-export type WebhookHandler = (c: WebhookContext) => Promise<Response>
 
 /** `SHOPIFY_WEBHOOK_SECRETS`: a JSON array of the brand's Shopify app client secrets (read and write app), 1 to 4. */
 const SecretsSchema = z.array(z.string().min(16).max(256)).min(1).max(4)

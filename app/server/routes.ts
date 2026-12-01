@@ -40,9 +40,8 @@ import { getToday, putAside } from './api/today.ts'
 // P4 W5: the Library (rows 62 to 66).
 import { deleteLibraryFiles, downloadLibraryFile, listLibrary, restoreLibraryFiles, uploadLibraryFile } from './api/library.ts'
 // P8a F2: Shopify's privacy webhooks (rows 91 to 93, `webhookRoutes`) and the runbook's close (row 94).
-import { customersDataRequest, customersRedact, shopRedact } from './webhooks/shopify-privacy/handler.ts'
-import type { WebhookHandler } from './webhooks/shopify-privacy/handler.ts'
-import { closePrivacyRequest } from './webhooks/shopify-privacy/close.ts'
+import { customersDataRequest, customersRedact, shopRedact, closePrivacyRequest } from './packs/webhooks.ts'
+import type { WebhookHandler } from './webhooks/serve.ts'
 // P8a D: Data and access's Export everything (row 95).
 import { checkExport, exportEverything } from './api/data-access.ts'
 // Stage 1 M2-A: the permissions a person can see and remove.

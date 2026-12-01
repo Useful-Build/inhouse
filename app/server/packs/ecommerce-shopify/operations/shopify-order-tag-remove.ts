@@ -2,7 +2,7 @@
 // Shopify store. The same shape, limits and class as tag_add (no effect flag; adding the tag back undoes it).
 // Shared shape: ./shopify-order-tags.ts.
 import { itemsPerOrder, OrderTagsArgsSchema, shopScope, tagsBatchTitle, tagsCard, tagsDetail, tagsFacts, tagsItemLine, tagsItemRow, type OrderTagsArgs } from './shopify-order-tags.ts'
-import type { OperationEntry } from './types.ts'
+import type { OperationEntry } from '../../../outbox/operations/types.ts'
 
 export const shopifyOrderTagRemove: OperationEntry<OrderTagsArgs> & { key: 'shopify.order.tag_remove' } = {
   key: 'shopify.order.tag_remove',

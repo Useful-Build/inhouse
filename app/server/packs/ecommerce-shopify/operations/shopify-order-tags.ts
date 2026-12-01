@@ -4,11 +4,11 @@
 // item, so its line names every order in it (at most the bulk threshold, 5). The hub checks the arguments again,
 // strictly, and takes at most 5 orders in one call (hub/connectors/shopify/write/ops/tags.ts).
 import { z } from 'zod'
-import type { ActionDetail } from '../../../shared/contract/actions.ts'
-import { andList, countOf } from './count-words.ts'
-import type { ResolveFacts } from '../../permissions/types.ts'
-import { detailOf, orderRow } from '../detail.ts'
-import type { CardFactsView, FactsWanted } from '../detail.ts'
+import type { ActionDetail } from '../../../../shared/contract/actions.ts'
+import { andList, countOf } from '../../../outbox/operations/count-words.ts'
+import type { ResolveFacts } from '../../../permissions/types.ts'
+import { detailOf, orderRow } from '../../../outbox/detail.ts'
+import type { CardFactsView, FactsWanted } from '../../../outbox/detail.ts'
 
 /** A Shopify order's GraphQL id, the form the read tools return. */
 const ORDER_ID = /^gid:\/\/shopify\/Order\/[1-9][0-9]{0,19}$/
