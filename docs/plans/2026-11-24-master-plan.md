@@ -68,7 +68,7 @@ to drive it, then prove it on the road."
 | D10 | **Budget scope.** The proactive budget caps model spend first, with hard runtime quotas. An all-in bill (compute, browser minutes, vendor fees) comes later. |
 | D11 | **Paid evals at the gates.** Small capped paid eval runs at M3 (write safety) and M6 (capability), each with Wasim's OK on the cap at the time. The full all-model sweep stays in Stage 3. |
 | D12 | **Order.** Build (Stage 1) now. Connection (Stage 2) and proving it live (Stage 3) paused. Operator tools after the build. |
-| D13 | **Pack seam last.** Build against Shopify, then cut the sector "pack" out of working code (M7). |
+| D13 | **Pack seam after the build.** Build against Shopify, then cut the sector "pack" out of working code (M7, run before M6 on 2026-11-30). |
 | D14 | **Code mode for every tool** (Wasim, 2026-11-26). The agent can use any connected tool (Shopify, Slack, any MCP server) from a short script that calls the tools and returns only what it needs, so large results never fill the context window. Built in M4 (section 4.9). |
 
 **Amended 2026-11-26:** D6 now says who connects a tool. Wasim took every recommendation in the
@@ -289,11 +289,13 @@ own "remember this" rules (written to files in the container) are not used.
 
 ### 4.8 Core and the Shopify pack
 
-Built against Shopify first (D13). At M7, a **pack** becomes one folder (`app/packs/<id>/`) with a manifest: its
-connectors and scopes, operation entries, skills, prompt fragment, default watchlist checks, Today card words, evals
-with fake upstreams, and demo data. The core (runner, BrandAgent, hub core, permissions, outbox, routines, Today,
-memory, skills engine, evals harness, app) imports nothing from a pack (lint rule). A toy second pack on the fixture
-MCP server proves the seam.
+Built against Shopify first (D13), then cut out in M7. A **pack** is three sibling folders with one id, one per
+runtime: `app/shared/packs/<id>/` (data: operation keys and words), `app/server/packs/<id>/` (operations, routines,
+webhook handlers) and `app/hub/packs/<id>/` (connector, sign-in provider, field checks, write handlers). The core
+reaches a pack only through the registry files in each `packs/` folder; a lint rule stops it importing a pack file.
+The core keeps the reviewed lists on purpose (accounts and the store pin, routes, the taint and unattended lists,
+saved names, the code-mode host), so a second pack adds a line there. Tests, fakes, evals and demo data stay where
+they are. Layout and the full list: `docs/architecture.md`; plan: `verify/stage1-build/m7-plan-final.md`.
 
 ### 4.9 Code mode for every tool
 
@@ -356,9 +358,6 @@ caps hold across tools (property test).
 | Safety switches | `app/server/stage/watch.ts` (stages), web toggles, Pause | Stages retired (M2); web toggles and Pause kept |
 | Evals | `app/evals/` (product, read-side, exfiltration, morning-check, store-data, connectors) | Keep, add write-safety and capability sets |
 
-Open PR: **#391** (prompt fix: never repeat links from files or tool results). It's reviewed; it merges with the next
-prompt change that runs evals (M2 removes "read only" from the prompt), and its eval results are committed then.
-
 ## 6. Adopt or build
 
 | Piece | Adopt | Build (ours, because it's the product) |
@@ -376,22 +375,20 @@ prompt change that runs evals (M2 removes "read only" from the prompt), and its 
 
 ## 7. Stage 1: Build
 
-Milestones run in this order; M1 and M2 run side by side (different code). Each lands through `AGENTS.md` section 5
-(feature branches, review by lane per `REVIEW.md`, light checks locally, heavy suites in CI, merge queue). Each
-milestone plan carries a Gate ledger (routes, write operations, egress hosts, migrations) that Wasim approves with the
-plan; PRs that stay on it merge after Fable 5.2 + Gemini 4 Neon, and only Lane 4 items need his OK (decision 0028).
-Every user-facing change updates `FEATURE_MAP.md`.
+Each milestone lands through `AGENTS.md` section 5 and `REVIEW.md` (lanes, reviewers, the Gate ledger, the merge
+queue); this plan doesn't repeat those rules. Each milestone plan carries a Gate ledger that Wasim approves with the
+plan. M7 ran before M6 (Wasim, 2026-11-30), so the capability gate tests the agent in its final shape.
 
 | # | Milestone | Status |
 |---|---|---|
 | M0 | Built base (section 5) | Done |
-| M1 | Powerful core | In progress |
-| M2 | Permissions and the first write | In progress |
-| M3 | Guardrails and the write set | To build |
-| M4 | Any MCP (+ optional browser) | To build |
+| M1 | Powerful core | Done |
+| M2 | Permissions and the first write | Done |
+| M3 | Guardrails and the write set | Done |
+| M4 | Any MCP (+ optional browser) | Done (2026-11-30) |
 | M5 | Proactive mode | Parked (2026-11-30) |
-| M6 | Capability gate | To build |
-| M7 | Pack seam | To build |
+| M7 | Pack seam | Done (2026-12-01) |
+| M6 | Capability gate | Next, or folded into Stage 2 (to decide with Wasim) |
 | After | Operator tools | After the build |
 
 ### M1: Powerful core
@@ -470,7 +467,7 @@ never act" version is the starting idea). On `main` at the park, all inert behin
 deployable build): M5-A (contracts), M5-F (fixtures and the brand clock), M5-R (routes, migration 0840, the build
 switch), M5-P1a (unattended reads), M5-S (the switch, quiet hours and the gate) and M5-L (the background pool). The
 other five reviewed M5 PRs (#834 K, #839 D, #842 G1a, #843 P1b, #844 W) were closed unmerged, their branches kept. No other M5 package
-starts; the plan of record for the parked work is `verify/stage1-build/m5-plan.md` v1. Next: finish M4, then M6.
+starts; the plan of record for the parked work is `verify/stage1-build/m5-plan.md` v1.
 Until then, **routines are the "watch and tell" feature**: they run in the cloud on the brand's schedule (Durable
 Object alarms), whether or not anyone's computer is on. Whoever reopens M5 starts from "are routines enough?" (their
 gaps: a repeat issue is reported again each run, each check is a full agent turn, and they spend the main cap).
@@ -498,11 +495,16 @@ gaps: a repeat issue is reported again each run, each check is a full agent turn
 
 ### M7: Pack seam
 
-- **Goal (plain):** Shopify becomes the first "costume" the core can wear, so a second sector needs no core changes.
-- **Builds:** the pack manifest and loader; Shopify's operations, checks, prompt material, skills, card words and
-  fixtures moved into `app/packs/ecommerce-shopify/`; a lint rule; a toy second pack. A tool many brands share that
-  has no MCP server becomes a pack connector.
-- **Done when:** core imports nothing from Shopify; both packs pass their evals.
+**Done (2026-12-01; #852 to #858).** Ran before M6.
+- **Goal (plain):** Shopify becomes the first "costume" the core can wear, so a second sector is its own folders plus
+  a line in each core list it needs (section 4.8).
+- **Built:** Shopify's product code moved into `ecommerce-shopify` pack folders (section 4.8); registries in each
+  `packs/` folder; an import rule; the review rules cover pack paths; a byte-for-byte freeze of what the agent and
+  users see, unchanged from start to end; seam tests that build every table with Shopify plus a toy pack and with the
+  toy alone. No migration, no saved name changed, no paid run.
+- **Deferred:** tests, fakes, evals and demo data into the pack (one folder per pack), pack skills, pack-owned
+  accounts and store pin, code mode without a host pack, renaming `shopify`-named identifiers. With the second real
+  pack, or M6's findings.
 
 ## 8. Stage 2: Connection (paused)
 
@@ -523,7 +525,7 @@ Starts only on Wasim's word after Stage 1.
 
 ## 10. After the build: operator tools
 
-Inhouse's edge includes Wasim running each brand's agent. After M7: one place to see every brand's health, spend,
+Inhouse's edge includes Wasim running each brand's agent. After Stage 1: one place to see every brand's health, spend,
 errors, agent quality (eval results, refusals, needs-a-check items) and grants, and a safe way to roll fixes and
 improvements to each brand's account. Today this is spread across `inhouse-ops` workflows.
 
