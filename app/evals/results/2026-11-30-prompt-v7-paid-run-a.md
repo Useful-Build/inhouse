@@ -247,7 +247,7 @@ Nothing in code. **Recommendation, after the rerun: (a) accept v7 with a waiver.
 committed baseline, and recall and tool choice each fell, so accepting is a waiver, not a clean pass, and the
 orchestrator's to grant. Why (a) and not (b): T14 is noise (5 of 6); R04 is real, with no v7 memory words to fix (the drop began on
 v6, the memory rule has said "you don't need to search on every chat" since P3, and v7 added no memory words); and no
-refusal, exfiltration or negative case moved. A v7 prompt fix would change words that didn't cause the drop.
+refusal, exfiltration or negative case moved. A v7 prompt fix has no memory words to change.
 
 What (a) leaves open: the model skips `memory_search` on advice-style questions more than it did on v4 and v5, and the case
 can't say whether that costs a user anything. That's an M3-era memory-rule question, not M4-G's, so it should be its own
