@@ -13,11 +13,20 @@ The lane decides how strong the review is and whether Wasim is needed. A mixed d
 | Lane | When it applies | To merge | Who merges |
 |---|---|---|---|
 | 1. Low | Non-policy docs, copy, non-property unit tests outside the paths in §3, tiny scoped fixes | CI green + author self-check | Auto-merge |
-| 2. Normal | Features, UI screens, refactors, non-sensitive API or state changes | CI green + 1 fresh-context Opus 5.5 (high) review with no open Critical/High + live QA noted (user-facing) + `FEATURE_MAP.md` updated | Auto-merge |
-| 3. High | Any Lane 3 path (§3), with no Lane 4 item | CI green + Fable 5.2 (high) and Gemini 4 Neon (high, via Antigravity; if unavailable, Fable 5.2 high + Opus 5.5 high, noted in the PR), both with no open Critical/High, and each writing `Gate check: on ledger` when the PR has ledger items (§3) | Auto-merge |
+| 2. Normal | Features, UI screens, refactors, non-sensitive API or state changes | CI green + 1 fresh-context review with no open Critical/High (Opus 5.5 high; for Opus-built work, a fresh-context Opus 5.5 high or Gemini 4 Neon high) + live QA noted (user-facing) + `FEATURE_MAP.md` updated | Auto-merge |
+| 3. High | Any Lane 3 path (§3), with no Lane 4 item | CI green + the reviewers for the builder's model (below), with no open Critical/High, each writing `Gate check: on ledger` when the PR has ledger items (§3) | Auto-merge |
 | 4. Wasim's OK | Any Lane 4 item (§3) | Everything Lane 3 needs + Wasim's yes, recorded as the `wasim-approved` label | Auto-merge, armed after his yes |
 
-Auto-merge is armed only after the lane's reviews (and live QA, where needed) are done on that exact head: `gh pr merge <n> --auto --match-head-commit <sha>` (the merge queue sets the method). Before any later push, run `gh pr merge <n> --disable-auto` and push. To re-arm: CI green on the new head, and one of the lane's reviewers checks only the commits since the reviewed head (a delta check, not a new round) and finds no new Critical/High; for Lane 4, the gate also shows the approval carried over (§3). A fix pushed by round 3's Fable needs no delta check: its call is final. Lane 1 needs only CI.
+**Reviewers by the builder's model** (Lane 3 and Lane 4; decision [0029](docs/decisions/0029-reviewers-by-builder-model.md)):
+
+| Builder | Neon or another provider available | Only Claude models available |
+|---|---|---|
+| Opus 5.5 | Gemini 4 Neon (high, via Antigravity) + a fresh-context Opus 5.5 (high) | A fresh-context Opus 5.5 (high) + Sonnet 5.5 (high) |
+| Sonnet 5.5 | Opus 5.5 (high) + Gemini 4 Neon (high) | Opus 5.5 (high) alone |
+
+Any other provider's model may take Neon's seat; name the reviewers in the PR. Fable 5.2 reviews a PR only as the round 3 decider (§4), the stuck rule (`AGENTS.md` §5.5), a fill-in when no two eligible reviewers exist, or a milestone review (§4); never a single small PR. When only one reviewer is required and the PR has ledger items, the orchestrator posts the second `Gate check:` line after its own check of the diff against the ledger.
+
+Auto-merge is armed only after the lane's reviews (and live QA, where needed) are done on that exact head: `gh pr merge <n> --auto --match-head-commit <sha>` (the merge queue sets the method). Before any later push, run `gh pr merge <n> --disable-auto` and push. To re-arm: CI green on the new head, and one of the lane's reviewers checks only the commits since the reviewed head (a delta check, not a new round) and finds no new Critical/High; for Lane 4, the gate also shows the approval carried over (§3). A fix pushed by the round 3 decider needs no delta check: its call is final. Lane 1 needs only CI.
 
 ## 3. Lane 3, Lane 4 and the Gate ledger
 
@@ -50,9 +59,11 @@ Classify every finding by real user, agent, or system impact:
 
 1. Full review by the lane's reviewers.
 2. After the fix, only the reviewer who raised each Critical/High finding checks only the commits since round 1 and confirms their own findings are closed. A new finding is allowed only if it's Critical/High and the fix caused it. Once every reviewer has approved, there are no more rounds.
-3. If a Critical/High finding is still open, a fresh Fable 5.2 (xhigh) gets the finding, the diff and both sides' notes, and decides. Real: Fable fixes it itself. Not real: dismissed with a written reason on the PR. Its call is final.
+3. If a Critical/High finding is still open, a fresh Fable 5.2 (high; xhigh only if high can't decide) gets the finding, the diff and both sides' notes, and decides. Real: Fable fixes it itself. Not real: dismissed with a written reason on the PR. Its call is final.
 
 If Fable can't settle it, stop and send Wasim the short stuck report (`AGENTS.md` §5.5).
+
+**Milestone reviews.** Fable 5.2 (high) also reviews each milestone plan before it locks, and a milestone's consolidated PR (a `fleet/<topic>` branch into `main`), at most 2 rounds (3 in rare cases).
 
 ## 5. What to check (in order)
 
