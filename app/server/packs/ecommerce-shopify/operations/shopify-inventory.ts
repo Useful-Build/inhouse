@@ -1,7 +1,7 @@
 // What `shopify.inventory.restock` and `shopify.inventory.reduce` share (Stage 1 M3-S2, N21): one item's `available`
 // stock at one location, changed by 1 or more units, with a reason from Shopify's list narrowed per direction. Scope
 // `{ shop }`, one record, `units` = the quantity ("stock units"). The hub checks the same arguments again, strictly, and
-// sends them as `inventoryAdjustQuantities` with the action's idempotency key (hub/connectors/shopify/write/ops/inventory.ts).
+// sends them as `inventoryAdjustQuantities` with the action's idempotency key (hub/packs/ecommerce-shopify/write/ops/inventory.ts).
 import { z } from 'zod'
 import type { ResolveFacts } from '../../../permissions/types.ts'
 

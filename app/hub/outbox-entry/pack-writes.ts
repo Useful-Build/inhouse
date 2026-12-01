@@ -27,8 +27,8 @@ export type PackWriteHandler<K extends string = PackWriteKey> = {
 export type PackWriteHandlers<K extends string = PackWriteKey> = { readonly [P in K]?: PackWriteHandler<P> }
 
 /**
- * The write table: every key's handler. Throws when a key has no handler, a handler's key is no write key (or a core
- * key), an entry's `key` isn't the key it's listed under, or two packs list one key.
+ * The write table: every key's handler. Throws when a key has no handler, a handler's key is not in `keys`, an entry's `key` isn't the key it's listed under, or two packs list one key.
+ * It does not know the core's keys: that none is a pack write key comes from the caller's list (`PACK_WRITE_KEYS`).
  */
 export function writeHandlerTableOf<K extends string>(keys: readonly K[], packs: readonly PackWriteHandlers<K>[]): Readonly<Record<K, PackWriteHandler<K>>> {
   const known = new Set<string>(keys)

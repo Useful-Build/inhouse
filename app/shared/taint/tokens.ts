@@ -29,7 +29,7 @@ const HEX_RUN_RE = /[0-9A-Fa-f]{8,}/g
 const DATE_SHAPED = [/^\d{4}-\d{2}-\d{2}(?:[Tt]\d{2})?$/, /^\d{8}[Tt]\d{2,6}[Zz]?$/]
 const BASIC_DATE_RE = /^(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$/
 
-/** A whole leaf that is one bare Shopify id (as `hub/connectors/shopify/shape.ts` GID): no query rides on an exempt id. */
+/** A whole leaf that is one bare Shopify id (as `hub/packs/ecommerce-shopify/shape.ts` GID): no query rides on an exempt id. */
 const BARE_GID_RE = /^gid:\/\/shopify\/([A-Za-z0-9]+)\/\d+$/
 
 /**

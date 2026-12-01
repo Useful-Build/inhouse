@@ -41,7 +41,7 @@ async function bell(db: SoakDb, s: number, e: number): Promise<BellFacet> {
     if (str(f.creator_id) !== SYSTEM_MEMBER_ID) expectedIds.push(await hashId('rf_', `${str(f.slot_key)}|${str(f.creator_id)}`))
   }
   const notices = await db("SELECT id FROM notices WHERE template = 'routine_failed' AND at_ms >= ? AND at_ms < ?", [s, e])
-  // A morning notice's id is hash(slot_key|items) (today/result.ts), so it maps to its slot by recomputing it from the
+  // A morning notice's id is hash(slot_key|items) (server/packs/ecommerce-shopify/routines/result.ts), so it maps to its slot by recomputing it from the
   // notice's own item count; one that maps to no ended slot of the day is stray.
   const morningNotices = await db("SELECT id, json_extract(fields_json, '$.items') AS items FROM notices WHERE template = 'morning_check_found' AND at_ms >= ? AND at_ms < ?", [s, e])
   const ended = await db("SELECT slot_key FROM routine_slots WHERE routine_id = ? AND state = 'ended' AND ended_at_ms >= ? AND ended_at_ms < ?", [MORNING_ROUTINE_ID, s, e])

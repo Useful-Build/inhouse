@@ -122,7 +122,7 @@ describe('catalogue data is not tainted, customer and order data is (decision L2
     }],
     nextCursor: null,
   }
-  // order_get's shape (hub/connectors/shopify/tools/order-get.ts), with a customer the real tool never returns.
+  // order_get's shape (hub/packs/ecommerce-shopify/tools/order-get.ts), with a customer the real tool never returns.
   const ORDER = {
     order: {
       id: 'gid://shopify/Order/5550000001042', name: '#1042', processedAt: '2026-11-20T10:00:00Z',

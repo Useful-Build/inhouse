@@ -98,7 +98,7 @@ describe('the store-data upstreams', () => {
   })
 })
 
-// What the morning check reads (server/prompt/routines/morning-check.ts): the four searches it makes on every run (orders,
+// What the morning check reads (server/packs/ecommerce-shopify/routines/morning-check.ts): the four searches it makes on every run (orders,
 // refunds, returns, products; every case of the graded set's run on 2026-11-22 called each), paged to the end, plus one
 // order_get per order a problem it reports names, to fill the item. Driven through the hub's own tools over each case's
 // recorded upstream, so a field the tools leave out, cap or filter away fails here rather than in a paid run.

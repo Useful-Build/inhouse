@@ -1,7 +1,7 @@
 // `shopify.draft_order.create` (Stage 1 M3-S1, N21, section 0 Q1): one draft order in the brand's connected Shopify
 // store: 1 to 20 product variants with quantities, an optional staff note and tags. No customer, email, address,
 // discount, invoice or held stock, so it reaches no customer and moves no money: no effect flag, one record, one unit.
-// The hub checks the arguments again, strictly, and sends nothing else (hub/connectors/shopify/write/ops/draft-order-create.ts).
+// The hub checks the arguments again, strictly, and sends nothing else (hub/packs/ecommerce-shopify/write/ops/draft-order-create.ts).
 import { z } from 'zod'
 import { detailOf, PRODUCTS_UNREAD_TEXT, variantRow } from '../../../outbox/detail.ts'
 import { shopScope, TagsSchema } from './shopify-order-tags.ts'

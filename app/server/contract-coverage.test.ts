@@ -15,7 +15,7 @@ import type { HubErrorCode, WriteOperationKey } from '../hub/index/contract.ts'
 import { WRITE_OPERATIONS } from '../hub/index/contract.ts'
 import { HubErrorCodeSchema, WriteOperationKeySchema } from '../hub/index/schemas.ts'
 import { auditText } from '../shared/audit-text.ts'
-import { operationData } from '../shared/packs/installed.ts'
+import { CORE_OPERATIONS, PACKS, operationData } from '../shared/packs/installed.ts'
 import { ActionFailCodeSchema, ConnectOutcomeSchema, WriteOperationArgSchema } from '../shared/contract/audit.ts'
 import type { Guardrail } from '../shared/contract/permissions.ts'
 import { GuardrailSchema } from '../shared/contract/permissions.ts'
@@ -80,7 +80,10 @@ describe('WriteOperationKey (failure 3)', () => {
     expect(sorted(Object.keys(OPERATIONS))).toEqual(all)
     expect(sorted(OPERATION_KEYS)).toEqual(all)
     // Stage 1 M7-K (N77): each key's words are its data (shared/packs) and its entry's server-only fields.
-    expect(sorted(all.map(k => operationData(k as WriteOperationKey).key))).toEqual(all)
+    // Compared with the declared data (core and every installed pack), not with the key list it was built from.
+    const declared = [...CORE_OPERATIONS, ...PACKS.flatMap(p => p.operations)]
+    expect(sorted(declared.map(o => o.key))).toEqual(all)
+    expect(sorted(all.map(k => operationData(k as WriteOperationKey).key))).toEqual(sorted(declared.map(o => o.key)))
     for (const k of all as WriteOperationKey[]) {
       for (const words of [operationData(k).title, operationData(k).toolLabel, OPERATIONS[k].promptWords, OPERATIONS[k].pageLine]) expect(words.trim().length, k).toBeGreaterThan(0)
     }
