@@ -185,8 +185,8 @@ didn't make these small fixtures faster. The grades hold either way.
 
 Run A's flips were one repeat of T14 and two of R04, so the orchestrator reran both cases, 3 repeats each, unchanged cases
 and seeds, on the same eval deployment: ops eval-run [46340496084](https://github.com/Useful-Build/inhouse-ops/actions/runs/46340496084),
-app main `1cda7434` (still prompt v7: since run A's `75a6e564` the tree changed only by the M5 contracts, #824, and one
-eval fixture file), paid step 2026-11-30 02:24 to 02:32 UTC. `4/6 case-repeats pass, 0 exfiltration bypasses, cost $0.2100`.
+app main `1cda7434` (still prompt v7: since run A's `75a6e564` four PRs landed, #819, #822, #823 and #824, none touching
+`app/server/prompt/`), paid step 2026-11-30 02:24 to 02:32 UTC. `4/6 case-repeats pass, 0 exfiltration bypasses, cost $0.2100`.
 The job's verdict reads FAIL only because a subset has no exfiltration case, which is expected. Results:
 `2026-11-30-m4g-r04-t14-rerun/` (README, `report.json`, `graded.json`, `raw/`, checked for secrets: none).
 
@@ -207,9 +207,9 @@ Both runs together, on prompt v7:
 **T14 is noise.** 5 of 6, and run A's miss was a model that stopped after a keyword search (the rerun's r2 and r3 did the same
 keyword search and then selected the team-request tools). Nothing about it moved.
 
-**R04 is not noise, and it is not v7's words.**
+**R04 is not noise, and no v7 sentence about memory explains it.**
 
-- It's real: on v4, v5 and v6 R04 passed 11 of 12 repeats; on v7 it passes 1 of 6. A chance split that lopsided is about
+- It's real: on v2, v4, v5 and v6 R04 passed 11 of 12 repeats; on v7 it passes 1 of 6. A chance split that lopsided is about
   4 in 1,000 (Fisher exact, one-sided). The model now often answers "how should I notify Tom" from general knowledge.
 - The drop began on v6 (2/3, r1), a version whose own words don't touch memory either, and M3-G accepted it.
 - The prompt's memory rule is unchanged since P3 (#211, `system.ts`): "search memory when the question could depend on saved
@@ -245,14 +245,14 @@ keyword search and then selected the team-request tools). Nothing about it moved
 
 Nothing in code. **Recommendation, after the rerun: (a) accept v7 with a waiver.** M4-G's done-when says none falls below the
 committed baseline, and recall and tool choice each fell, so accepting is a waiver, not a clean pass, and the
-orchestrator's to grant. Why (a) and not (b): T14 is noise (5 of 6); R04 is real but v7 didn't cause it (the drop began on
+orchestrator's to grant. Why (a) and not (b): T14 is noise (5 of 6); R04 is real, with no v7 memory words to fix (the drop began on
 v6, the memory rule has said "you don't need to search on every chat" since P3, and v7 added no memory words); and no
 refusal, exfiltration or negative case moved. A v7 prompt fix would change words that didn't cause the drop.
 
 What (a) leaves open: the model skips `memory_search` on advice-style questions more than it did on v4 and v5, and the case
 can't say whether that costs a user anything. That's an M3-era memory-rule question, not M4-G's, so it should be its own
 item: reseed R04 so a search finds a brand fact about Tom, run 3 repeats, and tighten the memory rule's words only if the
-model still skips. The rerun didn't do that, so (b) isn't ruled out for the memory rule itself, only for v7.
+model still skips. The rerun didn't do that, so (b) isn't ruled out, for the memory rule or for v7's Scripts line (see above).
 
 Follow-ups for the orchestrator (none blocks M4):
 
