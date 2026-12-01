@@ -388,7 +388,7 @@ plan. M7 ran before M6 (Wasim, 2026-11-30), so the capability gate tests the age
 | M4 | Any MCP (+ optional browser) | Done (2026-11-30) |
 | M5 | Proactive mode | Parked (2026-11-30) |
 | M7 | Pack seam | Done (2026-12-01) |
-| M6 | Capability gate | Next |
+| M6 | Capability gate | Next, or folded into Stage 2 (to decide with Wasim) |
 | After | Operator tools | After the build |
 
 ### M1: Powerful core
