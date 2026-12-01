@@ -135,10 +135,10 @@ globalThis.__INHOUSE_HUB_TEST__ = false
 type Upstream = (req: Request) => Promise<Response>
 interface ShopConfig { shop: string; clientId: string; clientSecret: string }
 interface WriteInput { accountId: string; expect: { connectedAtMs: number; shop?: string }; args: unknown; idempotencyKey?: string }
-/** hub/connectors/shopify/write/provider.ts `MutationDoc`, `MutationAnswer`. */
+/** hub/packs/ecommerce-shopify/write/provider.ts `MutationDoc`, `MutationAnswer`. */
 interface MutationDoc { query: string; variables: Record<string, unknown> }
 type MutationAnswer = { ok: true; data: Record<string, unknown> } | { ok: false; result: WriteResult }
-/** hub/connectors/shopify/write/ops/types.ts `PreparedShopifyWriteOp`. */
+/** hub/packs/ecommerce-shopify/write/ops/types.ts `PreparedShopifyWriteOp`. */
 /** Stage 1 M3-S2: a call's steps, an optional lookup query and the mutation built from its answer (`PreparedCall`). */
 type MutationStep = { ok: true; doc: MutationDoc; read(data: Record<string, unknown>): WriteResult } | { ok: false; result: WriteResult }
 interface ShopOp {
@@ -162,15 +162,15 @@ interface SlackStub {
 interface HubCode {
   /** The write entry's logic (hub/outbox-entry/gateway.ts): the strict request schema, then the operation. */
   runWriteAction(deps: WriteDeps, req: WriteRequest): Promise<WriteResult>
-  /** hub/connectors/shopify/write/provider.ts: the one mutation document, its deadline and its sure or unsure answer. */
+  /** hub/packs/ecommerce-shopify/write/provider.ts: the one mutation document, its deadline and its sure or unsure answer. */
   postMutation(upstream: Upstream, config: ShopConfig, token: string, doc: MutationDoc, timeoutMs: number): Promise<MutationAnswer>
-  /** hub/connectors/shopify/write/ops/index.ts: each Shopify operation's strict arguments, document and reading. */
+  /** hub/packs/ecommerce-shopify/write/ops/index.ts: each Shopify operation's strict arguments, document and reading. */
   SHOPIFY_WRITE_OPS: Readonly<Record<string, ShopOp>>
   SHOPIFY_WRITE_ACCOUNT: string
   writeErr(code: HubErrorCode, sent: 'no' | 'unknown', detail?: string): WriteResult
   /** hub/connectors/slack/outbox.ts: the Slack post's argument check, account checks and channel re-check. */
   postSlackOutboxAction(stub: SlackStub, req: WriteInput): Promise<WriteResult>
-  /** hub/signin/providers/shopify.ts: the client-credentials grant. */
+  /** hub/packs/ecommerce-shopify/signin/provider.ts: the client-credentials grant. */
   requestGrant(upstream: Upstream, config: ShopConfig, nowMs: () => number): Promise<{ ok: true; accessToken: string } | { ok: false; code: HubErrorCode }>
   hubError(code: HubErrorCode, detail?: string): HubError
 }
@@ -386,7 +386,7 @@ class HubStandIn {
 
   #deps(call: Call): WriteDeps {
     return {
-      // ShopifyWriteCore.run (hub/connectors/shopify/write/core.ts) as it orders its checks, around the hub's own operation.
+      // ShopifyWriteCore.run (hub/packs/ecommerce-shopify/write/core.ts) as it orders its checks, around the hub's own operation.
       shopifyWrite: async input => {
         const op = this.#code.SHOPIFY_WRITE_OPS[input.operation]
         if (!op) return this.#code.writeErr('unknown_tool', 'no')

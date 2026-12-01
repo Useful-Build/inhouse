@@ -303,7 +303,7 @@ const settingChanged = line('setting.changed', {
 /** A backup's or a restore's id (ops/backup/backup.ts `timeId`): `<yyyymmdd>T<hhmmssSSS>Z-<8 hex>`. */
 const RestoreIdSchema = z.string().regex(/^\d{8}T\d{9}Z-[0-9a-f]{8}$/)
 
-/** A privacy request (server/webhooks/shopify-privacy): `pr_` + the first 128 bits of a SHA-256 over Shopify's webhook id, base64url. */
+/** A privacy request (server/packs/ecommerce-shopify/privacy): `pr_` + the first 128 bits of a SHA-256 over Shopify's webhook id, base64url. */
 export const PrivacyRequestIdSchema = z.string().regex(new RegExp(`^pr_${RANDOM}$`))
 /** Shopify's three compliance topics (https://shopify.dev/docs/apps/build/compliance/privacy-law-compliance). */
 export const PrivacyTopicSchema = z.enum(['customers/data_request', 'customers/redact', 'shop/redact'])

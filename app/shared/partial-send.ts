@@ -1,5 +1,5 @@
 // #487: the groups a multi-order Shopify write names when only part of it went out, read back from the hub's answer.
-// The hub's `readTags` (hub/connectors/shopify/write/ops/tags.ts) answers `sent: 'unknown'` with the detail
+// The hub's `readTags` (hub/packs/ecommerce-shopify/write/ops/tags.ts) answers `sent: 'unknown'` with the detail
 // `sent 9001,9002; refused 424242` (and `unclear ...`), which `hubError` (hub/index/errors.ts) puts after the code's fixed
 // text: `upstream rejected the request: sent 9001,9002; refused 424242`. The outbox keeps the order numbers for the person
 // who checks the send. No imports: the server and the hub's own test (hub/outbox-entry/partial-send.test.ts, which drives
@@ -14,7 +14,7 @@ export const PARTIAL_PREFIX: Readonly<Partial<Record<string, string>>> = {
   upstream_unavailable: 'upstream unavailable',
 }
 
-/** The most orders one hub call holds (hub/connectors/shopify/write/ops/tags.ts `ORDERS_PER_CALL_MAX`). */
+/** The most orders one hub call holds (hub/packs/ecommerce-shopify/write/ops/tags.ts `ORDERS_PER_CALL_MAX`). */
 export const ORDERS_PER_CALL_MAX = 5
 
 /** One group of the detail: a word and 1 to 5 order numbers (digits only). */

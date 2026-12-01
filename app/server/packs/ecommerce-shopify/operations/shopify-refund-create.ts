@@ -6,7 +6,7 @@
 // `resolve` refuses a currency other than the shop's (`ConnectedAccountFacts.currency`, copied from the hub), and every
 // refund while the shop's currency isn't known. At the send the hub asks Shopify's suggested refund for these lines and
 // sends only when it equals the amount ("the refund amount changed" otherwise), the amount explicit in its transactions
-// (hub/connectors/shopify/write/ops/refund-create.ts). `notifyCustomer` sends only Shopify's own refund email; the card
+// (hub/packs/ecommerce-shopify/write/ops/refund-create.ts). `notifyCustomer` sends only Shopify's own refund email; the card
 // says whether it will.
 import { z } from 'zod'
 import { detailOf, orderRow } from '../../../outbox/detail.ts'

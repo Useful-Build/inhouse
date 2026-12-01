@@ -2,7 +2,7 @@
 // 1 to 5 distinct clean tags, scope `{ shop }`, one record and one unit per order. A call over the bulk threshold, or a
 // multi-order call under a grant, splits into one item per order (`items`); a call collected into a batch stays one
 // item, so its line names every order in it (at most the bulk threshold, 5). The hub checks the arguments again,
-// strictly, and takes at most 5 orders in one call (hub/connectors/shopify/write/ops/tags.ts).
+// strictly, and takes at most 5 orders in one call (hub/packs/ecommerce-shopify/write/ops/tags.ts).
 import { z } from 'zod'
 import type { ActionDetail } from '../../../../shared/contract/actions.ts'
 import { andList, countOf } from '../../../outbox/operations/count-words.ts'
