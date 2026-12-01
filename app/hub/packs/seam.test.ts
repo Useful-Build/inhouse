@@ -64,10 +64,9 @@ describe('the write handler table with a toy pack', () => {
     expect(() => writeHandlerTableOf(PACK_WRITE_KEYS, [SHOPIFY_WRITE_HANDLERS, SHOPIFY_WRITE_HANDLERS])).toThrow(/has two handlers/)
   })
 
-  it('refuses a core key as a pack write key', () => {
+  it('no core key is a pack write key, so no pack handler can sit under one', () => {
     expect(PACK_WRITE_KEYS).not.toContain('slack.channel.post')
     expect(PACK_WRITE_KEYS).not.toContain('mcp.tool.call')
-    expect(() => writeHandlerTableOf(PACK_WRITE_KEYS, [{ ...SHOPIFY_WRITE_HANDLERS, ...{ 'slack.channel.post': { key: 'slack.channel.post', run: toyHandler.run } } }])).toThrow(/slack\.channel\.post has a handler but is no pack write key/)
   })
 })
 

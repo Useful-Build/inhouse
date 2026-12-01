@@ -30,7 +30,7 @@ export type WriteOperationKey = CoreOperationKey | (typeof PACKS)[number]['opera
 
 /**
  * Every operation of `core` and `packs`, sorted by `order`. Throws when two share an `order` or a key, when a pack's key
- * equals a core key, when it claims a core connector's id, or when it doesn't start with one of that pack's own connector ids and a dot, so a pack can't
+ * equals a core key, when it claims a core connector's id or one another pack claims, or when it doesn't start with one of that pack's own connector ids and a dot, so a pack can't
  * redefine `slack.channel.post` or write under another connector's name. Pure: the seam tests call it with other packs.
  */
 export function operationsOf(core: readonly OperationData[], packs: readonly PackData[]): OperationData[] {
@@ -38,8 +38,14 @@ export function operationsOf(core: readonly OperationData[], packs: readonly Pac
   // A core connector's id is its operations' key prefix (`slack`, `mcp`): a pack may not claim one, or its keys could sit
   // under a core connector's name.
   const coreConnectors = new Set(core.map(o => o.key.split('.')[0]!))
+  const claimed = new Map<string, string>()
   for (const p of packs) {
-    for (const c of p.connectors) if (coreConnectors.has(c)) throw new Error(`pack ${p.id}: ${c} is a core connector`)
+    for (const c of p.connectors) {
+      if (coreConnectors.has(c.split('.')[0]!)) throw new Error(`pack ${p.id}: ${c} is a core connector`)
+      const other = claimed.get(c)
+      if (other !== undefined) throw new Error(`pack ${p.id}: connector ${c} is already claimed by pack ${other}`)
+      claimed.set(c, p.id)
+    }
     for (const o of p.operations) {
       if (coreKeys.has(o.key)) throw new Error(`pack ${p.id}: ${o.key} is a core operation`)
       if (!p.connectors.some(c => o.key.startsWith(`${c}.`))) throw new Error(`pack ${p.id}: ${o.key} doesn't start with one of its connectors (${p.connectors.join(', ')})`)

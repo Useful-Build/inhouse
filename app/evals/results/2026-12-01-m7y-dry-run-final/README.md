@@ -2,7 +2,7 @@
 
 ## Question
 
-(the orchestrator fills this in)
+Does the fake-target eval suite give the same answer before and after M7's pack seam? This run is on ab0ae997 plus the M7-Y changes (committed as 8582e21). Compared in `../2026-12-01-m7y-dry-run.md`.
 
 ## What ran
 

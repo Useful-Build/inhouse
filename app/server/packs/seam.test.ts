@@ -19,7 +19,11 @@ const TOY = {
   operations: [{ key: 'toy.thing.do', order: 100, title: 'Do a toy thing', toolLabel: 'Toy', limits: { perDay: false, batch: false, money: false } }],
 } as const satisfies PackData
 
-/** The toy's entry: only what the builder reads (`key`), plus the words the real entries carry. */
+/**
+ * The toy's entry: only what the builder reads (`key`), plus the words the real entries carry. It is not a full
+ * `OperationEntry`: a second real pack must also extend the core's connector union (`OperationConnector`, N84) and the
+ * account lists, which stay in the core on purpose.
+ */
 const toyEntry = { key: 'toy.thing.do', promptWords: 'do a toy thing', pageLine: 'Toy things' } as const
 
 const toyRoutine: PackRoutine = {

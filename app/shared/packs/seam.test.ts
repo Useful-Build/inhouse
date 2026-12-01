@@ -23,7 +23,7 @@ describe('the data seam with a toy pack', () => {
     expect(all.at(-1)).toEqual(TOY.operations[0])
     for (const o of [...CORE_OPERATIONS, ...ECOMMERCE_SHOPIFY.operations]) {
       expect(all.find(a => a.key === o.key), o.key).toEqual(o)
-      expect(operationData(o.key as (typeof WRITE_OPERATIONS)[number]), o.key).toEqual(o)
+      expect(operationData(o.key), o.key).toEqual(o)
     }
   })
 
@@ -68,9 +68,14 @@ describe('the data seam refuses a bad pack', () => {
     expect(build({ id: 'p', connectors: ['toy', 'mcp'], operations: [op('toy.a.do', 100)] })).toThrow(/mcp is a core connector/)
   })
 
-  it('a key listed twice, within a pack and across two', () => {
+  it('a connector id of a core connector given as a dotted id, and one another pack claims', () => {
+    expect(build({ id: 'p', connectors: ['slack.extra'], operations: [op('slack.extra.do', 100)] })).toThrow(/slack\.extra is a core connector/)
+    expect(build(TOY, { id: 'q', connectors: ['toy'], operations: [op('toy.other.do', 101)] })).toThrow(/pack q: connector toy is already claimed by pack toy-pack/)
+    expect(build(ECOMMERCE_SHOPIFY, { id: 'q', connectors: ['shopify'], operations: [op('shopify.other.do', 101)] })).toThrow(/already claimed by pack ecommerce-shopify/)
+  })
+
+  it('a key listed twice within a pack (across two packs the connector claim refuses it first)', () => {
     expect(build({ id: 'p', connectors: ['toy'], operations: [op('toy.a.do', 100), op('toy.a.do', 101)] })).toThrow(/toy\.a\.do is listed twice/)
-    expect(build(TOY, { id: 'q', connectors: ['toy'], operations: [op('toy.thing.do', 101)] })).toThrow(/toy\.thing\.do is listed twice/)
   })
 
   it('a duplicate in the core list itself', () => {

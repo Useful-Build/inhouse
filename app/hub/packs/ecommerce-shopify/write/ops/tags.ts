@@ -17,7 +17,7 @@ import { rootOutcome, type RootOutcome } from './types'
 export const ORDERS_PER_CALL_MAX = 5
 
 const ORDER_GID = /^gid:\/\/shopify\/Order\/([1-9]\d{0,19})$/
-// Tags (#491: exactly the server's rule, server/outbox/operations/shopify-order-tags.ts `TagSchema`): 1..40 chars, no
+// Tags (#491: exactly the server's rule, server/packs/ecommerce-shopify/operations/shopify-order-tags.ts `TagSchema`): 1..40 chars, no
 // comma (Shopify splits on commas), no control or format character (C0, DEL, C1, bidi, zero-width), no surrounding space
 // (refused, never trimmed: what the person approved is what goes out).
 const TAG_RE = /^[^,\p{Cc}\p{Cf}]+$/u
