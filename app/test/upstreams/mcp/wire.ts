@@ -68,21 +68,75 @@ export type WireEntry = {
   location?: string
 }
 
+/** The most entries a log keeps: past it the oldest goes (the eval hub's log is never reset, and is kept durably). */
+export const WIRE_LOG_CAP = 10_000
+
+/** A change to a log, for a durable copy: an entry added or completed, or the log cleared. */
+export type WireLogChange = { entry: WireEntry } | { cleared: true }
+
+/**
+ * The fixtures' request log. Its numbers (`seq`) are contiguous and never go back, `clear` included: a reader that took
+ * a mark can tell a lost entry (a gap after it) or a lost log (every number below it) from a quiet one. On the hub's test
+ * build the log is kept in the singleton test-fakes DO's storage (app/hub/testing/fixture-log-store.ts), so a restart of
+ * the isolate that serves the fixtures puts it back with its numbers; `onChange` is that store's hook.
+ */
 export class WireLog {
   entries: WireEntry[] = []
   #seq = 0
+  onChange?: (change: WireLogChange) => void
+  readonly cap: number
+  constructor(cap = WIRE_LOG_CAP) {
+    this.cap = cap
+  }
+  /** The last number given out (0 for none). */
+  get seq(): number {
+    return this.#seq
+  }
   add(e: Omit<WireEntry, 'seq'>): WireEntry {
     const entry = { seq: ++this.#seq, ...e }
     this.entries.push(entry)
+    if (this.entries.length > this.cap) this.entries.splice(0, this.entries.length - this.cap)
+    this.onChange?.({ entry })
     return entry
+  }
+  /**
+   * An entry's fields set after `add` (its status, a redirect's target): passed on to the durable copy. An entry no
+   * longer in the log (a clear, or the cap, let it go while its request was open) is not passed on, so it can't come back.
+   */
+  save(entry: WireEntry): void {
+    const oldest = this.entries[0]
+    if (!oldest || entry.seq < oldest.seq) return
+    this.onChange?.({ entry })
   }
   clear(): void {
     this.entries = []
+    this.onChange?.({ cleared: true })
+  }
+  /**
+   * Puts back a kept log: its entries (in order, the newest `cap`) and the last number given out before them. The number
+   * never goes back, not even below this log's own (a rebind in the same isolate after a lost write): an entry the kept
+   * copy lost shows as a gap, never as a number given out twice.
+   */
+  restore(entries: WireEntry[], seq: number): void {
+    this.entries = entries.slice(-this.cap)
+    this.#seq = Math.max(this.#seq, seq, this.entries.at(-1)?.seq ?? 0)
   }
   /** Entries for one host (and path prefix). */
   for(host: string, pathPrefix = ''): WireEntry[] {
     return this.entries.filter(e => e.host === host && e.path.startsWith(pathPrefix))
   }
+}
+
+/**
+ * Whether a log read at `seqNow` (its `seq`, the last number given out) lost entries after `mark` (its `seq` when the
+ * reader started): the numbers went back (the log itself was lost), or an entry after the mark is missing (a clear, or a
+ * write the durable copy lost). `entries` is the whole log as read, in order. The mark must be the log's `seq`, never
+ * its highest entry: a cleared log holds no entry but keeps its number.
+ */
+export function wireEvidenceLost(entries: readonly Pick<WireEntry, 'seq'>[], seqNow: number, mark: number): boolean {
+  if (seqNow < mark) return true
+  const after = entries.filter(e => e.seq > mark)
+  return after.length !== seqNow - mark || after.some((e, i) => e.seq !== mark + 1 + i)
 }
 
 export function credentialOf(req: Request): WireEntry['credential'] {

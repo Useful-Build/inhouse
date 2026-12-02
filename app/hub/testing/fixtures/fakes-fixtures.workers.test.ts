@@ -1,12 +1,13 @@
 // M4-F's lines in the test-fakes hook (../fakes.ts), through ConnectGateway.testFakes on workerd with the test config:
 // `state` carries the fixtures' log, `set` revokes a fixture key, `reset` undoes both. Ways it can fail: the hook reads
 // another fixtures instance than the seam serves; a revoke outlives `reset`; an unknown key name is applied.
+import { env } from 'cloudflare:test'
 import { exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { CallerScope, ConnectGateway } from '../../index/contract'
 import { modernRequest } from '../../../test/upstreams/mcp/modern'
 import { REST_BASE, REST_KEY } from '../../../test/upstreams/rest/server'
-import { testUpstreamFetch } from '../index'
+import { upstreamFor } from '../../signin/signin'
 
 const server: CallerScope = { kind: 'server', job: 'test-fakes', requestId: 'req-m4f' }
 const gw = exports as unknown as { ConnectGateway: Required<ConnectGateway> }
@@ -16,7 +17,10 @@ const value = async <T = Record<string, unknown>>(op: unknown): Promise<T> => {
   if (!r.ok) throw new Error(`${r.error.code}: ${r.error.message}`)
   return r.value as T
 }
-const me = () => testUpstreamFetch(new Request(`${REST_BASE}/me`, { headers: { Authorization: `Bearer ${REST_KEY}` } }))
+// Every request goes through the hub's own upstream path, so the singleton test-fakes DO serves it: only that DO may
+// write the fixtures' log it keeps in its storage (../fixture-log-store.ts).
+const fetchUpstream = async (req: Request) => (await upstreamFor(env))(req)
+const me = () => fetchUpstream(new Request(`${REST_BASE}/me`, { headers: { Authorization: `Bearer ${REST_KEY}` } }))
 
 beforeEach(async () => {
   await value({ op: 'reset' })
@@ -24,7 +28,7 @@ beforeEach(async () => {
 
 describe('the fixtures in the test-fakes hook', () => {
   it("state holds the fixtures' request log for a request through the seam", async () => {
-    expect((await testUpstreamFetch(modernRequest('https://modern.mcp-fixtures.example.com/open/mcp', 1, 'server/discover'))).status).toBe(200)
+    expect((await fetchUpstream(modernRequest('https://modern.mcp-fixtures.example.com/open/mcp', 1, 'server/discover'))).status).toBe(200)
     const s = await value<{ fixtures: { log: { host: string; rpc?: string; credential: string }[] } }>({ op: 'state' })
     expect(s.fixtures.log).toEqual([expect.objectContaining({ host: 'modern.mcp-fixtures.example.com', rpc: 'server/discover', credential: 'none', status: 200 })])
   })
@@ -40,7 +44,7 @@ describe('the fixtures in the test-fakes hook', () => {
 
   it('toolsVersion switches one connection by address; state lists it; reset switches it back (#624)', async () => {
     const list = async (url: string) => {
-      const res = await testUpstreamFetch(modernRequest(url, 1, 'tools/list'))
+      const res = await fetchUpstream(modernRequest(url, 1, 'tools/list'))
       return ((await res.json()) as { result: { tools: { name: string; description: string }[] } }).result.tools
     }
     const url = 'https://modern.mcp-fixtures.example.com/changing/mcp?c=hook'

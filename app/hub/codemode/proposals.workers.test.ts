@@ -7,14 +7,15 @@
 //  4. a write in a script that wasn't admitted (no `propose`) proposes, or a script that failed after proposing hands
 //     its proposals over;
 //  5. a proposed connection write reaches its server (the control: the script's read on the same server does).
-import { reset } from 'cloudflare:test'
+import { env, reset, runInDurableObject } from 'cloudflare:test'
 import { exports } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CallerScope, CallToolValue, ConnectGateway, HubResult, ReadGateway } from '../index/contract'
-import { mcpFixtures, testUpstreams } from '../testing/index'
+import { attachFakeStorage, mcpFixtures, testUpstreams } from '../testing/index'
 import { createShopifyUpstream } from '../../test/upstreams/shopify/server'
 import { dataset } from '../../test/upstreams/shopify/recordings/fixture/dataset'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
+import { TEST_FAKES_DO_NAME } from '../signin/signin'
 
 const SHOP_HOST = 'example-fixture.myshopify.com'
 const MODERN = `https://${HOSTS.modern}`
@@ -31,7 +32,12 @@ const unique = () => `wkp${Date.now().toString(36)}${(n++).toString(36)}`.slice(
 beforeEach(async () => {
   await reset()
   testUpstreams.set(SHOP_HOST, createShopifyUpstream(dataset))
-  mcpFixtures.reset()
+  // The fixtures' log is kept in the singleton test-fakes DO's storage (testing/fixture-log-store.ts), which only that DO
+  // may write: reset them inside it, bound to its storage as the reset above left it.
+  await runInDurableObject(env.SIGNIN.get(env.SIGNIN.idFromName(TEST_FAKES_DO_NAME)), (_o, state) => {
+    attachFakeStorage(state.storage)
+    mcpFixtures.reset()
+  })
 })
 afterEach(() => {
   testUpstreams.set(SHOP_HOST, createShopifyUpstream(dataset))
