@@ -33,7 +33,18 @@ async function start(page: Page, hash: string, theme: Theme = 'light') {
 }
 /** Moves within the app without a reload: the demo's cards, questions and permissions live in memory, as the server's do. */
 const go = (page: Page, hash: string) => page.evaluate(h => { location.hash = h }, hash)
-const settled = (page: Page) => page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.timeline instanceof DocumentTimeline && a.effect?.getTiming().iterations !== Infinity).map(a => a.finished)))
+/**
+ * Waits until no finite animation is running. A transition the browser cancels when a newer style change replaces it (seen
+ * in CI: the `background-color` of a chat's trace-collapsible trigger) rejects its `finished` with an AbortError: it's over,
+ * so look again for what runs now. Any other rejection is a real error.
+ */
+const settled = (page: Page) =>
+  page.evaluate(async () => {
+    const running = () => document.getAnimations().filter(a => a.timeline instanceof DocumentTimeline && a.effect?.getTiming().iterations !== Infinity && a.playState === 'running')
+    for (let now = running(); now.length > 0; now = running()) {
+      await Promise.all(now.map(a => a.finished.catch(e => { if (!(e instanceof DOMException && e.name === 'AbortError')) throw e })))
+    }
+  })
 const shot = async (page: Page, name: string, fullPage = false) => {
   await settled(page)
   await page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage })
