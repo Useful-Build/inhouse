@@ -253,13 +253,25 @@ describe('the guarded options', () => {
     const post: HookCallbackMatcher = { hooks: [async () => ({})] }
     const o = guards.apply({ ...base(c), hooks: { PreToolUse: [theirs], PostToolUse: [post] } }, c, run)
     const pre = o.hooks!.PreToolUse!
-    // Ours, in order: the helper hook (every tool), WebFetch's, the defer hook (question_ask), the audit hook (every tool).
-    expect(pre).toHaveLength(5)
-    expect(pre.map((m) => m.matcher)).toEqual([undefined, 'WebFetch', 'mcp__inhouse__question_ask', undefined, undefined])
-    for (const m of pre.slice(0, 4)) expect(m.onFailure).toBe('block')
-    expect(pre[3]!.timeout).toBe(AUDIT_HOOK_TIMEOUT_S)
-    expect(pre[4]).toBe(theirs)
+    // Ours, in order: the helper hook (every tool), WebFetch's, the outputs hook (the file tools), the defer hook
+    // (question_ask), the audit hook (every tool).
+    expect(pre).toHaveLength(6)
+    expect(pre.map((m) => m.matcher)).toEqual([undefined, 'WebFetch', 'Write|Edit|NotebookEdit', 'mcp__inhouse__question_ask', undefined, undefined])
+    for (const m of pre.slice(0, 5)) expect(m.onFailure).toBe('block')
+    expect(pre[4]!.timeout).toBe(AUDIT_HOOK_TIMEOUT_S)
+    expect(pre[5]).toBe(theirs)
     expect(o.hooks!.PostToolUse).toEqual([post])
+  })
+
+  it.prop([config])("the outputs hook judges the session's own folder: a Write to its root is refused, to its outputs/ let go", async (c) => {
+    const workDir = sessionPaths(c.chatId).workDir
+    const hook = guards.apply(base(c), c, run).hooks!.PreToolUse![2]!
+    const write = async (file_path: string) =>
+      (await hook.hooks[0]!({ hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path, content: 'x' }, tool_use_id: 'u1', session_id: 's', transcript_path: '', cwd: workDir } as never, 'u1', {
+        signal: new AbortController().signal,
+      })) as { hookSpecificOutput?: { permissionDecision?: string } }
+    expect((await write(`${workDir}/summary.md`)).hookSpecificOutput?.permissionDecision).toBe('deny')
+    expect(await write(`${workDir}/outputs/summary.md`)).toEqual({})
   })
 
   it("refuses settings files, a foreign MCP server, a cwd outside the work root and a home or temp folder that isn't the user's own", () => {
@@ -330,8 +342,8 @@ describe('the guarded options', () => {
     const sent: AuditEntry[] = []
     let settle!: { resolve: () => void; reject: (e: Error) => void }
     const ctx: RunContext = { loneToolCall: async () => false, audit: (e) => (sent.push(e), new Promise<void>((resolve, reject) => (settle = { resolve, reject }))) }
-    // The audit hook: the fourth of ours (after the helper, WebFetch and defer hooks).
-    const hook = guards.apply(base(c), c, ctx).hooks!.PreToolUse![3]!
+    // The audit hook: the fifth of ours (after the helper, WebFetch, outputs and defer hooks).
+    const hook = guards.apply(base(c), c, ctx).hooks!.PreToolUse![4]!
     expect(hook.timeout).toBe(AUDIT_HOOK_TIMEOUT_S)
     expect(hook.onFailure).toBe('block')
     const call = (id: string) =>

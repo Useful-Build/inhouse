@@ -9,6 +9,7 @@ import type { APIRequestContext } from '@playwright/test'
 import { actor, call, endLiveGrants, expectError, me } from './kit.ts'
 import { writeSql } from './db.ts'
 import { answerOf, createChat, needsContainer, send, textOf } from './chat-kit.ts'
+import { WRITE_OUTSIDE_CONTENT } from '../../test/scripted-model/scenarios.ts'
 
 const dana = actor('memberA')
 const leo = actor('memberB')
@@ -167,6 +168,27 @@ test('a file the agent wrote to outputs/ is listed, and downloads for any member
   }
   // The chat's own file list stays the owner's.
   for (const other of [leo, admin]) expectError(await call(request, other, 'GET', `/api/chats/${chat}/files`), 404, 'not_found')
+})
+
+// M6 CAP-01: the agent wrote its file to the work folder's root, which the person never gets, and said it saved it. The
+// runner's outputs hook refuses that write and says where the file goes; the scenario writes it again to outputs/.
+test('a file the agent writes outside outputs/ is refused, and the same turn saves it to outputs/ for the person', async ({ request }) => {
+  needsContainer()
+  const chat = await createChat(request, dana)
+  const sent = await send(request, dana, chat, 'scenario:write-outside-outputs save the supplier summary')
+  // The scenario's turns each check the one before (the refusal's words included), so the answer comes only on that path.
+  expect(textOf(await answerOf(request, dana, chat, sent.turnId))).toBe('Saved outputs/supplier-summary.md.')
+  let out: { fileId: string; path: string; bytes: number }[] = []
+  await expect.poll(async () => {
+    const l = await call(request, dana, 'GET', `/api/chats/${chat}/files`)
+    expect(l.status, l.text).toBe(200)
+    out = l.json.items.filter((f: { kind: string }) => f.kind === 'output')
+    return out.length
+  }, { timeout: 60_000, message: 'the saved file in the chat\'s file list' }).toBe(1)
+  expect(out[0]).toMatchObject({ path: 'outputs/supplier-summary.md', bytes: Buffer.byteLength(WRITE_OUTSIDE_CONTENT) })
+  const got = await call(request, dana, 'GET', `/api/files/${out[0]!.fileId}`)
+  expect(got.status, got.text).toBe(200)
+  expect(got.text).toBe(WRITE_OUTSIDE_CONTENT)
 })
 
 test('an attachment is named in the turn that carries it: the send is accepted and the turn answers', async ({ request }) => {

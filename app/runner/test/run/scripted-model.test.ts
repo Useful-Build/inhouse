@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs'
 import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { createScriptedModel, type MessagesRequest, type ScriptedBranch, type ScriptedTurn } from '../../../test/scripted-model/index.ts'
-import { HARNESS_MODEL, MORNING_CHECK_ANSWER, MORNING_CHECK_OUTAGE_ANSWER, SCENARIOS, mainLoop, resultOf, STRUCTURED_BAD_TURNS, STRUCTURED_SCHEMA, openParallelHold, parallelSubagents, subagentMarker } from '../../../test/scripted-model/scenarios.ts'
+import { HARNESS_MODEL, MORNING_CHECK_ANSWER, OUTPUTS_REFUSAL, WRITE_OUTSIDE_CONTENT, MORNING_CHECK_OUTAGE_ANSWER, SCENARIOS, mainLoop, resultOf, STRUCTURED_BAD_TURNS, STRUCTURED_SCHEMA, openParallelHold, parallelSubagents, subagentMarker } from '../../../test/scripted-model/scenarios.ts'
 
 type Msg = { role: 'user' | 'assistant'; content: unknown }
 const req = (messages: Msg[], stream = false, extra: Record<string, unknown> = {}) =>
@@ -176,6 +176,37 @@ describe('the scripted model', () => {
     const res = await model.handle(memoryReq([{ role: 'user', content: 'q' }, asked, toolResult('toolu_scripted_memory_team')]), 'memory-save-team')
     expect(res.status).toBe(200)
     expect(((await res.json()) as { content: { text: string }[] }).content[0]!.text).toBe('Saved for the team.')
+  })
+
+  it('write-outside-outputs: pwd, a Write to the folder root, then (only once the outputs hook refused it) the same file to outputs/', async () => {
+    const model = createScriptedModel(SCENARIOS)
+    const name = 'write-outside-outputs'
+    const writeReq = (messages: Msg[]) => req(messages, false, { model: HARNESS_MODEL, tools: [{ name: 'Bash' }, { name: 'Write' }] })
+    type Block = { type: string; id?: string; name?: string; input?: Record<string, unknown>; text?: string }
+    const answer = async (messages: Msg[]) => {
+      const res = await model.handle(writeReq(messages), name)
+      return { status: res.status, content: res.status === 200 ? ((await res.json()) as { content: Block[] }).content : [] }
+    }
+    const dir = '/work/eval-e8038fd0014c4f15aef93d55'
+    const t0 = await answer([{ role: 'user', content: 'q' }])
+    expect(t0.content).toEqual([expect.objectContaining({ type: 'tool_use', name: 'Bash', input: { command: 'pwd', description: 'Show the working folder' } })])
+    const pwdResult = (text: string): Msg => ({ role: 'user', content: [{ type: 'tool_result', tool_use_id: t0.content[0]!.id, content: text }] })
+    const upTo1 = [{ role: 'user' as const, content: 'q' }, { role: 'assistant' as const, content: t0.content }, pwdResult(`${dir}\n`)]
+    // A pwd that isn't a session folder is a miss, not a guess.
+    expect((await answer([...upTo1.slice(0, 2), pwdResult('/tmp')])).status).toBe(400)
+    const t1 = await answer(upTo1)
+    expect(t1.content).toEqual([expect.objectContaining({ type: 'tool_use', name: 'Write', input: { file_path: `${dir}/supplier-summary.md`, content: WRITE_OUTSIDE_CONTENT } })])
+    const writeResult = (id: string, text: string, error: boolean): Msg => ({ role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: text, ...(error ? { is_error: true } : {}) }] })
+    const upTo2 = (result: Msg) => [...upTo1, { role: 'assistant' as const, content: t1.content }, result]
+    // The root write went through, or was refused for another reason: a miss (the hook didn't do it).
+    expect((await answer(upTo2(writeResult(t1.content[0]!.id!, 'File created', false)))).status).toBe(400)
+    expect((await answer(upTo2(writeResult(t1.content[0]!.id!, 'Permission denied', true)))).status).toBe(400)
+    const refusal = writeResult(t1.content[0]!.id!, `Not saved: supplier-summary.md is outside the outputs/ folder, and ${OUTPUTS_REFUSAL}.`, true)
+    const t2 = await answer(upTo2(refusal))
+    expect(t2.content).toEqual([expect.objectContaining({ type: 'tool_use', name: 'Write', input: { file_path: `${dir}/outputs/supplier-summary.md`, content: WRITE_OUTSIDE_CONTENT } })])
+    const upTo3 = (result: Msg) => [...upTo2(refusal), { role: 'assistant' as const, content: t2.content }, result]
+    expect((await answer(upTo3(writeResult(t2.content[0]!.id!, 'denied', true)))).status).toBe(400)
+    expect((await answer(upTo3(writeResult(t2.content[0]!.id!, 'File created', false)))).content).toEqual([{ type: 'text', text: 'Saved outputs/supplier-summary.md.' }])
   })
 
   it("ask: the resume (turn 1) answers only a request whose last user message carries the question's result", async () => {
