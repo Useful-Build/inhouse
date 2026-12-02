@@ -150,6 +150,8 @@ describe('one live run per id (#808 round 1, 2b)', () => {
     await firstEntered
     const b = w.go(code, gated)
     await secondAsking
+    // Let run 2 run on if it can: a ledger that never made it wait would let it reach its script by now.
+    await new Promise<void>(r => setImmediate(r))
     // Run 2 is at the ledger, run 1 holds the id (open on the gate): run 2 has not got its turn, so not its script.
     expect(secondGotTurn).toBe(false)
     expect(order).toEqual(['first'])
