@@ -226,7 +226,8 @@ test.describe('Toasts on a phone', () => {
 
   test('the stack sits above the composer in a chat, and Undo and close are tap-size', async ({ fx, page }) => {
     await start(page, fx, '#/chats/refunds')
-    await page.locator('main').getByRole('button', { name: 'More' }).last().click({ force: true })
+    // No `force`: the click waits for the button to stop moving while the thread lays out and scrolls to its end.
+    await page.locator('main').getByRole('button', { name: 'More' }).last().click()
     await page.getByRole('menuitem', { name: 'Delete' }).click()
     const deleted = toast(page, 'Message deleted')
     await expect(deleted).toBeVisible()
