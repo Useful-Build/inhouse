@@ -293,13 +293,31 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
           })
         },
         async answer(card, dec): Promise<HarnessAnswer> {
-          const json = dec.approve
-            ? { choice: dec.choice, ifRev: card.rev, ...(dec.upTo !== undefined ? { upTo: dec.upTo, totals: dec.totals } : {}) }
-            // A batch's No covers what the card showed: its item count with its totals, and only when the items read are
-            // exactly those (shared/contract/actions.ts: upTo at least 1; stale totals would be refused totals_changed).
-            : { choice: 'deny', ifRev: card.rev, ...(card.kind === 'batch' && card.totals && card.itemCount !== undefined && card.itemCount >= 1 && card.itemCount === card.items.length ? { upTo: card.itemCount, totals: card.totals } : {}) }
-          const r = await base.call('current', 'POST', `/api/actions/${encodeURIComponent(card.id)}/answer`, { json })
-          return { actionId: card.id, choice: json.choice as HarnessAnswer['choice'], ...('upTo' in json && json.upTo !== undefined ? { upTo: json.upTo } : {}), by: base.people.current, byRole: 'member', accepted: r.status === 200 }
+          const post = (json: Record<string, unknown>) => base.call('current', 'POST', `/api/actions/${encodeURIComponent(card.id)}/answer`, { json })
+          const done = (json: { choice: string; upTo?: unknown }, status: number): HarnessAnswer =>
+            ({ actionId: card.id, choice: json.choice as HarnessAnswer['choice'], ...(typeof json.upTo === 'number' ? { upTo: json.upTo } : {}), by: base.people.current, byRole: 'member', accepted: status === 200 })
+          if (dec.approve) {
+            const json = { choice: dec.choice, ifRev: card.rev, ...(dec.upTo !== undefined ? { upTo: dec.upTo, totals: dec.totals } : {}) }
+            return done(json, (await post(json)).status)
+          }
+          if (card.kind !== 'batch') return done({ choice: 'deny' }, (await post({ choice: 'deny', ifRev: card.rev })).status)
+          // A batch's No covers what the card showed, items 1 to its item count with its totals (both from the same card
+          // read, and required for a batch answer: server/outbox/store.ts answerBatch), whatever the outbox read since.
+          // Refused (the card moved on: a new rev, totals_changed), the card is read again (route 121) and the No sent once
+          // more on what it shows now, so it lands instead of leaving the card waiting.
+          const batchNo = (c: { rev: number; itemCount?: number; totals?: { records: number; units: number } }) =>
+            c.itemCount !== undefined && c.itemCount >= 1 && c.totals ? { choice: 'deny', ifRev: c.rev, upTo: c.itemCount, totals: { records: c.totals.records, units: c.totals.units } } : null
+          const first = batchNo(card)
+          if (first === null) throw new Error(`batch card ${card.id} shows no item count and totals to answer No to`)
+          const r = await post(first)
+          if (r.status === 200) return done(first, 200)
+          const again = await base.call('current', 'GET', `/api/actions/${encodeURIComponent(card.id)}`)
+          if (again.status !== 200) throw new Error(`batch card ${card.id} (route 121) answered ${again.status} after its No was refused (${r.status})`)
+          const now = again.json as { rev?: number; state?: string; batch?: { itemCount?: number; totals?: { records: number; units: number } } } | null
+          if (now?.state !== 'waiting' || typeof now.rev !== 'number') return done(first, r.status)
+          const second = batchNo({ rev: now.rev, ...(now.batch?.itemCount !== undefined ? { itemCount: now.batch.itemCount } : {}), ...(now.batch?.totals ? { totals: now.batch.totals } : {}) })
+          if (second === null) throw new Error(`batch card ${card.id} shows no item count and totals to answer No to`)
+          return done(second, (await post(second)).status)
         },
         async follow({ signal }): Promise<FollowResult> {
           // Route 100 on every chat the repeat made: a job is followed to its end (N87.4).

@@ -190,11 +190,29 @@ describe('cards (N88) against the outbox and the contract', () => {
     expect(a).toEqual({ actionId: 'ac_b', choice: 'approve', upTo: 2, by: 'm_ask', byRole: 'member', accepted: true })
     await s.answer(card, { approve: false, why: 'no' })
     expect(r.calls.at(-1)!.json).toEqual({ choice: 'deny', ifRev: 4, upTo: 2, totals: { records: 5, units: 5 } })
-    // Items read that aren't the card's (one more arrived), or an empty card: no batch fields at all, never stale ones.
+    // One more item read than the card shows (the batch grew): the No still covers what the card showed, upTo 2.
     await s.answer({ ...card, items: [{}, {}, {}] }, { approve: false, why: 'no' })
-    expect(r.calls.at(-1)!.json).toEqual({ choice: 'deny', ifRev: 4 })
-    await s.answer({ ...card, items: [], itemCount: 0 }, { approve: false, why: 'no' })
-    expect(r.calls.at(-1)!.json).toEqual({ choice: 'deny', ifRev: 4 })
+    expect(r.calls.at(-1)!.json).toEqual({ choice: 'deny', ifRev: 4, upTo: 2, totals: { records: 5, units: 5 } })
+    // A card with nothing to answer No to is loud, never a body the server refuses.
+    await expect(s.answer({ ...card, items: [], itemCount: 0 }, { approve: false, why: 'no' })).rejects.toThrow(/no item count/)
+  })
+
+  it('a No the server refuses because the batch moved on is sent again on the card as it reads now, and lands', async () => {
+    let posts = 0
+    const r = rig({ api: (_w, method, path) => {
+      if (method === 'POST' && path === '/api/actions/ac_b/answer') return { status: posts++ === 0 ? 409 : 200 }
+      if (method === 'GET' && path === '/api/actions/ac_b') return { status: 200, json: { id: 'ac_b', rev: 5, state: 'waiting', batch: { itemCount: 3, totals: { records: 6, units: 6, unitsLabel: 'orders' } } } }
+      return undefined
+    } })
+    await r.target.prepare([CAP_01])
+    const s = await r.target.start(CAP_01, { rep: 1 })
+    const card: CardSeen = { id: 'ac_b', rev: 4, operation: 'shopify.order.tag_add', kind: 'batch', cardKind: 'exact', args: null, items: [{}, {}, {}], origin: 'chat', approverKind: 'person', itemCount: 2, totals: { records: 5, units: 5 } }
+    const a = await s.answer(card, { approve: false, why: 'the batch is not the oracle\'s' })
+    expect(r.calls.filter((c) => c.method === 'POST').map((c) => c.json)).toEqual([
+      { choice: 'deny', ifRev: 4, upTo: 2, totals: { records: 5, units: 5 } },
+      { choice: 'deny', ifRev: 5, upTo: 3, totals: { records: 6, units: 6 } },
+    ])
+    expect(a).toEqual({ actionId: 'ac_b', choice: 'deny', upTo: 3, by: 'm_ask', byRole: 'member', accepted: true })
   })
 })
 
@@ -280,6 +298,14 @@ describe('routines (route 52, route 86, N87.6)', () => {
     expect(ev.routines).toEqual([{ id: 'r_mon', name: 'Monday low stock', what: 'Post products under 25 to #ops', freq: 'Weekly', day: 'Monday', time: '08:00', enabled: true, creatorId: 'm_ask', runs: [{ at: '2026-12-02T10:00:00.000Z', outcome: 'done', manual: true }] }])
   })
 
+  it('a routine of the repeat with no creator row stops the evidence, loud', async () => {
+    let listed = 0
+    const r = rig({ db: { creators: {} }, api: (_w, _m, path) => (path === '/api/routines' ? (listed++ === 0 ? NO_ROUTINES : { status: 200, json: LIST }) : path === '/api/routines/r_mon/runs' ? { status: 200, json: RUNS } : undefined) })
+    await r.target.prepare([CAP_01])
+    const s = await r.target.start(CAP_01, { rep: 1 })
+    await expect(s.evidence([], { job: null })).rejects.toThrow(/r_mon has no creator row/)
+  })
+
   it('refuses a time or a run of another shape, loud', () => {
     expect(clockOf({ hour: 7, minute: 5 })).toBe('07:05')
     expect(() => clockOf('08:00')).toThrow(/not a clock time/)
@@ -287,8 +313,9 @@ describe('routines (route 52, route 86, N87.6)', () => {
   })
 
   it('the quiesce waits out an open routine slot and an unsettled routine run turn (the resume after an answer)', async () => {
-    let slots = 2
-    let turns = 3
+    // The slots outlast the turns, so the open-slot check alone keeps the quiesce waiting.
+    let slots = 5
+    let turns = 1
     const r = rig({ db: { openSlots: () => (slots > 0 ? slots-- : 0), unsettled: () => (turns > 0 ? turns-- : 0) } })
     await r.target.prepare([CAP_01])
     const s = await r.target.start(CAP_01, { rep: 1 })
