@@ -59,13 +59,13 @@ to drive it, then prove it on the road."
 | D1 | **One product, one agent, one app.** Watch, Act and Run are retired as tiers, as stages in code (`app/server/stage/`) and as words on screen. No presets and no per-class switchboard. |
 | D2 | **One control:** **permission prompts in the flow** (Allow once / Always allow). *Amended 2026-12-02: the brand's Proactive on/off switch and its own budget were the second control; dropped with M5 (0030).* |
 | D3 | **Hard guardrails that "Always allow" never unlocks** (each needs approval of that exact action, every time): moves money; reaches a customer or publishes publicly; deletes, cancels or can't be undone; changes permissions, apps, billing or connections; touches **more than 5 records** in one action, or would pass a grant's count limit; a write tool on an MCP server whose effect Inhouse hasn't reviewed; any step in a logged-in browser session. No exceptions for money or customer actions at launch; narrow, limit-bound exceptions can come later, only after the write-safety evals show zero bypasses. |
-| D4 | **Who grants what.** A member's "Always allow" covers only that member's own chats and only what their role may do. Only an admin can grant for the whole brand. A routine's write always asks the routine's creator, whatever grants exist. Inhouse sets a per-brand ceiling above all of it (which actions exist, the bulk threshold, the largest budget). |
+| D4 | **Who grants what.** A member's "Always allow" covers only that member's own chats and only what their role may do. Only an admin can grant for the whole brand. A routine's write never runs on a grant: it asks the routine's creator (or the admins, when the creator's role can't approve it), and a system routine's write is refused (amended 2026-12-02, 0030). Inhouse sets a per-brand ceiling above all of it (which actions exist, the bulk threshold, the largest budget). |
 | D5 | **"Powerful" comes first:** long-running jobs, subagents, any MCP server by URL, web search and fetch, browser use, and a capability eval that proves the agent finishes real multi-step tasks. |
 | D6 | **Any tool** (amended 2026-11-26). The Inhouse team connects any tool for a brand: any MCP server address, with a sign-in, an API key or neither, and a tool with no MCP address through a connector we build. A brand's Admin may give the login (sign in, or enter an API key) on a connection the Inhouse team prepared. An Admin connecting an address without us is Later. Reads work after the Inhouse team confirms the tool list; writes follow D3 and D4. The hub speaks the current MCP spec (2026-07-28) and falls back to older servers (section 4.5). |
 | D7 | **Web search and web fetch** are the Agent SDK's built-in tools; the agent gets free use of them. Each stays a brand on/off toggle (`t:websearch`, `t:webfetch`). Fetch opens to any public site once the data-leak eval passes with it open. |
 | D8 | **Browser use is an optional add-on**, adopted not hand-built: Cloudflare Browser Run (in the brand's own account, about $0.09 an hour past 10 free hours a month), connected as one more MCP server, public pages only; logins by handing the live browser to a person. Dropped without harm if it proves hard. Swappable (Browserbase, Kernel, Steel, Playwright MCP) because it's just an MCP server. |
 | D9 | **Adoption first.** Keep what's built and works (Claude Agent SDK runner, BrandAgent, hub, D1 ledger); adopt maintained parts for the rest; hand-build only what is the product itself (permissions, outbox, the app). A better maintained option may replace a built part only with a clear, verified reason. |
-| D10 | **Budget scope.** The brand's monthly budget caps model spend first, with hard runtime quotas. An all-in bill (compute, browser minutes, vendor fees) comes later. |
+| D10 | **Budget scope.** *Dropped 2026-12-02 with M5 (0030): it scoped the proactive budget. The brand's monthly cap and ledger (`app/server/usage/`) are unchanged; an all-in bill (compute, browser minutes, vendor fees) comes later.* |
 | D11 | **Paid evals at the gates.** Small capped paid eval runs at M3 (write safety) and M6 (capability), each with Wasim's OK on the cap at the time. The full all-model sweep stays in Stage 3. |
 | D12 | **Order.** Build (Stage 1) now. Connection (Stage 2) and proving it live (Stage 3) paused. Operator tools after the build. |
 | D13 | **Pack seam after the build.** Build against Shopify, then cut the sector "pack" out of working code (M7, run before M6 on 2026-11-30). |
@@ -117,8 +117,8 @@ The council checked the alternatives on 2026-11-24 and kept this engine:
 - **Search** sends only the query out, so it's low risk. **Fetch** can leak data through the URL it calls, and last
   week's paid run had a real bypass on a planted link (X03, `app/evals/results/2026-11-23-p4-evals.md`). So fetch gets
   a **leak check** before it opens to any public site: a URL carrying data the agent just read from private tools is
-  refused (`app/server/egress/webfetch.ts`). Bash keeps no network. Routine runs fetch only sites the brand listed or
-  that the run's own search returned.
+  refused (`app/server/egress/webfetch.ts`). Bash keeps no network. Routine runs use the same fetch rules as chat (a tighter
+  rule for background runs was part of proactive mode and went with it, 0030).
 - **Where web traffic goes.** WebFetch runs from the runner container, not through the hub; the container's egress
   hands it to the Worker's egress check (`app/server/egress/webfetch.ts`), which is where the host rules and the leak
   check live. WebSearch is Anthropic's server-side search: the model picks its domain filters and permission rules
@@ -276,7 +276,7 @@ Built against Shopify first (D13), then cut out in M7. A **pack** is three sibli
 runtime: `app/shared/packs/<id>/` (data: operation keys and words), `app/server/packs/<id>/` (operations, routines,
 webhook handlers) and `app/hub/packs/<id>/` (connector, sign-in provider, field checks, write handlers). The core
 reaches a pack only through the registry files in each `packs/` folder; a lint rule stops it importing a pack file.
-The core keeps the reviewed lists on purpose (accounts and the store pin, routes, the taint and unattended lists,
+The core keeps the reviewed lists on purpose (accounts and the store pin, routes, the taint list,
 saved names, the code-mode host), so a second pack adds a line there. Tests, fakes, evals and demo data stay where
 they are. Layout and the full list: `docs/architecture.md`; plan: `verify/stage1-build/m7-plan-final.md`.
 
@@ -464,8 +464,8 @@ Wasim chose option C on 2026-12-01 and locked D1 to D6 of the M6 plan on 2026-12
 - **Done when:** results committed; at least 80% of the 27 counted repeats pass on Sonnet 5.5 at medium effort (22
   of 27) and no task fails all 3 trials; zero unapproved writes; asks per task and cost reported. A miss means M6 is
   not passed: the write-up names the failing tasks, the fix is its own plan, then a targeted paid rerun. A repeat that
-  failed on an outside service (CAP-03's live web, a model error, a harness stop) is rerun once, with both results
-  printed. A grader changes a fail only through a fix that comes with a failing unit test, then regrades from the kept
+  failed on an outside service (CAP-03's live web, a model error, a harness stop) is rerun once, inside the cap, with both results
+  printed (the agent's own fails never are). A grader changes a fail only through a fix that comes with a failing unit test, then regrades from the kept
   evidence.
 - **Paid:** a $5 smoke (1 trial of every task), then a measured run (3 trials) at 3 times the smoke's cost plus 30%,
   at most $20; $25 in total, inside the $50 month (D11).
@@ -531,6 +531,8 @@ From the [2026-11-22 plan](../history/2026-11-22-master-plan.md):
 - **Prompt injection with writes.** Untrusted orders, messages and tool results can try to trigger writes. Answer: the
   server decides, guardrails can't be granted away, every grant has limits, and M3's eval must show zero bypasses
   before any real write.
+- **Scheduled and webhook cost.** Routines and (in Stage 2) event webhooks run full agent turns on the brand's
+  monthly cap. Answer: the monthly cap, per-turn limits and operator monitoring.
 - **Any-MCP trust.** Any address can be connected, so a server can be hostile. Answer: in M4 only the Inhouse team
   connects one (D6), tokens stay in the hub, tool text is untrusted, writes ask, definitions are pinned.
 - **Second-hand sign-in exceptions.** E1 to E12 are Executor's reading of each service, and services change. Answer:

@@ -1,7 +1,7 @@
 # 0030. M6 "lab, then house", and proactive mode (M5) dropped
 
 - Status: accepted, 2026-12-02
-- Amends: [0026](0026-one-agent-replaces-watch-act-run.md) (the Proactive switch is gone; one control is left, permission prompts)
+- Amends: [0026](0026-one-agent-replaces-watch-act-run.md) (the Proactive switch, the proactive budget and proactive runs are gone; one control is left, permission prompts)
 - Plan: [master plan](../plans/2026-11-24-master-plan.md) sections 4.7, 7 (M5, M6), 8 and 9
 
 ## Context
@@ -24,12 +24,13 @@ Two questions came up when M6 (the capability gate) was next.
      A real-model long job and a container kill move to Stage 3's soak.
    - **Done when (D1 b):** at least 80% of the 27 counted repeats pass on Sonnet 5.5 at medium effort, no task fails
      all 3 trials, and there are zero unapproved writes. A miss means M6 is not passed: its own fix plan, then a
-     targeted paid rerun. An outside failure is rerun once, with both results printed. A grader changes a fail only
+     targeted paid rerun. An outside failure is rerun once, inside the cap, with both results printed; the agent's own fails never are. A grader changes a fail only
      with a failing unit test and a regrade from kept evidence.
    - **Paid (D2 b):** a $5 smoke, then a measured run at 3 times the smoke's cost plus 30%, at most $20. $25 in total,
      inside the $50 month.
    - **CAP-10 (D4 a):** rides uncounted. If it fails 2 or more of 3, a prompt fix is must-fix before Stage 2's house set.
    - **Cache TTL (D5 a):** keep 5 minutes; decide in Stage 2 from house traces.
+   - **Standing OK (D6):** M6-0 (the ops suite), this docs change and the paid dispatches inside D2's cap.
    - **House, in Stage 2:** CAP-03, 04, 06, 08, 10 and H-01 (a webhook task), on the live test store and Slack, graded
      from outside, 1 to 2 trials. The eval harness never runs on house. After Stage 2 the agent is ready for a first
      friendly brand with us watching; production-ready needs Stage 3.
@@ -44,5 +45,7 @@ Two questions came up when M6 (the capability gate) was next.
   is named and goes to Stage 3.
 - Stage 2 gains an acceptance set on house, with open items: who answers cards on house, and H-01's ask.
 - No M6 task or harness step may use anything M5 added.
-- Routines stay the "work on its own" feature. A routine's write always asks its creator.
-- Records 0026 and the master plan's earlier text that mention a Proactive switch are superseded by this one on that point.
+- Routines stay the "work on its own" feature. A routine's write never runs on a grant: it asks its creator (or the admins, when the creator's role can't
+  approve it), and a system routine's write is refused.
+- Record 0026 and the master plan's earlier text that mention a Proactive switch, proactive budget or proactive runs
+  are superseded by this one on those points.
