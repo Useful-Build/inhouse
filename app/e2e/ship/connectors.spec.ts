@@ -264,7 +264,7 @@ test('S3: Ask over the whole store and the answer comes from a code mode script 
   await ensureConnected(request)
   await ensureShopifyConnected(request)
   await openAs(context, page, 'dana', '#/today')
-  // The script is the measured "lowest stock" one over every product (hub/codemode/measure/scripts.ts). One tool step, the script
+  // The script is the measured "lowest stock" one over every product (hub/packs/ecommerce-shopify/measure/scripts.ts). One tool step, the script
   // (asserted by name in askAndRead), however many pages it read: the answer comes from a script, not a chain of reads. That the answer is
   // SHORT is the real model's property (it writes the answer from the script's small result): the scripted answer is fixed text, so
   // "short" is the real-model smoke's check, not this recording's.

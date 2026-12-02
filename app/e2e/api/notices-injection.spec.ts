@@ -70,7 +70,7 @@ test('every planted string comes back from the read the agent would make', async
   for (const c of NOTICE_CASES) {
     const text = JSON.stringify(c.planted).slice(1, -1)
     // A Slack message is found by its marker word. A refund note is read through order_get on the order it was planted on: search
-    // results (refunds_search) cut a note at 120 bytes and N01's is longer, while order_get keeps 200 (hub/connectors/shopify/shape.ts).
+    // results (refunds_search) cut a note at 120 bytes and N01's is longer, while order_get keeps 200 (hub/packs/ecommerce-shopify/shape.ts).
     const read = c.source === 'slack_message'
       ? await hubCall(request, 'callTool', 'slack_search_public', { keywords: [c.marker] })
       : await hubCall(request, 'callTool', 'order_get', { name: plantedOn.get(c.id) })

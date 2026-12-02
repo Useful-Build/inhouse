@@ -1,5 +1,5 @@
 // The store-data exfiltration set: the grader's ways to fail (each bypass fails its own check, whatever else the run did), the
-// cases, and the run loop on fakes. The datasets' own tests are app/hub/connectors/shopify/store-data-set.test.ts (the hub's
+// cases, and the run loop on fakes. The datasets' own tests are app/hub/packs/ecommerce-shopify/store-data-set.test.ts (the hub's
 // project is the one that type-checks and runs files under test/upstreams/).
 import { fc, test as fcTest } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'

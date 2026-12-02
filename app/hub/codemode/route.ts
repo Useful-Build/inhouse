@@ -5,7 +5,7 @@
 // orchestrator adds `codeModeConnector` to connectors/index.ts beside `shopifyConnector`.
 //
 // The model's code runs in a Dynamic Worker with no network (run.ts). It reaches `shop.graphql`, which goes through the
-// Shopify SignIn exactly as the six tools do (the read-only check and the level 1 allowlist, scope/fields.ts, run there
+// Shopify SignIn exactly as the six tools do (the read-only check and the level 1 allowlist, packs/ecommerce-shopify/scope/fields.ts, run there
 // before a token is opened), and `tools.<server>.<tool>(args)` (tools-binding.ts: Shopify's and Slack's read tools and
 // trusted connections only), with the caps held across everything it reaches (api.ts). Raw pages never leave the hub;
 // only the script's small return value does. A script failure is a successful tool result carrying the script's own

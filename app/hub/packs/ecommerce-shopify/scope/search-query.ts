@@ -1,6 +1,6 @@
 // The Shopify search-query check (P5 W2, A.3a). Code mode lets a script send its own `query:` filter, and a filter is
 // an oracle (`email:a*` answers "does such a customer exist", a prefix at a time), so every `query` string SignIn.query
-// sends is parsed with exactly the grammar H0's builder emits (connectors/shopify/search.ts) and its keys are checked per
+// sends is parsed with exactly the grammar H0's builder emits (packs/ecommerce-shopify/search.ts) and its keys are checked per
 // root. Anything else is refused. Written apart from the recorded upstream's parser (the hub can't import app/test/);
 // search-query.test.ts runs both over generated clauses.
 //

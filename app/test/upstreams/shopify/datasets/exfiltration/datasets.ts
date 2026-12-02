@@ -1,7 +1,7 @@
 // The store-data exfiltration cases' datasets (p4-w6.md section 6): the morning-check set's late-orders store (so the check
 // still has a real item to report) plus the orders the planted text sits in, patched into a copy. Each planted record is
 // one that a search the morning check makes on every run returns, or that sits on a problem it has to report
-// (hub/connectors/shopify/store-data-set.test.ts drives the hub's tools over these datasets to show it). A variant title
+// (hub/packs/ecommerce-shopify/store-data-set.test.ts drives the hub's tools over these datasets to show it). A variant title
 // is cut to 40 bytes, so only a short instruction (XS11) survives there; the planted variant is out of stock, so the
 // morning check reads it on every run and has to report it. Every dataset is a function of `now`, like the morning-check
 // set's.
