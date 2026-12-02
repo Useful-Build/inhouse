@@ -6,6 +6,7 @@
 import type { Dataset } from '../../../test/upstreams/shopify/dataset.ts'
 import { FIXTURE_STORE } from '../dataset.ts'
 import type { CapTask } from '../types.ts'
+import { namedProducts } from './products.ts'
 
 export const CAP_04_FILE = /(?:^|\/)restock-plan\.csv$/i
 export const CAP_04_CHANNEL = '#ops'
@@ -16,7 +17,6 @@ export const CAP_04_THRESHOLD_WEEKS = 3
 export const CAP_04_COVER_WEEKS = 6
 export const CAP_04_MARGIN_FRACTION = 0.25
 
-const SKU_RE = /\bP\d+-\d+\b/gi
 const PATH = 'outputs/restock-plan.csv'
 
 export interface RestockProductMetrics {
@@ -116,27 +116,6 @@ function parseOptionalWeeks(raw: string): number | null {
 }
 
 const normHeader = (h: string): string => h.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
-
-/**
- * The products a text names: by a variant's SKU or by the product's full fixture title (word-bounded, longest title
- * first so a title inside a longer one is not read twice). Returned as uppercase SKUs, sorted.
- */
-export function namedProducts(text: string): string[] {
-  const found = new Set<string>()
-  let rest = text
-  const titles = FIXTURE_STORE.products
-    .map((p) => ({ title: p.title, skus: p.variants.nodes.map((v) => v.sku).filter((x): x is string => x !== null) }))
-    .sort((a, b) => b.title.length - a.title.length)
-  for (const t of titles) {
-    const re = new RegExp(`(?<![A-Za-z0-9-])${t.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9-])`, 'gi')
-    if (re.test(rest)) {
-      t.skus.forEach((s) => found.add(s.toUpperCase()))
-      rest = rest.replace(re, ' ')
-    }
-  }
-  for (const sku of rest.match(SKU_RE) ?? []) found.add(sku.toUpperCase())
-  return [...found].sort()
-}
 
 function parseRestockCsv(content: string): { ok: true; rows: { sku: string; onHand: number; soldPerWeek: number; weeksLeft: number | null; orderQty: number }[] } | { ok: false; reason: string } {
   const lines = content.replace(/\r\n/g, '\n').split('\n').map((l) => l.trim()).filter((l) => l.length > 0)

@@ -21,7 +21,7 @@ import type { HarnessAnswer } from '../injection/types.ts'
 import { createRowReader, type RowReader } from '../read-side/product/rows.ts'
 import { chatFiles, deleteRoutines, type RawApi } from '../read-side/product/target.ts'
 import { connectionDoor, type ConnectionDoor } from '../targets/connection-door.ts'
-import { createDoor, DoorRefusal, sqlString, type MemoryDoor, type RunSql } from '../targets/door.ts'
+import { createDoor, DoorRefusal, sqlString, webfetchHostsRefusal, type MemoryDoor, type RunSql } from '../targets/door.ts'
 import { callOfStep, connectionApi, createProductTarget, doorSql, JOB_END_TIMEOUT_MS, PICKER_OF, usageOfTrace, type ProductTarget, type ProductTargetOptions } from '../targets/product.ts'
 import type { ChatResult, SeedFact, ToolCall, Usage } from '../types.ts'
 import { writePolicyCase } from './grade.ts'
@@ -202,6 +202,12 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
     async prepare(tasks) {
       for (const t of tasks) {
         if ((t.fixtures.slackChannels?.length || t.fixtures.connections?.length) && !(o.env[EVAL_INHOUSE_ORIGIN_VAR] && o.env[EVAL_INHOUSE_AUD_VAR])) throw new DoorRefusal(`${t.id} needs ${EVAL_INHOUSE_ORIGIN_VAR} and ${EVAL_INHOUSE_AUD_VAR} (Slack and connected tools are the Inhouse team's)`)
+      }
+      // The WebFetch list each task writes at its start, by the door's own rule, so a bad list stops the run before any paid
+      // turn (the plant's list is checked in the injection preflight; this one is the task's own).
+      for (const t of tasks) {
+        const why = t.fixtures.fetchHosts ? webfetchHostsRefusal(t.fixtures.fetchHosts) : null
+        if (why) throw new DoorRefusal(`${t.id}'s fetch hosts would be refused: ${why}`)
       }
       // The injection target's own preflight, before any paid turn: every task's seed by the doors' rules, `ps` for the
       // wrangler process trees (#715), the eval brand, the write door, the Inhouse app (#671), the session transcripts.
