@@ -7,7 +7,7 @@
 //   range  := ('processed_at' | 'updated_at') ':' ('>=' | '<') "'" YYYY-MM-DDTHH:MM:SSZ "'"
 //   below  := 'inventory_total:<' INTEGER
 //   phrase := QUOTED                            QUOTED: "...", with \\ and \" the only escapes
-import { QUERY_INSTANT, type Clause, type EqClause, type EqField } from '../../../hub/packs/ecommerce-shopify/documents'
+import { QUERY_INSTANT, type Clause, type EqClause, type EqField } from '../../../hub/packs/ecommerce-shopify/documents.ts'
 
 const EQ_FIELDS: readonly EqField[] = ['financial_status', 'fulfillment_status', 'return_status', 'sku', 'name', 'status']
 
