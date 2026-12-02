@@ -42,7 +42,9 @@
 //   `{ lines: [{ worker: 'product' | 'hub', line }], next: { product, hub } }`: the product's lines, then the hub's.
 //   "This isolate" is the Worker request's: the BrandAgent's lines are in it only locally (one isolate for the Worker
 //   and the object). On the remote per-PR deploy the object may run in another isolate, so its lines may be missing.
-// - `transcripts`: the R2 session store's objects (`sessions/`, the runner's transcripts) as texts. Answers `{ texts }`.
+// - `transcripts`: { chatId? }: the R2 session store's objects (`sessions/`, the runner's transcripts) as texts. Answers `{ texts }`.
+//   With `chatId`: only that chat's (`sessions/<chatId>/`), every object under it, so a spec that owns its chat reads its own
+//   run's transcripts instead of every chat's left behind. Without: all of them. Objects are read a few at a time.
 //   Empty in the local test build (no container writes a session); filled on the per-PR remote deploy.
 // - `ceiling` (Stage 1 M2-B, N2, N19): { operation, enabled, perDayMax }: the one way an operation exists in the test build
 //   (no route writes the ceiling in M1 or M2). Stage 1 M3-L (N23): optional `unitsMax`, `bulkThreshold` and `batchMax`;
@@ -73,7 +75,7 @@ import { notifyDeps, notifyWiring } from '../mcp/tools/notifications/deps.ts'
 import { sendSystemNotice, type SystemNoticeInput } from '../notify-slack/send.ts'
 import { utcDay } from '../notify-slack/store.ts'
 import { turnPromptDeps, turnSystemPrompt } from '../prompt/connected.ts'
-import { R2_PREFIXES, type KeyedBucket } from '../db/r2-keys.ts'
+import { chatSessionsPrefix, R2_PREFIXES, type KeyedBucket } from '../db/r2-keys.ts'
 import { WriteOperationArgSchema } from '../../shared/contract/audit.ts'
 import { CeilingValuesSchema } from '../../shared/contract/ceiling.ts'
 import { runBatch } from '../db/sql.ts'
@@ -110,7 +112,7 @@ const ProductOpSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('prompt') }),
   z.strictObject({ op: z.literal('systemNotice'), notice: z.unknown() }),
   z.strictObject({ op: z.literal('logs'), since: z.strictObject({ product: z.number().int().min(0).optional(), hub: z.number().int().min(0).optional() }).optional() }),
-  z.strictObject({ op: z.literal('transcripts') }),
+  z.strictObject({ op: z.literal('transcripts'), chatId: z.string().regex(/^[A-Za-z0-9_-]{1,200}$/).optional() }),
   // Stage 1 M3-W: a batch's items with their failure codes, so a sandbox spec can say why an item didn't go out.
   z.strictObject({ op: z.literal('items'), actionId: z.string().regex(/^ac_[A-Za-z0-9_-]{22}$/) }),
   // Stage 1 M3-J: the egress record after a row, so a sandbox spec can see each fetch's verdict and code.
@@ -384,23 +386,36 @@ const TRANSCRIPT_MAX_BYTES = 8 * 1024 * 1024
 /** The session store's prefix, as the registry lists it (r2-keys.ts). Read only here. */
 const SESSIONS_PREFIX = R2_PREFIXES.find(p => p === 'sessions/')!
 
-async function transcriptsOp(env: TestFakesEnv): Promise<TestFakesAnswer> {
+/** How many objects the `transcripts` op reads at once. */
+const TRANSCRIPT_READ_CONCURRENCY = 16
+
+async function transcriptsOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'transcripts' }>): Promise<TestFakesAnswer> {
   if (!env.FILES) return refuse(502, 'no_session_store')
-  const texts: string[] = []
+  const prefix = op.chatId === undefined ? SESSIONS_PREFIX : chatSessionsPrefix(op.chatId)
+  // List first (keys and sizes: cheap), so the caps hold before any body is read and none is skipped silently.
+  const objects: { key: string; size: number }[] = []
   let bytes = 0
   let cursor: string | undefined
   do {
-    const page = await env.FILES.list({ prefix: SESSIONS_PREFIX, ...(cursor ? { cursor } : {}) })
+    const page = await env.FILES.list({ prefix, ...(cursor ? { cursor } : {}) })
     for (const o of page.objects) {
-      if (texts.length >= TRANSCRIPT_MAX_OBJECTS || bytes + o.size > TRANSCRIPT_MAX_BYTES) return refuse(502, 'too_many_transcripts')
-      const body = await env.FILES.get(o.key)
-      if (!body) continue
-      texts.push(await body.text())
+      if (objects.length >= TRANSCRIPT_MAX_OBJECTS || bytes + o.size > TRANSCRIPT_MAX_BYTES) return refuse(502, 'too_many_transcripts')
+      objects.push({ key: o.key, size: o.size })
       bytes += o.size
     }
     cursor = page.truncated ? page.cursor : undefined
   } while (cursor)
-  return ok({ texts })
+  // Read a bounded number at a time, answers in listing order. An object listed but gone by now (deleted since) is the only one left out.
+  const texts: (string | undefined)[] = new Array(objects.length)
+  let next = 0
+  const worker = async (): Promise<void> => {
+    for (let i = next++; i < objects.length; i = next++) {
+      const body = await env.FILES!.get(objects[i]!.key)
+      if (body) texts[i] = await body.text()
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(TRANSCRIPT_READ_CONCURRENCY, objects.length) }, worker))
+  return ok({ texts: texts.filter((t): t is string => t !== undefined) })
 }
 
 /** `ceiling`: turns an operation on or off for the brand (the test build only: no route writes the ceiling, N2). */
@@ -505,7 +520,7 @@ export async function runTestFakes(body: unknown, env: TestFakesEnv): Promise<Te
     case 'logs':
       return logsOp(env, op)
     case 'transcripts':
-      return transcriptsOp(env)
+      return transcriptsOp(env, op)
     case 'items': {
       // The test build only: the items route shows a failed item's words, never its code.
       const rows = await env.DB.prepare('SELECT n, state, error_code, attempt, throttles FROM outbox_items WHERE action_id = ? ORDER BY n')

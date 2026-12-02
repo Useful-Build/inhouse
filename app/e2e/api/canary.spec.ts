@@ -111,7 +111,7 @@ test('a scripted run that calls the connector tools leaves no canary in the tran
   await answerOf(request, dana, chat, sent.turnId)
   const needles = await canaries(request)
 
-  const tr = await hook(request, { op: 'transcripts' })
+  const tr = await hook(request, { op: 'transcripts', chatId: chat })
   expect(tr.status, 'the transcripts op answers').toBe(200)
   const texts = tr.json.texts as string[]
   expect(texts.length, 'the session store held a transcript').toBeGreaterThan(0)
