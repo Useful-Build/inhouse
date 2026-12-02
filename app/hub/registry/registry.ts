@@ -9,8 +9,6 @@ import { err, hubError, isHubErrorCode, ok } from '../index/errors'
 import type { CodeMode } from '../codemode/types'
 import type { ReadProvider } from '../signin/provider'
 import { CAP_MESSAGES } from '../codemode/caps'
-// Stage 1 M5-P1a (N64)
-import { connectionListedUnattended, listedUnattended, unattendedStatic, type UnattendedGate } from './unattended'
 
 export type ShopifyReadClient = {
   graphql(document: string, variables?: Record<string, unknown>, apiVersion?: string): Promise<HubResult<{ data: unknown }>>
@@ -118,11 +116,6 @@ export type McpToolEntry = {
   policy?: string
   /** At most H0's 32 KiB. */
   maxResultBytes?: number
-  /**
-   * Stage 1 M5-P1a (N64): in the unattended set, reading the one channel this input field names. An unattended call runs it
-   * only for a channel in the context's list that Slack says is public, unshared, unarchived and readable now. Slack only.
-   */
-  unattended?: { channelArg: string }
 }
 
 /** Per-deployment client settings, read from the hub's env by the connector. Null: the connector isn't configured. */
@@ -198,8 +191,6 @@ export type RegisteredTool = {
   connector: HubConnector
   /** The policy that must be on (oauth_mcp tools only). */
   policy?: string
-  /** Stage 1 M5-P1a (N64): the input field naming the channel an unattended call reads (oauth_mcp entries with `unattended`). */
-  unattendedChannelArg?: string
 }
 
 export type Registry = {
@@ -346,15 +337,6 @@ function checkMcpModule(m: McpConnectorModule, tools: Map<string, RegisteredTool
     } catch {
       fail(`tool "${t.name}" input can't convert to JSON Schema`)
     }
-    // Stage 1 M5-P1a (N64): an unattended entry is Slack's, and names a string field of its own input.
-    let unattendedChannelArg: string | undefined
-    if (t.unattended !== undefined) {
-      const arg = t.unattended.channelArg
-      if (m.profile !== 'slack') fail(`tool "${t.name}" is unattended outside Slack`)
-      const field = typeof arg === 'string' && t.input instanceof z.ZodObject ? (t.input as z.ZodObject)._zod.def.shape[arg] : undefined
-      if (!field || !(field instanceof z.ZodString)) fail(`tool "${t.name}" unattended channel argument isn't a required string field of its input`)
-      unattendedChannelArg = arg
-    }
     const fixed = { ...(t.fixed ?? {}) }
     tools.set(t.name, {
       name: t.name,
@@ -364,7 +346,6 @@ function checkMcpModule(m: McpConnectorModule, tools: Map<string, RegisteredTool
       inputSchema,
       connector: m,
       policy: t.policy,
-      ...(unattendedChannelArg !== undefined ? { unattendedChannelArg } : {}),
       run: async (ctx, input) => {
         if (!ctx.mcp) return err('not_configured', m.id)
         // The hub's fixed arguments win over the model's.
@@ -418,11 +399,6 @@ export type ReadyGatewayDeps = GatewayDeps & {
   mcpFor(connector: McpConnectorModule): McpClient
   /** Stage 1 M4-T: the tools connected by address (index.ts passes connections/read.ts's). Absent: none are listed or run. */
   connections?: ConnectionReads
-  /**
-   * Stage 1 M5-P1a (N64): an unattended call's gate (unattended.ts `restrictedDeps` sets it with the restricted connections
-   * half). Present: only the unattended set is listed or run. Code mode's script calls carry it (they spread these deps).
-   */
-  unattended?: UnattendedGate
 }
 
 /** The tool name a log line may carry: a registered name, else a fixed `unknown` (never caller text). */
@@ -506,8 +482,7 @@ async function readinessByAccount(deps: ReadyGatewayDeps, accounts: Iterable<str
  */
 export async function listReadyTools(deps: ReadyGatewayDeps, options: { name?: string } = {}): Promise<ToolInfo[]> {
   const name = options.name
-  const gate = deps.unattended
-  const candidates = [...deps.registry.tools.values()].filter(t => t.mode === 'read' && deps.isConfigured(t.connector) && (name === undefined || t.name === name) && (!gate || listedUnattended(gate, t)))
+  const candidates = [...deps.registry.tools.values()].filter(t => t.mode === 'read' && deps.isConfigured(t.connector) && (name === undefined || t.name === name))
   const ready = await readinessByAccount(deps, candidates.map(t => t.connector.accountId))
   const out: ToolInfo[] = []
   for (const t of candidates) {
@@ -519,7 +494,6 @@ export async function listReadyTools(deps: ReadyGatewayDeps, options: { name?: s
   if (!deps.connections || (name !== undefined && (deps.registry.tools.has(name) || deps.registry.knownWrites?.has(name)))) return out
   for (const t of await deps.connections.list(name)) {
     if (deps.registry.tools.has(t.name) || deps.registry.knownWrites?.has(t.name)) continue
-    if (gate && !connectionListedUnattended(gate, t)) continue
     out.push(connectionInfo(t))
   }
   return out
@@ -533,37 +507,26 @@ export async function listReadyTools(deps: ReadyGatewayDeps, options: { name?: s
 export async function callReadyTool(deps: ReadyGatewayDeps, scope: CallerScope, name: string, args: unknown, opts: { propose?: boolean } = {}): Promise<HubResult<CallToolValue>> {
   // Stage 1 M4-K3 (N48): `propose` is for a script tool only; on any other name it's refused before anything runs.
   if (opts.propose === true && !PROPOSING_TOOLS.has(name)) return err('invalid_args', 'options')
-  // Stage 1 M5-P1a (N64): an unattended call never proposes, and runs only the unattended set (unattended.ts).
-  const gate = deps.unattended
-  if (gate && opts.propose === true) return err('unattended_refused', 'options')
   const t = deps.registry.tools.get(name)
   if (!t) {
     if (deps.registry.knownWrites?.has(name)) return err('write_refused', TOOL_NAME.test(name) ? name : undefined)
     // Stage 1 M4-T: a connection's read tool, run inside its own object (connections/read.ts); anything it doesn't list
     // as a confirmed read now answers unknown_tool there, before any request leaves.
-    // M5-P1a: unattended, only a trusted one in the allowlist, the read made `trustedOnly` (checked again in its object).
-    if (deps.connections && HUB_TOOL_NAME.test(name)) {
-      if (gate && gate.tools !== null && !gate.tools.has(name)) return err('unattended_refused', name)
-      return connectionRead(deps.connections, name, args, gate ? { trustedOnly: true } : {})
-    }
+    if (deps.connections && HUB_TOOL_NAME.test(name)) return connectionRead(deps.connections, name, args)
     return err('unknown_tool', TOOL_NAME.test(name) ? name : undefined)
   }
   if (t.mode !== 'read') return err('write_refused', name)
-  const pinned = gate ? unattendedStatic(gate, t, args) : { channel: null }
-  if ('refused' in pinned) return { ok: false, error: pinned.refused }
   if (!deps.isConfigured(t.connector)) return err('not_configured', t.connector.id)
   const r = (await readinessByAccount(deps, [t.connector.accountId])).get(t.connector.accountId)!
   if (!r.ready) return err(r.code, t.connector.id)
   if (t.policy !== undefined && !r.policies.includes(t.policy)) return err('unknown_tool', name)
-  // M5-P1a: the channel re-checked at Slack right before the read (closed on doubt).
-  if (gate && pinned.channel !== null && !(await gate.channelOk(pinned.channel))) return err('unattended_refused', name)
   return runTool(deps, scope, t, args, isMcpConnector(t.connector) ? deps.mcpFor(t.connector) : undefined, deps, opts.propose === true ? { clean: null } : undefined)
 }
 
 /** One connection read: arguments must be an object (the egress sends `{}` for none); the answer is capped as any tool's. */
-async function connectionRead(connections: ConnectionReads, name: string, args: unknown, opts: ScriptReadOptions = {}): Promise<HubResult<{ data: unknown }>> {
+async function connectionRead(connections: ConnectionReads, name: string, args: unknown): Promise<HubResult<{ data: unknown }>> {
   if (typeof args !== 'object' || args === null || Array.isArray(args)) return err('invalid_args', name)
-  const r = await (opts.trustedOnly ? connections.call(name, args as Record<string, unknown>, opts) : connections.call(name, args as Record<string, unknown>))
+  const r = await connections.call(name, args as Record<string, unknown>)
   if (!r.ok) {
     // Rebuilt from the code alone (as runTool): our name, and the oversize hint, never a message we didn't write here.
     const code = isHubErrorCode(r.error?.code) ? r.error.code : 'internal'

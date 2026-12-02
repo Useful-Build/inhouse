@@ -76,8 +76,6 @@ import type { CeilingStore } from '../api/ceiling-store.ts'
 // Stage 1 M4-R2: the copy of the tools connected by address (routes 70, 161 to 163 and 171).
 import { toolConnectionStore } from './tool-connections.ts'
 import type { ToolConnectionStore } from './tool-connections.ts'
-import { proactiveStore } from '../proactive/store.ts'
-import type { ProactiveStore } from '../proactive/store.ts'
 
 export interface Stores extends AuthStores {
   members: MemberDirectory & MemberStore
@@ -147,8 +145,6 @@ export interface Stores extends AuthStores {
   ceiling: CeilingStore
   /** Stage 1 M4-R2: the copy of the tools connected by address (routes 70, 161 to 163 and 171; the sync). */
   toolConnections: ToolConnectionStore
-  /** Stage 1 M5-S: Proactive mode's switch, budget, quiet hours and brief time (routes 180 and 181). */
-  proactive: ProactiveStore
 }
 
 /** What the stores read from the Worker's env. `AUDIT_HASH_KEY` is a secret on the product Worker (a var in the test build). */
@@ -179,7 +175,7 @@ export function openStores(env: StoresEnv, hook?: AuditHook, testing: { beforePh
         atMs: at.nowMs,
         actorId: principal.memberId,
         // The schema checks the pair (GET with a read route, PUT or POST with a write route Inhouse may use) and throws otherwise.
-        args: { action: 'support.access', grantId: principal.grant.id, method: at.method as 'GET' | 'PUT' | 'POST' | 'DELETE', route: at.route as '/api/members' },
+        args: { action: 'support.access', grantId: principal.grant.id, method: at.method as 'GET' | 'PUT' | 'POST', route: at.route as '/api/members' },
         target: { kind: 'grant', id: principal.grant.id },
         requestId: principal.requestId,
       }, null)
@@ -237,6 +233,5 @@ export function openStores(env: StoresEnv, hook?: AuditHook, testing: { beforePh
     questions: questionStore({ db }),
     ceiling: ceilingStore({ db, hook, env }),
     toolConnections: toolConnectionStore({ db, hook }),
-    proactive: proactiveStore({ db, hook, env }),
   }
 }

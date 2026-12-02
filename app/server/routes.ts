@@ -61,11 +61,6 @@ import { setConnectionCredential } from './api/tool-connections/credential.ts'
 import { getClientId } from './api/tool-connections/client-id.ts'
 import type { PublicContext } from './api/tool-connections/client-id.ts'
 import { confirmConnectionTools, listConnectionTools } from './api/tool-connections/tools.ts'
-// Stage 1 M5 (section 6 of the M5 plan): Proactive mode. M5-R lands every row; each owner fills its file.
-import { getProactive, putProactive } from './api/proactive/settings.ts'
-import { acceptWatch, declineWatch, listWatchlist, removeWatch, updateWatch } from './api/proactive/watchlist.ts'
-import { listProactiveSlackChannels, putProactiveSlackChannels } from './api/proactive/slack-channels.ts'
-import { reverseAction } from './api/proactive/reverse.ts'
 // P5 (p5-w1 section 9): the Inhouse team connects an OAuth tool through the hub's ConnectGateway.
 import { connectCallback, startConnect } from './api/connect.ts'
 import { toolsConnectionsOf, toolsDepsOf, toolsHandlers } from './api/tools.ts'
@@ -294,18 +289,6 @@ export const routes: readonly Route[] = [
   /* 168 */ { method: 'GET', pattern: '/api/tools/connections/:id/tools', handler: listConnectionTools },
   /* 169 */ { method: 'PUT', pattern: '/api/tools/connections/:id/tools', handler: confirmConnectionTools },
   /* 171 */ { method: 'DELETE', pattern: '/api/tools/connections/:id', handler: registry.removeConnection },
-  // Stage 1 M5 (rows 180 to 191; 182 and 188 unused): Proactive mode. M5-R landed every row; each answers `not_built`
-  // until its package fills it (api/proactive/kit.ts).
-  /* 180 */ { method: 'GET', pattern: '/api/proactive', handler: getProactive },
-  /* 181 */ { method: 'PUT', pattern: '/api/proactive', handler: putProactive },
-  /* 183 */ { method: 'GET', pattern: '/api/watchlist', handler: listWatchlist },
-  /* 184 */ { method: 'POST', pattern: '/api/watchlist/:id/accept', handler: acceptWatch },
-  /* 185 */ { method: 'POST', pattern: '/api/watchlist/:id/decline', handler: declineWatch },
-  /* 186 */ { method: 'PUT', pattern: '/api/watchlist/:id', handler: updateWatch },
-  /* 187 */ { method: 'DELETE', pattern: '/api/watchlist/:id', handler: removeWatch },
-  /* 189 */ { method: 'GET', pattern: '/api/proactive/slack-channels', handler: listProactiveSlackChannels },
-  /* 190 */ { method: 'PUT', pattern: '/api/proactive/slack-channels', handler: putProactiveSlackChannels },
-  /* 191 */ { method: 'POST', pattern: '/api/actions/:id/reverse', handler: reverseAction },
 ]
 
 /** A webhook route: served by server/index.ts before sign-in, its handler authenticating the request itself. */

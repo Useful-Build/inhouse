@@ -2,7 +2,7 @@
 // for the audit page and the CSV. People are named by their current name, looked up by member id (`name`); a member id
 // nobody can name shows as "Former member". A setting shows its value only when the registry, as it is now, marks the
 // key audit-safe (a line written under an older registry may hold a value a later one redacts); otherwise none.
-import type { AuditArgs, RevokeReason } from './contract/audit.ts'
+import type { AuditArgs, RevokeReason, StoredAuditArgs } from './contract/audit.ts'
 import { settingLabel, settingSpec } from './contract/settings.ts'
 import { operationData, type WriteOperationKey } from './packs/installed.ts'
 
@@ -52,11 +52,6 @@ const ROUTE: Record<string, string> = {
   '/api/data-access/export': 'Export everything',
   // P8a D (route 96).
   '/api/data-access/export/check': 'The size of Export everything',
-  // Stage 1 M5 (routes 183 to 187).
-  '/api/watchlist': 'The watchlist',
-  '/api/watchlist/:id': 'A watchlist check',
-  '/api/watchlist/:id/accept': 'A watchlist check',
-  '/api/watchlist/:id/decline': 'A watchlist check',
 }
 
 /** P4: what a routine edit changed, in a fixed order whatever order the line lists them. */
@@ -99,8 +94,6 @@ const CONNECT_FAILED: Record<string, string> = {
   client_fault: 'the login server refused Inhouse’s app',
   needs_key: 'the key was refused',
   connections_off: 'connections are off for now',
-  // Stage 1 M5 (M5-A)
-  unattended_refused: 'a background run can’t use that',
 }
 
 /** Why a notice didn't go, or where it went instead (P5 W4); any other code shows as it is. */
@@ -161,7 +154,6 @@ const REVOKED: Readonly<Record<Exclude<RevokeReason, 'removed'>, string>> = {
   restore: 'the brand’s data was restored from a backup',
   superseded: 'the rules or the tool’s connection changed, and a new one took its place',
   channel_unlisted: 'the channel was taken off the list',
-  check_removed: 'the check it belonged to was removed', // M5-A
 }
 const GUARDRAIL: Record<string, string> = {
   money: 'it moves money', customer: 'it reaches a customer', destructive: 'it can’t be undone', access: 'it changes who has access',
@@ -175,8 +167,6 @@ const LAPSED: Record<string, string> = {
   stale_approval: 'it wasn’t sent in time after the OK',
   chat_deleted: 'the chat it was asked in was deleted',
   over_limit: 'it’s over the limit the Inhouse team set',
-  // Stage 1 M5 (M5-A)
-  proactive_off: 'Proactive was turned off', quiet_hours: 'it reached its send in quiet hours',
 }
 const NEEDS_CHECK: Record<string, string> = {
   timeout: 'no answer in time', unknown: 'the tool couldn’t say whether it went out', thrown: 'the call broke off',
@@ -190,8 +180,6 @@ const FAILED: Record<string, string> = {
   rate_limited: 'the tool asked to slow down', connect_stale: 'the tool’s connection changed', invalid_args: 'the tool refused the details',
   // Stage 1 M4 (M4-A)
   definition_changed: 'the tool changed since it was reviewed', needs_key: 'the tool needs a new key', leak: 'it carried another tool’s data',
-  // Stage 1 M5 (M5-A)
-  unattended_refused: 'a background run can’t use that',
 }
 const thousands = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 
@@ -212,21 +200,14 @@ function ceilingWords(op: WriteOperationKey, v: CeilingValues): string {
   ].join(', ')
 }
 const QUESTION_ASKED = { owner: 'Asked the person in the chat', creator: 'Asked the routine’s creator', admins: 'Asked the admins' } as const
-const ANSWERED = {
-  once: 'allowed an action once', always: 'allowed an action and said always allow', approve: 'approved an action', deny: 'declined an action',
-  always_background: 'allowed an action and said always allow in background work', // M5-A
-} as const
-/** Stage 1 M5 (N71): what a Proactive settings edit and a check's edit changed, in a fixed order. */
-const PROACTIVE_CHANGED = { budget: 'budget', quiet_hours: 'quiet hours', brief_at: 'brief time' } as const
-const PROACTIVE_CHANGED_ORDER = ['budget', 'quiet_hours', 'brief_at'] as const
-const WATCH_CHANGED = { name: 'name', every: 'how often', urgent: 'urgent', may_act: 'may act', enabled: 'on or off' } as const
-const WATCH_CHANGED_ORDER = ['name', 'every', 'urgent', 'may_act', 'enabled'] as const
-const WATCH_MODE = { threshold: 'a rule alone', triage: 'a rule and a second look' } as const
+const ANSWERED = { once: 'allowed an action once', always: 'allowed an action and said always allow', approve: 'approved an action', deny: 'declined an action' } as const
 
 /** `name(id)`: the member's current name, or null when the id names no member. */
-export function auditText(args: AuditArgs, name: (memberId: string) => string | null): AuditText {
+export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: string) => string | null): AuditText {
   const who = (id: string) => name(id) ?? 'Former member'
   switch (args.action) {
+    // A stored line this version can't read (server/db/audit-read.ts): shown with its kind, never dropped.
+    case 'unreadable': return { what: args.known ? 'made a change this version can’t show' : 'made a change this version no longer describes', detail: args.storedAction }
     case 'member.invited': return { what: 'invited a member', detail: `${who(args.memberId)} as ${ROLE[args.role]}` }
     case 'member.reinvited': return { what: 'invited a member again', detail: `${who(args.memberId)} as ${ROLE[args.role]}` }
     case 'member.bound': return { what: 'joined the team', detail: args.replaces ? 'Signed in with a new account' : '' }
@@ -306,10 +287,7 @@ export function auditText(args: AuditArgs, name: (memberId: string) => string | 
     case 'brand_skill.deleted': return { what: 'deleted a skill', detail: '' }
     // Stage 1 M2. Never an action's arguments, a card's words, a question or its answer: the lines hold none.
     case 'permission.granted':
-      return {
-        what: args.runsIn === 'background' ? 'let the agent act without asking in background work' : 'let the agent act without asking',
-        detail: args.holder === 'brand' ? `${operation(args.operation)}, for the whole team` : operation(args.operation),
-      }
+      return { what: 'let the agent act without asking', detail: args.holder === 'brand' ? `${operation(args.operation)}, for the whole team` : operation(args.operation) }
     case 'permission.revoked':
       return args.reason === 'removed'
         ? { what: 'removed a permission', detail: operation(args.operation) }
@@ -342,21 +320,6 @@ export function auditText(args: AuditArgs, name: (memberId: string) => string | 
     case 'connection.tools_confirmed':
       return { what: 'reviewed a connected tool’s tools', detail: `${connectorName(args.accountId)}: ${args.read} to read, ${args.write} to write, ${args.off} off` }
     case 'connection.tool_changed': return { what: TOOL_CHANGE[args.change], detail: `${connectorName(args.accountId)}: ${args.tool}` }
-    // Stage 1 M5 (M5-A). Never a check's name, a script or a tool's text: the lines hold none.
-    case 'proactive.switched': return { what: args.enabled ? 'turned Proactive on' : 'turned Proactive off', detail: '' }
-    case 'proactive.settings_changed':
-      return { what: 'changed Proactive settings', detail: PROACTIVE_CHANGED_ORDER.filter(c => args.changed.includes(c)).map(c => PROACTIVE_CHANGED[c]).join(', ').replace(/^./, c => c.toUpperCase()) }
-    case 'watch.suggested': return { what: 'the agent suggested a check', detail: WATCH_MODE[args.mode].replace(/^./, c => c.toUpperCase()) }
-    case 'watch.accepted': return { what: 'accepted a check', detail: '' }
-    case 'watch.declined': return { what: 'declined a check', detail: '' }
-    case 'watch.changed':
-      return { what: 'changed a check', detail: WATCH_CHANGED_ORDER.filter(c => args.changed.includes(c)).map(c => WATCH_CHANGED[c]).join(', ').replace(/^./, c => c.toUpperCase()) }
-    case 'watch.removed': return { what: 'removed a check', detail: args.grantsRevoked > 0 ? `${plural(args.grantsRevoked, 'background permission')} ended` : '' }
-    case 'slack_scope.changed': {
-      const parts = [args.added.length ? `${plural(args.added.length, 'channel')} added` : '', args.removed.length ? `${plural(args.removed.length, 'channel')} removed` : '']
-      return { what: 'changed the Slack channels background work may read', detail: parts.filter(Boolean).join(', ') }
-    }
-    case 'action.reversed': return { what: 'took back an action that went out', detail: '' }
     case 'connection.removed':
       return { what: 'removed a connected tool', detail: args.revoked ? connectorName(args.accountId) : `${connectorName(args.accountId)}: its login wasn’t removed on the tool’s side, so remove the app there too` }
   }
