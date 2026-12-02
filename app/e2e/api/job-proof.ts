@@ -56,9 +56,13 @@ export interface Steps {
   texts: Map<string, string>
 }
 
-/** This run's step calls and their results, from every stored transcript part. A part that isn't an entry array fails. */
-export async function stepsOf(request: APIRequestContext, prefix: string): Promise<Steps> {
-  const r = await hook(request, { op: 'transcripts' })
+/**
+ * This run's step calls and their results, from every stored transcript part of the job's chat (`sessions/<chatId>/`: the
+ * root turn and every continuation submit under the job's chat, so all the job's parts are there). A part that isn't an
+ * entry array fails.
+ */
+export async function stepsOf(request: APIRequestContext, chatId: string, prefix: string): Promise<Steps> {
+  const r = await hook(request, { op: 'transcripts', chatId })
   expect(r.status, r.text.slice(0, 300)).toBe(200)
   const calls: string[] = []
   const results = new Map<string, boolean>()
@@ -97,12 +101,12 @@ export function tryOf(prefix: string, id: string): number {
  * A step call with no result yet that `skip` doesn't name (a set of ids, or a test of each id): a step running now (the
  * store mirrors as the turn goes). Fails after `timeoutMs` with the run's calls and results as they were at the last read.
  */
-export async function runningStep(request: APIRequestContext, prefix: string, skip: ReadonlySet<string> | ((id: string) => boolean), timeoutMs: number): Promise<string> {
+export async function runningStep(request: APIRequestContext, chatId: string, prefix: string, skip: ReadonlySet<string> | ((id: string) => boolean), timeoutMs: number): Promise<string> {
   const skipped = typeof skip === 'function' ? skip : (id: string) => skip.has(id)
   let running: string | undefined
   let seen: Steps = { calls: [], results: new Map(), texts: new Map() }
   await failingWith(() => expect.poll(async () => {
-    seen = await stepsOf(request, prefix)
+    seen = await stepsOf(request, chatId, prefix)
     running = seen.calls.find(id => !seen.results.has(id) && !skipped(id))
     return running !== undefined
   }, { timeout: timeoutMs, intervals: [1_000] }).toBe(true),
@@ -155,7 +159,7 @@ export async function explainJob(request: APIRequestContext, who: Actor, o: { ch
   await read('job', async () => [`  ${JSON.stringify(await storedJob(request, who, o.chatId))}`])
   if (o.prefix !== undefined) {
     const prefix = o.prefix
-    await read('steps', async () => { const s = await stepsOf(request, prefix); return s.calls.map(c => `  ${c} error=${String(s.results.get(c))} ${(s.texts.get(c) ?? '').slice(0, 80)}`) })
+    await read('steps', async () => { const s = await stepsOf(request, o.chatId, prefix); return s.calls.map(c => `  ${c} error=${String(s.results.get(c))} ${(s.texts.get(c) ?? '').slice(0, 80)}`) })
   }
   return out.join('\n')
 }

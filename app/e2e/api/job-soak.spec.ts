@@ -49,8 +49,8 @@ test('a scripted 2-hour job survives a closed tab and a killed container and end
 
   // Kill every runner while one of this job's steps runs (a call with no result yet).
   // A step that starts after this read, so the kill lands well inside its 3 minutes (not at the end of one already going).
-  const before = await stepsOf(request, prefix)
-  const step = await runningStep(request, prefix, new Set(before.calls), 6 * 60_000)
+  const before = await stepsOf(request, chatId, prefix)
+  const step = await runningStep(request, chatId, prefix, new Set(before.calls), 6 * 60_000)
   const gensBefore = await runnerGens(request)
   const killed = await killRunners(request)
   const killedAtMs = Date.now()
@@ -64,7 +64,7 @@ test('a scripted 2-hour job survives a closed tab and a killed container and end
 
   // The container under the killed step was gone: the resumed session gave its call an error result, and the job went on
   // (on a new container) to run every later step once.
-  const after = await stepsOf(request, prefix)
+  const after = await stepsOf(request, chatId, prefix)
   expect(after.results.get(step), `the killed step ${step}'s result`).toBe(true)
   expect(after.texts.get(step), `the killed step ${step}'s result text`).toMatch(LOST_CALL)
   const gensAfter = await runnerGens(request)

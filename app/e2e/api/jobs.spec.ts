@@ -50,8 +50,8 @@ async function startRun(request: APIRequestContext) {
  * Edge: a cut that lands in the milliseconds between one step's result and the next step's call leaves the continuation
  * starting at try 0; this then times out, and its message lists each call's try and result.
  */
-const continuationStep = (request: APIRequestContext, prefix: string): Promise<string> =>
-  runningStep(request, prefix, id => tryOf(prefix, id) === 0, 6 * 60_000)
+const continuationStep = (request: APIRequestContext, chatId: string, prefix: string): Promise<string> =>
+  runningStep(request, chatId, prefix, id => tryOf(prefix, id) === 0, 6 * 60_000)
 
 /** The chat's live run is gone from route 32 (it finished). */
 async function runFinished(request: APIRequestContext, chatId: string) {
@@ -100,7 +100,7 @@ test('a cut turn becomes a job that carries on with the tab closed, survives a k
     // A continuation's step running now: kill every runner under it. Found by its try, not by "not stored before": see
     // `continuationStep`.
     const found = Date.now()
-    const step = await continuationStep(request, prefix)
+    const step = await continuationStep(request, chatId, prefix)
     const seenMs = Date.now() - found
     const gensBefore = await runnerGens(request)
     const killed = await killRunners(request)
@@ -115,7 +115,7 @@ test('a cut turn becomes a job that carries on with the tab closed, survives a k
     // says otherwise) and ran again; every step has exactly one successful run.
     const gensAfter = await runnerGens(request)
     expect(Object.keys(gensAfter).filter(r => gensAfter[r]! > (gensBefore[r] ?? 0)), `a runner started a new container after the kill (${JSON.stringify({ killed, gensBefore, gensAfter })})`).not.toEqual([])
-    const after = await stepsOf(request, prefix)
+    const after = await stepsOf(request, chatId, prefix)
     expect(after.results.get(step), `the killed step ${step}'s result`).toBe(true)
     expect(after.texts.get(step), `the killed step ${step}'s result text`).toMatch(LOST_CALL)
     const ok = after.calls.filter(id => after.results.get(id) === false).map(id => id.slice(prefix.length).split('_')[0])
@@ -148,7 +148,7 @@ test('Cancel on a live turn stops it and ends the job: no later turn, one notice
     const running = await jobWhen(request, dana, chatId, j => j.state === 'running', 'the job started', 300_000)
     let step: string
     try {
-      step = await continuationStep(request, prefix)
+      step = await continuationStep(request, chatId, prefix)
     } catch (err) {
       // Why no continuation step was seen running (#460's agent-set run): the chat, the job, the steps and the
       // BrandAgent's view of the root (its isolate, the timings in effect).
@@ -166,7 +166,7 @@ test('Cancel on a live turn stops it and ends the job: no later turn, one notice
     await runFinished(request, chatId)
     // The live step itself was stopped: it never came back successful, and it is the only step a continuation called (a
     // later turn would have run step 3 again under a new call id).
-    const after = await stepsOf(request, prefix)
+    const after = await stepsOf(request, chatId, prefix)
     expect(after.results.get(step), `the cancelled step ${step}'s result (false is a success)`).not.toBe(false)
     expect(after.calls.filter(id => tryOf(prefix, id) > 0), `the continuations' step calls (all: ${after.calls.join(', ')})`).toEqual([step])
     const messages = await storedMessages(request, dana, chatId)
@@ -192,7 +192,7 @@ test('Cancel between turns ends the job and no continuation ever starts', async 
   let drained = false
   try {
     const { chatId, text, sent, prefix } = await startRun(request)
-    await runningStep(request, prefix, new Set(), 4 * 60_000)
+    await runningStep(request, chatId, prefix, new Set(), 4 * 60_000)
     const d = await call(request, release, 'POST', '/api/ops/drain', { json: {} })
     expect(d.status, d.text).toBe(200)
     drained = true
@@ -211,11 +211,11 @@ test('Cancel between turns ends the job and no continuation ever starts', async 
     await runFinished(request, chatId)
     // Undrained, a retry that outlived the Cancel would start a continuation within 20 seconds. Watch for three retry
     // periods that none does: no carry-on row is stored and no new step call reaches the session store.
-    const stepsAtCancel = (await stepsOf(request, prefix)).calls.length
+    const stepsAtCancel = (await stepsOf(request, chatId, prefix)).calls.length
     const watchFrom = Date.now()
     await expect.poll(async () => {
       const carried = (await storedMessages(request, dana, chatId)).filter(m => m.role === 'event' && m.text === JOB_CARRIED_ON_TEXT)
-      const calls = (await stepsOf(request, prefix)).calls.length
+      const calls = (await stepsOf(request, chatId, prefix)).calls.length
       if (carried.length > 0 || calls > stepsAtCancel) throw new Error(`a continuation started after the Cancel: ${carried.length} carry-on rows, ${calls - stepsAtCancel} new step calls`)
       return Date.now() - watchFrom >= 3 * RETRY_MS
     }, { timeout: 3 * RETRY_MS + 60_000, intervals: [5_000], message: 'no continuation for three retry periods after the Cancel' }).toBe(true)
