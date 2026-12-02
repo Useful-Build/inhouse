@@ -20,7 +20,7 @@ import { addGrant, addLine, addPerson, addPhoto, addSetting, readLines, recordin
 import type { Snapshot } from '../delete/test-support.ts'
 import { tables } from '../tables/index.ts'
 import type { TableEntry } from '../tables/types.ts'
-import { B64_PIECE, PAGE, PERSON_EXPORT_SHARED_CONFIG, PERSON_EXPORT_WATCH_CHECK, planExport, runExport } from './export.ts'
+import { B64_PIECE, PAGE, PERSON_EXPORT_SHARED_CONFIG, planExport, runExport } from './export.ts'
 import type { ExportPlan, ExportScope } from './export.ts'
 
 const db = env.DB
@@ -86,12 +86,6 @@ function expected(s: Snapshot, scope: Exclude<ExportScope, { kind: 'brandForCall
           })
         }
         if (e.name === 'members') rows = rows.map(r => (r.id === scope.memberId ? r : { id: r.id, invited_by: r.invited_by }))
-        if (e.name === 'watch_checks') {
-          rows = rows.map(r => ({
-            ...Object.fromEntries(PERSON_EXPORT_WATCH_CHECK.map(c => [c, r[c]])),
-            ...Object.fromEntries(e.personKeys.filter(k => r[k] === scope.memberId).map(k => [k, r[k]])),
-          }))
-        }
       }
       out[e.name] = rows
     } else {
@@ -170,28 +164,6 @@ describe('export completeness (failures 1 to 4, property)', () => {
     const row = await db.prepare("SELECT * FROM usage_turns WHERE turn_id = 't_own_usage'").first()
     expect(row).toMatchObject({ model: 'test-model', reserved_micro: 250000 })
     expect(lines.filter(l => l.store === 'usage_turns')).toEqual([{ store: 'usage_turns', row }])
-  })
-
-  // Stage 1 M5-R (#830 review): a Member's export of a check they suggested holds its settings and their own attribution,
-  // never the script, the write guard, the chat or the accepting Admin's id.
-  it('a person export of a watchlist check they suggested holds its settings only, not the script or the accepter', async () => {
-    const { dana, admin } = seeded.members
-    await db.prepare(`INSERT INTO watch_checks (id, state, name, mode, script, script_hash, tools_json, rule_json, entity, watch_json, every_min, urgent,
-      may_act, enabled, suggested_by, suggested_chat, accepted_by, accepted_at_ms, created_at_ms, stamp)
-      VALUES ('wc_exportPersonAAAAAAAAAA', 'active', 'Low stock', 'threshold', 'return SCRIPT_MARKER', ?, '["shopify_read"]', '{}', 'sku', '[]', 120, 1, 0, 1, ?, 'c_dana_chat', ?, ?, ?, 'stamp-marker')`)
-      .bind('a'.repeat(64), dana, admin, BASE, BASE).run()
-    const own = await readLines(runExport(d(), await planOk({ kind: 'person', memberId: dana })))
-    expect(own.lines.filter(l => l.store === 'watch_checks').map(l => l.row)).toEqual([{
-      id: 'wc_exportPersonAAAAAAAAAA', state: 'active', name: 'Low stock', mode: 'threshold', entity: 'sku', every_min: 120, urgent: 1, may_act: 0, enabled: 1,
-      created_at_ms: BASE, removed_at_ms: null, suggested_by: dana,
-    }])
-    expect(own.text).not.toMatch(/SCRIPT_MARKER|stamp-marker|c_dana_chat/)
-    expect(own.text).not.toContain(`"accepted_by":"${admin}"`)
-    // The accepting Admin's own export carries their column, not the suggester's.
-    const theirs = await readLines(runExport(d(), await planOk({ kind: 'person', memberId: admin })))
-    expect(theirs.lines.filter(l => l.store === 'watch_checks').map(l => l.row)).toEqual([expect.objectContaining({ id: 'wc_exportPersonAAAAAAAAAA', accepted_by: admin })])
-    expect(theirs.lines.filter(l => l.store === 'watch_checks').map(l => Object.keys(l.row as object))).toEqual([[...PERSON_EXPORT_WATCH_CHECK, 'accepted_by']])
-    await db.prepare("DELETE FROM watch_checks WHERE id = 'wc_exportPersonAAAAAAAAAA'").run()
   })
 
   it('#506: a person export holds the batch items of their own chats, and no one else\'s', async () => {

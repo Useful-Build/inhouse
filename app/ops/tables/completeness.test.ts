@@ -24,15 +24,17 @@ const serverSources = import.meta.glob<string>(['../../server/**/*.ts', '!../../
 const opsSources = import.meta.glob<string>(['../../ops/**/*.ts', '!../../ops/**/*.test.ts'], { query: '?raw', import: 'default', eager: true })
 
 /**
- * Every `CREATE [VIRTUAL] TABLE` across the migrations (comments stripped), D1's own `d1_*` and `sqlite_*` tables
+ * Every table the migrations leave: each `CREATE [VIRTUAL] TABLE` across them (comments stripped), in file order, less
+ * the ones a later `DROP TABLE` removes (the M5 removal's 0841 drops 0840's), D1's own `d1_*` and `sqlite_*` tables
  * aside, with whether it's virtual. `files` defaults to the real migrations; the test plants fixtures through it.
  */
 function d1TableDefs(files: Record<string, string> = migrations): { name: string; virtual: boolean }[] {
-  const defs: { name: string; virtual: boolean }[] = []
+  let defs: { name: string; virtual: boolean }[] = []
   for (const file of Object.keys(files).sort()) {
     const sql = files[file].replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '')
-    for (const m of sql.matchAll(/CREATE\s+(VIRTUAL\s+|TEMP\s+|TEMPORARY\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["`[]?(\w+)/gi)) {
-      defs.push({ name: m[2], virtual: /^VIRTUAL/i.test(m[1] ?? '') })
+    for (const m of sql.matchAll(/CREATE\s+(VIRTUAL\s+|TEMP\s+|TEMPORARY\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["`[]?(\w+)|DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?["`[]?(\w+)/gi)) {
+      if (m[3] !== undefined) defs = defs.filter(d => d.name !== m[3])
+      else defs.push({ name: m[2]!, virtual: /^VIRTUAL/i.test(m[1] ?? '') })
     }
   }
   return defs.filter(d => !/^(d1|sqlite)_/i.test(d.name))
@@ -143,6 +145,18 @@ describe('the table registry', () => {
     expect(derivedNotVirtual(planted, [...registry, { ...derivedPlain, name: 'planted_search' }])).toEqual([])
     // A plain CREATE TABLE is never taken for a virtual one.
     expect(d1TableDefs({ x: 'CREATE TABLE IF NOT EXISTS plain_t (id TEXT);' })).toEqual([{ name: 'plain_t', virtual: false }])
+  })
+
+  it('a table a later migration drops needs no entry; one created again after its drop does (the M5 removal, 0841)', () => {
+    const a = 'CREATE TABLE gone_t (id TEXT); CREATE TABLE kept_t (id TEXT);'
+    expect(d1Tables({ '1_a.sql': a, '2_b.sql': 'DROP TABLE gone_t;' })).toEqual(['kept_t'])
+    expect(d1Tables({ '1_a.sql': a, '2_b.sql': 'DROP TABLE IF EXISTS gone_t;', '3_c.sql': 'CREATE TABLE gone_t (id TEXT);' })).toEqual(['kept_t', 'gone_t'])
+    // A drop in an earlier file than the create removes nothing; a dropped index is not a dropped table.
+    expect(d1Tables({ '1_a.sql': 'DROP TABLE gone_t;', '2_b.sql': a })).toEqual(['gone_t', 'kept_t'])
+    expect(d1Tables({ '1_a.sql': a, '2_b.sql': 'DROP INDEX gone_t;' })).toEqual(['gone_t', 'kept_t'])
+    // The real set: 0840's tables are gone, so they need (and have) no entry.
+    expect(d1Tables()).not.toContain('proactive_gate')
+    expect(d1Tables()).toContain('members')
   })
 
   it('has no entry that names nothing, and none twice (failure 4)', () => {

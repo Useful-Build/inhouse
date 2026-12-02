@@ -321,21 +321,6 @@ export const forgottenMemories = byIds('memories', 'n', ctx => {
   return { where: "status = 'forgotten' AND updated_at_ms < ?", params: [c], cutoffs: [logged('memories', 'forgotten', c)] }
 })
 
-/** Stage 1 M5 (N71): a resolved finding a period after its last change; an open one never. */
-export const resolvedFindings = byIds('findings', 'id', ctx => {
-  const c = own(ctx, 'findings')
-  return { where: "state = 'resolved' AND last_changed_ms < ?", params: [c], cutoffs: [logged('findings', 'own', c)] }
-})
-
-/** Stage 1 M5 (N71): a removed watchlist check 30 days after its removal, unless an open finding still names it (config). */
-export const removedChecks = byIds('watch_checks', 'id', ctx => {
-  const c = cut(ctx, 'watch_checks', 'trash')
-  return {
-    where: "state = 'removed' AND removed_at_ms < ? AND NOT EXISTS (SELECT 1 FROM findings f WHERE f.check_id = watch_checks.id AND f.state = 'open')",
-    params: [c], cutoffs: [logged('watch_checks', 'trash', c)],
-  }
-})
-
 // ---------- notices, after their reads ----------
 
 const NOTICES_ROUND = 90
@@ -414,8 +399,6 @@ export const RETENTION_JOBS: Readonly<Record<string, RetentionJob>> = {
   routine_slots: routineSlots,
   notices: noticesSteps,
   library_uploads: library,
-  findings: resolvedFindings,
-  watch_checks: removedChecks,
 }
 
 /** The custom stores another store's job removes, by that store: they have no job of their own. */
