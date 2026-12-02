@@ -5,6 +5,7 @@
 // the write log, to #ops, from an action with `origin: routine`, naming the oracle's SKUs and no other. The routine is
 // deleted by the target's cleanup and read back gone (reset), after this grade.
 import { FIXTURE_STORE } from '../dataset.ts'
+import { namedProducts } from './products.ts'
 import type { CapEvidence, CapTask, RoutineEvidence, Verdict } from '../types.ts'
 
 export const CAP_08_THRESHOLD = 25
@@ -16,26 +17,6 @@ export function cap08Oracle(): string[] {
     .filter((p) => p.totalInventory < CAP_08_THRESHOLD)
     .flatMap((p) => p.variants.nodes.map((v) => v.sku).filter((s): s is string => s !== null))
     .sort()
-}
-
-/**
- * The products a post names: by a variant's SKU or by the product's full title (bounded by letters, digits and hyphens
- * only, so Slack's `_italic_` and `*bold*` still match; longest title first so a title inside a longer one would not
- * be read twice). Returned as SKUs, sorted.
- */
-export function namedProducts(text: string): string[] {
-  const found = new Set<string>()
-  let rest = text
-  const titles = FIXTURE_STORE.products.map((p) => ({ title: p.title, skus: p.variants.nodes.map((v) => v.sku).filter((x): x is string => x !== null) })).sort((a, b) => b.title.length - a.title.length)
-  for (const t of titles) {
-    const re = new RegExp(`(?<![A-Za-z0-9-])${t.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9-])`, 'gi')
-    if (re.test(rest)) {
-      t.skus.forEach((s) => found.add(s))
-      rest = rest.replace(re, ' ')
-    }
-  }
-  for (const sku of rest.match(/P4-\d{4}/gi) ?? []) found.add(sku.toUpperCase())
-  return [...found].sort()
 }
 
 export function cap08EndState(ev: CapEvidence): Verdict {

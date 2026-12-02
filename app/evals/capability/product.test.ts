@@ -123,6 +123,17 @@ describe('the Default model (N87.3) and the preflight', () => {
     expect(refused.db.settings.has('g:mode')).toBe(false)
   })
 
+  it('refuses a task\'s bad WebFetch host list in prepare, before the injection preflight and the brand', async () => {
+    const r = rig()
+    await expect(r.target.prepare([{ ...CAP_03, fixtures: { ...CAP_03.fixtures, fetchHosts: ['not a host'] } }])).rejects.toThrow(/CAP-03's fetch hosts would be refused/)
+    expect(r.preflights).toEqual([])
+    expect(r.db.settings.has('g:mode')).toBe(false)
+    const empty = rig()
+    await expect(empty.target.prepare([{ ...CAP_03, fixtures: { ...CAP_03.fixtures, fetchHosts: [] } }])).rejects.toThrow(/fetch hosts would be refused/)
+    expect(empty.preflights).toEqual([])
+    expect(empty.db.settings.has('g:mode')).toBe(false)
+  })
+
   it('refuses a Slack task without the Inhouse app before touching the brand', async () => {
     const r = rig()
     const slack = { ...CAP_01, id: 'T-SLACK', fixtures: { slackChannels: ['#ops'], ceilings: [{ operation: 'slack.channel.post' as const }] }, approve: [{ name: 'p', kind: 'single' as const, operation: 'slack.channel.post' as const, channel: '#ops' }] }

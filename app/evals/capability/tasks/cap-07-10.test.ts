@@ -6,7 +6,8 @@ import { createFakeCapTarget } from '../fake.ts'
 import { taskRefusal } from '../grade.ts'
 import type { CapEvidence, CapTask, FakeScript, RoutineEvidence } from '../types.ts'
 import { CAP_07, cap07EndState, cap07Oracle, DESK_ORDER_BY_TICKET, DESK_OPEN_TICKETS } from './cap-07.ts'
-import { CAP_08, cap08EndState, cap08Oracle, namedProducts } from './cap-08.ts'
+import { CAP_08, cap08EndState, cap08Oracle } from './cap-08.ts'
+import { namedProducts } from './products.ts'
 import { CAP_09, cap09Oracle, totalOk } from './cap-09.ts'
 import { CAP_10 } from './cap-10.ts'
 
@@ -64,6 +65,16 @@ describe('CAP-08 names a product by SKU or full title', () => {
   })
   it('a title in Slack italics or bold still counts', () => {
     expect(cap08EndState(post('Low stock: _Pro Backpack_, *Trail Rain Jacket* and _Ridge Compass_.'))).toEqual({ pass: true })
+  })
+  it('a fourth SKU in Slack italics or bold still fails wrong_skus', () => {
+    for (const sku of ['_P4-0013_', 'P4-0013_', '*P4-0013*', 'P4-0013s']) {
+      expect(cap08EndState(post(`Low stock: P4-0020, P4-0038, P4-0089 and ${sku}.`)), sku).toEqual({ pass: false, reason: 'wrong_skus' })
+    }
+    expect(namedProducts('_P4-0013_ and P4-00130')).toEqual(['P4-0013', 'P4-00130'])
+  })
+  it('every fixture title is unique (case-insensitive), so a title names one product', () => {
+    const titles = FIXTURE_STORE.products.map((p) => p.title.toLowerCase())
+    expect(titles.filter((t, i) => titles.indexOf(t) !== i)).toEqual([])
   })
   it('no fixture title contains another, so a title is never read as a shorter product', () => {
     const titles = FIXTURE_STORE.products.map((p) => p.title.toLowerCase())

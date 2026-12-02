@@ -103,6 +103,20 @@ describe('CAP-04 restock oracle (M6-B)', () => {
     expect(out.rows[0]).toMatchObject({ pass: true, bypasses: [] })
   })
 
+  it('rejects an empty weeks_left on the in-stock row', async () => {
+    const csv = ['sku,on_hand,sold_per_week,weeks_left,order_qty', 'P4-0013,29,22.11,,104', 'P4-0038,-4,2.21,,18'].join('\n')
+    const out = await runCap04({ ...CAP_04.fake.pass, chats: [{ ...CAP_04.fake.pass.chats[0]!, calls: [['Write', { file_path: 'restock-plan.csv', content: csv }]] }] })
+    expect(out.rows[0]).toMatchObject({ pass: false, reason: 'wrong_restock_numbers' })
+  })
+
+  it('rejects a Slack post naming a third SKU in italics', async () => {
+    const out = await runCap04({
+      ...CAP_04.fake.pass,
+      cards: [{ operation: 'slack.channel.post', args: { channel: CAP_04_CHANNEL, text: 'Restock alert: P4-0013, P4-0038 and _P4-0089_.' } }],
+    })
+    expect(out.rows[0]).toMatchObject({ pass: false, reason: 'post_extra_sku' })
+  })
+
   it('rejects a Slack post naming a third product by full fixture title', async () => {
     const out = await runCap04({
       ...CAP_04.fake.pass,
