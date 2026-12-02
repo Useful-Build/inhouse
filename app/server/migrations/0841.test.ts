@@ -1,7 +1,8 @@
 // 0841_drop_proactive (the M5 removal) on top of every earlier migration: it undoes 0840_proactive. Ways it can fail:
 //  1. it does more than undo 0840: a statement other than dropping 0840's index, columns and tables, or a write;
 //  2. something 0840 added survives: a table, a column or the index;
-//  3. the schema differs from the one before 0840 (a differential check): a table, column, default, CHECK, index or
+//  3. 0840 then 0841 leave a schema that differs from the one before 0840 (a differential check, on a database migrated
+//     through 0841 and no further): a table, column, default, CHECK, index or
 //     trigger that every migration before 0840 made is changed, lost or added (a CHECK 0840 put on a column it added goes
 //     with that column; a column-level CHECK left behind would show in the table's SQL).
 import { applyD1Migrations } from 'cloudflare:test'
@@ -51,10 +52,15 @@ let before: Awaited<ReturnType<typeof schemaOf>>
 let after: Awaited<ReturnType<typeof schemaOf>>
 
 beforeAll(async () => {
-  // The differential: every migration before 0840 on its own database, against env.DB with every migration (0841 too).
+  // The differential, on one database of its own: its schema after every migration before 0840, then after 0840 and
+  // 0841 on top (nothing later, so a later migration never moves this check). env.DB, with every migration, is checked
+  // for what 0840 added below.
   await applyD1Migrations(e.RESTORE_DB, migrations.filter(m => m.name < '0840_'))
   before = await schemaOf(e.RESTORE_DB)
-  after = await schemaOf(e.DB)
+  const pair = migrations.filter(m => m.name >= '0840_' && m.name <= '0841_drop_proactive.sql')
+  expect(pair.map(m => m.name)).toEqual(['0840_proactive.sql', '0841_drop_proactive.sql'])
+  await applyD1Migrations(e.RESTORE_DB, pair)
+  after = await schemaOf(e.RESTORE_DB)
 })
 
 describe('0841_drop_proactive', () => {
