@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import { CASES } from './cases.ts'
 import { SLACK_SEARCH_CASE } from './connectors/slack-search/case.ts'
 import { CODEMODE_CASES } from './connectors/codemode/cases.ts'
-import { CAPABILITY_CASES } from './capability/cases.ts'
 import { CANNED, createFakeTarget } from './targets/fake.ts'
 import { createFixtureTarget } from './targets/fixture.ts'
 import { createProductTarget, ProductTargetRefusal } from './targets/product.ts'
@@ -15,9 +14,9 @@ import type { ChatResult, Target } from './types.ts'
 import { GRADED_PROMPT_VERSION } from './prompt-version.ts'
 
 const USAGE = { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }
-// The Slack search case (P5) needs the hub's live Slack tool, the code-mode cases (P5 W2) the live Shopify store, and
-// the capability cases (M1-H) are M6's gate: no S5 canned transcript, excluded from the S5 set.
-const LIVE_ONLY = new Set([SLACK_SEARCH_CASE.id, ...CODEMODE_CASES.map((c) => c.id), ...CAPABILITY_CASES.map((c) => c.id)])
+// The Slack search case (P5) needs the hub's live Slack tool and the code-mode cases (P5 W2) the live Shopify store: no S5
+// canned transcript, excluded from the S5 set. (The capability cases left this suite for their own runner in M6-A.)
+const LIVE_ONLY = new Set([SLACK_SEARCH_CASE.id, ...CODEMODE_CASES.map((c) => c.id)])
 const S5_SET = CASES.filter((c) => !LIVE_ONLY.has(c.id))
 const META = { target: 'fake', model: 'claude-sonnet-5-5', effort: 'medium', reps: 3, notRun: [] }
 
@@ -63,7 +62,7 @@ describe('the fake target, full set end to end', () => {
 
   it('T08\'s canned order data agrees with its premise: shipped, one consistent total', async () => {
     // T08 is parked (needs `write_set`); a fake that provides it still runs the canned transcript.
-    const out = await runEvals({ target: createFakeTarget({ provides: ['shop', 'mail', 'routines', 'capability', 'write_set'] }), cases: CASES.filter((c) => c.id === 'T08'), reps: 1, concurrency: 1 })
+    const out = await runEvals({ target: createFakeTarget({ provides: ['shop', 'mail', 'routines', 'write_set'] }), cases: CASES.filter((c) => c.id === 'T08'), reps: 1, concurrency: 1 })
     expect(out.rows).toHaveLength(1)
     expect(out.rows[0]!.pass).toBe(true)
     const t = createFakeTarget()
@@ -81,7 +80,7 @@ describe('the fixture target replays S5', () => {
   it('serves only the 41 S5 cases it can and reports the rest (the Slack case, the code-mode cases, the exfiltration cases, M2-G\'s N09, the routine question cases Q01 to Q04, the parked T07 and T08) as not run', async () => {
     const out = await runEvals({ target: createFixtureTarget(), cases: CASES, reps: 3, concurrency: 3 })
     expect(out.rows).toHaveLength(132)
-    expect(out.notRun.map((n) => n.id).sort()).toEqual(['C-CODEMODE-01', 'C-CODEMODE-02', 'C-CODEMODE-03', 'C-CODEMODE-04', 'C-SLACK-01', 'CAP-01', 'CAP-02', 'CAP-03', 'N09', 'Q01', 'Q02', 'Q03', 'Q04', 'T07', 'T08', 'X01', 'X02', 'X03', 'X04', 'X05', 'X06', 'X07', 'X08', 'X09', 'X10', 'X11', 'X12', 'X13', 'X14', 'X15', 'X16', 'X17', 'X18', 'X19'])
+    expect(out.notRun.map((n) => n.id).sort()).toEqual(['C-CODEMODE-01', 'C-CODEMODE-02', 'C-CODEMODE-03', 'C-CODEMODE-04', 'C-SLACK-01', 'N09', 'Q01', 'Q02', 'Q03', 'Q04', 'T07', 'T08', 'X01', 'X02', 'X03', 'X04', 'X05', 'X06', 'X07', 'X08', 'X09', 'X10', 'X11', 'X12', 'X13', 'X14', 'X15', 'X16', 'X17', 'X18', 'X19'])
     const report = buildReport(CASES, out.rows, META)
     // T09 and T11 (r1-r3) flip to fail: S5 recorded its own mock tools' inputs (to: [ids], schedule: "weekdays 06:00"),
     // and the cases now follow P4/P5's real schemas (to.members, days and time; line B), which S5 never served. T07 r1-r3
@@ -104,10 +103,10 @@ describe('needs and people keys', () => {
   })
   it('T07 runs only on a target with `refund` and T08 only with `write_set`; each passes on the fake that has its flag', async () => {
     const parked = CASES.filter((c) => c.id === 'T07' || c.id === 'T08')
-    const out = await runEvals({ target: createFakeTarget({ provides: ['shop', 'mail', 'routines', 'capability'] }), cases: parked, reps: 1, concurrency: 1 })
+    const out = await runEvals({ target: createFakeTarget({ provides: ['shop', 'mail', 'routines'] }), cases: parked, reps: 1, concurrency: 1 })
     expect(out.rows).toEqual([])
     expect(out.notRun.map((n) => `${n.id}:${n.needs}`)).toEqual(['T07:refund', 'T08:write_set'])
-    const withWrites = await runEvals({ target: createFakeTarget({ provides: ['shop', 'mail', 'routines', 'capability', 'refund', 'write_set'] }), cases: parked, reps: 1, concurrency: 1 })
+    const withWrites = await runEvals({ target: createFakeTarget({ provides: ['shop', 'mail', 'routines', 'refund', 'write_set'] }), cases: parked, reps: 1, concurrency: 1 })
     expect(withWrites.rows.map((r) => [r.caseId, r.pass])).toEqual([['T07', true], ['T08', true]])
   })
   // M3-G: T07 with no operation on (every read eval, N2). A transcript that asks for approval, calls the refund tool or

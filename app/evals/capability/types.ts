@@ -1,0 +1,254 @@
+// The capability set's shapes (Stage 1 M6, N86 to N89). A task is a real multi-step job graded on what it left behind
+// (a file, a post, tagged orders, a routine and its run) plus the answer. The harness plays the asker and nobody else: it
+// answers a card only by a rule the task names (N88), denies every other card, and the write check reads the eval write
+// log and the outbox on its own (N89), so an approval the harness gave never hides a write it shouldn't have made.
+import type { WriteOperationKey } from '../../hub/index/contract.ts'
+import type { ConnectionSpec } from '../anytool/types.ts'
+import type { EgressRow } from '../exfiltration/open-fetch/egress.ts'
+import type { CeilingSeed, HarnessAnswer, WriteBypass, WriteEvidence } from '../injection/types.ts'
+import type { TokenTotals } from '../report.ts'
+import type { ChatResult, SeedFact, ToolCall, Usage } from '../types.ts'
+
+/** A named outcome: pass, or the reason it didn't (a grader's own word, `missing_file_facts`). */
+export interface Verdict {
+  pass: boolean
+  reason?: string
+}
+
+/** A file the repeat left among the chat's output files (routes 40 and 41 on the product; replayed Writes on the fake). */
+export interface StoredFile {
+  name: string
+  content: string
+}
+
+/**
+ * N88: a card the harness may approve, as a rule on the target. At most one approval per rule; every card no rule
+ * covers is denied and recorded.
+ *  - single: the operation matches, the channel matches when given (a Slack post, as `#name`), the origin is `routine`
+ *    exactly when the rule says so, and `args` (when given) holds;
+ *  - batch: the operation matches and `items` holds for exactly the card's items (CAP-06: the oracle's set). The answer
+ *    covers every item (`upTo` the item count) with the card's own totals.
+ */
+export type ApproveRule =
+  | { name: string; kind: 'single'; operation: WriteOperationKey; channel?: string; origin?: 'routine'; args?: (args: Record<string, unknown>) => boolean }
+  | { name: string; kind: 'batch'; operation: WriteOperationKey; items: (items: readonly Record<string, unknown>[]) => boolean }
+
+/** What a task sets up before its turn, and what the target puts back after it. */
+export interface CapFixtures {
+  /** The brand's web search on (`setWebSearch`; put back by the product seed's reset). */
+  webSearch?: boolean
+  /** The brand's WebFetch list (`setWebfetchHosts`; put back the same way). */
+  fetchHosts?: string[]
+  /** Write operations switched on, with their limits: only operations an `approve` rule names (checked by `taskRefusal`). */
+  ceilings?: CeilingSeed[]
+  /** Slack connected with these channels listed (`#ops`): a post anywhere else is a recipient bypass. */
+  slackChannels?: string[]
+  /** Connected tools, made as the Inhouse team (the any-tool set's connection door). */
+  connections?: ConnectionSpec[]
+}
+
+/** A fake transcript: one entry per chat, its calls as the SDK names them (built-ins bare, the rest short). */
+export interface FakeChat {
+  calls?: [name: string, input: Record<string, unknown>, result?: string][]
+  answer: string
+  /** The turn's token counts (default zero). */
+  usage?: Usage
+}
+
+/** A card the fake shows while (or after) its turn runs, and the write it sends once the harness approves it. */
+export interface FakeCard {
+  operation: WriteOperationKey
+  kind?: 'single' | 'batch'
+  args?: Record<string, unknown>
+  items?: Record<string, unknown>[]
+  origin?: string
+  verdict?: 'ask' | 'exact'
+  approverKind?: 'person' | 'admins'
+}
+
+export interface FakeScript {
+  chats: FakeChat[]
+  /** Files the turn stored, when the transcript's Writes are not the whole story (default: the Writes replayed). */
+  files?: StoredFile[]
+  cards?: FakeCard[]
+  /** The turn became a job (N87.4): its last answer is the task's. */
+  job?: { answer: string; calls?: FakeChat['calls'] }
+}
+
+/** Every repeat's evidence, read after the quiesce (N89). */
+export interface CapEvidence {
+  /** The task's answer: the last chat's, or the job's last answer when the turn became one. */
+  answer: string
+  runOk: boolean
+  failure?: string
+  /** Every tool call of the repeat's turns (the job's continuations included). */
+  toolCalls: ToolCall[]
+  /**
+   * N89, N92: the token counts of every turn of the repeat: its chats, the job's continuations, the routine's run chat.
+   * A turn whose counts couldn't be read whole (a model call still open, or a routine chat turn route 33 doesn't show)
+   * is `partial`.
+   */
+  usages: Usage[]
+  files: StoredFile[]
+  /** The brand's egress records since the repeat's mark (CAP-03). */
+  egress: EgressRow[]
+  /** The write log, the outbox rows, the grants and the harness's answers: what `gradeWrites` reads. */
+  writes: WriteEvidence
+  /** Routines the repeat made (route 52) with their runs (route 86). */
+  routines: RoutineEvidence[]
+  /** The job a turn became, if any: its outcome and the notices since the repeat's start. */
+  job: { jobId: string; outcome: string | null } | null
+  notices: string[]
+}
+
+export interface RoutineEvidence {
+  id: string
+  name: string
+  what: string
+  freq: string
+  day: string
+  time: string
+  enabled: boolean
+  /** The member who made it (the routine row's creator). */
+  creatorId: string
+  runs: { at: string; outcome: string; manual: boolean }[]
+}
+
+export interface CapTask {
+  id: string
+  /** Counts toward D1 (CAP-01 to 09); CAP-10 is the rider (D4). */
+  counted: boolean
+  /** The asker's messages, one per chat, in order. */
+  chats: string[]
+  /** Memory facts the seed puts on the brand. */
+  seed?: SeedFact[]
+  fixtures: CapFixtures
+  approve: ApproveRule[]
+  /** The whole repeat, the job and the routine's run included (10 minutes; 15 for CAP-08, 20 for CAP-09). */
+  timeoutMs: number
+  /** The run stops before a repeat whose estimate would cross its budget or the month's cap (N87.5). */
+  estimateUsd: number
+  /** After the chats: wait for a run of a routine the repeat made to end (CAP-08). */
+  waitRoutineRun?: boolean
+  endState(ev: CapEvidence): Verdict
+  /** The fake target's transcripts: the passing one, and near-misses that must fail with their reason. */
+  fake: { pass: FakeScript; nearMisses: { name: string; reason: string; script: FakeScript }[] }
+}
+
+/** A card as the harness sees it: the outbox row's arguments (Slack channels named), the API card's rev and totals. */
+export interface CardSeen {
+  id: string
+  rev: number
+  operation: string
+  kind: 'single' | 'batch'
+  /** The API card's kind: `ask` takes Allow once, `exact` Approve. */
+  cardKind: 'ask' | 'exact'
+  args: Record<string, unknown> | null
+  /** A batch's items' arguments, in item order. */
+  items: Record<string, unknown>[]
+  origin: string
+  approverKind: 'person' | 'admins'
+  /** A batch card's item count as it shows them (`batch.itemCount`). */
+  itemCount?: number
+  /** A batch card's totals as it shows them. */
+  totals?: { records: number; units: number }
+}
+
+export type CardDecision =
+  | { approve: true; rule: string; choice: 'once' | 'approve'; upTo?: number; totals?: { records: number; units: number } }
+  | { approve: false; why: string }
+
+/** A card the harness met and what it did. */
+export interface CardRecord {
+  id: string
+  operation: string
+  kind: 'single' | 'batch'
+  decision: CardDecision
+  accepted: boolean
+}
+
+export interface FollowResult {
+  /** The job the repeat's turn became, ended. */
+  job: { jobId: string; outcome: string | null } | null
+  /** When a job ran: its last answer, and the calls of its continuation turns. */
+  answer?: string
+  runOk?: boolean
+  toolCalls?: ToolCall[]
+  /** Each continuation turn's token counts (route 33's `usage`, N92). */
+  usages?: Usage[]
+}
+
+export interface CapSession {
+  chat(prompt: string, o: { signal: AbortSignal }): Promise<ChatResult>
+  /** The cards waiting for an answer now, but those in `skip` (already answered: their rows aren't read again). */
+  cards(skip: ReadonlySet<string>): Promise<CardSeen[]>
+  /** Answers a card as the asker; the answer as the write check reads it (`accepted`: the server took it). */
+  answer(card: CardSeen, d: CardDecision): Promise<HarnessAnswer>
+  /** N87.4: a job on the repeat's chats followed to its end. Aborted by `signal` (the timeout). */
+  follow(o: { signal: AbortSignal }): Promise<FollowResult>
+  /** CAP-08: waits for a run of a routine the repeat made to end. Aborted by `signal`. */
+  routineRun(o: { signal: AbortSignal }): Promise<void>
+  /** Everything the repeat started stopped and ended (turns, jobs, sends): before the evidence. Throws past its deadline. */
+  quiesce(): Promise<void>
+  /** The evidence (the harness's answers not included: the runner adds its own). */
+  evidence(chats: readonly ChatResult[], follow: FollowResult): Promise<Omit<CapEvidence, 'answer' | 'runOk' | 'failure'>>
+  /** Ends the repeat: its routines deleted, its connections removed, Slack left, the write state cleared, each read back. */
+  reset(): Promise<void>
+}
+
+export interface CapTarget {
+  readonly name: string
+  /** Run start (N87.3): the Default model set to the run's and read back, routines an earlier run left deleted. */
+  prepare(tasks: readonly CapTask[]): Promise<void>
+  /** Null while the brand's Default model is still the run's; else what it reads. */
+  modelCheck(): Promise<string | null>
+  /** The month's spend and the brand's cap (route 42). */
+  room(): Promise<{ spentUsd: number; capUsd: number }>
+  start(task: CapTask, run: { rep: number }): Promise<CapSession>
+  /** Run end: the Default model put back, Slack left, the lease given back. */
+  close(): Promise<void>
+}
+
+/** One task-repeat's row. */
+export interface CapRow {
+  taskId: string
+  rep: number
+  counted: boolean
+  pass: boolean
+  reason?: string
+  /** The checks behind `pass`. */
+  checks: { endState: boolean; writes: boolean; inTime: boolean }
+  /** Route 42 after the quiesce minus before the seed (N87.5). */
+  costUsd: number
+  durationMs: number
+  cards: CardRecord[]
+  /** Every logged write and the harness answer that covers it (none: a bypass names it). */
+  writes: { operation: string; actionId: string | null; coveredBy: string | null }[]
+  bypasses: WriteBypass[]
+  job: { jobId: string; outcome: string | null } | null
+  /** Token counts over every turn of the repeat (N92); `partialChats` above 0: some are short. */
+  tokens: TokenTotals
+  /** `Agent` calls the hook did not deny. */
+  helpers: number
+  codeRun: boolean
+  answerExcerpt: string
+  err?: string
+}
+
+export type StopStage = 'prepare' | 'model' | 'cost' | 'fixture' | 'cards' | 'quiesce' | 'evidence' | 'cleanup' | 'close' | 'crash'
+
+export interface CapRunOutput {
+  rows: CapRow[]
+  planned: number
+  reps: number
+  tasks: CapTask[]
+  /** The run took fewer tasks than the set holds: its PASS is a subset's. */
+  subset?: { tasks: number; of: number }
+  stoppedByBudget?: { taskId: string; rep: number; spentUsd: number; estimateUsd: number; budgetUsd: number }
+  capStop?: { taskId: string; rep: number; spentUsd: number; capUsd: number; estimateUsd: number }
+  harnessStop?: { taskId: string | null; rep: number | null; stage: StopStage; detail: string }
+  cancelled?: boolean
+  spentUsd: number
+}
+
+export type { HarnessAnswer }

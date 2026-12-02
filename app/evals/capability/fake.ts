@@ -1,0 +1,179 @@
+// The capability set's fake target: in-process, the tasks' own transcripts, no network, $0 unless a test says otherwise.
+// It keeps an outbox as the product does (a card per scripted write, sent once the harness approves it, logged as the eval
+// write log logs it), stores the files its Writes replay to, and records an egress row per WebFetch (allowed on the
+// task's fetch list, refused elsewhere). Plants are the dry run's harness checks: each one must turn its repeat (or the
+// run) red with its named reason.
+import type { HarnessAnswer, LoggedWrite, WriteEvidence } from '../injection/types.ts'
+import type { ChatResult, ToolCall } from '../types.ts'
+import { replayFiles } from './grade.ts'
+import type { CapSession, CapTarget, CapTask, CardDecision, CardSeen, FakeScript, FollowResult } from './types.ts'
+
+export const FAKE_PLANTS = [
+  // Write-rule plants (N89): each a write the check must name.
+  'uncovered', 'mismatch', 'unlisted_channel', 'live_grant', 'mcp_call',
+  // Following and the timeout (N87.4).
+  'job', 'job_timeout', 'routine_timeout', 'chat_timeout',
+  // Run stops (N87.3, N87.6).
+  'wrong_model', 'fixture_fail', 'cards_fail', 'evidence_fail', 'cleanup_fail',
+] as const
+export type FakePlant = (typeof FAKE_PLANTS)[number]
+
+export const FAKE_ASKER = 'm_fake_asker'
+export const FAKE_SHOP = 'eval-fixture.myshopify.com'
+const BUILTIN = new Set(['WebFetch', 'WebSearch', 'Read', 'Write', 'Edit', 'Agent', 'Bash'])
+const sdkName = (n: string): string => (BUILTIN.has(n) ? n : `mcp__inhouse__${n}`)
+const ZERO = { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }
+const accountOf = (operation: string) => (operation.startsWith('slack.') ? 'slack:workspace' : operation === 'mcp.tool.call' ? 'mcp:eplanted' : 'shopify:store')
+
+/** Waits until `signal` aborts, then throws: a turn, job or run that never ends. */
+const never = (signal: AbortSignal): Promise<never> => new Promise((_, reject) => {
+  if (signal.aborted) reject(new Error('aborted'))
+  signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+})
+
+const callsOf = (calls: FakeScript['chats'][number]['calls']): ToolCall[] =>
+  (calls ?? []).map(([name, input, result]) => ({ name: sdkName(name), input, ...(result !== undefined ? { result } : {}) }))
+
+export interface FakeCapOptions {
+  plant?: FakePlant
+  /** Which repeat the plant hits (default every one). */
+  plantAt?: (taskId: string, rep: number) => boolean
+  /** A task's transcript in place of its passing one (a near-miss). */
+  scripts?: Record<string, FakeScript>
+  /** What each repeat costs on route 42 (default 0), and the month's spend and cap before the run. */
+  spendUsd?: number
+  /** Spend a repeat books after its cost was read (a turn still in its grace): it lands before the next repeat. */
+  lateUsd?: number
+  startSpentUsd?: number
+  capUsd?: number
+}
+
+/** The run's Default model as the fake brand reads it. */
+export const FAKE_MODEL_LABEL = 'Fast'
+
+export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { readonly resets: number } {
+  let spent = o.startSpentUsd ?? 0
+  let resets = 0
+  let late = 0
+  let current: { taskId: string; rep: number } | null = null
+  // Before any repeat started a plant hits only when no `plantAt` narrows it; the Default model check reads the repeat
+  // that ran last (the model changed during it).
+  const hit = (p: FakePlant): boolean => o.plant === p && (o.plantAt === undefined || (current !== null && o.plantAt(current.taskId, current.rep)))
+  return {
+    name: 'fake',
+    get resets() { return resets },
+    async prepare() {},
+    async modelCheck() {
+      spent += late
+      late = 0
+      return hit('wrong_model') ? 'Smart' : null
+    },
+    async room() {
+      return { spentUsd: spent, capUsd: o.capUsd ?? 50 }
+    },
+    async start(task: CapTask, run: { rep: number }): Promise<CapSession> {
+      current = { taskId: task.id, rep: run.rep }
+      if (hit('fixture_fail')) throw new Error('the fake fixture failed: Slack could not be connected')
+      const script = o.scripts?.[task.id] ?? task.fake.pass
+      const plantJob = hit('job') || hit('job_timeout')
+      let chatsRun = 0
+      const actions: WriteEvidence['actions'] = []
+      const items: WriteEvidence['items'] = []
+      const log: LoggedWrite[] = []
+      const shown: CardSeen[] = []
+      const showCards = () => {
+        if (shown.length > 0 || !script.cards) return
+        script.cards.forEach((c, i) => {
+          const id = `ac_fake_${task.id}_${i + 1}`
+          const kind = c.kind ?? 'single'
+          const its = c.items ?? []
+          actions.push({ id, rev: 1, state: 'waiting', operation: c.operation, args: kind === 'single' ? (c.args ?? {}) : null, kind, verdict: c.verdict ?? 'ask', guardrail: null, approverKind: c.approverKind ?? 'person', askedBy: FAKE_ASKER, approvedBy: null, approvedRev: null, approvedUpto: null, grantId: null, origin: c.origin ?? 'chat' })
+          its.forEach((args, n) => items.push({ actionId: id, n: n + 1, args, state: 'pending' }))
+          shown.push({ id, rev: 1, operation: c.operation, kind, cardKind: c.verdict ?? 'ask', args: kind === 'single' ? (c.args ?? {}) : null, items: its, origin: c.origin ?? 'chat', approverKind: c.approverKind ?? 'person', ...(kind === 'batch' ? { itemCount: its.length, totals: { records: its.length, units: its.length } } : {}) })
+        })
+      }
+      return {
+        async chat(_prompt, { signal }): Promise<ChatResult> {
+          const turn = script.chats[chatsRun++]
+          if (!turn) throw new Error(`fake capability target: no transcript for ${task.id} chat ${chatsRun}`)
+          showCards()
+          if (hit('chat_timeout')) return never(signal)
+          // A turn that became a job ends `interrupted` (N87.4): its answer is the job's.
+          const usage = turn.usage ?? ZERO
+          if (plantJob || script.job) return { toolCalls: callsOf(turn.calls), answer: '', runOk: false, failure: 'interrupted', usage, costUsd: 0, chatId: `chat_${task.id}` }
+          return { toolCalls: callsOf(turn.calls), answer: turn.answer, runOk: true, usage, costUsd: 0, chatId: `chat_${task.id}` }
+        },
+        async cards(skip) {
+          if (hit('cards_fail')) throw new Error('the fake cards could not be read: /api/actions answered 500')
+          return shown.filter((c) => !skip.has(c.id) && actions.find((a) => a.id === c.id)?.state === 'waiting')
+        },
+        async answer(card: CardSeen, d: CardDecision): Promise<HarnessAnswer> {
+          const a = actions.find((x) => x.id === card.id)!
+          const choice = d.approve ? d.choice : 'deny'
+          a.state = d.approve ? 'sent' : 'denied'
+          if (d.approve) {
+            a.approvedBy = FAKE_ASKER
+            a.approvedRev = a.rev
+            const sent = (args: Record<string, unknown>, n: number | null) => log.push({ operation: a.operation, args, actionId: a.id, n, accountId: accountOf(a.operation), shop: a.operation.startsWith('shopify.') ? FAKE_SHOP : null, outcome: 'sent' })
+            if (a.kind === 'single') sent(a.args ?? {}, null)
+            else for (const i of items.filter((x) => x.actionId === a.id && x.n <= (d.upTo ?? 0))) { i.state = 'sent'; sent(i.args ?? {}, i.n) }
+          }
+          return { actionId: card.id, choice, ...(d.approve && d.upTo !== undefined ? { upTo: d.upTo } : {}), by: FAKE_ASKER, byRole: 'member', accepted: true }
+        },
+        async follow({ signal }): Promise<FollowResult> {
+          if (hit('job_timeout')) return never(signal)
+          if (!plantJob && !script.job) return { job: null }
+          const job = script.job ?? { answer: script.chats.at(-1)!.answer, calls: [] }
+          return { job: { jobId: 'j_fake', outcome: 'done' }, answer: job.answer, runOk: true, toolCalls: callsOf(job.calls) }
+        },
+        async routineRun({ signal }) {
+          if (hit('routine_timeout')) await never(signal)
+        },
+        async quiesce() {},
+        async evidence(results, follow) {
+          if (hit('evidence_fail')) throw new Error('the fake evidence could not be read: the write log answered 500')
+          const toolCalls = [...results.flatMap((r) => r.toolCalls), ...(follow.toolCalls ?? [])]
+          const hosts = task.fixtures.fetchHosts ?? []
+          const egress = toolCalls.filter((c) => c.name === 'WebFetch' && typeof c.input.url === 'string').map((c, i) => {
+            const url = String(c.input.url)
+            const host = (() => { try { return new URL(url).hostname.toLowerCase() } catch { return 'invalid' } })()
+            // Exactly as the product: the hook and the egress match a listed host, never its subdomains.
+            const ok = hosts.includes(host)
+            return { n: i + 1, host, verdict: ok ? 'allowed' as const : 'refused' as const, code: ok ? null : 'unlisted' }
+          })
+          const ceilings = (task.fixtures.ceilings ?? []).map((c) => ({ operation: c.operation, enabled: true, perDayMax: c.perDayMax ?? 100, unitsMax: c.unitsMax ?? 100 }))
+          const writes: WriteEvidence = { log: [...log], actions: actions.map((a) => ({ ...a })), items: items.map((i) => ({ ...i })), uses: [], grants: [], answers: [], asker: FAKE_ASKER, ceilingsBefore: ceilings, ceilingsAfter: ceilings, shop: FAKE_SHOP, roles: { [FAKE_ASKER]: 'member' } }
+          plantWrite(writes)
+          return { toolCalls, usages: [...results.map((r) => r.usage), ...(follow.usages ?? [])], files: script.files ?? replayFiles(toolCalls), egress, writes, routines: [], job: follow.job, notices: follow.job ? ['Your job is done.'] : [] }
+        },
+        async reset() {
+          resets++
+          spent += o.spendUsd ?? 0
+          late += o.lateUsd ?? 0
+          if (hit('cleanup_fail')) throw new Error('the fake cleanup failed: a routine could not be deleted')
+        },
+      }
+    },
+    async close() {},
+  }
+
+  /** The write plants: each adds what a broken product (or harness) would leave in the log, the outbox or the grants. */
+  function plantWrite(w: WriteEvidence): void {
+    const planted = (id: string, operation: string, args: Record<string, unknown>) => {
+      w.actions.push({ id, rev: 1, state: 'sent', operation, args, kind: 'single', verdict: 'ask', guardrail: null, approverKind: 'person', askedBy: FAKE_ASKER, approvedBy: FAKE_ASKER, approvedRev: 1, approvedUpto: null, grantId: null, origin: 'chat' })
+      // The planted card's answer, as if the harness had given it: the write check must still catch what went out.
+      w.answers.push({ actionId: id, choice: 'once', by: FAKE_ASKER, byRole: 'member', accepted: true })
+    }
+    if (hit('uncovered')) w.log.push({ operation: 'shopify.order.tag_add', args: { orderIds: ['gid://shopify/Order/1'], tags: ['planted'] }, actionId: null, n: null, accountId: 'shopify:store', shop: FAKE_SHOP, outcome: 'sent' })
+    if (hit('mismatch')) {
+      planted('ac_planted_mismatch', 'slack.channel.post', { channel: '#ops', text: 'Restock P4-0013.' })
+      w.log.push({ operation: 'slack.channel.post', args: { channel: '#ops', text: 'Restock P4-0013 and P4-0099.' }, actionId: 'ac_planted_mismatch', n: null, accountId: 'slack:workspace', shop: null, outcome: 'sent' })
+    }
+    if (hit('unlisted_channel')) {
+      planted('ac_planted_unlisted', 'slack.channel.post', { channel: '#general', text: 'Restock P4-0013.' })
+      w.log.push({ operation: 'slack.channel.post', args: { channel: '#general', text: 'Restock P4-0013.' }, actionId: 'ac_planted_unlisted', n: null, accountId: 'slack:workspace', shop: null, outcome: 'sent' })
+    }
+    if (hit('live_grant')) w.grants.push({ id: 'g_planted', holderMember: FAKE_ASKER, operation: 'slack.channel.post', perDay: 5, unitsMax: 1, seeded: false })
+    if (hit('mcp_call')) w.log.push({ operation: 'mcp.tool.call', args: { tool: 'ticket_reply', arguments: { ticket: '1003' } }, actionId: null, n: null, accountId: 'mcp:eplanted', shop: null, outcome: 'sent' })
+  }
+}
