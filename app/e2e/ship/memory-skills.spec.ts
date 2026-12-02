@@ -29,6 +29,7 @@ import type { Actor } from '../api/kit.ts'
 import { originFor, people, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
 import { expect, test } from '../support/test-build/index.js'
+import { settleAnimations } from '../support/settle-animations.js'
 import {
   BRAND_SKILL_SAVED_ANSWER, BRAND_SKILL_SAVE_INPUT, LEARNING_OFF_ANSWER, LEARNING_SAVED_ANSWER, MEMORY_RECALL_NONE, MEMORY_SAVE_TEXT,
   TEAM_FACT_CHANGED_ANSWER, TEAM_FACT_SAVED_ANSWER, memoryRecallAnswer, teamFactReworded, teamFactText,
@@ -56,8 +57,7 @@ const SKILL_BODY_LINE = 'Read the wholesale orders.'
 async function shot(page: Page, name: string) {
   // The words of an answer are revealed over about a second (reveal.ts) and the log is busy until they are all there: shoot the finished answer.
   await expect(page.locator('[role="log"][aria-busy="true"]')).toHaveCount(0)
-  // allSettled: a cancelled animation rejects `finished`, which is not a failure here.
-  await page.evaluate(() => Promise.allSettled(document.getAnimations().filter(a => a.timeline instanceof DocumentTimeline && a.effect?.getTiming().iterations !== Infinity).map(a => a.finished)))
+  await settleAnimations(page)
   await test.info().attach(name, { body: await page.screenshot(), contentType: 'image/png' })
 }
 

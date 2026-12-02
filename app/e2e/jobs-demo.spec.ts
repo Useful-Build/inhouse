@@ -12,19 +12,19 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { expect, fxFor, test, type Theme } from './support/fx.js'
 import { openTraceFrom } from './support/steps.js'
+import { settleAnimations } from './support/settle-animations.js'
 
 async function start(page: Page, hash: string, theme: Theme = 'light', settings?: Record<string, string>) {
   await fxFor(page, undefined).seedSaved({ scenario: 'Normal', theme }, settings ? { settings } : {})
   await page.goto('/?demo' + hash)
 }
 
-const settled = (page: Page) => page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations !== Infinity).map(a => a.finished)))
 const shot = async (page: Page, name: string, fullPage = false) => {
-  await settled(page)
+  await settleAnimations(page)
   await page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage })
 }
 async function axeClean(page: Page, name: string) {
-  await settled(page)
+  await settleAnimations(page)
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
   expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`), name).toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${name} scrolls sideways`).toBe(true)

@@ -4,14 +4,14 @@
 // with Copy, a wide table that scrolls inside its wrapper).
 import { expect, fxFor, test } from './support/fx.js'
 import type { Locator, Page } from '@playwright/test'
+import { settleAnimations } from './support/settle-animations.js'
 
 async function start(page: Page, scenario: string, hash: string) {
   await fxFor(page, undefined).seed({ scenario, demo: { ambient: 'Always' } })
   await page.goto('/?demo' + hash)
 }
 
-const settled = (page: Page) => page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.timeline instanceof DocumentTimeline && a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => undefined))))
-const shot = async (page: Page, name: string) => { await settled(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
+const shot = async (page: Page, name: string) => { await settleAnimations(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
 // The sample agent's chat channel (tools.json).
 const CHANNEL = 'Slack'
 const main = (page: Page) => page.locator('main')
@@ -221,7 +221,7 @@ test('Conversation: markdown, scroll-up while streaming, Jump to latest, the tim
   await page.mouse.move(5, 5)
   // Focus is in the portaled menu (outside the row), the pointer is off it and the fade has run: only data-on holds them.
   await expect.poll(() => menu.evaluate(m => m.contains(document.activeElement))).toBe(true)
-  await settled(page)
+  await settleAnimations(page)
   await expect(freshActions).toHaveAttribute('data-on', '1')
   await expect.poll(() => opacity(freshActions)).toBe('1')
   const names = [`Send to ${CHANNEL}`, 'Report a wrong answer', 'Delete']

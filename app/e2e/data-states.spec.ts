@@ -4,15 +4,14 @@
 // was spent; Slack is a connected channel. Screenshots of each state go to the report.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
+import { settleAnimations } from './support/settle-animations.js'
 
 async function start(page: Page, scenario: string, hash: string) {
   await fxFor(page, undefined).seed({ scenario })
   await page.goto('/?demo' + hash)
 }
 
-// A toast that leaves mid-shot cancels its animation: cancelled counts as settled.
-const settled = (page: Page) => page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.timeline instanceof DocumentTimeline && a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => undefined))))
-const shot = async (page: Page, name: string) => { await settled(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
+const shot = async (page: Page, name: string) => { await settleAnimations(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
 const side = (page: Page) => page.getByRole('complementary', { name: 'Sidebar' })
 const go = (page: Page, h: string) => page.evaluate(x => { location.hash = x }, h)
 /** Collects every console error and uncaught exception from now on. */

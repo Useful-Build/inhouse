@@ -6,6 +6,7 @@
 // overlay's screenshot is attached to the test report.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Locator, Page } from '@playwright/test'
+import { settleAnimations } from './support/settle-animations.js'
 
 const seeded = new WeakSet<Page>()
 async function open(page: Page, fx: Fx, hash: string, ready: string) {
@@ -20,11 +21,9 @@ async function open(page: Page, fx: Fx, hash: string, ready: string) {
   await expect(page.locator('html')).toHaveClass(/\bdark\b/)
 }
 
-// A toast that leaves mid-shot cancels its animation: cancelled counts as settled.
-const settled = (page: Page) => page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.timeline instanceof DocumentTimeline && a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => undefined))))
 /** The repeatable artifact: the open overlay, attached to the report under its name. */
 async function attach(page: Page, name: string) {
-  await settled(page)
+  await settleAnimations(page)
   await test.info().attach(name, { body: await page.screenshot(), contentType: 'image/png' })
 }
 const side = (page: Page) => page.getByRole('complementary', { name: 'Sidebar' })
@@ -48,7 +47,7 @@ async function opensQuiet(page: Page, dialog: Locator) {
   await expect(close).toBeVisible()
   // Once the window has settled, a Close that took focus would show its tooltip (Radix opens one on keyboard focus with
   // no delay).
-  await settled(page)
+  await settleAnimations(page)
   await expect(close).not.toBeFocused()
   expect(await tip(page, /^Close$/).count()).toBe(0)
 }

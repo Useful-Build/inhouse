@@ -18,6 +18,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
 import { expect, fxFor, test, type Theme } from './support/fx.js'
+import { settleAnimations } from './support/settle-animations.js'
 
 const WHOLESALE = 'Add a tag to order 4512'
 const REFUND = 'Refund $238.00 (USD) on order 4838'
@@ -33,24 +34,12 @@ async function start(page: Page, hash: string, theme: Theme = 'light') {
 }
 /** Moves within the app without a reload: the demo's cards, questions and permissions live in memory, as the server's do. */
 const go = (page: Page, hash: string) => page.evaluate(h => { location.hash = h }, hash)
-/**
- * Waits until no finite animation is running. A transition the browser cancels when a newer style change replaces it (seen
- * in CI: the `background-color` of a chat's trace-collapsible trigger) rejects its `finished` with an AbortError: it's over,
- * so look again for what runs now. Any other rejection is a real error.
- */
-const settled = (page: Page) =>
-  page.evaluate(async () => {
-    const running = () => document.getAnimations().filter(a => a.timeline instanceof DocumentTimeline && a.effect?.getTiming().iterations !== Infinity && a.playState === 'running')
-    for (let now = running(); now.length > 0; now = running()) {
-      await Promise.all(now.map(a => a.finished.catch(e => { if (!(e instanceof DOMException && e.name === 'AbortError')) throw e })))
-    }
-  })
 const shot = async (page: Page, name: string, fullPage = false) => {
-  await settled(page)
+  await settleAnimations(page)
   await page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage })
 }
 async function axeClean(page: Page, name: string) {
-  await settled(page)
+  await settleAnimations(page)
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
   expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`), name).toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${name} scrolls sideways`).toBe(true)

@@ -15,6 +15,7 @@ import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { openTraceFrom } from './support/steps.js'
 import { atRest } from './states.js'
+import { settleAnimations } from './support/settle-animations.js'
 
 async function start(page: Page, hash: string) {
   // Time keeps flowing; runFor adds app time on top (answers, the session save, toasts), so no real sleep.
@@ -23,8 +24,7 @@ async function start(page: Page, hash: string) {
   await page.goto('/?demo' + hash)
 }
 
-const settled = (page: Page) => page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.timeline instanceof DocumentTimeline && a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => null))))
-const shot = async (page: Page, name: string) => { await settled(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
+const shot = async (page: Page, name: string) => { await settleAnimations(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 const msg = (page: Page, text: string) => log(page).locator('[data-chat-msg]').filter({ hasText: text })
 /** A message the person sent: the answer card carries data-answer on the same element, so hasNot can't skip it. */
