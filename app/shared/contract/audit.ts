@@ -276,6 +276,25 @@ export const PrivacyRequestIdSchema = z.string().regex(new RegExp(`^pr_${RANDOM}
 /** Shopify's three compliance topics (https://shopify.dev/docs/apps/build/compliance/privacy-law-compliance). */
 export const PrivacyTopicSchema = z.enum(['customers/data_request', 'customers/redact', 'shop/redact'])
 
+/** `support.access` as written: a method and a route of the support lists, paired (the lists above). */
+const supportAccess = line('support.access', { grantId: GrantIdSchema, method: z.enum(['GET', 'PUT', 'POST']), route: z.union([RoutePatternSchema, WritePatternSchema, PostPatternSchema]) })
+  .superRefine((a, ctx) => {
+    // Runs even when a field above failed (zod 4), so it checks each value's type before using it.
+    const pattern = a.method === 'GET' ? RoutePatternSchema : a.method === 'PUT' ? WritePatternSchema : a.method === 'POST' ? PostPatternSchema : null
+    if (pattern && !pattern.safeParse(a.route).success) ctx.addIssue({ code: 'custom', path: ['route'], message: 'Not a route for this method' })
+  })
+
+/**
+ * `support.access` as stored: any method a support grant ever reached and any API route's pattern, so a line for a route
+ * since removed (Stage 1 M5's `DELETE /api/watchlist/:id`, removed with proactive mode) still reads. The reader shows a
+ * route it no longer names as its pattern (shared/audit-text.ts).
+ */
+const storedSupportAccess = line('support.access', {
+  grantId: GrantIdSchema,
+  method: z.enum(['GET', 'PUT', 'POST', 'DELETE']),
+  route: z.string().regex(/^\/api\/[a-z0-9/:_-]{1,120}$/),
+})
+
 const otherLines = [
   line('member.invited', { ...member, role: MemberRoleSchema }),
   line('member.reinvited', { ...member, role: MemberRoleSchema }),
@@ -290,12 +309,6 @@ const otherLines = [
   line('grant.created', { grantId: GrantIdSchema, hours: GrantHoursSchema }),
   line('grant.ended', { grantId: GrantIdSchema }),
   line('grant.expired', { grantId: GrantIdSchema }),
-  line('support.access', { grantId: GrantIdSchema, method: z.enum(['GET', 'PUT', 'POST']), route: z.union([RoutePatternSchema, WritePatternSchema, PostPatternSchema]) })
-    .superRefine((a, ctx) => {
-      // Runs even when a field above failed (zod 4), so it checks each value's type before using it.
-      const pattern = a.method === 'GET' ? RoutePatternSchema : a.method === 'PUT' ? WritePatternSchema : a.method === 'POST' ? PostPatternSchema : null
-      if (pattern && !pattern.safeParse(a.route).success) ctx.addIssue({ code: 'custom', path: ['route'], message: 'Not a route for this method' })
-    }),
   line('agent.paused', {}),
   line('agent.resumed', {}),
   /** An Inhouse socket attach to a run, written before any of its frames are sent (p3-design 4.10). */
@@ -479,17 +492,49 @@ export const AuditArgsSchema = z.discriminatedUnion('action', [
       ctx.addIssue({ code: 'custom', path: ['redacted'], message: 'This key keeps only its length and hash' })
     }
   }),
+  supportAccess,
   ...otherLines,
 ])
 
 /**
  * A stored line's arguments as a reader parses them: the same shapes, without the registry's checks, so a line written
- * under an older registry (a key since removed, or no longer audit-safe) still reads. What a reader shows of a value is
- * decided against the registry as it is now (shared/audit-text.ts).
+ * under an older registry (a key since removed, or no longer audit-safe, or a support route since removed) still reads.
+ * What a reader shows of a value is decided against the registry as it is now (shared/audit-text.ts).
  */
-export const StoredAuditArgsSchema = z.discriminatedUnion('action', [settingChanged, ...otherLines])
+export const StoredAuditArgsSchema = z.discriminatedUnion('action', [settingChanged, storedSupportAccess, ...otherLines])
 
 export type AuditArgs = z.infer<typeof AuditArgsSchema>
+
+/**
+ * A stored line no shape here reads: a kind this version no longer writes (`known: false`; Stage 1 M5's
+ * `proactive.settings_changed`, written while proactive mode existed), or a kind it knows whose arguments don't fit
+ * (`known: true`). `storedAction` is the stored kind when it looks like one, else `unknown`; nothing of its arguments is kept.
+ */
+export type UnreadableAuditArgs = { action: 'unreadable'; storedAction: string; known: boolean }
+
+/** What the reader hands on for one stored line: its parsed arguments, or the unreadable marker. Never dropped. */
+export type StoredAuditArgs = z.infer<typeof StoredAuditArgsSchema> | UnreadableAuditArgs
+
+const ACTION_WORD = /^[a-z][a-z0-9._-]{0,63}$/
+
+/**
+ * Parses one stored line fail-soft: its shape when it fits, else the unreadable marker (`unreadable` set to true), so one
+ * old or odd line never takes the audit page or the CSV down. Writes stay strict (`AuditArgsSchema`, server/db/audit.ts).
+ */
+export function parseStoredAuditArgs(action: string, argsJson: string): { args: StoredAuditArgs; unreadable: boolean } {
+  let raw: unknown
+  try {
+    raw = JSON.parse(argsJson)
+  } catch {
+    raw = null
+  }
+  if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
+    const parsed = StoredAuditArgsSchema.safeParse({ action, ...raw })
+    if (parsed.success) return { args: parsed.data, unreadable: false }
+  }
+  const storedAction = ACTION_WORD.test(action) ? action : 'unknown'
+  return { args: { action: 'unreadable', storedAction, known: AuditActionSchema.safeParse(action).success }, unreadable: true }
+}
 
 /**
  * A line as the audit page and the CSV show it: `who` is the actor's current name ("Former member" once pseudonymised),
