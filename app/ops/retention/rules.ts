@@ -107,19 +107,6 @@ export const retentionRules: Readonly<Record<string, RetentionRule>> = {
   questions: { kind: 'd1', ageColumn: 'ended_at_ms', idColumn: 'id' },
   // Stage 1 M4 (N49): the tokens a connection returned itself count for 7 days, as the leak check's digests do.
   connection_tokens: { kind: 'd1', ageColumn: 'seen_at_ms', idColumn: 'n' },
-  // Stage 1 M5-R (N71): Proactive mode, in the steps group. A finding goes a period after its last change once resolved,
-  // never while open; a brief a period after it was built; a background run and a triage call a period after they
-  // ended (`ended_at_ms` and `settled_at_ms` are null while open or held, so neither goes while it runs).
-  findings: { kind: 'custom', ages: [{ column: 'last_changed_ms', period: 'steps', when: "state = 'resolved'" }], why: 'an open finding is kept whatever its age; a resolved one ages by its last change' },
-  proactive_briefs: { kind: 'd1', ageColumn: 'built_at_ms', idColumn: 'local_date' },
-  proactive_runs: { kind: 'd1', ageColumn: 'ended_at_ms', idColumn: 'id' },
-  usage_calls: { kind: 'd1', ageColumn: 'settled_at_ms', idColumn: 'call_id' },
-  // A config store: only its removed checks age, 30 days after the removal; one an open finding still names is kept.
-  watch_checks: {
-    kind: 'custom',
-    ages: [{ column: 'removed_at_ms', period: 'trash', when: "state = 'removed' and no open finding names it" }],
-    why: 'suggested, active and declined checks are kept; a removed check goes 30 days after its removal',
-  },
 }
 
 /**
@@ -152,10 +139,6 @@ export const retentionGroups: Readonly<Record<string, PeriodName>> = {
   outbox_items: 'steps',
   questions: 'steps',
   connection_tokens: 'egressTaint',
-  findings: 'steps',
-  proactive_briefs: 'steps',
-  proactive_runs: 'steps',
-  usage_calls: 'steps',
 }
 
 export type RetentionPeriods = Readonly<Record<string, number | null>>

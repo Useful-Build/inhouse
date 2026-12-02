@@ -7,12 +7,16 @@
 //  5. the tables and columns differ from section 6's list;
 //  6. the constraints the later packages lean on don't hold: one open background run, the gate on only with an
 //     Admin-set budget, one reversal per action, a background grant's `runs_in`.
+// The M5 removal's 0841 drops all of it (0841.test.ts), so the database checks run on a database migrated through 0840
+// only: the schema every deployed brand had between the two.
+import { applyD1Migrations } from 'cloudflare:test'
 import type { D1Migration } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
-const db = env.DB
-const migrations = (env as Env & { TEST_MIGRATIONS: D1Migration[] }).TEST_MIGRATIONS
+const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
+const db = e.RESTORE_DB
+const migrations = e.TEST_MIGRATIONS
 const fails = async (sql: string, ...args: unknown[]) => {
   let error: unknown = null
   try { await db.prepare(sql).bind(...args).run() } catch (err) { error = err }
@@ -47,10 +51,15 @@ function parse(q: string): Parsed {
 const earlierTables = new Set(earlier.flatMap(q => [...q.matchAll(/CREATE (?:VIRTUAL )?TABLE (?:IF NOT EXISTS )?(\w+)/gi)].map(m => m[1])))
 const earlierIndexes = new Set(earlier.flatMap(q => [...q.matchAll(/CREATE (?:UNIQUE )?INDEX (?:IF NOT EXISTS )?(\w+)/gi)].map(m => m[1])))
 
+beforeAll(async () => {
+  await applyD1Migrations(db, migrations.filter(m => m.name <= '0840_proactive.sql'))
+  expect(await db.prepare("SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 1").first<string>('name')).toBe('0840_proactive.sql')
+})
+
 describe('0840_proactive', () => {
-  it('is in the migration set, after 0801 and before any other M5 number', () => {
+  it('is in the migration set, after 0801 and before any other M5 number but the removal (0841)', () => {
     expect(m0840?.name).toBe('0840_proactive.sql')
-    expect(migrations.filter(m => m.name >= '0840_' && m.name < '0880_').map(m => m.name)).toEqual(['0840_proactive.sql'])
+    expect(migrations.filter(m => m.name >= '0840_' && m.name < '0880_').map(m => m.name)).toEqual(['0840_proactive.sql', '0841_drop_proactive.sql'])
   })
 
   it('is only new tables, new indexes and added columns: no drop, rename, trigger, write or other ALTER (failure 1)', () => {

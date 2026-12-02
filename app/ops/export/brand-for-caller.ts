@@ -176,26 +176,6 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
       ({ account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused, generation, policy_rev, removed, removed_at_ms }),
   },
   tool_connection_tools: { kind: 'whole', why: 'route 168: a connected tool\'s tool names, hashes and review state' },
-  // Stage 1 M5-R (N71). Route 57 shows every caller the findings (their accepted check, entity and fields) and the
-  // brief: both go whole, without the write guard. Route 183 shows the watchlist's scripts to Admins: the watchlist goes
-  // to a person (route 95's only person is an Admin), scripts as text, and not to the Inhouse team.
-  findings: {
-    kind: 'rows',
-    why: 'route 57: a finding\'s check, entity and fields, without the internal write guard',
-    where: () => ({ where: '1', params: [] }),
-    project: ({ stamp: _stamp, ...rest }) => rest,
-  },
-  proactive_briefs: { kind: 'whole', why: 'route 57: the morning brief\'s counts and accepted check names' },
-  watch_checks: {
-    kind: 'rows',
-    why: 'route 183: an Admin sees every check and its script, the suggesting chat only for their own; the Inhouse team gets none here',
-    where: c => (person(c) ? { where: '1', params: [] } : null),
-    project: ({ stamp: _stamp, ...rest }, c) => {
-      if (rest.suggested_by === c.memberId) return rest
-      const { suggested_chat: _chat, ...others } = rest
-      return others
-    },
-  },
 }
 
 /** P5 stores excluded from every export by the registry. */

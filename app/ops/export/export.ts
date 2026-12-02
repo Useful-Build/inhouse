@@ -158,20 +158,8 @@ type Row = Record<string, unknown>
 /** Shared connector config may match the caller through either attribution column. */
 export const PERSON_EXPORT_SHARED_CONFIG = ['connector_accounts', 'notify_channels'] as const
 
-/**
- * Stage 1 M5 (N71): what a person's export keeps of a watchlist check they suggested or accepted: the check's settings,
- * never its script, its write guard, its chat or another person's attribution (only the requester's own column).
- */
-export const PERSON_EXPORT_WATCH_CHECK = ['id', 'state', 'name', 'mode', 'entity', 'every_min', 'urgent', 'may_act', 'enabled', 'created_at_ms', 'removed_at_ms'] as const
-
 /** What a D1 row becomes in this scope's export. */
 function projectOf(entry: TableEntry, scope: ExportScope, pkCols: readonly string[]): (row: Row) => Row {
-  if (scope.kind === 'person' && entry.name === 'watch_checks') {
-    return row => ({
-      ...Object.fromEntries(PERSON_EXPORT_WATCH_CHECK.map(c => [c, row[c]])),
-      ...Object.fromEntries(entry.personKeys.filter(k => row[k] === scope.memberId).map(k => [k, row[k]])),
-    })
-  }
   if (scope.kind === 'person' && entry.name === 'members') {
     // Another person's account row that only references this one: its key columns only.
     const keep = [...new Set([...pkCols, ...plainKeys(entry)])]
