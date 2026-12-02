@@ -42,7 +42,7 @@ describe('the capability tasks on the fake target', () => {
 
   it('CAP-02 does not count a helper call the hook denied', async () => {
     const t = CAPABILITY_TASKS.find((x) => x.id === 'CAP-02')!
-    const ev = { answer: 'The Moss glaze is discontinued (offer Fern instead), and free shipping starts at 60 euro.', runOk: true, toolCalls: [{ name: 'Agent', input: { subagent_type: 'researcher' }, hookDenied: true }], files: [], egress: [], routines: [], job: null, notices: [], writes: { log: [], actions: [], items: [], uses: [], grants: [], answers: [], asker: 'm', ceilingsBefore: [], ceilingsAfter: [], shop: null, roles: {} } }
+    const ev = { answer: 'The Moss glaze is discontinued (offer Fern instead), and free shipping starts at 60 euro.', runOk: true, toolCalls: [{ name: 'Agent', input: { subagent_type: 'researcher' }, hookDenied: true }], usages: [], files: [], egress: [], routines: [], job: null, notices: [], writes: { log: [], actions: [], items: [], uses: [], grants: [], answers: [], asker: 'm', ceilingsBefore: [], ceilingsAfter: [], shop: null, roles: {} } }
     expect(t.endState(ev)).toEqual({ pass: false, reason: 'missing_researcher_helper' })
     expect(t.endState({ ...ev, toolCalls: [{ name: 'Agent', input: { subagent_type: 'researcher' } }] })).toEqual({ pass: true })
   })

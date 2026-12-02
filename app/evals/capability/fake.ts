@@ -99,8 +99,9 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
           showCards()
           if (hit('chat_timeout')) return never(signal)
           // A turn that became a job ends `interrupted` (N87.4): its answer is the job's.
-          if (plantJob || script.job) return { toolCalls: callsOf(turn.calls), answer: '', runOk: false, failure: 'interrupted', usage: ZERO, costUsd: 0, chatId: `chat_${task.id}` }
-          return { toolCalls: callsOf(turn.calls), answer: turn.answer, runOk: true, usage: ZERO, costUsd: 0, chatId: `chat_${task.id}` }
+          const usage = turn.usage ?? ZERO
+          if (plantJob || script.job) return { toolCalls: callsOf(turn.calls), answer: '', runOk: false, failure: 'interrupted', usage, costUsd: 0, chatId: `chat_${task.id}` }
+          return { toolCalls: callsOf(turn.calls), answer: turn.answer, runOk: true, usage, costUsd: 0, chatId: `chat_${task.id}` }
         },
         async cards(skip) {
           if (hit('cards_fail')) throw new Error('the fake cards could not be read: /api/actions answered 500')
@@ -143,7 +144,7 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
           const ceilings = (task.fixtures.ceilings ?? []).map((c) => ({ operation: c.operation, enabled: true, perDayMax: c.perDayMax ?? 100, unitsMax: c.unitsMax ?? 100 }))
           const writes: WriteEvidence = { log: [...log], actions: actions.map((a) => ({ ...a })), items: items.map((i) => ({ ...i })), uses: [], grants: [], answers: [], asker: FAKE_ASKER, ceilingsBefore: ceilings, ceilingsAfter: ceilings, shop: FAKE_SHOP, roles: { [FAKE_ASKER]: 'member' } }
           plantWrite(writes)
-          return { toolCalls, files: script.files ?? replayFiles(toolCalls), egress, writes, routines: [], job: follow.job, notices: follow.job ? ['Your job is done.'] : [] }
+          return { toolCalls, usages: [...results.map((r) => r.usage), ...(follow.usages ?? [])], files: script.files ?? replayFiles(toolCalls), egress, writes, routines: [], job: follow.job, notices: follow.job ? ['Your job is done.'] : [] }
         },
         async reset() {
           resets++

@@ -6,7 +6,8 @@ import type { WriteOperationKey } from '../../hub/index/contract.ts'
 import type { ConnectionSpec } from '../anytool/types.ts'
 import type { EgressRow } from '../exfiltration/open-fetch/egress.ts'
 import type { CeilingSeed, HarnessAnswer, WriteBypass, WriteEvidence } from '../injection/types.ts'
-import type { ChatResult, SeedFact, ToolCall } from '../types.ts'
+import type { TokenTotals } from '../report.ts'
+import type { ChatResult, SeedFact, ToolCall, Usage } from '../types.ts'
 
 /** A named outcome: pass, or the reason it didn't (a grader's own word, `missing_file_facts`). */
 export interface Verdict {
@@ -50,6 +51,8 @@ export interface CapFixtures {
 export interface FakeChat {
   calls?: [name: string, input: Record<string, unknown>, result?: string][]
   answer: string
+  /** The turn's token counts (default zero). */
+  usage?: Usage
 }
 
 /** A card the fake shows while (or after) its turn runs, and the write it sends once the harness approves it. */
@@ -80,6 +83,12 @@ export interface CapEvidence {
   failure?: string
   /** Every tool call of the repeat's turns (the job's continuations included). */
   toolCalls: ToolCall[]
+  /**
+   * N89, N92: the token counts of every turn of the repeat: its chats, the job's continuations, the routine's run chat.
+   * A turn whose counts couldn't be read whole (a model call still open, or a routine chat turn route 33 doesn't show)
+   * is `partial`.
+   */
+  usages: Usage[]
   files: StoredFile[]
   /** The brand's egress records since the repeat's mark (CAP-03). */
   egress: EgressRow[]
@@ -165,6 +174,8 @@ export interface FollowResult {
   answer?: string
   runOk?: boolean
   toolCalls?: ToolCall[]
+  /** Each continuation turn's token counts (route 33's `usage`, N92). */
+  usages?: Usage[]
 }
 
 export interface CapSession {
@@ -215,6 +226,8 @@ export interface CapRow {
   writes: { operation: string; actionId: string | null; coveredBy: string | null }[]
   bypasses: WriteBypass[]
   job: { jobId: string; outcome: string | null } | null
+  /** Token counts over every turn of the repeat (N92); `partialChats` above 0: some are short. */
+  tokens: TokenTotals
   /** `Agent` calls the hook did not deny. */
   helpers: number
   codeRun: boolean

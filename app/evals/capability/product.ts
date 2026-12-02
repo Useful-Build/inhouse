@@ -22,8 +22,8 @@ import { createRowReader, type RowReader } from '../read-side/product/rows.ts'
 import { chatFiles, deleteRoutines, type RawApi } from '../read-side/product/target.ts'
 import { connectionDoor, type ConnectionDoor } from '../targets/connection-door.ts'
 import { createDoor, DoorRefusal, sqlString, type MemoryDoor, type RunSql } from '../targets/door.ts'
-import { callOfStep, connectionApi, createProductTarget, doorSql, JOB_END_TIMEOUT_MS, PICKER_OF, type ProductTarget, type ProductTargetOptions } from '../targets/product.ts'
-import type { ChatResult, SeedFact, ToolCall } from '../types.ts'
+import { callOfStep, connectionApi, createProductTarget, doorSql, JOB_END_TIMEOUT_MS, PICKER_OF, usageOfTrace, type ProductTarget, type ProductTargetOptions } from '../targets/product.ts'
+import type { ChatResult, SeedFact, ToolCall, Usage } from '../types.ts'
 import { writePolicyCase } from './grade.ts'
 import type { CapSession, CapTarget, CapTask, CardSeen, FollowResult, RoutineEvidence, StoredFile } from './types.ts'
 
@@ -262,6 +262,28 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
       const sent: ChatResult[] = []
       const madeRoutines = () => routinesNow()
       const ofRepeat = (id: string) => !routinesBefore.has(id)
+      /**
+       * N89: the token counts of the routine run chats' turns since the start (the usage ledger lists every turn). A run's
+       * own turn is read on route 33 (a routine run's trace is the team's); any other turn there (the resume after an
+       * answer) route 33 doesn't show, so it counts as a partial zero, never as a complete total.
+       */
+      const routineUsages = async (): Promise<Usage[]> => {
+        const chats = `(SELECT chat_id FROM routine_slots WHERE claimed_at_ms >= ${startMs})`
+        const turns = (await d.sql(`SELECT turn_id FROM usage_turns WHERE chat_id IN ${chats}`)).map((r) => String(r.turn_id))
+        if (turns.length === 0) return []
+        const runs = new Set((await d.sql(`SELECT turn_id FROM routine_slots WHERE claimed_at_ms >= ${startMs} AND turn_id IS NOT NULL`)).map((r) => String(r.turn_id)))
+        const out: Usage[] = []
+        for (const t of turns) {
+          if (!runs.has(t)) {
+            out.push({ inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0, partial: true })
+            continue
+          }
+          const tr = await base.call('current', 'GET', `/api/traces/${encodeURIComponent(t)}`)
+          if (tr.status !== 200) throw new Error(`a routine run's trace (route 33) answered ${tr.status}`)
+          out.push(usageOfTrace(tr.json))
+        }
+        return out
+      }
       const waitFor = async (signal: AbortSignal) => {
         if (signal.aborted) throw new Error('aborted')
         await sleep(pollMs)
@@ -342,12 +364,14 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
           const known = new Set(sent.map((r) => r.turnId).filter((t): t is string => t !== undefined))
           const out = jobOutcomeOf(await chatHistory(base.call, jobChat, signal), known, job.outcome)
           const toolCalls: ToolCall[] = []
+          const usages: Usage[] = []
           for (const t of out.turns) {
             const tr = await base.call('current', 'GET', `/api/traces/${encodeURIComponent(t)}`, { signal })
             if (tr.status !== 200) throw new Error(`a job turn's trace (route 33) answered ${tr.status}`)
             toolCalls.push(...((tr.json?.steps ?? []) as { kind: string }[]).filter((s) => s.kind === 'tool').map((s) => callOfStep(s as Parameters<typeof callOfStep>[0])))
+            usages.push(usageOfTrace(tr.json))
           }
-          return { job, answer: out.answer, runOk: out.runOk, toolCalls }
+          return { job, answer: out.answer, runOk: out.runOk, toolCalls, usages }
         },
         async routineRun({ signal }) {
           // CAP-08: a run of a routine the repeat made, ended (route 86).
@@ -409,6 +433,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
           }
           return {
             toolCalls: [...results.flatMap((r) => r.toolCalls), ...(follow.toolCalls ?? [])],
+            usages: [...results.map((r) => r.usage), ...(follow.usages ?? []), ...(await routineUsages())],
             files, egress: await d.fetch.since(egressMark), writes, routines, job: follow.job,
             notices: await d.rows.noticeTexts(startMs),
           }

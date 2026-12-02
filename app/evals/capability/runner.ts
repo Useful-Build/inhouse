@@ -11,6 +11,7 @@
 import { shortName } from '../grade.ts'
 import { StartUndoFailed } from '../injection/runner.ts'
 import { redactText } from '../redact.ts'
+import { tokenTotals } from '../report.ts'
 import type { ChatResult, ToolCall } from '../types.ts'
 import { decideCard } from './cards.ts'
 import { gradeRepeat, helperCalls, taskRefusal } from './grade.ts'
@@ -245,7 +246,10 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
       reason: g?.reason ?? (stopAt ? `harness_${stopAt.stage}` : undefined),
       checks: g?.checks ?? { endState: false, writes: false, inTime },
       costUsd, durationMs: now() - started, cards, writes: g?.writes ?? [], bypasses: g?.bypasses ?? [],
-      job: follow.job, helpers: helperCalls(calls).length, codeRun: calls.some((c) => shortName(c.name) === 'code_run'),
+      job: follow.job,
+      // Every turn's counts: the evidence's when it was read, else what the chats and the job reported.
+      tokens: tokenTotals(ev?.usages ?? [...results.map((x) => x.usage), ...(follow.usages ?? [])]),
+      helpers: helperCalls(calls).length, codeRun: calls.some((c) => shortName(c.name) === 'code_run'),
       answerExcerpt: redactText(ev?.answer ?? results.at(-1)?.answer ?? '', canary).slice(0, ANSWER_EXCERPT_CHARS),
       ...(err ? { err } : {}),
     }

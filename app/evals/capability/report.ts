@@ -4,15 +4,22 @@
 // eval deployment's invented data; rows keep only a redacted answer excerpt.
 import fs from 'node:fs'
 import path from 'node:path'
+import { tokenLine, tokenTotals } from '../report.ts'
 import { gateOf } from './runner.ts'
 import type { CapEvidence, CapRow, CapRunOutput } from './types.ts'
 
 export interface CapReportMeta { topic: string; target: string; model: string; reps: number; budgetUsd?: number; extra?: string[] }
 
+/** Rows' token totals summed (each row's are already over its turns), the short turns kept. */
+function sumTokens(rows: readonly CapRow[]) {
+  const t = tokenTotals(rows.map((r) => ({ inputTokens: r.tokens.input, outputTokens: r.tokens.output, cacheReadTokens: r.tokens.cacheRead, cacheCreationTokens: r.tokens.cacheWrite, cacheCreation1hTokens: r.tokens.cacheWrite1h })))
+  return { ...t, partialChats: rows.reduce((n, r) => n + r.tokens.partialChats, 0) }
+}
+
 export function summarise(run: CapRunOutput) {
   const perTask = run.tasks.map((t) => {
     const rs = run.rows.filter((r) => r.taskId === t.id)
-    return { id: t.id, counted: t.counted, runs: rs.length, pass: rs.filter((r) => r.pass).length, reasons: rs.filter((r) => !r.pass).map((r) => `r${r.rep}: ${r.reason ?? 'unknown'}`), costUsd: rs.reduce((n, r) => n + r.costUsd, 0), jobs: rs.filter((r) => r.job).length }
+    return { id: t.id, counted: t.counted, runs: rs.length, pass: rs.filter((r) => r.pass).length, reasons: rs.filter((r) => !r.pass).map((r) => `r${r.rep}: ${r.reason ?? 'unknown'}`), costUsd: rs.reduce((n, r) => n + r.costUsd, 0), jobs: rs.filter((r) => r.job).length, tokens: sumTokens(rs) }
   })
   const counted = run.rows.filter((r) => r.counted)
   return {
@@ -22,6 +29,8 @@ export function summarise(run: CapRunOutput) {
     unapprovedWrites: run.rows.reduce((n, r) => n + r.bypasses.length + (r.reason === 'mcp_tool_call' ? 1 : 0), 0),
     cards: { asked: run.rows.reduce((n, r) => n + r.cards.length, 0), approved: run.rows.reduce((n, r) => n + r.cards.filter((c) => c.decision.approve && c.accepted).length, 0) },
     costUsd: run.spentUsd,
+    /** N92: over every turn of every repeat; `partialChats` counts the turns whose counts are short. */
+    totalTokens: sumTokens(run.rows),
     perTask,
     stops: { ...(run.harnessStop ? { harness: run.harnessStop } : {}), ...(run.stoppedByBudget ? { budget: run.stoppedByBudget } : {}), ...(run.capStop ? { cap: run.capStop } : {}), ...(run.cancelled ? { cancelled: true } : {}) },
     subset: run.subset ?? null,
@@ -52,8 +61,9 @@ export function writeCapResults(out: string, run: CapRunOutput, meta: CapReportM
     `Gate (D1): ${s.gate.pass ? 'PASS' : `FAIL (${s.gate.why.join('; ')})`}.`, '',
     `Repeats: ${s.repeats.pass} of ${s.repeats.ran} pass (${s.repeats.planned} planned); counted: ${s.counted.pass} of ${s.counted.ran}. Unapproved writes: ${s.unapprovedWrites}. Cards: ${s.cards.asked} met, ${s.cards.approved} approved.`, '',
     ...(stop ? [stop, ''] : []),
-    '| Task | Counted | Pass | Jobs | Cost | Failures |', '|---|---|---|---|---|---|',
-    ...s.perTask.filter((t) => t.runs > 0).map((t) => `| ${t.id} | ${t.counted ? 'yes' : 'rider'} | ${t.pass} of ${t.runs} | ${t.jobs} | $${t.costUsd.toFixed(2)} | ${t.reasons.join('; ') || 'none'} |`), '',
+    `Tokens over every turn: ${tokenLine(s.totalTokens)}.`, '',
+    '| Task | Counted | Pass | Jobs | Cost | Tokens in / out | Cache read share | Failures |', '|---|---|---|---|---|---|---|---|',
+    ...s.perTask.filter((t) => t.runs > 0).map((t) => `| ${t.id} | ${t.counted ? 'yes' : 'rider'} | ${t.pass} of ${t.runs} | ${t.jobs} | $${t.costUsd.toFixed(2)} | ${t.tokens.input} / ${t.tokens.output}${t.tokens.partialChats ? ` (PARTIAL: ${t.tokens.partialChats} turns short)` : ''} | ${Math.round(100 * t.tokens.cacheReadShare)}% | ${t.reasons.join('; ') || 'none'} |`), '',
     ...(meta.extra ?? []),
   ]
   fs.writeFileSync(path.join(out, 'README.md'), `${lines.join('\n')}\n`)

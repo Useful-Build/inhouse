@@ -16,7 +16,7 @@ import { CAP_01 } from './tasks/cap-01.ts'
 import { CAP_03, CAP_03_FETCH_HOSTS } from './tasks/cap-03.ts'
 import type { CapTask, CardSeen } from './types.ts'
 
-interface Db { settings: Map<string, string>; liveRoutine?: boolean; openSlots?: () => number; unsettled?: () => number; creators?: Record<string, string> }
+interface Db { settings: Map<string, string>; liveRoutine?: boolean; openSlots?: () => number; unsettled?: () => number; creators?: Record<string, string>; routineTurns?: string[]; slotTurns?: string[] }
 
 /** The rows the doors write and read, as D1 would hold them. */
 function fakeSql(db: Db): RunSql & { log: string[] } {
@@ -29,6 +29,8 @@ function fakeSql(db: Db): RunSql & { log: string[] } {
     if ((m = sql.match(/^SELECT value_json FROM settings WHERE owner = 'brand' AND key = '([^']+)'/))) return db.settings.has(m[1]!) ? [{ value_json: db.settings.get(m[1]!) }] : []
     if (sql.startsWith('SELECT key, value_json FROM settings')) return [...db.settings].filter(([k]) => k === 't:websearch' || k === 't:webfetch').map(([key, value_json]) => ({ key, value_json }))
     if (sql.includes('FROM egress_fetches')) return sql.includes('max(n)') ? [{ n: 7 }] : []
+    if (sql.startsWith('SELECT turn_id FROM usage_turns')) return (db.routineTurns ?? []).map((turn_id) => ({ turn_id }))
+    if (sql.startsWith('SELECT turn_id FROM routine_slots')) return (db.slotTurns ?? []).map((turn_id) => ({ turn_id }))
     if (sql.includes('FROM routine_slots WHERE state IN')) return [{ n: db.openSlots?.() ?? 0 }]
     if (sql.includes('FROM usage_turns')) return [{ n: db.unsettled?.() ?? 0 }]
     if (sql.startsWith('SELECT id, creator_id FROM routines')) return Object.entries(db.creators ?? {}).map(([id, creator_id]) => ({ id, creator_id }))
@@ -278,6 +280,43 @@ describe('following a job (N87.4)', () => {
     const ac = new AbortController()
     ac.abort()
     await expect(s.follow({ signal: ac.signal })).rejects.toThrow(/aborted/)
+  })
+})
+
+describe('token counts (N89, N92)', () => {
+  const USAGE = (n: number) => ({ inputTokens: n, outputTokens: 2 * n, cacheReadTokens: 10 * n, cacheWrite5mTokens: 3 * n, cacheWrite1hTokens: n })
+  const trace = (n: number, open = false) => ({ status: 200, json: { usage: USAGE(n), steps: [{ kind: 'model', ...(open ? { costUpTo: true } : {}) }, { kind: 'tool', detail: 'Read', io: { input: {} } }] } })
+
+  it('reads every turn\'s counts: the chat, the job\'s continuations, the routine run; an open call or an unreadable routine turn is partial', async () => {
+    const r = rig({
+      db: { routineTurns: ['t_run', 't_resume'], slotTurns: ['t_run'] },
+      api: (_w, _m, path) => {
+        if (path === '/api/chats/chat_1/job') return { status: 200, json: { job: { jobId: 'j_1', state: 'ended', outcome: 'done' } } }
+        if (path === '/api/chats/chat_1/files') return { status: 200, json: { items: [] } }
+        if (path.startsWith('/api/chats/chat_1')) return { status: 200, json: { messages: [{ pos: 2, role: 'agent', turnId: 't_job1', part: { type: 'text', text: 'Done with the review.' } }, { pos: 1, role: 'agent', turnId: 't_root', part: { type: 'text', text: 'Working.' } }], nextCursor: null } }
+        if (path === '/api/traces/t_job1') return trace(1, true)
+        if (path === '/api/traces/t_run') return trace(5)
+        return undefined
+      },
+    })
+    await r.target.prepare([CAP_01])
+    const s = await r.target.start(CAP_01, { rep: 1 })
+    const res = await s.chat('go', { signal: signal() })
+    const f = await s.follow({ signal: signal() })
+    const ev = await s.evidence([{ ...res, usage: { inputTokens: 100, outputTokens: 50, cacheReadTokens: 900, cacheCreationTokens: 40, cacheCreation1hTokens: 0 } }], f)
+    expect(ev.usages).toEqual([
+      { inputTokens: 100, outputTokens: 50, cacheReadTokens: 900, cacheCreationTokens: 40, cacheCreation1hTokens: 0 },
+      { inputTokens: 1, outputTokens: 2, cacheReadTokens: 10, cacheCreationTokens: 4, cacheCreation1hTokens: 1, partial: true },
+      { inputTokens: 5, outputTokens: 10, cacheReadTokens: 50, cacheCreationTokens: 20, cacheCreation1hTokens: 5 },
+      { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0, partial: true },
+    ])
+  })
+
+  it('a routine run\'s trace that can\'t be read stops the evidence, loud', async () => {
+    const r = rig({ db: { routineTurns: ['t_run'], slotTurns: ['t_run'] }, api: (_w, _m, path) => (path === '/api/traces/t_run' ? { status: 500 } : undefined) })
+    await r.target.prepare([CAP_01])
+    const s = await r.target.start(CAP_01, { rep: 1 })
+    await expect(s.evidence([], { job: null })).rejects.toThrow(/routine run's trace \(route 33\) answered 500/)
   })
 })
 

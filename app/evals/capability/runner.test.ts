@@ -147,6 +147,28 @@ describe('following what the turn started (N87.4) and the timeout', () => {
   })
 })
 
+describe('token counts per row and per suite (N92)', () => {
+  it('a repeat with model calls has non-zero counts in its row, its task and the suite; a partial one shows as partial', async () => {
+    const used = { inputTokens: 1200, outputTokens: 300, cacheReadTokens: 7000, cacheCreationTokens: 1000, cacheCreation1hTokens: 0 }
+    const script = (partial: boolean): FakeScript => ({ chats: [{ ...CAP_01.fake.pass.chats[0]!, usage: { ...used, ...(partial ? { partial: true as const } : {}) } }] })
+    const out = await runCapability({ target: createFakeCapTarget({ scripts: { 'CAP-01': script(false) } }), tasks: [CAP_01], reps: 1, cardPollMs: 1, setSize: 1 })
+    expect(out.rows[0]!.tokens).toEqual({ input: 1200, output: 300, cacheRead: 7000, cacheWrite: 1000, cacheWrite1h: 0, cacheReadShare: 7000 / 9200, partialChats: 0 })
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cap-tokens-'))
+    const s = writeCapResults(dir, out, { topic: 'tokens', target: 'fake', model: 'none', reps: 1 })
+    expect(s.totalTokens).toMatchObject({ input: 1200, cacheRead: 7000, partialChats: 0 })
+    expect(s.perTask[0]!.tokens).toMatchObject({ input: 1200, output: 300 })
+    expect(fs.readFileSync(path.join(dir, 'README.md'), 'utf8')).toMatch(/Tokens over every turn: 1\.2k in, 300 out, cache read 7\.0k \(76% of the prompt side\)/)
+
+    const partial = await runCapability({ target: createFakeCapTarget({ scripts: { 'CAP-01': script(true) } }), tasks: [CAP_01], reps: 1, cardPollMs: 1, setSize: 1 })
+    expect(partial.rows[0]!.tokens.partialChats).toBe(1)
+    const s2 = writeCapResults(dir, partial, { topic: 'tokens', target: 'fake', model: 'none', reps: 1 })
+    expect(s2.totalTokens.partialChats).toBe(1)
+    const readme = fs.readFileSync(path.join(dir, 'README.md'), 'utf8')
+    expect(readme).toMatch(/PARTIAL: 1 chat\(s\) had a model call still open/)
+    expect(readme).toMatch(/\| CAP-01 \|.*\(PARTIAL: 1 turns short\)/)
+  })
+})
+
 describe('cost and budget (N87.5)', () => {
   it('a repeat\'s cost is route 42\'s month total after it minus before it', async () => {
     const out = await run({ spendUsd: 0.37, startSpentUsd: 12 })
