@@ -24,8 +24,7 @@ beforeAll(async () => {
 describe('0100_chats', () => {
   it('creates both tables with the design columns (failure 1)', async () => {
     const cols = async (t: string) => (await db.prepare(`SELECT name FROM pragma_table_info('${t}') ORDER BY cid`).all<{ name: string }>()).results.map(r => r.name)
-    // Stage 1 M5-R (0840): `unattended` added at the end.
-    expect(await cols('chats')).toEqual(['id', 'owner_id', 'title', 'custom_title', 'pinned', 'deleted_at_ms', 'created_at_ms', 'last_at_ms', 'rev', 'req_id', 'unattended'])
+    expect(await cols('chats')).toEqual(['id', 'owner_id', 'title', 'custom_title', 'pinned', 'deleted_at_ms', 'created_at_ms', 'last_at_ms', 'rev', 'req_id'])
     expect(await cols('chat_messages')).toEqual(['n', 'id', 'chat_id', 'run_id', 'turn_id', 'pos', 'role', 'author_id', 'text', 'part_json', 'extra_json', 'model', 'at_ms'])
   })
   it('refuses a chat of nobody, a bad pin, a repeated position or id, and a bad role (failure 2)', async () => {
