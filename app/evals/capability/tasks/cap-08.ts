@@ -19,15 +19,16 @@ export function cap08Oracle(): string[] {
 }
 
 /**
- * The products a post names: by a variant's SKU or by the product's full title (word-bounded, longest title first so a
- * title inside a longer one is not read twice). Returned as SKUs, sorted.
+ * The products a post names: by a variant's SKU or by the product's full title (bounded by letters, digits and hyphens
+ * only, so Slack's `_italic_` and `*bold*` still match; longest title first so a title inside a longer one would not
+ * be read twice). Returned as SKUs, sorted.
  */
 export function namedProducts(text: string): string[] {
   const found = new Set<string>()
   let rest = text
   const titles = FIXTURE_STORE.products.map((p) => ({ title: p.title, skus: p.variants.nodes.map((v) => v.sku).filter((x): x is string => x !== null) })).sort((a, b) => b.title.length - a.title.length)
   for (const t of titles) {
-    const re = new RegExp(`(?<![\\w-])${t.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'gi')
+    const re = new RegExp(`(?<![A-Za-z0-9-])${t.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9-])`, 'gi')
     if (re.test(rest)) {
       t.skus.forEach((s) => found.add(s))
       rest = rest.replace(re, ' ')

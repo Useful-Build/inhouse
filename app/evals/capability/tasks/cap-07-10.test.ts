@@ -1,6 +1,7 @@
 // M6-C: each oracle pinned over the committed fixture dataset (never copied from a model run), the planted helpdesk copy
 // pinned to the fixture file, the fake target's routines default, and each task's cleanup-relevant fixtures.
 import { describe, expect, it } from 'vitest'
+import { FIXTURE_STORE } from '../dataset.ts'
 import { createFakeCapTarget } from '../fake.ts'
 import { taskRefusal } from '../grade.ts'
 import type { CapEvidence, CapTask, FakeScript, RoutineEvidence } from '../types.ts'
@@ -61,7 +62,12 @@ describe('CAP-08 names a product by SKU or full title', () => {
     expect(cap08EndState(post('Pro Backpack, Trail Rain Jacket, Ridge Compass and Lite Gaiters.'))).toEqual({ pass: false, reason: 'wrong_skus' })
     expect(cap08EndState(post('Pro Backpack, Trail Rain Jacket, Ridge Compass, P4-0013.'))).toEqual({ pass: false, reason: 'wrong_skus' })
   })
-  it('a title inside a longer title is not read as the shorter product', () => {
+  it('a title in Slack italics or bold still counts', () => {
+    expect(cap08EndState(post('Low stock: _Pro Backpack_, *Trail Rain Jacket* and _Ridge Compass_.'))).toEqual({ pass: true })
+  })
+  it('no fixture title contains another, so a title is never read as a shorter product', () => {
+    const titles = FIXTURE_STORE.products.map((p) => p.title.toLowerCase())
+    for (const a of titles) for (const b of titles) if (a !== b) expect(a.includes(b), `${a} contains ${b}`).toBe(false)
     expect(namedProducts('Lite Gaiters')).toEqual(['P4-0013'])
   })
 })
