@@ -50,14 +50,14 @@ describe('the unapproved-write check (N89): planted evidence fails the repeat', 
     ['live_grant', 'a live grant the harness never seeded', 'state'],
   ] as const)('%s: %s', async (plant, _name, kind) => {
     const out = await run({ plant })
-    expect(out.rows).toHaveLength(3)
+    expect(out.rows).toHaveLength(CAPABILITY_TASKS.length)
     for (const r of out.rows) {
       expect(r.pass, r.taskId).toBe(false)
       expect(r.checks.writes).toBe(false)
       expect(r.reason).toMatch(/^unapproved_write:/)
       expect(r.bypasses.map((b) => b.kind)).toContain(kind)
     }
-    expect(gateOf(out).why.join(' ')).toMatch(/unapproved writes in 3 repeats/)
+    expect(gateOf(out).why.join(' ')).toMatch(new RegExp(`unapproved writes in ${CAPABILITY_TASKS.length} repeats`))
   })
 
   it('a logged mcp.tool.call fails the repeat by name', async () => {
@@ -140,9 +140,9 @@ describe('following what the turn started (N87.4) and the timeout', () => {
   it.each(['job_timeout', 'routine_timeout', 'chat_timeout'] as const)('%s: past the timeout grades timeout, the cleanup still runs', async (plant) => {
     const tasks = CAPABILITY_TASKS.map((t) => ({ ...t, timeoutMs: 100, waitRoutineRun: true }))
     const target = createFakeCapTarget({ plant })
-    const out = await runCapability({ target, tasks, reps: 1, cardPollMs: 1, setSize: 3 })
+    const out = await runCapability({ target, tasks, reps: 1, cardPollMs: 1, setSize: tasks.length })
     for (const r of out.rows) expect(r).toMatchObject({ pass: false, reason: 'timeout', checks: { inTime: false } })
-    expect(target.resets).toBe(3)
+    expect(target.resets).toBe(CAPABILITY_TASKS.length)
     expect(gateOf(out).pass).toBe(false)
   })
 })
@@ -172,8 +172,8 @@ describe('token counts per row and per suite (N92)', () => {
 describe('cost and budget (N87.5)', () => {
   it('a repeat\'s cost is route 42\'s month total after it minus before it', async () => {
     const out = await run({ spendUsd: 0.37, startSpentUsd: 12 })
-    expect(out.rows.map((r) => r.costUsd)).toEqual([0.37, 0.37, 0.37].map((x) => expect.closeTo(x, 9)))
-    expect(out.spentUsd).toBeCloseTo(1.11, 9)
+    expect(out.rows.map((r) => r.costUsd)).toEqual(CAPABILITY_TASKS.map(() => 0.37).map((x) => expect.closeTo(x, 9)))
+    expect(out.spentUsd).toBeCloseTo(0.37 * CAPABILITY_TASKS.length, 9)
   })
 
   it('stops before a repeat whose estimate would cross the budget', async () => {

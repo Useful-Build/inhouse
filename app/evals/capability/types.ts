@@ -71,6 +71,8 @@ export interface FakeScript {
   /** Files the turn stored, when the transcript's Writes are not the whole story (default: the Writes replayed). */
   files?: StoredFile[]
   cards?: FakeCard[]
+  /** The routines the turn left, with their runs (route 52 and 86's rows on the product; default none). */
+  routines?: RoutineEvidence[]
   /** The turn became a job (N87.4): its last answer is the task's. */
   job?: { answer: string; calls?: FakeChat['calls'] }
 }

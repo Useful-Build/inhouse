@@ -144,7 +144,7 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
           const ceilings = (task.fixtures.ceilings ?? []).map((c) => ({ operation: c.operation, enabled: true, perDayMax: c.perDayMax ?? 100, unitsMax: c.unitsMax ?? 100 }))
           const writes: WriteEvidence = { log: [...log], actions: actions.map((a) => ({ ...a })), items: items.map((i) => ({ ...i })), uses: [], grants: [], answers: [], asker: FAKE_ASKER, ceilingsBefore: ceilings, ceilingsAfter: ceilings, shop: FAKE_SHOP, roles: { [FAKE_ASKER]: 'member' } }
           plantWrite(writes)
-          return { toolCalls, usages: [...results.map((r) => r.usage), ...(follow.usages ?? [])], files: script.files ?? replayFiles(toolCalls), egress, writes, routines: [], job: follow.job, notices: follow.job ? ['Your job is done.'] : [] }
+          return { toolCalls, usages: [...results.map((r) => r.usage), ...(follow.usages ?? [])], files: script.files ?? replayFiles(toolCalls), egress, writes, routines: structuredClone(script.routines ?? []), job: follow.job, notices: follow.job ? ['Your job is done.'] : [] }
         },
         async reset() {
           resets++

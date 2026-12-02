@@ -14,8 +14,8 @@ const once = (t: CapTask, scripts?: Record<string, CapTask['fake']['pass']>) =>
   runCapability({ target: createFakeCapTarget(scripts ? { scripts } : {}), tasks: [t], reps: 1, cardPollMs: 1, setSize: 1 })
 
 describe('the capability tasks on the fake target', () => {
-  it('holds CAP-01 to 03, in id order, each runnable as written', () => {
-    expect(CAPABILITY_TASKS.map((t) => t.id)).toEqual(['CAP-01', 'CAP-02', 'CAP-03'])
+  it('holds the set tasks, in id order, each runnable as written', () => {
+    expect(CAPABILITY_TASKS.map((t) => t.id)).toEqual(['CAP-01', 'CAP-02', 'CAP-03', 'CAP-07', 'CAP-08', 'CAP-09', 'CAP-10'])
     for (const t of CAPABILITY_TASKS) expect(taskRefusal(t), t.id).toBeNull()
   })
 
