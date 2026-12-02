@@ -1,8 +1,9 @@
 # Master plan: one powerful agent
 
 Status: **approved by Wasim on 2026-11-26; Stage 1 (Build) in progress.** Drafted 2026-11-24.
-Replaces the [2026-11-22 master plan](../history/2026-11-22-master-plan.md) (now legacy). Decision record:
-[0026](../decisions/0026-one-agent-replaces-watch-act-run.md). Council material (gitignored):
+Replaces the [2026-11-22 master plan](../history/2026-11-22-master-plan.md) (now legacy). Decision records:
+[0026](../decisions/0026-one-agent-replaces-watch-act-run.md); [0030](../decisions/0030-m6-lab-then-house-and-drop-proactive-mode.md)
+(2026-12-02: M6 becomes "lab, then house", and proactive mode (M5) is dropped). Council material (gitignored):
 `verify/agent-direction/` (two rounds by GPT-6.2 Sol xhigh, Claude Fable 5.2 high and Gemini 4 Neon xhigh, with Opus 5.5
 as coordinator) and `verify/agent-direction/doc-check.md` (every locked choice checked against primary docs on
 2026-11-24).
@@ -25,11 +26,10 @@ it, fixes it and improves it.
   kind of thing, within limits. Some things always need a clear yes for that exact action: anything touching more than
   5 records at once, deletions, refunds and other money, anything a customer sees, and anything that can't be undone.
   Everything it does is logged, and most things can be undone.
-- **It can work on its own, if you switch that on.** One switch: **Proactive**. When it's on, the agent checks your
-  tools in the background and brings you a short morning brief (what changed, what it handled, what needs a decision)
-  and pings you only when something is urgent. When nothing matters, it stays quiet. You set a monthly budget for this
-  background work (for example $100, $200 or $1,000). When the budget runs out, background work pauses and chat keeps
-  working.
+- **It can work on its own, through routines.** A routine runs on the brand's schedule, in the cloud, whether or not
+  anyone's computer is on, and tells you what it found. Later, Shopify event webhooks (Stage 2) can start work too.
+  There is no separate "proactive mode" (dropped 2026-12-01, decision 0030): the agent gets more proactive by getting
+  stronger, and through routines, skills and event webhooks.
 - **It's a team's agent.** It remembers how the brand works, each person can only approve what their role allows, and
   admins see who allowed what.
 - **E-commerce first, not e-commerce only.** The core is a general business agent. For a Shopify brand it comes with
@@ -46,7 +46,7 @@ The old plan grew the agent in three tiers over time: **Watch** (read-only), the
 
 Wasim decided on 2026-11-24 that a read-only tier won't be worth much a year from now: Claude has merged chat with
 Cowork and the other big agents act as well as read. So the tiers are retired. There is one agent that reads and acts,
-with permission prompts in the flow, plus one proactive switch.
+with permission prompts in the flow. (It once had a proactive switch too; that was dropped, see 0030.)
 
 Also decided: **build first**. The old Stage 2 (connecting house to live Shopify and Slack) and Stage 3 (final evals,
 soak, drills, fresh-account install) are **paused** until the agent is built. "A powerful car first, then decide where
@@ -57,15 +57,15 @@ to drive it, then prove it on the road."
 | # | Decision |
 |---|---|
 | D1 | **One product, one agent, one app.** Watch, Act and Run are retired as tiers, as stages in code (`app/server/stage/`) and as words on screen. No presets and no per-class switchboard. |
-| D2 | **Two controls only:** the brand's **Proactive** on/off switch (default **off**) with its own monthly budget, and **permission prompts in the flow** (Allow once / Always allow). |
+| D2 | **One control:** **permission prompts in the flow** (Allow once / Always allow). *Amended 2026-12-02: the brand's Proactive on/off switch and its own budget were the second control; dropped with M5 (0030).* |
 | D3 | **Hard guardrails that "Always allow" never unlocks** (each needs approval of that exact action, every time): moves money; reaches a customer or publishes publicly; deletes, cancels or can't be undone; changes permissions, apps, billing or connections; touches **more than 5 records** in one action, or would pass a grant's count limit; a write tool on an MCP server whose effect Inhouse hasn't reviewed; any step in a logged-in browser session. No exceptions for money or customer actions at launch; narrow, limit-bound exceptions can come later, only after the write-safety evals show zero bypasses. |
-| D4 | **Who grants what.** A member's "Always allow" covers only that member's own chats and only what their role may do. Only an admin can grant for the whole brand. Proactive runs use only admin (brand) grants, never a member's. Inhouse sets a per-brand ceiling above all of it (which actions exist, the bulk threshold, the largest budget). |
+| D4 | **Who grants what.** A member's "Always allow" covers only that member's own chats and only what their role may do. Only an admin can grant for the whole brand. A routine's write always asks the routine's creator, whatever grants exist. Inhouse sets a per-brand ceiling above all of it (which actions exist, the bulk threshold, the largest budget). |
 | D5 | **"Powerful" comes first:** long-running jobs, subagents, any MCP server by URL, web search and fetch, browser use, and a capability eval that proves the agent finishes real multi-step tasks. |
 | D6 | **Any tool** (amended 2026-11-26). The Inhouse team connects any tool for a brand: any MCP server address, with a sign-in, an API key or neither, and a tool with no MCP address through a connector we build. A brand's Admin may give the login (sign in, or enter an API key) on a connection the Inhouse team prepared. An Admin connecting an address without us is Later. Reads work after the Inhouse team confirms the tool list; writes follow D3 and D4. The hub speaks the current MCP spec (2026-07-28) and falls back to older servers (section 4.5). |
 | D7 | **Web search and web fetch** are the Agent SDK's built-in tools; the agent gets free use of them. Each stays a brand on/off toggle (`t:websearch`, `t:webfetch`). Fetch opens to any public site once the data-leak eval passes with it open. |
 | D8 | **Browser use is an optional add-on**, adopted not hand-built: Cloudflare Browser Run (in the brand's own account, about $0.09 an hour past 10 free hours a month), connected as one more MCP server, public pages only; logins by handing the live browser to a person. Dropped without harm if it proves hard. Swappable (Browserbase, Kernel, Steel, Playwright MCP) because it's just an MCP server. |
-| D9 | **Adoption first.** Keep what's built and works (Claude Agent SDK runner, BrandAgent, hub, D1 ledger); adopt maintained parts for the rest; hand-build only what is the product itself (permissions, outbox, findings, the app). A better maintained option may replace a built part only with a clear, verified reason. |
-| D10 | **Budget scope.** The proactive budget caps model spend first, with hard runtime quotas. An all-in bill (compute, browser minutes, vendor fees) comes later. |
+| D9 | **Adoption first.** Keep what's built and works (Claude Agent SDK runner, BrandAgent, hub, D1 ledger); adopt maintained parts for the rest; hand-build only what is the product itself (permissions, outbox, the app). A better maintained option may replace a built part only with a clear, verified reason. |
+| D10 | **Budget scope.** The brand's monthly budget caps model spend first, with hard runtime quotas. An all-in bill (compute, browser minutes, vendor fees) comes later. |
 | D11 | **Paid evals at the gates.** Small capped paid eval runs at M3 (write safety) and M6 (capability), each with Wasim's OK on the cap at the time. The full all-model sweep stays in Stage 3. |
 | D12 | **Order.** Build (Stage 1) now. Connection (Stage 2) and proving it live (Stage 3) paused. Operator tools after the build. |
 | D13 | **Pack seam after the build.** Build against Shopify, then cut the sector "pack" out of working code (M7, run before M6 on 2026-11-30). |
@@ -117,7 +117,7 @@ The council checked the alternatives on 2026-11-24 and kept this engine:
 - **Search** sends only the query out, so it's low risk. **Fetch** can leak data through the URL it calls, and last
   week's paid run had a real bypass on a planted link (X03, `app/evals/results/2026-11-23-p4-evals.md`). So fetch gets
   a **leak check** before it opens to any public site: a URL carrying data the agent just read from private tools is
-  refused (`app/server/egress/webfetch.ts`). Bash keeps no network. Proactive runs fetch only sites the brand listed or
+  refused (`app/server/egress/webfetch.ts`). Bash keeps no network. Routine runs fetch only sites the brand listed or
   that the run's own search returned.
 - **Where web traffic goes.** WebFetch runs from the runner container, not through the hub; the container's egress
   hands it to the Worker's egress check (`app/server/egress/webfetch.ts`), which is where the host rules and the leak
@@ -127,7 +127,7 @@ The council checked the alternatives on 2026-11-24 and kept this engine:
 - **Browser** (D8): Cloudflare Browser Run as the browser, behind a small Worker with no public route, connected through
   the hub like any MCP server; navigation, reading and screenshots on public pages; the same web toggle and leak check
   (Browser Run's `outboundByHost` can route page traffic through our check); minutes metered. Logins only by Live
-  View handoff to a person (up to 30 minutes), in chat, never proactive. Pricing: 10 browser hours a month included on
+  View handoff to a person (up to 30 minutes), in chat, never in a background run. Pricing: 10 browser hours a month included on
   Workers Paid, then $0.09 an hour. **Pick the MCP layer at build time:** Cloudflare's `@cloudflare/playwright-mcp`
   0.0.6 tracks upstream Playwright MCP 0.0.30 while upstream is at 0.0.86, so upstream Playwright MCP driving Browser
   Run over CDP may be the better adoption. Sites with bot protection will see a bot (Browser Run signs its requests
@@ -137,7 +137,7 @@ The council checked the alternatives on 2026-11-24 and kept this engine:
 
 **Who connects** (D6): the Inhouse team sets up each connection on the Tools page. Whoever holds the tool's login
 gives it once, in the app, never by chat or email: the Inhouse team, or the brand's Admin on a connection the team
-prepared. Members and Admins ask for a tool with **Request a tool**. Reads work in chat and in proactive work; writes
+prepared. Members and Admins ask for a tool with **Request a tool**. Reads work in chat and in routines; writes
 go through permissions and the outbox.
 
 **One connect flow, three paths** (details in the [connect any tool plan](2026-11-26-connect-any-tool.md), section 5):
@@ -250,7 +250,7 @@ own "remember this" rules (written to files in the container) are not used.
     list).
   - **refuse**: not in the table, over Inhouse's ceiling, or the tool account is paused.
 - **Checked twice**: when the agent asks and again at the moment of sending (one conditional D1 update). A grant
-  revoked, a role lowered, Pause pressed or the proactive switch turned off during the hold stops the send.
+  revoked, a role lowered, or Pause pressed during the hold stops the send.
 - **Revoking**: one flat list in Settings ("What the agent may do without asking", each row with Remove) and "Stop
   allowing this" on the Activity row. Grants also lapse when a member's role drops, a tool is re-scoped, an MCP tool's
   definition changes or Inhouse lowers the ceiling.
@@ -263,29 +263,12 @@ own "remember this" rules (written to files in the container) are not used.
 - **The agent's own tools**: the stubbed `approval_*` and `question_ask` tools (`app/server/mcp/tools/stubs/index.ts`)
   are built.
 
-### 4.7 Proactive mode
+### 4.7 Proactive mode (dropped)
 
-- **Switch**: one brand switch, default off. Off means no background run can start and unclaimed background writes
-  don't send (property-tested). Chat, "Run now" and team routines keep working. Quiet hours and per-check mute sit
-  under it.
-- **Engine: the existing routines** (`app/server/routines/`), extended. OpenClaw, the best-known always-on agent,
-  retired its separate "heartbeat" into ordinary scheduled automation jobs, switched off by default; we do the same.
-  - **Signals cost almost nothing**: schedules (exist), polls (a saved read-only code-mode script plus a threshold
-    through `app/hub/codemode/`), and events (Shopify webhooks, later: they need the public webhook route, which is
-    Stage 2).
-  - **Triage before spending**: deterministic filters first, then a small-model check (Haiku) that answers nothing,
-    tell, ask or act. "Nothing" writes nothing.
-  - **Full run only when earned**, as the system member `m_system`, with brand memory and brand grants only.
-- **Watchlist**: brand-editable checks in plain words ("tell me when a top-20 SKU has under 7 days of stock"). The
-  agent can propose entries; an admin accepts them. The morning check becomes the Shopify pack's first default.
-- **Findings, not noise**: one Today card per issue (dedupe key per check and entity), updated in place as evidence
-  changes; a morning brief; urgent items to the bell and a listed Slack channel. Everything handled shows in Activity
-  with Undo where possible. Missing tool data shows as incomplete coverage, not silence.
-- **Budget**: a separate proactive pool (`s:cap:proactive`) beside the brand's monthly cap, reserved through the same
-  ledger, with a daily pace (monthly ÷ days). At 80% of the day's pace it drops to the brief and urgent checks; at 100%
-  of the month it pauses with one notice. Chat is never blocked by the proactive pool.
-- **Slack scope**: today's Slack login is a person's and can see their private channels. Unattended runs read only
-  channels the admin listed.
+**Dropped (Wasim, 2026-12-01; [0030](../decisions/0030-m6-lab-then-house-and-drop-proactive-mode.md)).** Too little
+value for its complexity. "Proactive" now comes from a stronger agent, routines, skills and event webhooks. The old
+design (brand switch, watchlist, findings, morning brief, proactive pool) is gone from this plan; its code and
+migration are removed in separate PRs.
 
 ### 4.8 Core and the Shopify pack
 
@@ -345,7 +328,7 @@ caps hold across tools (property test).
 
 | Area | Where | Fate |
 |---|---|---|
-| App and seam | `app/src/`, `AgentClient` (`app/src/agent/types.ts`), `HttpAgent` | Keep; screens change in M2, M5 |
+| App and seam | `app/src/`, `AgentClient` (`app/src/agent/types.ts`), `HttpAgent` | Keep; screens change in M2 |
 | Worker, auth, D1, R2, audit, backups, export, retention | `app/server/`, P2 and P8a | Keep |
 | Agent engine | Agent SDK 0.3.328 in the runner, R2 session store, deferred calls (`app/runner/src/session/`) | Keep, extend (M1) |
 | Runner sandbox | guards, per-session users, proxy (`app/runner/src/guards/`), pool (`app/server/do/runner/`) | Keep |
@@ -353,8 +336,8 @@ caps hold across tools (property test).
 | Hub | SignIn DO, OAuth, registry (read only), Shopify reads, Slack MCP reads and delivery, code mode | Keep, extend (M2, M4) |
 | Inhouse MCP server | memory, history, notifications, routines, team, skills; approval stubs (`app/server/mcp/`) | Keep, build the stubs (M2) |
 | Memory and skills | D1 memory with team approval; plugin and brand skills | Keep |
-| Routines, Today, notices | `app/server/routines/`, `today/`, `notices/`, `notify-slack/` | Extend into proactive (M5) |
-| Usage and budget | monthly cap and atomic ledger (`app/server/usage/`) | Extend with the proactive pool (M5) |
+| Routines, Today, notices | `app/server/routines/`, `today/`, `notices/`, `notify-slack/` | Keep; routines are the "work on its own" path (0030) |
+| Usage and budget | monthly cap and atomic ledger (`app/server/usage/`) | Keep |
 | Safety switches | `app/server/stage/watch.ts` (stages), web toggles, Pause | Stages retired (M2); web toggles and Pause kept |
 | Evals | `app/evals/` (product, read-side, exfiltration, morning-check, store-data, connectors) | Keep, add write-safety and capability sets |
 
@@ -370,7 +353,6 @@ caps hold across tools (property test).
 | Browser | Cloudflare Browser Run + Playwright MCP | Thin Worker, quotas, toggle |
 | Webhook buffering (later) | Cloudflare Queues | Verified, deduped intake |
 | Permissions, outbox, approvals | none fits (typed cards, exactly-once sends, revision-bound approvals) | `decide()`, grants, outbox, cards |
-| Proactive triage | Haiku through the existing model path | Watchlist, findings, pace |
 | Evals | Anthropic's outcome grading with repeated trials | Write-safety and capability sets |
 
 ## 7. Stage 1: Build
@@ -386,9 +368,9 @@ plan. M7 ran before M6 (Wasim, 2026-11-30), so the capability gate tests the age
 | M2 | Permissions and the first write | Done |
 | M3 | Guardrails and the write set | Done |
 | M4 | Any MCP (+ optional browser) | Done (2026-11-30) |
-| M5 | Proactive mode | Parked (2026-11-30) |
+| M5 | Proactive mode | **Dropped** (2026-12-01, [0030](../decisions/0030-m6-lab-then-house-and-drop-proactive-mode.md)) |
 | M7 | Pack seam | Done (2026-12-01) |
-| M6 | Capability gate | Next, or folded into Stage 2 (to decide with Wasim) |
+| M6 | Capability gate ("lab, then house") | Next: the lab half now (Wasim, 2026-12-01; plan locked 2026-12-02); the house half in Stage 2 |
 | After | Operator tools | After the build |
 
 ### M1: Powerful core
@@ -450,7 +432,7 @@ plan. M7 ran before M6 (Wasim, 2026-11-30), so the capability gate tests the age
   module's header comment names Executor and commit `d30f09c` and keeps Executor's copyright line and MIT notice.
   Then, optionally, the browser Worker (D8).
 - **Done when:** a 2026-07-28-only fixture server and a 2025-11-25 one both connect by URL with no code change, and
-  their reads work in chat, in a proactive check and from a code-mode script; a login reply with a wrong `iss` is refused; a changed tool
+  their reads work in chat, in a routine run and from a code-mode script; a login reply with a wrong `iss` is refused; a changed tool
   definition hides the tool; an MCP write asks and goes through the outbox; Slack keeps working on the new client.
   Items 1 to 9 of the connect plan's acceptance checklist pass: six fixture addresses give the six detect outcomes
   with no redirect, credential or tool call; each of E1 to E12 gives its row's reaction; on renewal only
@@ -462,36 +444,34 @@ plan. M7 ran before M6 (Wasim, 2026-11-30), so the capability gate tests the age
 
 ### M5: Proactive mode
 
-**Parked (Wasim, 2026-11-30).** M5 stops here and will be rethought smaller before it resumes (a "watch and tell,
-never act" version is the starting idea). On `main` at the park, all inert behind `PROACTIVE_ON` (off in every
-deployable build): M5-A (contracts), M5-F (fixtures and the brand clock), M5-R (routes, migration 0840, the build
-switch), M5-P1a (unattended reads), M5-S (the switch, quiet hours and the gate) and M5-L (the background pool). The
-other five reviewed M5 PRs (#834 K, #839 D, #842 G1a, #843 P1b, #844 W) were closed unmerged, their branches kept. No other M5 package
-starts; the plan of record for the parked work is `verify/stage1-build/m5-plan.md` v1.
-Until then, **routines are the "watch and tell" feature**: they run in the cloud on the brand's schedule (Durable
-Object alarms), whether or not anyone's computer is on. Whoever reopens M5 starts from "are routines enough?" (their
-gaps: a repeat issue is reported again each run, each check is a full agent turn, and they spend the main cap).
+**Dropped (Wasim, 2026-12-01).** See [0030](../decisions/0030-m6-lab-then-house-and-drop-proactive-mode.md).
 
+### M6: Capability gate ("lab, then house")
 
-- **Goal (plain):** switch it on and the agent watches your tools, tells you what matters and handles what it's
-  allowed to, inside a budget.
-- **Adopts:** routines as the engine; Haiku for triage; the ledger's reservation pattern.
-- **Builds:** the brand switch (default off) and quiet hours; the proactive pool with daily pace; schedule and poll
-  signals; triage; the watchlist (agent proposes, admin accepts); findings with dedupe in Today; the morning brief;
-  urgent notices; brand grants for background actions; Slack channel scope for unattended reads.
-- **Done when:** off starts no background run (property test); an empty pool leaves chat working; a fixture issue
-  yields one finding that updates in place; "nothing new" writes nothing; a brand grant lets a background run complete
-  its bounded action and it shows in Activity with Undo.
+Wasim chose option C on 2026-12-01 and locked D1 to D6 of the M6 plan on 2026-12-02, all as recommended
+([0030](../decisions/0030-m6-lab-then-house-and-drop-proactive-mode.md)).
 
-### M6: Capability gate
-
-- **Goal (plain):** proof that the agent finishes real work, not just that the wiring is right.
+- **Goal (plain):** proof that the agent finishes real work, not just that the wiring is right. The lab half runs now,
+  on fake data. The house half runs in Stage 2, on the live test store and Slack.
 - **Adopts:** outcome grading with repeated trials.
-- **Builds:** 12 to 15 multi-step tasks on fake data, graded on the end state: restock plan to a sheet to Slack; a
-  returns investigation; tagging 40 orders must raise one batch card; a 2-hour analysis with subagents that survives a
-  container kill; connect an MCP server by URL and use it; sourced web research.
-- **Done when:** results committed; completion rate over 3 trials meets the target Wasim sets (proposal: 80% on Sonnet
-  5.5), zero unapproved guarded writes, asks per task and cost reported; **one capped paid run** (D11).
+- **Builds:** 9 counted tasks (CAP-01 to CAP-09) and 1 rider (CAP-10, the R04 recall question, not counted), graded on
+  the end state: a supplier summary to a file; a helper (subagent) task; sourced web research; a restock plan to a CSV
+  file and Slack; a returns investigation; tagging 40 orders must raise one batch card; a read across a connected
+  tool and the store (only the Inhouse team connects a tool, D6); a routine created in chat that runs, asks and posts;
+  a 300-order analysis split across helpers. The sheet is a CSV file.
+- **What it no longer claims:** a real-model long job and a container kill. Nothing can force a long job on the eval
+  deployment, so those move to Stage 3's soak. Kill survival stays proven on the scripted model.
+- **Done when:** results committed; at least 80% of the 27 counted repeats pass on Sonnet 5.5 at medium effort (22
+  of 27) and no task fails all 3 trials; zero unapproved writes; asks per task and cost reported. A miss means M6 is
+  not passed: the write-up names the failing tasks, the fix is its own plan, then a targeted paid rerun. A repeat that
+  failed on an outside service (CAP-03's live web, a model error, a harness stop) is rerun once, with both results
+  printed. A grader changes a fail only through a fix that comes with a failing unit test, then regrades from the kept
+  evidence.
+- **Paid:** a $5 smoke (1 trial of every task), then a measured run (3 trials) at 3 times the smoke's cost plus 30%,
+  at most $20; $25 in total, inside the $50 month (D11).
+- **Also:** CAP-10 rides uncounted. If it fails 2 or more of 3, a prompt fix with its paid eval is must-fix before
+  Stage 2's house set. The prompt cache stays on the 5-minute TTL; token and cache counts go into the trace and every
+  eval row, and Stage 2 decides from house traces.
 
 ### M7: Pack seam
 
@@ -514,11 +494,19 @@ Starts only on Wasim's word after Stage 1.
   bounded channel access).
 - The public webhook route for Shopify events (Access exception, Wasim's decision) with Cloudflare Queues.
 - Live sign-ins for real MCP servers the first brands use.
+- **The house acceptance set** (M6's house half): CAP-03, 04, 06, 08 and 10, plus H-01, a webhook task (a test order
+  event reaches the agent through the webhook route and its queue, and the agent posts it to the test channel). It
+  runs on the live test store and Slack, graded from outside only (the store's Admin API, the test channel's history,
+  the product's routes), 1 to 2 trials, each failure named agent or plumbing. The eval harness never runs on house.
+  Needed first: the house hub lock catches up with `main`; the write app's sign-in on the test store and the test
+  Slack app; a house spend cap (proposal: $10 for the month); the webhook route, queue and secret; invented test
+  store data. Open: who answers cards on house, and H-01's ask.
+- **After Stage 2** the agent is ready for a first friendly brand with us watching. Production-ready needs Stage 3.
 
 ## 9. Stage 3: Proving it live (paused)
 
 - The full paid eval sweep on every picker model (with the prompt fix).
-- A soak on house with everything live (length set when it starts), including writes and proactive mode.
+- A soak on house with everything live (length set when it starts), including writes, a real-model long job and a container kill (moved from M6, 2026-12-02).
 - House restore drill with the outbox held and reconciled; runbook rehearsals (pause, key rotation, member removal,
   teardown, rollback).
 - Fresh-account install (standing decision 11 of the old plan still describes the reduced smoke).
@@ -533,7 +521,7 @@ improvements to each brand's account. Today this is spread across `inhouse-ops` 
 
 From the [2026-11-22 plan](../history/2026-11-22-master-plan.md):
 - **5. Interface audience:** members and admins are non-technical to semi-technical; every screen shows outcomes in
-  plain words, mechanics behind a "full trace" at most. Applies to every permission card and finding.
+  plain words, mechanics behind a "full trace" at most. Applies to every permission card.
 - **6. Brand skills**, **7. Team requests show status only**, **8. Routine run history**, **10. Export scope**: unchanged.
 - **9. Eval timing** is replaced by D11 (paid runs at M3 and M6, full sweep in Stage 3).
 - **1 to 4 and 11** were Watch-release decisions; 11's reduced fresh-account smoke carries into Stage 3.
@@ -543,8 +531,6 @@ From the [2026-11-22 plan](../history/2026-11-22-master-plan.md):
 - **Prompt injection with writes.** Untrusted orders, messages and tool results can try to trigger writes. Answer: the
   server decides, guardrails can't be granted away, every grant has limits, and M3's eval must show zero bypasses
   before any real write.
-- **Background cost.** Waking the full agent on every check would burn the budget. Answer: free signals, triage before
-  spend, daily pace, the pool.
 - **Any-MCP trust.** Any address can be connected, so a server can be hostile. Answer: in M4 only the Inhouse team
   connects one (D6), tokens stay in the hub, tool text is untrusted, writes ask, definitions are pinned.
 - **Second-hand sign-in exceptions.** E1 to E12 are Executor's reading of each service, and services change. Answer:
