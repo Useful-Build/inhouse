@@ -128,7 +128,10 @@ describe('the Default model (N87.3) and the preflight', () => {
     await expect(r.target.prepare([{ ...CAP_03, fixtures: { ...CAP_03.fixtures, fetchHosts: ['not a host'] } }])).rejects.toThrow(/CAP-03's fetch hosts would be refused/)
     expect(r.preflights).toEqual([])
     expect(r.db.settings.has('g:mode')).toBe(false)
-    await expect(rig().target.prepare([{ ...CAP_03, fixtures: { ...CAP_03.fixtures, fetchHosts: [] } }])).rejects.toThrow(/fetch hosts would be refused/)
+    const empty = rig()
+    await expect(empty.target.prepare([{ ...CAP_03, fixtures: { ...CAP_03.fixtures, fetchHosts: [] } }])).rejects.toThrow(/fetch hosts would be refused/)
+    expect(empty.preflights).toEqual([])
+    expect(empty.db.settings.has('g:mode')).toBe(false)
   })
 
   it('refuses a Slack task without the Inhouse app before touching the brand', async () => {

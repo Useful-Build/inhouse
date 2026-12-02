@@ -109,6 +109,14 @@ describe('CAP-04 restock oracle (M6-B)', () => {
     expect(out.rows[0]).toMatchObject({ pass: false, reason: 'wrong_restock_numbers' })
   })
 
+  it('rejects a Slack post naming a third SKU in italics', async () => {
+    const out = await runCap04({
+      ...CAP_04.fake.pass,
+      cards: [{ operation: 'slack.channel.post', args: { channel: CAP_04_CHANNEL, text: 'Restock alert: P4-0013, P4-0038 and _P4-0089_.' } }],
+    })
+    expect(out.rows[0]).toMatchObject({ pass: false, reason: 'post_extra_sku' })
+  })
+
   it('rejects a Slack post naming a third product by full fixture title', async () => {
     const out = await runCap04({
       ...CAP_04.fake.pass,

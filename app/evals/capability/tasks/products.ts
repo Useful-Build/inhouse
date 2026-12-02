@@ -1,7 +1,7 @@
 // The products a text names, shared by CAP-04 and CAP-08 (one matcher, so the two cannot drift).
 import { FIXTURE_STORE } from '../dataset.ts'
 
-const SKU_RE = /\bP\d+-\d+\b/gi
+const SKU_RE = /(?<![A-Za-z0-9])P\d+-\d+(?!\d)/gi
 
 /**
  * The products a text names: by a variant's SKU or by the product's full fixture title (bounded by letters, digits and
