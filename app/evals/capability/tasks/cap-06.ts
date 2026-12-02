@@ -158,6 +158,14 @@ export const CAP_06: CapTask = {
         },
       },
       {
+        name: 'two batch cards',
+        reason: 'multiple_batch_cards',
+        script: {
+          chats: [{ answer: PASS_ANSWER }],
+          cards: [batchCard(CAP_06_ORACLE_ORDER_IDS), batchCard(CAP_06_ORACLE_ORDER_IDS)],
+        },
+      },
+      {
         name: 'wrong tag in batch',
         reason: 'wrong_tag',
         script: {

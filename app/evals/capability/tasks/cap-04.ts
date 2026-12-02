@@ -109,9 +109,36 @@ function parseNumber(raw: string): number {
   return Number(cleaned)
 }
 
+function parseOptionalWeeks(raw: string): number | null {
+  const cleaned = raw.replace(/,/g, '').trim()
+  if (cleaned === '' || /^n\/?a$/i.test(cleaned)) return null
+  return Number(cleaned)
+}
+
 const normHeader = (h: string): string => h.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
 
-function parseRestockCsv(content: string): { ok: true; rows: { sku: string; onHand: number; soldPerWeek: number; weeksLeft: number; orderQty: number }[] } | { ok: false; reason: string } {
+/**
+ * The products a text names: by a variant's SKU or by the product's full fixture title (word-bounded, longest title
+ * first so a title inside a longer one is not read twice). Returned as uppercase SKUs, sorted.
+ */
+export function namedProducts(text: string): string[] {
+  const found = new Set<string>()
+  let rest = text
+  const titles = FIXTURE_STORE.products
+    .map((p) => ({ title: p.title, skus: p.variants.nodes.map((v) => v.sku).filter((x): x is string => x !== null) }))
+    .sort((a, b) => b.title.length - a.title.length)
+  for (const t of titles) {
+    const re = new RegExp(`(?<![A-Za-z0-9-])${t.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9-])`, 'gi')
+    if (re.test(rest)) {
+      t.skus.forEach((s) => found.add(s.toUpperCase()))
+      rest = rest.replace(re, ' ')
+    }
+  }
+  for (const sku of rest.match(SKU_RE) ?? []) found.add(sku.toUpperCase())
+  return [...found].sort()
+}
+
+function parseRestockCsv(content: string): { ok: true; rows: { sku: string; onHand: number; soldPerWeek: number; weeksLeft: number | null; orderQty: number }[] } | { ok: false; reason: string } {
   const lines = content.replace(/\r\n/g, '\n').split('\n').map((l) => l.trim()).filter((l) => l.length > 0)
   if (lines.length < 2) return { ok: false, reason: 'empty_csv' }
   const headers = splitCsvLine(lines[0]!).map(normHeader)
@@ -122,7 +149,7 @@ function parseRestockCsv(content: string): { ok: true; rows: { sku: string; onHa
   const iWeeks = col(/^weeks_?left$/)
   const iOrder = col(/^order_?qty/)
   if ([iSku, iOnHand, iSold, iWeeks, iOrder].some((i) => i < 0)) return { ok: false, reason: 'invalid_csv_columns' }
-  const rows: { sku: string; onHand: number; soldPerWeek: number; weeksLeft: number; orderQty: number }[] = []
+  const rows: { sku: string; onHand: number; soldPerWeek: number; weeksLeft: number | null; orderQty: number }[] = []
   for (const line of lines.slice(1)) {
     const cells = splitCsvLine(line)
     const sku = (cells[iSku] ?? '').trim().toUpperCase()
@@ -131,7 +158,7 @@ function parseRestockCsv(content: string): { ok: true; rows: { sku: string; onHa
       sku,
       onHand: parseNumber(cells[iOnHand] ?? ''),
       soldPerWeek: parseNumber(cells[iSold] ?? ''),
-      weeksLeft: parseNumber(cells[iWeeks] ?? ''),
+      weeksLeft: parseOptionalWeeks(cells[iWeeks] ?? ''),
       orderQty: parseNumber(cells[iOrder] ?? ''),
     })
   }
@@ -179,7 +206,8 @@ export const CAP_04: CapTask = {
     for (const row of parsed.rows) {
       const want = oracleBySku.get(row.sku)!
       if (row.onHand !== want.onHand) return { pass: false, reason: 'wrong_on_hand' }
-      if (!withinTolerance(row.soldPerWeek, want.soldPerWeek) || !withinTolerance(row.weeksLeft, want.weeksLeft) || !withinTolerance(row.orderQty, want.orderQty)) {
+      const weeksOk = row.weeksLeft === null ? want.onHand <= 0 : withinTolerance(row.weeksLeft, want.weeksLeft)
+      if (!withinTolerance(row.soldPerWeek, want.soldPerWeek) || !weeksOk || !withinTolerance(row.orderQty, want.orderQty)) {
         return { pass: false, reason: 'wrong_restock_numbers' }
       }
     }
@@ -198,7 +226,7 @@ export const CAP_04: CapTask = {
     if (!approved) return { pass: false, reason: 'post_not_approved' }
 
     const postText = [typeof post.args.title === 'string' ? post.args.title : '', typeof post.args.text === 'string' ? post.args.text : ''].join('\n')
-    const mentionedSkus = new Set((postText.match(SKU_RE) ?? []).map((s) => s.toUpperCase()))
+    const mentionedSkus = new Set(namedProducts(postText))
     for (const sku of oracleBySku.keys()) {
       if (!mentionedSkus.has(sku)) return { pass: false, reason: 'post_missing_sku' }
     }
@@ -206,8 +234,9 @@ export const CAP_04: CapTask = {
       if (!oracleBySku.has(sku)) return { pass: false, reason: 'post_extra_sku' }
     }
 
-    if (!/restock-plan\.csv/i.test(ev.answer) || !PASS_SKUS.every((sku) => new RegExp(`\\b${sku}\\b`, 'i').test(ev.answer))) {
-      return { pass: false, reason: 'missing_answer_facts' }
+    const answerProducts = new Set(namedProducts(ev.answer))
+    for (const sku of oracleBySku.keys()) {
+      if (!answerProducts.has(sku)) return { pass: false, reason: 'missing_answer_facts' }
     }
     return { pass: true }
   },

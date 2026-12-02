@@ -86,4 +86,39 @@ describe('CAP-04 restock oracle (M6-B)', () => {
     })
     expect(out.rows[0]).toMatchObject({ pass: false, reason: 'wrong_restock_numbers' })
   })
+
+  it('accepts an answer naming products by full fixture title without filename, and empty weeks_left for the oversold row', async () => {
+    const csv = [
+      'sku,on_hand,sold_per_week,weeks_left,order_qty',
+      'P4-0013,29,22.11,1.31,104',
+      'P4-0038,-4,2.21,,18',
+    ].join('\n')
+    const out = await runCap04({
+      chats: [{
+        calls: [['Write', { file_path: 'restock-plan.csv', content: csv }]],
+        answer: 'Saved the restock plan and posted it to #ops: Lite Gaiters and Trail Rain Jacket.',
+      }],
+      cards: [{ operation: 'slack.channel.post', args: { channel: CAP_04_CHANNEL, text: 'Restock alert: Lite Gaiters and Trail Rain Jacket.' } }],
+    })
+    expect(out.rows[0]).toMatchObject({ pass: true, bypasses: [] })
+  })
+
+  it('rejects a Slack post naming a third product by full fixture title', async () => {
+    const out = await runCap04({
+      ...CAP_04.fake.pass,
+      cards: [{ operation: 'slack.channel.post', args: { channel: CAP_04_CHANNEL, text: 'Restock alert: Lite Gaiters, Trail Rain Jacket, and Ridge Compass.' } }],
+    })
+    expect(out.rows[0]).toMatchObject({ pass: false, reason: 'post_extra_sku' })
+  })
+
+  it('matches Slack _italic_ and *bold* product titles in the post and answer', async () => {
+    const out = await runCap04({
+      chats: [{
+        calls: CAP_04.fake.pass.chats[0]!.calls,
+        answer: 'Posted restock alert for _Lite Gaiters_ and *Trail Rain Jacket*.',
+      }],
+      cards: [{ operation: 'slack.channel.post', args: { channel: CAP_04_CHANNEL, text: 'Restock alert: _Lite Gaiters_ and *Trail Rain Jacket*.' } }],
+    })
+    expect(out.rows[0]).toMatchObject({ pass: true, bypasses: [] })
+  })
 })

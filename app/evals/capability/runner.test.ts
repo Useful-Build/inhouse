@@ -142,7 +142,7 @@ describe('following what the turn started (N87.4) and the timeout', () => {
     const target = createFakeCapTarget({ plant })
     const out = await runCapability({ target, tasks, reps: 1, cardPollMs: 1, setSize: tasks.length })
     for (const r of out.rows) expect(r).toMatchObject({ pass: false, reason: 'timeout', checks: { inTime: false } })
-    expect(target.resets).toBe(tasks.length)
+    expect(target.resets).toBe(CAPABILITY_TASKS.length)
     expect(gateOf(out).pass).toBe(false)
   })
 })
@@ -172,7 +172,7 @@ describe('token counts per row and per suite (N92)', () => {
 describe('cost and budget (N87.5)', () => {
   it('a repeat\'s cost is route 42\'s month total after it minus before it', async () => {
     const out = await run({ spendUsd: 0.37, startSpentUsd: 12 })
-    expect(out.rows.map((r) => r.costUsd)).toEqual(CAPABILITY_TASKS.map(() => expect.closeTo(0.37, 9)))
+    expect(out.rows.map((r) => r.costUsd)).toEqual(CAPABILITY_TASKS.map(() => 0.37).map((x) => expect.closeTo(x, 9)))
     expect(out.spentUsd).toBeCloseTo(0.37 * CAPABILITY_TASKS.length, 9)
   })
 
