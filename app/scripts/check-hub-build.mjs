@@ -205,8 +205,9 @@ const canary = value => ({ files }) => files.filter(f => textOf(f).includes(valu
  * or to a test module (a node_modules/ path is a dependency's own business: a package's testing/ folder isn't ours). A real
  * connector lives in its own folder, app/connector-kit/<name>/ (README.md), and its entry in BUILT_CONNECTORS is what a
  * deployable bundle carries: that is allowed, and each such entry is its own Lane 4 PR. A pack's test-only files that sit
- * outside a `testing/` folder count too: app/hub/packs/<id>/test-kit.ts (the pack's tests' helpers) and anything under
- * app/hub/packs/<id>/measure/ (code mode's measured scripts and their oracle).
+ * outside a `testing/` folder count too: app/hub/packs/<id>/test-kit.ts or a test-kit/ folder (the pack's tests' helpers)
+ * and anything under app/hub/packs/<id>/measure/ (code mode's measured scripts and their oracle). A pack author adding a
+ * new test-only file outside these names puts it under `testing/` or adds a rule here.
  */
 const UPSTREAMS = join(root, 'test/upstreams')
 const CONNECTOR_KIT_TEST_ONLY = ['example', 'template', 'tests', 'scripts'].map(d => join(root, 'connector-kit', d))
@@ -215,7 +216,7 @@ const PACKS = join(hubDir, 'packs')
 const packTestOnly = p => {
   if (!under(p, PACKS)) return false
   const [, ...rest] = relative(PACKS, p).split(sep)
-  return rest[0] === 'measure' || (rest.length === 1 && /^test-kit\.[cm]?[jt]sx?$/.test(rest[0]))
+  return rest[0] === 'measure' || (rest[0] === 'test-kit' && rest.length > 1) || (rest.length === 1 && /^test-kit\.[cm]?[jt]sx?$/.test(rest[0]))
 }
 const forbidden = p =>
   under(p, UPSTREAMS) ||
