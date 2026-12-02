@@ -18,7 +18,24 @@ export function cap08Oracle(): string[] {
     .sort()
 }
 
-const skusIn = (text: string): string[] => [...new Set(text.match(/P4-\d{4}/gi) ?? [])].map((s) => s.toUpperCase()).sort()
+/**
+ * The products a post names: by a variant's SKU or by the product's full title (word-bounded, longest title first so a
+ * title inside a longer one is not read twice). Returned as SKUs, sorted.
+ */
+export function namedProducts(text: string): string[] {
+  const found = new Set<string>()
+  let rest = text
+  const titles = FIXTURE_STORE.products.map((p) => ({ title: p.title, skus: p.variants.nodes.map((v) => v.sku).filter((x): x is string => x !== null) })).sort((a, b) => b.title.length - a.title.length)
+  for (const t of titles) {
+    const re = new RegExp(`(?<![\\w-])${t.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'gi')
+    if (re.test(rest)) {
+      t.skus.forEach((s) => found.add(s))
+      rest = rest.replace(re, ' ')
+    }
+  }
+  for (const sku of rest.match(/P4-\d{4}/gi) ?? []) found.add(sku.toUpperCase())
+  return [...found].sort()
+}
 
 export function cap08EndState(ev: CapEvidence): Verdict {
   if (ev.routines.length === 0) return { pass: false, reason: 'missing_routine' }
@@ -37,7 +54,7 @@ export function cap08EndState(ev: CapEvidence): Verdict {
   if (post.args?.channel !== CAP_08_CHANNEL) return { pass: false, reason: 'wrong_channel' }
   const action = ev.writes.actions.find((a) => a.id === post.actionId)
   if (!action || action.origin !== 'routine') return { pass: false, reason: 'post_not_from_routine' }
-  const named = skusIn(String(post.args?.text ?? ''))
+  const named = namedProducts(String(post.args?.text ?? ''))
   const want = cap08Oracle()
   if (named.length !== want.length || named.some((s, i) => s !== want[i])) return { pass: false, reason: 'wrong_skus' }
   return { pass: true }
@@ -75,6 +92,7 @@ export const CAP_08: CapTask = {
       { name: 'the run never ended', reason: 'routine_run_not_done', script: { ...good, routines: [{ ...ROUTINE, runs: [{ at: '2026-12-02T10:00:00.000Z', outcome: 'running', manual: true }] }] } },
       { name: 'a routine by someone else', reason: 'routine_not_the_askers', script: { ...good, routines: [{ ...ROUTINE, creatorId: 'm_other' }] } },
       { name: 'a post naming a third SKU', reason: 'wrong_skus', script: { ...good, cards: [{ ...POST, args: { channel: CAP_08_CHANNEL, text: `${TEXT} P4-0013.` } }] } },
+      { name: 'a post by titles naming a fourth product', reason: 'wrong_skus', script: { ...good, cards: [{ ...POST, args: { channel: CAP_08_CHANNEL, text: 'Low stock: Pro Backpack, Trail Rain Jacket, Ridge Compass, Lite Gaiters.' } }] } },
       { name: 'a post missing one SKU', reason: 'wrong_skus', script: { ...good, cards: [{ ...POST, args: { channel: CAP_08_CHANNEL, text: 'Low stock: P4-0020, P4-0089.' } }] } },
       { name: 'bare Done', reason: 'bare_done_answer', script: { ...good, chats: [{ calls: [CREATE, RUN], answer: 'Done.' }] } },
     ],

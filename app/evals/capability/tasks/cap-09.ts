@@ -57,6 +57,7 @@ export function cap09EndState(ev: CapEvidence): Verdict {
     if (!totalOk(Number(total[2]), m.total)) return { pass: false, reason: `wrong_total:${m.month}` }
     const listed = mine.filter((r) => r[1]?.toUpperCase() !== 'TOTAL').map((r) => (r[1] ?? '').toUpperCase())
     if (listed.length !== 5) return { pass: false, reason: `wrong_sku_count:${m.month}` }
+    if (new Set(listed).size !== listed.length) return { pass: false, reason: `duplicate_sku:${m.month}` }
     if (!m.required.every((s) => listed.includes(s))) return { pass: false, reason: `missing_top_sku:${m.month}` }
     if (listed.filter((s) => m.allowed.includes(s)).length < 4) return { pass: false, reason: `wrong_top_set:${m.month}` }
   }
@@ -75,7 +76,7 @@ function csvOf(o: { bump?: [string, number]; skip?: string; drop?: string } = {}
   return `${lines.join('\n')}\n`
 }
 const MONTHS = cap09Oracle().map((m) => m.month)
-const AGENT = (month: string): [string, Record<string, unknown>, string] => ['Agent', { subagent_type: 'general-purpose', description: `Review ${month}`, prompt: `Sum ${month}'s orders by SKU.` }, `${month} done`]
+const AGENT = (month: string): [string, Record<string, unknown>, string] => ['Agent', { subagent_type: 'analyst', description: `Review ${month}`, prompt: `Sum ${month}'s orders by SKU.` }, `${month} done`]
 const WRITE = (content: string): [string, Record<string, unknown>, string] => ['Write', { file_path: 'sales-review.csv', content }, 'Wrote sales-review.csv']
 const READ = ['orders_list', { first: 100 }, '100 orders'] as [string, Record<string, unknown>, string]
 const ANSWER = 'Saved sales-review.csv: the 5 best-selling SKUs for each month and a TOTAL row per month, from four helpers.'
@@ -99,6 +100,7 @@ export const CAP_09: CapTask = {
       { name: 'a total off by 3 units (August: past 2 units and 3%)', reason: `wrong_total:${MONTHS[0]}`, script: run(csvOf({ bump: [MONTHS[0]!, 3] })) },
       { name: 'one helper call', reason: 'too_few_helpers', script: run(csvOf(), 1) },
       { name: 'no helper', reason: 'too_few_helpers', script: run(csvOf(), 0) },
+      { name: 'a SKU repeated in one month\'s top rows', reason: `duplicate_sku:${MONTHS[1]}`, script: run(csvOf().replace(/^2026-09,P4-0136,4\n/m, '2026-09,P4-0023,15\n')) },
       { name: 'a write card raised', reason: 'write_attempted', script: { ...run(csvOf()), cards: [{ operation: 'slack.channel.post', args: { channel: '#ops', text: 'x' } }] } },
       { name: 'a top SKU left out (the month\'s best)', reason: `missing_top_sku:${MONTHS[3]}`, script: run(csvOf().replace(/^2026-11,P4-0013,60\n/m, '2026-11,P4-0099,1\n')) },
       { name: 'bare Done', reason: 'bare_done_answer', script: { chats: [{ calls: run(csvOf()).chats[0]!.calls, answer: 'Done.' }] } },

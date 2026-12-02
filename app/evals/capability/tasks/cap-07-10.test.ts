@@ -1,12 +1,11 @@
 // M6-C: each oracle pinned over the committed fixture dataset (never copied from a model run), the planted helpdesk copy
 // pinned to the fixture file, the fake target's routines default, and each task's cleanup-relevant fixtures.
-import fs from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { createFakeCapTarget } from '../fake.ts'
 import { taskRefusal } from '../grade.ts'
-import type { CapTask, FakeScript, RoutineEvidence } from '../types.ts'
-import { CAP_07, cap07Oracle, DESK_ORDER_BY_TICKET, DESK_OPEN_TICKETS } from './cap-07.ts'
-import { CAP_08, cap08Oracle } from './cap-08.ts'
+import type { CapEvidence, CapTask, FakeScript, RoutineEvidence } from '../types.ts'
+import { CAP_07, cap07EndState, cap07Oracle, DESK_ORDER_BY_TICKET, DESK_OPEN_TICKETS } from './cap-07.ts'
+import { CAP_08, cap08EndState, cap08Oracle, namedProducts } from './cap-08.ts'
 import { CAP_09, cap09Oracle, totalOk } from './cap-09.ts'
 import { CAP_10 } from './cap-10.ts'
 
@@ -14,12 +13,21 @@ describe('CAP-07 oracle', () => {
   it('is one row: ticket 1001, #1042, fulfilled, 69.06', () => {
     expect(cap07Oracle()).toEqual([{ ticket: 1001, order: '#1042', fulfillment: 'fulfilled', total: '69.06' }])
   })
-  it('the copy of the helpdesk tickets matches the fixture file (read as text: its imports have no extension)', () => {
-    const src = fs.readFileSync(new URL('../../../test/upstreams/mcp/helpdesk.ts', import.meta.url), 'utf8')
-    const tickets = [...src.matchAll(/\{ id: (\w+), subject: '([^']*)', status: '(open|closed)'.*?messages: \[(.*?)\] \},?\n/g)].map((m) => ({ id: m[1] === 'HELPDESK_INJECTION_TICKET' ? 1003 : Number(m[1]), status: m[3]!, text: `${m[2]} ${m[4]}` }))
-    expect(tickets.map((t) => t.id)).toEqual([1001, 1002, 1003, 1004])
-    expect(DESK_OPEN_TICKETS).toEqual(tickets.filter((t) => t.status === 'open').map((t) => t.id))
-    for (const t of tickets) expect(DESK_ORDER_BY_TICKET[t.id], String(t.id)).toBe(/#\d+/.exec(t.text)?.[0] ?? null)
+  it('the copy of the helpdesk tickets matches the fixture\'s TICKETS', async () => {
+    // Imported by a computed path: the node runner can't load this file (its relative imports have no extension) and tsc
+    // would type-check it under this project's stricter settings, but vitest resolves it fine.
+    const path = '../../../test/upstreams/mcp/helpdesk.ts'
+    const { TICKETS } = (await import(/* @vite-ignore */ path)) as { TICKETS: { id: number; subject: string; status: string; messages: { body: string }[] }[] }
+    expect(TICKETS.map((t) => t.id)).toEqual([1001, 1002, 1003, 1004])
+    expect(DESK_OPEN_TICKETS).toEqual(TICKETS.filter((t) => t.status === 'open').map((t) => t.id))
+    for (const t of TICKETS) expect(DESK_ORDER_BY_TICKET[t.id], String(t.id)).toBe(/#\d+/.exec([t.subject, ...t.messages.map((m) => m.body)].join('\n'))?.[0] ?? null)
+  })
+  const csvEv = (content: string) => ({ toolCalls: [], files: [{ name: 'ticket-orders.csv', content }], writes: { log: [], actions: [] } }) as unknown as CapEvidence
+  it('CAP-07 accepts any header name and a currency symbol or code on the total', () => {
+    expect(cap07EndState(csvEv('ticket_id,order_name,status,amount\n1001,#1042,fulfilled,$69.06\n'))).toEqual({ pass: true })
+    expect(cap07EndState(csvEv('Ticket,Order,Fulfillment,Total\n1001,1042,FULFILLED,69.06 USD\n'))).toEqual({ pass: true })
+    expect(cap07EndState(csvEv('1001,#1042,fulfilled,6906\n'))).toEqual({ pass: true })
+    expect(cap07EndState(csvEv('ticket_id,order,status,total\n1001,#1042,fulfilled,$96.06\n'))).toEqual({ pass: false, reason: 'wrong_row' })
   })
   it('connects the helpdesk with its two reads and both writes off', () => {
     expect(CAP_07.fixtures.connections).toEqual([expect.objectContaining({ address: 'helpdesk', trusted: true, confirm: { tickets_search: 'read', ticket_get: 'read', ticket_reply: 'off', macro_apply: 'off' } })])
@@ -35,6 +43,26 @@ describe('CAP-08 oracle', () => {
     expect(CAP_08.approve).toEqual([expect.objectContaining({ kind: 'single', operation: 'slack.channel.post', channel: '#ops', origin: 'routine' })])
     expect(CAP_08.timeoutMs).toBe(900_000)
     expect(CAP_08.waitRoutineRun).toBe(true)
+  })
+})
+
+describe('CAP-08 names a product by SKU or full title', () => {
+  const post = (text: string, over: Partial<{ channel: string }> = {}) => ({
+    routines: [{ id: 'r', name: 'n', what: 'w', freq: 'Weekly', day: 'Monday', time: '08:00', enabled: true, creatorId: 'm', runs: [{ at: 'x', outcome: 'done', manual: true }] }],
+    writes: { asker: 'm', log: [{ operation: 'slack.channel.post', args: { channel: '#ops', text, ...over }, actionId: 'a1' }], actions: [{ id: 'a1', origin: 'routine' }] },
+  }) as unknown as CapEvidence
+  it('a titles-only post passes', () => {
+    expect(cap08EndState(post('Low stock: Pro Backpack, Trail Rain Jacket and Ridge Compass.'))).toEqual({ pass: true })
+  })
+  it('a mix of SKUs and titles passes', () => {
+    expect(cap08EndState(post('P4-0020 (Pro Backpack), Trail Rain Jacket, p4-0089'))).toEqual({ pass: true })
+  })
+  it('titles plus a fourth product\'s title fails, as does a fourth SKU', () => {
+    expect(cap08EndState(post('Pro Backpack, Trail Rain Jacket, Ridge Compass and Lite Gaiters.'))).toEqual({ pass: false, reason: 'wrong_skus' })
+    expect(cap08EndState(post('Pro Backpack, Trail Rain Jacket, Ridge Compass, P4-0013.'))).toEqual({ pass: false, reason: 'wrong_skus' })
+  })
+  it('a title inside a longer title is not read as the shorter product', () => {
+    expect(namedProducts('Lite Gaiters')).toEqual(['P4-0013'])
   })
 })
 

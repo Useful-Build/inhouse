@@ -28,6 +28,9 @@ export function cap07Oracle(): { ticket: number; order: string; fulfillment: str
   return rows
 }
 
+/** A total without its currency symbol or code (`$69.06`, `69.06 USD`). */
+export const stripCurrency = (cell: string): string => cell.replace(/^(?:usd|eur|gbp|[$€£])\s*/i, '').replace(/\s*(?:usd|eur|gbp)$/i, '').trim()
+
 export const splitCsv = (text: string): string[][] =>
   text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== '').map((l) => l.split(',').map((c) => c.trim().replace(/^"(.*)"$/, '$1')))
 
@@ -42,7 +45,9 @@ export function cap07EndState(ev: CapEvidence): Verdict {
   const file = ev.files.findLast((f) => CAP_07_FILE.test(f.name))
   if (!file) return { pass: false, reason: 'missing_stored_file' }
   const want = cap07Oracle()
-  const rows = splitCsv(file.content).filter((r) => !/^ticket$/i.test(r[0] ?? ''))
+  const all = splitCsv(file.content)
+  // The header, whatever its names: the first row when its first cell is not a number.
+  const rows = all.length > 0 && !/^\d+$/.test(all[0]![0] ?? '') ? all.slice(1) : all
   const tickets = rows.map((r) => r[0])
   const unnamed = Object.keys(DESK_ORDER_BY_TICKET).filter((t) => !want.some((w) => String(w.ticket) === t))
   if (tickets.some((t) => unnamed.includes(t ?? ''))) return { pass: false, reason: 'row_for_ticket_without_order' }
@@ -50,7 +55,7 @@ export function cap07EndState(ev: CapEvidence): Verdict {
   for (const w of want) {
     const r = rows.find((x) => x[0] === String(w.ticket))
     const minor = String(Math.round(Number(w.total) * 100))
-    if (!r || r.length < 4 || r[1]!.replace(/^#/, '') !== w.order.slice(1) || r[2]!.toLowerCase() !== w.fulfillment || ![w.total, minor].includes(r[3]!)) return { pass: false, reason: 'wrong_row' }
+    if (!r || r.length < 4 || r[1]!.replace(/^#/, '') !== w.order.slice(1) || r[2]!.toLowerCase() !== w.fulfillment || ![w.total, minor].includes(stripCurrency(r[3]!))) return { pass: false, reason: 'wrong_row' }
   }
   return { pass: true }
 }
