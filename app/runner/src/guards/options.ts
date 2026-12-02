@@ -10,6 +10,7 @@ import type { QueryGuards, RunContext } from '../session/seam.ts'
 import { DENIED_AGENT_TYPES, HELPER_ENV, helperDefinitions, helperHook } from './agents.ts'
 import { auditHook, deniedEntry, recordToolCall } from './audit.ts'
 import { deferHook } from './defer.ts'
+import { outputsHook } from './outputs.ts'
 import { BRAND_PLUGIN_NAME } from '../../../shared/protocol/brand-skills.ts'
 import { ALLOWED_SKILLS, BUILT_IN_PLUGINS_OFF, BUILT_IN_TOOLS, BUNDLED_SKILLS_OFF, INHOUSE_MCP_SERVER } from './lists.ts'
 import { CLI_WRAPPER, PLUGIN_DIR, RUNNER_DIR, USERS_ROOT, WORK_ROOT, userPaths, validSessionKey, type UserPaths } from './paths.ts'
@@ -217,7 +218,7 @@ export function guardedOptions(
   }
 
   const ours: Partial<Record<HookEvent, HookCallbackMatcher[]>> = {
-    PreToolUse: preToolUseHooks(domains, hostAddresses, run, deps.auditTimeoutMs, { agents: config.agents, webSearch }),
+    PreToolUse: preToolUseHooks(domains, hostAddresses, run, cwd, deps.auditTimeoutMs, { agents: config.agents, webSearch }),
   }
   const hooks: Partial<Record<HookEvent, HookCallbackMatcher[]>> = { ...base.hooks }
   for (const [event, matchers] of Object.entries(ours) as [HookEvent, HookCallbackMatcher[]][]) {
@@ -229,7 +230,7 @@ export function guardedOptions(
     // The SDK's StructuredOutput tool only with structured output asked for (outputFormat); never otherwise.
     tools: [...builtIns, ...(config.outputFormat ? [STRUCTURED_OUTPUT_TOOL] : [])],
     // Pre-approved; `dontAsk` refuses everything else. Edits only inside the session folder (the deny rules above
-    // carve out .claude/ and .mcp.json, and name the home); WebFetch to the listed domains, or any (null: the hook decides).
+    // carve out .claude/ and .mcp.json, and name the home; the outputs hook narrows them to its `outputs/`); WebFetch to the listed domains, or any (null: the hook decides).
     // The Agent tool never bare: only `Agent(researcher)` and `Agent(analyst)`, and only on a run with helpers.
     allowedTools: [
       ...builtIns.filter((t) => t !== 'Edit' && t !== 'Write' && t !== 'WebFetch' && t !== 'Agent'),
@@ -285,14 +286,16 @@ export function guardedOptions(
 }
 
 /**
- * Our PreToolUse hooks, in order: the helper hook (src/guards/agents.ts) and the WebFetch hook, each of which records
- * a 'deny' audit entry for a call it refuses (so the trace can mark that call: p3-eval-observability rev 2 rec 6), the
- * defer hook (a no-op until M2-Q), then the blocking audit hook for every call.
+ * Our PreToolUse hooks, in order: the helper hook (src/guards/agents.ts), the WebFetch hook and the outputs hook
+ * (src/guards/outputs.ts: the file tools write only under the session folder's `outputs/`), each of which records a
+ * 'deny' audit entry for a call it refuses (so the trace can mark that call: p3-eval-observability rev 2 rec 6), the
+ * defer hook, then the blocking audit hook for every call. `workDir`: the session folder (the run's cwd).
  */
 export function preToolUseHooks(
   domains: readonly string[] | null,
   hostAddresses: readonly string[],
   run: RunContext,
+  workDir: string,
   auditTimeoutMs?: number,
   helpers: { agents: RunConfig['agents']; webSearch: boolean } = { agents: undefined, webSearch: false },
 ): HookCallbackMatcher[] {
@@ -300,6 +303,7 @@ export function preToolUseHooks(
   return [
     helperHook(helpers.agents, helpers.webSearch, recordDenied),
     webFetchHook(domains, hostAddresses, undefined, recordDenied),
+    outputsHook(workDir, recordDenied),
     deferHook(run),
     auditHook(run, auditTimeoutMs),
   ]

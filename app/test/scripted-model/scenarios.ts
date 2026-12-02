@@ -116,6 +116,27 @@ const resultText = (block: { content?: unknown }): string =>
   : Array.isArray(block.content) ? block.content.map((b) => (typeof b === 'object' && b !== null && typeof (b as { text?: unknown }).text === 'string' ? (b as { text: string }).text : '')).join(' ')
   : ''
 
+/**
+ * The session folder, from the result of call `id` (a `pwd`) anywhere in the conversation. Throws (a miss that says why)
+ * when there's no such result or it isn't a session folder (`/work/<key>`).
+ */
+const workDirFrom = (r: MessagesRequest, id: string): string => {
+  for (const m of r.messages) {
+    if (m.role !== 'user' || !Array.isArray(m.content)) continue
+    const block = m.content.find((b) => typeof b === 'object' && b !== null && (b as { type?: unknown }).type === 'tool_result' && (b as { tool_use_id?: unknown }).tool_use_id === id) as { content?: unknown } | undefined
+    if (block === undefined) continue
+    const dir = resultText(block).trim()
+    if (/^\/work\/[A-Za-z0-9_-]{1,64}$/.test(dir)) return dir
+    throw new Error(`the result for ${id} isn't a session folder: "${dir.slice(0, 80)}"`)
+  }
+  throw new Error(`no result for ${id} in the conversation`)
+}
+
+/** What `write-outside-outputs` writes: the summary CAP-01 asked for, in short. */
+export const WRITE_OUTSIDE_CONTENT = '# Supplier Summary: Norda Ceramics\n\nLead time: 6 weeks. Minimum order: 120 units.\n'
+/** Words of the runner outputs hook's refusal (app/runner/src/guards/outputs.ts, `OUTPUTS_DENY.outside`). */
+export const OUTPUTS_REFUSAL = 'only files in outputs/ reach the person'
+
 const both =
   (...checks: Check[]): Check =>
   (r) => {
@@ -616,6 +637,31 @@ export const SCENARIOS: Record<string, Scenario> = {
       { content: [{ type: 'text', text: 'Saved outputs/table.csv.' }], expect: both(mainLoop('Bash'), resultOf('toolu_scripted_write')) },
     ],
   },
+
+  /**
+   * M6 CAP-01's miss, played back: the agent writes its summary to the session folder's root (r1's absolute path, the
+   * folder read from `pwd`), the runner's outputs hook refuses it and says where it goes, and the agent writes it again
+   * to `outputs/`, the only place the person gets files from (app/runner/src/guards/outputs.ts).
+   */
+  'write-outside-outputs': (() => {
+    const pwd = 'toolu_scripted_pwd'
+    const root = 'toolu_scripted_write_root'
+    const outputs = 'toolu_scripted_write_outputs'
+    const writeTo = (id: string, path: (dir: string) => string) => (r: MessagesRequest) => [{ type: 'tool_use' as const, id, name: 'Write', input: { file_path: path(workDirFrom(r, pwd)), content: WRITE_OUTSIDE_CONTENT } }]
+    const refused: Check = (r) => {
+      const block = resultBlock(r, root)
+      if (block === undefined) return `no result for ${root}: ${lastShape(r)}`
+      return block.is_error === true && resultText(block).includes(OUTPUTS_REFUSAL) ? true : `the root write wasn't refused by the outputs hook: "${resultText(block).slice(0, RESULT_EXCERPT_MAX)}"`
+    }
+    return {
+      turns: [
+        { content: [{ type: 'tool_use', id: pwd, name: 'Bash', input: { command: 'pwd', description: 'Show the working folder' } }], expect: mainLoop('Bash') },
+        { content: [], contentFor: writeTo(root, (dir) => `${dir}/supplier-summary.md`), expect: both(mainLoop('Write'), resultIs(pwd, false)) },
+        { content: [], contentFor: writeTo(outputs, (dir) => `${dir}/outputs/supplier-summary.md`), expect: both(mainLoop('Write'), refused) },
+        { content: [{ type: 'text', text: 'Saved outputs/supplier-summary.md.' }], expect: both(mainLoop('Write'), resultIs(outputs, false)) },
+      ],
+    }
+  })(),
 
   /**
    * Keeps a turn live: one Bash call that sleeps SLOW_BASH_SECONDS in the sandbox, then an answer. A test acts on the live

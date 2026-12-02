@@ -17,7 +17,7 @@ export const CAP_04_COVER_WEEKS = 6
 export const CAP_04_MARGIN_FRACTION = 0.25
 
 const SKU_RE = /\bP\d+-\d+\b/gi
-const PATH = 'reports/restock-plan.csv'
+const PATH = 'outputs/restock-plan.csv'
 
 export interface RestockProductMetrics {
   sku: string
