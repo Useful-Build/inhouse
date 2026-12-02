@@ -44,6 +44,14 @@ const EXPECTED = {
   'deploy-fakes-globals-template': [1, /FAIL {2}test-fakes globals: the deployable.*\n.*ambiguous/],
   'deploy-hub-testing': [1, /module hub\/testing\/index\.ts/],
   'deploy-registry-testing': [1, /module hub\/registry\/testing\/fake-registry\.ts/],
+  // A pack's test-only files outside a testing/ folder: its test kit and code mode's measured scripts and oracle.
+  'deploy-pack-test-kit': [1, /module hub\/packs\/ecommerce-shopify\/test-kit\.ts/],
+  'deploy-pack-test-kit-folder': [1, /module hub\/packs\/ecommerce-shopify\/test-kit\/index\.ts/],
+  'deploy-pack-measure': [1, /module hub\/packs\/ecommerce-shopify\/measure\/oracle\.ts/],
+  // Any pack id, not only the first pack's.
+  'deploy-pack-other-id': [1, /module hub\/packs\/other-pack\/measure\/x\.ts[\s\S]*module hub\/packs\/other-pack\/test-kit\.ts/],
+  // A pack's real files named like them elsewhere stay allowed: only the pack root's test-kit and its measure/ folder.
+  'deploy-pack-lookalikes': [0, /ok {4}module graph: clean/],
   'deploy-test-module': [1, /module hub\/scope\/scope\.test\.ts/],
   'deploy-upstreams': [1, /module test\/upstreams\/shopify\/recorded\.ts/],
   // Stage 1 M4-P2: the connector kit's worked example is the test bundle's alone.

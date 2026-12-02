@@ -1,0 +1,39 @@
+{
+  "inputs": {
+    "hub/signin/signin.ts": {
+      "bytes": 1,
+      "imports": [],
+      "format": "esm"
+    },
+    "hub/index/index.ts": {
+      "bytes": 1,
+      "imports": [],
+      "format": "esm"
+    },
+    "hub/packs/ecommerce-shopify/tools/order-get.ts": {
+      "bytes": 1,
+      "imports": [],
+      "format": "esm"
+    },
+    "hub/packs/other-pack/measure/x.ts": {
+      "bytes": 1,
+      "imports": [],
+      "format": "esm"
+    },
+    "hub/packs/other-pack/test-kit.ts": {
+      "bytes": 1,
+      "imports": [],
+      "format": "esm"
+    }
+  },
+  "outputs": {
+    "scripts/check-hub-build-fixtures/deploy-pack-other-id/index.js": {
+      "imports": [],
+      "exports": [
+        "default"
+      ],
+      "inputs": {},
+      "bytes": 68
+    }
+  }
+}

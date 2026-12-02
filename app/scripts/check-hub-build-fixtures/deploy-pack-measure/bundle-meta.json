@@ -1,0 +1,34 @@
+{
+  "inputs": {
+    "hub/signin/signin.ts": {
+      "bytes": 1,
+      "imports": [],
+      "format": "esm"
+    },
+    "hub/index/index.ts": {
+      "bytes": 1,
+      "imports": [],
+      "format": "esm"
+    },
+    "hub/packs/ecommerce-shopify/tools/order-get.ts": {
+      "bytes": 1,
+      "imports": [],
+      "format": "esm"
+    },
+    "hub/packs/ecommerce-shopify/measure/oracle.ts": {
+      "bytes": 1,
+      "imports": [],
+      "format": "esm"
+    }
+  },
+  "outputs": {
+    "scripts/check-hub-build-fixtures/deploy-pack-measure/index.js": {
+      "imports": [],
+      "exports": [
+        "default"
+      ],
+      "inputs": {},
+      "bytes": 68
+    }
+  }
+}
