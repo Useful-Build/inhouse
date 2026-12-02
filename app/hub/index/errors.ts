@@ -30,8 +30,6 @@ const TEXT: Record<HubErrorCode, string> = {
   client_fault: 'the login server refused the client',
   not_built: 'not built yet',
   connections_off: 'connections are off in this build',
-  // Stage 1 M5 (M5-A)
-  unattended_refused: 'a background run can’t use that',
 }
 
 export const isHubErrorCode = (code: unknown): code is HubErrorCode => typeof code === 'string' && Object.hasOwn(TEXT, code)

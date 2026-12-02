@@ -3,8 +3,7 @@
 //
 // - The tool listing (names, descriptions, input schemas, sources, trust) from the deployable registry, with Shopify
 //   configured and ready, unconfigured, and paused (Slack ready, every policy on, throughout): code mode's tools must
-//   stay hidden whenever Shopify isn't ready. And the unattended listing (a background run's). Built with
-//   `listReadyTools`, ReadGateway.listTools's own function.
+//   stay hidden whenever Shopify isn't ready. Built with `listReadyTools`, ReadGateway.listTools's own function.
 // - `code_describe`'s answers, through `callReadyTool` (ReadGateway.callTool's own function): asked for nothing, for
 //   Shopify's tools and for Slack's.
 // - The writes: the hub's key list and enum, which handler `runWriteAction` (WriteGateway.write's own function) hands
@@ -19,7 +18,6 @@ import { COMPILED_WRITE_TOOLS } from '../codemode/tools-binding'
 import { WRITE_OPERATIONS, type WriteRequest, type WriteResult } from '../index/contract'
 import { CardFactsRequestSchema, PINNED_OPERATIONS, WriteOperationKeySchema, WriteRequestSchema } from '../index/schemas'
 import { runWriteAction, type WriteGatewayDeps } from '../outbox-entry/gateway'
-import { restrictedDeps, unattendedGate } from '../registry/unattended'
 import { buildRegistry, callReadyTool, listReadyTools, type HubConnector, type Readiness, type ReadyGatewayDeps } from '../registry/registry'
 
 const GOLDENS = import.meta.glob<string>('./goldens/*', { query: '?raw', import: 'default', eager: true })
@@ -56,9 +54,6 @@ function deps(shopify: ShopifyState): ReadyGatewayDeps {
 async function renderListing(): Promise<string> {
   const doc: Record<string, unknown> = { policies: POLICIES, knownWrites: [...(registry.knownWrites ?? [])].sort() }
   for (const s of ['ready', 'unconfigured', 'paused'] as const) doc[`shopify ${s}, slack ready`] = await listReadyTools(deps(s))
-  // What a background run's agent is listed (M5-P1a, N64): the unattended set, through the gate ReadGateway applies.
-  const gate = unattendedGate({ slackChannels: ['C0FREEZE01'] }, async () => { throw new Error('the freeze reaches no upstream (slack)') })
-  doc['unattended: shopify ready, slack ready'] = await listReadyTools(restrictedDeps(deps('ready'), gate))
   return `${JSON.stringify(doc, null, 2)}\n`
 }
 
@@ -125,7 +120,7 @@ describe('the hub freeze (M7-0b)', () => {
   beforeEach(() => void vi.spyOn(console, 'log').mockImplementation(() => {}))
   afterEach(() => vi.restoreAllMocks())
 
-  it('the tool listing, with Shopify ready, unconfigured and paused, and the unattended listing, are byte for byte the golden', async () => {
+  it('the tool listing, with Shopify ready, unconfigured and paused, is byte for byte the golden', async () => {
     expect(await renderListing()).toBe(golden('tools.golden.json'))
   })
 

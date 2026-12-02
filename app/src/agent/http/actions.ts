@@ -5,8 +5,6 @@ import type { ActionAnswerTotals, ActionCard, ActionChoice, ActionFilter, Action
 import type { Permission, PermissionsList } from '../../../shared/contract/permissions'
 import type { Question, QuestionsList } from '../../../shared/contract/questions'
 import type { Contract, Transport } from './transport'
-import { AgentError } from '../types'
-import { PROACTIVE_REFUSAL } from '../../../shared/contract/error-codes'
 
 const enc = encodeURIComponent
 
@@ -37,13 +35,6 @@ export const postAnswer = (http: Transport, k: Contract, id: string, ifRev: numb
 /** Route 123: Undo during the hold. */
 export const postUndo = (http: Transport, k: Contract, id: string, ifRev: number): Promise<ActionCard> =>
   http.call({ method: 'POST', path: `/api/actions/${enc(id)}/undo`, schema: 'actionCard', json: k.BODIES.undoAction.parse({ ifRev }) })
-
-/**
- * Route 191 (Stage 1 M5, N67): takes back a sent background tag action. A refusing stub until M5-U3 fills it with the call: the
- * route answers "not built" until M5-V, and a call made before then must not look as if it went out.
- */
-export const postReverse = (_http: Transport, _id: string, _ifRev: number): Promise<ActionCard> =>
-  Promise.reject(new AgentError('unavailable', "Taking back an action isn't built yet.", { reason: PROACTIVE_REFUSAL.notBuilt }))
 
 /** Route 124: whether a "Needs a check" action went out; a batch's one item at a time, by position (Stage 1 M3). */
 export const postResolve = (http: Transport, k: Contract, id: string, ifRev: number, outcome: ActionResolution, item?: number): Promise<ActionCard> =>

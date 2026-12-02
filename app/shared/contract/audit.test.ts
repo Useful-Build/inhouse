@@ -92,16 +92,6 @@ const VALID: { [A in AuditAction]: Extract<AuditArgs, { action: A }> } = {
   'connection.tools_confirmed': { action: 'connection.tools_confirmed', accountId: 'mcp:helpdesk', generation: 1, policyRev: 3, read: 2, write: 1, off: 0 },
   'connection.tool_changed': { action: 'connection.tool_changed', accountId: 'mcp:helpdesk', tool: 'helpdesk_search', defHash: 'a'.repeat(64), change: 'changed' },
   'connection.removed': { action: 'connection.removed', accountId: 'mcp:helpdesk', revoked: false },
-  // Stage 1 M5 (M5-A)
-  'proactive.switched': { action: 'proactive.switched', enabled: true, epoch: 2 },
-  'proactive.settings_changed': { action: 'proactive.settings_changed', changed: ['budget', 'quiet_hours'], budgetMicro: 100_000_000 },
-  'watch.suggested': { action: 'watch.suggested', checkId: 'wc_AAAAAAAAAAAAAAAAAAAAAA', mode: 'triage' },
-  'watch.accepted': { action: 'watch.accepted', checkId: 'wc_AAAAAAAAAAAAAAAAAAAAAA', scriptHash: 'ab'.repeat(32) },
-  'watch.declined': { action: 'watch.declined', checkId: 'wc_AAAAAAAAAAAAAAAAAAAAAA' },
-  'watch.changed': { action: 'watch.changed', checkId: 'wc_AAAAAAAAAAAAAAAAAAAAAA', changed: ['every', 'may_act'] },
-  'watch.removed': { action: 'watch.removed', checkId: 'wc_AAAAAAAAAAAAAAAAAAAAAA', grantsRevoked: 1 },
-  'slack_scope.changed': { action: 'slack_scope.changed', added: ['C0TEST0001'], removed: [] },
-  'action.reversed': { action: 'action.reversed', actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA', reverses: 'ac_BBBBBBBBBBBBBBBBBBBBBB' },
 }
 const word = fc.stringMatching(/^[A-Z][a-z]{1,11}$/)
 const name = fc.oneof(word, fc.tuple(word, word).map(([a, b]) => `${a} ${b}`))
@@ -352,17 +342,13 @@ describe('support.access write pairs (P4 review fold)', () => {
     ['POST', '/api/library/delete'], ['POST', '/api/library/restore'],
     // P6a PR0: approving or rejecting a waiting team fact (route 78).
     ['PUT', '/api/memory/brand/:id/approved'],
-    // Stage 1 M5 (routes 184 to 187): the watchlist's accept, decline, edit and removal.
-    ['POST', '/api/watchlist/:id/accept'], ['POST', '/api/watchlist/:id/decline'], ['PUT', '/api/watchlist/:id'], ['DELETE', '/api/watchlist/:id'],
   ] as const
-  const READS = ['/api/members', '/api/memory', '/api/routines', '/api/today', '/api/activity', '/api/library', '/api/library/:id/download', '/api/memory/waiting', '/api/routines/:id/runs', '/api/data-access/export', '/api/data-access/export/check', '/api/watchlist']
+  const READS = ['/api/members', '/api/memory', '/api/routines', '/api/today', '/api/activity', '/api/library', '/api/library/:id/download', '/api/memory/waiting', '/api/routines/:id/runs', '/api/data-access/export', '/api/data-access/export/check']
 
   it('takes each write pair, and its route with no other method', () => {
     for (const [method, route] of WRITES) {
       expect(access(method, route), `${method} ${route}`).toBe(true)
-      // Stage 1 M5: `/api/watchlist/:id` is a pair twice (PUT edits, DELETE removes); every other method stays refused.
-      const paired = WRITES.filter(([, r]) => r === route).map(([m]) => m as string)
-      for (const other of ['GET', 'PUT', 'POST', 'DELETE'].filter(m => !paired.includes(m))) expect(access(other, route), `${other} ${route}`).toBe(false)
+      for (const other of ['GET', 'PUT', 'POST'].filter(m => m !== method)) expect(access(other, route), `${other} ${route}`).toBe(false)
     }
   })
 

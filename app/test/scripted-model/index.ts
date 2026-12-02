@@ -26,7 +26,7 @@ export type ScriptedTurn = {
    */
   contentFor?: (request: MessagesRequest) => ScriptedBlock[]
   /** Default: `tool_use` when the content has a tool call, else `end_turn`. */
-  stopReason?: 'end_turn' | 'tool_use' | 'max_tokens' | 'refusal'
+  stopReason?: 'end_turn' | 'tool_use' | 'max_tokens'
   usage?: { input_tokens: number; output_tokens: number }
   /**
    * A check on the request (say, that the last user message holds a tool result): `true` passes; `false` makes the turn

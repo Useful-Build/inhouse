@@ -13,8 +13,6 @@ export const FAIL = {
   modelOff: 'model_off',
   structuredOutput: 'structured_output',
   jobBudget: 'job_budget',
-  // Stage 1 M5 (M5-A, N58): background turns only.
-  budgetDay: 'budget_day', budgetMonth: 'budget_month', pace: 'pace',
 } as const satisfies Record<string, TurnFailure>
 
 export const NOTICE = {
@@ -24,6 +22,4 @@ export const NOTICE = {
 export const CANCEL = {
   paused: 'paused', removed: 'removed', deleted: 'deleted', capReached: 'cap_reached', poolFull: 'pool_full', sessionUnusable: 'session_unusable',
   jobBudget: 'job_budget',
-  // Stage 1 M5 (M5-A, N54, N58): background turns only.
-  proactiveOff: 'proactive_off', budgetDay: 'budget_day', budgetMonth: 'budget_month', pace: 'pace',
 } as const satisfies Record<string, Cancel>

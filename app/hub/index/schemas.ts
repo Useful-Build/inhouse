@@ -40,8 +40,6 @@ export const HubErrorCodeSchema = z.enum([
   'client_fault',
   'not_built',
   'connections_off',
-  // Stage 1 M5 (M5-A)
-  'unattended_refused',
 ])
 
 export const HubErrorSchema = z.strictObject({
@@ -113,29 +111,15 @@ export const ConnectErrorSchema = z.string().max(512)
 
 /** A Shopify shop host: `<handle>.myshopify.com`, the handle as parseShopifyConfig takes it (signin/providers/shopify.ts). */
 export const SHOP_HOST = /^[a-z0-9][a-z0-9-]{0,59}\.myshopify\.com$/
-/**
- * Stage 1 M5 (N64): what an unattended call may reach (contract.ts `UnattendedOptions`): the public channels an Admin listed
- * (a `C` id, the notices list's shape) and, for a poll, the check's tool allowlist.
- */
-export const UnattendedOptionsSchema = z.strictObject({
-  slackChannels: z.array(z.string().regex(/^C[A-Z0-9]{8,}$/)).max(50),
-  tools: z.array(ToolNameSchema).max(100).optional(),
-})
 export const CallToolOptionsSchema = z.strictObject({
   testShopHost: z.string().regex(SHOP_HOST).optional(),
   // Stage 1 M4 (N48, N44): a script's proposals (M4-K3) and one tool's lookup (M4-T).
   propose: z.boolean().optional(),
   name: ToolNameSchema.optional(),
-  // Stage 1 M5 (N64): the unattended restriction (M5-P1a).
-  unattended: UnattendedOptionsSchema.optional(),
 })
 
 /** Stage 1 M4-T (N44): `listTools`'s one option, a tool's name (the egress's per-call check). */
-export const ListToolsOptionsSchema = z.strictObject({
-  name: ToolNameSchema.optional(),
-  // Stage 1 M5-P1a (N64): the unattended restriction, on every listing of a background call.
-  unattended: UnattendedOptionsSchema.optional(),
-})
+export const ListToolsOptionsSchema = z.strictObject({ name: ToolNameSchema.optional() })
 
 // Stage 1 M4 (N48): a script's proposals, in their own field of a call's answer (contract.ts CallToolValue).
 export const ScriptProposalSchema = z.strictObject({ tool: ToolNameSchema, args: z.unknown() })

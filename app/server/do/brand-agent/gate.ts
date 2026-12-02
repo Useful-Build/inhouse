@@ -27,7 +27,7 @@
 // Nothing that must happen after a reset lives only in memory: the rows and the queue are SQLite; the waiters' promises
 // die with the instance (their RPCs fail with it), so `seeds()` frees what still waits and re-arms `call-lease`.
 import type { TurnFailure } from '../../../shared/contract/runs.ts'
-import type { AdmitAnswer, JobBudgetRefusal, LeaseAnswer, ModelCallUsage, ModelCallWorst, PoolRefusal, UsageExtendRefusal, UsageLedgerPort } from './ports.ts'
+import type { AdmitAnswer, JobBudgetRefusal, LeaseAnswer, ModelCallUsage, ModelCallWorst, UsageExtendRefusal, UsageLedgerPort } from './ports.ts'
 import type { Scheduler, TaskResult } from './scheduler.ts'
 import { StoreUnavailableError } from '../../db/sql.ts'
 import { safeError } from '../../safe-error.ts'
@@ -47,7 +47,7 @@ export const LEDGER_RETRY_MAX_MS = 60_000
 const OPEN = "('deciding', 'granted', 'inflight')"
 const CLOSED = "('done', 'cut', 'freed')"
 
-export type GateRefusal = 'cap_reached' | 'turn_budget' | 'budget_busy' | JobBudgetRefusal | PoolRefusal
+export type GateRefusal = 'cap_reached' | 'turn_budget' | 'budget_busy' | JobBudgetRefusal
 
 interface CallRow {
   [k: string]: SqlStorageValue
