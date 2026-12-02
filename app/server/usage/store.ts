@@ -7,15 +7,10 @@
 // row. A run is a chat (one chat per slot, server/routines/keys.ts): a run that parks on a question and resumes adds a
 // second turn in the same chat, so runs count distinct chats while spend sums every turn. Spend by person plus spend by
 // job is the month's total, and the spend by model is too.
-// Stage 1 M5-L (N58): the proactive pool's rows (`<YYYY-MM>:proactive`) are never a month here: the month list takes
-// calendar keys only, and every number above reads chat's row and chat's turns. The pool has its own view (`pool`).
-import type { PoolState, ProactivePool } from '../../shared/contract/proactive.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { runBatch, stmt } from '../db/sql.ts'
-import { START_HOLD_MICRO } from './ledger.ts'
-import { dateOf, dayOf, daysIn, monthOf, zoneOf } from './month.ts'
-import { dayRefusal, isCalendarMonthSql, poolKeyOf } from './pool.ts'
-import { ALERT_PCT_SQL, CAP_MICRO_SQL, poolCapMicroSql } from './settings-sql.ts'
+import { dayOf, daysIn, monthOf, zoneOf } from './month.ts'
+import { ALERT_PCT_SQL, CAP_MICRO_SQL } from './settings-sql.ts'
 
 export interface UsageGroupRow {
   key: string
@@ -54,23 +49,6 @@ export interface UsageStore {
   month(q: { month: string | null; nowMs: number }): Promise<UsageMonthView | null>
   /** How many turns are still not final although they reserved before `beforeMs` (held budget nobody settled). */
   strandedTurns(q: { beforeMs: number }): Promise<number>
-  /**
-   * Stage 1 M5-L (N58): the proactive pool for a month (`null`: this month in the brand's zone), as route 42 and route 180
-   * show it; null for a month after the current one. `buildOn`: the build half of Proactive's switch (`proactiveBuildOn`).
-   */
-  pool(q: { month: string | null; nowMs: number; buildOn: boolean }): Promise<ProactivePool | null>
-}
-
-/**
- * Where the pool stands (route 42's and route 180's `state`), by the same rules as a reserve of the usual start hold that
- * isn't urgent, ignoring other holds still out: `off` while its cap is 0 (the switch or the build off), `month_spent` when
- * the month can't take a start hold, then the day's stop and its pace.
- */
-export function poolState(o: { capMicro: number; spentMicro: number; dayMicro: number; days: number }): PoolState {
-  if (o.capMicro === 0) return 'off'
-  if (o.capMicro - o.spentMicro < START_HOLD_MICRO) return 'month_spent'
-  const day = dayRefusal({ dayMicro: o.dayMicro, holdMicro: START_HOLD_MICRO, capMicro: o.capMicro, days: o.days, urgent: false })
-  return day === 'budget_day' ? 'day_stopped' : day === 'pace' ? 'urgent_only' : 'ok'
 }
 
 /**
@@ -107,9 +85,7 @@ export function usageStore(deps: { db: D1Database }): UsageStore {
               COUNT(CASE WHEN member_id <> ? THEN 1 END) AS questions
               ${settled} GROUP BY model ORDER BY micro DESC, model`, SYSTEM_MEMBER_ID, month),
         // A refused reserve leaves an empty month row: only months with a turn or spend are offered.
-        // The pool's rows are never a month of chat's (N58).
-        stmt(`SELECT month FROM usage_months m WHERE ${isCalendarMonthSql('m.month')}
-                AND (spent_micro > 0 OR EXISTS (SELECT 1 FROM usage_turns t WHERE t.month = m.month))
+        stmt(`SELECT month FROM usage_months m WHERE spent_micro > 0 OR EXISTS (SELECT 1 FROM usage_turns t WHERE t.month = m.month)
               ORDER BY month DESC LIMIT 24`),
         // A routine's turns, one row per routine; its runs are its distinct chats. The routine behind a chat is the slot whose
         // first turn (`routine_slots.turn_id`, unique-indexed) is one of the month's system turns, so no scan of the slots
@@ -149,33 +125,6 @@ export function usageStore(deps: { db: D1Database }): UsageStore {
         models: r[4].results as unknown as UsageGroupRow[],
         months,
       }
-    },
-
-    async pool({ month: asked, nowMs, buildOn }) {
-      const [settings] = await runBatch(db, [stmt(
-        `SELECT (SELECT value_json FROM settings WHERE owner = 'brand' AND key = 'g:tz' AND json_valid(value_json)) AS tz`,
-      )])
-      const tzJson = (settings.results[0] as { tz: string | null } | undefined)?.tz ?? null
-      const tz = zoneOf(tzJson === null ? null : JSON.parse(tzJson))
-      const thisMonth = monthOf(nowMs, tz)
-      const month = asked ?? thisMonth
-      if (month > thisMonth) return null
-      const current = month === thisMonth
-      // This month: the cap as the gate holds it now (0 while off) and today's held and spent. A finished month: the cap
-      // its pool row last recorded, and no today.
-      const [r] = await runBatch(db, [stmt(
-        `SELECT ${poolCapMicroSql(buildOn)} AS cap_now,
-           (SELECT cap_micro FROM usage_months WHERE month = ?) AS cap_then,
-           (SELECT spent_micro FROM usage_months WHERE month = ?) AS spent,
-           (SELECT reserved_micro + spent_micro FROM usage_pool_days WHERE day = ?) AS today`,
-        poolKeyOf(month), poolKeyOf(month), current ? dateOf(nowMs, tz) : null,
-      )])
-      const v = r.results[0] as { cap_now: number; cap_then: number | null; spent: number | null; today: number | null }
-      const capMicro = current ? v.cap_now : v.cap_then ?? 0
-      const spentMicro = v.spent ?? 0
-      const todayMicro = current ? v.today ?? 0 : 0
-      const days = daysIn(month)
-      return { capMicro, spentMicro, todayMicro, dayShareMicro: Math.floor(capMicro / days), state: poolState({ capMicro, spentMicro, dayMicro: todayMicro, days }) }
     },
 
     async strandedTurns({ beforeMs }) {

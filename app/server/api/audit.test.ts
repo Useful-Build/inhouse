@@ -8,7 +8,8 @@ import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { AuditPageSchema } from '../../shared/contract/audit.ts'
-import type { AuditLine } from '../../shared/contract/audit.ts'
+import type { AuditArgs, AuditLine } from '../../shared/contract/audit.ts'
+import { auditInsert } from '../db/audit.ts'
 import { openStores } from '../db/stores.ts'
 import { at, ctx, lastLineId, person, personPrincipal, reset } from '../db/test-support.ts'
 import { exportAudit, readAudit } from './audit.ts'
@@ -108,6 +109,61 @@ describe('fix round 1', () => {
     const csv = await csvOf()
     expect(csv).toContain('x:retired: changed (not shown)')
     expect(csv + JSON.stringify(lines)).not.toMatch(/Secret/)
+  })
+
+  // The M5 removal (#863): lines stored while proactive mode existed, and any other line no shape reads, stay readable.
+  it('reads and exports retired and unreadable lines fail-soft: each kept, the pages past them reached, no argument shown', async () => {
+    const grantId = 'g_retiredGrantAAAAAAAAAAAA'
+    await insertLine('member.removed', { memberId: admin })
+    const oldest = await lastLineId(db)
+    // Route 181's line (M5-S), route 187's and route 183's support lines (M5-R), an unknown kind, a known kind whose
+    // arguments don't fit, and a line whose arguments aren't an object.
+    await insertLine('proactive.settings_changed', { changed: ['budget'], budgetMicro: 100_000_000, marker: 'Secret1' })
+    await insertLine('support.access', { grantId, method: 'DELETE', route: '/api/watchlist/:id' })
+    await insertLine('support.access', { grantId, method: 'GET', route: '/api/watchlist' })
+    await insertLine('Odd Kind!', { marker: 'Secret2' })
+    await insertLine('member.removed', { memberId: 42, marker: 'Secret3' })
+    await db.prepare("INSERT INTO audit_log (at_ms, actor_id, action, args_json, req_id) VALUES (?, ?, 'grant.ended', '\"Secret4\"', 'r')").bind(1_800_000_000_000, admin).run()
+    const logged: unknown[] = []
+    const error = console.error
+    console.error = (...a: unknown[]) => void logged.push(...a)
+    let lines: AuditLine[]
+    let csv: string
+    try {
+      lines = await allLines(2)
+      csv = await csvOf()
+    } finally {
+      console.error = error
+    }
+    const newest = lines.slice(0, 6).map(l => [l.what, l.detail])
+    expect(newest).toEqual([
+      ['made a change this version can’t show', 'grant.ended'],
+      ['made a change this version can’t show', 'member.removed'],
+      ['made a change this version no longer describes', 'unknown'],
+      ['looked at brand data', '/api/watchlist'],
+      ['changed brand data', '/api/watchlist/:id'],
+      ['made a change this version no longer describes', 'proactive.settings_changed'],
+    ])
+    // Never dropped: the older line past them is still reached through the cursor.
+    expect(lines.map(l => l.id)).toContain(oldest)
+    for (const [what, detail] of newest) expect(csv).toContain(`"${what}","${detail}"`)
+    expect(csv + JSON.stringify(lines)).not.toMatch(/Secret|budgetMicro|100000000/)
+    // Logged by id and kind only, never the arguments; one log per read of each unreadable line.
+    const events = logged.filter((l): l is { event: string; id: number; action: string } => (l as { event?: string }).event === 'audit_line_unreadable')
+    expect(new Set(events.map(e => e.action))).toEqual(new Set(['proactive.settings_changed', 'unknown', 'member.removed', 'grant.ended']))
+    expect(events.every(e => Object.keys(e).sort().join() === 'action,event,id')).toBe(true)
+    expect(JSON.stringify(logged)).not.toMatch(/Secret/)
+  })
+
+  it('a write of a retired kind or a retired support route is still refused (writes stay strict)', async () => {
+    const grantId = 'g_retiredGrantAAAAAAAAAAAA'
+    const write = (args: unknown) => () => auditInsert({ atMs: 1, actorId: admin, requestId: 'r', target: null, args: args as AuditArgs }, null)
+    expect(write({ action: 'proactive.settings_changed', changed: ['budget'], budgetMicro: 1 })).toThrow()
+    expect(write({ action: 'support.access', grantId, method: 'DELETE', route: '/api/watchlist/:id' })).toThrow()
+    expect(write({ action: 'support.access', grantId, method: 'GET', route: '/api/watchlist' })).toThrow()
+    expect(write({ action: 'unreadable', storedAction: 'x', known: false })).toThrow()
+    // A live route still writes.
+    expect(write({ action: 'support.access', grantId, method: 'GET', route: '/api/members' })).not.toThrow()
   })
 
   it('page 2 continues exactly after page 1 when lines are written in between (no repeat, no gap)', async () => {

@@ -185,20 +185,6 @@ export const accessMatrix: readonly AccessRow[] = [
   // `publicRoutes`, served by server/public/serve.ts before api.ts). A `webhook`-class row: refused to every principal,
   // so it can never reach a handler through sign-in; the page needs no caller, and is static config only.
   /* 170 */ { method: 'GET', pattern: '/oauth/client.json', class: 'webhook', allow: [] },
-  // Stage 1 M5 (N54 to N71; section 6 of the M5 plan): Proactive mode. 180 and 181: the switch and budget, read by every
-  // role, changed by an Admin or the Inhouse team (baseline; Q12's split is the handler's). 183 to 187: the watchlist,
-  // brand data (the Inhouse team under a live grant, audited; scripts only for Admins and the Inhouse team). 189 and 190:
-  // the Slack channels background work may read, and 191, Undo after send: Admins only, never the Inhouse team.
-  /* 180 */ { method: 'GET', pattern: '/api/proactive', class: 'baseline', allow: ['member', 'admin', 'inhouse'] },
-  /* 181 */ { method: 'PUT', pattern: '/api/proactive', class: 'baseline', allow: ['admin', 'inhouse'] },
-  /* 183 */ { method: 'GET', pattern: '/api/watchlist', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
-  /* 184 */ { method: 'POST', pattern: '/api/watchlist/:id/accept', class: 'brand_data', allow: ['admin', 'inhouse'] },
-  /* 185 */ { method: 'POST', pattern: '/api/watchlist/:id/decline', class: 'brand_data', allow: ['admin', 'inhouse'] },
-  /* 186 */ { method: 'PUT', pattern: '/api/watchlist/:id', class: 'brand_data', allow: ['admin', 'inhouse'] },
-  /* 187 */ { method: 'DELETE', pattern: '/api/watchlist/:id', class: 'brand_data', allow: ['admin', 'inhouse'] },
-  /* 189 */ { method: 'GET', pattern: '/api/proactive/slack-channels', class: 'baseline', allow: ['admin'] },
-  /* 190 */ { method: 'PUT', pattern: '/api/proactive/slack-channels', class: 'baseline', allow: ['admin'] },
-  /* 191 */ { method: 'POST', pattern: '/api/actions/:id/reverse', class: 'baseline', allow: ['admin'] },
 ]
 
 /** Each `CanKey`'s row (section 3). */

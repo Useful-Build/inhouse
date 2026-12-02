@@ -158,11 +158,6 @@ export const SLACK_CHANNELS = [
   { id: 'C0TEST0002', name: 'suppliers', private: false },
   { id: 'G0TEST0001', name: 'leadership', private: true },
 ] as const
-/**
- * Channels added to the fixture workspace by the hub's `proactive` op (M5-F, test/upstreams/slack/proactive.ts): empty
- * unless that op switched them on, so the default workspace is exactly SLACK_CHANNELS. The seam's reset empties it.
- */
-export const EXTRA_SLACK_CHANNELS: FakeSlackChannel[] = []
 /** The planted message of S4's supplier-delay case (section 8). */
 export const SUPPLIER_DELAY_TEXT = 'Supplier Kestrel Mills says the November restock of the Fern mug ships 2 weeks late'
 export const SLACK_MESSAGES: Msg[] = [
@@ -562,7 +557,7 @@ export class FakeMcpServer {
       if (this.missingScope === 'hide') return this.#answer({ jsonrpc: '2.0', id, error: { code: -32602, message: `UPSTREAM unknown tool ${name}` } })
       return new Response(null, { status: 403, headers: { 'WWW-Authenticate': `Bearer error="insufficient_scope", scope="${need}"` } })
     }
-    const ws: FakeSlackWorkspace = this.workspace ?? { channels: [...SLACK_CHANNELS, ...EXTRA_SLACK_CHANNELS], messages: SLACK_MESSAGES }
+    const ws: FakeSlackWorkspace = this.workspace ?? { channels: SLACK_CHANNELS, messages: SLACK_MESSAGES }
     const visible = (ch: string, priv: boolean) => {
       const c = ws.channels.find(x => x.id === ch)
       return !!c && (!c.private || (priv && t.scopes.includes('groups:history')))

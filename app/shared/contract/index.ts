@@ -43,8 +43,3 @@ export * from './jobs.ts'
 export * from './ceiling.ts'
 // Stage 1 M4 (M4-A): connecting a tool by address.
 export * from './connections.ts'
-// Stage 1 M5 (M5-A): Proactive mode.
-export * from './proactive.ts'
-export * from './watchlist.ts'
-export * from './findings.ts'
-export * from './proactive-wire.ts'

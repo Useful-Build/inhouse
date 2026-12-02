@@ -63,16 +63,4 @@ export const NOTICE_TEMPLATES: Readonly<Record<string, NoticeTemplate>> = {
   // sign-in or key; and an admin gave it, so the Inhouse team reviews its tools next (db/tool-connections.ts).
   connection_admin_step: { source: 'connections', text: 'A tool is ready for an admin to sign in and finish connecting it', who: 'Inhouse', fields: {} },
   connection_login_given: { source: 'connections', text: 'An admin gave a tool its login. The Inhouse team reviews its tools next', who: 'Inhouse', fields: {} },
-  // Stage 1 M5 (N56, N58, N68 to N70; M5-R lands the rows, each package writes its own). Fixed words only, no fields and
-  // no body: never a check's name or script, a tool's result or model text. `finding_urgent` (M5-N, to the team, id
-  // `fu_<dedupe_key>_<episode>`) is a server notice kind (shared/contract/audit.ts), so its title is the Slack line's too.
-  finding_urgent: { source: 'proactive', text: 'Inhouse found something urgent', who: 'Inhouse', fields: {} },
-  // M5-B (N69): the morning brief, to the team, `pb_<date>`; the card on Today holds the counts.
-  proactive_brief: { source: 'proactive', text: 'Your morning brief is ready', who: 'Your Inhouse agent', fields: {} },
-  // M5-L (N58): the pool reached the month's budget, to the admins, once a month (`pp_<month>`).
-  proactive_paused: { source: 'proactive', text: 'Background work used this month\'s budget and stopped until next month', who: 'Inhouse', fields: {} },
-  // M5-E2 (N70): a background run failed or was lost, to the admins, at most once a day (`pr_<date>`). Never Slack.
-  proactive_problem: { source: 'proactive', text: 'A background run didn\'t finish', who: 'Inhouse', fields: {} },
-  // M5-W (N56): `watchlist_suggest` wrote a suggested check, to the admins. Never the check's name or script.
-  watch_suggested: { source: 'watchlist', text: 'Your agent suggested a check for the watchlist', who: 'Your Inhouse agent', fields: {} },
 }

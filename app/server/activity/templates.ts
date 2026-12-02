@@ -9,11 +9,8 @@ export type ActivityKind = 'read' | 'change' | 'needs' | 'problem'
 
 export interface ActivityTemplate {
   kind: ActivityKind
-  /**
-   * The producer's source: a template belongs to one (W2 `routine-slot` and `routine`, W3 `today-aside`, W5 `library`;
-   * Stage 1 M5 `proactive` and `watchlist`).
-   */
-  source: 'routine-slot' | 'routine' | 'today-aside' | 'library' | 'proactive' | 'watchlist'
+  /** The producer's source: a template belongs to one (W2 `routine-slot` and `routine`, W3 `today-aside`, W5 `library`). */
+  source: 'routine-slot' | 'routine' | 'today-aside' | 'library'
   /** The line's headline. */
   text: string
   /** Why it happened. */
@@ -96,30 +93,6 @@ export const ACTIVITY_TEMPLATES = {
   library_restored: {
     kind: 'change', source: 'library',
     text: '{actor} brought a file back to the Library', why: '{actor} restored it', result: 'The agent can use it again', who: '{actor}',
-    fields: {},
-  },
-  // Stage 1 M5 (N71; M5-R lands the rows, each package writes its own). `proactive_switched` (M5-S): the person who
-  // turned Proactive mode on or off, `state` the code `on` or `off`. `watch_accepted` and `watch_removed` (M5-W): an
-  // accepted or removed check, linked to the watchlist (never the check's name in the line). `proactive_ran` (M5-E2): a
-  // background run ended; what it did shows in the actions rows (route 120), from the outbox, never from the run's words.
-  proactive_switched: {
-    kind: 'change', source: 'proactive',
-    text: '{actor} turned Proactive mode {state}', why: '{actor} asked for it', result: 'Background work follows the switch from now', who: '{actor}',
-    fields: { state: 'code' },
-  },
-  watch_accepted: {
-    kind: 'change', source: 'watchlist',
-    text: '{actor} added a check to the watchlist', why: '{actor} accepted the agent\'s suggestion', result: 'It runs on its schedule', who: '{actor}',
-    fields: {},
-  },
-  watch_removed: {
-    kind: 'change', source: 'watchlist',
-    text: '{actor} removed a check from the watchlist', why: '{actor} asked for it', result: 'It won\'t run again', who: '{actor}',
-    fields: {},
-  },
-  proactive_ran: {
-    kind: 'read', source: 'proactive',
-    text: 'Worked on a finding in the background', why: 'A watchlist check found something to act on', result: 'Its actions show in Approvals', who: 'Your Inhouse agent',
     fields: {},
   },
 } as const satisfies Record<string, ActivityTemplate>

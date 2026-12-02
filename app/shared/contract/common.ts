@@ -52,13 +52,6 @@ export const ErrorReasonSchema = z.enum([
   // Stage 1 M4 (N51, section 1): connecting a tool by address is off in this build (route 161, 403); a route M4 landed
   // before the package that fills it (503).
   'connections_off', 'not_built',
-  // Stage 1 M5 (M5-A, Q11, N54): turning Proactive on (route 181, 403) in a build whose switch (`PROACTIVE_ON`) is off.
-  'proactive_off_build',
-  // Stage 1 M5-S (#836 review, an additive edit by the orchestrator's decision): route 181's other refusals. 400 `invalid`:
-  // on without a budget an Admin set, the brief time in quiet hours, the brand's zone unknown to the runtime. 403
-  // `forbidden`: the Inhouse team changing anything but "off" before an Admin set a budget, or raising it (or setting the
-  // first one), which only an Admin does (Q12).
-  'budget_required', 'brief_in_quiet', 'tz_invalid', 'admin_budget_required', 'admin_only_budget',
   // Stage 1 M4-D (N38) with M4-U1: why detect, the check or a credential refused, one of the fixed plain reasons (400 `invalid`).
   ...CONNECT_REASON_CODES,
 ])
