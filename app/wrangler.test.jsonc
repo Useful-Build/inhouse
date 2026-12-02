@@ -13,7 +13,11 @@
 	"compatibility_date": "2026-11-13",
 	// `request.signal` fires when the caller disconnects (the egress closes a model call on it, p3-design 8.2); the default
 	// only from 2026-11-17. https://developers.cloudflare.com/workers/configuration/compatibility-flags/ (read 2026-11-20)
-	"compatibility_flags": ["enable_request_signal"],
+	// `global_fetch_strictly_public` (Stage 2 trust audit M3): WebFetch fetches hosts the agent names with the global
+	// `fetch()`; with this flag a host in the Worker's own zone is reached through Cloudflare's front door like any public
+	// request, not straight at that zone's origin past its Workers and security settings (same page, read 2026-12-02).
+	// The hub has the same flag (wrangler.hub.jsonc). scripts/check-product-config.mjs refuses a product config without it.
+	"compatibility_flags": ["enable_request_signal", "global_fetch_strictly_public"],
 	"assets": {
 		"binding": "ASSETS",
 		"not_found_handling": "single-page-application",

@@ -2,6 +2,7 @@
 	"name": "inhouse-sbx-pr12",
 	"main": "index.js",
 	"compatibility_date": "2026-11-13",
+	"compatibility_flags": ["global_fetch_strictly_public"],
 	"account_id": "0123456789abcdef0123456789abcdef",
 	"assets": {
 		"binding": "ASSETS",

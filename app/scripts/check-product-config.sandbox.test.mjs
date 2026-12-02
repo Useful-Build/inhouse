@@ -173,6 +173,14 @@ const PER_PR_CASES = [
   ['workers.dev left out', c => { delete c.workers_dev }, 'workers_dev must be false'],
   ['preview URLs on', c => { c.preview_urls = true }, 'preview_urls must be false'],
   ['an env block', c => { c.env = { other: { name: 'live-product' } } }, 'env is set'],
+  // Stage 2 trust audit M3: WebFetch's global fetch() must never reach a sandbox-zone origin directly.
+  ['no strictly public fetch', c => { c.compatibility_flags = [] }, 'compatibility_flags must hold global_fetch_strictly_public and not global_fetch_private_origin'],
+  ['the private origin fetch beside it', c => { c.compatibility_flags.push('global_fetch_private_origin') }, 'compatibility_flags must hold global_fetch_strictly_public and not global_fetch_private_origin'],
+  // PR 883 round 1: unsafe.metadata overrides compatibility_flags at upload, and isEmpty would pass this one as empty.
+  ['unsafe metadata turning the flag off', c => { c.unsafe = { metadata: { compatibility_flags: [] } } }, 'unsafe is set: a deployable config has no unsafe block'],
+  ['an empty unsafe block', c => { c.unsafe = {} }, 'unsafe is set: a deployable config has no unsafe block'],
+  // A Worker config with no main (only a migrations-only config may leave it out: see the describe at the end).
+  ['no main with the private origin flag', c => { delete c.main; c.compatibility_flags = ['global_fetch_private_origin'] }, 'main must be set: the product is a Worker script', undefined, ['compatibility_flags must hold global_fetch_strictly_public and not global_fetch_private_origin']],
   // 4: the test flag.
   ['no test flag', c => { delete c.vars.INHOUSE_TEST_BUILD }, 'vars.INHOUSE_TEST_BUILD must be "1" in a per-PR test deployment'],
   ['test flag off', c => { c.vars.INHOUSE_TEST_BUILD = '0' }, 'vars.INHOUSE_TEST_BUILD must be "1"'],
@@ -265,6 +273,9 @@ describe('check-product-config --sandbox --candidate', () => {
     ['another account', c => { c.account_id = 'fedcba9876543210fedcba9876543210' }, 'account_id is missing or is not the sandbox account'],
     ['a product rule (version metadata)', c => { delete c.version_metadata }, 'version_metadata needs a binding name'],
     ['a D1 id', c => { c.d1_databases[0].database_id = '11111111-0000-4000-8000-000000000000' }, 'd1_databases[0].database_id is set'],
+    ['no strictly public fetch', c => { delete c.compatibility_flags }, 'compatibility_flags must hold global_fetch_strictly_public and not global_fetch_private_origin'],
+    ['unsafe metadata turning the flag off', c => { c.unsafe = { metadata: { compatibility_flags: [] } } }, 'unsafe is set: a deployable config has no unsafe block'],
+    ['no main', c => { delete c.main }, 'main must be set: the product is a Worker script'],
   ]
   for (const [name, change, text] of CANDIDATE_CASES) {
     test(`refuses ${name}`, () => {
@@ -378,6 +389,9 @@ const EVAL_CASES = [
   // (eval hub) still refused; the eval deployment's own refusal names the one set it may hold.
   ['a service binding', c => { c.services = [{ binding: 'LIVE', service: 'live-product' }] }, 'services is set: the eval deployment may bind exactly { HUB -> ReadGateway, HUB_CONNECT -> ConnectGateway } to its own hub'],
   ['__proto__ in the AI binding', c => c, 'config.ai.__proto__ is a forbidden key', after('"ai":{"binding":"AI"', '"__proto__":{"remote":true}')],
+  ['no strictly public fetch', c => { c.compatibility_flags = ['enable_request_signal'] }, 'compatibility_flags must hold global_fetch_strictly_public and not global_fetch_private_origin'],
+  ['unsafe metadata turning the flag off', c => { c.unsafe = { metadata: { compatibility_flags: [] } } }, 'unsafe is set: a deployable config has no unsafe block'],
+  ['no main', c => { delete c.main }, 'main must be set: the product is a Worker script'],
 ]
 
 describe('check-product-config --sandbox --eval (failure 12)', () => {
@@ -591,6 +605,7 @@ describe('(P4) --hub: the connector hub\'s sandbox config (failure 13)', () => {
 
   const HUB_CASES = [
     // [case, mode, fixture, change, failure text]
+    ['an unsafe block', PR12_HUB, 'pass-per-pr-hub.json', c => { c.unsafe = { metadata: { compatibility_flags: [] } } }, 'unsafe is set: a deployable config has no unsafe block'],
     ['the house hub\'s name', PR12_HUB, 'pass-per-pr-hub.json', c => { c.name = 'inhouse-hub' }, 'name: "inhouse-hub" is not PR 12\'s hub name (inhouse-sbx-pr12-hub)'],
     ['the PR\'s product Worker name', PR12_HUB, 'pass-per-pr-hub.json', c => { c.name = 'inhouse-sbx-pr12' }, 'name: "inhouse-sbx-pr12" is not PR 12\'s hub name'],
     ['another PR\'s hub name', PR12_HUB, 'pass-per-pr-hub.json', c => { c.name = 'inhouse-sbx-pr13-hub' }, 'name: "inhouse-sbx-pr13-hub" is not PR 12\'s hub name'],
@@ -1143,5 +1158,64 @@ describe('(Stage 1 M3-R, N30) the eval write log: HUB_WRITE -> EvalWriteGateway 
       expect(r.status).toBe(1)
       expect(failureLines(r)).toEqual(expect.arrayContaining([expect.stringContaining('d1_databases is set: a sandbox hub config may not use it')]))
     }
+  })
+})
+
+// The D1 migrations config each sandbox deploy locks beside the Worker's (PR 883 round 2), in the exact shape the ops repo
+// writes it (inhouse-ops scripts/config.mjs: per-PR, candidate and eval `migrate`) and deploy-config.mjs writes per PR: no
+// `main`, one D1 binding, no flag. It runs no Worker script, so it needs neither `main` nor global_fetch_strictly_public;
+// any other key makes it a Worker config, which needs both.
+describe('the D1 migrations config (no main, no Worker script)', () => {
+  const STRICT = 'compatibility_flags must hold global_fetch_strictly_public and not global_fetch_private_origin'
+  const MAIN = 'main must be set: the product is a Worker script'
+  const UNSAFE = 'unsafe is set: a deployable config has no unsafe block'
+  const d1 = c => [{ binding: c.d1_databases[0].binding, database_name: c.d1_databases[0].database_name, migrations_dir: 'migrations' }]
+  const base = c => ({ name: c.name, account_id: c.account_id, compatibility_date: c.compatibility_date, d1_databases: d1(c) })
+  /** [mode, the migrate config as the ops repo builds it from that mode's Worker config]. */
+  const SHAPES = [
+    ['per-PR', PR12, () => { const c = load('pass-per-pr.json'); return { ...base(c), vars: { INHOUSE_TEST_BUILD: '1', INHOUSE_ACCESS: c.vars.INHOUSE_ACCESS }, workers_dev: false, preview_urls: false } }],
+    ['candidate', CANDIDATE, () => { const c = load('pass-candidate.json'); return { ...base(c), version_metadata: c.version_metadata, vars: { INHOUSE_ACCESS: c.vars.INHOUSE_ACCESS }, workers_dev: false, preview_urls: false } }],
+    ['eval', EVAL, () => {
+      const c = load('pass-eval.json')
+      const v = c.vars
+      return { ...base(c), ai: c.ai, version_metadata: c.version_metadata, vars: { INHOUSE_TEST_BUILD: '1', INHOUSE_EVAL_BRAND: '1', INHOUSE_ACCESS: v.INHOUSE_ACCESS, TEST_ISSUER_JWKS: v.TEST_ISSUER_JWKS, AI_GATEWAY_ID: v.AI_GATEWAY_ID }, workers_dev: false, preview_urls: false }
+    }],
+  ]
+  for (const [mode, args, shape] of SHAPES) {
+    test(`${mode}: passes the ops repo's migrate config`, () => {
+      const r = run([...args, write(shape())])
+      expect(r.stderr).toBe('')
+      expect(r.status).toBe(0)
+    })
+    test(`${mode}: refuses it with global_fetch_private_origin`, () => {
+      const r = run([...args, write({ ...shape(), compatibility_flags: ['global_fetch_private_origin'] })])
+      expect(r.status).toBe(1)
+      expect(failureLines(r)).toEqual([expect.stringContaining(STRICT)])
+    })
+    test(`${mode}: refuses it with an unsafe block`, () => {
+      const r = run([...args, write({ ...shape(), unsafe: { metadata: { compatibility_flags: [] } } })])
+      expect(r.status).toBe(1)
+      // unsafe isn't a migrations config key, so it is also a Worker config without main or the flag.
+      expect(failureLines(r)).toEqual(expect.arrayContaining([expect.stringContaining(UNSAFE), expect.stringContaining(MAIN), expect.stringContaining(STRICT)]))
+    })
+    test(`${mode}: a route makes it a Worker config, so main and the flag are required`, () => {
+      const r = run([...args, write({ ...shape(), assets: { directory: '../client' } })])
+      expect(r.status).toBe(1)
+      expect(failureLines(r)).toEqual([expect.stringContaining(MAIN), expect.stringContaining(STRICT)])
+    })
+    test(`${mode}: two D1 bindings make it a Worker config, so main and the flag are required`, () => {
+      const c = shape()
+      c.d1_databases.push({ ...c.d1_databases[0], binding: 'DB2' })
+      const r = run([...args, write(c)])
+      expect(r.status).toBe(1)
+      expect(failureLines(r)).toEqual(expect.arrayContaining([expect.stringContaining(MAIN), expect.stringContaining(STRICT)]))
+    })
+  }
+  test('per-PR: a full Worker config with main deleted is still refused', () => {
+    const c = load('pass-per-pr.json')
+    delete c.main
+    const r = run([...PR12, write(c)])
+    expect(r.status).toBe(1)
+    expect(failureLines(r)).toEqual([expect.stringContaining(MAIN)])
   })
 })
