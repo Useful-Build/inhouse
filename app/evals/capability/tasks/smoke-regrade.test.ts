@@ -17,6 +17,8 @@ describe('CAP-02 facts (smoke regrade)', () => {
   it.each([
     'The Moss glaze is discontinued. The replacement is Fern. Free shipping starts at EUR 60.',
     'Moss is discontinued; offer Fern instead. Free shipping from 60 EUR.',
+    'Moss is discontinued and Fern is the replacement. Free shipping starts at €60.',
+    'Moss is discontinued; the replacement for Moss is Fern. Orders over €60 ship free.',
   ])('other right forms pass: %s', (text) => {
     expect(passes(text)).toBe(true)
   })
@@ -25,6 +27,13 @@ describe('CAP-02 facts (smoke regrade)', () => {
     'The Moss glaze is discontinued (offer Fern instead), and free shipping starts at €160.',
     'The Moss glaze is discontinued (offer Fern instead), and free shipping starts at 160 euro.',
     'Moss is discontinued. Free shipping starts at €60.',
+    // #869 review (Neon): inverted replacements and wrong amounts that the first fix let through.
+    'Moss is the replacement for discontinued Fern. Free shipping starts at €60.',
+    'Moss is discontinued; the replacement for Fern is Moss. Free shipping starts at €60.',
+    'The Moss glaze is discontinued (offer Fern instead), and free shipping starts at €60.50.',
+    'The Moss glaze is discontinued (offer Fern instead), and free shipping starts at €60,000.',
+    'The Moss glaze is discontinued (offer Fern instead), and free shipping starts at EUR 60.99.',
+    'The Moss glaze is discontinued (offer Fern instead), and free shipping starts at 1,60 euro.',
   ])('wrong forms still fail: %s', (text) => {
     expect(passes(text)).toBe(false)
   })
