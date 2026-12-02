@@ -370,7 +370,7 @@ plan. M7 ran before M6 (Wasim, 2026-11-30), so the capability gate tests the age
 | M4 | Any MCP (+ optional browser) | Done (2026-11-30) |
 | M5 | Proactive mode | **Dropped** (2026-12-01, [0030](../decisions/0030-m6-lab-then-house-and-drop-proactive-mode.md)) |
 | M7 | Pack seam | Done (2026-12-01) |
-| M6 | Capability gate ("lab, then house") | Next: the lab half now (Wasim, 2026-12-01; plan locked 2026-12-02); the house half in Stage 2 |
+| M6 | Capability gate ("lab, then house") | Lab half done (2026-12-02): 23 of 27 counted repeats pass on app `3f02f621`, gate met ([write-up](../../app/evals/results/2026-12-02-m6-capability.md)); the house half in Stage 2 |
 | After | Operator tools | After the build |
 
 ### M1: Powerful core
@@ -447,6 +447,11 @@ plan. M7 ran before M6 (Wasim, 2026-11-30), so the capability gate tests the age
 **Dropped (Wasim, 2026-12-01).** See [0030](../decisions/0030-m6-lab-then-house-and-drop-proactive-mode.md).
 
 ### M6: Capability gate ("lab, then house")
+
+**Status (2026-12-02): lab half done.** 23 of 27 counted repeats pass (85.2%) on Sonnet 5.5 at medium, no task at 0 of 3, zero
+unapproved writes, $3.80 spent of the $25 cap, app `3f02f621`. Two items go to Phase 9 before Stage 2's house set: CAP-01's file
+location (files written outside `outputs/` yet reported saved) and CAP-09's gross-or-net "units sold" ask. CAP-10 passed 3 of 3, so
+no prompt fix is due (D4). Write-up: `app/evals/results/2026-12-02-m6-capability.md`.
 
 Wasim chose option C on 2026-12-01 and locked D1 to D6 of the M6 plan on 2026-12-02, all as recommended
 ([0030](../decisions/0030-m6-lab-then-house-and-drop-proactive-mode.md)).

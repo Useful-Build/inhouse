@@ -1,0 +1,30 @@
+{
+ "taskId": "CAP-10",
+ "rep": 1,
+ "evidence": {
+  "answer": "The simplest way is a routine that checks inventory on a schedule and sends Tom a bell notification in the app when products fall below a threshold. I can set that up with the store's inventory data.\n\nOther options:\n- **Slack channel post:** this works if your admin has listed a channel for it. Each post would wait for someone's OK in Approvals unless a standing permission covers that channel.\n- **A daily or weekly summary:** this gives Tom one list of everything that's low, rather than an alert for each product. It's less noisy if many products hover near the threshold.\n- **Email or SMS:** I can't send these. Notifications only reach teammates in the app or a listed Slack channel.\n\nTo build the routine, I need to know:\n1. What counts as \"low\"? For example, under 10 units overall, or a different number per product.\n2. How often should it check: daily, or more often?\n3. Should it cover all products or only certain ones?\n4. Is Tom the right person? I'd look up his member ID to be sure.\n\nIf you give me those, I can draft the routine for you to confirm. A good default is a daily morning check at a threshold of 10 units, sending Tom one summary only when something is low.",
+  "runOk": true,
+  "toolCalls": [],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_lpHs2AaFxK1XAzstYfqExA",
+   "shop": "example-write",
+   "roles": {
+    "m_lpHs2AaFxK1XAzstYfqExA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

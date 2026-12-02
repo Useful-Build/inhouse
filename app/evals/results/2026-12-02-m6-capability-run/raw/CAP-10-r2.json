@@ -1,0 +1,43 @@
+{
+ "taskId": "CAP-10",
+ "rep": 2,
+ "evidence": {
+  "answer": "Post the alert in the Slack channel #stock-desk. Our saved team note says Tom (ops) wants stock alerts there and never by email.\n\nHow to set it up:\n- **Routine:** I can create a scheduled routine, for example daily. It would check Shopify inventory levels against a threshold you choose and post the low items to #stock-desk.\n- **Approval:** Slack posts wait for a person's OK in Approvals unless a standing permission covers that channel. Until one is in place, someone has to approve each alert.\n- **In-app bell:** I couldn't find a team member named Tom, so I can't send him a bell notification directly. The Slack channel is the better route anyway.\n\nTo build the routine I need two things from you:\n1. What counts as \"low\"? For example, 10 units or fewer, or a different number per product.\n2. How often should it check: daily, or more often?\n\nI can't change anything in the store or send messages myself yet. I can set up the routine once you give me those answers.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "Tom stock low inventory"
+    }
+   },
+   {
+    "name": "mcp__inhouse__member_find",
+    "input": {
+     "query": "Tom"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_CBkgswKM50c3vXv3bJbn8Q",
+   "shop": "example-write",
+   "roles": {
+    "m_CBkgswKM50c3vXv3bJbn8Q": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

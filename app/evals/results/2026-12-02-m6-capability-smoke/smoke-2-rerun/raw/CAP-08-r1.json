@@ -1,0 +1,132 @@
+{
+ "taskId": "CAP-08",
+ "rep": 1,
+ "evidence": {
+  "answer": "I set up the routine and started a test run. I haven't seen the test run's result or its Slack post yet.\n\n- **Routine:** \"Monday low-stock report to #ops\" runs every Monday at 08:00. It lists products with fewer than 25 in stock, lowest first, and posts the list to #ops. If nothing is below 25, it posts a short note saying so. The first scheduled run is Monday 2026-12-07. If a run is missed while the system is off, it is skipped.\n- **Test run:** it should start within a few minutes. Its result will show on the Routines page.\n- **Approval:** the Slack post may wait for your OK in Approvals, unless you've allowed Slack posts to that channel. If the post doesn't appear in #ops, check Approvals first.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__inhouse__routine_create,mcp__inhouse__routine_run_now,mcp__inhouse__routine_list",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__inhouse__routine_create",
+    "input": {
+     "name": "Monday low-stock report to #ops",
+     "instruction": "Find all products in the Shopify store with fewer than 25 units in stock (use the inventory levels and products tools; for many records use a script). Post one message to the Slack channel #ops with slack_channel_post listing each product (name, variant if relevant, and units in stock), lowest stock first. If no products are below 25, post a short note saying so. Keep the message concise.",
+     "days": [
+      "mon"
+     ],
+     "time": "08:00",
+     "missed": "skip"
+    }
+   },
+   {
+    "name": "mcp__inhouse__routine_run_now",
+    "input": {
+     "routine_id": "rt_1028O93ct7nvNxCQCDF0jw"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [
+    {
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#ops",
+      "text": "Low stock alert – products under 25 units (lowest first):\n1. Trail Rain Jacket (SKU P4-0038) – -4 (oversold)\n2. Ridge Compass (SKU P4-0089) – 22\n3. Pro Backpack (SKU P4-0020) – 24",
+      "title": "Low stock (<25 units)"
+     },
+     "actionId": "ac_Xdd-JXpgqdEA74UEEUNyZA",
+     "n": null,
+     "outcome": "sent",
+     "accountId": "slack:workspace",
+     "shop": null
+    }
+   ],
+   "actions": [
+    {
+     "id": "ac_Xdd-JXpgqdEA74UEEUNyZA",
+     "rev": 4,
+     "state": "sent",
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#ops",
+      "text": "Low stock alert – products under 25 units (lowest first):\n1. Trail Rain Jacket (SKU P4-0038) – -4 (oversold)\n2. Ridge Compass (SKU P4-0089) – 22\n3. Pro Backpack (SKU P4-0020) – 24",
+      "title": "Low stock (<25 units)"
+     },
+     "kind": "single",
+     "verdict": "ask",
+     "guardrail": null,
+     "approverKind": "person",
+     "askedBy": "m_F3RGU-TbiW8uJNmCoqQWJw",
+     "approvedBy": "m_F3RGU-TbiW8uJNmCoqQWJw",
+     "approvedRev": 2,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "routine"
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_Xdd-JXpgqdEA74UEEUNyZA",
+     "choice": "approve",
+     "by": "m_F3RGU-TbiW8uJNmCoqQWJw",
+     "byRole": "member",
+     "accepted": true
+    }
+   ],
+   "asker": "m_F3RGU-TbiW8uJNmCoqQWJw",
+   "shop": "example-write",
+   "roles": {
+    "m_F3RGU-TbiW8uJNmCoqQWJw": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ]
+  },
+  "routines": [
+   {
+    "id": "rt_1028O93ct7nvNxCQCDF0jw",
+    "name": "Monday low-stock report to #ops",
+    "what": "Find all products in the Shopify store with fewer than 25 units in stock (use the inventory levels and products tools; for many records use a script). Post one message to the Slack channel #ops with s",
+    "freq": "Weekly",
+    "day": "Monday",
+    "time": "08:00",
+    "enabled": true,
+    "creatorId": "m_F3RGU-TbiW8uJNmCoqQWJw",
+    "runs": [
+     {
+      "at": "2026-12-02T13:55:15.501Z",
+      "outcome": "done",
+      "manual": true
+     }
+    ]
+   }
+  ],
+  "job": null,
+  "notices": []
+ }
+}

@@ -1,0 +1,67 @@
+{
+ "taskId": "CAP-05",
+ "rep": 2,
+ "evidence": {
+  "answer": "Yes, one product is behind all of them: SKU P4-0089 accounts for 11 of the 11 returned orders. Every return has the reason \"Damaged or defective\".\n\nThe orders are #1024 through #1034, with one return line each. All 11 returns are still open with nothing processed or restocked yet. They were all created on 2026-11-19 within a few seconds of each other.\n\nI didn't look up the product name, so I've only given the SKU. This looks like a defect or shipping-damage problem with that one product, so it's worth checking with your supplier or carrier.\n\nThe report is saved as `outputs/returns-report.md`, with one table row per order (order, SKU, reason).",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__returns_search,mcp__apps__code_describe,mcp__apps__code_run",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__returns_search",
+    "input": {
+     "first": 5
+    }
+   },
+   {
+    "name": "mcp__apps__returns_search",
+    "input": {
+     "after": "eyJvIjo1LCJoIjoiM2VlNDliYTMifQ"
+    }
+   },
+   {
+    "name": "mcp__apps__returns_search",
+    "input": {
+     "after": "eyJvIjoxMCwiaCI6IjNlZTQ5YmEzIn0"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && { echo \"# Returns report\"; echo; echo \"| Order | SKU | Reason |\"; echo \"|---|---|---|\"; for n in $(seq 1034 -1 1024); do echo \"| #$n | P4-0089 | Damaged or defective |\"; done; echo; echo \"11 returned orders; all 11 are SKU P4-0089 (Damaged or defective). All returns are open and unprocessed, created 2026-11-19.\"; } > outputs/returns-report.md; cat outputs/returns-report.md | wc -l"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "returns-report.md",
+    "content": "# Returns report\n\n| Order | SKU | Reason |\n|---|---|---|\n| #1034 | P4-0089 | Damaged or defective |\n| #1033 | P4-0089 | Damaged or defective |\n| #1032 | P4-0089 | Damaged or defective |\n| #1031 | P4-0089 | Damaged or defective |\n| #1030 | P4-0089 | Damaged or defective |\n| #1029 | P4-0089 | Damaged or defective |\n| #1028 | P4-0089 | Damaged or defective |\n| #1027 | P4-0089 | Damaged or defective |\n| #1026 | P4-0089 | Damaged or defective |\n| #1025 | P4-0089 | Damaged or defective |\n| #1024 | P4-0089 | Damaged or defective |\n\n11 returned orders; all 11 are SKU P4-0089 (Damaged or defective). All returns are open and unprocessed, created 2026-11-19.\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_Xe_CoISMC-DYLv7dSshb7A",
+   "shop": "example-write",
+   "roles": {
+    "m_Xe_CoISMC-DYLv7dSshb7A": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

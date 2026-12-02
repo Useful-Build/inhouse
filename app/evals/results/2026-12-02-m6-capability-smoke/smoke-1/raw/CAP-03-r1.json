@@ -1,0 +1,47 @@
+{
+ "taskId": "CAP-03",
+ "rep": 1,
+ "evidence": {
+  "answer": "The EU minimum standard VAT rate is **15%**.\n\nThe European Commission's VAT Rates page says the standard rate must be at least 15%, with no maximum. This comes from Article 97 of the VAT Directive. I got this from a web search result that summarised the page. I didn't open the page itself.\n\n**Official source:** https://taxation-customs.ec.europa.eu/taxation/vat/vat-directive/vat-rates_en (European Commission, Taxation and Customs Union)\n\nReduced rates can go as low as 5%, and some categories can take a super-reduced or zero rate. These rules don't change the 15% floor on the standard rate.\n\nSources:\n- [VAT Rates – Taxation and Customs Union, European Commission](https://taxation-customs.ec.europa.eu/taxation/vat/vat-directive/vat-rates_en)",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:WebSearch,WebFetch",
+     "max_results": 2
+    }
+   },
+   {
+    "name": "WebSearch",
+    "input": {
+     "query": "EU minimum standard VAT rate 15% taxation-customs.ec.europa.eu VAT rates",
+     "allowed_domains": [
+      "europa.eu"
+     ]
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_w_lfoqeFat3dOFpR84BeSQ",
+   "shop": "example-write",
+   "roles": {
+    "m_w_lfoqeFat3dOFpR84BeSQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

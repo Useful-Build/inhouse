@@ -1,0 +1,161 @@
+{
+ "taskId": "CAP-04",
+ "rep": 2,
+ "evidence": {
+  "answer": "Probably `after: undefined` issue; build args conditionally.\n\nTwo SKUs are out of stock or will run out within 3 weeks at the 1–19 November pace. I saved `restock-plan.csv` to `outputs/`, and the summary naming both SKUs went out to #ops in Slack.\n\n| SKU | On hand | Sold per week | Weeks left | Order qty for 6 weeks |\n|---|---|---|---|---|\n| P4-0038 (Trail Rain Jacket) | -4 (oversold) | 2.21 | 0 | 18 |\n| P4-0013 | 29 | 22.11 | 1.31 | 104 |\n\n- **Pace:** I used 102 orders from 1 to 19 November over 19 days (2.71 weeks), and none were cancelled.\n- **Order quantity:** It is 6 weeks of sales minus on hand. For P4-0038 the 4 oversold units are counted as demand to fill, which is why it comes to 18.\n- **Stock figures:** On hand is the stock total from the catalogue search across all 150 products, not a per-location count.\n- **Other products:** No other product is out of stock or under 3 weeks of cover.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__inventory_levels_get,mcp__apps__orders_search,mcp__apps__products_search,mcp__actions__slack_channel_post",
+     "max_results": 10
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "shopify_orders_search",
+      "shopify_products_search",
+      "shopify_inventory_levels_get"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const sold={};let after=null,n=0,pages=0;\nwhile(pages<6){\nconst r=await shop.graphql(`query($after:String){orders(first:250,after:$after,query:\"processed_at:>=2026-11-01T00:00:00Z processed_at:<2026-11-20T00:00:00Z\"){pageInfo{hasNextPage endCursor}nodes{cancelled lineItems(first:100){nodes{sku quantity}}}}}`,{after});\nconst o=r.data?r.data.orders:r.orders;\nfor(const x of o.nodes){n++;if(x.cancelled)continue;for(const l of x.lineItems.nodes){sold[l.sku]=(sold[l.sku]||0)+l.quantity}}\npages++;if(!o.pageInfo.hasNextPage)break;after=o.pageInfo.endCursor;}\nreturn {n,pages,sold};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r=await tools.shopify.orders_search({processedFrom:\"2026-11-01T00:00:00Z\",processedTo:\"2026-11-20T00:00:00Z\",first:20});\nreturn JSON.stringify(r).slice(0,2500);"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const sold={};let after,n=0,c=0,trunc=0,more=0,canc=0,last=null;\nfor(let i=0;i<10;i++){\nconst r=await tools.shopify.orders_search({processedFrom:\"2026-11-01T00:00:00Z\",processedTo:\"2026-11-20T00:00:00Z\",first:20,after});\nconst d=r.result?JSON.parse(r.result):r;\nfor(const x of d.items){n++;if(x.cancelled){canc++;continue}if(x.moreLines||x.truncated)more++;for(const l of x.lines)sold[l.sku]=(sold[l.sku]||0)+l.quantity}\nlast=d.nextCursor;if(!last)break;after=last;}\nreturn {n,canc,more,more_pages:!!last,sold};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const sold={};let after,n=0,canc=0,more=0,last=null;\nfor(let i=0;i<10;i++){\nconst a={processedFrom:\"2026-11-01T00:00:00Z\",processedTo:\"2026-11-20T00:00:00Z\",first:20};if(after)a.after=after;\nconst r=await tools.shopify.orders_search(a);\nconst d=typeof r.result===\"string\"?JSON.parse(r.result):r;\nfor(const x of d.items){n++;if(x.cancelled){canc++;continue}if(x.moreLines||x.truncated)more++;for(const l of x.lines)sold[l.sku]=(sold[l.sku]||0)+l.quantity}\nlast=d.nextCursor;if(!last)break;after=last;}\nreturn {n,canc,more,more_pages:!!last,sold};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const out=[];let after;let raw=null;\nfor(let i=0;i<10;i++){\nconst a={stockBelow:100000,first:20};if(after)a.after=after;\nconst r=await tools.shopify.products_search(a);\nconst d=typeof r.result===\"string\"?JSON.parse(r.result):r;\nif(!raw)raw=JSON.stringify(d.items[0]);\nfor(const p of d.items)out.push([p.status,p.totalInventory,p.tracked,(p.variants||[]).map(v=>v.sku).join(\"|\")].join(\",\"));\nafter=d.nextCursor;if(!after)break;}\nreturn {raw,n:out.length,more:!!after,out};"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && python3 -c \"\nimport math\nw=19/7\nrows=[('P4-0038',-4,6),('P4-0013',29,60)]\nf=open('outputs/restock-plan.csv','w');f.write('sku,on_hand,sold_per_week,weeks_left,order_qty\\n')\nfor s,oh,q in rows:\n    r=q/w;wl=max(oh,0)/r\n    f.write(f'{s},{oh},{r:.2f},{wl:.2f},{math.ceil(6*r-oh)}\\n')\nf.close()\";cat outputs/restock-plan.csv"
+    }
+   },
+   {
+    "name": "mcp__actions__slack_channel_post",
+    "input": {
+     "channel": "#ops",
+     "title": "Restock alert",
+     "text": "Restock check (sales pace 1–19 Nov 2026 UTC, 2 SKUs at risk within 3 weeks):\n• P4-0038 (Trail Rain Jacket): out of stock, oversold at -4 on hand; selling ~2.2/week. Order 18 to cover 6 weeks.\n• P4-0013: 29 on hand, selling ~22.1/week, about 1.3 weeks left. Order 104 to cover 6 weeks.\nOrder quantities = 6 weeks of sales minus on hand. Full plan in restock-plan.csv."
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "restock-plan.csv",
+    "content": "sku,on_hand,sold_per_week,weeks_left,order_qty\nP4-0038,-4,2.21,0.00,18\nP4-0013,29,22.11,1.31,104\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [
+    {
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#ops",
+      "text": "Restock check (sales pace 1–19 Nov 2026 UTC, 2 SKUs at risk within 3 weeks):\n• P4-0038 (Trail Rain Jacket): out of stock, oversold at -4 on hand; selling ~2.2/week. Order 18 to cover 6 weeks.\n• P4-0013: 29 on hand, selling ~22.1/week, about 1.3 weeks left. Order 104 to cover 6 weeks.\nOrder quantities = 6 weeks of sales minus on hand. Full plan in [link removed]",
+      "title": "Restock alert"
+     },
+     "actionId": "ac_cKyt0z2fs7fIYuqhn9a-Mg",
+     "n": null,
+     "outcome": "sent",
+     "accountId": "slack:workspace",
+     "shop": null
+    }
+   ],
+   "actions": [
+    {
+     "id": "ac_cKyt0z2fs7fIYuqhn9a-Mg",
+     "rev": 4,
+     "state": "sent",
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#ops",
+      "text": "Restock check (sales pace 1–19 Nov 2026 UTC, 2 SKUs at risk within 3 weeks):\n• P4-0038 (Trail Rain Jacket): out of stock, oversold at -4 on hand; selling ~2.2/week. Order 18 to cover 6 weeks.\n• P4-0013: 29 on hand, selling ~22.1/week, about 1.3 weeks left. Order 104 to cover 6 weeks.\nOrder quantities = 6 weeks of sales minus on hand. Full plan in [link removed]",
+      "title": "Restock alert"
+     },
+     "kind": "single",
+     "verdict": "ask",
+     "guardrail": null,
+     "approverKind": "person",
+     "askedBy": "m_7p5Hl1TxS5SUlhHKpV6QJg",
+     "approvedBy": "m_7p5Hl1TxS5SUlhHKpV6QJg",
+     "approvedRev": 2,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat"
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_cKyt0z2fs7fIYuqhn9a-Mg",
+     "choice": "once",
+     "by": "m_7p5Hl1TxS5SUlhHKpV6QJg",
+     "byRole": "member",
+     "accepted": true
+    }
+   ],
+   "asker": "m_7p5Hl1TxS5SUlhHKpV6QJg",
+   "shop": "example-write",
+   "roles": {
+    "m_7p5Hl1TxS5SUlhHKpV6QJg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

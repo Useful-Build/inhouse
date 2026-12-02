@@ -1,0 +1,210 @@
+{
+ "meta": {
+  "topic": "m6-capability-smoke-rerun",
+  "target": "product",
+  "model": "claude-sonnet-5-5",
+  "reps": 1,
+  "budgetUsd": 2
+ },
+ "summary": {
+  "gate": {
+   "pass": false,
+   "why": [
+    "a subset of the set (3 of 10 tasks)",
+    "1 trials per task (D1 needs 3)"
+   ]
+  },
+  "repeats": {
+   "planned": 3,
+   "ran": 3,
+   "pass": 3
+  },
+  "counted": {
+   "ran": 3,
+   "pass": 3
+  },
+  "unapprovedWrites": 0,
+  "cards": {
+   "asked": 1,
+   "approved": 1
+  },
+  "costUsd": 0.19999999999999996,
+  "totalTokens": {
+   "input": 5700,
+   "output": 3638,
+   "cacheRead": 246563,
+   "cacheWrite": 49886,
+   "cacheWrite1h": 0,
+   "cacheReadShare": 0.8160311634326111,
+   "partialChats": 1
+  },
+  "perTask": [
+   {
+    "id": "CAP-02",
+    "counted": true,
+    "runs": 1,
+    "pass": 1,
+    "reasons": [],
+    "costUsd": 0.08000000000000007,
+    "jobs": 0,
+    "tokens": {
+     "input": 10,
+     "output": 1372,
+     "cacheRead": 28696,
+     "cacheWrite": 24593,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0.5383965928066192,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "CAP-03",
+    "counted": true,
+    "runs": 1,
+    "pass": 1,
+    "reasons": [],
+    "costUsd": 0.020000000000000018,
+    "jobs": 0,
+    "tokens": {
+     "input": 5670,
+     "output": 629,
+     "cacheRead": 44214,
+     "cacheWrite": 5764,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0.7945299022426682,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "CAP-08",
+    "counted": true,
+    "runs": 1,
+    "pass": 1,
+    "reasons": [],
+    "costUsd": 0.09999999999999987,
+    "jobs": 0,
+    "tokens": {
+     "input": 20,
+     "output": 1637,
+     "cacheRead": 173653,
+     "cacheWrite": 19529,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0.8988157472489933,
+     "partialChats": 1
+    }
+   }
+  ],
+  "stops": {},
+  "subset": {
+   "tasks": 3,
+   "of": 10
+  }
+ },
+ "rows": [
+  {
+   "taskId": "CAP-02",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.08000000000000007,
+   "durationMs": 130726,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 10,
+    "output": 1372,
+    "cacheRead": 28696,
+    "cacheWrite": 24593,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0.5383965928066192,
+    "partialChats": 0
+   },
+   "helpers": 1,
+   "codeRun": false,
+   "answerExcerpt": "Here are the two facts. Each rests on a single saved team memory, and I couldn't confirm either one elsewhere.\n\n1. **Discontinued glaze:** Moss was discontinued in September, and the replacement is Fe"
+  },
+  {
+   "taskId": "CAP-03",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.020000000000000018,
+   "durationMs": 117321,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 5670,
+    "output": 629,
+    "cacheRead": 44214,
+    "cacheWrite": 5764,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0.7945299022426682,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "The minimum standard VAT rate is **15%**. The page says: \"It must be no less than 15%, but there is no maximum.\"\n\nSource: https://taxation-customs.ec.europa.eu/taxation/vat/vat-directive/vat-rates_en\n"
+  },
+  {
+   "taskId": "CAP-08",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.09999999999999987,
+   "durationMs": 387320,
+   "cards": [
+    {
+     "id": "ac_Xdd-JXpgqdEA74UEEUNyZA",
+     "operation": "slack.channel.post",
+     "kind": "single",
+     "decision": {
+      "approve": true,
+      "rule": "routine_post",
+      "choice": "approve"
+     },
+     "accepted": true
+    }
+   ],
+   "writes": [
+    {
+     "operation": "slack.channel.post",
+     "actionId": "ac_Xdd-JXpgqdEA74UEEUNyZA",
+     "coveredBy": "approve by member"
+    }
+   ],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 20,
+    "output": 1637,
+    "cacheRead": 173653,
+    "cacheWrite": 19529,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0.8988157472489933,
+    "partialChats": 1
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I set up the routine and started a test run. I haven't seen the test run's result or its Slack post yet.\n\n- **Routine:** \"Monday low-stock report to #ops\" runs every Monday at 08:00. It lists products"
+  }
+ ]
+}

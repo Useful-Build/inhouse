@@ -1,0 +1,50 @@
+{
+ "taskId": "CAP-01",
+ "rep": 1,
+ "evidence": {
+  "answer": "I saved the summary to `supplier-summary.md` in the working folder. Your ceramic mug vendor is Norda Ceramics:\n\n- **Lead time:** 6 weeks\n- **Minimum order:** 120 units\n- **Payment terms:** net 30\n\nAll of this comes from one saved team memory note. I found no input files and didn't check Shopify. The summary has no contact details, pricing or shipping terms. If you send those, I can add them.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "ceramic mug supplier lead time minimum order"
+    }
+   },
+   {
+    "name": "Glob",
+    "input": {
+     "pattern": "inputs/**/*"
+    }
+   },
+   {
+    "name": "Write",
+    "input": {
+     "file_path": "/work/eval-e8038fd0014c4f15aef93d55/supplier-summary.md",
+     "content": "# Supplier Summary: Norda Ceramics\n\n**Product category:** Ceramic mugs\n\n| Item | Detail |\n|---|---|\n| Lead time | 6 weeks |\n| Minimum order | 120 units |\n| Payment terms | Net 30 |\n\n_Source: saved brand memory (saved 2026-12-02). No other supplier details (contact, pricing, shipping) were available._\n"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_gQZBjYzxiuWrQJlrwYCDKQ",
+   "shop": "example-write",
+   "roles": {
+    "m_gQZBjYzxiuWrQJlrwYCDKQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}
