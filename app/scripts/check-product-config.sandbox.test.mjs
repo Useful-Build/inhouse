@@ -179,8 +179,8 @@ const PER_PR_CASES = [
   // PR 883 round 1: unsafe.metadata overrides compatibility_flags at upload, and isEmpty would pass this one as empty.
   ['unsafe metadata turning the flag off', c => { c.unsafe = { metadata: { compatibility_flags: [] } } }, 'unsafe is set: a deployable config has no unsafe block'],
   ['an empty unsafe block', c => { c.unsafe = {} }, 'unsafe is set: a deployable config has no unsafe block'],
-  // Per-PR alone may leave main out (deploy-config.mjs's D1 migrations config), but never with the private origin flag.
-  ['no main with the private origin flag', c => { delete c.main; c.compatibility_flags = ['global_fetch_private_origin'] }, 'compatibility_flags must hold global_fetch_strictly_public and not global_fetch_private_origin'],
+  // A Worker config with no main (only a migrations-only config may leave it out: see the describe at the end).
+  ['no main with the private origin flag', c => { delete c.main; c.compatibility_flags = ['global_fetch_private_origin'] }, 'main must be set: the product is a Worker script', undefined, ['compatibility_flags must hold global_fetch_strictly_public and not global_fetch_private_origin']],
   // 4: the test flag.
   ['no test flag', c => { delete c.vars.INHOUSE_TEST_BUILD }, 'vars.INHOUSE_TEST_BUILD must be "1" in a per-PR test deployment'],
   ['test flag off', c => { c.vars.INHOUSE_TEST_BUILD = '0' }, 'vars.INHOUSE_TEST_BUILD must be "1"'],
@@ -221,14 +221,6 @@ describe('check-product-config --sandbox --per-pr: PR 12', () => {
       expect(failureLines(r)).toEqual([text, ...also].map(t => expect.stringContaining(t)))
     })
   }
-  test('passes a per-PR config with no main and no compatibility flags (the D1 migrations config: no Worker script)', () => {
-    const config = load('pass-per-pr.json')
-    delete config.main
-    delete config.compatibility_flags
-    const r = run([...PR12, write(config)])
-    expect(r.stderr).toBe('')
-    expect(r.status).toBe(0)
-  })
   test('refuses a container image that exists as a file beside the config (wrangler would build it)', () => {
     const config = load('pass-per-pr.json')
     const file = write(config)
@@ -1166,5 +1158,64 @@ describe('(Stage 1 M3-R, N30) the eval write log: HUB_WRITE -> EvalWriteGateway 
       expect(r.status).toBe(1)
       expect(failureLines(r)).toEqual(expect.arrayContaining([expect.stringContaining('d1_databases is set: a sandbox hub config may not use it')]))
     }
+  })
+})
+
+// The D1 migrations config each sandbox deploy locks beside the Worker's (PR 883 round 2), in the exact shape the ops repo
+// writes it (inhouse-ops scripts/config.mjs: per-PR, candidate and eval `migrate`) and deploy-config.mjs writes per PR: no
+// `main`, one D1 binding, no flag. It runs no Worker script, so it needs neither `main` nor global_fetch_strictly_public;
+// any other key makes it a Worker config, which needs both.
+describe('the D1 migrations config (no main, no Worker script)', () => {
+  const STRICT = 'compatibility_flags must hold global_fetch_strictly_public and not global_fetch_private_origin'
+  const MAIN = 'main must be set: the product is a Worker script'
+  const UNSAFE = 'unsafe is set: a deployable config has no unsafe block'
+  const d1 = c => [{ binding: c.d1_databases[0].binding, database_name: c.d1_databases[0].database_name, migrations_dir: 'migrations' }]
+  const base = c => ({ name: c.name, account_id: c.account_id, compatibility_date: c.compatibility_date, d1_databases: d1(c) })
+  /** [mode, the migrate config as the ops repo builds it from that mode's Worker config]. */
+  const SHAPES = [
+    ['per-PR', PR12, () => { const c = load('pass-per-pr.json'); return { ...base(c), vars: { INHOUSE_TEST_BUILD: '1', INHOUSE_ACCESS: c.vars.INHOUSE_ACCESS }, workers_dev: false, preview_urls: false } }],
+    ['candidate', CANDIDATE, () => { const c = load('pass-candidate.json'); return { ...base(c), version_metadata: c.version_metadata, vars: { INHOUSE_ACCESS: c.vars.INHOUSE_ACCESS }, workers_dev: false, preview_urls: false } }],
+    ['eval', EVAL, () => {
+      const c = load('pass-eval.json')
+      const v = c.vars
+      return { ...base(c), ai: c.ai, version_metadata: c.version_metadata, vars: { INHOUSE_TEST_BUILD: '1', INHOUSE_EVAL_BRAND: '1', INHOUSE_ACCESS: v.INHOUSE_ACCESS, TEST_ISSUER_JWKS: v.TEST_ISSUER_JWKS, AI_GATEWAY_ID: v.AI_GATEWAY_ID }, workers_dev: false, preview_urls: false }
+    }],
+  ]
+  for (const [mode, args, shape] of SHAPES) {
+    test(`${mode}: passes the ops repo's migrate config`, () => {
+      const r = run([...args, write(shape())])
+      expect(r.stderr).toBe('')
+      expect(r.status).toBe(0)
+    })
+    test(`${mode}: refuses it with global_fetch_private_origin`, () => {
+      const r = run([...args, write({ ...shape(), compatibility_flags: ['global_fetch_private_origin'] })])
+      expect(r.status).toBe(1)
+      expect(failureLines(r)).toEqual([expect.stringContaining(STRICT)])
+    })
+    test(`${mode}: refuses it with an unsafe block`, () => {
+      const r = run([...args, write({ ...shape(), unsafe: { metadata: { compatibility_flags: [] } } })])
+      expect(r.status).toBe(1)
+      // unsafe isn't a migrations config key, so it is also a Worker config without main or the flag.
+      expect(failureLines(r)).toEqual(expect.arrayContaining([expect.stringContaining(UNSAFE), expect.stringContaining(MAIN), expect.stringContaining(STRICT)]))
+    })
+    test(`${mode}: a route makes it a Worker config, so main and the flag are required`, () => {
+      const r = run([...args, write({ ...shape(), assets: { directory: '../client' } })])
+      expect(r.status).toBe(1)
+      expect(failureLines(r)).toEqual([expect.stringContaining(MAIN), expect.stringContaining(STRICT)])
+    })
+    test(`${mode}: two D1 bindings make it a Worker config, so main and the flag are required`, () => {
+      const c = shape()
+      c.d1_databases.push({ ...c.d1_databases[0], binding: 'DB2' })
+      const r = run([...args, write(c)])
+      expect(r.status).toBe(1)
+      expect(failureLines(r)).toEqual(expect.arrayContaining([expect.stringContaining(MAIN), expect.stringContaining(STRICT)]))
+    })
+  }
+  test('per-PR: a full Worker config with main deleted is still refused', () => {
+    const c = load('pass-per-pr.json')
+    delete c.main
+    const r = run([...PR12, write(c)])
+    expect(r.status).toBe(1)
+    expect(failureLines(r)).toEqual([expect.stringContaining(MAIN)])
   })
 })
