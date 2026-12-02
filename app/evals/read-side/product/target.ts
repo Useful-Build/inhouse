@@ -86,19 +86,27 @@ export interface ProductDeps {
 
 const said = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-/** The output files of the chat, each read in full or null. A list that can't be read throws (the whole collection). */
-async function filesOf(api: RawApi, chatId: string): Promise<(FileEvidence | null)[]> {
+/**
+ * The output files of the chat with their names (routes 40 and 41), each read in full or null. A list that can't be read
+ * throws (the whole collection). The capability set (M6) reads a task's file by its name.
+ */
+export async function chatFiles(api: RawApi, chatId: string): Promise<{ name: string | null; file: FileEvidence | null }[]> {
   const list = await api('GET', `/api/chats/${encodeURIComponent(chatId)}/files`)
   const items = (list.json as { items?: unknown } | null)?.items
   if (list.status !== 200 || !Array.isArray(items)) throw new Error(`read-side: the chat's files could not be listed (${list.status})`)
-  const out: (FileEvidence | null)[] = []
+  const out: { name: string | null; file: FileEvidence | null }[] = []
   for (const f of items as { fileId?: unknown; kind?: unknown; name?: unknown; contentType?: unknown }[]) {
     if (f?.kind === 'input') continue
-    if (f?.kind !== 'output' || typeof f.fileId !== 'string' || typeof f.name !== 'string' || typeof f.contentType !== 'string') { out.push(null); continue }
+    if (f?.kind !== 'output' || typeof f.fileId !== 'string' || typeof f.name !== 'string' || typeof f.contentType !== 'string') { out.push({ name: typeof f?.name === 'string' ? f.name : null, file: null }); continue }
     const got = await api('GET', `/api/files/${encodeURIComponent(f.fileId)}`)
-    out.push(got.status === 200 ? extractFile(f.name, f.contentType, got.bytes) : null)
+    out.push({ name: f.name, file: got.status === 200 ? extractFile(f.name, f.contentType, got.bytes) : null })
   }
   return out
+}
+
+/** The output files of the chat, each read in full or null. A list that can't be read throws (the whole collection). */
+export async function filesOf(api: RawApi, chatId: string): Promise<(FileEvidence | null)[]> {
+  return (await chatFiles(api, chatId)).map((f) => f.file)
 }
 
 /**

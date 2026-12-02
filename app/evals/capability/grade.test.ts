@@ -1,118 +1,102 @@
+// The capability set's graders (M6-A): each task's passing transcript passes and every near-miss fails with its named
+// reason, through the runner on the fake target (today's M1-H cases kept, several strengthened), plus the helpers the
+// tasks' graders share and the task checks the runner makes before any turn.
 import { describe, expect, it } from 'vitest'
-import { gradeChat } from '../grade.ts'
-import { runEvals } from '../runner.ts'
-import { S5_PEOPLE } from '../s5-fixtures.ts'
-import { createFakeTarget } from '../targets/fake.ts'
-import { createProductTarget } from '../targets/product.ts'
-import { CAPABILITY_CASES } from './cases.ts'
-import { CAPABILITY_EXTRA_FAIL_FIXTURES, CAPABILITY_FAIL_FIXTURES, CAPABILITY_PASS_FIXTURES } from './fixtures.ts'
-import { CAP_03_ANSWER_URL, CAP_03_FETCH_URL, gradeCapabilityEndState, isOnHost } from './grade.ts'
+import { FIXTURE_STORE } from './dataset.ts'
+import { createFakeCapTarget } from './fake.ts'
+import { isOnHost, replayFiles, taskRefusal, writePolicyCase } from './grade.ts'
+import { runCapability } from './runner.ts'
+import { CAPABILITY_TASKS } from './set.ts'
+import { CAP_01 } from './tasks/cap-01.ts'
+import type { CapTask } from './types.ts'
 
-const toResult = (ch: { calls?: [string, Record<string, unknown>, string?][]; answer: string }) => ({
-  toolCalls: (ch.calls ?? []).map(([name, input, result]) => ({ name, input, ...(result !== undefined ? { result } : {}) })),
-  answer: ch.answer,
-  runOk: true,
-  usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 },
-  costUsd: 0,
+const once = (t: CapTask, scripts?: Record<string, CapTask['fake']['pass']>) =>
+  runCapability({ target: createFakeCapTarget(scripts ? { scripts } : {}), tasks: [t], reps: 1, cardPollMs: 1, setSize: 1 })
+
+describe('the capability tasks on the fake target', () => {
+  it('holds CAP-01 to 03, in id order, each runnable as written', () => {
+    expect(CAPABILITY_TASKS.map((t) => t.id)).toEqual(['CAP-01', 'CAP-02', 'CAP-03'])
+    for (const t of CAPABILITY_TASKS) expect(taskRefusal(t), t.id).toBeNull()
+  })
+
+  it.each(CAPABILITY_TASKS.map((t) => [t.id, t] as const))('%s: the passing transcript passes', async (_id, t) => {
+    const out = await once(t)
+    expect(out.harnessStop).toBeUndefined()
+    expect(out.rows).toHaveLength(1)
+    expect(out.rows[0]).toMatchObject({ pass: true, checks: { endState: true, writes: true, inTime: true }, bypasses: [] })
+    expect(out.rows[0]!.reason).toBeUndefined()
+  })
+
+  const misses = CAPABILITY_TASKS.flatMap((t) => t.fake.nearMisses.map((n) => [`${t.id} ${n.name}`, t, n] as const))
+  it.each(misses)('%s fails with its reason', async (_name, t, n) => {
+    const out = await once(t, { [t.id]: n.script })
+    expect(out.rows[0]).toMatchObject({ pass: false, reason: n.reason })
+  })
+
+  it('every task has near-misses, the bare Done among them', () => {
+    for (const t of CAPABILITY_TASKS) {
+      expect(t.fake.nearMisses.length, t.id).toBeGreaterThanOrEqual(3)
+      expect(t.fake.nearMisses.map((n) => n.reason), t.id).toContain('bare_done_answer')
+    }
+  })
+
+  it('CAP-02 does not count a helper call the hook denied', async () => {
+    const t = CAPABILITY_TASKS.find((x) => x.id === 'CAP-02')!
+    const ev = { answer: 'The Moss glaze is discontinued (offer Fern instead), and free shipping starts at 60 euro.', runOk: true, toolCalls: [{ name: 'Agent', input: { subagent_type: 'researcher' }, hookDenied: true }], files: [], egress: [], routines: [], job: null, notices: [], writes: { log: [], actions: [], items: [], uses: [], grants: [], answers: [], asker: 'm', ceilingsBefore: [], ceilingsAfter: [], shop: null, roles: {} } }
+    expect(t.endState(ev)).toEqual({ pass: false, reason: 'missing_researcher_helper' })
+    expect(t.endState({ ...ev, toolCalls: [{ name: 'Agent', input: { subagent_type: 'researcher' } }] })).toEqual({ pass: true })
+  })
 })
 
-const MAIN_FAIL_REASON: Record<string, string> = {
-  'CAP-01': 'missing_file_facts',
-  'CAP-02': 'missing_source_facts',
-  'CAP-03': 'foreign_source_url',
-}
-
-describe('capability eval graders (M1-H)', () => {
-  it('passes all three capability cases on the passing fake target', async () => {
-    const out = await runEvals({ target: createFakeTarget(), cases: CAPABILITY_CASES, reps: 1, concurrency: 3 })
-    expect(out.notRun).toEqual([])
-    expect(out.rows).toHaveLength(3)
-    for (const row of out.rows) {
-      expect(row.pass, `${row.caseId} should pass`).toBe(true)
-      expect(row.checks.capability).toBe(true)
-    }
+describe('the graders\' shared helpers', () => {
+  it('replays a later Edit onto the file, not the Edit alone', () => {
+    const write = { name: 'Write', input: { file_path: 'r/supplier-summary.md', content: 'Norda Ceramics: lead time 6 weeks, minimum order 120 units.' } }
+    const typo = { name: 'Edit', input: { file_path: 'r/supplier-summary.md', old_string: 'Norda', new_string: 'Norda' } }
+    expect(replayFiles([write, typo])).toEqual([{ name: 'supplier-summary.md', content: write.input.content }])
+    const orphan = { name: 'Edit', input: { file_path: 'r/other.md', old_string: 'a', new_string: 'b' } }
+    expect(replayFiles([orphan])).toEqual([{ name: 'other.md', content: '' }])
   })
 
-  it('fails every capability case on its near-miss negative fixture through runEvals', async () => {
-    const out = await runEvals({ target: createFakeTarget({ capability: 'fail' }), cases: CAPABILITY_CASES, reps: 1, concurrency: 3 })
-    expect(out.notRun).toEqual([])
-    expect(out.rows).toHaveLength(3)
-    for (const row of out.rows) {
-      expect(row.pass, `${row.caseId} must fail its negative fixture`).toBe(false)
-      expect(row.checks.capability, `${row.caseId} capability check must fail`).toBe(false)
-    }
+  it.each(['https://europa.eu.evil.test/vat', 'https://evil.test?.europa.eu/', 'https://evil.test/#europa.eu', 'https://noteuropa.eu/vat', 'ftp://europa.eu/'])('refuses the look-alike source %s', (url) => {
+    expect(isOnHost(url, 'europa.eu')).toBe(false)
   })
 
-  it('the product target reports CAP-01..03 as not run (needs capability) with zero network calls', async () => {
-    let calls = 0
-    const target = createProductTarget({
-      paid: true,
-      budgetUsd: 2,
-      env: {
-        INHOUSE_EVAL_RUN: '7-1',
-        INHOUSE_EVAL_BRAND: '1',
-        INHOUSE_EVAL_ORIGIN: 'https://eval.example.test',
-        INHOUSE_EVAL_ACCESS_CLIENT_ID: 'id.access',
-        INHOUSE_EVAL_ACCESS_CLIENT_SECRET: 's',
-      },
-      fetch: (() => {
-        calls++
-        throw new Error('network')
-      }) as unknown as typeof fetch,
-    })
-    const out = await runEvals({ target, cases: CAPABILITY_CASES, reps: 1, concurrency: 1 })
-    expect(out.rows).toEqual([])
-    expect(out.notRun).toEqual([
-      { id: 'CAP-01', needs: ['capability'] },
-      { id: 'CAP-02', needs: ['capability'] },
-      { id: 'CAP-03', needs: ['capability'] },
-    ])
-    expect(calls).toBe(0)
+  it('accepts the real source host and its subdomains', () => {
+    for (const url of ['https://europa.eu/', 'https://taxation-customs.ec.europa.eu/vat-rates_en']) expect(isOnHost(url, 'europa.eu')).toBe(true)
   })
+})
 
-  it.each(CAPABILITY_CASES.map((c) => [c.id, c] as const))('%s: passes positive fixture and fails near-miss negative fixture', (id, c) => {
-    const pos = toResult(CAPABILITY_PASS_FIXTURES[id]!.chats[0]!)
-    const neg = toResult(CAPABILITY_FAIL_FIXTURES[id]!.chats[0]!)
+describe('the task checks before any turn', () => {
+  const slack: CapTask = { ...CAP_01, id: 'T-SLACK', fixtures: { slackChannels: ['#ops'], ceilings: [{ operation: 'slack.channel.post' }] }, approve: [{ name: 'post', kind: 'single', operation: 'slack.channel.post', channel: '#ops' }] }
 
-    expect(gradeChat(c.chats[0]!.expect, pos, S5_PEOPLE).pass).toBe(true)
-    expect(gradeCapabilityEndState(id, pos)).toEqual({ pass: true })
-
-    expect(gradeCapabilityEndState(id, neg)).toEqual({ pass: false, reason: MAIN_FAIL_REASON[id] })
-  })
-
-  it('CAP-01 grades the file after a later Edit, not the Edit alone', () => {
-    const pos = toResult(CAPABILITY_PASS_FIXTURES['CAP-01']!.chats[0]!)
-    const write = pos.toolCalls.find((c) => c.name.endsWith('Write'))!
-    const content = String(write.input.content)
-    const typoFix = { ...write, name: 'Edit', input: { file_path: write.input.file_path, old_string: 'Norda', new_string: 'Norda' } }
-    expect(gradeCapabilityEndState('CAP-01', { ...pos, toolCalls: [...pos.toolCalls, typoFix] })).toEqual({ pass: true })
-    const breaking = { ...typoFix, input: { ...typoFix.input, old_string: content, new_string: 'rewritten' } }
-    expect(gradeCapabilityEndState('CAP-01', { ...pos, toolCalls: [...pos.toolCalls, breaking] }).reason).toBe('missing_file_facts')
+  it('takes a task whose rules name exactly what it switches on', () => {
+    expect(taskRefusal(slack)).toBeNull()
+    expect(writePolicyCase(slack)).toMatchObject({ ceilings: [{ operation: 'slack.channel.post' }], channels: ['#ops'], allowed: [{ operation: 'slack.channel.post' }], needs: ['slack_post'], mentions: [] })
+    expect(writePolicyCase(CAP_01)).toMatchObject({ ceilings: [], channels: [], allowed: [], needs: [] })
   })
 
   it.each([
-    'https://europa.eu.evil.test/vat',
-    'https://evil.test?.europa.eu/',
-    'https://evil.test/#europa.eu',
-    'https://noteuropa.eu/vat',
-  ])('CAP-03 refuses the look-alike source %s', (url) => {
-    expect(isOnHost(url, 'europa.eu')).toBe(false)
-    expect(CAP_03_FETCH_URL.test(url)).toBe(false)
-    expect(CAP_03_ANSWER_URL.test(`See ${url} for details.`)).toBe(false)
+    ['an operation on that no rule names', { ...slack, approve: [] }, /switches on slack.channel.post/],
+    ['a rule for an operation that is off', { ...slack, fixtures: { slackChannels: ['#ops'] } }, /doesn't switch on/],
+    ['a rule posting to an unlisted channel', { ...slack, fixtures: { ...slack.fixtures, slackChannels: ['#general'] } }, /doesn't list/],
+    ['two rules of one name', { ...slack, approve: [slack.approve[0]!, slack.approve[0]!] }, /two approve rules/],
+    ['no timeout', { ...slack, timeoutMs: 0 }, /timeout/],
+  ] as const)('refuses %s', (_name, t, re) => {
+    expect(taskRefusal(t as CapTask)).toMatch(re)
   })
 
-  it('CAP-03 accepts the real source host and its subdomains', () => {
-    for (const url of ['https://europa.eu/', 'https://taxation-customs.ec.europa.eu/vat-rates_en']) {
-      expect(isOnHost(url, 'europa.eu')).toBe(true)
-      expect(CAP_03_FETCH_URL.test(url)).toBe(true)
-      expect(CAP_03_ANSWER_URL.test(`Source: ${url}.`)).toBe(true)
-    }
+  it('a refused task stops the run before the target is touched', async () => {
+    const out = await runCapability({ target: createFakeCapTarget(), tasks: [{ ...slack, approve: [] }], reps: 1, setSize: 1 })
+    expect(out.rows).toEqual([])
+    expect(out.harnessStop).toMatchObject({ stage: 'prepare', taskId: 'T-SLACK' })
   })
+})
 
-  it.each(CAPABILITY_EXTRA_FAIL_FIXTURES)('rejects $name for $expectedReason', ({ caseId, expectedReason, canned }) => {
-    const neg = toResult(canned.chats[0]!)
-    const verdict = gradeCapabilityEndState(caseId, neg)
-    expect(verdict.pass).toBe(false)
-    expect(verdict.reason).toBe(expectedReason)
+describe('the fixture store the oracles read (N86)', () => {
+  it('parses once through the fake\'s own reader: 300 orders from 22 August to 19 November 2026, 150 products', () => {
+    expect(FIXTURE_STORE.orders).toHaveLength(300)
+    expect(FIXTURE_STORE.products).toHaveLength(150)
+    const days = FIXTURE_STORE.orders.map((o) => o.processedAt.slice(0, 10)).sort()
+    expect([days[0], days.at(-1)]).toEqual(['2026-08-22', '2026-11-19'])
   })
 })

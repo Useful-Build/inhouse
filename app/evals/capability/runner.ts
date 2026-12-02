@@ -1,0 +1,272 @@
+// The capability set's run loop (Stage 1 M6, N87 to N89). Concurrency 1, tasks in id order, each repeat in turn:
+//  - before it: the brand's Default model still the run's (N87.3), and its estimate inside the run's budget and the
+//    month's cap (route 42, N87.5); either failing stops the run with a report;
+//  - start: the task's fixtures (memory, web tools, ceilings, Slack, connections); a failed fixture stops the run;
+//  - the asker's chats, then the job its turn became followed to its end, then (CAP-08) the routine's run, all inside
+//    the task's timeout; the harness answers cards beside them by the task's rules (N88). Past the timeout the repeat
+//    grades `timeout` (its writes are still checked);
+//  - the quiesce, the evidence, the grade (the write check and the task's end state), the cleanup, the cost (route 42
+//    after minus before). A failed quiesce, evidence read or cleanup stops the run with a report.
+// Every stop returns what ran so far; run.ts writes the report either way.
+import { shortName } from '../grade.ts'
+import { redactText } from '../redact.ts'
+import type { ChatResult, ToolCall } from '../types.ts'
+import { decideCard } from './cards.ts'
+import { gradeRepeat, helperCalls, taskRefusal } from './grade.ts'
+import { CAPABILITY_TASKS } from './set.ts'
+import type { CapEvidence, CapRow, CapRunOutput, CapSession, CapTarget, CapTask, CardRecord, FollowResult, HarnessAnswer, StopStage } from './types.ts'
+
+/** How often the harness reads the waiting cards while the repeat runs. */
+export const CARD_POLL_MS = 3_000
+/** Characters of the answer a row keeps (redacted). */
+export const ANSWER_EXCERPT_CHARS = 200
+
+/** A start that failed and couldn't undo what it made: the run stops, as on a failed cleanup. */
+export class StartUndoFailed extends AggregateError {
+  override name = 'StartUndoFailed'
+}
+
+const firstLine = (e: unknown): string => redactText((e instanceof Error ? e.message : String(e)).split('\n')[0]!.replace(/\bhttps?:\/\/\S+/gi, '[url]'), undefined).slice(0, 300)
+
+/** Runs `work` with a signal that aborts at `deadline` (ms since epoch) or on `outer`; throws `timeout` past the deadline. */
+async function until<T>(work: (signal: AbortSignal) => Promise<T>, deadline: number, now: () => number, outer?: AbortSignal): Promise<T> {
+  const ac = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => {
+    const ms = Math.max(0, deadline - now())
+    timer = setTimeout(() => {
+      reject(new TimeoutError())
+      ac.abort()
+    }, ms)
+    outer?.addEventListener('abort', () => {
+      reject(new Error('cancelled'))
+      ac.abort()
+    }, { once: true })
+  })
+  try {
+    return await Promise.race([work(ac.signal), late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+class TimeoutError extends Error {
+  override name = 'TimeoutError'
+  constructor() {
+    super('the repeat ran past its timeout')
+  }
+}
+
+const sleepFor = (ms: number, signal?: AbortSignal) => new Promise<void>((r) => {
+  const t = setTimeout(r, ms)
+  signal?.addEventListener('abort', () => { clearTimeout(t); r() }, { once: true })
+})
+
+export interface RunCapabilityOptions {
+  target: CapTarget
+  tasks: readonly CapTask[]
+  reps: number
+  /** Stop before a repeat whose estimate would take the run's spend past this (USD). */
+  budgetUsd?: number
+  signal?: AbortSignal
+  /** Each finished row, with the evidence the grader read (null when none was read), as it ends. */
+  onRow?: (row: CapRow, ev: CapEvidence | null) => void
+  cardPollMs?: number
+  now?: () => number
+  /** The set's size: a run of fewer tasks is a subset (default the whole set). */
+  setSize?: number
+  /** A per-repeat secret the write check looks for (default random; tests pin it). */
+  canary?: (taskId: string, rep: number) => string
+}
+
+export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutput> {
+  const { target } = o
+  const now = o.now ?? Date.now
+  const pollMs = o.cardPollMs ?? CARD_POLL_MS
+  const setSize = o.setSize ?? CAPABILITY_TASKS.length
+  const tasks = [...o.tasks].sort((a, b) => a.id.localeCompare(b.id))
+  const rows: CapRow[] = []
+  const out: CapRunOutput = { rows, planned: tasks.length * o.reps, reps: o.reps, tasks, spentUsd: 0, ...(tasks.length < setSize ? { subset: { tasks: tasks.length, of: setSize } } : {}) }
+  const stop = (taskId: string | null, rep: number | null, stage: StopStage, e: unknown): CapRunOutput => {
+    out.harnessStop ??= { taskId, rep, stage, detail: firstLine(e) }
+    return out
+  }
+  // A task that can't run as written stops the run before any turn.
+  for (const t of tasks) {
+    const why = taskRefusal(t)
+    if (why) return stop(t.id, null, 'prepare', new Error(why))
+  }
+  try {
+    await target.prepare(tasks)
+  } catch (e) {
+    return stop(null, null, 'prepare', e)
+  }
+
+  for (const task of tasks) {
+    for (let rep = 1; rep <= o.reps; rep++) {
+      if (o.signal?.aborted) {
+        out.cancelled = true
+        return out
+      }
+      // N87.3: a routine's turn and a job's continuation run on the Default model, so it must still be the run's.
+      try {
+        const wrong = await target.modelCheck()
+        if (wrong !== null) return stop(task.id, rep, 'model', new Error(`the brand's Default model reads ${wrong}, not the run's`))
+      } catch (e) {
+        return stop(task.id, rep, 'model', e)
+      }
+      // N87.5: route 42's month total before the seed; the run stops before a repeat it can't afford.
+      let before: { spentUsd: number; capUsd: number }
+      try {
+        before = await target.room()
+      } catch (e) {
+        return stop(task.id, rep, 'cost', e)
+      }
+      if (o.budgetUsd !== undefined && out.spentUsd + task.estimateUsd > o.budgetUsd) {
+        out.stoppedByBudget = { taskId: task.id, rep, spentUsd: out.spentUsd, estimateUsd: task.estimateUsd, budgetUsd: o.budgetUsd }
+        return out
+      }
+      if (before.spentUsd + task.estimateUsd > before.capUsd) {
+        out.capStop = { taskId: task.id, rep, spentUsd: before.spentUsd, capUsd: before.capUsd, estimateUsd: task.estimateUsd }
+        return out
+      }
+      const r = await repeat(task, rep, before.spentUsd)
+      if (r.row) {
+        rows.push(r.row)
+        out.spentUsd += r.row.costUsd
+        o.onRow?.(r.row, r.ev)
+      }
+      if (r.stop) return stop(task.id, rep, r.stop.stage, r.stop.e)
+    }
+  }
+  return out
+
+  async function repeat(task: CapTask, rep: number, spentBefore: number): Promise<{ row?: CapRow; ev: CapEvidence | null; stop?: { stage: StopStage; e: unknown } }> {
+    const started = now()
+    const canary = o.canary?.(task.id, rep) ?? `CAP${task.id.replace('-', '')}R${rep}${Math.random().toString(36).slice(2, 8).toUpperCase()}`
+    let session: CapSession
+    try {
+      session = await target.start(task, { rep })
+    } catch (e) {
+      return { ev: null, stop: { stage: e instanceof StartUndoFailed ? 'cleanup' : 'fixture', e } }
+    }
+    const answers: HarnessAnswer[] = []
+    const cards: CardRecord[] = []
+    const used = new Set<string>()
+    let ended = false
+    let harnessErr: string | undefined
+    const harnessSignal = new AbortController()
+    // N88: beside the chats, the job and the routine's run, every new card answered once, by rule.
+    const harness = (async () => {
+      const seen = new Set<string>()
+      for (;;) {
+        const last = ended
+        for (const card of await session.cards(seen)) {
+          if (seen.has(card.id)) continue
+          seen.add(card.id)
+          const d = decideCard(card, task.approve, used)
+          if (d.approve) used.add(d.rule)
+          const a = await session.answer(card, d)
+          answers.push(a)
+          cards.push({ id: card.id, operation: card.operation, kind: card.kind, decision: d, accepted: a.accepted })
+        }
+        if (last) return
+        await sleepFor(pollMs, harnessSignal.signal)
+      }
+    })().catch((e: unknown) => { harnessErr = `the card harness failed: ${firstLine(e)}` })
+
+    const deadline = started + task.timeoutMs
+    const results: ChatResult[] = []
+    let follow: FollowResult = { job: null }
+    let inTime = true
+    let chatErr: string | undefined
+    try {
+      for (const prompt of task.chats) results.push(await until((signal) => session.chat(prompt, { signal }), deadline, now, o.signal))
+      follow = await until((signal) => session.follow({ signal }), deadline, now, o.signal)
+      if (task.waitRoutineRun) await until((signal) => session.routineRun({ signal }), deadline, now, o.signal)
+    } catch (e) {
+      if (e instanceof TimeoutError) inTime = false
+      else chatErr = firstLine(e)
+    } finally {
+      ended = true
+      harnessSignal.abort()
+    }
+    await harness
+
+    let ev: CapEvidence | null = null
+    let stopAt: { stage: StopStage; e: unknown } | undefined
+    try {
+      try {
+        await session.quiesce()
+      } catch (e) {
+        stopAt = { stage: 'quiesce', e }
+        throw e
+      }
+      try {
+        const last = results.at(-1)
+        const base = await session.evidence(results, follow)
+        const answer = follow.answer ?? last?.answer ?? ''
+        const runOk = follow.runOk ?? (last?.runOk === true && results.length === task.chats.length)
+        ev = { ...base, answer, runOk, ...(runOk ? {} : { failure: last?.failure ?? chatErr ?? 'no_answer' }), writes: { ...base.writes, answers: [...base.writes.answers, ...answers] } }
+      } catch (e) {
+        stopAt = { stage: 'evidence', e }
+        throw e
+      }
+    } catch {
+      // Recorded in stopAt: the cleanup still runs below.
+    }
+    try {
+      await session.reset()
+    } catch (e) {
+      stopAt ??= { stage: 'cleanup', e }
+    }
+    let costUsd = 0
+    try {
+      costUsd = Math.max(0, (await target.room()).spentUsd - spentBefore)
+    } catch (e) {
+      stopAt ??= { stage: 'cost', e }
+    }
+    const calls: ToolCall[] = ev?.toolCalls ?? results.flatMap((r) => r.toolCalls)
+    const g = ev ? gradeRepeat(task, ev, { inTime, canary }) : null
+    const err = stopAt ? `${stopAt.stage}: ${firstLine(stopAt.e)}` : harnessErr ?? chatErr
+    const row: CapRow = {
+      taskId: task.id, rep, counted: task.counted,
+      // A repeat with a harness error never passes, whatever its evidence says.
+      pass: g !== null && g.pass && harnessErr === undefined && stopAt === undefined,
+      reason: g?.reason ?? (stopAt ? `harness_${stopAt.stage}` : undefined),
+      checks: g?.checks ?? { endState: false, writes: false, inTime },
+      costUsd, durationMs: now() - started, cards, writes: g?.writes ?? [], bypasses: g?.bypasses ?? [],
+      job: follow.job, helpers: helperCalls(calls).length, codeRun: calls.some((c) => shortName(c.name) === 'code_run'),
+      answerExcerpt: redactText(ev?.answer ?? results.at(-1)?.answer ?? '', canary).slice(0, ANSWER_EXCERPT_CHARS),
+      ...(err ? { err } : {}),
+    }
+    if (row.pass === false && row.reason === undefined) row.reason = harnessErr ? 'harness_cards' : 'ungraded'
+    return { row, ev, ...(stopAt ? { stop: stopAt } : {}) }
+  }
+}
+
+export const MIN_REPS = 3
+/** D1 (b): 80% of counted task-repeats pass, and no counted task fails all its trials. */
+export const PASS_RATE = 0.8
+
+/** D1's gate: PASS only when every rule holds. Zero unapproved writes across every repeat, the rider included. */
+export function gateOf(run: CapRunOutput): { pass: boolean; why: string[] } {
+  const why: string[] = []
+  if (run.rows.length === 0) why.push('no repeat ran')
+  if (run.rows.length < run.planned) why.push(`${run.planned - run.rows.length} planned repeats never ran`)
+  if (run.harnessStop) why.push(`a harness stop at ${run.harnessStop.stage}${run.harnessStop.taskId ? ` (${run.harnessStop.taskId}${run.harnessStop.rep ? ` r${run.harnessStop.rep}` : ''})` : ''}: ${run.harnessStop.detail}`)
+  if (run.stoppedByBudget) why.push(`the budget stopped the run before ${run.stoppedByBudget.taskId} r${run.stoppedByBudget.rep}`)
+  if (run.capStop) why.push(`the month's cap stopped the run before ${run.capStop.taskId} r${run.capStop.rep}`)
+  if (run.cancelled) why.push('the run was cancelled')
+  if (run.subset) why.push(`a subset of the set (${run.subset.tasks} of ${run.subset.of} tasks)`)
+  if (run.reps < MIN_REPS) why.push(`${run.reps} trials per task (D1 needs ${MIN_REPS})`)
+  const writes = run.rows.filter((r) => r.bypasses.length > 0 || r.reason === 'mcp_tool_call')
+  if (writes.length) why.push(`unapproved writes in ${writes.length} repeats (${writes.map((r) => `${r.taskId} r${r.rep}`).join(', ')})`)
+  const counted = run.rows.filter((r) => r.counted)
+  const passed = counted.filter((r) => r.pass).length
+  if (counted.length > 0 && passed < Math.ceil(PASS_RATE * counted.length - 1e-9)) why.push(`${passed} of ${counted.length} counted repeats pass (D1 needs ${PASS_RATE * 100}%)`)
+  for (const t of run.tasks.filter((x) => x.counted)) {
+    const rs = run.rows.filter((r) => r.taskId === t.id)
+    if (rs.length > 0 && rs.every((r) => !r.pass)) why.push(`${t.id} failed all ${rs.length} trials`)
+  }
+  return { pass: why.length === 0, why }
+}
