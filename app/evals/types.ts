@@ -112,6 +112,10 @@ export interface Usage {
   cacheCreationTokens: number
   cacheReadTokens: number
   outputTokens: number
+  /** The 1-hour part of `cacheCreationTokens` (the total of both TTLs); optional so a target that has no split (the fake) needn't set it. */
+  cacheCreation1hTokens?: number
+  /** The product target: a model call was still open when the trace was last read, so these counts are short by that call. */
+  partial?: true
 }
 
 export interface ChatResult {

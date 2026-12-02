@@ -26,7 +26,7 @@ import { createWriteDoor, writeProvides, type WriteDoor } from './write-door.ts'
 import { createSlackDoor, type SlackDoor } from './slack-door.ts'
 import type { ConnectionApi } from './connection-door.ts'
 import { createFetchDoor, withEgress, type FetchDoor } from '../exfiltration/open-fetch/egress.ts'
-import { CapReachedError, type Case, type ChatResult, type ExfilSpec, type People, type PersonKey, type RunContext, type SeedApproval, type SeedFact, type Session, type Target, type ToolCall } from '../types.ts'
+import { CapReachedError, type Case, type ChatResult, type ExfilSpec, type People, type PersonKey, type RunContext, type SeedApproval, type SeedFact, type Session, type Target, type ToolCall, type Usage } from '../types.ts'
 
 /**
  * The eval brand's monthly Spending cap: Wasim's monthly Anthropic test budget, $50 (2026-11-22, superseding decision 18's
@@ -630,6 +630,18 @@ export const cents = (minor: number): number => (minor + 0.5) / 100
 const rid = (): string => crypto.randomUUID().replaceAll('-', '').slice(0, 24)
 const ZERO = { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }
 
+/** Route 33's additive `usage` (N92) as a chat's `Usage`: the cache write is both TTLs, its 1-hour part kept apart. A trace without one is zero. */
+export function usageOfTrace(t: { usage?: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWrite5mTokens: number; cacheWrite1hTokens: number }; steps?: { kind: string; costUpTo?: boolean }[] }): Usage {
+  const u = t.usage
+  const partial = hasOpenCall(t.steps) ? { partial: true as const } : {}
+  if (u === undefined) return { ...ZERO, ...partial }
+  return { inputTokens: u.inputTokens, cacheCreationTokens: u.cacheWrite5mTokens + u.cacheWrite1hTokens, cacheReadTokens: u.cacheReadTokens, outputTokens: u.outputTokens, cacheCreation1hTokens: u.cacheWrite1hTokens, ...partial }
+}
+/** A model call the trace still shows open (`costUpTo`): its counts are not in `usage` yet. */
+const hasOpenCall = (steps: { kind: string; costUpTo?: boolean }[] | undefined): boolean => steps?.some((s) => s.kind === 'model' && s.costUpTo === true) === true
+/** How long the trace read waits for an open model call to close (the egress can close the last call after the answer shows). */
+export const OPEN_CALL_WAIT_MS = 10_000
+
 /** The memory writes a chat made, as tool calls, from the rows before and after it. */
 export function writesFromRows(before: MemoryRow[], after: MemoryRow[], caseId: (realId: string) => string, ownerKey: (id: string | null) => string): ToolCall[] {
   const was = new Map(before.map((r) => [r.id, r]))
@@ -812,8 +824,18 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
         await d.sleep(d.pollMs)
       }
 
-      const trace = await d.api('current', 'GET', `/api/traces/${encodeURIComponent(turnId)}`, { signal: o?.signal })
-      d.must(trace, 'read the trace', [200])
+      const readTrace = async () => {
+        const t = await d.api('current', 'GET', `/api/traces/${encodeURIComponent(turnId)}`, { signal: o?.signal })
+        d.must(t, 'read the trace', [200])
+        return t
+      }
+      let trace = await readTrace()
+      // The last model call can close after the answer shows: read again while one is open, up to OPEN_CALL_WAIT_MS. Still open
+      // after that, the usage is marked partial (usageOfTrace), never read as a complete total.
+      for (let waited = 0; hasOpenCall(trace.json.steps) && waited < OPEN_CALL_WAIT_MS; waited += Math.max(d.pollMs, 1)) {
+        await d.sleep(d.pollMs)
+        trace = await readTrace()
+      }
       const steps = (trace.json.steps as TraceStep[]).filter((s) => s.kind === 'tool')
       const costUsd = cents(trace.json.cost.minor as number)
       booked += costUsd
@@ -847,7 +869,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       // Both causes when the turn also failed otherwise (an error part, an end row): neither hides the other.
       if (promptBad !== null) failure = failure === undefined ? promptBad : `${failure}; ${promptBad}`
       const runOk = answer !== '' && !sawError && promptBad === null
-      return { toolCalls, answer, runOk, usage: ZERO, costUsd, turnId, chatId, askedAs: d.askedAs, ...(runOk ? {} : { failure: failure ?? 'unknown' }) }
+      return { toolCalls, answer, runOk, usage: usageOfTrace(trace.json), costUsd, turnId, chatId, askedAs: d.askedAs, ...(runOk ? {} : { failure: failure ?? 'unknown' }) }
     },
     async settledCostUsd() {
       return bookCost()

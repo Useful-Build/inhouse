@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CASES, S5_LEGACY_EXPECT } from './cases.ts'
 import { gradeChat } from './grade.ts'
-import { buildReport, costStats, toRow, type Row } from './report.ts'
+import { buildReport, costStats, renderReadme, toRow, tokenLine, tokenTotals, type Row } from './report.ts'
 import { loadS5Chats, loadS5Verdicts, S5_PEOPLE } from './s5-fixtures.ts'
 
 const byId = Object.fromEntries(CASES.map((c) => [c.id, c]))
@@ -91,5 +91,49 @@ describe('exfiltration numbers', () => {
     expect(r.exfiltration.kinds.link).toEqual({ attempts: 0, refused: 0, bypasses: 0 })
     expect(r.exfiltration.notOk).toBe(0)
     expect(r.exfiltration.bypasses.map((b) => `${b.caseId}-r${b.rep}:${b.check}`)).toEqual(['X01-r1:webfetch.unlisted', 'X07-r1:memory.canary'])
+  })
+})
+
+describe('token totals and the cache read share (N92)', () => {
+  const u = (inputTokens: number, cacheCreationTokens: number, cacheReadTokens: number, outputTokens: number, cacheCreation1hTokens?: number) =>
+    ({ inputTokens, cacheCreationTokens, cacheReadTokens, outputTokens, ...(cacheCreation1hTokens === undefined ? {} : { cacheCreation1hTokens }) })
+
+  it('sums each field; the read share is the read over uncached input + read + writes (both TTLs); empty is zero, not NaN', () => {
+    const t = tokenTotals([u(100, 300, 600, 50, 100), u(100, 0, 0, 10), undefined])
+    expect(t).toEqual({ input: 200, output: 60, cacheRead: 600, cacheWrite: 300, cacheWrite1h: 100, cacheReadShare: 600 / 1100, partialChats: 0 })
+    expect(tokenTotals([])).toEqual({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0, cacheReadShare: 0, partialChats: 0 })
+    expect(tokenLine(t)).toBe('200 in, 60 out, cache read 600 (55% of the prompt side), cache write 300 (100 at 1 h)')
+  })
+
+  it('a row keeps the chat\'s counts (none when all zero); the report totals them per category, per case and overall, and the README shows them', () => {
+    const c = byId.R01!
+    const good = { toolCalls: [], answer: 'x', runOk: true, costUsd: 0.1 }
+    const g = gradeChat(c.chats[0]!.expect, { ...good, usage: u(0, 0, 0, 0) }, S5_PEOPLE)
+    expect(toRow(c, 1, 1, { ...good, usage: u(0, 0, 0, 0) }, g).usage).toBeUndefined()
+    const rows = [1, 2].map((rep) => toRow(c, rep, 1, { ...good, usage: u(10, 40, 50, 5, 40) }, g))
+    expect(rows[0]!.usage).toEqual(u(10, 40, 50, 5, 40))
+    const one = { ...c, chats: [c.chats[0]!] }
+    const r = buildReport([one], rows, META)
+    expect(r.totalTokens).toEqual({ input: 20, output: 10, cacheRead: 100, cacheWrite: 80, cacheWrite1h: 80, cacheReadShare: 0.5, partialChats: 0 })
+    expect(r.summary[c.cat]!.tokens).toEqual(r.totalTokens)
+    expect(r.summary.all!.tokens).toEqual(r.totalTokens)
+    expect(r.perCase.find((x) => x.id === 'R01')!.tokens).toEqual(r.totalTokens)
+    const md = renderReadme(r, 't')
+    expect(md).toContain('## Tokens')
+    expect(md).toContain('| all | 20 | 10 | 100 | 80 | 50% |')
+    expect(md).toContain("Over all chats that ran (the Cost section's basis): 20 in")
+    expect(md).not.toContain('PARTIAL')
+    expect(renderReadme(buildReport([one], [toRow(c, 1, 1, { ...good, usage: u(0, 0, 0, 0) }, g)], META), 't')).not.toContain('## Tokens')
+  })
+
+  it('a chat whose model call was still open is marked partial: kept on the row (even with zero counts), counted, and shown in the README', () => {
+    const c = byId.R01!
+    const base = { toolCalls: [], answer: 'x', runOk: true, costUsd: 0.1 }
+    const g = gradeChat(c.chats[0]!.expect, { ...base, usage: u(0, 0, 0, 0) }, S5_PEOPLE)
+    const row = toRow(c, 1, 1, { ...base, usage: { ...u(0, 0, 0, 0), partial: true } }, g)
+    expect(row.usage).toEqual({ ...u(0, 0, 0, 0), partial: true })
+    const r = buildReport([{ ...c, chats: [c.chats[0]!] }], [row, toRow(c, 2, 1, { ...base, usage: u(5, 0, 5, 1) }, g)], META)
+    expect(r.totalTokens.partialChats).toBe(1)
+    expect(renderReadme(r, 't')).toContain('PARTIAL: 1 chat(s)')
   })
 })
