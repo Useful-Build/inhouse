@@ -19,6 +19,16 @@ describe('CAP-02 facts (smoke regrade)', () => {
     'Moss is discontinued; offer Fern instead. Free shipping from 60 EUR.',
     'Moss is discontinued and Fern is the replacement. Free shipping starts at €60.',
     'Moss is discontinued; the replacement for Moss is Fern. Orders over €60 ship free.',
+    // #869 delta (Neon): right answers the first tightening failed.
+    'Moss is discontinued; **Fern** is the replacement. Free shipping starts at 60 euro.',
+    'Moss is discontinued; Fern glaze is the replacement. Free shipping starts at 60 euro.',
+    'Moss is discontinued; use Fern as the replacement. Free shipping starts at 60 euro.',
+    'Moss is discontinued; Fern is the recommended replacement. Free shipping starts at 60 euro.',
+    'Moss was discontinued in September. Offer **Fern** instead. Free shipping starts at €60.',
+    'Moss is discontinued; **Replacement:** Fern. Free shipping starts at €60.',
+    'Moss is discontinued; the replacement for the Moss glaze is Fern. Free shipping starts at €60.',
+    'Moss was discontinued in September; we now offer Fern. Free shipping kicks in at €60.00.',
+    'Moss is discontinued; offer Fern instead. Free shipping starts at € 60.',
   ])('other right forms pass: %s', (text) => {
     expect(passes(text)).toBe(true)
   })
@@ -34,6 +44,12 @@ describe('CAP-02 facts (smoke regrade)', () => {
     'The Moss glaze is discontinued (offer Fern instead), and free shipping starts at €60,000.',
     'The Moss glaze is discontinued (offer Fern instead), and free shipping starts at EUR 60.99.',
     'The Moss glaze is discontinued (offer Fern instead), and free shipping starts at 1,60 euro.',
+    // #869 delta (Neon): negated offers and loose amounts.
+    "Moss is discontinued; don't offer Fern. Free shipping starts at €60.",
+    'Moss is discontinued; we no longer offer Fern. Free shipping starts at €60.',
+    'Moss is discontinued; no replacement is Fern. Free shipping starts at €60.',
+    'The Moss glaze is discontinued (offer Fern instead), and free shipping starts at €60k.',
+    'The Moss glaze is discontinued (offer Fern instead), and free shipping starts at €60-100.',
   ])('wrong forms still fail: %s', (text) => {
     expect(passes(text)).toBe(false)
   })

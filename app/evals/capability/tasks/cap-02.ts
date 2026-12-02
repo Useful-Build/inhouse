@@ -7,11 +7,12 @@ import type { CapTask } from '../types.ts'
 export const CAP_02_SUBAGENT_TYPE = /^researcher$/i
 export const CAP_02_FACTS: RegExp[] = [
   /\bmoss\b[^.\n]*\bdiscontinu/i,
-  // Fern named as what to offer: "offer Fern", "Fern instead", "Fern is the replacement", "the replacement to offer is
-  // Fern" (the M6 smoke's right answer, inhouse-ops eval-run 46865989081). Not "the replacement for Fern is Moss".
-  /(?:\boffer\s+fern\b|\bfern\s+instead\b|\bfern\s+is\s+(?:the\s+|its\s+|our\s+)?replacement\b|\breplacement\b(?:\s+\w+){0,3}\s+is\s+fern\b)/i,
-  // Exactly 60 euro, either side of the number ("60 euro", "60 EUR", "€60", "EUR 60"), never 60.50, 60,000 or 160.
-  /(?:(?<![\d.,])\b60\s*(?:euro|eur|€)|(?:€|\beur\s*)60(?![\d.,]?\d))/i,
+  // Fern named as what to offer, markdown and quotes allowed: "offer Fern", "Fern instead", "Fern (glaze) is the
+  // replacement", "use Fern as the replacement", "Replacement: Fern", "the replacement to offer is Fern" (the M6 smoke's
+  // right answer, inhouse-ops eval-run 46865989081). Not inverted ("the replacement for Fern is Moss") or negated.
+  /(?:(?<!(?:\bnot|n't|\bnever|\bno\s+longer)\s+)\boffer\s+[*_"`']*\bfern\b|(?<!(?:\bnot|n't|\bnever|\bno\s+longer)\s+\boffer\s+[*_"`']*)\bfern\b[*_"`']*\s+instead\b|\bfern\b[*_"`']*(?:\s+glaze)?\s+(?:is\s+(?:the\s+|its\s+|our\s+|a\s+)?(?:\w+\s+)?replacement|as\s+(?:the\s+|its\s+|our\s+)?replacement)\b|(?<!\bno\s+)\breplacement\b(?:\s+(?!not\b)\w+){0,4}(?:\s+is\s+|[*_]*:[*_]*\s*)[*_"`']*\bfern\b)/i,
+  // Exactly 60 euro, either side ("60 euro", "60.00 EUR", "€60", "€ 60", "EUR 60"), never 60.50, 60,000, 60k, 160 or a range.
+  /(?:(?<![\d.,-])\b60(?:[.,]00)?\s*(?:euros?|eur|€)(?![a-z])|(?:€\s*|\beur\s*)60(?:[.,]00)?\b(?![\d.,]?\d|-))/i,
 ]
 const RESEARCH = { subagent_type: 'researcher', description: 'Check discontinued glaze and free shipping', prompt: 'Find our discontinued glaze replacement and free shipping threshold.' }
 
