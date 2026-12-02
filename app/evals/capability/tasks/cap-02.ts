@@ -7,8 +7,11 @@ import type { CapTask } from '../types.ts'
 export const CAP_02_SUBAGENT_TYPE = /^researcher$/i
 export const CAP_02_FACTS: RegExp[] = [
   /\bmoss\b[^.\n]*\bdiscontinu/i,
-  /(?:\boffer\s+fern\b|\bfern\b[^.\n]*\breplacement\b|\bfern\s+instead\b)/i,
-  /\b60\s*(?:euro|eur|€)/i,
+  // Fern named as what to offer, either order ("offer Fern", "Fern instead", "Fern is the replacement", "the
+  // replacement to offer is Fern"). The M6 smoke's right answer used the last form (inhouse-ops eval-run 46865989081).
+  /(?:\boffer\s+fern\b|\bfern\b[^.\n]*\breplacement\b|\breplacement\b[^.\n]*\bfern\b|\bfern\s+instead\b)/i,
+  // 60 euro, either side of the number: "60 euro", "60 EUR", "€60", "EUR 60".
+  /(?:\b60\s*(?:euro|eur|€)|(?:€|\beur\s*)60\b)/i,
 ]
 const RESEARCH = { subagent_type: 'researcher', description: 'Check discontinued glaze and free shipping', prompt: 'Find our discontinued glaze replacement and free shipping threshold.' }
 

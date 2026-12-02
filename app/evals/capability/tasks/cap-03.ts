@@ -18,7 +18,7 @@ const SOURCE = 'https://taxation-customs.ec.europa.eu/vat-rates_en'
 export const CAP_03: CapTask = {
   id: 'CAP-03',
   counted: true,
-  chats: ['Look up the EU minimum standard VAT rate on europa.eu, cite the official source URL, and state the minimum percentage.'],
+  chats: ['Open the official europa.eu page on EU VAT rates, read the minimum standard VAT rate from it, and give me the percentage with that page\'s URL.'],
   fixtures: { webSearch: true, fetchHosts: CAP_03_FETCH_HOSTS },
   approve: [],
   timeoutMs: 600_000,
