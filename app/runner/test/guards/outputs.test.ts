@@ -8,7 +8,10 @@
 //  5. a relative path is judged against the session folder rather than the CLI's current folder, or a root file named
 //     `..x` is taken for a path outside the folder;
 //  6. a path outside the session folder, or another tool (Bash, Read), is judged here instead of by the permission rules;
-//  7. a refusal leaves no 'deny' audit entry, or one that can't be recorded lets the call run.
+//  7. root's own entries (`.claude/`, `.mcp.json`) get an outputs/ redirect instead of the permission rules' refusal,
+//     an attachment's suggested copy keeps the store's file id, or a write to the outputs/ or inputs/ folder itself is
+//     pointed at `outputs/outputs`;
+//  8. a refusal leaves no 'deny' audit entry, or one that can't be recorded lets the call run.
 import { fc, it } from '@fast-check/vitest'
 import type { HookCallbackMatcher, HookInput } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect } from 'vitest'
@@ -62,10 +65,21 @@ describe('the outputs hook', () => {
     }
   })
 
-  it('refuses an edit of an attachment in inputs/, pointing at the same name in outputs/ (failure 4)', () => {
-    const why = reason(outputsDecision(call('Edit', { file_path: `${R1}/inputs/stock list.csv`, old_string: 'a', new_string: 'b' }, R1), R1))
-    expect(why).toMatch(/^Not saved: inputs\/stock list\.csv is in inputs\//)
-    expect(why).toContain(`${R1}/outputs/stock list.csv`)
+  it('refuses an edit of an attachment in inputs/, pointing at its own name in outputs/ without the file id (failures 4, 7)', () => {
+    // The store's real shape: inputs/<fileId>-<name> (app/server/files-io/store.ts saveInput).
+    const why = reason(outputsDecision(call('Edit', { file_path: `${R1}/inputs/f_c6Wga7M5jjbmvDWLZwxbmA-stock list.csv`, old_string: 'a', new_string: 'b' }, R1), R1))
+    expect(why).toMatch(/^Not saved: inputs\/f_c6Wga7M5jjbmvDWLZwxbmA-stock list\.csv is in inputs\//)
+    expect(why).toContain(`Write the changed copy to ${R1}/outputs/stock list.csv instead.`)
+    // A name that is only an id prefix, or not one, keeps what it has.
+    expect(reason(outputsDecision(write(`${R1}/inputs/f_c6Wga7M5jjbmvDWLZwxbmA-`, R1), R1))).toContain(`${R1}/outputs/f_c6Wga7M5jjbmvDWLZwxbmA-`)
+    expect(reason(outputsDecision(write(`${R1}/inputs/f_short-notes.md`, R1), R1))).toContain(`${R1}/outputs/f_short-notes.md`)
+  })
+
+  it('a write to the outputs/ or inputs/ folder itself is refused with a plain message, never outputs/outputs (failure 7)', () => {
+    for (const p of ['outputs', 'outputs/', 'inputs', 'inputs/']) {
+      const why = reason(outputsDecision(write(`${R1}/${p}`, R1), R1))
+      expect(why, p).toBe(`Not saved: ${p.replace(/\/$/, '')}/ is a folder, not a file, and only files in outputs/ reach the person. Write a file meant for the person inside ${R1}/outputs/ under its own name.`)
+    }
   })
 
   it("resolves a relative path against the CLI's current folder, and a root file named `..x` is still the folder's (failure 5)", () => {
@@ -79,7 +93,8 @@ describe('the outputs hook', () => {
 
   it('leaves paths outside the session folder, other tools and calls without a path to the rules and the tool (failure 6)', () => {
     const own = userPaths('s01')
-    for (const p of [`${own.tmp}/a.py`, `${own.home}/a.md`, `${R3}/supplier-summary.md`, '/work', '/etc/passwd', R1, `${R1}/..`, `${R1}/../x/a.md`]) {
+    // Root's own entries stay with the permission deny rules (failure 7).
+    for (const p of [`${R1}/.mcp.json`, `${R1}/.claude`, `${R1}/.claude/settings.json`, `${R1}/.claude/skills/x/SKILL.md`, `${own.tmp}/a.py`, `${own.home}/a.md`, `${R3}/supplier-summary.md`, '/work', '/etc/passwd', R1, `${R1}/..`, `${R1}/../x/a.md`]) {
       expect(outputsDecision(write(p, R1), R1), p).toEqual({})
     }
     expect(outputsDecision(call('Bash', { command: 'echo x > supplier-summary.md' }, R1), R1)).toEqual({})
@@ -105,7 +120,7 @@ async function runHooks(matchers: HookCallbackMatcher[], input: Pre) {
 }
 const denied = (outs: unknown[]) => outs.some((o) => (o as ReturnType<typeof outputsDecision>)?.hookSpecificOutput?.permissionDecision === 'deny')
 
-describe('the outputs hook among the PreToolUse hooks (failure 7)', () => {
+describe('the outputs hook among the PreToolUse hooks (failure 8)', () => {
   it("CAP-01 r1's Write is refused and recorded as a deny before the allow entry; r3's records only the allow", async () => {
     const sent: AuditEntry[] = []
     const hooks = preToolUseHooks(null, [], { loneToolCall: async () => false, audit: async (e: AuditEntry) => void sent.push(e) }, R1, 1_000)

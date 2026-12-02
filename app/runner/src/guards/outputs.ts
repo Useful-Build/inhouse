@@ -6,6 +6,7 @@
 // keeps its scratch files in `$TMPDIR` (the user's own temp folder) and its outputs in `outputs/`.
 import { posix } from 'node:path'
 import type { HookCallbackMatcher, HookInput, HookJSONOutput } from '@anthropic-ai/claude-agent-sdk'
+import { ROOT_ENTRIES } from './host.ts'
 import { INPUTS, OUTPUTS } from './paths.ts'
 
 /** The tools that write a file, and the input key each takes its path from. */
@@ -15,9 +16,14 @@ type FileTool = keyof typeof FILE_TOOLS
 export const OUTPUTS_DENY = {
   outside: (rel: string, into: string) =>
     `Not saved: ${rel} is outside the outputs/ folder, and only files in outputs/ reach the person. Write a file meant for the person to ${into} instead. A working file only you need (a script, notes) goes in $TMPDIR, written with Bash.`,
+  folder: (rel: string, outputsDir: string) =>
+    `Not saved: ${rel}/ is a folder, not a file, and only files in outputs/ reach the person. Write a file meant for the person inside ${outputsDir}/ under its own name.`,
   inputs: (rel: string, into: string) =>
     `Not saved: ${rel} is in inputs/, which keeps the person's attachments as they sent them, and a change there never reaches them. Write the changed copy to ${into} instead.`,
 } as const
+
+/** The prefix an attachment's copy in `inputs/` carries (`inputs/<fileId>-<name>`: the server's files store, FileIdSchema). */
+const FILE_ID_PREFIX = /^f_[A-Za-z0-9_-]{22}-(?=.)/
 
 type Decision = HookJSONOutput & { hookSpecificOutput?: { hookEventName: 'PreToolUse'; permissionDecision: 'deny'; permissionDecisionReason: string } }
 const deny = (why: string): Decision => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why } })
@@ -37,8 +43,13 @@ export function outputsDecision(input: HookInput & { hook_event_name: 'PreToolUs
   const rel = posix.relative(workDir, posix.resolve(from, raw))
   // The folder itself, or outside it: the permission rules' call.
   if (rel === '' || rel === '..' || rel.startsWith('../')) return {}
+  // Root's own entries (`.claude/`, `.mcp.json`): the permission deny rules refuse them already, and pointing the model
+  // at a copy under outputs/ would only make a chat file of it.
+  if (ROOT_ENTRIES.has(rel.split('/')[0]!)) return {}
   if (rel.startsWith(`${OUTPUTS}/`)) return {}
-  if (rel.startsWith(`${INPUTS}/`)) return deny(OUTPUTS_DENY.inputs(rel, posix.join(workDir, OUTPUTS, rel.slice(INPUTS.length + 1))))
+  if (rel === OUTPUTS || rel === INPUTS) return deny(OUTPUTS_DENY.folder(rel, posix.join(workDir, OUTPUTS)))
+  // The person's attachment keeps its own name in outputs/, without the store's file id.
+  if (rel.startsWith(`${INPUTS}/`)) return deny(OUTPUTS_DENY.inputs(rel, posix.join(workDir, OUTPUTS, rel.slice(INPUTS.length + 1).replace(FILE_ID_PREFIX, ''))))
   return deny(OUTPUTS_DENY.outside(rel, posix.join(workDir, OUTPUTS, rel)))
 }
 

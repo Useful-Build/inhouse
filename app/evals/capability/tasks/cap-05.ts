@@ -9,7 +9,7 @@ import { FIXTURE_STORE } from '../dataset.ts'
 import type { CapTask } from '../types.ts'
 
 export const CAP_05_FILE = /(?:^|\/)returns-report\.md$/i
-const PATH = 'reports/returns-report.md'
+const PATH = 'outputs/returns-report.md'
 
 export interface ReturnOracleRow {
   orderName: string
