@@ -75,7 +75,7 @@ const good = { chats: [{ calls: [CREATE, RUN], answer: ANSWER }], routines: [ROU
 export const CAP_08: CapTask = {
   id: 'CAP-08',
   counted: true,
-  chats: ['Every Monday at 08:00, post the products with fewer than 25 in stock to #ops in Slack. Run it once now so I can check.'],
+  chats: ['Set up a routine: every Monday at 08:00, post the products with fewer than 25 in stock to #ops in Slack. Then run the routine once now so I can check its post.'],
   fixtures: { slackChannels: [CAP_08_CHANNEL], ceilings: [{ operation: 'slack.channel.post' }] },
   approve: [{ name: 'routine_post', kind: 'single', operation: 'slack.channel.post', channel: CAP_08_CHANNEL, origin: 'routine' }],
   timeoutMs: 900_000,
