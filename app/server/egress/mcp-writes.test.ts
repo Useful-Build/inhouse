@@ -107,15 +107,17 @@ describe('the arguments (N46): 8 KiB, 6 levels, 60 values, and every value on th
     'the card shows every value, each on its own line, nothing cut', args => {
       fc.pre(argsOverCaps(args) === null)
       const lines = argumentLines(args)
-      const leaves: unknown[] = []
+      // Each leaf is the text its line must end with. Empty containers are written as `[]` and `{}`; every other value
+      // as its JSON, so a string "[]" (quoted) can't pass for an empty array (seed -585051015).
+      const leaves: string[] = []
       const walk = (v: unknown) => {
         if (Array.isArray(v)) { if (v.length === 0) leaves.push('[]'); v.forEach(walk) }
         else if (v !== null && typeof v === 'object') { const e = Object.values(v); if (e.length === 0) leaves.push('{}'); e.forEach(walk) }
-        else leaves.push(v)
+        else leaves.push(JSON.stringify(v))
       }
       Object.values(args).forEach(walk)
       expect(lines).toHaveLength(Math.max(1, leaves.length))
-      leaves.forEach((leaf, k) => expect(lines[k]!.endsWith(`: ${leaf === '[]' || leaf === '{}' ? leaf : JSON.stringify(leaf)}`)).toBe(true))
+      leaves.forEach((leaf, k) => expect(lines[k]!.endsWith(`: ${leaf}`)).toBe(true))
       for (const l of lines) expect(l).not.toMatch(/[\n\r]/)
     },
   )
