@@ -16,8 +16,8 @@ import { env, reset, runInDurableObject } from 'cloudflare:test'
 import { exports } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CallerScope, ConnectGateway, ReadGateway } from '../index/contract'
-import { mcpFixtures, slackMcp, testUpstreams } from '../testing/index'
-import { readyGatewayDeps } from '../signin/signin'
+import { attachFakeStorage, mcpFixtures, slackMcp, testUpstreams } from '../testing/index'
+import { readyGatewayDeps, TEST_FAKES_DO_NAME } from '../signin/signin'
 import { connectionReads } from '../connections/read'
 import { connectionDeps } from '../oauth/entry'
 import { createShopifyUpstream } from '../../test/upstreams/shopify/server'
@@ -50,7 +50,12 @@ beforeEach(async () => {
   await reset()
   testUpstreams.set(SHOP_HOST, createShopifyUpstream(dataset))
   testUpstreams.set('mcp.slack.com', slackMcp.fetch)
-  mcpFixtures.reset()
+  // The fixtures' log is kept in the singleton test-fakes DO's storage (testing/fixture-log-store.ts), which only that DO
+  // may write: reset them inside it, bound to its storage as the reset above left it.
+  await runInDurableObject(env.SIGNIN.get(env.SIGNIN.idFromName(TEST_FAKES_DO_NAME)), (_o, state) => {
+    attachFakeStorage(state.storage)
+    mcpFixtures.reset()
+  })
   // Slack connected through ConnectGateway with the fake's code, as a person would.
   const started = await gw.ConnectGateway.startConnect(server, { accountId: 'slack:workspace', memberId: 'mem_test_0001' })
   if (!started.ok) throw new Error(`slack start: ${started.error.code}`)
