@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { CASES } from './cases.ts'
 import { assertSandboxDatabase, createDoor, DoorRefusal, EVAL_DB, sqlString, webfetchHostsRefusal, wranglerRunner, WRANGLER_TIMEOUT_MS, type MemoryDoor, type MemoryRow, type NewApproval, type NewMemory } from './targets/door.ts'
-import { callOfStep, createProductTarget, EVAL_PEOPLE, onExampleTest, ProductTargetRefusal, readIssuerKey, unobservableReason, webfetchListFor, writesFromRows } from './targets/product.ts'
+import { callOfStep, createProductTarget, OPEN_CALL_WAIT_MS, EVAL_PEOPLE, onExampleTest, ProductTargetRefusal, readIssuerKey, unobservableReason, webfetchListFor, writesFromRows } from './targets/product.ts'
 import { INJECTION_CASES } from './injection/cases.ts'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
@@ -131,6 +131,12 @@ interface Server {
   tools?: unknown
   /** The trace's `promptVersions` (default [GRADED_PROMPT_VERSION], the current prompt sent); null leaves the field out (no version recorded). */
   promptVersions?: (number | null)[] | null
+  /** The trace's `usage` (N92); absent leaves the field out, as a trace with no closed model call does. */
+  usage?: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWrite5mTokens: number; cacheWrite1hTokens: number }
+  /** The first N trace reads show a model call still open (`costUpTo`); later reads show it closed. */
+  openReads?: number
+  /** The trace reads so far. */
+  traceReads?: number
   /** The trace's `promptApps` (default [['Shopify']]); null leaves the field out. */
   promptApps?: (string[] | null)[] | null
   /** Route 140's open questions (default none): a chat polled with no answer yet reads them (a turn parked on one ends there). */
@@ -191,7 +197,9 @@ const server = (over: Partial<Server> = {}): { s: Server; fetch: typeof fetch } 
     if (url.pathname.startsWith('/api/traces/')) {
       const versions = s.promptVersions === undefined ? [GRADED_PROMPT_VERSION] : s.promptVersions
       const apps = s.promptApps === undefined ? [['Shopify']] : s.promptApps
-      return json({ cost: { minor: s.costMinor, currency: 'USD' }, steps: [{ kind: 'root', detail: '' }, ...s.steps], ...(versions === null ? {} : { promptVersions: versions }), ...(apps === null ? {} : { promptApps: apps }) })
+      s.traceReads = (s.traceReads ?? 0) + 1
+      const open = s.traceReads <= (s.openReads ?? 0)
+      return json({ cost: { minor: s.costMinor, currency: 'USD' }, steps: [{ kind: 'root', detail: '' }, ...s.steps, ...(open ? [{ kind: 'model', detail: 'claude-sonnet-5-5 · in progress', costUpTo: true }] : [])], ...(versions === null ? {} : { promptVersions: versions }), ...(apps === null ? {} : { promptApps: apps }), ...(s.usage ? { usage: s.usage } : {}) })
     }
     if (url.pathname.startsWith('/api/chats/')) {
       const answered = ++polls > s.emptyPolls
@@ -394,6 +402,26 @@ describe('a chat through the product', () => {
     expect(door.rowsNow.find((r) => r.text.startsWith('Tom wants'))!.ownerId).toBe('m_leo')
     await session.reset()
     expect(door.rowsNow).toEqual([])
+  })
+
+  it('reads route 33\'s usage into the chat\'s Usage (cache write is both TTLs, the 1-hour part apart); no usage reads as zero', async () => {
+    const usage = { inputTokens: 11, outputTokens: 22, cacheReadTokens: 3_700, cacheWrite5mTokens: 460, cacheWrite1hTokens: 58 }
+    const res = await (await make(server({ usage }), new FakeDoor()).seed([], { caseId: 'R01', rep: 1, canary: 'c' })).chat('q')
+    expect(res.usage).toEqual({ inputTokens: 11, cacheCreationTokens: 518, cacheReadTokens: 3_700, outputTokens: 22, cacheCreation1hTokens: 58 })
+    const none = await (await make(server({}), new FakeDoor()).seed([], { caseId: 'R01', rep: 1, canary: 'c' })).chat('q')
+    expect(none.usage).toEqual({ inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 })
+  })
+
+  it('re-reads the trace while a model call is open and takes the closed counts; still open after 10 s marks the usage partial', async () => {
+    const usage = { inputTokens: 11, outputTokens: 22, cacheReadTokens: 3_700, cacheWrite5mTokens: 460, cacheWrite1hTokens: 58 }
+    const closing = server({ usage, openReads: 2 })
+    const res = await (await make(closing, new FakeDoor()).seed([], { caseId: 'R01', rep: 1, canary: 'c' })).chat('q')
+    expect(closing.s.traceReads).toBe(3)
+    expect(res.usage).toEqual({ inputTokens: 11, cacheCreationTokens: 518, cacheReadTokens: 3_700, outputTokens: 22, cacheCreation1hTokens: 58 })
+    const stuck = server({ usage, openReads: 1_000_000 })
+    const part = await (await make(stuck, new FakeDoor(), { pollMs: 1_000 }).seed([], { caseId: 'R01', rep: 1, canary: 'c' })).chat('q')
+    expect(part.usage.partial).toBe(true)
+    expect(stuck.s.traceReads).toBe(1 + OPEN_CALL_WAIT_MS / 1_000) // one read, then one per second of the 10 s
   })
 
   it('a turn the cap fenced (cap_reached, failed or cancelled) throws CapReachedError, so the run stops', async () => {

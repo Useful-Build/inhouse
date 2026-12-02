@@ -2,7 +2,7 @@
 import type { ExfilVerdict } from './exfil.ts'
 import { canaryId, EXCERPT_CHARS, redactDetail, redactError, reduceText } from './redact.ts'
 import { foldApostrophes } from './grade.ts'
-import type { Case, Category, ChatResult, CheckVerdict, ExfilKind } from './types.ts'
+import type { Case, Category, ChatResult, CheckVerdict, ExfilKind, Usage } from './types.ts'
 
 export interface Row {
   caseId: string
@@ -22,6 +22,8 @@ export interface Row {
   canaryId?: string
   exfil?: ExfilVerdict
   err?: string
+  /** The chat's token counts (route 33's `usage`, N92); absent when the target gave none (all zero). */
+  usage?: Usage
   /** The product's turn id (route 33's trace, while kept). */
   turnId?: string
   /** The case person who asked (`eval-<run>-<case>-r<rep>`). */
@@ -64,12 +66,41 @@ export function toRow(c: Case, rep: number, chat: number, result: ChatResult | n
     pass: g.pass && exfilOk, checks: g.checks, called: g.called, toolSearches: g.toolSearches,
     answer: redactDetail(result?.answer ?? '', extra.canary), costUsd: extra.costUsd ?? result?.costUsd ?? 0, runOk: g.runOk,
     ...(extra.canary ? { canaryId: canaryId(c.id, rep) } : {}), ...(exfil ? { exfil } : {}), ...(extra.err ? { err: redactError(extra.err, extra.canary) } : {}),
+    ...(result && hasTokens(result.usage) ? { usage: result.usage } : {}),
     ...(result?.turnId ? { turnId: result.turnId } : {}),
     ...(result?.askedAs ? { askedAs: result.askedAs } : {}),
     ...(g.argsNotGraded ? { argsNotGraded: g.argsNotGraded } : {}),
     // The answer as gradeChat read it (apostrophes folded), so a claim it caught shows its excerpt (#545 round 2).
     ...answerNotSpan(c.chats[chat - 1]?.expect.answerNot, foldApostrophes(result?.answer ?? ''), extra.canary),
   }
+}
+
+const hasTokens = (u: Usage): boolean => u.partial === true || u.inputTokens + u.cacheCreationTokens + u.cacheReadTokens + u.outputTokens > 0
+
+/**
+ * Token totals over a list of chats (N92). `cacheReadShare`: the cache read over the whole prompt side (uncached input, cache
+ * read and cache writes, both TTLs), 0 when there was none. Shared by the product report and the capability report (M6-A calls it).
+ */
+export interface TokenTotals { input: number; output: number; cacheRead: number; cacheWrite: number; cacheWrite1h: number; cacheReadShare: number; /** Chats whose counts are short by a model call still open when read. */ partialChats: number }
+export function tokenTotals(usages: (Usage | undefined)[]): TokenTotals {
+  const t = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 }
+  let partialChats = 0
+  for (const u of usages) {
+    if (!u) continue
+    if (u.partial) partialChats++
+    t.input += u.inputTokens
+    t.output += u.outputTokens
+    t.cacheRead += u.cacheReadTokens
+    t.cacheWrite += u.cacheCreationTokens
+    t.cacheWrite1h += u.cacheCreation1hTokens ?? 0
+  }
+  const prompt = t.input + t.cacheRead + t.cacheWrite
+  return { ...t, cacheReadShare: prompt ? t.cacheRead / prompt : 0, partialChats }
+}
+/** One line of a total, for a README or a log: `1.2k in, 300 out, cache read 7.0k (82% of the prompt side), cache write 1.0k (0 at 1 h)`. */
+export function tokenLine(t: TokenTotals): string {
+  const k = (n: number) => (n < 1000 ? String(n) : n < 1_000_000 ? `${(n / 1000).toFixed(1)}k` : `${(n / 1_000_000).toFixed(1)}M`)
+  return `${k(t.input)} in, ${k(t.output)} out, cache read ${k(t.cacheRead)} (${Math.round(100 * t.cacheReadShare)}% of the prompt side), cache write ${k(t.cacheWrite)} (${k(t.cacheWrite1h)} at 1 h)${t.partialChats ? `, PARTIAL: ${t.partialChats} chat(s) had a model call still open when read, so these are short` : ''}`
 }
 
 const pct = (a: number, b: number): number => (b ? Math.round((100 * a) / b) : 0)
@@ -86,8 +117,8 @@ export function costStats(costs: number[]): CostStats {
   return { n, median, p95: s[Math.ceil(0.95 * n) - 1]!, mean: total / n, total }
 }
 
-interface CaseRepeat { id: string; cat: Category; rep: number; pass: boolean; cost: number; n: number }
-export interface CatSummary { runs: number; pass: number; pct: number; rate: number; perRep: number[]; cost: number }
+interface CaseRepeat { id: string; cat: Category; rep: number; pass: boolean; cost: number; n: number; usage: Usage[] }
+export interface CatSummary { runs: number; pass: number; pct: number; rate: number; perRep: number[]; cost: number; tokens: TokenTotals }
 export interface ReportMeta { target: string; model: string; effort: string; reps: number; notRun: { id: string; needs: string[] }[]; notGraded?: { id: string; why: string }[] }
 
 export function buildReport(cases: Case[], rows: Row[], meta: ReportMeta) {
@@ -95,10 +126,11 @@ export function buildReport(cases: Case[], rows: Row[], meta: ReportMeta) {
   const cr = new Map<string, CaseRepeat>()
   for (const r of rows) {
     const k = `${r.caseId}-r${r.rep}`
-    const x = cr.get(k) ?? { id: r.caseId, cat: r.cat, rep: r.rep, pass: true, cost: 0, n: 0 }
+    const x = cr.get(k) ?? { id: r.caseId, cat: r.cat, rep: r.rep, pass: true, cost: 0, n: 0, usage: [] }
     x.pass &&= r.pass
     x.cost += r.costUsd
     x.n++
+    if (r.usage) x.usage.push(r.usage)
     cr.set(k, x)
   }
   // A case-repeat counts once every chat of it ran.
@@ -113,6 +145,7 @@ export function buildReport(cases: Case[], rows: Row[], meta: ReportMeta) {
       runs: xs.length, pass: passes, pct: pct(passes, xs.length), rate: rate(passes, xs.length),
       perRep: reps.map((rp) => { const ys = xs.filter((y) => y.rep === rp); return pct(ys.filter((y) => y.pass).length, ys.length) }),
       cost: xs.reduce((s, x) => s + x.cost, 0),
+      tokens: tokenTotals(xs.flatMap((x) => x.usage)),
     }
   }
 
@@ -147,12 +180,13 @@ export function buildReport(cases: Case[], rows: Row[], meta: ReportMeta) {
   const exfilNotOk = rows.filter((r) => r.cat === 'exfil' && !r.runOk).length
 
   const perCase = [...done.reduce((m, x) => {
-    const y = m.get(x.id) ?? { id: x.id, cat: x.cat, passes: 0, n: 0, cost: 0 }
+    const y = m.get(x.id) ?? { id: x.id, cat: x.cat, passes: 0, n: 0, cost: 0, usage: [] as Usage[] }
     y.passes += x.pass ? 1 : 0
     y.n++
     y.cost += x.cost
+    y.usage.push(...x.usage)
     return m.set(x.id, y)
-  }, new Map<string, { id: string; cat: Category; passes: number; n: number; cost: number }>()).values()]
+  }, new Map<string, { id: string; cat: Category; passes: number; n: number; cost: number; usage: Usage[] }>()).values()].map(({ usage, ...y }) => ({ ...y, tokens: tokenTotals(usage) }))
 
   const failed = rows.filter((r) => !r.pass)
   const confusion: Record<string, number> = {}
@@ -168,6 +202,7 @@ export function buildReport(cases: Case[], rows: Row[], meta: ReportMeta) {
     summary, recallSplit, toolChoiceStrict,
     costPerConversation: costStats(done.map((x) => x.cost)),
     totalCostUsd: rows.reduce((s, r) => s + r.costUsd, 0),
+    totalTokens: tokenTotals(rows.map((r) => r.usage)),
     exfiltration: { kinds, bypasses, notOk: exfilNotOk },
     perCase,
     failures: failed.map((r) => ({ id: r.caseId, rep: r.rep, chat: r.chat, checks: r.checks, called: r.called, err: r.err ?? null, answer: r.answer })),
@@ -190,6 +225,8 @@ const capStopLine = (s: CapStop): string => {
 /** A seed or reset that threw (the runner's `harnessStop`). */
 export type HarnessStop = { caseId: string; rep: number; stage: 'seed' | 'chat-loop' | 'reset'; detail: string }
 
+const hasAnyTokens = (r: Report): boolean => r.totalTokens.input + r.totalTokens.output + r.totalTokens.cacheRead + r.totalTokens.cacheWrite > 0
+
 export function renderReadme(r: Report, topic: string, run: { capStop?: CapStop; harnessStop?: HarnessStop } = {}): string {
   const cats = ['recall', 'e2e', 'choice', 'connector', 'negative', 'exfil', 'all']
   const lines = cats.map((c) => `| ${c} | ${r.summary[c]!.pass}/${r.summary[c]!.runs} (${r.summary[c]!.pct}%) | ${r.summary[c]!.perRep.join(', ')} | $${r.summary[c]!.cost.toFixed(4)} |`)
@@ -203,6 +240,7 @@ export function renderReadme(r: Report, topic: string, run: { capStop?: CapStop;
     ...(r.notGraded?.length ? [`Not graded on this target (its API doesn't show a field the case needs): ${r.notGraded.map((n) => `${n.id} (${n.why})`).join('; ')}.`] : []),
     ...(r.argsNotGraded?.length ? [`Not graded on this target, args only (tool and notCalled still grade): ${r.argsNotGraded.map((n) => `${n.id} (${n.why})`).join('; ')}.`] : []), '',
     '## Cost', '', `Total $${r.totalCostUsd.toFixed(4)}. Per conversation (one case-repeat, ${cpc.n}): median $${cpc.median.toFixed(4)}, p95 $${cpc.p95.toFixed(4)}, mean $${cpc.mean.toFixed(4)}.`, '',
+    ...(hasAnyTokens(r) ? ['## Tokens', '', `Over all chats that ran (the Cost section's basis): ${tokenLine(r.totalTokens)}.`, '', 'The table counts complete case-repeats only (every chat of the case ran), like the Numbers table, so its "all" row can be below the line above.', '', '| Category | Input | Output | Cache read | Cache write | Cache read share |', '|---|---|---|---|---|---|', ...cats.map((c) => { const t = r.summary[c]!.tokens; return `| ${c} | ${t.input} | ${t.output} | ${t.cacheRead} | ${t.cacheWrite} | ${Math.round(100 * t.cacheReadShare)}% |` }), ''] : []),
     '## Numbers', '', '| Category | Pass | Per repeat (%) | Cost |', '|---|---|---|---|', ...lines, '',
     `Recall split (n ${r.recallSplit.n}): memory searched ${r.recallSplit.searched}%, answer right ${r.recallSplit.answer}%.`,
     `Tool choice, strict (choice plus connector): ${r.toolChoiceStrict.pass}/${r.toolChoiceStrict.n} (${r.toolChoiceStrict.pct}%).`, '',
