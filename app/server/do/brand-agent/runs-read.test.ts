@@ -125,8 +125,43 @@ describe('route 33: usage (N92)', () => {
     h.core.renewModelCall(a.turnId, 'c4', usage(500, 600, 1_000, { read: 900_000, w5m: 800_000, w1h: 700_000 }))
     await settle()
     expect(h.core.readTrace(a.turnId, { owner: MEMBER })!.usage).toEqual({ inputTokens: 11, outputTokens: 22, cacheReadTokens: 3_700, cacheWrite5mTokens: 460, cacheWrite1hTokens: 58 })
-    // A run's trace sums its turns.
-    expect(h.core.readTrace(a.runId, { all: true })!.usage).toEqual({ inputTokens: 11, outputTokens: 22, cacheReadTokens: 3_700, cacheWrite5mTokens: 460, cacheWrite1hTokens: 58 })
+  }))
+})
+
+describe('route 33: usage across turns and refused calls (N92)', () => {
+  const worst = { model: 'claude-sonnet-5-5', inputTokens: 2000, maxTokens: 1000, modifiers: {}, micro: 10_000 }
+  const close = async (h: Parameters<Parameters<typeof inAgent>[0]>[0], turnId: string, id: string, u: ReturnType<typeof usage> & { refused?: true }) => {
+    void h.core.admitModelCall(turnId, id, worst)
+    await settle()
+    h.core.renewModelCall(turnId, id, usage(0, 0, 0))
+    h.core.releaseModelCall(turnId, id, { usage: u, cut: false })
+    await settle()
+  }
+
+  it("a run's trace sums its turns (and a turn's trace only its own)", () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-usg02'))
+    await settle()
+    h.push(a.turnId, ev.started())
+    await close(h, a.turnId, 'c1', usage(10, 20, 1_000, { read: 300, w5m: 40, w1h: 5 }))
+    const b = ok(await h.submit('c1', 'key-usg03'))
+    await settle()
+    expect(b.runId).toBe(a.runId)
+    h.push(a.turnId, ...fullAnswer('done', 2))
+    await settle()
+    h.push(b.turnId, ev.started())
+    await close(h, b.turnId, 'c2', usage(1, 2, 1_000, { read: 700, w5m: 60, w1h: 8 }))
+    await settle()
+    expect(h.core.readTrace(a.turnId, { owner: MEMBER })!.usage).toEqual({ inputTokens: 10, outputTokens: 20, cacheReadTokens: 300, cacheWrite5mTokens: 40, cacheWrite1hTokens: 5 })
+    expect(h.core.readTrace(b.turnId, { owner: MEMBER })!.usage).toEqual({ inputTokens: 1, outputTokens: 2, cacheReadTokens: 700, cacheWrite5mTokens: 60, cacheWrite1hTokens: 8 })
+    expect(h.core.readTrace(a.runId, { owner: MEMBER })!.usage).toEqual({ inputTokens: 11, outputTokens: 22, cacheReadTokens: 1_000, cacheWrite5mTokens: 100, cacheWrite1hTokens: 13 })
+  }))
+
+  it('a trace whose only closed call was refused has no usage', () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-usg04'))
+    await settle()
+    h.push(a.turnId, ev.started())
+    await close(h, a.turnId, 'c1', { ...usage(0, 0, 0), refused: true })
+    expect(h.core.readTrace(a.turnId, { owner: MEMBER })!.usage).toBeUndefined()
   }))
 })
 

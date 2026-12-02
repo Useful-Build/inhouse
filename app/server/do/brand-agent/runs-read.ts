@@ -121,7 +121,7 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
       const input = u ? u.inputTokens + u.cacheReadTokens + u.cacheWrite5mTokens + u.cacheWrite1hTokens : 0
       const output = u ? u.outputTokens : 0
       tokens += input + output
-      if (u && c.closed_at_ms !== null) {
+      if (u && c.closed_at_ms !== null && u.refused !== true) {
         closed = true
         sum.inputTokens += u.inputTokens
         sum.outputTokens += u.outputTokens

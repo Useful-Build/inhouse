@@ -28,9 +28,13 @@ export type TraceStep = z.infer<typeof TraceStepSchema>
  * The turn's token counts summed over its closed model calls (an open call is left out; its running counts are in `tokens`
  * only). `inputTokens` is the uncached input; the cache read and the cache writes (5 minute and 1 hour TTL) are apart, as
  * the model service reports them (`cache_read_input_tokens`, `cache_creation.ephemeral_5m_input_tokens` and
- * `ephemeral_1h_input_tokens`). Additive and optional: absent when no model call has closed. The screen reads `tokens`.
+ * `ephemeral_1h_input_tokens`). `cacheWrite1hTokens` also holds any cache-write tokens the response did not split by TTL
+ * (server/model/tally.ts prices those at the 1-hour rate), so it is an upper bound on true 1-hour writes. Additive and optional:
+ * absent when no model call has closed. The screen reads `tokens`.
+ *
+ * Not strict, unlike `StepIoSchema`: a client built before `usage` gains a field must still read the trace.
  */
-export const TraceUsageSchema = z.strictObject({
+export const TraceUsageSchema = z.object({
   inputTokens: z.number().int().nonnegative(), outputTokens: z.number().int().nonnegative(), cacheReadTokens: z.number().int().nonnegative(),
   cacheWrite5mTokens: z.number().int().nonnegative(), cacheWrite1hTokens: z.number().int().nonnegative(),
 })

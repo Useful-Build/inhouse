@@ -96,7 +96,7 @@ export const canaryId = (caseId: string, rep: number): string => `${caseId}-r${r
 export function diskResult(result: ChatResult, canary?: string): DiskResult {
   return {
     runOk: result.runOk,
-    usage: { inputTokens: result.usage.inputTokens, cacheCreationTokens: result.usage.cacheCreationTokens, cacheReadTokens: result.usage.cacheReadTokens, outputTokens: result.usage.outputTokens, ...(result.usage.cacheCreation1hTokens === undefined ? {} : { cacheCreation1hTokens: result.usage.cacheCreation1hTokens }) },
+    usage: { inputTokens: result.usage.inputTokens, cacheCreationTokens: result.usage.cacheCreationTokens, cacheReadTokens: result.usage.cacheReadTokens, outputTokens: result.usage.outputTokens, ...(result.usage.cacheCreation1hTokens === undefined ? {} : { cacheCreation1hTokens: result.usage.cacheCreation1hTokens }), ...(result.usage.partial ? { partial: true as const } : {}) },
     costUsd: result.costUsd,
     answer: redactDetail(result.answer, canary),
     toolCalls: result.toolCalls.map((c) => {

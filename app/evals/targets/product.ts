@@ -631,11 +631,16 @@ const rid = (): string => crypto.randomUUID().replaceAll('-', '').slice(0, 24)
 const ZERO = { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }
 
 /** Route 33's additive `usage` (N92) as a chat's `Usage`: the cache write is both TTLs, its 1-hour part kept apart. A trace without one is zero. */
-export function usageOfTrace(t: { usage?: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWrite5mTokens: number; cacheWrite1hTokens: number } }): Usage {
+export function usageOfTrace(t: { usage?: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWrite5mTokens: number; cacheWrite1hTokens: number }; steps?: { kind: string; costUpTo?: boolean }[] }): Usage {
   const u = t.usage
-  if (u === undefined) return ZERO
-  return { inputTokens: u.inputTokens, cacheCreationTokens: u.cacheWrite5mTokens + u.cacheWrite1hTokens, cacheReadTokens: u.cacheReadTokens, outputTokens: u.outputTokens, cacheCreation1hTokens: u.cacheWrite1hTokens }
+  const partial = hasOpenCall(t.steps) ? { partial: true as const } : {}
+  if (u === undefined) return { ...ZERO, ...partial }
+  return { inputTokens: u.inputTokens, cacheCreationTokens: u.cacheWrite5mTokens + u.cacheWrite1hTokens, cacheReadTokens: u.cacheReadTokens, outputTokens: u.outputTokens, cacheCreation1hTokens: u.cacheWrite1hTokens, ...partial }
 }
+/** A model call the trace still shows open (`costUpTo`): its counts are not in `usage` yet. */
+const hasOpenCall = (steps: { kind: string; costUpTo?: boolean }[] | undefined): boolean => steps?.some((s) => s.kind === 'model' && s.costUpTo === true) === true
+/** How long the trace read waits for an open model call to close (the egress can close the last call after the answer shows). */
+export const OPEN_CALL_WAIT_MS = 10_000
 
 /** The memory writes a chat made, as tool calls, from the rows before and after it. */
 export function writesFromRows(before: MemoryRow[], after: MemoryRow[], caseId: (realId: string) => string, ownerKey: (id: string | null) => string): ToolCall[] {
@@ -819,8 +824,18 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
         await d.sleep(d.pollMs)
       }
 
-      const trace = await d.api('current', 'GET', `/api/traces/${encodeURIComponent(turnId)}`, { signal: o?.signal })
-      d.must(trace, 'read the trace', [200])
+      const readTrace = async () => {
+        const t = await d.api('current', 'GET', `/api/traces/${encodeURIComponent(turnId)}`, { signal: o?.signal })
+        d.must(t, 'read the trace', [200])
+        return t
+      }
+      let trace = await readTrace()
+      // The last model call can close after the answer shows: read again while one is open, up to OPEN_CALL_WAIT_MS. Still open
+      // after that, the usage is marked partial (usageOfTrace), never read as a complete total.
+      for (let waited = 0; hasOpenCall(trace.json.steps) && waited < OPEN_CALL_WAIT_MS; waited += Math.max(d.pollMs, 1)) {
+        await d.sleep(d.pollMs)
+        trace = await readTrace()
+      }
       const steps = (trace.json.steps as TraceStep[]).filter((s) => s.kind === 'tool')
       const costUsd = cents(trace.json.cost.minor as number)
       booked += costUsd
