@@ -65,6 +65,9 @@ const RULE_TEXT = {
   'hub-write-entrypoint': 'services[3].entrypoint must be WriteGateway for HUB_WRITE, not "ReadGateway"',
   // Stage 2 trust audit M3: WebFetch's global fetch() routes as on the public internet, never straight to a same-zone origin.
   'fetch-not-strict': 'compatibility_flags must hold global_fetch_strictly_public and not global_fetch_private_origin',
+  // PR 883 round 1: unsafe.metadata would override compatibility_flags at upload; a product config without main skipped the fetch rule.
+  'unsafe': 'unsafe is set: a deployable config has no unsafe block',
+  'no-main': 'main must be set: the product is a Worker script',
   'sbx-name': 'config.name carries inhouse-sbx-',
   'sbx-host': 'config.vars.INHOUSE_ACCESS carries inhouse-sbx-',
 }
@@ -140,6 +143,20 @@ describe('check-product-config', () => {
     const r = run(file)
     expect(r.status).toBe(1)
     expect(r.stderr.split('\n').filter(l => l.startsWith('  - '))).toEqual([`  - ${RULE_TEXT['fetch-not-strict']}: WebFetch's fetch to a host in the Worker's own zone would otherwise skip that zone's Workers and security settings`])
+  })
+
+  test('refuses global_fetch_private_origin in a config with no main, naming both rules', () => {
+    const config = JSON.parse(stripJsonc(readFileSync(`${fixtures}pass.jsonc`, 'utf8')))
+    delete config.main
+    config.compatibility_flags = ['global_fetch_private_origin']
+    const file = join(mkdtempSync(join(tmpdir(), 'product-config-')), 'no-main-private-origin.json')
+    writeFileSync(file, JSON.stringify(config))
+    const r = run(file)
+    expect(r.status).toBe(1)
+    const lines = r.stderr.split('\n').filter(l => l.startsWith('  - '))
+    expect(lines).toHaveLength(2)
+    expect(lines.some(l => l.includes(RULE_TEXT['no-main']))).toBe(true)
+    expect(lines.some(l => l.includes(RULE_TEXT['fetch-not-strict']))).toBe(true)
   })
 
   // Every product build that runs WebFetch (the product, the test build the sandbox deploys per PR, the eval build)

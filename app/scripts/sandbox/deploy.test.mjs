@@ -23,7 +23,7 @@ async function deployDir(pr = 12) {
   const art = join(root, 'artifact')
   const files = {
     'dist/inhouse_product/wrangler.json': JSON.stringify({
-      name: 'inhouse-product', main: 'index.js', compatibility_date: '2026-11-13', compatibility_flags: ['global_fetch_strictly_public'],
+      name: 'inhouse-product', main: 'index.js', compatibility_date: '2026-11-13', compatibility_flags: ['enable_request_signal', 'global_fetch_strictly_public'],
       assets: { binding: 'ASSETS', directory: '../client' },
       d1_databases: [{ binding: 'DB', database_name: 'inhouse-test', database_id: '00000000-0000-4000-8000-000000000001', migrations_dir: '../../server/migrations' }],
       r2_buckets: [{ binding: 'FILES', bucket_name: 'inhouse-test-files' }],
@@ -179,7 +179,7 @@ async function hubDeployDir({ pr = 12 } = {}) {
   const art = join(root, 'artifact')
   const access = JSON.stringify({ teamDomain: 'https://test-issuer.invalid', apps: [{ name: 'brand', origin: 'http://brand.localhost:8787', aud: 'b'.repeat(64) }, { name: 'inhouse', origin: 'http://inhouse.localhost:8787', aud: 'c'.repeat(64) }], serviceTokens: {} })
   const product = {
-    name: 'inhouse-product', main: 'index.js', compatibility_date: '2026-11-13', compatibility_flags: ['global_fetch_strictly_public'],
+    name: 'inhouse-product', main: 'index.js', compatibility_date: '2026-11-13', compatibility_flags: ['enable_request_signal', 'global_fetch_strictly_public'],
     d1_databases: [{ binding: 'DB', database_name: 'inhouse' }], r2_buckets: [{ binding: 'FILES', bucket_name: 'inhouse-files' }],
     services: [HUB_ENTRY],
     vars: { INHOUSE_TEST_BUILD: '1', INHOUSE_ACCESS: access },

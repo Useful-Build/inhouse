@@ -2,7 +2,7 @@
 	"definedEnvironments": [],
 	"legacy_env": true,
 	"compatibility_date": "2026-11-13",
-	"compatibility_flags": ["global_fetch_strictly_public"],
+	"compatibility_flags": ["enable_request_signal", "global_fetch_strictly_public"],
 	"jsx_factory": "React.createElement",
 	"jsx_fragment": "React.Fragment",
 	"rules": [

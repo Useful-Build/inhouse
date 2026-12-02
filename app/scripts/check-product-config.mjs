@@ -29,11 +29,12 @@
 //   - any string anywhere in it (a name, a host, a var) carries `inhouse-sbx-` (a sandbox config never passes as a
 //     product one);
 //   - any key at any depth is `__proto__`, `constructor` or `prototype` (both modes; see below);
-//   - (a config with `main`, so a Worker script) `compatibility_flags` doesn't hold `global_fetch_strictly_public`, or
-//     holds `global_fetch_private_origin` (Stage 2 trust audit M3): WebFetch fetches hosts the agent names with the
-//     global `fetch()`, and without the flag a fetch to a host in the Worker's own zone goes straight to that zone's
-//     origin, past its Workers and security settings (Access, WAF).
+//   - `main` is missing, `compatibility_flags` doesn't hold `global_fetch_strictly_public`, or it holds
+//     `global_fetch_private_origin` (Stage 2 trust audit M3): WebFetch fetches hosts the agent names with the global
+//     `fetch()`, and without the flag a fetch to a host in the Worker's own zone goes straight to that zone's origin,
+//     past its Workers and security settings (Access, WAF).
 //     https://developers.cloudflare.com/workers/configuration/compatibility-flags/ (read 2026-12-02);
+//   - an `unsafe` block is set at all (its `metadata` overrides the upload metadata, `compatibility_flags` included);
 //   - (P4, p4-h1.md OC 4) `services` isn't exactly `[{ binding: "HUB", service: "inhouse-hub", entrypoint:
 //     "ReadGateway" }]`: no other service, no second hub entry, no other binding name or key, no missing or other
 //     entrypoint, and no `ServerGateway` entry: in P4 the product Worker reads through the hub and nothing more (P5's
@@ -90,7 +91,9 @@
 //     gateways and nothing else (never the house's `inhouse-hub`, a live product or another deployment's hub);
 //   - `env` is set, or `workers_dev` or `preview_urls` isn't explicitly false;
 //   - (not --hub) the product's `global_fetch_strictly_public` rule above fails (every sandbox product build runs WebFetch
-//     on the sandbox zone);
+//     on the sandbox zone), except that per-PR mode alone allows a config with no `main` and no flag (deploy-config.mjs's
+//     D1 migrations config, which has no Worker script); `global_fetch_private_origin` is refused there too;
+//   - (every mode, --hub included) an `unsafe` block is set, even an empty one;
 //   - per-PR: vars.INHOUSE_TEST_BUILD isn't "1" (Q2's one exception: the test issuer in a deployed build, sandbox only);
 //   - per-PR: vars.INHOUSE_EVAL_BRAND is set;
 //   - candidate: any product rule above but the `inhouse-sbx-` one fails (it is the product build, rehearsed).
@@ -206,17 +209,22 @@ const EVAL_BRAND_REFUSED = "vars.INHOUSE_EVAL_BRAND is set: only the sandbox's e
 
 const STRICT_FETCH = 'global_fetch_strictly_public'
 const PRIVATE_ORIGIN = 'global_fetch_private_origin'
+const STRICT_FETCH_REFUSED = `compatibility_flags must hold ${STRICT_FETCH} and not ${PRIVATE_ORIGIN}: WebFetch's fetch to a host in the Worker's own zone would otherwise skip that zone's Workers and security settings`
+const MAIN_REFUSED = 'main must be set: the product is a Worker script (and the strictly public fetch rule is checked on it)'
+const UNSAFE_REFUSED = 'unsafe is set: a deployable config has no unsafe block (unsafe.metadata overrides the upload metadata, compatibility_flags included)'
 /**
- * The strictly public fetch rule (Stage 2 trust audit M3), or null when it holds. Only for a config that runs code
- * (`main` set): the per-PR deploy's D1 migrations config (deploy-config.mjs `migrate`) has no Worker script to fetch with.
+ * The strictly public fetch rule (Stage 2 trust audit M3) and the `main` it hangs on. `global_fetch_private_origin` is
+ * refused in every config. A config with `main` must hold `global_fetch_strictly_public`. `mainOptional` (sandbox per-PR
+ * only): the per-PR deploy's D1 migrations config (deploy-config.mjs `migrate`) has no `main` and no Worker script to
+ * fetch with, so the flag isn't needed there; everywhere else a missing `main` is refused and the flag still required.
  */
-function strictFetchFault(config) {
-  if (config.main === undefined) return null
+function strictFetchFaults(config, { mainOptional = false } = {}) {
   const flags = Array.isArray(config.compatibility_flags) ? config.compatibility_flags : []
-  if (!flags.includes(STRICT_FETCH) || flags.includes(PRIVATE_ORIGIN)) {
-    return `compatibility_flags must hold ${STRICT_FETCH} and not ${PRIVATE_ORIGIN}: WebFetch's fetch to a host in the Worker's own zone would otherwise skip that zone's Workers and security settings`
-  }
-  return null
+  const faults = []
+  const noMain = config.main === undefined
+  if (noMain && !mainOptional) faults.push(MAIN_REFUSED)
+  if (flags.includes(PRIVATE_ORIGIN) || (!(noMain && mainOptional) && !flags.includes(STRICT_FETCH))) faults.push(STRICT_FETCH_REFUSED)
+  return faults
 }
 
 /** Every reason this config may not deploy as a product (empty: it may). */
@@ -236,10 +244,10 @@ function productRules(config) {
   for (const name of Object.keys(vars)) {
     if (SECRET_VARS.has(name) || SECRET_LIKE.test(name)) failures.push(`vars.${name} looks like a secret: set secrets with wrangler secret put, never in the config`)
   }
+  if (Object.hasOwn(config, 'unsafe')) failures.push(UNSAFE_REFUSED)
   if (config.workers_dev !== false) failures.push('workers_dev must be false (left out, wrangler turns it on)')
   if (config.preview_urls !== false) failures.push('preview_urls must be false (left out, wrangler turns it on)')
-  const strict = strictFetchFault(config)
-  if (strict) failures.push(strict)
+  failures.push(...strictFetchFaults(config))
 
   const vm = config.version_metadata
   if (typeof vm?.binding !== 'string' || !vm.binding) failures.push('version_metadata needs a binding name (the Worker reads its release from it)')
@@ -583,7 +591,7 @@ export function checkSandboxConfig(config, { accountId, zone, mode, configDir })
   }
 
   for (const [key, value] of Object.entries(config)) {
-    if (key === 'env' || key === 'ai' || key === 'services' || FORBIDDEN.has(key)) continue // each has its own rule
+    if (key === 'env' || key === 'ai' || key === 'services' || key === 'unsafe' || FORBIDDEN.has(key)) continue // each has its own rule
     if (hub && key === 'worker_loaders') { // (P5) a hub may hold exactly the LOADER binding; the product still may not
       if (!isEmpty(value)) { const fault = hubLoaderFault(value); if (fault) fail(fault) }
       continue
@@ -594,6 +602,8 @@ export function checkSandboxConfig(config, { accountId, zone, mode, configDir })
     else if (hub && !HUB_KEYS.has(key) && !isEmpty(value)) fail(`${key} is set: a sandbox hub config may not use it (the hub has no route, assets or storage but its own Durable Objects)`)
   }
   if (Object.hasOwn(config, 'env')) fail('env is set: a deployable config has no env blocks (each could override what this checks)')
+  // Any unsafe block, even one isEmpty would pass (`{ metadata: { compatibility_flags: [] } }` turns the flag off at upload).
+  if (Object.hasOwn(config, 'unsafe')) fail(UNSAFE_REFUSED)
   nameOk('name', config.name, hub ? 'hub' : 'worker')
   if (!perPr && !hub && config.name === CANDIDATE_HUB) fail(`name: the candidate product may not take the hub's name (${CANDIDATE_HUB})`)
   // (P4, P5) services: nothing for the hub; for the product, nothing, HUB -> ReadGateway alone, or HUB -> ReadGateway,
@@ -624,10 +634,7 @@ export function checkSandboxConfig(config, { accountId, zone, mode, configDir })
     if (config.no_bundle !== true) fail('no_bundle must be true in a sandbox hub config (the bundle that was built deploys as it is)')
   }
   if (config.account_id !== accountId) fail('account_id is missing or is not the sandbox account (CF_SANDBOX_ACCOUNT_ID)')
-  if (!hub) {
-    const strict = strictFetchFault(config)
-    if (strict) fail(strict)
-  }
+  if (!hub) for (const f of strictFetchFaults(config, { mainOptional: perPr })) fail(f)
   if (evalMode && !hub) {
     // The eval deployment runs the real model: exactly one AI binding, by name, and the gateway it calls.
     onlyKeys('ai', config.ai, new Set(['binding']))
