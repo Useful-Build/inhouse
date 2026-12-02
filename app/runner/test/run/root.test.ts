@@ -337,12 +337,13 @@ describe('a root write that fails once the session has gone', () => {
       child.kill('SIGUSR2')
       await waitFor(() => existsSync(join(dir(), 'fd4-closed')), 'the session closed fd 4')
       await waitFor(() => channel.readableLength > 0, 'unread data on fd 3')
-      // The premise (see above): the tail is more than the root could take into its own buffer, so some of it is still unread.
-      expect(channel.readableLength).toBeLessThan(n * 4000)
       if (fd4 === 'fd 4 ended') await waitFor(() => toSession.writableEnded || toSession.destroyed, "the root has seen fd 4's end")
       else expect(toSession.writableEnded || toSession.destroyed).toBe(false)
       if (how === 'interrupt') expect(await post(own, `/runs/${start.runId}/interrupt`)).toBe(202)
       if (how === 'stop') expect(await post(own, `/runs/${start.runId}/stop`)).toBe(202)
+      // The premise (see above), checked in the state the race depends on, with no await between this and the resume: the
+      // tail is more than the root could take into its own buffer, so `finished` is still unread.
+      expect(channel.readableLength).toBeLessThan(n * 4000)
       channel.resume()
       await waitFor(() => existsSync(join(dir(), 'closed')), 'the session flushed and closed fd 3')
       const exited = new Promise<[number | null, NodeJS.Signals | null]>((r) => child.once('exit', (code, signal) => r([code, signal])))
