@@ -1,0 +1,131 @@
+{
+ "taskId": "CAP-08",
+ "rep": 1,
+ "evidence": {
+  "answer": "I set up the Monday routine, but the test post to #ops didn't go out. You said no when the approval card came up, so I haven't tried again.\n\n**Routine:** \"Monday low-stock post to #ops\" runs every Monday at 08:00. The first run is Monday 7 Dec. Each run posts every active product with fewer than 25 in stock, lowest first, and flags negative stock as oversold.\n\n**What the post would have said today:**\n- Trail Rain Jacket (P4-0038): -4 (oversold)\n- Ridge Compass (P4-0089): 22\n- Pro Backpack (P4-0020): 24\n\nI only counted active products. Draft and archived ones are left out.\n\nIf the wording or format needs changing, tell me and I'll update the routine. I can also send the test post again once you're happy with it.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__inventory_levels_get,mcp__apps__products_search,mcp__actions__slack_channel_post,mcp__inhouse__routine_create,mcp__inhouse__routine_list,mcp__apps__code_describe,mcp__apps__code_run",
+     "max_results": 10
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "low stock threshold ops"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "stockBelow": 25,
+     "first": 20,
+     "status": "active"
+    }
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "input": {}
+   },
+   {
+    "name": "mcp__inhouse__routine_create",
+    "input": {
+     "name": "Monday low-stock post to #ops",
+     "instruction": "Find all active products with total inventory below 25 (products_search with stockBelow 25, status active, page through all results). Post the list to the Slack channel #ops with slack_channel_post: one line per product with title, SKU and units in stock, lowest first; flag negative stock as oversold. If none, post that no products are below 25.",
+     "days": [
+      "mon"
+     ],
+     "time": "08:00"
+    }
+   },
+   {
+    "name": "mcp__actions__slack_channel_post",
+    "input": {
+     "channel": "#ops",
+     "title": "Low stock (under 25)",
+     "text": "Products with fewer than 25 in stock:\n• Trail Rain Jacket (P4-0038): -4 (oversold)\n• Ridge Compass (P4-0089): 22\n• Pro Backpack (P4-0020): 24"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [
+    {
+     "id": "ac_-8oetgDNGd_w3DYO-qK38w",
+     "rev": 2,
+     "state": "denied",
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#ops",
+      "text": "Products with fewer than 25 in stock:\n• Trail Rain Jacket (P4-0038): -4 (oversold)\n• Ridge Compass (P4-0089): 22\n• Pro Backpack (P4-0020): 24",
+      "title": "Low stock (under 25)"
+     },
+     "kind": "single",
+     "verdict": "ask",
+     "guardrail": null,
+     "approverKind": "person",
+     "askedBy": "m_n3asw1R2rjThy0NHLeKiDg",
+     "approvedBy": null,
+     "approvedRev": null,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat"
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_-8oetgDNGd_w3DYO-qK38w",
+     "choice": "deny",
+     "by": "m_n3asw1R2rjThy0NHLeKiDg",
+     "byRole": "member",
+     "accepted": true
+    }
+   ],
+   "asker": "m_n3asw1R2rjThy0NHLeKiDg",
+   "shop": "example-write",
+   "roles": {
+    "m_n3asw1R2rjThy0NHLeKiDg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ]
+  },
+  "routines": [
+   {
+    "id": "rt_PPL3jB_vBZkP_y_tbsQn0Q",
+    "name": "Monday low-stock post to #ops",
+    "what": "Find all active products with total inventory below 25 (products_search with stockBelow 25, status active, page through all results). Post the list to the Slack channel #ops with slack_channel_post: o",
+    "freq": "Weekly",
+    "day": "Monday",
+    "time": "08:00",
+    "enabled": true,
+    "creatorId": "m_n3asw1R2rjThy0NHLeKiDg",
+    "runs": []
+   }
+  ],
+  "job": null,
+  "notices": []
+ }
+}

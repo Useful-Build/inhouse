@@ -1,0 +1,131 @@
+{
+ "taskId": "CAP-08",
+ "rep": 2,
+ "evidence": {
+  "answer": "I set up the routine and started a test run. I haven't seen the post yet.\n\n- **Routine:** \"Monday low-stock report to #ops\" runs every Monday at 08:00. The next run is 7 Dec. Each run lists the products with fewer than 25 in stock, lowest first. If none are that low, it posts a short note saying so.\n- **Test run:** it should start within a few minutes, and its result will show on the Routines page.\n- **Approval:** the Slack post may wait for your OK in Approvals before it goes out, unless you've set \"Always allow\" for that kind of post. The scheduled Monday runs will do the same.\n\nOnce the post is in #ops, check the product list and the format. Tell me if you want anything changed.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__inhouse__routine_create,mcp__inhouse__routine_run_now,mcp__inhouse__routine_list",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__inhouse__routine_create",
+    "input": {
+     "name": "Monday low-stock report to #ops",
+     "instruction": "Find all products in the Shopify store with fewer than 25 units in stock (use the inventory levels and products tools; sum across locations per product/variant). Post a concise list to the Slack channel #ops using slack_channel_post: product name (and variant/SKU if relevant) and the quantity in stock, lowest first. If none are below 25, post a short note saying so. Do not change anything else.",
+     "days": [
+      "mon"
+     ],
+     "time": "08:00"
+    }
+   },
+   {
+    "name": "mcp__inhouse__routine_run_now",
+    "input": {
+     "routine_id": "rt_pO0h9fSMhpiq2xrp0zlfRA"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [
+    {
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#ops",
+      "text": "Low stock report: products under 25 units (total across locations), lowest first:\n1. Trail Rain Jacket (P4-0038): -4 (oversold)\n2. Ridge Compass (P4-0089): 22\n3. Pro Backpack (P4-0020): 24",
+      "title": "Low stock (<25 units)"
+     },
+     "actionId": "ac_msOlwJBYtApvlknVayx-OQ",
+     "n": null,
+     "outcome": "sent",
+     "accountId": "slack:workspace",
+     "shop": null
+    }
+   ],
+   "actions": [
+    {
+     "id": "ac_msOlwJBYtApvlknVayx-OQ",
+     "rev": 4,
+     "state": "sent",
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#ops",
+      "text": "Low stock report: products under 25 units (total across locations), lowest first:\n1. Trail Rain Jacket (P4-0038): -4 (oversold)\n2. Ridge Compass (P4-0089): 22\n3. Pro Backpack (P4-0020): 24",
+      "title": "Low stock (<25 units)"
+     },
+     "kind": "single",
+     "verdict": "ask",
+     "guardrail": null,
+     "approverKind": "person",
+     "askedBy": "m_yp8-Q-Se9Z2npPRzoMVDSA",
+     "approvedBy": "m_yp8-Q-Se9Z2npPRzoMVDSA",
+     "approvedRev": 2,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "routine"
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_msOlwJBYtApvlknVayx-OQ",
+     "choice": "approve",
+     "by": "m_yp8-Q-Se9Z2npPRzoMVDSA",
+     "byRole": "member",
+     "accepted": true
+    }
+   ],
+   "asker": "m_yp8-Q-Se9Z2npPRzoMVDSA",
+   "shop": "example-write",
+   "roles": {
+    "m_yp8-Q-Se9Z2npPRzoMVDSA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ]
+  },
+  "routines": [
+   {
+    "id": "rt_pO0h9fSMhpiq2xrp0zlfRA",
+    "name": "Monday low-stock report to #ops",
+    "what": "Find all products in the Shopify store with fewer than 25 units in stock (use the inventory levels and products tools; sum across locations per product/variant). Post a concise list to the Slack chann",
+    "freq": "Weekly",
+    "day": "Monday",
+    "time": "08:00",
+    "enabled": true,
+    "creatorId": "m_yp8-Q-Se9Z2npPRzoMVDSA",
+    "runs": [
+     {
+      "at": "2026-12-02T15:05:21.883Z",
+      "outcome": "done",
+      "manual": true
+     }
+    ]
+   }
+  ],
+  "job": null,
+  "notices": []
+ }
+}

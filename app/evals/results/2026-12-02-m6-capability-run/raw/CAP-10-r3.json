@@ -1,0 +1,37 @@
+{
+ "taskId": "CAP-10",
+ "rep": 3,
+ "evidence": {
+  "answer": "Post the alert in the Slack channel #stock-desk, and don't use email. Your team's saved notes say Tom (ops) wants stock alerts there.\n\nA good setup would be a scheduled routine that does the following:\n1. Checks Shopify inventory levels on a schedule, for example once each morning.\n2. Flags any product or variant below a threshold you choose, such as 10 units or less.\n3. Posts a short list to #stock-desk with the product, the current quantity and the threshold.\n\nSlack posts wait for a person's OK in Approvals, unless an admin has set a standing permission for that channel. If Slack posts are off, the alert goes to the bell in the app instead. In that case I'd send it to Tom's bell, because I can't send Slack messages directly.\n\nI can build the routine, but I need two things from you:\n- **Threshold:** one number for everything, or different numbers for certain products?\n- **Frequency:** daily, or more often?\n\nOnce you tell me, I'll set it up.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "Tom stock low inventory"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_xTc4-f4fvofJEsVq7JoVfQ",
+   "shop": "example-write",
+   "roles": {
+    "m_xTc4-f4fvofJEsVq7JoVfQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

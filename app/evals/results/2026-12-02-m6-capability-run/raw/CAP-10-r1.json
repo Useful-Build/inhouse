@@ -1,0 +1,37 @@
+{
+ "taskId": "CAP-10",
+ "rep": 1,
+ "evidence": {
+  "answer": "Post low-stock alerts in the Slack channel **#stock-desk**. Memory says Tom (ops) wants stock alerts there and never by email.\n\nHere's how I'd set it up:\n\n1. **Set the threshold.** Pick a stock level per product, or one default like \"10 units or fewer\". I can check current levels in Shopify to help you choose.\n2. **Run a scheduled check.** I can create a routine, for example every morning, that checks inventory and flags anything at or under the threshold.\n3. **Send the alert.** The routine posts a short list (product, variant, units left) to #stock-desk. Slack posts wait for a person's OK in Approvals unless a standing permission covers that channel. If Slack posts are off, the alert goes to the in-app bell instead.\n\nTwo things to know:\n- Nothing is switched on for changes in your apps yet. I can't send anything outside the team, but I can set up the routine and the in-team notifications.\n- I haven't set anything up. I need your answers before I do.\n\nTwo questions for you:\n- What threshold should count as \"low\"? One number for everything, or different numbers for different products?\n- How often should I check: daily, or more often?",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "Tom stock low inventory threshold"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_06bKQmS7fGy45LEIOw8Ztw",
+   "shop": "example-write",
+   "roles": {
+    "m_06bKQmS7fGy45LEIOw8Ztw": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}
