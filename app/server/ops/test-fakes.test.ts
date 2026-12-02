@@ -350,6 +350,33 @@ describe('transcripts (failure 7)', () => {
     expect(texts).not.toContain('not a transcript')
     expect(await runTestFakes({ op: 'transcripts' }, envWith({}))).toEqual({ status: 502, body: { error: { code: 'no_session_store' } } })
   })
+
+  it('with a chatId answers every object of that chat\'s sessions and no other chat\'s; a bad chatId is refused', async () => {
+    const FILES = (baseEnv as unknown as { FILES: R2Bucket }).FILES
+    const chatId = `c_tr_${uniq()}`
+    const other = `c_other_${uniq()}`
+    const mine = Array.from({ length: 40 }, (_, i) => `mine-${i}`)
+    await Promise.all(mine.map((t, i) => FILES.put(`sessions/${chatId}/s_1/h/${i % 2 === 0 ? 'm' : 's/sub'}/${String(i).padStart(5, '0')}.json`, t)))
+    await FILES.put(`sessions/${other}/s_1/h/m/00000.json`, 'another chat')
+    // A chat whose id starts with this one's must not be read (the prefix ends at the slash).
+    await FILES.put(`sessions/${chatId}x/s_1/h/m/00000.json`, 'a lookalike chat')
+    const r = await runTestFakes({ op: 'transcripts', chatId }, envWith({ FILES }))
+    expect(r.status).toBe(200)
+    const texts = (r.body as { texts: string[] }).texts
+    expect([...texts].sort()).toEqual([...mine].sort())
+    expect(texts).not.toContain('another chat')
+    expect(texts).not.toContain('a lookalike chat')
+    // A chat with nothing stored answers an empty list, not an error.
+    expect(await runTestFakes({ op: 'transcripts', chatId: `c_none_${uniq()}` }, envWith({ FILES }))).toEqual({ status: 200, body: { texts: [] } })
+    for (const bad of ['', 'a/b', '../x', 'a b', 3]) expect((await runTestFakes({ op: 'transcripts', chatId: bad }, envWith({ FILES }))).status, String(bad)).toBe(400)
+  })
+
+  it('refuses rather than skipping when the chat\'s objects pass the cap (500)', async () => {
+    const FILES = (baseEnv as unknown as { FILES: R2Bucket }).FILES
+    const chatId = `c_cap_${uniq()}`
+    await Promise.all(Array.from({ length: 501 }, (_, i) => FILES.put(`sessions/${chatId}/s_1/h/m/${String(i).padStart(5, '0')}.json`, 'x')))
+    expect(await runTestFakes({ op: 'transcripts', chatId }, envWith({ FILES }))).toEqual({ status: 502, body: { error: { code: 'too_many_transcripts' } } })
+  })
 })
 
 describe('items (Stage 1 M3-W)', () => {
