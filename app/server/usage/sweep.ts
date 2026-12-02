@@ -10,7 +10,6 @@ import { RUN_TOKEN_TTL_MS } from '../do/brand-agent/tokens.ts'
 import { createUsageLedger } from './ledger.ts'
 import type { UsageLedger } from './ledger.ts'
 import { safeError } from '../safe-error.ts'
-import { compiledProactiveBuild, proactiveBuildOn } from '../proactive/switch.ts'
 
 /**
  * What the BrandAgent knows of a turn's model calls, in micro-USD: closed calls at their actual cost plus calls still
@@ -82,10 +81,7 @@ export const scheduleNextSweep = (scheduler: Scheduler, nowMs: number): void =>
 
 export function createUsageSweep(turnCalls: TurnCallsReader | null): TaskHandler {
   return async (task: DueTask, ctx: TaskContext): Promise<TaskResult> => {
-    // Built with the build's half of Proactive's switch, so a stranded background turn's settle can write the pool's
-    // paused notice (M5-L) as a live one does.
-    const ledger = createUsageLedger({ db: ctx.env.DB, proactiveBuild: proactiveBuildOn(compiledProactiveBuild(), ctx.env) })
-    const result = await sweepOnce({ db: ctx.env.DB, sql: ctx.sql, nowMs: ctx.nowMs, turnCalls, ledger })
+    const result = await sweepOnce({ db: ctx.env.DB, sql: ctx.sql, nowMs: ctx.nowMs, turnCalls })
     const line = { event: 'usage_sweep', taskId: task.id, ...result, readerWired: turnCalls !== null }
     if (result.unsettled > 0 || result.failed > 0) console.warn(line)
     else console.log(line)

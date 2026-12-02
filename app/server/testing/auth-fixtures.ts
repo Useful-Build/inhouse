@@ -236,17 +236,6 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'DELETE', pattern: '/api/tools/connections/:id', class: 'technical', allow: ['inhouse'] },
   // Stage 1 M4-O1b (row 170): the public Client ID Metadata Document, outside sign-in.
   { method: 'GET', pattern: '/oauth/client.json', class: 'webhook', allow: [] },
-  // Stage 1 M5 (section 6 of the M5 plan): Proactive mode (rows 180 to 191; 182 and 188 unused).
-  { method: 'GET', pattern: '/api/proactive', class: 'baseline', allow: ['member', 'admin', 'inhouse'] },
-  { method: 'PUT', pattern: '/api/proactive', class: 'baseline', allow: ['admin', 'inhouse'] },
-  { method: 'GET', pattern: '/api/watchlist', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
-  { method: 'POST', pattern: '/api/watchlist/:id/accept', class: 'brand_data', allow: ['admin', 'inhouse'] },
-  { method: 'POST', pattern: '/api/watchlist/:id/decline', class: 'brand_data', allow: ['admin', 'inhouse'] },
-  { method: 'PUT', pattern: '/api/watchlist/:id', class: 'brand_data', allow: ['admin', 'inhouse'] },
-  { method: 'DELETE', pattern: '/api/watchlist/:id', class: 'brand_data', allow: ['admin', 'inhouse'] },
-  { method: 'GET', pattern: '/api/proactive/slack-channels', class: 'baseline', allow: ['admin'] },
-  { method: 'PUT', pattern: '/api/proactive/slack-channels', class: 'baseline', allow: ['admin'] },
-  { method: 'POST', pattern: '/api/actions/:id/reverse', class: 'baseline', allow: ['admin'] },
 ]
 
 /** `CanRows` as section 3 maps them. */

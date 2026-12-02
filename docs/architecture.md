@@ -160,7 +160,7 @@ A pack is a sector's code (today `ecommerce-shopify`) kept out of the core. It i
 **What stays in the core on purpose** (each is a trust register or a saved name that two reviewers should see; a second pack adds a line to each):
 
 - Accounts and the store pin: the two account connectors (a second pack with its own account extends the core connector list, `OperationConnector` and the account lists, N84), the pinned shop in SQL (`connector_accounts.shop`) and in the hub's wire contract.
-- Trust registers: route and access-matrix rows, the taint exemptions, the unattended read list, the reserved connection slugs. Each defaults closed.
+- Trust registers: route and access-matrix rows, the taint exemptions, the reserved connection slugs. Each defaults closed.
 - Code mode's host (Shopify's account) and the prompt's two checks for it, the fallback apps line, and Today's words.
 - Durable Object bindings, secrets and migrations, and the catalog cards.
 - Saved names never change in M7: `shopify:store`, `slack:workspace`, the eight operation keys, `ShopifyWriteSignIn` and `SHOPIFY_WRITE_SIGNIN`, `privacy_requests`, `morning-check` and `morning_check`, the `shopify-privacy` notice source, routes 91 to 94 and their access rows, D1 table `privacy_requests` and columns `connector_accounts.shop` and `.currency`, `SHOPIFY_*` env and secret names, the DO migration tag, and the fake hosts `example-fixture.myshopify.com` and `example-write.myshopify.com`.

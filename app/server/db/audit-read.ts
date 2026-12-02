@@ -1,8 +1,8 @@
 // Reading the audit log (p2-design section 8, routes 19 and 20): keyset pages newest first, each line with its actor's
 // current name ("Former member" once pseudonymised) and the current names of the members its arguments name. The text
 // of a line (`what`, `detail`) is app/shared/audit-text.ts's, composed by the handler from what this returns.
-import { StoredAuditArgsSchema } from '../../shared/contract/audit.ts'
-import type { AuditArgs } from '../../shared/contract/audit.ts'
+import { parseStoredAuditArgs } from '../../shared/contract/audit.ts'
+import type { StoredAuditArgs } from '../../shared/contract/audit.ts'
 import { MemberIdSchema } from '../../shared/contract/members.ts'
 import { FORMER_MEMBER } from './members.ts'
 import { all, stmt } from './sql.ts'
@@ -13,7 +13,7 @@ export interface StoredLine {
   atMs: number
   actorId: string
   who: string
-  args: AuditArgs
+  args: StoredAuditArgs
 }
 
 interface LineRow {
@@ -31,7 +31,7 @@ interface LineRow {
  * together). Stage 1 M3-X: a bell notice's recipient and a restore's approver too (they read as "Former member" on the
  * JSON page when no other line on it named them, while the CSV's longer page named them).
  */
-export function memberIdsIn(args: AuditArgs): string[] {
+export function memberIdsIn(args: StoredAuditArgs): string[] {
   const ids: string[] = []
   const member = (v: unknown) => { if (typeof v === 'string' && MemberIdSchema.safeParse(v).success) ids.push(v) }
   if ('memberId' in args) ids.push(args.memberId)
@@ -56,11 +56,14 @@ export function auditReader({ db }: { db: D1Database }) {
         page.beforeId ?? Number.MAX_SAFE_INTEGER, page.limit + 1,
       ))
       const more = rows.length > page.limit
-      // Parsed by shape only (a key may have left the registry since); a line that doesn't fit its shape fails loud.
-      const lines = rows.slice(0, page.limit).map(r => ({
-        id: r.id, atMs: r.at_ms, actorId: r.actor_id, who: r.actor_name ?? FORMER_MEMBER,
-        args: StoredAuditArgsSchema.parse({ action: r.action, ...(JSON.parse(r.args_json) as object) }),
-      }))
+      // Parsed by shape only (a key may have left the registry since). A line no shape reads (a kind since removed, such as
+      // Stage 1 M5's, or arguments that don't fit) is logged by id and kind, never its arguments, and kept as unreadable:
+      // one such line must not take the page, the pages past it or the CSV down.
+      const lines = rows.slice(0, page.limit).map(r => {
+        const { args, unreadable } = parseStoredAuditArgs(r.action, r.args_json)
+        if (unreadable) console.error({ event: 'audit_line_unreadable', id: r.id, action: args.action === 'unreadable' ? args.storedAction : r.action })
+        return { id: r.id, atMs: r.at_ms, actorId: r.actor_id, who: r.actor_name ?? FORMER_MEMBER, args }
+      })
       const ids = [...new Set(lines.flatMap(l => memberIdsIn(l.args)))]
       const names: Record<string, string> = {}
       // D1 binds at most 100 parameters per statement: look the names up in chunks.

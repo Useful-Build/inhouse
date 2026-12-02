@@ -7,7 +7,6 @@ type Real = typeof import('./test-fakes.ts')
 
 export const TEST_FAKES_CANARY: string = ''
 export const HUB_OPS: Real['HUB_OPS'] = [] as unknown as Real['HUB_OPS']
-export const PRODUCT_OPS: Real['PRODUCT_OPS'] = []
 export const installLogCapture: Real['installLogCapture'] = () => {
   throw new Error('The test-fakes hook is not in this build.')
 }

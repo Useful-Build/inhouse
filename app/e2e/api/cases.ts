@@ -68,8 +68,6 @@ const NO_ACTION = 'ac_e2eNobodyAAAAAAAAAAAAA'
 const NO_QUESTION = 'q_e2eNobodyAAAAAAAAAAAAA'
 /** A connection's account id nobody has (`mcp:` + a slug, connections.ts `ConnectionIdSchema`). */
 const NO_CONNECTION = 'mcp:e2enobody'
-/** A watchlist check id nobody has (`wc_` + 22, watchlist.ts `WatchCheckIdSchema`). */
-const NO_CHECK = 'wc_e2eNobodyAAAAAAAAAAAAA'
 const ALL: Role[] = ['member', 'admin', 'inhouse']
 const PEOPLE: Role[] = ['member', 'admin']
 
@@ -249,19 +247,6 @@ export const CASES: Record<string, RouteCase> = {
   // Row 170 (M4-O1b): the public client ID page, outside sign-in (a `webhook`-class row, so no principal passes it through
   // sign-in). It needs no caller: every caller, a JWT or none, gets the same 200 document (connect-signin.spec.ts reads it).
   'GET /oauth/client.json': { design: d('webhook', []), path: '/oauth/client.json', passes: 200 },
-  // Stage 1 M5 (section 6 of the M5 plan; M5-R), rows 180 to 191: Proactive mode. Every route answers 503 `not_built`
-  // until its package fills it (M5-W 183 to 187, M5-K 189 and 190, M5-V 191), so nothing is written. M5-S filled 180
-  // (the state) and 181 (the empty body fails its schema: 400, nothing written).
-  'GET /api/proactive': { design: d('baseline', ALL), path: '/api/proactive', passes: 200 },
-  'PUT /api/proactive': { design: d('baseline', ['admin', 'inhouse']), path: '/api/proactive', json: {}, passes: 400 },
-  'GET /api/watchlist': { design: d('brand_data', ALL), path: '/api/watchlist', passes: 503 },
-  'POST /api/watchlist/:id/accept': { design: d('brand_data', ['admin', 'inhouse']), path: `/api/watchlist/${NO_CHECK}/accept`, json: {}, passes: 503 },
-  'POST /api/watchlist/:id/decline': { design: d('brand_data', ['admin', 'inhouse']), path: `/api/watchlist/${NO_CHECK}/decline`, json: {}, passes: 503 },
-  'PUT /api/watchlist/:id': { design: d('brand_data', ['admin', 'inhouse']), path: `/api/watchlist/${NO_CHECK}`, json: {}, passes: 503 },
-  'DELETE /api/watchlist/:id': { design: d('brand_data', ['admin', 'inhouse']), path: `/api/watchlist/${NO_CHECK}`, passes: 503 },
-  'GET /api/proactive/slack-channels': { design: d('baseline', ['admin']), path: '/api/proactive/slack-channels', passes: 503 },
-  'PUT /api/proactive/slack-channels': { design: d('baseline', ['admin']), path: '/api/proactive/slack-channels', json: {}, passes: 503 },
-  'POST /api/actions/:id/reverse': { design: d('baseline', ['admin']), path: `/api/actions/${NO_ACTION}/reverse`, json: {}, passes: 503 },
 }
 
 /** The case for a row, or an error naming it (routes.spec.ts reports the gap on its own; this is for the specs that use it). */
