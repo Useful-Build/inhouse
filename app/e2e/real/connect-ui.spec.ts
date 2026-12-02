@@ -304,9 +304,11 @@ test.describe('a sign-in', () => {
   const AUTHORIZE = `${LOGIN}/std/authorize?e2e=1`
   /** Route 165 answers `not built` until M4-X: the browser gets the fixture login server's address instead, and the login page itself is a stub. */
   async function stubSignIn(page: Page) {
-    await page.route('**/api/tools/connections/*/signin/start', route => route.fulfill({
-      json: { authorizeUrl: AUTHORIZE, host: HOSTS.login, expiresAt: { iso: new Date(Date.now() + 600_000).toISOString(), ms: Date.now() + 600_000 } },
-    }))
+    await page.route('**/api/tools/connections/*/signin/start', route => {
+      // One reading of the clock for both fields: the contract refuses an `iso` and `ms` that name different moments, and two reads can straddle a millisecond.
+      const ms = Date.now() + 600_000
+      return route.fulfill({ json: { authorizeUrl: AUTHORIZE, host: HOSTS.login, expiresAt: { iso: new Date(ms).toISOString(), ms } } })
+    })
     // The stub login page carries a Content-Security-Policy as a real one does, so the CSP guard (e2e/csp.ts) sees a guarded page.
     await page.route(`${LOGIN}/**`, route => route.fulfill({
       contentType: 'text/html', headers: { 'content-security-policy': "default-src 'none'" }, body: '<!doctype html><title>Login</title><p>fixture login</p>',
