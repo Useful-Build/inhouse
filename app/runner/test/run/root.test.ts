@@ -300,8 +300,12 @@ describe('a root write that fails once the session has gone', () => {
   // still-open fd 4, EPIPE (`fd 4 open`). Either way the tail must still be read, whole.
   // What it needs: unread data on fd 3 when the root writes, nothing more. The session never needs buffer room: what
   // the kernel won't take waits in the session's own buffer, and it exits only once all of it has been flushed, after
-  // the root reads again. So no buffer size (the root's, the kernel's) can turn this into a timeout. 30 events of about
-  // 4 KB are past the root's own buffer while paused (64 KB), so the tail sits in the root, the kernel and the session.
+  // the root reads again. So no buffer size (the root's, the kernel's) can turn this into a timeout. The tail must be
+  // past all the root can hold while paused: a paused socket keeps reading until it holds a high-water mark (64 KB), and
+  // the read that crosses it adds up to 64 KB more, so just under 128 KB. A tail that fits would put the session's
+  // `finished` in the same read as the audit entry: the run ends before the Worker's answer, which then goes out as a
+  // nack for an ended run and the trace never gets the entry. 60 events of about 4 KB (240 KB) are past that, so the
+  // `finished` is always read after the entry has been answered.
   // The session exits only after the root reads again: at its exit Node resumes every stdio stream of the child
   // (flushStdio), which would undo the test's pause.
   it.each([
@@ -318,7 +322,7 @@ describe('a root write that fails once the session has gone', () => {
     // A grace past the test's own: the pipes the session left aren't destroyed under the test.
     const own = await startTestRoot(spawnFixture('fake-session.ts', { onSpawn: (c) => spawned.push(c) }), { stopGraceMs: 60_000 })
     try {
-      const n = 30
+      const n = 60
       const first = how === 'ack' ? 'audit' : how === 'nack' ? 'audit-expired' : 'none'
       const start = runStart({ prompt: `last-words:${n}:4000:${first}` })
       const run = openRun(own, start)
@@ -337,6 +341,9 @@ describe('a root write that fails once the session has gone', () => {
       else expect(toSession.writableEnded || toSession.destroyed).toBe(false)
       if (how === 'interrupt') expect(await post(own, `/runs/${start.runId}/interrupt`)).toBe(202)
       if (how === 'stop') expect(await post(own, `/runs/${start.runId}/stop`)).toBe(202)
+      // The premise (see above), checked in the state the race depends on, with no await between this and the resume: the
+      // tail is more than the root could take into its own buffer, so `finished` is still unread.
+      expect(channel.readableLength).toBeLessThan(n * 4000)
       channel.resume()
       await waitFor(() => existsSync(join(dir(), 'closed')), 'the session flushed and closed fd 3')
       const exited = new Promise<[number | null, NodeJS.Signals | null]>((r) => child.once('exit', (code, signal) => r([code, signal])))
