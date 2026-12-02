@@ -5,6 +5,7 @@
 // check depends on how fast the machine is.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
+import { settleAnimations } from './support/settle-animations.js'
 
 async function start(page: Page, fx: Fx, hash = '#/today') {
   await page.clock.install()
@@ -12,8 +13,7 @@ async function start(page: Page, fx: Fx, hash = '#/today') {
   await page.goto('/?demo' + hash)
 }
 
-const settled = (page: Page) => page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.timeline instanceof DocumentTimeline && a.effect?.getTiming().iterations !== Infinity).map(a => a.finished)))
-const shot = async (page: Page, name: string) => { await settled(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
+const shot = async (page: Page, name: string) => { await settleAnimations(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
 const side = (page: Page) => page.getByRole('complementary', { name: 'Sidebar' })
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 const msgs = (page: Page, text: string) => log(page).locator('[data-chat-msg]').filter({ hasText: text })

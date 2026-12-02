@@ -4,6 +4,7 @@
 // bottom row. The member's lock on Settings is in real/settings-lock.spec.ts (the demo has no member).
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
+import { settleAnimations } from './support/settle-animations.js'
 
 async function start(page: Page, fx: Fx, hash: string) {
   await fx.seed({ demo: { ambient: 'Always' } })
@@ -247,7 +248,7 @@ test("Account menu and sidebar: the role is a badge beside the name; the collaps
   const badge = label.locator('[data-slot="badge"]')
   await expect(badge).toHaveText('Admin')
   // Measure once the menu's open animation (a fade and a small zoom) has finished, not mid-zoom.
-  await label.evaluate(el => Promise.all(el.closest('[role="menu"]')!.getAnimations({ subtree: true }).map(a => a.finished)))
+  await settleAnimations(page.getByRole('menu', { name: 'Account' }), { subtree: true })
   const name = label.getByText('Sam Mercer', { exact: true })
   const b = (await badge.boundingBox())!, n = (await name.boundingBox())!
   expect(Math.abs((b.y + b.height / 2) - (n.y + n.height / 2)), 'the badge sits on the name line').toBeLessThanOrEqual(3)

@@ -1,5 +1,6 @@
 // PR 3, managing chats on a phone (390 px): the row menu shows without hover in the drawer, and Rename works there.
 import { expect, test } from './support/fx.js'
+import { settleAnimations } from './support/settle-animations.js'
 
 test('Phone: the chat row menu opens from the drawer and renames in place; Escape cancels without closing the drawer', async ({ page, fx }) => {
   await fx.seed({ demo: { ambient: 'Always' } })
@@ -49,7 +50,7 @@ test('Phone: the chat row menu opens from the drawer and renames in place; Escap
   for (const [i, n] of names.entries()) await expect(barMenu.getByRole('menuitem').nth(i)).toHaveAccessibleName(n)
   const barBox = await barMenu.boundingBox()
   expect(barBox && barBox.x >= 0 && barBox.x + barBox.width <= 390, 'top bar menu fits 390 px').toBe(true)
-  await page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.timeline instanceof DocumentTimeline && a.effect?.getTiming().iterations !== Infinity).map(a => a.finished)))
+  await settleAnimations(page)
   await page.screenshot({ path: test.info().outputPath('phone-chat-title-menu.png') })
   await page.keyboard.press('Escape')
   await expect(barMenu).toHaveCount(0)

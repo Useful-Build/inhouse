@@ -4,6 +4,7 @@
 // Time runs on Playwright's clock (`runFor`, and a held clock while a stack is built), so no check races a countdown.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
+import { settleAnimations } from './support/settle-animations.js'
 
 async function start(page: Page, fx: Fx, hash = '#/today') {
   await page.clock.install()
@@ -11,8 +12,7 @@ async function start(page: Page, fx: Fx, hash = '#/today') {
   await page.goto('/?demo' + hash)
 }
 
-const settled = (page: Page) => page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.timeline instanceof DocumentTimeline && a.effect?.getTiming().iterations !== Infinity).map(a => a.finished)))
-const shot = async (page: Page, name: string) => { await settled(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
+const shot = async (page: Page, name: string) => { await settleAnimations(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
 const card = (page: Page, title: string) => page.getByRole('article').filter({ hasText: title })
 const toasts = (page: Page) => page.locator('[data-toast-stack] [data-toast]')
 const toast = (page: Page, text: string | RegExp) => toasts(page).filter({ hasText: text })

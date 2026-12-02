@@ -2,6 +2,7 @@
 // screen, and the toast's Undo and a Switch take 44px taps.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Locator, Page } from '@playwright/test'
+import { settleAnimations } from './support/settle-animations.js'
 
 async function start(page: Page, fx: Fx, hash: string) {
   await fx.seed({ demo: { ambient: 'Always' } })
@@ -9,8 +10,7 @@ async function start(page: Page, fx: Fx, hash: string) {
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
 }
 
-const settled = (page: Page) => page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.timeline instanceof DocumentTimeline && a.effect?.getTiming().iterations !== Infinity).map(a => a.finished)))
-const shot = async (page: Page, name: string) => { await settled(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
+const shot = async (page: Page, name: string) => { await settleAnimations(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
 const header = (page: Page) => page.getByRole('banner')
 const hash = (page: Page) => page.evaluate(() => location.hash)
 
@@ -68,7 +68,7 @@ test('Phone: the palette opens from its button, fits the screen and opens a page
   const palette = page.getByRole('dialog', { name: 'Search' })
   await expect(palette).toBeVisible()
   await expect(palette.getByRole('combobox')).toBeFocused()
-  await settled(page)
+  await settleAnimations(page)
   const b = (await palette.boundingBox())!
   expect(b.x).toBeGreaterThanOrEqual(0)
   expect(b.y).toBeGreaterThanOrEqual(0)

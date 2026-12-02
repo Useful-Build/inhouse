@@ -3,9 +3,10 @@
 import { expect, test } from './csp.js'
 import type { Page } from '@playwright/test'
 import { expectNothingCut, start } from './today-approvals-helpers.js'
+import { settleAnimations } from './support/settle-animations.js'
 
 const shot = async (page: Page, name: string) => {
-  await page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.timeline instanceof DocumentTimeline && a.effect?.getTiming().iterations !== Infinity).map(a => a.finished)))
+  await settleAnimations(page)
   await page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
 }
 const waiting = (page: Page) => page.getByRole('heading', { level: 2, name: /^Waiting for you/ })

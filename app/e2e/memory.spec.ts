@@ -4,6 +4,7 @@
 // to a sample chat survives a reload on First day (no chats there), and the demo clock never runs backwards on a reload.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
+import { settleAnimations } from './support/settle-animations.js'
 
 async function start(page: Page, hash = '#/today', scenario = 'Normal') {
   // Time keeps flowing; runFor adds app time on top (the session save, answers), so no real sleep.
@@ -12,8 +13,7 @@ async function start(page: Page, hash = '#/today', scenario = 'Normal') {
   await page.goto('/?demo' + hash)
 }
 
-const settled = (page: Page) => page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.timeline instanceof DocumentTimeline && a.effect?.getTiming().iterations !== Infinity).map(a => a.finished)))
-const shot = async (page: Page, name: string) => { await settled(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
+const shot = async (page: Page, name: string) => { await settleAnimations(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
 const side = (page: Page) => page.getByRole('complementary', { name: 'Sidebar' })
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 const todayBox = (page: Page) => page.getByRole('textbox', { name: 'Ask Inhouse' })

@@ -26,6 +26,7 @@ import { needsContainer } from '../api/chat-kit.ts'
 import { originFor, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
 import { expect, test } from '../support/test-build/index.js'
+import { settleAnimations } from '../support/settle-animations.js'
 
 const phone = () => test.info().project.name === 'ship-phone'
 
@@ -49,7 +50,7 @@ const MEMORY_TEAM = 'We restock on Fridays.'
 async function shot(page: Page, name: string) {
   // The words of an answer are revealed over about a second (reveal.ts) and the log is busy until they are all there: shoot the finished answer.
   await expect(page.locator('[role="log"][aria-busy="true"]')).toHaveCount(0)
-  await page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.timeline instanceof DocumentTimeline && a.effect?.getTiming().iterations !== Infinity).map(a => a.finished)))
+  await settleAnimations(page)
   await test.info().attach(name, { body: await page.screenshot(), contentType: 'image/png' })
 }
 
