@@ -112,6 +112,8 @@ export interface Usage {
   cacheCreationTokens: number
   cacheReadTokens: number
   outputTokens: number
+  /** The 1-hour part of `cacheCreationTokens` (the total of both TTLs); optional so a target that has no split (the fake) needn't set it. */
+  cacheCreation1hTokens?: number
 }
 
 export interface ChatResult {

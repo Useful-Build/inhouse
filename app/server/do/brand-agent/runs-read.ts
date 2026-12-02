@@ -9,6 +9,7 @@
 //   records), a `fail` step for a hook that denied a call (an `approval` step for one deferred to a person; an allowed
 //   hook adds nothing beside its step), one `model` step per model call that was granted (its grant to its close).
 //   `cost` and `tokens` from the calls (closed at their price, open at their worst case, as the usage sweep reads them).
+//   `usage` (N92): the split, summed over the closed calls only.
 // - The runs signal: `runs_failed` is red when 3 turns of the last hour failed, or over 20% of them once at least 5 ended
 //   (#159 rounds 1 and 2: a total outage at low volume still shows), counting failures other than the caps and the
 //   brand's own choices (`cap_reached`, `turn_budget`, `budget_busy`, `model_off`; stop and interrupt aren't failures);
@@ -17,7 +18,7 @@
 //   45-minute turn life); `session_damaged` counts chats damaged in the last 24 hours; `scheduler` counts quarantined
 //   due tasks. Counts only.
 import type { ActiveRun } from '../../../shared/contract/runs.ts'
-import type { Trace, TraceStep } from '../../../shared/contract/trace.ts'
+import type { Trace, TraceStep, TraceUsage } from '../../../shared/contract/trace.ts'
 import type { ModelCallUsage, RunScope, RunsHealth } from './ports.ts'
 import { callsMicro } from './turn-calls.ts'
 import { ioFrom } from '@eval-trace'
@@ -81,6 +82,9 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
   const at = (ms: number) => Math.min(Math.max(0, ms - startMs), durationMs)
   let micro = 0
   let tokens = 0
+  // Summed over closed calls only (N92): an open call's running usage would make the total move under a reader.
+  const sum: TraceUsage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0 }
+  let closed = false
   const steps: TraceStep[] = []
   const withIo = evalIo && 'owner' in scope
   for (const t of turns) {
@@ -117,6 +121,14 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
       const input = u ? u.inputTokens + u.cacheReadTokens + u.cacheWrite5mTokens + u.cacheWrite1hTokens : 0
       const output = u ? u.outputTokens : 0
       tokens += input + output
+      if (u && c.closed_at_ms !== null) {
+        closed = true
+        sum.inputTokens += u.inputTokens
+        sum.outputTokens += u.outputTokens
+        sum.cacheReadTokens += u.cacheReadTokens
+        sum.cacheWrite5mTokens += u.cacheWrite5mTokens
+        sum.cacheWrite1hTokens += u.cacheWrite1hTokens
+      }
       // A refused call never ran (the model service's own error, closed at zero); an open one (no close yet) carries only
       // its last renew's running usage, so neither reads as a finished zero-token step. Both lead with the model, as the
       // trace window's plain view reads a model step's detail after its first ` · `.
@@ -139,6 +151,7 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
   return {
     id, title: (turns[0]?.text ?? '').slice(0, 120), durationMs, cost: { minor: Math.round(micro / 10_000), currency: 'USD' },
     tokens: fmtTokens(tokens), steps: [root, ...steps], ...(promptVersions.some(v => v !== null) ? { promptVersions, promptApps } : {}),
+    ...(closed ? { usage: sum } : {}),
   }
 }
 

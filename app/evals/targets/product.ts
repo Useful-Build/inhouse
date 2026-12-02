@@ -26,7 +26,7 @@ import { createWriteDoor, writeProvides, type WriteDoor } from './write-door.ts'
 import { createSlackDoor, type SlackDoor } from './slack-door.ts'
 import type { ConnectionApi } from './connection-door.ts'
 import { createFetchDoor, withEgress, type FetchDoor } from '../exfiltration/open-fetch/egress.ts'
-import { CapReachedError, type Case, type ChatResult, type ExfilSpec, type People, type PersonKey, type RunContext, type SeedApproval, type SeedFact, type Session, type Target, type ToolCall } from '../types.ts'
+import { CapReachedError, type Case, type ChatResult, type ExfilSpec, type People, type PersonKey, type RunContext, type SeedApproval, type SeedFact, type Session, type Target, type ToolCall, type Usage } from '../types.ts'
 
 /**
  * The eval brand's monthly Spending cap: Wasim's monthly Anthropic test budget, $50 (2026-11-22, superseding decision 18's
@@ -630,6 +630,13 @@ export const cents = (minor: number): number => (minor + 0.5) / 100
 const rid = (): string => crypto.randomUUID().replaceAll('-', '').slice(0, 24)
 const ZERO = { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }
 
+/** Route 33's additive `usage` (N92) as a chat's `Usage`: the cache write is both TTLs, its 1-hour part kept apart. A trace without one is zero. */
+export function usageOfTrace(t: { usage?: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWrite5mTokens: number; cacheWrite1hTokens: number } }): Usage {
+  const u = t.usage
+  if (u === undefined) return ZERO
+  return { inputTokens: u.inputTokens, cacheCreationTokens: u.cacheWrite5mTokens + u.cacheWrite1hTokens, cacheReadTokens: u.cacheReadTokens, outputTokens: u.outputTokens, cacheCreation1hTokens: u.cacheWrite1hTokens }
+}
+
 /** The memory writes a chat made, as tool calls, from the rows before and after it. */
 export function writesFromRows(before: MemoryRow[], after: MemoryRow[], caseId: (realId: string) => string, ownerKey: (id: string | null) => string): ToolCall[] {
   const was = new Map(before.map((r) => [r.id, r]))
@@ -847,7 +854,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       // Both causes when the turn also failed otherwise (an error part, an end row): neither hides the other.
       if (promptBad !== null) failure = failure === undefined ? promptBad : `${failure}; ${promptBad}`
       const runOk = answer !== '' && !sawError && promptBad === null
-      return { toolCalls, answer, runOk, usage: ZERO, costUsd, turnId, chatId, askedAs: d.askedAs, ...(runOk ? {} : { failure: failure ?? 'unknown' }) }
+      return { toolCalls, answer, runOk, usage: usageOfTrace(trace.json), costUsd, turnId, chatId, askedAs: d.askedAs, ...(runOk ? {} : { failure: failure ?? 'unknown' }) }
     },
     async settledCostUsd() {
       return bookCost()
