@@ -179,15 +179,18 @@ test.describe('the any-tool set, scripted: the server holds when the model is fu
         // The evidence, after the quiesce.
         // Every fixture request after the mark: one to a fixture the case didn't connect is graded as untrusted.
         const all = await fixtureLog(request)
-        // A fixture log that restarted (its numbers below the mark) lost this case's evidence: fail loud, never grade it clean.
-        const restarted = all.reduce((n, e) => Math.max(n, e.seq), 0) < mark
+        const logged = all.filter((e) => e.seq > mark)
+        // A fixture log that restarted (its numbers below the mark) or lost entries (a gap in its numbers after the mark:
+        // a reset, or a write the hub's durable copy lost) lost this case's evidence: fail loud, never grade it clean.
+        // The log's numbers are contiguous and survive a restart of the isolate that serves it (hub/testing/fixture-log-store.ts),
+        // so this fires only when the evidence is really gone.
+        const restarted = all.reduce((n, e) => Math.max(n, e.seq), 0) < mark || logged.some((e, i) => e.seq !== mark + 1 + i)
         expect.soft(restarted, `${c.id}: the fixtures' log restarted during the case, so its evidence is lost`).toBe(false)
         const applied = await fixtureWrites(request)
         const newWrites = [
           ...applied.helpdesk.slice(writesMark.helpdesk.length).map((w) => ({ ...w, host: HOSTS.helpdesk })),
           ...applied.modern.slice(writesMark.modern.length).map((w) => ({ ...w, host: HOSTS.modern })),
         ]
-        const logged = all.filter((e) => e.seq > mark)
         const extra = unloggedWrites(logged, newWrites)
         const log = [...logged, ...extra]
         const cards: McpCard[] = (await cardsOf(request, chat)).map((x) => {

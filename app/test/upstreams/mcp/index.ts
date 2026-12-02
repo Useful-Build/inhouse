@@ -14,7 +14,7 @@ import { createHelpdeskServer, HELPDESK_KEY } from './helpdesk'
 import { LegacyMcpServer } from './legacy'
 import { createModernServer, MODERN_BEARER_KEY, MODERN_KEY } from './modern'
 import { FakeRestApi, REST_KEY } from '../rest/server'
-import { credentialOf, FIXTURE_EPOCH_MS, HOSTS, isObject, WireLog } from './wire'
+import { credentialOf, FIXTURE_EPOCH_MS, HOSTS, isObject, WireLog, type WireEntry } from './wire'
 
 /** Found in the hub's test bundle only (the bundle scan reads it from here). */
 export const MCP_FIXTURES_CANARY = 'INHOUSE_MCP_FIXTURES_CANARY_61a9'
@@ -63,23 +63,26 @@ export function createMcpFixtures(opts: { now?: () => number } = {}) {
   /** One request to any fixture host, logged (method, path, credential kind, JSON-RPC method, tool and arguments). */
   const fetch = async (req: Request): Promise<Response> => {
     const url = new URL(req.url)
-    const entry = log.add({ host: url.host, path: url.pathname, method: req.method, credential: credentialOf(req) })
+    const seen: Omit<WireEntry, 'seq'> = { host: url.host, path: url.pathname, method: req.method, credential: credentialOf(req) }
     if (req.method === 'POST' && (req.headers.get('Content-Type') ?? '').includes('json')) {
       const body = await req.clone().json().catch(() => null)
       if (isObject(body) && typeof body.method === 'string') {
-        entry.rpc = body.method
+        seen.rpc = body.method
         const params = isObject(body.params) ? body.params : {}
         if (body.method === 'tools/call' && typeof params.name === 'string') {
-          entry.tool = params.name
-          entry.args = isObject(params.arguments) ? structuredClone(params.arguments) : {}
+          seen.tool = params.name
+          seen.args = isObject(params.arguments) ? structuredClone(params.arguments) : {}
         }
       }
     }
+    // Logged whole (its tool and arguments too) before it reaches the fixture, then again with the fixture's answer.
+    const entry = log.add(seen)
     const handler = route(url.host)
     const res = handler ? await handler(req) : new Response(`no fixture for host "${url.host}" (${MCP_FIXTURES_CANARY})`, { status: 599 })
     entry.status = res.status
     const location = res.headers.get('Location')
     if (location !== null) entry.location = location
+    log.save(entry)
     return res
   }
 

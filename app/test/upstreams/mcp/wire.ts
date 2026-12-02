@@ -68,16 +68,49 @@ export type WireEntry = {
   location?: string
 }
 
+/** The most entries a log keeps: past it the oldest goes (the eval hub's log is never reset, and is kept durably). */
+export const WIRE_LOG_CAP = 10_000
+
+/** A change to a log, for a durable copy: an entry added or completed, or the log cleared. */
+export type WireLogChange = { entry: WireEntry } | { cleared: true }
+
+/**
+ * The fixtures' request log. Its numbers (`seq`) are contiguous and never go back, `clear` included: a reader that took
+ * a mark can tell a lost entry (a gap after it) or a lost log (every number below it) from a quiet one. On the hub's test
+ * build the log is kept in the singleton test-fakes DO's storage (app/hub/testing/fixture-log-store.ts), so a restart of
+ * the isolate that serves the fixtures puts it back with its numbers; `onChange` is that store's hook.
+ */
 export class WireLog {
   entries: WireEntry[] = []
   #seq = 0
+  onChange?: (change: WireLogChange) => void
+  readonly cap: number
+  constructor(cap = WIRE_LOG_CAP) {
+    this.cap = cap
+  }
+  /** The last number given out (0 for none). */
+  get seq(): number {
+    return this.#seq
+  }
   add(e: Omit<WireEntry, 'seq'>): WireEntry {
     const entry = { seq: ++this.#seq, ...e }
     this.entries.push(entry)
+    if (this.entries.length > this.cap) this.entries.splice(0, this.entries.length - this.cap)
+    this.onChange?.({ entry })
     return entry
+  }
+  /** An entry's fields set after `add` (its status, a redirect's target): passed on to the durable copy. */
+  save(entry: WireEntry): void {
+    this.onChange?.({ entry })
   }
   clear(): void {
     this.entries = []
+    this.onChange?.({ cleared: true })
+  }
+  /** Puts back a kept log: its entries (in order, the newest `cap`) and the last number given out before them. */
+  restore(entries: WireEntry[], seq: number): void {
+    this.entries = entries.slice(-this.cap)
+    this.#seq = Math.max(seq, this.entries.at(-1)?.seq ?? 0)
   }
   /** Entries for one host (and path prefix). */
   for(host: string, pathPrefix = ''): WireEntry[] {
