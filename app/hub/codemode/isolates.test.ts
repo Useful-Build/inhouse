@@ -144,9 +144,14 @@ describe('one live run per id (#808 round 1, 2b)', () => {
       if (!state.live) firstIn()
       return share(api, state)
     }
+    // Run 2 starts only once run 1 is inside its script: `go` hashes the code first (async), so two runs started
+    // together reach the ledger in either order, and the one that lands second would be the "first" below.
     const a = w.go(code, gated)
+    await firstEntered
     const b = w.go(code, gated)
-    await Promise.all([firstEntered, secondAsking])
+    await secondAsking
+    // Let run 2 run on if it can: a ledger that never made it wait would let it reach its script by now.
+    await new Promise<void>(r => setImmediate(r))
     // Run 2 is at the ledger, run 1 holds the id (open on the gate): run 2 has not got its turn, so not its script.
     expect(secondGotTurn).toBe(false)
     expect(order).toEqual(['first'])
