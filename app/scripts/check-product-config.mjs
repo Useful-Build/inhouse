@@ -29,6 +29,11 @@
 //   - any string anywhere in it (a name, a host, a var) carries `inhouse-sbx-` (a sandbox config never passes as a
 //     product one);
 //   - any key at any depth is `__proto__`, `constructor` or `prototype` (both modes; see below);
+//   - (a config with `main`, so a Worker script) `compatibility_flags` doesn't hold `global_fetch_strictly_public`, or
+//     holds `global_fetch_private_origin` (Stage 2 trust audit M3): WebFetch fetches hosts the agent names with the
+//     global `fetch()`, and without the flag a fetch to a host in the Worker's own zone goes straight to that zone's
+//     origin, past its Workers and security settings (Access, WAF).
+//     https://developers.cloudflare.com/workers/configuration/compatibility-flags/ (read 2026-12-02);
 //   - (P4, p4-h1.md OC 4) `services` isn't exactly `[{ binding: "HUB", service: "inhouse-hub", entrypoint:
 //     "ReadGateway" }]`: no other service, no second hub entry, no other binding name or key, no missing or other
 //     entrypoint, and no `ServerGateway` entry: in P4 the product Worker reads through the hub and nothing more (P5's
@@ -84,6 +89,8 @@
 //     name (the candidate product may not be named it either). A sandbox product Worker binds its own sandbox hub's
 //     gateways and nothing else (never the house's `inhouse-hub`, a live product or another deployment's hub);
 //   - `env` is set, or `workers_dev` or `preview_urls` isn't explicitly false;
+//   - (not --hub) the product's `global_fetch_strictly_public` rule above fails (every sandbox product build runs WebFetch
+//     on the sandbox zone);
 //   - per-PR: vars.INHOUSE_TEST_BUILD isn't "1" (Q2's one exception: the test issuer in a deployed build, sandbox only);
 //   - per-PR: vars.INHOUSE_EVAL_BRAND is set;
 //   - candidate: any product rule above but the `inhouse-sbx-` one fails (it is the product build, rehearsed).
@@ -197,6 +204,21 @@ const SECRET_LIKE = /(SECRET|TOKEN|PASSWORD|PRIVATE|_KEY)$/i
 const GATEWAY_ID = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/
 const EVAL_BRAND_REFUSED = "vars.INHOUSE_EVAL_BRAND is set: only the sandbox's eval deployment is an eval brand"
 
+const STRICT_FETCH = 'global_fetch_strictly_public'
+const PRIVATE_ORIGIN = 'global_fetch_private_origin'
+/**
+ * The strictly public fetch rule (Stage 2 trust audit M3), or null when it holds. Only for a config that runs code
+ * (`main` set): the per-PR deploy's D1 migrations config (deploy-config.mjs `migrate`) has no Worker script to fetch with.
+ */
+function strictFetchFault(config) {
+  if (config.main === undefined) return null
+  const flags = Array.isArray(config.compatibility_flags) ? config.compatibility_flags : []
+  if (!flags.includes(STRICT_FETCH) || flags.includes(PRIVATE_ORIGIN)) {
+    return `compatibility_flags must hold ${STRICT_FETCH} and not ${PRIVATE_ORIGIN}: WebFetch's fetch to a host in the Worker's own zone would otherwise skip that zone's Workers and security settings`
+  }
+  return null
+}
+
 /** Every reason this config may not deploy as a product (empty: it may). */
 export function checkConfig(config) {
   return [...forbiddenKeys(config), ...productRules(config), ...sandboxStrings(config)]
@@ -216,6 +238,8 @@ function productRules(config) {
   }
   if (config.workers_dev !== false) failures.push('workers_dev must be false (left out, wrangler turns it on)')
   if (config.preview_urls !== false) failures.push('preview_urls must be false (left out, wrangler turns it on)')
+  const strict = strictFetchFault(config)
+  if (strict) failures.push(strict)
 
   const vm = config.version_metadata
   if (typeof vm?.binding !== 'string' || !vm.binding) failures.push('version_metadata needs a binding name (the Worker reads its release from it)')
@@ -600,6 +624,10 @@ export function checkSandboxConfig(config, { accountId, zone, mode, configDir })
     if (config.no_bundle !== true) fail('no_bundle must be true in a sandbox hub config (the bundle that was built deploys as it is)')
   }
   if (config.account_id !== accountId) fail('account_id is missing or is not the sandbox account (CF_SANDBOX_ACCOUNT_ID)')
+  if (!hub) {
+    const strict = strictFetchFault(config)
+    if (strict) fail(strict)
+  }
   if (evalMode && !hub) {
     // The eval deployment runs the real model: exactly one AI binding, by name, and the gateway it calls.
     onlyKeys('ai', config.ai, new Set(['binding']))

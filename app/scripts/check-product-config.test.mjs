@@ -63,6 +63,8 @@ const RULE_TEXT = {
   // Stage 1 M2-C (N13): HUB_WRITE → WriteGateway joins the exact list.
   'hub-write-missing': 'services must bind HUB_WRITE exactly once (found 0)',
   'hub-write-entrypoint': 'services[3].entrypoint must be WriteGateway for HUB_WRITE, not "ReadGateway"',
+  // Stage 2 trust audit M3: WebFetch's global fetch() routes as on the public internet, never straight to a same-zone origin.
+  'fetch-not-strict': 'compatibility_flags must hold global_fetch_strictly_public and not global_fetch_private_origin',
   'sbx-name': 'config.name carries inhouse-sbx-',
   'sbx-host': 'config.vars.INHOUSE_ACCESS carries inhouse-sbx-',
 }
@@ -129,6 +131,26 @@ describe('check-product-config', () => {
       '  - vars.AI_GATEWAY_ID must name the AI Gateway (lowercase letters, digits and dashes): the egress calls the model through it',
     ])
   })
+
+  test('refuses a config that also holds global_fetch_private_origin, naming the strict fetch rule only', () => {
+    const config = JSON.parse(stripJsonc(readFileSync(`${fixtures}pass.jsonc`, 'utf8')))
+    config.compatibility_flags = ['global_fetch_strictly_public', 'global_fetch_private_origin']
+    const file = join(mkdtempSync(join(tmpdir(), 'product-config-')), 'private-origin.json')
+    writeFileSync(file, JSON.stringify(config))
+    const r = run(file)
+    expect(r.status).toBe(1)
+    expect(r.stderr.split('\n').filter(l => l.startsWith('  - '))).toEqual([`  - ${RULE_TEXT['fetch-not-strict']}: WebFetch's fetch to a host in the Worker's own zone would otherwise skip that zone's Workers and security settings`])
+  })
+
+  // Every product build that runs WebFetch (the product, the test build the sandbox deploys per PR, the eval build)
+  // carries the flag in its source config; the vite plugin copies compatibility_flags into the generated config.
+  for (const name of ['wrangler.product.jsonc', 'wrangler.test.jsonc', 'wrangler.eval.jsonc']) {
+    test(`${name} holds global_fetch_strictly_public`, () => {
+      const config = JSON.parse(stripJsonc(readFileSync(fileURLToPath(new URL(`../${name}`, import.meta.url)), 'utf8')))
+      expect(config.compatibility_flags).toContain('global_fetch_strictly_public')
+      expect(config.compatibility_flags).not.toContain('global_fetch_private_origin')
+    })
+  }
 
   test('refuses the unfilled wrangler.product.jsonc on INHOUSE_ACCESS only', () => {
     const r = run(template)

@@ -173,6 +173,9 @@ const PER_PR_CASES = [
   ['workers.dev left out', c => { delete c.workers_dev }, 'workers_dev must be false'],
   ['preview URLs on', c => { c.preview_urls = true }, 'preview_urls must be false'],
   ['an env block', c => { c.env = { other: { name: 'live-product' } } }, 'env is set'],
+  // Stage 2 trust audit M3: WebFetch's global fetch() must never reach a sandbox-zone origin directly.
+  ['no strictly public fetch', c => { c.compatibility_flags = [] }, 'compatibility_flags must hold global_fetch_strictly_public and not global_fetch_private_origin'],
+  ['the private origin fetch beside it', c => { c.compatibility_flags.push('global_fetch_private_origin') }, 'compatibility_flags must hold global_fetch_strictly_public and not global_fetch_private_origin'],
   // 4: the test flag.
   ['no test flag', c => { delete c.vars.INHOUSE_TEST_BUILD }, 'vars.INHOUSE_TEST_BUILD must be "1" in a per-PR test deployment'],
   ['test flag off', c => { c.vars.INHOUSE_TEST_BUILD = '0' }, 'vars.INHOUSE_TEST_BUILD must be "1"'],
@@ -265,6 +268,7 @@ describe('check-product-config --sandbox --candidate', () => {
     ['another account', c => { c.account_id = 'fedcba9876543210fedcba9876543210' }, 'account_id is missing or is not the sandbox account'],
     ['a product rule (version metadata)', c => { delete c.version_metadata }, 'version_metadata needs a binding name'],
     ['a D1 id', c => { c.d1_databases[0].database_id = '11111111-0000-4000-8000-000000000000' }, 'd1_databases[0].database_id is set'],
+    ['no strictly public fetch', c => { delete c.compatibility_flags }, 'compatibility_flags must hold global_fetch_strictly_public and not global_fetch_private_origin'],
   ]
   for (const [name, change, text] of CANDIDATE_CASES) {
     test(`refuses ${name}`, () => {
@@ -378,6 +382,7 @@ const EVAL_CASES = [
   // (eval hub) still refused; the eval deployment's own refusal names the one set it may hold.
   ['a service binding', c => { c.services = [{ binding: 'LIVE', service: 'live-product' }] }, 'services is set: the eval deployment may bind exactly { HUB -> ReadGateway, HUB_CONNECT -> ConnectGateway } to its own hub'],
   ['__proto__ in the AI binding', c => c, 'config.ai.__proto__ is a forbidden key', after('"ai":{"binding":"AI"', '"__proto__":{"remote":true}')],
+  ['no strictly public fetch', c => { c.compatibility_flags = ['enable_request_signal'] }, 'compatibility_flags must hold global_fetch_strictly_public and not global_fetch_private_origin'],
 ]
 
 describe('check-product-config --sandbox --eval (failure 12)', () => {

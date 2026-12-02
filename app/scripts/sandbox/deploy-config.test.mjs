@@ -30,7 +30,7 @@ const generated = () => ({
   definedEnvironments: [],
   legacy_env: true,
   compatibility_date: '2026-11-13',
-  compatibility_flags: [],
+  compatibility_flags: ['global_fetch_strictly_public'],
   jsx_factory: 'React.createElement',
   jsx_fragment: 'React.Fragment',
   rules: [{ type: 'ESModule', globs: ['**/*.js', '**/*.mjs'] }],
@@ -99,7 +99,7 @@ describe('config.mjs writes PR 12\'s deploy folder (failures 2, 4)', () => {
     assert.deepEqual(worker, {
       legacy_env: true,
       compatibility_date: '2026-11-13',
-      compatibility_flags: [],
+      compatibility_flags: ['global_fetch_strictly_public'],
       jsx_factory: 'React.createElement',
       jsx_fragment: 'React.Fragment',
       rules: [{ type: 'ESModule', globs: ['**/*.js', '**/*.mjs'] }],
