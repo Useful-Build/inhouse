@@ -1,6 +1,6 @@
 // The connector ship scenarios (test/scripted-model/scenarios.ts): each exists, ends in a text answer, and the code mode one calls the
 // hub's script tool with the script the scenarios file holds. (That script is a copy of the measured one: the hub's own test,
-// hub/codemode/measure/scenario-script.test.ts, fails when they drift.)
+// hub/packs/ecommerce-shopify/measure/scenario-script.test.ts, fails when they drift.)
 import { describe, expect, it } from 'vitest'
 import { CODE_MODE_SCRIPT, SCENARIOS } from '../../test/scripted-model/scenarios.ts'
 

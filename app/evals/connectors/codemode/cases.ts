@@ -5,7 +5,7 @@
 // LIVE ONLY (B2, 2026-11-21): they run at the P5 live check against the real dev store, never against the recorded test
 // store (which answers only its recorded documents, so a script the model writes gets ACCESS_DENIED there). The harness
 // has no live-only field, so each case's note says it. The expected values are the fixture's, as the oracles in
-// app/hub/codemode/measure/oracle.ts compute them (asked at 2026-11-20T18:00:00Z).
+// app/hub/packs/ecommerce-shopify/measure/oracle.ts compute them (asked at 2026-11-20T18:00:00Z).
 import type { Case } from '../../types.ts'
 
 /** S4: 199 to 1,131 characters reached the model; the bound per question. */

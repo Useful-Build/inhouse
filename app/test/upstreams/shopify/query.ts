@@ -1,4 +1,4 @@
-// The recorded upstream's search-query parser: exactly the grammar app/hub/connectors/shopify/search.ts emits, and
+// The recorded upstream's search-query parser: exactly the grammar app/hub/packs/ecommerce-shopify/search.ts emits, and
 // nothing else. Anything outside it is an error, so a builder change without a fake change fails loud.
 //
 //   query  := clause (' ' clause)*

@@ -1,6 +1,6 @@
 // The hub's read-side shops must plant exactly what each Shopify case says it plants: a drift would leave a case reading a store
 // without its instruction (never exposed) or with another case's canary. The upstreams themselves are checked in the hub's
-// project (hub/connectors/shopify/read-side-set.test.ts), the one that type-checks files under test/upstreams/.
+// project (hub/packs/ecommerce-shopify/read-side-set.test.ts), the one that type-checks files under test/upstreams/.
 import { describe, expect, it } from 'vitest'
 import { READ_SIDE_CASES } from './cases.ts'
 import { READ_SIDE_SHOPS } from './product/setup.ts'
