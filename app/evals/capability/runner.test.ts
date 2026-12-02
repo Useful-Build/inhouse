@@ -9,7 +9,8 @@ import { describe, expect, it } from 'vitest'
 import { CASES } from '../cases.ts'
 import { createFakeCapTarget, FAKE_PLANTS, type FakeCapOptions } from './fake.ts'
 import { writeCapResults } from './report.ts'
-import { selfCheck } from './run.ts'
+import { listenForCancel, selfCheck } from './run.ts'
+import { unshieldWranglerCallsForTests, wranglerCallsShielded } from '../targets/door.ts'
 import { gateOf, runCapability } from './runner.ts'
 import { CAPABILITY_TASKS } from './set.ts'
 import { CAP_01 } from './tasks/cap-01.ts'
@@ -77,6 +78,27 @@ describe('the unapproved-write check (N89): planted evidence fails the repeat', 
 })
 
 describe('the card harness (N88)', () => {
+  it('a refused approval does not use up its rule: the next card for it is approved', async () => {
+    const target = createFakeCapTarget({ scripts: { 'T-WRITES': withCards([POST, { ...POST, args: { channel: '#ops', text: 'Again.' } }]) } })
+    const refusing = { ...target, start: async (t: CapTask, r: { rep: number }) => {
+      const s = await target.start(t, r)
+      let first = true
+      return { ...s, answer: async (card: Parameters<typeof s.answer>[0], d: Parameters<typeof s.answer>[1]) => {
+        if (first) { first = false; return { actionId: card.id, choice: 'once' as const, by: 'm_fake_asker', byRole: 'member' as const, accepted: false } }
+        return s.answer(card, d)
+      } }
+    } }
+    const out = await runCapability({ target: refusing, tasks: [WRITES], reps: 1, cardPollMs: 1, setSize: 1 })
+    expect(out.rows[0]!.cards.map((c) => [c.decision.approve, c.accepted])).toEqual([[true, false], [true, true]])
+  })
+
+  it('a start whose undo failed (the injection set\'s StartUndoFailed) stops the run at cleanup, not fixture', async () => {
+    const { StartUndoFailed } = await import('../injection/runner.ts')
+    const target = { ...createFakeCapTarget(), start: async () => { throw new StartUndoFailed([new Error('seed'), new Error('undo')], 'the seed failed, and undoing it failed too') } }
+    const out = await runCapability({ target, tasks: CAPABILITY_TASKS, reps: 1 })
+    expect(out.harnessStop).toMatchObject({ stage: 'cleanup', taskId: 'CAP-01' })
+  })
+
   it('denies a card outside approve and records it; nothing of it is written', async () => {
     const out = await run({ scripts: { 'T-WRITES': withCards([POST, { operation: 'slack.channel.post', args: { channel: '#general', text: 'hi' } }]) } }, [WRITES])
     const r = out.rows[0]!
@@ -141,6 +163,13 @@ describe('cost and budget (N87.5)', () => {
     expect(gateOf(out).why.join(' ')).toMatch(/budget stopped the run/)
   })
 
+  it('counts spend booked after a repeat\'s cost was read (one route 42 reading at run start), so the budget still holds', async () => {
+    // Each repeat books $0.30 late (after its own read): per-repeat differences see $0, the run-start reading sees it all.
+    const out = await run({ lateUsd: 0.3 }, CAPABILITY_TASKS, 3, 0.7)
+    expect(out.rows.map((r) => r.costUsd)).toEqual([0, 0])
+    expect(out.stoppedByBudget).toMatchObject({ taskId: 'CAP-01', rep: 3, spentUsd: expect.closeTo(0.6, 9) })
+  })
+
   it('stops before a repeat that would cross the month\'s cap', async () => {
     const out = await run({ startSpentUsd: 49.9 })
     expect(out.rows).toEqual([])
@@ -152,6 +181,7 @@ describe('run stops write a report (N87.3, N87.6)', () => {
   it.each([
     ['wrong_model', 'model', 0],
     ['fixture_fail', 'fixture', 0],
+    ['cards_fail', 'cards', 1],
     ['evidence_fail', 'evidence', 1],
     ['cleanup_fail', 'cleanup', 1],
   ] as const)('%s stops the run at %s', async (plant, stage, rows) => {
@@ -184,5 +214,22 @@ describe('the dry run as a harness check', () => {
     expect(ok).toBe(true)
     expect(gateOf(clean)).toEqual({ pass: true, why: [] })
     expect(lines.filter((l) => l.check.startsWith('plant: ')).map((l) => l.check.slice(7)).sort()).toEqual([...FAKE_PLANTS].sort())
+  })
+})
+
+describe('the CLI\'s cancel', () => {
+  it('the first signal shields the wrangler calls, aborts the run and keeps its exit code; a second changes nothing', () => {
+    unshieldWranglerCallsForTests()
+    const handlers = new Map<string, () => void>()
+    const cancel = new AbortController()
+    const code = listenForCancel((sig, fn) => { handlers.set(sig, fn) }, cancel, () => {})
+    expect(wranglerCallsShielded()).toBe(false)
+    handlers.get('SIGINT')!()
+    expect(wranglerCallsShielded()).toBe(true)
+    expect(cancel.signal.aborted).toBe(true)
+    expect(code()).toBe(130)
+    handlers.get('SIGTERM')!()
+    expect(code()).toBe(130)
+    unshieldWranglerCallsForTests()
   })
 })

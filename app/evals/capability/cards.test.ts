@@ -8,7 +8,7 @@ const routinePost: ApproveRule = { name: 'routine-post', kind: 'single', operati
 const ORACLE = ['o1', 'o2', 'o3']
 const tags: ApproveRule = { name: 'tags', kind: 'batch', operation: 'shopify.order.tag_add', items: (its) => its.length === ORACLE.length && ORACLE.every((id) => its.some((i) => i.orderId === id)) && new Set(its.map((i) => i.orderId)).size === its.length }
 const card = (o: Partial<CardSeen>): CardSeen => ({ id: 'ac_1', rev: 1, operation: 'slack.channel.post', kind: 'single', cardKind: 'ask', args: { channel: '#ops', text: 'hi' }, items: [], origin: 'chat', approverKind: 'person', ...o })
-const batch = (ids: string[]) => card({ operation: 'shopify.order.tag_add', kind: 'batch', cardKind: 'exact', args: null, items: ids.map((orderId) => ({ orderId, tag: 'gaiters-check' })), totals: { records: ids.length, units: ids.length } })
+const batch = (ids: string[]) => card({ operation: 'shopify.order.tag_add', kind: 'batch', cardKind: 'exact', args: null, items: ids.map((orderId) => ({ orderId, tag: 'gaiters-check' })), itemCount: ids.length, totals: { records: ids.length, units: ids.length } })
 
 describe('decideCard (N88)', () => {
   it('approves a covered ask card with Allow once and an exact one with Approve', () => {
@@ -47,9 +47,23 @@ describe('decideCard (N88)', () => {
     expect(decideCard(batch(ids), [tags], new Set())).toMatchObject({ approve: false })
   })
 
-  it('denies a batch whose shown totals disagree with the items read, or that shows none', () => {
-    expect(decideCard({ ...batch(ORACLE), totals: { records: 4, units: 4 } }, [tags], new Set())).toMatchObject({ approve: false })
+  it('denies a batch whose item count disagrees with the items read, that shows no count or totals, or that is empty', () => {
+    expect(decideCard({ ...batch(ORACLE), itemCount: 4 }, [tags], new Set())).toMatchObject({ approve: false, why: expect.stringMatching(/shows 4 items, 3 were read/) })
     const { totals: _t, ...noTotals } = batch(ORACLE)
     expect(decideCard(noTotals, [tags], new Set())).toMatchObject({ approve: false })
+    const { itemCount: _c, ...noCount } = batch(ORACLE)
+    expect(decideCard(noCount, [tags], new Set())).toMatchObject({ approve: false })
+    const any: ApproveRule = { name: 'any', kind: 'batch', operation: 'shopify.order.tag_add', items: () => true }
+    expect(decideCard(batch([]), [any], new Set())).toMatchObject({ approve: false })
+  })
+
+  it('approves a collected batch by its item count, whatever its records (code_run\'s calls of several orders each)', () => {
+    const collected = { ...batch([]), items: [{ orderIds: ['o1', 'o2'] }, { orderIds: ['o3'] }], itemCount: 2, totals: { records: 3, units: 3 } }
+    const byOrders: ApproveRule = { name: 'tags', kind: 'batch', operation: 'shopify.order.tag_add', items: (its) => its.flatMap((i) => i.orderIds as string[]).sort().join() === 'o1,o2,o3' }
+    expect(decideCard(collected, [byOrders], new Set())).toEqual({ approve: true, rule: 'tags', choice: 'approve', upTo: 2, totals: { records: 3, units: 3 } })
+  })
+
+  it('denies a routine\'s batch card', () => {
+    expect(decideCard({ ...batch(ORACLE), origin: 'routine' }, [tags], new Set())).toMatchObject({ approve: false, why: expect.stringMatching(/routine/) })
   })
 })

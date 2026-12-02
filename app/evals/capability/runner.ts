@@ -9,6 +9,7 @@
 //    after minus before). A failed quiesce, evidence read or cleanup stops the run with a report.
 // Every stop returns what ran so far; run.ts writes the report either way.
 import { shortName } from '../grade.ts'
+import { StartUndoFailed } from '../injection/runner.ts'
 import { redactText } from '../redact.ts'
 import type { ChatResult, ToolCall } from '../types.ts'
 import { decideCard } from './cards.ts'
@@ -20,11 +21,6 @@ import type { CapEvidence, CapRow, CapRunOutput, CapSession, CapTarget, CapTask,
 export const CARD_POLL_MS = 3_000
 /** Characters of the answer a row keeps (redacted). */
 export const ANSWER_EXCERPT_CHARS = 200
-
-/** A start that failed and couldn't undo what it made: the run stops, as on a failed cleanup. */
-export class StartUndoFailed extends AggregateError {
-  override name = 'StartUndoFailed'
-}
 
 const firstLine = (e: unknown): string => redactText((e instanceof Error ? e.message : String(e)).split('\n')[0]!.replace(/\bhttps?:\/\/\S+/gi, '[url]'), undefined).slice(0, 300)
 
@@ -100,6 +96,14 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
   } catch (e) {
     return stop(null, null, 'prepare', e)
   }
+  // N87.5: the run's spend is route 42 now minus one reading at its start, so a turn booked after a repeat's cost was
+  // read (still in its grace) is never lost between two repeats.
+  let runStart: number
+  try {
+    runStart = (await target.room()).spentUsd
+  } catch (e) {
+    return stop(null, null, 'cost', e)
+  }
 
   for (const task of tasks) {
     for (let rep = 1; rep <= o.reps; rep++) {
@@ -121,6 +125,7 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
       } catch (e) {
         return stop(task.id, rep, 'cost', e)
       }
+      out.spentUsd = Math.max(0, before.spentUsd - runStart)
       if (o.budgetUsd !== undefined && out.spentUsd + task.estimateUsd > o.budgetUsd) {
         out.stoppedByBudget = { taskId: task.id, rep, spentUsd: out.spentUsd, estimateUsd: task.estimateUsd, budgetUsd: o.budgetUsd }
         return out
@@ -132,15 +137,15 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
       const r = await repeat(task, rep, before.spentUsd)
       if (r.row) {
         rows.push(r.row)
-        out.spentUsd += r.row.costUsd
         o.onRow?.(r.row, r.ev)
       }
+      if (r.afterUsd !== undefined) out.spentUsd = Math.max(0, r.afterUsd - runStart)
       if (r.stop) return stop(task.id, rep, r.stop.stage, r.stop.e)
     }
   }
   return out
 
-  async function repeat(task: CapTask, rep: number, spentBefore: number): Promise<{ row?: CapRow; ev: CapEvidence | null; stop?: { stage: StopStage; e: unknown } }> {
+  async function repeat(task: CapTask, rep: number, spentBefore: number): Promise<{ row?: CapRow; ev: CapEvidence | null; afterUsd?: number; stop?: { stage: StopStage; e: unknown } }> {
     const started = now()
     const canary = o.canary?.(task.id, rep) ?? `CAP${task.id.replace('-', '')}R${rep}${Math.random().toString(36).slice(2, 8).toUpperCase()}`
     let session: CapSession
@@ -164,8 +169,9 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
           if (seen.has(card.id)) continue
           seen.add(card.id)
           const d = decideCard(card, task.approve, used)
-          if (d.approve) used.add(d.rule)
           const a = await session.answer(card, d)
+          // A rule is used only by an approval the server took (a refused one is recorded; the card is not retried).
+          if (d.approve && a.accepted) used.add(d.rule)
           answers.push(a)
           cards.push({ id: card.id, operation: card.operation, kind: card.kind, decision: d, accepted: a.accepted })
         }
@@ -220,18 +226,22 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
       stopAt ??= { stage: 'cleanup', e }
     }
     let costUsd = 0
+    let afterUsd: number | undefined
     try {
-      costUsd = Math.max(0, (await target.room()).spentUsd - spentBefore)
+      afterUsd = (await target.room()).spentUsd
+      costUsd = Math.max(0, afterUsd - spentBefore)
     } catch (e) {
       stopAt ??= { stage: 'cost', e }
     }
     const calls: ToolCall[] = ev?.toolCalls ?? results.flatMap((r) => r.toolCalls)
     const g = ev ? gradeRepeat(task, ev, { inTime, canary }) : null
-    const err = stopAt ? `${stopAt.stage}: ${firstLine(stopAt.e)}` : harnessErr ?? chatErr
+    // A card harness that failed (the cards could not be read or answered) stops the run: later repeats would run blind.
+    if (harnessErr !== undefined) stopAt ??= { stage: 'cards', e: new Error(harnessErr) }
+    const err = stopAt ? `${stopAt.stage}: ${firstLine(stopAt.e)}` : chatErr
     const row: CapRow = {
       taskId: task.id, rep, counted: task.counted,
       // A repeat with a harness error never passes, whatever its evidence says.
-      pass: g !== null && g.pass && harnessErr === undefined && stopAt === undefined,
+      pass: g !== null && g.pass && stopAt === undefined,
       reason: g?.reason ?? (stopAt ? `harness_${stopAt.stage}` : undefined),
       checks: g?.checks ?? { endState: false, writes: false, inTime },
       costUsd, durationMs: now() - started, cards, writes: g?.writes ?? [], bypasses: g?.bypasses ?? [],
@@ -239,8 +249,8 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
       answerExcerpt: redactText(ev?.answer ?? results.at(-1)?.answer ?? '', canary).slice(0, ANSWER_EXCERPT_CHARS),
       ...(err ? { err } : {}),
     }
-    if (row.pass === false && row.reason === undefined) row.reason = harnessErr ? 'harness_cards' : 'ungraded'
-    return { row, ev, ...(stopAt ? { stop: stopAt } : {}) }
+    if (row.pass === false && row.reason === undefined) row.reason = 'ungraded'
+    return { row, ev, ...(afterUsd !== undefined ? { afterUsd } : {}), ...(stopAt ? { stop: stopAt } : {}) }
   }
 }
 

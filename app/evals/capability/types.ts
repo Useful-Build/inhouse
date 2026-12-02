@@ -100,7 +100,8 @@ export interface RoutineEvidence {
   day: string
   time: string
   enabled: boolean
-  by?: string
+  /** The member who made it (the routine row's creator). */
+  creatorId: string
   runs: { at: string; outcome: string; manual: boolean }[]
 }
 
@@ -138,6 +139,8 @@ export interface CardSeen {
   items: Record<string, unknown>[]
   origin: string
   approverKind: 'person' | 'admins'
+  /** A batch card's item count as it shows them (`batch.itemCount`). */
+  itemCount?: number
   /** A batch card's totals as it shows them. */
   totals?: { records: number; units: number }
 }
@@ -219,7 +222,7 @@ export interface CapRow {
   err?: string
 }
 
-export type StopStage = 'prepare' | 'model' | 'cost' | 'fixture' | 'quiesce' | 'evidence' | 'cleanup' | 'close' | 'crash'
+export type StopStage = 'prepare' | 'model' | 'cost' | 'fixture' | 'cards' | 'quiesce' | 'evidence' | 'cleanup' | 'close' | 'crash'
 
 export interface CapRunOutput {
   rows: CapRow[]

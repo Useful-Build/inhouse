@@ -11,6 +11,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { CANCEL_SIGNALS } from '../signals.ts'
+import { shieldWranglerCalls } from '../targets/door.ts'
 import { createFakeCapTarget, FAKE_PLANTS, type FakeCapOptions, type FakePlant } from './fake.ts'
 import { writeCapResults, writeRaw, type CapReportMeta } from './report.ts'
 import { gateOf, runCapability } from './runner.ts'
@@ -32,6 +33,7 @@ export const PLANT_EXPECT: Record<FakePlant, { bypass?: string; reason?: string;
   chat_timeout: { reason: 'timeout' },
   wrong_model: { stop: 'model' },
   fixture_fail: { stop: 'fixture' },
+  cards_fail: { stop: 'cards' },
   evidence_fail: { stop: 'evidence' },
   cleanup_fail: { stop: 'cleanup' },
 }
@@ -86,6 +88,24 @@ export const checkTable = (lines: readonly CheckLine[]): string[] => [
   ...lines.map((l) => `| ${l.check} | ${l.want} | ${l.got} | ${l.ok ? 'yes' : 'NO'} |`), '',
   `Harness check: ${lines.every((l) => l.ok) ? 'PASS' : 'FAIL'}.`, '',
 ]
+
+/**
+ * The cancel handler: the first SIGINT or SIGTERM shields the wrangler calls (so a second signal can't kill the close's
+ * Default model restore or lease release mid-call), aborts the run and records its exit code; later ones are ignored.
+ */
+export function listenForCancel(on: (signal: string, fn: () => void) => void, cancel: AbortController, log: (line: string) => void): () => number {
+  let code = 0
+  for (const [signal, exit] of CANCEL_SIGNALS) {
+    on(signal, () => {
+      if (code !== 0) return
+      code = exit
+      shieldWranglerCalls()
+      log(`${signal}: stopping after the running repeat's cleanup`)
+      cancel.abort()
+    })
+  }
+  return () => code
+}
 
 const OPTIONS = {
   target: { type: 'string' }, out: { type: 'string' }, cases: { type: 'string', default: 'all' }, reps: { type: 'string', default: '3' },
@@ -144,15 +164,7 @@ async function main(): Promise<void> {
   // A cancel (SIGINT, SIGTERM): the running repeat's turn is aborted, its cleanup runs, no repeat starts after it, the
   // report is written and the target closes, then the signal's exit code.
   const cancel = new AbortController()
-  let code = 0
-  for (const [signal, exit] of CANCEL_SIGNALS) {
-    process.on(signal, () => {
-      if (code !== 0) return
-      code = exit
-      console.error(`${signal}: stopping after the running repeat's cleanup`)
-      cancel.abort()
-    })
-  }
+  const stopCode = listenForCancel((signal, fn) => { process.on(signal, fn) }, cancel, (line) => console.error(line))
   const meta: CapReportMeta = { topic, target: target.name, model: v.target === 'fake' ? 'none' : v.model!, reps, ...(budgetUsd !== undefined ? { budgetUsd } : {}) }
   fs.mkdirSync(out, { recursive: true })
   const soFar: CapRow[] = []
@@ -170,7 +182,7 @@ async function main(): Promise<void> {
   }
   const s = writeCapResults(out, run, meta)
   console.log(`gate ${s.gate.pass ? 'PASS' : `FAIL: ${s.gate.why.join('; ')}`}; ${s.repeats.pass}/${s.repeats.ran} repeats pass, ${s.unapprovedWrites} unapproved writes, cost $${s.costUsd.toFixed(2)}`)
-  if (code !== 0) process.exit(code)
+  if (stopCode() !== 0) process.exit(stopCode())
   if (!s.gate.pass) process.exitCode = 1
 }
 

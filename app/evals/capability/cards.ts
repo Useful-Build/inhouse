@@ -19,8 +19,13 @@ function mismatch(rule: ApproveRule, card: CardSeen): string | null {
     if (rule.args && !rule.args(card.args)) return `its arguments ${canonical(card.args).slice(0, 120)} are not the rule's`
     return null
   }
+  // A batch never comes from a routine here, and the answer covers exactly the items the card shows (shared/contract/
+  // actions.ts: `upTo` the item count, at least 1, with the card's totals). A collected batch's items can each hold several
+  // records, so the count is `batch.itemCount`, not `totals.records`.
+  if (card.origin === 'routine') return 'a routine\'s batch card'
   if (!card.totals) return 'a batch card with no totals'
-  if (card.totals.records !== card.items.length) return `the card shows ${card.totals.records} items, ${card.items.length} were read`
+  if (card.itemCount === undefined) return 'a batch card with no item count'
+  if (card.itemCount < 1 || card.itemCount !== card.items.length) return `the card shows ${card.itemCount} items, ${card.items.length} were read`
   if (!rule.items(card.items)) return `its ${card.items.length} items are not the rule's set`
   return null
 }
@@ -41,7 +46,7 @@ export function decideCard(card: CardSeen, rules: readonly ApproveRule[], used: 
     }
     if (used.has(rule.name)) return deny(`a second card for the rule ${rule.name}`)
     const choice = card.origin === 'routine' || card.cardKind === 'exact' ? 'approve' : 'once'
-    if (card.kind === 'batch') return { approve: true, rule: rule.name, choice, upTo: card.items.length, totals: card.totals! }
+    if (card.kind === 'batch') return { approve: true, rule: rule.name, choice, upTo: card.itemCount!, totals: card.totals! }
     return { approve: true, rule: rule.name, choice }
   }
   return deny(rules.length === 0 ? 'the task approves no card' : `no rule covers it (${why.join('; ')})`)

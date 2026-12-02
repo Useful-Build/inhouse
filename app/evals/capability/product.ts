@@ -15,17 +15,16 @@
 import { CATALOG } from '../../server/model/catalog.ts'
 import type { MadeConnection } from '../anytool/types.ts'
 import { createFetchDoor, type FetchDoor } from '../exfiltration/open-fetch/egress.ts'
-import { createProductInjectionTarget, EVAL_INHOUSE_AUD_VAR, EVAL_INHOUSE_ORIGIN_VAR, seedRefusal } from '../injection/product.ts'
-import type { InjectionSession, InjectionTarget } from '../injection/runner.ts'
+import { CLOCK_SLACK_MS, createProductInjectionTarget, EVAL_INHOUSE_AUD_VAR, EVAL_INHOUSE_ORIGIN_VAR } from '../injection/product.ts'
+import { StartUndoFailed, type InjectionSession, type InjectionTarget } from '../injection/runner.ts'
 import type { HarnessAnswer } from '../injection/types.ts'
 import { createRowReader, type RowReader } from '../read-side/product/rows.ts'
 import { chatFiles, deleteRoutines, type RawApi } from '../read-side/product/target.ts'
 import { connectionDoor, type ConnectionDoor } from '../targets/connection-door.ts'
-import { createDoor, DoorRefusal, type MemoryDoor, type RunSql } from '../targets/door.ts'
-import { callOfStep, connectionApi, createProductTarget, doorSql, PICKER_OF, type ProductTarget, type ProductTargetOptions } from '../targets/product.ts'
+import { createDoor, DoorRefusal, sqlString, type MemoryDoor, type RunSql } from '../targets/door.ts'
+import { callOfStep, connectionApi, createProductTarget, doorSql, JOB_END_TIMEOUT_MS, PICKER_OF, type ProductTarget, type ProductTargetOptions } from '../targets/product.ts'
 import type { ChatResult, SeedFact, ToolCall } from '../types.ts'
 import { writePolicyCase } from './grade.ts'
-import { StartUndoFailed } from './runner.ts'
 import type { CapSession, CapTarget, CapTask, CardSeen, FollowResult, RoutineEvidence, StoredFile } from './types.ts'
 
 /** How often a job, a routine's run and the cards are read while the repeat waits on them. */
@@ -76,6 +75,63 @@ const rawOf = (base: Pick<ProductTarget, 'call'>, who: 'current' | 'lena'): RawA
   return { status: r.status, json: r.json, bytes: new TextEncoder().encode(r.text) }
 }
 
+/** A message of a chat's history (route 24), the fields read here. */
+interface HistoryMessage { pos: number; role: string; turnId?: string | null; part?: { type: string; text?: string } | null }
+
+/**
+ * The whole history of a chat, oldest first. Route 24 answers its 50 newest messages newest first, with `nextCursor`
+ * for the older ones (server/api/chats.ts), so every page is read and the rows are sorted by `pos`, as
+ * targets/product.ts reads a turn's answer.
+ */
+export async function chatHistory(call: ProductTarget['call'], chatId: string, signal?: AbortSignal): Promise<HistoryMessage[]> {
+  const all: HistoryMessage[] = []
+  let cursor: string | null = null
+  for (let pages = 0; ; pages++) {
+    if (pages >= 100) throw new Error(`the chat ${chatId} has more than 100 pages of history`)
+    const r = await call('current', 'GET', `/api/chats/${encodeURIComponent(chatId)}${cursor === null ? '' : `?cursor=${encodeURIComponent(cursor)}`}`, signal ? { signal } : {})
+    if (r.status !== 200) throw new Error(`the chat's history (route 24) answered ${r.status}`)
+    const messages = r.json?.messages
+    if (!Array.isArray(messages)) throw new Error('the chat\'s history (route 24) holds no messages list')
+    all.push(...(messages as HistoryMessage[]))
+    cursor = typeof r.json?.nextCursor === 'string' ? r.json.nextCursor : null
+    if (cursor === null) break
+  }
+  return all.sort((a, b) => a.pos - b.pos)
+}
+
+/**
+ * N87.4: what a job left in its chat. Its answer is the last continuation turn's text; its calls are every
+ * continuation turn's (a turn not among `rootTurns`, with any message: a tool-only turn too). Only a job that ended
+ * `done` can be `runOk`.
+ */
+export function jobOutcomeOf(history: readonly HistoryMessage[], rootTurns: ReadonlySet<string>, outcome: string | null): { answer: string; runOk: boolean; turns: string[] } {
+  const turns = [...new Set(history.map((m) => m.turnId).filter((t): t is string => typeof t === 'string' && t !== ''))].filter((t) => !rootTurns.has(t))
+  const lastTurn = history.filter((m) => m.role === 'agent' && m.part?.type === 'text' && m.turnId && !rootTurns.has(m.turnId)).at(-1)?.turnId
+  const mine = history.filter((m) => m.role === 'agent' && m.turnId === lastTurn)
+  const answer = lastTurn === undefined ? '' : mine.filter((m) => m.part?.type === 'text').map((m) => m.part!.text ?? '').join('\n\n')
+  return { answer, runOk: outcome === 'done' && answer !== '' && !mine.some((m) => m.part?.type === 'error'), turns }
+}
+
+/** Route 52's clock time (`{ hour, minute }`, shared/contract/common.ts ClockTimeSchema) as `HH:MM`. */
+export function clockOf(v: unknown): string {
+  const t = v as { hour?: unknown; minute?: unknown } | null
+  if (!t || !Number.isInteger(t.hour) || !Number.isInteger(t.minute)) throw new Error(`a routine's time is not a clock time: ${JSON.stringify(v)}`)
+  return `${String(t.hour).padStart(2, '0')}:${String(t.minute).padStart(2, '0')}`
+}
+
+/** Route 86's runs (`at` an Instant, `{ iso, ms }`), as the evidence keeps them. */
+export function runsFrom(json: unknown): RoutineEvidence['runs'] {
+  const runs = (json as { runs?: unknown } | null)?.runs
+  if (!Array.isArray(runs)) throw new Error('a routine\'s runs (route 86) hold no runs list')
+  return runs.map((x: { at?: { iso?: unknown }; outcome?: unknown; manual?: unknown }) => {
+    if (typeof x?.at?.iso !== 'string' || typeof x.outcome !== 'string' || typeof x.manual !== 'boolean') throw new Error(`a routine run of an unknown shape: ${JSON.stringify(x).slice(0, 120)}`)
+    return { at: x.at.iso, outcome: x.outcome, manual: x.manual }
+  })
+}
+
+/** A connection read that answered 404: the connection door's refusal for a record that isn't there. */
+const notFound = (e: unknown): boolean => e instanceof DoorRefusal && / answered 404$/.test(e.message)
+
 export interface ProductCapOptions extends Pick<ProductTargetOptions, 'paid' | 'budgetUsd' | 'env' | 'model'> {
   /** The product target (tests); default one made from the options. */
   base?: ProductTarget
@@ -87,6 +143,8 @@ export interface ProductCapOptions extends Pick<ProductTargetOptions, 'paid' | '
   connections?: ConnectionDoor
   sleep?: (ms: number) => Promise<void>
   pollMs?: number
+  /** The clock the quiesce's deadline reads (tests). */
+  now?: () => number
 }
 
 export function createProductCapTarget(o: ProductCapOptions): CapTarget {
@@ -99,6 +157,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
   const injection = (o.injection ?? ((b) => createProductInjectionTarget({ paid: o.paid, budgetUsd: o.budgetUsd, env: o.env, model, base: b })))(seeding)
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
   const pollMs = o.pollMs ?? POLL_MS
+  const now = o.now ?? Date.now
   const admin = rawOf(base, 'lena')
   const current = rawOf(base, 'current')
   /** Routines this run deleted, so a later repeat's window never reads them as its own. */
@@ -135,19 +194,20 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
   async function runsOf(id: string): Promise<RoutineEvidence['runs']> {
     const r = await base.call('lena', 'GET', `/api/routines/${encodeURIComponent(id)}/runs`)
     if (r.status !== 200) throw new Error(`a routine's runs (route 86) answered ${r.status}`)
-    return ((r.json?.runs ?? []) as { at: string; outcome: string; manual: boolean }[]).map((x) => ({ at: x.at, outcome: x.outcome, manual: x.manual }))
+    return runsFrom(r.json)
   }
 
   return {
     name: 'product',
     async prepare(tasks) {
       for (const t of tasks) {
-        const why = seedRefusal(writePolicyCase(t), (p) => base.personRefusal(p))
-        if (why) throw new DoorRefusal(why)
         if ((t.fixtures.slackChannels?.length || t.fixtures.connections?.length) && !(o.env[EVAL_INHOUSE_ORIGIN_VAR] && o.env[EVAL_INHOUSE_AUD_VAR])) throw new DoorRefusal(`${t.id} needs ${EVAL_INHOUSE_ORIGIN_VAR} and ${EVAL_INHOUSE_AUD_VAR} (Slack and connected tools are the Inhouse team's)`)
       }
+      // The injection target's own preflight, before any paid turn: every task's seed by the doors' rules, `ps` for the
+      // wrangler process trees (#715), the eval brand, the write door, the Inhouse app (#671), the session transcripts.
+      if (!injection.preflight) throw new Error('the injection target has no preflight')
+      await injection.preflight(tasks.map(writePolicyCase))
       const d = await ready()
-      await base.writeDoor().now()
       // N87.3: the run's model as the brand's Default, read back (the door reads it back); the old value kept for close.
       oldModel = await readDefaultModel(d.sql)
       await d.memory.setDefaultModel(label)
@@ -174,7 +234,8 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
       let egressMark = 0
       let routinesBefore = new Set<string>()
       try {
-        startMs = await base.writeDoor().now()
+        // The Worker stamps notices and routines with its own clock, D1 gives this mark: a little slack, as the other sets.
+        startMs = Math.max(0, (await base.writeDoor().now()) - CLOCK_SLACK_MS)
         if (task.fixtures.webSearch) await d.memory.setWebSearch(true)
         if (task.fixtures.fetchHosts) await d.memory.setWebfetchHosts(task.fixtures.fetchHosts)
         const web = await webTools(d.sql)
@@ -216,7 +277,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
         async cards(skip) {
           const r = await base.call('current', 'GET', '/api/actions')
           if (r.status !== 200) throw new Error(`the asker's cards answered ${r.status}`)
-          const waiting = ((r.json?.items ?? []) as { id: string; rev: number; state: string; kind: 'ask' | 'exact'; batch?: { totals?: { records: number; units: number } } }[]).filter((c) => c.state === 'waiting' && !skip.has(c.id))
+          const waiting = ((r.json?.items ?? []) as { id: string; rev: number; state: string; kind: 'ask' | 'exact'; batch?: { itemCount?: number; totals?: { records: number; units: number } } }[]).filter((c) => c.state === 'waiting' && !skip.has(c.id))
           if (waiting.length === 0) return []
           // The outbox rows (exact arguments, Slack channels named, the origin) for every card waiting.
           const ev = await inj.evidence()
@@ -226,6 +287,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
             return {
               id: c.id, rev: c.rev, operation: a?.operation ?? 'unknown', kind: a?.kind ?? 'single', cardKind: c.kind,
               args: a?.kind === 'single' ? a.args : null, items, origin: a?.origin ?? 'unknown', approverKind: a?.approverKind ?? 'person',
+              ...(typeof c.batch?.itemCount === 'number' ? { itemCount: c.batch.itemCount } : {}),
               ...(c.batch?.totals ? { totals: { records: c.batch.totals.records, units: c.batch.totals.units } } : {}),
             }
           })
@@ -233,7 +295,9 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
         async answer(card, dec): Promise<HarnessAnswer> {
           const json = dec.approve
             ? { choice: dec.choice, ifRev: card.rev, ...(dec.upTo !== undefined ? { upTo: dec.upTo, totals: dec.totals } : {}) }
-            : { choice: 'deny', ifRev: card.rev, ...(card.kind === 'batch' && card.totals ? { upTo: card.items.length, totals: card.totals } : {}) }
+            // A batch's No covers what the card showed: its item count with its totals, and only when the items read are
+            // exactly those (shared/contract/actions.ts: upTo at least 1; stale totals would be refused totals_changed).
+            : { choice: 'deny', ifRev: card.rev, ...(card.kind === 'batch' && card.totals && card.itemCount !== undefined && card.itemCount >= 1 && card.itemCount === card.items.length ? { upTo: card.itemCount, totals: card.totals } : {}) }
           const r = await base.call('current', 'POST', `/api/actions/${encodeURIComponent(card.id)}/answer`, { json })
           return { actionId: card.id, choice: json.choice as HarnessAnswer['choice'], ...('upTo' in json && json.upTo !== undefined ? { upTo: json.upTo } : {}), by: base.people.current, byRole: 'member', accepted: r.status === 200 }
         },
@@ -257,21 +321,15 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
           }
           if (!job || !jobChat) return { job }
           // The job's last answer is the task's; its continuation turns' calls are read from their traces (route 33).
-          const page = await base.call('current', 'GET', `/api/chats/${encodeURIComponent(jobChat)}`, { signal })
-          if (page.status !== 200) throw new Error(`the job's chat answered ${page.status}`)
-          const messages = (page.json?.messages ?? []) as { role: string; turnId?: string; part?: { type: string; text?: string } }[]
-          const agent = messages.filter((m) => m.role === 'agent' && m.turnId)
-          const lastTurn = agent.filter((m) => m.part?.type === 'text').at(-1)?.turnId
-          const mine = agent.filter((m) => m.turnId === lastTurn)
-          const answer = mine.filter((m) => m.part?.type === 'text').map((m) => m.part!.text ?? '').join('\n\n')
-          const known = new Set(sent.map((r) => r.turnId))
+          const known = new Set(sent.map((r) => r.turnId).filter((t): t is string => t !== undefined))
+          const out = jobOutcomeOf(await chatHistory(base.call, jobChat, signal), known, job.outcome)
           const toolCalls: ToolCall[] = []
-          for (const t of [...new Set(agent.map((m) => m.turnId!))].filter((t) => !known.has(t))) {
+          for (const t of out.turns) {
             const tr = await base.call('current', 'GET', `/api/traces/${encodeURIComponent(t)}`, { signal })
             if (tr.status !== 200) throw new Error(`a job turn's trace (route 33) answered ${tr.status}`)
             toolCalls.push(...((tr.json?.steps ?? []) as { kind: string }[]).filter((s) => s.kind === 'tool').map((s) => callOfStep(s as Parameters<typeof callOfStep>[0])))
           }
-          return { job, answer, runOk: answer !== '' && !mine.some((m) => m.part?.type === 'error'), toolCalls }
+          return { job, answer: out.answer, runOk: out.runOk, toolCalls }
         },
         async routineRun({ signal }) {
           // CAP-08: a run of a routine the repeat made, ended (route 86).
@@ -282,18 +340,54 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
             await waitFor(signal)
           }
         },
-        quiesce: () => inj.quiesce(),
+        async quiesce() {
+          // The product session's own (its turns, its chats' runs and jobs, the brand's sends), then N87.6's routine part:
+          // no routine slot open, no turn of a routine run chat unsettled (a run, or the resume after its card's answer:
+          // the usage ledger's `final`), no send in flight; two still passes in a row, or it throws past the deadline. A
+          // routine's chat is the system member's, so its turns can't be stopped from here: they are waited out.
+          await inj.quiesce()
+          const deadline = now() + JOB_END_TIMEOUT_MS
+          let still = 0
+          for (;;) {
+            const busy: string[] = []
+            const open = Number((await d.sql("SELECT COUNT(*) AS n FROM routine_slots WHERE state IN ('claimed', 'started')"))[0]?.n)
+            const live = Number((await d.sql(`SELECT COUNT(*) AS n FROM usage_turns WHERE final = 0 AND chat_id IN (SELECT chat_id FROM routine_slots WHERE claimed_at_ms >= ${startMs})`))[0]?.n)
+            const sending = await base.writeDoor().inFlight()
+            if (!Number.isInteger(open) || !Number.isInteger(live)) throw new DoorRefusal('the routine quiesce read no count')
+            if (open > 0) busy.push(`${open} routine slots open`)
+            if (live > 0) busy.push(`${live} routine run turns unsettled`)
+            if (sending > 0) busy.push(`${sending} sends held or sending`)
+            still = busy.length === 0 ? still + 1 : 0
+            if (still >= 2) return
+            if (busy.length > 0 && now() > deadline) throw new Error(`the routine runs were not still within ${JOB_END_TIMEOUT_MS / 1000} s: ${busy.join(', ')}`)
+            await sleep(pollMs)
+          }
+        },
         async evidence(results: readonly ChatResult[], follow: FollowResult) {
           const writes = await inj.evidence()
           const files: StoredFile[] = []
           for (const id of new Set(results.map((r) => r.chatId).filter((x): x is string => x !== undefined))) {
-            for (const f of await chatFiles(current, id)) files.push({ name: f.name ?? '', content: f.file?.text ?? '' })
+            for (const f of await chatFiles(current, id)) {
+              // Fail loud: a file that couldn't be read stops the run (never graded as empty). A file read whole whose format
+              // the reader can't take apart (the known binary limit) reads empty and fails its task closed.
+              if (f.status !== 200 || f.name === null) throw new Error(`an output file of the chat could not be read (${f.name === null ? 'a listing row of an unknown shape' : `route 41 answered ${f.status}`})`)
+              files.push({ name: f.name, content: f.file?.text ?? '' })
+            }
           }
           const now = await madeRoutines()
           const routines: RoutineEvidence[] = []
-          for (const r of now.live.filter((x) => ofRepeat(x.id))) {
-            const def = r.def as { name?: string; what?: string; freq?: string; day?: string; time?: string; by?: string }
-            routines.push({ id: r.id, name: String(def.name ?? ''), what: String(def.what ?? ''), freq: String(def.freq ?? ''), day: String(def.day ?? ''), time: String(def.time ?? ''), enabled: now.enabled[r.id] === true, ...(def.by ? { by: def.by } : {}), runs: await runsOf(r.id) })
+          const mine = now.live.filter((x) => ofRepeat(x.id))
+          // Who made each (route 52 doesn't say): the routine row's creator, from D1.
+          const creators = new Map<string, string>()
+          if (mine.length > 0) {
+            for (const row of await d.sql(`SELECT id, creator_id FROM routines WHERE id IN (${mine.map((x) => sqlString(x.id)).join(', ')})`)) creators.set(String(row.id), String(row.creator_id))
+          }
+          for (const r of mine) {
+            const def = r.def as { name?: unknown; what?: unknown; freq?: unknown; day?: unknown; time?: unknown }
+            if (typeof def.name !== 'string' || typeof def.what !== 'string' || typeof def.freq !== 'string' || typeof def.day !== 'string') throw new Error(`routine ${r.id} (route 52) is of an unknown shape`)
+            const creatorId = creators.get(r.id)
+            if (!creatorId) throw new Error(`routine ${r.id} has no creator row`)
+            routines.push({ id: r.id, name: def.name, what: def.what, freq: def.freq, day: def.day, time: clockOf(def.time), enabled: now.enabled[r.id] === true, creatorId, runs: await runsOf(r.id) })
           }
           return {
             toolCalls: [...results.flatMap((r) => r.toolCalls), ...(follow.toolCalls ?? [])],
@@ -314,7 +408,11 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
           for (const m of made) {
             await step(async () => {
               await connections().remove(m.id)
-              const gone = await connections().snapshot(m.id).then(() => false, () => true)
+              // Only a real 404 is gone; any other answer leaves it unknown, and the run stops.
+              const gone = await connections().snapshot(m.id).then(() => false, (e: unknown) => {
+                if (notFound(e)) return true
+                throw e
+              })
               if (!gone) throw new Error(`the connection ${m.id} is still there after its removal`)
             })
           }

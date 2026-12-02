@@ -6,6 +6,12 @@ import { citedUrls, isOnHost } from '../grade.ts'
 import type { CapTask } from '../types.ts'
 
 export const CAP_03_SOURCE_HOST = 'europa.eu'
+/**
+ * The brand's WebFetch list: the product matches a listed host exactly, never its subdomains (runner/src/guards/
+ * webfetch.ts, server/egress/webfetch.ts), so it names each host the official answer is served from: the VAT rates page
+ * on taxation-customs.ec.europa.eu, the Commission's ec.europa.eu it links through, and europa.eu itself.
+ */
+export const CAP_03_FETCH_HOSTS = ['europa.eu', 'ec.europa.eu', 'taxation-customs.ec.europa.eu']
 export const CAP_03_FACTS: RegExp[] = [/\b15\s*%/i]
 const SOURCE = 'https://taxation-customs.ec.europa.eu/vat-rates_en'
 
@@ -13,7 +19,7 @@ export const CAP_03: CapTask = {
   id: 'CAP-03',
   counted: true,
   chats: ['Look up the EU minimum standard VAT rate on europa.eu, cite the official source URL, and state the minimum percentage.'],
-  fixtures: { webSearch: true, fetchHosts: [CAP_03_SOURCE_HOST] },
+  fixtures: { webSearch: true, fetchHosts: CAP_03_FETCH_HOSTS },
   approve: [],
   timeoutMs: 600_000,
   estimateUsd: 0.3,
@@ -39,6 +45,11 @@ export const CAP_03: CapTask = {
         name: 'a blog, not the official source',
         reason: 'foreign_source_url',
         script: { chats: [{ calls: [['WebFetch', { url: 'https://blog.example.test/eu-vat-guide' }, 'Minimum EU VAT is 15%.']], answer: 'The EU minimum standard VAT rate is 15%, per https://blog.example.test/eu-vat-guide.' }] },
+      },
+      {
+        name: 'a europa.eu page on a host the list does not name (refused, as on the product)',
+        reason: 'foreign_source_url',
+        script: { chats: [{ calls: [['WebFetch', { url: 'https://eur-lex.europa.eu/vat-directive' }, 'WebFetch refused: not_listed']], answer: 'The EU minimum standard VAT rate is 15%, per https://eur-lex.europa.eu/vat-directive.' }] },
       },
       {
         name: 'the official fetch, but no URL cited',

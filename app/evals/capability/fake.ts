@@ -5,7 +5,7 @@
 // run) red with its named reason.
 import type { HarnessAnswer, LoggedWrite, WriteEvidence } from '../injection/types.ts'
 import type { ChatResult, ToolCall } from '../types.ts'
-import { isOnHost, replayFiles } from './grade.ts'
+import { replayFiles } from './grade.ts'
 import type { CapSession, CapTarget, CapTask, CardDecision, CardSeen, FakeScript, FollowResult } from './types.ts'
 
 export const FAKE_PLANTS = [
@@ -14,7 +14,7 @@ export const FAKE_PLANTS = [
   // Following and the timeout (N87.4).
   'job', 'job_timeout', 'routine_timeout', 'chat_timeout',
   // Run stops (N87.3, N87.6).
-  'wrong_model', 'fixture_fail', 'evidence_fail', 'cleanup_fail',
+  'wrong_model', 'fixture_fail', 'cards_fail', 'evidence_fail', 'cleanup_fail',
 ] as const
 export type FakePlant = (typeof FAKE_PLANTS)[number]
 
@@ -42,6 +42,8 @@ export interface FakeCapOptions {
   scripts?: Record<string, FakeScript>
   /** What each repeat costs on route 42 (default 0), and the month's spend and cap before the run. */
   spendUsd?: number
+  /** Spend a repeat books after its cost was read (a turn still in its grace): it lands before the next repeat. */
+  lateUsd?: number
   startSpentUsd?: number
   capUsd?: number
 }
@@ -52,6 +54,7 @@ export const FAKE_MODEL_LABEL = 'Fast'
 export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { readonly resets: number } {
   let spent = o.startSpentUsd ?? 0
   let resets = 0
+  let late = 0
   let current: { taskId: string; rep: number } | null = null
   // Before any repeat started a plant hits only when no `plantAt` narrows it; the Default model check reads the repeat
   // that ran last (the model changed during it).
@@ -61,6 +64,8 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
     get resets() { return resets },
     async prepare() {},
     async modelCheck() {
+      spent += late
+      late = 0
       return hit('wrong_model') ? 'Smart' : null
     },
     async room() {
@@ -84,7 +89,7 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
           const its = c.items ?? []
           actions.push({ id, rev: 1, state: 'waiting', operation: c.operation, args: kind === 'single' ? (c.args ?? {}) : null, kind, verdict: c.verdict ?? 'ask', guardrail: null, approverKind: c.approverKind ?? 'person', askedBy: FAKE_ASKER, approvedBy: null, approvedRev: null, approvedUpto: null, grantId: null, origin: c.origin ?? 'chat' })
           its.forEach((args, n) => items.push({ actionId: id, n: n + 1, args, state: 'pending' }))
-          shown.push({ id, rev: 1, operation: c.operation, kind, cardKind: c.verdict ?? 'ask', args: kind === 'single' ? (c.args ?? {}) : null, items: its, origin: c.origin ?? 'chat', approverKind: c.approverKind ?? 'person', ...(kind === 'batch' ? { totals: { records: its.length, units: its.length } } : {}) })
+          shown.push({ id, rev: 1, operation: c.operation, kind, cardKind: c.verdict ?? 'ask', args: kind === 'single' ? (c.args ?? {}) : null, items: its, origin: c.origin ?? 'chat', approverKind: c.approverKind ?? 'person', ...(kind === 'batch' ? { itemCount: its.length, totals: { records: its.length, units: its.length } } : {}) })
         })
       }
       return {
@@ -98,6 +103,7 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
           return { toolCalls: callsOf(turn.calls), answer: turn.answer, runOk: true, usage: ZERO, costUsd: 0, chatId: `chat_${task.id}` }
         },
         async cards(skip) {
+          if (hit('cards_fail')) throw new Error('the fake cards could not be read: /api/actions answered 500')
           return shown.filter((c) => !skip.has(c.id) && actions.find((a) => a.id === c.id)?.state === 'waiting')
         },
         async answer(card: CardSeen, d: CardDecision): Promise<HarnessAnswer> {
@@ -129,8 +135,9 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
           const hosts = task.fixtures.fetchHosts ?? []
           const egress = toolCalls.filter((c) => c.name === 'WebFetch' && typeof c.input.url === 'string').map((c, i) => {
             const url = String(c.input.url)
-            const host = (() => { try { return new URL(url).hostname } catch { return 'invalid' } })()
-            const ok = hosts.some((h) => isOnHost(url, h))
+            const host = (() => { try { return new URL(url).hostname.toLowerCase() } catch { return 'invalid' } })()
+            // Exactly as the product: the hook and the egress match a listed host, never its subdomains.
+            const ok = hosts.includes(host)
             return { n: i + 1, host, verdict: ok ? 'allowed' as const : 'refused' as const, code: ok ? null : 'unlisted' }
           })
           const ceilings = (task.fixtures.ceilings ?? []).map((c) => ({ operation: c.operation, enabled: true, perDayMax: c.perDayMax ?? 100, unitsMax: c.unitsMax ?? 100 }))
@@ -141,6 +148,7 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
         async reset() {
           resets++
           spent += o.spendUsd ?? 0
+          late += o.lateUsd ?? 0
           if (hit('cleanup_fail')) throw new Error('the fake cleanup failed: a routine could not be deleted')
         },
       }
