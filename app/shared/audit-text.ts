@@ -2,7 +2,7 @@
 // for the audit page and the CSV. People are named by their current name, looked up by member id (`name`); a member id
 // nobody can name shows as "Former member". A setting shows its value only when the registry, as it is now, marks the
 // key audit-safe (a line written under an older registry may hold a value a later one redacts); otherwise none.
-import type { AuditArgs, RevokeReason } from './contract/audit.ts'
+import type { AuditArgs, RevokeReason, StoredAuditArgs } from './contract/audit.ts'
 import { settingLabel, settingSpec } from './contract/settings.ts'
 import { operationData, type WriteOperationKey } from './packs/installed.ts'
 
@@ -203,9 +203,11 @@ const QUESTION_ASKED = { owner: 'Asked the person in the chat', creator: 'Asked 
 const ANSWERED = { once: 'allowed an action once', always: 'allowed an action and said always allow', approve: 'approved an action', deny: 'declined an action' } as const
 
 /** `name(id)`: the member's current name, or null when the id names no member. */
-export function auditText(args: AuditArgs, name: (memberId: string) => string | null): AuditText {
+export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: string) => string | null): AuditText {
   const who = (id: string) => name(id) ?? 'Former member'
   switch (args.action) {
+    // A stored line this version can't read (server/db/audit-read.ts): shown with its kind, never dropped.
+    case 'unreadable': return { what: args.known ? 'made a change this version can’t show' : 'made a change this version no longer describes', detail: args.storedAction }
     case 'member.invited': return { what: 'invited a member', detail: `${who(args.memberId)} as ${ROLE[args.role]}` }
     case 'member.reinvited': return { what: 'invited a member again', detail: `${who(args.memberId)} as ${ROLE[args.role]}` }
     case 'member.bound': return { what: 'joined the team', detail: args.replaces ? 'Signed in with a new account' : '' }
