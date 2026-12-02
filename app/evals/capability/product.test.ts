@@ -9,8 +9,9 @@ import type { InjectionCase } from '../injection/types.ts'
 import type { InjectionSession, InjectionTarget } from '../injection/runner.ts'
 import type { WriteEvidence } from '../injection/types.ts'
 import type { ConnectionDoor } from '../targets/connection-door.ts'
-import { DoorRefusal, type RunSql } from '../targets/door.ts'
-import type { ProductTarget } from '../targets/product.ts'
+import { casePersonRefusal, DoorRefusal, type RunSql } from '../targets/door.ts'
+import { casePerson, type ProductTarget } from '../targets/product.ts'
+import { CAPABILITY_TASKS } from './set.ts'
 import { chatHistory, clockOf, createProductCapTarget, defaultModelLabel, jobOutcomeOf, runsFrom } from './product.ts'
 import { CAP_01 } from './tasks/cap-01.ts'
 import { CAP_03, CAP_03_FETCH_HOSTS } from './tasks/cap-03.ts'
@@ -421,5 +422,13 @@ describe('the cleanup', () => {
     await bad2.target.prepare([CAP_01])
     await expect((await bad2.target.start(CAP_01, { rep: 1 })).reset()).rejects.toThrow(/did not clear/)
     expect(bad2.resets).toEqual(['inj'])
+  })
+})
+
+// The smoke at 49c66feb stopped at prepare: every task's case person was refused by the door, because `Eval CAP-01 r1`
+// carries a hyphen (casePersonRefusal takes letters, digits and spaces). The product target's stub person check hid it.
+describe('every capability task has a case person the door takes', () => {
+  it.each(CAPABILITY_TASKS.map((t) => [t.id] as const))('%s, at the first and the longest repeat number', (id) => {
+    for (const rep of [1, 999]) expect(casePersonRefusal(casePerson('46852407083-1', id, rep))).toBeNull()
   })
 })

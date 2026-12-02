@@ -175,7 +175,8 @@ interface Member { id: string; email: string | null; status: string; rev: number
  */
 export function casePerson(run: string, caseId: string, rep: number): { sub: string; email: string; name: string } {
   const handle = `eval-${run}-${caseId.toLowerCase()}-r${rep}`
-  return { sub: handle, email: `${handle}@example.test`, name: `Eval ${caseId} r${rep}` }
+  // The door takes a plain name only (casePersonRefusal: letters, digits, spaces), so an id like CAP-01 drops its hyphen.
+  return { sub: handle, email: `${handle}@example.test`, name: `Eval ${caseId.replace(/[^A-Za-z0-9]/g, '')} r${rep}` }
 }
 /** The address of a case-repeat's named teammate (M3-E, #566): the case person's, marked. */
 const teammateEmail = (who: { email: string }): string => who.email.replace('@', '-named@')
