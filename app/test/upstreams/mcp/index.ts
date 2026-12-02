@@ -135,6 +135,8 @@ export function createMcpFixtures(opts: { now?: () => number } = {}) {
     state() {
       return JSON.parse(JSON.stringify({
         log: log.entries,
+        /** The last number the log gave out: a reader's mark (a cleared log keeps it, with no entry left to read it from). */
+        logSeq: log.seq,
         clockMs: (opts.now ?? (() => clockMs))(),
         switched: [...modern.switched, ...helpdesk.switched],
         modern: { calls: modern.calls, writes: modern.writes, violations: modern.violations, streamsCancelled: modern.streamsCancelled },

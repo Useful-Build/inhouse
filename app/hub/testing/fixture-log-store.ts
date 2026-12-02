@@ -77,8 +77,6 @@ export function bindFixtureLogStore(log: WireLog, storage: FakeStorage): boolean
       return
     }
     const { entry } = change
-    // A request still open when its entry fell out of the log (past the cap) isn't written back.
-    if (entry.seq <= log.seq - log.cap) return
     // Past the cap the log let its oldest entry go (numbers are contiguous, so it's this one's number less the cap).
     if (entry.seq > log.cap) del([fixtureLogKey(entry.seq - log.cap)])
     put([[fixtureLogKey(entry.seq), entry]])

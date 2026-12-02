@@ -15,7 +15,7 @@ import { ConnectGateway as ConnectGatewayClass } from '../oauth/entry'
 import { exports } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CallerScope, ConnectGateway, HubResult } from '../index/contract'
-import { notesMcp, shopifyIssuedTokens, slackMcp, slackWeb, testUpstreamFetch, testUpstreams } from './index'
+import { mcpFixtures, notesMcp, shopifyIssuedTokens, slackMcp, slackWeb, testUpstreamFetch, testUpstreams } from './index'
 import { HUB_FAKES_CANARY, MCP_SWITCHES, WEB_SWITCHES } from './fakes'
 import { flushTestLogs, TEST_FAKES_DO_NAME, upstreamFor } from '../signin/signin'
 import { log } from '../index/log'
@@ -117,6 +117,8 @@ describe('state (failure 2)', () => {
         clockMs: Date.UTC(2026, 10, 28, 9, 0, 0),
         switched: [],
         log: [],
+        // The log's last number survives the reset (a reader's mark): the number this isolate's fixtures reached.
+        logSeq: mcpFixtures.log.seq,
         modern: { calls: [], writes: [], violations: [], streamsCancelled: 0 },
         legacy: { calls: [], writes: [], sessions: 0 },
         helpdesk: { calls: [], writes: [], violations: [] },

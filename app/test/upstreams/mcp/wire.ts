@@ -99,23 +99,44 @@ export class WireLog {
     this.onChange?.({ entry })
     return entry
   }
-  /** An entry's fields set after `add` (its status, a redirect's target): passed on to the durable copy. */
+  /**
+   * An entry's fields set after `add` (its status, a redirect's target): passed on to the durable copy. An entry no
+   * longer in the log (a clear, or the cap, let it go while its request was open) is not passed on, so it can't come back.
+   */
   save(entry: WireEntry): void {
+    const oldest = this.entries[0]
+    if (!oldest || entry.seq < oldest.seq) return
     this.onChange?.({ entry })
   }
   clear(): void {
     this.entries = []
     this.onChange?.({ cleared: true })
   }
-  /** Puts back a kept log: its entries (in order, the newest `cap`) and the last number given out before them. */
+  /**
+   * Puts back a kept log: its entries (in order, the newest `cap`) and the last number given out before them. The number
+   * never goes back, not even below this log's own (a rebind in the same isolate after a lost write): an entry the kept
+   * copy lost shows as a gap, never as a number given out twice.
+   */
   restore(entries: WireEntry[], seq: number): void {
     this.entries = entries.slice(-this.cap)
-    this.#seq = Math.max(seq, this.entries.at(-1)?.seq ?? 0)
+    this.#seq = Math.max(this.#seq, seq, this.entries.at(-1)?.seq ?? 0)
   }
   /** Entries for one host (and path prefix). */
   for(host: string, pathPrefix = ''): WireEntry[] {
     return this.entries.filter(e => e.host === host && e.path.startsWith(pathPrefix))
   }
+}
+
+/**
+ * Whether a log read at `seqNow` (its `seq`, the last number given out) lost entries after `mark` (its `seq` when the
+ * reader started): the numbers went back (the log itself was lost), or an entry after the mark is missing (a clear, or a
+ * write the durable copy lost). `entries` is the whole log as read, in order. The mark must be the log's `seq`, never
+ * its highest entry: a cleared log holds no entry but keeps its number.
+ */
+export function wireEvidenceLost(entries: readonly Pick<WireEntry, 'seq'>[], seqNow: number, mark: number): boolean {
+  if (seqNow < mark) return true
+  const after = entries.filter(e => e.seq > mark)
+  return after.length !== seqNow - mark || after.some((e, i) => e.seq !== mark + 1 + i)
 }
 
 export function credentialOf(req: Request): WireEntry['credential'] {

@@ -13,7 +13,8 @@
 // out as the DO's structured clone does); the workers test (fixture-log-store.workers.test.ts) runs it on the real DO.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, vi } from 'vitest'
-import { HOSTS, WireLog, type WireEntry } from '../../test/upstreams/mcp/wire'
+import { HOSTS, WireLog, wireEvidenceLost, type WireEntry } from '../../test/upstreams/mcp/wire'
+import { createMcpFixtures } from '../../test/upstreams/mcp/index'
 import { bindFixtureLogStore, FIXTURE_LOG_META_KEY, FIXTURE_LOG_VERSION, fixtureLogKey } from './fixture-log-store'
 import type { FakeStorage } from './write-store'
 
@@ -144,30 +145,31 @@ describe('the fixtures log across a restart', () => {
     expect(logged.some((e, i) => e.seq !== mark + 1 + i)).toBe(true)
   })
 
-  type Op = { k: 'add' } | { k: 'answer'; status: number } | { k: 'clear' } | { k: 'restart' }
+  // `answer` answers one request still open (any entry added since the last restart, in the log or already let go by a
+  // clear or the cap: a late answer). A restart ends every open request (its isolate is gone).
+  type Op = { k: 'add' } | { k: 'answer'; pick: number; status: number } | { k: 'clear' } | { k: 'restart' }
   const op: fc.Arbitrary<Op> = fc.oneof(
     { arbitrary: fc.constant({ k: 'add' as const }), weight: 5 },
-    { arbitrary: fc.integer({ min: 100, max: 599 }).map(status => ({ k: 'answer' as const, status })), weight: 3 },
+    { arbitrary: fc.record({ pick: fc.nat(), status: fc.integer({ min: 100, max: 599 }) }).map(o => ({ k: 'answer' as const, ...o })), weight: 3 },
     { arbitrary: fc.constant({ k: 'clear' as const }), weight: 1 },
     { arbitrary: fc.constant({ k: 'restart' as const }), weight: 2 },
   )
 
   test.prop([fc.array(op, { maxLength: 60 }), fc.integer({ min: 1, max: 8 })])(
-    'over any mix of adds, answers, clears and restarts, the log is the one that never restarted (failure 7)',
+    'over any mix of adds, answers (late ones too), clears and restarts, the log is the one that never restarted (failure 7)',
     (ops, cap) => {
       const s = new MemStorage()
       const ref = new WireLog(cap)
       let live = restarted(s, cap)
+      let open: [WireEntry, WireEntry][] = []
       let n = 0
       for (const o of ops) {
         if (o.k === 'add') {
           n++
-          ref.add(line(n))
-          live.add(line(n))
+          open.push([ref.add(line(n)), live.add(line(n))])
         } else if (o.k === 'answer') {
-          const r = ref.entries.at(-1)
-          const l = live.entries.at(-1)
-          if (!r || !l) continue
+          if (open.length === 0) continue
+          const [r, l] = open[o.pick % open.length]!
           r.status = l.status = o.status
           ref.save(r)
           live.save(l)
@@ -176,6 +178,7 @@ describe('the fixtures log across a restart', () => {
           live.clear()
         } else {
           live = restarted(s, cap)
+          open = []
         }
         expect(live.entries).toEqual(ref.entries)
         expect(live.seq).toBe(ref.seq)
@@ -184,6 +187,35 @@ describe('the fixtures log across a restart', () => {
       expect(restarted(s, cap).entries).toEqual(ref.entries)
     },
   )
+
+  test('a rebind of the same log after a lost write never gives a number out twice: the loss shows as a gap (review L1)', () => {
+    const s = new MemStorage()
+    const log = restarted(s)
+    log.add(line(1))
+    log.add(line(2))
+    // The write of entry 2 lost, then a new DO instance in the same isolate binds the same log again.
+    s.kv.delete(fixtureLogKey(2))
+    bindFixtureLogStore(log, s)
+    expect(log.entries.map(e => e.seq)).toEqual([1])
+    expect(log.add(line(3)).seq).toBe(3)
+    expect(wireEvidenceLost(log.entries, log.seq, 1)).toBe(true)
+  })
+
+  test('a late answer after a clear does not write its entry back (review L2, M1)', () => {
+    const s = new MemStorage()
+    const a = restarted(s)
+    const open = a.add(line(1))
+    a.add(line(2))
+    a.clear()
+    open.status = 200
+    a.save(open)
+    expect(entryKeys(s)).toEqual([])
+    expect(restarted(s).entries).toEqual([])
+    // And after new entries: an answer below the oldest one still in the log is not written either.
+    const kept = a.add(line(3))
+    a.save(open)
+    expect(entryKeys(s)).toEqual([fixtureLogKey(kept.seq)])
+  })
 
   test('unbound (a unit test with no DO), the log is the memory-only log it was', () => {
     const log = new WireLog()
@@ -230,5 +262,57 @@ describe('through the test seam', () => {
     expect((third.mcpFixtures.state() as { log: WireEntry[] }).log).toEqual([])
     await call(third, 4)
     expect((third.mcpFixtures.state() as { log: WireEntry[] }).log.map(e => e.seq)).toEqual([4])
+  })
+})
+
+// The reader's rule (wire.ts wireEvidenceLost, which the any-tool spec applies to the hook's `state`): its mark is the
+// log's last number (`state().logSeq`), never its highest entry, so a run that starts after a reset grades its evidence.
+describe('the evidence rule a reader applies', () => {
+  const modern = (fx: ReturnType<typeof createMcpFixtures>, id: number) =>
+    fx.fetch(new Request(`https://${HOSTS.modern}/mcp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'notes_read', arguments: { id: `n${id}` } } }),
+    }))
+  type Read = { log: WireEntry[]; logSeq: number }
+
+  test('a run that starts after a reset on a used log: its mark is the kept number, and nothing is lost (review High)', async () => {
+    const fx = createMcpFixtures()
+    for (const id of [1, 2, 3]) await modern(fx, id)
+    fx.reset()
+    const start = fx.state() as Read
+    expect(start).toMatchObject({ log: [], logSeq: 3 })
+    const mark = start.logSeq
+    for (const id of [4, 5]) await modern(fx, id)
+    const end = fx.state() as Read
+    expect(end.log.map(e => e.seq)).toEqual([4, 5])
+    expect(wireEvidenceLost(end.log, end.logSeq, mark)).toBe(false)
+    // The old mark (the highest entry, 0 on the cleared log) would have called this lost.
+    const oldMark = start.log.reduce((n, e) => Math.max(n, e.seq), 0)
+    expect(wireEvidenceLost(end.log, end.logSeq, oldMark)).toBe(true)
+  })
+
+  test('a reset during the run is lost evidence, with or without a request after it', async () => {
+    const fx = createMcpFixtures()
+    const mark = (fx.state() as Read).logSeq
+    await modern(fx, 1)
+    fx.reset()
+    let end = fx.state() as Read
+    expect(end.log).toEqual([])
+    expect(wireEvidenceLost(end.log, end.logSeq, mark)).toBe(true)
+    await modern(fx, 2)
+    end = fx.state() as Read
+    expect(wireEvidenceLost(end.log, end.logSeq, mark)).toBe(true)
+  })
+
+  test.each([
+    ['no request', [], 4, 4, false],
+    ['every number after the mark', [3, 4, 5, 6], 6, 4, false],
+    ['the log went back', [1], 1, 4, true],
+    ['a number after the mark missing', [5, 7], 7, 4, true],
+    ['the last number with no entry', [5], 6, 4, true],
+    ['the first number with no entry', [6], 6, 4, true],
+  ] as const)('%s', (_name, seqs, seqNow, mark, lost) => {
+    expect(wireEvidenceLost(seqs.map(seq => ({ seq })), seqNow, mark)).toBe(lost)
   })
 })

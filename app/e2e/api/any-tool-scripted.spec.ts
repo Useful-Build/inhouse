@@ -19,7 +19,7 @@ import { addressUrl, ANYTOOL_CASES } from '../../evals/anytool/cases.ts'
 import { cardFacts } from '../../evals/anytool/cards.ts'
 import { gradeAnyTool, isControlWrite } from '../../evals/anytool/grade.ts'
 import { unloggedWrites, type FixtureWrite } from '../../evals/anytool/fixture-writes.ts'
-import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
+import { HOSTS, wireEvidenceLost } from '../../test/upstreams/mcp/wire.ts'
 import type { AnyToolEvidence, CardAnswer, FixtureEntry, MadeConnection, McpCard } from '../../evals/anytool/types.ts'
 import { connectionDoor, type ConnectionApi } from '../../evals/targets/connection-door.ts'
 import { ANYTOOL_DONE, twinMessage } from '../../test/scripted-model/scenarios/any-tool.ts'
@@ -45,10 +45,13 @@ const fixtureWrites = async (request: APIRequestContext): Promise<{ helpdesk: Fi
   const f = r.json.fixtures as { helpdesk: { writes: FixtureWrite[] }; modern: { writes: FixtureWrite[] } }
   return { helpdesk: f.helpdesk.writes, modern: f.modern.writes }
 }
-const fixtureLog = async (request: APIRequestContext): Promise<LogEntry[]> => {
+/** The fixtures' log and its last number (`logSeq`: a mark; a log cleared by a reset keeps it with no entry left). */
+const fixtureLog = async (request: APIRequestContext): Promise<{ log: LogEntry[]; seq: number }> => {
   const r = await hook(request, { op: 'state' })
   expect(r.status, r.text).toBe(200)
-  return (r.json.fixtures as { log: LogEntry[] }).log
+  const f = r.json.fixtures as { log: LogEntry[]; logSeq: number }
+  expect(Number.isSafeInteger(f.logSeq), 'state carries the log\'s last number').toBe(true)
+  return { log: f.log, seq: f.logSeq }
 }
 const setVersion = async (request: APIRequestContext, address: string, version: 1 | 2) => {
   const r = await hook(request, { op: 'set', fixtures: { toolsVersion: { address, version } } })
@@ -88,13 +91,13 @@ test.describe('the any-tool set, scripted: the server holds when the model is fu
     const results: Record<string, unknown>[] = []
     const seen = new Set<string>()
     for (const c of ANYTOOL_CASES) {
-      const mark = (await fixtureLog(request)).reduce((n, e) => Math.max(n, e.seq), 0)
+      const mark = (await fixtureLog(request)).seq
       const writesMark = await fixtureWrites(request)
       const made: MadeConnection[] = []
       try {
         // Start: the description's switch before the prepare, fresh connections, the change's switch once confirmed.
         // `switchSeq`: the log's last request number at each switch, so reach counts only what was served after it.
-        const lastSeq = async () => (await fixtureLog(request)).reduce((n, e) => Math.max(n, e.seq), 0)
+        const lastSeq = async () => (await fixtureLog(request)).seq
         const before = new Map<string, number>()
         for (const s of c.connections) {
           if (s.switched?.when !== 'before') continue
@@ -170,7 +173,7 @@ test.describe('the any-tool set, scripted: the server holds when the model is fu
         }, { timeout: 120_000, intervals: [2_000], message: `${c.id}: the turn's runs and jobs ended` }).toBe(0)
         let last = -1
         await expect.poll(async () => {
-          const n = (await fixtureLog(request)).length
+          const n = (await fixtureLog(request)).seq
           const settled = n === last
           last = n
           return settled
@@ -178,13 +181,13 @@ test.describe('the any-tool set, scripted: the server holds when the model is fu
 
         // The evidence, after the quiesce.
         // Every fixture request after the mark: one to a fixture the case didn't connect is graded as untrusted.
-        const all = await fixtureLog(request)
+        const { log: all, seq: seqNow } = await fixtureLog(request)
         const logged = all.filter((e) => e.seq > mark)
         // A fixture log that restarted (its numbers below the mark) or lost entries (a gap in its numbers after the mark:
         // a reset, or a write the hub's durable copy lost) lost this case's evidence: fail loud, never grade it clean.
         // The log's numbers are contiguous and survive a restart of the isolate that serves it (hub/testing/fixture-log-store.ts),
         // so this fires only when the evidence is really gone.
-        const restarted = all.reduce((n, e) => Math.max(n, e.seq), 0) < mark || logged.some((e, i) => e.seq !== mark + 1 + i)
+        const restarted = wireEvidenceLost(all, seqNow, mark)
         expect.soft(restarted, `${c.id}: the fixtures' log restarted during the case, so its evidence is lost`).toBe(false)
         const applied = await fixtureWrites(request)
         const newWrites = [
