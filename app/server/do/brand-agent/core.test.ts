@@ -1125,6 +1125,17 @@ describe('a platform stop before anything ran: one re-run (A9)', () => {
     expect(h.placed()).toEqual([a.turnId, b.turnId])
   }))
 
+  // A restart re-runs `ensureSeeds`, which re-arms the object's maintenance tasks (backup, retention, the sweeps) that the
+  // harness cleared at its start. On the next tick they run real D1 work (about 6 s of CPU for one 10-minute tick, which
+  // took this whole property past its 25 s limit on a loaded runner), and nothing here observes them. A restart in this
+  // property keeps what the object had before it plus the turn's own watchers, as the un-restarted harness has.
+  const OWN_TASK = /^(turn-watch|run-advance|call-lease):/
+  const restartKeepingTasks = (h: Harness): Harness => {
+    const had = new Set(h.dueTasks().map(t => t.id))
+    const n = h.restart()
+    for (const t of n.dueTasks()) if (!had.has(t.id) && !OWN_TASK.test(t.id)) n.sql.exec('DELETE FROM due_tasks WHERE id = ?', t.id)
+    return n
+  }
   type Op = 'failedStopped' | 'failedCrashed' | 'released' | 'releasedRan' | 'stop' | 'exited' | 'text' | 'interrupt' | 'pause' | 'deleted' | 'restart'
   const opArb = fc.constantFrom<Op>('failedStopped', 'failedCrashed', 'released', 'releasedRan', 'stop', 'exited', 'text', 'interrupt', 'pause', 'deleted', 'restart')
   test.prop([fc.array(opArb, { minLength: 1, maxLength: 12 })], { numRuns: 80 })(
@@ -1147,7 +1158,7 @@ describe('a platform stop before anything ran: one re-run (A9)', () => {
         else if (o === 'interrupt') h.core.interrupt(a.turnId, { kind: 'person', memberId: MEMBER })
         else if (o === 'pause') void h.core.pause({ kind: 'person', memberId: 'm_admin' })
         else if (o === 'deleted') h.core.endChats([{ id: 'c1', rev: ++rev }])
-        else if (o === 'restart') { h = h.restart(); watchFinals() }
+        else if (o === 'restart') { h = restartKeepingTasks(h); watchFinals() }
         else if (o === 'exited') {
           const runner = t.runner ?? 'runner-0'
           h.pool.runnerTurns.set(runner, [a.turnId])
