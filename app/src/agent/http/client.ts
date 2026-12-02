@@ -1768,7 +1768,7 @@ export class HttpAgent implements AgentClient {
     const hide = (s: Slices, why: 'snoozed' | 'dismissed'): Slices => {
       const index = s.problems.findIndex(p => p.id === id)
       if (index < 0) return s
-      const at = { iso: new Date(this.now()).toISOString(), ms: this.now() }
+      const at = instantOf(this.now())
       const have = s.aside[id]
       const aside = { ...s.aside, [id]: { reason: why, at, by: me, loggedAt: at, rev: have?.rev ?? 0 } }
       const next = this.withToday(s, s.problems.filter(p => p.id !== id), aside)
