@@ -12,8 +12,8 @@ import { ShopifyWriteCore, type ShopifyWriteInput } from './core'
 import { parseShopifyWriteConfig, writeErr } from './provider'
 import { settledAnswer } from '../../../../shared/rpc-answer'
 
-/** `Env` (generated) plus what it can't name: the test build's flag and the optional write app secret. */
-export type HubWriteEnv = Env & { INHOUSE_TEST_BUILD?: string; SHOPIFY_WRITE_CLIENT_SECRET?: string }
+/** `Env` (generated) plus what it can't name: the optional write app secret. */
+export type HubWriteEnv = Env & { SHOPIFY_WRITE_CLIENT_SECRET?: string }
 
 export class ShopifyWriteSignIn extends DurableObject<Env> {
   readonly #core: ShopifyWriteCore
@@ -40,15 +40,14 @@ export class ShopifyWriteSignIn extends DurableObject<Env> {
   }
 
   /**
-   * Runs one Shopify write operation (`ops/`) against the write-scoped Shopify app.
-   * Stage 1: only runs in the test build against the fake write upstream; the deployable build answers `not_configured`.
+   * Runs one Shopify write operation (`ops/`) against the write-scoped Shopify app. Stage 2 A0: in every build, only when
+   * the write app is configured (`parseShopifyWriteConfig`); else `not_configured`, `sent: 'no'`, and nothing is read or
+   * sent. The core re-checks the config before each upstream request.
    */
   async runWrite(req: ShopifyWriteInput): Promise<WriteResult> {
     try {
       const hubEnv: HubWriteEnv = this.env
-      if (!(__INHOUSE_HUB_TEST__ && hubEnv.INHOUSE_TEST_BUILD === '1')) {
-        return writeErr('not_configured', 'no', 'shopify_write')
-      }
+      if (!parseShopifyWriteConfig(hubEnv)) return writeErr('not_configured', 'no', 'shopify_write')
       return await this.#core.run(req)
     } catch {
       log('hub_internal', { code: 'internal' })
@@ -60,12 +59,12 @@ export class ShopifyWriteSignIn extends DurableObject<Env> {
 
   /**
    * Stage 1 M3-S2 (N21): the write store's currency for the connect/status answer (`ConnectGateway.listAccounts`), read
-   * with the write token and kept a day. Gated as `runWrite` is: the deployable build answers null and reads nothing.
+   * with the write token and kept a day. Gated as `runWrite` is: with no write config it answers null and reads nothing.
    */
   async shopCurrency(): Promise<string | null> {
     try {
       const hubEnv: HubWriteEnv = this.env
-      if (!(__INHOUSE_HUB_TEST__ && hubEnv.INHOUSE_TEST_BUILD === '1')) return null
+      if (!parseShopifyWriteConfig(hubEnv)) return null
       return await this.#core.currency()
     } catch {
       log('hub_internal', { code: 'internal' })
@@ -77,12 +76,12 @@ export class ShopifyWriteSignIn extends DurableObject<Env> {
 
   /**
    * Stage 1 M3 (card details, #488): an approval card's facts (core.ts `cardFacts`), read with the write token. Gated as
-   * `runWrite` is: the deployable build answers `not_configured` and reads nothing.
+   * `runWrite` is: with no write config it answers `not_configured` and reads nothing.
    */
   async cardFacts(req: CardFactsRequest): Promise<HubResult<CardFacts>> {
     try {
       const hubEnv: HubWriteEnv = this.env
-      if (!(__INHOUSE_HUB_TEST__ && hubEnv.INHOUSE_TEST_BUILD === '1')) return err('not_configured', 'shopify_write')
+      if (!parseShopifyWriteConfig(hubEnv)) return err('not_configured', 'shopify_write')
       return await this.#core.cardFacts(req)
     } catch {
       log('hub_internal', { code: 'internal' })
