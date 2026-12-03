@@ -22,7 +22,7 @@ import { settingSpec } from '../../shared/contract/settings.ts'
 import { webFetchOn, webSearchOn } from '../../shared/contract/settings-table.ts'
 import { brandSettings, handleEgress } from './index.ts'
 import { egressRequest, harness, NO_CAPTURE } from './testing/harness.ts'
-import { handleWebFetch, storedFetchOn, webEgressDeps, type FetchRecord, type WebDeps } from './webfetch.ts'
+import { handleWebFetch, storedFetchOn, webEgressDeps, webRefusalBody, type FetchRecord, type WebDeps } from './webfetch.ts'
 
 const db = env.DB
 const stores = openStores(env)
@@ -88,7 +88,7 @@ describe('the off switch at the network seam (failures 1 to 3)', () => {
     const res = await handleWebFetch(new Request('https://docs.example.com/a'), w.d)
     await w.settle()
     expect(res.status).toBe(403)
-    expect(await res.text()).toBe('WebFetch refused: off')
+    expect(await res.text()).toBe(webRefusalBody('off'))
     expect(net.calls).toEqual([])
     expect(w.leakChecks).toEqual([])
     expect(w.records).toEqual([{ host: 'docs.example.com', verdict: 'refused', code: 'off' }])
@@ -124,7 +124,7 @@ describe('the off switch at the network seam (failures 1 to 3)', () => {
     const w = webDeps(net.f)
     const res = await handleWebFetch(new Request('https://docs.example.com/start'), w.d)
     expect(res.status).toBe(403)
-    expect(await res.text()).toBe('WebFetch refused: off')
+    expect(await res.text()).toBe(webRefusalBody('off'))
     expect(net.calls.filter(c => c.startsWith('https://docs.example.com/'))).toEqual(['https://docs.example.com/start'])
     expect(net.calls.at(-1)).toBe('https://docs.example.com/start')
   })
@@ -134,7 +134,7 @@ describe('the off switch at the network seam (failures 1 to 3)', () => {
     const net = countingNet()
     const w = webDeps(net.f, { fetchOn: async () => { throw new Error('d1 unreachable') } })
     const res = await handleWebFetch(new Request('https://docs.example.com/a'), w.d)
-    expect(await res.text()).toBe('WebFetch refused: off')
+    expect(await res.text()).toBe(webRefusalBody('off'))
     expect(net.calls).toEqual([])
   })
 
@@ -174,7 +174,7 @@ describe('what a turn is resolved with (failure 4)', () => {
     expect(await submitSettings(db)).toMatchObject({ webSearch: false, webFetchDomains: [] })
     // The egress refuses on the same row: its read throws, and a failed read refuses.
     const net = countingNet()
-    expect(await (await handleWebFetch(new Request('https://example.com/'), webDeps(net.f).d)).text()).toBe('WebFetch refused: off')
+    expect(await (await handleWebFetch(new Request('https://example.com/'), webDeps(net.f).d)).text()).toBe(webRefusalBody('off'))
     expect(net.calls).toEqual([])
   })
   // #755: an unparseable mode or host list reads as never set (open for a brand with no list) unless it fails closed.

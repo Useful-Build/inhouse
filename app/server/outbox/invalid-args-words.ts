@@ -1,0 +1,65 @@
+// What the agent reads when its arguments fail an operation's schema (S-46). No imports: `server/permissions/resolve.ts` uses it,
+// and the Node-side type project reaches that file, so nothing here may pull in the store's Worker types.
+/** The part of a zod issue `invalidArgsText` reads: the field, the kind of problem and the rule's own numbers. */
+type ArgsIssue = { code: string; path: readonly PropertyKey[]; message: string; expected?: unknown; origin?: unknown; maximum?: unknown; minimum?: unknown; values?: unknown }
+
+const FIELD_NAME = /^[A-Za-z][A-Za-z0-9_]{0,40}$/
+const KIND_WORDS: Readonly<Record<string, string>> = { string: 'text', number: 'a number', int: 'a whole number', boolean: 'yes or no', array: 'a list', object: 'a group of fields' }
+
+/** A field as the agent sent it: `lines[0].quantity`. A name the schema doesn't own (one the model made up) never gets echoed. */
+const fieldOf = (path: readonly PropertyKey[]): string => {
+  if (path.length === 0) return 'the whole request'
+  return path.map((k, i) => (typeof k === 'number' ? `[${k}]` : typeof k === 'string' && FIELD_NAME.test(k) ? `${i === 0 ? '' : '.'}${k}` : '.(a field)')).join('')
+}
+
+const limitWords = (i: ArgsIssue, field: string): string => {
+  const n = i.code === 'too_big' ? i.maximum : i.minimum
+  const num = typeof n === 'number' || typeof n === 'bigint' ? String(n) : null
+  const big = i.code === 'too_big'
+  if (i.origin === 'string') {
+    if (!big && num === '1') return `${field} can’t be empty`
+    return num === null ? `${field} is the wrong length` : `${field} must be ${big ? 'at most' : 'at least'} ${num} characters`
+  }
+  if (i.origin === 'array' || i.origin === 'set') {
+    if (!big && num === '1') return `${field} needs at least one item`
+    return num === null ? `${field} has the wrong number of items` : `${field} must have ${big ? 'at most' : 'at least'} ${num} items`
+  }
+  return num === null ? `${field} is ${big ? 'too large' : 'too small'}` : `${field} must be ${big ? 'at most' : 'at least'} ${num}`
+}
+
+/** A schema's own custom messages that are codes, not words (the connected-tool call's argument rules, the Slack post's). */
+const CUSTOM_WORDS: Readonly<Record<string, string>> = {
+  over_caps: 'is bigger than a connected tool call may carry',
+  format_chars: 'holds a hidden formatting character that isn’t allowed',
+  too_long: 'is too long for Slack',
+  empty: 'has nothing to post once it’s cleaned up',
+}
+
+/** One failed field in plain words. Only server-written parts (schema keys, limits, allowed values): never the model's own text. */
+function issueWords(i: ArgsIssue): string {
+  const field = fieldOf(i.path)
+  switch (i.code) {
+    case 'invalid_type': return `${field} is missing or isn’t ${KIND_WORDS[String(i.expected)] ?? 'the right kind of value'}`
+    case 'too_big':
+    case 'too_small': return limitWords(i, field)
+    case 'invalid_value': {
+      const ok = Array.isArray(i.values) && i.values.length <= 6 && i.values.every(v => typeof v === 'string' && v.length <= 30)
+      return ok ? `${field} must be one of: ${(i.values as string[]).join(', ')}` : `${field} isn’t one of the allowed values`
+    }
+    case 'invalid_format': return `${field} isn’t in the right format`
+    case 'unrecognized_keys': return `${field} has a field this action doesn’t take`
+    case 'custom': return `${field} ${CUSTOM_WORDS[i.message] ?? (/^[A-Z][a-z]+( [A-Za-z0-9,.]+){1,12}$/.test(i.message) ? `isn’t valid: ${i.message[0].toLowerCase()}${i.message.slice(1).replace(/\.$/, '')}` : 'isn’t valid')}`
+    default: return `${field} isn’t valid`
+  }
+}
+
+/**
+ * What the agent reads when its arguments fail the operation's schema: the fields and the rule each broke, so it can fix
+ * them and propose again. At most three are named. A nothing-was-sent sentence stays, as on every outbox refusal.
+ */
+export function invalidArgsText(issues: readonly ArgsIssue[]): string {
+  const named = issues.slice(0, 3).map(issueWords)
+  const more = issues.length - named.length
+  const list = `${named.join('; ')}${more > 0 ? `; and ${more} more` : ''}`
+  return `The details of that action aren’t valid (${list}), so nothing was asked or sent. Fix ${issues.length === 1 ? 'it' : 'them'} and propose the action again.`
+}

@@ -76,7 +76,7 @@ export function proposalKey(toolUseId: string, n: number): string {
  */
 export interface ScriptPlan { collect: boolean[]; records: number }
 
-const refusedRequest = (reason: OutboxRefuseReason): OutboxRequestResult => ({ outcome: 'refused', reason, text: REFUSAL_TEXT[reason] })
+const refusedRequest = (reason: OutboxRefuseReason, detail?: string): OutboxRequestResult => ({ outcome: 'refused', reason, text: detail ?? REFUSAL_TEXT[reason] })
 const refusal = (code: OutboxRefusal['refused']['code'], reason?: OutboxRefusal['refused']['reason']): OutboxRefusal =>
   ({ refused: { code, ...(reason ? { reason } : {}) } })
 
@@ -305,7 +305,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       let nowMs = d.now()
       const rf = await facts.resolveFacts(nowMs)
       const r = await resolve(rf, proposed)
-      if ('refuse' in r) return refusedRequest(r.refuse.reason)
+      if ('refuse' in r) return refusedRequest(r.refuse.reason, r.refuse.detail)
       // A replay of the same invocation is answered from its row (or, Stage 1 M3-B, its item, wherever it sits now),
       // whatever the rules say now.
       if (ctx.invocation) {

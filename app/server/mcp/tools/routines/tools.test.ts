@@ -5,8 +5,10 @@
 // chat; a schedule edit backfills; on/off isn't its own audit line.
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { TOOL_HANDLERS } from '../index.ts'
+import { RUN_BLOCKED_TEXT } from './index.ts'
 import type { ToolResult, ToolScope } from '../../server/tool.ts'
-import { addPerson, at, db, fresh, insertRoutine, routine, setStage, setZone, slotsOf } from '../../../routines/test-kit.ts'
+import { addPerson, at, db, fresh, insertRoutine, routine, setSetting, setStage, setZone, slotsOf } from '../../../routines/test-kit.ts'
+import { CATALOG } from '../../../model/catalog.ts'
 
 const ALEX = 'm_w2_tools_alex'
 const SAM = 'm_w2_tools_sam'
@@ -157,6 +159,20 @@ describe('the routine tools (test 9)', () => {
     const slots = await slotsOf(id)
     expect(slots.map(x => [x.kind, x.state, x.requested_by, x.local_time, x.deadline_ms - x.due_at_ms])).toEqual([['manual', 'claimed', ALEX, null, 600_000]])
     expect((await audit(id)).filter(l => l.action === 'routine.run_now').map(l => l.actor_id)).toEqual([ALEX])
+  })
+
+  it('routine_run_now that is refused names its cause: a time zone that is not one, every model off, or neither', async () => {
+    const id = await create()
+    await setZone('Mars/Olympus')
+    const tz = await call('routine_run_now', { routine_id: id }, scope(ALEX))
+    expect([tz.isError, text(tz)]).toEqual([true, "The routine can't run right now: the brand's time zone setting isn't a real time zone. Tell the person an admin can pick one in Settings, under Time zone."])
+    await setZone('America/New_York')
+    for (const m of CATALOG) await setSetting(`tm:${m.id}:on`, 'off')
+    const off = await call('routine_run_now', { routine_id: id }, scope(ALEX))
+    for (const m of CATALOG) await setSetting(`tm:${m.id}:on`, 'on')
+    expect([off.isError, text(off)]).toEqual([true, "The routine can't run right now: every model is switched off for this brand. Tell the person an admin can switch one on in Settings, under Models."])
+    expect(RUN_BLOCKED_TEXT({ refused: 'settings', code: 'invalid' })).toBe("The routine can't run right now: the brand's model settings can't be used. Tell the person an admin can check them in Settings, under Models.")
+    expect(await slotsOf(id)).toEqual([])
   })
 
   it('routine_run_now works with Watch stored, but a deleted routine is not found', async () => {
