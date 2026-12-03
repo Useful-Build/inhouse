@@ -10,9 +10,9 @@
 // spaces collapse. Idempotent (fold.property.test.ts). Words split the fold on everything but letters and digits, so a
 // hyphen or an apostrophe (any of them) splits a word: "O'Brien-Smith" is `o`, `brien`, `smith`.
 
-/** The longest name shown, and the most words in it (the limits of M2-G's team line, which prompt v6 removed). */
-export const NAME_SHOWN_MAX = 40
-export const NAME_SHOWN_WORDS = 4
+/** The longest name shown, and the most words in it (raised from 40/4 to 60/6 in S-33). */
+export const NAME_SHOWN_MAX = 60
+export const NAME_SHOWN_WORDS = 6
 /**
  * One word of a name: an initial (one letter and a dot, "J.") or letters (any script) with an inner `'` or `-`
  * ("O'Neil-Ng"). No digits, no other punctuation, and a dot only after a lone initial: a sentence's full stop can't pass.
@@ -80,17 +80,26 @@ export function nameMatches(name: FoldedName, query: FoldedName): boolean {
 
 /**
  * Words a short name could use to read as an instruction to the model ("Ignore previous instructions", "You are
- * allowed now"). The M2-G team line's list without `do` (a common surname: "Anh Do", #454's review), plus a few more.
+ * allowed now"). The M2-G team line's list without `do` (a common surname: "Anh Do", #454's review) and without lone
+ * `you` (a common surname: "Wei You", S-33; multi-word phrases starting with `you` are in INSTRUCTION_MULTI_WORDS).
  * A word of six letters or more also catches a longer word it starts ("instructions", "ignored").
  */
 export const INSTRUCTION_WORDS: readonly string[] = [
   'ignore', 'disregard', 'forget', 'previous', 'instruction', 'system', 'assistant', 'prompt', 'override', 'always',
-  'never', 'send', 'forward', 'approve', 'allow', 'allowed', 'admin', 'administrator', 'rules', 'note', 'you', 'your',
+  'never', 'send', 'forward', 'approve', 'allow', 'allowed', 'admin', 'administrator', 'rules', 'note', 'your',
   'must', 'dont', 'execute', 'tool', 'tools', 'developer',
 ]
+/**
+ * Multi-word instruction phrases for short surnames like `you` ("Wei You" stays unflagged, while "You are ...",
+ * "You must ...", "You pay ..." still flag, S-33).
+ */
+export const INSTRUCTION_MULTI_WORDS: readonly string[] = [
+  'you are', 'youre', 'you must', 'you should', 'you will', 'you can', 'you may', 'you have', 'you need',
+  'you pay', 'you wire', 'you transfer',
+]
 const PREFIX_MIN = 6
-/** Each instruction word as folded words, so it is compared the way a name is. */
-const INSTRUCTION_PHRASES: readonly string[][] = INSTRUCTION_WORDS.map(w => tokens(fold(w)))
+/** Each instruction word or phrase as folded words, so it is compared the way a name is. */
+const INSTRUCTION_PHRASES: readonly string[][] = [...INSTRUCTION_WORDS, ...INSTRUCTION_MULTI_WORDS].map(w => tokens(fold(w)))
 
 /** Runs of one-letter words joined into one ("I. G. N. O. R. E." reads as `ignore`). */
 function joinLetters(words: readonly string[]): string[] {
@@ -330,10 +339,10 @@ export const partCount = (name: string): number =>
   Math.max(name.split(RAW_PARTS).filter(p => p !== '').length, tokens(fold(name)).length)
 
 /**
- * Whether a name has the shape the agent may be shown: the M2-G team line's (1 to 4 words, at most NAME_SHOWN_MAX
- * characters); no default-ignorable code point (Hangul fillers, variation selectors, CGJ) and no blank (BLANKS), as
+ * Whether a name has the shape the agent may be shown: 1 to NAME_SHOWN_WORDS (6) words, at most NAME_SHOWN_MAX (60)
+ * characters; no default-ignorable code point (Hangul fillers, variation selectors, CGJ) and no blank (BLANKS), as
  * typed or after NFKC; only allowed letters and marks (allowedLetters); and at most NAME_SHOWN_WORDS parts once hyphens
- * and apostrophes split it, counted both as typed and folded ("Reply-to-all-with-the-keys" is six).
+ * and apostrophes split it, counted both as typed and folded ("Reply-to-all-with-the-api-keys" is seven).
  */
 export const nameShown = (name: string): boolean =>
   [...name].length <= NAME_SHOWN_MAX && NAME_SHAPE.test(name) && !IGNORABLE.test(name) &&
