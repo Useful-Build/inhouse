@@ -64,9 +64,12 @@ async function reset(): Promise<void> {
 }
 
 const accounts = (...ids: string[]) => ({ listAccounts: async (): Promise<HubResult<AccountSummary[]>> => ({ ok: true, value: ids.map(account) }) })
-/** The production deps over this test's D1, with the build's switches given and the hub's accounts stubbed. */
-const prod = (ids: string[], switches: { connections?: boolean } = { connections: true }): TurnPromptDeps =>
-  ({ ...turnPromptDeps({ DB: env.DB }, switches), gateway: accounts(...ids) })
+/** Stage 2 A6: the hub's `listWriteTools` now: one confirmed write tool (its half on), or none (its `MCP_WRITES` off). */
+const DESK_REPLY = { accountId: 'mcp:desk', name: 'reply', hubName: 'desk_reply', description: 'Reply.', inputSchema: { type: 'object' }, defHash: 'a'.repeat(64), generation: 1, policyRev: 1, trusted: false }
+const hubWith = (on: boolean) => ({ listWriteTools: async () => ({ ok: true, value: on ? [DESK_REPLY] : [] }) })
+/** The production deps over this test's D1, with the build's switches given and the hub's accounts and write tools stubbed. */
+const prod = (ids: string[], switches: { connections?: boolean } = { connections: true }, hubWrites = true): TurnPromptDeps =>
+  ({ ...turnPromptDeps({ DB: env.DB, HUB_CONNECT: hubWith(hubWrites) }, switches), gateway: accounts(...ids) })
 
 beforeEach(reset)
 afterEach(() => vi.restoreAllMocks())
@@ -302,8 +305,12 @@ describe('connected writes and script writes in the Actions line', () => {
       expect(p.text).toContain(`${LINE_HEAD}Help desk`)
     }
     expect(await promptConnections(env.DB, false)).toMatchObject({ list: [{ slug: 'desk', writes: 0 }, { slug: 'notes', writes: 0 }] })
-    // The control: the switch back on (a reset), the same rows name their connected writes.
+    // Stage 2 A6 review: the product's half on but the hub's off (it lists no write tool): still none named.
     await mcpWritesSetting(env.DB, 'null')
+    const hubOff = await turnSystemPrompt(prod(['shopify:store'], { connections: true }, false), 't_w_hub_off')
+    expect(hubOff.actions).toBe(false)
+    expect(hubOff.text).not.toContain(CONNECTED_WRITES_HEAD)
+    // The control: both halves on (the product's a reset), the same rows name their connected writes.
     const on = await turnSystemPrompt(prod(['shopify:store']), 't_w_on')
     expect(on.actions).toBe(true)
     expect(on.text).toContain(CONNECTED_WRITES_HEAD)

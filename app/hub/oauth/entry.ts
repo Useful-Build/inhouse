@@ -84,6 +84,16 @@ async function deps(env: Env): Promise<G.ConnectDeps> {
 }
 
 /** Stage 1 M4-R1 (N35): the connection methods' deps (connections/gateway.ts): the objects, the index and the hooks. */
+/**
+ * Stage 2 A6: the hub's half of the master switch for connected tools' writes in this build, as the WriteGateway reads it
+ * (outbox-entry/entry.ts): the `MCP_WRITES` variable (connections/mcp-writes.ts), or the test build compiled in and
+ * switched on (written out in full, as `connectionDeps` does, so the deployable bundle drops the branch).
+ */
+export function hubWritesOnFor(env: Env): boolean {
+  const hubEnv = env as Env & { INHOUSE_TEST_BUILD?: string; MCP_WRITES?: string }
+  return (__INHOUSE_HUB_TEST__ && hubEnv.INHOUSE_TEST_BUILD === '1') || hubMcpWritesOn(hubEnv)
+}
+
 export async function connectionDeps(env: Env): Promise<ConnectionGatewayDeps> {
   const resolvePublic = resolverFor(env)
   // Stage 1 M4-P2 (N50): the built connectors prepare may name. The test build adds the kit's worked example (the guard is
@@ -204,11 +214,7 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
     return answered(this.env, async () => G.listConnections(await connectionDeps(this.env), scope))
   }
   async listWriteTools(scope: CallerScope): Promise<HubResult<WriteToolInfo[]>> {
-    // Stage 2 A6: the hub's half of the master switch (connections/mcp-writes.ts), as the WriteGateway reads it: the
-    // variable, or the test build compiled in and switched on (written out in full, as `connectionDeps` does).
-    const hubEnv = this.env as Env & { INHOUSE_TEST_BUILD?: string; MCP_WRITES?: string }
-    const writesOn = (__INHOUSE_HUB_TEST__ && hubEnv.INHOUSE_TEST_BUILD === '1') || hubMcpWritesOn(hubEnv)
-    return answered(this.env, async () => G.listWriteTools(await connectionDeps(this.env), scope, writesOn))
+    return answered(this.env, async () => G.listWriteTools(await connectionDeps(this.env), scope, hubWritesOnFor(this.env)))
   }
   /**
    * TEST BUILD ONLY (contract.ts `testFakes`): refused with `not_configured` outside the test bundle whatever the scope,

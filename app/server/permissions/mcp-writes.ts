@@ -8,7 +8,7 @@
 // (claim-guard.ts), so a flip to off stops an approved card still in its hold (withdrawn `policy_changed`, claim.ts).
 // The built-in Shopify and Slack writes never read it.
 //
-// The hub's half is its own Worker variable `MCP_WRITES` (hub/outbox-entry/gateway.ts `hubMcpWritesOn`), which the
+// The hub's half is its own Worker variable `MCP_WRITES` (hub/connections/mcp-writes.ts `hubMcpWritesOn`), which the
 // product can't change: a write goes out only while both are on.
 import { first, stmt } from '../db/sql.ts'
 

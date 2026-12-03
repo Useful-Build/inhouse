@@ -13,6 +13,7 @@
 //     two in `secrets.required` (SLACK_CLIENT_SECRET is optional: a dynamic-registration connector has none, OC-W1-9);
 //   - sets a `vars` name outside the known list (the connector settings: Shopify's two, Slack's three and
 //     CONNECT_REDIRECT_URI; P5 W1; CONNECT_REDIRECT_URI_BRAND, Stage 1 M4-O1a; MCP_WRITES, Stage 2 A6);
+//   - sets `vars.MCP_WRITES` to anything but "" or exactly "on" (Stage 2 A6: a typo would quietly keep it off);
 //   - sets `alias`, `no_bundle` or `build` (each swaps a module or skips the esbuild bundle the bundle scan reads);
 //   - lacks the SIGNIN binding to the hub's own SignIn class, or the migration that creates SignIn on SQLite;
 //   - has the SHOPIFY_WRITE_SIGNIN binding without the `v2` migration that creates ShopifyWriteSignIn, or the reverse
@@ -159,6 +160,11 @@ export function checkHubConfig(config) {
   }
   for (const key of Object.keys(define).filter(k => [...SECRET_NAMES, ...OPTIONAL_SECRET_NAMES].some(name => k.includes(name)))) {
     fail('secret-in-define', `\`define["${key}"]\` is set; it names a Worker secret, set through a secret card`)
+  }
+  // Stage 2 A6: the hub's half of the master switch is off unless exactly "on"; anything but "" or "on" is a typo that
+  // would quietly keep it off ("On", "true"), so it fails loud here.
+  if (has(vars, 'MCP_WRITES') && vars.MCP_WRITES !== '' && vars.MCP_WRITES !== 'on') {
+    fail('mcp-writes-value', `\`vars.MCP_WRITES\` is ${JSON.stringify(vars.MCP_WRITES)}; it must be "" (off) or exactly "on"`)
   }
   const required = Array.isArray(config.secrets?.required) ? config.secrets.required : []
   const missing = SECRET_NAMES.filter(name => !required.includes(name))
