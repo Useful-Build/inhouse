@@ -76,7 +76,7 @@ describe('the tables (failure 2)', () => {
     // P5 W4's eleven rows (p5-w4 section 3) carry a body; its own test checks them against a hand-copied list.
     expect(Object.keys(NOTICE_TEMPLATES).sort()).toEqual([
       'approval_expired', 'approval_failed', 'approval_lapsed', 'approval_sent', 'approval_waiting', 'connection_admin_step', 'connection_login_given', 'connection_tool_changed', 'job_finished', 'job_stopped', 'morning_check_found',
-      'needs_check', 'notify_message', 'notify_report', 'privacy_customer_redact', 'privacy_data_request', 'privacy_shop_redact', 'question_closed', 'question_waiting', 'restore_reconciled', 'routine_failed',
+      'needs_check', 'notify_chat_message', 'notify_chat_report', 'notify_message', 'notify_report', 'notify_routine_message', 'notify_routine_report', 'privacy_customer_redact', 'privacy_data_request', 'privacy_shop_redact', 'question_closed', 'question_waiting', 'restore_reconciled', 'routine_failed',
     ])
   })
 })
@@ -114,6 +114,8 @@ describe('checkNotice (failures 3 and 4)', () => {
   // The eleven P5 kinds and their maximums, as a literal list (p5-w4.md section 3), plus P4's own two.
   const P5: [string, number][] = [
     ['notify_message', 1622], ['notify_report', 1622],
+    ['notify_chat_message', 1622], ['notify_chat_report', 1622],
+    ['notify_routine_message', 1622], ['notify_routine_report', 1622],
     ...['approval_waiting', 'approval_lapsed', 'approval_sent', 'approval_failed', 'needs_check', 'approval_expired', 'restore_reconciled', 'question_waiting', 'question_closed'].map(k => [k, 300] as [string, number]),
   ]
   // Stage 1 M1-B: a stopped job's notice always says why (its own row's body, required).
@@ -167,6 +169,15 @@ describe('checkNotice (failures 3 and 4)', () => {
     const withPerson = { ...table, p: { source: 's', text: '{person} did it', who: 'W', fields: {} } }
     expect(() => checkNotice(withPerson, { ...base, template: 'p', fields: {} })).toThrow(/needs a personId/)
     expect(() => checkNotice(withPerson, { ...base, template: 'p', fields: {}, personId: 'm_dana' })).not.toThrow()
+    // Stage 2 A5 L4: chat notices require personId; routine notices refuse personId.
+    for (const tpl of ['notify_chat_message', 'notify_chat_report'] as const) {
+      expect(() => checkNotice(NOTICE_TEMPLATES, { ...base, template: tpl, fields: {}, body: 'hi' }), tpl).toThrow(/needs a personId/)
+      expect(() => checkNotice(NOTICE_TEMPLATES, { ...base, template: tpl, fields: {}, body: 'hi', personId: 'm_dana' }), tpl).not.toThrow()
+    }
+    for (const tpl of ['notify_routine_message', 'notify_routine_report'] as const) {
+      expect(() => checkNotice(NOTICE_TEMPLATES, { ...base, template: tpl, fields: {}, body: 'hi', personId: 'm_dana' }), tpl).toThrow(/doesn't take a personId/)
+      expect(() => checkNotice(NOTICE_TEMPLATES, { ...base, template: tpl, fields: {}, body: 'hi' }), tpl).not.toThrow()
+    }
   })
   it('returns the parsed link: extra keys are dropped', () => {
     const link = { to: 'chat', id: 'c_1', secret: 'x' } as never

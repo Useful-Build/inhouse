@@ -38,9 +38,14 @@ export const NOTICE_TEMPLATES: Readonly<Record<string, NoticeTemplate>> = {
     source: 'shopify-privacy', text: "Shopify asked to erase this store's data. The Inhouse team will follow up with you", who: 'Inhouse', fields: {},
   },
   // P5 (p5-w4): the agent's notification_send (title and text in `body`) and the server's own notices (sendSystemNotice;
-  // the title is the row's, model text only ever in `body`).
+  // the title is the row's, model text only ever in `body`). `notify_message` and `notify_report` are kept for legacy
+  // rows without `person_id`; new agent notices use `notify_chat_*` (with `{person}`) or `notify_routine_*` (`m_system`).
   notify_message: { source: 'notify', text: 'Message from your Inhouse agent', who: 'Your Inhouse agent', fields: {}, body: { max: 1622 } },
   notify_report: { source: 'notify', text: 'Report from your Inhouse agent', who: 'Your Inhouse agent', fields: {}, body: { max: 1622 } },
+  notify_chat_message: { source: 'notify', text: 'Message from your Inhouse agent', who: "Sent by your Inhouse agent in {person}'s chat", fields: {}, body: { max: 1622 } },
+  notify_chat_report: { source: 'notify', text: 'Report from your Inhouse agent', who: "Sent by your Inhouse agent in {person}'s chat", fields: {}, body: { max: 1622 } },
+  notify_routine_message: { source: 'notify', text: 'Message from your Inhouse agent', who: 'Sent by your Inhouse agent during a routine', fields: {}, body: { max: 1622 } },
+  notify_routine_report: { source: 'notify', text: 'Report from your Inhouse agent', who: 'Sent by your Inhouse agent during a routine', fields: {}, body: { max: 1622 } },
   approval_waiting: { source: 'approvals', text: 'Approval waiting', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },
   approval_lapsed: { source: 'approvals', text: 'Approval sent back', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },
   approval_sent: { source: 'approvals', text: 'Approved action sent', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },
