@@ -8,4 +8,6 @@ import type { TableEntry } from './types.ts'
 export const egressTables: readonly TableEntry[] = [
   { kind: 'd1', name: 'egress_fetches', retention: 'retention_period', personKeys: [], export: false },
   { kind: 'd1', name: 'egress_taint', retention: 'retention_period', personKeys: [], export: false },
+  // Stage 2 S-18 (0890): the leak check's per-file filters, keyed digests of a big text file's tokens, kept 7 days.
+  { kind: 'd1', name: 'egress_taint_files', retention: 'retention_period', personKeys: [], export: false },
 ]

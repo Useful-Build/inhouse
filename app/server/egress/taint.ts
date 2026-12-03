@@ -32,16 +32,24 @@
 //    and nested JSON using the same tokenizer. A URL/argument token also yields its sub-runs split on `-` and `_` (and
 //    an email its local-part suffixes and domain prefixes), so a token with adjacent characters still matches. Any
 //    non-expired digest present in `egress_taint` (within 7 days) not owned by the target connection refuses (`leak`).
+//  - Per-file filters (Stage 2 S-18): a text file read through `/files/` may hold up to 200,000 tokens. Past 5,000, all of
+//    its digests go to `egress_taint_files` instead of `egress_taint` (one row per 3-hex-character bucket, entries
+//    `,digest,`, keyed by an HMAC of the file's type and text), in one batch, and only while the live filters together
+//    stay within 1,000,000 digests: a file is held whole or refused whole (`TaintOverflowError`), and nothing live is
+//    evicted for it. A re-read only refreshes its rows. Every check reads the filters with `egress_taint` (an exact
+//    `instr` match in the candidate's own bucket), so every token of the file is refused for 7 days after its last
+//    read, as an `egress_taint` row is. Big files don't touch `egress_taint`, its row cap or its full guard.
 //  - Brand-wide: the web intercept knows only the container (`EgressProps`), never the turn, so the store is brand-wide.
-//  - Retention and cap: rows expire after 7 days and `egress_taint` is capped at 50,000 rows (oldest evicted in bounded
-//    deletes; an exact count runs only when the cheap rowid span says the table may be over). Under heavy re-sighting
-//    churn the span stays loose and that count (over at most 50,000 rows) can run on every capture: accepted.
+//  - Retention and cap: rows expire after 7 days and `egress_taint` is capped at 200,000 rows (S-19; 50,000 before
+//    Stage 2; oldest evicted in bounded deletes; an exact count runs only when the cheap rowid span says the table may
+//    be over). Under heavy re-sighting churn the span stays loose and that count (over at most 200,000 rows) can run on
+//    every capture: accepted.
 //  - Junk can't evict a recent token unseen (#427, M3-F): eviction goes by age (expired rows first, then the least
-//    recently seen); one result adds at most 5,000 rows (more fails the read); and while the table is full and its
-//    oldest row was seen under a day ago (`TAINT_FULL_GUARD_MS`), every check carrying a candidate token not owned by the
-//    connection is refused (`leak`). So a flood of junk reads closes egress rather than opening it: a row evicted while
-//    it was under a day old leaves the table full of rows newer than it, which keeps egress closed until that row would
-//    be a day old. A token is protected for its full 7 days unless junk fills the table, and then for at least a day.
+//    recently seen); one result adds at most 5,000 rows (more fails the read, or goes to a file's filter); and while
+//    the table is full and its oldest row was seen under a day ago (`TAINT_FULL_GUARD_MS`), every check carrying a
+//    candidate token not owned by the connection is refused (`leak`). So a flood of junk reads closes egress rather than
+//    opening it: a row evicted while it was under a day old leaves the table full of rows newer than it, which keeps
+//    egress closed until that row would be a day old. A token is protected for its full 7 days unless junk fills the table, and then for at least a day.
 //  - Fail closed: a capture failure fails the tool/file response; a check failure refuses the fetch/call, and so does a
 //    URL or argument set with more than `MAX_URL_CANDIDATES` / `MAX_ARG_CANDIDATES` candidate tokens.
 //
@@ -50,14 +58,16 @@
 //  - short numbers (fewer than 8 digits, except `#` order names with 3+ digits), phone numbers written with separators,
 //    names and street addresses (plain words);
 //  - data older than 7 days (expired from `egress_taint`), and a replayed transcript older than 7 days;
-//  - a result with more than 5,000 tokens isn't stored at all: the read fails instead (fail closed; a run's file
-//    restore leaves such a file out of the work folder rather than failing the run);
+//  - a `/hub/` or `/mcp/` result with more than 5,000 tokens, a text file with more than 200,000, and a text file that
+//    doesn't fit the live filters (1,000,000 digests in all) aren't stored at all: the read fails instead (fail closed;
+//    a run's file restore leaves such a file out of the work folder rather than failing the run);
 //  - JSON embedded in non-JSON text is read as raw text, so its escapes can still glue a character onto a token
 //    (`\nalice@...` as `nalice@...`): a tool answer like `Result: {...}`, and a file of JSON or NDJSON the agent or a
 //    person saved as `text/plain` or `text/csv`, which `/files/` serves today;
-//  - the 50,000-row cap: after many large reads (junk ones included) the oldest real digests can be evicted before
-//    their 7 days, but never before a day (see "Junk can't evict" above); a brand that reads 50,000 distinct tokens
-//    in a day has fetch refused for URLs with candidate tokens until its oldest row is a day old;
+//  - the 200,000-row cap: after many large reads (junk ones included) the oldest real digests can be evicted before
+//    their 7 days, but never before a day (see "Junk can't evict" above); a brand that reads 200,000 distinct tokens
+//    in a day through `/hub/`, `/mcp/` and small files has fetch refused for URLs with candidate tokens until its
+//    oldest row is a day old;
 //  - binary files (office documents, PDFs, images) are not read, so nothing in them is captured;
 //  - a token split across URL parts (half in the path, half in the query), or across a `/` of a standard-base64 run;
 //  - adjacent letters or digits with no separator (`xalice@example.com`, `55500000010019`), and a token buried among
@@ -89,16 +99,27 @@
 //    `MAX_SCAN_BYTES` (1 MiB) trip the scanned-bytes budget, and benign Markdown/HTML arguments with embedded URLs
 //    overflow at about half `main`'s size because each embedded URL is tried across the delimited and peeled passes.
 import { AuditKeyMissingError } from '../db/audit.ts'
-import { extractUrlTokens, MAX_ARG_CANDIDATES, resultTokens, TaintOverflowError, type TaintSource } from '../../shared/taint/index.ts'
+import {
+  extractUrlTokens, FILE_TAINT_MAX_TOKENS, MAX_ARG_CANDIDATES, resultTokens, TAINT_MAX_TOKENS_PER_RESULT, TaintOverflowError, type TaintSource,
+} from '../../shared/taint/index.ts'
 
 export {
-  decodePercentTwoRounds, extractArgCandidates, extractTokens, extractUrlTokens, isTextLikeContentType,
+  decodePercentTwoRounds, extractArgCandidates, extractTokens, extractUrlTokens, FILE_TAINT_MAX_TOKENS, isTextLikeContentType,
   MAX_ARG_CANDIDATES, MAX_SCAN_BYTES, resultTokens, TAINT_MAX_TOKENS_PER_RESULT, TaintOverflowError,
   type CaptureTaint, type TaintSource,
 } from '../../shared/taint/index.ts'
 
 export const TAINT_TTL_MS = 7 * 24 * 60 * 60 * 1000
-export const TAINT_MAX_ROWS = 50_000
+/**
+ * `egress_taint`'s row cap (S-19: 50,000 until Stage 2). Hub and MCP reads of a busy brand can pass 50,000 distinct
+ * tokens in a day, which closed fetch for a day (`TAINT_FULL_GUARD_MS`); big files no longer come here (S-18).
+ */
+export const TAINT_MAX_ROWS = 200_000
+/**
+ * The per-file filters' cap (S-18): digests across every live file (`egress_taint_files`). A new file past it is refused
+ * whole (as a file past `FILE_TAINT_MAX_TOKENS` is), and nothing live is ever evicted to make room.
+ */
+export const FILE_FILTER_MAX_TOKENS = 1_000_000
 /** Maximum digest rows kept per runtime connection in `connection_tokens` (N49). */
 export const CONNECTION_TOKENS_MAX_ROWS = 10_000
 /** Bounded eviction size per capture write so one request never scans or deletes the whole table. */
@@ -113,6 +134,18 @@ export const TAINT_FULL_GUARD_MS = 24 * 60 * 60 * 1000
 export const MAX_URL_CANDIDATES = MAX_ARG_CANDIDATES
 /** The MAC input's domain separator, so a digest here can't be linked to the audit log's hashes under the same key. */
 const DIGEST_DOMAIN = 'egress-taint/v1\0'
+/** A filtered file's key: its own domain, so a file key is never a token digest. */
+const FILE_KEY_DOMAIN = 'egress-taint-file/v1\0'
+/** A filter's bucket: the digest's first 3 hex characters (4,096 buckets), so a lookup reads ~1/4,096 of each file. */
+const BUCKET_CHARS = 3
+/** One bucket entry: `,` and a 32-char digest (the row's text ends with one more `,`). */
+const ENTRY_CHARS = 33
+/** A filter insert's `json_each` parameter stays under this many characters (D1 values are capped at 2 MB). */
+const FILE_PART_JSON_CHARS = 256 * 1024
+/** Candidate digests per filter lookup statement (one `json_each` parameter of about 35 KB). */
+const FILE_SELECT_CHUNK_DIGESTS = 1000
+/** Dead filter rows (past 7 days) deleted per filtered capture; retention removes the rest. */
+const FILE_EXPIRE_BATCH = 4096
 /** Chunk sizes stay under D1's 100 bind-parameter limit per statement. */
 const INSERT_CHUNK_ROWS = 40
 const CONN_INSERT_CHUNK_ROWS = 30
@@ -124,16 +157,30 @@ const CONNECTION_ACCOUNT_ID = /^mcp:[a-z][a-z0-9]{1,23}$/
 const enc = new TextEncoder()
 const hmacKeys = new Map<string, Promise<CryptoKey>>()
 
-/** First 16 bytes of HMAC-SHA-256(hashKey, `egress-taint/v1\0` + token) as 32-char lowercase hex. */
-export async function digestToken(hashKey: string, token: string): Promise<string> {
+async function hmac(hashKey: string, input: string): Promise<Uint8Array> {
   if (!hashKey) throw new AuditKeyMissingError()
   let key = hmacKeys.get(hashKey)
   if (!key) {
     key = crypto.subtle.importKey('raw', enc.encode(hashKey), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
     hmacKeys.set(hashKey, key)
   }
-  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', await key, enc.encode(`${DIGEST_DOMAIN}${token}`)))
-  return [...mac.subarray(0, 16)].map(b => b.toString(16).padStart(2, '0')).join('')
+  return new Uint8Array(await crypto.subtle.sign('HMAC', await key, enc.encode(input)))
+}
+const hex = (bytes: Uint8Array) => [...bytes].map(b => b.toString(16).padStart(2, '0')).join('')
+
+/** First 16 bytes of HMAC-SHA-256(hashKey, `egress-taint/v1\0` + token) as 32-char lowercase hex. */
+export async function digestToken(hashKey: string, token: string): Promise<string> {
+  return hex((await hmac(hashKey, `${DIGEST_DOMAIN}${token}`)).subarray(0, 16))
+}
+
+/**
+ * A filtered file's key: HMAC-SHA-256(hashKey, `egress-taint-file/v1\0` + media type + `\0` + text) as 64-char hex. The
+ * media type decides how the text is read (JSON or raw), so it is part of the key; the hash key is too, so a new key
+ * never finds a filter written under the old one.
+ */
+async function fileKeyOf(hashKey: string, body: string, contentType: string): Promise<string> {
+  const mime = contentType.split(';', 1)[0]!.trim().toLowerCase()
+  return hex(await hmac(hashKey, `${FILE_KEY_DOMAIN}${mime}\0${body}`))
 }
 
 export interface TaintStoreOptions {
@@ -141,6 +188,12 @@ export interface TaintStoreOptions {
   maxRows?: number
   maxConnectionRows?: number
   evictBatch?: number
+  /** A file with more tokens than this goes to the per-file filters (`TAINT_MAX_TOKENS_PER_RESULT`; tests set less). */
+  perReadTokens?: number
+  /** A file with more tokens than this is refused (`FILE_TAINT_MAX_TOKENS`; tests set less). */
+  fileMaxTokens?: number
+  /** Digests the live filters hold together at most (`FILE_FILTER_MAX_TOKENS`; tests set less). */
+  filterMaxTokens?: number
   log?: (entry: Record<string, unknown>) => void
 }
 
@@ -148,12 +201,13 @@ export interface TaintStore {
   /**
    * Stores the digests of every high-signal token of a result (throws `TaintOverflowError` past 5,000). When `source`
    * names a runtime connection (`source.route === 'hub'` and `source.accountId`), also records them in `connection_tokens`.
-   * Returns the token count.
+   * A `/files/` read may hold up to 200,000: past 5,000 they all go to the file's filter instead (`egress_taint_files`),
+   * or the read throws `TaintOverflowError` when the live filters have no room for them. Returns the token count.
    */
   capture(body: string, source: TaintSource): Promise<number>
   /**
-   * Returns true if any candidate token in `url` matches a non-expired digest in `egress_taint`, if `url` has too many,
-   * or if it has any while the table is full and its oldest row is under `TAINT_FULL_GUARD_MS` old.
+   * Returns true if any candidate token in `url` matches a non-expired digest in `egress_taint` or a live file filter, if
+   * `url` has too many, or if it has any while the table is full and its oldest row is under `TAINT_FULL_GUARD_MS` old.
    */
   checkUrl(url: URL): Promise<boolean>
   /**
@@ -161,8 +215,8 @@ export interface TaintStore {
    */
   ownTokens(accountId: string, tokens: readonly string[]): Promise<ReadonlySet<string>>
   /**
-   * Returns true if any token in `tokens` matches a non-expired digest in `egress_taint`, if `tokens` has more than
-   * `MAX_URL_CANDIDATES`, or if `tokens` is non-empty while `egress_taint` is full and its oldest row is under
+   * Returns true if any token in `tokens` matches a non-expired digest in `egress_taint` or a live file filter, if
+   * `tokens` has more than `MAX_URL_CANDIDATES`, or if `tokens` is non-empty while `egress_taint` is full and its oldest row is under
    * `TAINT_FULL_GUARD_MS` old.
    */
   anyTainted(tokens: readonly string[]): Promise<boolean>
@@ -178,6 +232,9 @@ export function taintStore(
   const maxRows = opts.maxRows ?? TAINT_MAX_ROWS
   const maxConnectionRows = opts.maxConnectionRows ?? CONNECTION_TOKENS_MAX_ROWS
   const evictBatch = opts.evictBatch ?? TAINT_EVICT_BATCH
+  const perReadTokens = opts.perReadTokens ?? TAINT_MAX_TOKENS_PER_RESULT
+  const fileMaxTokens = opts.fileMaxTokens ?? FILE_TAINT_MAX_TOKENS
+  const filterMaxTokens = opts.filterMaxTokens ?? FILE_FILTER_MAX_TOKENS
   const log = opts.log ?? (entry => console.log(entry))
 
   /**
@@ -226,6 +283,65 @@ export function taintStore(
       .run()
   }
 
+  /**
+   * A big file's tokens into its filter (S-18): one row per bucket, all of them in one batch (a D1 batch is one
+   * transaction), each insert only while the other live files leave room for the whole file. So a file is held whole or
+   * not at all, two captures at once can't pass the cap together, and nothing live is evicted. A file already held whole
+   * and live is only refreshed. Throws `TaintOverflowError` when there's no room.
+   */
+  async function captureFile(body: string, contentType: string, digests: readonly string[], at: number): Promise<void> {
+    const key = await fileKeyOf(hashKey, body, contentType)
+    const cutoff = at - ttlMs
+    const held = await db
+      .prepare('SELECT COUNT(*) AS rows, COALESCE(SUM(n_digests), 0) AS n, MIN(file_tokens) AS lo, MAX(file_tokens) AS hi FROM egress_taint_files WHERE file_key = ? AND seen_at_ms >= ?')
+      .bind(key, cutoff)
+      .first<{ rows: number; n: number; lo: number | null; hi: number | null }>()
+    if (held && held.n === digests.length && held.lo === digests.length && held.hi === digests.length) {
+      const refreshed = await db.prepare('UPDATE egress_taint_files SET seen_at_ms = ? WHERE file_key = ? AND seen_at_ms >= ?').bind(at, key, cutoff).run()
+      if (refreshed.meta.changes === held.rows) return
+    }
+    const buckets = new Map<string, string[]>()
+    for (const d of digests) {
+      const b = d.slice(0, BUCKET_CHARS)
+      const list = buckets.get(b)
+      if (list) list.push(d)
+      else buckets.set(b, [d])
+    }
+    const stmts: D1PreparedStatement[] = [
+      db.prepare('DELETE FROM egress_taint_files WHERE n IN (SELECT n FROM egress_taint_files WHERE seen_at_ms < ? ORDER BY seen_at_ms ASC LIMIT ?)').bind(cutoff, FILE_EXPIRE_BATCH),
+    ]
+    const insert = (part: Record<string, string>) =>
+      db
+        .prepare(
+          'INSERT OR REPLACE INTO egress_taint_files (file_key, bucket, n_digests, digests, file_tokens, seen_at_ms) ' +
+            `SELECT ?1, j.key, (length(j.value) - 1) / ${ENTRY_CHARS}, j.value, ?2, ?3 FROM json_each(?4) AS j ` +
+            'WHERE (SELECT COALESCE(SUM(n_digests), 0) FROM egress_taint_files WHERE seen_at_ms >= ?5 AND file_key <> ?1) + ?2 <= ?6',
+        )
+        .bind(key, digests.length, at, JSON.stringify(part), cutoff, filterMaxTokens)
+    let part: Record<string, string> = {}
+    let partChars = 0
+    for (const [b, list] of buckets) {
+      const text = `,${list.join(',')},`
+      if (partChars > 0 && partChars + text.length > FILE_PART_JSON_CHARS) {
+        stmts.push(insert(part))
+        part = {}
+        partChars = 0
+      }
+      part[b] = text
+      partChars += text.length + BUCKET_CHARS + 6
+    }
+    stmts.push(insert(part))
+    await db.batch(stmts)
+    const stored = await db
+      .prepare('SELECT COALESCE(SUM(n_digests), 0) AS n FROM egress_taint_files WHERE file_key = ? AND seen_at_ms >= ?')
+      .bind(key, cutoff)
+      .first<{ n: number }>()
+    if ((stored?.n ?? 0) !== digests.length) {
+      log({ event: 'egress_taint_files_full', tokens: digests.length })
+      throw new TaintOverflowError(filterMaxTokens)
+    }
+  }
+
   async function anyTainted(tokens: readonly string[]): Promise<boolean> {
     const unique = [...new Set(tokens.map(t => t.toLowerCase()))]
     if (unique.length === 0) return false
@@ -242,6 +358,18 @@ export function taintStore(
           .bind(cutoff, ...chunk),
       )
     }
+    // The per-file filters: each candidate reads its own bucket's rows (the `(bucket, file_key)` index) and matches a
+    // whole `,digest,` entry, so a hit is exact.
+    for (let i = 0; i < digests.length; i += FILE_SELECT_CHUNK_DIGESTS) {
+      stmts.push(
+        db
+          .prepare(
+            `SELECT 1 AS hit FROM json_each(?) AS c CROSS JOIN egress_taint_files AS f WHERE f.bucket = substr(c.value, 1, ${BUCKET_CHARS}) ` +
+              "AND f.seen_at_ms >= ? AND instr(f.digests, ',' || c.value || ',') > 0 LIMIT 1",
+          )
+          .bind(JSON.stringify(digests.slice(i, i + FILE_SELECT_CHUNK_DIGESTS)), cutoff),
+      )
+    }
     const results = await db.batch<{ hit: number }>(stmts)
     if (results.some(r => r.results.length > 0)) return true
     return fullOfRecent(at)
@@ -253,10 +381,14 @@ export function taintStore(
       if (accountId !== undefined && !CONNECTION_ACCOUNT_ID.test(accountId)) {
         throw new Error('invalid connection accountId')
       }
-      const tokens = resultTokens(body, source)
+      const tokens = resultTokens(body, source, source.route === 'files' ? fileMaxTokens : TAINT_MAX_TOKENS_PER_RESULT)
       if (tokens.length === 0) return 0
       const digests = await Promise.all(tokens.map(t => digestToken(hashKey, t)))
       const at = now()
+      if (source.route === 'files' && tokens.length > perReadTokens) {
+        await captureFile(body, source.contentType, digests, at)
+        return digests.length
+      }
       const cutoff = at - ttlMs
 
       // Bounded expiry delete first, then the digests (a re-sighted one is replaced: fresh time, fresh rowid/n).

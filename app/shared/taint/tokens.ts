@@ -3,9 +3,12 @@
 
 /**
  * Every token of a result is captured, up to this ceiling; a result with more fails the read (`TaintOverflowError`),
- * so padding a result with junk can never choose which real tokens are dropped.
+ * so padding a result with junk can never choose which real tokens are dropped. A text file read through `/files/` may
+ * hold more (up to `FILE_TAINT_MAX_TOKENS`): its tokens then go to a per-file filter instead (server/egress/taint.ts).
  */
 export const TAINT_MAX_TOKENS_PER_RESULT = 5000
+/** A text file with more tokens than this fails the read (`TaintOverflowError`), as a result past 5,000 does elsewhere. */
+export const FILE_TAINT_MAX_TOKENS = 200_000
 /** More candidate tokens than this in one tool call's arguments fails closed (`leak`). */
 export const MAX_ARG_CANDIDATES = 4096
 /** Total characters/bytes scanned across decoded/nested forms per check before failing closed (`TaintOverflowError`). */
@@ -101,10 +104,10 @@ export type TaintSource =
 /** Captures high-signal tokens from a result before it goes back to the container; throws when it can't (fail closed). */
 export type CaptureTaint = (body: string, source: TaintSource) => Promise<void>
 
-/** A result with more tokens than `TAINT_MAX_TOKENS_PER_RESULT`: the read fails closed with this plain reason. */
+/** A result with more tokens than its read may hold: the read fails closed with this plain reason. */
 export class TaintOverflowError extends Error {
-  constructor() {
-    super(`the result holds more than ${TAINT_MAX_TOKENS_PER_RESULT} ids, emails or order numbers`)
+  constructor(limit: number = TAINT_MAX_TOKENS_PER_RESULT) {
+    super(`the result holds more than ${limit} ids, emails or order numbers`)
     this.name = 'TaintOverflowError'
   }
 }
@@ -129,7 +132,7 @@ class Sink {
   }
   add(token: string): void {
     this.tokens.add(token.toLowerCase())
-    if (this.tokens.size > this.max) throw new TaintOverflowError()
+    if (this.tokens.size > this.max) throw new TaintOverflowError(this.max)
   }
   all(): string[] {
     return [...this.tokens]
@@ -299,12 +302,12 @@ function walkJson(root: unknown, sink: Sink, shape: ReadonlyMap<string, ShapeRul
 
 /**
  * Every token a result captures. `/hub/` and `/mcp/` bodies and JSON files are parsed and walked (keys included); a
- * body that isn't JSON, and any other text file, is read as raw text. More than `TAINT_MAX_TOKENS_PER_RESULT` throws
- * `TaintOverflowError`.
+ * body that isn't JSON, and any other text file, is read as raw text. More than `max` (by default
+ * `TAINT_MAX_TOKENS_PER_RESULT`; the taint store passes `FILE_TAINT_MAX_TOKENS` for a file) throws `TaintOverflowError`.
  */
-export function resultTokens(body: string, source: TaintSource): string[] {
+export function resultTokens(body: string, source: TaintSource, max: number = TAINT_MAX_TOKENS_PER_RESULT): string[] {
   if (!body) return []
-  const sink = new Sink(TAINT_MAX_TOKENS_PER_RESULT)
+  const sink = new Sink(max)
   const json = source.route !== 'files' || isJsonMime(source.contentType) ? parseJson(body) : { ok: false as const }
   const shape = source.route === 'hub' && source.tool !== null && source.accountId === undefined ? (CATALOG_PATHS.get(source.tool) ?? null) : null
   if (json.ok) walkJson(json.value, sink, shape)
