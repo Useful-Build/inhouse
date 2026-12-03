@@ -20,7 +20,7 @@ import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { claimStmt, whyRefused } from '../outbox/claim.ts'
 import { outboxFacts } from '../outbox/facts.ts'
-import { argsHaveFormatChars, argsOverCaps, argumentLines, MCP_ARGS_CAPS, McpCallArgsSchema } from '../outbox/operations/mcp-tool-call.ts'
+import { argsHaveFormatChars, argsHaveReservedKeys, argsOverCaps, argumentLines, MCP_ARGS_CAPS, McpCallArgsSchema } from '../outbox/operations/mcp-tool-call.ts'
 import { openOutbox } from '../outbox/store.ts'
 import { ADMIN, ASKER, HUB_FACTS, fresh, requestCtx, rowOf, world } from '../outbox/test-support.ts'
 import { ceiling } from '../permissions/test-support.ts'
@@ -129,10 +129,11 @@ describe('the arguments (N46): 8 KiB, 6 levels, 60 values, and every value on th
     '\u200e', '\u200f', '\u061c', '\u200b', '\u200c', '\u200d', '\ufeff', '\u2060', '\u00ad',
     '\u{e0001}', '\u{e0041}',
   ] as const
+  const RESERVED = ['__proto__', 'constructor', 'prototype'] as const
   const cleanAtom = fc.oneof(
     fc.string({ minLength: 0, maxLength: 10 }),
     fc.constantFrom('café', '日本語', '🚀', 'line1\nline2', 'a"b\\c', 'order #1042'),
-  ).filter(s => !/\p{Cf}/u.test(s))
+  ).filter(s => !/\p{Cf}/u.test(s) && !(RESERVED as readonly string[]).includes(s))
   const cleanJsonValue: fc.Arbitrary<unknown> = fc.letrec(tie => ({
     value: fc.oneof(
       { depthSize: 'small', withCrossShrink: true },
@@ -176,6 +177,45 @@ describe('the arguments (N46): 8 KiB, 6 levels, 60 values, and every value on th
     const dirty: Record<string, unknown> = { ...clean, ...wrapAtDepth(injectedLeaf, hops) }
     expect(argsHaveFormatChars(dirty)).toBe(true)
     expect(McpCallArgsSchema.safeParse({ connection: 'mcp:notes', tool: 'notes_write', arguments: dirty }).success).toBe(false)
+  })
+
+  // A key `__proto__` only exists as an own key when a parser makes it (JSON.parse, never an object literal), and zod's
+  // record drops it, so a check on the parsed output misses it. The key is built through JSON.parse on purpose.
+  const parsedWith = (key: string, value: unknown): Record<string, unknown> =>
+    JSON.parse(`{${JSON.stringify(key)}:${JSON.stringify(value)}}`) as Record<string, unknown>
+
+  test.prop([
+    cleanArgsArb,
+    fc.constantFrom(...RESERVED),
+    fc.oneof(cleanAtom, cfArb.map(cf => `a${cf}b`), fc.constant(1), fc.constant(null)),
+    fc.array(fc.constantFrom<'obj' | 'arr'>('obj', 'arr'), { maxLength: 3 }),
+  ])('property: a __proto__, constructor or prototype key at any depth is refused, with any value', (clean, key, value, hops) => {
+    const dirty: Record<string, unknown> = { ...clean, ...wrapAtDepth(parsedWith(key, value), hops) }
+    expect(argsHaveReservedKeys(clean)).toBe(false)
+    expect(argsHaveReservedKeys(dirty)).toBe(true)
+    expect(McpCallArgsSchema.safeParse({ connection: 'mcp:notes', tool: 'notes_write', arguments: dirty }).success).toBe(false)
+  })
+
+  it('a JSON.parse-built own __proto__ key holding a format character is refused by the schema, not dropped by zod', () => {
+    const args = JSON.parse('{"__proto__":{"x":"a\u200fb"}}') as Record<string, unknown>
+    expect(Object.keys(args)).toEqual(['__proto__'])
+    expect(argsHaveFormatChars(args)).toBe(true)
+    const r = McpCallArgsSchema.safeParse({ connection: 'mcp:notes', tool: 'notes_write', arguments: args })
+    expect(r.success).toBe(false)
+    expect(JSON.stringify(r.error?.issues)).toContain('reserved_keys')
+  })
+
+  it('reserved keys are refused at the top, nested in objects and in lists; ordinary names that contain them pass', () => {
+    const bad = [
+      '{"__proto__":1}', '{"constructor":"x"}', '{"prototype":null}',
+      '{"a":{"b":[{"__proto__":{}}]}}', '{"a":[[{"constructor":{"prototype":1}}]]}',
+    ]
+    for (const raw of bad) {
+      const r = McpCallArgsSchema.safeParse({ connection: 'mcp:notes', tool: 'notes_write', arguments: JSON.parse(raw) })
+      expect(r.success, raw).toBe(false)
+    }
+    const fine = { proto: 1, constructors: 'x', prototypes: { __proto: 1, _constructor: 2 }, list: ['__proto__', 'constructor'] }
+    expect(McpCallArgsSchema.safeParse({ connection: 'mcp:notes', tool: 'notes_write', arguments: fine }).success).toBe(true)
   })
 
   it('argsHaveFormatChars is iterative and handles a 15,000-level body without overflowing the stack', () => {
@@ -287,6 +327,26 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
         { mode: 'tool' },
       )).toMatchObject({ outcome: 'refused', reason: 'invalid_args' })
     }
+    expect(await count()).toBe(0)
+
+    // Reserved keys, built as own keys the way a JSON body is: refused with their own plain reason, on both routes.
+    const reserved = [
+      JSON.parse('{"__proto__":{"x":"a\u200fb"}}') as Record<string, unknown>,
+      JSON.parse('{"folder":"ops","nested":[{"__proto__":"x"}]}') as Record<string, unknown>,
+      JSON.parse('{"constructor":{"prototype":1}}') as Record<string, unknown>,
+    ]
+    for (const bad of reserved) {
+      expect(await w.call('notes_notes_write', bad)).toMatchObject({
+        isError: true,
+        structuredContent: { error: 'reserved_keys', message: ACTION_WORDS.mcpReservedKeys },
+      })
+      expect(await port.request(
+        requestCtx({ nowMs: T0 }),
+        { operation: 'mcp.tool.call', args: { connection: 'mcp:notes', tool: 'notes_write', arguments: bad } },
+        { mode: 'tool' },
+      )).toMatchObject({ outcome: 'refused', reason: 'invalid_args' })
+    }
+    expect(methods(w.rpc)).not.toContain('admitAction')
     expect(await count()).toBe(0)
 
     // Control: normal Unicode (accents, CJK, emoji, newlines) is accepted and creates a card.

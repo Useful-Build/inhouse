@@ -177,6 +177,51 @@ describe('WriteGateway schema & operation checks', () => {
   })
 })
 
+// Defence in depth: the hub refuses what the product's schema refuses, whatever stored the call (a card from before the
+// check, a forged row). Own `__proto__` keys are built through JSON.parse, the only way a body carries one.
+describe('WriteGateway MCP arguments', () => {
+  const PINS = { generation: 3, defHash: 'a'.repeat(64), policyRev: 7 }
+  const mcpReq = (args: unknown): WriteRequest => ({
+    actionId: 'ac_CCCCCCCCCCCCCCCCCCCCCC', attempt: 1, requestId: 'req-mcp-1', accountId: 'mcp:notes',
+    expect: { connectedAtMs: CONNECTED_AT_MS, ...PINS }, operation: 'mcp.tool.call', args,
+  } as WriteRequest)
+  const mcpWorld = () => {
+    const sent: unknown[] = []
+    const deps: WriteGatewayDeps = {
+      shopifyWrite: async () => { throw new Error('no Shopify write here') },
+      slackChannelPost: async () => { throw new Error('no Slack write here') },
+      mcpToolCall: async input => { sent.push(input); return { ok: true, value: { summary: 'done' }, sent: 'yes' } as never },
+      mcpWritesOn: true,
+    }
+    return { sent, deps }
+  }
+
+  it('refuses reserved keys and format characters at any depth with invalid_args and sent: no, and sends nothing', async () => {
+    const w = mcpWorld()
+    const bad = [
+      JSON.parse('{"tool":"notes_write","arguments":{"__proto__":{"x":"a\u200fb"}}}'),
+      JSON.parse('{"tool":"notes_write","arguments":{"a":[{"__proto__":1}]}}'),
+      JSON.parse('{"tool":"notes_write","arguments":{"constructor":"x"}}'),
+      JSON.parse('{"tool":"notes_write","arguments":{"n":{"prototype":null}}}'),
+      { tool: 'notes_write', arguments: { text: 'approve \u202e001' } },
+      { tool: 'notes_write', arguments: { ['key\u200b']: 1 } },
+    ]
+    for (const args of bad) {
+      const r = await runWriteAction(w.deps, mcpReq(args))
+      expect(WriteResultSchema.safeParse(r).success).toBe(true)
+      expect(r, JSON.stringify(args)).toMatchObject({ ok: false, error: { code: 'invalid_args' }, sent: 'no' })
+    }
+    expect(w.sent).toEqual([])
+  })
+
+  it('control: ordinary arguments, and names that merely contain a reserved word, go out', async () => {
+    const w = mcpWorld()
+    const r = await runWriteAction(w.deps, mcpReq({ tool: 'notes_write', arguments: { café: '日本語 🚀\nline 2', constructors: 1, proto: { prototypes: ['__proto__'] } } }))
+    expect(r).toMatchObject({ ok: true })
+    expect(w.sent).toHaveLength(1)
+  })
+})
+
 describe('ReadGateway isolation', () => {
   it('ReadGateway.listTools returns reads only and callTool refuses write operations', async () => {
     const registry = buildRegistry(connectors)
