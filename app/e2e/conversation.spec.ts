@@ -380,7 +380,7 @@ test('Conversation: a diagram that tries links, HTML labels and addresses in its
   // The second names an address in its classDef: it is never handed to Mermaid (which lays a figure out in the live page,
   // where that address would be fetched), so it shows its source.
   await expect(diagrams.nth(1)).toHaveAttribute('data-state', 'failed', { timeout: 30_000 })
-  await expect(diagrams.nth(1)).toContainText("Couldn't draw this diagram.")
+  await expect(diagrams.nth(1)).toContainText("Couldn't draw this diagram: its style names a web address, which isn't allowed.")
   await expect(diagrams.nth(1).locator('[data-md-code]')).toContainText('classDef hostile')
   // The first is drawn: the config lock kept HTML labels off, so it needs no foreignObject (which would fail it to its source).
   for (const n of [1]) {

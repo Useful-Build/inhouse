@@ -73,3 +73,50 @@ test('the line comes only from events and goes with the answer; the composer is 
   frame({ type: 'run.finished', runId: RUN, turns: 1, durationMs: 1000, cost: { minor: 0, currency: 'USD' } })
   await expect(line).toHaveCount(0)
 })
+
+// S-50: an image the agent saved shows under its answer, from the Library's own signed-in file route; the page's CSP
+// stays as it is (the image is same-origin), and the chip below keeps Download.
+const PNG_1PX = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+const FILE = 'f_Chartaaaaaaaaaaaaaaaaa'
+
+test('an image the agent saved shows inline under its answer, from the Library file route', async ({ page, context, request }) => {
+  const chatId = await createChat(request, actor('memberA'), undefined, 'Chart')
+  const RUN2 = 'r_Imageaaaaaaaaaaaaaaaaa'
+  const TURN2 = 't_Imageaaaaaaaaaaaaaaaaa'
+  await page.route(`**/api/chats/${chatId}/turns`, route => (route.request().method() === 'POST'
+    ? route.fulfill({ json: { runId: RUN2, turnId: TURN2, messageId: `${TURN2}.u`, position: 'starting' } })
+    : route.fallback()))
+  const imageReads: string[] = []
+  await page.route(`**/api/library/${FILE}/download`, route => { imageReads.push(route.request().url()); return route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1PX }) })
+  let socket: WebSocketRoute | null = null
+  let attachedRun: (() => void) | null = null
+  const attached = new Promise<void>(resolve => { attachedRun = resolve })
+  await page.routeWebSocket(/\/api\/socket/, ws => {
+    socket = ws
+    ws.onMessage(raw => {
+      const m = JSON.parse(String(raw)) as { type: string; runId?: string }
+      if (m.type === 'attach' && m.runId === RUN2) { ws.send(JSON.stringify({ type: 'attached', runId: RUN2, lastSeq: 0 })); attachedRun?.() }
+    })
+  })
+  let seq = 0
+  const frame = (event: Record<string, unknown>) => socket!.send(JSON.stringify({ type: 'frame', frame: { v: 1, chatId, runId: RUN2, seq: ++seq, at: AT, event } }))
+  await signInAs(context, 'dana')
+  await open(page, 'dana', `#/chats/${chatId}`)
+  const field = page.locator('[data-composer]').getByRole('textbox')
+  await field.fill('Chart the refunds by product')
+  await field.press('Enter')
+  await attached
+  frame({ type: 'run.started', runId: RUN2, chatId })
+  frame({ type: 'turn.queued', turnId: TURN2, messageId: `${TURN2}.u`, text: 'Chart the refunds by product', attachments: [], priority: 'next', by: 'm_dana' })
+  frame({ type: 'turn.started', turnId: TURN2, model: 'sonnet' })
+  frame({ type: 'part', turnId: TURN2, messageId: `${TURN2}.0`, part: { type: 'text', text: 'Here is the chart.' }, model: 'sonnet', at: AT })
+  frame({ type: 'file', turnId: TURN2, fileId: FILE, name: 'refunds.png', bytes: PNG_1PX.length, contentType: 'image/png' })
+  frame({ type: 'turn.finished', turnId: TURN2, outcome: 'done' })
+  frame({ type: 'run.finished', runId: RUN2, turns: 1, durationMs: 1000, cost: { minor: 0, currency: 'USD' } })
+  const img = page.locator('[data-output-image]')
+  await expect(img).toBeVisible()
+  await expect(img).toHaveAttribute('alt', 'refunds.png')
+  expect(await img.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBe(1)
+  expect(new URL(imageReads[0]!).origin, 'same origin: no outside host').toBe(new URL(page.url()).origin)
+  await expect(page.getByRole('button', { name: /Download refunds\.png/ })).toBeVisible()
+})
