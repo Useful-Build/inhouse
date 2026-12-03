@@ -17,6 +17,7 @@ import type { ArgGuardLookup } from './arg-guard.ts'
 import { framedResult, handleHub, hubCaptureSource, leakText, listedTool, OUTSIDE_RESULT_MAX_BYTES, OUTSIDE_RESULT_NOTE, OUTSIDE_TOOL_LINE, resetKnownToolsForTests, type HubEgressLog, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
 import { handleEgress, type EgressOptions } from './index.ts'
 import { taintStore, type TaintStore } from './taint.ts'
+import { TAINT_MAX_TOKENS_PER_RESULT } from '../../shared/taint/tokens.ts'
 import { egressRequest, GRANT, harness } from './testing/harness.ts'
 
 beforeEach(() => resetKnownToolsForTests())
@@ -227,6 +228,36 @@ describe('a connection\'s answer, framed (N44)', () => {
     expect(r.text.length).toBeGreaterThan(120 * 1024)
     expect(await store.anyTainted(['erin.tail@example.com'])).toBe(true)
     expect(await store.ownTokens('mcp:notes', ['erin.tail@example.com'])).toEqual(new Set(['erin.tail@example.com']))
+  })
+
+  it('#902 round 1: a JSON text part the hub cut is captured by its real tokens, never only escape-glued ones', async () => {
+    const store = await freshStore()
+    const f = fakeHub()
+    // What the hub's cut (hub/registry/cut.ts, tested there) hands over: the part's first 128 KiB, no longer JSON.
+    const part = JSON.stringify({ body: 'Contacts:\njohn.smith@example.com\n' + 'lorem ipsum dolor sit amet '.repeat(11000) })
+    const kept = part.slice(0, 128 * 1024 - 64)
+    expect(() => JSON.parse(kept)).toThrow()
+    const cut = { texts: [kept, `cut here: ${part.length - kept.length} more bytes`], dropped: 0 }
+    f.answer = () => ({ ok: true, value: { data: cut } })
+    expect((await viaEgress(f, store, 'notes_search', { query: 'x' })).isError).toBe(false)
+    expect(await store.anyTainted(['john.smith@example.com'])).toBe(true)
+    expect(await store.ownTokens('mcp:notes', ['john.smith@example.com'])).toEqual(new Set(['john.smith@example.com']))
+    // So the same email to another untrusted connection is refused before the hub is asked.
+    const other: ToolInfo = { ...NOTES, name: 'desk_find', connector: 'mcp:desk', source: 'mcp:desk' }
+    const g = fakeHub([SHOPIFY, NOTES, other])
+    expect(await viaEgress(g, store, 'desk_find', { query: 'john.smith@example.com' })).toMatchObject({ isError: true, text: expect.stringContaining('leak:') })
+    expect(g.calls).toEqual([])
+  })
+
+  it('#902 round 1: a dense answer as the hub cuts it (its tokens 100 under the capture\'s limit) passes the capture whole', async () => {
+    const store = await freshStore()
+    const f = fakeHub()
+    const rows = Array.from({ length: TAINT_MAX_TOKENS_PER_RESULT - 100 }, (_, i) => `c${i}@example.com`).join('\n')
+    const cut = { texts: [rows, 'cut here: 9000 more bytes'], dropped: 0 }
+    f.answer = () => ({ ok: true, value: { data: cut } })
+    const r = await viaEgress(f, store, 'notes_search', { query: 'x' })
+    expect(r.isError, r.text.slice(0, 200)).toBe(false)
+    expect(await store.anyTainted(['c0@example.com', `c${TAINT_MAX_TOKENS_PER_RESULT - 101}@example.com`])).toBe(true)
   })
 
   it('framedResult takes our words and the hub\'s data only', () => {

@@ -3,13 +3,15 @@
 //  - a cut that splits a character (half a surrogate pair), reorders parts or keeps a part that isn't the original's start;
 //  - an answer that fits changed at all, or one over the cap that loses far more than it must;
 //  - the cut line's count not what was left out;
-//  - a compiled MCP connector's (Slack's) answer still refused over the cap instead of cut.
+//  - a compiled MCP connector's (Slack's) answer still refused over the cap instead of cut;
+//  - #902 round 1: a dense answer (more ids than the egress's leak check reads) passed on whole, to be refused there.
 import fc from 'fast-check'
 import { test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { ok } from '../index/errors'
+import { resultTokens } from '../../shared/taint/tokens'
 import { slackConnector } from '../connectors/mcp/slack/route'
-import { cutConnectionAnswer, cutLine, cutMcpResult } from './cut'
+import { capturable, CUT_TOKEN_ROOM, cutConnectionAnswer, cutLine, cutMcpResult } from './cut'
 import { buildRegistry, callReadyTool, MAX_RESULT_BYTES, type ConnectionReadAnswer, type McpToolResult, type ReadyGatewayDeps } from './registry'
 
 const enc = new TextEncoder()
@@ -85,6 +87,40 @@ describe('a connection\'s answer (cutConnectionAnswer)', () => {
   it('an answer that fits is returned as it is, structuredContent included', () => {
     const a: ConnectionReadAnswer = { texts: ['one', 'two'], structuredContent: { rows: [1, 2] }, dropped: 1 }
     expect(cutConnectionAnswer(a, MAX_RESULT_BYTES)).toBe(a)
+  })
+})
+
+describe('#902 round 1: a dense answer is cut to what the leak check reads', () => {
+  const emails = (n: number) => Array.from({ length: n }, (_, i) => `customer${i}@example.com`)
+
+  it('7,000 emails: cut within the cap and the capture\'s tokens, keeping close to all it can; the cut line counts the rest', () => {
+    const text = emails(7000).join('\n')
+    const out = cutConnectionAnswer({ texts: [text], dropped: 0 }, MAX_RESULT_BYTES)!
+    expect(bytes(out)).toBeLessThanOrEqual(MAX_RESULT_BYTES)
+    expect(capturable(out)).toBe(true)
+    // As many tokens as the room holds, give or take the one the cut lands in (each email past customer999 is two:
+    // itself and its 12-character name).
+    const tokens = resultTokens(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: JSON.stringify(out) }] } }), { route: 'hub', tool: null })
+    expect(tokens.length).toBeLessThanOrEqual(CUT_TOKEN_ROOM)
+    expect(tokens.length).toBeGreaterThan(CUT_TOKEN_ROOM - 4)
+    expect(Number(LINE.exec(out.texts.at(-1)!)![1])).toBe(utf8(text) - utf8(out.texts[0]!))
+  })
+
+  it('fits by bytes but holds too many: cut anyway (it would be refused whole at the egress)', () => {
+    const text = Array.from({ length: 6000 }, (_, i) => `c${i}@e.co`).join(',')
+    expect(bytes({ texts: [text], dropped: 0 })).toBeLessThanOrEqual(MAX_RESULT_BYTES)
+    expect(capturable({ texts: [text], dropped: 0 })).toBe(false)
+    const out = cutConnectionAnswer({ texts: [text], dropped: 0 }, MAX_RESULT_BYTES)!
+    expect(out.texts.at(-1)).toMatch(LINE)
+    expect(capturable(out)).toBe(true)
+  })
+
+  it('Slack\'s result the same way; a sparse answer is untouched by the token bound (the control)', () => {
+    const out = cutMcpResult({ content: [{ type: 'text', text: emails(7000).join(' ') }] }, MAX_RESULT_BYTES)!
+    expect(capturable(out)).toBe(true)
+    expect(out.content.at(-1)!.text).toMatch(LINE)
+    const sparse = { texts: ['plain words '.repeat(5000)], dropped: 0 }
+    expect(cutConnectionAnswer(sparse, MAX_RESULT_BYTES)).toBe(sparse)
   })
 })
 

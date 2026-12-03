@@ -15,7 +15,7 @@ const MAX_NESTED_JSON = 4
 /** A URL or argument run's sub-runs span at most this many `-`/`_`-joined parts. */
 const MAX_SPAN_PARTS = 24
 
-const dec = new TextDecoder('utf-8', { fatal: false })
+const dec = new TextDecoder('utf-8', { fatal: false, ignoreBOM: false })
 
 // Linear-time patterns (no nested quantifiers). Emails are scanned by hand from each `@` (`scanEmails`).
 const ORDER_NAME_RE = /#\d{3,}/g
@@ -256,6 +256,14 @@ const isJsonMime = (contentType: string) => {
   return mime === 'application/json' || mime.endsWith('+json')
 }
 
+const JSON_ESCAPES: Readonly<Record<string, string>> = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', '"': '"', '\\': '\\', '/': '/' }
+
+/** A JSON text's string escapes decoded (`\n`, `\uXXXX`, ...), left to right, so `\\n` stays a backslash and an `n`. */
+export function decodeJsonEscapes(s: string): string {
+  if (!s.includes('\\')) return s
+  return s.replace(/\\(?:u([0-9a-fA-F]{4})|(["\\/bfnrt]))/g, (_m, u: string | undefined, c: string | undefined) => (u !== undefined ? String.fromCharCode(Number.parseInt(u, 16)) : JSON_ESCAPES[c!]!))
+}
+
 /**
  * Walks a parsed JSON value (iteratively) into `sink`: every string and number leaf, and every object key. A string
  * that holds JSON is parsed and walked as its own document. `shape`: the catalogue paths of a Shopify product tool's
@@ -268,20 +276,28 @@ function walkJson(root: unknown, sink: Sink, shape: ReadonlyMap<string, ShapeRul
     const rule = data && shape ? shape.get(path) : undefined
     if (typeof v === 'string') {
       const head = v.trimStart()[0]
-      if (nest < MAX_NESTED_JSON && (head === '{' || head === '[')) {
-        const inner = parseJson(v)
+      let forms = [v]
+      if (head === '{' || head === '[') {
+        const inner = nest < MAX_NESTED_JSON ? parseJson(v) : { ok: false as const }
         if (inner.ok) {
           stack.push({ v: inner.value, path: '', nest: nest + 1, data: nest === 0 && path === HUB_DATA_PATH })
           continue
         }
+        // S-21: JSON that doesn't parse (a long answer cut short, or nested past the limit) is read raw and with its
+        // string escapes decoded, so `\njohn@example.com` is captured as `john@example.com` too, never only as
+        // `njohn@...`. Both forms are kept (fail closed: more tokens, never fewer).
+        const decoded = decodeJsonEscapes(v)
+        if (decoded !== v) forms = [v, decoded]
       }
-      if (rule === 'text') {
-        scanText(v, sink, { emailsOnly: true })
-        continue
+      for (const f of forms) {
+        if (rule === 'text') {
+          scanText(f, sink, { emailsOnly: true })
+          continue
+        }
+        const gid = rule ? BARE_GID_RE.exec(f) : null
+        if (gid && (rule as readonly string[]).includes(gid[1]!)) continue
+        scanText(f, sink)
       }
-      const gid = rule ? BARE_GID_RE.exec(v) : null
-      if (gid && (rule as readonly string[]).includes(gid[1]!)) continue
-      scanText(v, sink)
     } else if (v instanceof JsonNumber) {
       scanText(v.text, sink)
     } else if (Array.isArray(v)) {
