@@ -159,10 +159,11 @@ export interface CoreDeps {
    */
   modelUsable: (pickerId: string) => Promise<boolean>
   /**
-   * The brand's own skills (P6a brand skills), read fresh for each placement so an attempt carries what the brand has
-   * then. Never stored on the turn: at their cap they're too big for a row. Throws when D1 can't answer.
+   * The brand's own skills (P6a brand skills) the turn's owner uses, read fresh for each placement so an attempt carries
+   * what the brand has then: the team's and the owner's own private ones (Stage 2 A1), the team's only for a run with no
+   * person (`m_system`). Never stored on the turn: at their cap they're too big for a row. Throws when D1 can't answer.
    */
-  brandSkills: () => Promise<BrandSkillFile[]>
+  brandSkills: (ownerId: string) => Promise<BrandSkillFile[]>
   /** The seed tasks the registry declares (`registrySeeds(taskHandlers)`), ensured by `ensureSeeds()` (PR 5, ask D). */
   taskSeeds: readonly { id: string; kind: string }[]
   /** Every stored chat event, for the sockets (PR 4). */
@@ -751,7 +752,7 @@ export class AgentCore {
     // The brand's skills. A read that fails leaves the turn `starting`, as the model check does: the watchdog requeues it.
     let brandSkills: BrandSkillFile[]
     try {
-      brandSkills = await this.d.brandSkills()
+      brandSkills = await this.d.brandSkills(t.owner_id)
     } catch (err) {
       console.error({ event: 'turn_brand_skills_failed', error: safeError(err) })
       return

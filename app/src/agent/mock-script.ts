@@ -504,7 +504,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
       thinking: s.thinking, delayMs: s.delayMs, trace: h.k.traceKey(s.trace),
       parts: [text(s.reply.find(x => x.type === 'text')!.text!), { type: 'skill', skill }],
       after: (info, replaces) => {
-        const def: SkillDef = { n: skill.name, d: skill.desc, icon: 'menu_book', need: 0, by: `${h.k.meName()}, in a chat`, used: 'New today', mine: true }
+        const def: SkillDef = { n: skill.name, d: skill.desc, icon: 'menu_book', need: 0, by: `${h.k.meName()}, in a chat`, used: 'New today', mine: true, visibility: 'private' }
         // Regenerate or Edit of the question that made a skill updates that skill instead of adding a second.
         const old = replaces ? h.runInfo.get(replaces)?.skill : undefined
         const at = old === undefined ? -1 : h.state.skillsExtra.findIndex(x => x.n === old)

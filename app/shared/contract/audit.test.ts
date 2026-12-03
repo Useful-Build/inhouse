@@ -68,6 +68,8 @@ const VALID: { [A in AuditAction]: Extract<AuditArgs, { action: A }> } = {
   'brand_skill.created': { action: 'brand_skill.created', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
   'brand_skill.changed': { action: 'brand_skill.changed', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
   'brand_skill.deleted': { action: 'brand_skill.deleted', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
+  'brand_skill.shared': { action: 'brand_skill.shared', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
+  'brand_skill.unshared': { action: 'brand_skill.unshared', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
   'data.exported': { action: 'data.exported', scope: 'brand', stores: 24, items: 1234 },
   'permission.granted': { action: 'permission.granted', permissionId: 'pg_AAAAAAAAAAAAAAAAAAAAAA', operation: 'slack.channel.post', accountId: 'slack:workspace', scopeKey: 'channelId=C0123ABCD', holder: 'member', perDay: 50, actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA' },
   'permission.revoked': { action: 'permission.revoked', permissionId: 'pg_AAAAAAAAAAAAAAAAAAAAAA', operation: 'shopify.order.tag_add', reason: 'member_removed' },
@@ -493,7 +495,7 @@ describe('P6a lines (PR0)', () => {
 
   it('brand skill lines take the skill id only, never its name or text; support.access names the skill page read (GET only)', () => {
     const bs = 'bs_AAAAAAAAAAAAAAAAAAAAAA'
-    for (const action of ['brand_skill.created', 'brand_skill.changed', 'brand_skill.deleted']) {
+    for (const action of ['brand_skill.created', 'brand_skill.changed', 'brand_skill.deleted', 'brand_skill.shared', 'brand_skill.unshared']) {
       expect(ok({ action, skillId: bs }), action).toBe(true)
       for (const skillId of ['weekly-report', 'bs_short', `bs_${'A'.repeat(23)}`, 'tr_AAAAAAAAAAAAAAAAAAAAAA', '']) expect(ok({ action, skillId }), `${action} ${skillId}`).toBe(false)
       expect(ok({ action, skillId: bs, name: 'weekly-report' }), action).toBe(false)
@@ -501,7 +503,7 @@ describe('P6a lines (PR0)', () => {
     }
     expect(access('GET', '/api/skills')).toBe(false)
     expect(access('GET', '/api/skills/:name')).toBe(true)
-    for (const method of ['PUT', 'POST']) for (const route of ['/api/skills', '/api/skills/:name', '/api/skills/brand/:id/delete']) expect(access(method, route), `${method} ${route}`).toBe(false)
+    for (const method of ['PUT', 'POST']) for (const route of ['/api/skills', '/api/skills/:name', '/api/skills/brand/:id/delete', '/api/skills/brand/:id/sharing']) expect(access(method, route), `${method} ${route}`).toBe(false)
     expect(access('GET', '/api/skills/weekly-report')).toBe(false)
   })
 

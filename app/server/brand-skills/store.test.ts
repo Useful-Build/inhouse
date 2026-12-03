@@ -1,6 +1,8 @@
-// Brand skills (P6a, master plan standing decision 6): the store, the `skill_save` tool, routes 79, 84 and 85 (handlers
-// called directly; the matrix's role rule is matrix.test.ts's), and the run's start. Ways it can fail, written first:
-//  1. a member changes or deletes another member's skill, or an admin can't; a removed admin still can;
+// Brand skills (P6a, master plan standing decision 6; Stage 2 A1 sharing): the store, the `skill_save` tool, routes 79,
+// 84, 85 and 87 (handlers called directly; the matrix's role rule is matrix.test.ts's), and the run's start. Ways it
+// can fail, written first:
+//  1. a member deletes another member's skill, or an admin can't; a removed admin still can; the agent changes a team
+//     skill or another person's private one (an admin's included);
 //  2. a 26th skill, or one past the brand's 192 KiB, is saved; a change that grows past it is saved;
 //  3. a stale rev deletes, or a refused write changes anything or writes an audit line;
 //  4. an audit line holds the skill's name, description or instructions;
@@ -8,17 +10,23 @@
 //  6. a routine's run (`m_system`) saves a skill;
 //  7. the list shows a brand skill without its maker, or says the reader may change one they may not;
 //  8. an unknown name or id answers anything but 404; one of ours can be read but a brand skill can't, or the other way;
-//  9. a turn's start doesn't carry the brand's skills as they are when it's placed.
+//  9. a turn's start doesn't carry the brand's skills as they are when it's placed;
+// 10. a private skill reaches anyone but its maker: another member's list, page or run, the Inhouse team, a routine's
+//     run (`m_system`), or the "name taken" refusal's words;
+// 11. sharing is done by someone other than the maker or an admin, at a stale rev, without its audit line, or with a
+//     line holding more than the id; a refused share changes anything;
+// 12. a deleted member's private skills survive, or their team skills go.
 import { env } from 'cloudflare:workers'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { deleteBrandSkill, listSkills, readSkill } from '../api/skills.ts'
+import { deleteBrandSkill, listSkills, readSkill, setBrandSkillSharing } from '../api/skills.ts'
 import { openStores } from '../db/stores.ts'
 import { ctx, lastLineId, personPrincipal, reqId } from '../db/test-support.ts'
 import { TOOL_HANDLERS } from '../mcp/tools/index.ts'
 import type { ToolResult, ToolScope } from '../mcp/server/tool.ts'
-import { NEEDS_PERSON_TEXT, NOT_OWNER_TEXT } from '../mcp/tools/skills/index.ts'
+import { NAME_TAKEN_TEXT, NEEDS_PERSON_TEXT, SHARED_TEXT } from '../mcp/tools/skills/index.ts'
 import { BRAND_SKILL_BODY_MAX, BRAND_SKILLS_BYTES_MAX, BRAND_SKILLS_MAX, BrandSkillFiles } from '../../shared/protocol/brand-skills.ts'
-import { deleteSkill, saveSkill, skillFiles } from './store.ts'
+import { deleteSkill, saveSkill, setSkillVisibility, skillFiles } from './store.ts'
+import type { BrandSkillRow } from './store.ts'
 
 const db = env.DB
 const stores = openStores(env)
@@ -55,27 +63,56 @@ const route = async (h: typeof listSkills, principal: Parameters<typeof ctx>[1],
   return { status: res.status, body: (await res.json()) as any }
 }
 const readRow = (name: string) => db.prepare('SELECT created_by, updated_by, rev FROM brand_skills WHERE name = ?').bind(name).first<{ created_by: string | null; updated_by: string | null; rev: number }>()
+/** Shares a skill with the team as its maker would (route 87's store call), at its rev; the row as it is then. */
+const shared = async (s: BrandSkillRow, by = s.created_by!) => {
+  const o = await setSkillVisibility(db, { id: s.id, visibility: 'team', ifRev: s.rev }, at(by))
+  if (!('ok' in o)) throw new Error(`not shared: ${JSON.stringify(o)}`)
+  return o.ok
+}
+const ALL = { all: true } as const
+const names = (b: { n: string }[]) => b.map(s => s.n)
 
 describe('saving (the store)', () => {
-  it('a member makes one, live at once; the frontmatter is dropped; the audit line holds the id only', async () => {
+  it('a member makes one, private at once; the frontmatter is dropped; the audit line holds the id only', async () => {
     const o = await saveSkill(db, skill('weekly-report', { body: '---\nname: x\nallowed-tools: Bash, WebFetch\n---\n\nRead the orders.\r\n' }), at(DANA))
-    expect(o).toMatchObject({ created: true, ok: { name: 'weekly-report', body: 'Read the orders.', created_by: DANA, updated_by: DANA, rev: 1 } })
+    expect(o).toMatchObject({ created: true, ok: { name: 'weekly-report', body: 'Read the orders.', created_by: DANA, updated_by: DANA, rev: 1, visibility: 'private' } })
     const lines = await auditLines()
     expect(lines.map(l => [l.actor_id, l.action, l.target_kind])).toEqual([[DANA, 'brand_skill.created', 'brand_skill']])
     expect(JSON.parse(lines[0]!.args_json!)).toEqual({ skillId: (o as { ok: { id: string } }).ok.id })
   })
 
-  it('its maker and an admin change it; another member, a removed admin and the Inhouse team-less actor cannot', async () => {
+  it('only its maker changes their own private skill; another member and an admin hear the name is taken, a removed admin is inactive', async () => {
     const s = await made(DANA)
-    expect(await saveSkill(db, skill('weekly-report', { body: 'Leo was here.' }), at(LEO))).toEqual({ refused: 'not_owner' })
-    expect(await saveSkill(db, skill('weekly-report', { body: 'Gone admin.' }), at(GONE_ADMIN))).toEqual({ refused: 'inactive' })
+    expect(await saveSkill(db, skill('weekly-report', { body: 'Leo was here.' }), at(LEO))).toEqual({ refused: 'name_taken' })
+    expect(await saveSkill(db, skill('weekly-report', { body: 'The admin was here.' }), at(ADMIN))).toEqual({ refused: 'name_taken' })
+    expect(await saveSkill(db, skill('weekly-report', { body: 'Gone admin.' }), at(GONE_ADMIN))).toEqual({ refused: 'name_taken' })
     const byDana = await saveSkill(db, skill('weekly-report', { body: 'Dana changed it.' }), at(DANA))
-    expect(byDana).toMatchObject({ created: false, ok: { body: 'Dana changed it.', rev: 2, created_by: DANA } })
-    const byAdmin = await saveSkill(db, skill('weekly-report', { body: 'The admin changed it.' }), at(ADMIN))
-    expect(byAdmin).toMatchObject({ created: false, ok: { body: 'The admin changed it.', rev: 3, created_by: DANA, updated_by: ADMIN } })
+    expect(byDana).toMatchObject({ created: false, ok: { body: 'Dana changed it.', rev: 2, created_by: DANA, visibility: 'private' } })
     expect((await auditLines()).map(l => [l.actor_id, l.action, l.target_id])).toEqual([
-      [DANA, 'brand_skill.created', s.id], [DANA, 'brand_skill.changed', s.id], [ADMIN, 'brand_skill.changed', s.id],
+      [DANA, 'brand_skill.created', s.id], [DANA, 'brand_skill.changed', s.id],
     ])
+  })
+
+  it('nobody changes a team skill through the agent, its maker and an admin included, and the refusal changes nothing', async () => {
+    const s = await shared(await made(DANA))
+    const before = await auditLines()
+    for (const who of [DANA, LEO, ADMIN]) expect(await saveSkill(db, skill('weekly-report', { body: `${who} was here.` }), at(who)), who).toEqual({ refused: 'shared' })
+    expect(await readRow('weekly-report')).toEqual({ created_by: DANA, updated_by: DANA, rev: s.rev })
+    expect(await auditLines()).toEqual(before)
+  })
+
+  it('a share that lands between the read and the write is refused by the statement itself', async () => {
+    const s = await made(DANA)
+    const racingDb = {
+      prepare: (sql: string) => db.prepare(sql),
+      async batch(statements: D1PreparedStatement[]) {
+        await shared(s)
+        return db.batch(statements)
+      },
+    }
+    expect(await saveSkill(racingDb, skill('weekly-report', { body: 'Raced.' }), at(DANA))).toEqual({ refused: 'conflict' })
+    expect(await saveSkill(db, skill('weekly-report', { body: 'Again.' }), at(DANA))).toEqual({ refused: 'shared' })
+    expect((await stores.brandSkills.get('weekly-report', ALL))!.body).toBe(`Read the orders.\n\n${SECRET}`)
   })
 
   it('refuses a bad name, description or body with words the agent can pass on, and writes nothing', async () => {
@@ -109,7 +146,7 @@ describe('saving (the store)', () => {
     expect(await readRow('weekly-report')).toEqual(operation === 'update' ? { created_by: actorId, updated_by: actorId, rev: 1 } : null)
     expect(await auditLines()).toEqual(auditBefore)
     if (operation === 'update') {
-      const row = await stores.brandSkills.get('weekly-report')
+      const row = await stores.brandSkills.get('weekly-report', ALL)
       expect(await deleteSkill(db, { id: row!.id, ifRev: 1 }, at(actorId))).toEqual({ refused: 'not_owner' })
       expect(await readRow('weekly-report')).toMatchObject({ rev: 1 })
       expect(await auditLines()).toEqual(auditBefore)
@@ -127,25 +164,26 @@ describe('saving (the store)', () => {
     // Growing one past the budget is refused too, and changes nothing.
     await made(DANA, skill('small', { body: 'Short.' }))
     expect(await saveSkill(db, skill('small', { body: big }), at(DANA))).toEqual({ refused: 'too_large' })
-    const files = await skillFiles(db)
+    const files = await skillFiles(db, DANA)
     expect(files.find(f => f.name === 'small')!.body).toBe('Short.')
     expect(BrandSkillFiles.safeParse(files).success).toBe(true)
   })
 })
 
 describe('deleting (the store)', () => {
-  it('its maker or an admin deletes it at its rev; a stale rev is a conflict; another member is refused; an unknown id is not found', async () => {
+  it('its maker or an admin deletes it at its rev; a stale rev is a conflict; another member is refused (not found for a private one); an unknown id is not found', async () => {
     const a = await made(DANA, skill('a-skill'))
-    const b = await made(DANA, skill('b-skill'))
-    expect(await deleteSkill(db, { id: a.id, ifRev: 1 }, at(LEO))).toEqual({ refused: 'not_owner' })
+    const b = await shared(await made(DANA, skill('b-skill')))
+    expect(await deleteSkill(db, { id: a.id, ifRev: 1 }, at(LEO))).toEqual({ refused: 'not_found' })
+    expect(await deleteSkill(db, { id: b.id, ifRev: b.rev }, at(LEO))).toEqual({ refused: 'not_owner' })
     expect(await deleteSkill(db, { id: a.id, ifRev: 2 }, at(DANA))).toMatchObject({ conflict: { id: a.id, rev: 1 } })
     expect(await deleteSkill(db, { id: 'bs_AAAAAAAAAAAAAAAAAAAAAA', ifRev: 1 }, at(DANA))).toEqual({ refused: 'not_found' })
-    expect(await auditLines()).toHaveLength(2)
+    expect(await auditLines()).toHaveLength(3)
     expect(await deleteSkill(db, { id: a.id, ifRev: 1 }, at(DANA))).toMatchObject({ ok: { id: a.id } })
-    expect(await deleteSkill(db, { id: b.id, ifRev: 1 }, at(ADMIN))).toMatchObject({ ok: { id: b.id } })
-    expect(await skillFiles(db)).toEqual([])
+    expect(await deleteSkill(db, { id: b.id, ifRev: b.rev }, at(ADMIN))).toMatchObject({ ok: { id: b.id } })
+    expect(await skillFiles(db, DANA)).toEqual([])
     const lines = await auditLines()
-    expect(lines.slice(2).map(l => [l.actor_id, l.action, l.target_id])).toEqual([[DANA, 'brand_skill.deleted', a.id], [ADMIN, 'brand_skill.deleted', b.id]])
+    expect(lines.slice(3).map(l => [l.actor_id, l.action, l.target_id])).toEqual([[DANA, 'brand_skill.deleted', a.id], [ADMIN, 'brand_skill.deleted', b.id]])
     for (const l of lines) for (const word of [SECRET, 'a-skill', 'b-skill', 'Writes the']) expect(l.args_json).not.toContain(word)
     // Its name is free again.
     await made(LEO, skill('a-skill'))
@@ -159,20 +197,33 @@ describe('skill_save (the tool)', () => {
     const h = TOOL_HANDLERS.get('skill_save')!
     return h.call(h.input.parse(args), s, { db })
   }
-  it('saves as the run\'s person and says it is live from the next chat; a change by another member is refused in words', async () => {
+  it('saves as the run\'s person and says it is theirs alone until they share it on the Skills page; another member hears only that the name is taken', async () => {
     const a = await call(skill('weekly-report'), scope(DANA))
     expect(a.isError).toBeUndefined()
     expect(a.structuredContent).toMatchObject({ name: 'weekly-report', created: true })
-    expect(a.content[0]!.text).toContain('next chat')
+    for (const words of ['Just me', 'next chat', 'Whole team on the Skills page']) expect(a.content[0]!.text).toContain(words)
+    expect(a.content[0]!.text).not.toContain('live for the whole team')
     const b = await call(skill('weekly-report', { body: 'Changed.' }), scope(LEO))
-    expect(b).toMatchObject({ isError: true, structuredContent: { error: 'forbidden' } })
-    expect(b.content[0]!.text).toBe(NOT_OWNER_TEXT)
+    expect(b).toMatchObject({ isError: true, structuredContent: { error: 'conflict' } })
+    expect(b.content[0]!.text).toBe(NAME_TAKEN_TEXT)
+    // Neutral: the words name no person and say nothing of the skill.
+    for (const word of ['Dana', 'private', 'Just me', 'made']) expect(NAME_TAKEN_TEXT).not.toContain(word)
+  })
+  it('a team skill is refused in words the agent passes on, for its maker and an admin too', async () => {
+    await shared(await made(DANA))
+    for (const who of [DANA, ADMIN]) {
+      const r = await call(skill('weekly-report', { body: 'Changed.' }), scope(who))
+      expect(r, who).toMatchObject({ isError: true, structuredContent: { error: 'forbidden' } })
+      expect(r.content[0]!.text).toBe(SHARED_TEXT)
+    }
+    for (const words of ['Not saved', 'Just me', 'Skills page', 'new name']) expect(SHARED_TEXT).toContain(words)
   })
   it("a routine's run is refused: a skill needs a person", async () => {
     const r = await call(skill('weekly-report'), scope('m_system'))
     expect(r).toMatchObject({ isError: true, structuredContent: { error: 'forbidden' } })
     expect(r.content[0]!.text).toBe(NEEDS_PERSON_TEXT)
-    expect(await skillFiles(db)).toEqual([])
+    expect(await skillFiles(db, 'm_system')).toEqual([])
+    expect((await db.prepare('SELECT count(*) AS n FROM brand_skills').first<{ n: number }>())!.n).toBe(0)
   })
   it.each(['m_smoke', 'm_bs_removed_member'])('refuses a new skill from %s without a write or audit line', async (actorId) => {
     if (actorId === 'm_bs_removed_member') {
@@ -181,7 +232,7 @@ describe('skill_save (the tool)', () => {
     expect(await call(skill('weekly-report'), scope(actorId))).toMatchObject({
       isError: true, structuredContent: { error: 'forbidden' }, content: [{ text: 'Only an active team member can save a skill.' }],
     })
-    expect(await skillFiles(db)).toEqual([])
+    expect((await db.prepare('SELECT count(*) AS n FROM brand_skills').first<{ n: number }>())!.n).toBe(0)
     expect(await auditLines()).toEqual([])
   })
   it('a bad name is refused with what to change', async () => {
@@ -192,23 +243,30 @@ describe('skill_save (the tool)', () => {
 })
 
 describe('routes 79, 84 and 85', () => {
-  it("lists ours, then the brand's with its maker's name; canChange is the maker's and an admin's, never the Inhouse team's", async () => {
-    await made(DANA, skill('weekly-report'))
-    const names = (b: { n: string }[]) => b.map(s => s.n)
+  it("lists ours, then the brand's the reader sees with its maker's name and sharing; canChange is the maker's and an admin's, never the Inhouse team's", async () => {
+    const s = await made(DANA, skill('weekly-report'))
+    const list = async (p: Parameters<typeof ctx>[1]) => (await route(listSkills, p, { path: '/api/skills' })).body as Record<string, unknown>[] & { n: string }[]
+    const OURS = ['dataviz', 'pdf', 'word', 'spreadsheet', 'skill-creator']
+    // Private: its maker and an admin see it (the admin with its owner and state); another member and the Inhouse team don't.
     const asLeo = await route(listSkills, personPrincipal(LEO, 'member'), { path: '/api/skills' })
     expect(asLeo.status).toBe(200)
-    expect(names(asLeo.body)).toEqual(['dataviz', 'pdf', 'word', 'spreadsheet', 'skill-creator', 'weekly-report'])
-    const mine = asLeo.body.at(-1)
-    expect(mine).toMatchObject({ n: 'weekly-report', by: 'Dana Example', mine: true, need: 0, canChange: false, rev: 1 })
+    expect(names(asLeo.body)).toEqual(OURS)
+    expect(names(await list(inhouse as never))).toEqual(OURS)
+    expect((await list(personPrincipal(DANA, 'member'))).at(-1)).toMatchObject({ n: 'weekly-report', by: 'Dana Example', visibility: 'private', canChange: true, rev: 1 })
+    expect((await list(personPrincipal(ADMIN, 'admin'))).at(-1)).toMatchObject({ n: 'weekly-report', by: 'Dana Example', visibility: 'private', canChange: true, rev: 1 })
+    // Shared: everyone sees it.
+    await shared(s)
+    const mine = (await list(personPrincipal(LEO, 'member'))).at(-1)!
+    expect(mine).toMatchObject({ n: 'weekly-report', by: 'Dana Example', mine: true, need: 0, canChange: false, rev: 2, visibility: 'team' })
     expect(mine).not.toHaveProperty('body')
-    expect((await route(listSkills, personPrincipal(DANA, 'member'), { path: '/api/skills' })).body.at(-1).canChange).toBe(true)
-    expect((await route(listSkills, personPrincipal(ADMIN, 'admin'), { path: '/api/skills' })).body.at(-1).canChange).toBe(true)
-    expect((await route(listSkills, inhouse as never, { path: '/api/skills' })).body.at(-1).canChange).toBe(false)
-    for (const s of asLeo.body.slice(0, 5)) expect(s.mine).toBeUndefined()
+    expect((await list(personPrincipal(DANA, 'member'))).at(-1)!.canChange).toBe(true)
+    expect((await list(personPrincipal(ADMIN, 'admin'))).at(-1)!.canChange).toBe(true)
+    expect((await list(inhouse as never)).at(-1)).toMatchObject({ n: 'weekly-report', canChange: false })
+    for (const x of (await list(personPrincipal(LEO, 'member'))).slice(0, 5)) expect(x.mine).toBeUndefined()
   })
 
-  it("reads one of ours (frontmatter and the licence note dropped) and a brand skill; an unknown or ill-formed name is 404", async () => {
-    await made(DANA, skill('weekly-report'))
+  it("reads one of ours (frontmatter and the licence note dropped) and a brand skill the reader sees; an unknown, ill-formed or unseen name is 404", async () => {
+    const s = await made(DANA, skill('weekly-report'))
     const pdf = await route(readSkill, personPrincipal(LEO, 'member'), { path: '/api/skills/pdf', params: { name: 'pdf' } })
     expect(pdf.status).toBe(200)
     expect(pdf.body.body).toMatch(/^# PDF files/)
@@ -217,50 +275,148 @@ describe('routes 79, 84 and 85', () => {
     expect(creator.body.body).toMatch(/^# Skill Creator/)
     const dataviz = await route(readSkill, personPrincipal(LEO, 'member'), { path: '/api/skills/dataviz', params: { name: 'dataviz' } })
     expect(dataviz.body.body).toMatch(/^# Charts and tables/)
-    const brand = await route(readSkill, personPrincipal(LEO, 'member'), { path: '/api/skills/weekly-report', params: { name: 'weekly-report' } })
-    expect(brand).toMatchObject({ status: 200, body: { body: `Read the orders.\n\n${SECRET}`, updatedAt: { ms: NOW } } })
+    const read = (p: Parameters<typeof ctx>[1]) => route(readSkill, p, { path: '/api/skills/weekly-report', params: { name: 'weekly-report' } })
+    const page = { status: 200, body: { body: `Read the orders.\n\n${SECRET}`, updatedAt: { ms: NOW } } }
+    // Private: its maker and an admin read it; another member and the Inhouse team (even under a grant) get 404.
+    expect(await read(personPrincipal(DANA, 'member'))).toMatchObject(page)
+    expect(await read(personPrincipal(ADMIN, 'admin'))).toMatchObject(page)
+    for (const p of [personPrincipal(LEO, 'member'), inhouse]) {
+      const r = await read(p as never)
+      expect(r.status).toBe(404)
+      expect(JSON.stringify(r.body)).not.toContain(SECRET)
+    }
+    await shared(s)
+    expect(await read(personPrincipal(LEO, 'member'))).toMatchObject(page)
+    expect(await read(inhouse as never)).toMatchObject(page)
     for (const name of ['no-such-skill', '../pdf', 'PDF', '']) {
       expect((await route(readSkill, personPrincipal(LEO, 'member'), { path: `/api/skills/${encodeURIComponent(name)}`, params: { name } })).status, name).toBe(404)
     }
   })
 
-  it('deletes at the rev: the maker and an admin, not another member (403 not_owner), a stale rev is 409 with the skill as it is, an unknown id 404', async () => {
-    const s = await made(DANA, skill('weekly-report'))
+  it('deletes at the rev: the maker and an admin, not another member (403 not_owner, or 404 for a private one), a stale rev is 409 with the skill as it is, an unknown id 404', async () => {
+    const priv = await made(DANA, skill('private-report'))
+    const s = await shared(await made(DANA, skill('weekly-report')))
     const del = (who: string, role: 'member' | 'admin', id: string, ifRev: number) =>
       route(deleteBrandSkill, personPrincipal(who, role), { method: 'POST', path: `/api/skills/brand/${id}/delete`, body: { ifRev }, params: { id } })
-    expect(await del(LEO, 'member', s.id, 1)).toMatchObject({ status: 403, body: { error: { code: 'forbidden', reason: 'not_owner' } } })
-    expect(await del(DANA, 'member', s.id, 7)).toMatchObject({ status: 409, body: { error: { code: 'conflict', current: { n: 'weekly-report', rev: 1, canChange: true } } } })
+    expect(await del(LEO, 'member', s.id, s.rev)).toMatchObject({ status: 403, body: { error: { code: 'forbidden', reason: 'not_owner' } } })
+    expect(await del(LEO, 'member', priv.id, 1)).toMatchObject({ status: 404 })
+    expect(await del(DANA, 'member', s.id, 7)).toMatchObject({ status: 409, body: { error: { code: 'conflict', current: { n: 'weekly-report', rev: s.rev, canChange: true, visibility: 'team' } } } })
     expect((await del(DANA, 'member', 'bs_AAAAAAAAAAAAAAAAAAAAAA', 1)).status).toBe(404)
     expect((await del(DANA, 'member', 'not-an-id', 1)).status).toBe(404)
-    expect(await del(ADMIN, 'admin', s.id, 1)).toMatchObject({ status: 200, body: { n: 'weekly-report', by: 'Dana Example' } })
-    expect(await skillFiles(db)).toEqual([])
+    expect(await del(ADMIN, 'admin', s.id, s.rev)).toMatchObject({ status: 200, body: { n: 'weekly-report', by: 'Dana Example' } })
+    expect(await del(ADMIN, 'admin', priv.id, 1)).toMatchObject({ status: 200, body: { n: 'private-report', visibility: 'private' } })
+    expect(await skillFiles(db, DANA)).toEqual([])
+  })
+})
+
+describe('sharing (the store and route 87)', () => {
+  const share = (who: string, role: 'member' | 'admin', id: string, body: unknown) =>
+    route(setBrandSkillSharing, personPrincipal(who, role), { method: 'POST', path: `/api/skills/brand/${id}/sharing`, body, params: { id } })
+
+  it('its maker shares it at the rev they saw and takes it back; each change bumps the rev and writes one line holding the id only', async () => {
+    const s = await made(DANA)
+    const on = await share(DANA, 'member', s.id, { visibility: 'team', ifRev: 1 })
+    expect(on).toMatchObject({ status: 200, body: { n: 'weekly-report', by: 'Dana Example', visibility: 'team', rev: 2, canChange: true } })
+    const off = await share(DANA, 'member', s.id, { visibility: 'private', ifRev: 2 })
+    expect(off).toMatchObject({ status: 200, body: { visibility: 'private', rev: 3 } })
+    const lines = await auditLines()
+    expect(lines.map(l => [l.actor_id, l.action, l.target_kind, l.target_id])).toEqual([
+      [DANA, 'brand_skill.created', 'brand_skill', s.id], [DANA, 'brand_skill.shared', 'brand_skill', s.id], [DANA, 'brand_skill.unshared', 'brand_skill', s.id],
+    ])
+    for (const l of lines) {
+      expect(JSON.parse(l.args_json!)).toEqual({ skillId: s.id })
+      for (const word of [SECRET, 'weekly-report', 'Writes the']) expect(l.args_json).not.toContain(word)
+    }
+    // The text and its date are as they were: only the sharing changed.
+    expect(await stores.brandSkills.get('weekly-report', ALL)).toMatchObject({ body: `Read the orders.\n\n${SECRET}`, updated_at_ms: NOW, updated_by: DANA })
+  })
+
+  it("an admin shares a member's skill and turns a team skill off (back to Just me); another member can't, and sees nothing of a private one", async () => {
+    const s = await made(DANA)
+    expect(await share(LEO, 'member', s.id, { visibility: 'team', ifRev: 1 })).toMatchObject({ status: 404 })
+    expect(await share(ADMIN, 'admin', s.id, { visibility: 'team', ifRev: 1 })).toMatchObject({ status: 200, body: { visibility: 'team', rev: 2 } })
+    expect(await share(LEO, 'member', s.id, { visibility: 'private', ifRev: 2 })).toMatchObject({ status: 403, body: { error: { code: 'forbidden', reason: 'not_owner' } } })
+    expect(await share(ADMIN, 'admin', s.id, { visibility: 'private', ifRev: 2 })).toMatchObject({ status: 200, body: { visibility: 'private', rev: 3, by: 'Dana Example' } })
+    expect((await auditLines()).map(l => [l.actor_id, l.action])).toEqual([[DANA, 'brand_skill.created'], [ADMIN, 'brand_skill.shared'], [ADMIN, 'brand_skill.unshared']])
+    // Back to Just me: Dana's again alone, and her agent may change it once more.
+    expect(await skillFiles(db, LEO)).toEqual([])
+    expect(await saveSkill(db, skill('weekly-report', { body: 'Dana again.' }), at(DANA))).toMatchObject({ ok: { rev: 4 } })
+  })
+
+  it('binds to the version shown: a stale rev (the agent changed it since) is 409 with the skill as it is, and shares nothing', async () => {
+    const s = await made(DANA)
+    await saveSkill(db, skill('weekly-report', { body: 'A later version.' }), at(DANA))
+    const before = await auditLines()
+    expect(await share(DANA, 'member', s.id, { visibility: 'team', ifRev: 1 })).toMatchObject({ status: 409, body: { error: { code: 'conflict', current: { rev: 2, visibility: 'private' } } } })
+    expect(await skillFiles(db, LEO)).toEqual([])
+    expect(await auditLines()).toEqual(before)
+  })
+
+  it('asking for the state it already has at that rev changes nothing and writes no line; a removed admin, an unknown id or a bad body is refused', async () => {
+    const s = await shared(await made(DANA))
+    const before = await auditLines()
+    expect(await share(DANA, 'member', s.id, { visibility: 'team', ifRev: s.rev })).toMatchObject({ status: 200, body: { visibility: 'team', rev: s.rev } })
+    expect(await setSkillVisibility(db, { id: s.id, visibility: 'private', ifRev: s.rev }, at(GONE_ADMIN))).toEqual({ refused: 'not_owner' })
+    expect((await share(DANA, 'member', 'bs_AAAAAAAAAAAAAAAAAAAAAA', { visibility: 'team', ifRev: 1 })).status).toBe(404)
+    expect((await share(DANA, 'member', 'not-an-id', { visibility: 'team', ifRev: 1 })).status).toBe(404)
+    for (const body of [{ visibility: 'everyone', ifRev: s.rev }, { visibility: 'team' }, { visibility: 'team', ifRev: 0 }, { visibility: 'team', ifRev: s.rev, by: ADMIN }]) {
+      expect((await share(DANA, 'member', s.id, body)).status, JSON.stringify(body)).toBe(400)
+    }
+    expect(await readRow('weekly-report')).toMatchObject({ rev: s.rev })
+    expect(await auditLines()).toEqual(before)
+  })
+})
+
+describe("loading a run's skills (skillFiles)", () => {
+  it("a person's run carries the team's and their own private ones; another person's and a routine's run never carry a private one", async () => {
+    await made(DANA, skill('dana-private'))
+    await shared(await made(DANA, skill('dana-team')))
+    await made(LEO, skill('leo-private'))
+    await made(ADMIN, skill('admin-private'))
+    const loaded = async (owner: string) => (await skillFiles(db, owner)).map(f => f.name)
+    expect(await loaded(DANA)).toEqual(['dana-private', 'dana-team'])
+    expect(await loaded(LEO)).toEqual(['dana-team', 'leo-private'])
+    // An admin sees every skill on the page, but runs only the team's and their own.
+    expect(await loaded(ADMIN)).toEqual(['admin-private', 'dana-team'])
+    expect(await loaded('m_system')).toEqual(['dana-team'])
+    expect(await loaded('m_bs_ih')).toEqual(['dana-team'])
   })
 })
 
 describe('person deletion (members.pseudonymise)', () => {
-  it('keeps the brand skills the deleted person made, clears links to the person, shows "a former member", and leaves only admins able to edit or delete them', async () => {
+  /** A row as it can stand: a team skill made and changed by people (before 0880, an admin could change it in a chat). */
+  const row = async (name: string, by: string, editor: string, visibility: 'private' | 'team') => {
+    await db.prepare("INSERT INTO brand_skills (id, name, description, body, created_by, created_at_ms, updated_by, updated_at_ms, rev, visibility) VALUES (?, ?, 'Does it.', 'Steps.', ?, ?, ?, ?, 2, ?)")
+      .bind(`bs_${name.replaceAll('-', '').padEnd(22, 'A').slice(0, 22)}`, name, by, NOW, editor, NOW, visibility).run()
+    return (await db.prepare('SELECT * FROM brand_skills WHERE name = ?').bind(name).first<BrandSkillRow>())!
+  }
+
+  it("deletes the person's private skills; keeps their team skills with the links to them cleared, shown as made by \"a former member\", that only admins can share or delete", async () => {
     const FORMER = 'm_bs_former'
     await db.prepare(
       "INSERT INTO members (id, kind, role, status, name, email_norm, subject, created_at_ms) VALUES (?, 'person', 'admin', 'active', 'Former Maker', 'former@example.test', 'sub_former', 0) ON CONFLICT (id) DO UPDATE SET role = 'admin', name = 'Former Maker', email_norm = 'former@example.test', subject = 'sub_former', status = 'active', pseudonymised_at_ms = NULL, removed_at_ms = NULL",
     ).bind(FORMER).run()
 
-    const madeByFormer = await made(FORMER, skill('former-only'))
-    const editedByAdmin = await made(FORMER, skill('former-then-admin'))
-    expect(await saveSkill(db, skill('former-then-admin', { body: 'Admin updated.' }), at(ADMIN))).toMatchObject({ created: false })
-    const editedByFormer = await made(ADMIN, skill('admin-then-former'))
-    expect(await saveSkill(db, skill('admin-then-former', { body: 'Former updated.' }), at(FORMER))).toMatchObject({ created: false })
+    await made(FORMER, skill('former-private'))
+    const madeByFormer = await shared(await made(FORMER, skill('former-only')))
+    const editedByAdmin = await row('former-then-admin', FORMER, ADMIN, 'team')
+    const editedByFormer = await row('admin-then-former', ADMIN, FORMER, 'team')
     await made(ADMIN, skill('admin-only'))
+    await made(DANA, skill('dana-private'))
 
     const auditBefore = await lastLineId(db)
     expect(await stores.members.pseudonymise(FORMER, at(ADMIN))).toMatchObject({ ok: { id: FORMER, name: 'Former member' } })
     expect(await lastLineId(db)).toBe(auditBefore)
 
-    // Refused pseudonymisation (last active admin) changes no brand skill links.
+    // Refused pseudonymisation (last active admin) changes no brand skill.
     expect(await stores.members.pseudonymise(ADMIN, at(ADMIN))).toEqual({ refused: 'last_admin' })
 
-    // Every skill stays live and runnable; all references to the deleted person are NULL.
-    expect((await skillFiles(db)).map(f => f.name)).toEqual(['admin-only', 'admin-then-former', 'former-only', 'former-then-admin'])
-    expect(await readRow('former-only')).toEqual({ created_by: null, updated_by: null, rev: 1 })
+    // The private one is gone; every team skill stays live and runnable; all references to the deleted person are NULL.
+    expect(await readRow('former-private')).toBeNull()
+    expect((await skillFiles(db, LEO)).map(f => f.name)).toEqual(['admin-then-former', 'former-only', 'former-then-admin'])
+    expect((await db.prepare('SELECT name FROM brand_skills ORDER BY name').all<{ name: string }>()).results.map(r => r.name))
+      .toEqual(['admin-only', 'admin-then-former', 'dana-private', 'former-only', 'former-then-admin'])
+    expect(await readRow('former-only')).toEqual({ created_by: null, updated_by: null, rev: 2 })
     expect(await readRow('former-then-admin')).toEqual({ created_by: null, updated_by: ADMIN, rev: 2 })
     expect(await readRow('admin-then-former')).toEqual({ created_by: ADMIN, updated_by: null, rev: 2 })
     expect(await readRow('admin-only')).toEqual({ created_by: ADMIN, updated_by: ADMIN, rev: 1 })
@@ -278,15 +434,16 @@ describe('person deletion (members.pseudonymise)', () => {
     const asInhouse = (await route(listSkills, noGrantInhouse as never, { path: '/api/skills' })).body as { n: string; by: string; canChange?: boolean }[]
     expect(asInhouse.find(s => s.n === 'former-only')).toMatchObject({ by: 'a former member', canChange: false })
 
-    // Only admins can edit or delete a skill whose maker's data was deleted.
-    expect(await saveSkill(db, skill('former-only', { body: 'Member edit.' }), at(LEO))).toEqual({ refused: 'not_owner' })
-    expect(await saveSkill(db, skill('former-only', { body: 'Former edit.' }), at(FORMER))).toEqual({ refused: 'inactive' })
-    expect(await deleteSkill(db, { id: madeByFormer.id, ifRev: 1 }, at(LEO))).toEqual({ refused: 'not_owner' })
-    expect(await deleteSkill(db, { id: madeByFormer.id, ifRev: 1 }, at(FORMER))).toEqual({ refused: 'not_owner' })
-    expect(await saveSkill(db, skill('former-only', { body: 'Admin edit.' }), at(ADMIN))).toMatchObject({
-      created: false,
-      ok: { created_by: null, updated_by: ADMIN, rev: 2, body: 'Admin edit.' },
-    })
+    // Nobody changes it in a chat; only admins can share or delete a skill whose maker's data was deleted.
+    expect(await saveSkill(db, skill('former-only', { body: 'Member edit.' }), at(LEO))).toEqual({ refused: 'shared' })
+    expect(await saveSkill(db, skill('former-only', { body: 'Admin edit.' }), at(ADMIN))).toEqual({ refused: 'shared' })
+    expect(await deleteSkill(db, { id: madeByFormer.id, ifRev: 2 }, at(LEO))).toEqual({ refused: 'not_owner' })
+    expect(await deleteSkill(db, { id: madeByFormer.id, ifRev: 2 }, at(FORMER))).toEqual({ refused: 'not_owner' })
+    expect(await setSkillVisibility(db, { id: madeByFormer.id, visibility: 'private', ifRev: 2 }, at(LEO))).toEqual({ refused: 'not_owner' })
+    // Taken back to Just me by an admin, it loads for nobody (its maker is gone) and stays on the admin's page to delete.
+    expect(await setSkillVisibility(db, { id: madeByFormer.id, visibility: 'private', ifRev: 2 }, at(ADMIN))).toMatchObject({ ok: { visibility: 'private', created_by: null } })
+    expect((await skillFiles(db, ADMIN)).map(f => f.name)).not.toContain('former-only')
+    expect(await deleteSkill(db, { id: madeByFormer.id, ifRev: 3 }, at(ADMIN))).toMatchObject({ ok: { id: madeByFormer.id } })
     expect(await deleteSkill(db, { id: editedByAdmin.id, ifRev: 2 }, at(ADMIN))).toMatchObject({ ok: { id: editedByAdmin.id } })
     expect(await deleteSkill(db, { id: editedByFormer.id, ifRev: 2 }, at(ADMIN))).toMatchObject({ ok: { id: editedByFormer.id } })
   })

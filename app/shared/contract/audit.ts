@@ -53,8 +53,8 @@ export const AuditActionSchema = z.enum([
   // or rejects a waiting team fact (W2); a person sends the Inhouse team a request, and its status changes (W3).
   'memory.approved', 'memory.rejected', 'team_request.created', 'team_request.status',
   // P6a brand skills (master plan standing decision 6): a person's agent saves a brand skill (new or changed), and its
-  // maker or an admin deletes it.
-  'brand_skill.created', 'brand_skill.changed', 'brand_skill.deleted',
+  // maker or an admin deletes it. Stage 2 A1: its maker or an admin shares it with the whole team or takes it back.
+  'brand_skill.created', 'brand_skill.changed', 'brand_skill.deleted', 'brand_skill.shared', 'brand_skill.unshared',
   // P8a D (route 95): an Admin, or the Inhouse team under a live grant, downloaded the brand's whole export.
   'data.exported',
   // Stage 1 M2 (N18; M2-A defines them all, the outbox and the questions write most): a permission ("Always allow")
@@ -391,6 +391,8 @@ const otherLines = [
   line('brand_skill.created', { skillId: BrandSkillIdSchema }),
   line('brand_skill.changed', { skillId: BrandSkillIdSchema }),
   line('brand_skill.deleted', { skillId: BrandSkillIdSchema }),
+  line('brand_skill.shared', { skillId: BrandSkillIdSchema }),
+  line('brand_skill.unshared', { skillId: BrandSkillIdSchema }),
   // P8a D (route 95). Counts only: how many stores and how many rows and files the export planned. Never a store's
   // name, a row, a file name or anything a row holds.
   line('data.exported', { scope: z.literal('brand'), stores: z.number().int().min(0).max(1000), items: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }),

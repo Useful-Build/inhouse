@@ -1,9 +1,15 @@
 // The skills routes. Route 79, `GET /api/skills` (P6a W3): the skills the agent has, ours and then the brand's own, in
 // the page's `SkillDef` shape. Route 84, `GET /api/skills/:name`: one skill's instructions. Route 85,
 // `POST /api/skills/brand/:id/delete` `{ ifRev }`: its maker or an admin deletes a brand skill (P6a brand skills, master
-// plan standing decision 6). The matrix says who may call each; who may delete a skill is the store's, in its statement.
+// plan standing decision 6). Route 87, `POST /api/skills/brand/:id/sharing` `{ visibility, ifRev }` (Stage 2 A1): its
+// maker or an admin shares it with the team or takes it back. The matrix says who may call each; who may delete or share
+// a skill is the store's, in its statement.
+//
+// Which brand skills a reader sees (routes 79 and 84, and a refusal's `current`): a member the team's and their own; an
+// admin every one, each with its owner (`by`) and `visibility`; the Inhouse team the team's only. A private skill is
+// its maker's until a person shares it, so the Inhouse team never reads one.
 import { BrandSkillIdSchema } from '../../shared/contract/audit.ts'
-import { BrandSkillDeleteInputSchema, SkillDefSchema, SkillPageSchema } from '../../shared/contract/skill.ts'
+import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSchema, SkillPageSchema } from '../../shared/contract/skill.ts'
 import type { SkillDef } from '../../shared/contract/skill.ts'
 import { brandSkillNameProblem } from '../../shared/protocol/brand-skills.ts'
 import { z } from 'zod'
@@ -11,7 +17,7 @@ import { readBody, storesOf, writer } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
 import { apiError, apiJson } from '../http.ts'
 import type { Handler } from '../routes.ts'
-import type { BrandSkillListed } from '../brand-skills/store.ts'
+import type { BrandSkillListed, SkillReader } from '../brand-skills/store.ts'
 import { SKILLS } from '../skills/list.ts'
 import { ourSkillPage } from '../skills/pages.ts'
 
@@ -25,17 +31,24 @@ const changerOf = (c: ApiCtx): ((s: BrandSkillListed) => boolean) => {
   return s => p.role === 'admin' || s.created_by === p.memberId
 }
 
-/** A brand skill as the Skills page lists it. */
+/** Whose brand skills the caller sees: an admin every one; a member the team's and their own; the Inhouse team the team's. */
+const readerOf = (c: ApiCtx): SkillReader => {
+  const p = c.principal
+  if (p.kind !== 'person') return { all: false, ownerId: null }
+  return p.role === 'admin' ? { all: true } : { all: false, ownerId: p.memberId }
+}
+
+/** A brand skill as the Skills page lists it: its owner (`by`), its sharing and its rev. */
 export const brandSkillDef = (s: BrandSkillListed, canChange: boolean): SkillDef => ({
   n: s.name, d: s.description, icon: 'menu_book', need: 0, by: s.creator_name ?? 'a former member', used: '', mine: true,
-  updatedAt: instant(s.updated_at_ms), id: s.id, rev: s.rev, canChange,
+  updatedAt: instant(s.updated_at_ms), id: s.id, rev: s.rev, canChange, visibility: s.visibility,
 })
 
-/** Route 79: ours, then the brand's own by name. */
+/** Route 79: ours, then the brand's own the caller sees, by name. */
 export const listSkills: Handler = async c => {
   if (new URL(c.request.url).search !== '') return apiError('invalid')
   const may = changerOf(c)
-  const brand = await storesOf(c).brandSkills.list()
+  const brand = await storesOf(c).brandSkills.list(readerOf(c))
   return apiJson(SkillsAnswerSchema.parse([...SKILLS, ...brand.map(s => brandSkillDef(s, may(s)))]))
 }
 
@@ -46,7 +59,7 @@ export const readSkill: Handler = async c => {
   const ours = ourSkillPage(name)
   if (ours) return apiJson(SkillPageSchema.parse({ body: ours.body, tools: [], updatedAt: instant(ours.changedAtMs) }))
   if (brandSkillNameProblem(name) !== null) return apiError('not_found')
-  const s = await storesOf(c).brandSkills.get(name)
+  const s = await storesOf(c).brandSkills.get(name, readerOf(c))
   if (!s) return apiError('not_found')
   return apiJson(SkillPageSchema.parse({ body: s.body, tools: [], updatedAt: instant(s.updated_at_ms) }))
 }
@@ -58,12 +71,31 @@ export const deleteBrandSkill: Handler = async c => {
   const body = await readBody(c.request, BrandSkillDeleteInputSchema)
   if ('error' in body) return body.error
   const o = await storesOf(c).brandSkills.remove({ id: id.data, ifRev: body.ok.ifRev }, writer(c))
-  const may = changerOf(c)
   if ('ok' in o) return apiJson(brandSkillDef(o.ok, true))
-  if ('conflict' in o) {
-    const now = await storesOf(c).brandSkills.get(o.conflict.name)
-    return apiError('conflict', { current: now?.id === id.data ? brandSkillDef(now, may(now)) : null })
-  }
+  if ('conflict' in o) return conflictWith(c, o.conflict.name, id.data)
+  if (o.refused === 'not_found') return apiError('not_found')
+  return apiError('forbidden', { reason: 'not_owner' })
+}
+
+/** A stale rev's conflict, with the skill as it is now when the caller still sees it under the same id. */
+async function conflictWith(c: ApiCtx, name: string, id: string) {
+  const now = await storesOf(c).brandSkills.get(name, readerOf(c))
+  return apiError('conflict', { current: now?.id === id ? brandSkillDef(now, changerOf(c)(now)) : null })
+}
+
+/**
+ * Route 87: shares a brand skill with the team or takes it back, at the rev the person saw. Never an agent tool. The
+ * answer is the skill as it is now. Unknown id (or another person's private skill) 404 before who may; a stale rev is a
+ * conflict with the skill as it is.
+ */
+export const setBrandSkillSharing: Handler = async c => {
+  const id = BrandSkillIdSchema.safeParse(c.params.id)
+  if (!id.success) return apiError('not_found')
+  const body = await readBody(c.request, BrandSkillSharingInputSchema)
+  if ('error' in body) return body.error
+  const o = await storesOf(c).brandSkills.share({ id: id.data, visibility: body.ok.visibility, ifRev: body.ok.ifRev }, writer(c))
+  if ('ok' in o) return apiJson(brandSkillDef(o.ok, true))
+  if ('conflict' in o) return conflictWith(c, o.conflict.name, id.data)
   if (o.refused === 'not_found') return apiError('not_found')
   return apiError('forbidden', { reason: 'not_owner' })
 }

@@ -729,7 +729,8 @@ export const SCENARIOS: Record<string, Scenario> = {
   /**
    * P6a brand skills: one `skill_save` (deferred, so the main loop only) and an answer that says whether the result was a
    * refusal. `skill-save` makes the spec's skill (its body starts with frontmatter the server must drop);
-   * `skill-save-change` saves new instructions under the same name, which only its maker or an admin may.
+   * `skill-save-change` saves new instructions under the same name, which only its maker may, while it's unshared
+   * (Stage 2 A1). Every refusal starts "Not saved".
    */
   'skill-save': scriptedBranchesOnResult(
     { id: 'toolu_scripted_skill_save', name: 'mcp__inhouse__skill_save', input: BRAND_SKILL_SAVE_INPUT },
@@ -737,7 +738,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   ),
   'skill-save-change': scriptedBranchesOnResult(
     { id: 'toolu_scripted_skill_change', name: 'mcp__inhouse__skill_save', input: BRAND_SKILL_CHANGE_INPUT },
-    'Only the person who made this skill', BRAND_SKILL_REFUSED_ANSWER, BRAND_SKILL_SAVED_ANSWER,
+    'Not saved', BRAND_SKILL_REFUSED_ANSWER, BRAND_SKILL_SAVED_ANSWER,
   ),
 
   /** One bounded read of the orders through the hub, then a table of the late ones with its sources (the P4 ship spec's S3). */

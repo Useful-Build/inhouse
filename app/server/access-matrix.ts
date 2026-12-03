@@ -122,7 +122,11 @@ export const accessMatrix: readonly AccessRow[] = [
   /* 83 */ { method: 'PUT', pattern: '/api/team-requests/:id/withdrawn', class: 'personal', allow: ['member', 'admin'] },
   /* 84 */ { method: 'GET', pattern: '/api/skills/:name', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   /* 85 */ { method: 'POST', pattern: '/api/skills/brand/:id/delete', class: 'brand_data', allow: ['member', 'admin'] },
-  // Rows 87 to 89 stay P6a's spare numbers (86 is main's, below); line A holds 90 to 99.
+  // Stage 2 A1 (skill sharing): people share a brand skill with the team or take it back, at the rev they saw; who may
+  // (its maker or an admin) is the store's, in its statement. The Inhouse team and every token never reach it, and no
+  // agent tool calls it: a skill reaches other people only by a person's click.
+  /* 87 */ { method: 'POST', pattern: '/api/skills/brand/:id/sharing', class: 'brand_data', allow: ['member', 'admin'] },
+  // Rows 88 and 89 stay P6a's spare numbers (86 is main's, below); line A holds 90 to 99.
   // Master plan decision 8: a routine's recent runs, read like route 52.
   /* 86 */ { method: 'GET', pattern: '/api/routines/:id/runs', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   // P8a F2: Shopify's privacy webhooks, the closed exception outside sign-in (routes.ts `webhookRoutes`): no principal

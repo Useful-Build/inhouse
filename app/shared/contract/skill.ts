@@ -6,6 +6,10 @@ import { InstantSchema, StageIndexSchema } from './common.ts'
 export const SkillVersionSchema = z.object({ by: z.string(), at: InstantSchema, note: z.string() })
 export type SkillVersion = z.infer<typeof SkillVersionSchema>
 
+/** A brand skill's sharing (Stage 2 A1): `private` ("Just me") or `team` ("Whole team"). */
+export const BrandSkillVisibilitySchema = z.enum(['private', 'team'])
+export type BrandSkillVisibility = z.infer<typeof BrandSkillVisibilitySchema>
+
 export const SkillDefSchema = z.object({
   n: z.string(), d: z.string(), icon: z.string(), need: StageIndexSchema, by: z.string(), used: z.string(), mine: z.boolean().optional(),
   // The skill's page. Each is optional: without them the page shows its header and side rail only.
@@ -21,11 +25,16 @@ export const SkillDefSchema = z.object({
   routines: z.array(z.string()).optional(),
   /** Its saved versions, newest first. */
   versions: z.array(SkillVersionSchema).optional(),
-  // A brand skill (`mine`, P6a): its id and revision (route 85 deletes at that rev), and whether the reader may change
-  // or delete it (its maker or an admin).
+  // A brand skill (`mine`, P6a): its id and revision (routes 85 and 87 act at that rev), and whether the reader may change,
+  // delete or share it (its maker or an admin).
   id: z.string().optional(),
   rev: z.number().int().min(1).optional(),
   canChange: z.boolean().optional(),
+  /**
+   * A brand skill's sharing (Stage 2 A1): `private` loads only in its maker's chats (`by`), `team` in everyone's and in
+   * routine runs. A member lists the team's and their own; an admin lists every one.
+   */
+  visibility: BrandSkillVisibilitySchema.optional(),
 })
 export type SkillDef = z.infer<typeof SkillDefSchema>
 
@@ -35,6 +44,12 @@ export type SkillPage = z.infer<typeof SkillPageSchema>
 
 /** Route 85, `POST /api/skills/brand/:id/delete`: the brand skill at the revision last read. */
 export const BrandSkillDeleteInputSchema = z.strictObject({ ifRev: z.number().int().min(1).max(999_999_999) })
+
+/**
+ * Route 87, `POST /api/skills/brand/:id/sharing` (Stage 2 A1): a person shares a brand skill with the team or takes it
+ * back, at the revision they saw, so the click shares exactly that version.
+ */
+export const BrandSkillSharingInputSchema = z.strictObject({ visibility: BrandSkillVisibilitySchema, ifRev: z.number().int().min(1).max(999_999_999) })
 
 export const SkillSuggestionSchema = z.object({ n: z.string(), d: z.string(), icon: z.string() })
 export type SkillSuggestion = z.infer<typeof SkillSuggestionSchema>

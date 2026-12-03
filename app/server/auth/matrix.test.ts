@@ -358,6 +358,9 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want, Want, Want]
   // people delete a brand skill, and its maker or an admin is the store's rule. The Inhouse team deletes none.
   'GET /api/skills/:name': ['ok', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
   'POST /api/skills/brand/:id/delete': ['ok', 'ok', 'no', 'no', 'no', 'no', 'no'],
+  // Row 87 (Stage 2 A1): people share a brand skill or take it back; its maker or an admin is the store's rule. The
+  // Inhouse team (with or without a grant) and every token never.
+  'POST /api/skills/brand/:id/sharing': ['ok', 'ok', 'no', 'no', 'no', 'no', 'no'],
   'GET /api/routines/:id/runs': ['ok', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
   // Rows 91 to 93 (P8a F2): Shopify's privacy webhooks. No principal passes; Shopify's HMAC is their authentication.
   'POST /api/webhooks/shopify/customers-data-request': ['no', 'no', 'no', 'no', 'no', 'no', 'no'],

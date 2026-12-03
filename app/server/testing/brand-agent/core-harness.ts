@@ -166,7 +166,7 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
           return !modelsOff.has(id)
         },
         // The brand's skills as the real object reads them (index.ts): D1's `brand_skills`.
-        brandSkills: () => skillFiles(env.DB),
+        brandSkills: ownerId => skillFiles(env.DB, ownerId),
       })
       const h: Harness = {
         core, sql, clock, pool, nextRunner, usage, files, tokens, sched, modelsOff, modelCheck, chatCheck, registry, hub, sockets, attachAudit,

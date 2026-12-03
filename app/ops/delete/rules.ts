@@ -74,7 +74,8 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   chat_messages_fts: { action: 'derived', why: 'rebuilt from chat_messages; its triggers follow the deletes' },
   // P6a: remove the requester’s text; skills stay after memberStore.pseudonymise clears the member links.
   team_requests: { action: 'delete_rows', column: 'requested_by' },
-  brand_skills: { action: 'keep', why: 'the brand keeps the skill; member pseudonymisation clears its maker and editor links', clearedByPseudonymise: ['created_by', 'updated_by'] },
+  // Stage 2 A1: memberStore.pseudonymise deletes the person's private ("Just me") skills in the same batch.
+  brand_skills: { action: 'keep', why: 'the brand keeps a team skill; member pseudonymisation deletes the person\'s private skills and clears a team skill\'s maker and editor links', clearedByPseudonymise: ['created_by', 'updated_by'] },
   // P4 W2, W3: routines run on after their creator is removed (Wasim, 2026-11-19).
   routines: { action: 'keep', why: 'a routine runs on after its creator is removed (Wasim, 2026-11-19): creator_id is pseudonymous; instruction is an accepted keep', kept: ['creator_id'] },
   routine_slots: { action: 'keep', why: 'routine history and Today\'s foreign key: the ids are pseudonymous; prompt_text and result_text are accepted keeps', kept: ['creator_id', 'requested_by'] },
