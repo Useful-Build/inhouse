@@ -104,7 +104,7 @@ for (const theme of ['light', 'dark'] as const) {
     const tags = page.locator('[data-ceiling="shopify.order.tag_add"]')
     await expect(tags).toContainText('Add tags to orders')
     await expect(tags).toContainText('Shopify · On')
-    await expect(tags).toContainText('Up to 200 orders a day for each Always allow')
+    await expect(tags).toContainText('Up to 200 orders a day through Always allow, across the team')
     await expect(tags).toContainText('More than 5 at once needs an exact OK, and up to 500 in one batch')
     await expect(tags).toContainText('The person who asked approves it first, or chooses Always allow.')
     const stock = page.locator('[data-ceiling="shopify.inventory.reduce"]')

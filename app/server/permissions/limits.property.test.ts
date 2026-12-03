@@ -20,12 +20,13 @@ import { runBatch } from '../db/sql.ts'
 import { sendAction } from '../outbox/dispatch.ts'
 import { grantDefaults } from '../outbox/operations/index.ts'
 import { outboxFacts } from '../outbox/facts.ts'
-import { ASKER, HUB_FACTS, SHOP_GEN, fakeHub, fresh, notices, outbox, requestCtx, rowOf, tagArgs, world } from '../outbox/test-support.ts'
-import { newActionId } from '../outbox/sql.ts'
+import { ASKER, HUB_FACTS, OTHER, SHOP_GEN, fakeHub, fresh, notices, outbox, requestCtx, rowOf, tagArgs, world } from '../outbox/test-support.ts'
+import { itemHub, itemsOf, pass } from '../outbox/batch/test-support.ts'
+import { newActionId, reserveUseByKeyWhere, reserveUseWhere } from '../outbox/sql.ts'
 import { setCeilingStmt } from './ceiling.ts'
 import { POLICY_REV } from './policy.ts'
 import { account, ceiling, insertGrant, person, resetPermissions } from './test-support.ts'
-import { releaseItemSql, releaseUseSql, reserveUseSql } from './uses.ts'
+import { operationDayInUseSql, releaseItemSql, releaseUseSql, reserveUseSql } from './uses.ts'
 import type { GrantFacts } from './types.ts'
 
 const db = env.DB
@@ -353,5 +354,225 @@ describe('the outbox at the answer and the claim (L5, L6)', () => {
     const [p] = await openStores(env).permissions.list({ memberId: ASKER, role: 'member' })
     // #492: the list's largest call is never above the ceiling's (the test ceiling keeps 0760's default of 1).
     expect(p.limits).toEqual({ perDay: defaults.perDay, unitsMax: Math.min(defaults.unitsMax, CEILING_LIMIT_DEFAULTS.unitsMax), unitsLabel: 'orders', effectivePerDay: Math.min(defaults.perDay, 50) })
+  })
+})
+
+// Stage 2 A5-L2: the ceiling's daily maximum is the brand's, per operation, over every grant (audit L2: ten grants used
+// to get ten times the number). Ways it can fail, written down first:
+//  B1. grants on one operation together take more than the ceiling's `per_day_max` in a day, or one grant passes its
+//      own `per_day` while the brand's day has room;
+//  B2. another operation's units, or another day's, count against this one (the day boundary);
+//  B3. reservations in one batch, or in parallel, together take more than the brand's day has left;
+//  B4. a released use or a released batch item still counts; a revoked grant's unreleased use stops counting (revoking
+//      would free the day);
+//  B5. a person's exact approval counts, or is refused, because grants spent the brand's day; or a request a grant
+//      would run past the brand's day runs instead of becoming an exact card.
+describe('the brand\'s daily count per operation (A5-L2: B1 to B5)', () => {
+  const OP_A = 'shopify.order.tag_add' as const
+  const OP_B = 'shopify.order.tag_remove' as const
+  const holders = ['m_lim_b0', 'm_lim_b1', 'm_lim_b2', 'm_lim_b3', 'm_lim_b4']
+
+  /** Fresh tables: the two operations' ceilings and these grants, each held by its own member. */
+  async function brandWorld(o: { perDayMaxA: number; perDayMaxB: number; grants: { op: typeof OP_A | typeof OP_B; perDay: number }[] }): Promise<GrantFacts[]> {
+    await resetPermissions(db)
+    await account(db, 'shopify:store', SHOP_GEN)
+    await ceiling(db, OP_A, { enabled: true, perDayMax: o.perDayMaxA, loweredRev: 1, unitsMax: 12 })
+    await ceiling(db, OP_B, { enabled: true, perDayMax: o.perDayMaxB, loweredRev: 1, unitsMax: 12 })
+    const out: GrantFacts[] = []
+    for (const [i, spec] of o.grants.entries()) {
+      await person(db, holders[i]!, 'member')
+      const g = grantOf({ holder: `member:${holders[i]}`, operation: spec.op, perDay: spec.perDay, unitsMax: 12 })
+      await insertGrant(db, g)
+      out.push(g)
+    }
+    return out
+  }
+
+  /** The day's units the brand has in use for an operation, added up from the rows the way a person would. */
+  async function opInUse(op: string, day: string): Promise<number> {
+    const ids = (await db.prepare('SELECT id FROM permission_grants WHERE operation = ?').bind(op).all<{ id: string }>()).results
+    let n = 0
+    for (const { id } of ids) n += await inUse(id, day)
+    return n
+  }
+
+  it('B1, B2, B4: every reservation fits exactly when both counts have room, across grants, operations, days and revokes', async () => {
+    const tally = { fits: 0, brandOnly: 0, grantOnly: 0, revoked: 0 }
+    type Step =
+      | { kind: 'reserve'; pick: number; units: number; day: 0 | 1 }
+      | { kind: 'item'; pick: number; n: number; units: number }
+      | { kind: 'release'; pick: number }
+      | { kind: 'revoke'; pick: number }
+    const stepArb: fc.Arbitrary<Step> = fc.oneof(
+      { weight: 6, arbitrary: fc.record({ kind: fc.constant('reserve' as const), pick: fc.nat(), units: fc.integer({ min: 1, max: 5 }), day: fc.constantFrom(0 as const, 1 as const) }) },
+      { weight: 2, arbitrary: fc.record({ kind: fc.constant('item' as const), pick: fc.nat(), n: fc.integer({ min: 1, max: 3 }), units: fc.integer({ min: 1, max: 3 }) }) },
+      { weight: 1, arbitrary: fc.record({ kind: fc.constant('release' as const), pick: fc.nat() }) },
+      { weight: 1, arbitrary: fc.record({ kind: fc.constant('revoke' as const), pick: fc.nat() }) },
+    )
+    const worldArb = fc.record({
+      perDayMaxA: fc.integer({ min: 1, max: 12 }),
+      perDayMaxB: fc.integer({ min: 1, max: 12 }),
+      perDays: fc.array(fc.integer({ min: 1, max: 10 }), { minLength: 2, maxLength: 4 }),
+    })
+    await fc.assert(fc.asyncProperty(worldArb, fc.array(stepArb, { maxLength: 20 }), async (w, steps) => {
+      // Every grant on operation A but the last, which is on B: A's grants share A's day; B's units never count there.
+      const specs = w.perDays.map((perDay, i) => ({ op: i === w.perDays.length - 1 ? OP_B : OP_A, perDay }))
+      const grants = await brandWorld({ perDayMaxA: w.perDayMaxA, perDayMaxB: w.perDayMaxB, grants: specs })
+      const max = { [OP_A]: w.perDayMaxA, [OP_B]: w.perDayMaxB } as Record<string, number>
+      const revoked = new Set<number>()
+      type Use = { id: string; g: number; units: number; day: string; live: boolean; back: Map<number, number> }
+      const model: Use[] = []
+      const left = (u: Use) => u.units - [...u.back.values()].reduce((a, b) => a + b, 0)
+      const grantUsed = (g: number, day: string) => model.filter(u => u.live && u.g === g && u.day === day).reduce((n, u) => n + left(u), 0)
+      const opUsed = (op: string, day: string) => model.filter(u => u.live && specs[u.g]!.op === op && u.day === day).reduce((n, u) => n + left(u), 0)
+      for (const [i, s] of steps.entries()) {
+        if (s.kind === 'reserve') {
+          const g = s.pick % grants.length
+          const day = DAYS[s.day]
+          const grantRoom = grantUsed(g, day) + s.units <= specs[g]!.perDay
+          const brandRoom = opUsed(specs[g]!.op, day) + s.units <= max[specs[g]!.op]!
+          const want = !revoked.has(g) && grantRoom && brandRoom
+          const id = `ac_lim_b${i}`
+          expect((await run(reserve(grants[g]!.id, id, s.units, day))).meta.changes, `reserve ${s.units} on grant ${g} (${specs[g]!.op}) on ${day}`).toBe(want ? 1 : 0)
+          if (want) { model.push({ id, g, units: s.units, day, live: true, back: new Map() }); tally.fits++ }
+          else if (revoked.has(g)) tally.revoked++
+          else if (grantRoom) tally.brandOnly++
+          else if (brandRoom) tally.grantOnly++
+        } else if (s.kind === 'item' && model.length > 0) {
+          const u = model[s.pick % model.length]!
+          const want = u.live && !u.back.has(s.n) && left(u) - s.units >= 0
+          const r = await run(releaseItemSql({ actionId: u.id, actionRev: 1, n: s.n, units: s.units, reason: 'failed', atMs: NOW }))
+          expect(r.meta.changes, `item ${s.n} of ${u.id}`).toBe(want ? 1 : 0)
+          if (want) u.back.set(s.n, s.units)
+        } else if (s.kind === 'release' && model.length > 0) {
+          const u = model[s.pick % model.length]!
+          await run(releaseUseSql({ actionId: u.id, actionRev: 1, reason: 'failed', atMs: NOW }))
+          u.live = false
+        } else if (s.kind === 'revoke') {
+          // Revoked straight in the row: its uses stay as they are (units that went out stay counted).
+          const g = s.pick % grants.length
+          await db.prepare('UPDATE permission_grants SET revoked_at_ms = ? WHERE id = ?').bind(NOW, grants[g]!.id).run()
+          revoked.add(g)
+        }
+        for (const day of DAYS) {
+          for (const op of [OP_A, OP_B]) {
+            const n = await opInUse(op, day)
+            expect(n, `${op} on ${day}`).toBe(opUsed(op, day))
+            // The test-fakes hook's `room` reads the brand's day through the reservation's own sum.
+            expect(await exec(operationDayInUseSql(op, day)).first<number>('n'), `${op} on ${day}, the exported sum`).toBe(n)
+            expect(n).toBeLessThanOrEqual(max[op]!)
+          }
+          for (const [g, spec] of specs.entries()) expect(await inUse(grants[g]!.id, day)).toBeLessThanOrEqual(spec.perDay)
+        }
+      }
+    }), {
+      numRuns: 62,
+      // Fixed cases that draw each answer, so the tally never rests on the draw: two grants of 5 under a brand day of 6
+      // (the second refused by the brand alone, then fits on the next day); a grant of 2 under a brand day of 12 (refused
+      // by its own count alone); a revoked grant whose use still counts.
+      examples: [
+        [{ perDayMaxA: 6, perDayMaxB: 12, perDays: [5, 5, 3] }, [
+          { kind: 'reserve', pick: 0, units: 5, day: 0 }, { kind: 'reserve', pick: 1, units: 2, day: 0 }, { kind: 'reserve', pick: 1, units: 1, day: 0 },
+          { kind: 'reserve', pick: 1, units: 2, day: 1 }, { kind: 'reserve', pick: 2, units: 3, day: 0 },
+        ]],
+        [{ perDayMaxA: 12, perDayMaxB: 12, perDays: [2, 2] }, [{ kind: 'reserve', pick: 0, units: 2, day: 0 }, { kind: 'reserve', pick: 0, units: 1, day: 0 }]],
+        [{ perDayMaxA: 4, perDayMaxB: 4, perDays: [4, 4, 4] }, [
+          { kind: 'reserve', pick: 0, units: 4, day: 0 }, { kind: 'revoke', pick: 0 }, { kind: 'reserve', pick: 0, units: 1, day: 0 },
+          { kind: 'reserve', pick: 1, units: 1, day: 0 }, { kind: 'item', pick: 0, n: 1, units: 1 }, { kind: 'reserve', pick: 1, units: 1, day: 0 },
+        ]],
+      ],
+    })
+    // Each answer was drawn: a property that only ever fits, or never meets the brand's count, proves nothing.
+    expect(tally.fits).toBeGreaterThan(0)
+    expect(tally.brandOnly).toBeGreaterThan(0)
+    expect(tally.grantOnly).toBeGreaterThan(0)
+    expect(tally.revoked).toBeGreaterThan(0)
+  })
+
+  it('B3: reservations across grants in one batch take exactly what the brand\'s day has left', async () => {
+    await fc.assert(fc.asyncProperty(fc.integer({ min: 0, max: 10 }), fc.integer({ min: 1, max: 16 }), fc.integer({ min: 2, max: 4 }), async (left, calls, n) => {
+      const grants = await brandWorld({ perDayMaxA: 10, perDayMaxB: 10, grants: Array.from({ length: n }, () => ({ op: OP_A, perDay: 20 })) })
+      if (left < 10) expect((await run(reserve(grants[0]!.id, 'ac_lim_bpre', 10 - left))).meta.changes).toBe(1)
+      const results = await db.batch(Array.from({ length: calls }, (_, i) => exec(reserve(grants[i % n]!.id, `ac_lim_bb${i}`, 1))))
+      expect(results.reduce((k, r) => k + r.meta.changes, 0)).toBe(Math.min(left, calls))
+      expect(await opInUse(OP_A, DAYS[0])).toBe(10 - left + Math.min(left, calls))
+    }), { numRuns: 25 })
+  })
+
+  it('B3: parallel reservations across grants take exactly what the brand\'s day has left', async () => {
+    await fc.assert(fc.asyncProperty(fc.integer({ min: 0, max: 10 }), fc.integer({ min: 1, max: 20 }), async (left, calls) => {
+      const grants = await brandWorld({ perDayMaxA: 10, perDayMaxB: 10, grants: Array.from({ length: 4 }, () => ({ op: OP_A, perDay: 20 })) })
+      if (left < 10) expect((await run(reserve(grants[3]!.id, 'ac_lim_ppre', 10 - left))).meta.changes).toBe(1)
+      const results = await Promise.all(Array.from({ length: calls }, (_, i) => db.batch([exec(reserve(grants[i % 4]!.id, `ac_lim_pp${i}`, 1))])))
+      expect(results.reduce((k, r) => k + r[0]!.meta.changes, 0)).toBe(Math.min(left, calls))
+      expect(await opInUse(OP_A, DAYS[0])).toBe(10 - left + Math.min(left, calls))
+    }), { numRuns: 25 })
+  })
+
+  it('B1: the outbox\'s guarded forms (by id and by key) keep both counts, and their own condition', async () => {
+    const [a, b] = await brandWorld({ perDayMaxA: 6, perDayMaxB: 6, grants: [{ op: OP_A, perDay: 5 }, { op: OP_A, perDay: 5 }] })
+    const yes = { sql: 'SELECT 1 WHERE ? = 1', params: [1] }
+    const no = { sql: 'SELECT 1 WHERE ? = 1', params: [0] }
+    const r = (actionId: string, units: number) => ({ actionId, actionRev: 1, day: DAYS[0], units, atMs: NOW })
+    const keyOf = (g: GrantFacts) => ({ holder: g.holder, accountId: g.accountId, operation: g.operation, scopeKey: g.scopeKey })
+    expect((await run(reserveUseWhere({ ...r('ac_lim_w1', 5), grantId: a!.id }, no))).meta.changes).toBe(0)
+    expect((await run(reserveUseWhere({ ...r('ac_lim_w1', 5), grantId: a!.id }, yes))).meta.changes).toBe(1)
+    expect((await run(reserveUseWhere({ ...r('ac_lim_w2', 2), grantId: b!.id }, yes))).meta.changes).toBe(0)
+    expect((await run(reserveUseByKeyWhere(keyOf(b!), r('ac_lim_w3', 2), yes))).meta.changes).toBe(0)
+    expect((await run(reserveUseByKeyWhere(keyOf(b!), r('ac_lim_w3', 1), yes))).meta.changes).toBe(1)
+    expect(await opInUse(OP_A, DAYS[0])).toBe(6)
+  })
+
+  describe('B5, through the outbox', () => {
+    const T0 = NOW
+    const HOLD = 10_000
+    const tagGrant = async (memberId: string) => {
+      const g = grantOf({ holder: `member:${memberId}`, scopeKey: 'shop=store-a', perDay: 50, unitsMax: 1 })
+      await insertGrant(db, g)
+      return g
+    }
+    const ask = (memberId: string, order: number) => outbox(db, () => T0).request(
+      requestCtx({ nowMs: T0, asker: { memberId, role: 'member' }, chatId: `c_lim_${memberId}` }), { operation: OP_A, args: tagArgs(order) }, { mode: 'tool' })
+    const uses = async () => (await db.prepare('SELECT COUNT(*) AS n FROM permission_uses').first<number>('n')) ?? 0
+
+    beforeEach(async () => {
+      // A brand day of 1 tag a day; two members each with an "Always allow" of 50.
+      await world(db, { perDayMax: 1 })
+    })
+
+    it('a second member\'s grant can\'t run once the brand\'s day is spent: an exact card, which they approve and which sends, with no use', async () => {
+      const mine = await tagGrant(ASKER)
+      const theirs = await tagGrant(OTHER)
+      const first = await ask(ASKER, 1)
+      expect(first).toMatchObject({ outcome: 'approved', action: { verdict: 'run', grant_id: mine.id } })
+      const second = await ask(OTHER, 2)
+      expect(second).toMatchObject({ outcome: 'collected', action: { kind: 'batch', state: 'waiting', verdict: 'exact', guardrail: 'count', grant_id: null } })
+      if (second.outcome !== 'collected') return
+      expect(await uses()).toBe(1)
+      const answered = await outbox(db, () => T0).answer({ memberId: OTHER, role: 'member' }, second.action.id, { choice: 'approve', ifRev: second.action.rev, upTo: 1, totals: { records: 1, units: 1 } })
+      expect('action' in answered && answered.action).toMatchObject({ state: 'approved', grant_id: null, approved_by: OTHER })
+      const hub = itemHub(db, () => 'ok')
+      await pass(db, second.action.id, { nowMs: T0 + HOLD + 1, hub: hub.gateway })
+      expect(hub.calls.map(c => c.violation)).toEqual([null])
+      expect(await itemsOf(db, second.action.id)).toEqual([expect.objectContaining({ n: 1, state: 'sent' })])
+      // The person's approval took nothing from the day and held no use: still one, the first member's.
+      expect(await uses()).toBe(1)
+      expect(await inUse(theirs.id, DAYS[0])).toBe(0)
+    })
+
+    it('a person\'s Allow once sends after the grants spent the brand\'s day, and takes no unit', async () => {
+      await tagGrant(ASKER)
+      expect(await ask(ASKER, 1)).toMatchObject({ outcome: 'approved', action: { verdict: 'run' } })
+      const card = await ask(OTHER, 3)
+      expect(card).toMatchObject({ outcome: 'waiting', action: { verdict: 'ask' } })
+      if (card.outcome !== 'waiting') return
+      const answered = await outbox(db, () => T0).answer({ memberId: OTHER, role: 'member' }, card.action.id, { choice: 'once', ifRev: card.action.rev })
+      expect('action' in answered && answered.action.state).toBe('approved')
+      const hub = fakeHub(db, () => 'ok')
+      const outcome = await sendAction(card.action.id, { db, nowMs: T0 + HOLD + 1, hub: hub.gateway, notify: notices().notify, requestId: fresh('send'), again: () => {}, gate: { paused: false, pauseGen: 0 }, timeoutMs: 1_000 })
+      expect(outcome.kind).toBe('sent')
+      expect(hub.calls).toHaveLength(1)
+      expect(await uses()).toBe(1)
+    })
   })
 })

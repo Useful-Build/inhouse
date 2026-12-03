@@ -278,7 +278,7 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
 
     // Defense-in-depth: direct `outbox.request` (bypassing `connectedCall`) still refuses via `McpCallArgsSchema`.
     const port = openOutbox({
-      db, requestId: fresh('p'), now: () => T0, schedule: async () => {}, mcpWritesOn: true,
+      db, requestId: fresh('p'), now: () => T0, schedule: async () => {},
       facts: outboxFacts({ db, hubAccounts: async () => HUB_FACTS, connections: async () => [NOTES] }),
     })
     for (const bad of badPayloads) {

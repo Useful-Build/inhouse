@@ -95,6 +95,9 @@ export const resultOf =
  * wants a refusal, `error: false` wants a call that went through (absent counts as false). A mismatch is a loud miss, so a
  * WebFetch the egress refused can't pass as an allowed one, nor the other way round.
  */
+/** `scriptedBranchesOnResult`'s needle for "any error result": it branches on the result's error flag, not its words. */
+const ERROR_RESULT = Symbol('error result')
+
 const resultIs =
   (id: string, error: boolean): Check =>
   (r) => {
@@ -729,15 +732,16 @@ export const SCENARIOS: Record<string, Scenario> = {
   /**
    * P6a brand skills: one `skill_save` (deferred, so the main loop only) and an answer that says whether the result was a
    * refusal. `skill-save` makes the spec's skill (its body starts with frontmatter the server must drop);
-   * `skill-save-change` saves new instructions under the same name, which only its maker or an admin may.
+   * `skill-save-change` saves new instructions under the same name, which only its maker may, while it's unshared
+   * (Stage 2 A1). Each branches on the result's error flag: any refusal is an error result, whatever its words.
    */
   'skill-save': scriptedBranchesOnResult(
     { id: 'toolu_scripted_skill_save', name: 'mcp__inhouse__skill_save', input: BRAND_SKILL_SAVE_INPUT },
-    'Not saved', BRAND_SKILL_REFUSED_ANSWER, BRAND_SKILL_SAVED_ANSWER,
+    ERROR_RESULT, BRAND_SKILL_REFUSED_ANSWER, BRAND_SKILL_SAVED_ANSWER,
   ),
   'skill-save-change': scriptedBranchesOnResult(
     { id: 'toolu_scripted_skill_change', name: 'mcp__inhouse__skill_save', input: BRAND_SKILL_CHANGE_INPUT },
-    'Only the person who made this skill', BRAND_SKILL_REFUSED_ANSWER, BRAND_SKILL_SAVED_ANSWER,
+    ERROR_RESULT, BRAND_SKILL_REFUSED_ANSWER, BRAND_SKILL_SAVED_ANSWER,
   ),
 
   /** One bounded read of the orders through the hub, then a table of the late ones with its sources (the P4 ship spec's S3). */
@@ -844,13 +848,15 @@ export const SCENARIOS: Record<string, Scenario> = {
  * One tool call, then one of two answers picked by whether the call's result text holds `needle`: a branch each, the way
  * `memoryRecall` does it, so the scenario never reports something the result didn't say.
  */
-function scriptedBranchesOnResult(call: { id: string; name: string; input: Record<string, unknown> }, needle: string, hit: string, miss: string): Scenario {
+function scriptedBranchesOnResult(call: { id: string; name: string; input: Record<string, unknown> }, needle: string | typeof ERROR_RESULT, hit: string, miss: string): Scenario {
   // Always-loaded `inhouse` tools must be present by name on turn 0 (same as `memory-save` and `memory-recall*`),
   // so a missing `inhouse` MCP connection misses loudly at turn 0 instead of emitting an uncallable tool_use.
   const loop = mainLoop(ALWAYS_LOAD_INHOUSE_TOOLS.has(call.name) ? call.name : undefined)
   const said = (yes: boolean) => (r: MessagesRequest) => {
     const block = resultBlock(r, call.id)
-    return block !== undefined && resultText(block).includes(needle) === yes
+    if (block === undefined) return false
+    const found = needle === ERROR_RESULT ? block.is_error === true : resultText(block).includes(needle)
+    return found === yes
   }
   // The answer that says "refused" also needs the result flagged as an error, and the other needs it not to be one.
   const reply = (text: string, error: boolean): ScriptedTurn => ({ content: [{ type: 'text', text }], expect: both(loop, resultIs(call.id, error)) })

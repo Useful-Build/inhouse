@@ -125,7 +125,12 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
     where: () => ({ where: '1', params: [] }),
     project: ({ rev, updated_at_ms }) => ({ rev, updated_at_ms }),
   },
-  brand_skills: { kind: 'whole', why: 'route 84: brand data' },
+  // Stage 2 A1 (routes 79 and 84): an Admin sees every skill; the Inhouse team the ones shared with the team only.
+  brand_skills: {
+    kind: 'rows',
+    why: 'routes 79 and 84: an Admin sees every skill; the Inhouse team only the team\'s',
+    where: c => (person(c) ? { where: '1', params: [] } : { where: "visibility = 'team'", params: [] }),
+  },
   // Stage 1 M2-A. The ceiling holds no person's data beyond who changed it. Route 110 shows an Admin every grant and the
   // Inhouse team none, so the grants go to a person (route 95's only person is an Admin) and not to the Inhouse team.
   permission_ceiling: { kind: 'whole', why: 'brand configuration: which writes exist and their daily ceiling' },

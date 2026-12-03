@@ -84,7 +84,8 @@ for (const c of NOTICE_CASES) {
     test.setTimeout(180_000)
     await fakeReset(request)
     writeSql("DELETE FROM notify_sends WHERE source = 'agent'")
-    await setCeiling(request, POST, true, PER_DAY)
+    // Stage 2 A5-L2: the cap is the brand's day, and earlier cases' posts stay counted: PER_DAY is this case's room.
+    await setCeiling(request, POST, true, PER_DAY, { room: true })
     await markAlerts(request, null)
     await markAlerts(request, CHANNEL.opsAlerts)
     const run = newRun(owner)

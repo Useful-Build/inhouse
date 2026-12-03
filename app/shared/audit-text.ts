@@ -285,6 +285,8 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     case 'brand_skill.created': return { what: 'made a skill in a chat', detail: '' }
     case 'brand_skill.changed': return { what: 'changed a skill in a chat', detail: '' }
     case 'brand_skill.deleted': return { what: 'deleted a skill', detail: '' }
+    case 'brand_skill.shared': return { what: 'shared a skill with the whole team', detail: '' }
+    case 'brand_skill.unshared': return { what: 'stopped sharing a skill with the team', detail: '' }
     // Stage 1 M2. Never an action's arguments, a card's words, a question or its answer: the lines hold none.
     case 'permission.granted':
       return { what: 'let the agent act without asking', detail: args.holder === 'brand' ? `${operation(args.operation)}, for the whole team` : operation(args.operation) }

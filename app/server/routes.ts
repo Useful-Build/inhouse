@@ -25,7 +25,7 @@ import { forgetBrandMemory, forgetPersonalMemory, listMemory } from './api/memor
 import { approveBrandMemory, listWaitingMemory } from './api/memory-approvals.ts'
 import { drainState, startDrain, undrain } from './ops/drain.ts'
 // P4 W2 (p4-w2.md section 9): the Routines page's routes.
-import { deleteBrandSkill, listSkills, readSkill } from './api/skills.ts'
+import { deleteBrandSkill, listSkills, readSkill, setBrandSkillSharing } from './api/skills.ts'
 import { createTeamRequest, listTeamRequests, setTeamRequestStatus, withdrawTeamRequest } from './api/team-requests.ts'
 import { deleteRoutine, listRoutineRuns, listRoutines, restoreRoutine, runRoutineNow, setRoutineEnabled } from './api/routines.ts'
 import { alarmNow } from './ops/alarm-now.ts'
@@ -248,6 +248,8 @@ export const routes: readonly Route[] = [
   // Brand skills (master plan standing decision 6): a skill's instructions, and deleting a brand skill.
   /* 84 */ { method: 'GET', pattern: '/api/skills/:name', handler: readSkill },
   /* 85 */ { method: 'POST', pattern: '/api/skills/brand/:id/delete', handler: deleteBrandSkill },
+  // Stage 2 A1: a person shares a brand skill with the team or takes it back (never an agent tool).
+  /* 87 */ { method: 'POST', pattern: '/api/skills/brand/:id/sharing', handler: setBrandSkillSharing },
   // Master plan decision 8: a routine's own recent runs.
   /* 86 */ { method: 'GET', pattern: '/api/routines/:id/runs', handler: listRoutineRuns },
   // P8a F2: the runbook closes a Shopify privacy request once the Inhouse team has acted on it (release only).

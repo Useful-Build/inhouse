@@ -8,7 +8,8 @@
 //  4. `members` holds a sign-in subject, an Inhouse team or service row, or a field the Members page (route 3,
 //     `memberRecord`) doesn't show;
 //  5. the caller's own data or the brand's shared data is missing;
-//  6. the header doesn't say how much of each store the caller got.
+//  6. the header doesn't say how much of each store the caller got;
+//  7. (Stage 2 A1) the Inhouse team's export holds a member's private skill, or an Admin's misses one (routes 79, 84).
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { memberRecord } from '../../server/db/members.ts'
@@ -55,6 +56,8 @@ const BRAND_FACT = `BRANDFACT${token()}`
 const WAITING_FACT = `WAITINGFACT${token()}`
 const FORGOTTEN_FACT = `FORGOTTENFACT${token()}`
 const REQUEST = `REQUEST${token()}`
+const PRIVATE_SKILL = `PRIVATESKILL${token()}`
+const TEAM_SKILL = `TEAMSKILL${token()}`
 
 beforeAll(async () => {
   seeded = await seedBrand(db, openStores(env), BASE)
@@ -64,6 +67,9 @@ beforeAll(async () => {
   await db.batch([
     fact(BRAND_FACT, 'active'), fact(WAITING_FACT, 'waiting'), fact(FORGOTTEN_FACT, 'forgotten'),
     db.prepare("INSERT INTO team_requests (id, kind, text, requested_by, status, created_at_ms, updated_at_ms) VALUES (?, 'tool', ?, ?, 'open', ?, ?)").bind(`tr_${token()}`, REQUEST, seeded.members.dana, BASE, BASE),
+    ...([[PRIVATE_SKILL, 'private'], [TEAM_SKILL, 'team']] as const).map(([body, visibility]) => db.prepare(
+      "INSERT INTO brand_skills (id, name, description, body, created_by, created_at_ms, updated_by, updated_at_ms, visibility) VALUES (?, ?, 'Invented skill', ?, ?, ?, ?, ?, ?)",
+    ).bind(`bs_${token()}`, `skill-${token().toLowerCase()}`, body, seeded.members.dana, BASE, seeded.members.dana, BASE, visibility)),
   ])
   await addSetting(db, 'brand', 'BRANDSETTING', seeded.members.admin, BASE)
 })
@@ -149,6 +155,8 @@ describe('an Admin\'s export (failures 2, 4, 5 and 6)', () => {
     expect(x.rows('memories').map(r => r.text)).toEqual(expect.arrayContaining([mine.memory, BRAND_FACT, WAITING_FACT]))
     expect(x.rows('settings').map(r => JSON.parse(r.value_json as string))).toEqual(expect.arrayContaining([mine.setting, 'BRANDSETTING']))
     expect(x.rows('team_requests').find(r => r.text === REQUEST)).toMatchObject({ requested_by: seeded.members.dana })
+    // 7: every skill, a member's private one included, as routes 79 and 84 show an Admin.
+    expect(x.rows('brand_skills').map(r => r.body)).toEqual(expect.arrayContaining([PRIVATE_SKILL, TEAM_SKILL]))
     // 2: never another person's.
     expect(x.rows('memories').every(r => r.scope === 'brand' || r.owner_id === me)).toBe(true)
     expect(x.rows('memories').some(r => r.status === 'forgotten')).toBe(false)
@@ -184,6 +192,10 @@ describe('the Inhouse team\'s export (failures 3 and 4)', () => {
     const request = x.rows('team_requests').find(r => r.text === REQUEST)
     expect(request).toBeDefined()
     expect(request).not.toHaveProperty('requested_by')
+    // 7: the team's skills only, never a member's private one.
+    expect(x.rows('brand_skills').map(r => r.body)).toContain(TEAM_SKILL)
+    expect(x.rows('brand_skills').every(r => r.visibility === 'team')).toBe(true)
+    expect(x.text.includes(PRIVATE_SKILL)).toBe(false)
     expect(x.rows('members').every(r => !('subject' in r))).toBe(true)
     const marks = Object.fromEntries((x.lines[0].stores as { name: string; included: string }[]).map(s => [s.name, s.included]))
     expect(marks).toMatchObject({ chats: 'none', 'files/': 'none', 'photos/': 'none', audit_log: 'all' })
