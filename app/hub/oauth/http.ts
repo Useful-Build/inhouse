@@ -8,8 +8,9 @@ import { forbiddenKeyHeader } from '../connections/headers'
 export type { Upstream }
 
 /**
- * Token endpoint: 10 s, 64 KiB. MCP requests: 20 s, 4 MiB; a read tool's call (`tools/call` of a read, sdk.ts) 45 s
- * (S-23: a slow report or warehouse query). Discovery and registration share the token bounds; lists and writes keep 20 s.
+ * Token endpoint: 10 s, 64 KiB. MCP requests: 20 s, 4 MiB; a read tool's `tools/call` request (sdk.ts) 45 s (S-23: a
+ * slow report or warehouse query). Discovery and registration share the token bounds; the handshake, lists and writes
+ * keep 20 s.
  */
 export const TOKEN_TIMEOUT_MS = 10_000
 export const TOKEN_MAX_BYTES = 64 * 1024
@@ -211,6 +212,8 @@ export type McpFetchOptions = {
   /** At most this many `tools/call` POSTs may leave for this operation. */
   maxCalls: number
   timeoutMs?: number
+  /** A `tools/call` request's own deadline (S-23: a read's, 45 s); every other request keeps `timeoutMs`. */
+  callTimeoutMs?: number
   maxBytes?: number
   /** Every request is appended here, in order. */
   record: WireEvent[]
@@ -294,7 +297,8 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
     }
     if (rpc === 'tools/call') calls++
     handshakeOk = false
-    const deadlineMs = Math.min(timeoutMs, leftMs)
+    const requestMs = rpc === 'tools/call' ? (o.callTimeoutMs ?? timeoutMs) : timeoutMs
+    const deadlineMs = Math.min(requestMs, leftMs)
     const capBytes = Math.min(maxBytes, leftBytes)
 
     const headers = new Headers(init?.headers)
@@ -304,7 +308,7 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
     let timedOut = false
     const timer = setTimeout(() => {
       timedOut = true
-      if (deadlineMs < timeoutMs) event.overBudget = 'time'
+      if (deadlineMs < requestMs) event.overBudget = 'time'
       controller.abort(new DOMException('upstream deadline', 'TimeoutError'))
     }, deadlineMs)
     const outer = init?.signal ?? null

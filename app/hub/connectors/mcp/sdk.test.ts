@@ -657,7 +657,7 @@ describe('planted bad answers write nothing to the console and carry no upstream
   })
 })
 
-describe('S-23: a read tool\'s call waits 45 s; lists and writes keep 20 s', () => {
+describe('S-23: a read tool\'s call waits 45 s; its handshake, lists and writes keep 20 s', () => {
   /** Every timer delay set while `fn` runs, with the hub's default timeouts (no `timeoutMs` in the deps). */
   async function delaysOf(fn: (d: SdkDeps) => Promise<unknown>): Promise<number[]> {
     const spy = vi.spyOn(globalThis, 'setTimeout')
@@ -668,14 +668,15 @@ describe('S-23: a read tool\'s call waits 45 s; lists and writes keep 20 s', () 
     return delays
   }
 
-  it('the read call\'s requests get MCP_READ_TIMEOUT_MS; a list and a write get MCP_TIMEOUT_MS', async () => {
+  it('the read call\'s tools/call gets MCP_READ_TIMEOUT_MS; its handshake, a list and a write get MCP_TIMEOUT_MS', async () => {
     const url = `${MODERN}/open/mcp`
     const list = await delaysOf(d => sdkListTools(d, target(url)))
     expect(list).toContain(MCP_TIMEOUT_MS)
     expect(list).not.toContain(MCP_READ_TIMEOUT_MS)
     const read = await delaysOf(async d => expect(await sdkCallTool(d, target(url), { tool: def('notes_read'), args: { id: 'n1' }, mode: 'read' })).toMatchObject({ kind: 'ok' }))
-    expect(read).toContain(MCP_READ_TIMEOUT_MS)
-    expect(read).not.toContain(MCP_TIMEOUT_MS)
+    // One tools/call request at 45 s; the handshake before it keeps 20 s (round 1, #902).
+    expect(read.filter(ms => ms === MCP_READ_TIMEOUT_MS)).toHaveLength(1)
+    expect(read).toContain(MCP_TIMEOUT_MS)
     const write = await delaysOf(async d => expect(await sdkCallTool(d, target(url), { tool: WRITE, args: { folder: 'ops', text: 'x' }, mode: 'write' })).toMatchObject({ kind: 'ok' }))
     expect(write).toContain(MCP_TIMEOUT_MS)
     expect(write).not.toContain(MCP_READ_TIMEOUT_MS)

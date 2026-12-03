@@ -24,7 +24,7 @@ import { CONNECTION_CAPS } from '../index/contract'
 import { err, hubError, ok } from '../index/errors'
 import { HUB_TOOL_NAME, ServerToolNameSchema } from '../index/schemas'
 import { canonicalJson, definitionHash } from './hash'
-import { MCP_READ_TIMEOUT_MS } from '../oauth/http'
+import { MCP_READ_TIMEOUT_MS, MCP_TIMEOUT_MS } from '../oauth/http'
 import type { ObjectOpContext } from './hooks'
 import type { CallResult, ConnectionCallRequest } from './call'
 import { confirmedCount, hiddenNow, withSnapshot, type ConnectionRecord, type ConnectionToolRecord } from './record'
@@ -51,11 +51,12 @@ export const LIST_TTL = {
   retryAfterFailureMs: 30_000,
   /**
    * How long a refresh made for one call lets that call out, whatever the list's own `ttlMs` (#788: a server with no
-   * cache hint lists `ttlMs: 0`, and a short one may lapse during the call's own awaits). S-23: a read's request may
-   * take MCP_READ_TIMEOUT_MS (45 s), and the answer is checked against this when it lands, so the grace covers one whole
-   * read request and a margin (it was 30 s, under the 20 s request timeout).
+   * cache hint lists `ttlMs: 0`, and a short one may lapse during the call's own awaits). S-23: a read's `tools/call`
+   * may take MCP_READ_TIMEOUT_MS (45 s) and the answer is checked against this when it lands, so the grace covers a
+   * read's longest path (round 1, #902): a handshake and a call, then on a session the server lost a new handshake and
+   * the call once more (2 x (20 s + 45 s)), and a margin. It was 30 s, under the 20 s request timeout.
    */
-  callGraceMs: MCP_READ_TIMEOUT_MS + 15_000,
+  callGraceMs: 2 * (MCP_TIMEOUT_MS + MCP_READ_TIMEOUT_MS) + 10_000,
   /** Route 168 lists again at most this often, even for a list that is never fresh (a `ttlMs` of 0, #788). */
   readFloorMs: 30_000,
 } as const
