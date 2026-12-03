@@ -49,6 +49,11 @@ once about 3 s. The control run with the fix off took 394 s, all of it in the re
   `canUseTool` host), ListMcpResourcesTool and ReadMcpResourceTool (likely only when a server exposes resources), and
   WaitForMcpServers (documented: only with tool search off). P3 re-checks them with the real `inhouse` server and
   `canUseTool`.
+- **Update 2026-12-04 (strictness plan S-12, PR #907): the decided list is 19.** AskUserQuestion is out. The product
+  asks through `question_ask`, and the pinned CLI (SDK 0.3.328) never registers AskUserQuestion without a `canUseTool`
+  host: a local run against a scripted model and the container probe's `init.tools` both lack it. With a `canUseTool`
+  callback added (the control), it registers and `dontAsk` denies the call. `app/runner/src/guards/lists.ts` and its
+  test pin the 19.
 - Even with `settingSources: []`, 16 bundled skills and 3 built-in plugins load.
 - **Locked skills config:** `skills: ["dataviz", <ours>]`, `settings.skillOverrides` off for the other 15 bundled
   skills, `settings.enabledPlugins` false for `cc-plugin-agents-md`, `cc-plugin-privacy` and

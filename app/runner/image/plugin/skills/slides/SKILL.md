@@ -22,7 +22,7 @@ Use this skill when the person asks for a slide deck, presentation, pitch, or `.
   - No linked pictures, remote images, or media that load from an address on open.
   - No embedded files, OLE objects, macros, or action settings that run a program or open a file.
   - Only add a hyperlink if the person gave you that exact URL in this chat.
-- Draw every chart with `matplotlib` and add it as a picture. Native PowerPoint charts (`pptx.chart`) aren't installed: their embedded workbook could turn outside text that starts with `=` into a formula.
+- Draw every chart with `matplotlib` and add it as a picture. Native PowerPoint charts can't be made here: `import pptx.chart.data` fails on purpose, because their embedded workbook could turn outside text that starts with `=` into a formula. Reading the charts in a deck you're given still works (`shape.has_chart`, `shape.chart`).
 
 ## Reading a deck
 
@@ -40,13 +40,15 @@ for i, slide in enumerate(prs.slides, 1):
 ## Creating a deck
 
 - **Size:** 16:9 (`prs.slide_width = Inches(13.333)`, `prs.slide_height = Inches(7.5)`).
-- **Layouts:** Use the built-in layouts: `prs.slide_layouts[0]` for the title slide, `[1]` for a title with bullets, `[5]` for a title only (add your own picture or table), `[6]` for blank.
+- **Layouts:** Use the built-in layouts: `prs.slide_layouts[0]` for the title slide, `[1]` for a title with bullets, `[5]` for a title only (add your own picture or table), `[6]` for blank. They are drawn for a 4:3 slide, so on a 16:9 deck stretch each placeholder you use across the slide (`left = Inches(0.6)`, `width = prs.slide_width - Inches(1.2)`), as `fit` does below; otherwise titles sit off centre.
+- **Properties:** Set `prs.core_properties` on every deck: `title`, `author` and `last_modified_by` (the brand's name, never a person's), and `created` and `modified` (now, UTC). The default template otherwise says python-pptx wrote it in 2013.
 - **Text:** One idea per slide, a short title, at most five bullets of a line each. 28 to 36 pt titles, 18 to 24 pt body text, one clean sans-serif font.
 - **Tables:** `slide.shapes.add_table(rows, cols, left, top, width, height)`; keep them to about six rows and put the rest in a spreadsheet.
 - **Charts:** Draw with `matplotlib` on the `Agg` backend, save a PNG to `$TMPDIR` at `dpi=200`, then `slide.shapes.add_picture(path, left, top, width=...)`:
 
 ```python
 import os
+from datetime import datetime, timezone
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -62,9 +64,19 @@ plt.close(fig)
 
 prs = Presentation()
 prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
+now = datetime.now(timezone.utc).replace(tzinfo=None)
+props = prs.core_properties
+brand = "Northwind Goods"  # the brand's name
+props.title, props.author, props.last_modified_by = "Sales by month", brand, brand
+props.created = props.modified = now
+
+def fit(shape):
+    shape.left, shape.width = Inches(0.6), prs.slide_width - Inches(1.2)
+
 slide = prs.slides.add_slide(prs.slide_layouts[5])
 slide.shapes.title.text = "Sales by month"
-slide.shapes.add_picture(png, Inches(1), Inches(1.5), width=Inches(11))
+fit(slide.shapes.title)
+slide.shapes.add_picture(png, Inches(1.2), Inches(1.6), width=Inches(10.9))
 prs.save("outputs/sales-by-month.pptx")
 ```
 

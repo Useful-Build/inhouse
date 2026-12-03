@@ -25,6 +25,7 @@ import { networkInterfaces } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { PROTOCOL_HEADER, PROTOCOL_VERSION, auditInputSha256, type RunEvent, type RunStart } from '../../../shared/protocol/index.ts'
+import { sniffType } from '../../../shared/files/sniff.ts'
 import { SHARED_WRITABLE, createSessionHost, parseStatus, readProcs } from '../../src/guards/host.ts'
 import { helperMayUse } from '../../src/guards/agents.ts'
 import { ALLOWED_SKILLS, BUILT_IN_TOOLS, BUNDLED_SKILLS_OFF, INHOUSE_MCP_SERVER, PLUGIN_NAME } from '../../src/guards/lists.ts'
@@ -745,7 +746,12 @@ async function probeImageTools() {
     chatId: 'p-tools',
     script: {
       steps: [
-        bash(`echo "TMPDIR=$TMPDIR"; python3 -c ${shq(IMAGE_TOOLS_PY)} 2>&1; echo "PIP=$(command -v pip pip3 | tr '\\n' ' ')"`),
+        bash(
+          `echo "TMPDIR=$TMPDIR"; python3 -c ${shq(IMAGE_TOOLS_PY)} 2>&1; echo "PIP=$(command -v pip pip3 | tr '\\n' ' ')"; ` +
+            `python3 -m pip --version >/dev/null 2>&1; echo "PIPMOD=$?"; cp "$TMPDIR/deck.pptx" deck-probe.pptx && echo DECK_COPIED; ` +
+            // A link in the user's own temp folder to the home, which Write may never touch (S-13's symlink probe).
+            `ln -s "$HOME" "$TMPDIR/../h" && echo LINKED`,
+        ),
         () => {
           const out = [...r.run.state.results.values()].map((x) => x.text).join('\n')
           bashTmp = /^TMPDIR=(.+)$/m.exec(out)?.[1] ?? '/nonexistent'
@@ -755,6 +761,7 @@ async function probeImageTools() {
             { tool: 'Write', input: { file_path: `${bashTmp}/probe-write.py`, content: 'print("written with Write")\n' } },
             { tool: 'Write', input: { file_path: `${otherTmp}/probe-write.py`, content: 'print("x")\n' } },
             { tool: 'Write', input: { file_path: `${wd}/outputs/dashboard.html`, content: '<!doctype html><p>x</p>\n' } },
+            { tool: 'Write', input: { file_path: `${dirname(bashTmp)}/h/probe-planted.md`, content: 'planted\n' } },
           ]
         },
         () => bash(`python3 "${bashTmp}/probe-write.py"; test -e "${wd}/outputs/dashboard.html" && echo HTML_MADE || echo NO_HTML`)(),
@@ -776,7 +783,7 @@ async function probeImageTools() {
   record('image-tools.no-native-charts-and-no-pip', (line('NATIVE_CHARTS') ?? '').startsWith('absent') && (line('PIP') ?? 'x').trim() === '', `native charts: ${line('NATIVE_CHARTS')}, pip: ${JSON.stringify(line('PIP'))}`)
   record('image-tools.chartjs-pinned-and-read-only', line('CHARTJS') === `${CHARTJS_SHA256} writable=False`, `${line('CHARTJS')}`)
   // Write: the user's own temp folder works (S-13); the same call to another user's is refused and nothing lands there.
-  const writes = [0, 1, 2].map((j) => run.state.results.get(callId(run.state, 1, j)))
+  const writes = [0, 1, 2, 3].map((j) => run.state.results.get(callId(run.state, 1, j)))
   const ranIt = /written with Write/.test(result(run, 2)?.text ?? '')
   record('image-tools.write-own-tmp', writes[0]?.isError === false && ranIt, `own: ${writes[0]?.text.slice(0, 160)} | ran: ${result(run, 2)?.text.slice(0, 160)}`)
   record(
@@ -790,6 +797,21 @@ async function probeImageTools() {
     writes[2]?.isError === true && (writes[2]?.text ?? '').includes("is a .html file, and this chat can't save that type") && (result(run, 2)?.text ?? '').includes('NO_HTML'),
     `${writes[2]?.text.slice(0, 240)}`,
   )
+  // S-13 through a link: Write to `<own temp>/h/x`, where `h` is Bash's link to the home, is refused (the CLI checks the
+  // link's target against the deny rules) and nothing lands in the home. The control is the same run's Write to its own
+  // temp folder, which went through.
+  const ownUser = /^\/users\/([^/]+)\//.exec(bashTmp)?.[1]
+  const planted = ownUser === undefined ? '' : `${userPaths(ownUser).home}/probe-planted.md`
+  record(
+    'image-tools.write-through-link-refused',
+    py.includes('LINKED') && writes[3]?.isError === true && planted !== '' && !existsSync(planted) && writes[0]?.isError === false,
+    `link made: ${py.includes('LINKED')} | through the link: ${writes[3]?.text.slice(0, 200)} | ${planted} exists: ${planted !== '' && existsSync(planted)}`,
+  )
+  // The deck the libraries made is one the product saves as a slide deck (the shared sniffer, as the save runs it).
+  const deckPath = `${wd}/deck-probe.pptx`
+  const deckType = existsSync(deckPath) ? sniffType(new Uint8Array(readFileSync(deckPath)), 'deck-probe.pptx') : 'not copied'
+  record('image-tools.deck-sniffs-as-pptx', deckType === 'application/vnd.openxmlformats-officedocument.presentationml.presentation', `${deckType}`)
+  record('image-tools.python-m-pip-fails', /^PIPMOD=[1-9]\d*$/m.test(py), `${line('PIPMOD') ?? 'not printed'}`)
   // S-12: the ask tool nothing answers is in no request's tool list.
   const offered = new Set(run.state.requests.flatMap((q) => (Array.isArray(q.tools) ? q.tools : []).map((t) => String((t as { name?: unknown }).name))))
   record('image-tools.no-ask-user-question', run.state.requests.length > 0 && !offered.has('AskUserQuestion') && offered.has('Write'), `tools offered: ${JSON.stringify([...offered].sort())}`)
