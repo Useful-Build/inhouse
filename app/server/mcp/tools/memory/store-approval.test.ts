@@ -241,11 +241,11 @@ describe('waiting: the only read of waiting facts (failure 6)', () => {
 describe('a save of a text that is live twice (failure 8, #404)', () => {
   const save = (memberId: string, text: string) => store.save({ memberId, scope: 'brand', text, chatId: null, nowMs: 1, requestId: `r-${Math.random()}` })
   const id = (r: Awaited<ReturnType<typeof save>>) => (r as { saved: { id: string } }).saved.id
-  it('with m:ask off, reworded onto a routine\'s waiting text: the duplicate is the active one', async () => {
+  it('with m:ask off, an admin reworded onto a routine\'s waiting text: the duplicate is the active one', async () => {
     await setAsk('off')
     const routine = id(await save(SYSTEM_MEMBER_ID, 'Ship orders before noon'))
     const mine = await seed('brand', 'active', 'We restock on Fridays')
-    expect(await store.update({ memberId: A, id: mine, text: 'Ship orders before noon', nowMs: 2, requestId: 'r-rw' })).toMatchObject({ updated: { id: mine } })
+    expect(await store.update({ memberId: ADMIN, id: mine, text: 'Ship orders before noon', nowMs: 2, requestId: 'r-rw' })).toMatchObject({ updated: { id: mine } })
     expect([await row(routine), await row(mine)]).toMatchObject([{ status: 'waiting' }, { status: 'active' }])
     expect(await save(A, 'Ship orders before noon')).toMatchObject({ duplicate: { id: mine, status: 'active' } })
   })
@@ -284,7 +284,7 @@ async function setAsk(to: 'on' | 'off' | 'unset') {
   }
 }
 
-type Who = 'person' | 'routine'
+type Who = 'admin' | 'member' | 'routine'
 type Op =
   | { op: 'save'; who: Who; t: number }
   | { op: 'reword'; who: Who; i: number; t: number }
@@ -293,7 +293,7 @@ type Op =
   | { op: 'decide'; i: number; approved: boolean; off: number }
   | { op: 'ask'; to: 'on' | 'off' | 'unset' }
 const TEXTS = ['We restock on Fridays', 'Ship orders before noon', 'Use the blue box for gifts', 'Returns take five days']
-const who = fc.constantFrom<Who>('person', 'routine')
+const who = fc.constantFrom<Who>('admin', 'member', 'routine')
 /** The ifRev sent, as an offset from the fact's rev: right, one behind, or ahead of it (a revision that doesn't exist yet). */
 const off = fc.oneof({ weight: 3, arbitrary: fc.constant(0) }, { weight: 1, arbitrary: fc.constantFrom(-1, 1, 5) })
 const opArb: fc.Arbitrary<Op> = fc.oneof(
@@ -309,24 +309,24 @@ interface ModelFact { id: string; text: string; status: 'active' | 'waiting' | '
 
 /** Histories CI found (#404) that leave one text live twice, run before the random ones every time. */
 const ISSUE_404: [Op[]][] = [
-  // m:ask off: a routine's save waits, a person's save of another text is active and is reworded to the routine's text.
-  [[{ op: 'ask', to: 'off' }, { op: 'save', who: 'routine', t: 1 }, { op: 'save', who: 'person', t: 0 }, { op: 'reword', who: 'person', i: 3, t: 1 }, { op: 'save', who: 'person', t: 1 }]],
+  // m:ask off: a routine's save waits, an admin's save of another text is active and is reworded to the routine's text.
+  [[{ op: 'ask', to: 'off' }, { op: 'save', who: 'routine', t: 1 }, { op: 'save', who: 'admin', t: 0 }, { op: 'reword', who: 'admin', i: 3, t: 1 }, { op: 'save', who: 'member', t: 1 }]],
   // A rejected fact's text is saved again and approved, then an admin restores the rejected one.
-  [[{ op: 'save', who: 'person', t: 2 }, { op: 'save', who: 'person', t: 0 }, { op: 'decide', i: 0, approved: false, off: 0 }, { op: 'save', who: 'person', t: 2 }, { op: 'decide', i: 8, approved: true, off: 0 }, { op: 'restore', i: 0, off: 0 }, { op: 'save', who: 'person', t: 2 }]],
+  [[{ op: 'save', who: 'member', t: 2 }, { op: 'save', who: 'member', t: 0 }, { op: 'decide', i: 0, approved: false, off: 0 }, { op: 'save', who: 'member', t: 2 }, { op: 'decide', i: 8, approved: true, off: 0 }, { op: 'restore', i: 0, off: 0 }, { op: 'save', who: 'member', t: 2 }]],
 ]
 
 describe('the history property (failure 7)', () => {
   beforeAll(async () => {
     await db.prepare('DELETE FROM memories').run()
     await setAsk('off')
-    const r = await store.save({ memberId: A, scope: 'brand', text: 'Probe for the switches', chatId: null, nowMs: 1, requestId: 'probe' })
+    const r = await store.save({ memberId: ADMIN, scope: 'brand', text: 'Probe for the switches', chatId: null, nowMs: 1, requestId: 'probe' })
     if (!('saved' in r) || (r.saved.status !== 'active' && r.saved.status !== 'waiting')) throw new Error(`switch probe: ${JSON.stringify(r)}`)
     SWITCHES_LANDED = r.saved.status === 'active'
     await db.prepare('DELETE FROM memories').run()
     await setAsk('unset')
   })
   test.prop([fc.array(opArb, { minLength: 1, maxLength: 30 })], { numRuns: 40, examples: ISSUE_404 })(
-    'a team fact is active only through an approve of its revision (or, with the switches, an agent save while m:ask is off)',
+    'a team fact is active only through an approve of its revision (or, with the switches, an active admin save while m:ask is off)',
     async ops => {
       await db.batch([db.prepare('DELETE FROM memories'), db.prepare("DELETE FROM settings WHERE key = 'm:ask'")])
       const facts: ModelFact[] = []
@@ -334,7 +334,7 @@ describe('the history property (failure 7)', () => {
       if (SWITCHES_LANDED === null) throw new Error('the switch probe did not run')
       const runStart = await lastLineId(db)
       const askOff = () => SWITCHES_LANDED === true && ask === 'off'
-      const member = (w: Who) => (w === 'person' ? A : SYSTEM_MEMBER_ID)
+      const member = (w: Who) => (w === 'admin' ? ADMIN : w === 'member' ? A : SYSTEM_MEMBER_ID)
       let clock = 0
       const req = () => `rq-${++clock}`
       for (const o of ops) {
@@ -349,7 +349,7 @@ describe('the history property (failure 7)', () => {
           } else {
             expect('saved' in r).toBe(true)
             const id = (r as { saved: { id: string } }).saved.id
-            const active = o.who === 'person' && askOff()
+            const active = o.who === 'admin' && askOff()
             facts.push({ id, text, status: active ? 'active' : 'waiting', rev: 1, why: active ? 'saved while m:ask off' : null })
           }
         } else if (o.op === 'reword') {
@@ -361,7 +361,7 @@ describe('the history property (failure 7)', () => {
           else if (f.text === text) expect(r).toMatchObject({ unchanged: { id: f.id } })
           else {
             expect(r).toMatchObject({ updated: { id: f.id } })
-            const active = o.who === 'person' && askOff()
+            const active = o.who === 'admin' && askOff()
             Object.assign(f, { text, rev: f.rev + 1, status: active ? 'active' : 'waiting', why: active ? 'reworded while m:ask off' : null })
           }
         } else if (o.op === 'forget' || o.op === 'restore') {

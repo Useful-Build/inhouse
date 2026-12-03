@@ -2,8 +2,9 @@
 // the memory tools (search, save, update, forget, list) and the Memory pages' routes (43 to 45) read and write through
 // it. Every method takes data and returns data (the store contract in server/routes.ts).
 // - A person fact counts at once (`active`); a brand fact waits for an admin's OK (`waiting`), unless the brand turned
-//   off "Ask before saving a team rule" (`m:ask`) and a person's agent saved it; changing a brand fact follows the
-//   same rule, so a change never skips the approval. A routine's (`m_system`) brand fact always waits.
+//   off "Ask before saving a team rule" (`m:ask`) and an active admin's agent saved it; changing a brand fact follows
+//   the same rule, so a change never skips the approval. A member's or service's (`m_system`, `m_smoke`) brand fact
+//   always waits.
 // - A person's `m:learn` off refuses their saves and rewords, in the same statement that would write.
 // - Every write is one statement guarded by owner, `rev` and status (a team-fact forget adds its audit line in the same
 //   batch, written only when the change matched a row).
@@ -66,9 +67,9 @@ export interface MemoryStore {
   list(memberId: string, opts: { scope?: MemoryScope; beforeN: number | null; limit: number }): Promise<Fact[]>
   /** A visible fact by id, or null. */
   visible(memberId: string, id: string): Promise<Fact | null>
-  /** Saves a new fact for `memberId` (person scope: theirs; brand scope: the team's, waiting unless `m:ask` is off and a person saved it). */
+  /** Saves a new fact for `memberId` (person scope: theirs; brand scope: the team's, waiting unless `m:ask` is off and an active admin saved it). */
   save(input: { memberId: string; scope: MemoryScope; text: string; chatId: string | null; nowMs: number; requestId: string }): Promise<SaveResult>
-  /** Rewords a visible fact; a brand fact goes back to waiting (unless `m:ask` is off and a person reworded it). */
+  /** Rewords a visible fact; a brand fact goes back to waiting (unless `m:ask` is off and an active admin reworded it). */
   update(input: { memberId: string; id: string; text: string; nowMs: number; requestId: string }): Promise<UpdateResult>
   /** The agent's forget: only the member's own active person fact. */
   forgetOwn(input: { memberId: string; id: string; nowMs: number; requestId: string }): Promise<ForgetOwnResult>
@@ -126,8 +127,8 @@ const fact = (r: FactRow): Fact => ({
 
 /** A switch row that is off: the settings store writes `false` as the text `false`; a reset (`null`) or a missing row is on. */
 const SWITCH_OFF = (owner: string, key: string) => `EXISTS (SELECT 1 FROM settings WHERE owner = ${owner} AND key = '${key}' AND value_json = 'false')`
-/** The status a brand fact gets when `saver` writes it (one `?`: the saver's member id): active only when `m:ask` is off and the saver is a person, never a service member (a routine, the smoke row). */
-const BRAND_STATUS = `CASE WHEN EXISTS (SELECT 1 FROM members WHERE id = ? AND kind <> 'service') AND ${SWITCH_OFF("'brand'", 'm:ask')} THEN 'active' ELSE 'waiting' END`
+/** The status a brand fact gets when `saver` writes it (one `?`: the saver's member id): active only when `m:ask` is off and the saver is an active admin person, never a regular member, an Inhouse member or a service member (a routine, the smoke row). */
+const BRAND_STATUS = `CASE WHEN EXISTS (SELECT 1 FROM members WHERE id = ? AND kind = 'person' AND role = 'admin' AND status = 'active') AND ${SWITCH_OFF("'brand'", 'm:ask')} THEN 'active' ELSE 'waiting' END`
 
 const base64url = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 

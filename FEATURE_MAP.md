@@ -422,7 +422,7 @@ Settings: Slack notices
 Settings: Team memory
   Path:     Settings -> Team memory
   Selector: buttons "Forget", switch "Ask before saving a team rule", button "Teach in a chat"
-  Expected: usable at every stage (no stage tag), with a "Waiting for your OK" section for an Admin in the product (Approve, Reject after asking; a stale Approve is refused and says what the rule is now); Forget removes a line with an Undo toast and the Inhouse agent page's count follows; the switch turns off; both survive a reload and Reset demo clears them; Teach in a chat opens a new chat holding "Remember that "
+  Expected: usable at every stage (no stage tag), with a "Waiting for your OK" section for an Admin in the product (Approve, Reject after asking; a stale Approve is refused and says what the rule is now); Forget removes a line with an Undo toast and the Inhouse agent page's count follows; the switch turns off (when off, rules from an active admin's chat count at once while rules from members' chats and routines still wait); both survive a reload and Reset demo clears them; Teach in a chat opens a new chat holding "Remember that "
   Covered:  e2e/settings-team-pages.spec.ts, e2e/ship/memory-skills.spec.ts (S2 to S5), e2e/support/memory-scenarios.test.ts
   Gaps:     on a phone a team page is read-only, so S5's phone run turns Ask off through the API and checks the page shows Off; the ship spec doesn't show a routine's team fact waiting while Ask is off (not recorded yet; the store's tests prove it)
 
@@ -614,7 +614,7 @@ Trace window
 Notifications and team window
   Path:     bell -> a line; account menu -> Your Inhouse team
   Selector: bell count, window Send
-  Expected: reading a line drops the count, Mark all as read empties it; Send waits for words and carries the name from Settings
+  Expected: reading a line drops the count, Mark all as read empties it; agent-sent bell notices say which person's chat sent them (or that they came from a routine for `m_system` runs); Send waits for words and carries the name from Settings
   Covered:  e2e/navigation.spec.ts
 
 Team window
