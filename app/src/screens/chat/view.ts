@@ -245,7 +245,9 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
         const shown = ev.outcome === 'failed' ? JOB_TURN_FAILURES_SHOWN.has(ev.reason ?? 'unknown')
           : ev.outcome === 'stopped' || (ev.outcome === 'interrupted' && (v.job?.outcome === 'cancelled' || v.queued.some(q => q.priority === 'now')))
         if (!shown) end = null
-      } else if (end !== null && mayCarry(t, ev)) {
+      } else if (end !== null && mayCarry(t, ev) && withoutTurn(v.queued, ev.turnId).length === 0) {
+        // Held only while no person's turn waits: with one queued the server never promotes it to a job
+        // (jobs/rules.ts `!f.personQueued`), so its end shows now and the waiting turn starts next (no chip, W1).
         pendingEnd = { turnId: ev.turnId, message: end }
         end = null
       }

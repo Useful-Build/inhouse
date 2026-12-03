@@ -5,6 +5,7 @@ import { expect, test, type Fx } from './support/fx.js'
 import { mockSource, sampleFiles, sampleJson as json } from './support/sample-reads.js'
 import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
+import { stepOf } from '../shared/step-label.ts'
 /** A sample time ("-3d 16:20": days from the demo's Monday, Nov 16, and a local time), as minutes from that Monday's midnight. */
 const offsetMin = (at: string) => {
   const m = /^([+-]?\d+)d (\d\d):(\d\d)$/.exec(at)
@@ -28,6 +29,8 @@ function personText(): [string, string, string][] {
   const out: [string, string, string][] = []
   const walk = (file: string, v: unknown, path: string, key: string) => {
     if (NOTE_KEYS.has(key) || (key === 'note' && (path === `${file}.note` || EDITOR_NOTES.has(path)))) return
+    // A script's steps name tools (`TodoWrite`); a person reads their label (shared/step-label.ts), so that is what's checked.
+    if (typeof v === 'string' && key === 'thinking') { out.push([file, path, stepOf(v).label]); return }
     if (typeof v === 'string') {
       // C1 stores times as data the app parses, never shows: a day offset plus a local time ("-3d 16:00") or a clock
       // time ("07:00"). Those whole values go to machineTimes (checked for validity below), not the text scan.

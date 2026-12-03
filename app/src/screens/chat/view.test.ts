@@ -298,13 +298,17 @@ describe('the starting turn and the status line (U-01)', () => {
     expect(chips(v)).toEqual([T2])
   })
 
-  test('a held end (a turn that may become a job) shows before the next question moves in', () => {
+  test('an end at a limit is held only while no person waits (the server never makes it a job then); held, nothing moves in before it', () => {
+    // A person's turn queued: the end shows at once, then the next question, starting (no chip).
     const v = run(queued, started(), q(T2), { type: 'turn.finished', turnId: T, outcome: 'failed', reason: 'max_turns' })
-    expect(v.pendingEnd?.turnId).toBe(T)
-    expect(v.starting).toBeNull()
-    expect(chips(v)).toEqual([T2])
-    const next = reduce(v, started(T2), AT)
-    expect(next.messages.map(m => m.id)).toEqual([`${T}.u`, `${T}.f`, `${T2}.u`])
+    expect(v.pendingEnd).toBeNull()
+    expect(v.starting).toBe(T2)
+    expect(chips(v)).toEqual([])
+    expect(v.messages.map(m => m.id)).toEqual([`${T}.u`, `${T}.f`, `${T2}.u`])
+    // Nobody waiting: held until the run settles it.
+    const held = run(queued, started(), { type: 'turn.finished', turnId: T, outcome: 'failed', reason: 'max_turns' })
+    expect(held.pendingEnd?.turnId).toBe(T)
+    expect(held.starting).toBeNull()
   })
 
   test('the starting turn cancelled or failed before it started leaves nothing starting', () => {

@@ -41,7 +41,8 @@ export function OutputImage({ fileId, name, contentType }: { fileId: string; nam
   const src = INLINE_IMAGE_TYPES.has(contentType) ? agent.fileDownloadUrl(fileId) : null
   if (src === null || failed) return null
   return (
+    // A box of set size from the first paint (S-50): the answer doesn't move when the image arrives.
     <img data-output-image src={src} alt={name} loading="lazy" onError={() => setFailed(true)}
-      className={cn('block h-auto max-h-96 w-auto max-w-full rounded-xl border border-border bg-card object-contain')} />
+      className={cn('block h-64 w-full max-w-md rounded-xl border border-border bg-card object-contain')} />
   )
 }

@@ -57,7 +57,9 @@ export function TopBar() {
   const titleEl = <span data-topbar-title className="overflow-hidden font-semibold text-ellipsis text-foreground">{title}</span>
 
   return (
-    <header className={cn('relative flex h-14.5 items-center gap-1.5 pr-4.5 pl-6', !onSkyspace && 'bg-topbar-fade')}>
+    // On a phone the bar is tighter (U-11): with the New chat icon an open chat's title still fits at 360px. Each control
+    // keeps a 44px tap area (TAP).
+    <header className={cn('relative flex h-14.5 items-center', phone ? 'gap-0.5 pr-2.5 pl-4' : 'gap-1.5 pr-4.5 pl-6', !onSkyspace && 'bg-topbar-fade')}>
       {phone && (
         <IconButton data-drawer-opener icon="menu" label="Menu" variant="chrome" size={21} aria-expanded={sideOpen} aria-controls={sideOpen ? 'sidebar' : undefined} onClick={() => patch({ sideOpen: true })} className={cn('-ml-2', TAP)} />
       )}
@@ -90,12 +92,12 @@ export function TopBar() {
       )}
       {/* U-11 (Wasim's pick): on a phone, New chat is one tap from any chat page. */}
       {phone && page === 'chats' && canChat && (
-        <IconButton data-new-chat icon="edit_square" label="New chat" variant="chrome" size={20} onClick={() => newChat()} className={TAP} />
+        <IconButton data-new-chat icon="edit_square" label="New chat" variant="chrome" size={19} box="icon-sm" onClick={() => newChat()} className={cn('flex-none', TAP)} />
       )}
       {/* The bell is a brand person's (U-12, row 60): the Inhouse team has none. */}
       {canBell && <div className="relative flex-none">
         <Notifications>
-          <IconButton icon="notifications" label={unread ? `Notifications, ${unread} unread` : 'Notifications'} variant="chrome" size={19} aria-expanded={pop === 'notif'} className={cn('aria-expanded:bg-accent', phone && TAP)} />
+          <IconButton icon="notifications" label={unread ? `Notifications, ${unread} unread` : 'Notifications'} variant="chrome" size={19} box={phone ? 'icon-sm' : undefined} aria-expanded={pop === 'notif'} className={cn('aria-expanded:bg-accent', phone && TAP)} />
         </Notifications>
         {unread > 0 && <i aria-hidden="true" className="pointer-events-none absolute top-1.5 right-1.75 size-2 rounded-full border-hairline border-background bg-brand" />}
       </div>}

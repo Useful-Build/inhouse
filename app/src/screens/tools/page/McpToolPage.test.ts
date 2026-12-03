@@ -307,7 +307,7 @@ describe('what the agent can do', () => {
 })
 
 describe('the Inhouse team', () => {
-  beforeEach(() => { fake.me = { name: 'Sam', can: TEAM } })
+  beforeEach(() => { fake.me = { name: 'Sam', role: 'inhouse', can: TEAM } })
   test('is sent to its own ladder at this connection: to finish, to review, to sign in again and to review a change', async () => {
     const cases: [Parameters<typeof detailFor>[0], string][] = [
       [{ state: 'waiting_signin' }, 'Continue connecting'], [{ state: 'needs_review' }, 'Review the tools'],

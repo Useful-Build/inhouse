@@ -61,11 +61,13 @@ const REFRESH_LISTS: readonly RefreshList[] = ['library', 'problems', 'activity'
  */
 export function touchedBy(ev: RunFrame['event']): RefreshList[] {
   switch (ev.type) {
-    case 'file': return ['library']
+    // A saved file is a Library file and an Activity line; a routine the answer made, an Activity line.
+    case 'file': return ['library', 'activity']
     case 'action.updated': return ['problems', 'activity']
     case 'part':
       if (ev.part.type === 'approval' || ev.part.type === 'ask') return ['problems', 'activity']
       if (ev.part.type === 'skill') return ['skills']
+      if (ev.part.type === 'routine') return ['activity']
       return []
     case 'step': {
       const tool = ev.tool ?? ''
@@ -1555,7 +1557,9 @@ export class HttpAgent implements AgentClient {
   /** 4403: the support grant ended. What it showed is dropped: the chats and the memory this client holds. */
   private dropPrivileged() {
     clearTimeout(this.expiry)
-    this.patch({ chats: [], chatsNext: null, memory: EMPTY_DATA.memory, grant: this.s.grant && { ...this.s.grant, live: false } })
+    // What it dropped is not read any more (U-06): those lists say so, never a brand's "No chats yet".
+    const unread = this.s.me?.role === 'inhouse' ? { res: { ...this.s.res, chat: NOT_READ, memory: NOT_READ } } : {}
+    this.patch({ chats: [], chatsNext: null, memory: EMPTY_DATA.memory, grant: this.s.grant && { ...this.s.grant, live: false }, ...unread })
   }
 
   // ----- pause and resume (routes 36 and 37) -----

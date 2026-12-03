@@ -782,6 +782,19 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   const uploadAborts = new Map<number, AbortSet>()
   /** A message's id when it was first shown here (`local-…`) to the stable one the run gave it: Undo of a Regenerate looks it up. */
   const renamed = new Map<string, string>()
+  /** Questions shown here whose send hasn't answered yet, by local id: the run's own `turn.queued` may come first (a socket already attached to the chat's run). */
+  const pendingLocal = new Map<string, { cid: string; text: string }>()
+  /** A person's message the run showed: it takes the place of the same question still waiting for its send's answer, never a second copy. */
+  const adoptLocal = (cid: string, m: ChatMessage): boolean => {
+    if (m.role !== 'user') return false
+    const hit = [...pendingLocal].find(([, p]) => p.cid === cid && p.text === m.text)
+    if (!hit) return false
+    const [local] = hit
+    pendingLocal.delete(local)
+    renamed.set(local, m.id)
+    updateChat(cid, c => ({ ...c, extras: c.extras.some(x => x.id === local) ? c.extras.filter(x => x.id !== m.id).map(x => (x.id === local ? { ...x, id: m.id } : x)) : upsert(c.extras, m) }))
+    return true
+  }
   /** Forgets a chat's run here: its later events are ignored (its token is gone). The agent's run goes on, or is ended by whatever asked. */
   const forgetRun = (chatId: string): ChatRun | undefined => {
     const r = own(get().runs, chatId)
@@ -858,7 +871,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     const prev = own(get().views, cid) ?? emptyView()
     const next = lib().reduce(prev, f.event, f.at, f.runId)
     if (next === prev) return
-    for (const m of next.messages) if (!prev.messages.includes(m)) addTo(cid, m)
+    for (const m of next.messages) if (!prev.messages.includes(m) && !adoptLocal(cid, m)) addTo(cid, m)
     const done = f.event.type === 'run.finished'
     set(s => {
       const views = { ...s.views, [cid]: next }
@@ -930,12 +943,19 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     }
     if (!mode) { failed(NO_MODEL_TEXT); return }
     if (!existing) set(s => ({ runs: { ...s.runs, [cid]: { runId: null, turnId: null, token, sent: [], sends: 0, asked: null } } }))
-    if (!busy) addTo(cid, { id: local, role: 'user', text: q, quote: o.quote, atts: o.atts.length ? o.atts : undefined, at: at() })
+    if (!busy) { addTo(cid, { id: local, role: 'user', text: q, quote: o.quote, atts: o.atts.length ? o.atts : undefined, at: at() }); pendingLocal.set(local, { cid, text: q }) }
     /** Counts this send on its run while it is on its way (a run that ends meanwhile keeps the chat answering). */
     const sending = (d: 1 | -1) => set(s => { const cur = own(s.runs, cid); return cur?.token === token ? { runs: { ...s.runs, [cid]: { ...cur, sends: Math.max(0, cur.sends + d) } } } : {} })
     if (existing && !busy) sending(1)
     let counted = existing !== undefined && !busy
     const uncount = () => { if (counted) { counted = false; sending(-1) } }
+    /** After a send that didn't go: its run is dropped when it was this send's (a new run), or when it ended meanwhile and nothing else is on its way, so nothing stays "answering". */
+    const dropUnsent = () => {
+      uncount()
+      pendingLocal.delete(local)
+      const cur = own(get().runs, cid)
+      if (cur?.token === token && (!existing || (cur.runId === null && cur.sends === 0))) { forgetRun(cid); cancelledSends.delete(token) }
+    }
     // The real client keeps a file on the server before the message names it (route 39, which needs the chat to exist: its save
     // goes first). The demo names a made-up id and keeps nothing.
     const showAtts = (list: Attachment[]) => { if (!busy) updateChat(cid, c => ({ ...c, extras: c.extras.map(m => (m.id === local && m.role === 'user' ? { ...m, atts: list.length ? list : undefined } : m)) })) }
@@ -959,8 +979,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         if (at.kind === 'failed') throw at.error
         if (at.kind === 'refused') {
           // The message doesn't go without the files the person chose: the reasons say what to change, and Try again sends the rest.
-          uncount()
-          if (own(get().runs, cid)?.token === token && !existing) { forgetRun(cid); cancelledSends.delete(token) }
+          dropUnsent()
           failed(at.text)
           return
         }
@@ -975,6 +994,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       // The person's message takes its stable id, so the run's own events upsert it instead of adding it again.
       // If the run's own `turn.queued` already put it in (the socket was attached to that run), the local copy just goes.
       const rename = () => {
+        pendingLocal.delete(local)
         if (busy) return
         renamed.set(local, result.messageId)
         updateChat(cid, c => ({ ...c, extras: c.extras.some(m => m.id === result.messageId) ? c.extras.filter(m => m.id !== local) : c.extras.map(m => (m.id === local ? { ...m, id: result.messageId } : m)) }))
@@ -1007,8 +1027,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       // A refusal by the agent is final; one that only says it couldn't be reached is worth asking again with the same key.
       console.warn('Inhouse: the agent did not take the message.', e)
       if (e instanceof AgentError && e.reason === REASON.sessionDamaged) set(s => ({ views: { ...s.views, [cid]: { ...(own(s.views, cid) ?? emptyView()), damaged: true } } }))
-      uncount()
-      if (own(get().runs, cid)?.token === token && !existing) { forgetRun(cid); cancelledSends.delete(token) }
+      dropUnsent()
       failed(chat && e instanceof chat.UploadStopped ? chat.UPLOAD_STOPPED : e instanceof AgentError && chat ? chat.sendFailureText(e) : RUN_FAILED,
         !(e instanceof AgentError && chat && !chat.sendRetryable(e)))
     }

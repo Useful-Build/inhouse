@@ -87,13 +87,15 @@ test('Palette: open a chat and a settings page, run New chat, Escape gives focus
 
 test('Sidebar (U-11): New chat is the first row, above Today, and selected on a blank new chat; Search is in the head; the rail has New chat first', async ({ fx, page }) => {
   await start(page, fx)
-  const rows = side(page).getByRole('button')
-  const names = await rows.evaluateAll(els => els.map(e => e.getAttribute('aria-label') ?? e.textContent?.trim() ?? ''))
-  const newChat = names.findIndex(n => n.startsWith('New chat'))
-  const today = names.findIndex(n => n.startsWith('Today'))
-  expect(newChat, 'New chat is a sidebar row').toBeGreaterThanOrEqual(0)
-  expect(names.indexOf('Search'), 'Search comes before New chat (the head)').toBeLessThan(newChat)
-  expect(newChat).toBeLessThan(today)
+  // By the elements themselves (a row's text starts with its icon's ligature name): Search, New chat, Today, in that order.
+  const order = await side(page).getByRole('button').evaluateAll(els => ({
+    search: els.findIndex(e => e.getAttribute('aria-label') === 'Search'),
+    newChat: els.findIndex(e => e.hasAttribute('data-new-chat')),
+    today: els.findIndex(e => (e.textContent ?? '').includes('Today')),
+  }))
+  expect(order.newChat, 'New chat is a sidebar row').toBeGreaterThanOrEqual(0)
+  expect(order.search, 'Search comes before New chat (the head)').toBeLessThan(order.newChat)
+  expect(order.newChat).toBeLessThan(order.today)
   const row = side(page).locator('[data-new-chat]')
   await expect(row).toContainText(/⌘\s*⇧\s*O|Ctrl\+Shift\+O/)
   await row.click()
@@ -102,9 +104,9 @@ test('Sidebar (U-11): New chat is the first row, above Today, and selected on a 
   await shot(page, 'sidebar-new-chat-first')
   // The rail: New chat, then Search.
   await page.getByRole('button', { name: 'Sidebar', exact: true }).click()
-  const rail = await side(page).getByRole('button').evaluateAll(els => els.map(e => e.getAttribute('aria-label') ?? ''))
-  expect(rail.indexOf('New chat')).toBeGreaterThanOrEqual(0)
-  expect(rail.indexOf('New chat')).toBeLessThan(rail.indexOf('Search'))
+  const rail = await side(page).getByRole('button').evaluateAll(els => ({ newChat: els.findIndex(e => e.hasAttribute('data-new-chat')), search: els.findIndex(e => e.getAttribute('aria-label') === 'Search') }))
+  expect(rail.newChat).toBeGreaterThanOrEqual(0)
+  expect(rail.newChat).toBeLessThan(rail.search)
 })
 
 test('Palette over the problem panel: Escape closes only the palette; the palette search ignores internal ids', async ({ fx, page }) => {

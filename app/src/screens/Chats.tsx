@@ -175,20 +175,6 @@ function Thread() {
   const firstRead = noSeed && !startedHere && msgs.length === 0
   const historyLoading = firstRead && history?.state === 'loading'
   const historyFailed = firstRead && history?.state === 'error'
-
-  // A finished answer's steps are read when its row comes near the view (U-04), not for every answer when a chat opens.
-  const [nearTraces, setNearTraces] = useState<ReadonlySet<string>>(() => new Set())
-  useEffect(() => {
-    const root = viewport.current
-    if (!root) return
-    const rows = [...root.querySelectorAll<HTMLElement>('[data-answer][data-trace]')].filter(el => !nearTraces.has(el.dataset.trace!))
-    if (rows.length === 0) return
-    const add = (ids: string[]) => setNearTraces(cur => (ids.every(i => cur.has(i)) ? cur : new Set([...cur, ...ids])))
-    if (typeof IntersectionObserver === 'undefined') { add(rows.map(el => el.dataset.trace!)); return }
-    const io = new IntersectionObserver(entries => add(entries.filter(e => e.isIntersecting).map(e => (e.target as HTMLElement).dataset.trace!)), { rootMargin: '400px 0px' })
-    rows.forEach(el => io.observe(el))
-    return () => io.disconnect()
-  })
   const [seen, setSeen] = useState<{ key: string | null; ids: ReadonlySet<string>; skip: ReadonlySet<string> }>({ key: openId, ids: new Set(), skip: new Set() })
   let seenNow = seen.key === openId ? seen : { key: openId, ids: new Set<string>(), skip: new Set<string>() }
   // This tab's own run (a send from here) always counts; a turn only the stream reports (`view.live`, a replay) counts once
@@ -281,7 +267,7 @@ function Thread() {
       // A phone's row keeps Copy, the steps and "···": the rest of the row moves into the menu (D3), the thumbs as a
       // radio pair after these.
       ...(phone ? [
-        { icon: 'reply', t: 'Reply', go: () => patch({ replyTo: txt.slice(0, 140) }) },
+        ...(canChat ? [{ icon: 'reply', t: 'Reply', go: () => patch({ replyTo: txt.slice(0, 140) }) }] : []),
         ...(again ? [{ icon: 'refresh', t: 'Regenerate', go: again, disabled: thinking }] : []),
       ] : []),
       ...(sendChannel ? [{ icon: 'tag', t: `Send to ${sendChannel.name}`, sep: phone, go: () => { if (S >= sendChannel.need) showToast(`Send to ${sendChannel.name} isn't connected in this demo.`, { icon: 'info', ms: 4000 }) }, locked: S < sendChannel.need }] : []),
@@ -336,7 +322,7 @@ function Thread() {
     return (
       <div data-on={on} className="relative mt-1.5 flex flex-wrap items-center gap-0.5 self-start rounded-md pl-1 text-sm text-foreground-3">
         <span data-on={on} data-answer-actions className={cn('flex flex-wrap items-center gap-0.5', REVEAL)}>
-          <IconButton icon="reply" label="Reply" size={17} variant="action" box="icon-sm" onClick={() => patch({ replyTo: txt.slice(0, 140) })} />
+          {canChat && <IconButton icon="reply" label="Reply" size={17} variant="action" box="icon-sm" onClick={() => patch({ replyTo: txt.slice(0, 140) })} />}
           {copyBtn}
           {again && <IconButton icon="refresh" label="Regenerate" size={17} variant="action" box="icon-sm" disabled={thinking} onClick={again} />}
           {localControls && <Rate icon="thumb_up" label="Good answer" on={feedback[turnId] === 'up'} onClick={() => rateAnswer(turnId, 'up', txt)} />}
@@ -470,12 +456,12 @@ function Thread() {
                 const endsTurn = !streaming
                 const lastMsg = b.ms[b.ms.length - 1]
                 const traceId = lastMsg.trace
-                const tr = endsTurn && nearTraces.has(traceId) ? traceOf(traceId) : null
+                const tr = endsTurn ? traceOf(traceId) : null
                 // A draft to approve is its own card after the answer's; everything else is in the answer's card.
                 const inCard = b.ms.filter(x => x.part.type !== 'approval')
                 const drafts = b.ms.filter(x => x.part.type === 'approval')
                 return (
-                  <ThreadRow key={b.ms[0].id} id={b.ms[0].id} data-chat-msg data-answer data-trace={endsTurn && traceId !== '' ? traceId : undefined} className={`group/msg relative flex flex-col ${mt}`}>
+                  <ThreadRow key={b.ms[0].id} id={b.ms[0].id} data-chat-msg data-answer className={`group/msg relative flex flex-col ${mt}`}>
                     {marks(b.ms[0].id)}
                     {/* The finished steps, collapsed above the card. */}
                     {tr && <StepsLine trace={tr} traceId={traceId} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} at={lastMsg.at} onToggle={onToggleLong} />}

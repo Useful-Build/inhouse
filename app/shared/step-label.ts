@@ -76,10 +76,3 @@ export function stepOf(tool: string): StepWords {
 }
 
 export const stepLabel = (tool: string): string => stepOf(tool).label
-
-/** Every label `stepOf` can give: the demo's steps are checked against it. */
-export function allStepLabels(): Set<string> {
-  const out = new Set<string>([...Object.values(STEP_LABELS), ...Object.values(MCP_LABELS), SCRIPT_LABEL, GENERIC_LABEL])
-  for (const name of CONNECTOR_NAMES.values()) { out.add(`Reading ${name}`); out.add(`Asking to change ${name}`) }
-  return out
-}

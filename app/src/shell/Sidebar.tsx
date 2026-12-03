@@ -196,7 +196,7 @@ export function Sidebar() {
 
         <div className="mt-1.5 flex flex-col gap-px">
           {canChat && (
-            <NavItem data-new-chat marked hush={!phone} icon="edit_square" label="New chat" active={newChatOpen} aria-keyshortcuts={SHORTCUTS.newChat.aria}
+            <NavItem data-new-chat marked hush={!phone} className={cn(phone && TAP)} icon="edit_square" label="New chat" active={newChatOpen} aria-keyshortcuts={SHORTCUTS.newChat.aria}
               onClick={() => newChat()}
               trailing={!phone && (
                 mac
