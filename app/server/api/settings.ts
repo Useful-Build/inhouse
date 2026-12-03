@@ -58,6 +58,7 @@ function putSetting(scope: SettingScope) {
     const done = await storesOf(c).settings.write({ owner, scope, key, value, ifRev: body.ok.ifRev }, writer(c))
     if ('ok' in done) return apiJson(done.ok)
     if ('conflict' in done) return apiError('conflict', { current: done.conflict })
+    if (done.refused === 'over_ceiling') return apiError('invalid', { reason: 'over_ceiling' })
     return done.refused === 'bad_approver' ? apiError('invalid') : apiError('not_found')
   }
 }

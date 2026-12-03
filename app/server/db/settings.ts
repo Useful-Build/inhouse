@@ -4,7 +4,7 @@
 import { DEFAULT_DAYS } from '../../ops/retention/rules.ts'
 import { settingSpec } from '../../shared/contract/settings.ts'
 import type { SettingRecord, SettingScope, SettingValue } from '../../shared/contract/settings.ts'
-import { RETENTION } from '../../shared/contract/settings-table.ts'
+import { CAP_PATTERN, RETENTION, capOk } from '../../shared/contract/settings-table.ts'
 import type { AuditArgs } from '../../shared/contract/audit.ts'
 import { auditInsert, redact } from './audit.ts'
 import type { AuditHook } from './audit.ts'
@@ -29,6 +29,24 @@ export function retentionDaysOf(key: 'd:chats' | 'd:steps', value: unknown): num
   const choice = RETENTION.find(option => option === value)
   if (choice === undefined) throw new Error(`retention: invalid ${key} setting`)
   return SETTING_DAYS[choice]
+}
+
+/** Whole dollars and cents of a valid money text, as cents (no floats). */
+const centsOf = (v: string): number => {
+  const [dollars, cents = '00'] = v.slice(1).split('.')
+  return Number(dollars) * 100 + Number(cents)
+}
+
+/**
+ * Whether `cap` (a `s:cap` value) is over the Inhouse team's ceiling as stored (`s:cap_ceiling`, A3). No ceiling row, or
+ * one reset to null: no extra limit. A ceiling that is set but isn't valid money (only a write around the API stores
+ * one) counts as a limit nothing passes, as `CAP_MICRO_SQL` does. A cap that isn't valid money is left to its own rule.
+ */
+export const overCeiling = (cap: string, ceilingJson: string | null): boolean => {
+  if (ceilingJson === null || ceilingJson === 'null' || !capOk(cap)) return false
+  let ceiling: unknown
+  try { ceiling = JSON.parse(ceilingJson) } catch { return true }
+  return typeof ceiling !== 'string' || !CAP_PATTERN.test(ceiling) || !capOk(ceiling) || centsOf(cap) > centsOf(ceiling)
 }
 
 const isRetentionKey = (key: string): key is 'd:chats' | 'd:steps' => key === 'd:chats' || key === 'd:steps'
@@ -103,12 +121,18 @@ export function settingStore({ db, hashKey, members, hook = s => s }: SettingSto
      * One setting's write and its `setting.changed` line, in one batch. `a:<n>` with a member id also needs that id to
      * be an open person row, in the same statement (`bad_approver` otherwise).
      */
-    async write(w: SettingWrite, at: At): Promise<Outcome<SettingRecord, 'bad_approver' | 'not_found'>> {
+    async write(w: SettingWrite, at: At): Promise<Outcome<SettingRecord, 'bad_approver' | 'not_found' | 'over_ceiling'>> {
       if (w.key === 'g:name') {
         if (typeof w.value !== 'string') throw new Error('g:name takes a name')
         const done = await members.rename({ id: w.owner, name: w.value, ifRev: w.ifRev, audit: await redact(hashKey, w.value) }, at)
         if ('refused' in done) return done
         return 'ok' in done ? { ok: nameRecord(done.ok) } : { conflict: nameRecord(done.conflict) }
+      }
+      // The monthly cap can't be saved above the Inhouse team's ceiling. The ledger holds it down to the ceiling either way
+      // (`CAP_MICRO_SQL`, read in its own transaction), so a ceiling lowered between this read and the write still wins.
+      if (w.owner === BRAND_OWNER && w.key === 's:cap' && typeof w.value === 'string') {
+        const ceiling = await read(BRAND_OWNER, 's:cap_ceiling')
+        if (overCeiling(w.value, ceiling?.value_json ?? null)) return { refused: 'over_ceiling' }
       }
       const approver = /^a:/.test(w.key) && typeof w.value === 'string' && w.value !== 'anyone' ? w.value : null
       const approverGuard = approver === null ? '' : " AND EXISTS (SELECT 1 FROM members WHERE id = ? AND kind = 'person' AND status IN ('invited', 'active'))"

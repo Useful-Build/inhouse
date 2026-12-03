@@ -12,7 +12,7 @@ import type { Can } from '../../agent/types'
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 const { agent } = await import('../../agent')
-const { checkField, settingsPage } = await import('./content')
+const { capCeilingWords, checkField, settingsPage } = await import('./content')
 const { allowance } = await import('./allowance')
 const { settingSpec } = await import('../../../shared/contract/settings')
 const { CAN_KEYS } = await import('../../../shared/contract/keys')
@@ -82,6 +82,26 @@ describe('the spend fields (failures 3 to 5)', () => {
       expect(allowance(row, INHOUSE, true).control, key).toBe(true)
       expect(allowance(row, MEMBER, true).control, key).toBe(false)
     }
+  })
+  it('the cap row says the Inhouse ceiling only when one is set (A3), in its own description and no new row', () => {
+    const withCeiling = (ceiling: string | undefined) => {
+      const e = env(true)
+      const settings = { ...e.agent.settings, ...(ceiling === undefined ? {} : { 's:cap_ceiling': ceiling }) }
+      if (ceiling === undefined) delete (settings as Record<string, string>)['s:cap_ceiling']
+      const page = settingsPage('team-spend', { ...e, agent: { ...e.agent, settings } })
+      return page.sections.flatMap(s => s.rows)
+    }
+    const plain = withCeiling(undefined)
+    const capped = withCeiling('$50')
+    expect(capped.map(x => x.title)).toEqual(plain.map(x => x.title))
+    expect(plain.find(x => x.key === 's:cap')!.desc).toBe('Chats, routines and jobs pause when the cap is reached.')
+    expect(capped.find(x => x.key === 's:cap')!.desc).toBe('Chats, routines and jobs pause when the cap is reached. Inhouse limits this to $50 a month.')
+    expect(capped.find(x => x.key === 's:cap_ceiling')).toBeUndefined()
+  })
+  it('the ceiling words: nothing for an unset or invalid ceiling, no dash', () => {
+    for (const v of [undefined, '', '$0', '$1,000', '50', '$12.5']) expect(capCeilingWords(v), String(v)).toBe('')
+    expect(capCeilingWords('$300.50')).toBe(' Inhouse limits this to $300.50 a month.')
+    expect(capCeilingWords('$300.50')).not.toMatch(/[–—]/)
   })
   test.prop([fc.integer({ min: 1, max: 20_000 })])('the Job budget saves exactly what the server takes: $0.25 to $100', cents => {
     const r = checkField('jobBudget', (cents / 100).toFixed(2))
