@@ -1,8 +1,50 @@
-# python-pptx for the slides skill (S-10). Debian packages no python-pptx in any suite (qa.debian.org madison, read
-# 2026-12-04), so it alone comes from PyPI: the pure-Python wheel, pinned by version and sha256 (pypi.org JSON API, read
-# 2026-12-04; uploaded 2024-08-07). The Dockerfile's pptx stage installs it with --no-deps --require-hashes; what it
-# imports comes from Debian there: lxml, Pillow (python3-pil) and typing_extensions (bookworm's 4.4.0 has the Protocol
-# it imports at run time; the wheel asks for 4.9 only for type checking). XlsxWriter, which only its native charts need,
-# is left out on purpose: those charts embed a workbook where outside text starting with `=` becomes a formula, so a
-# chart in a deck is a matplotlib picture (the slides skill says so).
+# The runner image's Python libraries from PyPI (S-09, S-10; Wasim's pick B on 2026-12-04): one wheel per package, pinned
+# by version and sha256 (pypi.org JSON API, read 2026-12-04; each published before 2026-11-20). The Dockerfile's wheels
+# stage installs exactly these with pip --no-deps --require-hashes --only-binary=:all:, so nothing else is fetched and
+# nothing is built; only the installed site folder reaches the image (no pip, no compiler). Platform wheels carry two
+# hashes, x86_64 (CI, Cloudflare) and aarch64 (a local build on Apple silicon); pip takes the one for the build's machine.
+# test/image/lib.test.ts checks this file's shape and that it is the only source of these packages.
+#
+# Why not Debian: python3-matplotlib depends on python3-fonttools, which pulls python3-scipy and python3-sympy, and
+# scipy pulls python3-pythran, which brings g++, gcc, boost and openblas headers: +923 MB on disk against about +200 MB
+# here (PR #907). python-pptx isn't packaged by Debian at all.
+#
+# From Debian instead (pinned in the Dockerfile): Pillow and lxml, which reportlab and python-docx already install,
+# so matplotlib and python-pptx use those copies rather than a second one. Left out on purpose: XlsxWriter (python-pptx's
+# native charts only: their embedded workbook turns outside text starting with `=` into a formula), scipy and sympy.
+#
+# The wheels, as published:
+#   numpy-2.4.6-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl  2026-05-18  16918164 bytes
+#   numpy-2.4.6-cp311-cp311-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl  2026-05-18  15966692 bytes
+#   pandas-3.1.1-cp311-cp311-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl  2026-11-04  12356904 bytes
+#   pandas-3.1.1-cp311-cp311-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl  2026-11-04  11752167 bytes
+#   matplotlib-3.11.2-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl  2026-09-11  9854405 bytes
+#   matplotlib-3.11.2-cp311-cp311-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl  2026-09-11  10660507 bytes
+#   contourpy-1.3.3-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl  2025-07-26  355238 bytes
+#   contourpy-1.3.3-cp311-cp311-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl  2025-07-26  329222 bytes
+#   cycler-0.12.1-py3-none-any.whl  2023-10-07  8321 bytes
+#   fonttools-4.68.0-py3-none-any.whl  2026-10-27  1248357 bytes
+#   kiwisolver-1.5.1-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl  2026-08-28  1438206 bytes
+#   kiwisolver-1.5.1-cp311-cp311-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl  2026-08-28  1248975 bytes
+#   pyparsing-3.3.3-py3-none-any.whl  2026-09-20  126420 bytes
+#   python_dateutil-2.9.0.post0-py2.py3-none-any.whl  2024-03-01  229892 bytes
+#   six-1.17.0-py2.py3-none-any.whl  2024-12-04  11050 bytes
+#   tzdata-2026.6-py2.py3-none-any.whl  2026-10-28  348210 bytes
+#   packaging-26.3-py3-none-any.whl  2026-08-04  129956 bytes
+#   python_pptx-1.0.2-py3-none-any.whl  2024-08-07  472788 bytes
+#   typing_extensions-4.12.2-py3-none-any.whl  2024-06-07  37438 bytes
+
+numpy==2.4.6 --hash=sha256:89cd468399cfd2504718f0ba50e410dca55a170b61a02ad92bb18c8a65186e93 --hash=sha256:0ab0a9c4ffb1a6d95ef519fe4247dba8eb6b18ad93999f76b7f657039acabd47
+pandas==3.1.1 --hash=sha256:4f1602f614bb83f443381dbcbb94c4ac764b2e50c8d6c965614c5cd83e328c47 --hash=sha256:593fb29eb5e51ab77ee37bda7ab2232aa1077088af7b4acbd18ca2f43f6c02f5
+matplotlib==3.11.2 --hash=sha256:07d9b9fa60cd4c393692f50d0bb03123242ddf61c99bb0e95e75feb354e7c1a8 --hash=sha256:30ec15d7eefee71de16b7c689b42ba49715a4644650b76a6c7c70d79daf24e91
+contourpy==1.3.3 --hash=sha256:51e79c1f7470158e838808d4a996fa9bac72c498e93d8ebe5119bc1e6becb0db --hash=sha256:929ddf8c4c7f348e4c0a5a3a714b5c8542ffaa8c22954862a46ca1813b667ee7
+cycler==0.12.1 --hash=sha256:85cef7cff222d8644161529808465972e51340599459b8ac3ccbac5a854e0d30
+fonttools==4.68.0 --hash=sha256:d76f8fdcb6936f5e1045a0c9dd721a4bf11112e60d1e243bfa1d39f06a8b3104
+kiwisolver==1.5.1 --hash=sha256:95a02752aa032eef4aed01cda6d9b687c669bd0396bf4519eef8bba22a286720 --hash=sha256:719a35fa1156db3640555f95ebb94f60a444e64d1c69626b0edef5df78eba225
+pyparsing==3.3.3 --hash=sha256:ece8c00a69cf01b45d0b1dedabb469c90d8caf996d4fda40f147627a122849a4
+python-dateutil==2.9.0.post0 --hash=sha256:a8b2bc7bffae282281c8140a97d3aa9c14da0b136dfe83f850eea9a5f7470427
+six==1.17.0 --hash=sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274
+tzdata==2026.6 --hash=sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec
+packaging==26.3 --hash=sha256:d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c
 python-pptx==1.0.2 --hash=sha256:160838e0b8565a8b1f67947675886e9fea18aa5e795db7ae531606d68e785cba
+typing-extensions==4.12.2 --hash=sha256:04e5ca0351e0f3f85c6853954072df659d0d13fac324d0072316b67d7794700d

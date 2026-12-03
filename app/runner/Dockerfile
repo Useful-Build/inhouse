@@ -12,10 +12,11 @@ COPY shared/protocol /shared/protocol
 COPY shared/files /shared/files
 RUN npm run build
 
-# The slides skill's python-pptx (S-10): Debian packages none, so it comes from PyPI, pinned by version and sha256 in
-# image/python/requirements.txt (pip's --require-hashes, no dependencies: the image's Debian packages give those). pip
-# runs only in this stage, into an empty site folder that the image then copies whole, so pip never reaches the image.
-FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS pptx
+# The Python libraries from PyPI (S-09, S-10): matplotlib, pandas, numpy, python-pptx and what they import, one wheel
+# each, pinned by version and sha256 in image/python/requirements.txt (why PyPI and not Debian is in that file). pip
+# installs exactly those (--no-deps --require-hashes --only-binary=:all:: nothing else fetched, nothing built) and runs
+# only in this stage, into an empty site folder that the image then copies whole, so pip never reaches the image.
+FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS wheels
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3-pip=23.0.1+dfsg-1 \
  && rm -rf /var/lib/apt/lists/*
@@ -26,14 +27,14 @@ RUN pip install --no-deps --require-hashes --only-binary=:all: --no-cache-dir --
 FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1
 # - bubblewrap, socat: the Agent SDK's Bash sandbox on Linux (ripgrep ships inside the CLI).
 # - tini: PID 1 reaps orphans, so a session's leftovers don't linger as zombies the pool's release would wait on.
-# - python3 and its libraries: the file skills (PDF, Word, spreadsheet; decision Q7), and since S-09 (strictness plan,
-#   Wasim 2026-12-03) charts, data work and slides: matplotlib, pandas, numpy, Pillow, and what python-pptx (from the
-#   pptx stage above) imports: lxml and typing_extensions. Bash stays without network, so the agent can't add more.
+# - python3 and its libraries: the file skills (PDF, Word, spreadsheet; decision Q7). Pillow and lxml (which reportlab
+#   and python-docx install anyway) serve matplotlib and python-pptx too, so they are pinned here; the rest of S-09's
+#   libraries come from the wheels stage above. Bash stays without network, so the agent can't add more.
 # - ca-certificates: the system trust store the entrypoint adds Cloudflare's intercept CA to (update-ca-certificates),
 #   so Python and other OpenSSL tools trust the HTTPS intercept too. Pinned to bookworm-security's version
 #   (packages.debian.org, read 2026-11-20).
 # Pinned to bookworm's versions: a build fails loudly when Debian replaces one, and the pin is bumped then.
-# Pins checked 2026-11-19; S-09's and the pptx stage's pip on 2026-12-04 (qa.debian.org's madison, bookworm and
+# Pins checked 2026-11-19; Pillow, lxml and the wheels stage's pip on 2026-12-04 (qa.debian.org's madison, bookworm and
 # bookworm-security). To bump: `docker run --rm <the base image above> sh -c 'apt-get update -qq && apt-cache policy
 # <package>'`, take each package's Candidate version, update it here and the date above, and let CI's runner job build.
 RUN apt-get update \
@@ -48,14 +49,10 @@ RUN apt-get update \
       python3-pypdf=3.4.1-1+deb12u1 \
       python3-docx=0.8.11+dfsg1-5 \
       python3-openpyxl=3.0.9-1 \
-      python3-matplotlib=3.6.3-1+b1 \
-      python3-pandas=1.5.3+dfsg-2 \
-      python3-numpy=1:1.24.2-1+deb12u1 \
       python3-pil=9.4.0-1.1+deb12u1 \
       python3-lxml=4.9.2-1+deb12u1 \
-      python3-typing-extensions=4.4.0-1 \
  && rm -rf /var/lib/apt/lists/*
-COPY --from=pptx /usr/local/lib/python3.11/dist-packages /usr/local/lib/python3.11/dist-packages
+COPY --from=wheels /usr/local/lib/python3.11/dist-packages /usr/local/lib/python3.11/dist-packages
 
 # The session user pool, made here so nothing writes /etc/passwd at run time: s00..s63, each with its own uid and group
 # (30000 up), no login shell and no home in /etc/passwd (the runner sets HOME to the user's own folder under /users).

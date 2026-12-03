@@ -5,8 +5,9 @@
 //  2. it isn't the reviewed Chart.js build, or it loads something from another address when an HTML file inlines it;
 //  3. it ships without its licence;
 //  4. a Debian package the image adds is unpinned, so a build quietly takes whatever Debian serves that day;
-//  5. the PyPI wheel isn't pinned by version and hash, pip may pull a dependency of its own, or pip itself ends up in
-//     the image.
+//  5. a PyPI wheel isn't pinned by version and hash, the set changes without review, pip may pull a dependency of its
+//     own or build from source, or pip itself ends up in the image;
+//  6. Debian's matplotlib comes back, and with it scipy, sympy, pythran and a C/C++ compiler (+923 MB, PR #907).
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -65,33 +66,67 @@ describe('the chart library under /opt/inhouse/lib', () => {
 describe('the Python libraries', () => {
   it('reads every package of every install, so an unpinned one among them is caught (failure 4)', () => {
     expect(JOINED.split('\n').filter((l) => l.startsWith('RUN ') && l.includes('apt-get install'))).toHaveLength(2)
-    // The image's own install: the 10 it pinned before S-09 and the 6 S-09 adds. The pptx stage's: pip.
-    expect(aptPackages).toHaveLength(10 + 6 + 1)
+    // The image's own install: the 10 it pinned before S-09, plus Pillow and lxml pinned for S-09. The wheels stage's: pip.
+    expect(aptPackages).toHaveLength(10 + 2 + 1)
     const planted = aptPackagesOf('RUN apt-get update \\\n && apt-get install -y --no-install-recommends \\\n      tini=0.19.0-1+b3 \\\n      curl \\\n      netcat-openbsd \\\n && rm -rf /x\n')
     expect(planted.filter((p) => p.pin === undefined).map((p) => p.name)).toEqual(['curl', 'netcat-openbsd'])
   })
 
-  it('every Debian package the image installs is pinned, the S-09 ones included (failure 4)', () => {
+  it("every Debian package the image installs is pinned, and Debian's matplotlib chain (scipy, pythran, a compiler) is not one of them (failures 4, 6)", () => {
     const names = aptPackages.map((p) => p.name)
-    for (const p of ['python3-matplotlib', 'python3-pandas', 'python3-numpy', 'python3-pil', 'python3-lxml', 'python3-typing-extensions', 'python3-pip']) {
-      expect(names, p).toContain(p)
+    for (const p of ['python3-pil', 'python3-lxml', 'python3-pip']) expect(names, p).toContain(p)
+    for (const p of ['python3-matplotlib', 'python3-pandas', 'python3-numpy', 'python3-scipy', 'python3-sympy', 'python3-fonttools', 'python3-pythran', 'gcc', 'g++', 'build-essential']) {
+      expect(names, p).not.toContain(p)
     }
     for (const p of aptPackages) expect(p.pin, p.name).toMatch(/^=\S+$/)
   })
 
-  it('python-pptx comes from one hashed wheel, without its dependencies, and pip stays in its own stage (failure 5)', () => {
-    const reqs = read('image/python/requirements.txt')
-      .toString('utf8')
-      .split('\n')
-      .filter((l) => l.trim() !== '' && !l.startsWith('#'))
-    expect(reqs).toEqual(['python-pptx==1.0.2 --hash=sha256:160838e0b8565a8b1f67947675886e9fea18aa5e795db7ae531606d68e785cba'])
+  /** The wheel list (image/python/requirements.txt): each requirement line as name, version and hashes. */
+  const wheels = read('image/python/requirements.txt')
+    .toString('utf8')
+    .split('\n')
+    .filter((l) => l.trim() !== '' && !l.startsWith('#'))
+    .map((l) => {
+      const m = /^([a-z0-9-]+)==(\S+)((?: --hash=sha256:[0-9a-f]{64})+)$/.exec(l)
+      if (!m) throw new Error(`not a pinned, hashed requirement: ${l}`)
+      return { name: m[1]!, version: m[2]!, hashes: m[3]!.trim().split(' ').map((h) => h.slice('--hash=sha256:'.length)) }
+    })
+
+  it('the wheels are exactly the reviewed set, each pinned to one version and its sha256 (one per wheel: x86_64 and aarch64 for a platform wheel) (failure 5)', () => {
+    expect(Object.fromEntries(wheels.map((w) => [w.name, w.version]))).toEqual({
+      numpy: '2.4.6',
+      pandas: '3.1.1',
+      matplotlib: '3.11.2',
+      contourpy: '1.3.3',
+      cycler: '0.12.1',
+      fonttools: '4.68.0',
+      kiwisolver: '1.5.1',
+      pyparsing: '3.3.3',
+      'python-dateutil': '2.9.0.post0',
+      six: '1.17.0',
+      tzdata: '2026.6',
+      packaging: '26.3',
+      'python-pptx': '1.0.2',
+      'typing-extensions': '4.12.2',
+    })
+    const PLATFORM = ['numpy', 'pandas', 'matplotlib', 'contourpy', 'kiwisolver']
+    for (const w of wheels) expect(w.hashes, w.name).toHaveLength(PLATFORM.includes(w.name) ? 2 : 1)
+    expect(new Set(wheels.flatMap((w) => w.hashes)).size).toBe(wheels.flatMap((w) => w.hashes).length)
+    // What stays out: python-pptx's native-chart writer, and the heavy chain Debian's matplotlib brought.
+    for (const out of ['xlsxwriter', 'scipy', 'sympy', 'pythran', 'pip', 'setuptools']) expect(wheels.map((w) => w.name), out).not.toContain(out)
+    // python-pptx's own pin, as reviewed in the first round.
+    expect(wheels.find((w) => w.name === 'python-pptx')!.hashes).toEqual(['160838e0b8565a8b1f67947675886e9fea18aa5e795db7ae531606d68e785cba'])
+  })
+
+  it('pip installs only those, without dependencies or builds, in its own stage; the image takes the site folder alone (failure 5)', () => {
     const pip = JOINED.split('\n').filter((l) => /\bpip install\b/.test(l))
     expect(pip).toHaveLength(1)
     for (const flag of ['--no-deps', '--require-hashes', '--only-binary=:all:', '-r /tmp/requirements.txt']) expect(pip[0], flag).toContain(flag)
-    // The final stage (after the last FROM) installs no pip and takes only the site folder from the pptx stage.
+    expect(DOCKERFILE).toContain('COPY runner/image/python/requirements.txt /tmp/requirements.txt')
+    // The final stage (after the last FROM) installs no pip and takes only the site folder from the wheels stage.
     const final = DOCKERFILE.slice(DOCKERFILE.lastIndexOf('\nFROM '))
     expect(final).not.toContain('python3-pip')
     expect(final).not.toMatch(/\bpip install\b/)
-    expect(final).toContain('COPY --from=pptx /usr/local/lib/python3.11/dist-packages /usr/local/lib/python3.11/dist-packages')
+    expect(final.match(/COPY --from=wheels .*/g)).toEqual(['COPY --from=wheels /usr/local/lib/python3.11/dist-packages /usr/local/lib/python3.11/dist-packages'])
   })
 })

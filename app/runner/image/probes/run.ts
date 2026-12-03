@@ -714,6 +714,10 @@ png = os.path.join(tmp, "chart.png")
 fig.savefig(png, dpi=100)
 plt.close(fig)
 print("PNG=%s" % ("ok" if open(png, "rb").read(8) == b"\x89PNG\r\n\x1a\n" else "BAD"))
+import importlib.util
+from matplotlib import font_manager
+print("FONT=%s" % font_manager.findfont("DejaVu Sans", fallback_to_default=False))
+print("HEAVY=%s" % ",".join(m for m in ("scipy", "sympy", "pythran", "xlsxwriter") if importlib.util.find_spec(m) is not None))
 prs = Presentation()
 s = prs.slides.add_slide(prs.slide_layouts[5])
 s.shapes.title.text = "Units"
@@ -774,7 +778,18 @@ async function probeImageTools() {
   const line = (k: string) => new RegExp(`^${k}=(.*)$`, 'm').exec(py)?.[1]
   fact('image-tools.python', py.replace(/\s+/g, ' ').slice(0, 600))
   fact('image-tools.import-ms', line('IMPORT_MS') ?? 'not printed')
-  record('image-tools.libraries-offline', line('PNG') === 'ok' && line('PPTX') === 'ok slides=2' && (line('VERSIONS') ?? '').includes('python-pptx 1.0.2'), `PNG ${line('PNG')}, PPTX ${line('PPTX')}, ${line('VERSIONS')}`)
+  record(
+    'image-tools.libraries-offline',
+    line('PNG') === 'ok' && line('PPTX') === 'ok slides=2' && line('VERSIONS') === 'matplotlib 3.11.2, pandas 3.1.1, numpy 2.4.6, Pillow 9.4.0, python-pptx 1.0.2',
+    `PNG ${line('PNG')}, PPTX ${line('PPTX')}, ${line('VERSIONS')}`,
+  )
+  // The chart's text is drawn with matplotlib's own DejaVu font, from the wheel: nothing to download (Bash has no network).
+  record(
+    'image-tools.matplotlib-renders-with-its-own-font',
+    line('PNG') === 'ok' && /\/usr\/local\/lib\/python3\.11\/dist-packages\/matplotlib\/mpl-data\/fonts\/ttf\/DejaVuSans\.ttf$/.test(line('FONT') ?? ''),
+    `font ${line('FONT')}`,
+  )
+  record('image-tools.no-scipy-sympy-pythran-xlsxwriter', line('HEAVY') === '', `importable: ${JSON.stringify(line('HEAVY'))}`)
   record(
     'image-tools.matplotlib-cache-without-warning',
     line('MPLCONFIGDIR') === `${dirname(bashTmp)}/matplotlib` && !py.includes('Matplotlib created a temporary') && !/is not a writable directory/.test(py),
@@ -819,6 +834,11 @@ async function probeImageTools() {
   // added to it.
   const du = await runCommand('bash', ['-c', 'du -sxm / 2>/dev/null | cut -f1; du -sm /usr/lib/python3/dist-packages /usr/local/lib/python3.11/dist-packages /opt/inhouse/lib 2>/dev/null'])
   fact('image.disk-use-mb', du.out.replace(/\s+/g, ' ').trim())
+  // No compiler in the image (Wasim's pick B, 2026-12-04): Debian's matplotlib chain brought gcc and g++; the wheels don't.
+  // Looked up as root on root's PATH and the session's, so a compiler anywhere on either is seen.
+  const cc = await runCommand('bash', ['-c', 'for c in gcc cc g++ c++ clang cpp x86_64-linux-gnu-gcc-12 aarch64-linux-gnu-gcc-12; do PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin command -v "$c"; done; true'])
+  const control = await runCommand('bash', ['-c', 'command -v sh'])
+  record('image.no-compiler', cc.code === 0 && cc.out.trim() === '' && control.out.trim() !== '', `compilers found: ${JSON.stringify(cc.out.trim())} | control (sh): ${control.out.trim()}`)
 }
 
 async function probeLongTmpdir() {
