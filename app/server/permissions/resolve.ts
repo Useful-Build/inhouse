@@ -4,7 +4,7 @@
 // the counts, the effects and `memberMay` from the operation's entry. Pure; async only for WebCrypto's digest.
 import { auditInputSha256 } from '../../shared/protocol/index.ts'
 import { operationEntry } from '../outbox/operations/index.ts'
-import { invalidArgsText } from '../outbox/words.ts'
+import { invalidArgsText } from '../outbox/invalid-args-words.ts'
 import { POLICY_REV } from './policy.ts'
 import type { RefuseReason, RefuseVerdict, ResolveFn } from './types.ts'
 
