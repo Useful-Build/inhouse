@@ -58,6 +58,31 @@ export function argsOverCaps(args: Record<string, unknown>): 'bytes' | 'levels' 
   return null
 }
 
+const FORMAT_CHAR = /\p{Cf}/u
+
+/**
+ * Stage 2 A5 (L3): true when any argument object key or string value at any depth contains a Unicode format character
+ * (`\p{Cf}`: bidi controls, zero-width characters, soft hyphens, tag characters and similar). Iterative so a deeply
+ * nested object never overflows the call stack.
+ */
+export function argsHaveFormatChars(args: unknown): boolean {
+  const stack: unknown[] = [args]
+  while (stack.length > 0) {
+    const v = stack.pop()
+    if (typeof v === 'string') {
+      if (FORMAT_CHAR.test(v)) return true
+    } else if (Array.isArray(v)) {
+      for (let i = 0; i < v.length; i++) stack.push(v[i])
+    } else if (v !== null && typeof v === 'object') {
+      for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+        if (FORMAT_CHAR.test(k)) return true
+        stack.push(val)
+      }
+    }
+  }
+  return false
+}
+
 const CONNECTION = /^mcp:[a-z][a-z0-9]{1,23}$/
 /** A server's tool name as the wire carries it (hub/index/schemas.ts `ServerToolNameSchema`, written out). */
 const SERVER_TOOL = /^[A-Za-z0-9_.-]{1,128}$/
@@ -66,7 +91,9 @@ export const McpCallArgsSchema = z.strictObject({
   connection: z.string().regex(CONNECTION),
   tool: z.string().regex(SERVER_TOOL),
   arguments: z.record(z.string(), z.json()),
-}).refine(a => argsOverCaps(a.arguments) === null, { message: 'over_caps', path: ['arguments'] })
+})
+  .refine(a => argsOverCaps(a.arguments) === null, { message: 'over_caps', path: ['arguments'] })
+  .refine(a => !argsHaveFormatChars(a.arguments), { message: 'format_chars', path: ['arguments'] })
 export type McpCallArgs = z.output<typeof McpCallArgsSchema>
 
 /** The connection and tool the facts name now: a live, unpaused connection and one of its confirmed write tools. */
