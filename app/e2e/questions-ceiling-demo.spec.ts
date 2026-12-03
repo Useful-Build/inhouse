@@ -88,11 +88,16 @@ for (const theme of ['light', 'dark'] as const) {
     await axeClean(page, `demo bell question ${theme}`)
   })
 
-  test(`What the agent can do: seven operations, each with its switch, limits, guardrail and who approves; read-only (${theme})`, async ({ page }) => {
+  test(`What the agent can do: eight operations, each with its switch, limits, guardrail and who approves; read-only (${theme})`, async ({ page }) => {
     await start(page, '#/settings/team-ceiling', theme)
     await expect(page.getByRole('heading', { level: 1, name: 'What the agent can do', exact: true })).toBeVisible()
     const rows = page.locator('main [data-ceiling]')
-    await expect(rows).toHaveCount(7)
+    await expect(rows).toHaveCount(8)
+    // Stage 2 A6: a connected tool's writes are listed, and below the list the master switch, as text for an admin.
+    await expect(page.locator('[data-ceiling="mcp.tool.call"]')).toContainText('A connected tool · On')
+    await expect(page.locator('main').getByRole('heading', { name: 'Connected tools', exact: true })).toBeVisible()
+    await expect(page.locator('main').getByText('Changes in connected tools', { exact: true })).toBeVisible()
+    await expect(page.locator('main').getByRole('switch')).toHaveCount(0)
     await expect(page.locator('main').getByText('The Inhouse team sets these.', { exact: true })).toBeVisible()
     // The demo is the admin's view: the Inhouse team changes these, so no Change button on any row.
     await expect(page.locator('main').getByRole('button', { name: /^Change: / })).toHaveCount(0)

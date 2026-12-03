@@ -40,7 +40,7 @@ import { withTestShopConnect } from '@test-shop'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
 import { ConnectionAboutSchema, ConnectionNameSchema, ConnectionSlugSchema } from '../../shared/contract/connections.ts'
 import { compiledConnectionsBuild, connectionsOn } from '../api/tool-connections/switch.ts'
-import { mcpWritesOnHere } from '../api/ceiling-store.ts'
+import { mcpWritesOn } from '../permissions/mcp-writes.ts'
 
 export const NO_APPS_LINE = 'No apps are connected yet.'
 // The data rule is v2's (CONNECTED_APPS_LINE, #314), kept when v3 replaced that line: what any app's tool returns is data.
@@ -135,9 +135,9 @@ export async function promptConnections(db: D1Database, writes: boolean): Promis
   return { list, dropped }
 }
 
-/** Whether connected tools' writes can be asked for now: on in this build (`buildOn`, N46) and `mcp.tool.call` on for the brand. */
-async function connectedWritesOn(db: D1Database, buildOn: boolean): Promise<boolean> {
-  if (!buildOn) return false
+/** Whether connected tools' writes can be asked for now: the master switch `t:mcp_writes` on (Stage 2 A6) and `mcp.tool.call` on for the brand. */
+async function connectedWritesOn(db: D1Database): Promise<boolean> {
+  if (!(await mcpWritesOn(db))) return false
   return (await all<{ one: number }>(db, stmt("SELECT 1 AS one FROM permission_ceiling WHERE operation = 'mcp.tool.call' AND enabled = 1"))).length > 0
 }
 
@@ -216,15 +216,14 @@ export async function enabledOperations(db: D1Database): Promise<WriteOperationK
 }
 
 /**
- * The production deps from the product Worker's env. `switches` stand in for the build's own (N51's `connectionsOn`, N46's
- * `mcpWritesOn`) in unit tests only; a Worker always passes none.
+ * The production deps from the product Worker's env. `switches` stand in for the build's own (N51's `connectionsOn`) in
+ * unit tests only; a Worker always passes none. Stage 2 A6: the brand's `t:mcp_writes` is read from D1 on each turn.
  */
 export function turnPromptDeps(
   env: { DB: D1Database; HUB_CONNECT?: unknown; HUB_DELIVERY?: unknown; INHOUSE_TEST_BUILD?: string },
-  switches: { connections?: boolean; mcpWrites?: boolean } = {},
+  switches: { connections?: boolean } = {},
 ): TurnPromptDeps {
   const connections = switches.connections ?? connectionsOn(compiledConnectionsBuild(), env)
-  const mcpWrites = switches.mcpWrites ?? mcpWritesOnHere(env)
   const gateway = (env.HUB_CONNECT as Pick<ConnectGateway, 'listAccounts'> | undefined) ?? null
   return {
     // In the test and eval builds only, the account read carries the test shop override the reads carry (`@test-shop`,
@@ -234,7 +233,7 @@ export function turnPromptDeps(
     channels: async () => (await listedChannels(env.DB)).map(c => c.name),
     operations: () => enabledOperations(env.DB),
     // N51: off in this build, the hub lists no connection, so the copy (which the sync no longer refreshes) names none.
-    connections: async () => (connections ? promptConnections(env.DB, await connectedWritesOn(env.DB, mcpWrites)) : { list: [], dropped: 0 }),
+    connections: async () => (connections ? promptConnections(env.DB, await connectedWritesOn(env.DB)) : { list: [], dropped: 0 }),
   }
 }
 

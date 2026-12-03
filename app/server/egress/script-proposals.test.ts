@@ -106,7 +106,7 @@ function fakeHub(answers: Answer[]) {
   return { hub, calls }
 }
 
-function setup(answers: Answer[], o: { admit?: 'ok' | 'paused' | 'no_match'; connections?: ConnectionWriteTools[]; mcpOn?: boolean } = {}) {
+function setup(answers: Answer[], o: { admit?: 'ok' | 'paused' | 'no_match'; connections?: ConnectionWriteTools[] } = {}) {
   const turnId = `t_k3_${fresh('t')}`
   const toolUseId = fresh('toolu')
   let admitted = 0
@@ -121,7 +121,7 @@ function setup(answers: Answer[], o: { admit?: 'ok' | 'paused' | 'no_match'; con
   rpc.writeToolsAnswer = o.connections ?? []
   // Behind an RPC stub, as the product's BrandAgent is; the fake's methods (and a test's replacements) answer.
   const stub = new RpcStub(new BrandAgentFace(rpc, { askNoted: (...a) => rpc.askNoted(...a), actionChanged: (...a) => rpc.actionChanged(...a) }, [])) as unknown as ScriptRpc
-  const scripts: ScriptRouteDeps = { db, rpc: stub, now: () => T0, requestId: () => fresh('req'), log: e => void logged.push(e), sleep: async () => {}, mcpWritesOn: o.mcpOn ?? false }
+  const scripts: ScriptRouteDeps = { db, rpc: stub, now: () => T0, requestId: () => fresh('req'), log: e => void logged.push(e), sleep: async () => {} }
   const { hub, calls } = fakeHub(answers)
   const grant: RunGrant = {
     turnId, runId: 'r_k3', chatId: CHAT, memberId: ASKER, sessionId: '00000000-0000-4000-8000-0000000000k3', model: 'claude-sonnet-5-5',
@@ -342,13 +342,13 @@ describe('resolved as the model\'s own call would be (failure 6)', () => {
   it('an untrusted connection, an unknown tool and `mcp.tool.call` by its key are refused; a trusted one is an admins card', async () => {
     await ceiling(db, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1 })
     const write = { tool: 'notes_notes_write', args: { folder: 'ops', text: 'restock' } }
-    const s = setup([{ data: 1, proposals: [write, { tool: 'nope_tool', args: {} }, { tool: 'mcp.tool.call', args: {} }, { tool: 'shopify_order_tag_add', args: 'x' }] }], { connections: [NOTES(false)], mcpOn: true })
+    const s = setup([{ data: 1, proposals: [write, { tool: 'nope_tool', args: {} }, { tool: 'mcp.tool.call', args: {} }, { tool: 'shopify_order_tag_add', args: 'x' }] }], { connections: [NOTES(false)] })
     const out = await s.run()
     expect(out.proposals!.proposals.map(p => [p.status, p.message])).toEqual([
       ['refused', SCRIPT_WORDS.untrusted], ['refused', SCRIPT_WORDS.unknownTool], ['refused', SCRIPT_WORDS.unknownTool], ['refused', SCRIPT_WORDS.invalidArgs],
     ])
     expect(await rows()).toEqual([])
-    const trusted = setup([{ data: 1, proposals: [write] }], { connections: [NOTES(true)], mcpOn: true })
+    const trusted = setup([{ data: 1, proposals: [write] }], { connections: [NOTES(true)] })
     await trusted.run()
     expect(await rows()).toEqual([expect.objectContaining({ operation: 'mcp.tool.call', approver_kind: 'admins', state: 'waiting', tool_use_id: `${trusted.toolUseId}#1` })])
   })
@@ -372,7 +372,7 @@ describe('resolved as the model\'s own call would be (failure 6)', () => {
 
   it('a kind that never collects keeps five-then-too_many_waiting, however many the script proposed', async () => {
     await ceiling(db, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1 })
-    const s = setup([{ data: 1, proposals: Array.from({ length: 6 }, (_, n) => ({ tool: 'notes_notes_write', args: { folder: 'ops', text: `note ${n}` } })) }], { connections: [NOTES(true)], mcpOn: true })
+    const s = setup([{ data: 1, proposals: Array.from({ length: 6 }, (_, n) => ({ tool: 'notes_notes_write', args: { folder: 'ops', text: `note ${n}` } })) }], { connections: [NOTES(true)] })
     const out = await s.run()
     expect(out.proposals!.proposals.map(p => p.status)).toEqual(['waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'refused'])
     expect(await rows()).toHaveLength(5)
@@ -392,7 +392,7 @@ describe('resolved as the model\'s own call would be (failure 6)', () => {
   it('two replies to two tickets on a trusted helpdesk, on a real RPC stub, through the egress and its capture: two cards (AT13)', async () => {
     await ceiling(db, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1 })
     const reply = (ticket: number) => ({ tool: 'desk_ticket_reply', args: { ticket_id: ticket, body: 'We are looking into it.', channel: 'email' } })
-    const s = setup([{ data: { a: { proposed: true }, b: { proposed: true } }, proposals: [reply(1001), reply(1002)] }], { connections: [DESK], mcpOn: true })
+    const s = setup([{ data: { a: { proposed: true }, b: { proposed: true } }, proposals: [reply(1001), reply(1002)] }], { connections: [DESK] })
     // The product hands the proposals leg BrandAgent's Durable Object stub, not a plain object: every property read on a
     // stub is a remote method, so the leg must only ever call its methods. RpcStub gives the fake those semantics, and
     // the asks go on to the real BrandAgent.
@@ -401,7 +401,7 @@ describe('resolved as the model\'s own call would be (failure 6)', () => {
     const stub = new RpcStub(new BrandAgentFace(s.rpc, agent, noted)) as unknown as ScriptRouteDeps['rpc']
     const grant: RunGrant = { ...GRANT, turnId: s.turnId, runId: 'r_k3', chatId: CHAT, memberId: ASKER }
     const h = await harness({}, grant)
-    const scripts: ScriptRouteDeps = { db, rpc: stub, now: () => T0, requestId: () => fresh('req'), log: e => void logged.push(e), sleep: async () => {}, mcpWritesOn: true }
+    const scripts: ScriptRouteDeps = { db, rpc: stub, now: () => T0, requestId: () => fresh('req'), log: e => void logged.push(e), sleep: async () => {} }
     const deps = Object.assign({}, h.deps, { hub: { hub: s.hub, now: () => T0, requestId: () => fresh('rq'), log: () => {}, scripts } })
     const taint = taintStore(db, 'k3-at13-unit-test-hash-key-0123456789', () => T0)
     const res = await handleEgress(egressRequest('/hub/', {

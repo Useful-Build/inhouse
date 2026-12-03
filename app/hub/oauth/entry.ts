@@ -19,6 +19,7 @@ import type { ConnectionGatewayDeps, ConnectionObjectStub, IndexStub } from '../
 import { BUILT_CONNECTORS, builtConnector, builtConnectorForHost } from '../connections/connector'
 import type { BuiltConnector } from '../connections/connector-gate'
 import { guardedSender } from '../connections/send'
+import { hubMcpWritesOn } from '../connections/mcp-writes'
 import { isMcpConnector, type HubConnector } from '../registry/registry'
 import { decideTestShop } from '../index/test-shop'
 import { refuseTestFakes } from './test-gate'
@@ -203,7 +204,11 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
     return answered(this.env, async () => G.listConnections(await connectionDeps(this.env), scope))
   }
   async listWriteTools(scope: CallerScope): Promise<HubResult<WriteToolInfo[]>> {
-    return answered(this.env, async () => G.listWriteTools(await connectionDeps(this.env), scope))
+    // Stage 2 A6: the hub's half of the master switch (connections/mcp-writes.ts), as the WriteGateway reads it: the
+    // variable, or the test build compiled in and switched on (written out in full, as `connectionDeps` does).
+    const hubEnv = this.env as Env & { INHOUSE_TEST_BUILD?: string; MCP_WRITES?: string }
+    const writesOn = (__INHOUSE_HUB_TEST__ && hubEnv.INHOUSE_TEST_BUILD === '1') || hubMcpWritesOn(hubEnv)
+    return answered(this.env, async () => G.listWriteTools(await connectionDeps(this.env), scope, writesOn))
   }
   /**
    * TEST BUILD ONLY (contract.ts `testFakes`): refused with `not_configured` outside the test bundle whatever the scope,

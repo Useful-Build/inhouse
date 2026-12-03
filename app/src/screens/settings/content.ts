@@ -439,8 +439,14 @@ export function settingsPage(tab: string, env: Env): Page {
     // Stage 1 M2-H: the list of what the agent may do without asking (Permissions.tsx draws it). Its words here are for
     // the settings search.
     'you-permissions': { title: 'Always allowed', sections: [], keywords: 'permissions always allow without asking remove stop allowing' },
-    // Stage 1 M3-C: Ceiling.tsx draws it; named here for the search.
-    'team-ceiling': { title: 'What the agent can do', sections: [], keywords: 'ceiling limits actions writes switch on off inhouse team per day batch' },
+    // Stage 1 M3-C: Ceiling.tsx draws the actions; named here for the search. Stage 2 A6: below them, the master switch for
+    // writes in tools connected by address (`t:mcp_writes`, the Inhouse team's; an admin reads it as text). Shown to whoever
+    // the page shows the actions to (route 150's readers), so a member's link to the page shows neither.
+    'team-ceiling': { title: 'What the agent can do', sections: env.me?.role !== 'admin' && env.me?.role !== 'inhouse' ? [] : [
+      { label: 'Connected tools', rows: [
+        { ...R('Changes in connected tools', 'Your Inhouse agent may ask to make changes in tools connected by address. Off: it can still read them, and nothing waiting is sent.', 'toggle', '', 0, 't:mcp_writes', true), keywords: 'mcp writes connected tools master switch' },
+      ] },
+    ], keywords: 'ceiling limits actions writes switch on off inhouse team per day batch' },
     'team-agent': { title: 'Inhouse agent', sections: [
       { label: 'About', rows: [
         txt('Brand name', 'Shown in the sidebar and in requests to your Inhouse team.', 'b:name', meta.brand.name),

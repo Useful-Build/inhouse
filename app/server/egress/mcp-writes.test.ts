@@ -1,13 +1,15 @@
 // Stage 1 M4-W2 (N46, N49): a connected tool's write through the egress's `actions` route, the outbox, the claim and the
-// ceiling's store, on the real D1 with a fake BrandAgent (its `writeTools` is the hub's `listWriteTools` answer). Ways it
-// can fail, written down first:
+// ceiling's store, on the real D1 with a fake BrandAgent (its `writeTools` is the hub's `listWriteTools` answer). Stage 2
+// A6: the product's master switch is the technical setting `t:mcp_writes` (missing = on), no longer a build constant.
+// Ways it can fail, written down first:
 //  1. the model chooses the connection, the tool or the hash (by naming them, or by putting them in its arguments), or
 //     calls the connections' operation by its own key;
 //  2. a member's request isn't an exact card for the admins naming `unreviewed`, or a member can answer it;
 //  3. arguments past the caps make a card, or a card cuts any value from it;
 //  4. a sixth waiting card in a chat is made;
-//  5. with `MCP_WRITES_ON` off, a listing, a request, a forged ceiling row, a direct `PUT` (the store's write), a claim
-//     or the ceiling's list lets anything through;
+//  5. with `t:mcp_writes` off (false, or any stored text but true and null), a listing, a request, a forged ceiling row
+//     or a claim lets anything through, or an approved card in its hold is sent; or the switch off hides the ceiling's
+//     row or refuses its change (the Inhouse team enables the operation there whatever the switch says);
 //  6. another tool's data reaches an untrusted connection's write (no card), or a trusted one is refused, or the check
 //     can't run and the write goes ahead.
 import { fc, test } from '@fast-check/vitest'
@@ -23,7 +25,7 @@ import { outboxFacts } from '../outbox/facts.ts'
 import { argsHaveFormatChars, argsOverCaps, argumentLines, MCP_ARGS_CAPS, McpCallArgsSchema } from '../outbox/operations/mcp-tool-call.ts'
 import { openOutbox } from '../outbox/store.ts'
 import { ADMIN, ASKER, HUB_FACTS, fresh, requestCtx, rowOf, world } from '../outbox/test-support.ts'
-import { ceiling } from '../permissions/test-support.ts'
+import { ceiling, mcpWritesSetting } from '../permissions/test-support.ts'
 import { runBatch } from '../db/sql.ts'
 import { ACTION_WORDS, callAction, handleActions } from './actions.ts'
 import type { ActionsRouteDeps } from './actions.ts'
@@ -46,7 +48,7 @@ const grantOf = (turnId: string, memberId = ASKER): RunGrant => ({
   sideModel: 'claude-haiku-5-5', expiresAtMs: T0 + 3_600_000,
 })
 
-function setup(o: { on?: boolean; ownerId?: string; connections?: ConnectionWriteTools[]; guard?: boolean } = {}) {
+function setup(o: { ownerId?: string; connections?: ConnectionWriteTools[]; guard?: boolean } = {}) {
   const turnId = `t_w2_${fresh('t')}`
   const rpc = new FakeBrandAgentRpc()
   rpc.admitActionAnswer = (): Admitted => ({ toolUseId: fresh('toolu'), turnId, runId: 'r_w2', chatId: CHAT, ownerId: o.ownerId ?? ASKER, jobId: null, replay: false })
@@ -57,7 +59,6 @@ function setup(o: { on?: boolean; ownerId?: string; connections?: ConnectionWrit
   rpc.writeToolsAnswer = o.connections ?? [NOTES]
   const deps: ActionsRouteDeps = {
     db, rpc, now: () => T0, requestId: () => fresh('req'), log: () => {}, sleep: async () => {},
-    mcpWritesOn: o.on ?? true,
     ...(o.guard === false ? {} : { argGuard: taintStore(db, HASH_KEY, () => T0) }),
   }
   return { rpc, deps, turnId, call: (name: string, args: Record<string, unknown>) => callAction(grantOf(turnId, o.ownerId ?? ASKER), name, args, deps) }
@@ -210,7 +211,7 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
   it('a named approver rule still holds: a member can\'t answer it, an admin can; an admin\'s own call is a card to themselves', async () => {
     const w = setup()
     const id = ((await w.call('notes_notes_write', ARGS)).structuredContent as Record<string, unknown>).approval_id as string
-    const port = openOutbox({ db, requestId: fresh('a'), now: () => T0 + 1, schedule: async () => {}, mcpWritesOn: true })
+    const port = openOutbox({ db, requestId: fresh('a'), now: () => T0 + 1, schedule: async () => {} })
     const row = (await rowOf(db, id))!
     expect(await port.answer({ memberId: ASKER, role: 'member' }, id, { choice: 'approve', ifRev: row.rev })).toMatchObject({ refused: { code: 'forbidden' } })
     expect(await port.answer({ memberId: ADMIN, role: 'admin' }, id, { choice: 'approve', ifRev: row.rev })).toMatchObject({ action: { state: 'approved', approved_by: ADMIN } })
@@ -308,11 +309,22 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
   })
 })
 
-describe('MCP_WRITES_ON off: every way in is refused (N46)', () => {
+describe('`t:mcp_writes` off: every way in is refused (Stage 2 A6, N46)', () => {
+  /** Stored texts that are off: false, and anything else but true and null (a forged row). */
+  const OFF_TEXTS = ['false', '0', '1', '"true"', '"on"', ' true', 'TRUE', '{}', '[]', '']
+
   it('the listing names no connected write; with it on, each listed tool is framed, its schema the confirmed one', async () => {
-    const off = setup({ on: false })
-    expect((await list(off.deps)).map(t => t.name)).not.toContain('notes_notes_write')
-    expect(methods(off.rpc)).not.toContain('writeTools')
+    for (const text of OFF_TEXTS) {
+      await mcpWritesSetting(db, text)
+      const off = setup()
+      expect((await list(off.deps)).map(t => t.name), text).not.toContain('notes_notes_write')
+      expect(methods(off.rpc), text).not.toContain('writeTools')
+    }
+    // Missing, true and a reset (null) are on.
+    for (const text of [null, 'true', 'null']) {
+      await mcpWritesSetting(db, text)
+      expect((await list(setup().deps)).map(t => t.name), String(text)).toContain('notes_notes_write')
+    }
     const on = setup()
     const tools = await list(on.deps)
     const t = tools.find(x => x.name === 'notes_notes_write')!
@@ -326,50 +338,54 @@ describe('MCP_WRITES_ON off: every way in is refused (N46)', () => {
   })
 
   it('a call is unknown, and the outbox refuses a proposal whatever its facts and the ceiling row say', async () => {
-    const w = setup({ on: false })
+    await mcpWritesSetting(db, 'false')
+    const w = setup()
     expect(await w.call('notes_notes_write', ARGS)).toMatchObject({ isError: true, structuredContent: { error: 'unknown_operation' } })
     // A proposal made straight to the outbox (as a script's proposals reach it), the ceiling row on: refused.
-    const port = (on: boolean) => openOutbox({
-      db, requestId: fresh('p'), now: () => T0, schedule: async () => {}, mcpWritesOn: on,
+    const port = () => openOutbox({
+      db, requestId: fresh('p'), now: () => T0, schedule: async () => {},
       facts: outboxFacts({ db, hubAccounts: async () => HUB_FACTS, connections: async () => [NOTES] }),
     })
     const proposal = { operation: 'mcp.tool.call' as const, args: { connection: 'mcp:notes', tool: 'notes_write', arguments: ARGS } }
-    expect(await port(false).request(requestCtx({ nowMs: T0 }), proposal, { mode: 'tool' })).toMatchObject({ outcome: 'refused', reason: 'over_ceiling' })
+    expect(await port().request(requestCtx({ nowMs: T0 }), proposal, { mode: 'tool' })).toMatchObject({ outcome: 'refused', reason: 'over_ceiling' })
     expect(await count()).toBe(0)
     // The control: on, the same proposal makes its card.
-    expect(await port(true).request(requestCtx({ nowMs: T0 }), proposal, { mode: 'tool' })).toMatchObject({ outcome: 'waiting' })
+    await mcpWritesSetting(db, 'true')
+    expect(await port().request(requestCtx({ nowMs: T0 }), proposal, { mode: 'tool' })).toMatchObject({ outcome: 'waiting' })
   })
 
-  it('a forged approved row is never claimed, and is withdrawn; with the switch on the same row is claimed', async () => {
+  it('a flip to off during the hold: the approved card is never claimed and reads as withdrawn; on again, the same row is claimed', async () => {
     const w = setup()
+    const approve = async (id: string) => {
+      const port = openOutbox({ db, requestId: fresh('a'), now: () => T0 + 1, schedule: async () => {} })
+      await port.answer({ memberId: ADMIN, role: 'admin' }, id, { choice: 'approve', ifRev: (await rowOf(db, id))!.rev })
+    }
     const id = ((await w.call('notes_notes_write', ARGS)).structuredContent as Record<string, unknown>).approval_id as string
-    const port = openOutbox({ db, requestId: fresh('a'), now: () => T0 + 1, schedule: async () => {}, mcpWritesOn: true })
-    await port.answer({ memberId: ADMIN, role: 'admin' }, id, { choice: 'approve', ifRev: (await rowOf(db, id))!.rev })
+    await approve(id)
+    expect((await rowOf(db, id))!.state).toBe('approved')
+    // The Inhouse team switches connected tools' writes off while the card waits out its hold.
+    await mcpWritesSetting(db, 'false')
     const at = T0 + 20_000
     await runBatch(db, [claimStmt({ actionId: id, nowMs: at, pauseGen: 0, stamp: 'st_w2_off' })])
-    let row = (await rowOf(db, id))!
+    const row = (await rowOf(db, id))!
     expect(row.state).toBe('approved')
     expect(await whyRefused(db, row, at, 0)).toEqual({ kind: 'withdraw', reason: 'policy_changed' })
-    await runBatch(db, [claimStmt({ actionId: id, nowMs: at, pauseGen: 0, stamp: 'st_w2_on', mcpWritesOn: true })])
-    row = (await rowOf(db, id))!
-    expect(row).toMatchObject({ state: 'sending', stamp: 'st_w2_on' })
+    // The control: switched back on (missing), the same row is claimed by the same statement: the switch alone held it.
+    await mcpWritesSetting(db, null)
+    await runBatch(db, [claimStmt({ actionId: id, nowMs: at, pauseGen: 0, stamp: 'st_w2_on' })])
+    expect(await rowOf(db, id)).toMatchObject({ state: 'sending', stamp: 'st_w2_on' })
   })
 
-  it('the ceiling\'s list leaves the operation out and its write is refused `writes_off`; on, both work', async () => {
+  it('the ceiling lists the operation and the Inhouse team changes it, whatever the switch says', async () => {
     const at = { actorId: 'm_system', requestId: fresh('c'), nowMs: T0 }
     const change = { operation: 'mcp.tool.call' as const, ifRev: null, enabled: true, perDayMax: 10, unitsMax: 1, bulkThreshold: 5, batchMax: 500 }
     await db.prepare("DELETE FROM permission_ceiling WHERE operation = 'mcp.tool.call'").run()
-    const off = ceilingStore({ db, env: {}, build: { testBuild: false, evalBuild: false }, constant: true, mcpConstant: false })
-    expect((await off.list()).map(r => r.operation)).not.toContain('mcp.tool.call')
-    expect(await off.set(change, at)).toEqual({ writesOff: true })
-    // A deployable build switched "on" in its env is still off: only a test-compiled build reads the env.
-    const env1 = ceilingStore({ db, env: { INHOUSE_TEST_BUILD: '1' }, build: { testBuild: false, evalBuild: false }, constant: true, mcpConstant: false })
-    expect(await env1.set(change, at)).toEqual({ writesOff: true })
-    expect(await db.prepare("SELECT COUNT(*) AS n FROM permission_ceiling WHERE operation = 'mcp.tool.call'").first<number>('n')).toBe(0)
-    const on = ceilingStore({ db, env: { INHOUSE_TEST_BUILD: '1' }, build: { testBuild: true, evalBuild: true }, constant: true, mcpConstant: false })
-    const listed = (await on.list()).find(r => r.operation === 'mcp.tool.call')!
+    await mcpWritesSetting(db, 'false')
+    // A deployable build (no test define, no env switch): the row is there and the change goes through.
+    const store = ceilingStore({ db, env: {}, build: { testBuild: false, evalBuild: false } })
+    const listed = (await store.list()).find(r => r.operation === 'mcp.tool.call')!
     expect(listed).toMatchObject({ approverKind: 'admins', guardrails: ['unreviewed'], applies: { perDay: false, batch: false }, tool: 'A connected tool' })
-    expect(await on.set(change, at)).toMatchObject({ ok: { operation: 'mcp.tool.call', enabled: true } })
+    expect(await store.set(change, at)).toMatchObject({ ok: { operation: 'mcp.tool.call', enabled: true } })
   })
 })
 

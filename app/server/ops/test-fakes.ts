@@ -84,7 +84,6 @@ import { OPERATIONS } from '../outbox/operations/index.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../outbox/types.ts'
 import type { BrandAgent } from '../do/brand-agent/index.ts'
 import { approvalsWiring, handleActions } from '../egress/actions.ts'
-import { mcpWritesOnHere } from '../api/ceiling-store.ts'
 import type { ActionsRouteDeps } from '../egress/actions.ts'
 
 declare const __INHOUSE_TEST_BUILD__: boolean
@@ -268,7 +267,6 @@ async function hubOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'hub' }>): 
         cardFacts: req => stub.cardFacts(req),
         writeTools: () => stub.writeTools(),
       },
-      mcpWritesOn: mcpWritesOnHere(env),
       ...(env.AUDIT_HASH_KEY !== undefined ? { argGuard: taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()) } : {}),
       now: () => Date.now(), sleep: ms => new Promise(r => setTimeout(r, ms)), requestId: () => `test-fakes-${crypto.randomUUID()}`, log: entry => console.log(entry),
     }
@@ -462,8 +460,7 @@ async function actionOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'action'
       // Stage 1 M4-W2 (N46): the hub's confirmed write tools now, as a real call reads them.
       writeTools: () => stub.writeTools(),
     },
-    // Stage 1 M4-W2 (N46, N49): as the egress wires them (index.ts `egressDeps`).
-    mcpWritesOn: mcpWritesOnHere(env),
+    // Stage 1 M4-W2 (N49): as the egress wires it (index.ts `egressDeps`).
     ...(env.AUDIT_HASH_KEY !== undefined ? { argGuard: taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()) } : {}),
     now: () => Date.now(), sleep: ms => new Promise(r => setTimeout(r, ms)), requestId: () => `test-fakes-${crypto.randomUUID()}`, log: entry => console.log(entry),
   }

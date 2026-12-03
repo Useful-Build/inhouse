@@ -10,8 +10,9 @@
 //   `expectFor`), so a trust flip, a pause, a new confirm or a changed tool during the hold stops it.
 // - Arguments: at most 8 KiB of canonical JSON, 6 levels and 60 values, or the call is refused before any card. The card
 //   lists every value with its name (`argumentLines`): nothing is ever cut from it.
-// - Off in every deployable build (`MCP_WRITES_ON`, api/ceiling-store.ts): refused at the listing, the request, the
-//   ceiling's write and list, the claim and the hub's WriteGateway.
+// - Behind the two-half master switch (Stage 2 A6): the product's `t:mcp_writes` (permissions/mcp-writes.ts) refuses it
+//   at the listing, the prompt, the request and inside the claim; the hub's `MCP_WRITES` variable at the hub's
+//   `listWriteTools` and WriteGateway. It goes out only while both are on.
 import { z } from 'zod'
 import { canonicalJson, jsonDepth } from '../../../shared/protocol/index.ts'
 import type { ConnectionFacts, ConnectionWriteToolFacts, ResolveFacts } from '../../permissions/types.ts'

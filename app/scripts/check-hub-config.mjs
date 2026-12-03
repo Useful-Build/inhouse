@@ -12,7 +12,7 @@
 //     (`process.env.HUB_TOKEN_KEYS` too: they're Worker secrets, set through secret cards), or doesn't list the first
 //     two in `secrets.required` (SLACK_CLIENT_SECRET is optional: a dynamic-registration connector has none, OC-W1-9);
 //   - sets a `vars` name outside the known list (the connector settings: Shopify's two, Slack's three and
-//     CONNECT_REDIRECT_URI; P5 W1; CONNECT_REDIRECT_URI_BRAND, Stage 1 M4-O1a);
+//     CONNECT_REDIRECT_URI; P5 W1; CONNECT_REDIRECT_URI_BRAND, Stage 1 M4-O1a; MCP_WRITES, Stage 2 A6);
 //   - sets `alias`, `no_bundle` or `build` (each swaps a module or skips the esbuild bundle the bundle scan reads);
 //   - lacks the SIGNIN binding to the hub's own SignIn class, or the migration that creates SignIn on SQLite;
 //   - has the SHOPIFY_WRITE_SIGNIN binding without the `v2` migration that creates ShopifyWriteSignIn, or the reverse
@@ -104,6 +104,8 @@ const KNOWN_VARS = ['SHOPIFY_SHOP', 'SHOPIFY_CLIENT_ID', 'SLACK_CLIENT_ID', 'SLA
   'APP_ORIGIN',
   // Stage 1 M2-C: the separate write-scoped Shopify app (empty in Stage 1).
   'SHOPIFY_WRITE_SHOP', 'SHOPIFY_WRITE_CLIENT_ID',
+  // Stage 2 A6: the hub's half of the master switch for writes in connected tools (on only when exactly "on").
+  'MCP_WRITES',
   // Stage 1 M4-O1a (N40): a connection's sign-in return address on the brand's host (an Admin's sign-in, our ID page).
   'CONNECT_REDIRECT_URI_BRAND']
 const PUBLIC_SURFACES = ['assets', 'site']

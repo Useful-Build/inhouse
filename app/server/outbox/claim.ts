@@ -12,6 +12,7 @@
 import { all, first, stmt } from '../db/sql.ts'
 import type { SqlValue, Stmt } from '../db/sql.ts'
 import { claimGuardSql } from '../permissions/claim-guard.ts'
+import { mcpWritesOn } from '../permissions/mcp-writes.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
 import { operationEntry } from './operations/index.ts'
 import { actionLine, both, butNot, releaseUseWhere, stamped, unreleasedUse } from './sql.ts'
@@ -28,9 +29,9 @@ export const CHAT_KEPT = 'NOT EXISTS (SELECT 1 FROM chats ch WHERE ch.id = outbo
 export const SHOP_KEPT = `(json_extract(outbox_actions.scope_json, '$.shop') IS NULL OR EXISTS (SELECT 1 FROM connector_accounts cs
   WHERE cs.account_id = outbox_actions.account_id AND cs.shop = json_extract(outbox_actions.scope_json, '$.shop')))`
 
-export function claimStmt(p: { actionId: string; nowMs: number; pauseGen: number; stamp: string; mcpWritesOn?: boolean }): Stmt {
-  // Stage 1 M4-W2 (N46): MCP writes only where this build has them on (left out: off).
-  const guard = claimGuardSql('outbox_actions', undefined, { mcpWritesOn: p.mcpWritesOn === true })
+export function claimStmt(p: { actionId: string; nowMs: number; pauseGen: number; stamp: string }): Stmt {
+  // Stage 2 A6: a connection's write only while `t:mcp_writes` is on, read inside this statement (claim-guard.ts).
+  const guard = claimGuardSql('outbox_actions')
   return stmt(
     `UPDATE outbox_actions SET state = 'sending', rev = rev + 1, attempt = attempt + 1, claimed_at_ms = ?, updated_at_ms = ?, stamp = ?
      WHERE id = ? AND state = 'approved' AND approved_rev = rev AND send_at_ms <= ? AND approved_at_ms > ?
@@ -52,7 +53,7 @@ const exists = async (db: D1Database, sql: string, ...params: (string | number |
  * Reads why the claim was refused, in the claim's own order. Throws when nothing explains it: a claim refused for a
  * reason this can't name is a bug, and the task's retries and quarantine make it loud (nothing is sent meanwhile).
  */
-export async function whyRefused(db: D1Database, row: OutboxActionRow, nowMs: number, pauseGen: number, opts: { mcpWritesOn?: boolean } = {}): Promise<ClaimRefusal> {
+export async function whyRefused(db: D1Database, row: OutboxActionRow, nowMs: number, pauseGen: number): Promise<ClaimRefusal> {
   if (row.state !== 'approved' || row.approved_rev !== row.rev) return { kind: 'gone' }
   if (row.send_at_ms === null || row.send_at_ms > nowMs) return { kind: 'wait', atMs: row.send_at_ms ?? nowMs }
   // M2-D: a deleted chat's action can never be sent: withdrawn, whatever else holds.
@@ -66,10 +67,11 @@ export async function whyRefused(db: D1Database, row: OutboxActionRow, nowMs: nu
   // A stored action made under another policy, or on another account generation, can never pass again: withdrawn, so
   // a person isn't asked to approve something that can only lapse again.
   if (!entry || row.policy_rev !== POLICY_REV) return { kind: 'withdraw', reason: 'policy_changed' }
-  // Stage 1 M4-W2 (N46): a connection's write in a build with MCP writes off can never pass: withdrawn (a forged or
-  // left-over row; nothing else makes one there). Its account is the hub's to check at the send, never D1's.
+  // Stage 2 A6: a connection's write while `t:mcp_writes` is off is withdrawn (the Inhouse team switched those writes
+  // off, approved ones in their hold included; switching back on doesn't revive it). Its account is the hub's to check
+  // at the send, never D1's.
   const mcp = entry.connector === 'mcp'
-  if (mcp && opts.mcpWritesOn !== true) return { kind: 'withdraw', reason: 'policy_changed' }
+  if (mcp && !(await mcpWritesOn(db))) return { kind: 'withdraw', reason: 'policy_changed' }
   if (!mcp && !(await exists(db,
     'SELECT 1 FROM connector_accounts WHERE account_id = ? AND connected_at_ms = ? AND (disconnected_at_ms IS NULL OR disconnected_at_ms < connected_at_ms)',
     row.account_id, row.account_gen))) return { kind: 'withdraw', reason: 'account_changed' }
