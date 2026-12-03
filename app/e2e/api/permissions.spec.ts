@@ -80,7 +80,7 @@ const list = async (request: Parameters<typeof call>[0], who: typeof dana): Prom
 test('a member sees only their own permissions; an admin sees everyone\'s', async ({ request }) => {
   const mine = (await list(request, dana)).filter(p => p.id.startsWith('pg_e2e'))
   expect(mine.map(p => p.id)).toEqual([DANA_GRANT])
-  expect(mine[0]).toMatchObject({ holder: { kind: 'member', memberId: danaId }, title: 'Add tags to orders', scope: `e2e-${stamp}-dana, tag vip`, can: { remove: true } })
+  expect(mine[0]).toMatchObject({ holder: { kind: 'member', memberId: danaId }, title: 'Add tags to orders', scope: `e2e-${stamp}-dana, tag “vip”`, can: { remove: true } })
   const all = (await list(request, admin)).filter(p => p.id.startsWith('pg_e2e')).map(p => p.id).sort()
   expect(all).toEqual([DANA_GRANT, LEO_GRANT].sort())
 })

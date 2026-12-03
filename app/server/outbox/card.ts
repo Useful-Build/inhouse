@@ -8,7 +8,7 @@ import type { ActionCard, ActionKind, ActionState } from '../../shared/contract/
 import { ActionCardSchema } from '../../shared/contract/actions.ts'
 import type { MemberRole } from '../../shared/contract/members.ts'
 import { operationEntry } from './operations/index.ts'
-import type { AlwaysWords } from './operations/types.ts'
+import type { AlwaysWords, Noun } from './operations/types.ts'
 import { all, stmt } from '../db/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from './types.ts'
 import { batchSummaries, storedDetail } from './batch/rows.ts'
@@ -22,14 +22,22 @@ import type { LapseReason } from './sql.ts'
  */
 export interface StoredCard { title: string; lines: string[]; label: string; nudge: boolean; always?: AlwaysWords }
 
+/** "50 orders", "1 order"; just the number with no noun. */
+const counted = (n: number, noun?: Noun): string => `${n.toLocaleString('en-US')}${noun ? ` ${n === 1 ? noun.one : noun.many}` : ''}`
+
 /**
- * Stage 2 A4 (Fable M5, Neon 5): what "Always allow" covers, with the real daily limit, the words after "Always allow
- * covers": "tagging orders VIP, up to 50 a day. Other tags still ask.", "restocking, up to 200 units a day.". `perDay`
- * is the grant's own count under the ceiling's (the lower of the two).
+ * Stage 2 A4 (Fable M5, Neon 5): what "Always allow" covers, with the real limits, the words after "Always allow
+ * covers": "tagging orders “VIP”, up to 50 a day, 5 orders at a time. Other tags still ask.", "restocking, up to 200
+ * units a day, 50 units at a time.". Each limit is the grant's own under the ceiling's (the lower of the two): `perDay`
+ * the day's count, `unitsMax` the largest single call (said only where a call can hold more than one, `perCall`).
  */
-export function alwaysCoversText(w: AlwaysWords, perDay: number): string {
-  return `${w.what}, up to ${perDay.toLocaleString('en-US')}${w.unit ? ` ${w.unit}` : ''} a day.${w.note ? ` ${w.note}` : ''}`
+export function alwaysCoversText(w: AlwaysWords, limits: { perDay: number; unitsMax: number }): string {
+  const perCall = w.perCall ? `, ${counted(limits.unitsMax, w.perCall)} at a time` : ''
+  return `${w.what}, up to ${counted(limits.perDay, w.unit)} a day${perCall}.${w.note ? ` ${w.note}` : ''}`
 }
+
+/** Stage 2 A4: an operation's ceiling row as "Always allow"'s words read it. */
+export interface CeilingLimits { perDayMax: number; unitsMax: number }
 
 export interface Viewer { memberId: string; role: MemberRole }
 
@@ -61,7 +69,7 @@ function resultText(row: OutboxActionRow): string | undefined {
  * call's own when it is one call's batch, else the count of its changes; its lines are its first 10 items'; its totals
  * are the row's (the items on the card now).
  */
-export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batch?: BatchSummary, ceilingPerDay?: ReadonlyMap<string, number>): ActionCard {
+export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batch?: BatchSummary, ceilings?: ReadonlyMap<string, CeilingLimits>): ActionCard {
   const stored = JSON.parse(row.card_json) as StoredCard
   if (row.kind === 'batch' && batch === undefined) throw new Error(`outbox: batch ${row.id}'s card was asked for without its lines`)
   const entry = operationEntry(row.operation)
@@ -83,12 +91,12 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
   const result = resultText(row)
   // Stage 1 M3 (card details): a single action's own rows; a batch's are its items' (`firstDetails`, the items route).
   const detail = row.kind === 'batch' ? null : storedDetail(row.detail_json)
-  // Stage 2 A4: an ask card's "Always allow" says what it covers and its real daily limit: the grant it would make
-  // (the operation's grant default) under the ceiling's daily maximum now. No ceiling row read: no words.
-  const ceilingDay = ceilingPerDay?.get(row.operation)
+  // Stage 2 A4: an ask card's "Always allow" says what it covers and its real limits: the grant it would make (the
+  // operation's grant defaults) under the ceiling now. No ceiling row read: no words.
+  const ceiling = ceilings?.get(row.operation)
   const grant = entry.defaults.grant
-  const alwaysCovers = kind === 'ask' && row.kind !== 'batch' && stored.always && grant && ceilingDay !== undefined
-    ? alwaysCoversText(stored.always, Math.min(grant.perDay, ceilingDay)) : undefined
+  const alwaysCovers = kind === 'ask' && row.kind !== 'batch' && stored.always && grant && ceiling !== undefined
+    ? alwaysCoversText(stored.always, { perDay: Math.min(grant.perDay, ceiling.perDayMax), unitsMax: Math.min(grant.unitsMax, ceiling.unitsMax) }) : undefined
   return ActionCardSchema.parse({
     id: row.id,
     rev: row.rev,
@@ -145,10 +153,11 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
  */
 export async function cardsOf(db: D1Database, rows: readonly OutboxActionRow[], viewer: Viewer, nowMs: number): Promise<ActionCard[]> {
   const lines = await batchSummaries(db, rows.filter(r => r.kind === 'batch'))
-  const perDay = rows.some(r => kindOf(r) === 'ask' && r.kind !== 'batch')
-    ? new Map((await all<{ operation: string; per_day_max: number }>(db, stmt('SELECT operation, per_day_max FROM permission_ceiling'))).map(c => [c.operation, c.per_day_max]))
+  const ceilings = rows.some(r => kindOf(r) === 'ask' && r.kind !== 'batch')
+    ? new Map((await all<{ operation: string; per_day_max: number; units_max: number }>(db, stmt('SELECT operation, per_day_max, units_max FROM permission_ceiling')))
+      .map(c => [c.operation, { perDayMax: c.per_day_max, unitsMax: c.units_max }]))
     : undefined
-  return rows.map(r => cardOf(r, viewer, nowMs, r.kind === 'batch' ? lines.get(r.id) : undefined, perDay))
+  return rows.map(r => cardOf(r, viewer, nowMs, r.kind === 'batch' ? lines.get(r.id) : undefined, ceilings))
 }
 
 /**

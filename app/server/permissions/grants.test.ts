@@ -16,7 +16,7 @@ import { openStores } from '../db/stores.ts'
 import { at, ctx, lastLineId, linesSince, person as signedInPerson, personPrincipal, reset } from '../db/test-support.ts'
 import { setCeilingStmt } from './ceiling.ts'
 import { claimGuardSql } from './claim-guard.ts'
-import { alwaysAllowStmts, liveGrant, revokeAccountGrantsStmts } from './grants.ts'
+import { alwaysAllowStmts, liveGrant, revokeAccountGrantsStmts, TAGS_NOT_KNOWN } from './grants.ts'
 import { POLICY_REV } from './policy.ts'
 import { releaseUseSql, reserveUseSql, useDay } from './uses.ts'
 import { account, ceiling, channel, insertGrant, person, resetPermissions, sourceCard, tagKey } from './test-support.ts'
@@ -410,7 +410,7 @@ describe('the list and remove (failure 5)', () => {
     await insertGrant(db, b, NOW)
     const forA = await stores.permissions.list({ memberId: 'm_list_a', role: 'member' })
     expect(forA.map(p => p.holder)).toEqual([{ kind: 'member', memberId: 'm_list_a' }, { kind: 'member', memberId: 'm_list_a' }])
-    expect(forA[0]).toMatchObject({ id: a.id, title: 'Add tags to orders', tool: { accountId: 'shopify:store', label: 'Shopify' }, scope: 'store-b, tags VIP and Wholesale', can: { remove: true } })
+    expect(forA[0]).toMatchObject({ id: a.id, title: 'Add tags to orders', tool: { accountId: 'shopify:store', label: 'Shopify' }, scope: 'store-b, tags “VIP” and “Wholesale”', can: { remove: true } })
     const forAdmin = await stores.permissions.list({ memberId: 'm_list_admin', role: 'admin' })
     expect(forAdmin.map(p => p.id)[0]).toBe(b.id)
     expect(forAdmin[0]).toMatchObject({ title: 'Post messages to a channel', tool: { label: 'Slack' }, scope: '#ops', can: { remove: true } })
@@ -456,18 +456,44 @@ describe('the list and remove (failure 5)', () => {
   })
 
   // Stage 2 A4 (Neon 5): a tag grant's key is a digest, so its row names the tags of the card that made it, as that card
-  // spelled them; a grant whose card is on another key, or that has none, fails loud rather than say what it doesn't cover.
-  it('names a tag grant by its own card\'s tags, never by its key; a card on another key, or none, fails loud', async () => {
+  // spelled them. Review round 1: a card that is gone (outbox rows age out under the steps retention, grants don't), was
+  // never there (an eval-seeded grant), or is another operation's or on another key never fails the list: the row says
+  // the tags aren't known, and the grant can still be removed.
+  it('names a tag grant by its own card\'s tags, never by its key', async () => {
     const remove = await tagGrant({ ...shopGrant('member:m_list_a'), operation: 'shopify.order.tag_remove' }, ['Hold'])
     await ceiling(db, 'shopify.order.tag_remove', { enabled: true, perDayMax: 50, loweredRev: 1 })
     await insertGrant(db, remove)
-    expect((await stores.permissions.list({ memberId: 'm_list_a', role: 'member' })).map(p => [p.title, p.scope])).toEqual([['Remove tags from orders', 'store-a, tag Hold']])
-    const other = await sourceCard(db, { id: newActionId(), operation: 'shopify.order.tag_add', scopeKey: await tagKey(['rush']), args: { orderIds: ['gid://shopify/Order/1'], tags: ['rush'] } })
-    await insertGrant(db, { ...shopGrant('member:m_list_b'), scopeKey: await tagKey(['vip']), sourceAction: other })
-    await expect(stores.permissions.list({ memberId: 'm_list_b', role: 'member' })).rejects.toThrow(/no card of its own scope/)
-    await db.prepare("DELETE FROM permission_grants WHERE holder = 'member:m_list_b'").run()
-    await insertGrant(db, { ...shopGrant('member:m_list_b'), scopeKey: await tagKey(['vip']) })
-    await expect(stores.permissions.list({ memberId: 'm_list_b', role: 'member' })).rejects.toThrow(/no card of its own scope/)
+    expect((await stores.permissions.list({ memberId: 'm_list_a', role: 'member' })).map(p => [p.title, p.scope])).toEqual([['Remove tags from orders', 'store-a, tag “Hold”']])
+  })
+
+  it('a tag grant whose card is gone, never there, or not its own lists as "tags not known", for its holder and an admin, and is removed', async () => {
+    const holder = { memberId: 'm_list_b', role: 'member' } as const
+    const admin = { memberId: 'm_list_admin', role: 'admin' } as const
+    const whereFor = async (who: typeof holder | typeof admin, id: string) => (await stores.permissions.list(who)).find(p => p.id === id)?.scope
+    // Its card deleted (as the retention sweep would).
+    const gone = await tagGrant({ ...shopGrant('member:m_list_b'), id: grantId() }, ['VIP'])
+    await insertGrant(db, gone)
+    expect(await whereFor(holder, gone.id)).toBe('store-a, tag “VIP”')
+    await db.prepare('DELETE FROM outbox_actions WHERE id = ?').bind(gone.sourceAction).run()
+    expect(await whereFor(holder, gone.id)).toBe(`store-a, ${TAGS_NOT_KNOWN}`)
+    expect(await whereFor(admin, gone.id)).toBe(`store-a, ${TAGS_NOT_KNOWN}`)
+    const removed = await stores.permissions.remove({ id: gone.id, ifRev: 1 }, admin, at('m_list_admin', NOW))
+    expect('ok' in removed && removed.ok.map(p => p.id)).not.toContain(gone.id)
+    expect(await revokedOf(gone.id)).toEqual({ revoked_at_ms: NOW, revoke_reason: 'removed' })
+    // No card at all (an eval-seeded grant), and a card on another key or of another operation: the same words.
+    const none = { ...shopGrant('member:m_list_b'), id: grantId(), scopeKey: await tagKey(['vip']) }
+    await insertGrant(db, none)
+    expect(await whereFor(holder, none.id)).toBe(`store-a, ${TAGS_NOT_KNOWN}`)
+    await db.prepare('DELETE FROM permission_grants WHERE id = ?').bind(none.id).run()
+    const otherKey = await sourceCard(db, { id: newActionId(), operation: 'shopify.order.tag_add', scopeKey: await tagKey(['rush']), args: { orderIds: ['gid://shopify/Order/1'], tags: ['rush'] } })
+    const wrongKey = { ...shopGrant('member:m_list_b'), id: grantId(), scopeKey: await tagKey(['vip']), sourceAction: otherKey }
+    await insertGrant(db, wrongKey)
+    expect(await whereFor(holder, wrongKey.id)).toBe(`store-a, ${TAGS_NOT_KNOWN}`)
+    await db.prepare('DELETE FROM permission_grants WHERE id = ?').bind(wrongKey.id).run()
+    const removeCard = await sourceCard(db, { id: newActionId(), operation: 'shopify.order.tag_remove', scopeKey: await tagKey(['vip']), args: { orderIds: ['gid://shopify/Order/1'], tags: ['vip'] } })
+    const otherOp = { ...shopGrant('member:m_list_b'), id: grantId(), scopeKey: await tagKey(['vip']), sourceAction: removeCard }
+    await insertGrant(db, otherOp)
+    expect(await whereFor(admin, otherOp.id)).toBe(`store-a, ${TAGS_NOT_KNOWN}`)
   })
 
   it('routes 110 and 111 answer the list, 404 for an id the caller can\'t see, 409 with the current grant when stale', async () => {

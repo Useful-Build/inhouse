@@ -81,7 +81,7 @@ describe('collecting (failure 1)', () => {
   it('the 6th waiting card of a kind collects; the five singles stay; later calls join the same batch', async () => {
     const b = await collecting(3)
     expect(b).toMatchObject({ kind: 'batch', state: 'waiting', verdict: 'exact', guardrail: 'bulk', items_n: 3, records: 3, units: 3, tool_use_id: null })
-    expect(b.coalesce_key).toBe(`shopify.order.tag_add|shopify:store|${SHOP_GEN}|${await tagKey()}`)
+    expect(b.coalesce_key).toBe(`shopify.order.tag_add|shopify:store|${SHOP_GEN}|shop=store-a`)
     const singles = await db.prepare("SELECT COUNT(*) AS n FROM outbox_actions WHERE kind = 'single' AND state = 'waiting'").first<{ n: number }>()
     expect(singles?.n).toBe(5)
     expect((await itemsOf(db, b.id)).map(i => [i.n, i.state, i.line])).toEqual([
@@ -89,6 +89,27 @@ describe('collecting (failure 1)', () => {
     ])
     // Another chat has room for its own singles.
     expect((await ask(1, { chatId: 'c_ob_other' })).outcome).toBe('waiting')
+  })
+
+  // Stage 2 A4 (review round 1): a grant covers one exact tag set, but calls collect per shop, so a loop over many tag
+  // sets still leaves at most 5 single cards and one collecting card, whose title then names no one tag set.
+  it('calls on many tag sets collect onto one card per shop: five singles, then one batch holding the rest', async () => {
+    const tagged = (k: number) => outbox(db, clock).request(requestCtx({ nowMs: now }), { operation: 'shopify.order.tag_add', args: tagArgs(200 + k, `t${k}`) }, { mode: 'tool' })
+    const outcomes: string[] = []
+    let batchId = ''
+    for (let k = 1; k <= 40; k++) {
+      const r = await tagged(k)
+      outcomes.push(r.outcome)
+      if (r.outcome === 'collected') expect(r.action.id, `call ${k}`).toBe(batchId ||= r.action.id)
+    }
+    expect(outcomes).toEqual([...Array(5).fill('waiting'), ...Array(35).fill('collected')])
+    const cards = (await db.prepare("SELECT kind, COUNT(*) AS n FROM outbox_actions WHERE chat_id = 'c_ob_chat' AND state = 'waiting' GROUP BY kind ORDER BY kind").all()).results
+    expect(cards).toEqual([{ kind: 'batch', n: 1 }, { kind: 'single', n: 5 }])
+    const b = (await rowOf(db, batchId))!
+    expect(b).toMatchObject({ items_n: 35, scope_key: 'shop=store-a', coalesce_key: `shopify.order.tag_add|shopify:store|${SHOP_GEN}|shop=store-a` })
+    expect(JSON.parse(b.scope_json)).toEqual({ shop: 'store-a' })
+    // Each item keeps its own call: its own tag.
+    expect((await itemsOf(db, batchId)).slice(0, 2).map(i => i.line)).toEqual(['Order 206 (store-a): add t6', 'Order 207 (store-a): add t7'])
   })
 
   it('an operation that never collects is refused `too_many_waiting` at its 6th waiting card', async () => {

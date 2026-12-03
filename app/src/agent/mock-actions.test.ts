@@ -228,14 +228,14 @@ describe('asking first and Always allow (the demo catch-up, PR 1)', () => {
     const { a, now } = world()
     const card = byTitle(a, WHOLESALE)
     // Stage 2 A4: the card says what Always allow covers, the server's words with the real daily limit.
-    expect(card.alwaysCovers).toBe('tagging orders Wholesale, up to 50 a day. Other tags still ask.')
+    expect(card.alwaysCovers).toBe('tagging orders “Wholesale”, up to 50 a day, 5 orders at a time. Other tags still ask.')
     const always = a.answer(card.id, card.rev, 'always')
     const made = a.permissions()[0]!
     PermissionSchema.parse(made)
     expect(always.permissionId).toBe(made.id)
     // Stage 2 A4: the permission covers the card's exact tags, and says so.
     expect(made).toMatchObject({
-      operation: 'shopify.order.tag_add', title: 'Add tags to orders', scope: 'northline-outdoor, tag Wholesale', holder: { kind: 'member', memberId: 'm_sam' },
+      operation: 'shopify.order.tag_add', title: 'Add tags to orders', scope: 'northline-outdoor, tag “Wholesale”', holder: { kind: 'member', memberId: 'm_sam' },
       tool: { label: 'Shopify' }, limits: { perDay: 50, unitsMax: 5, unitsLabel: 'orders', effectivePerDay: 50 }, can: { remove: true },
     })
     expect(made.grantedAt.ms).toBe(now())

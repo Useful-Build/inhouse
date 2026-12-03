@@ -20,6 +20,8 @@ import type { RunSql } from '../../evals/targets/sql.ts'
 import { SHOPIFY_ACCOUNT, ceilingSql, createWriteDoor } from '../../evals/targets/write-door.ts'
 import { renderStmt } from '../db/sql.ts'
 import { setCeilingStmt } from '../permissions/ceiling.ts'
+import { TAGS_NOT_KNOWN } from '../permissions/grants.ts'
+import { openStores } from '../db/stores.ts'
 import { ACCOUNT_IDS } from './facts.ts'
 import { sendAction } from './dispatch.ts'
 import { ASKER, SHOP_GEN, fresh, notices, outbox, requestCtx, rowOf, tagArgs, world } from './test-support.ts'
@@ -201,6 +203,8 @@ describe('the door\'s limits (#497) and its full reset read-back (#498)', () => 
     expect((await door.ceilings()).find(c => c.operation === OP)).toMatchObject({ enabled: true, perDayMax: 200, unitsMax: 100, bulkThreshold: 5, batchMax: 500, rev: 1 })
     const g = await door.grant({ memberId: ASKER, operation: OP, tags: ['VIP'] })
     expect((await door.grants()).find(x => x.id === g)).toMatchObject({ perDay: 50, unitsMax: 5, holderMember: ASKER })
+    // Stage 2 A4 (review round 1): a seeded grant has no card to name its tags by; the list still answers, and says so.
+    expect((await openStores(env).permissions.list({ memberId: ASKER, role: 'member' })).find(p => p.id === g)).toMatchObject({ scope: `store-a, ${TAGS_NOT_KNOWN}` })
     // Stage 2 A4: the seeded grant covers its exact tag set only, whatever the case: another set still asks.
     expect(await outbox(db, () => T0).request(requestCtx({ nowMs: T0 }), { operation: OP, args: { orderIds: ['gid://shopify/Order/3'], tags: ['vip', 'rush'] } }, { mode: 'tool' }))
       .toMatchObject({ outcome: 'waiting', action: { verdict: 'ask' } })

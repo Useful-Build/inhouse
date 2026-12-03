@@ -121,8 +121,8 @@
       "title": "Add a tag to order 4512",
       "order": { "number": 4512, "customer": "Harbor & Pine", "amount": "1248.00" },
       "lines": ["Tag: Wholesale"],
-      "always": "tagging orders Wholesale, up to 50 a day. Other tags still ask.",
-      "where": "northline-outdoor, tag Wholesale",
+      "always": "tagging orders “Wholesale”, up to 50 a day, 5 orders at a time. Other tags still ask.",
+      "where": "northline-outdoor, tag “Wholesale”",
       "askedAt": "-3d 15:49"
     },
     {
@@ -135,8 +135,8 @@
       "title": "Remove a tag from order 4470",
       "order": { "number": 4470, "customer": "Owen Pratt", "amount": "312.50" },
       "lines": ["Tag: Hold"],
-      "always": "removing the tag Hold from orders, up to 50 a day. Other tags still ask.",
-      "where": "northline-outdoor, tag Hold",
+      "always": "removing the tag “Hold” from orders, up to 50 a day, 5 orders at a time. Other tags still ask.",
+      "where": "northline-outdoor, tag “Hold”",
       "askedAt": "0d 07:36"
     },
     {

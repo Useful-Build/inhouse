@@ -13,7 +13,7 @@ import { NUDGE_AFTER } from '../permissions/policy.ts'
 import { resolve } from '../permissions/resolve.ts'
 import type { DecideCtx, Proposed, Resolved, Verdict } from '../permissions/types.ts'
 import { reserveUseSql, useDay as dayOfUse } from '../permissions/uses.ts'
-import { itemsPage } from './batch/rows.ts'
+import { collectScope, itemsPage } from './batch/rows.ts'
 import { ADMINS_APPROVER, cardsOf, kindOf } from './card.ts'
 import type { StoredCard, Viewer } from './card.ts'
 import { detailJson } from './detail.ts'
@@ -283,7 +283,8 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         if ('refuse' in r) continue
         records += r.records
         const entry = operationEntry(r.operation)
-        const key = JSON.stringify([r.operation, r.accountId, r.scopeKey])
+        // Stage 2 A4: a kind is what collects together (`collectScope`: tag calls on any tags, per shop).
+        const key = JSON.stringify([r.operation, r.accountId, collectScope(r.operation, r.scope).scopeKey])
         const k = kinds.get(key) ?? { records: 0, at: [], collects: entry?.coalesces === true, operation: r.operation }
         k.records += r.records
         k.at.push(i)

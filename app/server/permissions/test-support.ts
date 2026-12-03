@@ -11,7 +11,7 @@ import { scopeKeyOf } from './resolve.ts'
  * operations.test.ts holds it equal to the pack's `tagsDigest` and `resolve`).
  */
 export const tagKey = async (tags: readonly string[] = ['vip'], shop = 'store-a'): Promise<string> => {
-  const canonical = tags.map(t => t.toLowerCase()).sort().join(',')
+  const canonical = tags.map(t => t.normalize('NFC').toLowerCase()).sort().join(',')
   const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical)))
   return scopeKeyOf({ shop, tags: Array.from(sum.subarray(0, 16), b => b.toString(16).padStart(2, '0')).join('') })
 }

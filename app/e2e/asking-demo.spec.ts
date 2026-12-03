@@ -53,7 +53,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(cardOf(page, WHOLESALE)).toContainText('Shopify · Your Inhouse agent asks first')
     await expect(cardOf(page, WHOLESALE)).toContainText('Tag: Wholesale')
     // Stage 2 A4 (design 4B): what Always allow covers, one line above the buttons, the button itself short.
-    await expect(cardOf(page, WHOLESALE).locator('[data-card-always]')).toHaveText('Always allow covers tagging orders Wholesale, up to 50 a day. Other tags still ask.')
+    await expect(cardOf(page, WHOLESALE).locator('[data-card-always]')).toHaveText('Always allow covers tagging orders “Wholesale”, up to 50 a day, 5 orders at a time. Other tags still ask.')
     await expect(cardOf(page, POST).locator('[data-card-always]')).toHaveText('Always allow covers posting to #ops-alerts, up to 50 a day.')
     // Allowed once three times before: Always allow comes first, as the primary button.
     await expect(buttons(page, POST)).toHaveText(['Always allow', 'Allow once', 'No'])
@@ -121,7 +121,7 @@ test('Always allow makes the permission; Always allowed shows it, and Remove tak
   await go(page, '#/settings/you-permissions')
   const made = permission(page, 'Add tags to orders')
   // Stage 2 A4: the permission covers the card's exact tags, and its row names them.
-  await expect(made).toContainText('Shopify · northline-outdoor, tag Wholesale · Up to 50 orders a day, 5 at a time')
+  await expect(made).toContainText('Shopify · northline-outdoor, tag “Wholesale” · Up to 50 orders a day, 5 at a time')
   await made.getByRole('button', { name: 'Remove: Add tags to orders' }).click()
   const ask = page.getByRole('dialog', { name: 'Stop allowing this?' })
   await expect(ask).toContainText('Add tags to orders. Your Inhouse agent will ask before it does this again.')

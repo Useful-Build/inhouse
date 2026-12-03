@@ -3,7 +3,7 @@
 // exact tag set, so "Always allow" covers that set only), one record and one unit per order, no effect flag (a tag
 // reaches no customer and moves no money), so a member may ask for it and "Always allow" may cover it within its limits.
 // Shared shape: ./shopify-order-tags.ts.
-import { itemsPerOrder, OrderTagsArgsSchema, tagsAlways, tagsBatchTitle, tagsCard, tagsDetail, tagsFacts, tagsItemLine, tagsItemRow, tagsScope, tagsWhere, type OrderTagsArgs } from './shopify-order-tags.ts'
+import { itemsPerOrder, OrderTagsArgsSchema, tagsAlways, tagsBatchTitle, tagsCollectScope, tagsCard, tagsDetail, tagsFacts, tagsItemLine, tagsItemRow, tagsScope, tagsWhere, type OrderTagsArgs } from './shopify-order-tags.ts'
 import type { OperationEntry } from '../../../outbox/operations/types.ts'
 
 export { OrderTagsArgsSchema as TagAddArgsSchema }
@@ -37,4 +37,5 @@ export const shopifyOrderTagAdd: OperationEntry<TagAddArgs> & { key: 'shopify.or
   card: a => tagsCard('Add', a),
   always: a => tagsAlways('add', a),
   grantWhere: tagsWhere,
+  collectScope: tagsCollectScope,
 }

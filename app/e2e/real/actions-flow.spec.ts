@@ -246,7 +246,7 @@ test('a permission removed during the hold stops the send: the card asks again a
   const rows = page.locator('[data-permission]').filter({ hasText: 'Shopify' })
   await expect(rows).toHaveCount(1)
   // Stage 2 A4: the row names the tag the permission covers, and the next action carries it (on another order).
-  await expect(rows.first()).toContainText(`tag ${firstTag}`)
+  await expect(rows.first()).toContainText(`tag “${firstTag}”`)
   const row = await propose(request, firstTag, 'approved', undefined, OTHER_ORDER)
   await rows.first().getByRole('button', { name: /^Remove: / }).click()
   const ask = page.getByRole('dialog', { name: 'Stop allowing this?' }).or(page.getByRole('alertdialog', { name: 'Stop allowing this?' }))

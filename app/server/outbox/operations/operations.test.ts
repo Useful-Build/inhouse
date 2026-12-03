@@ -16,6 +16,7 @@ import { fc, test } from '@fast-check/vitest'
 import { ScopeKeyArgSchema } from '../../../shared/contract/audit.ts'
 import { canonicalTags, TagSchema, tagsDigest } from '../../packs/ecommerce-shopify/operations/shopify-order-tags.ts'
 import { tagKey } from '../../permissions/test-support.ts'
+import { alwaysCoversText } from '../card.ts'
 import { RUSH_TAGS, VIP_TAGS } from '../../permissions/test-arbitraries.ts'
 
 const facts: ResolveFacts = {
@@ -93,6 +94,10 @@ describe('the tag scope (Stage 2 A4)', () => {
     expect(VIP_TAGS).toBe(VIP_DIGEST)
     expect(await tagKey()).toBe(`shop=store-a&tags=${VIP_DIGEST}`)
     expect(canonicalTags(['VIP', 'Rush', 'gift'])).toBe('gift,rush,vip')
+    // Review round 1: composed and decomposed forms are one tag (NFC first), and so are the Kelvin sign and a K.
+    expect(await tagsDigest(['caf\u00e9'])).toBe(await tagsDigest(['cafe\u0301']))
+    expect(await tagsDigest(['\u212a-tag'])).toBe(await tagsDigest(['k-tag']))
+    expect(await tagKey(['cafe\u0301'])).toBe(await tagKey(['caf\u00e9']))
   })
 
   test.prop([tagSet, tagSet])('two sets get one key exactly when Shopify would see the same tags, for both operations', async (a, b) => {
@@ -115,12 +120,18 @@ describe('the tag scope (Stage 2 A4)', () => {
   it('says what Always allow covers with the call\'s own tags, and that other tags still ask', () => {
     const one = { orderIds: ['gid://shopify/Order/42'], tags: ['VIP'] }
     const three = { orderIds: ['gid://shopify/Order/42'], tags: ['VIP', 'Wholesale', 'Gift'] }
-    expect(OPERATIONS['shopify.order.tag_add'].always!(one, facts)).toEqual({ what: 'tagging orders VIP', note: 'Other tags still ask.' })
-    expect(OPERATIONS['shopify.order.tag_add'].always!(three, facts)).toEqual({ what: 'tagging orders VIP, Wholesale and Gift', note: 'Other tags still ask.' })
-    expect(OPERATIONS['shopify.order.tag_remove'].always!(one, facts)).toEqual({ what: 'removing the tag VIP from orders', note: 'Other tags still ask.' })
-    expect(OPERATIONS['shopify.order.tag_remove'].always!(three, facts).what).toBe('removing the tags VIP, Wholesale and Gift from orders')
-    expect(OPERATIONS['shopify.order.tag_add'].grantWhere!('store-a', three)).toBe('store-a, tags VIP, Wholesale and Gift')
-    expect(OPERATIONS['shopify.order.tag_remove'].grantWhere!('store-a', one)).toBe('store-a, tag VIP')
+    const ORDERS = { one: 'order', many: 'orders' }
+    // Review round 1: each tag quoted, so one tag "VIP and rush" can't read as two.
+    expect(OPERATIONS['shopify.order.tag_add'].always!(one, facts)).toEqual({ what: 'tagging orders “VIP”', perCall: ORDERS, note: 'Other tags still ask.' })
+    expect(OPERATIONS['shopify.order.tag_add'].always!(three, facts)).toEqual({ what: 'tagging orders “VIP”, “Wholesale” and “Gift”', perCall: ORDERS, note: 'Other tags still ask.' })
+    expect(OPERATIONS['shopify.order.tag_remove'].always!(one, facts)).toEqual({ what: 'removing the tag “VIP” from orders', perCall: ORDERS, note: 'Other tags still ask.' })
+    expect(OPERATIONS['shopify.order.tag_remove'].always!(three, facts).what).toBe('removing the tags “VIP”, “Wholesale” and “Gift” from orders')
+    expect(OPERATIONS['shopify.order.tag_add'].always!({ orderIds: ['gid://shopify/Order/42'], tags: ['VIP and rush'] }, facts).what).toBe('tagging orders “VIP and rush”')
+    expect(OPERATIONS['shopify.order.tag_add'].grantWhere!('store-a', three)).toBe('store-a, tags “VIP”, “Wholesale” and “Gift”')
+    expect(OPERATIONS['shopify.order.tag_remove'].grantWhere!('store-a', one)).toBe('store-a, tag “VIP”')
+    // The card's whole line, with both limits; one call of one is "1 order".
+    expect(alwaysCoversText(OPERATIONS['shopify.order.tag_add'].always!(one, facts), { perDay: 50, unitsMax: 5 })).toBe('tagging orders “VIP”, up to 50 a day, 5 orders at a time. Other tags still ask.')
+    expect(alwaysCoversText(OPERATIONS['shopify.order.tag_add'].always!(one, facts), { perDay: 1, unitsMax: 1 })).toBe('tagging orders “VIP”, up to 1 a day, 1 order at a time. Other tags still ask.')
   })
 })
 
@@ -311,7 +322,9 @@ describe('the table keeps the class rules (M3-A)', () => {
       expect(Object.hasOwn(sample, e.key), e.key).toBe(true)
       expect(e.always(e.args.parse(sample[e.key]), facts1).what, e.key).toMatch(/^[a-z]/)
     }
-    expect(OPERATIONS['shopify.inventory.restock'].always!(sample['shopify.inventory.restock'] as never, facts1)).toEqual({ what: 'restocking', unit: 'units' })
+    expect(OPERATIONS['shopify.inventory.restock'].always!(sample['shopify.inventory.restock'] as never, facts1)).toEqual({ what: 'restocking', unit: { one: 'unit', many: 'units' }, perCall: { one: 'unit', many: 'units' } })
+    expect(alwaysCoversText(OPERATIONS['shopify.inventory.restock'].always!(sample['shopify.inventory.restock'] as never, facts1), { perDay: 200, unitsMax: 50 })).toBe('restocking, up to 200 units a day, 50 units at a time.')
+    expect(alwaysCoversText(OPERATIONS['slack.channel.post'].always!(PostArgsSchema.parse(sample['slack.channel.post']), facts1), { perDay: 50, unitsMax: 1 })).toBe('posting to #ops, up to 50 a day.')
     expect(OPERATIONS['slack.channel.post'].always!(PostArgsSchema.parse(sample['slack.channel.post']), facts1)).toEqual({ what: 'posting to #ops' })
   })
   it('says which limits apply as the entry does (its data\'s limits, shared/packs)', () => {

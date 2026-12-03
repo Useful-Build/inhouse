@@ -64,12 +64,14 @@ describe("the demo's actions say what the server says", () => {
   // server's words for those calls (card.ts `alwaysCoversText`, grants.ts `whereOf`), at the demo's limits.
   test('each ask card says what Always allow covers as the server does, and a tag card\'s permission names its exact tags', () => {
     const facts = { listedChannels: [{ id: 'C0DEMO0001', name: 'ops-alerts' }] } as unknown as ResolveFacts
-    const perDay = (op: string) => Math.min(demo.operations[op]!.perDay!, demo.operations[op]!.ceilingPerDay)
-    const words = (op: 'shopify.order.tag_add' | 'shopify.order.tag_remove', tags: string[]) => alwaysCoversText(OPERATIONS[op].always!({ orderIds: ['gid://shopify/Order/1'], tags }, facts), perDay(op))
+    const limits = (op: string) => ({
+      perDay: Math.min(demo.operations[op]!.perDay!, demo.operations[op]!.ceilingPerDay), unitsMax: Math.min(demo.operations[op]!.unitsMax!, demo.operations[op]!.ceilingUnitsMax),
+    })
+    const words = (op: 'shopify.order.tag_add' | 'shopify.order.tag_remove', tags: string[]) => alwaysCoversText(OPERATIONS[op].always!({ orderIds: ['gid://shopify/Order/1'], tags }, facts), limits(op))
     expect(single('ac_demoWholesaleTag000000').always).toBe(words('shopify.order.tag_add', ['Wholesale']))
     expect(single('ac_demoPriyaHoldTag000000').always).toBe(words('shopify.order.tag_remove', ['Hold']))
     const post = single('ac_demoOpsAlertsPost00000')
-    expect(post.always).toBe(alwaysCoversText(OPERATIONS['slack.channel.post'].always!({ channel: '#ops-alerts', text: post.lines[0]! }, facts), perDay('slack.channel.post')))
+    expect(post.always).toBe(alwaysCoversText(OPERATIONS['slack.channel.post'].always!({ channel: '#ops-alerts', text: post.lines[0]! }, facts), limits('slack.channel.post')))
     expect(single('ac_demoWholesaleTag000000').where).toBe(tagsWhere('northline-outdoor', { orderIds: ['gid://shopify/Order/4512'], tags: ['Wholesale'] }))
     expect(single('ac_demoPriyaHoldTag000000').where).toBe(tagsWhere('northline-outdoor', { orderIds: ['gid://shopify/Order/4470'], tags: ['Hold'] }))
     // Every waiting ask card a grant can cover says it; no other card does.
