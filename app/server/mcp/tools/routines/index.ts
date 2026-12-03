@@ -12,7 +12,7 @@ import type { RoutineRow } from '../../../routines/rows.ts'
 import { DaysSchema, TimeSchema, daysMask, parseTime, scheduleWords } from '../../../routines/schedule.ts'
 import { nextSlot, scheduledTime } from '../../../routines/slots.ts'
 import { createRoutine, deleteRoutine, listRoutines, readRoutine, resultWords, runNow, updateRoutine } from '../../../routines/store.ts'
-import type { At, UpdateOutcome } from '../../../routines/store.ts'
+import type { At, RunNowOutcome, UpdateOutcome } from '../../../routines/store.ts'
 import { REASON } from '../../../../shared/contract/error-codes.ts'
 import { MAX_TEAM_ROUTINES } from '../../../../shared/contract/keys.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
@@ -25,6 +25,13 @@ export const NOT_ALLOWED_TEXT = 'Only the person who set it up or an admin can c
 export const ROUTINE_LIMIT_TEXT = `This brand already has ${MAX_TEAM_ROUTINES} routines, the most it can have. Delete one on the Routines page, then try again.`
 export const SYSTEM_INSTRUCTION_TEXT = "This routine is built in, so its instructions can't be changed. Its schedule and on/off can."
 const IN_ROUTINE = refusal('forbidden', "A routine's own run can list routines but can't create, change, delete or run one. Say what you'd change in your summary instead.")
+/** Why Run now was refused, as its cause (store.ts `runNow`): the brand's time zone isn't a real zone, or every model is off. */
+export const RUN_BLOCKED_TEXT = (o: Extract<RunNowOutcome, { refused: string }>): string =>
+  o.refused !== 'settings'
+    ? "The routine can't run right now: the brand's time zone setting isn't a real time zone. Tell the person an admin can pick one in Settings, under Time zone."
+    : o.code === 'forbidden' && o.reason === 'model_off'
+      ? "The routine can't run right now: every model is switched off for this brand. Tell the person an admin can switch one on in Settings, under Models."
+      : "The routine can't run right now: the brand's model settings can't be used. Tell the person an admin can check them in Settings, under Models."
 const NOT_FOUND = (id: string) => refusal('not_found', `No routine has routine_id "${id}". Use routine_list to find it, then try again.`)
 const CONFLICT = refusal('conflict', 'That routine changed while you were working on it. Call routine_list to see it as it is now, then try again.')
 
@@ -165,7 +172,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       }
       if ('conflict' in o) return refusal('run_open', 'A run is still going. Try again when it finishes.')
       if (o.refused === 'not_found') return NOT_FOUND(routine_id)
-      return refusal('unavailable', "The routine can't run right now: the brand's settings don't allow a run. Tell the person and suggest they check Settings.")
+      return refusal('unavailable', RUN_BLOCKED_TEXT(o))
     },
   }),
 }

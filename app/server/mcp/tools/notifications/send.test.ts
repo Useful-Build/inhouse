@@ -184,7 +184,7 @@ describe('a post to a listed channel follows the same rule as any Slack post (M2
   it('a headline or text the hub would refuse by its own measure (UTF-16) is refused before any card', async () => {
     const { scope } = await setup()
     const r = await send({ to: { channels: ['ops-alerts'] }, title: '\u{1F600}'.repeat(61), text: 'x', format: 'message' }, scope, wiring().deps)
-    expect(text(r)).toBe('#ops-alerts: refused: invalid_args (The details of that action aren’t valid, so nothing was asked or sent.)')
+    expect(text(r)).toBe('#ops-alerts: refused: invalid_args (The details of that action aren’t valid (title is too long for Slack), so nothing was asked or sent. Fix it and propose the action again.)')
     expect(await actions()).toEqual([])
   })
 
