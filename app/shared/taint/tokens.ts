@@ -276,7 +276,7 @@ function walkJson(root: unknown, sink: Sink, shape: ReadonlyMap<string, ShapeRul
     const rule = data && shape ? shape.get(path) : undefined
     if (typeof v === 'string') {
       const head = v.trimStart()[0]
-      let forms = [v]
+      const forms = [v]
       if (head === '{' || head === '[') {
         const inner = nest < MAX_NESTED_JSON ? parseJson(v) : { ok: false as const }
         if (inner.ok) {
@@ -285,9 +285,14 @@ function walkJson(root: unknown, sink: Sink, shape: ReadonlyMap<string, ShapeRul
         }
         // S-21: JSON that doesn't parse (a long answer cut short, or nested past the limit) is read raw and with its
         // string escapes decoded, so `\njohn@example.com` is captured as `john@example.com` too, never only as
-        // `njohn@...`. Both forms are kept (fail closed: more tokens, never fewer).
-        const decoded = decodeJsonEscapes(v)
-        if (decoded !== v) forms = [v, decoded]
+        // `njohn@...`. Decoded again for JSON encoded inside JSON (#902 round 2: `\\n` after one decode), up to
+        // MAX_NESTED_JSON times or until nothing changes. Every form is kept (fail closed: more tokens, never fewer).
+        for (let i = 0, f = v; i < MAX_NESTED_JSON; i++) {
+          const next = decodeJsonEscapes(f)
+          if (next === f) break
+          forms.push(next)
+          f = next
+        }
       }
       for (const f of forms) {
         if (rule === 'text') {

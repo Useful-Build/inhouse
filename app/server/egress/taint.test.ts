@@ -108,6 +108,10 @@ describe('JSON-aware capture (escapes never glue characters onto a token)', () =
     expect(() => JSON.parse(cut)).toThrow()
     const tokens = resultTokens(hubBody({ texts: [cut, 'cut here: 10 more bytes'] }), { route: 'hub', tool: null })
     expect(tokens).toEqual(expect.arrayContaining(['john.smith@example.com', 'jane.doe@example.org', '4f9c2d7e-1b3a-4c5d-8e9f-0a1b2c3d4e5f', 'ord_abc123def456']))
+    // #902 round 2: JSON encoded inside JSON, cut short: `\\n` after one decode, still read clean.
+    const nested = JSON.stringify({ result: JSON.stringify({ notes: 'Contacts:\njohn.smith@example.com\n' + 'lorem '.repeat(50) }) }).slice(0, -20)
+    expect(() => JSON.parse(nested)).toThrow()
+    expect(resultTokens(hubBody({ texts: [nested, 'cut here: 20 more bytes'] }), { route: 'hub', tool: null })).toContain('john.smith@example.com')
     // The raw form is still read too (fail closed), so the glued token is there beside the clean one.
     expect(tokens).toContain('njohn.smith@example.com')
     // An escaped backslash stays a backslash: `\\n` decodes to a backslash and an `n`, never a line break.
