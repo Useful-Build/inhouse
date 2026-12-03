@@ -475,6 +475,47 @@ describe('more refusals (review fold)', () => {
   })
 })
 
+describe('the text preview of a long file (S-17)', () => {
+  const LIMIT = 16 * 1024
+  const previewOf = async (name: string, body: string, type = 'text/markdown') => {
+    const chat = await newChat(A, 'Long files')
+    const id = await output(chat, name, body, type)
+    return (await listAll(personPrincipal(A, 'member'))).find(f => f.id === id)!
+  }
+  it('a file of exactly 16 KB is shown whole, with no cut flag', async () => {
+    const body = 'a'.repeat(LIMIT)
+    const f = await previewOf(`exact-${uniq()}.md`, body)
+    expect(f.text).toBe(body)
+    expect(f.textCut).toBeUndefined()
+  })
+  it('a 40 KB markdown file shows its first 16 KB and says it was cut', async () => {
+    const line = '# Heading\nOne more line of the report.\n'
+    const body = line.repeat(Math.ceil(40_000 / line.length))
+    expect(enc.encode(body).length).toBeGreaterThan(40_000)
+    const f = await previewOf(`long-${uniq()}.md`, body)
+    expect(f.textCut).toBe(true)
+    expect(f.text).toBe(body.slice(0, LIMIT))
+    expect(f.size).toMatch(/^(39|40|41) KB$/)
+  })
+  it('a cut in the middle of a character drops that character: no broken one at the end', async () => {
+    // 16,383 ASCII bytes, then a 3-byte character that starts at the last byte of the limit.
+    const body = `${'a'.repeat(LIMIT - 1)}€ and more after it`
+    const f = await previewOf(`euro-${uniq()}.csv`, body, 'text/csv')
+    expect(f.textCut).toBe(true)
+    expect(f.text).toBe('a'.repeat(LIMIT - 1))
+    expect(f.text).not.toContain('\ufffd')
+  })
+  it('a long CSV, JSON or text file is cut the same way; a long image or PDF gets no text', async () => {
+    for (const [name, type] of [['t.csv', 'text/csv'], ['t.json', 'application/json'], ['t.txt', 'text/plain']] as const) {
+      const f = await previewOf(`${uniq()}-${name}`, 'x'.repeat(LIMIT + 500), type)
+      expect([name, f.textCut, f.text?.length]).toEqual([name, true, LIMIT])
+    }
+    const pdf = await previewOf(`${uniq()}.pdf`, '%PDF-1.7\n'.padEnd(LIMIT + 500, 'x'), 'application/pdf')
+    expect(pdf.text).toBeUndefined()
+    expect(pdf.textCut).toBeUndefined()
+  })
+})
+
 describe('the trash listing (review fold)', () => {
   it("lists deleted files' names and metadata only: no text preview, no image src, to anyone", async () => {
     const chat = await newChat(A, 'Ann only')

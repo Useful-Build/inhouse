@@ -8,6 +8,20 @@ export const MAX_SEGMENT_BYTES = 255
 const utf8 = new TextEncoder()
 
 /**
+ * A name with each `#` (a run of them, with the spaces around it) put as `No.`, which the files route can carry:
+ * "Invoice #1042.pdf" is saved as "Invoice No. 1042.pdf". Works on a whole path, one segment at a time (a `/` is never
+ * touched). Idempotent, and a name without a `#` comes back as it is. `badFileName` still refuses a `#`: this runs
+ * first, on the way in.
+ */
+export function rewriteHash(path: string): string {
+  if (!path.includes('#')) return path
+  return path
+    .split('/')
+    .map((s) => s.replace(/ *#+ */g, (run, at: number) => `${at === 0 ? '' : ' '}No.${at + run.length >= s.length ? '' : ' '}`))
+    .join('/')
+}
+
+/**
  * True for a path the files route can't carry: an empty, `.` or `..` segment (a leading or trailing `/` too), a `#` or
  * `\` anywhere, a control character (NUL, C0, DEL, C1), a segment over 255 UTF-8 bytes, or an unpaired surrogate.
  */

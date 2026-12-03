@@ -74,6 +74,22 @@ test('two uploads with one name never collide: each has its own path', async ({ 
   expect(list.json.items).toHaveLength(2)
 })
 
+test('"Invoice #1042.pdf" is accepted and kept as "Invoice No. 1042.pdf"; a backslash or a dot segment is still refused (S-14)', async ({ request }) => {
+  const chatId = await seedChat(request, dana)
+  const pdf = Buffer.from('%PDF-1.7\n%e2e\n')
+  const up = await upload(request, dana, chatId, 'Invoice #1042.pdf', pdf)
+  expect(up.status, up.text).toBe(201)
+  expect(up.json.name).toBe('Invoice No. 1042.pdf')
+  expect(up.json.path).toBe(`inputs/${up.json.fileId}-Invoice No. 1042.pdf`)
+  const list = await call(request, dana, 'GET', `/api/chats/${chatId}/files`)
+  expect(list.json.items.map((i: { name: string }) => i.name)).toEqual(['Invoice No. 1042.pdf'])
+  const got = await call(request, dana, 'GET', `/api/files/${up.json.fileId}`)
+  expect(got.status, got.text).toBe(200)
+  expect(got.bytes.equals(pdf)).toBe(true)
+  expect(got.headers['content-disposition']).toContain('filename="Invoice No. 1042.pdf"')
+  for (const name of ['bad\\name #1.pdf', 'a/b #1.pdf', '..']) expectError(await upload(request, dana, chatId, name, 'x'), 400, 'invalid')
+})
+
 test('another member, the Admin and smoke get 404 on someone else\'s chat and its input file', async ({ request }) => {
   const chatId = await seedChat(request, dana)
   const up = await upload(request, dana, chatId, 'private.csv', 'x,1\n')

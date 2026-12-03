@@ -17,7 +17,7 @@ import { FileListing, type FileCaps, type RunEventBody } from '../../../shared/p
 import { badProxyPath } from '../proxy/server.ts'
 import type { Fetch } from '../store/adapter.ts'
 import { NotFollowed, closeDir, inDir, list, lstatIn, openBelow, openChild, openDir, readFileIn, type Dir } from './safe-dir.ts'
-import { badFileName } from '../../../shared/files/names.ts'
+import { badFileName, rewriteHash } from '../../../shared/files/names.ts'
 import { FILE_TOO_MANY_TOKENS } from '../../../shared/protocol/file-refusals.ts'
 import { sniffType } from '../../../shared/files/sniff.ts'
 
@@ -36,6 +36,7 @@ type Refusal = Extract<FileEvent, { type: 'file_refused' }>
 /**
  * The URL path for a file under the proxy's `/files/` route, every segment `encodeURIComponent`-encoded; null for a
  * name the proxy can't carry (`#` or `\` anywhere, a `.` or `..` segment, an empty segment, an unpaired surrogate).
+ * A `#` is never sent: a save puts it as `No.` first (`rewriteHash`), so the proxy's path rule stays as it is.
  */
 export function filesPath(path: string): string | null {
   if (badFileName(path)) return null
@@ -271,6 +272,8 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
 
   // What this run's saves have done so far: a stop's deadline can cut one save, and a later one picks up from there.
   const handled = new Set<string>()
+  /** Each path this run saved, by the path it was stored under: two files that would share one name are never both saved. */
+  const stored = new Map<string, string>()
   let count = 0
   let refusals = 0
   let unsent = 0
@@ -340,8 +343,13 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
       if (st === null) return
       if (!st.isFile()) return refuse({ type: 'file_refused', path: shown, reason: 'type_not_allowed' })
       if (before.get(rel) === sig(st)) return void handled.add(shown)
-      const url = filesPath(path)
-      if (url === null || path.length > 1024) return refuse({ type: 'file_refused', path: shown, reason: 'bad_name', bytes: st.size })
+      // A `#` is saved as `No.` (the files route can't carry it): the stored path is what the Library and the next run see.
+      const storedPath = rewriteHash(path)
+      const url = filesPath(storedPath)
+      if (url === null || storedPath.length > 1024) return refuse({ type: 'file_refused', path: shown, reason: 'bad_name', bytes: st.size })
+      // Two files this run that map to one stored name (`a #1.pdf` and `a No. 1.pdf`) would save over each other.
+      const other = stored.get(storedPath)
+      if (other !== undefined && other !== path) return refuse({ type: 'file_refused', path: shown, reason: 'bad_name', bytes: st.size })
       // A second link could be a file from anywhere the session's user can read.
       if (st.nlink > 1) return refuse({ type: 'file_refused', path, reason: 'type_not_allowed', bytes: st.size })
       if (st.size > caps.maxFileBytes) return refuse({ type: 'file_refused', path, reason: 'too_large', bytes: st.size })
@@ -380,7 +388,22 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
         return refuse({ type: 'file_refused', path, reason: 'save_failed', bytes: body.length })
       }
       handled.add(path)
-      await emit({ type: 'file_saved', path, bytes: body.length, contentType, sha256 })
+      stored.set(storedPath, path)
+      if (storedPath !== path) {
+        // The agent's own folder says what the file is called now, so the next turn finds it under its saved name.
+        // Never over a file already there (another one of the agent's), and a failure only leaves the old name.
+        const leaf = storedPath.slice(storedPath.lastIndexOf('/') + 1)
+        if (leaf !== name) {
+          try {
+            if ((await lstatIn(dir, leaf).catch(() => null)) !== null) throw Object.assign(new Error('name taken'), { code: 'EEXIST' })
+            await rename(inDir(dir, name), inDir(dir, leaf))
+            handled.add(`${path.slice(0, path.length - name.length)}${leaf}`)
+          } catch (e) {
+            log({ type: 'file_rename_skipped', ...errnoOf(e) })
+          }
+        }
+      }
+      await emit({ type: 'file_saved', path: storedPath, bytes: body.length, contentType, sha256 })
     } finally {
       await closeDir(dir)
     }

@@ -278,8 +278,8 @@ Library: browse and filter
 Library: viewer
   Path:     Library -> open a file
   Selector: viewer window, link back to the source
-  Expected: the viewer opens, its link goes to the chat, routine or approval, arrow keys step through files, Back closes it
-  Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, e2e/page-details.spec.ts
+  Expected: the viewer opens, its link goes to the chat, routine or approval, arrow keys step through files, Back closes it; a text, Markdown, CSV or JSON file over 16 KB previews its first 16 KB (cut on a whole character) with "Showing the first 16 KB. Download to see all." under it, and a shorter one shows whole with no note (product build; the demo's sample files are all short); downloads keep a data file's own name (tsv, log, yaml, yml, ini, toml, ics, vcf, sql) and add .txt to anything that could run or render (html, svg, xml, js, py, sh ...); a file named with a # is saved with it as No. ("Invoice #1042.pdf" is kept as "Invoice No. 1042.pdf")
+  Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, e2e/page-details.spec.ts, e2e/api/library.spec.ts, e2e/api/attachments.spec.ts, server/files/kinds.test.ts, server/files-io/caps.test.ts
 
 Library: select and delete
   Path:     Library -> Select -> Delete

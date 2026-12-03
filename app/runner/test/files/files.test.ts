@@ -1,6 +1,7 @@
 // Saving `outputs/` and restoring the chat's files. Ways it could fail, written first:
-// - a name the proxy refuses (`#`) is sent anyway and fails as `save_failed`, or a name it can carry (spaces, unicode)
-//   is refused; an encoded name doesn't decode back to the file's own;
+// - a name the proxy refuses (`#`) is sent anyway and fails as `save_failed`, or is refused instead of saved under
+//   `No.` (S-14), or a name it can carry (spaces, unicode) is refused; an encoded name doesn't decode back to the file's
+//   own; a rewritten name overwrites another file's, or its local rename overwrites one, or `file_saved` names the old path;
 // - a file over the size cap is read or sent; the count cap lets one more through; a type is taken from the name, not
 //   the bytes; a symlink is followed;
 // - an unchanged file (or one just restored) is saved again;
@@ -113,18 +114,70 @@ describe('names through /files/', () => {
     },
   )
 
-  it('saves names with spaces and unicode under their own names; refuses one with # as bad_name', async () => {
+  it('saves names with spaces and unicode under their own names, and a # as No. (the proxy still never sees one)', async () => {
     out('quarterly report.pdf', PDF)
     out('résumé ✓ 日本.pdf', PDF)
     out('issue #4.pdf', PDF)
     const events = await saveAll()
     expect(events).toEqual([
-      { type: 'file_refused', path: 'outputs/issue #4.pdf', reason: 'bad_name', bytes: PDF.length },
+      { type: 'file_saved', path: 'outputs/issue No. 4.pdf', bytes: PDF.length, contentType: 'application/pdf', sha256: PDF_SHA },
       { type: 'file_saved', path: 'outputs/quarterly report.pdf', bytes: PDF.length, contentType: 'application/pdf', sha256: PDF_SHA },
       { type: 'file_saved', path: 'outputs/résumé ✓ 日本.pdf', bytes: PDF.length, contentType: 'application/pdf', sha256: PDF_SHA },
     ])
-    expect([...egress.files.keys()].sort()).toEqual(['outputs/quarterly report.pdf', 'outputs/résumé ✓ 日本.pdf'])
-    expect(egress.calls.some((c) => c.includes('#'))).toBe(false)
+    expect([...egress.files.keys()].sort()).toEqual(['outputs/issue No. 4.pdf', 'outputs/quarterly report.pdf', 'outputs/résumé ✓ 日本.pdf'])
+    expect(egress.calls.some((c) => c.includes('#') || c.includes('%23'))).toBe(false)
+  })
+
+  it('the agent\'s own file is renamed to the saved name, so the next turn finds it there; a second save does not save it again', async () => {
+    out('Invoice #1042.pdf', PDF)
+    out('Q #1/Order #7.pdf', PDF)
+    const { f } = files()
+    const events: RunEventBody[] = []
+    await f.save(new Map(), (e) => void events.push(e))
+    expect(events.map((e) => (e.type === 'file_saved' ? e.path : e.type))).toEqual(['outputs/Invoice No. 1042.pdf', 'outputs/Q No. 1/Order No. 7.pdf'])
+    expect(existsSync(join(cwd, 'outputs', 'Invoice No. 1042.pdf'))).toBe(true)
+    expect(existsSync(join(cwd, 'outputs', 'Invoice #1042.pdf'))).toBe(false)
+    // Only the file's own name is renamed; its folder stays as the agent made it.
+    expect(existsSync(join(cwd, 'outputs', 'Q #1', 'Order No. 7.pdf'))).toBe(true)
+    const before = egress.calls.length
+    const again: RunEventBody[] = []
+    await f.save(new Map(), (e) => void again.push(e))
+    expect(again).toEqual([])
+    expect(egress.calls.length).toBe(before)
+  })
+
+  it('two files that would share one saved name: the later one is refused as bad_name, neither overwrites the other', async () => {
+    const more = Buffer.concat([PDF, Buffer.from('more')])
+    out('a No. 1.pdf', PDF)
+    out('a #1.pdf', more) // sorts first, so it takes the name
+    const events = await saveAll()
+    expect(events).toEqual([
+      { type: 'file_saved', path: 'outputs/a No. 1.pdf', bytes: more.length, contentType: 'application/pdf', sha256: PDF_MORE_SHA },
+      { type: 'file_refused', path: 'outputs/a No. 1.pdf', reason: 'bad_name', bytes: PDF.length },
+    ])
+    expect(Buffer.from(egress.files.get('outputs/a No. 1.pdf')!.body)).toEqual(more)
+    // Nothing was renamed over the other file: both are still on the agent's disk with their own bytes.
+    expect(readFileSync(join(cwd, 'outputs', 'a No. 1.pdf'))).toEqual(PDF)
+    expect(readFileSync(join(cwd, 'outputs', 'a #1.pdf'))).toEqual(more)
+  })
+
+  it('never renames over another file of the agent: the file keeps its name when the new one is taken', async () => {
+    out('a #1.pdf', PDF)
+    out('a No. 1.pdf', PDF)
+    const before = new Map<string, string>()
+    // `a No. 1.pdf` is unchanged (as a restored copy would be), so only `a #1.pdf` is saved.
+    const snap = await snapshotOutputs(cwd)
+    before.set('a No. 1.pdf', snap.get('a No. 1.pdf')!)
+    const events = await saveAll(caps(), before)
+    expect(events).toEqual([{ type: 'file_saved', path: 'outputs/a No. 1.pdf', bytes: PDF.length, contentType: 'application/pdf', sha256: PDF_SHA }])
+    expect(existsSync(join(cwd, 'outputs', 'a #1.pdf'))).toBe(true)
+    expect(existsSync(join(cwd, 'outputs', 'a No. 1.pdf'))).toBe(true)
+  })
+
+  it('a name still refused after the rewrite (a backslash beside the #) is refused with its own path', async () => {
+    out('odd\\name #1.pdf', PDF)
+    expect(await saveAll()).toEqual([{ type: 'file_refused', path: 'outputs/odd\\name #1.pdf', reason: 'bad_name', bytes: PDF.length }])
+    expect(egress.files.size).toBe(0)
   })
 })
 
