@@ -38,8 +38,15 @@ export const SkillDefSchema = z.object({
 })
 export type SkillDef = z.infer<typeof SkillDefSchema>
 
-/** Route 84, `GET /api/skills/:name`: a skill's instructions (no frontmatter), the tools it reads and when it last changed. */
-export const SkillPageSchema = z.strictObject({ body: z.string(), tools: z.array(z.string()), updatedAt: InstantSchema })
+/**
+ * Route 84, `GET /api/skills/:name`: a skill's instructions (no frontmatter), the tools it reads and when it last changed.
+ * A brand skill's answer also carries its id, rev, description and sharing (Stage 2 A1): the Skills page's sharing click
+ * sends this rev to route 87, so it shares exactly the version the person read here.
+ */
+export const SkillPageSchema = z.strictObject({
+  body: z.string(), tools: z.array(z.string()), updatedAt: InstantSchema,
+  id: z.string().optional(), rev: z.number().int().min(1).optional(), description: z.string().optional(), visibility: BrandSkillVisibilitySchema.optional(),
+})
 export type SkillPage = z.infer<typeof SkillPageSchema>
 
 /** Route 85, `POST /api/skills/brand/:id/delete`: the brand skill at the revision last read. */
@@ -50,6 +57,12 @@ export const BrandSkillDeleteInputSchema = z.strictObject({ ifRev: z.number().in
  * back, at the revision they saw, so the click shares exactly that version.
  */
 export const BrandSkillSharingInputSchema = z.strictObject({ visibility: BrandSkillVisibilitySchema, ifRev: z.number().int().min(1).max(999_999_999) })
+
+/**
+ * Route 87's `no_owner` refusal in plain words: a team skill whose maker's data is deleted can't go back to Just me (it
+ * would load in nobody's chats).
+ */
+export const BRAND_SKILL_NO_OWNER_TEXT = 'The person who made this skill has left, so as Just me it would be used in nobody\'s chats. If the team shouldn\'t use it any more, delete it instead.'
 
 export const SkillSuggestionSchema = z.object({ n: z.string(), d: z.string(), icon: z.string() })
 export type SkillSuggestion = z.infer<typeof SkillSuggestionSchema>

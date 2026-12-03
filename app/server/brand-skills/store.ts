@@ -56,7 +56,8 @@ export type SaveOutcome =
   // private skill holds the name (said neutrally, so it reveals nothing of the skill).
   | { refused: 'inactive' | 'shared' | 'name_taken' | 'limit' | 'too_large' | 'conflict' }
 export type DeleteOutcome = { ok: BrandSkillListed } | { conflict: BrandSkillRow } | { refused: 'not_found' | 'not_owner' }
-export type SharingOutcome = { ok: BrandSkillListed } | { conflict: BrandSkillRow } | { refused: 'not_found' | 'not_owner' }
+// `no_owner`: taking a team skill whose maker's data is deleted back to Just me (it would load for nobody; delete it).
+export type SharingOutcome = { ok: BrandSkillListed } | { conflict: BrandSkillRow } | { refused: 'not_found' | 'not_owner' | 'no_owner' }
 
 const base64url = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 /** `bs_` + 128 random bits (the audit contract's `BrandSkillIdSchema`). */
@@ -236,19 +237,22 @@ export async function deleteSkill(db: SkillDatabase, i: { id: string; ifRev: num
  * Route 87: shares a skill with the team (`team`) or takes it back (`private`, which is also how an admin turns a team
  * skill off), at the rev the person saw, if they made it or are an admin. One batch: the change (every rule in its
  * WHERE, the rev bumped so a later click binds to the new version), then its line guarded on the stamp. Asking for the
- * state it's already in at that rev changes nothing and writes no line.
+ * state it's already in at that rev changes nothing and writes no line. A team skill whose maker's data is deleted
+ * (`created_by` NULL) stays team: as Just me it would load for nobody, so an admin deletes it instead.
  */
 export async function setSkillVisibility(db: SkillDatabase, i: { id: string; visibility: BrandSkillVisibility; ifRev: number }, at: At): Promise<SharingOutcome> {
   const stamp = writeStamp(at.requestId)
   const [changed] = await db.batch([
     db.prepare(
-      `UPDATE brand_skills SET visibility = ?, rev = rev + 1, req_id = ? WHERE id = ? AND rev = ? AND visibility <> ? AND ${MAY_CHANGE}
+      `UPDATE brand_skills SET visibility = ?, rev = rev + 1, req_id = ?
+        WHERE id = ? AND rev = ? AND visibility <> ? AND (? = 'team' OR created_by IS NOT NULL) AND ${MAY_CHANGE}
         RETURNING *, (SELECT name FROM members WHERE id = brand_skills.created_by AND pseudonymised_at_ms IS NULL) AS creator_name`,
-    ).bind(i.visibility, stamp, i.id, i.ifRev, i.visibility, at.actorId),
+    ).bind(i.visibility, stamp, i.id, i.ifRev, i.visibility, i.visibility, at.actorId),
     auditStmt(db, at, { action: i.visibility === 'team' ? 'brand_skill.shared' : 'brand_skill.unshared', skillId: i.id }, i.id, stamp),
   ])
   if (changed.meta.changes > 0) return { ok: written<BrandSkillListed>(changed, 'setSkillVisibility') }
-  // Refused: an unknown id first, then who may share it, then already so at that rev (nothing to do), else a conflict.
+  // Refused: an unknown id first, then who may share it, then already so at that rev (nothing to do), then no maker to
+  // take it back to, else a conflict.
   const row = await readById(db, i.id)
   if (!row) return { refused: 'not_found' }
   const refused = await refusedFor(db, row, at.actorId)
@@ -257,6 +261,7 @@ export async function setSkillVisibility(db: SkillDatabase, i: { id: string; vis
     const same = await db.prepare(`${LISTED} WHERE s.id = ?`).bind(i.id).first<BrandSkillListed>()
     if (same) return { ok: same }
   }
+  if (row.rev === i.ifRev && i.visibility === 'private' && row.created_by === null) return { refused: 'no_owner' }
   return { conflict: row }
 }
 

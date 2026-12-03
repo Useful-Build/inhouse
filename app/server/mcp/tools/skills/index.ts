@@ -11,7 +11,7 @@ import { answer, refusal, tool } from '../../server/tool.ts'
 import type { InhouseToolName, ToolHandler } from '../../server/tool.ts'
 
 export const NEEDS_PERSON_TEXT = 'A skill is made by a person in a chat, not by a routine. Tell the person in the summary instead.'
-// Each refusal starts "Not saved", so the person hears plainly that nothing changed.
+// These two start "Not saved", so the person hears plainly that nothing changed.
 export const SHARED_TEXT = 'Not saved: this skill is shared with the whole team, so it can\'t be changed in a chat. Tell the person: to change it, the person who made it (or an admin) switches it to Just me on the Skills page first. Or offer to save it under a new name.'
 export const NAME_TAKEN_TEXT = 'Not saved: that name is already taken. Offer to save it under another name.'
 export const LIMIT_TEXT = `The brand already has ${BRAND_SKILLS_MAX} skills, the most it can have. Tell the person: they can delete one on the Skills page first.`

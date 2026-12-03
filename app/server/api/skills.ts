@@ -61,7 +61,8 @@ export const readSkill: Handler = async c => {
   if (brandSkillNameProblem(name) !== null) return apiError('not_found')
   const s = await storesOf(c).brandSkills.get(name, readerOf(c))
   if (!s) return apiError('not_found')
-  return apiJson(SkillPageSchema.parse({ body: s.body, tools: [], updatedAt: instant(s.updated_at_ms) }))
+  // The id and rev the sharing click sends (route 87), so it shares the version read here.
+  return apiJson(SkillPageSchema.parse({ body: s.body, tools: [], updatedAt: instant(s.updated_at_ms), id: s.id, rev: s.rev, description: s.description, visibility: s.visibility }))
 }
 
 /** Route 85: a brand skill at the rev last read. Unknown id 404 before who may; a stale rev is a conflict with the skill as it is. */
@@ -86,7 +87,8 @@ async function conflictWith(c: ApiCtx, name: string, id: string) {
 /**
  * Route 87: shares a brand skill with the team or takes it back, at the rev the person saw. Never an agent tool. The
  * answer is the skill as it is now. Unknown id (or another person's private skill) 404 before who may; a stale rev is a
- * conflict with the skill as it is.
+ * conflict with the skill as it is; a team skill whose maker's data is deleted can't go back to Just me (403 `no_owner`,
+ * `BRAND_SKILL_NO_OWNER_TEXT`: delete it instead).
  */
 export const setBrandSkillSharing: Handler = async c => {
   const id = BrandSkillIdSchema.safeParse(c.params.id)
@@ -97,5 +99,6 @@ export const setBrandSkillSharing: Handler = async c => {
   if ('ok' in o) return apiJson(brandSkillDef(o.ok, true))
   if ('conflict' in o) return conflictWith(c, o.conflict.name, id.data)
   if (o.refused === 'not_found') return apiError('not_found')
+  if (o.refused === 'no_owner') return apiError('forbidden', { reason: 'no_owner' })
   return apiError('forbidden', { reason: 'not_owner' })
 }

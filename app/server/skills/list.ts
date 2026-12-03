@@ -21,5 +21,5 @@ export const OUR_SKILL_CHANGES: Readonly<Record<string, { changedOn: string; sha
   pdf: { changedOn: '2026-11-22', sha256: '7d51080b1568e964b9ee51ba6dff3ec21859f6490cdebfc0712a59d2327cd8db' },
   word: { changedOn: '2026-11-22', sha256: '57c6c92cb20d0d033342efc3cc85ae3e202040faa25815a10357065b64d69961' },
   spreadsheet: { changedOn: '2026-11-22', sha256: 'ded0f0e35e459ec15373637d647abf46aa9814057b7d0f9ba827a45ab081baf8' },
-  'skill-creator': { changedOn: '2026-11-23', sha256: '75cd478b27a4480e911f7f810506f82e85fbc651022685920de355cad55c6a4b' },
+  'skill-creator': { changedOn: '2026-12-03', sha256: 'a333ffa6caf113f080f2e58fc408be5dcd03dba5d83645f8bc8e48159d0f9edd' },
 }

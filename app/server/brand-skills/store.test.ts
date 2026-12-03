@@ -24,6 +24,7 @@ import { ctx, lastLineId, personPrincipal, reqId } from '../db/test-support.ts'
 import { TOOL_HANDLERS } from '../mcp/tools/index.ts'
 import type { ToolResult, ToolScope } from '../mcp/server/tool.ts'
 import { NAME_TAKEN_TEXT, NEEDS_PERSON_TEXT, SHARED_TEXT } from '../mcp/tools/skills/index.ts'
+import { BRAND_SKILL_NO_OWNER_TEXT } from '../../shared/contract/skill.ts'
 import { BRAND_SKILL_BODY_MAX, BRAND_SKILLS_BYTES_MAX, BRAND_SKILLS_MAX, BrandSkillFiles } from '../../shared/protocol/brand-skills.ts'
 import { deleteSkill, saveSkill, setSkillVisibility, skillFiles } from './store.ts'
 import type { BrandSkillRow } from './store.ts'
@@ -81,7 +82,7 @@ describe('saving (the store)', () => {
     expect(JSON.parse(lines[0]!.args_json!)).toEqual({ skillId: (o as { ok: { id: string } }).ok.id })
   })
 
-  it('only its maker changes their own private skill; another member and an admin hear the name is taken, a removed admin is inactive', async () => {
+  it('only its maker changes their own private skill; another member, an admin and a removed admin hear only that the name is taken', async () => {
     const s = await made(DANA)
     expect(await saveSkill(db, skill('weekly-report', { body: 'Leo was here.' }), at(LEO))).toEqual({ refused: 'name_taken' })
     expect(await saveSkill(db, skill('weekly-report', { body: 'The admin was here.' }), at(ADMIN))).toEqual({ refused: 'name_taken' })
@@ -276,7 +277,7 @@ describe('routes 79, 84 and 85', () => {
     const dataviz = await route(readSkill, personPrincipal(LEO, 'member'), { path: '/api/skills/dataviz', params: { name: 'dataviz' } })
     expect(dataviz.body.body).toMatch(/^# Charts and tables/)
     const read = (p: Parameters<typeof ctx>[1]) => route(readSkill, p, { path: '/api/skills/weekly-report', params: { name: 'weekly-report' } })
-    const page = { status: 200, body: { body: `Read the orders.\n\n${SECRET}`, updatedAt: { ms: NOW } } }
+    const page = { status: 200, body: { body: `Read the orders.\n\n${SECRET}`, updatedAt: { ms: NOW }, id: s.id, rev: 1, description: 'Writes the weekly-report.', visibility: 'private' } }
     // Private: its maker and an admin read it; another member and the Inhouse team (even under a grant) get 404.
     expect(await read(personPrincipal(DANA, 'member'))).toMatchObject(page)
     expect(await read(personPrincipal(ADMIN, 'admin'))).toMatchObject(page)
@@ -286,8 +287,9 @@ describe('routes 79, 84 and 85', () => {
       expect(JSON.stringify(r.body)).not.toContain(SECRET)
     }
     await shared(s)
-    expect(await read(personPrincipal(LEO, 'member'))).toMatchObject(page)
-    expect(await read(inhouse as never)).toMatchObject(page)
+    const sharedPage = { ...page, body: { ...page.body, rev: 2, visibility: 'team' } }
+    expect(await read(personPrincipal(LEO, 'member'))).toMatchObject(sharedPage)
+    expect(await read(inhouse as never)).toMatchObject(sharedPage)
     for (const name of ['no-such-skill', '../pdf', 'PDF', '']) {
       expect((await route(readSkill, personPrincipal(LEO, 'member'), { path: `/api/skills/${encodeURIComponent(name)}`, params: { name } })).status, name).toBe(404)
     }
@@ -343,11 +345,14 @@ describe('sharing (the store and route 87)', () => {
     expect(await saveSkill(db, skill('weekly-report', { body: 'Dana again.' }), at(DANA))).toMatchObject({ ok: { rev: 4 } })
   })
 
-  it('binds to the version shown: a stale rev (the agent changed it since) is 409 with the skill as it is, and shares nothing', async () => {
+  it('binds to the version shown on the page: route 84 gives its rev; an agent save since then makes that rev a 409, and nothing is shared', async () => {
     const s = await made(DANA)
+    const page = await route(readSkill, personPrincipal(DANA, 'member'), { path: '/api/skills/weekly-report', params: { name: 'weekly-report' } })
+    expect(page.body).toMatchObject({ id: s.id, rev: 1, visibility: 'private' })
+    // Another chat's agent saves a new version after the person read the page.
     await saveSkill(db, skill('weekly-report', { body: 'A later version.' }), at(DANA))
     const before = await auditLines()
-    expect(await share(DANA, 'member', s.id, { visibility: 'team', ifRev: 1 })).toMatchObject({ status: 409, body: { error: { code: 'conflict', current: { rev: 2, visibility: 'private' } } } })
+    expect(await share(DANA, 'member', page.body.id, { visibility: 'team', ifRev: page.body.rev })).toMatchObject({ status: 409, body: { error: { code: 'conflict', current: { rev: 2, visibility: 'private' } } } })
     expect(await skillFiles(db, LEO)).toEqual([])
     expect(await auditLines()).toEqual(before)
   })
@@ -440,10 +445,15 @@ describe('person deletion (members.pseudonymise)', () => {
     expect(await deleteSkill(db, { id: madeByFormer.id, ifRev: 2 }, at(LEO))).toEqual({ refused: 'not_owner' })
     expect(await deleteSkill(db, { id: madeByFormer.id, ifRev: 2 }, at(FORMER))).toEqual({ refused: 'not_owner' })
     expect(await setSkillVisibility(db, { id: madeByFormer.id, visibility: 'private', ifRev: 2 }, at(LEO))).toEqual({ refused: 'not_owner' })
-    // Taken back to Just me by an admin, it loads for nobody (its maker is gone) and stays on the admin's page to delete.
-    expect(await setSkillVisibility(db, { id: madeByFormer.id, visibility: 'private', ifRev: 2 }, at(ADMIN))).toMatchObject({ ok: { visibility: 'private', created_by: null } })
-    expect((await skillFiles(db, ADMIN)).map(f => f.name)).not.toContain('former-only')
-    expect(await deleteSkill(db, { id: madeByFormer.id, ifRev: 3 }, at(ADMIN))).toMatchObject({ ok: { id: madeByFormer.id } })
+    // It can't go back to Just me (it would load for nobody): the admin hears to delete it instead, and nothing changes.
+    const before = await lastLineId(db)
+    expect(await setSkillVisibility(db, { id: madeByFormer.id, visibility: 'private', ifRev: 2 }, at(ADMIN))).toEqual({ refused: 'no_owner' })
+    const turnOff = await route(setBrandSkillSharing, personPrincipal(ADMIN, 'admin'), { method: 'POST', path: `/api/skills/brand/${madeByFormer.id}/sharing`, body: { visibility: 'private', ifRev: 2 }, params: { id: madeByFormer.id } })
+    expect(turnOff).toMatchObject({ status: 403, body: { error: { code: 'forbidden', reason: 'no_owner' } } })
+    expect(await readRow('former-only')).toEqual({ created_by: null, updated_by: null, rev: 2 })
+    expect(await lastLineId(db)).toBe(before)
+    expect(BRAND_SKILL_NO_OWNER_TEXT).toContain('delete it')
+    expect(await deleteSkill(db, { id: madeByFormer.id, ifRev: 2 }, at(ADMIN))).toMatchObject({ ok: { id: madeByFormer.id } })
     expect(await deleteSkill(db, { id: editedByAdmin.id, ifRev: 2 }, at(ADMIN))).toMatchObject({ ok: { id: editedByAdmin.id } })
     expect(await deleteSkill(db, { id: editedByFormer.id, ifRev: 2 }, at(ADMIN))).toMatchObject({ ok: { id: editedByFormer.id } })
   })
