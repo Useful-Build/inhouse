@@ -32,6 +32,7 @@ import { sessionEnv } from '../../src/session/env.ts'
 import type { RunContext } from '../../src/session/seam.ts'
 import { HELPER_ENV, helperDefinitions } from '../../src/guards/agents.ts'
 import { ALLOWED_SKILLS, BUILT_IN_PLUGINS_OFF, BUILT_IN_TOOLS, BUNDLED_SKILLS_OFF } from '../../src/guards/lists.ts'
+import { parseHostlist } from '../../../shared/contract/settings-table.ts'
 import { GUARDED_OPTIONS, GuardConfigError, LOCAL_NAMES, LOCAL_SUFFIXES, assertFetchDomain, createQueryGuards } from '../../src/guards/options.ts'
 import { PLUGIN_DIR, sessionPaths, userPaths } from '../../src/guards/paths.ts'
 import { POOL_SIZE, poolUserName } from '../../src/guards/users.ts'
@@ -335,6 +336,19 @@ describe('the guarded options', () => {
 
   it('refuses every internal name, each one checked', () => {
     for (const name of INTERNAL_NAMES) expect(() => assertFetchDomain(name, ADDRS), name).toThrow(GuardConfigError)
+  })
+
+  // The Settings host list refuses what this guard refuses (A2: an Admin saves it, and a refused domain fails every turn).
+  it('a host list that saves is a list this guard takes, and the names it refuses do not save', () => {
+    for (const name of [...INTERNAL_NAMES, 'erp.local', 'shop.internal', 'xn--bcher-kva.example', 'a.xn--p1ai', 'ab--cd.example.com'])
+      expect(parseHostlist(name), name).toBeNull()
+    for (const name of ['example.com', 'docs.example.org', 'local.example.com', 'internal.example.com', 'a-b.co.uk'])
+      expect(() => assertFetchDomain(parseHostlist(name)![0]!, ADDRS), name).not.toThrow()
+  })
+  const mixed = fc.oneof(domain, fc.domain(), fc.constantFrom('erp.local', 'a.xn--p1ai', 'ab--cd.example.com', 'x.svc', 'nas.home.arpa', 'a.lan'), fc.tuple(label, fc.constantFrom(...LOCAL_SUFFIXES)).map(([a, s]) => `${a}${s}`))
+  it.prop([fc.array(mixed, { minLength: 1, maxLength: 5 })])('every list that saves passes the guard host by host (parseHostlist does the filtering)', (hosts) => {
+    const saved = parseHostlist(hosts.join('\n'))
+    if (saved !== null) for (const h of saved) expect(() => assertFetchDomain(h, ADDRS), h).not.toThrow()
   })
 
   it("a tool call waits on the run's audit: blocked when it rejects, allowed only once it resolves", async () => {

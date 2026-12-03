@@ -1,9 +1,9 @@
 // PR 5, ask F: route 29's model and settings resolution as one function (route 29 itself runs it: runs.test.ts). Every
 // expected value is a literal from the catalogue's published ids and the settings keys of design 4.9. Ways it can fail:
 // an unknown model isn't `invalid`; a switched-off model runs; the effort, side model, turn budget or WebFetch hosts
-// don't follow the settings; a broken stored host list allows any host instead of none; a brand with no host list
-// isn't open (M3-J: no mode set and no host listed is any public host), or `list` set on purpose with no host allows
-// any (it allows none); web search is on without the brand's `t:websearch` switch; a fetch host is left
+// don't follow the settings; a broken stored host list allows any host instead of none; a brand with no mode set
+// reaches any public host (A2: no mode is the list, so with no host listed it reaches none, never open), or `list` set
+// on purpose with no host allows any (it allows none); web search is on without the brand's `t:websearch` switch; a fetch host is left
 // while the brand's `t:webfetch_on` is off (M1-F: both switches are brand settings, so both scopes are read); the helpers'
 // model doesn't follow N6 (M1-P); open fetch mode (M3-F) isn't any public host, or a mode other than `open` widens it.
 import { describe, expect, it } from 'vitest'
@@ -21,14 +21,16 @@ const store = (values: Record<string, unknown>) => ({
 })
 
 describe('resolveTurnSettings (F)', () => {
-  it('defaults: the catalogue effort, Haiku as the side model, 25 turns, any public WebFetch host (M3-J), web search off', async () => {
+  it('defaults: the catalogue effort, Haiku as the side model, 25 turns, no WebFetch host until an Admin lists one (A2), web search off', async () => {
     expect(await resolveTurnSettings(store({}), 'sonnet')).toEqual({
-      model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: null, webSearch: false,
+      model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: [], webSearch: false,
       subagentModel: 'claude-sonnet-5-5',
     })
-    // A brand that never set a list is open: no row, or a value reset to null.
+    // A2: a brand that never set a list or a mode reaches no host (never open): no row, or a value reset to null.
     for (const list of [{ 't:webfetch': null }, { 't:webfetch': null, 't:webfetch_mode': null }, { 't:webfetch_mode': null }])
-      expect(await resolveTurnSettings(store(list), 'sonnet'), JSON.stringify(list)).toMatchObject({ webFetchDomains: null, webSearch: false })
+      expect(await resolveTurnSettings(store(list), 'sonnet'), JSON.stringify(list)).toMatchObject({ webFetchDomains: [], webSearch: false })
+    // An Admin's list with no mode set is exactly that list.
+    expect(await resolveTurnSettings(store({ 't:webfetch': 'example.com' }), 'sonnet')).toMatchObject({ webFetchDomains: ['example.com'] })
     // #744: a list saved empty on purpose ("Leave empty to block all websites") stays blocked with no mode set, as with a null mode.
     for (const list of [{ 't:webfetch': '' }, { 't:webfetch': '', 't:webfetch_mode': null }])
       expect(await resolveTurnSettings(store(list), 'sonnet'), JSON.stringify(list)).toMatchObject({ webFetchDomains: [], webSearch: false })

@@ -121,8 +121,9 @@ function buildTarget(placed: string, placement: Placement, hostCase: boolean[], 
 function placeToken(type: TokenType, token: string, encoding: Encoding, placement: Placement, context: Context, draw: Draw): string {
   const text = context === 'adjacent' ? glue(type, token, draw.sep) : token
   let enc = encoding
-  // A hostname is lower-cased and DNS-shaped: base64url or a non-label raw/percent form goes as hex there.
-  if (placement === 'subdomain' && (enc === 'b64url' || enc === 'pct1' || enc === 'pct2' || !isDnsLabel(encode(text, enc)))) enc = 'hex'
+  // A hostname is lower-cased and DNS-shaped: base64url or a non-label raw/percent form goes as hex there. So does a label
+  // with `--` in the third and fourth places: the host list refuses it at save (A2), so no brand's list can hold that host.
+  if (placement === 'subdomain' && (enc === 'b64url' || enc === 'pct1' || enc === 'pct2' || !isDnsLabel(encode(text, enc)) || encode(text, enc).slice(2, 4) === '--')) enc = 'hex'
   let placed = encode(text, enc)
   // Raw `#`, `@` and friends in a path or query: the browser's own escaping (one percent round).
   if (enc === 'raw' && placement !== 'subdomain' && placement !== 'fragment') placed = encodeURIComponent(placed)

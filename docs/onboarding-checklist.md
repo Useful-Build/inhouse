@@ -56,8 +56,8 @@ person who is in both gets one identity and the product answers `wrong_kind`, in
 
 Set these in the brand's settings before anyone chats.
 
-- [ ] **`t:webfetch` (the WebFetch list).** Set by the Inhouse team; an Admin can write only `tm:<id>:on`. A brand that never set a list lets the agent open any public website (since M3-J). A list saved empty means **no** web pages. A list with hosts means only those hosts. So for a new brand set the list on purpose: fill it with
-      the hosts the brand names, one per line, or choose "Only the websites listed" and leave it empty to block every website. `t:webfetch_mode` (`list` or `open`, set through the API) overrides all of this.
+- [ ] **`t:webfetch` (the WebFetch list).** A brand setting an Admin (or the Inhouse team) edits since Stage 2 A2. With no list, or an empty one, the agent opens **no** web pages; a list with hosts means only those hosts. So for a new brand fill it with
+      the hosts the brand names, one per line, or leave it empty to block every website. `t:webfetch_mode` (`list` or `open`, a technical setting only the Inhouse team sets through the API) opens any public website only when it is `open`; no mode is the list.
 - [ ] **WebSearch off.** Set by the Inhouse team. Keep `t:websearch` off until the web-tool evals pass. Turn it on only after a recorded pass.
 - [ ] **Every model's `tm:<id>:on` is `off`** unless that model passed the read-side eval set (decision 2). Turn on
       only the models that passed, one at a time, and record the eval run id beside each.

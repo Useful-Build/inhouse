@@ -41,9 +41,9 @@ async function adminSets(key: string, value: unknown): Promise<Response> {
   const { c } = ctx(stores, personPrincipal(admin, 'admin'), { method: 'PUT', path: `/api/settings/brand/${key}`, params: { key }, body: { value, ifRev: rev } })
   return putBrandSetting(c)
 }
-/** The Inhouse team's host list, written as a stored row (its own route and gate are tested in api/settings.test.ts). */
+/** The brand's host list, written as a stored row (its route and gate are tested in api/settings.test.ts). */
 const listHosts = (hosts: string) =>
-  db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:webfetch', ?, 1, 1, 'inhouse', 'r')").bind(JSON.stringify(hosts)).run()
+  db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:webfetch', ?, 1, 1, 'inhouse', 'r') ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json").bind(JSON.stringify(hosts)).run()
 
 /** A network that answers every name as public and every page with 200, and counts each call it gets. */
 function countingNet(onPage: (url: string) => Promise<Response> | Response = () => new Response('page')) {
@@ -177,7 +177,7 @@ describe('what a turn is resolved with (failure 4)', () => {
     expect(await (await handleWebFetch(new Request('https://example.com/'), webDeps(net.f).d)).text()).toBe('WebFetch refused: off')
     expect(net.calls).toEqual([])
   })
-  // #755: an unparseable mode or host list reads as never set (open for a brand with no list) unless it fails closed.
+  // #755: an unparseable mode or host list reads as never set unless it fails closed.
   it.each([
     ['a host list', { 't:webfetch': 'not json' }],
     ['a mode', { 't:webfetch_mode': 'not json' }],
@@ -198,11 +198,13 @@ describe('what a turn is resolved with (failure 4)', () => {
     await listHosts('example.com')
     expect(await submitSettings(db)).toMatchObject({ webFetchDomains: null })
   })
-  it('a routine turn with no web row at all reads any public website (the default), and a saved empty list none', async () => {
+  it('a routine turn with no web row at all reads no website (A2: the list is the default, empty), and a list is exactly its hosts', async () => {
     await db.prepare("DELETE FROM settings WHERE owner = 'brand' AND key IN ('t:webfetch', 't:webfetch_mode')").run()
-    expect(await submitSettings(db)).toMatchObject({ webFetchDomains: null })
+    expect(await submitSettings(db)).toMatchObject({ webFetchDomains: [] })
     await listHosts('')
     expect(await submitSettings(db)).toMatchObject({ webFetchDomains: [] })
+    await listHosts('example.com')
+    expect(await submitSettings(db)).toMatchObject({ webFetchDomains: ['example.com'] })
   })
   it('the defaults: search off, reading on (so the list decides)', async () => {
     await listHosts('example.com')
@@ -234,16 +236,19 @@ describe('who may flip them, and who may widen what is read (failure 6)', () => 
     const row = accessMatrix.find(r => r.method === 'PUT' && r.pattern === '/api/settings/brand/:key')!
     expect([...row.allow].sort()).toEqual(['admin', 'inhouse'])
   })
-  it('the host list stays technical: an Admin can switch reading off and on but never list a host', async () => {
-    expect(settingSpec('t:webfetch')!.scope).toBe('technical')
-    // Through route 10 it's the wrong scope; on route 12 the Admin's object rule refuses it (api/settings.test.ts).
-    const { c } = ctx(stores, personPrincipal(admin, 'admin'), { method: 'PUT', path: '/api/settings/brand/t:webfetch', params: { key: 't:webfetch' }, body: { value: 'evil.example.com', ifRev: 0 } })
+  it('A2: the host list is a brand setting an Admin saves; the mode that opens every host stays technical, the Inhouse team\'s', async () => {
+    expect(settingSpec('t:webfetch')!.scope).toBe('brand')
+    expect(settingSpec('t:webfetch_mode')!.scope).toBe('technical')
+    // The list: route 10 takes it. The mode: wrong scope on route 10, and on route 12 the Admin's object rule refuses it (api/settings.test.ts).
+    const list = ctx(stores, personPrincipal(admin, 'admin'), { method: 'PUT', path: '/api/settings/brand/t:webfetch', params: { key: 't:webfetch' }, body: { value: 'docs.example.com', ifRev: 0 } })
+    expect((await putBrandSetting(list.c)).status).toBe(200)
+    const { c } = ctx(stores, personPrincipal(admin, 'admin'), { method: 'PUT', path: '/api/settings/brand/t:webfetch_mode', params: { key: 't:webfetch_mode' }, body: { value: 'open', ifRev: 0 } })
     expect((await putBrandSetting(c)).status).toBe(404)
-    for (const key of ['t:websearch', 't:webfetch_on']) {
+    for (const key of ['t:websearch', 't:webfetch_on', 't:webfetch']) {
       const t = ctx(stores, personPrincipal(admin, 'admin'), { method: 'PUT', path: `/api/settings/technical/${key}`, params: { key }, body: { value: true, ifRev: 0 } })
       expect((await putTechnicalSetting(t.c)).status, key).toBe(404)
     }
-    expect(await db.prepare("SELECT key FROM settings WHERE owner = 'brand'").all()).toMatchObject({ results: [] })
+    expect(await db.prepare("SELECT key FROM settings WHERE owner = 'brand'").all()).toMatchObject({ results: [{ key: 't:webfetch' }] })
   })
 })
 

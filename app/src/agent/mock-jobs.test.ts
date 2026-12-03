@@ -394,7 +394,7 @@ describe('helper traces and web switches (J6, J7, J8)', () => {
     expect(urlBlocked.labels).not.toContain('Reading a web page')
   })
 
-  test('a list never saved means any public website; a saved empty list means none (B13, M3-J: webFetchMode)', async () => {
+  test('no list means no website; only the Inhouse team\'s open mode is any public website; a list is exactly its hosts (B13, A2: webFetchMode)', async () => {
     const l = await load()
     await l.mock.createChat({ id: 'web-open', title: 'Web open' })
     const ask = async (key: string, text: string) => {
@@ -406,7 +406,18 @@ describe('helper traces and web switches (J6, J7, J8)', () => {
       const tr = await l.mock.getTrace(s.turnId)
       return { text: evs.filter(e => e.type === 'part').map(e => (e.type === 'part' && e.part.type === 'text' ? e.part.text : '')).join('\n'), labels: tr?.steps.map(st => st.label) ?? [] }
     }
-    // Never saved: a public website no list names opens.
+    // Never saved (A2): the list is the default, so no website opens, and the answer points to an admin.
+    const unlisted = await ask('open-key-00', 'Check https://anywhere.example.test/bottles')
+    expect(unlisted.text).toContain("isn't in Websites it may open")
+    expect(unlisted.text).toContain('An admin can add it there')
+    expect(unlisted.labels).not.toContain('Reading a web page')
+    // An admin's list opens exactly its hosts.
+    await l.mock.setSetting('t:webfetch', 'anywhere.example.test')
+    const listed = await ask('open-key-00b', 'Check https://anywhere.example.test/bottles')
+    expect(listed.labels).toContain('Reading a web page')
+    // The Inhouse team's open mode: a public website no list names opens.
+    await l.mock.setSetting('t:webfetch', '')
+    await l.mock.setSetting('t:webfetch_mode', 'open')
     const anySite = await ask('open-key-01', 'Check https://anywhere.example.test/bottles')
     expect(anySite.text).toContain('[anywhere.example.test](https://anywhere.example.test)')
     expect(anySite.labels).toContain('Reading a web page')
@@ -419,8 +430,8 @@ describe('helper traces and web switches (J6, J7, J8)', () => {
     const search = await ask('open-key-03', 'Search the web for competitor prices on insulated bottles')
     expect(search.text).toContain('Checked these websites')
     expect(search.labels).toContain('Reading a web page')
-    // A saved empty list is the team's choice: no website at all.
-    await l.mock.setSetting('t:webfetch', '')
+    // Back to the list (the mode reset): the saved empty list is no website at all.
+    await l.mock.setSetting('t:webfetch_mode', null)
     const none = await ask('open-key-04', 'Check https://anywhere.example.test/bottles')
     expect(none.text).toContain("isn't in Websites it may open")
     expect(none.labels).not.toContain('Reading a web page')
