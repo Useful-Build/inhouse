@@ -87,7 +87,7 @@ const connectionPart = (c: PromptConnection): string =>
 
 /**
  * v7 (M4-G): the tools connected by address, our words around our text. `scripts`: `code_run` is listed (Shopify is
- * connected), so the line says which of them a script reaches.
+ * connected, or S-25 a trusted connection has a read tool), so the line says which of them a script reaches.
  */
 export function connectionsLine(conns: readonly PromptConnection[], scripts: boolean): string {
   const trusted = conns.filter(c => c.trusted)
@@ -170,14 +170,15 @@ export function connectedLines(accounts: readonly AccountSummary[] | null, chann
 }
 
 /** connectedLines, with the app names its apps line names (#337 round 3: recorded beside the turn's prompt version). */
-function connectedParts(accounts: readonly AccountSummary[] | null, channels: readonly string[], slackPosts: boolean, connections: readonly PromptConnection[]): { lines: string; apps: string[] } {
-  if (accounts === null) return { lines: '', apps: [] }
+function connectedParts(accounts: readonly AccountSummary[] | null, channels: readonly string[], slackPosts: boolean, connections: readonly PromptConnection[]): { lines: string; apps: string[]; scripts: boolean } {
+  if (accounts === null) return { lines: '', apps: [], scripts: false }
   const names = [...new Set(accounts.filter(isConnected).flatMap(a => catalogByAccount(a.accountId)?.name ?? []))].sort(byCodeUnit)
   // A connected account the catalog can't name: "none" would be false, so no apps line at all (and Slack, which the
   // catalog names, isn't connected, so no channel line either).
-  if (names.length === 0 && unknownConnected(accounts) > 0) return { lines: '', apps: [] }
-  // v7: code mode is listed exactly while Shopify is (its module shares Shopify's account).
-  const scripts = names.includes('Shopify')
+  if (names.length === 0 && unknownConnected(accounts) > 0) return { lines: '', apps: [], scripts: false }
+  // Code mode is listed while Shopify is connected (its module shares Shopify's account) and, since S-25, while a
+  // trusted connection has a read tool (hub/registry/registry.ts `orTrustedConnection`): the same rule as the hub's list.
+  const scripts = names.includes('Shopify') || connections.some(c => c.trusted && c.reads > 0)
   const lines = [
     ...(names.length > 0 ? [connectedAppsLine(joinNames(names))] : connections.length > 0 ? [] : [NO_APPS_LINE]),
     ...(scripts ? [SCRIPTS_LINE] : []),
@@ -185,7 +186,7 @@ function connectedParts(accounts: readonly AccountSummary[] | null, channels: re
   ]
   const safe = [...new Set(channels.filter(c => SLACK_CHANNEL_NAME.test(c)))].sort(byCodeUnit)
   if (slackConnected(accounts) && safe.length > 0) lines.push(listedChannelsLine(joinNames(safe.map(c => `#${c}`)), slackPosts))
-  return { lines: lines.join('\n'), apps: names }
+  return { lines: lines.join('\n'), apps: names, scripts }
 }
 
 export type TurnPromptDeps = {
@@ -348,12 +349,12 @@ export async function turnSystemPrompt(deps: TurnPromptDeps, turnId: string): Pr
         if (dropped > 0) log({ event: 'prompt_channel_names_dropped', turnId, dropped })
       }
     }
-    const { lines, apps } = connectedParts(accounts, channels, ops.includes('slack.channel.post'), conns)
+    const { lines, apps, scripts } = connectedParts(accounts, channels, ops.includes('slack.channel.post'), conns)
     if (lines === '') return fallback
     // v7: the connections named in the lines whose write tools the `actions` server lists. The fallback names none.
     const writes = conns.filter(c => c.writes > 0)
-    // #818 (Neon L2): the script-write words only while `code_run` is listed (Shopify connected).
-    return { text: systemPromptV3(lines, actingLine(ops, writes, apps.includes('Shopify'))), version: SYSTEM_PROMPT_VERSION, apps, actions: ops.length > 0 || writes.length > 0 }
+    // #818 (Neon L2): the script-write words only while `code_run` is listed (Shopify connected, or S-25 a trusted connection).
+    return { text: systemPromptV3(lines, actingLine(ops, writes, scripts)), version: SYSTEM_PROMPT_VERSION, apps, actions: ops.length > 0 || writes.length > 0 }
   } catch (err) {
     console.error({ event: 'prompt_build_failed', turnId, error: safeError(err) })
     return FALLBACK
