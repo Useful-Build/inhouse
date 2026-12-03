@@ -973,7 +973,12 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       })
       failedSends.delete(`${local}.f`)
       // The person's message takes its stable id, so the run's own events upsert it instead of adding it again.
-      const rename = () => { if (!busy) { renamed.set(local, result.messageId); updateChat(cid, c => ({ ...c, extras: c.extras.map(m => (m.id === local ? { ...m, id: result.messageId } : m)) })) } }
+      // If the run's own `turn.queued` already put it in (the socket was attached to that run), the local copy just goes.
+      const rename = () => {
+        if (busy) return
+        renamed.set(local, result.messageId)
+        updateChat(cid, c => ({ ...c, extras: c.extras.some(m => m.id === result.messageId) ? c.extras.filter(m => m.id !== local) : c.extras.map(m => (m.id === local ? { ...m, id: result.messageId } : m)) }))
+      }
       const run = own(get().runs, cid)
       if (!run) {
         // The chat or the run was dropped while the send was on its way: what it started is stopped, as nobody follows it.
