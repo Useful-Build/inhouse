@@ -26,7 +26,7 @@ import { newActionId, reserveUseByKeyWhere, reserveUseWhere } from '../outbox/sq
 import { setCeilingStmt } from './ceiling.ts'
 import { POLICY_REV } from './policy.ts'
 import { account, ceiling, insertGrant, person, resetPermissions } from './test-support.ts'
-import { releaseItemSql, releaseUseSql, reserveUseSql } from './uses.ts'
+import { operationDayInUseSql, releaseItemSql, releaseUseSql, reserveUseSql } from './uses.ts'
 import type { GrantFacts } from './types.ts'
 
 const db = env.DB
@@ -458,6 +458,8 @@ describe('the brand\'s daily count per operation (A5-L2: B1 to B5)', () => {
           for (const op of [OP_A, OP_B]) {
             const n = await opInUse(op, day)
             expect(n, `${op} on ${day}`).toBe(opUsed(op, day))
+            // The test-fakes hook's `room` reads the brand's day through the reservation's own sum.
+            expect(await exec(operationDayInUseSql(op, day)).first<number>('n'), `${op} on ${day}, the exported sum`).toBe(n)
             expect(n).toBeLessThanOrEqual(max[op]!)
           }
           for (const [g, spec] of specs.entries()) expect(await inUse(grants[g]!.id, day)).toBeLessThanOrEqual(spec.perDay)
