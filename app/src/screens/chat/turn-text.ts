@@ -5,7 +5,7 @@ import type { FileRefusalReason } from '../../../shared/contract/attachments'
 import type { StoredMessage } from '../../../shared/contract/chats'
 import type { ChatMessage } from '../../agent/types'
 import { CANCEL, FAIL, NOTICE } from '../../../shared/contract/chat-codes'
-import { ATTACHMENT_NAME_TOO_LONG, MODEL_OFF_FAILED, MODEL_OFF_REFUSED, NOTICE_TEXT, RUN_FAILED, STOPPED_NOTE } from './notes'
+import { ATTACHMENT_NAME_TOO_LONG, CHAT_FORBIDDEN, MODEL_OFF_FAILED, MODEL_OFF_REFUSED, NOTICE_TEXT, RUN_FAILED, STOPPED_NOTE } from './notes'
 import { FILE_REFUSAL, RATE_LIMITED, REASON } from '../../../shared/contract/error-codes'
 
 /** Why a failed turn failed, in the person's words. */
@@ -99,6 +99,9 @@ export function historyMessages(page: readonly StoredMessage[]): ChatMessage[] {
   return out
 }
 
+/** Whether Try again could ever work for this refusal: a plain refusal for the role never can. */
+export const sendRetryable = (e: { code: string; reason?: string }): boolean => !(e.code === 'forbidden' && e.reason === undefined)
+
 /** Why the agent refused a send, in the person's words (the reason when there is one, else the code). */
 export function sendFailureText(e: { code: string; reason?: string }): string {
   switch (e.reason) {
@@ -111,7 +114,7 @@ export function sendFailureText(e: { code: string; reason?: string }): string {
     case REASON.draining: return 'Inhouse is restarting. Ask again in a minute.'
     case REASON.removed: return "You're no longer on this team."
     case REASON.badName: return ATTACHMENT_NAME_TOO_LONG
-    default: return e.code === RATE_LIMITED ? 'Too many messages at once. Ask again in a minute.' : RUN_FAILED
+    default: return e.code === RATE_LIMITED ? 'Too many messages at once. Ask again in a minute.' : !sendRetryable(e) ? CHAT_FORBIDDEN : RUN_FAILED
   }
 }
 

@@ -367,3 +367,19 @@ describe('isAnswering: from the view, not the run (U-01)', () => {
     expect(isAnswering(undefined, views[2])).toBe(false)
   })
 })
+
+// U-17: a success toast only once the write was taken. Ways it fails: "paused" shows, then the refusal's notice says it
+// wasn't (a green tick followed by an error for the same click).
+describe('toasts follow the write (U-17)', () => {
+  test('Pause refused: no "paused" toast; taken: the toast', async () => {
+    const l = await load()
+    const pause = vi.spyOn(l.mock, 'pause').mockRejectedValueOnce(new AgentError('offline', 'The connection dropped.'))
+    l.ui().togglePause()
+    await settle()
+    expect(l.ui().toasts.map(t => t.text)).not.toContain('Your Inhouse agent is paused. Chats, routines and jobs are stopped.')
+    pause.mockRestore()
+    l.ui().togglePause()
+    await settle()
+    expect(l.ui().toasts.map(t => t.text)).toContain('Your Inhouse agent is paused. Chats, routines and jobs are stopped.')
+  })
+})

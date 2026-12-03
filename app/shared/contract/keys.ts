@@ -12,6 +12,9 @@ export const RESOURCE_KEYS = [
 export const CAN_KEYS = [
   'invite', 'changeRole', 'remove', 'editBrandSettings', 'editTechnical', 'switchModel', 'grantSupport',
   'viewMembers', 'viewAudit', 'exportAudit', 'approveMemory', 'exportData',
+  // U-12: a chat (sending a turn), an upload to the Library, the bell and a request to the Inhouse team. The Inhouse team's
+  // sign-in has none of them, so the UI never offers what the server refuses.
+  'chat', 'upload', 'notifications', 'teamRequest',
 ] as const
 
 /** How long a support grant may run, in hours. */

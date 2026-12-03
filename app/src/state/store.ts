@@ -924,9 +924,9 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     const local = `local-${key}`
     if (o.failedLine) { const gone = o.failedLine; updateChat(cid, c => ({ ...c, extras: c.extras.filter(m => m.id !== gone) })) }
     // Words about a send that didn't go: the agent's notice told the person too, so this is the chat's own line.
-    const failed = (text: string) => {
+    const failed = (text: string, retry = true) => {
       failedSends.set(`${local}.f`, { key, q, o: { quote: o.quote, atts: o.atts, model: o.model, replacesRun: o.replacesRun, priority } })
-      addTo(cid, { id: `${local}.f`, role: 'agent', trace: '', at: at(), part: { type: 'error', text, retryQuestion: q } })
+      addTo(cid, { id: `${local}.f`, role: 'agent', trace: '', at: at(), part: { type: 'error', text, retryQuestion: retry ? q : '' } })
     }
     if (!mode) { failed(NO_MODEL_TEXT); return }
     if (!existing) set(s => ({ runs: { ...s.runs, [cid]: { runId: null, turnId: null, token, sent: [], sends: 0, asked: null } } }))
@@ -1004,7 +1004,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       if (e instanceof AgentError && e.reason === REASON.sessionDamaged) set(s => ({ views: { ...s.views, [cid]: { ...(own(s.views, cid) ?? emptyView()), damaged: true } } }))
       uncount()
       if (own(get().runs, cid)?.token === token && !existing) { forgetRun(cid); cancelledSends.delete(token) }
-      failed(chat && e instanceof chat.UploadStopped ? chat.UPLOAD_STOPPED : e instanceof AgentError && chat ? chat.sendFailureText(e) : RUN_FAILED)
+      failed(chat && e instanceof chat.UploadStopped ? chat.UPLOAD_STOPPED : e instanceof AgentError && chat ? chat.sendFailureText(e) : RUN_FAILED,
+        !(e instanceof AgentError && chat && !chat.sendRetryable(e)))
     }
   }
 
@@ -1052,6 +1053,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     openTrace: id => { rememberTrigger(); set({ traceId: id }) },
     // Leaving a chat never stops its answer: the run keeps writing to that chat (decision D9).
     newChat: (prefill = '') => {
+      // Only a brand's people chat (U-12): the Inhouse team's ⌘⇧O, palette entry and links do nothing.
+      if (agent.me()?.can.chat === false) return
       // A new chat has no composer key, like the pages without a composer: its files start empty, never carried over.
       set(s => ({ page: 'chats', chatList: false, openId: null, pop: null, sideOpen: false, stash: stashed(s), fresh: true, extras: [], hidden: {}, chatDraft: prefill, atts: [], replyTo: null, modelSel: null }))
     },
@@ -1207,9 +1210,9 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       agent.undoHandled(id).then(text => showToast(text, { undo: () => { agent.redoHandled(id).catch(logFailure('could not redo')) } }), logFailure('could not undo'))
     },
     togglePause: () => {
-      if (agent.getSnapshot().paused) { agent.resume().catch(logFailure('could not resume')); showToast('Your Inhouse agent is running again', { ms: 4000 }); return }
-      agent.pause().catch(logFailure('could not pause'))
-      showToast('Your Inhouse agent is paused. Chats, routines and jobs are stopped.', { undo: () => { agent.resume().catch(logFailure('could not resume')) } })
+      // U-17: each toast once the agent took the change; a refusal has its own notice.
+      if (agent.getSnapshot().paused) { agent.resume().then(() => showToast('Your Inhouse agent is running again', { ms: 4000 }), logFailure('could not resume')); return }
+      agent.pause().then(() => showToast('Your Inhouse agent is paused. Chats, routines and jobs are stopped.', { undo: () => { agent.resume().catch(logFailure('could not resume')) } }), logFailure('could not pause'))
     },
 
     setDemo: p => {

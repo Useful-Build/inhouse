@@ -60,8 +60,11 @@ describe("what stays out of Today's first load", () => {
     expect([...packages]).not.toContain('cmdk')
     // ...and it is still a lazy route, and in the idle prefetch list.
     const app = readFileSync(join(APP, 'src/App.tsx'), 'utf8')
-    expect(app).toMatch(/lazyRoute\(\(\) => import\(['"]\.\/overlays\/CommandPalette['"]\)/)
-    expect(/const PREFETCH\b[^\n]*\n([\s\S]*?)\n\]/.exec(app)?.[1]).toMatch(/import\(['"]\.\/overlays\/CommandPalette['"]\)/)
+    // U-10: one named chunk (lib/lazy-route.tsx) for the file, loaded by the route and by the prefetch list.
+    const chunkVar = /const (\w+) = chunk\(\(\) => import\(['"]\.\/overlays\/CommandPalette['"]\)\)/.exec(app)?.[1]
+    expect(chunkVar).toBeDefined()
+    expect(app).toMatch(new RegExp(`lazyRoute\\(${chunkVar}, `))
+    expect(/const PREFETCH\b[^\n]*\n([\s\S]*?)\n\]/.exec(app)?.[1]).toContain(`${chunkVar}.load`)
   })
 
   it('the base Code Block loads with the trace window or the markdown renderer, not with the entry', () => {

@@ -11,6 +11,7 @@ import { Notifications, useNotices } from '../overlays/Menus'
 import { DemoButton } from './DevSwitcher'
 import { ChatMenu, ChatTitleInput } from '../ui/chat'
 import { TAP } from '../ui/fields'
+import { useCan } from '../state/can'
 
 export function TopBar() {
   const ctx = useCtx()
@@ -23,7 +24,9 @@ export function TopBar() {
   const pop = useUi(s => s.pop)
   const phone = useUi(s => s.phone)
   const sideOpen = useUi(s => s.sideOpen)
-  const { patch, togglePause, renameChat, showToast } = useUi.getState()
+  const { patch, togglePause, renameChat, showToast, newChat } = useUi.getState()
+  const canChat = useCan('chat')
+  const canBell = useCan('notifications')
   // The chat whose title is being edited in the bar, so moving to another chat ends it.
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const titleArea = useRef<HTMLDivElement>(null)
@@ -85,12 +88,17 @@ export function TopBar() {
           )}
         </div>
       )}
-      <div className="relative flex-none">
+      {/* U-11 (Wasim's pick): on a phone, New chat is one tap from any chat page. */}
+      {phone && page === 'chats' && canChat && (
+        <IconButton data-new-chat icon="edit_square" label="New chat" variant="chrome" size={20} onClick={() => newChat()} className={TAP} />
+      )}
+      {/* The bell is a brand person's (U-12, row 60): the Inhouse team has none. */}
+      {canBell && <div className="relative flex-none">
         <Notifications>
           <IconButton icon="notifications" label={unread ? `Notifications, ${unread} unread` : 'Notifications'} variant="chrome" size={19} aria-expanded={pop === 'notif'} className={cn('aria-expanded:bg-accent', phone && TAP)} />
         </Notifications>
         {unread > 0 && <i aria-hidden="true" className="pointer-events-none absolute top-1.5 right-1.75 size-2 rounded-full border-hairline border-background bg-brand" />}
-      </div>
+      </div>}
       <DemoButton />
     </header>
   )

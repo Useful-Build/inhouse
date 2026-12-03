@@ -16,6 +16,8 @@ import { PromptBentoSlot } from '../ui/chat'
 import { Select, TAP } from '../ui/fields'
 import { ListGate } from '../ui/list-state'
 import { gateOf } from './list-gate'
+import { useCan } from '../state/can'
+import { CHAT_FORBIDDEN } from './chat/notes'
 
 const SORT_AMOUNT = 'Biggest amount first'
 const SKELETON_WIDTHS = ['w-39/50', 'w-16/25', 'w-43/50', 'w-7/10', 'w-29/50', 'w-41/50'] // 78, 64, 86, 70, 58 and 82%
@@ -26,6 +28,7 @@ export function Today() {
   const { go, openProblem, approve, undoHandled, ask, openTeam, openTool, setAside } = useUi.getState()
   const tap = phone ? TAP : undefined
   const f = flags(ctx)
+  const canChat = useCan('chat')
   const copy = todayCopy(ctx)
   // Today's cards (U-03): a failed read says so with Retry, never "all caught up".
   const cardsGate = gateOf(ctx.data, 'problems')
@@ -56,7 +59,8 @@ export function Today() {
           {copy.greeting}<span className="block text-muted-foreground">{copy.headline}</span>
         </h1>
         <div className="mt-6.5 flex w-full justify-center">
-          <Composer variant="today" showToolsLabel={!phone} />
+          {/* U-12: only a brand's people chat; the Inhouse team sees one quiet line in its place. */}
+          {canChat ? <Composer variant="today" showToolsLabel={!phone} /> : <p data-no-chat role="note" className="m-0 box-border w-full max-w-chat-column rounded-2xl border border-border bg-card px-4.5 py-3.5 text-left text-base text-foreground-3">{CHAT_FORBIDDEN}</p>}
         </div>
       </div>
 
@@ -148,7 +152,7 @@ export function Today() {
                   </div>
                 </div>
               )}
-              <PromptBentoSlot suggestions={ctx.data.chat.suggestions} tools={readingTools(ctx)} onAsk={q => { void ask(q) }} showRoutine={false} />
+              {canChat && <PromptBentoSlot suggestions={ctx.data.chat.suggestions} tools={readingTools(ctx)} onAsk={q => { void ask(q) }} showRoutine={false} />}
               {ctx.data.tools.connected.length === 0 && ctx.data.chat.suggestions.length === 0 && (
                 <EmptyState>You're all caught up.</EmptyState>
               )}
@@ -187,9 +191,11 @@ export function Today() {
                         <DropdownMenuContent align="end" collisionPadding={16} aria-label="Card actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input"
                           // Escape closes only this menu, not every overlay (App's window listener hears it after Radix).
                           onEscapeKeyDown={escapeClosesMenuOnly}>
-                          <MenuItem onSelect={askAbout}>
-                            <Icon name="chat_bubble" size={18} /><span className="flex-1">Ask Inhouse</span>
-                          </MenuItem>
+                          {canChat && (
+                            <MenuItem onSelect={askAbout}>
+                              <Icon name="chat_bubble" size={18} /><span className="flex-1">Ask Inhouse</span>
+                            </MenuItem>
+                          )}
                           {needsYou && <>
                             <MenuItem onSelect={() => setAside(p.id, 'snoozed')}>
                               <Icon name="snooze" size={18} /><span className="flex-1">Snooze until tomorrow</span>
@@ -243,7 +249,7 @@ export function Today() {
                         <Icon name={c.statusIcon} size={15} weight={400} className="mt-px" />
                         <span className="min-w-0 flex-1 text-pretty">{c.status}</span>
                       </div>
-                      {c.quiet && (
+                      {c.quiet && (c.quiet !== 'Ask Inhouse' || canChat) && (
                         <Button variant="secondary" className={cn('relative z-raised self-start', tap)} onClick={c.quiet === 'Ask Inhouse' ? askAbout : c.quiet === 'Undo' ? () => undoHandled(p.id) : open}>{c.quiet}</Button>
                       )}
                     </div>

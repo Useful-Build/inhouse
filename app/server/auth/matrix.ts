@@ -123,7 +123,12 @@ export interface AccessRefused extends Error {
  * Each `CanKey`'s row (the values live beside the rows in server/access-matrix.ts). `as: 'adminWrite'` evaluates the
  * row with an object an Admin's allowed write has (`{ settingKey: 'tm:<id>:on', value: 'off' }`).
  */
-export type CanRows = Record<CanKey, { readonly method: Method; readonly pattern: string; readonly as?: 'adminWrite' }>
+/**
+ * `as`: the object `canFor` checks the row with. `adminWrite`: an Admin's allowed write. `own` (U-12): the person's own
+ * record, for a `personal` row (a chat, the bell), so the key says whether they may act on their own. Display only: every
+ * request is still checked on its real object.
+ */
+export type CanRows = Record<CanKey, { readonly method: Method; readonly pattern: string; readonly as?: 'adminWrite' | 'own' }>
 
 /**
  * `me().can`: each `CanKey` evaluated through `checkAccess` on its row. A decision still marked
@@ -268,7 +273,8 @@ export const canFor: CanFor = (principal, rows, canRows, nowMs) => {
   for (const key of Object.keys(canRows) as CanKey[]) {
     const want = canRows[key]
     const row = rowFor(rows, want.method, want.pattern)
-    const d = row && checkAccess(principal, row, want.as === 'adminWrite' ? ADMIN_WRITE_OBJECT : undefined, nowMs)
+    const own = want.as === 'own' && 'memberId' in principal ? { ownerId: principal.memberId } : undefined
+    const d = row && checkAccess(principal, row, want.as === 'adminWrite' ? ADMIN_WRITE_OBJECT : own, nowMs)
     out[key] = !!d && 'ok' in d && !d.objectCheck
   }
   return out

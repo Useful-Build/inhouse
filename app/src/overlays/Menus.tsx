@@ -14,6 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Badge } from '@/components/ui/badge'
 import { PHONE_QUERY } from '../components/Composer'
 import { signOutAction } from './account'
+import { canNow } from '../state/can'
 
 type Notice = AgentNotification & { go: () => void }
 /** A role as the menu names it. */
@@ -104,8 +105,9 @@ export function AccountMenu({ children }: { children: ReactNode }) {
     ['admin_panel_settings', 'Team settings', () => openSettings(TEAM_SETTINGS_TAB)],
     ['monitoring', 'Usage', () => go('usage')],
   ], [
-    ['support_agent', 'Your Inhouse team', () => { focusTrigger(); openTeam('tool') },
-      open > 0 ? <span className="ml-auto text-xs text-muted-foreground tabular-nums">{open} open</span> : undefined],
+    // A brand person's way to the Inhouse team (U-12, row 81): not the Inhouse team's own menu.
+    ...(canNow('teamRequest') ? [['support_agent', 'Your Inhouse team', () => { focusTrigger(); openTeam('tool') },
+      open > 0 ? <span className="ml-auto text-xs text-muted-foreground tabular-nums">{open} open</span> : undefined] as Item] : []),
     ...(showHelpAndGuides(demo !== null) ? [['menu_book', 'Help and guides', () => { focusTrigger(); openPop('help') }] as Item] : []),
   ], [
     // The product signs out through Access (`signOutUrl()`); the demo has no sign-in.

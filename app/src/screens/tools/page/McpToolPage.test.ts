@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ConnectionDetail, ConnectionTool, ConnectionToolsAnswer, ToolDetail } from '../../../agent/types'
 import { AgentError } from '../../../agent/types'
 
-type Can = { editTechnical: boolean; editBrandSettings: boolean }
+type Can = { editTechnical: boolean; editBrandSettings: boolean; chat?: boolean }
 const fake = vi.hoisted(() => ({
   read: vi.fn(), tools: vi.fn(), startSignIn: vi.fn(), giveCredential: vi.fn(), retry: vi.fn(), setToolPaused: vi.fn(), disconnectTool: vi.fn(),
   leave: vi.fn(), go: vi.fn(), newChat: vi.fn(), toast: vi.fn(),
@@ -321,12 +321,26 @@ describe('the Inhouse team', () => {
       expect(fake.go, action).toHaveBeenCalledWith('connect', { connectKey: 'kestreldesk' })
     }
   })
-  test('has Pause access and Disconnect on a connected tool, and a live tool offers Ask about', async () => {
+  test('has Pause access and Disconnect on a connected tool, and a live tool offers Ask about to a brand person (U-12: not the Inhouse team)', async () => {
     await show({ state: 'live' })
     expect(button('Pause access')).toBeDefined()
     expect(button('Disconnect')).toBeDefined()
+    expect(button(/^Ask about/), 'the Inhouse team never chats').toBeUndefined()
+    fake.me = { name: 'Sam', can: { ...ADMIN, chat: true } }
+    await show({ state: 'live' })
     await press(/^Ask about/)
     expect(fake.newChat).toHaveBeenCalledWith('In Kestrel Desk, ')
+  })
+  test('Pause access says "paused" only once the switch is saved (U-17): a refused save shows no success toast', async () => {
+    await show({ state: 'live' })
+    fake.setToolPaused.mockRejectedValueOnce(new AgentError('offline', 'x'))
+    await press('Pause access')
+    await act(async () => { await Promise.resolve() })
+    expect(fake.toast).not.toHaveBeenCalled()
+    fake.setToolPaused.mockResolvedValueOnce(undefined)
+    await press('Pause access')
+    await act(async () => { await Promise.resolve() })
+    expect(fake.toast).toHaveBeenCalledWith(expect.stringMatching(/^Access paused/), expect.anything())
   })
   test('a tool that needs nothing from the team says nothing: connected, no notice', async () => {
     await show({ state: 'live' })
@@ -410,6 +424,8 @@ describe('long names and hosts at a phone\'s width (review round 1)', () => {
     await show({ state: 'waiting_signin' }, { name: LONG })
     wraps(button(/^Sign in at a-very-long/))
     fake.read.mockResolvedValue(detailOf())
+    // Ask about is a brand person's (U-12).
+    fake.me = { name: 'Sam', can: { ...ADMIN, chat: true } }
     await show({ state: 'live' }, { name: LONG })
     wraps(button(/^Ask about/))
   })

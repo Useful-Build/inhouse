@@ -22,6 +22,7 @@ import { Viewer } from './library/Viewer'
 import { downloadAll } from './library/download'
 import { fmtWhen } from '../lib/format'
 import { display, nowOf } from '../state/display'
+import { canNow } from '../state/can'
 
 type Tab = 'all' | LibraryKind
 const TABS: [Tab, string, string][] = [['all', 'All', 'stacks'], ['images', 'Images', 'image'], ['documents', 'Documents', 'description'], ['code', 'Code', 'code'], ['media', 'Audio and video', 'play_circle'], ['other', 'Other', 'attach_file']]
@@ -158,10 +159,10 @@ export function Library() {
     const prev = lastDelete
     const earlier = prev && useUi.getState().toasts.some(t => t.key === FILE_DELETE && t.undo === prev.undo) ? prev.ids : []
     const ids = [...earlier, ...gone]
-    agent.deleteFiles(gone)
     const undo = () => { agent.restoreFiles(ids); clearToast() }
     lastDelete = { ids, undo }
-    showToast(`Deleted ${plural(ids.length)}`, { icon: 'delete', undo, key: FILE_DELETE })
+    // U-17: "Deleted" once the delete is taken; a refusal has the agent's own notice instead.
+    agent.deleteFiles(gone).then(() => showToast(`Deleted ${plural(ids.length)}`, { icon: 'delete', undo, key: FILE_DELETE }), (e: unknown) => console.warn('Inhouse: the change was not saved.', e))
   }
 
   // After a delete from a file's menu, focus goes to the next file, else the one before, else the list, else the
@@ -213,7 +214,8 @@ export function Library() {
   const empty = !loading && files.length === 0
   // A phone shows one list, whatever view was picked on a desktop.
   const shownView = phone ? 'list' : view
-  const uploadButton = demo === null ? (
+  // Upload is a brand person's (U-12, row 63): the Inhouse team's Library has none.
+  const uploadButton = demo === null && canNow('upload') ? (
     <>
       <input ref={uploadInput} type="file" multiple hidden aria-label="Files to upload" onChange={e => { void upload([...(e.target.files ?? [])]); e.target.value = '' }} />
       <Button variant="outline" size="lg" className={cn(phone && TAP_ROW)} onClick={() => uploadInput.current?.click()}><Icon name="upload_file" size={17} />Upload</Button>

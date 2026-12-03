@@ -16,6 +16,8 @@ import { chatRow, iso, me, reads, server } from './testing/fake-server'
 import type { Routes } from './testing/fake-server'
 
 const NOW = 10_000
+/** A support grant live at NOW (route 16's shape). */
+const LIVE_GRANT = { id: 'g_1', createdBy: 'm_owner', createdAt: iso(1000), endsAt: iso(NOW + 3_600_000), endedAt: null, endedBy: null, rev: 1, live: true }
 const F = (k: string) => `f_${k.padEnd(22, 'x')}`
 const file = (k: string) => ({
   id: F(k), name: `${k}.csv`, type: 'CSV', kind: 'documents', place: 'chats', from: 'From a chat by Ann Lee', by: 'Inhouse agent', madeByAgent: true,
@@ -123,9 +125,13 @@ describe('a list page opened reads its list again', () => {
     expect(countReads(s.calls, '/api/library?limit=100')).toBe(1)
   })
 
-  test('the Inhouse team reads a page it opens (it asked)', async () => {
+  test('the Inhouse team reads a page it opens (it asked) under a live grant; with none, nothing is asked (U-06)', async () => {
     const { w, routes } = world()
-    const { agent, calls } = await loaded({ ...routes, 'GET /api/me': { body: me({ role: 'inhouse' }) } })
+    const bare = await loaded({ ...routes, 'GET /api/me': { body: me({ role: 'inhouse' }) } })
+    await bare.agent.refresh('library')
+    expect(countReads(bare.calls, '/api/library?limit=100'), 'no grant: a read could only be refused').toBe(0)
+    expect(bare.agent.read().resources.library).toEqual({ status: 'ready', notRead: true })
+    const { agent, calls } = await loaded({ ...routes, 'GET /api/me': { body: me({ role: 'inhouse' }) }, 'GET /api/grants': { body: { items: [LIVE_GRANT] } } })
     expect(countReads(calls, '/api/library?limit=100')).toBe(0)
     w.library = [file('made')]
     await agent.refresh('library')
@@ -323,9 +329,9 @@ describe('a refresh never undoes a write, never turns a list into an error, neve
     expect(agent.listFiles().map(f => f.id)).toEqual([F('made')])
   })
 
-  test('the Inhouse team: nothing of the four read on start, its bell never, and a page it opens once', async () => {
+  test('the Inhouse team: nothing of the four read on start, its bell never, and a page it opens once (under a live grant)', async () => {
     const { routes } = world()
-    const { agent, calls } = await loaded({ ...routes, 'GET /api/me': { body: me({ role: 'inhouse' }) } })
+    const { agent, calls } = await loaded({ ...routes, 'GET /api/me': { body: me({ role: 'inhouse' }) }, 'GET /api/grants': { body: { items: [LIVE_GRANT] } } })
     const four = ['/api/library?limit=100', '/api/today', '/api/activity?limit=100', '/api/notifications']
     expect(calls.filter(c => four.includes(c.path))).toEqual([])
     await agent.refresh('notifications')

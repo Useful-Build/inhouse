@@ -7,6 +7,7 @@ import { ChatRow, SuggestionChip } from '../../ui/chat'
 import { SearchBox } from '../../ui/fields'
 import { ListGate } from '../../ui/list-state'
 import { gateOf } from '../list-gate'
+import { useCan } from '../../state/can'
 import { fmtDayGroup } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
 
@@ -15,6 +16,7 @@ export function ChatList() {
   const chatsGate = gateOf(data, 'chat')
   const openChat = useUi(s => s.openChat)
   const newChat = useUi(s => s.newChat)
+  const canChat = useCan('chat')
   const ask = useUi(s => s.ask)
   const deleteChats = useUi(s => s.deleteChats)
   const started = useUi(s => s.started)
@@ -72,9 +74,11 @@ export function ChatList() {
           <Button variant="outline" size="lg" aria-pressed={selecting} disabled={!selecting && found.length === 0} onClick={() => (selecting ? endSelect() : setSelecting(true))} className="flex-none">
             {selecting ? 'Done' : 'Select'}
           </Button>
-          <Button variant="outline" size="lg" onClick={() => newChat()} className="flex-none gap-2">
-            <Icon name="add" size={18} />New chat
-          </Button>
+          {canChat && (
+            <Button variant="outline" size="lg" onClick={() => newChat()} className="flex-none gap-2">
+              <Icon name="add" size={18} />New chat
+            </Button>
+          )}
         </div>
         {groups.map(([day, rows]) => (
           <section key={day} aria-label={day}>
@@ -103,7 +107,7 @@ export function ChatList() {
               <EmptyState className="mt-6 flex w-full flex-col items-center gap-3 py-8">
                 <Icon name="forum" size={28} className="text-muted-foreground" />
                 <span className="text-md font-medium text-foreground">No chats yet</span>
-                {data.chat.suggestions.length > 0 && (
+                {canChat && data.chat.suggestions.length > 0 && (
                   <span className="mt-1 flex flex-wrap justify-center gap-2">
                     {data.chat.suggestions.map(t => <SuggestionChip key={t} question={t} onAsk={x => { void ask(x) }} />)}
                   </span>

@@ -472,7 +472,10 @@ export class HttpAgent implements AgentClient {
   refresh = (list: RefreshList): Promise<void> => this.refreshList(list, false)
   /** `again`: something changed after a running read left (a run ended), so one more read follows it. */
   private refreshList(list: RefreshList, again: boolean): Promise<void> {
+    // A list the Inhouse team's client didn't read is read when its page opens only under a live grant (U-06, U-12):
+    // without one the read could only be refused (403), so the page shows its not-read line instead.
     if (this.s.res[list].status !== 'ready') return Promise.resolve()
+    if (this.s.res[list].notRead && !(this.s.grant && isLive(this.s.grant, this.now()))) return Promise.resolve()
     const running = this.refreshingList.get(list)
     if (running) { if (again) this.refreshAgain.add(list); return running }
     const p = (async () => {
