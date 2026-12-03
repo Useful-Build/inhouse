@@ -7,10 +7,14 @@ import { forbiddenKeyHeader } from '../connections/headers'
 
 export type { Upstream }
 
-/** Token endpoint: 10 s, 64 KiB. MCP calls: 20 s, 4 MiB. Discovery and registration share the token bounds. */
+/**
+ * Token endpoint: 10 s, 64 KiB. MCP requests: 20 s, 4 MiB; a read tool's call (`tools/call` of a read, sdk.ts) 45 s
+ * (S-23: a slow report or warehouse query). Discovery and registration share the token bounds; lists and writes keep 20 s.
+ */
 export const TOKEN_TIMEOUT_MS = 10_000
 export const TOKEN_MAX_BYTES = 64 * 1024
 export const MCP_TIMEOUT_MS = 20_000
+export const MCP_READ_TIMEOUT_MS = 45_000
 export const MCP_MAX_BYTES = 4 * 1024 * 1024
 
 /** An https URL whose host is exactly one of `allowed`, with no credentials in it. Null otherwise. */

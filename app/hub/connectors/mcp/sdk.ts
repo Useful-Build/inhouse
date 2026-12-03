@@ -43,7 +43,7 @@
 
 import { Client, isInputRequiredResult, type ClientOptions, type jsonSchemaValidator, type DiscoverResult, type PriorDiscovery, type StreamableHTTPClientTransportOptions, StreamableHTTPClientTransport, type Tool } from '@modelcontextprotocol/client'
 import type { McpToolResult } from '../../registry/registry'
-import { MCP_MAX_BYTES, MCP_TIMEOUT_MS, mcpFetch, type McpCredential, type McpFetch, type Upstream, type WireEvent } from '../../oauth/http'
+import { MCP_MAX_BYTES, MCP_READ_TIMEOUT_MS, MCP_TIMEOUT_MS, mcpFetch, type McpCredential, type McpFetch, type Upstream, type WireEvent } from '../../oauth/http'
 
 export const SDK_CLIENT_INFO = { name: 'Inhouse', version: '1.0.0' } as const
 /** A cached era is used for at most this long, whatever the server's `ttlMs` says. */
@@ -179,9 +179,10 @@ type Op = {
   lost: () => void
 }
 
-function operation(deps: SdkDeps, target: McpTarget, allow: ReadonlySet<string>, maxCalls: number, budget?: { bytes: number; ms: number }): Op {
+/** `readCall`: a read tool's call, whose requests get MCP_READ_TIMEOUT_MS (S-23); lists and writes keep MCP_TIMEOUT_MS. */
+function operation(deps: SdkDeps, target: McpTarget, allow: ReadonlySet<string>, maxCalls: number, budget?: { bytes: number; ms: number }, readCall = false): Op {
   const record: WireEvent[] = []
-  const timeoutMs = deps.timeoutMs ?? MCP_TIMEOUT_MS
+  const timeoutMs = deps.timeoutMs ?? (readCall ? MCP_READ_TIMEOUT_MS : MCP_TIMEOUT_MS)
   const op: Op = { call: allow.has('tools/call'), fetch: null as unknown as McpFetch, record, abort: new AbortController(), timeoutMs, lost: () => {} }
   op.lost = () => op.abort.abort(new DOMException('answer lost', 'AbortError'))
   op.fetch = mcpFetch(deps.upstream, {
@@ -434,7 +435,7 @@ function textOf(result: Record<string, unknown>): { result: McpToolResult; dropp
  */
 export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToolCall): Promise<McpCallOk | McpFail> {
   const read = call.mode === 'read'
-  const op = operation(deps, target, CALL_METHODS, read ? 2 : 1, read ? call.budget : undefined)
+  const op = operation(deps, target, CALL_METHODS, read ? 2 : 1, read ? call.budget : undefined, read)
   const reuse = read && call.session && call.session.endpoint === target.endpoint && call.session.generation === target.generation ? call.session : null
   let recovered = false
   let conn = connection(op, target, reuse)
