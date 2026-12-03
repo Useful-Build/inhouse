@@ -30,6 +30,8 @@ export const REASON = {
   requestLimit: 'request_limit',
   // P8a D: Export everything's check refused the Inhouse team once its grant ended.
   grantRequired: 'grant_required',
+  // A3: a monthly cap above the Inhouse team's ceiling.
+  overCeiling: 'over_ceiling',
 } as const satisfies Record<string, ErrorReason>
 /** Stage 1 M3 (N22): a batch answer whose totals no longer match the stored items (its own export, as NOTIFY_REASON's). */
 export const TOTALS_CHANGED = 'totals_changed' satisfies ErrorReason

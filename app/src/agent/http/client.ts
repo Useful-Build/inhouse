@@ -601,6 +601,13 @@ export class HttpAgent implements AgentClient {
     const name = (id: string) => s.members.find(m => m.id === id)?.name ?? null
     return { ...s, requests, state: { ...s.state, ...fromRequests(requests, name) } }
   }
+  /** Route 10's refusal of a monthly cap above the Inhouse team's ceiling (A3), in the page's words. */
+  private static settingRefusal(e: unknown, ceiling: string | undefined): unknown {
+    if (e instanceof AgentError && e.code === 'invalid' && e.reason === REASON.overCeiling) {
+      return new AgentError('invalid', `That's more than the ${ceiling ? `${ceiling} ` : ''}limit Inhouse sets for your team. Pick a lower amount.`, { reason: e.reason })
+    }
+    return e
+  }
   /** Route 81's cap refusal in the page's words. */
   private static requestRefusal(e: unknown): unknown {
     if (e instanceof AgentError && e.code === 'forbidden' && e.reason === REASON.requestLimit) return new AgentError('forbidden', 'Your Inhouse team already has 50 open requests. Wait for an answer, or take back one of yours.', { reason: e.reason })
@@ -947,6 +954,7 @@ export class HttpAgent implements AgentClient {
         // Read when it is sent: after the write before it in the queue has answered. The name's rev is the member row's latest known one.
         const ifRev = key === 'g:name' && meId ? this.revOfRow(meId) : this.s.revs[key] ?? 0
         return this.http.call({ method: 'PUT', path: `/api/settings/${row.scope}/${encodeURIComponent(key)}`, schema: 'setting', json: k.BODIES.settingWrite.parse({ value, ifRev }) })
+          .catch((e: unknown) => { throw HttpAgent.settingRefusal(e, this.s.state.settings['s:cap_ceiling']) })
       },
       done: (s, rec, others) => (others || this.valueOf(s, key) === value ? put(s, rec, others) : { ...s, revs: { ...s.revs, [key]: rec.rev } }),
       undo: (s, _before, others) => (others || this.valueOf(s, key) !== value ? s : this.withValue(s, key, (this.confirmed.get(record) ?? null) as SettingValue)),
