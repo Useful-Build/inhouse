@@ -20,7 +20,7 @@ import { cardsOf } from '../card.ts'
 import { outboxStore } from '../store.ts'
 import { restoreHoldStmts } from '../restore-hold.ts'
 import { sweepOutbox } from '../sweep.ts'
-import { ASKER, SHOP_GEN, fresh, notices, outbox, requestCtx, rowOf, tagArgs, world } from '../test-support.ts'
+import { ASKER, SHOP_GEN, fresh, notices, outbox, requestCtx, rowOf, tagArgs, tagKey, world } from '../test-support.ts'
 import type { OutboxActionRow, OutboxRequestResult } from '../types.ts'
 import { OPERATIONS } from '../operations/index.ts'
 import type { OperationEntry } from '../operations/types.ts'
@@ -68,7 +68,7 @@ const approve = async (b: OutboxActionRow, upTo = b.items_n) => {
 const grant = async (o: { perDay?: number; unitsMax?: number } = {}) => {
   const id = `pg_${fresh('g').replace(/[^A-Za-z0-9]/g, '').padEnd(22, 'A').slice(0, 22)}`
   await insertGrant(db, {
-    id, holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add', scopeKey: 'shop=store-a',
+    id, holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add', scopeKey: await tagKey(),
     perDay: o.perDay ?? 50, unitsMax: o.unitsMax ?? 5, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
   })
   return id
@@ -81,7 +81,7 @@ describe('collecting (failure 1)', () => {
   it('the 6th waiting card of a kind collects; the five singles stay; later calls join the same batch', async () => {
     const b = await collecting(3)
     expect(b).toMatchObject({ kind: 'batch', state: 'waiting', verdict: 'exact', guardrail: 'bulk', items_n: 3, records: 3, units: 3, tool_use_id: null })
-    expect(b.coalesce_key).toBe(`shopify.order.tag_add|shopify:store|${SHOP_GEN}|shop=store-a`)
+    expect(b.coalesce_key).toBe(`shopify.order.tag_add|shopify:store|${SHOP_GEN}|${await tagKey()}`)
     const singles = await db.prepare("SELECT COUNT(*) AS n FROM outbox_actions WHERE kind = 'single' AND state = 'waiting'").first<{ n: number }>()
     expect(singles?.n).toBe(5)
     expect((await itemsOf(db, b.id)).map(i => [i.n, i.state, i.line])).toEqual([

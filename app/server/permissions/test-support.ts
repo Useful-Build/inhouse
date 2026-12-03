@@ -3,6 +3,18 @@
 import type { MemberRole } from '../../shared/contract/members.ts'
 import { CEILING_LIMIT_DEFAULTS } from './ceiling.ts'
 import type { CeilingFacts, GrantFacts, WriteOperationKey } from './types.ts'
+import { scopeKeyOf } from './resolve.ts'
+
+/**
+ * Stage 2 A4: the scope key of a tag call on `shop` for exactly these tags (default `vip`, `tagArgs`'s), as `resolve`
+ * gives it: the shop and the tag set's digest, written out here (a core file never imports a pack's;
+ * operations.test.ts holds it equal to the pack's `tagsDigest` and `resolve`).
+ */
+export const tagKey = async (tags: readonly string[] = ['vip'], shop = 'store-a'): Promise<string> => {
+  const canonical = tags.map(t => t.toLowerCase()).sort().join(',')
+  const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical)))
+  return scopeKeyOf({ shop, tags: Array.from(sum.subarray(0, 16), b => b.toString(16).padStart(2, '0')).join('') })
+}
 
 /** Empties the permission tables and the stores the claim reads. Member rows stay (the audit log names them). */
 export async function resetPermissions(db: D1Database): Promise<void> {
@@ -54,22 +66,39 @@ export async function channel(db: D1Database, id: string, name: string, addedBy:
 }
 
 /**
- * A grant row as the facts say (scope JSON from the key's one `name=value`). `unitsMax` may be left out: the row then
- * takes 0760's default of 1, M2's one unit per call.
+ * A grant row as the facts say (scope JSON from the key's `name=value` parts). `unitsMax` may be left out: the row then
+ * takes 0760's default of 1, M2's one unit per call. `sourceAction` (Stage 2 A4): the card that made it (`sourceCard`).
  */
-export type GrantRowInput = Omit<GrantFacts, 'unitsMax'> & { unitsMax?: number }
+export type GrantRowInput = Omit<GrantFacts, 'unitsMax'> & { unitsMax?: number; sourceAction?: string }
+
+/** A scope key back to its scope (`scopeKeyOf`'s inverse). */
+const scopeOfKey = (key: string): Record<string, string> =>
+  Object.fromEntries(key.split('&').map(part => part.split('=').map(decodeURIComponent) as [string, string]))
 
 export async function insertGrant(db: D1Database, g: GrantRowInput, at = 1): Promise<void> {
-  const [k, v] = g.scopeKey.split('=')
   await db.prepare(
     `INSERT INTO permission_grants (id, holder, holder_member, account_id, account_gen, operation, scope_json, scope_key, per_day,
-       units_max, policy_rev, granted_by, granted_role, ceiling_rev, granted_at_ms, revoked_at_ms)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       units_max, policy_rev, granted_by, granted_role, ceiling_rev, source_action, granted_at_ms, revoked_at_ms)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(
     g.id, g.holder, g.holder.startsWith('member:') ? g.holder.slice('member:'.length) : null, g.accountId, g.accountGen, g.operation,
-    JSON.stringify({ [decodeURIComponent(k)]: decodeURIComponent(v) }), g.scopeKey, g.perDay, g.unitsMax ?? 1, g.policyRev,
-    g.holder.startsWith('member:') ? g.holder.slice('member:'.length) : 'm_system', g.grantedRole, g.ceilingRev, at, g.revokedAtMs,
+    JSON.stringify(scopeOfKey(g.scopeKey)), g.scopeKey, g.perDay, g.unitsMax ?? 1, g.policyRev,
+    g.holder.startsWith('member:') ? g.holder.slice('member:'.length) : 'm_system', g.grantedRole, g.ceilingRev, g.sourceAction ?? null, at, g.revokedAtMs,
   ).run()
+}
+
+/**
+ * Stage 2 A4: a card a grant can name as its `source_action` (the Permissions list takes a tag grant's tags from it): a
+ * waiting ask card on this operation, scope key and arguments, written directly.
+ */
+export async function sourceCard(db: D1Database, s: { id: string; operation: WriteOperationKey; accountId?: string; scopeKey: string; args: unknown }): Promise<string> {
+  await db.prepare(
+    `INSERT INTO outbox_actions (id, rev, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation,
+       policy_rev, scope_json, scope_key, args_json, payload_hash, records, units, card_json, expires_at_ms, created_at_ms, updated_at_ms)
+     VALUES (?, 1, 'waiting', 'ask', 'chat', 'tool', 'm_source', 'm_source', 'c_source', ?, 1, ?, 1, ?, ?, ?, ?, 1, 1,
+       '{"title":"Source","lines":[],"label":"Shopify","nudge":false}', 1, 1, 1)`,
+  ).bind(s.id, s.accountId ?? 'shopify:store', s.operation, JSON.stringify(scopeOfKey(s.scopeKey)), s.scopeKey, JSON.stringify(s.args), `h_${s.id}`).run()
+  return s.id
 }
 
 /** The live-grant index's key: two live grants with the same key can't both exist. */

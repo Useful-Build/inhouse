@@ -1,8 +1,9 @@
 // Stage 1 M3-W (N32's first line): the scripted model's write loop for the sandbox spec (e2e/api/write-loop.spec.ts,
 // `needsContainer()`), with tag_add turned on only through the test-fakes hook (N2, N19). `write-loop`: the agent calls
 // the `actions` server's `shopify_order_tag_add` 500 times, one order each, `WRITE_LOOP_PER_TURN` calls at a time in
-// `WRITE_LOOP_TURNS` turns, then closes. Each call carries its own tag (`<loop tag>-<k>`, k from 1), the loop tag taken
-// from the person's message (`loop-tag:<tag>`), so each run of the spec counts only its own writes. Every turn after
+// `WRITE_LOOP_TURNS` turns, then closes. Every call carries the loop's one tag, taken from the person's message
+// (`loop-tag:<tag>`), so each run of the spec counts only its own writes, and (Stage 2 A4: a permission covers one exact
+// tag set) the permission made on that tag covers them all. Every turn after
 // the first is answered only when every call of the turn before came back without an error: the egress answered each
 // (run under the permission, or collected onto the one card), whatever the rules made of it.
 import type { MessagesRequest, Scenario, ScriptedBlock, ScriptedTurn } from '../index.ts'
@@ -18,8 +19,8 @@ export const WRITE_LOOP_DONE = 'The 500 tag calls are made.'
 export const WRITE_LOOP_DEFAULT_TAG = 'm3w-loop'
 const LOOP_TAG = /loop-tag:([a-z0-9-]{1,30})/
 
-/** Call `k`'s arguments (1-based): one of the fake store's three orders and a tag of its own. */
-export const loopArgs = (tag: string, k: number) => ({ orderIds: [`gid://shopify/Order/${9001 + (k % 3)}`], tags: [`${tag}-${k}`] })
+/** Call `k`'s arguments (1-based): one of the fake store's three orders and the loop's tag. */
+export const loopArgs = (tag: string, k: number) => ({ orderIds: [`gid://shopify/Order/${9001 + (k % 3)}`], tags: [tag] })
 const callId = (k: number) => `toolu_scripted_loop_${k}`
 
 /** A user message's prompt text: its string, or its text blocks joined; empty for a tool result. */

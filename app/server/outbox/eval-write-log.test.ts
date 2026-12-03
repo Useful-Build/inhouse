@@ -48,7 +48,7 @@ const ask = (order = 1) => outbox(db, () => T0).request(requestCtx({ nowMs: T0 }
 const send = (id: string) => sendAction(id, { db, nowMs: HOLD_OVER, hub: gateway(HOLD_OVER), notify: notices().notify, requestId: fresh('send'), again: () => {}, gate: { paused: false, pauseGen: 0 }, timeoutMs: 5_000 })
 const seeded = async () => {
   await door.setCeiling(OP, { perDayMax: 50 })
-  return door.grant({ memberId: ASKER, operation: OP, perDay: 5 })
+  return door.grant({ memberId: ASKER, operation: OP, perDay: 5, tags: ['vip'] })
 }
 const request = (o: Partial<WriteRequest> = {}): WriteRequest => ({
   actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA', attempt: 1, requestId: 'req-1', accountId: SHOPIFY_ACCOUNT,
@@ -83,10 +83,10 @@ describe('a door-seeded ceiling and grant give a run that lands in the log (fail
   it('the door seeds on the outbox\'s own account, and refuses a grant the outbox would never make', async () => {
     expect(SHOPIFY_ACCOUNT).toBe(ACCOUNT_IDS.shopify)
     // The operation is off: no grant.
-    await expect(door.grant({ memberId: ASKER, operation: OP, perDay: 5 })).rejects.toThrow(DoorRefusal)
+    await expect(door.grant({ memberId: ASKER, operation: OP, perDay: 5, tags: ['vip'] })).rejects.toThrow(DoorRefusal)
     await door.setCeiling(OP, { perDayMax: 50 })
     // Not an active person.
-    await expect(door.grant({ memberId: 'm_nobody', operation: OP, perDay: 5 })).rejects.toThrow(/isn't an active person/)
+    await expect(door.grant({ memberId: 'm_nobody', operation: OP, perDay: 5, tags: ['vip'] })).rejects.toThrow(/isn't an active person/)
     // A Slack operation has no Shopify store scope.
     await expect(door.grant({ memberId: ASKER, operation: 'slack.channel.post', perDay: 5 })).rejects.toThrow(/not a Shopify write operation/)
   })
@@ -168,10 +168,14 @@ describe('the door\'s reset and its input checks (failure 5)', () => {
       ['a zero largest call', () => door.setCeiling(OP, { unitsMax: 0 })],
       ['a bulk threshold past 5', () => door.setCeiling(OP, { bulkThreshold: 6 })],
       ['a batch past 500', () => door.setCeiling(OP, { batchMax: 501 })],
-      ['a fractional grant call', () => door.grant({ memberId: ASKER, operation: OP, unitsMax: 2.5 })],
+      ['a fractional grant call', () => door.grant({ memberId: ASKER, operation: OP, unitsMax: 2.5, tags: ['vip'] })],
+      // Stage 2 A4: a tag grant covers one exact tag set, so it names one; no other grant names tags.
+      ['a tag grant with no tags', () => door.grant({ memberId: ASKER, operation: OP, perDay: 5 })],
+      ['a tag grant with a tag Shopify refuses', () => door.grant({ memberId: ASKER, operation: OP, perDay: 5, tags: ['a,b'] })],
+      ['tags on a restock grant', () => door.grant({ memberId: ASKER, operation: 'shopify.inventory.restock', tags: ['vip'] })],
       ['a money grant with no limits named', () => door.grant({ memberId: ASKER, operation: 'shopify.refund.create' })],
-      ['a quoted member id', () => door.grant({ memberId: "m'; DROP TABLE members; --", operation: OP, perDay: 5 })],
-      ['a huge daily limit', () => door.grant({ memberId: ASKER, operation: OP, perDay: 1e9 })],
+      ['a quoted member id', () => door.grant({ memberId: "m'; DROP TABLE members; --", operation: OP, perDay: 5, tags: ['vip'] })],
+      ['a huge daily limit', () => door.grant({ memberId: ASKER, operation: OP, perDay: 1e9, tags: ['vip'] })],
       ['an unknown fault', () => door.setWriteFault(OP, 'explode' as 'refuse')],
       ['a wait on a refuse', () => door.setWriteFault(OP, 'refuse', { retryAfterMs: 5 })],
       ['zero times', () => door.setWriteFault(OP, 'unknown', { times: 0 })],
@@ -195,8 +199,11 @@ describe('the door\'s limits (#497) and its full reset read-back (#498)', () => 
   it('defaults to the operation\'s N24 limits, so a 2-order tag call runs under a seeded grant, and every change raises the ceiling\'s rev', async () => {
     await door.setCeiling(OP)
     expect((await door.ceilings()).find(c => c.operation === OP)).toMatchObject({ enabled: true, perDayMax: 200, unitsMax: 100, bulkThreshold: 5, batchMax: 500, rev: 1 })
-    const g = await door.grant({ memberId: ASKER, operation: OP })
+    const g = await door.grant({ memberId: ASKER, operation: OP, tags: ['VIP'] })
     expect((await door.grants()).find(x => x.id === g)).toMatchObject({ perDay: 50, unitsMax: 5, holderMember: ASKER })
+    // Stage 2 A4: the seeded grant covers its exact tag set only, whatever the case: another set still asks.
+    expect(await outbox(db, () => T0).request(requestCtx({ nowMs: T0 }), { operation: OP, args: { orderIds: ['gid://shopify/Order/3'], tags: ['vip', 'rush'] } }, { mode: 'tool' }))
+      .toMatchObject({ outcome: 'waiting', action: { verdict: 'ask' } })
     // Two orders in one call: 0760's default of 1 refused it `over_limit` (#497).
     const r = await outbox(db, () => T0).request(requestCtx({ nowMs: T0 }), { operation: OP, args: { orderIds: ['gid://shopify/Order/1', 'gid://shopify/Order/2'], tags: ['vip'] } }, { mode: 'tool' })
     expect(r).toMatchObject({ outcome: 'approved', action: { verdict: 'run', grant_id: g, units: 2 } })

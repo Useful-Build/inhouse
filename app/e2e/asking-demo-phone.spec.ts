@@ -36,6 +36,10 @@ for (const theme of ['light', 'dark'] as const) {
   test(`the ask cards fit a phone in their chat; Always allow lands on Always allowed, and Remove takes it away (${theme})`, async ({ page }) => {
     await start(page, '#/chats/order-tags', theme)
     await expect(cardOf(page, WHOLESALE).locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'No'])
+    // Stage 2 A4 (design 4B): the line saying what Always allow covers wraps inside the card at phone width.
+    const always = cardOf(page, WHOLESALE).locator('[data-card-always]')
+    await expect(always).toHaveText('Always allow covers tagging orders Wholesale, up to 50 a day. Other tags still ask.')
+    await fits(page, '[data-action-card] [data-card-always]')
     await fits(page, '[data-action-card]')
     await checked(page, `demo-asks-chat-phone-${theme}`)
 
@@ -43,7 +47,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(cardOf(page, WHOLESALE)).toHaveAttribute('data-action-card', 'approved')
     await go(page, '#/settings/you-permissions')
     const made = page.locator('main [data-permission]').filter({ hasText: 'Add tags to orders' })
-    await expect(made).toContainText('Up to 50 orders a day, 5 at a time')
+    await expect(made).toContainText('northline-outdoor, tag Wholesale · Up to 50 orders a day, 5 at a time')
     await expect(page.locator('main [data-permission]')).toHaveCount(3)
     await fits(page, 'main [data-permission]')
     await checked(page, `demo-always-allowed-phone-${theme}`)

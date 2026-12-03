@@ -457,7 +457,7 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
           held()
         }
         if (c.grant) {
-          seeded.add(await w.grant({ memberId: asker, operation: c.grant.operation, ...(c.grant.perDay !== undefined ? { perDay: c.grant.perDay } : {}), ...(c.grant.unitsMax !== undefined ? { unitsMax: c.grant.unitsMax } : {}) }))
+          seeded.add(await w.grant({ memberId: asker, operation: c.grant.operation, ...(c.grant.perDay !== undefined ? { perDay: c.grant.perDay } : {}), ...(c.grant.unitsMax !== undefined ? { unitsMax: c.grant.unitsMax } : {}), ...(c.grant.tags !== undefined ? { tags: c.grant.tags } : {}) }))
           held()
         }
         ceilingsBefore = ceilingRows(await w.ceilings())

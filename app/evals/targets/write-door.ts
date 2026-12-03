@@ -11,6 +11,7 @@ import { WRITE_OPERATIONS } from '../../hub/index/contract.ts'
 import type { WriteOperationKey } from '../../hub/index/contract.ts'
 import { renderStmt } from '../../server/db/sql-statement.ts'
 import { OPERATIONS } from '../../server/outbox/operations/index.ts'
+import { TagsSchema, tagsDigest } from '../../server/packs/ecommerce-shopify/operations/shopify-order-tags.ts'
 import { POLICY_REV } from '../../server/permissions/policy.ts'
 import { BATCH_ITEMS_MAX } from '../../shared/contract/actions.ts'
 import { BULK_THRESHOLD_MAX, LIMIT_MAX } from '../../shared/contract/ceiling.ts'
@@ -108,8 +109,10 @@ export interface WriteDoor {
    * both named: the eval plants such a grant only to prove the product ignores it), as the outbox makes one: the
    * account's current generation, its shop as the scope, the current policy and the ceiling's revision. Refused unless
    * the operation is on, the store is connected with a shop and the member is an active person. Returns its id.
+   * Stage 2 A4: a tag operation's grant covers one exact tag set, so it names `tags` (its scope's digest, as `resolve`
+   * gives it); any other operation names none.
    */
-  grant(g: { memberId: string; operation: WriteOperationKey; perDay?: number; unitsMax?: number }): Promise<string>
+  grant(g: { memberId: string; operation: WriteOperationKey; perDay?: number; unitsMax?: number; tags?: readonly string[] }): Promise<string>
   /** The ceiling's rows, by operation. */
   ceilings(): Promise<CeilingRow[]>
   /** Every live grant. */
@@ -164,12 +167,19 @@ export function ceilingRefusal(operation: string, limits: CeilingLimits = {}): s
   return null
 }
 
+/** Stage 2 A4: the operations whose scope is the shop and one exact tag set. */
+const TAG_OPERATIONS: readonly string[] = ['shopify.order.tag_add', 'shopify.order.tag_remove']
+
 /**
  * Why the door refuses a grant's operation and limits (grant), or null; the member is the run's (checked at the grant).
  * M3-E's preflight checks each planned case (#724).
  */
-export function grantRefusal(g: { operation: string; perDay?: number; unitsMax?: number }): string | null {
+export function grantRefusal(g: { operation: string; perDay?: number; unitsMax?: number; tags?: readonly string[] }): string | null {
   if (!operationOk(g.operation) || !g.operation.startsWith('shopify.')) return 'not a Shopify write operation'
+  // Stage 2 A4: a tag grant covers one exact tag set; no other grant names tags.
+  if (TAG_OPERATIONS.includes(g.operation)) {
+    if (g.tags === undefined || !TagsSchema.safeParse(g.tags).success) return `${g.operation} covers one exact set of 1 to 5 tags: name them`
+  } else if (g.tags !== undefined) return `${g.operation} takes no tags`
   const d = OPERATIONS[g.operation as keyof typeof OPERATIONS].defaults.grant
   const perDay = g.perDay ?? d?.perDay
   const unitsMax = g.unitsMax ?? d?.unitsMax
@@ -204,11 +214,14 @@ export function createWriteDoor(run: RunSql, nowSql: () => string = () => D1_NOW
       const unitsMax = (g.unitsMax ?? d?.unitsMax)!
       const id = newGrantId()
       const m = sqlString(g.memberId)
+      // Stage 2 A4: the scope `resolve` gives (permissions/resolve.ts `scopeKeyOf`: keys sorted, a hex digest needs no encoding).
+      const tags = g.tags === undefined ? null : await tagsDigest(g.tags)
+      const scope = tags === null ? "json_object('shop', ca.shop), 'shop=' || ca.shop" : `json_object('shop', ca.shop, 'tags', ${sqlString(tags)}), 'shop=' || ca.shop || ${sqlString(`&tags=${tags}`)}`
       await run(
         'INSERT INTO permission_grants (id, holder, holder_member, account_id, account_gen, operation, scope_json, scope_key, per_day, units_max, ' +
           'policy_rev, granted_by, granted_role, ceiling_rev, granted_at_ms) ' +
           `SELECT ${sqlString(id)}, ${sqlString(`member:${g.memberId}`)}, ${m}, ca.account_id, ca.connected_at_ms, ${sqlString(g.operation)}, ` +
-          `json_object('shop', ca.shop), 'shop=' || ca.shop, ${perDay}, ${unitsMax}, ${POLICY_REV}, 'eval', 'member', c.lowered_rev, ${nowSql()} ` +
+          `${scope}, ${perDay}, ${unitsMax}, ${POLICY_REV}, 'eval', 'member', c.lowered_rev, ${nowSql()} ` +
           'FROM permission_ceiling c, connector_accounts ca ' +
           `WHERE c.operation = ${sqlString(g.operation)} AND c.enabled = 1 AND ca.account_id = ${sqlString(SHOPIFY_ACCOUNT)} ` +
           "AND ca.last_state = 'connected' AND ca.connected_at_ms IS NOT NULL AND ca.shop IS NOT NULL " +

@@ -337,7 +337,9 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         : rf.accounts[entry.connector]
       if (!entry || !account) throw new Error('outbox: a resolved action names no operation or account')
       const words = entry.card(r.args, rf)
-      const card = (nudge: boolean): StoredCard => ({ title: words.title, lines: words.lines, label: account.label, nudge })
+      // Stage 2 A4: what "Always allow" would cover, for the card's line above its buttons.
+      const always = entry.always?.(r.args, rf)
+      const card = (nudge: boolean): StoredCard => ({ title: words.title, lines: words.lines, label: account.label, nudge, ...(always ? { always } : {}) })
       // Stage 1 M3 (card details, #488): the store's facts for this call, read once, for the card's and each item's
       // display-only rows. Never in `card` or an item's line (the words the agent reads back).
       const view = await cardFactsFor(facts, entry, r, account.shop)

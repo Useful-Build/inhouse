@@ -296,9 +296,10 @@ test('"Always allow" makes a permission and the next request runs under it; remo
   const grant = (perms.json.items as { id: string; rev: number; operation: string; holder: { memberId?: string } }[]).find(g => g.operation === TAG_ADD && g.holder.memberId === danaId)
   expect(grant, 'Always allow made Dana a permission').toBeDefined()
 
-  // The next request under it is approved at once (no card), and goes out only after the hold.
-  const runTag = tag()
-  const r = await requestAction(request, { memberId: danaId }, TAG_ADD, tagArgs(runTag))
+  // Stage 2 A4: it covers the first card's exact tags only, so a request with another tag still asks.
+  expect(await requestAction(request, { memberId: danaId }, TAG_ADD, tagArgs(tag()))).toMatchObject({ outcome: 'waiting', action: { verdict: 'ask' } })
+  // The next request on its tag is approved at once (no card), and goes out only after the hold.
+  const r = await requestAction(request, { memberId: danaId }, TAG_ADD, { orderIds: ['gid://shopify/Order/9002'], tags: [firstTag] })
   expect(r.outcome).toBe('approved')
   expect(r.action).toMatchObject({ verdict: 'run', grant_id: grant!.id, state: 'approved' })
   // Removed during the hold: the claim finds no live permission, nothing is sent, and the card asks again.
@@ -306,9 +307,10 @@ test('"Always allow" makes a permission and the next request runs under it; remo
   expect(removed.status, removed.text).toBe(200)
   await until(request, r.action.id, 'waiting')
   expect((await card(request, r.action.id)).lapsed).toBe('The permission was removed, so this needs your OK again.')
-  expect(await writesOf(request, runTag)).toEqual([])
-  // And the next request asks.
-  const next = await requestAction(request, { memberId: danaId }, TAG_ADD, tagArgs(tag()))
+  // Only the first card's write carries its tag: the one under the removed permission never went out.
+  expect(await writesOf(request, firstTag)).toHaveLength(1)
+  // And the next request on the same tag asks.
+  const next = await requestAction(request, { memberId: danaId }, TAG_ADD, { orderIds: ['gid://shopify/Order/9003'], tags: [firstTag] })
   expect(next).toMatchObject({ outcome: 'waiting', action: { verdict: 'ask' } })
 })
 

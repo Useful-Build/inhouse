@@ -1,8 +1,9 @@
 // `shopify.order.tag_add` (N9; widened to a list of orders in Stage 1 M3-S1, N21): adds 1 to 5 tags to 1 to 100 orders
-// in the brand's connected Shopify store. Scope `{ shop }`, one record and one unit per order, no effect flag (a tag
+// in the brand's connected Shopify store. Scope `{ shop, tags }` (Stage 2 A4: the shop and the
+// exact tag set, so "Always allow" covers that set only), one record and one unit per order, no effect flag (a tag
 // reaches no customer and moves no money), so a member may ask for it and "Always allow" may cover it within its limits.
 // Shared shape: ./shopify-order-tags.ts.
-import { itemsPerOrder, OrderTagsArgsSchema, shopScope, tagsBatchTitle, tagsCard, tagsDetail, tagsFacts, tagsItemLine, tagsItemRow, type OrderTagsArgs } from './shopify-order-tags.ts'
+import { itemsPerOrder, OrderTagsArgsSchema, tagsAlways, tagsBatchTitle, tagsCard, tagsDetail, tagsFacts, tagsItemLine, tagsItemRow, tagsScope, tagsWhere, type OrderTagsArgs } from './shopify-order-tags.ts'
 import type { OperationEntry } from '../../../outbox/operations/types.ts'
 
 export { OrderTagsArgsSchema as TagAddArgsSchema }
@@ -16,7 +17,7 @@ export const shopifyOrderTagAdd: OperationEntry<TagAddArgs> & { key: 'shopify.or
   pageLine: 'Adds 1 to 5 tags to orders in the connected store.',
   args: OrderTagsArgsSchema,
   connector: 'shopify',
-  scope: (_a, f) => shopScope('shopify.order.tag_add', f),
+  scope: (a, f) => tagsScope('shopify.order.tag_add', a, f),
   records: a => a.orderIds.length,
   units: a => a.orderIds.length,
   unitsLabel: 'orders',
@@ -34,4 +35,6 @@ export const shopifyOrderTagAdd: OperationEntry<TagAddArgs> & { key: 'shopify.or
   coalesces: true,
   defaults: { grant: { perDay: 50, unitsMax: 5 }, ceiling: { perDayMax: 200, unitsMax: 100 } },
   card: a => tagsCard('Add', a),
+  always: a => tagsAlways('add', a),
+  grantWhere: tagsWhere,
 }

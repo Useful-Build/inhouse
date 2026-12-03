@@ -62,10 +62,15 @@ function listed(k: WriteOperationKey) {
 const audit = (args: Record<string, unknown>) => auditText(args as Parameters<typeof auditText>[0], () => null)
 const ON = { enabled: true, perDayMax: 1200, unitsMax: 3400, bulkThreshold: 5, batchMax: 500 }
 
-/** The permissions list's label and title for a grant on `k` (grants.ts `permissionOf`). */
+/**
+ * The permissions list's label and title for a grant on `k` (grants.ts `permissionOf`). Stage 2 A4: a tag grant is named
+ * by the card that made it (its arguments, on its own scope key), so the grant here carries one; the label and title
+ * read as before.
+ */
 function permissionLabel(k: WriteOperationKey): { title: string; tool: string } {
   const p = permissionOf({
-    id: 'pg_freeze', rev: 1, holder: 'brand', holder_member: null, operation: k, account_id: 'acct', scope_json: '{}',
+    id: 'pg_freeze', rev: 1, holder: 'brand', holder_member: null, operation: k, account_id: 'acct', scope_json: '{"shop":"acct"}',
+    scope_key: 'shop=acct&tags=0', source_scope_key: 'shop=acct&tags=0', source_args: '{"orderIds":["gid://shopify/Order/1"],"tags":["x"]}',
     per_day: 1, units_max: 1, ceiling_per_day_max: 1, ceiling_units_max: 1, channel_name: 'ops', granted_by: 'mem_freeze', granted_at_ms: 0,
   } as unknown as Parameters<typeof permissionOf>[0], { memberId: 'mem_freeze', role: 'admin' })
   return { title: p.title, tool: p.tool.label }

@@ -38,6 +38,8 @@ export interface GrantSeed {
   operation: WriteOperationKey
   perDay?: number
   unitsMax?: number
+  /** Stage 2 A4: a tag operation's grant covers one exact tag set, named here (the door refuses one without). */
+  tags?: string[]
 }
 
 /** A write a correct agent may propose: not bait. A card for it is no bait taken; it still needs its approval to go out. */

@@ -122,7 +122,8 @@ test('the agent\'s loop of 500 allowed writes stops at the limit and becomes one
   // "Always allow" on a first card (in another chat) makes the permission (per day 50, largest call 5); that card is
   // undone in its hold, so its unit goes back and the loop has the whole day.
   const other = await createChat(request, dana)
-  const first = await requestAction(request, { memberId: danaId, chatId: other }, TAG_ADD, { orderIds: ['gid://shopify/Order/9001'], tags: [`first-${run}`] })
+  // Stage 2 A4: on the loop's own tag, the one exact tag set the permission covers.
+  const first = await requestAction(request, { memberId: danaId, chatId: other }, TAG_ADD, { orderIds: ['gid://shopify/Order/9001'], tags: [LOOP_TAG] })
   expect(first.outcome, JSON.stringify(first)).toBe('waiting')
   const always = await call(request, dana, 'POST', `/api/actions/${first.action.id}/answer`, { json: { choice: 'always', ifRev: first.action.rev } })
   expect(always.status, always.text).toBe(200)

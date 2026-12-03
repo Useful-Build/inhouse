@@ -12,6 +12,11 @@ import { TagAddArgsSchema, type TagAddArgs } from '../../packs/ecommerce-shopify
 import type { OperationEntry } from './types.ts'
 import { DraftOrderArgsSchema } from '../../packs/ecommerce-shopify/operations/shopify-draft-order-create.ts'
 import { PostArgsSchema } from './slack-channel-post.ts'
+import { fc, test } from '@fast-check/vitest'
+import { ScopeKeyArgSchema } from '../../../shared/contract/audit.ts'
+import { canonicalTags, TagSchema, tagsDigest } from '../../packs/ecommerce-shopify/operations/shopify-order-tags.ts'
+import { tagKey } from '../../permissions/test-support.ts'
+import { RUSH_TAGS, VIP_TAGS } from '../../permissions/test-arbitraries.ts'
 
 const facts: ResolveFacts = {
   nowMs: 1,
@@ -47,7 +52,8 @@ describe('shopify.order.tag_add', () => {
   })
   it('resolves to the connected shop, one record and one unit per order, and its card in server words', async () => {
     const r = await resolve(facts, { operation: 'shopify.order.tag_add', args: one(['vip']) })
-    expect(r).toMatchObject({ accountId: 'shopify:store', accountGen: 10, scope: { shop: 'store-a' }, scopeKey: 'shop=store-a', records: 1, units: 1 })
+    // Stage 2 A4: the shop and the exact tag set's digest (`tagsDigest`), never the tag itself.
+    expect(r).toMatchObject({ accountId: 'shopify:store', accountGen: 10, scope: { shop: 'store-a', tags: VIP_DIGEST }, scopeKey: `shop=store-a&tags=${VIP_DIGEST}`, records: 1, units: 1 })
     expect(OPERATIONS['shopify.order.tag_add'].card(one(['vip', 'gift']), facts)).toEqual({ title: 'Add 2 tags to order 42', lines: ['Tag: vip', 'Tag: gift'] })
     const many = { orderIds: [1042, 1043, 1044].map(n => `gid://shopify/Order/${n}`), tags: ['vip'] }
     expect(await resolve(facts, { operation: 'shopify.order.tag_add', args: many })).toMatchObject({ records: 3, units: 3 })
@@ -65,6 +71,59 @@ describe('shopify.order.tag_add', () => {
 // operation's own arguments; an item line drops an order, a tag or the shop (a collected call of 2 to 5 orders is one
 // item, so its line must name every order); tag_remove's words say add; a draft's line or card drops a product, a
 // quantity, the note or a tag; a draft takes a field that could reach a customer or hold stock.
+// Stage 2 A4 (Fable M5, Neon 5): both tag operations' scope is the shop and one exact tag set, as a fixed-length digest.
+// Ways it can fail, written first: a set Shopify treats as the same (another case, another order) gets another key, so
+// a grant made on one card misses the next; a different set (one tag more or less, another tag) gets the same key, so a
+// grant for VIP covers VIP and rush; the key grows with the tags and breaks the audit line's 200-character value; the two
+// operations scope differently; "Always allow"'s words name other tags than the call's, or drop the rest still asking.
+const VIP_DIGEST = 'f9505a739a8fb8e851942c3f973d4bbb'
+describe('the tag scope (Stage 2 A4)', () => {
+  const keyOf = async (key: 'shopify.order.tag_add' | 'shopify.order.tag_remove', tags: string[]) => {
+    const r = await resolve(facts, { operation: key, args: { orderIds: ['gid://shopify/Order/42'], tags } })
+    if (!('scopeKey' in r)) throw new Error(`refused: ${JSON.stringify(r)}`)
+    return r.scopeKey
+  }
+  // Few distinct letters, so equal sets (by case and order) come up often; some non-Latin, where lower-casing still applies.
+  const TAG = fc.constantFrom('vip', 'VIP', 'Vip', 'rush', 'RUSH', 'gift', 'Wholesale', 'wholesale', 'été', 'ÉTÉ', '会员')
+  const tagSet = fc.uniqueArray(TAG, { minLength: 1, maxLength: 5, selector: t => t.toLowerCase() })
+
+  it('pins the digest of "vip" (the tests\' `tagKey` and `VIP_DIGEST`) as SHA-256\'s first 128 bits, lower-case hex', async () => {
+    expect(await tagsDigest(['vip'])).toBe(VIP_DIGEST)
+    expect(await tagsDigest(['rush'])).toBe(RUSH_TAGS)
+    expect(VIP_TAGS).toBe(VIP_DIGEST)
+    expect(await tagKey()).toBe(`shop=store-a&tags=${VIP_DIGEST}`)
+    expect(canonicalTags(['VIP', 'Rush', 'gift'])).toBe('gift,rush,vip')
+  })
+
+  test.prop([tagSet, tagSet])('two sets get one key exactly when Shopify would see the same tags, for both operations', async (a, b) => {
+    const same = canonicalTags(a) === canonicalTags(b)
+    for (const key of ['shopify.order.tag_add', 'shopify.order.tag_remove'] as const) {
+      expect((await keyOf(key, a)) === (await keyOf(key, b)), `${key} ${JSON.stringify([a, b])}`).toBe(same)
+    }
+    expect(await keyOf('shopify.order.tag_add', a)).toBe(await keyOf('shopify.order.tag_remove', a))
+    // The tests' own `tagKey` (permissions/test-support.ts) is the same key.
+    expect(await tagKey(a)).toBe(await keyOf('shopify.order.tag_add', a))
+  })
+
+  test.prop([fc.uniqueArray(fc.string({ unit: fc.constantFrom('会', '員', 'É', 'é', 'Ж', '😀', 'a'), minLength: 1, maxLength: 40 }).filter(t => TagSchema.safeParse(t).success), { minLength: 1, maxLength: 5, selector: t => t.toLowerCase() })])(
+    'the key is the same length whatever the tags (five 40-character non-Latin tags too), and the audit line takes it', async tags => {
+      const key = await keyOf('shopify.order.tag_add', tags)
+      expect(key).toMatch(/^shop=store-a&tags=[0-9a-f]{32}$/)
+      expect(ScopeKeyArgSchema.safeParse(key).success).toBe(true)
+    })
+
+  it('says what Always allow covers with the call\'s own tags, and that other tags still ask', () => {
+    const one = { orderIds: ['gid://shopify/Order/42'], tags: ['VIP'] }
+    const three = { orderIds: ['gid://shopify/Order/42'], tags: ['VIP', 'Wholesale', 'Gift'] }
+    expect(OPERATIONS['shopify.order.tag_add'].always!(one, facts)).toEqual({ what: 'tagging orders VIP', note: 'Other tags still ask.' })
+    expect(OPERATIONS['shopify.order.tag_add'].always!(three, facts)).toEqual({ what: 'tagging orders VIP, Wholesale and Gift', note: 'Other tags still ask.' })
+    expect(OPERATIONS['shopify.order.tag_remove'].always!(one, facts)).toEqual({ what: 'removing the tag VIP from orders', note: 'Other tags still ask.' })
+    expect(OPERATIONS['shopify.order.tag_remove'].always!(three, facts).what).toBe('removing the tags VIP, Wholesale and Gift from orders')
+    expect(OPERATIONS['shopify.order.tag_add'].grantWhere!('store-a', three)).toBe('store-a, tags VIP, Wholesale and Gift')
+    expect(OPERATIONS['shopify.order.tag_remove'].grantWhere!('store-a', one)).toBe('store-a, tag VIP')
+  })
+})
+
 describe.each(['shopify.order.tag_add', 'shopify.order.tag_remove'] as const)('%s items and lines (M3-S1)', key => {
   // Both entries take the same arguments (packs/ecommerce-shopify/operations/shopify-order-tags.ts).
   const e = OPERATIONS[key] as OperationEntry<TagAddArgs>
@@ -236,6 +295,24 @@ describe('the table keeps the class rules (M3-A)', () => {
       expect(g.unitsMax, e.key).toBeLessThanOrEqual(e.defaults.ceiling.unitsMax)
       for (const n of [g.perDay, g.unitsMax, e.defaults.ceiling.perDayMax, e.defaults.ceiling.unitsMax]) expect(Number.isSafeInteger(n) && n >= 1, e.key).toBe(true)
     }
+  })
+  it('Stage 2 A4: says what "Always allow" covers exactly where a grant can cover it', () => {
+    const facts1 = { ...facts, listedChannels: [{ id: 'C0123ABCD', name: 'ops' }] }
+    const sample: Record<string, unknown> = {
+      'shopify.inventory.restock': { inventoryItemId: 'gid://shopify/InventoryItem/8012', locationId: 'gid://shopify/Location/601', quantity: 40, reason: 'received' },
+      'shopify.draft_order.create': { lines: [{ variantId: 'gid://shopify/ProductVariant/7041', quantity: 1 }] },
+      'slack.channel.post': { channel: '#ops', text: 'hi' },
+      'shopify.order.tag_add': { orderIds: ['gid://shopify/Order/42'], tags: ['VIP'] },
+      'shopify.order.tag_remove': { orderIds: ['gid://shopify/Order/42'], tags: ['VIP'] },
+    }
+    for (const e of entries as OperationEntry<unknown>[]) {
+      expect(e.always !== undefined, e.key).toBe(e.defaults.grant !== null)
+      if (!e.always) continue
+      expect(Object.hasOwn(sample, e.key), e.key).toBe(true)
+      expect(e.always(e.args.parse(sample[e.key]), facts1).what, e.key).toMatch(/^[a-z]/)
+    }
+    expect(OPERATIONS['shopify.inventory.restock'].always!(sample['shopify.inventory.restock'] as never, facts1)).toEqual({ what: 'restocking', unit: 'units' })
+    expect(OPERATIONS['slack.channel.post'].always!(PostArgsSchema.parse(sample['slack.channel.post']), facts1)).toEqual({ what: 'posting to #ops' })
   })
   it('says which limits apply as the entry does (its data\'s limits, shared/packs)', () => {
     expect([...WRITE_OPERATIONS].sort()).toEqual(Object.keys(OPERATIONS).sort())
