@@ -270,6 +270,8 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
       const current = await visible(memberId, id)
       if (!current) return { notFound: true }
       if (current.scope === 'brand') {
+        // Only brand people and routines run tool calls (Inhouse members cannot run chat turns and need a live admin grant
+        // for Settings > Team memory anyway), so `isAdmin` checks active person admins only.
         const isAdmin = (await first<{ n: number }>(db, stmt("SELECT 1 AS n FROM members WHERE id = ? AND kind = 'person' AND role = 'admin' AND status = 'active'", memberId))) !== null
         return { brandFact: true, isAdmin }
       }

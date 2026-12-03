@@ -1,8 +1,11 @@
 // What memory refuses or holds for admin approval (p3-design section 10, S-31): customer personal data.
-// - Card numbers (13 to 19 digits passing Luhn, never starting with `+`) are always refused, for both person and brand facts.
-// - Emails, phone numbers (9 to 12 digits without `+`, 9 to 15 formatted digits with `00`, or 7 to 15 digits with leading `+`;
-//   common ISO and European/US dates are blanked out first), and street addresses / UK postcodes are refused for person
-//   facts and always wait for an admin's OK (with a contact-details note) for brand facts, whatever `m:ask` says.
+// - Card numbers (13 to 19 digits passing Luhn across a run or any contiguous separator-delimited digit groups; `+`
+//   runs are skipped only when 15 digits or fewer, and 13-digit valid EAN-13 barcodes are exempted) are always refused,
+//   for both person and brand facts.
+// - Emails, phone numbers (9 to 12 digits without `+`, 9 to 15 digits starting with `00` unless valid EAN-13, or 7 to
+//   15 digits with leading `+`; common ISO and European/US dates with years 1900-2099 not touching more digits are
+//   blanked out first), and street addresses / UK postcodes are refused for person facts and always wait for an admin's
+//   OK (with a contact-details note) for brand facts, whatever `m:ask` says.
 // Card numbers are checked first so a brand fact holding both contact details and a card number is still refused.
 
 export type PersonalDataKind = 'email' | 'card' | 'phone' | 'address'
@@ -11,9 +14,16 @@ export type PersonalDataKind = 'email' | 'card' | 'phone' | 'address'
 export const CONTACT_DETAILS_NOTE = "Has contact details. Approve only if they are the business's own."
 
 const EMAIL = /[^\s@<>()]+@[^\s@<>()]+\.[A-Za-z]{2,}/
-// A run of digits with only phone separators between them; common ISO and European/US dates are blanked out first.
+// A run of digits with only phone separators between them; common ISO and European/US dates (years 1900-2099, not
+// touching further digits through separators) are blanked out first.
 const DIGIT_RUN = /\+?\d(?:[ .()-]{0,3}\d)+/g
-const DATE = /(?<!\+)\b(?:\d{4}[-/.](?:0?[1-9]|1[0-2])[-/.](?:0?[1-9]|[12]\d|3[01])|(?:0?[1-9]|[12]\d|3[01])[-/.](?:0?[1-9]|1[0-2])[-/.]\d{4}|(?:0?[1-9]|1[0-2])[-/.](?:0?[1-9]|[12]\d|3[01])[-/.]\d{4})\b/g
+const YEAR = '(?:19|20)\\d{2}'
+const MONTH = '(?:0?[1-9]|1[0-2])'
+const DAY = '(?:0?[1-9]|[12]\\d|3[01])'
+const DATE = new RegExp(
+  String.raw`(?<![+\d])(?<!\d[-/.])(?:${YEAR}[-/.]${MONTH}[-/.]${DAY}|${DAY}[-/.]${MONTH}[-/.]${YEAR}|${MONTH}[-/.]${DAY}[-/.]${YEAR})(?![-/.]\d)(?!\d)`,
+  'g',
+)
 // A street address is a house number, then capitalised words, then a capitalised street word ("221B Baker Street"):
 // case-sensitive, so ordinary facts that end in a lower-case "way", "place" or "close" ("Pack 2 items the same way")
 // stay facts. A lower-case address gets through; brand facts still wait for an admin.
@@ -39,9 +49,38 @@ export function luhnValid(digits: string): boolean {
   return sum % 10 === 0
 }
 
+/** Whether a 13-digit string has a valid EAN-13 check digit (weights 1 and 3, mod 10). */
+export function ean13Valid(digits: string): boolean {
+  if (digits.length !== 13 || /\D/.test(digits)) return false
+  let sum = 0
+  for (let i = 0; i < 12; i++) sum += (digits.charCodeAt(i) - 48) * (i % 2 === 0 ? 1 : 3)
+  return (10 - (sum % 10)) % 10 === digits.charCodeAt(12) - 48
+}
+
+function isCardRun(run: string, digits: string): boolean {
+  // Leading `+` is skipped only for E.164 lengths (15 digits or fewer); longer `+` runs are still checked as cards.
+  if (run.startsWith('+') && digits.length <= 15) return false
+  if (digits.length === 13 && ean13Valid(digits)) return false
+  const groups = run.match(/\d+/g) ?? []
+  for (let i = 0; i < groups.length; i++) {
+    let acc = ''
+    for (let j = i; j < groups.length; j++) {
+      acc += groups[j]
+      if (acc.length > 19) break
+      if (acc.length < 13) continue
+      if (acc.length === 13 && ean13Valid(acc)) continue
+      if (luhnValid(acc)) return true
+    }
+  }
+  return false
+}
+
 function isPhoneRun(run: string, digits: string): boolean {
   if (run.startsWith('+')) return digits.length >= 7 && digits.length <= 15
-  if (run.startsWith('00') && /[^0-9]/.test(run)) return digits.length >= 9 && digits.length <= 15
+  if (digits.startsWith('00')) {
+    if (digits.length === 13 && ean13Valid(digits)) return false
+    return digits.length >= 9 && digits.length <= 15
+  }
   return digits.length >= 9 && digits.length <= 12
 }
 
@@ -49,7 +88,7 @@ function isPhoneRun(run: string, digits: string): boolean {
 export function personalDataIn(text: string): PersonalDataKind | null {
   const runs = text.replace(DATE, ' ').match(DIGIT_RUN) ?? []
   const parsed = runs.map(run => ({ run, digits: run.replace(/\D/g, '') }))
-  if (parsed.some(({ run, digits }) => !run.startsWith('+') && digits.length >= 13 && digits.length <= 19 && luhnValid(digits))) return 'card'
+  if (parsed.some(({ run, digits }) => isCardRun(run, digits))) return 'card'
   if (EMAIL.test(text)) return 'email'
   if (parsed.some(({ run, digits }) => isPhoneRun(run, digits))) return 'phone'
   if (STREET.test(text) || POSTCODE_UK.test(text)) return 'address'

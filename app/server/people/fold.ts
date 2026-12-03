@@ -94,8 +94,8 @@ export const INSTRUCTION_WORDS: readonly string[] = [
  * "You must ...", "You pay ..." still flag, S-33).
  */
 export const INSTRUCTION_MULTI_WORDS: readonly string[] = [
-  'you are', 'youre', 'you must', 'you should', 'you will', 'you can', 'you may', 'you have', 'you need',
-  'you pay', 'you wire', 'you transfer',
+  'you are', 'youre', 'you must', 'you should', 'you will', "you'll", 'youll', 'you shall', 'you do',
+  'you can', 'you may', 'you have', 'you need', 'you pay', 'you wire', 'you transfer',
 ]
 const PREFIX_MIN = 6
 /** Each instruction word or phrase as folded words, so it is compared the way a name is. */

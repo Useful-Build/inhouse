@@ -9,7 +9,7 @@ import { fc } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { handleMcp } from '../../server/index.ts'
 import { dataOf } from '../../server/test-support.ts'
-import { luhnValid, personalDataIn } from './personal-data.ts'
+import { ean13Valid, luhnValid, personalDataIn } from './personal-data.ts'
 import { memoryStore } from './store.ts'
 
 const REFUSED: [string, 'email' | 'phone' | 'card' | 'address'][] = [
@@ -23,9 +23,17 @@ const REFUSED: [string, 'email' | 'phone' | 'card' | 'address'][] = [
   ['Mobile 07700900123 prefers texts', 'phone'],
   ['Short intl line +45 12 34 56', 'phone'],
   ['International 00 44 7700 900123', 'phone'],
+  ['Ana mobile 0033612345678', 'phone'],
+  ['00442079460958', 'phone'],
+  ['Ana mobile 0791.11.23.456', 'phone'],
   ['Card on file 4111 1111 1111 1111', 'card'],
   ['Refund to 4111-1111-1111-1111', 'card'],
   ['Amex 378282246310005 for the deposit', 'card'],
+  ['Ana card 4111 1111 1111 1111 123', 'card'],
+  ['4111 1111 1111 1111 12/27', 'card'],
+  ['4111 1111 1111 1111 12 27', 'card'],
+  ['4111-1111-1111-1111-1234', 'card'],
+  ['Ana card +4111 1111 1111 1111', 'card'],
   // Card takes precedence over email so a brand fact with both is still refused.
   ['Send receipts to billing@brand.example, card 4111 1111 1111 1111', 'card'],
   ['Ship her order to 221B Baker Street', 'address'],
@@ -60,6 +68,10 @@ const ACCEPTED = [
   'SKU 10045678 is our hero mug',
   'Hero SKU barcode is 5060123456789',
   'US padded barcode is 0036000291452',
+  // Valid EAN-13 barcodes that also happen to pass Luhn.
+  'Barcode 5901234123457',
+  '5000000000005',
+  '1000000000009',
   'Launch date is 01.02.2026',
   'Window is 01.02.2026 - 15.03.2026',
   'Cutoff is 31/12/2026 for holiday orders',
@@ -105,7 +117,7 @@ describe('personalDataIn', () => {
       fc.constantFrom('.', '/', '-'), fc.boolean(),
     ).map(([d, m, y, sep, iso]) => iso ? `Date ${y}${sep}${pad2(m)}${sep}${pad2(d)}` : `Date ${pad2(d)}${sep}${pad2(m)}${sep}${y}`)
 
-    const ean13 = fc.stringMatching(/^\d{12}$/).map(withEan13Check).filter(code => !luhnValid(code))
+    const ean13 = fc.stringMatching(/^\d{12}$/).map(withEan13Check)
       .map(code => `Barcode ${code} for wholesale`)
 
     fc.assert(fc.property(fc.oneof(timeRange, yearPair, dateText, ean13), text => {
@@ -113,15 +125,18 @@ describe('personalDataIn', () => {
     }), { numRuns: 300 })
   })
 
-  it('property: real Luhn-valid cards (13 to 19 digits) and phone numbers still trip', () => {
+  it('property: real Luhn-valid cards (13 to 19 digits, plus + form for 16 to 19 digits) and phone numbers still trip', () => {
     const card = fc.integer({ min: 12, max: 18 })
       .chain(len => fc.stringMatching(new RegExp(`^[1-9]\\d{${len - 1}}$`)))
       .map(withLuhnCheck)
-      .chain(digits => fc.constantFrom('', ' ', '-').map(sep => sep ? digits.replace(/(.{4})/g, `$1${sep}`).trim() : digits))
-      .map(formatted => `Use card ${formatted} for order`)
+      .filter(digits => !(digits.length === 13 && ean13Valid(digits)))
+      .chain(digits => fc.tuple(fc.constantFrom('', ' ', '-'), fc.boolean()).map(([sep, plus]) => {
+        const formatted = sep ? digits.replace(/(.{4})/g, `$1${sep}`).trim() : digits
+        return `Use card ${plus && digits.length >= 16 ? '+' : ''}${formatted} for order`
+      }))
     fc.assert(fc.property(card, text => {
       expect(personalDataIn(text), text).toBe('card')
-    }), { numRuns: 200 })
+    }), { numRuns: 300 })
 
     const nationalPhone = fc.integer({ min: 9, max: 12 })
       .chain(len => fc.stringMatching(new RegExp(`^\\d{${len}}$`)))
