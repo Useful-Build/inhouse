@@ -123,7 +123,7 @@ export const ACTION_WORDS = {
    */
   mcpTooLarge: `Those details are too big to show in full on an approval card (at most ${MCP_ARGS_CAPS.values} values, ${MCP_ARGS_CAPS.levels} levels deep and 8 KB), so nothing was asked or sent. Send less in one call.`,
   /** A connected tool's arguments use a `__proto__`, `constructor` or `prototype` key at any depth. Refused before any card. */
-  mcpReservedKeys: "Those details use a field name (__proto__, constructor or prototype) that a connected tool never needs and that can't be passed on safely, so nothing was asked or sent. Rename it and try again.",
+  mcpReservedKeys: "Those details use a field name (__proto__, constructor or prototype) that can't be passed on safely, so nothing was asked or sent. Rename it and try again.",
   /**
    * Stage 2 A5 (L3): a connected tool's arguments contain a Unicode format character (\p{Cf}: bidi controls, zero-width
    * characters and similar). Refused before any card so nothing can spoof an approval card.
