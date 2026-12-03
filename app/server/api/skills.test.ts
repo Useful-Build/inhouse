@@ -15,12 +15,12 @@ const get = async (path: string) => {
 }
 
 describe('route 79', () => {
-  it('lists dataviz and our four, none with a stage tag', async () => {
+  it('lists dataviz and our five, none with a stage tag', async () => {
     const { status, body } = await get('/api/skills')
     expect(status).toBe(200)
     expect((body as { n: string; need: number; by: string }[]).map(s => [s.n, s.need, s.by])).toEqual([
       ['dataviz', 0, 'Inhouse team'], ['pdf', 0, 'Inhouse team'], ['word', 0, 'Inhouse team'], ['spreadsheet', 0, 'Inhouse team'],
-      ['skill-creator', 0, 'Inhouse team'],
+      ['slides', 0, 'Inhouse team'], ['skill-creator', 0, 'Inhouse team'],
     ])
   })
   it('refuses a query string', async () => {

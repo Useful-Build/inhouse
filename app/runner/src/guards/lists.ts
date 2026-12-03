@@ -1,7 +1,11 @@
 // The decided lists (decision log: "Engine built-in tools", "Engine bundled skills and plugins", Q7). A change here is
 // a product decision, not a code change: test/guards/lists.test.ts pins each list.
 
-/** The 20 built-in tools the agent keeps. Everything else the engine offers is off. */
+/**
+ * The 19 built-in tools the agent keeps. Everything else the engine offers is off. `AskUserQuestion` left the decided
+ * 20 (strictness plan S-12, 2026-12-03): the product asks through `question_ask`, and the pinned CLI (SDK 0.3.328)
+ * never registers it here anyway (no `canUseTool` host: the container probe's `init.tools` lacks it, P0 S2 saw the same).
+ */
 export const BUILT_IN_TOOLS = [
   // Files and search
   'Read',
@@ -17,7 +21,6 @@ export const BUILT_IN_TOOLS = [
   // Thinking helpers
   'Agent',
   'Skill',
-  'AskUserQuestion',
   'ToolSearch',
   'TaskCreate',
   'TaskGet',
@@ -66,10 +69,10 @@ export const BUILT_IN_PLUGINS_OFF = ['cc-plugin-agents-md@builtin', 'cc-plugin-p
 export const PLUGIN_NAME = 'inhouse'
 
 /**
- * Our own skills, plugin-qualified (Q7: one per file type, PDF, Word, spreadsheet; P6a W3).
- * Each one added here must exist under image/plugin/skills/.
+ * Our own skills, plugin-qualified (Q7: one per file type, PDF, Word, spreadsheet; P6a W3; slides from strictness plan
+ * S-10, 2026-12-03). Each one added here must exist under image/plugin/skills/.
  */
-export const OUR_SKILLS: readonly string[] = ['inhouse:pdf', 'inhouse:word', 'inhouse:spreadsheet', 'inhouse:skill-creator']
+export const OUR_SKILLS: readonly string[] = ['inhouse:pdf', 'inhouse:word', 'inhouse:spreadsheet', 'inhouse:slides', 'inhouse:skill-creator']
 
 /** The skills the agent may use: dataviz plus ours. */
 export const ALLOWED_SKILLS: readonly string[] = [...KEPT_BUNDLED_SKILLS, ...OUR_SKILLS]

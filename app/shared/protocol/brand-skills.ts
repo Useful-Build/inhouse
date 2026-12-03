@@ -24,7 +24,7 @@ export const BRAND_SKILLS_BYTES_MAX = 192 * 1024
 export const BRAND_PLUGIN_NAME = 'brand'
 
 /** Names a brand skill can never take: ours (and the engine's dataviz), so a page or a chat never shows two of one name. */
-export const RESERVED_SKILL_NAMES: readonly string[] = ['dataviz', 'pdf', 'word', 'spreadsheet', 'skill-creator']
+export const RESERVED_SKILL_NAMES: readonly string[] = ['dataviz', 'pdf', 'word', 'spreadsheet', 'slides', 'skill-creator']
 
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 // eslint-disable-next-line no-control-regex

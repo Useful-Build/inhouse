@@ -1,0 +1,8 @@
+# python-pptx for the slides skill (S-10). Debian packages no python-pptx in any suite (qa.debian.org madison, read
+# 2026-12-04), so it alone comes from PyPI: the pure-Python wheel, pinned by version and sha256 (pypi.org JSON API, read
+# 2026-12-04; uploaded 2024-08-07). The Dockerfile's pptx stage installs it with --no-deps --require-hashes; what it
+# imports comes from Debian there: lxml, Pillow (python3-pil) and typing_extensions (bookworm's 4.4.0 has the Protocol
+# it imports at run time; the wheel asks for 4.9 only for type checking). XlsxWriter, which only its native charts need,
+# is left out on purpose: those charts embed a workbook where outside text starting with `=` becomes a formula, so a
+# chart in a deck is a matplotlib picture (the slides skill says so).
+python-pptx==1.0.2 --hash=sha256:160838e0b8565a8b1f67947675886e9fea18aa5e795db7ae531606d68e785cba

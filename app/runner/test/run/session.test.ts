@@ -1155,6 +1155,8 @@ describe('sessionEnv', () => {
         'PATH', 'HOME', 'TMPDIR', 'USER', 'LOGNAME', 'LANG', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY', 'INHOUSE_PROXY_URL',
         'CLAUDE_CODE_DISABLE_AUTO_MEMORY', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', 'DISABLE_AUTOUPDATER',
         'MCP_CONNECTION_NONBLOCKING', 'MCP_CONNECT_TIMEOUT_MS',
+        // S-09: matplotlib's config and cache, in the user's own temp folder.
+        'MPLCONFIGDIR',
         // Stage 1 (N6, N14): the helpers' caps, the foreground switches and the MCP tool timeout.
         'CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH', 'CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS', 'CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS',
         'CLAUDE_CODE_FORK_SUBAGENT', 'CLAUDE_CODE_DISABLE_BACKGROUND_TASKS', 'CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS', 'MCP_TOOL_TIMEOUT',
@@ -1164,6 +1166,7 @@ describe('sessionEnv', () => {
     expect(new URL(env.INHOUSE_PROXY_URL!).username + new URL(env.INHOUSE_PROXY_URL!).password).toBe('')
     expect(env.MCP_CONNECTION_NONBLOCKING).toBe('0')
     expect(env.MCP_CONNECT_TIMEOUT_MS).toBe('15000')
+    expect(env.MPLCONFIGDIR).toBe(`${env.TMPDIR}/matplotlib`)
     // Literal values (the env-vars page, read 2026-11-26): one layer of helpers, four at once, no built-in agents, no
     // forks, nothing in the background, MCP calls up to 180 s.
     expect(env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH).toBe('1')

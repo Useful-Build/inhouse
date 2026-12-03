@@ -22,7 +22,7 @@ const ALLOWED_TOOLS = ['Bash', 'Read', 'Write', 'Edit']
 describe('the skills list', () => {
   it("the page's list is exactly the runner's allowed skills (plugin prefix dropped)", () => {
     expect(SKILLS.map(s => s.n).sort()).toEqual(ALLOWED_SKILLS.map(s => s.replace(`${PLUGIN_NAME}:`, '')).sort())
-    expect(SKILLS.map(s => s.n).sort()).toEqual(['dataviz', 'pdf', 'skill-creator', 'spreadsheet', 'word'])
+    expect(SKILLS.map(s => s.n).sort()).toEqual(['dataviz', 'pdf', 'skill-creator', 'slides', 'spreadsheet', 'word'])
   })
   it('every entry shows on the product with no stage tag', () => {
     for (const s of SKILLS) expect(s.need).toBe(0)
@@ -61,7 +61,7 @@ describe('Skill Creator (vendored from anthropics/skills, Apache 2.0)', () => {
 })
 
 describe('each SKILL.md', () => {
-  for (const name of ['pdf', 'word', 'spreadsheet']) {
+  for (const name of ['pdf', 'word', 'spreadsheet', 'slides']) {
     const t = text(name)
     it(`${name}: front matter names it, with a description`, () => {
       expect(t).toMatch(new RegExp(`^---\\nname: ${name}\\ndescription: .{10,}\\n---\\n`))
