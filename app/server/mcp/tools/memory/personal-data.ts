@@ -1,7 +1,8 @@
 // What memory refuses or holds for admin approval (p3-design section 10, S-31): customer personal data.
-// - Card numbers (13 to 19 digits passing Luhn across a run or any contiguous separator-delimited digit groups; `+`
-//   runs are skipped only when 15 digits or fewer, and 13-digit valid EAN-13 barcodes are exempted) are always refused,
-//   for both person and brand facts.
+// - Card numbers (13 to 19 digits with a card-network prefix (3 to 6, or 2221 to 2720) passing Luhn, across the whole
+//   run or the leading groups of a space- or hyphen-separated card layout; `+` and `00` runs are skipped only when 15
+//   digits or fewer, and compact 13-digit valid EAN-13 barcodes are exempted) are always refused, for both person and
+//   brand facts.
 // - Emails, phone numbers (9 to 12 digits without `+`, 9 to 15 digits starting with `00` unless valid EAN-13, or 7 to
 //   15 digits with leading `+`; common ISO and European/US dates with years 1900-2099 not touching more digits are
 //   blanked out first), and street addresses / UK postcodes are refused for person facts and always wait for an admin's
@@ -77,16 +78,23 @@ function leadingCardDigits(run: string): string | null {
   return null
 }
 
+/** A card network's prefix (leading zeros ignored): 3 to 6, or Mastercard's 2221 to 2720. Years, SKUs and tracking don't. */
+const hasCardPrefix = (raw: string): boolean => {
+  const d = raw.replace(/^0+/, '')
+  const four = Number(d.slice(0, 4))
+  return /^[3-6]/.test(d) || (four >= 2221 && four <= 2720)
+}
+
 function isCardRun(run: string, digits: string): boolean {
   // Leading `+` is skipped only for E.164 lengths (15 digits or fewer), except 15-digit Amex (`+34`/`+37`).
   const isPlusAmex = run.startsWith('+') && digits.length === 15 && (digits.startsWith('34') || digits.startsWith('37'))
   if (run.startsWith('+') && digits.length <= 15 && !isPlusAmex) return false
-  // Payment cards never start with `00` (international dialing prefix); let `isPhoneRun` handle those.
-  if (digits.startsWith('00')) return false
+  // A `00` run of a phone's length (15 digits or fewer) is left to `isPhoneRun`; a longer one is still checked as a card.
+  if (digits.startsWith('00') && digits.length <= 15) return false
   if (isCompactEan13(run, digits)) return false
-  if (digits.length >= 13 && digits.length <= 19 && luhnValid(digits)) return true
+  if (digits.length >= 13 && digits.length <= 19 && hasCardPrefix(digits) && luhnValid(digits)) return true
   const leading = leadingCardDigits(run)
-  if (leading && !(leading.length === 13 && ean13Valid(leading)) && luhnValid(leading)) return true
+  if (leading && hasCardPrefix(leading) && !(leading.length === 13 && ean13Valid(leading)) && luhnValid(leading)) return true
   return false
 }
 

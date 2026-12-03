@@ -13,6 +13,12 @@ import { ean13Valid, luhnValid, personalDataIn } from './personal-data.ts'
 import { memoryStore } from './store.ts'
 
 const REFUSED: [string, 'email' | 'phone' | 'card' | 'address'][] = [
+  // A `00` in front of a card no longer hides it (round 3).
+  ['card 00 4111 1111 1111 1111', 'card'],
+  ['card 004111111111111111', 'card'],
+  ['00 5555 5555 5555 4444', 'card'],
+  ['card 00-4111-1111-1111-1111', 'card'],
+  ['00 378282246310005', 'card'],
   ['Mei at Kestrel is mei.chen@kestrel-supply.example', 'email'],
   ['Send returns questions to returns+uk@shop.example.co.uk', 'email'],
   ['Call the customer back on (415) 555-0123', 'phone'],
@@ -46,6 +52,10 @@ const REFUSED: [string, 'email' | 'phone' | 'card' | 'address'][] = [
   ['Her flat is 7 Park Lane', 'address'],
 ]
 const ACCEPTED = [
+  // No card-network prefix: lists of years, SKUs and tracking numbers (round 3).
+  'Awards in 1991 1992 1993 1994',
+  'SKUs 1004 1005 1006 1007 1008',
+  'USPS tracking 9400 7980 7317 2377 8886 06',
   'We restock on Fridays',
   'Sort order tables by date',
   'The March 3 promo ran for a week',
@@ -133,7 +143,7 @@ describe('personalDataIn', () => {
 
   it('property: real Luhn-valid cards (13 to 19 digits, plus + form for 16 to 19 digits) and phone numbers still trip', () => {
     const card = fc.integer({ min: 12, max: 18 })
-      .chain(len => fc.stringMatching(new RegExp(`^[1-9]\\d{${len - 1}}$`)))
+      .chain(len => fc.stringMatching(new RegExp(`^(?:[3-6]\\d{${len - 1}}|2[2-7]\\d{${len - 2}})$`)).filter(d => /^[3-6]/.test(d) || (Number(d.slice(0, 4)) >= 2221 && Number(d.slice(0, 4)) <= 2720)))
       .map(withLuhnCheck)
       .filter(digits => !(digits.length === 13 && ean13Valid(digits)))
       .chain(digits => fc.tuple(fc.constantFrom('', ' ', '-'), fc.boolean()).map(([sep, plus]) => {
