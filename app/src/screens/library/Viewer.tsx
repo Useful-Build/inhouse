@@ -53,7 +53,14 @@ function Preview({ file, phone }: { file: LibraryFile; phone: boolean }) {
     )
   }
   // A phone scrolls code sideways inside its block, so a line keeps its shape.
-  if (file.text) return <CodeBlock text={file.text} className={cn('border border-border bg-card px-4.5 py-4 text-xs', phone && 'overflow-x-auto wrap-normal whitespace-pre')} />
+  if (file.text) {
+    return (
+      <>
+        <CodeBlock text={file.text} className={cn('border border-border bg-card px-4.5 py-4 text-xs', phone && 'overflow-x-auto wrap-normal whitespace-pre')} />
+        {file.textCut && <p className="mt-2.5 mb-0 text-xs text-foreground-3">Showing the first 16 KB. Download to see all.</p>}
+      </>
+    )
+  }
   return null
 }
 
