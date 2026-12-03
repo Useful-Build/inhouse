@@ -404,7 +404,7 @@ describe('what the agent reads when a fetch is refused (S-46)', () => {
   // Each code's words, pinned: the true reason, what to do next. No code is a bare marker any more.
   const WORDS: Record<WebRefusal, string> = {
     method: 'Only a plain GET or HEAD request can fetch a page. Fetch the page without sending anything.',
-    scheme: 'Only https links work, and a link can’t carry a user name or password. Ask the person for the https link without a login in it.',
+    scheme: 'Only https links work, and a link can’t carry a user name or password. This link, or a redirect the page sent, didn’t meet that. Ask the person for the plain https link.',
     port: 'Only the standard https port works. Use the link without a port number.',
     not_listed: 'That website isn’t on the list of websites the Inhouse team set for this brand. Tell the person it can’t be opened, and that they can ask the Inhouse team to add it.',
     address: 'Inhouse only fetches public websites by name, never by an IP address or an internal address. Use the website’s public address, or tell the person it can’t be fetched.',
@@ -413,7 +413,7 @@ describe('what the agent reads when a fetch is refused (S-46)', () => {
     too_large: 'That page is over 10 MB, so it wasn’t brought back. Ask for a smaller page, or tell the person.',
     settings: 'Inhouse couldn’t read this brand’s web settings just now, so nothing was fetched. Try again in a minute; if it keeps failing, tell the person.',
     record: 'Inhouse couldn’t log this fetch just now, so nothing was fetched. Try again in a minute.',
-    leak: 'That link carries something that looks like this brand’s private data (an email, an order number or an id), so it wasn’t sent. Take it out of the link, or tell the person.',
+    leak: 'That link carries something that looks like private data from this brand, such as an email, an order number or an id, so it wasn’t sent. Take it out of the link, or tell the person.',
     off: 'Reading web pages is off for this brand right now. Tell the person an admin can check “Read web pages” in Settings.',
   }
 
