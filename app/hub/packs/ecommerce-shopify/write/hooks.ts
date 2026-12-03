@@ -1,6 +1,7 @@
 // Shopify's write handlers and write-side hooks (Stage 1 M7-H1, N79): what the hub's write and connect paths run for
-// Shopify, reached by the core only through hub/packs/writes.ts. Plain functions over env: the test-build guards stay
-// written out in full at each core call site. Never imports ./signin.ts (the cycle in N75).
+// Shopify, reached by the core only through hub/packs/writes.ts. Plain functions over env: each core call site checks
+// `shopOf` (the write app's config) before it reaches the write SignIn (Stage 2 A0). Never imports ./signin.ts (the
+// cycle in N75).
 import type { PackWriteHandler, PackWriteSide, PackWriteSignInStub } from '../../../outbox-entry/pack-writes'
 import type { ShopifyWriteKey } from './ops/index'
 import { parseShopifyWriteConfig, SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_SIGNIN_ACCOUNT } from './provider'
