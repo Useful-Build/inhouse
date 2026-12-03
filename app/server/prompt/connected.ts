@@ -25,8 +25,9 @@
 //   row that fails is left out, logged. Nothing a server wrote (its name, its tools' names or descriptions) is read.
 //   The line says which ones are trusted with other tools' data, what a `leak` refusal is and which ones a script
 //   reaches (N47, N49). The prompt enforces none of it: the hub and the egress do.
-// The Actions line names the connections whose write tools the `actions` server lists (MCP writes on in the build and
-// `mcp.tool.call` on for the brand, N46), so the turn's `actions` is true when either kind of write can be asked for.
+// The Actions line names the connections whose write tools the `actions` server lists (Stage 2 A6's master switch
+// `t:mcp_writes` on and `mcp.tool.call` on for the brand, N46), so the turn's `actions` is true when either kind of
+// write can be asked for.
 import { safeError } from '../safe-error.ts'
 import type { AccountSummary, ConnectGateway } from '../../hub/index/contract.ts'
 import { catalogByAccount } from '../api/tools-catalog.ts'

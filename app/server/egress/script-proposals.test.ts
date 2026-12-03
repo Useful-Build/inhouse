@@ -361,7 +361,7 @@ describe('resolved as the model\'s own call would be (failure 6)', () => {
         { tool: 'notes_notes_write', args: { folder: 'ops', text: 'bad \u202e text' } },
         { tool: 'notes_notes_write', args: { nested: { ['k\u200b']: 1 } } },
       ],
-    }], { connections: [NOTES(true)], mcpOn: true })
+    }], { connections: [NOTES(true)] })
     const out = await s.run()
     expect(out.proposals!.proposals.map(p => [p.status, p.message])).toEqual([
       ['refused', ACTION_WORDS.mcpFormatChars],
