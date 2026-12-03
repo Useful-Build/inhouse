@@ -100,7 +100,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
       })
       this.core = new AgentCore({
         sql, scheduler: sched, tokens, ports: this.ports, now, systemPrompt: turnId => turnSystemPrompt(turnPromptDeps(env), turnId), db: env.DB,
-        modelUsable: modelUsable(openStores(env)), brandSkills: () => skillFiles(env.DB), taskSeeds: registrySeeds(taskHandlers),
+        modelUsable: modelUsable(openStores(env)), brandSkills: ownerId => skillFiles(env.DB, ownerId), taskSeeds: registrySeeds(taskHandlers),
         onEvent: e => this.hub.onEvent(e),
         sockets: this.hub,
         // Stage 1 M2-D (N2): the write tools' server only while an operation is enabled.

@@ -190,6 +190,8 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   // Brand skills (P6a, rows 84 and 85): a skill's full text is brand data; people delete one, the store decides whose.
   { method: 'GET', pattern: '/api/skills/:name', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   { method: 'POST', pattern: '/api/skills/brand/:id/delete', class: 'brand_data', allow: ['member', 'admin'] },
+  // Stage 2 A1 (row 87): people share a brand skill or take it back; the store decides whose. Never the Inhouse team.
+  { method: 'POST', pattern: '/api/skills/brand/:id/sharing', class: 'brand_data', allow: ['member', 'admin'] },
   { method: 'GET', pattern: '/api/routines/:id/runs', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   // P8a F2: Shopify's privacy webhooks (outside sign-in, HMAC-authenticated) and the runbook's close, release only.
   { method: 'POST', pattern: '/api/webhooks/shopify/customers-data-request', class: 'webhook', allow: [] },

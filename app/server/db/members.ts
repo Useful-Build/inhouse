@@ -343,8 +343,9 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
     /**
      * P8's person deletion (no route until then): the row keeps its id and becomes "Former member"; title, email,
      * photo key and Access subject go (the identity can be invited again as someone new); the audit log is untouched
-     * (decision Q3). Brand skills keep running with their `created_by` and `updated_by` links cleared to NULL so no
-     * person id stays on the skill. Never the last active Admin. Writes no audit line.
+     * (decision Q3). The person's private brand skills ("Just me", Stage 2 A1) go: they were theirs alone. Team skills
+     * keep running with their `created_by` and `updated_by` links cleared to NULL so no person id stays on the skill.
+     * Never the last active Admin. Writes no audit line.
      */
     async pseudonymise(id: string, at: At): Promise<{ ok: MemberRecord } | { refused: 'not_found' | 'last_admin' }> {
       const stamp = writeStamp(at.requestId)
@@ -355,6 +356,11 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
            WHERE id = ? AND kind = 'person' AND pseudonymised_at_ms IS NULL
              AND (role <> 'admin' OR status <> 'active' OR ${ANOTHER_ADMIN})`,
           FORMER_MEMBER, at.nowMs, at.nowMs, stamp, id, id,
+        ),
+        stmt(
+          `DELETE FROM brand_skills WHERE created_by = ? AND visibility = 'private'
+             AND EXISTS (SELECT 1 FROM members WHERE id = ? AND req_id = ?)`,
+          id, id, stamp,
         ),
         stmt(
           `UPDATE brand_skills

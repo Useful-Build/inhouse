@@ -184,15 +184,18 @@ describe('the parts (failures 1, 2, 4)', () => {
     expect((await db.prepare('SELECT COUNT(*) AS n FROM notice_reads WHERE member_id = ?').bind(w.q).first<{ n: number }>())!.n).toBe(1)
   })
 
-  it('deletes request text, clears skill links, and preserves Today set-asides and memory decisions', async () => {
+  it("deletes request text and the person's private skills, clears team skill links, and preserves Today set-asides and memory decisions", async () => {
     const w = await world(0, false)
     const request = db.prepare("INSERT INTO team_requests (id, kind, text, requested_by, status, created_at_ms, updated_at_ms) VALUES (?, 'job', ?, ?, 'open', ?, ?)")
-    const skill = db.prepare("INSERT INTO brand_skills (id, name, description, body, created_by, created_at_ms, updated_by, updated_at_ms) VALUES (?, ?, 'Invented skill', 'Count stock', ?, ?, ?, ?)")
+    const skill = db.prepare("INSERT INTO brand_skills (id, name, description, body, created_by, created_at_ms, updated_by, updated_at_ms, visibility) VALUES (?, ?, 'Invented skill', 'Count stock', ?, ?, ?, ?, ?)")
     await db.batch([
       request.bind('tr_delete_p', 'Restock example', w.p, T, T),
       request.bind('tr_keep_q', 'Invoice example', w.q, T, T),
-      skill.bind('bs_made', 'made-example', w.p, T, w.q, T),
-      skill.bind('bs_edited', 'edited-example', w.q, T, w.p, T),
+      skill.bind('bs_made', 'made-example', w.p, T, w.q, T, 'team'),
+      skill.bind('bs_edited', 'edited-example', w.q, T, w.p, T, 'team'),
+      // Stage 2 A1: a private skill is its maker's alone, so it goes with them; another person's private one stays.
+      skill.bind('bs_private_p', 'private-p-example', w.p, T, w.p, T, 'private'),
+      skill.bind('bs_private_q', 'private-q-example', w.q, T, w.q, T, 'private'),
       db.prepare("INSERT INTO today_aside (item_id, reason, by, at_ms) VALUES ('p_deletion_example', 'dismissed', ?, ?)").bind(w.p, T),
     ])
     const memoryId = newMemoryId()
@@ -206,10 +209,11 @@ describe('the parts (failures 1, 2, 4)', () => {
     expect(await runPersonDeletion(d, plan)).toHaveProperty('ok')
     expect(await db.prepare("SELECT text FROM team_requests WHERE id = 'tr_delete_p'").first()).toBeNull()
     expect(await db.prepare("SELECT text FROM team_requests WHERE id = 'tr_keep_q'").first()).toEqual({ text: 'Invoice example' })
-    const skills = await db.prepare("SELECT id, body, created_by, updated_by FROM brand_skills WHERE id IN ('bs_made', 'bs_edited') ORDER BY id").all()
+    const skills = await db.prepare("SELECT id, body, created_by, updated_by FROM brand_skills WHERE id IN ('bs_made', 'bs_edited', 'bs_private_p', 'bs_private_q') ORDER BY id").all()
     expect(skills.results).toEqual([
       { id: 'bs_edited', body: 'Count stock', created_by: w.q, updated_by: null },
       { id: 'bs_made', body: 'Count stock', created_by: null, updated_by: w.q },
+      { id: 'bs_private_q', body: 'Count stock', created_by: w.q, updated_by: w.q },
     ])
     expect(await db.prepare("SELECT by FROM today_aside WHERE item_id = 'p_deletion_example'").first()).toEqual({ by: w.p })
     expect(await db.prepare('SELECT status FROM memories WHERE id = ?').bind(memoryId).first()).toEqual({ status: 'active' })
