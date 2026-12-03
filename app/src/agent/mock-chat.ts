@@ -14,7 +14,7 @@ import { FAIL, NOTICE } from '../../shared/contract/chat-codes'
 import { JOB_CARRIED_ON_TEXT } from '../../shared/server-turn-text'
 import { demoNow } from './demo-clock'
 import { instantOf, moneyOf } from '../lib/format'
-import { dollarsIn } from '../state/derive'
+import { capUnderCeiling, dollarsIn } from '../state/derive'
 import { buildScript } from './mock-script'
 import type { ScriptHost } from './mock-script'
 import type { MockJobs } from './mock-jobs'
@@ -331,7 +331,7 @@ export class ChatEngine {
     // the Monthly cap typed in Settings, else the scenario's; the data's own answer when it judged that cap, else spend against it.
     const { usage } = this.h.read()
     const typed = dollarsIn(this.h.state.settings['s:cap'])
-    const cap = typed === null ? usage.cap : moneyOf(typed, usage.cap.currency)
+    const cap = capUnderCeiling(typed === null ? usage.cap : moneyOf(typed, usage.cap.currency), this.h.state.settings['s:cap_ceiling'])
     const atCap = usage.capReached !== undefined && usage.cap.minor === cap.minor ? usage.capReached : usage.total.minor >= cap.minor
     const forced = atCap ? 'capReached' : this.h.scripted
     this.h.scripted = null

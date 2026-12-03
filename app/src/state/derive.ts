@@ -2,6 +2,7 @@
 // what a scenario changes on screen is in the agent's data.
 import type { AgentData, AgentState, ChatMessage, ClockTime, Instant, Money, ToolChannel, Effort, Problem, Prose, RoutineHistoryRun, RoutineRunOutcome, StageIndex, TeamRequest, ThinkingMode, ToolDetail, ToolSetup } from '../agent/types'
 import { calendarOf, daysBefore, fmtAgo, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, fmtWeekday, majorOf, moneyOf, partOfDay, type Display } from '../lib/format'
+import { capOk } from '../../shared/contract/settings-table'
 import { display, nowOf } from './display'
 
 export const STAGE_TAGS = ['Watch', 'Act', 'Run'] as const
@@ -290,10 +291,20 @@ export const dollarsIn = (v: string | undefined): number | null => {
   const n = Number(v.replace(/[$,\s%]/g, ''))
   return Number.isFinite(n) && n >= 0 ? n : null
 }
-/** This month's spending cap: the Monthly cap set in Settings, else the agent's. */
+/**
+ * A cap held down to the Inhouse team's spending ceiling (`s:cap_ceiling`, A3), as the ledger's `CAP_MICRO_SQL` does: the
+ * lower of the two. No ceiling saved: the cap as it is. A ceiling that is saved but not valid money: nothing (the server
+ * closes the cap rather than lifting the limit).
+ */
+export const capUnderCeiling = (cap: Money, ceiling: string | undefined): Money => {
+  if (ceiling === undefined || ceiling === '') return cap
+  const limit = capOk(ceiling) ? moneyOf(Number(ceiling.slice(1)), cap.currency) : moneyOf(0, cap.currency)
+  return limit.minor < cap.minor ? limit : cap
+}
+/** This month's spending cap: the Monthly cap set in Settings, else the agent's, never above the Inhouse ceiling. */
 export const usageCap = (ctx: Ctx): Money => {
   const typed = dollarsIn(ctx.agent.settings['s:cap'])
-  return typed === null ? ctx.data.usage.cap : moneyOf(typed, ctx.data.usage.cap.currency)
+  return capUnderCeiling(typed === null ? ctx.data.usage.cap : moneyOf(typed, ctx.data.usage.cap.currency), ctx.agent.settings['s:cap_ceiling'])
 }
 /** The alert level, percent of the cap: set in Settings, else the agent's. */
 export const usageAlertAt = (ctx: Ctx) => dollarsIn(ctx.agent.settings['s:alert']) ?? ctx.data.usage.alertAt

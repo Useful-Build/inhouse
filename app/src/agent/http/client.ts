@@ -6,7 +6,7 @@
 import { deviceTimeZone, instantOf } from '../../lib/format'
 import { MAX_TEAM_ROUTINES, RESOURCE_KEYS } from '../../../shared/contract/keys'
 import { NOT_FOUND, REASON } from '../../../shared/contract/error-codes'
-import { meetsRule, settingRow } from '../../../shared/contract/settings-table'
+import { capOk, meetsRule, settingRow } from '../../../shared/contract/settings-table'
 import { AgentError, CHAT_TITLE_MAX } from '../types'
 import type {
   ActivityLine, AgentClient, AgentData, ConnectionsClient, BatchCovers, AgentErrorCode, AgentNotice, AgentNotification, AgentState, AuditLine, LinkState, ErrorReason, Instant, LibraryFile, Me,
@@ -604,7 +604,7 @@ export class HttpAgent implements AgentClient {
   /** Route 10's refusal of a monthly cap above the Inhouse team's ceiling (A3), in the page's words. */
   private static settingRefusal(e: unknown, ceiling: string | undefined): unknown {
     if (e instanceof AgentError && e.code === 'invalid' && e.reason === REASON.overCeiling) {
-      return new AgentError('invalid', `That's more than the ${ceiling ? `${ceiling} ` : ''}limit Inhouse sets for your team. Pick a lower amount.`, { reason: e.reason })
+      return new AgentError('invalid', `That's more than the ${ceiling !== undefined && capOk(ceiling) ? `${ceiling} ` : ''}limit Inhouse sets for your team. Pick a lower amount.`, { reason: e.reason })
     }
     return e
   }
@@ -964,7 +964,7 @@ export class HttpAgent implements AgentClient {
       },
       // The name is on the member's record too: its rev and the account menu's name moved.
       after: key === 'g:name' ? async () => { await Promise.all([this.refreshMembers(), this.refreshMe()]) }
-        : key === 's:cap' || key === 's:alert' ? () => this.refreshUsage()
+        : key === 's:cap' || key === 's:alert' || key === 's:cap_ceiling' ? () => this.refreshUsage()
           // A model's switch or effort changes what route 38 lists.
           : /^tm:[^:]+:(on|effort)$/.test(key) ? () => this.refreshModels() : undefined,
     })
