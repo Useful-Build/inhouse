@@ -71,6 +71,25 @@ test('a web search value stored while it was a technical setting survives the mo
   }
 })
 
+test('A2: a host list stored while it was a technical setting survives the move: same value and rev, now a brand setting an Admin writes', async ({ request }) => {
+  const prior = readSql<{ value_json: string; rev: number }>("SELECT value_json, rev FROM settings WHERE owner = 'brand' AND key = 't:webfetch'")
+  writeSql("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:webfetch', '\"docs.example.com\"', 9, 1, 'm_inhouse_before', 'r-before') ON CONFLICT (owner, key) DO UPDATE SET value_json = '\"docs.example.com\"', rev = 9")
+  try {
+    expect(await brandValue(request, 't:webfetch')).toMatchObject({ key: 't:webfetch', value: 'docs.example.com', rev: 9 })
+    const tech = (await call(request, admin, 'GET', '/api/settings/technical')).json.items.map((i: { key: string }) => i.key)
+    expect(tech).not.toContain('t:webfetch')
+    const r = await call(request, admin, 'PUT', '/api/settings/brand/t%3Awebfetch', { json: { value: 'docs.example.com\nshop.example.com', ifRev: 9 } })
+    expect(r.status, r.text).toBe(200)
+    expect(r.json).toMatchObject({ value: 'docs.example.com\nshop.example.com', rev: 10 })
+    // A name the runner would refuse is not saved: it would fail every chat turn.
+    const bad = await call(request, admin, 'PUT', '/api/settings/brand/t%3Awebfetch', { json: { value: 'erp.local', ifRev: 10 } })
+    expect(bad.status, bad.text).toBe(400)
+  } finally {
+    if (prior.length === 0) expect((await putSetting(request, admin, 'brand', 't:webfetch', null)).status).toBe(200)
+    else writeSql("UPDATE settings SET value_json = ?, rev = rev + 1 WHERE owner = 'brand' AND key = 't:webfetch'", prior[0].value_json)
+  }
+})
+
 test('the monthly cap and the job budget: an Admin sets both, the job budget stays between $0.25 and $100, a Member gets 403', async ({ request }) => {
   const cap = await brandValue(request, 's:cap')
   try {

@@ -25,6 +25,18 @@ describe('checkField for a host list', () => {
     ['a path', 'example.com/shop'], ['an underscore in a name', 'exa_mple.com'],
   ])('refuses %s', (_n, raw) => { expect(checkField('hosts', raw)).toHaveProperty('error') })
 
+  // A2: an Admin saves this list; a name the runner refuses would fail every chat turn, so it is refused here in plain words.
+  it.each([
+    ['a local name', 'erp.local', /erp\.local is a name inside a network/],
+    ['an internal name', 'shop.internal', /shop\.internal is a name inside a network/],
+    ['a punycode name', 'xn--bcher-kva.example', /can't open/],
+    ['a good name beside a bad one', 'docs.example.com\nnas.home.arpa', /nas\.home\.arpa is a name inside a network/],
+  ])('says why it refuses %s', (_n, raw, words) => {
+    const r = checkField('hosts', raw)
+    expect(r).toHaveProperty('error')
+    expect((r as { error: string }).error).toMatch(words)
+    expect((r as { error: string }).error).toMatch(/public website names/)
+  })
   it('takes 50 hosts and refuses 51', () => {
     const hosts = (n: number) => Array.from({ length: n }, (_, i) => `h${i}.example.com`).join('\n')
     expect(checkField('hosts', hosts(50))).toEqual({ value: hosts(50) })

@@ -62,6 +62,22 @@ export const HOSTNAME_PATTERN = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9]
  * `0x7f.0x1`, `1.0x7f`): never a WebFetch host.
  */
 const NUMERIC_TLD = /\.(\d+|0x[0-9a-f]*)$/i
+/**
+ * The runner's local names and suffixes (shared/protocol/webfetch-hosts.ts, the list the runner and the protocol use;
+ * copied here since this file has no imports, and compared with it in settings-hostlist.test.ts).
+ */
+export const LOCAL_HOST_NAMES = ['localhost', '127.0.0.1', '::1', '0.0.0.0', '::']
+export const LOCAL_HOST_SUFFIXES = ['.localhost', '.local', '.localdomain', '.internal', '.home.arpa', '.lan', '.intranet', '.private', '.corp', '.home', '.svc']
+/**
+ * Why a host that fits the pattern is still never one WebFetch may reach, in plain words, or null: the runner refuses it
+ * at setup and every turn would then fail (`fetchHostRefusal`), so it can't be saved. A local name or suffix, and a
+ * reserved label (`--` in the third and fourth places, punycode included), as the runner reads them.
+ */
+export function hostNeverReachable(h: string): string | null {
+  if (!h.includes('.') || LOCAL_HOST_NAMES.includes(h) || LOCAL_HOST_SUFFIXES.some(s => h.endsWith(s))) return `${h} is a name inside a network, not a public website`
+  if (h.split('.').some(label => label.slice(2, 4) === '--')) return `${h} uses a name form the agent can't open (write it in plain letters, digits and hyphens)`
+  return null
+}
 export const HOSTLIST_MAX_HOSTS = 50
 export const HOSTLIST_MAX_CHARS = 4000
 /**
@@ -74,7 +90,7 @@ export function parseHostlist(v: string): string[] | null {
   if (v === '') return []
   const hosts = v.split('\n')
   if (hosts.length > HOSTLIST_MAX_HOSTS) return null
-  return hosts.every(h => HOSTNAME_PATTERN.test(h) && !NUMERIC_TLD.test(h)) ? hosts : null
+  return hosts.every(h => HOSTNAME_PATTERN.test(h) && !NUMERIC_TLD.test(h) && hostNeverReachable(h) === null) ? hosts : null
 }
 
 /** A member id: 'm_' and a random or fixed suffix (members.ts `MemberIdSchema`). */

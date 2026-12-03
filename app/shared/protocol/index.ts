@@ -10,6 +10,7 @@
 import { z } from 'zod'
 import { badFileName } from '../files/names.ts'
 import { BrandSkillFiles } from './brand-skills.ts'
+import { hasReservedLabel, isLocalHostName } from './webfetch-hosts.ts'
 
 export const PROTOCOL_VERSION = 4
 /**
@@ -88,7 +89,11 @@ export function negotiateVersion(peer: ProtocolInfo, ours: readonly number[] = A
 const Id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
 /** The SDK takes session ids as UUIDs. */
 const SessionId = z.uuid()
-const Hostname = z.string().regex(/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/)
+/** A public host name WebFetch may reach: the runner refuses local names and reserved labels at setup (webfetch-hosts.ts), so they never get here. */
+const Hostname = z
+  .string()
+  .regex(/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/)
+  .refine((h) => !isLocalHostName(h) && !hasReservedLabel(h), 'a local name or a reserved label')
 
 /** Caps on the files a run saves from `outputs/` and restores on resume. */
 export const FileCaps = z.strictObject({

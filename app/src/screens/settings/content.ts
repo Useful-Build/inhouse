@@ -13,7 +13,7 @@ import { calendarOf, fmtAuditDay, fmtCapSetting, fmtDayWord, fmtMoney, fmtNearDa
 import { display, nowOf } from '../../state/display'
 import { AUDIT_CSV_HEADER, csvCell } from '../../../shared/csv'
 import { grantStatus } from './grant-status'
-import { DEFAULT_JOB_BUDGET_USD, HOSTLIST_MAX_HOSTS, MAX_JOB_BUDGET_USD, MAX_TURNS, MIN_JOB_BUDGET_USD, parseHostlist, webFetchMode } from '../../../shared/contract/settings-table'
+import { DEFAULT_JOB_BUDGET_USD, HOSTLIST_MAX_HOSTS, MAX_JOB_BUDGET_USD, MAX_TURNS, MIN_JOB_BUDGET_USD, hostNeverReachable, parseHostlist, webFetchMode } from '../../../shared/contract/settings-table'
 import type { WebFetchMode } from '../../../shared/contract/settings-table'
 import { dataExportFileName, nextCleanupMs } from '../../../shared/contract/data-access'
 import { demoExport } from './demo-export'
@@ -83,7 +83,10 @@ export function checkField(type: FieldType, raw: string): { error: string } | { 
   if (type === 'hosts') {
     // One host a line (commas and spaces count as line breaks), lowercase, each once. An empty list blocks all websites.
     const hosts = [...new Set(v.toLowerCase().split(/[\s,]+/).filter(Boolean))]
-    return parseHostlist(hosts.join('\n')) ? { value: hosts.join('\n') } : { error: `Use website names like example.com, up to ${HOSTLIST_MAX_HOSTS}.` }
+    if (parseHostlist(hosts.join('\n'))) return { value: hosts.join('\n') }
+    // A name that fits but can never be reached says why (saving it would stop every chat from starting).
+    const never = hosts.map(hostNeverReachable).find(Boolean)
+    return { error: never ? `${never}. Use public website names like example.com.` : `Use website names like example.com, up to ${HOSTLIST_MAX_HOSTS}.` }
   }
   if (type === 'email') return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? { value: v } : { error: 'Enter an email address, like name@company.com.' }
   const usd = (n: number) => fmtMoney(moneyOf(n, FIELD_CURRENCY), display())

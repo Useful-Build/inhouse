@@ -12,6 +12,7 @@ import { auditHook, deniedEntry, recordToolCall } from './audit.ts'
 import { deferHook } from './defer.ts'
 import { outputsHook } from './outputs.ts'
 import { BRAND_PLUGIN_NAME } from '../../../shared/protocol/brand-skills.ts'
+import { LOCAL_NAMES, LOCAL_SUFFIXES, hasReservedLabel, isLocalHostName } from '../../../shared/protocol/webfetch-hosts.ts'
 import { ALLOWED_SKILLS, BUILT_IN_PLUGINS_OFF, BUILT_IN_TOOLS, BUNDLED_SKILLS_OFF, INHOUSE_MCP_SERVER } from './lists.ts'
 import { CLI_WRAPPER, PLUGIN_DIR, RUNNER_DIR, USERS_ROOT, WORK_ROOT, userPaths, validSessionKey, type UserPaths } from './paths.ts'
 import { POOL_SIZE, poolUserName } from './users.ts'
@@ -60,15 +61,7 @@ export type QueryGuardDeps = {
   auditTimeoutMs?: number
 }
 
-/** Names that always mean this container, whatever its interfaces say. */
-export const LOCAL_NAMES = ['localhost', '127.0.0.1', '::1', '0.0.0.0', '::']
-/**
- * Suffixes of names that never mean the public web: the reserved local ones, the private ones RFC 6762 (appendix G)
- * lists as in common use inside networks, `.localdomain` (the default domain many resolvers and DHCP servers hand out)
- * and a cluster's service names (`*.svc`; `*.cluster.local` ends in `.local`).
- * A public-looking name that resolves to a private address is the sandbox proxy's to stop (PR B's probe).
- */
-export const LOCAL_SUFFIXES = ['.localhost', '.local', '.localdomain', '.internal', '.home.arpa', '.lan', '.intranet', '.private', '.corp', '.home', '.svc']
+export { LOCAL_NAMES, LOCAL_SUFFIXES }
 
 /**
  * A WebFetch domain must be a public DNS name, written as the URL parser writes it: never an IP literal (in any form
@@ -94,12 +87,10 @@ export function assertFetchDomain(domain: string, hostAddresses: readonly string
 export function fetchHostRefusal(host: string, hostAddresses: readonly string[]): string | null {
   const bare = host.replace(/^\[|\]$/g, '')
   if (isIP(bare) !== 0) return 'is an IP address'
-  if (!host.includes('.') || LOCAL_NAMES.includes(host) || LOCAL_SUFFIXES.some((s) => host.endsWith(s))) return 'is a local name'
+  if (isLocalHostName(host)) return 'is a local name'
   if (hostAddresses.includes(host)) return 'is this container'
-  // Labels with `--` in the third and fourth places are reserved (RFC 5891), and whether the URL parser accepts an
-  // invalid `xn--` one (`xn--a`) differs between Node versions, so the guard refuses them all itself rather than depend
-  // on the parser. A host with non-ASCII letters (punycode) isn't reachable for now.
-  if (host.split('.').some((label) => label.slice(2, 4) === '--')) return 'has a reserved label (`--` in the third and fourth places)'
+  // Reserved labels (`--` in the third and fourth places, so punycode too): see shared/protocol/webfetch-hosts.ts.
+  if (hasReservedLabel(host)) return 'has a reserved label (`--` in the third and fourth places)'
   return null
 }
 

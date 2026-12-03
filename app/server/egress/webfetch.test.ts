@@ -240,7 +240,8 @@ describe('size (failure 5)', () => {
 
 // Failure 2 as a property: over random host lists and random https URLs (on a network where every name resolves to one
 // public address), a URL passes the checks exactly when its host is on the list; an empty list passes none.
-const LABEL = fc.stringMatching(/^[a-z0-9]([a-z0-9-]{0,8}[a-z0-9])?$/)
+// Not `--` in the third and fourth places: the host-list rule refuses those labels (reserved, punycode; A2).
+const LABEL = fc.stringMatching(/^[a-z0-9]([a-z0-9-]{0,8}[a-z0-9])?$/).filter(l => l.slice(2, 4) !== '--')
 const HOST = fc.tuple(fc.array(LABEL, { minLength: 1, maxLength: 3 }), fc.constantFrom('com', 'org', 'test', 'io')).map(([ls, tld]) => [...ls, tld].join('.'))
 const everyNamePublic = (async (input: RequestInfo | URL) => {
   const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
