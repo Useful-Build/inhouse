@@ -23,6 +23,7 @@ const REFUSED: [string, 'email' | 'phone' | 'card' | 'address'][] = [
   ['Mobile 07700900123 prefers texts', 'phone'],
   ['Short intl line +45 12 34 56', 'phone'],
   ['International 00 44 7700 900123', 'phone'],
+  ['Ana mobile 0033 6 00 07 91 90', 'phone'],
   ['Ana mobile 0033612345678', 'phone'],
   ['00442079460958', 'phone'],
   ['Ana mobile 0791.11.23.456', 'phone'],
@@ -75,6 +76,11 @@ const ACCEPTED = [
   'Launch date is 01.02.2026',
   'Window is 01.02.2026 - 15.03.2026',
   'Cutoff is 31/12/2026 for holiday orders',
+  // Delta review: multi-group non-card sequences must not trip card.
+  'Prices 19.99 24.99 29.99 34.99 39.99',
+  'SKUs 1003 1004 1005 1006 1007',
+  'Awards in 1990 1991 1992 1993 1994',
+  'USPS tracking 9400 4293 8299 6407 0667 03',
 ]
 
 /** Computes the Luhn check digit to append to `prefix` so the full number passes Luhn. */
@@ -144,6 +150,7 @@ describe('personalDataIn', () => {
       .map(formatted => `Call ${formatted} today`)
     const intlPhone = fc.integer({ min: 7, max: 15 })
       .chain(len => fc.stringMatching(new RegExp(`^\\d{${len}}$`)))
+      .filter(digits => !(digits.length === 15 && (digits.startsWith('34') || digits.startsWith('37')) && luhnValid(digits)))
       .map(digits => `Call +${digits.slice(0, 2)} ${digits.slice(2)} today`)
     fc.assert(fc.property(fc.oneof(nationalPhone, intlPhone), text => {
       expect(personalDataIn(text), text).toBe('phone')

@@ -57,28 +57,43 @@ export function ean13Valid(digits: string): boolean {
   return (10 - (sum % 10)) % 10 === digits.charCodeAt(12) - 48
 }
 
-function isCardRun(run: string, digits: string): boolean {
-  // Leading `+` is skipped only for E.164 lengths (15 digits or fewer); longer `+` runs are still checked as cards.
-  if (run.startsWith('+') && digits.length <= 15) return false
-  if (digits.length === 13 && ean13Valid(digits)) return false
-  const groups = run.match(/\d+/g) ?? []
-  for (let i = 0; i < groups.length; i++) {
-    let acc = ''
-    for (let j = i; j < groups.length; j++) {
-      acc += groups[j]
-      if (acc.length > 19) break
-      if (acc.length < 13) continue
-      if (acc.length === 13 && ean13Valid(acc)) continue
-      if (luhnValid(acc)) return true
-    }
+const SPACE_OR_HYPHEN_RUN = /^\+?\d+(?:[ -]\d+)*$/
+
+const isCompactEan13 = (run: string, digits: string): boolean =>
+  run === digits && digits.length === 13 && ean13Valid(digits)
+
+/** Extracts the leading card-shaped prefix (4-4-4-4, 4-6-5, 4-6-4, or one compact 13-19 digit group) from a space/hyphen run. */
+function leadingCardDigits(run: string): string | null {
+  if (!SPACE_OR_HYPHEN_RUN.test(run)) return null
+  const [g0, g1, g2, g3] = run.match(/\d+/g) ?? []
+  if (!g0) return null
+  if (g0.length >= 13 && g0.length <= 19) return g0
+  if (g1 && g2 && g3 && g0.length === 4 && g1.length === 4 && g2.length === 4 && g3.length === 4) {
+    return g0 + g1 + g2 + g3
   }
+  if (g1 && g2 && g0.length === 4 && g1.length === 6 && (g2.length === 5 || g2.length === 4)) {
+    return g0 + g1 + g2
+  }
+  return null
+}
+
+function isCardRun(run: string, digits: string): boolean {
+  // Leading `+` is skipped only for E.164 lengths (15 digits or fewer), except 15-digit Amex (`+34`/`+37`).
+  const isPlusAmex = run.startsWith('+') && digits.length === 15 && (digits.startsWith('34') || digits.startsWith('37'))
+  if (run.startsWith('+') && digits.length <= 15 && !isPlusAmex) return false
+  // Payment cards never start with `00` (international dialing prefix); let `isPhoneRun` handle those.
+  if (digits.startsWith('00')) return false
+  if (isCompactEan13(run, digits)) return false
+  if (digits.length >= 13 && digits.length <= 19 && luhnValid(digits)) return true
+  const leading = leadingCardDigits(run)
+  if (leading && !(leading.length === 13 && ean13Valid(leading)) && luhnValid(leading)) return true
   return false
 }
 
 function isPhoneRun(run: string, digits: string): boolean {
   if (run.startsWith('+')) return digits.length >= 7 && digits.length <= 15
   if (digits.startsWith('00')) {
-    if (digits.length === 13 && ean13Valid(digits)) return false
+    if (isCompactEan13(run, digits)) return false
     return digits.length >= 9 && digits.length <= 15
   }
   return digits.length >= 9 && digits.length <= 12
