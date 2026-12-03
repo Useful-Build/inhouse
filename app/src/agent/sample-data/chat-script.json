@@ -80,9 +80,8 @@
     {
       "match": "stuck",
       "thinking": [
-        "Reading Shopify orders…",
-        "Checking ShipBob shipments…",
-        "Writing the answer…"
+        "mcp__apps__shopify_orders_search",
+        "mcp__apps__shipbob_shipments_search"
       ],
       "delayMs": 2600,
       "reply": "same text and table as the first seed turn",
@@ -91,9 +90,9 @@
     {
       "match": "every|each|daily|weekly|remind|routine|schedule",
       "thinking": [
-        "Checking what the routine needs…",
-        "Setting up the routine…",
-        "Testing it on last week…"
+        "TodoWrite",
+        "mcp__inhouse__routine_save",
+        "mcp__apps__shopify_orders_search"
       ],
       "delayMs": 2600,
       "reply": [
@@ -120,8 +119,7 @@
     {
       "match": "(create|make|build|add|new|teach) … skill",
       "thinking": [
-        "Writing the skill…",
-        "Testing it…"
+        "mcp__inhouse__skill_save"
       ],
       "delayMs": 1800,
       "reply": [
@@ -139,9 +137,8 @@
     {
       "match": "refund",
       "thinking": [
-        "Reading this morning's findings…",
-        "Reading Gorgias tickets…",
-        "Writing the answer…"
+        "mcp__inhouse__memory_search",
+        "mcp__apps__gorgias_tickets_search"
       ],
       "delayMs": 2600,
       "reply": [
@@ -156,9 +153,8 @@
     {
       "match": "friday|feature|email",
       "thinking": [
-        "Reading this morning's findings…",
-        "Checking stock on Shopify…",
-        "Writing the answer…"
+        "mcp__inhouse__memory_search",
+        "mcp__apps__shopify_inventory_levels_get"
       ],
       "delayMs": 2600,
       "reply": [
@@ -173,9 +169,8 @@
     {
       "match": "black friday|run out",
       "thinking": [
-        "Reading Shopify stock and sales…",
-        "Checking open purchase orders…",
-        "Writing the answer…"
+        "mcp__apps__shopify_products_search",
+        "mcp__apps__cin7_purchase_orders_search"
       ],
       "delayMs": 2600,
       "reply": [
@@ -189,8 +184,7 @@
     {
       "match": "Tell me more about: {problem title}",
       "thinking": [
-        "Reading this morning's findings…",
-        "Writing the answer…"
+        "mcp__inhouse__memory_search"
       ],
       "delayMs": 1800,
       "reply": "the finding text of that problem (problems[].found joined), then one sentence with the suggested next step",
@@ -210,9 +204,8 @@
   ],
   "fallback": {
     "thinking": [
-      "Reading this morning's findings…",
-      "Looking across your tools…",
-      "Writing the answer…"
+      "mcp__inhouse__memory_search",
+      "ToolSearch"
     ],
     "delayMs": 2600,
     "reply": [

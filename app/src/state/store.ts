@@ -82,7 +82,40 @@ interface ToastOpts { undo?: () => void; ms?: number; icon?: string; key?: strin
 
 /** A chat that is answering: the agent's run id once it started, the thinking line, the ask that owns it, and the
  *  messages sent into it that wait for their turn (`turn.started` shows each with its quote and files). */
-interface ChatRun { runId: string | null; /** The turn being answered, once it starts: what Stop ends. */ turnId: string | null; text: string; token: number; sent: QueuedMsg[]; /** Stop was pressed while the send was still on its way. */ stopAsked?: true }
+interface ChatRun {
+  runId: string | null
+  /** The turn being answered, once it starts: what Stop ends. */
+  turnId: string | null
+  token: number
+  sent: QueuedMsg[]
+  /** Stop was pressed while the send was still on its way. */
+  stopAsked?: true
+  /** Sends into this chat still on their way (a send into a run that is only ending keeps the chat answering). */
+  sends: number
+  /** The turn the newest send started, before the run's events say more: Stop ends it during the start-up. */
+  asked: string | null
+}
+
+/**
+ * Whether a chat is answering (U-01): from its view, not from the run's life. A run lives on after its turn ended (the
+ * runner's release), and in that window Stop, Enter and the sidebar dot must already be back to normal. Answering: a send
+ * on its way, a turn starting, live or waiting in the run, a held end not yet settled, or the chat's job running.
+ */
+export function isAnswering(r: ChatRun | undefined, v: ChatView | undefined): boolean {
+  if (!r) return false
+  if (r.runId === null || r.sends > 0 || !v) return true
+  if (v.live !== null || v.starting !== null || v.pendingEnd !== null || v.queued.length > 0 || v.job?.state === 'running') return true
+  if (r.asked === null) return false
+  const t = Object.hasOwn(v.turns, r.asked) ? v.turns[r.asked] : undefined
+  return t === undefined || t.state === 'queued' || t.state === 'live'
+}
+/** Whether chat `chatId` is answering (its sidebar and list dot). */
+export const chatAnswering = (s: Pick<UiState, 'runs' | 'views'>, chatId: string): boolean => isAnswering(own(s.runs, chatId), own(s.views, chatId))
+/** Whether the open chat is answering: Stop in the composer, Enter queues, Regenerate and Edit wait. */
+export const openAnswering = (s: Pick<UiState, 'fresh' | 'chatId' | 'runs' | 'views'>): boolean => {
+  const key = openChatKey(s, agent.read())
+  return key !== null && chatAnswering(s, key)
+}
 /** A message typed while its chat was answering: it waits above the composer until the answer ends, or goes now (H8).
  *  `paused`: Stop (or a reload) stopped the answer it waited for, so it goes only by Send now (D). */
 export interface QueuedMsg { id: string; text: string; quote?: string; atts?: Attachment[]; model: string | null; paused?: true }
@@ -391,6 +424,8 @@ const withOpen = (s: UiState, id: string): Pick<UiState, 'stash' | 'extras' | 'h
 /** A record's own entry: a chat id from the hash (`constructor`) never reads the object's prototype. */
 const own = <T,>(o: Record<string, T>, key: string): T | undefined => (Object.hasOwn(o, key) ? o[key] : undefined)
 const without = <T,>(o: Record<string, T>, key: string): Record<string, T> => { const { [key]: _gone, ...rest } = o; return rest }
+/** Chat `id`'s additions wherever they are: `extras`/`hidden` while it is open, else its stash entry. */
+const chatAddsOf = (s: UiState, id: string): ChatAdds => (openChatKey(s, agent.read()) === id ? { extras: s.extras, hidden: s.hidden } : own(s.stash, id) ?? { extras: [], hidden: {} })
 const hideIds = (h: Record<string, true>, ids: string[]) => ({ ...h, ...Object.fromEntries(ids.map(k => [k, true as const])) })
 const unhideIds = (h: Record<string, true>, ids: string[]) => { const n = { ...h }; ids.forEach(k => { delete n[k] }); return n }
 
@@ -763,10 +798,13 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     const r = own(get().runs, chatId)
     if (!r) return false
     // A send still on its way: it stops the moment its turn is known. A turn waiting on the budget has no live turn: the waiting one is stopped.
-    const waiting = own(get().views, chatId)
-    if (r.turnId) agent.stop(r.turnId).catch(logFailure('could not stop the answer'))
-    else if (r.runId && waiting?.budgetWait && waiting.queued[0]) agent.stop(waiting.queued[0].turnId).catch(logFailure('could not stop the answer'))
-    else if (!r.runId) { uploadAborts.get(r.token)?.abortAll(); set(s => { const cur = own(s.runs, chatId); return cur ? { runs: { ...s.runs, [chatId]: { ...cur, stopAsked: true } } } : {} }) }
+    // A turn still starting (no `turn.started` yet: the runner is being placed, or it waits on the budget) is stopped too:
+    // the view's starting turn, else the turn the send started before its first event came.
+    const v = own(get().views, chatId)
+    const asked = r.asked !== null && v && Object.hasOwn(v.turns, r.asked) && v.turns[r.asked].state !== 'queued' && v.turns[r.asked].state !== 'live' ? null : r.asked
+    const target = r.turnId ?? v?.starting ?? (v?.budgetWait ? v.queued[0]?.turnId : undefined) ?? asked
+    if (target && r.runId !== null && r.sends === 0) agent.stop(target).catch(logFailure('could not stop the answer'))
+    else if (r.runId === null || r.sends > 0) { uploadAborts.get(r.token)?.abortAll(); set(s => { const cur = own(s.runs, chatId); return cur ? { runs: { ...s.runs, [chatId]: { ...cur, stopAsked: true } } } : {} }) }
     return true
   }
   const stopChat = stopLive
@@ -826,11 +864,14 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       const views = { ...s.views, [cid]: next }
       const r = own(s.runs, cid)
       if (!r || r.token !== token) return { views }
-      if (done) return { views, runs: without(s.runs, cid) }
-      return {
-        views,
-        runs: { ...s.runs, [cid]: { ...r, turnId: next.live, text: next.thinking ?? r.text, sent: next.queued.map(q => ({ id: q.turnId, text: q.text, quote: q.quote, atts: q.atts.length ? q.atts : undefined, model: null })) } },
-      }
+      // A send on its way when the run ended keeps the chat's run (its answer names the run to follow next).
+      if (done) return { views, runs: r.sends > 0 ? { ...s.runs, [cid]: { ...r, runId: null, turnId: null, sent: [] } } : without(s.runs, cid) }
+      // The chips above the composer: turns that wait behind another. Never the starting turn, and never one whose question
+      // already shows in the thread (a send that started nothing live, then waited behind the chat's job).
+      const shown = new Set([...next.messages, ...chatAddsOf(s, cid).extras].map(m => m.id))
+      const sent = next.queued.filter(q => q.turnId !== next.starting && !shown.has(q.messageId))
+        .map(q => ({ id: q.turnId, text: q.text, quote: q.quote, atts: q.atts.length ? q.atts : undefined, model: null }))
+      return { views, runs: { ...s.runs, [cid]: { ...r, turnId: next.live, sent } } }
     })
     if (done) { ended.add(token); detachRun(cid) }
   }
@@ -859,7 +900,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     for (const r of list) {
       if (own(get().runs, r.chatId) || !known.has(r.chatId)) continue
       const token = ++askSeq
-      set(s => ({ runs: { ...s.runs, [r.chatId]: { runId: r.runId, turnId: null, text: 'Reading your question…', token, sent: [] } } }))
+      set(s => ({ runs: { ...s.runs, [r.chatId]: { runId: r.runId, turnId: null, token, sent: [], sends: 0, asked: null } } }))
       updateChat(r.chatId, c => ({ ...c, extras: c.extras.filter(m => !(m.role === 'event' && m.text === RELOAD_NOTE)) }))
       follow(r.chatId, token, r.runId)
     }
@@ -871,10 +912,13 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   const runAsk = async (cid: string, q: string, o: SendOpts & { key?: string; failedLine?: string }) => {
     dropEdit(cid)
     const existing = own(get().runs, cid)
+    // A run that is only ending (its turns are over, the runner is releasing it) isn't answering: this send is a new
+    // question, shown in the thread at once, not a message that waits behind an answer.
+    const busy = existing !== undefined && isAnswering(existing, own(get().views, cid))
     const token = existing?.token ?? ++askSeq
     const mode = activeMode(agent.read(), agent.getSnapshot().settings, o.model)
     const at = () => instantOf(demoTime().getTime())
-    const priority = o.priority ?? (existing ? 'now' : 'next')
+    const priority = o.priority ?? (busy ? 'now' : 'next')
     // One key per send action (never per text: two identical quick sends are two turns); a retry of a failed send brings its own.
     const key = o.key ?? `k${chatSession}${(++keySeq).toString(36)}`
     const local = `local-${key}`
@@ -885,13 +929,16 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       addTo(cid, { id: `${local}.f`, role: 'agent', trace: '', at: at(), part: { type: 'error', text, retryQuestion: q } })
     }
     if (!mode) { failed(NO_MODEL_TEXT); return }
-    if (!existing) {
-      set(s => ({ runs: { ...s.runs, [cid]: { runId: null, turnId: null, text: 'Reading your question…', token, sent: [] } } }))
-      addTo(cid, { id: local, role: 'user', text: q, quote: o.quote, atts: o.atts.length ? o.atts : undefined, at: at() })
-    }
+    if (!existing) set(s => ({ runs: { ...s.runs, [cid]: { runId: null, turnId: null, token, sent: [], sends: 0, asked: null } } }))
+    if (!busy) addTo(cid, { id: local, role: 'user', text: q, quote: o.quote, atts: o.atts.length ? o.atts : undefined, at: at() })
+    /** Counts this send on its run while it is on its way (a run that ends meanwhile keeps the chat answering). */
+    const sending = (d: 1 | -1) => set(s => { const cur = own(s.runs, cid); return cur?.token === token ? { runs: { ...s.runs, [cid]: { ...cur, sends: Math.max(0, cur.sends + d) } } } : {} })
+    if (existing && !busy) sending(1)
+    let counted = existing !== undefined && !busy
+    const uncount = () => { if (counted) { counted = false; sending(-1) } }
     // The real client keeps a file on the server before the message names it (route 39, which needs the chat to exist: its save
     // goes first). The demo names a made-up id and keeps nothing.
-    const showAtts = (list: Attachment[]) => { if (!existing) updateChat(cid, c => ({ ...c, extras: c.extras.map(m => (m.id === local && m.role === 'user' ? { ...m, atts: list.length ? list : undefined } : m)) })) }
+    const showAtts = (list: Attachment[]) => { if (!busy) updateChat(cid, c => ({ ...c, extras: c.extras.map(m => (m.id === local && m.role === 'user' ? { ...m, atts: list.length ? list : undefined } : m)) })) }
     try {
       const lib0 = await loadChat()
       const { refOf, rememberAttachments } = lib0
@@ -912,6 +959,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         if (at.kind === 'failed') throw at.error
         if (at.kind === 'refused') {
           // The message doesn't go without the files the person chose: the reasons say what to change, and Try again sends the rest.
+          uncount()
           if (own(get().runs, cid)?.token === token && !existing) { forgetRun(cid); cancelledSends.delete(token) }
           failed(at.text)
           return
@@ -924,29 +972,37 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         ...(o.replacesRun !== undefined ? { replacesRun: o.replacesRun } : {}), ...(refs ? (refs.length ? { attachments: refs } : {}) : o.atts.length ? { attachments: o.atts.map(refOf) } : {}),
       })
       failedSends.delete(`${local}.f`)
+      // The person's message takes its stable id, so the run's own events upsert it instead of adding it again.
+      const rename = () => { if (!busy) { renamed.set(local, result.messageId); updateChat(cid, c => ({ ...c, extras: c.extras.map(m => (m.id === local ? { ...m, id: result.messageId } : m)) })) } }
       const run = own(get().runs, cid)
       if (!run) {
         // The chat or the run was dropped while the send was on its way: what it started is stopped, as nobody follows it.
         if (cancelledSends.delete(token)) { agent.stop(result.turnId).catch(logFailure('could not stop the answer')); return }
         if (!ended.has(token)) return
         // The run ended before the send came back, so the agent started a new run for it: follow that one from its first event.
+        rename()
         const next = ++askSeq
-        set(s => ({ runs: { ...s.runs, [cid]: { runId: result.runId, turnId: null, text: 'Reading your question…', token: next, sent: [] } } }))
+        set(s => ({ runs: { ...s.runs, [cid]: { runId: result.runId, turnId: null, token: next, sent: [], sends: 0, asked: result.turnId } } }))
         follow(cid, next, result.runId)
         return
       }
       if (run.token !== token) { return }
+      rename()
+      const asked = busy ? {} : { asked: result.turnId }
       if (!existing || run.runId === null || run.runId !== result.runId) {
-        // The person's message takes its stable id, so the run's own events upsert it instead of adding it again.
-        if (!existing) { renamed.set(local, result.messageId); updateChat(cid, c => ({ ...c, extras: c.extras.map(m => (m.id === local ? { ...m, id: result.messageId } : m)) })) }
-        set(s => { const cur = own(s.runs, cid); return cur?.token === token ? { runs: { ...s.runs, [cid]: { ...cur, runId: result.runId } } } : {} })
+        set(s => { const cur = own(s.runs, cid); return cur?.token === token ? { runs: { ...s.runs, [cid]: { ...cur, runId: result.runId, ...asked } } } : {} })
         follow(cid, token, result.runId)
+      } else if (!busy) set(s => { const cur = own(s.runs, cid); return cur?.token === token ? { runs: { ...s.runs, [cid]: { ...cur, ...asked } } } : {} })
+      uncount()
+      if (own(get().runs, cid)?.stopAsked) {
+        set(s => { const cur = own(s.runs, cid); return cur?.token === token ? { runs: { ...s.runs, [cid]: { ...cur, stopAsked: undefined } } } : {} })
+        agent.stop(result.turnId).catch(logFailure('could not stop the answer'))
       }
-      if (own(get().runs, cid)?.stopAsked) { agent.stop(result.turnId).catch(logFailure('could not stop the answer')) }
     } catch (e) {
       // A refusal by the agent is final; one that only says it couldn't be reached is worth asking again with the same key.
       console.warn('Inhouse: the agent did not take the message.', e)
       if (e instanceof AgentError && e.reason === REASON.sessionDamaged) set(s => ({ views: { ...s.views, [cid]: { ...(own(s.views, cid) ?? emptyView()), damaged: true } } }))
+      uncount()
       if (own(get().runs, cid)?.token === token && !existing) { forgetRun(cid); cancelledSends.delete(token) }
       failed(chat && e instanceof chat.UploadStopped ? chat.UPLOAD_STOPPED : e instanceof AgentError && chat ? chat.sendFailureText(e) : RUN_FAILED)
     }

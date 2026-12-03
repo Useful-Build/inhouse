@@ -57,6 +57,13 @@ describe('mapLiveStepsToTraceRows', () => {
       ['running', null, 'progress_activity'],
     ])
   })
+  test("a step the server keyed to a connector gets that connector's logo, even when its words name none (U-13)", () => {
+    const rows = mapLiveStepsToTraceRows(data, [{ id: 's', label: 'Asking to change Shopify', tool: 'mcp__actions__shopify_order_tag_add', app: 'shopify' }])
+    expect(rows[0]).toMatchObject({ tool: 'shopify', title: 'Asking to change Shopify' })
+    // A key the brand doesn't have, or one with no logo (a connection by address), draws no logo.
+    expect(mapLiveStepsToTraceRows(data, [{ label: 'Using a tool', app: 'stripe' }])[0]).toMatchObject({ tool: null })
+    expect(mapLiveStepsToTraceRows(data, [{ label: 'Using a tool', app: 'mcp:kestrel' }])[0]).toMatchObject({ tool: null })
+  })
   test('marks the last row error when failed, and clears running on stopped/interrupted/cancelled', () => {
     const failed = mapLiveStepsToTraceRows(data, live, { outcome: 'failed' })
     expect(failed.map(r => r.status)).toEqual(['done', 'done', 'error'])

@@ -65,7 +65,8 @@
      "type": "step",
      "turnId": "t_Aaaaaaaaaaaaaaaaaaaaaa",
      "stepId": "t_Aaaaaaaaaaaaaaaaaaaaaa.s0",
-     "label": "Reading your question…"
+     "label": "Searching memory",
+     "tool": "mcp__inhouse__memory_search"
     }
    },
    {

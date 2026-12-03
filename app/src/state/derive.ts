@@ -176,7 +176,7 @@ export const setupRows = (data: AgentData): SetupRow[] =>
   data.tools.beingConnected.filter(key => Object.hasOwn(data.tools.setup, key)).map(key => ({ key, name: toolDetail(data, key).name, when: SETUP_DUE[data.tools.setup[key].due] }))
 /** The connected tools the agent can read right now, in display order: not paused, not disconnected. */
 export const readingTools = (ctx: Ctx): string[] => ctx.data.tools.connected.filter(k => toolState(ctx, k) === 'connected')
-/** The tools this morning's check read: every connected tool but one whose login had failed. Pausing one later doesn't change what was read. */
+/** The tools the latest check read: every connected tool but one whose login had failed. Pausing one later doesn't change what was read. */
 export const morningReadTools = (ctx: Ctx): string[] => ctx.data.tools.connected.filter(k => toolState(ctx, k) !== 'disconnected')
 /** The Tools page's counts. `reading` is what "Connected" can honestly claim the agent reads now. */
 export const toolCounts = (ctx: Ctx) => {
@@ -260,7 +260,8 @@ export function toolView(ctx: Ctx, key: string): ToolView {
     // Being connected: on day one, when Today's setup list says it connects; else when it goes live ("Live by Fri, Nov 20").
     listLine: state === 'connecting' ? setup ?? sinceLine(d, d0) : failedFirst !== null ? 'Needs reconnecting' : { connected: hasLastRead ? `Read ${readAt}` : 'Connected', paused: 'Access paused', disconnected: 'Needs reconnecting', off: 'Not connected' }[state],
     connectedRow: state === 'connecting' ? 'Not yet' : state === 'off' ? 'Not connected' : `${sinceLine(d, d0)}, by your Inhouse team`,
-    lastRead: state === 'connecting' || state === 'off' || !hasLastRead ? 'Not yet' : state === 'disconnected' ? `${fmtWeekday(lastCheckBefore(lastRead, d0), d0)}, ${readAt}` : `Today, ${readAt}`,
+    // The real day of the read (U-16): "Today" only when it was today.
+    lastRead: state === 'connecting' || state === 'off' || !hasLastRead ? 'Not yet' : state === 'disconnected' ? `${fmtWeekday(lastCheckBefore(lastRead, d0), d0)}, ${readAt}` : `${cap1(fmtDayWord(lastRead, nowOf(), d0))}, ${readAt}`,
     abilities: [
       ability('read', 'visibility', 'Read', d.read, 0),
       ability('draft', 'edit_note', 'Draft for your approval', d.draft, 1),
@@ -483,11 +484,11 @@ export function todayCopy(ctx: Ctx): TodayCopy {
     {
       headline: shown ? `${shown} ${shown === 1 ? 'thing needs' : 'things need'} you today.` : "You're all caught up.",
       headSub: missed.length
-        ? `Your Inhouse agent read ${read.length} of your ${connected.length} tools and changed nothing. ${listNames(missed)} ${missed.length === 1 ? 'needs' : 'need'} reconnecting.`
+        ? `Your Inhouse agent read ${read.length} of your ${connected.length} tools. ${listNames(missed)} ${missed.length === 1 ? 'needs' : 'need'} reconnecting.`
         : read.length
-          ? `Your Inhouse agent read ${listNames(read.map(k => toolDetail(ctx.data, k).name))} and changed nothing.`
-          // Cards but no connected list (the real client's tools read not landed or failed): don't name tools it can't list.
-          : 'Your Inhouse agent checked this morning and changed nothing.',
+          ? `Your Inhouse agent read ${listNames(read.map(k => toolDetail(ctx.data, k).name))}.`
+          // Cards but no connected list (the real client's tools read not landed or failed): nothing it can say for sure (U-16).
+          : '',
       countLabel: shown ? `${shown} to look at` : '', sortLabel: 'Most urgent first',
     },
     {
@@ -506,7 +507,7 @@ export function todayCopy(ctx: Ctx): TodayCopy {
   if (f.paused) headSub = 'Your Inhouse agent is paused, so chats, routines and jobs are stopped until an admin resumes it. Waiting drafts can still be approved.'
   if (f.cap) headSub = 'Chats, routines and jobs are paused until next month or until an admin raises the cap. Drafts already waiting can still be approved.'
   if (f.isFirst) { headline = "We're setting up your Inhouse agent."; headSub = 'Your Inhouse team connects each tool for you. There is nothing to install.' }
-  if (f.isLoading) { headline = 'Your Inhouse agent is checking your tools.'; headSub = 'The morning check takes about two minutes. Your list appears as soon as it finishes.' }
+  if (f.isLoading) { headline = 'Your Inhouse agent is checking your tools.'; headSub = 'Your list appears as soon as the check finishes.' }
   const first = firstName(userName(ctx))
   return { ...copy, headline, headSub, greeting: f.isFirst ? `Welcome, ${first}.` : `Good ${partOfDay(nowOf(), display())}, ${first}.` }
 }

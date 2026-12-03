@@ -1,7 +1,7 @@
 // See all: every chat, pinned first, then newest first grouped by day, with a search box that filters by title,
 // a "···" menu on each row and Select for deleting several at once (the toast has Undo).
 import { useEffect, useRef, useState } from 'react'
-import { chatEntries, useCtx, useUi } from '../../state/store'
+import { chatAnswering, chatEntries, useCtx, useUi } from '../../state/store'
 import { Button, EmptyState, Icon, Page, PageHeader, SectionHeader, SelectionBar } from '../../ui'
 import { ChatRow, SuggestionChip } from '../../ui/chat'
 import { SearchBox } from '../../ui/fields'
@@ -18,6 +18,7 @@ export function ChatList() {
   const phone = useUi(s => s.phone)
   // Every chat that is answering shows its dot, open or not (decision D9).
   const runs = useUi(s => s.runs)
+  const views = useUi(s => s.views)
   const [q, setQ] = useState('')
   const [selecting, setSelecting] = useState(false)
   const [picked, setPicked] = useState<Record<string, true>>({})
@@ -78,7 +79,7 @@ export function ChatList() {
             {/* A 2px gap, so two picked (or hovered) rows next to each other stay two rows. */}
             <div className="flex flex-col gap-0.5 rounded-2xl border border-border bg-card px-2 py-1">
               {rows.map(c => (
-                <ChatRow key={c.id} chat={c} place="list" running={!!runs[c.id]} picked={selecting ? !!picked[c.id] : undefined}
+                <ChatRow key={c.id} chat={c} place="list" running={chatAnswering({ runs, views }, c.id)} picked={selecting ? !!picked[c.id] : undefined}
                   onClick={() => (selecting ? toggle(c.id) : openChat(c.id))} />
               ))}
             </div>

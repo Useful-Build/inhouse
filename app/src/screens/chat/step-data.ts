@@ -151,7 +151,7 @@ export const KIND_ICON: Record<TraceStepKind, IconName> = {
   approval: 'front_hand',
 }
 
-export interface LiveStepInput { id?: string; stepId?: string; label: string; tool?: string; depth?: number }
+export interface LiveStepInput { id?: string; stepId?: string; label: string; tool?: string; /** A built-in connector's key, sent by the server with the step (U-13). */ app?: string; depth?: number }
 
 /** Nest flat rows in arrival order by `depth`: every node appears once and `parent.depth < child.depth` always holds. */
 function buildTree(flat: readonly TraceRow[]): TraceRow[] {
@@ -194,7 +194,9 @@ export function mapLiveStepsToTraceRows(
       ? (outcome === 'running' ? 'running' : outcome === 'failed' ? 'error' : 'done')
       : 'done'
     const { tool: labelTool, text } = splitStep(s.label)
-    const tool = (s.tool ? toolKeyOf(data, s.tool) : null)
+    // The server's key first (U-13): a connector the brand has, with a logo, so a live row never guesses from words.
+    const tool = (s.app !== undefined && Object.hasOwn(data.tools.details, s.app) && hasLogo(s.app) ? s.app : null)
+      ?? (s.tool ? toolKeyOf(data, s.tool) : null)
       ?? (labelTool !== null ? toolKeyOf(data, labelTool) : null)
       ?? toolInText(data, s.label, keys)
     const icon: IconName = status === 'error' ? 'error' : status === 'running' ? 'progress_activity' : 'check'

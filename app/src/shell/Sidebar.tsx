@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { pendingIds, STAGE_TAGS, stageLocked, userName } from '../state/derive'
-import { chatEntries, openChatKey, useCtx, useUi } from '../state/store'
+import { chatAnswering, chatEntries, openChatKey, useCtx, useUi } from '../state/store'
 import { cn } from '@/lib/utils'
 import { Avatar, Button, Icon, IconButton, InhouseMark, NavItem } from '../ui'
 import { keepForToast } from '../ui/dialogs'
@@ -59,6 +59,7 @@ export function Sidebar() {
   const phone = useUi(s => s.phone)
   const sideOpen = useUi(s => s.sideOpen)
   const runs = useUi(s => s.runs)
+  const views = useUi(s => s.views)
   // The icon rail is desktop only: the phone drawer always shows the full sidebar.
   const rail = useUi(s => s.sideCollapsed) && !phone
   // Windows portal to body and center in the room right of the sidebar: tell them how wide it is (index.css, --app-side-offset).
@@ -128,7 +129,7 @@ export function Sidebar() {
   const recent = chats.filter(c => !c.pinned).slice(0, ctx.data.chat.recentCount)
   const chatRow = (c: (typeof chats)[number]) => (
     <ChatRow key={c.id} chat={c} open={page === 'chats' && !chatList && openChatId === c.id}
-      running={!!runs[c.id]} onClick={() => openChat(c.id)} />
+      running={chatAnswering({ runs, views }, c.id)} onClick={() => openChat(c.id)} />
   )
 
   // Collapsed on desktop: an icon rail with the same items, each named in a tooltip. Its icons sit where the full

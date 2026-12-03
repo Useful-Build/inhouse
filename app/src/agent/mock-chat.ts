@@ -20,6 +20,7 @@ import type { ScriptHost } from './mock-script'
 import type { MockJobs } from './mock-jobs'
 import type { MockActions } from './mock-actions'
 import type { MockRun, MockTurn, RunInfo, Script, ScriptedTurn } from './mock'
+import { stepOf } from '../../shared/step-label'
 
 export type { ScriptedTurn }
 
@@ -59,6 +60,8 @@ export interface Host {
 }
 
 const LIVE_JOB_COST_MINOR = 145
+/** Demo ms between a turn's `turn.queued` and its `turn.started` (the runner's placement, U-18). */
+const START_MS = 400
 const DEFAULT_PROGRESS_STEPS: { label: string; helpers: number }[] = [
   { label: 'Joining 60-day ShipBob return postage', helpers: 1 },
   { label: 'Writing final margin comparison', helpers: 0 },
@@ -227,7 +230,7 @@ export class ChatEngine {
     if (!live) void this.drive(run)
     // `now` ends the live turn (or wakes a job between continuation steps) and goes next; it never cancels a running job (issue 677).
     else if (priority === 'now') {
-      const liveTurn = run.turns.find(t => t.state === 'live')
+      const liveTurn = run.turns.find(t => t.state === 'live' || t.state === 'starting')
       if (liveTurn) {
         liveTurn.cutByMessage = true
         liveTurn.interrupt.abort()
@@ -352,6 +355,16 @@ export class ChatEngine {
       if (this.epoch !== myEpoch || turn.state === 'ended') return false
       if (forced === 'budgetBusyThenFail') { this.finish(run, turn, 'failed', FAIL.budgetBusy); this.project(run, turn, [], { trace: 'generic' }, input.model); return false }
     }
+    // The runner's placement (U-18): `turn.started` comes a moment after `turn.queued`, as the server sends it, so the
+    // demo and its e2e specs see the start-up window. A Stop in it ends the turn as stopped (core.ts `stop`).
+    turn.state = 'starting'
+    await this.pause_(START_MS, turn)
+    if (this.epoch !== myEpoch) return false
+    if (turn.hard.signal.aborted || turn.interrupt.signal.aborted) {
+      this.finish(run, turn, turn.hard.signal.aborted ? 'stopped' : 'interrupted')
+      this.project(run, turn, [], { trace: 'generic' }, input.model)
+      return true
+    }
     turn.state = 'live'
     this.emit(run, { type: 'turn.started', turnId: turn.turnId, model: input.model })
     const jobs = this.h.loadedJobs()
@@ -360,7 +373,7 @@ export class ChatEngine {
     const seededFollowUp = jobs?.seededReply(turn.chatId, input.text.trim(), Boolean(liveJob)) ?? null
     const s: Script = seededFollowUp
       ? {
-          thinking: seededFollowUp.isFollowUp ? ['Checking audit progress…'] : ['Checking your tools…', 'Writing the answer…'],
+          thinking: seededFollowUp.isFollowUp ? ['TodoWrite'] : ['ToolSearch'],
           delayMs: this.h.k.THINKING_STEP_MS,
           trace: this.h.k.traceKey(seededFollowUp.trace),
           parts: seededFollowUp.parts,
@@ -369,9 +382,13 @@ export class ChatEngine {
     let info: RunInfo = { trace: s.trace }
     this.h.saveRunInfo(turn.turnId, info)
     let stepN = 0
-    const step = (label: string) => this.emit(run, { type: 'step', turnId: turn.turnId, stepId: `${turn.turnId}.s${stepN++}`, label })
+    // A script names the tools its steps call; their words come from the server's own function (U-18), so the demo
+    // shows only a status the product can send. Before the first step the chat shows "Thinking…" (screens/chat/status.ts).
+    const step = (tool: string) => {
+      const words = stepOf(tool)
+      this.emit(run, { type: 'step', turnId: turn.turnId, stepId: `${turn.turnId}.s${stepN++}`, label: words.label, tool, ...(words.app !== undefined ? { app: words.app } : {}) })
+    }
     const ended = () => this.epoch !== myEpoch || turn.interrupt.signal.aborted || turn.hard.signal.aborted
-    step('Reading your question…')
     let elapsed = 0, i = 0
     while (elapsed < s.delayMs && !ended()) {
       const slice = Math.min(this.h.k.THINKING_STEP_MS, s.delayMs - elapsed)
@@ -379,7 +396,7 @@ export class ChatEngine {
       if (this.epoch !== myEpoch) return false
       if (ended()) break
       elapsed += slice
-      if (elapsed < s.delayMs) step(s.thinking[Math.min(i++, s.thinking.length - 1)])
+      if (elapsed < s.delayMs && i < s.thinking.length) step(s.thinking[i++])
     }
     if (this.epoch !== myEpoch) return false
     const written: { messageId: string; part: MessagePart; at: Instant }[] = []
@@ -535,14 +552,19 @@ export class ChatEngine {
         })
         this.emit(run, { type: 'turn.started', turnId: contTurnId, model })
         let sN = 0
-        const step = (label: string) => this.emit(run, { type: 'step', turnId: contTurnId, stepId: `${contTurnId}.s${sN++}`, label })
+        // Its steps' words are the server's too (U-18): a helper, then the reads it makes.
+        const step = (tool: string) => {
+          const words = stepOf(tool)
+          this.emit(run, { type: 'step', turnId: contTurnId, stepId: `${contTurnId}.s${sN++}`, label: words.label, tool, ...(words.app !== undefined ? { app: words.app } : {}) })
+        }
+        const READ_TOOL = 'mcp__apps__shopify_orders_search'
         const contAborted = () => isReset() || controller.signal.aborted || contTurn.interrupt.signal.aborted || contTurn.hard.signal.aborted || this.h.state.paused !== null || Boolean(this.h.state.chatDeleted[run.chatId])
         if (stepIdx === 0) {
-          step('Asking a helper')
-          step(plan.progressLabel)
+          step('Agent')
+          step(READ_TOOL)
           await this.pause_(6_000, contTurn, controller.signal)
         } else {
-          step(steps[Math.min(stepIdx - 1, steps.length - 1)]!.label)
+          step(READ_TOOL)
           if (stepIdx >= steps.length) await this.pause_(4_000, contTurn, controller.signal)
         }
         while (stepIdx < steps.length) {
@@ -550,7 +572,7 @@ export class ChatEngine {
           const next = steps[stepIdx]!
           jobs.updateProgress(run.chatId, job.jobId, next.label, next.helpers)
           this.emit(run, { type: 'job.progress', jobId: job.jobId, label: next.label, helpers: next.helpers })
-          step(next.label)
+          step(READ_TOOL)
           stepIdx++
           await this.pause_(7_000, contTurn, controller.signal)
           if (contAborted()) break
@@ -662,7 +684,7 @@ export class ChatEngine {
       if (why === 'paused') this.emit(run, { type: 'notice', code: 'paused' })
       for (const t of run.turns) {
         if (t.state === 'queued') this.cancel(run, t, why)
-        else if (t.state === 'live') t.hard.abort()
+        else if (t.state === 'live' || t.state === 'starting') t.hard.abort()
       }
       for (const entry of this.activeJobRuns.values()) {
         if (entry.run === run) {

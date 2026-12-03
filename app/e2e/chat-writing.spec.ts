@@ -1,9 +1,11 @@
 // A chat while it writes (FEATURE_MAP gap "Chat while it writes"): the live steps build up one row at a time (the newest
 // running with the agent mark and a shimmer, the earlier ones done), the answer's words show a few at a time with no fade,
 // the answer's text runs to about 620px and your message to about 520px, and an answer that cites nothing has no Sources pill.
-// Driven on the page clock, paused, so each step is exact: the demo agent emits a step every 800 ms (mock.ts
-// THINKING_STEP_MS) and the off-script answer's text arrives at 2.6 s (chat-script.json fallback.delayMs), then the reveal
-// shows a few more words every 50 ms (screens/chat/reveal.ts).
+// Driven on the page clock, paused, so each step is exact: the demo agent starts the turn 400 ms after it is queued
+// (mock-chat.ts START_MS), emits a step every 800 ms (mock.ts THINKING_STEP_MS) and the off-script answer's text arrives
+// at 2.6 s (chat-script.json fallback.delayMs), then the reveal shows a few more words every 50 ms (screens/chat/reveal.ts).
+// U-01: before the first step the line is the mark and "Thinking…" (never "Reading your question…"); the step's own
+// words replace it; the line goes the moment the answer's words show.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Locator, Page } from '@playwright/test'
 
@@ -45,18 +47,26 @@ test('Chat while it writes: the steps build up row by row, the words show a few 
   await field.fill(QUESTION)
   await page.keyboard.press('Enter')
 
-  // First step: one row, running (the agent mark in place of its icon, the title shimmering).
+  // Before any step: one row, running (the agent mark in place of its icon, the title shimmering), "Thinking…".
   await expect(lines(page)).toHaveCount(1)
   await expect(lines(page).first()).toHaveAttribute('data-status', 'running')
-  await expect(lines(page).first()).toContainText('Reading your question')
+  await expect(lines(page).first()).toHaveText('Thinking…')
   const shimmering = (line: Locator) => line.locator('[data-slot=trace-title]').evaluate(el => getComputedStyle(el).animationName !== 'none')
   expect(await shimmering(lines(page).first())).toBe(true)
   /** The mark before a row's line: the agent mark (its three dots) while it runs, the step's icon once done. */
   const agentMark = (line: Locator) => line.locator('xpath=preceding-sibling::*[1]').locator('.agent-dot-1')
   await expect(agentMark(lines(page).first())).toHaveCount(1)
+  // No chip above the composer while the turn is placed (W1).
+  await expect(page.locator('[data-queued]')).toHaveCount(0)
+
+  // The first step's own words take its place: still one row.
+  await advanceUntil(page, async () => (await lines(page).first().innerText()) !== 'Thinking…', STEP_MS / 8, 'the first step shows')
+  await expect(lines(page)).toHaveCount(1)
+  await expect(lines(page).first()).toHaveText('Searching memory')
+  await expect(lines(page).first()).toHaveAttribute('data-status', 'running')
 
   // Each step adds a row: the newest runs, every earlier one is done (no status, no shimmer).
-  for (const n of [2, 3]) {
+  for (const n of [2]) {
     // Steps come STEP_MS apart, so moves of an eighth of that can't skip one.
     await advanceUntil(page, async () => (await lines(page).count()) >= n, STEP_MS / 8, `step ${n} shows`)
     await expect(lines(page)).toHaveCount(n)
@@ -77,6 +87,9 @@ test('Chat while it writes: the steps build up row by row, the words show a few 
   const words = async () => ((await box.count()) === 0 ? 0 : ((await box.innerText()).match(/\S+/g) ?? []).length)
   await advanceUntil(page, async () => (await words()) > 0, 50, 'the first words show')
   await expect(log(page)).toHaveAttribute('aria-busy', 'true')
+  // The line goes the moment the answer's words show (W7), not when the run ends.
+  await expect(thinking(page)).toHaveCount(0)
+  await expect(page.getByText('Reading your question')).toHaveCount(0)
   const seen = [await words()]
   for (let i = 0; i < 4; i++) {
     const before = seen.at(-1)!

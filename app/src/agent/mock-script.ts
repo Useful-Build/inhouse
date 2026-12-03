@@ -335,7 +335,7 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
     const host = urlMatch[1]!.toLowerCase()
     if (!fetchOn) {
       return {
-        thinking: ['Checking web settings…'],
+        thinking: ['WebFetch'],
         delayMs: 800,
         trace: 'generic',
         parts: [{ type: 'text', text: "Read web pages is turned off in Settings, so I can't open that page. Turn on Read web pages under Settings > Inhouse agent and ask again." }],
@@ -343,7 +343,7 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
     }
     if (open && !isPublicHost(host)) {
       return {
-        thinking: ['Checking the address…'],
+        thinking: ['WebFetch'],
         delayMs: 800,
         trace: 'generic',
         parts: [{ type: 'text', text: `${host} isn't a public website, so I can't open it.` }],
@@ -351,14 +351,14 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
     }
     if (!open && !allowed.includes(host)) {
       return {
-        thinking: ['Checking allowed websites…'],
+        thinking: ['WebFetch'],
         delayMs: 800,
         trace: 'generic',
         parts: [{ type: 'text', text: `That website (${host}) isn't in Websites it may open under Settings > Inhouse agent, so I can't open it.` }],
       }
     }
     return {
-      thinking: ['Reading a web page…', 'Writing the answer…'],
+      thinking: ['WebFetch'],
       delayMs: 1200,
       trace: h.k.traceKey('web-fetch'),
       parts: [
@@ -382,7 +382,7 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
 
   if (!searchOn) {
     return {
-      thinking: ['Checking web settings…'],
+      thinking: ['WebFetch'],
       delayMs: 800,
       trace: 'generic',
       parts: [{ type: 'text', text: "Search the web is turned off in Settings, so I can't search the web right now. Turn on Search the web under Settings > Inhouse agent and ask again." }],
@@ -392,7 +392,7 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
   if (!fetchOn || allowed.length === 0) {
     const reason = !fetchOn ? 'Read web pages is turned off' : 'Websites it may open is empty'
     return {
-      thinking: ['Searching the web…', 'Checking snippet results…'],
+      thinking: ['WebSearch'],
       delayMs: 1200,
       trace: h.k.traceKey('web-search'),
       parts: [{
@@ -404,7 +404,7 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
 
   const links = allowed.slice(0, 3).map(host => `- [${host}](https://${host}/)`).join('\n')
   return {
-    thinking: ['Searching the web…', 'Reading a web page…', 'Writing the answer…'],
+    thinking: ['WebSearch', 'WebFetch'],
     delayMs: 1600,
     trace: h.k.traceKey('web-lookup'),
     parts: [
@@ -459,7 +459,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
   if (own) return own
   if (LONG_TASK_ASK.test(q)) {
     return {
-      thinking: ['Checking Shopify catalog…', 'Pulling ShipBob fulfillment costs…'],
+      thinking: ['mcp__apps__shopify_products_search', 'mcp__apps__shipbob_costs_search'],
       delayMs: fb.delayMs,
       trace: h.k.traceKey('catalog-audit-start'),
       parts: [{ type: 'text', text: "Pulled Shopify's active catalog (216 variants across 48 products) and the last 60 days of ShipBob fulfillment costs. Mapping apparel margins first before moving on to drinkware and packs." }],
@@ -488,7 +488,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
     const skill = [...h.state.skillsExtra, ...h.read().skills].find(s => s.n === name)
     if (skill?.mine) {
       return {
-        thinking: ['Reading the skill…', 'Saving the changes…'], delayMs: fb.delayMs, trace: 'generic',
+        thinking: ['Read', 'mcp__inhouse__skill_save'], delayMs: fb.delayMs, trace: 'generic',
         parts: [text(`Saved the changes to "${name}". Your Inhouse agent uses them from your next chat.`)],
         after: () => h.k.changeSkill(name),
       }

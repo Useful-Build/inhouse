@@ -107,7 +107,7 @@ export function Banner() {
   const lost = lostTool(ctx)
   const lostName = lost ? toolDetail(ctx.data, lost.key).name : ''
   const b = lost
-    ? { cls: 'bg-warning-tint text-warning-on-tint', icon: 'link_off', title: `${lostName} is disconnected.`, text: `The login expired at ${fmtTime(lost.since, display())}, so your Inhouse agent couldn't read ${lostName} this morning. Customer issues may be missing from today's list.`, cta: 'Reconnect', go: () => openTool(lost.key) }
+    ? { cls: 'bg-warning-tint text-warning-on-tint', icon: 'link_off', title: `${lostName} is disconnected.`, text: `The login expired at ${fmtTime(lost.since, display())}. Your Inhouse agent can't read ${lostName} until it's reconnected.`, cta: 'Reconnect', go: () => openTool(lost.key) }
     : f.cap
       ? { cls: 'bg-destructive-tint text-destructive-text', icon: 'savings', title: 'Spending cap reached.', text: capStatus(ctx).bannerText, cta: 'Raise the cap', go: () => openSettings('team-spend') }
       : null

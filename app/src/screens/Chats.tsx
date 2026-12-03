@@ -11,7 +11,7 @@ import { Composer, PHONE_QUERY } from '../components/Composer'
 import { fileIcon, fileSize } from '@/lib/file-meta'
 import { emptyToolsNote, listNames, readingTools, toolDetail } from '../state/derive'
 import { cn } from '@/lib/utils'
-import { isStoppedNote, openChatKey, openRun, useCtx, useUi } from '../state/store'
+import { isStoppedNote, openAnswering, openChatKey, openRun, useCtx, useUi } from '../state/store'
 import type { QueuedMsg } from '../state/store'
 import { Confirm, TAP } from '../ui/fields'
 import { AttachmentChip, Button, Icon, IconButton, MenuItem, StageTag } from '../ui'
@@ -23,6 +23,8 @@ import { SourcesRow, StepsLine } from './chat/Steps'
 import { useOpenChatMessages } from './chat/open-messages'
 import { FileChip } from './chat/FileChip'
 import { filesOfTurns } from './chat/view'
+import { statusText } from './chat/status'
+import { NOTICE } from '../../shared/contract/chat-codes'
 import { ChatList } from './chat/ChatList'
 import { copyText } from './chat/copy'
 import { threadMarkers } from './chat/markers'
@@ -102,12 +104,17 @@ const JobStatus = lazy(async () => {
 function Thread() {
   useTraces()
   const ctx = useCtx()
-  const { fresh, chatId, phone, feedback } = useUi()
+  const fresh = useUi(s => s.fresh)
+  const chatId = useUi(s => s.chatId)
+  const phone = useUi(s => s.phone)
+  const feedback = useUi(s => s.feedback)
   const run = useUi(openRun)
-  const thinking = !!run
+  // From the view, not the run's life (U-01): the run outlives its last turn, and Regenerate, Edit and the status line
+  // are back to normal the moment the turn ends.
+  const thinking = useUi(openAnswering)
   const view = useUi(s => { const k = openChatKey(s, agent.read()); return k !== null && Object.hasOwn(s.views, k) ? s.views[k] : undefined })
   const link = useSyncExternalStore(agent.onLink, agent.link)
-  const thinkingText = view?.budgetWait ? NOTICE_TEXT.budget_busy : run?.text ?? ''
+  const thinkingText = statusText(thinking, view)
   const editingId = useUi(s => s.editMsg?.id)
   const { ask, patch, showToast, openTeam, regenerate, rateAnswer, go, deleteMessages, startEdit, unqueue, sendQueuedNow } = useUi.getState()
   const [menuId, setMenuId] = useState<string | null>(null)
@@ -320,7 +327,9 @@ function Thread() {
   }
 
   const isBlank = msgs.length === 0 && !thinking && queue.length === 0 && historyIn
-  const notices = (ctx.agent.paused !== null || view?.notice || view?.damaged || link !== 'live') ? (
+  // A notice that holds the turn back (the budget, a busy runner pool) is said in the status line, so the dock keeps its height.
+  const notice = view?.notice && !view.damaged && view.notice.code !== NOTICE.paused && view.notice.code !== NOTICE.poolBusy && !view.budgetWait ? view.notice : null
+  const notices = (ctx.agent.paused !== null || notice || view?.damaged || link !== 'live') ? (
     <div data-chat-notice role="status" className="mb-2 flex flex-col gap-1.5">
       {link !== 'live' && (
         <div className="flex items-center gap-2 rounded-xl bg-accent px-3 py-2 text-sm text-foreground-3">
@@ -332,8 +341,8 @@ function Thread() {
       {ctx.agent.paused !== null && (
         <div className="flex items-center gap-2 rounded-xl bg-accent px-3 py-2 text-sm text-foreground-3"><Icon name="pause" size={16} className="flex-none" /><span className="min-w-0 flex-1">{NOTICE_TEXT.paused}</span></div>
       )}
-      {view?.notice && !view.damaged && view.notice.code !== 'paused' && !view.budgetWait && (
-        <div className="flex items-center gap-2 rounded-xl bg-accent px-3 py-2 text-sm text-foreground-3"><Icon name="info" size={16} className="flex-none" /><span className="min-w-0 flex-1">{view.notice.text}</span></div>
+      {notice && (
+        <div className="flex items-center gap-2 rounded-xl bg-accent px-3 py-2 text-sm text-foreground-3"><Icon name="info" size={16} className="flex-none" /><span className="min-w-0 flex-1">{notice.text}</span></div>
       )}
       {view?.damaged && openId !== null && (
         <div className="flex items-center gap-2 rounded-xl bg-accent px-3 py-2 text-sm text-foreground-3">
@@ -447,7 +456,7 @@ function Thread() {
                     {(inCard.length > 0 || streaming) && (
                       <div className={cn(CARD, phone ? 'px-4' : 'px-5')}>
                         {inCard.map(x => <AgentPart key={x.id} id={x.id} chat={openId ?? undefined} part={x.part} trace={x.trace} animate={seenNow.ids.has(x.trace)} streaming={streaming} onBusy={onBusy} />)}
-                        {streaming && <LiveSteps steps={view?.liveSteps} fallback={thinkingText} />}
+                        {streaming && thinkingText !== '' && <LiveSteps steps={view?.liveSteps} fallback={thinkingText} />}
                         {endsTurn && <SourcesRow parts={inCard.map(x => x.part)} trace={tr} onToggle={onToggleLong} />}
                       </div>
                     )}
@@ -473,7 +482,7 @@ function Thread() {
 
               {/* Before the answer's first part, its card holds the thinking line: the parts then fill that same card.
                   Inside the log's box, so it sits under the new question and not under Message Scroller's spacer. */}
-              {thinking && blocks.at(-1)?.kind !== 'turn' && (
+              {thinking && thinkingText !== '' && blocks.at(-1)?.kind !== 'turn' && (
                 <div className={cn(CARD, 'mt-5.5', phone ? 'px-4' : 'px-5')}><LiveSteps steps={view?.liveSteps} fallback={thinkingText} /></div>
               )}
               </ThreadLog>

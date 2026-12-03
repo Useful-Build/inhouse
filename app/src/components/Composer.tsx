@@ -8,7 +8,7 @@ import type { Attachment } from '../agent/types'
 import { showComposerDemoStubs } from '../lib/product-flow'
 import { dropFile, keepFile } from '../state/pending-files'
 import { activeMode, emptyToolsNote, readingTools, thinkingModes, toolCounts, toolDetail } from '../state/derive'
-import { openChatKey, openRun, useCtx, useUi } from '../state/store'
+import { openAnswering, openChatKey, useCtx, useUi } from '../state/store'
 import { cn } from '@/lib/utils'
 import { AttachmentChip, Button, Icon, IconButton, LogoCount, LogoTile, SwitchLook } from '../ui'
 import { TAP } from '../ui/fields'
@@ -77,7 +77,8 @@ export function Composer({ variant, showToolsLabel }: { variant: 'today' | 'chat
   const TOOL_KEYS = readingTools(ctx)
   const draft = useUi(s => (variant === 'today' ? s.todayDraft : s.chatDraft))
   // The agent is answering in this chat: Send becomes Stop. Today always sends (it starts a chat of its own).
-  const running = useUi(s => variant === 'chat' && !!openRun(s))
+  // From the view (U-01): Stop and Enter-queues end with the turn, not with the run's release after it.
+  const running = useUi(s => variant === 'chat' && openAnswering(s))
   const chatKey = useUi(s => (s.fresh ? '' : s.chatId ?? ''))
   // A sent question being edited in this chat: Send puts it in place of the old one and its answer.
   const editing = useUi(s => variant === 'chat' && s.editMsg !== null && s.editMsg.chatId === openChatKey(s, ctx.data))

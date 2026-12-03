@@ -164,7 +164,8 @@ describe('day one with nothing connected: only a brand the server holds nothing 
   test('with cards but no connected list the stage-0 line names no tools and has no empty list or double space', () => {
     const ctx = ctxOf(withData({ problems: [card('p1')], routines: [routine({ result: 'found 1 thing' })] }), 0)
     const { headSub } = todayCopy(ctx)
-    expect(headSub).toBe('Your Inhouse agent checked this morning and changed nothing.')
+    // U-16: nothing it can say for sure (no "this morning", no "changed nothing").
+    expect(headSub).toBe('')
     expect(headSub).not.toMatch(/ {2}|read\s+and/)
   })
 

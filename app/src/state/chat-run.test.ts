@@ -9,6 +9,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { MockAgent } from '../agent/mock'
 import { AgentError } from '../agent/types'
+import type { ChatEvent } from '../../shared/contract/runs'
 
 let storage: Map<string, string>
 beforeEach(() => {
@@ -294,5 +295,75 @@ describe('Stop while the turn waits on the budget', () => {
     expect(l.ui().extras.some(m => m.role === 'agent' && m.part.type === 'text'), 'it was never answered').toBe(false)
     expect(Object.keys(l.ui().runs)).toEqual([])
     expect(l.ui().views[cid].budgetWait).toBe(false)
+  })
+})
+
+// U-01 (W1, W6, W7 and the Stop during start-up): what the person sees between Send and `turn.started` (the demo, like
+// the server, places the turn a moment after queuing it), and once the turn ended but its run hasn't yet.
+describe('the start-up window and the turn end (U-01)', () => {
+  test('the first message is never a queued chip, shows once, and the chat says it is answering', async () => {
+    const l = await load()
+    void l.ui().ask(Q)
+    await settle()
+    const cid = open(l)
+    // The send answered and `turn.queued` arrived; `turn.started` hasn't.
+    expect(l.ui().views[cid]?.turns && Object.values(l.ui().views[cid].turns).map(t => t.state)).toEqual(['queued'])
+    expect(l.ui().runs[cid].sent, 'no chip above the composer').toEqual([])
+    expect(l.ui().extras.filter(m => m.role === 'user').map(m => m.text), 'the question shows once').toEqual([Q])
+    expect(l.store.openAnswering(l.ui())).toBe(true)
+  })
+
+  test('Stop before the turn started stops that turn: it ends stopped and nothing is answered', async () => {
+    const l = await load()
+    const stop = vi.spyOn(l.mock, 'stop')
+    void l.ui().ask(Q)
+    await settle()
+    const cid = open(l)
+    const turnId = Object.keys(l.ui().views[cid].turns)[0]
+    expect(l.ui().views[cid].live, 'not started yet').toBeNull()
+    l.ui().stopRun()
+    expect(stop).toHaveBeenCalledWith(turnId)
+    await run(60_000)
+    expect(texts(l)).toContain('You stopped your Inhouse agent. Nothing was changed.')
+    expect(l.ui().extras.some(m => m.role === 'agent' && m.part.type === 'text'), 'nothing was answered').toBe(false)
+    expect(Object.keys(l.ui().runs)).toEqual([])
+  })
+
+  test('the status line never holds an invented word: no "Reading your question…" at any time', async () => {
+    const l = await load()
+    const { statusText } = await import('../screens/chat/status')
+    void l.ui().ask(Q)
+    const seen = new Set<string>()
+    for (let i = 0; i < 80; i++) {
+      await run(100)
+      const cid = open(l)
+      seen.add(statusText(l.store.openAnswering(l.ui()), l.ui().views[cid]))
+    }
+    expect([...seen].filter(w => /Reading your question/.test(w))).toEqual([])
+    expect(seen.has('Thinking…'), 'before the first step').toBe(true)
+  })
+})
+
+describe('isAnswering: from the view, not the run (U-01)', () => {
+  const T = 't_Aaaaaaaaaaaaaaaaaaaaaa'
+  const AT = { iso: '2026-11-20T10:00:00.000Z', ms: Date.UTC(2026, 10, 20, 10, 0, 0) }
+  const runOf = (over: Partial<{ runId: string | null; sends: number; asked: string | null }> = {}) => ({ runId: 'r_Rrrrrrrrrrrrrrrrrrrrrr', turnId: null, token: 1, sent: [], sends: 0, asked: null, ...over })
+  test('a turn that finished ends answering even while its run lives on (Stop, Enter and the dot are back)', async () => {
+    const { isAnswering } = await import('./store')
+    const { emptyView, reduce } = await import('../screens/chat/view')
+    const events: ChatEvent[] = [
+      { type: 'run.started', runId: 'r_Rrrrrrrrrrrrrrrrrrrrrr', chatId: 'c' },
+      { type: 'turn.queued', turnId: T, messageId: `${T}.u`, text: 'How many?', attachments: [], priority: 'next', by: 'm_sam' },
+      { type: 'turn.started', turnId: T, model: 'sonnet' },
+      { type: 'part', turnId: T, messageId: `${T}.0`, part: { type: 'text', text: 'Two.' }, model: 'sonnet', at: AT },
+      { type: 'turn.finished', turnId: T, outcome: 'done' },
+    ]
+    const views = events.map((_, i) => events.slice(0, i + 1).reduce((v, e) => reduce(v, e, AT), emptyView()))
+    expect(views.map(v => isAnswering(runOf(), v))).toEqual([false, true, true, true, false])
+    expect(isAnswering(runOf({ runId: null }), views[4]), 'a send on its way').toBe(true)
+    expect(isAnswering(runOf({ sends: 1 }), views[4]), 'a send into the ending run').toBe(true)
+    expect(isAnswering(runOf({ asked: 't_Bbbbbbbbbbbbbbbbbbbbbb' }), views[4]), 'its turn not seen yet').toBe(true)
+    expect(isAnswering(runOf({ asked: T }), views[4]), 'its turn ended').toBe(false)
+    expect(isAnswering(undefined, views[2])).toBe(false)
   })
 })
