@@ -1,7 +1,7 @@
 // What the demo agent answers with: the scripted replies, and the reading of a request for a routine or a skill. It loads with
 // the first run (mock-chat.ts), not with the page: Today's JS budget (scripts/check-bundle.mjs) has no room for it.
 import { chatScript, clockTimeOf, problems, seedTable } from './data'
-import { demoNow, nextLocalRun } from './demo-clock'
+import { demoNow, nextLocalRunOf } from './demo-clock'
 import { listNames } from '../state/derive'
 import type { RoutineCard, SeedTurn, SkillCard, SkillDef, ToolsData, MessagePart, Instant, ChatThread, AgentState, AgentData, DemoContext } from './types'
 import type { Script, RunInfo } from './mock'
@@ -32,17 +32,19 @@ type Clock = { h: number; m: number }
 /** Words that may follow a bare "at 7" when it is a time ("at 7 every day"), unlike "at 3 weeks of stock". A full stop
  * counts only when no digit follows ("at 9.30" is not 9 o'clock). */
 const AFTER_BARE = "(?=\\s*(?:$|[,;:!?]|\\.(?!\\d)|(?:on|every|each|and|to|in|for|with|the|o['\u2019]clock|sharp|daily|weekly|tomorrow|tonight|morning|evening|night|afternoon)\\b))"
-const DAY_WORD = '(?:mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?|day|morning|evening|night|afternoon|week|weekdays?)'
+const DAY_WORD = '(?:mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?|day|morning|evening|night|afternoon|week|weekdays?|month)'
 const WEEKDAY = '(?:mon|tues|wednes|thurs|fri|satur|sun)days?'
 const PART_OF_DAY = '(?:morning|afternoon|evening|night)'
-/** "every Monday", "each weekday", "daily": the phrase that makes a request a schedule. */
-const SCHEDULE_PHRASE = `(?:(?:every|each)\\s+${DAY_WORD}|daily|weekly)`
+/** "the 5th", "the last day": a day of the month. */
+const MONTH_DAY = 'the\\s+(?:\\d{1,2}(?:st|nd|rd|th)|last\\s+day)'
+/** "every Monday", "each weekday", "daily", "monthly": the phrase that makes a request a schedule. */
+const SCHEDULE_PHRASE = `(?:(?:every|each)\\s+${DAY_WORD}|daily|weekly|monthly(?=\\s+on\\s+the\\b))`
 /** The days a schedule runs on: "every Monday", "each Tuesday and Thursday", "every week on Friday", "weekly on Friday".
  *  A weekday the task names ("send the Friday numbers") isn't one. */
 const SCHEDULE_DAYS = new RegExp(`\\b(?:(?:every|each)\\s+(?:week,?\\s+on\\s+)?|weekly,?\\s+on\\s+)${WEEKDAY}(?:\\s*(?:,|and|&|or)\\s*(?:(?:every|each|on)\\s+)?${WEEKDAY})*`, 'gi')
 /** The schedule phrase straight before its time, with a day or a part of the day between ("every week on Monday at 9",
  *  "every Monday morning at 6"). */
-const SCHEDULE_LEAD = new RegExp(`\\b${SCHEDULE_PHRASE}(?:\\s+on\\s+${WEEKDAY})?(?:\\s+(?:in\\s+the\\s+)?${PART_OF_DAY})?,?\\s+(?=at\\s)`, 'i')
+const SCHEDULE_LEAD = new RegExp(`\\b${SCHEDULE_PHRASE}(?:\\s+on\\s+(?:${WEEKDAY}|${MONTH_DAY}))?(?:\\s+(?:in\\s+the\\s+)?${PART_OF_DAY})?,?\\s+(?=at\\s)`, 'i')
 /** Counts that follow a number and make it not an hour: "at 3 weeks of stock", "at 2 SKUs", "at 10 minutes past 9". */
 const NOT_AN_HOUR = '(?!\\s*(?:%|(?:weeks?|days?|hours?|minutes?|units?|orders?|items?|skus?|products?|pieces?|percent|times|of)\\b))'
 /** The time straight after the schedule phrase. A bare "at N" is a time whatever word follows ("Every morning at 6
@@ -78,32 +80,79 @@ const clockOf = (m: RegExpExecArray, form: 'ampm' | 'clock' | 'bare', ctx: strin
   return { h, m: min }
 }
 /**
- * The time a request names, or null when it names none or one that can't be ("at 25", "7:75", "13pm"): the agent then
- * asks for the time. The time straight after the schedule phrase wins over later times in the task ("every day at 7 list
- * what sold at 6"), and only its own part of the day counts. Morning means AM; afternoon, evening and night mean PM.
- * Otherwise a bare hour from 1 to 6 is PM ("at 4" is 4:00 PM) and from 7 to 11 AM. "16:00" is read as 24-hour.
+ * The time a request names and where its text ends, or null when it names none or one that can't be ("at 25", "7:75",
+ * "13pm"): the agent then asks for the time. The time straight after the schedule phrase wins over later times in the task
+ * ("every day at 7 list what sold at 6"), and only its own part of the day counts. Morning means AM; afternoon, evening and
+ * night mean PM. Otherwise a bare hour from 1 to 6 is PM ("at 4" is 4:00 PM) and from 7 to 11 AM. "16:00" is read as 24-hour.
  */
-const timeIn = (q: string): Clock | null => {
+const timeAt = (q: string): { at: Clock; end: number } | null => {
   const lead = SCHEDULE_LEAD.exec(q)
   if (lead) {
     const rest = q.slice(lead.index + lead[0].length)
     for (const [re, form] of LEAD_FORMS) {
       const m = re.exec(rest)
-      if (m) return clockOf(m, form, lead[0] + (PART_AFTER.exec(rest.slice(m[0].length))?.[0] ?? ''))
+      if (m) {
+        const at = clockOf(m, form, lead[0] + (PART_AFTER.exec(rest.slice(m[0].length))?.[0] ?? ''))
+        return at ? { at, end: lead.index + lead[0].length + m[0].length } : null
+      }
     }
   }
   for (const [re, form] of TIME_FORMS) {
     const m = re.exec(q)
-    if (m) return clockOf(m, form, q)
+    if (m) {
+      const at = clockOf(m, form, q)
+      return at ? { at, end: m.index + m[0].length } : null
+    }
   }
-  if (/\bnoon\b/i.test(q)) return { h: 12, m: 0 }
-  if (/\bmidnight\b/i.test(q)) return { h: 0, m: 0 }
+  if (/\bnoon\b/i.test(q)) return { at: { h: 12, m: 0 }, end: q.length }
+  if (/\bmidnight\b/i.test(q)) return { at: { h: 0, m: 0 }, end: q.length }
   return null
 }
 
-/** The next run on the demo clock, after now. */
-const nextRun = (freq: string, day: string, at: Clock, now: Date): Instant =>
-  nextLocalRun(at.h, at.m, now, wd => (freq === 'Weekly' ? WEEKDAYS[(wd + 6) % 7] === day : day !== 'Weekdays' || (wd > 0 && wd < 6)))
+/** A time listed after another ("at 8am and 2pm", "at 8:00, 12:00 and 16:00", "at 8am, noon and 5pm"): "and" or a comma first. */
+const CHAINED_TIME = '(?:\\d{1,2}(?::\\d{2})?\\s*(?:am|pm)(?![a-z])|\\d{1,2}:\\d{2}\\b|noon\\b|midnight\\b)'
+const CHAIN_NEXT = new RegExp(`^\\s*(?:,\\s*(?:and\\s+)?|\\s+and\\s+|\\s*&\\s*)(?:at\\s+)?(${CHAINED_TIME})`, 'i')
+const CHAIN_FORMS: [RegExp, 'ampm' | 'clock'][] = [[/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i, 'ampm'], [/^(\d{1,2}):(\d{2})/, 'clock']]
+const chainedClock = (t: string): Clock | null => {
+  if (/^noon/i.test(t)) return { h: 12, m: 0 }
+  if (/^midnight/i.test(t)) return { h: 0, m: 0 }
+  for (const [re, form] of CHAIN_FORMS) {
+    const m = re.exec(t)
+    if (m) return clockOf(m, form, '')
+  }
+  return null
+}
+
+/** The most times a day a routine may have, and the least gap between two of them (also across midnight): the product's rule. */
+const MAX_TIMES = 6
+const MIN_GAP = 60
+/** Every time a request names, earliest first, or null when it names none, or a list the product would refuse (7, a repeat, under an hour apart). */
+const timesIn = (q: string): Clock[] | null => {
+  const first = timeAt(q)
+  if (!first) return null
+  const all = [first.at]
+  for (let rest = q.slice(first.end); ;) {
+    const m = CHAIN_NEXT.exec(rest)
+    if (!m) break
+    const t = chainedClock(m[1])
+    if (!t) return null
+    all.push(t)
+    rest = rest.slice(m[0].length)
+  }
+  const mins = all.map(t => t.h * 60 + t.m).sort((a, b) => a - b)
+  if (all.length > MAX_TIMES || mins.some((x, i) => (i + 1 < mins.length ? mins[i + 1] : mins[0] + 1440) - x < MIN_GAP && mins.length > 1)) return null
+  return mins.map(x => ({ h: Math.floor(x / 60), m: x % 60 }))
+}
+
+/** The next run on the demo clock, after now: the first of `times` on the first day the schedule runs on. */
+const nextRun = (freq: string, day: string, times: Clock[], now: Date): Instant =>
+  nextLocalRunOf(times.map(t => ({ hour: t.h, minute: t.m })), now, d => {
+    if (freq === 'Monthly') return day === 'last day' ? d.date === d.lastDate : d.date === parseInt(day, 10)
+    return freq === 'Weekly' ? WEEKDAYS[(d.weekday + 6) % 7] === day : day !== 'Weekdays' || (d.weekday > 0 && d.weekday < 6)
+  })
+
+/** 1 to "1st", 22 to "22nd". */
+const ordinalOf = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10 > 3 ? 0 : n % 10]}`
 
 /** A name from a request's first words, with the person's own capitals (product and tool names stay as typed). */
 const shortName = (clause: string, fallback: string) => {
@@ -114,11 +163,15 @@ const shortName = (clause: string, fallback: string) => {
 /** The schedule and time phrases in a request, wherever they are, so what's left names the routine. */
 const NOT_THE_NAME = [
   /^\s*(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:remind\s+me\s+(?:to\s+)?)?/i,
+  // "on the 1st of every month", "on the last day": the day of the month goes with the schedule.
+  /\b(?:on\s+)?the\s+(?:\d{1,2}(?:st|nd|rd|th)|last\s+day)\b(?:\s+of\s+(?:the|every|each)\s+month)?/gi,
   // "every Monday morning": the part of the day goes with the schedule.
-  new RegExp(`\\b(?:on\\s+)?(?:(?:every|each)\\s+${DAY_WORD}|daily|weekly|weekdays?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)\\b(?:\\s+(?:in\\s+the\\s+)?${PART_OF_DAY}\\b)?`, 'gi'),
+  new RegExp(`\\b(?:on\\s+)?(?:(?:every|each)\\s+${DAY_WORD}|daily|weekly|monthly|weekdays?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)\\b(?:\\s+(?:in\\s+the\\s+)?${PART_OF_DAY}\\b)?`, 'gi'),
   /\b(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)(?![a-z])(?:\s*(?:o['\u2019]clock|sharp)\b)?/gi,
   /\bat\s+\d{1,2}(?::\d{2})?\b(?:\s*(?:o['\u2019]clock|sharp)\b)?/gi,
   /\b(?:at\s+)?(?:noon|midnight)\b(?:\s*sharp\b)?/gi,
+  // "at 8am and 2pm": the times after the first go with it.
+  new RegExp(`(?:\\s*(?:,|and|&)\\s*(?:at\\s+)?${CHAINED_TIME})+`, 'gi'),
   /\bin the (?:morning|afternoon|evening)\b/gi,
   /\bplease\b/gi,
 ]
@@ -131,16 +184,16 @@ const nameOf = (q: string) => {
 }
 
 /** A routine from a request, or null when it doesn't say the day and time clearly enough: the agent asks for them. */
-function routineFromRequest(q: string, id: string, now: Date): RoutineCard | null {
+export function routineFromRequest(q: string, id: string, now: Date): RoutineCard | null {
   const script = chatScript.scripted.find(x => x.match.startsWith('every|'))! as unknown as { example: { ask: string; routine: { name: string; freq: string; day: string; time: string } }; reply: { type: string; note?: string }[] }
   const note = script.reply.find(x => x.type === 'routine')?.note
   if (!note) throw new Error('chat-script.json: the routine reply has no routine part with a note.')
-  let name: string, freq: string, day: string, at: Clock | null
+  let name: string, freq: string, day: string, at: Clock[] | null
   if (q.trim().toLowerCase() === script.example.ask.toLowerCase()) {
     let time: string
     ;({ name, freq, day, time } = script.example.routine)
     const t = clockTimeOf('the example routine in chat-script.json', time)
-    at = { h: t.hour, m: t.minute }
+    at = [{ h: t.hour, m: t.minute }]
   } else {
     // Only the days the schedule names: "every Monday at 9 send the Friday numbers" runs on Monday.
     const named = [...q.matchAll(SCHEDULE_DAYS)].map(x => x[0]).join(' ')
@@ -148,16 +201,26 @@ function routineFromRequest(q: string, id: string, now: Date): RoutineCard | nul
     const weekday = weekdays[0]
     // "every Tuesday and Thursday": a routine runs on one day of the week, so the agent asks rather than pick one.
     if (weekdays.length > 1) return null
-    if (/\bweekdays?\b/i.test(q)) { freq = 'Daily'; day = 'Weekdays' }
+    const monthly = /\b(?:monthly|(?:every|each)\s+month)\b/i.test(q)
+    if (monthly) {
+      // "on the 5th of every month", "monthly on the last day": the day of the month, 1 to 28 or the last; the agent asks for any other.
+      const dom = /\bthe\s+(\d{1,2})(?:st|nd|rd|th)\b/i.exec(q)
+      const last = /\bthe\s+last\s+day\b/i.test(q)
+      if (last === (dom !== null)) return null
+      if (dom !== null && (Number(dom[1]) < 1 || Number(dom[1]) > 28)) return null
+      freq = 'Monthly'
+      day = last ? 'last day' : ordinalOf(Number(dom![1]))
+    } else if (/\bweekdays?\b/i.test(q)) { freq = 'Daily'; day = 'Weekdays' }
     else if (weekday) { freq = 'Weekly'; day = weekday }
     else if (/\b(daily|every day|each day|every (morning|evening|night|afternoon)|each (morning|evening|night|afternoon))\b/i.test(q)) { freq = 'Daily'; day = 'Every day' }
     // "Weekly" with no day: the agent asks rather than picking Monday.
     else return null
-    at = timeIn(q)
+    at = timesIn(q)
     name = nameOf(q)
   }
   if (!at) return null
-  return { id, name, freq, day, time: { hour: at.h, minute: at.m }, next: nextRun(freq, day, at, now), note, what: q }
+  const [first] = at
+  return { id, name, freq, day, time: { hour: first.h, minute: first.m }, ...(at.length > 1 ? { times: at.map(t => ({ hour: t.h, minute: t.m })) } : {}), next: nextRun(freq, day, at, now), note, what: q }
 }
 
 // A routine is made only from a request (not a question) with a schedule and a time. "How much did we refund each customer
@@ -167,10 +230,10 @@ const QUESTION_WORD = /^(how|what|which|why|when|where|who|whom|whose|is|are|was
 const POLITE = /^(?:(?:can|could|would|will)\s+you\b|please\b)/i
 /** A polite opener that asks to be told something is a question, schedule words or not ("Can you explain how routines run every morning?"). */
 const ASKS_TO_BE_TOLD = /^(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:explain|tell\s+me\s+why|show\s+me\s+how)\b/i
-const SCHEDULE = new RegExp(`\\b(?:(?:every|each)\\s+${DAY_WORD}|daily|weekly)\\b`, 'i')
+const SCHEDULE = new RegExp(`\\b${SCHEDULE_PHRASE}\\b`, 'i')
 /** A request, not a question: no question mark and no question word first, unless it opens with "can you" or "please". */
 const isRequest = (q: string) => !ASKS_TO_BE_TOLD.test(q.trim()) && (POLITE.test(q.trim()) || (!q.includes('?') && !QUESTION_WORD.test(q.trim())))
-const isScheduleRequest = (q: string) => isRequest(q) && SCHEDULE.test(q)
+export const isScheduleRequest = (q: string) => isRequest(q) && SCHEDULE.test(q)
 const ASK_FOR_TIME = 'What time should it run? Tell me the day and the time, like "every Friday at 9\u00a0AM", and I\'ll set it up.'
 
 function skillFromRequest(q: string, tools: ToolsData): SkillCard {

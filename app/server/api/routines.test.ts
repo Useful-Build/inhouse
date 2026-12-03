@@ -105,6 +105,19 @@ describe('route 52: the list', () => {
     expect((await list(person(ADMIN, 'admin'))).routines.every(r => r.canManage)).toBe(true)
   })
 
+  it('words a routine with several times and a monthly one (S-44): times only when there is more than one, next within a month', async () => {
+    const twice = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW, hour: 8, minute: 0, more_times: '12:30,20:00', created_at_ms: NOW - 2 }))
+    const monthly = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW, days_mask: 1, hour: 9, minute: 0, month_day: 28, created_at_ms: NOW - 1 }))
+    const last = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW, days_mask: 1, hour: 9, minute: 15, more_times: '17:00', month_day: -1, created_at_ms: NOW }))
+    const seen = (await list(person(ALEX))).routines
+    const by = (id: string) => seen.find(r => r.id === id)
+    // 2026-06-01 12:00Z is 08:00 EDT: 08:00 is due this minute (not after it), so the next is 12:30 EDT.
+    expect(by(twice.id)).toMatchObject({ freq: 'Daily', day: '', time: { hour: 8, minute: 0 }, times: [{ hour: 8, minute: 0 }, { hour: 12, minute: 30 }, { hour: 20, minute: 0 }], next: { iso: '2026-06-01T16:30:00.000Z' } })
+    expect(by(monthly.id)).toMatchObject({ freq: 'Monthly', day: '28th', time: { hour: 9, minute: 0 }, next: { iso: '2026-06-28T13:00:00.000Z' } })
+    expect(by(monthly.id)).not.toHaveProperty('times')
+    expect(by(last.id)).toMatchObject({ freq: 'Monthly', day: 'last day', times: [{ hour: 9, minute: 15 }, { hour: 17, minute: 0 }], next: { iso: '2026-06-30T13:15:00.000Z' } })
+  })
+
   it('lists at most the 50 most recently deleted (L5)', async () => {
     const ids: string[] = []
     for (let i = 0; i < 51; i++) ids.push((await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW, deleted_at_ms: NOW - 100 + i }))).id)

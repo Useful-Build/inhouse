@@ -17,6 +17,10 @@ export interface RoutineRow {
   days_mask: number
   hour: number
   minute: number
+  /** The day's later times, `HH:MM` comma-separated (0885); null: one time a day. */
+  more_times: string | null
+  /** The day of the month, 1 to 28 or -1 for the last (0885); null: the weekday mask rules. */
+  month_day: number | null
   missed: 'skip' | 'catch_up'
   catch_up_within_min: number
   need: number

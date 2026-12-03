@@ -9,8 +9,9 @@ import { brandFacts } from '../../../routines/brand.ts'
 import type { BrandFacts } from '../../../routines/brand.ts'
 import { hashId } from '../../../routines/keys.ts'
 import type { RoutineRow } from '../../../routines/rows.ts'
-import { DaysSchema, TimeSchema, daysMask, parseTime, scheduleWords } from '../../../routines/schedule.ts'
-import { nextSlot, scheduledTime } from '../../../routines/slots.ts'
+import { DayOfMonthSchema, DaysSchema, MAX_TIMES_PER_DAY, MIN_GAP_MIN, MONTHLY_MASK, TimeSchema, daysMask, monthDayCode, normalizeTimes, scheduleWords, storedTimes } from '../../../routines/schedule.ts'
+import type { DayOfMonth, Days } from '../../../routines/schedule.ts'
+import { NEXT_WITHIN_MS, nextSlot, timesOf } from '../../../routines/slots.ts'
 import { createRoutine, deleteRoutine, listRoutines, readRoutine, resultWords, runNow, updateRoutine } from '../../../routines/store.ts'
 import type { At, UpdateOutcome } from '../../../routines/store.ts'
 import { REASON } from '../../../../shared/contract/error-codes.ts'
@@ -19,7 +20,6 @@ import { answer, refusal, tool } from '../../server/tool.ts'
 import type { InhouseToolName, ToolHandler, ToolResult, ToolScope } from '../../server/tool.ts'
 
 const PAGE = 20
-const NEXT_WITHIN_MS = 8 * 86_400_000
 
 export const NOT_ALLOWED_TEXT = 'Only the person who set it up or an admin can change it'
 export const ROUTINE_LIMIT_TEXT = `This brand already has ${MAX_TEAM_ROUTINES} routines, the most it can have. Delete one on the Routines page, then try again.`
@@ -29,8 +29,11 @@ const NOT_FOUND = (id: string) => refusal('not_found', `No routine has routine_i
 const CONFLICT = refusal('conflict', 'That routine changed while you were working on it. Call routine_list to see it as it is now, then try again.')
 
 const routineId = z.string().min(1).max(64).describe('The `routine_id` that `routine_create` or `routine_list` returned, like "rt_…".')
-const days = DaysSchema.describe('"daily", "weekdays", or a list of days such as ["mon", "thu"].')
-const time = TimeSchema.describe('The time of day it runs in the brand\'s time zone, 24-hour "HH:MM", such as "06:00".')
+const days = DaysSchema.describe('"daily", "weekdays", or a list of days such as ["mon", "thu"]. Give this or "day_of_month", not both.')
+const dayOfMonth = DayOfMonthSchema.describe('To run once a month: the day of the month, 1 to 28, or "last" for the last day. Give this or "days", not both.')
+const time = z.union([TimeSchema, z.array(TimeSchema).min(1).max(MAX_TIMES_PER_DAY)]).describe(
+  `The time of day it runs in the brand's time zone, 24-hour "HH:MM", such as "06:00". To run more than once a day give a list such as ["08:00", "14:00"]: at most ${MAX_TIMES_PER_DAY} times, each at least ${MIN_GAP_MIN} minutes apart.`,
+)
 const missed = z.enum(['skip', 'catch_up']).describe('A run missed while the system was off: "skip" it (the default), or "catch_up" with one late run within 6 hours.')
 
 const at = (scope: ToolScope): At => ({ actorId: scope.memberId, requestId: scope.requestId, nowMs: scope.nowMs })
@@ -46,7 +49,24 @@ function nextIso(r: RoutineRow, tz: BrandFacts['tz'], nowMs: number): string | n
   return n ? new Date(n.dueAtMs).toISOString() : null
 }
 
-const words = (r: RoutineRow) => scheduleWords(r.days_mask, scheduledTime(r))
+const words = (r: RoutineRow) => scheduleWords(r.days_mask, timesOf(r), r.month_day)
+
+const BOTH_DAYS = refusal('invalid', 'Give "days" (such as "daily" or ["mon", "thu"]) or "day_of_month" (1 to 28, or "last"), not both.')
+const NO_DAYS = refusal('invalid', 'Say when it runs: "days" (such as "daily" or ["mon", "thu"]) or "day_of_month" (1 to 28, or "last").')
+
+/** The day columns for the days or the day of the month the agent gave (none given: `null`), or the refusal when it gave both. */
+function dayColumns(a: { days?: Days; day_of_month?: DayOfMonth }): { ok: { days_mask: number; month_day: number | null } | null } | { refused: ToolResult } {
+  if (a.days !== undefined && a.day_of_month !== undefined) return { refused: BOTH_DAYS }
+  if (a.days !== undefined) return { ok: { days_mask: daysMask(a.days), month_day: null } }
+  if (a.day_of_month !== undefined) return { ok: { days_mask: MONTHLY_MASK, month_day: monthDayCode(a.day_of_month) } }
+  return { ok: null }
+}
+
+/** The time columns for the time or times the agent gave, or the refusal naming what is wrong with them. */
+function timeColumns(time: string | string[]): { ok: ReturnType<typeof storedTimes> } | { refused: ToolResult } {
+  const t = normalizeTimes(typeof time === 'string' ? [time] : time)
+  return 'error' in t ? { refused: refusal('invalid', t.error) } : { ok: storedTimes(t.ok) }
+}
 
 function writeRefused(o: Exclude<UpdateOutcome, { ok: RoutineRow }>, id: string): ToolResult {
   if ('conflict' in o) return CONFLICT
@@ -62,12 +82,16 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
     input: z.object({
       name: z.string().trim().min(1).max(80).describe('A short name people will recognise, at most 80 characters.'),
       instruction: z.string().trim().min(1).max(4000).describe('What to do on each run, written so it works with no chat history (at most 4000 characters).'),
-      days, time, missed: missed.optional(),
+      days: days.optional(), day_of_month: dayOfMonth.optional(), time, missed: missed.optional(),
     }).strict(),
     async call(a, scope, deps) {
       if (scope.memberId === SYSTEM_MEMBER_ID) return IN_ROUTINE
-      const { hour, minute } = parseTime(a.time)
-      const made = await createRoutine(deps.db, { name: a.name, instruction: a.instruction, days_mask: daysMask(a.days), hour, minute, missed: a.missed ?? 'skip' }, at(scope), scope.chatId)
+      const day = dayColumns(a)
+      if ('refused' in day) return day.refused
+      if (day.ok === null) return NO_DAYS
+      const t = timeColumns(a.time)
+      if ('refused' in t) return t.refused
+      const made = await createRoutine(deps.db, { name: a.name, instruction: a.instruction, ...day.ok, ...t.ok, missed: a.missed ?? 'skip' }, at(scope), scope.chatId)
       if ('refused' in made) return refusal(REASON.routineLimit, ROUTINE_LIMIT_TEXT)
       const r = made.ok
       const next = nextIso(r, made.tz, scope.nowMs)
@@ -115,7 +139,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
     input: z.object({
       routine_id: routineId,
       instruction: z.string().trim().min(1).max(4000).optional().describe('The new instruction, written so it works with no chat history.'),
-      days: days.optional(), time: time.optional(), missed: missed.optional(),
+      days: days.optional(), day_of_month: dayOfMonth.optional(), time: time.optional(), missed: missed.optional(),
       enabled: z.boolean().optional().describe('false pauses it, true resumes it.'),
     }).strict(),
     async call(a, scope, deps) {
@@ -123,11 +147,14 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       const r = await readRoutine(deps.db, a.routine_id)
       if (!r || r.deleted_at_ms !== null) return NOT_FOUND(a.routine_id)
       const { tz } = await brandFacts(deps.db)
-      const t = a.time === undefined ? {} : parseTime(a.time)
+      const day = dayColumns(a)
+      if ('refused' in day) return day.refused
+      const t = a.time === undefined ? { ok: {} } : timeColumns(a.time)
+      if ('refused' in t) return t.refused
       const o = await updateRoutine(deps.db, r.id, r.rev, {
         ...(a.instruction !== undefined ? { instruction: a.instruction } : {}),
-        ...(a.days !== undefined ? { days_mask: daysMask(a.days) } : {}),
-        ...t,
+        ...day.ok,
+        ...t.ok,
         ...(a.missed !== undefined ? { missed: a.missed } : {}),
         ...(a.enabled !== undefined ? { enabled: a.enabled } : {}),
       }, at(scope))
