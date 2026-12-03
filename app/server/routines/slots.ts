@@ -119,11 +119,16 @@ export function slotsDue(r: Schedule & { id: string }, tz: string, fromMs: numbe
   const times = timesOf(r)
   const last = zone(toMs).date
   const out: Slot[] = []
+  // Instants already taken: two times that a spring-forward gap moves onto one instant (02:00 and 03:00 both due 03:00)
+  // are one run, under the earlier time's key.
+  const taken = new Set<number>()
   // From the day before `fromMs`'s local date: a skipped time can carry a slot's instant past its own date.
   for (let date = prevDate(zone(fromMs).date); date <= last; date = nextDate(date)) {
     if (!runsOn(r, date)) continue
     for (const time of times) {
       const dueAtMs = instantOf(zone, date, time)
+      if (taken.has(dueAtMs)) continue
+      taken.add(dueAtMs)
       if (dueAtMs > fromMs && dueAtMs <= toMs) out.push({ key: slotKey(r.id, date, time), localDate: date, localTime: time, dueAtMs })
     }
   }
@@ -140,10 +145,14 @@ export function nextSlot(r: Schedule & { id: string }, tz: string, fromMs: numbe
   const times = timesOf(r)
   const last = zone(toMs).date
   // A date's slots come in time order and an instant never runs backwards with its wall time, so the first hit is the earliest.
+  // An instant already seen (a gap moved two times onto it) belongs to the earlier time's key, as in `slotsDue`.
+  const taken = new Set<number>()
   for (let date = prevDate(zone(fromMs).date); date <= last; date = nextDate(date)) {
     if (!runsOn(r, date)) continue
     for (const time of times) {
       const dueAtMs = instantOf(zone, date, time)
+      if (taken.has(dueAtMs)) continue
+      taken.add(dueAtMs)
       if (dueAtMs > fromMs && dueAtMs <= toMs) return { key: slotKey(r.id, date, time), localDate: date, localTime: time, dueAtMs }
     }
   }

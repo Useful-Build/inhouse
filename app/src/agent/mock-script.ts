@@ -49,7 +49,8 @@ const SCHEDULE_LEAD = new RegExp(`\\b${SCHEDULE_PHRASE}(?:\\s+on\\s+(?:${WEEKDAY
 const NOT_AN_HOUR = '(?!\\s*(?:%|(?:weeks?|days?|hours?|minutes?|units?|orders?|items?|skus?|products?|pieces?|percent|times|of)\\b))'
 /** The time straight after the schedule phrase. A bare "at N" is a time whatever word follows ("Every morning at 6
  *  summarize refunds"), unless a count does ("every Monday at 3 orders late") or it goes on as a number ("at 9.30"). */
-const LEAD_FORMS: [RegExp, 'ampm' | 'clock' | 'bare'][] = [
+const LEAD_FORMS: [RegExp, 'ampm' | 'clock' | 'bare' | 'word'][] = [
+  [/^at\s+(noon|midnight)\b/i, 'word'],
   [/^at\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)(?![a-z])/i, 'ampm'],
   [/^at\s+(\d{1,2}):(\d{2})\b/, 'clock'],
   [new RegExp(`^at\\s+(\\d{1,2})(?![\\d:]|\\.\\d)${NOT_AN_HOUR}`, 'i'), 'bare'],
@@ -62,7 +63,8 @@ const TIME_FORMS: [RegExp, 'ampm' | 'clock' | 'bare'][] = [
 /** A part of the day right after the time ("at 7 in the evening", "at 9 tonight"). */
 const PART_AFTER = /^\s*(?:in\s+the\s+)?(?:mornings?|afternoons?|evenings?|nights?|tonight)\b/i
 /** A time a form matched, or null when it can't be one ("at 25", "7:75", "13pm"). `ctx` is the text whose part of the day counts. */
-const clockOf = (m: RegExpExecArray, form: 'ampm' | 'clock' | 'bare', ctx: string): Clock | null => {
+const clockOf = (m: RegExpExecArray, form: 'ampm' | 'clock' | 'bare' | 'word', ctx: string): Clock | null => {
+  if (form === 'word') return { h: m[1].toLowerCase() === 'noon' ? 12 : 0, m: 0 }
   let h = Number(m[1])
   const min = form === 'bare' ? 0 : Number(m[2] ?? 0)
   if (min > 59) return null
@@ -104,8 +106,10 @@ const timeAt = (q: string): { at: Clock; end: number } | null => {
       return at ? { at, end: m.index + m[0].length } : null
     }
   }
-  if (/\bnoon\b/i.test(q)) return { at: { h: 12, m: 0 }, end: q.length }
-  if (/\bmidnight\b/i.test(q)) return { at: { h: 0, m: 0 }, end: q.length }
+  for (const [re, h] of [[/\bnoon\b/i, 12], [/\bmidnight\b/i, 0]] as const) {
+    const m = re.exec(q)
+    if (m) return { at: { h, m: 0 }, end: m.index + m[0].length }
+  }
   return null
 }
 
@@ -166,7 +170,7 @@ const NOT_THE_NAME = [
   // "on the 1st of every month", "on the last day": the day of the month goes with the schedule.
   /\b(?:on\s+)?the\s+(?:\d{1,2}(?:st|nd|rd|th)|last\s+day)\b(?:\s+of\s+(?:the|every|each)\s+month)?/gi,
   // "every Monday morning": the part of the day goes with the schedule.
-  new RegExp(`\\b(?:on\\s+)?(?:(?:every|each)\\s+${DAY_WORD}|daily|weekly|monthly|weekdays?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)\\b(?:\\s+(?:in\\s+the\\s+)?${PART_OF_DAY}\\b)?`, 'gi'),
+  new RegExp(`\\b(?:on\\s+)?(?:(?:every|each)\\s+${DAY_WORD}|daily|weekly|monthly(?=\\s+on\\s+the\\b)|weekdays?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)\\b(?:\\s+(?:in\\s+the\\s+)?${PART_OF_DAY}\\b)?`, 'gi'),
   /\b(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)(?![a-z])(?:\s*(?:o['\u2019]clock|sharp)\b)?/gi,
   /\bat\s+\d{1,2}(?::\d{2})?\b(?:\s*(?:o['\u2019]clock|sharp)\b)?/gi,
   /\b(?:at\s+)?(?:noon|midnight)\b(?:\s*sharp\b)?/gi,
@@ -183,6 +187,23 @@ const nameOf = (q: string) => {
   return shortName(rest, 'New routine')
 }
 
+/** The weekdays a schedule names, in week order: only those after "every" or "each" ("every Monday at 9 send the Friday numbers" runs on Monday). */
+const namedWeekdays = (q: string): string[] => {
+  const named = [...q.matchAll(SCHEDULE_DAYS)].map(x => x[0]).join(' ')
+  return WEEKDAYS.filter(d => new RegExp(`\\b${d}s?\\b`, 'i').test(named))
+}
+/** "monthly on the ..." or "every month": a monthly schedule. A bare "monthly" ("send the monthly report") is not. */
+const MONTHLY = /\b(?:monthly(?=\s+on\s+the\b)|(?:every|each)\s+month)\b/i
+/** The day of the month a monthly request names ("5th", "last day"), 'bad' when it names none, two or one the product refuses (29 to 31), null when it isn't monthly. */
+const monthlyOf = (q: string): string | 'bad' | null => {
+  if (!MONTHLY.test(q)) return null
+  const dom = /\bthe\s+(\d{1,2})(?:st|nd|rd|th)\b/i.exec(q)
+  const last = /\bthe\s+last\s+day\b/i.test(q)
+  if (last === (dom !== null)) return 'bad'
+  if (dom !== null && (Number(dom[1]) < 1 || Number(dom[1]) > 28)) return 'bad'
+  return last ? 'last day' : ordinalOf(Number(dom![1]))
+}
+
 /** A routine from a request, or null when it doesn't say the day and time clearly enough: the agent asks for them. */
 export function routineFromRequest(q: string, id: string, now: Date): RoutineCard | null {
   const script = chatScript.scripted.find(x => x.match.startsWith('every|'))! as unknown as { example: { ask: string; routine: { name: string; freq: string; day: string; time: string } }; reply: { type: string; note?: string }[] }
@@ -195,21 +216,17 @@ export function routineFromRequest(q: string, id: string, now: Date): RoutineCar
     const t = clockTimeOf('the example routine in chat-script.json', time)
     at = [{ h: t.hour, m: t.minute }]
   } else {
-    // Only the days the schedule names: "every Monday at 9 send the Friday numbers" runs on Monday.
-    const named = [...q.matchAll(SCHEDULE_DAYS)].map(x => x[0]).join(' ')
-    const weekdays = WEEKDAYS.filter(d => new RegExp(`\\b${d}s?\\b`, 'i').test(named))
+    const weekdays = namedWeekdays(q)
     const weekday = weekdays[0]
     // "every Tuesday and Thursday": a routine runs on one day of the week, so the agent asks rather than pick one.
     if (weekdays.length > 1) return null
-    const monthly = /\b(?:monthly|(?:every|each)\s+month)\b/i.test(q)
-    if (monthly) {
+    // A day of the month, unless the request names a weekday to run on ("every Monday ... the monthly report" is weekly).
+    const month = weekday === undefined ? monthlyOf(q) : null
+    if (month !== null) {
       // "on the 5th of every month", "monthly on the last day": the day of the month, 1 to 28 or the last; the agent asks for any other.
-      const dom = /\bthe\s+(\d{1,2})(?:st|nd|rd|th)\b/i.exec(q)
-      const last = /\bthe\s+last\s+day\b/i.test(q)
-      if (last === (dom !== null)) return null
-      if (dom !== null && (Number(dom[1]) < 1 || Number(dom[1]) > 28)) return null
+      if (month === 'bad') return null
       freq = 'Monthly'
-      day = last ? 'last day' : ordinalOf(Number(dom![1]))
+      day = month
     } else if (/\bweekdays?\b/i.test(q)) { freq = 'Daily'; day = 'Weekdays' }
     else if (weekday) { freq = 'Weekly'; day = weekday }
     else if (/\b(daily|every day|each day|every (morning|evening|night|afternoon)|each (morning|evening|night|afternoon))\b/i.test(q)) { freq = 'Daily'; day = 'Every day' }
@@ -235,6 +252,14 @@ const SCHEDULE = new RegExp(`\\b${SCHEDULE_PHRASE}\\b`, 'i')
 const isRequest = (q: string) => !ASKS_TO_BE_TOLD.test(q.trim()) && (POLITE.test(q.trim()) || (!q.includes('?') && !QUESTION_WORD.test(q.trim())))
 export const isScheduleRequest = (q: string) => isRequest(q) && SCHEDULE.test(q)
 const ASK_FOR_TIME = 'What time should it run? Tell me the day and the time, like "every Friday at 9\u00a0AM", and I\'ll set it up.'
+const ASK_FOR_DAY_OF_MONTH = 'Which day of the month should it run? It can be any day from 1 to 28, or the last day. Tell me the day and the time, like "on the 1st at 9\u00a0AM", and I\'ll set it up.'
+const ASK_FOR_TIMES = 'A routine can run up to 6 times a day, at least an hour apart. Tell me the times, like "every day at 8\u00a0AM and 2\u00a0PM", and I\'ll set it up.'
+/** What the agent asks when a schedule makes no routine: for a day of the month it can't use, for a list of times it can't use, or for the time. */
+export const askFor = (q: string): string => {
+  if (namedWeekdays(q).length === 0 && monthlyOf(q) === 'bad') return ASK_FOR_DAY_OF_MONTH
+  if (timeAt(q) !== null && timesIn(q) === null) return ASK_FOR_TIMES
+  return ASK_FOR_TIME
+}
 
 function skillFromRequest(q: string, tools: ToolsData): SkillCard {
   const mode = (chatScript.scripted.find(x => x.match.endsWith('skill'))! as unknown as { reply: { type: string; mode?: string }[] }).reply.find(x => x.type === 'skill')?.mode
@@ -581,7 +606,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
   if (isScheduleRequest(q)) {
     // A schedule with no time (or no day, or a time that can't be) makes nothing yet: the agent asks.
     const routine = routineFromRequest(q, '', demoNow(h.startedAt))
-    if (!routine) return { thinking: r.thinking.slice(0, 1), delayMs: fb.delayMs, trace: 'generic', parts: [text(ASK_FOR_TIME)] }
+    if (!routine) return { thinking: r.thinking.slice(0, 1), delayMs: fb.delayMs, trace: 'generic', parts: [text(askFor(q))] }
     return {
       thinking: r.thinking, delayMs: r.delayMs, trace: h.k.traceKey(r.trace),
       parts: [text(r.reply.find(x => x.type === 'text')!.text!), { type: 'routine', routine }],

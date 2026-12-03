@@ -8,7 +8,7 @@
 //  4. the sentence reads "Every  at ..." for Weekdays, joins days with a comma, or has an Oxford comma;
 //  5. requests that worked before (one time, one weekday) read differently.
 import { describe, expect, test } from 'vitest'
-import { isScheduleRequest, routineFromRequest } from './mock-script'
+import { askFor, isScheduleRequest, routineFromRequest } from './mock-script'
 import { whenOf } from '../state/derive'
 
 const NB = ' '
@@ -31,6 +31,14 @@ describe('several times a day', () => {
     expect(r.times).toEqual([{ hour: 6, minute: 0 }, { hour: 12, minute: 0 }, { hour: 15, minute: 30 }, { hour: 21, minute: 0 }])
     expect(r.name).toBe('Summarize refunds')
     expect(whenOf(r)).toBe(`Every weekday at 6:00${NB}AM, 12:00${NB}PM, 3:30${NB}PM and 9:00${NB}PM`)
+  })
+
+  test('noon and midnight chain like any time, first or later', () => {
+    expect(ask('Every day at noon and 6pm check stock')!.times).toEqual([{ hour: 12, minute: 0 }, { hour: 18, minute: 0 }])
+    expect(ask('Every day at 6pm and noon check stock')!.times).toEqual([{ hour: 12, minute: 0 }, { hour: 18, minute: 0 }])
+    expect(ask('Every day at noon and midnight check stock')!.times).toEqual([{ hour: 0, minute: 0 }, { hour: 12, minute: 0 }])
+    expect(ask('Every day at 6am, noon and midnight check stock')!.times).toEqual([{ hour: 0, minute: 0 }, { hour: 6, minute: 0 }, { hour: 12, minute: 0 }])
+    expect(ask('Every day at noon check stock')).toMatchObject({ time: { hour: 12, minute: 0 } })
   })
 
   test('one time makes no `times`, as before', () => {
@@ -81,6 +89,15 @@ describe('monthly on a day', () => {
     expect(whenOf(r)).toBe(`On the 5th of every month at 9:00${NB}AM and 4:00${NB}PM`)
   })
 
+  test('a bare "monthly" in the task is not a schedule: weekly and daily requests keep their own', () => {
+    const w = ask('Every Monday at 9am send the monthly report')!
+    expect([w.freq, w.day, w.name]).toEqual(['Weekly', 'Monday', 'Send the monthly report'])
+    const d = ask('every day at 9am check the 3rd monthly invoice')!
+    expect([d.freq, d.day]).toEqual(['Daily', 'Every day'])
+    // The word "weekday" in the task doesn't turn a monthly request into a daily one.
+    expect(ask('every month on the 5th at 9am check weekday sales')!.day).toBe('5th')
+  })
+
   test('the agent asks instead for no day, two days, or a day the product refuses (29 to 31, 0)', () => {
     for (const q of ['every month at 9am send the report', 'monthly on the 29th at 9am send the report', 'monthly on the 31st at 9am send the report', 'monthly on the 0th at 9am send the report', 'monthly on the 1st and the last day at 9am send the report']) {
       expect(ask(q), q).toBeNull()
@@ -92,6 +109,26 @@ describe('what is a request for a schedule', () => {
   test('"monthly" alone is not one (a report, a cap), but monthly on a day and every month are', () => {
     for (const q of ['Show me the monthly report', 'Set the monthly cap to 300', 'Send the monthly numbers']) expect(isScheduleRequest(q), q).toBe(false)
     for (const q of ['monthly on the 5th at 9am check payouts', 'every month on the last day at 5pm close the books', 'Check payouts on the 5th of each month at 9am']) expect(isScheduleRequest(q), q).toBe(true)
+  })
+})
+
+describe('what the agent asks when it makes nothing', () => {
+  test('a day of the month the product refuses is asked about as a day, not a time', () => {
+    for (const q of ['Monthly on the 29th at 9am send the numbers', 'every month at 9am send the numbers', 'monthly on the 1st and the last day at 9am send the numbers']) {
+      expect(askFor(q), q).toContain('Which day of the month should it run? It can be any day from 1 to 28, or the last day.')
+    }
+  })
+
+  test('a list of times the product refuses is asked about as times', () => {
+    for (const q of ['every day at 8am and 8:30am check stock', 'every day at 1am, 3am, 5am, 7am, 9am, 11am and 1pm check stock']) {
+      expect(askFor(q), q).toContain('A routine can run up to 6 times a day, at least an hour apart.')
+    }
+  })
+
+  test('no time, or no day for a weekly one, asks for the time as before', () => {
+    expect(askFor('Remind me every Friday to check the refund totals')).toContain('What time should it run?')
+    expect(askFor('Every Monday at 25, check stock')).toContain('What time should it run?')
+    expect(askFor('monthly on the 5th check payouts')).toContain('What time should it run?')
   })
 })
 

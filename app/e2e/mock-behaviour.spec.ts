@@ -157,12 +157,15 @@ test('Mock: a routine can run several times a day or on a day of the month; the 
   await today()
   await askFromToday(page, 'On the last day of every month at 5pm close the books')
   await expect(card()).toContainText('On the last day of every month at 5:00 PM')
-  // Under an hour apart, or a day the product refuses: asked about, nothing made.
-  for (const q of ['Every day at 8am and 8:30am check the stock levels', 'Monthly on the 29th at 9am send the numbers']) {
+  // Under an hour apart, or a day the product refuses: asked about with the limits, nothing made.
+  for (const [q, asked] of [
+    ['Every day at 8am and 8:30am check the stock levels', 'at least an hour apart'],
+    ['Monthly on the 29th at 9am send the numbers', 'any day from 1 to 28, or the last day'],
+  ]) {
     await today()
     await askFromToday(page, q)
     await expect(routineCards(page)).toHaveCount(0)
-    await expect(msgs(page).last()).toContainText('What time should it run?')
+    await expect(msgs(page).last()).toContainText(asked)
   }
   await side(page).getByRole('button', { name: 'Routines' }).click()
   const main = page.locator('main')

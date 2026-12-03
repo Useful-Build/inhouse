@@ -62,6 +62,11 @@ const timeSetsOf = (maxLength: number) => fc.uniqueArray(fc.integer({ min: 0, ma
   .map(m => m.map(hhmm).sort())
   .filter(t => 'ok' in normalizeTimes(t))
 const timeSets = timeSetsOf(6)
+/** Oldest first; two times a spring-forward gap moves onto one instant are one run, under the earlier key. */
+const onePerInstant = (slots: { key: string; dueAtMs: number }[]) => {
+  const sorted = [...slots].sort((a, b) => a.dueAtMs - b.dueAtMs || (a.key < b.key ? -1 : 1))
+  return sorted.filter((s, i) => i === 0 || s.dueAtMs !== sorted[i - 1].dueAtMs)
+}
 const rowOf = (mask: number, times: string[], extra: Partial<Schedule> = {}): Schedule & { id: string } => ({ id: ID, days_mask: mask, ...storedTimes(times), ...extra })
 
 describe('several times a day', () => {
@@ -76,7 +81,7 @@ describe('several times a day', () => {
     fc.assert(fc.property(w, p => {
       const from = Z('2026-01-01T00:00:00Z') + p.startMin * MIN
       const to = from + p.lengthMin * MIN
-      const want = p.times.flatMap(t => oracle(p.zone, p.mask, t, from, to)).sort((a, b) => a.dueAtMs - b.dueAtMs || (a.key < b.key ? -1 : 1))
+      const want = onePerInstant(p.times.flatMap(t => oracle(p.zone, p.mask, t, from, to)))
       const got = slotsDue(rowOf(p.mask, p.times), p.zone, from, to).map(s => ({ key: s.key, dueAtMs: s.dueAtMs }))
       expect(got).toEqual(want)
       expect(new Set(got.map(s => s.key)).size).toBe(got.length)
@@ -97,6 +102,23 @@ describe('several times a day', () => {
     // 2026-03-08 in New York: 02:00 to 03:00 doesn't exist. 02:30 is due at 03:00 EDT; 04:00 is 04:00 EDT.
     const got = slotsDue(rowOf(127, ['02:30', '04:00']), 'America/New_York', Z('2026-03-08T00:00:00Z'), Z('2026-03-09T00:00:00Z'))
     expect(got.map(s => [s.localTime, new Date(s.dueAtMs).toISOString()])).toEqual([['02:30', '2026-03-08T07:00:00.000Z'], ['04:00', '2026-03-08T08:00:00.000Z']])
+  })
+
+  it('literal: two times that a spring-forward gap moves onto one instant are one run, under the earlier key', () => {
+    // New York, 2027-03-14: 02:00 doesn't exist, so it is due 03:00 EDT (07:00Z), the same instant as the listed 03:00.
+    const ny = slotsDue(rowOf(127, ['02:00', '03:00']), 'America/New_York', Z('2027-03-14T00:00:00Z'), Z('2027-03-15T00:00:00Z'))
+    expect(ny.map(s => [s.key, new Date(s.dueAtMs).toISOString()])).toEqual([[`${ID}|2027-03-14|02:00`, '2027-03-14T07:00:00.000Z']])
+    // London, 2027-03-28: 01:00 doesn't exist, so it is due 02:00 BST (01:00Z), the same instant as the listed 02:00.
+    const london = slotsDue(rowOf(127, ['01:00', '02:00']), 'Europe/London', Z('2027-03-28T00:00:00Z'), Z('2027-03-28T23:00:00Z'))
+    expect(london.map(s => [s.key, new Date(s.dueAtMs).toISOString()])).toEqual([[`${ID}|2027-03-28|01:00`, '2027-03-28T01:00:00.000Z']])
+    // 01:00 and 03:00 in London don't meet (02:00 BST and 03:00 BST): both stay.
+    expect(slotsDue(rowOf(127, ['01:00', '03:00']), 'Europe/London', Z('2027-03-28T00:00:00Z'), Z('2027-03-28T23:00:00Z')).map(s => s.localTime)).toEqual(['01:00', '03:00'])
+    // The day before and the day after keep both times.
+    expect(slotsDue(rowOf(127, ['02:00', '03:00']), 'America/New_York', Z('2027-03-15T00:00:00Z'), Z('2027-03-16T00:00:00Z'))).toHaveLength(2)
+    // nextSlot agrees with slotsDue (the first of them, and then the next day's).
+    const row = rowOf(127, ['02:00', '03:00'])
+    expect(nextSlot(row, 'America/New_York', Z('2027-03-14T00:00:00Z'), DAY)?.key).toBe(`${ID}|2027-03-14|02:00`)
+    expect(nextSlot(row, 'America/New_York', Z('2027-03-14T07:00:00Z'), DAY)?.key).toBe(`${ID}|2027-03-15|02:00`)
   })
 
   it('literal: a repeated hour on the fall-back day gives each time one slot, at its first instant', () => {
@@ -137,9 +159,7 @@ describe('monthly on a day', () => {
       const to = from + p.lengthMin * MIN
       const target = new Date(from + 12 * 60 * MIN + (p.pick % 4) * DAY).toISOString().slice(0, 10)
       const monthDay = p.aim ? (nextDay(target).endsWith('-01') ? -1 : Math.min(Number(target.slice(8)), 28)) : p.last ? -1 : p.pick
-      const want = p.times
-        .flatMap(t => oracle(p.zone, 127, t, from, to).filter(s => monthlyHit(s.key.split('|')[1], monthDay)))
-        .sort((a, b) => a.dueAtMs - b.dueAtMs || (a.key < b.key ? -1 : 1))
+      const want = onePerInstant(p.times.flatMap(t => oracle(p.zone, 127, t, from, to).filter(s => monthlyHit(s.key.split('|')[1], monthDay))))
       const got = slotsDue(rowOf(p.mask, p.times, { month_day: monthDay }), p.zone, from, to).map(s => ({ key: s.key, dueAtMs: s.dueAtMs }))
       expect(got).toEqual(want)
     }), { numRuns: 40 })

@@ -8,9 +8,9 @@ import { applyD1Migrations } from 'cloudflare:test'
 import type { D1Migration } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
-import type { RoutineRow } from '../routines/rows.ts'
-import { oldSlotsDue } from '../routines/slots-before-s44.ts'
-import { nextSlot, slotsDue } from '../routines/slots.ts'
+import type { RoutineRow } from './rows.ts'
+import { oldSlotsDue } from './slots-before-s44.ts'
+import { nextSlot, slotsDue } from './slots.ts'
 
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 const migrations = e.TEST_MIGRATIONS
