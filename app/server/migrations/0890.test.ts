@@ -40,7 +40,7 @@ describe('0890_egress_taint_files', () => {
     expect(statements[0]).toMatch(/^CREATE TABLE egress_taint_files \(/)
     expect(statements.slice(1)).toEqual([
       'CREATE INDEX egress_taint_files_key ON egress_taint_files(file_key)',
-      'CREATE INDEX egress_taint_files_seen ON egress_taint_files(seen_at_ms)',
+      'CREATE INDEX egress_taint_files_seen ON egress_taint_files(seen_at_ms, file_key, n_digests)',
     ])
     const after = (await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all<{ name: string }>()).results.map(r => r.name)
     expect(after.filter(n => !tablesBefore.includes(n))).toEqual(['egress_taint_files'])

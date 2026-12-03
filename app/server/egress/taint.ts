@@ -34,7 +34,7 @@
 //    non-expired digest present in `egress_taint` (within 7 days) not owned by the target connection refuses (`leak`).
 //  - Per-file filters (Stage 2 S-18): a text file read through `/files/` may hold up to 200,000 tokens. Past 5,000, all of
 //    its digests go to `egress_taint_files` instead of `egress_taint` (one row per 3-hex-character bucket, entries
-//    `,digest,`, keyed by an HMAC of the file's type and text), in one batch, and only while the live filters together
+//    `,digest,`, keyed by an HMAC of the sorted digest set), in one batch, and only while the live filters together
 //    stay within 1,000,000 digests: a file is held whole or refused whole (`TaintOverflowError`), and nothing live is
 //    evicted for it. A re-read only refreshes its rows. Every check reads the filters with `egress_taint` (an exact
 //    `instr` match in the candidate's own bucket), so every token of the file is refused for 7 days after its last
@@ -61,6 +61,9 @@
 //  - a `/hub/` or `/mcp/` result with more than 5,000 tokens, a text file with more than 200,000, and a text file that
 //    doesn't fit the live filters (1,000,000 digests in all) aren't stored at all: the read fails instead (fail closed;
 //    a run's file restore leaves such a file out of the work folder rather than failing the run);
+//  - junk files can fill the per-file filters (the agent can save and re-read large text outputs): every real big file
+//    after that is refused until the junk is 7 days old. Availability only: nothing live is evicted, so nothing leaks;
+//    each refusal logs `egress_taint_files_full` with the live total and the cap;
 //  - JSON embedded in non-JSON text is read as raw text, so its escapes can still glue a character onto a token
 //    (`\nalice@...` as `nalice@...`): a tool answer like `Result: {...}`, and a file of JSON or NDJSON the agent or a
 //    person saved as `text/plain` or `text/csv`, which `/files/` serves today;
@@ -135,7 +138,7 @@ export const MAX_URL_CANDIDATES = MAX_ARG_CANDIDATES
 /** The MAC input's domain separator, so a digest here can't be linked to the audit log's hashes under the same key. */
 const DIGEST_DOMAIN = 'egress-taint/v1\0'
 /** A filtered file's key: its own domain, so a file key is never a token digest. */
-const FILE_KEY_DOMAIN = 'egress-taint-file/v1\0'
+const FILE_KEY_DOMAIN = 'egress-taint-file/v2\0'
 /** A filter's bucket: the digest's first 3 hex characters (4,096 buckets), so a lookup reads ~1/4,096 of each file. */
 const BUCKET_CHARS = 3
 /** One bucket entry: `,` and a 32-char digest (the row's text ends with one more `,`). */
@@ -174,13 +177,13 @@ export async function digestToken(hashKey: string, token: string): Promise<strin
 }
 
 /**
- * A filtered file's key: HMAC-SHA-256(hashKey, `egress-taint-file/v1\0` + media type + `\0` + text) as 64-char hex. The
- * media type decides how the text is read (JSON or raw), so it is part of the key; the hash key is too, so a new key
- * never finds a filter written under the old one.
+ * A filter's key: HMAC-SHA-256(hashKey, `egress-taint-file/v2\0` + its sorted digests joined by `,`) as 64-char hex. It
+ * names the token set itself, not the file's bytes: a re-read refreshes a filter only when it would hold exactly the same
+ * digests, so a tokenizer change (or a new hash key) gives a new set, a new key and a whole new filter, never a refresh
+ * of digests that no longer match what the file holds.
  */
-async function fileKeyOf(hashKey: string, body: string, contentType: string): Promise<string> {
-  const mime = contentType.split(';', 1)[0]!.trim().toLowerCase()
-  return hex(await hmac(hashKey, `${FILE_KEY_DOMAIN}${mime}\0${body}`))
+export async function filterKeyOf(hashKey: string, digests: readonly string[]): Promise<string> {
+  return hex(await hmac(hashKey, `${FILE_KEY_DOMAIN}${[...digests].sort().join(',')}`))
 }
 
 export interface TaintStoreOptions {
@@ -285,12 +288,13 @@ export function taintStore(
 
   /**
    * A big file's tokens into its filter (S-18): one row per bucket, all of them in one batch (a D1 batch is one
-   * transaction), each insert only while the other live files leave room for the whole file. So a file is held whole or
-   * not at all, two captures at once can't pass the cap together, and nothing live is evicted. A file already held whole
-   * and live is only refreshed. Throws `TaintOverflowError` when there's no room.
+   * transaction). The first insert runs only while the other live files leave room for the whole file; each later one
+   * only when the first wrote its rows. So a file is held whole or not at all, two captures at once can't pass the cap
+   * together, and nothing live is evicted. A token set already held whole and live is only refreshed. Throws
+   * `TaintOverflowError` when there's no room.
    */
-  async function captureFile(body: string, contentType: string, digests: readonly string[], at: number): Promise<void> {
-    const key = await fileKeyOf(hashKey, body, contentType)
+  async function captureFile(digests: readonly string[], at: number): Promise<void> {
+    const key = await filterKeyOf(hashKey, digests)
     const cutoff = at - ttlMs
     const held = await db
       .prepare('SELECT COUNT(*) AS rows, COALESCE(SUM(n_digests), 0) AS n, MIN(file_tokens) AS lo, MAX(file_tokens) AS hi FROM egress_taint_files WHERE file_key = ? AND seen_at_ms >= ?')
@@ -310,34 +314,40 @@ export function taintStore(
     const stmts: D1PreparedStatement[] = [
       db.prepare('DELETE FROM egress_taint_files WHERE n IN (SELECT n FROM egress_taint_files WHERE seen_at_ms < ? ORDER BY seen_at_ms ASC LIMIT ?)').bind(cutoff, FILE_EXPIRE_BATCH),
     ]
-    const insert = (part: Record<string, string>) =>
-      db
-        .prepare(
-          'INSERT OR REPLACE INTO egress_taint_files (file_key, bucket, n_digests, digests, file_tokens, seen_at_ms) ' +
-            `SELECT ?1, j.key, (length(j.value) - 1) / ${ENTRY_CHARS}, j.value, ?2, ?3 FROM json_each(?4) AS j ` +
-            'WHERE (SELECT COALESCE(SUM(n_digests), 0) FROM egress_taint_files WHERE seen_at_ms >= ?5 AND file_key <> ?1) + ?2 <= ?6',
-        )
-        .bind(key, digests.length, at, JSON.stringify(part), cutoff, filterMaxTokens)
+    // The room check (a sum over the live rows, through the covering `(seen_at_ms, file_key, n_digests)` index) runs once,
+    // in the first insert; the rest follow it, so a file never pays for the sum once per part.
+    const into =
+      'INSERT OR REPLACE INTO egress_taint_files (file_key, bucket, n_digests, digests, file_tokens, seen_at_ms) ' +
+      `SELECT ?1, j.key, (length(j.value) - 1) / ${ENTRY_CHARS}, j.value, ?2, ?3 FROM json_each(?4) AS j WHERE `
+    const insert = (part: Record<string, string>, first: boolean) =>
+      first
+        ? db
+          .prepare(`${into}(SELECT COALESCE(SUM(n_digests), 0) FROM egress_taint_files WHERE seen_at_ms >= ?5 AND file_key <> ?1) + ?2 <= ?6`)
+          .bind(key, digests.length, at, JSON.stringify(part), cutoff, filterMaxTokens)
+        : db
+          .prepare(`${into}EXISTS (SELECT 1 FROM egress_taint_files WHERE file_key = ?1 AND seen_at_ms = ?3)`)
+          .bind(key, digests.length, at, JSON.stringify(part))
     let part: Record<string, string> = {}
     let partChars = 0
     for (const [b, list] of buckets) {
       const text = `,${list.join(',')},`
       if (partChars > 0 && partChars + text.length > FILE_PART_JSON_CHARS) {
-        stmts.push(insert(part))
+        stmts.push(insert(part, stmts.length === 1))
         part = {}
         partChars = 0
       }
       part[b] = text
       partChars += text.length + BUCKET_CHARS + 6
     }
-    stmts.push(insert(part))
+    stmts.push(insert(part, stmts.length === 1))
     await db.batch(stmts)
     const stored = await db
       .prepare('SELECT COALESCE(SUM(n_digests), 0) AS n FROM egress_taint_files WHERE file_key = ? AND seen_at_ms >= ?')
       .bind(key, cutoff)
       .first<{ n: number }>()
     if ((stored?.n ?? 0) !== digests.length) {
-      log({ event: 'egress_taint_files_full', tokens: digests.length })
+      const live = await db.prepare('SELECT COALESCE(SUM(n_digests), 0) AS n FROM egress_taint_files WHERE seen_at_ms >= ?').bind(cutoff).first<{ n: number }>()
+      log({ event: 'egress_taint_files_full', tokens: digests.length, live: live?.n ?? 0, cap: filterMaxTokens })
       throw new TaintOverflowError(filterMaxTokens)
     }
   }
@@ -386,7 +396,7 @@ export function taintStore(
       const digests = await Promise.all(tokens.map(t => digestToken(hashKey, t)))
       const at = now()
       if (source.route === 'files' && tokens.length > perReadTokens) {
-        await captureFile(body, source.contentType, digests, at)
+        await captureFile(digests, at)
         return digests.length
       }
       const cutoff = at - ttlMs
