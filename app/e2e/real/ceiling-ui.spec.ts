@@ -66,20 +66,20 @@ test.describe('What the agent can do', () => {
     const win = page.getByRole('dialog', { name: `Change: ${TITLE}` })
     await expect(win.getByRole('button', { name: 'Save changes' })).toBeDisabled()
     await win.getByRole('switch', { name: 'Let your Inhouse agent do this' }).click()
-    await win.getByRole('textbox', { name: 'Most draft orders a day for each Always allow' }).fill('20')
+    await win.getByRole('textbox', { name: 'Most draft orders a day through Always allow, across the team' }).fill('20')
     await checkBothThemes(page, 'ceiling-change')
     await win.getByRole('button', { name: 'Save changes' }).click()
     await expect(page.locator('[data-toast]').filter({ hasText: `Saved. ${TITLE} is on.` })).toBeVisible()
     await expect(win).toHaveCount(0)
     await expect(row).toContainText('Shopify · On')
-    await expect(row).toContainText('Up to 20 draft orders a day for each Always allow')
+    await expect(row).toContainText('Up to 20 draft orders a day through Always allow, across the team')
 
     // Lowering: the window says what it ends before the save.
     await row.getByRole('button', { name: `Change: ${TITLE}` }).click()
-    await win.getByRole('textbox', { name: 'Most draft orders a day for each Always allow' }).fill('10')
+    await win.getByRole('textbox', { name: 'Most draft orders a day through Always allow, across the team' }).fill('10')
     await expect(win.getByRole('note')).toHaveText('Lowering a limit or switching this off ends every Always allow for it. People are asked again.')
     await win.getByRole('button', { name: 'Save changes' }).click()
-    await expect(row).toContainText('Up to 10 draft orders a day for each Always allow')
+    await expect(row).toContainText('Up to 10 draft orders a day through Always allow, across the team')
   })
 
   test('an admin reads it with no way to change it', async ({ page, context, request }) => {
@@ -87,7 +87,7 @@ test.describe('What the agent can do', () => {
     await signedIn(page, context, 'admin', '#/settings/team-ceiling')
     await expect(page.getByRole('heading', { level: 1, name: 'What the agent can do', exact: true })).toBeVisible()
     await expect(main(page).getByRole('note')).toHaveText('The Inhouse team sets these.')
-    await expect(rowOf(page, OP)).toContainText('Up to 30 draft orders a day for each Always allow')
+    await expect(rowOf(page, OP)).toContainText('Up to 30 draft orders a day through Always allow, across the team')
     await expect(main(page).getByRole('button', { name: /^Change: / })).toHaveCount(0)
     await checkBothThemes(page, 'ceiling-admin')
   })

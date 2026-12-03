@@ -32,7 +32,7 @@ function amount(r: CeilingRow, v: number): string {
 export function limitLines(r: CeilingRow): string[] {
   if (!r.enabled) return ["Off. Your Inhouse agent can't do this."]
   return [
-    ...(r.applies.perDay ? [`Up to ${amount(r, r.perDayMax)} a day for each Always allow`] : []),
+    ...(r.applies.perDay ? [`Up to ${amount(r, r.perDayMax)} a day through Always allow, across the team`] : []),
     `Up to ${amount(r, r.unitsMax)} in one go`,
     ...(r.applies.batch ? [`More than ${n(r.bulkThreshold)} at once needs an exact OK, and up to ${n(r.batchMax)} in one batch`] : []),
   ]
@@ -122,7 +122,7 @@ function limitField(r: CeilingRow, key: 'perDayMax' | 'unitsMax', what: string):
 /** The fields the Change window offers for this operation, with their bounds. */
 export function fieldsOf(r: CeilingRow): CeilingField[] {
   return [
-    ...(r.applies.perDay ? [limitField(r, 'perDayMax', 'a day for each Always allow')] : []),
+    ...(r.applies.perDay ? [limitField(r, 'perDayMax', 'a day through Always allow, across the team')] : []),
     limitField(r, 'unitsMax', 'in one go'),
     ...(r.applies.batch ? [
       { key: 'bulkThreshold' as const, label: 'Exact OK when more than this at once', max: CEILING_BOUNDS.bulkThreshold, ...whole(CEILING_BOUNDS.bulkThreshold) },
