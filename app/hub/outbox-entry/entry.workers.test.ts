@@ -198,7 +198,12 @@ describe('WriteGateway through Worker exports (workerd)', () => {
       actionId: 'ac_EEEEEEEEEEEEEEEEEEEEEE', attempt, requestId: `req-off-slack-${attempt}`, accountId: 'slack:workspace',
       expect: { connectedAtMs }, operation: 'slack.channel.post', args: { channelId: 'C0TEST0001', text: 'Tagged order #9001' },
     })
-    // Not signed in: refused, nothing posted.
+    // Not signed in: refused, nothing posted. Durable Object storage carries over between tests in this file (an earlier
+    // test signs Slack in), so sign it out first and check it isn't active: this proves the "account not active" gate,
+    // not the stale-generation one.
+    await gw.ConnectGateway.disconnect(serverScope, 'slack:workspace')
+    const before = (await env.SIGNIN.get(env.SIGNIN.idFromName('slack:workspace')).status('slack:workspace')) as HubResult<AccountStatus>
+    expect(before.ok && before.value.state).not.toBe('active')
     expect(await gate.runAction(post(1, 1))).toMatchObject({ ok: false, error: { code: 'not_configured' }, sent: 'no' })
     expect((await fakesState()).web.posts).toEqual([])
 

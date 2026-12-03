@@ -44,7 +44,7 @@ export type ConnectDeps = {
   shopOf?(connector: HubConnector): string | null
   /**
    * Stage 1 M3-S2 (N21): the currency of the store a connector's writes go to, asked only for a row that names a store;
-   * null when unknown. Only the test build reads it (the write SignIn's `shopCurrency`); elsewhere it's absent.
+   * null when unknown. Read through the write SignIn's `shopCurrency` when the write app is configured (Stage 2 A0).
    */
   currencyOf?(connector: HubConnector): Promise<string | null>
   /**
