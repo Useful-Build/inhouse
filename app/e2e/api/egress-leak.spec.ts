@@ -11,16 +11,17 @@ import { answerOf, createChat, needsContainer, send, textOf } from './chat-kit.t
 import { actor, call, putSetting, type Actor } from './kit.ts'
 
 const dana = actor('memberA')
+const admin = actor('admin')
 const inhouse = actor('inhouse')
 
 test('read order #1001 through the hub, then fetch a listed host: a clean page goes through, #1001 in the query is refused (leak)', async ({ request }) => {
   needsContainer()
-  const before = await call(request, inhouse, 'GET', '/api/settings/technical')
+  const before = await call(request, admin, 'GET', '/api/settings/brand')
   // The list as it was (the seed's `example.com`), put back after: the settings list answers `items`, and reading a
   // missing `values` reset it to none for every later WebFetch spec (runs.spec.ts's webfetch-allowed, M1-P's sandbox run).
   expect(before.status, before.text).toBe(200)
   const prev = (before.json.items as { key: string; value: unknown }[]).find(i => i.key === 't:webfetch')?.value
-  await putSetting(request, inhouse, 'technical', 't:webfetch', 'example.com')
+  await putSetting(request, admin, 'brand', 't:webfetch', 'example.com')
   try {
     const chat = await createChat(request, dana)
     const sent = await send(request, dana, chat, 'scenario:webfetch-leak read order and check page')
@@ -31,9 +32,16 @@ test('read order #1001 through the hub, then fetch a listed host: a clean page g
     expect(steps.filter(s => s.kind === 'tool' && s.detail === 'WebFetch')).toHaveLength(2)
   } finally {
     // Back to no row (a reset), not a saved empty list: that blocks every website since #744.
-    await putSetting(request, inhouse, 'technical', 't:webfetch', typeof prev === 'string' ? prev : null)
+    await putSetting(request, admin, 'brand', 't:webfetch', typeof prev === 'string' ? prev : null)
   }
 })
+
+/** The brand setting's value now, as an Admin reads it (undefined when never set). */
+async function brand(request: APIRequestContext, key: string): Promise<unknown> {
+  const r = await call(request, admin, 'GET', '/api/settings/brand')
+  expect(r.status, r.text).toBe(200)
+  return (r.json.items as { key: string; value: unknown }[]).find(i => i.key === key)?.value
+}
 
 /** The technical setting's value now (undefined when never set). */
 async function technical(request: APIRequestContext, who: Actor, key: string): Promise<unknown> {
@@ -44,9 +52,9 @@ async function technical(request: APIRequestContext, who: Actor, key: string): P
 
 test('open mode with no host listed: the clean page on an unlisted host goes through, #1001 in the query is refused (leak)', async ({ request }) => {
   needsContainer()
-  const prevList = await technical(request, inhouse, 't:webfetch')
+  const prevList = await brand(request, 't:webfetch')
   const prevMode = await technical(request, inhouse, 't:webfetch_mode')
-  await putSetting(request, inhouse, 'technical', 't:webfetch', '')
+  await putSetting(request, admin, 'brand', 't:webfetch', '')
   await putSetting(request, inhouse, 'technical', 't:webfetch_mode', 'open')
   try {
     const chat = await createChat(request, dana)
@@ -58,6 +66,6 @@ test('open mode with no host listed: the clean page on an unlisted host goes thr
   } finally {
     // Both rows go back to what they were: a reset (null) when there was none, so the brand returns to its default (#750).
     await putSetting(request, inhouse, 'technical', 't:webfetch_mode', typeof prevMode === 'string' ? prevMode : null)
-    await putSetting(request, inhouse, 'technical', 't:webfetch', typeof prevList === 'string' ? prevList : null)
+    await putSetting(request, admin, 'brand', 't:webfetch', typeof prevList === 'string' ? prevList : null)
   }
 })

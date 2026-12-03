@@ -37,11 +37,21 @@ test('an Admin flips web search and reading web pages; a Member gets 403 and cha
   }
 })
 
-test('an Admin can switch reading off and on but never list a WebFetch host; the Inhouse team can', async ({ request }) => {
-  const rev = await settingRev(request, admin, 'technical', 't:webfetch')
-  expectError(await call(request, admin, 'PUT', '/api/settings/technical/t%3Awebfetch', { json: { value: 'evil.example.com', ifRev: rev } }), 403, 'forbidden', 'admin_read_only')
-  expectError(await call(request, admin, 'PUT', '/api/settings/brand/t%3Awebfetch', { json: { value: 'evil.example.com', ifRev: rev } }), 404, 'not_found', 'wrong_scope')
-  expect(await settingRev(request, admin, 'technical', 't:webfetch')).toBe(rev)
+test('A2: an Admin lists WebFetch hosts as a brand setting but can never save the mode that opens every host; the Inhouse team can', async ({ request }) => {
+  const prior = await brandValue(request, 't:webfetch')
+  const modeRev = await settingRev(request, admin, 'technical', 't:webfetch_mode')
+  try {
+    const r = await call(request, admin, 'PUT', '/api/settings/brand/t%3Awebfetch', { json: { value: 'docs.example.com', ifRev: prior?.rev ?? 0 } })
+    expect(r.status, r.text).toBe(200)
+    expect(r.json).toMatchObject({ key: 't:webfetch', value: 'docs.example.com' })
+    // The list is no longer a technical key, and the mode is no brand key.
+    expectError(await call(request, admin, 'PUT', '/api/settings/technical/t%3Awebfetch', { json: { value: 'docs.example.com', ifRev: 0 } }), 404, 'not_found', 'wrong_scope')
+    expectError(await call(request, admin, 'PUT', '/api/settings/brand/t%3Awebfetch_mode', { json: { value: 'open', ifRev: 0 } }), 404, 'not_found', 'wrong_scope')
+    expectError(await call(request, admin, 'PUT', '/api/settings/technical/t%3Awebfetch_mode', { json: { value: 'open', ifRev: modeRev } }), 403, 'forbidden', 'admin_read_only')
+    expect(await settingRev(request, admin, 'technical', 't:webfetch_mode')).toBe(modeRev)
+  } finally {
+    expect((await putSetting(request, admin, 'brand', 't:webfetch', typeof prior?.value === 'string' ? prior.value : null)).status).toBe(200)
+  }
 })
 
 test('a web search value stored while it was a technical setting survives the move: same value and rev, now a brand setting an Admin writes', async ({ request }) => {

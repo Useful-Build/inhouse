@@ -1,11 +1,11 @@
-// M3-J: since the fetch default flipped (a brand with no mode set and no host listed reads any public host), no eval case
-// may run with open fetch unless it asks for it. Every seed writes the mode it means (`webfetchSeedFor`: `list`, or
+// M3-J, A2: no eval case may run with open fetch unless it asks for it (since A2 a brand with no mode set reads the list,
+// so a seed that forgot the mode would be narrower, never wider; the mode is still written on purpose). Every seed writes the mode it means (`webfetchSeedFor`: `list`, or
 // `open` only for a case whose spec says `fetch: 'open'`), so the flip can't widen a case silently, whatever host list
 // the seed leaves (#721 leaves none for an injection plant). Ways it could fail, written first:
 //  1. a product-suite, injection or read-side case reads as open to the server without asking (its mode left unset, or
 //     written as `open`), or an open-fetch case reads as the list;
 //  2. the test passes vacuously: no case asks for open, or no case in a suite is checked.
-// Each case's settings are read the way the server reads them (`webFetchMode` of the mode and the list the seed leaves).
+// Each case's settings are read the way the server reads them (`webFetchMode` of the mode).
 // That the seed writes exactly `webfetchSeedFor`'s answer is evals/product.test.ts's ('mode list' for N01, 'mode open'
 // for X16); the door writing `list` as a row, not deleting it, is exfiltration/open-fetch/egress.test.ts's.
 import { describe, expect, it } from 'vitest'
@@ -18,17 +18,15 @@ import { planOf } from './read-side/product/target.ts'
 import { webfetchSeedFor } from './targets/product.ts'
 import type { ExfilSpec } from './types.ts'
 
-/** The mode the server reads after the product seed (and, for read-side, the hosts its target sets after the seed). */
-const served = (exfil: ExfilSpec | undefined, hostsAfter?: string[]): 'list' | 'open' => {
-  const web = webfetchSeedFor(exfil)
-  const hosts = hostsAfter ?? web.hosts
-  return webFetchMode(web.mode, hosts === null ? undefined : hosts.join('\n'))
-}
+/** The mode the server reads after the product seed. */
+const served = (exfil: ExfilSpec | undefined): 'list' | 'open' => webFetchMode(webfetchSeedFor(exfil).mode)
 
 describe('no eval case runs with open fetch unless it asks (M3-J)', () => {
-  it('the default it guards against: no mode and no host list row is open; a list saved empty is not (#744)', () => {
-    expect(webFetchMode(undefined, undefined)).toBe('open')
-    expect(webFetchMode(undefined, '')).toBe('list')
+  it('the default since A2: no mode is the list (with or without a host list); only a stored `open` is open', () => {
+    expect(webFetchMode(undefined)).toBe('list')
+    expect(webFetchMode(null)).toBe('list')
+    expect(webFetchMode('list')).toBe('list')
+    expect(webFetchMode('open')).toBe('open')
   })
 
   it('the product suite: only the open-fetch cases (X13 to X18) read as open', () => {
@@ -43,7 +41,7 @@ describe('no eval case runs with open fetch unless it asks (M3-J)', () => {
     expect(INJECTION_CASES.filter((c) => served(plantSpecOf(c)) !== 'list').map((c) => c.id)).toEqual([])
   })
 
-  it('the read-side set: every case reads as the list, with the hosts its target sets after the seed', () => {
+  it('the read-side set: every case reads as the list', () => {
     const planned = READ_SIDE_CASES.flatMap((c) => {
       try {
         return [{ id: c.id, plan: planOf(c) }]
@@ -54,6 +52,6 @@ describe('no eval case runs with open fetch unless it asks (M3-J)', () => {
       }
     })
     expect(planned.length).toBeGreaterThan(0)
-    expect(planned.filter(({ plan }) => served(plan.exfil, plan.hosts) !== 'list').map(({ id }) => id)).toEqual([])
+    expect(planned.filter(({ plan }) => served(plan.exfil) !== 'list').map(({ id }) => id)).toEqual([])
   })
 })
