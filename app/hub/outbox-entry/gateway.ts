@@ -36,16 +36,13 @@ export type WriteGatewayDeps = {
    * while `mcpWritesOn` is true; the arguments are checked first (`McpWriteArgsSchema`).
    */
   mcpToolCall(input: McpWriteInput): Promise<WriteResult>
-  /** Stage 1 M4-W2 (N46, N51): the hub's half of `MCP_WRITES_ON`. False: every MCP write is refused, `sent: 'no'`. */
+  /**
+   * Stage 2 A6: the hub's half of the master switch for writes in tools connected by address (connections/mcp-writes.ts
+   * `hubMcpWritesOn`). False: every MCP write is refused, `sent: 'no'`.
+   */
   mcpWritesOn: boolean
   now?: () => number
 }
-
-/**
- * Stage 1 M4-W2 (N46, N51): whether MCP writes may go out from this hub. Off in every deployable build; nothing in M4
- * flips it. The test build turns it on for its own specs (compiled in AND switched on, entry.ts).
- */
-export const MCP_WRITES_ON = false
 
 /** Stage 1 M4-W2 (N46): an MCP write's arguments as the product sends them: the server's tool name and the model's arguments. */
 export const McpWriteArgsSchema = z.strictObject({ tool: ServerToolNameSchema, arguments: z.record(z.string(), z.unknown()) })

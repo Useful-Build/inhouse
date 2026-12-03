@@ -116,7 +116,8 @@ describe('with the real object gate (failure 2)', () => {
     }
     // Which hosts WebFetch may read is the Inhouse team's alone (P8a S): an Admin can't list one. The web search and
     // reading switches are brand settings since M1-F (an Admin's, route 10), so they aren't technical keys any more.
-    for (const [key, value] of [['tm:haiku:on', null], ['tm:haiku:effort', 'High'], ['stage', 'Run'], ['t:webfetch', 'evil.example.com']] as const) {
+    // Stage 2 A6: the master switch for connected tools' writes is the Inhouse team's too, either way.
+    for (const [key, value] of [['tm:haiku:on', null], ['tm:haiku:effort', 'High'], ['stage', 'Run'], ['t:webfetch', 'evil.example.com'], ['t:mcp_writes', false], ['t:mcp_writes', true], ['t:mcp_writes', null]] as const) {
       const before = await snapshot(db)
       const g = gated(technicalRow, admin, key, value, 'technical')
       await expect(g.run()).rejects.toThrow()

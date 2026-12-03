@@ -37,6 +37,7 @@ import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
 import { itemState } from '../outbox/card.ts'
 import { FINAL_STATES } from '../outbox/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../outbox/types.ts'
+import { mcpWritesOn } from '../permissions/mcp-writes.ts'
 import type { Asker, Origin, WriteOperationKey } from '../permissions/types.ts'
 import { MCP_PROTOCOL_VERSIONS } from '../mcp/server/index.ts'
 import { ACTIONS_TOOL_PREFIX, APPROVAL_REQUEST_TOOL } from '../do/brand-agent/invocations.ts'
@@ -181,11 +182,6 @@ export interface ActionsRouteDeps {
   /** BrandAgent: admission, the asks, the send's task, and the hub's word on the accounts (the egress holds no hub binding but ReadGateway). */
   rpc: Pick<BrandAgentRpc, 'admitAction' | 'askNoted' | 'beginAskWait' | 'endAskWait' | 'askTurnLive' | 'actionChanged' | 'poke' | 'hubAccounts' | 'cardFacts' | 'writeTools'>
   /**
-   * Stage 1 M4-W2 (N46, N51): MCP writes are on in this build (api/ceiling-store.ts `mcpWritesOn`). Left out: off, so
-   * no connected tool's write is listed or asked for.
-   */
-  mcpWritesOn?: boolean
-  /**
    * Stage 1 M4-W2 (N49): the leak guard's store (egress/taint.ts `taintStore`). Left out, a write toward an untrusted
    * connection can't be checked, so it is refused (`leak_unchecked`).
    */
@@ -223,13 +219,13 @@ async function enabledOperations(db: D1Database): Promise<{ compiled: WriteOpera
 }
 
 /**
- * Stage 1 M4-W2 (N46): the connected tools' writes the agent may ask for now: none unless MCP writes are on in this
- * build and the operation is on in the ceiling; then each confirmed write tool of each live, unpaused connection, from
- * the hub now. A name that clashes with a compiled tool is left out (a connection's slug can't be `shopify` or `slack`,
- * so none should).
+ * Stage 1 M4-W2 (N46): the connected tools' writes the agent may ask for now: none unless the master switch
+ * `t:mcp_writes` is on (Stage 2 A6, read now) and the operation is on in the ceiling; then each confirmed write tool of
+ * each live, unpaused connection, from the hub now (none while the hub's own `MCP_WRITES` is off). A name that clashes
+ * with a compiled tool is left out (a connection's slug can't be `shopify` or `slack`, so none should).
  */
 async function connectedWrites(d: ActionsRouteDeps, mcpOn: boolean): Promise<ConnectionWriteTools[]> {
-  if (!mcpOn || d.mcpWritesOn !== true) return []
+  if (!mcpOn || !(await mcpWritesOn(d.db))) return []
   const compiled = new Set(Object.values(OPERATIONS).map(e => e.tool))
   return (await d.rpc.writeTools()).map(c => ({ ...c, writeTools: c.writeTools.filter(t => !compiled.has(t.hubName)) }))
 }
@@ -383,7 +379,6 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
       ...(connected ? { connections: async () => connected.connections } : {}),
     }),
     schedule: (actionId, atMs) => d.rpc.poke({ kind: SEND_KIND, id: sendTaskId(actionId), dueAtMs: atMs }),
-    mcpWritesOn: d.mcpWritesOn === true,
   })
   const r = await port.request(
     { asker: who.asker, origin: who.origin, chatId: admitted.chatId, nowMs, invocation: { runId: admitted.runId, turnId: admitted.turnId, toolUseId: admitted.toolUseId }, jobId: admitted.jobId },
