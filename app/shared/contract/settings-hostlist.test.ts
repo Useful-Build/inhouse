@@ -69,9 +69,10 @@ describe('t:webfetch (failures 1-3)', () => {
     for (const [v, ok] of cases) expect(saves(v), v).toBe(ok)
   })
   // Real domain names (an alphabetic top label): the list saves exactly when the protocol takes each host.
-  test.prop([fc.array(fc.domain(), { minLength: 1, maxLength: 6 })])('a list of domains saves exactly when the protocol takes each one', hosts => {
+  test.prop([fc.array(fc.domain(), { minLength: 1, maxLength: 6 })])('a list of domains saves exactly when the protocol takes each one and the runner guard would', hosts => {
     const v = hosts.join('\n')
-    const expected = hosts.every(h => protocolHost.safeParse(h).success)
+    // The wire schema takes any name of the pattern; the save also refuses what the runner's guard refuses (local names, `--` labels).
+    const expected = hosts.every(h => protocolHost.safeParse(h).success && hostNeverReachable(h) === null)
     expect(saves(v), JSON.stringify(v)).toBe(expected)
     expect(meetsRule(settingRow('t:webfetch')!.rule, v), JSON.stringify(v)).toBe(expected)
   })

@@ -207,6 +207,13 @@ describe('open mode: any public host name, every other check kept (M3-F, N29, fa
     expect(await bad.res.text()).toBe('WebFetch refused: dns')
     expect(bad.fetched.map(f => f.url)).toEqual(['https://docs.example.com/a'])
   })
+  it('open mode refuses a punycode or `--` host and a local name before any lookup (the host-list rule, A2)', async () => {
+    for (const host of ['xn--bcher-kva.example', 'erp.local', 'shop.internal', 'ab--cd.example.com']) {
+      const r = await run(`https://${host}/x`, { mode: 'open' })
+      expect(await r.res.text(), host).toBe('WebFetch refused: address')
+      expect(r.fetched, host).toEqual([])
+    }
+  })
   it('a failed mode read refuses (settings) before any lookup or fetch', async () => {
     const r = await run('https://docs.example.com/a', { mode: 'throws', list: ALL })
     expect(await r.res.text()).toBe('WebFetch refused: settings')

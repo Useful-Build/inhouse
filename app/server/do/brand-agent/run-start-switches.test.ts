@@ -35,8 +35,7 @@ describe('buildStart: the switches', () => {
     }
     expect(parses(buildStart(input({ webSearch: true }))).webSearch).toBe(true)
   })
-  // Not `--` in the third and fourth places: the protocol's host rule refuses those labels (A2).
-  const LABEL = fc.stringMatching(/^[a-z0-9]([a-z0-9-]{0,8}[a-z0-9])?$/).filter(l => l.slice(2, 4) !== '--')
+  const LABEL = fc.stringMatching(/^[a-z0-9]([a-z0-9-]{0,8}[a-z0-9])?$/)
   const HOST = fc.tuple(LABEL, fc.constantFrom('com', 'org', 'test')).map(([a, b]) => `${a}.${b}`)
   prop.prop([fc.uniqueArray(HOST, { maxLength: 8 }), fc.option(fc.boolean(), { nil: undefined })])('a listed set of hosts is sent exactly, and the start parses', (hosts, webSearch) => {
     const s = parses(buildStart(input({ webFetchDomains: hosts, webSearch })))

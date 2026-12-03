@@ -345,7 +345,8 @@ describe('the guarded options', () => {
     for (const name of ['example.com', 'docs.example.org', 'local.example.com', 'internal.example.com', 'a-b.co.uk'])
       expect(() => assertFetchDomain(parseHostlist(name)![0]!, ADDRS), name).not.toThrow()
   })
-  it.prop([fc.array(domain, { minLength: 1, maxLength: 5 })])('every list that saves passes the guard host by host', (hosts) => {
+  const mixed = fc.oneof(domain, fc.domain(), fc.constantFrom('erp.local', 'a.xn--p1ai', 'ab--cd.example.com', 'x.svc', 'nas.home.arpa', 'a.lan'), fc.tuple(label, fc.constantFrom(...LOCAL_SUFFIXES)).map(([a, s]) => `${a}${s}`))
+  it.prop([fc.array(mixed, { minLength: 1, maxLength: 5 })])('every list that saves passes the guard host by host (parseHostlist does the filtering)', (hosts) => {
     const saved = parseHostlist(hosts.join('\n'))
     if (saved !== null) for (const h of saved) expect(() => assertFetchDomain(h, ADDRS), h).not.toThrow()
   })
