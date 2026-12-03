@@ -87,7 +87,7 @@ test('"Invoice #1042.pdf" is accepted and kept as "Invoice No. 1042.pdf"; a back
   expect(got.status, got.text).toBe(200)
   expect(got.bytes.equals(pdf)).toBe(true)
   expect(got.headers['content-disposition']).toContain('filename="Invoice No. 1042.pdf"')
-  for (const name of ['bad\\name #1.pdf', 'a/b #1.pdf', '..']) expectError(await upload(request, dana, chatId, name, 'x'), 400, 'invalid')
+  for (const name of ['bad\\name #1.pdf', 'a/b #1.pdf', '..']) expectError(await upload(request, dana, chatId, name, 'x'), 400, 'invalid', 'bad_name')
 })
 
 test('another member, the Admin and smoke get 404 on someone else\'s chat and its input file', async ({ request }) => {
