@@ -5,13 +5,15 @@ import { cn } from '@/lib/utils'
 import { agent, demo } from '../agent'
 import type { SupportGrant } from '../agent'
 import { keepUnitsTogether } from '../agent/clock'
-import { STAGE_TAGS, memberFor, stageLocked, userName } from '../state/derive'
+import { STAGE_TAGS, listState, memberFor, stageLocked, userName } from '../state/derive'
 import { backToSettingsMenu, useCtx, useUi } from '../state/store'
 import { Avatar, Button, EmptyState, Icon, IconButton, InhouseMark, NavItem, PageHeader, SectionHeader, StageTag, Switch, SwitchLook } from '../ui'
 import { Confirm, SearchBox, Select, TAP } from '../ui/fields'
 import { Badge } from '@/components/ui/badge'
 import { GRANT_HOURS } from '../../shared/contract/keys'
 import { LoadError } from '../ui/retry'
+import { NotRead } from '../ui/list-state'
+import { gateOf } from './list-gate'
 import { InviteDialog } from './settings/InviteDialog'
 import { Permissions } from './settings/Permissions'
 import { Ceiling } from './settings/Ceiling'
@@ -264,8 +266,12 @@ export function Settings() {
   const ctx = useCtx()
   const { agent: st, data } = ctx
   const { usage } = data
-  const ui = useUi()
-  const { setTab, phone } = ui
+  // Selectors, not the whole store (U-14): typing anywhere else in the app doesn't render Settings again.
+  const setTab = useUi(s => s.setTab)
+  const phone = useUi(s => s.phone)
+  const setMenu = useUi(s => s.setMenu)
+  // The actions never change: read once, not subscribed.
+  const ui = useUi.getState()
   const me = useSyncExternalStore(agent.subscribe, agent.me)
   const [inviting, setInviting] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -291,7 +297,7 @@ export function Settings() {
   // The list shows only while `approves` (see `waiting` in env), so leaving the page needs no reset here.
   useEffect(() => { if (approves) void waitingStore.open() }, [approves, waitingStore])
   // Phone: the menu alone, or the picked page alone with Back to the menu (the store forgets which when Settings is left).
-  const atMenu = phone && ui.setMenu
+  const atMenu = phone && setMenu
   // A new screen starts at its top.
   useLayoutEffect(() => {
     if (!phone) return
@@ -429,6 +435,11 @@ export function Settings() {
           {pageResources(setTab, showGrant).filter(k => data.resources[k].status === 'error').map(k => (
             <LoadError key={k} what={RESOURCE_NAMES[k] ?? k} error={data.resources[k].error} onRetry={() => { agent.retry(k).catch(() => undefined) }} />
           ))}
+          {/* A list the Inhouse team's client didn't read says so, never the brand's empty words (U-06). */}
+          {pageResources(setTab, showGrant).filter(k => listState(data, k) === 'not-read').map(k => {
+            const gate = gateOf(data, k)
+            return <NotRead key={k} onLoad={gate.onLoad} />
+          })}
           {hidesControls && (
             <p role="note" className="mt-3 flex items-center gap-2 text-sm text-foreground-3">
               <Icon name="desktop_windows" size={16} className="flex-none" />Change these on a computer.

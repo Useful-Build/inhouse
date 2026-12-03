@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils'
 import { isStoppedNote, openAnswering, openChatKey, openRun, useCtx, useUi } from '../state/store'
 import type { QueuedMsg } from '../state/store'
 import { Confirm, TAP } from '../ui/fields'
+import { Skeleton } from '@/components/ui/skeleton'
 import { AttachmentChip, Button, Icon, IconButton, MenuItem, StageTag } from '../ui'
 import { PromptBentoSlot } from '../ui/chat'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -168,6 +169,24 @@ function Thread() {
   // turn is in before its first part draws.
   const startedHere = useUi(s => openId !== null && s.started.some(c => c.id === openId))
   const historyIn = !noSeed || startedHere || history?.state === 'ready'
+  // Opening a stored chat (U-04): a quiet loading state until its history is in, and a plain line if nothing could be read.
+  const firstRead = noSeed && !startedHere && msgs.length === 0
+  const historyLoading = firstRead && history?.state === 'loading'
+  const historyFailed = firstRead && history?.state === 'error'
+
+  // A finished answer's steps are read when its row comes near the view (U-04), not for every answer when a chat opens.
+  const [nearTraces, setNearTraces] = useState<ReadonlySet<string>>(() => new Set())
+  useEffect(() => {
+    const root = viewport.current
+    if (!root) return
+    const rows = [...root.querySelectorAll<HTMLElement>('[data-answer][data-trace]')].filter(el => !nearTraces.has(el.dataset.trace!))
+    if (rows.length === 0) return
+    const add = (ids: string[]) => setNearTraces(cur => (ids.every(i => cur.has(i)) ? cur : new Set([...cur, ...ids])))
+    if (typeof IntersectionObserver === 'undefined') { add(rows.map(el => el.dataset.trace!)); return }
+    const io = new IntersectionObserver(entries => add(entries.filter(e => e.isIntersecting).map(e => (e.target as HTMLElement).dataset.trace!)), { rootMargin: '400px 0px' })
+    rows.forEach(el => io.observe(el))
+    return () => io.disconnect()
+  })
   const [seen, setSeen] = useState<{ key: string | null; ids: ReadonlySet<string>; skip: ReadonlySet<string> }>({ key: openId, ids: new Set(), skip: new Set() })
   let seenNow = seen.key === openId ? seen : { key: openId, ids: new Set<string>(), skip: new Set<string>() }
   // This tab's own run (a send from here) always counts; a turn only the stream reports (`view.live`, a replay) counts once
@@ -374,10 +393,17 @@ function Thread() {
           <ThreadViewport ref={viewport} className="px-(--app-pad-x)">
             <div className="mx-auto flex w-full max-w-chat-column flex-col pt-2">
               {/* Outside the log: earlier messages load above the first row, and the view keeps its place. */}
+              {historyLoading && (
+                <div role="status" data-chat-loading className="mt-6 flex flex-col gap-5.5">
+                  <span className="sr-only">Loading this chat</span>
+                  <Skeleton aria-hidden="true" className="h-10 w-2/5 animate-none self-end rounded-2xl" />
+                  <Skeleton aria-hidden="true" className="h-24 w-4/5 animate-none rounded-3xl" />
+                </div>
+              )}
               {history && (history.next !== null || history.state === 'error') && (
                 <div className="mt-2 flex justify-center">
                   <Button variant="soft" size="sm" disabled={history.state === 'loading'} onClick={() => loadHistory(openId!, history.state !== 'error' || history.next !== null)}>
-                    {history.state === 'error' ? "Couldn't load earlier messages. Try again" : 'Show earlier messages'}
+                    {historyFailed ? "Couldn't load this chat. Try again" : history.state === 'error' ? "Couldn't load earlier messages. Try again" : 'Show earlier messages'}
                   </Button>
                 </div>
               )}
@@ -442,12 +468,12 @@ function Thread() {
                 const endsTurn = !streaming
                 const lastMsg = b.ms[b.ms.length - 1]
                 const traceId = lastMsg.trace
-                const tr = endsTurn ? traceOf(traceId) : null
+                const tr = endsTurn && nearTraces.has(traceId) ? traceOf(traceId) : null
                 // A draft to approve is its own card after the answer's; everything else is in the answer's card.
                 const inCard = b.ms.filter(x => x.part.type !== 'approval')
                 const drafts = b.ms.filter(x => x.part.type === 'approval')
                 return (
-                  <ThreadRow key={b.ms[0].id} id={b.ms[0].id} data-chat-msg data-answer className={`group/msg relative flex flex-col ${mt}`}>
+                  <ThreadRow key={b.ms[0].id} id={b.ms[0].id} data-chat-msg data-answer data-trace={endsTurn && traceId !== '' ? traceId : undefined} className={`group/msg relative flex flex-col ${mt}`}>
                     {marks(b.ms[0].id)}
                     {/* The finished steps, collapsed above the card. */}
                     {tr && <StepsLine trace={tr} traceId={traceId} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} at={lastMsg.at} onToggle={onToggleLong} />}

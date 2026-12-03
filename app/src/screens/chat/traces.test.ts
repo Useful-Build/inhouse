@@ -13,8 +13,8 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 async function load() {
   vi.resetModules()
   const { agent } = await import('../../agent')
-  const { traceOf } = await import('./traces')
-  return { agent, traceOf }
+  const { traceOf, traceFailed, retryTrace } = await import('./traces')
+  return { agent, traceOf, traceFailed, retryTrace }
 }
 
 describe('traceOf', () => {
@@ -32,5 +32,20 @@ describe('traceOf', () => {
     expect(traceOf('t_AAAAAAAAAAAAAAAAAAAAAA')).toBeUndefined()
     expect(ask).toHaveBeenCalledTimes(1)
     expect(ask).toHaveBeenCalledWith('t_AAAAAAAAAAAAAAAAAAAAAA')
+  })
+  it('a read that failed is not kept for good (U-04): it shows no steps, says it failed, and Retry asks again', async () => {
+    const { agent, traceOf, traceFailed, retryTrace } = await load()
+    const id = 't_BBBBBBBBBBBBBBBBBBBBBB'
+    const trace = { id, title: '', durationMs: 1, cost: { minor: 0, currency: 'USD' }, tokens: '', steps: [] }
+    const ask = vi.spyOn(agent, 'getTrace').mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(trace)
+    expect(traceOf(id)).toBeUndefined()
+    await vi.waitFor(() => expect(traceFailed(id)).toBe(true))
+    expect(traceOf(id)).toBeNull()
+    expect(ask).toHaveBeenCalledTimes(1)
+    retryTrace(id)
+    expect(traceFailed(id)).toBe(false)
+    expect(traceOf(id)).toBeUndefined()
+    await vi.waitFor(() => expect(traceOf(id)).toEqual(trace))
+    expect(ask).toHaveBeenCalledTimes(2)
   })
 })

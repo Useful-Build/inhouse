@@ -18,7 +18,8 @@ import { ACTION_ROWS_MAX, actionLine, stopAllowing } from './action-rows'
 import { whoseCard } from '../chat/ask-card'
 import type { Whose } from '../chat/ask-card'
 
-export function ActionRows({ needle }: { needle: string }) {
+/** `onCount`: how many rows show (null while the actions are read), so the page says "nothing here" only when nothing does (U-05). */
+export function ActionRows({ needle, onCount }: { needle: string; onCount?: (n: number | null) => void }) {
   const showToast = useUi(s => s.showToast)
   const [actions, setActions] = useState<ActionCard[] | null>(null)
   const [permissions, setPermissions] = useState<Permission[]>([])
@@ -41,6 +42,8 @@ export function ActionRows({ needle }: { needle: string }) {
   }, [brandPerson, readPermissions])
 
   const rows = (brandPerson ? (actions ?? []) : []).filter(a => !needle || actionLine(a, whose(a)).toLowerCase().includes(needle))
+  const count = brandPerson && actions === null ? null : rows.length
+  useEffect(() => { onCount?.(count) }, [count, onCount])
   if (rows.length === 0) return null
   const now = nowOf(), d0 = display()
   const stop = (p: Permission) => {

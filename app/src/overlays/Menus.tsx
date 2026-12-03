@@ -5,7 +5,7 @@ import type { AgentNotification } from '../agent'
 import { showHelpAndGuides } from '../lib/product-flow'
 import { TEAM_SETTINGS_TAB } from '../screens/settings/menu'
 import { useAgentData, useAgentState, useCtx, useUi } from '../state/store'
-import { openRequests, userName } from '../state/derive'
+import { listState, openRequests, userName } from '../state/derive'
 import { fmtWhen } from '../lib/format'
 import { display, nowOf } from '../state/display'
 import { Avatar, EmptyState, Icon, IconTile, MenuItem } from '../ui'
@@ -36,7 +36,9 @@ export function Notifications({ children }: { children: ReactNode }) {
   const items = useNotices()
   const unread = items.filter(n => n.unread).length
   // Never "all caught up" above a line that says something is waiting.
-  const caughtUp = unread === 0 && !items.some(n => n.waiting)
+  // And never before the list is read (U-03): while it loads the pop-up says nothing; a failed read says so, with Retry.
+  const noticeState = listState(useAgentData(), 'notifications')
+  const caughtUp = noticeState === 'ready' && unread === 0 && !items.some(n => n.waiting)
   const markRead = (ids: string[]) => { agent.markNoticesRead(ids).catch(e => console.warn('Inhouse: could not mark notifications read.', e)) }
   return (
     <Popover open={pop === 'notif'} onOpenChange={o => patch({ pop: o ? 'notif' : null })}>
@@ -49,6 +51,12 @@ export function Notifications({ children }: { children: ReactNode }) {
           {unread > 0 && <button type="button" className="rounded-xs text-sm text-foreground-3" onClick={() => markRead(items.map(n => n.id))}>Mark all as read</button>}
         </div>
         {caughtUp && <EmptyState variant="inline" className="my-0 px-3 pt-0 pb-2.5 text-left text-sm">You're all caught up</EmptyState>}
+        {noticeState === 'error' && (
+          <div role="alert" className="flex items-center gap-3 px-3 pt-0 pb-2.5 text-sm text-foreground-2">
+            <span className="min-w-0 flex-1">Couldn't load notifications.</span>
+            <button type="button" className="rounded-xs font-medium text-foreground" onClick={() => { agent.retry('notifications').catch((e: unknown) => console.warn('Inhouse: could not read notifications again.', e)) }}>Retry</button>
+          </div>
+        )}
         {items.map(n => (
           <button key={n.id} type="button" className="flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-accent focus-within:bg-accent"
             onClick={() => { markRead([n.id]); n.go() }}>

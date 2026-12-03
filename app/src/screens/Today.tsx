@@ -14,6 +14,8 @@ import { escapeClosesMenuOnly } from '../ui/dialogs'
 import { Button, CardGrid, EmptyState, Icon, IconButton, InhouseMark, LogoTile, MenuItem, SectionHeader } from '../ui'
 import { PromptBentoSlot } from '../ui/chat'
 import { Select, TAP } from '../ui/fields'
+import { ListGate } from '../ui/list-state'
+import { gateOf } from './list-gate'
 
 const SORT_AMOUNT = 'Biggest amount first'
 const SKELETON_WIDTHS = ['w-39/50', 'w-16/25', 'w-43/50', 'w-7/10', 'w-29/50', 'w-41/50'] // 78, 64, 86, 70, 58 and 82%
@@ -25,6 +27,10 @@ export function Today() {
   const tap = phone ? TAP : undefined
   const f = flags(ctx)
   const copy = todayCopy(ctx)
+  // Today's cards (U-03): a failed read says so with Retry, never "all caught up".
+  const cardsGate = gateOf(ctx.data, 'problems')
+  // The demo's Loading scenario is the morning check itself; in the product the lists are only being read (U-03).
+  const checking = ctx.data.status === 'loading'
   const todaySort = useUi(s => s.todaySort)
   const byAmount = todaySort === 'amount' && !phone
   const cards = issueCards(ctx)
@@ -76,7 +82,9 @@ export function Today() {
 
       {f.isLoading && (
         <div className="mt-7">
-          <SectionHeader icon={<InhouseMark size={16} />} title="Reading your tools" count={`${ctx.data.tools.readDone} of ${ctx.data.tools.connected.length} done`} className="mb-3" />
+          {checking
+            ? <SectionHeader icon={<InhouseMark size={16} />} title="Reading your tools" count={`${ctx.data.tools.readDone} of ${ctx.data.tools.connected.length} done`} className="mb-3" />
+            : <p role="status" data-list-loading className="sr-only">Loading</p>}
           <CardGrid size="wide" aria-hidden="true">
             {SKELETON_WIDTHS.map(w => (
               <div key={w} className="box-border flex min-h-47.5 flex-col gap-2.5 rounded-2xl border border-border bg-card p-4.5">
@@ -91,7 +99,10 @@ export function Today() {
         </div>
       )}
 
-      {!f.noData && (
+      {!f.noData && cardsGate.state !== 'ready' && (
+        <div className="mx-auto mt-7 max-w-today-column"><ListGate {...cardsGate} what="today's cards" /></div>
+      )}
+      {!f.noData && cardsGate.state === 'ready' && (
         <div className="mt-7">
           {(cards.length > 0 || empty.emptyKind === 'aside') && (
             <SectionHeader title={headTitle} count={allApproved || !copy.countLabel ? undefined : copy.countLabel} className="mb-3"

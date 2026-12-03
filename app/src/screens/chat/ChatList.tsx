@@ -5,11 +5,14 @@ import { chatAnswering, chatEntries, useCtx, useUi } from '../../state/store'
 import { Button, EmptyState, Icon, Page, PageHeader, SectionHeader, SelectionBar } from '../../ui'
 import { ChatRow, SuggestionChip } from '../../ui/chat'
 import { SearchBox } from '../../ui/fields'
+import { ListGate } from '../../ui/list-state'
+import { gateOf } from '../list-gate'
 import { fmtDayGroup } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
 
 export function ChatList() {
   const { data, agent: agentState } = useCtx()
+  const chatsGate = gateOf(data, 'chat')
   const openChat = useUi(s => s.openChat)
   const newChat = useUi(s => s.newChat)
   const ask = useUi(s => s.ask)
@@ -94,6 +97,8 @@ export function ChatList() {
                 {/* The button goes with the empty state: focus goes back to the search box. */}
                 <Button variant="outline" onClick={() => { search(''); content.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus() }}>Clear search</Button>
               </>
+            ) : chatsGate.state !== 'ready' ? (
+              <div className="w-full"><ListGate {...chatsGate} what="your chats" /></div>
             ) : (
               <EmptyState className="mt-6 flex w-full flex-col items-center gap-3 py-8">
                 <Icon name="forum" size={28} className="text-muted-foreground" />

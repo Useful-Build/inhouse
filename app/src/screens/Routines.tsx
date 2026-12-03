@@ -10,6 +10,7 @@ import { fmtNextRun, fmtWeekdayAt } from '../lib/format'
 import { display, nowOf } from '../state/display'
 import { useCtx, useUi } from '../state/store'
 import { Badge } from '@/components/ui/badge'
+import { Skeleton } from '@/components/ui/skeleton'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
@@ -18,6 +19,8 @@ import { Confirm, TAP } from '../ui/fields'
 import { NO_MOTION } from '../ui/motion'
 import { claimTrigger, rememberTrigger, restoreFocus, keepForToast } from '../ui/dialogs'
 import { routineSwitch } from './routine-switch'
+import { ListGate } from '../ui/list-state'
+import { gateOf } from './list-gate'
 
 /** A routine as the page lists it: its id (the agent's), whether the demo's stage has it, and whether it is switched on. */
 interface Item { r: RoutineDef; id: string; locked: boolean; on: boolean; key: string }
@@ -75,9 +78,9 @@ export function Routines() {
             <Icon name="add" size={18} />New routine
           </Button>
         )} />
-      {list.length === 0 && (
-        <EmptyState className="mt-6">{data.status === 'loading' ? 'Still reading your tools. Your routines show here in a moment.' : 'No routines yet. Ask for one in a chat.'}</EmptyState>
-      )}
+      <ListGate {...gateOf(data, 'routines')} what="your routines">
+        {list.length === 0 && <EmptyState className="mt-6">No routines yet. Ask for one in a chat.</EmptyState>}
+      </ListGate>
       <ul className="mt-6 flex list-none flex-col gap-2.5 p-0">
         {list.map(it => {
           const { r, locked } = it
@@ -303,7 +306,14 @@ function RoutineSheet({ item, phone, paused, actions, onClose }: { item: Item; p
               {"Couldn't load the last runs."}
               <Button variant="ghost" size="sm" onClick={() => setAttempt(n => n + 1)}>Try again</Button>
             </div>
-          ) : history === undefined ? null : history.length === 0 ? <p className="mt-2 text-sm text-foreground-3">Not run yet.</p> : (
+          ) : history === undefined ? (
+            // A small skeleton while the last runs are read (U-04), so "Made by" below doesn't move when they land.
+            <div role="status" data-runs-loading className="mt-2 flex flex-col gap-2">
+              <span className="sr-only">Loading the last runs</span>
+              <Skeleton aria-hidden="true" className="h-3.5 w-3/5 animate-none rounded-sm" />
+              <Skeleton aria-hidden="true" className="h-3.5 w-2/5 animate-none rounded-sm" />
+            </div>
+          ) : history.length === 0 ? <p className="mt-2 text-sm text-foreground-3">Not run yet.</p> : (
             <ul aria-label="Last runs" className="m-0 list-none p-0">
               {routineRunLines(history, nowOf()).map((l, i) => {
                 const trace = l.trace && traceOf(l.trace) ? l.trace : undefined

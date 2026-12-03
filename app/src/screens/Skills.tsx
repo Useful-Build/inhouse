@@ -17,6 +17,8 @@ import { Button, CardGrid, EmptyState, Icon, IconButton, IconTile, LogoTile, Men
 import { Confirm, SearchBox, TAP } from '../ui/fields'
 import { rememberTrigger, triggerTogglesMenu } from '../ui/dialogs'
 import { Markdown } from './chat/markdown'
+import { ListGate } from '../ui/list-state'
+import { gateOf } from './list-gate'
 
 const SECTION_HEAD = 'mb-1.5'
 const TABS: [SkillTab, string][] = [['all', 'All'], ['team', 'By Inhouse team'], ['mine', 'By your team']]
@@ -32,7 +34,7 @@ const skillKey = (name: string) => `s:${name}`
 export function Skills() {
   const ctx = useCtx()
   const { S, agent: st, data } = ctx
-  const loading = data.status === 'loading'
+  const gate = gateOf(data, 'skills')
   const tab = useUi(s => s.skillTab)
   const patch = useUi(s => s.patch)
   const newChat = useUi(s => s.newChat)
@@ -62,10 +64,10 @@ export function Skills() {
         <Button size="lg" onClick={() => newChat(CREATE_SKILL_PROMPT)}><Icon name="add" size={18} />Create a skill</Button>
       </div>
       <Separator className="mt-6.5 mb-4 bg-border" />
-      <SectionHeader title="Your skills" count={list.length} className={SECTION_HEAD} />
-      {list.length === 0 && (loading
-        ? <EmptyState>Still reading your tools. Your skills show here in a moment.</EmptyState>
-        : <EmptyState variant="inline">{needle ? `No skills match "${query.trim()}".` : 'No skills in this list.'}</EmptyState>)}
+      <SectionHeader title="Your skills" count={gate.state === 'ready' ? list.length : undefined} className={SECTION_HEAD} />
+      <ListGate {...gate} what="your skills">
+        {list.length === 0 && <EmptyState variant="inline">{needle ? `No skills match "${query.trim()}".` : 'No skills in this list.'}</EmptyState>}
+      </ListGate>
       <CardGrid size="lg" variant="rows">
         {list.map(s => {
           const locked = stageLocked(ctx, s.need)

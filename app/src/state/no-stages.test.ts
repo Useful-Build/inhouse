@@ -18,12 +18,14 @@ import { setNow } from './display'
 
 const stub = new HttpAgent()
 const EMPTY = stub.read()
+/** Every list read: the data has arrived (U-03 judges Today on its own lists, not on `status` alone). */
+const ALL_READ = Object.fromEntries(Object.keys(EMPTY.resources).map(k => [k, { status: 'ready' }])) as AgentData['resources']
 const NO_STATE = stub.getSnapshot()
 const STAGES: StageIndex[] = [0, 1, 2]
 const at = (iso: string): Instant => ({ iso, ms: Date.parse(iso) })
 const SHOPIFY: ToolDetail = { accountId: 'shopify:store', name: 'Shopify', desc: 'd', ex: ['Q?'], read: 'r', draft: 'd', run: 'by itself', conn: 'c', site: 'shopify.com', since: at('2026-11-20T09:00:00.000Z') }
 const ctxOf = (S: StageIndex, noStages: boolean, data: Partial<AgentData> = {}): Ctx =>
-  ({ S, agent: NO_STATE, data: { ...EMPTY, status: 'ready', ...data } as AgentData, ...(noStages ? { noStages: true } : {}) })
+  ({ S, agent: NO_STATE, data: { ...EMPTY, status: 'ready', resources: ALL_READ, ...data } as AgentData, ...(noStages ? { noStages: true } : {}) })
 
 describe('stageLocked', () => {
   test('the product never locks anything, at any stage and any need', () => {

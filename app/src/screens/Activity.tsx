@@ -16,6 +16,8 @@ import { Button, EmptyState, Icon, IconButton, Page, PageHeader, SectionHeader, 
 import { SearchBox, TAP } from '../ui/fields'
 import { NO_MOTION } from '../ui/motion'
 import { claimTrigger, keepForToast, rememberTrigger, restoreFocus } from '../ui/dialogs'
+import { ListGate } from '../ui/list-state'
+import { gateOf } from './list-gate'
 
 const TABS: [ActivityFilter, string][] = [['all', 'All'], ['needs', 'Needs you'], ['change', 'Changes']]
 
@@ -45,8 +47,12 @@ export function Activity() {
   const days: Day[] = groupByDay(rows).map(d => ({ label: dayName(d.rows[0]), rows: d.rows }))
   // The open row is looked up in every row, not just the shown ones, so a search typed behind the sheet doesn't close it.
   const openRow = open ? all.find(r => r.key === open) : undefined
+  // The action rows count too (U-05): "nothing here" only when neither list shows a row, and not while the actions are read.
+  const [actionsShown, setActionsShown] = useState<number | null>(null)
+  const actionsOn = filter !== 'needs'
+  const noActions = !actionsOn || actionsShown === 0
   const empty = {
-    all: ctx.data.status === 'loading' ? 'Still reading your tools. What your Inhouse agent does shows here.' : 'Nothing yet. Lines show here once your Inhouse agent starts working.',
+    all: 'Nothing yet. Lines show here once your Inhouse agent starts working.',
     change: 'Nothing has been changed yet.',
     needs: 'Nothing needs you right now.',
   }[filter]
@@ -59,10 +65,12 @@ export function Activity() {
         <Segmented label="Filter activity" value={filter} options={TABS} onChange={v => { patch({ actFilter: v }); setOpen(null) }} />
       </div>
       {/* Stage 1 M2-H: the agent's actions (the demo's are its sample cards). Not "Needs you": Approvals answers those. */}
-      {filter !== 'needs' && <ActionRows needle={needle} />}
-      {days.length === 0 && (needle
-        ? <EmptyState variant="inline" className="mt-7">No lines match "{query.trim()}".</EmptyState>
-        : <EmptyState className="mt-6">{empty}</EmptyState>)}
+      {actionsOn && <ActionRows needle={needle} onCount={setActionsShown} />}
+      <ListGate {...gateOf(ctx.data, 'activity')} what="Activity">
+        {days.length === 0 && noActions && (needle
+          ? <EmptyState variant="inline" className="mt-7">No lines match "{query.trim()}".</EmptyState>
+          : <EmptyState className="mt-6">{empty}</EmptyState>)}
+      </ListGate>
       {days.map(day => (
         <section key={day.label} aria-label={day.label}>
           <SectionHeader title={day.label} className="mt-6 mb-2.5" />

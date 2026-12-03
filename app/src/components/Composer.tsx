@@ -7,7 +7,7 @@ import { agent, demo } from '../agent'
 import type { Attachment } from '../agent/types'
 import { showComposerDemoStubs } from '../lib/product-flow'
 import { dropFile, keepFile } from '../state/pending-files'
-import { activeMode, emptyToolsNote, readingTools, thinkingModes, toolCounts, toolDetail } from '../state/derive'
+import { activeMode, emptyToolsNote, modelsReady, readingTools, thinkingModes, toolCounts, toolDetail } from '../state/derive'
 import { openAnswering, openChatKey, useCtx, useUi } from '../state/store'
 import { cn } from '@/lib/utils'
 import { AttachmentChip, Button, Icon, IconButton, LogoCount, LogoTile, SwitchLook } from '../ui'
@@ -191,10 +191,11 @@ export function Composer({ variant, showToolsLabel }: { variant: 'today' | 'chat
   // Stubs say what they are (M36).
   const demoStubs = showComposerDemoStubs(demo !== null)
   const notConnected = (what: string) => useUi.getState().showToast(`${what} isn't connected in this demo.`, { icon: 'info', ms: 4000 })
-  const noModel = thinkingModes(data, ctx.agent.settings).every(m => !m.on)
-  const canSend = !!draft.trim() && !noModel
+  // While the models are read there is nothing to say (U-03): Send waits, and no "No model yet" bar flashes.
+  const { loading: modelsLoading, noModel } = modelsReady(data, ctx.agent.settings)
+  const canSend = !!draft.trim() && !noModel && !modelsLoading
   const send = () => {
-    if (!draft.trim() || noModel) return
+    if (!canSend) return
     setRejected([])
     // Editing goes first: it replaces the old question (and stops an answer to it). Over a running answer a message
     // waits above the box for its turn.

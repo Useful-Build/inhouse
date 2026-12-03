@@ -140,6 +140,9 @@ const replaceChat = (list: ChatSummary[], c: ChatSummary): ChatSummary[] => (lis
 /** A chat's place in the list: newest activity first, ties by id (the server's order). */
 const byRecent = (a: ChatSummary, b: ChatSummary) => b.at.ms - a.at.ms || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
 
+/** A list the Inhouse team's client didn't read (U-06): it shows "not shown", never the brand's empty words. */
+const NOT_READ: ResourceStatus = { status: 'ready', notRead: true }
+
 /** The resources with no read until their phase. */
 const NOTHING_TO_READ = Object.fromEntries(RESOURCE_KEYS.filter(k => !LOADED.includes(k)).map(k => [k, { status: 'ready' }])) as Record<ResourceKey, ResourceStatus>
 
@@ -489,12 +492,12 @@ export class HttpAgent implements AgentClient {
   }
 
   private async loadMemory(asked = false) {
-    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('memory', { status: 'ready' })
+    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('memory', NOT_READ)
     try {
       const memory = await readMemory(this.http)
       this.patch({ memory, res: { ...this.s.res, memory: { status: 'ready' } } })
     } catch (e) {
-      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('memory', { status: 'ready' })
+      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('memory', this.s.me?.role === 'inhouse' ? NOT_READ : { status: 'ready' })
       this.failStatus('memory', e)
     }
   }
@@ -504,12 +507,12 @@ export class HttpAgent implements AgentClient {
    * `support.access` line, so it reads chats only when asked. Without a live grant it's refused: nothing to show.
    */
   private async loadChats(asked = false) {
-    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('chat', { status: 'ready' })
+    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('chat', NOT_READ)
     try {
       const page = await readChats(this.http, { limit: CHAT_PAGE })
       this.patch({ chats: this.mergeChats(page.items), chatsNext: page.nextCursor, res: { ...this.s.res, chat: { status: 'ready' } } })
     } catch (e) {
-      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('chat', { status: 'ready' })
+      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('chat', this.s.me?.role === 'inhouse' ? NOT_READ : { status: 'ready' })
       this.failStatus('chat', e)
     }
   }
@@ -531,20 +534,20 @@ export class HttpAgent implements AgentClient {
    * a `support.access` line, so it reads Activity only when asked. Without a live grant it's refused: nothing to show.
    */
   private async loadActivity(asked = false, refresh = false) {
-    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('activity', { status: 'ready' })
+    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('activity', NOT_READ)
     try {
       const page = await readActivityPage(this.http, { limit: ACTIVITY_PAGE })
       this.patch({ activity: page.items, res: { ...this.s.res, activity: { status: 'ready' } } })
     } catch (e) {
       if (refresh) return this.afterRefreshFailed(e, 'Activity')
-      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('activity', { status: 'ready' })
+      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('activity', this.s.me?.role === 'inhouse' ? NOT_READ : { status: 'ready' })
       this.failStatus('activity', e)
     }
   }
 
   /** Route 62, every page. As Activity: the Inhouse team reads it only when asked (each read writes a `support.access` line). */
   private async loadLibrary(asked = false, refresh = false) {
-    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('library', { status: 'ready' })
+    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('library', NOT_READ)
     try {
       let files: LibraryFile[] | null = null
       // A read a Library write overtook (it finished, or is still on its way, after the read began) may predate it: its
@@ -562,7 +565,7 @@ export class HttpAgent implements AgentClient {
       this.patch({ files, gone, res: { ...this.s.res, library: { status: 'ready' } } })
     } catch (e) {
       if (refresh) return this.afterRefreshFailed(e, 'the Library')
-      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('library', { status: 'ready' })
+      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('library', this.s.me?.role === 'inhouse' ? NOT_READ : { status: 'ready' })
       this.failStatus('library', e)
     }
   }
@@ -572,13 +575,13 @@ export class HttpAgent implements AgentClient {
    * line); without a live grant it's refused: nothing to show.
    */
   private async loadRoutines(asked = false) {
-    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('routines', { status: 'ready' })
+    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('routines', NOT_READ)
     try {
       const list = await readRoutines(this.http)
       this.commit(this.withRoutines(this.s, list.routines, list.deleted, list.enabled))
       this.setStatus('routines', { status: 'ready' })
     } catch (e) {
-      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('routines', { status: 'ready' })
+      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('routines', this.s.me?.role === 'inhouse' ? NOT_READ : { status: 'ready' })
       this.failStatus('routines', e)
     }
   }
@@ -640,7 +643,7 @@ export class HttpAgent implements AgentClient {
    * The cards come as the server lists them (set aside ones left out); `state.setAside` holds the records of the hidden ones.
    */
   private async loadProblems(asked = false, refresh = false) {
-    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('problems', { status: 'ready' })
+    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('problems', NOT_READ)
     try {
       // A read a card's write overlapped may predate it (the card back, its Undo lost): read again once the writes are done.
       // Every try overlapped: a refresh keeps what is shown; a first read or a Retry takes one more read as it comes, so
@@ -651,7 +654,7 @@ export class HttpAgent implements AgentClient {
       this.setStatus('problems', { status: 'ready' })
     } catch (e) {
       if (refresh) return this.afterRefreshFailed(e, 'Today')
-      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('problems', { status: 'ready' })
+      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('problems', this.s.me?.role === 'inhouse' ? NOT_READ : { status: 'ready' })
       this.failStatus('problems', e)
     }
   }
