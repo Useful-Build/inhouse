@@ -623,6 +623,26 @@ describe('a text file past 5,000 tokens: the per-file filter (S-18)', () => {
     expect(hubCalls).toEqual(['notes_search'])
   })
 
+  it('a filter key names the digest set: any order gives the same key; one digest changed, added or dropped gives another', async () => {
+    const set = await Promise.all(['a@shop-example.net', '#100001', '5550100001', 'cust_000001ab', 'b@shop-example.net'].map(t => digestToken(HASH_KEY, t)))
+    const key = await filterKeyOf(HASH_KEY, set)
+    expect(key).toMatch(/^[0-9a-f]{64}$/)
+    expect(await filterKeyOf(HASH_KEY, [...set].reverse())).toBe(key)
+    expect(await filterKeyOf(HASH_KEY, [set[2]!, set[0]!, set[4]!, set[1]!, set[3]!])).toBe(key)
+    const others = new Set<string>()
+    for (let i = 0; i < set.length; i++) {
+      const flipped = [...set]
+      flipped[i] = `${set[i]!.slice(0, 31)}${set[i]!.endsWith('0') ? '1' : '0'}`
+      others.add(await filterKeyOf(HASH_KEY, flipped))
+    }
+    others.add(await filterKeyOf(HASH_KEY, set.slice(1)))
+    others.add(await filterKeyOf(HASH_KEY, [...set, await digestToken(HASH_KEY, 'c@shop-example.net')]))
+    // Another hash key never finds this filter either.
+    others.add(await filterKeyOf(`${HASH_KEY}-next`, set))
+    expect(others.has(key)).toBe(false)
+    expect(others.size).toBe(set.length + 3)
+  })
+
   it('a re-read whose token set differs from the stored one (a tokenizer change) writes the new set whole, never refreshes the old', async () => {
     let now = BASE_NOW
     const store = taintStore(db, HASH_KEY, () => now)

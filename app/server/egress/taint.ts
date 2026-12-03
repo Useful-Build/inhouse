@@ -63,7 +63,9 @@
 //    a run's file restore leaves such a file out of the work folder rather than failing the run);
 //  - junk files can fill the per-file filters (the agent can save and re-read large text outputs): every real big file
 //    after that is refused until the junk is 7 days old. Availability only: nothing live is evicted, so nothing leaks;
-//    each refusal logs `egress_taint_files_full` with the live total and the cap;
+//    each refusal logs `egress_taint_files_full` with the live total and the cap. Likewise a tokenizer change gives each
+//    big file a new token set and so a new filter beside its old one, which roughly doubles live filter use for up to
+//    7 days (until the old filters expire): availability only, the same refusal and log when it no longer fits;
 //  - JSON embedded in non-JSON text is read as raw text, so its escapes can still glue a character onto a token
 //    (`\nalice@...` as `nalice@...`): a tool answer like `Result: {...}`, and a file of JSON or NDJSON the agent or a
 //    person saved as `text/plain` or `text/csv`, which `/files/` serves today;
