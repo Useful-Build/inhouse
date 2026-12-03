@@ -435,9 +435,6 @@ interface Server {
   skillsDeleted: Record<string, true>
   skillsChanged: Record<string, Instant>
 }
-/** What every brand person may do, a member as much as an admin (U-12; the server's rows 63 and 81). */
-const BRAND_PERSON_CAN: ReadonlySet<string> = new Set(['upload', 'teamRequest'])
-
 /** What the mock says to someone without `approveMemory` (the server's matrix refuses routes 77 and 78 the same way). */
 const WAITING_REFUSED = 'Only admins and the Inhouse team can see what waits for an OK.'
 /** What the mock says to a Member who picks or saves Slack channels (the server's matrix refuses routes 74 and 75 the same way). */
@@ -953,7 +950,7 @@ export class MockAgent implements AgentClient {
     if (this.meSnap && key.every((k, i) => k === this.meSnap!.key[i])) return this.meSnap.me
     const m = this.members().find(x => x.id === ME_ID)!
     const admin = m.role === 'admin'
-    const can = Object.fromEntries(CAN_KEYS.map(k => [k, k === 'viewMembers' || k === 'viewAudit' || k === 'exportAudit' || BRAND_PERSON_CAN.has(k) ? true : admin])) as Can
+    const can = Object.fromEntries(CAN_KEYS.map(k => [k, k === 'viewMembers' || k === 'viewAudit' || k === 'exportAudit' ? true : admin])) as Can
     const me: Me = { memberId: ME_ID, name: m.name, email: m.email, role: m.role, can, photoUrl: m.photo, grant: null }
     this.meSnap = { key, me }
     return me

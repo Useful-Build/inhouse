@@ -254,8 +254,6 @@ export const DESIGN_CAN_ROWS: CanRows = {
   exportAudit: { method: 'GET', pattern: '/api/audit/export.csv' },
   approveMemory: { method: 'PUT', pattern: '/api/memory/brand/:id/approved' },
   exportData: { method: 'GET', pattern: '/api/data-access/export' },
-  upload: { method: 'POST', pattern: '/api/library/uploads' },
-  teamRequest: { method: 'POST', pattern: '/api/team-requests' },
 }
 
 const unwired = () => Promise.reject(new Error('stores not wired'))

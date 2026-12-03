@@ -12,13 +12,12 @@ export const RESOURCE_KEYS = [
 export const CAN_KEYS = [
   'invite', 'changeRole', 'remove', 'editBrandSettings', 'editTechnical', 'switchModel', 'grantSupport',
   'viewMembers', 'viewAudit', 'exportAudit', 'approveMemory', 'exportData',
-  // U-12: an upload to the Library and a request to the Inhouse team (rows 63 and 81). The Inhouse team's sign-in has
-  // neither, so the UI never offers what the server refuses. A chat and the bell (rows 29 and 60) are `personal` rows,
-  // which `canFor` can't judge without the record: src/state/can.ts derives them from the role those rows allow.
-  'upload', 'teamRequest',
 ] as const
 
-/** The roles a chat turn and the bell allow (rows 29 and 60, `personal`): the client offers both to exactly these (U-12). */
+/**
+ * The roles a chat, the bell, an upload and a request to the Inhouse team allow (rows 23, 29, 60, 63, 81 and 100): the
+ * client offers each to exactly these (U-12, src/state/can.ts; build-support/can-roles.test.ts pins the rows to it).
+ */
 export const BRAND_PERSON_ROLES = ['member', 'admin'] as const
 
 /** How long a support grant may run, in hours. */
