@@ -139,6 +139,70 @@ describe('with the real object gate (failure 2)', () => {
   })
 })
 
+describe('the Inhouse spend ceiling, s:cap_ceiling (A3)', () => {
+  const cap = (value: unknown, ifRev: number) => json(put('brand', 's:cap', { value, ifRev }).res)
+  const ceiling = (value: unknown, ifRev: number) => json(inhousePut('s:cap_ceiling', { value, ifRev }).res)
+  const technicalRow: AccessRow = { method: 'PUT', pattern: '/api/settings/technical/:key', class: 'technical', allow: ['inhouse', 'admin'], adminWrite: true }
+  it('only the Inhouse team writes it; an Admin reads it and is refused a write before anything is saved', async () => {
+    expect((await ceiling('$50', 0)).body).toMatchObject({ key: 's:cap_ceiling', value: '$50', rev: 1 })
+    const { c } = ctx(stores, personPrincipal(admin, 'admin'), { method: 'GET', path: '/api/settings/technical' })
+    const list = (await json(getTechnicalSettings(c))).body as { items: { key: string; value: unknown }[] }
+    expect(list.items.find(i => i.key === 's:cap_ceiling')?.value).toBe('$50')
+    const principal = personPrincipal(admin, 'admin')
+    const gate = objectGate(principal, technicalRow, 1_800_000_000_000)
+    const g = ctx(stores, principal, { method: 'PUT', path: '/api/settings/technical/s:cap_ceiling', params: { key: 's:cap_ceiling' }, body: { value: '$5000', ifRev: 1 } })
+    g.c.access = { requireObject: gate.requireObject }
+    const before = await snapshot(db)
+    await expect(putTechnicalSetting(g.c)).rejects.toThrow()
+    expect(gate.refusal?.reason).toBe('admin_read_only')
+    expect(await snapshot(db)).toEqual(before)
+    // It is a technical key: route 10 says wrong_scope.
+    expect((await json(put('brand', 's:cap_ceiling', { value: '$5000', ifRev: 1 }).res)).body).toEqual({ error: { code: 'not_found', reason: 'wrong_scope' } })
+  })
+  it('only valid money is taken as a ceiling', async () => {
+    for (const value of ['$0', '$1,000', '50', 50, true, '$100000.01', '$12.5']) expect((await ceiling(value, 0)).status, String(value)).toBe(400)
+  })
+  it('a cap above the ceiling is refused with reason over_ceiling and nothing is saved or logged; at or below it saves', async () => {
+    await ceiling('$50', 0)
+    const before = await snapshot(db)
+    expect(await cap('$50.01', 0)).toEqual({ status: 400, body: { error: { code: 'invalid', reason: 'over_ceiling' } } })
+    expect((await cap('$5000', 0)).status).toBe(400)
+    expect(await snapshot(db)).toEqual(before)
+    expect((await cap('$50', 0)).body).toMatchObject({ key: 's:cap', value: '$50', rev: 1 })
+    expect((await cap('$12.50', 1)).body).toMatchObject({ value: '$12.50', rev: 2 })
+    expect((await cap(null, 2)).body).toMatchObject({ value: null, rev: 3 })
+  })
+  it('no ceiling, or one reset to null: any valid cap saves, as before', async () => {
+    expect((await cap('$5000', 0)).status).toBe(200)
+    await ceiling('$50', 0)
+    expect((await cap('$60', 1)).status).toBe(400)
+    await ceiling(null, 1)
+    expect((await cap('$60', 1)).body).toMatchObject({ value: '$60', rev: 2 })
+  })
+  it('a ceiling lowered under a saved cap leaves the row; an equal re-save above it is refused and a lower one saves', async () => {
+    await cap('$320', 0)
+    await ceiling('$20', 0)
+    expect((await cap('$320', 1)).status).toBe(400)
+    expect((await cap('$20.00', 1)).status).toBe(200)
+  })
+  it('a ceiling row stored around the API that is not valid money refuses every cap save', async () => {
+    await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 's:cap_ceiling', ?, 1, 1, ?, 'req-x')").bind('"$1,000"', inhouse).run()
+    expect((await cap('$5', 0)).body).toEqual({ error: { code: 'invalid', reason: 'over_ceiling' } })
+  })
+  test.prop([fc.integer({ min: 1, max: 99999 }), fc.integer({ min: 0, max: 99 }), fc.integer({ min: 1, max: 99999 }), fc.integer({ min: 0, max: 99 })], { numRuns: 25 })(
+    'a cap saves exactly when it is at most the ceiling, in whole cents', async (cd, cc, kd, kc) => {
+      const money = (d: number, c: number) => `$${d}.${String(c).padStart(2, '0')}`
+      // A fresh brand each run: reset and re-create the two people this file's helpers use.
+      await reset(db)
+      const k = uniq()
+      admin = await person(stores, { email: `adm-${k}@example.test`, subject: `sadm-${k}`, role: 'admin' })
+      inhouse = (await stores.members.resolveInhouse({ subject: `sinh-${k}`, email: `inh-${k}@example.test`, requestId: `r-${k}`, nowMs: 1_800_000_000_000 })).memberId
+      expect((await ceiling(money(kd, kc), 0)).status).toBe(200)
+      expect((await cap(money(cd, cc), 0)).status).toBe(cd * 100 + cc <= kd * 100 + kc ? 200 : 400)
+    },
+  )
+})
+
 describe('ifRev (failure 3)', () => {
   test.prop([fc.constantFrom(['brand', 's:alert', '80%', '90%'] as const, ['personal', 'n:channel', '#ops', '#all'] as const, ['personal', 'g:name', 'Ann Example', 'Bo Example'] as const)], { numRuns: 6 })(
     'two writes with the same ifRev: one applies, the other is a conflict with the current record', async ([scope, key, a, b]) => {
