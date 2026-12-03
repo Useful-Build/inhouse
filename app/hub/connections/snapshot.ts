@@ -158,14 +158,17 @@ export function schemaWithinBounds(schema: unknown): boolean {
   return visit(schema, 1)
 }
 
-/** Whether a listed tool may be stored with its text (N43). The name is checked apart: a name the record can't hold isn't stored at all. */
+/**
+ * Whether a listed tool may be stored with its text (N43). The name is checked apart: a name the record can't hold isn't
+ * stored at all. S-24: a tool's `outputSchema` is never judged: the hub never stores it, never shows it to the model or a
+ * reviewer, and never validates an answer against it (sdk.ts), so a large one no longer rejects a real tool. It still
+ * counts in the definition's hash (hash.ts), so confirms made before this stay valid.
+ */
 export function toolWithinBounds(t: Tool): boolean {
-  const def = t as Tool & { outputSchema?: unknown }
-  if (typeof def.description !== 'string' && def.description !== undefined) return false
-  if ((def.description ?? '').length > TOOL_BOUNDS.description) return false
-  if (def.title !== undefined && (typeof def.title !== 'string' || def.title.length > TOOL_BOUNDS.title)) return false
-  if (!schemaWithinBounds(def.inputSchema) || def.inputSchema.type !== 'object') return false
-  if (def.outputSchema !== undefined && !schemaWithinBounds(def.outputSchema)) return false
+  if (typeof t.description !== 'string' && t.description !== undefined) return false
+  if ((t.description ?? '').length > TOOL_BOUNDS.description) return false
+  if (t.title !== undefined && (typeof t.title !== 'string' || t.title.length > TOOL_BOUNDS.title)) return false
+  if (!schemaWithinBounds(t.inputSchema) || t.inputSchema.type !== 'object') return false
   return true
 }
 
