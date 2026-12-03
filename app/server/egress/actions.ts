@@ -28,7 +28,7 @@ import { outboxFacts } from '../outbox/facts.ts'
 import { factsView } from '../outbox/detail.ts'
 import type { CardFactsReader } from '../outbox/detail.ts'
 import { operationEntry, operationForTool, OPERATIONS } from '../outbox/operations/index.ts'
-import { argsOverCaps, MCP_ARGS_CAPS } from '../outbox/operations/mcp-tool-call.ts'
+import { argsHaveFormatChars, argsOverCaps, MCP_ARGS_CAPS } from '../outbox/operations/mcp-tool-call.ts'
 import type { ConnectionWriteTools, ListedWriteTool } from '../do/brand-agent/write-tools.ts'
 import { argGuard } from './arg-guard.ts'
 import type { ArgGuardLookup } from './arg-guard.ts'
@@ -122,6 +122,11 @@ export const ACTION_WORDS = {
    * ever cut.
    */
   mcpTooLarge: `Those details are too big to show in full on an approval card (at most ${MCP_ARGS_CAPS.values} values, ${MCP_ARGS_CAPS.levels} levels deep and 8 KB), so nothing was asked or sent. Send less in one call.`,
+  /**
+   * Stage 2 A5 (L3): a connected tool's arguments contain a Unicode format character (\p{Cf}: bidi controls, zero-width
+   * characters and similar). Refused before any card so nothing can spoof an approval card.
+   */
+  mcpFormatChars: "Those details contain hidden formatting characters (such as text-direction or zero-width characters) that can't be shown safely on an approval card, so nothing was asked or sent. Remove them and try again.",
   /**
    * Stage 1 M4-W2 (N49): the leak rule refused a write toward a tool connected by address that Inhouse doesn't trust.
    * No card is made. The same three reasons as the read path (arg-guard.ts), each in its own words.
@@ -265,6 +270,7 @@ export async function connectedCall(d: ActionsRouteDeps, name: string, args: Rec
   const t = c?.writeTools.find(x => x.hubName === name)
   if (!c || !t) return null
   if (argsOverCaps(args) !== null) return { refused: refused('too_large', ACTION_WORDS.mcpTooLarge) }
+  if (argsHaveFormatChars(args)) return { refused: refused('format_chars', ACTION_WORDS.mcpFormatChars) }
   return { proposed: { operation: 'mcp.tool.call', args: { connection: c.accountId, tool: t.name, arguments: args } }, connections, target: c }
 }
 
