@@ -205,8 +205,6 @@ export const canRows: CanRows = {
   exportAudit: { method: 'GET', pattern: '/api/audit/export.csv' },
   approveMemory: { method: 'PUT', pattern: '/api/memory/brand/:id/approved' },
   exportData: { method: 'GET', pattern: '/api/data-access/export' },
-  chat: { method: 'POST', pattern: '/api/chats/:id/turns', as: 'own' },
   upload: { method: 'POST', pattern: '/api/library/uploads' },
-  notifications: { method: 'GET', pattern: '/api/notifications', as: 'own' },
   teamRequest: { method: 'POST', pattern: '/api/team-requests' },
 }

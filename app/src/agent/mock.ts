@@ -435,8 +435,8 @@ interface Server {
   skillsDeleted: Record<string, true>
   skillsChanged: Record<string, Instant>
 }
-/** What every brand person may do, a member as much as an admin (U-12; the server's rows 29, 63, 60 and 81). */
-const BRAND_PERSON_CAN: ReadonlySet<string> = new Set(['chat', 'upload', 'notifications', 'teamRequest'])
+/** What every brand person may do, a member as much as an admin (U-12; the server's rows 63 and 81). */
+const BRAND_PERSON_CAN: ReadonlySet<string> = new Set(['upload', 'teamRequest'])
 
 /** What the mock says to someone without `approveMemory` (the server's matrix refuses routes 77 and 78 the same way). */
 const WAITING_REFUSED = 'Only admins and the Inhouse team can see what waits for an OK.'

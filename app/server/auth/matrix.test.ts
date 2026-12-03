@@ -157,8 +157,7 @@ describe('checkAccess properties', () => {
     for (const key of CanKeySchema.options) {
       const want = DESIGN_CAN_ROWS[key]
       const r = rowFor(DESIGN_ROWS, want.method, want.pattern)!
-      const own = want.as === 'own' && 'memberId' in p ? { ownerId: p.memberId } : undefined
-      expect(can[key]).toBe(ok(checkAccess(p, r, want.as === 'adminWrite' ? ADMIN_WRITE_OBJECT : own, now)))
+      expect(can[key]).toBe(ok(checkAccess(p, r, want.as === 'adminWrite' ? ADMIN_WRITE_OBJECT : undefined, now)))
     }
   })
 })
@@ -222,18 +221,18 @@ describe('checkAccess cases', () => {
     const admin = canFor(principals.admin(), DESIGN_ROWS, DESIGN_CAN_ROWS, NOW)
     expect(admin).toMatchObject({ switchModel: true, editTechnical: false, invite: true, grantSupport: true, approveMemory: true, exportData: true })
     const member = canFor(principals.member(), DESIGN_ROWS, DESIGN_CAN_ROWS, NOW)
-    // viewMembers, viewAudit, exportAudit, and (U-12) a brand person's chat, upload, bell and team request.
-    expect(Object.keys(member).filter(k => member[k as keyof typeof member]).sort()).toEqual(['chat', 'exportAudit', 'notifications', 'teamRequest', 'upload', 'viewAudit', 'viewMembers'])
+    // viewMembers, viewAudit, exportAudit, and (U-12) a brand person's upload and team request.
+    expect(Object.keys(member).filter(k => member[k as keyof typeof member]).sort()).toEqual(['exportAudit', 'teamRequest', 'upload', 'viewAudit', 'viewMembers'])
     const inhouse = canFor(principals.inhouse(), DESIGN_ROWS, DESIGN_CAN_ROWS, NOW)
     expect(inhouse).toEqual({
       invite: true, changeRole: false, remove: true, editBrandSettings: true, editTechnical: true, switchModel: true, grantSupport: false,
       viewMembers: true, viewAudit: false, exportAudit: false, approveMemory: false, exportData: false,
-      // U-12: the Inhouse team never chats, uploads, has a bell or files a request, granted or not.
-      chat: false, upload: false, notifications: false, teamRequest: false,
+      // U-12: the Inhouse team never uploads or files a request, granted or not.
+      upload: false, teamRequest: false,
     })
     const granted = canFor(principals.inhouse({ id: 'g', endsAtMs: NOW + 1 }), DESIGN_ROWS, DESIGN_CAN_ROWS, NOW)
-    expect(granted).toMatchObject({ grantSupport: false, viewAudit: true, exportAudit: true, approveMemory: true, exportData: true, chat: false, upload: false, notifications: false, teamRequest: false })
-    expect(admin).toMatchObject({ chat: true, upload: true, notifications: true, teamRequest: true })
+    expect(granted).toMatchObject({ grantSupport: false, viewAudit: true, exportAudit: true, approveMemory: true, exportData: true, upload: false, teamRequest: false })
+    expect(admin).toMatchObject({ upload: true, teamRequest: true })
   })
   it('P5 W3: the Tools page shows its controls on `can.editTechnical`, which is true exactly for the principals that may write routes 71 and 72', () => {
     const writes = [r('PUT', '/api/tools/:accountId/paused'), r('POST', '/api/tools/:accountId/disconnect')]

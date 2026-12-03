@@ -1054,7 +1054,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     // Leaving a chat never stops its answer: the run keeps writing to that chat (decision D9).
     newChat: (prefill = '') => {
       // Only a brand's people chat (U-12): the Inhouse team's ⌘⇧O, palette entry and links do nothing.
-      if (agent.me()?.can.chat === false) return
+      const role = agent.me()?.role
+      if (role !== undefined && role !== 'member' && role !== 'admin') return
       // A new chat has no composer key, like the pages without a composer: its files start empty, never carried over.
       set(s => ({ page: 'chats', chatList: false, openId: null, pop: null, sideOpen: false, stash: stashed(s), fresh: true, extras: [], hidden: {}, chatDraft: prefill, atts: [], replyTo: null, modelSel: null }))
     },

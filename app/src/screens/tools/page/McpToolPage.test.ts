@@ -12,11 +12,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ConnectionDetail, ConnectionTool, ConnectionToolsAnswer, ToolDetail } from '../../../agent/types'
 import { AgentError } from '../../../agent/types'
 
-type Can = { editTechnical: boolean; editBrandSettings: boolean; chat?: boolean }
+type Can = { editTechnical: boolean; editBrandSettings: boolean }
 const fake = vi.hoisted(() => ({
   read: vi.fn(), tools: vi.fn(), startSignIn: vi.fn(), giveCredential: vi.fn(), retry: vi.fn(), setToolPaused: vi.fn(), disconnectTool: vi.fn(),
   leave: vi.fn(), go: vi.fn(), newChat: vi.fn(), toast: vi.fn(),
-  me: null as { name: string; can: Can } | null,
+  me: null as { name: string; can: Can; role?: string } | null,
 }))
 vi.mock('../../../agent', () => ({
   agent: {
@@ -326,7 +326,7 @@ describe('the Inhouse team', () => {
     expect(button('Pause access')).toBeDefined()
     expect(button('Disconnect')).toBeDefined()
     expect(button(/^Ask about/), 'the Inhouse team never chats').toBeUndefined()
-    fake.me = { name: 'Sam', can: { ...ADMIN, chat: true } }
+    fake.me = { name: 'Sam', role: 'admin', can: ADMIN }
     await show({ state: 'live' })
     await press(/^Ask about/)
     expect(fake.newChat).toHaveBeenCalledWith('In Kestrel Desk, ')
@@ -425,7 +425,7 @@ describe('long names and hosts at a phone\'s width (review round 1)', () => {
     wraps(button(/^Sign in at a-very-long/))
     fake.read.mockResolvedValue(detailOf())
     // Ask about is a brand person's (U-12).
-    fake.me = { name: 'Sam', can: { ...ADMIN, chat: true } }
+    fake.me = { name: 'Sam', role: 'admin', can: ADMIN }
     await show({ state: 'live' }, { name: LONG })
     wraps(button(/^Ask about/))
   })
