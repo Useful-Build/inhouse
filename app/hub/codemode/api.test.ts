@@ -1,5 +1,5 @@
 // ScriptApi, the one object a script reaches (P5 W2, A.3 and A.7.6/8). Failure modes:
-// - an 11th call, or a read past 4 MiB in all, reaches the upstream or returns data;
+// - the call past MAX_CALLS, or a read past MAX_READ_BYTES in all, reaches the upstream or returns data;
 // - two calls in flight at once (Promise.all pulls many responses into hub memory);
 // - a call after close (run settled or deadline) reaches the client, queued or new; a late answer is returned;
 // - a refusal carries upstream text instead of the fixed HubError message;
@@ -62,7 +62,7 @@ describe('ScriptApi', () => {
     expect(c.seen).toEqual([{ document: '{ shop { currencyCode } }', apiVersion: '2026-10' }])
   })
 
-  it('the 11th call throws without reaching the client', async () => {
+  it('the call past MAX_CALLS throws without reaching the client', async () => {
     const c = instant(() => ({ n: 1 }))
     const api = new ScriptApi(c, '2026-10')
     for (let i = 0; i < MAX_CALLS; i++) await api.graphql('{ a }')

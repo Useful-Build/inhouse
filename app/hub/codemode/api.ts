@@ -2,7 +2,7 @@
 // M4-K1, N47) for code_run `call(server, tool, args)` over its `tools` (tools-binding.ts), nothing else.
 // Plain logic so the Node project tests it; run.ts wraps it in an RpcTarget whose only methods are these.
 // - One call in flight at a time, across both methods: a call made while another runs waits its turn, so `Promise.all`
-//   over 10 calls can't pull 10 responses into hub memory at once.
+//   over many calls can't pull their responses into hub memory at once.
 // - At most MAX_CALLS calls and MAX_READ_BYTES read in all, across both methods (one count, one total, never per tool);
 //   the call that crosses either throws, and once the total is crossed nothing more goes upstream. A `tools` call is
 //   charged what its backend read before any shaping, retries included, and is held to the bytes and time left.

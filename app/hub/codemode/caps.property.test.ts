@@ -90,7 +90,7 @@ function world(up: Upstreams) {
   return new ScriptApi(shopify, '2026-10', {}, scriptTools(deps, run))
 }
 
-const SIZES = [0, 1, 700, 64 * 1024, 900 * 1024, 1_500_000, 2_000_000, MAX_READ_BYTES - 2, MAX_READ_BYTES]
+const SIZES = [0, 1, 700, 64 * 1024, 900 * 1024, 1_500_000, 2_000_000, MAX_READ_BYTES / 4, MAX_READ_BYTES / 2, MAX_READ_BYTES - 2, MAX_READ_BYTES]
 const step = fc.record({ kind: fc.constantFrom<Kind>('graphql', 'own', 'conn'), size: fc.constantFrom(...SIZES) })
 
 type Expected = { outcome: 'ok' | 'calls' | 'bytes'; reached: boolean }
@@ -123,6 +123,7 @@ const CALL_FOR: Record<Kind, (api: ScriptApi, size: number) => Promise<unknown>>
 }
 
 describe('code_run\'s caps over random call mixes', () => {
+  // S-22: MAX_CALLS is 200 and MAX_READ_BYTES 32 MiB, so a run builds bigger answers; the time limit is the run's, not the rule's.
   test.prop([fc.array(step, { minLength: 1, maxLength: MAX_CALLS + 4 })], { numRuns: 120 })(
     'one count, one byte total charged before shaping, one call in flight, across every kind',
     async steps => {
@@ -143,10 +144,11 @@ describe('code_run\'s caps over random call mixes', () => {
       expect(api.calls).toBe(steps.length)
       expect(up.maxInFlight).toBeLessThanOrEqual(1)
     },
+    120_000,
   )
 
   test.prop([fc.constantFrom<Kind>('graphql', 'own', 'conn'), fc.constantFrom<Kind>('graphql', 'own', 'conn')])(
-    'ten small calls of one kind leave none for another: the count is the script\'s, not a tool\'s',
+    'MAX_CALLS small calls of one kind leave none for another: the count is the script\'s, not a tool\'s',
     async (first, second) => {
       const up = new Upstreams()
       const api = world(up)
@@ -154,5 +156,6 @@ describe('code_run\'s caps over random call mixes', () => {
       await expect(CALL_FOR[second](api, 1)).rejects.toThrow(CODE_CALLS_MESSAGE)
       expect(up.reached).toHaveLength(MAX_CALLS)
     },
+    60_000,
   )
 })
