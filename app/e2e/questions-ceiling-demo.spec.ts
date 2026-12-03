@@ -93,11 +93,12 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByRole('heading', { level: 1, name: 'What the agent can do', exact: true })).toBeVisible()
     const rows = page.locator('main [data-ceiling]')
     await expect(rows).toHaveCount(8)
-    // Stage 2 A6: a connected tool's writes are listed, and below the list the master switch, as text for an admin.
+    // Stage 2 A6: a connected tool's writes are listed, and below the list the master switch, on. The demo's admin may
+    // change technical settings (as on the Models page), so it is a switch here; the product's admin reads it as text
+    // (e2e/real/ceiling-ui.spec.ts, src/screens/settings/mcp-writes-row.test.ts).
     await expect(page.locator('[data-ceiling="mcp.tool.call"]')).toContainText('A connected tool · On')
     await expect(page.locator('main').getByRole('heading', { name: 'Connected tools', exact: true })).toBeVisible()
-    await expect(page.locator('main').getByText('Changes in connected tools', { exact: true })).toBeVisible()
-    await expect(page.locator('main').getByRole('switch')).toHaveCount(0)
+    await expect(page.locator('main').getByRole('switch', { name: 'Changes in connected tools' })).toBeChecked()
     await expect(page.locator('main').getByText('The Inhouse team sets these.', { exact: true })).toBeVisible()
     // The demo is the admin's view: the Inhouse team changes these, so no Change button on any row.
     await expect(page.locator('main').getByRole('button', { name: /^Change: / })).toHaveCount(0)
