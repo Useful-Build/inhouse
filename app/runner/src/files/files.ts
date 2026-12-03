@@ -343,13 +343,19 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
       if (st === null) return
       if (!st.isFile()) return refuse({ type: 'file_refused', path: shown, reason: 'type_not_allowed' })
       if (before.get(rel) === sig(st)) return void handled.add(shown)
-      // A `#` is saved as `No.` (the files route can't carry it): the stored path is what the Library and the next run see.
-      const storedPath = rewriteHash(path)
+      // A `#` in the file's own name is saved as `No.` (the files route can't carry it); one in a folder name is still
+      // refused (`filesPath`), since only the file is renamed on the agent's disk. The stored path is what the Library and
+      // the next run see.
+      const storedPath = `${path.slice(0, path.length - name.length)}${rewriteHash(name)}`
       const url = filesPath(storedPath)
       if (url === null || storedPath.length > 1024) return refuse({ type: 'file_refused', path: shown, reason: 'bad_name', bytes: st.size })
-      // Two files this run that map to one stored name (`a #1.pdf` and `a No. 1.pdf`) would save over each other.
-      const other = stored.get(storedPath)
-      if (other !== undefined && other !== path) return refuse({ type: 'file_refused', path: shown, reason: 'bad_name', bytes: st.size })
+      if (storedPath !== path) {
+        // Never over a file that already has the saved name, on the agent's disk (a restored copy, say) or from this run:
+        // nothing is sent and nothing renamed, so the disk and the saved copy never disagree.
+        const taken = (await lstatIn(dir, rewriteHash(name)).catch(() => null)) !== null
+        const other = stored.get(storedPath)
+        if (taken || (other !== undefined && other !== path)) return refuse({ type: 'file_refused', path: shown, reason: 'bad_name', bytes: st.size })
+      }
       // A second link could be a file from anywhere the session's user can read.
       if (st.nlink > 1) return refuse({ type: 'file_refused', path, reason: 'type_not_allowed', bytes: st.size })
       if (st.size > caps.maxFileBytes) return refuse({ type: 'file_refused', path, reason: 'too_large', bytes: st.size })
@@ -390,17 +396,13 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
       handled.add(path)
       stored.set(storedPath, path)
       if (storedPath !== path) {
-        // The agent's own folder says what the file is called now, so the next turn finds it under its saved name.
-        // Never over a file already there (another one of the agent's), and a failure only leaves the old name.
-        const leaf = storedPath.slice(storedPath.lastIndexOf('/') + 1)
-        if (leaf !== name) {
-          try {
-            if ((await lstatIn(dir, leaf).catch(() => null)) !== null) throw Object.assign(new Error('name taken'), { code: 'EEXIST' })
-            await rename(inDir(dir, name), inDir(dir, leaf))
-            handled.add(`${path.slice(0, path.length - name.length)}${leaf}`)
-          } catch (e) {
-            log({ type: 'file_rename_skipped', ...errnoOf(e) })
-          }
+        // The agent's own file takes the saved name, so the next turn finds it there. A failure only leaves the old name.
+        const leaf = rewriteHash(name)
+        try {
+          await rename(inDir(dir, name), inDir(dir, leaf))
+          handled.add(`${path.slice(0, path.length - name.length)}${leaf}`)
+        } catch (e) {
+          log({ type: 'file_rename_skipped', ...errnoOf(e) })
         }
       }
       await emit({ type: 'file_saved', path: storedPath, bytes: body.length, contentType, sha256 })

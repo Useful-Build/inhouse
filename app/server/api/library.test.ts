@@ -475,6 +475,16 @@ describe('more refusals (review fold)', () => {
   })
 })
 
+describe('a # in a Library upload name (outside S-14)', () => {
+  it('is kept as typed: a Library file is never a path on the runner\'s files route, so nothing is rewritten', async () => {
+    const up = await upload(personPrincipal(A, 'member'), 'Invoice #1042.csv', enc.encode('a,1\n'))
+    expect(up.status).toBe(201)
+    const f = (await up.json()) as LibraryFile
+    expect(f.name).toBe('Invoice #1042.csv')
+    expect((await download(personPrincipal(B, 'member'), f.id)).headers.get('content-disposition')).toContain('filename="Invoice #1042.csv"')
+  })
+})
+
 describe('the text preview of a long file (S-17)', () => {
   const LIMIT = 16 * 1024
   const previewOf = async (name: string, body: string, type = 'text/markdown') => {

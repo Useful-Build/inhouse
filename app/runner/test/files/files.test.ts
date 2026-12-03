@@ -130,15 +130,14 @@ describe('names through /files/', () => {
 
   it('the agent\'s own file is renamed to the saved name, so the next turn finds it there; a second save does not save it again', async () => {
     out('Invoice #1042.pdf', PDF)
-    out('Q #1/Order #7.pdf', PDF)
+    out('Invoice #.pdf', Buffer.concat([PDF, Buffer.from('more')]))
     const { f } = files()
     const events: RunEventBody[] = []
     await f.save(new Map(), (e) => void events.push(e))
-    expect(events.map((e) => (e.type === 'file_saved' ? e.path : e.type))).toEqual(['outputs/Invoice No. 1042.pdf', 'outputs/Q No. 1/Order No. 7.pdf'])
+    expect(events.map((e) => (e.type === 'file_saved' ? e.path : e.type))).toEqual(['outputs/Invoice No.pdf', 'outputs/Invoice No. 1042.pdf'])
     expect(existsSync(join(cwd, 'outputs', 'Invoice No. 1042.pdf'))).toBe(true)
     expect(existsSync(join(cwd, 'outputs', 'Invoice #1042.pdf'))).toBe(false)
-    // Only the file's own name is renamed; its folder stays as the agent made it.
-    expect(existsSync(join(cwd, 'outputs', 'Q #1', 'Order No. 7.pdf'))).toBe(true)
+    expect(existsSync(join(cwd, 'outputs', 'Invoice No.pdf'))).toBe(true)
     const before = egress.calls.length
     const again: RunEventBody[] = []
     await f.save(new Map(), (e) => void again.push(e))
@@ -146,32 +145,46 @@ describe('names through /files/', () => {
     expect(egress.calls.length).toBe(before)
   })
 
-  it('two files that would share one saved name: the later one is refused as bad_name, neither overwrites the other', async () => {
+  it('a # in a folder name is refused as bad_name, as before: only the file is renamed, so a folder would disagree with the disk', async () => {
+    out('Q #1/Order #7.pdf', PDF)
+    out('Q #1/plain.pdf', PDF)
+    expect(await saveAll()).toEqual([
+      { type: 'file_refused', path: 'outputs/Q #1/Order #7.pdf', reason: 'bad_name', bytes: PDF.length },
+      { type: 'file_refused', path: 'outputs/Q #1/plain.pdf', reason: 'bad_name', bytes: PDF.length },
+    ])
+    expect(egress.files.size).toBe(0)
+    expect(existsSync(join(cwd, 'outputs', 'Q #1', 'Order #7.pdf'))).toBe(true)
+    // A # in the file's own name inside a clean folder is fine.
+    out('Q1/Order #7.pdf', PDF)
+    expect((await saveAll()).map((e) => (e.type === 'file_saved' ? e.path : e.type))).toContain('outputs/Q1/Order No. 7.pdf')
+  })
+
+  it('a # file never overwrites a file with the saved name in the same run: the # file is refused, the server copy is the other one\'s', async () => {
     const more = Buffer.concat([PDF, Buffer.from('more')])
     out('a No. 1.pdf', PDF)
-    out('a #1.pdf', more) // sorts first, so it takes the name
+    out('a #1.pdf', more)
     const events = await saveAll()
     expect(events).toEqual([
-      { type: 'file_saved', path: 'outputs/a No. 1.pdf', bytes: more.length, contentType: 'application/pdf', sha256: PDF_MORE_SHA },
-      { type: 'file_refused', path: 'outputs/a No. 1.pdf', reason: 'bad_name', bytes: PDF.length },
+      { type: 'file_refused', path: 'outputs/a #1.pdf', reason: 'bad_name', bytes: more.length },
+      { type: 'file_saved', path: 'outputs/a No. 1.pdf', bytes: PDF.length, contentType: 'application/pdf', sha256: PDF_SHA },
     ])
-    expect(Buffer.from(egress.files.get('outputs/a No. 1.pdf')!.body)).toEqual(more)
-    // Nothing was renamed over the other file: both are still on the agent's disk with their own bytes.
+    expect(Buffer.from(egress.files.get('outputs/a No. 1.pdf')!.body)).toEqual(PDF)
     expect(readFileSync(join(cwd, 'outputs', 'a No. 1.pdf'))).toEqual(PDF)
     expect(readFileSync(join(cwd, 'outputs', 'a #1.pdf'))).toEqual(more)
   })
 
-  it('never renames over another file of the agent: the file keeps its name when the new one is taken', async () => {
-    out('a #1.pdf', PDF)
-    out('a No. 1.pdf', PDF)
-    const before = new Map<string, string>()
-    // `a No. 1.pdf` is unchanged (as a restored copy would be), so only `a #1.pdf` is saved.
-    const snap = await snapshotOutputs(cwd)
-    before.set('a No. 1.pdf', snap.get('a No. 1.pdf')!)
-    const events = await saveAll(caps(), before)
-    expect(events).toEqual([{ type: 'file_saved', path: 'outputs/a No. 1.pdf', bytes: PDF.length, contentType: 'application/pdf', sha256: PDF_SHA }])
-    expect(existsSync(join(cwd, 'outputs', 'a #1.pdf'))).toBe(true)
-    expect(existsSync(join(cwd, 'outputs', 'a No. 1.pdf'))).toBe(true)
+  it('a # file never overwrites a restored file with the saved name: no upload, no rename, the server copy is unchanged', async () => {
+    const more = Buffer.concat([PDF, Buffer.from('more')])
+    egress.files.set('outputs/a No. 1.pdf', { body: PDF })
+    out('a No. 1.pdf', PDF) // as restored, so unchanged
+    const before = await snapshotOutputs(cwd)
+    out('a #1.pdf', more)
+    const calls = egress.calls.length
+    expect(await saveAll(caps(), before)).toEqual([{ type: 'file_refused', path: 'outputs/a #1.pdf', reason: 'bad_name', bytes: more.length }])
+    expect(egress.calls.length).toBe(calls)
+    expect(Buffer.from(egress.files.get('outputs/a No. 1.pdf')!.body)).toEqual(PDF)
+    expect(readFileSync(join(cwd, 'outputs', 'a No. 1.pdf'))).toEqual(PDF)
+    expect(readFileSync(join(cwd, 'outputs', 'a #1.pdf'))).toEqual(more)
   })
 
   it('a name still refused after the rewrite (a backslash beside the #) is refused with its own path', async () => {

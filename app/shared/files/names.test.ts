@@ -35,6 +35,8 @@ describe('rewriteHash (S-14)', () => {
       ['a #1 and #2.csv', 'a No. 1 and No. 2.csv'],
       ['outputs/Q #1/Invoice #7.pdf', 'outputs/Q No. 1/Invoice No. 7.pdf'],
       ['outputs/#/x.pdf', 'outputs/No./x.pdf'],
+      ['Invoice #.pdf', 'Invoice No.pdf'],
+      ['a #.tar.gz', 'a No.tar.gz'],
     ]
     for (const [name, want] of cases) expect(rewriteHash(name), name).toBe(want)
   })

@@ -9,15 +9,21 @@ const utf8 = new TextEncoder()
 
 /**
  * A name with each `#` (a run of them, with the spaces around it) put as `No.`, which the files route can carry:
- * "Invoice #1042.pdf" is saved as "Invoice No. 1042.pdf". Works on a whole path, one segment at a time (a `/` is never
- * touched). Idempotent, and a name without a `#` comes back as it is. `badFileName` still refuses a `#`: this runs
- * first, on the way in.
+ * "Invoice #1042.pdf" is saved as "Invoice No. 1042.pdf" and "Invoice #.pdf" as "Invoice No.pdf". Idempotent, and a name
+ * without a `#` comes back as it is. Works on one name; given a path it treats each `/`-separated segment the same way.
+ * `badFileName` still refuses a `#`: this runs first, on the way in.
  */
 export function rewriteHash(path: string): string {
   if (!path.includes('#')) return path
   return path
     .split('/')
-    .map((s) => s.replace(/ *#+ */g, (run, at: number) => `${at === 0 ? '' : ' '}No.${at + run.length >= s.length ? '' : ' '}`))
+    .map((s) =>
+      s.replace(/ *#+ */g, (run, at: number) => {
+        const next = s[at + run.length]
+        // After it: nothing at the end, no space before an extension dot, else one space. The word keeps its dot only before a space.
+        return `${at === 0 ? '' : ' '}${next === '.' ? 'No' : 'No.'}${next === undefined || next === '.' ? '' : ' '}`
+      }),
+    )
     .join('/')
 }
 
