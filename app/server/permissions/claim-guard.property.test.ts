@@ -132,6 +132,29 @@ async function writeState(c: { r: Resolved; ctx: DecideCtx & { asker: Asker }; c
 const useFor = (actionId: string, grantId: string) =>
   db.prepare("INSERT INTO permission_uses (id, action_id, action_rev, grant_id, day, units, at_ms) VALUES (? || '#1', ?, 1, ?, '2026-11-26', 1, 1)").bind(actionId, actionId, grantId).run()
 
+// ---------- fixed cases, so the coverage checks below never rest on the draw (each outcome pair can be a rare draw: a CI run that
+// missed `true/true` failed a green property). Examples count toward numRuns in fast-check. ----------
+
+const FIXED_OP = 'shopify.order.tag_add' as const
+const FIXED_FLAGS = { memberMay: true, effects: NO_EFFECTS }
+const fixedCase = (over: { flags?: { memberMay: boolean; effects: typeof NO_EFFECTS }; role?: 'member' | 'admin'; enabled?: boolean; grants?: 'covering' | 'covering_and_revoked' | 'none' } = {}) => {
+  const flags = over.flags ?? FIXED_FLAGS
+  const table: GuardTable = Object.fromEntries(OPS.map(op => [op, { connector: OPERATIONS[op].connector, ...flags }])) as GuardTable
+  const scope = SCOPE[FIXED_OP]
+  const r: Resolved = {
+    operation: FIXED_OP, args: {}, accountId: ACCOUNT[FIXED_OP], accountGen: 1_000, scope, scopeKey: scopeKey(scope), records: 1, units: 1,
+    effects: { ...flags.effects }, memberMay: flags.memberMay, payloadHash: '0'.repeat(64), policyRev: POLICY_REV,
+  }
+  const ctx = { asker: { memberId: ASKER, role: over.role ?? 'member' }, origin: 'chat' as const, chatId: 'c_chat', nowMs: 1_800_000_000_000 } as DecideCtx & { asker: Asker }
+  const ceilings = { [FIXED_OP]: { enabled: over.enabled ?? true, perDayMax: 50, loweredRev: 1, ...M2_CEILING_LIMITS } }
+  const covering: GrantFacts = {
+    id: `pg_t${'0'.padStart(21, '0')}`, holder: `member:${ASKER}`, accountId: r.accountId, accountGen: r.accountGen, operation: r.operation,
+    scopeKey: r.scopeKey, perDay: 5, unitsMax: 3, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
+  }
+  const grants = over.grants === 'none' ? [] : over.grants === 'covering_and_revoked' ? [covering, { ...covering, id: `pg_t${'1'.padStart(21, '0')}`, revokedAtMs: 5 }] : [covering]
+  return { table, r, ctx, ceilings, grants }
+}
+
 beforeEach(() => resetPermissions(db))
 
 describe('claimGuardSql agrees with decideCore', () => {
@@ -149,7 +172,11 @@ describe('claimGuardSql agrees with decideCore', () => {
         tally.push(`${want}/${got}`)
         expect(got).toBe(want)
       }
-    }), { numRuns: 150 })
+    }), {
+      // 150 random runs plus the fixed example (a covering grant that runs, a revoked one that doesn't): 151.
+      numRuns: 151,
+      examples: [[fixedCase({ grants: 'covering_and_revoked' })]],
+    })
     // The generator draws both answers (a property that only ever sees `false` proves nothing).
     expect(tally).toContain('true/true')
     expect(tally).toContain('false/false')
@@ -168,7 +195,15 @@ describe('claimGuardSql agrees with decideCore', () => {
       const got = await passes(rowOf(c.r, c.ctx, { verdict, ...(admins ? { approver_kind: 'admins', approved_by: OTHER } : {}) }), c.table)
       tally.push(`${want}/${got}${admins ? '/admins' : ''}`)
       expect(got).toBe(want)
-    }), { numRuns: 150 })
+    }), {
+      // 150 random runs plus three fixed examples: a person row that passes, a refused call (ceiling off) and an admins card.
+      numRuns: 153,
+      examples: [
+        [fixedCase()],
+        [fixedCase({ enabled: false })],
+        [fixedCase({ flags: { memberMay: false, effects: NO_EFFECTS } })],
+      ],
+    })
     expect(tally).toContain('true/true')
     expect(tally).toContain('false/false')
     expect(tally).toContain('true/true/admins')
@@ -198,7 +233,11 @@ describe('claimGuardSql agrees with decideCore', () => {
       if (c.ctx.asker.role === 'member' && !c.r.memberMay) {
         expect(await passes(rowOf(c.r, c.ctx, { verdict: 'exact', approved_by: approvedBy }), c.table)).toBe(false)
       }
-    }), { numRuns: 150 })
+    }), {
+      // 150 random runs plus two fixed examples: an active admin approved it (passes), nobody did (doesn't).
+      numRuns: 152,
+      examples: [[fixedCase({ grants: 'none' }), 'other_admin'], [fixedCase({ grants: 'none' }), 'nobody']],
+    })
     expect(tally).toContain('true/true')
     expect(tally).toContain('false/false')
   })
