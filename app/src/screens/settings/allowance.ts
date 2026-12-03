@@ -22,6 +22,10 @@ export function allowance(row: Row, can: Can | undefined, failClosed = false, ro
   return row.kind === 'mode' ? { control: sw, effort: tech, switch: sw } : { control: byKey, effort: byKey, switch: byKey }
 }
 
+/** Stage 2 A2: whether this person may add and remove websites (`t:webfetch`, a brand setting): the same rule as any brand row. */
+export const mayEditWebsites = (can: Can | undefined, failClosed = false, role?: Role): boolean =>
+  allowance({ title: '', desc: '', kind: 'text', value: '', need: 0, key: 't:webfetch' }, can, failClosed, role).control
+
 /** P5 W4: whether this person may change the Slack notice channels (route 75): the `editBrandSettings` key, never a role name. */
 export const mayEditNotify = (can: Can | undefined): boolean => !!can?.editBrandSettings
 

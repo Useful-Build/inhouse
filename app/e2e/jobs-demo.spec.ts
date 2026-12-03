@@ -5,7 +5,7 @@
 //  - J3 & J4: `seasonal-restock` shows "Ran for 2 h 14 min." and two carry-on notes; `ad-spend-audit` shows
 //    the stopped-at-budget card; the bell lists "A long job finished" and "A long job stopped";
 //  - J6: trace opens with "Asking a helper" and nested helper sub-steps;
-//  - J7 & J8: `competitor-prices` shows web steps and Sources, and flipping Search the web / Websites it may open
+//  - J7 & J8: `competitor-prices` shows web steps and Sources, and flipping Search the web / Websites it may read
 //    in Settings changes the demo agent's live answer.
 // Phone: jobs-demo-phone.spec.ts.
 import AxeBuilder from '@axe-core/playwright'

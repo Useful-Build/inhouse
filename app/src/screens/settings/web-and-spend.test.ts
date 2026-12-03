@@ -1,6 +1,6 @@
 // M1-F: the web switches and the two spend fields on the Settings pages. Ways it can fail, written first:
 //  1. a web switch saves under another key, or with the wrong default (web search must start off, reading pages on);
-//  2. an Admin can't flip a web switch or edit the list of websites it may open (A2: an Admin's), or a Member can (only
+//  2. an Admin can't flip a web switch or edit the list of websites it may read (A2: an Admin's), or a Member can (only
 //     the Inhouse team's mode opens every public website);
 //  3. the Job budget field saves a value the server refuses (under the $0.25 start hold, over the $100 ceiling), or
 //     refuses one it takes; its default isn't $25;
@@ -13,7 +13,7 @@ import type { Can } from '../../agent/types'
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 const { agent } = await import('../../agent')
 const { capCeilingWords, checkField, settingsPage } = await import('./content')
-const { allowance } = await import('./allowance')
+const { allowance, mayEditWebsites } = await import('./allowance')
 const { settingSpec } = await import('../../../shared/contract/settings')
 const { CAN_KEYS } = await import('../../../shared/contract/keys')
 type Env = Parameters<typeof settingsPage>[1]
@@ -57,9 +57,21 @@ describe('the web switches (failures 1 and 2)', () => {
       expect(control(title, INHOUSE), `inhouse ${title}`).toBe(true)
       expect(control(title, MEMBER), `member ${title}`).toBe(false)
     }
-    expect(control('Websites it may open', ADMIN)).toBe(true)
-    expect(control('Websites it may open', MEMBER)).toBe(false)
-    expect(control('Websites it may open', INHOUSE)).toBe(true)
+    // The website list is its own section (WebsiteList.tsx), not a row: its Add and Remove follow the same brand-setting rule.
+    expect(mayEditWebsites(ADMIN, true)).toBe(true)
+    expect(mayEditWebsites(MEMBER, true)).toBe(false)
+    expect(mayEditWebsites(INHOUSE, true)).toBe(true)
+    expect(mayEditWebsites(undefined, true), 'no `me()` yet: fail closed').toBe(false)
+  })
+  it('the Inhouse agent page draws the website list as a section after the web switches, with the saved list and whether any site is open (A2)', () => {
+    for (const product of [true, false]) {
+      const sections = settingsPage('team-agent', env(product)).sections
+      const at = sections.findIndex(x => x.websites)
+      expect(at, 'the list has a section').toBeGreaterThan(sections.findIndex(x => x.rows.some(r => r.key === 't:webfetch_on')))
+      expect(sections[at]!.rows).toEqual([])
+      expect(sections[at]!.websites).toEqual({ saved: expect.any(String), open: false })
+      expect(sections.flatMap(x => x.rows).some(r => r.key === 't:webfetch'), 'no textarea row any more').toBe(false)
+    }
   })
 })
 
@@ -97,6 +109,39 @@ describe('the spend fields (failures 3 to 5)', () => {
     expect(plain.find(x => x.key === 's:cap')!.desc).toBe('Chats, routines and jobs pause when the cap is reached.')
     expect(capped.find(x => x.key === 's:cap')!.desc).toBe('Chats, routines and jobs pause when the cap is reached. Inhouse limits this to $50 a month.')
     expect(capped.find(x => x.key === 's:cap_ceiling')).toBeUndefined()
+  })
+  it('a monthly cap over the Inhouse ceiling is refused under the field, in the server\'s words; at or under it saves; no ceiling no limit (A3)', () => {
+    expect(checkField('money', '$800', '$500')).toEqual({ error: "That's more than the $500 limit Inhouse sets for your team. Pick a lower amount." })
+    expect(checkField('money', '500', '$500')).toEqual({ value: '$500' })
+    expect(checkField('money', '$499.99', '$500')).toEqual({ value: '$499.99' })
+    expect(checkField('money', '$800', undefined)).toEqual({ value: '$800' })
+    // A ceiling that isn't money limits nothing here (the server closes the cap instead); the job budget has its own limits.
+    expect(checkField('money', '$800', 'lots')).toEqual({ value: '$800' })
+    expect(checkField('jobBudget', '$80', '$50')).toEqual({ value: '$80' })
+    // The page puts the limit on the cap row only when the ceiling is valid money.
+    const cap = (ceiling: string) => {
+      const e = env(true)
+      return settingsPage('team-spend', { ...e, agent: { ...e.agent, settings: { ...e.agent.settings, 's:cap_ceiling': ceiling } } }).sections.flatMap(x => x.rows).find(x => x.key === 's:cap')!.limit
+    }
+    expect(cap('$500')).toBe('$500')
+    expect(cap('lots')).toBeUndefined()
+  })
+  it('the spend bar is the first thing on the Spending cap page: this month\'s spend, the cap, and the ceiling only when set (A3)', () => {
+    const page = (ceiling?: string) => {
+      const e = env(true)
+      const settings = { ...e.agent.settings, ...(ceiling ? { 's:cap_ceiling': ceiling } : {}) }
+      if (!ceiling) delete (settings as Record<string, string>)['s:cap_ceiling']
+      return settingsPage('team-spend', { ...e, agent: { ...e.agent, settings } }).sections
+    }
+    const plain = page()[0]!.spend!
+    expect(page()[0]!.rows).toEqual([])
+    expect(plain.ceiling).toBeNull()
+    expect(plain.meter.capAt).toBeNull()
+    const capped = page('$9999')[0]!.spend!
+    expect(capped.ceiling).toBe('$9,999')
+    expect(capped.meter.capAt).not.toBeNull()
+    // Nothing on the page says "Spent so far" twice: the bar replaced that row.
+    expect(page().flatMap(x => x.rows).some(r => r.title === 'Spent so far')).toBe(false)
   })
   it('the ceiling words: nothing for an unset or invalid ceiling, no dash', () => {
     for (const v of [undefined, '', '$0', '$1,000', '50', '$12.5']) expect(capCeilingWords(v), String(v)).toBe('')

@@ -20,6 +20,8 @@ export type UiState = {
   act?: (page: Page) => Promise<void>
   /** Part of the a11y scan (main pages and main pop-ups). */
   a11y?: boolean
+  /** Settings saved before the page opens (the demo's own, as `seedSaved` takes them). */
+  settings?: Record<string, string>
 }
 
 // Opens the sidebar drawer on a phone; on desktop the sidebar is always there.
@@ -283,6 +285,38 @@ export const STATES: UiState[] = [
   // Approvals above now carries the two questions; the member's view is checked in questions-ceiling-demo.spec.ts.
   page_('act-settings-ceiling', 'Normal', '#/settings/team-ceiling', 'Actions in your tools', true),
   page_('act-settings-slack', 'Normal', '#/settings/team-slack', 'Alerts channel', true),
+  // Stage 2 (A1, A2, A3; mockups 1B, 2B, 3A + 3C). A skill's page with the sharing switch (an admin reading Priya's private
+  // skill), the question before sharing it, the Inhouse agent page with its websites list and a pasted link, and the Spending
+  // cap page with the spend bar and a cap over the Inhouse limit refused under the field. On a phone team settings are text.
+  page_('act-skill-sharing', 'Normal', '#/skills/return-reason-summary', 'Who uses it', true),
+  {
+    name: 'act-skill-share-question', scenario: 'Normal', hash: '#/skills/return-reason-summary', ready: 'Who uses it', a11y: true,
+    act: async page => {
+      await page.getByRole('main').getByRole('switch', { name: 'Share Return reason summary with the whole team' }).click()
+      await expect(page.getByRole('dialog', { name: 'Share with the whole team?' })).toBeVisible()
+    },
+  },
+  {
+    name: 'act-settings-websites', scenario: 'Normal', hash: '#/settings/team-agent', ready: 'Websites it may read', a11y: true,
+    settings: { 't:webfetch': 'northlineoutdoor.com\nups.com\nfedex.com\noutdoorretailer.com' },
+    act: async page => {
+      const field = page.getByRole('main').getByRole('textbox', { name: 'Add a website', exact: true })
+      if (!(await field.count())) return
+      await field.fill('https://www.kestrelsupply.com/wholesale/catalog')
+      await expect(page.getByRole('main').getByText('Adds kestrelsupply.com')).toBeVisible()
+    },
+  },
+  {
+    name: 'act-settings-spend', scenario: 'Normal', hash: '#/settings/team-spend', ready: 'spent in', a11y: true,
+    settings: { 's:cap': '$250', 's:cap_ceiling': '$500' },
+    act: async page => {
+      const cap = page.getByRole('main').getByRole('textbox', { name: 'Monthly cap', exact: true })
+      if (!(await cap.count())) return
+      await cap.fill('$800')
+      await cap.blur()
+      await expect(page.getByRole('main').getByText("That's more than the $500 limit")).toBeVisible()
+    },
+  },
   page_('act-chat-loyalty-tags', 'Normal', '#/chats/loyalty-tags', 'Sent. 447 of 450 went out', true),
   page_('act-chat-draft-orders', 'Normal', '#/chats/draft-orders', 'Create a draft order of 12 items', true),
   page_('act-chat-stock-fixes', 'Normal', '#/chats/stock-fixes', 'Remove 40 units of stock from item 8012', true),
@@ -316,7 +350,8 @@ export async function pointerAway(page: Page) {
 export async function openState(page: Page, s: UiState, theme: Theme) {
   await page.emulateMedia({ colorScheme: theme })
   const client = mockClient(page)
-  await client.seed({ scenario: s.scenario, theme, once: false })
+  if (s.settings) await client.seedSaved({ scenario: s.scenario, theme, once: false }, { settings: s.settings })
+  else await client.seed({ scenario: s.scenario, theme, once: false })
   await client.open(s.hash)
   await expect(page.getByText(s.ready, { exact: false }).first()).toBeVisible()
   await pointerAway(page)
