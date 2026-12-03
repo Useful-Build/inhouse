@@ -12,7 +12,8 @@
 // - S-22: Shopify's throttling is respected across the script. A Shopify answer of `rate_limited` (THROTTLED, with the
 //   wait Shopify's cost report gives) holds every later Shopify call of the script (`shop.graphql` and
 //   `tools.shopify.*`) until that wait has passed: each is refused here, counted, with the time left, and nothing goes
-//   upstream. A refusal's text carries the wait (`retry after N ms`), so a script can wait it out within its deadline.
+//   upstream. A refusal's text carries the wait (`retry after N ms`, never past the script's deadline), so a script can
+//   wait it out within its deadline.
 // - Stage 1 M4-K3 (N48): with a backend that may propose (`ScriptTools.propose`), a `tools` call is first offered to it:
 //   a write is recorded as a proposal, sends nothing upstream and isn't one of the MAX_CALLS (proposals have their own
 //   caps); anything else is counted and runs as before. The count is then taken in the call's turn (one call in flight),
@@ -178,10 +179,17 @@ export class ScriptApi {
     return left > 0 ? new Error(scriptErrorText(hubError('rate_limited', undefined, left))) : null
   }
 
+  /** A Shopify refusal as the script reads it: a wait past its deadline is clamped to the time it has left. */
+  #shopifyText(e: HubError): string {
+    if (e.code !== 'rate_limited' || typeof e.retryAfterMs !== 'number') return scriptErrorText(e)
+    return scriptErrorText({ ...e, retryAfterMs: Math.min(e.retryAfterMs, Math.max(0, this.#startedAt + DEADLINE_MS - this.#now())) })
+  }
+
   /** S-22: a Shopify answer that asked to wait holds the script's later Shopify calls until then. */
   #noteShopify(e: HubError): void {
     if (e.code !== 'rate_limited' || typeof e.retryAfterMs !== 'number' || !Number.isFinite(e.retryAfterMs) || e.retryAfterMs <= 0) return
-    this.#shopifyWaitUntil = Math.max(this.#shopifyWaitUntil, this.#now() + e.retryAfterMs)
+    // Round 1 (#902): never past the script's own deadline (a wait it can't outlast just ends its Shopify calls).
+    this.#shopifyWaitUntil = Math.max(this.#shopifyWaitUntil, Math.min(this.#now() + e.retryAfterMs, this.#startedAt + DEADLINE_MS))
   }
 
   async #send(query: string, variables: Record<string, unknown> | undefined): Promise<{ data: unknown }> {
@@ -195,7 +203,7 @@ export class ScriptApi {
     if (this.#closed) throw this.#refusedClosed()
     if (!r.ok) {
       this.#noteShopify(r.error)
-      throw new Error(scriptErrorText(r.error))
+      throw new Error(this.#shopifyText(r.error))
     }
     this.#bytes += jsonBytes(r.value.data)
     if (this.#bytes > MAX_READ_BYTES) {
@@ -244,7 +252,7 @@ export class ScriptApi {
       this.#spent = true
       throw new Error(this.#bytesMessage)
     }
-    if (!r.ok) throw new Error(r.fixed ?? scriptErrorText(r.error))
+    if (!r.ok) throw new Error(r.fixed ?? (server === SHOPIFY_SERVER ? this.#shopifyText(r.error) : scriptErrorText(r.error)))
     if (r.source !== undefined) this.#sources.add(r.source)
     return r.value
   }

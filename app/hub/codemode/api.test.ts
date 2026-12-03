@@ -9,7 +9,7 @@ import fc from 'fast-check'
 import { test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { BYTES_MESSAGE, CALLS_MESSAGE, CLOSED_MESSAGE, ScriptApi, type ScriptClient } from './api'
-import { MAX_CALLS, MAX_READ_BYTES } from './caps'
+import { DEADLINE_MS, MAX_CALLS, MAX_READ_BYTES } from './caps'
 import type { HubResult } from '../index/contract'
 import type { ScriptToolAnswer, ScriptTools } from './types'
 
@@ -255,6 +255,18 @@ describe('S-22: Shopify\'s throttling holds the script\'s later Shopify calls', 
     expect(await api.call('shopify', 'orders_search', {})).toBe('v')
     expect(c.calls).toBe(2)
     expect(b.seen).toEqual(['slack', 'shopify'])
+  })
+
+  it('#902 round 1: a wait past the script\'s deadline is clamped to the time it has left, in the text and the hold', async () => {
+    let now = 0
+    const c = { calls: 0, async graphql(): Promise<HubResult<{ data: unknown }>> { c.calls += 1; return { ok: false, error: { code: 'rate_limited', message: 'x', retryAfterMs: 10 * DEADLINE_MS } } } }
+    const api = new ScriptApi(c, '2026-10', { now: () => now }, backend().tools)
+    api.begin()
+    now = 20_000
+    await expect(api.graphql('{ a }')).rejects.toThrow(`retry after ${DEADLINE_MS - 20_000} ms`)
+    now = 30_000
+    await expect(api.call('shopify', 'orders_search', {})).rejects.toThrow(`retry after ${DEADLINE_MS - 30_000} ms`)
+    expect(c.calls).toBe(1)
   })
 
   it('a throttled tools.shopify answer holds shop.graphql too; one with no wait holds nothing', async () => {
