@@ -28,6 +28,7 @@ import { ceiling, insertGrant } from '../permissions/test-support.ts'
 import { ASKER, HUB_FACTS, SHOP_GEN, fresh, tagKey, world } from '../outbox/test-support.ts'
 import { timing } from '../outbox/timing.ts'
 import { handleHub, type ReadGatewayLike } from './hub.ts'
+import { ACTION_WORDS } from './actions.ts'
 import { handleEgress } from './index.ts'
 import { SCRIPT_WORDS, type ProposalOutcome, type ScriptRouteDeps } from './script-proposals.ts'
 import { taintStore } from './taint.ts'
@@ -350,6 +351,23 @@ describe('resolved as the model\'s own call would be (failure 6)', () => {
     const trusted = setup([{ data: 1, proposals: [write] }], { connections: [NOTES(true)], mcpOn: true })
     await trusted.run()
     expect(await rows()).toEqual([expect.objectContaining({ operation: 'mcp.tool.call', approver_kind: 'admins', state: 'waiting', tool_use_id: `${trusted.toolUseId}#1` })])
+  })
+
+  it('a trusted connected tool proposal with Unicode format characters in a key or value is refused with plain words', async () => {
+    await ceiling(db, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1 })
+    const s = setup([{
+      data: 1,
+      proposals: [
+        { tool: 'notes_notes_write', args: { folder: 'ops', text: 'bad \u202e text' } },
+        { tool: 'notes_notes_write', args: { nested: { ['k\u200b']: 1 } } },
+      ],
+    }], { connections: [NOTES(true)], mcpOn: true })
+    const out = await s.run()
+    expect(out.proposals!.proposals.map(p => [p.status, p.message])).toEqual([
+      ['refused', ACTION_WORDS.mcpFormatChars],
+      ['refused', ACTION_WORDS.mcpFormatChars],
+    ])
+    expect(await rows()).toEqual([])
   })
 
   it('a kind that never collects keeps five-then-too_many_waiting, however many the script proposed', async () => {

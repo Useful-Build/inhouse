@@ -186,8 +186,9 @@ export interface ConnectGateway {
   /**
    * Stage 1 M3 (card details, #488): what an approval card shows beside a write's ids, read from the write store with the
    * write app's token (never the read app's, which holds no `read_customers`). A `server` scope only; the product's
-   * outbox asks it at request time, through BrandAgent. Test build only, as the writes are: the deployable hub answers
-   * `not_configured` and reads nothing. Display-only: the product never hands these strings to the agent.
+   * outbox asks it at request time, through BrandAgent. Stage 2 A0: gated as the writes are, by the write app's config:
+   * with none the hub answers `not_configured` and reads nothing. Display-only: the product never hands these strings to
+   * the agent.
    */
   cardFacts(scope: CallerScope, req: CardFactsRequest): Promise<HubResult<CardFacts>>
 

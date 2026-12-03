@@ -71,17 +71,14 @@ async function deps(env: Env): Promise<G.ConnectDeps> {
     // Stage 1 M2-D: the store the write app writes to (its handle only), when the write app is configured; else none, so
     // the product refuses a Shopify write (fail closed). Stage 1 M7-H1 (N79): the connector's write side, if it has one.
     shopOf: c => WRITE_SIDES.get(c.id)?.shopOf(env) ?? null,
-    // Stage 1 M3-S2 (N21): the write store's currency, read by the write SignIn in the test build only (writes are off
-    // elsewhere, so the deployable build neither asks nor reads; the guard is written out in full).
-    ...(__INHOUSE_HUB_TEST__ && (env as Env & { INHOUSE_TEST_BUILD?: string }).INHOUSE_TEST_BUILD === '1'
-      ? {
-        currencyOf: async (c: HubConnector) => {
-          const side = WRITE_SIDES.get(c.id)
-          if (!side) return null
-          return (await settledAnswer(side.writeSignIn(env).shopCurrency())) as string | null
-        },
-      }
-      : {}),
+    // Stage 1 M3-S2 (N21): the write store's currency, read by the write SignIn. Stage 2 A0: in every build, asked only
+    // for a connector whose write app is configured (gateway.ts asks only when `shopOf` names a store), and the write
+    // SignIn reads nothing without its config.
+    currencyOf: async (c: HubConnector) => {
+      const side = WRITE_SIDES.get(c.id)
+      if (!side || side.shopOf(env) === null) return null
+      return (await settledAnswer(side.writeSignIn(env).shopCurrency())) as string | null
+    },
   }
 }
 
@@ -152,19 +149,18 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
   }
   /**
    * Stage 1 M3 (card details, #488; contract.ts `cardFacts`): a `server` scope only, its request parsed strictly, then the
-   * write SignIn's read in the test build. The deployable build answers `not_configured` and reads nothing (the guard is
-   * written out in full). Not `answered`: no customer's name is kept in the test hook's list of answers.
+   * write SignIn's read. Stage 2 A0: in every build, only when the pack's write app is configured; else `not_configured`
+   * and nothing is read. Not `answered`: no customer's name is kept in the test hook's list of answers.
    */
   async cardFacts(scope: CallerScope, req: CardFactsRequest): Promise<HubResult<CardFacts>> {
     return guarded(this.env, async () => {
       if (!G.serverScope(scope)) return err('invalid_args', 'scope')
       const parsed = CardFactsRequestSchema.safeParse(req)
       if (!parsed.success) return err('invalid_args', 'req')
-      if (__INHOUSE_HUB_TEST__ && (this.env as Env & { INHOUSE_TEST_BUILD?: string }).INHOUSE_TEST_BUILD === '1') {
-        // Stage 1 M7-H1 (N79): the write SignIn of the pack whose account the request names (hub/packs/writes.ts).
-        return (await settledAnswer(writeSideOfAccount(parsed.data.accountId).writeSignIn(this.env).cardFacts(parsed.data))) as HubResult<CardFacts>
-      }
-      return err('not_configured', 'shopify_write')
+      // Stage 1 M7-H1 (N79): the write SignIn of the pack whose account the request names (hub/packs/writes.ts).
+      const side = writeSideOfAccount(parsed.data.accountId)
+      if (side.shopOf(this.env) === null) return err('not_configured', 'shopify_write')
+      return (await settledAnswer(side.writeSignIn(this.env).cardFacts(parsed.data))) as HubResult<CardFacts>
     })
   }
   // Stage 1 M4-R1 (N35): every connection method, each parsed and scope-checked in connections/gateway.ts. Prepare, get,

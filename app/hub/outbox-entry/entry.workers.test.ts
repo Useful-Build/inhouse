@@ -1,6 +1,6 @@
 // Stage 1 M2-C (N13) Workers runtime tests for WriteGateway through `exports.WriteGateway` on workerd (test config).
 // Verifies end-to-end RPC over ShopifyWriteSignIn DO and SignIn DO against the fake upstreams, plus ReadGateway isolation
-// and Stage 1 deployable-mode refusal when INHOUSE_TEST_BUILD is off.
+// and Stage 2 A0's deployable mode (INHOUSE_TEST_BUILD off): a configured write runs, an unconfigured one sends nothing.
 import { createExecutionContext, env } from 'cloudflare:test'
 import { exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -140,18 +140,91 @@ describe('WriteGateway through Worker exports (workerd)', () => {
     expect(res).toMatchObject({ ok: true, value: { ref: expect.stringMatching(/^#ops-alerts \(\d+\.\d+\)$/) } })
   })
 
-  it('with INHOUSE_TEST_BUILD off (deployable mode), refuses writes with not_configured and sent: no', async () => {
-    const { INHOUSE_TEST_BUILD: _flag, ...off } = env as Env & { INHOUSE_TEST_BUILD?: string }
-    const gate = new WriteGatewayClass(createExecutionContext(), off as Env)
-    const r = await gate.runAction({
-      actionId: 'ac_CCCCCCCCCCCCCCCCCCCCCC',
-      attempt: 1,
-      requestId: 'req-off-1',
-      accountId: 'shopify:store',
-      expect: { connectedAtMs: 1, shop: 'example-write' },
-      operation: 'shopify.order.tag_add',
-      args: { orderIds: ['gid://shopify/Order/9001'], tags: ['a'] },
+  // Stage 2 A0 (live writes on): the deployable build (INHOUSE_TEST_BUILD off) runs a write when its app is configured and
+  // refuses it, sending nothing, when not. The gateway here is built over the switched-off env; the write SignIn and the
+  // Slack SignIn it reaches through their bindings keep the test env, so a write that does go out lands on the fakes.
+  const deployableEnv = (drop: readonly string[] = []): Env => {
+    const off: Record<string, unknown> = { ...(env as Env & { INHOUSE_TEST_BUILD?: string }) }
+    for (const k of ['INHOUSE_TEST_BUILD', ...drop]) delete off[k]
+    return off as unknown as Env
+  }
+  type FakesState = { shopifyWrite: { orders: { id: string; tags: string[] }[]; writes: unknown[]; requests: unknown[] }; web: { posts: unknown[] } }
+  const fakesState = async (): Promise<FakesState> => {
+    const st = (await gw.ConnectGateway.testFakes(serverScope, { op: 'state' })) as HubResult<FakesState>
+    if (!st.ok) throw new Error(st.error.code)
+    return st.value
+  }
+  const tagAdd = (connectedAtMs: number, attempt: number): WriteRequest => ({
+    actionId: 'ac_CCCCCCCCCCCCCCCCCCCCCC',
+    attempt,
+    requestId: `req-off-${attempt}`,
+    accountId: 'shopify:store',
+    expect: { connectedAtMs, shop: 'example-write' },
+    operation: 'shopify.order.tag_add',
+    args: { orderIds: ['gid://shopify/Order/9001'], tags: ['a'] },
+  })
+
+  it('A0: deployable mode with the write app configured runs a Shopify write through the write core', async () => {
+    expect((await gw.ReadGateway.callTool(runScope, 'orders_search', { first: 1 })).ok).toBe(true)
+    const statusRes = (await env.SIGNIN.get(env.SIGNIN.idFromName('shopify:store')).status('shopify:store')) as HubResult<AccountStatus>
+    if (!statusRes.ok || !statusRes.value.connectedAt) throw new Error('expected shopify:store connectedAt')
+    const gate = new WriteGatewayClass(createExecutionContext(), deployableEnv())
+    const r = await gate.runAction(tagAdd(statusRes.value.connectedAt.ms, 1))
+    expect(r).toEqual({ ok: true, value: { ref: 'order 9001: a' } })
+    const st = await fakesState()
+    expect(st.shopifyWrite.writes).toHaveLength(1)
+    expect(st.shopifyWrite.orders.find(o => o.id === 'gid://shopify/Order/9001')!.tags).toEqual(['existing', 'a'])
+    // The core's own checks still hold: a stale account generation is refused before anything is sent.
+    const stale = await gate.runAction(tagAdd(statusRes.value.connectedAt.ms + 1, 2))
+    expect(stale).toMatchObject({ ok: false, error: { code: 'connect_stale' }, sent: 'no' })
+    expect((await fakesState()).shopifyWrite.writes).toHaveLength(1)
+  })
+
+  it('A0: deployable mode with any write app value missing refuses not_configured, sent: no, and asks the store nothing', async () => {
+    for (const missing of ['SHOPIFY_WRITE_CLIENT_SECRET', 'SHOPIFY_WRITE_CLIENT_ID', 'SHOPIFY_WRITE_SHOP']) {
+      const before = await fakesState()
+      const gate = new WriteGatewayClass(createExecutionContext(), deployableEnv([missing]))
+      const r = await gate.runAction(tagAdd(1, 1))
+      expect(r, missing).toEqual({ ok: false, error: { code: 'not_configured', message: 'connector not configured: shopify_write' }, sent: 'no' })
+      const after = await fakesState()
+      expect(after.shopifyWrite.requests, missing).toEqual(before.shopifyWrite.requests)
+      expect(after.shopifyWrite.writes, missing).toEqual([])
+    }
+  })
+
+  it('A0: deployable mode posts to Slack only once the Slack account is active', async () => {
+    const gate = new WriteGatewayClass(createExecutionContext(), deployableEnv())
+    const post = (connectedAtMs: number, attempt: number): WriteRequest => ({
+      actionId: 'ac_EEEEEEEEEEEEEEEEEEEEEE', attempt, requestId: `req-off-slack-${attempt}`, accountId: 'slack:workspace',
+      expect: { connectedAtMs }, operation: 'slack.channel.post', args: { channelId: 'C0TEST0001', text: 'Tagged order #9001' },
     })
-    expect(r).toMatchObject({ ok: false, error: { code: 'not_configured' }, sent: 'no' })
+    // Not signed in: refused, nothing posted. Durable Object storage carries over between tests in this file (an earlier
+    // test signs Slack in), so sign it out first and check it isn't active: this proves the "account not active" gate,
+    // not the stale-generation one.
+    await gw.ConnectGateway.disconnect(serverScope, 'slack:workspace')
+    const before = (await env.SIGNIN.get(env.SIGNIN.idFromName('slack:workspace')).status('slack:workspace')) as HubResult<AccountStatus>
+    expect(before.ok && before.value.state).not.toBe('active')
+    expect(await gate.runAction(post(1, 1))).toMatchObject({ ok: false, error: { code: 'not_configured' }, sent: 'no' })
+    expect((await fakesState()).web.posts).toEqual([])
+
+    const started = await gw.ConnectGateway.startConnect(serverScope, { accountId: 'slack:workspace', memberId: 'mem_test_0001' })
+    if (!started.ok) throw new Error(started.error.code)
+    const { code, state } = await mintTestCode(started.value.authorizeUrl)
+    expect((await gw.ConnectGateway.completeConnect(serverScope, { state, code, memberId: 'mem_test_0001', actorKind: 'inhouse', iss: null })).ok).toBe(true)
+    const statusRes = (await env.SIGNIN.get(env.SIGNIN.idFromName('slack:workspace')).status('slack:workspace')) as HubResult<AccountStatus>
+    if (!statusRes.ok || !statusRes.value.connectedAt) throw new Error('expected slack connectedAt')
+    const res = await gate.runAction(post(statusRes.value.connectedAt.ms, 2))
+    expect(res).toMatchObject({ ok: true, value: { ref: expect.stringMatching(/^#ops-alerts \(\d+\.\d+\)$/) } })
+    expect((await fakesState()).web.posts).toHaveLength(1)
+  })
+
+  it('A0: deployable mode still refuses every MCP write (MCP_WRITES_ON stays off; A6 replaces it)', async () => {
+    const gate = new WriteGatewayClass(createExecutionContext(), deployableEnv())
+    const r = await gate.runAction({
+      actionId: 'ac_FFFFFFFFFFFFFFFFFFFFFF', attempt: 1, requestId: 'req-off-mcp-1', accountId: 'mcp:notes',
+      expect: { connectedAtMs: 1, generation: 1, defHash: 'a'.repeat(64), policyRev: 1 },
+      operation: 'mcp.tool.call', args: { tool: 'create_note', arguments: { title: 'x' } },
+    })
+    expect(r).toEqual({ ok: false, error: { code: 'not_configured', message: 'connector not configured: mcp_writes_off' }, sent: 'no' })
   })
 })

@@ -2,10 +2,13 @@
 // `app/server/outbox/dispatch.ts` as `HUB_WRITE`. The agent's sandbox never holds this binding, and ReadGateway never
 // writes. Every unexpected exception is logged as `internal` without its text and returned as `sent: 'unknown'`.
 //
-// Stage 1: writes run only in the test build against the fake upstreams (`example-write.myshopify.com`, `FakeSlackWeb`).
-// In the deployable build (`__INHOUSE_HUB_TEST__ === false`), every valid write request answers `not_configured` with
-// `sent: 'no'` and never touches a live upstream. Stage 1 M4-W2 (N46): an MCP write likewise, and behind its own switch
-// (`MCP_WRITES_ON`, false; gateway.ts refuses it before anything else when off).
+// Stage 2 A0 (live writes on): every build runs a Shopify write when its pack's write app is configured (`shopOf`, i.e.
+// `parseShopifyWriteConfig` gives a config; else `not_configured`, `sent: 'no'`, the write SignIn not woken) and a Slack
+// post when the Slack account is active (connectors/slack/outbox.ts checks it before and right before the post). Every
+// check below the gateway stays: the write SignIn's config gate, the core's store, scope, paused and connectedAtMs
+// re-checks, the idempotency key. The test build reaches the fake upstreams (`example-write.myshopify.com`,
+// `FakeSlackWeb`) through `upstreamFor`. Stage 1 M4-W2 (N46): an MCP write stays off outside the test build, behind its
+// own switch (`MCP_WRITES_ON`, false; gateway.ts refuses it before anything else when off).
 import { WorkerEntrypoint } from 'cloudflare:workers'
 import type { WriteGateway as WriteApi, WriteRequest, WriteResult } from '../index/contract'
 import { hubError } from '../index/errors'
@@ -14,19 +17,31 @@ import { flushTestLogs, signInFor } from '../signin/signin'
 import { writeSideFor } from '../packs/writes'
 import { postSlackOutboxAction, type SlackOutboxStub } from '../connectors/slack/outbox'
 import { SLACK_ACCOUNT } from '../connectors/slack/post'
-import { MCP_WRITES_ON, mcpWriteVia, runWriteAction, shopifyWriteVia, type ConnectionOpStub, type WriteGatewayDeps } from './gateway'
+import {
+  MCP_WRITES_ON, mcpWriteVia, runWriteAction, shopifyWriteVia,
+  type ConnectionOpStub, type ShopifyWriteOperationInput, type WriteGatewayDeps, type WriteOperationInput,
+} from './gateway'
 
 type HubEnv = Env & { INHOUSE_TEST_BUILD?: string }
 
 export class WriteGateway extends WorkerEntrypoint<Env> implements WriteApi {
   #deps(): WriteGatewayDeps {
     const hubEnv: HubEnv = this.env
+    const live = {
+      // Stage 2 A0: the write SignIn of the pack the key belongs to (Stage 1 M7-H1, N79, hub/packs/writes.ts), only when
+      // that pack's write app is configured. Unconfigured: refused here, nothing woken or sent.
+      shopifyWrite: async (input: ShopifyWriteOperationInput): Promise<WriteResult> => {
+        const side = writeSideFor(input.operation)
+        if (side.shopOf(hubEnv) === null) return { ok: false, error: hubError('not_configured', 'shopify_write'), sent: 'no' }
+        return shopifyWriteVia(side.writeSignIn(hubEnv), input)
+      },
+      // Stage 2 A0: refused `not_configured` unless the Slack account is active (connectors/slack/outbox.ts).
+      slackChannelPost: (input: WriteOperationInput) =>
+        postSlackOutboxAction(signInFor(this.env, SLACK_ACCOUNT) as unknown as SlackOutboxStub, input),
+    }
     if (__INHOUSE_HUB_TEST__ && hubEnv.INHOUSE_TEST_BUILD === '1') {
       return {
-        // Stage 1 M7-H1 (N79): the write SignIn of the pack the key belongs to (hub/packs/writes.ts).
-        shopifyWrite: async input => shopifyWriteVia(writeSideFor(input.operation).writeSignIn(hubEnv), input),
-        slackChannelPost: input =>
-          postSlackOutboxAction(signInFor(this.env, SLACK_ACCOUNT) as unknown as SlackOutboxStub, input),
+        ...live,
         // Stage 1 M4-W2 (N46): the connection's own object runs the write (connections/write-call.ts). The test build
         // turns MCP writes on for its own specs; every other build keeps `MCP_WRITES_ON`.
         mcpToolCall: input => mcpWriteVia(signInFor(this.env, input.accountId) as unknown as ConnectionOpStub, input),
@@ -34,8 +49,7 @@ export class WriteGateway extends WorkerEntrypoint<Env> implements WriteApi {
       }
     }
     return {
-      shopifyWrite: async () => ({ ok: false, error: hubError('not_configured', 'shopify_write'), sent: 'no' }),
-      slackChannelPost: async () => ({ ok: false, error: hubError('not_configured', 'slack_write'), sent: 'no' }),
+      ...live,
       mcpToolCall: async () => ({ ok: false, error: hubError('not_configured', 'mcp_write'), sent: 'no' }),
       mcpWritesOn: MCP_WRITES_ON,
     }

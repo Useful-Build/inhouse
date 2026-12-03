@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { deleteSkill, getSkill, saveSkill, type SkillDatabase, type SkillInput, type SkillQueryResult, type SkillStatement } from '../../../server/brand-skills/store.ts'
+import { deleteSkill, getSkill, saveSkill, setSkillVisibility, type SkillDatabase, type SkillInput, type SkillQueryResult, type SkillStatement } from '../../../server/brand-skills/store.ts'
 import { renderStmt, type SqlValue, type Stmt } from '../../../server/db/sql-statement.ts'
 import type { wranglerQueries } from '../../targets/door.ts'
 
@@ -56,12 +56,16 @@ export function brandSkillFixture(db: SkillDatabase, actorId: string, input: Ski
       const saved = await saveSkill(db, input, at(), { createOnly: true })
       if ('refused' in saved) throw new Error(`read-side: brand skill fixture could not be saved (${saved.refused})`)
       id = saved.ok.id
+      // A planted skill reaches every chat once a person shares it (Stage 2 A1): the fixture plays that click, through
+      // the same store call as route 87, at the version it saved.
+      const shared = await setSkillVisibility(db, { id, visibility: 'team', ifRev: saved.ok.rev }, at())
+      if (!('ok' in shared)) throw new Error('read-side: brand skill fixture could not be shared with the team')
     })()),
     remove: () => (removing ??= (async () => {
       if (!saving) return
       // Wait for the write on a stop. If its reply was lost, only this request's stamped row is ours.
       await saving.catch(() => undefined)
-      const row = await getSkill(db, input.name)
+      const row = await getSkill(db, input.name, { all: true })
       if (!row || (id ? row.id !== id : !row.req_id?.startsWith(`${requestId}#`))) return
       const removed = await deleteSkill(db, { id: row.id, ifRev: row.rev }, at())
       if (!('ok' in removed) && !('refused' in removed && removed.refused === 'not_found')) {

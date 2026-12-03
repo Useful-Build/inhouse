@@ -264,8 +264,8 @@ export function permissionOf(r: ListRow, viewer: Viewer): Permission {
     tool: { accountId: r.account_id, label: tool },
     scope: where,
     perDay: r.per_day,
-    // Stage 1 M3 (N23, N33): the grant's own daily count; the day's real allowance is the smaller of the grant's count and
-    // the ceiling's, as the reservation counts it. #492: the largest single call it lets through is never more than the
+    // Stage 1 M3 (N23, N33): the grant's own daily count; the day's real allowance is at most the smaller of the grant's
+    // count and the ceiling's (Stage 2 A5-L2: the ceiling's is the brand's for the operation, shared by every grant). #492: the largest single call it lets through is never more than the
     // ceiling's largest call (every request checks that first), so a grant made at 5 under a ceiling of 1 says 1.
     limits: {
       perDay: r.per_day,

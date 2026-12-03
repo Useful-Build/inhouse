@@ -31,6 +31,8 @@ export const ErrorReasonSchema = z.enum([
   // P3 (p3-design sections 4.3, 4.9 and 8; every P3 reason lands here in W1's first PR).
   'paused', 'draining', 'model_off', 'turn_ended', 'provider_changed', 'queue_full', 'key_reused', 'session_damaged',
   'waiting_answer', 'pool_full', 'budget_busy', 'too_many', 'bad_name',
+  // A3: a monthly cap above the ceiling the Inhouse team set (route 10, 400 `invalid`).
+  'over_ceiling',
   // Route 39's refusals (the server sends them as `invalid`; the client tells them apart).
   'type_not_allowed', 'length_required', 'length_mismatch', 'hash',
   // P4 W2 (p4-w2.md section 9, route 54): a Run now while another is open; a team routine below its stage.
@@ -45,6 +47,8 @@ export const ErrorReasonSchema = z.enum([
   'shared_channel', 'archived', 'not_public', 'not_member', 'not_found', 'name_taken', 'slack_not_connected',
   // P6a W3: a request to the Inhouse team past 50 open ones.
   'request_limit',
+  // Stage 2 A1 (route 87): taking a team skill back to Just me when its maker's data is deleted (it would load for nobody).
+  'no_owner',
   // Stage 1 M3 (N26, N23, N22): a ceiling change while editing is off in a deployable build (403); an answer past the
   // largest call the Inhouse team allows now (a ceiling lowered since the card was made); a batch answer whose totals
   // aren't those of its items 1 to `upTo` (409, with the card as `current`).

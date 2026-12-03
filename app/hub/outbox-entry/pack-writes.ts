@@ -60,7 +60,7 @@ export type PackWriteSide = {
   accountId: string
   /** The store its write app writes to (the handle only) when the write app is configured; else null (fail closed). */
   shopOf(env: Env): string | null
-  /** Its write app's sign-in object. Only test-build paths reach it, each behind the guard written out in full. */
+  /** Its write app's sign-in object. Stage 2 A0: callers reach it only when `shopOf` names a store (its app is configured). */
   writeSignIn(env: Env): PackWriteSignInStub
 }
 

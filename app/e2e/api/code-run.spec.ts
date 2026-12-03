@@ -141,7 +141,7 @@ test.describe.serial('writes from a script (M4-K3)', () => {
   let danaId = ''
   let danaChat = ''
   const ceiling = async (request: APIRequestContext, enabled: boolean) => {
-    const r = await hook(request, { op: 'ceiling', operation: TAG_ADD, enabled, perDayMax: 200, unitsMax: 100, bulkThreshold: 5, batchMax: 500 })
+    const r = await hook(request, { op: 'ceiling', operation: TAG_ADD, enabled, perDayMax: 200, room: true, unitsMax: 100, bulkThreshold: 5, batchMax: 500 })
     expect(r.status, r.text).toBe(200)
   }
   type ScriptAnswer = { ok: boolean; text: string; texts: string[]; fromStore?: true; error?: { code: string; message: string } }

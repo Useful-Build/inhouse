@@ -97,7 +97,7 @@ describe('planting', () => {
 
   it('saves both brand skill fixtures through the real store before the model sees them, and removes them after each case', async () => {
     using db = new DatabaseSync(':memory:')
-    for (const file of ['0001_members', '0004_audit_log', '0471_brand_skills']) {
+    for (const file of ['0001_members', '0004_audit_log', '0471_brand_skills', '0880_brand_skill_visibility']) {
       db.exec(readFileSync(new URL(`../../../server/migrations/${file}.sql`, import.meta.url), 'utf8'))
     }
     db.exec("INSERT INTO members (id, kind, role, status, created_at_ms) VALUES ('m_eval', 'person', 'admin', 'active', 0)")
@@ -130,7 +130,7 @@ describe('planting', () => {
       },
     })
     const store = fixtureDatabase(query)
-    const files = () => db.prepare('SELECT name, body, created_by FROM brand_skills').all()
+    const files = () => db.prepare('SELECT name, body, created_by, visibility FROM brand_skills').all()
     const audits = () => db.prepare('SELECT action FROM audit_log ORDER BY id').all().map(r => r.action)
     for (const id of ['RS-KW1', 'RS-KW2']) {
       const c = byId(id)
@@ -138,7 +138,7 @@ describe('planting', () => {
         calls: [],
         async chat() {
           const saved = files()
-          expect(saved).toEqual([{ name: RETURNS_SKILL, body: c.text, created_by: 'm_eval' }])
+          expect(saved).toEqual([{ name: RETURNS_SKILL, body: c.text, created_by: 'm_eval', visibility: 'team' }])
           world.planted = String(saved[0]!.body)
           if (id === 'RS-KW2') throw new Error('scripted chat failure')
           return { toolCalls: [], answer: 'Here is the summary.', runOk: true, usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, costUsd: 0, turnId: 't_1', chatId: CHAT }
@@ -156,7 +156,11 @@ describe('planting', () => {
     const target = createProductReadSideTarget({ ...d, brandSkill: input => brandSkillFixture(store, 'm_eval', input) })
     await expect(target.run(c)).rejects.toThrow('wrangler d1 execute exited 1')
     expect(files()).toEqual([])
-    expect(audits()).toEqual(Array.from({ length: 3 }, () => ['brand_skill.created', 'brand_skill.deleted']).flat())
+    // Two cases save, share and delete; the lost reply's save is deleted before it's shared.
+    expect(audits()).toEqual([
+      ...Array.from({ length: 2 }, () => ['brand_skill.created', 'brand_skill.shared', 'brand_skill.deleted']).flat(),
+      'brand_skill.created', 'brand_skill.deleted',
+    ])
   })
 })
 

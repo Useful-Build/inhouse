@@ -20,7 +20,7 @@ import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { claimStmt, whyRefused } from '../outbox/claim.ts'
 import { outboxFacts } from '../outbox/facts.ts'
-import { argsOverCaps, argumentLines, MCP_ARGS_CAPS } from '../outbox/operations/mcp-tool-call.ts'
+import { argsHaveFormatChars, argsOverCaps, argumentLines, MCP_ARGS_CAPS, McpCallArgsSchema } from '../outbox/operations/mcp-tool-call.ts'
 import { openOutbox } from '../outbox/store.ts'
 import { ADMIN, ASKER, HUB_FACTS, fresh, requestCtx, rowOf, world } from '../outbox/test-support.ts'
 import { ceiling } from '../permissions/test-support.ts'
@@ -121,6 +121,69 @@ describe('the arguments (N46): 8 KiB, 6 levels, 60 values, and every value on th
       for (const l of lines) expect(l).not.toMatch(/[\n\r]/)
     },
   )
+
+  // Stage 2 A5 L3: Unicode format characters (\p{Cf}: bidi controls, zero-width chars, soft hyphen, tag chars) in any
+  // key or string value at any depth must be refused so nothing can spoof an approval card.
+  const CF_CHARS = [
+    '\u202e', '\u202d', '\u202a', '\u202b', '\u202c', '\u2066', '\u2067', '\u2068', '\u2069',
+    '\u200e', '\u200f', '\u061c', '\u200b', '\u200c', '\u200d', '\ufeff', '\u2060', '\u00ad',
+    '\u{e0001}', '\u{e0041}',
+  ] as const
+  const cleanAtom = fc.oneof(
+    fc.string({ minLength: 0, maxLength: 10 }),
+    fc.constantFrom('café', '日本語', '🚀', 'line1\nline2', 'a"b\\c', 'order #1042'),
+  ).filter(s => !/\p{Cf}/u.test(s))
+  const cleanJsonValue: fc.Arbitrary<unknown> = fc.letrec(tie => ({
+    value: fc.oneof(
+      { depthSize: 'small', withCrossShrink: true },
+      cleanAtom,
+      fc.integer({ min: -100, max: 100 }),
+      fc.boolean(),
+      fc.constant(null),
+      fc.array(tie('value'), { maxLength: 3 }),
+      fc.dictionary(cleanAtom.filter(s => s.length > 0), tie('value'), { maxKeys: 3 }),
+    ),
+  })).value
+  const cleanArgsArb = fc.dictionary(cleanAtom.filter(s => s.length > 0), cleanJsonValue, { maxKeys: 5 })
+  const cfArb = fc.constantFrom(...CF_CHARS)
+  const spliceCf = (s: string, cf: string, pos: number) => {
+    const i = s.length === 0 ? 0 : pos % (s.length + 1)
+    return `${s.slice(0, i)}${cf}${s.slice(i)}`
+  }
+  const wrapAtDepth = (leaf: Record<string, unknown>, hops: readonly ('obj' | 'arr')[]): Record<string, unknown> => {
+    let cur: unknown = leaf
+    for (const h of hops) cur = h === 'obj' ? { nested: cur } : [cur]
+    return hops.length === 0 ? leaf : { wrap: cur }
+  }
+
+  test.prop([
+    cleanArgsArb,
+    cfArb,
+    fc.constantFrom<'key' | 'value'>('key', 'value'),
+    fc.array(fc.constantFrom<'obj' | 'arr'>('obj', 'arr'), { maxLength: 3 }),
+    cleanAtom.filter(s => s.length > 0),
+    cleanAtom,
+    fc.nat({ max: 20 }),
+  ])('property: clean nested arguments pass and emit no Cf on the card; Cf in any key or string value at any depth is refused', (clean, cf, target, hops, baseKey, baseVal, pos) => {
+    expect(argsHaveFormatChars(clean)).toBe(false)
+    if (argsOverCaps(clean) === null) {
+      expect(McpCallArgsSchema.safeParse({ connection: 'mcp:notes', tool: 'notes_write', arguments: clean }).success).toBe(true)
+      for (const line of argumentLines(clean)) expect(line).not.toMatch(/\p{Cf}/u)
+    }
+    const injectedLeaf: Record<string, unknown> = target === 'key'
+      ? { [spliceCf(baseKey, cf, pos)]: 1 }
+      : { [baseKey]: spliceCf(baseVal, cf, pos) }
+    const dirty: Record<string, unknown> = { ...clean, ...wrapAtDepth(injectedLeaf, hops) }
+    expect(argsHaveFormatChars(dirty)).toBe(true)
+    expect(McpCallArgsSchema.safeParse({ connection: 'mcp:notes', tool: 'notes_write', arguments: dirty }).success).toBe(false)
+  })
+
+  it('argsHaveFormatChars is iterative and handles a 15,000-level body without overflowing the stack', () => {
+    const deep = JSON.parse(`{"a":${'['.repeat(15_000)}1${']'.repeat(15_000)}}`) as Record<string, unknown>
+    expect(argsHaveFormatChars(deep)).toBe(false)
+    const deepCf = JSON.parse(`{"a":${'['.repeat(15_000)}"\\u202e"${']'.repeat(15_000)}}`) as Record<string, unknown>
+    expect(argsHaveFormatChars(deepCf)).toBe(true)
+  })
 })
 
 describe('the request: the server picks the connection, tool and hash (N46)', () => {
@@ -179,6 +242,60 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
     expect(await count()).toBe(0)
     // The control: the same call within the caps makes its card.
     expect((await w.call('notes_notes_write', ARGS)).isError).toBeUndefined()
+    expect(await count()).toBe(1)
+  })
+
+  it('arguments with Unicode format characters in any key or string value are refused through handleActions, callAction and outbox.request', async () => {
+    const w = setup()
+    const badPayloads: Record<string, unknown>[] = [
+      { folder: 'ops', text: 'approve \u202e001$ refund' },
+      { folder: 'ops', nested: [{ list: ['ok', 'zero\u200bwidth'] }] },
+      { ['key\u200f']: 42 },
+      { wrapper: [{ ['deep\u2066key']: null }] },
+      { tag: 'astral\u{e0041}tag' },
+    ]
+    for (const bad of badPayloads) {
+      // Public HTTP JSON-RPC entry point (`handleActions`).
+      const res = await handleActions(new Request('https://egress.invalid/actions/', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'notes_notes_write', arguments: bad } }),
+      }), grantOf(w.turnId), w.deps)
+      expect(res.status).toBe(200)
+      expect(((await res.json()) as { result: unknown }).result).toMatchObject({
+        isError: true,
+        content: [{ type: 'text', text: ACTION_WORDS.mcpFormatChars }],
+        structuredContent: { error: 'format_chars', message: ACTION_WORDS.mcpFormatChars },
+      })
+      // Direct `callAction` entry point.
+      expect(await w.call('notes_notes_write', bad)).toMatchObject({
+        isError: true,
+        structuredContent: { error: 'format_chars', message: ACTION_WORDS.mcpFormatChars },
+      })
+    }
+    expect(methods(w.rpc)).not.toContain('admitAction')
+    expect(await count()).toBe(0)
+
+    // Defense-in-depth: direct `outbox.request` (bypassing `connectedCall`) still refuses via `McpCallArgsSchema`.
+    const port = openOutbox({
+      db, requestId: fresh('p'), now: () => T0, schedule: async () => {}, mcpWritesOn: true,
+      facts: outboxFacts({ db, hubAccounts: async () => HUB_FACTS, connections: async () => [NOTES] }),
+    })
+    for (const bad of badPayloads) {
+      expect(await port.request(
+        requestCtx({ nowMs: T0 }),
+        { operation: 'mcp.tool.call', args: { connection: 'mcp:notes', tool: 'notes_write', arguments: bad } },
+        { mode: 'tool' },
+      )).toMatchObject({ outcome: 'refused', reason: 'invalid_args' })
+    }
+    expect(await count()).toBe(0)
+
+    // Control: normal Unicode (accents, CJK, emoji, newlines) is accepted and creates a card.
+    const ok = await handleActions(new Request('https://egress.invalid/actions/', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'notes_notes_write', arguments: { café: '日本語 🚀\nline 2' } } }),
+    }), grantOf(w.turnId), w.deps)
+    expect(ok.status).toBe(200)
+    expect(((await ok.json()) as { result: { isError?: boolean } }).result.isError).toBeUndefined()
     expect(await count()).toBe(1)
   })
 

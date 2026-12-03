@@ -59,6 +59,8 @@ const sample: Record<AuditArgs['action'], AuditArgs> = {
   'brand_skill.created': { action: 'brand_skill.created', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
   'brand_skill.changed': { action: 'brand_skill.changed', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
   'brand_skill.deleted': { action: 'brand_skill.deleted', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
+  'brand_skill.shared': { action: 'brand_skill.shared', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
+  'brand_skill.unshared': { action: 'brand_skill.unshared', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
   'data.exported': { action: 'data.exported', scope: 'brand', stores: 24, items: 1234 },
   'permission.granted': { action: 'permission.granted', permissionId: 'pg_AAAAAAAAAAAAAAAAAAAAAA', operation: 'slack.channel.post', accountId: 'slack:workspace', scopeKey: 'channelId=C0123ABCD', holder: 'member', perDay: 50, actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA' },
   'permission.revoked': { action: 'permission.revoked', permissionId: 'pg_AAAAAAAAAAAAAAAAAAAAAA', operation: 'shopify.order.tag_add', reason: 'member_removed' },
@@ -279,6 +281,8 @@ describe('P6a lines (PR0): literal texts, no id and no em dash', () => {
     expect(auditText(sample['brand_skill.created'], names)).toEqual({ what: 'made a skill in a chat', detail: '' })
     expect(auditText(sample['brand_skill.changed'], names)).toEqual({ what: 'changed a skill in a chat', detail: '' })
     expect(auditText(sample['brand_skill.deleted'], names)).toEqual({ what: 'deleted a skill', detail: '' })
+    expect(auditText(sample['brand_skill.shared'], names)).toEqual({ what: 'shared a skill with the whole team', detail: '' })
+    expect(auditText(sample['brand_skill.unshared'], names)).toEqual({ what: 'stopped sharing a skill with the team', detail: '' })
     expect(auditText({ action: 'support.access', grantId: 'g_1', method: 'GET', route: '/api/skills/:name' }, names)).toEqual({ what: 'looked at brand data', detail: 'A skill' })
   })
   it('says an export happened and how big it was, and names routes 95 and 96 in support.access (P8a D)', () => {
@@ -288,7 +292,7 @@ describe('P6a lines (PR0): literal texts, no id and no em dash', () => {
     expect(auditText({ action: 'support.access', grantId: 'g_1', method: 'GET', route: '/api/data-access/export/check' }, names)).toEqual({ what: 'looked at brand data', detail: 'The size of Export everything' })
   })
   it('never shows an id, a revision or an em dash', () => {
-    for (const action of ['memory.approved', 'memory.rejected', 'team_request.created', 'team_request.status', 'brand_skill.created', 'brand_skill.changed', 'brand_skill.deleted'] as const) {
+    for (const action of ['memory.approved', 'memory.rejected', 'team_request.created', 'team_request.status', 'brand_skill.created', 'brand_skill.changed', 'brand_skill.deleted', 'brand_skill.shared', 'brand_skill.unshared'] as const) {
       const t = `${auditText(sample[action], names).what} ${auditText(sample[action], names).detail}`
       expect(t, action).not.toMatch(/mem_|tr_|bs_|\d|\u2014/)
     }
