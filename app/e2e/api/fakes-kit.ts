@@ -189,9 +189,14 @@ export const notifySend = async (request: APIRequestContext, as: { memberId: str
   return r.json
 }
 
-/** Stage 1 M2-B (N19): turns a write operation on or off for the brand (the test build's only way; no route writes it). */
-export async function setCeiling(request: APIRequestContext, operation: 'shopify.order.tag_add' | 'slack.channel.post', enabled: boolean, perDayMax = 50): Promise<void> {
-  await hookOk(request, { op: 'ceiling', operation, enabled, perDayMax })
+/**
+ * Stage 1 M2-B (N19): turns a write operation on or off for the brand (the test build's only way; no route writes it).
+ * Stage 2 A5-L2: the daily maximum is the brand's for the operation, and every earlier spec's sends in this run stay
+ * counted in it, so the default is the hook's largest (a spec that doesn't test the day never meets it). A spec that
+ * tests the day passes `room`: `perDayMax` is then what's left today, on top of the brand's units already in use.
+ */
+export async function setCeiling(request: APIRequestContext, operation: 'shopify.order.tag_add' | 'slack.channel.post', enabled: boolean, perDayMax = 10_000, o: { room?: true } = {}): Promise<void> {
+  await hookOk(request, { op: 'ceiling', operation, enabled, perDayMax, ...o })
 }
 
 /**

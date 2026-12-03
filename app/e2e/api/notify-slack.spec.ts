@@ -177,11 +177,11 @@ test("a fresh connect, then the alerts mark, then the first post: it runs under 
 })
 
 test('the grant\'s daily limit: past it, the post becomes an exact card (count), never a send', async ({ request }) => {
-  await setCeiling(request, POST, true, 1)
+  // Stage 2 A5-L2: the day is the brand's, and earlier tests' posts today stay counted, so one post of room is left.
+  await setCeiling(request, POST, true, 1, { room: true })
   try {
     await markAlerts(request, null)
     await markAlerts(request, CHANNEL.opsAlerts)
-    // Today's uses of earlier tests' grants don't count: this mark made a fresh grant.
     const first = actionOf(await notifySend(request, newRun(owner), msg()))
     expect(first).toMatchObject({ status: 'approved' })
     const second = actionOf(await notifySend(request, newRun(owner), msg()))
