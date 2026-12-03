@@ -236,7 +236,7 @@ export function turnPromptDeps(
   // No binding, or an answer that can't be read: none.
   const connect = (env.HUB_CONNECT as Pick<ConnectGateway, 'listWriteTools'> | undefined) ?? null
   const hubWrites = async () => connect !== null
-    && (await hubWriteTools({ connect, db: env.DB, requestId: `prompt-${crypto.randomUUID()}`, log: e => console.warn(e) })).length > 0
+    && (await hubWriteTools({ connect, db: env.DB, requestId: `prompt-${crypto.randomUUID()}`, log: entry => console.warn(entry) })).length > 0
   return {
     // In the test and eval builds only, the account read carries the test shop override the reads carry (`@test-shop`,
     // #337): the line then names the account the turn will read. Every other build gets the off module (the gateway as is).
