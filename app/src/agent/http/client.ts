@@ -8,6 +8,7 @@ import { MAX_TEAM_ROUTINES, RESOURCE_KEYS } from '../../../shared/contract/keys'
 import { NOT_FOUND, REASON } from '../../../shared/contract/error-codes'
 import { capOk, meetsRule, settingRow } from '../../../shared/contract/settings-table'
 import { AgentError, CHAT_TITLE_MAX } from '../types'
+import type { RunFrame } from '../types'
 import type {
   ActivityLine, AgentClient, AgentData, ConnectionsClient, BatchCovers, AgentErrorCode, AgentNotice, AgentNotification, AgentState, AuditLine, LinkState, ErrorReason, Instant, LibraryFile, Me,
   MemberRecord, MemoryData, MemoryLine, ModelMode, WaitingMemory, PauseState, RefreshList, ResourceKey, ResourceStatus, RoutineDef, RoutineRun, SkillDef, SupportGrant, ToolsData, Trace, UsageData,
@@ -53,6 +54,28 @@ const LOADED: readonly ResourceKey[] = ['meta', 'members', 'grants', 'audit', 'm
 /** The lists the agent's work fills: read again when their page opens and when a run ends. */
 // `skills`: a chat's run may have saved a brand skill (skill_save).
 const REFRESH_LISTS: readonly RefreshList[] = ['library', 'problems', 'activity', 'notifications', 'skills']
+
+/**
+ * The lists one run event may have changed (U-15): a saved file the Library; a draft or a card, an action and its update
+ * Today, Approvals and Activity; a skill card, or a call to a skill tool, the skills. Everything else changes none.
+ */
+export function touchedBy(ev: RunFrame['event']): RefreshList[] {
+  switch (ev.type) {
+    case 'file': return ['library']
+    case 'action.updated': return ['problems', 'activity']
+    case 'part':
+      if (ev.part.type === 'approval' || ev.part.type === 'ask') return ['problems', 'activity']
+      if (ev.part.type === 'skill') return ['skills']
+      return []
+    case 'step': {
+      const tool = ev.tool ?? ''
+      if (tool.startsWith('mcp__actions__') || tool === 'mcp__inhouse__approval_request' || tool === 'mcp__apps__code_run') return ['problems', 'activity']
+      if (/^mcp__inhouse__skill_/.test(tool)) return ['skills']
+      return []
+    }
+    default: return []
+  }
+}
 
 export interface HttpAgentOptions extends TransportOptions {
   /** Epoch ms. The real clock by default; the contract target moves it on (`advance`). */
@@ -488,10 +511,14 @@ export class HttpAgent implements AgentClient {
     return { library: () => this.loadLibrary(true, true), problems: () => this.loadProblems(true, true), activity: () => this.loadActivity(true, true), notifications: () => this.loadNotifications(true), requests: () => this.loadTeamRequests(true), skills: () => this.loadSkills(true, true) }[list]()
   }
   /** A run ended: what its work fills may have changed. The Inhouse team isn't read for it (it didn't ask, and a read under a grant is logged). */
-  private afterRun() {
+  /**
+   * After a run (U-15): usage and the bell always; any other list only when the run's events touched it (`touchedBy`). A
+   * plain answer reads two things, not seven; a list the run didn't touch is read again when its page opens (App.tsx).
+   */
+  private afterRun(touched: ReadonlySet<RefreshList>) {
     void this.refreshUsage()
     if (this.s.me?.role === 'inhouse') return
-    for (const list of REFRESH_LISTS) void this.refreshList(list, true)
+    for (const list of REFRESH_LISTS) if (list === 'notifications' || touched.has(list)) void this.refreshList(list, true)
   }
 
   private async loadMemory(asked = false) {
@@ -1496,12 +1523,15 @@ export class HttpAgent implements AgentClient {
     return readActiveRuns(this.http)
   }
 
-  attach = (runId: string, onFrame: Parameters<AgentClient['attach']>[1], fromSeq = 0, onRefused?: Parameters<AgentClient['attach']>[3]): (() => void) =>
-    this.socket.attach(runId, f => {
+  attach = (runId: string, onFrame: Parameters<AgentClient['attach']>[1], fromSeq = 0, onRefused?: Parameters<AgentClient['attach']>[3]): (() => void) => {
+    const touched = new Set<RefreshList>()
+    return this.socket.attach(runId, f => {
       onFrame(f)
-      if (f.event.type === 'run.finished') this.afterRun()
+      for (const list of touchedBy(f.event)) touched.add(list)
+      if (f.event.type === 'run.finished') this.afterRun(touched)
       else if (f.event.type === 'action.updated') { const u = { actionId: f.event.actionId, rev: f.event.rev }; this.actionListeners.forEach(l => l(u)) }
     }, fromSeq, onRefused)
+  }
   link = (): LinkState => this.socket.link()
   onLink = (l: (s: LinkState) => void): (() => void) => this.socket.onLink(l)
   /** Sign out: the socket closes first. */

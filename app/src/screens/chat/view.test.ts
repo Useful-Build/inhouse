@@ -20,7 +20,7 @@ describe('turn outcomes, each with its own words', () => {
     ['turn_budget', 'This answer reached the spending limit for one answer, so it stopped.'],
     ['cap_reached', "Your team has reached its spending cap, so this answer didn't run."],
     ['budget_busy', "This answer waited for others to finish and didn't get its turn. Try again in a minute."],
-    ['max_turns', 'This answer needed more steps than your team allows, so it stopped. Ask again, or raise the limit in Settings.'],
+    ['max_turns', 'This answer needed more steps than one answer may take, so it stopped. Ask again to carry on, or ask the Inhouse team to raise the limit.'],
     ['pool_full', 'Your Inhouse agent is busy right now. Try again in a moment.'],
     ['timeout', 'This answer took too long, so your Inhouse agent stopped it. Nothing was changed.'],
   ]
@@ -120,9 +120,9 @@ describe('files the agent made but could not save, and earlier files left out', 
   const notes = (v: ChatView) => v.messages.filter(m => m.role === 'event').map(m => [m.id, m.role === 'event' ? m.text : ''])
 
   const REFUSED: [Extract<ChatEvent, { type: 'file.refused' }>['reason'], string][] = [
-    ['too_large', "Your Inhouse agent made report.pdf, but it wasn't saved because it's too big."],
+    ['too_large', "Your Inhouse agent made report.pdf, but it wasn't saved because it's over the 20 MB limit."],
     ['too_many', "Your Inhouse agent made report.pdf, but it wasn't saved because this answer made too many files."],
-    ['type_not_allowed', "Your Inhouse agent made report.pdf, but it wasn't saved because your team doesn't allow that type of file."],
+    ['type_not_allowed', "Your Inhouse agent made report.pdf, but Inhouse can't keep that type of file. It can keep PDF, PNG, JPEG, WEBP, CSV, plain text, Markdown, JSON, Excel (.xlsx), Word (.docx) and PowerPoint (.pptx)."],
     ['save_failed', "Your Inhouse agent made report.pdf, but it couldn't be saved. Ask again to try once more."],
     ['bad_name', "Your Inhouse agent made report.pdf, but it wasn't saved because its name can't be used."],
   ]
@@ -137,20 +137,20 @@ describe('files the agent made but could not save, and earlier files left out', 
 
   test('files left out of the restore are named, without their folder', () => {
     const v = run(queued, started, { type: 'files.restored', turnId: T, restored: 2, leftOut: ['inputs/big.pdf', 'outputs/old.csv'] })
-    expect(notes(v)).toEqual([[`${T}.l`, "Some of this chat's earlier files were too big to bring back together, so your Inhouse agent can't use these in this answer: big.pdf and old.csv."]])
+    expect(notes(v)).toEqual([[`${T}.l`, "Some of this chat's earlier files couldn't be brought back into this answer (too big together, or holding more emails, ids or order numbers than Inhouse can track in one file), so your Inhouse agent can't use these: big.pdf and old.csv."]])
   })
 
   test('past five left-out files, the rest are counted', () => {
     const leftOut = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(n => `inputs/${n}.pdf`)
     const v = run(queued, started, { type: 'files.restored', turnId: T, restored: 0, leftOut })
-    expect(notes(v)).toEqual([[`${T}.l`, "Some of this chat's earlier files were too big to bring back together, so your Inhouse agent can't use these in this answer: a.pdf, b.pdf, c.pdf, d.pdf, e.pdf and 2 more."]])
+    expect(notes(v)).toEqual([[`${T}.l`, "Some of this chat's earlier files couldn't be brought back into this answer (too big together, or holding more emails, ids or order numbers than Inhouse can track in one file), so your Inhouse agent can't use these: a.pdf, b.pdf, c.pdf, d.pdf, e.pdf and 2 more."]])
   })
 
   test("past the runner's 1000 names, its last entry counts the rest: the total stays right", () => {
     // The runner's cap (files.ts capLeftOut): 999 names, then `and <n> more` for the 1501 past them (2500 in all).
     const leftOut = [...Array.from({ length: 999 }, (_, i) => `inputs/f${i}.pdf`), 'and 1501 more']
     const v = run(queued, started, { type: 'files.restored', turnId: T, restored: 0, leftOut })
-    expect(notes(v)).toEqual([[`${T}.l`, "Some of this chat's earlier files were too big to bring back together, so your Inhouse agent can't use these in this answer: f0.pdf, f1.pdf, f2.pdf, f3.pdf, f4.pdf and 2495 more."]])
+    expect(notes(v)).toEqual([[`${T}.l`, "Some of this chat's earlier files couldn't be brought back into this answer (too big together, or holding more emails, ids or order numbers than Inhouse can track in one file), so your Inhouse agent can't use these: f0.pdf, f1.pdf, f2.pdf, f3.pdf, f4.pdf and 2495 more."]])
   })
 
   test('a restore with nothing left out shows nothing', () => {

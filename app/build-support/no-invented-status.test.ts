@@ -2,6 +2,7 @@
 // checked. Scanned in the shipped code and its fixtures (tests are left out: they assert these are gone).
 //  1. "Reading your question" anywhere in src/, server/ or shared/ (W6: the status line's words come from the run).
 //  2. Unchecked facts in src/shell and src/state (U-16): "this morning", "changed nothing", "about two minutes".
+//  3. A refusal that blames a team setting for a product rule (U-20): "your team doesn't allow", "raise the limit in Settings".
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -24,6 +25,9 @@ const hits = (roots: string[], re: RegExp) => roots.flatMap(r => files(join(APP,
 describe('words the app never makes up', () => {
   it('no "Reading your question" placeholder in the app, the server, the shared code or the fixtures (W6)', () => {
     expect(hits(['src', 'server', 'shared'], /Reading your question/)).toEqual([])
+  })
+  it('no refusal blames a team setting for a product rule (U-20, W10)', () => {
+    expect(hits(['src', 'shared'], /your team doesn't allow|raise the limit in Settings/)).toEqual([])
   })
   it('no unchecked facts in the shell and the state (U-16)', () => {
     expect(hits(['src/shell', 'src/state'], /this morning|changed nothing|about two minutes/i)).toEqual([])

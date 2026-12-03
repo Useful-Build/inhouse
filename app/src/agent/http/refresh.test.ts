@@ -319,7 +319,8 @@ describe('a refresh never undoes a write, never turns a list into an error, neve
     await settle()
     // The run saved a file after the page's read left: that read can't hold it.
     w.library = [file('made')]
-    sockets[0].say(finished)
+    sockets[0].say(savedFile(1))
+    sockets[0].say(runEnd(2))
     // The page's read lands last: it must not leave its older list on screen.
     await settle(); await settle(); await settle()
     h.release()
@@ -349,7 +350,14 @@ class FakeSocket implements SocketLike {
   say(m: unknown) { this.onmessage?.({ data: JSON.stringify(m) }) }
 }
 const RUN = 'r_AAAAAAAAAAAAAAAAAAAAAA'
-const finished = { type: 'frame', frame: { v: 1, chatId: 'c1', runId: RUN, seq: 1, at: iso(1000), event: { type: 'run.finished', runId: RUN, turns: 1, durationMs: 10, cost: { minor: 3, currency: 'USD' } } } }
+const TURN = 't_AAAAAAAAAAAAAAAAAAAAAA'
+const frameOf = (seq: number, event: Record<string, unknown>) => ({ type: 'frame', frame: { v: 1, chatId: 'c1', runId: RUN, seq, at: iso(1000), event } })
+const runEnd = (seq: number) => frameOf(seq, { type: 'run.finished', runId: RUN, turns: 1, durationMs: 10, cost: { minor: 3, currency: 'USD' } })
+const finished = runEnd(1)
+/** A run's own events (U-15 reads only the lists they touched): a saved file, a draft card, a plain answer. */
+const savedFile = (seq: number) => frameOf(seq, { type: 'file', turnId: TURN, fileId: 'f_AAAAAAAAAAAAAAAAAAAAAA', name: 'made.csv', bytes: 10, contentType: 'text/csv' })
+const draftCard = (seq: number) => frameOf(seq, { type: 'part', turnId: TURN, messageId: `${TURN}.0`, part: { type: 'approval', problemId: 'p_found' }, model: 'sonnet', at: iso(1000) })
+const plainAnswer = (seq: number) => frameOf(seq, { type: 'part', turnId: TURN, messageId: `${TURN}.0`, part: { type: 'text', text: 'Twelve.' }, model: 'sonnet', at: iso(1000) })
 const settle = () => new Promise<void>(r => setTimeout(r, 0))
 
 async function attached(routes: Routes) {
@@ -371,12 +379,26 @@ describe('a run\'s end reads the lists its work fills', () => {
     w.today = [card('found')]
     w.activity = [line(NOW - 1000, 'Saved made.csv')]
     w.notifications = [notice('n1')]
-    sockets[0].say(finished)
+    sockets[0].say(savedFile(1))
+    sockets[0].say(draftCard(2))
+    sockets[0].say(runEnd(3))
     await settle(); await settle(); await settle()
     expect(agent.listFiles().map(f => f.id)).toEqual([F('made')])
     expect(agent.read().problems.map(p => p.title)).toEqual(['found'])
     expect([...agent.read().activity.today, ...agent.read().activity.earlier].map(l => l.text)).toEqual(['Saved made.csv'])
     expect(agent.listNotifications().map(n => n.id)).toEqual(['n1'])
+  })
+
+  test('a plain answer reads usage and the bell only (U-15): no list it didn\'t touch', async () => {
+    const { routes } = world()
+    const { calls, sockets } = await attached(routes)
+    const before = calls.length
+    sockets[0].say(plainAnswer(1))
+    sockets[0].say(runEnd(2))
+    await settle(); await settle(); await settle()
+    const after = calls.slice(before).map(c => c.path)
+    expect(after.filter(p => ['/api/library?limit=100', '/api/today', '/api/activity?limit=100', '/api/skills'].includes(p))).toEqual([])
+    expect(after.filter(p => p === '/api/notifications')).toHaveLength(1)
   })
 
   test('the Inhouse team isn\'t read on a run\'s end it didn\'t ask for', async () => {

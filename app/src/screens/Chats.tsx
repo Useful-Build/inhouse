@@ -22,7 +22,7 @@ import { AgentPart, ApprovalCard } from './chat/Parts'
 import { LiveSteps } from './chat/LiveSteps'
 import { SourcesRow, StepsLine } from './chat/Steps'
 import { useOpenChatMessages } from './chat/open-messages'
-import { FileChip } from './chat/FileChip'
+import { FileChip, INLINE_IMAGE_TYPES, OutputImage } from './chat/FileChip'
 import { filesOfTurns } from './chat/view'
 import { statusText } from './chat/status'
 import { useCan } from '../state/can'
@@ -497,9 +497,17 @@ function Thread() {
                     {(() => {
                       const files = filesOfTurns(view, new Set(b.ms.map(m => m.trace)))
                       return files.length > 0 && (
-                        <div className="mt-1.5 flex flex-wrap gap-1.5 self-start">
-                          {files.map(f => <FileChip key={f.fileId} fileId={f.fileId} icon={fileIcon(f.name)} name={f.name} meta={fileSize(f.bytes)} tap={phone} />)}
-                        </div>
+                        <>
+                          {/* S-50: an image the agent made shows under its answer; its chip keeps Download. */}
+                          {files.some(f => INLINE_IMAGE_TYPES.has(f.contentType)) && (
+                            <div className="mt-1.5 flex flex-col gap-1.5 self-start">
+                              {files.map(f => <OutputImage key={f.fileId} fileId={f.fileId} name={f.name} contentType={f.contentType} />)}
+                            </div>
+                          )}
+                          <div className="mt-1.5 flex flex-wrap gap-1.5 self-start">
+                            {files.map(f => <FileChip key={f.fileId} fileId={f.fileId} icon={fileIcon(f.name)} name={f.name} meta={fileSize(f.bytes)} tap={phone} />)}
+                          </div>
+                        </>
                       )
                     })()}
                     {/* The actions show once the turn is done, so the live log announces them once, not with every streamed part. */}

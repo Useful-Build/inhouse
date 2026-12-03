@@ -103,10 +103,16 @@ describe('uploadRefusalText', () => {
   const refused = (reason?: string) => new AgentError('invalid', 'x', reason === undefined ? {} : { reason: reason as ErrorReason })
   test.each([
     ['too_large', 'a.csv is over the 20 MB limit.'],
-    ['type_not_allowed', "a.csv isn't a type Inhouse can read. Use a PDF, an image, a spreadsheet, a document or plain text."],
-    ['bad_name', "a.csv has a name Inhouse can't keep. Rename it and try again."],
+    ['type_not_allowed', "a.csv isn't a type Inhouse can read. It can read PDF, PNG, JPEG, WEBP, CSV, plain text, Markdown, JSON, Excel (.xlsx), Word (.docx) and PowerPoint (.pptx)."],
+    ['bad_name', "a.csv can't be kept: its name can't be used. Rename it and try again."],
     ['empty', 'a.csv is empty. Pick a file with something in it.'],
   ])('%s', (reason, text) => { expect(uploadRefusalText('a.csv', refused(reason))).toBe(text) })
+
+  test('U-20: a bad name says which rule; an old Office file says what to save it as', () => {
+    expect(uploadRefusalText('Invoice #1042.pdf', refused('bad_name'))).toBe("Invoice #1042.pdf can't be kept: its name holds # or \\, which a file name here can't. Rename it and try again.")
+    expect(uploadRefusalText('stock.xls', refused('type_not_allowed'))).toBe("stock.xls is an older format Inhouse can't read. Save it as .xlsx first, then upload it again.")
+    expect(uploadRefusalText('brief.doc', refused('type_not_allowed'))).toBe("brief.doc is an older format Inhouse can't read. Save it as .docx first, then upload it again.")
+  })
 
   test('anything else, an unknown reason included, is the plain failure', () => {
     for (const e of [refused('length_mismatch'), refused('brand_new_reason'), refused(), new AgentError('unavailable', 'x'), new Error('x')]) {
