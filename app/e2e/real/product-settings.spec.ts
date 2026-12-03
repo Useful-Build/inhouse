@@ -79,10 +79,10 @@ test('An Admin flips Search the web and Read web pages, and they stay after a re
   await open(page, 'admin', '#/settings/team-agent')
   const search = main.getByRole('switch', { name: 'Search the web', exact: true })
   const read = main.getByRole('switch', { name: 'Read web pages', exact: true })
-  // The defaults: search off, reading on. Which websites it may open stays the Inhouse team's: text, not a field.
+  // The defaults: search off, reading on. Which websites it may open is the Admin's too since A2: a field, with the seeded list.
   await expect(search).not.toBeChecked()
   await expect(read).toBeChecked()
-  await expect(main.getByRole('textbox', { name: 'Websites it may open', exact: true })).toHaveCount(0)
+  await expect(main.getByRole('textbox', { name: 'Websites it may open', exact: true })).toHaveValue('example.com')
   try {
     await Promise.all([savedBrand(page, 't:websearch'), search.click()])
     await expect(search).toBeChecked()
