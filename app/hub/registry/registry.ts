@@ -9,6 +9,7 @@ import { err, hubError, isHubErrorCode, ok } from '../index/errors'
 import type { CodeMode } from '../codemode/types'
 import type { ReadProvider } from '../signin/provider'
 import { CAP_MESSAGES } from '../codemode/caps'
+import { cutMcpResult } from './cut'
 
 export type ShopifyReadClient = {
   graphql(document: string, variables?: Record<string, unknown>, apiVersion?: string): Promise<HubResult<{ data: unknown }>>
@@ -114,7 +115,7 @@ export type McpToolEntry = {
   fixed?: Readonly<Record<string, unknown>>
   /** A policy that must be on for the tool to be listed or called. */
   policy?: string
-  /** At most H0's 32 KiB. */
+  /** At most MAX_RESULT_BYTES; past its cap a result is cut (cut.ts). */
   maxResultBytes?: number
 }
 
@@ -203,7 +204,8 @@ export type Registry = {
 export const TOOL_NAME = /^[a-z]+(?:_[a-z]+)+$/
 export const READ_SCOPE = /^read_[a-z_]+$/
 export const MAX_DESCRIPTION = 1024
-export const MAX_RESULT_BYTES = 32 * 1024
+/** A tool's answer as the model reads it (S-21: 128 KB, about 32,000 tokens; a connected tool's answer past it is cut, cut.ts). */
+export const MAX_RESULT_BYTES = 128 * 1024
 
 function isStrictObject(schema: unknown): boolean {
   if (!(schema instanceof z.ZodObject)) return false
@@ -351,14 +353,15 @@ function checkMcpModule(m: McpConnectorModule, tools: Map<string, RegisteredTool
         // The hub's fixed arguments win over the model's.
         const r = await ctx.mcp.call(t.upstream, { ...(input as Record<string, unknown>), ...fixed })
         if (!r.ok) return r
-        if (new TextEncoder().encode(JSON.stringify(r.value)).byteLength > cap) return err('result_too_large', MCP_TOO_LARGE)
-        return ok(r.value)
+        // S-21: past the cap the answer is cut (its last part says how much was left out), never refused whole.
+        const cut = cutMcpResult(r.value, cap)
+        return cut === null ? err('result_too_large', MCP_TOO_LARGE) : ok(cut)
       },
     })
   }
 }
 
-/** The fixed hint on an MCP tool's oversize result (never truncated). */
+/** The fixed hint on an MCP tool's result that couldn't be cut to fit (cut.ts returned nothing). */
 export const MCP_TOO_LARGE = 'narrow the search or lower `limit`'
 
 /** The scope lists of the connector that names this account. */
@@ -537,5 +540,5 @@ async function connectionRead(connections: ConnectionReads, name: string, args: 
   return ok({ data: r.value })
 }
 
-/** The fixed hint on a connection tool's oversize answer (never truncated; connections/read.ts sends the same). */
+/** The fixed hint on a connection tool's answer that is over the cap after the cut (connections/read.ts cuts it first). */
 export const CONNECTION_TOO_LARGE = 'narrow the search or ask for fewer items'
