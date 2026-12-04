@@ -239,6 +239,8 @@ describe('failure 3 and 4: junk never evicts a live file; a file that does not f
               () => true,
               (e: unknown) => {
                 expect(e).toBeInstanceOf(TaintOverflowError)
+                // Only an expired file can be refused: a live one's re-read refreshes its rows, never needs new room.
+                expect(now - lastRead, `steps=${JSON.stringify(steps)}: a live file's re-read was refused`).toBeGreaterThanOrEqual(TAINT_TTL_MS)
                 return false
               },
             )
