@@ -113,7 +113,7 @@ test('dataviz, which has no instructions of ours, says so in one line and shows 
   const line = "This skill is built into the engine your Inhouse agent runs on, so its instructions aren't shown here."
   await expect(page.getByRole('main').getByText(line, { exact: true })).toBeVisible()
   await expect(page.locator(ARTICLE)).toHaveCount(0)
-  await expect(page.getByRole('main').getByText('Charts and tables')).toHaveCount(0)
+  await expect(page.getByRole('main').getByText('Charts and tables', { exact: true })).toHaveCount(0)
   const stray = (await ownWords(page)).filter(w => ![
     'Skills', 'dataviz', 'Turns numbers into clear charts and tables.', 'Try in a chat', 'Instructions', 'Made by', 'Inhouse team', 'Who can change it', line,
   ].includes(w) && !/^Changed on /.test(w))
