@@ -50,7 +50,7 @@ test('Diagram: a theme change draws the figure again in the new colours, in the 
   /** The figure's id (a new one per draw) and a node's fill as the page paints it. */
   const figure = () => diagram.locator('svg[role="img"]').evaluate(svg => ({
     id: svg.id,
-    fill: getComputedStyle(svg.querySelector('g.node rect, g.node polygon, g.node path')!).fill,
+    fill: getComputedStyle(svg.querySelector('g.ih-fig-node rect, g.ih-fig-node polygon, g.ih-fig-node path')!).fill,
   }))
   const light = await figure()
   expect(light.fill).not.toBe('')

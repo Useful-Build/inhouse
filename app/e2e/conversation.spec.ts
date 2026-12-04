@@ -3,7 +3,7 @@
 // answers, the mode and time in the opened step list, the steps line on an error turn, and markdown answers (a code block
 // with Copy, a wide table that scrolls inside its wrapper).
 import { expect, fxFor, test } from './support/fx.js'
-import type { Locator, Page } from '@playwright/test'
+import type { Locator, Page, Request } from '@playwright/test'
 import { settleAnimations } from './support/settle-animations.js'
 
 async function start(page: Page, scenario: string, hash: string) {
@@ -369,21 +369,20 @@ test('Conversation: a mermaid fence is drawn as a diagram, with its source one c
 })
 
 test('Conversation: a diagram that tries links, HTML labels and addresses in its style is drawn clean, its linked node kept', async ({ page }) => {
-  // Every address the sample's diagrams name (mock-script.ts HOSTILE_DIAGRAM_ANSWER): none may be requested.
-  const hostile: string[] = []
-  page.on('request', r => { if (/\/hostile-|help\.example\.test/.test(r.url())) hostile.push(r.url()) })
+  // Every address the sample's diagrams name (mock-script.ts HOSTILE_DIAGRAM_ANSWER): none may leave the browser. S-02b:
+  // Mermaid now draws in the sandboxed diagram frame, whose CSP stops what a diagram asks for (Chromium reports it as a
+  // `csp` failure), so a request counts only if the CSP didn't stop it.
+  const hostile: Request[] = []
+  page.on('request', r => { if (/\/hostile-|help\.example\.test/.test(r.url())) hostile.push(r) })
   await start(page, 'Normal', '#/today')
   await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(HOSTILE_DIAGRAM_Q)
   await page.keyboard.press('Enter')
   const diagrams = log(page).locator('[data-md-diagram]')
   await expect(diagrams).toHaveCount(2, { timeout: 30_000 })
-  // The second names an address in its classDef: it is never handed to Mermaid (which lays a figure out in the live page,
-  // where that address would be fetched), so it shows its source.
-  await expect(diagrams.nth(1)).toHaveAttribute('data-state', 'failed', { timeout: 30_000 })
-  await expect(diagrams.nth(1)).toContainText("Couldn't draw this diagram: it could load something from the web, which isn't allowed.")
-  await expect(diagrams.nth(1).locator('[data-md-code]')).toContainText('classDef hostile')
-  // The first is drawn: the config lock kept HTML labels off, so it needs no foreignObject (which would fail it to its source).
-  for (const n of [1]) {
+  // Both are drawn. The second names an address in its classDef: S-02b draws it in the sandboxed frame (no network), and
+  // tidySvg drops the address from the figure. The config lock kept HTML labels off, so neither needs a foreignObject
+  // (which would fail it to its source).
+  for (const n of [1, 2]) {
     const diagram = diagrams.nth(n - 1)
     await expect(diagram).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
     await expect(diagram.locator('svg[role="img"]')).toHaveAttribute('aria-label', `Diagram ${n}`)
@@ -414,5 +413,5 @@ test('Conversation: a diagram that tries links, HTML labels and addresses in its
   await expect(log(page)).not.toHaveAttribute('aria-busy', 'true')
   expect(await figure!.evaluate(el => el.isConnected)).toBe(true)
   await expect(diagrams.nth(0)).toHaveAttribute('data-state', 'ready')
-  expect(hostile).toEqual([])
+  expect(hostile.filter(r => r.failure()?.errorText !== 'csp').map(r => r.url())).toEqual([])
 })
