@@ -78,7 +78,7 @@ const typeList = FILE_CAPS.allowedTypes.map(type => {
   const name = TYPE_NAMES[type]
   const exts = TYPE_EXTENSIONS[type]
   if (name === undefined || exts === undefined) throw new Error(`system prompt: no name or extensions for ${type}`)
-  return `${name} (${exts.map(e => `.${e}`).join(', ')})`
+  return `${name} (${exts.map(ext => `.${ext}`).join(', ')})`
 })
 
 /** v9 (S-03): where files go and which ones Inhouse keeps, from FILE_CAPS itself, so the words follow the caps. */
