@@ -30,7 +30,7 @@ export interface EgressDeps {
    * Stage 2 S-26: whether a web address in the agent's answer carries private data (the leak check's `taint.checkUrl`,
    * egress/taint.ts); such an address is removed before the answer is stored (answer-links.ts).
    */
-  answerUrlLeaks(url: URL): Promise<boolean>
+  answerUrlLeaks(url: URL, written?: string): Promise<boolean>
   /** S-26: the links the person typed in the turn's chat (BrandAgent `chatTypedLinks`), which the answer check keeps. */
   typedLinks(turnId: string): Promise<string[]>
   /** The chat files table (files-io/store.ts). */

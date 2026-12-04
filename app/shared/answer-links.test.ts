@@ -4,12 +4,15 @@
 //     browser opens another;
 //  2. an address is cut short (a balanced parenthesis, a bracketed IPv6 host), so part of it goes unchecked, or Markdown
 //     punctuation is taken into it;
-//  3. a form that can't be read (an unknown character reference, an address that doesn't parse) counts as clean;
-//  4. a relative path, an in-app route or another scheme is checked as a web address.
+//  3. a form that can't be read (an address that doesn't parse) counts as clean;
+//  4. a relative path, an in-app route or another scheme is checked as a web address;
+//  5. (round 4) the scan and the renderer read the Markdown differently (a CRLF, a quote mark on a continued line, a
+//     non-breaking space inside a bare address), or the scan's own work runs past its budget.
 // The route tests (server/egress/answer-links.test.ts) and the render test (src/screens/chat/answer-links.render.test.ts)
 // check what's stored and rendered on their own terms.
 import { describe, expect, it } from 'vitest'
-import { addressCandidates, LINK_REMOVED, replaceCandidates, resolveMarkdown, scanAddresses, workBudget } from './answer-links.ts'
+import { fc, test as fcTest } from '@fast-check/vitest'
+import { addressCandidates, LINK_REMOVED, mayHoldAddress, mergeCandidates, PARSE_BUDGET, parseBudget, parseCost, replaceCandidates, scanAddresses, workBudget, type AddressCandidate } from './answer-links.ts'
 
 /** Each place as its span's text and its forms' addresses (null: unreadable). */
 const found = (text: string) => addressCandidates(text).map(c => ({ at: text.slice(c.start, c.end), urls: c.forms.map(f => f.url?.href ?? null) }))
@@ -30,14 +33,17 @@ describe('addressCandidates: bare addresses', () => {
     expect(found("https://e.example.test/a)b?e='buyer@shop-example.net'").map(c => c.at)).toEqual(["https://e.example.test/a)b?e='buyer@shop-example.net"])
   })
   it('reads any case, a scheme without both slashes, and `www.` after any character (round 3: the renderer may show it)', () => {
-    expect(found('HTTPS://B.example.test/x, https:/c.example.test/y, https:d.example.test/z, foo.www.example.test').map(c => c.urls)).toEqual([
-      // The parser rewrote each of these (case, slashes, a scheme added), so the text as written is checked too.
-      ['https://b.example.test/x', 'https://written.invalid/?a=HTTPS://B.example.test/x'],
+    const text = 'HTTPS://B.example.test/x, https:/c.example.test/y, https:d.example.test/z, foo.www.example.test'
+    expect(found(text).map(c => c.urls)).toEqual([
+      ['https://b.example.test/x'],
       // Read on its own and as a browser on the app's https page reads it (a path under the page): both are checked.
-      ['https://c.example.test/y', 'https://app.invalid/c.example.test/y', 'https://written.invalid/?a=https:/c.example.test/y'],
-      ['https://d.example.test/z', 'https://app.invalid/d.example.test/z', 'https://written.invalid/?a=https:d.example.test/z'],
+      ['https://c.example.test/y', 'https://app.invalid/c.example.test/y'],
+      ['https://d.example.test/z', 'https://app.invalid/d.example.test/z'],
       ['https://www.example.test/'],
     ])
+    // Round 4: each form carries its spelling, which the leak check reads beside the address (no stand-in address around
+    // it, as rounds 2 and 3 had: that one encoded the spelling once more than the leak check decodes).
+    expect(addressCandidates(text).map(c => [...new Set(c.forms.map(f => f.text))])).toEqual([['HTTPS://B.example.test/x'], ['https:/c.example.test/y'], ['https:d.example.test/z'], ['www.example.test']])
   })
   it('a scheme alone is no address; one that does not parse is unreadable', () => {
     expect(found('only https:// as a word, or https: alone')).toEqual([])
@@ -63,24 +69,17 @@ describe('addressCandidates: link and image destinations', () => {
     const text = 'See [x][r] and [y][s].\n\n[r]: https://h.example.test/p?e=a\\@b.test\n  [s]: <https://h.example.test/q x> "T"'
     expect(found(text).map(c => c.at)).toEqual(['https://h.example.test/p?e=a\\@b.test', 'https://h.example.test/q x'])
   })
-  it('a label is read as its own text (no masking): an address in it and the destination are one place, every form checked', () => {
-    const [c, ...rest] = found('[https://a.example.test/](HTTPS://B.example.test/x)')
-    expect(rest).toEqual([])
-    expect(c!.at).toBe('https://a.example.test/](HTTPS://B.example.test/x)')
-    expect(c!.urls).toEqual(expect.arrayContaining(['https://b.example.test/x', 'https://a.example.test/](HTTPS://B.example.test/x)']))
+  it('a label is read as its own text, and two addresses written together are two', () => {
+    expect(found('[https://a.example.test/](HTTPS://B.example.test/x)').map(c => c.urls[0])).toEqual(['https://a.example.test/', 'https://b.example.test/x'])
   })
   it('an in-app route, a relative path, a fragment and another scheme are not web addresses', () => {
     expect(found('[a](#/tools/shopify) [b](notes/x.md) [c](#note) [d](mailto:a@b.test) <mailto:a@b.test>')).toEqual([])
   })
-  it('an unknown named character reference can\'t be read (fail closed)', () => {
-    expect(found('[x](https://h.example.test/p?e=a&zzunknown;b.test)')[0]!.urls).toEqual(['https://h.example.test/p?e=a&zzunknown;b.test', null])
-  })
-})
-
-describe('resolveMarkdown', () => {
-  it('drops escapes and decodes numeric and known named references', () => {
-    expect(resolveMarkdown('a\\@b &#64; &#x40; &commat; &amp; \\q')).toEqual({ text: 'a@b @ @ @ & \\q', unknown: false })
-    expect(resolveMarkdown('&nosuchname;').unknown).toBe(true)
+  it('a named character reference is read from the parser\'s own list: any name it knows is decoded, one it doesn\'t is the text it is', () => {
+    // `&fjlig;` is "fj": a name the scan's own short list (rounds 1 to 3) didn't hold.
+    expect(found('[x](https://h.example.test/p?e=&fjlig;ord@b.test)')[0]!.urls).toEqual(['https://h.example.test/p?e=&fjlig;ord@b.test', 'https://h.example.test/p?e=fjord@b.test'])
+    // No such name: the renderer links it as written, so that is the one address there is.
+    expect(found('[x](https://h.example.test/p?e=a&zzunknown;b.test)')[0]!.urls).toEqual(['https://h.example.test/p?e=a&zzunknown;b.test'])
   })
 })
 
@@ -110,3 +109,103 @@ describe('round 3: discovery has a hard work budget', () => {
     expect(scan.candidates).toHaveLength(80)
   })
 })
+
+// Round 4 of PR #921's review. Rounds 1 to 3 found a link's address with a hand-written scan, and each round it read some
+// Markdown differently from the renderer. Each test here failed on 3b9a1515 (the head the review read).
+describe('round 4: a destination is where the renderer\'s own parser puts it', () => {
+  const WHOLE = 'https://h.example.test/p x?e=a@b.test'
+  it.each([
+    ['a CRLF after the opening parenthesis', `[x](\r\n<${WHOLE}> "t")`],
+    ['a CRLF after a definition\'s colon', `See [x].\r\n\r\n[x]:\r\n<${WHOLE}>`],
+    ['a definition continued on a quoted line', `> [x]:\n> <${WHOLE}>\n\nSee [x]`],
+    ['a link continued on a quoted line', `> see [x](\n> <${WHOLE}> "t")`],
+    ['a link continued on a list item\'s line', `- see [x](\n  <${WHOLE}>)`],
+  ])('%s: the whole angle destination is one place, the part after its space included', (_, text) => {
+    const places = found(text)
+    expect(places.map(c => c.at)).toEqual([WHOLE])
+    expect(places[0]!.urls[0]).toBe('https://h.example.test/p%20x?e=a@b.test')
+  })
+  it('a bare address the renderer links through a non-breaking space is read to where the link ends', () => {
+    // remark-gfm's second pass links `www.` after a slash, up to the next space, tab or line break: not a no-break space.
+    const [place] = found('a/www.d.example.test/x\u00a0tail-48151623 end')
+    expect(place!.at).toBe('www.d.example.test/x\u00a0tail-48151623')
+    expect(place!.urls.some(u => u?.includes('48151623'))).toBe(true)
+  })
+  it('backslashes for the two slashes of an address with no scheme name its host, as the browser reads them', () => {
+    // Written with each backslash escaped, and as the parser decodes it: both spell the one address.
+    expect(found('[x](\\\\\\\\h.example.test/p?e=a@b.test)').map(c => [...new Set(c.urls)])).toEqual([['https://h.example.test/p?e=a@b.test']])
+    expect(found('[x](/\\\\h.example.test/p)').map(c => [...new Set(c.urls)])).toEqual([['https://h.example.test/p']])
+  })
+  it('a tab a character reference puts inside a scheme is dropped, as the browser drops it', () => {
+    expect(found('[x](ht&Tab;tps://h.example.test/p)')[0]!.urls).toContain('https://h.example.test/p')
+  })
+})
+
+describe('round 4: the parse and the merge are inside the budget', () => {
+  const place = (start: number, end: number, text: string): AddressCandidate => ({ start, end, forms: [{ text, url: new URL(`https://e.test/${text}`) }] })
+  it('merging places that overlap is charged step by step and linear: 50,000 places over one span take under 40 steps each', () => {
+    const n = 50_000
+    const places = [place(0, n + 10, 'whole'), ...Array.from({ length: n }, (_, i) => place(i, i + 5, `p${i}`)), ...Array.from({ length: n }, (_, i) => place(i, i + 5, `p${i}`))]
+    let steps = 0
+    const merged = mergeCandidates(places, k => { steps += k })
+    expect(merged).toHaveLength(1)
+    // Each form once, however many places held it.
+    expect(merged[0]!.forms).toHaveLength(n + 1)
+    expect(steps).toBeGreaterThanOrEqual(places.length)
+    expect(steps).toBeLessThanOrEqual(40 * places.length)
+  })
+  it('the merge stops when the budget runs out', () => {
+    class Stop extends Error {}
+    let steps = 0
+    const places = Array.from({ length: 1000 }, (_, i) => place(0, 10 + i, `p${i}`))
+    expect(() => mergeCandidates(places, k => { steps += k; if (steps > 500) throw new Stop() })).toThrow(Stop)
+  })
+  it('a scan given too few steps for its merge reports overflow: the budget covers the scan to its last step', () => {
+    // One angle destination over 300 bare addresses: 301 places that all overlap.
+    const text = `[x](<${Array.from({ length: 300 }, (_, i) => `https://s${i}.example.test/p`).join(' ')}>)`
+    const whole = scanAddresses(text)
+    expect(whole.overflow).toBe(false)
+    expect(whole.candidates).toHaveLength(1)
+    expect(whole.candidates[0]!.forms.length).toBeGreaterThanOrEqual(301)
+    expect(scanAddresses(text, { budget: whole.steps }).overflow).toBe(false)
+    // The merge is the scan's last work: the steps it charges are the last 600 and more (two per place).
+    expect(scanAddresses(text, { budget: whole.steps - 600 }).overflow).toBe(true)
+  })
+  it('text the parser would take too long on is past the parse budget, whatever it holds: reported, never parsed', () => {
+    for (const hostile of [`https://e.test/ ${'*'.repeat(6000)}a${'*'.repeat(6000)}`, `https://e.test/\n${'> '.repeat(8000)}x`, `https://e.test/\n\n${'a\n=\n\n'.repeat(12_000)}`, `www.e.test ${'[x]('.repeat(4000)}`]) {
+      expect(parseCost(hostile)).toBeGreaterThan(PARSE_BUDGET)
+      const started = performance.now()
+      const scan = scanAddresses(hostile)
+      expect(performance.now() - started).toBeLessThan(1000)
+      expect(scan).toMatchObject({ candidates: [], overflow: true })
+    }
+  })
+  it('a batch shares one parse budget: a text is parsed only while the budget lasts', () => {
+    const text = `See https://a.example.test/x.\n\n${'Plain words, a comma, and a full stop.\n'.repeat(60)}`
+    const cost = parseCost(text)
+    const budget = { left: cost * 2 + 1 }
+    expect(scanAddresses(text, { parse: budget }).overflow).toBe(false)
+    expect(scanAddresses(text, { parse: budget }).overflow).toBe(false)
+    expect(budget.left).toBe(1)
+    expect(scanAddresses(text, { parse: budget })).toMatchObject({ candidates: [], overflow: true })
+    // A text with no address isn't parsed, so it costs nothing.
+    expect(scanAddresses('No address here.', { parse: budget })).toMatchObject({ candidates: [], overflow: false })
+    expect(parseBudget().left).toBe(PARSE_BUDGET)
+  })
+  it('an ordinary long answer is inside the parse budget three times over (the check scans a cleaned answer up to three times)', () => {
+    const table = `| Product | Price | Source |\n|---|---|---|\n${Array.from({ length: 80 }, (_, i) => `| Trail bottle ${i} insulated steel | $${20 + i}.00 | [Trailgear](https://trailgear.example.test/products/bottle-${i}?variant=${1000 + i}) |`).join('\n')}`
+    const prose = Array.from({ length: 60 }, (_, i) => `Paragraph ${i}: the supplier's page (https://supplier.example.test/linen/${i}) lists the weave, the weight and the price, and says when it ships.`).join('\n\n')
+    for (const text of [table, prose, `${prose}\n\n${table}`]) {
+      expect(parseCost(text) * 3).toBeLessThan(PARSE_BUDGET)
+      expect(scanAddresses(text).overflow).toBe(false)
+    }
+    expect(scanAddresses(table).candidates).toHaveLength(80)
+  })
+})
+
+// The quick check before the parse says no only when the parser would find nothing: any text it turns away has no place.
+const PARTS = ['https:', 'http:', 'HTTPS:', '//', '\\\\', '/', 'www.', 'WWW.', 'e.test', '[x](', ')', '[x]: ', '<', '>', '&#104;', '&#x74;', '&colon;', '&Tab;', '&NewLine;', '&sol;', '&bsol;', '&period;', '\\', 'h', 't', 'p', 's', 'w', ':', '.', ' ', '\n', '\t', '`', '*', 'x', '![', '](']
+fcTest.prop([fc.array(fc.constantFrom(...PARTS), { minLength: 1, maxLength: 30 }).map(a => a.join(''))], { numRuns: Math.max(Number(import.meta.env.VITE_PROP_RUNS) || 0, 2000) })(
+  'round 4: a text the quick check turns away holds no place when it is parsed anyway', text => {
+    if (!mayHoldAddress(text)) expect(scanAddresses(text, { always: true }).candidates).toEqual([])
+  })

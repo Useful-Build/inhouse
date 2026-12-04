@@ -218,7 +218,7 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     bucket: env.FILES,
     db: env.DB,
     // Stage 2 S-26: the answer-side link check reads the same taint store the captures write.
-    answerUrlLeaks: url => taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()).checkUrl(url),
+    answerUrlLeaks: (url, written) => taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()).checkUrl(url, written),
     typedLinks: turnId => brandAgent(env).chatTypedLinks(turnId),
     files: fileStore({ db: env.DB, bucket: env.FILES }),
     newFileId,

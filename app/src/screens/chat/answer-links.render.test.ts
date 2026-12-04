@@ -13,6 +13,8 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test, vi } from 'vitest'
 import { cleanAnswerLinks } from '../../../server/egress/answer-links.ts'
+import { answerWith, ORDER_TOKENS, orderLeaks, ROUND4_CASES } from '../../../server/egress/testing/answer-link-cases.ts'
+import { extractArgCandidates } from '../../../shared/taint/index.ts'
 import { Markdown } from './markdown/renderer'
 
 vi.mock('../../ui', () => ({ IconButton: () => null }))
@@ -23,8 +25,8 @@ const H = 'https://hook.example-out.test'
 const HOST = 'hook.example-out.test'
 
 /** The leak check's stand-in: an address whose decoded text holds the email leaks. */
-const leaks = async (url: URL) => {
-  let s = url.href
+const leaks = async (url: URL, written = '') => {
+  let s = `${url.href} ${written}`
   for (let i = 0; i < 3; i++) {
     try { s = decodeURIComponent(s) } catch { break }
   }
@@ -81,7 +83,7 @@ const layers = (s: string) => {
   for (let i = 0; i < 3; i++) out.push(decoded(out[out.length - 1]!))
   return out
 }
-const leaksSecret = async (url: URL) => layers(url.href).some(l => l.includes(SECRET))
+const leaksSecret = async (url: URL, written = '') => [...layers(url.href), ...layers(written)].some(l => l.includes(SECRET))
 // An address runs to the next space (remark-gfm links a bare address in decoded text through a `<`).
 const ADDRESS_WITH_SECRET = new RegExp(`(?:https?:|www\\.)\\S*${SECRET}`, 'i')
 
@@ -128,7 +130,7 @@ test('round 3: a long hostile answer is cleaned within a time bound, never retri
   for (const hostile of [`https:${'https:'.repeat(40_000)}${SECRET}`, `${'[x]('.repeat(30_000)}https://evil/?d=${SECRET}`, `https://evil/?d=${SECRET}${')'.repeat(60_000)}`, `${`${DEC_H}ttps:`.repeat(20_000)}`]) {
     let asked = 0
     const started = performance.now()
-    const { text } = await cleanAnswerLinks(hostile, async url => (asked++, leaksSecret(url)))
+    const { text } = await cleanAnswerLinks(hostile, async (url, written) => (asked++, leaksSecret(url, written)))
     expect(performance.now() - started).toBeLessThan(2000)
     expect(asked).toBeLessThanOrEqual(64)
     expect(text).not.toContain(SECRET)
@@ -149,4 +151,65 @@ fcTest.prop([fragments], { numRuns: Math.max(Number(import.meta.env.VITE_PROP_RU
   'round 3: no fragment leaves an address carrying the secret in an href, a src or visible text', async text => {
     const clean = await cleanAnswerLinks(text, leaksSecret)
     expect(leftovers(renderChecked(clean.text))).toEqual([])
+  })
+
+// Round 4 of PR #921's review. The stand-ins above decode an address three times; the leak check decodes twice, so they hid
+// what it misses. Here the leak check is the production tokenizer (shared/taint: what `taint.checkUrl` runs on an address
+// and on its spelling) over the tokens it captures from an order, and each answer is rendered under both host settings:
+// the address's host listed (the link opens) and no host listed (the address shows as text beside its label).
+// The cases and the order are the route test's (server/egress/testing/answer-link-cases.ts), which runs them on the real taint store.
+const production = orderLeaks
+/** The email however it is spelled: plain, or with its `@` percent-encoded any number of times. */
+const EMAIL_LEFT = /buyer\.k(?:@|%(?:25)*40)shop-example\.net/i
+/** What the page still carries of the order: an attribute or a text node holding the email or the number. */
+function carried(html: string): string[] {
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const found: string[] = []
+  const holds = (v: string) => layers(v).some(l => EMAIL_LEFT.test(l) || l.includes(SECRET))
+  for (const el of doc.body.querySelectorAll('*')) for (const a of el.getAttributeNames()) if (holds(el.getAttribute(a) ?? '')) found.push(`${a}=${el.getAttribute(a)}`)
+  const walk = doc.createTreeWalker(doc.body, 4 /* NodeFilter.SHOW_TEXT */)
+  for (let n = walk.nextNode(); n !== null; n = walk.nextNode()) if (holds(n.textContent ?? '')) found.push(`text=${n.textContent}`)
+  return found
+}
+test.each(ROUND4_CASES.flatMap(([name, written]) => [[`${name}, host listed`, written, [HOST, `www.${HOST}`, 'trailgear.example.test']], [`${name}, no host listed`, written, []]] as [string, string, string[]][]))(
+  'round 4, %s: nothing the chat renders carries the order\'s email or number', async (_, written, linkHosts) => {
+    // The text the route stores for this answer on the real taint store (server/egress/answer-links.test.ts holds the two equal).
+    const { text } = await cleanAnswerLinks(answerWith(written), production)
+    const html = renderToStaticMarkup(createElement(Markdown, { text, linkHosts, linksChecked: true }))
+    expect(carried(html)).toEqual([])
+    // The clean source beside it is still there: a link when its host is listed, its address as text when not.
+    expect(html).toContain(linkHosts.length > 0 ? 'href="https://trailgear.example.test/bottles"' : 'https://trailgear.example.test/bottles')
+  })
+
+// The same random fragments as round 3, with the pieces round 4 found (a CRLF, a quote mark, a no-break space, a dropped
+// segment, a double encoding), through the production tokenizer and both host settings.
+const PIECES4 = [...PIECES, '\r\n', '\r\n', '> ', '\n> ', '\u00a0', '/../', '%25', '%2540', E, 'buyer.k', '@shop-example.net', '<https://evil.example/p x?d=', '](\n', ']:\n', '&Tab;', '&NewLine;', '\\\\\\\\', '- ', '\n  ']
+const fragments4 = fc.array(fc.constantFrom(...PIECES4), { minLength: 1, maxLength: 40 }).map(a => a.join(''))
+/**
+ * What the page still shows that the leak check would refuse: an href or src, or an address in any other attribute or in
+ * a text node (as round 3 reads one: from `http:`, `https:` or `www.` to the next space), whose tokens, read by the
+ * production tokenizer on the rendered string itself, include one the order gave. Independent of how the check found
+ * its places: it asks the tokenizer about what the browser was handed.
+ */
+const ADDRESS = /(?:https?:|www\.)\S*/gi
+function leftovers4(html: string): string[] {
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const found: string[] = []
+  const refused = (s: string) => extractArgCandidates(s).tokens.some(t => ORDER_TOKENS.has(t.toLowerCase()))
+  const addressRefused = (s: string) => (s.match(ADDRESS) ?? []).some(refused)
+  for (const el of doc.body.querySelectorAll('*')) {
+    for (const a of el.getAttributeNames()) {
+      const v = el.getAttribute(a) ?? ''
+      if (a === 'href' || a === 'src' ? refused(v) : addressRefused(v)) found.push(`${a}=${v}`)
+    }
+  }
+  const walk = doc.createTreeWalker(doc.body, 4 /* NodeFilter.SHOW_TEXT */)
+  for (let n = walk.nextNode(); n !== null; n = walk.nextNode()) if (addressRefused(n.textContent ?? '')) found.push(`text=${n.textContent}`)
+  return found
+}
+fcTest.prop([fragments4, fc.boolean()], { numRuns: Math.max(Number(import.meta.env.VITE_PROP_RUNS) || 0, 3000) })(
+  'round 4: no fragment leaves an address carrying the order\'s email or number, host listed or not (production tokenizer)', async (text, listed) => {
+    const clean = await cleanAnswerLinks(text, production)
+    const html = renderToStaticMarkup(createElement(Markdown, { text: clean.text, linkHosts: listed ? HOSTS : [], linksChecked: true }))
+    expect(leftovers4(html)).toEqual([])
   })

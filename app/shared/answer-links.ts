@@ -1,26 +1,43 @@
-// Where a chat answer's text can carry a web address, as the chat's Markdown (CommonMark plus GFM) can link or show it
-// (Stage 2 S-26). Pure, no imports: the egress runs every address found here through the leak check before the answer is
-// stored (server/egress/answer-links.ts), re-scans what it leaves, and the chat's tests render the result.
+// Where a chat answer's text can carry a web address, as the chat's Markdown (CommonMark plus GFM) links or shows it
+// (Stage 2 S-26). The egress runs every address found here through the leak check before the answer is stored
+// (server/egress/answer-links.ts), re-scans what it leaves, and the chat's tests render the result.
 //
-// The scan over-approximates the renderer rather than parse like it: it never masks link syntax, so a title, a label or a
-// definition that is really text is scanned too. It reads two views of the text:
-// - as written, and as CommonMark decodes it (backslash escapes dropped, character references decoded), with each place
-//   in the decoded view mapped back to the span it came from, so `&#104;ttps:`, `https&colon;`, `https\:` and `www\.`
-//   count;
-// - in both, a bare address starts at every `http:`, `https:` or `www.` (any case, after any character) and runs to the
-//   next space (remark-gfm links an address in a decoded text node through a `<`), with the trailing punctuation GFM leaves out of a link (`.`, `,`, `:`, `!`, `?`, `*`, `_`, `~`,
-//   quotes, a backtick, `>`, an unbalanced `)`, `]` or `}`) left outside it, so `https://[2001:db8::1]/` and
-//   `https://en.wikipedia.org/wiki/Foo_(bar)` are kept whole;
-// - as written, every destination after `](` or `]:` (plain, or `<...>` with a space allowed inside) and every autolink
-//   `<scheme:...>`: each checked as written and decoded, read on its own and against the page, so `https:host`,
-//   `https:/host` and `//host` count.
+// Rounds 1 to 3 of PR #921 found a link's address with a hand-written scan of the Markdown, and each round it read some
+// text differently from the renderer (a CRLF, a quote mark on a continued line, a space inside `<...>`). Since round 4
+// the text is parsed by the renderer's own parser, the same packages and options Streamdown's remark step runs
+// (mdast-util-from-markdown with micromark's GFM, after the renderer's one rewrite of the text, `keepBareGreaterThan`),
+// and an address is read from what that parser produced:
+// - every link, image and reference definition's address, as the parser decoded it and as it was written, read on its
+//   own and against the page (so `https:host`, `https:/host`, `//host` and `\\host` count), at the place the parser's
+//   own destination token names;
+// - every string the parser produced (a text, a code span or block, raw HTML, a title, an alt text, a label, a fence's
+//   language), scanned for a bare address.
+// Two scans of the text itself stay beside the parser, as written and as CommonMark decodes it (backslash escapes
+// dropped, character references decoded from the parser's own list): text the renderer shows as it was written (an
+// unresolved reference, raw HTML) carries an address the way the text spells it. In all of these a bare address starts
+// at every `http:`, `https:` or `www.` (any case, after any character) and runs to the next space, with the trailing
+// punctuation GFM leaves out of a link left outside it. The part of a link the renderer never shows as text, its
+// `(destination "title")`, is left out of the two text scans: the parser read it.
+//
 // Places that overlap are one place: replaced whole when any of its forms leaks. A form that names the web but won't
-// parse, or holds a named character reference this file doesn't know, can't be checked: it counts as leaking (fail
-// closed). Everything that resolves to the app's own page (a relative path, `#note`) or to another scheme (`mailto:`)
-// isn't a web address and isn't checked.
+// parse can't be checked: it counts as leaking (fail closed). Everything that resolves to the app's own page (a relative
+// path, `#note`) or to another scheme (`mailto:`) isn't a web address and isn't checked. A place the parser produced
+// with no position of its own (GFM's second pass over a text) is found in the text around it, or that whole text is
+// the place.
 //
-// The work is linear with a hard budget (`workBudget`): a text that would take more is reported as overflowing, and the
-// egress replaces the whole answer with `ANSWER_REMOVED`.
+// Two budgets bound the work, and a text past either is reported as overflowing (the egress replaces the whole answer
+// with `ANSWER_REMOVED`):
+// - the parser is fast on ordinary text and quadratic on hostile text (thousands of nested `*`, `[` or `>`), so a text
+//   is parsed only when `parseCost`, a bound on the parser's time computed from the text in one pass, fits what is left
+//   of the batch's `PARSE_BUDGET`. A text with no `http:`, `https:` or `www.` in it (written or decoded), and no `//` in
+//   a text that could hold a link, has no address and is never parsed (`mayHoldAddress`);
+// - everything else is linear and charged step by step against `workBudget`, the merge included.
+import { decodeNamedCharacterReference } from 'decode-named-character-reference'
+import { fromMarkdown, type CompileContext, type Extension, type Token } from 'mdast-util-from-markdown'
+import { gfmFromMarkdown } from 'mdast-util-gfm'
+import { gfm } from 'micromark-extension-gfm'
+import { keepBareGreaterThan } from './markdown-quote.ts'
+
 export const LINK_REMOVED = '[link removed]'
 /**
  * The mark the egress puts on each assistant text block it checked (replacing anything the runner sent under that key).
@@ -28,48 +45,32 @@ export const LINK_REMOVED = '[link removed]'
  * for such a part: an answer stored before the check (or by any other path) shows its label alone.
  */
 export const LINKS_CHECKED = 'inhouse_links_checked'
-/** What an answer becomes when its text is past the scan's work budget: no part of it can be checked, so none is kept. */
+/** What an answer becomes when its text is past a scan budget: no part of it can be checked, so none is kept. */
 export const ANSWER_REMOVED = '[answer removed: it held more links than Inhouse could check]'
 
-/** One form of a place in the text, and the web address it opens (null: it names the web but can't be read). */
+/**
+ * One form of a place in the text: a spelling and the web address it opens (null: it names the web but can't be read).
+ * The leak check reads both: the URL parser can change what a spelling holds (a `..` segment dropped, a user name set
+ * apart from its host), so the address alone doesn't say everything the spelling does.
+ */
 export interface AddressForm { text: string; url: URL | null }
 /** A place in the text that holds an address: the span to replace when one of its forms leaks, and every form to check. */
 export interface AddressCandidate { start: number; end: number; forms: AddressForm[] }
 
 /** What relative destinations resolve against: the app's own page, never a web host an answer can name. */
 const PAGE = 'https://app.invalid/'
+const PAGE_HOST = 'app.invalid'
 
-/**
- * The named character references that spell a URL's ASCII punctuation, plus the common text ones. Any other named
- * reference in an address makes it unreadable here (fail closed): the full HTML list is 2,000 names.
- */
-const NAMED: Readonly<Record<string, string>> = {
-  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', commat: '@', num: '#', percnt: '%', sol: '/', bsol: '\\',
-  colon: ':', semi: ';', period: '.', comma: ',', lowbar: '_', UnderBar: '_', hyphen: '‐', dash: '‐', quest: '?',
-  equals: '=', plus: '+', excl: '!', dollar: '$', lpar: '(', rpar: ')', lsqb: '[', rsqb: ']', lbrack: '[', rbrack: ']',
-  lcub: '{', rcub: '}', lbrace: '{', rbrace: '}', ast: '*', midast: '*', verbar: '|', vert: '|', VerticalLine: '|',
-  Hat: '^', grave: '`', DiacriticalGrave: '`', tilde: '~', DiacriticalTilde: '~', NewLine: '\n', Tab: '\t',
+/** `text` without the spaces and control characters it starts with: the URL parser drops them. */
+function dropLeading(text: string): string {
+  let i = 0
+  while (i < text.length && text.charCodeAt(i) <= 32) i++
+  return text.slice(i)
 }
-
-/** The text as CommonMark reads a destination: escapes dropped, character references decoded; `unknown` when a name isn't known. */
-export function resolveMarkdown(text: string): { text: string; unknown: boolean } {
-  let unknown = false
-  const out = text
-    .replace(/\\([!-/:-@[-`{-~])/g, '$1')
-    .replace(/&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([A-Za-z][A-Za-z0-9]{0,31}));/g, (whole, dec: string | undefined, hex: string | undefined, name: string | undefined) => {
-      if (name !== undefined) {
-        if (Object.hasOwn(NAMED, name)) return NAMED[name]!
-        unknown = true
-        return whole
-      }
-      const code = dec !== undefined ? Number.parseInt(dec, 10) : Number.parseInt(hex!, 16)
-      return code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) ? '�' : String.fromCodePoint(code)
-    })
-  return { text: out, unknown }
-}
-
-/** Whether `text` names the web on its own: a scheme of http or https (any case, any slashes), `//` or `www.`. */
-const NAMES_WEB = /^\s*(?:https?:|\/\/|www\.)/i
+/** The start of an address as the URL parser reads it: tabs and line breaks dropped, then leading spaces and controls. */
+const urlStart = (text: string) => dropLeading(text.replace(/[\t\n\r]/g, ''))
+/** Whether an address names the web on its own: a scheme of http or https (any case, any slashes), two slashes (or backslashes, which the URL parser reads as slashes) or `www.`. */
+const NAMES_WEB = /^(?:https?:|[/\\]{2}|www\.)/i
 
 const isWeb = (u: URL | null): u is URL => u !== null && (u.protocol === 'http:' || u.protocol === 'https:')
 const parse = (href: string, base?: string): URL | null => {
@@ -81,100 +82,208 @@ const parse = (href: string, base?: string): URL | null => {
 }
 
 /**
- * The forms of one place: as written and (with `decode`) as CommonMark resolves it, each read on its own (`https:host`
- * names `host`) and against the page (as a browser resolves it there), each distinct address once. One that names the web
- * but can't be read, or holds a named reference this file doesn't know, is a form with no address (fail closed). Empty: no
- * web address (a relative path, an in-app route, another scheme).
+ * The forms of one spelling: read on its own (`https:host` names `host`) and against the page (as a browser resolves
+ * it there: `//host` and `\\host` name `host`), each distinct address once. A spelling that names the web but can't be
+ * read is a form with no address (fail closed). Empty: no web address (a relative path, an in-app route, another scheme).
  */
-function formsOf(raw: string, decode = true): AddressForm[] {
+function formsOf(text: string): AddressForm[] {
+  const start = urlStart(text)
+  const names = NAMES_WEB.test(start)
+  const href = /^www\./i.test(start) ? `https://${dropLeading(text)}` : text
+  const own = parse(href)
+  const onPage = parse(href, PAGE)
+  // Resolved against the page it leaves the page: an address with no scheme that still names a host.
+  const off = isWeb(onPage) && onPage.host !== PAGE_HOST
+  if (!names && !isWeb(own) && !off) return []
+  if (!isWeb(own) && !isWeb(onPage)) return [{ text, url: null }]
   const forms: AddressForm[] = []
-  const add = (text: string, url: URL | null) => {
-    if (!forms.some(f => f.text === text && (f.url?.href ?? null) === (url?.href ?? null))) forms.push({ text, url })
-  }
-  const views: [string, boolean][] = [[raw, false]]
-  if (decode) {
-    const resolved = resolveMarkdown(raw)
-    views.push([resolved.text, resolved.unknown])
-  }
-  for (const [text, unknown] of views) {
-    const names = NAMES_WEB.test(text)
-    const href = /^\s*www\./i.test(text) ? `https://${text.trim()}` : text
-    const own = parse(href)
-    const onPage = parse(href, PAGE)
-    if (!names && !isWeb(own)) continue
-    if (unknown || (!isWeb(own) && !isWeb(onPage))) {
-      add(text, null)
-      continue
-    }
-    if (isWeb(own)) add(text, own)
-    // The page's own address (a path under it) only when the text named the web: `https:host/p` read on an https page.
-    if (isWeb(onPage) && names) add(text, onPage)
-    // The parser rewrites what it reads (a `..` segment dropped, a number host read as an IPv4 address, a host's case or
-    // encoding changed), which can take a token out of the address it hands the check. When it rewrote this one, the text as
-    // written is checked too, carried in a query the leak check reads.
-    const shown = isWeb(own) ? own : onPage!
-    if (!lossless(text, shown)) add(text, writtenForm(text))
-  }
+  if (isWeb(own)) forms.push({ text, url: own })
+  // The page's own address (a path under it) too when the text named the web: `https:host/p` read on an https page.
+  if (isWeb(onPage) && (names || off) && onPage.href !== own?.href) forms.push({ text, url: onPage })
   return forms
 }
 
-/** Whether the parser wrote `url` from `text` without changing what it holds: equal, or with only `https://` or a final `/` added. */
-const lossless = (text: string, url: URL) => {
-  const t = text.trim()
-  return [t, `${t}/`, `https://${t}`, `https://${t}/`].includes(url.href)
-}
-
-/** A stand-in address whose query holds `text` as written (only `#` and spaces escaped), so the leak check reads every character of it. */
-const WRITTEN = 'https://written.invalid/?a='
-const writtenForm = (text: string) => new URL(WRITTEN + text.replace(/[#\s%]/g, c => encodeURIComponent(c)))
-
-/** The most work a scan of `length` characters may do, in steps (a character read, or four per character parsed as a URL). */
-export const workBudget = (length: number) => 64 * length + 10_000
+/** The most work a scan of `length` characters may do outside the parser, in steps (a character read, or four per character parsed as a URL). */
+export const workBudget = (length: number) => 256 * length + 10_000
 
 class Overflow extends Error {}
+/** A place the parser produced that has no span in the text: the text can't be cleaned, so it is reported as overflowing (fail closed). */
+class Unmapped extends Error {
+  override name = 'AnswerScanUnmapped'
+}
 
-/** A view of the text and, for each of its characters, the span of the text it came from. */
+/** A view of a text and, for each of its characters, the span of the text it came from. */
 interface View { text: string; from: Int32Array; to: Int32Array }
 
-const ENTITY = /&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([A-Za-z][A-Za-z0-9]{0,31}));/y
+const REFERENCE = /&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([A-Za-z0-9]{1,31}));/y
+const isAsciiPunctuation = (c: number) => (c >= 33 && c <= 47) || (c >= 58 && c <= 64) || (c >= 91 && c <= 96) || (c >= 123 && c <= 126)
 
-/** `text` as CommonMark decodes it (escapes dropped, known character references decoded), mapped back character by character. */
+/** A numeric character reference's character, as micromark decodes it (a control, a surrogate or a non-character is U+FFFD). */
+function numericReference(code: number): string {
+  if (code < 9 || code === 11 || (code > 13 && code < 32) || (code > 126 && code < 160) || (code > 55295 && code < 57344)
+    || (code > 64975 && code < 65008) || (code & 65535) === 65535 || (code & 65535) === 65534 || code > 1114111) return '\uFFFD'
+  return String.fromCodePoint(code)
+}
+
+/**
+ * `text` as CommonMark decodes a text or a destination (backslash escapes dropped, character references decoded: named
+ * ones from the parser's own list, `decode-named-character-reference`), mapped back character by character.
+ */
 function decodedView(text: string): View {
-  let out = ''
-  const from: number[] = []
-  const to: number[] = []
-  const emit = (s: string, a: number, b: number) => {
-    out += s
-    for (let k = 0; k < s.length; k++) { from.push(a); to.push(b) }
+  const n = text.length
+  // A decoded character never takes more room than what spelled it, so the view is never longer than the text.
+  const from = new Int32Array(n + 1)
+  const to = new Int32Array(n + 1)
+  const parts: string[] = []
+  let length = 0
+  let run = 0
+  const flush = (end: number) => {
+    if (end <= run) return
+    parts.push(text.slice(run, end))
+    for (let k = run; k < end; k++) { from[length] = k; to[length] = k + 1; length++ }
   }
-  for (let i = 0; i < text.length;) {
-    const c = text[i]!
-    if (c === '\\' && i + 1 < text.length && /[!-/:-@[-`{-~]/.test(text[i + 1]!)) {
+  const emit = (s: string, a: number, b: number) => {
+    flush(a)
+    parts.push(s)
+    for (let k = 0; k < s.length; k++) { from[length] = a; to[length] = b; length++ }
+    run = b
+  }
+  for (let i = 0; i < n;) {
+    const c = text.charCodeAt(i)
+    if (c === 92 /* \ */ && i + 1 < n && isAsciiPunctuation(text.charCodeAt(i + 1))) {
       emit(text[i + 1]!, i, i + 2)
       i += 2
       continue
     }
-    if (c === '&') {
-      ENTITY.lastIndex = i
-      const m = ENTITY.exec(text)
+    if (c === 38 /* & */) {
+      REFERENCE.lastIndex = i
+      const m = REFERENCE.exec(text)
       if (m !== null) {
         const [whole, dec, hex, name] = m
-        const end = i + whole.length
-        if (name !== undefined) {
-          if (Object.hasOwn(NAMED, name)) emit(NAMED[name]!, i, end)
-          else emit(whole, i, end)
-        } else {
-          const code = dec !== undefined ? Number.parseInt(dec, 10) : Number.parseInt(hex!, 16)
-          emit(code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) ? '\uFFFD' : String.fromCodePoint(code), i, end)
+        const value = name !== undefined ? decodeNamedCharacterReference(name) : numericReference(dec !== undefined ? Number.parseInt(dec, 10) : Number.parseInt(hex!, 16))
+        if (value !== false) {
+          emit(value, i, i + whole.length)
+          i += whole.length
+          continue
         }
-        i = end
-        continue
       }
     }
-    emit(c, i, i + 1)
     i++
   }
-  return { text: out, from: Int32Array.from(from), to: Int32Array.from(to) }
+  flush(n)
+  return { text: parts.join(''), from, to }
+}
+
+const WEB = /https?:|www\./i
+const SLASHES = /[/\\]{2}/
+const DESTINATION = /\](?:\(|:)/
+/** A text as the URL parser reads through it: tabs and line breaks dropped. */
+const squeeze = (text: string) => text.replace(/[\t\n\r]/g, '')
+
+/**
+ * Whether `text` can hold a web address at all, read in one pass with no parser: `http:`, `https:` or `www.` (any case)
+ * in the text as written or as CommonMark decodes it, or two slashes (or backslashes) in a text that could hold a link
+ * destination (`](` or `]:`), which is how an address with no scheme names a host. Tabs and line breaks are dropped
+ * first, as the URL parser drops them. A text this turns away has no place a scan would find, so it is never parsed.
+ */
+export function mayHoldAddress(text: string): boolean {
+  const written = squeeze(text)
+  if (WEB.test(written)) return true
+  const decoded = squeeze(decodedView(text).text)
+  if (WEB.test(decoded)) return true
+  return DESTINATION.test(text) && (SLASHES.test(written) || SLASHES.test(decoded))
+}
+
+/**
+ * The parser's time on one batch, in `parseCost` units of about 4 nanoseconds on a developer laptop: 3 seconds there.
+ * One batch's texts and their re-scans share it (`parseBudget`), so a push is answered in bounded time.
+ */
+export const PARSE_BUDGET = 750_000_000
+/** What is left of a batch's parse budget. */
+export interface ParseBudget { left: number }
+export const parseBudget = (): ParseBudget => ({ left: PARSE_BUDGET })
+
+/**
+ * A bound on the time the Markdown parser takes on `text`, computed in one pass. micromark is linear on ordinary text
+ * and quadratic on hostile text, and what it is quadratic in is the characters that can start or end a construct
+ * (punctuation, line starts), not the letters between them. So with a mark being any ASCII character that is not a
+ * letter, a digit or a space, plus one per line, the bound is: for each run of lines with no blank line between them,
+ * its marks times its length (a paragraph's emphasis, links and lazy lines); the text's marks times its length (what
+ * crosses paragraphs: setext headings, quotes and lists between blank lines); and the length. Fitted to the parser's
+ * worst measured inputs with room to spare (checked against the parser on over 50,000 generated hostile texts of 4,000
+ * to 40,000 characters: none took longer than this bound, most under half of it). Ordinary answers cost a small share of
+ * the budget (shared/answer-links.test.ts holds a table of 80 linked rows and 60 paragraphs to under a third of it,
+ * together).
+ */
+export function parseCost(text: string): number {
+  const n = text.length
+  let runs = 0
+  let marks = 0
+  let runMarks = 0
+  let runLength = 0
+  let lineMarks = 0
+  let lineLength = 0
+  let blank = true
+  const endLine = () => {
+    if (blank) {
+      runs += runMarks * runLength
+      runMarks = 0
+      runLength = 0
+      marks += 1
+    } else {
+      runMarks += lineMarks + 1
+      runLength += lineLength + 1
+      marks += lineMarks + 1
+    }
+    blank = true
+    lineMarks = 0
+    lineLength = 0
+  }
+  for (let i = 0; i < n; i++) {
+    const c = text.charCodeAt(i)
+    if (c === 10) { endLine(); continue }
+    if (c === 13) {
+      if (text.charCodeAt(i + 1) === 10) i++
+      endLine()
+      continue
+    }
+    lineLength++
+    if (c !== 32 && c !== 9) blank = false
+    if (c < 128 && c !== 32 && !((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122))) lineMarks++
+  }
+  endLine()
+  runs += runMarks * runLength
+  return 5 * runs + marks * n + 1250 * n
+}
+
+/** A node of the parser's tree (mdast), read by shape: its string fields are what the renderer shows or puts in an attribute. */
+interface TreeNode {
+  type: string
+  position?: { start: { offset?: number }; end: { offset?: number } }
+  children?: TreeNode[]
+  [field: string]: unknown
+}
+type Span = readonly [start: number, end: number]
+
+/** The parser's tree for `source`, each link, image and definition's destination token, and each link's `(destination "title")` part. */
+function parseMarkdown(source: string): { tree: TreeNode; destinations: Map<unknown, Span>; resources: Span[] } {
+  const destinations = new Map<unknown, Span>()
+  const resources: Span[] = []
+  // The destination's own token: mdast keeps the decoded address, not where it was written. The node it belongs to is
+  // the one open when the token starts (the link, image or definition).
+  function destination(this: CompileContext, token: Token) {
+    destinations.set(this.stack[this.stack.length - 1], [token.start.offset, token.end.offset])
+  }
+  const spans: Extension = {
+    enter: {
+      resource(token: Token) { resources.push([token.start.offset, token.end.offset]) },
+      resourceDestination: destination,
+      definitionDestination: destination,
+    },
+  }
+  // What Streamdown's remark step runs: remark-parse (`fromMarkdown`) with remark-gfm's two halves at their defaults.
+  const tree = fromMarkdown(source, { extensions: [gfm()], mdastExtensions: [spans, gfmFromMarkdown()] }) as unknown as TreeNode
+  return { tree, destinations, resources }
 }
 
 const BARE_START = /https?:|www\./gi
@@ -219,49 +328,43 @@ function bareSpans(view: string, charge: (n: number) => void): { start: number; 
   return spans
 }
 
-/** Where a link destination ends, CommonMark's way: `<...>` on one line, or a run with balanced parentheses and no space. */
-function destinationAt(text: string, from: number, charge: (n: number) => void): { start: number; end: number } | null {
-  if (text[from] === '<') {
-    for (let i = from + 1; i < text.length; i++) {
-      charge(1)
-      const c = text[i]!
-      if (c === '\\' && i + 1 < text.length) { i++; continue }
-      if (c === '\n' || c === '<') return null
-      if (c === '>') return { start: from + 1, end: i }
-    }
-    return null
+/** The first index of `list` (ascending) that is at least `value`. */
+function lowerBound(list: Int32Array, length: number, value: number): number {
+  let lo = 0
+  let hi = length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (list[mid]! < value) lo = mid + 1
+    else hi = mid
   }
-  let depth = 0
-  let i = from
-  for (; i < text.length; i++) {
-    charge(1)
-    const c = text[i]!
-    if (c === '\\' && i + 1 < text.length && /[!-/:-@[-`{-~]/.test(text[i + 1]!)) { i++; continue }
-    if (c === ' ' || c === '\t' || c === '\n' || c === '\r' || c < ' ') break
-    if (c === '(') depth++
-    else if (c === ')') { if (depth === 0) break; depth-- }
-  }
-  // An unbalanced run still names what a destination would: over-read rather than miss.
-  return i === from ? null : { start: from, end: i }
+  return lo
 }
 
-/** Skips spaces and tabs, and at most one line break, from `i`. */
-function skipSpace(text: string, i: number): number {
-  let newline = false
-  while (i < text.length) {
-    const c = text[i]
-    if (c === ' ' || c === '\t') i++
-    else if (c === '\n' && !newline) { newline = true; i++ }
-    else break
-  }
-  return i
-}
+/** The text a node with no position stands for: its own, or its children's (a link GFM's second pass made holds one text). */
+const labelOf = (node: TreeNode) => (typeof node.value === 'string' ? node.value : (node.children ?? []).map(c => (typeof c.value === 'string' ? c.value : '')).join(''))
 
 /** A scan: the places that can carry an address (merged where they overlap, in order), the work it took, and whether it ran out of budget. */
-export interface Scan { candidates: AddressCandidate[]; steps: number; overflow: boolean }
+export interface Scan {
+  candidates: AddressCandidate[]
+  steps: number
+  overflow: boolean
+  /** Why a text overflowed when it wasn't a budget: the name of an error the parser threw (other than its stack running out), or `AnswerScanUnmapped`. Neither has been seen; the egress logs it. */
+  error?: string
+}
 
-/** Every place in `text` that can carry a web address, within the work budget. */
-export function scanAddresses(text: string, budget = workBudget(text.length)): Scan {
+export interface ScanOptions {
+  /** The steps the scan may take outside the parser (`workBudget` of the text by default). */
+  budget?: number
+  /** The batch's parse budget, shared by its texts and re-scans (a fresh `PARSE_BUDGET` by default). */
+  parse?: ParseBudget
+  /** Parse even a text `mayHoldAddress` turns away (tests only: to show it turns away nothing with a place). */
+  always?: boolean
+}
+
+/** Every place in `text` that can carry a web address, within the budgets. */
+export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
+  const budget = options.budget ?? workBudget(text.length)
+  const parseLeft = options.parse ?? parseBudget()
   let steps = 0
   const charge = (k: number) => {
     steps += k
@@ -269,64 +372,218 @@ export function scanAddresses(text: string, budget = workBudget(text.length)): S
   }
   const found: AddressCandidate[] = []
   const place = (start: number, end: number, forms: AddressForm[]) => { if (forms.length > 0) found.push({ start, end, forms }) }
-  const formsAt = (start: number, end: number, decode = true) => {
-    charge(4 * (end - start))
-    return formsOf(text.slice(start, end), decode)
+  const formsFor = (spelling: string) => {
+    charge(4 * spelling.length)
+    return formsOf(spelling)
   }
   try {
-    // Destinations: after `](` (a link or image) and `]:` (a definition), whether or not the rest makes one.
-    for (const marker of ['](', ']:']) {
-      for (let i = text.indexOf(marker); i >= 0; i = text.indexOf(marker, i + 1)) {
-        charge(1)
-        const d = destinationAt(text, skipSpace(text, i + 2), charge)
-        if (d !== null) place(d.start, d.end, formsAt(d.start, d.end))
-      }
-    }
-    // Autolinks: `<scheme:...>`, whole.
-    for (const m of text.matchAll(/<([A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*)>/g)) {
-      charge(m[0].length)
-      place(m.index + 1, m.index + 1 + m[1]!.length, formsAt(m.index + 1, m.index + 1 + m[1]!.length))
-    }
-    // Bare addresses as written.
-    for (const b of bareSpans(text, charge)) place(b.start, b.end, formsAt(b.start, b.end))
-    // Bare addresses as CommonMark decodes the text, each mapped back to the span it came from.
     charge(2 * text.length)
-    const view = decodedView(text)
-    if (view.text !== text) {
-      for (const b of bareSpans(view.text, charge)) {
-        const start = view.from[b.start]!
-        const end = view.to[b.end - 1]!
-        charge(4 * (b.end - b.start))
-        place(start, end, [...formsAt(start, end), ...formsOf(view.text.slice(b.start, b.end), false)])
+    if (options.always !== true && !mayHoldAddress(text)) return { candidates: [], steps, overflow: false }
+
+    // The text the renderer parses, and each of its offsets back in `text` (the rewrite only puts a `\` before a `>`).
+    const source = keepBareGreaterThan(text)
+    charge(source.length)
+    const back = new Int32Array(source.length + 1)
+    let at = 0
+    for (let j = 0; j < source.length; j++) {
+      back[j] = at
+      if (source[j] === text[at]) at++
+    }
+    back[source.length] = at
+    if (at !== text.length) throw new Unmapped()
+
+    charge(text.length)
+    const cost = parseCost(source)
+    if (cost > parseLeft.left) throw new Overflow()
+    parseLeft.left -= cost
+    let parsed: ReturnType<typeof parseMarkdown>
+    try {
+      parsed = parseMarkdown(source)
+    } catch (e) {
+      // Deep nesting inside the budget can still run the parser out of stack: the text can't be read, so it isn't kept.
+      // Anything else the parser throws is reported with its name (the egress logs it) and treated the same way: a
+      // throw here would fail the push, and the runner would send the same batch again without end.
+      if (e instanceof RangeError) return { candidates: [], steps, overflow: true }
+      return { candidates: [], steps, overflow: true, error: e instanceof Error ? e.name : 'Error' }
+    }
+    const { tree, destinations, resources } = parsed
+    const slice = (start: number, end: number) => text.slice(back[start]!, back[end]!)
+    const placeAt = (start: number, end: number, forms: AddressForm[]) => place(back[start]!, back[end]!, forms)
+
+    // 1. The parser's tree: each address it links or loads, and each string it shows.
+    const visit = (node: TreeNode, [a, b]: Span) => {
+      charge(1)
+      // GFM writes `http://` before a bare `www.` address: the address is the `www.` text (the chat opens it as https).
+      let wwwLiteral = false
+      if (typeof node.url === 'string') {
+        const token = destinations.get(node)
+        if (token !== undefined) {
+          const angle = source[token[0]] === '<' && source[token[1] - 1] === '>' && token[1] - token[0] >= 2
+          const [s, e] = angle ? [token[0] + 1, token[1] - 1] : token
+          placeAt(s, e, [...formsFor(slice(s, e)), ...formsFor(node.url)])
+        } else if (node.position !== undefined && source[a] === '<' && source[b - 1] === '>' && b - a >= 2) {
+          placeAt(a + 1, b - 1, [...formsFor(slice(a + 1, b - 1)), ...formsFor(node.url)])
+        } else {
+          const label = labelOf(node)
+          wwwLiteral = /^www\./i.test(label) && node.url === `http://${label}`
+          placeAt(a, b, wwwLiteral ? formsFor(label) : [...(node.position !== undefined ? formsFor(slice(a, b)) : []), ...formsFor(node.url)])
+        }
+      }
+      for (const field of Object.keys(node)) {
+        const value = node[field]
+        if (typeof value !== 'string' || field === 'type' || (wwwLiteral && field === 'url')) continue
+        charge(value.length)
+        if (!WEB.test(value)) continue
+        const literals = bareSpans(value, charge)
+        if (literals.length === 0) continue
+        // Where each literal is in the node's own text: as the parser decoded it, else as written, else the whole node.
+        const raw = source.slice(a, b)
+        charge(3 * raw.length)
+        const view = decodedView(raw)
+        let viewFrom = 0
+        for (const l of literals) {
+          const literal = value.slice(l.start, l.end)
+          const forms = formsFor(literal)
+          if (forms.length === 0) continue
+          let s = 0
+          let e = raw.length
+          const inView = view.text.indexOf(literal, viewFrom)
+          charge(literal.length + (inView < 0 ? view.text.length - viewFrom : inView - viewFrom))
+          if (inView >= 0) {
+            s = view.from[inView]!
+            e = view.to[inView + literal.length - 1]!
+            viewFrom = inView + literal.length
+          } else {
+            const rawFrom = viewFrom < view.text.length ? view.from[viewFrom]! : raw.length
+            const inRaw = raw.indexOf(literal, rawFrom)
+            charge(literal.length + (inRaw < 0 ? raw.length - rawFrom : inRaw - rawFrom))
+            if (inRaw >= 0) {
+              s = inRaw
+              e = inRaw + literal.length
+              viewFrom = lowerBound(view.from, view.text.length, e)
+            }
+          }
+          placeAt(a + s, a + e, forms)
+        }
       }
     }
+    // Depth first with a list, not recursion: the tree is as deep as the text nests.
+    const todo: { node: TreeNode; span: Span }[] = [{ node: tree, span: [0, source.length] }]
+    while (todo.length > 0) {
+      const { node, span } = todo.pop()!
+      visit(node, span)
+      const children = node.children
+      if (!Array.isArray(children) || children.length === 0) continue
+      const spans: Span[] = new Array<Span>(children.length)
+      const own = (c: TreeNode): Span | null => (typeof c.position?.start.offset === 'number' && typeof c.position.end.offset === 'number' ? [c.position.start.offset, c.position.end.offset] : null)
+      for (let i = 0; i < children.length;) {
+        const position = own(children[i]!)
+        if (position !== null) {
+          spans[i++] = position
+          continue
+        }
+        // A run of children with no position (GFM's second pass split one text into texts and links): together they
+        // are the text between the positioned children around them. Each is found there in turn, as the parser decoded
+        // it; from the first one that isn't, each is the whole of that text (fail closed: more is removed, never less).
+        let j = i
+        while (j < children.length && own(children[j]!) === null) j++
+        const gapStart = i > 0 ? spans[i - 1]![1] : span[0]
+        const gapEnd = j < children.length ? own(children[j]!)![0] : span[1]
+        if (gapEnd < gapStart) throw new Unmapped()
+        charge(3 * (gapEnd - gapStart))
+        const view = decodedView(source.slice(gapStart, gapEnd))
+        let cursor = 0
+        let tiled = true
+        for (let k = i; k < j; k++) {
+          const label = labelOf(children[k]!)
+          charge(label.length)
+          let from = tiled && label.length > 0 && view.text.startsWith(label, cursor) ? cursor : -1
+          // Before the first piece there can be the parent's own opening (an emphasis mark).
+          if (from < 0 && tiled && k === i && label.length > 0) {
+            charge(view.text.length)
+            from = view.text.indexOf(label)
+          }
+          if (from >= 0) {
+            spans[k] = [gapStart + view.from[from]!, gapStart + view.to[from + label.length - 1]!]
+            cursor = from + label.length
+          } else {
+            if (label.length > 0) tiled = false
+            spans[k] = [gapStart, gapEnd]
+          }
+        }
+        i = j
+      }
+      for (let i = children.length - 1; i >= 0; i--) todo.push({ node: children[i]!, span: spans[i]! })
+    }
+
+    // 2. The text itself, with each link's `(destination "title")` blanked (the parser read it; the renderer never shows
+    // it as text): bare addresses as written, and as CommonMark decodes the text, each mapped back to where it came from.
+    let shown = text
+    if (resources.length > 0) {
+      charge(resources.length + text.length)
+      const parts: string[] = []
+      let done = 0
+      for (const [s, e] of [...resources].sort((x, y) => x[0] - y[0])) {
+        const start = Math.max(back[s]!, done)
+        const end = back[e]!
+        if (end <= start) continue
+        parts.push(text.slice(done, start), ' '.repeat(end - start))
+        done = end
+      }
+      parts.push(text.slice(done))
+      shown = parts.join('')
+    }
+    for (const l of bareSpans(shown, charge)) place(l.start, l.end, formsFor(text.slice(l.start, l.end)))
+    charge(2 * shown.length)
+    const view = decodedView(shown)
+    if (view.text !== shown) {
+      for (const l of bareSpans(view.text, charge)) {
+        const start = view.from[l.start]!
+        const end = view.to[l.end - 1]!
+        place(start, end, [...formsFor(text.slice(start, end)), ...formsFor(view.text.slice(l.start, l.end))])
+      }
+    }
+    return { candidates: mergeCandidates(found, charge), steps, overflow: false }
   } catch (e) {
     if (e instanceof Overflow) return { candidates: [], steps, overflow: true }
+    if (e instanceof Unmapped) return { candidates: [], steps, overflow: true, error: e.name }
     throw e
   }
-  return { candidates: merge(found), steps, overflow: false }
 }
 
-/** Places that overlap, as one place over their union with all their forms. */
-function merge(found: AddressCandidate[]): AddressCandidate[] {
+/**
+ * Places that overlap, as one place over their union with each of their forms once. Linear after the sort, and every
+ * step is charged: `charge` throws when the scan's budget runs out.
+ */
+export function mergeCandidates(found: readonly AddressCandidate[], charge: (steps: number) => void): AddressCandidate[] {
+  charge(found.length * (1 + Math.ceil(Math.log2(found.length + 1))))
   const sorted = [...found].sort((a, b) => a.start - b.start || b.end - a.end)
   const out: AddressCandidate[] = []
+  let last: AddressCandidate | undefined
+  let seen = new Set<string>()
   for (const c of sorted) {
-    const last = out[out.length - 1]
-    if (last !== undefined && c.start < last.end) {
-      last.end = Math.max(last.end, c.end)
-      for (const f of c.forms) if (!last.forms.some(g => g.text === f.text && (g.url?.href ?? null) === (f.url?.href ?? null))) last.forms.push(f)
-    } else {
-      out.push({ start: c.start, end: c.end, forms: [...c.forms] })
+    charge(1 + c.forms.length)
+    if (last === undefined || c.start >= last.end) {
+      last = { start: c.start, end: c.end, forms: [] }
+      out.push(last)
+      seen = new Set()
+    } else if (c.end > last.end) {
+      last.end = c.end
+    }
+    for (const f of c.forms) {
+      const key = `${f.url === null ? '' : f.url.href}\n${f.text}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      last.forms.push(f)
     }
   }
   return out
 }
 
-/** Every place in `text` that can carry a web address; throws on a text past the work budget (use `scanAddresses` to handle it). */
+/** Every place in `text` that can carry a web address; throws on a text past a budget (use `scanAddresses` to handle it). */
 export function addressCandidates(text: string): AddressCandidate[] {
   const scan = scanAddresses(text)
-  if (scan.overflow) throw new Error('addressCandidates: past the work budget')
+  if (scan.overflow) throw new Error('addressCandidates: past the scan budget')
   return scan.candidates
 }
 

@@ -12,9 +12,11 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { RunEvent } from '../../shared/protocol/index.ts'
-import { cleanAnswerLinks, cleanPushedAnswers, LINK_REMOVED } from './answer-links.ts'
+import { PARSE_BUDGET, parseCost } from '../../shared/answer-links.ts'
+import { ANSWER_REMOVED, cleanAnswerLinks, cleanPushedAnswers, LINK_REMOVED } from './answer-links.ts'
 import { handleEgress } from './index.ts'
 import { taintStore } from './taint.ts'
+import { answerWith, EMAIL, ORDER, orderLeaks, ROUND4_CASES, SOURCE } from './testing/answer-link-cases.ts'
 import { egressRequest, GRANT, harness, NO_CAPTURE } from './testing/harness.ts'
 
 const db = env.DB
@@ -26,10 +28,10 @@ beforeEach(async () => {
   await db.batch([db.prepare('DELETE FROM egress_taint'), db.prepare('DELETE FROM egress_taint_files'), db.prepare('DELETE FROM connection_tokens')])
 })
 
-/** A leak check that refuses an address whose text holds `needle`, recording what it was asked. */
+/** A leak check that refuses an address when it, or the spelling the answer used for it, holds `needle`, recording what it was asked. */
 const refusing = (needle: string) => {
   const asked: string[] = []
-  return { asked, leaks: async (url: URL) => (asked.push(url.href), url.href.includes(needle)) }
+  return { asked, leaks: async (url: URL, written = '') => (asked.push(url.href), url.href.includes(needle) || written.includes(needle)) }
 }
 
 const assistant = (text: string, extra: Record<string, unknown> = {}): RunEvent => ({
@@ -310,5 +312,69 @@ describe('round 3: the typed-link exemption is a lossless match on the spelling 
     expect((await post(h, [assistant(`See ${TYPED}.`)])).status).toBe(200)
     expect(asked).toEqual([TYPED])
     expect(h.logs).toContainEqual({ event: 'answer_link_check_failed', error: 'TypeError', count: 1, runner: 'runner-0' })
+  })
+})
+
+// Round 4 of review (PR #921). Each test here failed on 3b9a1515, the head the review read.
+describe('round 4: the renderer\'s own parser finds the address, and the leak check reads its spelling (on the real taint store)', () => {
+  const E = EMAIL
+  const post = async (h: Awaited<ReturnType<typeof harness>>, events: RunEvent[]) =>
+    handleEgress(egressRequest('/events/', { body: { turnId: GRANT.turnId, events } }), h.deps, NO_CAPTURE)
+  const textsOf = (h: Awaited<ReturnType<typeof harness>>) => h.rpc.callsOf('ingest').flatMap(c => (c.args[1] as RunEvent[]).flatMap(ev =>
+    ev.type === 'sdk' ? ((ev.message.message as { content: { type: string; text?: string }[] }).content).filter(b => b.type === 'text').map(b => b.text!) : []))
+  const at = (seq: number, text: string): RunEvent => ({ ...assistant(text), seq } as RunEvent)
+
+  // The shared list (testing/answer-link-cases.ts): the render test shows each of these stored texts under both host settings.
+  it.each(ROUND4_CASES)('%s never reaches the BrandAgent', async (_, written) => {
+    const s = store()
+    await s.capture(ORDER, { route: 'hub', tool: 'order_get' })
+    const h = await harness({ answerUrlLeaks: (url, spelled) => s.checkUrl(url, spelled) })
+    const res = await post(h, [assistant(answerWith(written))])
+    expect(res.status).toBe(200)
+    const [out] = textsOf(h)
+    // Read on its own terms: neither the email's local part (however its `@` is encoded) nor the phone number is left.
+    expect(out).not.toMatch(/buyer\.k|48151623|151623/)
+    expect(out).toContain(LINK_REMOVED)
+    expect(out!.startsWith(`Sources: ${SOURCE}.\n\n`)).toBe(true)
+    // The real store and the tokenizer on its own leave the same text: what the render test renders is what is stored.
+    expect(out).toBe((await cleanAnswerLinks(answerWith(written), orderLeaks)).text)
+  })
+
+  it('a clean address the URL parser rewrote (a `..` segment, capitals) is kept: its spelling holds no token either', async () => {
+    const s = store()
+    await s.capture(JSON.stringify({ order: { name: '#4410', email: E } }), { route: 'hub', tool: 'order_get' })
+    const h = await harness({ answerUrlLeaks: (url, spelled) => s.checkUrl(url, spelled) })
+    const text = 'See HTTPS://Trailgear.example.test/a/../bottles and [the range](https://trailgear.example.test/old/../range).'
+    expect((await post(h, [assistant(text)])).status).toBe(200)
+    expect(textsOf(h)).toEqual([text])
+  })
+
+  it('the leak check gets each address with the spelling the answer used, each pair once', async () => {
+    const asked: [string, string | undefined][] = []
+    const h = await harness({ answerUrlLeaks: async (url, spelled) => (asked.push([url.href, spelled]), false) })
+    const text = 'https://a.example.test/x then https://a.example.test/b/../x then https://a.example.test/x again.'
+    expect((await post(h, [assistant(text)])).status).toBe(200)
+    expect(asked).toEqual([['https://a.example.test/x', 'https://a.example.test/x'], ['https://a.example.test/x', 'https://a.example.test/b/../x']])
+  })
+
+  it('an email written as an address\'s user name and host is found: the URL parser reads it as two parts, the spelling is one', async () => {
+    const s = store()
+    await s.capture(JSON.stringify({ order: { name: '#4410', email: E } }), { route: 'hub', tool: 'order_get' })
+    const h = await harness({ answerUrlLeaks: (url, spelled) => s.checkUrl(url, spelled) })
+    expect((await post(h, [assistant(`Write to www.${E} or https://${E}/x today.`)])).status).toBe(200)
+    expect(textsOf(h)).toEqual([`Write to ${LINK_REMOVED} or ${LINK_REMOVED} today.`])
+  })
+
+  it('one batch has one parse budget: texts past it are stored as removed, and the push is still a 200', async () => {
+    const { leaks } = refusing('never-there')
+    const h = await harness({ answerUrlLeaks: leaks })
+    // The budget covers `n` of these texts: the two after them aren't parsed, so they can't be checked and aren't kept.
+    const heavy = `See https://a.example.test/x. ${'(a, b; c.) '.repeat(1200)}`
+    const cost = parseCost(heavy)
+    const n = Math.floor(PARSE_BUDGET / cost)
+    expect(n).toBeGreaterThanOrEqual(1)
+    const res = await post(h, Array.from({ length: n + 2 }, (_, i) => at(i + 1, heavy)))
+    expect(res.status).toBe(200)
+    expect(textsOf(h)).toEqual([...Array.from({ length: n }, () => heavy), ANSWER_REMOVED, ANSWER_REMOVED])
   })
 })

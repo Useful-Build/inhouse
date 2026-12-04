@@ -7,17 +7,22 @@
 // before the BrandAgent ingests it, so the stored events, the chat, the D1 copy and everything read from them only ever
 // hold the cleaned text.
 //
-// Where an address can be is the shared scanner's call (shared/answer-links.ts): it over-reads the chat's Markdown
-// renderer (no masking; the text as written and as CommonMark decodes it; destinations, definitions and autolinks), and
-// every form of a place is checked. The cleaned text is scanned again: a place that wasn't checked clean (a removal paired
-// brackets into a new link) has every place in that text removed, and a text that still holds one, or one past the
-// scan's work budget, becomes `ANSWER_REMOVED`. An address the person typed in this chat, spelled exactly as the URL
-// parser writes it (`typedLinkKey`, S-29; no fragment), is theirs and kept unchecked.
+// Where an address can be is the shared scanner's call (shared/answer-links.ts): it parses the text with the chat
+// renderer's own Markdown parser and reads each link, image and definition's address and every string the parser
+// produced, beside the text as written and as CommonMark decodes it; every form of a place is checked. The leak check
+// reads each address and its spelling, as it was written (`taint.checkUrl(url, written)`): the URL parser can drop part of
+// a spelling (a `..` segment) or split it (a user name from its host), and a token there is found at the same depth of
+// encoding as in any address. The cleaned text is scanned again: a place that wasn't checked clean (a removal paired brackets into a new
+// link) has every place in that text removed, and a text that still holds one, or one past a scan budget, becomes
+// `ANSWER_REMOVED`. An address the person typed in this chat, spelled exactly as the URL parser writes it
+// (`typedLinkKey`, S-29; no fragment), is theirs and kept unchecked.
 //
-// A batch is bounded so the runner's resend can't wedge on it: each distinct address is checked once per batch, at most
-// `CHECKS_MAX` of them and `CHECKS_AT_ONCE` at a time; an address past the cap is removed unchecked (fail closed). A check
-// that fails for good (anything but D1's transient errors) removes its address too. Only a transient failure fails the
-// push (500, the runner sends the batch again). Every assistant text block passed on carries the `LINKS_CHECKED` mark.
+// A batch is bounded so the runner's resend can't wedge on it: its texts and their re-scans share one parse budget
+// (`PARSE_BUDGET`: a text past what is left isn't parsed and becomes `ANSWER_REMOVED`); each distinct address is checked
+// once per batch, at most `CHECKS_MAX` of them and `CHECKS_AT_ONCE` at a time; an address past the cap is removed unchecked
+// (fail closed). A check that fails for good (anything but D1's transient errors) removes its address too. Only a
+// transient failure fails the push (500, the runner sends the batch again). Every assistant text block passed on carries
+// the `LINKS_CHECKED` mark.
 //
 // Not covered (FEATURE_MAP.md S-26): routine structured output (not chat text), a link inside a file the agent makes (the
 // file skills' rule is prompt only), an address with no scheme and no `www.`, and a token-free address copied from a
@@ -25,7 +30,7 @@
 import type { RunEvent } from '../../shared/protocol/index.ts'
 import { safeError } from '../safe-error.ts'
 import { typedLinkKey } from '../../shared/protocol/typed-links.ts'
-import { ANSWER_REMOVED, LINK_REMOVED, LINKS_CHECKED, replaceCandidates, scanAddresses, type AddressCandidate } from '../../shared/answer-links.ts'
+import { ANSWER_REMOVED, LINK_REMOVED, LINKS_CHECKED, parseBudget, replaceCandidates, scanAddresses, type AddressCandidate, type AddressForm } from '../../shared/answer-links.ts'
 
 export { ANSWER_REMOVED, LINK_REMOVED, LINKS_CHECKED }
 
@@ -34,8 +39,8 @@ export const CHECKS_MAX = 64
 /** The most checks in flight at once (each is a D1 read). */
 export const CHECKS_AT_ONCE = 8
 
-/** Whether an address leaks: the leak check's `checkUrl`. */
-export type CheckAddress = (url: URL) => Promise<boolean>
+/** Whether an address leaks: the leak check's `checkUrl`, on the address and on the spelling the answer used for it (`written`). */
+export type CheckAddress = (url: URL, written: string) => Promise<boolean>
 
 export interface AnswerCheck {
   leaks: CheckAddress
@@ -64,21 +69,32 @@ function isTyped(c: AddressCandidate, typed: ReadonlySet<string>): boolean {
     && (f.text === f.url.href || `${f.text}/` === f.url.href) && typed.has(typedLinkKey(f.url.href) ?? ''))
 }
 
-/** Every place's forms read as checked clean: typed, or each form's address checked and passed. */
+/** One check: an address and the spelling the answer used for it. */
+const checkKey = (f: AddressForm & { url: URL }) => `${f.url.href}\n${f.text}`
+
+/** Every place's forms read as checked clean: typed, or each form's address and spelling checked and passed. */
 const passed = (c: AddressCandidate, typed: ReadonlySet<string>, verdicts: ReadonlyMap<string, boolean>) =>
-  isTyped(c, typed) || c.forms.every(f => f.url !== null && verdicts.get(f.url.href) === false)
+  isTyped(c, typed) || c.forms.every(f => f.url !== null && verdicts.get(checkKey(f as AddressForm & { url: URL })) === false)
 
 /**
  * The texts with every leaking address removed, how many were, and the checks that failed for good. Each text is scanned
  * once, cleaned, and scanned again: removing a link can pair brackets into a new one, so a place the second scan finds
- * that wasn't checked clean has every place in that text removed; a third scan that still finds one, or a text past the
- * scan's work budget, leaves the text as `ANSWER_REMOVED`. A fixed number of passes, never a loop.
+ * that wasn't checked clean has every place in that text removed; a third scan that still finds one, or a text past a
+ * scan budget, leaves the text as `ANSWER_REMOVED`. A fixed number of passes, never a loop, and every scan of the batch
+ * draws on one parse budget.
  */
 async function cleanTexts(texts: readonly string[], check: AnswerCheck): Promise<{ texts: string[]; removed: number; failed: CheckFailure | null }> {
-  const scans = texts.map(t => scanAddresses(t))
-  if (scans.every(s => !s.overflow && s.candidates.length === 0)) return { texts: [...texts], removed: 0, failed: null }
+  const parse = parseBudget()
   let failed: CheckFailure | null = null
   const fail = (error: string) => { failed = { error: failed?.error ?? error, count: (failed?.count ?? 0) + 1 } }
+  const scan = (text: string) => {
+    const s = scanAddresses(text, { parse })
+    // The parser threw something other than running out of stack: the text is removed, and the error's name logged.
+    if (s.error !== undefined) fail(s.error)
+    return s
+  }
+  const scans = texts.map(scan)
+  if (scans.every(s => !s.overflow && s.candidates.length === 0)) return { texts: [...texts], removed: 0, failed }
   let typed: ReadonlySet<string> = new Set()
   if (check.typed !== undefined) {
     try {
@@ -89,27 +105,32 @@ async function cleanTexts(texts: readonly string[], check: AnswerCheck): Promise
       fail(safeError(e))
     }
   }
-  // Each distinct address once across the batch, in the order it first appears.
-  const urls = new Map<string, URL>()
+  // Each distinct address and spelling once across the batch, in the order it first appears.
+  const checks = new Map<string, AddressForm & { url: URL }>()
   for (const s of scans) for (const c of s.candidates) {
     if (isTyped(c, typed)) continue
-    for (const f of c.forms) if (f.url !== null && !urls.has(f.url.href)) urls.set(f.url.href, f.url)
+    for (const f of c.forms) {
+      if (f.url === null) continue
+      const form = f as AddressForm & { url: URL }
+      if (!checks.has(checkKey(form))) checks.set(checkKey(form), form)
+    }
   }
-  const queue = [...urls.keys()].slice(0, CHECKS_MAX)
+  const queue = [...checks.keys()].slice(0, CHECKS_MAX)
   const verdicts = new Map<string, boolean>()
   let next = 0
   let stop = false
   const worker = async () => {
     while (!stop && next < queue.length) {
-      const href = queue[next++]!
+      const key = queue[next++]!
+      const form = checks.get(key)!
       try {
-        verdicts.set(href, await check.leaks(urls.get(href)!))
+        verdicts.set(key, await check.leaks(form.url, form.text))
       } catch (e) {
         if (isTransient(e)) {
           stop = true
           throw e
         }
-        verdicts.set(href, true)
+        verdicts.set(key, true)
         fail(safeError(e))
       }
     }
@@ -127,12 +148,12 @@ async function cleanTexts(texts: readonly string[], check: AnswerCheck): Promise
     removed += leaks.size
     const cleaned = replaceCandidates(text, first.candidates, leaks)
     if (leaks.size === 0) return cleaned
-    const second = scanAddresses(cleaned)
+    const second = scan(cleaned)
     if (!second.overflow && second.candidates.every(c => passed(c, typed, verdicts))) return cleaned
     const all = new Set(second.candidates.map((_, i) => i))
     removed += all.size
     const strict = second.overflow ? ANSWER_REMOVED : replaceCandidates(cleaned, second.candidates, all)
-    const third = scanAddresses(strict)
+    const third = scan(strict)
     return third.overflow || third.candidates.length > 0 ? ANSWER_REMOVED : strict
   })
   return { texts: out, removed, failed }
