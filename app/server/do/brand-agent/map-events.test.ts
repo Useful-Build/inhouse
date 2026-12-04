@@ -5,6 +5,8 @@
 //  3. a subagent's text becomes part of the answer; a tool call isn't a step; a truncated message is mapped.
 import { describe, expect, it } from 'vitest'
 import { mapSdkMessage, outcomeOf } from './map-events.ts'
+import { CODE_RUN_TOOL } from './invocations.ts'
+import { CODE_RUN_TOOL_NAME } from '../../../shared/step-label.ts'
 
 const finished = (subtype: string, isError: boolean) => ({ type: 'finished' as const, subtype, isError, numTurns: 2, costUsd: 0.05, usage: { input_tokens: 10 } })
 
@@ -50,6 +52,19 @@ describe('mapSdkMessage (failure 3)', () => {
     const label = (name: string) => (mapSdkMessage(calling(name), false)[0] as { label: string }).label
     expect(label('mcp__apps__code_run')).toBe('Running a script')
     for (const other of ['mcp__actions__code_run', 'mcp__apps__code_describe', 'mcp__inhouse__code_run', 'mcp__apps__code_run2', 'mcp__apps__toString', 'mcp__actions__kestreldesk_close_ticket']) expect(label(other), other).toBe('Using a tool')
+  })
+  it('a built-in connector\'s tool names that connector and carries its key (U-13): a read and a proposed change', () => {
+    const calling = (name: string) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu', name, input: {} }] } })
+    expect(mapSdkMessage(calling('mcp__apps__shopify_orders_search'), false)).toEqual([{ kind: 'step', label: 'Reading Shopify', tool: 'mcp__apps__shopify_orders_search', app: 'shopify', toolUseId: 'tu' }])
+    expect(mapSdkMessage(calling('mcp__apps__slack_search_public'), false)).toEqual([{ kind: 'step', label: 'Reading Slack', tool: 'mcp__apps__slack_search_public', app: 'slack', toolUseId: 'tu' }])
+    expect(mapSdkMessage(calling('mcp__actions__shopify_order_tag_add'), false)).toEqual([{ kind: 'step', label: 'Asking to change Shopify', tool: 'mcp__actions__shopify_order_tag_add', app: 'shopify', toolUseId: 'tu' }])
+    // A connection by address, a bare prefix and another server's tool keep the plain words and no key.
+    for (const other of ['mcp__apps__kestreldesk_tickets_search', 'mcp__apps__shopify_', 'mcp__apps__shopify', 'mcp__inhouse__shopify_orders_search', 'mcp__apps__mcp_tool_call']) {
+      expect(mapSdkMessage(calling(other), false), other).toEqual([{ kind: 'step', label: 'Using a tool', tool: other, toolUseId: 'tu' }])
+    }
+  })
+  it('the shared code_run name is the invocations table\'s', () => {
+    expect(CODE_RUN_TOOL_NAME).toBe(CODE_RUN_TOOL)
   })
   it("a subagent's text is not part of the answer; its tool calls are steps", () => {
     const msg = { type: 'assistant', parent_tool_use_id: 'tu_parent', message: { content: [{ type: 'text', text: 'inner' }, { type: 'tool_use', id: 'x', name: 'WebFetch', input: {} }] } }

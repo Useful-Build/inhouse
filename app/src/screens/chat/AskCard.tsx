@@ -35,6 +35,7 @@ import { ItemRowView, RowLine } from './ItemRow'
 import { detailRows } from './item-detail'
 import { argRows, folds, hasJoiners, isUnreviewed, JOINER_NOTE, unreviewedText } from './unreviewed'
 import type { ArgRow } from './unreviewed'
+import { ACTION_CARD, ACTION_CARD_LOADING } from './ask-look'
 
 /** How often a waiting batch reads itself: items joining it keep its rev, so no `action.updated` names them. */
 export const BATCH_REFRESH_MS = 5000
@@ -68,8 +69,6 @@ function ArgValue({ row }: { row: ArgRow }) {
 }
 
 const GONE_KICKER = 'No longer there'
-/** The action card's shell (Stage 1 M3-U design): a card on a hairline, its parts inset by the same 18px. */
-const ACTION_CARD = 'box-border flex w-prose-measure max-w-full flex-col self-start rounded-2xl border border-border bg-card pb-4 shadow-card'
 const GONE_ICON = 'info'
 const GONE_TEXT = "This isn't there any more."
 
@@ -189,7 +188,7 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
 
   if (!card) {
     return (
-      <div className={cn(ACTION_CARD, 'flex-row flex-wrap items-center gap-2 px-4.5 pt-4 text-sm text-muted-foreground', className)} data-action-card="loading" role="status">
+      <div className={cn(ACTION_CARD, ACTION_CARD_LOADING, className)} data-action-card="loading" role="status">
         <span className="min-w-0 flex-1">{failed ?? 'Loading the action.'}</span>
         {failed !== null && <Button variant="outline" size="sm" onClick={() => { setFailed(null); void load() }}>Try again</Button>}
       </div>

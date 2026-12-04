@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { pendingIds, STAGE_TAGS, stageLocked, userName } from '../state/derive'
-import { chatEntries, openChatKey, useCtx, useUi } from '../state/store'
+import { chatAnswering, chatEntries, openChatKey, useCtx, useUi } from '../state/store'
 import { cn } from '@/lib/utils'
 import { Avatar, Button, Icon, IconButton, InhouseMark, NavItem } from '../ui'
 import { keepForToast } from '../ui/dialogs'
@@ -10,6 +10,8 @@ import { ChatRow } from '../ui/chat'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { AGENT, DAILY, mac, SHORTCUTS } from './nav'
 import type { NavDef } from './nav'
+import { useCan } from '../state/can'
+import { TAP } from '../ui/fields'
 
 // The account row while its menu is open: it holds its hover look (open is hover, never selected).
 const OPEN_ROW = 'data-[state=open]:bg-side-hover data-[state=open]:text-foreground'
@@ -59,6 +61,7 @@ export function Sidebar() {
   const phone = useUi(s => s.phone)
   const sideOpen = useUi(s => s.sideOpen)
   const runs = useUi(s => s.runs)
+  const views = useUi(s => s.views)
   // The icon rail is desktop only: the phone drawer always shows the full sidebar.
   const rail = useUi(s => s.sideCollapsed) && !phone
   // Windows portal to body and center in the room right of the sidebar: tell them how wide it is (index.css, --app-side-offset).
@@ -68,6 +71,11 @@ export function Sidebar() {
     return () => { delete document.documentElement.dataset.side }
   }, [side])
   const { go, newChat, openChat, openChatList, openTeam, patch, toggleSidebar } = useUi.getState()
+  // U-12: only a brand's people chat; the Inhouse team's sidebar has no New chat.
+  const canChat = useCan('chat')
+  const canRequest = useCan('teamRequest')
+  // A blank new chat is the New chat row's page (U-11): the row is selected, and the marker glides to it.
+  const newChatOpen = page === 'chats' && !chatList && fresh
   // The marker's line. It mounts with its tree (the rail, the full sidebar, or the drawer's content a commit after the
   // drawer opens), so the ref places it then and watches the sidebar's size; every render places it again, since the
   // selected row may have changed or moved (a chat pinned, a group added); a scroll of the rows places it too.
@@ -102,10 +110,11 @@ export function Sidebar() {
       onClick={() => { refocusToggle.current = true; toggleSidebar() }} />
   )
   // The Inhouse team window, one click from the account row (the account menu keeps its entry too).
-  const team = (
+  // Only a brand person sends the Inhouse team a request (U-12, row 81): the Inhouse team's own sidebar has no button.
+  const team = canRequest ? (
     <IconButton data-team-button icon="support_agent" label="Your Inhouse team" tipSide={rail ? 'right' : undefined}
       variant="chrome" size={18} onClick={() => openTeam('tool')} />
-  )
+  ) : null
   const activeKey = page === 'app' || page === 'connect' ? 'apps' : page === 'skill' ? 'skills' : page
   // Stage 1 M2-H: the agent's actions and questions waiting on this person count too, so a card never waits unseen.
   const asks = useAsksCount()
@@ -128,7 +137,7 @@ export function Sidebar() {
   const recent = chats.filter(c => !c.pinned).slice(0, ctx.data.chat.recentCount)
   const chatRow = (c: (typeof chats)[number]) => (
     <ChatRow key={c.id} chat={c} open={page === 'chats' && !chatList && openChatId === c.id}
-      running={!!runs[c.id]} onClick={() => openChat(c.id)} />
+      running={chatAnswering({ runs, views }, c.id)} onClick={() => openChat(c.id)} />
   )
 
   // Collapsed on desktop: an icon rail with the same items, each named in a tooltip. Its icons sit where the full
@@ -141,8 +150,9 @@ export function Sidebar() {
       <span className="ml-2.25 flex h-14.5 flex-none items-center">
         <InhouseMark size={22} />
       </span>
-      <IconButton icon="search" label="Search" shortcut={SHORTCUTS.palette} size={18} onClick={() => patch({ palette: true })} variant="chrome" className="mt-1.75 ml-1" />
-      <IconButton icon="edit_square" label="New chat" shortcut={SHORTCUTS.newChat} size={18} onClick={() => newChat()} variant="chrome" className="mt-1 ml-1" />
+      {/* U-11: New chat first, as in the full sidebar; Search under it. */}
+      {canChat && <IconButton data-new-chat icon="edit_square" label="New chat" shortcut={SHORTCUTS.newChat} size={18} onClick={() => newChat()} variant="chrome" aria-current={newChatOpen ? 'page' : undefined} className="mt-1.75 ml-1" />}
+      <IconButton icon="search" label="Search" shortcut={SHORTCUTS.palette} size={18} onClick={() => patch({ palette: true })} variant="chrome" className={canChat ? 'mt-1 ml-1' : 'mt-1.75 ml-1'} />
       <nav aria-label="Main" className="mt-4.5 flex flex-col items-center gap-px">
         {DAILY.map(n => navItem(n, true))}
         <div role="group" aria-label="Your agent" className="mt-1.5 flex flex-col items-center gap-px border-t border-divider pt-1.5">
@@ -180,17 +190,20 @@ export function Sidebar() {
             <div className="truncate text-base font-semibold tracking-card">Inhouse</div>
             <div className="truncate text-xs text-muted-foreground">{ctx.data.meta.brand.name}</div>
           </div>
-          <IconButton icon="edit_square" label="New chat" shortcut={SHORTCUTS.newChat} size={18} onClick={() => newChat()} variant="chrome" />
+          {/* U-11 (W5): Search sits where New chat was; New chat is the first row, above Today. */}
+          <IconButton icon="search" label="Search" shortcut={SHORTCUTS.palette} size={18} onClick={() => patch(phone ? { sideOpen: false, palette: true } : { palette: true })} variant="chrome" className={cn(phone && TAP)} />
         </div>
 
         <div className="mt-1.5 flex flex-col gap-px">
-          <NavItem marked hush={!phone} icon="search" label="Search" aria-keyshortcuts={SHORTCUTS.palette.aria}
-            onClick={() => patch(phone ? { sideOpen: false, palette: true } : { palette: true })}
-            trailing={!phone && (
-              mac
-                ? <span aria-hidden="true" className="inline-flex items-center gap-0.75 text-xs text-muted-foreground"><span>⌘</span><span>K</span></span>
-                : <span aria-hidden="true" className="text-xs text-muted-foreground">{SHORTCUTS.palette.label}</span>
-            )} />
+          {canChat && (
+            <NavItem data-new-chat marked hush={!phone} className={cn(phone && TAP)} icon="edit_square" label="New chat" active={newChatOpen} aria-keyshortcuts={SHORTCUTS.newChat.aria}
+              onClick={() => newChat()}
+              trailing={!phone && (
+                mac
+                  ? <span aria-hidden="true" className="inline-flex items-center gap-0.75 text-xs text-muted-foreground"><span>⌘</span><span>⇧</span><span>O</span></span>
+                  : <span aria-hidden="true" className="text-xs text-muted-foreground">{SHORTCUTS.newChat.label}</span>
+              )} />
+          )}
           <nav aria-label="Main" className="flex flex-col gap-px">
             {DAILY.map(n => navItem(n, false))}
             <div role="group" aria-labelledby="side-agent" className="flex flex-col gap-px">

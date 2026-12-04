@@ -157,12 +157,13 @@ test.describe('desktop', () => {
     await expect(msg(page, REFUNDS_A)).toHaveCount(0)
 
     // The sent-now answer has steps of its own: its turn (a `t_` id from the agent, no longer `<run id>-t2`) holds the query's
-    // steps, and its steps line and window show them (3 steps, "Last week by SKU"), not the refunds steps the run started with.
+    // steps, and its steps line and window show them (the 2 steps shown while it ran, U-02; the window's 3 steps and "Last week by
+    // SKU"), not the refunds steps the run started with.
     const turns = (await fx.saved()).runs
     expect(turns.filter(([id, info]) => /^t_/.test(id) && info.trace === 'query')).toHaveLength(1)
     const mdAnswer = log(page).locator('[data-answer]').filter({ has: page.locator('[data-md-code]') })
     await expect(mdAnswer).toHaveCount(1)
-    await expect(mdAnswer.getByRole('button', { name: /\d+ steps/ })).toContainText('3 steps')
+    await expect(mdAnswer.getByRole('button', { name: /\d+ steps/ })).toContainText('2 steps')
     await openTraceFrom(mdAnswer.getByRole('button', { name: /\d+ steps/ }))
     const trace = page.getByRole('dialog', { name: 'What your Inhouse agent did' })
     await expect(trace).toBeVisible()

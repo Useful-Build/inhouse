@@ -4,11 +4,12 @@
 // each record's last `rev` and sends it as `ifRev`; a `conflict` puts `current` into the snapshot.
 // It imports nothing from the mock or the sample data.
 import { deviceTimeZone, instantOf, isSupportedTimeZone } from '../../lib/format'
-import { MAX_TEAM_ROUTINES, RESOURCE_KEYS } from '../../../shared/contract/keys'
+import { BRAND_PERSON_ROLES, MAX_TEAM_ROUTINES, RESOURCE_KEYS } from '../../../shared/contract/keys'
 import { BRAND_SKILL_NO_OWNER_TEXT, NOT_FOUND, REASON, overCeilingText } from '../../../shared/contract/error-codes'
 import { MAKER_PRIVATE_SKILLS_FULL_TEXT, PRIVATE_SKILLS_FULL_TEXT, SHARE_RUN_FULL_TEXT, SHARE_TOO_LARGE_TEXT, TEAM_SKILLS_FULL_TEXT } from '../../../shared/protocol/skill-caps'
 import { capOk, meetsRule, settingRow } from '../../../shared/contract/settings-table'
 import { AgentError, CHAT_TITLE_MAX } from '../types'
+import type { RunFrame } from '../types'
 import type {
   ActivityLine, AgentClient, AgentData, ConnectionsClient, BatchCovers, AgentErrorCode, AgentNotice, AgentNotification, AgentState, AuditLine, LinkState, ErrorReason, Instant, LibraryFile, Me,
   MemberRecord, MemoryData, MemoryLine, ModelMode, WaitingMemory, PauseState, RefreshList, ResourceKey, ResourceStatus, RoutineDef, RoutineRun, BrandSkillVisibility, SkillDef, SupportGrant, ToolsData, Trace, UsageData,
@@ -54,6 +55,30 @@ const LOADED: readonly ResourceKey[] = ['meta', 'members', 'grants', 'audit', 'm
 /** The lists the agent's work fills: read again when their page opens and when a run ends. */
 // `skills`: a chat's run may have saved a brand skill (skill_save).
 const REFRESH_LISTS: readonly RefreshList[] = ['library', 'problems', 'activity', 'notifications', 'skills']
+
+/**
+ * The lists one run event may have changed (U-15): a saved file the Library; a draft or a card, an action and its update
+ * Today, Approvals and Activity; a skill card, or a call to a skill tool, the skills. Everything else changes none.
+ */
+export function touchedBy(ev: RunFrame['event']): RefreshList[] {
+  switch (ev.type) {
+    // A saved file is a Library file and an Activity line; a routine the answer made, an Activity line.
+    case 'file': return ['library', 'activity']
+    case 'action.updated': return ['problems', 'activity']
+    case 'part':
+      if (ev.part.type === 'approval' || ev.part.type === 'ask') return ['problems', 'activity']
+      if (ev.part.type === 'skill') return ['skills']
+      if (ev.part.type === 'routine') return ['activity']
+      return []
+    case 'step': {
+      const tool = ev.tool ?? ''
+      if (tool.startsWith('mcp__actions__') || tool === 'mcp__inhouse__approval_request' || tool === 'mcp__apps__code_run') return ['problems', 'activity']
+      if (/^mcp__inhouse__skill_/.test(tool)) return ['skills']
+      return []
+    }
+    default: return []
+  }
+}
 
 export interface HttpAgentOptions extends TransportOptions {
   /** Epoch ms. The real clock by default; the contract target moves it on (`advance`). */
@@ -140,6 +165,9 @@ function sameChatState(derived: AgentState, state: AgentState): boolean {
 const replaceChat = (list: ChatSummary[], c: ChatSummary): ChatSummary[] => (list.some(x => x.id === c.id) ? list.map(x => (x.id === c.id ? c : x)) : [c, ...list])
 /** A chat's place in the list: newest activity first, ties by id (the server's order). */
 const byRecent = (a: ChatSummary, b: ChatSummary) => b.at.ms - a.at.ms || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
+
+/** A list the Inhouse team's client didn't read (U-06): it shows "not shown", never the brand's empty words. */
+const NOT_READ: ResourceStatus = { status: 'ready', notRead: true }
 
 /** The resources with no read until their phase. */
 const NOTHING_TO_READ = Object.fromEntries(RESOURCE_KEYS.filter(k => !LOADED.includes(k)).map(k => [k, { status: 'ready' }])) as Record<ResourceKey, ResourceStatus>
@@ -470,7 +498,10 @@ export class HttpAgent implements AgentClient {
   refresh = (list: RefreshList): Promise<void> => this.refreshList(list, false)
   /** `again`: something changed after a running read left (a run ended), so one more read follows it. */
   private refreshList(list: RefreshList, again: boolean): Promise<void> {
+    // A list the Inhouse team's client didn't read is read when its page opens only under a live grant (U-06, U-12):
+    // without one the read could only be refused (403), so the page shows its not-read line instead.
     if (this.s.res[list].status !== 'ready') return Promise.resolve()
+    if (this.s.res[list].notRead && !(this.s.grant && isLive(this.s.grant, this.now()))) return Promise.resolve()
     const running = this.refreshingList.get(list)
     if (running) { if (again) this.refreshAgain.add(list); return running }
     const p = (async () => {
@@ -483,19 +514,23 @@ export class HttpAgent implements AgentClient {
     return { library: () => this.loadLibrary(true, true), problems: () => this.loadProblems(true, true), activity: () => this.loadActivity(true, true), notifications: () => this.loadNotifications(true), requests: () => this.loadTeamRequests(true), skills: () => this.loadSkills(true, true) }[list]()
   }
   /** A run ended: what its work fills may have changed. The Inhouse team isn't read for it (it didn't ask, and a read under a grant is logged). */
-  private afterRun() {
+  /**
+   * After a run (U-15): usage and the bell always; any other list only when the run's events touched it (`touchedBy`). A
+   * plain answer reads two things, not seven; a list the run didn't touch is read again when its page opens (App.tsx).
+   */
+  private afterRun(touched: ReadonlySet<RefreshList>) {
     void this.refreshUsage()
     if (this.s.me?.role === 'inhouse') return
-    for (const list of REFRESH_LISTS) void this.refreshList(list, true)
+    for (const list of REFRESH_LISTS) if (list === 'notifications' || touched.has(list)) void this.refreshList(list, true)
   }
 
   private async loadMemory(asked = false) {
-    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('memory', { status: 'ready' })
+    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('memory', NOT_READ)
     try {
       const memory = await readMemory(this.http)
       this.patch({ memory, res: { ...this.s.res, memory: { status: 'ready' } } })
     } catch (e) {
-      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('memory', { status: 'ready' })
+      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('memory', this.s.me?.role === 'inhouse' ? NOT_READ : { status: 'ready' })
       this.failStatus('memory', e)
     }
   }
@@ -505,12 +540,12 @@ export class HttpAgent implements AgentClient {
    * `support.access` line, so it reads chats only when asked. Without a live grant it's refused: nothing to show.
    */
   private async loadChats(asked = false) {
-    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('chat', { status: 'ready' })
+    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('chat', NOT_READ)
     try {
       const page = await readChats(this.http, { limit: CHAT_PAGE })
       this.patch({ chats: this.mergeChats(page.items), chatsNext: page.nextCursor, res: { ...this.s.res, chat: { status: 'ready' } } })
     } catch (e) {
-      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('chat', { status: 'ready' })
+      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('chat', this.s.me?.role === 'inhouse' ? NOT_READ : { status: 'ready' })
       this.failStatus('chat', e)
     }
   }
@@ -532,20 +567,20 @@ export class HttpAgent implements AgentClient {
    * a `support.access` line, so it reads Activity only when asked. Without a live grant it's refused: nothing to show.
    */
   private async loadActivity(asked = false, refresh = false) {
-    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('activity', { status: 'ready' })
+    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('activity', NOT_READ)
     try {
       const page = await readActivityPage(this.http, { limit: ACTIVITY_PAGE })
       this.patch({ activity: page.items, res: { ...this.s.res, activity: { status: 'ready' } } })
     } catch (e) {
       if (refresh) return this.afterRefreshFailed(e, 'Activity')
-      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('activity', { status: 'ready' })
+      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('activity', this.s.me?.role === 'inhouse' ? NOT_READ : { status: 'ready' })
       this.failStatus('activity', e)
     }
   }
 
   /** Route 62, every page. As Activity: the Inhouse team reads it only when asked (each read writes a `support.access` line). */
   private async loadLibrary(asked = false, refresh = false) {
-    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('library', { status: 'ready' })
+    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('library', NOT_READ)
     try {
       let files: LibraryFile[] | null = null
       // A read a Library write overtook (it finished, or is still on its way, after the read began) may predate it: its
@@ -563,7 +598,7 @@ export class HttpAgent implements AgentClient {
       this.patch({ files, gone, res: { ...this.s.res, library: { status: 'ready' } } })
     } catch (e) {
       if (refresh) return this.afterRefreshFailed(e, 'the Library')
-      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('library', { status: 'ready' })
+      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('library', this.s.me?.role === 'inhouse' ? NOT_READ : { status: 'ready' })
       this.failStatus('library', e)
     }
   }
@@ -573,13 +608,13 @@ export class HttpAgent implements AgentClient {
    * line); without a live grant it's refused: nothing to show.
    */
   private async loadRoutines(asked = false) {
-    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('routines', { status: 'ready' })
+    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('routines', NOT_READ)
     try {
       const list = await readRoutines(this.http)
       this.commit(this.withRoutines(this.s, list.routines, list.deleted, list.enabled))
       this.setStatus('routines', { status: 'ready' })
     } catch (e) {
-      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('routines', { status: 'ready' })
+      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('routines', this.s.me?.role === 'inhouse' ? NOT_READ : { status: 'ready' })
       this.failStatus('routines', e)
     }
   }
@@ -666,7 +701,7 @@ export class HttpAgent implements AgentClient {
    * The cards come as the server lists them (set aside ones left out); `state.setAside` holds the records of the hidden ones.
    */
   private async loadProblems(asked = false, refresh = false) {
-    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('problems', { status: 'ready' })
+    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('problems', NOT_READ)
     try {
       // A read a card's write overlapped may predate it (the card back, its Undo lost): read again once the writes are done.
       // Every try overlapped: a refresh keeps what is shown; a first read or a Retry takes one more read as it comes, so
@@ -677,7 +712,7 @@ export class HttpAgent implements AgentClient {
       this.setStatus('problems', { status: 'ready' })
     } catch (e) {
       if (refresh) return this.afterRefreshFailed(e, 'Today')
-      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('problems', { status: 'ready' })
+      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('problems', this.s.me?.role === 'inhouse' ? NOT_READ : { status: 'ready' })
       this.failStatus('problems', e)
     }
   }
@@ -1512,16 +1547,22 @@ export class HttpAgent implements AgentClient {
     // The first read was refused (signed out, not on the team, an Inhouse team account): `whenLoaded` resolves then too,
     // and the start screen is up, so nothing more is asked.
     if (this.s.res.meta.status !== 'ready') return []
+    // Only a brand's people chat (U-12): the Inhouse team has no answer of its own to follow, and route 32 refuses it
+    // without a support grant.
+    if (!(BRAND_PERSON_ROLES as readonly string[]).includes(this.s.me?.role ?? '')) return []
     // A run of a chat the first page didn't hold is followed when that chat opens (route 24 names it in `runs`).
     return readActiveRuns(this.http)
   }
 
-  attach = (runId: string, onFrame: Parameters<AgentClient['attach']>[1], fromSeq = 0, onRefused?: Parameters<AgentClient['attach']>[3]): (() => void) =>
-    this.socket.attach(runId, f => {
+  attach = (runId: string, onFrame: Parameters<AgentClient['attach']>[1], fromSeq = 0, onRefused?: Parameters<AgentClient['attach']>[3]): (() => void) => {
+    const touched = new Set<RefreshList>()
+    return this.socket.attach(runId, f => {
       onFrame(f)
-      if (f.event.type === 'run.finished') this.afterRun()
+      for (const list of touchedBy(f.event)) touched.add(list)
+      if (f.event.type === 'run.finished') this.afterRun(touched)
       else if (f.event.type === 'action.updated') { const u = { actionId: f.event.actionId, rev: f.event.rev }; this.actionListeners.forEach(l => l(u)) }
     }, fromSeq, onRefused)
+  }
   link = (): LinkState => this.socket.link()
   onLink = (l: (s: LinkState) => void): (() => void) => this.socket.onLink(l)
   /** Sign out: the socket closes first. */
@@ -1545,7 +1586,9 @@ export class HttpAgent implements AgentClient {
   /** 4403: the support grant ended. What it showed is dropped: the chats and the memory this client holds. */
   private dropPrivileged() {
     clearTimeout(this.expiry)
-    this.patch({ chats: [], chatsNext: null, memory: EMPTY_DATA.memory, grant: this.s.grant && { ...this.s.grant, live: false } })
+    // What it dropped is not read any more (U-06): those lists say so, never a brand's "No chats yet".
+    const unread = this.s.me?.role === 'inhouse' ? { res: { ...this.s.res, chat: NOT_READ, memory: NOT_READ } } : {}
+    this.patch({ chats: [], chatsNext: null, memory: EMPTY_DATA.memory, grant: this.s.grant && { ...this.s.grant, live: false }, ...unread })
   }
 
   // ----- pause and resume (routes 36 and 37) -----

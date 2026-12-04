@@ -80,9 +80,8 @@
     {
       "match": "stuck",
       "thinking": [
-        "Reading Shopify orders…",
-        "Checking ShipBob shipments…",
-        "Writing the answer…"
+        "mcp__apps__shopify_orders_search",
+        "mcp__apps__shipbob_shipments_search"
       ],
       "delayMs": 2600,
       "reply": "same text and table as the first seed turn",
@@ -91,9 +90,9 @@
     {
       "match": "every|each|daily|weekly|remind|routine|schedule",
       "thinking": [
-        "Checking what the routine needs…",
-        "Setting up the routine…",
-        "Testing it on last week…"
+        "TodoWrite",
+        "mcp__inhouse__routine_save",
+        "mcp__apps__shopify_orders_search"
       ],
       "delayMs": 2600,
       "reply": [
@@ -120,8 +119,7 @@
     {
       "match": "(create|make|build|add|new|teach) … skill",
       "thinking": [
-        "Writing the skill…",
-        "Testing it…"
+        "mcp__inhouse__skill_save"
       ],
       "delayMs": 1800,
       "reply": [
@@ -139,9 +137,9 @@
     {
       "match": "price list|uploaded|library",
       "thinking": [
-        "Searching the Library…",
-        "Reading kestrel-price-list-nov.pdf…",
-        "Writing the answer…"
+        "mcp__inhouse__library_search",
+        "mcp__inhouse__library_get",
+        "Read"
       ],
       "delayMs": 2200,
       "reply": [
@@ -156,9 +154,8 @@
     {
       "match": "refund",
       "thinking": [
-        "Reading this morning's findings…",
-        "Reading Gorgias tickets…",
-        "Writing the answer…"
+        "mcp__inhouse__memory_search",
+        "mcp__apps__gorgias_tickets_search"
       ],
       "delayMs": 2600,
       "reply": [
@@ -173,9 +170,8 @@
     {
       "match": "friday|feature|email",
       "thinking": [
-        "Reading this morning's findings…",
-        "Checking stock on Shopify…",
-        "Writing the answer…"
+        "mcp__inhouse__memory_search",
+        "mcp__apps__shopify_inventory_levels_get"
       ],
       "delayMs": 2600,
       "reply": [
@@ -190,11 +186,16 @@
     {
       "match": "black friday|run out",
       "thinking": [
-        "Reading Shopify stock and sales…",
-        "Checking open purchase orders…",
-        "Writing the answer…"
+        "mcp__apps__shopify_products_search",
+        "mcp__apps__cin7_purchase_orders_search",
+        "mcp__apps__shopify_inventory_levels_get"
       ],
-      "delayMs": 2600,
+      "notes": [
+        "I'll check this month's sales pace for each product in Shopify.",
+        "Three products are selling faster than their stock lasts. Next I'll look at what's on order for them in Cin7.",
+        "PO-1187 for the Summit Fleece is running late. I'll check current stock to see how much room it has."
+      ],
+      "delayMs": 3200,
       "reply": [
         {
           "type": "text",
@@ -204,10 +205,52 @@
       "trace": "black-friday"
     },
     {
+      "match": "purchase order|running late",
+      "thinking": [
+        "mcp__apps__cin7_purchase_orders_search",
+        "mcp__apps__shopify_inventory_levels_get",
+        "mcp__apps__shopify_products_search"
+      ],
+      "notes": [
+        "I'll pull the open purchase orders from Cin7.",
+        {
+          "type": "table",
+          "icon": "inventory_2",
+          "title": "Open purchase orders",
+          "summary": "2 orders · 720 units",
+          "rows": [
+            {
+              "order": "PO-1187",
+              "age": "Nov 10",
+              "why": "Summit Fleece from Kestrel, 6 days late",
+              "value": "420"
+            },
+            {
+              "order": "PO-1192",
+              "age": "Nov 30",
+              "why": "Cairn Insulated Bottle from Mei",
+              "value": "300"
+            }
+          ],
+          "sources": [
+            "Cin7 · Purchase orders"
+          ]
+        },
+        "PO-1187 is the only one past its date. I'll check how long the Summit Fleece's stock lasts."
+      ],
+      "delayMs": 3200,
+      "reply": [
+        {
+          "type": "text",
+          "text": "One purchase order is late. PO-1187 from Kestrel was due on Nov 10 and is 6 days late. The Summit Fleece has about 12 days of stock, so it holds if the order ships this week. PO-1192 for the Cairn Insulated Bottle is on time."
+        }
+      ],
+      "trace": "late-orders"
+    },
+    {
       "match": "Tell me more about: {problem title}",
       "thinking": [
-        "Reading this morning's findings…",
-        "Writing the answer…"
+        "mcp__inhouse__memory_search"
       ],
       "delayMs": 1800,
       "reply": "the finding text of that problem (problems[].found joined), then one sentence with the suggested next step",
@@ -227,9 +270,8 @@
   ],
   "fallback": {
     "thinking": [
-      "Reading this morning's findings…",
-      "Looking across your tools…",
-      "Writing the answer…"
+      "mcp__inhouse__memory_search",
+      "ToolSearch"
     ],
     "delayMs": 2600,
     "reply": [

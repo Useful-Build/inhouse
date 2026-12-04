@@ -4,7 +4,7 @@ import { chatScript, clockTimeOf, problems, seedTable } from './data'
 import { demoNow, nextLocalRunOf } from './demo-clock'
 import { listNames, skillMaker } from '../state/derive'
 import { madeSkillBody } from './made-skill'
-import type { RoutineCard, SeedTurn, SkillCard, SkillDef, ToolsData, MessagePart, Instant, ChatThread, AgentState, AgentData, DemoContext } from './types'
+import type { RoutineCard, SeedTurn, SkillCard, SkillDef, ToolsData, MessagePart, TablePart, Instant, ChatThread, AgentState, AgentData, DemoContext } from './types'
 import type { Script, RunInfo } from './mock'
 import { webFetchMode, webSearchOn } from '../../shared/contract/settings-table'
 import { FETCH_ATTACK_SAMPLES, PROMPT_DIAGRAM_TYPES, type PromptDiagramType } from '../../shared/diagram-types'
@@ -490,7 +490,7 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
     const host = urlMatch[1]!.toLowerCase()
     if (!fetchOn) {
       return {
-        thinking: ['Checking web settings…'],
+        thinking: ['WebFetch'],
         delayMs: 800,
         trace: 'generic',
         parts: [{ type: 'text', text: "Read web pages is turned off in Settings, so I can't open that page. Turn on Read web pages under Settings > Inhouse agent and ask again." }],
@@ -498,7 +498,7 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
     }
     if (open && !isPublicHost(host)) {
       return {
-        thinking: ['Checking the address…'],
+        thinking: ['WebFetch'],
         delayMs: 800,
         trace: 'generic',
         parts: [{ type: 'text', text: `${host} isn't a public website, so I can't open it.` }],
@@ -506,14 +506,14 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
     }
     if (!open && !allowed.includes(host)) {
       return {
-        thinking: ['Checking allowed websites…'],
+        thinking: ['WebFetch'],
         delayMs: 800,
         trace: 'generic',
         parts: [{ type: 'text', text: `That website (${host}) isn't in Websites it may read under Settings > Inhouse agent, so I can't open it. An admin can add it there.` }],
       }
     }
     return {
-      thinking: ['Reading a web page…', 'Writing the answer…'],
+      thinking: ['WebFetch'],
       delayMs: 1200,
       trace: h.k.traceKey('web-fetch'),
       parts: [
@@ -537,7 +537,7 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
 
   if (!searchOn) {
     return {
-      thinking: ['Checking web settings…'],
+      thinking: ['WebFetch'],
       delayMs: 800,
       trace: 'generic',
       parts: [{ type: 'text', text: "Search the web is turned off in Settings, so I can't search the web right now. Turn on Search the web under Settings > Inhouse agent and ask again." }],
@@ -547,7 +547,7 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
   if (!fetchOn || allowed.length === 0) {
     const reason = !fetchOn ? 'Read web pages is turned off' : 'Websites it may read is empty'
     return {
-      thinking: ['Searching the web…', 'Checking snippet results…'],
+      thinking: ['WebSearch'],
       delayMs: 1200,
       trace: h.k.traceKey('web-search'),
       parts: [{
@@ -563,7 +563,7 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
   const unlisted = SEARCH_SOURCES.find(src => !allowed.includes(new URL(src.url).hostname))
   const searchSource = unlisted ? `\n\nAlso in the search results (not opened): [${unlisted.title}](${unlisted.url})` : ''
   return {
-    thinking: ['Searching the web…', 'Reading a web page…', 'Writing the answer…'],
+    thinking: ['WebSearch', 'WebFetch'],
     delayMs: 1600,
     trace: h.k.traceKey('web-lookup'),
     parts: [
@@ -609,7 +609,7 @@ export function libraryScript(h: Pick<ScriptHost, 'demo' | 'state' | 'k'>, q: st
   const noData = h.demo.scenario === 'First day' || h.demo.scenario === 'Loading'
   if (!noData && !h.state.libraryDeleted[SAMPLE_PRICE_LIST]) return reply()
   return {
-    thinking: ['Searching the Library…'],
+    thinking: ['mcp__inhouse__library_search'],
     delayMs: 900,
     trace: h.k.traceKey('generic'),
     parts: [{ type: 'text', text: "I couldn't find that file in the Library. Attach it here, or upload it to the Library, and I'll read it." }],
@@ -644,7 +644,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
   if (own) return own
   if (LONG_TASK_ASK.test(q)) {
     return {
-      thinking: ['Checking Shopify catalog…', 'Pulling ShipBob fulfillment costs…'],
+      thinking: ['mcp__apps__shopify_products_search', 'mcp__apps__shipbob_costs_search'],
       delayMs: fb.delayMs,
       trace: h.k.traceKey('catalog-audit-start'),
       parts: [{ type: 'text', text: "Pulled Shopify's active catalog (216 variants across 48 products) and the last 60 days of ShipBob fulfillment costs. Mapping apparel margins first before moving on to drinkware and packs." }],
@@ -673,7 +673,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
     const skill = [...h.state.skillsExtra, ...h.read().skills].find(s => s.n === name)
     if (skill?.mine) {
       return {
-        thinking: ['Reading the skill…', 'Saving the changes…'], delayMs: fb.delayMs, trace: 'generic',
+        thinking: ['Read', 'mcp__inhouse__skill_save'], delayMs: fb.delayMs, trace: 'generic',
         parts: [text(`Saved the changes to "${name}". Your Inhouse agent uses them from your next chat.`)],
         after: () => h.k.changeSkill(name),
       }
@@ -739,13 +739,20 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
   if (CHART_ASK.test(q)) {
     return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(CHART_ANSWER)] }
   }
+  // A note is its words, or a table shown on the way (the file's table shape, as the seed thread's).
+  const note = (n: string | ({ type: 'table' } & TablePart)): MessagePart => {
+    if (typeof n === 'string') return text(n)
+    const { type: _type, ...table } = n
+    return { type: 'table', table }
+  }
   const plain = (match: string, re: RegExp): Script | null => {
-    const s = pick(match) as { thinking: string[]; delayMs: number; reply: { text: string }[]; trace: string }
-    return re.test(q) ? { thinking: s.thinking, delayMs: s.delayMs, trace: h.k.traceKey(s.trace), parts: [text(s.reply[0].text)] } : null
+    const s = pick(match) as { thinking: string[]; notes?: (string | ({ type: 'table' } & TablePart))[]; delayMs: number; reply: { text: string }[]; trace: string }
+    return re.test(q) ? { thinking: s.thinking, ...(s.notes ? { notes: s.notes.map(note) } : {}), delayMs: s.delayMs, trace: h.k.traceKey(s.trace), parts: [text(s.reply[0].text)] } : null
   }
   // "Black Friday" is checked before "Friday", so the dictated question gets its own answer. A Library ask (S-38's
   // library_search and library_get) comes first: "the price list I uploaded" names no other script's words.
-  const scripted = libraryScript(h, q, () => plain('price list|uploaded|library', /./)) ?? plain('refund', /refund/i) ?? plain('black friday|run out', /black friday|run out/i) ?? plain('friday|feature|email', /friday|feature|email/i)
+  const scripted = libraryScript(h, q, () => plain('price list|uploaded|library', /./)) ?? plain('refund', /refund/i) ?? plain('black friday|run out', /black friday|run out/i)
+    ?? plain('purchase order|running late', /purchase orders?|running late/i) ?? plain('friday|feature|email', /friday|feature|email/i)
   if (scripted) return scripted
   // Off-script (decision D8): what the agent can't answer from the tools, then the suggested questions as chips.
   // The tools it can read now: not the one whose login expired.

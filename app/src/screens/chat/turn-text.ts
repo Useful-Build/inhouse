@@ -5,8 +5,11 @@ import type { FileRefusalReason } from '../../../shared/contract/attachments'
 import type { StoredMessage } from '../../../shared/contract/chats'
 import type { ChatMessage } from '../../agent/types'
 import { CANCEL, FAIL, NOTICE } from '../../../shared/contract/chat-codes'
-import { ATTACHMENT_NAME_TOO_LONG, MODEL_OFF_FAILED, MODEL_OFF_REFUSED, NOTICE_TEXT, RUN_FAILED, STOPPED_NOTE } from './notes'
+import { CHAT_FORBIDDEN, MODEL_OFF_FAILED, MODEL_OFF_REFUSED, NOTICE_TEXT, RUN_FAILED, STOPPED_NOTE } from './notes'
 import { FILE_REFUSAL, RATE_LIMITED, REASON } from '../../../shared/contract/error-codes'
+import { keptTypesText } from '../../../shared/files/kept-types'
+import { badNameWhy } from '../../lib/file-name-words'
+export { badNameWhy }
 
 /** Why a failed turn failed, in the person's words. */
 export const FAILURE_TEXT: Record<TurnFailure, string> = {
@@ -16,7 +19,8 @@ export const FAILURE_TEXT: Record<TurnFailure, string> = {
   [FAIL.files]: "Your Inhouse agent couldn't save a file it made, so it stopped. Nothing was changed.",
   [FAIL.timeout]: 'This answer took too long, so your Inhouse agent stopped it. Nothing was changed.',
   [FAIL.sdkError]: RUN_FAILED,
-  [FAIL.maxTurns]: 'This answer needed more steps than your team allows, so it stopped. Ask again, or raise the limit in Settings.',
+  // U-20: the step limit is the Inhouse team's setting (`t:max_turns`), not one a brand's people can change.
+  [FAIL.maxTurns]: 'This answer needed more steps than one answer may take, so it stopped. Ask again to carry on, or ask the Inhouse team to raise the limit.',
   [FAIL.turnBudget]: 'This answer reached the spending limit for one answer, so it stopped.',
   // Only the model gate fails a turn for the cap (S-45): its next step's worst case didn't fit what's left this month, or
   // the answer was cut short at it. These words name no model: `failureText` adds the cheaper mode when the server named
@@ -49,9 +53,10 @@ export function fileRefusedText(name: string, reason: FileRefusalReason): string
   switch (reason) {
     case FILE_REFUSAL.tooLarge: return `${made} it wasn't saved because it's too big (the limits are 20 MB for a text file, 50 MB for any other file and 200 MB for the whole answer).`
     case FILE_REFUSAL.tooMany: return `${made} it wasn't saved because this answer made too many files.`
-    case FILE_REFUSAL.typeNotAllowed: return `${made} it wasn't saved because your team doesn't allow that type of file.`
+    // U-20 (W10): a product rule, not a team setting. The list is the server's own (shared/files/kept-types.ts).
+    case FILE_REFUSAL.typeNotAllowed: return `${made} Inhouse can't keep that type of file. It can keep ${keptTypesText()}.`
     case FILE_REFUSAL.saveFailed: return `${made} it couldn't be saved. Ask again to try once more.`
-    case FILE_REFUSAL.badName: return `${made} it wasn't saved because its name can't be used.`
+    case FILE_REFUSAL.badName: return `${made} it wasn't saved because ${badNameWhy(name)}.`
   }
 }
 
@@ -68,7 +73,9 @@ export function filesLeftOutText(leftOut: readonly string[]): string {
   const names = paths.slice(0, LEFT_OUT_NAMED).map(p => p.replace(/^(inputs|outputs)\//, ''))
   const more = paths.length - names.length + (tail ? Number(tail[1]) : 0)
   const list = more > 0 ? `${names.join(', ')} and ${more} more` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]
-  return `Some of this chat's earlier files were too big to bring back together or to check, so your Inhouse agent can't use these in this answer: ${list}.`
+  // U-20: the runner leaves a file out for the restore's size cap or for holding too many emails, ids or order numbers to
+  // track; its event doesn't say which, so the words name both rather than claim one.
+  return `Some of this chat's earlier files couldn't be brought back into this answer (too big together, or holding more emails, ids or order numbers than Inhouse can track in one file), so your Inhouse agent can't use these: ${list}.`
 }
 
 /** Why a turn that was waiting never ran. Null: nothing to say (the person removed or deleted it). */
@@ -113,6 +120,12 @@ export function historyMessages(page: readonly StoredMessage[]): ChatMessage[] {
   return out
 }
 
+/** Whether Try again could ever work for this refusal: a plain refusal for the role never can. */
+export const sendRetryable = (e: { code: string; reason?: string }): boolean => !(e.code === 'forbidden' && e.reason === undefined)
+
+/** A send refused for a file's name, when the name isn't known here: both rules. */
+const BAD_NAME_TEXT = "A file's name can't be used. Keep it under 200 letters or numbers, with no # or \\. Rename it and try again."
+
 /** Why the agent refused a send, in the person's words (the reason when there is one, else the code). */
 export function sendFailureText(e: { code: string; reason?: string }): string {
   switch (e.reason) {
@@ -124,8 +137,8 @@ export function sendFailureText(e: { code: string; reason?: string }): string {
     case REASON.queueFull: return 'Too many messages are waiting in this chat. Ask again when some have been answered.'
     case REASON.draining: return 'Inhouse is restarting. Ask again in a minute.'
     case REASON.removed: return "You're no longer on this team."
-    case REASON.badName: return ATTACHMENT_NAME_TOO_LONG
-    default: return e.code === RATE_LIMITED ? 'Too many messages at once. Ask again in a minute.' : RUN_FAILED
+    case REASON.badName: return BAD_NAME_TEXT
+    default: return e.code === RATE_LIMITED ? 'Too many messages at once. Ask again in a minute.' : !sendRetryable(e) ? CHAT_FORBIDDEN : RUN_FAILED
   }
 }
 

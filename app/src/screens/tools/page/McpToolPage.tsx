@@ -24,6 +24,7 @@ import { ToolMark } from './ToolMark'
 import { YourStep } from './YourStep'
 import { abilityRows, adminSteps, isConnected, isReview, lostOf, needsAttention, noticeOf, settingUp, statusOf, waitingFor, whoIs } from './view'
 import type { Who } from './view'
+import { canNow } from '../../../state/can'
 
 const CARD = 'rounded-2xl border border-border bg-card'
 const NAME = 'text-md font-strong'
@@ -143,9 +144,11 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   }
 
   const onPause = () => {
-    agent.setToolPaused(toolKey, !paused).catch(() => {})
-    if (paused) { showToast(`Your Inhouse agent can read ${name} again`); return }
-    showToast(`Access paused. Your Inhouse agent has stopped reading ${name}.`, { undo: () => { agent.setToolPaused(toolKey, false).catch(() => {}); clearToast() } })
+    // U-17: the toast once the switch is saved; a refusal has the agent's own notice instead.
+    agent.setToolPaused(toolKey, !paused).then(() => {
+      if (paused) { showToast(`Your Inhouse agent can read ${name} again`); return }
+      showToast(`Access paused. Your Inhouse agent has stopped reading ${name}.`, { undo: () => { agent.setToolPaused(toolKey, false).catch(() => {}); clearToast() } })
+    }, () => {})
   }
   async function disconnect(): Promise<void> {
     setConfirming(false)
@@ -179,7 +182,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
       <PageHeader className="mt-4" title={name} description={detail.desc !== '' ? detail.desc : undefined}
         leading={<ToolMark name={name} size="xl" className="shadow-card" />}
         tag={tag}
-        actions={live && !paused ? (
+        actions={live && !paused && canNow('chat') ? (
           <Button variant="outline" size="lg" className={LONG_LABEL} onClick={() => newChat(`In ${name}, `)}>
             <Icon name="chat_bubble" size={17} />Ask about {name}
           </Button>

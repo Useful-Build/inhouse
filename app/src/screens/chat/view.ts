@@ -23,7 +23,7 @@ import { JOB_THINKING } from './job-text'
 
 export type NoticeCode = Extract<ChatEvent, { type: 'notice' }>['code']
 
-/** A message sent into the chat that waits for its turn. It joins the messages when its turn starts. */
+/** A message sent into the chat that waits for its turn. It joins the messages when its turn starts, or once it is `starting`. */
 export interface QueuedTurn { turnId: string; messageId: string; text: string; quote?: string; atts: Attachment[]; priority: 'now' | 'next' | 'later' }
 
 export type TurnState = 'queued' | 'live' | 'done' | 'interrupted' | 'stopped' | 'failed' | 'cancelled'
@@ -36,7 +36,10 @@ export interface TurnInfo {
   source?: TurnSource
 }
 /** One live step emitted while a turn is running. */
-export interface LiveStep { id: string; label: string; tool?: string }
+export interface LiveStep { id: string; label: string; tool?: string; /** A built-in connector's key (U-13): the row's logo. */ app?: string }
+/** A finished or live turn's step as it came (U-02): `after` is how many of the turn's text parts had arrived by then, so the
+ *  folded row can list each note with the steps that followed it. */
+export interface TurnStep extends LiveStep { after: number }
 
 /** The chat's long job as its events told it (N3): `job.started`, its last `job.progress`, its one `job.ended`. */
 export interface JobInfo {
@@ -57,10 +60,23 @@ export interface ChatView {
   turns: Record<string, TurnInfo>
   /** The turn being answered now. */
   live: string | null
-  /** The newest step's label while a turn is live ("Reading your question…"). */
+  /**
+   * The person's turn that starts next: queued while nothing is live and nothing waits ahead of it (the run's first turn,
+   * or the head of the queue once the live turn ends). It isn't waiting behind anything, so it is never a queued chip, and
+   * its question is in the thread already. Replay-safe: a reload or a second tab agrees.
+   */
+  starting: string | null
+  /** The newest step's label while a turn is live (an event's words, never ours). Null until the first step. */
   thinking: string | null
+  /** The live turn's answer has started since its newest step: the status line goes until another step comes. */
+  writing: boolean
   /** The live steps accumulated during the current running turn, in arrival order. */
   liveSteps: LiveStep[]
+  /**
+   * Every step each turn this view saw running sent, by turn id (U-02). Kept after the turn ends: the steps row's count comes
+   * from here the moment the turn ends, never waiting for the trace. A turn from history has none (its trace counts).
+   */
+  turnSteps: Record<string, TurnStep[]>
   /** The latest notice that still holds, as its text. Cleared when a turn starts or the run ends. */
   notice: { code: NoticeCode; text: string } | null
   /** A turn waits for others to finish because of the spending cap (the budget is busy): shown as waiting, not failed. */
@@ -137,6 +153,20 @@ const setTurn = (v: ChatView, turnId: string, patch: Partial<TurnInfo>): ChatVie
   return t ? { ...v.turns, [turnId]: { ...t, ...patch } } : v.turns
 }
 
+const RANK = { now: 0, next: 1, later: 2 } as const
+/**
+ * With nothing live and nothing starting, the person's turn the server starts next (core.ts `advance`: priority, then
+ * arrival) is `starting`: no chip, and its question shows in the thread at once. Not while a held end waits
+ * (`pendingEnd`): it shows first, where the stored history has it, so the next question stays a chip until then.
+ */
+function nextStarting(v: ChatView): ChatView {
+  if (v.live !== null || v.starting !== null || v.pendingEnd !== null || v.queued.length === 0) return v
+  const head = v.queued.reduce((a, b) => (RANK[b.priority] < RANK[a.priority] ? b : a))
+  const t = v.turns[head.turnId]
+  if (!t) return v
+  return { ...v, starting: head.turnId, messages: withAsked(v.messages, t) }
+}
+
 /**
  * `at`: when the frame was sent (a note's time). Returns the same view object when the event changes nothing.
  * A held end (`pendingEnd`) shows before an event that settles it without a job: the next turn starting, the run
@@ -171,24 +201,32 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       // Only the person's own messages wait as queued chips: a server-written turn is never shown as something they sent.
       if (source !== undefined) return { ...v, turns: { ...v.turns, [ev.turnId]: info } }
       const q: QueuedTurn = { turnId: ev.turnId, messageId: ev.messageId, text: ev.text, ...(ev.quote !== undefined ? { quote: ev.quote } : {}), atts, priority: ev.priority }
-      return { ...v, turns: { ...v.turns, [ev.turnId]: info }, queued: [...v.queued, q] }
+      return nextStarting({ ...v, turns: { ...v.turns, [ev.turnId]: info }, queued: [...v.queued, q] })
     }
     case 'turn.started': {
       const t = v.turns[ev.turnId]
       if (!t) return v
       return {
-        ...v, live: ev.turnId, thinking: t.source === 'job' ? JOB_THINKING : 'Reading your question…', liveSteps: [], notice: null, budgetWait: false,
+        ...v, live: ev.turnId, starting: null, thinking: t.source === 'job' ? JOB_THINKING : null, writing: false, liveSteps: [], notice: null, budgetWait: false,
         turns: setTurn(v, ev.turnId, { state: 'live' }), queued: withoutTurn(v.queued, ev.turnId), messages: withAsked(v.messages, t),
       }
     }
-    case 'part':
-      return { ...v, messages: upsert(v.messages, { id: ev.messageId, role: 'agent', part: ev.part, trace: ev.turnId, model: ev.model, at: ev.at }) }
+    case 'part': {
+      // Real output of the live turn: the status line goes (its step is over), until a later step brings it back.
+      const live = v.live === ev.turnId
+      return { ...v, messages: upsert(v.messages, { id: ev.messageId, role: 'agent', part: ev.part, trace: ev.turnId, model: ev.model, at: ev.at }), ...(live ? { thinking: null, writing: true } : {}) }
+    }
     case 'step': {
       if (v.live !== ev.turnId) return v
-      const nextStep: LiveStep = { id: ev.stepId, label: ev.label, ...(ev.tool !== undefined ? { tool: ev.tool } : {}) }
+      const nextStep: LiveStep = { id: ev.stepId, label: ev.label, ...(ev.tool !== undefined ? { tool: ev.tool } : {}), ...(ev.app !== undefined ? { app: ev.app } : {}) }
       const idx = v.liveSteps.findIndex(s => s.id === ev.stepId)
       const liveSteps = idx < 0 ? [...v.liveSteps, nextStep] : v.liveSteps.map((s, i) => (i === idx ? nextStep : s))
-      return { ...v, thinking: ev.label, liveSteps }
+      const had = v.turnSteps[ev.turnId] ?? []
+      const at0 = had.findIndex(s => s.id === ev.stepId)
+      const after = at0 < 0 ? v.messages.filter(m => m.role === 'agent' && m.trace === ev.turnId && m.part.type === 'text').length : had[at0].after
+      const kept: TurnStep = { ...nextStep, after }
+      const turnSteps = { ...v.turnSteps, [ev.turnId]: at0 < 0 ? [...had, kept] : had.map((s, i) => (i === at0 ? kept : s)) }
+      return { ...v, thinking: ev.label, writing: false, liveSteps, turnSteps }
     }
     case 'file':
       return v.files.some(f => f.fileId === ev.fileId) ? v : { ...v, files: [...v.files, { turnId: ev.turnId, fileId: ev.fileId, name: ev.name, bytes: ev.bytes, contentType: ev.contentType }] }
@@ -220,18 +258,23 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
         const shown = ev.outcome === 'failed' ? JOB_TURN_FAILURES_SHOWN.has(ev.reason ?? 'unknown')
           : ev.outcome === 'stopped' || (ev.outcome === 'interrupted' && (v.job?.outcome === 'cancelled' || v.queued.some(q => q.priority === 'now')))
         if (!shown) end = null
-      } else if (end !== null && mayCarry(t, ev)) {
+      } else if (end !== null && mayCarry(t, ev) && withoutTurn(v.queued, ev.turnId).length === 0) {
+        // Held only while no person's turn waits: with one queued the server never promotes it to a job
+        // (jobs/rules.ts `!f.personQueued`), so its end shows now and the waiting turn starts next (no chip, W1).
         pendingEnd = { turnId: ev.turnId, message: end }
         end = null
       }
       if (end !== null) messages = upsert(messages, end)
-      return {
+      const wasLive = v.live === ev.turnId
+      return nextStarting({
         ...v, messages, pendingEnd, queued: withoutTurn(v.queued, ev.turnId),
-        live: v.live === ev.turnId ? null : v.live,
-        thinking: v.live === ev.turnId ? null : v.thinking,
-        liveSteps: v.live === ev.turnId ? [] : v.liveSteps,
+        live: wasLive ? null : v.live,
+        starting: v.starting === ev.turnId ? null : v.starting,
+        thinking: wasLive ? null : v.thinking,
+        writing: wasLive ? false : v.writing,
+        liveSteps: wasLive ? [] : v.liveSteps,
         budgetWait: false, turns: setTurn(v, ev.turnId, { state, ...(ev.reason ? { failure: ev.reason } : {}) }),
-      }
+      })
     }
     case 'turn.cancelled': {
       const t = v.turns[ev.turnId]
@@ -244,10 +287,11 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
         messages = upsert(messages, { id: `${ev.turnId}.x`, role: 'event', text })
       }
       const wasLive = v.live === ev.turnId
-      return {
+      return nextStarting({
         ...v, messages, queued: withoutTurn(v.queued, ev.turnId), budgetWait: false, turns: setTurn(v, ev.turnId, { state: 'cancelled' }),
-        ...(wasLive ? { live: null, thinking: null, liveSteps: [] } : {}),
-      }
+        starting: v.starting === ev.turnId ? null : v.starting,
+        ...(wasLive ? { live: null, thinking: null, writing: false, liveSteps: [] } : {}),
+      })
     }
     case 'notice': {
       const notice = { code: ev.code, text: NOTICE_TEXT[ev.code] }
@@ -255,7 +299,7 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       return { ...v, notice, budgetWait: ev.code === NOTICE.budgetBusy ? true : v.budgetWait, damaged: v.damaged || damaged }
     }
     case 'run.finished':
-      return { ...v, openRuns: v.openRuns.filter(r => r !== ev.runId), thinking: null, live: null, liveSteps: [], notice: v.damaged ? v.notice : null, budgetWait: false }
+      return { ...v, openRuns: v.openRuns.filter(r => r !== ev.runId), thinking: null, writing: false, live: null, starting: null, liveSteps: [], notice: v.damaged ? v.notice : null, budgetWait: false }
     // Stage 1 M1-D (N3): the job's life, for its progress row and result card (JobStatus.tsx).
     case 'job.started':
       return {

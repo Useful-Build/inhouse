@@ -1,0 +1,62 @@
+// When Message Scroller may follow the end of a chat (U-02, option A). At rest it follows as it always has (a chat that
+// fits opens at its end and stays there; the reader at the end is kept there). From the moment an answer goes live, through
+// its words' reveal and the layout after it, it doesn't, until the reader is back at the very end (no room held under a
+// pinned question) or taps Jump to latest at rest. Turned off only for the live answer, it came back while the last words
+// were still being revealed and jumped to the end, and following left on from before the answer (a reload mid-turn, a Retry
+// that adds no question) hid Jump to latest and snapped to the end when the answer ended.
+import { useLayoutEffect, useRef } from 'react'
+import type { RefObject } from 'react'
+
+/** Message Scroller's own edge (its default `scrollEdgeThreshold`): this close to the end counts as at the end. */
+export const EDGE_PX = 8
+
+/** Room held under a pinned question (Message Scroller's spacer): Message Scroller is keeping that question in place. */
+const pinned = (vp: HTMLElement) => {
+  const spacer = vp.querySelector<HTMLElement>('[data-message-scroller-spacer]')
+  return !!spacer && !spacer.hidden && spacer.offsetHeight > 0
+}
+
+/** At the very end: nothing below the view, and no room held under a pinned question. */
+export function atEndOf(vp: HTMLElement): boolean {
+  return !pinned(vp) && vp.scrollHeight - vp.scrollTop - vp.clientHeight <= EDGE_PX
+}
+
+/**
+ * Rendered inside the thread's scroll frame. `setFollow` turns Message Scroller's following on and off: off when `hold`
+ * comes on (an answer live or its words still coming), and off at rest when the reader takes over (a wheel or touch, or
+ * `holdView` when something opens, so the view holds instead of following it down); on again when, at rest, the view is
+ * at the very end (the reader scrolled there, Jump to latest took them there, or the answer ended with them there).
+ */
+export function FollowGate({ hold, viewport, setFollow }: { hold: boolean; viewport: RefObject<HTMLDivElement | null>; setFollow: (on: boolean) => void }) {
+  const holding = useRef(hold)
+  const was = useRef(hold)
+  useLayoutEffect(() => {
+    holding.current = hold
+    const rose = hold && !was.current, fell = !hold && was.current
+    was.current = hold
+    const vp = viewport.current
+    if (!vp) throw new Error('FollowGate: the thread has no scroll box.')
+    if (rose) {
+      setFollow(false)
+      // Following left on from before the answer (the reader was at the end) is Message Scroller's mode, not its prop:
+      // the reader-takes-over signal ends it without moving the view. A question just pinned (its room held) is left be.
+      if (!pinned(vp)) vp.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true }))
+    }
+    if (fell && atEndOf(vp)) setFollow(true)
+  }, [hold, viewport, setFollow])
+  useLayoutEffect(() => {
+    const vp = viewport.current
+    if (!vp) throw new Error('FollowGate: the thread has no scroll box.')
+    const tookOver = () => { if (!holding.current) setFollow(false) }
+    const onScroll = () => { if (!holding.current && atEndOf(vp)) setFollow(true) }
+    vp.addEventListener('wheel', tookOver, { passive: true })
+    vp.addEventListener('touchmove', tookOver, { passive: true })
+    vp.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      vp.removeEventListener('wheel', tookOver)
+      vp.removeEventListener('touchmove', tookOver)
+      vp.removeEventListener('scroll', onScroll)
+    }
+  }, [viewport, setFollow])
+  return null
+}

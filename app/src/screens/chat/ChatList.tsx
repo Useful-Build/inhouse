@@ -1,23 +1,29 @@
 // See all: every chat, pinned first, then newest first grouped by day, with a search box that filters by title,
 // a "···" menu on each row and Select for deleting several at once (the toast has Undo).
 import { useEffect, useRef, useState } from 'react'
-import { chatEntries, useCtx, useUi } from '../../state/store'
+import { chatAnswering, chatEntries, useCtx, useUi } from '../../state/store'
 import { Button, EmptyState, Icon, Page, PageHeader, SectionHeader, SelectionBar } from '../../ui'
 import { ChatRow, SuggestionChip } from '../../ui/chat'
 import { SearchBox } from '../../ui/fields'
+import { ListGate } from '../../ui/list-state'
+import { gateOf } from '../list-gate'
+import { useCan } from '../../state/can'
 import { fmtDayGroup } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
 
 export function ChatList() {
   const { data, agent: agentState } = useCtx()
+  const chatsGate = gateOf(data, 'chat')
   const openChat = useUi(s => s.openChat)
   const newChat = useUi(s => s.newChat)
+  const canChat = useCan('chat')
   const ask = useUi(s => s.ask)
   const deleteChats = useUi(s => s.deleteChats)
   const started = useUi(s => s.started)
   const phone = useUi(s => s.phone)
   // Every chat that is answering shows its dot, open or not (decision D9).
   const runs = useUi(s => s.runs)
+  const views = useUi(s => s.views)
   const [q, setQ] = useState('')
   const [selecting, setSelecting] = useState(false)
   const [picked, setPicked] = useState<Record<string, true>>({})
@@ -68,9 +74,11 @@ export function ChatList() {
           <Button variant="outline" size="lg" aria-pressed={selecting} disabled={!selecting && found.length === 0} onClick={() => (selecting ? endSelect() : setSelecting(true))} className="flex-none">
             {selecting ? 'Done' : 'Select'}
           </Button>
-          <Button variant="outline" size="lg" onClick={() => newChat()} className="flex-none gap-2">
-            <Icon name="add" size={18} />New chat
-          </Button>
+          {canChat && (
+            <Button variant="outline" size="lg" onClick={() => newChat()} className="flex-none gap-2">
+              <Icon name="add" size={18} />New chat
+            </Button>
+          )}
         </div>
         {groups.map(([day, rows]) => (
           <section key={day} aria-label={day}>
@@ -78,7 +86,7 @@ export function ChatList() {
             {/* A 2px gap, so two picked (or hovered) rows next to each other stay two rows. */}
             <div className="flex flex-col gap-0.5 rounded-2xl border border-border bg-card px-2 py-1">
               {rows.map(c => (
-                <ChatRow key={c.id} chat={c} place="list" running={!!runs[c.id]} picked={selecting ? !!picked[c.id] : undefined}
+                <ChatRow key={c.id} chat={c} place="list" running={chatAnswering({ runs, views }, c.id)} picked={selecting ? !!picked[c.id] : undefined}
                   onClick={() => (selecting ? toggle(c.id) : openChat(c.id))} />
               ))}
             </div>
@@ -93,11 +101,13 @@ export function ChatList() {
                 {/* The button goes with the empty state: focus goes back to the search box. */}
                 <Button variant="outline" onClick={() => { search(''); content.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus() }}>Clear search</Button>
               </>
+            ) : chatsGate.state !== 'ready' ? (
+              <div className="w-full"><ListGate {...chatsGate} what="your chats" /></div>
             ) : (
               <EmptyState className="mt-6 flex w-full flex-col items-center gap-3 py-8">
                 <Icon name="forum" size={28} className="text-muted-foreground" />
                 <span className="text-md font-medium text-foreground">No chats yet</span>
-                {data.chat.suggestions.length > 0 && (
+                {canChat && data.chat.suggestions.length > 0 && (
                   <span className="mt-1 flex flex-wrap justify-center gap-2">
                     {data.chat.suggestions.map(t => <SuggestionChip key={t} question={t} onAsk={x => { void ask(x) }} />)}
                   </span>

@@ -356,7 +356,7 @@ test('S4: The agent rewords an approved team fact and it waits again; an approve
   await shot(page, 'S4-the-new-wording-is-found')
 })
 
-test('S5: An Admin turns "Ask before saving a team rule" off and the agent\'s next team fact counts at once', async ({ browser, context, page, request }) => {
+test('S5: An Admin turns "Ask before saving a team rule" off and a team fact from an admin\'s chat counts at once', async ({ browser, context, page, request }) => {
   needsContainer()
   test.setTimeout(420_000)
   // What this does not show: a routine's team fact still waiting (see the top of this file).

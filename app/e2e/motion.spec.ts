@@ -1,6 +1,6 @@
 // The 30 fps motion check (UI_PLAN_2 PR 5, rewritten for UI_BASE_V2 D1): a new question settles near the top of the view and
-// its answer grows under it without moving it; once the answer fills the view, the view follows the live edge; a scroll up
-// holds while the answer streams, and Jump to latest goes back and follows again.
+// its answer grows under it without moving it, and the view never follows the live edge while the answer is live (U-02,
+// option A); a scroll up holds while the answer streams, and Jump to latest goes to the end.
 // Not part of `npm run test:e2e` or CI's run: the `motion` project exists only with MOTION=1, set by `gh workflow run motion`.
 // Every animation frame is sampled in the page (scrollTop, the room below the view, the newest question's place, Message
 // Scroller's spacer), saved as JSON next to the video, and checked for a view that jumps.
@@ -13,8 +13,6 @@ type Frame = { t: number; phase: string; top: number; height: number; client: nu
 const MD_Q = "Give me the query for last week's orders by SKU" // text, a code block and a wide table: taller than the view
 /** Most the view's top, or the pinned question, may move between two frames without counting as a jump. */
 const JUMP_PX = 4
-/** Room below the view that still counts as at the live edge. */
-const EDGE_PX = 12
 /** Frames a change may take to land: Message Scroller measures on the frame after a resize. */
 const SETTLE_FRAMES = 3
 
@@ -65,12 +63,10 @@ const moreFrames = async (page: Page, n: number) => {
   await page.waitForFunction(m => (window as unknown as { __frames: unknown[] }).__frames.length >= m, have + n)
 }
 
-/** Frame problems: a view that jumps back up, a pinned question that moves, and the live edge lost while following. */
+/** Frame problems: a view that jumps back up, and a pinned question that moves. */
 function problemsIn(frames: Frame[]): string[] {
   const out: string[] = []
   const at = (i: number) => `frame ${i} (${frames[i].t.toFixed(0)}ms, ${frames[i].phase})`
-  // Runs of frames with room below the view while the view should be at the live edge.
-  let off = 0
   for (let i = 1; i < frames.length; i++) {
     const a = frames[i - 1], b = frames[i]
     // The reader's own scroll up is the one move up allowed.
@@ -78,10 +74,6 @@ function problemsIn(frames: Frame[]): string[] {
     // Pinned: the same question, the spacer holding it near the top, so the answer grows under it without moving it.
     if (a.qText === b.qText && a.spacer > 0 && b.spacer > 0 && a.q !== null && b.q !== null && Math.abs(b.q - a.q) > JUMP_PX)
       out.push(`${at(i)}: the pinned question moved ${a.q.toFixed(1)} -> ${b.q.toFixed(1)}`)
-    // Asking, following and after Jump to latest: at the live edge, give or take a frame for a new part to be measured.
-    const following = b.phase === 'asked' || b.phase === 'jumped'
-    off = following && b.below > EDGE_PX ? off + 1 : 0
-    if (off === SETTLE_FRAMES) out.push(`${at(i)}: ${b.below.toFixed(1)}px below the view for ${SETTLE_FRAMES} frames while at the live edge`)
   }
   return out
 }
@@ -92,7 +84,7 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['pho
     test.use({ viewport })
 
     for (const run of [1, 2, 3]) {
-      test(`${name} run ${run}${run === 1 ? ' (cold start)' : ''}: a new question pins near the top, the answer grows under it, Jump to latest follows again`, async ({ page }) => {
+      test(`${name} run ${run}${run === 1 ? ' (cold start)' : ''}: a new question pins near the top, the answer grows under it, Jump to latest goes to the end`, async ({ page }) => {
         await open(page)
         await startSampling(page)
 
@@ -104,7 +96,7 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['pho
         await expect(stop(page)).toHaveCount(0, { timeout: 30_000 })
         await moreFrames(page, 30)
 
-        // 2. Ask again and scroll up while it streams: the view holds; Jump to latest goes back and follows to the end.
+        // 2. Ask again and scroll up while it streams: the view holds; Jump to latest goes to the end, and the answer grows on below.
         await phase(page, 'asked')
         await composer(page).fill(MD_Q)
         await page.keyboard.press('Enter')
@@ -118,8 +110,11 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['pho
         await moreFrames(page, 15)
         await phase(page, 'jumped')
         await jump(page).click()
-        await expect(jump(page)).toHaveCount(0)
         await expect(stop(page)).toHaveCount(0, { timeout: 30_000 })
+        await expect(page.getByRole('log', { name: 'Conversation' })).not.toHaveAttribute('aria-busy', 'true')
+        // Not followed: the answer may have grown on below. One more tap reaches the end.
+        if (await jump(page).isVisible()) await jump(page).click()
+        await expect(jump(page)).toHaveCount(0)
         // About half a second of frames after the answer settles.
         await moreFrames(page, 30)
         const frames = await stopSampling(page)
@@ -145,7 +140,7 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['pho
         expect(held.every(f => Math.abs(f.top - held[0].top) <= 1), 'the view holds while scrolled up').toBe(true)
 
         expect(problemsIn(frames), 'view jumps').toEqual([])
-        // The view ends at the live edge.
+        // The view ends at the end.
         expect(frames[frames.length - 1].below).toBeLessThanOrEqual(1)
       })
     }
