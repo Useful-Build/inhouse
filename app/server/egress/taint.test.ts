@@ -592,7 +592,7 @@ describe('a text file past 5,000 tokens: the per-file filter (S-18)', () => {
       waitUntil: () => undefined,
     })
     expect(fetchRes.status).toBe(403)
-    expect(await fetchRes.text()).toBe('WebFetch refused: leak')
+    expect(await fetchRes.text()).toBe(webRefusalBody('leak'))
     expect(network).toEqual([])
 
     // And a /hub/ call to an untrusted connection carrying a phone from row 7,777: refused before the hub is asked.

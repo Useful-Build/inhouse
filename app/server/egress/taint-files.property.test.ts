@@ -233,8 +233,17 @@ describe('failure 3 and 4: junk never evicts a live file; a file that does not f
             if (!kept) expect(await filterRows()).toBeLessThanOrEqual(before)
             for (const s of await fileShapes()) expect(s.held).toBe(s.total)
           } else if (step.kind === 'real') {
-            await store.capture(real.body, CSV)
-            lastRead = now
+            // Once the real file's rows have expired, live junk may have taken the room, so re-reading it can be refused
+            // whole (failure 4). Then it stays unread: the last read time only moves when the file was kept.
+            const kept = await store.capture(real.body, CSV).then(
+              () => true,
+              (e: unknown) => {
+                expect(e).toBeInstanceOf(TaintOverflowError)
+                return false
+              },
+            )
+            if (kept) lastRead = now
+            for (const s of await fileShapes()) expect(s.held).toBe(s.total)
           } else if (now - lastRead < TAINT_TTL_MS) {
             for (const t of real.tokens.filter((_, i) => i % 7 === 0)) {
               expect(await refused(store, t, 'query'), `steps=${JSON.stringify(steps)} ${t} at +${now - lastRead}ms`).toBe(true)
