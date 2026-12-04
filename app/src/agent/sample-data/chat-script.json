@@ -178,7 +178,7 @@
         "Three products are selling faster than their stock lasts. Next I'll look at what's on order for them in Cin7.",
         "PO-1187 for the Summit Fleece is running late. I'll check current stock to see how much room it has."
       ],
-      "delayMs": 2600,
+      "delayMs": 3200,
       "reply": [
         {
           "type": "text",

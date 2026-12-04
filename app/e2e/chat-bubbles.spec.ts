@@ -1,5 +1,5 @@
 // Chat bubbles, option B (U-02). The demo's "run out before Black Friday" answer says three notes, each before the step it
-// leads to (mock-chat.ts: a note and a step every 800 ms, the answer at 2.6 s, the turn's end 0.6 s later). While live every note is its
+// leads to (mock-chat.ts: a note and a step every 800 ms, the answer at 3.2 s, the turn's end 0.6 s later). While live every note is its
 // own quiet bubble with the status line under the newest; at turn end the notes fold into "3 updates · 3 steps" and the
 // last text part steps up into the answer card.
 // Every animation frame is sampled in the page, so a one-frame jump can't slip between two checks. It would fail if: the

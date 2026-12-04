@@ -49,7 +49,7 @@ for (const theme of THEMES) {
 }
 
 // U-02, chat bubbles option B, on the demo's "run out before Black Friday" answer (three notes, each before its step, then the
-// answer at 2.6 s, the end 0.6 s later): live with three note bubbles and the status line, folded into the steps row, and the row opened. The
+// answer at 3.2 s, the end 0.6 s later): live with three note bubbles and the status line, folded into the steps row, and the row opened. The
 // live shot is taken on the paused page clock (the demo's timers stop, so the turn holds); the view, not the full page, so
 // nothing has to measure while the clock is paused.
 for (const theme of THEMES) {
@@ -70,11 +70,13 @@ for (const theme of THEMES) {
     const log = page.getByRole('log', { name: 'Conversation' })
     const live = async () => (await log.locator('[data-note]').count()) === 3 && (await page.locator('[data-thinking]').count()) === 1
       && (await page.locator('[data-thinking]').innerText()) !== 'Thinking…'
+      // The third note's words all shown (they come a few at a time, on the same paused clock).
+      && (await log.locator('[data-note]').nth(2).innerText()).includes('how much room it has.')
     await expect.poll(async () => {
       if (await live()) return true
-      await page.clock.runFor(100)
+      await page.clock.runFor(50)
       return live()
-    }, { intervals: [25], timeout: 15_000, message: 'three notes and the third step show' }).toBe(true)
+    }, { intervals: [25], timeout: 15_000, message: 'three notes, all their words and the third step show' }).toBe(true)
     await expect(page).toHaveScreenshot(`${theme}-chat-bubbles-live.png`)
 
     await page.clock.resume()
