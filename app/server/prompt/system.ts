@@ -67,7 +67,8 @@ export const CHARTS_LINE =
 
 /** How each type Inhouse keeps is named in the Files line. A type in FILE_CAPS without a name here fails at load. */
 const TYPE_NAMES: Readonly<Record<string, string>> = {
-  'application/pdf': 'PDF', 'image/png': 'PNG image', 'image/jpeg': 'JPEG image', 'image/webp': 'WebP image', 'text/csv': 'CSV',
+  'application/pdf': 'PDF', 'image/png': 'PNG image', 'image/jpeg': 'JPEG image', 'image/webp': 'WebP image',
+  'image/gif': 'GIF image', 'image/svg+xml': 'SVG image', 'text/html': 'HTML page', 'text/csv': 'CSV',
   'text/plain': 'plain text', 'text/markdown': 'Markdown', 'application/json': 'JSON',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'Excel',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'Word',
