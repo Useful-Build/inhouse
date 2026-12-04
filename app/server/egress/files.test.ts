@@ -43,6 +43,8 @@ describe('PUT (failure 1)', () => {
     const { grant, h } = await setup()
     expect((await putFile(h, 'inputs/x.csv', 'a,1\n')).status).toBe(403)
     expect((await putFile(h, 'outputs/t.csv', 'a,1\n', 'a'.repeat(64))).status).toBe(400)
+    expect((await putFile(h, 'outputs/p.gif', 'GIF89a')).status).toBe(415)
+    // S-20: the runner sends HTML already stamped (safe-markup.ts); one that isn't is refused, never changed under its hash.
     expect((await putFile(h, 'outputs/p.html', '<html><script>1</script>')).status).toBe(415)
     const big = 'x'.repeat(FILE_CAPS.maxFileBytes + 1)
     expect((await putFile(h, 'outputs/big.txt', big)).status).toBe(413)

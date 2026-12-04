@@ -6,7 +6,7 @@
 // The lists below are written here, apart from caps.ts.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { downloadName, FILE_CAPS, TYPE_EXTENSIONS, typeAllowed } from './caps.ts'
+import { downloadName, FILE_CAPS, MARKUP_MAX_BYTES, TEXT_READ_MAX_BYTES, TYPE_EXTENSIONS, typeAllowed } from './caps.ts'
 
 const SAFE = ['txt', 'tsv', 'log', 'yaml', 'yml', 'ini', 'toml', 'ics', 'vcf', 'sql']
 const KEPT_TXT = ['html', 'htm', 'svg', 'xml', 'xhtml', 'js', 'mjs', 'cjs', 'py', 'sh', 'bash', 'zsh', 'command', 'bat', 'cmd', 'ps1', 'vbs', 'hta', 'jar', 'css', 'php', 'rb', 'pl', 'lnk', 'exe']
@@ -50,11 +50,16 @@ describe('the file caps (S-16)', () => {
     // 50 maximum files can't all fit: the total is the binding cap, not the count times the file size.
     expect(FILE_CAPS.maxFilesPerTurn * FILE_CAPS.maxFileBytes).toBeGreaterThan(FILE_CAPS.maxAnswerBytes)
   })
-  it('GIF is allowed with its own extension; the old Office formats, zip, html and svg stay out', () => {
+  it('GIF is allowed with its own extension (and HTML and SVG since S-20); the old Office formats, zip and xhtml stay out', () => {
     expect(typeAllowed('image/gif')).toBe(true)
     expect(downloadName('anim.gif', 'image/gif')).toBe('anim.gif')
     expect(downloadName('anim', 'image/gif')).toBe('anim.gif')
-    for (const t of ['application/vnd.ms-excel', 'application/msword', 'application/zip', 'text/html', 'image/svg+xml']) expect(typeAllowed(t), t).toBe(false)
+    for (const t of ['text/html', 'image/svg+xml']) expect(typeAllowed(t), t).toBe(true)
+    for (const t of ['application/vnd.ms-excel', 'application/msword', 'application/zip', 'application/xhtml+xml']) expect(typeAllowed(t), t).toBe(false)
+  })
+  it('an HTML or SVG file (read whole and made safe, S-20) is capped at or under the text cap', () => {
+    expect(MARKUP_MAX_BYTES).toBeLessThanOrEqual(TEXT_READ_MAX_BYTES)
+    expect(TEXT_READ_MAX_BYTES).toBeLessThanOrEqual(FILE_CAPS.maxFileBytes)
   })
   it('every allowed type has extensions', () => {
     for (const t of FILE_CAPS.allowedTypes) expect(TYPE_EXTENSIONS[t], t).toBeTruthy()

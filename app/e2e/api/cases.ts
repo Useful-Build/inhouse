@@ -154,6 +154,8 @@ export const CASES: Record<string, RouteCase> = {
   'GET /api/library/:id/download': { design: d('brand_data', ALL), path: `/api/library/f_${'0'.repeat(22)}/download`, passes: 404 },
   'POST /api/library/delete': { design: d('brand_data', ALL), path: '/api/library/delete', json: {}, passes: 400 },
   'POST /api/library/restore': { design: d('brand_data', ALL), path: '/api/library/restore', json: {}, passes: 400 },
+  // Row 172 (S-20): an HTML or SVG file's preview; an id nobody has: 404.
+  'GET /api/library/:id/preview': { design: d('brand_data', ALL), path: `/api/library/f_${'0'.repeat(22)}/preview`, passes: 404 },
   // Rows 52 to 56 (P4 W2): the Routines page. The list reads (200); a write names a routine nobody has (404, nothing written).
   'GET /api/routines': { design: d('brand_data', ALL), path: '/api/routines', passes: 200 },
   'PUT /api/routines/:id/enabled': { design: d('brand_data', ALL), path: `/api/routines/${NO_ROUTINE}/enabled`, json: { on: false, ifRev: 1 }, passes: 404 },

@@ -38,7 +38,7 @@ import { listNotifications, markNotificationsRead } from './api/bell.ts'
 // P4 W3: Today (rows 57 and 58).
 import { getToday, putAside } from './api/today.ts'
 // P4 W5: the Library (rows 62 to 66).
-import { deleteLibraryFiles, downloadLibraryFile, listLibrary, restoreLibraryFiles, uploadLibraryFile } from './api/library.ts'
+import { deleteLibraryFiles, downloadLibraryFile, listLibrary, previewLibraryFile, restoreLibraryFiles, uploadLibraryFile } from './api/library.ts'
 // P8a F2: Shopify's privacy webhooks (rows 91 to 93, `webhookRoutes`) and the runbook's close (row 94).
 import { customersDataRequest, customersRedact, shopRedact, closePrivacyRequest } from './packs/webhooks.ts'
 import type { WebhookHandler } from './webhooks/serve.ts'
@@ -216,6 +216,8 @@ export const routes: readonly Route[] = [
   /* 64 */ { method: 'GET', pattern: '/api/library/:id/download', handler: downloadLibraryFile },
   /* 65 */ { method: 'POST', pattern: '/api/library/delete', handler: deleteLibraryFiles },
   /* 66 */ { method: 'POST', pattern: '/api/library/restore', handler: restoreLibraryFiles },
+  // S-20: an HTML or SVG file's preview (a sandboxed page, a picture).
+  /* 172 */ { method: 'GET', pattern: '/api/library/:id/preview', handler: previewLibraryFile },
   // P4 W2 (p4-w2.md section 9): the Routines page.
   /* 52 */ { method: 'GET', pattern: '/api/routines', handler: listRoutines },
   /* 53 */ { method: 'PUT', pattern: '/api/routines/:id/enabled', handler: setRoutineEnabled },

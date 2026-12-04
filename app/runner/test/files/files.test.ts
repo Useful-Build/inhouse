@@ -31,6 +31,7 @@ import { RunEventBody, type FileCaps } from '../../../shared/protocol/index.ts'
 import { LEFT_OUT_MAX, REFUSALS_MAX, capLeftOut, createFiles, filesPath, localPath, snapshotOutputs } from '../../src/files/files.ts'
 import { closeDir, openDir, openFileIn, readPrefix } from '../../src/files/safe-dir.ts'
 import { sniffType } from '../../../shared/files/sniff.ts'
+import { HTML_STAMP } from '../../../shared/files/safe-markup.ts'
 import { badProxyPath, createProxy } from '../../src/proxy/server.ts'
 import { PROXY_URL, fakeEgress, type FakeEgress } from '../run/support/fake-egress.ts'
 
@@ -242,6 +243,84 @@ describe('saving outputs/', () => {
       { type: 'file_refused', path: 'outputs/f.txt', reason: 'too_many', bytes: 5 },
     ])
     expect(egress.files.get('outputs/e.csv')?.contentType).toBe('text/csv')
+  })
+
+  it('S-20: sends an HTML file with the no-network CSP stamped in and an SVG cleaned, hashed as sent; an SVG whose root is not svg is refused', async () => {
+    out('dash.html', '<p>hi</p>')
+    out('logo.svg', '<svg onload="x"><script>alert(1)</script><rect width="1"/></svg>')
+    out('fake.svg', '<!DOCTYPE svg><html><script>x</script></html>')
+    const events = await saveAll(caps({ allowedTypes: ['text/html', 'image/svg+xml'] }))
+    // The stamped page and the cleaned drawing, as the Worker stores them (safe-markup.ts); hashes by `shasum -a 256`.
+    const page = `${HTML_STAMP}<p>hi</p>`
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="1"/></svg>'
+    expect(events).toEqual([
+      { type: 'file_saved', path: 'outputs/dash.html', bytes: page.length, contentType: 'text/html', sha256: '964dbaf6559f0d790d98c2d7e0daba3b9ebb71e2229bbab745f7b0c791925d08' },
+      { type: 'file_refused', path: 'outputs/fake.svg', reason: 'type_not_allowed', bytes: 45 },
+      { type: 'file_saved', path: 'outputs/logo.svg', bytes: svg.length, contentType: 'image/svg+xml', sha256: 'bf51d68275a0d383d09f89545ba447ce07f1b73c845d0a29862ed25292490bc5' },
+    ])
+    expect(new TextDecoder().decode(egress.files.get('outputs/dash.html')!.body)).toBe(page)
+    expect(new TextDecoder().decode(egress.files.get('outputs/logo.svg')!.body)).toBe(svg)
+  })
+
+  it('S-20: an HTML file over the 5 MiB markup cap is refused as too large, never sent', async () => {
+    out('big.html', `<p>${'x'.repeat(5 * 1024 * 1024)}`)
+    const events = await saveAll(caps({ maxFileBytes: 20_971_520, allowedTypes: ['text/html'] }))
+    expect(events).toEqual([{ type: 'file_refused', path: 'outputs/big.html', reason: 'too_large', bytes: 5 * 1024 * 1024 + 3 }])
+    expect(egress.files.has('outputs/big.html')).toBe(false)
+  })
+
+  // Review round 1 (Neon): the cap held only for the file as written, so one at the cap went out past it once stamped
+  // (and the Worker's 413 came back as a failed save); an SVG of `&` grows five times when escaped again.
+  it('S-20: an HTML or SVG file under the cap that making it safe takes past the cap is refused as too large, never sent', async () => {
+    const atCap = `<p>${'x'.repeat(5 * 1024 * 1024 - 3)}`
+    const amps = `<svg>${'&'.repeat(1_100_000)}</svg>`
+    out('edge.html', atCap)
+    out('amps.svg', amps)
+    const events = await saveAll(caps({ maxFileBytes: 20_971_520, allowedTypes: ['text/html', 'image/svg+xml'] }))
+    expect(events).toEqual([
+      { type: 'file_refused', path: 'outputs/amps.svg', reason: 'too_large', bytes: amps.length },
+      { type: 'file_refused', path: 'outputs/edge.html', reason: 'too_large', bytes: atCap.length },
+    ])
+    expect(egress.files.size).toBe(0)
+  })
+
+  // The merge of S-16 and S-20: markup is read whole (past the 1 MiB sniffed prefix too), hashed as the safe text, and
+  // counts toward the answer's total at that size; a byte after the prefix that isn't text refuses it.
+  it('S-20 with S-16: an HTML file past the sniffed prefix is sent whole and stamped; bad UTF-8 after the prefix is refused', async () => {
+    const big = `<p>${'x'.repeat(1_200_000)}`
+    out('long.html', big)
+    writeFileSync(join(cwd, 'outputs', 'bad.html'), Buffer.concat([Buffer.from(`<p>${'x'.repeat(1_100_000)}`), Buffer.from([0xff])]))
+    const events = await saveAll(caps({ maxFileBytes: 20_971_520, allowedTypes: ['text/html'] }))
+    const page = `${HTML_STAMP}${big}`
+    expect(events).toEqual([
+      { type: 'file_refused', path: 'outputs/bad.html', reason: 'type_not_allowed', bytes: 1_100_004 },
+      { type: 'file_saved', path: 'outputs/long.html', bytes: page.length, contentType: 'text/html', sha256: createHash('sha256').update(page).digest('hex') },
+    ])
+    expect(new TextDecoder().decode(egress.files.get('outputs/long.html')!.body)).toBe(page)
+  })
+
+  it("S-20 with S-16: a markup file counts toward the answer's total at its safe size", async () => {
+    // 9 bytes as written fit a 200-byte answer next to a 150-byte file; stamped, they don't.
+    out('a.csv', 'x'.repeat(150))
+    out('b.html', '<p>hi</p>')
+    const events = await saveAll(caps({ maxFileBytes: 1000, maxAnswerBytes: 200, allowedTypes: ['text/csv', 'text/html'] }))
+    expect(events.map(e => [e.type, 'path' in e ? e.path : null, 'reason' in e ? e.reason : null])).toEqual([
+      ['file_saved', 'outputs/a.csv', null],
+      ['file_refused', 'outputs/b.html', 'too_large'],
+    ])
+  })
+
+  it('S-20 with S-16: an SVG bigger as written than what is left of the answer is saved when its safe copy fits', async () => {
+    // 150 bytes saved leave 50; the SVG is over 1 KiB as written, but its comment is dropped in cleaning.
+    out('a.csv', 'x'.repeat(150))
+    out('b.svg', `<svg xmlns="http://www.w3.org/2000/svg"><!-- ${'n'.repeat(1024)} --></svg>`)
+    const events = await saveAll(caps({ maxFileBytes: 2000, maxAnswerBytes: 200, allowedTypes: ['text/csv', 'image/svg+xml'] }))
+    expect(events.map(e => [e.type, 'path' in e ? e.path : null, 'reason' in e ? e.reason : null])).toEqual([
+      ['file_saved', 'outputs/a.csv', null],
+      ['file_saved', 'outputs/b.svg', null],
+    ])
+    const saved = events.find(e => e.type === 'file_saved' && e.path === 'outputs/b.svg')
+    expect(saved && 'bytes' in saved ? saved.bytes : 0).toBeLessThanOrEqual(50)
   })
 
   it('saves only new or changed files, in subfolders too; never follows a symlink', async () => {
@@ -786,6 +865,17 @@ describe('sniffType', () => {
     expect(sniffType(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'), 'X.TXT')).toBe('text/plain')
     expect(sniffType(Buffer.from('<p>notes</p>'), 'notes.html')).toBe('text/html')
     expect(sniffType(Buffer.from([0xff, 0xfe, 0x00]), 'x.md')).toBe('application/octet-stream')
+  })
+
+  it('a .csv whose first cell opens with a tag stays a CSV, never HTML or SVG (S-20)', () => {
+    expect(sniffType(Buffer.from('<p>Soft linen shirt</p>,12\n<b>Mug</b>,3\n'), 'products.csv')).toBe('text/csv')
+    expect(sniffType(Buffer.from('<svg/>,1\n'), 'icons.CSV')).toBe('text/csv')
+    expect(sniffType(Buffer.from('<p>Soft linen shirt</p>,12\n'), 'products.html')).toBe('text/html')
+  })
+
+  it('a text that opens with <meta> is HTML (a saved HTML file without a doctype opens with its CSP tag)', () => {
+    expect(sniffType(Buffer.from('<meta http-equiv="Content-Security-Policy" content="default-src \'none\'"><p>x'), 'page.html')).toBe('text/html')
+    expect(sniffType(Buffer.from('<metadata/>'), 'x')).toBe('text/plain')
   })
 
   it.each([

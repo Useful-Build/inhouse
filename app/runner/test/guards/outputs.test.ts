@@ -36,7 +36,8 @@ const R3 = '/work/eval-a15aeda7e27c48398e571d2f'
 const TMP = userPaths('s01').tmp
 const RULES = { tmpDir: TMP, allowedTypes: FILE_CAPS.allowedTypes }
 /** The extensions of types today's caps refuse, written out here (failure 9). */
-const REFUSED = ['html', 'htm', 'xhtml', 'svg', 'zip', 'xls', 'doc', 'ppt', 'xlsm', 'docm', 'pptm']
+// HTML and SVG are saved since S-20 (made safe at save), and GIF since S-16, so they left this list.
+const REFUSED = ['zip', 'xls', 'doc', 'ppt', 'xlsm', 'docm', 'pptm']
 const savable = (s: string[]) => !REFUSED.some((e) => s.at(-1)!.toLowerCase().endsWith(`.${e}`))
 
 type Pre = HookInput & { hook_event_name: 'PreToolUse' }
@@ -119,10 +120,14 @@ describe('the outputs hook', () => {
     for (const input of [{}, { file_path: '' }, { file_path: 3 }]) expect(outputsDecision(call('Write', input, R1), R1, RULES)).toEqual({})
   })
 
-  it('refuses a Write of outputs/dashboard.html, naming the types the run can save (failure 9)', () => {
-    expect(reason(outputsDecision(write(`${R1}/outputs/dashboard.html`, R1), R1, RULES))).toBe(
-      "Not saved: outputs/dashboard.html is a .html file, and this chat can't save that type. The person can get only these: .pdf, .png, .jpg, .webp, .gif, .csv, .txt, .md, .json, .xlsx, .docx, .pptx. Make it as one of those instead (a chart as a .png, a page as a .pdf or .md), or tell the person this type can't be saved and offer one of those.",
+  it('refuses a Write of outputs/archive.zip, naming the types the run can save (failure 9)', () => {
+    expect(reason(outputsDecision(write(`${R1}/outputs/archive.zip`, R1), R1, RULES))).toBe(
+      "Not saved: outputs/archive.zip is a .zip file, and this chat can't save that type. The person can get only these: .pdf, .png, .jpg, .webp, .gif, .csv, .txt, .md, .json, .xlsx, .docx, .pptx, .html, .svg. Make it as one of those instead (a chart as a .png, a page as a .pdf or .md), or tell the person this type can't be saved and offer one of those.",
     )
+  })
+
+  it('S-20: a Write of outputs/dashboard.html or outputs/logo.svg goes on under the product caps', () => {
+    for (const n of ['dashboard.html', 'page.htm', 'logo.svg', 'Chart.SVG']) expect(outputsDecision(write(`${R1}/outputs/${n}`, R1), R1, RULES), n).toEqual({})
   })
 
   it.prop([tool, segs, fc.constantFrom(...REFUSED), fc.boolean()])(
@@ -155,10 +160,16 @@ describe('the outputs hook', () => {
     }
   })
 
-  it("follows the run's caps, not a list of its own: HTML goes on once a run allows it, and PDF is refused when one doesn't (failure 9)", () => {
-    const html = { ...RULES, allowedTypes: [...FILE_CAPS.allowedTypes, 'text/html'] }
-    expect(outputsDecision(write(`${R1}/outputs/dashboard.html`, R1), R1, html)).toEqual({})
-    expect(reason(outputsDecision(write(`${R1}/outputs/logo.svg`, R1), R1, html))).toContain('.pptx, .html.')
+  it("follows the run's caps, not a list of its own: HTML is refused when a run leaves it out, GIF goes on once one allows it, and PDF is refused when one doesn't (failure 9)", () => {
+    const noMarkup = { ...RULES, allowedTypes: FILE_CAPS.allowedTypes.filter((t) => t !== 'text/html' && t !== 'image/svg+xml') }
+    expect(reason(outputsDecision(write(`${R1}/outputs/dashboard.html`, R1), R1, noMarkup))).toContain('is a .html file')
+    expect(reason(outputsDecision(write(`${R1}/outputs/logo.svg`, R1), R1, noMarkup))).toContain('.pptx. Make it')
+    // Each markup type is its own entry: HTML on with SVG off lets the page through and still refuses the SVG.
+    const htmlOnly = { ...RULES, allowedTypes: [...noMarkup.allowedTypes, 'text/html'] }
+    expect(outputsDecision(write(`${R1}/outputs/dashboard.html`, R1), R1, htmlOnly)).toEqual({})
+    expect(reason(outputsDecision(write(`${R1}/outputs/logo.svg`, R1), R1, htmlOnly))).toContain('.pptx, .html.')
+    const gif = { ...RULES, allowedTypes: [...FILE_CAPS.allowedTypes, 'image/gif'] }
+    expect(outputsDecision(write(`${R1}/outputs/animation.gif`, R1), R1, gif)).toEqual({})
     expect(reason(outputsDecision(write(`${R1}/outputs/report.pdf`, R1), R1, { ...RULES, allowedTypes: ['text/plain'] }))).toBe(
       "Not saved: outputs/report.pdf is a .pdf file, and this chat can't save that type. The person can get only these: .txt. Make it as one of those instead (a chart as a .png, a page as a .pdf or .md), or tell the person this type can't be saved and offer one of those.",
     )

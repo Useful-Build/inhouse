@@ -2,6 +2,7 @@
 // error's body is `{ "error": { code, reason?, current? } }` (p2-design section 4).
 import headersFile from '../public/_headers?raw'
 import { parseHeaders, respond } from '../shared/security-headers.ts'
+import { HTML_FILE_CSP } from '../shared/files/safe-markup.ts'
 import type { AgentErrorCode } from '../shared/contract/index.ts'
 
 /** The `/*` block of public/_headers, parsed once per isolate. */
@@ -43,9 +44,30 @@ export const PHOTO_RESPONSE_HEADERS = { 'Content-Security-Policy': "default-src 
  */
 export const FILE_RESPONSE_HEADERS = { 'Content-Security-Policy': "default-src 'none'; sandbox", 'Cache-Control': 'private, no-store' } as const
 
+/**
+ * An HTML file's preview (route 172, S-20): the file's own no-network policy (the one stamped in it, safe-markup.ts),
+ * shown only in a frame of the app itself, as a sandbox that may run script but never shares the app's origin: no
+ * cookie, no storage, no call to the app with its sign-in, no fetch, no form post, no top-level navigation.
+ */
+export const HTML_PREVIEW_HEADERS = {
+  'Content-Security-Policy': `${HTML_FILE_CSP}; frame-ancestors 'self'; sandbox allow-scripts`,
+  'Cache-Control': 'private, no-store',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  // No DNS prefetch: a lookup of a name the page writes is a message out too (review round 1).
+  'X-DNS-Prefetch-Control': 'off',
+} as const
+
+/** An SVG file's preview (route 172): a picture, with no script at all, its inline style and inline pictures only. */
+export const SVG_PREVIEW_HEADERS = {
+  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'self'; sandbox",
+  'Cache-Control': 'private, no-store',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'X-DNS-Prefetch-Control': 'off',
+} as const
+
 /** The only values a handler may put in place of the site's CSP and `no-store` (`keepPhotoHeaders`). */
 const KEPT_VALUES: Record<string, readonly string[]> = {
-  'Content-Security-Policy': [PHOTO_RESPONSE_HEADERS['Content-Security-Policy']],
+  'Content-Security-Policy': [PHOTO_RESPONSE_HEADERS['Content-Security-Policy'], HTML_PREVIEW_HEADERS['Content-Security-Policy'], SVG_PREVIEW_HEADERS['Content-Security-Policy']],
   'Cache-Control': [PHOTO_RESPONSE_HEADERS['Cache-Control'], FILE_RESPONSE_HEADERS['Cache-Control']],
 }
 
