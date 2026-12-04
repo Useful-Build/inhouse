@@ -9,6 +9,7 @@ export const SKILLS: readonly SkillDef[] = [
   { n: 'pdf', d: 'Makes a PDF, or reads one you attach.', icon: 'picture_as_pdf', need: 0, by: 'Inhouse team', used: '' },
   { n: 'word', d: 'Makes a Word document, or reads and updates one you attach.', icon: 'description', need: 0, by: 'Inhouse team', used: '' },
   { n: 'spreadsheet', d: 'Makes an Excel workbook or a CSV file, or reads one you attach.', icon: 'grid_view', need: 0, by: 'Inhouse team', used: '' },
+  { n: 'slides', d: 'Makes a PowerPoint slide deck with charts, or reads one you attach.', icon: 'view_quilt', need: 0, by: 'Inhouse team', used: '' },
   { n: 'skill-creator', d: 'Helps you make a skill for your team in a chat, try it out and save it.', icon: 'auto_awesome', need: 0, by: 'Inhouse team', used: '' },
 ]
 
@@ -18,8 +19,9 @@ export const SKILLS: readonly SkillDef[] = [
  */
 export const OUR_SKILL_CHANGES: Readonly<Record<string, { changedOn: string; sha256: string | null }>> = {
   dataviz: { changedOn: '2026-11-23', sha256: null },
-  pdf: { changedOn: '2026-11-22', sha256: '7d51080b1568e964b9ee51ba6dff3ec21859f6490cdebfc0712a59d2327cd8db' },
-  word: { changedOn: '2026-11-22', sha256: '57c6c92cb20d0d033342efc3cc85ae3e202040faa25815a10357065b64d69961' },
-  spreadsheet: { changedOn: '2026-11-22', sha256: 'ded0f0e35e459ec15373637d647abf46aa9814057b7d0f9ba827a45ab081baf8' },
+  pdf: { changedOn: '2026-12-04', sha256: 'faaeb4208aafa39ae6ff53759a3fd4f6af3bb51104161b2b5a2dcb83d400c314' },
+  word: { changedOn: '2026-12-04', sha256: 'cbf9f33300b43862bcd514df103b540bff1ad507a9ddf301b2de4f8fdadf419e' },
+  spreadsheet: { changedOn: '2026-12-04', sha256: '22e38bc5307b06a09eb9ff48bb20444bc2102edfb10e5b910bc6b860f6bd3e0e' },
+  slides: { changedOn: '2026-12-04', sha256: '710ef51afb0402bb6c53d8f709164e995ad4d3ac2fe928e9f1713377f62cc1c2' },
   'skill-creator': { changedOn: '2026-12-03', sha256: 'a333ffa6caf113f080f2e58fc408be5dcd03dba5d83645f8bc8e48159d0f9edd' },
 }

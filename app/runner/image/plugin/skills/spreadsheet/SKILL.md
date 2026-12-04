@@ -10,7 +10,7 @@ Use this skill when the person asks for an `.xlsx` workbook or `.csv` export, or
 ## Environment and tools
 
 - Use only the tools you have (`Bash`, `Read`, `Write`, `Edit`).
-- Run `python3` in `Bash` with `openpyxl` for `.xlsx` files and Python's built-in `csv` module for `.csv` files.
+- Run `python3` in `Bash` with `openpyxl` for `.xlsx` files and Python's built-in `csv` module for `.csv` files. Use `pandas` to group, join, or pivot the data first, then write the file with `openpyxl` or `csv` through the helpers below. `DataFrame.to_excel`, `DataFrame.to_csv`, `pandas.ExcelWriter` and `numpy.savetxt` skip them, so never use those for a file the person gets. `pandas.read_html`, `pandas.read_xml` and `DataFrame.to_xml` don't work here (the installed lxml is too old for them): read an HTML or XML file with `lxml` directly.
 - Never run `pip`, `npm`, `apt`, or any network command. Everything you need is already installed.
 - Read attachments from `inputs/` and write finished files only to `outputs/`.
 - Use clear, lowercase file names with hyphens or underscores (for example `outputs/inventory-reorder-plan.xlsx`). Never use `#`, `\`, `..`, or control characters in a file name. Keep files small.

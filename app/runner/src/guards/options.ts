@@ -10,7 +10,7 @@ import type { QueryGuards, RunContext } from '../session/seam.ts'
 import { DENIED_AGENT_TYPES, HELPER_ENV, helperDefinitions, helperHook } from './agents.ts'
 import { auditHook, deniedEntry, recordToolCall } from './audit.ts'
 import { deferHook } from './defer.ts'
-import { outputsHook } from './outputs.ts'
+import { outputsHook, type OutputsRules } from './outputs.ts'
 import { BRAND_PLUGIN_NAME } from '../../../shared/protocol/brand-skills.ts'
 import { ALLOWED_SKILLS, BUILT_IN_PLUGINS_OFF, BUILT_IN_TOOLS, BUNDLED_SKILLS_OFF, INHOUSE_MCP_SERVER } from './lists.ts'
 import { CLI_WRAPPER, PLUGIN_DIR, RUNNER_DIR, USERS_ROOT, WORK_ROOT, userPaths, validSessionKey, type UserPaths } from './paths.ts'
@@ -116,7 +116,7 @@ export function createQueryGuards(deps: QueryGuardDeps): QueryGuards {
 
 export function guardedOptions(
   base: Options,
-  config: Pick<RunConfig, 'webFetchDomains' | 'webSearch' | 'outputFormat' | 'brandSkills' | 'agents' | 'subagentModel' | 'actions'>,
+  config: Pick<RunConfig, 'webFetchDomains' | 'webSearch' | 'outputFormat' | 'brandSkills' | 'agents' | 'subagentModel' | 'actions' | 'fileCaps'>,
   run: RunContext,
   deps: QueryGuardDeps & { workRoot: string; usersRoot: string; pluginDir: string; cliPath: string },
 ): Options {
@@ -218,7 +218,7 @@ export function guardedOptions(
   }
 
   const ours: Partial<Record<HookEvent, HookCallbackMatcher[]>> = {
-    PreToolUse: preToolUseHooks(domains, hostAddresses, run, cwd, deps.auditTimeoutMs, { agents: config.agents, webSearch }),
+    PreToolUse: preToolUseHooks(domains, hostAddresses, run, cwd, { tmpDir: own.tmp, allowedTypes: config.fileCaps.allowedTypes }, deps.auditTimeoutMs, { agents: config.agents, webSearch }),
   }
   const hooks: Partial<Record<HookEvent, HookCallbackMatcher[]>> = { ...base.hooks }
   for (const [event, matchers] of Object.entries(ours) as [HookEvent, HookCallbackMatcher[]][]) {
@@ -230,11 +230,15 @@ export function guardedOptions(
     // The SDK's StructuredOutput tool only with structured output asked for (outputFormat); never otherwise.
     tools: [...builtIns, ...(config.outputFormat ? [STRUCTURED_OUTPUT_TOOL] : [])],
     // Pre-approved; `dontAsk` refuses everything else. Edits only inside the session folder (the deny rules above
-    // carve out .claude/ and .mcp.json, and name the home; the outputs hook narrows them to its `outputs/`); WebFetch to the listed domains, or any (null: the hook decides).
+    // carve out .claude/ and .mcp.json, and name the home; the outputs hook narrows them to its `outputs/`) and the
+    // session user's own temp folder (S-13): Bash already writes it (`allowWrite` below), it is that uid's alone, and the
+    // release wipes it, so a script or notes written there with Write never outlive the session or reach another one.
+    // WebFetch to the listed domains, or any (null: the hook decides).
     // The Agent tool never bare: only `Agent(researcher)` and `Agent(analyst)`, and only on a run with helpers.
     allowedTools: [
       ...builtIns.filter((t) => t !== 'Edit' && t !== 'Write' && t !== 'WebFetch' && t !== 'Agent'),
       `Edit(${abs(cwd)}/**)`,
+      `Edit(${abs(own.tmp)}/**)`,
       ...webFetchAllowRules(domains),
       ...(agents ? Object.keys(agents).map((n) => `Agent(${n})`) : []),
       `mcp__${INHOUSE_MCP_SERVER}`,
@@ -287,15 +291,18 @@ export function guardedOptions(
 
 /**
  * Our PreToolUse hooks, in order: the helper hook (src/guards/agents.ts), the WebFetch hook and the outputs hook
- * (src/guards/outputs.ts: the file tools write only under the session folder's `outputs/`), each of which records a
- * 'deny' audit entry for a call it refuses (so the trace can mark that call: p3-eval-observability rev 2 rec 6), the
- * defer hook, then the blocking audit hook for every call. `workDir`: the session folder (the run's cwd).
+ * (src/guards/outputs.ts: the file tools write only under the session folder's `outputs/`, and never a file whose
+ * extension names a type the run can't save), each of which records a 'deny' audit entry for a call it refuses (so the
+ * trace can mark that call: p3-eval-observability rev 2 rec 6), the defer hook, then the blocking audit hook for every
+ * call. `workDir`: the session folder (the run's cwd); `outputs`: the user's own temp folder and the run's
+ * `fileCaps.allowedTypes`.
  */
 export function preToolUseHooks(
   domains: readonly string[] | null,
   hostAddresses: readonly string[],
   run: RunContext,
   workDir: string,
+  outputs: OutputsRules,
   auditTimeoutMs?: number,
   helpers: { agents: RunConfig['agents']; webSearch: boolean } = { agents: undefined, webSearch: false },
 ): HookCallbackMatcher[] {
@@ -303,7 +310,7 @@ export function preToolUseHooks(
   return [
     helperHook(helpers.agents, helpers.webSearch, recordDenied),
     webFetchHook(domains, hostAddresses, undefined, recordDenied),
-    outputsHook(workDir, recordDenied),
+    outputsHook(workDir, outputs, recordDenied),
     deferHook(run),
     auditHook(run, auditTimeoutMs),
   ]

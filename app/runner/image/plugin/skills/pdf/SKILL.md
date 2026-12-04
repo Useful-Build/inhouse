@@ -10,7 +10,7 @@ Use this skill when the person asks for a PDF report, summary, invoice, brief, o
 ## Environment and tools
 
 - Use only the tools you have (`Bash`, `Read`, `Write`, `Edit`).
-- Run `python3` in `Bash`. Use `reportlab` to create PDFs and `pypdf` to read them.
+- Run `python3` in `Bash`. Use `reportlab` to create PDFs and `pypdf` to read them. Draw charts with `matplotlib` (and `pandas` for the numbers behind them).
 - Never run `pip`, `npm`, `apt`, or any network command. Everything you need is already installed.
 - Read attachments from `inputs/` and write finished PDFs only to `outputs/`.
 - Use clear, lowercase file names with hyphens or underscores (for example `outputs/weekly-sales-summary.pdf`). Never use `#`, `\`, `..`, or control characters in a file name. Keep files small.
@@ -22,7 +22,7 @@ Use this skill when the person asks for a PDF report, summary, invoice, brief, o
   - No remote images, remote fonts, or external links that load on open.
   - Only add a clickable link if the person gave you that exact URL in this chat.
   - Never add JavaScript actions, launch actions, or embedded external file references.
-- If you include a chart or image, generate it locally in the session and read it from a local path.
+- If you include a chart or image, generate it locally in the session (a chart: `matplotlib` on the `Agg` backend, saved as a PNG in `$TMPDIR`) and read it from that local path.
 
 ## Reading a PDF
 

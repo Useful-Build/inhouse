@@ -1,6 +1,6 @@
 // The options builder. Ways it could fail, written first (properties over any run config and any base R1 might send):
 // - the sandbox is off, optional, or lets a command retry unsandboxed;
-// - a tool outside the 20, or a skill outside dataviz and ours, gets in (through the lists, the allow rules or the base);
+// - a tool outside the 19, or a skill outside dataviz and ours, gets in (through the lists, the allow rules or the base);
 // - a base that already sets a guarded option (tools, permissions, sandbox, settings...) is merged rather than refused;
 // - permission mode isn't dontAsk, settings files are read, or an MCP server other than ours is configured;
 // - the deny rules for .claude/, .mcp.json, the home and /opt are missing for the session's real paths;
@@ -35,6 +35,7 @@ import { ALLOWED_SKILLS, BUILT_IN_PLUGINS_OFF, BUILT_IN_TOOLS, BUNDLED_SKILLS_OF
 import { GUARDED_OPTIONS, GuardConfigError, LOCAL_NAMES, LOCAL_SUFFIXES, assertFetchDomain, createQueryGuards } from '../../src/guards/options.ts'
 import { PLUGIN_DIR, sessionPaths, userPaths } from '../../src/guards/paths.ts'
 import { POOL_SIZE, poolUserName } from '../../src/guards/users.ts'
+import { FILE_CAPS } from '../../../server/files-io/caps.ts'
 
 const run: RunContext = { loneToolCall: async () => false, audit: async () => {} }
 /** Names inside a company or a cluster, with no local suffix a resolver would know. */
@@ -72,7 +73,8 @@ const config = fc
     webFetchDomains: fc.option(fc.uniqueArray(domain, { maxLength: 8 }), { nil: null, freq: 3 }),
     // P8a S: absent (a Worker from before it), false or true.
     webSearch: fc.option(fc.boolean(), { nil: undefined }),
-    fileCaps: fc.constant({ maxFileBytes: 1, maxFilesPerTurn: 1, maxRestoreBytes: 0, allowedTypes: [] }),
+    // Any part of the product's allowed types (the outputs hook reads them: S-11).
+    fileCaps: fc.subarray([...FILE_CAPS.allowedTypes]).map((allowedTypes) => ({ maxFileBytes: 1, maxFilesPerTurn: 1, maxRestoreBytes: 0, allowedTypes })),
   })
   .map((c) => RunConfig.parse({ ...c, expect: c.resume ? { mainEntries: 1, lastUuid: null, lastUuidIndex: null } : null }))
 
@@ -125,7 +127,7 @@ describe('the guarded options', () => {
     expect(() => guards.apply({ ...base(asked), outputFormat: { type: 'json_schema', schema: { type: 'string' } } }, asked, run)).toThrow(/outputFormat/)
   })
 
-  it.prop([config])('for any run config: sandbox mandatory, the 20 tools, the allowed skills, dontAsk, no settings files', (c) => {
+  it.prop([config])('for any run config: sandbox mandatory, the 19 tools, the allowed skills, dontAsk, no settings files', (c) => {
     const o = guards.apply(base(c), c, run)
     expect(o.sandbox?.enabled).toBe(true)
     expect(o.sandbox?.failIfUnavailable).toBe(true)
@@ -163,7 +165,7 @@ describe('the guarded options', () => {
     expect(guards.apply(base(none), none, run).plugins).toEqual([{ type: 'local', path: PLUGIN_DIR, skipMcpDiscovery: true }])
   })
 
-  it.prop([config])('every allow rule names one of the 20, our MCP server, or WebFetch for a listed domain', (c) => {
+  it.prop([config])('every allow rule names one of the 19, our MCP server, or WebFetch for a listed domain', (c) => {
     const o = guards.apply(base(c), c, run)
     const allowed = new Set<string>(BUILT_IN_TOOLS)
     for (const rule of o.allowedTools ?? []) {
@@ -173,12 +175,35 @@ describe('the guarded options', () => {
     }
     const fetchRules = (o.allowedTools ?? []).filter((r) => r.startsWith('WebFetch'))
     expect(fetchRules).toEqual(c.webFetchDomains === null ? ['WebFetch'] : c.webFetchDomains.map((d) => `WebFetch(domain:${d})`))
-    // Writes only inside the session folder; never a bare Edit or Write.
+    // Writes only inside the session folder and the session user's own temp folder (S-13); never a bare Edit or Write.
     const wd = sessionPaths(c.chatId).workDir
-    expect((o.allowedTools ?? []).filter((r) => /^(Edit|Write)\b/.test(r))).toEqual([`Edit(/${wd}/**)`])
+    expect((o.allowedTools ?? []).filter((r) => /^(Edit|Write)\b/.test(r))).toEqual([`Edit(/${wd}/**)`, `Edit(/${own.tmp}/**)`])
     // A bare WebFetch rule only when it's open to any public host (the hook then decides each URL).
     if (c.webFetchDomains !== null) expect(o.allowedTools).not.toContain('WebFetch')
   })
+
+  // S-13. Ways it could fail: Write and Edit still can't reach the session user's own temp folder (the agent rewrites a
+  // script through a Bash heredoc), or the new rule reaches further: another pool user's temp folder or home, the users
+  // root, another session's folder, or the work root.
+  it.prop([config, key, fc.integer({ min: 0, max: POOL_SIZE - 1 }), fc.stringMatching(/^[A-Za-z0-9_.-]{1,20}$/)])(
+    "Edit and Write are allowed in the user's own temp folder, never in another user's or another session's folder",
+    (c, otherKey, n, file) => {
+      const edits = (guards.apply(base(c), c, run).allowedTools ?? []).filter((r) => r.startsWith('Edit('))
+      // A `//abs/**` rule covers the folder's contents: the prefix `/abs/`.
+      const covers = (path: string) => edits.some((r) => path.startsWith(`${r.slice('Edit(/'.length, -'/**)'.length)}/`))
+      expect(covers(`${own.tmp}/${file}`)).toBe(true)
+      expect(covers(`${own.tmp}/claude-30001/${file}`)).toBe(true)
+      const other = poolUserName(n)
+      if (other !== 's01') {
+        expect(covers(`${userPaths(other).tmp}/${file}`)).toBe(false)
+        expect(covers(`${userPaths(other).home}/${file}`)).toBe(false)
+      }
+      expect(covers(`${own.home}/${file}`)).toBe(false)
+      expect(covers(`/users/${file}`)).toBe(false)
+      if (otherKey !== c.chatId) expect(covers(`${sessionPaths(otherKey).workDir}/${file}`)).toBe(false)
+      expect(covers(`/work/${file}`)).toBe(false)
+    },
+  )
 
   it.prop([config])('skills and plugins: the other 15 bundled skills and the 3 built-in plugins are off', (c) => {
     const s = guards.apply(base(c), c, run).settings as { skillOverrides: Record<string, string>; enabledPlugins: Record<string, boolean> }
@@ -263,16 +288,25 @@ describe('the guarded options', () => {
     expect(o.hooks!.PostToolUse).toEqual([post])
   })
 
-  it.prop([config])("the outputs hook judges the session's own folder: a Write to its root is refused, to its outputs/ let go", async (c) => {
-    const workDir = sessionPaths(c.chatId).workDir
-    const hook = guards.apply(base(c), c, run).hooks!.PreToolUse![2]!
-    const write = async (file_path: string) =>
-      (await hook.hooks[0]!({ hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path, content: 'x' }, tool_use_id: 'u1', session_id: 's', transcript_path: '', cwd: workDir } as never, 'u1', {
-        signal: new AbortController().signal,
-      })) as { hookSpecificOutput?: { permissionDecision?: string } }
-    expect((await write(`${workDir}/summary.md`)).hookSpecificOutput?.permissionDecision).toBe('deny')
-    expect(await write(`${workDir}/outputs/summary.md`)).toEqual({})
-  })
+  it.prop([config])(
+    "the outputs hook judges the session's own folder with the run's file types: a Write to its root is refused, to its outputs/ let go when the type may be saved",
+    async (c) => {
+      const workDir = sessionPaths(c.chatId).workDir
+      const hook = guards.apply(base(c), c, run).hooks!.PreToolUse![2]!
+      const write = async (file_path: string) =>
+        (await hook.hooks[0]!({ hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path, content: 'x' }, tool_use_id: 'u1', session_id: 's', transcript_path: '', cwd: workDir } as never, 'u1', {
+          signal: new AbortController().signal,
+        })) as { hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string } }
+      const root = (await write(`${workDir}/notes.py`)).hookSpecificOutput
+      expect(root?.permissionDecision).toBe('deny')
+      // The working-file place it names is the session user's own temp folder (S-13).
+      expect(root?.permissionDecisionReason).toContain(`your temp folder, ${own.tmp}/`)
+      const md = await write(`${workDir}/outputs/summary.md`)
+      if (c.fileCaps.allowedTypes.includes('text/markdown')) expect(md).toEqual({})
+      else expect(md.hookSpecificOutput?.permissionDecisionReason).toMatch(/^Not saved: outputs\/summary\.md is a \.md file/)
+      expect(await write(`${workDir}/outputs/notes.py`)).toEqual({})
+    },
+  )
 
   it("refuses settings files, a foreign MCP server, a cwd outside the work root and a home or temp folder that isn't the user's own", () => {
     const c = fc.sample(config, 1)[0]!

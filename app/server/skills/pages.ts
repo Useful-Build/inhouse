@@ -7,6 +7,7 @@ import { OUR_SKILL_CHANGES } from './list.ts'
 import pdf from '../../runner/image/plugin/skills/pdf/SKILL.md?raw'
 import word from '../../runner/image/plugin/skills/word/SKILL.md?raw'
 import spreadsheet from '../../runner/image/plugin/skills/spreadsheet/SKILL.md?raw'
+import slides from '../../runner/image/plugin/skills/slides/SKILL.md?raw'
 import skillCreator from '../../runner/image/plugin/skills/skill-creator/SKILL.md?raw'
 
 export const DATAVIZ_SUMMARY = `# Charts and tables
@@ -25,7 +26,7 @@ This skill ships with the engine your Inhouse agent runs on. The Inhouse team ke
 `
 
 /** Each of our skills' text as it ships. */
-const TEXTS: Readonly<Record<string, string>> = { dataviz: DATAVIZ_SUMMARY, pdf, word, spreadsheet, 'skill-creator': skillCreator }
+const TEXTS: Readonly<Record<string, string>> = { dataviz: DATAVIZ_SUMMARY, pdf, word, spreadsheet, slides, 'skill-creator': skillCreator }
 
 /** One of our skills' instructions (no frontmatter), and when they changed; null for a name that isn't ours. */
 export function ourSkillPage(name: string): { body: string; changedAtMs: number } | null {

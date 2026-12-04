@@ -27,6 +27,10 @@ export function sessionEnv(user: SessionUser, proxyPort: number, extraCaCerts?: 
     // any chat id: the sandbox keeps its bridge sockets in it, and a Unix socket path holds 107 bytes. Sandboxed Bash
     // gets `$TMPDIR/claude-<uid>` as its own `$TMPDIR` (the engine's docs, CLAUDE_CODE_TMPDIR).
     TMPDIR: userPaths(user.user).tmp,
+    // matplotlib's config and font cache (S-09): its default is under HOME, which Bash may only read, so without this
+    // every chart prints a warning and builds the font cache again. In the user's own temp folder, which Bash writes and
+    // the release wipes; matplotlib makes the folder.
+    MPLCONFIGDIR: `${userPaths(user.user).tmp}/matplotlib`,
     USER: user.user,
     LOGNAME: user.user,
     LANG: 'C.UTF-8',
