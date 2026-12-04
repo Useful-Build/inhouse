@@ -7,6 +7,7 @@
 //  - sharing (route 87) is sent without the rev of the version the page read, or without the visibility asked for; a refusal leaves
 //    the skill shown as shared; a stale rev doesn't show the skill as the server has it; the no_owner refusal isn't in plain words;
 //  - the Inhouse team cannot read the skills list on start without a grant (route 79 is technical; route 84's text stays grant-gated).
+import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from './client'
 import { me, reads, server } from './testing/fake-server'
@@ -45,6 +46,119 @@ describe('the client: skills', () => {
     await agent.refresh('skills')
     expect(shown().body).toBeUndefined()
     expect(shown().rev).toBe(3)
+  })
+
+  test('opening a skill of ours (route 79 and route 84 both send its date): a list refresh keeps the instructions and route 84 is read once (U-07)', async () => {
+    const date = at(NOW - 3_600_000)
+    const page = { body: '# PDF files\n\nMake one.', references: [], tools: [], updatedAt: date }
+    const { agent, calls } = await loaded({ ...reads(), 'GET /api/skills': { body: [{ ...OURS, updatedAt: date }] }, 'GET /api/skills/pdf': { body: page } })
+    await agent.loadSkill('pdf')
+    await agent.refresh('skills')
+    await agent.refresh('skills')
+    await agent.loadSkill('pdf')
+    expect(agent.read().skills[0]).toMatchObject({ n: 'pdf', body: page.body, updatedAt: date })
+    expect(calls.filter(c => c.path === '/api/skills/pdf')).toHaveLength(1)
+  })
+
+  test('a list entry with no date never throws the instructions away; one dated later does', async () => {
+    const page = { body: '# PDF files', references: [{ path: 'references/forms.md', title: 'Forms', body: '# Forms' }], tools: [], updatedAt: at(NOW - 1000) }
+    let list: unknown[] = [OURS]
+    const { agent } = await loaded({ ...reads(), 'GET /api/skills': () => ({ body: list }), 'GET /api/skills/pdf': { body: page } })
+    await agent.loadSkill('pdf')
+    await agent.refresh('skills')
+    expect(agent.read().skills[0]).toMatchObject({ body: page.body, references: page.references })
+    list = [{ ...OURS, updatedAt: at(NOW - 1000) }]
+    await agent.refresh('skills')
+    expect(agent.read().skills[0]!.body).toBe(page.body)
+    list = [{ ...OURS, updatedAt: at(NOW) }]
+    await agent.refresh('skills')
+    expect(agent.read().skills[0]!.body).toBeUndefined()
+    expect(agent.read().skills[0]!.references).toBeUndefined()
+  })
+
+  test('two asks for one skill while its read is in flight share it: route 84 is called once, and both settle', async () => {
+    let release: () => void = () => undefined
+    const held = new Promise<void>(r => { release = r })
+    const page = { body: '# PDF files', references: [], tools: [], updatedAt: at(NOW) }
+    const s = server({ ...reads(), 'GET /api/skills': { body: [OURS] }, 'GET /api/skills/pdf': { body: page } })
+    // The page's answer waits for `held`.
+    const fetchHeld: typeof fetch = async (input, init) => { if (String(input).endsWith('/api/skills/pdf')) await held; return s.fetch(input, init) }
+    const agent = new HttpAgent({ fetch: fetchHeld, now: () => NOW })
+    await agent.whenLoaded()
+    const a = agent.loadSkill('pdf')
+    const b = agent.loadSkill('pdf')
+    release()
+    await Promise.all([a, b])
+    expect(s.calls.filter(c => c.path === '/api/skills/pdf')).toHaveLength(1)
+    // Settled, so the next ask for a skill that failed reads again (see below), and one that loaded reads nothing.
+    await agent.loadSkill('pdf')
+    expect(s.calls.filter(c => c.path === '/api/skills/pdf')).toHaveLength(1)
+  })
+
+  test('a failed read is not remembered: the next ask reads again', async () => {
+    let n = 0
+    const { agent, calls } = await loaded({
+      ...reads(), 'GET /api/skills': { body: [OURS] },
+      'GET /api/skills/pdf': () => (++n === 1 ? { status: 500, body: { error: { code: 'internal' } } } : { body: { body: '# PDF files', references: [], tools: [], updatedAt: at(NOW) } }),
+    })
+    await expect(agent.loadSkill('pdf')).rejects.toBeDefined()
+    await agent.loadSkill('pdf')
+    expect(agent.read().skills[0]!.body).toBe('# PDF files')
+    expect(calls.filter(c => c.path === '/api/skills/pdf')).toHaveLength(2)
+  })
+
+  const PAGE_URL = '/api/skills/pdf'
+  /** A client over a list and a page whose dates the test sets (minutes after NOW; `listAt` undefined: the list sends no date). */
+  async function dated() {
+    const state: { listAt: number | undefined; pageAt: number } = { listAt: undefined, pageAt: 0 }
+    const day = (t: number) => at(NOW + t * 60_000)
+    const s = await loaded({
+      ...reads(),
+      'GET /api/skills': () => ({ body: [{ ...OURS, ...(state.listAt === undefined ? {} : { updatedAt: day(state.listAt) }) }] }),
+      [`GET ${PAGE_URL}`]: () => ({ body: { body: '# PDF files', references: [], tools: [], updatedAt: day(state.pageAt) } }),
+    })
+    return { ...s, state, reads: () => s.calls.filter(c => c.path === PAGE_URL).length, body: () => s.agent.read().skills[0]!.body }
+  }
+  const dates = fc.integer({ min: 0, max: 4 })
+
+  test('property: after any run of list refreshes and page reads the instructions are held exactly until a list dated later arrives, and each read happens only when none are held', async () => {
+    const step = fc.record({ k: fc.constantFrom('list' as const, 'page' as const), t: dates })
+    await fc.assert(fc.asyncProperty(fc.array(step, { minLength: 1, maxLength: 12 }), async steps => {
+      const x = await dated()
+      let held: number | null = null // the date of the instructions held; null for none
+      for (const s of steps) {
+        const before = x.reads()
+        if (s.k === 'list') {
+          x.state.listAt = s.t
+          await x.agent.refresh('skills')
+          if (held !== null && s.t > held) held = null
+          expect(x.reads()).toBe(before)
+        } else {
+          x.state.pageAt = s.t
+          await x.agent.loadSkill('pdf')
+          expect(x.reads() - before, JSON.stringify(steps)).toBe(held === null ? 1 : 0)
+          held ??= s.t
+        }
+        expect(x.body() !== undefined, JSON.stringify(steps)).toBe(held !== null)
+      }
+    }), { numRuns: 60 })
+  })
+
+  test('property: when a list refresh and the page read overlap, in either order, the instructions are never lost to a list that is not dated later', async () => {
+    await fc.assert(fc.asyncProperty(fc.option(dates, { nil: undefined }), dates, fc.boolean(), async (listAt, pageAt, listFirst) => {
+      const x = await dated()
+      x.state.listAt = listAt
+      x.state.pageAt = pageAt
+      const list = () => x.agent.refresh('skills')
+      const page = () => x.agent.loadSkill('pdf')
+      await Promise.all(listFirst ? [list(), page()] : [page(), list()])
+      expect(x.reads()).toBe(1)
+      // The page and the list answer in either order; only a list dated later than the page may take the instructions off, and the page then reads them again.
+      if (listAt === undefined || listAt <= pageAt) expect(x.body()).toBe('# PDF files')
+      await x.agent.loadSkill('pdf')
+      expect(x.body()).toBe('# PDF files')
+      expect(x.reads()).toBeLessThanOrEqual(2)
+    }), { numRuns: 60 })
   })
 
   test('deleteSkill posts route 85 with the rev and takes it off the list; ours is refused without a call', async () => {

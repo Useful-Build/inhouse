@@ -620,7 +620,7 @@ export class HttpAgent implements AgentClient {
   }
   /**
    * Route 79: the skills the agent has, ours then the brand's own (technical: everyone reads without a grant; route 84's
-   * full text is brand data). A skill's instructions already read stay while it hasn't changed. `quiet` (a refresh): a
+   * full text is brand data). A skill's instructions already read stay unless its `updatedAt` moved forward. `quiet` (a refresh): a
    * failure leaves what is shown.
    */
   private async loadSkills(_asked = false, quiet = false) {
@@ -629,7 +629,10 @@ export class HttpAgent implements AgentClient {
       const before = new Map(this.s.skills.map(s => [s.n, s]))
       const skills = list.map(s => {
         const old = before.get(s.n)
-        return old?.body !== undefined && old.updatedAt?.ms === s.updatedAt?.ms ? { ...s, body: old.body, tools: old.tools, updatedAt: old.updatedAt } : s
+        // Instructions already read stay unless the list says the skill changed since (its `updatedAt` moved forward). A list
+        // entry with no `updatedAt` says nothing changed.
+        const changed = old?.updatedAt !== undefined && s.updatedAt !== undefined && s.updatedAt.ms > old.updatedAt.ms
+        return old?.body !== undefined && !changed ? { ...s, body: old.body, references: old.references, tools: old.tools, updatedAt: old.updatedAt } : s
       })
       this.patch({ skills })
       this.setStatus('skills', { status: 'ready' })
@@ -1551,14 +1554,23 @@ export class HttpAgent implements AgentClient {
     on ? this.fileRequest('tool', key, `Connect ${this.read().tools.catalog.find(c => c.k === key)?.name ?? key}`) : this.takeBack('tool', key)
   /** Route 81: a skill the team should add (a `job` about that skill). */
   requestSkill = (name: string): Promise<void> => this.fileRequest('job', name, `Add the skill "${name}"`)
-  /** Route 84: a skill's instructions, the tools it reads and when it changed, onto its entry in the list. */
-  loadSkill = async (name: string): Promise<void> => {
+  /** The skill pages being read (route 84), by name: a second ask for one in flight shares the first's read (U-07). */
+  private readonly skillReads = new Map<string, Promise<void>>()
+  /** Route 84: a skill's instructions and reference files, the tools it reads and when it changed, onto its entry in the list. */
+  loadSkill = (name: string): Promise<void> => {
     const s = this.s.skills.find(x => x.n === name)
-    if (!s || s.body !== undefined) return
+    if (!s || s.body !== undefined) return Promise.resolve()
+    const open = this.skillReads.get(name)
+    if (open) return open
+    const read = this.readSkill(name, s.id).finally(() => this.skillReads.delete(name))
+    this.skillReads.set(name, read)
+    return read
+  }
+  private async readSkill(name: string, id: string | undefined): Promise<void> {
     const page = await readSkillPage(this.http, name)
     // A brand skill's page also carries the rev and sharing of the version it read: the sharing click sends that rev (route 87).
-    const read = page.id !== undefined && page.id === s.id && page.rev !== undefined && page.visibility !== undefined ? { rev: page.rev, visibility: page.visibility } : {}
-    this.patch({ skills: this.s.skills.map(x => (x.n === name ? { ...x, ...read, body: page.body, tools: page.tools, updatedAt: page.updatedAt } : x)) })
+    const read = page.id !== undefined && page.id === id && page.rev !== undefined && page.visibility !== undefined ? { rev: page.rev, visibility: page.visibility } : {}
+    this.patch({ skills: this.s.skills.map(x => (x.n === name ? { ...x, ...read, body: page.body, references: page.references, tools: page.tools, updatedAt: page.updatedAt } : x)) })
   }
   /** Route 85: a brand skill, at its rev. Off the list at once; back (as the server has it) on a refusal. */
   deleteSkill = this.needs((k, name: string): Promise<void> => {

@@ -1,27 +1,32 @@
 // Skills: the list, and each skill's own page (#/skills/<name>).
-import { agent, demo } from '../agent'
+import { AgentError, agent, demo } from '../agent'
 import { keepUnitsTogether } from '../agent/clock'
 import { stageLocked, whenOf } from '../state/derive'
 import { display, nowOf } from '../state/display'
 import { fmtDay, fmtDayWord, fmtTime } from '../lib/format'
 import { skillBySlug, skillSlugs, useCtx, useUi } from '../state/store'
 import type { SkillTab } from '../state/store'
-import type { BrandSkillVisibility, SkillDef } from '../agent'
+import type { AgentErrorCode, BrandSkillVisibility, SkillDef } from '../agent'
 import { BRAND_SKILL_NO_OWNER_TEXT } from '../../shared/contract/error-codes'
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Separator } from '@/components/ui/separator'
+import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { Button, CardGrid, EmptyState, Icon, IconButton, IconTile, LogoTile, MenuItem, Page, PageHeader, SectionHeader, Segmented, Switch } from '../ui'
 import { Confirm, SearchBox, TAP } from '../ui/fields'
+import { Disclosures } from '../ui/disclosures'
+import { LoadError } from '../ui/retry'
 import { GiveQuestion } from './settings/GiveQuestion'
 import { sharingHelp, sharingLabel, sharingOf, shareQuestion } from './skill-sharing'
 import { rememberTrigger, triggerTogglesMenu } from '../ui/dialogs'
 import { Markdown } from './chat/markdown'
 
 const SECTION_HEAD = 'mb-1.5'
+/** What the page says where an engine skill's instructions would be: they aren't ours to show. */
+const ENGINE_SKILL_LINE = "This skill is built into the engine your Inhouse agent runs on, so its instructions aren't shown here."
 const TABS: [SkillTab, string][] = [['all', 'All'], ['team', 'By Inhouse team'], ['mine', 'By your team']]
 /** What a new chat starts with to make a skill: the agent's Skill Creator takes it from there. */
 export const CREATE_SKILL_PROMPT = 'Create a skill that '
@@ -146,10 +151,9 @@ const savedWhen = (at: NonNullable<SkillDef['updatedAt']>): string => {
   return `${day === 'today' ? day : `on ${fmtDay(at, d)}`} at ${fmtTime(at, d)}`
 }
 
-/** Who made it, and who changed it last: "By the Inhouse team. Priya Shah changed it on Nov 20." */
+/** When it last changed: "Changed on Nov 20." Who made it is in the side rail, so it isn't said twice. Empty when the skill has no date. */
 export function byline(s: SkillDef): string {
-  const made = s.mine ? `${madeBy(s)} in a chat.` : `By the ${s.by}.`
-  return s.updatedAt ? `${made} Changed on ${fmtDay(s.updatedAt, display())}.` : made
+  return s.updatedAt ? `Changed on ${fmtDay(s.updatedAt, display())}.` : ''
 }
 
 /** The side rail's key-value rows for a skill's page. */
@@ -190,11 +194,21 @@ export function SkillPage() {
   const [sharing, setSharing] = useState(false)
   // A sharing change in flight: the switch waits for it, so a second click never sends a rev the first one replaced.
   const [saving, setSaving] = useState(false)
-  // The instructions come separately (the demo's are their own chunk): ask for them once the page knows its skill.
+  // The instructions come separately (the demo's are their own chunk): ask for them once the page knows its skill. A read that
+  // failed says so on the page, with Retry (`tries` asks again).
   const want = s && s.body === undefined ? s.n : null
+  const [failed, setFailed] = useState<AgentErrorCode | null>(null)
+  const [tries, setTries] = useState(0)
   useEffect(() => {
-    if (want) agent.loadSkill(want).catch((err: unknown) => { console.warn(`Inhouse: could not load the instructions for ${want}.`, err) })
-  }, [want])
+    if (!want) return
+    let current = true
+    agent.loadSkill(want).catch((err: unknown) => {
+      console.warn(`Inhouse: could not load the instructions for ${want}.`, err)
+      if (current) setFailed(err instanceof AgentError ? err.code : 'unknown')
+    })
+    return () => { current = false }
+  }, [want, tries])
+  const retry = () => { setFailed(null); setTries(t => t + 1) }
   // App shows the list in place of a skill it doesn't know (and moves the route there once the skills have loaded).
   if (!s) return null
   const locked = stageLocked(ctx, s.need)
@@ -205,6 +219,7 @@ export function SkillPage() {
   const toolsOf = (s.tools ?? []).map(k => ({ k, name: data.tools.details[k]?.name ?? data.tools.catalog.find(c => c.k === k)?.name ?? k }))
   const usedBy = (s.routines ?? []).flatMap(id => data.routines.filter(r => r.id === id && !st.routinesDeleted[r.id] && !(r.inChat && stageLocked(ctx, r.need))))
   const facts = skillFacts(s)
+  const references = s.references ?? []
   const canChange = !!s.mine && s.canChange === true
   // Stage 2 A1: who uses a brand skill. Its maker or an admin turns sharing on and off. A team skill is changed only after
   // sharing is off (the agent refuses a team skill), and then only by its maker in their own chat.
@@ -268,7 +283,7 @@ export function SkillPage() {
         tag={demo !== null && !locked && !on ? <Badge variant="muted" size="md">Off</Badge> : undefined}
         description={<>
           <span className="block text-lg leading-prose">{keepUnitsTogether(s.d)}</span>
-          <span className="mt-2.5 block text-sm text-muted-foreground">{byline(s)}</span>
+          {byline(s) && <span className="mt-2.5 block text-sm text-muted-foreground">{byline(s)}</span>}
         </>}
         actions={!locked && <>
           {mayEdit && (
@@ -321,18 +336,45 @@ export function SkillPage() {
       <div className="@container mt-7">
         {/* On a phone, who uses it comes first: it says whose chats these instructions reach before the long read. */}
         {phone && whoUses && <div className="mb-6">{whoUses}</div>}
-        {/* The label sits above the whole row, so the instructions card and the side cards start on one line. */}
-        {s.body && <div id="skill-instructions" className="px-1 pb-3 text-base font-medium text-foreground-3">Instructions</div>}
+        {/* One layout from the first paint (U-07): the label, the instructions' card (a placeholder until they are read) and the side rail are always here, so nothing moves when the instructions arrive. */}
+        <div id="skill-instructions" className="px-1 pb-3 text-base font-medium text-foreground-3">Instructions</div>
         <div className="flex flex-col gap-6 @4xl:flex-row @4xl:items-start">
-          {s.body && (
-            <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1">
+            {s.body ? (
               <article aria-labelledby="skill-instructions" className="rounded-3xl border border-border bg-card px-5 pt-8 pb-9 shadow-card sm:px-10 sm:pt-10 sm:pb-11">
                 <Markdown text={s.body} look="page" />
               </article>
-            </div>
-          )}
+            ) : s.body === null ? (
+              // The engine's own skill: its text isn't ours to print, and we don't write a stand-in for it.
+              <div className="rounded-3xl border border-border bg-card px-5 py-6 shadow-card sm:px-10">
+                <p className="text-base text-muted-foreground">{ENGINE_SKILL_LINE}</p>
+              </div>
+            ) : failed ? (
+              <LoadError what="the instructions" error={failed === 'unknown' ? undefined : failed} onRetry={retry} />
+            ) : (
+              <div role="status" aria-label="Loading the instructions" className="flex min-h-96 flex-col gap-3.5 rounded-3xl border border-border bg-card px-5 pt-8 pb-9 shadow-card sm:px-10 sm:pt-10 sm:pb-11">
+                <Skeleton className="h-6 w-2/5 animate-none rounded-sm bg-fill-hover" />
+                <Skeleton className="h-3.5 w-full animate-none rounded-sm" />
+                <Skeleton className="h-3.5 w-11/12 animate-none rounded-sm" />
+                <Skeleton className="h-3.5 w-4/5 animate-none rounded-sm" />
+                <Skeleton className="mt-4 h-6 w-1/3 animate-none rounded-sm bg-fill-hover" />
+                <Skeleton className="h-3.5 w-full animate-none rounded-sm" />
+                <Skeleton className="h-3.5 w-3/4 animate-none rounded-sm" />
+              </div>
+            )}
+            {references.length > 0 && (
+              <section aria-labelledby="skill-references" className="mt-8">
+                <h2 id="skill-references" className="px-1 pb-3 text-base font-medium text-foreground-3">References<span className="font-normal">{'\u00a0·\u00a0'}{references.length}</span></h2>
+                <div className="rounded-3xl border border-border bg-card shadow-card">
+                  <Disclosures label="References" items={references.map(r => ({
+                    id: r.path, title: r.title, hint: r.path, content: () => <Markdown text={r.body} look="page" />,
+                  }))} />
+                </div>
+              </section>
+            )}
+          </div>
           {/* Stacked under the instructions, the rail's cards sit two to a row (one on a phone). */}
-          <aside aria-label="About this skill" className={cn('grid gap-4 @xl:grid-cols-2', s.body && '@4xl:flex @4xl:w-detail-rail @4xl:flex-none @4xl:flex-col')}>
+          <aside aria-label="About this skill" className="grid gap-4 @xl:grid-cols-2 @4xl:flex @4xl:w-detail-rail @4xl:flex-none @4xl:flex-col">
             {!phone && whoUses}
             <RailCard>
               <dl>

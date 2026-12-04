@@ -692,7 +692,7 @@ export class MockAgent implements AgentClient {
   private endedJobs: Record<string, EndedJobRecord>
   private listeners = new Set<() => void>()
   /** The sample skills' instructions once `loadSkill` has loaded them (by skill name), and the load while it runs. */
-  private skillBodies: Record<string, string> | null = null
+  private skillBodies: Awaited<ReturnType<typeof loadSkillBodies>> | null = null
   private skillBodiesLoad: Promise<void> | null = null
   private noticeListeners = new Set<(n: AgentNotice) => void>()
   private holdTimers: Record<string, ReturnType<typeof setTimeout>> = {}
@@ -872,7 +872,7 @@ export class MockAgent implements AgentClient {
     const failed = this.failed
     const status = (k: ResourceKey): ResourceStatus => (failed[k] ? { status: 'error', error: failed[k] } : base.resources[k])
     const revs = this.server.revs
-    const bodies = this.skillBodies
+    const sampleSkills = this.skillBodies
     const { skillsDeleted, skillsChanged, skillsSharing } = this.server
     // The brand's name is its `b:name` setting as in the product (trimmed; unset or blank keeps the sample's name).
     const brandName = this.state.settings['b:name']?.trim() || base.meta.brand.name
@@ -887,7 +887,8 @@ export class MockAgent implements AgentClient {
         const changed = s.mine && Object.hasOwn(skillsChanged, s.n) ? skillsChanged[s.n] : undefined
         return {
           ...s,
-          ...(bodies && Object.hasOwn(bodies, s.n) ? { body: bodies[s.n] } : {}),
+          ...(sampleSkills && Object.hasOwn(sampleSkills.bodies, s.n) ? { body: sampleSkills.bodies[s.n] } : {}),
+          ...(sampleSkills && Object.hasOwn(sampleSkills.references, s.n) ? { references: sampleSkills.references[s.n] } : {}),
           ...(changed ? { updatedAt: changed, used: 'Changed today' } : {}),
           ...(s.mine ? { canChange: this.mayChange(s), madeByMe: skillMaker(s) === this.meName(), makerLeft: !this.onTeam(skillMaker(s)), visibility: Object.hasOwn(skillsSharing, s.n) ? skillsSharing[s.n] : s.visibility ?? 'team' } : {}),
         }

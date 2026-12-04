@@ -1,0 +1,121 @@
+// A skill's page on the product (test build): steady from first paint (U-07) and showing only the skill's own words (U-08). Ways
+// it could fail, written first:
+//  1. opening a skill shows its instructions, takes them away and shows them again (a list read landing mid-way drops them),
+//     or reads route 84 twice, or re-reads the list on the way in;
+//  2. the page lays out twice: the side rail moves sideways when the instructions arrive, or the instructions' card isn't there
+//     until they do;
+//  3. a word on the page isn't the skill's: a hand-written description, a made-up summary, a second "Made by";
+//  4. dataviz (no file of ours) shows text we wrote as its instructions.
+import { readFileSync } from 'node:fs'
+import type { Page } from '@playwright/test'
+import { expect, test } from '../support/test-build/index.js'
+import { open, signInAs } from '../support/clients/real.js'
+
+const skillFile = (name: string) => readFileSync(new URL(`../../runner/image/plugin/skills/${name}/SKILL.md`, import.meta.url), 'utf8')
+const descriptionOf = (name: string) => /^description: (.*)$/m.exec(skillFile(name))![1]!
+const ARTICLE = 'article[aria-labelledby="skill-instructions"]'
+const RAIL = 'aside[aria-label="About this skill"]'
+
+/** Watches the document from its first byte: how often the instructions' article is removed, where the side rail's left edge has been, and each `[data-page-loading]` that appears after `reset`. */
+const WATCH = () => {
+  const w = { removed: 0, rails: new Set<number>(), loading: 0, reset() { w.rails.clear(); w.removed = 0; w.loading = 0 } }
+  ;(window as unknown as { skillWatch: typeof w }).skillWatch = w
+  const isArticle = (n: Node) => n instanceof Element && (n.matches('article[aria-labelledby="skill-instructions"]') || n.querySelector('article[aria-labelledby="skill-instructions"]') !== null)
+  new MutationObserver(records => {
+    for (const r of records) {
+      r.removedNodes.forEach(n => { if (isArticle(n)) w.removed++ })
+      r.addedNodes.forEach(n => { if (n instanceof Element && (n.matches('[data-page-loading]') || n.querySelector('[data-page-loading]'))) w.loading++ })
+    }
+  }).observe(document, { childList: true, subtree: true })
+  const frame = () => {
+    const rail = document.querySelector('aside[aria-label="About this skill"]')
+    if (rail) w.rails.add(Math.round(rail.getBoundingClientRect().left))
+    requestAnimationFrame(frame)
+  }
+  requestAnimationFrame(frame)
+}
+type Watched = { removed: number; rails: Set<number>; loading: number; reset(): void }
+const watched = (page: Page) => page.evaluate(() => {
+  const w = (window as unknown as { skillWatch: Watched }).skillWatch
+  return { removed: w.removed, rails: [...w.rails], loading: w.loading }
+})
+
+/** Every piece of text in the page's main column outside the instructions, one string per text node (icons and the placeholder left out). */
+const ownWords = (page: Page) => page.getByRole('main').evaluate((main, article) => {
+  const copy = main.cloneNode(true) as HTMLElement
+  copy.querySelectorAll(`${article}, .ms, [aria-hidden="true"], [role="status"]`).forEach(e => e.remove())
+  const words: string[] = []
+  const walk = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT)
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) { const t = (n.textContent ?? '').replace(/\s+/g, ' ').trim(); if (t) words.push(t) }
+  return words
+}, ARTICLE)
+
+test("Opening a skill: the instructions appear once and stay, the page reads route 84 once and not the list, and the side rail never moves", async ({ page, context }) => {
+  await signInAs(context, 'admin')
+  await page.addInitScript(WATCH)
+  const reads = { list: 0, page: 0 }
+  page.on('request', r => {
+    const path = new URL(r.url()).pathname
+    if (path === '/api/skills') reads.list++
+    if (path === '/api/skills/pdf') reads.page++
+  })
+  await open(page, 'admin', '#/skills')
+  const row = page.getByRole('main').getByRole('button', { name: 'pdf', exact: true })
+  await expect(row).toBeVisible()
+  const listReadsBefore = reads.list
+  await page.evaluate(() => (window as unknown as { skillWatch: Watched }).skillWatch.reset())
+
+  await row.click()
+  await expect(page.getByRole('heading', { level: 1, name: 'pdf', exact: true })).toBeVisible()
+  // The layout is whole before the instructions arrive: the label is there, and the rail.
+  await expect(page.getByText('Instructions', { exact: true })).toBeVisible()
+  await expect(page.locator(RAIL)).toBeVisible()
+  await expect(page.locator(ARTICLE)).toContainText('PDF files')
+  await expect.poll(() => reads.page).toBe(1)
+  // Nothing reads the list on the way in, so no answer of it can land on the instructions.
+  expect(reads.list).toBe(listReadsBefore)
+  const seen = await watched(page)
+  expect(seen.removed, 'the instructions were removed and put back').toBe(0)
+  expect(seen.rails, 'the side rail moved sideways').toHaveLength(1)
+
+  // A second skill (the page's own code is loaded now, so it shows no page skeleton on the way).
+  await page.getByRole('main').getByRole('button', { name: 'Skills', exact: true }).click()
+  await expect(row).toBeVisible()
+  await page.evaluate(() => (window as unknown as { skillWatch: Watched }).skillWatch.reset())
+  await page.getByRole('main').getByRole('button', { name: 'word', exact: true }).click()
+  await expect(page.locator(ARTICLE)).toContainText('Word documents')
+  const second = await watched(page)
+  expect(second.removed).toBe(0)
+  expect(second.rails).toHaveLength(1)
+  expect(second.loading, 'the page skeleton showed on the way in').toBe(0)
+})
+
+test("A skill's page says only the skill's own words and the page's fixed labels", async ({ page, context }) => {
+  await signInAs(context, 'admin')
+  await open(page, 'admin', '#/skills/pdf')
+  await expect(page.locator(ARTICLE)).toContainText('PDF files')
+  const words = await ownWords(page)
+  const allowed: (string | RegExp)[] = [
+    'Skills', 'pdf', descriptionOf('pdf'), /^Changed on [A-Z][a-z]{2} \d{1,2}(, \d{4})?\.$/, 'Try in a chat',
+    'Instructions', 'Made by', 'Inhouse team', 'Who can change it',
+  ]
+  const stray = words.filter(w => !allowed.some(a => (typeof a === 'string' ? a === w : a.test(w))))
+  expect(stray, 'text on the page that is not the skill\'s own words or a fixed label').toEqual([])
+  // The list line is the file's description, word for word.
+  expect(words).toContain(descriptionOf('pdf'))
+  // "Made by" is said once: in the side rail, not again under the title.
+  expect(words.filter(w => /made by|by the inhouse team/i.test(w))).toEqual(['Made by'])
+})
+
+test('dataviz, which has no instructions of ours, says so in one line and shows no article', async ({ page, context }) => {
+  await signInAs(context, 'admin')
+  await open(page, 'admin', '#/skills/dataviz')
+  const line = "This skill is built into the engine your Inhouse agent runs on, so its instructions aren't shown here."
+  await expect(page.getByRole('main').getByText(line, { exact: true })).toBeVisible()
+  await expect(page.locator(ARTICLE)).toHaveCount(0)
+  await expect(page.getByRole('main').getByText('Charts and tables')).toHaveCount(0)
+  const stray = (await ownWords(page)).filter(w => ![
+    'Skills', 'dataviz', 'Turns numbers into clear charts and tables.', 'Try in a chat', 'Instructions', 'Made by', 'Inhouse team', 'Who can change it', line,
+  ].includes(w) && !/^Changed on /.test(w))
+  expect(stray).toEqual([])
+})
