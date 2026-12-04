@@ -80,3 +80,22 @@ export function priceWorst(price: Price, m: PriceModifiers, w: { inputTokens: nu
   const inputRate = Math.max(tier.input, w.rate === 'input' ? 0 : tier[w.rate])
   return total(b(w.inputTokens) * b(inputRate) + b(w.maxTokens) * b(tier.output), mult, w.searchUses, price.webSearchPerUse)
 }
+
+/**
+ * The largest `max_tokens` in [`floor`, `asked`) whose worst case fits `roomMicro`, or null when even `floor` doesn't
+ * fit (or `asked` is at or under it: nothing to clamp). The call is then sent with that `max_tokens` and priced at it,
+ * so its hold stays its real worst case: the model can't write past `max_tokens`. A binary search over `priceWorst`,
+ * which only rises with `maxTokens`.
+ */
+export function clampMaxTokens(price: Price, m: PriceModifiers, w: { inputTokens: number; rate: InputRate; searchUses: number }, asked: number, floor: number, roomMicro: number): number | null {
+  const at = (maxTokens: number) => priceWorst(price, m, { ...w, maxTokens })
+  if (asked <= floor || at(floor) > roomMicro) return null
+  let lo = floor
+  let hi = asked - 1
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2)
+    if (at(mid) <= roomMicro) lo = mid
+    else hi = mid - 1
+  }
+  return lo
+}

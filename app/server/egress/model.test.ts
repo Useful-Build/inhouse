@@ -523,3 +523,108 @@ describe('the scripted model\'s routes for turns with no marker', () => {
   })
 })
 
+
+// S-45: `max_tokens` clamped to the room the BrandAgent gives a lone call. Sonnet 5.5, 9,000 counted tokens:
+// I = ceil(9,000 × 1.1) + 1,000 = 10,900 × $2 per MTok = $0.0218; output $10 per MTok. Fails if the body sent asks for
+// more output than the admitted worst case prices (a hold under the call's real worst case), if a call that fits asks
+// for room, or if a call is clamped under 2,048 tokens.
+describe('the clamp to the room left under the cap (S-45)', () => {
+  const wide = { ...small, max_tokens: 32_000 }
+  const counted = (h: Harness) => { h.answer = async c => (c.path === '/v1/messages/count_tokens' ? Response.json({ input_tokens: 9_000 }) : Response.json({ usage: {} })) }
+  const sentMax = (h: Harness) => (JSON.parse(h.upstreamCalls.at(-1)!.body) as { max_tokens: number }).max_tokens
+
+  it('a $0.12 room: 32,000 clamps to 9,820 tokens and the call is admitted and sent at exactly that worst case', async () => {
+    const h = await harness()
+    counted(h)
+    h.rpc.modelRoomAnswer = 120_000
+    expect((await call(h, wide)).status).toBe(200)
+    // Unclamped: $0.0218 + 32,000 × $10 per MTok = $0.3418, what the room was asked about.
+    expect(h.rpc.callsOf('modelRoom').map(c => c.args)).toEqual([['t_turn1', 341_800]])
+    // ($0.12 − $0.0218) / $10 per MTok = 9,820 tokens: $0.0218 + $0.0982 = $0.12.
+    expect(h.rpc.callsOf('admitModelCall')[0]!.args[2]).toEqual({ model: 'claude-sonnet-5-5', inputTokens: 10_900, maxTokens: 9_820, modifiers: { rate: 'input', searchUses: 0, fast: false }, micro: 120_000 })
+    expect(sentMax(h)).toBe(9_820)
+  })
+
+  it('a room under the floor (2,048 tokens: $0.04228) leaves the call as asked, for admission to refuse', async () => {
+    const h = await harness()
+    counted(h)
+    h.rpc.modelRoomAnswer = 42_279
+    expect((await call(h, wide)).status).toBe(200)
+    expect(h.rpc.callsOf('modelRoom').map(c => c.args)).toEqual([['t_turn1', 341_800]])
+    expect((h.rpc.callsOf('admitModelCall')[0]!.args[2] as ModelCallWorst)).toMatchObject({ maxTokens: 32_000, micro: 341_800 })
+    expect(sentMax(h)).toBe(32_000)
+  })
+
+  it('no room (the call fits or waits for a sibling) leaves it as asked; a call at or under 2,048 never asks', async () => {
+    const h = await harness()
+    counted(h)
+    expect((await call(h, wide)).status).toBe(200)
+    expect(h.rpc.callsOf('modelRoom').map(c => c.args)).toEqual([['t_turn1', 341_800]])
+    expect(sentMax(h)).toBe(32_000)
+    const s = await harness()
+    expect((await call(s, { ...small, max_tokens: 2_048 })).status).toBe(200)
+    expect(s.rpc.callsOf('modelRoom')).toEqual([])
+  })
+
+  it('a failed room read is logged and the call goes to admission as asked (not a 500)', async () => {
+    const h = await harness()
+    counted(h)
+    h.rpc.modelRoomAnswer = async () => { throw new Error('D1 down') }
+    expect((await call(h, wide)).status).toBe(200)
+    expect(h.logs).toContainEqual({ event: 'egress_model_room_failed', route: 'model', error: 'Error' })
+    expect((h.rpc.callsOf('admitModelCall')[0]!.args[2] as ModelCallWorst)).toMatchObject({ maxTokens: 32_000, micro: 341_800 })
+    expect(sentMax(h)).toBe(32_000)
+  })
+
+  // Round 1: a clamped call the model stopped at its `max_tokens` was cut by the cap, and its close says so (the turn keeps
+  // it, so an answer whose every continuation is cut ends saying the cap cut it, not "something went wrong").
+  const ended = (stop: string, output: number) => ({ type: 'message', stop_reason: stop, usage: { input_tokens: 9_000, output_tokens: output } })
+  const releases = (h: Harness) => h.rpc.callsOf('releaseModelCall').map(c => c.args[2] as { cut: boolean; capCut?: true })
+
+  it('a clamped whole answer stopped at max_tokens closes with capCut; one that ended on its own does not', async () => {
+    for (const [stop, capCut] of [['max_tokens', true], ['end_turn', undefined]] as const) {
+      const h = await harness()
+      h.answer = async c => (c.path === '/v1/messages/count_tokens' ? Response.json({ input_tokens: 9_000 }) : Response.json(ended(stop, 9_820)))
+      h.rpc.modelRoomAnswer = 120_000
+      expect((await call(h, wide)).status).toBe(200)
+      await settle(h)
+      expect(releases(h).map(r => [r.cut, r.capCut])).toEqual([[false, capCut]])
+    }
+  })
+
+  it('a clamped stream whose message_delta says max_tokens closes with capCut', async () => {
+    const h = await harness()
+    const feed = sseFeed()
+    h.answer = async c => (c.path === '/v1/messages/count_tokens' ? Response.json({ input_tokens: 9_000 }) : new Response(feed.stream, { headers: { 'content-type': 'text/event-stream' } }))
+    h.rpc.modelRoomAnswer = 120_000
+    const res = await call(h, { ...wide, stream: true })
+    feed.send({ type: 'message_start', message: { usage: { input_tokens: 9_000, output_tokens: 1 } } })
+    feed.send({ type: 'message_delta', delta: { stop_reason: 'max_tokens', stop_sequence: null }, usage: { output_tokens: 9_820 } })
+    feed.send({ type: 'message_stop' })
+    feed.end()
+    const reader = res.body!.getReader()
+    while (!(await reader.read()).done) { /* drain */ }
+    await settle(h)
+    expect(releases(h).map(r => [r.cut, r.capCut])).toEqual([[false, true]])
+  })
+
+  it('an unclamped answer stopped at max_tokens is not the cap\'s cut', async () => {
+    const h = await harness()
+    h.answer = async c => (c.path === '/v1/messages/count_tokens' ? Response.json({ input_tokens: 9_000 }) : Response.json(ended('max_tokens', 32_000)))
+    expect((await call(h, wide)).status).toBe(200)
+    await settle(h)
+    expect(releases(h)).toEqual([expect.not.objectContaining({ capCut: true })])
+  })
+
+  it('a call that can run web search never asks for room and is sent as asked (its search input has no ceiling)', async () => {
+    const h = await harness()
+    counted(h)
+    h.settings['t:websearch'] = true
+    h.rpc.modelRoomAnswer = 120_000
+    expect((await call(h, { ...wide, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 1 }] })).status).toBe(200)
+    expect(h.rpc.callsOf('modelRoom')).toEqual([])
+    // 20,900 tokens × $2 + 32,000 × $10 per MTok + $0.01: the full worst case, for admission to decide.
+    expect((h.rpc.callsOf('admitModelCall')[0]!.args[2] as ModelCallWorst)).toMatchObject({ maxTokens: 32_000, micro: 371_800 })
+    expect(sentMax(h)).toBe(32_000)
+  })
+})
