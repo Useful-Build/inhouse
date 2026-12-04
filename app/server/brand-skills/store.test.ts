@@ -20,6 +20,7 @@
 import { env } from 'cloudflare:workers'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { deleteBrandSkill, listSkills, readSkill, setBrandSkillSharing } from '../api/skills.ts'
+import { SKILL_PAGE_HEADER, SKILL_PAGE_SHAPE } from '../../shared/protocol/skill-page.ts'
 import { openStores } from '../db/stores.ts'
 import { ctx, lastLineId, personPrincipal, reqId } from '../db/test-support.ts'
 import { TOOL_HANDLERS } from '../mcp/tools/index.ts'
@@ -420,6 +421,14 @@ describe('routes 79, 84 and 85', () => {
     for (const x of (await list(personPrincipal(LEO, 'member'))).slice(0, OURS.length)) expect(x.mine).toBeUndefined()
   })
 
+  it('a brand skill\'s page: the first shape (no header) has no `references`, which a tab opened before reference files came in needs; the current shape has an empty list', async () => {
+    await made(DANA, skill('weekly-report'))
+    const as = (headers: Record<string, string>) => route(readSkill, personPrincipal(DANA, 'member'), { path: '/api/skills/weekly-report', params: { name: 'weekly-report' }, headers })
+    expect(await as({})).toMatchObject({ status: 200 })
+    expect((await as({})).body).not.toHaveProperty('references')
+    expect((await as({ [SKILL_PAGE_HEADER]: SKILL_PAGE_SHAPE })).body.references).toEqual([])
+  })
+
   it("reads one of ours (frontmatter and the licence note dropped) and a brand skill the reader sees; an unknown, ill-formed or unseen name is 404", async () => {
     const s = await made(DANA, skill('weekly-report'))
     const pdf = await route(readSkill, personPrincipal(LEO, 'member'), { path: '/api/skills/pdf', params: { name: 'pdf' } })
@@ -428,7 +437,7 @@ describe('routes 79, 84 and 85', () => {
     expect(pdf.body.tools).toEqual([])
     const creator = await route(readSkill, personPrincipal(LEO, 'member'), { path: '/api/skills/skill-creator', params: { name: 'skill-creator' } })
     expect(creator.body.body).toMatch(/^# Skill Creator/)
-    const dataviz = await route(readSkill, personPrincipal(LEO, 'member'), { path: '/api/skills/dataviz', params: { name: 'dataviz' } })
+    const dataviz = await route(readSkill, personPrincipal(LEO, 'member'), { path: '/api/skills/dataviz', params: { name: 'dataviz' }, headers: { [SKILL_PAGE_HEADER]: SKILL_PAGE_SHAPE } })
     // The engine's own skill has no file of ours: no instructions on its page (U-08), never a summary we wrote.
     expect(dataviz.body.body).toBeNull()
     expect(dataviz.body.references).toEqual([])

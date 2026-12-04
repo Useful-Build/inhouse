@@ -629,9 +629,20 @@ export class HttpAgent implements AgentClient {
     return e
   }
   /**
+   * Whether the instructions held for a skill are still the list's version of it. A brand skill is its `id` at its `rev`: a
+   * body is held only for exactly that version (an edit that leaves the date equal or earlier still moves the rev, and a
+   * deleted skill's name made again is another id). One of ours has no rev: its body stays unless its `updatedAt` moved
+   * forward (a list entry with no `updatedAt` says nothing changed).
+   */
+  private static keepsBody(old: SkillDef | undefined, now: SkillDef): boolean {
+    if (old?.body === undefined) return false
+    if (old.id !== undefined || now.id !== undefined) return old.id === now.id && old.rev === now.rev
+    return !(old.updatedAt !== undefined && now.updatedAt !== undefined && now.updatedAt.ms > old.updatedAt.ms)
+  }
+  /**
    * Route 79: the skills the agent has, ours then the brand's own (technical: everyone reads without a grant; route 84's
-   * full text is brand data). A skill's instructions already read stay unless its `updatedAt` moved forward. `quiet` (a refresh): a
-   * failure leaves what is shown.
+   * full text is brand data). A skill's instructions already read stay while the list still names the same version. `quiet` (a
+   * refresh): a failure leaves what is shown.
    */
   private async loadSkills(_asked = false, quiet = false) {
     try {
@@ -639,10 +650,7 @@ export class HttpAgent implements AgentClient {
       const before = new Map(this.s.skills.map(s => [s.n, s]))
       const skills = list.map(s => {
         const old = before.get(s.n)
-        // Instructions already read stay unless the list says the skill changed since (its `updatedAt` moved forward). A list
-        // entry with no `updatedAt` says nothing changed.
-        const changed = old?.updatedAt !== undefined && s.updatedAt !== undefined && s.updatedAt.ms > old.updatedAt.ms
-        return old?.body !== undefined && !changed ? { ...s, body: old.body, references: old.references, tools: old.tools, updatedAt: old.updatedAt } : s
+        return HttpAgent.keepsBody(old, s) ? { ...s, body: old!.body, references: old!.references, tools: old!.tools, updatedAt: old!.updatedAt } : s
       })
       this.patch({ skills })
       this.setStatus('skills', { status: 'ready' })
@@ -1564,23 +1572,39 @@ export class HttpAgent implements AgentClient {
     on ? this.fileRequest('tool', key, `Connect ${this.read().tools.catalog.find(c => c.k === key)?.name ?? key}`) : this.takeBack('tool', key)
   /** Route 81: a skill the team should add (a `job` about that skill). */
   requestSkill = (name: string): Promise<void> => this.fileRequest('job', name, `Add the skill "${name}"`)
-  /** The skill pages being read (route 84), by name: a second ask for one in flight shares the first's read (U-07). */
+  /** The skill pages being read (route 84), by the version asked for (name, id, rev): a second ask for one in flight shares the first's read (U-07). */
   private readonly skillReads = new Map<string, Promise<void>>()
   /** Route 84: a skill's instructions and reference files, the tools it reads and when it changed, onto its entry in the list. */
-  loadSkill = (name: string): Promise<void> => {
+  loadSkill = (name: string): Promise<void> => this.readSkill(name, 0)
+  private readSkill(name: string, attempt: number): Promise<void> {
     const s = this.s.skills.find(x => x.n === name)
     if (!s || s.body !== undefined) return Promise.resolve()
-    const open = this.skillReads.get(name)
+    const key = JSON.stringify([name, s.id ?? null, s.rev ?? null])
+    const open = this.skillReads.get(key)
     if (open) return open
-    const read = this.readSkill(name, s.id).finally(() => this.skillReads.delete(name))
-    this.skillReads.set(name, read)
+    const read: Promise<void> = this.readSkillPage(s, attempt).finally(() => { if (this.skillReads.get(key) === read) this.skillReads.delete(key) })
+    this.skillReads.set(key, read)
     return read
   }
-  private async readSkill(name: string, id: string | undefined): Promise<void> {
-    const page = await readSkillPage(this.http, name)
+  private async readSkillPage(asked: SkillDef, attempt: number): Promise<void> {
+    const page = await readSkillPage(this.http, asked.n)
+    const now = this.s.skills.find(x => x.n === asked.n)
+    // The skill was deleted while this was out: there is nothing for the answer to go onto.
+    if (!now) return
+    // The entry moved on while this was out (a list refresh named another id or a newer rev, or the skill was deleted and made
+    // again under the name): this answer is for a version no longer listed. Drop it and read the one that is.
+    if (now.id !== asked.id || now.rev !== asked.rev) return this.readSkill(asked.n, attempt)
+    // The answer is for another skill than the one listed (the list is behind a delete and make-again) or an older version of
+    // it: not this entry's. Read the list again and ask once more; a second miss is a plain failure, never a wrong page.
+    if (page.id !== now.id || (page.rev !== undefined && now.rev !== undefined && page.rev < now.rev)) {
+      if (attempt >= 1) throw new AgentError('conflict', 'That skill changed while it was opening. Open it again.')
+      await this.loadSkills(false, true)
+      // Not through `readSkill`: it would find this very read in flight and wait on itself.
+      return this.readSkillPage(this.s.skills.find(x => x.n === asked.n) ?? now, attempt + 1)
+    }
     // A brand skill's page also carries the rev and sharing of the version it read: the sharing click sends that rev (route 87).
-    const read = page.id !== undefined && page.id === id && page.rev !== undefined && page.visibility !== undefined ? { rev: page.rev, visibility: page.visibility } : {}
-    this.patch({ skills: this.s.skills.map(x => (x.n === name ? { ...x, ...read, body: page.body, references: page.references, tools: page.tools, updatedAt: page.updatedAt } : x)) })
+    const read = page.id !== undefined && page.rev !== undefined && page.visibility !== undefined ? { rev: page.rev, visibility: page.visibility } : {}
+    this.patch({ skills: this.s.skills.map(x => (x.n === asked.n ? { ...x, ...read, body: page.body, references: page.references, tools: page.tools, updatedAt: page.updatedAt } : x)) })
   }
   /** Route 85: a brand skill, at its rev. Off the list at once; back (as the server has it) on a refusal. */
   deleteSkill = this.needs((k, name: string): Promise<void> => {
@@ -1615,6 +1639,9 @@ export class HttpAgent implements AgentClient {
   setSkillSharing = this.needs((k, name: string, visibility: BrandSkillVisibility): Promise<void> => {
     const s = this.s.skills.find(x => x.n === name)
     if (!s || !s.mine || s.id === undefined || s.rev === undefined) return this.refuseLocal('forbidden', "Only your team's own skills can be shared.")
+    // Sharing gives the team the instructions of the version the person has read: with none on screen (a refresh named a newer
+    // version, and its page isn't read yet) there is no version to share.
+    if (s.body === undefined) return this.refuseLocal('conflict', 'This skill changed. Wait for it to open again, then share it.')
     const { id, rev } = s
     const change = (st: Slices, now: SkillDef): Slices => ({ ...st, skills: st.skills.map(x => (x.id === id ? { ...x, ...now, body: x.body, tools: x.tools, updatedAt: x.updatedAt } : x)) })
     return this.write<SkillDef>({

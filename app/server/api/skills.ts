@@ -9,7 +9,9 @@
 // admin every one, each with its owner (`by`) and `visibility`; the Inhouse team the team's only. A private skill is
 // its maker's until a person shares it, so the Inhouse team never reads one.
 import { BrandSkillIdSchema } from '../../shared/contract/audit.ts'
-import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSchema, SkillPageSchema } from '../../shared/contract/skill.ts'
+import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSchema, SkillPageSchema, SkillPageV1Schema } from '../../shared/contract/skill.ts'
+import type { SkillReference } from '../../shared/contract/skill.ts'
+import { ENGINE_SKILL_LINE, SKILL_PAGE_HEADER, SKILL_PAGE_SHAPE } from '../../shared/protocol/skill-page.ts'
 import type { SkillDef } from '../../shared/contract/skill.ts'
 import { REASON } from '../../shared/contract/error-codes.ts'
 import { brandSkillNameProblem } from '../../shared/protocol/brand-skills.ts'
@@ -57,17 +59,25 @@ export const listSkills: Handler = async c => {
   return apiJson(SkillsAnswerSchema.parse([...SKILLS, ...brand.map(s => brandSkillDef(s, may(s), memberIdOf(c)))]))
 }
 
-/** Route 84: one skill's instructions (no frontmatter; null for dataviz) and reference files, the tools it reads (none of ours reads a connected tool) and when it last changed. */
+/**
+ * Route 84: one skill's instructions (no frontmatter; null for dataviz) and reference files, the tools it reads (none of ours reads a connected tool) and when it last changed.
+ * The page's own client sends `SKILL_PAGE_HEADER`: it gets that shape. A tab opened before reference files came in has a strict
+ * parser that wants a string body and refuses `references` (even empty), so it is answered in the first shape: dataviz's
+ * body is the one engine line, no references.
+ */
 export const readSkill: Handler = async c => {
   if (new URL(c.request.url).search !== '') return apiError('invalid')
+  const modern = c.request.headers.get(SKILL_PAGE_HEADER) === SKILL_PAGE_SHAPE
+  const answer = ({ references, ...p }: { body: string | null; references?: SkillReference[]; tools: string[]; updatedAt: ReturnType<typeof instant> } & Record<string, unknown>) =>
+    apiJson(modern ? SkillPageSchema.parse({ ...p, references }) : SkillPageV1Schema.parse({ ...p, body: p.body ?? ENGINE_SKILL_LINE }))
   const name = c.params.name ?? ''
   const ours = ourSkillPage(name)
-  if (ours) return apiJson(SkillPageSchema.parse({ body: ours.body, references: ours.references, tools: [], updatedAt: instant(ours.changedAtMs) }))
+  if (ours) return answer({ body: ours.body, references: ours.references, tools: [], updatedAt: instant(ours.changedAtMs) })
   if (brandSkillNameProblem(name) !== null) return apiError('not_found')
   const s = await storesOf(c).brandSkills.get(name, readerOf(c))
   if (!s) return apiError('not_found')
   // The id and rev the sharing click sends (route 87), so it shares the version read here.
-  return apiJson(SkillPageSchema.parse({ body: s.body, tools: [], updatedAt: instant(s.updated_at_ms), id: s.id, rev: s.rev, description: s.description, visibility: s.visibility }))
+  return answer({ body: s.body, tools: [], updatedAt: instant(s.updated_at_ms), id: s.id, rev: s.rev, description: s.description, visibility: s.visibility })
 }
 
 /** Route 85: a brand skill at the rev last read. Unknown id 404 before who may; a stale rev is a conflict with the skill as it is. */

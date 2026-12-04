@@ -6,6 +6,8 @@ import { expect, test } from '@playwright/test'
 import { actor, call, expectError } from './kit.ts'
 import type { Who } from './kit.ts'
 
+/** What the page's own client sends on route 84 to read the current shape (see shared/protocol/skill-page.ts). */
+const CURRENT = { 'X-Inhouse-Skill-Page': '2' }
 const BUILT_INS = ['dataviz', 'pdf', 'word', 'spreadsheet', 'slides', 'skill-creator']
 
 for (const who of ['admin', 'memberA', 'memberB', 'inhouse'] as Who[]) {
@@ -33,7 +35,7 @@ test("each built-in is listed with the file's own description and the date its p
   for (const name of ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator']) {
     const entry = list.find(s => s.n === name)!
     expect(entry.d, name).toBe(/^description: (.*)$/m.exec(file(name))![1])
-    const r = await call(request, actor('admin'), 'GET', `/api/skills/${name}`)
+    const r = await call(request, actor('admin'), 'GET', `/api/skills/${name}`, { headers: CURRENT })
     expect(r.status, r.text).toBe(200)
     const page = r.json as { body: string; references: unknown[]; tools: string[]; updatedAt: { ms: number } }
     // The file minus its frontmatter (and Skill Creator's licence comment), as written.
@@ -42,9 +44,20 @@ test("each built-in is listed with the file's own description and the date its p
     expect(page.references, name).toBeInstanceOf(Array)
     expect(page.updatedAt, name).toEqual(entry.updatedAt)
   }
-  const dataviz = await call(request, actor('admin'), 'GET', '/api/skills/dataviz')
+  const dataviz = await call(request, actor('admin'), 'GET', '/api/skills/dataviz', { headers: CURRENT })
   expect(dataviz.status, dataviz.text).toBe(200)
   expect(dataviz.json).toMatchObject({ body: null, references: [], tools: [] })
+})
+
+test('a tab opened before reference files came in (no shape header) still gets the page it can parse: a string body, no references', async ({ request }) => {
+  for (const name of BUILT_INS) {
+    const r = await call(request, actor('admin'), 'GET', `/api/skills/${name}`)
+    expect(r.status, r.text).toBe(200)
+    const page = r.json as Record<string, unknown>
+    expect(typeof page.body, name).toBe('string')
+    expect(page, name).not.toHaveProperty('references')
+    expect(Object.keys(page).sort(), name).toEqual(['body', 'tools', 'updatedAt'])
+  }
 })
 
 test('the list takes no query, and no token is a 401', async ({ request }) => {

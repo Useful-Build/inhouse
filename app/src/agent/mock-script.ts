@@ -3,6 +3,7 @@
 import { chatScript, clockTimeOf, problems, seedTable } from './data'
 import { demoNow, nextLocalRunOf } from './demo-clock'
 import { listNames, skillMaker } from '../state/derive'
+import { madeSkillBody } from './made-skill'
 import type { RoutineCard, SeedTurn, SkillCard, SkillDef, ToolsData, MessagePart, Instant, ChatThread, AgentState, AgentData, DemoContext } from './types'
 import type { Script, RunInfo } from './mock'
 import { webFetchMode, webSearchOn } from '../../shared/contract/settings-table'
@@ -623,8 +624,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
       parts: [text(s.reply.find(x => x.type === 'text')!.text!), { type: 'skill', skill }],
       after: (info, replaces) => {
         const def: SkillDef = { n: skill.name, d: skill.desc, icon: 'menu_book', need: 0, by: `${h.k.meName()}, in a chat`, used: 'New today', mine: true, canChange: true, madeByMe: true, visibility: 'private',
-          // The instructions the demo's chat "wrote": a skill's page always has some to show.
-          body: `## What it does\n\n${skill.desc}\n\n## What it reads\n\n${skill.tools}\n` }
+          body: madeSkillBody(skill.desc, skill.tools) }
         // Regenerate or Edit of the question that made a skill updates that skill instead of adding a second.
         const old = replaces ? h.runInfo.get(replaces)?.skill : undefined
         const at = old === undefined ? -1 : h.state.skillsExtra.findIndex(x => x.n === old)

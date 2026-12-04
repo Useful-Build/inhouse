@@ -8,7 +8,7 @@
 //    the skill shown as shared; a stale rev doesn't show the skill as the server has it; the no_owner refusal isn't in plain words;
 //  - the Inhouse team cannot read the skills list on start without a grant (route 79 is technical; route 84's text stays grant-gated).
 import fc from 'fast-check'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { HttpAgent } from './client'
 import { me, reads, server } from './testing/fake-server'
 import { MAKER_PRIVATE_SKILLS_FULL_TEXT, PRIVATE_SKILLS_FULL_TEXT, SHARE_RUN_FULL_TEXT, SHARE_TOO_LARGE_TEXT, TEAM_SKILLS_FULL_TEXT } from '../../../shared/protocol/skill-caps'
@@ -21,6 +21,11 @@ const brand = (o: Record<string, unknown> = {}) => ({
   n: 'weekly-report', d: 'Writes the weekly report.', icon: 'menu_book', need: 0, by: 'Dana Example', used: '', mine: true,
   updatedAt: at(NOW - 60_000), id: 'bs_AAAAAAAAAAAAAAAAAAAAAA', rev: 2, canChange: true, ...o,
 })
+const BRAND_ID = 'bs_AAAAAAAAAAAAAAAAAAAAAA'
+/** Route 84's answer for the brand skill: the version it read (id, rev) and its sharing. */
+const brandPage = (o: Record<string, unknown> = {}) => ({
+  body: '# Weekly report\n\nRead the orders.', tools: [], references: [], updatedAt: at(NOW - 60_000), id: BRAND_ID, rev: 2, description: 'Writes the weekly report.', visibility: 'private', ...o,
+})
 const body = (r: Req) => JSON.parse(r.body ?? 'null') as Record<string, unknown>
 
 async function loaded(routes: Routes) {
@@ -32,7 +37,7 @@ async function loaded(routes: Routes) {
 
 describe('the client: skills', () => {
   test("loadSkill reads a skill's instructions once (route 84), and a refresh keeps them while the skill hasn't changed", async () => {
-    const page = { body: '# Weekly report\n\nRead the orders.', tools: [], updatedAt: at(NOW - 60_000) }
+    const page = brandPage()
     let list = [OURS, brand()]
     const { agent, calls } = await loaded({ ...reads(), 'GET /api/skills': () => ({ body: list }), 'GET /api/skills/weekly-report': { body: page } })
     await agent.loadSkill('weekly-report')
@@ -230,7 +235,8 @@ describe('the client: skills', () => {
 
   test('setSkillSharing posts route 87 with the visibility and the rev, shows it at once and keeps the server answer', async () => {
     const path = '/api/skills/brand/bs_AAAAAAAAAAAAAAAAAAAAAA/sharing'
-    const { agent, calls } = await loaded({ ...reads(), 'GET /api/skills': { body: [OURS, brand({ visibility: 'private' })] }, [`POST ${path}`]: { body: brand({ rev: 3, visibility: 'team' }) } })
+    const { agent, calls } = await loaded({ ...reads(), 'GET /api/skills': { body: [OURS, brand({ visibility: 'private' })] }, 'GET /api/skills/weekly-report': { body: brandPage() }, [`POST ${path}`]: { body: brand({ rev: 3, visibility: 'team' }) } })
+    await agent.loadSkill('weekly-report')
     const done = agent.setSkillSharing('weekly-report', 'team')
     expect(agent.read().skills.find(s => s.n === 'weekly-report')!.visibility).toBe('team')
     await done
@@ -248,11 +254,13 @@ describe('the client: skills', () => {
 
   test("a refused sharing puts it back: no_owner says to delete the skill, a stale rev (409) shows the skill as the server has it", async () => {
     const path = '/api/skills/brand/bs_AAAAAAAAAAAAAAAAAAAAAA/sharing'
-    const gone = await loaded({ ...reads(), 'GET /api/skills': { body: [OURS, brand({ visibility: 'team', by: 'a former member' })] }, [`POST ${path}`]: { status: 403, body: { error: { code: 'forbidden', reason: 'no_owner' } } } })
+    const gone = await loaded({ ...reads(), 'GET /api/skills': { body: [OURS, brand({ visibility: 'team', by: 'a former member' })] }, 'GET /api/skills/weekly-report': { body: brandPage({ visibility: 'team' }) }, [`POST ${path}`]: { status: 403, body: { error: { code: 'forbidden', reason: 'no_owner' } } } })
+    await gone.agent.loadSkill('weekly-report')
     await expect(gone.agent.setSkillSharing('weekly-report', 'private')).rejects.toMatchObject({ code: 'forbidden', reason: 'no_owner', message: expect.stringContaining('delete it instead') })
     expect(gone.agent.read().skills.find(s => s.n === 'weekly-report')!.visibility).toBe('team')
     const current = brand({ rev: 4, visibility: 'team' })
-    const stale = await loaded({ ...reads(), 'GET /api/skills': { body: [OURS, brand({ visibility: 'private' })] }, [`POST ${path}`]: { status: 409, body: { error: { code: 'conflict', current } } } })
+    const stale = await loaded({ ...reads(), 'GET /api/skills': { body: [OURS, brand({ visibility: 'private' })] }, 'GET /api/skills/weekly-report': { body: brandPage() }, [`POST ${path}`]: { status: 409, body: { error: { code: 'conflict', current } } } })
+    await stale.agent.loadSkill('weekly-report')
     await expect(stale.agent.setSkillSharing('weekly-report', 'team')).rejects.toMatchObject({ code: 'conflict' })
     expect(stale.agent.read().skills.find(s => s.n === 'weekly-report')).toMatchObject({ rev: 4, visibility: 'team' })
   })
@@ -267,7 +275,8 @@ describe('the client: skills', () => {
   ] as const)('a sharing refused at a skill cap (%s, to %s, made by me: %s) says which cap, the number and what to do, and puts the skill back', async (reason, to, madeByMe, words) => {
     const path = '/api/skills/brand/bs_AAAAAAAAAAAAAAAAAAAAAA/sharing'
     const from = to === 'team' ? 'private' : 'team'
-    const { agent } = await loaded({ ...reads(), 'GET /api/skills': { body: [OURS, brand({ visibility: from, madeByMe })] }, [`POST ${path}`]: { status: 400, body: { error: { code: 'invalid', reason } } } })
+    const { agent } = await loaded({ ...reads(), 'GET /api/skills': { body: [OURS, brand({ visibility: from, madeByMe })] }, 'GET /api/skills/weekly-report': { body: brandPage({ visibility: from }) }, [`POST ${path}`]: { status: 400, body: { error: { code: 'invalid', reason } } } })
+    await agent.loadSkill('weekly-report')
     await expect(agent.setSkillSharing('weekly-report', to)).rejects.toMatchObject({ code: 'invalid', reason, message: words })
     expect(agent.read().skills.find(s => s.n === 'weekly-report')!.visibility).toBe(from)
   })
@@ -299,5 +308,146 @@ describe('the client: skills', () => {
     expect(agent.read().skills.find(s => s.n === 'weekly-report')).toMatchObject({ rev: 4, body: '# New' })
     await agent.setSkillSharing('weekly-report', 'team')
     expect(body(calls.filter(c => c.method === 'POST').at(-1)!)).toEqual({ visibility: 'team', ifRev: 4 })
+  })
+
+  // ----- a wrong version of a skill never reaches the screen or Share (round-1 review) -----
+  const ID_B = 'bs_BBBBBBBBBBBBBBBBBBBBBB'
+  const mine = (agent: HttpAgent) => agent.read().skills.find(s => s.n === 'weekly-report')
+  /** A client whose route 84 answers wait for the test to let them go, one gate per call, in the order the calls come. */
+  async function gated(routes: Routes) {
+    const gates: { release: () => void }[] = []
+    const s = server({ ...reads(), ...routes })
+    const fetchGated: typeof fetch = async (input, init) => {
+      if (String(input).includes('/api/skills/weekly-report')) {
+        const mark = s.calls.filter(c => c.path === '/api/skills/weekly-report').length // calls so far, before this one is recorded
+        const gate = new Promise<void>(r => { gates[mark] = { release: r } })
+        const res = await s.fetch(input, init) // recorded now: the answer is built when the call is made, the wait is after
+        await gate
+        return res
+      }
+      return s.fetch(input, init)
+    }
+    const agent = new HttpAgent({ fetch: fetchGated, now: () => NOW })
+    await agent.whenLoaded()
+    return { agent, calls: s.calls, release: (i: number) => gates[i]!.release() }
+  }
+
+  test('an edit that leaves the date equal (or earlier) still moves the rev: the old instructions go, and Share is refused until the new ones are read, then sent at their rev', async () => {
+    const date = at(NOW - 60_000)
+    let list = [OURS, brand({ rev: 2, updatedAt: date })]
+    let page = brandPage({ rev: 2, updatedAt: date })
+    const { agent, calls } = await loaded({
+      ...reads(), 'GET /api/skills': () => ({ body: list }), 'GET /api/skills/weekly-report': () => ({ body: page }),
+      [`POST /api/skills/brand/${BRAND_ID}/sharing`]: { body: brand({ rev: 4, visibility: 'team' }) },
+    })
+    await agent.loadSkill('weekly-report')
+    expect(mine(agent)).toMatchObject({ rev: 2, body: page.body })
+    // Same date and an earlier one, both with a newer rev (a clock that went back, or two saves in one second).
+    for (const updatedAt of [date, at(NOW - 120_000)]) {
+      list = [OURS, brand({ rev: 3, updatedAt })]
+      await agent.refresh('skills')
+      expect(mine(agent), `updatedAt ${updatedAt.ms}`).toMatchObject({ rev: 3 })
+      expect(mine(agent)!.body).toBeUndefined()
+      list = [OURS, brand({ rev: 2, updatedAt: date })]
+      await agent.refresh('skills')
+      await agent.loadSkill('weekly-report')
+    }
+    list = [OURS, brand({ rev: 3, updatedAt: date })]
+    await agent.refresh('skills')
+    // The new version's instructions have not been read: Share has no version to share, so it sends nothing.
+    await expect(agent.setSkillSharing('weekly-report', 'team')).rejects.toMatchObject({ code: 'conflict' })
+    expect(calls.some(c => c.method === 'POST')).toBe(false)
+    expect(mine(agent)!.visibility).not.toBe('team')
+    page = brandPage({ rev: 3, body: '# Edited\n\nNew steps.', updatedAt: date })
+    await agent.loadSkill('weekly-report')
+    expect(mine(agent)).toMatchObject({ rev: 3, body: '# Edited\n\nNew steps.' })
+    await agent.setSkillSharing('weekly-report', 'team')
+    expect(body(calls.find(c => c.method === 'POST')!)).toEqual({ visibility: 'team', ifRev: 3 })
+  })
+
+  test("a late route 84 answer for a deleted skill never goes onto a new skill made under the same name: it is dropped and the current one is read", async () => {
+    let list = [OURS, brand({ id: BRAND_ID, rev: 2 })]
+    let call = 0
+    const { agent, calls, release } = await gated({
+      'GET /api/skills': () => ({ body: list }),
+      'GET /api/skills/weekly-report': () => ({ body: ++call === 1 ? brandPage({ body: '# The deleted one\n\nSECRET-A' }) : brandPage({ id: ID_B, rev: 1, body: '# The new one' }) }),
+    })
+    const first = agent.loadSkill('weekly-report') // the old skill's page is on its way, held
+    // Meanwhile the skill was deleted and a new one made under its name (another id, rev 1).
+    list = [OURS, brand({ id: ID_B, rev: 1 })]
+    await agent.refresh('skills')
+    expect(mine(agent)).toMatchObject({ id: ID_B, rev: 1 })
+    release(0) // the held answer for the deleted skill arrives
+    // It is dropped, and the current skill's page is asked for (the second call, held in its turn).
+    await vi.waitFor(() => expect(calls.filter(c => c.path === '/api/skills/weekly-report')).toHaveLength(2))
+    expect(JSON.stringify(agent.read().skills)).not.toContain('SECRET-A')
+    release(1)
+    await first
+    expect(JSON.stringify(agent.read().skills)).not.toContain('SECRET-A')
+    expect(mine(agent)).toMatchObject({ id: ID_B, rev: 1, body: '# The new one' })
+    expect(calls.filter(c => c.path === '/api/skills/weekly-report')).toHaveLength(2)
+  })
+
+  test('a late answer for an older rev is dropped too (the list moved on while it was out), and a second ask while it is out shares the read of the current one', async () => {
+    let list = [OURS, brand({ rev: 2 })]
+    let call = 0
+    const { agent, calls, release } = await gated({
+      'GET /api/skills': () => ({ body: list }),
+      'GET /api/skills/weekly-report': () => ({ body: ++call === 1 ? brandPage({ rev: 2, body: '# Old steps' }) : brandPage({ rev: 3, body: '# New steps' }) }),
+    })
+    const first = agent.loadSkill('weekly-report')
+    list = [OURS, brand({ rev: 3 })]
+    await agent.refresh('skills')
+    release(0)
+    // The old answer is dropped and the current version is asked for. Asked again for it while it is out: one read, not two.
+    await vi.waitFor(() => expect(calls.filter(c => c.path === '/api/skills/weekly-report')).toHaveLength(2))
+    const a = agent.loadSkill('weekly-report'), b = agent.loadSkill('weekly-report')
+    release(1)
+    await Promise.all([first, a, b])
+    expect(mine(agent)).toMatchObject({ rev: 3, body: '# New steps' })
+    expect(calls.filter(c => c.path === '/api/skills/weekly-report')).toHaveLength(2)
+  })
+
+  test('a skill deleted while its page is out: the answer finds nothing to go onto, and no entry comes back', async () => {
+    let list = [OURS, brand()]
+    const { agent, release } = await gated({ 'GET /api/skills': () => ({ body: list }), 'GET /api/skills/weekly-report': { body: brandPage() } })
+    const read = agent.loadSkill('weekly-report')
+    list = [OURS]
+    await agent.refresh('skills')
+    release(0)
+    await read
+    expect(agent.read().skills.map(s => s.n)).toEqual(['pdf'])
+  })
+
+  test('the list is behind a delete and make-again: the page answers for the new id while the entry is the old one. The answer is not attached; the list is read again and the page asked once more', async () => {
+    let list = [OURS, brand({ id: BRAND_ID })]
+    const { agent, calls } = await loaded({
+      ...reads(), 'GET /api/skills': () => ({ body: list }),
+      'GET /api/skills/weekly-report': () => ({ body: brandPage({ id: ID_B, rev: 1, body: '# The new one' }) }),
+    })
+    list = [OURS, brand({ id: ID_B, rev: 1 })] // what the next list read says
+    // The client's entry is still the old id: it learns the new one from the re-read, not from the page.
+    await agent.loadSkill('weekly-report')
+    expect(mine(agent)).toMatchObject({ id: ID_B, rev: 1, body: '# The new one' })
+    expect(calls.filter(c => c.path === '/api/skills/weekly-report')).toHaveLength(2)
+  })
+
+  test('twice the page and the list disagree: a plain failure, and the answer is never shown', async () => {
+    const { agent } = await loaded({
+      ...reads(), 'GET /api/skills': { body: [OURS, brand({ id: BRAND_ID })] },
+      'GET /api/skills/weekly-report': { body: brandPage({ id: ID_B, rev: 1, body: '# Not this skill' }) },
+    })
+    await expect(agent.loadSkill('weekly-report')).rejects.toMatchObject({ code: 'conflict' })
+    expect(mine(agent)!.body).toBeUndefined()
+  })
+
+  test('the page asks for the current shape of route 84 (the header an older server ignores and a newer one needs)', async () => {
+    const { agent, calls } = await loaded({ ...reads(), 'GET /api/skills': { body: [OURS] }, 'GET /api/skills/pdf': { body: { body: null, references: [], tools: [], updatedAt: at(NOW) } } })
+    await agent.loadSkill('pdf')
+    const call = calls.find(c => c.path === '/api/skills/pdf')!
+    const header = Object.entries(call.headers).find(([k]) => k.toLowerCase() === 'x-inhouse-skill-page')
+    expect(header?.[1]).toBe('2')
+    // The current parser reads dataviz's `null` body as "none to show".
+    expect(agent.read().skills[0]!.body).toBeNull()
   })
 })

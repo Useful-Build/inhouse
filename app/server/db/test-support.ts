@@ -64,7 +64,7 @@ export const personPrincipal = (memberId: string, role: 'member' | 'admin'): Pri
  * A handler's context. `requireObject` records each object and applies the owner rule (a `personal` row): enough to
  * prove a handler calls it with the right object before it writes; the matrix's own tests cover the rule itself.
  */
-export function ctx(stores: Stores, principal: Principal, init: { method?: string; path: string; body?: unknown; params?: Record<string, string>; nowMs?: number }) {
+export function ctx(stores: Stores, principal: Principal, init: { method?: string; path: string; body?: unknown; params?: Record<string, string>; nowMs?: number; headers?: Record<string, string> }) {
   const objects: Parameters<RequireObject>[0][] = []
   const requireObject: RequireObject = object => {
     objects.push(object)
@@ -75,7 +75,7 @@ export function ctx(stores: Stores, principal: Principal, init: { method?: strin
     request: new Request(`http://brand.localhost:8787${init.path}`, {
       method: init.method ?? 'GET',
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
-      headers: init.body === undefined ? {} : { 'Content-Type': 'application/json' },
+      headers: { ...(init.body === undefined ? {} : { 'Content-Type': 'application/json' }), ...init.headers },
     }),
     principal,
     params: init.params ?? {},

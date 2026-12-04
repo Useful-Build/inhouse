@@ -1,15 +1,16 @@
 // Skills: the list, and each skill's own page (#/skills/<name>).
-import { AgentError, agent, demo } from '../agent'
+import { agent, demo } from '../agent'
 import { keepUnitsTogether } from '../agent/clock'
 import { stageLocked, whenOf } from '../state/derive'
 import { display, nowOf } from '../state/display'
 import { fmtDay, fmtDayWord, fmtTime } from '../lib/format'
 import { skillBySlug, skillSlugs, useCtx, useUi } from '../state/store'
 import type { SkillTab } from '../state/store'
-import type { AgentErrorCode, BrandSkillVisibility, SkillDef } from '../agent'
+import type { BrandSkillVisibility, SkillDef } from '../agent'
 import { BRAND_SKILL_NO_OWNER_TEXT } from '../../shared/contract/error-codes'
+import { ENGINE_SKILL_LINE } from '../../shared/protocol/skill-page'
 import type { ReactNode } from 'react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Separator } from '@/components/ui/separator'
@@ -20,13 +21,12 @@ import { Confirm, SearchBox, TAP } from '../ui/fields'
 import { Disclosures } from '../ui/disclosures'
 import { LoadError } from '../ui/retry'
 import { GiveQuestion } from './settings/GiveQuestion'
+import { useSkillRead } from './skill-read'
 import { sharingHelp, sharingLabel, sharingOf, shareQuestion } from './skill-sharing'
 import { rememberTrigger, triggerTogglesMenu } from '../ui/dialogs'
 import { Markdown } from './chat/markdown'
 
 const SECTION_HEAD = 'mb-1.5'
-/** What the page says where an engine skill's instructions would be: they aren't ours to show. */
-const ENGINE_SKILL_LINE = "This skill is built into the engine your Inhouse agent runs on, so its instructions aren't shown here."
 const TABS: [SkillTab, string][] = [['all', 'All'], ['team', 'By Inhouse team'], ['mine', 'By your team']]
 /** What a new chat starts with to make a skill: the agent's Skill Creator takes it from there. */
 export const CREATE_SKILL_PROMPT = 'Create a skill that '
@@ -197,18 +197,7 @@ export function SkillPage() {
   // The instructions come separately (the demo's are their own chunk): ask for them once the page knows its skill. A read that
   // failed says so on the page, with Retry (`tries` asks again).
   const want = s && s.body === undefined ? s.n : null
-  const [failed, setFailed] = useState<AgentErrorCode | null>(null)
-  const [tries, setTries] = useState(0)
-  useEffect(() => {
-    if (!want) return
-    let current = true
-    agent.loadSkill(want).catch((err: unknown) => {
-      console.warn(`Inhouse: could not load the instructions for ${want}.`, err)
-      if (current) setFailed(err instanceof AgentError ? err.code : 'unknown')
-    })
-    return () => { current = false }
-  }, [want, tries])
-  const retry = () => { setFailed(null); setTries(t => t + 1) }
+  const { failed, retry } = useSkillRead(want, name => agent.loadSkill(name))
   // App shows the list in place of a skill it doesn't know (and moves the route there once the skills have loaded).
   if (!s) return null
   const locked = stageLocked(ctx, s.need)
@@ -227,6 +216,8 @@ export function SkillPage() {
   const label = sharingLabel(s)
   const help = sharingHelp(s)
   const mayShare = canChange && visibility !== undefined
+  // Sharing gives the team the version the person has read: while its instructions are not on screen (a refresh named a newer version and its page is being read) the switch waits.
+  const unread = demo === null && s.body === undefined
   // A team skill whose maker has left can't go back to private: the switch says why, and an admin deletes it instead.
   const ownerless = visibility === 'team' && s.makerLeft === true
   const mayEdit = canChange && visibility !== 'team' && (visibility === undefined || s.madeByMe === true)
@@ -256,7 +247,7 @@ export function SkillPage() {
       <div className="mt-3 flex items-center justify-between gap-3">
         <span data-sharing-label className="text-md font-medium">{label}</span>
         {mayShare && (
-          <Switch on={visibility === 'team'} label={`Share ${s.n} with the whole team`} reason={ownerless ? BRAND_SKILL_NO_OWNER_TEXT : undefined} disabled={saving}
+          <Switch on={visibility === 'team'} label={`Share ${s.n} with the whole team`} reason={ownerless ? BRAND_SKILL_NO_OWNER_TEXT : undefined} disabled={saving || unread}
             onChange={() => (visibility === 'team' ? share('private') : setSharing(true))} />
         )}
       </div>

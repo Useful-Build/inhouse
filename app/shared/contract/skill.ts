@@ -65,6 +65,15 @@ export const SkillPageSchema = z.strictObject({
 })
 export type SkillPage = z.infer<typeof SkillPageSchema>
 
+/**
+ * Route 84 as it was before reference files: the shape a tab opened before that deploy parses (strictly: a string body, no
+ * `references`). The server answers a client that doesn't send `SKILL_PAGE_HEADER` in this shape; it goes when no such tab can be open.
+ */
+export const SkillPageV1Schema = z.strictObject({
+  body: z.string(), tools: z.array(z.string()), updatedAt: InstantSchema,
+  id: z.string().optional(), rev: z.number().int().min(1).optional(), description: z.string().optional(), visibility: BrandSkillVisibilitySchema.optional(),
+})
+
 /** Route 85, `POST /api/skills/brand/:id/delete`: the brand skill at the revision last read. */
 export const BrandSkillDeleteInputSchema = z.strictObject({ ifRev: z.number().int().min(1).max(999_999_999) })
 
