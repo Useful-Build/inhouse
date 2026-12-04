@@ -33,7 +33,7 @@ export const FAILURE_TEXT: Record<TurnFailure, string> = {
 }
 
 /**
- * A failed turn's words. `cheaper`: the cheaper mode the server named for a `cap_reached` turn (a person's chat turn on a
+ * A failed turn's words. `cheaper`: the cheaper mode the server named for a turn stopped at the cap (a person's chat turn on a
  * model with something cheaper below it); absent, nothing is suggested (S-45 round 1: never a model that isn't there).
  */
 export function failureText(reason: TurnFailure, cheaper: string | undefined): string {
