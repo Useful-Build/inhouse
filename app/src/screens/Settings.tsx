@@ -1,6 +1,5 @@
 // Settings: menu on the left, content on the right.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { ComponentProps } from 'react'
 import { cn } from '@/lib/utils'
 import { agent, demo } from '../agent'
 import type { SupportGrant } from '../agent'
@@ -8,8 +7,6 @@ import { keepUnitsTogether } from '../agent/clock'
 import { STAGE_TAGS, memberFor, stageLocked, userName } from '../state/derive'
 import { backToSettingsMenu, useCtx, useUi } from '../state/store'
 import { Avatar, Button, EmptyState, Icon, IconButton, InhouseMark, NavItem, PageHeader, SectionHeader, StageTag, Switch, SwitchLook } from '../ui'
-import { REASON, overCeilingText } from '../../shared/contract/error-codes'
-import { AgentError } from '../agent/types'
 import { Confirm, SearchBox, Select, TAP } from '../ui/fields'
 import { Badge } from '@/components/ui/badge'
 import { GRANT_HOURS } from '../../shared/contract/keys'
@@ -28,11 +25,12 @@ import { useNotifyChannels } from './settings/notify-channels'
 import { waitingList } from './settings/waiting-list'
 import { Input } from '@/components/ui/input'
 import { PHOTO_MAX_BYTES, PHOTO_TYPES, PhotoDecodeError, squarePhoto } from '../ui/photo'
-import { checkField, hasSlack, menuFor, settingsPage } from './settings/content'
+import { hasSlack, menuFor, settingsPage } from './settings/content'
+import { TypedField, fieldProps } from './settings/TypedField'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTheme } from '@/lib/theme'
 import { saveBlob } from '@/lib/save-file'
-import type { Env, FieldType, Row } from './settings/content'
+import type { Env, Row } from './settings/content'
 
 /** Upload and Remove for a person's photo. Saved through the agent, so every avatar updates at once. */
 function PhotoControl({ personId, locked }: { personId: string; locked: boolean }) {
@@ -73,11 +71,6 @@ const toastSaved = () => {
   savedTimer = setTimeout(() => useUi.getState().showToast('Saved', { icon: 'check', ms: 2000, key: 'saved' }), 600)
 }
 
-const FIELD = 'box-border h-9.5 w-55 max-w-full rounded-lg bg-card px-3.25 text-base text-foreground shadow-none focus-visible:border-foreground/45 focus-visible:shadow-halo focus-visible:ring-0 md:text-base'
-
-const fieldProps = (row: Row, disabled: boolean): ComponentProps<typeof Input> =>
-  ({ type: 'text', 'aria-label': row.title, disabled, autoComplete: 'off', spellCheck: false, className: FIELD })
-
 /**
  * A settings text field. A plain field saves as you type. A typed one (an amount, an email) is checked when it loses
  * focus or on Enter: a wrong value shows why under the field and isn't saved; a right one is saved, in its tidy form.
@@ -106,55 +99,6 @@ function PlainField({ row, disabled }: { row: Row; disabled: boolean }) {
           if (e.target.value.trim() && e.target.value.length <= 80) { tell(agent.setSetting(row.key!, e.target.value), row); toastSaved() }
         }} />
       {error && <p id={errorId} className="m-0 w-55 max-w-full text-sm text-destructive-text">{error}</p>}
-    </div>
-  )
-}
-
-function TypedField({ row, type, disabled }: { row: Row; type: FieldType; disabled: boolean }) {
-  const [draft, setDraft] = useState(row.value)
-  const [error, setError] = useState<string | null>(null)
-  // A change to the saved value from outside (Reset demo, another tab, the tidy form of what was typed) shows, and the
-  // field keeps focus, so Enter can save and stay in place.
-  const [saved, setSaved] = useState(row.value)
-  if (saved !== row.value) { setSaved(row.value); setDraft(row.value); setError(null) }
-  const common = fieldProps(row, disabled)
-  const errorId = `field-error-${row.key}`
-  // A cap over the plan's limit (A3, mockup 3A) shows as it's typed, with a way to ask the Inhouse team to raise it.
-  const over = row.limit !== undefined ? overCeilingText(row.limit, true) : null
-  // The server's own over-the-limit refusal (a ceiling lowered since the page read it) offers the same way to ask.
-  const [refusedOver, setRefusedOver] = useState(false)
-  const commit = () => {
-    const r = checkField(type, draft, row.limit)
-    setRefusedOver(false)
-    if ('error' in r) { setError(r.error); return }
-    setError(null)
-    if (r.value === row.value) { setDraft(r.value); return }
-    const write = agent.setSetting(row.key!, r.value)
-    tell(write, row)
-    write.catch((e: unknown) => { if (e instanceof AgentError && e.reason === REASON.overCeiling) { setError(e.message); setRefusedOver(true) } })
-    // Saved once, not while typing, so it says so straight away.
-    useUi.getState().showToast('Saved', { icon: 'check', ms: 2000, key: 'saved' })
-  }
-  return (
-    <div className="flex max-w-full flex-col items-end gap-1.5">
-      <Input {...common} value={draft} inputMode={type === 'money' || type === 'jobBudget' ? 'decimal' : 'email'} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined}
-        onChange={e => {
-          const r = over ? checkField(type, e.target.value, row.limit) : null
-          setDraft(e.target.value)
-          setError(r && 'error' in r && r.error === over ? over : null)
-          setRefusedOver(false)
-        }}
-        onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commit() } }} />
-      {/* Always in the page, so a refusal that appears is read out (a live region added with its text often isn't). */}
-      <div aria-live="polite" className="contents">
-      {error && (
-        <p id={errorId} className="m-0 w-55 max-w-full text-sm text-pretty text-destructive-text">
-          {error}
-          {(error === over || refusedOver) && <> <Button variant="link" className="h-auto p-0 align-baseline text-sm" onMouseDown={e => e.preventDefault()}
-            onClick={() => useUi.getState().openTeam('change', `Please raise our plan's monthly limit. We'd like a cap of ${draft.trim()}.`)}>Ask to raise it</Button></>}
-        </p>
-      )}
-      </div>
     </div>
   )
 }
