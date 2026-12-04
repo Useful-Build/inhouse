@@ -35,6 +35,10 @@ export const SkillDefSchema = z.object({
    * routine runs. A member lists the team's and their own; an admin lists every one.
    */
   visibility: BrandSkillVisibilitySchema.optional(),
+  /** A brand skill the reader made (its `created_by` is the reader): "Only you" and "Edit in a chat" go by this, never by name. */
+  madeByMe: z.boolean().optional(),
+  /** A brand skill whose maker's data is deleted (`by` reads "a former member"): a team one can't go back to private. */
+  makerLeft: z.boolean().optional(),
 })
 export type SkillDef = z.infer<typeof SkillDefSchema>
 
@@ -58,11 +62,7 @@ export const BrandSkillDeleteInputSchema = z.strictObject({ ifRev: z.number().in
  */
 export const BrandSkillSharingInputSchema = z.strictObject({ visibility: BrandSkillVisibilitySchema, ifRev: z.number().int().min(1).max(999_999_999) })
 
-/**
- * Route 87's `no_owner` refusal in plain words: a team skill whose maker's data is deleted can't go back to Just me (it
- * would load in nobody's chats).
- */
-export const BRAND_SKILL_NO_OWNER_TEXT = 'The person who made this skill has left, so as Just me it would be used in nobody\'s chats. If the team shouldn\'t use it any more, delete it instead.'
+export { BRAND_SKILL_NO_OWNER_TEXT } from './error-codes.ts'
 
 export const SkillSuggestionSchema = z.object({ n: z.string(), d: z.string(), icon: z.string() })
 export type SkillSuggestion = z.infer<typeof SkillSuggestionSchema>

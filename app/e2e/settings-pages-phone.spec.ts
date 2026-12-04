@@ -70,7 +70,9 @@ test('Phone: Inhouse agent, Data and access and Audit log read as text, and thei
   await openFromMenu(page, 'Inhouse agent')
   await expect(page.getByRole('note')).toContainText('Change these on a computer.')
   await expect(main(page).getByRole('combobox')).toHaveCount(0)
-  await expect(main(page).getByRole('textbox')).toHaveCount(0)
+  // The only field is the websites list's Add (Wasim's pick 2B: an admin adds and removes websites on a phone too).
+  await expect(main(page).getByRole('textbox')).toHaveCount(1)
+  await expect(main(page).getByRole('textbox', { name: 'Add a website', exact: true })).toBeVisible()
   await expectRow(page, 'Tone', 'Friendly and short', 'Signs emails as')
   await expectRow(page, 'Signs emails as', 'The Northline team', 'Tone')
   await main(page).getByRole('button', { name: 'Open memory', exact: true }).click()

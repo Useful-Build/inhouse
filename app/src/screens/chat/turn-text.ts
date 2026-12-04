@@ -33,7 +33,7 @@ export const FAILURE_TEXT: Record<TurnFailure, string> = {
 export function fileRefusedText(name: string, reason: FileRefusalReason): string {
   const made = `Your Inhouse agent made ${name}, but`
   switch (reason) {
-    case FILE_REFUSAL.tooLarge: return `${made} it wasn't saved because it's too big.`
+    case FILE_REFUSAL.tooLarge: return `${made} it wasn't saved because it's too big (the limits are 20 MB for a text file, 50 MB for any other file and 200 MB for the whole answer).`
     case FILE_REFUSAL.tooMany: return `${made} it wasn't saved because this answer made too many files.`
     case FILE_REFUSAL.typeNotAllowed: return `${made} it wasn't saved because your team doesn't allow that type of file.`
     case FILE_REFUSAL.saveFailed: return `${made} it couldn't be saved. Ask again to try once more.`
@@ -54,7 +54,7 @@ export function filesLeftOutText(leftOut: readonly string[]): string {
   const names = paths.slice(0, LEFT_OUT_NAMED).map(p => p.replace(/^(inputs|outputs)\//, ''))
   const more = paths.length - names.length + (tail ? Number(tail[1]) : 0)
   const list = more > 0 ? `${names.join(', ')} and ${more} more` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]
-  return `Some of this chat's earlier files were too big to bring back together, so your Inhouse agent can't use these in this answer: ${list}.`
+  return `Some of this chat's earlier files were too big to bring back together or to check, so your Inhouse agent can't use these in this answer: ${list}.`
 }
 
 /** Why a turn that was waiting never ran. Null: nothing to say (the person removed or deleted it). */

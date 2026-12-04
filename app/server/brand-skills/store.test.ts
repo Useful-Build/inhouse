@@ -253,8 +253,9 @@ describe('routes 79, 84 and 85', () => {
     expect(asLeo.status).toBe(200)
     expect(names(asLeo.body)).toEqual(OURS)
     expect(names(await list(inhouse as never))).toEqual(OURS)
-    expect((await list(personPrincipal(DANA, 'member'))).at(-1)).toMatchObject({ n: 'weekly-report', by: 'Dana Example', visibility: 'private', canChange: true, rev: 1 })
-    expect((await list(personPrincipal(ADMIN, 'admin'))).at(-1)).toMatchObject({ n: 'weekly-report', by: 'Dana Example', visibility: 'private', canChange: true, rev: 1 })
+    // `madeByMe` is by member id, never by name: the maker's own reads true, an admin looking at it reads false.
+    expect((await list(personPrincipal(DANA, 'member'))).at(-1)).toMatchObject({ n: 'weekly-report', by: 'Dana Example', visibility: 'private', canChange: true, rev: 1, madeByMe: true, makerLeft: false })
+    expect((await list(personPrincipal(ADMIN, 'admin'))).at(-1)).toMatchObject({ n: 'weekly-report', by: 'Dana Example', visibility: 'private', canChange: true, rev: 1, madeByMe: false, makerLeft: false })
     // Shared: everyone sees it.
     await shared(s)
     const mine = (await list(personPrincipal(LEO, 'member'))).at(-1)!
@@ -434,7 +435,8 @@ describe('person deletion (members.pseudonymise)', () => {
     const asFormer = (await route(listSkills, personPrincipal(FORMER, 'member'), { path: '/api/skills' })).body as { n: string; canChange?: boolean }[]
     expect(asFormer.find(s => s.n === 'former-only')?.canChange).toBe(false)
     const asAdmin = (await route(listSkills, personPrincipal(ADMIN, 'admin'), { path: '/api/skills' })).body as { n: string; by: string; canChange?: boolean }[]
-    expect(asAdmin.find(s => s.n === 'former-only')).toMatchObject({ by: 'a former member', canChange: true })
+    expect(asAdmin.find(s => s.n === 'former-only')).toMatchObject({ by: 'a former member', canChange: true, madeByMe: false, makerLeft: true })
+    expect(asAdmin.find(s => s.n === 'admin-then-former')).toMatchObject({ madeByMe: true, makerLeft: false })
     const noGrantInhouse = { ...inhouse, grant: null }
     const asInhouse = (await route(listSkills, noGrantInhouse as never, { path: '/api/skills' })).body as { n: string; by: string; canChange?: boolean }[]
     expect(asInhouse.find(s => s.n === 'former-only')).toMatchObject({ by: 'a former member', canChange: false })
