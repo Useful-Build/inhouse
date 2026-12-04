@@ -532,6 +532,10 @@
   font-feature-settings: 'liga';
   user-select: none;
 }
+/* S-02b round 3: the box a drawn diagram sits in. Nothing in the figure paints outside it or is placed against anything
+ * but it (paint containment makes it the containing block even for a fixed figure), so a hostile figure can't cover the
+ * app's controls (src/screens/chat/markdown/diagram.tsx). */
+@utility figure-box { contain: paint; overflow: clip; }
 /* Text sitting straight on the dotted page gets a page-coloured soft patch. */
 @utility on-page { background: var(--background); box-shadow: 0 0 10px 8px var(--background); border-radius: 8px; }
 @utility page { position: relative; margin: 0 auto; padding: 24px var(--app-pad-x) 56px; box-sizing: border-box; }

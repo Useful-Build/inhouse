@@ -5,20 +5,23 @@
 import { useContext, useEffect, useState, useSyncExternalStore } from 'react'
 import { IconButton, Window, WindowHeader } from '../../../ui'
 import { saveBlob } from '@/lib/save-file'
-import { diagramFileName, failureOf, pngBlob, svgBlob } from './diagram-export'
-import type { DiagramFailure } from './diagram-export'
+import { diagramFileName, pngBlob, svgBlob } from './diagram-export'
 import { CodeSnippet } from '../../../ui/code-snippet'
 import { copyText } from '../copy'
 import { drawDiagram } from './diagram-engine'
+import { DiagramError } from './diagram-error'
+import type { DiagramWhy } from './diagram-error'
+import { figureCache } from './figure-cache'
 import { readTheme } from './diagram-theme'
 import { OpenFenceContext } from './open-fence'
 
-/** `why` (U-20): what kept it from being drawn, said in plain words. */
-export type DiagramView = { kind: 'drawing' } | { kind: 'ready'; svg: string } | { kind: 'failed'; why?: DiagramFailure }
-const FAILURE_WORDS: Record<DiagramFailure, string> = {
+/** `why` (U-20): what kept it from being drawn, as the engine's DiagramError says it (diagram-error.ts), never read from an error's words. */
+export type DiagramView = { kind: 'drawing' } | { kind: 'ready'; svg: string } | { kind: 'failed'; why?: DiagramWhy }
+// The reasons with plain words of their own. The others (`draw`, `long`, `sandbox`) get the plain line: no diagram is
+// refused for what it could load any more (S-02b draws it in a frame with no network), so that line is gone.
+const FAILURE_WORDS: Partial<Record<DiagramWhy, string>> = {
   syntax: "Couldn't draw this diagram: its syntax has a mistake.",
   html: "Couldn't draw this diagram: it uses HTML labels, which aren't drawn.",
-  web: "Couldn't draw this diagram: it could load something from the web, which isn't allowed.",
 }
 
 // The page's theme is the `dark` class on <html> (lib/theme.ts). Watched here rather than imported: that module needs a window at load.
@@ -31,15 +34,9 @@ const isDark = () => document.documentElement.classList.contains('dark')
 function useDark() { return useSyncExternalStore(subscribeTheme, isDark, () => false) }
 
 // Figures already drawn, by diagram number, theme and source, so a part drawn again (a chat opened again, the answer
-// re-rendered) shows its figure at once instead of drawing it again. Kept small: oldest out first.
-const drawn = new Map<string, string>()
-const DRAWN_MAX = 40
+// re-rendered) shows its figure at once instead of drawing it again. Kept small by size: oldest out first (figure-cache.ts).
+const drawn = figureCache()
 const drawnKey = (n: number, dark: boolean, source: string) => `${n}|${dark ? 'dark' : 'light'}|${source}`
-function remember(key: string, svg: string) {
-  drawn.delete(key)
-  drawn.set(key, svg)
-  if (drawn.size > DRAWN_MAX) drawn.delete(drawn.keys().next().value as string)
-}
 
 // A fresh id for every draw: `mermaid.render(id)` first removes any element with that id, which would take a figure on
 // screen (its root carries the id) away while its redraw runs.
@@ -64,8 +61,8 @@ export function Diagram({ source, n, last }: { source: string; n: number; last: 
     }
     // The last good figure stays up while a redraw (a theme change) runs: it keeps its own id, and the redraw takes a new one.
     draw().then(
-      svg => { remember(key, svg); if (!stale) setView({ kind: 'ready', svg }) },
-      err => { if (stale) return; console.error(`Inhouse: could not draw diagram ${n}.`, err); setView({ kind: 'failed', why: failureOf(err) }) },
+      svg => { drawn.set(key, svg); if (!stale) setView({ kind: 'ready', svg }) },
+      err => { if (stale) return; console.error(`Inhouse: could not draw diagram ${n}.`, err); setView({ kind: 'failed', why: err instanceof DiagramError ? err.why : 'syntax' }) },
     )
     return () => { stale = true }
   }, [source, n, open, dark, key])
@@ -84,7 +81,7 @@ export function DiagramCard({ n, source, view }: { n: number; source: string; vi
   if (view.kind === 'failed') {
     return (
       <div data-md-diagram data-state="failed" className="flex min-w-0 flex-col gap-2">
-        <p className="text-sm text-foreground-3">{view.why ? FAILURE_WORDS[view.why] : "Couldn't draw this diagram."}</p>
+        <p className="text-sm text-foreground-3">{(view.why && FAILURE_WORDS[view.why]) ?? "Couldn't draw this diagram."}</p>
         {snippet}
       </div>
     )
@@ -106,7 +103,8 @@ export function DiagramCard({ n, source, view }: { n: number; source: string; vi
       </div>
       {/* Focusable so a keyboard can scroll a wide diagram sideways. The figure inside is the image (role="img", its label). */}
       <div role="region" aria-label={`Diagram ${n}`} tabIndex={0} className="min-w-0 overflow-x-auto px-4 pb-4">
-        <div className="mx-auto w-fit" dangerouslySetInnerHTML={{ __html: view.svg }} />
+        {/* figure-box: the figure paints only inside it (index.css), whatever it holds. */}
+        <div data-diagram-figure className="figure-box mx-auto w-fit" dangerouslySetInnerHTML={{ __html: view.svg }} />
       </div>
       {pngFailed && <p role="alert" className="m-0 border-t border-border px-4 py-2 text-sm text-foreground-3">Couldn't save diagram {n} as a PNG. Download SVG still works.</p>}
       {showSource && <div className="border-t border-border p-2">{snippet}</div>}
@@ -137,7 +135,8 @@ function DiagramWindow({ n, svg, onClose }: { n: number; svg: string; onClose: (
     <Window onClose={onClose} label={`Diagram ${n}`} size="xl" className="flex flex-col">
       <WindowHeader title={`Diagram ${n}`} onClose={onClose} />
       <div role="region" aria-label={`Diagram ${n}, full size`} tabIndex={0} data-diagram-expanded className="min-h-0 flex-1 overflow-auto px-6 pb-6">
-        <div className="mx-auto w-fit" dangerouslySetInnerHTML={{ __html: svg }} />
+        {/* figure-box, as in the card: the figure paints only inside it, so it can't cover Close. */}
+        <div className="figure-box mx-auto w-fit" dangerouslySetInnerHTML={{ __html: svg }} />
       </div>
     </Window>
   )

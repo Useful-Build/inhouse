@@ -1,8 +1,8 @@
 // A `test` that fails when any page in the test's browser context reports a Content-Security-Policy violation.
 // Specs opt in with: import { expect, test } from './csp.js'
 import { expect, test as base } from '@playwright/test'
-
-type Violation = { directive: string; blocked: string; source: string; page: string }
+import { isProbeViolation } from './support/csp-probes.js'
+import type { Violation } from './support/csp-probes.js'
 declare global {
   interface Window { __cspReport?: (v: Violation) => void }
 }
@@ -39,7 +39,10 @@ export const test = base.extend<{ cspExpectViolation: boolean; cspGuard: void }>
       expect(found.some(v => v.directive.startsWith('script-src')), 'The guard recorded no script-src violation, so it is not armed').toBe(true)
       return
     }
-    expect(found, `CSP violations: ${found.map(v => `${v.directive} blocked ${v.blocked} (${v.source}) on ${v.page}`).join('; ')}`).toEqual([])
+    // S-02b: a violation a test's own attack probe causes is that test's point (e2e/support/csp-probes.ts says which:
+    // a fetch-probe address on the diagram frame's page, and the navigation probe). Any other, on any page, fails it.
+    const app = found.filter(v => !isProbeViolation(v))
+    expect(app, `CSP violations: ${app.map(v => `${v.directive} blocked ${v.blocked} (${v.source}) on ${v.page}`).join('; ')}`).toEqual([])
   }, { auto: true }],
 })
 

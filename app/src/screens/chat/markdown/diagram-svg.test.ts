@@ -6,12 +6,15 @@
 // lets those load with the session's cookies); a backslash escape spells one; a figure that needs HTML labels shows with
 // its text missing instead of failing.
 import { describe, expect, it } from 'vitest'
-import { checkSource, cleanCss, decodeReferences, mermaidForms, tidySvg } from './diagram-svg'
+import { checkSource, prefixSelectorClasses, readsTheSame, scopeCss, tidySvg } from './diagram-svg'
+import { DiagramError } from './diagram-error'
+import { FETCH_ATTACK_SAMPLES } from '../../../../shared/diagram-types'
 
+const ID = 'ih-diagram-1'
 const svg = (inner: string, attrs = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" ${attrs}>${inner}</svg>`
 const tidy = (inner: string, attrs = '') => {
   const holder = document.createElement('div')
-  holder.innerHTML = tidySvg(svg(inner, attrs), 'Diagram 1')
+  holder.innerHTML = tidySvg(svg(inner, attrs), 'Diagram 1', ID)
   return holder.querySelector('svg')!
 }
 const all = (root: Element) => [root, ...root.querySelectorAll('*')]
@@ -21,7 +24,7 @@ describe('tidySvg', () => {
   it('unwraps a link: the linked node stays drawn, the link goes', () => {
     const out = tidy('<g class="nodes"><a href="https://evil.example/" xlink:href="https://evil.example/"><g class="node" id="n1"><rect width="10" height="10"/><text>Refund</text></g></a></g>')
     expect(all(out).some(el => el.localName === 'a')).toBe(false)
-    expect(out.querySelector('#n1 rect')).not.toBeNull()
+    expect(out.querySelector(`#${ID}-n1 rect`)).not.toBeNull()
     expect(out.textContent).toContain('Refund')
     expect(attrValues(out).join(' ')).not.toContain('evil.example')
   })
@@ -30,7 +33,7 @@ describe('tidySvg', () => {
     const out = tidy('<a href="https://help.example.test" target="_blank" transform="translate(40, 20)" class="node-link"><rect width="10" height="10"/><text>Refund policy</text></a>')
     const g = out.querySelector('g')!
     expect(g.getAttribute('transform')).toBe('translate(40, 20)')
-    expect(g.getAttribute('class')).toBe('node-link')
+    expect(g.getAttribute('class')).toBe('ih-fig-node-link')
     expect(g.hasAttribute('href') || g.hasAttribute('target')).toBe(false)
     expect(g.querySelector('text')!.textContent).toBe('Refund policy')
     expect(out.querySelector('a')).toBeNull()
@@ -48,20 +51,58 @@ describe('tidySvg', () => {
     const names = all(out).map(el => el.localName.toLowerCase())
     for (const gone of ['image', 'script', 'iframe', 'object', 'embed', 'feimage', 'animate', 'set', 'animatetransform', 'animatemotion']) expect(names, gone).not.toContain(gone)
     expect(out.querySelector('rect')).not.toBeNull()
-    expect(out.querySelector('filter#f')).not.toBeNull()
+    expect(out.querySelector(`filter#${ID}-f`)).not.toBeNull()
   })
 
   it('removes event handlers and any href that is not a #fragment', () => {
-    const out = tidy('<g onclick="alert(1)" onmouseover="x()"><use href="https://evil.example/s.svg#a"/><use href="#ok"/><rect onload="x()"/></g>', 'onload="alert(1)"')
+    const out = tidy('<g onclick="alert(1)" onmouseover="x()"><use href="https://evil.example/s.svg#a"/><use href="#ok"/><rect id="ok" onload="x()"/></g>', 'onload="alert(1)"')
     const attrs = attrValues(out)
     expect(attrs.filter(a => a.startsWith('on'))).toEqual([])
-    expect(attrs).toContain('href=#ok')
+    expect(attrs).toContain(`href=#${ID}-ok`)
     expect(attrs.join(' ')).not.toContain('evil.example')
   })
 
   it('refuses a figure that needs HTML labels, so the card shows the source', () => {
-    expect(() => tidySvg(svg('<g><foreignObject width="10" height="10"><div xmlns="http://www.w3.org/1999/xhtml">Refund</div></foreignObject></g>'), 'Diagram 1')).toThrow(/HTML labels/)
-    expect(() => tidySvg(svg('<a href="#x"><foreignObject><span>x</span></foreignObject></a>'), 'Diagram 1')).toThrow(/HTML labels/)
+    expect(() => tidySvg(svg('<g><foreignObject width="10" height="10"><div xmlns="http://www.w3.org/1999/xhtml">Refund</div></foreignObject></g>'), 'Diagram 1', ID)).toThrow(/HTML labels/)
+    expect(() => tidySvg(svg('<a href="#x"><foreignObject><span>x</span></foreignObject></a>'), 'Diagram 1', ID)).toThrow(/HTML labels/)
+  })
+
+  // S-02b: the card reads why from the error's type, never from its words.
+  it.each([
+    ['a figure that needs HTML labels', svg('<foreignObject><div>x</div></foreignObject>'), 'html'],
+    ['HTML inside the figure', '<svg viewBox="0 0 10 10"><title><img src="/x"></title></svg>', 'html'],
+    ['no figure at all', '<p>Nothing drawn</p>', 'draw'],
+  ])('throws a typed DiagramError for %s', (_, markup, why) => {
+    let err: unknown
+    try { tidySvg(markup, 'Diagram 1', ID) } catch (e) { err = e }
+    expect(err).toBeInstanceOf(DiagramError)
+    expect((err as DiagramError).why).toBe(why)
+  })
+
+  // S-02b: the figure now comes from a sandboxed frame that a diagram might have run script in, so it can be anything.
+  it('cleans what a frame that ran a diagram\'s script could send: script, handlers, outside images and links, HTML, style addresses', () => {
+    const out = tidy('<script>parent.document.cookie</script><g onload="x()"><image href="/api/me"/><use href="https://evil.example/s.svg#a"/>' +
+      '<a href="javascript:alert(1)"><text>Refund</text></a><animate attributeName="href" to="https://evil.example/"/></g><style>.a{background:url(/api/me)}</style>', 'onload="x()"')
+    expect(all(out).map(el => el.localName).filter(n => ['script', 'image', 'a', 'animate'].includes(n))).toEqual([])
+    expect(attrValues(out).join(' ')).not.toMatch(/evil\.example|javascript:|\/api\/me/)
+    expect(attrValues(out).filter(a => a.startsWith('on'))).toEqual([])
+    expect(out.querySelector('style')!.textContent).not.toContain('url(')
+    expect(out.textContent).toContain('Refund')
+    expect(() => tidySvg(svg('<foreignObject><iframe src="/"></iframe></foreignObject>'), 'Diagram 1', ID)).toThrow(DiagramError)
+  })
+
+  it('returns markup that reads back the same when parsed again (S-02b)', () => {
+    const out = tidySvg(svg('<style>.a{stroke-width:2}</style><g class="a"><text>A &lt; B</text></g>'), 'Diagram 1', ID)
+    expect(readsTheSame(out)).toBe(true)
+  })
+
+  it.each([
+    ['a self-closed child, written back with an end tag', '<svg><g/></svg>'],
+    ['a root that breaks out of SVG into HTML (mutation XSS)', '<svg></p><style><a id="</style><img src=1 onerror=alert(1)>"></svg>'],
+    ['two roots', '<svg></svg><svg></svg>'],
+    ['text, not an element', 'x'],
+  ])('tells markup that reads differently when parsed again: %s', (_, markup) => {
+    expect(readsTheSame(markup)).toBe(false)
   })
 
   it.each([
@@ -78,7 +119,7 @@ describe('tidySvg', () => {
     ['an escaped @import', '@\\69mport "/x.css"; .a { stroke-width: 2; }'],
     ['@font-face src', '@font-face { font-family: x; src: url(/font.woff2); }'],
   ])('drops %s from a <style>', (_, css) => {
-    const out = tidy(`<style>${css}</style><rect class="a"/>`)
+    const out = tidy(`<style>${css} .b { stroke-width: 3 }</style><rect class="a"/>`)
     const text = out.querySelector('style')!.textContent ?? ''
     expect(text).not.toMatch(/url\(\s*(?!['"]?#)|image-set\(|image\(|src\(|@import|\\/i)
     // The parser kept the style's text (so the check above is not looking at an empty one).
@@ -86,16 +127,16 @@ describe('tidySvg', () => {
   })
 
   it('refuses HTML inside the figure (a <title> or <desc> is an HTML integration point)', () => {
-    expect(() => tidySvg('<svg viewBox="0 0 10 10"><title><img src="/x"></title><rect/></svg>', 'Diagram 1')).toThrow(/non-SVG/)
-    expect(() => tidySvg('<svg viewBox="0 0 10 10"><desc><video poster="/x"></video></desc></svg>', 'Diagram 1')).toThrow(/non-SVG/)
+    expect(() => tidySvg('<svg viewBox="0 0 10 10"><title><img src="/x"></title><rect/></svg>', 'Diagram 1', ID)).toThrow(/non-SVG/)
+    expect(() => tidySvg('<svg viewBox="0 0 10 10"><desc><video poster="/x"></video></desc></svg>', 'Diagram 1', ID)).toThrow(/non-SVG/)
   })
 
   it('keeps the rest of the style, and #fragment url()s (markers, filters)', () => {
-    const out = tidy('<style>.a { stroke-width: 2; background: url(/x); opacity: 0.5; } .b { filter: url(#drop-shadow); }</style>')
+    const out = tidy('<style>.a { stroke-width: 2; background: url(/x); opacity: 0.5; } .b { filter: url(#drop-shadow); }</style><filter id="drop-shadow"/>')
     const text = out.querySelector('style')!.textContent ?? ''
-    expect(text).toContain('stroke-width: 2')
-    expect(text).toContain('opacity: 0.5')
-    expect(text).toContain('url(#drop-shadow)')
+    expect(text).toContain('stroke-width:2')
+    expect(text).toContain('opacity:0.5')
+    expect(text).toMatch(new RegExp(`filter:url\\("?#${ID}-drop-shadow"?\\)`))
     expect(text).not.toContain('url(/x)')
   })
 
@@ -108,10 +149,10 @@ describe('tidySvg', () => {
   })
 
   it.each(['fill', 'stroke', 'filter', 'clip-path', 'mask', 'marker-start', 'marker-mid', 'marker-end', 'cursor'])('drops an address from the %s attribute, keeps a #fragment one', attr => {
-    const out = tidy(`<path id="p1" ${attr}="url(/x)"/><path id="p2" ${attr}="url(https://evil.example/#a)"/><path id="p3" ${attr}="url(#m)"/>`)
-    expect(out.querySelector('#p1')!.hasAttribute(attr)).toBe(false)
-    expect(out.querySelector('#p2')!.hasAttribute(attr)).toBe(false)
-    expect(out.querySelector('#p3')!.getAttribute(attr)).toBe('url(#m)')
+    const out = tidy(`<path id="p1" ${attr}="url(/x)"/><path id="p2" ${attr}="url(https://evil.example/#a)"/><path id="p3" ${attr}="url(#m)"/><marker id="m"/>`)
+    expect(out.querySelector(`#${ID}-p1`)!.hasAttribute(attr)).toBe(false)
+    expect(out.querySelector(`#${ID}-p2`)!.hasAttribute(attr)).toBe(false)
+    expect(out.querySelector(`#${ID}-p3`)!.getAttribute(attr)).toBe(`url(#${ID}-m)`)
   })
 
   it('names the figure for a screen reader and gives it its natural size', () => {
@@ -124,189 +165,284 @@ describe('tidySvg', () => {
   })
 })
 
-describe('cleanCss', () => {
-  it('never joins the parts around a removed one into a new address', () => {
-    expect(cleanCss('a{x:u@import "y";rl(/z)}')).not.toMatch(/url\(/)
-    expect(cleanCss('a{x:ur;l(/z)}')).toBe('a{x:ur;l(/z)}')
+/** The rules of a figure's <style>, as the browser parses them. */
+const rulesOf = (figure: Element) => {
+  const sheet = new CSSStyleSheet()
+  sheet.replaceSync(figure.querySelector('style')?.textContent ?? '')
+  return [...sheet.cssRules] as CSSStyleRule[]
+}
+const props = (rule: CSSStyleRule) => [...Array(rule.style.length)].map((_, i) => rule.style.item(i))
+
+// Round 1 (GPT, Sonnet): a <style> in the figure applied to the whole page, so a figure could hide or fake the app's
+// controls. Now every rule is held to the figure, and the root can't leave its own box.
+describe('tidySvg: the figure styles only itself', () => {
+  const HOSTILE = [
+    'body { display: none }', 'p { visibility: hidden }', '* { visibility: hidden }', ':root { opacity: 0 }',
+    '}body{display:none}', '@media all { body { display: none } }', '@supports (display: grid) { p { display: none } }',
+    '@layer x { p { display: none } }', '@keyframes spin { from { opacity: 0 } }', '@font-face { font-family: x }',
+    '@import "/x.css";', '.inner { visibility: hidden }',
+  ].join('\n')
+
+  it('holds every rule to the figure (its descendants, or its root by id), and drops every at-rule', () => {
+    const out = tidy(`<style>${HOSTILE}</style><g class="inner"><rect/></g>`)
+    const rules = rulesOf(out)
+    expect(rules.length).toBeGreaterThan(0)
+    for (const rule of rules) {
+      expect(rule).toBeInstanceOf(CSSStyleRule)
+      expect(rule.selectorText.startsWith(`:is(#${ID} *):is(`) || rule.selectorText.startsWith(`#${ID}:is(`), rule.selectorText).toBe(true)
+    }
+    expect(out.querySelector('style')!.textContent).not.toMatch(/@/)
+  })
+
+  it('changes no style outside the figure, on a page that holds it', () => {
+    const page = document.createElement('div')
+    page.innerHTML = `<p id="outside">Send</p>${tidySvg(svg(`<style>${HOSTILE}</style><g class="inner"><rect/></g>`), 'Diagram 1', ID)}`
+    // jsdom applies no SVG <style>, so the figure's own CSS goes on the page as a browser would apply it.
+    const applied = document.createElement('style')
+    applied.textContent = page.querySelector('svg style')!.textContent
+    page.append(applied)
+    document.body.append(page)
+    try {
+      const outside = page.querySelector('#outside')!
+      expect(getComputedStyle(outside).display).toBe('block')
+      expect(getComputedStyle(outside).visibility).toBe('visible')
+      expect(getComputedStyle(document.body).display).toBe('block')
+      // Inside, it still styles its own parts (the check above is not looking at a style that does nothing).
+      expect(getComputedStyle(page.querySelector('.ih-fig-inner')!).visibility).toBe('hidden')
+    } finally {
+      page.remove()
+    }
+  })
+
+  it("can't move, grow, shadow or uncover its root: the root keeps only text and paint its contents inherit", () => {
+    const escape = 'position: fixed; inset: 0; top: 0; z-index: 9999; width: 100vw; height: 100vh; margin: -500px; transform: scale(10); ' +
+      'box-shadow: 0 0 0 9999px currentcolor; outline: 9999px solid; filter: drop-shadow(500px 500px 0 currentcolor); overflow: visible; ' +
+      'clip-path: none; display: block; font-weight: 600; stroke-width: 2'
+    const out = tidy(`<style>#${ID} { ${escape} } svg { ${escape} } :root { ${escape} }</style><rect/>`, `style="${escape}"`)
+    const root = rulesOf(out).filter(r => r.selectorText.startsWith(`#${ID}:is(`))
+    expect(root.length).toBeGreaterThan(0)
+    for (const rule of root) expect(props(rule).filter(p => !/^(font|stroke|line-height)/.test(p)), rule.cssText).toEqual([])
+    expect(out.getAttribute('style')).toMatch(/^font-weight:600;stroke-width:2;max-width:none;overflow:hidden$/)
+  })
+
+  it("keeps Mermaid's own styling: the root's font and fill, its parts' fill, stroke and markers", () => {
+    const out = tidy(`<style>#${ID}{font-family:Geist;font-size:16px;fill:currentcolor;}#${ID} .node rect{fill:none;stroke:currentcolor;stroke-width:1px;}` +
+      `#${ID} .flowchart-link{stroke-dasharray:3 3;marker-end:url(#${ID}_arrow)}</style><g class="node"><rect/></g>`)
+    const text = rulesOf(out).map(r => r.cssText).join('\n')
+    expect(text).toContain(`#${ID}:is(#${ID})`)
+    expect(text).toMatch(/font-family: ?Geist/)
+    expect(text).toContain(`:is(#${ID} *):is(#${ID} .ih-fig-node rect)`)
+    expect(text).toMatch(/stroke-width: ?1px/)
+    expect(text).toMatch(new RegExp(`marker-end: ?url\\("?#${ID}_arrow"?\\)`))
+  })
+
+  it('refuses CSS that would not stay held to the figure once written back', () => {
+    // Every rule the browser parses is written back scoped; a rule that comes back out of scope refuses the figure.
+    expect(scopeCss('.a { fill: none }', ID)).toBe(`:is(#${ID} *):is(.ih-fig-a){fill:none}\n#${ID}:is(.ih-fig-a){fill:none}`)
   })
 })
 
-describe('checkSource', () => {
+// Round 1 (GPT, Sonnet): the figure was safe as HTML but not as a standalone .svg: an `xmlns` on a child could put HTML
+// (a <video>) into it, `xml:base` could rebase its references, and a prefix could spell `svg:script` or an XLink address.
+describe('tidySvg: the same safe figure as HTML and as XML', () => {
+  const HOSTILE: [string, string][] = [
+    ['an XHTML namespace on a child', '<g xmlns="http://www.w3.org/1999/xhtml"><video src="/fetch-probe/video"></video><rect/></g>'],
+    ['xml:base', '<g xml:base="https://evil.example/"><use href="#a"/></g>'],
+    ['a prefix for SVG', '<g xmlns:svg="http://www.w3.org/2000/svg"><svg:script>alert(1)</svg:script><svg:image href="/x"/></g>'],
+    ['an XLink address', '<use xlink:href="https://evil.example/s.svg#a"/><use xmlns:x="http://www.w3.org/1999/xlink" x:href="/x"/>'],
+    ['XML namespaces on attributes', '<g xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xml:lang="en"><rect/></g>'],
+    ['text XML refuses', '<text>a ]]&gt; b &lt;c&gt; d e \u0001</text>'],
+  ]
+
+  it.each(HOSTILE)('%s: the HTML reading is inert, and the XML reading has no script, other namespace or outside reference', (_, inner) => {
+    const out = tidySvg(svg(inner), 'Diagram 1', ID)
+    expect(readsTheSame(out)).toBe(true)
+
+    const html = document.createElement('template')
+    html.innerHTML = out
+    const htmlEls = [...html.content.querySelectorAll('*')]
+    expect(htmlEls.filter(el => el.namespaceURI !== 'http://www.w3.org/2000/svg').map(el => el.localName)).toEqual([])
+    expect(htmlEls.map(el => el.localName).filter(n => /script|image|video|foreignobject|^a$/i.test(n))).toEqual([])
+
+    const xml = new DOMParser().parseFromString(out, 'image/svg+xml')
+    expect(xml.getElementsByTagName('parsererror')).toHaveLength(0)
+    const xmlEls = [xml.documentElement, ...xml.documentElement.querySelectorAll('*')]
+    expect(xmlEls.filter(el => el.namespaceURI !== 'http://www.w3.org/2000/svg').map(el => el.nodeName)).toEqual([])
+    expect(xmlEls.map(el => el.localName).filter(n => /script|image|video|foreignobject|^a$/i.test(n))).toEqual([])
+    const attrs = xmlEls.flatMap(el => [...el.attributes].map(a => ({ el, a })))
+    expect(attrs.filter(({ el, a }) => a.namespaceURI !== null && !(el === xml.documentElement && a.name === 'xmlns')).map(({ a }) => a.name)).toEqual([])
+    expect(attrs.filter(({ a }) => /href$/i.test(a.name) && !a.value.startsWith('#')).map(({ a }) => a.value)).toEqual([])
+    expect(attrs.filter(({ a }) => /^on/i.test(a.name) || /evil\.example|fetch-probe/.test(a.value)).map(({ a }) => a.name)).toEqual([])
+  })
+
+  it('keeps a #fragment XLink reference, written as a plain href', () => {
+    const out = tidy('<defs><path id="p"/></defs><use xlink:href="#p"/>')
+    expect(out.querySelector('use')!.getAttribute('href')).toBe(`#${ID}-p`)
+    expect([...out.querySelector('use')!.attributes].map(a => a.name)).toEqual(['href'])
+  })
+
+  it('keeps the text as written, in both readings', () => {
+    const out = tidySvg(svg('<text>a ]]&gt; b &lt;c&gt; d e</text>'), 'Diagram 1', ID)
+    const xml = new DOMParser().parseFromString(out, 'image/svg+xml')
+    expect(xml.querySelector('text')!.textContent).toBe('a ]]> b <c> d e')
+  })
+
   it.each([
+    ['an entity XML does not know', '<svg xmlns="http://www.w3.org/2000/svg"><text>a&nbsp;b</text></svg>'],
+    ['a child in another namespace in XML', '<svg xmlns="http://www.w3.org/2000/svg"><g xmlns="http://www.w3.org/1999/xhtml"></g></svg>'],
+    ['a prefixed element', '<svg xmlns="http://www.w3.org/2000/svg" xmlns:s="http://www.w3.org/2000/svg"><s:script>x</s:script></svg>'],
+    ['an attribute with a namespace', '<svg xmlns="http://www.w3.org/2000/svg"><g xml:base="/x"></g></svg>'],
+    ['an outside href', '<svg xmlns="http://www.w3.org/2000/svg"><use href="/x"></use></svg>'],
+  ])('refuses markup the two readings disagree on, or either reading finds unsafe: %s', (_, markup) => {
+    expect(readsTheSame(markup)).toBe(false)
+  })
+})
+
+// Round 3 (GPT, High): the figure kept the classes it was sent, so a class of the app's (`fixed inset-0`) on its root could
+// lay it over the app's controls. Now the root has none, and every other class is the figure's own.
+describe('tidySvg: no class of the app applies to the figure', () => {
+  it("keeps no class on the root, and prefixes every class inside, in the markup and in the figure's CSS alike", () => {
+    const out = tidy(`<style>.node rect, g.edge > path:not(.x) { stroke-width: 2px } [class~="node"] { fill: none } .fixed { stroke-width: 3px }</style>` +
+      '<g class="node fixed inset-0"><rect class="z-50"/></g>', 'class="fixed inset-0 z-50 h-screen w-screen"')
+    expect(out.hasAttribute('class')).toBe(false)
+    expect(out.querySelector('g')!.getAttribute('class')).toBe('ih-fig-node ih-fig-fixed ih-fig-inset-0')
+    expect(out.querySelector('rect')!.getAttribute('class')).toBe('ih-fig-z-50')
+    const css = out.querySelector('style')!.textContent ?? ''
+    expect(css).toContain('.ih-fig-node rect')
+    expect(css).toContain('g.ih-fig-edge > path:not(.ih-fig-x)')
+    expect(css).toContain('.ih-fig-fixed')
+    expect(css).not.toMatch(/\.(?!ih-fig-)[A-Za-z_-]/)
+  })
+
+  it('an app class rule, on a page that holds the figure, applies to none of it', () => {
+    const page = document.createElement('div')
+    page.innerHTML = '<style>.fixed { position: fixed } .hidden { display: none }</style>' +
+      tidySvg(svg('<g class="hidden"><rect class="fixed"/></g>', 'class="fixed hidden"'), 'Diagram 1', ID)
+    document.body.append(page)
+    try {
+      for (const el of page.querySelectorAll('svg, svg *')) {
+        expect(getComputedStyle(el).position, el.localName).not.toBe('fixed')
+        expect(getComputedStyle(el).display, el.localName).not.toBe('none')
+      }
+    } finally {
+      page.remove()
+    }
+  })
+
+  it.each([
+    ['.a', '.ih-fig-a'], ['g.a.b', 'g.ih-fig-a.ih-fig-b'], ['.a > .b ~ .c + .d', '.ih-fig-a > .ih-fig-b ~ .ih-fig-c + .ih-fig-d'],
+    [':not(.a):is(.b, .c)', ':not(.ih-fig-a):is(.ih-fig-b, .ih-fig-c)'], ['[title=".a"].b', '[title=".a"].ih-fig-b'],
+    ["[title='.a'] .b", "[title='.a'] .ih-fig-b"], ['.\\31 23', '.ih-fig-\\31 23'], ['.-a', '.ih-fig--a'], ['#x.a', '#x.ih-fig-a'],
+    ['#x', '#x'], ['rect', 'rect'],
+  ])('prefixes the classes of %s', (selector, out) => {
+    expect(prefixSelectorClasses(selector)).toBe(out)
+  })
+})
+
+// Round 3 (Sonnet, Medium): an id or a #fragment inside the figure could take or draw an element of the app's, or of
+// another figure's. Each id is the figure's own (its id, then `-` or `_`), or renamed to; a reference that points
+// anywhere else goes.
+describe("tidySvg: the figure's ids and references stay its own", () => {
+  it("renames an id that isn't the figure's own (the app's `root`, another figure's `ih-diagram-2`), and keeps Mermaid's own", () => {
+    const out = tidy(`<g id="root"><rect id="ih-diagram-2"/><rect id="${ID}-node-A"/><marker id="${ID}_arrow"/></g>`)
+    expect(all(out).map(el => el.getAttribute('id'))).toEqual([ID, `${ID}-root`, `${ID}-ih-diagram-2`, `${ID}-node-A`, `${ID}_arrow`])
+    expect(readsTheSame(tidySvg(svg('<g id="root"><rect id="ih-diagram-2"/></g>'), 'Diagram 1', ID))).toBe(true)
+  })
+
+  it("drops a reference to an element that isn't in the figure: `<use href=\"#app-id\">`, url(#app-id), in attributes and CSS", () => {
+    const out = tidy('<use href="#app-id"/><use xlink:href="#ih-diagram-2"/><path id="p" fill="url(#app-id)" style="stroke:url(#app-id);opacity:0.5"/>' +
+      '<style>.a { filter: url(#app-id); opacity: 0.4 } #app-id { fill: none }</style>')
+    expect(attrValues(out).join(' ')).not.toMatch(/app-id|#ih-diagram-2/)
+    expect([...out.querySelectorAll('use')].map(u => u.hasAttribute('href'))).toEqual([false, false])
+    expect(out.querySelector(`#${ID}-p`)!.getAttribute('style')).toBe('opacity:0.5')
+    const css = out.querySelector('style')!.textContent ?? ''
+    expect(css).toContain('opacity:0.4')
+    expect(css).not.toMatch(/url\(/)
+  })
+
+  it('keeps a reference to the figure\'s own element, written with its renamed id, in attributes, style and CSS selectors', () => {
+    const out = tidy('<marker id="m"/><use href="#m"/><path marker-end="url(#m)" style="filter:url(&quot;#m&quot;)"/><style>#m { fill: none }</style>')
+    expect(out.querySelector('use')!.getAttribute('href')).toBe(`#${ID}-m`)
+    expect(out.querySelector('path')!.getAttribute('marker-end')).toBe(`url(#${ID}-m)`)
+    expect(out.querySelector('path')!.getAttribute('style')).toMatch(new RegExp(`filter:url\\("?#${ID}-m"?\\)`))
+    expect(out.querySelector('style')!.textContent).toContain(`#${ID}-m`)
+    expect(out.querySelector('style')!.textContent).not.toMatch(/#m\b/)
+  })
+
+  it('drops attributes that point a screen reader at other elements by id', () => {
+    const out = tidy('<g aria-labelledby="app-heading" aria-describedby="x" aria-owns="y"><rect/></g>')
+    expect(attrValues(out).filter(a => /^aria-(labelledby|describedby|owns)/.test(a))).toEqual([])
+  })
+
+  it("reads as unsafe a figure whose id or reference isn't its own", () => {
+    const safe = (inner: string) => readsTheSame(`<svg xmlns="http://www.w3.org/2000/svg" id="${ID}" viewBox="0 0 1 1">${inner}</svg>`)
+    expect(safe(`<rect id="${ID}-a"/><use href="#${ID}-a"/>`)).toBe(true)
+    expect(safe('<rect id="root"/>')).toBe(false)
+    expect(safe('<use href="#app-id"/>')).toBe(false)
+    expect(safe('<rect fill="url(#app-id)"/>')).toBe(false)
+    expect(safe('<g aria-labelledby="app-heading"/>')).toBe(false)
+  })
+})
+
+describe('checkSource (S-02b: narrowed to what the sandbox does not cover)', () => {
+  /** `#`, kept apart from the digits after it so the colour-literal lint doesn't read `#117` as a colour. */
+  const N = '#'
+
+  // Each was refused before S-02b, because Mermaid laid figures out in the app's own page, where an address in them was
+  // fetched with the session's cookies. Mermaid now draws in the sandboxed frame, whose CSP lets nothing out, and tidySvg
+  // cleans the figure after, so none of these is refused: each draws, or fails inside the frame, and fetches nothing.
+  it.each([
+    ['a less-than in a label (a<b)', 'flowchart LR\n  A[a<b] --> B[b>c]'],
+    ['bold HTML in a label', 'flowchart LR\n  A[<b>x</b>] --> B[<i>y</i>]'],
+    ['a sequence message that names details with a colon', 'sequenceDiagram\n  A->>B: details of the order: ok'],
+    ['a line break written as \\n and an escaped quote', 'flowchart LR\n  A["Line one\\nline two"] --> B["Say \\"hi\\""]'],
     ['a classDef url()', 'stateDiagram-v2\n  classDef x background-image:url(/cdn-cgi/access/logout)'],
-    ['a style url() with spaces', 'flowchart LR\n  style A background: url ( "https://evil.example" )'],
     ['image-set()', 'flowchart LR\n  classDef x background:image-set("/x" 1x)'],
     ['an @import', '%%{init: {"themeCSS": "@import \'/x\'"}}%%\nflowchart LR\n A-->B'],
     ['a backslash escape', 'flowchart LR\n  classDef x background:\\75 rl(/x)'],
-    // S-02: a CSS function has no space before its bracket, so image( and src( are refused only that way, in any case.
-    ['image()', 'flowchart LR\n  classDef x background:image("/x")'],
-    ['Image() in capitals', 'flowchart LR\n  classDef x background:IMAGE("/x")'],
-    ['src()', 'flowchart LR\n  classDef x background:src("/x")'],
-    ['-webkit-image-set()', 'flowchart LR\n  classDef x background:-webkit-image-set("/x" 1x)'],
-    ['image-set () with a space', 'flowchart LR\n  classDef x background:image-set ("/x" 1x)'],
-    ['a style url (x) with a space', 'flowchart LR\n  style A fill:url (x)'],
-    ['a url( split across a line', 'flowchart LR\n  classDef x background:url\n(/x)'],
-  ])('refuses %s', (_, source) => { expect(() => checkSource(source)).toThrow(/url\(, image-set\(, image\(, src\(, attr\(, @import, \/\* or a backslash/) })
-
-  // Mermaid 12.3.0 fetches these while it lays the figure out, before tidySvg sees it: each must never reach Mermaid.
-  it.each([
-    ['a flowchart image shape (the reported one)', 'flowchart LR\n  A@{ img: "/cdn-cgi/access/logout", label: "x" }', /image \(img\)/],
-    ['an image shape with a quoted key', 'flowchart LR\n  A@{ "img": "/x", label: "Hero", pos: "t", w: 60, h: 60 }', /image \(img\)/],
-    ["an image shape with a single-quoted key", "flowchart LR\n  A@{ label: 'x', 'img': '/x' }", /image \(img\)/],
-    ['an image shape in block form', 'flowchart LR\n  A@{\n    label: "Logo"\n    img: /x\n  }', /image \(img\)/],
-    ['an image shape after a } inside a label', 'flowchart LR\n  A@{ label: "a } b", img: "/x" }', /image \(img\)/],
-    ['an image shape with a space before the brace', 'flowchart LR\n  A@ { img: "/x" }', /image \(img\)/],
-    ['an image shape as a YAML explicit key', 'flowchart LR\n  A@{ ? img\n  : /x }', /image \(img\)/],
-    ['an IMG key in capitals', 'flowchart LR\n  A@{ IMG: "/x" }', /image \(img\)/],
-    ['an <img> in a label', 'flowchart LR\n  A["<img src=\'/x\'>"] --> B', /HTML tag/],
-    ['an <IMG> in capitals', 'flowchart LR\n  A["<IMG SRC=/x>"] --> B', /HTML tag/],
-    ['an <image href> in a label', 'flowchart LR\n  A["<svg><image href=\'/x\'/></svg>"]', /HTML tag/],
-    ['an <img> after an annotation', 'stateDiagram-v2\n  state c <<choice>>\n  note right of c : <<<img src=/x>>', /HTML tag/],
-    ['an <img> in a sequence note', 'sequenceDiagram\n  A->>B: hi\n  Note over A: <img src=/x>', /HTML tag/],
-    ['an <img> in a markdown string', 'flowchart LR\n  A["`**x** <img src=/x>`"]', /HTML tag/],
-    ['a closing tag', 'flowchart LR\n  A["x</p><img src=/x>"]', /HTML tag/],
-    ["a sequence participant's icon property", 'sequenceDiagram\n  participant A\n  properties A: {"icon": "/x"}\n  A->>A: hi', /properties or details/],
-    ['the property line in capitals, after a semicolon', 'sequenceDiagram\n  participant A; PROPERTIES A: {"icon": "/x"}', /properties or details/],
-    ["a sequence participant's details (read from the page)", 'sequenceDiagram\n  participant A\n  details A: some-element-id', /properties or details/],
-    // Review round 2: Mermaid takes a statement straight after `sequenceDiagram` or `end` on the same line.
-    ['properties on the first line', 'sequenceDiagram properties A: {"icon": "/x"}\n  A->>A: hi', /properties or details/],
-    ['properties after an end', 'sequenceDiagram\n  loop x\n    A->>A: hi\n  end properties A: {"icon": "/x"}', /properties or details/],
-    ['details on the first line', 'sequenceDiagram details A: id\n  A->>A: hi', /properties or details/],
-    // Review round 3: a participant's extras as a statement anywhere on a line, and a name holding `(`, `/` or `+`.
-    ['properties after a semicolon mid-line', 'sequenceDiagram\n  A->>B: hi; properties A: {"icon": "/x"}', /properties or details/],
-    ['properties for a name with brackets', 'sequenceDiagram\n  participant A(x)\n  properties A(x): {"icon": "/x"}', /properties or details/],
-    ['details for a name with a slash', 'sequenceDiagram\n  participant A/b\n  details A/b: id', /properties or details/],
-    ['properties after a tab', 'sequenceDiagram\n  participant A\n  properties\tA: {"icon": "/x"}', /properties or details/],
-    // Review round 2: a `<br>` with anything in it (a style is CSS; DOMPurify keeps it).
-    ['a <br> with a style', 'architecture-beta\n  service s"<br style=\'background:red\'>"[S]', /HTML tag/],
-    ['a <br/> with a style', 'flowchart LR\n  A["x<br/ style=color:red>"]', /HTML tag/],
-    ['a <br> with a class', 'flowchart LR\n  A["x<BR class=y>"]', /HTML tag/],
-  ])('refuses %s', (_, source, reason) => { expect(() => checkSource(source)).toThrow(reason) })
-
-  /** `#`, kept apart from the digits after it so the colour-literal lint doesn't read `#117` as a colour. */
-  const N = '#'
-  // Review round 2: Mermaid's sanitizer decodes character references into the text it hands back, and Mermaid's own
-  // `#117;` becomes `&#117;` before it parses, so each of these is `url(`, `@import`, a backslash, an HTML tag, an image
-  // shape or a participant's properties by the time it is drawn.
-  it.each([
-    ['a state classDef (the reported one)', `stateDiagram-v2\n  [*] --> A\n  classDef x filter:&${N}117;rl(/x)\n  class A x`, /url\(.*decoded/],
-    ['a class style (the reported one)', `classDiagram\n  class A\n  style A filter:&${N}117;rl(/x)`, /url\(.*decoded/],
-    ['a <br style> in an architecture label (the reported one)', `architecture-beta\n  service s"<br style='background-image:&${N}117;rl(/x)'>"[S]`, /url\(|HTML tag/],
-    ['a hex reference', 'flowchart LR\n  classDef x filter:&#x75;rl(/x)', /url\(.*decoded/],
-    ['a hex reference in capitals with leading zeros', 'flowchart LR\n  classDef x filter:&#X0075;RL(/x)', /url\(.*decoded/],
-    ['a reference with no semicolon', `flowchart LR\n  classDef x filter:&${N}117rl(/x)`, /url\(.*decoded/],
-    ['a hex reference with no semicolon', 'flowchart LR\n  classDef x filter:&#x75rl(/x)', /url\(.*decoded/],
-    ['an @import', '%%{init: {"themeCSS": "&#64;import \'/x\'"}}%%\nflowchart LR\n A-->B', /@import.*decoded/],
-    ['a named bracket', 'flowchart LR\n  classDef x filter:url&lpar;/x)', /url\(.*decoded/],
-    ['a named at sign', 'flowchart LR\n  classDef x a:b;&commat;import "/x"', /@import.*decoded/],
-    ['a named backslash (a CSS escape)', 'flowchart LR\n  classDef x background:&bsol;75 rl(/x)', /backslash.*decoded/],
-    ["Mermaid's own number form", `flowchart LR\n  style A filter:${N}117;rl(/x);`, /url\(.*decoded/],
-    ["Mermaid's own name form", 'flowchart LR\n  style A filter:url#lpar;/x)', /url\(.*decoded/],
-    ['a reference encoded twice', `flowchart LR\n  classDef x filter:&amp;${N}117;rl(/x)`, /url\(.*decoded/],
-    ["a reference in Mermaid's form, then HTML's", `flowchart LR\n  classDef x filter:#amp;${N}117;rl(/x)`, /url\(.*decoded/],
-    ['an HTML tag', 'flowchart LR\n  A["&lt;img src=/x&gt;"]', /HTML tag.*decoded/],
-    ['an image shape key', `flowchart LR\n  A@{ &${N}105;mg: "/x" }`, /image \(img\).*decoded/],
-    ["a participant's properties after a named colon", 'sequenceDiagram\n  properties A&colon; {"icon": "/x"}', /properties or details.*decoded/],
-  ])('refuses an address spelled with character references: %s', (_, source, reason) => {
-    expect(() => checkSource(source)).toThrow(reason)
+    ['a CSS comment', 'stateDiagram-v2\n  [*] --> A\n  classDef x --c:u/**/rl(/x)\n  class A x'],
+    ['attr( in a style', 'flowchart LR\n  style A content:attr(data-x url)'],
+    ['a flowchart image shape', 'flowchart LR\n  A@{ img: "/cdn-cgi/access/logout", label: "x" }'],
+    ['an <img> in a label', 'flowchart LR\n  A["<img src=\'/x\'>"] --> B'],
+    ["a sequence participant's icon property", 'sequenceDiagram\n  participant A\n  properties A: {"icon": "/x"}\n  A->>A: hi'],
+    ["a sequence participant's details", 'sequenceDiagram\n  participant A\n  details A: some-element-id'],
+    ['an address spelled with character references', `stateDiagram-v2\n  [*] --> A\n  classDef x filter:&${N}117;rl(/x)\n  class A x`],
+    ["Mermaid's internal reference markers", 'flowchart LR\n  style A filter:url\uFB02\u00B0lpar\u00B6\u00DF/x)'],
+    ['a directive inside url(', 'stateDiagram-v2\n  [*] --> A\n  classDef x filter:url%%{x}%%(/x)\n  class A x'],
+    ['a directive that runs into a --- line', `---\ntitle: T %%{a\n---\nflowchart LR\n  A --> B`],
+    ['a reference encoded many times', `flowchart LR\n  A[&amp;${'amp;'.repeat(12)}${N}117;]`],
+  ])('no longer refuses %s', (_, source) => {
+    expect(() => checkSource(source)).not.toThrow()
   })
 
-  it("decodes HTML references (numeric, hex, no semicolon, named) and, as asked, Mermaid's own, until nothing changes", () => {
-    for (const mermaidForm of [false, true]) {
-      expect(decodeReferences(`&${N}117;&#x72;&${N}108&lpar;&colon;&sol;&commat;&bsol;`, mermaidForm)).toBe('url(:/@\\')
-      expect(decodeReferences('&amp;amp;#38;#x75;', mermaidForm)).toContain(mermaidForm ? '&x75;' : 'u')
-      expect(decodeReferences('<img src=x>', mermaidForm)).toBe('<img src=x>')
-    }
-    expect(decodeReferences(`${N}117;#lpar;`, true)).toBe('u(')
-    expect(decodeReferences(`${N}117;#lpar;`, false)).toBe(`${N}117;#lpar;`)
+  it('no longer refuses any of the fetch attack samples: the sandbox, not the check, keeps them from loading anything', () => {
+    for (const source of FETCH_ATTACK_SAMPLES) expect(() => checkSource(source), source).not.toThrow()
   })
 
-  it("refuses what only one way of decoding reveals: HTML's alone, or Mermaid's form first", () => {
-    expect(() => checkSource('flowchart LR\n  classDef x filter:&#38;#x75;rl(/x)')).toThrow(/url\(.*decoded/)
-    expect(() => checkSource(`flowchart LR\n  style A filter:${N}117;rl(/x);`)).toThrow(/url\(.*decoded/)
-  })
-
-  it.each([
-    ['a number marker', 'stateDiagram-v2\n  [*] --> A\n  classDef x filter:\uFB02\u00B0\u00B0117\u00B6\u00DFrl(/x)\n  class A x'],
-    ['a name marker', 'flowchart LR\n  style A filter:url\uFB02\u00B0lpar\u00B6\u00DF/x)'],
-    ['a marker spelling a tag', 'flowchart LR\n  A["\uFB02\u00B0lt\u00B6\u00DFimg src=/x>"]'],
-  ])("refuses Mermaid's internal reference markers (review round 3): %s", (_, source) => {
-    expect(() => checkSource(source)).toThrow(/internal markers/)
-  })
-
-  // Review round 3: Mermaid's own preprocessing (removeDirectives, cleanupComments, encodeEntities' dropped `;`) runs
-  // before it parses, so text it removes can join `url(`, a tag or a participant's properties that the source doesn't spell.
-  it.each([
-    ['a directive inside url(', 'stateDiagram-v2\n  [*] --> A\n  classDef x filter:url%%{x}%%(/x)\n  class A x', /url\(.*removed/],
-    ['a directive with a key inside url(', 'classDiagram\n  class A\n  style A filter:url%%{init: {}}%%(/x)', /url\(.*removed/],
-    ['an unclosed directive inside url( (Mermaid removes to the next word)', 'stateDiagram-v2\n  classDef x filter:url%%{x y(/x)', /url\(.*removed/],
-    ['a directive inside a tag', 'flowchart LR\n  A["<%%{x}%%img src=/x>"] --> B', /HTML tag.*removed/],
-    ['a directive inside an image shape key', 'flowchart LR\n  A@{ i%%{x}%%mg: "/x" }', /image \(img\).*removed/],
-    ["a directive between properties and the participant", 'sequenceDiagram\n  participant A\n  properties%%{x}%% A: {"icon": "/x"}', /properties or details.*removed/],
-    ['a directive inside a reference', `flowchart LR\n  classDef x filter:&${N}11%%{x}%%7;rl(/x)`, /url\(.*removed/],
-    ['a directive in the body after front matter that holds an unclosed one', `---\ntitle: T %%{a\n---\nstateDiagram-v2\n  classDef x filter:url%%{x}%%(/x)`, /runs into a --- line/],
-    ['a classDef whose dropped ; joins url(', `stateDiagram-v2\n  [*] --> A\n  classDef x fill:${N}fff,filter:url;(/x)\n  class A x`, /url\(.*removed/],
-    ['a style whose dropped ; joins url(', `classDiagram\n  class A\n  style A fill:${N}fff,filter:url;(/x)`, /url\(.*removed/],
-    ['a classDef whose dropped ; joins @import', `flowchart LR\n  classDef x fill:${N}fff,a:b;@imp;ort "/x"`, /@import.*removed/],
-    ["a style whose dropped ; ends Mermaid's own reference", `classDiagram\n  class A\n  style A fill:${N}fff,filter:${N}117;;rl(/x)`, /url\(.*decoded/],
-    ['a directive holding a lone \\r, which Mermaid reads as a line end', 'stateDiagram-v2\n  classDef x filter:url%%{x: "a\rb"}%%(/x)', /url\(.*removed/],
-    // Review round 4 (Fable): the state and block diagrams drop a classDef's or a style's `;` after parsing.
-    ['a state classDef whose ; the state diagram drops', 'stateDiagram-v2\n  [*] --> A\n  classDef x filter:ur;l(/x)\n  class A x', /url\(.*removed/],
-    ['a state style whose ;s the state diagram drops', 'stateDiagram-v2\n  [*] --> A\n  style A filter:u;r;l(/x)', /url\(.*removed/],
-    ['a block classDef whose ; the block diagram drops', 'block-beta\n  A\n  classDef x filter:ur;l(/x)\n  class A x', /url\(.*removed/],
-    ['a CSS comment that stylis removes from inside url(', 'stateDiagram-v2\n  [*] --> A\n  classDef x --color-x:u/**/rl(/x),filter:var(--color-x)\n  class A x', /\/\*/],
-    ['attr( in a style', 'flowchart LR\n  style A content:attr(data-x url)', /attr\(/],
-    ['properties after an accDescr block on the same line', 'sequenceDiagram\n  participant A\n  accDescr { a: b } properties A: {"icon": "/x"}\n  A->>A: hi', /properties or details/],
-  ])("refuses what Mermaid's preprocessing joins (review round 3): %s", (_, source, reason) => {
-    expect(() => checkSource(source)).toThrow(reason)
-  })
-
-  it("mirrors Mermaid's preprocessing: directives out, comment lines kept and out, the last ; of a style line with a # dropped", () => {
-    expect(mermaidForms(`%%{init: {"x": 1}}%%\nflowchart LR\n%% a comment\n  A --> B\n  style A fill:${N}f96;stroke:${N}333;`)).toEqual([
-      `\nflowchart LR\n%% a comment\n  A --> B\n  style A fill:${N}f96;stroke:${N}333`,
-      `flowchart LR\n  A --> B\n  style A fill:${N}f96;stroke:${N}333`,
-    ])
-    expect(mermaidForms('flowchart LR\n  classDef x stroke-width:2px;')).toEqual(['flowchart LR\n  classDef x stroke-width:2px;', 'flowchart LR\n  classDef x stroke-width:2px;'])
-  })
-
-  it('refuses a very long style line before any pattern runs, at once (review round 4)', () => {
+  // Kept: Mermaid's own style-line pattern backtracks for minutes on such a line, and a hang in the frame can still hold
+  // the app's thread (a browser may run the frame in the page's own process).
+  it('still refuses a very long style line, at once, with a typed reason', () => {
     const started = performance.now()
-    expect(() => checkSource(`flowchart LR\n${'style:#'.repeat(715)}`)).toThrow(/style line is too long/)
+    let err: unknown
+    try { checkSource(`flowchart LR\n${'style:#'.repeat(715)}`) } catch (e) { err = e }
     expect(performance.now() - started).toBeLessThan(1000)
+    expect(err).toBeInstanceOf(DiagramError)
+    expect((err as DiagramError).why).toBe('long')
+    expect((err as DiagramError).message).toBe('A style line is over 1,000 characters, which is too long to draw')
   })
 
-  it('lets German text with ß through', () => {
-    expect(() => checkSource('flowchart LR\n  A[Straße 5] --> B[Größe °C]')).not.toThrow()
-  })
-
-  it('refuses a source still changing after many decoding passes', () => {
-    expect(() => checkSource(`flowchart LR\n  A[&amp;${'amp;'.repeat(12)}${N}117;]`)).toThrow(/encoded too many times/)
-  })
-
-  it('lets an ordinary diagram through', () => {
-    expect(() => checkSource('flowchart LR\n  A[Customer asks for a refund] --> B{Approved?}\n  classDef warm stroke-width:2px')).not.toThrow()
+  it('lets a long line through when it is no style line, and a style line up to the limit', () => {
+    expect(() => checkSource(`flowchart LR\n  A["${'x'.repeat(5000)}"]`)).not.toThrow()
+    expect(() => checkSource(`flowchart LR\n  style A ${'x'.repeat(990)}`)).not.toThrow()
   })
 
   it.each([
-    ['an image shape label with no img key', 'flowchart LR\n  A@{ shape: rect, label: "Hero image (front)" }'],
-    ['a line break tag', 'flowchart LR\n  A[Two<br>lines] --> B[Three<br/>more<BR />lines</br>here]'],
-    ['character references that spell nothing unsafe', `flowchart LR\n  A["Fish &amp; chips #quot;daily#quot; &lt; 5"] --> B[${N}9829; love]\n  classDef x stroke-width:2px;stroke-dasharray:3;`],
+    ['an ordinary flowchart', 'flowchart LR\n  A[Customer asks for a refund] --> B{Approved?}\n  classDef warm stroke-width:2px'],
+    ['German text with ß', 'flowchart LR\n  A[Straße 5] --> B[Größe °C]'],
     ['classDef and style hex colours', `flowchart LR\n  A --> B\n  classDef x fill:${N}f96,stroke:${N}333,stroke-width:4px;\n  style B fill:${N}bbf;stroke:${N}f66;color:${N}fff;`],
-    ['a sequence message that names details mid-text', 'sequenceDiagram\n  A->>B: Sends the details\n  B->>A: properties'],
-    // Review round 3: properties or details after a `:` is a message's or a note's text, not a statement.
-    ['a sequence message naming details with a colon', 'sequenceDiagram\n  A->>B: Sends the details of the order: ok\n  B-->>A: properties checked: 3'],
-    ['a sequence note naming properties with a colon', 'sequenceDiagram\n  participant A\n  Note over A: Check properties A: size, colour'],
-    ['an ordinary sequence diagram with participants, a loop and an alt', 'sequenceDiagram\n  participant C as Customer\n  participant S as Shop\n  C->>S: Asks for the order details: 1042\n  loop Daily\n    S->>S: Checks stock\n  end\n  alt In stock\n    S-->>C: Ships it\n  else Out of stock\n    S-->>C: Refunds\n  end'],
-    ['state annotations', 'stateDiagram-v2\n  state c <<choice>>\n  state f <<fork>>\n  [*] --> c'],
-    ['arrows with <', 'flowchart LR\n  A <--> B\n  B <-.-> C\n  C <==> D'],
-    ['sequence arrows', 'sequenceDiagram\n  A<<->>B: both ways\n  A-->>B: dotted'],
-    ['a less-than with a space', 'flowchart LR\n  A[Spend < budget] --> B[Margin > 20%]'],
-    ['a journey task named "Details"', 'journey\n  section Plan\n    Details of the order: 5: Me\n    properties check: 3: Me'],
-    ['shape data with img inside a word', 'flowchart LR\n  A@{ label: "IMG_1234 upload" } --> B@{ label: "Check imgs" }'],
-    ['a label with "image (front)"', 'flowchart LR\n  A[Hero image (front)] --> B[Product page]'],
-    ['a label with "src (raw)"', 'flowchart LR\n  A[Photo src (raw)] --> B[Edited]'],
+    ['a label with "Hero image (front)"', 'flowchart LR\n  A[Hero image (front)] --> B[Product page]'],
     ['a pie slice named "Image ads"', 'pie title Spend\n  "Image (static) ads" : 40\n  "Video" : 60'],
-  ])('draws %s (S-02: prose that only looks like CSS, HTML or an image shape is not refused)', (_, source) => {
+  ])('draws %s', (_, source) => {
     expect(() => checkSource(source)).not.toThrow()
   })
 })
