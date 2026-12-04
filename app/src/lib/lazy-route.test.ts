@@ -22,4 +22,13 @@ describe('lazyRoute', () => {
     expect(shown(B)).toBe('<p>second page</p>')
     expect(loads).toBe(1)
   })
+
+  it('forgets a failed load, so an offline blip during the idle prefetch never breaks the page for good', async () => {
+    let loads = 0
+    const c = chunk(async () => { if (++loads === 1) throw new Error('offline'); return { A: page('the page') } })
+    await expect(c.load()).rejects.toThrow('offline')
+    await expect(c.load()).resolves.toHaveProperty('A')
+    expect(shown(lazyRoute(c, m => m.A))).toBe('<p>the page</p>')
+    expect(loads).toBe(2)
+  })
 })

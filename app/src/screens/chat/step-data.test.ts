@@ -4,7 +4,7 @@ import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
 import type { AgentData, MessagePart, Trace, TraceStep, TraceStepKind } from '../../agent/types'
 import { ICON_NAMES } from '../../ui/icon-manifest'
-import { KIND_ICON, isScriptStep, mapLiveStepsToTraceRows, mapTraceToTraceRows, SCRIPT_STEP, sourcesOf, stepRows, toolInText, toolKeyOf, type TraceLiveOutcome, type TraceRow } from './step-data'
+import { KIND_ICON, isScriptStep, mapLiveStepsToTraceRows, mapTraceToTraceRows, SCRIPT_STEP, sourcesOf, stepRows, stepsShown, toolInText, toolKeyOf, type TraceLiveOutcome, type TraceRow } from './step-data'
 
 const data = { tools: { details: { klaviyo: { name: 'Klaviyo' }, gmail: { name: 'Gmail' }, library: { name: 'Library' }, shopify: { name: 'Shopify' }, shipbob: { name: 'ShipBob' } } } } as unknown as AgentData
 const step = (label: string, startMs = 0, endMs = 100, kind: TraceStepKind = 'tool', depth = 1, detail = ''): TraceStep => ({ label, kind, startMs, endMs, depth, detail })
@@ -72,6 +72,22 @@ describe('mapLiveStepsToTraceRows', () => {
       const rows = mapLiveStepsToTraceRows(data, live, { outcome })
       expect(rows.every(r => r.status === 'done'), outcome).toBe(true)
     }
+  })
+})
+
+describe('stepsShown', () => {
+  test('the count is the rows shown: live steps while the view has them, even once the trace (with more steps) is read', () => {
+    const live = [{ id: '1', label: 'Reading Shopify orders…', tool: 'Shopify' }, { id: '2', label: 'Writing the answer…' }]
+    const full: Trace = { ...trace('Shopify · orders', 'ShipBob · shipments', 'Gmail · inbox', 'Klaviyo · flows'), id: 't' }
+    const s = stepsShown(data, full, live)
+    expect(s.n).toBe(2)
+    expect(flatten(s.tree).map(r => r.id)).toEqual(['1', '2'])
+    // From history (no live steps): the trace's rows, its root line left out, nested rows counted.
+    const nested: Trace = { ...full, steps: [step('Inhouse agent', 0, 1, 'root', 0), step('Shopify · orders'), step('Waiting', 0, 1, 'wait', 2)] }
+    const h = stepsShown(data, nested, undefined)
+    expect(h.n).toBe(2)
+    expect(flatten(h.tree)).toHaveLength(2)
+    expect(stepsShown(data, null, undefined).n).toBe(0)
   })
 })
 

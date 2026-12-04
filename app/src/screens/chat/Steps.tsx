@@ -20,7 +20,7 @@ import {
   TraceTitle,
 } from '../../ui/agent'
 import { TAP } from '../../ui/fields'
-import { mapLiveStepsToTraceRows, mapTraceToTraceRows, sourcesOf, stepRows, toolNames, type TraceRow } from './step-data'
+import { mapLiveStepsToTraceRows, sourcesOf, stepRows, stepsShown, toolNames, type TraceRow } from './step-data'
 import { foldLabel, noteGroups, type AgentMsg } from './bubbles'
 import { AgentPart } from './Parts'
 import type { TurnStep } from './view'
@@ -67,12 +67,11 @@ export function StepsLine({ trace, traceId, live, notes = [], model, onToggle }:
   const openTrace = useUi(s => s.openTrace)
   const [open, setOpen] = useState(false)
   const rows = trace ? stepRows(ctx.data, trace) : null
-  // The steps listed (the run's own root line isn't one): a turn with none and no notes has no line.
-  const n = live ? live.length : rows?.length ?? 0
+  // The steps listed, live ones while the view has them (the trace adds only its meta): a turn with none and no notes has no line.
+  const { n, tree } = stepsShown(ctx.data, trace, live)
   if (n === 0 && notes.length === 0) return null
   const names = rows ? toolNames(ctx.data, rows) : []
   const liveTree = (steps: readonly TurnStep[]) => mapLiveStepsToTraceRows(ctx.data, steps, { outcome: 'done' })
-  const tree = trace ? mapTraceToTraceRows(ctx.data, trace).flatMap(r => (r.kind === 'root' ? r.children : [r])) : liveTree(live ?? [])
   const count = `${n} ${n === 1 ? 'step' : 'steps'}`
   const d = display()
   const meta = trace ? [model, fmtDuration(trace.durationMs, d)].filter(Boolean).join(' · ') : ''

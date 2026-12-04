@@ -8,12 +8,12 @@ import type { ComponentType } from 'react'
 
 export interface Chunk<M> { load: () => Promise<M>; get: () => M | undefined }
 
-/** One module's loader, shared by every route and prefetch that names it. */
+/** One module's loader, shared by every route and prefetch that names it. A failed load is forgotten, so the next use tries again. */
 export function chunk<M>(load: () => Promise<M>): Chunk<M> {
   let pending: Promise<M> | undefined
   let loaded: M | undefined
   return {
-    load: () => (pending ??= load().then(m => { loaded = m; return m })),
+    load: () => (pending ??= load().then(m => { loaded = m; return m }, (err: unknown) => { pending = undefined; throw err })),
     get: () => loaded,
   }
 }

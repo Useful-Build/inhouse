@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import fc from 'fast-check'
 import type { MessagePart } from '../../agent/types'
-import { FOLD_FROM, foldLabel, noteGroups, turnKey, turnLayout, type AgentMsg } from './bubbles'
+import { FOLD_FROM, answerText, foldLabel, noteGroups, ownCard, turnKey, turnLayout, turnSlots, type AgentMsg } from './bubbles'
 import type { TurnStep } from './view'
 
 const msg = (n: number, part: MessagePart): AgentMsg => ({ id: `t1.${n}`, role: 'agent', trace: 't1', part })
@@ -58,7 +58,35 @@ describe('turnLayout (option B)', () => {
       else expect(l.lead).toEqual([])
       expect(l.folded.length === 0 || l.folded.length >= FOLD_FROM).toBe(true)
       expect(l.folded.every(m => m.part.type === 'text' && l.lead.includes(m))).toBe(true)
+      // A draft or an action card is never inside the answer card.
+      expect(l.answer.some(ownCard)).toBe(false)
+      // Its element stays from live to the end: the same key, the same kind of item, in the same list.
+      const live = new Map(turnSlots(ms, null).map(x => [x.key, x.kind]))
+      const done = new Map(turnSlots(ms, l).map(x => [x.key, x.kind]))
+      for (const m of ms.filter(ownCard)) expect([live.get(m.id), done.get(m.id)], m.id).toEqual(['part', 'part'])
     }))
+  })
+
+  test('an action card after the answer\'s words stays its own card at turn end, with the key it had while live', () => {
+    const ms = [text(0), text(1), ask(2)]
+    const l = turnLayout(ms)
+    expect(l.answer.map(m => m.id)).toEqual(['t1.1'])
+    expect(l.drafts.map(m => m.id)).toEqual(['t1.2'])
+    expect(turnSlots(ms, null).map(x => [x.kind, x.key])).toEqual([['note', 't1.0'], ['note', 't1.1'], ['part', 't1.2']])
+    // The last note steps up into the answer card (same key, so the same element); the card keeps its own.
+    expect(turnSlots(ms, l).map(x => [x.kind, x.key])).toEqual([['note', 't1.0'], ['answer', 't1.1'], ['part', 't1.2']])
+    // No text at all: the action card stands alone, there is no answer card.
+    expect(turnSlots([ask(0)], turnLayout([ask(0)])).map(x => [x.kind, x.key])).toEqual([['part', 't1.0']])
+  })
+})
+
+describe('the answer\'s words', () => {
+  test('Copy, Reply and a report take the answer card\'s text, not the folded notes before it', () => {
+    expect(answerText([text(0), text(1), text(2)])).toBe('note 2')
+    const table = msg(1, { type: 'table', table: { title: 'T', summary: 's', rows: [] } as never })
+    expect(answerText([text(0), table, text(2), text(3)])).toBe('note 3')
+    // A turn with no text has no words of its own.
+    expect(answerText([msg(0, { type: 'error', text: 'x', retryQuestion: '' })])).toBe('')
   })
 })
 

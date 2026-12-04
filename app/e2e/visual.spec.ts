@@ -92,3 +92,40 @@ for (const theme of THEMES) {
     await expect(page).toHaveScreenshot(`${theme}-chat-bubbles-open.png`)
   })
 }
+
+// U-02: a table the agent showed between two notes (the demo's "purchase orders running late" answer: a note, the table, a
+// note, then the answer). Live and folded, the table keeps the notes' inset instead of sitting at the column's edge.
+for (const theme of THEMES) {
+  test(`${theme} · chat-bubbles-table`, async ({ page }) => {
+    await page.clock.install()
+    await page.emulateMedia({ colorScheme: theme })
+    const client = mockClient(page)
+    await client.seed({ scenario: 'Normal', theme, once: false })
+    await client.open('#/today')
+    const field = page.getByRole('textbox', { name: 'Ask Inhouse' })
+    await expect(field).toBeVisible()
+    await fontsReady(page)
+    await pointerAway(page)
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
+    await field.fill('Which purchase orders are running late?')
+    await page.locator('[data-composer] [data-composer-send]').click()
+    const log = page.getByRole('log', { name: 'Conversation' })
+    const table = log.getByRole('region', { name: 'Table: Open purchase orders' })
+    const live = async () => (await log.locator('[data-note]').count()) === 2 && (await table.count()) === 1
+      && (await page.locator('[data-thinking]').count()) === 1 && (await page.locator('[data-thinking]').innerText()) !== 'Thinking…'
+      && (await log.locator('[data-note]').nth(1).innerText()).includes("Summit Fleece's stock lasts.")
+    await expect.poll(async () => {
+      if (await live()) return true
+      await page.clock.runFor(50)
+      return live()
+    }, { intervals: [25], timeout: 15_000, message: 'two notes with the table between them, and the third step' }).toBe(true)
+    await expect(page).toHaveScreenshot(`${theme}-chat-bubbles-table-live.png`)
+
+    await page.clock.resume()
+    await expect(log.locator('[data-steps][data-folded] [data-steps-label]')).toHaveText('2 updates · 3 steps')
+    await expect(log.locator('[data-note]')).toHaveCount(0)
+    await expect(table).toBeVisible()
+    await atRest(page)
+    await expect(page).toHaveScreenshot(`${theme}-chat-bubbles-table-folded.png`)
+  })
+}

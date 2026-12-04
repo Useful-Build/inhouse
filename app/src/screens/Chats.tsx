@@ -20,7 +20,7 @@ import { PromptBentoSlot } from '../ui/chat'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { AgentPart, ApprovalCard } from './chat/Parts'
 import { StatusLine } from './chat/LiveSteps'
-import { turnKey, turnLayout } from './chat/bubbles'
+import { answerText, turnKey, turnLayout, turnSlots } from './chat/bubbles'
 import type { FoldTarget } from '../ui/agent/fold-hold'
 import { SourcesRow, StepsLine } from './chat/Steps'
 import { useOpenChatMessages } from './chat/open-messages'
@@ -101,6 +101,9 @@ const CARD = 'box-border flex max-w-full min-w-0 flex-col gap-3.5 self-start rou
  *  becomes the answer card (same element, so it never moves); its fill eases in, unless motion is reduced. */
 const NOTE = 'box-border flex max-w-full min-w-0 flex-col self-start rounded-3xl border border-border py-3 text-foreground-2'
 const STEP_UP = 'transition-colors duration-200 ease-out motion-reduce:transition-none'
+/** Parts with no box of their own (a table, a work row, an error, a stage line): between notes they keep the notes' inset,
+ *  as they would inside the card. Cards (drafts, actions, a skill or routine) keep their full width. */
+const BARE = new Set(['table', 'workRow', 'error', 'notInThisStage'])
 
 // Stage 1 M1-D: the job row and card load with the first chat, outside Today's first load (scripts/check-bundle.mjs).
 // A module Vite's preload-error handling left undefined never settles, so the fallback (nothing) stays until the reload.
@@ -280,7 +283,8 @@ function Thread() {
     const menuOpen = menuId === m.id
     // An error turn has no answer to act on (its steps line sits above its card).
     if (m.part.type === 'error') return null
-    const txt = b.ms.flatMap(x => (x.part.type === 'text' ? [x.part.text] : [])).join('\n\n') || "Inhouse agent's answer"
+    // The answer card's words: the notes folded above it are how the agent got there, not its answer.
+    const txt = answerText(b.ms) || "Inhouse agent's answer"
     const ask0 = questionBefore(b.at)
     const question = ask0?.q
     // Thumbs belong to the turn, keyed by its first answer message: it doesn't change while the turn streams.
@@ -490,48 +494,51 @@ function Thread() {
                 // Option B (U-02): live, every part in its own place (text as a note); at the end the notes fold into the
                 // steps row and the last text part is the answer card.
                 const layout = endsTurn ? turnLayout(b.ms) : null
-                const folded = new Set(layout?.folded.map(x => x.id))
-                const items = layout ? layout.lead.filter(x => !folded.has(x.id)) : b.ms
+                const slots = turnSlots(b.ms, layout)
                 // A turn this view saw running counts its steps as they came (no wait for the trace); one from history, its trace.
                 const live = endsTurn && view !== undefined && Object.hasOwn(view.turns, traceId) ? view.turnSteps[traceId] ?? [] : undefined
                 const px = phone ? 'px-4' : 'px-5'
-                const space = (i: number, x: AgentMsg) => (i === 0 ? '' : x.part.type === 'text' && items[i - 1].part.type === 'text' ? 'mt-1.5' : 'mt-2.5')
+                const space = (i: number) => {
+                  if (i === 0) return ''
+                  const [was, is] = [slots[i - 1].kind, slots[i].kind]
+                  return was === 'answer' || (was === 'note' && is === 'note') ? 'mt-1.5' : 'mt-2.5'
+                }
                 return (
                   <ThreadRow key={rowKeys[k]} id={rowKeys[k]} data-chat-msg data-answer className={`group/msg relative flex flex-col ${mt}`}>
                     {marks(b.ms[0].id)}
                     {/* The finished steps, collapsed above the answer: from the moment the turn ends, its folded notes inside. */}
                     {endsTurn && <StepsLine trace={tr} traceId={traceId} live={live} notes={layout?.folded} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} onToggle={onToggleLong} />}
-                    {items.map((x, i) => (
-                      x.part.type === 'text'
+                    {/* One list, keyed by part (turnSlots): a part keeps its element from live to the end, a card its state. */}
+                    {slots.map((x, i) => {
+                      if (x.kind === 'answer') {
+                        // One white card per answer (D2): the last text part, stepped up from its note (a table just before
+                        // it opens it), with what follows. Keyed by its first part, so it is the element that part had while live.
+                        return (
+                          <div key={x.key} data-part-id={x.key} data-answer-card="" className={cn(CARD, STEP_UP, px, space(i))}>
+                            {x.ms.map(y => <AgentPart key={y.id} id={y.id} chat={openId ?? undefined} part={y.part} trace={y.trace} animate={seenNow.ids.has(y.trace)} streaming={false} onBusy={onBusy} />)}
+                            {/* Every source the turn cites, a table above the card's included. */}
+                            <SourcesRow parts={b.ms.map(y => y.part)} trace={tr} onToggle={onToggleLong} />
+                          </div>
+                        )
+                      }
+                      const m = x.m
+                      return x.kind === 'note'
                         ? (
-                          <div key={x.id} data-part-id={x.id} data-note="" className={cn(NOTE, STEP_UP, px, space(i, x))}>
+                          <div key={x.key} data-part-id={x.key} data-note="" dir="auto" className={cn(NOTE, STEP_UP, px, space(i))}>
                             {/* A keyed list, as in the card: the part keeps its state (its reveal) when its note steps up. */}
-                            {[<AgentPart key={x.id} id={x.id} chat={openId ?? undefined} part={x.part} trace={x.trace} animate={seenNow.ids.has(x.trace)} streaming={streaming} onBusy={onBusy} />]}
+                            {[<AgentPart key={m.id} id={m.id} chat={openId ?? undefined} part={m.part} trace={m.trace} animate={seenNow.ids.has(m.trace)} streaming={streaming} onBusy={onBusy} />]}
                           </div>
                         )
                         : (
-                          <div key={x.id} data-part-id={x.id} className={cn('flex max-w-full min-w-0 flex-col self-start', space(i, x))}>
-                            {[x.part.type === 'approval'
-                              ? <ApprovalCard key={x.id} problemId={x.part.problemId} />
-                              : <AgentPart key={x.id} id={x.id} chat={openId ?? undefined} part={x.part} trace={x.trace} animate={seenNow.ids.has(x.trace)} streaming={streaming} onBusy={onBusy} />]}
+                          <div key={x.key} data-part-id={x.key} className={cn('box-border flex max-w-full min-w-0 flex-col self-start', BARE.has(m.part.type) && px, space(i))}>
+                            {[m.part.type === 'approval'
+                              ? <ApprovalCard key={m.id} problemId={m.part.problemId} />
+                              : <AgentPart key={m.id} id={m.id} chat={openId ?? undefined} part={m.part} trace={m.trace} animate={seenNow.ids.has(m.trace)} streaming={streaming} onBusy={onBusy} />]}
                           </div>
                         )
-                    // One white card per answer (D2): the last text part, stepped up from its note (a table just before it
-                    // opens it), with what follows and its sources. In the same list as the parts and keyed by its first
-                    // part, so it is the element that part had while live.
-                    )).concat(layout && layout.answer.length > 0 ? [
-                      <div key={layout.answer[0].id} data-part-id={layout.answer[0].id} data-answer-card="" className={cn(CARD, STEP_UP, px, items.length > 0 && 'mt-2.5')}>
-                        {layout.answer.map(x => <AgentPart key={x.id} id={x.id} chat={openId ?? undefined} part={x.part} trace={x.trace} animate={seenNow.ids.has(x.trace)} streaming={false} onBusy={onBusy} />)}
-                        <SourcesRow parts={layout.answer.map(x => x.part)} trace={tr} onToggle={onToggleLong} />
-                      </div>,
-                    ] : [])}
-                    {layout?.drafts.map(x => (
-                      <div key={x.id} className="mt-1.5 flex flex-col">
-                        {x.part.type === 'approval' && <ApprovalCard problemId={x.part.problemId} />}
-                      </div>
-                    ))}
+                    })}
                     {/* The status line, under the turn's newest item, never inside a bubble. */}
-                    {streaming && thinkingText !== '' && <StatusLine text={thinkingText} steps={view?.liveSteps} className={items.length > 0 ? 'mt-3' : undefined} />}
+                    {streaming && thinkingText !== '' && <StatusLine text={thinkingText} steps={view?.liveSteps} className={slots.length > 0 ? 'mt-3' : undefined} />}
                     {/* The files this answer saved, each with Download. */}
                     {(() => {
                       const files = filesOfTurns(view, new Set(b.ms.map(m => m.trace)))
@@ -539,7 +546,7 @@ function Thread() {
                         <>
                           {/* S-50: an image the agent made shows under its answer; its chip keeps Download. */}
                           {files.some(f => INLINE_IMAGE_TYPES.has(f.contentType)) && (
-                            <div className="mt-1.5 flex flex-col gap-1.5 self-start">
+                            <div className="mt-1.5 flex max-w-full flex-col gap-1.5 self-start">
                               {files.map(f => <OutputImage key={f.fileId} fileId={f.fileId} name={f.name} contentType={f.contentType} />)}
                             </div>
                           )}

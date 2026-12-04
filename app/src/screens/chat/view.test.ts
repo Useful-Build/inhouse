@@ -312,6 +312,12 @@ describe('the starting turn and the status line (U-01)', () => {
     expect(v.messages.map(m => m.id), 'started, it shows once').toEqual([`${T}.u`, `${T2}.u`])
   })
 
+  test('Send now: the message that interrupted the live turn is starting, not a chip (W1 on the interrupt path)', () => {
+    const v = run(queued, started(), q(T2, 'now'), { type: 'turn.finished', turnId: T, outcome: 'interrupted' })
+    expect(v.starting).toBe(T2)
+    expect(chips(v), 'no chip above the composer during the start-up').toEqual([])
+  })
+
   test('the head of the queue starts next: by priority, then arrival (core.ts advance)', () => {
     const v = run(queued, started(), q(T2, 'later'), q(T3, 'now'), finished())
     expect(v.starting).toBe(T3)

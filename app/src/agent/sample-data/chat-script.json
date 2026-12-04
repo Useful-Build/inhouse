@@ -188,6 +188,49 @@
       "trace": "black-friday"
     },
     {
+      "match": "purchase order|running late",
+      "thinking": [
+        "mcp__apps__cin7_purchase_orders_search",
+        "mcp__apps__shopify_inventory_levels_get",
+        "mcp__apps__shopify_products_search"
+      ],
+      "notes": [
+        "I'll pull the open purchase orders from Cin7.",
+        {
+          "type": "table",
+          "icon": "inventory_2",
+          "title": "Open purchase orders",
+          "summary": "2 orders · 720 units",
+          "rows": [
+            {
+              "order": "PO-1187",
+              "age": "Nov 10",
+              "why": "Summit Fleece from Kestrel, 6 days late",
+              "value": "420"
+            },
+            {
+              "order": "PO-1192",
+              "age": "Nov 30",
+              "why": "Cairn Insulated Bottle from Mei",
+              "value": "300"
+            }
+          ],
+          "sources": [
+            "Cin7 · Purchase orders"
+          ]
+        },
+        "PO-1187 is the only one past its date. I'll check how long the Summit Fleece's stock lasts."
+      ],
+      "delayMs": 3200,
+      "reply": [
+        {
+          "type": "text",
+          "text": "One purchase order is late. PO-1187 from Kestrel was due on Nov 10 and is 6 days late. The Summit Fleece has about 12 days of stock, so it holds if the order ships this week. PO-1192 for the Cairn Insulated Bottle is on time."
+        }
+      ],
+      "trace": "late-orders"
+    },
+    {
       "match": "Tell me more about: {problem title}",
       "thinking": [
         "mcp__inhouse__memory_search"

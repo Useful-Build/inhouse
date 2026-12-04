@@ -1089,6 +1089,57 @@
         }
       ]
     },
+    "late-orders": {
+      "title": "Which purchase orders are running late?",
+      "durationSeconds": 8.6,
+      "cost": {
+        "minor": 3,
+        "currency": "USD"
+      },
+      "tokens": "12.9k",
+      "steps": [
+        {
+          "label": "Inhouse agent",
+          "kind": "root",
+          "startSeconds": 0,
+          "endSeconds": 8.6,
+          "depth": 0,
+          "detail": "Question in Chats"
+        },
+        {
+          "label": "Cin7 · open purchase orders",
+          "kind": "tool",
+          "startSeconds": 0.2,
+          "endSeconds": 1.4,
+          "depth": 1,
+          "detail": "Output: 2 open orders, PO-1187 is late"
+        },
+        {
+          "label": "Shopify · stock and sales by product",
+          "kind": "tool",
+          "startSeconds": 1.5,
+          "endSeconds": 2.9,
+          "depth": 1,
+          "detail": "Output: days of stock for the Summit Fleece"
+        },
+        {
+          "label": "Wrote the answer",
+          "kind": "model",
+          "startSeconds": 3,
+          "endSeconds": 8.4,
+          "depth": 1,
+          "detail": "Sonnet 5.5"
+        },
+        {
+          "label": "Answer",
+          "kind": "answer",
+          "startSeconds": 8.4,
+          "endSeconds": 8.6,
+          "depth": 1,
+          "detail": "Sent to Chats"
+        }
+      ]
+    },
     "query": {
       "title": "Last week by SKU",
       "durationSeconds": 8.4,

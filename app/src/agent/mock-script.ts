@@ -3,7 +3,7 @@
 import { chatScript, clockTimeOf, problems, seedTable } from './data'
 import { demoNow, nextLocalRunOf } from './demo-clock'
 import { listNames } from '../state/derive'
-import type { RoutineCard, SeedTurn, SkillCard, SkillDef, ToolsData, MessagePart, Instant, ChatThread, AgentState, AgentData, DemoContext } from './types'
+import type { RoutineCard, SeedTurn, SkillCard, SkillDef, ToolsData, MessagePart, TablePart, Instant, ChatThread, AgentState, AgentData, DemoContext } from './types'
 import type { Script, RunInfo } from './mock'
 import { webFetchMode, webSearchOn } from '../../shared/contract/settings-table'
 import type { TraceKey } from './data'
@@ -629,12 +629,19 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
   if (DIAGRAM_ASK.test(q)) {
     return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(DIAGRAM_ANSWER)] }
   }
+  // A note is its words, or a table shown on the way (the file's table shape, as the seed thread's).
+  const note = (n: string | ({ type: 'table' } & TablePart)): MessagePart => {
+    if (typeof n === 'string') return text(n)
+    const { type: _type, ...table } = n
+    return { type: 'table', table }
+  }
   const plain = (match: string, re: RegExp): Script | null => {
-    const s = pick(match) as { thinking: string[]; notes?: string[]; delayMs: number; reply: { text: string }[]; trace: string }
-    return re.test(q) ? { thinking: s.thinking, ...(s.notes ? { notes: s.notes } : {}), delayMs: s.delayMs, trace: h.k.traceKey(s.trace), parts: [text(s.reply[0].text)] } : null
+    const s = pick(match) as { thinking: string[]; notes?: (string | ({ type: 'table' } & TablePart))[]; delayMs: number; reply: { text: string }[]; trace: string }
+    return re.test(q) ? { thinking: s.thinking, ...(s.notes ? { notes: s.notes.map(note) } : {}), delayMs: s.delayMs, trace: h.k.traceKey(s.trace), parts: [text(s.reply[0].text)] } : null
   }
   // "Black Friday" is checked before "Friday", so the dictated question gets its own answer.
-  const scripted = plain('refund', /refund/i) ?? plain('black friday|run out', /black friday|run out/i) ?? plain('friday|feature|email', /friday|feature|email/i)
+  const scripted = plain('refund', /refund/i) ?? plain('black friday|run out', /black friday|run out/i)
+    ?? plain('purchase order|running late', /purchase orders?|running late/i) ?? plain('friday|feature|email', /friday|feature|email/i)
   if (scripted) return scripted
   // Off-script (decision D8): what the agent can't answer from the tools, then the suggested questions as chips.
   // The tools it can read now: not the one whose login expired.

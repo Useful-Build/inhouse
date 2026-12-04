@@ -141,3 +141,20 @@ test('with reduced motion the fold happens at once: nothing slides, the card sti
   expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(0.5)
   await expect(log(page).locator('[data-steps-label]')).toHaveText('3 updates · 3 steps')
 })
+
+// The first question of a new chat: the view can't scroll above the top, so at the fold the card slides into place. It
+// would fail if room were added above the question to hold the card (a blank gap until the next question, still there with
+// the folded steps opened).
+test('a first question in a new chat leaves no room above it, folded or opened', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
+  await page.goto('/?demo#/today')
+  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(QUESTION)
+  await page.locator('[data-composer] [data-composer-send]').click()
+  await expect(log(page).locator('[data-steps-label]')).toHaveText('3 updates · 3 steps', { timeout: 20_000 })
+  const padTop = () => log(page).evaluate(el => (el as HTMLElement).style.paddingTop)
+  expect(await padTop()).toBe('')
+  await log(page).locator('[data-steps] > button').click()
+  await expect(log(page).locator('[data-fold-note]')).toHaveCount(3)
+  expect(await padTop()).toBe('')
+})

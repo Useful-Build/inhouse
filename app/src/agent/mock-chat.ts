@@ -409,7 +409,7 @@ export class ChatEngine {
       if (elapsed < s.delayMs && i < s.thinking.length) {
         // U-02: a script's progress note goes just before the step it leads to, as the agent says what it does next.
         const note = s.notes?.[i]
-        if (note !== undefined) emitPart({ type: 'text', text: note })
+        if (note !== undefined) emitPart(note)
         step(s.thinking[i++])
       }
     }
