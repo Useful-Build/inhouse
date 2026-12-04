@@ -464,7 +464,7 @@ describe('who approves its changes (Stage 2 S-40)', () => {
     await show({ state: 'live' })
     expect(row()!.getAttribute('data-members-approve')).toBe('off')
     expect(row()!.textContent).toContain('Members can approve changes')
-    expect(row()!.textContent).toContain('Off: an admin approves each change in Kestrel Desk. One connected tool at a time.')
+    expect(row()!.textContent).toContain('Off: an admin approves every change in Kestrel Desk. On, members approve every change they ask for here.')
     expect(sw()!.getAttribute('aria-checked')).toBe('false')
     await flip()
     expect(fake.setSetting).toHaveBeenCalledWith('t:mcp_member_approve', 'mcp:kestreldesk')
@@ -472,7 +472,7 @@ describe('who approves its changes (Stage 2 S-40)', () => {
     fake.settings = { 't:mcp_member_approve': 'mcp:kestreldesk' }
     await show({ state: 'live' })
     expect(row()!.getAttribute('data-members-approve')).toBe('on')
-    expect(row()!.textContent).toContain('Members approve their own changes in Kestrel Desk. Each one still shows its card first.')
+    expect(row()!.textContent).toContain('Every change a member asks for in Kestrel Desk is theirs to approve, each from its own card.')
     await flip()
     expect(fake.setSetting).toHaveBeenLastCalledWith('t:mcp_member_approve', null)
   })
@@ -484,7 +484,7 @@ describe('who approves its changes (Stage 2 S-40)', () => {
     expect(row()!.textContent).toContain('Turning this on moves it here from Larkdesk.')
     fake.details = {}
     await show({ state: 'live' })
-    expect(row()!.textContent).toContain('One connected tool at a time.')
+    expect(row()!.textContent).toContain('On, members approve every change they ask for here.')
   })
 
   test('a Member reads where it stands in plain words, with no switch', async () => {

@@ -29,7 +29,7 @@ import { claimStmt, whyRefused } from '../outbox/claim.ts'
 import { outboxFacts } from '../outbox/facts.ts'
 import { argsHaveFormatChars, argsHaveReservedKeys, argsOverCaps, argumentLines, MCP_ARGS_CAPS, mcpArgsRefusal, McpCallArgsSchema } from '../outbox/operations/mcp-tool-call.ts'
 import { openOutbox } from '../outbox/store.ts'
-import { ADMIN, ASKER, HUB_FACTS, OTHER, fresh, requestCtx, rowOf, world } from '../outbox/test-support.ts'
+import { ADMIN, ASKER, HUB_FACTS, OTHER, fresh, requestCtx, rowOf, sendNow, world } from '../outbox/test-support.ts'
 import { ceiling, mcpWritesSetting, membersApproveSetting } from '../permissions/test-support.ts'
 import { runBatch } from '../db/sql.ts'
 import { ACTION_WORDS, callAction, handleActions } from './actions.ts'
@@ -495,7 +495,7 @@ describe('the mark "members can approve" (Stage 2 S-40, failure 7)', () => {
     }
   })
 
-  it('the mark removed during the hold: the claim refuses and the approval lapses; marked again, the same row is claimed', async () => {
+  it('the mark removed during the hold: the claim refuses it; marked again before the send, the real send goes out once (PR #915 round 1)', async () => {
     const w = setup()
     const id = idOf(await w.call('notes_notes_write', ARGS))
     expect(await port().answer(MEMBER, id, { choice: 'approve', ifRev: 1 })).toMatchObject({ action: { state: 'approved' } })
@@ -503,9 +503,12 @@ describe('the mark "members can approve" (Stage 2 S-40, failure 7)', () => {
     const held = await claimAt(id, 'st_s40_off')
     expect(held.state).toBe('approved')
     expect(await whyRefused(db, held, T0 + 20_000, 0)).toEqual({ kind: 'lapse', reason: 'approver_not_allowed' })
-    // The control: marked again, the same statement claims it, so the mark alone held it.
+    // Marked again by the Admin: the approval was given under the mark, so the dispatcher's real send goes out, once.
     await membersApproveSetting(db, '"mcp:notes"')
-    expect(await claimAt(id, 'st_s40_on')).toMatchObject({ state: 'sending', stamp: 'st_s40_on' })
+    const hub = await sendNow(db, id, T0 + 20_000)
+    expect(hub.calls.map(c => c.req.actionId)).toEqual([id])
+    expect(hub.calls[0]!.violation).toBeNull()
+    expect(await rowOf(db, id)).toMatchObject({ state: 'sent', approved_by: ASKER })
   })
 
   it("an admin is unaffected: their own write is a card to themselves whatever the mark, and they answer an admins card", async () => {

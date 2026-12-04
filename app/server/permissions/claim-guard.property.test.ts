@@ -24,7 +24,7 @@
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { OPERATIONS } from '../outbox/operations/index.ts'
+import { OPERATION_KEYS, OPERATIONS } from '../outbox/operations/index.ts'
 import { claimGuardSql } from './claim-guard.ts'
 import type { GuardTable } from './claim-guard.ts'
 import { decideCore } from './decide.ts'
@@ -331,15 +331,18 @@ describe('the mark "members can approve" at the claim (D7, Stage 2 S-40)', () =>
     }
   })
 
-  it('reads the stored text as membersApproveStored does, for any text and any account id', async () => {
+  it('reads the stored text as membersApproveStored does, for any text, any account id and any operation (only mcp.tool.call)', async () => {
     const ids = fc.oneof(fc.constantFrom('mcp:notes', 'mcp:ab', `mcp:${'a'.repeat(24)}`, `mcp:${'a'.repeat(25)}`, 'mcp:a', 'mcp:Notes', 'mcp:1ab', 'shopify:store', 'MCP:notes', 'mcp:no-tes', 'mcp:notes '),
       fc.stringMatching(/^mcp:[a-z0-9A-Z_]{0,26}$/))
     const texts = fc.oneof(ids.map(id => JSON.stringify(id)), fc.string(), fc.constantFrom('true', 'null', '"mcp:notes" ', ' "mcp:notes"', '"mcp:no\\u0074es"'))
-    await fc.assert(fc.asyncProperty(texts, ids, async (text, id) => {
+    // PR #915 round 1 (Sonnet L4): the mark covers only a connected tool's write, whatever another operation's account.
+    const ops = fc.oneof({ weight: 3, arbitrary: fc.constant('mcp.tool.call') }, fc.constantFrom(...OPERATION_KEYS.filter(k => k !== 'mcp.tool.call')), fc.constantFrom('MCP.tool.call', 'mcp.tool.call ', ''))
+    await fc.assert(fc.asyncProperty(texts, ids, ops, async (text, id, op) => {
       await membersApproveSetting(db, text)
-      const sql = await db.prepare(`WITH a AS (SELECT ? AS account_id) SELECT COUNT(*) AS n FROM a WHERE ${membersApproveSql('a')}`).bind(id).first<number>('n')
-      expect(sql === 1, `${text} / ${id}`).toBe(membersMayApprove(membersApproveStored(text), id))
-    }), { numRuns: 200, examples: [['"mcp:notes"', 'mcp:notes'], ['"mcp:a"', 'mcp:a'], ['"MCP:notes"', 'MCP:notes']] })
+      const sql = await db.prepare(`WITH a AS (SELECT ? AS account_id, ? AS operation) SELECT COUNT(*) AS n FROM a WHERE ${membersApproveSql('a')}`).bind(id, op).first<number>('n')
+      expect(sql === 1, `${text} / ${id} / ${op}`).toBe(membersMayApprove(membersApproveStored(text), id, op))
+      if (op !== 'mcp.tool.call') expect(sql, `${op} never reads the mark`).toBe(0)
+    }), { numRuns: 200, examples: [['"mcp:notes"', 'mcp:notes', 'mcp.tool.call'], ['"mcp:notes"', 'mcp:notes', 'shopify.order.tag_add'], ['"mcp:a"', 'mcp:a', 'mcp.tool.call'], ['"MCP:notes"', 'MCP:notes', 'mcp.tool.call']] })
   })
 })
 

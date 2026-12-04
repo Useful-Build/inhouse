@@ -5,7 +5,10 @@
 //  - the Admin's switch doesn't save the mark, or it doesn't hold after a reload, or turning it off doesn't take it off;
 //  - Dana's write to the marked tool isn't a card she can approve (Approve and No), or once approved it doesn't go out;
 //  - Dana's write to the unmarked tool offers her anything but Withdraw, or the server lets her approve it;
-//  - a mark removed while her card waits still lets her approve it;
+//  - a mark removed while her card waits still lets her approve it, or leaves it with nobody to answer it (it must go to
+//    the admins, and an admin's OK sends it);
+//  - Dana (a Member) can change the mark, or her refused try changes it or leaves an audit line; the Admin's change isn't
+//    in the audit log as theirs (read from the log itself);
 //  - (desktop) any state fails axe (WCAG 2.1 A and AA) or scrolls sideways, in light or dark.
 // The ceiling row for `mcp.tool.call` is turned on only through the hook and off again after (and before, in case a killed run
 // left it on), and the mark is cleared after; the test build runs one spec file at a time.
@@ -42,6 +45,15 @@ const markNow = async (request: APIRequestContext) => {
   expect(r.status, r.text).toBe(200)
   return (r.json.items as { key: string; value: unknown; updatedBy: string | null }[]).find(i => i.key === KEY) ?? null
 }
+interface AuditLine { id: number; actorId: string; what: string; detail: string }
+/** The newest audit lines (`GET /api/audit`, newest first). */
+const auditTop = async (request: APIRequestContext) => {
+  const r = await call(request, admin, 'GET', '/api/audit?limit=50')
+  expect(r.status, r.text).toBe(200)
+  return r.json.items as AuditLine[]
+}
+const markLines = async (request: APIRequestContext, after: number) =>
+  (await auditTop(request)).filter(l => l.id > after && l.what === 'changed a setting' && l.detail.startsWith('Tool members can approve'))
 /** A live connection on the open address with `notes_write` confirmed as a write; its id. */
 async function connect(request: APIRequestContext, slug: string, name: string): Promise<string> {
   const id = `mcp:${slug}`
@@ -107,11 +119,18 @@ test("the Admin's switch on the tool's page saves the mark, holds after a reload
     await expect(row).toHaveAttribute('data-members-approve', 'off')
     await expect(sw).not.toBeChecked()
     await checkBothThemes(page, 'members-approve-admin-off')
+    // A Member can't set it (route 10 is an Admin's): refused, nothing changed, no audit line.
+    const top = (await auditTop(request))[0]?.id ?? 0
+    const tried = await putSetting(request, dana, 'brand', KEY, id)
+    expect(tried.status, tried.text).toBe(403)
+    expect((await markNow(request))?.value ?? null).toBeNull()
+    expect(await markLines(request, top)).toEqual([])
     await sw.click()
     await expect(page.locator('[data-toast]').filter({ hasText: 'Members can approve their own changes in Notes desk.' })).toBeVisible()
     await expect.poll(async () => (await markNow(request))?.value).toBe(id)
-    // Audited as the admin's own change.
-    expect((await markNow(request))?.updatedBy).toBe((await me(request, admin)).memberId)
+    // In the audit log as the Admin's own change, naming the tool.
+    const adminId = (await me(request, admin)).memberId
+    expect((await markLines(request, top)).map(l => ({ actorId: l.actorId, detail: l.detail }))).toEqual([{ actorId: adminId, detail: `Tool members can approve: ${id}` }])
     await page.reload()
     await expect(row).toHaveAttribute('data-members-approve', 'on')
     await expect(sw).toBeChecked()
@@ -167,17 +186,21 @@ test("Dana approves her own write to the marked tool from its card, and can't ap
     await cardOf(mine.id).getByRole('button', { name: 'Approve', exact: true }).click()
     await expect.poll(async () => (await call(request, dana, 'GET', `/api/actions/${mine.id}`)).json.state, { timeout: 45_000, intervals: [500] }).toBe('sent')
 
-    // A mark removed while her next card waits: her Approve is refused at answer time, and the card still waits.
+    // The mark removed while her next card waits (PR #915 round 1): the card goes to the admins in the same write, so her
+    // Approve is refused, her card reads "Waiting for an admin" with Withdraw, and an admin's OK sends it.
     const next = await danaWrites(request, marked, `next ${marked}`)
     expect(next.approver_kind).toBe('person')
     await mark(request, null)
-    expect((await call(request, dana, 'POST', `/api/actions/${next.id}/answer`, { json: { choice: 'approve', ifRev: next.rev } })).status).toBe(403)
-    expect((await call(request, dana, 'GET', `/api/actions/${next.id}`)).json.state).toBe('waiting')
-    for (const a of [next, theirs]) {
-      const c = await call(request, dana, 'GET', `/api/actions/${a.id}`)
-      const path = a === next ? 'answer' : 'withdraw'
-      expect((await call(request, dana, 'POST', `/api/actions/${a.id}/${path}`, { json: a === next ? { choice: 'deny', ifRev: c.json.rev } : { ifRev: c.json.rev } })).status).toBe(200)
-    }
+    expect((await call(request, dana, 'POST', `/api/actions/${next.id}/answer`, { json: { choice: 'approve', ifRev: next.rev + 1 } })).status).toBe(403)
+    const handed = await call(request, dana, 'GET', `/api/actions/${next.id}`)
+    expect(handed.json).toMatchObject({ state: 'waiting', approverKind: 'admins', rev: next.rev + 1 })
+    await page.reload()
+    await expect(cardOf(next.id).locator('[data-card-subtitle]')).toHaveText('Notes desk · Waiting for an admin')
+    await expect(cardOf(next.id).locator('[data-card-actions] button')).toHaveText(['Withdraw'])
+    expect((await call(request, admin, 'POST', `/api/actions/${next.id}/answer`, { json: { choice: 'approve', ifRev: handed.json.rev } })).status).toBe(200)
+    await expect.poll(async () => (await call(request, dana, 'GET', `/api/actions/${next.id}`)).json.state, { timeout: 45_000, intervals: [500] }).toBe('sent')
+    const c = await call(request, dana, 'GET', `/api/actions/${theirs.id}`)
+    expect((await call(request, dana, 'POST', `/api/actions/${theirs.id}/withdraw`, { json: { ifRev: c.json.rev } })).status).toBe(200)
   } finally {
     await ceiling(request, false)
     await mark(request, null)

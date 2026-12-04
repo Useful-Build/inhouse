@@ -172,10 +172,11 @@ export function initialsOf(name: string): string {
  */
 export function membersApproveWords(name: string, on: boolean, mayChange: boolean, elsewhere: string | null): { title: string; text: string } {
   if (mayChange) {
-    if (on) return { title: 'Members can approve changes', text: `Members approve their own changes in ${name}. Each one still shows its card first.` }
+    // PR #915 round 1 (Sonnet L5): the mark covers every change in this tool, not one kind of change.
+    if (on) return { title: 'Members can approve changes', text: `Every change a member asks for in ${name} is theirs to approve, each from its own card.` }
     return {
       title: 'Members can approve changes',
-      text: `Off: an admin approves each change in ${name}. ${elsewhere !== null ? `Turning this on moves it here from ${elsewhere}.` : 'One connected tool at a time.'}`,
+      text: `Off: an admin approves every change in ${name}. ${elsewhere !== null ? `Turning this on moves it here from ${elsewhere}.` : 'On, members approve every change they ask for here.'}`,
     }
   }
   return on

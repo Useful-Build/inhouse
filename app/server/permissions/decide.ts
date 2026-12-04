@@ -85,7 +85,7 @@ export function decideCore(f: DecideFacts, ctx: DecideCtx, r: Resolved): Verdict
   const guardrail = guardrailOf(r, ceiling)
   // Stage 1 M3-X (N25): what a member's role can't approve is a card for any active admin (claimGuardSql's asker and
   // approver checks name the same rule), never a refusal and never a grant.
-  if (asker.role === 'member' && !r.memberMay && !membersMayApprove(f.membersApprove, r.accountId)) return { verdict: 'exact', guardrail: guardrail ?? 'access', approver: 'admins' }
+  if (asker.role === 'member' && !r.memberMay && !membersMayApprove(f.membersApprove, r.accountId, r.operation)) return { verdict: 'exact', guardrail: guardrail ?? 'access', approver: 'admins' }
   if (guardrail) return { verdict: 'exact', guardrail, approver: 'asker' }
   // The asker's own grant before the brand's, then by id: one answer for the same facts.
   const covering = f.grants.filter(g => covers(g, asker, r, ceiling, ctx))

@@ -13,7 +13,9 @@ import { all, first, stmt } from '../db/sql.ts'
 import type { SqlValue, Stmt } from '../db/sql.ts'
 import { claimGuardSql } from '../permissions/claim-guard.ts'
 import { mcpWritesOn } from '../permissions/mcp-writes.ts'
+import { membersApproveTool, membersMayApprove, REROUTE_TO_ADMINS_SQL } from '../permissions/members-approve.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
+import { ADMINS_APPROVER } from './card.ts'
 import { operationEntry } from './operations/index.ts'
 import { actionLine, both, butNot, releaseUseWhere, stamped, unreleasedUse } from './sql.ts'
 import type { LapseReason } from './sql.ts'
@@ -83,9 +85,11 @@ export async function whyRefused(db: D1Database, row: OutboxActionRow, nowMs: nu
   const people = await all<{ id: string; role: string; kind: string; status: string }>(db, stmt(
     'SELECT id, role, kind, status FROM members WHERE id IN (?, ?)', row.asked_by, row.approved_by ?? row.asked_by,
   ))
+  // Stage 2 S-40: for a connected tool's write, a member may also while the mark names its tool (claim-guard.ts reads it too).
+  const marked = mcp && membersMayApprove(await membersApproveTool(db), row.account_id, row.operation)
   const may = (id: string | null) => {
     const m = people.find(p => p.id === id)
-    return m !== undefined && m.kind === 'person' && m.status === 'active' && (m.role === 'admin' || entry.memberMay)
+    return m !== undefined && m.kind === 'person' && m.status === 'active' && (m.role === 'admin' || entry.memberMay || marked)
   }
   const asker = people.find(p => p.id === row.asked_by)
   if (!asker || asker.kind !== 'person' || asker.status !== 'active') return { kind: 'withdraw', reason: 'asker_removed' }
@@ -123,7 +127,9 @@ export async function whyRefused(db: D1Database, row: OutboxActionRow, nowMs: nu
 
 /**
  * An approval that lapsed: the row from `fromState` at `rev` back to `waiting` (or `withdrawn`), the approval and the
- * grant cleared, this revision's use released, and its `action.lapsed` line. `useRev` is the revision its use was
+ * grant cleared, this revision's use released, and its `action.lapsed` line. Stage 2 S-40 (PR #915 review round 1): an
+ * `approver_not_allowed` lapse back to waiting of a member's card the mark no longer covers goes to the admins
+ * (`REROUTE_TO_ADMINS_SQL`, read on the row before this update), so it isn't left with an Approve nobody may give. `useRev` is the revision its use was
  * reserved at (the approved one). Every statement acts only under this change's stamp.
  */
 export function lapseStmts(p: {
@@ -137,9 +143,13 @@ export function lapseStmts(p: {
     atMs: p.nowMs, actorId: p.actorId, requestId: p.requestId,
     args: { action: 'action.lapsed' as const, actionId: row.id, reason: p.reason, released },
   })
+  const reroute = p.reason === 'approver_not_allowed' && p.to === 'waiting'
+    ? `approver_kind = CASE WHEN ${REROUTE_TO_ADMINS_SQL} THEN 'admins' ELSE approver_kind END,
+         approver = CASE WHEN ${REROUTE_TO_ADMINS_SQL} THEN '${ADMINS_APPROVER}' ELSE approver END, `
+    : ''
   return [
     stmt(
-      `UPDATE outbox_actions SET state = ?, rev = rev + 1, approved_by = NULL, approved_rev = NULL, approved_at_ms = NULL,
+      `UPDATE outbox_actions SET ${reroute}state = ?, rev = rev + 1, approved_by = NULL, approved_rev = NULL, approved_at_ms = NULL,
          approved_epoch = NULL, send_at_ms = NULL, grant_id = NULL, lapsed_reason = ?, final_at_ms = ?, updated_at_ms = ?, stamp = ?
        WHERE id = ? AND state = ? AND rev = ?${p.fromState === 'sending' ? ' AND attempt = ?' : ''}`,
       p.to, p.reason, p.to === 'withdrawn' ? p.nowMs : null, p.nowMs, p.stamp, row.id, p.fromState, row.rev,

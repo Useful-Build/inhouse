@@ -39,6 +39,8 @@
 //  I17. a mark naming the call's connected account gives a member exactly the verdict their role would get if it could
 //       approve the operation (`memberMay: true`): never an admins card, and for a connected tool's `unreviewed` write
 //       still an exact card to themselves, never `run` or `ask`, whatever grants exist.
+//  I18. (PR #915 round 1) only `mcp.tool.call` reads the mark: any other operation's verdict is unchanged, even on the
+//       account id the mark names.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { decideCore } from './decide.ts'
@@ -109,23 +111,27 @@ const withinCeiling = (f: DecideFacts, r: Resolved) => r.units <= (f.ceiling[r.o
 const admitting = (f: DecideFacts, asker: Asker, r: Resolved, ctx: Pick<DecideCtx, 'origin' | 'routine'>) => covering(f, asker, r, ctx).filter(g => r.units <= g.unitsMax)
 
 /** Made-up entries on a connected tool's account, or a built-in one, with a mark drawn as the server reads it. */
-const markCaseArb = fc.tuple(caseArb, fc.boolean(), fc.constantFrom(undefined, null, 'mcp:notes', 'mcp:other', 'shopify:store', 'slack:workspace'))
-  .map(([c, onConnection, mark]) => {
-    const r = onConnection ? { ...c.r, accountId: 'mcp:notes' } : c.r
+const markCaseArb = fc.tuple(caseArb, fc.boolean(), fc.boolean(), fc.constantFrom(undefined, null, 'mcp:notes', 'mcp:other', 'shopify:store', 'slack:workspace'))
+  .map(([c, onConnection, asMcp, mark]) => {
+    const r: Resolved = onConnection ? { ...c.r, accountId: 'mcp:notes', ...(asMcp ? { operation: 'mcp.tool.call' as const } : {}) } : c.r
     return { ...c, r, f: { ...c.f, grants: c.f.grants.map(g => (onConnection ? { ...g, accountId: g.accountId === c.r.accountId ? 'mcp:notes' : g.accountId } : g)) }, mark }
   })
 
 describe('decideCore and the mark "members can approve" (Stage 2 S-40)', () => {
   test.prop([markCaseArb])('I15, I16: a mark not naming the account, or any mark for an admin or no one, changes nothing', ({ r, ctx, f, mark }) => {
-    fc.pre(mark !== r.accountId || ctx.asker === null || ctx.asker.role === 'admin')
+    fc.pre(mark !== r.accountId || r.operation !== 'mcp.tool.call' || ctx.asker === null || ctx.asker.role === 'admin')
     expect(decideCore({ ...f, membersApprove: mark }, ctx, r)).toEqual(decideCore(f, ctx, r))
   })
   test.prop([markCaseArb])('I17: a mark naming the account gives a member the verdict of a role that may approve it', ({ r, ctx, f }) => {
-    fc.pre(r.accountId === 'mcp:notes' && ctx.asker !== null && ctx.asker.role === 'member')
+    fc.pre(r.accountId === 'mcp:notes' && r.operation === 'mcp.tool.call' && ctx.asker !== null && ctx.asker.role === 'member')
     const v = decideCore({ ...f, membersApprove: 'mcp:notes' }, ctx, r)
     expect(v).toEqual(decideCore(f, ctx, { ...r, memberMay: true }))
     if (v.verdict === 'exact') expect(v.approver).toBe('asker')
     if (r.effects.unreviewed) expect(['exact', 'refuse']).toContain(v.verdict)
+  })
+  test.prop([markCaseArb])('I18: any other operation never reads the mark, even on the account it names (PR #915 round 1)', ({ r, ctx, f }) => {
+    fc.pre(r.accountId === 'mcp:notes' && r.operation !== 'mcp.tool.call')
+    expect(decideCore({ ...f, membersApprove: 'mcp:notes' }, ctx, r)).toEqual(decideCore(f, ctx, r))
   })
 })
 

@@ -290,13 +290,13 @@ test("View as Member: Larkdesk is marked \"members can approve\", so the same ca
   await expect(cardOf(page)).toHaveAttribute('data-action-card', 'sent')
 })
 
-test("the Admin takes the mark off on Larkdesk's page and it holds after a reload; then, as a Member, the card waits for an admin and they can withdraw it, and see no step and none of the connection", async ({ page }) => {
+test("the Admin takes the mark off on Larkdesk's page and it holds after a reload; the Member's card it covered went to the admins and stays theirs with the mark back on, and they can withdraw it, and see no step and none of the connection", async ({ page }) => {
   await start(page, '#/tools/mcp:larkdesk')
   await expect(h1(page, 'Larkdesk')).toBeVisible()
   const row = page.locator('[data-members-approve]')
   const sw = row.getByRole('switch', { name: 'Members can approve changes in Larkdesk' })
   await expect(row).toHaveAttribute('data-members-approve', 'on')
-  await expect(row).toContainText('Members approve their own changes in Larkdesk. Each one still shows its card first.')
+  await expect(row).toContainText('Every change a member asks for in Larkdesk is theirs to approve, each from its own card.')
   await shot(page, 'demo-members-approve-admin', true)
   await axeClean(page, 'demo members approve, admin')
   await sw.click()
@@ -304,13 +304,12 @@ test("the Admin takes the mark off on Larkdesk's page and it holds after a reloa
   await expect(row).toHaveAttribute('data-members-approve', 'off')
   await page.reload()
   await expect(sw).not.toBeChecked()
-  await expect(row).toContainText('Off: an admin approves each change in Larkdesk. One connected tool at a time.')
+  await expect(row).toContainText('Off: an admin approves every change in Larkdesk. On, members approve every change they ask for here.')
   await sw.click()
   await page.reload()
   await expect(sw).toBeChecked()
-  await sw.click()
-  await expect(sw).not.toBeChecked()
 
+  // PR #915 round 1: taking the mark off handed the Member's waiting card to the admins; turned back on, it stays theirs.
   await go(page, '#/approvals')
   await viewAs(page, 'Member')
   await expect(h1(page, 'Approvals')).toBeVisible()

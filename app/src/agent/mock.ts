@@ -1330,7 +1330,11 @@ export class MockAgent implements AgentClient {
     const settings = { ...this.state.settings }
     if (value === null) delete settings[key]; else settings[key] = value
     // The signed-in person's name is on their member record, so changing it moves that record's rev too.
-    return this.writeRecs(key === 'g:name' ? [[rec, 0], [`member:${ME_ID}`, 1]] : [[rec, 0]], { settings })
+    const done = this.writeRecs(key === 'g:name' ? [[rec, 0], [`member:${ME_ID}`, 1]] : [[rec, 0]], { settings })
+    // Stage 2 S-40 (PR #915 round 1): the mark's write hands the cards it no longer covers to the admins (db/settings.ts),
+    // the cards loaded first if they weren't yet, and saved.
+    if (key !== MEMBERS_APPROVE_SETTING) return done
+    return done.then(() => this.demoActions()).then(a => { a.handOver(); this.persistActions() })
   }
   setPhoto(memberId: string, dataUrl: string | null) {
     if (!this.members().some(m => m.id === memberId && m.status !== 'removed')) return this.rejected(NOT_FOUND, 'No such member.', true)

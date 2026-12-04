@@ -135,6 +135,9 @@ describe('decideCore and the mark "members can approve" (Stage 2 S-40)', () => {
     const ctx: DecideCtx = { asker: { memberId: 'm_asker', role: 'member' }, origin: 'chat', chatId: 'c_t', nowMs: 1 }
     for (const mark of MARKS) {
       expect(decideCore({ ceiling: { 'shopify.refund.create': ceiling }, grants: [], allowOnceCount: 0, membersApprove: mark }, ctx, r)).toEqual({ verdict: 'exact', guardrail: 'money', approver: 'admins' })
+      // PR #915 round 1 (Sonnet L4): only `mcp.tool.call` reads the mark, even on an account id the mark names.
+      const onMarked = { ...r, accountId: 'mcp:notes' }
+      expect(decideCore({ ceiling: { 'shopify.refund.create': ceiling }, grants: [], allowOnceCount: 0, membersApprove: mark }, ctx, onMarked)).toEqual({ verdict: 'exact', guardrail: 'money', approver: 'admins' })
     }
   })
 
