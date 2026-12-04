@@ -202,7 +202,7 @@ export const fmtUsageMoney = (major: number, currency: string, d: Display): stri
 export const fmtSpentOfCap = (spent: Money, cap: Money, d: Display): string => `${fmtUsageMoney(majorOf(spent), spent.currency, d)} of ${fmtMoney(cap, d)}`
 /** Settings' "Monthly cap", a money field's value: no thousands separator ("$1200"). */
 export const fmtCapSetting = (cap: Money, d: Display): string => fmtMoney(cap, d, { grouping: false })
-/** Settings' "Spent so far": cents always, no thousands separator ("$1190.00"). */
+/** Settings' spend bar: cents always, no thousands separator ("$1190.00"). */
 export const fmtSpentSetting = (spent: Money, d: Display): string => fmtMoney(spent, d, { cents: 'always', grouping: false })
 
 // ---------- durations ----------

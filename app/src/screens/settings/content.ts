@@ -3,20 +3,22 @@ import type { AvailableChannel, NotifyChannelList } from '../../agent/types'
 import type { NotifyChannel, NotifyPosting } from '../../../shared/contract/notify-slack'
 import type { AgentData, AgentState, AuditLine, CanKey, Me, MemberRecord, MemberRole, MemoryLine, Money } from '../../agent/types'
 import { AgentError } from '../../agent/types'
-import { CONFLICT, FORBIDDEN, REASON } from '../../../shared/contract/error-codes'
+import { CONFLICT, FORBIDDEN, REASON, overCeilingText } from '../../../shared/contract/error-codes'
 import type { WaitingState } from './waiting-list'
-import { EFFORTS, defaultModeId, modeEffortKey, modeOnKey, thinkingModes } from '../../state/derive'
+import { EFFORTS, defaultModeId, dollarsIn, modeEffortKey, modeOnKey, thinkingModes, usageCap } from '../../state/derive'
 import type { Pop, RequestType } from '../../state/store'
 import type { Theme } from '../../lib/theme'
 import { plainSpaces } from '../../agent/clock'
-import { calendarOf, fmtAuditDay, fmtCapSetting, fmtDayWord, fmtMoney, fmtNearDay, fmtSpentSetting, fmtTime, fmtWhen, moneyOf, supportedTimeZones } from '../../lib/format'
+import { fmtAuditDay, fmtCapSetting, fmtDayWord, fmtMoney, fmtNearDay, fmtSpentSetting, fmtTime, fmtWhen, majorOf, moneyOf, supportedTimeZones } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
 import { AUDIT_CSV_HEADER, csvCell } from '../../../shared/csv'
 import { grantStatus } from './grant-status'
-import { DEFAULT_JOB_BUDGET_USD, HOSTLIST_MAX_HOSTS, MAX_JOB_BUDGET_USD, MAX_TURNS, MIN_JOB_BUDGET_USD, capOk, hostNeverReachable, parseHostlist, webFetchMode } from '../../../shared/contract/settings-table'
+import { DEFAULT_JOB_BUDGET_USD, MAX_JOB_BUDGET_USD, MAX_TURNS, MIN_JOB_BUDGET_USD, capOk, webFetchMode } from '../../../shared/contract/settings-table'
 import type { WebFetchMode } from '../../../shared/contract/settings-table'
 import { dataExportFileName, nextCleanupMs } from '../../../shared/contract/data-access'
 import { demoExport } from './demo-export'
+import type { SpendInfo } from './SpendBar'
+import { ceilingDollars, spendMeter } from './spend-meter'
 
 export type RowKind = 'select' | 'text' | 'value' | 'button' | 'toggle' | 'mode' | 'photo' | 'grant'
 export interface Row {
@@ -53,9 +55,8 @@ export interface Row {
   avatar?: { who: string; at: 'row' | 'control' }
   /** A `text` row's kind of value: checked when the field loses focus, and not saved while it is wrong. */
   type?: FieldType
-  /** A `hosts` row: what the server decides from the saved mode and list (`webFetchMode`), and that the choice can't be changed here (always pinned since A2: only the Inhouse team saves a mode). */
-  reach?: WebFetchMode
-  pinned?: boolean
+  /** A `money` row's most, as money text: the Inhouse ceiling on the monthly cap (A3). The field refuses a bigger amount under itself. */
+  limit?: string
   /** A `select` row saved some way other than a setting (a member's role is its own call): runs instead of `setSetting(key, value)`. */
   save?: (value: string) => void
   /** A `toggle` row that isn't a switch setting (the support grant): whether it is on, and what flipping it does. */
@@ -76,18 +77,10 @@ export interface Row {
 }
 
 /** `jobBudget` is a money field held between the ledger's start hold and the Inhouse ceiling (`s:job_cap`, M1-F). */
-export type FieldType = 'money' | 'jobBudget' | 'email' | 'hosts'
-/** What's wrong with a typed field's value, or the value to save. */
-export function checkField(type: FieldType, raw: string): { error: string } | { value: string } {
+export type FieldType = 'money' | 'jobBudget' | 'email'
+/** What's wrong with a typed field's value, or the value to save. `limit` is the most a money field takes when the Inhouse team set one (the monthly cap's ceiling). */
+export function checkField(type: FieldType, raw: string, limit?: string): { error: string } | { value: string } {
   const v = raw.trim()
-  if (type === 'hosts') {
-    // One host a line (commas and spaces count as line breaks), lowercase, each once. An empty list blocks all websites.
-    const hosts = [...new Set(v.toLowerCase().split(/[\s,]+/).filter(Boolean))]
-    if (parseHostlist(hosts.join('\n'))) return { value: hosts.join('\n') }
-    // A name that fits but can never be reached says why (saving it would stop every chat from starting).
-    const never = hosts.map(hostNeverReachable).find(Boolean)
-    return { error: never ? `${never}. Use public website names like example.com.` : `Use website names like example.com, up to ${HOSTLIST_MAX_HOSTS}.` }
-  }
   if (type === 'email') return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? { value: v } : { error: 'Enter an email address, like name@company.com.' }
   const usd = (n: number) => fmtMoney(moneyOf(n, FIELD_CURRENCY), display())
   const job = type === 'jobBudget'
@@ -98,6 +91,9 @@ export function checkField(type: FieldType, raw: string): { error: string } | { 
   if (!(n > 0)) return { error: wrong }
   if (job && (n < MIN_JOB_BUDGET_USD || n > MAX_JOB_BUDGET_USD)) return { error: wrong }
   if (n > MONEY_MAX) return { error: `Enter an amount up to ${usd(MONEY_MAX)}.` }
+  // A cap above the Inhouse ceiling is refused here, under the field, in the words the server's refusal uses (A3).
+  const most = limit !== undefined && capOk(limit) ? dollarsIn(limit) : null
+  if (type === 'money' && most !== null && n > most) return { error: overCeilingText(limit, true) }
   // Whole dollars stay whole ("$320"); cents always show two digits ("$300.50"); no thousands separator.
   return { value: fmtMoney(moneyOf(n, FIELD_CURRENCY), display(), { grouping: false }) }
 }
@@ -106,7 +102,11 @@ const FIELD_CURRENCY = 'USD'
 /** The largest amount a money field takes: far above any monthly cap a brand this size would set. */
 const MONEY_MAX = 100_000
 /** `caption` is one visible label over a column of controls (the effort pickers); `empty` is the muted line a section with no rows shows. */
-export interface Section { label: string; rows: Row[]; caption?: string; empty?: string }
+export interface Section { label: string; rows: Row[]; caption?: string; empty?: string
+  /** The Websites list (Stage 2 A2, WebsiteList.tsx) draws this section: the saved list, and whether the Inhouse team set any public website. */
+  websites?: { saved: string; open: boolean }
+  /** The spend bar (Stage 2 A3, SpendBar.tsx) draws this section: this month's spend against the cap and the Inhouse ceiling. */
+  spend?: SpendInfo }
 /** `keywords`: what the settings search matches on a page drawn by its own component (no rows to match). */
 export interface Page { title: string; sections: Section[]; keywords?: string }
 
@@ -326,24 +326,19 @@ export function exportRefused(e: unknown): string {
 
 /** The cap row's extra words when the Inhouse team set a spending ceiling (`s:cap_ceiling`, A3): nothing when it is unset or isn't money. */
 export const capCeilingWords = (ceiling: string | undefined): string =>
-  ceiling !== undefined && capOk(ceiling) ? ` Inhouse limits this to ${ceiling} a month.` : ''
+  ceiling !== undefined && capOk(ceiling) ? ` Your plan allows up to ${ceiling} a month.` : ''
 
 /**
- * What the web rows say (M3-F, N29; the default is the list since Stage 2 A2), from the Inhouse team's `t:webfetch_mode`
- * as saved (undefined for no row). It decides with the server's own `webFetchMode`, so the words never disagree with
- * what the agent can open: only a mode saved as `open` is any public website (the list unused); everything else is the
- * list, which an Admin edits, and an empty list blocks every website (#744). `reach` is that decision. `pinned` is
- * always true: only the Inhouse team can save a mode, so the choice on the row shows what it decides and can't be
- * changed from the screen (a mockup decides whether the choice stays).
+ * What the Read web pages row says (M3-F, N29; the default is the list since Stage 2 A2), from the Inhouse team's
+ * `t:webfetch_mode` as saved (undefined for no row). It decides with the server's own `webFetchMode`, so the words never
+ * disagree with what the agent can open: only a mode saved as `open` is any public website (the list unused); everything
+ * else is the list, which an Admin edits (WebsiteList.tsx), and an empty list blocks every website (#744). `reach` is that
+ * decision.
  */
-export function webFetchWords(mode: unknown): { read: string; list: string; readOnly?: string; reach: WebFetchMode; pinned: boolean } {
+export function webFetchWords(mode: unknown): { read: string; reach: WebFetchMode } {
   const reach = webFetchMode(mode)
-  if (reach === 'open') return { read: 'Let your Inhouse agent open any public website. Off blocks them all.', list: 'Set by the Inhouse team: any public website, so this list isn’t used.', readOnly: 'Any public website', reach, pinned: true }
-  return {
-    read: 'Let your Inhouse agent open the websites listed below. Off blocks them all.',
-    list: 'Add the websites your Inhouse agent may open, one name per line. Leave empty to block all websites.',
-    reach, pinned: true,
-  }
+  if (reach === 'open') return { read: 'Let your Inhouse agent open any public website. Off blocks them all.', reach }
+  return { read: 'Let your Inhouse agent open pages on the websites below. Off blocks them all.', reach }
 }
 
 export function settingsPage(tab: string, env: Env): Page {
@@ -397,6 +392,17 @@ export function settingsPage(tab: string, env: Env): Page {
   // The brand's name as saved (the product fills `meta.brand.name` from the same setting; the demo has its sample name).
   const brandName = (saved['b:name'] ?? meta.brand.name).trim()
   const fetchWords = webFetchWords(saved['t:webfetch_mode'])
+  // The spend bar: this month's spend against the cap the ledger enforces (the typed cap under the Inhouse ceiling).
+  const spendInfo = (): SpendInfo => {
+    const cap = usageCap({ agent, data })
+    const ceiling = ceilingDollars(saved['s:cap_ceiling'])
+    return {
+      month: usage.month, spent: fmtSpentSetting(env.spent, d0), cap: fmtMoney(cap, d0), ceiling: ceiling === null ? null : fmtMoney(moneyOf(ceiling, cap.currency), d0),
+      // The server's capReached counts only for the cap it read (a cap changed since is the bar's own arithmetic).
+      meter: spendMeter(majorOf(env.spent), majorOf(cap), ceiling, dollarsIn(saved['s:cap']),
+        usage.capReached === true && usage.cap.minor === cap.minor && usage.cap.currency === cap.currency),
+    }
+  }
   const modes = thinkingModes(data, saved)
   const modeLabels = modes.filter(m => m.on).map(m => m.label)
   const defaultMode = modes.find(m => m.id === defaultModeId(data, saved))?.label ?? modeLabels[0]
@@ -442,18 +448,19 @@ export function settingsPage(tab: string, env: Env): Page {
         { ...R('Changes in connected tools', 'Your Inhouse agent may ask to make changes in tools connected by address. Off: it can still read them, and nothing waiting is sent.', 'toggle', '', 0, 't:mcp_writes', true), keywords: 'mcp writes connected tools master switch' },
       ] },
     ], keywords: 'ceiling limits actions writes switch on off inhouse team per day batch' },
-    'team-agent': { title: 'Inhouse agent', sections: [
+    'team-agent': { title: 'Inhouse agent', keywords: 'websites webfetch hosts domains allowlist add remove', sections: [
       { label: 'About', rows: [
         txt('Brand name', 'Shown in the sidebar and in requests to your Inhouse team.', 'b:name', meta.brand.name),
         ...demoOnly(sel('Tone', 'How it writes to suppliers, customers and your team.', 't:tone', meta.agent.tone, ['Friendly and short', 'Warm and detailed', 'Formal and brief', 'Plain and direct']), txt('Signs emails as', 'Used on supplier and customer emails.', 't:signs', meta.agent.signsEmailsAs)),
       ] },
       { label: 'Answers', rows: [
         sel('Most steps in one answer', 'An answer that needs more steps than this stops and says so.', 't:max_turns', '50', [...MAX_TURNS]),
-        // The two web switches and the list of websites are an Admin's (brand settings, M1-F, A2); only the Inhouse team can open every public website.
+        // The two web switches and the list of websites (below) are an Admin's (brand settings, M1-F, A2); only the Inhouse team can open every public website.
         { ...R('Search the web', 'Let your Inhouse agent search the web.', 'toggle', '', 0, 't:websearch', false), keywords: 'websearch internet' },
         { ...R('Read web pages', fetchWords.read, 'toggle', '', 0, 't:webfetch_on', true), keywords: 'webfetch internet websites' },
-        { ...txt('Websites it may open', fetchWords.list, 't:webfetch', ''), type: 'hosts', reach: fetchWords.reach, pinned: fetchWords.pinned, keywords: 'webfetch hosts domains allowlist', ...(fetchWords.readOnly ? { display: fetchWords.readOnly } : {}) },
       ] },
+      // Stage 2 A2 (mockup 2B): the list of websites has its own list with Add and Remove (WebsiteList.tsx).
+      { label: 'Websites it may read', rows: [], websites: { saved: saved['t:webfetch'] ?? '', open: fetchWords.reach === 'open' } },
       { label: 'What your Inhouse agent knows', rows: [R('Team memory', `Supplier, customer and stock rules the whole team shares. ${memCount} things remembered.`, 'button', 'Open memory', 0, undefined, undefined, () => env.openSettings('team-memory')), R('Skills', `The jobs it knows how to do. ${skills.length} skills, added by your Inhouse team.`, 'button', 'View skills', 0, undefined, undefined, env.goSkills)] },
     ] },
     'team-modes': { title: 'Models', sections: [
@@ -473,7 +480,8 @@ export function settingsPage(tab: string, env: Env): Page {
       }), { ...R('Invite someone', 'They sign in with their work email.', 'button', 'Invite', 0, undefined, undefined, env.invite), can: 'invite' }] },
     ] },
     'team-spend': { title: 'Spending cap', sections: [
-      { label: 'This month', rows: [{ ...txt('Monthly cap', `Chats, routines and jobs pause when the cap is reached.${capCeilingWords(saved['s:cap_ceiling'])}`, 's:cap', fmtCapSetting(usage.cap, d0)), type: 'money' }, { ...txt('Job budget', `A long job stops once it has spent this. It can go a little over. Up to ${fmtMoney(moneyOf(MAX_JOB_BUDGET_USD, FIELD_CURRENCY), d0)}.`, 's:job_cap', fmtMoney(moneyOf(DEFAULT_JOB_BUDGET_USD, FIELD_CURRENCY), d0, { grouping: false })), type: 'jobBudget', keywords: 'job budget per job max' }, sel('Alert at', 'Admins get an email.', 's:alert', `${usage.alertAt}%`, ['50%', '70%', '80%', '90%', '100%']), sel('Show amounts in', 'The currency used for amounts in reports and emails.', 's:currency', 'USD ($)', ['USD ($)', 'GBP (£)', 'EUR (€)', 'CAD ($)', 'AUD ($)']), R('Spent so far', `${usage.month} ${usage.monthKey?.slice(0, 4) ?? calendarOf(now, d0).year}.`, 'value', fmtSpentSetting(env.spent, d0))] },
+      { label: 'This month so far', rows: [], spend: spendInfo() },
+      { label: 'This month', rows: [{ ...txt('Monthly cap', `Chats, routines and jobs pause when the cap is reached.${capCeilingWords(saved['s:cap_ceiling'])}`, 's:cap', fmtCapSetting(usage.cap, d0)), type: 'money', ...(capOk(saved['s:cap_ceiling'] ?? '') ? { limit: saved['s:cap_ceiling'] } : {}) }, { ...txt('Job budget', `A long job stops once it has spent this. It can go a little over. Up to ${fmtMoney(moneyOf(MAX_JOB_BUDGET_USD, FIELD_CURRENCY), d0)}.`, 's:job_cap', fmtMoney(moneyOf(DEFAULT_JOB_BUDGET_USD, FIELD_CURRENCY), d0, { grouping: false })), type: 'jobBudget', keywords: 'job budget per job max' }, sel('Alert at', 'Admins get an email.', 's:alert', `${usage.alertAt}%`, ['50%', '70%', '80%', '90%', '100%']), sel('Show amounts in', 'The currency used for amounts in reports and emails.', 's:currency', 'USD ($)', ['USD ($)', 'GBP (£)', 'EUR (€)', 'CAD ($)', 'AUD ($)'])] },
       // The one stop for everything at once, next to the cap that stops it by itself.
       // Pause and Resume are Admin and Inhouse team only (access-matrix rows 36 and 37). `editBrandSettings` is the `me().can` key
       // with the same class and allow list (row 10, pause-can.test.ts); a Member sees no button instead of one the server refuses.

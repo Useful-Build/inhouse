@@ -313,6 +313,8 @@ export const listNames = (names: string[]) => names.length < 2 ? names.join('') 
 export const userName = (ctx: Pick<Ctx, 'agent' | 'data'>) => ctx.agent.settings['g:name']?.trim() || ctx.data.meta.currentUser.name
 /** The name of the member a record's `by` names (records carry member ids; the name comes from the members list). */
 export const byName = (data: AgentData, id: string) => data.people.members.find(m => m.id === id)?.name ?? 'A former member'
+/** Who made a brand skill: its `by` without the demo's ", in a chat". */
+export const skillMaker = (s: { by: string }) => s.by.replace(/, in a chat$/, '')
 /** The first word of a name: what the greeting uses. */
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
 
@@ -333,7 +335,7 @@ export const capUnderCeiling = (cap: Money, ceiling: string | undefined): Money 
   return limit.minor < cap.minor ? limit : cap
 }
 /** This month's spending cap: the Monthly cap set in Settings, else the agent's, never above the Inhouse ceiling. */
-export const usageCap = (ctx: Ctx): Money => {
+export const usageCap = (ctx: Pick<Ctx, 'agent' | 'data'>): Money => {
   const typed = dollarsIn(ctx.agent.settings['s:cap'])
   return capUnderCeiling(typed === null ? ctx.data.usage.cap : moneyOf(typed, ctx.data.usage.cap.currency), ctx.agent.settings['s:cap_ceiling'])
 }

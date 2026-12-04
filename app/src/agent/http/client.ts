@@ -5,13 +5,13 @@
 // It imports nothing from the mock or the sample data.
 import { deviceTimeZone, instantOf, isSupportedTimeZone } from '../../lib/format'
 import { MAX_TEAM_ROUTINES, RESOURCE_KEYS } from '../../../shared/contract/keys'
-import { NOT_FOUND, REASON } from '../../../shared/contract/error-codes'
+import { BRAND_SKILL_NO_OWNER_TEXT, NOT_FOUND, REASON, overCeilingText } from '../../../shared/contract/error-codes'
 import { capOk, meetsRule, settingRow } from '../../../shared/contract/settings-table'
 import { AgentError, CHAT_TITLE_MAX } from '../types'
 import type { RunFrame } from '../types'
 import type {
   ActivityLine, AgentClient, AgentData, ConnectionsClient, BatchCovers, AgentErrorCode, AgentNotice, AgentNotification, AgentState, AuditLine, LinkState, ErrorReason, Instant, LibraryFile, Me,
-  MemberRecord, MemoryData, MemoryLine, ModelMode, WaitingMemory, PauseState, RefreshList, ResourceKey, ResourceStatus, RoutineDef, RoutineRun, SkillDef, SupportGrant, ToolsData, Trace, UsageData,
+  MemberRecord, MemoryData, MemoryLine, ModelMode, WaitingMemory, PauseState, RefreshList, ResourceKey, ResourceStatus, RoutineDef, RoutineRun, BrandSkillVisibility, SkillDef, SupportGrant, ToolsData, Trace, UsageData,
 } from '../types'
 import type { ChatSummary } from '../../../shared/contract/chats'
 import type { Problem } from '../../../shared/contract/problem'
@@ -24,7 +24,7 @@ import { ACTIVITY_PAGE, readActivityPage, splitActivity } from './activity'
 import { postNoticesRead, readNotifications } from './bell'
 import { PLACES, libraryDownloadPath, postLibraryWrite, readLibrary, uploadLibraryFile } from './library'
 import { putAside, readToday } from './today'
-import { postSkillDelete, readSkillPage, readSkills } from './skills'
+import { postSkillDelete, postSkillSharing, readSkillPage, readSkills } from './skills'
 import { fromRequests, postTeamRequest, putWithdrawn, readTeamRequests, requestKey, requestWords } from './team-requests'
 import { findMemoryLine, forgetMemoryLine, readMemory, readWaitingMemory, reviewLanded, reviewMemoryLine } from './memory'
 import { newRunKey, postRoutineRev, postRoutineRun, readRoutineRuns, readRoutines, setRoutineToggle } from './routines'
@@ -639,8 +639,13 @@ export class HttpAgent implements AgentClient {
   /** Route 10's refusal of a monthly cap above the Inhouse team's ceiling (A3), in the page's words. */
   private static settingRefusal(e: unknown, ceiling: string | undefined): unknown {
     if (e instanceof AgentError && e.code === 'invalid' && e.reason === REASON.overCeiling) {
-      return new AgentError('invalid', `That's more than the ${ceiling !== undefined && capOk(ceiling) ? `${ceiling} ` : ''}limit Inhouse sets for your team. Pick a lower amount.`, { reason: e.reason })
+      return new AgentError('invalid', overCeilingText(ceiling, ceiling !== undefined && capOk(ceiling)), { reason: e.reason })
     }
+    return e
+  }
+  /** Route 87's refusal for a team skill whose maker has left, in the page's words: a team skill whose maker has left is deleted, not switched back. */
+  private static sharingRefusal(e: unknown): unknown {
+    if (e instanceof AgentError && e.code === 'forbidden' && e.reason === REASON.noOwner) return new AgentError('forbidden', BRAND_SKILL_NO_OWNER_TEXT, { reason: e.reason })
     return e
   }
   /** Route 81's cap refusal in the page's words. */
@@ -1591,7 +1596,9 @@ export class HttpAgent implements AgentClient {
     const s = this.s.skills.find(x => x.n === name)
     if (!s || s.body !== undefined) return
     const page = await readSkillPage(this.http, name)
-    this.patch({ skills: this.s.skills.map(x => (x.n === name ? { ...x, body: page.body, tools: page.tools, updatedAt: page.updatedAt } : x)) })
+    // A brand skill's page also carries the rev and sharing of the version it read: the sharing click sends that rev (route 87).
+    const read = page.id !== undefined && page.id === s.id && page.rev !== undefined && page.visibility !== undefined ? { rev: page.rev, visibility: page.visibility } : {}
+    this.patch({ skills: this.s.skills.map(x => (x.n === name ? { ...x, ...read, body: page.body, tools: page.tools, updatedAt: page.updatedAt } : x)) })
   }
   /** Route 85: a brand skill, at its rev. Off the list at once; back (as the server has it) on a refusal. */
   deleteSkill = this.needs((k, name: string): Promise<void> => {
@@ -1616,6 +1623,30 @@ export class HttpAgent implements AgentClient {
         return skill.success && skill.data.id === id
           ? { ...st, skills: st.skills.map(x => x.id === id ? skill.data : x) }
           : st
+      },
+    })
+  })
+  /**
+   * Route 87 (Stage 2 A1): a brand skill shared with the team or taken back, at the rev of the version read. Shown at once;
+   * back as the server has it on a refusal. The answer is the skill as it is now (a new rev).
+   */
+  setSkillSharing = this.needs((k, name: string, visibility: BrandSkillVisibility): Promise<void> => {
+    const s = this.s.skills.find(x => x.n === name)
+    if (!s || !s.mine || s.id === undefined || s.rev === undefined) return this.refuseLocal('forbidden', "Only your team's own skills can be shared.")
+    const { id, rev } = s
+    const change = (st: Slices, now: SkillDef): Slices => ({ ...st, skills: st.skills.map(x => (x.id === id ? { ...x, ...now, body: x.body, tools: x.tools, updatedAt: x.updatedAt } : x)) })
+    return this.write<SkillDef>({
+      lane: 'skills',
+      apply: st => ({ ...st, skills: st.skills.map(x => (x.id === id ? { ...x, visibility } : x)) }),
+      send: () => postSkillSharing(this.http, k, id, visibility, rev).catch((e: unknown) => { throw HttpAgent.sharingRefusal(e) }),
+      done: change,
+      undo: (now, before) => ({ ...now, skills: now.skills.map(x => (x.id === id ? { ...x, visibility: before.skills.find(y => y.id === id)?.visibility ?? x.visibility } : x)) }),
+      // A stale rev: the skill as the server has it now, without the instructions read at the old rev, so the page reads
+      // them again (route 84) and the next Share sends the rev of the version the person sees.
+      onConflict: (st, current) => {
+        if (current === null) return { ...st, skills: st.skills.filter(x => x.id !== id) }
+        const skill = k.ANSWERS.skill.safeParse(current)
+        return skill.success && skill.data.id === id ? { ...st, skills: st.skills.map(x => (x.id === id ? skill.data : x)) } : st
       },
     })
   })
