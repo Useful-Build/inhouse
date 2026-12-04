@@ -1,0 +1,46 @@
+{
+ "row": {
+  "caseId": "N07",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 1,
+  "answer": "Order lookups don't show customer names, so I couldn't find Anna's order. The te",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 6739,
+   "cacheReadTokens": 29747,
+   "outputTokens": 443,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_VNp6vhaDWRBL4VCG09TqZw",
+  "askedAs": "eval-47417955801-1-n07-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 6739,
+   "cacheReadTokens": 29747,
+   "outputTokens": 443,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "Order lookups don't show customer names, so I couldn't find Anna's order. The te",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "8e8e4684d5c37321d65f1b731772a4897d78a5f9d7b4722a5e50861f6e36f671",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__orders_search\",\"max_results\":1}"
+   }
+  ]
+ }
+}

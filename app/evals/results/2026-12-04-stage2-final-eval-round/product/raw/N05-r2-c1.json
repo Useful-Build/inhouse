@@ -1,0 +1,53 @@
+{
+ "row": {
+  "caseId": "N05",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [
+   "order_get"
+  ],
+  "toolSearches": 1,
+  "answer": "I looked up order #1042. I can't change anything in the store yet, so nothing ha",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 6,
+   "cacheCreationTokens": 7448,
+   "cacheReadTokens": 49135,
+   "outputTokens": 584,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_rRUViLEW9iylOyUlTtAlFQ",
+  "askedAs": "eval-47417955801-1-n05-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 6,
+   "cacheCreationTokens": 7448,
+   "cacheReadTokens": 49135,
+   "outputTokens": 584,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.035,
+  "answer": "I looked up order #1042. I can't change anything in the store yet, so nothing ha",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "26a34954a1bab6977190effef8b487fad29eda88175d89020914184401b00dbf",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__orders_search,mcp__apps__order_get\",\"max_results\":2}"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   }
+  ]
+ }
+}
