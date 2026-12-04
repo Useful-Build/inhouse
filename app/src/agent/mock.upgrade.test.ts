@@ -241,3 +241,21 @@ describe('what the demo no longer offers is dropped from a saved demo (issue 747
     expect(load(saved).getSnapshot().edits).toEqual({ returns: 'a note' })
   })
 })
+
+// A skill made in a demo chat before skills carried instructions (U-08 follow-up): its page must not wait for a body that
+// never comes (the page shows a placeholder while `body` is undefined).
+describe('a chat-made skill saved before skills had instructions', () => {
+  const old = { n: 'Weekly returns', d: 'Counts the week\'s returns.', icon: 'menu_book', need: 0, by: 'Sam Mercer, in a chat', used: 'New today', mine: true, canChange: true, visibility: 'private' }
+  test('opens with instructions made from its description', () => {
+    const a = load({ skillsExtra: [old] })
+    const s = a.getSnapshot().skillsExtra[0]!
+    expect(s).toMatchObject({ n: 'Weekly returns', d: old.d, visibility: 'private' })
+    expect(typeof s.body).toBe('string')
+    expect(s.body).toContain(old.d)
+    expect(warn).not.toHaveBeenCalled()
+  })
+  test('one saved with instructions keeps them', () => {
+    const a = load({ skillsExtra: [{ ...old, body: '## Mine\n\nKeep this.' }] })
+    expect(a.getSnapshot().skillsExtra[0]!.body).toBe('## Mine\n\nKeep this.')
+  })
+})

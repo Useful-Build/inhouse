@@ -16,7 +16,8 @@ import { LOCAL_NAMES, LOCAL_SUFFIXES, hasReservedLabel, isLocalHostName } from '
 import { ALLOWED_SKILLS, BUILT_IN_PLUGINS_OFF, BUILT_IN_TOOLS, BUNDLED_SKILLS_OFF, INHOUSE_MCP_SERVER } from './lists.ts'
 import { CLI_WRAPPER, PLUGIN_DIR, RUNNER_DIR, USERS_ROOT, WORK_ROOT, userPaths, validSessionKey, type UserPaths } from './paths.ts'
 import { POOL_SIZE, poolUserName } from './users.ts'
-import { webFetchAllowRules, webFetchHook } from './webfetch.ts'
+import { typedOnlyHosts, webFetchAllowRules, webFetchHook } from './webfetch.ts'
+import { typedLinkKey } from '../../../shared/protocol/typed-links.ts'
 
 type Settings = Exclude<Options['settings'], string | undefined>
 
@@ -107,7 +108,7 @@ export function createQueryGuards(deps: QueryGuardDeps): QueryGuards {
 
 export function guardedOptions(
   base: Options,
-  config: Pick<RunConfig, 'webFetchDomains' | 'webSearch' | 'outputFormat' | 'brandSkills' | 'agents' | 'subagentModel' | 'actions' | 'fileCaps'>,
+  config: Pick<RunConfig, 'webFetchDomains' | 'webFetchTyped' | 'webSearch' | 'outputFormat' | 'brandSkills' | 'agents' | 'subagentModel' | 'actions' | 'fileCaps'>,
   run: RunContext,
   deps: QueryGuardDeps & { workRoot: string; usersRoot: string; pluginDir: string; cliPath: string },
 ): Options {
@@ -166,6 +167,14 @@ export function guardedOptions(
   // null: WebFetch to any public host (the hook refuses local, IP and own hosts per URL); a list: only those.
   const domains = config.webFetchDomains === null ? null : [...config.webFetchDomains]
   for (const d of domains ?? []) assertFetchDomain(d, hostAddresses)
+  // S-29: the links the person typed, with a list only; each exactly as `typedLinkKey` writes it, on a host the rule above
+  // would take (the protocol checked both; a start that slipped past fails here, loudly).
+  const typed = [...(config.webFetchTyped ?? [])]
+  if (typed.length > 0 && domains === null) throw new GuardConfigError('webFetchTyped comes only with a list')
+  for (const l of typed) {
+    if (typedLinkKey(l) !== l) throw new GuardConfigError('webFetchTyped: a link not written as typedLinkKey writes it')
+    assertFetchDomain(new URL(l).hostname, hostAddresses)
+  }
   // A permission rule's absolute path starts with `//`.
   const abs = (p: string) => `/${p}`
   const settings: Settings = {
@@ -209,7 +218,7 @@ export function guardedOptions(
   }
 
   const ours: Partial<Record<HookEvent, HookCallbackMatcher[]>> = {
-    PreToolUse: preToolUseHooks(domains, hostAddresses, run, cwd, { tmpDir: own.tmp, allowedTypes: config.fileCaps.allowedTypes }, deps.auditTimeoutMs, { agents: config.agents, webSearch }),
+    PreToolUse: preToolUseHooks(domains, hostAddresses, run, cwd, { tmpDir: own.tmp, allowedTypes: config.fileCaps.allowedTypes }, deps.auditTimeoutMs, { agents: config.agents, webSearch }, typed),
   }
   const hooks: Partial<Record<HookEvent, HookCallbackMatcher[]>> = { ...base.hooks }
   for (const [event, matchers] of Object.entries(ours) as [HookEvent, HookCallbackMatcher[]][]) {
@@ -224,13 +233,15 @@ export function guardedOptions(
     // carve out .claude/ and .mcp.json, and name the home; the outputs hook narrows them to its `outputs/`) and the
     // session user's own temp folder (S-13): Bash already writes it (`allowWrite` below), it is that uid's alone, and the
     // release wipes it, so a script or notes written there with Write never outlive the session or reach another one.
-    // WebFetch to the listed domains, or any (null: the hook decides).
+    // WebFetch to the listed domains, or any (null: the hook decides). A typed link's host (S-29) gets a rule of its own;
+    // the hook lets only that exact link through there, once.
     // The Agent tool never bare: only `Agent(researcher)` and `Agent(analyst)`, and only on a run with helpers.
     allowedTools: [
       ...builtIns.filter((t) => t !== 'Edit' && t !== 'Write' && t !== 'WebFetch' && t !== 'Agent'),
       `Edit(${abs(cwd)}/**)`,
       `Edit(${abs(own.tmp)}/**)`,
       ...webFetchAllowRules(domains),
+      ...webFetchAllowRules(typedOnlyHosts(domains, typed)),
       ...(agents ? Object.keys(agents).map((n) => `Agent(${n})`) : []),
       `mcp__${INHOUSE_MCP_SERVER}`,
       `mcp__${APPS_SERVER}`,
@@ -296,11 +307,12 @@ export function preToolUseHooks(
   outputs: OutputsRules,
   auditTimeoutMs?: number,
   helpers: { agents: RunConfig['agents']; webSearch: boolean } = { agents: undefined, webSearch: false },
+  typed: readonly string[] = [],
 ): HookCallbackMatcher[] {
   const recordDenied = async (input: Parameters<typeof deniedEntry>[0]) => recordToolCall(run, await deniedEntry(input), auditTimeoutMs)
   return [
     helperHook(helpers.agents, helpers.webSearch, recordDenied),
-    webFetchHook(domains, hostAddresses, undefined, recordDenied),
+    webFetchHook(domains, hostAddresses, undefined, recordDenied, typed),
     outputsHook(workDir, outputs, recordDenied),
     deferHook(run),
     auditHook(run, auditTimeoutMs),

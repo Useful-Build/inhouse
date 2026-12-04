@@ -4,11 +4,14 @@
 //    "https://" in the list, which the server refuses at save or which never matches the host the agent opens;
 //  - a name the runner can never reach (a local one, an address) is offered an "Adds" line and fails at save;
 //  - Add puts a host in twice, or past 50, or past the list's 4,000 characters (a raw save error); Remove takes the wrong one;
-//  - a value `hostFromInput` accepts is one the server's own `parseHostlist` refuses (the save would fail after the page said it was fine).
+//  - a value `hostFromInput` accepts is one the server's own `parseHostlist` refuses (the save would fail after the page said it was fine);
+//  - (S-27) adding a bare site misses its www pair (the site redirects there and the fetch is refused), a subdomain gets a
+//    made-up www. name, the pair is a wildcard or isn't its own removable row, a pair already listed goes in twice, or a pair
+//    that doesn't fit makes the site itself fail to add.
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import { HOSTLIST_MAX_CHARS, HOSTLIST_MAX_HOSTS, parseHostlist } from '../../../shared/contract/settings-table'
-import { hostFromInput, hostsOf, withHost, withoutHost } from './website-list'
+import { hostFromInput, hostsOf, withHost, withoutHost, withSite, wwwPair } from './website-list'
 
 describe('hostFromInput', () => {
   it.each([
@@ -81,5 +84,68 @@ describe('withHost and withoutHost', () => {
     expect(withoutHost('a.example.com', 'a.example.com')).toBe('')
     expect(hostsOf('')).toEqual([])
     expect(hostsOf('a.example.com\n\n b.example.com ')).toEqual(['a.example.com', 'b.example.com'])
+  })
+})
+
+describe('the www pair (S-27)', () => {
+  it.each([
+    ['a bare site', 'example.com', 'www.example.com'],
+    ['a www site', 'www.example.com', 'example.com'],
+    ['a bare site under a country code', 'kestrel.co.uk', 'www.kestrel.co.uk'],
+    ['a www site under a country code', 'www.kestrel.co.uk', 'kestrel.co.uk'],
+  ])('%s pairs', (_n, host, pair) => { expect(wwwPair(host)).toBe(pair) })
+
+  it.each([
+    ['a subdomain', 'docs.example.com'],
+    ['www on a single label', 'www.com'],
+    ['a name with a reserved label', 'xn--bcher-kva.example'],
+    // Review round 1 (#919): the same bare-site rule both ways, so www on a subdomain lists only itself.
+    ['www on a subdomain', 'www.docs.example.com'],
+    ['www on a subdomain under a country code', 'www.shop.kestrel.co.uk'],
+    ['www twice', 'www.www.example.com'],
+  ])('%s has none', (_n, host) => { expect(wwwPair(host)).toBeNull() })
+
+  it('adding www.docs.example.com lists only itself, never docs.example.com (review round 1)', () => {
+    expect(withSite('ups.com', 'www.docs.example.com')).toEqual({ value: 'ups.com\nwww.docs.example.com', added: ['www.docs.example.com'] })
+  })
+
+  it('adding a bare site adds its www pair as a second row; each comes off on its own', () => {
+    expect(withSite('ups.com', 'kestrelsupply.com')).toEqual({ value: 'ups.com\nkestrelsupply.com\nwww.kestrelsupply.com', added: ['kestrelsupply.com', 'www.kestrelsupply.com'] })
+    expect(withSite('', 'www.kestrelsupply.com')).toEqual({ value: 'www.kestrelsupply.com\nkestrelsupply.com', added: ['www.kestrelsupply.com', 'kestrelsupply.com'] })
+    expect(withoutHost('kestrelsupply.com\nwww.kestrelsupply.com', 'www.kestrelsupply.com')).toBe('kestrelsupply.com')
+  })
+
+  it('a pair already listed is not added again; a subdomain adds only itself; a repeat is still refused', () => {
+    expect(withSite('www.kestrelsupply.com', 'kestrelsupply.com')).toEqual({ value: 'www.kestrelsupply.com\nkestrelsupply.com', added: ['kestrelsupply.com'] })
+    expect(withSite('', 'docs.example.com')).toEqual({ value: 'docs.example.com', added: ['docs.example.com'] })
+    expect(withSite('kestrelsupply.com', 'kestrelsupply.com')).toEqual({ error: 'kestrelsupply.com is already on the list.' })
+  })
+
+  it('a pair that does not fit is left out and the site still goes in', () => {
+    const nearlyFull = Array.from({ length: HOSTLIST_MAX_HOSTS - 1 }, (_, i) => `site${i}.example.com`).join('\n')
+    expect(withSite(nearlyFull, 'kestrelsupply.com')).toEqual({ value: `${nearlyFull}\nkestrelsupply.com`, added: ['kestrelsupply.com'] })
+  })
+
+  it('whatever is added saves under the server\'s rule, never holds a wildcard, and the pair differs only by www.', () => {
+    const label = fc.stringMatching(/^[a-z0-9]([a-z0-9-]{0,8}[a-z0-9])?$/)
+    const host = fc.oneof(
+      fc.tuple(label, fc.constantFrom('com', 'org', 'de', 'io')).map(([a, b]) => `${a}.${b}`),
+      fc.tuple(label, fc.constantFrom('com', 'org')).map(([a, b]) => `www.${a}.${b}`),
+      fc.tuple(label, label, fc.constantFrom('com', 'co.uk')).map(([a, b, c]) => `${a}.${b}.${c}`),
+      fc.tuple(label, label, fc.constantFrom('com', 'co.uk')).map(([a, b, c]) => `www.${a}.${b}.${c}`),
+    )
+    fc.assert(fc.property(fc.array(host, { maxLength: 12 }), host, (listed, add) => {
+      const saved = [...new Set(listed)].join('\n')
+      fc.pre(parseHostlist(saved) !== null && parseHostlist(add) !== null)
+      const r = withSite(saved, add)
+      if ('error' in r) { expect(hostsOf(saved)).toContain(add); return }
+      expect(parseHostlist(r.value)).not.toBeNull()
+      expect(r.value).not.toContain('*')
+      expect(r.added[0]).toBe(add)
+      expect(hostsOf(r.value)).toEqual([...hostsOf(saved), ...r.added])
+      // Symmetric: a pair goes both ways, so what's added pairs back with the site.
+      if (r.added.length === 2) expect(wwwPair(r.added[1]!)).toBe(add)
+      if (r.added.length === 2) expect([r.added[0], r.added[1]].sort((a, b) => a.length - b.length).map((h, i) => i === 1 ? h.replace(/^www\./, '') : h)).toEqual(Array(2).fill(add.replace(/^www\./, '')))
+    }), { numRuns: 300 })
   })
 })

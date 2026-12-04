@@ -292,9 +292,9 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   // ---------- the API (routes 24, 27, 29-31, 35-37, 49) ----------
   /** Route 29's turn only: a structured-output format or an end task sent over RPC is dropped (`TaskContext.runs.submit` adds them). */
   async submitTurn(turn: SubmitTurn): Promise<SendTurnResult | Refusal> {
-    const { chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webFetchOn, webSearch, subagentModel } = turn
+    const { chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webFetchOn, webFetchTyped, webSearch, subagentModel } = turn
     return this.core.submitTurn({
-      chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webSearch,
+      chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webFetchTyped: webFetchTyped === true, webSearch,
       ...(webFetchOn === undefined ? {} : { webFetchOn }), ...(subagentModel === undefined ? {} : { subagentModel }),
     })
   }
@@ -377,6 +377,10 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   /** The runs signal (ops/signals/runs.ts): failures, stuck turns, damaged sessions, quarantined tasks. */
   async runsHealth(): Promise<RunsHealth> {
     return this.core.runsHealth(this.sched.quarantinedCount())
+  }
+  /** The web egress's claim on a link a person typed (S-29, core.ts `claimTypedLink`): true once, for a live turn on `runner`. */
+  async claimTypedLink(runner: string, link: string): Promise<boolean> {
+    return this.core.claimTypedLink(runner, link)
   }
   /** Keep the last failure in this object's flags so a D1 write failure is observable after D1 recovers. */
   async noteEgressRecordFailure(): Promise<void> {
