@@ -87,4 +87,9 @@ export const slackChannelPost: OperationEntry<PostArgs> & { key: 'slack.channel.
     if (!c) throw new Error('slack.channel.post: card asked for an unlisted channel')
     return { title: `Post to #${c.name} in Slack`, lines: a.title === undefined ? [a.text] : [a.title, a.text] }
   },
+  always(a, f) {
+    const c = listedChannel(f.listedChannels, a.channel)
+    if (!c) throw new Error('slack.channel.post: Always allow asked for an unlisted channel')
+    return { what: `posting to #${c.name}` }
+  },
 }

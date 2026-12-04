@@ -70,4 +70,5 @@ export const shopifyDraftOrderCreate: OperationEntry<DraftOrderArgs> & { key: 's
       ...(a.tags !== undefined ? [`Tags: ${a.tags.join(', ')}`] : []),
     ],
   }),
+  always: () => ({ what: 'creating draft orders' }),
 }

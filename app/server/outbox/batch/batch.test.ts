@@ -20,7 +20,7 @@ import { cardsOf } from '../card.ts'
 import { outboxStore } from '../store.ts'
 import { restoreHoldStmts } from '../restore-hold.ts'
 import { sweepOutbox } from '../sweep.ts'
-import { ASKER, SHOP_GEN, fresh, notices, outbox, requestCtx, rowOf, tagArgs, world } from '../test-support.ts'
+import { ASKER, SHOP_GEN, fresh, notices, outbox, requestCtx, rowOf, tagArgs, tagKey, world } from '../test-support.ts'
 import type { OutboxActionRow, OutboxRequestResult } from '../types.ts'
 import { OPERATIONS } from '../operations/index.ts'
 import type { OperationEntry } from '../operations/types.ts'
@@ -68,7 +68,7 @@ const approve = async (b: OutboxActionRow, upTo = b.items_n) => {
 const grant = async (o: { perDay?: number; unitsMax?: number } = {}) => {
   const id = `pg_${fresh('g').replace(/[^A-Za-z0-9]/g, '').padEnd(22, 'A').slice(0, 22)}`
   await insertGrant(db, {
-    id, holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add', scopeKey: 'shop=store-a',
+    id, holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add', scopeKey: await tagKey(),
     perDay: o.perDay ?? 50, unitsMax: o.unitsMax ?? 5, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
   })
   return id
@@ -89,6 +89,27 @@ describe('collecting (failure 1)', () => {
     ])
     // Another chat has room for its own singles.
     expect((await ask(1, { chatId: 'c_ob_other' })).outcome).toBe('waiting')
+  })
+
+  // Stage 2 A4 (review round 1): a grant covers one exact tag set, but calls collect per shop, so a loop over many tag
+  // sets still leaves at most 5 single cards and one collecting card, whose title then names no one tag set.
+  it('calls on many tag sets collect onto one card per shop: five singles, then one batch holding the rest', async () => {
+    const tagged = (k: number) => outbox(db, clock).request(requestCtx({ nowMs: now }), { operation: 'shopify.order.tag_add', args: tagArgs(200 + k, `t${k}`) }, { mode: 'tool' })
+    const outcomes: string[] = []
+    let batchId = ''
+    for (let k = 1; k <= 40; k++) {
+      const r = await tagged(k)
+      outcomes.push(r.outcome)
+      if (r.outcome === 'collected') expect(r.action.id, `call ${k}`).toBe(batchId ||= r.action.id)
+    }
+    expect(outcomes).toEqual([...Array(5).fill('waiting'), ...Array(35).fill('collected')])
+    const cards = (await db.prepare("SELECT kind, COUNT(*) AS n FROM outbox_actions WHERE chat_id = 'c_ob_chat' AND state = 'waiting' GROUP BY kind ORDER BY kind").all()).results
+    expect(cards).toEqual([{ kind: 'batch', n: 1 }, { kind: 'single', n: 5 }])
+    const b = (await rowOf(db, batchId))!
+    expect(b).toMatchObject({ items_n: 35, scope_key: 'shop=store-a', coalesce_key: `shopify.order.tag_add|shopify:store|${SHOP_GEN}|shop=store-a` })
+    expect(JSON.parse(b.scope_json)).toEqual({ shop: 'store-a' })
+    // Each item keeps its own call: its own tag.
+    expect((await itemsOf(db, batchId)).slice(0, 2).map(i => i.line)).toEqual(['Order 206 (store-a): add t6', 'Order 207 (store-a): add t7'])
   })
 
   it('an operation that never collects is refused `too_many_waiting` at its 6th waiting card', async () => {

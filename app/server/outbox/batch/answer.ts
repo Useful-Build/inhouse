@@ -16,7 +16,7 @@ import { actionLine, CHAT_NOT_DELETED, GATE_OPEN, mayDo, newActionId, releaseUse
 import type { Exists } from '../sql.ts'
 import { timing } from '../timing.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../types.ts'
-import { batchPayloadHash, coalesceKeyOf } from './rows.ts'
+import { batchPayloadHash, coalesceKeyOf, collectScope } from './rows.ts'
 
 /** Every item of the batch 1 to `upTo` is pending and the stored totals are the ones the card showed. SQL on `outbox_actions`. */
 const SHOWN = `(SELECT COALESCE(SUM(i.records), 0) FROM outbox_items i WHERE i.action_id = outbox_actions.id AND i.n <= ?) = ?
@@ -90,7 +90,9 @@ export function batchAnswerStmts(a: BatchAnswer, hook: (s: Stmt) => Stmt): { stm
 function remainderStmts(p: {
   from: OutboxActionRow; upTo: number; newId: string; onlyIf: Exists; nowMs: number; stamp: string; actorId: string; requestId: string
 }): Stmt[] {
-  const key = coalesceKeyOf({ operation: p.from.operation, accountId: p.from.account_id, accountGen: p.from.account_gen, scopeKey: p.from.scope_key })
+  // Stage 2 A4: the key calls collect under (`collectScope`): a grant-backed batch's row holds its call's own scope.
+  const scopeKey = collectScope(p.from.operation, JSON.parse(p.from.scope_json) as Record<string, string>).scopeKey
+  const key = coalesceKeyOf({ operation: p.from.operation, accountId: p.from.account_id, accountGen: p.from.account_gen, scopeKey })
   const after = "FROM outbox_items i WHERE i.action_id = o.id AND i.n > ? AND i.state = 'pending'"
   return [
     stmt(

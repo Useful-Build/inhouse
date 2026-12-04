@@ -14,6 +14,7 @@ import type { At } from '../db/members.ts'
 import { all, first, runBatch, stmt } from '../db/sql.ts'
 import type { SqlValue, Stmt } from '../db/sql.ts'
 import { OPERATIONS } from '../outbox/operations/index.ts'
+import type { OperationEntry } from '../outbox/operations/types.ts'
 import { memberHolder } from './decide.ts'
 import { POLICY_REV } from './policy.ts'
 import type { RevokeReason } from './policy.ts'
@@ -213,16 +214,47 @@ export interface Viewer { memberId: string; role: MemberRole }
  * `ceiling_per_day_max` and `ceiling_units_max`: the operation's ceiling (the list shows only current grants, so its row
  * exists and is on).
  */
-type ListRow = GrantRow & { channel_name: string | null; ceiling_per_day_max: number; ceiling_units_max: number }
+type ListRow = GrantRow & {
+  channel_name: string | null; ceiling_per_day_max: number; ceiling_units_max: number
+  /**
+   * Stage 2 A4: the card that made the grant (`source_action`): its operation, arguments and scope key, null when it has
+   * none (an eval-seeded grant) or it is gone (outbox rows age out under the steps retention; grants don't).
+   */
+  source_operation: string | null; source_args: string | null; source_scope_key: string | null
+}
+
+/** Stage 2 A4 (review round 1): a tag grant whose card can't name its tags says so, and stays listed and removable. */
+export const TAGS_NOT_KNOWN = 'tags not known'
+
+/**
+ * Stage 2 A4 (Neon 5): where a grant applies, in plain words. A Slack grant names its channel; an operation whose scope
+ * key names nothing a person can read (a tag set's digest) takes the words from the card that made the grant, never
+ * from the key, and only from a card of the same operation on the grant's own key. Review round 1: when there is no
+ * such card (aged out, never there, or another key) the row says the tags aren't known and the mismatch is logged, so
+ * the list never fails and the grant can still be removed. Else the shop, or the account.
+ */
+function whereOf(r: ListRow): string {
+  const scope = JSON.parse(r.scope_json) as Record<string, string>
+  if (r.operation === 'slack.channel.post') return r.channel_name === null ? 'a channel no longer listed' : `#${r.channel_name}`
+  const shop = typeof scope.shop === 'string' ? scope.shop : r.account_id
+  const entry = OPERATIONS[r.operation] as OperationEntry<unknown>
+  if (!entry.grantWhere) return shop
+  const why = r.source_args === null ? 'no_card'
+    : r.source_operation !== r.operation || r.source_scope_key !== r.scope_key ? 'other_scope' : null
+  const parsed = why === null ? entry.args.safeParse(JSON.parse(r.source_args as string)) : null
+  if (parsed?.success) return entry.grantWhere(shop, parsed.data)
+  // Ids and a closed code only: never an argument.
+  console.error({ event: 'permission_where_unknown', permissionId: r.id, operation: r.operation, why: why ?? 'bad_args' })
+  return `${shop}, ${TAGS_NOT_KNOWN}`
+}
 
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 /** A grant as the list shows it: server words only (the operation's title, the tool, the scope in plain words). */
 export function permissionOf(r: ListRow, viewer: Viewer): Permission {
-  const scope = JSON.parse(r.scope_json) as Record<string, string>
   // Stage 1 M7-K (N77): the operation's title and tool label from its data (shared/packs). No grant ever covers an MCP
   // write (`unreviewed`); its label is there because every operation has one.
   const { title, toolLabel: tool } = operationData(r.operation)
-  const where = r.operation === 'slack.channel.post' ? (r.channel_name === null ? 'a channel no longer listed' : `#${r.channel_name}`) : scope.shop ?? r.account_id
+  const where = whereOf(r)
   return {
     id: r.id,
     rev: r.rev,
@@ -247,8 +279,10 @@ export function permissionOf(r: ListRow, viewer: Viewer): Permission {
   }
 }
 
-const LIST = `SELECT g.*, nc.name AS channel_name, lc.per_day_max AS ceiling_per_day_max, lc.units_max AS ceiling_units_max FROM permission_grants g
+const LIST = `SELECT g.*, nc.name AS channel_name, lc.per_day_max AS ceiling_per_day_max, lc.units_max AS ceiling_units_max,
+    sa.operation AS source_operation, sa.args_json AS source_args, sa.scope_key AS source_scope_key FROM permission_grants g
   JOIN permission_ceiling lc ON lc.operation = g.operation
+  LEFT JOIN outbox_actions sa ON sa.id = g.source_action
   LEFT JOIN notify_channels nc ON nc.channel_id = json_extract(g.scope_json, '$.channelId') AND nc.removed_at_ms IS NULL
   WHERE ${CURRENT}`
 

@@ -14,7 +14,7 @@ import { NUDGE_AFTER } from '../permissions/policy.ts'
 import { resolve } from '../permissions/resolve.ts'
 import type { DecideCtx, Proposed, Resolved, Verdict } from '../permissions/types.ts'
 import { reserveUseSql, useDay as dayOfUse } from '../permissions/uses.ts'
-import { itemsPage } from './batch/rows.ts'
+import { collectScope, itemsPage } from './batch/rows.ts'
 import { ADMINS_APPROVER, cardsOf, kindOf } from './card.ts'
 import type { StoredCard, Viewer } from './card.ts'
 import { detailJson } from './detail.ts'
@@ -279,7 +279,8 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         if ('refuse' in r) continue
         records += r.records
         const entry = operationEntry(r.operation)
-        const key = JSON.stringify([r.operation, r.accountId, r.scopeKey])
+        // Stage 2 A4: a kind is what collects together (`collectScope`: tag calls on any tags, per shop).
+        const key = JSON.stringify([r.operation, r.accountId, collectScope(r.operation, r.scope).scopeKey])
         const k = kinds.get(key) ?? { records: 0, at: [], collects: entry?.coalesces === true, operation: r.operation }
         k.records += r.records
         k.at.push(i)
@@ -333,7 +334,9 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         : rf.accounts[entry.connector]
       if (!entry || !account) throw new Error('outbox: a resolved action names no operation or account')
       const words = entry.card(r.args, rf)
-      const card = (nudge: boolean): StoredCard => ({ title: words.title, lines: words.lines, label: account.label, nudge })
+      // Stage 2 A4: what "Always allow" would cover, for the card's line above its buttons.
+      const always = entry.always?.(r.args, rf)
+      const card = (nudge: boolean): StoredCard => ({ title: words.title, lines: words.lines, label: account.label, nudge, ...(always ? { always } : {}) })
       // Stage 1 M3 (card details, #488): the store's facts for this call, read once, for the card's and each item's
       // display-only rows. Never in `card` or an item's line (the words the agent reads back).
       const view = await cardFactsFor(facts, entry, r, account.shop)

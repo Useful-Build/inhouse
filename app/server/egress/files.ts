@@ -5,8 +5,9 @@
 // bytes, before the last of them is written) with that checksum (R2 verifies and keeps it), and leaves the row `pending`
 // until the runner's `file_saved` confirms it. Any refusal after the slot was taken frees the slot in the same `finally`.
 // `<path>` arrives with each segment `encodeURIComponent`-encoded. A text-like GET is captured for the fetch leak check
-// (taint.ts) before its bytes go back: more tokens than one read may hold refuse it (`FILE_TOO_MANY_TOKENS`), and any
-// other capture failure refuses it too (fail closed).
+// (taint.ts) before its bytes go back: past 5,000 tokens into the file's own filter (S-18); more than a file may hold
+// (200,000), or more than the live filters have room for, refuse it (`FILE_TOO_MANY_TOKENS`), and any other capture
+// failure refuses it too (fail closed).
 import { badFileName } from '../../shared/files/names.ts'
 import { FILE_TOO_MANY_TOKENS } from '../../shared/protocol/file-refusals.ts'
 import { chatFileKey } from '../db/r2-keys.ts'
@@ -58,7 +59,7 @@ export async function filesRoute(
       try {
         await captureTaint(new TextDecoder('utf-8', { fatal: false }).decode(bytes), { route: 'files', contentType: f.contentType })
       } catch (err) {
-        // Too many tokens to track in one read: refused with a plain reason, never served (fail closed).
+        // Too many tokens to track for this file: refused with a plain reason, never served (fail closed).
         if (err instanceof TaintOverflowError) {
           d.log({ event: 'egress_taint_capture_refused', route: 'files', reason: 'too_many_tokens', runner: d.runner })
           return jsonAnswer({ error: FILE_TOO_MANY_TOKENS.error }, FILE_TOO_MANY_TOKENS.status)
