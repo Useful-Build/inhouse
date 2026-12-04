@@ -6,6 +6,7 @@
 import { expect, fxFor, test } from './support/fx.js'
 import type { Locator, Page, Request, Response } from '@playwright/test'
 import { DIAGRAM_FRAME_URL, FETCH_ATTACK_SAMPLES, PROMPT_DIAGRAM_TYPES } from '../shared/diagram-types.ts'
+import { NAV_PROBE_HOST, NAV_PROBE_PATH } from './support/csp-probes.js'
 
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 
@@ -96,7 +97,8 @@ test('Diagram types: a diagram that tries to load an image or an address makes n
   await page.route('**/fetch-probe/**', route => { reached.push(route.request().url()); return route.abort() })
   await ask(page, 'Show me the diagrams that load images', 'light', p => { all = requests(p) })
   const cards = log(page).locator('[data-md-diagram]')
-  await expect(cards).toHaveCount(FETCH_ATTACK_SAMPLES.length)
+  // Round 1: as long as every other wait here (23 cards take longer than the default to all mount).
+  await expect(cards).toHaveCount(FETCH_ATTACK_SAMPLES.length, { timeout: 30_000 })
   // S-02b: none is refused before Mermaid sees it any more. Each draws, or fails inside the frame (an image shape can't
   // load its picture); either way it settles, and a drawn one holds no image, link, HTML or address.
   for (const [i, source] of FETCH_ATTACK_SAMPLES.entries()) {
@@ -114,10 +116,43 @@ test('Diagram types: a diagram that tries to load an image or an address makes n
   expect(probes.filter(r => !blockedInBrowser(r)).map(r => `${r.url()} ${r.failure()?.errorText ?? 'sent'}`), 'every probe was stopped in the browser').toEqual([])
   expect(reached, 'no probe reached the network').toEqual([])
   expect(stray(all), 'no request left the browser while the diagrams rendered').toEqual([])
+  // Round 1 (positive control): the route above is armed. A probe the app's own page fetches (its CSP allows
+  // same-origin) is the one request it records.
+  const control = new URL('/fetch-probe/control', page.url()).href
+  expect(await page.evaluate(async url => fetch(url).then(() => 'answered', () => 'failed'), control)).toBe('failed')
+  expect(reached).toEqual([control])
   // One logged failure per card that didn't draw (an image shape whose picture the frame wouldn't load), none for the rest.
   const failed = await cards.evaluateAll(els => els.filter(el => el.getAttribute('data-state') === 'failed').length)
   expect(logged.filter(t => t.includes('could not draw diagram'))).toHaveLength(failed)
 })
+
+// Round 1 (GPT, High): CSP covers no navigation, so script that ever ran in the frame could navigate it with the figure's
+// data in the address. The frame is made to do exactly that (the test's evaluate stands in for such script), to another
+// site and to the app's own origin, and a route records any navigation that reaches the network. The app's own CSP
+// (`default-src 'self'`, so `frame-src 'self'`) is what can stop the frame leaving; whatever the frame loads next, the
+// app ends it on its second load and its port, the only way to answer a draw, closes with it.
+for (const [where, target] of [['another site', `https://${NAV_PROBE_HOST}${NAV_PROBE_PATH}off?data=figure`], ["the app's own origin", `${NAV_PROBE_PATH}same?data=figure`]] as const) {
+  test(`Diagram frame: script in the frame that navigates it to ${where} reaches no network, and the app ends the frame`, async ({ page }) => {
+    const reached: string[] = []
+    await page.context().route(url => url.hostname === NAV_PROBE_HOST || url.pathname.startsWith(NAV_PROBE_PATH), route => {
+      reached.push(route.request().url())
+      return route.abort()
+    })
+    await ask(page, 'Show me a chart of revenue by channel')
+    const cards = log(page).locator('[data-md-diagram]')
+    await expect(cards).toHaveCount(2)
+    for (const i of [0, 1]) await expect(cards.nth(i)).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
+    const frame = page.frames().find(f => f.url() !== '' && new URL(f.url()).pathname === DIAGRAM_FRAME_URL)
+    expect(frame, 'the diagram frame is open').toBeDefined()
+    // A navigation starts after the script that asks for it returns, so this evaluate answers first.
+    await frame!.evaluate(url => { location.assign(url) }, target)
+    // Blocked or not, the frame loads a second page (an error page at least), and the app ends it.
+    await expect(page.locator('iframe[data-diagram-frame]')).toHaveCount(0, { timeout: 30_000 })
+    expect(reached, `the navigation to ${where} reached the network`).toEqual([])
+    // The figures already drawn stay.
+    for (const i of [0, 1]) await expect(cards.nth(i)).toHaveAttribute('data-state', 'ready')
+  })
+}
 
 /** A colour as the page computes it (rgb()), from any CSS colour: a token's value or an element's fill. */
 const computed = (page: Page, colour: string) => page.evaluate(c => {

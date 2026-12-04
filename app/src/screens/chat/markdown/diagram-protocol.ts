@@ -1,17 +1,22 @@
 // The messages between the app and the frame that draws diagrams (S-02b). Mermaid runs only inside that frame: a
 // sandboxed iframe (`allow-scripts`, never `allow-same-origin`) whose page carries a CSP with no network, so whatever a
 // diagram makes Mermaid try (an image, an address in its style) never leaves the browser, and nothing in the frame can
-// read the app's page, cookies or storage. The app sends one draw request at a time; the frame answers with the figure's
-// markup or why it failed. Each side reads the other's messages only through these readers, which take exactly the shapes
-// below and nothing else (no extra keys, every value its type, within its size).
+// read the app's page, cookies or storage. The frame's page sends one `ready` on its window, carrying a MessagePort; every
+// draw and every answer then goes over that port, which belongs to that page alone (a page the frame navigated to holds
+// no end of it). The app sends one draw request at a time; the frame answers with the figure's markup or why it failed.
+// Each side checks a message's size before sending it, and reads the other's only through these readers, which take
+// exactly the shapes below and nothing else (no extra keys, every value its type, within its size).
 import type { DiagramTheme } from './diagram-theme'
 
 export { DIAGRAM_FRAME_URL } from '../../../../shared/diagram-types'
 
 /** A figure's id as diagram.tsx makes it: Mermaid's root id, and what ties an answer to its request. */
 const ID = /^ih-diagram-\d{1,9}$/
-/** The largest figure the app takes (characters of markup). Mermaid caps a source at 50,000 characters; its figures stay far below this. */
-export const MAX_SVG = 8_000_000
+/**
+ * The largest figure the app takes (characters of markup). Mermaid caps a source at 50,000 characters; the biggest figures
+ * the chat draws (a long gantt, a flowchart of a few hundred nodes) are a few hundred thousand.
+ */
+export const MAX_SVG = 2_000_000
 /** The longest source the app sends. */
 export const MAX_SOURCE = 200_000
 /** The longest failure message the app takes (it is only logged). */
@@ -22,7 +27,7 @@ export interface DrawRequest { type: 'inhouse:diagram:draw'; id: string; source:
 
 /** Frame to app. */
 export type FrameMessage =
-  /** Mermaid and the font are loaded: the frame takes requests. Sent once. */
+  /** Mermaid and the font are loaded: the frame takes requests, over the one port this message carries. Sent once, on the window. */
   | { type: 'inhouse:diagram:ready' }
   | { type: 'inhouse:diagram:drawn'; id: string; svg: string }
   /** `stage`: `parse` when Mermaid couldn't read the source, `draw` when it read it but couldn't lay it out. */

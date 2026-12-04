@@ -6,14 +6,15 @@
 // lets those load with the session's cookies); a backslash escape spells one; a figure that needs HTML labels shows with
 // its text missing instead of failing.
 import { describe, expect, it } from 'vitest'
-import { checkSource, cleanCss, readsTheSame, tidySvg } from './diagram-svg'
+import { checkSource, readsTheSame, scopeCss, tidySvg } from './diagram-svg'
 import { DiagramError } from './diagram-error'
 import { FETCH_ATTACK_SAMPLES } from '../../../../shared/diagram-types'
 
+const ID = 'ih-diagram-1'
 const svg = (inner: string, attrs = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" ${attrs}>${inner}</svg>`
 const tidy = (inner: string, attrs = '') => {
   const holder = document.createElement('div')
-  holder.innerHTML = tidySvg(svg(inner, attrs), 'Diagram 1')
+  holder.innerHTML = tidySvg(svg(inner, attrs), 'Diagram 1', ID)
   return holder.querySelector('svg')!
 }
 const all = (root: Element) => [root, ...root.querySelectorAll('*')]
@@ -62,8 +63,8 @@ describe('tidySvg', () => {
   })
 
   it('refuses a figure that needs HTML labels, so the card shows the source', () => {
-    expect(() => tidySvg(svg('<g><foreignObject width="10" height="10"><div xmlns="http://www.w3.org/1999/xhtml">Refund</div></foreignObject></g>'), 'Diagram 1')).toThrow(/HTML labels/)
-    expect(() => tidySvg(svg('<a href="#x"><foreignObject><span>x</span></foreignObject></a>'), 'Diagram 1')).toThrow(/HTML labels/)
+    expect(() => tidySvg(svg('<g><foreignObject width="10" height="10"><div xmlns="http://www.w3.org/1999/xhtml">Refund</div></foreignObject></g>'), 'Diagram 1', ID)).toThrow(/HTML labels/)
+    expect(() => tidySvg(svg('<a href="#x"><foreignObject><span>x</span></foreignObject></a>'), 'Diagram 1', ID)).toThrow(/HTML labels/)
   })
 
   // S-02b: the card reads why from the error's type, never from its words.
@@ -73,7 +74,7 @@ describe('tidySvg', () => {
     ['no figure at all', '<p>Nothing drawn</p>', 'draw'],
   ])('throws a typed DiagramError for %s', (_, markup, why) => {
     let err: unknown
-    try { tidySvg(markup, 'Diagram 1') } catch (e) { err = e }
+    try { tidySvg(markup, 'Diagram 1', ID) } catch (e) { err = e }
     expect(err).toBeInstanceOf(DiagramError)
     expect((err as DiagramError).why).toBe(why)
   })
@@ -87,11 +88,11 @@ describe('tidySvg', () => {
     expect(attrValues(out).filter(a => a.startsWith('on'))).toEqual([])
     expect(out.querySelector('style')!.textContent).not.toContain('url(')
     expect(out.textContent).toContain('Refund')
-    expect(() => tidySvg(svg('<foreignObject><iframe src="/"></iframe></foreignObject>'), 'Diagram 1')).toThrow(DiagramError)
+    expect(() => tidySvg(svg('<foreignObject><iframe src="/"></iframe></foreignObject>'), 'Diagram 1', ID)).toThrow(DiagramError)
   })
 
   it('returns markup that reads back the same when parsed again (S-02b)', () => {
-    const out = tidySvg(svg('<style>.a{stroke-width:2}</style><g class="a"><text>A &lt; B</text></g>'), 'Diagram 1')
+    const out = tidySvg(svg('<style>.a{stroke-width:2}</style><g class="a"><text>A &lt; B</text></g>'), 'Diagram 1', ID)
     expect(readsTheSame(out)).toBe(true)
   })
 
@@ -118,7 +119,7 @@ describe('tidySvg', () => {
     ['an escaped @import', '@\\69mport "/x.css"; .a { stroke-width: 2; }'],
     ['@font-face src', '@font-face { font-family: x; src: url(/font.woff2); }'],
   ])('drops %s from a <style>', (_, css) => {
-    const out = tidy(`<style>${css}</style><rect class="a"/>`)
+    const out = tidy(`<style>${css} .b { stroke-width: 3 }</style><rect class="a"/>`)
     const text = out.querySelector('style')!.textContent ?? ''
     expect(text).not.toMatch(/url\(\s*(?!['"]?#)|image-set\(|image\(|src\(|@import|\\/i)
     // The parser kept the style's text (so the check above is not looking at an empty one).
@@ -126,16 +127,16 @@ describe('tidySvg', () => {
   })
 
   it('refuses HTML inside the figure (a <title> or <desc> is an HTML integration point)', () => {
-    expect(() => tidySvg('<svg viewBox="0 0 10 10"><title><img src="/x"></title><rect/></svg>', 'Diagram 1')).toThrow(/non-SVG/)
-    expect(() => tidySvg('<svg viewBox="0 0 10 10"><desc><video poster="/x"></video></desc></svg>', 'Diagram 1')).toThrow(/non-SVG/)
+    expect(() => tidySvg('<svg viewBox="0 0 10 10"><title><img src="/x"></title><rect/></svg>', 'Diagram 1', ID)).toThrow(/non-SVG/)
+    expect(() => tidySvg('<svg viewBox="0 0 10 10"><desc><video poster="/x"></video></desc></svg>', 'Diagram 1', ID)).toThrow(/non-SVG/)
   })
 
   it('keeps the rest of the style, and #fragment url()s (markers, filters)', () => {
     const out = tidy('<style>.a { stroke-width: 2; background: url(/x); opacity: 0.5; } .b { filter: url(#drop-shadow); }</style>')
     const text = out.querySelector('style')!.textContent ?? ''
-    expect(text).toContain('stroke-width: 2')
-    expect(text).toContain('opacity: 0.5')
-    expect(text).toContain('url(#drop-shadow)')
+    expect(text).toContain('stroke-width:2')
+    expect(text).toContain('opacity:0.5')
+    expect(text).toMatch(/filter:url\("?#drop-shadow"?\)/)
     expect(text).not.toContain('url(/x)')
   })
 
@@ -164,10 +165,136 @@ describe('tidySvg', () => {
   })
 })
 
-describe('cleanCss', () => {
-  it('never joins the parts around a removed one into a new address', () => {
-    expect(cleanCss('a{x:u@import "y";rl(/z)}')).not.toMatch(/url\(/)
-    expect(cleanCss('a{x:ur;l(/z)}')).toBe('a{x:ur;l(/z)}')
+/** The rules of a figure's <style>, as the browser parses them. */
+const rulesOf = (figure: Element) => {
+  const sheet = new CSSStyleSheet()
+  sheet.replaceSync(figure.querySelector('style')?.textContent ?? '')
+  return [...sheet.cssRules] as CSSStyleRule[]
+}
+const props = (rule: CSSStyleRule) => [...Array(rule.style.length)].map((_, i) => rule.style.item(i))
+
+// Round 1 (GPT, Sonnet): a <style> in the figure applied to the whole page, so a figure could hide or fake the app's
+// controls. Now every rule is held to the figure, and the root can't leave its own box.
+describe('tidySvg: the figure styles only itself', () => {
+  const HOSTILE = [
+    'body { display: none }', 'p { visibility: hidden }', '* { visibility: hidden }', ':root { opacity: 0 }',
+    '}body{display:none}', '@media all { body { display: none } }', '@supports (display: grid) { p { display: none } }',
+    '@layer x { p { display: none } }', '@keyframes spin { from { opacity: 0 } }', '@font-face { font-family: x }',
+    '@import "/x.css";', '.inner { visibility: hidden }',
+  ].join('\n')
+
+  it('holds every rule to the figure (its descendants, or its root by id), and drops every at-rule', () => {
+    const out = tidy(`<style>${HOSTILE}</style><g class="inner"><rect/></g>`)
+    const rules = rulesOf(out)
+    expect(rules.length).toBeGreaterThan(0)
+    for (const rule of rules) {
+      expect(rule).toBeInstanceOf(CSSStyleRule)
+      expect(rule.selectorText.startsWith(`:is(#${ID} *):is(`) || rule.selectorText.startsWith(`#${ID}:is(`), rule.selectorText).toBe(true)
+    }
+    expect(out.querySelector('style')!.textContent).not.toMatch(/@/)
+  })
+
+  it('changes no style outside the figure, on a page that holds it', () => {
+    const page = document.createElement('div')
+    page.innerHTML = `<p id="outside">Send</p>${tidySvg(svg(`<style>${HOSTILE}</style><g class="inner"><rect/></g>`), 'Diagram 1', ID)}`
+    // jsdom applies no SVG <style>, so the figure's own CSS goes on the page as a browser would apply it.
+    const applied = document.createElement('style')
+    applied.textContent = page.querySelector('svg style')!.textContent
+    page.append(applied)
+    document.body.append(page)
+    try {
+      const outside = page.querySelector('#outside')!
+      expect(getComputedStyle(outside).display).toBe('block')
+      expect(getComputedStyle(outside).visibility).toBe('visible')
+      expect(getComputedStyle(document.body).display).toBe('block')
+      // Inside, it still styles its own parts (the check above is not looking at a style that does nothing).
+      expect(getComputedStyle(page.querySelector('.inner')!).visibility).toBe('hidden')
+    } finally {
+      page.remove()
+    }
+  })
+
+  it("can't move, grow, shadow or uncover its root: the root keeps only text and paint its contents inherit", () => {
+    const escape = 'position: fixed; inset: 0; top: 0; z-index: 9999; width: 100vw; height: 100vh; margin: -500px; transform: scale(10); ' +
+      'box-shadow: 0 0 0 9999px currentcolor; outline: 9999px solid; filter: drop-shadow(500px 500px 0 currentcolor); overflow: visible; ' +
+      'clip-path: none; display: block; font-weight: 600; stroke-width: 2'
+    const out = tidy(`<style>#${ID} { ${escape} } svg { ${escape} } :root { ${escape} }</style><rect/>`, `style="${escape}"`)
+    const root = rulesOf(out).filter(r => r.selectorText.startsWith(`#${ID}:is(`))
+    expect(root.length).toBeGreaterThan(0)
+    for (const rule of root) expect(props(rule).filter(p => !/^(font|stroke|line-height)/.test(p)), rule.cssText).toEqual([])
+    expect(out.getAttribute('style')).toMatch(/^font-weight:600;stroke-width:2;max-width:none;overflow:hidden$/)
+  })
+
+  it("keeps Mermaid's own styling: the root's font and fill, its parts' fill, stroke and markers", () => {
+    const out = tidy(`<style>#${ID}{font-family:Geist;font-size:16px;fill:currentcolor;}#${ID} .node rect{fill:none;stroke:currentcolor;stroke-width:1px;}` +
+      `#${ID} .flowchart-link{stroke-dasharray:3 3;marker-end:url(#${ID}_arrow)}</style><g class="node"><rect/></g>`)
+    const text = rulesOf(out).map(r => r.cssText).join('\n')
+    expect(text).toContain(`#${ID}:is(#${ID})`)
+    expect(text).toMatch(/font-family: ?Geist/)
+    expect(text).toContain(`:is(#${ID} *):is(#${ID} .node rect)`)
+    expect(text).toMatch(/stroke-width: ?1px/)
+    expect(text).toMatch(new RegExp(`marker-end: ?url\\("?#${ID}_arrow"?\\)`))
+  })
+
+  it('refuses CSS that would not stay held to the figure once written back', () => {
+    // Every rule the browser parses is written back scoped; a rule that comes back out of scope refuses the figure.
+    expect(scopeCss('.a { fill: none }', ID)).toBe(`:is(#${ID} *):is(.a){fill:none}\n#${ID}:is(.a){fill:none}`)
+  })
+})
+
+// Round 1 (GPT, Sonnet): the figure was safe as HTML but not as a standalone .svg: an `xmlns` on a child could put HTML
+// (a <video>) into it, `xml:base` could rebase its references, and a prefix could spell `svg:script` or an XLink address.
+describe('tidySvg: the same safe figure as HTML and as XML', () => {
+  const HOSTILE: [string, string][] = [
+    ['an XHTML namespace on a child', '<g xmlns="http://www.w3.org/1999/xhtml"><video src="/fetch-probe/video"></video><rect/></g>'],
+    ['xml:base', '<g xml:base="https://evil.example/"><use href="#a"/></g>'],
+    ['a prefix for SVG', '<g xmlns:svg="http://www.w3.org/2000/svg"><svg:script>alert(1)</svg:script><svg:image href="/x"/></g>'],
+    ['an XLink address', '<use xlink:href="https://evil.example/s.svg#a"/><use xmlns:x="http://www.w3.org/1999/xlink" x:href="/x"/>'],
+    ['XML namespaces on attributes', '<g xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xml:lang="en"><rect/></g>'],
+    ['text XML refuses', '<text>a ]]&gt; b &lt;c&gt; d e \u0001</text>'],
+  ]
+
+  it.each(HOSTILE)('%s: the HTML reading is inert, and the XML reading has no script, other namespace or outside reference', (_, inner) => {
+    const out = tidySvg(svg(inner), 'Diagram 1', ID)
+    expect(readsTheSame(out)).toBe(true)
+
+    const html = document.createElement('template')
+    html.innerHTML = out
+    const htmlEls = [...html.content.querySelectorAll('*')]
+    expect(htmlEls.filter(el => el.namespaceURI !== 'http://www.w3.org/2000/svg').map(el => el.localName)).toEqual([])
+    expect(htmlEls.map(el => el.localName).filter(n => /script|image|video|foreignobject|^a$/i.test(n))).toEqual([])
+
+    const xml = new DOMParser().parseFromString(out, 'image/svg+xml')
+    expect(xml.getElementsByTagName('parsererror')).toHaveLength(0)
+    const xmlEls = [xml.documentElement, ...xml.documentElement.querySelectorAll('*')]
+    expect(xmlEls.filter(el => el.namespaceURI !== 'http://www.w3.org/2000/svg').map(el => el.nodeName)).toEqual([])
+    expect(xmlEls.map(el => el.localName).filter(n => /script|image|video|foreignobject|^a$/i.test(n))).toEqual([])
+    const attrs = xmlEls.flatMap(el => [...el.attributes].map(a => ({ el, a })))
+    expect(attrs.filter(({ el, a }) => a.namespaceURI !== null && !(el === xml.documentElement && a.name === 'xmlns')).map(({ a }) => a.name)).toEqual([])
+    expect(attrs.filter(({ a }) => /href$/i.test(a.name) && !a.value.startsWith('#')).map(({ a }) => a.value)).toEqual([])
+    expect(attrs.filter(({ a }) => /^on/i.test(a.name) || /evil\.example|fetch-probe/.test(a.value)).map(({ a }) => a.name)).toEqual([])
+  })
+
+  it('keeps a #fragment XLink reference, written as a plain href', () => {
+    const out = tidy('<defs><path id="p"/></defs><use xlink:href="#p"/>')
+    expect(out.querySelector('use')!.getAttribute('href')).toBe('#p')
+    expect([...out.querySelector('use')!.attributes].map(a => a.name)).toEqual(['href'])
+  })
+
+  it('keeps the text as written, in both readings', () => {
+    const out = tidySvg(svg('<text>a ]]&gt; b &lt;c&gt; d e</text>'), 'Diagram 1', ID)
+    const xml = new DOMParser().parseFromString(out, 'image/svg+xml')
+    expect(xml.querySelector('text')!.textContent).toBe('a ]]> b <c> d e')
+  })
+
+  it.each([
+    ['an entity XML does not know', '<svg xmlns="http://www.w3.org/2000/svg"><text>a&nbsp;b</text></svg>'],
+    ['a child in another namespace in XML', '<svg xmlns="http://www.w3.org/2000/svg"><g xmlns="http://www.w3.org/1999/xhtml"></g></svg>'],
+    ['a prefixed element', '<svg xmlns="http://www.w3.org/2000/svg" xmlns:s="http://www.w3.org/2000/svg"><s:script>x</s:script></svg>'],
+    ['an attribute with a namespace', '<svg xmlns="http://www.w3.org/2000/svg"><g xml:base="/x"></g></svg>'],
+    ['an outside href', '<svg xmlns="http://www.w3.org/2000/svg"><use href="/x"></use></svg>'],
+  ])('refuses markup the two readings disagree on, or either reading finds unsafe: %s', (_, markup) => {
+    expect(readsTheSame(markup)).toBe(false)
   })
 })
 

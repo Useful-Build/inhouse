@@ -7,6 +7,7 @@ import { IconButton } from '../../../ui'
 import { CodeSnippet } from '../../../ui/code-snippet'
 import { copyText } from '../copy'
 import { drawDiagram } from './diagram-engine'
+import { figureCache } from './figure-cache'
 import { readTheme } from './diagram-theme'
 import { OpenFenceContext } from './open-fence'
 
@@ -22,15 +23,9 @@ const isDark = () => document.documentElement.classList.contains('dark')
 function useDark() { return useSyncExternalStore(subscribeTheme, isDark, () => false) }
 
 // Figures already drawn, by diagram number, theme and source, so a part drawn again (a chat opened again, the answer
-// re-rendered) shows its figure at once instead of drawing it again. Kept small: oldest out first.
-const drawn = new Map<string, string>()
-const DRAWN_MAX = 40
+// re-rendered) shows its figure at once instead of drawing it again. Kept small by size: oldest out first (figure-cache.ts).
+const drawn = figureCache()
 const drawnKey = (n: number, dark: boolean, source: string) => `${n}|${dark ? 'dark' : 'light'}|${source}`
-function remember(key: string, svg: string) {
-  drawn.delete(key)
-  drawn.set(key, svg)
-  if (drawn.size > DRAWN_MAX) drawn.delete(drawn.keys().next().value as string)
-}
 
 // A fresh id for every draw: `mermaid.render(id)` first removes any element with that id, which would take a figure on
 // screen (its root carries the id) away while its redraw runs.
@@ -55,7 +50,7 @@ export function Diagram({ source, n, last }: { source: string; n: number; last: 
     }
     // The last good figure stays up while a redraw (a theme change) runs: it keeps its own id, and the redraw takes a new one.
     draw().then(
-      svg => { remember(key, svg); if (!stale) setView({ kind: 'ready', svg }) },
+      svg => { drawn.set(key, svg); if (!stale) setView({ kind: 'ready', svg }) },
       err => { if (stale) return; console.error(`Inhouse: could not draw diagram ${n}.`, err); setView({ kind: 'failed' }) },
     )
     return () => { stale = true }

@@ -1,24 +1,59 @@
 // The finishing pass over the figure the diagram frame returns, in the app's page (it needs a DOM). The figure is
 // untrusted markup: Mermaid made it in a sandboxed frame (diagram-frame.ts), and a diagram that found a way to run script
-// there could send anything. Mermaid's strict mode already runs its own sanitizer over the output; this removes what that
-// one allows and a diagram has no business holding: links (unwrapped, so a linked node stays drawn), images, embedded
-// pages, animations, any address in the figure's style or attributes (same-origin ones too: the app's CSP lets a
-// same-origin or data: image load, with the session's cookies), and event handlers. A figure that needs HTML (a
-// `foreignObject`), holds a non-SVG element, or reads differently when parsed again is refused, so the card shows the
-// source instead. (The page's CSP is the backstop, not the plan.)
+// there could send anything. So the figure shown and saved is rebuilt from it, never the markup as sent (S-02b round 1):
+// - Only listed SVG elements (FIGURE_ELEMENTS) and plain attributes are written: no image, embedded page, script or
+//   animation, no event handler, no namespace but SVG's (written once, on the root: no `xmlns` or `xml:*` below it, so no
+//   prefix can make a script or an XLink reference once the figure is a standalone .svg), no `href` but a #fragment, and
+//   no address in any attribute or style. A link is unwrapped (its node stays drawn). A figure that needs HTML (a
+//   `foreignObject`) or holds a non-SVG element is refused, and the card shows the source.
+// - Its CSS is read by the browser's own parser and written back as plain style rules alone, each scoped to the figure
+//   (its descendants, or its root by id) and holding only listed visual declarations, so a figure can't style the app's
+//   page, and its root can't move, grow, shadow or cover anything outside its own box (it clips what it holds).
+// - The result must parse to the same tree as HTML (the card) and as XML (a saved .svg), and that tree must pass the same
+//   lists, or it is refused. (The page's CSP is the backstop, not the plan.)
 // Then it makes the figure an image for a screen reader and gives it its natural size, so a wide one scrolls sideways.
 import { DiagramError } from './diagram-error'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
+const XLINK_NS = 'http://www.w3.org/1999/xlink'
+const XMLNS_NS = 'http://www.w3.org/2000/xmlns/'
 
-/** Elements removed with what they hold (lower-cased local names). */
-const REMOVE = new Set(['image', 'feimage', 'script', 'iframe', 'object', 'embed', 'animate', 'set', 'animatetransform', 'animatemotion'])
-const HREF = /^(xlink:)?href$/i
+/** A figure's id as diagram.tsx makes it (diagram-protocol.ts takes the same). */
+const FIGURE_ID = /^ih-diagram-\d{1,9}$/
+
 /**
- * CSS that can reach an address or hide one: a `url()` that is not a `#fragment` (a marker or gradient inside the figure),
- * `image-set()`, `image()`, `src()`, `@import`, and any backslash escape (which can spell any of those).
+ * The SVG elements a figure keeps (names as the HTML parser gives them), from PR-6's list (shared/files/safe-markup.ts)
+ * without anything that loads or embeds a document, plays an animation or holds metadata. `a` is unwrapped into `g`;
+ * `foreignObject` and any non-SVG element refuse the figure; any other element goes with what it holds.
+ */
+const FIGURE_ELEMENTS = new Set([
+  'svg', 'g', 'defs', 'desc', 'title', 'style', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text',
+  'tspan', 'textPath', 'marker', 'linearGradient', 'radialGradient', 'stop', 'clipPath', 'mask', 'pattern', 'symbol', 'use',
+  'switch', 'filter', 'feBlend', 'feColorMatrix', 'feComponentTransfer', 'feComposite', 'feConvolveMatrix', 'feDiffuseLighting',
+  'feDisplacementMap', 'feDistantLight', 'feDropShadow', 'feFlood', 'feFuncA', 'feFuncB', 'feFuncG', 'feFuncR', 'feGaussianBlur',
+  'feMerge', 'feMergeNode', 'feMorphology', 'feOffset', 'fePointLight', 'feSpecularLighting', 'feSpotLight', 'feTile', 'feTurbulence',
+])
+/** An attribute name written as is: letters, digits and hyphens, no prefix (so no namespace). */
+const PLAIN_NAME = /^[A-Za-z][A-Za-z0-9-]*$/
+/** A reference that stays inside the page: `#` and an id. */
+const FRAGMENT = /^#[^\s"'()<>\\]*$/
+/**
+ * A value that can reach an address or hide one: a `url()` that is not a `#fragment` (a marker or gradient inside the
+ * figure), `image-set()`, `image()`, `src()`, `attr()`, `@import`, a comment, and any backslash escape (which can spell
+ * any of those).
  */
 const UNSAFE_CSS = /url\(\s*(?!['"]?#)|image-set\(|image\(|src\(|attr\(|@import|\/\*|\\/i
+
+/**
+ * Declarations the figure's root may carry: text and paint that its contents inherit, its own background and opacity.
+ * Nothing that moves it (`position`, `transform`, margins), sizes it, lets what it holds out (`overflow`), or paints
+ * outside its box (`box-shadow`, `outline`, `filter`).
+ */
+const ROOT_CSS = /^(?:color|background-color|opacity|fill|fill-opacity|fill-rule|stroke(?:-[a-z]+)?|font(?:-[a-z]+)*|line-height|letter-spacing|word-spacing|text-anchor|dominant-baseline|text-rendering|shape-rendering|paint-order)$/
+/** Declarations anything inside the figure may carry, as well: it draws only inside the root's box, which clips it. */
+const INNER_CSS = /^(?:display|visibility|transform(?:-origin|-box)?|translate|rotate|scale|filter|clip-path|clip-rule|mask(?:-[a-z]+)*|marker(?:-start|-mid|-end)?|stop-color|stop-opacity|flood-color|flood-opacity|lighting-color|alignment-baseline|baseline-shift|text-decoration(?:-[a-z]+)*|cursor|pointer-events|vector-effect|x|y|cx|cy|r|rx|ry|width|height|d)$/
+const rootProp = (p: string) => ROOT_CSS.test(p)
+const innerProp = (p: string) => ROOT_CSS.test(p) || INNER_CSS.test(p)
 
 /** Longer `style` or `classDef` lines are refused: Mermaid's own style-line pattern backtracks on them (checkSource). */
 const LONG_STYLE_LINE = 1000
@@ -41,65 +76,181 @@ export function checkSource(source: string): void {
   }
 }
 
-/** CSS text without any rule part or declaration that holds unsafe CSS. Parts are cut at `{`, `}` and `;`, so removing one can't join its neighbours into a new token. */
-export function cleanCss(css: string): string {
-  return css.replace(/[^{};]+/g, part => (UNSAFE_CSS.test(part) ? '' : part))
+/** Characters XML 1.0 doesn't allow (a parser refuses the whole file over one): written as U+FFFD. */
+// oxlint-disable-next-line no-control-regex -- control characters are what it replaces
+const NOT_XML = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g
+/** Text as both HTML (in SVG) and XML read it back: `&`, `<` and `>` escaped (so no `]]>` either). */
+const escText = (s: string) => s.replace(NOT_XML, '\ufffd').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+/** An attribute value as both read it back: quotes escaped, and tab and line ends as references (XML would read them as spaces). */
+const escAttr = (s: string) => escText(s).replace(/"/g, '&quot;').replace(/\t/g, '&#9;').replace(/\n/g, '&#10;').replace(/\r/g, '&#13;')
+
+/** The listed declarations of a parsed style, written back as `name:value` pairs; any value that names an address goes. */
+function keptDeclarations(style: CSSStyleDeclaration, keep: (property: string) => boolean): string {
+  const out: string[] = []
+  for (let i = 0; i < style.length; i++) {
+    const property = style.item(i)
+    if (!keep(property)) continue
+    const value = style.getPropertyValue(property).trim()
+    if (!value || UNSAFE_CSS.test(value) || /[{};]/.test(value)) continue
+    out.push(`${property}:${value}${style.getPropertyPriority(property) ? ' !important' : ''}`)
+  }
+  return out.join(';')
 }
 
-/** The sanitized figure as markup, named for a screen reader: `label` plus the diagram's own title when it has one. Throws a DiagramError for a figure it won't show. */
-export function tidySvg(markup: string, label: string): string {
-  const holder = document.createElement('template')
-  holder.innerHTML = markup
-  const svg = holder.content.querySelector('svg')
-  if (!svg) throw new DiagramError('draw', 'Mermaid returned no figure')
-  for (const el of [...svg.querySelectorAll('*')]) {
-    const name = el.localName.toLowerCase()
-    if (name === 'foreignobject') throw new DiagramError('html', 'The diagram needs HTML labels, which are not drawn')
+/** A `style` attribute's listed declarations, parsed by the browser. */
+function keptInline(value: string, keep: (property: string) => boolean): string {
+  const scratch = document.createElementNS(SVG_NS, 'g')
+  scratch.setAttribute('style', value)
+  return keptDeclarations(scratch.style, keep)
+}
+
+/** The scope every rule of the figure's CSS is held to: its descendants, or its root itself. */
+const scopes = (id: string) => [`:is(#${id} *):is(`, `#${id}:is(`] as const
+
+/**
+ * The figure's CSS as the browser parses it, written back as style rules alone (no `@import`, `@font-face`, `@keyframes`,
+ * `@media` or any other at-rule), each held to the figure: once for its descendants with the listed visual declarations,
+ * once for its root with the root's narrower list. The result is parsed again, and refused unless every rule in it is
+ * still held to the figure.
+ */
+export function scopeCss(css: string, id: string): string {
+  const sheet = new CSSStyleSheet()
+  sheet.replaceSync(css)
+  const [inner, root] = scopes(id)
+  const rules: string[] = []
+  for (const rule of sheet.cssRules) {
+    if (!(rule instanceof CSSStyleRule)) continue
+    const forInner = keptDeclarations(rule.style, innerProp)
+    const forRoot = keptDeclarations(rule.style, rootProp)
+    if (forInner) rules.push(`${inner}${rule.selectorText}){${forInner}}`)
+    if (forRoot) rules.push(`${root}${rule.selectorText}){${forRoot}}`)
+  }
+  const out = rules.join('\n')
+  const check = new CSSStyleSheet()
+  check.replaceSync(out)
+  const held = [...check.cssRules].every(r => r instanceof CSSStyleRule && (r.selectorText.startsWith(inner) || r.selectorText.startsWith(root)))
+  if (check.cssRules.length !== rules.length || !held) throw new DiagramError('html', "The figure's style could not be held to the figure, so it is not drawn")
+  return out
+}
+
+/** An element's attributes, rebuilt: plain names, no handler, `href` (or `xlink:href`) only as a #fragment, no address. */
+function keptAttributes(el: Element): [string, string][] {
+  const out: [string, string][] = []
+  const seen = new Set<string>()
+  const add = (name: string, value: string) => {
+    if (seen.has(name)) return
+    seen.add(name)
+    out.push([name, value])
+  }
+  for (const attr of el.attributes) {
+    const href = attr.localName.toLowerCase() === 'href' && (attr.namespaceURI === null || attr.namespaceURI === XLINK_NS)
+    if (href) {
+      if (FRAGMENT.test(attr.value.trim())) add('href', attr.value.trim())
+      continue
+    }
+    if (attr.namespaceURI !== null || !PLAIN_NAME.test(attr.name)) continue
+    const lower = attr.name.toLowerCase()
+    if (lower.startsWith('on') || lower === 'xmlns') continue
+    if (lower === 'style') {
+      const style = keptInline(attr.value, innerProp)
+      if (style) add('style', style)
+      continue
+    }
+    if (UNSAFE_CSS.test(attr.value)) continue
+    add(attr.name, attr.value)
+  }
+  return out
+}
+
+const tag = (name: string, attrs: readonly [string, string][]) => `<${name}${attrs.map(([n, v]) => ` ${n}="${escAttr(v)}"`).join('')}>`
+
+/** What `el` holds, rebuilt (see the head of this file). */
+function rebuildChildren(el: Element, id: string): string {
+  let out = ''
+  for (const node of el.childNodes) {
+    if (node.nodeType === Node.TEXT_NODE || node.nodeType === Node.CDATA_SECTION_NODE) {
+      out += escText((node as CharacterData).data)
+      continue
+    }
+    if (!(node instanceof Element)) continue // comments and processing instructions go
+    const name = node.localName
+    if (name === 'foreignObject') throw new DiagramError('html', 'The diagram needs HTML labels, which are not drawn')
     // HTML inside the figure (in a <title> or <desc>, say): Mermaid's sanitizer strips it today; refuse it if that ever slips.
-    if (el.namespaceURI !== SVG_NS) throw new DiagramError('html', `The diagram holds a non-SVG element (${name})`)
-    if (REMOVE.has(name)) el.remove()
+    if (node.namespaceURI !== SVG_NS) throw new DiagramError('html', `The diagram holds a non-SVG element (${name})`)
     // A link: it becomes a plain group. Mermaid wraps a linked node in it and puts the node's place (`transform`) and
-    // classes on the link itself, so those stay; the address goes (with every other attribute the pass below drops).
-    else if (name === 'a') {
-      const g = document.createElementNS(SVG_NS, 'g')
-      for (const attr of [...el.attributes]) if (!HREF.test(attr.name) && attr.name.toLowerCase() !== 'target') g.setAttribute(attr.name, attr.value)
-      g.append(...el.childNodes)
-      el.replaceWith(g)
-    }
+    // classes on the link itself, so those stay; the address goes (keptAttributes keeps no outside href).
+    const written = name === 'a' ? 'g' : name
+    if (!FIGURE_ELEMENTS.has(written)) continue
+    const inner = name === 'style' ? escText(scopeCss(node.textContent ?? '', id)) : rebuildChildren(node, id)
+    out += `${tag(written, keptAttributes(node).filter(([n]) => !(name === 'a' && n === 'target')))}${inner}</${written}>`
   }
-  for (const el of [svg, ...svg.querySelectorAll('*')]) {
-    for (const attr of [...el.attributes]) {
-      const name = attr.name.toLowerCase()
-      if (name === 'style') el.setAttribute(attr.name, attr.value.split(';').filter(d => !UNSAFE_CSS.test(d)).join(';'))
-      else if (name.startsWith('on') || (HREF.test(name) && !attr.value.startsWith('#')) || UNSAFE_CSS.test(attr.value)) el.removeAttribute(attr.name)
-    }
-  }
-  svg.querySelectorAll('style').forEach(style => { style.textContent = cleanCss(style.textContent ?? '') })
-  const title = svg.querySelector(':scope > title')?.textContent?.trim()
-  svg.setAttribute('role', 'img')
-  svg.setAttribute('aria-label', title ? `${label}: ${title}` : label)
-  svg.removeAttribute('aria-roledescription')
-  svg.removeAttribute('aria-labelledby')
-  // Natural size (Mermaid sets width to 100% and a max-width), so the card scrolls a wide diagram instead of shrinking it.
-  const [, , width, height] = (svg.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number)
-  if (width > 0 && height > 0) {
-    svg.setAttribute('width', String(Math.ceil(width)))
-    svg.setAttribute('height', String(Math.ceil(height)))
-  }
-  svg.style.maxWidth = 'none'
-  const out = svg.outerHTML
-  if (!readsTheSame(out)) throw new DiagramError('html', 'The figure reads differently when parsed again, so it is not drawn')
   return out
 }
 
 /**
- * S-02b: whether `markup`, parsed as HTML (as the card shows it and a download saves it), is one element that writes back
- * out exactly as `markup`. The figure is shown by parsing tidySvg's output again; markup that reads differently the
- * second time (the trick behind mutation XSS) is refused rather than trusted to come out the same.
+ * The figure, rebuilt from the frame's markup (see the head of this file), with `id` as its root's id, named for a screen
+ * reader (`label`, plus the diagram's own title when it has one) and at its natural size. Throws a DiagramError for a
+ * figure it won't show.
+ */
+export function tidySvg(markup: string, label: string, id: string): string {
+  if (!FIGURE_ID.test(id)) throw new Error(`tidySvg: ${id} is not a figure id`)
+  const holder = document.createElement('template')
+  holder.innerHTML = markup
+  const svg = holder.content.querySelector('svg')
+  if (!svg || svg.namespaceURI !== SVG_NS) throw new DiagramError('draw', 'Mermaid returned no figure')
+  const title = svg.querySelector(':scope > title')?.textContent?.trim()
+  const root: [string, string][] = [['xmlns', SVG_NS], ['id', id]]
+  const cls = svg.getAttribute('class')
+  if (cls && !UNSAFE_CSS.test(cls)) root.push(['class', cls])
+  const viewBox = svg.getAttribute('viewBox')?.trim() ?? ''
+  if (/^[-+\d.eE\s,]+$/.test(viewBox)) root.push(['viewBox', viewBox])
+  const aspect = svg.getAttribute('preserveAspectRatio')
+  if (aspect && /^[A-Za-z ]+$/.test(aspect)) root.push(['preserveAspectRatio', aspect])
+  root.push(['role', 'img'], ['aria-label', title ? `${label}: ${title}` : label])
+  // Natural size (Mermaid sets width to 100% and a max-width), so the card scrolls a wide diagram instead of shrinking it.
+  const [, , width, height] = viewBox.split(/[\s,]+/).map(Number)
+  if (width > 0 && height > 0) root.push(['width', String(Math.ceil(width))], ['height', String(Math.ceil(height))])
+  // The root's own style: only what its contents inherit; it never shows outside its box.
+  const own = keptInline(svg.getAttribute('style') ?? '', rootProp)
+  root.push(['style', `${own ? `${own};` : ''}max-width:none;overflow:hidden`])
+  const out = `${tag('svg', root)}${rebuildChildren(svg, id)}</svg>`
+  if (!readsTheSame(out)) throw new DiagramError('html', 'The figure reads differently as HTML and as XML, so it is not drawn')
+  return out
+}
+
+/** Whether `node` (and all it holds) is what tidySvg writes: listed SVG elements, plain safe attributes, text. */
+function isClean(node: Node, root: boolean): boolean {
+  if (node.nodeType === Node.TEXT_NODE) return true
+  if (!(node instanceof Element) || node.namespaceURI !== SVG_NS || !FIGURE_ELEMENTS.has(node.localName)) return false
+  for (const attr of node.attributes) {
+    if (root && attr.name === 'xmlns' && attr.namespaceURI === XMLNS_NS && attr.value === SVG_NS) continue
+    if (attr.namespaceURI !== null || !PLAIN_NAME.test(attr.name) || /^on/i.test(attr.name) || attr.name.toLowerCase() === 'xmlns') return false
+    if (attr.name.toLowerCase() === 'href' ? !FRAGMENT.test(attr.value) : UNSAFE_CSS.test(attr.value)) return false
+  }
+  return [...node.childNodes].every(child => isClean(child, false))
+}
+
+/** Whether two parsed trees are the same: the same elements in the same namespaces, attributes and text. */
+function sameTree(a: Node, b: Node): boolean {
+  if (a.nodeType !== b.nodeType) return false
+  if (a.nodeType === Node.TEXT_NODE) return (a as Text).data === (b as Text).data
+  if (!(a instanceof Element) || !(b instanceof Element)) return false
+  if (a.namespaceURI !== b.namespaceURI || a.localName !== b.localName || a.attributes.length !== b.attributes.length) return false
+  for (const attr of a.attributes) if (b.getAttributeNS(attr.namespaceURI, attr.localName) !== attr.value) return false
+  return a.childNodes.length === b.childNodes.length && [...a.childNodes].every((child, i) => sameTree(child, b.childNodes[i]!))
+}
+
+/**
+ * S-02b: whether `markup` is one figure that reads the same as HTML (the card shows it by parsing it again) and as XML (a
+ * saved .svg), with nothing in either reading but what tidySvg writes. Markup the two parsers read differently (the
+ * trick behind mutation XSS, or a namespace that only means something in XML) is refused rather than trusted.
  */
 export function readsTheSame(markup: string): boolean {
-  const again = document.createElement('template')
-  again.innerHTML = markup
-  const root = again.content.firstChild
-  return again.content.childNodes.length === 1 && root instanceof Element && root.outerHTML === markup
+  const html = document.createElement('template')
+  html.innerHTML = markup
+  const xml = new DOMParser().parseFromString(markup, 'image/svg+xml')
+  if (xml.getElementsByTagName('parsererror').length > 0 || xml.documentElement.localName === 'parsererror') return false
+  const root = html.content.firstChild
+  return html.content.childNodes.length === 1 && root instanceof Element && isClean(root, true) && isClean(xml.documentElement, true) &&
+    sameTree(root, xml.documentElement)
 }
