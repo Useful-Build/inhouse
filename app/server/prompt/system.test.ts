@@ -89,7 +89,7 @@ describe('the system prompt v9', () => {
 
   it('builds the files line from FILE_CAPS: every allowed type with its extensions, the size and count caps, and what to do otherwise', () => {
     for (const type of FILE_CAPS.allowedTypes) for (const ext of TYPE_EXTENSIONS[type]!) expect(FILES_LINE, ext).toContain(`.${ext}`)
-    expect(FILES_LINE).toContain(`each up to ${FILE_CAPS.maxFileBytes / (1024 * 1024)} MB, at most ${FILE_CAPS.maxFilesPerTurn} files in one answer`)
+    expect(FILES_LINE).toContain(`each up to ${FILE_CAPS.maxFileBytes / (1024 * 1024)} MB (CSV, plain text, Markdown and JSON up to ${TEXT_READ_MAX_BYTES / (1024 * 1024)} MB), at most ${FILE_CAPS.maxFilesPerTurn} files in one answer`)
     expect(FILES_LINE).toContain("Inhouse doesn't keep any other type of file: if the person asks for one, say so and offer one of these instead.")
     expect(FILES_LINE).toMatch(/^Files you make go in the `outputs\/` folder of your working folder; the person's attachments are in `inputs\/`\. /)
     // Not kept today, so not named (PR-6 adds HTML and SVG to FILE_CAPS, and this line follows).
