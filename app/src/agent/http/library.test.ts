@@ -173,7 +173,7 @@ describe('upload and download', () => {
     await expect(agent.uploadFiles(files)).rejects.toMatchObject({ code: 'invalid', reason: 'type_not_allowed' })
     const sent = calls.filter(c => c.path === '/api/library/uploads')
     expect(sent.map(c => c.headers['X-File-Name'])).toEqual(['stock%20list.csv', 'page.pdf'])
-    expect(heard).toEqual(["page.pdf isn't a type Inhouse can read. It can read PDF, PNG, JPEG, WEBP, CSV, plain text, Markdown, JSON, Excel (.xlsx), Word (.docx) and PowerPoint (.pptx)."])
+    expect(heard).toEqual(["page.pdf isn't a type Inhouse can read. It can read PDF, PNG, JPEG, WEBP, GIF, CSV, plain text, Markdown, JSON, Excel (.xlsx), Word (.docx) and PowerPoint (.pptx)."])
     expect(agent.listFiles().map(f => f.id)).toEqual([F('u1'), F('f1')])
   })
   test("an empty file's refusal keeps its reason (PR 312 review, L7) and says what to do", async () => {

@@ -37,7 +37,7 @@ export const FAILURE_TEXT: Record<TurnFailure, string> = {
 export function fileRefusedText(name: string, reason: FileRefusalReason): string {
   const made = `Your Inhouse agent made ${name}, but`
   switch (reason) {
-    case FILE_REFUSAL.tooLarge: return `${made} it wasn't saved because it's over the 20 MB limit.`
+    case FILE_REFUSAL.tooLarge: return `${made} it wasn't saved because it's too big (the limits are 20 MB for a text file, 50 MB for any other file and 200 MB for the whole answer).`
     case FILE_REFUSAL.tooMany: return `${made} it wasn't saved because this answer made too many files.`
     // U-20 (W10): a product rule, not a team setting. The list is the server's own (shared/files/kept-types.ts).
     case FILE_REFUSAL.typeNotAllowed: return `${made} Inhouse can't keep that type of file. It can keep ${keptTypesText()}.`

@@ -120,9 +120,9 @@ describe('files the agent made but could not save, and earlier files left out', 
   const notes = (v: ChatView) => v.messages.filter(m => m.role === 'event').map(m => [m.id, m.role === 'event' ? m.text : ''])
 
   const REFUSED: [Extract<ChatEvent, { type: 'file.refused' }>['reason'], string][] = [
-    ['too_large', "Your Inhouse agent made report.pdf, but it wasn't saved because it's over the 20 MB limit."],
+    ['too_large', "Your Inhouse agent made report.pdf, but it wasn't saved because it's too big (the limits are 20 MB for a text file, 50 MB for any other file and 200 MB for the whole answer)."],
     ['too_many', "Your Inhouse agent made report.pdf, but it wasn't saved because this answer made too many files."],
-    ['type_not_allowed', "Your Inhouse agent made report.pdf, but Inhouse can't keep that type of file. It can keep PDF, PNG, JPEG, WEBP, CSV, plain text, Markdown, JSON, Excel (.xlsx), Word (.docx) and PowerPoint (.pptx)."],
+    ['type_not_allowed', "Your Inhouse agent made report.pdf, but Inhouse can't keep that type of file. It can keep PDF, PNG, JPEG, WEBP, GIF, CSV, plain text, Markdown, JSON, Excel (.xlsx), Word (.docx) and PowerPoint (.pptx)."],
     ['save_failed', "Your Inhouse agent made report.pdf, but it couldn't be saved. Ask again to try once more."],
     ['bad_name', "Your Inhouse agent made report.pdf, but it wasn't saved because its name can't be used."],
   ]

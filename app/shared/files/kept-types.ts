@@ -8,6 +8,7 @@ export const KEPT_TYPES: readonly (readonly [type: string, name: string])[] = [
   ['image/png', 'PNG'],
   ['image/jpeg', 'JPEG'],
   ['image/webp', 'WEBP'],
+  ['image/gif', 'GIF'],
   ['text/csv', 'CSV'],
   ['text/plain', 'plain text'],
   ['text/markdown', 'Markdown'],

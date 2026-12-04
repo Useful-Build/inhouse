@@ -102,8 +102,8 @@ describe('uploadFile (route 39)', () => {
 describe('uploadRefusalText', () => {
   const refused = (reason?: string) => new AgentError('invalid', 'x', reason === undefined ? {} : { reason: reason as ErrorReason })
   test.each([
-    ['too_large', 'a.csv is over the 20 MB limit.'],
-    ['type_not_allowed', "a.csv isn't a type Inhouse can read. It can read PDF, PNG, JPEG, WEBP, CSV, plain text, Markdown, JSON, Excel (.xlsx), Word (.docx) and PowerPoint (.pptx)."],
+    ['too_large', 'a.csv is over the 50 MB limit (20 MB for text files).'],
+    ['type_not_allowed', "a.csv isn't a type Inhouse can read. It can read PDF, PNG, JPEG, WEBP, GIF, CSV, plain text, Markdown, JSON, Excel (.xlsx), Word (.docx) and PowerPoint (.pptx)."],
     ['bad_name', "a.csv can't be kept: its name can't be used. Rename it and try again."],
     ['empty', 'a.csv is empty. Pick a file with something in it.'],
   ])('%s', (reason, text) => { expect(uploadRefusalText('a.csv', refused(reason))).toBe(text) })

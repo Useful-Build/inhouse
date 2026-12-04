@@ -44,6 +44,7 @@ import {
   DEFERRED_INPUT_MAX_BYTES,
   BRAND_SKILLS_VERSION,
   AuditEntry,
+  ANSWER_BYTES_VERSION,
   HELPERS_VERSION,
   auditEntryForPeer,
   startForPeer,
@@ -275,23 +276,31 @@ describe('run events', () => {
 })
 
 describe('versions', () => {
-  it('v4 accepts itself and v3 (current and previous; v2 is no longer spoken, v1 was never deployed)', () => {
-    expect(PROTOCOL_VERSION).toBe(4)
-    expect(ACCEPTED_VERSIONS).toEqual([4, 3])
+  it('v5 accepts itself and v4 (current and previous; v3 is no longer spoken, v1 was never deployed)', () => {
+    expect(PROTOCOL_VERSION).toBe(5)
+    expect(ACCEPTED_VERSIONS).toEqual([5, 4])
+    expect(acceptsVersion('5')).toBe(true)
     expect(acceptsVersion('4')).toBe(true)
-    expect(acceptsVersion('3')).toBe(true)
+    expect(acceptsVersion('3')).toBe(false)
     expect(acceptsVersion('2')).toBe(false)
     expect(acceptsVersion('1')).toBe(false)
+  })
+
+  // S-16: v5 adds `FileCaps.maxAnswerBytes`, so a v5 side strips it for a v4 peer (startForPeer).
+  it('the answer-total gate: from v5 (the current version; the previous one is below it)', () => {
+    expect(ANSWER_BYTES_VERSION).toBe(5)
+    expect(PROTOCOL_VERSION).toBe(ANSWER_BYTES_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(ANSWER_BYTES_VERSION)
   })
 
   // Stage 1 (M1-E): v4 is the helpers' version. Before the bump this pinned HELPERS_VERSION above every accepted version
   // (no side could send the keys); now the current version is the gate, and the one before it is below it, so a v4 side
   // must strip the keys for its v3 peer (startForPeer, auditEntryForPeer).
-  it('the gates: brand skills from v3, the helper keys from v4 (the current version; the previous one is below it)', () => {
+  it('the gates: brand skills from v3, the helper keys from v4 (v5 bumped past them: every accepted version now carries the helper keys)', () => {
     expect(BRAND_SKILLS_VERSION).toBe(3)
     expect(HELPERS_VERSION).toBe(4)
-    expect(PROTOCOL_VERSION).toBe(HELPERS_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(HELPERS_VERSION)
+    expect(PROTOCOL_VERSION).toBeGreaterThanOrEqual(HELPERS_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThanOrEqual(HELPERS_VERSION)
   })
 
   const agents = { researcher: { description: 'Finds.', prompt: 'Research.' }, analyst: { description: 'Works.', prompt: 'Analyse.' } }
@@ -304,6 +313,16 @@ describe('versions', () => {
     expect(startForPeer({ runId: 'r' }, 3)).toEqual({ start: { runId: 'r' }, dropped: [] })
     // The input is never changed.
     expect(start).toHaveProperty('agents')
+  })
+
+  it('startForPeer: a v4 peer gets fileCaps without maxAnswerBytes (the rest kept, the drop named), a v5 peer gets it as it is', () => {
+    const caps = { maxFileBytes: 1, maxFilesPerTurn: 1, maxRestoreBytes: 1, allowedTypes: ['text/plain'] }
+    const start = { runId: 'r', fileCaps: { ...caps, maxAnswerBytes: 9 } }
+    expect(startForPeer(start, 5)).toEqual({ start, dropped: [] })
+    expect(startForPeer(start, 4)).toEqual({ start: { runId: 'r', fileCaps: caps }, dropped: ['fileCaps.maxAnswerBytes'] })
+    expect(startForPeer({ runId: 'r', fileCaps: caps }, 4)).toEqual({ start: { runId: 'r', fileCaps: caps }, dropped: [] })
+    // The input is never changed.
+    expect(start.fileCaps).toHaveProperty('maxAnswerBytes')
   })
 
   const helperKeys = fc.option(fc.record({ agentId: fc.option(fc.string({ minLength: 1, maxLength: 8 }), { nil: null }), inputSha256: fc.stringMatching(/^[0-9a-f]{64}$/) }), { nil: undefined })
