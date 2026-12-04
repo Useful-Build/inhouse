@@ -1,8 +1,8 @@
 // The thread's parts on ui-base's chat components (UI_BASE_V2 PR B): the scroll container on Message Scroller, the person's
 // turn on Message + Bubble with our look, a long message folding on Bubble's collapsible, the markers, and Jump to latest.
 // Message Scroller owns the scrolling: where a chat opens (its last question), pinning a new question near the top while the
-// answer grows under it (D1), following the live edge only while the reader is there, the reader's own scrolls (wheel, touch,
-// keys) and keeping place when earlier messages load above.
+// answer grows under it (D1), never following the live edge while an answer is live (U-02, option A), the reader's own
+// scrolls (wheel, touch, keys) and keeping place when earlier messages load above.
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ComponentProps, MouseEvent, ReactNode } from 'react'
 import { cn } from '@/lib/utils'
@@ -19,13 +19,15 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Icon } from '../index'
 
 /**
- * The thread's scroll frame: a chat opens at its last question (or the end when the rest fits), a new question settles near
- * the top with the answer growing under it, and the view follows the live edge only while the reader is there (D1). Key it
- * by chat: each chat opens on its own.
+ * The thread's scroll frame: a chat opens at its last question (or the end when the rest fits), and a new question settles
+ * near the top with the answer growing under it (D1). While an answer is `live` the view never follows the live edge
+ * (U-02, option A): the question stays where it settled for the whole turn, the reader scrolls down or taps Jump to latest,
+ * and the turn's end leaves the view where it is. At rest it follows the end only while the reader is there. Key it by
+ * chat: each chat opens on its own.
  */
-export function ThreadScroller({ className, children }: { className?: string; children: ReactNode }) {
+export function ThreadScroller({ live, className, children }: { live: boolean; className?: string; children: ReactNode }) {
   return (
-    <MessageScrollerProvider autoScroll defaultScrollPosition="last-anchor">
+    <MessageScrollerProvider autoScroll={!live} defaultScrollPosition="last-anchor">
       <MessageScroller className={className}>{children}</MessageScroller>
     </MessageScrollerProvider>
   )
@@ -51,7 +53,8 @@ export function ThreadRow({ id, anchor = false, ...props }: Omit<ComponentProps<
 }
 
 /**
- * Centred above the composer while there is more below: back to the newest message, and the view follows it again.
+ * Centred above the composer while there is more below: back to the newest message. At rest the view follows it again;
+ * while an answer is live it goes to the end once, and the answer grows on below.
  * The button goes once the view is at the end, so when a keyboard pressed it, focus moves to `focusAfter` (the composer)
  * instead of dropping to the page.
  */
