@@ -22,6 +22,12 @@ function strayRequests(page: Page): string[] {
   return stray
 }
 
+/** One word of label text from each type's sample (src/agent/mock-script.ts DIAGRAM_SAMPLES): its labels survive the sanitizer's allowlist. */
+const LABEL: Record<(typeof PROMPT_DIAGRAM_TYPES)[number], string> = {
+  'xychart-beta': 'Orders', pie: 'Damaged', quadrantChart: 'Stars', flowchart: 'Reshoot', sequenceDiagram: 'Customer',
+  'stateDiagram-v2': 'Declined', erDiagram: 'PRODUCT', gantt: 'Photos', timeline: 'November', journey: 'parcel',
+}
+
 async function ask(page: Page, question: string, theme: 'light' | 'dark' = 'light', watch?: (page: Page) => void) {
   await fxFor(page, undefined).seed({ scenario: 'Normal', theme, demo: { ambient: 'Always' } })
   await page.goto('/?demo#/today')
@@ -44,6 +50,7 @@ test('Diagram types: one of each type the prompt names draws as a figure, none f
     await expect.soft(card, `${type} draws`).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
     await expect.soft(card.locator('svg[role="img"]'), `${type} is a figure`).toHaveCount(1)
     await expect.soft(card.getByText("Couldn't draw this diagram."), `${type} has no failure line`).toHaveCount(0)
+    await expect.soft(card.locator('svg[role="img"]'), `${type} draws its labels`).toContainText(LABEL[type])
   }
   expect(logged.filter(t => t.includes('could not draw diagram')), 'no diagram failed to draw').toEqual([])
   // Drawing every supported type fetches nothing but Mermaid's own code.
