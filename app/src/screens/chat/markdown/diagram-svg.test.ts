@@ -138,9 +138,25 @@ describe('checkSource', () => {
     ['image-set()', 'flowchart LR\n  classDef x background:image-set("/x" 1x)'],
     ['an @import', '%%{init: {"themeCSS": "@import \'/x\'"}}%%\nflowchart LR\n A-->B'],
     ['a backslash escape', 'flowchart LR\n  classDef x background:\\75 rl(/x)'],
+    // S-02: a CSS function has no space before its bracket, so image( and src( are refused only that way, in any case.
+    ['image()', 'flowchart LR\n  classDef x background:image("/x")'],
+    ['Image() in capitals', 'flowchart LR\n  classDef x background:IMAGE("/x")'],
+    ['src()', 'flowchart LR\n  classDef x background:src("/x")'],
+    ['-webkit-image-set()', 'flowchart LR\n  classDef x background:-webkit-image-set("/x" 1x)'],
+    ['image-set () with a space', 'flowchart LR\n  classDef x background:image-set ("/x" 1x)'],
+    ['a style url (x) with a space', 'flowchart LR\n  style A fill:url (x)'],
+    ['a url( split across a line', 'flowchart LR\n  classDef x background:url\n(/x)'],
   ])('refuses %s', (_, source) => { expect(() => checkSource(source)).toThrow(/address/) })
 
   it('lets an ordinary diagram through', () => {
     expect(() => checkSource('flowchart LR\n  A[Customer asks for a refund] --> B{Approved?}\n  classDef warm stroke-width:2px')).not.toThrow()
+  })
+
+  it.each([
+    ['a label with "image (front)"', 'flowchart LR\n  A[Hero image (front)] --> B[Product page]'],
+    ['a label with "src (raw)"', 'flowchart LR\n  A[Photo src (raw)] --> B[Edited]'],
+    ['a pie slice named "Image ads"', 'pie title Spend\n  "Image (static) ads" : 40\n  "Video" : 60'],
+  ])('draws %s (S-02: prose with a space before the bracket is not CSS)', (_, source) => {
+    expect(() => checkSource(source)).not.toThrow()
   })
 })

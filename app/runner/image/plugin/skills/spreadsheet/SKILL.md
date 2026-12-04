@@ -69,6 +69,26 @@ for name in wb.sheetnames:
 - **Layout:** Bold header rows with a subtle fill, freeze the header row (`ws.freeze_panes = "A2"`), turn on auto-filter if helpful, and size column widths to fit content plus a small buffer (capped at a reasonable max like 45 characters).
 - **Separate sheets:** Put raw data, summary metrics, and assumptions on clearly named tabs when the workbook has more than one table.
 
+## Charts in a workbook
+
+When the person wants a chart they can keep in Excel, add a native Excel chart with `openpyxl.chart`. It stays live: it redraws when the numbers change, and it works in Excel, Google Sheets and LibreOffice. (For a quick look in the chat, draw a Mermaid chart in your answer instead of making a file.)
+
+```python
+from openpyxl.chart import BarChart, LineChart, PieChart, Reference
+
+chart = BarChart()  # or LineChart() for a trend, PieChart() for shares of one total
+chart.title = "Weekly revenue"
+chart.y_axis.title = "USD"
+data = Reference(ws, min_col=2, min_row=1, max_row=ws.max_row)  # header row included: it names the series
+cats = Reference(ws, min_col=1, min_row=2, max_row=ws.max_row)
+chart.add_data(data, titles_from_data=True)
+chart.set_categories(cats)
+chart.width, chart.height = 18, 9  # in cm
+ws.add_chart(chart, "E2")
+```
+
+Put the chart next to the table it reads from, or on its own sheet when the workbook has several tables.
+
 ## Creating a `.csv` file
 
 Use `csv.writer` with `newline=""` and UTF-8 encoding, and pass every text cell from outside through `safe_cell(...)` before writing. Write real numbers as numbers, not strings.

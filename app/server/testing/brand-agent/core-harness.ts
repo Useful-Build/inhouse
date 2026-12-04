@@ -93,8 +93,9 @@ export const OTHER = 'm_other'
  * `db`: the D1 the engine writes its projection and `tool_calls` to (default the test D1; tests pass a failing one).
  * `handlers`: kinds a test adds to the real registry (the scheduler runs them; `runs.submit` and the seeds see them).
  * `systemPrompt`: the engine's prompt (default a fixed test line; P5's turn-prompt test passes a per-turn builder).
+ * `turnFacts`: the time line's time zone and role (prompt v9); absent, a turn's prompt has no time line.
  */
-export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: number; db?: D1Database; handlers?: Readonly<Record<string, TaskHandler>>; systemPrompt?: CoreDeps['systemPrompt']; evalTrace?: boolean; actionsOn?: CoreDeps['actionsOn'] } = {}): Promise<void> {
+export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: number; db?: D1Database; handlers?: Readonly<Record<string, TaskHandler>>; systemPrompt?: CoreDeps['systemPrompt']; evalTrace?: boolean; actionsOn?: CoreDeps['actionsOn']; turnFacts?: CoreDeps['turnFacts'] } = {}): Promise<void> {
   const registry: Readonly<Record<string, TaskHandler>> = { ...taskHandlers, ...o.handlers }
   const stub = env.BRAND_AGENT.getByName(`core-${++objects}-${Math.random()}`)
   await runInDurableObject(stub, async (_i, state) => {
@@ -153,6 +154,8 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
         evalTrace: o.evalTrace ?? false,
         // Stage 1 M2-D: whether a start carries the write tools' server (absent: off, as with no operation enabled).
         ...(o.actionsOn ? { actionsOn: o.actionsOn } : {}),
+        // Prompt v9 (S-05): the time line's facts (absent: no time line, so the prompts tests pin stay as they are).
+        ...(o.turnFacts ? { turnFacts: o.turnFacts } : {}),
         taskSeeds: registrySeeds(registry),
         // D1's `chats` as the real object reads it (index.ts): gone or in the trash.
         chatGone: async chatId => {

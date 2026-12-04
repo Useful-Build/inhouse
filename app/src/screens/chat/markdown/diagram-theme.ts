@@ -46,7 +46,12 @@ const TOKENS = {
   noteBkgColor: '--brand-tint', noteTextColor: '--foreground', noteBorderColor: '--border-strong',
 } as const
 
-export interface DiagramTheme { dark: boolean; fontFamily: string; themeVariables: Record<string, string | boolean> }
+/** The chart tokens (ui-base), in the order pie slices and chart series take them. */
+const CHART_TOKENS = ['--chart-1', '--chart-2', '--chart-3', '--chart-4', '--chart-5'] as const
+/** Mermaid's pie takes up to 12 slice colours (`pie1` to `pie12`): the chart tokens again from the first, so neighbours differ. */
+const PIE_SLICES = 12
+
+export interface DiagramTheme { dark: boolean; fontFamily: string; themeVariables: Record<string, string | boolean | Record<string, string>> }
 
 const SIMPLE = /^(#[0-9a-f]{3,8}|rgba?\(.*\))$/i
 
@@ -70,7 +75,23 @@ export function readTheme(read: (name: string) => string, dark: boolean, toSimpl
     if (!v) throw new Error(`Diagram theme: ${name} is not set`)
     return v
   }
-  const themeVariables: Record<string, string | boolean> = { darkMode: dark, fontSize: '14px' }
+  const themeVariables: DiagramTheme['themeVariables'] = { darkMode: dark, fontSize: '14px' }
   for (const [key, token] of Object.entries(TOKENS)) themeVariables[key] = toSimple(get(token))
+  // S-02: pie slices and chart series in the brand's chart colours (Mermaid derives them from the neutral fill otherwise,
+  // so slices looked alike). Slice text and edges in the card colour, full colour (Mermaid's default is 0.7 opacity).
+  const chart = CHART_TOKENS.map(token => toSimple(get(token)))
+  for (let i = 0; i < PIE_SLICES; i++) themeVariables[`pie${i + 1}`] = chart[i % chart.length]!
+  const card = toSimple(get('--card'))
+  const ink = toSimple(get('--foreground'))
+  const line = toSimple(get('--foreground-3'))
+  Object.assign(themeVariables, {
+    pieSectionTextColor: card, pieStrokeColor: card, pieOuterStrokeColor: toSimple(get('--border-strong')), pieTitleTextColor: ink,
+    pieLegendTextColor: ink, pieOpacity: '1',
+  })
+  themeVariables.xyChart = {
+    plotColorPalette: chart.join(','), backgroundColor: card, titleColor: ink, dataLabelColor: ink, legendTextColor: ink,
+    xAxisLabelColor: ink, xAxisTitleColor: ink, xAxisTickColor: line, xAxisLineColor: line,
+    yAxisLabelColor: ink, yAxisTitleColor: ink, yAxisTickColor: line, yAxisLineColor: line,
+  }
   return { dark, fontFamily: get('--font-sans'), themeVariables }
 }

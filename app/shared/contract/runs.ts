@@ -117,14 +117,18 @@ export const SEND_PROMPT_MAX_CHARS = PROMPT_MAX_CHARS - 2000
 
 /**
  * The prompt a turn sends the runner (p3-design 4.4): the quote as a Markdown quote, then the text, then one line per
- * attachment naming its path under `inputs/` (`inputs/<fileId>-<name>`, as route 39 saves it).
+ * attachment naming its path under `inputs/` (`inputs/<fileId>-<name>`, as route 39 saves it). Prompt v9 (S-04, S-05):
+ * the server's own lines for the turn (`context`, server/prompt/turn-context.ts) come last, when there are any, so the
+ * turn still starts with what was sent (a person's words, or a note from Inhouse that starts with its prefix); a send
+ * never carries them, so the cap counts them in the margin SEND_PROMPT_MAX_CHARS leaves.
  */
-export function composeTurnPrompt(v: { text: string; quote?: string; attachments?: readonly { fileId: string; name: string }[] }): string {
+export function composeTurnPrompt(v: { text: string; quote?: string; attachments?: readonly { fileId: string; name: string }[]; context?: string }): string {
   const parts: string[] = []
   if (v.quote !== undefined) parts.push(v.quote.split('\n').map(l => `> ${l}`).join('\n'))
   parts.push(v.text)
   const atts = v.attachments ?? []
   if (atts.length > 0) parts.push(atts.map(a => `Attached file: inputs/${a.fileId}-${a.name}`).join('\n'))
+  if (v.context !== undefined && v.context !== '') parts.push(v.context)
   return parts.join('\n\n')
 }
 

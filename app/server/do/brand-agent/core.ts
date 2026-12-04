@@ -49,6 +49,10 @@ import { SWEEP_EVERY_MS, ensureGrantExpiry, runAuthoritySweep, runGrantExpiry, s
 import type { AuthorityDeps, SocketAuthority } from './authority.ts'
 import { safeError } from '../../safe-error.ts'
 import { SYSTEM_PROMPT_V2 } from '../../prompt/system.ts'
+import { notSavedLine, timeLine, turnContext } from '../../prompt/turn-context.ts'
+import type { TurnFacts } from '../../prompt/turn-context.ts'
+import type { TurnWeb } from '../../prompt/web.ts'
+import type { FileRefusalReason } from '../../../shared/contract/attachments.ts'
 import { JobEngine } from './jobs/engine.ts'
 import type { JobSubmit } from './jobs/engine.ts'
 import type { JobDeps } from './jobs/types.ts'
@@ -148,7 +152,13 @@ export interface CoreDeps {
    */
   // Stage 1 M2-G: `actions`, when the builder gives it, is whether its prompt says the agent can act (an operation is
   // enabled); the start's `actions` flag then comes from it, not from `actionsOn`, so the words and the tools agree.
-  systemPrompt: string | ((turnId: string) => Promise<{ text: string; version: number; apps?: readonly string[] | null; actions?: boolean }>)
+  // Prompt v9 (S-06): `web` is the turn's own web reach (its stored WebFetch list and web search switch), for the web line.
+  systemPrompt: string | ((turnId: string, web?: TurnWeb) => Promise<{ text: string; version: number; apps?: readonly string[] | null; actions?: boolean }>)
+  /**
+   * Prompt v9 (S-05): the brand's time zone and the turn owner's role, for the time line at the top of the turn's prompt
+   * (server/prompt/turn-context.ts). Absent (tests that pin a prompt): no time line. A read that throws leaves it out, logged.
+   */
+  turnFacts?: (ownerId: string) => Promise<TurnFacts>
   /** D1, for the redacted `tool_calls` rows (8.7). */
   db: D1Database
   /** A new session id (a UUID); tests pass literal ones. */
@@ -648,7 +658,7 @@ export class AgentCore {
     if (typeof this.d.systemPrompt === 'string') systemPrompt = this.d.systemPrompt
     else {
       try {
-        const built = await this.d.systemPrompt(turnId)
+        const built = await this.d.systemPrompt(turnId, { fetch: webFetchOf(t.web_fetch_json), search: t.web_search === 'on' })
         systemPrompt = built.text
         promptVersion = built.version
         promptApps = built.apps === undefined || built.apps === null ? null : JSON.stringify(built.apps)
@@ -660,6 +670,20 @@ export class AgentCore {
         promptVersion = 2
         promptActions = false
       }
+    }
+    // Prompt v9 (S-04, S-05): the turn's own lines, the time line and the files the chat's last turn didn't keep. Not on a
+    // resume turn, which answers a question the turn before asked and carries the decision only.
+    let context = ''
+    if (t.resume_json === null) {
+      let time: string | null = null
+      if (this.d.turnFacts) {
+        try {
+          time = timeLine(this.d.now(), await this.d.turnFacts(t.owner_id))
+        } catch (err) {
+          console.error({ event: 'turn_facts_unread', turnId, error: safeError(err) })
+        }
+      }
+      context = turnContext([time, notSavedLine(this.lastRefused(t))])
     }
     // Stage 1 M4-H (N35): the connections' copy synced beside the start (never in its way).
     this.d.onTurnStart?.()
@@ -736,6 +760,7 @@ export class AgentCore {
         outputFormat: t.output_format_json === null ? undefined : JSON.parse(t.output_format_json) as OutputFormat,
         subagentModel: t.subagent_model,
         actions,
+        context,
       })
     } catch (err) {
       console.error({ event: 'turn_start_unbuildable', error: safeError(err) })
@@ -743,6 +768,24 @@ export class AgentCore {
     }
     this.sql.exec('UPDATE turns SET session_id = ?, start_json = ?, prompt_version = ?, prompt_apps = ? WHERE turn_id = ?', sessionId, JSON.stringify(start), promptVersion, promptApps, turnId)
     await this.mintAndPlace(turnId, gen)
+  }
+
+  /**
+   * Prompt v9 (S-04): the files the chat's last turn that reached the model made and Inhouse didn't keep, from its stored
+   * `file.refused` events (oldest first). The last turn is the chat's latest ended or cancelled one other than this.
+   */
+  private lastRefused(t: TurnRow): { name: string; reason: FileRefusalReason }[] {
+    const prev = this.sql.exec<{ turn_id: string; run_id: string }>(
+      `SELECT t.turn_id, t.run_id FROM runs r JOIN turns t ON t.run_id = r.run_id
+       WHERE r.chat_id = ? AND t.turn_id != ? AND t.query_ran = 1 AND t.state IN ('ended', 'cancelled')
+       ORDER BY t.created_at_ms DESC, t.rowid DESC LIMIT 1`, t.chat_id, t.turn_id).toArray()[0]
+    if (!prev) return []
+    return this.sql.exec<{ json: string }>(
+      `SELECT json FROM events WHERE run_id = ? AND turn_id = ? AND json LIKE '{"type":"file.refused"%' ORDER BY seq`, prev.run_id, prev.turn_id)
+      .toArray().flatMap(r => {
+        const e = JSON.parse(r.json) as ChatEvent
+        return e.type === 'file.refused' ? [{ name: e.name, reason: e.reason }] : []
+      })
   }
 
   /** 4.4 steps 4 and 5: a fresh token (fenced on return: obligation 2), then the placement. */

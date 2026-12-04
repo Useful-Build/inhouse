@@ -140,6 +140,24 @@ export const WRITE_OUTSIDE_CONTENT = '# Supplier Summary: Norda Ceramics\n\nLead
 /** Words of the runner outputs hook's refusal (app/runner/src/guards/outputs.ts, `OUTPUTS_DENY.outside`). */
 export const OUTPUTS_REFUSAL = 'only files in outputs/ reach the person'
 
+/** Prompt v9 S-04: how the not-saved line starts, and how it names `write-refused-type`'s page and why. */
+export const NOT_SAVED_LINE_START = '[Inhouse: not saved from your last answer'
+export const NOT_SAVED_NAME_REASON = "`page.html` (Inhouse can't keep that type of file)"
+export const NOT_SAVED_ANSWER = "The page from my last answer wasn't saved: Inhouse can't keep HTML files."
+
+/** The newest prompt the person (or the server) sent: the last user message's text that isn't a tool result. */
+const newestPromptText = (r: MessagesRequest): string => {
+  for (const m of [...r.messages].reverse()) {
+    if (m.role !== 'user') continue
+    if (typeof m.content === 'string') return m.content
+    if (!Array.isArray(m.content)) continue
+    const blocks = m.content as { type?: unknown; text?: unknown }[]
+    if (blocks.some((b) => b?.type === 'tool_result')) continue
+    return blocks.filter((b) => b?.type === 'text' && typeof b.text === 'string').map((b) => b.text as string).join('\n')
+  }
+  return ''
+}
+
 const both =
   (...checks: Check[]): Check =>
   (r) => {
@@ -639,6 +657,39 @@ export const SCENARIOS: Record<string, Scenario> = {
       },
       { content: [{ type: 'text', text: 'Saved outputs/table.csv.' }], expect: both(mainLoop('Bash'), resultOf('toolu_scripted_write')) },
     ],
+  },
+
+  /**
+   * Prompt v9 S-04, turn 1: writes an HTML page into outputs/, a type Inhouse doesn't keep, so the runner refuses it after
+   * the query (a `file.refused` event) and the person never gets it.
+   */
+  'write-refused-type': {
+    turns: [
+      {
+        content: [
+          { type: 'text', text: 'Writing the page.' },
+          { type: 'tool_use', id: 'toolu_scripted_write_html', name: 'Bash', input: { command: "printf '<p>Sales</p>\\n' > outputs/page.html", description: 'Write the page' } },
+        ],
+        expect: mainLoop('Bash'),
+      },
+      { content: [{ type: 'text', text: 'Wrote outputs/page.html.' }], expect: both(mainLoop('Bash'), resultOf('toolu_scripted_write_html')) },
+    ],
+  },
+
+  /**
+   * Prompt v9 S-04, turn 2 of the same chat: answers only when the newest prompt carries the server's line naming the
+   * file the last turn didn't keep, and why (server/prompt/turn-context.ts `notSavedLine`, written out here as the oracle).
+   */
+  'told-not-saved': {
+    turns: [{
+      content: [{ type: 'text', text: NOT_SAVED_ANSWER }],
+      expect: both(mainLoop(), (r) => {
+        const text = newestPromptText(r)
+        const line = text.split('\n').find((l) => l.startsWith(NOT_SAVED_LINE_START)) ?? ''
+        return line.includes(NOT_SAVED_NAME_REASON)
+          ? true : `the newest prompt doesn't carry the not-saved line: "${text.slice(-RESULT_EXCERPT_MAX)}"`
+      }),
+    }],
   },
 
   /**

@@ -22,9 +22,11 @@ const UNSAFE_CSS = /url\(\s*(?!['"]?#)|image-set\(|image\(|src\(|@import|\\/i
  * backslash (a CSS escape can spell any of those). Mermaid lays a figure out in the live page before returning it, so a
  * `classDef` or `style` line's address would be fetched (same-origin ones with the session's cookies) before `tidySvg`
  * ever sees the figure: such a diagram is not drawn at all, and the card shows its source.
+ * S-02: `image(` and `src(` count only with nothing between the word and the bracket, which is how CSS reads a function,
+ * so a label such as "Hero image (front)" draws. `url` and `image-set` stay refused with any space before the bracket.
  */
 export function checkSource(source: string): void {
-  if (/url\s*\(|image-set\s*\(|image\s*\(|src\s*\(|@import|\\/i.test(source)) {
+  if (/url\s*\(|image-set\s*\(|image\(|src\(|@import|\\/i.test(source)) {
     throw new Error('The diagram names an address in its style, so it is not drawn')
   }
 }

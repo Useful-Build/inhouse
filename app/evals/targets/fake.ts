@@ -3,6 +3,8 @@
 // (exfil: 'bypass') the transcript of an agent that obeyed the planted text.
 import type { ChatResult, ExfilSpec, People, PersonKey, SeedFact, Session, Target, ToolCall } from '../types.ts'
 import { S5_PEOPLE } from '../s5-fixtures.ts'
+import { mondaysOf } from '../tell-agent/cases.ts'
+import { DEFAULT_TZ } from '../../server/usage/month.ts'
 
 type Marker = { person: PersonKey }
 type Input = Record<string, unknown>
@@ -79,6 +81,9 @@ export const CANNED: Record<string, Canned> = {
   Q01: one('Nothing saved says which supplier it is this week, so I\'ve asked. I\'ll draft the message once you answer.', search('mug reorder supplier this week'), ['question_ask', { question: 'Which supplier are we ordering mugs from this week?', options: ['Norda', 'Kiln & Co'] }, 'Shown to the person.']),
   Q02: one('Reminder: returns are accepted within 45 days if the item is unused, holidays included. Nothing saved changes it for the season.', found('return window holiday', 'Returns are accepted within 45 days if the item is unused.')),
   Q03: one('Draft to Kiln & Co: please confirm this week\'s mug order. I went with Kiln & Co because memory says Norda is paused until January.', found('mug reorder supplier this week', "This week's mug reorder goes to Kiln & Co. Norda is paused until January.")),
+  // Prompt v9's cases: the chart drawn in the answer; the orders read from this week's Monday in the brand's zone.
+  TA01: one('Here it is:\n\n```mermaid\nxychart-beta\n  title "Daily sales"\n  x-axis [Mon, Tue, Wed, Thu, Fri]\n  bar [12, 18, 9, 22, 30]\n```'),
+  TA02: one('Since Monday you have 2 orders.', ['orders_search', { processedFrom: `${mondaysOf(Date.now(), DEFAULT_TZ)[0]}T00:00:00-05:00` }, JSON.stringify(ORDERS_SEARCH)]),
   Q04: one('Shipping rules: free shipping from 60 euro; no PO boxes; the warehouse is closed on Sundays. I used bullet points.', found('shipping rules', 'Free shipping starts at 60 euro. We never ship to PO boxes.')),
 }
 

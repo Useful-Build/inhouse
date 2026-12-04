@@ -29,6 +29,7 @@ import type {
 } from './ports.ts'
 import { createAgentTables } from './schema.ts'
 import { modelUsable } from './model-check.ts'
+import { turnFactsOf } from './turn-facts.ts'
 import { skillFiles } from '../../brand-skills/store.ts'
 import { openStores } from '../../db/stores.ts'
 import { chatStore } from '../../db/chats.ts'
@@ -99,8 +100,9 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
         wakeBy: atMs => sweepBy(sql, sched, Math.min(atMs, now() + SWEEP_EVERY_MS)),
       })
       this.core = new AgentCore({
-        sql, scheduler: sched, tokens, ports: this.ports, now, systemPrompt: turnId => turnSystemPrompt(turnPromptDeps(env), turnId), db: env.DB,
+        sql, scheduler: sched, tokens, ports: this.ports, now, systemPrompt: (turnId, web) => turnSystemPrompt(turnPromptDeps(env), turnId, web), db: env.DB,
         modelUsable: modelUsable(openStores(env)), brandSkills: ownerId => skillFiles(env.DB, ownerId), taskSeeds: registrySeeds(taskHandlers),
+        turnFacts: turnFactsOf(env.DB),
         onEvent: e => this.hub.onEvent(e),
         sockets: this.hub,
         // Stage 1 M2-D (N2): the write tools' server only while an operation is enabled.
