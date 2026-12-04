@@ -263,7 +263,7 @@ describe('routes 79, 84 and 85', () => {
     expect((await list(personPrincipal(DANA, 'member'))).at(-1)!.canChange).toBe(true)
     expect((await list(personPrincipal(ADMIN, 'admin'))).at(-1)!.canChange).toBe(true)
     expect((await list(inhouse as never)).at(-1)).toMatchObject({ n: 'weekly-report', canChange: false })
-    for (const x of (await list(personPrincipal(LEO, 'member'))).slice(0, 5)) expect(x.mine).toBeUndefined()
+    for (const x of (await list(personPrincipal(LEO, 'member'))).slice(0, OURS.length)) expect(x.mine).toBeUndefined()
   })
 
   it("reads one of ours (frontmatter and the licence note dropped) and a brand skill the reader sees; an unknown, ill-formed or unseen name is 404", async () => {
