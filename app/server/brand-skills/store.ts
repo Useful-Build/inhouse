@@ -1,6 +1,6 @@
 // Brand skills (P6a, master plan standing decision 6; 0471_brand_skills.sql). Each write is one batch: the row's
-// statement, with every rule that can race in its own WHERE (who may change it, its rev, the brand's 25 skills and
-// 192 KiB), then its audit line guarded on the row this very write stamped, so a refused write changes nothing and
+// statement, with every rule that can race in its own WHERE (who may change it, its rev, the team's 25 shared skills, a
+// person's 10 private ones and the 384 KiB one run carries), then its audit line guarded on the row this very write stamped, so a refused write changes nothing and
 // writes no line. The audit detail holds the skill's id only, never its name, description or instructions.
 //
 // Sharing (Stage 2 A1, 0880_brand_skill_visibility.sql): a skill's text reaches other people only by a person's click on
@@ -17,7 +17,7 @@
 // Inhouse team and a run with no person (a routine's, `m_system`) the team's only. A skill the reader can't see answers
 // as if it weren't there, and the "name taken" refusal says nothing of whose it is.
 import {
-  BRAND_SKILLS_BYTES_MAX, BRAND_SKILLS_MAX, BrandSkillFile, brandSkillBodyProblem, brandSkillBytes, brandSkillDescriptionProblem, brandSkillNameProblem, cleanBody,
+  BRAND_PRIVATE_SKILLS_MAX, BRAND_SKILLS_BYTES_MAX, BRAND_SKILLS_RUN_MAX, BRAND_TEAM_SKILLS_MAX, BrandSkillFile, brandSkillBodyProblem, brandSkillBytes, brandSkillDescriptionProblem, brandSkillNameProblem, cleanBody,
 } from '../../shared/protocol/brand-skills.ts'
 import type { BrandSkillVisibility } from '../../shared/contract/skill.ts'
 import { auditInsert } from '../db/audit.ts'
@@ -54,10 +54,15 @@ export type SaveOutcome =
   | { refused: 'invalid'; why: string }
   // `shared`: the name is a team skill, which only a click on the Skills page changes. `name_taken`: another person's
   // private skill holds the name (said neutrally, so it reveals nothing of the skill).
+  // `limit`: the person already has 10 private skills. `too_large`: the run's skills would pass 384 KiB.
   | { refused: 'inactive' | 'shared' | 'name_taken' | 'limit' | 'too_large' | 'conflict' }
 export type DeleteOutcome = { ok: BrandSkillListed } | { conflict: BrandSkillRow } | { refused: 'not_found' | 'not_owner' }
 // `no_owner`: taking a team skill whose maker's data is deleted back to Just me (it would load for nobody; delete it).
-export type SharingOutcome = { ok: BrandSkillListed } | { conflict: BrandSkillRow } | { refused: 'not_found' | 'not_owner' | 'no_owner' }
+// `team_limit`: the team already shares 25. `private_limit`: taking it back would be the maker's 11th private skill.
+// `run_limit`: sharing would put some person's run (team plus their private skills) over 35 skills, which the run's
+// `LIMIT` would cut without a word (only a person who had more than 10 private skills before the caps can come near it).
+// `too_large`: it would put some person's run over 384 KiB.
+export type SharingOutcome = { ok: BrandSkillListed } | { conflict: BrandSkillRow } | { refused: 'not_found' | 'not_owner' | 'no_owner' | 'team_limit' | 'private_limit' | 'run_limit' | 'too_large' }
 
 const base64url = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 /** `bs_` + 128 random bits (the audit contract's `BrandSkillIdSchema`). */
@@ -65,6 +70,17 @@ export const newBrandSkillId = (): string => `bs_${base64url(crypto.getRandomVal
 
 /** The UTF-8 bytes a row counts against the budget, in SQL (the same sum as `brandSkillBytes`). */
 const ROW_BYTES = 'length(CAST(name AS BLOB)) + length(CAST(description AS BLOB)) + length(CAST(body AS BLOB))'
+/** Bytes of the team's skills: every run carries them. */
+const TEAM_BYTES = `(SELECT COALESCE(SUM(${ROW_BYTES}), 0) FROM brand_skills WHERE visibility = 'team')`
+/** Bytes of one person's private skills, but the one `id` (`?` `?`: the person, then the skill being written). */
+const PRIVATE_BYTES_OF = `(SELECT COALESCE(SUM(${ROW_BYTES}), 0) FROM brand_skills WHERE visibility = 'private' AND created_by = ? AND id != ?)`
+/**
+ * The most bytes any one person's private skills hold, leaving out the skill being shared (`?`: its id): the worst run
+ * the team's skills will be added to.
+ */
+const WORST_PRIVATE_BYTES = `(SELECT COALESCE(MAX(t), 0) FROM (SELECT SUM(${ROW_BYTES}) AS t FROM brand_skills WHERE visibility = 'private' AND id != ? GROUP BY created_by))`
+/** The most private skills any one person has, leaving out the skill being shared (`?`: its id). */
+const WORST_PRIVATE_COUNT = `(SELECT COALESCE(MAX(c), 0) FROM (SELECT count(*) AS c FROM brand_skills WHERE visibility = 'private' AND id != ? GROUP BY created_by))`
 const ACTIVE_PERSON_ROW = "id = ? AND kind = 'person' AND status = 'active' AND pseudonymised_at_ms IS NULL"
 const ACTIVE_PERSON = `EXISTS (SELECT 1 FROM members WHERE ${ACTIVE_PERSON_ROW})`
 /** The maker or an admin, while still an active person. */
@@ -117,7 +133,8 @@ const LISTED = 'SELECT s.*, CASE WHEN m.pseudonymised_at_ms IS NULL THEN m.name 
 /** The brand's skills `reader` sees, by name, each with its maker's name (null once cleared or pseudonymised). */
 export async function listSkills(db: SkillDatabase, reader: SkillReader): Promise<BrandSkillListed[]> {
   const seen = seenBy(reader)
-  const res = await db.prepare(`${LISTED} WHERE ${seen.where} ORDER BY s.name LIMIT ?`).bind(...seen.params, BRAND_SKILLS_MAX).all<BrandSkillListed>()
+  // No limit (-1): what a reader sees is bounded by the caps (25 shared, 10 private each; an admin sees every person's).
+  const res = await db.prepare(`${LISTED} WHERE ${seen.where} ORDER BY s.name LIMIT -1`).bind(...seen.params).all<BrandSkillListed>()
   return res.results
 }
 
@@ -135,7 +152,7 @@ export const getSkill = (db: SkillDatabase, name: string, reader: SkillReader): 
 export async function skillFiles(db: SkillDatabase, ownerId: string): Promise<BrandSkillFile[]> {
   const seen = seenBy({ all: false, ownerId: ownerId === SYSTEM_MEMBER_ID ? null : ownerId })
   const res = await db.prepare(`SELECT s.id, s.name, s.description, s.body FROM brand_skills s WHERE ${seen.where} ORDER BY s.name LIMIT ?`)
-    .bind(...seen.params, BRAND_SKILLS_MAX).all<Pick<BrandSkillRow, 'id' | 'name' | 'description' | 'body'>>()
+    .bind(...seen.params, BRAND_SKILLS_RUN_MAX).all<Pick<BrandSkillRow, 'id' | 'name' | 'description' | 'body'>>()
   const files: BrandSkillFile[] = []
   for (const { id, name, description, body } of res.results) {
     const file = BrandSkillFile.safeParse({ name, description, body })
@@ -166,17 +183,17 @@ export async function saveSkill(db: SkillDatabase, input: SkillInput, at: At, { 
           SELECT ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'private'
           WHERE NOT EXISTS (SELECT 1 FROM brand_skills WHERE name = ?)
             AND ${ACTIVE_PERSON}
-            AND (SELECT count(*) FROM brand_skills) < ?
-            AND (SELECT COALESCE(SUM(${ROW_BYTES}), 0) FROM brand_skills) + ? <= ? RETURNING *`,
-      ).bind(id, s.name, s.description, s.body, at.actorId, at.nowMs, at.actorId, at.nowMs, stamp, s.name, at.actorId, BRAND_SKILLS_MAX, bytes, BRAND_SKILLS_BYTES_MAX),
+            AND (SELECT count(*) FROM brand_skills WHERE visibility = 'private' AND created_by = ?) < ?
+            AND ${TEAM_BYTES} + ${PRIVATE_BYTES_OF} + ? <= ? RETURNING *`,
+      ).bind(id, s.name, s.description, s.body, at.actorId, at.nowMs, at.actorId, at.nowMs, stamp, s.name, at.actorId, at.actorId, BRAND_PRIVATE_SKILLS_MAX, at.actorId, id, bytes, BRAND_SKILLS_BYTES_MAX),
       auditStmt(db, at, { action: 'brand_skill.created', skillId: id }, id, stamp),
     ])
     if (made.meta.changes > 0) return { ok: written(made, 'saveSkill'), created: true }
     if (!(await isActivePerson(db, at.actorId))) return { refused: 'inactive' }
-    // The same name raced this one in (the caller saves again to change it), or the brand is full.
+    // The same name raced this one in (the caller saves again to change it), or the person has 10 private skills.
     if (await readByName(db, s.name)) return { refused: 'conflict' }
-    const { n } = (await db.prepare('SELECT count(*) AS n FROM brand_skills').first<{ n: number }>())!
-    return { refused: n >= BRAND_SKILLS_MAX ? 'limit' : 'too_large' }
+    const { n } = (await db.prepare("SELECT count(*) AS n FROM brand_skills WHERE visibility = 'private' AND created_by = ?").bind(at.actorId).first<{ n: number }>())!
+    return { refused: n >= BRAND_PRIVATE_SKILLS_MAX ? 'limit' : 'too_large' }
   }
   const owned = (r: BrandSkillRow) => r.created_by === at.actorId
   if (before.visibility === 'team') return { refused: 'shared' }
@@ -186,8 +203,8 @@ export async function saveSkill(db: SkillDatabase, input: SkillInput, at: At, { 
     db.prepare(
       `UPDATE brand_skills SET description = ?, body = ?, updated_by = ?, updated_at_ms = ?, rev = rev + 1, req_id = ?
         WHERE id = ? AND rev = ? AND visibility = 'private' AND created_by = ? AND ${ACTIVE_PERSON}
-          AND (SELECT COALESCE(SUM(${ROW_BYTES}), 0) FROM brand_skills WHERE id != ?) + ? <= ? RETURNING *`,
-    ).bind(s.description, s.body, at.actorId, at.nowMs, stamp, before.id, before.rev, at.actorId, at.actorId, before.id, bytes, BRAND_SKILLS_BYTES_MAX),
+          AND ${TEAM_BYTES} + ${PRIVATE_BYTES_OF} + ? <= ? RETURNING *`,
+    ).bind(s.description, s.body, at.actorId, at.nowMs, stamp, before.id, before.rev, at.actorId, at.actorId, at.actorId, before.id, bytes, BRAND_SKILLS_BYTES_MAX),
     auditStmt(db, at, { action: 'brand_skill.changed', skillId: before.id }, before.id, stamp),
   ])
   if (changed.meta.changes > 0) return { ok: written(changed, 'saveSkill'), created: false }
@@ -246,8 +263,12 @@ export async function setSkillVisibility(db: SkillDatabase, i: { id: string; vis
     db.prepare(
       `UPDATE brand_skills SET visibility = ?, rev = rev + 1, req_id = ?
         WHERE id = ? AND rev = ? AND visibility <> ? AND (? = 'team' OR created_by IS NOT NULL) AND ${MAY_CHANGE}
+          AND (? <> 'team' OR ((SELECT count(*) FROM brand_skills WHERE visibility = 'team') < ?
+            AND (SELECT count(*) FROM brand_skills WHERE visibility = 'team') + 1 + ${WORST_PRIVATE_COUNT} <= ?
+            AND ${TEAM_BYTES} + (${ROW_BYTES}) + ${WORST_PRIVATE_BYTES} <= ?))
+          AND (? <> 'private' OR (SELECT count(*) FROM brand_skills b WHERE b.visibility = 'private' AND b.created_by = brand_skills.created_by) < ?)
         RETURNING *, (SELECT name FROM members WHERE id = brand_skills.created_by AND pseudonymised_at_ms IS NULL) AS creator_name`,
-    ).bind(i.visibility, stamp, i.id, i.ifRev, i.visibility, i.visibility, at.actorId),
+    ).bind(i.visibility, stamp, i.id, i.ifRev, i.visibility, i.visibility, at.actorId, i.visibility, BRAND_TEAM_SKILLS_MAX, i.id, BRAND_SKILLS_RUN_MAX, i.id, BRAND_SKILLS_BYTES_MAX, i.visibility, BRAND_PRIVATE_SKILLS_MAX),
     auditStmt(db, at, { action: i.visibility === 'team' ? 'brand_skill.shared' : 'brand_skill.unshared', skillId: i.id }, i.id, stamp),
   ])
   if (changed.meta.changes > 0) return { ok: written<BrandSkillListed>(changed, 'setSkillVisibility') }
@@ -262,6 +283,14 @@ export async function setSkillVisibility(db: SkillDatabase, i: { id: string; vis
     if (same) return { ok: same }
   }
   if (row.rev === i.ifRev && i.visibility === 'private' && row.created_by === null) return { refused: 'no_owner' }
+  // At the rev the person saw and a real change, the caps are all that's left.
+  if (row.rev === i.ifRev && row.visibility !== i.visibility) {
+    if (i.visibility === 'private') return { refused: 'private_limit' }
+    const { n } = (await db.prepare("SELECT count(*) AS n FROM brand_skills WHERE visibility = 'team'").first<{ n: number }>())!
+    if (n >= BRAND_TEAM_SKILLS_MAX) return { refused: 'team_limit' }
+    const { worst } = (await db.prepare(`SELECT ${WORST_PRIVATE_COUNT} AS worst`).bind(i.id).first<{ worst: number }>())!
+    return { refused: n + 1 + worst > BRAND_SKILLS_RUN_MAX ? 'run_limit' : 'too_large' }
+  }
   return { conflict: row }
 }
 

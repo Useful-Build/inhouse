@@ -7,19 +7,14 @@
 //  - a body is the instructions only: any frontmatter it starts with is dropped, so a brand skill can't carry
 //    `allowed-tools` or any other key. The file the runner writes has exactly `name` and `description`.
 import { z } from 'zod'
+import {
+  BRAND_PRIVATE_SKILLS_MAX, BRAND_SKILL_BODY_MAX, BRAND_SKILLS_BYTES_MAX, BRAND_SKILLS_RUN_MAX, BRAND_TEAM_SKILLS_MAX, SKILL_BODY_TOO_LONG_TEXT,
+} from './skill-caps.ts'
+
+export { BRAND_PRIVATE_SKILLS_MAX, BRAND_SKILL_BODY_MAX, BRAND_SKILLS_BYTES_MAX, BRAND_SKILLS_RUN_MAX, BRAND_TEAM_SKILLS_MAX }
 
 export const BRAND_SKILL_NAME_MAX = 64
 export const BRAND_SKILL_DESCRIPTION_MAX = 1024
-/** About 300 lines of instructions. */
-export const BRAND_SKILL_BODY_MAX = 12_000
-/** The most skills one brand keeps. */
-export const BRAND_SKILLS_MAX = 25
-/**
- * The most UTF-8 bytes a brand's skills hold together (names, descriptions and bodies). A run's start carries them all,
- * and with no control character but a newline or tab, JSON writes each at most twice over: 384 KiB at most on the
- * wire, which keeps a start at every field's cap under `RUN_START_MAX_BYTES`. The server refuses a save over it.
- */
-export const BRAND_SKILLS_BYTES_MAX = 192 * 1024
 /** The engine's plugin name for brand skills: the agent sees each as `brand:<name>`. */
 export const BRAND_PLUGIN_NAME = 'brand'
 
@@ -68,17 +63,25 @@ export function stripFrontmatter(text: string): string {
 /** A body as it's kept: Windows and old Mac line ends made `\n`, then `stripFrontmatter`. */
 export const cleanBody = (text: string): string => stripFrontmatter(text.replace(/\r\n?/g, '\n'))
 
+/** Characters as people and the database count them: code points, not UTF-16 units (an emoji is one). */
+export function codePointLength(text: string): number {
+  let n = 0
+  for (const _ of text) n++
+  return n
+}
+
 /** Why a body (already cleaned) can't be a brand skill's; null when it can. */
 export function brandSkillBodyProblem(body: string): string | null {
   if (body.trim().length === 0) return 'A skill needs instructions.'
-  if (body.length > BRAND_SKILL_BODY_MAX) return `A skill's instructions are at most ${BRAND_SKILL_BODY_MAX} characters. Make them shorter.`
+  // A code point is at most two UTF-16 units, so a body past twice the cap is over without counting.
+  if (body.length > BRAND_SKILL_BODY_MAX * 2 || codePointLength(body) > BRAND_SKILL_BODY_MAX) return SKILL_BODY_TOO_LONG_TEXT
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u0008\u000b-\u001f\u007f]/.test(body)) return "A skill's instructions are plain text: no control characters but new lines and tabs."
   return null
 }
 
 const utf8 = new TextEncoder()
-/** What one skill counts against `BRAND_SKILLS_BYTES_MAX`: its name, description and body in UTF-8 (SQLite's `length(CAST(x AS BLOB))`). */
+/** What one skill counts against a run's `BRAND_SKILLS_BYTES_MAX`: its name, description and body in UTF-8 (SQLite's `length(CAST(x AS BLOB))`). */
 export const brandSkillBytes = (s: { name: string; description: string; body: string }): number =>
   utf8.encode(s.name).length + utf8.encode(s.description).length + utf8.encode(s.body).length
 
@@ -103,9 +106,9 @@ export const BrandSkillFile = z.strictObject({
 })
 export type BrandSkillFile = z.infer<typeof BrandSkillFile>
 
-/** A run's brand skills: at most `BRAND_SKILLS_MAX`, each name once, within `BRAND_SKILLS_BYTES_MAX` together. */
+/** A run's brand skills: at most `BRAND_SKILLS_RUN_MAX`, each name once, within `BRAND_SKILLS_BYTES_MAX` together. */
 export const BrandSkillFiles = z
   .array(BrandSkillFile)
-  .max(BRAND_SKILLS_MAX)
+  .max(BRAND_SKILLS_RUN_MAX)
   .refine(a => new Set(a.map(s => s.name)).size === a.length, { message: 'a brand skill named twice' })
   .refine(a => a.reduce((n, s) => n + brandSkillBytes(s), 0) <= BRAND_SKILLS_BYTES_MAX, { message: `brand skills over ${BRAND_SKILLS_BYTES_MAX} bytes` })

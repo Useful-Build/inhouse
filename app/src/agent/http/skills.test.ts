@@ -10,6 +10,7 @@
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from './client'
 import { me, reads, server } from './testing/fake-server'
+import { MAKER_PRIVATE_SKILLS_FULL_TEXT, PRIVATE_SKILLS_FULL_TEXT, SHARE_RUN_FULL_TEXT, SHARE_TOO_LARGE_TEXT, TEAM_SKILLS_FULL_TEXT } from '../../../shared/protocol/skill-caps'
 import type { Req, Routes } from './testing/fake-server'
 
 const NOW = Date.UTC(2026, 5, 1, 12)
@@ -140,6 +141,27 @@ describe('the client: skills', () => {
     const stale = await loaded({ ...reads(), 'GET /api/skills': { body: [OURS, brand({ visibility: 'private' })] }, [`POST ${path}`]: { status: 409, body: { error: { code: 'conflict', current } } } })
     await expect(stale.agent.setSkillSharing('weekly-report', 'team')).rejects.toMatchObject({ code: 'conflict' })
     expect(stale.agent.read().skills.find(s => s.n === 'weekly-report')).toMatchObject({ rev: 4, visibility: 'team' })
+  })
+
+  test.each([
+    ['team_skill_limit', 'team', true, TEAM_SKILLS_FULL_TEXT],
+    ['skills_run_limit', 'team', true, SHARE_RUN_FULL_TEXT],
+    ['skills_too_large', 'team', true, SHARE_TOO_LARGE_TEXT],
+    // Taking back is refused when the maker is at 10: the person's own words for their own skill, the maker's for an admin's.
+    ['private_skill_limit', 'private', true, PRIVATE_SKILLS_FULL_TEXT],
+    ['private_skill_limit', 'private', false, MAKER_PRIVATE_SKILLS_FULL_TEXT],
+  ] as const)('a sharing refused at a skill cap (%s, to %s, made by me: %s) says which cap, the number and what to do, and puts the skill back', async (reason, to, madeByMe, words) => {
+    const path = '/api/skills/brand/bs_AAAAAAAAAAAAAAAAAAAAAA/sharing'
+    const from = to === 'team' ? 'private' : 'team'
+    const { agent } = await loaded({ ...reads(), 'GET /api/skills': { body: [OURS, brand({ visibility: from, madeByMe })] }, [`POST ${path}`]: { status: 400, body: { error: { code: 'invalid', reason } } } })
+    await expect(agent.setSkillSharing('weekly-report', to)).rejects.toMatchObject({ code: 'invalid', reason, message: words })
+    expect(agent.read().skills.find(s => s.n === 'weekly-report')!.visibility).toBe(from)
+  })
+
+  test('the take-back words differ by who made the skill, and never tell an admin about their own count', () => {
+    expect(MAKER_PRIVATE_SKILLS_FULL_TEXT).not.toBe(PRIVATE_SKILLS_FULL_TEXT)
+    expect(MAKER_PRIVATE_SKILLS_FULL_TEXT).toContain('The person who made this skill')
+    expect(PRIVATE_SKILLS_FULL_TEXT).toMatch(/^You already have 10 private skills/)
   })
 
   test("a stale rev drops the instructions read at the old rev, so the page reads them again and the next Share sends the rev of the version shown", async () => {

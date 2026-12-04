@@ -2,10 +2,11 @@
 // the first run (mock-chat.ts), not with the page: Today's JS budget (scripts/check-bundle.mjs) has no room for it.
 import { chatScript, clockTimeOf, problems, seedTable } from './data'
 import { demoNow, nextLocalRunOf } from './demo-clock'
-import { listNames } from '../state/derive'
+import { listNames, skillMaker } from '../state/derive'
 import type { RoutineCard, SeedTurn, SkillCard, SkillDef, ToolsData, MessagePart, Instant, ChatThread, AgentState, AgentData, DemoContext } from './types'
 import type { Script, RunInfo } from './mock'
 import { webFetchMode, webSearchOn } from '../../shared/contract/settings-table'
+import { BRAND_PRIVATE_SKILLS_MAX, PRIVATE_SKILLS_FULL_TEXT } from '../../shared/protocol/skill-caps'
 import type { TraceKey } from './data'
 
 const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -586,6 +587,9 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
   // The same guard as routines: "Any new skill ideas?" is a question, not a request to make one.
   if (isRequest(q) && /\b(create|make|build|add|new|teach)\b.{0,14}\bskill\b/i.test(q)) {
     const s = pick('(create|make|build|add|new|teach) … skill') as { thinking: string[]; delayMs: number; reply: { type: string; text?: string }[]; trace: string }
+    // S-34: a person keeps at most 10 private skills; the product's skill tool refuses the 11th in these words.
+    const mine = [...h.state.skillsExtra, ...h.read().skills].filter(x => x.mine && (x.visibility ?? 'team') === 'private' && skillMaker(x) === h.k.meName())
+    if (mine.length >= BRAND_PRIVATE_SKILLS_MAX) return { thinking: s.thinking.slice(0, 1), delayMs: s.delayMs, trace: 'generic', parts: [text(`Not saved. ${PRIVATE_SKILLS_FULL_TEXT}`)] }
     const skill = skillFromRequest(q, h.k.tools)
     // The answer's footer links its steps, so the reply carries no work row of its own (one link per answer).
     return {

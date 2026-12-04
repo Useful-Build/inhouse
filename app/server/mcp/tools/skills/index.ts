@@ -1,10 +1,11 @@
 // The brand skills tool (P6a, master plan standing decision 6): `skill_save`, as the run's person. The agent writes a
 // brand skill only here, never as a file. A routine's own run (`m_system`) has no person to make or own a skill, so it
-// gets a refusal it can read. The rules (name, description, instructions, the brand's 25 skills and their size, who
+// gets a refusal it can read. The rules (name, description, instructions, a person's 10 private skills and the size a run's skills may total, who
 // may change one) are the store's. Stage 2 A1: a new skill is the person's own ("Just me"); the agent changes only the
 // person's own unshared skill, and sharing it with the team is the person's click on the Skills page, never the agent's.
 import { z } from 'zod'
-import { BRAND_SKILL_BODY_MAX, BRAND_SKILL_DESCRIPTION_MAX, BRAND_SKILL_NAME_MAX, BRAND_SKILLS_MAX } from '../../../../shared/protocol/brand-skills.ts'
+import { BRAND_SKILL_BODY_MAX, BRAND_SKILL_DESCRIPTION_MAX, BRAND_SKILL_NAME_MAX } from '../../../../shared/protocol/brand-skills.ts'
+import { PRIVATE_SKILLS_FULL_TEXT, SKILLS_TOO_LARGE_TEXT } from '../../../../shared/protocol/skill-caps.ts'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { saveSkill } from '../../../brand-skills/store.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
@@ -14,8 +15,8 @@ export const NEEDS_PERSON_TEXT = 'A skill is made by a person in a chat, not by 
 // These two start "Not saved", so the person hears plainly that nothing changed.
 export const SHARED_TEXT = 'Not saved: this skill is shared with the whole team, so it can\'t be changed in a chat. Tell the person: to change it, the person who made it (or an admin) switches it to Just me on the Skills page first. Or offer to save it under a new name.'
 export const NAME_TAKEN_TEXT = 'Not saved: that name is already taken. Offer to save it under another name.'
-export const LIMIT_TEXT = `The brand already has ${BRAND_SKILLS_MAX} skills, the most it can have. Tell the person: they can delete one on the Skills page first.`
-export const TOO_LARGE_TEXT = "The brand's skills would be too long together with this one. Make the instructions shorter, or ask the person to delete a skill they no longer use on the Skills page."
+export const LIMIT_TEXT = `Not saved. ${PRIVATE_SKILLS_FULL_TEXT} Tell the person: they can delete one of theirs, or share one with the whole team, on the Skills page first.`
+export const TOO_LARGE_TEXT = `Not saved. ${SKILLS_TOO_LARGE_TEXT} Tell the person.`
 export const CONFLICT_TEXT = 'This skill changed while you were saving it. Read it again with the person, then save once more.'
 
 export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {

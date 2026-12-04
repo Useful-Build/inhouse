@@ -7,11 +7,11 @@ export const LOCAL_LINE_MAX_BYTES = 1024 * 1024
 
 /**
  * The largest line a session accepts from the root. A `run` message re-encodes the Worker's RunStart, whose body may be
- * up to 2 MiB (`RUN_START_MAX_BYTES` in app/shared/protocol; a prompt of control characters escapes to six bytes each),
+ * up to 3 MiB (`RUN_START_MAX_BYTES` in app/shared/protocol; a prompt of control characters escapes to six bytes each),
  * so this direction gets that cap plus room for the message's own wrapping. Not imported from there: this module stays
  * plain Node (no zod) so a fixture can load it; test/protocol/local.test.ts checks the two agree.
  */
-export const ROOT_TO_SESSION_MAX_BYTES = 2 * 1024 * 1024 + 64 * 1024
+export const ROOT_TO_SESSION_MAX_BYTES = 3 * 1024 * 1024 + 64 * 1024
 
 /**
  * The deepest nesting of arrays and objects a line may hold. Deeper JSON parses, but `JSON.stringify` (and anything

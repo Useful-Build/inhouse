@@ -22,6 +22,7 @@ import { DEMO_START, demoDayAt, demoNow } from './demo-clock'
 import { instantOf } from '../lib/format'
 import { INVALID, NOT_FOUND, REASON } from '../../shared/contract/error-codes'
 import type { ErrorReason } from '../../shared/contract/common'
+import { BRAND_PRIVATE_SKILLS_MAX, BRAND_TEAM_SKILLS_MAX, MAKER_PRIVATE_SKILLS_FULL_TEXT, PRIVATE_SKILLS_FULL_TEXT, TEAM_SKILLS_FULL_TEXT } from '../../shared/protocol/skill-caps'
 import type { SupportGrant } from '../../shared/contract/grants'
 import { CAN_KEYS, GRANT_HOURS, RESOURCE_KEYS, ROUTINE_RUNS_MAX } from '../../shared/contract/keys'
 import type { RoutineHistoryRun, RoutineRunHistory } from '../../shared/contract/routines'
@@ -1741,10 +1742,17 @@ export class MockAgent implements AgentClient {
   /** Stage 2 A1: one of the brand's own skills is shared with the team or taken back. The sample's are kept by name in the server; a chat's own sit in the state. */
   setSkillSharing(name: string, visibility: BrandSkillVisibility): Promise<void> {
     const extra = this.state.skillsExtra.find(s => s.n === name)
+    const sample = extra ? undefined : this.read().skills.find(s => s.n === name)
+    const skill = extra ?? sample
+    if (!skill) return this.rejected('conflict', 'That skill is already gone.', true)
+    if (!skill.mine || !this.mayChange(skill)) return this.rejected('forbidden', "Only a skill's maker or an admin can change who uses it.", true)
+    // S-34: the product's caps, in its words: 25 shared by the team, 10 private for each person.
+    if (this.sharing(skill) !== visibility) {
+      const all = [...this.state.skillsExtra, ...this.read().skills.filter(s => !this.state.skillsExtra.some(x => x.n === s.n))].filter(s => s.mine)
+      if (visibility === 'team' && all.filter(s => this.sharing(s) === 'team').length >= BRAND_TEAM_SKILLS_MAX) return this.rejected('invalid', TEAM_SKILLS_FULL_TEXT, true)
+      if (visibility === 'private' && all.filter(s => this.sharing(s) === 'private' && skillMaker(s) === skillMaker(skill)).length >= BRAND_PRIVATE_SKILLS_MAX) return this.rejected('invalid', skillMaker(skill) === this.meName() ? PRIVATE_SKILLS_FULL_TEXT : MAKER_PRIVATE_SKILLS_FULL_TEXT, true)
+    }
     if (extra) return this.write({ skillsExtra: this.state.skillsExtra.map(s => (s.n === name ? { ...s, visibility } : s)) })
-    const sample = this.read().skills.find(s => s.n === name)
-    if (!sample) return this.rejected('conflict', 'That skill is already gone.', true)
-    if (!sample.mine || !this.mayChange(sample)) return this.rejected('forbidden', "Only a skill's maker or an admin can change who uses it.", true)
     return this.write({}, { ...this.server, skillsSharing: { ...this.server.skillsSharing, [name]: visibility } })
   }
 
