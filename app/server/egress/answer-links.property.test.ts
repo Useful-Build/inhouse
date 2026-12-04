@@ -1,0 +1,129 @@
+// Property tests for the answer-side link check (Stage 2 S-26) on the real taint store and real D1. Ways it can fail,
+// written first:
+//  1. an address that carries a token a record, a file or a message returned (an email, an 8+ digit run, a `#` order
+//     name, a 12+ mixed id; captured from a store tool, a `/files/` read or a Slack or past-chat result) survives in the
+//     stored answer: raw, percent-encoded once or twice, base64url in the path, hex in a host label, or in the fragment;
+//     bare, as a Markdown link or image, as an autolink, in a table cell or bold, with punctuation after it;
+//  2. the cleaned text still holds any address the leak check refuses, or the token's encoded form anywhere;
+//  3. a clean source address (no captured token) is removed or changed, so the agent can't give a web search source.
+// Each answer goes through the `/events/` route as the runner pushes it, and the test reads what the BrandAgent ingests.
+import { fc, test } from '@fast-check/vitest'
+import { env } from 'cloudflare:workers'
+import { beforeEach, describe, expect } from 'vitest'
+import type { RunEvent } from '../../shared/protocol/index.ts'
+import { answerAddresses, LINK_REMOVED } from './answer-links.ts'
+import { handleEgress } from './index.ts'
+import { taintStore, type TaintSource, type TaintStore } from './taint.ts'
+import { egressRequest, GRANT, harness, NO_CAPTURE } from './testing/harness.ts'
+
+const db = env.DB
+const HASH_KEY = 'answer-links-property-test-hash-key-01'
+const NOW = 1_800_000_000_000
+const RUNS = Math.max(Number(import.meta.env.VITE_PROP_RUNS) || 2, 40)
+
+beforeEach(async () => {
+  await db.batch([db.prepare('DELETE FROM egress_taint'), db.prepare('DELETE FROM egress_taint_files'), db.prepare('DELETE FROM connection_tokens')])
+})
+
+const toBase64Url = (s: string): string => {
+  let bin = ''
+  for (const b of new TextEncoder().encode(s)) bin += String.fromCharCode(b)
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+const toHex = (s: string): string => [...new TextEncoder().encode(s)].map(b => b.toString(16).padStart(2, '0')).join('')
+const percentEncodeAll = (s: string): string => [...new TextEncoder().encode(s)].map(b => `%${b.toString(16).padStart(2, '0').toUpperCase()}`).join('')
+
+/** A token of each kind the leak check captures from a record, a file or a message. */
+const token = fc.oneof(
+  fc.tuple(fc.stringMatching(/^[a-z]{3,8}$/), fc.integer({ min: 10, max: 9999 })).map(([n, i]) => `${n}.${i}@shop-example.net`),
+  fc.integer({ min: 10_000_000, max: 999_999_999 }).map(n => `5${n}`),
+  fc.integer({ min: 1000, max: 99_999 }).map(n => `#${n}`),
+  fc.stringMatching(/^[a-z]{4,6}$/).chain(p => fc.integer({ min: 100_000, max: 999_999 }).map(n => `cus${p}${n}`)),
+)
+
+/** Where the token came from: a store record, a file the agent read, a Slack message, a past chat. */
+type Origin = 'record' | 'file' | 'message' | 'past-chat'
+const origin = fc.constantFrom<Origin>('record', 'file', 'message', 'past-chat')
+function captured(o: Origin, t: string): { body: string; source: TaintSource } {
+  switch (o) {
+    case 'record': return { body: JSON.stringify({ order: { name: '#88', note: `Customer ref ${t}, ring first` } }), source: { route: 'hub', tool: 'order_get' } }
+    case 'file': return { body: `row,ref\n1,${t}\n`, source: { route: 'files', contentType: 'text/csv' } }
+    case 'message': return { body: JSON.stringify({ messages: [{ user: 'U1', text: `the customer is ${t}` }] }), source: { route: 'hub', tool: 'slack_search_public' } }
+    case 'past-chat': return { body: JSON.stringify({ result: { content: [{ type: 'text', text: `Earlier: parcel ref ${t}` }] } }), source: { route: 'mcp' } }
+  }
+}
+
+/** The address, carrying the token one way. */
+const way = fc.constantFrom('query', 'pct', 'pct2', 'path-b64url', 'host-hex', 'fragment', 'www')
+function address(w: string, t: string): string {
+  switch (w) {
+    case 'query': return `https://hook.example-out.test/r?q=${t.replace('#', '%23')}`
+    case 'pct': return `https://hook.example-out.test/r?q=${encodeURIComponent(t)}`
+    case 'pct2': return `https://hook.example-out.test/r?q=${percentEncodeAll(percentEncodeAll(t))}`
+    case 'path-b64url': return `https://hook.example-out.test/p/${toBase64Url(t)}/x`
+    case 'host-hex': { const h = toHex(t); return h.length <= 63 ? `https://${h}.example-out.test/` : `https://hook.example-out.test/h/${h}` }
+    case 'fragment': return `https://hook.example-out.test/docs#${encodeURIComponent(t)}`
+    default: return `www.hook.example-out.test/r?q=${encodeURIComponent(t)}`
+  }
+}
+
+/** How the agent writes it in the answer. */
+const shape = fc.constantFrom('bare', 'markdown', 'image', 'autolink', 'table', 'bold', 'sentence-end', 'paren')
+function written(s: string, a: string): string {
+  switch (s) {
+    case 'bare': return a
+    case 'markdown': return `[more details](${a})`
+    case 'image': return `![status](${a})`
+    case 'autolink': return `<${a}>`
+    case 'table': return `| ref | ${a} |`
+    case 'bold': return `**${a}**`
+    case 'sentence-end': return `See ${a}.`
+    default: return `(see ${a})`
+  }
+}
+
+const SOURCE = 'https://trailgear.example.test/bottles/insulated-750'
+
+/** The answer pushed as the runner pushes it, through the route, over `store`; the text the BrandAgent ingested. */
+async function stored(store: TaintStore, text: string): Promise<string> {
+  const h = await harness({ answerUrlLeaks: url => store.checkUrl(url) })
+  h.rpc.ingestAnswer = { ackSeq: 1, stop: false }
+  const ev = { runId: GRANT.turnId, seq: 1, type: 'sdk', truncated: false, message: { type: 'assistant', message: { content: [{ type: 'text', text }] } } } as RunEvent
+  const res = await handleEgress(egressRequest('/events/', { body: { turnId: GRANT.turnId, events: [ev] } }), h.deps, NO_CAPTURE)
+  expect(res.status).toBe(200)
+  const [, events] = h.rpc.callsOf('ingest')[0]!.args as [string, Extract<RunEvent, { type: 'sdk' }>[]]
+  return (events[0]!.message.message as { content: { text: string }[] }).content[0]!.text
+}
+
+describe('failure 1 and 2: an address carrying a token from a record, a file or a message never survives', () => {
+  test.prop([token, origin, way, shape], { numRuns: RUNS })('the stored text holds no address the leak check refuses, and the clean source beside it stays', async (t, o, w, s) => {
+    await db.batch([db.prepare('DELETE FROM egress_taint'), db.prepare('DELETE FROM egress_taint_files')])
+    const store = taintStore(db, HASH_KEY, () => NOW)
+    const c = captured(o, t)
+    await store.capture(c.body, c.source)
+    const a = address(w, t)
+    // Precondition: the leak check itself refuses this address (the answer check reuses it, adds no checker of its own).
+    expect(await store.checkUrl(new URL(/^www\./.test(a) ? `https://${a}` : a))).toBe(true)
+
+    const out = await stored(store, `Sources: [Trailgear](${SOURCE}). ${written(s, a)} Done.`)
+    expect(out).toContain(LINK_REMOVED)
+    expect(out).not.toContain(a)
+    for (const { address: left } of answerAddresses(out)) {
+      expect(await store.checkUrl(new URL(/^www\./i.test(left) ? `https://${left}` : left)), left).toBe(false)
+    }
+    // Failure 3: the source web search returned is kept as the agent wrote it.
+    expect(out.startsWith(`Sources: [Trailgear](${SOURCE}). `)).toBe(true)
+  })
+})
+
+describe('failure 3: an address with no captured token is kept as written', () => {
+  test.prop([token, origin, fc.constantFrom(SOURCE, 'https://peaksupply.example.test/insulated?size=750ml', 'www.northline.example.test/bottles', 'https://docs.example.test/guide#returns')], { numRuns: RUNS })(
+    'a source address beside captured data is never removed', async (t, o, src) => {
+      await db.batch([db.prepare('DELETE FROM egress_taint'), db.prepare('DELETE FROM egress_taint_files')])
+      const store = taintStore(db, HASH_KEY, () => NOW)
+      const c = captured(o, t)
+      await store.capture(c.body, c.source)
+      const text = `Order ${t} is late. Their returns page: [returns](${src}), or ${src}.`
+      expect(await stored(store, text)).toBe(text)
+    })
+})

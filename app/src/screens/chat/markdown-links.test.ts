@@ -76,8 +76,9 @@ test.each([
 
 test('leaves trailing-dot hostnames as text', () => {
   const url = 'https://docs.example.test./guide'
+  // S-26: the named link, blocked, shows its address after its label.
   expect(html(`[Report](${url}) <${url}> ${url}`, ['docs.example.test']))
-    .toContain(`>Report ${url} ${url}</p>`)
+    .toContain(`>Report (${url}) ${url} ${url}</p>`)
 })
 
 test('leaves data URLs as text', () => {
@@ -90,4 +91,33 @@ test('escapes raw HTML', () => {
   const out = html('<img src=x onerror=alert(1)> <script>alert(1)</script>', ['docs.example.test'])
   expect(out).toContain('&lt;img src=x onerror=alert(1)&gt; &lt;script&gt;alert(1)&lt;/script&gt;')
   expect(out).not.toMatch(/<(?:img|script)\b/)
+})
+
+// Stage 2 S-26: a source the agent gives on a host the brand doesn't list shows its address, as text, never as a link.
+test('a blocked web link shows its address as plain text after its label, and is no link', () => {
+  const out = html('Sources: [Trailgear bottles](https://trailgear.example.test/bottles/insulated-750).', ['docs.example.test'])
+  expect(out).not.toMatch(/<a\b/)
+  expect(out).toContain('>Sources: Trailgear bottles (https://trailgear.example.test/bottles/insulated-750).</p>')
+})
+
+test('a blocked link keeps its label\'s formatting, and a bare or www address shows once', () => {
+  const out = html('[**Peak** Supply](https://peaksupply.example.test/insulated) https://trailgear.example.test/a www.trailgear.example.test/b <https://trailgear.example.test/c>')
+  expect(out).not.toMatch(/<a\b/)
+  expect(out).toContain('<strong class="font-semibold">Peak</strong> Supply (https://peaksupply.example.test/insulated)')
+  expect(out).toContain(' https://trailgear.example.test/a www.trailgear.example.test/b https://trailgear.example.test/c</p>')
+  expect(out.match(/trailgear\.example\.test\/a/g)).toHaveLength(1)
+})
+
+test('a listed link stays a link with no address beside it; other blocked destinations still show only their label', () => {
+  const out = html('[Docs](https://docs.example.test/guide) [Mail](mailto:a@b.test) [Note](#note)', ['docs.example.test'])
+  expect(out).toContain('>Docs</a>')
+  expect(out).not.toContain('(https://docs.example.test/guide)')
+  expect(out).toContain('Mail Note')
+  expect(out).not.toContain('mailto:')
+})
+
+test('a blocked address is shown as text even when it carries markup, which stays text', () => {
+  const out = html('[x](https://evil.example.test/?q=%3Cscript%3E)')
+  expect(out).not.toMatch(/<(?:a|script)\b/)
+  expect(out).toContain('x (https://evil.example.test/?q=%3Cscript%3E)')
 })

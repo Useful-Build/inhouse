@@ -216,6 +216,8 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     settings: () => brandSettings(env.DB),
     bucket: env.FILES,
     db: env.DB,
+    // Stage 2 S-26: the answer-side link check reads the same taint store the captures write.
+    answerUrlLeaks: url => taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()).checkUrl(url),
     files: fileStore({ db: env.DB, bucket: env.FILES }),
     newFileId,
     // W6's `inhouse` MCP server (server/mcp/server/index.ts), acting as the grant's member only.

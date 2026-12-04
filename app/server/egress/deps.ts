@@ -26,6 +26,11 @@ export interface EgressDeps {
   /** R2, keys only from r2-keys.ts. */
   bucket: KeyedBucket
   db: D1Database
+  /**
+   * Stage 2 S-26: whether a web address in the agent's answer carries private data (the leak check's `taint.checkUrl`,
+   * egress/taint.ts); such an address is removed before the answer is stored (answer-links.ts).
+   */
+  answerUrlLeaks(url: URL): Promise<boolean>
   /** The chat files table (files-io/store.ts). */
   files: FileStore
   newFileId(): string

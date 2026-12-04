@@ -82,6 +82,8 @@ export async function harness(over: Partial<EgressDeps> = {}, grant: RunGrant = 
     settings: async (): Promise<SettingsView> => ({ ...h.settings }),
     bucket: undefined as unknown as EgressDeps['bucket'],
     db: undefined as unknown as D1Database,
+    // No address carries a tracked token: a test of the answer-side link check passes its own (answer-links.test.ts).
+    answerUrlLeaks: async () => false,
     files: undefined as unknown as EgressDeps['files'],
     newFileId: () => `f_${String(++n).padStart(22, '0')}`,
     mcp,

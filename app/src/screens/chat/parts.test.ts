@@ -22,10 +22,11 @@ test('AgentPart enables links to WebFetch hosts only after streaming ends', () =
 
   const partial = render(true)
   expect(partial).not.toMatch(/<a\b/)
-  expect(partial).toContain('>Listed Unlisted HTTP</p>')
+  // S-26: a link that may not open (every link while streaming) shows its address as text.
+  expect(partial).toContain('>Listed (https://docs.example.test/guide) Unlisted (https://other.example.test/guide) HTTP (http://docs.example.test/guide)</p>')
 
   const complete = render(false)
   expect(complete.match(/<a\b/g)).toHaveLength(1)
   expect(complete).toContain('href="https://docs.example.test/guide"')
-  expect(complete).toContain('>Listed</a> Unlisted HTTP</p>')
+  expect(complete).toContain('>Listed</a> Unlisted (https://other.example.test/guide) HTTP (http://docs.example.test/guide)</p>')
 })

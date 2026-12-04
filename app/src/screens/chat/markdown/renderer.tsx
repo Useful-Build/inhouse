@@ -9,7 +9,7 @@ import remarkBreaks from 'remark-breaks'
 import { cn } from '@/lib/utils'
 import { LinkHostsContext, componentsFor } from './components'
 import { OpenFenceContext } from './open-fence'
-import { rehypeLowercaseSchemes, rehypeNumberBlocks, remarkHtmlAsText, remarkTableWidth } from './plugins'
+import { rehypeBlockedLinkAddress, rehypeLowercaseSchemes, rehypeNumberBlocks, remarkHtmlAsText, remarkTableWidth } from './plugins'
 import { endsInOpenFence, hostPrefixes, keepBareGreaterThan, stripFrontmatter } from './policy'
 import type { Look } from './policy'
 
@@ -46,6 +46,8 @@ export function Markdown({ text, look = 'chat', linkHosts = NO_HOSTS, live = fal
     const prefixes = page ? ['*'] : hostPrefixes(linkHosts)
     return [
       rehypeLowercaseSchemes,
+      // S-26: in chat a blocked web link keeps its address as text (the sanitizer below would drop it).
+      ...(page ? [] : [[rehypeBlockedLinkAddress, { linkHosts }]]),
       ...Object.values(keptRehype),
       [hardenPlugin, {
         defaultOrigin: ORIGIN, allowedLinkPrefixes: prefixes, allowedImagePrefixes: prefixes, allowedProtocols: [], allowDataImages: false,

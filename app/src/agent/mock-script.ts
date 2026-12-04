@@ -463,6 +463,11 @@ const LONG_TASK_ASK = /\b(full catalog|deep (?:research|audit|analysis)|audit (?
 
 /** The sites a search reads when any public website is allowed (the demo's invented competitors). */
 const OPEN_SITES = ['trailgear.example.test', 'peaksupply.example.test']
+/** What the demo's web search returns (Stage 2 S-26: the agent may give these addresses as sources), on the same invented sites. */
+export const SEARCH_SOURCES: readonly { title: string; url: string }[] = [
+  { title: 'Trailgear insulated bottles', url: 'https://trailgear.example.test/bottles/insulated-750' },
+  { title: 'Peak Supply 750ml bottles', url: 'https://peaksupply.example.test/insulated' },
+]
 /** A host a person could mean by "a public website": a name with a dot, never an address or a local name. */
 const isPublicHost = (host: string) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) && !/^\d+(\.\d+)+$/.test(host) && !/\.(local|internal|localhost)$/.test(host)
 
@@ -546,12 +551,16 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
       trace: h.k.traceKey('web-search'),
       parts: [{
         type: 'text',
-        text: `Searched the web for 750ml insulated bottles. Search results show $32 to $38 against our $34 Cairn Insulated Bottle, and I skipped opening full pages because ${reason} in Settings > Inhouse agent.`,
+        // S-26: the search's own result addresses are the sources. Not on the web list, so the chat shows them as text.
+        text: `Searched the web for 750ml insulated bottles. Search results show $32 to $38 against our $34 Cairn Insulated Bottle, and I skipped opening full pages because ${reason} in Settings > Inhouse agent.\n\nSources: ${SEARCH_SOURCES.map(s => `[${s.title}](${s.url})`).join(', ')}`,
       }],
     }
   }
 
   const links = allowed.slice(0, 3).map(host => `- [${host}](https://${host}/)`).join('\n')
+  // S-26: a source the search returned on a site not on the list: given as a source, shown as its address in text.
+  const unlisted = SEARCH_SOURCES.find(src => !allowed.includes(new URL(src.url).hostname))
+  const searchSource = unlisted ? `\n\nAlso in the search results (not opened): [${unlisted.title}](${unlisted.url})` : ''
   return {
     thinking: ['Searching the web…', 'Reading a web page…', 'Writing the answer…'],
     delayMs: 1600,
@@ -574,7 +583,7 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
       },
       {
         type: 'text',
-        text: `Checked ${open ? 'these websites' : 'the allowed websites'}:\n\n${links}\n\nOur $34 Cairn Insulated Bottle stays competitive without a discount.`,
+        text: `Checked ${open ? 'these websites' : 'the allowed websites'}:\n\n${links}${searchSource}\n\nOur $34 Cairn Insulated Bottle stays competitive without a discount.`,
       },
     ],
   }
