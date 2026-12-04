@@ -6,7 +6,7 @@
 // lets those load with the session's cookies); a backslash escape spells one; a figure that needs HTML labels shows with
 // its text missing instead of failing.
 import { describe, expect, it } from 'vitest'
-import { checkSource, cleanCss, tidySvg } from './diagram-svg'
+import { checkSource, cleanCss, decodeReferences, tidySvg } from './diagram-svg'
 
 const svg = (inner: string, attrs = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" ${attrs}>${inner}</svg>`
 const tidy = (inner: string, attrs = '') => {
@@ -168,7 +168,62 @@ describe('checkSource', () => {
     ["a sequence participant's icon property", 'sequenceDiagram\n  participant A\n  properties A: {"icon": "/x"}\n  A->>A: hi', /properties or details/],
     ['the property line in capitals, after a semicolon', 'sequenceDiagram\n  participant A; PROPERTIES A: {"icon": "/x"}', /properties or details/],
     ["a sequence participant's details (read from the page)", 'sequenceDiagram\n  participant A\n  details A: some-element-id', /properties or details/],
+    // Review round 2: Mermaid takes a statement straight after `sequenceDiagram` or `end` on the same line.
+    ['properties on the first line', 'sequenceDiagram properties A: {"icon": "/x"}\n  A->>A: hi', /properties or details/],
+    ['properties after an end', 'sequenceDiagram\n  loop x\n    A->>A: hi\n  end properties A: {"icon": "/x"}', /properties or details/],
+    ['details on the first line', 'sequenceDiagram details A: id\n  A->>A: hi', /properties or details/],
+    // Review round 2: a `<br>` with anything in it (a style is CSS; DOMPurify keeps it).
+    ['a <br> with a style', 'architecture-beta\n  service s"<br style=\'background:red\'>"[S]', /HTML tag/],
+    ['a <br/> with a style', 'flowchart LR\n  A["x<br/ style=color:red>"]', /HTML tag/],
+    ['a <br> with a class', 'flowchart LR\n  A["x<BR class=y>"]', /HTML tag/],
   ])('refuses %s', (_, source, reason) => { expect(() => checkSource(source)).toThrow(reason) })
+
+  /** `#`, kept apart from the digits after it so the colour-literal lint doesn't read `#117` as a colour. */
+  const N = '#'
+  // Review round 2: Mermaid's sanitizer decodes character references into the text it hands back, and Mermaid's own
+  // `#117;` becomes `&#117;` before it parses, so each of these is `url(`, `@import`, a backslash, an HTML tag, an image
+  // shape or a participant's properties by the time it is drawn.
+  it.each([
+    ['a state classDef (the reported one)', `stateDiagram-v2\n  [*] --> A\n  classDef x filter:&${N}117;rl(/x)\n  class A x`, /url\(.*decoded/],
+    ['a class style (the reported one)', `classDiagram\n  class A\n  style A filter:&${N}117;rl(/x)`, /url\(.*decoded/],
+    ['a <br style> in an architecture label (the reported one)', `architecture-beta\n  service s"<br style='background-image:&${N}117;rl(/x)'>"[S]`, /url\(|HTML tag/],
+    ['a hex reference', 'flowchart LR\n  classDef x filter:&#x75;rl(/x)', /url\(.*decoded/],
+    ['a hex reference in capitals with leading zeros', 'flowchart LR\n  classDef x filter:&#X0075;RL(/x)', /url\(.*decoded/],
+    ['a reference with no semicolon', `flowchart LR\n  classDef x filter:&${N}117rl(/x)`, /url\(.*decoded/],
+    ['a hex reference with no semicolon', 'flowchart LR\n  classDef x filter:&#x75rl(/x)', /url\(.*decoded/],
+    ['an @import', '%%{init: {"themeCSS": "&#64;import \'/x\'"}}%%\nflowchart LR\n A-->B', /@import.*decoded/],
+    ['a named bracket', 'flowchart LR\n  classDef x filter:url&lpar;/x)', /url\(.*decoded/],
+    ['a named at sign', 'flowchart LR\n  classDef x a:b;&commat;import "/x"', /@import.*decoded/],
+    ['a named backslash (a CSS escape)', 'flowchart LR\n  classDef x background:&bsol;75 rl(/x)', /backslash.*decoded/],
+    ["Mermaid's own number form", `flowchart LR\n  style A filter:${N}117;rl(/x);`, /url\(.*decoded/],
+    ["Mermaid's own name form", 'flowchart LR\n  style A filter:url#lpar;/x)', /url\(.*decoded/],
+    ['a reference encoded twice', `flowchart LR\n  classDef x filter:&amp;${N}117;rl(/x)`, /url\(.*decoded/],
+    ["a reference in Mermaid's form, then HTML's", `flowchart LR\n  classDef x filter:#amp;${N}117;rl(/x)`, /url\(.*decoded/],
+    ['an HTML tag', 'flowchart LR\n  A["&lt;img src=/x&gt;"]', /HTML tag.*decoded/],
+    ['an image shape key', `flowchart LR\n  A@{ &${N}105;mg: "/x" }`, /image \(img\).*decoded/],
+    ["a participant's properties after a named colon", 'sequenceDiagram\n  properties A&colon; {"icon": "/x"}', /properties or details.*decoded/],
+  ])('refuses an address spelled with character references: %s', (_, source, reason) => {
+    expect(() => checkSource(source)).toThrow(reason)
+  })
+
+  it("decodes HTML references (numeric, hex, no semicolon, named) and, as asked, Mermaid's own, until nothing changes", () => {
+    for (const mermaidForm of [false, true]) {
+      expect(decodeReferences(`&${N}117;&#x72;&${N}108&lpar;&colon;&sol;&commat;&bsol;`, mermaidForm)).toBe('url(:/@\\')
+      expect(decodeReferences('&amp;amp;#38;#x75;', mermaidForm)).toContain(mermaidForm ? '&x75;' : 'u')
+      expect(decodeReferences('<img src=x>', mermaidForm)).toBe('<img src=x>')
+    }
+    expect(decodeReferences(`${N}117;#lpar;`, true)).toBe('u(')
+    expect(decodeReferences(`${N}117;#lpar;`, false)).toBe(`${N}117;#lpar;`)
+  })
+
+  it("refuses what only one way of decoding reveals: HTML's alone, or Mermaid's form first", () => {
+    expect(() => checkSource('flowchart LR\n  classDef x filter:&#38;#x75;rl(/x)')).toThrow(/url\(.*decoded/)
+    expect(() => checkSource(`flowchart LR\n  style A filter:${N}117;rl(/x);`)).toThrow(/url\(.*decoded/)
+  })
+
+  it('refuses a source still changing after many decoding passes', () => {
+    expect(() => checkSource(`flowchart LR\n  A[&amp;${'amp;'.repeat(12)}${N}117;]`)).toThrow(/encoded too many times/)
+  })
 
   it('lets an ordinary diagram through', () => {
     expect(() => checkSource('flowchart LR\n  A[Customer asks for a refund] --> B{Approved?}\n  classDef warm stroke-width:2px')).not.toThrow()
@@ -176,7 +231,10 @@ describe('checkSource', () => {
 
   it.each([
     ['an image shape label with no img key', 'flowchart LR\n  A@{ shape: rect, label: "Hero image (front)" }'],
-    ['a line break tag', 'flowchart LR\n  A[Two<br>lines] --> B[Three<br/>more<BR />lines]'],
+    ['a line break tag', 'flowchart LR\n  A[Two<br>lines] --> B[Three<br/>more<BR />lines</br>here]'],
+    ['character references that spell nothing unsafe', `flowchart LR\n  A["Fish &amp; chips #quot;daily#quot; &lt; 5"] --> B[${N}9829; love]\n  classDef x stroke-width:2px;stroke-dasharray:3;`],
+    ['classDef and style hex colours', `flowchart LR\n  A --> B\n  classDef x fill:${N}f96,stroke:${N}333,stroke-width:4px;\n  style B fill:${N}bbf;stroke:${N}f66;color:${N}fff;`],
+    ['a sequence message that names details mid-text', 'sequenceDiagram\n  A->>B: Sends the details\n  B->>A: properties'],
     ['state annotations', 'stateDiagram-v2\n  state c <<choice>>\n  state f <<fork>>\n  [*] --> c'],
     ['arrows with <', 'flowchart LR\n  A <--> B\n  B <-.-> C\n  C <==> D'],
     ['sequence arrows', 'sequenceDiagram\n  A<<->>B: both ways\n  A-->>B: dotted'],

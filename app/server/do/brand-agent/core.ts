@@ -776,10 +776,6 @@ export class AgentCore {
   }
 
   /**
-   * Prompt v9 (S-04): the files the chat's last turn that reached the model made and Inhouse didn't keep, from its stored
-   * `file.refused` events (oldest first). The last turn is the chat's latest ended or cancelled one other than this.
-   */
-  /**
    * The files the chat's agent hasn't heard were refused: those of the turns that ran since the last turn whose start
    * named them, oldest first, and the count the runner sent past the named ones (`file_refused_more`, `turns.refused_more`).
    * Walks back from the newest turn that ran: a resume turn's start carries no lines, so its refusals and those of the

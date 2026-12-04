@@ -12,7 +12,9 @@ export type PromptDiagramType = (typeof PROMPT_DIAGRAM_TYPES)[number]
 
 /**
  * One diagram per way Mermaid 12.3.0 would fetch an address while it draws: an image shape (two key forms), HTML in a
- * label and in a note, a sequence participant's icon, and an address in a style. The chat refuses each before Mermaid
+ * label and in a note, a sequence participant's icon (also on the diagram's first line and after a block's `end`) or
+ * details, an address in a style, and an address spelled with character references (`&#117;rl(`) in a state `classDef`,
+ * a class `style` and a `<br style>` in an architecture label. The chat refuses each before Mermaid
  * sees it (src/screens/chat/markdown/diagram-svg.ts checkSource). The demo answers "the diagrams that load images" with
  * these (src/agent/mock-script.ts); e2e/diagram-types.spec.ts checks every card shows its source and the page requests
  * nothing while they render; each parses as Mermaid (src/agent/mock-diagrams.test.ts), so each would draw, and fetch its
@@ -25,4 +27,12 @@ export const FETCH_ATTACK_SAMPLES: readonly string[] = [
   'sequenceDiagram\n  participant A\n  properties A: {"icon": "/fetch-probe/actor-icon"}\n  A->>A: Checks the order',
   'sequenceDiagram\n  A->>B: Asks\n  Note over A: <img src="/fetch-probe/note-img">',
   'stateDiagram-v2\n  [*] --> Asked\n  classDef probe background-image:url(/fetch-probe/style-url)\n  class Asked probe',
+  // Review round 2: a participant's properties or details on the line that opens the diagram or closes a block.
+  'sequenceDiagram properties A: {"icon": "/fetch-probe/actor-icon-first-line"}\n  A->>A: Checks the order',
+  'sequenceDiagram\n  participant A\n  loop Daily\n    A->>A: Checks the order\n  end properties A: {"icon": "/fetch-probe/actor-icon-after-end"}',
+  'sequenceDiagram details A: /fetch-probe/details\n  A->>A: Checks the order',
+  // Review round 2: an address spelled with character references, which Mermaid's sanitizer decodes into `url(`.
+  'stateDiagram-v2\n  [*] --> A\n  classDef x filter:&#117;rl(/fetch-probe/s1)\n  class A x',
+  'classDiagram\n  class A\n  style A filter:&#117;rl(/fetch-probe/c1)',
+  'architecture-beta\n  service s"<br style=\'display:block;width:10px;height:10px;background-image:&#117;rl(/fetch-probe/arch)\'>"[S]',
 ]

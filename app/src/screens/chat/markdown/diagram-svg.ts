@@ -19,11 +19,44 @@ const UNSAFE_CSS = /url\(\s*(?!['"]?#)|image-set\(|image\(|src\(|@import|\\/i
 
 /** Shape data (`A@{ ... }`) that names `img`: Mermaid loads the address (`new Image()`, then an `<image>`) while it lays the shape out. */
 const SHAPE_IMAGE = /@\s*\{[\s\S]*\bimg\b/i
-/** An HTML tag other than `<br>`, once `<<choice>>`-style annotations are taken out. */
-const HTML_TAG = /<\/?(?!br\b)[a-z]/i
+/** An HTML tag other than a bare `<br>`, `<br/>` or `</br>` (no attributes: a `style` on one is CSS), once `<<choice>>`-style annotations are taken out. */
+const HTML_TAG = /<\/?(?!br\s*\/?>)[a-z]/i
 const ANNOTATION = /<<[\w-]+>>/g
-/** A sequence diagram's `properties A: {...}` (an `icon` address becomes an `<image>`) or `details A: id` (reads the page). */
-const ACTOR_EXTRAS = /(?:^|;)[ \t]*(?:properties|details)[ \t]+[^:\n;]+:/im
+/**
+ * A sequence diagram's `properties A: {...}` (an `icon` address becomes an `<image>`) or `details A: id` (reads the page),
+ * anywhere on a line: Mermaid takes one straight after `sequenceDiagram` or `end` on the same line, not only at a line's
+ * start or after a `;`. (A message such as "details of the order: ok" is refused too; the agent rewords it.)
+ */
+const ACTOR_EXTRAS = /\b(?:properties|details)[ \t]+[^:\n;]+:/i
+/**
+ * Mermaid's own character references (`#117;`, `#lpar;`): it turns them into `&#117;`, `&lpar;` before it parses. One
+ * right after a `&` is left to the HTML decoding (it is already an HTML one, `&#117;`), so both forms decode.
+ */
+const MERMAID_REFERENCE = /(?<!&)#(\w+);/g
+/** Decoding passes before a source counts as encoded too many times to check. */
+const MAX_DECODES = 8
+
+let decoder: HTMLTextAreaElement | undefined
+/**
+ * `source` with its character references decoded, repeated until nothing changes: HTML's (`&#117;`, `&#x75;`, `&#117`
+ * with no semicolon, and every named one: `&lpar;`, `&commat;`, `&bsol;` ...) and, with `mermaidForm`, Mermaid's own
+ * `#117;` first in each pass. Both ways are checked, because each can decode what the other leaves: Mermaid turns
+ * `#x75;` in `&#38;#x75;` into its own form (no `u`) where HTML alone gives `&#x75;`, then `u`; and on a `style` or
+ * `classDef` line Mermaid drops the last `;`, so its own form may not apply there. The browser's own HTML parser
+ * decodes, in a `<textarea>`, where everything stays text (no element is made, so nothing loads). Throws for a source
+ * still changing after MAX_DECODES passes.
+ */
+export function decodeReferences(source: string, mermaidForm: boolean): string {
+  decoder ??= document.createElement('textarea')
+  let text = source
+  for (let pass = 0; pass < MAX_DECODES; pass++) {
+    decoder.innerHTML = mermaidForm ? text.replace(MERMAID_REFERENCE, (_, name: string) => (/^\d+$/.test(name) ? `&#${name};` : `&${name};`)) : text
+    const next = decoder.textContent ?? ''
+    if (next === text) return text
+    text = next
+  }
+  throw new Error('The diagram is encoded too many times to check, so it is not drawn')
+}
 
 /**
  * Refuses a diagram Mermaid would make fetch something while it draws. Mermaid lays a figure out in the live page before
@@ -36,6 +69,10 @@ const ACTOR_EXTRAS = /(?:^|;)[ \t]*(?:properties|details)[ \t]+[^:\n;]+:/im
  * - HTML in a label (`<img src>`, `<image href>`, `<svg>` ...): DOMPurify keeps a same-origin image, and several diagram
  *   types put a label in the page as HTML. `<br>` and `<<annotations>>` stay.
  * - A sequence participant's `properties` (an `icon` address becomes an `<image>`) and `details` (reads a page element).
+ * - Any of these spelled with character references: Mermaid's sanitizer (DOMPurify) decodes `&#117;`, `&#x75;`, `&#117`
+ *   and named ones (`&lpar;`) into the text it hands back, and Mermaid's own `#117;` becomes `&#117;`, so `&#117;rl(` in a
+ *   `classDef`, a `style` or a label is `url(` by the time it is drawn. Every check runs on the source as written and again
+ *   on each decoded form of it (decodeReferences).
  * Not refused, because none of them fetches: icon names (`icon:`, `::icon()`, architecture services) draw from icon sets
  * built into Mermaid's code (no pack with a loader is registered, so an unknown name draws Mermaid's "?" icon); and
  * `click`/`href` links (strict mode drops callbacks, a link fetches nothing until clicked, and `tidySvg` unwraps it).
@@ -43,6 +80,18 @@ const ACTOR_EXTRAS = /(?:^|;)[ \t]*(?:properties|details)[ \t]+[^:\n;]+:/im
  * so a label such as "Hero image (front)" draws. `url` and `image-set` stay refused with any space before the bracket.
  */
 export function checkSource(source: string): void {
+  checkText(source)
+  for (const decoded of new Set([decodeReferences(source, false), decodeReferences(source, true)])) {
+    if (decoded === source) continue
+    try {
+      checkText(decoded)
+    } catch (err) {
+      throw new Error(`${(err as Error).message} (once its character references are decoded)`, { cause: err })
+    }
+  }
+}
+
+function checkText(source: string): void {
   if (/url\s*\(|image-set\s*\(|image\(|src\(|@import|\\/i.test(source)) {
     throw new Error('The diagram contains url(, image-set(, image(, src(, @import or a backslash, so it is not drawn')
   }

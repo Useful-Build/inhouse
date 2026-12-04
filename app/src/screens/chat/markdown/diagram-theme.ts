@@ -24,7 +24,17 @@ const SECURE: string[] = [
  * - `theme: 'base'`: the only theme that takes `themeVariables`, set per draw (below).
  * - `themeCSS`: ligatures off, so `-->` shows as typed (no address, and a diagram can't replace it: it is in `secure`).
  * - `startOnLoad: false`: nothing scans the page; only what the renderer hands it is drawn.
+ * - `dompurifyConfig`: what Mermaid's sanitizer lets a label's text hold. Mermaid's default only forbids `<style>`; this also
+ *   forbids every tag that can load something (images, media, embedded pages, `<svg>` and `<use>`, stylesheet links) and
+ *   every `style` attribute (a `<br style=...>` is CSS). A backstop behind checkSource (diagram-svg.ts), which refuses such
+ *   a source before Mermaid sees it. Only label text goes through it: a `classDef` or `style` colour reaches the figure as
+ *   Mermaid's own CSS and attributes, not through this. In `secure`, so a diagram can't widen it.
  */
+const DOMPURIFY_CONFIG: NonNullable<MermaidConfig['dompurifyConfig']> = {
+  FORBID_TAGS: ['style', 'img', 'image', 'svg', 'video', 'audio', 'source', 'iframe', 'object', 'embed', 'link', 'use'],
+  FORBID_ATTR: ['style'],
+}
+
 export const MERMAID_CONFIG = {
   startOnLoad: false, securityLevel: 'strict', htmlLabels: false, suppressErrorRendering: true, theme: 'base', logLevel: 'error',
   // A journey draws its section and task text in a `foreignObject` by default ("fo"), which `tidySvg` refuses: SVG text instead.
@@ -33,6 +43,7 @@ export const MERMAID_CONFIG = {
   // in the figure's own <style> before it draws, so labels it measures inside the figure match what is drawn; labels it
   // measures in a throwaway <svg> on <body> (a sequence diagram's) get the same from index.css's `svg text` rule.
   themeCSS: 'text, tspan { font-variant-ligatures: none; }',
+  dompurifyConfig: DOMPURIFY_CONFIG,
   secure: SECURE,
 } as const satisfies MermaidConfig
 

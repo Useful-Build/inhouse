@@ -1,5 +1,7 @@
+// @vitest-environment jsdom
 // The weight guard at run time: importing the engine (or a whole renderer) loads no Mermaid; the first diagram loads it
-// once; a failed draw throws what Mermaid threw (the card shows the source and logs it).
+// once; a failed draw throws what Mermaid threw (the card shows the source and logs it). In jsdom: the source check decodes
+// character references with the page's own HTML parser (diagram-svg.ts decodeReferences).
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DiagramTheme } from './diagram-theme'
 
