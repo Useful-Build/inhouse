@@ -115,7 +115,8 @@ test('notes are bubbles while live, fold into the steps row at turn end, and the
   // Folded: no note bubbles left, the row says what it holds.
   const end = p.frames.at(-1)!
   expect(end.folded && end.notes === 0).toBe(true)
-  const row = log(page).locator('[data-steps]')
+  // The asked turn's steps row (the chat's earlier answers have theirs).
+  const row = log(page).locator('[data-steps]').last()
   await expect(row.locator('[data-steps-label]')).toHaveText('3 updates · 3 steps')
   // The newest answer card (the chat's earlier answers have theirs).
   const card = log(page).locator('[data-answer-card]').last()
