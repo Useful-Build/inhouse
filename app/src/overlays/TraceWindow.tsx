@@ -3,7 +3,7 @@
 // and never mounts a CodeBlock, s.detail, s.io, model ids, or token counts.
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
-import { traceOf, useTraces } from '../screens/chat/traces'
+import { retryTrace, traceFailed, traceOf, useTraces } from '../screens/chat/traces'
 import { mapTraceToTraceRows, type TraceRow } from '../screens/chat/step-data'
 import type { Trace as TraceData, TraceStepKind } from '../agent/types'
 import { fmtDuration, fmtTraceCost, traceTicks, type Display } from '../lib/format'
@@ -63,14 +63,18 @@ function TraceBody({ id }: { id: string }) {
   useCtx() // stage and scenario change what getTrace returns (Run drops approval waits, a tool can fail)
   useTraces()
   const trace = traceOf(id)
-  if (trace === undefined) return null
+  // While the steps are read the window is already open, with one quiet line (U-04); a failed read offers Retry.
   if (!trace) {
+    const failedRead = trace === null && traceFailed(id)
     return (
       <Window onClose={close} label="What your Inhouse agent did" size="sm" layer="trace">
         <div className="flex items-center gap-3.5 py-3.5 pr-3.5 pl-6">
           <div className="min-w-0 flex-1">
             <div className="text-lg font-semibold">What your Inhouse agent did</div>
-            <div className="mt-1.5 text-base text-foreground-3">These steps aren't available yet.</div>
+            <div role="status" className="mt-1.5 text-base text-foreground-3">
+              {trace === undefined ? 'Loading the steps…' : failedRead ? "Couldn't load these steps." : "These steps aren't available yet."}
+            </div>
+            {failedRead && <Button variant="outline" size="sm" className="mt-2.5" onClick={() => retryTrace(id)}>Retry</Button>}
           </div>
           <IconButton icon="close" label="Close" size={21} box="icon-lg" onClick={close} className="self-start text-foreground-2" />
         </div>

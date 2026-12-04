@@ -2,7 +2,7 @@
 // and answers what a test sets. Token checks go through a real `RunTokens` when one is given (W3's scope property runs
 // on the real tokens.ts), else through `grants`, a map from token hash to grant.
 import type {
-  Actor, AdmitActionAnswer, AdmitAnswer, AskWaitAnswer, BrandAgentRpc, DeferDecision, RunScope, DrainState, LeaseAnswer, ModelCallUsage, ModelCallWorst, PersonDataAnswer, PoolHealth, Refusal, RunsHealth,
+  Actor, AdmitActionAnswer, AdmitAnswer, AskWaitAnswer, BrandAgentRpc, DeferDecision, RunScope, DrainState, LeaseAnswer, ModelCallEnd, ModelCallUsage, ModelCallWorst, PersonDataAnswer, PoolHealth, Refusal, RunsHealth,
   SubmitTurn,
 } from '../ports.ts'
 import type { HubAccountFacts } from '../../../outbox/facts.ts'
@@ -72,8 +72,14 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
     this.log('admitModelCall', turnId, callId, worst)
     return typeof this.admitAnswer === 'function' ? this.admitAnswer(turnId, callId, worst) : this.admitAnswer
   }
+  /** What `modelRoom` answers: null (no clamp) unless a test sets a room. */
+  modelRoomAnswer: number | null | ((turnId: string, worstMicro: number) => Promise<number | null>) = null
+  async modelRoom(turnId: string, worstMicro: number) {
+    this.log('modelRoom', turnId, worstMicro)
+    return typeof this.modelRoomAnswer === 'function' ? this.modelRoomAnswer(turnId, worstMicro) : this.modelRoomAnswer
+  }
   async renewModelCall(turnId: string, callId: string, usage: ModelCallUsage) { this.log('renewModelCall', turnId, callId, usage); return this.renewAnswer }
-  async releaseModelCall(turnId: string, callId: string, end: { usage: ModelCallUsage; cut: boolean }) {
+  async releaseModelCall(turnId: string, callId: string, end: ModelCallEnd) {
     this.log('releaseModelCall', turnId, callId, end)
     return this.releaseAnswer
   }

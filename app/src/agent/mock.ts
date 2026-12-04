@@ -636,7 +636,11 @@ const sanitize = (raw: unknown): Loaded => {
 // ---------- the mock ----------
 
 export type Script = {
+  /** The tools its steps call, as the SDK names them (`mcp__apps__shopify_orders_search`): their labels are the server's (shared/step-label.ts). */
   thinking: string[]
+  /** U-02: progress notes, note i sent just before step i (the chat shows each text as its own bubble while the turn is live).
+   *  A note may be a table the agent showed on the way (it stays in place between the notes). */
+  notes?: MessagePart[]
   delayMs: number
   parts: MessagePart[]
   trace: TraceKey
@@ -652,7 +656,8 @@ export type RunInfo = { trace: TraceKey; routine?: string; kept?: string; skill?
 /** One turn of a run in the mock (the server's `turns` row): its state, and the two ways to end it early. */
 export interface MockTurn {
   turnId: string; runId: string; chatId: string; input: ChatSendInput; ord: number; queuedAt: Instant
-  state: 'queued' | 'live' | 'ended'
+  /** `starting`: picked and being placed (`turn.started` not sent yet). A Stop, an interrupt, a pause or a delete ends it as it ends a live one (core.ts `stop`, `interrupt`). */
+  state: 'queued' | 'starting' | 'live' | 'ended'
   /** `interrupt` ends this turn and keeps the session; `stop` is the hard stop. Both end only this turn. `cutByMessage` marks a turn ended by a person's `now` message so a running job carries on. */
   interrupt: AbortController; hard: AbortController; cutByMessage?: boolean
 }

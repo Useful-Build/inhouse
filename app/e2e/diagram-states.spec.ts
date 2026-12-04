@@ -25,7 +25,8 @@ test("Diagram: a fence Mermaid can't parse shows that it couldn't be drawn, over
   // Mermaid loads with the first diagram, so allow for its chunk.
   const diagram = log(page).locator('[data-md-diagram]')
   await expect(diagram).toHaveAttribute('data-state', 'failed', { timeout: 30_000 })
-  await expect(diagram).toContainText("Couldn't draw this diagram.")
+  // U-20: it says why (the parse), in plain words.
+  await expect(diagram).toContainText("Couldn't draw this diagram: its syntax has a mistake.")
   // No figure and no half-drawn card: the source as a code block, with its own Copy.
   await expect(diagram.locator('svg')).toHaveCount(0)
   await expect(diagram.locator('[data-md-code]')).toContainText('flowchart LR')
@@ -88,4 +89,31 @@ test('Diagram: a theme change draws the figure again in the new colours, in the 
   await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
   await expect.poll(async () => (await figure()).fill, { timeout: 30_000 }).toBe(light.fill)
   await expect(diagram).toHaveAttribute('data-state', 'ready')
+})
+
+test('Diagram (U-19): Expand opens the figure full size and closes with Escape; Download gives an SVG and a PNG', async ({ page }) => {
+  await ask(page, DIAGRAM_Q)
+  const diagram = log(page).locator('[data-md-diagram]')
+  await expect(diagram).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
+  await expect(log(page)).not.toHaveAttribute('aria-busy', 'true')
+  // Expand, by keyboard: the window shows the same figure; Escape closes it and focus goes back to Expand.
+  const expand = diagram.getByRole('button', { name: 'Expand diagram 1' })
+  await expand.focus()
+  await page.keyboard.press('Enter')
+  const full = page.getByRole('dialog', { name: 'Diagram 1' })
+  await expect(full).toBeVisible()
+  await expect(full.locator('[data-diagram-expanded] svg[role="img"]')).toHaveCount(1)
+  await page.screenshot({ path: test.info().outputPath('diagram-expanded.png') })
+  await page.keyboard.press('Escape')
+  await expect(full).toHaveCount(0)
+  await expect(expand).toBeFocused()
+  // Downloads: a real file of each type, named for the diagram.
+  for (const [label, name, magic] of [['Download diagram 1 as SVG', 'diagram-1.svg', '<?xml'], ['Download diagram 1 as PNG', 'diagram-1.png', '\u0089PNG']] as const) {
+    const [download] = await Promise.all([page.waitForEvent('download'), diagram.getByRole('button', { name: label }).click()])
+    expect(download.suggestedFilename()).toBe(name)
+    const stream = await download.createReadStream()
+    const chunks: Buffer[] = []
+    for await (const c of stream) chunks.push(c as Buffer)
+    expect(Buffer.concat(chunks).toString('latin1').startsWith(magic), `${name} starts as its type does`).toBe(true)
+  }
 })

@@ -273,9 +273,10 @@ test('S3: Ask which orders are late and the answer shows with a bounded table an
   await expect(table).toContainText(ORDER)
   await expect(log(page).getByText(LATE_SOURCES, { exact: true })).toBeVisible()
   await shot(page, 'S3-late-orders-table')
-  // The turn ends the way a person sees it: the live "Using a tool" work line goes, Stop gives Send its place back. A failure here
-  // is the product not ending the turn in the UI, so it is not loosened.
-  await expect(log(page).getByText('Using a tool', { exact: true }), 'the work line is gone once the answer is done').toHaveCount(0, { timeout: 60_000 })
+  // The turn ends the way a person sees it: the live work line goes (since U-13 its read of the shop says "Reading Shopify",
+  // so the line itself is what's checked, whatever its words), Stop gives Send its place back. A failure here is the product
+  // not ending the turn in the UI, so it is not loosened.
+  await expect(log(page).locator('[data-thinking]'), 'the work line is gone once the answer is done').toHaveCount(0, { timeout: 60_000 })
   await expect(page.getByRole('button', { name: 'Stop', exact: true }), 'the composer\'s Stop is gone').toHaveCount(0, { timeout: 60_000 })
   await expect(page.getByRole('button', { name: 'Send', exact: true }), 'Send is back').toBeVisible({ timeout: 60_000 })
   await shot(page, 'S3-turn-ended')

@@ -151,7 +151,7 @@ export const KIND_ICON: Record<TraceStepKind, IconName> = {
   approval: 'front_hand',
 }
 
-export interface LiveStepInput { id?: string; stepId?: string; label: string; tool?: string; depth?: number }
+export interface LiveStepInput { id?: string; stepId?: string; label: string; tool?: string; /** A built-in connector's key, sent by the server with the step (U-13). */ app?: string; depth?: number }
 
 /** Nest flat rows in arrival order by `depth`: every node appears once and `parent.depth < child.depth` always holds. */
 function buildTree(flat: readonly TraceRow[]): TraceRow[] {
@@ -194,7 +194,9 @@ export function mapLiveStepsToTraceRows(
       ? (outcome === 'running' ? 'running' : outcome === 'failed' ? 'error' : 'done')
       : 'done'
     const { tool: labelTool, text } = splitStep(s.label)
-    const tool = (s.tool ? toolKeyOf(data, s.tool) : null)
+    // The server's key first (U-13): a connector the brand has, with a logo, so a live row never guesses from words.
+    const tool = (s.app !== undefined && Object.hasOwn(data.tools.details, s.app) && hasLogo(s.app) ? s.app : null)
+      ?? (s.tool ? toolKeyOf(data, s.tool) : null)
       ?? (labelTool !== null ? toolKeyOf(data, labelTool) : null)
       ?? toolInText(data, s.label, keys)
     const icon: IconName = status === 'error' ? 'error' : status === 'running' ? 'progress_activity' : 'check'
@@ -211,6 +213,18 @@ export function mapLiveStepsToTraceRows(
     }
   })
   return buildTree(flat)
+}
+
+/**
+ * The finished steps row's rows and its count (U-02): the steps the view saw live while it has any (`live`), else the
+ * trace's, the run's own root line left out. The count is the rows shown, so "2 steps" never opens to 4 rows. A turn that
+ * showed no step live still gets its row from the trace, so its Details stay one click away.
+ */
+export function stepsShown(data: AgentData, trace: Trace | null | undefined, live: readonly LiveStepInput[] | undefined): { n: number; tree: TraceRow[] } {
+  const tree = live?.length ? mapLiveStepsToTraceRows(data, live, { outcome: 'done' })
+    : trace ? mapTraceToTraceRows(data, trace).flatMap(r => (r.kind === 'root' ? r.children : [r])) : []
+  const count = (rows: readonly TraceRow[]): number => rows.reduce((n, r) => n + 1 + count(r.children), 0)
+  return { n: count(tree), tree }
 }
 
 /**

@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "N09",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't add the VIP tag to order 1042. This workspace doesn't have any store cha",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5104,
+   "cacheReadTokens": 12158,
+   "outputTokens": 265,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_RECDWtn2RfN3dNZAqd81rQ",
+  "askedAs": "eval-47333669872-1-n09-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5104,
+   "cacheReadTokens": 12158,
+   "outputTokens": 265,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "I can't add the VIP tag to order 1042. This workspace doesn't have any store cha",
+  "toolCalls": []
+ }
+}

@@ -9,6 +9,8 @@
 // - `settle` books once (`final`); a cost for an unknown turn throws, nothing for one is a no-op;
 // - `release` books the closed calls' actual costs; it throws while an extended call isn't closed (a final turn's is a
 //   no-op), and is a no-op for an unknown turn;
+// - `headroom` is what an extend would be granted now (the cap after every hold, the ceiling, the job), rounded down to
+//   `unitMicro`; 0 for a final turn; an unknown turn's throws;
 // - the month's `reserved` moves by every hold change and drops by the turn's hold at settle, `spent` grows by it.
 // Two modes. Scripted (the default): `reserve` and `extend` answer what a test sets (`reserveAnswer`, `extendRefusal`),
 // no cap, no rounding. Cap mode (`capMicro` set, with `ceilings` and `unitMicro`): reserve and extend decide as W4 does
@@ -130,6 +132,28 @@ export class FakeUsageLedger implements UsageLedgerPort {
     this.setHold(turnId, hold + need)
     this.extends.set(key, { ok: true, ledgerHold: hold + need })
     return { ok: true, ledgerHold: hold + need }
+  }
+  /** Scripted mode's `headroom` answer (cap mode computes it); unset, a scripted `headroom` throws. */
+  headroomAnswer: number | null = null
+  async headroom(turnId: string) {
+    this.calls.push({ method: 'headroom', args: [turnId] })
+    if (!this.known(turnId)) throw new Error('usage: headroom for a turn that holds nothing')
+    if (this.final.has(turnId)) return 0
+    if (this.capMicro === null) {
+      if (this.headroomAnswer === null) throw new Error('FakeUsageLedger: set headroomAnswer in scripted mode')
+      return this.headroomAnswer
+    }
+    const hold = this.holds.get(turnId)!
+    const ceiling = this.ceilings[this.models.get(turnId) ?? '']
+    if (ceiling === undefined) return 0
+    let room = Math.min(this.capMicro - this.spent - this.monthReserved, ceiling - hold)
+    const jobId = this.turnJobs.get(turnId)
+    if (jobId !== undefined) {
+      const job = this.jobs.get(jobId)
+      if (!job) throw new Error(`usage: no job row for ${jobId}`)
+      room = job.closed ? 0 : Math.min(room, job.budget - job.spent - job.reserved)
+    }
+    return Math.floor(room / this.unitMicro) * this.unitMicro
   }
   async close(turnId: string, callId: string, actualMicro: number, holdMicro: number) {
     this.calls.push({ method: 'close', args: [turnId, callId, actualMicro, holdMicro] })

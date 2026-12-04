@@ -5,10 +5,6 @@ import { useEffect } from 'react'
 import { useUi } from '../state/store'
 import { mac } from './nav'
 
-/** Typing in a field: shortcuts other than ⌘K leave the keys to it. */
-const typing = (t: EventTarget | null) =>
-  t instanceof HTMLElement && (t.isContentEditable || t.matches('input, textarea, select, [role="textbox"]'))
-
 /** Whether the event is this letter: by the key, else by its place on the keyboard when the key isn't a Latin letter (a non-Latin layout). */
 const isKey = (e: KeyboardEvent, letter: string) => {
   const k = e.key.toLowerCase()
@@ -22,7 +18,8 @@ export function useShortcuts() {
       if (!(mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) || e.altKey) return
       const ui = useUi.getState()
       if (isKey(e, 'k') && !e.shiftKey) { e.preventDefault(); if (!e.repeat) ui.patch({ palette: !ui.palette }); return }
-      if (typing(e.target)) return
+      // ⌘⇧O and ⌘\ mean nothing in a field, so they work while typing too (U-11): a chat focuses its composer, and the
+      // browser's own binding ran instead.
       if (isKey(e, 'o') && e.shiftKey) { e.preventDefault(); if (!e.repeat) ui.newChat(); return }
       if ((e.code === 'Backslash' || e.key === '\\') && !e.shiftKey && !ui.phone) { e.preventDefault(); if (!e.repeat) ui.toggleSidebar() }
     }

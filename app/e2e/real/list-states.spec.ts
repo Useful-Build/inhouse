@@ -1,0 +1,60 @@
+// Lists being read, and lists whose read failed, on the test build (U-03, U-04). The pages are real; the test holds or
+// fails one route at a time with `page.route`. It would fail if: Today showed the day-one screen ("We're setting up")
+// while its lists were still read; a page said "nothing here" while its list was read or after its read failed; a failed
+// read offered no Retry, or Retry didn't load the list; or opening a stored chat showed a blank thread with no sign.
+import type { Page } from '@playwright/test'
+import { expect, test } from '../support/test-build/index.js'
+import { open, signInAs } from '../support/clients/real.js'
+import { createChat } from '../api/chat-kit.ts'
+import { actor } from '../api/kit.ts'
+
+/** Holds every request matching `glob` until the returned release is called. */
+async function hold(page: Page, glob: string) {
+  let release!: () => void
+  const held = new Promise<void>(r => { release = r })
+  await page.route(glob, async route => { await held; await route.fallback() })
+  return release
+}
+
+test('Today never shows the day-one screen while its lists are read: the skeleton does', async ({ page, context }) => {
+  await signInAs(context, 'admin')
+  const releases = await Promise.all(['**/api/tools', '**/api/today*', '**/api/routines*'].map(g => hold(page, g)))
+  // Watch the whole time, not only at the end: the flash was a moment long.
+  await page.addInitScript(() => {
+    const w = window as unknown as { sawSetup: boolean }
+    w.sawSetup = false
+    new MutationObserver(() => { if (document.body?.textContent?.includes("We're setting up")) w.sawSetup = true })
+      .observe(document, { subtree: true, childList: true, characterData: true })
+  })
+  await open(page, 'admin', '#/today')
+  try {
+    await expect(page.locator('[data-list-loading]').first()).toBeAttached()
+  } finally { releases.forEach(r => r()) }
+  await expect(page.locator('[data-list-loading]')).toHaveCount(0)
+  expect(await page.evaluate(() => (window as unknown as { sawSetup: boolean }).sawSetup), "\"We're setting up\" showed while the lists were read").toBe(false)
+})
+
+test('a failed skills read says so with Retry, never "No skills in this list", and Retry loads the list', async ({ page, context }) => {
+  await signInAs(context, 'admin')
+  let fail = true
+  await page.route('**/api/skills', route => (fail && route.request().method() === 'GET' ? route.fulfill({ status: 500, json: { error: { code: 'unavailable' } } }) : route.fallback()))
+  await open(page, 'admin', '#/skills')
+  const alert = page.getByRole('alert').filter({ hasText: "Couldn't load your skills." })
+  await expect(alert).toBeVisible()
+  await expect(page.getByText('No skills in this list.')).toHaveCount(0)
+  fail = false
+  await alert.getByRole('button', { name: 'Retry' }).click()
+  await expect(alert).toHaveCount(0)
+  await expect(page.locator('[data-list-loading]')).toHaveCount(0)
+})
+
+test('opening a stored chat shows a quiet loading state until its history is in', async ({ page, context, request }) => {
+  const chatId = await createChat(request, actor('memberA'), undefined, 'Loading state')
+  await signInAs(context, 'dana')
+  const release = await hold(page, `**/api/chats/${chatId}`)
+  await open(page, 'dana', `#/chats/${chatId}`)
+  try {
+    await expect(page.locator('[data-chat-loading]')).toBeVisible()
+  } finally { release() }
+  await expect(page.locator('[data-chat-loading]')).toHaveCount(0)
+})

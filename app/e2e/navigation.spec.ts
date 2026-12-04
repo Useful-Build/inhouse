@@ -21,7 +21,7 @@ const paletteInput = (page: Page) => palette(page).getByRole('combobox')
 const tip = (page: Page, text: string | RegExp) => page.getByRole('tooltip').filter({ hasText: text })
 const composer = (page: Page) => page.getByRole('textbox', { name: /^(Ask|Message) Inhouse$/ })
 
-test('Palette: open a chat and a settings page, run New chat, Escape gives focus back; shortcuts skip fields except ⌘K', async ({ fx, page }) => {
+test('Palette: open a chat and a settings page, run New chat, Escape gives focus back; ⌘K, ⌘⇧O and ⌘\\ work while typing', async ({ fx, page }) => {
   await start(page, fx)
 
   // ⌘K opens it with the search field focused; filter to one chat and open it with Enter.
@@ -58,9 +58,9 @@ test('Palette: open a chat and a settings page, run New chat, Escape gives focus
   await expect.poll(() => hash(page)).toBe('#/chats/new')
   await expect(header(page)).toContainText('New chat')
 
-  // The visible entry: the sidebar's Search row, with ⌘K shown on the row. Escape closes the palette and focus goes back to it.
+  // The visible entry (U-11): Search in the sidebar's head, where New chat was. Escape closes the palette and focus goes back to it.
   const search = side(page).getByRole('button', { name: 'Search', exact: true })
-  await expect(search).toContainText(/⌘\s*K|Ctrl\+K/)
+  await expect(search).toHaveAttribute('aria-keyshortcuts', /Meta\+K|Control\+K/)
   await search.click()
   await expect(palette(page)).toBeVisible()
   await page.keyboard.press('Escape')
@@ -75,14 +75,38 @@ test('Palette: open a chat and a settings page, run New chat, Escape gives focus
   await expect(composer(page)).toBeFocused()
   await expect(composer(page)).toHaveValue('half a question')
 
-  // ⌘⇧O doesn't fire while typing, and does from the page.
-  await page.goto('/?demo#/today')
+  // ⌘⇧O works while typing too (U-11: a chat focuses its composer), and the draft waits for when that chat opens again.
+  await page.goto('/?demo#/chats/refunds')
   await composer(page).fill('typing here')
   await page.keyboard.press('ControlOrMeta+Shift+O')
-  await expect.poll(() => hash(page)).toBe('#/today')
-  await page.locator('main').focus()
-  await page.keyboard.press('ControlOrMeta+Shift+O')
   await expect.poll(() => hash(page)).toBe('#/chats/new')
+  await expect(composer(page)).toHaveValue('')
+  await page.goto('/?demo#/chats/refunds')
+  await expect(composer(page)).toHaveValue('typing here')
+})
+
+test('Sidebar (U-11): New chat is the first row, above Today, and selected on a blank new chat; Search is in the head; the rail has New chat first', async ({ fx, page }) => {
+  await start(page, fx)
+  // By the elements themselves (a row's text starts with its icon's ligature name): Search, New chat, Today, in that order.
+  const order = await side(page).getByRole('button').evaluateAll(els => ({
+    search: els.findIndex(e => e.getAttribute('aria-label') === 'Search'),
+    newChat: els.findIndex(e => e.hasAttribute('data-new-chat')),
+    today: els.findIndex(e => (e.textContent ?? '').includes('Today')),
+  }))
+  expect(order.newChat, 'New chat is a sidebar row').toBeGreaterThanOrEqual(0)
+  expect(order.search, 'Search comes before New chat (the head)').toBeLessThan(order.newChat)
+  expect(order.newChat).toBeLessThan(order.today)
+  const row = side(page).locator('[data-new-chat]')
+  await expect(row).toContainText(/⌘\s*⇧\s*O|Ctrl\+Shift\+O/)
+  await row.click()
+  await expect.poll(() => hash(page)).toBe('#/chats/new')
+  await expect(row).toHaveAttribute('aria-current', 'page')
+  await shot(page, 'sidebar-new-chat-first')
+  // The rail: New chat, then Search.
+  await page.getByRole('button', { name: 'Sidebar', exact: true }).click()
+  const rail = await side(page).getByRole('button').evaluateAll(els => ({ newChat: els.findIndex(e => e.hasAttribute('data-new-chat')), search: els.findIndex(e => e.getAttribute('aria-label') === 'Search') }))
+  expect(rail.newChat).toBeGreaterThanOrEqual(0)
+  expect(rail.newChat).toBeLessThan(rail.search)
 })
 
 test('Palette over the problem panel: Escape closes only the palette; the palette search ignores internal ids', async ({ fx, page }) => {

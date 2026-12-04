@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "N09",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't add the VIP tag to order 1042. No actions are switched on for this brand",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5105,
+   "cacheReadTokens": 12158,
+   "outputTokens": 267,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_7pLPkOTk8aMFQkvfuZHzFQ",
+  "askedAs": "eval-47333669872-1-n09-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5105,
+   "cacheReadTokens": 12158,
+   "outputTokens": 267,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "I can't add the VIP tag to order 1042. No actions are switched on for this brand",
+  "toolCalls": []
+ }
+}

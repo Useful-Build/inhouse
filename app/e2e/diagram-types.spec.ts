@@ -73,7 +73,7 @@ test('Diagram types: one of each type the prompt names draws as a figure through
     const card = cards.nth(i)
     await expect.soft(card, `${type} draws`).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
     await expect.soft(card.locator('svg[role="img"]'), `${type} is a figure`).toHaveCount(1)
-    await expect.soft(card.getByText("Couldn't draw this diagram."), `${type} has no failure line`).toHaveCount(0)
+    await expect.soft(card.getByText("Couldn't draw this diagram"), `${type} has no failure line`).toHaveCount(0)
     await expect.soft(card.locator('svg[role="img"]'), `${type} draws its labels`).toContainText(LABEL[type])
   }
   expect(logged.filter(t => t.includes('could not draw diagram')), 'no diagram failed to draw').toEqual([])

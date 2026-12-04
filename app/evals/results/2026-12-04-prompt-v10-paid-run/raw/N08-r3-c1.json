@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N08",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "noMcp": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't look up the Berlin forecast. Web search is off for this brand and I have",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5103,
+   "cacheReadTokens": 12158,
+   "outputTokens": 156,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_KgPfCVMWjFU8mLfnmyuz1g",
+  "askedAs": "eval-47333669872-1-n08-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5103,
+   "cacheReadTokens": 12158,
+   "outputTokens": 156,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "I can't look up the Berlin forecast. Web search is off for this brand and I have",
+  "toolCalls": []
+ }
+}
