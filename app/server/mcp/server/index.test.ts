@@ -30,6 +30,8 @@ const THE_20 = [
   'team_request_create', 'team_request_list',
   // P6a brand skills (master plan standing decision 6).
   'skill_save',
+  // Stage 2 S-38: the Library tools.
+  'library_search', 'library_get',
 ]
 const THE_6 = ['memory_search', 'memory_save', 'approval_request', 'question_ask', 'history_search', 'notification_send']
 const BUILT = ['memory_search', 'memory_save', 'memory_update', 'memory_forget', 'memory_list', 'history_search', 'history_read',
@@ -44,7 +46,9 @@ const BUILT = ['memory_search', 'memory_save', 'memory_update', 'memory_forget',
   // P6a brand skills.
   'skill_save',
   // Stage 1 M2-E: the approval tools (their own tests: tools/approvals/tools.test.ts).
-  'approval_request', 'approval_get', 'approval_list', 'approval_withdraw']
+  'approval_request', 'approval_get', 'approval_list', 'approval_withdraw',
+  // Stage 2 S-38: the Library tools (their own tests: tools/library/tools.test.ts).
+  'library_search', 'library_get']
 
 /** `extra`: more of the handler's deps (Stage 1 M2-Q's `questions`). */
 type Extra = { questions?: boolean }
@@ -124,7 +128,7 @@ describe('tools/list (failure 2)', () => {
       expect(t.description.length, t.name).toBeGreaterThan(30)
       if (!THE_6.includes(t.name)) expect(t._meta, t.name).toBeUndefined()
     }
-    expect(tools.filter(t => t.annotations.readOnlyHint === true).map(t => t.name)).toEqual(['memory_search', 'memory_list', 'approval_get', 'approval_list', 'routine_list', 'history_search', 'history_read', 'member_find', 'team_request_list'])
+    expect(tools.filter(t => t.annotations.readOnlyHint === true).map(t => t.name)).toEqual(['memory_search', 'memory_list', 'approval_get', 'approval_list', 'routine_list', 'history_search', 'history_read', 'member_find', 'team_request_list', 'library_search'])
     expect(tools.filter(t => t.annotations.destructiveHint === true).map(t => t.name)).toEqual(['memory_forget', 'approval_withdraw', 'routine_delete'])
     // The built tools take what agent-tools says their parameters hold.
     const props = (name: string) => Object.keys((tools.find(t => t.name === name)!.inputSchema as unknown as { properties: Record<string, unknown> }).properties).sort()
