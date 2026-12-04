@@ -442,7 +442,7 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
         thinking: ['Checking allowed websites…'],
         delayMs: 800,
         trace: 'generic',
-        parts: [{ type: 'text', text: `That website (${host}) isn't in Websites it may open under Settings > Inhouse agent, so I can't open it. An admin can add it there.` }],
+        parts: [{ type: 'text', text: `That website (${host}) isn't in Websites it may read under Settings > Inhouse agent, so I can't open it. An admin can add it there.` }],
       }
     }
     return {
@@ -478,7 +478,7 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
   }
 
   if (!fetchOn || allowed.length === 0) {
-    const reason = !fetchOn ? 'Read web pages is turned off' : 'Websites it may open is empty'
+    const reason = !fetchOn ? 'Read web pages is turned off' : 'Websites it may read is empty'
     return {
       thinking: ['Searching the web…', 'Checking snippet results…'],
       delayMs: 1200,
@@ -592,7 +592,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
       thinking: s.thinking, delayMs: s.delayMs, trace: h.k.traceKey(s.trace),
       parts: [text(s.reply.find(x => x.type === 'text')!.text!), { type: 'skill', skill }],
       after: (info, replaces) => {
-        const def: SkillDef = { n: skill.name, d: skill.desc, icon: 'menu_book', need: 0, by: `${h.k.meName()}, in a chat`, used: 'New today', mine: true, visibility: 'private' }
+        const def: SkillDef = { n: skill.name, d: skill.desc, icon: 'menu_book', need: 0, by: `${h.k.meName()}, in a chat`, used: 'New today', mine: true, canChange: true, visibility: 'private' }
         // Regenerate or Edit of the question that made a skill updates that skill instead of adding a second.
         const old = replaces ? h.runInfo.get(replaces)?.skill : undefined
         const at = old === undefined ? -1 : h.state.skillsExtra.findIndex(x => x.n === old)

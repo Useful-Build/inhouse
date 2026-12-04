@@ -24,10 +24,10 @@ const names = (a: InstanceType<typeof MockAgent>) => a.read().skills.map(s => s.
 const errorOf = (p: Promise<unknown>) => p.then(() => 'resolved', (e: unknown) => e)
 
 describe('the mock: brand skills', () => {
-  it('the sample has one brand skill its admin may change; ours carry no canChange', () => {
+  it('the sample has brand skills its admin may change (one shared, two private to other people); ours carry no canChange', () => {
     const a = fresh()
     const mine = a.read().skills.filter(s => s.mine)
-    expect(mine.map(s => [s.n, s.canChange])).toEqual([[BRAND, true]])
+    expect(mine.map(s => [s.n, s.canChange, s.visibility])).toEqual([[BRAND, true, 'team'], ['Return reason summary', true, 'private'], ['Creator code check', true, 'private']])
     for (const s of a.read().skills.filter(x => !x.mine)) expect(s.canChange).toBeUndefined()
   })
 
@@ -55,5 +55,37 @@ describe('the mock: brand skills', () => {
     const a = fresh({ server: { skillsChanged: { [BRAND]: changed, [ours]: changed } } })
     expect(a.read().skills.find(s => s.n === BRAND)).toMatchObject({ updatedAt: changed, used: 'Changed today' })
     expect(a.read().skills.find(s => s.n === ours)!.used).not.toBe('Changed today')
+  })
+
+  it('shares a skill with the team and takes it back, and it stays after a reload (Stage 2 A1)', async () => {
+    const a = fresh()
+    const vis = (m: InstanceType<typeof MockAgent>, n: string) => m.read().skills.find(s => s.n === n)?.visibility
+    await a.setSkillSharing('Return reason summary', 'team')
+    expect(vis(a, 'Return reason summary')).toBe('team')
+    expect(vis(new MockAgent(), 'Return reason summary')).toBe('team')
+    await a.setSkillSharing(BRAND, 'private')
+    expect(vis(a, BRAND)).toBe('private')
+  })
+
+  it('shares a skill made in a chat (private until then), and refuses one of the Inhouse team\'s', async () => {
+    const made = { n: 'Weekly wholesale report', d: 'Writes it.', icon: 'menu_book', need: 0, by: 'Sam Mercer, in a chat', used: 'New today', mine: true, canChange: true, visibility: 'private' }
+    const a = fresh({ skillsExtra: [made] })
+    await a.setSkillSharing(made.n, 'team')
+    expect(a.getSnapshot().skillsExtra[0]!.visibility).toBe('team')
+    const ours = a.read().skills.find(s => !s.mine)!.n
+    expect(await errorOf(a.setSkillSharing(ours, 'team'))).toMatchObject({ code: 'forbidden' })
+    expect(await errorOf(a.setSkillSharing('No such skill', 'team'))).toMatchObject({ code: 'conflict' })
+  })
+
+  it("a Member sees the team's skills and their own, never another person's private one, and changes only their own", async () => {
+    const a = fresh()
+    a.setDemo({ scenario: 'Normal', viewAs: 'member' })
+    expect(names(a)).toContain(BRAND)
+    expect(names(a)).not.toContain('Return reason summary')
+    expect(names(a)).not.toContain('Creator code check')
+    // The member is Sam: the team's skill Sam made is theirs to change; one made by someone else is not.
+    expect(a.read().skills.find(s => s.n === BRAND)!.canChange).toBe(true)
+    await a.setSkillSharing(BRAND, 'private')
+    expect(a.read().skills.find(s => s.n === BRAND)!.visibility).toBe('private')
   })
 })

@@ -32,6 +32,8 @@ export const REASON = {
   grantRequired: 'grant_required',
   // A3: a monthly cap above the Inhouse team's ceiling.
   overCeiling: 'over_ceiling',
+  // Stage 2 A1 (route 87): a team skill whose maker has left can't go back to private.
+  noOwner: 'no_owner',
 } as const satisfies Record<string, ErrorReason>
 /** Stage 1 M3 (N22): a batch answer whose totals no longer match the stored items (its own export, as NOTIFY_REASON's). */
 export const TOTALS_CHANGED = 'totals_changed' satisfies ErrorReason
@@ -56,3 +58,16 @@ export const CONNECT_ERROR_PARAM = 'connect_error'
  * and a route landed before the package that fills it. Apart from REASON for the reason NOTIFY_REASON gives above (the entry never reads them).
  */
 export const CONNECT_REFUSAL = { off: 'connections_off', notBuilt: 'not_built' } as const satisfies Record<string, ErrorReason>
+
+/**
+ * Route 87's `no_owner` refusal in plain words: a team skill whose maker's data is deleted can't be switched back to private (it
+ * would load in nobody's chats).
+ */
+export const BRAND_SKILL_NO_OWNER_TEXT = 'The person who made this skill has left, so with sharing off it would be used in nobody\'s chats. If the team shouldn\'t use it any more, delete it instead.'
+
+/**
+ * A monthly cap above the Inhouse team's ceiling, in plain words (A3): the refusal under the cap field and the one route 10
+ * gives (`over_ceiling`) say the same. `ceiling` is money text ("$500"), named only when it is.
+ */
+export const overCeilingText = (ceiling: string | undefined, valid: boolean): string =>
+  `That's more than the ${ceiling !== undefined && valid ? `${ceiling} ` : ''}limit Inhouse sets for your team. Pick a lower amount.`

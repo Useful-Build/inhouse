@@ -163,6 +163,36 @@
       ]
     },
     {
+      "n": "Return reason summary",
+      "d": "Groups this week's return reasons and flags any product over 5%.",
+      "icon": "assignment_return",
+      "need": 0,
+      "by": "Priya Shah",
+      "used": "4 times",
+      "mine": true,
+      "visibility": "private",
+      "updatedAt": "-2d 11:05",
+      "tools": [
+        "shopify"
+      ],
+      "example": "Why are returns up this week?"
+    },
+    {
+      "n": "Creator code check",
+      "d": "Checks which creator discount codes were used this week and what they sold.",
+      "icon": "sell",
+      "need": 0,
+      "by": "Leo Park",
+      "used": "2 times",
+      "mine": true,
+      "visibility": "private",
+      "updatedAt": "-4d 15:40",
+      "tools": [
+        "shopify"
+      ],
+      "example": "How is the creator code doing this week?"
+    },
+    {
       "n": "Ticket review",
       "d": "Reads new tickets and says who needs to hear from you first, and what to tell them.",
       "icon": "support_agent",

@@ -79,10 +79,10 @@ test('An Admin flips Search the web and Read web pages, and they stay after a re
   await open(page, 'admin', '#/settings/team-agent')
   const search = main.getByRole('switch', { name: 'Search the web', exact: true })
   const read = main.getByRole('switch', { name: 'Read web pages', exact: true })
-  // The defaults: search off, reading on. Which websites it may open is the Admin's too since A2: a field, with the seeded list.
+  // The defaults: search off, reading on. The websites it may read are a list below them (no field: Add is its own row).
   await expect(search).not.toBeChecked()
   await expect(read).toBeChecked()
-  await expect(main.getByRole('textbox', { name: 'Websites it may open', exact: true })).toHaveValue('example.com')
+  await expect(main.getByRole('region', { name: 'Websites it may read', exact: true })).toContainText('example.com')
   try {
     await Promise.all([savedBrand(page, 't:websearch'), search.click()])
     await expect(search).toBeChecked()
@@ -147,32 +147,36 @@ test('A Member reads the web switches and both spend fields as text, with no con
   for (const name of ['Monthly cap', 'Job budget']) await expect(main.getByRole('textbox', { name, exact: true })).toHaveCount(0)
 })
 
-// A2 (Stage 2): an Admin edits the websites the agent may open; the default is the list, and only the Inhouse team can save
-// the mode that opens every public website, so the choice on the row is fixed. It would fail if an Admin couldn't save the
-// list (the list was Inhouse-only before A2), or if the screen still offered a choice an Admin's click can't make true.
-test('An Admin edits the websites the agent may open, and the choice stays the list', async ({ page, context }) => {
+// A2 (Stage 2, mockup 2B): an Admin adds and removes websites in a list. A pasted link shows the name it adds, a name the agent
+// can never reach is refused under the field, and only the Inhouse team can save the mode that opens every public website, so
+// the list is always what decides. It would fail if an Admin couldn't save the list (Inhouse-only before A2), if a link added
+// its path, or if a refusal only showed as a toast.
+test('An Admin adds and removes websites in the list, and a pasted link adds only the site', async ({ page, context }) => {
   test.skip(phone(page.viewportSize()?.width), 'a phone reads team settings as text')
   await signInAs(context, 'admin')
   const main = page.getByRole('main')
   await open(page, 'admin', '#/settings/team-agent')
-  const choice = main.getByRole('combobox', { name: 'Websites it may open: Only the websites listed', exact: true })
-  const list = main.getByRole('textbox', { name: 'Websites it may open', exact: true })
+  const sites = main.getByRole('region', { name: 'Websites it may read', exact: true })
+  const field = sites.getByRole('textbox', { name: 'Add a website', exact: true })
   const saved = () => page.waitForResponse(r => r.request().method() === 'PUT' && decodeURIComponent(new URL(r.url()).pathname).endsWith('/t:webfetch')).then(r => { expect(r.status()).toBe(200) })
-  // The seeded brand has a list saved: only those websites, and the choice is fixed.
-  await expect(choice).toBeVisible()
-  await expect(choice).toBeDisabled()
-  await expect(list).toHaveValue('example.com')
+  // The seeded brand has a list saved: only that website.
+  await expect(sites).toContainText('example.com')
   try {
-    await list.fill('example.com\ndocs.example.com')
-    await Promise.all([saved(), list.blur()])
+    await field.fill('https://www.Docs.example.com/wholesale/catalog?x=1')
+    await expect(sites).toContainText('Adds docs.example.com')
+    await Promise.all([saved(), sites.getByRole('button', { name: 'Add website', exact: true }).click()])
+    await expect(sites.getByRole('button', { name: 'Remove docs.example.com', exact: true })).toBeVisible()
     await page.reload()
-    await expect(list).toHaveValue('example.com\ndocs.example.com')
+    await expect(sites).toContainText('docs.example.com')
+    // A name the agent can never reach is refused under the field, with no request sent.
+    await field.fill('https://erp.local/login')
+    await expect(sites).toContainText('erp.local is a name inside a network')
+    await expect(sites.getByRole('button', { name: 'Add website', exact: true })).toBeDisabled()
   } finally {
-    // Put the seeded list back. An unchanged list sends no PUT to wait for (the field skips it), so type and wait only when it differs.
-    if ((await list.inputValue()) !== 'example.com') {
-      await list.fill('example.com')
-      await Promise.all([saved(), list.blur()])
-    }
-    await expect(list).toHaveValue('example.com')
+    // Put the seeded list back.
+    const remove = sites.getByRole('button', { name: 'Remove docs.example.com', exact: true })
+    if (await remove.count()) await Promise.all([saved(), remove.click()])
+    await expect(sites.getByRole('button', { name: 'Remove docs.example.com', exact: true })).toHaveCount(0)
+    await expect(sites).toContainText('example.com')
   }
 })

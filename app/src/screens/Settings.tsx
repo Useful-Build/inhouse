@@ -15,15 +15,16 @@ import { LoadError } from '../ui/retry'
 import { InviteDialog } from './settings/InviteDialog'
 import { Permissions } from './settings/Permissions'
 import { Ceiling } from './settings/Ceiling'
+import { WebsiteList } from './settings/WebsiteList'
+import { SpendBar } from './settings/SpendBar'
 import { GiveQuestion } from './settings/GiveQuestion'
-import { allowance, mayEditNotify, pageResources, showsRemove } from './settings/allowance'
+import { allowance, mayEditNotify, mayEditWebsites, pageResources, showsRemove } from './settings/allowance'
 import { readParts } from './settings/read-text'
 import { single } from './settings/single'
 import { tell } from './settings/write'
 import { useNotifyChannels } from './settings/notify-channels'
 import { waitingList } from './settings/waiting-list'
 import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { PHOTO_MAX_BYTES, PHOTO_TYPES, PhotoDecodeError, squarePhoto } from '../ui/photo'
 import { checkField, hasSlack, menuFor, settingsPage } from './settings/content'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -79,32 +80,10 @@ const fieldProps = (row: Row, disabled: boolean): ComponentProps<typeof Input> =
  * A settings text field. A plain field saves as you type. A typed one (an amount, an email) is checked when it loses
  * focus or on Enter: a wrong value shows why under the field and isn't saved; a right one is saved, in its tidy form.
  */
-function TextField({ row, disabled, onAsk }: { row: Row; disabled: boolean; onAsk: (a: Ask) => void }) {
-  if (row.type === 'hosts') return <HostsField row={row} disabled={disabled} onAsk={onAsk} />
+function TextField({ row, disabled }: { row: Row; disabled: boolean }) {
   return row.type
     ? <TypedField key={row.key} row={row} type={row.type} disabled={disabled} />
     : <PlainField row={row} disabled={disabled} />
-}
-
-const ANY_SITE = 'Any public website'
-const LISTED_SITES = 'Only the websites listed'
-
-/**
- * The websites it may open: a choice first, then the list. Since A2 the choice is always pinned (only the Inhouse team
- * saves a mode, and no mode is the list), so it shows what the server decides; the list is the Admin's to edit.
- */
-function HostsField({ row, disabled, onAsk }: { row: Row; disabled: boolean; onAsk: (a: Ask) => void }) {
-  const save = (value: string | null) => tell(agent.setSetting(row.key!, value), row)
-  return (
-    <div className="flex max-w-full flex-col items-end gap-2.5">
-      <Select label={row.title} value={row.reach === 'open' ? ANY_SITE : LISTED_SITES} options={[ANY_SITE, LISTED_SITES]} disabled={disabled || row.pinned} minWidth={200} onChange={v => {
-        if (v === LISTED_SITES) save('')
-        else if (row.value.trim()) onAsk({ title: 'Allow any public website?', text: 'This clears the list of websites.', action: 'Allow any website', gives: true, go: () => save(null) })
-        else save(null)
-      }} />
-      {row.reach !== 'open' && <TypedField key={row.key} row={row} type="hosts" disabled={disabled} />}
-    </div>
-  )
 }
 
 /**
@@ -139,7 +118,7 @@ function TypedField({ row, type, disabled }: { row: Row; type: FieldType; disabl
   const common = fieldProps(row, disabled)
   const errorId = `field-error-${row.key}`
   const commit = () => {
-    const r = checkField(type, draft)
+    const r = checkField(type, draft, row.limit)
     if ('error' in r) { setError(r.error); return }
     setError(null)
     if (r.value === row.value) { setDraft(r.value); return }
@@ -149,14 +128,9 @@ function TypedField({ row, type, disabled }: { row: Row; type: FieldType; disabl
   }
   return (
     <div className="flex max-w-full flex-col items-end gap-1.5">
-      {type === 'hosts'
-        // A list: Enter adds a line, and the list is checked when the field loses focus.
-        ? <Textarea aria-label={row.title} disabled={disabled} autoComplete="off" spellCheck={false} rows={4} value={draft} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined}
-            className="box-border w-55 max-w-full rounded-lg bg-card px-3.25 py-2 text-base text-foreground shadow-none focus-visible:border-foreground/45 focus-visible:shadow-halo focus-visible:ring-0 md:text-base"
-            onChange={e => { setDraft(e.target.value); if (error) setError(null) }} onBlur={commit} />
-        : <Input {...common} value={draft} inputMode={type === 'money' || type === 'jobBudget' ? 'decimal' : 'email'} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined}
-            onChange={e => { setDraft(e.target.value); if (error) setError(null) }}
-            onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commit() } }} />}
+      <Input {...common} value={draft} inputMode={type === 'money' || type === 'jobBudget' ? 'decimal' : 'email'} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined}
+        onChange={e => { setDraft(e.target.value); if (error) setError(null) }}
+        onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commit() } }} />
       {error && <p id={errorId} className="m-0 w-55 max-w-full text-sm text-destructive-text">{error}</p>}
     </div>
   )
@@ -220,7 +194,7 @@ function Control({ row, locked, on, onToggle, onAsk, readOnly, denied, effortOk,
         : select
     }
     case 'text':
-      return <TextField row={row} disabled={locked || !row.key} onAsk={onAsk} />
+      return <TextField row={row} disabled={locked || !row.key} />
     case 'value':
       return row.value ? <span className="text-right text-base text-foreground-2">{row.value}</span> : null
     case 'button':
@@ -437,7 +411,9 @@ export function Settings() {
           {setTab === 'you-permissions' && <Permissions />}
           {/* Stage 1 M3-C: What the agent can do draws itself too. */}
           {setTab === 'team-ceiling' && <Ceiling />}
-          {page.sections.filter(sec => sec.rows.length > 0 || sec.empty).map((sec, si) => (
+          {page.sections.filter(sec => sec.rows.length > 0 || sec.empty || sec.websites || sec.spend).map((sec, si) => sec.spend ? <SpendBar key={`${si}|${sec.label}`} info={sec.spend} /> : sec.websites ? (
+            <WebsiteList key={`${si}|${sec.label}`} saved={sec.websites.saved} open={sec.websites.open} editable={!readOnly && mayEditWebsites(me?.can, demo === null, me?.role)} />
+          ) : (
             <section key={`${si}|${sec.label}`} className={sec.label ? undefined : 'mt-4.5'}>
               {sec.label && <SectionHeader title={sec.label} className="mt-6 mb-2.5" />}
               {sec.empty && <EmptyState>{sec.empty}</EmptyState>}
