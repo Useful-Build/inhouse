@@ -10,6 +10,7 @@ import type { SqlValue, Stmt } from '../db/sql.ts'
 import { decideCore, memberHolder } from '../permissions/decide.ts'
 import { alwaysAllowStmts, instructionShaOf } from '../permissions/grants.ts'
 import { mcpWritesOn } from '../permissions/mcp-writes.ts'
+import { membersApproveSql } from '../permissions/members-approve.ts'
 import { NUDGE_AFTER } from '../permissions/policy.ts'
 import { resolve } from '../permissions/resolve.ts'
 import type { DecideCtx, Proposed, Resolved, Verdict } from '../permissions/types.ts'
@@ -510,6 +511,8 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const mine = stamped(actionId, stamp)
       const approving = input.choice !== 'deny'
       const sendAt = nowMs + timing().holdMs
+      // Stage 2 S-40: a member's Approve on a connected tool's write passes only while that tool is still the one marked
+      // "members can approve" (members-approve.ts), read in the update itself: a mark removed while the card waited stops it.
       // The card's kind, in SQL: an `ask` card takes Allow once and Always allow, an exact one Approve (card.ts `kindOf`;
       // Stage 2 S-41: a routine's card is an ask card only when it carries its routine).
       // Only a single action is answered here (a batch's answer is `answerBatch`'s).
@@ -521,7 +524,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
              approved_epoch = (SELECT epoch FROM outbox_gate WHERE id = 1), send_at_ms = ?, grant_id = NULL, lapsed_reason = NULL,
              updated_at_ms = ?, stamp = ?
            WHERE id = ? AND rev = ? AND state = 'waiting' AND ${ANSWERER} AND expires_at_ms > ? AND ${kindSql}
-             AND ${mayDo('?', entry.memberMay)} AND EXISTS (${GATE_OPEN}) AND ${CHAT_NOT_DELETED} AND ${WITHIN_UNITS_MAX}`,
+             AND ${mayDo('?', entry.memberMay, entry.connector === 'mcp' ? membersApproveSql('outbox_actions') : undefined)} AND EXISTS (${GATE_OPEN}) AND ${CHAT_NOT_DELETED} AND ${WITHIN_UNITS_MAX}`,
           actor.memberId, nowMs, sendAt, nowMs, stamp, actionId, input.ifRev, actor.memberId, actor.memberId, nowMs, actor.memberId,
         )
         : stmt(

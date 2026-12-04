@@ -37,7 +37,7 @@ import type { Permission } from '../../shared/contract/permissions'
 import type { CeilingList, CeilingRow, UpdateCeilingInput } from '../../shared/contract/ceiling'
 import type { Question } from '../../shared/contract/questions'
 import type { Job, JobOutcome } from '../../shared/contract/jobs'
-import { MEMBER_ID_PATTERN, meetsRule, settingRow } from '../../shared/contract/settings-table'
+import { MEMBER_ID_PATTERN, MEMBERS_APPROVE_SETTING, meetsRule, membersApproveTool, settingRow } from '../../shared/contract/settings-table'
 import { isSupportedTimeZone } from '../lib/format'
 import { PRODUCT_STAGE, hasDraft, pendingIds } from '../state/derive'
 
@@ -121,10 +121,16 @@ const FINISHED = 'That answer has already finished.'
 const SEND_HOLD_MS = 10_000
 const THINKING_STEP_MS = 800
 
+/**
+ * Settings the demo's brand starts with. Stage 2 S-40: its Admin marked Larkdesk (connected by address) "members can
+ * approve", so "View as" a Member approves their own Larkdesk card; any other connected tool's changes wait for an admin.
+ */
+const DEMO_SETTINGS: Readonly<Record<string, string>> = { [MEMBERS_APPROVE_SETTING]: 'mcp:larkdesk' }
+
 const initialState = (): AgentState => ({
   approved: {}, sent: {}, undone: {}, edits: {}, paused: null, toggles: { 't:websearch': true },
   routinesExtra: [], skillsExtra: [], requestedTools: {}, requestedSkills: {}, toolPaused: {},
-  forgot: {}, settings: {}, teamRequests: [], readNotices: {}, libraryDeleted: {},
+  forgot: {}, settings: { ...DEMO_SETTINGS }, teamRequests: [], readNotices: {}, libraryDeleted: {},
   setAside: {},
   routinesDeleted: {}, routineRuns: [],
   // managing chats
@@ -558,7 +564,7 @@ const sanitize = (raw: unknown): Loaded => {
     server.grant = { ...server.grant, endedAt: instantOf(demoNow(demoStartedAt).getTime()), endedBy: ME_ID }
   }
   // An approval rule's approver saved by name converts to the member id (or `anyone`).
-  const settings: Record<string, string> = {}
+  const settings: Record<string, string> = raw.settings === undefined ? { ...DEMO_SETTINGS } : {}
   for (const [k, v] of Object.entries(legacy)) {
     if (k.startsWith('p:') || k.startsWith('photo:')) continue
     if (/^a:\d+$/.test(k)) { const a = v === 'Anyone who approves' ? 'anyone' : v.startsWith('m_') ? v : ID_BY_NAME.get(v); if (a && (a === 'anyone' || knownIds.has(a))) settings[k] = a; else drop(`settings.${k}`); continue }
@@ -1192,6 +1198,7 @@ export class MockAgent implements AgentClient {
       session: SESSION,
       role: () => (this.demo.viewAs === 'member' ? 'member' : 'admin'),
       paused: () => this.state.paused !== null,
+      membersApprove: () => membersApproveTool(this.state.settings[MEMBERS_APPROVE_SETTING]),
       changed: u => { this.actionListeners.forEach(l => l(u)) },
       sentBack: u => { this.sentBack = [{ ...u, id: `n-sent-back-${u.actionId}-${u.rev}` }, ...this.sentBack]; this.listeners.forEach(l => l()) },
     })

@@ -8,7 +8,9 @@
 //  3. a "this tool changed" notice: Larkdesk stays Connected, one notice says one tool is hidden and who checks it, the changed tool is
 //     Hidden and the rest work, and the bell's line for it opens the page;
 //  4. the card for an unreviewed write: it names the tool, says it is unreviewed, lists every argument by name and value in full, offers an
-//     admin Approve and No (its hold, then "Sent."), and a Member sees it wait for an admin; it is on Approvals too;
+//     admin Approve and No (its hold, then "Sent."), and a Member sees it wait for an admin; it is on Approvals too. Stage 2 S-40:
+//     the demo's Admin marked Larkdesk "members can approve", so a Member approves the same card themselves until the Admin takes
+//     the mark off on Larkdesk's page (it holds after a reload);
 //  5. a script step in a trace: the ticket chat's steps list "Running a script" and the trace window says what it asked for and got back.
 // Also: the Tool disconnected scenario says it couldn't read the tools connected by address, and lists none.
 // It would fail if any of these is missing or says something else, if the Admin's step reached another site, or if any state failed axe
@@ -265,8 +267,51 @@ test('No says it was not approved and nothing went out', async ({ page }) => {
   await expect(card).toContainText("It wasn't approved. Nothing went out.")
 })
 
-test("View as Member: the same card is theirs and waits for an admin; they can withdraw it, and see no step and none of the connection", async ({ page }) => {
+test("View as Member: Larkdesk is marked \"members can approve\", so the same card is theirs to approve; the tool's page says so in plain words", async ({ page }) => {
   await start(page, '#/approvals')
+  await viewAs(page, 'Member')
+  await expect(h1(page, 'Approvals')).toBeVisible()
+  const card = cardOf(page)
+  await expect(card).toBeVisible()
+  await expect(card.locator('[data-card-subtitle]')).toHaveText('Larkdesk · Needs your approval')
+  await expect(card.locator('[data-card-unreviewed]')).toHaveText("Your Inhouse team hasn't reviewed this tool yet, so each use needs its own OK.")
+  expect(await argsOf(page)).toEqual(ARGS)
+  await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve', 'No'])
+  await shot(page, 'demo-unreviewed-card-member-marked', true)
+  await axeClean(page, 'demo unreviewed card as a member, marked')
+  await go(page, '#/tools/mcp:larkdesk')
+  await expect(page.locator('[data-members-approve]')).toHaveText('You can approve changesYou approve your own changes in Larkdesk. Each one still shows its card first.')
+  await expect(page.locator('[data-members-approve]').getByRole('switch')).toHaveCount(0)
+  // Approve: its hold, then it went out.
+  await go(page, '#/chats/ticket-refund')
+  await cardOf(page).getByRole('button', { name: 'Approve', exact: true }).click()
+  await expect(cardOf(page)).toHaveAttribute('data-action-card', 'approved')
+  await page.clock.runFor(14_000)
+  await expect(cardOf(page)).toHaveAttribute('data-action-card', 'sent')
+})
+
+test("the Admin takes the mark off on Larkdesk's page and it holds after a reload; then, as a Member, the card waits for an admin and they can withdraw it, and see no step and none of the connection", async ({ page }) => {
+  await start(page, '#/tools/mcp:larkdesk')
+  await expect(h1(page, 'Larkdesk')).toBeVisible()
+  const row = page.locator('[data-members-approve]')
+  const sw = row.getByRole('switch', { name: 'Members can approve changes in Larkdesk' })
+  await expect(row).toHaveAttribute('data-members-approve', 'on')
+  await expect(row).toContainText('Members approve their own changes in Larkdesk. Each one still shows its card first.')
+  await shot(page, 'demo-members-approve-admin', true)
+  await axeClean(page, 'demo members approve, admin')
+  await sw.click()
+  await expect(toast(page, 'An admin approves each change in Larkdesk again.')).toBeVisible()
+  await expect(row).toHaveAttribute('data-members-approve', 'off')
+  await page.reload()
+  await expect(sw).not.toBeChecked()
+  await expect(row).toContainText('Off: an admin approves each change in Larkdesk. One connected tool at a time.')
+  await sw.click()
+  await page.reload()
+  await expect(sw).toBeChecked()
+  await sw.click()
+  await expect(sw).not.toBeChecked()
+
+  await go(page, '#/approvals')
   await viewAs(page, 'Member')
   await expect(h1(page, 'Approvals')).toBeVisible()
   const card = cardOf(page)

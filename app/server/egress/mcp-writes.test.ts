@@ -12,6 +12,11 @@
 //     row or refuses its change (the Inhouse team enables the operation there whatever the switch says);
 //  6. another tool's data reaches an untrusted connection's write (no card), or a trusted one is refused, or the check
 //     can't run and the write goes ahead.
+// Stage 2 S-40 (an Admin marks one connected tool "members can approve", `t:mcp_member_approve`):
+//  7. a member's write to the marked tool isn't an exact `unreviewed` card for themselves (it runs, asks, offers Always
+//     allow, or still waits for an admin), or someone else answers it; a write to any other connected tool stops being an
+//     admins card; a mark removed (or moved) while the card waits doesn't stop the member's answer, or one removed during
+//     the hold doesn't stop the send; an admin's own write or answer changes with the mark.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -24,8 +29,8 @@ import { claimStmt, whyRefused } from '../outbox/claim.ts'
 import { outboxFacts } from '../outbox/facts.ts'
 import { argsHaveFormatChars, argsHaveReservedKeys, argsOverCaps, argumentLines, MCP_ARGS_CAPS, mcpArgsRefusal, McpCallArgsSchema } from '../outbox/operations/mcp-tool-call.ts'
 import { openOutbox } from '../outbox/store.ts'
-import { ADMIN, ASKER, HUB_FACTS, fresh, requestCtx, rowOf, world } from '../outbox/test-support.ts'
-import { ceiling, mcpWritesSetting } from '../permissions/test-support.ts'
+import { ADMIN, ASKER, HUB_FACTS, OTHER, fresh, requestCtx, rowOf, world } from '../outbox/test-support.ts'
+import { ceiling, mcpWritesSetting, membersApproveSetting } from '../permissions/test-support.ts'
 import { runBatch } from '../db/sql.ts'
 import { ACTION_WORDS, callAction, handleActions } from './actions.ts'
 import type { ActionsRouteDeps } from './actions.ts'
@@ -422,6 +427,96 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
     for (let k = 0; k < 5; k++) expect((await w.call(k % 2 === 0 ? 'notes_notes_write' : 'desk_ticket_reply', { ...ARGS, text: `n${k}` })).isError).toBeUndefined()
     expect(await w.call('desk_ticket_reply', { ...ARGS, text: 'n5' })).toMatchObject({ isError: true, structuredContent: { error: 'too_many_waiting' } })
     expect(await count()).toBe(5)
+  })
+})
+
+describe('the mark "members can approve" (Stage 2 S-40, failure 7)', () => {
+  const OTHER_DESK: ConnectionWriteTools = {
+    ...NOTES, accountId: 'mcp:otherdesk', label: 'Other desk',
+    writeTools: [{ name: 'desk_write', hubName: 'otherdesk_desk_write', defHash: 'c'.repeat(64), description: 'Add a line.', inputSchema: { type: 'object' } }],
+  }
+  const port = () => openOutbox({ db, requestId: fresh('a'), now: () => T0 + 1, schedule: async () => {} })
+  const MEMBER = { memberId: ASKER, role: 'member' as const }
+  const idOf = (r: Awaited<ReturnType<ReturnType<typeof setup>['call']>>) => (r.structuredContent as Record<string, unknown>).approval_id as string
+  const claimAt = async (id: string, stamp: string) => {
+    await runBatch(db, [claimStmt({ actionId: id, nowMs: T0 + 20_000, pauseGen: 0, stamp })])
+    return (await rowOf(db, id))!
+  }
+  beforeEach(() => membersApproveSetting(db, '"mcp:notes"'))
+
+  it("a member's write to the marked tool is an exact card for themselves, every time: they approve it and it's claimed; no one else answers it", async () => {
+    const w = setup({ connections: [NOTES, OTHER_DESK] })
+    const r = await w.call('notes_notes_write', ARGS)
+    const id = idOf(r)
+    expect(await rowOf(db, id)).toMatchObject({ verdict: 'exact', guardrail: 'unreviewed', approver_kind: 'person', approver: ASKER, asked_by: ASKER, state: 'waiting' })
+    expect(text(r)).not.toContain("Waiting for an admin's OK")
+    // Never "Always allow", never Allow once: an exact card takes Approve only.
+    for (const choice of ['always', 'once'] as const) expect(await port().answer(MEMBER, id, { choice, ifRev: 1 })).toMatchObject({ refused: { code: 'invalid' } })
+    // Another member, and an admin, can't answer the member's own card.
+    expect(await port().answer({ memberId: OTHER, role: 'member' }, id, { choice: 'approve', ifRev: 1 })).toMatchObject({ refused: { code: 'not_found' } })
+    expect(await port().answer({ memberId: ADMIN, role: 'admin' }, id, { choice: 'approve', ifRev: 1 })).toMatchObject({ refused: { code: 'forbidden' } })
+    expect(await port().answer(MEMBER, id, { choice: 'approve', ifRev: 1 })).toMatchObject({ action: { state: 'approved', approved_by: ASKER } })
+    expect(await claimAt(id, 'st_s40_ok')).toMatchObject({ state: 'sending', stamp: 'st_s40_ok' })
+    // The next write is a new card again: no standing grant.
+    const again = idOf(await w.call('notes_notes_write', { ...ARGS, text: 'Again' }))
+    expect(await rowOf(db, again)).toMatchObject({ verdict: 'exact', guardrail: 'unreviewed', approver: ASKER, state: 'waiting', grant_id: null })
+    expect(await db.prepare("SELECT COUNT(*) AS n FROM permission_grants WHERE operation = 'mcp.tool.call'").first<number>('n')).toBe(0)
+  })
+
+  it('a write to any other connected tool stays a card for the admins: the member is refused, an admin answers it', async () => {
+    const w = setup({ connections: [NOTES, OTHER_DESK] })
+    const id = idOf(await w.call('otherdesk_desk_write', ARGS))
+    expect(await rowOf(db, id)).toMatchObject({ verdict: 'exact', guardrail: 'unreviewed', approver_kind: 'admins', approver: 'role:admin' })
+    expect(await port().answer(MEMBER, id, { choice: 'approve', ifRev: 1 })).toMatchObject({ refused: { code: 'forbidden' } })
+    expect(await port().answer({ memberId: ADMIN, role: 'admin' }, id, { choice: 'approve', ifRev: 1 })).toMatchObject({ action: { state: 'approved', approved_by: ADMIN } })
+  })
+
+  it('no mark, or a forged one, keeps every connected write an admins card', async () => {
+    for (const stored of [null, '"mcp:NOTES"', 'true', '"mcp:notes" ', 'mcp:notes']) {
+      await membersApproveSetting(db, stored)
+      const w = setup()
+      const id = idOf(await w.call('notes_notes_write', { ...ARGS, text: `forged ${String(stored)}` }))
+      expect(await rowOf(db, id), String(stored)).toMatchObject({ approver_kind: 'admins', approver: 'role:admin' })
+      await db.prepare('DELETE FROM outbox_actions').run()
+    }
+  })
+
+  it('the mark removed or moved while the card waits: the member\'s answer is refused at answer time, and the card still waits', async () => {
+    for (const after of [null, '"mcp:otherdesk"']) {
+      await membersApproveSetting(db, '"mcp:notes"')
+      const w = setup({ connections: [NOTES, OTHER_DESK] })
+      const id = idOf(await w.call('notes_notes_write', { ...ARGS, text: `moved ${String(after)}` }))
+      expect((await rowOf(db, id))!.approver).toBe(ASKER)
+      await membersApproveSetting(db, after)
+      expect(await port().answer(MEMBER, id, { choice: 'approve', ifRev: 1 }), String(after)).toMatchObject({ refused: { code: 'forbidden' } })
+      expect(await rowOf(db, id)).toMatchObject({ state: 'waiting', rev: 1, approved_by: null })
+      // Denying stays theirs: it sends nothing.
+      expect(await port().answer(MEMBER, id, { choice: 'deny', ifRev: 1 })).toMatchObject({ action: { state: 'denied' } })
+    }
+  })
+
+  it('the mark removed during the hold: the claim refuses and the approval lapses; marked again, the same row is claimed', async () => {
+    const w = setup()
+    const id = idOf(await w.call('notes_notes_write', ARGS))
+    expect(await port().answer(MEMBER, id, { choice: 'approve', ifRev: 1 })).toMatchObject({ action: { state: 'approved' } })
+    await membersApproveSetting(db, null)
+    const held = await claimAt(id, 'st_s40_off')
+    expect(held.state).toBe('approved')
+    expect(await whyRefused(db, held, T0 + 20_000, 0)).toEqual({ kind: 'lapse', reason: 'approver_not_allowed' })
+    // The control: marked again, the same statement claims it, so the mark alone held it.
+    await membersApproveSetting(db, '"mcp:notes"')
+    expect(await claimAt(id, 'st_s40_on')).toMatchObject({ state: 'sending', stamp: 'st_s40_on' })
+  })
+
+  it("an admin is unaffected: their own write is a card to themselves whatever the mark, and they answer an admins card", async () => {
+    for (const stored of [null, '"mcp:notes"', '"mcp:otherdesk"']) {
+      await membersApproveSetting(db, stored)
+      const a = setup({ ownerId: ADMIN, connections: [NOTES, OTHER_DESK] })
+      const own = idOf(await a.call('notes_notes_write', { ...ARGS, text: `admin ${String(stored)}` }))
+      expect(await rowOf(db, own), String(stored)).toMatchObject({ verdict: 'exact', guardrail: 'unreviewed', approver_kind: 'person', approver: ADMIN })
+      expect(await port().answer({ memberId: ADMIN, role: 'admin' }, own, { choice: 'approve', ifRev: 1 })).toMatchObject({ action: { state: 'approved' } })
+      expect(await claimAt(own, `st_s40_admin_${String(stored).length}`)).toMatchObject({ state: 'sending' })
+    }
   })
 })
 

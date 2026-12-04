@@ -81,7 +81,7 @@ const raw = actionsRaw as {
   operations: Record<string, RawOperation>
   singles: RawSingle[]
   resolved: Record<ActionResolution, string>
-  lapsed: { paused: string; permission_removed: string; channel_not_listed: string }
+  lapsed: { paused: string; permission_removed: string; channel_not_listed: string; approver_not_allowed: string }
   permissions: RawPermission[]
 }
 
@@ -129,6 +129,8 @@ export interface MockActionsHost {
   session: string
   /** Whether the agent is paused: no approval is taken then (the outbox's gate). */
   paused(): boolean
+  /** Stage 2 S-40: the connected tool an Admin marked "members can approve" now (`t:mcp_member_approve`), or null. */
+  membersApprove(): string | null
   /** A card changed by itself (a Pause sent it back): the `action.updated` the real client hears. */
   changed(u: { actionId: string; rev: number }): void
   /** A card in its hold was sent back by a Pause: the approver's bell notice ("Approval sent back"). */
@@ -236,6 +238,8 @@ function refundRow(h: MockActionsHost, view: 'admin' | 'member'): Row {
 /**
  * The unreviewed write the signed-in person asked in their chat (Stage 1 M4-U2b, N46): an admins card, exact, `unreviewed`, one call, never
  * grantable. As an Admin they approve it; "View as" a Member they see it wait for an admin and may withdraw it (its twin, as the refund's).
+ * Stage 2 S-40: while Larkdesk is marked "members can approve" (the demo starts so), the Member's twin is theirs to approve instead
+ * (`memberApproves`, which keeps it in step with the mark).
  */
 function closeTicketRow(h: MockActionsHost, view: 'admin' | 'member'): Row {
   const c = raw.closeTicket
@@ -388,6 +392,7 @@ export class MockActions {
 
   /** The row, sent once its hold has passed on the demo clock (the send itself takes no time here). */
   private settled(row: Row): Row {
+    if (row.card.id === raw.closeTicket.memberId && this.memberApproves(row)) return row
     if (row.card.state === 'approved' && row.sendAtMs !== null && this.h.now() >= row.sendAtMs) {
       // The claim checks the post's scope again (server/outbox/claim.ts): a channel that isn't listed lapses it, it doesn't go out.
       if (row.operation && !this.listed(row.operation)) { this.sendBack(row, raw.lapsed.channel_not_listed); return row }
@@ -509,6 +514,25 @@ export class MockActions {
    * A card in its hold goes back to waiting (N12): with the server's words for why, its buttons back, no permission behind
    * it any more, an `action.updated` and a notice to its approver.
    */
+  /**
+   * Stage 2 S-40: the member's own Larkdesk card follows the mark, as the server's answer and claim read it. Marked, it's
+   * theirs to answer (a person card, Approve and No); not marked, it waits for an admin and they may withdraw it. An approval
+   * whose mark was removed during the hold isn't sent: it waits again (true when it sent the card back).
+   */
+  private memberApproves(row: Row): boolean {
+    const marked = this.h.membersApprove() === raw.closeTicket.connection.accountId
+    if (row.card.state === 'waiting') {
+      const { waitingFor: _w, ...card } = row.card
+      row.waitingCan = marked ? { ...NONE, approve: true, deny: true } : { ...NONE, withdraw: true }
+      row.card = marked ? { ...card, approverKind: 'person', can: row.waitingCan } : { ...card, approverKind: 'admins', can: row.waitingCan, waitingFor: WAITING_FOR_ADMIN }
+    } else if (row.card.state === 'approved' && !marked && row.sendAtMs !== null && this.h.now() >= row.sendAtMs) {
+      this.sendBack(row, raw.lapsed.approver_not_allowed)
+      this.memberApproves(row)
+      return true
+    }
+    return false
+  }
+
   private sendBack(row: Row, why: string) {
     const { permissionId: _p, ...card } = row.card
     row.sendAtMs = null

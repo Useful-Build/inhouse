@@ -29,11 +29,13 @@ function world() {
   const sentBack: { actionId: string; rev: number; atMs: number }[] = []
   let slack = true
   let listed: string[] = ['ops-alerts']
+  let marked: string | null = null
   const a = new MockActions({
     now: () => now, shown: () => shown, hasTool: t => t !== 'slack' || slack, listedChannels: () => listed, meId: 'm_sam', memberId: id => `m_${id}`, role: () => role, session: 'testsession0', paused: () => paused,
+    membersApprove: () => marked,
     changed: u => { changed.push(u) }, sentBack: u => { sentBack.push(u) },
   })
-  return { a, tick: (ms: number) => { now += ms }, hide: (h: boolean) => { shown = !h }, pause: (p: boolean) => { paused = p }, as: (r: 'admin' | 'member') => { role = r }, noSlack: () => { slack = false }, list: (names: string[]) => { listed = names }, changed, sentBack, now: () => now }
+  return { a, tick: (ms: number) => { now += ms }, hide: (h: boolean) => { shown = !h }, pause: (p: boolean) => { paused = p }, as: (r: 'admin' | 'member') => { role = r }, noSlack: () => { slack = false }, list: (names: string[]) => { listed = names }, mark: (id: string | null) => { marked = id }, changed, sentBack, now: () => now }
 }
 const byTitle = (a: MockActions, title: string) => {
   const c = a.list().find(x => x.title === title)
@@ -190,6 +192,43 @@ describe('the write on an unreviewed tool (M4-U2b)', () => {
     expect(a.messages('ticket-refund').map(part).filter(Boolean)).toEqual([admin.id])
     as('member')
     expect(a.withdraw(mine.id, mine.rev)).toMatchObject({ state: 'withdrawn' })
+  })
+  // Stage 2 S-40: Larkdesk marked "members can approve" (the demo's mark, as the server reads `t:mcp_member_approve`).
+  test('marked, the Member\'s twin is theirs: Approve and No, no waiting line, never Allow once or Always allow; it holds, then goes out', () => {
+    const { a, as, mark, tick } = world()
+    mark('mcp:larkdesk')
+    as('member')
+    const mine = byTitle(a, CLOSE)
+    ActionCardSchema.parse(mine)
+    expect(mine).toMatchObject({ approverKind: 'person', guardrail: 'unreviewed', kind: 'exact', can: { approve: true, deny: true, withdraw: false, allowOnce: false, alwaysAllow: false } })
+    expect(mine.waitingFor).toBeUndefined()
+    expect(refused(() => a.answer(mine.id, mine.rev, 'always')).code).toBe('forbidden')
+    expect(a.answer(mine.id, mine.rev, 'approve')).toMatchObject({ state: 'approved', can: { undo: true } })
+    tick(DEMO_HOLD_MS)
+    expect(a.get(mine.id)).toMatchObject({ state: 'sent', result: SENT_TEXT })
+  })
+  test('another tool marked, or the mark removed while it waits, it waits for an admin again; removed in the hold, it comes back to wait', () => {
+    const { a, as, mark, tick } = world()
+    as('member')
+    mark('mcp:ledgerline')
+    expect(byTitle(a, CLOSE)).toMatchObject({ approverKind: 'admins', waitingFor: 'an admin', can: { approve: false, withdraw: true } })
+    mark('mcp:larkdesk')
+    const mine = byTitle(a, CLOSE)
+    expect(mine).toMatchObject({ approverKind: 'person', can: { approve: true } })
+    mark(null)
+    expect(refused(() => a.answer(mine.id, mine.rev, 'approve')).code).toBe('forbidden')
+    mark('mcp:larkdesk')
+    a.answer(mine.id, mine.rev, 'approve')
+    mark(null)
+    tick(DEMO_HOLD_MS)
+    expect(a.get(mine.id)).toMatchObject({ state: 'waiting', lapsed: 'The approver can no longer approve this, so it needs an OK again.', approverKind: 'admins', can: { approve: false, withdraw: true } })
+  })
+  test('the Admin\'s own card is the same whatever the mark', () => {
+    const { a, mark } = world()
+    for (const m of [null, 'mcp:larkdesk', 'mcp:ledgerline']) {
+      mark(m)
+      expect(byTitle(a, CLOSE), String(m)).toMatchObject({ approverKind: 'admins', can: { approve: true, deny: true } })
+    }
   })
   test('once settled, the agent picks the chat up again with its line for a card that went out, and for one that was refused', () => {
     const { a, tick } = world()

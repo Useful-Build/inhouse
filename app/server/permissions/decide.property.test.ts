@@ -33,6 +33,12 @@
 //  I14. excluded operation kinds never get it: a routine's call with any effect flag (money, customer data, destructive,
 //      access, a connected tool's `unreviewed`) or over the bulk threshold is never `run` or `ask` (so its card never
 //      offers Always allow), whatever routine grants exist; and a routine's `ask` never nudges.
+// Stage 2 S-40 (an Admin marks one connected tool "members can approve"), written before the code:
+//  I15. a mark that doesn't name the call's account (none, another tool, a built-in account) changes nothing;
+//  I16. a mark changes nothing for an admin or for no one to ask;
+//  I17. a mark naming the call's connected account gives a member exactly the verdict their role would get if it could
+//       approve the operation (`memberMay: true`): never an admins card, and for a connected tool's `unreviewed` write
+//       still an exact card to themselves, never `run` or `ask`, whatever grants exist.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { decideCore } from './decide.ts'
@@ -101,6 +107,27 @@ const enabled = (f: DecideFacts, r: Resolved) => f.ceiling[r.operation]?.enabled
 const withinCeiling = (f: DecideFacts, r: Resolved) => r.units <= (f.ceiling[r.operation]?.unitsMax ?? 0)
 /** The covering grants whose own largest call admits these units. */
 const admitting = (f: DecideFacts, asker: Asker, r: Resolved, ctx: Pick<DecideCtx, 'origin' | 'routine'>) => covering(f, asker, r, ctx).filter(g => r.units <= g.unitsMax)
+
+/** Made-up entries on a connected tool's account, or a built-in one, with a mark drawn as the server reads it. */
+const markCaseArb = fc.tuple(caseArb, fc.boolean(), fc.constantFrom(undefined, null, 'mcp:notes', 'mcp:other', 'shopify:store', 'slack:workspace'))
+  .map(([c, onConnection, mark]) => {
+    const r = onConnection ? { ...c.r, accountId: 'mcp:notes' } : c.r
+    return { ...c, r, f: { ...c.f, grants: c.f.grants.map(g => (onConnection ? { ...g, accountId: g.accountId === c.r.accountId ? 'mcp:notes' : g.accountId } : g)) }, mark }
+  })
+
+describe('decideCore and the mark "members can approve" (Stage 2 S-40)', () => {
+  test.prop([markCaseArb])('I15, I16: a mark not naming the account, or any mark for an admin or no one, changes nothing', ({ r, ctx, f, mark }) => {
+    fc.pre(mark !== r.accountId || ctx.asker === null || ctx.asker.role === 'admin')
+    expect(decideCore({ ...f, membersApprove: mark }, ctx, r)).toEqual(decideCore(f, ctx, r))
+  })
+  test.prop([markCaseArb])('I17: a mark naming the account gives a member the verdict of a role that may approve it', ({ r, ctx, f }) => {
+    fc.pre(r.accountId === 'mcp:notes' && ctx.asker !== null && ctx.asker.role === 'member')
+    const v = decideCore({ ...f, membersApprove: 'mcp:notes' }, ctx, r)
+    expect(v).toEqual(decideCore(f, ctx, { ...r, memberMay: true }))
+    if (v.verdict === 'exact') expect(v.approver).toBe('asker')
+    if (r.effects.unreviewed) expect(['exact', 'refuse']).toContain(v.verdict)
+  })
+})
 
 describe('decideCore', () => {
   test.prop([caseArb])('I1: never runs without a live covering grant, and runs under one when it may', ({ r, ctx, f }) => {
