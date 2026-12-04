@@ -48,22 +48,34 @@ test('every page renders for the Inhouse team on the product, and its account me
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host, { onCaughtError: e => { errors.push(e) }, onUncaughtError: e => { errors.push(e) } })
-  const settle = () => new Promise(r => setTimeout(r, 50))
+  /** The page's own heading, once its chunk is in and it rendered (each page has its own). */
+  const heading = () => host.querySelector('h1')?.textContent ?? ''
+  const show = async (hash: string, before: string) => {
+    await act(async () => { location.hash = hash })
+    // Each poll lets React finish what is queued (a lazy page's chunk coming in renders inside act).
+    await vi.waitFor(async () => {
+      await act(async () => {})
+      expect(errors, hash).toEqual([])
+      // A chat is a thread, with no page heading; every other page has its own.
+      if (hash === '#/chats') expect(host.querySelector('[role=log]'), hash).not.toBeNull()
+      else { expect(heading(), hash).not.toBe(before); expect(heading(), hash).not.toBe('') }
+    }, { timeout: 10_000 })
+  }
+  await act(async () => { root.render(createElement(TooltipProvider, null, createElement(App))) })
+  let before = 'none yet'
   for (const page of ['#/today', '#/chats', '#/approvals', '#/activity', '#/routines', '#/skills', '#/tools', '#/library', '#/usage', '#/settings']) {
-    location.hash = page
-    await act(async () => { root.render(createElement(TooltipProvider, null, createElement(App))); await settle() })
-    expect(errors, page).toEqual([])
-    // The page itself rendered: a list the team didn't read says so.
+    await show(page, before)
+    before = heading()
+    // A list the team didn't read says so.
     if (['#/activity', '#/routines', '#/library'].includes(page)) expect(host.textContent, page).toContain(NOT_READ_TEXT)
   }
   // The account menu, from Today (Settings has its own sidebar).
-  location.hash = '#/today'
-  await act(async () => { root.render(createElement(TooltipProvider, null, createElement(App))); await settle() })
-  await act(async () => { useUi.getState().patch({ pop: 'me' }); await settle() })
+  await show('#/today', before)
+  await act(async () => { useUi.getState().patch({ pop: 'me' }) })
+  await vi.waitFor(async () => { await act(async () => {}); expect(document.querySelectorAll('[role=menuitem]').length).toBeGreaterThan(0) })
   expect(errors).toEqual([])
   // Each item's text after its icon's ligature name.
   const items = [...document.querySelectorAll('[role=menuitem]')].map(e => e.textContent ?? '')
-  expect(items.length).toBeGreaterThan(0)
   expect(items.some(t => t.endsWith('Sign out')), items.join(', ')).toBe(true)
   expect(items.some(t => t.includes('Your Inhouse team')), items.join(', ')).toBe(false)
   await act(async () => root.unmount())
