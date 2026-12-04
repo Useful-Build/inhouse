@@ -12,6 +12,7 @@
 // check what's stored and rendered on their own terms.
 import { describe, expect, it } from 'vitest'
 import { fc, test as fcTest } from '@fast-check/vitest'
+import { keepBareGreaterThan } from './markdown-quote.ts'
 import { addressCandidates, LINK_REMOVED, mayHoldAddress, mergeCandidates, PARSE_BUDGET, parseBudget, parseCost, replaceCandidates, scanAddresses, workBudget, type AddressCandidate } from './answer-links.ts'
 
 /** Each place as its span's text and its forms' addresses (null: unreadable). */
@@ -248,4 +249,82 @@ const PARTS = ['https:', 'http:', 'HTTPS:', '//', '\\\\', '/', 'www.', 'WWW.', '
 fcTest.prop([fc.array(fc.constantFrom(...PARTS), { minLength: 1, maxLength: 30 }).map(a => a.join(''))], { numRuns: Math.max(Number(import.meta.env.VITE_PROP_RUNS) || 0, 2000) })(
   'round 4: a text the quick check turns away holds no place when it is parsed anyway', text => {
     if (!mayHoldAddress(text)) expect(scanAddresses(text, { always: true }).candidates).toEqual([])
+  })
+
+// GPT's review of 126adabf: micromark drops a byte order mark that starts the text and counts its offsets from after
+// it, so every span the parser gave was one character short of the text the check holds: a destination was read from
+// its `(`, its spelling as written was lost (only the decoded one was checked), and the wrong span was masked.
+const BOM = '\ufeff'
+const readable = (places: readonly AddressCandidate[], by = 0) => places.map(c => ({ start: c.start + by, end: c.end + by, forms: c.forms.map(f => [f.text, f.url?.href ?? null]) }))
+
+describe('a byte order mark at the start of the text: the parser drops it, and its spans are counted from after it', () => {
+  const WRITTEN = 'https://a.example.test/p\\(1\\)?q=1'
+  const READ = 'https://a.example.test/p(1)?q=1'
+  it.each([
+    ['no byte order mark', ''],
+    ['a leading byte order mark', BOM],
+    ['two leading (the parser drops one)', BOM + BOM],
+    ['one that starts a later paragraph', `Intro.\n\n${BOM}`],
+    ['one mid-text', `See ${BOM}`],
+  ])('%s: a link\'s place is its destination as written, with the spelling as written and as the parser read it', (_, before) => {
+    const text = `${before}[x](${WRITTEN}) end`
+    const scan = scanAddresses(text)
+    expect(scan.overflow).toBe(false)
+    expect(scan.error).toBeUndefined()
+    expect(scan.candidates.map(c => text.slice(c.start, c.end))).toEqual([WRITTEN])
+    expect(new Set(scan.candidates[0]!.forms.map(f => f.text))).toEqual(new Set([WRITTEN, READ]))
+  })
+
+  // Every kind of place the parser gives a span for.
+  it.each([
+    ['an angle destination', '[x](<https://a.example.test/p x\\>y>) end'],
+    ['an image', '![x](https://a.example.test/i\\)mg.png "t") end'],
+    ['a definition', '[x]: https://a.example.test/d\\*ef\n\nSee [x].'],
+    ['an autolink', '<https://a.example.test/auto> end'],
+    ['bare addresses', 'www.a.example.test/bare and https://b.example.test/x.'],
+    ['a bare address GFM\'s second pass links', 'a/www.a.example.test/second end'],
+    ['a code span', '`https://a.example.test/code` end'],
+    ['a quoted link over two lines', '> see [x](\n> <https://a.example.test/q x>)'],
+    ['a table', '| a |\n| - |\n| [x](https://a.example.test/t\\|1) |'],
+    ['a link with a title over two lines', '[x](https://a.example.test/t\n"https://b.example.test/title") end'],
+  ])('%s: the same places with the same spellings, one character on', (_, text) => {
+    const plain = scanAddresses(text)
+    const marked = scanAddresses(BOM + text)
+    expect([plain.error, plain.overflow, marked.error, marked.overflow]).toEqual([undefined, false, undefined, false])
+    expect(plain.candidates.length).toBeGreaterThan(0)
+    expect(readable(marked.candidates)).toEqual(readable(plain.candidates, 1))
+  })
+})
+
+describe('a span the parser gave that doesn\'t map back to the text is reported, never read (fail closed)', () => {
+  const UNMAPPED = { candidates: [], overflow: true, error: 'AnswerScanUnmapped' }
+  const KINDS: [string, string][] = [
+    ['a link', 'See [x](https://a.example.test/p\\(1\\)?q=1) end'],
+    ['an angle destination', 'See [x](<https://a.example.test/p x>) end'],
+    ['an image', 'See ![x](https://a.example.test/i.png) end'],
+    ['a definition', '[x]: https://a.example.test/def\n\nSee [x].'],
+    ['an autolink', 'See <https://a.example.test/auto> end'],
+    ['a bare address the parser links', 'See www.a.example.test/bare end'],
+  ]
+  // The parser's offsets read one character on from where they are: what f95156f3 did after a byte order mark.
+  it.each(KINDS)('%s, with the parser\'s offsets taken one character on', (_, text) => {
+    expect(scanAddresses(text).error).toBeUndefined()
+    expect(scanAddresses(text, { skipped: 1 })).toMatchObject(UNMAPPED)
+  })
+  it.each(KINDS)('%s after a byte order mark, with the mark not counted', (_, text) => {
+    expect(scanAddresses(BOM + text).error).toBeUndefined()
+    expect(scanAddresses(BOM + text, { skipped: 0 })).toMatchObject(UNMAPPED)
+  })
+})
+
+const BOM_PARTS = [...PARTS, '[x](<', '>)', '\\(', '\\)', '&amp;', ' "t"', '> ', '- ', '\r\n', '&#x41;', '%20', '?q=', 'a.example.test', '| ', '\n\n', '&#0;', '\\>']
+fcTest.prop([fc.array(fc.constantFrom(...BOM_PARTS), { minLength: 1, maxLength: 30 }).map(a => a.join(''))], { numRuns: Math.max(Number(import.meta.env.VITE_PROP_RUNS) || 0, 2000) })(
+  'a leading byte order mark moves every place one character on and changes nothing else, and no text is reported unmapped', text => {
+    // The chat's one rewrite before parsing reads a line's start by its spaces: keep to texts it rewrites the same way.
+    fc.pre(keepBareGreaterThan(BOM + text) === BOM + keepBareGreaterThan(text))
+    const plain = scanAddresses(text, { always: true })
+    const marked = scanAddresses(BOM + text, { always: true })
+    expect([plain.error, marked.error]).toEqual([undefined, undefined])
+    expect(marked.overflow).toBe(plain.overflow)
+    expect(readable(marked.candidates)).toEqual(readable(plain.candidates, 1))
   })

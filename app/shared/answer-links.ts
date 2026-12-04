@@ -264,19 +264,37 @@ interface TreeNode {
   [field: string]: unknown
 }
 type Span = readonly [start: number, end: number]
+/** A destination token: where it is in the source, and the characters the parser itself read for it. */
+interface Destination { span: Span; read: string }
 
-/** The parser's tree for `source`, each link, image and definition's destination token, and each link's `(destination "title")` part. */
-function parseMarkdown(source: string): { tree: TreeNode; destinations: Map<unknown, Span>; resources: Span[] } {
-  const destinations = new Map<unknown, Span>()
+/**
+ * What the parser leaves out of its offsets at the start of `source`: micromark drops a byte order mark that starts the
+ * text (one, and only there) and counts every offset from after it. Each offset it gives is moved on by this much
+ * before it is used, and each span that yields a spelling or a mask is then held against what the parser read there
+ * (`scanAddresses`), so a prefix this doesn't know of fails closed.
+ */
+const skippedByParser = (source: string) => (source.charCodeAt(0) === 0xfeff ? 1 : 0)
+const NUL = String.fromCharCode(0)
+const REPLACEMENT = String.fromCharCode(0xfffd)
+/** `text` as the parser hands it on: a NUL character is the replacement character. */
+const asParsed = (text: string) => (text.includes(NUL) ? text.split(NUL).join(REPLACEMENT) : text)
+
+/**
+ * The parser's tree for `source`, each link, image and definition's destination token, and each link's
+ * `(destination "title")` part, with every token offset moved on by `shift` (`skippedByParser`). A node's own position
+ * is still the parser's: `scanAddresses` moves it on when it reads it.
+ */
+function parseMarkdown(source: string, shift: number): { tree: TreeNode; destinations: Map<unknown, Destination>; resources: Span[] } {
+  const destinations = new Map<unknown, Destination>()
   const resources: Span[] = []
   // The destination's own token: mdast keeps the decoded address, not where it was written. The node it belongs to is
   // the one open when the token starts (the link, image or definition).
   function destination(this: CompileContext, token: Token) {
-    destinations.set(this.stack[this.stack.length - 1], [token.start.offset, token.end.offset])
+    destinations.set(this.stack[this.stack.length - 1], { span: [token.start.offset + shift, token.end.offset + shift], read: this.sliceSerialize(token) })
   }
   const spans: Extension = {
     enter: {
-      resource(token: Token) { resources.push([token.start.offset, token.end.offset]) },
+      resource(token: Token) { resources.push([token.start.offset + shift, token.end.offset + shift]) },
       resourceDestination: destination,
       definitionDestination: destination,
     },
@@ -369,6 +387,8 @@ export interface ScanOptions {
   parse?: ParseBudget
   /** Parse even a text `mayHoldAddress` turns away (tests only: to show it turns away nothing with a place). */
   always?: boolean
+  /** What the parser is taken to leave out of its offsets, in place of `skippedByParser` (tests only: to show a span that doesn't map back to the text is reported, never read). */
+  skipped?: number
 }
 
 /** Every place in `text` that can carry a web address, within the budgets. */
@@ -406,9 +426,10 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
     const cost = parseCost(source)
     if (cost > parseLeft.left) throw new Overflow()
     parseLeft.left -= cost
+    const skipped = options.skipped ?? skippedByParser(source)
     let parsed: ReturnType<typeof parseMarkdown>
     try {
-      parsed = parseMarkdown(source)
+      parsed = parseMarkdown(source, skipped)
     } catch (e) {
       // Deep nesting inside the budget can still run the parser out of stack: the text can't be read, so it isn't kept.
       // Anything else the parser throws is reported with its name (the egress logs it) and treated the same way: a
@@ -417,8 +438,10 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
       return { candidates: [], steps, overflow: true, error: e instanceof Error ? e.name : 'Error' }
     }
     const { tree, destinations, resources } = parsed
-    const slice = (start: number, end: number) => text.slice(back[start]!, back[end]!)
-    const placeAt = (start: number, end: number, forms: AddressForm[]) => place(back[start]!, back[end]!, forms)
+    // A span the parser gave has to be a span of the source: one that isn't can't be read or replaced (fail closed).
+    const inSource = (start: number, end: number) => { if (!(start >= 0 && start <= end && end <= source.length)) throw new Unmapped() }
+    const slice = (start: number, end: number) => (inSource(start, end), text.slice(back[start]!, back[end]!))
+    const placeAt = (start: number, end: number, forms: AddressForm[]) => (inSource(start, end), place(back[start]!, back[end]!, forms))
 
     // 1. The parser's tree: each address it links or loads, and each string it shows.
     const visit = (node: TreeNode, [a, b]: Span) => {
@@ -426,15 +449,33 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
       // GFM writes `http://` before a bare `www.` address: the address is the `www.` text (the chat opens it as https).
       let wwwLiteral = false
       if (typeof node.url === 'string') {
+        // Each span that gives a spelling is held against the parser's own reading before it is used: the characters
+        // there are the ones the parser read, and they decode to the address it gave the node. If not, the span isn't
+        // where the address was written, and the text is reported unmapped (never read from the wrong place).
         const token = destinations.get(node)
         if (token !== undefined) {
-          const angle = source[token[0]] === '<' && source[token[1] - 1] === '>' && token[1] - token[0] >= 2
-          const [s, e] = angle ? [token[0] + 1, token[1] - 1] : token
+          const [ts, te] = token.span
+          inSource(ts, te)
+          charge(4 * (te - ts))
+          if (asParsed(source.slice(ts, te)) !== token.read) throw new Unmapped()
+          const angle = source[ts] === '<' && source[te - 1] === '>' && te - ts >= 2
+          const [s, e] = angle ? [ts + 1, te - 1] : [ts, te]
+          if (asParsed(decodedView(source.slice(s, e)).text) !== node.url) throw new Unmapped()
           placeAt(s, e, [...formsFor(slice(s, e)), ...formsFor(node.url)])
         } else if (node.position !== undefined && source[a] === '<' && source[b - 1] === '>' && b - a >= 2) {
+          // An autolink: the address is what stands between the brackets (an email's gets `mailto:` before it).
+          charge(b - a)
+          const inner = asParsed(source.slice(a + 1, b - 1))
+          if (node.url !== inner && node.url !== `mailto:${inner}`) throw new Unmapped()
           placeAt(a + 1, b - 1, [...formsFor(slice(a + 1, b - 1)), ...formsFor(node.url)])
         } else {
           const label = labelOf(node)
+          // A bare address the parser linked itself: its text is the address as written. (A link with an empty
+          // destination, `[x]()`, has no address and no token.)
+          if (node.position !== undefined && node.url !== '') {
+            charge(b - a)
+            if (asParsed(source.slice(a, b)) !== label) throw new Unmapped()
+          }
           wwwLiteral = /^www\./i.test(label) && node.url === `http://${label}`
           placeAt(a, b, wwwLiteral ? formsFor(label) : [...(node.position !== undefined ? formsFor(slice(a, b)) : []), ...formsFor(node.url)])
         }
@@ -485,7 +526,13 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
       const children = node.children
       if (!Array.isArray(children) || children.length === 0) continue
       const spans: Span[] = new Array<Span>(children.length)
-      const own = (c: TreeNode): Span | null => (typeof c.position?.start.offset === 'number' && typeof c.position.end.offset === 'number' ? [c.position.start.offset, c.position.end.offset] : null)
+      const own = (c: TreeNode): Span | null => {
+        if (typeof c.position?.start.offset !== 'number' || typeof c.position.end.offset !== 'number') return null
+        // The parser's offsets, moved on past what it left out of them.
+        const position: Span = [c.position.start.offset + skipped, c.position.end.offset + skipped]
+        inSource(position[0], position[1])
+        return position
+      }
       for (let i = 0; i < children.length;) {
         const position = own(children[i]!)
         if (position !== null) {
@@ -534,6 +581,9 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
       const parts: string[] = []
       let done = 0
       for (const [s, e] of [...resources].sort((x, y) => x[0] - y[0])) {
+        // What is blanked is a link's `(` to its `)`, where the parser read them: anything else would hide text from this scan.
+        inSource(s, e)
+        if (source[s] !== '(' || source[e - 1] !== ')') throw new Unmapped()
         const start = Math.max(back[s]!, done)
         const end = back[e]!
         if (end <= start) continue

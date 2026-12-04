@@ -306,6 +306,18 @@ describe('round 3: the typed-link exemption is a lossless match on the spelling 
     expect(textOf(h)).toBe(`Typed ${TYPED}. Dots ${LINK_REMOVED} and x ${LINK_REMOVED}.`)
   })
 
+  // GPT's review of 126adabf: with a byte order mark first, the parser's spans were one character short, the spelling as
+  // written was lost, and an escaped spelling was matched as typed by its decoded form alone.
+  it.each([['no byte order mark', ''], ['a leading byte order mark', '\ufeff']])('%s: an escaped spelling of a typed link is checked as it was written, never kept as typed', async (_, before) => {
+    const asked: [string, string | undefined][] = []
+    const h = await harness({ answerUrlLeaks: async (url, spelled) => (asked.push([url.href, spelled]), false), typedLinks: async () => [TYPED] })
+    const written = 'https://portal.example-out.test/a\\/b'
+    const text = `${before}[x](${written}) end`
+    expect((await post(h, [assistant(text)])).status).toBe(200)
+    expect(asked.map(([, spelled]) => spelled)).toContain(written)
+    expect(textOf(h)).toBe(text)
+  })
+
   it('a failed read of the typed links is logged, and every address is then checked', async () => {
     const { leaks, asked } = refusing('never-there')
     const h = await harness({ answerUrlLeaks: leaks, typedLinks: async () => { throw new TypeError('rpc') } })

@@ -14,6 +14,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test, vi } from 'vitest'
 import { cleanAnswerLinks } from '../../../server/egress/answer-links.ts'
 import { answerWith, CONTEXT_CASES, KANJI_CASES, KANJI_HOST, KANJI_PATH, kanjiLeaks, ORDER_TOKENS, orderLeaks, ROUND4_CASES, SPACE_CASES } from '../../../server/egress/testing/answer-link-cases.ts'
+import { scanAddresses } from '../../../shared/answer-links.ts'
 import { extractArgCandidates } from '../../../shared/taint/index.ts'
 import { Markdown } from './markdown/renderer'
 
@@ -154,6 +155,8 @@ fcTest.prop([fragments], { numRuns: Math.max(Number(import.meta.env.VITE_PROP_RU
   'round 3: no fragment leaves an address carrying the secret in an href, a src or visible text', async text => {
     const clean = await cleanAnswerLinks(text, leaksSecret)
     expect(leftovers(renderChecked(clean.text))).toEqual([])
+    // Every span the parser gave mapped back to the text (GPT's review of 126adabf): none of these is ever reported unmapped.
+    expect(scanAddresses(text).error).toBeUndefined()
   })
 
 // Round 4 of PR #921's review. The stand-ins above decode an address three times; the leak check decodes twice, so they hid
@@ -229,8 +232,11 @@ function leftovers4(html: string): string[] {
   for (let n = walk.nextNode(); n !== null; n = walk.nextNode()) if (addressRefused(n.textContent ?? '')) found.push(`text=${n.textContent}`)
   return found
 }
-fcTest.prop([fragments4, fc.boolean()], { numRuns: Math.max(Number(import.meta.env.VITE_PROP_RUNS) || 0, 3000) })(
-  'round 4: no fragment leaves an address carrying the order\'s email or number, host listed or not (production tokenizer)', async (text, listed) => {
+// A byte order mark first, in half the runs: the parser drops it and counts its offsets from after it.
+fcTest.prop([fragments4, fc.boolean(), fc.constantFrom('', '\ufeff')], { numRuns: Math.max(Number(import.meta.env.VITE_PROP_RUNS) || 0, 3000) })(
+  'round 4: no fragment leaves an address carrying the order\'s email or number, host listed or not (production tokenizer)', async (fragment, listed, mark) => {
+    const text = mark + fragment
+    expect(scanAddresses(text).error).toBeUndefined()
     const clean = await cleanAnswerLinks(text, production)
     const html = renderToStaticMarkup(createElement(Markdown, { text: clean.text, linkHosts: listed ? HOSTS : [], linksChecked: true }))
     expect(leftovers4(html)).toEqual([])
