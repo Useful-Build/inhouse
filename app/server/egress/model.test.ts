@@ -565,4 +565,16 @@ describe('the clamp to the room left under the cap (S-45)', () => {
     expect((await call(s, { ...small, max_tokens: 2_048 })).status).toBe(200)
     expect(s.rpc.callsOf('modelRoom')).toEqual([])
   })
+
+  it('a call that can run web search never asks for room and is sent as asked (its search input has no ceiling)', async () => {
+    const h = await harness()
+    counted(h)
+    h.settings['t:websearch'] = true
+    h.rpc.modelRoomAnswer = 120_000
+    expect((await call(h, { ...wide, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 1 }] })).status).toBe(200)
+    expect(h.rpc.callsOf('modelRoom')).toEqual([])
+    // 20,900 tokens × $2 + 32,000 × $10 per MTok + $0.01: the full worst case, for admission to decide.
+    expect((h.rpc.callsOf('admitModelCall')[0]!.args[2] as ModelCallWorst)).toMatchObject({ maxTokens: 32_000, micro: 371_800 })
+    expect(sentMax(h)).toBe(32_000)
+  })
 })

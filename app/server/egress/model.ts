@@ -152,11 +152,13 @@ async function messages(request: Request, body: object, model: string, headers: 
  * S-45: a lone call whose worst case doesn't fit what's left under the cap is sent with `max_tokens` clamped to fit, down
  * to `MIN_CLAMPED_OUTPUT_TOKENS`, and priced at the clamped value, so its hold is still its real worst case (output can't
  * pass `max_tokens`; the catalogue's models think adaptively, so there is no `budget_tokens` that must stay under it).
- * Unclamped when it fits, isn't alone, or can't fit even at the floor: admission then decides as before.
+ * Unclamped when it fits, isn't alone, or can't fit even at the floor: admission then decides as before. Never clamped
+ * when it can run web search: `SEARCH_INPUT_ALLOWANCE` is an estimate of what the results add, not a ceiling, so a
+ * clamped hold could fall under the bill; such a call keeps its full worst case and admission's refusal.
  */
 async function clampToRoom(insp: Inspected, worst: ModelCallWorst, price: Price, turnId: string, d: EgressDeps): Promise<{ worst: ModelCallWorst; body: Record<string, unknown> }> {
   const asIs = { worst, body: insp.body }
-  if (insp.maxTokens <= MIN_CLAMPED_OUTPUT_TOKENS) return asIs
+  if (insp.maxTokens <= MIN_CLAMPED_OUTPUT_TOKENS || insp.searchUses > 0) return asIs
   const room = await d.rpc.modelRoom(turnId, worst.micro)
   if (room === null) return asIs
   const priced = { inputTokens: worst.inputTokens, rate: insp.rate, searchUses: insp.searchUses }
