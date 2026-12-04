@@ -91,6 +91,9 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+/** A srcdoc page as the browser reads it. */
+const parsed = (page: string) => new DOMParser().parseFromString(page, 'text/html')
+
 describe('the diagram frame', () => {
   it('is made on the first draw: a script-free wrapper page holding the frame policy, and in it the drawing frame, sandboxed to scripts only, both srcdoc', async () => {
     expect(frames()).toHaveLength(0)
@@ -102,7 +105,7 @@ describe('the diagram frame', () => {
     expect(el.hasAttribute('src')).toBe(false)
     expect(el.hasAttribute('sandbox')).toBe(false)
     expect(el.srcdoc).toBe(frameModule.wrapperPage(policy))
-    expect(el.srcdoc).not.toMatch(/<script/i)
+    expect(parsed(el.srcdoc).querySelectorAll('script')).toHaveLength(0)
     expect(el.getAttribute('aria-hidden')).toBe('true')
     expect(el.inert).toBe(true)
     expect(el.tabIndex).toBe(-1)
@@ -111,7 +114,7 @@ describe('the diagram frame', () => {
     expect(inner.hasAttribute('src')).toBe(false)
     expect(inner.referrerPolicy).toBe('no-referrer')
     expect(inner.srcdoc).toBe(frameModule.drawingPage(policy, `${location.origin}/diagram-frame.js`))
-    expect(inner.srcdoc.match(/<script\b[^>]*>/g)).toEqual([`<script src="${location.origin}/diagram-frame.js">`])
+    expect([...parsed(inner.srcdoc).querySelectorAll('script')].map(s => [...s.attributes].map(a => `${a.name}=${a.value}`))).toEqual([[`src=${location.origin}/diagram-frame.js`]])
   })
 
   it('writes the frame policy: the one script by its exact address, no network, no frame navigation, no font fetch', () => {
@@ -123,7 +126,10 @@ describe('the diagram frame', () => {
       'object-src': "'none'", 'form-action': "'none'", 'base-uri': "'none'",
     })
     for (const page of [frameModule.wrapperPage(csp), frameModule.drawingPage(csp, 'https://app.example.test/diagram-frame.js')]) {
-      expect(page.startsWith(`<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="${csp.replace(/'/g, "'")}">`)).toBe(true)
+      // The policy is the page's first element, so it holds before anything the page loads.
+      expect(page.startsWith('<!DOCTYPE html>')).toBe(true)
+      const first = parsed(page).head.firstElementChild!
+      expect([first.localName, first.getAttribute('http-equiv'), first.getAttribute('content')]).toEqual(['meta', 'Content-Security-Policy', csp])
     }
     for (const bad of ["https://a.test/x.js; script-src 'unsafe-inline'", 'https://a.test/x.js *', "'self'", 'javascript:x']) {
       expect(() => frameModule.framePolicy(bad), bad).toThrow()
