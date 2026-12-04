@@ -81,7 +81,8 @@ describe('the not-saved line (S-04)', () => {
       expect(names.length).toBe(Math.min(refused.length, NOT_SAVED_NAMED))
       for (const n of names) expect(n).toMatch(/^[\p{L}\p{N} ._()/…-]*$/u)
       expect(line.split('\n')).toHaveLength(1)
-      expect(line.length).toBeLessThan(TURN_CONTEXT_MAX_CHARS / 2)
+      // Leaves room for the time line (under 200 characters) inside the turn's budget; the margin test below joins both.
+      expect(line.length).toBeLessThan(TURN_CONTEXT_MAX_CHARS - 200)
     }))
   })
 })
