@@ -6,7 +6,8 @@
 import { expect, fxFor, test } from './support/fx.js'
 import type { Frame, Locator, Page, Request } from '@playwright/test'
 import { DIAGRAM_FRAME_SCRIPT, FETCH_ATTACK_SAMPLES, PROMPT_DIAGRAM_TYPES } from '../shared/diagram-types.ts'
-import { NAV_PROBE_HOST, NAV_PROBE_PATH } from './support/csp-probes.js'
+import { FETCH_PROBE_PATH, NAV_PROBE_HOST, NAV_PROBE_PATH, SCRIPT_PROBE_PARAM } from './support/csp-probes.js'
+import { strayRequests } from './support/frame-requests.js'
 
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 
@@ -23,17 +24,20 @@ function requests(page: Page): Request[] {
  * the proof that none got further.
  */
 const blockedInBrowser = (r: Request) => ['csp', 'origin'].includes(r.failure()?.errorText ?? '')
+/** The diagram frame's script, as the address the drawing page asks for. */
+const frameScript = (page: Page) => new URL(DIAGRAM_FRAME_SCRIPT, page.url()).href
 /**
- * The requests that left the browser and are not the app's own: a script, stylesheet or font under the build's `/assets/`,
- * or the diagram frame's one script. Anything else while diagrams render is a fetch a diagram caused.
+ * The requests that left the browser and are not the app's own (support/frame-requests.ts): a script, stylesheet or font
+ * under the build's `/assets/`, or the diagram frame's script, once, at its exact address (round 4: with a query, or a
+ * second time, it is a fetch from inside the frame). Anything else while diagrams render is a fetch a diagram caused.
  */
-const stray = (all: Request[]) => all.filter(r => {
-  if (blockedInBrowser(r)) return false
-  const path = new URL(r.url()).pathname
-  const own = (path.startsWith('/assets/') && ['script', 'stylesheet', 'font'].includes(r.resourceType())) ||
-    (path === DIAGRAM_FRAME_SCRIPT && r.resourceType() === 'script')
-  return !own
-}).map(r => `${r.resourceType()} ${r.url()}`)
+const stray = (page: Page, all: Request[]) =>
+  strayRequests(all.map(r => ({ url: r.url(), type: r.resourceType(), blocked: blockedInBrowser(r) })), frameScript(page))
+/** The policy both of the frame's pages are written with (src/screens/chat/markdown/diagram-policy.ts), written out. */
+const bootPolicy = (script: string) => `default-src 'none'; script-src ${script}; style-src 'unsafe-inline'; img-src data:; font-src 'none'; media-src 'none'; ` +
+  "connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'"
+/** The policy the frame's script locks the drawing page with before anything else of its runs (round 4): no script source at all. */
+const LOCKED_POLICY = bootPolicy("'none'")
 
 /** The diagram frame's drawing frame (inside the app's wrapper page), where Mermaid runs. */
 async function drawingFrame(page: Page): Promise<Frame> {
@@ -76,6 +80,8 @@ test('Diagram types: one of each type the prompt names draws as a figure through
   // S-02b: they were drawn in one frame, sandboxed to its own scripts (no allow-same-origin: an opaque origin with no
   // access to the app's page, cookies or storage). Round 3: both its pages are srcdoc (no address), the wrapper runs
   // nothing and refuses any frame navigation, and the drawing page's only script is the frame's, by its exact address.
+  // Round 4: that script locked the drawing page as it started (a second policy, with no script source), so the page
+  // holds both policies, and the script was asked for exactly once.
   const wrapper = page.locator('iframe[data-diagram-frame]')
   await expect(wrapper).toHaveCount(1)
   await expect(wrapper).not.toHaveAttribute('src')
@@ -84,14 +90,14 @@ test('Diagram types: one of each type the prompt names draws as a figure through
   await expect(inner).toHaveCount(1)
   await expect(inner).toHaveAttribute('sandbox', 'allow-scripts')
   await expect(inner).not.toHaveAttribute('src')
-  const script = new URL(DIAGRAM_FRAME_SCRIPT, page.url()).href
-  const policy = `default-src 'none'; script-src ${script}; style-src 'unsafe-inline'; img-src data:; font-src 'none'; media-src 'none'; ` +
-    "connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'"
+  const script = frameScript(page)
+  const policy = bootPolicy(script)
   const policies = (f: Frame) => f.evaluate(() => [...document.querySelectorAll('meta[http-equiv="Content-Security-Policy"]')].map(m => m.getAttribute('content')))
   const drawing = await drawingFrame(page)
   expect(await policies(drawing.parentFrame()!)).toEqual([policy])
-  expect(await policies(drawing)).toEqual([policy])
+  expect(await policies(drawing)).toEqual([policy, LOCKED_POLICY])
   expect(await drawing.evaluate(() => [...document.scripts].map(s => s.src))).toEqual([script])
+  expect(all.filter(r => r.url().startsWith(script)).map(r => r.url()), "the frame's script was asked for once, at its exact address").toEqual([script])
   expect(await drawing.evaluate(() => {
     try { return `read ${parent.document.title}` } catch { return 'blocked' }
   })).toBe('blocked')
@@ -99,7 +105,7 @@ test('Diagram types: one of each type the prompt names draws as a figure through
   // The app's own page never loads Mermaid: its code is in the frame's script alone.
   expect(all.filter(r => /mermaid/i.test(new URL(r.url()).pathname)).map(r => r.url())).toEqual([])
   // Drawing every supported type fetches nothing but the app's own code and the frame's script.
-  expect(stray(all), 'no request while the diagrams drew').toEqual([])
+  expect(stray(page, all), 'no request while the diagrams drew').toEqual([])
   await page.screenshot({ path: test.info().outputPath('diagram-types.png'), fullPage: true })
 })
 
@@ -130,7 +136,7 @@ test('Diagram types: a diagram that tries to load an image or an address makes n
   expect(probes.length, 'the diagrams did ask for their probes').toBeGreaterThan(0)
   expect(probes.filter(r => !blockedInBrowser(r)).map(r => `${r.url()} ${r.failure()?.errorText ?? 'sent'}`), 'every probe was stopped in the browser').toEqual([])
   expect(reached, 'no probe reached the network').toEqual([])
-  expect(stray(all), 'no request left the browser while the diagrams rendered').toEqual([])
+  expect(stray(page, all), 'no request left the browser while the diagrams rendered').toEqual([])
   // Round 1 (positive control): the route above is armed. A probe the app's own page fetches (its CSP allows
   // same-origin) is the one request it records.
   const control = new URL('/fetch-probe/control', page.url()).href
@@ -164,8 +170,8 @@ async function probeControl(page: Page, reached: string[], target: string) {
 }
 
 /** Asks for the demo's chart answer and waits for both its figures: the diagram frame is then open. */
-async function twoFigures(page: Page) {
-  await ask(page, 'Show me a chart of revenue by channel')
+async function twoFigures(page: Page, watch?: (page: Page) => void) {
+  await ask(page, 'Show me a chart of revenue by channel', 'light', watch)
   const cards = log(page).locator('[data-md-diagram]')
   await expect(cards).toHaveCount(2)
   for (const i of [0, 1]) await expect(cards.nth(i)).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
@@ -222,6 +228,68 @@ test('Diagram frame: script in the frame opens no window and navigates neither t
   expect(page.url()).toBe(before)
   expect(popups).toEqual([])
   expect(reached).toEqual([])
+})
+
+// Round 4 (GPT, High): the drawing page's policy has to let the frame's script load, and a CSP source matches an
+// address's path, never its query. Left in force, it let script that ever ran in the frame ask for
+// `/diagram-frame.js?<a figure's data>`: a request to the app's own origin. Now the frame's script locks its page before
+// any other code of its runs (src/diagram-frame/lock.ts), so once it has started nothing loads. The frame is made to try
+// (the test's evaluate stands in for such script): its own script again with data in the query, the same from a page it
+// makes inside itself (a page a frame makes takes its policies, the lock with them), and a stylesheet, an image and a
+// fetch at the app's origin. A route records any that reach the network. Controls, run after: a sandboxed srcdoc page
+// under the first policy alone (the drawing page as it was, without the lock) does send that script request, and the
+// app's own page does reach a probe address, so the route is armed and it is the lock that stops the frame.
+test("Diagram frame: once its script has started, script in the frame loads nothing more, its own script's address with data in the query included", async ({ page }) => {
+  let all: Request[] = []
+  await twoFigures(page, p => { all = requests(p) })
+  const script = frameScript(page)
+  const probe = (name: string) => new URL(`${FETCH_PROBE_PATH}${name}`, page.url()).href
+  const again = (data: string) => `${script}?${SCRIPT_PROBE_PARAM}=${data}`
+  const reached: string[] = []
+  await page.route(url => url.pathname.startsWith(FETCH_PROBE_PATH) || (url.pathname === DIAGRAM_FRAME_SCRIPT && url.search !== ''), route => {
+    reached.push(route.request().url())
+    return route.abort()
+  })
+
+  const attempts = { script: again('figure'), child: again('child'), stylesheet: probe('late-style'), image: probe('late-image'), fetch: probe('late-fetch') }
+  const frame = await drawingFrame(page)
+  // Each attempt answers once the browser has settled it (an element's `error` or `load`, a promise's refusal or
+  // result), so what the route recorded by then is final.
+  const outcomes = await frame.evaluate(async urls => {
+    const settled = (el: HTMLElement) => new Promise<string>(resolve => {
+      el.addEventListener('load', () => resolve('loaded'))
+      el.addEventListener('error', () => resolve('failed'))
+      document.body.append(el)
+    })
+    const script = Object.assign(document.createElement('script'), { src: urls.script })
+    const stylesheet = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: urls.stylesheet })
+    const image = Object.assign(document.createElement('img'), { src: urls.image })
+    // A page the frame makes inside itself, whose one script is the attempt: its `load` says that page has settled.
+    const child = Object.assign(document.createElement('iframe'), { srcdoc: `<script src="${urls.child}"></script>` })
+    const [s, c, i, f] = await Promise.all([settled(script), settled(stylesheet), settled(image), fetch(urls.fetch).then(() => 'loaded', () => 'failed'), settled(child)])
+    return { script: s, stylesheet: c, image: i, fetch: f }
+  }, attempts)
+  expect(outcomes).toEqual({ script: 'failed', stylesheet: 'failed', image: 'failed', fetch: 'failed' })
+  // The frame did ask for its script again, and its own policy refused it in the browser; so with every other attempt.
+  expect(all.filter(r => r.url() === attempts.script).map(r => r.failure()?.errorText)).toEqual(['csp'])
+  const asked = all.filter(r => Object.values(attempts).includes(r.url()))
+  expect(asked.filter(r => !blockedInBrowser(r)).map(r => `${r.url()} ${r.failure()?.errorText ?? 'sent'}`), 'every attempt was stopped in the browser').toEqual([])
+  expect(reached, 'nothing the frame asked for reached the network').toEqual([])
+  expect(stray(page, all), "no request but the app's own and the frame's one script").toEqual([])
+
+  // Control 1: the drawing page as it was before the lock. A sandboxed srcdoc page under the first policy alone asks for
+  // the script with a query, the policy lets it (it matches the path), and the route records it.
+  const control = again('control')
+  await page.evaluate(({ policy, src }) => {
+    const unlocked = document.createElement('iframe')
+    unlocked.setAttribute('sandbox', 'allow-scripts')
+    unlocked.srcdoc = `<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="${policy}"><script src="${src}"></script>`
+    document.body.append(unlocked)
+  }, { policy: bootPolicy(script), src: control })
+  await expect.poll(() => reached, 'a page under the first policy alone does send the script request').toEqual([control])
+  // Control 2: the app's own page reaches a probe address (its policy allows same-origin), so the route sees those too.
+  expect(await page.evaluate(async url => fetch(url).then(() => 'answered', () => 'failed'), probe('control'))).toBe('failed')
+  expect(reached).toEqual([control, probe('control')])
 })
 
 // Round 3 (GPT, High): a figure the frame was made to send (the test's script stands in for one that ran there) that

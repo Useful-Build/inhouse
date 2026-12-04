@@ -5,6 +5,9 @@
 // size the app takes, so the app refuses it only after the whole clone; it draws a message that isn't a request. Round
 // 3: it fetches its font (its srcdoc page may load nothing but its script) instead of making it from the bytes the build
 // put in the script; it leaves WebRTC on; it hands Mermaid a style line's address, which Mermaid then tries to load.
+// Round 4: it leaves its page under the policy it loaded under, which has to allow its own script's address, so code that
+// ran in it later could ask for that address again with data in the query; or it locks the page only after Mermaid's
+// code has run; or it starts on a page it couldn't lock.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MAX_SVG } from '../screens/chat/markdown/diagram-protocol'
 import type { DrawRequest } from '../screens/chat/markdown/diagram-protocol'
@@ -14,7 +17,17 @@ const mermaid = vi.hoisted(() => ({
   parse: vi.fn(async () => true),
   render: vi.fn(async (id: string) => ({ svg: `<svg id="${id}"></svg>` })),
 }))
-vi.mock('mermaid', () => ({ default: mermaid }))
+/** The policies in the page's head at the moment Mermaid's module ran, once per load of it. */
+const policiesAtMermaid = vi.hoisted(() => [] as (string | null)[][])
+vi.mock('mermaid', () => {
+  policiesAtMermaid.push([...document.querySelectorAll('head > meta[http-equiv="Content-Security-Policy"]')].map(m => m.getAttribute('content')))
+  return { default: mermaid }
+})
+
+/** The policy the frame's script locks its page with (screens/chat/markdown/diagram-policy.ts), written out. */
+const LOCKED = "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'none'; media-src 'none'; " +
+  "connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'"
+const policies = () => [...document.querySelectorAll('head > meta[http-equiv="Content-Security-Policy"]')].map(m => m.getAttribute('content'))
 
 const request: DrawRequest = {
   type: 'inhouse:diagram:draw', id: 'ih-diagram-1', source: 'flowchart LR\n  A --> B',
@@ -42,6 +55,7 @@ class FakeFontFace {
 
 beforeEach(() => {
   vi.resetModules()
+  policiesAtMermaid.length = 0
   faces.length = 0
   fonts.add.mockClear()
   vi.stubGlobal('FontFace', FakeFontFace)
@@ -54,11 +68,31 @@ beforeEach(() => {
 afterEach(() => {
   port?.close()
   port = undefined
+  // Each load of the script locks the page again: a fresh head for the next test.
+  document.head?.remove()
+  document.documentElement.prepend(document.createElement('head'))
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
 describe("the diagram frame's script", () => {
+  it("locks its page before any other code of its own runs: the locked policy is in the head when Mermaid's module starts, once", async () => {
+    const posted = await load()
+    expect(policiesAtMermaid).toEqual([[LOCKED]])
+    expect(policies()).toEqual([LOCKED])
+    // And it is ready only after: the app sends no draw to a page that isn't locked.
+    expect(posted).toHaveBeenCalledTimes(1)
+  })
+
+  it("never starts on a page it can't lock (no head to hold the policy): Mermaid doesn't load and it never says ready", async () => {
+    document.head.remove()
+    const posted = vi.spyOn(window, 'postMessage').mockImplementation(() => undefined)
+    await expect(import('./main')).rejects.toThrow()
+    await flush()
+    expect(policiesAtMermaid).toEqual([])
+    expect(posted).not.toHaveBeenCalled()
+  })
+
   it('makes its font from the bytes in its script (no fetch), and turns WebRTC off before anything else runs', async () => {
     await load()
     expect(faces).toHaveLength(1)

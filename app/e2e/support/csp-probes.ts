@@ -1,5 +1,7 @@
 // The CSP violations the guard (e2e/csp.ts) lets through (S-02b round 1): only the ones a test's own attack probe causes,
 // where the policy stopping it is the point of that test. Any other violation, on any page, still fails the test.
+import { DIAGRAM_FRAME_SCRIPT } from '../../shared/diagram-types.ts'
+
 export type Violation = { directive: string; blocked: string; source: string; page: string }
 
 /** The host e2e/diagram-types.spec.ts makes the diagram frame navigate to (never resolved: `.invalid`). */
@@ -11,6 +13,11 @@ export const NAV_PROBE_HOST = 'nav-probe.invalid'
 export const FETCH_PROBE_PATH = '/fetch-probe/'
 export const HOSTILE_PROBE_PATH = '/hostile-'
 export const NAV_PROBE_PATH = '/nav-probe/'
+/**
+ * Round 4: the query a test puts on the diagram frame's own script address when it makes the frame ask for that script
+ * again with data in the address (`/diagram-frame.js?fetch-probe=...`), which the frame's locked page refuses.
+ */
+export const SCRIPT_PROBE_PARAM = 'fetch-probe'
 /** The page the diagram frame's two pages report from: both are srcdoc, and the app's own pages never are. */
 export const FRAME_PAGE = 'about:srcdoc'
 
@@ -27,11 +34,14 @@ const url = (text: string): URL | null => {
  * diagram frame's own pages): a fetch or hostile-style address a hostile diagram asked for (the frame's no-network
  * policy), or the navigation probe's address (the wrapper's `frame-src 'none'` refusing the frame's navigation; the
  * report may name only the probe's origin). The same address stopped on the app's page fails the test: that would mean a
- * figure reached the app with an address in it, or the app itself navigated.
+ * figure reached the app with an address in it, or the app itself navigated. Round 4: and the frame's own script asked
+ * for again with the probe's query (SCRIPT_PROBE_PARAM), which its locked page refuses; without that query it is not a
+ * probe (the frame's script itself was refused, so no diagram would draw).
  */
 export function isProbeViolation(v: Violation): boolean {
   const blocked = url(v.blocked)
   if (!blocked || v.page !== FRAME_PAGE) return false
   if (blocked.hostname === NAV_PROBE_HOST) return true
+  if (blocked.pathname === DIAGRAM_FRAME_SCRIPT && blocked.searchParams.has(SCRIPT_PROBE_PARAM)) return true
   return [FETCH_PROBE_PATH, HOSTILE_PROBE_PATH, NAV_PROBE_PATH].some(path => blocked.pathname.startsWith(path))
 }

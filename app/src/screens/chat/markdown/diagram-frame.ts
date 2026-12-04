@@ -6,7 +6,9 @@
 //   - inside it, the drawing frame: `sandbox="allow-scripts"` with no `allow-same-origin`, so its origin is opaque and it
 //     can't read the app's page, cookies or storage, can't open a window and can't navigate the app or the wrapper. Its
 //     page loads one script (DIAGRAM_FRAME_SCRIPT, by its exact address) and nothing else: it inherits the app's policy
-//     and the wrapper's, and carries the frame policy itself too.
+//     and the wrapper's, and carries the frame policy itself too. That script's first act is to lock the page
+//     (src/diagram-frame/lock.ts adds diagram-policy.ts's LOCKED_POLICY), so once it has started nothing loads, its own
+//     address with a query included (round 4).
 // - Its window sends one message: `ready`, from the drawing frame's window, with the opaque origin (`"null"`), carrying
 //   one MessagePort. Every draw and answer then goes over that port, which the frame's own page made: a page the frame was
 //   made to navigate to holds no end of it, so it can't answer a draw (round 1). Any other window's message (another
@@ -20,23 +22,16 @@
 import { DIAGRAM_FRAME_SCRIPT, MAX_SOURCE, readDrawRequest, readFrameMessage } from './diagram-protocol'
 import type { DrawRequest } from './diagram-protocol'
 import { DiagramError } from './diagram-error'
+import { framePolicy } from './diagram-policy'
 import type { DiagramTheme } from './diagram-theme'
+
+export { framePolicy, LOCKED_POLICY } from './diagram-policy'
 
 /** How long the frame's page may take to load Mermaid and its font (about 1.5 MB compressed, cached after the first time). */
 export const READY_MS = 60_000
 /** How long one draw may take. A draw that hangs (a pattern that backtracks, say) ends the frame. */
 export const DRAW_MS = 30_000
 
-/**
- * The policy of both frame pages: the frame's one script by its exact address, inline style, data: images, and nothing
- * else: no fetch, font, frame, worker, form or `<base>`, and (`frame-src 'none'`) no navigation of a frame inside it.
- * The font is made from bytes in the script (no fetch).
- */
-export function framePolicy(scriptUrl: string): string {
-  if (!/^https?:\/\/[^\s;,'"]+$/.test(scriptUrl)) throw new Error(`framePolicy: ${scriptUrl} is not a plain address`)
-  return `default-src 'none'; script-src ${scriptUrl}; style-src 'unsafe-inline'; img-src data:; font-src 'none'; media-src 'none'; ` +
-    "connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'"
-}
 const attr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 const head = (policy: string) => `<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="${attr(policy)}"><meta http-equiv="x-dns-prefetch-control" content="off">`
 /** The wrapper's page: the policy, and nothing that runs. */

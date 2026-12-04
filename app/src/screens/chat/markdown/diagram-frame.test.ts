@@ -8,7 +8,9 @@
 // go over the window (a page the frame navigated to could answer them) instead of the frame page's own port; an
 // oversized source is sent and waits out a whole draw; an oversized figure is used. Round 3: the frame is an address
 // (a navigation of it could then be to any page the app may frame) instead of srcdoc pages under a wrapper that refuses
-// every frame navigation; a load of the wrapper or the drawing frame after its first goes unnoticed.
+// every frame navigation; a load of the wrapper or the drawing frame after its first goes unnoticed. Round 4: the policy
+// the drawing page is locked with once its script has started (src/diagram-frame/lock.ts) still names a source that
+// reaches the network, or the page's first policy opens more over it than the one script.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DiagramError as DiagramErrorType } from './diagram-error'
 import type { DiagramTheme } from './diagram-theme'
@@ -134,6 +136,21 @@ describe('the diagram frame', () => {
     for (const bad of ["https://a.test/x.js; script-src 'unsafe-inline'", 'https://a.test/x.js *', "'self'", 'javascript:x']) {
       expect(() => frameModule.framePolicy(bad), bad).toThrow()
     }
+  })
+
+  it('has a locked policy for once the script has started: no directive names an address, only inline style and data: images are left', () => {
+    const directives = Object.fromEntries(frameModule.LOCKED_POLICY.split(';').map(d => d.trim().split(/\s+/)).map(([name, ...values]) => [name, values.join(' ')]))
+    expect(directives).toEqual({
+      'default-src': "'none'", 'script-src': "'none'", 'style-src': "'unsafe-inline'", 'img-src': 'data:',
+      'font-src': "'none'", 'media-src': "'none'", 'connect-src': "'none'", 'frame-src': "'none'", 'child-src': "'none'", 'worker-src': "'none'",
+      'object-src': "'none'", 'form-action': "'none'", 'base-uri': "'none'",
+    })
+  })
+
+  it("the pages' first policy opens one thing over the locked one: the frame's script, by its exact address", () => {
+    const script = 'https://app.example.test/diagram-frame.js'
+    expect(frameModule.framePolicy(script)).toBe(frameModule.LOCKED_POLICY.replace("script-src 'none'", `script-src ${script}`))
+    expect(frameModule.framePolicy(script)).not.toBe(frameModule.LOCKED_POLICY)
   })
 
   it('sends nothing before the frame is ready, then the request over its port (never its window), and gives back the figure', async () => {
