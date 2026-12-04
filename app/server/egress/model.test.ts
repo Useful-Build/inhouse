@@ -354,13 +354,13 @@ describe('the gate (failure 6)', () => {
 })
 
 describe('the WebSearch switch (P8a S)', () => {
-  // Ways it can fail: a web search request reaches the model on a brand whose `t:websearch` isn't on (missing, false, or
-  // a value that isn't true), or one is refused with the switch on; a refused call is admitted or priced.
+  // Ways it can fail: a web search request reaches the model on a brand whose `t:websearch` isn't on (missing, reset,
+  // false, or a value that isn't true), or one is refused with the switch on; a refused call is admitted or priced.
   const searching = { ...small, tools: [{ name: 'Bash', input_schema: { type: 'object' } }, { type: 'web_search_20250305', name: 'web_search' }] }
   it('refused with 400 before admission unless the switch is true; a call without search is unaffected', async () => {
-    for (const value of [undefined, false, 'true', 'on']) {
+    for (const value of [undefined, null, false, 'true', 'on', 1]) {
       const h = await harness()
-      if (value !== undefined) h.settings['t:websearch'] = value
+      if (value !== undefined) h.settings['t:websearch'] = value as never
       const res = await call(h, searching)
       expect(res.status, String(value)).toBe(400)
       expect(await json(res)).toEqual({ type: 'error', error: { type: 'invalid_request_error', message: 'web search is off for this brand' } })

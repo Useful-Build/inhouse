@@ -229,8 +229,8 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
             continue
           }
           const got = await untilAborted(deps.fetch(`${base}${url}`, { method: 'GET', signal }), signal)
-          // A text file with more tokens than the leak check tracks in one read isn't served (M1-G): left out, not a
-          // failed run, so one large CSV can't stop every later turn. Any other refusal still fails the restore.
+          // A text file with more tokens than the leak check can track for it isn't served (M1-G, S-18): left out, not
+          // a failed run, so one large CSV can't stop every later turn. Any other refusal still fails the restore.
           if (got.status === FILE_TOO_MANY_TOKENS.status && (await refusalOf(got, signal)) === FILE_TOO_MANY_TOKENS.error) {
             leftOut.push(f.path)
             log({ type: 'file_restore_skipped', reason: 'too many tokens', bytes: f.bytes })

@@ -96,8 +96,8 @@ export interface MemoryDoor {
    */
   setWebfetchHosts(hosts: string[] | null): Promise<void>
   /**
-   * Turns the brand's web search (`t:websearch`, P8a S) on for a web-tool case (JSON true), or off by deleting it (the
-   * default). Anything but a boolean is refused.
+   * Turns the brand's web search (`t:websearch`, P8a S, S-42) on (JSON true) or off (JSON false). Anything but a
+   * boolean is refused.
    */
   setWebSearch(on: boolean): Promise<void>
   /**
@@ -276,11 +276,7 @@ export function createDoor(run: RunSql, nowSql: () => string = () => D1_NOW_MS):
     },
     async setWebSearch(on) {
       if (typeof on !== 'boolean') throw new DoorRefusal('t:websearch is a switch: true or false')
-      if (!on) {
-        await run("DELETE FROM settings WHERE owner = 'brand' AND key = 't:websearch'")
-        return
-      }
-      await run(`INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:websearch', 'true', 1, ${Date.now()}, 'eval', 'eval') ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json, rev = settings.rev + 1, updated_at_ms = excluded.updated_at_ms, updated_by = 'eval', req_id = 'eval'`)
+      await run(`INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:websearch', '${on ? 'true' : 'false'}', 1, ${Date.now()}, 'eval', 'eval') ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json, rev = settings.rev + 1, updated_at_ms = excluded.updated_at_ms, updated_by = 'eval', req_id = 'eval'`)
     },
   }
 }

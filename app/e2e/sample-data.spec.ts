@@ -6,6 +6,7 @@ import { mockSource, sampleFiles, sampleJson as json } from './support/sample-re
 import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
 import { stepOf } from '../shared/step-label.ts'
+import { TIME_ZONE_IDS } from '../shared/contract/settings-table.ts'
 /** A sample time ("-3d 16:20": days from the demo's Monday, Nov 16, and a local time), as minutes from that Monday's midnight. */
 const offsetMin = (at: string) => {
   const m = /^([+-]?\d+)d (\d\d):(\d\d)$/.exec(at)
@@ -71,7 +72,11 @@ test('Settings: a dropdown opens a real list, the pick survives a reload and Res
   const zone = page.getByRole('combobox', { name: 'Time zone: Eastern Time (New York)' })
   await zone.click()
   const list = page.getByRole('listbox', { name: 'Time zone' })
-  await expect(list.getByRole('option')).toHaveCount(9)
+  // S-36: the nine named zones come first, by name; every other zone the browser knows follows by its id.
+  const names = await list.getByRole('option').allTextContents()
+  expect(names.length).toBeGreaterThan(TIME_ZONE_IDS.length)
+  expect(names.slice(0, TIME_ZONE_IDS.length).filter(n => n.includes('/'))).toEqual([])
+  expect(names[TIME_ZONE_IDS.length]).toContain('/')
   await expect(list.getByRole('option', { name: 'Eastern Time (New York)' })).toHaveAttribute('aria-selected', 'true')
   await shot(page, 'settings-dropdown-open')
   await list.getByRole('option', { name: 'Central Time (Chicago)' }).click()
