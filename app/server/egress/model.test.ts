@@ -523,3 +523,46 @@ describe('the scripted model\'s routes for turns with no marker', () => {
   })
 })
 
+
+// S-45: `max_tokens` clamped to the room the BrandAgent gives a lone call. Sonnet 5.5, 9,000 counted tokens:
+// I = ceil(9,000 × 1.1) + 1,000 = 10,900 × $2 per MTok = $0.0218; output $10 per MTok. Fails if the body sent asks for
+// more output than the admitted worst case prices (a hold under the call's real worst case), if a call that fits asks
+// for room, or if a call is clamped under 2,048 tokens.
+describe('the clamp to the room left under the cap (S-45)', () => {
+  const wide = { ...small, max_tokens: 32_000 }
+  const counted = (h: Harness) => { h.answer = async c => (c.path === '/v1/messages/count_tokens' ? Response.json({ input_tokens: 9_000 }) : Response.json({ usage: {} })) }
+  const sentMax = (h: Harness) => (JSON.parse(h.upstreamCalls.at(-1)!.body) as { max_tokens: number }).max_tokens
+
+  it('a $0.12 room: 32,000 clamps to 9,820 tokens and the call is admitted and sent at exactly that worst case', async () => {
+    const h = await harness()
+    counted(h)
+    h.rpc.modelRoomAnswer = 120_000
+    expect((await call(h, wide)).status).toBe(200)
+    // Unclamped: $0.0218 + 32,000 × $10 per MTok = $0.3418, what the room was asked about.
+    expect(h.rpc.callsOf('modelRoom').map(c => c.args)).toEqual([['t_turn1', 341_800]])
+    // ($0.12 − $0.0218) / $10 per MTok = 9,820 tokens: $0.0218 + $0.0982 = $0.12.
+    expect(h.rpc.callsOf('admitModelCall')[0]!.args[2]).toEqual({ model: 'claude-sonnet-5-5', inputTokens: 10_900, maxTokens: 9_820, modifiers: { rate: 'input', searchUses: 0, fast: false }, micro: 120_000 })
+    expect(sentMax(h)).toBe(9_820)
+  })
+
+  it('a room under the floor (2,048 tokens: $0.04228) leaves the call as asked, for admission to refuse', async () => {
+    const h = await harness()
+    counted(h)
+    h.rpc.modelRoomAnswer = 42_279
+    expect((await call(h, wide)).status).toBe(200)
+    expect(h.rpc.callsOf('modelRoom').map(c => c.args)).toEqual([['t_turn1', 341_800]])
+    expect((h.rpc.callsOf('admitModelCall')[0]!.args[2] as ModelCallWorst)).toMatchObject({ maxTokens: 32_000, micro: 341_800 })
+    expect(sentMax(h)).toBe(32_000)
+  })
+
+  it('no room (the call fits or waits for a sibling) leaves it as asked; a call at or under 2,048 never asks', async () => {
+    const h = await harness()
+    counted(h)
+    expect((await call(h, wide)).status).toBe(200)
+    expect(h.rpc.callsOf('modelRoom').map(c => c.args)).toEqual([['t_turn1', 341_800]])
+    expect(sentMax(h)).toBe(32_000)
+    const s = await harness()
+    expect((await call(s, { ...small, max_tokens: 2_048 })).status).toBe(200)
+    expect(s.rpc.callsOf('modelRoom')).toEqual([])
+  })
+})

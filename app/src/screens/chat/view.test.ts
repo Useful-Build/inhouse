@@ -16,7 +16,7 @@ const lastText = (v: ChatView) => { const m = v.messages.at(-1); return m?.role 
 describe('turn outcomes, each with its own words', () => {
   const CASES: [Extract<ChatEvent, { type: 'turn.finished' }>['reason'], string][] = [
     ['turn_budget', 'This answer reached the spending limit for one answer, so it stopped.'],
-    ['cap_reached', "Your team has reached its spending cap, so this answer didn't run."],
+    ['cap_reached', "There isn't enough left of this month's spending cap for this model, so this answer stopped. Pick a cheaper model, like Instant, and ask again, or an Admin can raise the monthly cap in Settings."],
     ['budget_busy', "This answer waited for others to finish and didn't get its turn. Try again in a minute."],
     ['max_turns', 'This answer needed more steps than your team allows, so it stopped. Ask again, or raise the limit in Settings.'],
     ['pool_full', 'Your Inhouse agent is busy right now. Try again in a moment.'],

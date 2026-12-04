@@ -872,3 +872,53 @@ describe('#159 round 1 lows', () => {
     expect(turnCalls(h.sql, q.turnId)).toEqual({ micro: 0 })
   }))
 })
+
+// S-45: the hold at a tight cap. The fake in cap mode keeps the money as the real ledger does (W4's rules, $0.05 extend
+// unit). Sonnet 5.5 at 20,000 input tokens (5-minute writes, $2.50 per MTok) and 32,000 output ($10 per MTok): worst
+// $0.05 + $0.32 = $0.37. Fails if the room lets a call's worst case pass what the ledger can grant (refused after the
+// clamp), counts a sibling's money as free, or asks the ledger when the call already fits the turn's hold.
+describe('the room a lone call may hold at a tight cap (S-45)', () => {
+  const tightCap = (h: Harness, spent: number) => {
+    h.usage.capMicro = 10_000_000
+    h.usage.spent = spent
+    h.usage.ceilings = { 'claude-sonnet-5-5': 14_680_000 }
+    h.usage.unitMicro = 50_000
+  }
+
+  it("house's $10 cap, $9.70 spent: the $0.37 call is refused as it is, and fits clamped to the $0.30 room", () => inAgent(async h => {
+    tightCap(h, 9_700_000)
+    const t = (await liveTurn(h)).turnId
+    // $10 − $9.70 − the $0.25 start hold = $0.05 of headroom; the room is $0.05 + $0.25 hold − $0 tally = $0.30.
+    expect(await h.core.modelRoom(t, 370_000)).toBe(300_000)
+    // Clamped to 25,000 output tokens: $0.05 + $0.25 = $0.30, the room exactly. Its extend is $0.05, at the cap.
+    const c1 = ask(h, t, 'c1', 300_000)
+    await settle()
+    expect(c1.v).toEqual(GRANTED)
+    expect(ledger(h)).toEqual([['headroom'], ['extend', 'c1', 50_000]])
+    expect(h.usage.holds.get(t)).toBe(300_000)
+    expect(h.usage.spent + h.usage.monthReserved).toBe(10_000_000)
+    // With c1 holding money, a sibling gets no room: it waits for c1 at admission instead.
+    expect(await h.core.modelRoom(t, 370_000)).toBeNull()
+    expect(h.turn(t)).toMatchObject({ state: 'live', fenced: 0 })
+  }))
+
+  it('the same $0.37 call unclamped, past its $0.30 room, is refused cap_reached and fences the turn', () => inAgent(async h => {
+    tightCap(h, 9_700_000)
+    const a = await liveTurn(h)
+    expect(await h.core.modelRoom(a.turnId, 370_000)).toBe(300_000)
+    const c1 = ask(h, a.turnId, 'c1', 370_000)
+    await settle()
+    expect(c1.v).toEqual({ refused: 'cap_reached' })
+    expect(h.turn(a.turnId)).toMatchObject({ fenced: 1, failure: 'cap_reached' })
+  }))
+
+  it('no room (no clamp) for a call that fits: under the hold without a ledger read, or under the room', () => inAgent(async h => {
+    tightCap(h, 9_000_000)
+    const t = (await liveTurn(h)).turnId
+    expect(await h.core.modelRoom(t, 250_000)).toBeNull()
+    expect(ledger(h)).toEqual([])
+    // $10 − $9 − $0.25 = $0.75 of headroom: room $1.00, over the $0.37.
+    expect(await h.core.modelRoom(t, 370_000)).toBeNull()
+    expect(ledger(h)).toEqual([['headroom']])
+  }))
+})

@@ -154,6 +154,13 @@ Chat: ask a question
   Expected: the stuck-orders question gives the same table and a 6-step, 9.4 s trace; Stop ends the run and says nothing was changed; Send is off while the field is empty
   Covered:  e2e/app.spec.ts, e2e/composer.spec.ts
 
+Chat: near and at the spending cap (S-45)
+  Path:     the demo (Cap reached) -> any chat -> Send; product: a brand with little of its monthly cap left
+  Selector: the cap notice and the turn's error line
+  Expected: at the cap (less than the $0.25 start hold left) the question gets the notice "Your team has reached its spending cap." and is cancelled with "Your team has reached its spending cap, so this answer didn't run." (demo and server alike); with some cap left, a step whose `max_tokens` worst case doesn't fit is sent with `max_tokens` clamped to the room left (down to 2,048, priced at the clamped value), and only a step that can't fit even then ends the answer with "There isn't enough left of this month's spending cap for this model, so this answer stopped. Pick a cheaper model, like Instant, and ask again, or an Admin can raise the monthly cap in Settings."
+  Covered:  e2e/memory.spec.ts and e2e/no-persona.spec.ts (demo at the cap), src/screens/chat/view.test.ts (the words), src/agent/contract/agent.contract.test.ts (the mock's cancel), server/egress/model.test.ts and server/do/brand-agent/gate.test.ts (the clamp and the hold at a tight cap), server/usage/ledger.test.ts (headroom)
+  Gaps:     the demo has no scenario for the near-cap failure words; a helper's call isn't clamped while a sibling holds money (it waits for the sibling at admission)
+
 Chat: empty chat tool status
   Path:     New chat with no messages
   Selector: copy and action under "What should we look into?"

@@ -1170,6 +1170,9 @@ export class AgentCore {
   admitModelCall(turnId: string, callId: string, worst: ModelCallWorst): Promise<AdmitAnswer> {
     return this.gate.admit(turnId, callId, worst)
   }
+  modelRoom(turnId: string, worstMicro: number): Promise<number | null> {
+    return this.gate.room(turnId, worstMicro)
+  }
   renewModelCall(turnId: string, callId: string, usage: ModelCallUsage): LeaseAnswer {
     return this.gate.renew(turnId, callId, usage)
   }

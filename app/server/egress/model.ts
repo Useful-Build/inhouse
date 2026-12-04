@@ -5,9 +5,9 @@
 import { webSearchOn } from '../../shared/contract/settings-table.ts'
 import { CATALOG, resolveModel } from '../model/catalog.ts'
 import type { Price } from '../model/catalog.ts'
-import { priceUsage, priceWorst } from '../model/pricing.ts'
+import { clampMaxTokens, priceUsage, priceWorst } from '../model/pricing.ts'
 import type { PriceModifiers, TokenUsage } from '../model/pricing.ts'
-import { INPUT_BOUND, inspectRequest, SEARCH_INPUT_ALLOWANCE } from '../model/request.ts'
+import { INPUT_BOUND, inspectRequest, MIN_CLAMPED_OUTPUT_TOKENS, SEARCH_INPUT_ALLOWANCE } from '../model/request.ts'
 import type { Inspected } from '../model/request.ts'
 import { createSseTally, usageOfMessage } from '../model/tally.ts'
 import type { ModelCallUsage, ModelCallWorst } from '../do/brand-agent/ports.ts'
@@ -131,10 +131,11 @@ async function messages(request: Request, body: object, model: string, headers: 
   // A web_search server tool always counts at least one use (request.ts), so this refuses every search request with the
   // switch off, before anything is priced, admitted or sent.
   if (insp.searchUses > 0 && !webSearch) return messagesError(400, 'invalid_request_error', 'web search is off for this brand')
-  const worst = await worstCase(insp, model, price, headers, d)
-  if (worst instanceof Response) return worst
+  const first = await worstCase(insp, model, price, headers, d)
+  if (first instanceof Response) return first
 
   const { turnId } = grant
+  const { worst, body: sent } = await clampToRoom(insp, first, price, turnId, d)
   const callId = d.newCallId()
   const admitted = await d.rpc.admitModelCall(turnId, callId, worst)
   // Cancelled while waiting in the gate: no confirm, so an unconfirmed grant is freed at zero (revision 6, M2).
@@ -144,7 +145,27 @@ async function messages(request: Request, body: object, model: string, headers: 
   const confirmed = await d.rpc.renewModelCall(turnId, callId, { ...ZERO, micro: 0 })
   if ('gone' in confirmed) return messagesError(503, 'api_error', 'The call was closed before it started.')
 
-  return new CallLease(request, turnId, callId, worst, price, insp.modifiers, d).run(insp.body, headers, insp.body.stream === true)
+  return new CallLease(request, turnId, callId, worst, price, insp.modifiers, d).run(sent, headers, sent.stream === true)
+}
+
+/**
+ * S-45: a lone call whose worst case doesn't fit what's left under the cap is sent with `max_tokens` clamped to fit, down
+ * to `MIN_CLAMPED_OUTPUT_TOKENS`, and priced at the clamped value, so its hold is still its real worst case (output can't
+ * pass `max_tokens`; the catalogue's models think adaptively, so there is no `budget_tokens` that must stay under it).
+ * Unclamped when it fits, isn't alone, or can't fit even at the floor: admission then decides as before.
+ */
+async function clampToRoom(insp: Inspected, worst: ModelCallWorst, price: Price, turnId: string, d: EgressDeps): Promise<{ worst: ModelCallWorst; body: Record<string, unknown> }> {
+  const asIs = { worst, body: insp.body }
+  if (insp.maxTokens <= MIN_CLAMPED_OUTPUT_TOKENS) return asIs
+  const room = await d.rpc.modelRoom(turnId, worst.micro)
+  if (room === null) return asIs
+  const priced = { inputTokens: worst.inputTokens, rate: insp.rate, searchUses: insp.searchUses }
+  const maxTokens = clampMaxTokens(price, insp.modifiers, priced, insp.maxTokens, MIN_CLAMPED_OUTPUT_TOKENS, room)
+  if (maxTokens === null) return asIs
+  return {
+    worst: { ...worst, maxTokens, micro: priceWorst(price, insp.modifiers, { ...priced, maxTokens }) },
+    body: { ...insp.body, max_tokens: maxTokens },
+  }
 }
 
 /**

@@ -144,6 +144,33 @@ export class ModelGate {
     return answer
   }
 
+  /**
+   * The most a lone call of the turn may hold now (S-45): the egress asks before admission and clamps the call's
+   * `max_tokens` to fit. A lone call is granted when `tally + worst − hold` fits the ledger's headroom, so the room is
+   * `headroom + hold − tally`. Null (no clamp) when the call fits as it is: under the turn's hold, or under the room; when
+   * another call of the turn waits or holds money, or a ledger write is out (admission decides those, a sibling's close
+   * may free money); or when the turn takes no calls. Advisory only: admission still decides on the clamped worst case,
+   * so a room read stale is at worst refused as it would have been without the clamp.
+   */
+  async room(turnId: string, worstMicro: number): Promise<number | null> {
+    const busy = () => !this.d.admits(turnId)
+      || this.count(`turn_id = ? AND state IN ('waiting', ${OPEN.slice(1, -1)})`, turnId) > 0
+      || this.sql.exec("SELECT 1 FROM ledger_queue WHERE turn_id = ? AND state != 'answered' LIMIT 1", turnId).toArray().length > 0
+    const under = () => {
+      const t = this.money(turnId)
+      if (!t) throw new Error(`model room for an unknown turn ${turnId}`)
+      return { hold: t.ledger_hold_micro, tally: this.tally(turnId) }
+    }
+    if (busy()) return null
+    const before = under()
+    if (before.tally + worstMicro <= before.hold) return null
+    const headroom = await this.d.usage.headroom(turnId)
+    if (busy()) return null
+    const { hold, tally } = under()
+    const room = headroom + hold - tally
+    return worstMicro <= room ? null : room
+  }
+
   /** The confirming renew (granted → inflight) and every later one: the lease runs 60 s from now. */
   renew(turnId: string, callId: string, usage: ModelCallUsage): LeaseAnswer {
     const c = this.call(turnId, callId)
