@@ -2,7 +2,8 @@
 // turn on Message + Bubble with our look, a long message folding on Bubble's collapsible, the markers, and Jump to latest.
 // Message Scroller owns the scrolling: where a chat opens (its last question), pinning a new question near the top while the
 // answer grows under it (D1), the reader's own scrolls (wheel, touch, keys) and keeping place when earlier messages load
-// above. Following the end is ours (FollowEnd, U-02 option A): never while an answer is live, at rest only from the end.
+// above. When it may follow the end is ours (FollowGate, U-02 option A): never while an answer is live or after it, until
+// the reader is back at the end.
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ComponentProps, MouseEvent, ReactNode, RefObject } from 'react'
 import { cn } from '@/lib/utils'
@@ -17,21 +18,22 @@ import {
 } from '@/components/ui/message-scroller'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Icon } from '../index'
-import { FollowEnd } from './follow-end'
+import { FollowGate } from './follow-end'
 
 /**
  * The thread's scroll frame: a chat opens at its last question (or the end when the rest fits), and a new question settles
- * near the top with the answer growing under it (D1). Message Scroller's own following stays off (U-02, option A): while
- * `hold` is on (an answer live, or its words still coming) the view never follows, so the question stays where it settled
- * and the reader scrolls down or taps Jump to latest; at rest FollowEnd follows the end only when the reader is there. Key
- * it by chat: each chat opens on its own.
+ * near the top with the answer growing under it (D1). While `hold` is on (an answer live, or its words still coming) the
+ * view never follows the end (U-02, option A): the question stays where it settled, and the reader scrolls down or taps
+ * Jump to latest. FollowGate keeps following off after that until the reader is back at the very end. Key it by chat:
+ * each chat opens on its own.
  */
 export function ThreadScroller({ hold, viewport, className, children }: { hold: boolean; viewport: RefObject<HTMLDivElement | null>; className?: string; children: ReactNode }) {
+  const [follow, setFollow] = useState(true)
   return (
-    <MessageScrollerProvider autoScroll={false} defaultScrollPosition="last-anchor">
+    <MessageScrollerProvider autoScroll={follow && !hold} defaultScrollPosition="last-anchor">
       <MessageScroller className={className}>
         {children}
-        <FollowEnd hold={hold} viewport={viewport} />
+        <FollowGate hold={hold} viewport={viewport} setFollow={setFollow} />
       </MessageScroller>
     </MessageScrollerProvider>
   )
@@ -57,7 +59,7 @@ export function ThreadRow({ id, anchor = false, ...props }: Omit<ComponentProps<
 }
 
 /**
- * Centred above the composer while there is more below: to the end. At rest the view then follows the end (FollowEnd);
+ * Centred above the composer while there is more below: to the end. At rest the view then follows the end (FollowGate);
  * while an answer is live it goes there once, and the answer grows on below.
  * The button goes once the view is at the end, so when a keyboard pressed it, focus moves to `focusAfter` (the composer)
  * instead of dropping to the page.

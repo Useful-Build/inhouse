@@ -1,30 +1,31 @@
 // @vitest-environment jsdom
-// Following the end at rest (U-02, option A), on a stand-in view: its scroll, content height and the pinned question's
-// spacer are plain numbers the test sets, and the content's size changes are fired by hand. Ways it could break, written
-// first:
-//  - Message Scroller's own following turned on at any time (at rest, or on mount before an answer goes live after a reload,
-//    or before a Retry that adds no question), so it follows the live answer or snaps to the end when the turn ends;
-//  - following resumes when a live answer ends because the reader was at the end before it (a stale "at the end"), moving
-//    the view under a reader who never asked;
-//  - it follows while room is held under a pinned question (the spacer), which collapses that room: the jump to the end;
-//  - opening Show more, steps or sources (`holdView`'s wheel) is followed down instead of holding the view.
+// When Message Scroller may follow the end (U-02, option A), on a stand-in view: its scroll, content height and the pinned
+// question's room are plain numbers the test sets; Message Scroller is a stand-in that records its `autoScroll` and the
+// reader-takes-over wheels. Ways it could break, written first:
+//  - following comes back when the answer's turn ends while its words are still being revealed, or with the layout after
+//    them, and jumps the view to the end (it must stay off until the reader is at the very end);
+//  - following left on from before the answer (the reader at the end, then a reload finds a running answer, or a Retry
+//    that adds no question) isn't ended when the answer goes live, so Jump to latest is hidden and the view snaps to the
+//    end when the answer ends;
+//  - the reader-takes-over signal is sent over a question just pinned, which unpins it;
+//  - opening Show more, steps or sources (`holdView`'s wheel) at rest is followed down instead of holding the view;
+//  - at rest, with no answer live, following is not what it was (a chat that fits opens at its end and stays there).
 import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
-const scroller = vi.hoisted(() => ({ scrollToEnd: vi.fn(), provider: [] as { autoScroll?: boolean }[] }))
+const scroller = vi.hoisted(() => ({ autoScroll: [] as (boolean | undefined)[] }))
 vi.mock('@/components/ui/message-scroller', async () => {
   const { createElement: h, Fragment } = await import('react')
   const pass = ({ children }: { children?: unknown }) => h(Fragment, null, children as never)
   return {
-    useMessageScroller: () => scroller,
+    useMessageScroller: () => ({ scrollToEnd: () => {} }),
     useMessageScrollerScrollable: () => ({ end: false }),
-    MessageScrollerProvider: (p: { autoScroll?: boolean; children?: unknown }) => { scroller.provider.push({ autoScroll: p.autoScroll }); return pass(p) },
+    MessageScrollerProvider: (p: { autoScroll?: boolean; children?: unknown }) => { scroller.autoScroll.push(p.autoScroll); return pass(p) },
     MessageScroller: pass, MessageScrollerContent: pass, MessageScrollerItem: pass, MessageScrollerViewport: pass,
   }
 })
-const { Follow } = await import('./follow-end')
 const { ThreadScroller } = await import('./thread')
 const { holdView } = await import('./hold-view')
 
@@ -32,117 +33,93 @@ declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const CLIENT = 600
-let vp: HTMLDivElement, spacer: HTMLDivElement, scrollTop = 0, height = 0, spacerHeight = 0
-let resized: (() => void) | null = null
-
-/** The content grows (or shrinks) to `h`: what a ResizeObserver reports. */
-const grow = (h: number) => { height = h; resized?.() }
+let vp: HTMLDivElement, scrollTop = 0, height = 0, spacerHeight = 0, wheels = 0
+const following = () => scroller.autoScroll.at(-1)
 /** The reader's (or Message Scroller's) scroll, with its event. */
-const scrollTo = (top: number) => { scrollTop = top; vp.dispatchEvent(new Event('scroll')) }
-const end = () => height - CLIENT
+const scrollTo = (top: number) => act(() => { scrollTop = top; vp.dispatchEvent(new Event('scroll')) })
+const toEnd = () => scrollTo(Math.max(0, height + spacerHeight - CLIENT))
 
 beforeEach(() => {
-  scrollTop = 0; height = 400; spacerHeight = 0; resized = null
-  scroller.scrollToEnd.mockReset().mockImplementation(() => { scrollTo(Math.max(0, end())) })
-  scroller.provider = []
+  scrollTop = 0; height = 400; spacerHeight = 0; wheels = 0
+  scroller.autoScroll = []
   vp = document.createElement('div')
   Object.defineProperty(vp, 'scrollTop', { get: () => scrollTop })
   Object.defineProperty(vp, 'scrollHeight', { get: () => Math.max(height + spacerHeight, CLIENT) })
   Object.defineProperty(vp, 'clientHeight', { get: () => CLIENT })
-  const content = document.createElement('div')
-  spacer = document.createElement('div')
+  const spacer = document.createElement('div')
   spacer.setAttribute('data-message-scroller-spacer', '')
   Object.defineProperty(spacer, 'offsetHeight', { get: () => spacerHeight })
   Object.defineProperty(spacer, 'hidden', { get: () => spacerHeight === 0 })
-  content.append(spacer)
-  vp.append(content)
+  vp.append(spacer)
+  // Message Scroller hears the reader take over as a wheel on its viewport (the stand-in counts them).
+  vp.addEventListener('wheel', () => { wheels++ })
   document.body.append(vp)
-  vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { resized = cb } observe() {} disconnect() {} })
 })
-afterEach(() => { document.body.replaceChildren(); vi.unstubAllGlobals() })
+afterEach(() => { document.body.replaceChildren() })
 
 function mount(hold: boolean) {
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
   const viewport = { current: vp }
-  const render = (h: boolean) => act(() => { root.render(createElement(Follow, { hold: h, viewport, scrollToEnd: scroller.scrollToEnd })) })
-  render(hold)
-  return { set: render }
+  const set = (h: boolean) => act(() => { root.render(createElement(ThreadScroller, { hold: h, viewport, children: null })) })
+  set(hold)
+  return { set }
 }
 
-test('Message Scroller never follows by itself, at rest or live, before or after a reload or a Retry', () => {
-  const host = document.createElement('div')
-  document.body.append(host)
-  const root = createRoot(host)
-  const viewport = { current: vp }
-  for (const hold of [false, true, false]) act(() => { root.render(createElement(ThreadScroller, { hold, viewport, children: null })) })
-  expect(scroller.provider.length).toBeGreaterThan(0)
-  expect(scroller.provider.every(p => p.autoScroll === false), JSON.stringify(scroller.provider)).toBe(true)
-})
-
-test('at rest, at the end: the view follows the content as it grows', () => {
+test('at rest, with no answer live, Message Scroller follows as it always has', () => {
   mount(false)
-  grow(1000)
-  expect(scroller.scrollToEnd).toHaveBeenCalledTimes(1)
-  expect(scrollTop).toBe(400)
-  grow(1200)
-  expect(scrollTop).toBe(600)
+  expect(following()).toBe(true)
+  expect(wheels).toBe(0)
 })
 
-test('while held (an answer live or its words still coming) nothing follows, and it stays off after: the end was before the answer', () => {
+test('the answer ends while the reader is not at the end (its words outgrew the pinned room): following stays off until they are', () => {
   const f = mount(false)
-  f.set(true)
-  grow(1000)
-  grow(1400)
-  expect(scroller.scrollToEnd).not.toHaveBeenCalled()
-  f.set(false)
-  // The words' last layout after the turn: still not followed.
-  grow(1500)
-  expect(scroller.scrollToEnd).not.toHaveBeenCalled()
-  expect(scrollTop).toBe(0)
-})
-
-test('the reader at the end when the hold lifts (Jump to latest while live): it follows again', () => {
-  const f = mount(true)
-  grow(1000)
-  scrollTo(end())
-  grow(1300)
-  expect(scroller.scrollToEnd).not.toHaveBeenCalled()
-  expect(scrollTop).toBe(400)
-  scrollTo(end())
-  f.set(false)
-  grow(1500)
-  expect(scrollTop).toBe(900)
-})
-
-test('room held under a pinned question is not the end: the spacer is never collapsed by following', () => {
-  mount(false)
   spacerHeight = 300
+  f.set(true)
+  expect(following()).toBe(false)
+  // The words outgrow the room under the question: no room held, the answer runs below the view.
+  spacerHeight = 0; height = 1400
+  f.set(false)
+  expect(following(), 'not back on when the turn ends').toBe(false)
+  scrollTo(300)
+  expect(following(), 'not on partway down').toBe(false)
+  toEnd()
+  expect(following(), 'on once the reader is at the end').toBe(true)
+})
+
+test('following left on from before the answer is ended when it goes live, without unpinning a question just pinned', () => {
+  // A reload finds a running answer, or a Retry adds no question: the reader was at the end, nothing pinned.
+  const f = mount(false)
+  toEnd()
+  f.set(true)
+  expect(wheels, 'the reader-takes-over signal ends the old following').toBe(1)
+  f.set(false)
+  // A new question pinned as the answer goes live: left be.
+  spacerHeight = 300
+  f.set(true)
+  expect(wheels).toBe(1)
+})
+
+test('Jump to latest while the answer is live does not turn following on; the answer ending with the reader at the end does', () => {
+  const f = mount(false)
+  spacerHeight = 300
+  f.set(true)
+  spacerHeight = 0; height = 1400
+  toEnd()
+  expect(following()).toBe(false)
+  f.set(false)
+  expect(following()).toBe(true)
+})
+
+test('something opened at rest (holdView) holds the view: following stops until the reader is at the end again', () => {
+  mount(false)
+  toEnd()
+  act(() => { holdView(vp) })
+  expect(following()).toBe(false)
+  height = 900
   scrollTo(100)
-  grow(900)
-  expect(scroller.scrollToEnd).not.toHaveBeenCalled()
-  expect(scrollTop).toBe(100)
-})
-
-test('room that comes under a pinned question after the end was seen is never collapsed (a chat opened at its last question, its view then grown)', () => {
-  mount(false)
-  grow(600)
-  // The view grows taller: still at the end, and Message Scroller then holds room under the pinned question.
-  spacerHeight = 200
-  grow(600)
-  grow(700)
-  expect(scroller.scrollToEnd).not.toHaveBeenCalled()
-})
-
-test('something opened (holdView) holds the view: following stops until the reader is at the end again', () => {
-  mount(false)
-  grow(1000)
-  expect(scrollTop).toBe(400)
-  holdView(vp)
-  grow(1300)
-  expect(scrollTop).toBe(400)
-  scrollTo(end())
-  grow(1500)
-  expect(scrollTop).toBe(900)
+  expect(following()).toBe(false)
+  toEnd()
+  expect(following()).toBe(true)
 })
