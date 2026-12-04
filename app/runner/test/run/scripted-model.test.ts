@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs'
 import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { createScriptedModel, type MessagesRequest, type ScriptedBranch, type ScriptedTurn } from '../../../test/scripted-model/index.ts'
-import { HARNESS_MODEL, MORNING_CHECK_ANSWER, OUTPUTS_REFUSAL, WRITE_OUTSIDE_CONTENT, MORNING_CHECK_OUTAGE_ANSWER, SCENARIOS, mainLoop, resultOf, STRUCTURED_BAD_TURNS, STRUCTURED_SCHEMA, openParallelHold, parallelSubagents, subagentMarker } from '../../../test/scripted-model/scenarios.ts'
+import { HARNESS_MODEL, MORNING_CHECK_ANSWER, NOT_SAVED_ANSWER, NOT_SAVED_LINE_START, NOT_SAVED_NAME_REASON, OUTPUTS_REFUSAL, WRITE_OUTSIDE_CONTENT, MORNING_CHECK_OUTAGE_ANSWER, SCENARIOS, mainLoop, resultOf, STRUCTURED_BAD_TURNS, STRUCTURED_SCHEMA, openParallelHold, parallelSubagents, subagentMarker } from '../../../test/scripted-model/scenarios.ts'
 
 type Msg = { role: 'user' | 'assistant'; content: unknown }
 const req = (messages: Msg[], stream = false, extra: Record<string, unknown> = {}) =>
@@ -47,8 +47,13 @@ const mainFor = (name: string) =>
   : name.startsWith('structured') ? structuredReq
   : name.startsWith('webfetch') ? webReq
   : name.startsWith('memory-save') ? memoryReq
+  : name === 'told-not-saved' ? notSavedReq
   : name.startsWith('memory-recall') || name === 'memory-reword-team-ref' || readSideSearch.has(name) ? recallReq
   : mainReq
+/** S-04: the person's words, then the server's not-saved line as the prompt's last line (composeTurnPrompt). */
+const NOT_SAVED_LINE = `${NOT_SAVED_LINE_START}, so the person didn't get it: ${NOT_SAVED_NAME_REASON}. If it matters to what they asked, say so plainly and offer it again in a type Inhouse keeps; don't say it was saved.]`
+const withNotSaved = (messages: Msg[]): Msg[] => messages.map((m, i) => (i === messages.length - 1 && m.role === 'user' && typeof m.content === 'string' ? { ...m, content: `${m.content}\n\n${NOT_SAVED_LINE}` } : m))
+const notSavedReq = (messages: Msg[], stream = false) => mainReq(withNotSaved(messages), stream)
 const convo = (assistants: number) => [{ role: 'user' as const, content: 'q' }, ...Array.from({ length: assistants }, () => [{ role: 'assistant' as const, content: 'a' }, { role: 'user' as const, content: 'r' }]).flat()]
 
 const turn = (i: number): ScriptedTurn => ({ content: [{ type: 'text', text: `turn ${i}` }] })
@@ -131,6 +136,19 @@ describe('the scripted model', () => {
     const res = await model.handle(webReq([{ role: 'user', content: 'q' }, asked, { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'x', ...(name === 'webfetch-refused' ? { is_error: true } : {}) }] }]), name)
     expect(res.status).toBe(200)
     expect(((await res.json()) as { content: { text: string }[] }).content[0]!.text).toBe(answer)
+  })
+
+  it("S-04: told-not-saved answers only a prompt carrying the not-saved line naming write-refused-type's page", async () => {
+    const model = createScriptedModel(SCENARIOS)
+    expect((await model.handle(mainReq([{ role: 'user', content: 'where is the page?' }]), 'told-not-saved')).status).toBe(400)
+    expect(model.misses.at(-1)!.reason).toContain("doesn't carry the not-saved line")
+    const other = NOT_SAVED_LINE.replace('page.html', 'other.html')
+    expect((await model.handle(mainReq([{ role: 'user', content: `where is the page?\n\n${other}` }]), 'told-not-saved')).status).toBe(400)
+    const res = await model.handle(notSavedReq([{ role: 'user', content: 'where is the page?' }]), 'told-not-saved')
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as { content: { text: string }[] }).content[0]!.text).toBe(NOT_SAVED_ANSWER)
+    const turn0 = SCENARIOS['write-refused-type']!.turns[0]!.content as { type: string; name?: string; input?: { command?: string } }[]
+    expect(turn0.find(b => b.type === 'tool_use')).toMatchObject({ name: 'Bash', input: { command: expect.stringContaining('> outputs/page.html') } })
   })
 
   it('memory-save: turn 0 saves the literal person fact; turn 1 answers only a request carrying the save\'s result', async () => {

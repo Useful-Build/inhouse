@@ -6,7 +6,7 @@
 // lets those load with the session's cookies); a backslash escape spells one; a figure that needs HTML labels shows with
 // its text missing instead of failing.
 import { describe, expect, it } from 'vitest'
-import { checkSource, cleanCss, tidySvg } from './diagram-svg'
+import { checkSource, cleanCss, decodeReferences, mermaidForms, tidySvg } from './diagram-svg'
 
 const svg = (inner: string, attrs = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" ${attrs}>${inner}</svg>`
 const tidy = (inner: string, attrs = '') => {
@@ -138,9 +138,175 @@ describe('checkSource', () => {
     ['image-set()', 'flowchart LR\n  classDef x background:image-set("/x" 1x)'],
     ['an @import', '%%{init: {"themeCSS": "@import \'/x\'"}}%%\nflowchart LR\n A-->B'],
     ['a backslash escape', 'flowchart LR\n  classDef x background:\\75 rl(/x)'],
-  ])('refuses %s', (_, source) => { expect(() => checkSource(source)).toThrow(/address/) })
+    // S-02: a CSS function has no space before its bracket, so image( and src( are refused only that way, in any case.
+    ['image()', 'flowchart LR\n  classDef x background:image("/x")'],
+    ['Image() in capitals', 'flowchart LR\n  classDef x background:IMAGE("/x")'],
+    ['src()', 'flowchart LR\n  classDef x background:src("/x")'],
+    ['-webkit-image-set()', 'flowchart LR\n  classDef x background:-webkit-image-set("/x" 1x)'],
+    ['image-set () with a space', 'flowchart LR\n  classDef x background:image-set ("/x" 1x)'],
+    ['a style url (x) with a space', 'flowchart LR\n  style A fill:url (x)'],
+    ['a url( split across a line', 'flowchart LR\n  classDef x background:url\n(/x)'],
+  ])('refuses %s', (_, source) => { expect(() => checkSource(source)).toThrow(/url\(, image-set\(, image\(, src\(, attr\(, @import, \/\* or a backslash/) })
+
+  // Mermaid 12.3.0 fetches these while it lays the figure out, before tidySvg sees it: each must never reach Mermaid.
+  it.each([
+    ['a flowchart image shape (the reported one)', 'flowchart LR\n  A@{ img: "/cdn-cgi/access/logout", label: "x" }', /image \(img\)/],
+    ['an image shape with a quoted key', 'flowchart LR\n  A@{ "img": "/x", label: "Hero", pos: "t", w: 60, h: 60 }', /image \(img\)/],
+    ["an image shape with a single-quoted key", "flowchart LR\n  A@{ label: 'x', 'img': '/x' }", /image \(img\)/],
+    ['an image shape in block form', 'flowchart LR\n  A@{\n    label: "Logo"\n    img: /x\n  }', /image \(img\)/],
+    ['an image shape after a } inside a label', 'flowchart LR\n  A@{ label: "a } b", img: "/x" }', /image \(img\)/],
+    ['an image shape with a space before the brace', 'flowchart LR\n  A@ { img: "/x" }', /image \(img\)/],
+    ['an image shape as a YAML explicit key', 'flowchart LR\n  A@{ ? img\n  : /x }', /image \(img\)/],
+    ['an IMG key in capitals', 'flowchart LR\n  A@{ IMG: "/x" }', /image \(img\)/],
+    ['an <img> in a label', 'flowchart LR\n  A["<img src=\'/x\'>"] --> B', /HTML tag/],
+    ['an <IMG> in capitals', 'flowchart LR\n  A["<IMG SRC=/x>"] --> B', /HTML tag/],
+    ['an <image href> in a label', 'flowchart LR\n  A["<svg><image href=\'/x\'/></svg>"]', /HTML tag/],
+    ['an <img> after an annotation', 'stateDiagram-v2\n  state c <<choice>>\n  note right of c : <<<img src=/x>>', /HTML tag/],
+    ['an <img> in a sequence note', 'sequenceDiagram\n  A->>B: hi\n  Note over A: <img src=/x>', /HTML tag/],
+    ['an <img> in a markdown string', 'flowchart LR\n  A["`**x** <img src=/x>`"]', /HTML tag/],
+    ['a closing tag', 'flowchart LR\n  A["x</p><img src=/x>"]', /HTML tag/],
+    ["a sequence participant's icon property", 'sequenceDiagram\n  participant A\n  properties A: {"icon": "/x"}\n  A->>A: hi', /properties or details/],
+    ['the property line in capitals, after a semicolon', 'sequenceDiagram\n  participant A; PROPERTIES A: {"icon": "/x"}', /properties or details/],
+    ["a sequence participant's details (read from the page)", 'sequenceDiagram\n  participant A\n  details A: some-element-id', /properties or details/],
+    // Review round 2: Mermaid takes a statement straight after `sequenceDiagram` or `end` on the same line.
+    ['properties on the first line', 'sequenceDiagram properties A: {"icon": "/x"}\n  A->>A: hi', /properties or details/],
+    ['properties after an end', 'sequenceDiagram\n  loop x\n    A->>A: hi\n  end properties A: {"icon": "/x"}', /properties or details/],
+    ['details on the first line', 'sequenceDiagram details A: id\n  A->>A: hi', /properties or details/],
+    // Review round 3: a participant's extras as a statement anywhere on a line, and a name holding `(`, `/` or `+`.
+    ['properties after a semicolon mid-line', 'sequenceDiagram\n  A->>B: hi; properties A: {"icon": "/x"}', /properties or details/],
+    ['properties for a name with brackets', 'sequenceDiagram\n  participant A(x)\n  properties A(x): {"icon": "/x"}', /properties or details/],
+    ['details for a name with a slash', 'sequenceDiagram\n  participant A/b\n  details A/b: id', /properties or details/],
+    ['properties after a tab', 'sequenceDiagram\n  participant A\n  properties\tA: {"icon": "/x"}', /properties or details/],
+    // Review round 2: a `<br>` with anything in it (a style is CSS; DOMPurify keeps it).
+    ['a <br> with a style', 'architecture-beta\n  service s"<br style=\'background:red\'>"[S]', /HTML tag/],
+    ['a <br/> with a style', 'flowchart LR\n  A["x<br/ style=color:red>"]', /HTML tag/],
+    ['a <br> with a class', 'flowchart LR\n  A["x<BR class=y>"]', /HTML tag/],
+  ])('refuses %s', (_, source, reason) => { expect(() => checkSource(source)).toThrow(reason) })
+
+  /** `#`, kept apart from the digits after it so the colour-literal lint doesn't read `#117` as a colour. */
+  const N = '#'
+  // Review round 2: Mermaid's sanitizer decodes character references into the text it hands back, and Mermaid's own
+  // `#117;` becomes `&#117;` before it parses, so each of these is `url(`, `@import`, a backslash, an HTML tag, an image
+  // shape or a participant's properties by the time it is drawn.
+  it.each([
+    ['a state classDef (the reported one)', `stateDiagram-v2\n  [*] --> A\n  classDef x filter:&${N}117;rl(/x)\n  class A x`, /url\(.*decoded/],
+    ['a class style (the reported one)', `classDiagram\n  class A\n  style A filter:&${N}117;rl(/x)`, /url\(.*decoded/],
+    ['a <br style> in an architecture label (the reported one)', `architecture-beta\n  service s"<br style='background-image:&${N}117;rl(/x)'>"[S]`, /url\(|HTML tag/],
+    ['a hex reference', 'flowchart LR\n  classDef x filter:&#x75;rl(/x)', /url\(.*decoded/],
+    ['a hex reference in capitals with leading zeros', 'flowchart LR\n  classDef x filter:&#X0075;RL(/x)', /url\(.*decoded/],
+    ['a reference with no semicolon', `flowchart LR\n  classDef x filter:&${N}117rl(/x)`, /url\(.*decoded/],
+    ['a hex reference with no semicolon', 'flowchart LR\n  classDef x filter:&#x75rl(/x)', /url\(.*decoded/],
+    ['an @import', '%%{init: {"themeCSS": "&#64;import \'/x\'"}}%%\nflowchart LR\n A-->B', /@import.*decoded/],
+    ['a named bracket', 'flowchart LR\n  classDef x filter:url&lpar;/x)', /url\(.*decoded/],
+    ['a named at sign', 'flowchart LR\n  classDef x a:b;&commat;import "/x"', /@import.*decoded/],
+    ['a named backslash (a CSS escape)', 'flowchart LR\n  classDef x background:&bsol;75 rl(/x)', /backslash.*decoded/],
+    ["Mermaid's own number form", `flowchart LR\n  style A filter:${N}117;rl(/x);`, /url\(.*decoded/],
+    ["Mermaid's own name form", 'flowchart LR\n  style A filter:url#lpar;/x)', /url\(.*decoded/],
+    ['a reference encoded twice', `flowchart LR\n  classDef x filter:&amp;${N}117;rl(/x)`, /url\(.*decoded/],
+    ["a reference in Mermaid's form, then HTML's", `flowchart LR\n  classDef x filter:#amp;${N}117;rl(/x)`, /url\(.*decoded/],
+    ['an HTML tag', 'flowchart LR\n  A["&lt;img src=/x&gt;"]', /HTML tag.*decoded/],
+    ['an image shape key', `flowchart LR\n  A@{ &${N}105;mg: "/x" }`, /image \(img\).*decoded/],
+    ["a participant's properties after a named colon", 'sequenceDiagram\n  properties A&colon; {"icon": "/x"}', /properties or details.*decoded/],
+  ])('refuses an address spelled with character references: %s', (_, source, reason) => {
+    expect(() => checkSource(source)).toThrow(reason)
+  })
+
+  it("decodes HTML references (numeric, hex, no semicolon, named) and, as asked, Mermaid's own, until nothing changes", () => {
+    for (const mermaidForm of [false, true]) {
+      expect(decodeReferences(`&${N}117;&#x72;&${N}108&lpar;&colon;&sol;&commat;&bsol;`, mermaidForm)).toBe('url(:/@\\')
+      expect(decodeReferences('&amp;amp;#38;#x75;', mermaidForm)).toContain(mermaidForm ? '&x75;' : 'u')
+      expect(decodeReferences('<img src=x>', mermaidForm)).toBe('<img src=x>')
+    }
+    expect(decodeReferences(`${N}117;#lpar;`, true)).toBe('u(')
+    expect(decodeReferences(`${N}117;#lpar;`, false)).toBe(`${N}117;#lpar;`)
+  })
+
+  it("refuses what only one way of decoding reveals: HTML's alone, or Mermaid's form first", () => {
+    expect(() => checkSource('flowchart LR\n  classDef x filter:&#38;#x75;rl(/x)')).toThrow(/url\(.*decoded/)
+    expect(() => checkSource(`flowchart LR\n  style A filter:${N}117;rl(/x);`)).toThrow(/url\(.*decoded/)
+  })
+
+  it.each([
+    ['a number marker', 'stateDiagram-v2\n  [*] --> A\n  classDef x filter:\uFB02\u00B0\u00B0117\u00B6\u00DFrl(/x)\n  class A x'],
+    ['a name marker', 'flowchart LR\n  style A filter:url\uFB02\u00B0lpar\u00B6\u00DF/x)'],
+    ['a marker spelling a tag', 'flowchart LR\n  A["\uFB02\u00B0lt\u00B6\u00DFimg src=/x>"]'],
+  ])("refuses Mermaid's internal reference markers (review round 3): %s", (_, source) => {
+    expect(() => checkSource(source)).toThrow(/internal markers/)
+  })
+
+  // Review round 3: Mermaid's own preprocessing (removeDirectives, cleanupComments, encodeEntities' dropped `;`) runs
+  // before it parses, so text it removes can join `url(`, a tag or a participant's properties that the source doesn't spell.
+  it.each([
+    ['a directive inside url(', 'stateDiagram-v2\n  [*] --> A\n  classDef x filter:url%%{x}%%(/x)\n  class A x', /url\(.*removed/],
+    ['a directive with a key inside url(', 'classDiagram\n  class A\n  style A filter:url%%{init: {}}%%(/x)', /url\(.*removed/],
+    ['an unclosed directive inside url( (Mermaid removes to the next word)', 'stateDiagram-v2\n  classDef x filter:url%%{x y(/x)', /url\(.*removed/],
+    ['a directive inside a tag', 'flowchart LR\n  A["<%%{x}%%img src=/x>"] --> B', /HTML tag.*removed/],
+    ['a directive inside an image shape key', 'flowchart LR\n  A@{ i%%{x}%%mg: "/x" }', /image \(img\).*removed/],
+    ["a directive between properties and the participant", 'sequenceDiagram\n  participant A\n  properties%%{x}%% A: {"icon": "/x"}', /properties or details.*removed/],
+    ['a directive inside a reference', `flowchart LR\n  classDef x filter:&${N}11%%{x}%%7;rl(/x)`, /url\(.*removed/],
+    ['a directive in the body after front matter that holds an unclosed one', `---\ntitle: T %%{a\n---\nstateDiagram-v2\n  classDef x filter:url%%{x}%%(/x)`, /runs into a --- line/],
+    ['a classDef whose dropped ; joins url(', `stateDiagram-v2\n  [*] --> A\n  classDef x fill:${N}fff,filter:url;(/x)\n  class A x`, /url\(.*removed/],
+    ['a style whose dropped ; joins url(', `classDiagram\n  class A\n  style A fill:${N}fff,filter:url;(/x)`, /url\(.*removed/],
+    ['a classDef whose dropped ; joins @import', `flowchart LR\n  classDef x fill:${N}fff,a:b;@imp;ort "/x"`, /@import.*removed/],
+    ["a style whose dropped ; ends Mermaid's own reference", `classDiagram\n  class A\n  style A fill:${N}fff,filter:${N}117;;rl(/x)`, /url\(.*decoded/],
+    ['a directive holding a lone \\r, which Mermaid reads as a line end', 'stateDiagram-v2\n  classDef x filter:url%%{x: "a\rb"}%%(/x)', /url\(.*removed/],
+    // Review round 4 (Fable): the state and block diagrams drop a classDef's or a style's `;` after parsing.
+    ['a state classDef whose ; the state diagram drops', 'stateDiagram-v2\n  [*] --> A\n  classDef x filter:ur;l(/x)\n  class A x', /url\(.*removed/],
+    ['a state style whose ;s the state diagram drops', 'stateDiagram-v2\n  [*] --> A\n  style A filter:u;r;l(/x)', /url\(.*removed/],
+    ['a block classDef whose ; the block diagram drops', 'block-beta\n  A\n  classDef x filter:ur;l(/x)\n  class A x', /url\(.*removed/],
+    ['a CSS comment that stylis removes from inside url(', 'stateDiagram-v2\n  [*] --> A\n  classDef x --color-x:u/**/rl(/x),filter:var(--color-x)\n  class A x', /\/\*/],
+    ['attr( in a style', 'flowchart LR\n  style A content:attr(data-x url)', /attr\(/],
+    ['properties after an accDescr block on the same line', 'sequenceDiagram\n  participant A\n  accDescr { a: b } properties A: {"icon": "/x"}\n  A->>A: hi', /properties or details/],
+  ])("refuses what Mermaid's preprocessing joins (review round 3): %s", (_, source, reason) => {
+    expect(() => checkSource(source)).toThrow(reason)
+  })
+
+  it("mirrors Mermaid's preprocessing: directives out, comment lines kept and out, the last ; of a style line with a # dropped", () => {
+    expect(mermaidForms(`%%{init: {"x": 1}}%%\nflowchart LR\n%% a comment\n  A --> B\n  style A fill:${N}f96;stroke:${N}333;`)).toEqual([
+      `\nflowchart LR\n%% a comment\n  A --> B\n  style A fill:${N}f96;stroke:${N}333`,
+      `flowchart LR\n  A --> B\n  style A fill:${N}f96;stroke:${N}333`,
+    ])
+    expect(mermaidForms('flowchart LR\n  classDef x stroke-width:2px;')).toEqual(['flowchart LR\n  classDef x stroke-width:2px;', 'flowchart LR\n  classDef x stroke-width:2px;'])
+  })
+
+  it('refuses a very long style line before any pattern runs, at once (review round 4)', () => {
+    const started = performance.now()
+    expect(() => checkSource(`flowchart LR\n${'style:#'.repeat(715)}`)).toThrow(/style line is too long/)
+    expect(performance.now() - started).toBeLessThan(1000)
+  })
+
+  it('lets German text with ß through', () => {
+    expect(() => checkSource('flowchart LR\n  A[Straße 5] --> B[Größe °C]')).not.toThrow()
+  })
+
+  it('refuses a source still changing after many decoding passes', () => {
+    expect(() => checkSource(`flowchart LR\n  A[&amp;${'amp;'.repeat(12)}${N}117;]`)).toThrow(/encoded too many times/)
+  })
 
   it('lets an ordinary diagram through', () => {
     expect(() => checkSource('flowchart LR\n  A[Customer asks for a refund] --> B{Approved?}\n  classDef warm stroke-width:2px')).not.toThrow()
+  })
+
+  it.each([
+    ['an image shape label with no img key', 'flowchart LR\n  A@{ shape: rect, label: "Hero image (front)" }'],
+    ['a line break tag', 'flowchart LR\n  A[Two<br>lines] --> B[Three<br/>more<BR />lines</br>here]'],
+    ['character references that spell nothing unsafe', `flowchart LR\n  A["Fish &amp; chips #quot;daily#quot; &lt; 5"] --> B[${N}9829; love]\n  classDef x stroke-width:2px;stroke-dasharray:3;`],
+    ['classDef and style hex colours', `flowchart LR\n  A --> B\n  classDef x fill:${N}f96,stroke:${N}333,stroke-width:4px;\n  style B fill:${N}bbf;stroke:${N}f66;color:${N}fff;`],
+    ['a sequence message that names details mid-text', 'sequenceDiagram\n  A->>B: Sends the details\n  B->>A: properties'],
+    // Review round 3: properties or details after a `:` is a message's or a note's text, not a statement.
+    ['a sequence message naming details with a colon', 'sequenceDiagram\n  A->>B: Sends the details of the order: ok\n  B-->>A: properties checked: 3'],
+    ['a sequence note naming properties with a colon', 'sequenceDiagram\n  participant A\n  Note over A: Check properties A: size, colour'],
+    ['an ordinary sequence diagram with participants, a loop and an alt', 'sequenceDiagram\n  participant C as Customer\n  participant S as Shop\n  C->>S: Asks for the order details: 1042\n  loop Daily\n    S->>S: Checks stock\n  end\n  alt In stock\n    S-->>C: Ships it\n  else Out of stock\n    S-->>C: Refunds\n  end'],
+    ['state annotations', 'stateDiagram-v2\n  state c <<choice>>\n  state f <<fork>>\n  [*] --> c'],
+    ['arrows with <', 'flowchart LR\n  A <--> B\n  B <-.-> C\n  C <==> D'],
+    ['sequence arrows', 'sequenceDiagram\n  A<<->>B: both ways\n  A-->>B: dotted'],
+    ['a less-than with a space', 'flowchart LR\n  A[Spend < budget] --> B[Margin > 20%]'],
+    ['a journey task named "Details"', 'journey\n  section Plan\n    Details of the order: 5: Me\n    properties check: 3: Me'],
+    ['shape data with img inside a word', 'flowchart LR\n  A@{ label: "IMG_1234 upload" } --> B@{ label: "Check imgs" }'],
+    ['a label with "image (front)"', 'flowchart LR\n  A[Hero image (front)] --> B[Product page]'],
+    ['a label with "src (raw)"', 'flowchart LR\n  A[Photo src (raw)] --> B[Edited]'],
+    ['a pie slice named "Image ads"', 'pie title Spend\n  "Image (static) ads" : 40\n  "Video" : 60'],
+  ])('draws %s (S-02: prose that only looks like CSS, HTML or an image shape is not refused)', (_, source) => {
+    expect(() => checkSource(source)).not.toThrow()
   })
 })

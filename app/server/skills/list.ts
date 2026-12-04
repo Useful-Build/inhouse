@@ -19,9 +19,9 @@ export const SKILLS: readonly SkillDef[] = [
  */
 export const OUR_SKILL_CHANGES: Readonly<Record<string, { changedOn: string; sha256: string | null }>> = {
   dataviz: { changedOn: '2026-11-23', sha256: null },
-  pdf: { changedOn: '2026-12-04', sha256: 'faaeb4208aafa39ae6ff53759a3fd4f6af3bb51104161b2b5a2dcb83d400c314' },
+  pdf: { changedOn: '2026-12-04', sha256: 'b155a13ca0a4921b36105f3cc66f41181cc2da081999754fda1a015ddafa9042' },
   word: { changedOn: '2026-12-04', sha256: 'cbf9f33300b43862bcd514df103b540bff1ad507a9ddf301b2de4f8fdadf419e' },
-  spreadsheet: { changedOn: '2026-12-04', sha256: '22e38bc5307b06a09eb9ff48bb20444bc2102edfb10e5b910bc6b860f6bd3e0e' },
+  spreadsheet: { changedOn: '2026-12-04', sha256: '74addc5660a006d1f6b51be2688e4333c21374b18bea4da11f1c61cee69a5307' },
   slides: { changedOn: '2026-12-04', sha256: '710ef51afb0402bb6c53d8f709164e995ad4d3ac2fe928e9f1713377f62cc1c2' },
-  'skill-creator': { changedOn: '2026-12-04', sha256: '974165d73ec4d0d0b7994a7fb0ae5e0f8b114e52d25bed23f6e76461ab534d4d' },
+  'skill-creator': { changedOn: '2026-12-04', sha256: '3709814b0bce723b98becce7ddc1b98fc841b2b7ec559c2eb1e8f3ad0a7bf609' },
 }

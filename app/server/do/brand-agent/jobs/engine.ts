@@ -408,6 +408,7 @@ export class JobEngine {
       chatId: job.chat_id, by: { kind: 'person', memberId: job.owner_id },
       model: settings.model, pickerId: settings.pickerId, effort: settings.effort, sideModel: settings.sideModel,
       maxTurns: settings.maxTurns, webFetchDomains: settings.webFetchDomains, webSearch: settings.webSearch,
+      ...(settings.webFetchOn === undefined ? {} : { webFetchOn: settings.webFetchOn }),
       subagentModel: settings.subagentModel,
       input: { clientTurnKey: jobTurnKey(jobId, n), text, priority: 'next', model: settings.pickerId, attachments: [] },
     }
