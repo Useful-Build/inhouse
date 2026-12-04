@@ -24,6 +24,7 @@ import { CONNECTION_CAPS } from '../index/contract'
 import { err, hubError, ok } from '../index/errors'
 import { HUB_TOOL_NAME, ServerToolNameSchema } from '../index/schemas'
 import { canonicalJson, definitionHash } from './hash'
+import { MCP_READ_TIMEOUT_MS, MCP_TIMEOUT_MS } from '../oauth/http'
 import type { ObjectOpContext } from './hooks'
 import type { CallResult, ConnectionCallRequest } from './call'
 import { confirmedCount, hiddenNow, withSnapshot, type ConnectionRecord, type ConnectionToolRecord } from './record'
@@ -50,9 +51,12 @@ export const LIST_TTL = {
   retryAfterFailureMs: 30_000,
   /**
    * How long a refresh made for one call lets that call out, whatever the list's own `ttlMs` (#788: a server with no
-   * cache hint lists `ttlMs: 0`, and a short one may lapse during the call's own awaits).
+   * cache hint lists `ttlMs: 0`, and a short one may lapse during the call's own awaits). S-23: a read's `tools/call`
+   * may take MCP_READ_TIMEOUT_MS (45 s) and the answer is checked against this when it lands, so the grace covers a
+   * read's longest path (round 1, #902): a handshake and a call, then on a session the server lost a new handshake and
+   * the call once more (2 x (20 s + 45 s)), and a margin. It was 30 s, under the 20 s request timeout.
    */
-  callGraceMs: 30_000,
+  callGraceMs: 2 * (MCP_TIMEOUT_MS + MCP_READ_TIMEOUT_MS) + 10_000,
   /** Route 168 lists again at most this often, even for a list that is never fresh (a `ttlMs` of 0, #788). */
   readFloorMs: 30_000,
 } as const
@@ -155,14 +159,17 @@ export function schemaWithinBounds(schema: unknown): boolean {
   return visit(schema, 1)
 }
 
-/** Whether a listed tool may be stored with its text (N43). The name is checked apart: a name the record can't hold isn't stored at all. */
+/**
+ * Whether a listed tool may be stored with its text (N43). The name is checked apart: a name the record can't hold isn't
+ * stored at all. S-24: a tool's `outputSchema` is never judged: the hub never stores it, never shows it to the model or a
+ * reviewer, and never validates an answer against it (sdk.ts), so a large one no longer rejects a real tool. It still
+ * counts in the definition's hash (hash.ts), so confirms made before this stay valid.
+ */
 export function toolWithinBounds(t: Tool): boolean {
-  const def = t as Tool & { outputSchema?: unknown }
-  if (typeof def.description !== 'string' && def.description !== undefined) return false
-  if ((def.description ?? '').length > TOOL_BOUNDS.description) return false
-  if (def.title !== undefined && (typeof def.title !== 'string' || def.title.length > TOOL_BOUNDS.title)) return false
-  if (!schemaWithinBounds(def.inputSchema) || def.inputSchema.type !== 'object') return false
-  if (def.outputSchema !== undefined && !schemaWithinBounds(def.outputSchema)) return false
+  if (typeof t.description !== 'string' && t.description !== undefined) return false
+  if ((t.description ?? '').length > TOOL_BOUNDS.description) return false
+  if (t.title !== undefined && (typeof t.title !== 'string' || t.title.length > TOOL_BOUNDS.title)) return false
+  if (!schemaWithinBounds(t.inputSchema) || t.inputSchema.type !== 'object') return false
   return true
 }
 

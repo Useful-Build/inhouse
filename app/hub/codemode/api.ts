@@ -2,13 +2,18 @@
 // M4-K1, N47) for code_run `call(server, tool, args)` over its `tools` (tools-binding.ts), nothing else.
 // Plain logic so the Node project tests it; run.ts wraps it in an RpcTarget whose only methods are these.
 // - One call in flight at a time, across both methods: a call made while another runs waits its turn, so `Promise.all`
-//   over 10 calls can't pull 10 responses into hub memory at once.
+//   over many calls can't pull their responses into hub memory at once.
 // - At most MAX_CALLS calls and MAX_READ_BYTES read in all, across both methods (one count, one total, never per tool);
 //   the call that crosses either throws, and once the total is crossed nothing more goes upstream. A `tools` call is
 //   charged what its backend read before any shaping, retries included, and is held to the bytes and time left.
 // - Closed when the run settles or its deadline fires: every later or queued call is refused without going upstream.
 // - A refusal is an Error whose message is the fixed HubError text for its code, never an upstream body.
 // - `sources`: the connections (`mcp:<slug>`) whose data reached the script, so its answer is framed as outside data.
+// - S-22: Shopify's throttling is respected across the script. A Shopify answer of `rate_limited` (THROTTLED, with the
+//   wait Shopify's cost report gives) holds every later Shopify call of the script (`shop.graphql` and
+//   `tools.shopify.*`) until that wait has passed: each is refused here, counted, with the time left, and nothing goes
+//   upstream. A refusal's text carries the wait (`retry after N ms`, never past the script's deadline), so a script can
+//   wait it out within its deadline.
 // - Stage 1 M4-K3 (N48): with a backend that may propose (`ScriptTools.propose`), a `tools` call is first offered to it:
 //   a write is recorded as a proposal, sends nothing upstream and isn't one of the MAX_CALLS (proposals have their own
 //   caps); anything else is counted and runs as before. The count is then taken in the call's turn (one call in flight),
@@ -45,8 +50,13 @@ export const CODE_BYTES_MESSAGE = `at most ${MAX_READ_BYTES / (1024 * 1024)} MiB
 export function scriptErrorText(e: HubError): string {
   const withField = hubError('invalid_args', FIELD_NOT_ALLOWED).message
   const text = e.code === 'invalid_args' && e.message === withField ? withField : hubError(e.code).message
-  return `${e.code}: ${text}`
+  // S-22: how long the upstream asked to wait, so the script can (a whole number of ms, never upstream text).
+  const wait = e.code === 'rate_limited' && typeof e.retryAfterMs === 'number' && Number.isFinite(e.retryAfterMs) && e.retryAfterMs > 0 ? `; retry after ${Math.ceil(e.retryAfterMs)} ms` : ''
+  return `${e.code}: ${text}${wait}`
 }
+
+/** The server a script's `tools` reaches Shopify through (`tools.shopify.<tool>`), held with `shop.graphql` (S-22). */
+const SHOPIFY_SERVER = 'shopify'
 
 const jsonBytes = (v: unknown): number => new TextEncoder().encode(JSON.stringify(v) ?? 'null').byteLength
 
@@ -76,6 +86,8 @@ export class ScriptApi {
   #closed = false
   #tail: Promise<unknown> = Promise.resolve()
   readonly #sources = new Set<string>()
+  /** S-22: when Shopify last asked this script to wait until (a rate_limited answer's retryAfterMs); 0 for no wait. */
+  #shopifyWaitUntil = 0
 
   constructor(client: ScriptClient, apiVersion: string, hooks: ScriptApiHooks = {}, tools: ScriptTools | null = null) {
     this.#client = client
@@ -161,14 +173,38 @@ export class ScriptApi {
     return new Error(this.#tools ? CODE_CLOSED_MESSAGE : CLOSED_MESSAGE)
   }
 
+  /** S-22: the refusal while Shopify's wait lasts, or null. */
+  #shopifyHeld(): Error | null {
+    const left = this.#shopifyWaitUntil - this.#now()
+    return left > 0 ? new Error(scriptErrorText(hubError('rate_limited', undefined, left))) : null
+  }
+
+  /** A Shopify refusal as the script reads it: a wait past its deadline is clamped to the time it has left. */
+  #shopifyText(e: HubError): string {
+    if (e.code !== 'rate_limited' || typeof e.retryAfterMs !== 'number') return scriptErrorText(e)
+    return scriptErrorText({ ...e, retryAfterMs: Math.min(e.retryAfterMs, Math.max(0, this.#startedAt + DEADLINE_MS - this.#now())) })
+  }
+
+  /** S-22: a Shopify answer that asked to wait holds the script's later Shopify calls until then. */
+  #noteShopify(e: HubError): void {
+    if (e.code !== 'rate_limited' || typeof e.retryAfterMs !== 'number' || !Number.isFinite(e.retryAfterMs) || e.retryAfterMs <= 0) return
+    // Round 1 (#902): never past the script's own deadline (a wait it can't outlast just ends its Shopify calls).
+    this.#shopifyWaitUntil = Math.max(this.#shopifyWaitUntil, Math.min(this.#now() + e.retryAfterMs, this.#startedAt + DEADLINE_MS))
+  }
+
   async #send(query: string, variables: Record<string, unknown> | undefined): Promise<{ data: unknown }> {
     if (this.#closed) throw this.#refusedClosed()
     // Nothing left to read (the total reached, or crossed): nothing more goes upstream.
     if (this.#spent || this.#bytes >= MAX_READ_BYTES) throw new Error(this.#bytesMessage)
+    const held = this.#shopifyHeld()
+    if (held) throw held
     const r = await this.#client.graphql(query, variables, this.#apiVersion)
     // An answer that lands after the deadline is dropped.
     if (this.#closed) throw this.#refusedClosed()
-    if (!r.ok) throw new Error(scriptErrorText(r.error))
+    if (!r.ok) {
+      this.#noteShopify(r.error)
+      throw new Error(this.#shopifyText(r.error))
+    }
     this.#bytes += jsonBytes(r.value.data)
     if (this.#bytes > MAX_READ_BYTES) {
       this.#spent = true
@@ -202,16 +238,21 @@ export class ScriptApi {
       budget = left()
       if (budget.ms <= 0) throw new Error(TIME_MESSAGE)
     }
+    if (server === SHOPIFY_SERVER) {
+      const held = this.#shopifyHeld()
+      if (held) throw held
+    }
     const r = await tools.call(server, tool, args, budget)
     // An answer that lands after the deadline is dropped (and charges nothing more: the run is over).
     if (this.#closed) throw this.#refusedClosed()
+    if (!r.ok && server === SHOPIFY_SERVER) this.#noteShopify(r.error)
     // What the call read is charged whatever it answered: before any shaping, retries and refusals included.
     this.#bytes += r.bytes
     if (this.#bytes > MAX_READ_BYTES || (!r.ok && r.overBudget)) {
       this.#spent = true
       throw new Error(this.#bytesMessage)
     }
-    if (!r.ok) throw new Error(r.fixed ?? scriptErrorText(r.error))
+    if (!r.ok) throw new Error(r.fixed ?? (server === SHOPIFY_SERVER ? this.#shopifyText(r.error) : scriptErrorText(r.error)))
     if (r.source !== undefined) this.#sources.add(r.source)
     return r.value
   }

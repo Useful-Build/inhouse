@@ -14,11 +14,12 @@
 //   frames it). An id the hub has no history for (evicted from the bounded map, or a hub isolate that started after the
 //   loader's isolate did) carries `unknown`, and its answer is framed as outside data: fail closed.
 // Plain logic, no Workers import, so the Node project tests it; one shared ledger per hub isolate (`sharedLedger`).
+import { DEADLINE_MS } from './caps'
 
 /** Ids whose history is kept; past it the oldest is forgotten (and a warm run of it is then `unknown`). */
 export const MAX_TRACKED_IDS = 512
-/** How long one run may hold its id: its deadline (20 s, caps.ts) and a margin for its close. */
-export const HOLD_MS = 25_000
+/** How long one run may hold its id: its deadline (DEADLINE_MS, caps.ts) and a margin for its close. */
+export const HOLD_MS = DEADLINE_MS + 5_000
 
 type Hold = { expiresAtMs: number; done: Promise<void>; expire?: () => void }
 /** A waiter's own timer: settles after `ms`, or is cancelled when the holder lets go first. */

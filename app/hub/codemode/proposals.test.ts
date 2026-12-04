@@ -6,7 +6,7 @@
 //  - proposals are read from what the script returns, or ride inside `data`;
 //  - a timeout or an error after a proposal still hands the proposals over;
 //  - a call that wasn't admitted (no `propose`) proposes instead of throwing;
-//  - a proposal counts as one of the 10 upstream calls (40 tags would be refused), or the 11th read gets through;
+//  - a proposal counts as one of the MAX_CALLS upstream calls, or the read past MAX_CALLS gets through;
 //  - an untrusted, paused or unconfirmed connection's write is proposable;
 //  - more than 50 proposals, or a script changing an argument after proposing it, changes the recorded set.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -103,7 +103,7 @@ const codeRun = (script: (api: ScriptApi) => Promise<unknown>, o: { propose?: bo
 const tag = (n: number) => ({ orderId: `gid://shopify/Order/${1000 + n}`, tags: ['vip'] })
 
 describe('a write in an admitted script is a proposal, never a call (N48)', () => {
-  it('40 proposals of one order each: none is one of the 10 calls, nothing upstream, all handed over in order', async () => {
+  it('40 proposals of one order each: none is one of the MAX_CALLS calls, nothing upstream, all handed over in order', async () => {
     const r = await codeRun(async api => {
       await api.graphql('{ orders(first: 1) { nodes { id } } }')
       const answers = []
@@ -126,7 +126,7 @@ describe('a write in an admitted script is a proposal, never a call (N48)', () =
     expect(r.ok && r.value.proposals).toEqual([{ tool: 'shopify_order_tag_add', args: { orderIds: orders, tags: ['vip'] } }])
   })
 
-  it('the 11th read is still refused before it goes upstream, however many proposals came first', async () => {
+  it('the read past MAX_CALLS is still refused before it goes upstream, however many proposals came first', async () => {
     const r = await codeRun(async api => {
       for (let n = 0; n < 20; n += 1) await api.call('shopify', 'order_tag_add', tag(n))
       for (let n = 0; n < MAX_CALLS; n += 1) await api.graphql('{ orders(first: 1) { nodes { id } } }')
@@ -299,10 +299,10 @@ describe('a proposing script\'s backend calls are bounded (#816 round 1)', () =>
   }
   const settle = (ps: Promise<unknown>[]) => Promise.allSettled(ps)
 
-  it('100 calls to an untrusted connection\'s write: at most the dispatch cap of lookups, each refusal counted as a call', async () => {
+  it('MAX_CALLS + 100 calls to an untrusted connection\'s write: at most the dispatch cap of lookups, each refusal counted as a call', async () => {
     await connect('desk', `${MODERN}/untrusted/mcp`, { writes: ['notes_write'], trusted: false })
     const { api, lookups, list } = counted()
-    const out = await settle(Array.from({ length: 100 }, () => api.call('desk', 'notes_write', { text: 'x' })))
+    const out = await settle(Array.from({ length: MAX_CALLS + 100 }, () => api.call('desk', 'notes_write', { text: 'x' })))
     expect(lookups()).toBeLessThanOrEqual(MAX_PROPOSING_DISPATCHES)
     // Refusals are calls: past MAX_CALLS of them the calls cap answers.
     expect(api.calls).toBeGreaterThan(MAX_CALLS)

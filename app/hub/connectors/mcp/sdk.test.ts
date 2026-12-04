@@ -4,12 +4,12 @@
 // 2025 handshake with -32022, so "both eras" fails); a redirect followed (/moved/mcp would reach /open/mcp); a write POST
 // sent twice (the lossy write count); the SDK left to list and retry on HeaderMismatch (the header-drift write count and
 // its "no tools/list"); any console line (the spies); the stream read to its end (the open-stream deadline).
-// Control for all of them: a lost read is sent once more.
+// Control for all of them: a lost read is sent once more. S-23: a read call left at a list's or a write's 20 s.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { McpFixtures } from '../../../test/upstreams/mcp/index'
 import { MODERN_KEY } from '../../../test/upstreams/mcp/modern'
 import { fixtures, LEGACY, MODERN, signIn } from '../../testing/fixtures/kit'
-import { mcpFetch, type WireEvent } from '../../oauth/http'
+import { MCP_READ_TIMEOUT_MS, MCP_TIMEOUT_MS, mcpFetch, TOKEN_TIMEOUT_MS, type WireEvent } from '../../oauth/http'
 import { clientOptions, EraCache, ERA_TTL_MS, sdkCallTool, sdkListTools, transportOptions, type McpTarget, type SdkDeps } from './sdk'
 
 let fx: McpFixtures
@@ -654,5 +654,32 @@ describe('planted bad answers write nothing to the console and carry no upstream
     if (reason !== 'ok') expect(JSON.stringify(out)).not.toContain(SECRET)
     const call = await sdkCallTool(d, target(`${MODERN}/open/mcp`), { tool: def('notes_read'), args: { id: 'n1' }, mode: 'read' })
     expect(JSON.stringify(call)).not.toContain(SECRET)
+  })
+})
+
+describe('S-23: a read tool\'s call waits 45 s; its handshake, lists and writes keep 20 s', () => {
+  /** Every timer delay set while `fn` runs, with the hub's default timeouts (no `timeoutMs` in the deps). */
+  async function delaysOf(fn: (d: SdkDeps) => Promise<unknown>): Promise<number[]> {
+    const spy = vi.spyOn(globalThis, 'setTimeout')
+    const d: SdkDeps = { upstream: fx.fetch, now: () => clock, eras: new EraCache() }
+    await fn(d)
+    const delays = spy.mock.calls.map(c => c[1]).filter((ms): ms is number => typeof ms === 'number')
+    spy.mockRestore()
+    return delays
+  }
+
+  it('the read call\'s tools/call gets MCP_READ_TIMEOUT_MS; its handshake, a list and a write get MCP_TIMEOUT_MS', async () => {
+    const url = `${MODERN}/open/mcp`
+    const list = await delaysOf(d => sdkListTools(d, target(url)))
+    expect(list).toContain(MCP_TIMEOUT_MS)
+    expect(list).not.toContain(MCP_READ_TIMEOUT_MS)
+    const read = await delaysOf(async d => expect(await sdkCallTool(d, target(url), { tool: def('notes_read'), args: { id: 'n1' }, mode: 'read' })).toMatchObject({ kind: 'ok' }))
+    // One tools/call request at 45 s; the handshake before it keeps 20 s (round 1, #902).
+    expect(read.filter(ms => ms === MCP_READ_TIMEOUT_MS)).toHaveLength(1)
+    expect(read).toContain(MCP_TIMEOUT_MS)
+    const write = await delaysOf(async d => expect(await sdkCallTool(d, target(url), { tool: WRITE, args: { folder: 'ops', text: 'x' }, mode: 'write' })).toMatchObject({ kind: 'ok' }))
+    expect(write).toContain(MCP_TIMEOUT_MS)
+    expect(write).not.toContain(MCP_READ_TIMEOUT_MS)
+    expect([MCP_TIMEOUT_MS, MCP_READ_TIMEOUT_MS, TOKEN_TIMEOUT_MS]).toEqual([20_000, 45_000, 10_000])
   })
 })

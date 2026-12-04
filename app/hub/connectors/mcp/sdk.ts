@@ -43,7 +43,7 @@
 
 import { Client, isInputRequiredResult, type ClientOptions, type jsonSchemaValidator, type DiscoverResult, type PriorDiscovery, type StreamableHTTPClientTransportOptions, StreamableHTTPClientTransport, type Tool } from '@modelcontextprotocol/client'
 import type { McpToolResult } from '../../registry/registry'
-import { MCP_MAX_BYTES, MCP_TIMEOUT_MS, mcpFetch, type McpCredential, type McpFetch, type Upstream, type WireEvent } from '../../oauth/http'
+import { MCP_MAX_BYTES, MCP_READ_TIMEOUT_MS, MCP_TIMEOUT_MS, mcpFetch, type McpCredential, type McpFetch, type Upstream, type WireEvent } from '../../oauth/http'
 
 export const SDK_CLIENT_INFO = { name: 'Inhouse', version: '1.0.0' } as const
 /** A cached era is used for at most this long, whatever the server's `ttlMs` says. */
@@ -175,14 +175,21 @@ type Op = {
   record: WireEvent[]
   abort: AbortController
   timeoutMs: number
+  /** A `tools/call` request's deadline (S-23: a read's is MCP_READ_TIMEOUT_MS; otherwise `timeoutMs`). */
+  callTimeoutMs: number
   /** What a lost answer does now: cancels the waiting request; while connecting, closes the transport too (#652). */
   lost: () => void
 }
 
-function operation(deps: SdkDeps, target: McpTarget, allow: ReadonlySet<string>, maxCalls: number, budget?: { bytes: number; ms: number }): Op {
+/**
+ * `readCall`: a read tool's call, whose `tools/call` requests get MCP_READ_TIMEOUT_MS (S-23); its handshake, lists and
+ * writes keep MCP_TIMEOUT_MS (round 1, #902: so a whole read stays inside the list grace, snapshot.ts).
+ */
+function operation(deps: SdkDeps, target: McpTarget, allow: ReadonlySet<string>, maxCalls: number, budget?: { bytes: number; ms: number }, readCall = false): Op {
   const record: WireEvent[] = []
   const timeoutMs = deps.timeoutMs ?? MCP_TIMEOUT_MS
-  const op: Op = { call: allow.has('tools/call'), fetch: null as unknown as McpFetch, record, abort: new AbortController(), timeoutMs, lost: () => {} }
+  const callTimeoutMs = deps.timeoutMs ?? (readCall ? MCP_READ_TIMEOUT_MS : MCP_TIMEOUT_MS)
+  const op: Op = { call: allow.has('tools/call'), fetch: null as unknown as McpFetch, record, abort: new AbortController(), timeoutMs, callTimeoutMs, lost: () => {} }
   op.lost = () => op.abort.abort(new DOMException('answer lost', 'AbortError'))
   op.fetch = mcpFetch(deps.upstream, {
     endpoint: target.endpoint,
@@ -190,6 +197,7 @@ function operation(deps: SdkDeps, target: McpTarget, allow: ReadonlySet<string>,
     allow,
     maxCalls,
     timeoutMs,
+    callTimeoutMs,
     maxBytes: deps.maxBytes ?? MCP_MAX_BYTES,
     record,
     ...(budget ? { budget } : {}),
@@ -434,7 +442,7 @@ function textOf(result: Record<string, unknown>): { result: McpToolResult; dropp
  */
 export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToolCall): Promise<McpCallOk | McpFail> {
   const read = call.mode === 'read'
-  const op = operation(deps, target, CALL_METHODS, read ? 2 : 1, read ? call.budget : undefined)
+  const op = operation(deps, target, CALL_METHODS, read ? 2 : 1, read ? call.budget : undefined, read)
   const reuse = read && call.session && call.session.endpoint === target.endpoint && call.session.generation === target.generation ? call.session : null
   let recovered = false
   let conn = connection(op, target, reuse)
@@ -462,7 +470,7 @@ export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToo
     for (;;) {
       let res: Record<string, unknown>
       try {
-        res = (await conn.client.callTool(params as { name: string; arguments: Record<string, unknown> }, { ...requestOptions(op), toolDefinition: definition, allowInputRequired: true })) as Record<string, unknown>
+        res = (await conn.client.callTool(params as { name: string; arguments: Record<string, unknown> }, { ...requestOptions(op), timeout: op.callTimeoutMs + SDK_GRACE_MS, toolDefinition: definition, allowInputRequired: true })) as Record<string, unknown>
       } catch {
         // M4-K1: the budget ran out on the last request (a retry refused before it left, or an answer cut short): that
         // is the failure, never an earlier answer that came whole (an `input_required` 200 read as malformed).

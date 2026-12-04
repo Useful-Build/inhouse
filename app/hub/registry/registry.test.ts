@@ -194,7 +194,7 @@ describe('the read gateway logic (property 9)', () => {
     expect(!nc.ok && nc.error.code).toBe('not_configured')
   })
 
-  test.prop([fc.integer({ min: 0, max: 2 * MAX_RESULT_BYTES })])('a result over 32 KiB is result_too_large, never truncated', async size => {
+  test.prop([fc.integer({ min: 0, max: 2 * MAX_RESULT_BYTES })])('a compiled tool\'s result over MAX_RESULT_BYTES is result_too_large, never truncated', async size => {
     const registry = buildRegistry([mod({ tools: [tool({ run: async () => ({ ok: true, value: 'é'.repeat(size) }) })] })])
     const r = await callReadTool(deps(registry), scope, 'orders_list', { limit: 1 })
     const bytes = new TextEncoder().encode(JSON.stringify('é'.repeat(size))).byteLength

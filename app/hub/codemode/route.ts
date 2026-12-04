@@ -1,8 +1,10 @@
-// Code mode for Shopify (P5 W2; Stage 1 M4-K1, N47): two read tools, code_run and code_describe (describe.ts). The
-// module shares `id: 'shopify'` and the Shopify account and scope lists with the Shopify connector, so readiness, pause
-// and configuration are the account's: pausing Shopify hides and refuses both with the six (so a script that reads only
-// Slack or a connection stops too; the split is M7's pack seam), and an unconfigured Shopify lists neither. The
-// orchestrator adds `codeModeConnector` to connectors/index.ts beside `shopifyConnector`.
+// Code mode (P5 W2; Stage 1 M4-K1, N47): two read tools, code_run and code_describe (describe.ts). The module shares
+// `id: 'shopify'` and the Shopify account and scope lists with the Shopify connector, so with Shopify connected its
+// readiness, pause and configuration are the account's. S-25 (`orTrustedConnection`): code mode is also listed and runs
+// while a trusted connection lists a read tool, whatever Shopify's state; then `shop.graphql` refuses with Shopify's own
+// code (not_configured, paused, ...) and `tools` holds what is ready (Slack's tools, trusted connections'). Untrusted
+// connections are never in `tools`. With neither Shopify ready nor a trusted connection, both stay hidden and refused.
+// The orchestrator adds `codeModeConnector` to connectors/index.ts beside `shopifyConnector`.
 //
 // The model's code runs in a Dynamic Worker with no network (run.ts). It reaches `shop.graphql`, which goes through the
 // Shopify SignIn exactly as the six tools do (the read-only check and the level 1 allowlist, packs/ecommerce-shopify/scope/fields.ts, run there
@@ -75,7 +77,7 @@ async function capRefusal(codemode: CodeMode, ctx: ToolContext, logFields: Recor
 const CODE_RUN_DESCRIPTION =
   'Run a short JavaScript function body that reads across the brand\'s tools when one call at a time would need many: ' +
   'join Shopify with Slack or a connected tool, count, total, rank, "which of all". Not for one record: call the tool. ' +
-  'In scope: `shop.graphql(query, variables?)` (read-only Admin GraphQL `2026-10`, the Shopify tools\' fields, filters ' +
+  'In scope: `shop.graphql(query, variables?)` (when Shopify is connected: read-only Admin GraphQL `2026-10`, the Shopify tools\' fields, filters ' +
   'and sort keys only; `nodes`, `first` at most 250) and `tools.<server>.<tool>(args)`: `tools.shopify.orders_search`, ' +
   '`tools.slack.search_public` (our name less `slack_`), and a trusted connected tool `<name>_<tool>` as ' +
   '`tools.<name>.<tool>`, which answers `{ texts, structuredContent?, dropped }`. Get exact types from code_describe. ' +
@@ -130,4 +132,6 @@ export const codeModeConnector: ConnectorModule = {
   tools: [codeRun, codeDescribe],
   // Stage 1 M7-H1 (N79): configured exactly when its host is (signin/signin.ts `isConfiguredFrom`).
   provider: CODE_MODE_HOST.provider,
+  // S-25: listed and run without its host too, while a trusted connection lists a read tool (registry.ts).
+  orTrustedConnection: true,
 }
