@@ -175,8 +175,11 @@ test('a batch answer must name what it saw: stale totals are 409 `totals_changed
     json: { choice: 'deny', ifRev: b!.rev, upTo: b!.batch!.itemCount, totals: { records: b!.batch!.totals.records, units: b!.batch!.totals.units } },
   })
   expect(denied.status, denied.text).toBe(200)
-  // A single action has no list: `approval_request` (ask only) always makes a single card, whatever the permission.
-  const single = await requestAction(request, { memberId: danaId, chatId }, TAG_ADD, ownArgs(8, `single-${run}`), { mode: 'ask_only' })
+  // A single action has no list: `approval_request` (ask only) makes a single card, whatever the permission. In a chat of
+  // its own: this chat still holds the 5 waiting singles above, so here it would be the 6th waiting `ask` of its kind,
+  // which collects (N22), ask only or not.
+  const soloChat = await createChat(request, dana)
+  const single = await requestAction(request, { memberId: danaId, chatId: soloChat }, TAG_ADD, ownArgs(8, `single-${run}`), { mode: 'ask_only' })
   expect(single.outcome, JSON.stringify(single)).toBe('waiting')
   expect(single.action.kind).toBe('single')
   const noList = await call(request, dana, 'GET', `/api/actions/${single.action.id}/items`)
