@@ -113,9 +113,9 @@ describe('checkNotice (failures 3 and 4)', () => {
   const body = (max: number): NoticeTemplate => ({ source: 'test', text: 'T', who: 'W', fields: {}, body: { max } })
   // The eleven P5 kinds and their maximums, as a literal list (p5-w4.md section 3), plus P4's own two.
   const P5: [string, number][] = [
-    ['notify_message', 1622], ['notify_report', 1622],
-    ['notify_chat_message', 1622], ['notify_chat_report', 1622],
-    ['notify_routine_message', 1622], ['notify_routine_report', 1622],
+    ['notify_message', 3122], ['notify_report', 3122],
+    ['notify_chat_message', 3122], ['notify_chat_report', 3122],
+    ['notify_routine_message', 3122], ['notify_routine_report', 3122],
     ...['approval_waiting', 'approval_lapsed', 'approval_sent', 'approval_failed', 'needs_check', 'approval_expired', 'restore_reconciled', 'question_waiting', 'question_closed'].map(k => [k, 300] as [string, number]),
   ]
   // Stage 1 M1-B: a stopped job's notice always says why (its own row's body, required).

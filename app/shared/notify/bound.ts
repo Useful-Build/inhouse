@@ -6,7 +6,7 @@
 // `<`, `>`; mentions and links are `<...>` sequences; a bare URL in top-level `text` is auto-linked).
 
 export const TITLE_MAX = 120
-export const TEXT_MAX = 1500
+export const TEXT_MAX = 3000
 export const LINK_REMOVED = '[link removed]'
 
 export type NoticeFormat = 'message' | 'report'

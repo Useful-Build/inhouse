@@ -7,6 +7,7 @@
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
+import { resolveTurnSettings } from '../api/runs.ts'
 import { openStores } from '../db/stores.ts'
 import { linesSince, reset } from '../db/test-support.ts'
 import { SEED_INHOUSE, SEED_INVITE, SEED_PEOPLE } from './brand.ts'
@@ -36,6 +37,10 @@ describe('the seed (failures 1, 2)', () => {
     expect((await stores.settings.list(seeded.members.dana, 'personal')).map(s => s.key)).toEqual(['g:name', 'g:theme', 'n:weekly'])
     // P3 (p3-design section 11): the test build's brand has a spending cap, or every E2E turn is refused cap_reached.
     expect(await db.prepare("SELECT value_json FROM settings WHERE key = 's:cap'").first('value_json')).toBe('"$320"')
+    // S-42 and S-35: a newly seeded brand starts with web search on and 50 default steps; an explicit false turns search off.
+    expect(await resolveTurnSettings(stores.settings, 'sonnet')).toMatchObject({ webSearch: true, maxTurns: 50 })
+    await stores.settings.write({ owner: 'brand', scope: 'brand', key: 't:websearch', value: false, ifRev: 0 }, { actorId: seeded.members.admin, requestId: 'req-ws-off', nowMs: 1_800_000_999_000 })
+    expect(await resolveTurnSettings(stores.settings, 'sonnet')).toMatchObject({ webSearch: false })
     await expect(seedBrand(db, stores, 1_800_000_000_000)).rejects.toThrow(/already has people/)
   })
 })

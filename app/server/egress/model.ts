@@ -2,6 +2,7 @@
 // its worst case, admitted by the BrandAgent, confirmed with one renew, sent upstream once, leased (renewed every 20 s
 // with its running usage) and closed exactly once from a `finally` that also runs when the caller goes away.
 // `POST /model/v1/messages/count_tokens` (the CLI's own counts) passes unpriced, at most 50 per turn.
+import { webSearchOn } from '../../shared/contract/settings-table.ts'
 import { CATALOG, resolveModel } from '../model/catalog.ts'
 import type { Price } from '../model/catalog.ts'
 import { priceUsage, priceWorst } from '../model/pricing.ts'
@@ -60,8 +61,8 @@ export async function modelRoute(request: Request, path: string, grant: RunGrant
   const resolved = entry ? resolveModel(entry.id, settings) : null
   if (!entry || !resolved || 'refused' in resolved) return messagesError(403, 'permission_error', 'model_off')
   const price = entry.price as Price
-  // The WebSearch switch (P8a S), from the brand's settings as they are now: only true turns it on.
-  const webSearch = settings['t:websearch'] === true
+  // The WebSearch switch (P8a S, S-42), from the brand's settings as they are now: on by default, off when stored false or invalid.
+  const webSearch = webSearchOn(settings['t:websearch'])
 
   const headers = modelRequestHeaders(request.headers)
   if (!(headers instanceof Headers)) return messagesError(400, 'invalid_request_error', `anthropic-beta ${headers.refusedBeta.slice(0, 80)} is not allowed`)

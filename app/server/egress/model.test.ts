@@ -353,14 +353,14 @@ describe('the gate (failure 6)', () => {
   })
 })
 
-describe('the WebSearch switch (P8a S)', () => {
-  // Ways it can fail: a web search request reaches the model on a brand whose `t:websearch` isn't on (missing, false, or
-  // a value that isn't true), or one is refused with the switch on; a refused call is admitted or priced.
+describe('the WebSearch switch (P8a S, S-42)', () => {
+  // Ways it can fail: a web search request reaches the model when `t:websearch` is false or invalid, or is refused when
+  // on (true, missing or reset); a refused call is admitted or priced.
   const searching = { ...small, tools: [{ name: 'Bash', input_schema: { type: 'object' } }, { type: 'web_search_20250305', name: 'web_search' }] }
-  it('refused with 400 before admission unless the switch is true; a call without search is unaffected', async () => {
-    for (const value of [undefined, false, 'true', 'on']) {
+  it('refused with 400 before admission when false or invalid; allowed when missing, reset or true; a call without search is unaffected', async () => {
+    for (const value of [false, 'true', 'on', 1]) {
       const h = await harness()
-      if (value !== undefined) h.settings['t:websearch'] = value
+      h.settings['t:websearch'] = value as never
       const res = await call(h, searching)
       expect(res.status, String(value)).toBe(400)
       expect(await json(res)).toEqual({ type: 'error', error: { type: 'invalid_request_error', message: 'web search is off for this brand' } })
@@ -368,10 +368,12 @@ describe('the WebSearch switch (P8a S)', () => {
       expect(h.upstreamCalls).toEqual([])
       expect((await call(h, small)).status).toBe(200)
     }
-    const on = await harness()
-    on.settings['t:websearch'] = true
-    expect((await call(on, searching)).status).toBe(200)
-    expect(on.upstreamCalls.map(c => c.path)).toEqual(['/v1/messages'])
+    for (const value of [undefined, null, true]) {
+      const on = await harness()
+      if (value !== undefined) on.settings['t:websearch'] = value as never
+      expect((await call(on, searching)).status, String(value)).toBe(200)
+      expect(on.upstreamCalls.map(c => c.path)).toEqual(['/v1/messages'])
+    }
   })
 })
 

@@ -1,5 +1,5 @@
 // M1-F: the web switches and the two spend fields on the Settings pages. Ways it can fail, written first:
-//  1. a web switch saves under another key, or with the wrong default (web search must start off, reading pages on);
+//  1. a web switch saves under another key, or with the wrong default (both web search and reading pages start on, S-42);
 //  2. an Admin can't flip a web switch or edit the list of websites it may open (A2: an Admin's), or a Member can (only
 //     the Inhouse team's mode opens every public website);
 //  3. the Job budget field saves a value the server refuses (under the $0.25 start hold, over the $100 ceiling), or
@@ -40,7 +40,7 @@ describe('the web switches (failures 1 and 2)', () => {
       const r = rows('team-agent', product)
       const search = r.find(x => x.title === 'Search the web')!
       const read = r.find(x => x.title === 'Read web pages')!
-      expect([search.kind, search.key, search.def]).toEqual(['toggle', 't:websearch', false])
+      expect([search.kind, search.key, search.def]).toEqual(['toggle', 't:websearch', true])
       expect([read.kind, read.key, read.def]).toEqual(['toggle', 't:webfetch_on', true])
       for (const k of ['t:websearch', 't:webfetch_on']) {
         expect(settingSpec(k)!.scope, k).toBe('brand')

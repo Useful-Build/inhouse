@@ -79,22 +79,22 @@ test('An Admin flips Search the web and Read web pages, and they stay after a re
   await open(page, 'admin', '#/settings/team-agent')
   const search = main.getByRole('switch', { name: 'Search the web', exact: true })
   const read = main.getByRole('switch', { name: 'Read web pages', exact: true })
-  // The defaults: search off, reading on. Which websites it may open is the Admin's too since A2: a field, with the seeded list.
-  await expect(search).not.toBeChecked()
+  // The defaults: both search (S-42) and reading on. Which websites it may open is the Admin's too since A2: a field, with the seeded list.
+  await expect(search).toBeChecked()
   await expect(read).toBeChecked()
   await expect(main.getByRole('textbox', { name: 'Websites it may open', exact: true })).toHaveValue('example.com')
   try {
     await Promise.all([savedBrand(page, 't:websearch'), search.click()])
-    await expect(search).toBeChecked()
+    await expect(search).not.toBeChecked()
     await Promise.all([savedBrand(page, 't:webfetch_on'), read.click()])
     await expect(read).not.toBeChecked()
     await page.reload()
-    await expect(search).toBeChecked()
+    await expect(search).not.toBeChecked()
     await expect(read).not.toBeChecked()
   } finally {
-    if (await search.isChecked()) await Promise.all([savedBrand(page, 't:websearch'), search.click()])
+    if (!(await search.isChecked())) await Promise.all([savedBrand(page, 't:websearch'), search.click()])
     if (!(await read.isChecked())) await Promise.all([savedBrand(page, 't:webfetch_on'), read.click()])
-    await expect(search).not.toBeChecked()
+    await expect(search).toBeChecked()
     await expect(read).toBeChecked()
   }
 })

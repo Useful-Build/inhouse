@@ -35,6 +35,18 @@ export const instantOf = (ms: number): Instant => {
 export const deviceTimeZone = (): string => new Intl.DateTimeFormat().resolvedOptions().timeZone
 /** Whether this browser takes `timeZone` as a time zone id. */
 export const isTimeZone = (timeZone: string): boolean => { try { new Intl.DateTimeFormat('en-US', { timeZone }); return true } catch { return false } }
+let supportedTzList: readonly string[] | null = null
+let supportedTzSet: ReadonlySet<string> | null = null
+/** Every IANA time zone this browser supports (`Intl.supportedValuesOf('timeZone')`). */
+export function supportedTimeZones(): readonly string[] {
+  if (!supportedTzList) supportedTzList = Intl.supportedValuesOf('timeZone')
+  return supportedTzList
+}
+/** Whether `timeZone` is a canonical IANA time zone known to `Intl.supportedValuesOf('timeZone')`. */
+export function isSupportedTimeZone(timeZone: string): boolean {
+  if (!supportedTzSet) supportedTzSet = new Set(supportedTimeZones())
+  return supportedTzSet.has(timeZone)
+}
 
 // ---------- the calendar in a time zone ----------
 

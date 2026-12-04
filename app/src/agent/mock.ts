@@ -38,6 +38,7 @@ import type { CeilingList, CeilingRow, UpdateCeilingInput } from '../../shared/c
 import type { Question } from '../../shared/contract/questions'
 import type { Job, JobOutcome } from '../../shared/contract/jobs'
 import { MEMBER_ID_PATTERN, meetsRule, settingRow } from '../../shared/contract/settings-table'
+import { isSupportedTimeZone } from '../lib/format'
 import { PRODUCT_STAGE, hasDraft, pendingIds } from '../state/derive'
 
 /**
@@ -1315,7 +1316,7 @@ export class MockAgent implements AgentClient {
     const row = settingRow(key)
     if (row && row.scope !== 'personal') { const refused = this.refuseMember<void>(); if (refused) return refused }
     if (!row) return this.rejected('invalid', `"${key}" isn't a setting.`, true, { reason: REASON.wrongScope })
-    if (value !== null && !meetsRule(row.rule, value)) return this.rejected('invalid', `That isn't a value for "${key}".`, true, { reason: REASON.badType })
+    if (value !== null && (!meetsRule(row.rule, value) || (row.rule.t === 'timezone' && !isSupportedTimeZone(value)))) return this.rejected('invalid', `That isn't a value for "${key}".`, true, { reason: REASON.badType })
     const rec = `setting:${key}`
     const stale = this.conflict(rec, 0, () => this.settingRecord(key))
     if (stale) return stale
