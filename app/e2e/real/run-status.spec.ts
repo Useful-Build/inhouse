@@ -40,7 +40,8 @@ test('the line comes only from events and goes with the answer; the composer is 
   const composer = page.locator('[data-composer]')
   const field = composer.getByRole('textbox')
   await field.fill('How many orders shipped today?')
-  await field.press('Enter')
+  // Send, not Enter: at phone width Enter is a new line.
+  await composer.locator('[data-composer-send]').click()
   await attached
 
   frame({ type: 'run.started', runId: RUN, chatId })
@@ -102,9 +103,11 @@ test('an image the agent saved shows inline under its answer, from the Library f
   const frame = (event: Record<string, unknown>) => socket!.send(JSON.stringify({ type: 'frame', frame: { v: 1, chatId, runId: RUN2, seq: ++seq, at: AT, event } }))
   await signInAs(context, 'dana')
   await open(page, 'dana', `#/chats/${chatId}`)
-  const field = page.locator('[data-composer]').getByRole('textbox')
+  const composer = page.locator('[data-composer]')
+  const field = composer.getByRole('textbox')
   await field.fill('Chart the refunds by product')
-  await field.press('Enter')
+  // Send, not Enter: at phone width Enter is a new line.
+  await composer.locator('[data-composer-send]').click()
   await attached
   frame({ type: 'run.started', runId: RUN2, chatId })
   frame({ type: 'turn.queued', turnId: TURN2, messageId: `${TURN2}.u`, text: 'Chart the refunds by product', attachments: [], priority: 'next', by: 'm_dana' })

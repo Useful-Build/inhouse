@@ -42,7 +42,8 @@ test('the Inhouse team sees no chat controls, no bell, no upload and no request 
     await expect(page.getByText(NOT_READ).first(), hash).toBeVisible()
     for (const words of empties) await expect(page.getByText(words, { exact: false }), `${hash}: ${words}`).toHaveCount(0)
   }
-  await expect(page.getByRole('button', { name: 'Upload' })).toHaveCount(0)
+  // Exact: the Library's "Uploaded by the team" place is a button too.
+  await expect(page.getByRole('button', { name: 'Upload', exact: true })).toHaveCount(0)
   for (const hash of ['#/skills', '#/tools', '#/approvals', '#/usage']) {
     await page.evaluate(h => { location.hash = h }, hash)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
