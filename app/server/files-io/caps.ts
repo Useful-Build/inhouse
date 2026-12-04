@@ -11,8 +11,9 @@ export const FILE_CAPS: FileCaps & { maxAnswerBytes: number } = {
   maxAnswerBytes: 209_715_200,
   /**
    * 250 MiB: the automatic restore budget. A run's start brings the chat's files back into its work folder until this
-   * many bytes are in (the runner counts it, per run; the rest are named as left out). Not a server limit: the Worker
-   * keeps and serves every file whatever the chat holds, and the agent can still read a left-out file by name.
+   * many bytes are in (the runner counts it, per run; the rest are named as left out). The Worker keeps and serves every
+   * file whatever the chat holds; its one use of this is S-38's Library copy, refused (`chat_full`) once the chat's files
+   * with it would pass this (files-io/library-copy.ts). The agent can still read a left-out file by name.
    */
   maxRestoreBytes: 262_144_000,
   /** As the shared sniffer names them (app/shared/files/sniff.ts). HTML and SVG are never here. */

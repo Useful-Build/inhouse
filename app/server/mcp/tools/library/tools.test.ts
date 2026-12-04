@@ -245,7 +245,7 @@ describe('the copy (failure 2)', () => {
  * The files bucket with its `put` held at a gate: `entered` resolves once a copy's bytes start (its row is reserved by
  * then), and nothing reaches R2 until `release()`. Every key put is kept, to check a losing copy left no object.
  */
-function gatedBucket() {
+function gatedBucket(o: { deleteThrows?: boolean } = {}) {
   let enter!: () => void
   let release!: () => void
   const entered = new Promise<void>(r => (enter = r))
@@ -257,7 +257,12 @@ function gatedBucket() {
     await go
     return (bucket.put as (...a: unknown[]) => Promise<unknown>)(key, ...rest)
   }
-  const b = new Proxy(bucket, { get: (t, p) => (p === 'put' ? put : typeof Reflect.get(t, p) === 'function' ? (Reflect.get(t, p) as (...a: unknown[]) => unknown).bind(t) : Reflect.get(t, p)) })
+  const del = async () => {
+    throw new Error('R2 delete failed')
+  }
+  const b = new Proxy(bucket, {
+    get: (t, p) => (p === 'put' ? put : p === 'delete' && o.deleteThrows ? del : typeof Reflect.get(t, p) === 'function' ? (Reflect.get(t, p) as (...a: unknown[]) => unknown).bind(t) : Reflect.get(t, p)),
+  })
   return { deps: { db, bucket: b } as ToolDeps, entered, release, keys }
 }
 const rowsOf = async (chatId: string) => (await db.prepare('SELECT state FROM chat_files WHERE chat_id = ?').bind(chatId).all<{ state: string }>()).results
@@ -338,6 +343,77 @@ describe('caps, races and deletes (review of #916: H2, H3)', () => {
     expect(dataOf(await first).path).toBe(`inputs/${won}-loser.csv`)
     expect(await rowsOf(chat)).toEqual([{ state: 'saved' }])
     expect(await bucket.head(g.keys[0]!)).toBeNull()
+  })
+
+  it('a copy racing an attachment upload at either cap loses at its publish (chat_full), and leaves nothing behind', async () => {
+    const id = await upload(MEMBER, 'race upload.csv', 'a,1\n')
+    for (const room of ['count', 'bytes'] as const) {
+      const chat = await newChat(MEMBER)
+      if (room === 'count') await holding(chat, COPY_MAX_INPUTS - 1)
+      else await holding(chat, 1, FILE_CAPS.maxRestoreBytes - 6)
+      const g = gatedBucket()
+      const copy = call('library_get', { file_id: id }, scope(MEMBER, chat), g.deps)
+      await g.entered
+      // Route 39 takes no Library place: the upload lands while the copy's bytes are on the way.
+      await input(chat, MEMBER, `upload during ${room}.csv`, 'u,1\n')
+      g.release()
+      const r = await copy
+      expect(errorOf(r), room).toBe('chat_full')
+      expect(r.content[0]!.text, room).toBe('This chat already holds as many files as a run can bring in. Tell the person.')
+      expect((await rowsOf(chat)).filter(x => x.state === 'pending'), room).toEqual([])
+      expect(await db.prepare("SELECT COUNT(*) AS n FROM chat_files WHERE chat_id = ? AND name = 'race upload.csv'").bind(chat).first('n'), room).toBe(0)
+      expect(await bucket.head(g.keys[0]!), room).toBeNull()
+    }
+  })
+
+  it("a publish whose reply is lost after D1 applied it answers the copy, and keeps the saved row's object", async () => {
+    const id = await upload(MEMBER, 'reply lost.csv', 'r,1\n')
+    const chat = await newChat(MEMBER)
+    // A D1 whose batch applies the publish, then throws as a lost reply would.
+    const sqlOf = new WeakMap<object, string>()
+    let lost = 0
+    const lossy = new Proxy(db, {
+      get: (t, p) => {
+        if (p === 'prepare') {
+          return (sql: string) => {
+            const st = t.prepare(sql)
+            const bind = st.bind.bind(st)
+            return Object.assign(st, { bind: (...a: unknown[]) => { const b = bind(...a); sqlOf.set(b, sql); return b } })
+          }
+        }
+        if (p === 'batch') {
+          return async (stmts: D1PreparedStatement[]) => {
+            const out = await t.batch(stmts)
+            if (stmts.some(x => sqlOf.get(x)?.includes("SET state = 'saved'"))) {
+              lost++
+              throw new Error('network: the reply was lost')
+            }
+            return out
+          }
+        }
+        const v = Reflect.get(t, p)
+        return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(t) : v
+      },
+    })
+    const keys: string[] = []
+    const watched = new Proxy(bucket, { get: (t, p) => (p === 'put' ? (k: string, ...a: unknown[]) => (keys.push(k), (t.put as (...x: unknown[]) => Promise<unknown>)(k, ...a)) : typeof Reflect.get(t, p) === 'function' ? (Reflect.get(t, p) as (...a: unknown[]) => unknown).bind(t) : Reflect.get(t, p)) })
+    const r = await call('library_get', { file_id: id }, scope(MEMBER, chat), { db: lossy, bucket: watched })
+    expect(lost).toBe(1)
+    expect(dataOf(r).path).toMatch(/^inputs\/f_[A-Za-z0-9_-]{22}-reply lost\.csv$/)
+    expect(await rowsOf(chat)).toEqual([{ state: 'saved' }])
+    expect(await bucket.head(keys[0]!)).not.toBeNull()
+  })
+
+  it("a failed delete of a losing copy's object never replaces the tool's answer (the sweep takes the object)", async () => {
+    const id = await upload(MEMBER, 'delete fails.csv', 'x,1\n')
+    const chat = await newChat(MEMBER)
+    const g = gatedBucket({ deleteThrows: true })
+    const copy = call('library_get', { file_id: id }, scope(MEMBER, chat), g.deps)
+    await g.entered
+    await remove(id, OTHER)
+    g.release()
+    expect(errorOf(await copy)).toBe('not_found')
+    expect(await rowsOf(chat)).toEqual([])
   })
 
   it('a file deleted while its copy is paused, or a chat deleted then, publishes nothing; restored, the file copies again', async () => {
@@ -447,9 +523,17 @@ describe('search words (failure 4)', () => {
   })
 
   // The oracle: a file is found exactly when its name, lowercased, holds every query word lowercased (ASCII words here).
-  const word = fc.stringMatching(/^[A-Za-z0-9]{1,6}$/)
+  // Letters past A to Z too (review of #916): D1 folds case for A to Z only, so the search must fold only those as well.
+  const word = fc.stringMatching(/^[A-Za-z0-9ÄÖÜäöüÉéßçÅå]{1,6}$/)
+  const foldAZ = (t: string) => t.replace(/[A-Z]/g, c => c.toLowerCase())
+  it('finds a name with a capital letter past A to Z by that word as written (review of #916)', async () => {
+    const id = await upload(MEMBER, 'Überblick Q3.pdf', '%PDF-1.7\n%uber\n')
+    expect((await found(MEMBER, { query: 'Überblick' })).map(f => f.file_id)).toContain(id)
+    expect((await found(MEMBER, { query: 'q3 ÜBERBLICK' })).map(f => f.file_id)).toContain(id)
+  })
+
   test.prop([fc.array(fc.array(word, { minLength: 1, maxLength: 3 }), { minLength: 1, maxLength: 4 }), fc.array(word, { maxLength: 3 }), fc.nat()], { numRuns: RUNS })(
-    'finds exactly the files whose names hold every query word, in any case, and a %_ in a word is plain text',
+    'finds exactly the files whose names hold every query word, A to Z in any case, other letters as written, and a %_ in a word is plain text',
     async (names, extra, pick) => {
       const tag = `p${uniq()}`
       const made: { id: string; name: string }[] = []
@@ -458,9 +542,9 @@ describe('search words (failure 4)', () => {
         made.push({ id: await upload(MEMBER, name, `${i},1\n`, 1000 + i), name })
       }
       const target = made[pick % made.length]!
-      const own = target.name.slice(tag.length + 1, -5).split(/[^A-Za-z0-9]+/).filter(Boolean)
-      const words = [tag, ...own.filter((_, i) => (pick >> i) & 1), ...extra].map((w, i) => (i % 2 ? w.toUpperCase() : w))
-      const want = made.filter(m => words.every(w => m.name.toLowerCase().includes(w.toLowerCase()))).map(m => m.id)
+      const own = target.name.slice(tag.length + 1, -5).split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+      const words = [tag, ...own.filter((_, i) => (pick >> i) & 1), ...extra].map((w, i) => (i % 2 ? w.replace(/[a-z]/g, c => c.toUpperCase()) : w))
+      const want = made.filter(m => words.every(w => foldAZ(m.name).includes(foldAZ(w)))).map(m => m.id)
       const got = (await found(MEMBER, { query: words.join(' '), limit: LIBRARY_SEARCH_MAX })).map(f => f.file_id)
       expect(new Set(got)).toEqual(new Set(want))
       if (extra.length === 0) expect(got).toContain(target.id)

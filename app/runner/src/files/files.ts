@@ -4,9 +4,10 @@
 //
 // - At the run's start: `inputs/` and `outputs/` exist, and the chat's files (attachments, earlier outputs) are brought
 //   in, up to `maxRestoreBytes` (the automatic restore budget, counted here per run, across every restore of it); the
-//   rest are named in `leftOut`, and a stale copy of one left out is removed. A binary file already here at its listed
-//   size stays; a text one is read again through the files route, so the egress captures it for the leak check in this
-//   run (a warm runner's copy may outlive its capture; review of #916, H1). A file is streamed to disk and, on a save,
+//   rest are named in `leftOut`, and a stale copy of one left out is removed. A copy already here (a warm runner's) is
+//   kept only when the Worker answers its hash with 304, which it does for a binary file of exactly those bytes; a text
+//   file is read again through the files route, so the egress captures it for the leak check in this run (a warm
+//   runner's copy may outlive its capture; review of #916). A file is streamed to disk and, on a save,
 //   typed from its prefix, hashed and sent in pieces: never held whole.
 // - Mid-run (S-38): `bringIn` brings one path the same way, after a `library_get` copy.
 // - At the run's end: every new or changed regular file under `outputs/` is saved, within the caps (size per file,
@@ -27,14 +28,6 @@ import { NotFollowed, chunksOf, closeDir, inDir, list, lstatIn, openBelow, openC
 import { badFileName, rewriteHash } from '../../../shared/files/names.ts'
 import { FILE_TOO_BIG_TO_CHECK, FILE_TOO_MANY_TOKENS } from '../../../shared/protocol/file-refusals.ts'
 import { SNIFF_PREFIX_BYTES, sniffPrefix } from '../../../shared/files/sniff.ts'
-
-/** Starts with the magic bytes of a binary type the files route serves as is (PDF, PNG, JPEG, GIF, WebP, a zip). */
-export function startsBinary(b: Uint8Array): boolean {
-  const at = (sig: number[], i = 0) => sig.every((x, k) => b[i + k] === x)
-  const ascii = (t: string) => [...t].map((c) => c.charCodeAt(0))
-  return at(ascii('%PDF-')) || at([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) || at([0xff, 0xd8, 0xff]) || at(ascii('GIF8')) ||
-    (at(ascii('RIFF')) && at(ascii('WEBP'), 8)) || at([0x50, 0x4b, 0x03, 0x04])
-}
 
 export const INPUTS = 'inputs'
 export const OUTPUTS = 'outputs'
@@ -248,18 +241,20 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
     if (st?.isFile()) await unlink(inDir(dir, name))
   }
 
-  /** A regular file here that starts with a binary type's magic bytes (so nothing in it is captured for the leak check). */
-  async function binaryHere(dir: Dir, name: string, st: Stats): Promise<boolean> {
+  /** The SHA-256 of a regular file here, read a piece at a time; null when it can't be read as the file `st` saw. */
+  async function hashHere(dir: Dir, name: string, st: Stats): Promise<string | null> {
     let fh: FileHandle
     try {
       fh = await openFileIn(dir, name, st)
     } catch {
-      return false
+      return null
     }
     try {
-      return startsBinary(await readPrefix(fh, Math.min(st.size, 16)))
+      const hash = createHash('sha256')
+      for await (const piece of chunksOf(fh, st.size)) hash.update(piece)
+      return hash.digest('hex')
     } catch {
-      return false
+      return null
     } finally {
       await fh.close().catch(() => undefined)
     }
@@ -291,20 +286,32 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
       }
       // lstat: a symlink here is not "already here", and is replaced below, never written through.
       const here = await lstatIn(dir, name).catch(() => null)
-      if (here?.isFile() && here.size === f.bytes && (fresh.has(f.path) || (await binaryHere(dir, name, here)))) {
-        fresh.add(f.path)
-        return { kind: 'here' }
-      }
+      const sameSize = here?.isFile() === true && here.size === f.bytes
+      if (sameSize && fresh.has(f.path)) return { kind: 'here' }
+      // A copy from an earlier run (a warm runner): its hash goes with the GET, and the Worker, which knows the stored
+      // type, sends nothing (304) only for a binary file of exactly these bytes. A text file is always sent again, so the
+      // egress captures it for the leak check in this run (its earlier capture may have expired; review of #916).
+      const held = sameSize ? await hashHere(dir, name, here!) : null
       const refused = gaveUp.get(f.path)
       if (refused !== undefined) {
         await dropStale(dir, name)
         return { kind: refused }
       }
-      if (spent + f.bytes > caps.maxRestoreBytes) {
+      const overBudget = spent + f.bytes > caps.maxRestoreBytes
+      if (overBudget && held === null) {
         await dropStale(dir, name)
         return { kind: 'over_budget' }
       }
-      const got = await untilAborted(deps.fetch(`${base}${url}`, { method: 'GET', signal }), signal)
+      const got = await untilAborted(deps.fetch(`${base}${url}`, { method: 'GET', ...(held !== null ? { headers: { 'x-inhouse-sha256': held } } : {}), signal }), signal)
+      if (got.status === 304 && held !== null) {
+        fresh.add(f.path)
+        return { kind: 'here' }
+      }
+      if (overBudget) {
+        await got.body?.cancel().catch(() => undefined)
+        await dropStale(dir, name)
+        return { kind: 'over_budget' }
+      }
       // A text file with more tokens than the leak check can track for it, or too big for it to read whole, isn't served
       // (M1-G, S-18, S-16): left out, not a failed run, so one large CSV can't stop every later turn. Any other refusal
       // still fails the restore. A stale copy goes either way.

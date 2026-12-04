@@ -331,6 +331,37 @@ describe('a text file stored too big to leak-check whole (S-16: the door now ref
   })
 })
 
+// Review of #916 (H1): a warm runner names the bytes it holds; only a binary file of exactly those bytes skips the read.
+// A text file (a CSV whose first sku is GIF800, which looks like a GIF to a runner reading its first bytes) is always
+// served, and captured, whatever the runner holds.
+describe("a runner's held copy (x-inhouse-sha256 on a GET)", () => {
+  it('a binary file with that hash answers 304 with no body; a text file is served and captured; another hash is served', async () => {
+    const { grant, h } = await setup()
+    const row = async (path: string, type: string, body: string) => {
+      const id = `f_h_${uniq()}`
+      const key = `files/${grant.chatId}/${id}`
+      await env.FILES.put(key, body, { httpMetadata: { contentType: type } })
+      await db.prepare("INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_at_ms) VALUES (?, ?, 'output', ?, ?, ?, ?, ?, ?, 'saved', ?, 1)")
+        .bind(id, grant.chatId, path, path.slice(8), type, enc.encode(body).length, await sha(body), key, grant.turnId).run()
+    }
+    const pdf = '%PDF-1.7\n%held\n'
+    const csv = 'GIF800,Mug,orders@kestrel-supply-example.net\n'
+    await row('outputs/held.pdf', 'application/pdf', pdf)
+    await row('outputs/gif-sku.csv', 'text/csv', csv)
+    const captured: string[] = []
+    const capture = { captureTaint: async (text: string) => void captured.push(text) }
+    const get = async (path: string, held?: string) =>
+      handleEgress(egressRequest(`/files/${path}`, { method: 'GET', ...(held ? { headers: { 'x-inhouse-sha256': held } } : {}) }), h.deps, capture)
+    const same = await get('outputs/held.pdf', await sha(pdf))
+    expect([same.status, await same.text()]).toEqual([304, ''])
+    const other = await get('outputs/held.pdf', 'f'.repeat(64))
+    expect([other.status, await other.text()]).toEqual([200, pdf])
+    const text = await get('outputs/gif-sku.csv', await sha(csv))
+    expect([text.status, await text.text()]).toEqual([200, csv])
+    expect(captured).toEqual([csv])
+  })
+})
+
 describe('scope on the real run tokens, files too (failure 3, acceptance 6)', () => {
   it("chat A's token never reads, lists or writes chat B's files", async () => {
     await runInDurableObject(env.BRAND_AGENT.getByName('w3-files-scope'), async (_i, state) => {

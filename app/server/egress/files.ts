@@ -1,5 +1,6 @@
 // The files route (p3-design 8.5), the chat always the grant's: `GET /files/` lists the chat's current saved files
-// (attachments first), `GET /files/<path>` reads one, `PUT /files/<path>` saves one, only under `outputs/`. A PUT takes
+// (attachments first), `GET /files/<path>` reads one (304 for a binary file the runner already holds, named by its own
+// hash), `PUT /files/<path>` saves one, only under `outputs/`. A PUT takes
 // one of the turn's 50 output slots with a conditional insert, streams the body into R2 (files-io/bytes.ts: its
 // declared length, 50 MiB at most; the type by magic bytes from its first bytes; the `x-inhouse-sha256` against the
 // bytes, before the last of them is written) with that checksum (R2 verifies and keeps it), and leaves the row `pending`
@@ -52,8 +53,15 @@ export async function filesRoute(
 
   if (request.method === 'GET') {
     const f = await d.files.currentAt(chatId, path)
-    const body = f ? await d.files.readBytes(f) : null
-    if (!f || !body) return jsonAnswer({ error: 'not_found' }, 404)
+    if (!f) return jsonAnswer({ error: 'not_found' }, 404)
+    // A runner that already holds this file (a warm one's copy from an earlier run) names its bytes' hash in
+    // `x-inhouse-sha256`: when the stored file is binary (nothing in it is captured) and the hash is its own, nothing is
+    // sent (304). This file's stored type decides, never the runner's look at its copy, and a text file is always served,
+    // so each run's read of it is captured for the leak check (review of #916).
+    const held = request.headers.get('x-inhouse-sha256')
+    if (held !== null && held === f.sha256 && !isTextLikeContentType(f.contentType)) return new Response(null, { status: 304 })
+    const body = await d.files.readBytes(f)
+    if (!body) return jsonAnswer({ error: 'not_found' }, 404)
     if (isTextLikeContentType(f.contentType)) {
       // The leak check holds the bytes and their text at once: a Worker can't for a 50 MB file (see TEXT_READ_MAX_BYTES).
       if (f.bytes > TEXT_READ_MAX_BYTES) {

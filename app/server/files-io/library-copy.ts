@@ -7,8 +7,10 @@
 //     current files' bytes with this one within `FILE_CAPS.maxRestoreBytes` (what a run can bring in);
 //  2. bytes: streamed from the source's object to the row's own key through files-io/bytes.ts (the type from the bytes,
 //     the size caps attachments get, S-16's text cap included, the source's SHA-256 checked before the last byte is written);
-//  3. publish: the row turns `saved` only while the chat and the source still hold and no other copy of the file was
-//     saved first; otherwise the row and its object go, so a copy that loses leaves nothing behind.
+//  3. publish: the row turns `saved` only while the chat and the source still hold, no other copy of the file was saved
+//     first and the chat still has room for the bytes as streamed (an upload may have landed meanwhile); otherwise the
+//     row goes, and its object once no row names it, so a copy that loses leaves nothing behind. A publish whose reply
+//     was lost is read back from its row: a saved row keeps its object, whatever the error said.
 // A pending row whose Worker died is the orphan sweep's (orphan-sweep.ts takes pending rows of either kind, and their
 // objects); past `COPY_STALE_MS` it no longer holds the file's place, and step 3 still keeps one saved copy.
 import { chatFileKey } from '../db/r2-keys.ts'
@@ -19,6 +21,7 @@ import type { LibraryRow } from '../files/store.ts'
 import { newFileId, streamFile } from './bytes.ts'
 import type { FileRefusal } from './bytes.ts'
 import { FILE_CAPS, TEXT_READ_MAX_BYTES } from './caps.ts'
+import { safeError } from '../safe-error.ts'
 
 /** The most current attachments a chat may hold for a copy to be added (Library copies and uploads alike). */
 export const COPY_MAX_INPUTS = 100
@@ -58,31 +61,37 @@ export async function copyIntoChat(d: CopyDeps, c: { chatId: string; name: strin
   const id = newFileId()
   const r2Key = chatFileKey(c.chatId, id)
   const path = `inputs/${id}-${c.name}`
+  // The chat's room for this copy of `bytes`: its other current attachments (a copy being made counts) under the count
+  // cap, and its other current files' bytes with these within what a run can bring in. Checked again at the publish, with
+  // the bytes as streamed, so an upload that landed meanwhile can't take the copy past either cap.
+  const ROOM = `(SELECT COUNT(*) FROM chat_files WHERE chat_id = ? AND kind = 'input' AND replaced_at_ms IS NULL AND id <> ? AND (state = 'saved' OR created_at_ms > ?)) < ?
+       AND (SELECT COALESCE(SUM(bytes), 0) FROM chat_files WHERE chat_id = ? AND replaced_at_ms IS NULL AND id <> ?
+             AND (state = 'saved' OR (kind = 'input' AND created_at_ms > ?))) + ? <= ?`
+  const room = (bytes: number) => [c.chatId, id, fresh, COPY_MAX_INPUTS, c.chatId, id, fresh, bytes, FILE_CAPS.maxRestoreBytes] as const
+  /** Why a reserve or publish changed nothing, read after the fact (the words only: the guarded write decided). */
+  const why = async (): Promise<CopyOutcome> => {
+    if (!(await holds(CHAT_LIVE, c.chatId))) return { refused: 'chat_gone' }
+    const won = await savedCopy()
+    if (won) return won
+    if (await holds(`EXISTS (${SAME_FILE} AND state = 'pending' AND id <> ? AND created_at_ms > ?)`, ...same, id, fresh)) return { refused: 'in_progress' }
+    if (!(await holds(STILL_LIVE_SQL, ...still))) return { refused: 'not_found' }
+    return { refused: 'chat_full' }
+  }
   const [r] = await runBatch(db, [stmt(
     `INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_by, created_at_ms)
      SELECT ?, ?, 'input', ?, ?, ?, ?, ?, ?, 'pending', NULL, ?, ?
      WHERE ${CHAT_LIVE} AND ${STILL_LIVE_SQL}
        AND NOT EXISTS (${SAME_FILE} AND (state = 'saved' OR created_at_ms > ?))
-       AND (SELECT COUNT(*) FROM chat_files WHERE chat_id = ? AND kind = 'input' AND replaced_at_ms IS NULL AND (state = 'saved' OR created_at_ms > ?)) < ?
-       AND (SELECT COALESCE(SUM(bytes), 0) FROM chat_files WHERE chat_id = ? AND replaced_at_ms IS NULL
-             AND (state = 'saved' OR (kind = 'input' AND created_at_ms > ?))) + ? <= ?`,
+       AND ${ROOM}`,
     id, c.chatId, path, c.name, s.content_type, s.bytes, s.sha256, r2Key, c.createdBy, c.nowMs,
     c.chatId, ...still,
     ...same, fresh,
-    c.chatId, fresh, COPY_MAX_INPUTS,
-    c.chatId, fresh, s.bytes, FILE_CAPS.maxRestoreBytes,
+    ...room(s.bytes),
   )])
-  if ((r?.meta.changes ?? 0) !== 1) {
-    // Why it wasn't reserved, read after the fact (the words only: the insert above decided).
-    if (!(await holds(CHAT_LIVE, c.chatId))) return { refused: 'chat_gone' }
-    const won = await savedCopy()
-    if (won) return won
-    if (await holds(`EXISTS (${SAME_FILE} AND state = 'pending' AND created_at_ms > ?)`, ...same, fresh)) return { refused: 'in_progress' }
-    if (!(await holds(STILL_LIVE_SQL, ...still))) return { refused: 'not_found' }
-    return { refused: 'chat_full' }
-  }
+  if ((r?.meta.changes ?? 0) !== 1) return why()
 
-  let kept = false
+  const savedRow = async () => (await first<{ state: string }>(db, stmt('SELECT state FROM chat_files WHERE id = ?', id)))?.state === 'saved'
+  let published = false
   try {
     const o = await d.read()
     if (!o) return { refused: 'not_found' }
@@ -95,23 +104,36 @@ export async function copyIntoChat(d: CopyDeps, c: { chatId: string; name: strin
     })
     if ('refused' in saved) return saved
     if ('failed' in saved) throw saved.failed
-    const [p] = await runBatch(db, [stmt(
+    const publish = stmt(
       `UPDATE chat_files SET state = 'saved', content_type = ?, bytes = ? WHERE id = ? AND state = 'pending'
-         AND ${CHAT_LIVE} AND ${STILL_LIVE_SQL} AND NOT EXISTS (${SAME_FILE} AND state = 'saved')`,
-      saved.contentType, saved.bytes, id, c.chatId, ...still, ...same,
-    )])
-    if ((p?.meta.changes ?? 0) === 1) {
-      kept = true
-      return { path, contentType: saved.contentType, bytes: saved.bytes, reused: false }
-    }
-    const won = await savedCopy()
-    if (won) return won
-    return { refused: (await holds(CHAT_LIVE, c.chatId)) ? 'not_found' : 'chat_gone' }
+         AND ${CHAT_LIVE} AND ${STILL_LIVE_SQL} AND NOT EXISTS (${SAME_FILE} AND state = 'saved') AND ${ROOM}`,
+      saved.contentType, saved.bytes, id, c.chatId, ...still, ...same, ...room(saved.bytes),
+    )
+    published = await runBatch(db, [publish]).then(
+      ([p]) => (p?.meta.changes ?? 0) === 1,
+      // The reply was lost, but D1 may have committed the write: the row says which (egress/files.ts's rule).
+      async (e: unknown) => {
+        if (await savedRow()) return true
+        throw e
+      },
+    )
+    if (published) return { path, contentType: saved.contentType, bytes: saved.bytes, reused: false }
+    return why()
   } finally {
-    if (!kept) {
-      // The row first (only while still pending), then its object: nothing names a key whose row is gone.
+    if (!published) await cleanUp()
+  }
+
+  /**
+   * A copy that didn't publish: its row goes (only while still pending), and its object only once no row names its key.
+   * A saved row (a publish whose reply was lost) keeps its object; anything unsure is the orphan sweep's (a pending row
+   * past its window, an object no row names). Never thrown in place of the tool's own answer.
+   */
+  async function cleanUp(): Promise<void> {
+    try {
       await runBatch(db, [stmt("DELETE FROM chat_files WHERE id = ? AND state = 'pending'", id)])
-      await d.bucket.delete(r2Key)
+      if ((await first<{ state: string }>(db, stmt('SELECT state FROM chat_files WHERE id = ?', id))) === null) await d.bucket.delete(r2Key)
+    } catch (e) {
+      console.log({ event: 'library_copy_cleanup_failed', error: safeError(e) })
     }
   }
 }

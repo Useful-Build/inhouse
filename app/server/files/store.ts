@@ -204,8 +204,9 @@ export function libraryStore({ db, bucket }: { db: D1Database; bucket: Pick<Keye
      * (S-38's `library_search`).
      */
     async find(q: { words: readonly string[]; types: readonly string[] | null; limit: number }): Promise<LibraryRow[]> {
-      // LIKE is ASCII case-insensitive in SQLite; `\` escapes a word's own `%` and `_`.
-      const like = q.words.map(w => `%${w.toLowerCase().replace(/[\\%_]/g, c => `\\${c}`)}%`)
+      // D1's `lower()` and LIKE fold case for A to Z only, so the words fold only those too (JS would fold `É` to `é`, which
+      // then misses a name with `É`); other letters match as written. `\` escapes a word's own `%` and `_`.
+      const like = q.words.map(w => `%${w.replace(/[A-Z]/g, c => c.toLowerCase()).replace(/[\\%_]/g, c => `\\${c}`)}%`)
       return all<LibraryRow>(db, stmt(
         `SELECT * FROM (${LISTED}) WHERE deleted_at_ms IS NULL
           AND (SELECT COUNT(*) FROM json_each(?) w WHERE lower(name) LIKE w.value ESCAPE '\\') = ?

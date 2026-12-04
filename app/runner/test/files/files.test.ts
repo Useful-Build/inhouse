@@ -616,19 +616,18 @@ describe("a stop's deadline", () => {
 
 describe('restoring the chat files', () => {
   it('brings in what is missing, in listing order, up to the cap; names the rest; skips what is already here', async () => {
-    egress.files.set('inputs/brief one.pdf', { body: new Uint8Array(PDF) })
-    egress.files.set('outputs/table.csv', { body: new TextEncoder().encode('a,b\n') })
-    egress.files.set('outputs/big.pdf', { body: new Uint8Array(900) })
-    egress.files.set('inputs/later.pdf', { body: new Uint8Array(PDF) })
+    egress.files.set('inputs/brief one.pdf', { body: new Uint8Array(PDF), contentType: 'application/pdf' })
+    egress.files.set('outputs/table.csv', { body: new TextEncoder().encode('a,b\n'), contentType: 'text/csv' })
+    egress.files.set('outputs/big.pdf', { body: new Uint8Array(900), contentType: 'application/pdf' })
+    egress.files.set('inputs/later.pdf', { body: new Uint8Array(PDF), contentType: 'application/pdf' })
     const r = await files(caps({ maxRestoreBytes: PDF.length * 2 + 4 })).f.restore()
     expect(r.leftOut).toEqual(['outputs/big.pdf'])
     expect(r.event).toEqual({ type: 'files_restored', restored: 3, bytes: PDF.length * 2 + 4, leftOut: ['outputs/big.pdf'] })
     expect(readFileSync(join(cwd, 'inputs', 'brief one.pdf'))).toEqual(PDF)
-    // A second run on the same work folder (a warm runner): the binary files here stay, the text one is read again.
-    const gets = () => egress.calls.filter((c) => c.startsWith('GET /files/') && c !== 'GET /files/')
-    const before = gets().length
+    // A second run on the same work folder (a warm runner): the Worker answers 304 for the binary files here (their
+    // hashes match), and the text one is read again.
     expect((await files(caps({ maxRestoreBytes: PDF.length * 2 + 4 })).f.restore()).event).toMatchObject({ restored: 1, bytes: 4 })
-    expect(gets().slice(before)).toEqual(['GET /files/outputs/table.csv'])
+    expect(egress.notModified.sort()).toEqual(['inputs/brief one.pdf', 'inputs/later.pdf'])
   })
 
   // S-38: library_get's bring-ins mid-run, any number of them at once (each hook call is its own). The run's restore and
@@ -662,33 +661,51 @@ describe('restoring the chat files', () => {
     },
   )
 
-  it("a warm runner's text copy is read again (its leak-check capture may have expired); one that can't be is removed", async () => {
-    // An earlier run left both here, at their listed sizes, days ago: the egress's capture of the text one is gone.
+  it("a warm runner's text copy is read again (its leak-check capture may have expired), even one that starts like a GIF; one that can't be is removed", async () => {
+    // An earlier run left all three here, at their listed sizes, days ago: the egress's capture of the text ones is gone.
+    // The second CSV's first sku is GIF800: its first bytes look like a GIF, but the Worker stores it as text.
     mkdirSync(join(cwd, 'inputs'))
     const sheet = Buffer.from('sku,contact\nMUG,orders@kestrel-supply-example.net\n')
+    const gifSku = Buffer.from('GIF800,Blue mug,orders@kestrel-supply-example.net\n')
     writeFileSync(join(cwd, 'inputs', 'sheet.csv'), sheet)
+    writeFileSync(join(cwd, 'inputs', 'gif-sku.csv'), gifSku)
     writeFileSync(join(cwd, 'inputs', 'a.pdf'), PDF)
-    egress.files.set('inputs/sheet.csv', { body: new Uint8Array(sheet) })
-    egress.files.set('inputs/a.pdf', { body: new Uint8Array(PDF) })
-    const gets = () => egress.calls.filter((c) => c.startsWith('GET /files/inputs/'))
+    egress.files.set('inputs/sheet.csv', { body: new Uint8Array(sheet), contentType: 'text/csv' })
+    egress.files.set('inputs/gif-sku.csv', { body: new Uint8Array(gifSku), contentType: 'text/csv' })
+    egress.files.set('inputs/a.pdf', { body: new Uint8Array(PDF), contentType: 'application/pdf' })
     await files().f.restore()
-    // Read through the files route again (that GET is what the egress captures), the PDF not.
-    expect(gets()).toEqual(['GET /files/inputs/sheet.csv'])
-    // The capture now fails (too many tokens, then any other failure): the old copy must not stay readable.
+    // Both CSVs read through the files route again (that GET is what the egress captures); the PDF answered 304.
+    expect(egress.notModified).toEqual(['inputs/a.pdf'])
+    expect(egress.calls.filter((c) => c.startsWith('GET /files/inputs/')).sort()).toEqual(['GET /files/inputs/a.pdf', 'GET /files/inputs/gif-sku.csv', 'GET /files/inputs/sheet.csv'])
+    // The capture now fails (too many tokens, then any other failure): the old copies must not stay readable.
     const real = egress.fetch
-    let refusal: Response = Response.json({ error: 'too_many_tokens' }, { status: 422 })
-    egress.fetch = async (url, init) => (url.endsWith('/files/inputs/sheet.csv') ? refusal : real(url, init))
-    expect((await files().f.restore()).leftOut).toEqual(['inputs/sheet.csv'])
+    let refused = (url: string) => url.endsWith('.csv')
+    let refusal: () => Response = () => Response.json({ error: 'too_many_tokens' }, { status: 422 })
+    egress.fetch = async (url, init) => (refused(url) ? refusal() : real(url, init))
+    expect((await files().f.restore()).leftOut.sort()).toEqual(['inputs/gif-sku.csv', 'inputs/sheet.csv'])
     expect(existsSync(join(cwd, 'inputs', 'sheet.csv'))).toBe(false)
-    writeFileSync(join(cwd, 'inputs', 'sheet.csv'), sheet)
-    refusal = Response.json({ error: 'internal' }, { status: 500 })
+    expect(existsSync(join(cwd, 'inputs', 'gif-sku.csv'))).toBe(false)
+    writeFileSync(join(cwd, 'inputs', 'gif-sku.csv'), gifSku)
+    refused = (url) => url.endsWith('/gif-sku.csv')
+    refusal = () => Response.json({ error: 'internal' }, { status: 500 })
     await expect(files().f.restore()).rejects.toThrow(/file download: 500/)
-    expect(existsSync(join(cwd, 'inputs', 'sheet.csv'))).toBe(false)
-    // Over the budget, the old text copy goes too; the PDF stays (binary: nothing in it is captured).
+    expect(existsSync(join(cwd, 'inputs', 'gif-sku.csv'))).toBe(false)
+    // Over the budget, an old text copy goes too; the PDF stays (the Worker answered 304: binary, the same bytes).
     writeFileSync(join(cwd, 'inputs', 'sheet.csv'), sheet)
     egress.fetch = real
+    egress.files.delete('inputs/gif-sku.csv')
     expect((await files(caps({ maxRestoreBytes: 10 })).f.restore()).leftOut).toEqual(['inputs/sheet.csv'])
     expect(existsSync(join(cwd, 'inputs', 'sheet.csv'))).toBe(false)
+    expect(readFileSync(join(cwd, 'inputs', 'a.pdf'))).toEqual(PDF)
+  })
+
+  it('a warm copy of a binary file whose bytes differ from the stored ones is replaced, not kept', async () => {
+    mkdirSync(join(cwd, 'inputs'))
+    const other = Buffer.from(PDF.map((b, i) => (i === PDF.length - 2 ? b ^ 1 : b)))
+    writeFileSync(join(cwd, 'inputs', 'a.pdf'), other)
+    egress.files.set('inputs/a.pdf', { body: new Uint8Array(PDF), contentType: 'application/pdf' })
+    expect((await files().f.restore()).event).toMatchObject({ restored: 1 })
+    expect(egress.notModified).toEqual([])
     expect(readFileSync(join(cwd, 'inputs', 'a.pdf'))).toEqual(PDF)
   })
 
