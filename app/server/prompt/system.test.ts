@@ -3,7 +3,7 @@
 // or a brand name creeps in. Expected sentences are literals here.
 import { describe, expect, it } from 'vitest'
 import { CHARTS_LINE, CONNECTED_APPS_LINE, FILES_LINE, SYSTEM_PROMPT_V1, SYSTEM_PROMPT_V2, SYSTEM_PROMPT_VERSION, TURN_LINES_RULE, fallbackPrompt, systemPromptV3 } from './system.ts'
-import { FILE_CAPS, TYPE_EXTENSIONS } from '../files-io/caps.ts'
+import { FILE_CAPS, TEXT_READ_MAX_BYTES, TYPE_EXTENSIONS } from '../files-io/caps.ts'
 import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
 import { NO_ACTIONS_LINE } from './actions.ts'
 
@@ -93,7 +93,8 @@ describe('the system prompt v9', () => {
     expect(FILES_LINE).toContain("Inhouse doesn't keep any other type of file: if the person asks for one, say so and offer one of these instead.")
     expect(FILES_LINE).toMatch(/^Files you make go in the `outputs\/` folder of your working folder; the person's attachments are in `inputs\/`\. /)
     // Not kept today, so not named (PR-6 adds HTML and SVG to FILE_CAPS, and this line follows).
-    expect(FILES_LINE).not.toMatch(/\.html\b|\.svg\b/)
+    if (!FILE_CAPS.allowedTypes.includes('text/html')) expect(FILES_LINE).not.toMatch(/\.html\b/)
+    if (!FILE_CAPS.allowedTypes.includes('image/svg+xml')) expect(FILES_LINE).not.toMatch(/\.svg\b/)
     expect(SYSTEM_PROMPT_V1.split('\n\n')).toContain(FILES_LINE)
   })
 
