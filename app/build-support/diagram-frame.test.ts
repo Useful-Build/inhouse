@@ -10,7 +10,7 @@ import { DIAGRAM_FRAME_FILE, DIAGRAM_FRAME_HEADERS, framePage, inlineScript } fr
 import { HTML_STAMP, stampHtml } from '../shared/files/safe-markup.ts'
 import { DIAGRAM_FRAME_URL } from '../shared/diagram-types.ts'
 
-const script = (html: string) => /^<script>([\s\S]*)<\/script>$/.exec(html)![1]!
+const script = (html: string) => /^<script>([\s\S]*)<\/script>$/i.exec(html)![1]!
 
 describe('the frame page', () => {
   it('escapes every </script, <!-- and <script in the code, in strings, templates, regular expressions and comments, and the code means the same', () => {

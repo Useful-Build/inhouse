@@ -15,14 +15,19 @@ function requests(page: Page): Request[] {
   page.on('request', r => { all.push(r) })
   return all
 }
-/** A request the CSP stopped before it left the browser (Chromium reports it as a failure named `csp`). */
-const blockedByCsp = (r: Request) => r.failure()?.errorText === 'csp'
+/**
+ * A request the browser stopped before it left: Chromium names the failure for its blocked reason. `csp` is the frame's
+ * no-network policy; `origin` is the address in a CSS `filter:url(...)`, an SVG resource Chromium fetches same-origin
+ * only, so from the frame's opaque origin it is refused before the policy is even checked. The probes' route below is
+ * the proof that none got further.
+ */
+const blockedInBrowser = (r: Request) => ['csp', 'origin'].includes(r.failure()?.errorText ?? '')
 /**
  * The requests that left the browser and are not the app's own: a script, stylesheet or font under the build's `/assets/`,
  * or the diagram frame's page itself. Anything else while diagrams render is a fetch a diagram caused.
  */
 const stray = (all: Request[]) => all.filter(r => {
-  if (blockedByCsp(r)) return false
+  if (blockedInBrowser(r)) return false
   const path = new URL(r.url()).pathname
   const own = (path.startsWith('/assets/') && ['script', 'stylesheet', 'font'].includes(r.resourceType())) ||
     (path === DIAGRAM_FRAME_URL && r.resourceType() === 'document')
@@ -86,6 +91,9 @@ test('Diagram types: a diagram that tries to load an image or an address makes n
   const logged: string[] = []
   page.on('console', m => { if (m.type() === 'error') logged.push(m.text()) })
   let all: Request[] = []
+  // Any probe that reaches the browser's network layer lands here (and goes no further): it must stay empty.
+  const reached: string[] = []
+  await page.route('**/fetch-probe/**', route => { reached.push(route.request().url()); return route.abort() })
   await ask(page, 'Show me the diagrams that load images', 'light', p => { all = requests(p) })
   const cards = log(page).locator('[data-md-diagram]')
   await expect(cards).toHaveCount(FETCH_ATTACK_SAMPLES.length)
@@ -100,9 +108,11 @@ test('Diagram types: a diagram that tries to load an image or an address makes n
   await expect(cards.nth(2)).toHaveAttribute('data-state', 'ready')
   await expect(cards.nth(2).locator('svg[role="img"]')).toContainText('Shop')
   await expect(log(page)).not.toHaveAttribute('aria-busy', 'true')
-  // Every probe address a diagram asked for was stopped in the browser by the frame's CSP; nothing else left either.
+  // Every probe address a diagram asked for was stopped in the browser by the frame's sandbox; nothing else left either.
   const probes = all.filter(r => r.url().includes('/fetch-probe/'))
-  expect(probes.filter(r => !blockedByCsp(r)).map(r => r.url()), 'no probe reached the network').toEqual([])
+  expect(probes.length, 'the diagrams did ask for their probes').toBeGreaterThan(0)
+  expect(probes.filter(r => !blockedInBrowser(r)).map(r => `${r.url()} ${r.failure()?.errorText ?? 'sent'}`), 'every probe was stopped in the browser').toEqual([])
+  expect(reached, 'no probe reached the network').toEqual([])
   expect(stray(all), 'no request left the browser while the diagrams rendered').toEqual([])
   // One logged failure per card that didn't draw (an image shape whose picture the frame wouldn't load), none for the rest.
   const failed = await cards.evaluateAll(els => els.filter(el => el.getAttribute('data-state') === 'failed').length)
