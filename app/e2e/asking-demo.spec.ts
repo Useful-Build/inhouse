@@ -71,8 +71,11 @@ for (const theme of ['light', 'dark'] as const) {
     await start(page, '#/settings/you-permissions', theme)
     await expect(page.getByRole('heading', { name: 'Done without asking' })).toBeVisible()
     await expect(permission(page, 'Add stock')).toContainText('Shopify · northline-outdoor · Up to 200 stock units a day, 50 at a time')
-    await expect(permission(page, 'Post messages to a channel')).toContainText('Slack · #ops-alerts · Up to 50 posts a day, 1 at a time · For Dana Kim')
-    await expect(page.locator('main [data-permission]').getByRole('button', { name: /^Remove: / })).toHaveCount(2)
+    await expect(permission(page, 'For Dana Kim')).toContainText('Post messages to a channel')
+    await expect(permission(page, 'For Dana Kim')).toContainText('Slack · #ops-alerts · Up to 50 posts a day, 1 at a time · For Dana Kim')
+    // Stage 2 S-41: a routine grant names its routine.
+    await expect(permission(page, 'Monday reorder list')).toContainText('Slack · #ops-alerts · Up to 50 posts a day, 1 at a time · Only in the routine “Monday reorder list”')
+    await expect(page.locator('main [data-permission]').getByRole('button', { name: /^Remove: / })).toHaveCount(3)
     await shot(page, `demo-always-allowed-${theme}`, true)
     await axeClean(page, `demo always allowed ${theme}`)
   })
@@ -129,7 +132,7 @@ test('Always allow makes the permission; Always allowed shows it, and Remove tak
   await ask.getByRole('button', { name: 'Remove', exact: true }).click()
   await expect(toast(page, 'Removed. Your Inhouse agent will ask first from now on.')).toBeVisible()
   await expect(made).toHaveCount(0)
-  await expect(page.locator('main [data-permission]')).toHaveCount(2)
+  await expect(page.locator('main [data-permission]')).toHaveCount(3)
 })
 
 test('Remove in the hold of a card Always allow approved sends it back to waiting; it never goes out (#658)', async ({ page }) => {

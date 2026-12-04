@@ -14,16 +14,46 @@ export type ValueRule =
   | { t: 'cap'; maxUsd?: number; minUsd?: number }
   | { t: 'member' }
   | { t: 'hostlist' }
+  | { t: 'timezone' }
 export interface SettingRow { scope: SettingScopeName; rule: ValueRule; auditSafe: boolean }
 
 // ---------- the option lists, copied exactly from src/screens/settings/content.ts and src/state/derive.ts ----------
 export const THEMES = ['System', 'Light', 'Dark'] as const
 export const LANGUAGES = ['English (US)', 'English (UK)', 'Español', 'Français', 'Deutsch'] as const
 export const TEXT_SIZES = ['90%', '100%', '110%', '125%'] as const
+/** Common zones with friendly labels in Settings (shown first in the picker; S-36 allows any valid IANA zone). */
 export const TIME_ZONE_IDS = [
   'Europe/London', 'Europe/Dublin', 'Europe/Paris', 'Europe/Berlin', 'America/New_York', 'America/Chicago', 'America/Denver',
   'America/Los_Angeles', 'Australia/Sydney',
 ] as const
+/** Shape of an IANA time zone id (`UTC` or `Area/Location`, e.g. `Asia/Kolkata`); runtime acceptance is checked with `Intl.DateTimeFormat('en', { timeZone })`. */
+export const TIME_ZONE_PATTERN = /^(?:UTC|[A-Z][A-Za-z0-9_+-]{0,30}(?:\/[A-Za-z0-9_+-]{1,32}){1,2})$/
+/**
+ * Whether `value` is a valid IANA time zone: matches `TIME_ZONE_PATTERN` and is accepted by the runtime's
+ * `Intl.DateTimeFormat('en', { timeZone })` probe (accepts aliases like `Asia/Kolkata` and `Asia/Calcutta`
+ * without depending on `Intl.supportedValuesOf`). The probe is supplied by `src/lib/format.ts` or
+ * `server/usage/month.ts` so `shared/` stays free of `Intl` (`scripts/check-format.mjs`).
+ */
+export function isValidTimeZone(value: string, runtimeAccepts: (tz: string) => boolean): boolean {
+  return TIME_ZONE_PATTERN.test(value) && runtimeAccepts(value)
+}
+/**
+ * Ordered options for the Settings time zone picker (S-36): the nine labelled zones first, then the rest of
+ * `supported` (from `Intl.supportedValuesOf('timeZone')` when present), plus `UTC`, plus any stored value
+ * not already listed.
+ */
+export function timeZonePickerOptions(supported: readonly string[], stored?: string): string[] {
+  const out: string[] = []
+  const seen = new Set<string>()
+  const add = (tz: string) => {
+    if (tz && !seen.has(tz)) { seen.add(tz); out.push(tz) }
+  }
+  for (const tz of TIME_ZONE_IDS) add(tz)
+  for (const tz of supported) add(tz)
+  add('UTC')
+  if (stored) add(stored)
+  return out
+}
 export const WAIT_ALERTS = ['Right away', 'Once an hour', 'Once a day'] as const
 export const ALERT_AT = ['50%', '70%', '80%', '90%', '100%'] as const
 export const CURRENCIES = ['USD ($)', 'GBP (£)', 'EUR (€)', 'CAD ($)', 'AUD ($)'] as const
@@ -120,15 +150,16 @@ export const EXACT_ROWS: Record<string, SettingRow> = {
   // brand
   // The brand's name (the sidebar, the delete request): free text an Admin writes, so it is redacted in the log.
   'b:name': spec('brand', text(1, 80)),
-  'g:tz': safe('brand', oneOf(TIME_ZONE_IDS)),
+  'g:tz': safe('brand', { t: 'timezone' }),
   'm:ask': safe('brand', bool),
   's:cap': safe('brand', { t: 'cap' }),
   's:job_cap': safe('brand', { t: 'cap', maxUsd: MAX_JOB_BUDGET_USD, minUsd: MIN_JOB_BUDGET_USD }),
   's:alert': safe('brand', oneOf(ALERT_AT)),
   's:currency': safe('brand', oneOf(CURRENCIES)),
   // M1-F (N7): the brand's web switches, an Admin's to flip (before M1-F web search was a technical key; a stored row keeps
-  // its value, since rows are keyed by owner and key and the scope comes from here). Web search is off unless set to true;
-  // reading web pages is on unless set to false (`webSearchOn`, `webFetchOn`). Which hosts a page may come from stays the
+  // its value, since rows are keyed by owner and key and the scope comes from here). Web search is on only when stored
+  // true (`webSearchOn`; new brands seed it on in `server/seed/brand.ts`, S-42, so existing brands without a row stay off);
+  // reading web pages is on unless set to false (`webFetchOn`). Which hosts a page may come from stays the
   // Inhouse team's (`t:webfetch_mode`, which alone can set `open`). A2 (Stage 2): the host list `t:webfetch` is an Admin's
   // too, since the default is the list (`webFetchMode`) and an Admin adds the sites the brand's agent may read. A row saved
   // earlier keeps its value (rows are keyed by owner and key, so the move needs no migration).
@@ -170,7 +201,11 @@ export const EXACT_ROWS: Record<string, SettingRow> = {
  */
 export const webFetchMode = (storedMode: unknown): WebFetchMode => (storedMode === 'open' ? 'open' : 'list')
 
-/** Whether web search is on from `t:websearch` as stored: only true is on; missing, a reset or anything else is off. */
+/**
+ * Whether web search is on from `t:websearch` as stored: only an explicit `true` is on; missing (undefined), reset
+ * (null), false, or any other value is off (fail closed so existing brands without a row stay off). New brands seed
+ * `t:websearch = true` in `server/seed/brand.ts` (S-42).
+ */
 export const webSearchOn = (stored: unknown): boolean => stored === true
 /**
  * Whether reading web pages is on from `t:webfetch_on` as stored: missing (undefined) or a reset (null) is the default,
@@ -213,5 +248,6 @@ export function meetsRule(rule: ValueRule, value: unknown): boolean {
     case 'cap': return typeof value === 'string' && capOk(value, rule.maxUsd, rule.minUsd)
     case 'member': return typeof value === 'string' && (value === 'anyone' || MEMBER_ID_PATTERN.test(value))
     case 'hostlist': return typeof value === 'string' && parseHostlist(value) !== null
+    case 'timezone': return typeof value === 'string' && TIME_ZONE_PATTERN.test(value)
   }
 }

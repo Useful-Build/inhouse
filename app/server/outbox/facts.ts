@@ -48,6 +48,13 @@ type CeilingRow = {
 type GrantRow = {
   id: string; holder: string; account_id: string; account_gen: number; operation: WriteOperationKey; scope_key: string; per_day: number; units_max: number
   policy_rev: number; granted_role: 'member' | 'admin'; ceiling_rev: number; revoked_at_ms: number | null
+  routine_id: string | null; instruction_sha: string | null
+}
+
+/** A routine grant's instruction digest; one without it is a bug (never read as a person's grant). */
+const shaOf = (g: GrantRow): string => {
+  if (g.instruction_sha === null) throw new Error(`outbox: routine grant ${g.id} has no instruction digest`)
+  return g.instruction_sha
 }
 
 const DEFAULT_LABEL = { shopify: 'Shopify', slack: 'Slack' } as const
@@ -110,7 +117,8 @@ export function outboxFacts(d: {
       const [ceilings, grants, once] = await Promise.all([
         all<CeilingRow>(db, stmt('SELECT operation, enabled, per_day_max, lowered_rev, units_max, bulk_threshold, batch_max, rev FROM permission_ceiling')),
         all<GrantRow>(db, stmt(
-          `SELECT id, holder, account_id, account_gen, operation, scope_key, per_day, units_max, policy_rev, granted_role, ceiling_rev, revoked_at_ms
+          `SELECT id, holder, account_id, account_gen, operation, scope_key, per_day, units_max, policy_rev, granted_role, ceiling_rev, revoked_at_ms,
+             routine_id, instruction_sha
            FROM permission_grants WHERE revoked_at_ms IS NULL AND operation = ? AND account_id = ? AND holder IN (${holders.map(() => '?').join(', ')})`,
           r.operation, r.accountId, ...holders,
         )),
@@ -136,6 +144,8 @@ export function outboxFacts(d: {
           id: g.id, holder: g.holder, accountId: g.account_id, accountGen: g.account_gen, operation: g.operation, scopeKey: g.scope_key,
           perDay: g.per_day, unitsMax: g.units_max, policyRev: g.policy_rev, grantedRole: g.granted_role, ceilingRev: g.ceiling_rev,
           revokedAtMs: g.revoked_at_ms,
+          // Stage 2 S-41: a routine grant's routine and instruction digest (both set together, 0895).
+          routine: g.routine_id === null ? null : { id: g.routine_id, instructionSha: shaOf(g) },
         })),
         allowOnceCount: once?.n ?? 0,
       }

@@ -217,10 +217,10 @@ describe('View as: Admin and Member (B6)', () => {
   it('as a member: only their own permissions, none of the brand\'s; no ceiling', async () => {
     const a = fresh()
     a.setDemo({ scenario: 'Normal', viewAs: 'member' })
-    expect((await a.permissions()).map(p => p.title)).toEqual(['Add stock'])
+    expect((await a.permissions()).map(p => p.title)).toEqual(['Post messages to a channel', 'Add stock'])
     expect(await errorOf(a.ceiling())).toMatchObject({ code: 'forbidden' })
     a.setDemo({ scenario: 'Normal', viewAs: 'admin' })
-    expect((await a.permissions()).map(p => p.title)).toEqual(['Post messages to a channel', 'Add stock'])
+    expect((await a.permissions()).map(p => p.title)).toEqual(['Post messages to a channel', 'Post messages to a channel', 'Add stock'])
     expect((await a.ceiling()).items).toHaveLength(8)
   })
 
@@ -382,7 +382,7 @@ describe('a reload keeps what was answered, as the rest of the demo\'s state (a 
     expect(await b.action(WHOLESALE)).toMatchObject({ state: 'sent', result: 'Sent.' })
     expect(await b.action(POST)).toMatchObject({ state: 'denied' })
     expect((await b.questions()).map(q => q.id)).toEqual([ROUTINE_Q])
-    expect((await b.permissions()).map(p => p.title).sort()).toEqual(['Add tags to orders', 'Post messages to a channel'])
+    expect((await b.permissions()).map(p => p.title).sort()).toEqual(['Add tags to orders', 'Post messages to a channel', 'Post messages to a channel'])
     const texts = (await lines(b)).map(textOf)
     expect(texts).toContain('Done. Order 4512 has the Wholesale tag.')
     expect(texts).toContain('Understood. I won’t post to #ops-alerts.')
@@ -477,10 +477,10 @@ describe('a Member can\'t make an admin\'s writes in the demo, as the server\'s 
     const a = asMember()
     expect(await errorOf(a.setSetting('b:name', 'Other Brand'))).toMatchObject(forbidden)
     expect(await errorOf(a.setSetting('t:max_turns', '10'))).toMatchObject(forbidden)
-    expect(await errorOf(a.setToggle('t:websearch', true))).toMatchObject(forbidden)
+    expect(await errorOf(a.setToggle('t:websearch', false))).toMatchObject(forbidden)
     expect(await errorOf(a.setToggle('t:webfetch_on', false))).toMatchObject(forbidden)
     expect(a.getSnapshot().settings['b:name']).toBeUndefined()
-    expect(a.getSnapshot().toggles['t:websearch']).toBeUndefined()
+    expect(a.getSnapshot().toggles['t:websearch']).toBe(true)
     await a.setSetting('g:name', 'Sam M')
     expect(a.getSnapshot().settings['g:name']).toBe('Sam M')
   })
@@ -607,7 +607,7 @@ describe('ids are made per page load, and a reset is at once (a review of the de
     const [card, list, perms] = await Promise.all([a.action(WHOLESALE), a.listNotifyChannels(), a.permissions()])
     expect(card.state).toBe('waiting')
     expect(list).toMatchObject({ rev: 0, channels: [{ name: 'ops-alerts', alerts: false }] })
-    expect(perms.map(p => p.title)).toEqual(['Post messages to a channel', 'Add stock'])
+    expect(perms.map(p => p.title)).toEqual(['Post messages to a channel', 'Post messages to a channel', 'Add stock'])
   })
 
   it('two demos in one page keep two channel lists', async () => {

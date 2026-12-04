@@ -14,7 +14,22 @@ export type Origin = 'chat' | 'job' | 'routine'
 /** The member an action would be asked of. Null for a system routine (no one to ask). */
 export interface Asker { memberId: string; role: MemberRole }
 
-export interface DecideCtx { asker: Asker | null; origin: Origin; chatId: string; nowMs: number }
+/**
+ * Stage 2 S-41: the routine a routine's proposal is made for, as the server reads it at the request: its id and the
+ * SHA-256 (lower-case hex) of its instruction now. Null or absent when the call isn't a routine's, the routine is gone,
+ * or the routine was changed since its run started (its slot's `routine_rev` isn't the routine's `rev`): no routine
+ * grant covers such a call.
+ */
+export interface RoutineRef { id: string; instructionSha: string }
+
+export interface DecideCtx {
+  asker: Asker | null
+  origin: Origin
+  chatId: string
+  nowMs: number
+  /** Stage 2 S-41: set only for a routine's proposal (`origin: 'routine'`). Ignored for any other origin. */
+  routine?: RoutineRef | null
+}
 
 /** What the model proposed: the operation its tool names, and the raw arguments. */
 export interface Proposed { operation: WriteOperationKey; args: unknown }
@@ -162,6 +177,12 @@ export interface GrantFacts {
   ceilingRev: number
   /** Null while live. `decideCore` treats a set value as no grant, whatever the caller's query did. */
   revokedAtMs: number | null
+  /**
+   * Stage 2 S-41: a routine grant ("Always allow for this routine"): the routine it was made for and the SHA-256 of that
+   * routine's instruction when it was made. It covers only that routine's own calls while its instruction is unchanged,
+   * never a chat's or a job's. Null or absent: a person's grant, which never covers a routine's call (D4).
+   */
+  routine?: RoutineRef | null
 }
 
 /** What `decideCore` reads: the ceiling, the grants for this operation and account, and the nudge count. */

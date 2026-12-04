@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { InstantSchema } from './common.ts'
 import { MemberIdSchema } from './members.ts'
 import type { SettingRow, ValueRule } from './settings-table.ts'
-import { CAP_PATTERN, EXACT_ROWS, PATTERN_ROWS, capOk, parseHostlist, settingRow } from './settings-table.ts'
+import { CAP_PATTERN, EXACT_ROWS, PATTERN_ROWS, TIME_ZONE_PATTERN, capOk, parseHostlist, settingRow } from './settings-table.ts'
 
 export const SettingScopeSchema = z.enum(['personal', 'brand', 'technical'])
 export type SettingScope = z.infer<typeof SettingScopeSchema>
@@ -33,6 +33,7 @@ const zodOf = (rule: ValueRule): z.ZodType<SettingValue> => {
     case 'cap': return z.string().regex(CAP_PATTERN).refine(v => capOk(v, rule.maxUsd, rule.minUsd), 'Out of range')
     case 'member': return z.union([MemberIdSchema, z.literal('anyone')])
     case 'hostlist': return z.string().refine(v => parseHostlist(v) !== null, 'Not a list of host names')
+    case 'timezone': return z.string().regex(TIME_ZONE_PATTERN, 'Not a known time zone')
   }
 }
 const specOf = (row: SettingRow): SettingSpec => ({ scope: row.scope, value: zodOf(row.rule), auditSafe: row.auditSafe })

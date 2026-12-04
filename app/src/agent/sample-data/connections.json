@@ -99,6 +99,15 @@
               },
               "notify_customer": {
                 "type": "boolean"
+              },
+              "internal_note": {
+                "type": "string"
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               }
             },
             "required": [

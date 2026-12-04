@@ -18,9 +18,18 @@ import type { OperationEntry } from '../outbox/operations/types.ts'
 import { memberHolder } from './decide.ts'
 import { POLICY_REV } from './policy.ts'
 import type { RevokeReason } from './policy.ts'
-import type { Resolved, WriteOperationKey } from './types.ts'
+import type { Resolved, RoutineRef, WriteOperationKey } from './types.ts'
 
 const base64url = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+/**
+ * Stage 2 S-41: a routine's instruction digest, the SHA-256 of its UTF-8 text in lower-case hex. A routine grant holds
+ * the one its routine had when the grant was made, and covers only calls made under the same.
+ */
+export async function instructionShaOf(instruction: string): Promise<string> {
+  const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(instruction)))
+  return Array.from(sum, b => b.toString(16).padStart(2, '0')).join('')
+}
+
 /** A permission's id: `pg_` + 128 random bits. */
 export const newPermissionId = (): string => `pg_${base64url(crypto.getRandomValues(new Uint8Array(16)))}`
 
@@ -56,6 +65,9 @@ export interface GrantRow {
   granted_role: MemberRole
   ceiling_rev: number
   source_action: string | null
+  /** Stage 2 S-41 (0895): a routine grant's routine and that routine's instruction digest when it was made; null otherwise. */
+  routine_id: string | null
+  instruction_sha: string | null
   granted_at_ms: number
   revoked_at_ms: number | null
   revoked_by: string | null
@@ -77,6 +89,12 @@ export interface AlwaysAllowInput {
   sourceAction: string
   /** The answer's own condition: only the winning answer may create a grant (its row stamped by this batch). */
   onlyIf: Exists
+  /**
+   * Stage 2 S-41: "Always allow for this routine": the routine and its instruction digest the card was made under, and
+   * the instruction text the caller read and hashed to that digest. The grant is made only while the routine is a live
+   * team routine whose instruction is still exactly that text (checked in the insert's own statement).
+   */
+  routine?: RoutineRef & { instruction: string }
   at: At
 }
 
@@ -103,39 +121,50 @@ export function alwaysAllowStmts(input: AlwaysAllowInput): { id: string; stamp: 
   // predicate, so a dead grant is ended as `superseded` only when the new one is really made.
   const channelId = OPERATIONS[r.operation].connector === 'slack' ? r.scope.channelId : null
   if (OPERATIONS[r.operation].connector === 'slack' && !channelId) throw new Error('alwaysAllowStmts: a Slack operation with no channel in its scope')
+  const routine = input.routine ?? null
+  if (routine && !/^[0-9a-f]{64}$/.test(routine.instructionSha)) throw new Error('alwaysAllowStmts: a routine grant needs its instruction digest')
   const eligible: Exists = {
     sql: `? = ?
       AND EXISTS (SELECT 1 FROM connector_accounts ca WHERE ca.account_id = ? AND ca.connected_at_ms = ?
         AND (ca.disconnected_at_ms IS NULL OR ca.disconnected_at_ms < ca.connected_at_ms))
       AND EXISTS (SELECT 1 FROM members m WHERE m.id = ? AND m.kind = 'person' AND m.status = 'active' AND (m.role = 'admin' OR ? = 'member'))
       AND (? IS NULL OR EXISTS (SELECT 1 FROM notify_channels nc WHERE nc.channel_id = ? AND nc.removed_at_ms IS NULL))
+      AND (? IS NULL OR EXISTS (SELECT 1 FROM routines rt WHERE rt.id = ? AND rt.origin = 'team' AND rt.deleted_at_ms IS NULL AND rt.instruction = ?))
       AND EXISTS (${input.onlyIf.sql})`,
-    params: [r.policyRev, POLICY_REV, r.accountId, r.accountGen, input.holderMemberId, input.grantedRole, channelId, channelId, ...input.onlyIf.params],
+    params: [
+      r.policyRev, POLICY_REV, r.accountId, r.accountGen, input.holderMemberId, input.grantedRole, channelId, channelId,
+      routine?.id ?? null, routine?.id ?? null, routine?.instruction ?? null, ...input.onlyIf.params,
+    ],
   }
   return {
     id,
     stamp,
     stmts: [
       ...revokeWhere(
-        `holder = ? AND account_id = ? AND operation = ? AND scope_key = ? AND (policy_rev <> ?
+        `holder = ? AND account_id = ? AND operation = ? AND scope_key = ? AND IFNULL(routine_id, '') = ? AND (policy_rev <> ?
            OR ceiling_rev IS NOT (SELECT lowered_rev FROM permission_ceiling WHERE operation = permission_grants.operation)
-           OR account_gen IS NOT (SELECT connected_at_ms FROM connector_accounts WHERE account_id = permission_grants.account_id))`,
-        [holder, r.accountId, r.operation, r.scopeKey, POLICY_REV], 'superseded', input.at,
+           OR account_gen IS NOT (SELECT connected_at_ms FROM connector_accounts WHERE account_id = permission_grants.account_id)
+           OR IFNULL(instruction_sha, '') <> ?)`,
+        [holder, r.accountId, r.operation, r.scopeKey, routine?.id ?? '', POLICY_REV, routine?.instructionSha ?? ''], 'superseded', input.at,
         { sql: `SELECT 1 FROM permission_ceiling c WHERE c.operation = ? AND c.enabled = 1 AND ${eligible.sql}`, params: [r.operation, ...eligible.params] },
       ),
       stmt(
         `INSERT INTO permission_grants (id, holder, holder_member, account_id, account_gen, operation, scope_json, scope_key, per_day,
-           units_max, policy_rev, granted_by, granted_role, ceiling_rev, source_action, granted_at_ms, stamp)
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, c.lowered_rev, ?, ?, ?
+           units_max, policy_rev, granted_by, granted_role, ceiling_rev, source_action, granted_at_ms, stamp, routine_id, instruction_sha)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, c.lowered_rev, ?, ?, ?, ?, ?
          FROM permission_ceiling c WHERE c.operation = ? AND c.enabled = 1 AND ${eligible.sql}
          ON CONFLICT DO NOTHING`,
         id, holder, input.holderMemberId, r.accountId, r.accountGen, r.operation, JSON.stringify(r.scope), r.scopeKey, input.perDay,
-        input.unitsMax, r.policyRev, input.at.actorId, input.grantedRole, input.sourceAction, input.at.nowMs, stamp, r.operation, ...eligible.params,
+        input.unitsMax, r.policyRev, input.at.actorId, input.grantedRole, input.sourceAction, input.at.nowMs, stamp, routine?.id ?? null, routine?.instructionSha ?? null,
+        r.operation, ...eligible.params,
       ),
       lineWhere(
         {
           atMs: input.at.nowMs, actorId: input.at.actorId, targetId: id, requestId: input.at.requestId,
-          args: { action: 'permission.granted', permissionId: id, operation: r.operation, accountId: r.accountId, scopeKey: r.scopeKey, holder: 'member', perDay: input.perDay, actionId: input.sourceAction },
+          args: {
+            action: 'permission.granted', permissionId: id, operation: r.operation, accountId: r.accountId, scopeKey: r.scopeKey, holder: 'member', perDay: input.perDay, actionId: input.sourceAction,
+            ...(routine ? { routineId: routine.id } : {}),
+          },
         },
         { sql: 'SELECT 1 FROM permission_grants WHERE id = ? AND stamp = ?', params: [id, stamp] },
       ),
@@ -145,18 +174,23 @@ export function alwaysAllowStmts(input: AlwaysAllowInput): { id: string; stamp: 
 
 /**
  * A grant that still means something: unrevoked, made under the current policy, under the ceiling as it is now
- * (enabled, at the same `lowered_rev`), and on the account's current generation, not disconnected since. As SQL on `permission_grants` aliased `g`, with its one parameter.
+ * (enabled, at the same `lowered_rev`), and on the account's current generation, not disconnected since; Stage 2 S-41: a
+ * routine grant's routine not deleted. As SQL on `permission_grants` aliased `g`, with its one parameter.
  */
 const CURRENT = `g.revoked_at_ms IS NULL AND g.policy_rev = ?
   AND EXISTS (SELECT 1 FROM permission_ceiling gc WHERE gc.operation = g.operation AND gc.enabled = 1 AND gc.lowered_rev = g.ceiling_rev)
   AND EXISTS (SELECT 1 FROM connector_accounts ga WHERE ga.account_id = g.account_id AND ga.connected_at_ms = g.account_gen
-    AND (ga.disconnected_at_ms IS NULL OR ga.disconnected_at_ms < ga.connected_at_ms))`
+    AND (ga.disconnected_at_ms IS NULL OR ga.disconnected_at_ms < ga.connected_at_ms))
+  AND (g.routine_id IS NULL OR EXISTS (SELECT 1 FROM routines gr WHERE gr.id = g.routine_id AND gr.deleted_at_ms IS NULL))`
 
-/** The current grant for this holder, account, operation and scope, or null (a dead one isn't returned). */
-export function liveGrant(db: D1Database, key: { holder: string; accountId: string; operation: WriteOperationKey; scopeKey: string }): Promise<GrantRow | null> {
+/**
+ * The current grant for this holder, account, operation, scope and (Stage 2 S-41) routine (null: a person's grant), or
+ * null (a dead one isn't returned).
+ */
+export function liveGrant(db: D1Database, key: { holder: string; accountId: string; operation: WriteOperationKey; scopeKey: string; routineId?: string | null }): Promise<GrantRow | null> {
   return first<GrantRow>(db, stmt(
-    `SELECT g.* FROM permission_grants g WHERE g.holder = ? AND g.account_id = ? AND g.operation = ? AND g.scope_key = ? AND ${CURRENT}`,
-    key.holder, key.accountId, key.operation, key.scopeKey, POLICY_REV,
+    `SELECT g.* FROM permission_grants g WHERE g.holder = ? AND g.account_id = ? AND g.operation = ? AND g.scope_key = ? AND IFNULL(g.routine_id, '') = ? AND ${CURRENT}`,
+    key.holder, key.accountId, key.operation, key.scopeKey, key.routineId ?? '', POLICY_REV,
   ))
 }
 
@@ -205,6 +239,15 @@ export const revokeAccountGrantsStmts = (accountId: string, keepGen: number | nu
 export const revokeChannelGrantsStmts = (channelId: string, at: At, when: Exists): Stmt[] =>
   revokeWhere("json_extract(scope_json, '$.channelId') = ?", [channelId], 'channel_unlisted', at, when)
 
+/**
+ * Stage 2 S-41: a routine's instruction changed (`routine_changed`) or the routine was deleted (`routine_deleted`): every
+ * grant made for it ends, in the routine write's own batch, so a rewritten routine (decision 4 lets the agent rewrite
+ * one) never runs under an approval given for the old one, and restoring a deleted routine brings none back. `when`: the
+ * routine's row was stamped by this write (for a change, only when its instruction changed).
+ */
+export const revokeRoutineGrantsStmts = (routineId: string, reason: 'routine_changed' | 'routine_deleted', at: At, when: Exists): Stmt[] =>
+  revokeWhere('routine_id = ?', [routineId], reason, at, when)
+
 // ---------- the person's list and remove (routes in server/api/permissions.ts) ----------
 
 /** Who reads or removes: a brand person. Admins see and remove any grant; a member only their own (N15). */
@@ -221,6 +264,8 @@ type ListRow = GrantRow & {
    * none (an eval-seeded grant) or it is gone (outbox rows age out under the steps retention; grants don't).
    */
   source_operation: string | null; source_args: string | null; source_scope_key: string | null
+  /** Stage 2 S-41: a routine grant's routine name (the list shows only grants whose routine is live). */
+  routine_name: string | null
 }
 
 /** Stage 2 A4 (review round 1): a tag grant whose card can't name its tags says so, and stays listed and removable. */
@@ -273,6 +318,8 @@ export function permissionOf(r: ListRow, viewer: Viewer): Permission {
       unitsLabel: OPERATIONS[r.operation].unitsLabel,
       effectivePerDay: Math.min(r.per_day, r.ceiling_per_day_max),
     },
+    // Stage 2 S-41: a routine grant names its routine ("Always allow for this routine").
+    ...(r.routine_id !== null ? { routine: { id: r.routine_id, name: r.routine_name ?? '' } } : {}),
     grantedBy: r.granted_by,
     grantedAt: instant(r.granted_at_ms),
     can: { remove: viewer.role === 'admin' || r.holder === memberHolder(viewer.memberId) },
@@ -280,8 +327,9 @@ export function permissionOf(r: ListRow, viewer: Viewer): Permission {
 }
 
 const LIST = `SELECT g.*, nc.name AS channel_name, lc.per_day_max AS ceiling_per_day_max, lc.units_max AS ceiling_units_max,
-    sa.operation AS source_operation, sa.args_json AS source_args, sa.scope_key AS source_scope_key FROM permission_grants g
+    sa.operation AS source_operation, sa.args_json AS source_args, sa.scope_key AS source_scope_key, rt.name AS routine_name FROM permission_grants g
   JOIN permission_ceiling lc ON lc.operation = g.operation
+  LEFT JOIN routines rt ON rt.id = g.routine_id
   LEFT JOIN outbox_actions sa ON sa.id = g.source_action
   LEFT JOIN notify_channels nc ON nc.channel_id = json_extract(g.scope_json, '$.channelId') AND nc.removed_at_ms IS NULL
   WHERE ${CURRENT}`

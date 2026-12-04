@@ -84,6 +84,7 @@ for (const theme of ['light', 'dark'] as const) {
     await fits(page, '[data-action-card]')
     await checked(page, `demo-approvals-member-phone-${theme}`)
     await go(page, '#/settings/you-permissions')
-    await expect(page.locator('main [data-permission]')).toHaveCount(1)
+    // Sam's own: Add stock, and the Monday reorder list's posts (Stage 2 S-41).
+    await expect(page.locator('main [data-permission]')).toHaveCount(2)
   })
 }

@@ -8,7 +8,7 @@ import { WRITE_OPERATIONS, type WriteRequest, type WriteResult } from '../index/
 import { hubError } from '../index/errors'
 import { log } from '../index/log'
 import { CONNECTION_ACCOUNT_ID, HubErrorCodeSchema, ServerToolNameSchema, WriteRequestSchema, WriteResultSchema } from '../index/schemas'
-import { argsHaveFormatChars, argsHaveReservedKeys } from '../../shared/mcp-args-guard'
+import { mcpArgsRefusal } from '../../shared/mcp-args-guard'
 import { settledAnswer } from '../../shared/rpc-answer'
 import { WRITE_CALL, type McpWriteInput } from '../connections/write-call'
 import { WRITE_HANDLERS } from '../packs/writes'
@@ -125,11 +125,13 @@ export async function runWriteAction(deps: WriteGatewayDeps, req: WriteRequest):
       break
     case 'mcp.tool.call': {
       // Stage 1 M4-W2 (N46): the switch first, then the arguments, then the pins (the schema already holds all three
-      // together for this operation; a `__proto__`, `constructor` or `prototype` key or a Unicode format character in the raw
-      // arguments is refused here too, whatever stored the call); only then the connection's object. Each refusal here sent nothing.
+      // together for this operation); only then the connection's object. Each refusal here sent nothing. S-39: the raw
+      // arguments meet the product's own rules here too, whatever stored the call (shared/mcp-args-guard.ts: the same
+      // caps, no `__proto__`, `constructor` or `prototype` key, no direction, tag or other format character, joiners
+      // only in values). Nothing is stripped: what passes goes out as it came.
       const mcpArgs = McpWriteArgsSchema.safeParse(args)
       if (!deps.mcpWritesOn) result = { ok: false, error: hubError('not_configured', 'mcp_writes_off'), sent: 'no' }
-      else if (!mcpArgs.success || argsHaveReservedKeys(args) || argsHaveFormatChars(args) || expect.generation === undefined || expect.defHash === undefined || expect.policyRev === undefined) {
+      else if (!mcpArgs.success || mcpArgsRefusal((args as { arguments: Record<string, unknown> }).arguments) !== null || expect.generation === undefined || expect.defHash === undefined || expect.policyRev === undefined) {
         result = { ok: false, error: hubError('invalid_args', 'args'), sent: 'no' }
       } else {
         result = await deps.mcpToolCall({

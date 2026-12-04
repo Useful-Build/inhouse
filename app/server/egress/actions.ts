@@ -28,7 +28,8 @@ import { outboxFacts } from '../outbox/facts.ts'
 import { factsView } from '../outbox/detail.ts'
 import type { CardFactsReader } from '../outbox/detail.ts'
 import { operationEntry, operationForTool, OPERATIONS } from '../outbox/operations/index.ts'
-import { argsHaveFormatChars, argsHaveReservedKeys, argsOverCaps, MCP_ARGS_CAPS } from '../outbox/operations/mcp-tool-call.ts'
+import { MCP_ARGS_CAPS, mcpArgsRefusal } from '../outbox/operations/mcp-tool-call.ts'
+import { isCapRefusal, type McpArgsRefusal } from '../../shared/mcp-args-guard.ts'
 import type { ConnectionWriteTools, ListedWriteTool } from '../do/brand-agent/write-tools.ts'
 import { argGuard } from './arg-guard.ts'
 import type { ArgGuardLookup } from './arg-guard.ts'
@@ -38,7 +39,7 @@ import { itemState } from '../outbox/card.ts'
 import { FINAL_STATES } from '../outbox/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../outbox/types.ts'
 import { mcpWritesOn } from '../permissions/mcp-writes.ts'
-import type { Asker, Origin, WriteOperationKey } from '../permissions/types.ts'
+import type { Asker, Origin, RoutineRef, WriteOperationKey } from '../permissions/types.ts'
 import { MCP_PROTOCOL_VERSIONS } from '../mcp/server/index.ts'
 import { ACTIONS_TOOL_PREFIX, APPROVAL_REQUEST_TOOL } from '../do/brand-agent/invocations.ts'
 import type { ApprovalsWiring } from '../mcp/tools/approvals/index.ts'
@@ -47,6 +48,7 @@ import { claimTool, d1Reports, waiterGaveUp, WAIT_AFTER_APPROVAL_MS, WAIT_MAX_MS
 import type { BrandAgentRpc } from '../do/brand-agent/ports.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { readCapped } from './http.ts'
+import { instructionShaOf } from '../permissions/grants.ts'
 import { safeError } from '../safe-error.ts'
 
 export const ACTIONS_PATH = '/actions/'
@@ -62,7 +64,16 @@ type Id = string | number
 
 // ---------- who asks (N15) ----------
 
-export interface AskerOf { asker: Asker | null; origin: Origin }
+export interface AskerOf {
+  asker: Asker | null
+  origin: Origin
+  /**
+   * Stage 2 S-41: a team routine's call: its routine and the SHA-256 of its instruction now, only while the routine is
+   * live and unchanged since this run started (the slot's `routine_rev` is the routine's `rev`), else null. Only such a
+   * call may run under "Always allow for this routine" or offer it.
+   */
+  routine: RoutineRef | null
+}
 
 /**
  * The asker and origin of an admitted call: a person's chat or job asks its owner, if still an active person; a
@@ -77,11 +88,14 @@ export async function askerFor(db: D1Database, a: Pick<Admitted, 'ownerId' | 'ch
   if (a.ownerId === SYSTEM_MEMBER_ID) {
     // By the run's chat (a routine's slot owns its chat): a resumed routine turn has another turn id, and the slot's
     // `turn_id` is written only once its submit is answered.
-    const r = await first<{ origin: string; creator_id: string }>(db, stmt(
-      'SELECT r.origin, r.creator_id FROM routine_slots s JOIN routines r ON r.id = s.routine_id WHERE s.chat_id = ? ORDER BY s.claimed_at_ms DESC LIMIT 1', a.chatId))
-    return { asker: r && r.origin === 'team' ? await active(r.creator_id) : null, origin: 'routine' }
+    const r = await first<{ id: string; origin: string; creator_id: string; instruction: string; rev: number; routine_rev: number; deleted_at_ms: number | null }>(db, stmt(
+      `SELECT r.id, r.origin, r.creator_id, r.instruction, r.rev, s.routine_rev, r.deleted_at_ms FROM routine_slots s JOIN routines r ON r.id = s.routine_id
+       WHERE s.chat_id = ? ORDER BY s.claimed_at_ms DESC LIMIT 1`, a.chatId))
+    const team = r !== null && r.origin === 'team'
+    const routine = team && r.deleted_at_ms === null && r.routine_rev === r.rev ? { id: r.id, instructionSha: await instructionShaOf(r.instruction) } : null
+    return { asker: team ? await active(r.creator_id) : null, origin: 'routine', routine }
   }
-  return { asker: await active(a.ownerId), origin: a.jobId !== null ? 'job' : 'chat' }
+  return { asker: await active(a.ownerId), origin: a.jobId !== null ? 'job' : 'chat', routine: null }
 }
 
 // ---------- the words ----------
@@ -119,17 +133,31 @@ export const ACTION_WORDS = {
   notAdmitted: "That call couldn't be matched to this turn, so nothing was asked or sent.",
   unavailable: 'Actions are unavailable for a moment, so nothing was asked or sent. Try once more; if it fails again, tell the person.',
   /**
-   * Stage 1 M4-W2 (N46): a connected tool's arguments past the caps. Refused before any card, so nothing on a card is
-   * ever cut.
+   * Stage 1 M4-W2 (N46), S-39: a connected tool's arguments past one of the caps, each in its own words with its limit.
+   * Refused before any card, so nothing on a card is ever cut.
    */
-  mcpTooLarge: `Those details are too big to show in full on an approval card (at most ${MCP_ARGS_CAPS.values} values, ${MCP_ARGS_CAPS.levels} levels deep and 8 KB), so nothing was asked or sent. Send less in one call.`,
+  mcpTooLarge: {
+    bytes: `Those details are over ${MCP_ARGS_CAPS.bytes / 1024} KB, the most one connected tool call may carry (its approval card shows every value in full), so nothing was asked or sent. Send less in one call.`,
+    levels: `Those details nest more than ${MCP_ARGS_CAPS.levels} levels deep, the most one connected tool call may carry (its approval card shows every value in full), so nothing was asked or sent. Flatten them and try again.`,
+    values: `Those details hold more than ${MCP_ARGS_CAPS.values} values, the most one connected tool call may carry (its approval card shows every value in full), so nothing was asked or sent. Send fewer in one call.`,
+    key_bytes: `A field name in those details is over ${MCP_ARGS_CAPS.keyBytes} bytes, the longest a connected tool call's field name may be (its approval card shows every name in full), so nothing was asked or sent. Use shorter field names.`,
+    card_bytes: `Those details would make an approval card over ${MCP_ARGS_CAPS.cardBytes / 1024} KB (each value's line repeats the field names above it), so nothing was asked or sent. Use shorter field names, or flatter details.`,
+  },
   /** A connected tool's arguments use a `__proto__`, `constructor` or `prototype` key at any depth. Refused before any card. */
   mcpReservedKeys: "Those details use a field name (__proto__, constructor or prototype) that can't be passed on safely, so nothing was asked or sent. Rename it and try again.",
   /**
-   * Stage 2 A5 (L3): a connected tool's arguments contain a Unicode format character (\p{Cf}: bidi controls, zero-width
-   * characters and similar). Refused before any card so nothing can spoof an approval card.
+   * Stage 2 A5 (L3), S-39: a character a card can't show truly, each in its own words. The two joiners (U+200C, U+200D)
+   * and the two emoji style selectors (U+FE0E, U+FE0F) pass in values and are sent as they are; the card notes the joiners.
    */
-  mcpFormatChars: "Those details contain hidden formatting characters (such as text-direction or zero-width characters) that can't be shown safely on an approval card, so nothing was asked or sent. Remove them and try again.",
+  mcpChars: {
+    direction_chars: "Those details contain a text-direction character (such as a right-to-left override), which could make the approval card read differently from what is sent, so nothing was asked or sent. Remove it and try again.",
+    tag_chars: "Those details contain an invisible Unicode tag character (some flag emoji use them), which can hide text the approval card wouldn't show, so nothing was asked or sent. Remove it and try again.",
+    format_chars: "Those details contain an invisible formatting character (such as a zero-width space, a soft hyphen or a byte order mark) that the approval card can't show, so nothing was asked or sent. Remove it and try again. Joiners, as in Persian, Arabic, Hindi or emoji, are fine.",
+    broken_text: "Those details contain half of a character (a lone surrogate, often a cut emoji), which can't be shown or sent as it is, so nothing was asked or sent. Fix the text and try again.",
+    control_chars: "Those details contain a control character (other than a line break or a tab) or a line or paragraph separator, which the approval card can't show truly, so nothing was asked or sent. Remove it and try again.",
+    stacked_marks: "Those details contain 8 or more combining marks in a row, which pile up over the text around them on the approval card, so nothing was asked or sent. Remove them and try again.",
+    joiner_in_name: "A field name in those details contains a joiner character or an emoji style selector, which a name can't hold (they're fine in values), so nothing was asked or sent. Rename the field and try again.",
+  },
   /**
    * Stage 1 M4-W2 (N49): the leak rule refused a write toward a tool connected by address that Inhouse doesn't trust.
    * No card is made. The same three reasons as the read path (arg-guard.ts), each in its own words.
@@ -255,6 +283,16 @@ async function toolList(d: ActionsRouteDeps) {
 }
 
 /**
+ * S-39: a connected tool's arguments refused, in the words of the rule they broke. The codes stay the ones the agent knew:
+ * `too_large` for every cap, `format_chars` for every character rule, `reserved_keys`.
+ */
+function argsRefused(why: McpArgsRefusal): ReturnType<typeof refused> {
+  if (isCapRefusal(why)) return refused('too_large', ACTION_WORDS.mcpTooLarge[why])
+  if (why === 'reserved_keys') return refused('reserved_keys', ACTION_WORDS.mcpReservedKeys)
+  return refused('format_chars', ACTION_WORDS.mcpChars[why])
+}
+
+/**
  * Stage 1 M4-W2 (N46): a connected tool's write by the name the agent called. The connection, the server's tool name
  * and (through the facts) its hash, generation and policy revision come from the hub's list now, never from the request;
  * the model's arguments are checked against the caps before anything is admitted (the admission hashes them). Null when
@@ -267,9 +305,8 @@ export async function connectedCall(d: ActionsRouteDeps, name: string, args: Rec
   const c = connections.find(x => x.writeTools.some(t => t.hubName === name))
   const t = c?.writeTools.find(x => x.hubName === name)
   if (!c || !t) return null
-  if (argsOverCaps(args) !== null) return { refused: refused('too_large', ACTION_WORDS.mcpTooLarge) }
-  if (argsHaveReservedKeys(args)) return { refused: refused('reserved_keys', ACTION_WORDS.mcpReservedKeys) }
-  if (argsHaveFormatChars(args)) return { refused: refused('format_chars', ACTION_WORDS.mcpFormatChars) }
+  const why = mcpArgsRefusal(args)
+  if (why !== null) return { refused: argsRefused(why) }
   return { proposed: { operation: 'mcp.tool.call', args: { connection: c.accountId, tool: t.name, arguments: args } }, connections, target: c }
 }
 
@@ -381,7 +418,7 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
     schedule: (actionId, atMs) => d.rpc.poke({ kind: SEND_KIND, id: sendTaskId(actionId), dueAtMs: atMs }),
   })
   const r = await port.request(
-    { asker: who.asker, origin: who.origin, chatId: admitted.chatId, nowMs, invocation: { runId: admitted.runId, turnId: admitted.turnId, toolUseId: admitted.toolUseId }, jobId: admitted.jobId },
+    { asker: who.asker, origin: who.origin, routine: who.routine, chatId: admitted.chatId, nowMs, invocation: { runId: admitted.runId, turnId: admitted.turnId, toolUseId: admitted.toolUseId }, jobId: admitted.jobId },
     proposed,
     { mode: 'tool' },
   )
@@ -516,6 +553,7 @@ export function approvalsWiring(d: ActionsRouteDeps): ApprovalsWiring {
       return { toolUseId: a.toolUseId, jobId: a.jobId }
     },
     routineAsker: async scope => (await askerFor(d.db, { ownerId: SYSTEM_MEMBER_ID, chatId: scope.chatId, jobId: null })).asker,
+    routineRef: async scope => (await askerFor(d.db, { ownerId: SYSTEM_MEMBER_ID, chatId: scope.chatId, jobId: null })).routine,
     noted: (scope, actionId) => d.rpc.askNoted(scope.turnId, actionId),
   }
 }
