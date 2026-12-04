@@ -26,6 +26,7 @@ async function seedChat(request: APIRequestContext, who: typeof dana): Promise<s
   chatIds.push(id)
   return id
 }
+const CSP_META = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">`
 const upload = (request: APIRequestContext, who: typeof dana, chatId: string, name: string, body: string | Buffer, extra: Record<string, string> = {}) =>
   call(request, who, 'POST', `/api/chats/${chatId}/attachments`, { bytes: Buffer.from(body), headers: { 'X-File-Name': encodeURIComponent(name), ...extra } })
 
@@ -128,13 +129,26 @@ test('Inhouse is refused without a live grant and reads the list and the file un
   expectError(await upload(request, inhouse, chatId, 'x.csv', 'x\n'), 403, 'forbidden')
 })
 
-test('HTML and SVG are never stored, and a bad name is refused', async ({ request }) => {
+test('HTML is kept with the no-network CSP stamped in and SVG cleaned (S-20); a GIF and a bad name are refused', async ({ request }) => {
   const chatId = await seedChat(request, dana)
-  for (const [name, body] of [['page.html', '<html><script>1</script>'], ['pic.svg', '<svg onload="x"/>']] as const) {
+  // The stamp and the clean-up, written here from the S-20 decision (app/shared/files/safe-markup.ts is the code).
+  const kept: [string, string, string, string][] = [
+    ['page.html', '<html><script>1</script>', 'text/html', `${CSP_META}<html><script>1</script>`],
+    ['pic.svg', '<svg onload="x"><script>1</script><image href="https://x.test/a.png"/></svg>', 'image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg"><image/></svg>'],
+  ]
+  for (const [name, body, type, stored] of kept) {
     const r = await upload(request, dana, chatId, name, body)
-    expect(r.status, `${name}: ${r.text}`).toBe(400)
-    expect(r.json.error.code).toBe('invalid')
+    expect(r.status, `${name}: ${r.text}`).toBe(201)
+    expect(r.json.contentType, name).toBe(type)
+    const got = await call(request, dana, 'GET', `/api/files/${r.json.fileId}`)
+    expect(got.bytes.toString(), name).toBe(stored)
+    expect(got.headers['content-disposition'], name).toBe(`attachment; filename="${name}"; filename*=UTF-8''${name}`)
+    expect(got.headers['x-content-type-options'], name).toBe('nosniff')
+    expect(got.headers['content-security-policy'], name).toBe("default-src 'none'; sandbox")
   }
+  const gif = await upload(request, dana, chatId, 'anim.gif', 'GIF89a')
+  expect(gif.status, gif.text).toBe(400)
+  expect(gif.json.error.code).toBe('invalid')
   for (const name of ['a/b.csv', '', 'x'.repeat(201) + '.csv']) {
     const r = await upload(request, dana, chatId, name, 'a,1\n')
     expect(r.status, `name ${JSON.stringify(name.slice(0, 20))}: ${r.text}`).toBe(400)
@@ -142,7 +156,7 @@ test('HTML and SVG are never stored, and a bad name is refused', async ({ reques
   }
   const noHeader = await call(request, dana, 'POST', `/api/chats/${chatId}/attachments`, { bytes: Buffer.from('a,1\n') })
   expect(noHeader.status, noHeader.text).toBe(400)
-  expect((await call(request, dana, 'GET', `/api/chats/${chatId}/files`)).json.items).toEqual([])
+  expect((await call(request, dana, 'GET', `/api/chats/${chatId}/files`)).json.items.map((i: { name: string }) => i.name).sort()).toEqual(['page.html', 'pic.svg'])
 })
 
 test('a file over the 20 MiB cap is refused and nothing is kept', async ({ request }) => {

@@ -1,6 +1,6 @@
 // A file's type from its bytes, not its name (P3: "types by magic bytes"). The name only picks between text flavours
-// and between the zip-based Office formats, once the bytes say text or zip. HTML and SVG are detected as such, so a
-// brand's allowed list can leave them out (they'd never render in the app's origin anyway: downloads are attachments).
+// and between the zip-based Office formats, once the bytes say text or zip. HTML and SVG are detected as such, so the
+// save makes them safe (safe-markup.ts) and the app never shows them in its own origin (downloads are attachments).
 
 const startsWith = (b: Uint8Array, sig: number[], at = 0) => sig.every((x, i) => b[at + i] === x)
 const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0))
@@ -108,6 +108,9 @@ function textType(bytes: Uint8Array, name: string): string {
   // and the sandbox CSP, so a browser never runs it as HTML.
   if (ext === 'txt') return 'text/plain'
   if (ext === 'md' || ext === 'markdown') return 'text/markdown'
+  // A CSV stays a CSV when its first cell opens with a tag (a product export's HTML descriptions): no sniffing it into
+  // HTML (S-20).
+  if (ext === 'csv') return 'text/csv'
   const markup = markupType(text)
   if (markup !== null) return markup
   if (ext === 'json') {
@@ -118,12 +121,14 @@ function textType(bytes: Uint8Array, name: string): string {
       return 'text/plain'
     }
   }
-  if (ext === 'csv') return 'text/csv'
   return 'text/plain'
 }
 
-/** Tags that make a browser take a text as HTML when one opens it (as in the WHATWG sniffing table), lower case. */
-const HTML_TAGS = ['!doctype html', 'html', 'head', 'script', 'iframe', 'h1', 'div', 'font', 'table', 'a', 'style', 'title', 'b', 'body', 'br', 'p']
+/**
+ * Tags that make a browser take a text as HTML when one opens it (as in the WHATWG sniffing table), lower case, and
+ * `meta`: a saved HTML file without a doctype opens with its CSP `<meta>` (safe-markup.ts), and must stay HTML.
+ */
+const HTML_TAGS = ['!doctype html', 'html', 'head', 'script', 'iframe', 'h1', 'div', 'font', 'table', 'a', 'style', 'title', 'b', 'body', 'br', 'p', 'meta']
 
 /**
  * SVG or HTML, by the first tag after any whitespace, comments, processing instructions (`<?xml ...?>`) and byte order

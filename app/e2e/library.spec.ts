@@ -236,3 +236,18 @@ test('Select, Delete (asks first) and Undo, and the delete survives a reload', a
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Library' }).click()
   await expect(cards(page)).toHaveCount(total)
 })
+
+test('S-20: the sample HTML dashboard opens in the viewer\'s sandboxed frame and its own script draws the numbers', async ({ page }) => {
+  await start(page)
+  await cards(page).filter({ hasText: 'weekly-numbers-dashboard.html' }).first().click()
+  const v = page.getByRole('dialog', { name: 'File: weekly-numbers-dashboard.html' })
+  await expect(v).toContainText('HTML page')
+  await expect(v).toContainText('Chat: Weekly numbers, Nov 7 to 13')
+  const frame = v.locator('iframe')
+  await expect(frame).toHaveAttribute('sandbox', 'allow-scripts')
+  await expect(frame).toHaveAttribute('title', 'Preview of weekly-numbers-dashboard.html')
+  // The tiles and the chart are written by the page's inline script, so seeing them means it ran in the frame.
+  await expect(v.frameLocator('iframe').locator('#tiles')).toContainText('$61,840')
+  await expect(v.frameLocator('iframe').locator('#chart rect')).toHaveCount(14)
+  await shot(page, 'library-viewer-html')
+})

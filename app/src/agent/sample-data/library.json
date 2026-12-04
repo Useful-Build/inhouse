@@ -611,6 +611,23 @@
    }
   },
   {
+   "id": "c-numbers-html",
+   "name": "weekly-numbers-dashboard.html",
+   "type": "HTML",
+   "kind": "documents",
+   "place": "chats",
+   "from": "Chat: Weekly numbers, Nov 7 to 13",
+   "by": "Inhouse agent",
+   "madeByAgent": true,
+   "size": "4.6 KB",
+   "at": "-3d 16:02",
+   "link": {
+    "to": "chat",
+    "id": "numbers"
+   },
+   "frame": "/library/weekly-numbers-dashboard.html"
+  },
+  {
    "id": "r-returns",
    "name": "returns-summary-week-46.pdf",
    "type": "PDF",

@@ -15,6 +15,7 @@ const TONE: Record<string, string> = {
   JSON: AMBER, SQL: AMBER, PY: AMBER,
   PNG: GREY, JPG: GREY, ICS: GREY,
   CSV: 'bg-tag-green-tint text-tag-green-text', XLSX: 'bg-tag-green-tint text-tag-green-text',
+  HTML: 'bg-tag-teal-tint text-tag-teal-text', SVG: GREY,
   M4A: 'bg-tag-violet-tint text-tag-violet-text', MP4: 'bg-tag-teal-tint text-tag-teal-text',
   ZIP: 'bg-tag-brown-tint text-tag-brown-text',
 }
@@ -67,6 +68,15 @@ export function DocPage({ doc }: { doc: DocPreview }) {
       </div>
     </div>
   )
+}
+
+/**
+ * An HTML page (S-20), run in a sandbox: `allow-scripts` only, never `allow-same-origin`, so its own script runs but it
+ * has no cookie, storage or sign-in of the app's, and its page's own CSP stops every fetch. Content art: a page's white
+ * paper, the same in light and dark (a page that sets no background expects white).
+ */
+export function PageFrame({ src, title }: { src: string; title: string }) {
+  return <iframe src={src} title={title} sandbox="allow-scripts" referrerPolicy="no-referrer" className="block h-viewer-image w-full rounded-lg border border-border bg-[#fff]" />
 }
 
 /** The start of a text or code file, in a quiet mono block. `lines` cuts it for a card. */

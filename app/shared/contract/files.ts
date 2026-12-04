@@ -18,6 +18,13 @@ export const LIBRARY_SHA256_HEADER = 'x-inhouse-sha256'
 /** Route 64, `GET /api/library/:id/download`: the only path a Library file's bytes take (an image card's `src` too). */
 export const libraryDownloadPath = (id: string): string => `/api/library/${encodeURIComponent(id)}/download`
 
+/**
+ * Route 172, `GET /api/library/:id/preview` (S-20): an HTML or SVG file's safe text, served to be shown, never as a
+ * download: HTML only inside the viewer's sandboxed frame (its own no-network CSP with `sandbox allow-scripts`), SVG as
+ * a picture. Every other type is 404 there.
+ */
+export const libraryPreviewPath = (id: string): string => `/api/library/${encodeURIComponent(id)}/preview`
+
 /** Routes 65 and 66, `POST /api/library/delete` and `/restore`: 1 to 100 files, each with its last `rev`, no id twice. */
 export const LibraryWriteSchema = z.object({
   items: z.array(z.object({ id: FileIdSchema, ifRev: z.number().int().min(1) }).strict()).min(1).max(100)

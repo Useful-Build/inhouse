@@ -6,9 +6,13 @@
 //  3. the type check sees less than it did: HTML at the start is kept, a long text body with a NUL or broken UTF-8 after
 //     the sniffed prefix is kept, or a multi-byte character cut by the prefix's end refuses a good text file;
 //  4. the hash or size recorded isn't the body's; a wrong claimed hash leaves an object;
-//  5. a failed R2 write is answered as kept.
+//  5. a failed R2 write is answered as kept;
+//  6. an HTML or SVG file is kept as sent, not as made safe (S-20): the CSP stamp or the SVG clean-up is skipped, the hash
+//     or size answered is the sent bytes', the runner's `exact` save changes the bytes under its hash, or a file over the
+//     markup cap is read whole.
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
+import { HTML_CSP_META } from '../../shared/files/safe-markup.ts'
 import { SNIFF_PREFIX_BYTES, streamFile } from './bytes.ts'
 import type { FilePut } from './bytes.ts'
 
@@ -136,8 +140,8 @@ describe('the type check past the prefix (failure 3)', () => {
     ['a NUL after the prefix', text2MiB(2 * MiB - 10, [0x00]), 'd.txt'],
     ['invalid UTF-8 after the prefix', text2MiB(MiB + 5, [0xff]), 'd.csv'],
     ['a UTF-8 sequence cut by the body end', text2MiB(2 * MiB - 1, [0xe2]), 'd.md'],
-    ['HTML at the start of a long body', text2MiB(0, [...new TextEncoder().encode('<html><script>x</script>')]), 'd.csv'],
-    ['SVG at the start of a long body', text2MiB(0, [...new TextEncoder().encode('<svg onload="x">')]), 'd.png'],
+    ['a GIF (not on the list) at the start of a long body', text2MiB(0, [...new TextEncoder().encode('GIF89a')]), 'd.png'],
+    ['a NUL after the prefix of a long HTML body', (i: number) => (i < 6 ? '<html>'.charCodeAt(i) : i === MiB + 7 ? 0x00 : 0x64), 'p.html'],
     ['a NUL after the prefix of a .json body', text2MiB(MiB + 100, [0x00]), 'data.json'],
   ]
   for (const [name, byte, file] of refusedCases) {
@@ -148,9 +152,9 @@ describe('the type check past the prefix (failure 3)', () => {
     })
   }
   it('a type refused from the prefix never starts the put', async () => {
-    const src = source(2 * MiB, text2MiB(0, [...new TextEncoder().encode('<!DOCTYPE html>')]))
+    const src = source(2 * MiB, text2MiB(0, [...new TextEncoder().encode('GIF87a')]))
     const { c, put } = countingPut(src)
-    expect(await streamFile(request(src.stream, 2 * MiB), 'p.txt.html', { max: MAX, put })).toEqual({ refused: 'type_not_allowed' })
+    expect(await streamFile(request(src.stream, 2 * MiB), 'p.png', { max: MAX, put })).toEqual({ refused: 'type_not_allowed' })
     expect(c.calls).toBe(0)
   })
   const keptCases: [string, (i: number) => number, string, string][] = [
@@ -164,6 +168,8 @@ describe('the type check past the prefix (failure 3)', () => {
     ['a long .json body whose prefix parses', () => 0x31, 'n.json', 'application/json'],
     ['a long .json body whose prefix does not parse', text2MiB(0, [...new TextEncoder().encode('{"a":"')]), 'data.JSON', 'application/json'],
     ['a long all-digits body named .txt', () => 0x31, 'n.txt', 'text/plain'],
+    // S-20: a CSV whose first cell opens with a tag stays a CSV (as sent: no stamp, no clean-up).
+    ['HTML at the start of a long .csv body', text2MiB(0, [...new TextEncoder().encode('<html><script>x</script>')]), 'd.csv', 'text/csv'],
   ]
   for (const [name, byte, file, type] of keptCases) {
     it(`${name}: kept as ${type}`, async () => {
@@ -323,3 +329,75 @@ describe('the claimed hash and a failed write (failures 4, 5)', () => {
     expect((await env.FILES.head(k))?.size).toBe(0)
   })
 })
+
+describe('HTML and SVG are kept as made safe (failure 6, S-20)', () => {
+  const META_P_SHA = 'db2c25ba4dc4c0e54a37f9663beb23be7f205a3c49bac9db831376ad14fe8b22'
+  const P_SHA = '0a4735281db700223af63abc387c351f64ea6961a1ef955631df08d96169e772'
+  const CLEAN_SVG = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="1"/></svg>'
+  const CLEAN_SVG_SHA = 'bf51d68275a0d383d09f89545ba447ce07f1b73c845d0a29862ed25292490bc5'
+  const text = async (k: string) => (await (await env.FILES.get(k))!.text())
+
+  it('an HTML upload is stored with the no-network CSP as its first tag; the hash and size answered are the stored bytes\'', async () => {
+    const k = key()
+    const stored = `${HTML_CSP_META}<p>hi</p>`
+    expect(await streamFile(request('<p>hi</p>', 9), 'page.html', { max: MAX, sha256: P_SHA, put: r2Put(k) }))
+      .toEqual({ contentType: 'text/html', sha256: META_P_SHA, bytes: stored.length })
+    expect(await text(k)).toBe(stored)
+    expect((await env.FILES.head(k))?.httpMetadata?.contentType).toBe('text/html')
+  })
+
+  it('an SVG upload is stored cleaned: no script, no handler', async () => {
+    const k = key()
+    const sent = '<svg onload="x"><script>alert(1)</script><rect width="1"/></svg>'
+    expect(await streamFile(request(sent, sent.length), 'logo.svg', { max: MAX, put: r2Put(k) })).toEqual({ contentType: 'image/svg+xml', sha256: CLEAN_SVG_SHA, bytes: CLEAN_SVG.length })
+    expect(await text(k)).toBe(CLEAN_SVG)
+  })
+
+  it('a long SVG (past the sniffed prefix) is read whole and cleaned to its end', async () => {
+    const k = key()
+    const sent = `<svg>${'<rect width="1"/>'.repeat(80_000)}<script>alert(1)</script></svg>`
+    expect(sent.length).toBeGreaterThan(SNIFF_PREFIX_BYTES)
+    const r = await streamFile(request(sent, sent.length), 'big.svg', { max: MAX, put: r2Put(k) })
+    expect(r).toMatchObject({ contentType: 'image/svg+xml' })
+    const stored = await text(k)
+    expect(stored).not.toContain('script')
+    expect(stored.endsWith('<rect width="1"/></svg>')).toBe(true)
+  })
+
+  it('exact (the runner\'s save): a file already safe is kept as sent under its hash; one that is not is refused, nothing in R2', async () => {
+    const stored = `${HTML_CSP_META}<p>hi</p>`
+    const put = (k: string, sha256: string): FilePut => (body, contentType) => env.FILES.put(k, body, { sha256, httpMetadata: { contentType } })
+    const ok = key()
+    expect(await streamFile(request(stored, stored.length), 'page.html', { max: MAX, sha256: META_P_SHA, exact: true, put: put(ok, META_P_SHA) }))
+      .toEqual({ contentType: 'text/html', sha256: META_P_SHA, bytes: stored.length })
+    const bad = key()
+    expect(await streamFile(request('<p>hi</p>', 9), 'page.html', { max: MAX, sha256: P_SHA, exact: true, put: put(bad, P_SHA) })).toEqual({ refused: 'type_not_allowed' })
+    expect(await env.FILES.head(bad)).toBeNull()
+    const svg = key()
+    expect(await streamFile(request('<svg onload="x"/>', 17), 'a.svg', { max: MAX, exact: true, put: r2Put(svg) })).toEqual({ refused: 'type_not_allowed' })
+    expect(await env.FILES.head(svg)).toBeNull()
+  })
+
+  it('a wrong claimed hash, an SVG whose root is not svg, and a short body: refused, nothing in R2', async () => {
+    for (const [body, name, length, sha256, refused] of [
+      ['<p>hi</p>', 'p.html', 9, 'a'.repeat(64), 'hash'],
+      ['<!DOCTYPE svg><html><script>x</script></html>', 'p.svg', 45, undefined, 'type_not_allowed'],
+      ['<p>hi</p>', 'p.html', 10, undefined, 'length_mismatch'],
+    ] as const) {
+      const k = key()
+      expect(await streamFile(request(body, length), name, { max: MAX, ...(sha256 ? { sha256 } : {}), put: r2Put(k) }), name).toEqual({ refused })
+      expect(await env.FILES.head(k)).toBeNull()
+    }
+  })
+
+  it('an HTML body over the 5 MiB markup cap is refused before the put starts', async () => {
+    const len = 5 * MiB + 1
+    const src = source(len, text2(0, [...new TextEncoder().encode('<html>')]))
+    const { c, put } = countingPut(src)
+    expect(await streamFile(request(src.stream, len), 'big.html', { max: MAX, put })).toEqual({ refused: 'too_large' })
+    expect(c.calls).toBe(0)
+    expect(src.pulled).toBeLessThanOrEqual(SNIFF_PREFIX_BYTES + CHUNK)
+  })
+})
+
+const text2 = (at: number, bytes: number[]) => (i: number) => (i >= at && i < at + bytes.length ? bytes[i - at]! : 0x64)

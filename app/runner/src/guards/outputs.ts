@@ -33,7 +33,7 @@ export const OUTPUTS_DENY = {
 /**
  * The type a file's extension names, for each extension the outputs hook judges a write by (S-11): the types the product
  * saves (the server's TYPE_EXTENSIONS in server/files-io/caps.ts, the canonical extension first) and the ones it doesn't
- * that an agent reaches for (HTML, SVG, GIF, zip, the old binary Office formats). Whether a type may be saved is the
+ * that an agent reaches for (GIF, zip, the old binary Office formats; HTML and SVG were here until S-20 made them savable). Whether a type may be saved is the
  * run's `fileCaps.allowedTypes`, never this table. An extension not listed (`.py`, `.mmd`, `.yaml`) is text the save
  * stores as text/plain, so the hook leaves it to the save.
  */

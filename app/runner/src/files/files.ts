@@ -20,6 +20,7 @@ import { NotFollowed, closeDir, inDir, list, lstatIn, openBelow, openChild, open
 import { badFileName, rewriteHash } from '../../../shared/files/names.ts'
 import { FILE_TOO_MANY_TOKENS } from '../../../shared/protocol/file-refusals.ts'
 import { sniffType } from '../../../shared/files/sniff.ts'
+import { MARKUP_MAX_BYTES, MARKUP_TYPES, safeMarkup } from '../../../shared/files/safe-markup.ts'
 
 export const INPUTS = 'inputs'
 export const OUTPUTS = 'outputs'
@@ -372,6 +373,14 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
       if (signal?.aborted) throw new Cut()
       const contentType = sniffType(body, rel)
       if (!caps.allowedTypes.includes(contentType)) return refuse({ type: 'file_refused', path, reason: 'type_not_allowed', bytes: body.length })
+      // S-20: an HTML or SVG file is sent as the Worker keeps it (the CSP stamped in, the SVG cleaned), so the hash below
+      // is of the saved bytes; the Worker refuses one that isn't already safe. The agent's own copy stays as written.
+      if (MARKUP_TYPES.includes(contentType)) {
+        if (body.length > MARKUP_MAX_BYTES) return refuse({ type: 'file_refused', path, reason: 'too_large', bytes: body.length })
+        const safe = safeMarkup(contentType, new TextDecoder().decode(body))
+        if (safe === null) return refuse({ type: 'file_refused', path, reason: 'type_not_allowed', bytes: body.length })
+        body = new TextEncoder().encode(safe)
+      }
       count++
       const sha256 = createHash('sha256').update(body).digest('hex')
       try {

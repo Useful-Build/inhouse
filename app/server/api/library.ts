@@ -11,11 +11,14 @@ import { typeAllowed } from '../files-io/caps.ts'
 import { attachmentDisposition, libraryDownloadName, uploadName } from '../files/names.ts'
 import type { LibraryRow, WriteOutcome } from '../files/store.ts'
 import { libraryFile, viewerOf } from '../files/view.ts'
-import { FILE_RESPONSE_HEADERS, apiError, apiJson } from '../http.ts'
+import { FILE_RESPONSE_HEADERS, HTML_PREVIEW_HEADERS, SVG_PREVIEW_HEADERS, apiError, apiJson } from '../http.ts'
 
 const KEY = /^(\d{1,16})\.(f_[A-Za-z0-9_-]{22})$/
 const SHA256 = /^[0-9a-f]{64}$/
-/** Never served with their own type, whatever a row says (defence in depth: P3's list has none of them). */
+/**
+ * Never downloaded with their own type, whatever a row says (defence in depth): an HTML or SVG file downloads as bytes
+ * under its own name, and is shown only through its preview (route 172).
+ */
 const NEVER_OWN_TYPE = new Set(['text/html', 'image/svg+xml', 'application/xhtml+xml'])
 
 /** The type a download goes out as: the stored (sniffed) type when it's on P3's list, else `application/octet-stream`. */
@@ -79,6 +82,33 @@ export async function downloadLibraryFile(c: ApiCtx): Promise<Response> {
       'X-Content-Type-Options': 'nosniff',
       ...FILE_RESPONSE_HEADERS,
     },
+  })
+}
+
+/** The types route 172 shows, with the type it shows each as and its headers. */
+const PREVIEWS: Readonly<Record<string, { type: string; headers: Readonly<Record<string, string>> }>> = {
+  'text/html': { type: 'text/html; charset=utf-8', headers: HTML_PREVIEW_HEADERS },
+  'image/svg+xml': { type: 'image/svg+xml', headers: SVG_PREVIEW_HEADERS },
+}
+
+/**
+ * Row 172, `GET /api/library/:id/preview` (S-20): an HTML or SVG file's stored (safe) text, to show, with the same
+ * object rules as the download (row 64). HTML carries its no-network CSP with `sandbox allow-scripts` and
+ * `frame-ancestors 'self'`, SVG a script-free one; both `nosniff`, `private, no-store` and same-origin only. Any other
+ * type, a deleted file or an unknown id is 404.
+ */
+export async function previewLibraryFile(c: ApiCtx): Promise<Response> {
+  const id = FileIdSchema.safeParse(c.params.id)
+  if (!id.success) return apiError('not_found')
+  const library = storesOf(c).library
+  const row = await library.byId(id.data)
+  const preview = row ? PREVIEWS[row.content_type] : undefined
+  if (!row || row.deleted_at_ms !== null || !preview) return apiError('not_found')
+  const o = await library.readObject(row)
+  if (!o) return apiError('not_found')
+  return new Response(o.body, {
+    status: 200,
+    headers: { 'Content-Type': preview.type, 'Content-Length': String(o.size), 'X-Content-Type-Options': 'nosniff', ...preview.headers },
   })
 }
 

@@ -68,7 +68,7 @@ const REVIEWED: readonly (readonly [string, string, string])[] = [
   ['runner/src/protocol/local.ts', 'z.prettifyError(outer.error)', 'returned to session-host.ts, which logs a fixed reason'],
   ['runner/src/protocol/local.ts', 'z.prettifyError(body.error)', 'as above'],
   ['runner/src/server/app.ts', 'z.prettifyError(parsed.error).slice(0, 2000)', "a 400 body to the Worker's RunnerContainer, which logs the status only"],
-  ['server/files-io/bytes.ts', '(e: unknown) => ({ ok: false, e }),', "returned as `failed`, which files-io/store.ts rethrows; every log above it is safeError"],
+  ['server/files-io/bytes.ts', '(e: unknown) => ({ ok: false, e }),', "returned as `failed`, which files-io/store.ts rethrows; every log above it is safeError (both puts: the streamed one and markupFile's)"],
   ['runner/src/files/files.ts', "(e) => (signal.removeEventListener('abort', onAbort), rej(e)),", 'passed through to the caller unchanged'],
   ['server/notify-slack/send.ts', 'const suffix = e.message.includes', 'HubResult data, matched only against fixed delivery detail codes before use'],
   ['server/ops/test-fakes.ts', "return refuse(400, 'invalid', r.error.message)", 'a typed hub refusal returned by the release-only test hook'],
