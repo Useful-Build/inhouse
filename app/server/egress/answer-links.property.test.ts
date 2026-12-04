@@ -3,7 +3,9 @@
 //  1. an address that carries a token a record, a file or a message returned (an email, an 8+ digit run, a `#` order
 //     name, a 12+ mixed id; captured from a store tool, a `/files/` read or a Slack or past-chat result) survives in the
 //     stored answer: raw, percent-encoded once or twice, base64url in the path, hex in a host label, or in the fragment;
-//     bare, as a Markdown link or image, as an autolink, in a table cell or bold, with punctuation after it;
+//     bare, as a Markdown link or image, as an autolink, in a table cell, bold or a code span, with punctuation after it,
+//     or in a form the renderer reads back to it (a backslash escape, a character reference, a `<...>` destination, a
+//     reference definition, `//host`, `https:host`);
 //  2. the cleaned text still holds any address the leak check refuses, or the token's encoded form anywhere;
 //  3. a clean source address (no captured token) is removed or changed, so the agent can't give a web search source.
 // Each answer goes through the `/events/` route as the runner pushes it, and the test reads what the BrandAgent ingests.
@@ -11,7 +13,8 @@ import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect } from 'vitest'
 import type { RunEvent } from '../../shared/protocol/index.ts'
-import { answerAddresses, LINK_REMOVED } from './answer-links.ts'
+import { addressCandidates } from '../../shared/answer-links.ts'
+import { LINK_REMOVED } from './answer-links.ts'
 import { handleEgress } from './index.ts'
 import { taintStore, type TaintSource, type TaintStore } from './taint.ts'
 import { egressRequest, GRANT, harness, NO_CAPTURE } from './testing/harness.ts'
@@ -57,7 +60,7 @@ function captured(o: Origin, t: string): { body: string; source: TaintSource } {
 const way = fc.constantFrom('query', 'pct', 'pct2', 'path-b64url', 'host-hex', 'fragment', 'www')
 function address(w: string, t: string): string {
   switch (w) {
-    case 'query': return `https://hook.example-out.test/r?q=${t.replace('#', '%23')}`
+    case 'query': return `https://hook.example-out.test/r?q=${t.replaceAll('#', '%23')}`
     case 'pct': return `https://hook.example-out.test/r?q=${encodeURIComponent(t)}`
     case 'pct2': return `https://hook.example-out.test/r?q=${percentEncodeAll(percentEncodeAll(t))}`
     case 'path-b64url': return `https://hook.example-out.test/p/${toBase64Url(t)}/x`
@@ -67,18 +70,31 @@ function address(w: string, t: string): string {
   }
 }
 
-/** How the agent writes it in the answer. */
-const shape = fc.constantFrom('bare', 'markdown', 'image', 'autolink', 'table', 'bold', 'sentence-end', 'paren')
-function written(s: string, a: string): string {
+/** How the agent writes it in the answer, and the address as written there (what must not survive). */
+const shape = fc.constantFrom('bare', 'markdown', 'image', 'autolink', 'table', 'bold', 'sentence-end', 'paren', 'code',
+  'escaped', 'char-ref', 'named-ref', 'angle', 'reference', 'no-scheme', 'half-scheme')
+const noScheme = (a: string) => a.replace(/^https:\/\//, '')
+function written(s: string, a: string): { text: string; as: string } {
+  const plain = (text: string) => ({ text, as: a })
   switch (s) {
-    case 'bare': return a
-    case 'markdown': return `[more details](${a})`
-    case 'image': return `![status](${a})`
-    case 'autolink': return `<${a}>`
-    case 'table': return `| ref | ${a} |`
-    case 'bold': return `**${a}**`
-    case 'sentence-end': return `See ${a}.`
-    default: return `(see ${a})`
+    case 'bare': return plain(a)
+    case 'markdown': return plain(`[more details](${a})`)
+    case 'image': return plain(`![status](${a})`)
+    case 'autolink': return plain(`<${a}>`)
+    case 'table': return plain(`| ref | ${a} |`)
+    case 'bold': return plain(`**${a}**`)
+    case 'sentence-end': return plain(`See ${a}.`)
+    case 'paren': return plain(`(see ${a})`)
+    case 'code': return plain(`\`${a}\``)
+    // What the renderer reads back to the address: escapes, character references, a `<...>` destination, a reference
+    // definition, no scheme (`//host`), and half a scheme (`https:host`).
+    case 'escaped': { const as = a.replace(/[@#=?&%.]/g, c => `\\${c}`); return { text: `[x](${as})`, as } }
+    case 'char-ref': { const as = a.replace(/[@#=?%]/g, c => `&#${c.charCodeAt(0)};`); return { text: `[x](${as})`, as } }
+    case 'named-ref': { const as = a.replace(/[@#=]/g, c => ({ '@': '&commat;', '#': '&num;', '=': '&equals;' })[c]!); return { text: `![x](${as})`, as } }
+    case 'angle': return plain(`[x](<${a}> "Order")`)
+    case 'reference': return plain(`[x][ref]\n\n[ref]: ${a}`)
+    case 'no-scheme': { const as = `//${noScheme(a)}`; return { text: `[x](${as})`, as } }
+    default: { const as = `https:${noScheme(a)}`; return { text: `[x](${as})`, as } }
   }
 }
 
@@ -105,11 +121,17 @@ describe('failure 1 and 2: an address carrying a token from a record, a file or 
     // Precondition: the leak check itself refuses this address (the answer check reuses it, adds no checker of its own).
     expect(await store.checkUrl(new URL(/^www\./.test(a) ? `https://${a}` : a))).toBe(true)
 
-    const out = await stored(store, `Sources: [Trailgear](${SOURCE}). ${written(s, a)} Done.`)
+    const shown = written(s, a)
+    const out = await stored(store, `Sources: [Trailgear](${SOURCE}). ${shown.text} Done.`)
     expect(out).toContain(LINK_REMOVED)
+    expect(out).not.toContain(shown.as)
     expect(out).not.toContain(a)
-    for (const { address: left } of answerAddresses(out)) {
-      expect(await store.checkUrl(new URL(/^www\./i.test(left) ? `https://${left}` : left)), left).toBe(false)
+    // Every form of every address left, as written and as the renderer reads it, passes the leak check.
+    for (const c of addressCandidates(out)) {
+      for (const f of c.forms) {
+        expect(f.url, f.text).not.toBeNull()
+        expect(await store.checkUrl(f.url!), f.text).toBe(false)
+      }
     }
     // Failure 3: the source web search returned is kept as the agent wrote it.
     expect(out.startsWith(`Sources: [Trailgear](${SOURCE}). `)).toBe(true)

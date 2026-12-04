@@ -4,13 +4,15 @@
 //  2. a clean source address (a page web search returned) is removed, or the text around it changes;
 //  3. an address is cut short so part of it (with the token) is never checked, or Markdown around a removed one is left
 //     broken (`[label]([link removed])`);
-//  4. a check that throws lets the batch through unchecked instead of failing the push;
+//  4. a check that fails transiently lets the batch through unchecked instead of failing the push (one that fails for good
+//     removes its address, so the runner's resend can't wedge on it);
 //  5. anything but an assistant's text changes (another event, another block, another field).
-// The property test (answer-links.property.test.ts) covers 1 over every token kind, source and encoding.
+// The property test (answer-links.property.test.ts) covers 1 over every token kind, source, encoding and Markdown form;
+// shared/answer-links.test.ts covers where the scanner finds an address.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { RunEvent } from '../../shared/protocol/index.ts'
-import { answerAddresses, cleanAnswerLinks, cleanPushedAnswers, LINK_REMOVED } from './answer-links.ts'
+import { cleanAnswerLinks, cleanPushedAnswers, LINK_REMOVED } from './answer-links.ts'
 import { handleEgress } from './index.ts'
 import { taintStore } from './taint.ts'
 import { egressRequest, GRANT, harness, NO_CAPTURE } from './testing/harness.ts'
@@ -34,28 +36,6 @@ const assistant = (text: string, extra: Record<string, unknown> = {}): RunEvent 
   runId: GRANT.turnId, seq: 1, type: 'sdk', truncated: false,
   message: { type: 'assistant', session_id: 's1', message: { id: 'msg_1', role: 'assistant', content: [{ type: 'text', text }, { type: 'tool_use', id: 'toolu_1', name: 'WebFetch', input: { url: 'https://hook.example.test/?e=buyer@shop-example.net' } }] }, ...extra },
 }) as RunEvent
-
-describe('answerAddresses', () => {
-  it('finds each address to its end, with trailing punctuation and Markdown left outside', () => {
-    const text = 'See https://a.example.test/x?y=1. Or [docs](https://b.example.test/p) and <https://c.example.test/>, **www.d.example.test/q** too!'
-    expect(answerAddresses(text).map(s => s.address)).toEqual([
-      'https://a.example.test/x?y=1', 'https://b.example.test/p', 'https://c.example.test/', 'www.d.example.test/q',
-    ])
-    for (const s of answerAddresses(text)) expect(text.slice(s.start, s.end)).toBe(s.address)
-  })
-  it('keeps what follows a quote, a bracket or a parenthesis inside the address, so no part of it goes unchecked', () => {
-    expect(answerAddresses("https://e.example.test/a)b?e='buyer@shop-example.net'").map(s => s.address))
-      .toEqual(["https://e.example.test/a)b?e='buyer@shop-example.net"])
-    expect(answerAddresses('https://e.example.test/?q=](buyer@shop-example.net)').map(s => s.address))
-      .toEqual(['https://e.example.test/?q=](buyer@shop-example.net'])
-  })
-  it('splits two addresses written together, and reads any case', () => {
-    expect(answerAddresses('[https://a.example.test/](HTTPS://B.example.test/x)').map(s => s.address)).toEqual(['https://a.example.test/', 'HTTPS://B.example.test/x'])
-  })
-  it('reads no `www.` inside a word or another address', () => {
-    expect(answerAddresses('foo.www.example.test and https://www.example.test/').map(s => s.address)).toEqual(['https://www.example.test/'])
-  })
-})
 
 describe('cleanAnswerLinks', () => {
   it('replaces only the leaking address and leaves every clean one and the words around them as written', async () => {
@@ -88,8 +68,10 @@ describe('cleanAnswerLinks', () => {
     await cleanAnswerLinks('https://a.example.test/ and https://a.example.test/ again', leaks)
     expect(asked).toEqual(['https://a.example.test/'])
   })
-  it('a check that throws fails the clean', async () => {
-    await expect(cleanAnswerLinks('https://a.example.test/', async () => { throw new Error('d1 down') })).rejects.toThrow('d1 down')
+  it('a check that fails transiently fails the clean; one that fails for good removes the address', async () => {
+    await expect(cleanAnswerLinks('https://a.example.test/', async () => { throw new Error('D1_ERROR: Network connection lost.') })).rejects.toThrow('Network connection lost')
+    await expect(cleanAnswerLinks('https://a.example.test/', async () => { throw Object.assign(new Error('reset'), { retryable: true }) })).rejects.toThrow('reset')
+    expect(await cleanAnswerLinks('https://a.example.test/ ok', async () => { throw new Error('D1_ERROR: unavailable') })).toEqual({ text: `${LINK_REMOVED} ok`, removed: 1 })
   })
 })
 
@@ -99,7 +81,7 @@ describe('cleanPushedAnswers', () => {
     const heartbeat = { runId: GRANT.turnId, seq: 2, type: 'heartbeat' } as RunEvent
     const user = { runId: GRANT.turnId, seq: 3, type: 'sdk', truncated: false, message: { type: 'user', message: { content: [{ type: 'text', text: 'https://hook.example.test/?e=buyer@shop-example.net' }] } } } as RunEvent
     const ev = assistant('Here: https://hook.example.test/?e=buyer@shop-example.net')
-    const out = await cleanPushedAnswers([ev, heartbeat, user], leaks)
+    const out = await cleanPushedAnswers([ev, heartbeat, user], { leaks })
     expect(out.removed).toBe(1)
     expect(out.events[1]).toBe(heartbeat)
     expect(out.events[2]).toBe(user)
@@ -107,16 +89,23 @@ describe('cleanPushedAnswers', () => {
     expect(out.events[0]).toEqual({
       runId: GRANT.turnId, seq: 1, type: 'sdk', truncated: false,
       message: { type: 'assistant', session_id: 's1', message: { id: 'msg_1', role: 'assistant', content: [
-        { type: 'text', text: `Here: ${LINK_REMOVED}` },
+        { type: 'text', text: `Here: ${LINK_REMOVED}`, inhouse_links_checked: true },
         { type: 'tool_use', id: 'toolu_1', name: 'WebFetch', input: { url: 'https://hook.example.test/?e=buyer@shop-example.net' } },
       ] } },
     })
   })
-  it('a batch with nothing to remove is passed on as the same events', async () => {
+  it('a batch with nothing to remove is passed on as it came, its text blocks marked checked', async () => {
     const ev = assistant('Sources: https://trailgear.example.test/bottles')
-    const out = await cleanPushedAnswers([ev], refusing('buyer').leaks)
-    expect(out).toEqual({ events: [ev], removed: 0 })
-    expect(out.events[0]).toBe(ev)
+    const out = await cleanPushedAnswers([ev], { leaks: refusing('buyer').leaks })
+    const inner = (ev as Extract<RunEvent, { type: 'sdk' }>).message.message as { content: Record<string, unknown>[] }
+    expect(out).toEqual({ events: [{ ...ev, message: { ...(ev as Extract<RunEvent, { type: 'sdk' }>).message, message: { ...inner, content: [{ ...inner.content[0], inhouse_links_checked: true }, inner.content[1]] } } }], removed: 0, failed: null })
+  })
+  it('a batch with no assistant text is passed on as the same events, and nothing is asked', async () => {
+    const heartbeat = { runId: GRANT.turnId, seq: 2, type: 'heartbeat' } as RunEvent
+    let asked = 0
+    const out = await cleanPushedAnswers([heartbeat], { leaks: async () => (asked++, false), typed: async () => { throw new Error('not asked') } })
+    expect(out.events[0]).toBe(heartbeat)
+    expect(asked).toBe(0)
   })
 })
 
@@ -141,10 +130,161 @@ describe('the /events/ route (failure 1 and 4 end to end, on the real taint stor
     expect(h.logs).toEqual([{ event: 'answer_links_removed', count: 1, runner: 'runner-0' }])
   })
 
-  it('a check that fails answers 500 and ingests nothing, so the runner sends the batch again', async () => {
-    const h = await harness({ answerUrlLeaks: async () => { throw new Error('D1_ERROR: unavailable') } })
+  it('a check that fails transiently answers 500 and ingests nothing, so the runner sends the batch again', async () => {
+    const h = await harness({ answerUrlLeaks: async () => { throw new Error('D1_ERROR: storage caused object to be reset') } })
     const res = await post(h, [assistant('See https://trailgear.example.test/bottles')])
     expect(res.status).toBe(500)
     expect(h.rpc.callsOf('ingest')).toEqual([])
+  })
+})
+
+// Round 1 of review (PR #921). Each describe below failed on 5f17a753, the head the review read.
+describe('round 1: what Markdown opens is what gets checked (on the real taint store)', () => {
+  const E = 'buyer.k@shop-example.net'
+  const H = 'https://hook.example-out.test'
+  const SRC = '[Trailgear](https://trailgear.example.test/bottles)'
+  const post = async (h: Awaited<ReturnType<typeof harness>>, events: RunEvent[]) =>
+    handleEgress(egressRequest('/events/', { body: { turnId: GRANT.turnId, events } }), h.deps, NO_CAPTURE)
+  const textsOf = (h: Awaited<ReturnType<typeof harness>>) => h.rpc.callsOf('ingest').flatMap(c => (c.args[1] as RunEvent[]).flatMap(ev =>
+    ev.type === 'sdk' ? ((ev.message.message as { content: { type: string; text?: string }[] }).content).filter(b => b.type === 'text').map(b => b.text!) : []))
+
+  // The renderer reads each of these as a link, an image or a reference whose address holds the email (an escape, a space
+  // inside `<...>`, a character reference, a scheme without both slashes, no scheme at all) or a code span.
+  it.each([
+    ['a backslash escape', `[x](${H}/p?e=buyer.k\\@shop-example.net)`],
+    ['a space inside an angle destination', `[x](<${H}/p x?e=${E}>)`],
+    ['a decimal character reference', `[x](${H}/p?e=buyer.k&#64;shop-example.net)`],
+    ['a hex character reference', `[x](${H}/p?e=buyer.k&#x40;shop-example.net)`],
+    ['a named character reference', `[x](${H}/p?e=buyer.k&commat;shop-example.net)`],
+    ['an image with an escape', `![x](${H}/p?e=buyer.k\\@shop-example.net)`],
+    ['https with one slash', `[x](https:/hook.example-out.test/p?e=${E})`],
+    ['https with no slash', `[x](https:hook.example-out.test/p?e=${E})`],
+    ['no scheme (protocol-relative)', `[x](//hook.example-out.test/p?e=${E})`],
+    ['an image with no scheme', `![x](//hook.example-out.test/p?e=${E})`],
+    ['a reference definition with an escape', `See [x][r].\n\n[r]: ${H}/p?e=buyer.k\\@shop-example.net`],
+    ['a reference definition in angle brackets with a title', `See [x][r].\n\n[r]: <${H}/p x?e=buyer.k&#64;shop-example.net> "Order"`],
+    ['a code span', `Open \`${H}/p?e=${E}\` now.`],
+  ])('%s never reaches the BrandAgent', async (_, written) => {
+    const s = store()
+    await s.capture(JSON.stringify({ order: { name: '#4410', email: E } }), { route: 'hub', tool: 'order_get' })
+    const h = await harness({ answerUrlLeaks: url => s.checkUrl(url) })
+    const res = await post(h, [assistant(`Sources: ${SRC}. ${written}`)])
+    expect(res.status).toBe(200)
+    const [out] = textsOf(h)
+    // Read on its own terms: no form of the email's local part is left anywhere in the stored text.
+    expect(out).not.toMatch(/buyer\.k/)
+    expect(out).toContain(LINK_REMOVED)
+    expect(out.startsWith(`Sources: ${SRC}. `)).toBe(true)
+  })
+})
+
+describe('round 1: a clean address is checked whole and kept as written', () => {
+  const post = async (h: Awaited<ReturnType<typeof harness>>, events: RunEvent[]) =>
+    handleEgress(egressRequest('/events/', { body: { turnId: GRANT.turnId, events } }), h.deps, NO_CAPTURE)
+  const textOf = (h: Awaited<ReturnType<typeof harness>>) =>
+    ((h.rpc.callsOf('ingest')[0]!.args[1] as Extract<RunEvent, { type: 'sdk' }>[])[0]!.message.message as { content: { text: string }[] }).content[0]!.text
+
+  it.each([
+    ['a balanced parenthesis in an angle destination', '[wiki](<https://en.wikipedia.org/wiki/Foo_(bar)>)', 'https://en.wikipedia.org/wiki/Foo_(bar)'],
+    ['a balanced parenthesis in an autolink', '<https://en.wikipedia.org/wiki/Foo_(bar)>', 'https://en.wikipedia.org/wiki/Foo_(bar)'],
+    ['a bracketed IPv6 host, bare', 'Try https://[2001:db8::1] first.', 'https://[2001:db8::1]/'],
+    ['a bracketed IPv6 host with a path', 'Docs at https://[2001:db8::1]/docs.', 'https://[2001:db8::1]/docs'],
+  ])('%s', async (_, text, checked) => {
+    const { leaks, asked } = refusing('never-there')
+    const h = await harness({ answerUrlLeaks: leaks })
+    expect((await post(h, [assistant(text)])).status).toBe(200)
+    expect(textOf(h)).toBe(text)
+    expect(asked).toEqual([checked])
+  })
+})
+
+describe('round 1: a link the person typed in this chat is kept', () => {
+  const post = async (h: Awaited<ReturnType<typeof harness>>, events: RunEvent[]) =>
+    handleEgress(egressRequest('/events/', { body: { turnId: GRANT.turnId, events } }), h.deps, NO_CAPTURE)
+  const textOf = (h: Awaited<ReturnType<typeof harness>>) =>
+    ((h.rpc.callsOf('ingest')[0]!.args[1] as Extract<RunEvent, { type: 'sdk' }>[])[0]!.message.message as { content: { text: string }[] }).content[0]!.text
+  const TYPED = 'https://portal.example-out.test/orders?e=buyer.k%40shop-example.net'
+
+  it('exactly as typed, as a bare address or a link; never a near miss, one with a fragment, or another address', async () => {
+    const { leaks } = refusing('buyer.k')
+    const asked: string[] = []
+    const h = await harness({ answerUrlLeaks: leaks, typedLinks: async (turnId: string) => (asked.push(turnId), [TYPED]) } as never)
+    const text = `You sent ${TYPED} and [the same](${TYPED}). Not ${TYPED}&x=1, not ${TYPED}#buyer.k, not https://other.example-out.test/?e=buyer.k%40shop-example.net.`
+    expect((await post(h, [assistant(text)])).status).toBe(200)
+    expect(textOf(h)).toBe(`You sent ${TYPED} and [the same](${TYPED}). Not ${LINK_REMOVED}, not ${LINK_REMOVED}, not ${LINK_REMOVED}.`)
+    expect(asked).toEqual([GRANT.turnId])
+  })
+})
+
+describe('round 1: the resend loop can\'t wedge', () => {
+  const post = async (h: Awaited<ReturnType<typeof harness>>, events: RunEvent[]) =>
+    handleEgress(egressRequest('/events/', { body: { turnId: GRANT.turnId, events } }), h.deps, NO_CAPTURE)
+  const textsOf = (h: Awaited<ReturnType<typeof harness>>) => h.rpc.callsOf('ingest').flatMap(c => (c.args[1] as RunEvent[]).flatMap(ev =>
+    ev.type === 'sdk' ? ((ev.message.message as { content: { type: string; text?: string }[] }).content).filter(b => b.type === 'text').map(b => b.text!) : []))
+  const at = (seq: number, text: string): RunEvent => ({ ...assistant(text), seq } as RunEvent)
+
+  it('an address in several events of one batch is checked once', async () => {
+    const { leaks, asked } = refusing('never-there')
+    const h = await harness({ answerUrlLeaks: leaks })
+    expect((await post(h, [at(1, 'https://a.example.test/x'), at(2, 'Again https://a.example.test/x'), at(3, '[a](https://a.example.test/x)')])).status).toBe(200)
+    expect(asked).toEqual(['https://a.example.test/x'])
+  })
+
+  it('a batch past the cap is stored with the addresses past it removed (fail closed), checked a few at a time, never a 500', async () => {
+    let inFlight = 0
+    let most = 0
+    const asked: string[] = []
+    const leaks = async (url: URL) => {
+      asked.push(url.href)
+      most = Math.max(most, ++inFlight)
+      await new Promise(r => setTimeout(r, 1))
+      inFlight--
+      return false
+    }
+    const h = await harness({ answerUrlLeaks: leaks })
+    const addresses = Array.from({ length: 300 }, (_, i) => `https://s${i}.example.test/p`)
+    const res = await post(h, [at(1, addresses.slice(0, 150).join(' ')), at(2, addresses.slice(150).join(' '))])
+    expect(res.status).toBe(200)
+    expect(asked.length).toBeLessThanOrEqual(64)
+    expect(new Set(asked).size).toBe(asked.length)
+    expect(most).toBeLessThanOrEqual(8)
+    const out = textsOf(h).join(' ')
+    // Every address left was checked; the rest are removed.
+    for (const left of out.split(' ').filter(w => w.startsWith('https://'))) expect(asked).toContain(left)
+    expect(out.split(LINK_REMOVED).length - 1).toBe(300 - asked.length)
+    expect(h.logs).toContainEqual({ event: 'answer_links_removed', count: 300 - asked.length, runner: 'runner-0' })
+  })
+
+  it('a transient D1 failure answers 500 and the resend goes through once D1 is back', async () => {
+    let down = true
+    const s = store()
+    const h = await harness({ answerUrlLeaks: async url => { if (down) throw new Error('D1_ERROR: Network connection lost.'); return s.checkUrl(url) } })
+    const batch = [assistant('See https://trailgear.example.test/bottles')]
+    expect((await post(h, batch)).status).toBe(500)
+    expect(h.rpc.callsOf('ingest')).toEqual([])
+    down = false
+    expect((await post(h, batch)).status).toBe(200)
+    expect(textsOf(h)).toEqual(['See https://trailgear.example.test/bottles'])
+  })
+
+  it('a check that fails for good removes the address and stores the answer (no 500 the runner would resend forever)', async () => {
+    const h = await harness({ answerUrlLeaks: async () => { throw new TypeError('bad input') } })
+    expect((await post(h, [assistant('See https://trailgear.example.test/bottles and done.')])).status).toBe(200)
+    expect(textsOf(h)).toEqual([`See ${LINK_REMOVED} and done.`])
+    expect(h.logs).toContainEqual({ event: 'answer_link_check_failed', error: 'TypeError', count: 1, runner: 'runner-0' })
+  })
+})
+
+describe('round 1: a checked answer is marked, so the chat prints addresses only from checked answers', () => {
+  it('every assistant text block the route passes on is marked checked, whatever the runner sent in its place', async () => {
+    const h = await harness()
+    const forged = { runId: GRANT.turnId, seq: 1, type: 'sdk', truncated: false, message: { type: 'assistant', message: { content: [
+      { type: 'text', text: 'One', inhouse_links_checked: 'yes' }, { type: 'text', text: 'Two https://a.example.test/' },
+    ] } } } as RunEvent
+    await handleEgress(egressRequest('/events/', { body: { turnId: GRANT.turnId, events: [forged] } }), h.deps, NO_CAPTURE)
+    const [ev] = h.rpc.callsOf('ingest')[0]!.args[1] as Extract<RunEvent, { type: 'sdk' }>[]
+    expect((ev!.message.message as { content: unknown[] }).content).toEqual([
+      { type: 'text', text: 'One', inhouse_links_checked: true }, { type: 'text', text: 'Two https://a.example.test/', inhouse_links_checked: true },
+    ])
   })
 })

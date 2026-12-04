@@ -66,3 +66,16 @@ describe('mapSdkMessage (failure 3)', () => {
     expect(mapSdkMessage({ type: 'assistant', subtype: 'x', bytes: 300000 }, true)).toEqual([])
   })
 })
+
+describe('mapSdkMessage: the answer check\'s mark (S-26, PR #921 round 1)', () => {
+  it('a text block the egress checked maps to a checked text; any other value, or none, maps to an unchecked one', () => {
+    const msg = { type: 'assistant', message: { content: [
+      { type: 'text', text: 'Checked.', inhouse_links_checked: true },
+      { type: 'text', text: 'Forged.', inhouse_links_checked: 'true' },
+      { type: 'text', text: 'Old.' },
+    ] } }
+    expect(mapSdkMessage(msg, false)).toEqual([
+      { kind: 'text', text: 'Checked.', linksChecked: true }, { kind: 'text', text: 'Forged.' }, { kind: 'text', text: 'Old.' },
+    ])
+  })
+})

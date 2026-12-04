@@ -1,4 +1,4 @@
-// The app's way in to the markdown renderer: `Markdown({ text, look, linkHosts, live })` (see renderer.tsx for the props).
+// The app's way in to the markdown renderer: `Markdown({ text, look, linkHosts, live, linksChecked })` (see renderer.tsx for the props).
 // Streamdown and the parsers under it are about 170 KB gzip, and Today's first load is held to a budget
 // (scripts/check-bundle.mjs), so the renderer is its own chunk: it loads when the browser is idle after the page, well before
 // a first answer, and until it is there a text shows as plain lines. Nothing else imports renderer.tsx at run time

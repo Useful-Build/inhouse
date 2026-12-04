@@ -347,8 +347,11 @@ describe('helper traces and web switches (J6, J7, J8)', () => {
       off()
       const tr = await l.mock.getTrace(s.turnId)
       const labels = tr?.steps.map(st => st.label) ?? []
+      const texts = evs.flatMap(e => (e.type === 'part' && e.part.type === 'text' ? [e.part] : []))
       return {
-        text: evs.filter(e => e.type === 'part').map(e => (e.type === 'part' && e.part.type === 'text' ? e.part.text : '')).join('\n'),
+        text: texts.map(p => p.text).join('\n'),
+        // S-26 demo parity: an answer that gives a source is marked checked, as the server marks every answer it stores.
+        checked: texts.filter(p => /https:\/\//.test(p.text)).every(p => p.linksChecked === true),
         labels,
       }
     }
@@ -384,6 +387,7 @@ describe('helper traces and web switches (J6, J7, J8)', () => {
     expect(emptyHosts.text).toContain('Sources: [Trailgear insulated bottles](https://trailgear.example.test/bottles/insulated-750), [Peak Supply 750ml bottles](https://peaksupply.example.test/insulated)')
     expect(emptyHosts.labels).toContain('Searching the web')
     expect(emptyHosts.labels).not.toContain('Reading a web page')
+    expect(emptyHosts.checked).toBe(true)
 
     // Add allowed host with Read web pages ON -> both Searching and Reading steps.
     await l.mock.setSetting('t:webfetch', 'trailgear.example.test')
@@ -391,6 +395,8 @@ describe('helper traces and web switches (J6, J7, J8)', () => {
     expect(ok.text).toContain('[trailgear.example.test](https://trailgear.example.test/)')
     // Listed, Trailgear is opened, not a search-only source; the unlisted Peak Supply result is.
     expect(ok.text).toContain('Also in the search results (not opened): [Peak Supply 750ml bottles](https://peaksupply.example.test/insulated)')
+    expect(ok.checked).toBe(true)
+    expect(urlFetch.checked).toBe(true)
     expect(ok.labels).toContain('Searching the web')
     expect(ok.labels).toContain('Reading a web page')
 

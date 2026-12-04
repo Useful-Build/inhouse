@@ -2,12 +2,13 @@
 // `assistant` message's text blocks become `part`s, its `tool_use` blocks `step`s (labels below); a subagent's own
 // messages (`parent_tool_use_id` set) give steps only, never parts of the answer; `result` and every other SDK message
 // type are ignored. The outcome map turns a `finished` or `failed` event into the turn's outcome.
+import { LINKS_CHECKED } from '../../../shared/answer-links.ts'
 import type { TurnFailure } from '../../../shared/contract/runs.ts'
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
 import { CODE_RUN_TOOL } from './invocations.ts'
 
 /** A step's `toolUseId`: its tool_use block's id, when it's a string (the eval trace keys a call's kept input by it). */
-export type MappedBlock = { kind: 'text'; text: string } | { kind: 'step'; label: string; tool: string; toolUseId?: string }
+export type MappedBlock = { kind: 'text'; text: string; linksChecked?: true } | { kind: 'step'; label: string; tool: string; toolUseId?: string }
 
 /** Tool names (the SDK's built-ins and the `inhouse` server's) to the work row's label. Anything else: `Using a tool`. */
 export const STEP_LABELS: Readonly<Record<string, string>> = {
@@ -64,7 +65,10 @@ export function mapSdkMessage(message: Record<string, unknown>, truncated: boole
   const out: MappedBlock[] = []
   for (const block of inner.content) {
     if (!isRecord(block)) continue
-    if (block.type === 'text' && typeof block.text === 'string' && block.text !== '' && !subagent) out.push({ kind: 'text', text: block.text })
+    // S-26: the egress's mark on a text it checked for leaking addresses (egress/answer-links.ts); only exactly `true` counts.
+    if (block.type === 'text' && typeof block.text === 'string' && block.text !== '' && !subagent) {
+      out.push({ kind: 'text', text: block.text, ...(block[LINKS_CHECKED] === true ? { linksChecked: true as const } : {}) })
+    }
     // The SDK's own `StructuredOutput` tool carries the run's answer (up to 256 KiB in this message), never a work row
     // or a trace step (PR 5, ask C): the value is kept once, from the terminal event, capped at 64 KiB.
     if (block.type === 'tool_use' && typeof block.name === 'string' && block.name !== STRUCTURED_OUTPUT_TOOL) {

@@ -56,11 +56,22 @@ const textOf = (node: Node): string => node.type === 'text' ? node.value ?? '' :
 /** An address as a person reads it: no scheme, no trailing slash, any case. */
 const asRead = (address: string) => address.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '').toLowerCase()
 
+/** Whether an address carries a user name or password: never printed (a credential, or a host hidden behind one). */
+const hasCredentials = (href: string) => {
+  try {
+    const u = new URL(href)
+    return u.username !== '' || u.password !== ''
+  } catch {
+    return true
+  }
+}
+
 /**
  * Stage 2 S-26: in chat, a web link the answer may not open (policy.ts `linkTarget`: not a listed host) shows its address
  * as plain text after its label, `label (https://...)`, so a source the agent gave is still there to read and copy, never
- * a link. A bare address, whose label is the address, shows once. Runs before the sanitizer step, which would drop the
- * address; any other blocked destination (`mailto:`, `#note`, a relative path) is left to it, as before.
+ * a link. A bare address, whose label is the address, shows once. Only for an answer the server checked (the renderer adds
+ * this step only then), and never an address with a user name or password. Runs before the sanitizer step, which would
+ * drop the address; any other blocked destination (`mailto:`, `#note`, a relative path) is left to it, as before.
  */
 export function rehypeBlockedLinkAddress({ linkHosts }: { linkHosts: readonly string[] }) {
   return (tree: Node) => {
@@ -74,7 +85,7 @@ export function rehypeBlockedLinkAddress({ linkHosts }: { linkHosts: readonly st
         const label = textOf(child)
         if (linkTarget(href, 'chat', linkHosts, label)) return [child]
         const kept = child.children ?? []
-        return asRead(label) === asRead(href) ? kept : [...kept, { type: 'text', value: ` (${href})` }]
+        return asRead(label) === asRead(href) || hasCredentials(href) ? kept : [...kept, { type: 'text', value: ` (${href})` }]
       })
     }
     walk(tree)

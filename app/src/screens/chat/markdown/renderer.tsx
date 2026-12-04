@@ -31,14 +31,16 @@ const ORIGIN = 'https://app.invalid'
 const NO_HOSTS: readonly string[] = []
 const single = (markdown: string) => [markdown]
 
-export interface MarkdownProps { text: string; look?: Look; linkHosts?: readonly string[]; live?: boolean }
+export interface MarkdownProps { text: string; look?: Look; linkHosts?: readonly string[]; live?: boolean; linksChecked?: boolean }
 
 /**
  * `look`: `chat` for an answer, `page` for a document on its own page (frontmatter stripped, larger type, its headings from h2).
  * `linkHosts`: the exact hosts an https link, image or bare address may go to (none by default).
  * `live`: the text is still being written or revealed, so half-written markdown is closed for the moment (a code fence, a bold).
+ * `linksChecked`: the server checked this answer's addresses before it was stored (S-26), so a blocked link may show its
+ * address as text; an answer stored before the check shows only the label.
  */
-export function Markdown({ text, look = 'chat', linkHosts = NO_HOSTS, live = false }: MarkdownProps) {
+export function Markdown({ text, look = 'chat', linkHosts = NO_HOSTS, live = false, linksChecked = false }: MarkdownProps) {
   const page = look === 'page'
   const hosts = linkHosts.join(',')
   const rehype = useMemo(() => {
@@ -46,8 +48,8 @@ export function Markdown({ text, look = 'chat', linkHosts = NO_HOSTS, live = fal
     const prefixes = page ? ['*'] : hostPrefixes(linkHosts)
     return [
       rehypeLowercaseSchemes,
-      // S-26: in chat a blocked web link keeps its address as text (the sanitizer below would drop it).
-      ...(page ? [] : [[rehypeBlockedLinkAddress, { linkHosts }]]),
+      // S-26: in chat a blocked web link of a checked answer keeps its address as text (the sanitizer below would drop it).
+      ...(page || !linksChecked ? [] : [[rehypeBlockedLinkAddress, { linkHosts }]]),
       ...Object.values(keptRehype),
       [hardenPlugin, {
         defaultOrigin: ORIGIN, allowedLinkPrefixes: prefixes, allowedImagePrefixes: prefixes, allowedProtocols: [], allowDataImages: false,
@@ -55,7 +57,7 @@ export function Markdown({ text, look = 'chat', linkHosts = NO_HOSTS, live = fal
       }],
       ...NUMBER,
     ]
-  }, [page, hosts]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [page, hosts, linksChecked]) // eslint-disable-line react-hooks/exhaustive-deps
   // The same component set for the life of the page: hosts reach the link and image overrides through a context (components.tsx).
   const components = componentsFor(look)
   const hostList = useMemo(() => linkHosts, [hosts]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -72,8 +74,9 @@ export function Markdown({ text, look = 'chat', linkHosts = NO_HOSTS, live = fal
           skipHtml controls={false} lineNumbers={false} linkSafety={{ enabled: false }} disableAutolinkProtocols={['mailto']}
           remarkPlugins={REMARK} rehypePlugins={rehype as never} components={components}
           // Streamdown's memo compares the text, the components and `data-*` props, not the rehype plugins: the host list
-          // as a `data-*` prop makes a new list (and so a new `harden` step) render.
+          // (and the checked mark) as a `data-*` prop makes a new list (and so a new `harden` step) render.
           data-link-hosts={hosts}
+          data-links-checked={linksChecked ? 'true' : undefined}
           // The default root is `space-y-4`: ours is a column with its own gap.
           className={cn('flex min-w-0 flex-col space-y-0', page ? 'gap-4 text-lg leading-reading' : 'gap-6')}
         >

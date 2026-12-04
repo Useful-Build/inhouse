@@ -397,7 +397,9 @@ export class ChatEngine {
       const chosen = (promoted || isLongTask) ? s.parts.slice(0, 1) : s.parts
       let n = 0
       for (const part of chosen) {
-        const out = part.type === 'routine' && part.routine.id === '' ? this.h.saveRoutine(part, replaces, info) : part
+        // S-26: the server marks every answer text it checked for leaking addresses before storing it; the demo's answers
+        // stand for such answers, so a blocked link shows its address as text as it does live.
+        const out = part.type === 'routine' && part.routine.id === '' ? this.h.saveRoutine(part, replaces, info) : part.type === 'text' ? { ...part, linksChecked: true as const } : part
         const at = this.nowInstant()
         written.push({ messageId: `${turn.turnId}.${n++}`, part: out, at })
         this.emit(run, { type: 'part', turnId: turn.turnId, messageId: `${turn.turnId}.${n - 1}`, part: out, model: input.model, at })
@@ -611,7 +613,7 @@ export class ChatEngine {
           return
         }
         const at = this.nowInstant()
-        const part: MessagePart = { type: 'text', text: plan.carryOnText }
+        const part: MessagePart = { type: 'text', text: plan.carryOnText, linksChecked: true }
         const msgId = `${contTurnId}.0`
         this.emit(run, { type: 'part', turnId: contTurnId, messageId: msgId, part, model, at })
         this.finish(run, contTurn, 'done')
