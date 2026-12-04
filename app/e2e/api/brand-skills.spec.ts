@@ -26,7 +26,7 @@ const admin = actor('admin')
 const inhouse = actor('inhouse')
 test.describe.configure({ mode: 'serial' })
 
-const OURS = ['dataviz', 'pdf', 'word', 'spreadsheet', 'skill-creator']
+const OURS = ['dataviz', 'pdf', 'word', 'spreadsheet', 'slides', 'skill-creator']
 const SECRET = `E2E-brand-skill-text-${Date.now().toString(36)}`
 interface Def { n: string; by: string; mine?: boolean; canChange?: boolean; id?: string; rev?: number; visibility?: 'private' | 'team' }
 
@@ -58,8 +58,8 @@ test.describe('routes (seeded in the local D1)', () => {
     seed('e2e-list-skill', await memberIdOf(request, dana))
     for (const [who, may] of [[dana, true], [leo, false], [admin, true]] as const) {
       const skills = await list(request, who)
-      expect(skills.slice(0, 5).map(s => s.n)).toEqual(OURS)
-      for (const s of skills.slice(0, 5)) expect([s.by, s.mine]).toEqual(['Inhouse team', undefined])
+      expect(skills.slice(0, OURS.length).map(s => s.n)).toEqual(OURS)
+      for (const s of skills.slice(0, OURS.length)) expect([s.by, s.mine]).toEqual(['Inhouse team', undefined])
       const mine = skills.find(s => s.n === 'e2e-list-skill')
       expect(mine).toMatchObject({ mine: true, canChange: may, rev: 1, visibility: 'team' })
       expect(mine!.by).not.toBe('Inhouse team')

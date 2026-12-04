@@ -38,7 +38,7 @@ export const INHOUSE_TOOLS: readonly InhouseTool[] = [
   // 3. Questions (1)
   { name: 'question_ask', category: 'questions', alwaysLoad: true, annotations: {}, description: "Ask a person a question with 2 to 4 options when you can't decide alone. Works in chat and in routines: when nobody is in the chat, the question goes to Approvals and notifies them. Use it for a real choice, not to confirm an action (that's `approval_request`)." },
   // 4. Routines (5)
-  { name: 'routine_create', category: 'routines', alwaysLoad: false, annotations: {}, description: 'Schedule a job that runs by itself, such as "every weekday at 06:00, check stock". Write the instruction so it works with no chat history. Set what happens to a run missed while the system was off.' },
+  { name: 'routine_create', category: 'routines', alwaysLoad: false, annotations: {}, description: 'Schedule a job that runs by itself, such as "every weekday at 06:00, check stock", "at 08:00 and 14:00 every day" (up to 6 times a day) or "on the 1st of every month". Write the instruction so it works with no chat history. Set what happens to a run missed while the system was off.' },
   { name: 'routine_list', category: 'routines', alwaysLoad: false, annotations: read, description: 'List routines with their schedule, last run and result.' },
   { name: 'routine_update', category: 'routines', alwaysLoad: false, annotations: {}, description: "Change a routine's instruction or schedule, or pause and resume it, by `routine_id`." },
   { name: 'routine_delete', category: 'routines', alwaysLoad: false, annotations: destructive, description: 'Delete a routine by `routine_id` when a person asks.' },

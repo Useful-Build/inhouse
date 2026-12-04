@@ -6,6 +6,7 @@
 // - https://shopify.dev/docs/api/admin-graphql and https://shopify.dev/docs/api/usage/response-codes
 // - https://shopify.dev/docs/api/usage/versioning (X-Shopify-API-Version on fall-forward)
 import { err, ok } from '../../../index/errors'
+import { retryAfterMs } from '../../../oauth/http'
 import type { GrantFail, GrantOk, ReadOutcome, Upstream } from '../../../signin/provider'
 
 // Stage 1 M7-H1 (N79): `Upstream` and the grant and read outcomes are the core's (signin/provider.ts); re-exported for
@@ -186,6 +187,13 @@ async function read(
   if (res.status >= 500 || res.status < 200 || (res.status >= 300 && res.status < 400)) {
     await res.body?.cancel().catch(() => {})
     return { kind: 'result', result: err('upstream_unavailable') }
+  }
+  if (res.status === 429) {
+    // Round 1 (#902): Shopify's HTTP throttle (REST-style 429) is rate_limited with its Retry-After, as a THROTTLED
+    // answer is, so a code_run script holds its later Shopify calls (codemode/api.ts).
+    const wait = retryAfterMs(res.headers)
+    await res.body?.cancel().catch(() => {})
+    return { kind: 'result', result: err('rate_limited', undefined, wait) }
   }
   if (res.status >= 400) {
     await res.body?.cancel().catch(() => {})

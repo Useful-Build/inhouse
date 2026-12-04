@@ -9,11 +9,12 @@ import { all, first, runBatch, stmt } from '../db/sql.ts'
 import type { SqlValue, Stmt } from '../db/sql.ts'
 import { decideCore, memberHolder } from '../permissions/decide.ts'
 import { alwaysAllowStmts } from '../permissions/grants.ts'
+import { mcpWritesOn } from '../permissions/mcp-writes.ts'
 import { NUDGE_AFTER } from '../permissions/policy.ts'
 import { resolve } from '../permissions/resolve.ts'
 import type { DecideCtx, Proposed, Resolved, Verdict } from '../permissions/types.ts'
 import { reserveUseSql, useDay as dayOfUse } from '../permissions/uses.ts'
-import { itemsPage } from './batch/rows.ts'
+import { collectScope, itemsPage } from './batch/rows.ts'
 import { ADMINS_APPROVER, cardsOf, kindOf } from './card.ts'
 import type { StoredCard, Viewer } from './card.ts'
 import { detailJson } from './detail.ts'
@@ -48,11 +49,6 @@ export interface OutboxDeps {
   schedule: (actionId: string, atMs: number) => Promise<void>
   /** Tests only: swaps an audit statement (an invalid one proves the change rolls back with it). */
   hook?: AuditHook
-  /**
-   * Stage 1 M4-W2 (N46): MCP writes are on in this build (api/ceiling-store.ts `mcpWritesOn`). Left out: off, and every
-   * request of a connection's write is refused before anything is read (`over_ceiling`).
-   */
-  mcpWritesOn?: boolean
 }
 
 /**
@@ -80,7 +76,7 @@ export function proposalKey(toolUseId: string, n: number): string {
  */
 export interface ScriptPlan { collect: boolean[]; records: number }
 
-const refusedRequest = (reason: OutboxRefuseReason): OutboxRequestResult => ({ outcome: 'refused', reason, text: REFUSAL_TEXT[reason] })
+const refusedRequest = (reason: OutboxRefuseReason, detail?: string): OutboxRequestResult => ({ outcome: 'refused', reason, text: detail ?? REFUSAL_TEXT[reason] })
 const refusal = (code: OutboxRefusal['refused']['code'], reason?: OutboxRefusal['refused']['reason']): OutboxRefusal =>
   ({ refused: { code, ...(reason ? { reason } : {}) } })
 
@@ -283,7 +279,8 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         if ('refuse' in r) continue
         records += r.records
         const entry = operationEntry(r.operation)
-        const key = JSON.stringify([r.operation, r.accountId, r.scopeKey])
+        // Stage 2 A4: a kind is what collects together (`collectScope`: tag calls on any tags, per shop).
+        const key = JSON.stringify([r.operation, r.accountId, collectScope(r.operation, r.scope).scopeKey])
         const k = kinds.get(key) ?? { records: 0, at: [], collects: entry?.coalesces === true, operation: r.operation }
         k.records += r.records
         k.at.push(i)
@@ -302,14 +299,14 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
     async request(ctx, proposed, { mode, collect: collectAll }) {
       const facts = d.facts
       if (!facts) throw new Error('outbox: request needs the facts reader')
-      // Stage 1 M4-W2 (N46): no write to a connection is asked for while MCP writes are off in this build, whatever the
-      // ceiling or the facts say (a forged ceiling row included).
-      if (operationEntry(String(proposed.operation))?.connector === 'mcp' && d.mcpWritesOn !== true) return refusedRequest('over_ceiling')
+      // Stage 2 A6: no write to a connection is asked for while `t:mcp_writes` is off, whatever the ceiling or the facts
+      // say (a forged ceiling row included).
+      if (operationEntry(String(proposed.operation))?.connector === 'mcp' && !(await mcpWritesOn(db))) return refusedRequest('over_ceiling')
       // Read again after the store's facts (#572): the rows' times and an approved row's hold count from the write.
       let nowMs = d.now()
       const rf = await facts.resolveFacts(nowMs)
       const r = await resolve(rf, proposed)
-      if ('refuse' in r) return refusedRequest(r.refuse.reason)
+      if ('refuse' in r) return refusedRequest(r.refuse.reason, r.refuse.detail)
       // A replay of the same invocation is answered from its row (or, Stage 1 M3-B, its item, wherever it sits now),
       // whatever the rules say now.
       if (ctx.invocation) {
@@ -337,7 +334,9 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         : rf.accounts[entry.connector]
       if (!entry || !account) throw new Error('outbox: a resolved action names no operation or account')
       const words = entry.card(r.args, rf)
-      const card = (nudge: boolean): StoredCard => ({ title: words.title, lines: words.lines, label: account.label, nudge })
+      // Stage 2 A4: what "Always allow" would cover, for the card's line above its buttons.
+      const always = entry.always?.(r.args, rf)
+      const card = (nudge: boolean): StoredCard => ({ title: words.title, lines: words.lines, label: account.label, nudge, ...(always ? { always } : {}) })
       // Stage 1 M3 (card details, #488): the store's facts for this call, read once, for the card's and each item's
       // display-only rows. Never in `card` or an item's line (the words the agent reads back).
       const view = await cardFactsFor(facts, entry, r, account.shop)

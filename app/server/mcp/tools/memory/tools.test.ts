@@ -15,11 +15,12 @@ import { dataOf } from '../../server/test-support.ts'
 const db = env.DB
 const A = 'm_tools_a'
 const B = 'm_tools_b'
+const ADMIN = 'm_tools_admin'
 let id = 0
 async function call(who: string, name: string, args: Record<string, unknown>, database: D1Database = db) {
   const res = await handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name, arguments: args } }) }),
     { memberId: who, chatId: 'c_tools', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA' }, { db: database, now: () => 1_800_000_000_000 })
-  const body = (await res.json()) as { result: { structuredContent: Record<string, unknown>; isError?: true } }
+  const body = (await res.json()) as { result: { structuredContent: Record<string, unknown>; content: { text: string }[]; isError?: true } }
   return body.result
 }
 const status = (memoryId: string) => db.prepare('SELECT status, text, rev FROM memories WHERE id = ?').bind(memoryId).first<{ status: string; text: string; rev: number }>()
@@ -53,6 +54,7 @@ beforeAll(async () => {
   await db.batch([
     db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'member', 'active', 'Ann', 1)").bind(A),
     db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'member', 'active', 'Ben', 1)").bind(B),
+    db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'admin', 'active', 'Ada', 1)").bind(ADMIN),
   ])
 })
 
@@ -88,10 +90,17 @@ describe('updating and forgetting (failures 2 and 3)', () => {
     expect(dataOf((await call(A, 'memory_update', { memory_id: team, text: 'Again' })))).toEqual({ error: 'not_found' })   // waiting: not visible
     expect(await status(mine)).toMatchObject({ text: 'Ann prefers very short replies' })
   })
-  it('forget takes only the member\'s own person fact', async () => {
+  it('forget takes only the member\'s own person fact; refusal wording depends on role (S-32)', async () => {
     const team = await saved(A, 'brand', 'Returns within thirty days')
     await db.prepare("UPDATE memories SET status = 'active' WHERE id = ?").bind(team).run()
-    expect(dataOf((await call(A, 'memory_forget', { memory_id: team })))).toEqual({ error: 'team_fact' })
+    const memberRef = await call(A, 'memory_forget', { memory_id: team })
+    expect(dataOf(memberRef)).toEqual({ error: 'team_fact' })
+    expect(memberRef.content[0].text).toContain('ask an admin')
+    expect(memberRef.content[0].text).toContain('Settings > Team memory')
+    const adminRef = await call(ADMIN, 'memory_forget', { memory_id: team })
+    expect(dataOf(adminRef)).toEqual({ error: 'team_fact' })
+    expect(adminRef.content[0].text).not.toContain('ask an admin')
+    expect(adminRef.content[0].text).toContain('Settings > Team memory')
     expect(await status(team)).toMatchObject({ status: 'active' })
     const bens = await saved(B, 'person', 'Ben likes dark mode')
     expect(dataOf((await call(A, 'memory_forget', { memory_id: bens })))).toEqual({ error: 'not_found' })

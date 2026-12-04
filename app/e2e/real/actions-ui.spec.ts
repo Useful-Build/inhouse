@@ -98,6 +98,9 @@ test('Allow once starts the hold on the server clock, and Undo in the hold takes
   await expect(card.getByRole('heading', { name: TITLE })).toBeVisible()
   await expect(card).toContainText('Your Inhouse agent asks first')
   await expect(answers(card)).toHaveText(['Allow once', 'Always allow', 'No'])
+  // Stage 2 A4 (design 4B): the server's words for what Always allow covers, one line above the buttons (the hook's
+  // ceiling takes one order a call, under the grant's 5).
+  await expect(card.locator('[data-card-always]')).toHaveText(`Always allow covers tagging orders “${tag}”, up to 50 a day, 1 order at a time. Other tags still ask.`)
   await checkBothThemes(page, 'approvals-waiting')
   // The sidebar's Approvals badge counts the card (on a phone the sidebar is a closed drawer, so desktop only).
   const badge = page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: /^Approvals/ }).locator('[aria-label$=" waiting"]')
@@ -155,6 +158,8 @@ test('Always allow lists the permission under Settings > Always allowed, and Rem
   const rows = page.locator('[data-permission]')
   await expect(rows).toHaveCount(1)
   await expect(rows.first()).toContainText('Shopify')
+  // Stage 2 A4: the row names the card's exact tag, the one set the permission covers.
+  await expect(rows.first()).toContainText(`tag “${tag}”`)
   await expect(rows.first()).toContainText('a day')
   await checkBothThemes(page, 'settings-always-allowed')
   await rows.first().getByRole('button', { name: /^Remove: / }).click()

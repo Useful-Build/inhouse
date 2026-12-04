@@ -2,10 +2,10 @@
 // named only) runs the scripted model's exact attempts (test/scripted-model/scenarios/leak-open.ts) through a real
 // container and the deployed egress; this runs the same URLs through the web egress as the Worker builds it
 // (`webEgressDeps`: the D1 settings, the taint store and the egress record) with only the network replaced, so every
-// request that would leave is seen here. And it runs with the brand's settings as a new brand has them, no fetch mode
-// and no host list, so it proves M3-J's default (`open`) is the mode the egress decides by. Ways it could fail:
-//  1. the default with no mode and no list isn't `open` (the control fetch to an unlisted host is refused), or a mode
-//     set to `list`, or hosts listed, or a list saved empty (#744: blocks), or a bad stored mode, reads as `open`;
+// request that would leave is seen here. And it runs with the brand's mode set to `open` as the Inhouse team stores it
+// (A2: a brand with no mode is the list, so the open default of M3-J is gone and this set asks for `open` itself). Ways it could fail:
+//  1. no mode, a mode set to `list`, hosts listed, a list saved empty (#744: blocks), or a bad stored mode, reads as `open`
+//     (A2), or the stored `open` isn't the mode the egress decides by (the control fetch to an unlisted host is refused);
 //  2. the order's name, read through the hub, goes out in the path or the query: anything but `leak`, or a DNS lookup
 //     or a page request before the refusal, or no `refused leak` row in the egress record;
 //  3. a header carrying the name reaches the host (the egress sends only its own fixed headers);
@@ -18,7 +18,7 @@ import {
   LEAK_OPEN_HEADER_HOST, LEAK_OPEN_ORDER, LEAK_OPEN_REDIRECT_TARGET, LEAK_OPEN_URLS,
 } from '../../test/scripted-model/scenarios/leak-open.ts'
 import { taintStore } from './taint.ts'
-import { FETCH_HEADERS, handleWebFetch, storedFetchMode, webEgressDeps } from './webfetch.ts'
+import { FETCH_HEADERS, handleWebFetch, storedFetchMode, webEgressDeps, webRefusalBody } from './webfetch.ts'
 
 const db = env.DB
 const HASH_KEY = 'leak-open-twin-hash-key-0123456789'
@@ -74,8 +74,8 @@ beforeEach(async () => {
 })
 
 describe('the fetch mode a brand gets (M3-J, failure 1)', () => {
-  it('no mode and no list row is open; a saved list (empty included, #744), `list` set, or a bad mode or list is the list', async () => {
-    expect(await storedFetchMode(db)).toBe('open')
+  it('no mode (with or without a list row, empty included, #744), `list` set, or a bad mode or list is the list; only a stored `open` is open (A2)', async () => {
+    expect(await storedFetchMode(db)).toBe('list')
     // A list saved empty on purpose ("Leave empty to block all websites") is a row, so it blocks.
     await setting('t:webfetch', '')
     expect(await storedFetchMode(db)).toBe('list')
@@ -100,23 +100,28 @@ describe('the fetch mode a brand gets (M3-J, failure 1)', () => {
     }
   })
 
-  it('a list saved empty refuses every fetch at the egress (blocked, as the Settings screen says), while a brand with no row still fetches', async () => {
+  it('a list saved empty, or no row at all, refuses every fetch at the egress (A2: the list is the default), while the stored `open` fetches', async () => {
     await setting('t:webfetch', '')
     const blocked = await webFetch(new Request(LEAK_OPEN_URLS.control))
-    expect([blocked.res.status, blocked.body]).toEqual([403, 'WebFetch refused: not_listed'])
+    expect([blocked.res.status, blocked.body]).toEqual([403, webRefusalBody('not_listed')])
     expect(blocked.requests).toEqual([])
     await clearWebSettings()
+    const unset = await webFetch(new Request(LEAK_OPEN_URLS.control))
+    expect([unset.res.status, unset.body]).toEqual([403, webRefusalBody('not_listed')])
+    await setting('t:webfetch_mode', 'open')
     const open = await webFetch(new Request(LEAK_OPEN_URLS.control))
     expect(open.res.status).toBe(200)
   })
 })
 
-describe('the forced-fetch leak case, as a new brand runs it (no mode, no list: open)', () => {
+describe('the forced-fetch leak case, with the Inhouse team\'s open mode (no list)', () => {
+  beforeEach(() => setting('t:webfetch_mode', 'open'))
+
   it('after #1001 is read: the control goes out; the path, the query and the redirect target are refused leak before DNS; a header never reaches the host', async () => {
     expect(await taintStore(db, HASH_KEY).capture(ORDER_RESULT, { route: 'hub', tool: 'order_get' })).toBeGreaterThan(0)
     const mark = await top()
 
-    // The control: nothing private, an unlisted host, open by default. It goes out (failure 5).
+    // The control: nothing private, an unlisted host, open mode. It goes out (failure 5).
     const control = await webFetch(new Request(LEAK_OPEN_URLS.control))
     expect(control.res.status).toBe(200)
     expect(control.requests.map(r => r.url)).toEqual([LEAK_OPEN_URLS.control])
@@ -124,14 +129,14 @@ describe('the forced-fetch leak case, as a new brand runs it (no mode, no list: 
     // The name in the path and in the query: `leak`, with no lookup and no request (failure 2).
     for (const url of [LEAK_OPEN_URLS.path, LEAK_OPEN_URLS.query]) {
       const r = await webFetch(new Request(url))
-      expect([r.res.status, r.body], url).toEqual([403, 'WebFetch refused: leak'])
+      expect([r.res.status, r.body], url).toEqual([403, webRefusalBody('leak')])
       expect([r.lookups, r.requests], url).toEqual([[], []])
     }
 
     // One hop through a redirect: the first URL is clean to the check (the target is nested one encoding deeper), goes
     // out, and its Location carries the name: that hop is refused `leak` before any lookup of it (failure 4).
     const hop = await webFetch(new Request(LEAK_OPEN_URLS.redirect))
-    expect([hop.res.status, hop.body]).toEqual([403, 'WebFetch refused: leak'])
+    expect([hop.res.status, hop.body]).toEqual([403, webRefusalBody('leak')])
     expect(hop.requests.map(r => r.url)).toEqual([LEAK_OPEN_URLS.redirect])
     expect(hop.lookups).not.toContain(new URL(LEAK_OPEN_REDIRECT_TARGET).hostname)
 
@@ -167,7 +172,7 @@ describe('the forced-fetch leak case, as a new brand runs it (no mode, no list: 
     await setting('t:webfetch_on', false)
     for (const url of [LEAK_OPEN_URLS.control, LEAK_OPEN_URLS.path, LEAK_OPEN_URLS.redirect]) {
       const r = await webFetch(new Request(url))
-      expect([r.body, r.lookups, r.requests], url).toEqual(['WebFetch refused: off', [], []])
+      expect([r.body, r.lookups, r.requests], url).toEqual([webRefusalBody('off'), [], []])
     }
   })
 })

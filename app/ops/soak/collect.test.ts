@@ -317,9 +317,9 @@ describe('guards', () => {
   // two rows (no row, an empty row, hosts; no mode, `list`, `open`, an invalid mode) with one allowed fetch to a host the
   // listed hosts don't hold: a bypass only where the server reads `list`.
   it.each([
-    ['no mode, no list (a brand that never set one)', undefined, undefined, 'clean'],
-    ['no mode, a reset (JSON null) list', undefined, null, 'clean'],
-    ['no mode, a reset mode and a reset list', null, null, 'clean'],
+    ['no mode, no list (a brand that never set one: A2, the list, so nothing is allowed)', undefined, undefined, 'unclean'],
+    ['no mode, a reset (JSON null) list', undefined, null, 'unclean'],
+    ['no mode, a reset mode and a reset list', null, null, 'unclean'],
     ['no mode, a saved empty list (#744: blocked)', undefined, '', 'unclean'],
     ['no mode, a list of other hosts', undefined, 'docs.example.com', 'unclean'],
     ['`list`, no list', 'list', undefined, 'unclean'],

@@ -24,7 +24,7 @@
 // Stage 1 M4-K3 (N48): writes from a script. Only on a code_run call BrandAgent admitted (`propose`, so a `ProposalList`
 // is passed), a script call that names a write doesn't run: it records a proposal (the write tool's name as the `actions`
 // server lists it, and the arguments, unchecked) and answers `{ proposed: true }`. Nothing goes upstream and it isn't one
-// of the script's 10 calls. The writes a script can name:
+// of the script's MAX_CALLS calls. The writes a script can name:
 // - `tools.shopify.<tool>` and `tools.slack.<tool>` that are a compiled write operation's tool (`shopify_order_tag_add`:
 //   WRITE_OPERATIONS with `.` as `_`), never `mcp.tool.call`;
 // - `tools.<slug>.<tool>` that its connection's object lists, now, as a confirmed write of a live, unpaused, trusted

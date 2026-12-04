@@ -63,7 +63,7 @@ function apiFor(shopify: ScriptClient = { graphql: async () => ok({ data: null }
     nowMs: () => w.clock.ms,
     isReady: async () => ({ ready: true, policies: [] }),
     mcpFor: () => ({ call: async () => ok({ content: [] }) }),
-    connections: connectionReads(w.deps()),
+    connections: connectionReads(w.deps(), true),
   }
   return new ScriptApi(shopify, '2026-10', {}, scriptTools(deps, run))
 }
@@ -108,11 +108,12 @@ describe('a failed answer\'s bytes are charged (#808 round 1, 3)', () => {
     through = async (req, next) => ((await isCall(req)) ? badUtf8(MiB) : next(req))
     const api = apiFor()
     const outcomes: string[] = []
-    for (let i = 0; i < 8; i++) outcomes.push(await api.call('opn', 'notes_search', { query: 'x' }).then(() => 'ok', (e: Error) => e.message))
+    const fit = MAX_READ_BYTES / MiB
+    for (let i = 0; i < fit + 4; i++) outcomes.push(await api.call('opn', 'notes_search', { query: 'x' }).then(() => 'ok', (e: Error) => e.message))
     expect(outcomes.slice(-1)).toEqual([CODE_BYTES_MESSAGE])
     expect(api.bytes).toBeGreaterThanOrEqual(MAX_READ_BYTES)
-    // At most what fits in 4 MiB went out (each 1 MiB answer is charged; the one that crosses ends it).
-    expect(toolCalls().length).toBeLessThanOrEqual(5)
+    // At most what fits in the total went out (each 1 MiB answer is charged; the one that crosses ends it).
+    expect(toolCalls().length).toBeLessThanOrEqual(fit + 1)
   })
 
   it('a stream read and then cancelled by its reader is charged what it read', async () => {

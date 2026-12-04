@@ -8,7 +8,9 @@
 //  - the server's live description listed instead of the stored, confirmed one;
 //  - a known server's `plain_tools` setting dropped from a credentialed list or call (#790);
 //  - a late list failure landing on a newer stored list, or a call's grace taken from a newer list's `ttlMs` (#791);
-//  - an `unavailable` connection left out of the list, so nothing but the Tools page could ever recover it.
+//  - an `unavailable` connection left out of the list, so nothing but the Tools page could ever recover it;
+//  - S-21: a direct read over the cap refused whole instead of cut, cut past the cap, or a script's read (held to its
+//    own budget) cut at the display cap.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { LIST_TTL_MS } from '../../test/upstreams/mcp/modern'
@@ -17,6 +19,8 @@ import type { Upstream } from '../oauth/http'
 import * as G from './gateway'
 import { objectOps } from './hooks'
 import { connectionReads, readToolsOf, slugOfName } from './read'
+import { MAX_RESULT_BYTES } from '../registry/registry'
+import { MCP_READ_TIMEOUT_MS, MCP_TIMEOUT_MS } from '../oauth/http'
 import type { ConnectionRecord } from './record'
 import { freshForCall, LIST_TTL } from './snapshot'
 import { binding, ConnWorld, deferred, inhouse, server } from './testing/kit'
@@ -56,7 +60,7 @@ const confirm = (slug: string, modes: Record<string, 'read' | 'write' | 'off'>) 
     actor: inhouse, accountId: id(slug), generation: record(slug).generation, ifRev: record(slug).policyRev,
     tools: Object.entries(modes).map(([name, mode]) => ({ name, defHash: record(slug).tools.find(t => t.name === name)!.defHash, mode })),
   })
-const reads = () => connectionReads(w.deps())
+const reads = () => connectionReads(w.deps(), true)
 const names = async (name?: string) => (await reads().list(name)).map(t => t.name).sort()
 
 describe('only confirmed, unhidden read tools of a live, unpaused connection are listed', () => {
@@ -291,6 +295,51 @@ describe('callFresh as the read path uses it (#791)', () => {
     expect(freshForCall(stale, token, 1000 + LIST_TTL.callGraceMs)).toBe(false)
     // Without `untilMs` (an older token), the stored list's ttl decides, as before.
     expect(freshForCall({ list: { fetchedAtMs: 1500, ttlMs: 60_000, complete: true }, lastError: null }, { fetchedAtMs: 1000 }, 1000 + 60_000 + LIST_TTL.callGraceMs - 1)).toBe(true)
-    expect(freshForCall({ list: { fetchedAtMs: 1500, ttlMs: 60_000, complete: true }, lastError: null }, { fetchedAtMs: 1000, untilMs: 1000 + LIST_TTL.callGraceMs }, 1500 + 60_000)).toBe(false)
+    // A newer list's own ttl (longer than the grace: #902 round 1 made the grace 140 s) never stretches the token's deadline.
+    const long = 2 * LIST_TTL.callGraceMs
+    expect(freshForCall({ list: { fetchedAtMs: 1500, ttlMs: long, complete: true }, lastError: null }, { fetchedAtMs: 1000, untilMs: 1000 + LIST_TTL.callGraceMs }, 1500 + long)).toBe(false)
+  })
+})
+
+it('S-23: a call\'s grace outlasts a read\'s longest path, so a slow answer that lands is kept', () => {
+  // Round 1 (#902): a handshake and a call, then a new handshake and the call again on a session the server lost.
+  expect(LIST_TTL.callGraceMs).toBeGreaterThan(2 * (MCP_TIMEOUT_MS + MCP_READ_TIMEOUT_MS))
+  // A list with no cache hint (`ttlMs: 0`) refreshed for this call; the read's answer lands 44 s later.
+  const list = { list: { fetchedAtMs: 1000, ttlMs: 0, complete: true }, lastError: null }
+  expect(freshForCall(list, { fetchedAtMs: 1000, untilMs: 1000 + LIST_TTL.callGraceMs }, 1000 + MCP_READ_TIMEOUT_MS - 1000)).toBe(true)
+})
+
+describe('S-21: a direct read past the cap is cut, never refused whole', () => {
+  const isCall = async (req: Request) => (await req.clone().text()).includes('"tools/call"')
+  /** The fixture's own answer, its text replaced with `text` and a `structuredContent` added. */
+  const bigAnswer = (text: string) => async (req: Request, next: Upstream) => {
+    const call = await isCall(req)
+    const res = await next(req)
+    if (!call) return res
+    const body = (await res.json()) as { result: Record<string, unknown> }
+    body.result.content = [{ type: 'text', text }]
+    body.result.structuredContent = { note: 'the same page as JSON' }
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }
+
+  it('a 300 KB page comes back as its first part within the cap and the cut line; a script\'s read gets it whole', async () => {
+    const url = `${MODERN}/open/mcp`
+    await prepare('notes', url)
+    await confirm('notes', { notes_search: 'read' })
+    const page = 'Supplier terms, clause by clause. '.repeat(9_000)
+    through = bigAnswer(page)
+    const r = await reads().call('notes_notes_search', { query: 'fern' })
+    expect(r.ok, JSON.stringify(r).slice(0, 200)).toBe(true)
+    if (!r.ok) return
+    expect(new TextEncoder().encode(JSON.stringify(r.value)).byteLength).toBeLessThanOrEqual(MAX_RESULT_BYTES)
+    expect(r.value.structuredContent).toBeUndefined()
+    expect(r.value.texts).toHaveLength(2)
+    expect(page.startsWith(r.value.texts[0]!)).toBe(true)
+    expect(r.value.texts[0]!.length).toBeGreaterThan(MAX_RESULT_BYTES - 1024)
+    expect(r.value.texts[1]).toMatch(/^cut here: \d+ more bytes$/)
+    expect(count(url, 'tools/call')).toBe(1)
+    // A script's read is held to the script's budget, not the display cap: the whole answer.
+    const s = await reads().call('notes_notes_search', { query: 'fern' }, { budget: { bytes: 4 * 1024 * 1024, ms: 20_000 } })
+    expect(s).toMatchObject({ ok: true, value: { texts: [page], structuredContent: { note: 'the same page as JSON' } } })
   })
 })

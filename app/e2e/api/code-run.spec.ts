@@ -9,7 +9,8 @@
 //    outside data;
 //  - an untrusted connection were in a script's `tools`, or were described;
 //  - a trust flip didn't take a connection out of `tools` at once;
-//  - code_describe gave tools it wasn't asked for.
+//  - code_describe gave tools it wasn't asked for;
+//  - S-22 (Wasim, 2026-12-03): a script couldn't make 200 calls or return 24 KB, or the 201st call left the hub.
 import type { APIRequestContext } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
@@ -109,6 +110,29 @@ test('an untrusted connection isn\'t in a script\'s tools or described; trusted,
   }
 })
 
+test('S-22: a script makes 200 calls and returns about 20 KB; the 201st call is refused before it leaves', async ({ request }) => {
+  test.setTimeout(120_000)
+  const { slug, id } = await connect(request, `${MODERN}/open/mcp`, ['notes_search'], true)
+  try {
+    const marker = `m${slug}`
+    const out = await codeRun(request, `
+      let found = 0
+      for (let i = 0; i < 200; i++) found += (await tools.${slug}.notes_search({ query: '${marker}' })).texts.length
+      let last
+      try { await tools.${slug}.notes_search({ query: '${marker}' }); last = 'reached' } catch (e) { last = String(e && e.message) }
+      return { found, last, table: 'r'.repeat(20 * 1024) }`)
+    expect(out.error, JSON.stringify(out).slice(0, 300)).toBeUndefined()
+    expect(out.calls).toBe(201)
+    const result = out.result as { found: number; last: string; table: string }
+    expect(result.found).toBe(200)
+    expect(result.last).toBe('at most 200 calls per script, shop.graphql and tools together')
+    expect(result.table).toHaveLength(20 * 1024)
+    expect(callsWith(await fixtureLog(request), '/open/mcp', marker)).toHaveLength(200)
+  } finally {
+    await remove(request, id)
+  }
+})
+
 test('code_describe gives only the tools asked for', async ({ request }) => {
   const { slug, id } = await connect(request, `${MODERN}/open/mcp`, ['notes_search', 'notes_read'], true)
   try {
@@ -141,7 +165,7 @@ test.describe.serial('writes from a script (M4-K3)', () => {
   let danaId = ''
   let danaChat = ''
   const ceiling = async (request: APIRequestContext, enabled: boolean) => {
-    const r = await hook(request, { op: 'ceiling', operation: TAG_ADD, enabled, perDayMax: 200, unitsMax: 100, bulkThreshold: 5, batchMax: 500 })
+    const r = await hook(request, { op: 'ceiling', operation: TAG_ADD, enabled, perDayMax: 200, room: true, unitsMax: 100, bulkThreshold: 5, batchMax: 500 })
     expect(r.status, r.text).toBe(200)
   }
   type ScriptAnswer = { ok: boolean; text: string; texts: string[]; fromStore?: true; error?: { code: string; message: string } }

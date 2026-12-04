@@ -62,8 +62,8 @@ export type SubmitSettings = ResolvedTurn
 export async function submitSettings(db: D1Database): Promise<SubmitSettings | { refused: { code: string; reason?: string } }> {
   // The brand and technical rows (the web switches are brand settings, M1-F), each listed under its own scope as the
   // settings store lists them. A web row whose value doesn't parse fails closed, as the egress does (it refuses on the
-  // same row): `undefined` would read as never set, which is on for `t:webfetch_on` and any public website for the host
-  // list and mode (#755). A switch reads as off. When the mode or the host list is corrupt, both read as `false`: the
+  // same row): `undefined` would read as never set, which is on for `t:webfetch_on` (and, before A2, any public website
+  // for a brand with no host list, #755). A switch reads as off. When the mode or the host list is corrupt, both read as `false`: the
   // mode becomes `list` for `webFetchMode` (even a valid `open` beside a corrupt list, #763: the egress reads both rows
   // and refuses), and the list becomes no host for `resolveTurnSettings`, so neither leaves a website.
   const all = await rows(db)

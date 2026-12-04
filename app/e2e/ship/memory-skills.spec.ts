@@ -390,8 +390,8 @@ test('S5: An Admin turns "Ask before saving a team rule" off and the agent\'s ne
     }
     expect(await switchValue(request, adminActor, 'brand', 'm:ask')).toBe(false)
     await shot(admin, 'S5-ask-off')
-    // The agent's next team fact is active at once: nothing waits, and a new chat finds it with no approval.
-    await openAs(context, page, 'dana', '#/today')
+    // An admin's next team fact is active at once: nothing waits, and a new chat finds it with no approval.
+    await openAs(context, page, 'admin', '#/today')
     await saveTeamFact(page, ref)
     expect((await waiting(admin)).map(f => f.text)).not.toContain(fact)
     await recall(page, ref, memoryRecallAnswer(fact))
@@ -409,11 +409,11 @@ test('S5: An Admin turns "Ask before saving a team rule" off and the agent\'s ne
 
 // ---------- S6: the skills the agent has ----------
 
-test('S6: The Skills page lists dataviz, PDF, Word, Spreadsheet and Skill Creator with no stage tags', async ({ context, page }) => {
+test('S6: The Skills page lists dataviz, PDF, Word, Spreadsheet, Slides and Skill Creator with no stage tags', async ({ context, page }) => {
   await openAs(context, page, 'dana', '#/skills')
   await expect(h1(page)).toHaveText('Skills')
   // The product lists ours by the skill's own name (`GET /api/skills`).
-  for (const name of ['dataviz', 'pdf', 'word', 'spreadsheet', 'skill-creator']) {
+  for (const name of ['dataviz', 'pdf', 'word', 'spreadsheet', 'slides', 'skill-creator']) {
     const open = page.getByRole('button', { name, exact: true })
     await expect(open, `${name} is listed`).toBeVisible()
     // The deepest row element holding the name's button is the name line: a locked skill has its stage tag there.

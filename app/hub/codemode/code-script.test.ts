@@ -27,6 +27,8 @@ describe('codeScriptId', () => {
 /** CODE_WRAPPER's text and runtime per version (as script.test.ts PINNED). Add a line when you bump it. */
 const PINNED: Record<number, string> = {
   1: 'a7840f526947ab2adc8ec55d62b6c06b6b8d9dc04ff14ebd0f28f3e6d2fc5a6b',
+  // S-22 (2026-12-03): the return cap the wrapper checks went from 8 KB to 24 KB.
+  2: '884641378f9dbcd17ed4a8a6868c5098793e3a627e54861ba86ab2e1780dd6c3',
 }
 
 describe('CODE_WRAPPER_VERSION', () => {

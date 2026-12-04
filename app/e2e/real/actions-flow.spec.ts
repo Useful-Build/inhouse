@@ -28,6 +28,8 @@ import { SHOPIFY_READ } from '../support/test-build/shopify-read.ts'
 const OPERATION = 'shopify.order.tag_add'
 /** One of the fake write store's orders (test/upstreams/shopify/write/server.ts). */
 const ORDER = 'gid://shopify/Order/9002'
+/** Stage 2 A4: another of the fake store's orders, for a second action on a permission's own tag. */
+const OTHER_ORDER = 'gid://shopify/Order/9001'
 const TITLE = 'Add a tag to order 9002'
 const dana = actor('memberA')
 const leo = actor('memberB')
@@ -56,9 +58,9 @@ interface Row { id: string; state: string; verdict: string; grant_id: string | n
  * The agent's write call through the egress handler, for Dana (and her chat, when given). `waiting` makes a card;
  * `approved` is a send under a permission (no card to answer).
  */
-async function propose(request: APIRequestContext, tag: string, expected: 'waiting' | 'approved', chatId?: string): Promise<Row> {
+async function propose(request: APIRequestContext, tag: string, expected: 'waiting' | 'approved', chatId?: string, order = ORDER): Promise<Row> {
   const { memberId } = await me(request, dana)
-  const r = await requestAction(request, { memberId, ...(chatId ? { chatId } : {}) }, OPERATION, { orderIds: [ORDER], tags: [tag] })
+  const r = await requestAction(request, { memberId, ...(chatId ? { chatId } : {}) }, OPERATION, { orderIds: [order], tags: [tag] })
   expect(r?.outcome, JSON.stringify(r)).toBe(expected)
   return r.action as Row
 }
@@ -211,18 +213,21 @@ test('Always allow skips the next card: the next action is approved with no ques
   await first.getByRole('button', { name: `Undo: ${TITLE}` }).click()
   await expect(first).toContainText('Always allow stays on. Remove it in Settings, Always allowed.')
 
-  // The next one runs under the permission: approved at once, no card to answer, and it still waits out the hold.
-  const nextTag = newTag()
-  const next = await propose(request, nextTag, 'approved')
+  // Stage 2 A4: the permission covers the first card's exact tag, so another tag still asks.
+  const other = await propose(request, newTag(), 'waiting')
+  expect((await call(request, dana, 'POST', `/api/actions/${other.id}/answer`, { json: { choice: 'deny', ifRev: 1 } })).status).toBe(200)
+  // The next one on that tag (another order) runs under the permission: approved at once, no card to answer, and it
+  // still waits out the hold.
+  const next = await propose(request, firstTag, 'approved', undefined, OTHER_ORDER)
   expect(next).toMatchObject({ verdict: 'run', state: 'approved' })
   expect(next.grant_id).toMatch(/^pg_/)
   await page.reload()
-  const card = cardOf(page, nextTag)
+  const card = page.locator(`[data-action-id="${next.id}"]`)
   await expect(card).toHaveAttribute('data-action-card', /^(approved|sending|sent)$/)
   await expect(card.getByRole('button', { name: /^(Allow once|Always allow|No)$/ })).toHaveCount(0)
   await expect(card).toHaveAttribute('data-action-card', 'sent', { timeout: 60_000 })
-  expect(await writesOf(request, nextTag)).toEqual([expect.objectContaining({ outcome: 'succeed' })])
-  expect(await writesOf(request, firstTag)).toEqual([])
+  // One write on the tag, the next one's: the first was taken back.
+  expect(await writesOf(request, firstTag)).toEqual([expect.objectContaining({ outcome: 'succeed', variables: { tags: [firstTag], id0: OTHER_ORDER } })])
 })
 
 test('a permission removed during the hold stops the send: the card asks again and nothing goes out', async ({ page, request }) => {
@@ -240,8 +245,9 @@ test('a permission removed during the hold stops the send: the card asks again a
   await open(page, 'dana', '#/settings/you-permissions')
   const rows = page.locator('[data-permission]').filter({ hasText: 'Shopify' })
   await expect(rows).toHaveCount(1)
-  const tag = newTag()
-  const row = await propose(request, tag, 'approved')
+  // Stage 2 A4: the row names the tag the permission covers, and the next action carries it (on another order).
+  await expect(rows.first()).toContainText(`tag “${firstTag}”`)
+  const row = await propose(request, firstTag, 'approved', undefined, OTHER_ORDER)
   await rows.first().getByRole('button', { name: /^Remove: / }).click()
   const ask = page.getByRole('dialog', { name: 'Stop allowing this?' }).or(page.getByRole('alertdialog', { name: 'Stop allowing this?' }))
   await ask.getByRole('button', { name: 'Remove', exact: true }).click()
@@ -251,11 +257,11 @@ test('a permission removed during the hold stops the send: the card asks again a
 
   // The claim finds no live permission: the card goes back to waiting and says why. Nothing reached the store.
   await open(page, 'dana', '#/approvals')
-  const card = cardOf(page, tag)
+  const card = page.locator(`[data-action-id="${row.id}"]`)
   await expect(card).toHaveAttribute('data-action-card', 'waiting', { timeout: 60_000 })
   await expect(card).toContainText('The permission was removed, so this needs your OK again.')
   await expectAskAnswers(card)
-  expect(await writesOf(request, tag)).toEqual([])
+  expect(await writesOf(request, firstTag)).toEqual([])
   // Cleaned up: Dana says no.
   await card.getByRole('button', { name: 'No', exact: true }).click()
   await expect(card).toContainText('You said no. Nothing went out.')

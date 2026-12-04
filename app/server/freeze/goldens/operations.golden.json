@@ -83,10 +83,13 @@
           "unitsLabel": "orders"
         },
         "functions": [
+          "always",
           "batchTitle",
           "card",
+          "collectScope",
           "detail",
           "facts",
+          "grantWhere",
           "itemLine",
           "itemRow",
           "items",
@@ -208,6 +211,7 @@
           "unitsLabel": "posts"
         },
         "functions": [
+          "always",
           "card",
           "itemLine",
           "records",
@@ -324,10 +328,13 @@
           "unitsLabel": "orders"
         },
         "functions": [
+          "always",
           "batchTitle",
           "card",
+          "collectScope",
           "detail",
           "facts",
+          "grantWhere",
           "itemLine",
           "itemRow",
           "items",
@@ -450,6 +457,7 @@
           "unreadNote": "Product names couldn’t be read."
         },
         "functions": [
+          "always",
           "batchTitle",
           "card",
           "detail",
@@ -599,6 +607,7 @@
           "unitsLabel": "stock units"
         },
         "functions": [
+          "always",
           "batchTitle",
           "card",
           "itemLine",

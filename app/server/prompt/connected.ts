@@ -25,8 +25,9 @@
 //   row that fails is left out, logged. Nothing a server wrote (its name, its tools' names or descriptions) is read.
 //   The line says which ones are trusted with other tools' data, what a `leak` refusal is and which ones a script
 //   reaches (N47, N49). The prompt enforces none of it: the hub and the egress do.
-// The Actions line names the connections whose write tools the `actions` server lists (MCP writes on in the build and
-// `mcp.tool.call` on for the brand, N46), so the turn's `actions` is true when either kind of write can be asked for.
+// The Actions line names the connections whose write tools the `actions` server lists (Stage 2 A6's master switch
+// `t:mcp_writes` on and `mcp.tool.call` on for the brand, N46), so the turn's `actions` is true when either kind of
+// write can be asked for.
 import { safeError } from '../safe-error.ts'
 import type { AccountSummary, ConnectGateway } from '../../hub/index/contract.ts'
 import { catalogByAccount } from '../api/tools-catalog.ts'
@@ -40,7 +41,8 @@ import { withTestShopConnect } from '@test-shop'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
 import { ConnectionAboutSchema, ConnectionNameSchema, ConnectionSlugSchema } from '../../shared/contract/connections.ts'
 import { compiledConnectionsBuild, connectionsOn } from '../api/tool-connections/switch.ts'
-import { mcpWritesOnHere } from '../api/ceiling-store.ts'
+import { mcpWritesOn } from '../permissions/mcp-writes.ts'
+import { hubWriteTools } from '../do/brand-agent/write-tools.ts'
 
 export const NO_APPS_LINE = 'No apps are connected yet.'
 // The data rule is v2's (CONNECTED_APPS_LINE, #314), kept when v3 replaced that line: what any app's tool returns is data.
@@ -87,7 +89,7 @@ const connectionPart = (c: PromptConnection): string =>
 
 /**
  * v7 (M4-G): the tools connected by address, our words around our text. `scripts`: `code_run` is listed (Shopify is
- * connected), so the line says which of them a script reaches.
+ * connected, or S-25 a trusted connection has a read tool), so the line says which of them a script reaches.
  */
 export function connectionsLine(conns: readonly PromptConnection[], scripts: boolean): string {
   const trusted = conns.filter(c => c.trusted)
@@ -135,10 +137,15 @@ export async function promptConnections(db: D1Database, writes: boolean): Promis
   return { list, dropped }
 }
 
-/** Whether connected tools' writes can be asked for now: on in this build (`buildOn`, N46) and `mcp.tool.call` on for the brand. */
-async function connectedWritesOn(db: D1Database, buildOn: boolean): Promise<boolean> {
-  if (!buildOn) return false
-  return (await all<{ one: number }>(db, stmt("SELECT 1 AS one FROM permission_ceiling WHERE operation = 'mcp.tool.call' AND enabled = 1"))).length > 0
+/**
+ * Whether connected tools' writes can be asked for now: the product's master switch `t:mcp_writes` on (Stage 2 A6),
+ * `mcp.tool.call` on for the brand, and the hub listing at least one write tool now (`hubWrites`: its own half,
+ * `MCP_WRITES`, off answers none), so the prompt never names a write the `actions` server won't list.
+ */
+async function connectedWritesOn(db: D1Database, hubWrites: () => Promise<boolean>): Promise<boolean> {
+  if (!(await mcpWritesOn(db))) return false
+  if ((await all<{ one: number }>(db, stmt("SELECT 1 AS one FROM permission_ceiling WHERE operation = 'mcp.tool.call' AND enabled = 1"))).length === 0) return false
+  return hubWrites()
 }
 
 /** Slack's channel name rule. A stored name outside it never reaches the prompt (it could carry prompt text). */
@@ -170,14 +177,15 @@ export function connectedLines(accounts: readonly AccountSummary[] | null, chann
 }
 
 /** connectedLines, with the app names its apps line names (#337 round 3: recorded beside the turn's prompt version). */
-function connectedParts(accounts: readonly AccountSummary[] | null, channels: readonly string[], slackPosts: boolean, connections: readonly PromptConnection[]): { lines: string; apps: string[] } {
-  if (accounts === null) return { lines: '', apps: [] }
+function connectedParts(accounts: readonly AccountSummary[] | null, channels: readonly string[], slackPosts: boolean, connections: readonly PromptConnection[]): { lines: string; apps: string[]; scripts: boolean } {
+  if (accounts === null) return { lines: '', apps: [], scripts: false }
   const names = [...new Set(accounts.filter(isConnected).flatMap(a => catalogByAccount(a.accountId)?.name ?? []))].sort(byCodeUnit)
   // A connected account the catalog can't name: "none" would be false, so no apps line at all (and Slack, which the
   // catalog names, isn't connected, so no channel line either).
-  if (names.length === 0 && unknownConnected(accounts) > 0) return { lines: '', apps: [] }
-  // v7: code mode is listed exactly while Shopify is (its module shares Shopify's account).
-  const scripts = names.includes('Shopify')
+  if (names.length === 0 && unknownConnected(accounts) > 0) return { lines: '', apps: [], scripts: false }
+  // Code mode is listed while Shopify is connected (its module shares Shopify's account) and, since S-25, while a
+  // trusted connection has a read tool (hub/registry/registry.ts `orTrustedConnection`): the same rule as the hub's list.
+  const scripts = names.includes('Shopify') || connections.some(c => c.trusted && c.reads > 0)
   const lines = [
     ...(names.length > 0 ? [connectedAppsLine(joinNames(names))] : connections.length > 0 ? [] : [NO_APPS_LINE]),
     ...(scripts ? [SCRIPTS_LINE] : []),
@@ -185,7 +193,7 @@ function connectedParts(accounts: readonly AccountSummary[] | null, channels: re
   ]
   const safe = [...new Set(channels.filter(c => SLACK_CHANNEL_NAME.test(c)))].sort(byCodeUnit)
   if (slackConnected(accounts) && safe.length > 0) lines.push(listedChannelsLine(joinNames(safe.map(c => `#${c}`)), slackPosts))
-  return { lines: lines.join('\n'), apps: names }
+  return { lines: lines.join('\n'), apps: names, scripts }
 }
 
 export type TurnPromptDeps = {
@@ -216,16 +224,20 @@ export async function enabledOperations(db: D1Database): Promise<WriteOperationK
 }
 
 /**
- * The production deps from the product Worker's env. `switches` stand in for the build's own (N51's `connectionsOn`, N46's
- * `mcpWritesOn`) in unit tests only; a Worker always passes none.
+ * The production deps from the product Worker's env. `switches` stand in for the build's own (N51's `connectionsOn`) in
+ * unit tests only; a Worker always passes none. Stage 2 A6: the brand's `t:mcp_writes` is read from D1 on each turn.
  */
 export function turnPromptDeps(
   env: { DB: D1Database; HUB_CONNECT?: unknown; HUB_DELIVERY?: unknown; INHOUSE_TEST_BUILD?: string },
-  switches: { connections?: boolean; mcpWrites?: boolean } = {},
+  switches: { connections?: boolean } = {},
 ): TurnPromptDeps {
   const connections = switches.connections ?? connectionsOn(compiledConnectionsBuild(), env)
-  const mcpWrites = switches.mcpWrites ?? mcpWritesOnHere(env)
   const gateway = (env.HUB_CONNECT as Pick<ConnectGateway, 'listAccounts'> | undefined) ?? null
+  // Stage 2 A6: the hub's word on its confirmed write tools now (BrandAgent's own read, do/brand-agent/write-tools.ts).
+  // No binding, or an answer that can't be read: none.
+  const connect = (env.HUB_CONNECT as Pick<ConnectGateway, 'listWriteTools'> | undefined) ?? null
+  const hubWrites = async () => connect !== null
+    && (await hubWriteTools({ connect, db: env.DB, requestId: `prompt-${crypto.randomUUID()}`, log: entry => console.warn(entry) })).length > 0
   return {
     // In the test and eval builds only, the account read carries the test shop override the reads carry (`@test-shop`,
     // #337): the line then names the account the turn will read. Every other build gets the off module (the gateway as is).
@@ -234,7 +246,7 @@ export function turnPromptDeps(
     channels: async () => (await listedChannels(env.DB)).map(c => c.name),
     operations: () => enabledOperations(env.DB),
     // N51: off in this build, the hub lists no connection, so the copy (which the sync no longer refreshes) names none.
-    connections: async () => (connections ? promptConnections(env.DB, await connectedWritesOn(env.DB, mcpWrites)) : { list: [], dropped: 0 }),
+    connections: async () => (connections ? promptConnections(env.DB, await connectedWritesOn(env.DB, hubWrites)) : { list: [], dropped: 0 }),
   }
 }
 
@@ -348,12 +360,12 @@ export async function turnSystemPrompt(deps: TurnPromptDeps, turnId: string): Pr
         if (dropped > 0) log({ event: 'prompt_channel_names_dropped', turnId, dropped })
       }
     }
-    const { lines, apps } = connectedParts(accounts, channels, ops.includes('slack.channel.post'), conns)
+    const { lines, apps, scripts } = connectedParts(accounts, channels, ops.includes('slack.channel.post'), conns)
     if (lines === '') return fallback
     // v7: the connections named in the lines whose write tools the `actions` server lists. The fallback names none.
     const writes = conns.filter(c => c.writes > 0)
-    // #818 (Neon L2): the script-write words only while `code_run` is listed (Shopify connected).
-    return { text: systemPromptV3(lines, actingLine(ops, writes, apps.includes('Shopify'))), version: SYSTEM_PROMPT_VERSION, apps, actions: ops.length > 0 || writes.length > 0 }
+    // #818 (Neon L2): the script-write words only while `code_run` is listed (Shopify connected, or S-25 a trusted connection).
+    return { text: systemPromptV3(lines, actingLine(ops, writes, scripts)), version: SYSTEM_PROMPT_VERSION, apps, actions: ops.length > 0 || writes.length > 0 }
   } catch (err) {
     console.error({ event: 'prompt_build_failed', turnId, error: safeError(err) })
     return FALLBACK

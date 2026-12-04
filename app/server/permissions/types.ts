@@ -64,7 +64,8 @@ export type Verdict =
    * admin answers (a member asked for an operation with `memberMay: false`, from M3-X).
    */
   | { verdict: 'exact'; guardrail: Guardrail; approver: 'asker' | 'admins' }
-  | { verdict: 'refuse'; reason: RefuseReason }
+  /** `detail`: the whole refusal sentence the agent reads when the plain one for `reason` would hide the cause (words only). */
+  | { verdict: 'refuse'; reason: RefuseReason; detail?: string }
 
 export type RefuseVerdict = Extract<Verdict, { verdict: 'refuse' }>
 

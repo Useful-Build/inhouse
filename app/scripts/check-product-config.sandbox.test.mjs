@@ -570,6 +570,8 @@ describe('(P4) --hub: the connector hub\'s sandbox config (failure 13)', () => {
     ['APP_ORIGIN', 'https://brand.some-other-zone.example'],
     ['CONNECT_REDIRECT_URI', 'https://inhouse.example.com/api/connect/callback'],
     ['CONNECT_REDIRECT_URI', 'x'],
+    ['MCP_WRITES', 'on'],
+    ['MCP_WRITES', 'off'],
   ])('refuses %s = %j in candidate hub vars', (key, value) => {
     expect(checkP5HubVars({ [key]: value })).toContainEqual(expect.stringContaining(`vars.${key} must`))
   })

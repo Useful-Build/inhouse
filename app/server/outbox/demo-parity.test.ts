@@ -11,16 +11,17 @@
 import { env } from 'cloudflare:workers'
 import { describe, expect, test } from 'vitest'
 import { operationData } from '../../shared/packs/installed.ts'
-import { ceilingStore, MCP_OPERATIONS } from '../api/ceiling-store.ts'
+import { ceilingStore } from '../api/ceiling-store.ts'
 import { OPERATIONS, OPERATION_KEYS } from './operations/index.ts'
-import { tagsBatchTitle, tagsCard } from '../packs/ecommerce-shopify/operations/shopify-order-tags.ts'
+import { tagsBatchTitle, tagsCard, tagsWhere } from '../packs/ecommerce-shopify/operations/shopify-order-tags.ts'
+import { alwaysCoversText } from './card.ts'
 import { stockCard } from '../packs/ecommerce-shopify/operations/shopify-inventory.ts'
 import { argumentLines, MCP_CARD } from './operations/mcp-tool-call.ts'
 import type { ResolveFacts } from '../permissions/types.ts'
 import { FAILED_TEXT, LAPSE_TEXT, NEEDS_CHECK_TEXT, SENT_TEXT } from './words.ts'
 
 type RawOperation = { title: string; unitsLabel: string; perDay: number | null; unitsMax: number | null; ceilingPerDay: number; ceilingUnitsMax: number; reversible?: boolean }
-type RawSingle = { id: string; operation: string; title: string; lines: string[]; state: string; result?: string; details?: unknown[] }
+type RawSingle = { id: string; operation: string; title: string; lines: string[]; state: string; result?: string; details?: unknown[]; always?: string; where?: string; exact?: boolean; askedBy?: string }
 type RawBatch = { id: string; title: string; kind: string; count: number; tag: string; settled?: { failed: number[] } }
 const demo = JSON.parse(Object.values(import.meta.glob('../../src/agent/sample-data/actions.json', { query: '?raw', import: 'default', eager: true }))[0] as string) as {
   operations: Record<string, RawOperation>; singles: RawSingle[]; resolved: Record<string, string>; lapsed: { paused: string; permission_removed: string; channel_not_listed: string }
@@ -59,6 +60,27 @@ describe("the demo's actions say what the server says", () => {
     for (const s of demo.singles) expect(Object.hasOwn(demo.operations, s.operation), s.id).toBe(true)
   })
 
+  // Stage 2 A4: what Always allow covers on the demo's ask cards, and where the permission it makes applies, are the
+  // server's words for those calls (card.ts `alwaysCoversText`, grants.ts `whereOf`), at the demo's limits.
+  test('each ask card says what Always allow covers as the server does, and a tag card\'s permission names its exact tags', () => {
+    const facts = { listedChannels: [{ id: 'C0DEMO0001', name: 'ops-alerts' }] } as unknown as ResolveFacts
+    const limits = (op: string) => ({
+      perDay: Math.min(demo.operations[op]!.perDay!, demo.operations[op]!.ceilingPerDay), unitsMax: Math.min(demo.operations[op]!.unitsMax!, demo.operations[op]!.ceilingUnitsMax),
+    })
+    const words = (op: 'shopify.order.tag_add' | 'shopify.order.tag_remove', tags: string[]) => alwaysCoversText(OPERATIONS[op].always!({ orderIds: ['gid://shopify/Order/1'], tags }, facts), limits(op))
+    expect(single('ac_demoWholesaleTag000000').always).toBe(words('shopify.order.tag_add', ['Wholesale']))
+    expect(single('ac_demoPriyaHoldTag000000').always).toBe(words('shopify.order.tag_remove', ['Hold']))
+    const post = single('ac_demoOpsAlertsPost00000')
+    expect(post.always).toBe(alwaysCoversText(OPERATIONS['slack.channel.post'].always!({ channel: '#ops-alerts', text: post.lines[0]! }, facts), limits('slack.channel.post')))
+    expect(single('ac_demoWholesaleTag000000').where).toBe(tagsWhere('northline-outdoor', { orderIds: ['gid://shopify/Order/4512'], tags: ['Wholesale'] }))
+    expect(single('ac_demoPriyaHoldTag000000').where).toBe(tagsWhere('northline-outdoor', { orderIds: ['gid://shopify/Order/4470'], tags: ['Hold'] }))
+    // Every waiting ask card a grant can cover says it; no other card does.
+    for (const s of demo.singles) {
+      const ask = s.state === 'waiting' && !s.exact && OPERATIONS[s.operation as keyof typeof OPERATIONS].defaults.grant !== null
+      expect(s.always !== undefined, s.id).toBe(ask)
+    }
+  })
+
   test("the draft order and the stock reduction are their operations' card words, with each line's product and SKU from the store", () => {
     const words = (s: RawSingle) => ({ title: s.title, lines: s.lines })
     const draft = single('ac_demoDraftOrder00000000')
@@ -80,11 +102,12 @@ describe("the demo's actions say what the server says", () => {
     expect(demo.resolved.failed).toBe(FAILED_TEXT)
   })
 
-  test("What the agent can do: the demo's seven rows are the server's, in its order, each at the values the server suggests, on", async () => {
+  test("What the agent can do: the demo's eight rows are the server's, in its order, each at the values the server suggests, on", async () => {
     const server = await ceilingStore({ db: env.DB, env: {}, build: { testBuild: false, evalBuild: false } }).list()
-    // Stage 1 M4-W2: a deployable build lists no `mcp.tool.call` (`MCP_WRITES_ON` off), so neither does the demo.
-    const listed = OPERATION_KEYS.filter(k => !MCP_OPERATIONS.includes(k))
-    expect(listed).toHaveLength(7)
+    // Stage 2 A6: a deployable build lists `mcp.tool.call` too (the build constant is gone; the master switch is its own
+    // setting), so the demo does.
+    const listed = [...OPERATION_KEYS]
+    expect(listed).toHaveLength(8)
     expect(server.map(r => r.operation)).toEqual(listed)
     expect(demo.ceiling.map(r => r.operation)).toEqual(listed)
     for (const row of server) {

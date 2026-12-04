@@ -18,9 +18,24 @@ export const KINDS: Readonly<Record<string, { kind: LibraryKind; type: string }>
 
 export const kindOf = (contentType: string): { kind: LibraryKind; type: string } => KINDS[contentType] ?? { kind: 'other', type: 'FILE' }
 
-/** The types whose contents the Library sends as a text preview (under `TEXT_PREVIEW_MAX` bytes). */
+/** The types whose contents the Library sends as a text preview (the first `TEXT_PREVIEW_MAX` bytes of it). */
 export const TEXT_PREVIEW_TYPES: readonly string[] = ['text/plain', 'text/markdown', 'text/csv', 'application/json']
 export const TEXT_PREVIEW_MAX = 16 * 1024
+
+/**
+ * The start of a UTF-8 text cut at a byte count: when `bytes` ends part-way through a character, that character's bytes
+ * go too (at most 3), so a preview never ends in a broken one. A text that ends on a whole character comes back as it is.
+ */
+export function completeUtf8(bytes: Uint8Array): Uint8Array {
+  const end = bytes.length
+  // Back to the lead byte of the last character (a continuation byte is 10xxxxxx), at most 3 bytes back.
+  let lead = end - 1
+  while (lead > end - 4 && lead > 0 && (bytes[lead]! & 0xc0) === 0x80) lead--
+  if (lead < 0) return bytes
+  const b = bytes[lead]!
+  const length = b >= 0xf0 ? 4 : b >= 0xe0 ? 3 : b >= 0xc0 ? 2 : 1
+  return lead + length > end ? bytes.subarray(0, lead) : bytes
+}
 
 /** A size as the screen shows it (`312 B`, `2.4 KB`, `1.3 MB`): what the Size sort reads back. */
 export function formatSize(bytes: number): string {

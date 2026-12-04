@@ -13,7 +13,7 @@ import { calendarOf, fmtAuditDay, fmtCapSetting, fmtDayWord, fmtMoney, fmtNearDa
 import { display, nowOf } from '../../state/display'
 import { AUDIT_CSV_HEADER, csvCell } from '../../../shared/csv'
 import { grantStatus } from './grant-status'
-import { DEFAULT_JOB_BUDGET_USD, HOSTLIST_MAX_HOSTS, MAX_JOB_BUDGET_USD, MAX_TURNS, MIN_JOB_BUDGET_USD, capOk, parseHostlist, webFetchMode } from '../../../shared/contract/settings-table'
+import { DEFAULT_JOB_BUDGET_USD, HOSTLIST_MAX_HOSTS, MAX_JOB_BUDGET_USD, MAX_TURNS, MIN_JOB_BUDGET_USD, capOk, hostNeverReachable, parseHostlist, webFetchMode } from '../../../shared/contract/settings-table'
 import type { WebFetchMode } from '../../../shared/contract/settings-table'
 import { dataExportFileName, nextCleanupMs } from '../../../shared/contract/data-access'
 import { demoExport } from './demo-export'
@@ -53,7 +53,7 @@ export interface Row {
   avatar?: { who: string; at: 'row' | 'control' }
   /** A `text` row's kind of value: checked when the field loses focus, and not saved while it is wrong. */
   type?: FieldType
-  /** A `hosts` row: what the server decides from the saved mode and list (`webFetchMode`), and whether the mode is saved (the choice then can't be changed here). */
+  /** A `hosts` row: what the server decides from the saved mode and list (`webFetchMode`), and that the choice can't be changed here (always pinned since A2: only the Inhouse team saves a mode). */
   reach?: WebFetchMode
   pinned?: boolean
   /** A `select` row saved some way other than a setting (a member's role is its own call): runs instead of `setSetting(key, value)`. */
@@ -83,7 +83,10 @@ export function checkField(type: FieldType, raw: string): { error: string } | { 
   if (type === 'hosts') {
     // One host a line (commas and spaces count as line breaks), lowercase, each once. An empty list blocks all websites.
     const hosts = [...new Set(v.toLowerCase().split(/[\s,]+/).filter(Boolean))]
-    return parseHostlist(hosts.join('\n')) ? { value: hosts.join('\n') } : { error: `Use website names like example.com, up to ${HOSTLIST_MAX_HOSTS}.` }
+    if (parseHostlist(hosts.join('\n'))) return { value: hosts.join('\n') }
+    // A name that fits but can never be reached says why (saving it would stop every chat from starting).
+    const never = hosts.map(hostNeverReachable).find(Boolean)
+    return { error: never ? `${never}. Use public website names like example.com.` : `Use website names like example.com, up to ${HOSTLIST_MAX_HOSTS}.` }
   }
   if (type === 'email') return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? { value: v } : { error: 'Enter an email address, like name@company.com.' }
   const usd = (n: number) => fmtMoney(moneyOf(n, FIELD_CURRENCY), display())
@@ -326,28 +329,20 @@ export const capCeilingWords = (ceiling: string | undefined): string =>
   ceiling !== undefined && capOk(ceiling) ? ` Inhouse limits this to ${ceiling} a month.` : ''
 
 /**
- * What the web rows say (M3-F, N29; the default flipped by M3-J), from the Inhouse team's `t:webfetch_mode` and
- * `t:webfetch` as saved (undefined for no row). It decides with the server's own `webFetchMode`, so the words and the
- * choice never disagree with what the agent can open: `open` set, or no mode and no list ever saved, is any public
- * website (the list unused when `open` is set); everything else is the list, and an empty saved list blocks every
- * website, an invalid mode included (#744, #745). `reach` is that decision. `pinned` is a mode saved through the API
- * (any value): the choice on the row then shows what it decides and can't be changed from the screen (#762). `readOnly`
- * is the host row's text when read-only and its list isn't what decides (else the hosts, or "No websites"). With no mode
- * the Inhouse team picks on the row itself: any public website until it chooses to list some, then only the listed ones,
- * none if it lists none.
+ * What the web rows say (M3-F, N29; the default is the list since Stage 2 A2), from the Inhouse team's `t:webfetch_mode`
+ * as saved (undefined for no row). It decides with the server's own `webFetchMode`, so the words never disagree with
+ * what the agent can open: only a mode saved as `open` is any public website (the list unused); everything else is the
+ * list, which an Admin edits, and an empty list blocks every website (#744). `reach` is that decision. `pinned` is
+ * always true: only the Inhouse team can save a mode, so the choice on the row shows what it decides and can't be
+ * changed from the screen (a mockup decides whether the choice stays).
  */
-export function webFetchWords(mode: unknown, hosts: unknown): { read: string; list: string; readOnly?: string; reach: WebFetchMode; pinned: boolean } {
-  const reach = webFetchMode(mode, hosts)
-  const pinned = mode !== undefined && mode !== null
-  if (mode === 'open') return { read: 'Let your Inhouse agent open any public website. Off blocks them all.', list: 'Set by the Inhouse team: any public website, so this list isn’t used.', readOnly: 'Any public website', reach, pinned }
-  if (reach === 'list') {
-    const list = 'Enter one website name per line. Leave empty to block all websites.'
-    return { read: 'Let your Inhouse agent open the websites listed below. Off blocks them all.', list: pinned ? `Set by the Inhouse team: only the websites listed. ${list}` : list, reach, pinned }
-  }
+export function webFetchWords(mode: unknown): { read: string; list: string; readOnly?: string; reach: WebFetchMode; pinned: boolean } {
+  const reach = webFetchMode(mode)
+  if (reach === 'open') return { read: 'Let your Inhouse agent open any public website. Off blocks them all.', list: 'Set by the Inhouse team: any public website, so this list isn’t used.', readOnly: 'Any public website', reach, pinned: true }
   return {
-    read: 'Let your Inhouse agent open web pages. Off blocks them all.',
-    list: 'Any public website is allowed. Choose "Only the websites listed" to allow just some, or none.',
-    readOnly: 'Any public website', reach, pinned,
+    read: 'Let your Inhouse agent open the websites listed below. Off blocks them all.',
+    list: 'Add the websites your Inhouse agent may open, one name per line. Leave empty to block all websites.',
+    reach, pinned: true,
   }
 }
 
@@ -365,7 +360,7 @@ export function settingsPage(tab: string, env: Env): Page {
   const waitingRows: Row[] = !w ? [] : w.state.status === 'failed'
     ? [{ ...R("Couldn't load what waits for your OK.", '', 'button', 'Retry', 0, undefined, undefined, w.retry), can: 'approveMemory' as const, busy: w.state.reading }]
     : w.state.facts.map(l => ({
-      ...R(l.text, memorySource(l, now), 'button', 'Approve', 0, undefined, undefined, () => w.decide(l.key, true)),
+      ...R(l.text, l.note ? `${l.note} · ${memorySource(l, now)}` : memorySource(l, now), 'button', 'Approve', 0, undefined, undefined, () => w.decide(l.key, true)),
       can: 'approveMemory' as const,
       ariaLabel: `Approve: ${l.text}`,
       busy: w.state.deciding.has(l.key),
@@ -401,7 +396,7 @@ export function settingsPage(tab: string, env: Env): Page {
   const txt = (title: string, desc: string, key: string, def: string, need = 0) => ({ ...TXT(title, desc, key, saved[key] ?? def, need), defaultValue: def })
   // The brand's name as saved (the product fills `meta.brand.name` from the same setting; the demo has its sample name).
   const brandName = (saved['b:name'] ?? meta.brand.name).trim()
-  const fetchWords = webFetchWords(saved['t:webfetch_mode'], saved['t:webfetch'])
+  const fetchWords = webFetchWords(saved['t:webfetch_mode'])
   const modes = thinkingModes(data, saved)
   const modeLabels = modes.filter(m => m.on).map(m => m.label)
   const defaultMode = modes.find(m => m.id === defaultModeId(data, saved))?.label ?? modeLabels[0]
@@ -439,8 +434,14 @@ export function settingsPage(tab: string, env: Env): Page {
     // Stage 1 M2-H: the list of what the agent may do without asking (Permissions.tsx draws it). Its words here are for
     // the settings search.
     'you-permissions': { title: 'Always allowed', sections: [], keywords: 'permissions always allow without asking remove stop allowing' },
-    // Stage 1 M3-C: Ceiling.tsx draws it; named here for the search.
-    'team-ceiling': { title: 'What the agent can do', sections: [], keywords: 'ceiling limits actions writes switch on off inhouse team per day batch' },
+    // Stage 1 M3-C: Ceiling.tsx draws the actions; named here for the search. Stage 2 A6: below them, the master switch for
+    // writes in tools connected by address (`t:mcp_writes`, the Inhouse team's; an admin reads it as text). Shown to whoever
+    // the page shows the actions to (route 150's readers), so a member's link to the page shows neither.
+    'team-ceiling': { title: 'What the agent can do', sections: env.me?.role !== 'admin' && env.me?.role !== 'inhouse' ? [] : [
+      { label: 'Connected tools', rows: [
+        { ...R('Changes in connected tools', 'Your Inhouse agent may ask to make changes in tools connected by address. Off: it can still read them, and nothing waiting is sent.', 'toggle', '', 0, 't:mcp_writes', true), keywords: 'mcp writes connected tools master switch' },
+      ] },
+    ], keywords: 'ceiling limits actions writes switch on off inhouse team per day batch' },
     'team-agent': { title: 'Inhouse agent', sections: [
       { label: 'About', rows: [
         txt('Brand name', 'Shown in the sidebar and in requests to your Inhouse team.', 'b:name', meta.brand.name),
@@ -448,7 +449,7 @@ export function settingsPage(tab: string, env: Env): Page {
       ] },
       { label: 'Answers', rows: [
         sel('Most steps in one answer', 'An answer that needs more steps than this stops and says so.', 't:max_turns', '25', [...MAX_TURNS]),
-        // The two web switches are an Admin's (brand settings, M1-F); which websites it may open stays the Inhouse team's.
+        // The two web switches and the list of websites are an Admin's (brand settings, M1-F, A2); only the Inhouse team can open every public website.
         { ...R('Search the web', 'Let your Inhouse agent search the web. Off by default.', 'toggle', '', 0, 't:websearch', false), keywords: 'websearch internet' },
         { ...R('Read web pages', fetchWords.read, 'toggle', '', 0, 't:webfetch_on', true), keywords: 'webfetch internet websites' },
         { ...txt('Websites it may open', fetchWords.list, 't:webfetch', ''), type: 'hosts', reach: fetchWords.reach, pinned: fetchWords.pinned, keywords: 'webfetch hosts domains allowlist', ...(fetchWords.readOnly ? { display: fetchWords.readOnly } : {}) },
@@ -462,7 +463,7 @@ export function settingsPage(tab: string, env: Env): Page {
     'team-memory': { title: 'Team memory', sections: [
       ...waitingMem,
       ...teamMem,
-      { label: 'How your Inhouse agent learns', rows: [R('Ask before saving a team rule', 'On: new and changed team rules wait until an admin approves them. Off: they count at once.', 'toggle', '', 0, 'm:ask', true), teach] },
+      { label: 'How your Inhouse agent learns', rows: [R('Ask before saving a team rule', "On: all new and changed team rules wait for an admin's OK. Off: rules from an admin's chat count at once; rules from other chats still wait.", 'toggle', '', 0, 'm:ask', true), teach] },
     ] },
     'team-members': { title: 'Members', sections: [
       { label: team.length === 1 ? '1 person' : `${team.length} people`, rows: [...team.map(m => {

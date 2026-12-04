@@ -34,8 +34,13 @@ const SHOWN = 447
 test.describe.configure({ mode: 'serial' })
 
 const run = Date.now().toString(36)
-/** Call `k`'s arguments: one of the fake store's orders (9001 to 9003) and a tag of its own, so no two share a payload. */
-const callArgs = (prefix: string, k: number) => ({ orderIds: [`gid://shopify/Order/${9001 + (k % 3)}`], tags: [`${prefix}-${k}`] })
+/**
+ * Call `k`'s arguments: an order of the fake store and the loop's one tag (Stage 2 A4: a permission covers one exact tag
+ * set, so the calls it runs share the tag it was made on). With one tag, a call's order is what makes its payload its
+ * own, and a batch keeps one item for calls with the same payload: the 50 runs use orders 9001 to 9003 in turn, and
+ * every later call an order of its own (9251 to 9700, test/upstreams/shopify/write).
+ */
+const callArgs = (tag: string, k: number) => ({ orderIds: [`gid://shopify/Order/${k <= 50 ? 9001 + (k % 3) : 9200 + k}`], tags: [tag] })
 
 interface Card {
   id: string; rev: number; state: string; kind: string; result?: string; lapsed?: string
@@ -107,7 +112,7 @@ test.beforeAll(async ({ request }) => {
   await removeTagPermissions(request)
   const fault = await hook(request, { op: 'set', shopifyWrite: { faults: { [TAG_ADD]: 'succeed' } } })
   expect(fault.status, fault.text).toBe(200)
-  const r = await hook(request, { op: 'ceiling', operation: TAG_ADD, enabled: true, perDayMax: 200, unitsMax: 100, bulkThreshold: 5, batchMax: 500 })
+  const r = await hook(request, { op: 'ceiling', operation: TAG_ADD, enabled: true, perDayMax: 200, room: true, unitsMax: 100, bulkThreshold: 5, batchMax: 500 })
   expect(r.status, r.text).toBe(200)
 })
 
@@ -127,7 +132,7 @@ test.afterAll(async ({ request }) => {
 test('the loop of 500 allowed writes stops at the limit and becomes one card; the approval covers what the screen showed', async ({ page, request }) => {
   // 500 hook calls: under a minute on CI's local test build, about 1 s each against the sandbox deploy.
   test.setTimeout(1_800_000)
-  await allowAlways(request, dana, danaId, `first-${run}`)
+  await allowAlways(request, dana, danaId, LOOP_TAG)
 
   // The agent's loop: the first 50 run under the permission (one unit each, inside every limit); every call after them
   // is past its day and joins one collecting card. The last 3 come later, while the person reads the card.
@@ -146,7 +151,8 @@ test('the loop of 500 allowed writes stops at the limit and becomes one card; th
   // Approvals shows that one card; its full list is open when the last 3 calls arrive.
   await signedIn(page, 'dana', '#/approvals')
   const card = page.locator(`[data-action-id="${batchId}"]`)
-  await expect(card.getByRole('heading', { name: `Add tags to ${SHOWN} orders` })).toBeVisible()
+  // Every item shares the loop's tag, so the title names it.
+  await expect(card.getByRole('heading', { name: `Tag ${SHOWN} orders as ${LOOP_TAG}` })).toBeVisible()
   await expect(card.locator('[data-card-actions] button')).toHaveText([`Approve all ${SHOWN}`, 'No'])
   await card.getByRole('button', { name: new RegExp(`^See all ${SHOWN}: `) }).click()
   const sheet = page.locator('[data-batch-sheet]')
@@ -216,7 +222,8 @@ test('a permission removed on Always allowed during a batch\'s hold: nothing goe
   // Leo's own permission (Dana's day is used up by the loop), and his Always allowed page open first, so the removal
   // lands well inside the batch's 10 s hold.
   const leoId = (await me(request, leo)).memberId
-  await allowAlways(request, leo, leoId, `leo-first-${run}`)
+  // Stage 2 A4: on the tag the batch below carries, the one exact tag set his permission covers.
+  await allowAlways(request, leo, leoId, `hold-${run}`)
   await signedIn(page, 'leo', '#/settings/you-permissions')
   const rows = page.locator('[data-permission]').filter({ hasText: 'Shopify' })
   await expect(rows).toHaveCount(1)

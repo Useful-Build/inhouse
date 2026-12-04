@@ -28,6 +28,7 @@ import { CODE_CALLS_MESSAGE, ScriptApi } from './api'
 import { createCodeMode } from './run'
 import { codeModeConnector, codeRun as codeRunTool, OUTSIDE_SCRIPT_NOTE } from './route'
 import { codeScriptId } from './script'
+import { MAX_CALLS } from './caps'
 import { scriptTools } from './tools-binding'
 import { SHOPIFY_API_VERSION } from '../packs/ecommerce-shopify/documents'
 
@@ -208,7 +209,7 @@ describe('5: the id depends on the code alone', () => {
     const code = 'return 1 + 1'
     const slug = await connect(`${MODERN}/open/mcp`, ['notes_search'], true)
     for (const scope of [run, otherRun]) {
-      const deps = { ...(await readyGatewayDeps(env)), connections: connectionReads(await connectionDeps(env)) }
+      const deps = { ...(await readyGatewayDeps(env)), connections: connectionReads(await connectionDeps(env), true) }
       const api = new ScriptApi(deps.shopifyFor(codeModeConnector), SHOPIFY_API_VERSION, {}, scriptTools(deps, scope))
       expect(await codemode.run(code, api)).toMatchObject({ outcome: 'ok', result: 2 })
       if (scope === run) await setTrust(slug, false)
@@ -218,7 +219,7 @@ describe('5: the id depends on the code alone', () => {
 })
 
 describe('7: the caps hold across Shopify, Slack and a connection together', () => {
-  it('Promise.all over ten calls of all three: never two in flight anywhere; the eleventh is refused', async () => {
+  it(`Promise.all over ${MAX_CALLS} calls of all three: never two in flight anywhere; call ${MAX_CALLS + 1} is refused`, async () => {
     const slug = await connect(`${MODERN}/open/mcp`, ['notes_search'], true)
     const seen = { inFlight: 0, max: 0, calls: 0 }
     const counting = (next: (req: Request) => Promise<Response>) => async (req: Request) => {
@@ -234,18 +235,20 @@ describe('7: the caps hold across Shopify, Slack and a connection together', () 
     testUpstreams.set(SHOP_HOST, counting(createShopifyUpstream(dataset)))
     testUpstreams.set(HOSTS.modern, counting(mcpFixtures.fetch))
     testUpstreams.set('mcp.slack.com', counting(slackMcp.fetch))
+    // S-22: MAX_CALLS (200) in thirds across the three, the rest on the connection.
+    const third = Math.floor(MAX_CALLS / 3)
     const out = await codeRun(`
       const all = []
-      for (let i = 0; i < 4; i++) all.push(tools.${slug}.notes_search({ query: 'fern' }))
-      for (let i = 0; i < 3; i++) all.push(tools.slack.search_public({ keywords: ['courier'] }))
-      for (let i = 0; i < 3; i++) all.push(tools.shopify.products_search({ stockBelow: 1 }))
+      for (let i = 0; i < ${MAX_CALLS - 2 * third}; i++) all.push(tools.${slug}.notes_search({ query: 'fern' }))
+      for (let i = 0; i < ${third}; i++) all.push(tools.slack.search_public({ keywords: ['courier'] }))
+      for (let i = 0; i < ${third}; i++) all.push(tools.shopify.products_search({ stockBelow: 1 }))
       await Promise.all(all)
-      try { await tools.slack.search_public({ keywords: ['courier'] }); return 'eleventh ran' } catch (e) { return String(e.message) }`)
+      try { await tools.slack.search_public({ keywords: ['courier'] }); return 'one more ran' } catch (e) { return String(e.message) }`)
     expect(out.result).toBe(CODE_CALLS_MESSAGE)
-    expect(out.calls).toBe(11)
+    expect(out.calls).toBe(MAX_CALLS + 1)
     expect(seen.max).toBe(1)
-    expect(seen.calls).toBeGreaterThanOrEqual(10)
-  })
+    expect(seen.calls).toBeGreaterThanOrEqual(MAX_CALLS)
+  }, 120_000)
 })
 
 describe('9: a warm isolate\'s state (#808 round 1)', () => {
@@ -259,7 +262,7 @@ describe('9: a warm isolate\'s state (#808 round 1)', () => {
       globalThis.__k1 = r.texts[0]
       return 'staged'`
     const once = async () => {
-      const deps = { ...(await readyGatewayDeps(env)), connections: connectionReads(await connectionDeps(env)) }
+      const deps = { ...(await readyGatewayDeps(env)), connections: connectionReads(await connectionDeps(env), true) }
       const r = await codeRunTool.run({ shopify: deps.shopifyFor(codeModeConnector), scope: run, nowMs: Date.now(), codemode, gateway: deps }, { code })
       if (!r.ok) throw new Error(r.error.code)
       return r.value as { result?: unknown; error?: string; calls: number; outside?: true; sources?: string[] }

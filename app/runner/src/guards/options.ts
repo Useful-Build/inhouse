@@ -10,8 +10,9 @@ import type { QueryGuards, RunContext } from '../session/seam.ts'
 import { DENIED_AGENT_TYPES, HELPER_ENV, helperDefinitions, helperHook } from './agents.ts'
 import { auditHook, deniedEntry, recordToolCall } from './audit.ts'
 import { deferHook } from './defer.ts'
-import { outputsHook } from './outputs.ts'
+import { outputsHook, type OutputsRules } from './outputs.ts'
 import { BRAND_PLUGIN_NAME } from '../../../shared/protocol/brand-skills.ts'
+import { LOCAL_NAMES, LOCAL_SUFFIXES, hasReservedLabel, isLocalHostName } from '../../../shared/protocol/webfetch-hosts.ts'
 import { ALLOWED_SKILLS, BUILT_IN_PLUGINS_OFF, BUILT_IN_TOOLS, BUNDLED_SKILLS_OFF, INHOUSE_MCP_SERVER } from './lists.ts'
 import { CLI_WRAPPER, PLUGIN_DIR, RUNNER_DIR, USERS_ROOT, WORK_ROOT, userPaths, validSessionKey, type UserPaths } from './paths.ts'
 import { POOL_SIZE, poolUserName } from './users.ts'
@@ -60,15 +61,7 @@ export type QueryGuardDeps = {
   auditTimeoutMs?: number
 }
 
-/** Names that always mean this container, whatever its interfaces say. */
-export const LOCAL_NAMES = ['localhost', '127.0.0.1', '::1', '0.0.0.0', '::']
-/**
- * Suffixes of names that never mean the public web: the reserved local ones, the private ones RFC 6762 (appendix G)
- * lists as in common use inside networks, `.localdomain` (the default domain many resolvers and DHCP servers hand out)
- * and a cluster's service names (`*.svc`; `*.cluster.local` ends in `.local`).
- * A public-looking name that resolves to a private address is the sandbox proxy's to stop (PR B's probe).
- */
-export const LOCAL_SUFFIXES = ['.localhost', '.local', '.localdomain', '.internal', '.home.arpa', '.lan', '.intranet', '.private', '.corp', '.home', '.svc']
+export { LOCAL_NAMES, LOCAL_SUFFIXES }
 
 /**
  * A WebFetch domain must be a public DNS name, written as the URL parser writes it: never an IP literal (in any form
@@ -94,12 +87,10 @@ export function assertFetchDomain(domain: string, hostAddresses: readonly string
 export function fetchHostRefusal(host: string, hostAddresses: readonly string[]): string | null {
   const bare = host.replace(/^\[|\]$/g, '')
   if (isIP(bare) !== 0) return 'is an IP address'
-  if (!host.includes('.') || LOCAL_NAMES.includes(host) || LOCAL_SUFFIXES.some((s) => host.endsWith(s))) return 'is a local name'
+  if (isLocalHostName(host)) return 'is a local name'
   if (hostAddresses.includes(host)) return 'is this container'
-  // Labels with `--` in the third and fourth places are reserved (RFC 5891), and whether the URL parser accepts an
-  // invalid `xn--` one (`xn--a`) differs between Node versions, so the guard refuses them all itself rather than depend
-  // on the parser. A host with non-ASCII letters (punycode) isn't reachable for now.
-  if (host.split('.').some((label) => label.slice(2, 4) === '--')) return 'has a reserved label (`--` in the third and fourth places)'
+  // Reserved labels (`--` in the third and fourth places, so punycode too): see shared/protocol/webfetch-hosts.ts.
+  if (hasReservedLabel(host)) return 'has a reserved label (`--` in the third and fourth places)'
   return null
 }
 
@@ -116,7 +107,7 @@ export function createQueryGuards(deps: QueryGuardDeps): QueryGuards {
 
 export function guardedOptions(
   base: Options,
-  config: Pick<RunConfig, 'webFetchDomains' | 'webSearch' | 'outputFormat' | 'brandSkills' | 'agents' | 'subagentModel' | 'actions'>,
+  config: Pick<RunConfig, 'webFetchDomains' | 'webSearch' | 'outputFormat' | 'brandSkills' | 'agents' | 'subagentModel' | 'actions' | 'fileCaps'>,
   run: RunContext,
   deps: QueryGuardDeps & { workRoot: string; usersRoot: string; pluginDir: string; cliPath: string },
 ): Options {
@@ -218,7 +209,7 @@ export function guardedOptions(
   }
 
   const ours: Partial<Record<HookEvent, HookCallbackMatcher[]>> = {
-    PreToolUse: preToolUseHooks(domains, hostAddresses, run, cwd, deps.auditTimeoutMs, { agents: config.agents, webSearch }),
+    PreToolUse: preToolUseHooks(domains, hostAddresses, run, cwd, { tmpDir: own.tmp, allowedTypes: config.fileCaps.allowedTypes }, deps.auditTimeoutMs, { agents: config.agents, webSearch }),
   }
   const hooks: Partial<Record<HookEvent, HookCallbackMatcher[]>> = { ...base.hooks }
   for (const [event, matchers] of Object.entries(ours) as [HookEvent, HookCallbackMatcher[]][]) {
@@ -230,11 +221,15 @@ export function guardedOptions(
     // The SDK's StructuredOutput tool only with structured output asked for (outputFormat); never otherwise.
     tools: [...builtIns, ...(config.outputFormat ? [STRUCTURED_OUTPUT_TOOL] : [])],
     // Pre-approved; `dontAsk` refuses everything else. Edits only inside the session folder (the deny rules above
-    // carve out .claude/ and .mcp.json, and name the home; the outputs hook narrows them to its `outputs/`); WebFetch to the listed domains, or any (null: the hook decides).
+    // carve out .claude/ and .mcp.json, and name the home; the outputs hook narrows them to its `outputs/`) and the
+    // session user's own temp folder (S-13): Bash already writes it (`allowWrite` below), it is that uid's alone, and the
+    // release wipes it, so a script or notes written there with Write never outlive the session or reach another one.
+    // WebFetch to the listed domains, or any (null: the hook decides).
     // The Agent tool never bare: only `Agent(researcher)` and `Agent(analyst)`, and only on a run with helpers.
     allowedTools: [
       ...builtIns.filter((t) => t !== 'Edit' && t !== 'Write' && t !== 'WebFetch' && t !== 'Agent'),
       `Edit(${abs(cwd)}/**)`,
+      `Edit(${abs(own.tmp)}/**)`,
       ...webFetchAllowRules(domains),
       ...(agents ? Object.keys(agents).map((n) => `Agent(${n})`) : []),
       `mcp__${INHOUSE_MCP_SERVER}`,
@@ -287,15 +282,18 @@ export function guardedOptions(
 
 /**
  * Our PreToolUse hooks, in order: the helper hook (src/guards/agents.ts), the WebFetch hook and the outputs hook
- * (src/guards/outputs.ts: the file tools write only under the session folder's `outputs/`), each of which records a
- * 'deny' audit entry for a call it refuses (so the trace can mark that call: p3-eval-observability rev 2 rec 6), the
- * defer hook, then the blocking audit hook for every call. `workDir`: the session folder (the run's cwd).
+ * (src/guards/outputs.ts: the file tools write only under the session folder's `outputs/`, and never a file whose
+ * extension names a type the run can't save), each of which records a 'deny' audit entry for a call it refuses (so the
+ * trace can mark that call: p3-eval-observability rev 2 rec 6), the defer hook, then the blocking audit hook for every
+ * call. `workDir`: the session folder (the run's cwd); `outputs`: the user's own temp folder and the run's
+ * `fileCaps.allowedTypes`.
  */
 export function preToolUseHooks(
   domains: readonly string[] | null,
   hostAddresses: readonly string[],
   run: RunContext,
   workDir: string,
+  outputs: OutputsRules,
   auditTimeoutMs?: number,
   helpers: { agents: RunConfig['agents']; webSearch: boolean } = { agents: undefined, webSearch: false },
 ): HookCallbackMatcher[] {
@@ -303,7 +301,7 @@ export function preToolUseHooks(
   return [
     helperHook(helpers.agents, helpers.webSearch, recordDenied),
     webFetchHook(domains, hostAddresses, undefined, recordDenied),
-    outputsHook(workDir, recordDenied),
+    outputsHook(workDir, outputs, recordDenied),
     deferHook(run),
     auditHook(run, auditTimeoutMs),
   ]

@@ -46,6 +46,7 @@ let n = 0
 export const fresh = (prefix: string): string => `${prefix}_${Date.now().toString(36)}${(++n).toString(36)}`
 
 export const tagArgs = (order: number, tag = 'vip') => ({ orderIds: [`gid://shopify/Order/${order}`], tags: [tag] })
+export { tagKey } from '../permissions/test-support.ts'
 
 export function requestCtx(o: Partial<OutboxRequestCtx> & { nowMs: number }): OutboxRequestCtx {
   return {

@@ -870,9 +870,25 @@ export function chatMessages(ctx: Ctx, chatId: string): ChatMessage[] {
   return out
 }
 
-/** "Every weekday at 6:00 AM" style schedule sentence. */
-export const whenOf = (r: { freq?: string; day?: string; time?: ClockTime }) =>
-  !r.freq || !r.time ? '' : (r.freq === 'Daily' ? (r.day === 'Weekdays' ? 'Every weekday' : 'Every day') : `Every ${r.day}`) + ` at ${fmtClock(r.time, display())}`
+/** "6:00 AM", "8:00 AM and 2:00 PM", "6:00 AM, 10:00 AM and 2:00 PM": times of a day, no comma before "and". */
+const clocksOf = (times: ClockTime[]) => {
+  const t = times.map(c => fmtClock(c, display()))
+  return t.length < 2 ? t.join('') : `${t.slice(0, -1).join(', ')} and ${t[t.length - 1]}`
+}
+
+/**
+ * "Every weekday at 6:00 AM" style schedule sentence: Daily, Weekdays, Weekly (`day` names the days: "Monday" or "Monday,
+ * Thursday") or Monthly (`day` is "5th" or "last day"), at one time or at each of `times` (the routine's times of day, when
+ * it runs more than once a day; `time` is the earliest).
+ */
+export const whenOf = (r: { freq?: string; day?: string; time?: ClockTime; times?: ClockTime[] }) => {
+  if (!r.freq || !r.time) return ''
+  const days = r.freq === 'Monthly' ? `On the ${r.day} of every month`
+    : r.freq === 'Weekdays' || (r.freq === 'Daily' && r.day === 'Weekdays') ? 'Every weekday'
+      : r.freq === 'Daily' ? 'Every day'
+        : `Every ${(r.day ?? '').replace(/, ([^,]+)$/, ' and $1')}`
+  return `${days} at ${clocksOf(r.times && r.times.length > 1 ? r.times : [r.time])}`
+}
 
 /** A routine's last run: "Last run today at 6:00 AM · found 6 things", "Last run Fri, Nov 13 · saved to Library". */
 export const lastRunLine = (last: { at: Instant; result?: string }, now: number): string => {

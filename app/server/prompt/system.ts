@@ -31,7 +31,10 @@
 // about line, never the server's text; which ones are trusted, the `leak` refusal, and which ones a script reaches). The
 // Actions line words connected tools' writes (an admin's OK for each exact call) and a script's writes (each becomes a
 // request, as if the agent had called the tool). The static fallback's apps line names `code_run`, hedged.
-export const SYSTEM_PROMPT_VERSION = 7
+// v8 (S-25, 2026-12-03): code mode is also listed while a trusted connection has a read tool, without Shopify, so the
+// Scripts line, the connections line's script words and the script-write words follow that too (connected.ts). A turn
+// with Shopify connected reads exactly v7's text.
+export const SYSTEM_PROMPT_VERSION = 8
 
 /**
  * The Actions line with no operation enabled (M2-G; actions.ts builds the others): no claim that the agent can change

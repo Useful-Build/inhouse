@@ -3,7 +3,8 @@
 //
 // - The tool listing (names, descriptions, input schemas, sources, trust) from the deployable registry, with Shopify
 //   configured and ready, unconfigured, and paused (Slack ready, every policy on, throughout): code mode's tools must
-//   stay hidden whenever Shopify isn't ready. Built with `listReadyTools`, ReadGateway.listTools's own function.
+//   stay hidden whenever Shopify isn't ready (no connection here; S-25 lists them with a trusted connection, tested in
+//   codemode/route.test.ts). Built with `listReadyTools`, ReadGateway.listTools's own function.
 // - `code_describe`'s answers, through `callReadyTool` (ReadGateway.callTool's own function): asked for nothing, for
 //   Shopify's tools and for Slack's.
 // - The writes: the hub's key list and enum, which handler `runWriteAction` (WriteGateway.write's own function) hands

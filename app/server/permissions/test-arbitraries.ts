@@ -61,7 +61,14 @@ export const ceilingsArb = (op: WriteOperationKey): fc.Arbitrary<Ceilings> => fc
   return out
 })
 
-const PERTURB = ['none', 'none', 'none', 'none', 'none', 'none', 'none', 'none', 'holder_other', 'holder_brand', 'account', 'gen', 'operation', 'scope', 'policy', 'role', 'ceiling', 'revoked'] as const
+const PERTURB = ['none', 'none', 'none', 'none', 'none', 'none', 'none', 'none', 'holder_other', 'holder_brand', 'account', 'gen', 'operation', 'scope', 'tags', 'policy', 'role', 'ceiling', 'revoked'] as const
+
+/** Stage 2 A4: the digests of the tag sets "vip" and "rush" (`tagsDigest`, pinned in operations.test.ts for "vip"). */
+export const VIP_TAGS = 'f9505a739a8fb8e851942c3f973d4bbb'
+export const RUSH_TAGS = '2d1fd0086934aca9129323fd90ba6b15'
+/** Stage 2 A4: the same shop for another exact tag set (a store-wide key gets one). */
+const otherTags = (key: string): string =>
+  /tags=[0-9a-f]{32}/.test(key) ? key.replace(/tags=([0-9a-f]{32})/, (_, d: string) => `tags=${d === VIP_TAGS ? RUSH_TAGS : VIP_TAGS}`) : `${key}&tags=${RUSH_TAGS}`
 
 /** One grant for this action: covering, or covering but for one perturbation. */
 export const grantArb = (r: Resolved, ceilings: Ceilings, asker: Asker | null, i: number, ids: { other: string }): fc.Arbitrary<GrantFacts> =>
@@ -82,6 +89,7 @@ export const grantArb = (r: Resolved, ceilings: Ceilings, asker: Asker | null, i
       case 'gen': return { ...g, accountGen: r.accountGen + 1 }
       case 'operation': return { ...g, operation: OPS.find(o => o !== r.operation)! }
       case 'scope': return { ...g, scopeKey: `${r.scopeKey}x` }
+      case 'tags': return { ...g, scopeKey: otherTags(r.scopeKey) }
       case 'policy': return { ...g, policyRev: POLICY_REV + 1 }
       case 'role': return { ...g, grantedRole: 'admin' }
       case 'ceiling': return { ...g, ceilingRev: loweredRev + 1 }

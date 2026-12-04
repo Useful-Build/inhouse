@@ -6,9 +6,11 @@
 // - the day doesn't reset at UTC midnight, or a server-scope call escapes the day's count;
 // - a run id shaped like a day key spends the day's budget;
 // - a paused or unconfigured Shopify still lists or runs the tool;
-// - a log line carries the code, or a script failure turns into a tool error the model can't read.
+// - a log line carries the code, or a script failure turns into a tool error the model can't read;
+// - S-25: code mode missing for a brand with a trusted connection but no ready Shopify, or listed for an untrusted one
+//   only; or, run without Shopify, a script's `shop.graphql` reaching the Shopify account.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { buildRegistry, callReadyTool, listReadyTools, type ReadyGatewayDeps, type Readiness } from '../registry/registry'
+import { buildRegistry, callReadyTool, listReadyTools, type ConnectionReads, type ConnectionReadTool, type ReadyGatewayDeps, type Readiness } from '../registry/registry'
 import type { CallerScope, HubResult } from '../index/contract'
 import { shopifyConnector } from '../packs/ecommerce-shopify/route'
 import { harness, type Harness } from '../signin/testing/kit'
@@ -93,6 +95,66 @@ describe('code_run: the module', () => {
       expect(await callReadyTool(w.deps, runScope('run-1'), 'code_run', args)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
     }
     expect([...w.h.store.map.keys()].filter(k => k.startsWith('cm:'))).toEqual([])
+  })
+})
+
+describe('S-25: code mode with a trusted connection and no ready Shopify', () => {
+  /** A connections half listing `tools` (trusted or not), each read answering at once. */
+  const connections = (tools: ConnectionReadTool[]): ConnectionReads => ({
+    list: async name => tools.filter(t => name === undefined || t.name === name),
+    call: async () => ({ ok: true, value: { texts: ['n'], dropped: 0 } }),
+  })
+  const notes = (trusted: boolean): ConnectionReadTool => ({ name: 'desk_notes_search', accountId: 'mcp:desk', trusted, description: 'Search notes.', inputSchema: { type: 'object' } })
+  /** A world whose script calls `shop.graphql` once and returns what it answered; Shopify's own client counts its calls. */
+  function scripted(trusted: boolean) {
+    const w = world()
+    let shopifyCalls = 0
+    w.deps.shopifyFor = () => ({ graphql: async () => (shopifyCalls++, { ok: true, value: { data: { shop: 1 } } }) })
+    w.deps.connections = connections([notes(trusted)])
+    w.deps.codemode = {
+      bumpCounter: w.deps.codemode!.bumpCounter,
+      run: async (_code, api) => {
+        const got = await api.graphql('{ shop { name } }').then(() => 'reached', (e: Error) => e.message)
+        return { outcome: 'ok', result: got, calls: api.calls, bytes: api.bytes, ms: 1, carried: [] }
+      },
+    }
+    return { w, shopifyCalls: () => shopifyCalls }
+  }
+
+  for (const [state, set] of [
+    ['unconfigured', (w: World) => void (w.configured = false)],
+    ['paused', (w: World) => void (w.readiness = { ready: false, code: 'paused' })],
+  ] as const) {
+    it(`Shopify ${state}: code_run and code_describe are listed (the six aren't) and run; shop.graphql refuses with Shopify's code`, async () => {
+      const { w, shopifyCalls } = scripted(true)
+      set(w)
+      const code = state === 'paused' ? 'paused' : 'not_configured'
+      expect((await listReadyTools(w.deps)).map(t => t.name).sort()).toEqual(['code_describe', 'code_run', 'desk_notes_search'])
+      expect((await listReadyTools(w.deps, { name: 'code_run' })).map(t => t.name)).toEqual(['code_run'])
+      const r = await call(w, runScope('run-1'))
+      expect(r).toMatchObject({ ok: true, value: { data: { result: expect.stringMatching(new RegExp(`^${code}: `)), calls: 1 } } })
+      expect(shopifyCalls()).toBe(0)
+      // The six stay refused with Shopify's own code.
+      expect(await callReadyTool(w.deps, runScope('run-1'), 'orders_search', {})).toMatchObject({ ok: false, error: { code } })
+      // The run's cap still counts these scripts (one so far).
+      expect([...w.h.store.map.keys()].some(k => k.startsWith('cm:run:run-1'))).toBe(true)
+    })
+  }
+
+  it('only an untrusted connection: hidden and refused with Shopify\'s code, nothing run', async () => {
+    const { w } = scripted(false)
+    w.readiness = { ready: false, code: 'paused' }
+    expect((await listReadyTools(w.deps)).map(t => t.name)).toEqual(['desk_notes_search'])
+    expect(await listReadyTools(w.deps, { name: 'code_run' })).toEqual([])
+    expect(await call(w, runScope('run-1'))).toMatchObject({ ok: false, error: { code: 'paused' } })
+    expect([...w.h.store.map.keys()].filter(k => k.startsWith('cm:'))).toEqual([])
+  })
+
+  it('with Shopify ready nothing changes: shop.graphql reaches Shopify (the control)', async () => {
+    const { w, shopifyCalls } = scripted(true)
+    expect(await call(w, runScope('run-1'))).toMatchObject({ ok: true, value: { data: { result: 'reached' } } })
+    expect(shopifyCalls()).toBe(1)
+    expect((await listReadyTools(w.deps)).map(t => t.name)).toEqual(expect.arrayContaining([...SIX, 'code_run', 'code_describe', 'desk_notes_search']))
   })
 })
 

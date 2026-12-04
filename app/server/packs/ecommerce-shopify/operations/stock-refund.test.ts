@@ -92,8 +92,8 @@ describe('shopify.refund.create', () => {
     expect(await resolve(facts(), { operation: 'shopify.refund.create', args: refund() })).toMatchObject({
       scope: { shop: 'store-a' }, records: 1, units: 2490, memberMay: false, effects: { money: true, customer: true, destructive: false, access: false },
     })
-    expect(await resolve(facts('EUR'), { operation: 'shopify.refund.create', args: refund() })).toEqual({ refuse: { verdict: 'refuse', reason: 'invalid_args' } })
-    expect(await resolve(facts(null), { operation: 'shopify.refund.create', args: refund() })).toEqual({ refuse: { verdict: 'refuse', reason: 'account_unavailable' } })
+    expect(await resolve(facts('EUR'), { operation: 'shopify.refund.create', args: refund() })).toEqual({ refuse: { verdict: 'refuse', reason: 'invalid_args', detail: 'A refund has to be in the shop’s own currency, EUR, so nothing was asked or sent. Work out the amount in EUR and propose it again.' } })
+    expect(await resolve(facts(null), { operation: 'shopify.refund.create', args: refund() })).toEqual({ refuse: { verdict: 'refuse', reason: 'account_unavailable', detail: 'The shop’s currency isn’t known yet, so nothing was asked or sent. Try the refund again in a little while.' } })
     // The other Shopify operations don't need the currency.
     expect(await resolve(facts(null), { operation: 'shopify.inventory.restock', args: stock() })).toMatchObject({ units: 20 })
   })

@@ -108,6 +108,8 @@ describe('state (failure 2)', () => {
           { id: 'gid://shopify/Order/9001', name: '#9001', tags: ['existing'] },
           { id: 'gid://shopify/Order/9002', name: '#9002', tags: [] },
           { id: 'gid://shopify/Order/9003', name: '#9003', tags: ['vip'] },
+          // The loop specs' own orders (Stage 2 A4), 9201 to 9700, untagged.
+          ...Array.from({ length: 500 }, (_, i) => ({ id: `gid://shopify/Order/${9201 + i}`, name: `#${9201 + i}`, tags: [] })),
         ],
         faults: { 'shopify.order.tag_add': 'succeed' },
       },

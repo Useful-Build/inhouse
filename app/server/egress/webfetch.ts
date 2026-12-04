@@ -1,10 +1,10 @@
 // The WebFetch egress (HTTPS catch-all, p3-design 8.8 and 6.2): a session's web reads, best effort. GET and HEAD only,
 // no body, cookies or authorization forwarded, port 443 only. Two modes (M3-F, N29), resolved by `webFetchMode` from the
-// Inhouse team's `t:webfetch_mode` and the brand's `t:webfetch` list:
-//  - `list`: only an exact host on the brand's `t:webfetch` list (an empty list is no host, saved on purpose or set to
-//    `list`); the default for a brand that saved a list, an empty one included (#744);
-//  - `open`: any public host name (a valid DNS name of two or more labels, never an address literal); the default for a
-//    brand that never saved a host list since M3-J. Every other check stays: the off switch, scheme, port, the leak check before
+// Inhouse team's `t:webfetch_mode` (only `open` stored reads as open):
+//  - `list`: only an exact host on the brand's `t:webfetch` list, which its Admins edit (an empty or missing list is no
+//    host, #744); the default since Stage 2 A2;
+//  - `open`: any public host name (a valid DNS name of two or more labels, never an address literal), only when the
+//    Inhouse team stored it. Every other check stays: the off switch, scheme, port, the leak check before
 //    DNS, DNS and the private-address block, on every hop.
 // Every host is resolved first through DNS over HTTPS to a pinned resolver, and any non-public answer refuses it; address
 // literals are judged directly. Redirects: at most 3, each hop checked the same way. Response bytes capped at 10 MB.
@@ -31,6 +31,7 @@ import { safeError } from '../safe-error.ts'
 import type { EgressProps } from './index.ts'
 import { addressVerdict } from './ip.ts'
 import { taintStore } from './taint.ts'
+import { WEBFETCH_REFUSAL_WORDS, webRefusalBody, type WebRefusal } from '../../shared/protocol/webfetch-refusals.ts'
 
 export const DOH_URL = 'https://cloudflare-dns.com/dns-query'
 export const WEBFETCH_MAX_BYTES = 10 * 1024 * 1024
@@ -55,7 +56,7 @@ export interface WebDeps {
   fetchOn(): Promise<boolean>
   /** The brand's `t:webfetch` as stored (a JSON string value), or null when it was never set. */
   hostList(): Promise<string | null>
-  /** The brand's fetch mode now (M3-F, `webFetchMode`): its `t:webfetch_mode`, or the default for its host list. Throws on a store failure. */
+  /** The brand's fetch mode now (M3-F, `webFetchMode`): its `t:webfetch_mode` (`open`), else `list`. Throws on a store failure. */
   fetchMode(): Promise<WebFetchMode>
   /** Leak check (M1-G, N8): returns true when `url` carries a stored private-data token. Throws on store failure (fail closed). */
   checkLeak(url: URL): Promise<boolean>
@@ -70,7 +71,8 @@ export interface WebDeps {
   waitUntil(p: Promise<unknown>): void
 }
 
-export type WebRefusal = 'method' | 'scheme' | 'port' | 'not_listed' | 'address' | 'dns' | 'redirects' | 'too_large' | 'settings' | 'record' | 'leak' | 'off'
+// The codes, the words and the body of a refusal live in shared/protocol (the eval graders read the same text).
+export { WEBFETCH_REFUSAL_WORDS, webRefusalBody, type WebRefusal }
 
 /** One outbound request as the egress record keeps it: the host only, and the verdict with its refusal code. */
 export type FetchRecord = { host: string; verdict: 'allowed'; code: null } | { host: string; verdict: 'refused'; code: WebRefusal }
@@ -129,7 +131,7 @@ export async function checkUrl(url: URL, list: string[] | null, f: typeof fetch)
 }
 
 const refusal = (why: WebRefusal) =>
-  new Response(`WebFetch refused: ${why}`, { status: why === 'method' ? 405 : 403, headers: { 'content-type': 'text/plain' } })
+  new Response(webRefusalBody(why), { status: why === 'method' ? 405 : 403, headers: { 'content-type': 'text/plain' } })
 
 async function reportRecordFailure(d: WebDeps, verdict: FetchRecord['verdict'], error: string): Promise<void> {
   d.log({ event: 'egress_record_failed', verdict, error })
@@ -248,8 +250,9 @@ async function storedHostList(db: D1Database): Promise<string | null> {
 }
 
 /**
- * The brand's fetch mode now (M3-F, `webFetchMode`): its `t:webfetch_mode` when set, else `open` for a brand that never saved
- * a host list (no row) and `list` for one that did, an empty list included (M3-J, #744). Both rows are read in one query, so the mode and the list it was decided on agree.
+ * The brand's fetch mode now (M3-F, `webFetchMode`): `open` only when its `t:webfetch_mode` is `open`, else `list` (A2).
+ * Both rows are read and parsed in one query, so a corrupt host list throws (the caller refuses as `settings`) even
+ * beside a valid `open` (#763).
  */
 export async function storedFetchMode(db: D1Database): Promise<WebFetchMode> {
   const rows = await db.prepare("SELECT key, value_json FROM settings WHERE owner = 'brand' AND key IN ('t:webfetch_mode', 't:webfetch')").all<{ key: string; value_json: string }>()
@@ -257,7 +260,8 @@ export async function storedFetchMode(db: D1Database): Promise<WebFetchMode> {
     const row = rows.results.find(r => r.key === key)
     return row ? (JSON.parse(row.value_json) as unknown) : undefined
   }
-  return webFetchMode(value('t:webfetch_mode'), value('t:webfetch'))
+  value('t:webfetch') // parsed on purpose: a corrupt list throws
+  return webFetchMode(value('t:webfetch_mode'))
 }
 
 /** The brand's `t:webfetch_on` now (M1-F): on unless an Admin set it to false (`webFetchOn`). */

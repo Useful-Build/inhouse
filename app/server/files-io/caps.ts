@@ -18,6 +18,13 @@ export const FILE_CAPS: FileCaps = {
 export const typeAllowed = (type: string): boolean => FILE_CAPS.allowedTypes.includes(type)
 
 /**
+ * The plain-text extensions that download under their own name (S-15): data and calendar files a person opens in an
+ * app, which nothing runs or renders. Anything else stored as text (html, htm, svg, xml, js, mjs, py, sh, bat, cmd,
+ * ps1, command ...) keeps `.txt` added, so it never lands on a disk as a file a double-click can run or open as a page.
+ */
+export const TEXT_EXTENSIONS = ['txt', 'tsv', 'log', 'yaml', 'yml', 'ini', 'toml', 'ics', 'vcf', 'sql'] as const
+
+/**
  * Each allowed type's file extensions, the canonical one first. A download's name must end in one of its type's own
  * (`downloadName`): a text body named `page.html` must never land on a disk as `page.html`.
  */
@@ -27,7 +34,7 @@ export const TYPE_EXTENSIONS: Readonly<Record<string, readonly string[]>> = {
   'image/jpeg': ['jpg', 'jpeg'],
   'image/webp': ['webp'],
   'text/csv': ['csv'],
-  'text/plain': ['txt'],
+  'text/plain': TEXT_EXTENSIONS,
   'text/markdown': ['md', 'markdown'],
   'application/json': ['json'],
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['xlsx'],

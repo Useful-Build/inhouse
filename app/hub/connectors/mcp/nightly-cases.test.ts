@@ -58,7 +58,7 @@ describe('the nightly Slack cases', () => {
     ['an allowlisted tool missing from the hub listing', { listTools: async () => ({ ok: true, value: names(t => t.policy === undefined).slice(1) }) }, /^3\./],
     ['a tool listed that the allowlist does not have', { listTools: async () => ({ ok: true, value: [...names(t => t.policy === undefined), { name: 'slack_send_message' }] }) }, /^3\./],
     ['a read tool that errors', { callTool: async n => (n === 'slack_read_channel' ? { ok: false, code: 'upstream_rejected' } : { ok: true, value: { data: 'x' } }) }, /^3\./],
-    ['a read answer over 32 KiB', { callTool: async () => ({ ok: true, value: { data: 'x'.repeat(40_000) } }) }, /^3\./],
+    ['a read answer over 128 KiB', { callTool: async () => ({ ok: true, value: { data: 'x'.repeat(140_000) } }) }, /^3\./],
     ['a one-word search that only echoes the query', { callTool: async (n, a) => ({ ok: true, value: { data: n === 'slack_search_public' ? `results for ${(a as { keywords: string[] }).keywords.join(' ')}` : 'x' } }) }, /^4\./],
     ['a one-word search that finds nothing', { callTool: async () => ({ ok: true, value: { data: 'nothing' } }) }, /^4\./],
     ['a two-word search that finds the message (the AND is gone)', { callTool: async () => ({ ok: true, value: { data: 'Supplier Kestrel Mills' } }) }, /^4\./],

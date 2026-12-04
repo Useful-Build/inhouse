@@ -356,3 +356,68 @@ describe('guarded lines (#250 review)', () => {
     expect(await linesOf(r.id)).toEqual([])
   })
 })
+
+// Stage 2 S-44: several times a day and a day of the month, through the tick. The tick is unchanged: each time is its own
+// slot (the key already ends in its `HH:MM`), decided, run and closed as any other.
+describe('several times a day and monthly (S-44)', () => {
+  const at10 = (date: string) => at(`${date}T14:00:00Z`) // 10:00 EDT
+  const at14 = (date: string) => at(`${date}T18:00:00Z`) // 14:00 EDT
+
+  it('three times a day: each time is its own slot, its own chat and its own run, all in one day', async () => {
+    const h = harness()
+    const r = await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: six(D1) - 10 * MIN, more_times: '10:00,14:00' }))
+    await h.tick(six(D1))
+    expect((await slotsOf(r.id)).map(s => [s.slot_key, s.state])).toEqual([[`${r.id}|${D1}|06:00`, 'started']])
+    await h.tick(at10(D1))
+    await h.tick(at14(D1))
+    const slots = await slotsOf(r.id)
+    // (An earlier run still open with no end after 45 minutes is `lost` by the sweep: the fake chats never end. Each was submitted.)
+    expect(slots.map(s => [s.slot_key, s.local_time, s.run_id !== null])).toEqual([
+      [`${r.id}|${D1}|06:00`, '06:00', true], [`${r.id}|${D1}|10:00`, '10:00', true], [`${r.id}|${D1}|14:00`, '14:00', true],
+    ])
+    expect(new Set(slots.map(s => s.chat_id)).size).toBe(3)
+    expect(h.runs.turns.size).toBe(3)
+    // The tick moves on: nothing more until the next morning's 06:00.
+    await h.tick(at14(D1) + 4 * 60 * MIN)
+    expect(h.runs.turns.size).toBe(3)
+    await h.tick(six('2026-06-02'))
+    expect((await slotsOf(r.id)).at(-1)?.slot_key).toBe(`${r.id}|2026-06-02|06:00`)
+  })
+
+  it('an outage over the morning under skip: the times it covers are missed, the one after it runs', async () => {
+    const h = harness()
+    const r = await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: six(D1) - 10 * MIN, more_times: '10:00,14:00' }))
+    await h.tick(at10(D1) + 5 * 60 * MIN) // 15:00 EDT: the 06:00, 10:00 and 14:00 slots are all late
+    expect((await slotsOf(r.id)).map(s => [s.local_time, s.state, s.reason])).toEqual([['06:00', 'missed', 'late'], ['10:00', 'missed', 'late'], ['14:00', 'missed', 'late']])
+    expect(h.runs.turns.size).toBe(0)
+  })
+
+  it('the same outage under catch_up within 360 minutes: only the newest slot inside the window runs', async () => {
+    const h = harness()
+    const r = await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: six(D1) - 10 * MIN, more_times: '10:00,14:00', missed: 'catch_up' }))
+    await h.tick(at14(D1) + 3 * 60 * MIN) // 17:00 EDT: 14:00 is 3 hours back, 10:00 is 7, 06:00 is 11
+    expect((await slotsOf(r.id)).map(s => [s.local_time, s.state])).toEqual([['06:00', 'missed'], ['10:00', 'missed'], ['14:00', 'started']])
+    expect(h.runs.turns.size).toBe(1)
+  })
+
+  it('monthly on the 1st: one slot in June, on the 1st only, however often the tick runs', async () => {
+    const h = harness()
+    const r = await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: six(D1) - 10 * MIN, days_mask: 1, month_day: 1 }))
+    for (let d = 1; d <= 29; d++) await h.tick(six(`2026-06-${String(d).padStart(2, '0')}`) + 2 * MIN)
+    expect((await slotsOf(r.id)).map(s => [s.slot_key, s.run_id !== null])).toEqual([[`${r.id}|${D1}|06:00`, true]])
+    await h.tick(six('2026-07-01'))
+    expect((await slotsOf(r.id)).map(s => s.local_date)).toEqual([D1, '2026-07-01'])
+  })
+
+  it('monthly on the last day: the 28th of February, the 30th of June, never the 31st of a 30-day month', async () => {
+    const h = harness()
+    const feb = await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: at('2027-02-01T00:00:00Z'), days_mask: 1, month_day: -1 }))
+    for (let d = 1; d <= 28; d++) await h.tick(at(`2027-02-${String(d).padStart(2, '0')}T11:00:00Z`)) // 06:00 EST is 11:00Z, so each tick sees that day's slot
+    expect((await slotsOf(feb.id)).map(s => s.local_date)).toEqual(['2027-02-28'])
+    const jun = await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: six('2026-06-29') - 10 * MIN, days_mask: 1, month_day: -1 }))
+    await h.tick(six('2026-06-29'))
+    await h.tick(six('2026-06-30'))
+    await h.tick(six('2026-07-01'))
+    expect((await slotsOf(jun.id)).map(s => s.local_date)).toEqual(['2026-06-30'])
+  })
+})

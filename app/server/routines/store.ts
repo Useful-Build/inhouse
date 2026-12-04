@@ -15,6 +15,7 @@ import type { BrandFacts } from './brand.ts'
 import { CLIENT_KEY, manualSlotKey, newRoutineId } from './keys.ts'
 import { renderSlot } from './render.ts'
 import { slotInsert } from './rows.ts'
+import type { StoredSchedule } from './schedule.ts'
 import type { RoutineRow, SlotRow } from './rows.ts'
 import { intlZone } from './slots.ts'
 import { ON_TIME_MS } from './limits.ts'
@@ -85,12 +86,9 @@ async function whyNot(db: D1Database, id: string, ifRev: number, at: At, deleted
   return (await mayManage(db, now, at)) ? { conflict: now } : { refused: 'not_allowed' }
 }
 
-export interface NewRoutine {
+export interface NewRoutine extends StoredSchedule {
   name: string
   instruction: string
-  days_mask: number
-  hour: number
-  minute: number
   missed: 'skip' | 'catch_up'
 }
 
@@ -107,11 +105,11 @@ export async function createRoutine(db: D1Database, n: NewRoutine, at: At, sourc
   const stamp = writeStamp(at.requestId)
   const [made] = await db.batch([
     db.prepare(
-      `INSERT INTO routines (id, origin, kind, name, instruction, prompt_ref, days_mask, hour, minute, missed, need, enabled,
+      `INSERT INTO routines (id, origin, kind, name, instruction, prompt_ref, days_mask, hour, minute, more_times, month_day, missed, need, enabled,
           creator_id, source_chat_id, checked_until_ms, created_at_ms, updated_at_ms, rev, req_id)
-        SELECT ?, 'team', 'agent', ?, ?, NULL, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?, 1, ?
+        SELECT ?, 'team', 'agent', ?, ?, NULL, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?, 1, ?
         WHERE (${LIVE_TEAM_COUNT}) < ? RETURNING *`,
-    ).bind(id, n.name, n.instruction, n.days_mask, n.hour, n.minute, n.missed, at.actorId, sourceChatId, at.nowMs, at.nowMs, at.nowMs, stamp, MAX_TEAM_ROUTINES),
+    ).bind(id, n.name, n.instruction, n.days_mask, n.hour, n.minute, n.more_times, n.month_day, n.missed, at.actorId, sourceChatId, at.nowMs, at.nowMs, at.nowMs, stamp, MAX_TEAM_ROUTINES),
     routineAudit(db, at, { action: 'routine.created', routineId: id }, id, stamped(id, stamp)),
     personLine(db, 'routine_made', at, `${id}|created`, stamped(id, stamp)),
   ])
@@ -119,11 +117,8 @@ export async function createRoutine(db: D1Database, n: NewRoutine, at: At, sourc
   return { ok: written(made, 'createRoutine'), tz: brand.tz }
 }
 
-export interface RoutinePatch {
+export interface RoutinePatch extends Partial<StoredSchedule> {
   instruction?: string
-  days_mask?: number
-  hour?: number
-  minute?: number
   missed?: 'skip' | 'catch_up'
   enabled?: boolean
 }
@@ -142,11 +137,12 @@ export async function updateRoutine(db: D1Database, id: string, ifRev: number, p
   if (r.origin === 'system' && p.instruction !== undefined) return { refused: 'system_instruction' }
   const next = {
     instruction: p.instruction ?? r.instruction, days_mask: p.days_mask ?? r.days_mask, hour: p.hour ?? r.hour,
-    minute: p.minute ?? r.minute, missed: p.missed ?? r.missed, enabled: p.enabled === undefined ? r.enabled : p.enabled ? 1 : 0,
+    minute: p.minute ?? r.minute, more_times: p.more_times === undefined ? r.more_times : p.more_times,
+    month_day: p.month_day === undefined ? r.month_day : p.month_day, missed: p.missed ?? r.missed, enabled: p.enabled === undefined ? r.enabled : p.enabled ? 1 : 0,
   }
   const changed: ('instruction' | 'schedule' | 'missed')[] = []
   if (next.instruction !== r.instruction) changed.push('instruction')
-  if (next.days_mask !== r.days_mask || next.hour !== r.hour || next.minute !== r.minute) changed.push('schedule')
+  if (next.days_mask !== r.days_mask || next.hour !== r.hour || next.minute !== r.minute || next.more_times !== r.more_times || next.month_day !== r.month_day) changed.push('schedule')
   if (next.missed !== r.missed) changed.push('missed')
   const enabledChanged = next.enabled !== r.enabled
   if (changed.length === 0 && !enabledChanged) {
@@ -157,10 +153,10 @@ export async function updateRoutine(db: D1Database, id: string, ifRev: number, p
   const resetCursor = changed.includes('schedule') || enabledChanged ? 1 : 0
   const stmts = [
     db.prepare(
-      `UPDATE routines SET instruction = ?, days_mask = ?, hour = ?, minute = ?, missed = ?, enabled = ?,
+      `UPDATE routines SET instruction = ?, days_mask = ?, hour = ?, minute = ?, more_times = ?, month_day = ?, missed = ?, enabled = ?,
           checked_until_ms = CASE WHEN ? = 1 THEN ? ELSE checked_until_ms END, updated_at_ms = ?, rev = rev + 1, req_id = ?
         WHERE id = ? AND rev = ? AND deleted_at_ms IS NULL AND ${MAY_MANAGE} RETURNING *`,
-    ).bind(next.instruction, next.days_mask, next.hour, next.minute, next.missed, next.enabled, resetCursor, at.nowMs, at.nowMs, stamp, id, ifRev, ...manageParams(at)),
+    ).bind(next.instruction, next.days_mask, next.hour, next.minute, next.more_times, next.month_day, next.missed, next.enabled, resetCursor, at.nowMs, at.nowMs, stamp, id, ifRev, ...manageParams(at)),
   ]
   if (changed.length > 0) stmts.push(routineAudit(db, at, { action: 'routine.updated', routineId: id, changed }, id, stamped(id, stamp)))
   if (enabledChanged) stmts.push(routineAudit(db, at, { action: 'routine.enabled', routineId: id, on: next.enabled === 1 }, id, stamped(id, stamp)))

@@ -20,7 +20,7 @@ import { useUi } from '../../state/store'
 import { cn } from '@/lib/utils'
 import { Button, Icon, IconTile } from '../../ui'
 import {
-  ALWAYS_STAYS, answeredToast, batchApprovedToast, buttonsOf, coversOf, holdLeftMs, holdText, isTable, moreArrivedText, outcomeOf, previewRows,
+  ALWAYS_STAYS, alwaysCoversOf, answeredToast, batchApprovedToast, buttonsOf, coversOf, holdLeftMs, holdText, isTable, moreArrivedText, outcomeOf, previewRows,
   refusalOf, riskLine, settleDelayMs, settling, showsFullList, subtitleOf, tableTotal,
 } from './ask-card'
 import type { CardButton, Whose } from './ask-card'
@@ -104,6 +104,7 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
   const [now, setNow] = useState(() => Date.now())
   const showToast = useUi(s => s.showToast)
   const titleId = useId()
+  const alwaysId = useId()
   // The newest rev seen, so an older answer arriving late never replaces a newer card.
   const rev = useRef(initial?.rev ?? 0)
   const tries = useRef(0)
@@ -234,6 +235,8 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
   }
 
   const buttons = gone ? [] : buttonsOf(card)
+  // Stage 2 A4 (design 4B): what Always allow covers, one line above the buttons; the button stays short.
+  const always = alwaysCoversOf(card, buttons)
   // A card gone from the server (not found on a read) no longer says where it was: it may have gone out or not.
   const outcome = gone ? GONE_TEXT : outcomeOf(card, whose)
   const alwaysStays = allowedAlways && card.state === 'undone'
@@ -345,11 +348,17 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
           <Icon name="schedule" size={17} /><span role="timer" aria-live="off">{holdLine}</span>
         </p>
       )}
+      {always && (
+        <p id={alwaysId} className="m-0 mx-4.5 mt-3 text-sm text-pretty text-muted-foreground wrap-anywhere" data-card-always>
+          <b className="font-strong text-foreground">Always allow</b> covers {always}
+        </p>
+      )}
       {buttons.length > 0 && (
         <div data-card-actions className="flex flex-wrap gap-2 px-4.5 pt-3.5">
           {buttons.map(b => (
             <Button key={b.key} variant={b.primary ? 'primary' : 'outline'} disabled={busy} {...pressStart(b.key)} onClick={() => press(b)}
-              aria-label={b.kind === 'answer' ? undefined : `${b.label}: ${card.title}`}>{b.label}</Button>
+              aria-label={b.kind === 'answer' ? undefined : `${b.label}: ${card.title}`}
+              aria-describedby={always && b.key === 'always' ? alwaysId : undefined}>{b.label}</Button>
           ))}
         </div>
       )}

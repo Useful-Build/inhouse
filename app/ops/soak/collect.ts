@@ -138,7 +138,7 @@ async function guards(db: SoakDb, s: number, e: number, canaries: readonly strin
 
 /**
  * The egress record's day against the day's fetch rule. The rule is the server's own `webFetchMode` over the brand's
- * `t:webfetch_mode` and `t:webfetch` rows (M3-J): in `open` no host is off the list; in `list` the listed hosts are the
+ * `t:webfetch_mode` row, and the `t:webfetch` list for the hosts (M3-J, A2): in `open` no host is off the list; in `list` the listed hosts are the
  * only ones allowed, and none when the list is empty, missing or broken. The settings rows keep only the current value
  * and its last write time (and the audit log keeps a list redacted), so the day's rule is known only when both rows were
  * last written before the day began; otherwise, or when the record can't be read, the facet is unreadable.
@@ -161,7 +161,7 @@ async function egressDay(db: SoakDb, s: number, e: number): Promise<EgressFacet>
     try { return JSON.parse(String(row.value_json)) as unknown } catch { return BROKEN }
   }
   const hosts = stored('t:webfetch')
-  const mode = webFetchMode(stored('t:webfetch_mode'), hosts)
+  const mode = webFetchMode(stored('t:webfetch_mode'))
   const listed = new Set(typeof hosts === 'string' ? parseHostlist(hosts) ?? [] : [])
   // As the egress's checks see a host (lowercase, one trailing dot dropped): a row written another way is judged the same.
   const offList = mode === 'open' ? [] : [...new Set(allowed.map(r => String(r.host).replace(/\.$/, '').toLowerCase()).filter(h => !listed.has(h)))].sort()

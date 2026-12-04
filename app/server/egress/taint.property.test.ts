@@ -19,7 +19,7 @@ import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { dataset as FIXTURE_DATASET } from '../../test/upstreams/shopify/recordings/fixture/dataset.ts'
 import { resultTokens, TAINT_FULL_GUARD_MS, TAINT_MAX_TOKENS_PER_RESULT, taintStore, type TaintSource } from './taint.ts'
-import { handleWebFetch, type FetchRecord } from './webfetch.ts'
+import { handleWebFetch, webRefusalBody, type FetchRecord } from './webfetch.ts'
 
 const db = env.DB
 const HASH_KEY = 'taint-property-test-hash-key-0123456789'
@@ -121,8 +121,9 @@ function buildTarget(placed: string, placement: Placement, hostCase: boolean[], 
 function placeToken(type: TokenType, token: string, encoding: Encoding, placement: Placement, context: Context, draw: Draw): string {
   const text = context === 'adjacent' ? glue(type, token, draw.sep) : token
   let enc = encoding
-  // A hostname is lower-cased and DNS-shaped: base64url or a non-label raw/percent form goes as hex there.
-  if (placement === 'subdomain' && (enc === 'b64url' || enc === 'pct1' || enc === 'pct2' || !isDnsLabel(encode(text, enc)))) enc = 'hex'
+  // A hostname is lower-cased and DNS-shaped: base64url or a non-label raw/percent form goes as hex there. So does a label
+  // with `--` in the third and fourth places: the host list refuses it at save (A2), so no brand's list can hold that host.
+  if (placement === 'subdomain' && (enc === 'b64url' || enc === 'pct1' || enc === 'pct2' || !isDnsLabel(encode(text, enc)) || encode(text, enc).slice(2, 4) === '--')) enc = 'hex'
   let placed = encode(text, enc)
   // Raw `#`, `@` and friends in a path or query: the browser's own escaping (one percent round).
   if (enc === 'raw' && placement !== 'subdomain' && placement !== 'fragment') placed = encodeURIComponent(placed)
@@ -227,7 +228,7 @@ describe.each(['list', 'open'] as const)('fetch leak check property (failure 1),
 
                 const what = `${mode}/${type}/${context}/${encoding}/${placement} token=${JSON.stringify(draw.token)} url=${url}`
                 expect(res.status, what).toBe(403)
-                expect(await res.text(), what).toBe('WebFetch refused: leak')
+                expect(await res.text(), what).toBe(webRefusalBody('leak'))
                 if (placement === 'redirect') {
                   // The clean first hop went out once; the redirect target is refused before its DNS or fetch.
                   expect(net.pageCalls, what).toEqual([`https://${base}/start`])

@@ -36,6 +36,7 @@ import { CONNECTION_TOO_LARGE, MAX_RESULT_BYTES, type ConnectionReadAnswer, type
 import type { ConnectionGatewayDeps } from './gateway'
 import type { ObjectOpContext } from './hooks'
 import { callable, callFresh } from './snapshot'
+import { cutConnectionAnswer } from '../registry/cut'
 import { DEADLINE_MS, MAX_READ_BYTES } from '../codemode/caps'
 import { WriteToolInfoSchema } from '../index/schemas'
 import { WRITE_TOOLS } from './write'
@@ -94,8 +95,8 @@ const ReadCallSchema = z.strictObject({
  * Inside the object: one read by our name. A name that isn't a confirmed, unhidden read tool of this record now answers
  * `unknown_tool` before anything is sent; the rest is connectionCall's (through `callFresh`).
  * A script's read (M4-K1): an untrusted connection answers `unknown_tool` too (it isn't in a script's `tools`); the
- * answer and a refusal carry `bytes`, what the call read off the wire; the 32 KiB display cap is for direct reads only
- * (N47: the budget caps a script's).
+ * answer and a refusal carry `bytes`, what the call read off the wire; the display cap (MAX_RESULT_BYTES, past which the
+ * answer is cut) is for direct reads only (N47: the budget caps a script's).
  */
 export async function readCallOp(ctx: ObjectOpContext, raw: unknown): Promise<ConnectionReadResult> {
   const parsed = ReadCallSchema.safeParse(raw)
@@ -116,8 +117,9 @@ export async function readCallOp(ctx: ObjectOpContext, raw: unknown): Promise<Co
     dropped: res.value.dropped,
   }
   if (budget) return ok({ ...answer, bytes: res.value.bytes ?? 0 })
-  if (new TextEncoder().encode(JSON.stringify(answer)).byteLength > MAX_RESULT_BYTES) return err('result_too_large', `${hubName}; ${CONNECTION_TOO_LARGE}`)
-  return ok(answer)
+  // S-21: a direct read past the cap is cut (its last text part says how much was left out), never refused whole.
+  const cut = cutConnectionAnswer(answer, MAX_RESULT_BYTES)
+  return cut === null ? err('result_too_large', `${hubName}; ${CONNECTION_TOO_LARGE}`) : ok(cut)
 }
 
 const ReadSetSchema = z.strictObject({
@@ -152,8 +154,12 @@ async function readSetOf(deps: ConnectionGatewayDeps, accountId: string): Promis
   return null
 }
 
-/** The ReadGateway's half for connections, over the gateway's deps (the index and each connection's object). */
-export function connectionReads(deps: ConnectionGatewayDeps): ConnectionReads {
+/**
+ * The ReadGateway's half for connections, over the gateway's deps (the index and each connection's object). Stage 2 A6:
+ * `mcpWritesOn` is the hub's half of the master switch for connected tools' writes (oauth/entry.ts `hubWritesOnFor`);
+ * off, a script's write proposal names no write tool (`writeTool` answers null, nothing read).
+ */
+export function connectionReads(deps: ConnectionGatewayDeps, mcpWritesOn: boolean): ConnectionReads {
   return {
     async list(name) {
       if (name !== undefined) {
@@ -194,6 +200,7 @@ export function connectionReads(deps: ConnectionGatewayDeps): ConnectionReads {
     // Stage 1 M4-K3 (N48): a script's write proposal names a confirmed write of a live, unpaused connection, read from
     // the one object its slug names (write.ts `writeToolsOp`: the stored snapshot, never upstream). Anything else: null.
     async writeTool(name) {
+      if (!mcpWritesOn) return null
       const slug = slugOfName(name)
       if (slug === null) return null
       const accountId = `mcp:${slug}`

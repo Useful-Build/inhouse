@@ -13,7 +13,8 @@ import {
   TAINT_FULL_GUARD_MS, TAINT_TTL_MS, TaintOverflowError, taintStore, type TaintStore,
 } from './taint.ts'
 import { egressRequest, GRANT, harness } from './testing/harness.ts'
-import { handleWebFetch, type FetchRecord } from './webfetch.ts'
+import { handleWebFetch, webRefusalBody, type FetchRecord } from './webfetch.ts'
+import { decodeJsonEscapes } from '../../shared/taint/tokens.ts'
 
 const db = env.DB
 const HASH_KEY = 'taint-unit-test-hash-key-0123456789'
@@ -99,6 +100,22 @@ describe('JSON-aware capture (escapes never glue characters onto a token)', () =
   it('reads a body that is not JSON, and a text file, as raw text', () => {
     expect(resultTokens('event: message\ndata: alice@example.com', { route: 'mcp' })).toEqual(['alice@example.com'])
     expect(resultTokens('email,order\nprivate@example.com,#4099\n', { route: 'files', contentType: 'text/csv' })).toEqual(['private@example.com', '#4099'])
+  })
+
+  it('#902 round 1: JSON cut short (it no longer parses) is read with its escapes decoded too, so the clean tokens are captured', () => {
+    const doc = JSON.stringify({ body: `Contacts:\njohn.smith@example.com\n4f9c2d7e-1b3a-4c5d-8e9f-0a1b2c3d4e5f\tjane.doe@example.org\r\nref "ord_AbC123def456"\u2028 and the rest of the page` })
+    const cut = doc.slice(0, -10)
+    expect(() => JSON.parse(cut)).toThrow()
+    const tokens = resultTokens(hubBody({ texts: [cut, 'cut here: 10 more bytes'] }), { route: 'hub', tool: null })
+    expect(tokens).toEqual(expect.arrayContaining(['john.smith@example.com', 'jane.doe@example.org', '4f9c2d7e-1b3a-4c5d-8e9f-0a1b2c3d4e5f', 'ord_abc123def456']))
+    // #902 round 2: JSON encoded inside JSON, cut short: `\\n` after one decode, still read clean.
+    const nested = JSON.stringify({ result: JSON.stringify({ notes: 'Contacts:\njohn.smith@example.com\n' + 'lorem '.repeat(50) }) }).slice(0, -20)
+    expect(() => JSON.parse(nested)).toThrow()
+    expect(resultTokens(hubBody({ texts: [nested, 'cut here: 20 more bytes'] }), { route: 'hub', tool: null })).toContain('john.smith@example.com')
+    // The raw form is still read too (fail closed), so the glued token is there beside the clean one.
+    expect(tokens).toContain('njohn.smith@example.com')
+    // An escaped backslash stays a backslash: `\\n` decodes to a backslash and an `n`, never a line break.
+    expect(decodeJsonEscapes('a\\\\nb\\u00e9\\"')).toBe('a\\nbé"')
   })
 
   it('keeps a JSON number past 2^53 exactly', () => {
@@ -638,7 +655,7 @@ describe('fail closed on capture and check failures', () => {
     })
     await Promise.all(later)
     expect(res.status).toBe(403)
-    expect(await res.text()).toBe('WebFetch refused: leak')
+    expect(await res.text()).toBe(webRefusalBody('leak'))
     expect(networkCalls).toEqual([])
     expect(logs.some(l => l.event === 'webfetch_leak_check_failed')).toBe(true)
     expect(records).toEqual([{ host: 'docs.example.com', verdict: 'refused', code: 'leak' }])
@@ -680,7 +697,7 @@ describe('end-to-end on real D1: /hub/ read then WebFetch to a listed host', () 
       waitUntil: () => undefined,
     })
     expect(fetchRes.status).toBe(403)
-    expect(await fetchRes.text()).toBe('WebFetch refused: leak')
+    expect(await fetchRes.text()).toBe(webRefusalBody('leak'))
     expect(networkCalls).toEqual([])
   })
 })

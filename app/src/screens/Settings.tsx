@@ -92,9 +92,8 @@ const ANY_SITE = 'Any public website'
 const LISTED_SITES = 'Only the websites listed'
 
 /**
- * The websites it may open: a choice first, then the list. Nothing saved is any public website; choosing the list saves
- * it empty at once, which blocks every website until some are added (so an empty list is a deliberate choice, never a
- * blur that saves nothing); going back clears the list, after asking when it has websites in it.
+ * The websites it may open: a choice first, then the list. Since A2 the choice is always pinned (only the Inhouse team
+ * saves a mode, and no mode is the list), so it shows what the server decides; the list is the Admin's to edit.
  */
 function HostsField({ row, disabled, onAsk }: { row: Row; disabled: boolean; onAsk: (a: Ask) => void }) {
   const save = (value: string | null) => tell(agent.setSetting(row.key!, value), row)

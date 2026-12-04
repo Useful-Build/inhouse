@@ -8,6 +8,7 @@ import { WRITE_OPERATIONS, type WriteRequest, type WriteResult } from '../index/
 import { hubError } from '../index/errors'
 import { log } from '../index/log'
 import { CONNECTION_ACCOUNT_ID, HubErrorCodeSchema, ServerToolNameSchema, WriteRequestSchema, WriteResultSchema } from '../index/schemas'
+import { argsHaveFormatChars, argsHaveReservedKeys } from '../../shared/mcp-args-guard'
 import { settledAnswer } from '../../shared/rpc-answer'
 import { WRITE_CALL, type McpWriteInput } from '../connections/write-call'
 import { WRITE_HANDLERS } from '../packs/writes'
@@ -35,16 +36,13 @@ export type WriteGatewayDeps = {
    * while `mcpWritesOn` is true; the arguments are checked first (`McpWriteArgsSchema`).
    */
   mcpToolCall(input: McpWriteInput): Promise<WriteResult>
-  /** Stage 1 M4-W2 (N46, N51): the hub's half of `MCP_WRITES_ON`. False: every MCP write is refused, `sent: 'no'`. */
+  /**
+   * Stage 2 A6: the hub's half of the master switch for writes in tools connected by address (connections/mcp-writes.ts
+   * `hubMcpWritesOn`). False: every MCP write is refused, `sent: 'no'`.
+   */
   mcpWritesOn: boolean
   now?: () => number
 }
-
-/**
- * Stage 1 M4-W2 (N46, N51): whether MCP writes may go out from this hub. Off in every deployable build; nothing in M4
- * flips it. The test build turns it on for its own specs (compiled in AND switched on, entry.ts).
- */
-export const MCP_WRITES_ON = false
 
 /** Stage 1 M4-W2 (N46): an MCP write's arguments as the product sends them: the server's tool name and the model's arguments. */
 export const McpWriteArgsSchema = z.strictObject({ tool: ServerToolNameSchema, arguments: z.record(z.string(), z.unknown()) })
@@ -127,10 +125,11 @@ export async function runWriteAction(deps: WriteGatewayDeps, req: WriteRequest):
       break
     case 'mcp.tool.call': {
       // Stage 1 M4-W2 (N46): the switch first, then the arguments, then the pins (the schema already holds all three
-      // together for this operation); only then the connection's object. Each refusal here sent nothing.
+      // together for this operation; a `__proto__`, `constructor` or `prototype` key or a Unicode format character in the raw
+      // arguments is refused here too, whatever stored the call); only then the connection's object. Each refusal here sent nothing.
       const mcpArgs = McpWriteArgsSchema.safeParse(args)
       if (!deps.mcpWritesOn) result = { ok: false, error: hubError('not_configured', 'mcp_writes_off'), sent: 'no' }
-      else if (!mcpArgs.success || expect.generation === undefined || expect.defHash === undefined || expect.policyRev === undefined) {
+      else if (!mcpArgs.success || argsHaveReservedKeys(args) || argsHaveFormatChars(args) || expect.generation === undefined || expect.defHash === undefined || expect.policyRev === undefined) {
         result = { ok: false, error: hubError('invalid_args', 'args'), sent: 'no' }
       } else {
         result = await deps.mcpToolCall({
