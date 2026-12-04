@@ -122,7 +122,7 @@ const SEND_HOLD_MS = 10_000
 const THINKING_STEP_MS = 800
 
 const initialState = (): AgentState => ({
-  approved: {}, sent: {}, undone: {}, edits: {}, paused: null, toggles: {},
+  approved: {}, sent: {}, undone: {}, edits: {}, paused: null, toggles: { 't:websearch': true },
   routinesExtra: [], skillsExtra: [], requestedTools: {}, requestedSkills: {}, toolPaused: {},
   forgot: {}, settings: {}, teamRequests: [], readNotices: {}, libraryDeleted: {},
   setAside: {},
@@ -564,7 +564,7 @@ const sanitize = (raw: unknown): Loaded => {
     if (/^a:\d+$/.test(k)) { const a = v === 'Anyone who approves' ? 'anyone' : v.startsWith('m_') ? v : ID_BY_NAME.get(v); if (a && (a === 'anyone' || knownIds.has(a))) settings[k] = a; else drop(`settings.${k}`); continue }
     settings[k] = v
   }
-  const toggles = recOf(raw.toggles, (x): x is boolean => typeof x === 'boolean')
+  const toggles = raw.toggles === undefined ? { 't:websearch': true } : recOf(raw.toggles, (x): x is boolean => typeof x === 'boolean')
   delete toggles['d:support']
   // What the demo once offered and no longer does (#747): a saved approval, send or note on a problem that has no draft
   // (the reorder, the Kestrel chase and the customer emails are findings now), or a note on a Slack post (it has no edit),

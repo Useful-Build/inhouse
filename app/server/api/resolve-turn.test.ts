@@ -21,28 +21,28 @@ const store = (values: Record<string, unknown>) => ({
 })
 
 describe('resolveTurnSettings (F)', () => {
-  it('defaults: the catalogue effort, Haiku as the side model, 50 turns, no WebFetch host until an Admin lists one (A2), web search on', async () => {
+  it('defaults: the catalogue effort, Haiku as the side model, 50 turns, no WebFetch host until an Admin lists one (A2), web search off without a row', async () => {
     expect(await resolveTurnSettings(store({}), 'sonnet')).toEqual({
-      model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5', maxTurns: 50, webFetchDomains: [], webSearch: true,
+      model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5', maxTurns: 50, webFetchDomains: [], webSearch: false,
       subagentModel: 'claude-sonnet-5-5',
     })
     // A2: a brand that never set a list or a mode reaches no host (never open): no row, or a value reset to null.
     for (const list of [{ 't:webfetch': null }, { 't:webfetch': null, 't:webfetch_mode': null }, { 't:webfetch_mode': null }])
-      expect(await resolveTurnSettings(store(list), 'sonnet'), JSON.stringify(list)).toMatchObject({ webFetchDomains: [], webSearch: true })
+      expect(await resolveTurnSettings(store(list), 'sonnet'), JSON.stringify(list)).toMatchObject({ webFetchDomains: [], webSearch: false })
     // An Admin's list with no mode set is exactly that list.
     expect(await resolveTurnSettings(store({ 't:webfetch': 'example.com' }), 'sonnet')).toMatchObject({ webFetchDomains: ['example.com'] })
     // #744: a list saved empty on purpose ("Leave empty to block all websites") stays blocked with no mode set, as with a null mode.
     for (const list of [{ 't:webfetch': '' }, { 't:webfetch': '', 't:webfetch_mode': null }])
-      expect(await resolveTurnSettings(store(list), 'sonnet'), JSON.stringify(list)).toMatchObject({ webFetchDomains: [], webSearch: true })
+      expect(await resolveTurnSettings(store(list), 'sonnet'), JSON.stringify(list)).toMatchObject({ webFetchDomains: [], webSearch: false })
     // The Inhouse team can still keep a brand to no host: `list` set on purpose with an empty or missing list.
     for (const list of [{ 't:webfetch': '' }, {}]) expect(await resolveTurnSettings(store({ ...list, 't:webfetch_mode': 'list' }), 'sonnet'), JSON.stringify(list)).toMatchObject({ webFetchDomains: [] })
     // A host list that breaks the rule is a list, not "no list": none, fail closed.
     expect(await resolveTurnSettings(store({ 't:webfetch': 'not a list!' }), 'sonnet')).toMatchObject({ webFetchDomains: [] })
   })
 
-  it('web search is on by default (missing, reset or true); false or any other value is off', async () => {
-    for (const v of [true, null, undefined]) expect(await resolveTurnSettings(store(v === undefined ? {} : { 't:websearch': v }), 'sonnet'), String(v)).toMatchObject({ webSearch: true })
-    for (const v of [false, 'true', 'on', 1]) expect(await resolveTurnSettings(store({ 't:websearch': v }), 'sonnet'), String(v)).toMatchObject({ webSearch: false })
+  it('web search is on only when t:websearch is stored true; missing, reset, false or any other value is off', async () => {
+    expect(await resolveTurnSettings(store({ 't:websearch': true }), 'sonnet')).toMatchObject({ webSearch: true })
+    for (const v of [undefined, null, false, 'true', 'on', 1]) expect(await resolveTurnSettings(store(v === undefined ? {} : { 't:websearch': v }), 'sonnet'), String(v)).toMatchObject({ webSearch: false })
   })
 
   it('reading web pages off leaves no fetch host whatever the list; on, reset or missing lets the list decide', async () => {

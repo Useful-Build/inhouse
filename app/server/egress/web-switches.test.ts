@@ -145,7 +145,7 @@ describe('the off switch at the network seam (failures 1 to 3)', () => {
       await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:webfetch_on', ?, 1, 1, 'x', 'r')").bind(JSON.stringify(v)).run()
       expect(await storedFetchOn(db)).toBe(v === true || v === null)
       expect(webFetchOn(v)).toBe(v === true || v === null)
-      expect(webSearchOn(v)).toBe(v === true || v === null)
+      expect(webSearchOn(v)).toBe(v === true)
     },
   )
 })
@@ -206,10 +206,10 @@ describe('what a turn is resolved with (failure 4)', () => {
     await listHosts('example.com')
     expect(await submitSettings(db)).toMatchObject({ webFetchDomains: ['example.com'] })
   })
-  it('the defaults: search on (S-42), reading on (so the list decides)', async () => {
+  it('the defaults with no t:websearch row: search off (existing brands stay off, S-42), reading on (so the list decides)', async () => {
     await listHosts('example.com')
-    expect(await resolveTurnSettings(stores.settings, 'sonnet')).toMatchObject({ webSearch: true, webFetchDomains: ['example.com'] })
-    expect(await submitSettings(db)).toMatchObject({ webSearch: true, webFetchDomains: ['example.com'] })
+    expect(await resolveTurnSettings(stores.settings, 'sonnet')).toMatchObject({ webSearch: false, webFetchDomains: ['example.com'] })
+    expect(await submitSettings(db)).toMatchObject({ webSearch: false, webFetchDomains: ['example.com'] })
   })
 })
 

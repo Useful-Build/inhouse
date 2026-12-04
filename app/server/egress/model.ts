@@ -61,7 +61,7 @@ export async function modelRoute(request: Request, path: string, grant: RunGrant
   const resolved = entry ? resolveModel(entry.id, settings) : null
   if (!entry || !resolved || 'refused' in resolved) return messagesError(403, 'permission_error', 'model_off')
   const price = entry.price as Price
-  // The WebSearch switch (P8a S, S-42), from the brand's settings as they are now: on by default, off when stored false or invalid.
+  // The WebSearch switch (P8a S, S-42), from the brand's settings as they are now: on only when stored true (new brands seed it on; missing row stays off).
   const webSearch = webSearchOn(settings['t:websearch'])
 
   const headers = modelRequestHeaders(request.headers)

@@ -33,15 +33,22 @@ describe('the seed (failures 1, 2)', () => {
     expect(actions.filter(a => a === 'member.invited')).toHaveLength(4)
     expect(actions.filter(a => a === 'member.bound')).toHaveLength(3)
     expect(actions.filter(a => a === 'inhouse.first_sign_in')).toHaveLength(1)
-    expect(actions.filter(a => a === 'setting.changed')).toHaveLength(9)
+    expect(actions.filter(a => a === 'setting.changed')).toHaveLength(10)
     expect((await stores.settings.list(seeded.members.dana, 'personal')).map(s => s.key)).toEqual(['g:name', 'g:theme', 'n:weekly'])
     // P3 (p3-design section 11): the test build's brand has a spending cap, or every E2E turn is refused cap_reached.
     expect(await db.prepare("SELECT value_json FROM settings WHERE key = 's:cap'").first('value_json')).toBe('"$320"')
-    // S-42 and S-35: a newly seeded brand starts with web search on and 50 default steps; an explicit false turns search off.
+    // S-42 and S-35: a newly seeded brand seeds t:websearch = true and uses 50 default steps; an explicit false turns search off.
+    expect(await db.prepare("SELECT value_json FROM settings WHERE owner = 'brand' AND key = 't:websearch'").first('value_json')).toBe('true')
     expect(await resolveTurnSettings(stores.settings, 'sonnet')).toMatchObject({ webSearch: true, maxTurns: 50 })
-    await stores.settings.write({ owner: 'brand', scope: 'brand', key: 't:websearch', value: false, ifRev: 0 }, { actorId: seeded.members.admin, requestId: 'req-ws-off', nowMs: 1_800_000_999_000 })
+    await stores.settings.write({ owner: 'brand', scope: 'brand', key: 't:websearch', value: false, ifRev: 1 }, { actorId: seeded.members.admin, requestId: 'req-ws-off', nowMs: 1_800_000_999_000 })
     expect(await resolveTurnSettings(stores.settings, 'sonnet')).toMatchObject({ webSearch: false })
     await expect(seedBrand(db, stores, 1_800_000_000_000)).rejects.toThrow(/already has people/)
+  })
+
+  it('an existing brand with no t:websearch row keeps web search off (S-42)', async () => {
+    await reset(db)
+    expect(await db.prepare("SELECT value_json FROM settings WHERE owner = 'brand' AND key = 't:websearch'").first()).toBeNull()
+    expect(await resolveTurnSettings(stores.settings, 'sonnet')).toMatchObject({ webSearch: false })
   })
 })
 
