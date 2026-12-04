@@ -1,14 +1,14 @@
-// Skills (P6a acceptance 7, route 79). Every role sees the five built-in skills, each with no stage tag at Watch.
+// Skills (P6a acceptance 7, route 79). Every role sees the six built-in skills, each with no stage tag at Watch.
 // The built-ins precede any brand skills, whose access and metadata are covered in brand-skills.spec.ts.
 // This spec uses the API and runs on deployed test builds too.
 import { expect, test } from '@playwright/test'
 import { actor, call, expectError } from './kit.ts'
 import type { Who } from './kit.ts'
 
-const BUILT_INS = ['dataviz', 'pdf', 'word', 'spreadsheet', 'skill-creator']
+const BUILT_INS = ['dataviz', 'pdf', 'word', 'spreadsheet', 'slides', 'skill-creator']
 
 for (const who of ['admin', 'memberA', 'memberB', 'inhouse'] as Who[]) {
-  test(`${who} gets all five built-in skills first, none with a stage`, async ({ request }) => {
+  test(`${who} gets all six built-in skills first, none with a stage`, async ({ request }) => {
     const r = await call(request, actor(who), 'GET', '/api/skills')
     expect(r.status, r.text).toBe(200)
     const skills = r.json as { n: string; d: string; icon: string; need: number; by: string; mine?: boolean }[]

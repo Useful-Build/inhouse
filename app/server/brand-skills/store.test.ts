@@ -247,7 +247,7 @@ describe('routes 79, 84 and 85', () => {
   it("lists ours, then the brand's the reader sees with its maker's name and sharing; canChange is the maker's and an admin's, never the Inhouse team's", async () => {
     const s = await made(DANA, skill('weekly-report'))
     const list = async (p: Parameters<typeof ctx>[1]) => (await route(listSkills, p, { path: '/api/skills' })).body as Record<string, unknown>[] & { n: string }[]
-    const OURS = ['dataviz', 'pdf', 'word', 'spreadsheet', 'skill-creator']
+    const OURS = ['dataviz', 'pdf', 'word', 'spreadsheet', 'slides', 'skill-creator']
     // Private: its maker and an admin see it (the admin with its owner and state); another member and the Inhouse team don't.
     const asLeo = await route(listSkills, personPrincipal(LEO, 'member'), { path: '/api/skills' })
     expect(asLeo.status).toBe(200)
@@ -263,7 +263,7 @@ describe('routes 79, 84 and 85', () => {
     expect((await list(personPrincipal(DANA, 'member'))).at(-1)!.canChange).toBe(true)
     expect((await list(personPrincipal(ADMIN, 'admin'))).at(-1)!.canChange).toBe(true)
     expect((await list(inhouse as never)).at(-1)).toMatchObject({ n: 'weekly-report', canChange: false })
-    for (const x of (await list(personPrincipal(LEO, 'member'))).slice(0, 5)) expect(x.mine).toBeUndefined()
+    for (const x of (await list(personPrincipal(LEO, 'member'))).slice(0, OURS.length)) expect(x.mine).toBeUndefined()
   })
 
   it("reads one of ours (frontmatter and the licence note dropped) and a brand skill the reader sees; an unknown, ill-formed or unseen name is 404", async () => {

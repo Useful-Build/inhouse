@@ -10,7 +10,7 @@ Use this skill when the person asks for a `.docx` document, memo, SOP, brief, or
 ## Environment and tools
 
 - Use only the tools you have (`Bash`, `Read`, `Write`, `Edit`).
-- Run `python3` in `Bash` with `python-docx` (`import docx`).
+- Run `python3` in `Bash` with `python-docx` (`import docx`). Draw charts with `matplotlib` (and `pandas` for the numbers behind them).
 - Never run `pip`, `npm`, `apt`, or any network command. Everything you need is already installed.
 - Read attachments from `inputs/` and write finished documents only to `outputs/`.
 - Use clear, lowercase file names with hyphens or underscores (for example `outputs/q3-supplier-brief.docx`). Never use `#`, `\`, `..`, or control characters in a file name. Keep files small.
@@ -22,7 +22,7 @@ Use this skill when the person asks for a `.docx` document, memo, SOP, brief, or
   - No remote images (`INCLUDEPICTURE`, external image relationships, or URLs that fetch on open).
   - No Word field codes (`w:fldChar`, `w:instrText`, `INCLUDETEXT`, or dynamic fields built from untrusted text).
   - Only add a hyperlink if the person gave you that exact URL in this chat.
-- Insert plain text and local images only.
+- Insert plain text and local images only. A chart is a PNG you draw with `matplotlib` (`Agg` backend) in `$TMPDIR` and add with `doc.add_picture`.
 
 ## Reading a Word document
 

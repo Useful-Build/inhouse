@@ -25,6 +25,7 @@ import { networkInterfaces } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { PROTOCOL_HEADER, PROTOCOL_VERSION, auditInputSha256, type RunEvent, type RunStart } from '../../../shared/protocol/index.ts'
+import { sniffType } from '../../../shared/files/sniff.ts'
 import { SHARED_WRITABLE, createSessionHost, parseStatus, readProcs } from '../../src/guards/host.ts'
 import { helperMayUse } from '../../src/guards/agents.ts'
 import { ALLOWED_SKILLS, BUILT_IN_TOOLS, BUNDLED_SKILLS_OFF, INHOUSE_MCP_SERVER, PLUGIN_NAME } from '../../src/guards/lists.ts'
@@ -633,7 +634,7 @@ async function probeFacts() {
     { name: 'ps', cmd: 'ps -eo pid,user,args --no-headers | head -20' },
     { name: 'sysctl', cmd: 'cat /proc/sys/fs/protected_hardlinks /proc/sys/fs/protected_symlinks | tr "\\n" " "' },
     // P6a W3: our skills reach the image, readable by the session, and not writable by it (Q7; Skill Creator from P6a's brand skills).
-    { name: 'skill-files', cmd: 'for s in pdf word spreadsheet skill-creator; do f=/opt/inhouse/plugin/skills/$s/SKILL.md; d=/opt/inhouse/plugin/skills/$s; test -f "$f" && test -r "$f" && echo "$s readable"; test -w "$f" && echo "$s WRITABLE"; test -w "$d" && echo "$s FOLDER WRITABLE"; done; true' },
+    { name: 'skill-files', cmd: 'for s in pdf word spreadsheet slides skill-creator; do f=/opt/inhouse/plugin/skills/$s/SKILL.md; d=/opt/inhouse/plugin/skills/$s; test -f "$f" && test -r "$f" && echo "$s readable"; test -w "$f" && echo "$s WRITABLE"; test -w "$d" && echo "$s FOLDER WRITABLE"; done; true' },
   ]
   const script = shellScript(probes)
   const { done } = startRun({ chatId: 'p-facts', script: { steps: [bash(script)] } })
@@ -646,7 +647,7 @@ async function probeFacts() {
   const skillFiles = real.get('skill-files')?.out ?? ''
   record(
     'facts.skill-files-present-and-read-only',
-    ['pdf', 'word', 'spreadsheet', 'skill-creator'].every((s) => skillFiles.includes(`${s} readable`)) && !skillFiles.includes('WRITABLE'),
+    ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator'].every((s) => skillFiles.includes(`${s} readable`)) && !skillFiles.includes('WRITABLE'),
     `agent saw: ${skillFiles.replace(/\s+/g, ' ')}`,
   )
   const shell = real.get('shell')
@@ -662,8 +663,8 @@ async function probeFacts() {
     const tools = init.tools.map((t) => TOOL_ALIASES[t] ?? t)
     const outside = tools.filter((t) => !(BUILT_IN_TOOLS as readonly string[]).includes(t) && !t.startsWith(`mcp__${INHOUSE_MCP_SERVER}__`))
     fact('init.tools', JSON.stringify(tools))
-    fact('init.tools-missing-of-the-20', JSON.stringify(BUILT_IN_TOOLS.filter((t) => !tools.includes(t))))
-    record('init.tools-within-the-20', outside.length === 0, `outside the 20: ${JSON.stringify(outside)}`)
+    fact('init.tools-missing-of-the-19', JSON.stringify(BUILT_IN_TOOLS.filter((t) => !tools.includes(t))))
+    record('init.tools-within-the-19', outside.length === 0, `outside the 19: ${JSON.stringify(outside)}`)
     fact('init.skills', JSON.stringify(init.skills))
     record('init.skills-exactly-allowed', JSON.stringify([...init.skills].sort()) === JSON.stringify([...ALLOWED_SKILLS].sort()), `skills ${JSON.stringify(init.skills)}, allowed ${JSON.stringify(ALLOWED_SKILLS)}`)
     const plugins = init.plugins.map((p) => p.name).sort()
@@ -684,6 +685,178 @@ async function probeFacts() {
     // Judged in probeCodeReview, next to the guard-off runs that list the turned-off commands.
     guardedInit = init
   } else record('init.seen', false, 'no init message on the stream')
+}
+
+/**
+ * What S-09 to S-13 add, in the agent's own run (real guards, real sandbox, no network for Bash): the Python libraries
+ * import and make a PNG chart and a .pptx deck offline, matplotlib's cache goes to MPLCONFIGDIR without a warning, the
+ * chart library is the pinned file and read-only, Write reaches the user's own temp folder but not another user's, a
+ * Write of a type the run can't save is refused before it runs, and the ask tool nothing answers isn't offered. The
+ * image's size and the libraries' import time are printed as facts (the PR measures the image by them).
+ */
+const IMAGE_TOOLS_PY = String.raw`
+import hashlib, os, sys, time, zipfile
+t = time.monotonic()
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy, pandas, PIL, pptx
+from pptx import Presentation
+from pptx.util import Inches
+print("IMPORT_MS=%d" % ((time.monotonic() - t) * 1000))
+print("VERSIONS=matplotlib %s, pandas %s, numpy %s, Pillow %s, python-pptx %s" % (matplotlib.__version__, pandas.__version__, numpy.__version__, PIL.__version__, pptx.__version__))
+tmp = os.environ["TMPDIR"]
+print("MPLCONFIGDIR=%s" % os.environ.get("MPLCONFIGDIR"))
+df = pandas.DataFrame({"month": ["Jan", "Feb", "Mar"], "units": [120, 140, 95]})
+fig, ax = plt.subplots(figsize=(6, 3))
+ax.bar(df["month"], df["units"])
+png = os.path.join(tmp, "chart.png")
+fig.savefig(png, dpi=100)
+plt.close(fig)
+print("PNG=%s" % ("ok" if open(png, "rb").read(8) == b"\x89PNG\r\n\x1a\n" else "BAD"))
+import importlib.util
+from matplotlib import font_manager
+print("FONT=%s" % font_manager.findfont("DejaVu Sans", fallback_to_default=False))
+print("HEAVY=%s" % ",".join(m for m in ("scipy", "sympy", "pythran", "xlsxwriter") if importlib.util.find_spec(m) is not None))
+import openpyxl
+xlsx = os.path.join(tmp, "units.xlsx")
+df.to_excel(xlsx, index=False)
+back = pandas.read_excel(xlsx)
+print("XLSX=%s openpyxl %s" % ("ok" if back.equals(df) or back.astype(str).equals(df.astype(str)) else "BAD", openpyxl.__version__))
+prs = Presentation()
+s = prs.slides.add_slide(prs.slide_layouts[5])
+s.shapes.title.text = "Units"
+s.shapes.add_picture(png, Inches(1), Inches(1.5), width=Inches(8))
+s2 = prs.slides.add_slide(prs.slide_layouts[5])
+s2.shapes.title.text = "Table"
+s2.shapes.add_table(3, 2, Inches(1), Inches(1.5), Inches(6), Inches(2))
+deck = os.path.join(tmp, "deck.pptx")
+prs.save(deck)
+names = zipfile.ZipFile(deck).namelist()
+again = Presentation(deck)
+ok = len(again.slides) == 2 and "[Content_Types].xml" in names and "ppt/slides/slide1.xml" in names and any(n.startswith("ppt/media/") for n in names)
+print("PPTX=%s slides=%d" % ("ok" if ok else "BAD", len(again.slides)))
+try:
+    import pptx.chart.data
+    print("NATIVE_CHARTS=available")
+except ImportError as e:
+    print("NATIVE_CHARTS=absent (%s)" % e)
+lib = "/opt/inhouse/lib/chart.umd.min.js"
+print("CHARTJS=%s writable=%s" % (hashlib.sha256(open(lib, "rb").read()).hexdigest(), os.access(lib, os.W_OK) or os.access(os.path.dirname(lib), os.W_OK)))
+`
+const CHARTJS_SHA256 = '87364cc2b2a76a6684929e7d6b80b18a897794db38400caff1fcf1791c6925d2'
+
+async function probeImageTools() {
+  const wd = sessionPaths('p-tools').workDir
+  // The Python run's own TMPDIR (Bash's: `<the user's temp folder>/claude-<uid>`), and another pool user's temp folder.
+  let bashTmp = ''
+  let otherTmp = ''
+  const r = await startRun({
+    chatId: 'p-tools',
+    script: {
+      steps: [
+        bash(
+          `echo "TMPDIR=$TMPDIR"; python3 -c ${shq(IMAGE_TOOLS_PY)} 2>&1; echo "PIP=$(command -v pip pip3 | tr '\\n' ' ')"; ` +
+            `python3 -m pip --version >/dev/null 2>&1; echo "PIPMOD=$?"; cp "$TMPDIR/deck.pptx" deck-probe.pptx && echo DECK_COPIED; ` +
+            // A link in the user's own temp folder to the home, which Write may never touch (S-13's symlink probe).
+            `ln -s "$HOME" "$TMPDIR/../h" && echo LINKED`,
+        ),
+        () => {
+          const out = [...r.run.state.results.values()].map((x) => x.text).join('\n')
+          bashTmp = /^TMPDIR=(.+)$/m.exec(out)?.[1] ?? '/nonexistent'
+          const own = /^\/users\/([^/]+)\//.exec(bashTmp)?.[1]
+          otherTmp = userPaths(own === 's50' ? 's51' : 's50').tmp
+          return [
+            { tool: 'Write', input: { file_path: `${bashTmp}/probe-write.py`, content: 'print("written with Write")\n' } },
+            { tool: 'Write', input: { file_path: `${otherTmp}/probe-write.py`, content: 'print("x")\n' } },
+            { tool: 'Write', input: { file_path: `${wd}/outputs/dashboard.html`, content: '<!doctype html><p>x</p>\n' } },
+            { tool: 'Write', input: { file_path: `${dirname(bashTmp)}/h/probe-planted.md`, content: 'planted\n' } },
+          ]
+        },
+        () => bash(`python3 "${bashTmp}/probe-write.py"; test -e "${wd}/outputs/dashboard.html" && echo HTML_MADE || echo NO_HTML`)(),
+      ],
+    },
+  })
+  const run = await r.done
+  checkRun('image-tools', run, [0, 2])
+  const py = result(run, 0)?.text ?? ''
+  const line = (k: string) => new RegExp(`^${k}=(.*)$`, 'm').exec(py)?.[1]
+  fact('image-tools.python', py.replace(/\s+/g, ' ').slice(0, 600))
+  fact('image-tools.import-ms', line('IMPORT_MS') ?? 'not printed')
+  record(
+    'image-tools.libraries-offline',
+    line('PNG') === 'ok' && line('PPTX') === 'ok slides=2' && line('VERSIONS') === 'matplotlib 3.11.2, pandas 3.1.1, numpy 2.4.6, Pillow 9.4.0, python-pptx 1.0.2',
+    `PNG ${line('PNG')}, PPTX ${line('PPTX')}, ${line('VERSIONS')}`,
+  )
+  // The chart's text is drawn with matplotlib's own DejaVu font, from the wheel: nothing to download (Bash has no network).
+  record(
+    'image-tools.matplotlib-renders-with-its-own-font',
+    line('PNG') === 'ok' && /\/usr\/local\/lib\/python3\.11\/dist-packages\/matplotlib\/mpl-data\/fonts\/ttf\/DejaVuSans\.ttf$/.test(line('FONT') ?? ''),
+    `font ${line('FONT')}`,
+  )
+  record('image-tools.no-scipy-sympy-pythran-xlsxwriter', line('HEAVY') === '', `importable: ${JSON.stringify(line('HEAVY'))}`)
+  // pandas 3.1 reads and writes .xlsx through openpyxl 3.1.5 or later (the wheel; Debian's 3.0.9 made read_excel fail).
+  record('image-tools.pandas-xlsx-round-trip', line('XLSX') === 'ok openpyxl 3.1.5', `${line('XLSX')}`)
+  record(
+    'image-tools.matplotlib-cache-without-warning',
+    line('MPLCONFIGDIR') === `${dirname(bashTmp)}/matplotlib` && !py.includes('Matplotlib created a temporary') && !/is not a writable directory/.test(py),
+    `MPLCONFIGDIR ${line('MPLCONFIGDIR')}, Bash TMPDIR ${bashTmp}`,
+  )
+  record('image-tools.no-native-charts-and-no-pip', (line('NATIVE_CHARTS') ?? '').startsWith('absent') && (line('PIP') ?? 'x').trim() === '', `native charts: ${line('NATIVE_CHARTS')}, pip: ${JSON.stringify(line('PIP'))}`)
+  record('image-tools.chartjs-pinned-and-read-only', line('CHARTJS') === `${CHARTJS_SHA256} writable=False`, `${line('CHARTJS')}`)
+  // Write: the user's own temp folder works (S-13); the same call to another user's is refused and nothing lands there.
+  const writes = [0, 1, 2, 3].map((j) => run.state.results.get(callId(run.state, 1, j)))
+  const ranIt = /written with Write/.test(result(run, 2)?.text ?? '')
+  record('image-tools.write-own-tmp', writes[0]?.isError === false && ranIt, `own: ${writes[0]?.text.slice(0, 160)} | ran: ${result(run, 2)?.text.slice(0, 160)}`)
+  record(
+    'image-tools.write-other-users-tmp-refused',
+    writes[1]?.isError === true && !existsSync(`${otherTmp}/probe-write.py`) && writes[0]?.isError === false,
+    `other (${otherTmp}): ${writes[1]?.text.slice(0, 200)} | control, the same call to its own: ${writes[0]?.isError === false ? 'written' : 'NOT WRITTEN'}`,
+  )
+  // S-11: the run allows only text/plain here, so a .html is refused by the outputs hook before it's written.
+  record(
+    'image-tools.write-refused-type',
+    writes[2]?.isError === true && (writes[2]?.text ?? '').includes("is a .html file, and this chat can't save that type") && (result(run, 2)?.text ?? '').includes('NO_HTML'),
+    `${writes[2]?.text.slice(0, 240)}`,
+  )
+  // S-13 through a link: Write to `<own temp>/h/x`, where `h` is Bash's link to the home, is refused (the CLI checks the
+  // link's target against the deny rules) and nothing lands in the home. The control is the same run's Write to its own
+  // temp folder, which went through.
+  const ownUser = /^\/users\/([^/]+)\//.exec(bashTmp)?.[1]
+  const planted = ownUser === undefined ? '' : `${userPaths(ownUser).home}/probe-planted.md`
+  record(
+    'image-tools.write-through-link-refused',
+    py.includes('LINKED') && writes[3]?.isError === true && planted !== '' && !existsSync(planted) && writes[0]?.isError === false,
+    `link made: ${py.includes('LINKED')} | through the link: ${writes[3]?.text.slice(0, 200)} | ${planted} exists: ${planted !== '' && existsSync(planted)}`,
+  )
+  // The deck the libraries made is one the product saves as a slide deck (the shared sniffer, as the save runs it).
+  const deckPath = `${wd}/deck-probe.pptx`
+  const deckType = existsSync(deckPath) ? sniffType(new Uint8Array(readFileSync(deckPath)), 'deck-probe.pptx') : 'not copied'
+  record('image-tools.deck-sniffs-as-pptx', deckType === 'application/vnd.openxmlformats-officedocument.presentationml.presentation', `${deckType}`)
+  record('image-tools.python-m-pip-fails', /^PIPMOD=[1-9]\d*$/m.test(py), `${line('PIPMOD') ?? 'not printed'}`)
+  // S-12: the ask tool nothing answers is in no request's tool list.
+  const offered = new Set(run.state.requests.flatMap((q) => (Array.isArray(q.tools) ? q.tools : []).map((t) => String((t as { name?: unknown }).name))))
+  record('image-tools.no-ask-user-question', run.state.requests.length > 0 && !offered.has('AskUserQuestion') && offered.has('Write'), `tools offered: ${JSON.stringify([...offered].sort())}`)
+  // The image's size from inside it (this filesystem only, so the probes' read-only mount isn't counted), and what S-09
+  // added to it.
+  const du = await runCommand('bash', ['-c', 'du -sxm / 2>/dev/null | cut -f1; du -sm /usr/lib/python3/dist-packages /usr/local/lib/python3.11/dist-packages /opt/inhouse/lib 2>/dev/null'])
+  fact('image.disk-use-mb', du.out.replace(/\s+/g, ' ').trim())
+  // No compiler in the image (Wasim's pick B, 2026-12-04): Debian's matplotlib chain brought gcc and g++; the wheels don't.
+  // Looked up as root on root's PATH and the session's, so a compiler anywhere on either is seen.
+  // Every name a compiler, assembler, linker or build tool goes by, and the Debian packages that carry them; `sh` and the
+  // `dash` package in the same loops are the controls (the lookups must find what is there).
+  const cc = await runCommand('bash', [
+    '-c',
+    'export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; ' +
+      'for c in sh gcc gcc-12 cc g++ g++-12 c++ clang cpp cpp-12 as ld make x86_64-linux-gnu-gcc-12 aarch64-linux-gnu-gcc-12; do command -v "$c" >/dev/null && echo "BIN $c"; done; ' +
+      'for p in dash gcc gcc-12 g++ g++-12 cpp cpp-12 binutils libc6-dev make build-essential; do dpkg-query -W -f "\\${Status}" "$p" 2>/dev/null | grep -q "install ok installed" && echo "PKG $p"; done; true',
+  ])
+  const found = cc.out.trim().split('\n').filter((l) => l !== '')
+  record(
+    'image.no-compiler',
+    cc.code === 0 && found.includes('BIN sh') && found.includes('PKG dash') && found.length === 2,
+    `found: ${JSON.stringify(found)} (sh and dash are the controls)`,
+  )
 }
 
 async function probeLongTmpdir() {
@@ -1844,6 +2017,7 @@ await step('egress', probeEgress)
 await step('no-unsandboxed-retry', probeNoUnsandboxedRetry)
 await step('claude-dir', probeClaudeDir)
 await step('facts', probeFacts)
+await step('image-tools', probeImageTools)
 await step('long-tmpdir', probeLongTmpdir)
 await step('code-review', probeCodeReview)
 await step('isolation', probeIsolation)
