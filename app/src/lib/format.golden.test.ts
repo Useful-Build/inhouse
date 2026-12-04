@@ -301,8 +301,9 @@ test('the C1 formatters write exactly the golden strings for every time, amount,
     // 882: the demo catch-up's PR 3 added the 4 chats it seeded (8), the question's bell notice (1) and 6 traces (54) to the 819.
     // 894: Stage 1 M4-U2b added the ticket chat (2), the changed tool's bell notice (1) and its trace (9) to the 882.
     // 896: S-20 added the sample HTML dashboard to the Library (its list date and viewer date).
-    // 906: Stage 2 S-38 added the demo's Library answer trace (10) to the 896.
-    expect(Object.keys(out).length).toBe(906)
+    // 905: U-02 added the late purchase orders trace (9), the demo's answer with a table between its notes.
+    // 915: Stage 2 S-38 added the demo's Library answer trace (10) to the 905.
+    expect(Object.keys(out).length).toBe(915)
     expect(out).toEqual(golden)
   } finally {
     vi.useRealTimers()

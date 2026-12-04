@@ -1,0 +1,94 @@
+// Chat bubbles, option B (U-02, Wasim's pick 2026-12-03; mockups in verify/stage1-build/chat-bubbles-mockups.html). While a
+// turn is live every part draws in its own place, in order: each text part as a quiet note bubble, each card where it came.
+// When the turn ends the last text part (with a table just before it) steps up into the answer card (the same element as
+// the first of them, so it never moves), and the notes
+// before it fold into the steps row ("4 updates · 9 steps"). With only one note nothing folds: a row that says "1 update"
+// costs more than the bubble it hides. Cards stay where they came: a draft or an action card is never pulled into the answer
+// card, and keeps its element from live to the end (`turnSlots`).
+import type { ChatMessage } from '../../agent/types'
+import type { TurnStep } from './view'
+
+export type AgentMsg = Extract<ChatMessage, { role: 'agent' }>
+
+/** How a finished turn draws: `lead` in order above the answer (its notes left out when `folded`), the answer card's parts, then the drafts. */
+export interface TurnLayout {
+  lead: AgentMsg[]
+  /** The notes the steps row holds; empty when nothing folds. */
+  folded: AgentMsg[]
+  answer: AgentMsg[]
+  /** The cards after the answer that stand on their own (`ownCard`): drafts and actions. */
+  drafts: AgentMsg[]
+}
+
+/** A draft or an action card: a card of its own, never inside the answer card. */
+export const ownCard = (m: AgentMsg): boolean => m.part.type === 'approval' || m.part.type === 'ask'
+
+/** Notes fold only from two up (the mockup's rule). */
+export const FOLD_FROM = 2
+
+export function turnLayout(ms: readonly AgentMsg[]): TurnLayout {
+  const last = ms.findLastIndex(m => m.part.type === 'text')
+  // No text (an error, a card alone): everything in the card as before, drafts after it.
+  if (last < 0) return { lead: [], folded: [], answer: ms.filter(m => !ownCard(m)), drafts: ms.filter(ownCard) }
+  // A table just before the answer's words is the answer's own (its numbers, then what they mean): it opens the card.
+  let first = last
+  while (first > 0 && ms[first - 1].part.type === 'table') first--
+  const lead = ms.slice(0, first)
+  const tail = ms.slice(last + 1)
+  const notes = lead.filter(m => m.part.type === 'text')
+  return {
+    lead,
+    folded: notes.length >= FOLD_FROM ? notes : [],
+    answer: [...ms.slice(first, last + 1), ...tail.filter(m => !ownCard(m))],
+    drafts: tail.filter(ownCard),
+  }
+}
+
+/**
+ * A turn's row, in order, each item keyed by `key`: a text part as a note, any other part on its own, and once the turn has
+ * ended (`layout`) the answer card, keyed by its first part. A part's key and kind never change between live and the end
+ * unless it steps up into the answer card, so React keeps its element (and the card's state) across the turn's end.
+ */
+export type TurnSlot = { kind: 'note' | 'part'; key: string; m: AgentMsg } | { kind: 'answer'; key: string; ms: AgentMsg[] }
+
+export function turnSlots(ms: readonly AgentMsg[], layout: TurnLayout | null): TurnSlot[] {
+  const one = (m: AgentMsg): TurnSlot => ({ kind: m.part.type === 'text' ? 'note' : 'part', key: m.id, m })
+  if (!layout) return ms.map(one)
+  const folded = new Set(layout.folded.map(m => m.id))
+  return [
+    ...layout.lead.filter(m => !folded.has(m.id)).map(one),
+    ...(layout.answer.length > 0 ? [{ kind: 'answer' as const, key: layout.answer[0].id, ms: layout.answer }] : []),
+    ...layout.drafts.map(one),
+  ]
+}
+
+/** The answer's words for Copy, Reply and a report: the answer card's text, not the progress notes folded above it. */
+export function answerText(ms: readonly AgentMsg[]): string {
+  const words = (xs: readonly AgentMsg[]) => xs.flatMap(x => (x.part.type === 'text' ? [x.part.text] : [])).join('\n\n')
+  return words(turnLayout(ms).answer) || words(ms)
+}
+
+/** The row's words for folded notes: "4 updates · 9 steps" (the step count left out until it is known, or when there were none). */
+export function foldLabel(notes: number, steps: number | undefined): string {
+  const u = `${notes} ${notes === 1 ? 'update' : 'updates'}`
+  return steps ? `${u} · ${steps} ${steps === 1 ? 'step' : 'steps'}` : u
+}
+
+/**
+ * The opened row: each note with the steps that followed it, in order. Steps before the first note come first with no note;
+ * steps after the last folded note (the answer was being written) stay with that note.
+ */
+export function noteGroups(notes: readonly AgentMsg[], steps: readonly TurnStep[]): { note: AgentMsg | null; steps: TurnStep[] }[] {
+  const groups: { note: AgentMsg | null; steps: TurnStep[] }[] = [{ note: null, steps: [] }, ...notes.map(note => ({ note, steps: [] as TurnStep[] }))]
+  for (const s of steps) groups[Math.min(Math.max(0, s.after), notes.length)].steps.push(s)
+  return groups.filter(g => g.note !== null || g.steps.length > 0)
+}
+
+/**
+ * The thread's row keys (U-02): a question keeps the key it was first shown under (`rowKeyOf`, past the `local-…` rename), and
+ * an answer turn is keyed by the question before it and how many turns came since, so the turn the person is waiting for has
+ * its row from Send (`pendingTurnKey`) and keeps it when its first part arrives.
+ */
+export function turnKey(questionKey: string | null, n: number): string {
+  return `turn:${questionKey ?? 'top'}:${n}`
+}

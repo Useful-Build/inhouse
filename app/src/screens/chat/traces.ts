@@ -8,6 +8,8 @@ import { useUi } from '../../state/store'
 
 const cache = new Map<string, Trace | null>()
 const asked = new Set<string>()
+/** Reads that failed (U-04): read as `null` (no steps to show) until `retryTrace` asks again, never cached for good. */
+const failed = new Set<string>()
 const listeners = new Set<() => void>()
 let version = 0
 
@@ -19,12 +21,24 @@ export function traceOf(id: string): Trace | null | undefined {
   if (id === '') return null
   const key = keyOf(id)
   if (cache.has(key)) return cache.get(key)
+  if (failed.has(key)) return null
   if (!asked.has(key)) {
     asked.add(key)
-    agent.getTrace(id).then(t => { cache.set(key, t) }, (e: unknown) => { console.warn('Inhouse: could not read the steps.', e); cache.set(key, null) })
+    agent.getTrace(id).then(t => { cache.set(key, t) }, (e: unknown) => { console.warn('Inhouse: could not read the steps.', e); failed.add(key) })
       .finally(() => { version++; listeners.forEach(l => l()) })
   }
   return undefined
+}
+
+/** Whether the read of `id`'s steps failed (the trace window offers Retry). */
+export const traceFailed = (id: string): boolean => failed.has(keyOf(id))
+/** Asks for a trace whose read failed again. */
+export function retryTrace(id: string): void {
+  const key = keyOf(id)
+  if (!failed.delete(key)) return
+  asked.delete(key)
+  version++
+  listeners.forEach(l => l())
 }
 
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }

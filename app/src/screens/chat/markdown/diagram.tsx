@@ -3,14 +3,23 @@
 // bordered card with the figure (scrolls sideways when wide), Copy and Show source; if the diagram can't be drawn, a note
 // above its source as a plain code block, and the error is logged.
 import { useContext, useEffect, useState, useSyncExternalStore } from 'react'
-import { IconButton } from '../../../ui'
+import { IconButton, Window, WindowHeader } from '../../../ui'
+import { saveBlob } from '@/lib/save-file'
+import { diagramFileName, failureOf, pngBlob, svgBlob } from './diagram-export'
+import type { DiagramFailure } from './diagram-export'
 import { CodeSnippet } from '../../../ui/code-snippet'
 import { copyText } from '../copy'
 import { drawDiagram } from './diagram-engine'
 import { readTheme } from './diagram-theme'
 import { OpenFenceContext } from './open-fence'
 
-export type DiagramView = { kind: 'drawing' } | { kind: 'ready'; svg: string } | { kind: 'failed' }
+/** `why` (U-20): what kept it from being drawn, said in plain words. */
+export type DiagramView = { kind: 'drawing' } | { kind: 'ready'; svg: string } | { kind: 'failed'; why?: DiagramFailure }
+const FAILURE_WORDS: Record<DiagramFailure, string> = {
+  syntax: "Couldn't draw this diagram: its syntax has a mistake.",
+  html: "Couldn't draw this diagram: it uses HTML labels, which aren't drawn.",
+  web: "Couldn't draw this diagram: it could load something from the web, which isn't allowed.",
+}
 
 // The page's theme is the `dark` class on <html> (lib/theme.ts). Watched here rather than imported: that module needs a window at load.
 const subscribeTheme = (onChange: () => void) => {
@@ -56,7 +65,7 @@ export function Diagram({ source, n, last }: { source: string; n: number; last: 
     // The last good figure stays up while a redraw (a theme change) runs: it keeps its own id, and the redraw takes a new one.
     draw().then(
       svg => { remember(key, svg); if (!stale) setView({ kind: 'ready', svg }) },
-      err => { if (stale) return; console.error(`Inhouse: could not draw diagram ${n}.`, err); setView({ kind: 'failed' }) },
+      err => { if (stale) return; console.error(`Inhouse: could not draw diagram ${n}.`, err); setView({ kind: 'failed', why: failureOf(err) }) },
     )
     return () => { stale = true }
   }, [source, n, open, dark, key])
@@ -69,11 +78,13 @@ const SOURCE_COPIED = 'Diagram source copied'
 /** The look of each state. Takes the state, so a test can render every one. */
 export function DiagramCard({ n, source, view }: { n: number; source: string; view: DiagramView }) {
   const [showSource, setShowSource] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  const [pngFailed, setPngFailed] = useState(false)
   const snippet = <CodeSnippet text={source} label={`Diagram ${n} source`} copyLabel={`Copy diagram ${n} source code`} onCopy={t => copyText(t, SOURCE_COPIED)} />
   if (view.kind === 'failed') {
     return (
       <div data-md-diagram data-state="failed" className="flex min-w-0 flex-col gap-2">
-        <p className="text-sm text-foreground-3">Couldn't draw this diagram.</p>
+        <p className="text-sm text-foreground-3">{view.why ? FAILURE_WORDS[view.why] : "Couldn't draw this diagram."}</p>
         {snippet}
       </div>
     )
@@ -88,13 +99,46 @@ export function DiagramCard({ n, source, view }: { n: number; source: string; vi
         <span className="flex gap-0.5">
           <IconButton icon="code" label={showSource ? `Hide diagram ${n} source` : `Show diagram ${n} source`} size={16} box="icon-sm" aria-pressed={showSource} onClick={() => setShowSource(v => !v)} />
           <IconButton icon="content_copy" label={`Copy diagram ${n} source`} size={16} box="icon-sm" onClick={() => copyText(source, SOURCE_COPIED)} />
+          <IconButton icon="download" label={`Download diagram ${n} as SVG`} tip="Download SVG" size={16} box="icon-sm" onClick={() => saveBlob(diagramFileName(n, 'svg'), svgBlob(view.svg))} />
+          <IconButton icon="image" label={`Download diagram ${n} as PNG`} tip="Download PNG" size={16} box="icon-sm" onClick={() => { void savePng(n, view.svg).then(ok => setPngFailed(!ok)) }} />
+          <IconButton icon="open_in_full" label={`Expand diagram ${n}`} size={16} box="icon-sm" onClick={() => setExpanded(true)} />
         </span>
       </div>
       {/* Focusable so a keyboard can scroll a wide diagram sideways. The figure inside is the image (role="img", its label). */}
       <div role="region" aria-label={`Diagram ${n}`} tabIndex={0} className="min-w-0 overflow-x-auto px-4 pb-4">
         <div className="mx-auto w-fit" dangerouslySetInnerHTML={{ __html: view.svg }} />
       </div>
+      {pngFailed && <p role="alert" className="m-0 border-t border-border px-4 py-2 text-sm text-foreground-3">Couldn't save diagram {n} as a PNG. Download SVG still works.</p>}
       {showSource && <div className="border-t border-border p-2">{snippet}</div>}
+      {expanded && <DiagramWindow n={n} svg={view.svg} onClose={() => setExpanded(false)} />}
     </div>
+  )
+}
+
+/** The PNG's ground: the card's own colour, read from the page (light or dark). */
+const cardColour = () => getComputedStyle(document.documentElement).getPropertyValue('--card').trim() || 'white'
+/** Saves the PNG; false when it couldn't be drawn (the card says so, and Download SVG still works). */
+async function savePng(n: number, svg: string): Promise<boolean> {
+  try { saveBlob(diagramFileName(n, 'png'), await pngBlob(svg, cardColour())); return true } catch (e) {
+    console.error(`Inhouse: could not save diagram ${n} as a PNG.`, e)
+    return false
+  }
+}
+
+/** The figure at full size in a window (U-19): it scrolls both ways when bigger than the screen. Escape or Close shuts it. */
+function DiagramWindow({ n, svg, onClose }: { n: number; svg: string; onClose: () => void }) {
+  // The app's windows leave Escape to the screens (ui/index.tsx `Window`); this one is the card's own, so it listens itself.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [onClose])
+  return (
+    <Window onClose={onClose} label={`Diagram ${n}`} size="xl" className="flex flex-col">
+      <WindowHeader title={`Diagram ${n}`} onClose={onClose} />
+      <div role="region" aria-label={`Diagram ${n}, full size`} tabIndex={0} data-diagram-expanded className="min-h-0 flex-1 overflow-auto px-6 pb-6">
+        <div className="mx-auto w-fit" dangerouslySetInnerHTML={{ __html: svg }} />
+      </div>
+    </Window>
   )
 }

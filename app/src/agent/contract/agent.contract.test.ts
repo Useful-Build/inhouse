@@ -532,7 +532,8 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
 
     test('now interrupts only the turn that is live: the turns queued behind it still finish', async () => {
       const run = startRun(fx.questions.table)
-      await run.next()
+      // Live first: a turn is placed a moment after it is queued (U-18 gave the demo that start-up window too).
+      while ((await run.next())?.type !== 'turn.started') { /* run.started, turn.queued */ }
       const queued = await t.client.send(run.chatId, { clientTurnKey: nextKey(), text: 'queued one', model: model(), priority: 'next' })
       const urgent = await t.client.send(run.chatId, { clientTurnKey: nextKey(), text: 'urgent', model: model(), priority: 'now' })
       const events = checkRun(await run.toEnd())

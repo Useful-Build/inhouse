@@ -2,9 +2,11 @@
 // Ways this can fail, written first: a budget_busy turn shown as failed while it waits; the spending notice lost; a notice
 // that stays after the turn starts; a turn that ended before it started never showing what was asked; a damaged session
 // that clears on its own.
+import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
 import type { ChatEvent } from '../../../shared/contract/runs'
 import { emptyView, filesOfTurns, reduce } from './view'
+import { THINKING, statusText } from './status'
 import type { ChatView } from './view'
 
 const AT = { iso: '2026-11-20T10:00:00.000Z', ms: Date.UTC(2026, 10, 20, 10, 0, 0) }
@@ -19,7 +21,7 @@ describe('turn outcomes, each with its own words', () => {
     // No cheaper mode named: the turn was already on the cheapest, or it was a routine's or a job's (no picker).
     ['cap_reached', "There isn't enough left of this month's spending cap, so this answer stopped. An Admin can raise the monthly cap in Settings."],
     ['budget_busy', "This answer waited for others to finish and didn't get its turn. Try again in a minute."],
-    ['max_turns', 'This answer needed more steps than your team allows, so it stopped. Ask again, or raise the limit in Settings.'],
+    ['max_turns', 'This answer needed more steps than one answer may take, so it stopped. Ask again to carry on, or ask the Inhouse team to raise the limit.'],
     ['pool_full', 'Your Inhouse agent is busy right now. Try again in a moment.'],
     ['timeout', 'This answer took too long, so your Inhouse agent stopped it. Nothing was changed.'],
   ]
@@ -48,7 +50,9 @@ describe('budget_busy waits, it does not fail', () => {
     expect(v.budgetWait).toBe(true)
     expect(v.notice?.text).toBe("You're close to your spending cap, so this answer is waiting for others to finish")
     expect(v.turns[T].state).toBe('queued')
-    expect(v.messages).toEqual([])
+    // U-01: it is the turn that starts next (nothing ahead of it), so its question already shows, once, and it is no chip.
+    expect(v.starting).toBe(T)
+    expect(v.messages.map(m => m.id)).toEqual([`${T}.u`])
   })
   test('it stops waiting when the turn starts', () => {
     const v = run(queued, busy, { type: 'turn.started', turnId: T, model: 'sonnet' })
@@ -123,7 +127,7 @@ describe('files the agent made but could not save, and earlier files left out', 
   const REFUSED: [Extract<ChatEvent, { type: 'file.refused' }>['reason'], string][] = [
     ['too_large', "Your Inhouse agent made report.pdf, but it wasn't saved because it's too big (the limits are 20 MB for a text file, 50 MB for any other file and 200 MB for the whole answer)."],
     ['too_many', "Your Inhouse agent made report.pdf, but it wasn't saved because this answer made too many files."],
-    ['type_not_allowed', "Your Inhouse agent made report.pdf, but it wasn't saved because your team doesn't allow that type of file."],
+    ['type_not_allowed', "Your Inhouse agent made report.pdf, but Inhouse can't keep that type of file. It can keep PDF, PNG, JPEG, WEBP, GIF, CSV, plain text, Markdown, JSON, Excel (.xlsx), Word (.docx), PowerPoint (.pptx), HTML and SVG."],
     ['save_failed', "Your Inhouse agent made report.pdf, but it couldn't be saved. Ask again to try once more."],
     ['bad_name', "Your Inhouse agent made report.pdf, but it wasn't saved because its name can't be used."],
   ]
@@ -138,20 +142,20 @@ describe('files the agent made but could not save, and earlier files left out', 
 
   test('files left out of the restore are named, without their folder', () => {
     const v = run(queued, started, { type: 'files.restored', turnId: T, restored: 2, leftOut: ['inputs/big.pdf', 'outputs/old.csv'] })
-    expect(notes(v)).toEqual([[`${T}.l`, "Some of this chat's earlier files were too big to bring back together or to check, so your Inhouse agent can't use these in this answer: big.pdf and old.csv."]])
+    expect(notes(v)).toEqual([[`${T}.l`, "Some of this chat's earlier files couldn't be brought back into this answer (too big together, or holding more emails, ids or order numbers than Inhouse can track in one file), so your Inhouse agent can't use these: big.pdf and old.csv."]])
   })
 
   test('past five left-out files, the rest are counted', () => {
     const leftOut = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(n => `inputs/${n}.pdf`)
     const v = run(queued, started, { type: 'files.restored', turnId: T, restored: 0, leftOut })
-    expect(notes(v)).toEqual([[`${T}.l`, "Some of this chat's earlier files were too big to bring back together or to check, so your Inhouse agent can't use these in this answer: a.pdf, b.pdf, c.pdf, d.pdf, e.pdf and 2 more."]])
+    expect(notes(v)).toEqual([[`${T}.l`, "Some of this chat's earlier files couldn't be brought back into this answer (too big together, or holding more emails, ids or order numbers than Inhouse can track in one file), so your Inhouse agent can't use these: a.pdf, b.pdf, c.pdf, d.pdf, e.pdf and 2 more."]])
   })
 
   test("past the runner's 1000 names, its last entry counts the rest: the total stays right", () => {
     // The runner's cap (files.ts capLeftOut): 999 names, then `and <n> more` for the 1501 past them (2500 in all).
     const leftOut = [...Array.from({ length: 999 }, (_, i) => `inputs/f${i}.pdf`), 'and 1501 more']
     const v = run(queued, started, { type: 'files.restored', turnId: T, restored: 0, leftOut })
-    expect(notes(v)).toEqual([[`${T}.l`, "Some of this chat's earlier files were too big to bring back together or to check, so your Inhouse agent can't use these in this answer: f0.pdf, f1.pdf, f2.pdf, f3.pdf, f4.pdf and 2495 more."]])
+    expect(notes(v)).toEqual([[`${T}.l`, "Some of this chat's earlier files couldn't be brought back into this answer (too big together, or holding more emails, ids or order numbers than Inhouse can track in one file), so your Inhouse agent can't use these: f0.pdf, f1.pdf, f2.pdf, f3.pdf, f4.pdf and 2495 more."]])
   })
 
   test('a restore with nothing left out shows nothing', () => {
@@ -229,5 +233,157 @@ describe('liveSteps track the running turn', () => {
     expect(run(queued, started, s1, { type: 'turn.finished', turnId: T, outcome: 'done' }).liveSteps).toEqual([])
     expect(run(queued, started, s1, { type: 'turn.cancelled', turnId: T, why: 'paused' }).liveSteps).toEqual([])
     expect(run(queued, started, s1, { type: 'run.finished', runId: 'r_Rrrrrrrrrrrrrrrrrrrrrr', turns: 1, durationMs: 1, cost: { minor: 0, currency: 'USD' } }).liveSteps).toEqual([])
+  })
+
+  // U-02: the steps row counts the steps the view saw the moment the turn ends (no wait for the trace), and opens to each
+  // note with the steps that followed it. Ways it can fail: the count is gone at turn.finished (liveSteps clears), a retried
+  // step counts twice, or a step is put after the wrong note.
+  test('keeps each turn\'s steps after it ends, each with how many text parts came before it', () => {
+    const text = (n: number): ChatEvent => ({ type: 'part', turnId: T, messageId: `${T}.${n}`, part: { type: 'text', text: `note ${n}` }, model: 'sonnet', at: AT })
+    const card = (n: number): ChatEvent => ({ type: 'part', turnId: T, messageId: `${T}.${n}`, part: { type: 'ask', actionId: 'a_1' as never }, model: 'sonnet', at: AT })
+    const v = run(
+      queued, started,
+      step('s1', 'Reading Shopify orders…', 'Shopify'),
+      text(0), step('s2', 'Checking ShipBob shipments…', 'ShipBob'),
+      card(1), text(2), step('s3', 'Searching memory'), step('s2', 'Checking ShipBob shipments (retry)…', 'ShipBob'),
+      text(3),
+      { type: 'turn.finished', turnId: T, outcome: 'done' },
+      { type: 'run.finished', runId: 'r_Rrrrrrrrrrrrrrrrrrrrrr', turns: 1, durationMs: 1, cost: { minor: 0, currency: 'USD' } },
+    )
+    expect(v.liveSteps).toEqual([])
+    expect(v.turnSteps[T].map(s => [s.id, s.after])).toEqual([['s1', 0], ['s2', 1], ['s3', 2]])
+    expect(v.turnSteps[T][1].label).toBe('Checking ShipBob shipments (retry)…')
+  })
+})
+
+// U-01 (W1, W6, W7): the run's own first turn is never a queued chip, the status line has only the run's words, and it
+// goes the moment the answer is being written. Ways it can fail: the first message shows as "Queued" above the composer
+// while the runner is placed; "Reading your question…" (or any word no event sent) shows; the line stays under the
+// answer; a later step doesn't bring it back; the next queued question never moves into the thread.
+describe('the starting turn and the status line (U-01)', () => {
+  const T2 = 't_Bbbbbbbbbbbbbbbbbbbbbb'
+  const T3 = 't_Cccccccccccccccccccccc'
+  const started = (turnId = T): ChatEvent => ({ type: 'turn.started', turnId, model: 'sonnet' })
+  const step = (stepId: string, label: string, turnId = T): ChatEvent => ({ type: 'step', turnId, stepId, label })
+  const part = (n: number, turnId = T): ChatEvent => ({ type: 'part', turnId, messageId: `${turnId}.${n}`, part: { type: 'text', text: `words ${n}` }, model: 'sonnet', at: AT })
+  const q = (turnId: string, priority: 'now' | 'next' | 'later' = 'next'): ChatEvent => ({ type: 'turn.queued', turnId, messageId: `${turnId}.u`, text: `asked ${turnId}`, attachments: [], priority, by: 'm_sam' })
+  const finished = (turnId = T): ChatEvent => ({ type: 'turn.finished', turnId, outcome: 'done' })
+  const chips = (v: ChatView) => v.queued.filter(x => x.turnId !== v.starting).map(x => x.turnId)
+
+  test("the run's first turn is starting, not queued: no chip, its question in the thread, no words until a step", () => {
+    const v = run({ type: 'run.started', runId: 'r_Rrrrrrrrrrrrrrrrrrrrrr', chatId: 'c' }, queued)
+    expect(v.starting).toBe(T)
+    expect(chips(v)).toEqual([])
+    expect(v.messages.map(m => m.id)).toEqual([`${T}.u`])
+    expect(statusText(true, v)).toBe(THINKING)
+    const live = run(queued, started())
+    expect(live.thinking).toBeNull()
+    expect(live.starting).toBeNull()
+    expect(statusText(true, live)).toBe(THINKING)
+    expect(live.messages.map(m => m.id), 'the question shows once').toEqual([`${T}.u`])
+  })
+
+  test('a step names the line, the answer clears it, a later step brings it back, the turn end ends it', () => {
+    let v = run(queued, started(), step('s1', 'Searching memory'))
+    expect(statusText(true, v)).toBe('Searching memory')
+    v = reduce(v, part(0), AT)
+    expect(v.thinking).toBeNull()
+    expect(statusText(true, v), 'the line goes once the answer is being written').toBe('')
+    v = reduce(v, step('s2', 'Reading Shopify'), AT)
+    expect(statusText(true, v)).toBe('Reading Shopify')
+    expect(v.liveSteps.map(x => x.label)).toEqual(['Searching memory', 'Reading Shopify'])
+    v = reduce(v, part(1), AT)
+    expect(statusText(true, v)).toBe('')
+    v = reduce(v, finished(), AT)
+    expect(v.live).toBeNull()
+    expect(v.writing).toBe(false)
+    expect(statusText(false, v)).toBe('')
+  })
+
+  test("another turn's part leaves the live turn's line alone", () => {
+    const v = run(queued, started(), step('s1', 'Searching memory'), part(0, T2))
+    expect(statusText(true, v)).toBe('Searching memory')
+  })
+
+  test('a message sent while a turn is live is a chip; when the live turn ends it is starting and its question moves in', () => {
+    let v = run(queued, started(), q(T2))
+    expect(chips(v)).toEqual([T2])
+    expect(v.messages.some(m => m.id === `${T2}.u`)).toBe(false)
+    v = reduce(v, finished(), AT)
+    expect(v.starting).toBe(T2)
+    expect(chips(v)).toEqual([])
+    expect(v.messages.map(m => m.id)).toEqual([`${T}.u`, `${T2}.u`])
+    v = reduce(v, started(T2), AT)
+    expect(v.messages.map(m => m.id), 'started, it shows once').toEqual([`${T}.u`, `${T2}.u`])
+  })
+
+  test('Send now: the message that interrupted the live turn is starting, not a chip (W1 on the interrupt path)', () => {
+    const v = run(queued, started(), q(T2, 'now'), { type: 'turn.finished', turnId: T, outcome: 'interrupted' })
+    expect(v.starting).toBe(T2)
+    expect(chips(v), 'no chip above the composer during the start-up').toEqual([])
+  })
+
+  test('the head of the queue starts next: by priority, then arrival (core.ts advance)', () => {
+    const v = run(queued, started(), q(T2, 'later'), q(T3, 'now'), finished())
+    expect(v.starting).toBe(T3)
+    expect(chips(v)).toEqual([T2])
+  })
+
+  test('an end at a limit is held only while no person waits (the server never makes it a job then); held, nothing moves in before it', () => {
+    // A person's turn queued: the end shows at once, then the next question, starting (no chip).
+    const v = run(queued, started(), q(T2), { type: 'turn.finished', turnId: T, outcome: 'failed', reason: 'max_turns' })
+    expect(v.pendingEnd).toBeNull()
+    expect(v.starting).toBe(T2)
+    expect(chips(v)).toEqual([])
+    expect(v.messages.map(m => m.id)).toEqual([`${T}.u`, `${T}.f`, `${T2}.u`])
+    // Nobody waiting: held until the run settles it.
+    const held = run(queued, started(), { type: 'turn.finished', turnId: T, outcome: 'failed', reason: 'max_turns' })
+    expect(held.pendingEnd?.turnId).toBe(T)
+    expect(held.starting).toBeNull()
+  })
+
+  test('the starting turn cancelled or failed before it started leaves nothing starting', () => {
+    expect(run(queued, { type: 'turn.cancelled', turnId: T, why: 'paused' }).starting).toBeNull()
+    expect(run(queued, { type: 'turn.finished', turnId: T, outcome: 'failed', reason: 'cap_reached' }).starting).toBeNull()
+    expect(run(queued, { type: 'run.finished', runId: 'r_Rrrrrrrrrrrrrrrrrrrrrr', turns: 0, durationMs: 1, cost: { minor: 0, currency: 'USD' } }).starting).toBeNull()
+  })
+
+  test('the notices that hold a turn back are said in the status line', () => {
+    expect(statusText(true, run(queued, { type: 'notice', code: 'budget_busy' }))).toBe("You're close to your spending cap, so this answer is waiting for others to finish")
+    expect(statusText(true, run(queued, { type: 'notice', code: 'pool_busy' }))).toBe('Your Inhouse agent is busy, so this answer starts in a moment.')
+    // A job's own turn: the job's line, from the event's source.
+    const job: ChatEvent = { type: 'turn.queued', turnId: T2, messageId: `${T2}.u`, text: '', attachments: [], priority: 'next', by: 'm_sam', source: 'job' }
+    expect(statusText(true, run(job, started(T2)))).toBe('Carrying on with this task…')
+  })
+
+  // Property: for any order of the run's events, the line is only ever an event's label, a notice's words or "Thinking…",
+  // it is empty whenever the newest event of the live turn was a part, and the starting turn is never a chip.
+  test('property: the status words always come from an event, a notice or "Thinking…"', () => {
+    const turns = [T, T2, T3]
+    const ev = fc.oneof(
+      fc.record({ k: fc.constant('q' as const), t: fc.constantFrom(...turns), p: fc.constantFrom('now' as const, 'next' as const, 'later' as const) }),
+      fc.record({ k: fc.constantFrom('start' as const, 'part' as const, 'end' as const, 'cancel' as const), t: fc.constantFrom(...turns) }),
+      fc.record({ k: fc.constant('step' as const), t: fc.constantFrom(...turns), label: fc.constantFrom('Searching memory', 'Reading Shopify', 'Using a tool') }),
+      fc.record({ k: fc.constant('notice' as const), code: fc.constantFrom('budget_busy' as const, 'pool_busy' as const, 'cap_reached' as const) }),
+    )
+    const NOTICES = new Set(["You're close to your spending cap, so this answer is waiting for others to finish", 'Your Inhouse agent is busy, so this answer starts in a moment.'])
+    fc.assert(fc.property(fc.array(ev, { maxLength: 30 }), list => {
+      let v = emptyView()
+      let n = 0
+      const labels = new Set<string>()
+      for (const e of list) {
+        let event: ChatEvent
+        if ('code' in e) event = { type: 'notice', code: e.code }
+        else if ('p' in e) event = q(e.t, e.p)
+        else if ('label' in e) { event = step(`s${n++}`, e.label, e.t); labels.add(e.label) }
+        else event = e.k === 'start' ? started(e.t) : e.k === 'part' ? part(n++, e.t) : e.k === 'end' ? finished(e.t) : { type: 'turn.cancelled', turnId: e.t, why: 'removed' }
+        v = reduce(v, event, AT)
+        const words = statusText(true, v)
+        expect(words === '' || words === THINKING || labels.has(words) || NOTICES.has(words), words).toBe(true)
+        if (e.k === 'part' && e.t === v.live) expect(words).toBe('')
+        if (v.starting !== null) expect(v.live).toBeNull()
+        expect(words).not.toMatch(/Reading your question/)
+      }
+    }))
   })
 })
