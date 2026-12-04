@@ -19,7 +19,8 @@ const TYPE_LABEL: Record<string, string> = {
 
 function Preview({ file, phone }: { file: LibraryFile; phone: boolean }) {
   if (file.src) return <img src={file.src} alt={file.name} className="block max-h-viewer-image w-full rounded-lg object-contain preview-dim" />
-  if (file.frame) return <PageFrame src={file.frame} title={`Preview of ${file.name}`} />
+  // Keyed by its address: the next file's page starts from its own placeholder.
+  if (file.frame) return <PageFrame key={file.frame} src={file.frame} title={`Preview of ${file.name}`} phone={phone} />
   if (file.doc) return <div className={`mx-auto overflow-hidden rounded-sm shadow-float preview-dim ${phone ? 'w-62.5 max-w-full' : 'w-100 max-w-full'}`}><DocPage doc={file.doc} /></div>
   if (file.media) {
     return (

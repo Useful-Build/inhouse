@@ -379,7 +379,10 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
         if (body.length > MARKUP_MAX_BYTES) return refuse({ type: 'file_refused', path, reason: 'too_large', bytes: body.length })
         const safe = safeMarkup(contentType, new TextDecoder().decode(body))
         if (safe === null) return refuse({ type: 'file_refused', path, reason: 'type_not_allowed', bytes: body.length })
-        body = new TextEncoder().encode(safe)
+        const kept = new TextEncoder().encode(safe)
+        // The cap holds for what's sent: an SVG of `&` grows five times escaped again, and a stamp takes HTML at the cap past it.
+        if (kept.length > MARKUP_MAX_BYTES) return refuse({ type: 'file_refused', path, reason: 'too_large', bytes: body.length })
+        body = kept
       }
       count++
       const sha256 = createHash('sha256').update(body).digest('hex')

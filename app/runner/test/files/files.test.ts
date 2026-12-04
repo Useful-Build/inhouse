@@ -28,7 +28,7 @@ import { RunEventBody, type FileCaps } from '../../../shared/protocol/index.ts'
 import { LEFT_OUT_MAX, REFUSALS_MAX, capLeftOut, createFiles, filesPath, localPath, snapshotOutputs } from '../../src/files/files.ts'
 import { closeDir, openDir, readFileIn } from '../../src/files/safe-dir.ts'
 import { sniffType } from '../../../shared/files/sniff.ts'
-import { HTML_CSP_META } from '../../../shared/files/safe-markup.ts'
+import { HTML_STAMP } from '../../../shared/files/safe-markup.ts'
 import { badProxyPath } from '../../src/proxy/server.ts'
 import { PROXY_URL, fakeEgress, type FakeEgress } from '../run/support/fake-egress.ts'
 
@@ -221,10 +221,10 @@ describe('saving outputs/', () => {
     out('fake.svg', '<!DOCTYPE svg><html><script>x</script></html>')
     const events = await saveAll(caps({ allowedTypes: ['text/html', 'image/svg+xml'] }))
     // The stamped page and the cleaned drawing, as the Worker stores them (safe-markup.ts); hashes by `shasum -a 256`.
-    const page = `${HTML_CSP_META}<p>hi</p>`
+    const page = `${HTML_STAMP}<p>hi</p>`
     const svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="1"/></svg>'
     expect(events).toEqual([
-      { type: 'file_saved', path: 'outputs/dash.html', bytes: page.length, contentType: 'text/html', sha256: 'db2c25ba4dc4c0e54a37f9663beb23be7f205a3c49bac9db831376ad14fe8b22' },
+      { type: 'file_saved', path: 'outputs/dash.html', bytes: page.length, contentType: 'text/html', sha256: '964dbaf6559f0d790d98c2d7e0daba3b9ebb71e2229bbab745f7b0c791925d08' },
       { type: 'file_refused', path: 'outputs/fake.svg', reason: 'type_not_allowed', bytes: 45 },
       { type: 'file_saved', path: 'outputs/logo.svg', bytes: svg.length, contentType: 'image/svg+xml', sha256: 'bf51d68275a0d383d09f89545ba447ce07f1b73c845d0a29862ed25292490bc5' },
     ])
@@ -237,6 +237,21 @@ describe('saving outputs/', () => {
     const events = await saveAll(caps({ maxFileBytes: 20_971_520, allowedTypes: ['text/html'] }))
     expect(events).toEqual([{ type: 'file_refused', path: 'outputs/big.html', reason: 'too_large', bytes: 5 * 1024 * 1024 + 3 }])
     expect(egress.files.has('outputs/big.html')).toBe(false)
+  })
+
+  // Review round 1 (Neon): the cap held only for the file as written, so one at the cap went out past it once stamped
+  // (and the Worker's 413 came back as a failed save); an SVG of `&` grows five times when escaped again.
+  it('S-20: an HTML or SVG file under the cap that making it safe takes past the cap is refused as too large, never sent', async () => {
+    const atCap = `<p>${'x'.repeat(5 * 1024 * 1024 - 3)}`
+    const amps = `<svg>${'&'.repeat(1_100_000)}</svg>`
+    out('edge.html', atCap)
+    out('amps.svg', amps)
+    const events = await saveAll(caps({ maxFileBytes: 20_971_520, allowedTypes: ['text/html', 'image/svg+xml'] }))
+    expect(events).toEqual([
+      { type: 'file_refused', path: 'outputs/amps.svg', reason: 'too_large', bytes: amps.length },
+      { type: 'file_refused', path: 'outputs/edge.html', reason: 'too_large', bytes: atCap.length },
+    ])
+    expect(egress.files.size).toBe(0)
   })
 
   it('saves only new or changed files, in subfolders too; never follows a symlink', async () => {

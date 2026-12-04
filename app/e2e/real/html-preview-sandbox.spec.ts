@@ -3,7 +3,8 @@
 // log shows the frame loaded its preview and nothing else. The downloaded file carries the no-network CSP the save
 // stamped in.
 // It would fail if the frame got allow-same-origin, the preview route lost its CSP (sandbox, connect-src 'none',
-// img-src data:), the save stopped stamping, or the frame's script stopped running at all.
+// img-src data:), the save stopped stamping (or its WebRTC switch-off), the route answered a top-level tab, or the
+// frame's script stopped running at all.
 // Plain Playwright `test`, not the CSP guard (../support/test-build): the page in the frame breaks the CSP on purpose,
 // and every one of those violations is the result this spec wants. The app's own page is checked for none below.
 import { readFileSync } from 'node:fs'
@@ -11,13 +12,14 @@ import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { open, originFor, signInAs } from '../support/clients/real.js'
 
-const META = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">`
+const META = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"><meta http-equiv="x-dns-prefetch-control" content="off"><script>for(const k of['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection'])Object.defineProperty(globalThis,k,{value:undefined,writable:false,configurable:false})</script>`
 
 /** Each try writes what happened into its own element; `done` is set once the fetches have settled. */
-const PAGE = `<!DOCTYPE html><html><body><p id="ran">no</p><p id="cookie"></p><p id="parent"></p><p id="api"></p><p id="outside"></p><p id="done"></p>
+const PAGE = `<!DOCTYPE html><html><body><p id="ran">no</p><p id="cookie"></p><p id="parent"></p><p id="api"></p><p id="outside"></p><p id="rtc"></p><p id="done"></p>
 <script>
   const say = (id, text) => { document.getElementById(id).textContent = text }
   say('ran', 'yes')
+  say('rtc', typeof RTCPeerConnection + ' ' + typeof webkitRTCPeerConnection)
   try { say('cookie', 'read: ' + document.cookie) } catch (e) { say('cookie', 'blocked') }
   try { say('parent', 'read: ' + parent.document.title) } catch (e) { say('parent', 'blocked') }
   new Image().src = 'https://example.com/pixel.png'
@@ -56,6 +58,8 @@ test('S-20: the HTML preview runs its own script in a sandbox that reads no cook
   await expect(frame.locator('#parent')).toHaveText('blocked')
   await expect(frame.locator('#api')).toHaveText('blocked')
   await expect(frame.locator('#outside')).toHaveText('blocked')
+  // The stamp took WebRTC away before the page's own script ran: no peer connection's STUN traffic can carry data out.
+  await expect(frame.locator('#rtc')).toHaveText('undefined undefined')
 
   // The frame's only request is its preview: no /api call, no picture and no fetch to any address left it.
   const src = await frameEl.getAttribute('src')
@@ -70,4 +74,9 @@ test('S-20: the HTML preview runs its own script in a sandbox that reads no cook
   expect(file.suggestedFilename()).toBe(name)
   const saved = readFileSync((await file.path())!, 'utf8')
   expect(saved).toBe(PAGE.replace('<!DOCTYPE html>', `<!DOCTYPE html>${META}`))
+
+  // Opened as its own tab (no frame, no sandbox attribute around it), the preview answers nothing (review round 1).
+  const tab = await page.goto(`${origin}${src}`)
+  expect(tab?.status()).toBe(404)
+  await expect(page.locator('body')).not.toContainText('ran')
 })

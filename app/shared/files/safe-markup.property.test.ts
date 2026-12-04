@@ -3,12 +3,13 @@
 //     entity, CSS escape, comment, CDATA, an unclosed tag, a doctype entity);
 //  2. the output isn't a fixed point, so the Worker refuses a runner's already-clean file, or a second pass reopens a hole;
 //  3. the output stops sniffing as its type, so a saved file changes type on its next save;
-//  4. the HTML stamp isn't the first tag, or it changes anything but adding itself.
+//  4. the HTML stamp isn't the first tag the parser reads (a comment, `<?` or non-ASCII whitespace before a doctype
+//     moves the doctype into the body), or it changes anything but adding itself.
 // Oracle: the output is read here with patterns that share no code with the cleaner. Its text is escaped by construction,
 // so every `<` starts a tag, and every tag and attribute can be read with plain regular expressions.
 import { fc, test } from '@fast-check/vitest'
 import { expect } from 'vitest'
-import { HTML_CSP_META, cleanSvg, stampHtml } from './safe-markup.ts'
+import { HTML_CSP_META, HTML_STAMP, cleanSvg, stampHtml } from './safe-markup.ts'
 import { sniffType } from './sniff.ts'
 
 const enc = new TextEncoder()
@@ -31,7 +32,8 @@ const handler = fc.oneof(caseOf('onload'), caseOf('onclick'), fc.constantFrom('o
 const attr = fc.oneof(
   url.map(u => `href="${u}"`), url.map(u => `xlink:href="${u}"`), url.map(u => `HREF='${u}'`), url.map(u => `href=${u.replace(/\s/g, '')}`),
   handler.map(h => `${h}="alert(1)"`), cssValue.map(v => `style="fill:${v.replace(/"/g, '&quot;')}"`), cssValue.map(v => `fill='${v.replace(/'/g, '&apos;')}'`),
-  fc.constantFrom('width="10"', 'xml:base="https://x.test/"', 'xmlns="http://www.w3.org/1999/xhtml"', 'xmlns:h="http://www.w3.org/1999/xhtml"', 'xmlns:xlink="http://evil.test"', 'a"b="c"', 'x=', 'attributeName="href"', 'attributeName="xlink:href"', 'attributeName="onclick"'),
+  fc.constantFrom('width="10"', 'xml:base="https://x.test/"', 'xmlns="http://www.w3.org/1999/xhtml"', 'xmlns:h="http://www.w3.org/1999/xhtml"', 'xmlns:xlink="http://evil.test"', 'a"b="c"', 'x=', 'attributeName="href"', 'attributeName="xlink:href"', 'attributeName="onclick"',
+    'attributeName="h\\ref"', 'attributeName="h\\72 ef"', 'attributeName="xlink:h\\ref"', 'attributeName="o\\nload"', 'attributeName="style"', 'attributeName="fill"'),
 )
 const name = fc.oneof(
   fc.constantFrom('g', 'rect', 'a', 'use', 'image', 'style', 'text', 'set', 'animate', 'feImage', 'title', 'svg'),
@@ -90,7 +92,7 @@ test.prop([svgDoc], { numRuns: 1000 })('a cleaned SVG holds only listed elements
       if (an === 'xmlns:xlink') expect(value).toBe('http://www.w3.org/1999/xlink')
       if (/(?:^|:)href$/i.test(an!)) expect(value, s).toMatch(/^#[^\s"'()<>\\]*$|^data:image\/(?:png|jpeg|jpg|gif|webp);base64,/i)
       else cssIsClosed(value)
-      if (an === 'attributeName') expect(value).not.toMatch(/href|^\s*on/i)
+      if (an === 'attributeName') expect(value, s).toMatch(/^(?!on|href$|style$)[A-Za-z][A-Za-z0-9-]*$/i)
     }
   }
   expect(styleOpen).toBe(false)
@@ -99,20 +101,22 @@ test.prop([svgDoc], { numRuns: 1000 })('a cleaned SVG holds only listed elements
   expect(sniffType(enc.encode(s), 'pic.svg')).toBe('image/svg+xml')
 })
 
+/** What may stand before a doctype: what the parser skips (ASCII whitespace) and what it doesn't (other whitespace, comments and `<?`, which it ends in its own ways). */
+const htmlLead = fc.array(fc.constantFrom('', '\ufeff', '  \n', ' \t\f\r', '\u00a0', '\v', '\u2028', '<!-- c -->', '<?x?>', '<?x>', '<!-->', '<!--->', '<!--x--!>', '<!-- open', '<script>/*'), { maxLength: 3 }).map(p => p.join(''))
 const htmlDoc = fc.tuple(
-  fc.constantFrom('', '\ufeff', '  \n', '<!-- c -->', '<?x?>', '<!-- open'),
-  fc.constantFrom('', '<!DOCTYPE html>', '<!doctype HTML>', '<!DOCTYPE html'),
-  fc.constantFrom('<html><head><script>fetch("https://x.test")</script></head><body>', '<p>hi', '<div>', '<table>', '<b>', '<script>x</script>', HTML_CSP_META),
+  htmlLead,
+  fc.constantFrom('', '<!DOCTYPE html>', '<!doctype HTML>', '<!DOCTYPE html', '<!doctypehtml>', '<!DOCTYPE html >'),
+  fc.constantFrom('<html><head><script>fetch("https://x.test")</script></head><body>', '<p>hi', '<div>', '<table>', '<b>', '<script>x</script>', '*/ <!doctype html>', HTML_CSP_META, HTML_STAMP),
   fc.string({ maxLength: 40 }),
 ).map(parts => parts.join(''))
 
-test.prop([htmlDoc], { numRuns: 500 })('a stamped HTML file carries the CSP as its first tag, adds nothing else, is a fixed point and stays HTML', (html) => {
+test.prop([htmlDoc], { numRuns: 1000 })('a stamped HTML file carries the stamp as its first tags, adds nothing else, is a fixed point and stays HTML', (html) => {
   const out = stampHtml(html)
-  // Some copy of the stamp has before it only a byte order mark, whitespace, comments, instructions and a doctype, and
-  // taking that copy out gives back the input (or the input already was the output).
-  const lead = /^\ufeff?(?:\s|<!--(?:(?!-->)[\s\S])*-->|<\?(?:(?!\?>)[\s\S])*\?>)*(?:<!doctype[^>]*>)?$/i
-  const at = [...out.matchAll(new RegExp(HTML_CSP_META.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'))].map(m => m.index)
-  expect(at.some(i => lead.test(out.slice(0, i)) && (out === html || out.slice(0, i) + out.slice(i + HTML_CSP_META.length) === html)), out).toBe(true)
+  // Some copy of the stamp has before it only a byte order mark, or that and ASCII whitespace and a doctype the parser
+  // reads as one, and taking that copy out gives back the input (or the input already was the output).
+  const lead = /^\ufeff?(?:[ \t\n\f\r]*<!doctype(?:[ \t\n\f\r][^>]*)?>)?$/i
+  const at = [...out.matchAll(new RegExp(HTML_STAMP.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'))].map(m => m.index)
+  expect(at.some(i => lead.test(out.slice(0, i)) && (out === html || out.slice(0, i) + out.slice(i + HTML_STAMP.length) === html)), out).toBe(true)
   expect(stampHtml(out)).toBe(out)
   if (sniffType(enc.encode(html), 'page.html') === 'text/html') expect(sniffType(enc.encode(out), 'page.html')).toBe('text/html')
 })

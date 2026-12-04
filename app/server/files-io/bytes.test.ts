@@ -12,7 +12,7 @@
 //     markup cap is read whole.
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import { HTML_CSP_META } from '../../shared/files/safe-markup.ts'
+import { HTML_STAMP, MARKUP_MAX_BYTES } from '../../shared/files/safe-markup.ts'
 import { SNIFF_PREFIX_BYTES, streamFile } from './bytes.ts'
 import type { FilePut } from './bytes.ts'
 
@@ -331,7 +331,7 @@ describe('the claimed hash and a failed write (failures 4, 5)', () => {
 })
 
 describe('HTML and SVG are kept as made safe (failure 6, S-20)', () => {
-  const META_P_SHA = 'db2c25ba4dc4c0e54a37f9663beb23be7f205a3c49bac9db831376ad14fe8b22'
+  const META_P_SHA = '964dbaf6559f0d790d98c2d7e0daba3b9ebb71e2229bbab745f7b0c791925d08'
   const P_SHA = '0a4735281db700223af63abc387c351f64ea6961a1ef955631df08d96169e772'
   const CLEAN_SVG = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="1"/></svg>'
   const CLEAN_SVG_SHA = 'bf51d68275a0d383d09f89545ba447ce07f1b73c845d0a29862ed25292490bc5'
@@ -339,7 +339,7 @@ describe('HTML and SVG are kept as made safe (failure 6, S-20)', () => {
 
   it('an HTML upload is stored with the no-network CSP as its first tag; the hash and size answered are the stored bytes\'', async () => {
     const k = key()
-    const stored = `${HTML_CSP_META}<p>hi</p>`
+    const stored = `${HTML_STAMP}<p>hi</p>`
     expect(await streamFile(request('<p>hi</p>', 9), 'page.html', { max: MAX, sha256: P_SHA, put: r2Put(k) }))
       .toEqual({ contentType: 'text/html', sha256: META_P_SHA, bytes: stored.length })
     expect(await text(k)).toBe(stored)
@@ -365,7 +365,7 @@ describe('HTML and SVG are kept as made safe (failure 6, S-20)', () => {
   })
 
   it('exact (the runner\'s save): a file already safe is kept as sent under its hash; one that is not is refused, nothing in R2', async () => {
-    const stored = `${HTML_CSP_META}<p>hi</p>`
+    const stored = `${HTML_STAMP}<p>hi</p>`
     const put = (k: string, sha256: string): FilePut => (body, contentType) => env.FILES.put(k, body, { sha256, httpMetadata: { contentType } })
     const ok = key()
     expect(await streamFile(request(stored, stored.length), 'page.html', { max: MAX, sha256: META_P_SHA, exact: true, put: put(ok, META_P_SHA) }))
@@ -386,6 +386,18 @@ describe('HTML and SVG are kept as made safe (failure 6, S-20)', () => {
     ] as const) {
       const k = key()
       expect(await streamFile(request(body, length), name, { max: MAX, ...(sha256 ? { sha256 } : {}), put: r2Put(k) }), name).toEqual({ refused })
+      expect(await env.FILES.head(k)).toBeNull()
+    }
+  })
+
+  // Review round 1 (Neon): the cap held only for the body as sent; made safe, an SVG of `&` grew five times and an
+  // HTML file at the cap went past it with its stamp, past what a Library row may record.
+  it('a body under the cap that making it safe takes past it is refused as too large, nothing in R2', async () => {
+    const atCap = `<p>${'x'.repeat(MARKUP_MAX_BYTES - 3)}`
+    const amps = `<svg>${'&'.repeat(1_100_000)}</svg>`
+    for (const [body, name] of [[atCap, 'edge.html'], [amps, 'amps.svg']] as const) {
+      const k = key()
+      expect(await streamFile(request(body, body.length), name, { max: MAX, put: r2Put(k) }), name).toEqual({ refused: 'too_large' })
       expect(await env.FILES.head(k)).toBeNull()
     }
   })

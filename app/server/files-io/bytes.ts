@@ -218,6 +218,8 @@ async function markupFile(m: {
   const safe = safeMarkup(m.contentType, text)
   if (safe === null || (m.exact && safe !== text)) return { refused: 'type_not_allowed' }
   const out = new TextEncoder().encode(safe)
+  // The cap holds for what's kept, too: escaped again, an SVG of `&` grows five times, and a stamp takes HTML at the cap past it.
+  if (out.length > MARKUP_MAX_BYTES) return { refused: 'too_large' }
   // The safe text is still its type (safe-markup.ts promises it); a file that would change type on its next save isn't kept.
   if (sniffType(out, m.name) !== m.contentType) throw new Error(`markupFile: the safe ${m.contentType} no longer sniffs as itself`)
   const sha256 = hex(await crypto.subtle.digest('SHA-256', out))

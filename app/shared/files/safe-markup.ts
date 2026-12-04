@@ -3,9 +3,10 @@
 // hashes and sends a file, so its hash is of the stored bytes) run the same code, and both are fixed points: running one
 // on its own output changes nothing, which is how the Worker checks a runner's file is already safe.
 //
-// - HTML keeps its own script and style, but gets the no-network CSP as its first tag (`stampHtml`), so a downloaded
-//   file opened from a disk can't load or send anything either (`<meta http-equiv>` CSP covers every fetch a page
-//   makes; it can't stop a page navigating itself away, which the preview's sandbox does).
+// - HTML keeps its own script and style, but gets the stamp as its first tags (`stampHtml`: the no-network CSP, then DNS
+//   prefetch off and WebRTC taken away), so a downloaded file opened from a disk can't load or send anything either
+//   (`<meta http-equiv>` CSP covers every fetch a page makes; it can't stop a page navigating itself away, which the
+//   preview's sandbox does).
 // - SVG is rebuilt from its parts (`cleanSvg`): only listed SVG elements and safe attributes survive, every outside
 //   address goes, and the text is escaped again, so the browser parses only what this code wrote.
 
@@ -16,36 +17,50 @@
  */
 export const HTML_FILE_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"
 
-/** The tag `stampHtml` puts first. */
+/** The CSP tag, the first of the stamp. */
 export const HTML_CSP_META = `<meta http-equiv="Content-Security-Policy" content="${HTML_FILE_CSP}">`
 
 /**
- * How much of an HTML text stands before the stamp: a byte order mark, and when whitespace, comments and processing
- * instructions lead to a doctype, all of that and the doctype; else only the mark. A linear scan (no backtracking).
+ * What the stamp adds after the policy: no DNS prefetch (a lookup is a message too), and a first-running script that
+ * takes WebRTC away (`RTCPeerConnection` and its prefixed names set to undefined, unwritable, unconfigurable), since a
+ * CSP has no say over a peer connection's ICE and STUN traffic. The policy allows this inline script. It covers the
+ * page's own window: a frame of the page's own making (`srcdoc`, `about:blank`) is a fresh window the policy doesn't
+ * stop, the residual risk FEATURE_MAP.md records; the app's preview and every other fetch stay closed by the CSP.
+ */
+const HTML_NO_RTC = '<meta http-equiv="x-dns-prefetch-control" content="off">' +
+  "<script>for(const k of['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection'])Object.defineProperty(globalThis,k,{value:undefined,writable:false,configurable:false})</script>"
+
+/** The tags `stampHtml` puts first, in this order: the CSP, so it covers the script after it, then the WebRTC switch-off. */
+export const HTML_STAMP = `${HTML_CSP_META}${HTML_NO_RTC}`
+
+const ASCII_WS = /[ \t\n\f\r]*/y
+const DOCTYPE = /<!doctype(?=[ \t\n\f\r>])[^>]*>/iy
+
+/**
+ * How much of an HTML text stands before the stamp: a byte order mark, and when ASCII whitespace (what the parser
+ * skips before a doctype; JS's `\s` is wider) then a doctype follow it, those too; else only the mark. Anything else
+ * first (a comment, `<?`, any other character) and the stamp goes at the very start, since the parser's reading of a
+ * comment (`<!-->`, `<!--x--!>`, a `<?` that ends at the first `>`) is easy to get wrong and a doctype after it is no
+ * doctype anyway.
  */
 function leadLength(text: string): number {
   const bom = text.startsWith('\ufeff') ? 1 : 0
-  let at = bom
-  for (;;) {
-    while (at < text.length && /\s/.test(text[at]!)) at++
-    const end = text.startsWith('<!--', at) ? text.indexOf('-->', at + 4) : text.startsWith('<?', at) ? text.indexOf('?>', at + 2) : null
-    if (end === null) break
-    if (end === -1) return bom
-    at = end + (text.startsWith('<!--', at) ? 3 : 2)
-  }
-  if (text.slice(at, at + 9).toLowerCase() !== '<!doctype') return bom
-  const close = text.indexOf('>', at)
-  return close === -1 ? bom : close + 1
+  ASCII_WS.lastIndex = bom
+  const ws = ASCII_WS.exec(text)![0].length
+  DOCTYPE.lastIndex = bom + ws
+  const dt = DOCTYPE.exec(text)
+  return dt ? bom + ws + dt[0].length : bom
 }
 
 /**
- * The HTML with `HTML_CSP_META` as its first tag: right after its doctype when it opens with one (so the page keeps its
- * rendering mode), else at the very start (after a byte order mark). A text that already carries it there comes back
- * unchanged. Before anything else, the browser puts the tag in the head, so the policy covers every element after it.
+ * The HTML with `HTML_STAMP` as its first tags: right after its doctype when it opens with one (so the page keeps its
+ * rendering mode), else at the very start (after a byte order mark). A text that already carries it exactly there comes
+ * back unchanged (a stamp anywhere else gets a new one in front). Before anything else, the browser puts the tags in the
+ * head, so the policy covers every element after it.
  */
 export function stampHtml(text: string): string {
   const lead = leadLength(text)
-  return text.startsWith(HTML_CSP_META, lead) ? text : `${text.slice(0, lead)}${HTML_CSP_META}${text.slice(lead)}`
+  return text.startsWith(HTML_STAMP, lead) ? text : `${text.slice(0, lead)}${HTML_STAMP}${text.slice(lead)}`
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
@@ -63,6 +78,8 @@ const ELEMENTS = new Set([
 /** The elements that change another attribute over time: dropped whole when that attribute is an address or a handler. */
 const ANIMATIONS = new Set(['animate', 'animateMotion', 'animateTransform', 'set'])
 const ATTR_NAME = /^[A-Za-z_][A-Za-z0-9_.-]*$/
+/** An `attributeName` an animation may keep: letters, digits and hyphens, no prefix, nothing to decode. */
+const ANIMATED_NAME = /^[A-Za-z][A-Za-z0-9-]*$/
 /** The prefixed attributes kept (any other prefix belongs to a namespace that isn't declared any more). */
 const PREFIXED = new Set(['xlink:href', 'xlink:title', 'xml:space', 'xml:lang'])
 
@@ -184,9 +201,12 @@ function keptAttrs(element: string, attrs: readonly Attr[], root: boolean): Attr
     const local = colon === -1 ? name : name.slice(colon + 1)
     if (colon === -1 ? !ATTR_NAME.test(name) : !(PREFIXED.has(name) || name === 'xmlns:xlink')) continue
     if (/^on/i.test(local)) continue
-    // An animation that sets an address or a handler goes whole; the attribute alone means nothing elsewhere and goes too.
-    if (name === 'attributeName' && (/^on/i.test(value.slice(value.indexOf(':') + 1).trim()) || /(?:^|:)\s*href\s*$/i.test(value))) {
-      if (ANIMATIONS.has(element)) return null
+    // The attribute an animation sets: a plain name, kept as written (never through cleanCss, whose decoding of escapes
+    // would turn `h\ref` into `href`), and never a handler, an address or a style. Any other value drops an animation
+    // whole; elsewhere the attribute means nothing and goes alone.
+    if (name === 'attributeName') {
+      if (ANIMATED_NAME.test(value) && !/^(?:on|href$|style$)/i.test(value)) out.push([name, value])
+      else if (ANIMATIONS.has(element)) return null
       continue
     }
     if (name === 'xmlns') {

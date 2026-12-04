@@ -53,6 +53,8 @@ export const HTML_PREVIEW_HEADERS = {
   'Content-Security-Policy': `${HTML_FILE_CSP}; frame-ancestors 'self'; sandbox allow-scripts`,
   'Cache-Control': 'private, no-store',
   'Cross-Origin-Resource-Policy': 'same-origin',
+  // No DNS prefetch: a lookup of a name the page writes is a message out too (review round 1).
+  'X-DNS-Prefetch-Control': 'off',
 } as const
 
 /** An SVG file's preview (route 172): a picture, with no script at all, its inline style and inline pictures only. */
@@ -60,6 +62,7 @@ export const SVG_PREVIEW_HEADERS = {
   'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'self'; sandbox",
   'Cache-Control': 'private, no-store',
   'Cross-Origin-Resource-Policy': 'same-origin',
+  'X-DNS-Prefetch-Control': 'off',
 } as const
 
 /** The only values a handler may put in place of the site's CSP and `no-store` (`keepPhotoHeaders`). */

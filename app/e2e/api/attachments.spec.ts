@@ -27,6 +27,8 @@ async function seedChat(request: APIRequestContext, who: typeof dana): Promise<s
   return id
 }
 const CSP_META = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">`
+/** What the stamp adds after the CSP (S-20 review round 1): no DNS prefetch, and WebRTC taken away before the page's own script. */
+const STAMP = `${CSP_META}<meta http-equiv="x-dns-prefetch-control" content="off"><script>for(const k of['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection'])Object.defineProperty(globalThis,k,{value:undefined,writable:false,configurable:false})</script>`
 const upload = (request: APIRequestContext, who: typeof dana, chatId: string, name: string, body: string | Buffer, extra: Record<string, string> = {}) =>
   call(request, who, 'POST', `/api/chats/${chatId}/attachments`, { bytes: Buffer.from(body), headers: { 'X-File-Name': encodeURIComponent(name), ...extra } })
 
@@ -133,7 +135,7 @@ test('HTML is kept with the no-network CSP stamped in and SVG cleaned (S-20); a 
   const chatId = await seedChat(request, dana)
   // The stamp and the clean-up, written here from the S-20 decision (app/shared/files/safe-markup.ts is the code).
   const kept: [string, string, string, string][] = [
-    ['page.html', '<html><script>1</script>', 'text/html', `${CSP_META}<html><script>1</script>`],
+    ['page.html', '<html><script>1</script>', 'text/html', `${STAMP}<html><script>1</script>`],
     ['pic.svg', '<svg onload="x"><script>1</script><image href="https://x.test/a.png"/></svg>', 'image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg"><image/></svg>'],
   ]
   for (const [name, body, type, stored] of kept) {
@@ -145,6 +147,8 @@ test('HTML is kept with the no-network CSP stamped in and SVG cleaned (S-20); a 
     expect(got.headers['content-disposition'], name).toBe(`attachment; filename="${name}"; filename*=UTF-8''${name}`)
     expect(got.headers['x-content-type-options'], name).toBe('nosniff')
     expect(got.headers['content-security-policy'], name).toBe("default-src 'none'; sandbox")
+    // Never with its own type from a chat either: nothing can show it as a page or a picture from route 41.
+    expect(got.headers['content-type'], name).toBe('application/octet-stream')
   }
   const gif = await upload(request, dana, chatId, 'anim.gif', 'GIF89a')
   expect(gif.status, gif.text).toBe(400)

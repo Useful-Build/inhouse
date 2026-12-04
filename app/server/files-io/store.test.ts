@@ -8,7 +8,7 @@
 //  5. a listing shows pending or superseded rows, or the wrong order.
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { HTML_CSP_META } from '../../shared/files/safe-markup.ts'
+import { HTML_STAMP } from '../../shared/files/safe-markup.ts'
 import { streamFile } from './bytes.ts'
 import { fileStore } from './store.ts'
 
@@ -46,10 +46,10 @@ function zip(entries: [string, string][]): Uint8Array<ArrayBuffer> {
 describe('byte fixtures (failure 4)', () => {
   // S-20: HTML and SVG are kept as made safe (the fifth column is what's stored); a CSV that opens with a tag stays a CSV.
   const cases: [string, Uint8Array<ArrayBuffer>, string, string | null, Uint8Array<ArrayBuffer>?][] = [
-    ['HTML', bytesOf('<!DOCTYPE html><html><script>alert(1)</script>'), 'page.txt.html', 'text/html', bytesOf(`<!DOCTYPE html>${HTML_CSP_META}<html><script>alert(1)</script>`)],
+    ['HTML', bytesOf('<!DOCTYPE html><html><script>alert(1)</script>'), 'page.txt.html', 'text/html', bytesOf(`<!DOCTYPE html>${HTML_STAMP}<html><script>alert(1)</script>`)],
     ['HTML named csv', bytesOf('<script>alert(1)</script>,a'), 'data.csv', 'text/csv'],
     ['SVG', bytesOf('<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>'), 'pic.png', 'image/svg+xml', bytesOf('<svg xmlns="http://www.w3.org/2000/svg"/>')],
-    ['HTML with %PDF later', bytesOf('<html><body>%PDF-1.4</body></html>'), 'doc.pdf', 'text/html', bytesOf(`${HTML_CSP_META}<html><body>%PDF-1.4</body></html>`)],
+    ['HTML with %PDF later', bytesOf('<html><body>%PDF-1.4</body></html>'), 'doc.pdf', 'text/html', bytesOf(`${HTML_STAMP}<html><body>%PDF-1.4</body></html>`)],
     ['GIF', bytesOf('GIF89a\x01\x00'), 'a.gif', null],
     ['PDF with HTML inside', bytesOf('%PDF-1.4\n<html><script>x</script></html>'), 'x.pdf', 'application/pdf'],
     ['truncated PNG magic', new Uint8Array([0x89, 0x50, 0x4e, 0x47]), 'a.png', null],
@@ -187,6 +187,6 @@ describe('uploads (failures 3, 5)', () => {
     const page = await files.saveInput({ chatId, name: 'x.html', request: body(bytesOf('<html>')), createdBy: 'm_files_owner', nowMs: 5 })
     if ('refused' in page) throw new Error('refused')
     expect(page.contentType).toBe('text/html')
-    expect(await new Response(await files.readBytes(page)).text()).toBe(`${HTML_CSP_META}<html>`)
+    expect(await new Response(await files.readBytes(page)).text()).toBe(`${HTML_STAMP}<html>`)
   })
 })

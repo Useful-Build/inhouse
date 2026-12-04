@@ -16,7 +16,7 @@ import { TYPE_EXTENSIONS, downloadName } from '../files-io/caps.ts'
 import { fileStore } from '../files-io/store.ts'
 import { SECURITY_HEADERS, keepPhotoHeaders } from '../http.ts'
 import { withSecurityHeaders } from '../../shared/security-headers.ts'
-import { HTML_CSP_META } from '../../shared/files/safe-markup.ts'
+import { HTML_STAMP } from '../../shared/files/safe-markup.ts'
 import { getFile, listChatFiles, uploadAttachment } from './attachments.ts'
 
 const db = env.DB
@@ -79,13 +79,17 @@ describe('route 39 (failure 1)', () => {
     const p = (await page.json()) as { fileId: string; contentType: string; bytes: number }
     expect(p.contentType).toBe('text/html')
     const got = await get(personPrincipal(OWNER, 'member'), p.fileId)
-    expect(await got.text()).toBe(`${HTML_CSP_META}<html><script>1</script>`)
+    expect(await got.text()).toBe(`${HTML_STAMP}<html><script>1</script>`)
     expect(got.headers.get('content-disposition')).toBe(`attachment; filename="page.html"; filename*=UTF-8''page.html`)
+    // Review round 1 (Neon, Sonnet): never with its own type, so nothing can show it as a page or a picture from here.
+    expect(got.headers.get('content-type')).toBe('application/octet-stream')
     const svg = await upload(chatId, '<svg onload="x"/>', 'pic.svg')
     expect(svg.status).toBe(201)
     const s = (await svg.json()) as { fileId: string; contentType: string }
     expect(s.contentType).toBe('image/svg+xml')
-    expect(await (await get(personPrincipal(OWNER, 'member'), s.fileId)).text()).toBe('<svg xmlns="http://www.w3.org/2000/svg"/>')
+    const pic = await get(personPrincipal(OWNER, 'member'), s.fileId)
+    expect(await pic.text()).toBe('<svg xmlns="http://www.w3.org/2000/svg"/>')
+    expect(pic.headers.get('content-type')).toBe('application/octet-stream')
   })
 })
 

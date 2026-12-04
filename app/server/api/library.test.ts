@@ -24,7 +24,7 @@ import { libraryStore } from '../files/store.ts'
 import { SECURITY_HEADERS, keepPhotoHeaders } from '../http.ts'
 import { withSecurityHeaders } from '../../shared/security-headers.ts'
 import type { LibraryFile } from '../../shared/contract/library.ts'
-import { HTML_CSP_META } from '../../shared/files/safe-markup.ts'
+import { HTML_STAMP } from '../../shared/files/safe-markup.ts'
 import { deleteLibraryFiles, downloadLibraryFile, listLibrary, previewLibraryFile, restoreLibraryFiles, uploadLibraryFile } from './library.ts'
 
 const db = env.DB
@@ -586,7 +586,7 @@ describe('HTML and SVG: kept as made safe, shown through the preview (tests 3 an
       expect(file.src).toBeUndefined()
       expect(file.text).toBeUndefined()
       const got = await download(personPrincipal(B, 'member'), file.id)
-      expect(await got.text()).toBe(`<!DOCTYPE html>${HTML_CSP_META}<html><body><script>document.body.textContent = "ran"</script></body></html>`)
+      expect(await got.text()).toBe(`<!DOCTYPE html>${HTML_STAMP}<html><body><script>document.body.textContent = "ran"</script></body></html>`)
       expect(got.headers.get('content-disposition')).toMatch(/^attachment;/)
     }
   })
@@ -608,18 +608,19 @@ describe('HTML and SVG: kept as made safe, shown through the preview (tests 3 an
       const csp = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts"
       expect(Object.fromEntries(res.headers)).toEqual({
         'content-type': 'text/html; charset=utf-8',
-        'content-length': String(enc.encode(`<!DOCTYPE html>${HTML_CSP_META}`).length + PAGE.length - '<!DOCTYPE html>'.length),
+        'content-length': String(enc.encode(`<!DOCTYPE html>${HTML_STAMP}`).length + PAGE.length - '<!DOCTYPE html>'.length),
         'x-content-type-options': 'nosniff',
         'content-security-policy': csp,
         'cache-control': 'private, no-store',
         'cross-origin-resource-policy': 'same-origin',
+        'x-dns-prefetch-control': 'off',
       })
       const out = wrapped(res)
       expect(out.headers.get('content-security-policy')).toBe(csp)
       expect(out.headers.get('content-security-policy')).not.toContain('allow-same-origin')
       expect(out.headers.get('cache-control')).toBe('private, no-store')
       expect(out.headers.get('content-disposition')).toBeNull()
-      expect(await out.text()).toContain(HTML_CSP_META)
+      expect(await out.text()).toContain(HTML_STAMP)
     }
   })
 
@@ -629,6 +630,29 @@ describe('HTML and SVG: kept as made safe, shown through the preview (tests 3 an
     expect(out.headers.get('content-type')).toBe('image/svg+xml')
     expect(out.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'self'; sandbox")
     expect(out.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(out.headers.get('x-dns-prefetch-control')).toBe('off')
+  })
+
+  // Review round 1 (Neon): opened as its own tab, a page has no app around it to hold it (no frame-src, no sandbox
+  // attribute), so it could send itself elsewhere, and it would show under the brand's address. A browser says how it
+  // loads a page (Sec-Fetch-Dest); only the way the viewer shows each type, or a script's fetch, gets it.
+  it('answers only the way the viewer loads it: HTML in a frame, SVG as a picture (or a fetch, or no header); a tab is 404', async () => {
+    const p = personPrincipal(A, 'member')
+    const page = (await (await upload(p, 'tab.html', enc.encode(PAGE))).json()) as LibraryFile
+    const pic = (await (await upload(p, 'tab.svg', enc.encode('<svg><circle r="1"/></svg>'))).json()) as LibraryFile
+    const as = (id: string, dest: string) => {
+      const { c } = ctx(stores, p, { method: 'GET', path: `/api/library/${id}/preview`, params: { id } })
+      return previewLibraryFile({ ...c, request: new Request(`https://brand.example.test/api/library/${id}/preview`, { headers: { 'Sec-Fetch-Dest': dest } }) })
+    }
+    const cases: [string, string, number][] = [
+      [page.id, 'iframe', 200], [page.id, 'empty', 200], [page.id, 'document', 404], [page.id, 'frame', 404], [page.id, 'object', 404], [page.id, 'embed', 404], [page.id, 'image', 404],
+      [pic.id, 'image', 200], [pic.id, 'empty', 200], [pic.id, 'document', 404], [pic.id, 'iframe', 404], [pic.id, 'object', 404], [pic.id, 'embed', 404],
+    ]
+    for (const [id, dest, status] of cases) {
+      const res = await as(id, dest)
+      expect(res.status, `${id === page.id ? 'html' : 'svg'} as ${dest}`).toBe(status)
+      if (status === 404) expect(await res.json()).toEqual(NOT_FOUND)
+    }
   })
 
   it('another type, a deleted file and an unknown or malformed id are 404 on the preview', async () => {
