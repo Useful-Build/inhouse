@@ -6,8 +6,8 @@
 import { describe, expect, it } from 'vitest'
 import { MERMAID_CONFIG } from './diagram-theme'
 
-const INIT = '%%{init: {"htmlLabels": true, "flowchart": {"htmlLabels": true}, "theme": "dark", "themeCSS": ".node rect { background: url(/x) }", "themeVariables": {"fontSize": "40px"}, "fontFamily": "x", "altFontFamily": "y", "look": "handDrawn", "layout": "dagre", "arrowMarkerAbsolute": true, "darkMode": true}}%%'
-const FRONTMATTER = ['---', 'config:', '  htmlLabels: true', '  theme: dark', '  themeCSS: ".a { background: image-set(\\"/x\\" 1x) }"', '  look: handDrawn', '---'].join('\n')
+const INIT = '%%{init: {"htmlLabels": true, "flowchart": {"htmlLabels": true}, "theme": "dark", "themeCSS": ".node rect { background: url(/x) }", "themeVariables": {"fontSize": "40px"}, "fontFamily": "x", "altFontFamily": "y", "look": "handDrawn", "layout": "dagre", "arrowMarkerAbsolute": true, "darkMode": true, "dompurifyConfig": {"ADD_TAGS": ["img"], "FORBID_ATTR": []}}}%%'
+const FRONTMATTER = ['---', 'config:', '  htmlLabels: true', '  theme: dark', '  themeCSS: ".a { background: image-set(\\"/x\\" 1x) }"', '  look: handDrawn', '  dompurifyConfig:', '    ADD_TAGS: [img]', '    FORBID_TAGS: []', '---'].join('\n')
 
 describe('a diagram cannot change the locked config', () => {
   it.each([
@@ -31,6 +31,45 @@ describe('a diagram cannot change the locked config', () => {
     expect(c.arrowMarkerAbsolute).toBe(false)
     expect(c.darkMode).not.toBe(true)
     expect(c.securityLevel).toBe('strict')
+    expect(c.dompurifyConfig).toEqual(MERMAID_CONFIG.dompurifyConfig)
+  })
+})
+
+describe("Mermaid's sanitizer keeps no tag that loads something and no style in a label", () => {
+  // Review round 2: a backstop behind checkSource. Mermaid's default lets `<br style=...>`, `<img>` and `<svg>` through.
+  it('strips a <br> style, an image and an svg from a flowchart label, even when the diagram asks to keep them', async () => {
+    const mermaid = (await import('mermaid')).default
+    mermaid.initialize({ ...MERMAID_CONFIG })
+    const source = `${FRONTMATTER}\nflowchart LR\n  A["x<br style='font-weight:bold'>y<img src=/x><svg><use href=/u></use></svg><video src=/v></video>"] --> B`
+    const diagram = await mermaid.mermaidAPI.getDiagramFromText(source)
+    const text = (diagram.db as unknown as { getVertices: () => Map<string, { text: string }> }).getVertices().get('A')!.text
+    expect(text).toBe('x<br>y')
+  })
+
+  // Review round 3: what DOMPurify's defaults still keep that can load something.
+  it('strips table backgrounds, image inputs, tracks and pictures from a label', async () => {
+    const mermaid = (await import('mermaid')).default
+    mermaid.initialize({ ...MERMAID_CONFIG })
+    const source = `flowchart LR\n  A["x<table background=/t><tr><td background=/d>c</td></tr></table><input type=image src=/i><track src=/k><picture><source srcset=/p></picture>y"] --> B`
+    const diagram = await mermaid.mermaidAPI.getDiagramFromText(source)
+    const text = (diagram.db as unknown as { getVertices: () => Map<string, { text: string }> }).getVertices().get('A')!.text
+    expect(text).not.toMatch(/background|src|<input|<track|<picture|<table|<td/i)
+  })
+})
+
+describe("Mermaid's sanitizer keeps only the formatting tags a label needs, with no attributes", () => {
+  // Review round 3: an allowlist, so a tag or attribute nobody listed (a link, a form control, a class or title, a
+  // custom element) can't come through the way the forbid list let it.
+  it('keeps br, p, span, strong, em, b, i, sub, sup and code; drops every other tag (keeping its text) and every attribute', async () => {
+    const mermaid = (await import('mermaid')).default
+    mermaid.initialize({ ...MERMAID_CONFIG })
+    const label = [
+      'x<br>', '<p class="c">p</p>', '<span title="t" id="s">s</span>', '<strong>st</strong><em>em</em><b>b</b><i>i</i>',
+      '<sub>1</sub><sup>2</sup><code>c</code>', '<a href="/a">a</a>', '<u>u</u>', '<font face="serif">f</font>', '<my-el>m</my-el>', '<dialog open>d</dialog>y',
+    ].join('')
+    const diagram = await mermaid.mermaidAPI.getDiagramFromText(`flowchart LR\n  A["${label}"] --> B`)
+    const text = (diagram.db as unknown as { getVertices: () => Map<string, { text: string }> }).getVertices().get('A')!.text
+    expect(text).toBe('x<br><p>p</p><span>s</span><strong>st</strong><em>em</em><b>b</b><i>i</i><sub>1</sub><sup>2</sup><code>c</code>aufmdy')
   })
 })
 

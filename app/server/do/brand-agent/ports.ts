@@ -219,6 +219,11 @@ export interface SubmitTurn {
    * routine slot stored before P8a and is sent to the runner as `[]`, no host (run-start.ts).
    */
   webFetchDomains: string[] | null
+  /**
+   * Whether an Admin has reading web pages on (v9): false only tells the prompt's web line why the list is empty; it
+   * never widens the list. Absent (a routine slot or job stored before v9) reads as on.
+   */
+  webFetchOn?: boolean
   /** Web search (P8a S): on only when true; absent (a turn stored before P8a) is off. */
   webSearch?: boolean
   /**

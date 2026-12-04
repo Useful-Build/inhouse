@@ -23,7 +23,7 @@ const store = (values: Record<string, unknown>) => ({
 describe('resolveTurnSettings (F)', () => {
   it('defaults: the catalogue effort, Haiku as the side model, 50 turns, no WebFetch host until an Admin lists one (A2), web search off without a row', async () => {
     expect(await resolveTurnSettings(store({}), 'sonnet')).toEqual({
-      model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5', maxTurns: 50, webFetchDomains: [], webSearch: false,
+      model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5', maxTurns: 50, webFetchDomains: [], webFetchOn: true, webSearch: false,
       subagentModel: 'claude-sonnet-5-5',
     })
     // A2: a brand that never set a list or a mode reaches no host (never open): no row, or a value reset to null.
@@ -47,8 +47,10 @@ describe('resolveTurnSettings (F)', () => {
 
   it('reading web pages off leaves no fetch host whatever the list; on, reset or missing lets the list decide', async () => {
     const hosts = 'example.com\ndocs.example.org'
-    for (const v of [false, 'false', 0, 'off']) expect(await resolveTurnSettings(store({ 't:webfetch': hosts, 't:webfetch_on': v }), 'sonnet'), String(v)).toMatchObject({ webFetchDomains: [] })
-    for (const v of [true, null, undefined]) expect(await resolveTurnSettings(store({ 't:webfetch': hosts, ...(v === undefined ? {} : { 't:webfetch_on': v }) }), 'sonnet'), String(v)).toMatchObject({ webFetchDomains: ['example.com', 'docs.example.org'] })
+    for (const v of [false, 'false', 0, 'off']) expect(await resolveTurnSettings(store({ 't:webfetch': hosts, 't:webfetch_on': v }), 'sonnet'), String(v)).toMatchObject({ webFetchDomains: [], webFetchOn: false })
+    for (const v of [true, null, undefined]) expect(await resolveTurnSettings(store({ 't:webfetch': hosts, ...(v === undefined ? {} : { 't:webfetch_on': v }) }), 'sonnet'), String(v)).toMatchObject({ webFetchDomains: ['example.com', 'docs.example.org'], webFetchOn: true })
+    // v9's web line tells the two empty lists apart: switched off, and switched on with no site listed.
+    expect(await resolveTurnSettings(store({ 't:webfetch': '', 't:webfetch_on': true }), 'sonnet')).toMatchObject({ webFetchDomains: [], webFetchOn: true })
   })
 
   it('open fetch mode (M3-F): any public host (null) while reading is on, whatever the list; off leaves none; any other mode is the list', async () => {
@@ -63,7 +65,7 @@ describe('resolveTurnSettings (F)', () => {
 
   it('follows the settings: effort label, Haiku off, the turn budget and a host list', async () => {
     expect(await resolveTurnSettings(store({ 'tm:opus:effort': 'Highest', 'tm:haiku:on': 'off', 't:max_turns': '100', 't:webfetch': 'example.com\ndocs.example.org', 't:websearch': false }), 'opus')).toEqual({
-      model: 'claude-opus-5-5', pickerId: 'opus', effort: 'max', sideModel: 'claude-opus-5-5', maxTurns: 100, webFetchDomains: ['example.com', 'docs.example.org'], webSearch: false,
+      model: 'claude-opus-5-5', pickerId: 'opus', effort: 'max', sideModel: 'claude-opus-5-5', maxTurns: 100, webFetchDomains: ['example.com', 'docs.example.org'], webFetchOn: true, webSearch: false,
       subagentModel: 'claude-sonnet-5-5',
     })
   })

@@ -48,6 +48,29 @@ Use `reportlab.platypus` (`SimpleDocTemplate`) rather than drawing raw canvas co
 - **Page breaks:** Use `KeepTogether` for headings with their first paragraph or small callout blocks so headings are not stranded at the bottom of a page.
 - **Page numbers:** Add a light `onFirstPage` / `onLaterPages` callback if the document is longer than one page.
 
+## Charts in a PDF
+
+For a quick look in the chat, draw a Mermaid chart in your answer instead of making a file. In a PDF, draw the chart one of two ways:
+
+- **`reportlab.graphics.charts`** draws a vector chart straight into the PDF (sharp at any zoom, no image file): `VerticalBarChart`, `HorizontalLineChart` or `Pie` inside a `Drawing`, added to the story like any flowable.
+- **`matplotlib`** for anything those don't cover: on the `Agg` backend, save a PNG in `$TMPDIR` and add it with `reportlab.platypus.Image`.
+
+```python
+from reportlab.graphics.shapes import Drawing
+from reportlab.graphics.charts.barcharts import VerticalBarChart
+from reportlab.lib import colors
+
+d = Drawing(400, 200)
+bc = VerticalBarChart()
+bc.x, bc.y, bc.width, bc.height = 40, 30, 340, 150
+bc.data = [[12, 18, 9, 22, 30]]
+bc.categoryAxis.categoryNames = ["Mon", "Tue", "Wed", "Thu", "Fri"]
+bc.valueAxis.valueMin = 0
+bc.bars[0].fillColor = colors.HexColor("#2d3bea")
+d.add(bc)
+story.append(d)
+```
+
 ## Verify the output
 
 After generating the PDF, check with `pypdf` in `Bash` that the file opens cleanly, has the expected page count, and contains the expected text:

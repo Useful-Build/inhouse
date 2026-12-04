@@ -123,6 +123,7 @@ describe('the theme comes from the tokens', () => {
   const tokens: Record<string, string> = {
     '--card': 'card-value', '--foreground': 'ink-value', '--foreground-3': 'line-value', '--fill': 'fill-value', '--fill-hover': 'hover-value',
     '--muted': 'muted-value', '--border-strong': 'edge-value', '--brand-tint': 'tint-value', '--font-sans': ' Geist, sans-serif ',
+    '--chart-1': 'c1', '--chart-2': 'c2', '--chart-3': 'c3', '--chart-4': 'c4', '--chart-5': 'c5',
   }
   const read = (name: string) => tokens[name] ?? ''
 
@@ -134,6 +135,25 @@ describe('the theme comes from the tokens', () => {
       darkMode: true, background: 'card-value', textColor: 'ink-value', lineColor: 'line-value', primaryColor: 'fill-value',
       nodeBorder: 'edge-value', secondaryColor: 'hover-value', clusterBkg: 'muted-value',
     })
+  })
+
+  it('gives pie slices and chart series the chart tokens, in order, so neighbours never share a colour (S-02)', () => {
+    const t = readTheme(read, false, c => c)
+    const pies = Array.from({ length: 12 }, (_, i) => t.themeVariables[`pie${i + 1}`])
+    expect(pies).toEqual(['c1', 'c2', 'c3', 'c4', 'c5', 'c1', 'c2', 'c3', 'c4', 'c5', 'c1', 'c2'])
+    for (let i = 1; i < pies.length; i++) expect(pies[i], `pie${i + 1}`).not.toBe(pies[i - 1])
+    expect(t.themeVariables).toMatchObject({
+      pieSectionTextColor: 'card-value', pieStrokeColor: 'card-value', pieOuterStrokeColor: 'edge-value', pieTitleTextColor: 'ink-value',
+      pieLegendTextColor: 'ink-value', pieOpacity: '1',
+    })
+    expect(t.themeVariables.xyChart).toEqual({ plotColorPalette: 'c1,c2,c3,c4,c5', backgroundColor: 'card-value', titleColor: 'ink-value',
+      dataLabelColor: 'ink-value', legendTextColor: 'ink-value',
+      xAxisLabelColor: 'ink-value', xAxisTitleColor: 'ink-value', xAxisTickColor: 'line-value', xAxisLineColor: 'line-value',
+      yAxisLabelColor: 'ink-value', yAxisTitleColor: 'ink-value', yAxisTickColor: 'line-value', yAxisLineColor: 'line-value' })
+  })
+
+  it('fails loud on a chart token the page does not set', () => {
+    expect(() => readTheme(name => (name === '--chart-3' ? '' : read(name)), false, c => c)).toThrow('--chart-3 is not set')
   })
 
   it('fails loud on a token the page does not set', () => {

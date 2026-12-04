@@ -18,7 +18,7 @@ export type DiagramView = { kind: 'drawing' } | { kind: 'ready'; svg: string } |
 const FAILURE_WORDS: Record<DiagramFailure, string> = {
   syntax: "Couldn't draw this diagram: its syntax has a mistake.",
   html: "Couldn't draw this diagram: it uses HTML labels, which aren't drawn.",
-  address: "Couldn't draw this diagram: its style names a web address, which isn't allowed.",
+  web: "Couldn't draw this diagram: it could load something from the web, which isn't allowed.",
 }
 
 // The page's theme is the `dark` class on <html> (lib/theme.ts). Watched here rather than imported: that module needs a window at load.

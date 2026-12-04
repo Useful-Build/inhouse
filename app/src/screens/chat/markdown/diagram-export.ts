@@ -39,12 +39,16 @@ export function pngBlob(svg: string, background: string): Promise<Blob> {
   })
 }
 
-export type DiagramFailure = 'syntax' | 'html' | 'address'
+export type DiagramFailure = 'syntax' | 'html' | 'web'
 
-/** Why a draw failed, from the error drawDiagram threw (its own refusals have fixed words; anything else is Mermaid's parser). */
+/**
+ * Why a draw failed, from the error drawDiagram threw: a figure that needs HTML labels; the source check's own refusal
+ * (diagram-svg.ts `checkSource`: each ends "so it is not drawn", S-01's fetch checks), which could load something from the
+ * web; anything else is Mermaid's parser.
+ */
 export function failureOf(err: unknown): DiagramFailure {
   const m = err instanceof Error ? err.message : ''
   if (/HTML labels/.test(m)) return 'html'
-  if (/names an address/.test(m)) return 'address'
+  if (/so it is not drawn|names an address/.test(m)) return 'web'
   return 'syntax'
 }

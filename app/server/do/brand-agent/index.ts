@@ -29,6 +29,7 @@ import type {
 } from './ports.ts'
 import { createAgentTables } from './schema.ts'
 import { modelUsable } from './model-check.ts'
+import { turnFactsOf } from './turn-facts.ts'
 import { skillFiles } from '../../brand-skills/store.ts'
 import { openStores } from '../../db/stores.ts'
 import { chatStore } from '../../db/chats.ts'
@@ -99,8 +100,9 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
         wakeBy: atMs => sweepBy(sql, sched, Math.min(atMs, now() + SWEEP_EVERY_MS)),
       })
       this.core = new AgentCore({
-        sql, scheduler: sched, tokens, ports: this.ports, now, systemPrompt: turnId => turnSystemPrompt(turnPromptDeps(env), turnId), db: env.DB,
+        sql, scheduler: sched, tokens, ports: this.ports, now, systemPrompt: (turnId, web) => turnSystemPrompt(turnPromptDeps(env), turnId, web), db: env.DB,
         modelUsable: modelUsable(openStores(env)), brandSkills: ownerId => skillFiles(env.DB, ownerId), taskSeeds: registrySeeds(taskHandlers),
+        turnFacts: turnFactsOf(env.DB),
         onEvent: e => this.hub.onEvent(e),
         sockets: this.hub,
         // Stage 1 M2-D (N2): the write tools' server only while an operation is enabled.
@@ -290,8 +292,11 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   // ---------- the API (routes 24, 27, 29-31, 35-37, 49) ----------
   /** Route 29's turn only: a structured-output format or an end task sent over RPC is dropped (`TaskContext.runs.submit` adds them). */
   async submitTurn(turn: SubmitTurn): Promise<SendTurnResult | Refusal> {
-    const { chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webSearch, subagentModel } = turn
-    return this.core.submitTurn({ chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webSearch, ...(subagentModel === undefined ? {} : { subagentModel }) })
+    const { chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webFetchOn, webSearch, subagentModel } = turn
+    return this.core.submitTurn({
+      chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webSearch,
+      ...(webFetchOn === undefined ? {} : { webFetchOn }), ...(subagentModel === undefined ? {} : { subagentModel }),
+    })
   }
   /** The member who owns a turn, or null: route 30 and 31 answer another person's turn 404 before acting. */
   async turnOwner(turnId: string): Promise<string | null> {

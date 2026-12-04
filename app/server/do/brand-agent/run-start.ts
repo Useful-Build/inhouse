@@ -40,6 +40,8 @@ export interface StartInput {
    * runner below `HELPERS_VERSION` (`startForPeer`).
    */
   subagentModel?: string | null
+  /** Prompt v9 (S-04, S-05): the server's own lines for the turn (server/prompt/turn-context.ts), put at the end, after what was sent. */
+  context?: string
   /**
    * Stage 1 M2-D (N2, N14): an operation is enabled for the brand, so the run gets the `actions` MCP server (the write
    * tools). Sent as `actions: true` only when on (N1: a strict start); the runner link drops it below `HELPERS_VERSION`.
@@ -61,7 +63,7 @@ export function buildStart(i: StartInput): StartWithoutToken {
     chatId: i.chatId,
     sessionId: i.sessionId,
     resume: i.expect !== null,
-    prompt: composeTurnPrompt({ text: i.text, quote: i.quote ?? undefined, attachments: i.attachments }),
+    prompt: composeTurnPrompt({ text: i.text, quote: i.quote ?? undefined, attachments: i.attachments, context: i.context }),
     model: i.model,
     sideModel: i.sideModel,
     systemPrompt: i.systemPrompt,
