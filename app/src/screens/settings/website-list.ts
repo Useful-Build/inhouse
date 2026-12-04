@@ -37,17 +37,22 @@ export function hostFromInput(raw: string): { host: string } | { error: string }
 /** Second-level labels under a two-letter country code that make a name like example.co.uk a bare site. */
 const COUNTRY_SECOND_LEVEL = new Set(['co', 'com', 'org', 'net', 'ac', 'gov', 'edu', 'ne', 'or', 'go'])
 
+/** A bare site: two labels, or three under a country code like example.co.uk; never one that starts with `www`. */
+const bareSite = (host: string): boolean => {
+  const labels = host.split('.')
+  return labels[0] !== 'www' && (labels.length === 2 || (labels.length === 3 && COUNTRY_SECOND_LEVEL.has(labels[1]!) && /^[a-z]{2}$/.test(labels[2]!)))
+}
+
 /**
- * The other half of a site's www pair (S-27), or null when it has none: `www.example.com` pairs with `example.com`, and a
- * bare site (two labels, or three under a country code like example.co.uk) with its `www.` name. A subdomain such as
- * docs.example.com has none, and so has a pair the list rule would refuse. Never a wildcard: both are exact hosts, each
- * its own row an admin can remove.
+ * The other half of a site's www pair (S-27), or null when it has none: a bare site (`bareSite`) pairs with its `www.`
+ * name, and `www.` plus a bare site with that bare site; the same rule both ways, so `www.docs.example.com` lists only
+ * itself, like docs.example.com. A pair the list rule would refuse has none. Never a wildcard: both are exact hosts,
+ * each its own row an admin can remove.
  */
 export function wwwPair(host: string): string | null {
-  const labels = host.split('.')
   let pair: string | null = null
-  if (labels[0] === 'www' && labels.length >= 3) pair = labels.slice(1).join('.')
-  else if (labels[0] !== 'www' && (labels.length === 2 || (labels.length === 3 && COUNTRY_SECOND_LEVEL.has(labels[1]!) && /^[a-z]{2}$/.test(labels[2]!)))) pair = `www.${host}`
+  if (host.startsWith('www.') && bareSite(host.slice(4))) pair = host.slice(4)
+  else if (bareSite(host)) pair = `www.${host}`
   return pair !== null && HOSTNAME_PATTERN.test(pair) && parseHostlist(pair) !== null ? pair : null
 }
 

@@ -109,7 +109,9 @@ export async function resolveTurnSettings(
   const maxTurnsSetting = settings['t:max_turns']
   const maxTurns = typeof maxTurnsSetting === 'string' && (MAX_TURNS as readonly string[]).includes(maxTurnsSetting) ? Number(maxTurnsSetting) : 50
   const hostSetting = settings['t:webfetch']
-  const hosts = typeof hostSetting === 'string' ? parseHostlist(hostSetting) : []
+  // No row is no host (A2). A row that is text but breaks the rule, or valid JSON of another type (a boolean, say), is
+  // broken, never "missing": null, so no host and no typed link (fail closed).
+  const hosts = hostSetting === undefined ? [] : typeof hostSetting === 'string' ? parseHostlist(hostSetting) : null
   const on = webFetchOn(settings['t:webfetch_on'])
   const listMode = webFetchMode(settings['t:webfetch_mode']) !== 'open'
   const webFetchDomains = !on ? [] : !listMode ? null : (hosts ?? [])

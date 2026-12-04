@@ -64,7 +64,7 @@ const RESPONSE_HEADERS = ['content-type', 'content-language', 'last-modified', '
 export interface WebDeps {
   /** Whether reading web pages is on now (the brand's `t:webfetch_on`, M1-F). Read before every hop; throws on a store failure. */
   fetchOn(): Promise<boolean>
-  /** The brand's `t:webfetch` as stored (a JSON string value), or null when it was never set. */
+  /** The brand's `t:webfetch` as stored (a JSON string value), or null when it was never set. Throws on a store failure or a row of another type (refused). */
   hostList(): Promise<string | null>
   /** The brand's fetch mode now (M3-F, `webFetchMode`): its `t:webfetch_mode` (`open`), else `list`. Throws on a store failure. */
   fetchMode(): Promise<WebFetchMode>
@@ -193,7 +193,13 @@ export async function handleWebFetch(request: Request, d: WebDeps): Promise<Resp
   }
   let list: string[] | null = null
   if (mode === 'list') {
-    const stored = await d.hostList()
+    let stored: string | null
+    try {
+      stored = await d.hostList()
+    } catch (err) {
+      d.log({ event: 'webfetch_list_read_failed', error: safeError(err) })
+      return refuse('settings', d, hostOf(url))
+    }
     list = stored === null ? [] : parseHostlist(stored)
     if (list === null) return refuse('settings', d, hostOf(url))
   }
@@ -279,12 +285,16 @@ export async function handleWebFetch(request: Request, d: WebDeps): Promise<Resp
   }
 }
 
-/** The brand's `t:webfetch`, as stored (its JSON value is the newline-separated text), or null when never set. */
+/**
+ * The brand's `t:webfetch`, as stored (its JSON value is the newline-separated text), or null when never set. A row of
+ * another JSON type (a boolean, say) throws: it's broken, never "never set" (the caller refuses as `settings`).
+ */
 async function storedHostList(db: D1Database): Promise<string | null> {
   const row = await db.prepare("SELECT value_json FROM settings WHERE owner = 'brand' AND key = 't:webfetch'").first<{ value_json: string }>()
   if (!row) return null
   const v = JSON.parse(row.value_json) as unknown
-  return typeof v === 'string' ? v : null
+  if (typeof v !== 'string') throw new Error(`t:webfetch is stored as ${typeof v}, not text`)
+  return v
 }
 
 /**
@@ -298,7 +308,9 @@ export async function storedFetchMode(db: D1Database): Promise<WebFetchMode> {
     const row = rows.results.find(r => r.key === key)
     return row ? (JSON.parse(row.value_json) as unknown) : undefined
   }
-  value('t:webfetch') // parsed on purpose: a corrupt list throws
+  // Parsed on purpose: a corrupt list throws, and so does one of another JSON type (a boolean), even beside `open`.
+  const list = value('t:webfetch')
+  if (list !== undefined && typeof list !== 'string') throw new Error(`t:webfetch is stored as ${typeof list}, not text`)
   return webFetchMode(value('t:webfetch_mode'))
 }
 

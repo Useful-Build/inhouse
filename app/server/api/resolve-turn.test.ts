@@ -31,6 +31,13 @@ describe('resolveTurnSettings (F)', () => {
     }
   })
 
+  // Review round 1 (#919): a host list stored as valid JSON of another type is broken, never "missing" (which would read
+  // as the empty list, list mode, and issue typed links).
+  it.each([true, false, 0, 7, ['example.com'], { hosts: 'example.com' }])('a host list stored as %j refuses: no host and no typed link', async (v) => {
+    expect(await resolveTurnSettings(store({ 't:webfetch': v }), 'sonnet')).toMatchObject({ webFetchDomains: [], webFetchTyped: false })
+    expect(await resolveTurnSettings(store({ 't:webfetch': v, 't:webfetch_mode': 'list', 't:webfetch_on': true }), 'sonnet')).toMatchObject({ webFetchDomains: [], webFetchTyped: false })
+  })
+
   it('defaults: the catalogue effort, Haiku as the side model, 50 turns, no WebFetch host until an Admin lists one (A2), web search off without a row', async () => {
     expect(await resolveTurnSettings(store({}), 'sonnet')).toEqual({
       model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5', maxTurns: 50, webFetchDomains: [], webFetchTyped: true, webSearch: false,

@@ -7,7 +7,12 @@
 //    hook allowed, or the reverse;
 //  - a link to an address, a local name, a reserved label, another port or with a user name qualifies;
 //  - more than 5 links, or a link past 2,048 characters, are kept;
-//  - the redirect hosts reach beyond the link's own host and its www pair.
+//  - the redirect hosts reach beyond the link's own host and its www pair;
+// Review round 1 (#919), written first:
+//  - a link carrying an invisible or non-ASCII character (a zero-width space, a Unicode tag) qualifies, so hidden data
+//    rides in a link the person pasted;
+//  - a link in a Markdown quote line or in code (fenced or inline) qualifies: that's pasted text, not a link they chose;
+//  - a link inside angle brackets loses its last character to the trailing-punctuation trim (the brackets say where it ends).
 import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { TYPED_LINK_MAX_CHARS, TYPED_LINKS_MAX, typedLinkKey, typedLinksOf, typedRedirectHosts } from '../../../shared/protocol/typed-links.ts'
@@ -39,6 +44,13 @@ describe('typedLinksOf', () => {
     ['no scheme', 'example.com/x'],
     ['a numeric last label', 'https://example.0x7f/x'],
   ])('refuses %s', (_n, text) => { expect(typedLinksOf(text)).toEqual([]) })
+
+  it('the cap is 1,024 characters (review round 1)', () => {
+    expect(TYPED_LINK_MAX_CHARS).toBe(1024)
+    const base = 'https://example.com/'
+    expect(typedLinksOf(`${base}${'a'.repeat(1024 - base.length)}`)).toHaveLength(1)
+    expect(typedLinksOf(`${base}${'a'.repeat(1025 - base.length)}`)).toEqual([])
+  })
 
   it(`keeps the first ${TYPED_LINKS_MAX} and no link past ${TYPED_LINK_MAX_CHARS} characters`, () => {
     const many = Array.from({ length: 8 }, (_, i) => `https://site${i}.example.com/`).join(' ')
@@ -93,5 +105,63 @@ describe('typedRedirectHosts', () => {
     expect(typedRedirectHosts('https://www.example.com/a')).toEqual(['www.example.com', 'example.com'])
     expect(typedRedirectHosts('https://docs.example.com/a')).toEqual(['docs.example.com', 'www.docs.example.com'])
     expect(typedRedirectHosts('https://www.com/a')).toEqual(['www.com'])
+  })
+})
+
+describe('review round 1 (#919)', () => {
+  it.each([
+    ['a zero-width space in the path', 'https://example.com/a\u200Bsecret'],
+    ['a Unicode tag character in the query', 'https://example.com/?q=a\u{E0061}\u{E0062}'],
+    ['a zero-width joiner in the host', 'https://exa\u200Dmple.com/'],
+    ['a non-ASCII letter (IDN as typed)', 'https://exämple.com/'],
+    ['a right-to-left mark', 'https://example.com/\u200Fx'],
+  ])('refuses %s, in the text and as a key', (_n, link) => {
+    expect(typedLinksOf(`Read ${link} please`)).toEqual([])
+    expect(typedLinkKey(link)).toBeNull()
+  })
+
+  it('a percent-encoded link still qualifies', () => {
+    expect(typedLinksOf('Read https://example.com/caf%C3%A9?q=%E2%80%8B')).toEqual(['https://example.com/caf%C3%A9?q=%E2%80%8B'])
+  })
+
+  const ascii = fc.stringMatching(/^[A-Za-z0-9/_\-=&?%.]{0,12}$/)
+  const outside = fc.oneof(
+    fc.integer({ min: 0x00, max: 0x20 }), fc.constant(0x7f), fc.integer({ min: 0x80, max: 0xffff }), fc.integer({ min: 0xe0000, max: 0xe007f }),
+  ).map((c) => String.fromCodePoint(c)).filter((c) => !/[\s<>"'`]/.test(c))
+  it.prop([ascii, outside, ascii])('any link with a character outside \\x21-\\x7e yields none', (a, bad, b) => {
+    const link = `https://example.com/${a}${bad}${b}`
+    expect(typedLinksOf(link)).toEqual([])
+    expect(typedLinksOf(`<${link}>`)).toEqual([])
+    expect(typedLinkKey(link)).toBeNull()
+  })
+
+  it('a Markdown quote line, a fenced block and inline code mint no link; a plain link in the same message does', () => {
+    const text = [
+      'Please read https://plain.example.com/news and compare.',
+      '> On Monday they wrote: see https://quoted.example.com/x',
+      '  > https://quoted2.example.com/y',
+      '```',
+      'curl https://fenced.example.com/z',
+      '```',
+      '~~~~',
+      'https://tilde.example.com/t',
+      '~~~~',
+      'Run `fetch https://inline.example.com/i` or ``https://double.example.com/d`` later.',
+    ].join('\n')
+    expect(typedLinksOf(text)).toEqual(['https://plain.example.com/news'])
+  })
+
+  it('an unclosed fence hides the rest of the message; a fence closes only on its own kind and length', () => {
+    expect(typedLinksOf('see https://a.example.com/\n```\nhttps://b.example.com/')).toEqual(['https://a.example.com/'])
+    expect(typedLinksOf('````\n```\nhttps://b.example.com/\n````\nhttps://c.example.com/')).toEqual(['https://c.example.com/'])
+  })
+
+  it.each([
+    ['a path ending in a full stop', 'https://example.com/report.', 'https://example.com/report'],
+    ['a query ending in a comma', 'https://example.com/?q=a,', 'https://example.com/?q=a'],
+    ['a path ending in a bracket it never opened', 'https://example.com/a)', 'https://example.com/a'],
+  ])('%s: kept exactly inside <...>, trimmed bare', (_n, link, trimmed) => {
+    expect(typedLinksOf(`See <${link}> now`)).toEqual([link])
+    expect(typedLinksOf(`See ${link} now`)).toEqual([trimmed])
   })
 })

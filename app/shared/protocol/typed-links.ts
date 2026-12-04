@@ -12,8 +12,10 @@ import { hasReservedLabel, isLocalHostName } from './webfetch-hosts.ts'
 
 /** The most links one message passes on: more than that and the rest are left out (the first ones count). */
 export const TYPED_LINKS_MAX = 5
-/** The longest typed link kept, in characters, as the URL parser writes it. */
-export const TYPED_LINK_MAX_CHARS = 2048
+/** The longest typed link kept, in characters, as typed and as the URL parser writes it. */
+export const TYPED_LINK_MAX_CHARS = 1024
+/** Printable ASCII, no space: a link with anything else (a zero-width space, a Unicode tag character) could carry hidden data. */
+const VISIBLE_ASCII = /^[\x21-\x7e]+$/
 
 /** Lowercase labels, at least two, no trailing dot: the protocol's `Hostname` rule. */
 const HOSTNAME = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/
@@ -24,10 +26,11 @@ const NUMERIC_TLD = /\.(\d+|0x[0-9a-f]*)$/i
  * A link as every side compares it, or null when it can never be read as a typed link: parsed by the URL parser, plain
  * http upgraded to https (WebFetch upgrades it too, so both name one request), the fragment dropped (never sent), and
  * refused with a user name or password, a port other than 443, an address literal, a local name, a reserved label
- * (punycode included, as the host list refuses it), or past `TYPED_LINK_MAX_CHARS`.
+ * (punycode included, as the host list refuses it), past `TYPED_LINK_MAX_CHARS`, or with any character outside printable
+ * ASCII as written (invisible characters a person can't see in what they pasted; percent-encoding is still fine).
  */
 export function typedLinkKey(raw: string): string | null {
-  if (raw.length > TYPED_LINK_MAX_CHARS) return null
+  if (raw.length > TYPED_LINK_MAX_CHARS || !VISIBLE_ASCII.test(raw)) return null
   let url: URL
   try {
     url = new URL(raw)
@@ -43,8 +46,11 @@ export function typedLinkKey(raw: string): string | null {
   return url.href.length <= TYPED_LINK_MAX_CHARS ? url.href : null
 }
 
-/** An http(s) link in running text: up to a space, a quote, an angle bracket or a backtick. */
-const LINK_IN_TEXT = /\bhttps?:\/\/[^\s<>"'`]+/gi
+/**
+ * An http(s) link in running text: inside angle brackets (`<https://…>`, an explicit delimiter: kept exactly, group 1),
+ * or bare, up to a space, a quote, an angle bracket or a backtick (group 2, trimmed below).
+ */
+const LINK_IN_TEXT = /<(https?:\/\/[^\s<>]+)>|\b(https?:\/\/[^\s<>"'`]+)/gi
 /** Punctuation that ends a sentence (or Markdown emphasis) rather than the link. */
 const TRAILING = /[.,;:!?*~]$/
 const PAIRS: Record<string, string> = { ')': '(', ']': '[', '}': '{' }
@@ -60,11 +66,43 @@ function trimTail(link: string): string {
   }
 }
 
-/** The links a person typed in a message, as `typedLinkKey` writes them: in order, each once, at most `TYPED_LINKS_MAX`. */
+/** A fence line (three or more backticks or tildes, up to three spaces in): it opens or closes a code block. */
+const FENCE = /^ {0,3}(`{3,}|~{3,})/
+/** Inline code on one line: a run of backticks up to the next run of the same length. */
+const INLINE_CODE = /(`+)[^`]*?\1/g
+
+/**
+ * The message as the person wrote it themselves: without its Markdown quote lines (`>`), fenced code blocks (an unclosed
+ * fence runs to the end) and inline code, which hold pasted text (an email, a log, an agent's answer), not a link they
+ * chose.
+ */
+function ownText(text: string): string {
+  const out: string[] = []
+  let fence: string | null = null
+  for (const line of text.split(/\r?\n/)) {
+    const f = FENCE.exec(line)?.[1]
+    if (fence !== null) {
+      if (f !== undefined && f[0] === fence[0] && f.length >= fence.length) fence = null
+      continue
+    }
+    if (f !== undefined) {
+      fence = f
+      continue
+    }
+    if (/^\s*>/.test(line)) continue
+    out.push(line.replace(INLINE_CODE, ' '))
+  }
+  return out.join('\n')
+}
+
+/**
+ * The links a person typed in a message, as `typedLinkKey` writes them: in order, each once, at most `TYPED_LINKS_MAX`;
+ * never one in a quote line or code (`ownText`).
+ */
 export function typedLinksOf(text: string): string[] {
   const out: string[] = []
-  for (const m of text.matchAll(LINK_IN_TEXT)) {
-    const key = typedLinkKey(trimTail(m[0]))
+  for (const m of ownText(text).matchAll(LINK_IN_TEXT)) {
+    const key = typedLinkKey(m[1] ?? trimTail(m[2]!))
     if (key !== null && !out.includes(key)) out.push(key)
     if (out.length === TYPED_LINKS_MAX) break
   }

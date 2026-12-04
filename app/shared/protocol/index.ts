@@ -10,7 +10,7 @@
 import { z } from 'zod'
 import { badFileName } from '../files/names.ts'
 import { BrandSkillFiles } from './brand-skills.ts'
-import { TYPED_LINKS_MAX, typedLinkKey } from './typed-links.ts'
+import { TYPED_LINK_MAX_CHARS, TYPED_LINKS_MAX, typedLinkKey } from './typed-links.ts'
 
 export const PROTOCOL_VERSION = 6
 /**
@@ -277,7 +277,7 @@ export const RunStartFields = z.strictObject({
    * Only with a list (`webFetchDomains` not null), never empty; absent is none. The Worker picks them from the message
    * text alone and its egress lets each through once, for a live turn that typed it, whatever the runner was sent.
    */
-  webFetchTyped: z.array(z.string().max(2048).refine((v) => typedLinkKey(v) === v, { message: 'not a link as typedLinkKey writes it' }))
+  webFetchTyped: z.array(z.string().max(TYPED_LINK_MAX_CHARS).refine((v) => typedLinkKey(v) === v, { message: 'not a link as typedLinkKey writes it' }))
     .min(1).max(TYPED_LINKS_MAX).refine((a) => new Set(a).size === a.length, { message: 'a link named twice' }).optional(),
   /**
    * Optional (v2, additive; P8a S): the engine's WebSearch tool. The runner offers it only when this is `true`; absent

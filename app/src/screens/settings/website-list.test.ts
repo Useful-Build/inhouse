@@ -99,7 +99,15 @@ describe('the www pair (S-27)', () => {
     ['a subdomain', 'docs.example.com'],
     ['www on a single label', 'www.com'],
     ['a name with a reserved label', 'xn--bcher-kva.example'],
+    // Review round 1 (#919): the same bare-site rule both ways, so www on a subdomain lists only itself.
+    ['www on a subdomain', 'www.docs.example.com'],
+    ['www on a subdomain under a country code', 'www.shop.kestrel.co.uk'],
+    ['www twice', 'www.www.example.com'],
   ])('%s has none', (_n, host) => { expect(wwwPair(host)).toBeNull() })
+
+  it('adding www.docs.example.com lists only itself, never docs.example.com (review round 1)', () => {
+    expect(withSite('ups.com', 'www.docs.example.com')).toEqual({ value: 'ups.com\nwww.docs.example.com', added: ['www.docs.example.com'] })
+  })
 
   it('adding a bare site adds its www pair as a second row; each comes off on its own', () => {
     expect(withSite('ups.com', 'kestrelsupply.com')).toEqual({ value: 'ups.com\nkestrelsupply.com\nwww.kestrelsupply.com', added: ['kestrelsupply.com', 'www.kestrelsupply.com'] })
@@ -124,6 +132,7 @@ describe('the www pair (S-27)', () => {
       fc.tuple(label, fc.constantFrom('com', 'org', 'de', 'io')).map(([a, b]) => `${a}.${b}`),
       fc.tuple(label, fc.constantFrom('com', 'org')).map(([a, b]) => `www.${a}.${b}`),
       fc.tuple(label, label, fc.constantFrom('com', 'co.uk')).map(([a, b, c]) => `${a}.${b}.${c}`),
+      fc.tuple(label, label, fc.constantFrom('com', 'co.uk')).map(([a, b, c]) => `www.${a}.${b}.${c}`),
     )
     fc.assert(fc.property(fc.array(host, { maxLength: 12 }), host, (listed, add) => {
       const saved = [...new Set(listed)].join('\n')
@@ -134,6 +143,8 @@ describe('the www pair (S-27)', () => {
       expect(r.value).not.toContain('*')
       expect(r.added[0]).toBe(add)
       expect(hostsOf(r.value)).toEqual([...hostsOf(saved), ...r.added])
+      // Symmetric: a pair goes both ways, so what's added pairs back with the site.
+      if (r.added.length === 2) expect(wwwPair(r.added[1]!)).toBe(add)
       if (r.added.length === 2) expect([r.added[0], r.added[1]].sort((a, b) => a.length - b.length).map((h, i) => i === 1 ? h.replace(/^www\./, '') : h)).toEqual(Array(2).fill(add.replace(/^www\./, '')))
     }), { numRuns: 300 })
   })
