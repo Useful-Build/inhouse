@@ -17,7 +17,7 @@ import { MODEL_OFF_TEXTS } from './notes'
 import { cn } from '@/lib/utils'
 import { SuggestionChip } from '../../ui/chat'
 import { CONFIRMATION_SHEET, Confirmation, ConfirmationButtons, ConfirmationResult } from '../../ui/agent'
-import { AskPart } from './AskCard'
+import { AskPart } from './ask-part'
 import { useCan } from '../../state/can'
 
 const OPEN_LINK = 'flex flex-none items-center gap-0.5 text-base text-foreground-3 hover:text-foreground'
