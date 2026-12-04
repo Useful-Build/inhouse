@@ -7,7 +7,16 @@
 //    Inhouse team stored it. Every other check stays: the off switch, scheme, port, the leak check before
 //    DNS, DNS and the private-address block, on every hop.
 // Every host is resolved first through DNS over HTTPS to a pinned resolver, and any non-public answer refuses it; address
-// literals are judged directly. Redirects: at most 3, each hop checked the same way. Response bytes capped at 10 MB.
+// literals are judged directly. Redirects: at most 5 (S-28: http to https to www to a locale or consent page), each hop
+// checked the same way (the off switch, the static checks and the list, the leak check, DNS and the record). Response bytes capped at 10 MB.
+//
+// A link the person typed (S-29): in list mode, the exact URL a person typed in this turn's own message may be read once,
+// though its site isn't listed (shared/protocol/typed-links.ts). Only a GET's first hop qualifies, and only after the off
+// switch, scheme, port, no address literal and the leak check passed: then the BrandAgent's claim (`claimTyped`) must
+// find that exact link (`typedLinkKey`) still unread on a live turn of this runner, and takes it out, before DNS (so an
+// unlisted name no person typed never reaches a resolver; a typed one that then fails DNS is spent all the same).
+// Its redirects may reach only the link's own host and its www pair (or a listed host), each hop checked as always. The
+// request carries the same fixed headers as every fetch.
 //
 // The off switch (M1-F, N7): an Admin turns reading web pages off with the brand's `t:webfetch_on`. It's read from D1 at
 // the top of every hop, before the static checks, the leak check, DNS or any page request, so off means no web request
@@ -32,10 +41,11 @@ import type { EgressProps } from './index.ts'
 import { addressVerdict } from './ip.ts'
 import { taintStore } from './taint.ts'
 import { WEBFETCH_REFUSAL_WORDS, webRefusalBody, type WebRefusal } from '../../shared/protocol/webfetch-refusals.ts'
+import { typedLinkKey, typedRedirectHosts } from '../../shared/protocol/typed-links.ts'
 
 export const DOH_URL = 'https://cloudflare-dns.com/dns-query'
 export const WEBFETCH_MAX_BYTES = 10 * 1024 * 1024
-export const WEBFETCH_MAX_REDIRECTS = 3
+export const WEBFETCH_MAX_REDIRECTS = 5
 /** Bound the D1 log volume from refused requests across the brand's runners. */
 export const REFUSAL_RECORDS_PER_MINUTE = 60
 const REFUSAL_WINDOW_MS = 60_000
@@ -54,10 +64,16 @@ const RESPONSE_HEADERS = ['content-type', 'content-language', 'last-modified', '
 export interface WebDeps {
   /** Whether reading web pages is on now (the brand's `t:webfetch_on`, M1-F). Read before every hop; throws on a store failure. */
   fetchOn(): Promise<boolean>
-  /** The brand's `t:webfetch` as stored (a JSON string value), or null when it was never set. */
+  /** The brand's `t:webfetch` as stored (a JSON string value), or null when it was never set. Throws on a store failure or a row of another type (refused). */
   hostList(): Promise<string | null>
   /** The brand's fetch mode now (M3-F, `webFetchMode`): its `t:webfetch_mode` (`open`), else `list`. Throws on a store failure. */
   fetchMode(): Promise<WebFetchMode>
+  /**
+   * S-29: claims `link` (as `typedLinkKey` writes it) for this request: true once, when a turn live on this runner holds
+   * it among the links its person typed and hasn't read it yet (the BrandAgent takes it out as it answers). Throws on a
+   * store failure (refused).
+   */
+  claimTyped(link: string): Promise<boolean>
   /** Leak check (M1-G, N8): returns true when `url` carries a stored private-data token. Throws on store failure (fail closed). */
   checkLeak(url: URL): Promise<boolean>
   /** The network: the DoH resolver and the page fetches go through it. */
@@ -177,12 +193,20 @@ export async function handleWebFetch(request: Request, d: WebDeps): Promise<Resp
   }
   let list: string[] | null = null
   if (mode === 'list') {
-    const stored = await d.hostList()
+    let stored: string | null
+    try {
+      stored = await d.hostList()
+    } catch (err) {
+      d.log({ event: 'webfetch_list_read_failed', error: safeError(err) })
+      return refuse('settings', d, hostOf(url))
+    }
     list = stored === null ? [] : parseHostlist(stored)
     if (list === null) return refuse('settings', d, hostOf(url))
   }
 
   const headers = new Headers(FETCH_HEADERS)
+  // S-29: the hosts a typed link's redirects may reach, once its first hop was claimed (null: not a typed fetch).
+  let typedHosts: string[] | null = null
   for (let hop = 0; ; hop++) {
     // The off switch (M1-F, N7), read now for every hop: before the static checks, the leak check, DNS or the fetch.
     let on: boolean
@@ -193,7 +217,15 @@ export async function handleWebFetch(request: Request, d: WebDeps): Promise<Resp
       return refuse('off', d, hostOf(url))
     }
     if (!on) return refuse('off', d, hostOf(url))
-    const staticWhy = checkUrlStatic(url, list)
+    let staticWhy = checkUrlStatic(url, list)
+    // S-29: an unlisted host passes the static checks only as a typed link's first hop (a GET whose URL is a typed link
+    // as written, claimed below once every other check passed) or as one of its redirects within its host and www pair.
+    let typed: string | null = null
+    if (staticWhy === 'not_listed') {
+      if (hop === 0 && request.method === 'GET' && typedLinkKey(url.href) === url.href) typed = url.href
+      else if (typedHosts !== null && typedHosts.includes(hostOf(url))) staticWhy = null
+      if (typed !== null) staticWhy = null
+    }
     if (staticWhy) return refuse(staticWhy, d, hostOf(url))
     let leaked: boolean
     try {
@@ -203,6 +235,18 @@ export async function handleWebFetch(request: Request, d: WebDeps): Promise<Resp
       return refuse('leak', d, hostOf(url))
     }
     if (leaked) return refuse('leak', d, hostOf(url))
+    // The claim before DNS: an unlisted host no turn typed is refused before its name goes to any resolver, as before S-29.
+    if (typed !== null) {
+      let claimed: boolean
+      try {
+        claimed = await d.claimTyped(typed)
+      } catch (err) {
+        d.log({ event: 'webfetch_typed_claim_failed', error: safeError(err) })
+        return refuse('settings', d, hostOf(url))
+      }
+      if (!claimed) return refuse('not_listed', d, hostOf(url))
+      typedHosts = typedRedirectHosts(typed)
+    }
     const dnsWhy = await checkUrlDns(url, d.fetch)
     if (dnsWhy) return refuse(dnsWhy, d, hostOf(url))
     // Recorded before it goes out: an unrecorded request never does.
@@ -241,12 +285,18 @@ export async function handleWebFetch(request: Request, d: WebDeps): Promise<Resp
   }
 }
 
-/** The brand's `t:webfetch`, as stored (its JSON value is the newline-separated text), or null when never set. */
+/**
+ * The brand's `t:webfetch`, as stored (its JSON value is the newline-separated text), or null when never set or reset
+ * (a stored JSON `null`). A row of another JSON type (a boolean, say) throws: it's broken, never "never set" (the caller refuses as `settings`).
+ */
 async function storedHostList(db: D1Database): Promise<string | null> {
   const row = await db.prepare("SELECT value_json FROM settings WHERE owner = 'brand' AND key = 't:webfetch'").first<{ value_json: string }>()
   if (!row) return null
   const v = JSON.parse(row.value_json) as unknown
-  return typeof v === 'string' ? v : null
+  // `null` is a reset (route 10 stores it for `{ value: null }`): never set.
+  if (v === null) return null
+  if (typeof v !== 'string') throw new Error(`t:webfetch is stored as ${typeof v}, not text`)
+  return v
 }
 
 /**
@@ -260,7 +310,9 @@ export async function storedFetchMode(db: D1Database): Promise<WebFetchMode> {
     const row = rows.results.find(r => r.key === key)
     return row ? (JSON.parse(row.value_json) as unknown) : undefined
   }
-  value('t:webfetch') // parsed on purpose: a corrupt list throws
+  // Parsed on purpose: a corrupt list throws, and so does one of another JSON type (a boolean), even beside `open`.
+  const list = value('t:webfetch')
+  if (list !== undefined && list !== null && typeof list !== 'string') throw new Error(`t:webfetch is stored as ${typeof list}, not text`)
   return webFetchMode(value('t:webfetch_mode'))
 }
 
@@ -294,6 +346,7 @@ export function webEgressDeps(env: Env, ctx: Pick<ExecutionContext, 'waitUntil'>
     fetchOn: () => storedFetchOn(db),
     hostList: () => storedHostList(db),
     fetchMode: () => storedFetchMode(db),
+    claimTyped: link => brandAgent(env).claimTypedLink(source.runner, link),
     checkLeak: url => taint.checkUrl(url),
     fetch: (i, init) => fetch(i, init),
     log: e => console.log(e),

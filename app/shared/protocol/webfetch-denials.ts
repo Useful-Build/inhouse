@@ -7,4 +7,6 @@ export const WEBFETCH_DENY = {
   off: 'WebFetch is off for this brand: no domains are listed, or reading web pages is switched off. Tell the user to ask a team admin to add the site, or to turn on Read web pages, in Settings',
   /** With a non-empty list, a host that isn't on it. */
   notListed: 'WebFetch can only reach the domains the brand listed. Tell the user to ask a team admin to add the site in Settings',
+  /** S-29: a link the person typed in this message, asked for a second time (each is read once per turn). */
+  typedOnce: 'WebFetch already read this link once in this turn, and a link the user typed is read only once. Use what was read, or tell the user to ask a team admin to add the site in Settings',
 } as const

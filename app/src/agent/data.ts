@@ -24,7 +24,7 @@ import { demoAt } from './demo-clock'
 import { moneyOf } from '../lib/format'
 import type {
   ActivityLine, AuditEntry, CatalogTool, ClockTime, Draft, Effort, Instant, LibraryFile, LibraryKind, LibraryPlace, MemoryLine, ModelMode, Money, Problem, Prose, RoutineDef, RoutineHistoryRun, SkillDef,
-  SkillSuggestion, StageIndex, Attachment, TablePart, TeamRequest, ToolChannel, ToolDetail, Trace, TraceStep, TraceStepKind, UsageData, UsageRow,
+  SkillReference, SkillSuggestion, StageIndex, Attachment, TablePart, TeamRequest, ToolChannel, ToolDetail, Trace, TraceStep, TraceStepKind, UsageData, UsageRow,
 } from './types'
 
 // Every shown time in the sample data keeps its digits and AM or PM on one line ("5:41\u00a0AM"), like fmtTime.
@@ -210,16 +210,20 @@ const skillOf = (x: RawSkill): SkillDef => {
 }
 export const skills = (skillsJson.skills as RawSkill[]).map(skillOf)
 /**
- * The sample skills' instructions (`body`), by skill name. A separate chunk, loaded when a skill's page first opens, so
- * the long markdown isn't in Today's first load (scripts/check-bundle.mjs). A body for a skill skills.json doesn't have stops the app.
+ * The sample skills' instructions (`body`) and reference files (`references`), by skill name. A separate chunk, loaded when
+ * a skill's page first opens, so the long markdown isn't in Today's first load (scripts/check-bundle.mjs). A body or
+ * references for a skill skills.json doesn't have stops the app.
  */
-export const loadSkillBodies = async (): Promise<Record<string, string>> => {
-  const raw = keepTimesTogether((await import('@sample/skill-bodies.json')).default.bodies) as Record<string, unknown>
+export const loadSkillBodies = async (): Promise<{ bodies: Record<string, string>; references: Record<string, SkillReference[]> }> => {
+  const { bodies, references } = (await import('@sample/skill-bodies.json')).default
+  const raw = keepTimesTogether(bodies) as Record<string, unknown>
+  const refs = keepTimesTogether(references) as Record<string, SkillReference[]>
   for (const [n, body] of Object.entries(raw)) {
     if (!skills.some(s => s.n === n)) throw new Error(`Sample data: skill-bodies.json has a body for "${n}", which isn't a skill.`)
     if (typeof body !== 'string' || !body.trim()) throw new Error(`Sample data: the skill "${n}" has an empty body.`)
   }
-  return raw as Record<string, string>
+  for (const n of Object.keys(refs)) if (!skills.some(s => s.n === n)) throw new Error(`Sample data: skill-bodies.json has references for "${n}", which isn't a skill.`)
+  return { bodies: raw as Record<string, string>, references: refs }
 }
 export const skillSuggestions = skillsJson.suggested as SkillSuggestion[]
 export const skillSuggestionsTitle = skillsJson.suggestedTitle

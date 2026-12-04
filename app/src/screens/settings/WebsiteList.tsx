@@ -1,5 +1,6 @@
 // The websites the Inhouse agent may read (Stage 2 A2, mockup 2B): a list with Remove on each row and an Add row under it.
-// Pasting a full link shows the name it adds ("Adds kestrelsupply.com"); a refusal (a local name, an address, a repeat, a
+// Pasting a full link shows the names it adds ("Adds kestrelsupply.com and www.kestrelsupply.com": a bare site brings its
+// www pair as a second row, and a www site its bare name, S-27); a refusal (a local name, an address, a repeat, a
 // full list) shows under the field in the same words the server uses at save. Admins edit it (`t:webfetch`, brand scope),
 // on a phone too (Wasim's pick 2B; the page's other team settings are read there); a Member only reads it.
 import { useId, useRef, useState } from 'react'
@@ -10,7 +11,7 @@ import { Button, EmptyState, SectionHeader } from '../../ui'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { useUi } from '../../state/store'
-import { hostFromInput, hostsOf, withHost, withoutHost } from './website-list'
+import { hostFromInput, hostsOf, withHost, withoutHost, withSite } from './website-list'
 import { tell } from './write'
 
 const KEY = 't:webfetch'
@@ -28,7 +29,7 @@ export function WebsiteList({ saved, editable, open }: { saved: string; editable
   const showToast = useUi(s => s.showToast)
   const helpId = useId()
   const typed = hostFromInput(draft)
-  const added = typed && 'host' in typed ? withHost(saved, typed.host) : null
+  const added = typed && 'host' in typed ? withSite(saved, typed.host) : null
   // What sits under the field: why it can't be added (live as you type), what the server said, or what gets added.
   const problem = refused ?? (typed && 'error' in typed ? typed.error : added && 'error' in added ? added.error : null)
 
@@ -92,7 +93,7 @@ export function WebsiteList({ saved, editable, open }: { saved: string; editable
                   className="box-border h-9.5 w-full rounded-lg bg-card px-3.25 text-base text-foreground shadow-none focus-visible:border-foreground/45 focus-visible:shadow-halo focus-visible:ring-0 md:text-base"
                   onChange={e => { setDraft(e.target.value); setRefused(null) }} />
                 <p id={helpId} aria-live="polite" className={cn('m-0 mt-1.75 text-sm text-pretty', problem ? 'text-destructive-text' : 'text-muted-foreground')}>
-                  {problem ?? (added && 'value' in added && typed && 'host' in typed ? <>Adds <strong className="font-strong text-foreground">{typed.host}</strong></> : null)}
+                  {problem ?? (added && 'value' in added ? <>Adds {added.added.map((h, i) => <span key={h}>{i > 0 && ' and '}<strong className="font-strong text-foreground">{h}</strong></span>)}</> : null)}
                 </p>
               </div>
               <Button size="lg" type="submit" disabled={busy || !added || 'error' in added} className="max-sm:w-full">Add website</Button>

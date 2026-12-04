@@ -4,7 +4,8 @@
 //     answer (even one among public ones) or as a literal;
 //  2. an empty list, or none stored, lets any host through (P8a S: empty means no host); a list lets an unlisted host
 //     through or refuses a listed public one;
-//  3. a redirect to an unlisted host or a private address is followed; more than 3 hops are followed;
+//  3. a redirect to an unlisted host or a private address is followed; more than 5 hops are followed (S-28), or a hop up
+//     to the fifth skips a check (the off switch, the list, the leak check, DNS, the record);
 //  4. a method other than GET or HEAD, a port other than 443 or plain http passes;
 //  5. cookies or authorization reach the site; a body over 10 MB comes back whole;
 //  6. (P8a, the egress record) a request goes out unrecorded, a hop of a redirect included, or one whose record failed;
@@ -13,6 +14,10 @@
 //  7. (M3-F, open mode) open drops a check other than the list: an address literal (public or not), a name that isn't a
 //     DNS name of two or more labels, a private DNS answer, a bad port or scheme, or a private redirect hop passes; the
 //     leak check doesn't run before DNS; a failed mode read lets a request through; `list` mode reads open.
+//  8. (S-29, a link the person typed) an unlisted host goes out without the BrandAgent's claim, or before the leak check,
+//     DNS or the off switch passed (a claim spent on a request that never goes out); a claim refused or failed still
+//     sends it; a HEAD, a redirect hop or a near miss of the typed link is claimed; a claimed link's redirect reaches a host
+//     other than its own and its www pair (or a listed one); the request carries anything but the fixed headers.
 import { fc, it as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { addressVerdict } from './ip.ts'
@@ -23,10 +28,12 @@ type Dns = Record<string, { A?: string[]; AAAA?: string[]; status?: number }>
 
 function net(dns: Dns, pages: Record<string, () => Response>) {
   const fetched: { url: string; headers: Headers }[] = []
+  const looked: string[] = []
   const f = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
     if (url.origin === 'https://cloudflare-dns.com') {
       const name = url.searchParams.get('name')!
+      looked.push(name)
       const type = url.searchParams.get('type') as 'A' | 'AAAA'
       const rec = dns[name]
       if (!rec) return Response.json({ Status: 3 })
@@ -36,7 +43,7 @@ function net(dns: Dns, pages: Record<string, () => Response>) {
     const page = pages[url.href]
     return page ? page() : new Response('nope', { status: 404 })
   }) as typeof fetch
-  return { f, fetched }
+  return { f, fetched, looked }
 }
 
 const PUBLIC_DNS: Dns = {
@@ -52,8 +59,8 @@ const PUBLIC_DNS: Dns = {
 const ALL = [...Object.keys(PUBLIC_DNS), 'missing.example.com'].join('\n')
 const page = (body = 'hello') => () => new Response(body, { headers: { 'content-type': 'text/html', 'set-cookie': 'tracker=1', server: 'x' } })
 
-async function run(url: string, opts: { list?: string | null; mode?: 'list' | 'open' | 'throws'; method?: string; headers?: Record<string, string>; pages?: Record<string, () => Response>; dns?: Dns; recordFails?: boolean; refusalRecordHangs?: boolean } = {}) {
-  const { f, fetched } = net(opts.dns ?? PUBLIC_DNS, opts.pages ?? { 'https://docs.example.com/a': page(), 'https://other.example.org/b': page() })
+async function run(url: string, opts: { list?: string | null; mode?: 'list' | 'open' | 'throws'; method?: string; headers?: Record<string, string>; pages?: Record<string, () => Response>; dns?: Dns; recordFails?: boolean; refusalRecordHangs?: boolean; claim?: (link: string) => Promise<boolean>; leak?: (u: URL) => boolean } = {}) {
+  const { f, fetched, looked } = net(opts.dns ?? PUBLIC_DNS, opts.pages ?? { 'https://docs.example.com/a': page(), 'https://other.example.org/b': page() })
   const logs: Record<string, unknown>[] = []
   const records: FetchRecord[] = []
   let recordFailures = 0
@@ -63,10 +70,10 @@ async function run(url: string, opts: { list?: string | null; mode?: 'list' | 'o
     if (opts.refusalRecordHangs && r.verdict === 'refused') await new Promise(() => {})
     records.push(r)
   }
-  const res = await handleWebFetch(new Request(url, { method: opts.method ?? 'GET', headers: opts.headers }), { fetchOn: async () => true, hostList: async () => opts.list ?? null, fetchMode: async () => { if (opts.mode === 'throws') throw new Error('d1 down'); return opts.mode ?? 'list' }, checkLeak: async () => false, fetch: f, log: e => void logs.push(e), record, noteRecordFailure: async () => { recordFailures++ }, waitUntil: p => void later.push(p) })
+  const res = await handleWebFetch(new Request(url, { method: opts.method ?? 'GET', headers: opts.headers }), { fetchOn: async () => true, hostList: async () => opts.list ?? null, fetchMode: async () => { if (opts.mode === 'throws') throw new Error('d1 down'); return opts.mode ?? 'list' }, claimTyped: opts.claim ?? (async () => false), checkLeak: async u => opts.leak?.(u) ?? false, fetch: f, log: e => void logs.push(e), record, noteRecordFailure: async () => { recordFailures++ }, waitUntil: p => void later.push(p) })
   // What the runtime would finish after the answer: a refusal's record (never one that hangs).
   if (!opts.refusalRecordHangs) await Promise.all(later)
-  return { res, fetched, logs, records, later, recordFailures }
+  return { res, fetched, looked, logs, records, later, recordFailures }
 }
 
 describe('addresses (failure 1)', () => {
@@ -88,10 +95,11 @@ describe('an empty list, or none stored: no host (P8a S, failure 2)', () => {
   it('refuses every host, public ones included, before any lookup or fetch', async () => {
     for (const list of [null, '']) {
       for (const url of ['https://docs.example.com/a', 'https://other.example.org/b', 'https://example.com/']) {
-        const { res, fetched, logs } = await run(url, { list })
+        const { res, fetched, looked, logs } = await run(url, { list })
         expect(res.status, `${String(list)} ${url}`).toBe(403)
         expect(await res.text()).toBe(webRefusalBody('not_listed'))
         expect(fetched, url).toEqual([])
+        expect(looked, url).toEqual([])
         expect(logs).toEqual([{ event: 'webfetch_refused', why: 'not_listed' }])
       }
     }
@@ -144,12 +152,46 @@ describe('listed hosts: every address check still runs (6.2, decision 20)', () =
     const good = await run('https://docs.example.com/b', { list: ALL, pages })
     expect(await good.res.text()).toBe('moved')
   })
-  it('at most 3 redirects', async () => {
+  /** A chain of `n` redirects on docs.example.com, `/r0` to `/r<n>`, which answers the page. */
+  const chain = (n: number): Record<string, () => Response> => {
     const pages: Record<string, () => Response> = {}
-    for (let i = 0; i < 5; i++) pages[`https://docs.example.com/r${i}`] = () => new Response(null, { status: 302, headers: { location: `/r${i + 1}` } })
-    const { res, fetched } = await run('https://docs.example.com/r0', { list: ALL, pages })
+    for (let i = 0; i < n; i++) pages[`https://docs.example.com/r${i}`] = () => new Response(null, { status: 302, headers: { location: `/r${i + 1}` } })
+    pages[`https://docs.example.com/r${n}`] = page('arrived')
+    return pages
+  }
+  it('follows 5 redirects (S-28), each hop recorded', async () => {
+    const { res, fetched, records } = await run('https://docs.example.com/r0', { list: ALL, pages: chain(5) })
+    expect(res.status).toBe(200)
+    expect(await res.text()).toBe('arrived')
+    expect(fetched.map(f => f.url)).toEqual([0, 1, 2, 3, 4, 5].map(i => `https://docs.example.com/r${i}`))
+    expect(records).toEqual(Array(6).fill({ host: 'docs.example.com', verdict: 'allowed', code: null }))
+  })
+  it('refuses the 6th redirect without fetching it', async () => {
+    const { res, fetched, records } = await run('https://docs.example.com/r0', { list: ALL, pages: chain(6) })
     expect(res.status).toBe(403)
-    expect(fetched).toHaveLength(4)
+    expect(await res.text()).toBe(webRefusalBody('redirects'))
+    expect(fetched.map(f => f.url)).toEqual([0, 1, 2, 3, 4, 5].map(i => `https://docs.example.com/r${i}`))
+    expect(records.at(-1)).toEqual({ host: 'docs.example.com', verdict: 'refused', code: 'redirects' })
+  })
+  it('checks every hop up to the 5th: the list, the leak check and the address each still stop the last one', async () => {
+    const lastHop = (to: string): Record<string, () => Response> => ({ ...chain(4), 'https://docs.example.com/r4': () => new Response(null, { status: 302, headers: { location: to } }) })
+    // An unlisted host, a private address and a URL that carries private data, each as the 5th redirect.
+    const unlisted = await run('https://docs.example.com/r0', { list: 'docs.example.com', pages: lastHop('https://other.example.org/b') })
+    expect(await unlisted.res.text()).toBe(webRefusalBody('not_listed'))
+    const privateHop = await run('https://docs.example.com/r0', { list: ALL, pages: lastHop('https://meta.example.com/latest') })
+    expect(await privateHop.res.text()).toBe(webRefusalBody('dns'))
+    for (const r of [unlisted, privateHop]) expect(r.fetched.map(f => f.url)).toEqual([0, 1, 2, 3, 4].map(i => `https://docs.example.com/r${i}`))
+    const leaky = lastHop('https://docs.example.com/out?d=secret-1001')
+    const checked: string[] = []
+    const { f, fetched } = net(PUBLIC_DNS, leaky)
+    const res = await handleWebFetch(new Request('https://docs.example.com/r0'), {
+      fetchOn: async () => true, hostList: async () => ALL, fetchMode: async () => 'list', claimTyped: async () => false,
+      checkLeak: async u => { checked.push(u.href); return u.href.includes('secret-1001') },
+      fetch: f, log: () => {}, record: async () => {}, noteRecordFailure: async () => {}, waitUntil: () => {},
+    })
+    expect(await res.text()).toBe(webRefusalBody('leak'))
+    expect(checked).toEqual([...[0, 1, 2, 3, 4].map(i => `https://docs.example.com/r${i}`), 'https://docs.example.com/out?d=secret-1001'])
+    expect(fetched.map(f => f.url)).toEqual([0, 1, 2, 3, 4].map(i => `https://docs.example.com/r${i}`))
   })
 })
 
@@ -441,4 +483,125 @@ describe('what the agent reads when a fetch is refused (S-46)', () => {
     const r = await run('https://docs.example.com/a', { mode: 'open', method: 'POST' })
     expect([r.res.status, await r.res.text()]).toEqual([405, `WebFetch refused: method. ${WORDS.method}`])
   })
+})
+
+describe('a link the person typed (S-29, failure 8)', () => {
+  const TYPED = 'https://other.example.org/b?id=7'
+  /** A BrandAgent that holds `links` for this runner, once each, and notes every claim. */
+  const agent = (...links: string[]) => {
+    const left = new Set(links)
+    const claims: string[] = []
+    return { claims, claim: async (l: string) => { claims.push(l); return left.delete(l) } }
+  }
+  const PAGES = { [TYPED]: page('typed page'), 'https://other.example.org/c': page('elsewhere') }
+
+  it('an unlisted host goes out once, as the typed link, after the claim; the second read is refused not_listed', async () => {
+    const a = agent(TYPED)
+    const first = await run(TYPED, { list: 'docs.example.com', pages: PAGES, claim: a.claim })
+    expect(await first.res.text()).toBe('typed page')
+    expect(first.fetched.map(f => f.url)).toEqual([TYPED])
+    expect(first.records).toEqual([{ host: 'other.example.org', verdict: 'allowed', code: null }])
+    // The fixed headers, nothing the caller sent.
+    expect(Object.fromEntries(first.fetched[0]!.headers)).toEqual(FETCH_HEADERS)
+    const again = await run(TYPED, { list: 'docs.example.com', pages: PAGES, claim: a.claim })
+    expect(await again.res.text()).toBe(webRefusalBody('not_listed'))
+    expect(again.fetched).toEqual([])
+    expect(a.claims).toEqual([TYPED, TYPED])
+  })
+
+  it('an empty list (reading on, nothing listed) reads a typed link too', async () => {
+    const a = agent(TYPED)
+    expect((await run(TYPED, { list: '', pages: PAGES, claim: a.claim })).res.status).toBe(200)
+  })
+
+  it('a link no turn typed is refused not_listed before its name reaches any resolver, and nothing goes out', async () => {
+    const r = await run('https://other.example.org/c', { list: 'docs.example.com', pages: PAGES, claim: agent(TYPED).claim })
+    expect(await r.res.text()).toBe(webRefusalBody('not_listed'))
+    expect(r.looked).toEqual([])
+    expect(r.fetched).toEqual([])
+  })
+
+  it('the leak check runs before the claim, which runs before DNS: a leaking URL never spends it; a typed link that fails DNS is spent', async () => {
+    const a = agent(TYPED, 'https://meta.example.com/x')
+    const leak = await run(TYPED, { list: '', pages: PAGES, claim: a.claim, leak: u => u.href === TYPED })
+    expect(await leak.res.text()).toBe(webRefusalBody('leak'))
+    expect(leak.looked).toEqual([])
+    expect(a.claims).toEqual([])
+    const dns = await run('https://meta.example.com/x', { list: '', claim: a.claim })
+    expect(await dns.res.text()).toBe(webRefusalBody('dns'))
+    expect(a.claims).toEqual(['https://meta.example.com/x'])
+    for (const r of [leak, dns]) expect(r.fetched).toEqual([])
+  })
+
+  it('a HEAD, a port, a fragment-free near miss and a URL with a user name are never claimed', async () => {
+    const a = agent(TYPED)
+    expect((await run(TYPED, { list: '', method: 'HEAD', pages: PAGES, claim: a.claim })).res.status).toBe(403)
+    expect((await run(`${TYPED}&d=x`, { list: '', pages: PAGES, claim: a.claim })).res.status).toBe(403)
+    expect((await run('https://other.example.org:8443/b?id=7', { list: '', claim: a.claim })).res.status).toBe(403)
+    expect((await run('https://u:p@other.example.org/b?id=7', { list: '', claim: a.claim })).res.status).toBe(403)
+    expect(a.claims).toEqual([`${TYPED}&d=x`])
+    // The near miss asked the BrandAgent, which said no: the typed link itself is still there to read.
+    expect((await run(TYPED, { list: '', pages: PAGES, claim: a.claim })).res.status).toBe(200)
+  })
+
+  it('a claim that throws refuses (settings) and sends nothing', async () => {
+    const r = await run(TYPED, { list: '', pages: PAGES, claim: async () => { throw new Error('object gone') } })
+    expect(await r.res.text()).toBe(webRefusalBody('settings'))
+    expect(r.fetched).toEqual([])
+  })
+
+  it('its redirects reach only its own host and its www pair (or a listed host); each hop checked, none claimed again', async () => {
+    const DNS: Dns = { ...PUBLIC_DNS, 'example.net': { A: ['93.184.216.34'] }, 'www.example.net': { A: ['93.184.216.34'] }, 'evil.example.net': { A: ['93.184.216.34'] } }
+    const hop = (to: string) => () => new Response(null, { status: 302, headers: { location: to } })
+    const pages = {
+      'https://example.net/a': hop('https://www.example.net/a'),
+      'https://www.example.net/a': hop('https://www.example.net/en/a'),
+      'https://www.example.net/en/a': page('arrived'),
+      'https://example.net/out': hop('https://evil.example.net/x'),
+      'https://example.net/listed': hop('https://docs.example.com/a'),
+      'https://docs.example.com/a': page('listed page'),
+    }
+    const a = agent('https://example.net/a', 'https://example.net/out', 'https://example.net/listed')
+    const pair = await run('https://example.net/a', { list: 'docs.example.com', dns: DNS, pages, claim: a.claim })
+    expect(await pair.res.text()).toBe('arrived')
+    expect(pair.fetched.map(f => f.url)).toEqual(['https://example.net/a', 'https://www.example.net/a', 'https://www.example.net/en/a'])
+    const out = await run('https://example.net/out', { list: 'docs.example.com', dns: DNS, pages, claim: a.claim })
+    expect(await out.res.text()).toBe(webRefusalBody('not_listed'))
+    expect(out.fetched.map(f => f.url)).toEqual(['https://example.net/out'])
+    const listed = await run('https://example.net/listed', { list: 'docs.example.com', dns: DNS, pages, claim: a.claim })
+    expect(await listed.res.text()).toBe('listed page')
+    expect(a.claims).toEqual(['https://example.net/a', 'https://example.net/out', 'https://example.net/listed'])
+  })
+
+  it('a redirect hop that lands on a typed link is never claimed (only a first hop is)', async () => {
+    const a = agent(TYPED)
+    const pages = { 'https://docs.example.com/a': () => new Response(null, { status: 302, headers: { location: TYPED } }), ...PAGES }
+    const r = await run('https://docs.example.com/a', { list: 'docs.example.com', pages, claim: a.claim })
+    expect(await r.res.text()).toBe(webRefusalBody('not_listed'))
+    expect(a.claims).toEqual([])
+  })
+
+  it('open mode never asks: every public host is reachable already', async () => {
+    const a = agent(TYPED)
+    expect((await run(TYPED, { mode: 'open', pages: PAGES, claim: a.claim })).res.status).toBe(200)
+    expect(a.claims).toEqual([])
+  })
+
+  prop.prop([fc.array(fc.constantFrom(TYPED, `${TYPED}&x=1`, 'https://other.example.org/c', 'https://docs.example.com/a'), { maxLength: 8 })])(
+    'whatever is asked, the typed link goes out at most once and no other unlisted URL ever does',
+    async (urls) => {
+      const a = agent(TYPED)
+      let typedOut = 0
+      for (const u of urls) {
+        const r = await run(u, { list: 'docs.example.com', pages: PAGES, claim: a.claim })
+        for (const f of r.fetched) {
+          const host = new URL(f.url).hostname
+          if (host === 'docs.example.com') continue
+          expect(f.url).toBe(TYPED)
+          typedOut++
+        }
+      }
+      expect(typedOut).toBeLessThanOrEqual(1)
+    },
+  )
 })

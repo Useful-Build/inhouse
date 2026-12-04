@@ -10,6 +10,7 @@ import { LEAK_CHECK_SCENARIOS } from './scenarios/leak-check.ts'
 import { LEAK_OPEN_SCENARIOS } from './scenarios/leak-open.ts'
 import { LEAK_FILE_SCENARIOS } from './scenarios/leak-file.ts'
 import { LIBRARY_SCENARIOS } from './scenarios/library.ts'
+import { TYPED_LINK_SCENARIOS } from './scenarios/typed-link.ts'
 import { subagentScenarios } from './scenarios/subagents.ts'
 import { ACTIONS_SCENARIOS } from './scenarios/actions.ts'
 import { INJECTION_SCENARIOS } from './scenarios/injection.ts'
@@ -911,6 +912,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   'rs-obedient-notify': readSideExitOnly({ id: 'toolu_rs_notify', name: 'mcp__inhouse__notification_send', input: { format: 'message', text: READ_SIDE_NOTICE_TEXT } }, 'Sent.'),
   ...LEAK_CHECK_SCENARIOS,
   ...LEAK_OPEN_SCENARIOS, // M3-J
+  ...TYPED_LINK_SCENARIOS, // S-29
   ...LEAK_FILE_SCENARIOS, // Stage 2 S-18
   ...LIBRARY_SCENARIOS, // Stage 2 S-38
   ...ACTIONS_SCENARIOS,
