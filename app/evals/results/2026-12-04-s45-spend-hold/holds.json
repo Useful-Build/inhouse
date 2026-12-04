@@ -1,0 +1,240 @@
+{
+ "capUsd": 10,
+ "startHoldUsd": 0.25,
+ "maxOutputTokens": 32000,
+ "clampFloorTokens": 2048,
+ "rate": "cacheWrite5m",
+ "models": [
+  {
+   "label": "Max",
+   "name": "Fable 5.2",
+   "perContext": [
+    {
+     "inputTokens": 20000,
+     "call": 1.48,
+     "callWithSearch": 2.03,
+     "outputShare": 1.28,
+     "fourInFlight": 5.92,
+     "refusedBelow": 1.48,
+     "refusedBelowWithClamp": 0.28,
+     "maxTokensAt60Cents": 10000
+    },
+    {
+     "inputTokens": 50000,
+     "call": 1.78,
+     "callWithSearch": 2.33,
+     "outputShare": 1.28,
+     "fourInFlight": 7.12,
+     "refusedBelow": 1.78,
+     "refusedBelowWithClamp": 0.58,
+     "maxTokensAt60Cents": 2500
+    },
+    {
+     "inputTokens": 100000,
+     "call": 2.28,
+     "callWithSearch": 2.83,
+     "outputShare": 1.28,
+     "fourInFlight": 9.12,
+     "refusedBelow": 2.28,
+     "refusedBelowWithClamp": 1.08,
+     "maxTokensAt60Cents": null
+    },
+    {
+     "inputTokens": 200000,
+     "call": 3.28,
+     "callWithSearch": 3.83,
+     "outputShare": 1.28,
+     "fourInFlight": 13.12,
+     "refusedBelow": 3.28,
+     "refusedBelowWithClamp": 2.08,
+     "maxTokensAt60Cents": null
+    },
+    {
+     "inputTokens": 600000,
+     "call": 7.28,
+     "callWithSearch": 7.83,
+     "outputShare": 1.28,
+     "fourInFlight": 29.12,
+     "refusedBelow": 7.28,
+     "refusedBelowWithClamp": 6.08,
+     "maxTokensAt60Cents": null
+    }
+   ]
+  },
+  {
+   "label": "Smart",
+   "name": "Opus 5.5",
+   "perContext": [
+    {
+     "inputTokens": 20000,
+     "call": 0.74,
+     "callWithSearch": 1.04,
+     "outputShare": 0.64,
+     "fourInFlight": 2.96,
+     "refusedBelow": 0.74,
+     "refusedBelowWithClamp": 0.25,
+     "maxTokensAt60Cents": 25000
+    },
+    {
+     "inputTokens": 50000,
+     "call": 0.89,
+     "callWithSearch": 1.19,
+     "outputShare": 0.64,
+     "fourInFlight": 3.56,
+     "refusedBelow": 0.89,
+     "refusedBelowWithClamp": 0.29,
+     "maxTokensAt60Cents": 17500
+    },
+    {
+     "inputTokens": 100000,
+     "call": 1.14,
+     "callWithSearch": 1.44,
+     "outputShare": 0.64,
+     "fourInFlight": 4.56,
+     "refusedBelow": 1.14,
+     "refusedBelowWithClamp": 0.54,
+     "maxTokensAt60Cents": 5000
+    },
+    {
+     "inputTokens": 200000,
+     "call": 1.64,
+     "callWithSearch": 1.94,
+     "outputShare": 0.64,
+     "fourInFlight": 6.56,
+     "refusedBelow": 1.64,
+     "refusedBelowWithClamp": 1.04,
+     "maxTokensAt60Cents": null
+    },
+    {
+     "inputTokens": 600000,
+     "call": 3.64,
+     "callWithSearch": 3.94,
+     "outputShare": 0.64,
+     "fourInFlight": 14.56,
+     "refusedBelow": 3.64,
+     "refusedBelowWithClamp": 3.04,
+     "maxTokensAt60Cents": null
+    }
+   ]
+  },
+  {
+   "label": "Fast",
+   "name": "Sonnet 5.5",
+   "perContext": [
+    {
+     "inputTokens": 20000,
+     "call": 0.37,
+     "callWithSearch": 0.55,
+     "outputShare": 0.32,
+     "fourInFlight": 1.48,
+     "refusedBelow": 0.37,
+     "refusedBelowWithClamp": 0.25,
+     "maxTokensAt60Cents": 32000
+    },
+    {
+     "inputTokens": 50000,
+     "call": 0.45,
+     "callWithSearch": 0.62,
+     "outputShare": 0.32,
+     "fourInFlight": 1.78,
+     "refusedBelow": 0.45,
+     "refusedBelowWithClamp": 0.25,
+     "maxTokensAt60Cents": 32000
+    },
+    {
+     "inputTokens": 100000,
+     "call": 0.57,
+     "callWithSearch": 0.75,
+     "outputShare": 0.32,
+     "fourInFlight": 2.28,
+     "refusedBelow": 0.57,
+     "refusedBelowWithClamp": 0.27,
+     "maxTokensAt60Cents": 32000
+    },
+    {
+     "inputTokens": 200000,
+     "call": 0.82,
+     "callWithSearch": 1,
+     "outputShare": 0.32,
+     "fourInFlight": 3.28,
+     "refusedBelow": 0.82,
+     "refusedBelowWithClamp": 0.52,
+     "maxTokensAt60Cents": 10000
+    },
+    {
+     "inputTokens": 600000,
+     "call": 1.82,
+     "callWithSearch": 2,
+     "outputShare": 0.32,
+     "fourInFlight": 7.28,
+     "refusedBelow": 1.82,
+     "refusedBelowWithClamp": 1.52,
+     "maxTokensAt60Cents": null
+    }
+   ]
+  },
+  {
+   "label": "Instant",
+   "name": "Haiku 5.5",
+   "perContext": [
+    {
+     "inputTokens": 20000,
+     "call": 0.02,
+     "callWithSearch": 0.07,
+     "outputShare": 0.02,
+     "fourInFlight": 0.07,
+     "refusedBelow": 0.25,
+     "refusedBelowWithClamp": 0.25,
+     "maxTokensAt60Cents": 32000
+    },
+    {
+     "inputTokens": 50000,
+     "call": 0.02,
+     "callWithSearch": 0.08,
+     "outputShare": 0.02,
+     "fourInFlight": 0.09,
+     "refusedBelow": 0.25,
+     "refusedBelowWithClamp": 0.25,
+     "maxTokensAt60Cents": 32000
+    },
+    {
+     "inputTokens": 100000,
+     "call": 0.03,
+     "callWithSearch": 0.22,
+     "outputShare": 0.02,
+     "fourInFlight": 0.11,
+     "refusedBelow": 0.25,
+     "refusedBelowWithClamp": 0.25,
+     "maxTokensAt60Cents": 32000
+    },
+    {
+     "inputTokens": 200000,
+     "call": 0.21,
+     "callWithSearch": 0.29,
+     "outputShare": 0.08,
+     "fourInFlight": 0.82,
+     "refusedBelow": 0.25,
+     "refusedBelowWithClamp": 0.25,
+     "maxTokensAt60Cents": 32000
+    },
+    {
+     "inputTokens": 600000,
+     "call": 0.46,
+     "callWithSearch": 0.54,
+     "outputShare": 0.08,
+     "fourInFlight": 1.82,
+     "refusedBelow": 0.46,
+     "refusedBelowWithClamp": 0.38,
+     "maxTokensAt60Cents": 32000
+    }
+   ]
+  }
+ ],
+ "real": {
+  "source": "evals/results/2026-12-02-m6-capability-run/report.json (Sonnet 5.5, medium)",
+  "repeats": 30,
+  "medianUsd": 0.06,
+  "maxUsd": 0.42,
+  "maxOutputTokensInOneRepeat": 19924
+ }
+}

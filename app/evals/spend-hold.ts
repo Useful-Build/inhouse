@@ -1,0 +1,60 @@
+// S-45 measurement (no model call, no cost): the spend gate's worst-case holds on house's $10 cap, from the gate's own
+// code (`priceWorst`, `inspectRequest`'s clamps, the start hold) and the catalogue's prices, beside the real turn costs
+// of the M6 capability run (2026-12-02, Sonnet 5.5 medium, product target). Prints JSON; the write-up is
+// evals/results/2026-12-04-s45-spend-hold.md. Run in app/: `node evals/spend-hold.ts > evals/results/2026-12-04-s45-spend-hold/holds.json`
+import { readFileSync } from 'node:fs'
+import { CATALOG } from '../server/model/catalog.ts'
+import type { Price } from '../server/model/catalog.ts'
+import { clampMaxTokens, priceWorst } from '../server/model/pricing.ts'
+import { MAX_OUTPUT_TOKENS, MAX_SEARCH_USES, MIN_CLAMPED_OUTPUT_TOKENS, SEARCH_INPUT_ALLOWANCE } from '../server/model/request.ts'
+
+const CAP_MICRO = 10_000_000
+/** usage/ledger.ts `START_HOLD_MICRO` (not imported: the ledger brings the Workers types this script's config lacks). */
+const START_HOLD_MICRO = 250_000
+const STANDARD = { fast: false, geo: null }
+/** The prompt sizes a call carries: the CLI's first call (~17k written to the cache in M6), mid-chat, and the 600k compaction point. */
+const CONTEXTS = [20_000, 50_000, 100_000, 200_000, 600_000]
+const usd = (micro: number) => Math.round(micro / 10_000) / 100
+
+const worst = (price: Price, input: number, maxTokens: number, searches: number) =>
+  priceWorst(price, STANDARD, { inputTokens: input + searches * SEARCH_INPUT_ALLOWANCE, rate: 'cacheWrite5m', maxTokens, searchUses: searches })
+
+const models = CATALOG.map(m => {
+  const price = m.price as Price
+  const perContext = CONTEXTS.map(input => {
+    const call = worst(price, input, MAX_OUTPUT_TOKENS, 0)
+    const floor = worst(price, input, MIN_CLAMPED_OUTPUT_TOKENS, 0)
+    return {
+      inputTokens: input,
+      // One call as the CLI asks it (max_tokens clamped to 32,000 by the gate).
+      call: usd(call),
+      // The same call with web search on (5 uses: 50,000 more input tokens and $0.05 of fees).
+      callWithSearch: usd(worst(price, input, MAX_OUTPUT_TOKENS, MAX_SEARCH_USES)),
+      outputShare: usd(call - worst(price, input, 0, 0)),
+      // Four calls in flight at once (the gate's per-turn cap: helpers on this model).
+      fourInFlight: usd(4 * call),
+      // The least room left under the cap that a lone first call needs (the start hold is the floor of every turn).
+      refusedBelow: usd(Math.max(START_HOLD_MICRO, call)),
+      refusedBelowWithClamp: usd(Math.max(START_HOLD_MICRO, floor)),
+      // With $0.60 of room (the house cap's last 6%): the max_tokens the call is sent with (32,000 when it fits as asked,
+      // clamped when it doesn't), or null when even 2,048 doesn't fit and the call is refused.
+      maxTokensAt60Cents: call <= 600_000 ? MAX_OUTPUT_TOKENS : clampMaxTokens(price, STANDARD, { inputTokens: input, rate: 'cacheWrite5m', searchUses: 0 }, MAX_OUTPUT_TOKENS, MIN_CLAMPED_OUTPUT_TOKENS, 600_000),
+    }
+  })
+  return { label: m.label, name: m.name, perContext }
+})
+
+// Real turns: the M6 measured run's 30 repeats (route 42 cost per repeat).
+const report = JSON.parse(readFileSync(new URL('./results/2026-12-02-m6-capability-run/report.json', import.meta.url), 'utf8')) as {
+  rows: { costUsd: number; tokens: { output: number; cacheRead: number; cacheWrite: number }; helpers: number }[]
+}
+const costs = report.rows.map(r => r.costUsd).sort((a, b) => a - b)
+const real = {
+  source: 'evals/results/2026-12-02-m6-capability-run/report.json (Sonnet 5.5, medium)',
+  repeats: costs.length,
+  medianUsd: Math.round(costs[Math.floor(costs.length / 2)]! * 100) / 100,
+  maxUsd: Math.round(costs.at(-1)! * 100) / 100,
+  maxOutputTokensInOneRepeat: Math.max(...report.rows.map(r => r.tokens.output)),
+}
+
+console.log(JSON.stringify({ capUsd: usd(CAP_MICRO), startHoldUsd: usd(START_HOLD_MICRO), maxOutputTokens: MAX_OUTPUT_TOKENS, clampFloorTokens: MIN_CLAMPED_OUTPUT_TOKENS, rate: 'cacheWrite5m', models, real }, null, 1))
