@@ -406,7 +406,7 @@ test('one script joins Slack, Shopify and a trusted connection through the egres
 })
 
 test('a script\'s calls share one cap across Shopify and a connected tool: 200 run, the 201st (the connection\'s) reaches nothing', async ({ request }) => {
-  test.setTimeout(240_000)
+  test.setTimeout(120_000)
   const { slug } = await connectTrustedNotes(request)
   const loop = `loop-${slug}`
   const cap201 = `cap201-${slug}`
