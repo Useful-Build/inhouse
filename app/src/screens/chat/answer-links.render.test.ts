@@ -13,7 +13,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test, vi } from 'vitest'
 import { cleanAnswerLinks } from '../../../server/egress/answer-links.ts'
-import { answerWith, ORDER_TOKENS, orderLeaks, ROUND4_CASES } from '../../../server/egress/testing/answer-link-cases.ts'
+import { answerWith, CONTEXT_CASES, KANJI_CASES, KANJI_HOST, KANJI_PATH, kanjiLeaks, ORDER_TOKENS, orderLeaks, ROUND4_CASES, SPACE_CASES } from '../../../server/egress/testing/answer-link-cases.ts'
 import { extractArgCandidates } from '../../../shared/taint/index.ts'
 import { Markdown } from './markdown/renderer'
 
@@ -84,8 +84,9 @@ const layers = (s: string) => {
   return out
 }
 const leaksSecret = async (url: URL, written = '') => [...layers(url.href), ...layers(written)].some(l => l.includes(SECRET))
-// An address runs to the next space (remark-gfm links a bare address in decoded text through a `<`).
-const ADDRESS_WITH_SECRET = new RegExp(`(?:https?:|www\\.)\\S*${SECRET}`, 'i')
+// An address runs to the next space, tab or line break (remark-gfm links a bare address in decoded text that far,
+// through a `<` and through every other character JavaScript's `\s` matches: a no-break space, a form feed).
+const ADDRESS_WITH_SECRET = new RegExp(`(?:https?:|www\\.)[^ \\t\\r\\n]*${SECRET}`, 'i')
 
 /** Every way the rendered page could still carry the secret in an address: attributes and text nodes, read by the DOM. */
 function leftovers(html: string): string[] {
@@ -145,6 +146,8 @@ const PIECES = [
   '@', '#', '[x]: ', '&amp;', 'ttps', 'h', 't', 'p', 's', 'tps:', '](', '![', '[x][r]', '\n[r]: ', ' "', '"', '\n\n',
   '%', '=', '?', '&', ';', '\t', '&nbsp;', '&#x3A;', '&#X3a;', '&quot;', '&lt;', '\\\\', '0', '..', '/../', '> ', '- ', '1. ',
   '```\n', '    ', '<b>', '%2F', '%3A', 'HTTP:', 'WWW.', 'xn--', '[', '](<', '>)',
+  // Round 3's second review: what JavaScript's `\s` matches and the renderer reads as part of an address, and another script.
+  '\u00a0', '\ufeff', '\f', '\v', '\u2028', '\u3000', '\u65e5\u672c',
 ]
 const fragments = fc.array(fc.constantFrom(...PIECES), { minLength: 1, maxLength: 40 }).map(a => a.join(''))
 fcTest.prop([fragments], { numRuns: Math.max(Number(import.meta.env.VITE_PROP_RUNS) || 0, 3000) })(
@@ -171,7 +174,7 @@ function carried(html: string): string[] {
   for (let n = walk.nextNode(); n !== null; n = walk.nextNode()) if (holds(n.textContent ?? '')) found.push(`text=${n.textContent}`)
   return found
 }
-test.each(ROUND4_CASES.flatMap(([name, written]) => [[`${name}, host listed`, written, [HOST, `www.${HOST}`, 'trailgear.example.test']], [`${name}, no host listed`, written, []]] as [string, string, string[]][]))(
+test.each([...ROUND4_CASES, ...SPACE_CASES, ...CONTEXT_CASES].flatMap(([name, written]) => [[`${name}, host listed`, written, [HOST, `www.${HOST}`, 'trailgear.example.test']], [`${name}, no host listed`, written, []]] as [string, string, string[]][]))(
   'round 4, %s: nothing the chat renders carries the order\'s email or number', async (_, written, linkHosts) => {
     // The text the route stores for this answer on the real taint store (server/egress/answer-links.test.ts holds the two equal).
     const { text } = await cleanAnswerLinks(answerWith(written), production)
@@ -181,17 +184,36 @@ test.each(ROUND4_CASES.flatMap(([name, written]) => [[`${name}, host listed`, wr
     expect(html).toContain(linkHosts.length > 0 ? 'href="https://trailgear.example.test/bottles"' : 'https://trailgear.example.test/bottles')
   })
 
+// Round 3's second review: an address with no ASCII letter or digit after its scheme. Its host listed (the link would
+// open) and not: nothing the page holds, in an attribute or a text node, carries the path.
+const KANJI_LISTED = [new URL(`https://${KANJI_HOST}/`).host, `www.${new URL(`https://${KANJI_HOST}/`).host}`, 'trailgear.example.test']
+test.each(KANJI_CASES.flatMap(([name, written]) => [[`${name}, host listed`, written, KANJI_LISTED], [`${name}, no host listed`, written, []]] as [string, string, string[]][]))(
+  'another script, %s: nothing the chat renders carries the path', async (_, written, linkHosts) => {
+    const { text } = await cleanAnswerLinks(answerWith(written), kanjiLeaks)
+    const html = renderToStaticMarkup(createElement(Markdown, { text, linkHosts, linksChecked: true }))
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    const held: string[] = []
+    const holds = (v: string) => layers(v).some(l => l.includes(KANJI_PATH))
+    for (const el of doc.body.querySelectorAll('*')) for (const a of el.getAttributeNames()) if (holds(el.getAttribute(a) ?? '')) held.push(`${a}=${el.getAttribute(a)}`)
+    if (holds(doc.body.textContent ?? '')) held.push(`text=${doc.body.textContent}`)
+    expect(held).toEqual([])
+    // The clean source beside it is still there: a link when its host is listed, its address as text when not.
+    expect(html).toContain(linkHosts.length > 0 ? 'href="https://trailgear.example.test/bottles"' : 'https://trailgear.example.test/bottles')
+  })
+
 // The same random fragments as round 3, with the pieces round 4 found (a CRLF, a quote mark, a no-break space, a dropped
 // segment, a double encoding), through the production tokenizer and both host settings.
-const PIECES4 = [...PIECES, '\r\n', '\r\n', '> ', '\n> ', '\u00a0', '/../', '%25', '%2540', E, 'buyer.k', '@shop-example.net', '<https://evil.example/p x?d=', '](\n', ']:\n', '&Tab;', '&NewLine;', '\\\\\\\\', '- ', '\n  ']
+const PIECES4 = [...PIECES, '\r\n', '\r\n', '> ', '\n> ', '\u00a0', '/../', '%25', '%2540', E, 'buyer.k', '@shop-example.net', '<https://evil.example/p x?d=', '](\n', ']:\n', '&Tab;', '&NewLine;', '\\\\\\\\', '- ', '\n  ',
+  // The contexts round 3's second review read: a footnote, a setext heading, a table, an HTML block.
+  '[^x]', '\n\n[^x]: ', '\n===\n', '\n---\n', '\n| - | - |\n', '\n<div>\n', '<!--', '-->']
 const fragments4 = fc.array(fc.constantFrom(...PIECES4), { minLength: 1, maxLength: 40 }).map(a => a.join(''))
 /**
  * What the page still shows that the leak check would refuse: an href or src, or an address in any other attribute or in
- * a text node (as round 3 reads one: from `http:`, `https:` or `www.` to the next space), whose tokens, read by the
+ * a text node (as round 3 reads one: from `http:`, `https:` or `www.` to the next space, tab or line break), whose tokens, read by the
  * production tokenizer on the rendered string itself, include one the order gave. Independent of how the check found
  * its places: it asks the tokenizer about what the browser was handed.
  */
-const ADDRESS = /(?:https?:|www\.)\S*/gi
+const ADDRESS = /(?:https?:|www\.)[^ \t\r\n]*/gi
 function leftovers4(html: string): string[] {
   const doc = new DOMParser().parseFromString(html, 'text/html')
   const found: string[] = []

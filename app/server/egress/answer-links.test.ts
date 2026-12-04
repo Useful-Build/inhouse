@@ -16,7 +16,7 @@ import { PARSE_BUDGET, parseCost } from '../../shared/answer-links.ts'
 import { ANSWER_REMOVED, cleanAnswerLinks, cleanPushedAnswers, LINK_REMOVED } from './answer-links.ts'
 import { handleEgress } from './index.ts'
 import { taintStore } from './taint.ts'
-import { answerWith, EMAIL, ORDER, orderLeaks, ROUND4_CASES, SOURCE } from './testing/answer-link-cases.ts'
+import { answerWith, CONTEXT_CASES, EMAIL, KANJI_CASES, KANJI_PATH, kanjiLeaks, ORDER, orderLeaks, ROUND4_CASES, SOURCE, SPACE_CASES } from './testing/answer-link-cases.ts'
 import { egressRequest, GRANT, harness, NO_CAPTURE } from './testing/harness.ts'
 
 const db = env.DB
@@ -325,7 +325,9 @@ describe('round 4: the renderer\'s own parser finds the address, and the leak ch
   const at = (seq: number, text: string): RunEvent => ({ ...assistant(text), seq } as RunEvent)
 
   // The shared list (testing/answer-link-cases.ts): the render test shows each of these stored texts under both host settings.
-  it.each(ROUND4_CASES)('%s never reaches the BrandAgent', async (_, written) => {
+  // SPACE_CASES: round 3's second review (an address ended early at a character only `\s` calls a space).
+  // CONTEXT_CASES: what that review found right already (each context an address can sit in).
+  it.each([...ROUND4_CASES, ...SPACE_CASES, ...CONTEXT_CASES])('%s never reaches the BrandAgent', async (_, written) => {
     const s = store()
     await s.capture(ORDER, { route: 'hub', tool: 'order_get' })
     const h = await harness({ answerUrlLeaks: (url, spelled) => s.checkUrl(url, spelled) })
@@ -338,6 +340,15 @@ describe('round 4: the renderer\'s own parser finds the address, and the leak ch
     expect(out!.startsWith(`Sources: ${SOURCE}.\n\n`)).toBe(true)
     // The real store and the tokenizer on its own leave the same text: what the render test renders is what is stored.
     expect(out).toBe((await cleanAnswerLinks(answerWith(written), orderLeaks)).text)
+  })
+
+  it.each(KANJI_CASES)('%s with no ASCII letter or digit after its scheme is checked and removed', async (_, written) => {
+    const h = await harness({ answerUrlLeaks: kanjiLeaks })
+    expect((await post(h, [assistant(answerWith(written))])).status).toBe(200)
+    const [out] = textsOf(h)
+    expect(out).not.toContain(KANJI_PATH)
+    expect(out).toContain(LINK_REMOVED)
+    expect(out!.startsWith(`Sources: ${SOURCE}.\n\n`)).toBe(true)
   })
 
   it('a clean address the URL parser rewrote (a `..` segment, capitals) is kept: its spelling holds no token either', async () => {

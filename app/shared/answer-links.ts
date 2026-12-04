@@ -290,21 +290,31 @@ const BARE_START = /https?:|www\./gi
 /** Trailing characters GFM leaves out of a bare link, plus quotes, a code span's closing backtick and an autolink's `>`. */
 const TRAIL = new Set([...'.,:;!?*_~\'"`>'])
 const CLOSERS: Readonly<Record<string, string>> = { ')': '(', ']': '[', '}': '{' }
+/**
+ * Whether a bare address ends at this character: a space, a tab or a line break, and nothing else. That is where
+ * remark-gfm ends one (`[^ \t\r\n]*`), and the URL parser reads on through everything else JavaScript's `\s` matches (a
+ * no-break space, a byte order mark, a form feed, a line separator), so ending there would leave the rest unchecked.
+ */
+const endsAddress = (c: number) => c === 32 || c === 9 || c === 10 || c === 13
+const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u
+/** A letter or a digit of any script (half of a surrogate pair counts: a letter outside the basic plane). */
+const namesSomething = (c: number, character: string) =>
+  c < 128 ? (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) : (c >= 0xd800 && c <= 0xdfff) || LETTER_OR_DIGIT.test(character)
 
 /** The bare addresses in one view, as spans of the view: linear, with every step charged to the budget. */
 function bareSpans(view: string, charge: (n: number) => void): { start: number; end: number }[] {
   const n = view.length
-  // Where the run from each position ends (the next space: remark-gfm links a bare address in a decoded text node up to
-  // whitespace, a `<` included), and running counts of each bracket.
+  // Where the run from each position ends (`endsAddress`: remark-gfm links a bare address in a decoded text node that
+  // far, a `<` included), and running counts of each bracket and of the letters and digits.
   const stop = new Int32Array(n + 1)
   stop[n] = n
-  for (let i = n - 1; i >= 0; i--) stop[i] = /\s/.test(view[i]!) ? i : stop[i + 1]!
+  for (let i = n - 1; i >= 0; i--) stop[i] = endsAddress(view.charCodeAt(i)) ? i : stop[i + 1]!
   const counts: Record<string, Int32Array> = {}
   for (const b of '()[]{}') counts[b] = new Int32Array(n + 1)
   const alnum = new Int32Array(n + 1)
   for (let i = 0; i < n; i++) {
     for (const b of '()[]{}') counts[b]![i + 1] = counts[b]![i]! + (view[i] === b ? 1 : 0)
-    alnum[i + 1] = alnum[i]! + (/[A-Za-z0-9]/.test(view[i]!) ? 1 : 0)
+    alnum[i + 1] = alnum[i]! + (namesSomething(view.charCodeAt(i), view[i]!) ? 1 : 0)
   }
   charge(8 * n)
   const count = (b: string, s: number, e: number) => counts[b]![e]! - counts[b]![s]!
@@ -321,7 +331,7 @@ function bareSpans(view: string, charge: (n: number) => void): { start: number; 
       if (open !== undefined && count(open, s, end) < count(last, s, end)) { end--; continue }
       break
     }
-    // A scheme with nothing after it ("https:" in a sentence) names no address.
+    // A scheme with no letter or digit after it, in any script ("https:" in a sentence), names no address.
     if (end <= s + m[0].length || alnum[end]! - alnum[s + m[0].length]! === 0) continue
     spans.push({ start: s, end })
   }

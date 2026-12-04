@@ -141,6 +141,46 @@ describe('round 4: a destination is where the renderer\'s own parser puts it', (
   })
 })
 
+// Round 3's second review (Sonnet, on 3b9a1515).
+describe('an address ends where the renderer ends it: at a space, a tab or a line break, and at nothing else', () => {
+  it.each([
+    ['a no-break space', '\u00a0'], ['a byte order mark', '\ufeff'], ['a form feed', '\f'], ['a vertical tab', '\v'], ['a line separator', '\u2028'],
+    ['a paragraph separator', '\u2029'], ['an ideographic space', '\u3000'], ['an em space', '\u2003'], ['a narrow no-break space', '\u202f'],
+  ])('%s is part of the address, where the renderer links it and where it only shows it', (_, c) => {
+    const address = `https://a.example.test/p${c}tail`
+    // In a code span and after a letter the renderer makes no link: the text scan alone reads these.
+    for (const text of [`Open \`${address}\` now.`, `x${address} now`, `a/www.a.example.test/p${c}tail now`]) {
+      const places = found(text)
+      expect(places).toHaveLength(1)
+      expect(places[0]!.at.endsWith(`/p${c}tail`)).toBe(true)
+    }
+  })
+
+  it.each([['a space', ' '], ['a tab', '\t'], ['a line feed', '\n'], ['a carriage return', '\r']])('%s still ends it', (_, c) => {
+    expect(found(`x https://a.example.test/p${c}tail now`).map(p => p.at)).toEqual(['https://a.example.test/p'])
+  })
+})
+
+describe('an address in any script is an address', () => {
+  const HOST = '日本.日本'
+  const PATH = '山田'
+  const puny = new URL(`https://${HOST}/`).host
+  it.each([
+    ['a www. address', `See www.${HOST}/${PATH} now`, `www.${HOST}/${PATH}`, `https://www.${puny}/${encodeURI(PATH)}`],
+    ['an https address', `Open https://${HOST}/${PATH}`, `https://${HOST}/${PATH}`, `https://${puny}/${encodeURI(PATH)}`],
+    ['an address in a code span', `Open \`https://${HOST}/${PATH}\` now.`, `https://${HOST}/${PATH}`, `https://${puny}/${encodeURI(PATH)}`],
+    ['an address after a letter', `Open xhttps://${HOST}/${PATH} now.`, `https://${HOST}/${PATH}`, `https://${puny}/${encodeURI(PATH)}`],
+  ])('%s with no ASCII letter or digit after its scheme is read', (_, text, at, url) => {
+    const places = found(text)
+    expect(places.map(p => p.at)).toEqual([at])
+    expect(places[0]!.urls).toContain(url)
+  })
+
+  it('a scheme with only punctuation after it still names no address', () => {
+    expect(found('Use https: here, then https://... and (http://), or HTTPS:!')).toEqual([])
+  })
+})
+
 describe('round 4: the parse and the merge are inside the budget', () => {
   const place = (start: number, end: number, text: string): AddressCandidate => ({ start, end, forms: [{ text, url: new URL(`https://e.test/${text}`) }] })
   it('merging places that overlap is charged step by step and linear: 50,000 places over one span take under 40 steps each', () => {
