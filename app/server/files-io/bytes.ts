@@ -7,11 +7,10 @@
 // is held back until the body has ended and every check passed. So a refused body never has its declared length written:
 // the guarantee rests on that hold-back and on the documented `FixedLengthStream` error when too few bytes go through it.
 // A refusal also aborts the stream, which (observed on the local R2, not documented) fails the put at once.
-import { ZipWalk, sniffType } from '../../shared/files/sniff.ts'
+import { SNIFF_PREFIX_BYTES, sniffPrefix } from '../../shared/files/sniff.ts'
 import { typeAllowed } from './caps.ts'
 
-/** How much of a body the sniffer sees when the body is longer. A body this size or smaller is sniffed whole. */
-export const SNIFF_PREFIX_BYTES = 1_048_576
+export { SNIFF_PREFIX_BYTES }
 
 /** The types the sniffer gives a text body: a longer one is checked as text to its end as it streams. */
 const TEXT_TYPES = new Set(['text/plain', 'text/csv', 'text/markdown', 'application/json'])
@@ -29,26 +28,20 @@ export interface StreamedFile {
 
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('')
 
-/** The prefix without a UTF-8 sequence its end cuts in two, so a text body isn't misread as binary at the cut. */
-function utf8Whole(b: Uint8Array): Uint8Array {
-  for (let i = b.length - 1; i >= 0 && i >= b.length - 4; i--) {
-    const x = b[i]!
-    if ((x & 0xc0) === 0x80) continue
-    const need = x >= 0xf0 ? 4 : x >= 0xe0 ? 3 : x >= 0xc0 ? 2 : 1
-    return b.length - i < need ? b.subarray(0, i) : b
-  }
-  return b
+/** The length a request declares (`Content-Length`, decimal digits only), or null when it declares none usable. */
+export function declaredLength(request: Request): number | null {
+  const declared = request.headers.get('content-length')
+  return declared === null || !/^\d{1,12}$/.test(declared) ? null : Number(declared)
 }
 
 /**
  * Streams a request's body to `put` with the checks above; `sha256` (hex) is the hash the sender claims, if any. Answers
- * the file as kept, a refusal (nothing committed in R2), or `failed` with the error `put` threw. The length must be
- * declared (browsers and the runner's fetch both send it).
+ * the file as kept, a refusal (nothing committed in R2), or `failed` with the error `put` threw. `max` bounds any file,
+ * `textMax` a text one (by its sniffed type). The length must be declared (browsers and the runner's fetch both send it).
  */
-export async function streamFile(request: Request, name: string, o: { max: number; sha256?: string; put: FilePut }): Promise<StreamedFile | { refused: FileRefusal } | { failed: unknown }> {
-  const declared = request.headers.get('content-length')
-  if (declared === null || !/^\d{1,12}$/.test(declared)) return { refused: 'length_required' }
-  const length = Number(declared)
+export async function streamFile(request: Request, name: string, o: { max: number; textMax: number; sha256?: string; put: FilePut }): Promise<StreamedFile | { refused: FileRefusal } | { failed: unknown }> {
+  const length = declaredLength(request)
+  if (length === null) return { refused: 'length_required' }
   if (length > o.max) return { refused: 'too_large' }
   const reader = request.body?.getReader() ?? null
   const next = async (): Promise<Uint8Array | null> => {
@@ -78,24 +71,16 @@ export async function streamFile(request: Request, name: string, o: { max: numbe
     if (take < c.byteLength) carry = c.subarray(take)
   }
   const whole = length === prefixLength
-  let contentType = sniffType(whole ? prefix : utf8Whole(prefix), name)
   // An Office file can name `[Content_Types].xml` last (openpyxl does): when the prefix's walk saw an Office folder and
   // ran out of bytes before that entry, the walk goes on as the body streams, and the body is refused at its end
   // (before its last chunk) if the entry never comes.
-  let zip: ZipWalk | null = null
-  if (!whole && contentType === 'application/zip') {
-    const walk = new ZipWalk()
-    walk.push(prefix)
-    if (walk.folder !== null && !walk.contentTypes && !walk.stopped) {
-      zip = walk
-      contentType = walk.folder
-    }
-  }
+  const { contentType, zip, gif } = sniffPrefix(prefix, name, length)
   if (!typeAllowed(contentType)) return refuse('type_not_allowed')
-  // JSON is JSON only when the whole body parses, which a longer body can't show without holding all of it. A longer
-  // body named `.json` keeps the JSON label once it passes the text check below (a label only: every download is an
-  // attachment with nosniff and the sandbox CSP); otherwise it's plain text.
-  if (!whole && (contentType === 'application/json' || contentType === 'text/plain')) contentType = /\.json$/i.test(name) ? 'application/json' : 'text/plain'
+  // A text body over `textMax` is refused before anything is written: the leak check can't read a bigger one back
+  // (files-io/caps.ts `TEXT_READ_MAX_BYTES`), so a file kept would be left out of every restore. Only the prefix was read.
+  if (TEXT_TYPES.has(contentType) && length > o.textMax) return refuse('too_large')
+  // A longer body named `.json` keeps the JSON label once it passes the text check below (a label only: every download is
+  // an attachment with nosniff and the sandbox CSP); otherwise it's plain text (`sniffPrefix`).
   // A longer text body stays text to its end: no NUL byte, valid UTF-8 (the sniffer's own rule, over every byte).
   const text = !whole && TEXT_TYPES.has(contentType) ? new TextDecoder('utf-8', { fatal: true }) : null
   const isText = (c: Uint8Array | null) => {
@@ -156,6 +141,9 @@ export async function streamFile(request: Request, name: string, o: { max: numbe
       if (read + c.byteLength > length) return await stop('length_mismatch')
       if (!(await feed(c))) return await stop('type_not_allowed')
       zip?.push(c)
+      gif?.push(c)
+      // A GIF walk that went wrong is refused at once; one that ends short of its trailer, below.
+      if (gif?.bad) return await stop('type_not_allowed')
       read += c.byteLength
       if (held && !(await send(held))) return await stop(null)
       held = c
@@ -163,6 +151,7 @@ export async function streamFile(request: Request, name: string, o: { max: numbe
     if (read !== length) return await stop('length_mismatch')
     if (!isText(null)) return await stop('type_not_allowed')
     if (zip && !zip.contentTypes) return await stop('type_not_allowed')
+    if (gif && !gif.finish()) return await stop('type_not_allowed')
     await hashing.close()
     const sha256 = hex(await digest.digest)
     if (o.sha256 !== undefined && sha256 !== o.sha256) return await stop('hash')
