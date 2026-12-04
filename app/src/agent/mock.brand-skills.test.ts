@@ -29,6 +29,8 @@ describe('the mock: brand skills', () => {
     const mine = a.read().skills.filter(s => s.mine)
     expect(mine.map(s => [s.n, s.canChange, s.visibility])).toEqual([[BRAND, true, 'team'], ['Wholesale order summary', true, 'private'], ['Return reason summary', true, 'private'], ['Creator code check', true, 'private']])
     for (const s of a.read().skills.filter(x => !x.mine)) expect(s.canChange).toBeUndefined()
+    // Every sample maker is on the team, so none of the sample's skills says its maker has left.
+    for (const s of mine) expect(s.makerLeft).toBe(false)
   })
 
   it("deletes a sample brand skill (and it stays gone after a reload); refuses one of the Inhouse team's", async () => {

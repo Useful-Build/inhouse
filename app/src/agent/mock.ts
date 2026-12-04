@@ -888,7 +888,7 @@ export class MockAgent implements AgentClient {
           ...s,
           ...(bodies && Object.hasOwn(bodies, s.n) ? { body: bodies[s.n] } : {}),
           ...(changed ? { updatedAt: changed, used: 'Changed today' } : {}),
-          ...(s.mine ? { canChange: this.mayChange(s), madeByMe: skillMaker(s) === this.meName(), visibility: Object.hasOwn(skillsSharing, s.n) ? skillsSharing[s.n] : s.visibility ?? 'team' } : {}),
+          ...(s.mine ? { canChange: this.mayChange(s), madeByMe: skillMaker(s) === this.meName(), makerLeft: !this.onTeam(skillMaker(s)), visibility: Object.hasOwn(skillsSharing, s.n) ? skillsSharing[s.n] : s.visibility ?? 'team' } : {}),
         }
       }),
       people: {
@@ -1716,6 +1716,11 @@ export class MockAgent implements AgentClient {
    * Stage 2 A1: Who may change or share a brand skill: its maker or an admin (the server's rule, route 87). And who sees it:
    * the team's and their own; an admin every one (a Member never sees another person's private skill).
    */
+  /**
+   * The skill's maker is still a person on the team (`makerLeft` is the opposite), as the server says it: a sample person
+   * (the demo never deletes one; a removed member keeps their name, as in the product) or one invited this session.
+   */
+  private onTeam = (who: string) => ID_BY_NAME.has(who) || this.members().some(m => m.name === who)
   private mayChange = (s: SkillDef) => !this.isMember() || skillMaker(s) === this.meName()
   private mayRead = (s: SkillDef) => !s.mine || !this.isMember() || (this.sharing(s) === 'team') || skillMaker(s) === this.meName()
   private sharing = (s: SkillDef): BrandSkillVisibility => (Object.hasOwn(this.server.skillsSharing, s.n) ? this.server.skillsSharing[s.n]! : s.visibility ?? 'team')
