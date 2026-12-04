@@ -13,7 +13,7 @@ import { FakeBrandAgentRpc } from '../do/brand-agent/testing/fake-brand-agent-rp
 import type { Admitted } from '../do/brand-agent/invocations.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { WAIT_MAX_MS } from '../do/brand-agent/asks.ts'
-import { ASKER, HUB_FACTS, SHOP_GEN, fresh, outbox, rowOf, sendNow, tagArgs, world } from '../outbox/test-support.ts'
+import { ASKER, HUB_FACTS, SHOP_GEN, fresh, outbox, rowOf, sendNow, tagArgs, tagKey, world } from '../outbox/test-support.ts'
 import { insertGrant, person } from '../permissions/test-support.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
 import { ACTION_WORDS, approvalsWiring, askerFor, callAction, handleActions } from './actions.ts'
@@ -141,7 +141,7 @@ describe('permissions: a covering grant runs through the hold; a spent day gives
   const grant = async (perDay = 50) => {
     const id = `pg_${fresh('g').replace(/[^A-Za-z0-9]/g, '').padEnd(22, 'A').slice(0, 22)}`
     await insertGrant(db, {
-      id, holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add', scopeKey: 'shop=store-a',
+      id, holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add', scopeKey: await tagKey(['sale']),
       perDay, unitsMax: 1, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
     })
     return id
@@ -179,9 +179,10 @@ describe('permissions: a covering grant runs through the hold; a spent day gives
       const row = await db.prepare("SELECT id, send_at_ms FROM outbox_actions WHERE state = 'approved'").first<{ id: string; send_at_ms: number }>()
       if (row && now >= row.send_at_ms) await send(row.id, now)
     }
-    await call(first, tagArgs(1, 'a'))
+    // Stage 2 A4: both calls on the grant's own tag (`sale`), so it covers both and the second finds the day spent.
+    await call(first, tagArgs(1, 'sale'))
     const w = setup()
-    const r = await call(w, tagArgs(2, 'b'))
+    const r = await call(w, tagArgs(2, 'sale'))
     expect(await rowOf(db, idOf(r))).toMatchObject({ verdict: 'exact', guardrail: 'count', state: 'waiting', grant_id: null })
   })
 })
@@ -223,7 +224,7 @@ describe('refusals write nothing (failure 3)', () => {
     try {
       await insertGrant(db, {
         id: 'pg_DELETEDCHATAAAAAAAAAA', holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add',
-        scopeKey: 'shop=store-a', perDay: 50, unitsMax: 1, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
+        scopeKey: await tagKey(['sale']), perDay: 50, unitsMax: 1, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
       })
       const r = await call(setup())
       expect(r).toMatchObject({ isError: true, structuredContent: { error: 'chat_deleted' } })

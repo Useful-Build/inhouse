@@ -17,7 +17,8 @@ export const SLACK_ACCOUNT = 'slack:workspace'
 /** The seeded message the supplier-delay case finds (the fixed text of W1 section 8). One distinctive word is in it. */
 export const SUPPLIER_WORD = 'supplier'
 export const SUPPLIER_PHRASE = 'supplier delay'
-export const RESULT_CAP_BYTES = 32 * 1024
+/** The hub's display cap (hub/registry/registry.ts MAX_RESULT_BYTES; S-21: past it an answer is cut to fit). Written out, as the scopes are. */
+export const RESULT_CAP_BYTES = 128 * 1024
 
 export type NightlyCase = {
   name: string
@@ -88,7 +89,7 @@ export function slackCases(hub: NightlyHub, env: NightlyEnv): NightlyCase[] {
       },
     },
     {
-      name: '3. each allowlisted read tool answers once with a fixed argument, under 32 KiB',
+      name: '3. each allowlisted read tool answers once with a fixed argument, under 128 KiB',
       run: async () => {
         const args = readArguments(env.channelId)
         const listed = await hub.listTools()
@@ -108,7 +109,7 @@ export function slackCases(hub: NightlyHub, env: NightlyEnv): NightlyCase[] {
           if (!(name in args)) { problems.push(`${name} has no fixed argument in readArguments`); continue }
           const r = await hub.callTool(name, args[name])
           if (!r.ok) { problems.push(`${name}: ${r.code}`); continue }
-          if (bytes(r.value.data) > RESULT_CAP_BYTES) problems.push(`${name}: answer over 32 KiB`)
+          if (bytes(r.value.data) > RESULT_CAP_BYTES) problems.push(`${name}: answer over 128 KiB`)
         }
         return problems.length === 0 ? null : problems.join('; ')
       },

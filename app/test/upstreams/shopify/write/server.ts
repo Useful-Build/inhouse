@@ -76,6 +76,10 @@ export const INITIAL_WRITE_ORDERS: readonly FakeWriteOrder[] = [
   { id: 'gid://shopify/Order/9001', name: '#9001', tags: ['existing'] },
   { id: 'gid://shopify/Order/9002', name: '#9002', tags: [] },
   { id: 'gid://shopify/Order/9003', name: '#9003', tags: ['vip'] },
+  // The loop specs' orders (e2e/api/batches.spec.ts, e2e/real/m3-flow.spec.ts), 9201 to 9700: a loop of 500 calls on one
+  // tag set (Stage 2 A4: a permission covers one exact set) needs an order of its own per collected call, as a batch keeps
+  // one item for calls with the same payload.
+  ...Array.from({ length: 500 }, (_, i): FakeWriteOrder => ({ id: `gid://shopify/Order/${9201 + i}`, name: `#${9201 + i}`, tags: [] })),
 ]
 
 /** Stage 1 M3-S2: the stock levels the fake starts with (`available` per item and location; invented). */

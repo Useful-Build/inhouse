@@ -15,7 +15,7 @@ import { COMPATIBILITY_DATE, MAX_ERROR_CHARS, MAX_RETURN_BYTES } from './caps'
 
 export const BAD_RETURN = 'script must return a small JSON value'
 
-export const CODE_WRAPPER_VERSION = 1
+export const CODE_WRAPPER_VERSION = 2
 
 /**
  * code_run's fixed wrapper. `shop` and `tools` are built here, never from anything per call: `api` is the RpcTarget

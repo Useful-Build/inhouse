@@ -12,7 +12,7 @@ export function fail(why: string): never {
   throw new MapError(why)
 }
 
-/** Each tool's worst-case result JSON stays under this (OC 4), leaving room under the gateway's 32 KiB cap. */
+/** Each tool's worst-case result JSON stays under this (OC 4), well under the gateway's cap (MAX_RESULT_BYTES). */
 export const RESULT_BUDGET_BYTES = 24 * 1024
 
 export const GID = /^gid:\/\/shopify\/[A-Za-z]{1,32}\/[0-9]{1,20}$/

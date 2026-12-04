@@ -1,5 +1,6 @@
 // What `shopify.order.tag_add` and `shopify.order.tag_remove` share (Stage 1 M3-S1, N21): 1 to 100 distinct orders and
-// 1 to 5 distinct clean tags, scope `{ shop }`, one record and one unit per order. A call over the bulk threshold, or a
+// 1 to 5 distinct clean tags, scope `{ shop, tags }` (Stage 2 A4: `tags` is the digest of the exact tag set, so an
+// "Always allow" covers that set only), one record and one unit per order. A call over the bulk threshold, or a
 // multi-order call under a grant, splits into one item per order (`items`); a call collected into a batch stays one
 // item, so its line names every order in it (at most the bulk threshold, 5). The hub checks the arguments again,
 // strictly, and takes at most 5 orders in one call (hub/packs/ecommerce-shopify/write/ops/tags.ts).
@@ -9,6 +10,7 @@ import { andList, countOf } from '../../../outbox/operations/count-words.ts'
 import type { ResolveFacts } from '../../../permissions/types.ts'
 import { detailOf, orderRow } from '../../../outbox/detail.ts'
 import type { CardFactsView, FactsWanted } from '../../../outbox/detail.ts'
+import type { AlwaysWords } from '../../../outbox/operations/types.ts'
 
 /** A Shopify order's GraphQL id, the form the read tools return. */
 const ORDER_ID = /^gid:\/\/shopify\/Order\/[1-9][0-9]{0,19}$/
@@ -37,6 +39,54 @@ export function shopScope(key: string, f: ResolveFacts): { shop: string } {
   if (!shop) throw new Error(`${key}: scope asked for with no connected shop`)
   return { shop }
 }
+
+/**
+ * Stage 2 A4 (Fable M5): the tag set as one string, the same for every spelling Shopify treats as the same set:
+ * composed (NFC, review round 1: a composed and a decomposed é are one tag), lower-cased (Shopify tags ignore case),
+ * sorted, joined by commas (a tag never holds one).
+ */
+export const canonicalTags = (tags: readonly string[]): string => tags.map(t => t.normalize('NFC').toLowerCase()).sort().join(',')
+
+/**
+ * Stage 2 A4: the scope's `tags`, the first 128 bits of SHA-256 over the canonical set, 32 lower-case hex characters
+ * whatever the tags. Fixed length so the scope key stays within the audit line's 200-character value (five 40-character
+ * tags of non-Latin text would not); a digest, so the key names no tag (the Permissions list takes the names from the
+ * grant's own card, `permission_grants.source_action`).
+ */
+export async function tagsDigest(tags: readonly string[]): Promise<string> {
+  const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonicalTags(tags))))
+  return Array.from(sum.subarray(0, 16), b => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** Stage 2 A4: the connected shop and the exact tag set, the scope both tag operations share. */
+export async function tagsScope(key: string, a: OrderTagsArgs, f: ResolveFacts): Promise<{ shop: string; tags: string }> {
+  return { ...shopScope(key, f), tags: await tagsDigest(a.tags) }
+}
+
+/** Stage 2 A4 (review round 1): tag calls collect per shop, whatever their tags (`OperationBase.collectScope`). */
+export function tagsCollectScope(scope: Readonly<Record<string, string>>): Record<string, string> {
+  if (typeof scope.shop !== 'string') throw new Error('tags: a scope with no shop to collect under')
+  return { shop: scope.shop }
+}
+
+/** Stage 2 A4: the tags as this call spells them, each quoted (review round 1: one tag "VIP and rush" reads as one). */
+const quotedTags = (tags: readonly string[]): string => andList(tags.map(t => `“${t}”`))
+
+/**
+ * Stage 2 A4: what "Always allow" covers, in the card's words: "tagging orders “VIP” and “Wholesale”" ("removing the tag
+ * “Hold” from orders"), at most so many orders a call, then that other tags still ask.
+ */
+export function tagsAlways(verb: 'add' | 'remove', a: OrderTagsArgs): AlwaysWords {
+  const tags = quotedTags(a.tags)
+  const what = verb === 'add' ? `tagging orders ${tags}` : `removing the ${a.tags.length === 1 ? 'tag' : 'tags'} ${tags} from orders`
+  return { what, perCall: { one: 'order', many: 'orders' }, note: 'Other tags still ask.' }
+}
+
+/**
+ * Stage 2 A4: where a tag grant applies, in the Permissions list's words, from the card that made it: "store-a, tag
+ * “VIP”", "store-a, tags “VIP” and “Wholesale”".
+ */
+export const tagsWhere = (shop: string, a: OrderTagsArgs): string => `${shop}, ${a.tags.length === 1 ? 'tag' : 'tags'} ${quotedTags(a.tags)}`
 
 /** One item per order, each the operation's own arguments (N21, N22). */
 export const itemsPerOrder = (a: OrderTagsArgs): OrderTagsArgs[] => a.orderIds.map(id => ({ orderIds: [id], tags: a.tags }))

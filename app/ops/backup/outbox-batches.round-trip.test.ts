@@ -12,7 +12,7 @@ import { env } from 'cloudflare:workers'
 import { expect, it } from 'vitest'
 import { SYSTEM_MEMBER_ID } from '../../server/db/ids.ts'
 import { POLICY_REV } from '../../server/permissions/policy.ts'
-import { ceiling, insertGrant } from '../../server/permissions/test-support.ts'
+import { ceiling, insertGrant, tagKey } from '../../server/permissions/test-support.ts'
 import { ASKER, SHOP_GEN, fresh, outbox, requestCtx, tagArgs, world } from '../../server/outbox/test-support.ts'
 import { itemHub, pass, wideArgs } from '../../server/outbox/batch/test-support.ts'
 import type { OutboxActionRow } from '../../server/outbox/types.ts'
@@ -62,7 +62,7 @@ it('restores answered, moved, stopped, finished and waiting batches exactly, the
   // A grant-backed run batch of 3 orders, approved and not yet sent.
   await insertGrant(db, {
     id: `pg_${fresh('g').replace(/[^A-Za-z0-9]/g, '').padEnd(22, 'A').slice(0, 22)}`, holder: `member:${ASKER}`, accountId: 'shopify:store',
-    accountGen: SHOP_GEN, operation: 'shopify.order.tag_add', scopeKey: 'shop=store-a', perDay: 50, unitsMax: 5, policyRev: POLICY_REV,
+    accountGen: SHOP_GEN, operation: 'shopify.order.tag_add', scopeKey: await tagKey(), perDay: 50, unitsMax: 5, policyRev: POLICY_REV,
     grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
   })
   expect((await ask(wideArgs([7, 8, 9]), 'c_rt_three')).outcome).toBe('approved')

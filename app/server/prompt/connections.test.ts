@@ -6,7 +6,8 @@
 //  3. a connection's own description and results aren't framed as data, or the Data rule loses that on some path;
 //  4. the trusted list names an untrusted connection or misses a trusted one; the `leak` words are missing while a
 //     connection is named; the script words say an untrusted tool is in `tools`, or show while `code_run` isn't listed;
-//  5. the Scripts line shows without Shopify (so without `code_run`), or names an app that isn't connected;
+//  5. the Scripts line shows while `code_run` isn't listed (no Shopify and no trusted connection), is missing while it is
+//     (S-25: a trusted connection with a read tool lists it without Shopify), or names an app that isn't connected;
 //  6. a connection's writes are named while MCP writes are off in the build or `mcp.tool.call` is off for the brand, or
 //     the turn's `actions` disagrees with what the Actions line names; the script-write words show on the no-actions line;
 //  7. an em dash, an Oxford comma or prompt text from a server in any of the new words.
@@ -216,17 +217,41 @@ describe('trust, leak and scripts', () => {
     expect(t).not.toMatch(/by hand|type it in|re-?type/i)
   })
 
-  it('without Shopify (no `code_run`): no Scripts line and no script words, the rest stays', async () => {
-    await connection({ slug: 'notes', name: 'Team notes', trusted: true })
+  it('without Shopify and with no trusted connection (no `code_run`): no Scripts line and no script words, the rest stays', async () => {
+    await connection({ slug: 'notes', name: 'Team notes' })
     await tool({ slug: 'notes', name: 'search', tool: 'search', mode: 'read' })
     for (const ids of [[], ['slack:workspace']]) {
       const t = (await turnSystemPrompt(prod(ids), 't_noshop')).text
       expect(t).not.toContain(SCRIPTS_HEAD)
-      expect(t).not.toMatch(/`code_run` script|`code_describe`/)
+      expect(t).not.toMatch(/`code_run`|`code_describe`/)
       expect(t).toContain(LEAK_WORDS)
       // A connection alone doesn't make "No apps are connected yet." true or false: that line is left out.
       expect(t).not.toContain('No apps are connected yet.')
     }
+  })
+
+  it('S-25: without Shopify, a trusted connection with a read tool lists `code_run`: the Scripts line and its script words', async () => {
+    await connection({ slug: 'notes', name: 'Team notes', trusted: true })
+    await tool({ slug: 'notes', name: 'search', tool: 'search', mode: 'read' })
+    await connection({ slug: 'desk', name: 'Help desk' })
+    await tool({ slug: 'desk', name: 'search', tool: 'search', mode: 'read' })
+    for (const ids of [[], ['slack:workspace']]) {
+      const t = (await turnSystemPrompt(prod(ids), 't_noshop_trusted')).text
+      expect(t.split('\n').filter(l => l.startsWith(SCRIPTS_HEAD))).toHaveLength(1)
+      expect(t).toContain('In a `code_run` script only trusted connected tools are in `tools`, each `<slug>_<tool>` as `tools.<slug>.<tool>` (`notes_search` would be `tools.notes.search`); a tool that isn\'t trusted isn\'t there.')
+      expect(t).toContain("Trusted with other tools' data: Team notes (`notes_*`); no other.")
+      expect(t).not.toContain('No apps are connected yet.')
+    }
+  })
+
+  it('S-25: a trusted connection whose only tools are writes doesn\'t list `code_run` (no read for a script)', async () => {
+    await ceiling(env.DB, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1 })
+    await connection({ slug: 'notes', name: 'Team notes', trusted: true })
+    await tool({ slug: 'notes', name: 'post', tool: 'post', mode: 'write' })
+    const t = (await turnSystemPrompt(prod([]), 't_noshop_writes')).text
+    expect(t).toContain(`${LINE_HEAD}Team notes`)
+    expect(t).not.toContain(SCRIPTS_HEAD)
+    expect(t).not.toMatch(/`code_run`/)
   })
 
   test.prop([fc.uniqueArray(fc.record({

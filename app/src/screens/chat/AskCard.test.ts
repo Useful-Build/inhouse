@@ -105,6 +105,26 @@ describe('what the card offers', () => {
     expect(text()).toContain('Your Inhouse agent asks first')
     expect(text()).toContain('Tag: vip')
   })
+  // Stage 2 A4 (design 4B): the button stays "Always allow"; the server's words for what it covers sit one line above
+  // the buttons, the button described by them. No line where Always allow isn't offered, or the server said nothing.
+  test('says what Always allow covers in one line above the buttons, only while it is offered', async () => {
+    const covers = 'tagging orders VIP, up to 50 a day. Other tags still ask.'
+    await show({ actionId: AC, initial: card({ alwaysCovers: covers }) })
+    const line = host.querySelector('[data-card-always]')!
+    expect(line.textContent).toBe(`Always allow covers ${covers}`)
+    expect(line.querySelector('b')?.textContent).toBe('Always allow')
+    expect(line.compareDocumentPosition(host.querySelector('[data-card-actions]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const always = [...host.querySelectorAll('button')].find(b => label(b) === 'Always allow')!
+    expect(always.getAttribute('aria-describedby')).toBe(line.id)
+    expect(buttons()).toEqual(['Allow once', 'Always allow', 'No'])
+    // Someone who may not answer, an approved card, or no words from the server: no line.
+    await show({ actionId: 'ac_BBBBBBBBBBBBBBBBBBBBBB', initial: card({ id: 'ac_BBBBBBBBBBBBBBBBBBBBBB', alwaysCovers: covers, can: NONE }) })
+    expect(host.querySelector('[data-card-always]')).toBeNull()
+    await show({ actionId: 'ac_CCCCCCCCCCCCCCCCCCCCCC', initial: card({ id: 'ac_CCCCCCCCCCCCCCCCCCCCCC', alwaysCovers: covers, state: 'approved', sendAt: instant(NOW + 5000), can: { ...NONE, undo: true } }) })
+    expect(host.querySelector('[data-card-always]')).toBeNull()
+    await show({ actionId: 'ac_DDDDDDDDDDDDDDDDDDDDDD', initial: card({ id: 'ac_DDDDDDDDDDDDDDDDDDDDDD' }) })
+    expect(host.querySelector('[data-card-always]')).toBeNull()
+  })
   test('nudged, Always allow is first', async () => {
     await show({ actionId: AC, initial: card({ nudgeAlways: true }) })
     expect(buttons()).toEqual(['Always allow', 'Allow once', 'No'])

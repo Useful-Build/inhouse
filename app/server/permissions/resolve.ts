@@ -52,7 +52,7 @@ export const resolve: ResolveFn = async (f, p) => {
     accountId = account.accountId
     accountGen = account.connectedAtMs
   }
-  const scope = entry.scope(args, f)
+  const scope = await entry.scope(args, f)
   // An entry's scope refuses a target the brand didn't list, or (Stage 1 M3-S2) an argument or account fact the brand's
   // account can't take: a refund in another currency than the shop's, or while the shop's currency isn't known.
   if ('refuse' in scope) {

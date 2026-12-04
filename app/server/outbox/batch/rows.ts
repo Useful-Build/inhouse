@@ -9,6 +9,7 @@ import { all, stmt } from '../../db/sql.ts'
 import type { Stmt } from '../../db/sql.ts'
 import type { ItemReleaseReason } from '../../permissions/policy.ts'
 import type { Exists } from '../sql.ts'
+import { scopeKeyOf } from '../../permissions/resolve.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../types.ts'
 import { FAILED_TEXT, needsCheckText, SENT_TEXT } from '../words.ts'
 
@@ -19,6 +20,18 @@ export const newItemId = (): string => `oi_${base64url(crypto.getRandomValues(ne
 /** The collecting key (N22): operation, account, generation and scope key. One collecting batch per chat and key. */
 export const coalesceKeyOf = (r: { operation: string; accountId: string; accountGen: number; scopeKey: string }): string =>
   `${r.operation}|${r.accountId}|${r.accountGen}|${r.scopeKey}`
+
+/**
+ * Stage 2 A4: the scope calls collect under (review round 1): the operation's `collectScope` of its scope (a tag call's
+ * shop alone, its tags aside), else the scope itself, and its key. Calls on many tag sets then share one collecting card
+ * per shop, so the chat's caps still bound them. A grant still covers only its exact scope (a collected card is exact).
+ */
+export function collectScope(operation: string, scope: Readonly<Record<string, string>>): { scope: Record<string, string>; scopeKey: string } {
+  const entry = operationEntry(operation)
+  if (!entry) throw new Error(`outbox: collecting for no operation (${operation})`)
+  const s = entry.collectScope ? entry.collectScope(scope) : { ...scope }
+  return { scope: s, scopeKey: scopeKeyOf(s) }
+}
 
 /** The batch row's own `payload_hash`: never a call's, so no call's payload ever matches a batch's row. */
 export const batchPayloadHash = (actionId: string): string => `batch:${actionId}`

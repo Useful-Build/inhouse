@@ -18,6 +18,7 @@
 // The ceiling is set only through the hook and turned off again after (and before, in case a killed run left it on).
 // The brand's Shopify account row in D1 is the real path's (M2-D): each request reads the hub's accounts and copies the
 // hub's connect date and write store into `connector_accounts`, and an action's generation is that row's (N9).
+import { createHash } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { ToolsDataSchema } from '../../shared/contract/tools.ts'
@@ -154,13 +155,18 @@ test('the product\'s state (no operation on): every request is refused, nothing 
 
 test('M2-D: a request copies the hub\'s connect date and write store into D1, and the card waits on that generation', async ({ request }) => {
   await setCeiling(request, TAG_ADD, true)
-  const id = await ask(request, tag())
+  const t = tag()
+  const id = await ask(request, t)
   const since = ToolsDataSchema.parse((await call(request, inhouse, 'GET', '/api/tools')).json).details.shopify?.since?.ms
   expect(since, 'the hub gives the Shopify account a connect date').toBeDefined()
   expect(readSql('SELECT last_state, connected_at_ms, shop FROM connector_accounts WHERE account_id = ?', SHOPIFY_ACCOUNT))
     .toEqual([{ last_state: 'connected', connected_at_ms: since, shop: SHOP }])
+  // Stage 2 A4: the scope is the shop and the call's one exact tag set, `tags` the first 128 bits of SHA-256 over the set
+  // lower-cased, sorted and joined by commas (32 hex characters), worked out here on its own from the tag sent.
+  const tagsKey = createHash('sha256').update(t.normalize('NFC').toLowerCase()).digest('hex').slice(0, 32)
+  expect(tagsKey).toMatch(/^[0-9a-f]{32}$/)
   expect(readSql('SELECT account_gen, scope_json, tool_use_id IS NOT NULL AS invoked FROM outbox_actions WHERE id = ?', id))
-    .toEqual([{ account_gen: since, scope_json: JSON.stringify({ shop: SHOP }), invoked: 1 }])
+    .toEqual([{ account_gen: since, scope_json: JSON.stringify({ shop: SHOP, tags: tagsKey }), invoked: 1 }])
   await setCeiling(request, TAG_ADD, false)
 })
 
@@ -296,9 +302,10 @@ test('"Always allow" makes a permission and the next request runs under it; remo
   const grant = (perms.json.items as { id: string; rev: number; operation: string; holder: { memberId?: string } }[]).find(g => g.operation === TAG_ADD && g.holder.memberId === danaId)
   expect(grant, 'Always allow made Dana a permission').toBeDefined()
 
-  // The next request under it is approved at once (no card), and goes out only after the hold.
-  const runTag = tag()
-  const r = await requestAction(request, { memberId: danaId }, TAG_ADD, tagArgs(runTag))
+  // Stage 2 A4: it covers the first card's exact tags only, so a request with another tag still asks.
+  expect(await requestAction(request, { memberId: danaId }, TAG_ADD, tagArgs(tag()))).toMatchObject({ outcome: 'waiting', action: { verdict: 'ask' } })
+  // The next request on its tag is approved at once (no card), and goes out only after the hold.
+  const r = await requestAction(request, { memberId: danaId }, TAG_ADD, { orderIds: ['gid://shopify/Order/9002'], tags: [firstTag] })
   expect(r.outcome).toBe('approved')
   expect(r.action).toMatchObject({ verdict: 'run', grant_id: grant!.id, state: 'approved' })
   // Removed during the hold: the claim finds no live permission, nothing is sent, and the card asks again.
@@ -306,9 +313,10 @@ test('"Always allow" makes a permission and the next request runs under it; remo
   expect(removed.status, removed.text).toBe(200)
   await until(request, r.action.id, 'waiting')
   expect((await card(request, r.action.id)).lapsed).toBe('The permission was removed, so this needs your OK again.')
-  expect(await writesOf(request, runTag)).toEqual([])
-  // And the next request asks.
-  const next = await requestAction(request, { memberId: danaId }, TAG_ADD, tagArgs(tag()))
+  // Only the first card's write carries its tag: the one under the removed permission never went out.
+  expect(await writesOf(request, firstTag)).toHaveLength(1)
+  // And the next request on the same tag asks.
+  const next = await requestAction(request, { memberId: danaId }, TAG_ADD, { orderIds: ['gid://shopify/Order/9003'], tags: [firstTag] })
   expect(next).toMatchObject({ outcome: 'waiting', action: { verdict: 'ask' } })
 })
 

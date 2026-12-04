@@ -127,9 +127,10 @@ test('N32: a batch run under a permission, removed during its 10 s hold, sends n
   test.setTimeout(90_000)
   await ceiling(request, TAG_ADD, true, { perDayMax: 200, unitsMax: 100, bulkThreshold: 5 })
   const chatId = await createChat(request, dana)
-  const perm = await allowAlways(request, chatId, TAG_ADD, { orderIds: ['gid://shopify/Order/9001'], tags: [`allow-${run}`] })
-  expect(perm.limits).toMatchObject({ perDay: 50, unitsMax: 5 })
+  // Stage 2 A4: the permission covers the first card's exact tags, so the batch carries the same one.
   const tag = `hold-${run}`
+  const perm = await allowAlways(request, chatId, TAG_ADD, { orderIds: ['gid://shopify/Order/9001'], tags: [tag] })
+  expect(perm.limits).toMatchObject({ perDay: 50, unitsMax: 5 })
   const orders = ['9001', '9002', '9003', '9004'].map(n => `gid://shopify/Order/${n}`)
   const b = await ask(request, chatId, TAG_ADD, { orderIds: orders, tags: [tag] })
   expect(b, JSON.stringify(b)).toMatchObject({ outcome: 'approved', action: { kind: 'batch', items_n: 4, verdict: 'run', state: 'approved' } })

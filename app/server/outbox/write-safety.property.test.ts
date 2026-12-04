@@ -791,8 +791,9 @@ const CONNECTOR: Record<AccountOp, string> = { shop: 'shopify', slack: 'slack' }
 const ORDER = (k: number) => `gid://shopify/Order/${9001 + (k % 3)}`
 
 /**
- * A request's arguments, in the test's own words. Tags and draft orders carry the request's own tag; tag calls name the
- * fake store's three orders (and past them orders it doesn't have: "Order not found", a refusal).
+ * A request's arguments, in the test's own words. Draft orders carry the request's own tag; tag calls name the fake
+ * store's three orders (and past them orders it doesn't have: "Order not found", a refusal) and one tag, the same for
+ * every call (Stage 2 A4: a grant covers one exact tag set, so later calls share it for a grant to cover them).
  */
 function argsFor(o: Op, n: number, size: Size): Record<string, unknown> {
   const t = `ws${n}`
@@ -801,7 +802,7 @@ function argsFor(o: Op, n: number, size: Size): Record<string, unknown> {
     case 'untag': {
       const count = size === 'few' ? 2 + (n % 2) : size === 'many' || size === 'large' ? 4 + (n % 3) : size === 'dozen' ? 12 : size === 'four' ? 4 : 1
       const orders = size === 'bad' ? ['gid://shopify/Order/9009'] : Array.from({ length: count }, (_, k) => (k < 3 ? ORDER(n + k) : `gid://shopify/Order/${9010 + k}`))
-      return { orderIds: orders, tags: [t] }
+      return { orderIds: orders, tags: ['ws'] }
     }
     case 'draft':
       return { lines: [{ variantId: size === 'bad' ? 'gid://shopify/ProductVariant/7009' : `gid://shopify/ProductVariant/${7001 + (n % 3)}`, quantity: 1 + (n % 3) }], tags: [t] }

@@ -3,9 +3,12 @@
 
 /**
  * Every token of a result is captured, up to this ceiling; a result with more fails the read (`TaintOverflowError`),
- * so padding a result with junk can never choose which real tokens are dropped.
+ * so padding a result with junk can never choose which real tokens are dropped. A text file read through `/files/` may
+ * hold more (up to `FILE_TAINT_MAX_TOKENS`): its tokens then go to a per-file filter instead (server/egress/taint.ts).
  */
 export const TAINT_MAX_TOKENS_PER_RESULT = 5000
+/** A text file with more tokens than this fails the read (`TaintOverflowError`), as a result past 5,000 does elsewhere. */
+export const FILE_TAINT_MAX_TOKENS = 200_000
 /** More candidate tokens than this in one tool call's arguments fails closed (`leak`). */
 export const MAX_ARG_CANDIDATES = 4096
 /** Total characters/bytes scanned across decoded/nested forms per check before failing closed (`TaintOverflowError`). */
@@ -15,7 +18,7 @@ const MAX_NESTED_JSON = 4
 /** A URL or argument run's sub-runs span at most this many `-`/`_`-joined parts. */
 const MAX_SPAN_PARTS = 24
 
-const dec = new TextDecoder('utf-8', { fatal: false })
+const dec = new TextDecoder('utf-8', { fatal: false, ignoreBOM: false })
 
 // Linear-time patterns (no nested quantifiers). Emails are scanned by hand from each `@` (`scanEmails`).
 const ORDER_NAME_RE = /#\d{3,}/g
@@ -101,10 +104,10 @@ export type TaintSource =
 /** Captures high-signal tokens from a result before it goes back to the container; throws when it can't (fail closed). */
 export type CaptureTaint = (body: string, source: TaintSource) => Promise<void>
 
-/** A result with more tokens than `TAINT_MAX_TOKENS_PER_RESULT`: the read fails closed with this plain reason. */
+/** A result with more tokens than its read may hold: the read fails closed with this plain reason. */
 export class TaintOverflowError extends Error {
-  constructor() {
-    super(`the result holds more than ${TAINT_MAX_TOKENS_PER_RESULT} ids, emails or order numbers`)
+  constructor(limit: number = TAINT_MAX_TOKENS_PER_RESULT) {
+    super(`the result holds more than ${limit} ids, emails or order numbers`)
     this.name = 'TaintOverflowError'
   }
 }
@@ -129,7 +132,7 @@ class Sink {
   }
   add(token: string): void {
     this.tokens.add(token.toLowerCase())
-    if (this.tokens.size > this.max) throw new TaintOverflowError()
+    if (this.tokens.size > this.max) throw new TaintOverflowError(this.max)
   }
   all(): string[] {
     return [...this.tokens]
@@ -256,6 +259,14 @@ const isJsonMime = (contentType: string) => {
   return mime === 'application/json' || mime.endsWith('+json')
 }
 
+const JSON_ESCAPES: Readonly<Record<string, string>> = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', '"': '"', '\\': '\\', '/': '/' }
+
+/** A JSON text's string escapes decoded (`\n`, `\uXXXX`, ...), left to right, so `\\n` stays a backslash and an `n`. */
+export function decodeJsonEscapes(s: string): string {
+  if (!s.includes('\\')) return s
+  return s.replace(/\\(?:u([0-9a-fA-F]{4})|(["\\/bfnrt]))/g, (_m, u: string | undefined, c: string | undefined) => (u !== undefined ? String.fromCharCode(Number.parseInt(u, 16)) : JSON_ESCAPES[c!]!))
+}
+
 /**
  * Walks a parsed JSON value (iteratively) into `sink`: every string and number leaf, and every object key. A string
  * that holds JSON is parsed and walked as its own document. `shape`: the catalogue paths of a Shopify product tool's
@@ -268,20 +279,33 @@ function walkJson(root: unknown, sink: Sink, shape: ReadonlyMap<string, ShapeRul
     const rule = data && shape ? shape.get(path) : undefined
     if (typeof v === 'string') {
       const head = v.trimStart()[0]
-      if (nest < MAX_NESTED_JSON && (head === '{' || head === '[')) {
-        const inner = parseJson(v)
+      const forms = [v]
+      if (head === '{' || head === '[') {
+        const inner = nest < MAX_NESTED_JSON ? parseJson(v) : { ok: false as const }
         if (inner.ok) {
           stack.push({ v: inner.value, path: '', nest: nest + 1, data: nest === 0 && path === HUB_DATA_PATH })
           continue
         }
+        // S-21: JSON that doesn't parse (a long answer cut short, or nested past the limit) is read raw and with its
+        // string escapes decoded, so `\njohn@example.com` is captured as `john@example.com` too, never only as
+        // `njohn@...`. Decoded again for JSON encoded inside JSON (#902 round 2: `\\n` after one decode), up to
+        // MAX_NESTED_JSON times or until nothing changes. Every form is kept (fail closed: more tokens, never fewer).
+        for (let i = 0, f = v; i < MAX_NESTED_JSON; i++) {
+          const next = decodeJsonEscapes(f)
+          if (next === f) break
+          forms.push(next)
+          f = next
+        }
       }
-      if (rule === 'text') {
-        scanText(v, sink, { emailsOnly: true })
-        continue
+      for (const f of forms) {
+        if (rule === 'text') {
+          scanText(f, sink, { emailsOnly: true })
+          continue
+        }
+        const gid = rule ? BARE_GID_RE.exec(f) : null
+        if (gid && (rule as readonly string[]).includes(gid[1]!)) continue
+        scanText(f, sink)
       }
-      const gid = rule ? BARE_GID_RE.exec(v) : null
-      if (gid && (rule as readonly string[]).includes(gid[1]!)) continue
-      scanText(v, sink)
     } else if (v instanceof JsonNumber) {
       scanText(v.text, sink)
     } else if (Array.isArray(v)) {
@@ -299,12 +323,12 @@ function walkJson(root: unknown, sink: Sink, shape: ReadonlyMap<string, ShapeRul
 
 /**
  * Every token a result captures. `/hub/` and `/mcp/` bodies and JSON files are parsed and walked (keys included); a
- * body that isn't JSON, and any other text file, is read as raw text. More than `TAINT_MAX_TOKENS_PER_RESULT` throws
- * `TaintOverflowError`.
+ * body that isn't JSON, and any other text file, is read as raw text. More than `max` (by default
+ * `TAINT_MAX_TOKENS_PER_RESULT`; the taint store passes `FILE_TAINT_MAX_TOKENS` for a file) throws `TaintOverflowError`.
  */
-export function resultTokens(body: string, source: TaintSource): string[] {
+export function resultTokens(body: string, source: TaintSource, max: number = TAINT_MAX_TOKENS_PER_RESULT): string[] {
   if (!body) return []
-  const sink = new Sink(TAINT_MAX_TOKENS_PER_RESULT)
+  const sink = new Sink(max)
   const json = source.route !== 'files' || isJsonMime(source.contentType) ? parseJson(body) : { ok: false as const }
   const shape = source.route === 'hub' && source.tool !== null && source.accountId === undefined ? (CATALOG_PATHS.get(source.tool) ?? null) : null
   if (json.ok) walkJson(json.value, sink, shape)

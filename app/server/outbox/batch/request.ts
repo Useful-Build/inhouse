@@ -25,7 +25,7 @@ import type { Exists } from '../sql.ts'
 import { timing } from '../timing.ts'
 import type { OutboxActionRow, OutboxItemRow, OutboxRequestCtx, OutboxRequestResult } from '../types.ts'
 import { batchStoredTitle } from '../words.ts'
-import { batchPayloadHash, coalesceKeyOf, insertItemsStmt, itemByCall, newItemId } from './rows.ts'
+import { batchPayloadHash, coalesceKeyOf, collectScope, insertItemsStmt, itemByCall, newItemId } from './rows.ts'
 import type { NewItem } from './rows.ts'
 
 /** How many times an append reads the tip again after losing its compare. */
@@ -62,6 +62,8 @@ function insertBatchRow(c: Call, b: {
   id: string; state: 'waiting' | 'approved'; verdict: 'run' | 'exact'; guardrail: string | null; toolUseId: string | null; args: unknown
   payloadHash: string; records: number; units: number; card: StoredCard; grantId: string | null; itemsN: number; coalesceKey: string | null
   nowMs: number; stamp: string
+  /** Stage 2 A4: a collecting card's scope (`collectScope`); left out, the call's own. */
+  scope?: { scope: Record<string, string>; scopeKey: string }
 }, also: readonly Exists[], conflict: 'ignore' | 'fail'): Stmt {
   const asker = c.ctx.asker
   if (!asker) throw new Error('outbox: a batch with no asker')
@@ -70,7 +72,7 @@ function insertBatchRow(c: Call, b: {
   const values: SqlValue[] = [
     b.id, 1, b.state, b.verdict, b.guardrail, c.ctx.origin, c.via, asker.memberId, asker.memberId, c.ctx.chatId,
     c.ctx.invocation?.runId ?? null, c.ctx.invocation?.turnId ?? null, b.toolUseId, c.ctx.jobId,
-    c.r.accountId, c.r.accountGen, c.r.operation, c.r.policyRev, JSON.stringify(c.r.scope), c.r.scopeKey, JSON.stringify(b.args), b.payloadHash,
+    c.r.accountId, c.r.accountGen, c.r.operation, c.r.policyRev, JSON.stringify(b.scope?.scope ?? c.r.scope), b.scope?.scopeKey ?? c.r.scopeKey, JSON.stringify(b.args), b.payloadHash,
     b.records, b.units, JSON.stringify(b.card),
     b.grantId, approved ? `grant:${b.grantId}` : null, approved ? 1 : null, approved ? b.nowMs : null, approved ? b.nowMs + t.holdMs : null,
     b.nowMs + t.expiresMs, b.nowMs, b.nowMs, b.stamp,
@@ -192,7 +194,7 @@ const fullBatch = (c: Call, nowMs: number): Exists => ({
   sql: `SELECT 1 FROM outbox_actions WHERE chat_id = ? AND kind = 'batch' AND state = 'waiting' AND expires_at_ms > ? AND coalesce_key IS NULL
           AND tool_use_id IS NULL AND operation = ? AND account_id = ? AND account_gen = ? AND scope_key = ?
           AND items_n >= (${BATCH_MAX})`,
-  params: [c.ctx.chatId, nowMs, c.r.operation, c.r.accountId, c.r.accountGen, c.r.scopeKey, c.r.operation],
+  params: [c.ctx.chatId, nowMs, c.r.operation, c.r.accountId, c.r.accountGen, collectScope(c.r.operation, c.r.scope).scopeKey, c.r.operation],
 })
 
 export type CollectResult = OutboxRequestResult | { outcome: 'busy' } | { outcome: 'full' } | { outcome: 'conflict' } | { outcome: 'gone' }
@@ -200,7 +202,9 @@ export type CollectResult = OutboxRequestResult | { outcome: 'busy' } | { outcom
 /** Way 2: the call joins (or opens) the chat's collecting batch for its key, as one item holding the whole call. */
 export async function collect(d: BatchRequestDeps, c: Call, guardrail: 'count' | 'bulk'): Promise<CollectResult> {
   const { db } = d
-  const key = coalesceKeyOf(c.r)
+  // Stage 2 A4: collected under the operation's collecting scope (a tag call's shop, its tags aside).
+  const scope = collectScope(c.r.operation, c.r.scope)
+  const key = coalesceKeyOf({ ...c.r, scopeKey: scope.scopeKey })
   const asker = c.ctx.asker
   if (!asker) throw new Error('outbox: a batch with no asker')
   const toolUseId = c.ctx.invocation?.toolUseId ?? null
@@ -244,7 +248,7 @@ export async function collect(d: BatchRequestDeps, c: Call, guardrail: 'count' |
       const full = fullBatch(c, d.nowMs)
       stmts.push(insertBatchRow(c, {
         id, state: 'waiting', verdict: 'exact', guardrail, toolUseId: null, args: null, payloadHash: batchPayloadHash(id), records: 0, units: 0,
-        card, grantId: null, itemsN: 0, coalesceKey: key, nowMs: d.nowMs, stamp: writeStamp(d.requestId),
+        card, grantId: null, itemsN: 0, coalesceKey: key, nowMs: d.nowMs, stamp: writeStamp(d.requestId), scope,
       }, [{ sql: `SELECT 1 WHERE NOT EXISTS (${full.sql})`, params: full.params }, unseen], 'ignore'))
     }
     // The compare on the tip: raised only where it's still the one read, the batch still collecting under this key for
