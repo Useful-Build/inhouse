@@ -3,7 +3,7 @@
 // conversation. A deleted chat has no link (there's nothing to open). A routine run's output links to the Routines page.
 import { LibraryFileSchema } from '../../shared/contract/library.ts'
 import type { LibraryFile } from '../../shared/contract/library.ts'
-import { libraryDownloadPath } from '../../shared/contract/files.ts'
+import { libraryDownloadPath, libraryPreviewPath } from '../../shared/contract/files.ts'
 import type { Principal } from '../auth/principal.ts'
 import { instantOf } from '../activity/render.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
@@ -24,7 +24,10 @@ export function libraryFile(row: LibraryRow, viewerId: string | null, preview: {
     // OC 4: anyone the Library lists a file to may delete or restore it.
     canDelete: true,
     // The trash lists names and metadata only: a withdrawn output's contents never travel through row 62.
-    ...(kind === 'images' && row.deleted_at_ms === null ? { src: libraryDownloadPath(row.id), alt: '' } : {}),
+    // An SVG's picture comes from its preview (served as SVG with a script-free CSP); the download sends bytes only.
+    ...(kind === 'images' && row.deleted_at_ms === null ? { src: row.content_type === 'image/svg+xml' ? libraryPreviewPath(row.id) : libraryDownloadPath(row.id), alt: '' } : {}),
+    // S-20: an HTML page shows in the viewer's sandboxed frame.
+    ...(row.content_type === 'text/html' && row.deleted_at_ms === null ? { frame: libraryPreviewPath(row.id) } : {}),
     ...(preview !== undefined && row.deleted_at_ms === null ? { text: preview.text, ...(preview.cut ? { textCut: true } : {}) } : {}),
   }
   if (row.source === 'upload') {

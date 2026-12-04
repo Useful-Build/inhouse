@@ -12,6 +12,7 @@
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { HTML_STAMP } from '../../../../shared/files/safe-markup.ts'
 import { FILE_TOO_MANY_TOKENS } from '../../../../shared/protocol/file-refusals.ts'
 import { openStores } from '../../../db/stores.ts'
 import { handleEgress } from '../../../egress/index.ts'
@@ -216,18 +217,24 @@ describe('the copy (failure 2)', () => {
   it('refuses a stored type attachments may not have, a file over the size cap and a deleted chat, adding nothing', async () => {
     const chat = await newChat(MEMBER)
     // Rows a Library could only hold from before today's rules: written straight to D1 (and R2).
-    const html = newFileId()
-    await bucket.put(`library/${html}`, '<html></html>')
-    await db.prepare("INSERT INTO library_uploads (id, name, content_type, bytes, sha256, r2_key, state, created_by, created_at_ms, req_id) VALUES (?, 'page.html', 'text/html', 13, ?, ?, 'saved', ?, 30, NULL)").bind(html, 'a'.repeat(64), `library/${html}`, MEMBER).run()
-    expect((await call('library_get', { file_id: html }, scope(MEMBER, chat))).structuredContent?.error).toBe('type_not_allowed')
+    const xhtml = newFileId()
+    await bucket.put(`library/${xhtml}`, '<html></html>')
+    await db.prepare("INSERT INTO library_uploads (id, name, content_type, bytes, sha256, r2_key, state, created_by, created_at_ms, req_id) VALUES (?, 'page.xhtml', 'application/xhtml+xml', 13, ?, ?, 'saved', ?, 30, NULL)").bind(xhtml, 'a'.repeat(64), `library/${xhtml}`, MEMBER).run()
+    expect((await call('library_get', { file_id: xhtml }, scope(MEMBER, chat))).structuredContent?.error).toBe('type_not_allowed')
+    // An HTML row whose bytes were never made safe (no save writes one): refused, never stamped under the source's hash.
+    const raw = newFileId()
+    const rawPage = '<!DOCTYPE html><html><script>fetch("https://x.test")</script></html>'
+    await bucket.put(`library/${raw}`, rawPage)
+    await db.prepare("INSERT INTO library_uploads (id, name, content_type, bytes, sha256, r2_key, state, created_by, created_at_ms, req_id) VALUES (?, 'raw.html', 'text/html', ?, ?, ?, 'saved', ?, 30, NULL)").bind(raw, rawPage.length, await sha(enc.encode(rawPage)), `library/${raw}`, MEMBER).run()
+    expect((await call('library_get', { file_id: raw }, scope(MEMBER, chat))).structuredContent?.error).toBe('type_not_allowed')
     const big = newFileId()
     await db.prepare("INSERT INTO library_uploads (id, name, content_type, bytes, sha256, r2_key, state, created_by, created_at_ms, req_id) VALUES (?, 'big.csv', 'text/csv', 20971521, ?, ?, 'saved', ?, 31, NULL)").bind(big, 'b'.repeat(64), `library/${big}`, MEMBER).run()
     expect((await call('library_get', { file_id: big }, scope(MEMBER, chat))).structuredContent?.error).toBe('too_large')
-    // Bytes the sniffer types differently from the row (an HTML body in a row that says CSV) are refused at the copy.
+    // Bytes the sniffer types differently from the row (a binary body in a row that says CSV) are refused at the copy.
     const lying = newFileId()
-    const page = '<!DOCTYPE html><html><script>alert(1)</script></html>'
+    const page = '\x7fELF\x02\x01\x01\x00\x00\x00 not a sheet'
     await bucket.put(`library/${lying}`, page)
-    await db.prepare("INSERT INTO library_uploads (id, name, content_type, bytes, sha256, r2_key, state, created_by, created_at_ms, req_id) VALUES (?, 'sheet.csv', 'text/csv', ?, ?, ?, 'saved', ?, 32, NULL)").bind(lying, page.length, 'c'.repeat(64), `library/${lying}`, MEMBER).run()
+    await db.prepare("INSERT INTO library_uploads (id, name, content_type, bytes, sha256, r2_key, state, created_by, created_at_ms, req_id) VALUES (?, 'sheet.csv', 'text/csv', ?, ?, ?, 'saved', ?, 32, NULL)").bind(lying, enc.encode(page).length, 'c'.repeat(64), `library/${lying}`, MEMBER).run()
     expect((await call('library_get', { file_id: lying }, scope(MEMBER, chat))).structuredContent?.error).toBe('type_not_allowed')
     expect(await inputsOf(chat)).toHaveLength(0)
     const ok = await upload(MEMBER, 'fine.csv', 'f,1\n')
@@ -454,6 +461,40 @@ describe('caps, races and deletes (review of #916: H2, H3)', () => {
     g.release()
     expect(errorOf(await first)).toBe('not_found')
     expect(await rowsOf(chat)).toEqual([])
+  })
+
+  it('an HTML or SVG file (S-20) is copied as its save made it safe, and counted at that size against the caps', async () => {
+    const page = '<!DOCTYPE html><html><body><script>document.body.textContent = "ran"</script></body></html>'
+    const stamped = `<!DOCTYPE html>${HTML_STAMP}<html><body><script>document.body.textContent = "ran"</script></body></html>`
+    const logo = '<svg onload="x"><script>alert(1)</script><a href="https://x.test"><rect width="2"/></a></svg>'
+    const cleaned = '<svg xmlns="http://www.w3.org/2000/svg"><a><rect width="2"/></a></svg>'
+    // The stamp makes the page longer than sent, the cleaning makes the SVG shorter: a count at the sent size is wrong both ways.
+    expect(stamped.length).toBeGreaterThan(page.length)
+    expect(cleaned.length).toBeLessThan(logo.length)
+    for (const [name, sent, safe, type] of [['dash.html', page, stamped, 'text/html'], ['logo.svg', logo, cleaned, 'image/svg+xml']] as const) {
+      const id = await upload(MEMBER, name, sent)
+      const chat = await newChat(MEMBER)
+      const data = dataOf(await call('library_get', { file_id: id }, scope(MEMBER, chat)))
+      expect(data, name).toMatchObject({ bytes: safe.length })
+      const [row] = await inputsOf(chat)
+      expect(row, name).toMatchObject({ path: data.path, content_type: type, bytes: safe.length, sha256: await sha(enc.encode(safe)) })
+      expect(await new Response(await files.readBytes((await files.currentAt(chat, data.path as string))!)).text(), name).toBe(safe)
+      // Room for exactly the safe size fits; a byte less is chat_full, at the reserve and at the publish alike.
+      const fits = await newChat(MEMBER)
+      await holding(fits, 1, FILE_CAPS.maxRestoreBytes - safe.length)
+      expect(dataOf(await call('library_get', { file_id: id }, scope(MEMBER, fits))).bytes, name).toBe(safe.length)
+      const over = await newChat(MEMBER)
+      await holding(over, 1, FILE_CAPS.maxRestoreBytes - safe.length + 1)
+      expect(errorOf(await call('library_get', { file_id: id }, scope(MEMBER, over))), name).toBe('chat_full')
+      const late = await newChat(MEMBER)
+      const g = gatedBucket()
+      const copying = call('library_get', { file_id: id }, scope(MEMBER, late), g.deps)
+      await g.entered
+      await holding(late, 1, FILE_CAPS.maxRestoreBytes - safe.length + 1)
+      g.release()
+      expect(errorOf(await copying), name).toBe('chat_full')
+      expect(await rowsOf(late), name).toHaveLength(1)
+    }
   })
 
   it('quotes a name as data in every answer that carries it', async () => {

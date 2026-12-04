@@ -108,7 +108,10 @@ export async function filesRoute(
   /** R2 accepted the object: from here a failure must not leave it behind. */
   let written = false
   try {
-    const saved = await streamFile(request, name, { max: FILE_CAPS.maxFileBytes, textMax: TEXT_READ_MAX_BYTES, sha256: claimed, put: (body, contentType) => d.files.putBytes(r2Key, body, claimed, contentType) })
+    // `exact`: R2 checks the stored bytes against the runner's hash, and the runner confirms the save by it, so an HTML or
+    // SVG file must come already made safe (the runner does it, with the same code) rather than be changed here. So what's
+    // kept is the declared length, the bytes this answer reserved above.
+    const saved = await streamFile(request, name, { max: FILE_CAPS.maxFileBytes, textMax: TEXT_READ_MAX_BYTES, sha256: claimed, exact: true, put: (body, contentType) => d.files.putBytes(r2Key, body, claimed, contentType) })
     if ('refused' in saved) return jsonAnswer({ error: saved.refused }, REFUSED_STATUS[saved.refused])
     if ('failed' in saved) {
       const e = saved.failed

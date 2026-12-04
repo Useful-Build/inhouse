@@ -9,6 +9,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { createRunTokens } from '../do/brand-agent/tokens.ts'
+import { HTML_STAMP } from '../../shared/files/safe-markup.ts'
 import { FILE_CAPS } from '../files-io/caps.ts'
 import { fileStore } from '../files-io/store.ts'
 import { handleEgress } from './index.ts'
@@ -43,6 +44,8 @@ describe('PUT (failure 1)', () => {
     const { grant, h } = await setup()
     expect((await putFile(h, 'inputs/x.csv', 'a,1\n')).status).toBe(403)
     expect((await putFile(h, 'outputs/t.csv', 'a,1\n', 'a'.repeat(64))).status).toBe(400)
+    expect((await putFile(h, 'outputs/p.gif', 'GIF89a')).status).toBe(415)
+    // S-20: the runner sends HTML already stamped (safe-markup.ts); one that isn't is refused, never changed under its hash.
     expect((await putFile(h, 'outputs/p.html', '<html><script>1</script>')).status).toBe(415)
     const big = 'x'.repeat(FILE_CAPS.maxFileBytes + 1)
     expect((await putFile(h, 'outputs/big.txt', big)).status).toBe(413)
@@ -359,6 +362,23 @@ describe("a runner's held copy (x-inhouse-sha256 on a GET)", () => {
     const text = await get('outputs/gif-sku.csv', await sha(csv))
     expect([text.status, await text.text()]).toEqual([200, csv])
     expect(captured).toEqual([csv])
+  })
+
+  it('an HTML or SVG file (S-20) is text to the leak check: served and captured even with its own hash, never 304', async () => {
+    const { grant, h } = await setup()
+    const html = `<!DOCTYPE html>${HTML_STAMP}<p>orders@kestrel-supply-example.net</p>`
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><text>orders@kestrel-supply-example.net</text></svg>'
+    const captured: string[] = []
+    for (const [path, type, body] of [['outputs/page.html', 'text/html', html], ['outputs/logo.svg', 'image/svg+xml', svg]] as const) {
+      const id = `f_h_${uniq()}`
+      const key = `files/${grant.chatId}/${id}`
+      await env.FILES.put(key, body, { httpMetadata: { contentType: type } })
+      await db.prepare("INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_at_ms) VALUES (?, ?, 'output', ?, ?, ?, ?, ?, ?, 'saved', ?, 1)")
+        .bind(id, grant.chatId, path, path.slice(8), type, enc.encode(body).length, await sha(body), key, grant.turnId).run()
+      const res = await handleEgress(egressRequest(`/files/${path}`, { method: 'GET', headers: { 'x-inhouse-sha256': await sha(body) } }), h.deps, { captureTaint: async (text: string) => void captured.push(text) })
+      expect([res.status, await res.text()], path).toEqual([200, body])
+    }
+    expect(captured).toEqual([html, svg])
   })
 })
 

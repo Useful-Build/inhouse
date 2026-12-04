@@ -7,20 +7,14 @@ import { LIBRARY_FILE_NAME_HEADER, LIBRARY_SHA256_HEADER, LibraryFilesSchema, Li
 import type { LibraryFiles, LibraryWrite } from '../../shared/contract/files.ts'
 import { decodeCursor, encodeCursor, readBody, readQuery, storesOf, writer } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
-import { typeAllowed } from '../files-io/caps.ts'
+import { servedType } from '../files-io/caps.ts'
 import { attachmentDisposition, libraryDownloadName, uploadName } from '../files/names.ts'
 import type { LibraryRow, WriteOutcome } from '../files/store.ts'
 import { libraryFile, viewerOf } from '../files/view.ts'
-import { FILE_RESPONSE_HEADERS, apiError, apiJson } from '../http.ts'
+import { FILE_RESPONSE_HEADERS, HTML_PREVIEW_HEADERS, SVG_PREVIEW_HEADERS, apiError, apiJson } from '../http.ts'
 
 const KEY = /^(\d{1,16})\.(f_[A-Za-z0-9_-]{22})$/
 const SHA256 = /^[0-9a-f]{64}$/
-/** Never served with their own type, whatever a row says (defence in depth: P3's list has none of them). */
-const NEVER_OWN_TYPE = new Set(['text/html', 'image/svg+xml', 'application/xhtml+xml'])
-
-/** The type a download goes out as: the stored (sniffed) type when it's on P3's list, else `application/octet-stream`. */
-export const servedType = (stored: string): string => (typeAllowed(stored) && !NEVER_OWN_TYPE.has(stored) ? stored : 'application/octet-stream')
-
 async function view(c: ApiCtx, rows: readonly LibraryRow[]): Promise<LibraryFiles['items']> {
   const library = storesOf(c).library
   const viewer = viewerOf(c.principal)
@@ -79,6 +73,41 @@ export async function downloadLibraryFile(c: ApiCtx): Promise<Response> {
       'X-Content-Type-Options': 'nosniff',
       ...FILE_RESPONSE_HEADERS,
     },
+  })
+}
+
+/**
+ * The types route 172 shows: the type it shows each as, its headers, and how the viewer loads it (`Sec-Fetch-Dest`):
+ * an HTML page in its sandboxed frame (Previews.tsx `PageFrame`), an SVG as a picture (`<img>` in the viewer and the
+ * list). `empty` is a script's fetch, which shows nothing.
+ */
+const PREVIEWS: Readonly<Record<string, { type: string; headers: Readonly<Record<string, string>>; dests: readonly string[] }>> = {
+  'text/html': { type: 'text/html; charset=utf-8', headers: HTML_PREVIEW_HEADERS, dests: ['iframe', 'empty'] },
+  'image/svg+xml': { type: 'image/svg+xml', headers: SVG_PREVIEW_HEADERS, dests: ['image', 'empty'] },
+}
+
+/**
+ * Row 172, `GET /api/library/:id/preview` (S-20): an HTML or SVG file's stored (safe) text, to show, with the same
+ * object rules as the download (row 64). HTML carries its no-network CSP with `sandbox allow-scripts` and
+ * `frame-ancestors 'self'`, SVG a script-free one; both `nosniff`, `private, no-store` and same-origin only. Any other
+ * type, a deleted file or an unknown id is 404, and so is a load the viewer never makes (`Sec-Fetch-Dest` present and
+ * not the type's own): a page opened as its own tab has no frame or sandbox attribute around it to stop it sending
+ * itself elsewhere, and would show under the brand's address. A request without the header (not a browser) is served.
+ */
+export async function previewLibraryFile(c: ApiCtx): Promise<Response> {
+  const id = FileIdSchema.safeParse(c.params.id)
+  if (!id.success) return apiError('not_found')
+  const library = storesOf(c).library
+  const row = await library.byId(id.data)
+  const preview = row ? PREVIEWS[row.content_type] : undefined
+  if (!row || row.deleted_at_ms !== null || !preview) return apiError('not_found')
+  const dest = c.request.headers.get('sec-fetch-dest')
+  if (dest !== null && !preview.dests.includes(dest)) return apiError('not_found')
+  const o = await library.readObject(row)
+  if (!o) return apiError('not_found')
+  return new Response(o.body, {
+    status: 200,
+    headers: { 'Content-Type': preview.type, 'Content-Length': String(o.size), 'X-Content-Type-Options': 'nosniff', ...preview.headers },
   })
 }
 

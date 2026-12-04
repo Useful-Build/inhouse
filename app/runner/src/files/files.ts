@@ -27,7 +27,8 @@ import type { Fetch } from '../store/adapter.ts'
 import { NotFollowed, chunksOf, closeDir, inDir, list, lstatIn, openBelow, openChild, openDir, openFileIn, readPrefix, type Dir } from './safe-dir.ts'
 import { badFileName, rewriteHash } from '../../../shared/files/names.ts'
 import { FILE_TOO_BIG_TO_CHECK, FILE_TOO_MANY_TOKENS } from '../../../shared/protocol/file-refusals.ts'
-import { SNIFF_PREFIX_BYTES, sniffPrefix } from '../../../shared/files/sniff.ts'
+import { SNIFF_PREFIX_BYTES, sniffPrefix, sniffType } from '../../../shared/files/sniff.ts'
+import { MARKUP_MAX_BYTES, MARKUP_TYPES, safeMarkup } from '../../../shared/files/safe-markup.ts'
 
 export const INPUTS = 'inputs'
 export const OUTPUTS = 'outputs'
@@ -520,8 +521,6 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
       if (st.nlink > 1) return refuse({ type: 'file_refused', path, reason: 'type_not_allowed', bytes: st.size })
       if (st.size > caps.maxFileBytes) return refuse({ type: 'file_refused', path, reason: 'too_large', bytes: st.size })
       if (count >= caps.maxFilesPerTurn) return refuse({ type: 'file_refused', path, reason: 'too_many', bytes: st.size })
-      // The answer's files together stay under the total (a file past it is `too_large`: it doesn't fit in what's left).
-      if (caps.maxAnswerBytes !== undefined && savedBytes + st.size > caps.maxAnswerBytes) return refuse({ type: 'file_refused', path, reason: 'too_large', bytes: st.size })
       // The deadline is checked before the read and before the hash, not only between files: a big file takes a while.
       if (signal?.aborted) throw new Cut()
       // The file is never held whole: the type comes from its first `SNIFF_PREFIX_BYTES` (as the Worker's, whose own check
@@ -545,23 +544,59 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
         if (signal?.aborted) throw new Cut()
         const { contentType } = sniffPrefix(prefix, rel, st.size)
         if (!caps.allowedTypes.includes(contentType)) return refuse({ type: 'file_refused', path, reason: 'type_not_allowed', bytes: st.size })
-        const hash = createHash('sha256')
-        try {
-          for await (const piece of chunksOf(fh, st.size)) {
-            if (signal?.aborted) throw new Cut()
-            hash.update(piece)
+        // The answer's files together stay under the total (a file past it is `too_large`: it doesn't fit in what's left). A
+        // markup file is counted below at its safe size instead, since cleaning can shrink an SVG as well as grow it.
+        if (!MARKUP_TYPES.includes(contentType) && caps.maxAnswerBytes !== undefined && savedBytes + st.size > caps.maxAnswerBytes)
+          return refuse({ type: 'file_refused', path, reason: 'too_large', bytes: st.size })
+        // S-20: an HTML or SVG file (at most `MARKUP_MAX_BYTES`) is read whole and sent as the Worker keeps it (the CSP
+        // stamped in, the SVG cleaned), so the hash is of the saved bytes; the Worker refuses one that isn't already safe.
+        // The agent's own copy stays as written. Every other type streams.
+        let markup: Uint8Array | null = null
+        if (MARKUP_TYPES.includes(contentType)) {
+          if (st.size > MARKUP_MAX_BYTES) return refuse({ type: 'file_refused', path, reason: 'too_large', bytes: st.size })
+          const pieces: Uint8Array[] = []
+          try {
+            for await (const piece of chunksOf(fh, st.size)) {
+              if (signal?.aborted) throw new Cut()
+              pieces.push(piece)
+            }
+          } catch (e) {
+            if (e instanceof Cut) throw e
+            return refuse({ type: 'file_refused', path, reason: 'save_failed', bytes: st.size })
           }
-        } catch (e) {
-          if (e instanceof Cut) throw e
-          return refuse({ type: 'file_refused', path, reason: 'save_failed', bytes: st.size })
+          const body = Buffer.concat(pieces)
+          // The whole body is still the type its prefix said (valid UTF-8 to its end, no NUL), as the Worker checks it.
+          if (sniffType(body, rel) !== contentType) return refuse({ type: 'file_refused', path, reason: 'type_not_allowed', bytes: st.size })
+          const safe = safeMarkup(contentType, new TextDecoder().decode(body))
+          if (safe === null) return refuse({ type: 'file_refused', path, reason: 'type_not_allowed', bytes: st.size })
+          markup = new TextEncoder().encode(safe)
+          // The caps hold for what's sent: an SVG of `&` grows five times escaped again, and a stamp takes HTML at the cap past it.
+          if (markup.length > MARKUP_MAX_BYTES) return refuse({ type: 'file_refused', path, reason: 'too_large', bytes: st.size })
+          if (caps.maxAnswerBytes !== undefined && savedBytes + markup.length > caps.maxAnswerBytes) return refuse({ type: 'file_refused', path, reason: 'too_large', bytes: st.size })
         }
-        const sha256 = hash.digest('hex')
+        /** The bytes sent and kept: the safe text for markup, else the file as it is. */
+        const size = markup?.length ?? st.size
+        let sha256: string
+        if (markup !== null) sha256 = createHash('sha256').update(markup).digest('hex')
+        else {
+          const hash = createHash('sha256')
+          try {
+            for await (const piece of chunksOf(fh, st.size)) {
+              if (signal?.aborted) throw new Cut()
+              hash.update(piece)
+            }
+          } catch (e) {
+            if (e instanceof Cut) throw e
+            return refuse({ type: 'file_refused', path, reason: 'save_failed', bytes: st.size })
+          }
+          sha256 = hash.digest('hex')
+        }
         try {
           const res = await untilAborted(
             deps.fetch(`${base}${url}`, {
               method: 'PUT',
-              headers: { 'content-type': contentType, 'content-length': String(st.size), 'x-inhouse-sha256': sha256 },
-              body: Readable.toWeb(Readable.from(chunksOf(fh, st.size))) as ReadableStream<Uint8Array>,
+              headers: { 'content-type': contentType, 'content-length': String(size), 'x-inhouse-sha256': sha256 },
+              body: markup ?? (Readable.toWeb(Readable.from(chunksOf(fh, st.size))) as ReadableStream<Uint8Array>),
               duplex: 'half',
               signal,
             }),
@@ -582,7 +617,7 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
           return refuse({ type: 'file_refused', path, reason: 'save_failed', bytes: st.size })
         }
         count++
-        savedBytes += st.size
+        savedBytes += size
         handled.add(path)
         stored.set(storedPath, path)
         if (storedPath !== path) {
@@ -595,7 +630,7 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
             log({ type: 'file_rename_skipped', ...errnoOf(e) })
           }
         }
-        await emit({ type: 'file_saved', path: storedPath, bytes: st.size, contentType, sha256 })
+        await emit({ type: 'file_saved', path: storedPath, bytes: size, contentType, sha256 })
       } finally {
         await fh.close().catch(() => undefined)
       }

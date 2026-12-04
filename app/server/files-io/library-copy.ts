@@ -6,7 +6,10 @@
 //     bytes) is saved or being made, and the chat stays within the caps: `COPY_MAX_INPUTS` current inputs, and its
 //     current files' bytes with this one within `FILE_CAPS.maxRestoreBytes` (what a run can bring in);
 //  2. bytes: streamed from the source's object to the row's own key through files-io/bytes.ts (the type from the bytes,
-//     the size caps attachments get, S-16's text cap included, the source's SHA-256 checked before the last byte is written);
+//     the size caps attachments get, S-16's text cap included, the source's SHA-256 checked before the last byte is written).
+//     An HTML or SVG file (S-20) goes through its markup path with `exact`: a Library file is kept as its save made it safe
+//     (HTML stamped, SVG cleaned, a fixed point of shared/files/safe-markup.ts), so the copy is those same bytes under the
+//     source's hash, and a source that isn't already safe is refused (`type_not_allowed`), never changed under that hash;
 //  3. publish: the row turns `saved` only while the chat and the source still hold, no other copy of the file was saved
 //     first and the chat still has room for the bytes as streamed (an upload may have landed meanwhile); otherwise the
 //     row goes, and its object once no row names it, so a copy that loses leaves nothing behind. A publish whose reply
@@ -100,6 +103,8 @@ export async function copyIntoChat(d: CopyDeps, c: { chatId: string; name: strin
       max: FILE_CAPS.maxFileBytes,
       textMax: TEXT_READ_MAX_BYTES,
       sha256: s.sha256,
+      // HTML and SVG: kept only when already safe, so the copy is the source's bytes and hash (see step 2 above).
+      exact: true,
       put: (body, contentType) => d.bucket.put(r2Key, body, { sha256: s.sha256, httpMetadata: { contentType } }),
     })
     if ('refused' in saved) return saved
