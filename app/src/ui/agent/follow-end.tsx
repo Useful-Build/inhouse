@@ -9,11 +9,15 @@ import { useMessageScroller } from '@/components/ui/message-scroller'
 /** Message Scroller's own edge (its default `scrollEdgeThreshold`): this close to the end counts as at the end. */
 export const EDGE_PX = 8
 
+/** Room held under a pinned question (Message Scroller's spacer): Message Scroller is keeping that question in place. */
+const pinned = (vp: HTMLElement) => {
+  const spacer = vp.querySelector<HTMLElement>('[data-message-scroller-spacer]')
+  return !!spacer && !spacer.hidden && spacer.offsetHeight > 0
+}
+
 /** At the very end: nothing below the view, and no room held under a pinned question (its spacer). */
 export function atEndOf(vp: HTMLElement): boolean {
-  const spacer = vp.querySelector<HTMLElement>('[data-message-scroller-spacer]')
-  if (spacer && !spacer.hidden && spacer.offsetHeight > 0) return false
-  return vp.scrollHeight - vp.scrollTop - vp.clientHeight <= EDGE_PX
+  return !pinned(vp) && vp.scrollHeight - vp.scrollTop - vp.clientHeight <= EDGE_PX
 }
 
 type ScrollToEnd = ReturnType<typeof useMessageScroller>['scrollToEnd']
@@ -34,9 +38,11 @@ export function Follow({ hold, viewport, scrollToEnd }: { hold: boolean; viewpor
     let atEnd = atEndOf(vp)
     const onScroll = () => { atEnd = atEndOf(vp) }
     const tookOver = () => { atEnd = false }
+    // Room under a pinned question is never collapsed: Message Scroller adds it a frame after a size change (a taller
+    // view, a chat opened at its last question), so "at the end" seen before it is read again on every change.
     const ro = new ResizeObserver(() => {
-      if (!holding.current && atEnd) {
-        if (!atEndOf(vp)) scrollToEnd()
+      if (!holding.current && atEnd && !pinned(vp) && !atEndOf(vp)) {
+        scrollToEnd()
         return
       }
       atEnd = atEndOf(vp)

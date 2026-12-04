@@ -125,6 +125,16 @@ test('room held under a pinned question is not the end: the spacer is never coll
   expect(scrollTop).toBe(100)
 })
 
+test('room that comes under a pinned question after the end was seen is never collapsed (a chat opened at its last question, its view then grown)', () => {
+  mount(false)
+  grow(600)
+  // The view grows taller: still at the end, and Message Scroller then holds room under the pinned question.
+  spacerHeight = 200
+  grow(600)
+  grow(700)
+  expect(scroller.scrollToEnd).not.toHaveBeenCalled()
+})
+
 test('something opened (holdView) holds the view: following stops until the reader is at the end again', () => {
   mount(false)
   grow(1000)
