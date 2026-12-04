@@ -288,3 +288,27 @@ describe('round 1: a checked answer is marked, so the chat prints addresses only
     ])
   })
 })
+
+describe('round 3: the typed-link exemption is a lossless match on the spelling shown and linked', () => {
+  const post = async (h: Awaited<ReturnType<typeof harness>>, events: RunEvent[]) =>
+    handleEgress(egressRequest('/events/', { body: { turnId: GRANT.turnId, events } }), h.deps, NO_CAPTURE)
+  const textOf = (h: Awaited<ReturnType<typeof harness>>) =>
+    ((h.rpc.callsOf('ingest')[0]!.args[1] as Extract<RunEvent, { type: 'sdk' }>[])[0]!.message.message as { content: { text: string }[] }).content[0]!.text
+  const TYPED = 'https://portal.example-out.test/a/b'
+
+  it('an address that only normalises to a typed link (a `..` segment, an escape, a case change) is checked like any other', async () => {
+    const { leaks } = refusing('buyer.k')
+    const h = await harness({ answerUrlLeaks: leaks, typedLinks: async () => [TYPED] })
+    const text = `Typed ${TYPED}. Dots https://portal.example-out.test/buyer.k%40shop-example.net/../a/b and [x](https://portal.example-out.test/buyer.k/..%2F../a/b).`
+    expect((await post(h, [assistant(text)])).status).toBe(200)
+    expect(textOf(h)).toBe(`Typed ${TYPED}. Dots ${LINK_REMOVED} and x ${LINK_REMOVED}.`)
+  })
+
+  it('a failed read of the typed links is logged, and every address is then checked', async () => {
+    const { leaks, asked } = refusing('never-there')
+    const h = await harness({ answerUrlLeaks: leaks, typedLinks: async () => { throw new TypeError('rpc') } })
+    expect((await post(h, [assistant(`See ${TYPED}.`)])).status).toBe(200)
+    expect(asked).toEqual([TYPED])
+    expect(h.logs).toContainEqual({ event: 'answer_link_check_failed', error: 'TypeError', count: 1, runner: 'runner-0' })
+  })
+})

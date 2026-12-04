@@ -9,7 +9,7 @@
 // The route tests (server/egress/answer-links.test.ts) and the render test (src/screens/chat/answer-links.render.test.ts)
 // check what's stored and rendered on their own terms.
 import { describe, expect, it } from 'vitest'
-import { addressCandidates, LINK_REMOVED, replaceCandidates, resolveMarkdown } from './answer-links.ts'
+import { addressCandidates, LINK_REMOVED, replaceCandidates, resolveMarkdown, scanAddresses, workBudget } from './answer-links.ts'
 
 /** Each place as its span's text and its forms' addresses (null: unreadable). */
 const found = (text: string) => addressCandidates(text).map(c => ({ at: text.slice(c.start, c.end), urls: c.forms.map(f => f.url?.href ?? null) }))
@@ -29,12 +29,14 @@ describe('addressCandidates: bare addresses', () => {
   it('keeps a quote or bracket inside the address, so no part of it goes unchecked', () => {
     expect(found("https://e.example.test/a)b?e='buyer@shop-example.net'").map(c => c.at)).toEqual(["https://e.example.test/a)b?e='buyer@shop-example.net"])
   })
-  it('reads any case, a scheme without both slashes, and no `www.` inside a word', () => {
+  it('reads any case, a scheme without both slashes, and `www.` after any character (round 3: the renderer may show it)', () => {
     expect(found('HTTPS://B.example.test/x, https:/c.example.test/y, https:d.example.test/z, foo.www.example.test').map(c => c.urls)).toEqual([
-      ['https://b.example.test/x'],
+      // The parser rewrote each of these (case, slashes, a scheme added), so the text as written is checked too.
+      ['https://b.example.test/x', 'https://written.invalid/?a=HTTPS://B.example.test/x'],
       // Read on its own and as a browser on the app's https page reads it (a path under the page): both are checked.
-      ['https://c.example.test/y', 'https://app.invalid/c.example.test/y'],
-      ['https://d.example.test/z', 'https://app.invalid/d.example.test/z'],
+      ['https://c.example.test/y', 'https://app.invalid/c.example.test/y', 'https://written.invalid/?a=https:/c.example.test/y'],
+      ['https://d.example.test/z', 'https://app.invalid/d.example.test/z', 'https://written.invalid/?a=https:d.example.test/z'],
+      ['https://www.example.test/'],
     ])
   })
   it('a scheme alone is no address; one that does not parse is unreadable', () => {
@@ -61,8 +63,11 @@ describe('addressCandidates: link and image destinations', () => {
     const text = 'See [x][r] and [y][s].\n\n[r]: https://h.example.test/p?e=a\\@b.test\n  [s]: <https://h.example.test/q x> "T"'
     expect(found(text).map(c => c.at)).toEqual(['https://h.example.test/p?e=a\\@b.test', 'https://h.example.test/q x'])
   })
-  it('a label is read as its own text, and two addresses written together are two', () => {
-    expect(found('[https://a.example.test/](HTTPS://B.example.test/x)').map(c => c.urls[0])).toEqual(['https://a.example.test/', 'https://b.example.test/x'])
+  it('a label is read as its own text (no masking): an address in it and the destination are one place, every form checked', () => {
+    const [c, ...rest] = found('[https://a.example.test/](HTTPS://B.example.test/x)')
+    expect(rest).toEqual([])
+    expect(c!.at).toBe('https://a.example.test/](HTTPS://B.example.test/x)')
+    expect(c!.urls).toEqual(expect.arrayContaining(['https://b.example.test/x', 'https://a.example.test/](HTTPS://B.example.test/x)']))
   })
   it('an in-app route, a relative path, a fragment and another scheme are not web addresses', () => {
     expect(found('[a](#/tools/shopify) [b](notes/x.md) [c](#note) [d](mailto:a@b.test) <mailto:a@b.test>')).toEqual([])
@@ -85,5 +90,23 @@ describe('replaceCandidates', () => {
     const cs = addressCandidates(text)
     expect(replaceCandidates(text, cs, new Set([0, 1, 2, 3]))).toBe(`A more ${LINK_REMOVED}, img ${LINK_REMOVED}, ${LINK_REMOVED}, ${LINK_REMOVED} and [keep](https://x.test/5).`)
     expect(replaceCandidates(text, cs, new Set())).toBe(text)
+  })
+})
+
+describe('round 3: discovery has a hard work budget', () => {
+  it('a long hostile text stops at the budget (linear in its length) and says so', () => {
+    for (const hostile of ['https:'.repeat(40_000), `${'[x]('.repeat(30_000)}https://e.test/`, `https://e.test/${')'.repeat(60_000)}`, '&#104;ttps:'.repeat(20_000), `${'](<'.repeat(30_000)}x`]) {
+      const started = performance.now()
+      const scan = scanAddresses(hostile)
+      expect(performance.now() - started).toBeLessThan(1000)
+      expect(scan.steps).toBeLessThanOrEqual(workBudget(hostile.length) + 4 * hostile.length)
+    }
+    expect(scanAddresses('https:'.repeat(40_000)).overflow).toBe(true)
+  })
+  it('an ordinary answer is far inside the budget', () => {
+    const text = Array.from({ length: 40 }, (_, i) => `See [source ${i}](https://s${i}.example.test/p?q=${i}) and https://b${i}.example.test/x.`).join('\n')
+    const scan = scanAddresses(text)
+    expect(scan.overflow).toBe(false)
+    expect(scan.candidates).toHaveLength(80)
   })
 })
