@@ -17,6 +17,10 @@
 //   refused. Not `.invalid`: the platform resolver has no answer for that special-use name;
 // - a list: only those hosts, exactly;
 // - `[]`: none.
+// With a list, the run config's `webFetchTyped` (S-29, shared/protocol/typed-links.ts) adds the exact links the person
+// typed in this turn's message: each may be read once, as written (`typedLinkKey`: http read as https, no fragment), its
+// host allowed by a rule for that host alone and this hook refusing every other URL there. A second call to one is
+// refused (`WEBFETCH_DENY.typedOnce`). The egress claims each one again, once, for a live turn on this runner.
 // Three layers:
 // - permission rules: a bare `WebFetch` allow rule (null) or one `WebFetch(domain:<d>)` per listed domain, and
 //   `dontAsk` refuses the rest;
@@ -29,6 +33,7 @@ import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
 import type { HookCallbackMatcher, HookInput, HookJSONOutput } from '@anthropic-ai/claude-agent-sdk'
 import { WEBFETCH_DENY } from '../../../shared/protocol/webfetch-denials.ts'
+import { typedLinkKey } from '../../../shared/protocol/typed-links.ts'
 import { fetchHostRefusal } from './options.ts'
 
 /**
@@ -187,14 +192,22 @@ export function neverPlaceholder(ip: string, own: readonly string[]): boolean {
 export const onlyPlaceholders = (answers: readonly string[], placeholders: ReadonlySet<string>, own: readonly string[]): boolean =>
   answers.length > 0 && answers.every((a) => placeholders.has(a) && !neverPlaceholder(a, own))
 
+/** The hosts of a run's typed links (S-29) that its list doesn't hold: each gets an allow rule of its own (options.ts). */
+export const typedOnlyHosts = (domains: readonly string[] | null, typed: readonly string[]): string[] =>
+  domains === null ? [] : [...new Set(typed.map((l) => new URL(l).hostname))].filter((h) => !domains.includes(h))
+
 /**
  * `onDeny`: called with the call before a deny goes back, and awaited (options.ts records a 'deny' audit entry with it);
  * if it throws, the hook throws and `onFailure: 'block'` blocks the call, so a deny is never lost to a call that runs.
+ * `typed`: the run's typed links (S-29), with a list only; each lets one call through, exactly as written.
  */
 export function webFetchHook(domains: readonly string[] | null, hostAddresses: readonly string[] = [], resolve: Resolve = systemResolve,
-  onDeny?: (input: HookInput & { hook_event_name: 'PreToolUse' }) => Promise<void>): HookCallbackMatcher {
+  onDeny?: (input: HookInput & { hook_event_name: 'PreToolUse' }) => Promise<void>, typed: readonly string[] = []): HookCallbackMatcher {
   const listed = domains === null ? null : [...domains]
   const own = [...hostAddresses]
+  // A typed link counts only on a host the list doesn't hold (a listed one needs none), and only once in this run.
+  const typedLeft = new Set(listed === null ? [] : typed.filter((l) => !listed.includes(new URL(l).hostname)))
+  const typedRead = new Set<string>()
   // The probe's answers, kept only when there are some (real DNS has none, and is asked again each time). A host's
   // answers outside the kept set ask the probe again, in case the placeholders changed, before they're judged.
   let placeholders: ReadonlySet<string> | null = null
@@ -224,6 +237,14 @@ export function webFetchHook(domains: readonly string[] | null, hostAddresses: r
   /** The hook's decision for one WebFetch call: `{}` to let it go, or a deny. */
   async function decide(input: HookInput & { hook_event_name: 'PreToolUse' }): Promise<HookJSONOutput & { hookSpecificOutput?: { permissionDecision?: string } }> {
     const url = (input.tool_input as { url?: unknown } | null)?.url
+    // S-29: a link the person typed, exactly as written, once. Taken in this same step, so two calls can't both pass.
+    const key = typeof url === 'string' && listed !== null ? typedLinkKey(url) : null
+    if (key !== null && typedLeft.has(key)) {
+      typedLeft.delete(key)
+      typedRead.add(key)
+      return {}
+    }
+    if (key !== null && typedRead.has(key)) return deny(WEBFETCH_DENY.typedOnce)
     const host = allowedFetchHost(url, listed, own)
     if (host !== null && listed !== null) return {}
     const { reserved, answers, probe } = host === null ? { reserved: [], answers: [], probe: null } : await reservedHere(host)

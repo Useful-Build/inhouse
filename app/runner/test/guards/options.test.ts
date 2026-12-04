@@ -368,6 +368,23 @@ describe('the guarded options', () => {
     },
   )
 
+  // S-29: the typed links. Ways it could fail: a typed link's host gets no allow rule (dontAsk would refuse the read the
+  // hook allowed), or a listed host gets a second one, or the bare `WebFetch` rule appears; a typed link beside open mode,
+  // one not written as typedLinkKey writes it, or one on a local name or this container is taken instead of refused.
+  it.prop([config.filter((c) => c.webFetchDomains !== null)])('a typed link\'s host gets one allow rule of its own unless listed; never the bare rule', (c) => {
+    const typed = ['https://typed.example.net/a?b=1', ...(c.webFetchDomains!.length > 0 ? [`https://${c.webFetchDomains![0]}/x`] : [])]
+    const o = guards.apply(base(c), { ...c, webFetchTyped: typed }, run)
+    const fetchRules = (o.allowedTools ?? []).filter((r) => r.startsWith('WebFetch'))
+    expect(fetchRules).toEqual([...c.webFetchDomains!.map((d) => `WebFetch(domain:${d})`), 'WebFetch(domain:typed.example.net)'])
+  })
+
+  it.prop([config.filter((c) => c.webFetchDomains !== null)])('refuses typed links beside open mode, not as typedLinkKey writes them, or on a host no fetch may reach', (c) => {
+    expect(() => guards.apply(base(c), { ...c, webFetchDomains: null, webFetchTyped: ['https://example.com/a'] }, run)).toThrow(/only with a list/)
+    for (const bad of ['http://example.com/a', 'https://example.com/a#f', 'https://erp.local/x', `https://${ADDRS[0]}/x`]) {
+      expect(() => guards.apply(base(c), { ...c, webFetchTyped: [bad] }, run), bad).toThrow(GuardConfigError)
+    }
+  })
+
   it('refuses every internal name, each one checked', () => {
     for (const name of INTERNAL_NAMES) expect(() => assertFetchDomain(name, ADDRS), name).toThrow(GuardConfigError)
   })

@@ -2,11 +2,12 @@
 // web search column) starts with WebFetch open to any public host (`webFetchOf`, below) or web search on; open
 // mode (M3-F: null hosts) doesn't reach the runner as null; a listed host is dropped; web search
 // is on without an explicit true; the start no longer parses as protocol v2; a start with web search off carries the
-// key, so a runner on an image from before P8a (a strict schema without it) refuses every run mid-rollout.
+// key, so a runner on an image from before P8a (a strict schema without it) refuses every run mid-rollout; (S-29) typed
+// links go out empty, beside open mode, or to a v4 runner (whose strict schema would refuse the start).
 import { fc, it as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { checkRunStart, RunStart, RunStartFields } from '../../../shared/protocol/index.ts'
-import { buildStart, webFetchOf, type StartInput } from './run-start.ts'
+import { checkRunStart, RunStart, RunStartFields, startForPeer } from '../../../shared/protocol/index.ts'
+import { buildStart, webFetchOf, webFetchTypedOf, type StartInput } from './run-start.ts'
 
 const input = (over: Partial<StartInput>): StartInput => ({
   turnId: 't_turn1', chatId: 'chat-a', sessionId: '00000000-0000-4000-8000-00000000000a', expect: null, text: 'hi', quote: null,
@@ -34,6 +35,19 @@ describe('buildStart: the switches', () => {
       expect(OldRunStart.safeParse({ ...s, runToken: 'x'.repeat(32) }).success).toBe(true)
     }
     expect(parses(buildStart(input({ webSearch: true }))).webSearch).toBe(true)
+  })
+  it('S-29: typed links only with a list and at least one; the start parses; a v4 runner gets none', () => {
+    const typed = ['https://example.com/a?b=1']
+    const s = buildStart(input({ webFetchDomains: ['docs.example.com'], webFetchTyped: typed }))
+    expect(parses(s).webFetchTyped).toEqual(typed)
+    expect(startForPeer(s, 4).start).not.toHaveProperty('webFetchTyped')
+    for (const none of [input({ webFetchTyped: [] }), input({}), input({ webFetchDomains: null, webFetchTyped: typed })]) {
+      const b = buildStart(none)
+      expect('webFetchTyped' in b).toBe(false)
+      expect(parses(b)).toBeTruthy()
+    }
+    expect(webFetchTypedOf(null)).toEqual([])
+    expect(webFetchTypedOf(JSON.stringify(typed))).toEqual(typed)
   })
   const LABEL = fc.stringMatching(/^[a-z0-9]([a-z0-9-]{0,8}[a-z0-9])?$/)
   const HOST = fc.tuple(LABEL, fc.constantFrom('com', 'org', 'test')).map(([a, b]) => `${a}.${b}`)
