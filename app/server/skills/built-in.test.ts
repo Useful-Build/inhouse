@@ -1,0 +1,104 @@
+// Our skills from their files (U-08, U-09). Ways the Skills page could show a person text that isn't the skill's own, or
+// lose some of it, written first:
+//  1. a skill's frontmatter, or the licence comment after it, reaches the page, or any word of its body is lost;
+//  2. the list's line under a name is not the file's `description` (a hand-written line crept back);
+//  3. a new folder in the plugin needs a code change to show up, or a file's name and its folder's can differ unseen;
+//  4. a reference file comes out of order, keeps its frontmatter, or a licence or notice file shows as one;
+//  5. dataviz (no file of ours) gets a body we wrote.
+// The files on disk against the real list, byte for byte: build-support/skills.test.ts (it reads the files, which a Worker can't).
+import fc from 'fast-check'
+import { describe, expect, it } from 'vitest'
+import { BUILT_IN_SKILLS, builtInSkills, parseSkillFile } from './built-in.ts'
+import { OUR_SKILL_CHANGES, SKILLS, changedAtMs, skillDefOf } from './list.ts'
+import { ourSkillPage } from './pages.ts'
+
+const file = (name: string, description: string, body: string, comment = '') =>
+  `---\nname: ${name}\ndescription: ${description}\n---\n\n${comment ? `<!-- ${comment} -->\n\n` : ''}${body}\n`
+
+describe('a SKILL.md as the page shows it', () => {
+  it('drops the frontmatter and the licence comment, keeps the rest as written', () => {
+    const p = parseSkillFile(file('pdf', 'Makes a PDF.', '# PDF files\n\nUse it for `reports`.\n\n---\n\n## Steps\n\n1. Read.', 'Adapted from somewhere'))
+    expect(p).toEqual({ name: 'pdf', description: 'Makes a PDF.', body: '# PDF files\n\nUse it for `reports`.\n\n---\n\n## Steps\n\n1. Read.' })
+  })
+  it('property: nothing outside the body reaches the page, nothing inside it is lost', () => {
+    const word = fc.stringMatching(/^[A-Za-z0-9]{1,10}$/)
+    const line = fc.array(word, { minLength: 1, maxLength: 6 }).map(w => w.join(' '))
+    // A body starts with a heading or a plain line, and may hold rules, lists and blank lines, never a leading comment or `---` frontmatter.
+    const body = fc.array(fc.oneof(line, line.map(l => `## ${l}`), line.map(l => `- ${l}`), fc.constant('---')), { minLength: 1, maxLength: 12 })
+      .map(ls => ['# Title', ...ls].join('\n\n'))
+    // The markers are outside the words' alphabet, so a body can never hold one by chance.
+    fc.assert(fc.property(word, line, body, fc.option(line, { nil: undefined }), (name, description, b, comment) => {
+      const p = parseSkillFile(file(name, `§desc ${description}`, b, comment === undefined ? '' : `§note ${comment}`))
+      expect(p.name).toBe(name)
+      expect(p.description).toBe(`§desc ${description}`)
+      expect(p.body).toBe(b)
+      expect(p.body).not.toMatch(/§|^name:|^description:/m)
+    }))
+  })
+})
+
+describe('the built-in list', () => {
+  it('has the six skills in the order the page has always listed them, each from its file (dataviz from none)', () => {
+    expect(BUILT_IN_SKILLS.map(s => s.name)).toEqual(['dataviz', 'pdf', 'word', 'spreadsheet', 'slides', 'skill-creator'])
+    expect(SKILLS.map(s => s.n)).toEqual(BUILT_IN_SKILLS.map(s => s.name))
+    for (const s of SKILLS) expect(s.d, s.n).toBe(BUILT_IN_SKILLS.find(x => x.name === s.n)!.description)
+  })
+  it('sends a date for each, the one the page reads again, so a list refresh never looks like a change', () => {
+    for (const s of SKILLS) expect(s.updatedAt?.ms, s.n).toBe(ourSkillPage(s.n)!.changedAtMs)
+  })
+  it('dataviz has no instructions: its page says so (body null), and no reference', () => {
+    const p = ourSkillPage('dataviz')!
+    expect(p.body).toBeNull()
+    expect(p.references).toEqual([])
+  })
+  it('a folder added to the plugin shows up with no code change: listed, with its description and a page', () => {
+    const files = {
+      'pdf/SKILL.md': file('pdf', 'Makes a PDF.', '# PDF'),
+      'weekly-stock/SKILL.md': file('weekly-stock', 'Counts the stock each week.', '# Weekly stock\n\nCount it.'),
+    }
+    const skills = builtInSkills(files)
+    expect(skills.map(s => s.name)).toEqual(['dataviz', 'pdf', 'weekly-stock'])
+    const added = skills.find(s => s.name === 'weekly-stock')!
+    expect(added).toEqual({ name: 'weekly-stock', description: 'Counts the stock each week.', body: '# Weekly stock\n\nCount it.', references: [] })
+    const changes = { ...OUR_SKILL_CHANGES, 'weekly-stock': { changedOn: '2026-12-05', sha256: 'x' } }
+    expect(skillDefOf(added, changes)).toMatchObject({ n: 'weekly-stock', d: 'Counts the stock each week.', need: 0, by: 'Inhouse team', icon: 'auto_awesome' })
+    expect(skillDefOf(added, changes)).not.toHaveProperty('mine')
+  })
+  it('fails loud for a file with no description, a name that is not its folder, a folder with no SKILL.md, or a skill with no date', () => {
+    expect(() => builtInSkills({ 'a/SKILL.md': '---\nname: a\n---\n\nBody' })).toThrow(/no description/)
+    expect(() => builtInSkills({ 'a/SKILL.md': file('b', 'Does b.', 'Body') })).toThrow(/its folder's/)
+    expect(() => builtInSkills({ 'a/references/x.md': '# x' })).toThrow(/no SKILL.md/)
+    expect(() => changedAtMs('no-such-skill')).toThrow(/OUR_SKILL_CHANGES/)
+  })
+})
+
+describe('reference files', () => {
+  const files = {
+    'forms/SKILL.md': file('forms', 'Fills in forms.', '# Forms'),
+    'forms/references/zeta.md': '# Zeta\n\nLast.',
+    'forms/references/api/fields.md': '---\ntitle: ignored\n---\n\n## Field types\n\nText and number.',
+    'forms/references/alpha.md': 'No heading here.',
+    'forms/references/LICENSE.md': '# Licence\n\nApache.',
+    'forms/references/NOTICE.md': 'Notice.',
+    'forms/references/license.txt': 'Apache',
+    'forms/references/diagram.png': 'binary',
+    'other/SKILL.md': file('other', 'Another.', '# Other'),
+    'other/references/only.md': '# Only',
+  }
+  const refs = builtInSkills(files).find(s => s.name === 'forms')!.references
+
+  it('come in path order, with the frontmatter stripped and the licence and notice files left out', () => {
+    expect(refs.map(r => r.path)).toEqual(['references/alpha.md', 'references/api/fields.md', 'references/zeta.md'])
+    expect(refs[1]!.body).toBe('## Field types\n\nText and number.')
+    expect(refs[2]!.body).toBe('# Zeta\n\nLast.')
+  })
+  it('are titled by their first heading, or by their path when they have none', () => {
+    expect(refs.map(r => r.title)).toEqual(['references/alpha.md', 'Field types', 'Zeta'])
+  })
+  it("belong to their own skill's page only", () => {
+    expect(builtInSkills(files).find(s => s.name === 'other')!.references.map(r => r.path)).toEqual(['references/only.md'])
+  })
+  it("a built-in's page carries its own, whatever they are (an empty list when it has none)", () => {
+    for (const s of BUILT_IN_SKILLS) expect(ourSkillPage(s.name)!.references, s.name).toEqual(s.references)
+  })
+})
