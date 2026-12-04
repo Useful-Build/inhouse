@@ -663,11 +663,12 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
         expect(finished(events)).toMatchObject({ outcome: 'failed', reason })
       })
 
-      test('cap_reached fails the turn with its own notice event, and the next send after the cap clears works', async () => {
+      test('cap_reached cancels the turn with its own notice event, as the start hold refuses it, and the next send after the cap clears works', async () => {
         await script('capReached')
         const events = checkRun(await drain(fx.questions.table))
         expect(events.some(e => e.type === 'notice' && e.code === 'cap_reached')).toBe(true)
-        expect(finished(events)).toMatchObject({ outcome: 'failed', reason: 'cap_reached' })
+        expect(events.find(e => e.type === 'turn.cancelled')).toMatchObject({ why: 'cap_reached' })
+        expect(events.some(e => e.type === 'turn.started' || e.type === 'turn.finished')).toBe(false)
         checkRun(await drain(fx.questions.table))
       })
 
@@ -1616,7 +1617,8 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       expect(t.client.getSnapshot().toggles[fx.toggleKey]).toBe(false)
       const events = checkRun(await drain(fx.questions.table))
       expect(events.some(e => e.type === 'notice' && e.code === 'cap_reached')).toBe(true)
-      expect(events.find(e => e.type === 'turn.finished')).toMatchObject({ outcome: 'failed', reason: 'cap_reached' })
+      expect(events.find(e => e.type === 'turn.cancelled')).toMatchObject({ why: 'cap_reached' })
+      expect(events.some(e => e.type === 'turn.finished')).toBe(false)
       expect(notices).toEqual([])
     })
 

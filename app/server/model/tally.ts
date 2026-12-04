@@ -84,6 +84,12 @@ export function usageOfMessage(body: unknown): TokenUsage | null {
   return toUsage(f)
 }
 
+/** A whole JSON response's `stop_reason`, or null when it has none. */
+export function stopReasonOfMessage(body: unknown): string | null {
+  const r = typeof body === 'object' && body !== null ? (body as { stop_reason?: unknown }).stop_reason : undefined
+  return typeof r === 'string' ? r : null
+}
+
 export interface SseTally {
   /** Feed the next bytes of the stream, as they pass to the caller. */
   push(chunk: Uint8Array): void
@@ -95,6 +101,8 @@ export interface SseTally {
   readonly sawUsage: boolean
   /** True once a `message_delta` carried usage: the final output count (a stream without one is priced as cut). */
   readonly sawFinalUsage: boolean
+  /** The last `message_delta`'s `delta.stop_reason` (S-45: `max_tokens` on a clamped call is the cap's cut), or null. */
+  readonly stopReason: string | null
 }
 
 /** A tally over a Messages API event stream (`text/event-stream`). */
@@ -105,11 +113,12 @@ export function createSseTally(): SseTally {
   let complete = false
   let sawUsage = false
   let sawFinalUsage = false
+  let stopReason: string | null = null
 
   const onEvent = (block: string) => {
     const data = block.split(/\r?\n/).filter(l => l.startsWith('data:')).map(l => l.slice(5).replace(/^ /, '')).join('\n')
     if (data === '') return
-    let event: { type?: unknown; message?: { usage?: unknown }; usage?: unknown }
+    let event: { type?: unknown; message?: { usage?: unknown }; usage?: unknown; delta?: { stop_reason?: unknown } }
     try {
       event = JSON.parse(data) as typeof event
     } catch {
@@ -121,6 +130,7 @@ export function createSseTally(): SseTally {
       if (event.type === 'message_delta') sawFinalUsage = true
       take(fields, usage)
     }
+    if (event.type === 'message_delta' && typeof event.delta?.stop_reason === 'string') stopReason = event.delta.stop_reason
     if (event.type === 'message_start' || event.type === 'message_delta') return
     if (event.type === 'message_stop') complete = true
     else if (event.type === 'error') complete = false
@@ -145,6 +155,9 @@ export function createSseTally(): SseTally {
     },
     get sawFinalUsage() {
       return sawFinalUsage
+    },
+    get stopReason() {
+      return stopReason
     },
   }
 }

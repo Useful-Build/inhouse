@@ -215,6 +215,25 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
       return { refused: 'held', ledgerHold }
     },
 
+    async headroom(turnIdIn) {
+      const turnId = id('turn id', turnIdIn)
+      // The same pools `extend` checks, with the cap read from settings as it is now (extend refreshes it the same way).
+      const t = await db.prepare(`SELECT ${CAP_MICRO_SQL} AS cap_micro, m.spent_micro, m.reserved_micro AS month_reserved, t.reserved_micro, t.final,
+            ${CEILING_SQL} AS ceiling, t.job_id, j.budget_micro, j.spent_micro AS job_spent_micro, j.reserved_micro AS job_reserved_micro, j.state AS job_state
+          FROM usage_turns t JOIN usage_months m ON m.month = t.month LEFT JOIN usage_jobs j ON j.job_id = t.job_id
+          WHERE t.turn_id = ?`).bind(turnId).first<{ cap_micro: number; spent_micro: number; month_reserved: number; reserved_micro: number; final: number;
+            ceiling: number | null; job_id: string | null; budget_micro: number | null; job_spent_micro: number | null; job_reserved_micro: number | null; job_state: JobBudget['state'] | null }>()
+        .catch((err: unknown) => { throw new StoreUnavailableError('usage ledger', err) })
+      if (!t) throw new Error('usage: headroom for a turn that holds nothing')
+      if (t.final || t.ceiling === null) return 0
+      let room = Math.min(t.cap_micro - t.spent_micro - t.month_reserved, t.ceiling - t.reserved_micro)
+      if (t.job_id !== null) {
+        if (t.job_state === null || t.budget_micro === null || t.job_spent_micro === null || t.job_reserved_micro === null) throw new Error(`usage: no job row for ${t.job_id}`)
+        room = t.job_state === 'closed' ? 0 : Math.min(room, t.budget_micro - t.job_spent_micro - t.job_reserved_micro)
+      }
+      return Math.floor(room / EXTEND_UNIT_MICRO) * EXTEND_UNIT_MICRO
+    },
+
     async close(turnIdIn, callIdIn, actualIn, holdIn) {
       const turnId = id('turn id', turnIdIn)
       const callId = id('call id', callIdIn)

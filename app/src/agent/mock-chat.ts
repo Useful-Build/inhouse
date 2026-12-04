@@ -10,7 +10,7 @@ import type { ErrorReason } from '../../shared/contract/common'
 import type { TraceKey } from './data'
 import type { Job, JobOutcome } from '../../shared/contract/jobs'
 import { CONFLICT, FORBIDDEN, INVALID, NOT_FOUND, RATE_LIMITED, REASON } from '../../shared/contract/error-codes'
-import { FAIL, NOTICE } from '../../shared/contract/chat-codes'
+import { CANCEL, FAIL, NOTICE } from '../../shared/contract/chat-codes'
 import { JOB_CARRIED_ON_TEXT } from '../../shared/server-turn-text'
 import { demoNow } from './demo-clock'
 import { instantOf, moneyOf } from '../lib/format'
@@ -340,9 +340,10 @@ export class ChatEngine {
       if (this.epoch !== myEpoch) return false
     }
     if (forced === 'capReached') {
+      // As the server's start hold refuses it (core.ts): the notice, then the turn cancelled before it ran. A turn that
+      // runs and then can't fit its next step fails for the cap instead, with its own words (turn-text.ts).
       this.emit(run, { type: 'notice', code: NOTICE.capReached })
-      this.finish(run, turn, 'failed', FAIL.capReached)
-      this.project(run, turn, [], { trace: 'generic' }, input.model)
+      this.cancel(run, turn, CANCEL.capReached)
       return false
     }
     if (forced === 'budgetBusyThenStart' || forced === 'budgetBusyThenFail') {

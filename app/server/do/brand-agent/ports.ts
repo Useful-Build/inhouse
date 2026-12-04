@@ -121,6 +121,11 @@ export interface UsageLedgerPort {
   reserve(t: ReserveInput): Promise<{ reservedMicro: number } | { refused: 'cap_reached' | 'budget_busy' | JobBudgetRefusal }>
   /** Raise the turn's hold before admitting a call, idempotent by `(turnId, callId)`; every answer carries the hold after it. */
   extend(turnId: string, callId: string, needMicro: number): Promise<({ ok: true } | { refused: UsageExtendRefusal }) & { ledgerHold: number }>
+  /**
+   * The largest need `extend` would grant this turn now (S-45), read only: what's left under the cap after every turn's
+   * hold, the model's ceiling and the job's budget, rounded down to the extend unit. 0 for a final turn; may be negative.
+   */
+  headroom(turnId: string): Promise<number>
   /** Record a call's actual cost and set the turn's hold to `holdMicro`; a no-op once the turn is final. */
   close(turnId: string, callId: string, actualMicro: number, holdMicro: number): Promise<{ ledgerHold: number }>
   /** Final, from the tally only (design 9); the runner's own cost estimate is logged beside it, never added. */
@@ -343,6 +348,13 @@ export interface RunsHealth {
   quarantined: SignalResult
 }
 
+/**
+ * How a model call closed. `cut`: the stream ended early (priced at its admitted worst case). `capCut` (S-45): the call
+ * was sent with `max_tokens` clamped to the room left under the cap and the model stopped at it, so the cap cut the
+ * answer; the turn keeps that for its end's words.
+ */
+export interface ModelCallEnd { usage: ModelCallUsage; cut: boolean; capCut?: true }
+
 export interface BrandAgentRpc {
   /** The egress's events route (8.6): store a pushed batch; `gone` once the turn ended (410). */
   ingest(turnId: string, events: RunEvent[]): Promise<PushAck | { gone: true }>
@@ -354,10 +366,16 @@ export interface BrandAgentRpc {
    */
   noteCountTokens(turnId: string): Promise<boolean>
   admitModelCall(turnId: string, callId: string, worst: ModelCallWorst): Promise<AdmitAnswer>
+  /**
+   * The most a lone call of the turn may hold now (S-45), asked before admission by a call whose worst case is
+   * `worstMicro`: null when it fits as it is or isn't alone (it waits for its siblings at admission instead). The egress
+   * clamps the call's `max_tokens` to fit; admission still decides on the clamped worst case.
+   */
+  modelRoom(turnId: string, worstMicro: number): Promise<number | null>
   /** Confirms a grant (the first renew) and extends its 60 s lease with the running usage. */
   renewModelCall(turnId: string, callId: string, usage: ModelCallUsage): Promise<LeaseAnswer>
   /** Closes the call's slot; `cut`: the stream ended early (priced at its admitted worst case). */
-  releaseModelCall(turnId: string, callId: string, end: { usage: ModelCallUsage; cut: boolean }): Promise<LeaseAnswer>
+  releaseModelCall(turnId: string, callId: string, end: ModelCallEnd): Promise<LeaseAnswer>
   submitTurn(turn: SubmitTurn): Promise<SendTurnResult | Refusal>
   interrupt(turnId: string, by: Actor): Promise<{ ok: true } | Refusal>
   stop(turnId: string, by: Actor): Promise<{ ok: true } | Refusal>

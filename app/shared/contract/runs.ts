@@ -78,6 +78,8 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('turn.finished'), turnId: TurnIdSchema, outcome: z.enum(['done', 'interrupted', 'stopped', 'failed']),
     reason: TurnFailureSchema.optional(),
+    /** `cap_reached` only (S-45): the picker label of a cheaper mode the person can switch to; absent when there's none. */
+    cheaper: z.string().optional(),
   }),
   z.object({
     type: z.literal('turn.cancelled'), turnId: TurnIdSchema, why: CancelWhySchema,
