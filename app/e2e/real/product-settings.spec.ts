@@ -164,7 +164,8 @@ test('An Admin adds and removes websites in the list, and a pasted link adds onl
   // The seeded brand has a list saved: only that website.
   await expect(sites).toContainText('example.com')
   try {
-    await field.fill('https://www.Docs.example.com/wholesale/catalog?x=1')
+    // www. is kept as pasted (the server and runner match hosts exactly), so this link has none.
+    await field.fill('https://Docs.example.com/wholesale/catalog?x=1')
     await expect(sites).toContainText('Adds docs.example.com')
     await Promise.all([saved(), sites.getByRole('button', { name: 'Add website', exact: true }).click()])
     await expect(sites.getByRole('button', { name: 'Remove docs.example.com', exact: true })).toBeVisible()
