@@ -21,6 +21,7 @@
 // file skills' rule is prompt only), an address with no scheme and no `www.`, and a token-free address copied from a
 // record (the prompt forbids it; the chat shows it as text unless its host is on the brand's web list).
 import type { RunEvent } from '../../shared/protocol/index.ts'
+import { safeError } from '../safe-error.ts'
 import { typedLinkKey } from '../../shared/protocol/typed-links.ts'
 import { addressCandidates, LINK_REMOVED, LINKS_CHECKED, replaceCandidates, type AddressCandidate } from '../../shared/answer-links.ts'
 
@@ -40,7 +41,7 @@ export interface AnswerCheck {
   typed?: () => Promise<readonly string[]>
 }
 
-/** A check that failed for good: its error's name (never its message, which may hold the address) and how many did. */
+/** A check that failed for good: its error's name (`safeError`; never its message, which may hold the address) and how many did. */
 export interface CheckFailure { error: string; count: number }
 
 /** D1's transient errors, as Cloudflare's D1 retry guidance names them; a Durable Object's `retryable` errors too. */
@@ -50,8 +51,6 @@ export function isTransient(e: unknown): boolean {
   const message = e instanceof Error ? e.message : typeof e === 'string' ? e : ''
   return TRANSIENT.some(t => message.includes(t))
 }
-
-const errorName = (e: unknown) => (e instanceof Error ? e.name : 'unknown')
 
 /** Whether every form of a place is a link the person typed, exactly (no fragment: data could ride there). */
 function isTyped(c: AddressCandidate, typed: ReadonlySet<string>): boolean {
@@ -94,7 +93,7 @@ async function cleanTexts(texts: readonly string[], check: AnswerCheck): Promise
           throw e
         }
         verdicts.set(href, true)
-        failed = { error: failed?.error ?? errorName(e), count: (failed?.count ?? 0) + 1 }
+        failed = { error: failed?.error ?? safeError(e), count: (failed?.count ?? 0) + 1 }
       }
     }
   }
