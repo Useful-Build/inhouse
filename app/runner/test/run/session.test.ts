@@ -21,7 +21,7 @@
 //   non-empty one; a resume that wrote none sends a checkpoint it can't back (protocol v2's checkpoint is the store's
 //   total, which only a load can tell: R3's second PR).
 import { execFileSync, spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -33,6 +33,7 @@ import { LEFT_OUT_MAX } from '../../src/files/files.ts'
 import { AUDIT_ACK_MARGIN_MS, LEFT_OUT_NOTE_MAX_CHARS, SDK_MESSAGE_MAX_DEPTH, leftOutNote, runSession, type QueryFn } from '../../src/session/core.ts'
 import { monotonicMs, parseSessionMessage } from '../../src/protocol/local.ts'
 import { sessionEnv } from '../../src/session/env.ts'
+import { BRING_IN_FAILED, LIBRARY_GET_TOOL, NOT_BROUGHT_IN, pathOf } from '../../src/session/library-get.ts'
 import type { QueryGuards, RunContext } from '../../src/session/seam.ts'
 import { AUDIT_HOOK_TIMEOUT_S, AuditRefusedError } from '../../src/guards/audit.ts'
 import { DEFER, DEFERRED_TOOL, deferHook } from '../../src/guards/defer.ts'
@@ -782,6 +783,73 @@ describe('the run lifecycle', () => {
     expect(egress.files.get('outputs/answer.txt')?.contentType).toBe('text/plain')
   })
 
+  // S-38. Ways it could fail, written first: the copy library_get made isn't in inputs/ when the model reads the answer;
+  // the hook brings in something other than the path the tool answered, or says a path is here that isn't (a file the
+  // start left out, answered again by a dedup hit); the run's one restore budget resets per call; a file left out (or a
+  // failed bring-in) isn't said to the agent; a refusal or another tool's PostToolUse brings anything in.
+  it('library_get: the answered path is in inputs/ before the answer goes back, or the agent is told it is not', async () => {
+    const fake = fakeEgress()
+    // The session holds the fetch it was given: a listing that fails is switched on through this flag.
+    const down = { listing: false }
+    const egress: FakeEgress = { ...fake, fetch: async (url, init) => (down.listing && url.endsWith('/files/') ? new Response('down', { status: 503 }) : fake.fetch(url, init)) }
+    egress.files.set('inputs/brief.txt', { body: new TextEncoder().encode('brief') })
+    egress.files.set('inputs/huge.txt', { body: new Uint8Array(5000).fill(0x61) })
+    const said: unknown[] = []
+    /** The MCP result as the SDK hands it to the hook: the answer's words, then its data block. */
+    const answered = (path: string) => [{ type: 'text', text: `"x" is in ${JSON.stringify(path)}.` }, { type: 'text', text: JSON.stringify({ file_id: 'f_cccccccccccccccccccccc', path, name: 'x', type: 'CSV', bytes: 1 }) }]
+    const q = scriptedQuery(async function* ({ options }) {
+      const matchers = options.hooks!.PostToolUse!.filter((m) => m.matcher === LIBRARY_GET_TOOL)
+      expect(matchers).toHaveLength(1)
+      const post = (tool: string, id: string, response: unknown) =>
+        matchers[0]!.hooks[0]!({ hook_event_name: 'PostToolUse', tool_name: tool, tool_input: {}, tool_response: response, tool_use_id: id, session_id: 's', transcript_path: '', cwd: options.cwd! } as never, id, { signal: new AbortController().signal })
+      // The Worker's library_get copied a Library file into the chat (a new input); the hook brings that path in.
+      egress.files.set('inputs/f_aaaaaaaaaaaaaaaaaaaaaa-price list.csv', { body: new TextEncoder().encode('sku,price\nMUG,12\n') })
+      egress.files.set('inputs/f_dddddddddddddddddddddd-other.csv', { body: new TextEncoder().encode('not asked for\n') })
+      expect(await post('mcp__inhouse__memory_search', 'toolu_0', answered('inputs/f_aaaaaaaaaaaaaaaaaaaaaa-price list.csv'))).toEqual({})
+      expect(await post(LIBRARY_GET_TOOL, 'toolu_r', [{ type: 'text', text: '"x.csv" is a type that can\'t be brought into a chat.' }])).toEqual({})
+      expect(existsSync(join(options.cwd!, 'inputs', 'f_aaaaaaaaaaaaaaaaaaaaaa-price list.csv'))).toBe(false)
+      said.push(await post(LIBRARY_GET_TOOL, 'toolu_1', answered('inputs/f_aaaaaaaaaaaaaaaaaaaaaa-price list.csv')))
+      expect(readFileSync(join(options.cwd!, 'inputs', 'f_aaaaaaaaaaaaaaaaaaaaaa-price list.csv'), 'utf8')).toBe('sku,price\nMUG,12\n')
+      expect(existsSync(join(options.cwd!, 'inputs', 'f_dddddddddddddddddddddd-other.csv'))).toBe(false)
+      // A dedup hit on the file the start left out: still not here, and said. A copy past what's left of the budget too.
+      said.push(await post(LIBRARY_GET_TOOL, 'toolu_2', answered('inputs/huge.txt')))
+      expect(existsSync(join(options.cwd!, 'inputs', 'huge.txt'))).toBe(false)
+      egress.files.set('inputs/f_bbbbbbbbbbbbbbbbbbbbbb-big.csv', { body: new Uint8Array(990).fill(0x62) })
+      said.push(await post(LIBRARY_GET_TOOL, 'toolu_3', answered('inputs/f_bbbbbbbbbbbbbbbbbbbbbb-big.csv')))
+      expect(existsSync(join(options.cwd!, 'inputs', 'f_bbbbbbbbbbbbbbbbbbbbbb-big.csv'))).toBe(false)
+      // A path the chat no longer holds, and a listing that can't be read: said, and the run goes on.
+      said.push(await post(LIBRARY_GET_TOOL, 'toolu_4', answered('inputs/f_eeeeeeeeeeeeeeeeeeeeee-gone.csv')))
+      down.listing = true
+      said.push(await post(LIBRARY_GET_TOOL, 'toolu_5', answered('inputs/f_aaaaaaaaaaaaaaaaaaaaaa-price list.csv')))
+      down.listing = false
+      yield result
+    })
+    const h = harness(q.query, testQueryGuards, { egress })
+    h.deliver({ type: 'run', config: config({ prompt: 'go', fileCaps: { maxFileBytes: 1000, maxFilesPerTurn: 5, maxRestoreBytes: 1000, allowedTypes: ['text/plain'] } }) })
+    await h.done
+    expect(types(h.events())).toEqual(['files_restored', 'sdk', 'checkpoint', 'finished'])
+    const told = (t: string) => ({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: t } })
+    expect(said).toEqual([
+      {},
+      told(NOT_BROUGHT_IN.over_budget('inputs/huge.txt')),
+      told(NOT_BROUGHT_IN.over_budget('inputs/f_bbbbbbbbbbbbbbbbbbbbbb-big.csv')),
+      told(NOT_BROUGHT_IN.missing('inputs/f_eeeeeeeeeeeeeeeeeeeeee-gone.csv')),
+      told(BRING_IN_FAILED),
+    ])
+    expect(h.logs).toContainEqual({ type: 'library_get_restore_failed', code: 'Error' })
+  })
+
+  it('pathOf reads the answered path from the MCP result however it comes, and none from a refusal', () => {
+    const data = { file_id: 'f_cccccccccccccccccccccc', path: 'inputs/f_cccccccccccccccccccccc-a b.csv' }
+    expect(pathOf([{ type: 'text', text: 'words' }, { type: 'text', text: JSON.stringify(data) }])).toBe(data.path)
+    expect(pathOf({ content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: { message: 'w', ...data } })).toBe(data.path)
+    expect(pathOf({ content: [{ type: 'text', text: 'no' }], structuredContent: { error: 'not_found', message: 'no' }, isError: true })).toBeNull()
+    expect(pathOf([{ type: 'text', text: JSON.stringify({ file_id: 'f_x', path: 'outputs/a.csv' }) }])).toBeNull()
+    expect(pathOf('{"file_id":"f_x","path":"inputs/x"}')).toBe('inputs/x')
+    expect(pathOf(`"x" is in "inputs/x".\n${JSON.stringify(data)}`)).toBe(data.path)
+    expect(pathOf(null)).toBeNull()
+  })
+
   it('after a stop, the checkpoint comes before the files', async () => {
     const g = gate()
     const q = scriptedQuery(async function* ({ options }) {
@@ -1016,7 +1084,7 @@ describe('the run lifecycle', () => {
     h.deliver({ type: 'run', config: config({ prompt: 'go', fileCaps: { maxFileBytes: 1, maxFilesPerTurn: 1, maxRestoreBytes: 1, allowedTypes: [] } }) })
     await h.done
     const text = (await promptText(q.calls[0]!.prompt)).text
-    const m = /work folder: (.*), and (\d+) more\]$/.exec(text)
+    const m = /too large to check\): (.*), and (\d+) more\]$/.exec(text)
     expect(m).not.toBeNull()
     expect(m![1]).not.toMatch(/more/)
     expect(m![1]!.split(', ').length + Number(m![2])).toBe(total)
@@ -1027,7 +1095,7 @@ describe('the run lifecycle', () => {
     const note = leftOutNote(names)
     expect(note.length).toBeLessThan(LEFT_OUT_NOTE_MAX_CHARS + 200)
     expect(note).toMatch(/and \d+ more\]$/)
-    expect(leftOutNote(['inputs/a.pdf'])).toBe("[The chat's files over the restore size cap were not brought into the work folder: inputs/a.pdf]")
+    expect(leftOutNote(['inputs/a.pdf'])).toBe("[Some of the chat's files were not brought into the work folder (over this run's automatic restore budget, or too large to check): inputs/a.pdf]")
   })
 
   it('the "" resume prompt stays a stream with no message, even with files left out', async () => {

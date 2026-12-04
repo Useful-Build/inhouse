@@ -148,6 +148,33 @@ describe('with the real object gate (failure 2)', () => {
   })
 })
 
+describe('the mark "members can approve", t:mcp_member_approve (Stage 2 S-40, PR #915 round 1)', () => {
+  const KEY = 't:mcp_member_approve'
+  it('is a brand setting only: the personal and technical routes refuse it, and write nothing', async () => {
+    const before = await snapshot(db)
+    expect(await json(put('personal', KEY, { value: 'mcp:notes', ifRev: 0 }, member, 'member').res)).toEqual({ status: 404, body: { error: { code: 'not_found', reason: 'wrong_scope' } } })
+    expect(await json(put('personal', KEY, { value: 'mcp:notes', ifRev: 0 }, admin, 'admin').res)).toEqual({ status: 404, body: { error: { code: 'not_found', reason: 'wrong_scope' } } })
+    expect(await json(inhousePut(KEY, { value: 'mcp:notes', ifRev: 0 }).res)).toEqual({ status: 404, body: { error: { code: 'not_found', reason: 'wrong_scope' } } })
+    expect(await snapshot(db)).toEqual(before)
+  })
+  it("an Admin's change writes one setting.changed line by the Admin, with the tool's id as it is (audit-safe); a bad value writes nothing", async () => {
+    let before = await lastLineId(db)
+    expect(await json(put('brand', KEY, { value: 'mcp:notes', ifRev: 0 }).res)).toMatchObject({ status: 200, body: { key: KEY, value: 'mcp:notes', rev: 1 } })
+    let lines = await linesSince(db, before)
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatchObject({ actor_id: admin, action: 'setting.changed', target_id: KEY })
+    expect(JSON.parse(lines[0].args_json)).toEqual({ scope: 'brand', key: KEY, value: 'mcp:notes' })
+    before = await lastLineId(db)
+    expect(await json(put('brand', KEY, { value: null, ifRev: 1 }).res)).toMatchObject({ status: 200, body: { value: null, rev: 2 } })
+    lines = await linesSince(db, before)
+    expect(lines).toHaveLength(1)
+    expect(JSON.parse(lines[0].args_json)).toEqual({ scope: 'brand', key: KEY, value: null })
+    const unchanged = await snapshot(db)
+    for (const bad of ['shopify:store', 'mcp:Notes', 'notes', true, 'mcp:a']) expect((await json(put('brand', KEY, { value: bad, ifRev: 2 }).res)).status, String(bad)).toBe(400)
+    expect(await snapshot(db)).toEqual(unchanged)
+  })
+})
+
 describe('the Inhouse spend ceiling, s:cap_ceiling (A3)', () => {
   const cap = (value: unknown, ifRev: number) => json(put('brand', 's:cap', { value, ifRev }).res)
   const ceiling = (value: unknown, ifRev: number) => json(inhousePut('s:cap_ceiling', { value, ifRev }).res)

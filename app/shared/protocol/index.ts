@@ -9,16 +9,19 @@
 // The one open shape is the SDK message inside an `sdk` event, passed through as data.
 import { z } from 'zod'
 import { badFileName } from '../files/names.ts'
-import { BrandSkillFiles } from './brand-skills.ts'
+import { BrandSkillFiles, brandSkillBytes } from './brand-skills.ts'
+import { SKILLS_V5_BODY_MAX, SKILLS_V5_BYTES_MAX, SKILLS_V5_SKILLS_MAX } from './skill-caps.ts'
 
-export const PROTOCOL_VERSION = 4
+export const PROTOCOL_VERSION = 6
 /**
  * The versions this side speaks. The rule: the current one and the one before, so a Worker one version ahead still runs
  * chats. v1 was never deployed, so the rule started at v2. v3 (P6a, brand skills) adds `RunStart.brandSkills`, optional:
  * a v2 start is a v3 start without it. v4 (Stage 1, M1-E) adds the helper keys below the same way, so one schema reads
- * v3 and v4, and v2 is no longer spoken.
+ * v3 and v4, and v2 is no longer spoken. v5 (S-16) adds `FileCaps.maxAnswerBytes`, optional, the same way, so one schema
+ * reads v4 and v5, and v3 is no longer spoken. v6 (S-34) widens `RunStart.brandSkills` (35 skills, 24,000-character bodies,
+ * 384 KiB) in the same schema, so one schema reads v5 and v6, and v4 is no longer spoken.
  */
-export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 3]
+export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 5]
 /** The first version whose `RunStart` may carry `brandSkills`. */
 export const BRAND_SKILLS_VERSION = 3
 /**
@@ -28,6 +31,17 @@ export const BRAND_SKILLS_VERSION = 3
  * (`auditEntryForPeer`, on both of the entry's wire paths: `AuditPost` and the `audit` run event).
  */
 export const HELPERS_VERSION = 4
+/**
+ * The first version whose `RunStart.fileCaps` may carry `maxAnswerBytes` (S-16). The Worker drops it for a runner below
+ * it (`startForPeer`); that runner has no total of its own, and the Worker enforces the answer's total either way.
+ */
+export const ANSWER_BYTES_VERSION = 5
+/**
+ * The first version whose `RunStart.brandSkills` may exceed the v5 caps (S-34: 35 skills, 24,000-character bodies, 384 KiB).
+ * A runner below it has a strict schema of 25, 12,000 and 192 KiB, so the Worker cuts the list to those for it
+ * (`startForPeer`), in name order, rather than have every chat of someone over them refused.
+ */
+export const SKILL_CAPS_VERSION = 6
 
 /** The start keys a runner below `HELPERS_VERSION` doesn't know (its strict schema would refuse the start). */
 export const HELPER_START_KEYS = ['agents', 'subagentModel', 'actions'] as const
@@ -35,8 +49,10 @@ export const HELPER_START_KEYS = ['agents', 'subagentModel', 'actions'] as const
 export const HELPER_AUDIT_KEYS = ['agentId', 'inputSha256'] as const
 
 /**
- * A start as a runner speaking `version` may get it: without `brandSkills` below `BRAND_SKILLS_VERSION`, and without
- * the helper keys below `HELPERS_VERSION`. `dropped` names what was left out (for the log).
+ * A start as a runner speaking `version` may get it: without `brandSkills` below `BRAND_SKILLS_VERSION`, without the
+ * helper keys below `HELPERS_VERSION`, without `fileCaps.maxAnswerBytes` below `ANSWER_BYTES_VERSION`, and with its skills cut
+ * to the v5 caps below `SKILL_CAPS_VERSION`. `dropped`
+ * names what was left out (for the log).
  */
 export function startForPeer<T extends Record<string, unknown>>(start: T, version: number): { start: T; dropped: string[] } {
   const out: Record<string, unknown> = { ...start }
@@ -47,6 +63,27 @@ export function startForPeer<T extends Record<string, unknown>>(start: T, versio
   }
   if (version < BRAND_SKILLS_VERSION) drop('brandSkills')
   if (version < HELPERS_VERSION) for (const k of HELPER_START_KEYS) drop(k)
+  if (version < SKILL_CAPS_VERSION && Array.isArray(out.brandSkills)) {
+    const all = (out.brandSkills as { name: string; description: string; body: string }[]).toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    const kept: typeof all = []
+    let bytes = 0
+    for (const s of all) {
+      // UTF-16 units, as a v5 runner counts (`body.length`): its 12,000 is not 12,000 code points (an emoji is two units).
+      if (s.body.length > SKILLS_V5_BODY_MAX) continue
+      const b = brandSkillBytes(s)
+      if (kept.length >= SKILLS_V5_SKILLS_MAX || bytes + b > SKILLS_V5_BYTES_MAX) break
+      kept.push(s)
+      bytes += b
+    }
+    if (kept.length < all.length) dropped.push('brandSkills (over v5 caps)')
+    out.brandSkills = kept
+  }
+  const caps = out.fileCaps
+  if (version < ANSWER_BYTES_VERSION && typeof caps === 'object' && caps !== null && 'maxAnswerBytes' in caps) {
+    const { maxAnswerBytes, ...rest } = caps as Record<string, unknown>
+    out.fileCaps = rest
+    if (maxAnswerBytes !== undefined) dropped.push('fileCaps.maxAnswerBytes')
+  }
   return { start: out as T, dropped }
 }
 
@@ -90,10 +127,13 @@ const Id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
 const SessionId = z.uuid()
 const Hostname = z.string().regex(/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/)
 
-/** Caps on the files a run saves from `outputs/` and restores on resume. */
+/** Caps on the files a run saves from `outputs/`, and the budget for bringing the chat's files back at its start. */
 export const FileCaps = z.strictObject({
   maxFileBytes: z.int().positive(),
   maxFilesPerTurn: z.int().positive(),
+  /** The total bytes of one answer's saved files. Optional so a run start without it still parses (older fixtures); the Worker enforces it either way. */
+  maxAnswerBytes: z.int().positive().optional(),
+  /** The automatic restore budget: bytes of the chat's files the runner brings into the work folder at a run's start (a per-run count in the runner, not a server limit). */
   maxRestoreBytes: z.int().nonnegative(),
   /** Allowed content types, as detected from magic bytes (e.g. `application/pdf`). */
   allowedTypes: z.array(z.string().regex(/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/)).max(64),
@@ -160,8 +200,10 @@ export const ATTACHMENTS_MAX = 10
 /**
  * The runner's cap on a `POST /runs` body, in bytes. JSON can escape one prompt character as six bytes (`\u0000`), so
  * the cap fits a prompt at its cap written that way, plus every other field at its own cap (checked in wire.test.ts).
+ * S-34: 3 MiB (it was 2): a run's skills may total 384 KiB, which JSON writes as 768 KiB at most, and that on top of the
+ * rest at their caps went past 2 MiB (2.49 MB measured). Real starts are a few KB; this is only the ceiling.
  */
-export const RUN_START_MAX_BYTES = 2 * 1024 * 1024
+export const RUN_START_MAX_BYTES = 3 * 1024 * 1024
 
 const utf8 = new TextEncoder()
 

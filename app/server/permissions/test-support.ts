@@ -3,6 +3,7 @@
 import type { MemberRole } from '../../shared/contract/members.ts'
 import { CEILING_LIMIT_DEFAULTS } from './ceiling.ts'
 import { MCP_WRITES_KEY } from './mcp-writes.ts'
+import { MEMBERS_APPROVE_KEY } from './members-approve.ts'
 import type { CeilingFacts, GrantFacts, WriteOperationKey } from './types.ts'
 import { scopeKeyOf } from './resolve.ts'
 
@@ -30,7 +31,24 @@ export async function resetPermissions(db: D1Database): Promise<void> {
     db.prepare('DELETE FROM connector_accounts'),
     // Stage 2 A6: the master switch for connected tools' writes (the claim reads it): back to missing, which is on.
     db.prepare(`DELETE FROM settings WHERE owner = 'brand' AND key = '${MCP_WRITES_KEY}'`),
+    // Stage 2 S-40: the connected tool members may approve (the claim and the answer read it): back to none.
+    db.prepare(`DELETE FROM settings WHERE owner = 'brand' AND key = '${MEMBERS_APPROVE_KEY}'`),
   ])
+}
+
+/**
+ * Stage 2 S-40: `t:mcp_member_approve` stored as this exact text (`settings.value_json`: `'"mcp:notes"'`, or any forged
+ * text), or no row at all (null).
+ */
+export async function membersApproveSetting(db: D1Database, valueJson: string | null): Promise<void> {
+  if (valueJson === null) {
+    await db.prepare(`DELETE FROM settings WHERE owner = 'brand' AND key = '${MEMBERS_APPROVE_KEY}'`).run()
+    return
+  }
+  await db.prepare(
+    `INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', '${MEMBERS_APPROVE_KEY}', ?, 1, 1, 'admin', 'r')
+     ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json, rev = rev + 1`,
+  ).bind(valueJson).run()
 }
 
 /**

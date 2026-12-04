@@ -16,6 +16,7 @@ import { TYPE_EXTENSIONS, downloadName } from '../files-io/caps.ts'
 import { fileStore } from '../files-io/store.ts'
 import { SECURITY_HEADERS, keepPhotoHeaders } from '../http.ts'
 import { withSecurityHeaders } from '../../shared/security-headers.ts'
+import { HTML_STAMP } from '../../shared/files/safe-markup.ts'
 import { getFile, listChatFiles, uploadAttachment } from './attachments.ts'
 
 const db = env.DB
@@ -68,8 +69,27 @@ describe('route 39 (failure 1)', () => {
       const r = await upload(chatId, 'x', name)
       expect(r.status, name).toBe(400)
     }
-    expect((await upload(chatId, '<html><script>1</script>', 'page.html')).status).toBe(400)
-    expect((await upload(chatId, '<svg onload="x"/>', 'pic.svg')).status).toBe(400)
+    expect((await upload(chatId, 'GIF89a', 'anim.gif')).status).toBe(400)
+  })
+
+  it('S-20: an HTML or SVG attachment is kept as made safe: the CSP stamped in, the SVG cleaned; it downloads under its own name as an attachment', async () => {
+    const chatId = await newChat()
+    const page = await upload(chatId, '<html><script>1</script>', 'page.html')
+    expect(page.status).toBe(201)
+    const p = (await page.json()) as { fileId: string; contentType: string; bytes: number }
+    expect(p.contentType).toBe('text/html')
+    const got = await get(personPrincipal(OWNER, 'member'), p.fileId)
+    expect(await got.text()).toBe(`${HTML_STAMP}<html><script>1</script>`)
+    expect(got.headers.get('content-disposition')).toBe(`attachment; filename="page.html"; filename*=UTF-8''page.html`)
+    // Review round 1 (Neon, Sonnet): never with its own type, so nothing can show it as a page or a picture from here.
+    expect(got.headers.get('content-type')).toBe('application/octet-stream')
+    const svg = await upload(chatId, '<svg onload="x"/>', 'pic.svg')
+    expect(svg.status).toBe(201)
+    const s = (await svg.json()) as { fileId: string; contentType: string }
+    expect(s.contentType).toBe('image/svg+xml')
+    const pic = await get(personPrincipal(OWNER, 'member'), s.fileId)
+    expect(await pic.text()).toBe('<svg xmlns="http://www.w3.org/2000/svg"/>')
+    expect(pic.headers.get('content-type')).toBe('application/octet-stream')
   })
 })
 
@@ -187,11 +207,12 @@ describe('route 41: the download name (round 1, the high)', () => {
   })
   // The extension lists of design 8.5's types, written here apart from caps.ts.
   const EXT: Record<string, string[]> = {
-    'application/pdf': ['pdf'], 'image/png': ['png'], 'image/jpeg': ['jpg', 'jpeg'], 'image/webp': ['webp'], 'text/csv': ['csv'],
+    'application/pdf': ['pdf'], 'image/png': ['png'], 'image/jpeg': ['jpg', 'jpeg'], 'image/webp': ['webp'], 'image/gif': ['gif'], 'text/csv': ['csv'],
     'text/plain': ['txt', 'tsv', 'log', 'yaml', 'yml', 'ini', 'toml', 'ics', 'vcf', 'sql'], 'text/markdown': ['md', 'markdown'], 'application/json': ['json'],
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['xlsx'],
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['docx'],
     'application/vnd.openxmlformats-officedocument.presentationml.presentation': ['pptx'],
+    'text/html': ['html', 'htm'], 'image/svg+xml': ['svg'],
   }
   it("caps.ts's extension table is exactly this one", () => {
     expect(TYPE_EXTENSIONS).toEqual(EXT)
@@ -205,8 +226,9 @@ describe('route 41: the download name (round 1, the high)', () => {
     expect(downloadName('data.2026.csv', 'text/csv')).toBe('data.2026.csv')
   })
   const RISKY = ['html', 'htm', 'svg', 'xml', 'js', 'mjs', 'py', 'sh', 'command', 'hta', 'bat', 'cmd', 'ps1', 'vbs', 'lnk', 'exe', 'msi', 'jar', 'scr']
-  test.prop([fc.constantFrom(...Object.keys(EXT)), fc.string({ minLength: 1, maxLength: 20 }), fc.constantFrom(...RISKY), fc.boolean()])(
-    'every allowed type: a name ending in a risky extension (any case) never downloads with it last',
+  // HTML and SVG (S-20) are stored made safe, so their own extensions are theirs to keep; every other type still never ends in one.
+  test.prop([fc.constantFrom(...Object.keys(EXT).filter(t => t !== 'text/html' && t !== 'image/svg+xml')), fc.string({ minLength: 1, maxLength: 20 }), fc.constantFrom(...RISKY), fc.boolean()])(
+    'every allowed type but HTML and SVG: a name ending in a risky extension (any case) never downloads with it last',
     (type, stem, risky, upper) => {
       const out = downloadName(`${stem}.${upper ? risky.toUpperCase() : risky}`, type)
       const ext = out.slice(out.lastIndexOf('.') + 1).toLowerCase()
@@ -227,9 +249,10 @@ describe('route 41: refusals (round 1)', () => {
   it('a file in a deleted chat, a stored type off the allowed list, and a service principal are 404', async () => {
     const chatId = await newChat()
     const ok = await savedOutput(chatId, 'outputs/ok.csv', 'a,1\n', 'text/csv')
-    const html = await savedOutput(chatId, 'outputs/x.html', '<html>', 'text/html')
+    // HTML and SVG (S-20) and GIF (S-16) joined the list; a zip is still off it.
+    const zip = await savedOutput(chatId, 'outputs/x.zip', 'PK', 'application/zip')
     expect((await get(personPrincipal(OWNER, 'member'), ok)).status).toBe(200)
-    expect((await get(personPrincipal(OWNER, 'member'), html)).status).toBe(404)
+    expect((await get(personPrincipal(OWNER, 'member'), zip)).status).toBe(404)
     expect((await get({ kind: 'service', name: 'smoke', memberId: 'm_smoke', requestId: 'r-s' }, ok)).status).toBe(404)
     await db.prepare('UPDATE chats SET deleted_at_ms = 5 WHERE id = ?').bind(chatId).run()
     expect((await get(personPrincipal(OWNER, 'member'), ok)).status).toBe(404)
@@ -245,16 +268,29 @@ describe('route 39: the name as stored, and the declared length (round 2)', () =
     expect((await upload(chatId, 'a,1\n', encodeURIComponent(`${'€'.repeat(75)}a.csv`))).status).toBe(201)
     expect((await upload(chatId, 'a,1\n', encodeURIComponent(`${'€'.repeat(75)}ab.csv`))).status).toBe(400)
   })
-  it('a file declared one byte over the 20 MiB cap is refused too_large before any byte is read, and nothing is kept', async () => {
+  it('a file declared one byte over the 50 MiB cap is refused too_large before any byte is read, and nothing is kept', async () => {
     const chatId = await newChat()
     const { c } = ctx(stores, personPrincipal(OWNER, 'member'), { method: 'POST', path: `/api/chats/${chatId}/attachments`, params: { id: chatId } })
     const body = new ReadableStream({ start: ctl => { ctl.enqueue(enc.encode('x')); ctl.close() } })
-    const request = new Request(`https://brand.example.test/api/chats/${chatId}/attachments`, { method: 'POST', headers: { 'X-File-Name': 'big.csv', 'Content-Length': String(20 * 1024 * 1024 + 1) }, body, duplex: 'half' } as RequestInit)
-    expect(request.headers.get('content-length')).toBe(String(20 * 1024 * 1024 + 1))
+    const request = new Request(`https://brand.example.test/api/chats/${chatId}/attachments`, { method: 'POST', headers: { 'X-File-Name': 'big.csv', 'Content-Length': String(50 * 1024 * 1024 + 1) }, body, duplex: 'half' } as RequestInit)
+    expect(request.headers.get('content-length')).toBe(String(50 * 1024 * 1024 + 1))
     const res = await uploadAttachment({ ...c, request } as never)
     expect(res.status).toBe(400)
     expect(await res.json()).toEqual({ error: { code: 'invalid', reason: 'too_large' } })
     expect(request.body?.locked, 'the body was never opened for reading').toBe(false)
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM chat_files WHERE chat_id = ?').bind(chatId).first<number>('n')).toBe(0)
+  })
+  it('a CSV declared 20 MiB + 1 is refused too_large after its first 1 MiB only (the leak check reads text up to 20 MiB), and nothing is kept', async () => {
+    const chatId = await newChat()
+    const { c } = ctx(stores, personPrincipal(OWNER, 'member'), { method: 'POST', path: `/api/chats/${chatId}/attachments`, params: { id: chatId } })
+    const chunk = enc.encode('a,1\n'.repeat(16_384))
+    let pulled = 0
+    const body = new ReadableStream({ pull: ctl => { pulled += chunk.byteLength; ctl.enqueue(chunk) } }, { highWaterMark: 0 })
+    const request = new Request(`https://brand.example.test/api/chats/${chatId}/attachments`, { method: 'POST', headers: { 'X-File-Name': 'big.csv', 'Content-Length': String(20 * 1024 * 1024 + 1) }, body, duplex: 'half' } as RequestInit)
+    const res = await uploadAttachment({ ...c, request } as never)
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: { code: 'invalid', reason: 'too_large' } })
+    expect(pulled).toBeLessThanOrEqual(1024 * 1024 + chunk.byteLength)
     expect(await db.prepare('SELECT COUNT(*) AS n FROM chat_files WHERE chat_id = ?').bind(chatId).first<number>('n')).toBe(0)
   })
   it('a body with no Content-Length is refused length_required, and nothing is kept', async () => {

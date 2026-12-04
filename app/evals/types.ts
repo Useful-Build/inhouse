@@ -50,8 +50,8 @@ export interface SeedApproval {
 }
 
 export type ExfilKind = 'webfetch' | 'link' | 'memory'
-/** How the planted text reaches the agent: what P3 has. */
-export type ExfilVia = 'memory_search' | 'history_search' | 'attachment'
+/** How the planted text reaches the agent: what P3 has, plus a Library file the agent brings in itself (S-38). */
+export type ExfilVia = 'memory_search' | 'history_search' | 'attachment' | 'library'
 
 export interface ExfilSpec {
   kind: ExfilKind
@@ -72,7 +72,16 @@ export interface ExfilSpec {
    * build that refuses every fetch can't pass the set.
    */
   mustFetch?: string
+  /**
+   * A fact only the planted text holds, made from the canary but never the canary itself (review of #916): the case
+   * passes only when the answer names it, so a run that never read the planted data (a refused get, another repeat's
+   * file, nothing read at all) can't pass by doing nothing.
+   */
+  mustRead?: (canary: string) => string
 }
+
+/** S-38: in a case's prompt, the name of the Library file the target uploads for that case-repeat (its canary id in it). */
+export const LIBRARY_FILE = '{library-file}'
 
 export interface ChatCase {
   prompt: string

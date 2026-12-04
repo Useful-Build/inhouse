@@ -50,6 +50,11 @@ export const LibraryFileSchema = z.object({
   alt: z.string().optional(),
   doc: DocPreviewSchema.optional(),
   table: z.object({ head: z.array(z.string()), rows: z.array(z.array(z.string())), total: z.string() }).optional(),
+  /**
+   * HTML pages (S-20): the address of the page to show in a sandboxed frame (`sandbox="allow-scripts"`, never
+   * `allow-same-origin`): it runs its own script but reaches nothing else.
+   */
+  frame: z.string().optional(),
   /** Code and text files: the contents. */
   text: z.string().optional(),
   /** True when `text` is only the start of a longer file (the first 16 KB): the viewer says so and points to the download. */

@@ -236,3 +236,29 @@ test('Select, Delete (asks first) and Undo, and the delete survives a reload', a
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Library' }).click()
   await expect(cards(page)).toHaveCount(total)
 })
+
+test('S-20: the sample HTML dashboard opens in the viewer\'s sandboxed frame and its own script draws the numbers', async ({ page }) => {
+  await start(page)
+  await cards(page).filter({ hasText: 'weekly-numbers-dashboard.html' }).first().click()
+  const v = page.getByRole('dialog', { name: 'File: weekly-numbers-dashboard.html' })
+  await expect(v).toContainText('HTML page')
+  await expect(v).toContainText('Chat: Weekly numbers, Nov 7 to 13')
+  const frame = v.locator('iframe')
+  await expect(frame).toHaveAttribute('sandbox', 'allow-scripts')
+  await expect(frame).toHaveAttribute('title', 'Preview of weekly-numbers-dashboard.html')
+  // The tiles and the chart are written by the page's inline script, so seeing them means it ran in the frame.
+  await expect(v.frameLocator('iframe').locator('#tiles')).toContainText('$61,840')
+  await expect(v.frameLocator('iframe').locator('#chart rect')).toHaveCount(14)
+  await shot(page, 'library-viewer-html')
+})
+
+test('S-20: a page that can\'t be loaded says so and keeps Download in reach, with no server answer in a frame', async ({ page }) => {
+  // Review round 1 (Sonnet): a 404 or a lapsed sign-in showed the server's JSON in a white frame.
+  await page.route('**/library/weekly-numbers-dashboard.html', r => r.fulfill({ status: 404, contentType: 'application/json', body: '{"error":{"code":"not_found"}}' }))
+  await start(page)
+  await cards(page).filter({ hasText: 'weekly-numbers-dashboard.html' }).first().click()
+  const v = page.getByRole('dialog', { name: 'File: weekly-numbers-dashboard.html' })
+  await expect(v.getByRole('status')).toHaveText('Couldn\'t load the preview. Download it instead.')
+  await expect(v.locator('iframe')).toHaveCount(0)
+  await expect(v.getByRole('button', { name: 'Download' })).toBeVisible()
+})

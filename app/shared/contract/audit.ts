@@ -84,6 +84,8 @@ const RoutePatternSchema = z.enum([
   // P4's brand_data GET routes (Sonnet M-4): the Routines page, Today, Activity and the Library, so Inhouse under a live
   // grant gets data, not 503 ("no line, no data").
   '/api/routines', '/api/today', '/api/activity', '/api/library', '/api/library/:id/download',
+  // S-20 (route 172): an HTML or SVG file's preview.
+  '/api/library/:id/preview',
   // P6a (PR0, route 77): the waiting team facts, admins and the Inhouse team under a live grant.
   '/api/memory/waiting',
   // P6a brand skills (route 84): a skill's full text is brand data (the list, route 79, is technical and needs no grant).
@@ -147,16 +149,17 @@ export const RoutineChangeSchema = z.enum(['instruction', 'schedule', 'missed'])
 export const TodayItemIdSchema = z.string().regex(new RegExp(`^p_(?:${RANDOM}|check_\\d{4}-\\d{2}-\\d{2}_(?:incomplete|failed|not_run|not_connected|off)_[A-Za-z0-9_-]{8,43})$`))
 /**
  * P3's chat file type list (server/files-io/caps.ts `FILE_CAPS.allowedTypes`; audit.test.ts keeps the two equal): the
- * sniffer's type of a Library upload. HTML and SVG are never here.
+ * sniffer's type of a Library upload. HTML and SVG since S-20 (kept as the save made them safe).
  */
 export const LibraryTypeSchema = z.enum([
-  'application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'text/csv', 'text/plain', 'text/markdown', 'application/json',
+  'application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'image/gif', 'text/csv', 'text/plain', 'text/markdown', 'application/json',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'text/html', 'image/svg+xml',
 ])
-/** P3's chat file cap (20 MiB, caps.ts `maxFileBytes`). */
-const LIBRARY_MAX_BYTES = 20_971_520
+/** P3's chat file cap (50 MiB, caps.ts `maxFileBytes`; audit.test.ts keeps the two equal). */
+const LIBRARY_MAX_BYTES = 52_428_800
 const FileIdsSchema = z.array(FileIdSchema).min(1).max(100)
 // P5 (p5-w1): a connector account and how a connect ended. W3's audit block reuses both.
 /** The hub's account id (H0's pattern, app/hub/index/schemas.ts `ACCOUNT_ID`): `slack:workspace`, `shopify:store`. */

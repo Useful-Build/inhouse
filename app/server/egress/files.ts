@@ -1,7 +1,8 @@
 // The files route (p3-design 8.5), the chat always the grant's: `GET /files/` lists the chat's current saved files
-// (attachments first), `GET /files/<path>` reads one, `PUT /files/<path>` saves one, only under `outputs/`. A PUT takes
-// one of the turn's 20 output slots with a conditional insert, streams the body into R2 (files-io/bytes.ts: its
-// declared length, 20 MiB at most; the type by magic bytes from its first bytes; the `x-inhouse-sha256` against the
+// (attachments first), `GET /files/<path>` reads one (304 for a binary file the runner already holds, named by its own
+// hash), `PUT /files/<path>` saves one, only under `outputs/`. A PUT takes
+// one of the turn's 50 output slots with a conditional insert, streams the body into R2 (files-io/bytes.ts: its
+// declared length, 50 MiB at most; the type by magic bytes from its first bytes; the `x-inhouse-sha256` against the
 // bytes, before the last of them is written) with that checksum (R2 verifies and keeps it), and leaves the row `pending`
 // until the runner's `file_saved` confirms it. Any refusal after the slot was taken frees the slot in the same `finally`.
 // `<path>` arrives with each segment `encodeURIComponent`-encoded. A text-like GET is captured for the fetch leak check
@@ -9,12 +10,12 @@
 // (200,000), or more than the live filters have room for, refuse it (`FILE_TOO_MANY_TOKENS`), and any other capture
 // failure refuses it too (fail closed).
 import { badFileName } from '../../shared/files/names.ts'
-import { FILE_TOO_MANY_TOKENS } from '../../shared/protocol/file-refusals.ts'
+import { FILE_TOO_BIG_TO_CHECK, FILE_TOO_MANY_TOKENS } from '../../shared/protocol/file-refusals.ts'
 import { chatFileKey } from '../db/r2-keys.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
-import { streamFile } from '../files-io/bytes.ts'
+import { declaredLength, streamFile } from '../files-io/bytes.ts'
 import type { FileRefusal } from '../files-io/bytes.ts'
-import { FILE_CAPS } from '../files-io/caps.ts'
+import { FILE_CAPS, TEXT_READ_MAX_BYTES } from '../files-io/caps.ts'
 import type { EgressDeps } from './deps.ts'
 import { jsonAnswer } from './http.ts'
 import { isTextLikeContentType, TaintOverflowError, type CaptureTaint } from './taint.ts'
@@ -52,9 +53,22 @@ export async function filesRoute(
 
   if (request.method === 'GET') {
     const f = await d.files.currentAt(chatId, path)
-    const body = f ? await d.files.readBytes(f) : null
-    if (!f || !body) return jsonAnswer({ error: 'not_found' }, 404)
+    if (!f) return jsonAnswer({ error: 'not_found' }, 404)
+    // A runner that already holds this file (a warm one's copy from an earlier run) names its bytes' hash in
+    // `x-inhouse-sha256`: when the stored file is binary (nothing in it is captured) and the hash is its own, nothing is
+    // sent (304). This file's stored type decides, never the runner's look at its copy, and a text file is always served,
+    // so each run's read of it is captured for the leak check (review of #916).
+    const held = request.headers.get('x-inhouse-sha256')
+    if (held !== null && held === f.sha256 && !isTextLikeContentType(f.contentType)) return new Response(null, { status: 304 })
+    const body = await d.files.readBytes(f)
+    if (!body) return jsonAnswer({ error: 'not_found' }, 404)
     if (isTextLikeContentType(f.contentType)) {
+      // The leak check holds the bytes and their text at once: a Worker can't for a 50 MB file (see TEXT_READ_MAX_BYTES).
+      if (f.bytes > TEXT_READ_MAX_BYTES) {
+        await body.cancel()
+        d.log({ event: 'egress_taint_capture_refused', route: 'files', reason: 'too_big_to_check', runner: d.runner })
+        return jsonAnswer({ error: FILE_TOO_BIG_TO_CHECK.error }, FILE_TOO_BIG_TO_CHECK.status)
+      }
       const bytes = new Uint8Array(await new Response(body).arrayBuffer())
       try {
         await captureTaint(new TextDecoder('utf-8', { fatal: false }).decode(bytes), { route: 'files', contentType: f.contentType })
@@ -76,28 +90,59 @@ export async function filesRoute(
   const claimed = request.headers.get('x-inhouse-sha256')
   if (claimed === null || !SHA256.test(claimed)) return jsonAnswer({ error: 'hash' }, 400)
 
+  // The declared length is checked before anything is reserved or written: a PUT that can't be kept (no length, one file
+  // over the cap, bytes the answer has no room for) never opens its body and never reaches R2.
+  const declared = declaredLength(request)
+  if (declared === null) return jsonAnswer({ error: 'length_required' }, 400)
+  if (declared > FILE_CAPS.maxFileBytes) return jsonAnswer({ error: 'too_large' }, 413)
   const id = d.newFileId()
   const name = path.slice(path.lastIndexOf('/') + 1)
   const r2Key = chatFileKey(chatId, id)
-  if (!(await d.files.reserveOutput({ id, chatId, turnId: grant.turnId, path, name, r2Key, nowMs: d.now() }, FILE_CAPS.maxFilesPerTurn))) {
-    return jsonAnswer({ error: 'too_many' }, 409)
+  // The slot and the declared bytes are taken in one conditional insert, so once an answer is full every later PUT is
+  // refused here and none of them commits a byte to R2.
+  if (!(await d.files.reserveOutput({ id, chatId, turnId: grant.turnId, path, name, r2Key, nowMs: d.now(), bytes: declared }, FILE_CAPS.maxFilesPerTurn, { max: FILE_CAPS.maxAnswerBytes }))) {
+    const held = await d.files.turnOutputs(grant.turnId)
+    return held.count >= FILE_CAPS.maxFilesPerTurn ? jsonAnswer({ error: 'too_many' }, 409) : jsonAnswer({ error: 'answer_too_large' }, 413)
   }
   let kept = false
+  /** R2 accepted the object: from here a failure must not leave it behind. */
+  let written = false
   try {
-    const saved = await streamFile(request, name, { max: FILE_CAPS.maxFileBytes, sha256: claimed, put: (body, contentType) => d.files.putBytes(r2Key, body, claimed, contentType) })
+    // `exact`: R2 checks the stored bytes against the runner's hash, and the runner confirms the save by it, so an HTML or
+    // SVG file must come already made safe (the runner does it, with the same code) rather than be changed here. So what's
+    // kept is the declared length, the bytes this answer reserved above.
+    const saved = await streamFile(request, name, { max: FILE_CAPS.maxFileBytes, textMax: TEXT_READ_MAX_BYTES, sha256: claimed, exact: true, put: (body, contentType) => d.files.putBytes(r2Key, body, claimed, contentType) })
     if ('refused' in saved) return jsonAnswer({ error: saved.refused }, REFUSED_STATUS[saved.refused])
     if ('failed' in saved) {
       const e = saved.failed
       d.log({ event: 'egress_file_save_failed', route: 'files', error: e instanceof Error ? e.name : 'unknown' })
       return jsonAnswer({ error: 'save_failed' }, 502)
     }
-    // No row changed: the slot is gone, so nothing could confirm these bytes. The object is left to the orphan sweep.
+    written = true
+    // No row changed: the slot is gone (the sweep expired it, or a purge deleted it), so nothing could confirm these
+    // bytes: the object is deleted below, not left for the orphan sweep. A completion that throws is cleaned up the same way.
     if (!(await d.files.completeOutput(id, { contentType: saved.contentType, bytes: saved.bytes, sha256: saved.sha256 }))) {
       return jsonAnswer({ error: 'conflict' }, 409)
     }
     kept = true
     return jsonAnswer({ path, bytes: saved.bytes, contentType: saved.contentType }, 201)
   } finally {
-    if (!kept) await d.files.dropOutput(id)
+    if (!kept) {
+      await d.files.dropOutput(id)
+      if (written) await discardObject(d, id, r2Key)
+    }
+  }
+}
+
+/**
+ * Deletes the object of an output that wasn't kept, once the ledger says the row isn't saved. A cleanup that fails is
+ * logged and the object is left to the orphan sweep: the answer to the PUT is already the failure that got us here.
+ */
+async function discardObject(d: EgressDeps, id: string, r2Key: string): Promise<void> {
+  try {
+    if ((await d.files.outputState(id)) === 'saved') return
+    await d.files.deleteBytes(r2Key)
+  } catch (e) {
+    d.log({ event: 'egress_file_cleanup_failed', route: 'files', error: e instanceof Error ? e.name : 'unknown' })
   }
 }

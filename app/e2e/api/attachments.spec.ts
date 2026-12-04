@@ -26,6 +26,9 @@ async function seedChat(request: APIRequestContext, who: typeof dana): Promise<s
   chatIds.push(id)
   return id
 }
+const CSP_META = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">`
+/** What the stamp adds after the CSP (S-20 review round 1): no DNS prefetch, and WebRTC taken away before the page's own script. */
+const STAMP = `${CSP_META}<meta http-equiv="x-dns-prefetch-control" content="off"><script>for(const k of['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection'])Object.defineProperty(globalThis,k,{value:undefined,writable:false,configurable:false})</script>`
 const upload = (request: APIRequestContext, who: typeof dana, chatId: string, name: string, body: string | Buffer, extra: Record<string, string> = {}) =>
   call(request, who, 'POST', `/api/chats/${chatId}/attachments`, { bytes: Buffer.from(body), headers: { 'X-File-Name': encodeURIComponent(name), ...extra } })
 
@@ -72,6 +75,23 @@ test('two uploads with one name never collide: each has its own path', async ({ 
   expect(a.json.path).not.toBe(b.json.path)
   const list = await call(request, dana, 'GET', `/api/chats/${chatId}/files`)
   expect(list.json.items).toHaveLength(2)
+})
+
+test('a GIF is accepted and served back byte for byte as image/gif; a .gif that is not a GIF is refused and nothing is kept (S-16)', async ({ request }) => {
+  const chatId = await seedChat(request, dana)
+  const gif = Buffer.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x21, 0xf9, 0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0x2c, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x02, 0x02, 0x44, 0x01, 0x00, 0x3b])
+  const up = await upload(request, dana, chatId, 'anim.gif', gif)
+  expect(up.status, up.text).toBe(201)
+  expect(up.json.name).toBe('anim.gif')
+  const got = await call(request, dana, 'GET', `/api/files/${up.json.fileId}`)
+  expect(got.status, got.text).toBe(200)
+  expect(got.bytes.equals(gif)).toBe(true)
+  expect(got.headers['content-type']).toMatch(/^image\/gif/)
+  expect(got.headers['x-content-type-options']).toBe('nosniff')
+  for (const body of [Buffer.from('not a gif at all\n'), Buffer.from('<html><script>1</script>'), Buffer.from([1, 2, 0, 3])]) {
+    expectError(await upload(request, dana, chatId, 'fake.gif', body), 400, 'invalid', 'type_not_allowed')
+  }
+  expect((await call(request, dana, 'GET', `/api/chats/${chatId}/files`)).json.items).toHaveLength(1)
 })
 
 test('"Invoice #1042.pdf" is accepted and kept as "Invoice No. 1042.pdf"; a backslash or a dot segment is still refused (S-14)', async ({ request }) => {
@@ -128,13 +148,28 @@ test('Inhouse is refused without a live grant and reads the list and the file un
   expectError(await upload(request, inhouse, chatId, 'x.csv', 'x\n'), 403, 'forbidden')
 })
 
-test('HTML and SVG are never stored, and a bad name is refused', async ({ request }) => {
+test('HTML is kept with the no-network CSP stamped in and SVG cleaned (S-20); a GIF and a bad name are refused', async ({ request }) => {
   const chatId = await seedChat(request, dana)
-  for (const [name, body] of [['page.html', '<html><script>1</script>'], ['pic.svg', '<svg onload="x"/>']] as const) {
+  // The stamp and the clean-up, written here from the S-20 decision (app/shared/files/safe-markup.ts is the code).
+  const kept: [string, string, string, string][] = [
+    ['page.html', '<html><script>1</script>', 'text/html', `${STAMP}<html><script>1</script>`],
+    ['pic.svg', '<svg onload="x"><script>1</script><image href="https://x.test/a.png"/></svg>', 'image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg"><image/></svg>'],
+  ]
+  for (const [name, body, type, stored] of kept) {
     const r = await upload(request, dana, chatId, name, body)
-    expect(r.status, `${name}: ${r.text}`).toBe(400)
-    expect(r.json.error.code).toBe('invalid')
+    expect(r.status, `${name}: ${r.text}`).toBe(201)
+    expect(r.json.contentType, name).toBe(type)
+    const got = await call(request, dana, 'GET', `/api/files/${r.json.fileId}`)
+    expect(got.bytes.toString(), name).toBe(stored)
+    expect(got.headers['content-disposition'], name).toBe(`attachment; filename="${name}"; filename*=UTF-8''${name}`)
+    expect(got.headers['x-content-type-options'], name).toBe('nosniff')
+    expect(got.headers['content-security-policy'], name).toBe("default-src 'none'; sandbox")
+    // Never with its own type from a chat either: nothing can show it as a page or a picture from route 41.
+    expect(got.headers['content-type'], name).toBe('application/octet-stream')
   }
+  const gif = await upload(request, dana, chatId, 'anim.gif', 'GIF89a')
+  expect(gif.status, gif.text).toBe(400)
+  expect(gif.json.error.code).toBe('invalid')
   for (const name of ['a/b.csv', '', 'x'.repeat(201) + '.csv']) {
     const r = await upload(request, dana, chatId, name, 'a,1\n')
     expect(r.status, `name ${JSON.stringify(name.slice(0, 20))}: ${r.text}`).toBe(400)
@@ -142,16 +177,16 @@ test('HTML and SVG are never stored, and a bad name is refused', async ({ reques
   }
   const noHeader = await call(request, dana, 'POST', `/api/chats/${chatId}/attachments`, { bytes: Buffer.from('a,1\n') })
   expect(noHeader.status, noHeader.text).toBe(400)
-  expect((await call(request, dana, 'GET', `/api/chats/${chatId}/files`)).json.items).toEqual([])
+  expect((await call(request, dana, 'GET', `/api/chats/${chatId}/files`)).json.items.map((i: { name: string }) => i.name).sort()).toEqual(['page.html', 'pic.svg'])
 })
 
-test('a file over the 20 MiB cap is refused and nothing is kept', async ({ request }) => {
-  // The server refuses before reading the body (correct: it never buffers 20 MiB), and wrangler dev's proxy then drops the
+test('a file over the 50 MiB cap is refused and nothing is kept', async ({ request }) => {
+  // The server refuses before reading the body (correct: it never buffers 50 MiB), and wrangler dev's proxy then drops the
   // connection of a client still sending ("Network connection lost", a 500 to the spec). Locally the refusal is proven by
   // server/api/attachments.test.ts (too_large, no byte read, nothing kept); here only a deployed test build runs it.
   test.skip(!process.env.E2E_TEST_BUILD_REMOTE, "wrangler dev's proxy drops an early refusal of a large body; covered by attachments.test.ts locally")
   const chatId = await seedChat(request, dana)
-  const r = await upload(request, dana, chatId, 'big.csv', Buffer.alloc(20 * 1024 * 1024 + 1, 0x61))
+  const r = await upload(request, dana, chatId, 'big.csv', Buffer.alloc(50 * 1024 * 1024 + 1, 0x61))
   expect(r.status, r.text.slice(0, 200)).toBe(400)
   expect(r.json.error.code).toBe('invalid')
   expect((await call(request, dana, 'GET', `/api/chats/${chatId}/files`)).json.items).toEqual([])
@@ -184,6 +219,26 @@ test('a file the agent wrote to outputs/ is listed, and downloads for any member
   }
   // The chat's own file list stays the owner's.
   for (const other of [leo, admin]) expectError(await call(request, other, 'GET', `/api/chats/${chat}/files`), 404, 'not_found')
+})
+
+// S-16: an answer of 25 CSVs and a GIF (past the old 20-file cap) saves whole, and the GIF reads back as image/gif.
+test('an answer with 25 files and a GIF saves them all (S-16)', async ({ request }) => {
+  needsContainer()
+  const chat = await createChat(request, dana)
+  const sent = await send(request, dana, chat, 'scenario:write-many-outputs write the regions')
+  expect(textOf(await answerOf(request, dana, chat, sent.turnId))).toBe('Writing the files.\nSaved 26 files.')
+  let out: { fileId: string; name: string; path: string }[] = []
+  await expect.poll(async () => {
+    const l = await call(request, dana, 'GET', `/api/chats/${chat}/files`)
+    expect(l.status, l.text).toBe(200)
+    out = l.json.items.filter((f: { kind: string }) => f.kind === 'output')
+    return out.length
+  }, { timeout: 60_000, message: 'all 26 files in the chat\'s file list' }).toBe(26)
+  const gif = out.find(f => f.name === 'anim.gif')
+  expect(gif, 'the GIF is among the saved files').toBeDefined()
+  const got = await call(request, dana, 'GET', `/api/files/${gif!.fileId}`)
+  expect(got.status, got.text).toBe(200)
+  expect(got.headers['content-type']).toMatch(/^image\/gif/)
 })
 
 // M6 CAP-01: the agent wrote its file to the work folder's root, which the person never gets, and said it saved it. The

@@ -35,6 +35,7 @@ const ROUTE: Record<string, string> = {
   '/api/activity': 'Activity',
   '/api/library': 'The Library',
   '/api/library/:id/download': 'A Library file',
+  '/api/library/:id/preview': 'A Library file',
   '/api/routines/:id/runs': "A routine's runs",
   '/api/routines/:id/enabled': 'A routine',
   '/api/routines/:id/run': 'A routine',
@@ -61,7 +62,7 @@ const NEED = ['Watch', 'Act', 'Run'] as const
 const SET_ASIDE = { snoozed: 'snoozed an item on Today', dismissed: 'dismissed an item on Today', declined: 'declined an item on Today' } as const
 /** P4: a Library file type, in words (the stored type is the sniffer's, from P3's list). */
 const FILE_TYPE: Record<string, string> = {
-  'application/pdf': 'PDF', 'image/png': 'PNG image', 'image/jpeg': 'JPEG image', 'image/webp': 'WebP image',
+  'application/pdf': 'PDF', 'image/png': 'PNG image', 'image/jpeg': 'JPEG image', 'image/webp': 'WebP image', 'image/gif': 'GIF image',
   'text/csv': 'CSV', 'text/plain': 'Text', 'text/markdown': 'Markdown', 'application/json': 'JSON',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'Spreadsheet',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'Document',

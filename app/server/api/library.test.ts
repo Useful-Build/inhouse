@@ -5,11 +5,13 @@
 //     table in p4-w5 section 1, written out here for the seeded files, never read from the code;
 //  2. a download goes out `inline`, without `nosniff`, the sandbox CSP or `private, no-store`, or with a type the
 //     sniffer didn't set (an HTML or SVG row with its own type);
-//  3. an upload the checks refuse (HTML named .pdf, SVG, one byte over the cap, a wrong hash, R2 failing mid-stream)
-//     leaves a row or an object behind, or a stored type comes from the request;
+//  3. an upload the checks refuse (a GIF, one byte over the cap, a wrong hash, R2 failing mid-stream) leaves a row or an
+//     object behind, or a stored type comes from the request; an HTML or SVG upload is kept as sent, not as made safe;
 //  4. a stale `ifRev` changes some files of a batch; a deleted file still lists or downloads; a restore doesn't bring
 //     it back with `rev + 1`; a delete or restore writes no audit or Activity line, or writes them for a refused batch;
-//  5. a chat output names its chat (title, link) to anyone but the chat's owner.
+//  5. a chat output names its chat (title, link) to anyone but the chat's owner;
+//  6. the preview (row 172, S-20) shows another type, a deleted file or one the viewer can't download; or goes out
+//     without its sandboxing CSP, `nosniff`, `frame-ancestors 'self'` or same-origin only, or loses them in the API's wrap.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -22,7 +24,8 @@ import { libraryStore } from '../files/store.ts'
 import { SECURITY_HEADERS, keepPhotoHeaders } from '../http.ts'
 import { withSecurityHeaders } from '../../shared/security-headers.ts'
 import type { LibraryFile } from '../../shared/contract/library.ts'
-import { deleteLibraryFiles, downloadLibraryFile, listLibrary, restoreLibraryFiles, uploadLibraryFile } from './library.ts'
+import { HTML_STAMP } from '../../shared/files/safe-markup.ts'
+import { deleteLibraryFiles, downloadLibraryFile, listLibrary, previewLibraryFile, restoreLibraryFiles, uploadLibraryFile } from './library.ts'
 
 const db = env.DB
 const stores = openStores(env)
@@ -96,6 +99,7 @@ async function listAll(p: Principal, deleted = false): Promise<LibraryFile[]> {
   return out
 }
 const download = (p: Principal, id: string) => call(downloadLibraryFile, p, { method: 'GET', path: `/api/library/${id}/download`, params: { id } })
+const preview = (p: Principal, id: string) => call(previewLibraryFile, p, { method: 'GET', path: `/api/library/${id}/preview`, params: { id } })
 const del = (p: Principal, items: { id: string; ifRev: number }[]) => call(deleteLibraryFiles, p, { method: 'POST', path: '/api/library/delete', body: { items } })
 const restore = (p: Principal, items: { id: string; ifRev: number }[]) => call(restoreLibraryFiles, p, { method: 'POST', path: '/api/library/restore', body: { items } })
 const upload = (p: Principal, name: string, bytes: Uint8Array, headers: Record<string, string> = {}, s = stores) =>
@@ -168,7 +172,7 @@ describe('visibility (test 1, acceptance 7)', () => {
 const wrapped = (res: Response) => keepPhotoHeaders(res, withSecurityHeaders(SECURITY_HEADERS, res))
 
 describe('headers on every download (test 2)', () => {
-  it('each stored type gets the exact set; HTML and SVG rows go out as octet-stream; never inline', async () => {
+  it('each stored type gets the exact set; HTML and SVG rows go out as octet-stream under their own names (S-20); never inline', async () => {
     const chat = await newChat(A)
     const cases: [string, string, string, string][] = [
       // name, stored type, served type, the name it downloads under
@@ -183,8 +187,9 @@ describe('headers on every download (test 2)', () => {
       ['s.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 's.xlsx'],
       ['w.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'w.docx'],
       ['k.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'k.pptx'],
-      ['page.html', 'text/html', 'application/octet-stream', 'page.html.bin'],
-      ['pic.svg', 'image/svg+xml', 'application/octet-stream', 'pic.svg.bin'],
+      ['page.html', 'text/html', 'application/octet-stream', 'page.html'],
+      ['pic.svg', 'image/svg+xml', 'application/octet-stream', 'pic.svg'],
+      ['report.pdf', 'text/html', 'application/octet-stream', 'report.pdf.html'],
       ['x.xhtml', 'application/xhtml+xml', 'application/octet-stream', 'x.xhtml.bin'],
       ['page.html', 'text/plain', 'text/plain', 'page.html.txt'],
     ]
@@ -224,19 +229,30 @@ const leftovers = async () => ({
 })
 
 describe('upload refusals (test 3)', () => {
-  it('HTML named .pdf, an SVG, one byte over the cap and a wrong hash leave no row and no object', async () => {
+  it('a GIF, an SVG whose root is not svg, one byte over the cap and a wrong hash leave no row and no object', async () => {
     const before = await leftovers()
     const p = personPrincipal(A, 'member')
-    const html = await upload(p, 'report.pdf', enc.encode('<!DOCTYPE html><html><script>alert(1)</script></html>'))
-    expect(await html.json()).toEqual({ error: { code: 'invalid', reason: 'type_not_allowed' } })
-    const svg = await upload(p, 'logo.svg', enc.encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'))
+    const gif = await upload(p, 'anim.gif', enc.encode('GIF89a'))
+    expect(await gif.json()).toEqual({ error: { code: 'invalid', reason: 'type_not_allowed' } })
+    const svg = await upload(p, 'logo.svg', enc.encode('<!DOCTYPE svg><html><script>alert(1)</script></html>'))
     expect(await svg.json()).toEqual({ error: { code: 'invalid', reason: 'type_not_allowed' } })
     const body = new ReadableStream({ start: ctl => { ctl.enqueue(enc.encode('x')); ctl.close() } })
     const { c } = ctx(stores, p, { method: 'POST', path: '/api/library/uploads' })
-    const big = new Request('https://brand.example.test/api/library/uploads', { method: 'POST', headers: { 'X-File-Name': 'big.csv', 'Content-Length': String(20_971_520 + 1) }, body, duplex: 'half' } as RequestInit)
+    const big = new Request('https://brand.example.test/api/library/uploads', { method: 'POST', headers: { 'X-File-Name': 'big.csv', 'Content-Length': String(52_428_800 + 1) }, body, duplex: 'half' } as RequestInit)
     expect(await (await uploadLibraryFile({ ...c, request: big })).json()).toEqual({ error: { code: 'invalid', reason: 'too_large' } })
     const wrong = await upload(p, 'a.csv', enc.encode('a,1\n'), { 'x-inhouse-sha256': '0'.repeat(64) })
     expect(await wrong.json()).toEqual({ error: { code: 'invalid', reason: 'hash' } })
+    expect(await leftovers()).toEqual(before)
+  })
+  it('a CSV declared 20 MiB + 1 is refused too_large after its first 1 MiB only, and leaves no row and no object', async () => {
+    const before = await leftovers()
+    const { c } = ctx(stores, personPrincipal(A, 'member'), { method: 'POST', path: '/api/library/uploads' })
+    const chunk = enc.encode('a,1\n'.repeat(16_384))
+    let pulled = 0
+    const body = new ReadableStream({ pull: ctl => { pulled += chunk.byteLength; ctl.enqueue(chunk) } }, { highWaterMark: 0 })
+    const big = new Request('https://brand.example.test/api/library/uploads', { method: 'POST', headers: { 'X-File-Name': 'big.csv', 'Content-Length': String(20_971_520 + 1) }, body, duplex: 'half' } as RequestInit)
+    expect(await (await uploadLibraryFile({ ...c, request: big })).json()).toEqual({ error: { code: 'invalid', reason: 'too_large' } })
+    expect(pulled).toBeLessThanOrEqual(1024 * 1024 + chunk.byteLength)
     expect(await leftovers()).toEqual(before)
   })
   it('an R2 failure mid-stream leaves no row, and the object is deleted', async () => {
@@ -566,5 +582,106 @@ describe('an Activity line is written exactly with its change (#250 guard, in th
       { source_key: `${x}|rev2`, template: 'library_deleted', actor_id: B },
       { source_key: `${x}|rev3`, template: 'library_restored', actor_id: C },
     ])
+  })
+})
+
+describe('HTML and SVG: kept as made safe, shown through the preview (tests 3 and 6, S-20)', () => {
+  const PAGE = '<!DOCTYPE html><html><body><script>document.body.textContent = "ran"</script></body></html>'
+  it('an HTML upload is kept stamped (named .pdf too: the bytes decide), listed with its frame and no src or text; the download is its stamped bytes', async () => {
+    const p = personPrincipal(A, 'member')
+    for (const name of ['dash.html', 'report.pdf']) {
+      const res = await upload(p, name, enc.encode(PAGE))
+      expect(res.status, name).toBe(201)
+      const file = (await res.json()) as LibraryFile
+      expect(file, name).toMatchObject({ type: 'HTML', kind: 'documents', frame: `/api/library/${file.id}/preview` })
+      expect(file.src).toBeUndefined()
+      expect(file.text).toBeUndefined()
+      const got = await download(personPrincipal(B, 'member'), file.id)
+      expect(await got.text()).toBe(`<!DOCTYPE html>${HTML_STAMP}<html><body><script>document.body.textContent = "ran"</script></body></html>`)
+      expect(got.headers.get('content-disposition')).toMatch(/^attachment;/)
+    }
+  })
+
+  it('an SVG upload is kept cleaned and listed as a picture whose src is its preview, never the download', async () => {
+    const res = await upload(personPrincipal(A, 'member'), 'logo.svg', enc.encode('<svg onload="x"><script>alert(1)</script><a href="https://x.test"><rect width="2"/></a></svg>'))
+    expect(res.status).toBe(201)
+    const file = (await res.json()) as LibraryFile
+    expect(file).toMatchObject({ type: 'SVG', kind: 'images', src: `/api/library/${file.id}/preview` })
+    expect(file.frame).toBeUndefined()
+    expect(await (await download(personPrincipal(B, 'member'), file.id)).text()).toBe('<svg xmlns="http://www.w3.org/2000/svg"><a><rect width="2"/></a></svg>')
+  })
+
+  it('the HTML preview: the stamped page as text/html, with its own sandboxing no-network CSP, nosniff and same-origin only, kept through the API wrap', async () => {
+    const file = (await (await upload(personPrincipal(A, 'member'), 'dash.html', enc.encode(PAGE))).json()) as LibraryFile
+    for (const who of [personPrincipal(A, 'member'), personPrincipal(B, 'admin'), personPrincipal(C, 'member')]) {
+      const res = await preview(who, file.id)
+      expect(res.status).toBe(200)
+      const csp = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts"
+      expect(Object.fromEntries(res.headers)).toEqual({
+        'content-type': 'text/html; charset=utf-8',
+        'content-length': String(enc.encode(`<!DOCTYPE html>${HTML_STAMP}`).length + PAGE.length - '<!DOCTYPE html>'.length),
+        'x-content-type-options': 'nosniff',
+        'content-security-policy': csp,
+        'cache-control': 'private, no-store',
+        'cross-origin-resource-policy': 'same-origin',
+        'x-dns-prefetch-control': 'off',
+      })
+      const out = wrapped(res)
+      expect(out.headers.get('content-security-policy')).toBe(csp)
+      expect(out.headers.get('content-security-policy')).not.toContain('allow-same-origin')
+      expect(out.headers.get('cache-control')).toBe('private, no-store')
+      expect(out.headers.get('content-disposition')).toBeNull()
+      expect(await out.text()).toContain(HTML_STAMP)
+    }
+  })
+
+  it('the SVG preview: image/svg+xml with a script-free sandboxing CSP', async () => {
+    const file = (await (await upload(personPrincipal(A, 'member'), 'dot.svg', enc.encode('<svg><circle r="1"/></svg>'))).json()) as LibraryFile
+    const out = wrapped(await preview(personPrincipal(B, 'member'), file.id))
+    expect(out.headers.get('content-type')).toBe('image/svg+xml')
+    expect(out.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'self'; sandbox")
+    expect(out.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(out.headers.get('x-dns-prefetch-control')).toBe('off')
+  })
+
+  // Review round 1 (Neon): opened as its own tab, a page has no app around it to hold it (no frame-src, no sandbox
+  // attribute), so it could send itself elsewhere, and it would show under the brand's address. A browser says how it
+  // loads a page (Sec-Fetch-Dest); only the way the viewer shows each type, or a script's fetch, gets it.
+  it('answers only the way the viewer loads it: HTML in a frame, SVG as a picture (or a fetch, or no header); a tab is 404', async () => {
+    const p = personPrincipal(A, 'member')
+    const page = (await (await upload(p, 'tab.html', enc.encode(PAGE))).json()) as LibraryFile
+    const pic = (await (await upload(p, 'tab.svg', enc.encode('<svg><circle r="1"/></svg>'))).json()) as LibraryFile
+    const as = (id: string, dest: string) => {
+      const { c } = ctx(stores, p, { method: 'GET', path: `/api/library/${id}/preview`, params: { id } })
+      return previewLibraryFile({ ...c, request: new Request(`https://brand.example.test/api/library/${id}/preview`, { headers: { 'Sec-Fetch-Dest': dest } }) })
+    }
+    const cases: [string, string, number][] = [
+      [page.id, 'iframe', 200], [page.id, 'empty', 200], [page.id, 'document', 404], [page.id, 'frame', 404], [page.id, 'object', 404], [page.id, 'embed', 404], [page.id, 'image', 404],
+      [pic.id, 'image', 200], [pic.id, 'empty', 200], [pic.id, 'document', 404], [pic.id, 'iframe', 404], [pic.id, 'object', 404], [pic.id, 'embed', 404],
+    ]
+    for (const [id, dest, status] of cases) {
+      const res = await as(id, dest)
+      expect(res.status, `${id === page.id ? 'html' : 'svg'} as ${dest}`).toBe(status)
+      if (status === 404) expect(await res.json()).toEqual(NOT_FOUND)
+    }
+  })
+
+  it('another type, a deleted file and an unknown or malformed id are 404 on the preview', async () => {
+    const p = personPrincipal(A, 'member')
+    const csv = (await (await upload(p, 'a.csv', enc.encode('a,1\n'))).json()) as LibraryFile
+    expect(await (await preview(p, csv.id)).json()).toEqual(NOT_FOUND)
+    const page = (await (await upload(p, 'gone.html', enc.encode(PAGE))).json()) as LibraryFile
+    expect((await del(p, [{ id: page.id, ifRev: page.rev }])).status).toBe(200)
+    expect(await (await preview(p, page.id)).json()).toEqual(NOT_FOUND)
+    for (const id of ['f_AAAAAAAAAAAAAAAAAAAAAA', 'nope']) expect(await (await preview(p, id)).json()).toEqual(NOT_FOUND)
+  })
+
+  it('a chat input is never previewed through the Library, even an HTML one', async () => {
+    const chat = await newChat(A)
+    const body = enc.encode('<p>mine</p>')
+    const request = new Request('https://brand.example.test/x', { method: 'POST', headers: { 'Content-Length': String(body.length) }, body })
+    const saved = await files.saveInput({ chatId: chat, name: 'mine.html', request, createdBy: A, nowMs: 7 })
+    if ('refused' in saved) throw new Error(saved.refused)
+    expect(await (await preview(personPrincipal(A, 'member'), saved.id)).json()).toEqual(NOT_FOUND)
   })
 })

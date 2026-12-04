@@ -1,0 +1,77 @@
+<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"><meta http-equiv="x-dns-prefetch-control" content="off"><script>for(const k of['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection'])Object.defineProperty(globalThis,k,{value:undefined,writable:false,configurable:false})</script>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weekly numbers, Nov 7 to 13</title>
+<!-- A sample HTML dashboard as Inhouse keeps one (S-20): one self-contained file, its own style and script inline, no
+     outside address, and the no-network CSP the save stamps in as its first tag. All numbers are invented. -->
+<style>
+  :root { color-scheme: light; --ink: #1d1d1f; --muted: #6b6b70; --line: #e6e6e9; --up: #1f7a4d; --down: #b4372f; --bar: #3d5a80; --bar-last: #c9d3e0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #fff; color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { margin: 0 0 2px; font-size: 20px; letter-spacing: -0.01em; }
+  .sub { margin: 0 0 20px; color: var(--muted); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 24px; }
+  .tile { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .tile b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .tile span { color: var(--muted); font-size: 12px; }
+  .tile i { font-style: normal; font-size: 12px; font-weight: 600; }
+  .up { color: var(--up); } .down { color: var(--down); }
+  h2 { margin: 0 0 8px; font-size: 14px; }
+  .legend { display: flex; gap: 14px; color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+  .legend em { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  svg { display: block; width: 100%; height: auto; }
+  svg text { font: 11px system-ui, sans-serif; fill: var(--muted); }
+  .note { margin-top: 18px; padding: 10px 12px; border-radius: 8px; background: #fbf4e6; color: #6a4a12; }
+</style>
+</head>
+<body>
+<h1>Weekly numbers</h1>
+<p class="sub">Northline Outdoor, Nov 7 to 13, against the week before</p>
+<div class="tiles" id="tiles"></div>
+<h2>Revenue by day</h2>
+<div class="legend"><span><em style="background:#3d5a80"></em>This week</span><span><em style="background:#c9d3e0"></em>Last week</span></div>
+<svg id="chart" viewBox="0 0 640 220" role="img" aria-label="Revenue by day, this week against last week"></svg>
+<p class="note">Refund requests more than doubled, mostly the Trail Shell Jacket in size M, which runs small.</p>
+<script>
+  const tiles = [
+    { name: 'Revenue', now: 61840, before: 58210, money: true },
+    { name: 'Orders', now: 1284, before: 1196 },
+    { name: 'Refund requests', now: 31, before: 14, worseUp: true },
+    { name: 'Ad spend', now: 9260, before: 9010, money: true, worseUp: true },
+  ]
+  const fmt = (n, money) => (money ? '$' : '') + n.toLocaleString('en-US')
+  document.getElementById('tiles').innerHTML = tiles.map(t => {
+    const change = Math.round(((t.now - t.before) / t.before) * 100)
+    const good = t.worseUp ? change <= 0 : change >= 0
+    return `<div class="tile"><span>${t.name}</span><b>${fmt(t.now, t.money)}</b><i class="${good ? 'up' : 'down'}">${change >= 0 ? '+' : ''}${change}%</i> <span>from ${fmt(t.before, t.money)}</span></div>`
+  }).join('')
+
+  const days = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri']
+  const thisWeek = [9120, 8460, 8010, 8390, 9050, 9180, 9630]
+  const lastWeek = [8640, 8120, 7790, 8030, 8300, 8510, 8820]
+  const svg = document.getElementById('chart')
+  const ns = 'http://www.w3.org/2000/svg'
+  const max = 10000, left = 44, bottom = 196, height = 170, slot = (640 - left) / days.length
+  const add = (name, attrs, text) => {
+    const el = document.createElementNS(ns, name)
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v)
+    if (text !== undefined) el.textContent = text
+    svg.appendChild(el)
+  }
+  for (const v of [0, 5000, 10000]) {
+    const y = bottom - (v / max) * height
+    add('line', { x1: left, x2: 640, y1: y, y2: y, stroke: '#e6e6e9' })
+    add('text', { x: left - 6, y: y + 4, 'text-anchor': 'end' }, v === 0 ? '0' : `$${v / 1000}k`)
+  }
+  days.forEach((d, i) => {
+    const x = left + i * slot + slot * 0.18
+    const w = slot * 0.3
+    add('rect', { x, y: bottom - (lastWeek[i] / max) * height, width: w, height: (lastWeek[i] / max) * height, rx: 3, fill: '#c9d3e0' })
+    add('rect', { x: x + w + 2, y: bottom - (thisWeek[i] / max) * height, width: w, height: (thisWeek[i] / max) * height, rx: 3, fill: '#3d5a80' })
+    add('text', { x: x + w + 1, y: bottom + 16, 'text-anchor': 'middle' }, d)
+  })
+</script>
+</body>
+</html>

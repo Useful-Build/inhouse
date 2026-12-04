@@ -618,6 +618,15 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     expect(args()).toHaveLength(4)
     expect(buttons()).toEqual(['Withdraw'])
   })
+  // Stage 2 S-40: a member's write to the tool an admin marked "members can approve" (and an admin's own write) is a card its
+  // asker answers: still exact, every argument, and its sentence says each use needs its own OK, never that an admin approves.
+  test('a card its asker answers says each use needs its own OK, with Approve and No', async () => {
+    await show({ actionId: AC, initial: write({ approverKind: 'person' }) })
+    expect(host.querySelector('[data-card-subtitle]')?.textContent).toBe('Kestrel Desk · Needs your approval')
+    expect(host.querySelector('[data-card-unreviewed]')?.textContent).toBe("Your Inhouse team hasn't reviewed this tool yet, so each use needs its own OK.")
+    expect(args()).toHaveLength(4)
+    expect(buttons()).toEqual(['Approve', 'No'])
+  })
   test('Approve sends the rev read, and nothing else from the card', async () => {
     fake.answerAction.mockResolvedValueOnce(write({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), can: { ...NONE, undo: true } }))
     await show({ actionId: AC, initial: write() })

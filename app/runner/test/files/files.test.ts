@@ -19,16 +19,20 @@
 // - a stop's deadline is checked only between files (not in the walk, nor between a read and its upload), or a restore
 //   ignores it, or a cut restore leaves a half-written temp file.
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { appendFileSync, chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fc, it } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect, vi } from 'vitest'
 import { RunEventBody, type FileCaps } from '../../../shared/protocol/index.ts'
 import { LEFT_OUT_MAX, REFUSALS_MAX, capLeftOut, createFiles, filesPath, localPath, snapshotOutputs } from '../../src/files/files.ts'
-import { closeDir, openDir, readFileIn } from '../../src/files/safe-dir.ts'
+import { closeDir, openDir, openFileIn, readPrefix } from '../../src/files/safe-dir.ts'
 import { sniffType } from '../../../shared/files/sniff.ts'
-import { badProxyPath } from '../../src/proxy/server.ts'
+import { HTML_STAMP } from '../../../shared/files/safe-markup.ts'
+import { badProxyPath, createProxy } from '../../src/proxy/server.ts'
 import { PROXY_URL, fakeEgress, type FakeEgress } from '../run/support/fake-egress.ts'
 
 // Runs right after each read of a file being saved, so a test can cut a save between the read and the hash.
@@ -37,10 +41,35 @@ vi.mock('../../src/files/safe-dir.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/files/safe-dir.ts')>()
   return {
     ...real,
-    readFileIn: async (...args: Parameters<typeof real.readFileIn>) => {
-      const body = await real.readFileIn(...args)
+    readPrefix: async (...args: Parameters<typeof real.readPrefix>) => {
+      const body = await real.readPrefix(...args)
       afterRead.fn?.()
       return body
+    },
+  }
+})
+
+// A restore's temp file (opened `wx`) whose writes take only part of what they are given ('short') or nothing ('zero').
+const writes = vi.hoisted(() => ({ mode: null as 'short' | 'zero' | null }))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:fs/promises')>()
+  return {
+    ...real,
+    open: async (...args: Parameters<typeof real.open>) => {
+      const fh = await real.open(...args)
+      if (args[1] !== 'wx') return fh
+      return new Proxy(fh, {
+        get(target, key) {
+          if (key === 'write') {
+            return async (buf: Uint8Array, offset: number, length: number) => {
+              if (writes.mode === 'zero') return { bytesWritten: 0, buffer: buf }
+              return target.write(buf, offset, writes.mode === 'short' ? Math.max(1, Math.floor(length / 3)) : length)
+            }
+          }
+          const v = Reflect.get(target, key)
+          return typeof v === 'function' ? v.bind(target) : v
+        },
+      })
     },
   }
 })
@@ -50,6 +79,7 @@ const PDF = Buffer.from('%PDF-1.7\n%test\n')
 const PDF_SHA = 'c8268d253e803393702f74a502278d92bed7fb8657a04c4c10259173c3e9e3b1'
 const CSV_SHA = '492d5ea496056f1a6a6592241032fab764c321596317930b4fa0e1e8bc3b7470'
 const PDF_MORE_SHA = '65c0faf3dbb71dbe2ab7fb02848654a14271fd637f0729503814dc6a305f441d'
+const GIF = Buffer.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x21, 0xf9, 0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0x2c, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x02, 0x02, 0x44, 0x01, 0x00, 0x3b])
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
 const caps = (over: Partial<FileCaps> = {}): FileCaps => ({
   maxFileBytes: 1000,
@@ -70,6 +100,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   afterRead.fn = null
+  writes.mode = null
   rmSync(cwd, { recursive: true, force: true })
   rmSync(elsewhere, { recursive: true, force: true })
 })
@@ -214,6 +245,84 @@ describe('saving outputs/', () => {
     expect(egress.files.get('outputs/e.csv')?.contentType).toBe('text/csv')
   })
 
+  it('S-20: sends an HTML file with the no-network CSP stamped in and an SVG cleaned, hashed as sent; an SVG whose root is not svg is refused', async () => {
+    out('dash.html', '<p>hi</p>')
+    out('logo.svg', '<svg onload="x"><script>alert(1)</script><rect width="1"/></svg>')
+    out('fake.svg', '<!DOCTYPE svg><html><script>x</script></html>')
+    const events = await saveAll(caps({ allowedTypes: ['text/html', 'image/svg+xml'] }))
+    // The stamped page and the cleaned drawing, as the Worker stores them (safe-markup.ts); hashes by `shasum -a 256`.
+    const page = `${HTML_STAMP}<p>hi</p>`
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="1"/></svg>'
+    expect(events).toEqual([
+      { type: 'file_saved', path: 'outputs/dash.html', bytes: page.length, contentType: 'text/html', sha256: '964dbaf6559f0d790d98c2d7e0daba3b9ebb71e2229bbab745f7b0c791925d08' },
+      { type: 'file_refused', path: 'outputs/fake.svg', reason: 'type_not_allowed', bytes: 45 },
+      { type: 'file_saved', path: 'outputs/logo.svg', bytes: svg.length, contentType: 'image/svg+xml', sha256: 'bf51d68275a0d383d09f89545ba447ce07f1b73c845d0a29862ed25292490bc5' },
+    ])
+    expect(new TextDecoder().decode(egress.files.get('outputs/dash.html')!.body)).toBe(page)
+    expect(new TextDecoder().decode(egress.files.get('outputs/logo.svg')!.body)).toBe(svg)
+  })
+
+  it('S-20: an HTML file over the 5 MiB markup cap is refused as too large, never sent', async () => {
+    out('big.html', `<p>${'x'.repeat(5 * 1024 * 1024)}`)
+    const events = await saveAll(caps({ maxFileBytes: 20_971_520, allowedTypes: ['text/html'] }))
+    expect(events).toEqual([{ type: 'file_refused', path: 'outputs/big.html', reason: 'too_large', bytes: 5 * 1024 * 1024 + 3 }])
+    expect(egress.files.has('outputs/big.html')).toBe(false)
+  })
+
+  // Review round 1 (Neon): the cap held only for the file as written, so one at the cap went out past it once stamped
+  // (and the Worker's 413 came back as a failed save); an SVG of `&` grows five times when escaped again.
+  it('S-20: an HTML or SVG file under the cap that making it safe takes past the cap is refused as too large, never sent', async () => {
+    const atCap = `<p>${'x'.repeat(5 * 1024 * 1024 - 3)}`
+    const amps = `<svg>${'&'.repeat(1_100_000)}</svg>`
+    out('edge.html', atCap)
+    out('amps.svg', amps)
+    const events = await saveAll(caps({ maxFileBytes: 20_971_520, allowedTypes: ['text/html', 'image/svg+xml'] }))
+    expect(events).toEqual([
+      { type: 'file_refused', path: 'outputs/amps.svg', reason: 'too_large', bytes: amps.length },
+      { type: 'file_refused', path: 'outputs/edge.html', reason: 'too_large', bytes: atCap.length },
+    ])
+    expect(egress.files.size).toBe(0)
+  })
+
+  // The merge of S-16 and S-20: markup is read whole (past the 1 MiB sniffed prefix too), hashed as the safe text, and
+  // counts toward the answer's total at that size; a byte after the prefix that isn't text refuses it.
+  it('S-20 with S-16: an HTML file past the sniffed prefix is sent whole and stamped; bad UTF-8 after the prefix is refused', async () => {
+    const big = `<p>${'x'.repeat(1_200_000)}`
+    out('long.html', big)
+    writeFileSync(join(cwd, 'outputs', 'bad.html'), Buffer.concat([Buffer.from(`<p>${'x'.repeat(1_100_000)}`), Buffer.from([0xff])]))
+    const events = await saveAll(caps({ maxFileBytes: 20_971_520, allowedTypes: ['text/html'] }))
+    const page = `${HTML_STAMP}${big}`
+    expect(events).toEqual([
+      { type: 'file_refused', path: 'outputs/bad.html', reason: 'type_not_allowed', bytes: 1_100_004 },
+      { type: 'file_saved', path: 'outputs/long.html', bytes: page.length, contentType: 'text/html', sha256: createHash('sha256').update(page).digest('hex') },
+    ])
+    expect(new TextDecoder().decode(egress.files.get('outputs/long.html')!.body)).toBe(page)
+  })
+
+  it("S-20 with S-16: a markup file counts toward the answer's total at its safe size", async () => {
+    // 9 bytes as written fit a 200-byte answer next to a 150-byte file; stamped, they don't.
+    out('a.csv', 'x'.repeat(150))
+    out('b.html', '<p>hi</p>')
+    const events = await saveAll(caps({ maxFileBytes: 1000, maxAnswerBytes: 200, allowedTypes: ['text/csv', 'text/html'] }))
+    expect(events.map(e => [e.type, 'path' in e ? e.path : null, 'reason' in e ? e.reason : null])).toEqual([
+      ['file_saved', 'outputs/a.csv', null],
+      ['file_refused', 'outputs/b.html', 'too_large'],
+    ])
+  })
+
+  it('S-20 with S-16: an SVG bigger as written than what is left of the answer is saved when its safe copy fits', async () => {
+    // 150 bytes saved leave 50; the SVG is over 1 KiB as written, but its comment is dropped in cleaning.
+    out('a.csv', 'x'.repeat(150))
+    out('b.svg', `<svg xmlns="http://www.w3.org/2000/svg"><!-- ${'n'.repeat(1024)} --></svg>`)
+    const events = await saveAll(caps({ maxFileBytes: 2000, maxAnswerBytes: 200, allowedTypes: ['text/csv', 'image/svg+xml'] }))
+    expect(events.map(e => [e.type, 'path' in e ? e.path : null, 'reason' in e ? e.reason : null])).toEqual([
+      ['file_saved', 'outputs/a.csv', null],
+      ['file_saved', 'outputs/b.svg', null],
+    ])
+    const saved = events.find(e => e.type === 'file_saved' && e.path === 'outputs/b.svg')
+    expect(saved && 'bytes' in saved ? saved.bytes : 0).toBeLessThanOrEqual(50)
+  })
+
   it('saves only new or changed files, in subfolders too; never follows a symlink', async () => {
     out('old.pdf', PDF)
     out('same.pdf', PDF)
@@ -229,6 +338,37 @@ describe('saving outputs/', () => {
     ])
   })
 
+  it('a GIF is saved by its bytes; a .gif that is not one is refused', async () => {
+    out('anim.gif', GIF)
+    out('fake.gif', 'not a gif')
+    const events = await saveAll(caps({ allowedTypes: ['image/gif', 'text/plain'] }))
+    expect(events).toEqual([
+      { type: 'file_saved', path: 'outputs/anim.gif', bytes: GIF.length, contentType: 'image/gif', sha256: expect.stringMatching(/^[0-9a-f]{64}$/) },
+      { type: 'file_refused', path: 'outputs/fake.gif', reason: 'type_not_allowed', bytes: 9 },
+    ])
+  })
+
+  it('the count boundary: 50 files are saved, the 51st is too_many', async () => {
+    for (let i = 0; i < 51; i++) out(`f${String(i).padStart(2, '0')}.csv`, `a,${i}\n`)
+    const events = await saveAll(caps({ maxFilesPerTurn: 50 }))
+    expect(events.filter((e) => e.type === 'file_saved')).toHaveLength(50)
+    expect(events.filter((e) => e.type === 'file_refused')).toEqual([{ type: 'file_refused', path: 'outputs/f50.csv', reason: 'too_many', bytes: 5 }])
+  })
+
+  it("the answer's total: files up to maxAnswerBytes are saved, one past it is refused too_large, a smaller one after it still fits", async () => {
+    out('a.csv', 'x'.repeat(100))
+    out('b.csv', 'y'.repeat(100))
+    out('c.csv', 'z'.repeat(1)) // 201 > 200: past the total with a and b saved? a+b = 200, c = 1 -> refused
+    out('d.csv', '') // empty: a file of 0 bytes still fits
+    const events = await saveAll(caps({ maxFileBytes: 1000, maxAnswerBytes: 200 }))
+    expect(events.map((e) => [e.type, 'path' in e ? e.path : '', 'reason' in e ? e.reason : ''])).toEqual([
+      ['file_saved', 'outputs/a.csv', ''],
+      ['file_saved', 'outputs/b.csv', ''],
+      ['file_refused', 'outputs/c.csv', 'too_large'],
+      ['file_saved', 'outputs/d.csv', ''],
+    ])
+  })
+
   it('a failed upload is a save_failed refusal, never a throw', async () => {
     out('a.pdf', PDF)
     egress.fail = (m) => (m === 'PUT' ? 500 : null)
@@ -238,6 +378,160 @@ describe('saving outputs/', () => {
     expect(events).toEqual([{ type: 'file_refused', path: 'outputs/a.pdf', reason: 'save_failed', bytes: PDF.length }])
     // The log carries the failure's code, never the file's name (chat content).
     expect(logs).toEqual([{ type: 'file_save_failed', code: 'http_500' }])
+  })
+})
+
+describe("the answer's budget counts what the Worker kept (S-16 round 1)", () => {
+  const failing = (path: string, status = 502) => {
+    const real = egress.fetch
+    egress.fetch = async (url, init) => (init.method === 'PUT' && url.endsWith(path) ? new Response('{"error":"failed"}', { status }) : real(url, init))
+  }
+  it('a definite failure uses none of the budget: later files that exactly fill it are all saved', async () => {
+    out('a.csv', 'x'.repeat(150)) // fails (502)
+    out('b.csv', 'y'.repeat(100))
+    out('c.csv', 'z'.repeat(100)) // b + c = 200: the whole total, and the whole count of 2
+    failing('/files/outputs/a.csv')
+    const events = await saveAll(caps({ maxFileBytes: 1000, maxFilesPerTurn: 2, maxAnswerBytes: 200 }))
+    expect(events.map((e) => [e.type, 'path' in e ? e.path : '', 'reason' in e ? e.reason : ''])).toEqual([
+      ['file_refused', 'outputs/a.csv', 'save_failed'],
+      ['file_saved', 'outputs/b.csv', ''],
+      ['file_saved', 'outputs/c.csv', ''],
+    ])
+  })
+
+  it("the Worker's refusals are the person's reasons: 413 too_large, 415 type_not_allowed, 409 too_many; any other status is save_failed", async () => {
+    for (const [status, body, reason] of [
+      [413, { error: 'answer_too_large' }, 'too_large'],
+      [413, { error: 'too_large' }, 'too_large'],
+      [415, { error: 'type_not_allowed' }, 'type_not_allowed'],
+      [409, { error: 'too_many' }, 'too_many'],
+      [409, { error: 'conflict' }, 'save_failed'],
+      [502, { error: 'save_failed' }, 'save_failed'],
+    ] as const) {
+      rmSync(join(cwd, 'outputs'), { recursive: true, force: true })
+      egress = fakeEgress()
+      out('a.csv', 'a,1\n')
+      const real = egress.fetch
+      egress.fetch = async (url, init) => (init.method === 'PUT' ? Response.json(body, { status }) : real(url, init))
+      expect(await saveAll(), `${status} ${JSON.stringify(body)}`).toEqual([{ type: 'file_refused', path: 'outputs/a.csv', reason, bytes: 4 }])
+    }
+  })
+
+  it('the Worker arbitrates: a 413 for the answer does not stop the next, smaller file from being tried', async () => {
+    out('a.csv', 'x'.repeat(100))
+    out('b.csv', 'y'.repeat(10))
+    failing('/files/outputs/a.csv', 413)
+    const events = await saveAll(caps({ maxFileBytes: 1000 }))
+    expect(events.map((e) => [e.type, 'path' in e ? e.path : '', 'reason' in e ? e.reason : ''])).toEqual([
+      ['file_refused', 'outputs/a.csv', 'too_large'],
+      ['file_saved', 'outputs/b.csv', ''],
+    ])
+  })
+})
+
+describe('a big file is never held whole (S-16 round 1)', () => {
+  it('a 3 MiB file is typed from its first 1 MiB (no JSON.parse of the whole), hashed and sent in pieces, with its length declared', async () => {
+    const size = 3 * 1024 * 1024
+    const big = Buffer.alloc(size, 0x20)
+    big.write('[1,2,3,', 0) // valid JSON would need the closing bracket: only the prefix is looked at, and then only by name
+    out('big.json', big)
+    const parsed: number[] = []
+    const parse = JSON.parse
+    const spy = vi.spyOn(JSON, 'parse').mockImplementation((text: string, reviver?: Parameters<typeof JSON.parse>[1]) => {
+      parsed.push(text.length)
+      return parse(text, reviver)
+    })
+    const seen: { headers: Record<string, string>; bytes: number }[] = []
+    egress.fetch = async (_url, init) => {
+      if (init.method !== 'PUT') return Response.json({ files: [] })
+      seen.push({ headers: init.headers ?? {}, bytes: init.body instanceof ReadableStream ? (await new Response(init.body).arrayBuffer()).byteLength : -1 })
+      return Response.json({ ok: true })
+    }
+    try {
+      const events = await saveAll(caps({ maxFileBytes: size, allowedTypes: ['application/json', 'text/plain'] }))
+      expect(events).toEqual([{ type: 'file_saved', path: 'outputs/big.json', bytes: size, contentType: 'application/json', sha256: createHash('sha256').update(big).digest('hex') }])
+    } finally {
+      spy.mockRestore()
+    }
+    expect(Math.max(0, ...parsed), 'nothing parsed more than the prefix').toBeLessThanOrEqual(1024 * 1024)
+    expect(seen).toHaveLength(1)
+    expect(seen[0]!.bytes, 'the body came as a stream of the whole file').toBe(size)
+    expect(seen[0]!.headers['content-length']).toBe(String(size))
+    expect(seen[0]!.headers['content-type']).toBe('application/json')
+  })
+
+  it('over real HTTP the declared length and every byte arrive (the proxy and the Worker need the length)', async () => {
+    const size = 2 * 1024 * 1024 + 7
+    const body = Buffer.alloc(size)
+    for (let i = 0; i < size; i++) body[i] = 0x61 + ((i * 7) % 26)
+    out('big.csv', body)
+    const got: { length: string | undefined; chunked: boolean; hash: string; bytes: number }[] = []
+    const server = createServer((req, res) => {
+      const h = createHash('sha256')
+      let bytes = 0
+      req.on('data', (c: Buffer) => { h.update(c); bytes += c.length })
+      req.on('end', () => {
+        got.push({ length: req.headers['content-length'], chunked: req.headers['transfer-encoding'] === 'chunked', hash: h.digest('hex'), bytes })
+        res.writeHead(201, { 'content-type': 'application/json' }).end('{"ok":true}')
+      })
+    })
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+    try {
+      const { port } = server.address() as { port: number }
+      const events: RunEventBody[] = []
+      await createFiles({ fetch: globalThis.fetch as never, proxyUrl: `http://127.0.0.1:${port}`, cwd, caps: caps({ maxFileBytes: size }), log: () => {} }).save(new Map(), (e) => void events.push(e))
+      expect(events).toEqual([{ type: 'file_saved', path: 'outputs/big.csv', bytes: size, contentType: 'text/csv', sha256: createHash('sha256').update(body).digest('hex') }])
+      expect(got).toEqual([{ length: String(size), chunked: false, hash: createHash('sha256').update(body).digest('hex'), bytes: size }])
+    } finally {
+      await new Promise((r) => server.close(r))
+    }
+  })
+
+  it('a file that grows between the hash and the upload fails the upload: the body stream errors "grew while being read", and nothing is saved', async () => {
+    out('a.csv', 'a'.repeat(300_000))
+    const events: RunEventBody[] = []
+    const outcome: string[] = []
+    egress.fetch = async (_url, init) => {
+      if (!(init.body instanceof ReadableStream)) return Response.json({ files: [] })
+      appendFileSync(join(cwd, 'outputs', 'a.csv'), 'more')
+      // What the Worker would do with this body: read it to its end; it only answers 201 when that went clean.
+      const r = await new Response(init.body).arrayBuffer().then(() => 'read', (e: unknown) => String(e))
+      outcome.push(r)
+      return r === 'read' ? Response.json({ ok: true }, { status: 201 }) : new Response('{"error":"length_mismatch"}', { status: 400 })
+    }
+    await createFiles({ fetch: egress.fetch, proxyUrl: PROXY_URL, cwd, caps: caps({ maxFileBytes: 1_000_000 }), log: () => {} }).save(new Map(), (e) => void events.push(e))
+    expect(outcome).toHaveLength(1)
+    expect(outcome[0]).toMatch(/grew while being read/)
+    expect(events).toEqual([{ type: 'file_refused', path: 'outputs/a.csv', reason: 'save_failed', bytes: 300_000 }])
+  })
+
+  it('an early 413 from the Worker, sent with Connection: close before the body is read, reaches the person as too_large through the real proxy', async () => {
+    const size = 4 * 1024 * 1024
+    out('big.csv', Buffer.alloc(size, 0x61))
+    const upstream = createServer((req, res) => {
+      // As the Worker's egress refuses an answer that has no room: at once, without reading the body.
+      res.writeHead(413, { 'content-type': 'application/json', connection: 'close' }).end('{"error":"answer_too_large"}')
+      req.on('error', () => undefined)
+    })
+    await new Promise<void>((r) => upstream.listen(0, '127.0.0.1', r))
+    const proxy = createProxy({
+      upstream: new URL(`http://127.0.0.1:${(upstream.address() as AddressInfo).port}`),
+      lookupUid: async () => 1001,
+      tokenForUid: () => 'tok_live_run_1001_aaaaaaaa',
+      log: () => {},
+    })
+    await new Promise<void>((r) => proxy.listen(0, '127.0.0.1', r))
+    try {
+      const events: RunEventBody[] = []
+      const proxyUrl = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`
+      await createFiles({ fetch: globalThis.fetch as never, proxyUrl, cwd, caps: caps({ maxFileBytes: size }), log: () => {} }).save(new Map(), (e) => void events.push(e))
+      expect(events).toEqual([{ type: 'file_refused', path: 'outputs/big.csv', reason: 'too_large', bytes: size }])
+    } finally {
+      proxy.closeAllConnections()
+      upstream.closeAllConnections()
+      await new Promise((r) => proxy.close(r))
+      await new Promise((r) => upstream.close(r))
+    }
   })
 })
 
@@ -310,8 +604,13 @@ describe('symlinks and links the agent planted (saving)', () => {
     out('b.pdf', PDF)
     const dir = await openDir(join(cwd, 'outputs'))
     try {
-      await expect(readFileIn(dir, 'a.pdf', lstatSync(join(cwd, 'outputs', 'b.pdf')))).rejects.toThrow(/not the file/)
-      expect(Buffer.from(await readFileIn(dir, 'a.pdf', lstatSync(join(cwd, 'outputs', 'a.pdf'))))).toEqual(PDF)
+      await expect(openFileIn(dir, 'a.pdf', lstatSync(join(cwd, 'outputs', 'b.pdf')))).rejects.toThrow(/not the file/)
+      const fh = await openFileIn(dir, 'a.pdf', lstatSync(join(cwd, 'outputs', 'a.pdf')))
+      try {
+        expect(Buffer.from(await readPrefix(fh, PDF.length))).toEqual(PDF)
+      } finally {
+        await fh.close()
+      }
     } finally {
       await closeDir(dir)
     }
@@ -339,7 +638,7 @@ describe('symlinks and links the agent planted (saving)', () => {
     execFileSync('mkfifo', [join(cwd, 'outputs', 'a.pdf')])
     const dir = await openDir(join(cwd, 'outputs'))
     try {
-      await expect(readFileIn(dir, 'a.pdf', seen)).rejects.toThrow(/not the file/)
+      await expect(openFileIn(dir, 'a.pdf', seen)).rejects.toThrow(/not the file/)
     } finally {
       await closeDir(dir)
     }
@@ -396,19 +695,125 @@ describe("a stop's deadline", () => {
 
 describe('restoring the chat files', () => {
   it('brings in what is missing, in listing order, up to the cap; names the rest; skips what is already here', async () => {
-    egress.files.set('inputs/brief one.pdf', { body: new Uint8Array(PDF) })
-    egress.files.set('outputs/table.csv', { body: new TextEncoder().encode('a,b\n') })
-    egress.files.set('outputs/big.pdf', { body: new Uint8Array(900) })
-    egress.files.set('inputs/later.pdf', { body: new Uint8Array(PDF) })
+    egress.files.set('inputs/brief one.pdf', { body: new Uint8Array(PDF), contentType: 'application/pdf' })
+    egress.files.set('outputs/table.csv', { body: new TextEncoder().encode('a,b\n'), contentType: 'text/csv' })
+    egress.files.set('outputs/big.pdf', { body: new Uint8Array(900), contentType: 'application/pdf' })
+    egress.files.set('inputs/later.pdf', { body: new Uint8Array(PDF), contentType: 'application/pdf' })
     const r = await files(caps({ maxRestoreBytes: PDF.length * 2 + 4 })).f.restore()
     expect(r.leftOut).toEqual(['outputs/big.pdf'])
     expect(r.event).toEqual({ type: 'files_restored', restored: 3, bytes: PDF.length * 2 + 4, leftOut: ['outputs/big.pdf'] })
     expect(readFileSync(join(cwd, 'inputs', 'brief one.pdf'))).toEqual(PDF)
-    // A second restore: everything here already, nothing downloaded again.
-    const gets = () => egress.calls.filter((c) => c.startsWith('GET /files/') && c !== 'GET /files/').length
-    const before = gets()
-    expect((await files(caps({ maxRestoreBytes: PDF.length * 2 + 4 })).f.restore()).event).toMatchObject({ restored: 0 })
-    expect(gets()).toBe(before)
+    // A second run on the same work folder (a warm runner): the Worker answers 304 for the binary files here (their
+    // hashes match), and the text one is read again.
+    expect((await files(caps({ maxRestoreBytes: PDF.length * 2 + 4 })).f.restore()).event).toMatchObject({ restored: 1, bytes: 4 })
+    expect(egress.notModified.sort()).toEqual(['inputs/brief one.pdf', 'inputs/later.pdf'])
+  })
+
+  // S-38: library_get's bring-ins mid-run, any number of them at once (each hook call is its own). The run's restore and
+  // bring-ins share one budget, even when they overlap; each file is here or said to be left out, never both.
+  it.prop([fc.array(fc.array(fc.integer({ min: 1, max: 400 }), { maxLength: 4 }), { minLength: 1, maxLength: 5 }), fc.integer({ min: 0, max: 1200 })], { numRuns: 60 })(
+    "a run's restore and overlapping bring-ins stay within one budget, and say truly what's here",
+    async (rounds, cap) => {
+      rmSync(join(cwd, 'inputs'), { recursive: true, force: true })
+      egress.files.clear()
+      const { f } = files(caps({ maxRestoreBytes: cap }))
+      const leftOut = new Set<string>()
+      for (const [r, sizes] of rounds.entries()) {
+        const paths = sizes.map((size, i) => {
+          egress.files.set(`inputs/r${r}-${i}.pdf`, { body: new Uint8Array(size) })
+          return `inputs/r${r}-${i}.pdf`
+        })
+        if (r === 0) for (const p of (await f.restore()).leftOut) leftOut.add(p)
+        else {
+          const got = await Promise.all(paths.map((p) => f.bringIn(p)))
+          for (const [i, o] of got.entries()) {
+            expect(['here', 'over_budget']).toContain(o)
+            expect(existsSync(join(cwd, paths[i]!)), paths[i]).toBe(o === 'here')
+            if (o !== 'here') leftOut.add(paths[i]!)
+          }
+        }
+      }
+      const here = existsSync(join(cwd, 'inputs')) ? readdirSync(join(cwd, 'inputs')).map((n) => `inputs/${n}`) : []
+      expect(here.reduce((s, p) => s + egress.files.get(p)!.body.length, 0)).toBeLessThanOrEqual(cap)
+      expect(new Set([...here, ...leftOut])).toEqual(new Set(egress.files.keys()))
+      expect(here.some((p) => leftOut.has(p))).toBe(false)
+    },
+  )
+
+  it("a warm runner's text copy is read again (its leak-check capture may have expired), even one that starts like a GIF; one that can't be is removed", async () => {
+    // An earlier run left all three here, at their listed sizes, days ago: the egress's capture of the text ones is gone.
+    // The second CSV's first sku is GIF800: its first bytes look like a GIF, but the Worker stores it as text.
+    mkdirSync(join(cwd, 'inputs'))
+    const sheet = Buffer.from('sku,contact\nMUG,orders@kestrel-supply-example.net\n')
+    const gifSku = Buffer.from('GIF800,Blue mug,orders@kestrel-supply-example.net\n')
+    writeFileSync(join(cwd, 'inputs', 'sheet.csv'), sheet)
+    writeFileSync(join(cwd, 'inputs', 'gif-sku.csv'), gifSku)
+    writeFileSync(join(cwd, 'inputs', 'a.pdf'), PDF)
+    egress.files.set('inputs/sheet.csv', { body: new Uint8Array(sheet), contentType: 'text/csv' })
+    egress.files.set('inputs/gif-sku.csv', { body: new Uint8Array(gifSku), contentType: 'text/csv' })
+    egress.files.set('inputs/a.pdf', { body: new Uint8Array(PDF), contentType: 'application/pdf' })
+    await files().f.restore()
+    // Both CSVs read through the files route again (that GET is what the egress captures); the PDF answered 304.
+    expect(egress.notModified).toEqual(['inputs/a.pdf'])
+    expect(egress.calls.filter((c) => c.startsWith('GET /files/inputs/')).sort()).toEqual(['GET /files/inputs/a.pdf', 'GET /files/inputs/gif-sku.csv', 'GET /files/inputs/sheet.csv'])
+    // The capture now fails (too many tokens, then any other failure): the old copies must not stay readable.
+    const real = egress.fetch
+    let refused = (url: string) => url.endsWith('.csv')
+    let refusal: () => Response = () => Response.json({ error: 'too_many_tokens' }, { status: 422 })
+    egress.fetch = async (url, init) => (refused(url) ? refusal() : real(url, init))
+    expect((await files().f.restore()).leftOut.sort()).toEqual(['inputs/gif-sku.csv', 'inputs/sheet.csv'])
+    expect(existsSync(join(cwd, 'inputs', 'sheet.csv'))).toBe(false)
+    expect(existsSync(join(cwd, 'inputs', 'gif-sku.csv'))).toBe(false)
+    writeFileSync(join(cwd, 'inputs', 'gif-sku.csv'), gifSku)
+    refused = (url) => url.endsWith('/gif-sku.csv')
+    refusal = () => Response.json({ error: 'internal' }, { status: 500 })
+    await expect(files().f.restore()).rejects.toThrow(/file download: 500/)
+    expect(existsSync(join(cwd, 'inputs', 'gif-sku.csv'))).toBe(false)
+    // Over the budget, an old text copy goes too; the PDF stays (the Worker answered 304: binary, the same bytes).
+    writeFileSync(join(cwd, 'inputs', 'sheet.csv'), sheet)
+    egress.fetch = real
+    egress.files.delete('inputs/gif-sku.csv')
+    expect((await files(caps({ maxRestoreBytes: 10 })).f.restore()).leftOut).toEqual(['inputs/sheet.csv'])
+    expect(existsSync(join(cwd, 'inputs', 'sheet.csv'))).toBe(false)
+    expect(readFileSync(join(cwd, 'inputs', 'a.pdf'))).toEqual(PDF)
+  })
+
+  it('a warm copy of a binary file whose bytes differ from the stored ones is replaced, not kept', async () => {
+    mkdirSync(join(cwd, 'inputs'))
+    const other = Buffer.from(PDF.map((b, i) => (i === PDF.length - 2 ? b ^ 1 : b)))
+    writeFileSync(join(cwd, 'inputs', 'a.pdf'), other)
+    egress.files.set('inputs/a.pdf', { body: new Uint8Array(PDF), contentType: 'application/pdf' })
+    expect((await files().f.restore()).event).toMatchObject({ restored: 1 })
+    expect(egress.notModified).toEqual([])
+    expect(readFileSync(join(cwd, 'inputs', 'a.pdf'))).toEqual(PDF)
+  })
+
+  it('a bring-in says truly whether the path is here: left out at the start, refused for the leak check (asked once), or gone', async () => {
+    egress.files.set('inputs/big.pdf', { body: new Uint8Array(PDF.length * 3).fill(0x25) })
+    egress.files.set('inputs/many.csv', { body: new Uint8Array(Buffer.from('email\na@example.com\n')) })
+    egress.files.set('inputs/huge.csv', { body: new Uint8Array(Buffer.from('a,b\n')) })
+    // The files route's refusals by path (the session holds the fetch it was given, so it's routed here from the start).
+    const refusing: Record<string, string> = { 'inputs/many.csv': 'too_many_tokens', 'inputs/huge.csv': 'too_big_to_check' }
+    const asked: string[] = []
+    const real = egress.fetch
+    egress.fetch = async (url, init) => {
+      const hit = Object.keys(refusing).find((p) => url.endsWith(`/files/${p}`))
+      if (hit === undefined) return real(url, init)
+      asked.push(hit)
+      return Response.json({ error: refusing[hit] }, { status: 422 })
+    }
+    const { f, logs } = files(caps({ maxRestoreBytes: PDF.length * 2 }))
+    expect((await f.restore()).leftOut.sort()).toEqual(['inputs/big.pdf', 'inputs/huge.csv', 'inputs/many.csv'])
+    // A later library_get answers a path the start's listing held but didn't bring in (a dedup hit): not "here".
+    expect(await f.bringIn('inputs/big.pdf')).toBe('over_budget')
+    expect(existsSync(join(cwd, 'inputs', 'big.pdf'))).toBe(false)
+    // Refused for the leak check at the start: said again, never asked for again.
+    expect(await f.bringIn('inputs/many.csv')).toBe('too_many_tokens')
+    expect(await f.bringIn('inputs/many.csv')).toBe('too_many_tokens')
+    expect(await f.bringIn('inputs/huge.csv')).toBe('too_big_to_check')
+    expect(asked.sort()).toEqual(['inputs/huge.csv', 'inputs/many.csv'])
+    expect(logs.filter((l) => l.type === 'file_restore_skipped')).toHaveLength(2)
+    expect(await f.bringIn('inputs/not-listed.csv')).toBe('missing')
   })
 
   it('a restored file is not saved again at the run end', async () => {
@@ -490,6 +895,54 @@ describe('restoring the chat files', () => {
     }
   })
 
+  it("leaves out a text file the egress won't read whole to leak-check (too_big_to_check), restores the rest", async () => {
+    egress.files.set('inputs/a.pdf', { body: new Uint8Array(PDF) })
+    egress.files.set('outputs/huge.csv', { body: new Uint8Array(Buffer.from('a,b\n')) })
+    const real = egress.fetch
+    egress.fetch = async (url, init) => (url.endsWith('/files/outputs/huge.csv') ? Response.json({ error: 'too_big_to_check' }, { status: 422 }) : real(url, init))
+    const { f, logs } = files()
+    const r = await f.restore()
+    expect(r.leftOut).toEqual(['outputs/huge.csv'])
+    expect(readFileSync(join(cwd, 'inputs', 'a.pdf'))).toEqual(PDF)
+    expect(logs).toContainEqual({ type: 'file_restore_skipped', reason: 'too big to check', bytes: 4 })
+  })
+
+  it('a write that takes only part of its chunk is carried on from where it stopped: the restored file matches byte for byte', async () => {
+    const body = Buffer.alloc(100_000)
+    for (let i = 0; i < body.length; i++) body[i] = (i * 31) % 251
+    egress.files.set('inputs/a.pdf', { body: new Uint8Array(body) })
+    writes.mode = 'short'
+    const r = await files(caps({ maxRestoreBytes: 200_000 })).f.restore()
+    expect(r.event).toMatchObject({ restored: 1, bytes: body.length })
+    expect(readFileSync(join(cwd, 'inputs', 'a.pdf')).equals(body)).toBe(true)
+    expect(readdirSync(join(cwd, 'inputs'))).toEqual(['a.pdf'])
+  })
+
+  it('a write that takes nothing fails the restore (no endless loop), and leaves no temp file', async () => {
+    egress.files.set('inputs/a.pdf', { body: new Uint8Array(PDF) })
+    writes.mode = 'zero'
+    await expect(files().f.restore()).rejects.toThrow(/took no bytes/)
+    expect(readdirSync(join(cwd, 'inputs'))).toEqual([])
+  })
+
+  it('a body longer or shorter than its listing fails the restore, stops reading at the listed size, and leaves no temp file', async () => {
+    for (const [served, listed] of [['0123456789', 4], ['01', 4]] as const) {
+      rmSync(join(cwd, 'inputs'), { recursive: true, force: true })
+      egress = fakeEgress()
+      let read = 0
+      const real = egress.fetch
+      egress.fetch = async (url, init) => {
+        if (url.endsWith('/files/')) return Response.json({ files: [{ path: 'inputs/a.txt', bytes: listed }] })
+        if (!url.endsWith('/files/inputs/a.txt')) return real(url, init)
+        const piece = new TextEncoder().encode(served)
+        return new Response(new ReadableStream({ pull(c) { if (read < piece.length) c.enqueue(piece.subarray(read, ++read)); else c.close() } }, { highWaterMark: 0 }))
+      }
+      await expect(files().f.restore(), served).rejects.toThrow(new RegExp(`listed as ${listed}`))
+      expect(readdirSync(join(cwd, 'inputs')), 'no half-written file').toEqual([])
+      if (served.length > listed) expect(read, 'stopped at the first byte past the listing').toBe(listed + 1)
+    }
+  })
+
   it('a body longer than its listing fails the restore', async () => {
     egress.files.set('inputs/a.pdf', { body: new Uint8Array(PDF) })
     const real = egress.fetch
@@ -518,6 +971,17 @@ describe('sniffType', () => {
     expect(sniffType(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'), 'X.TXT')).toBe('text/plain')
     expect(sniffType(Buffer.from('<p>notes</p>'), 'notes.html')).toBe('text/html')
     expect(sniffType(Buffer.from([0xff, 0xfe, 0x00]), 'x.md')).toBe('application/octet-stream')
+  })
+
+  it('a .csv whose first cell opens with a tag stays a CSV, never HTML or SVG (S-20)', () => {
+    expect(sniffType(Buffer.from('<p>Soft linen shirt</p>,12\n<b>Mug</b>,3\n'), 'products.csv')).toBe('text/csv')
+    expect(sniffType(Buffer.from('<svg/>,1\n'), 'icons.CSV')).toBe('text/csv')
+    expect(sniffType(Buffer.from('<p>Soft linen shirt</p>,12\n'), 'products.html')).toBe('text/html')
+  })
+
+  it('a text that opens with <meta> is HTML (a saved HTML file without a doctype opens with its CSP tag)', () => {
+    expect(sniffType(Buffer.from('<meta http-equiv="Content-Security-Policy" content="default-src \'none\'"><p>x'), 'page.html')).toBe('text/html')
+    expect(sniffType(Buffer.from('<metadata/>'), 'x')).toBe('text/plain')
   })
 
   it.each([

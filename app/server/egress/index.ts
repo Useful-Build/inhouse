@@ -222,8 +222,9 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     // M2-D: approval_request's wiring (the hub's accounts and N14's admission), the same as the actions route's.
     // M2-N: notification_send's post to a listed channel goes through the outbox with the same wiring plus its own
     // admission and the send's task; opaque to the egress (the one allowed import from the notifications tool).
+    // Stage 2 S-38: the files bucket, for the Library tools' search and copy into the chat's `inputs/`.
     // Stage 1 M2-Q: `question_ask` only where this build turns questions on (server/questions/switch.ts: every build since M2-H).
-    mcp: mcpHandler({ db: env.DB, notify: notifyDeps(notifyWiring(approvalsWiring(actions), actions)), approvals: approvalsWiring(actions), questions: QUESTIONS_ON }),
+    mcp: mcpHandler({ db: env.DB, bucket: env.FILES, notify: notifyDeps(notifyWiring(approvalsWiring(actions), actions)), approvals: approvalsWiring(actions), questions: QUESTIONS_ON }),
     // The hub's ReadGateway (P4 H1, OC 4: the only hub entrypoint the product Worker binds). In the test and eval builds
     // only, each read carries the test shop override the eval harness set (`@test-shop`; the off module returns the hub as is).
     // Stage 1 M4-T (N49): with the leak guard's reads over the same taint store the capture writes (taint.ts).

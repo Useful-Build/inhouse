@@ -22,6 +22,7 @@ import { DEMO_START, demoDayAt, demoNow } from './demo-clock'
 import { instantOf } from '../lib/format'
 import { INVALID, NOT_FOUND, REASON } from '../../shared/contract/error-codes'
 import type { ErrorReason } from '../../shared/contract/common'
+import { BRAND_PRIVATE_SKILLS_MAX, BRAND_TEAM_SKILLS_MAX, MAKER_PRIVATE_SKILLS_FULL_TEXT, PRIVATE_SKILLS_FULL_TEXT, TEAM_SKILLS_FULL_TEXT } from '../../shared/protocol/skill-caps'
 import type { SupportGrant } from '../../shared/contract/grants'
 import { CAN_KEYS, GRANT_HOURS, RESOURCE_KEYS, ROUTINE_RUNS_MAX } from '../../shared/contract/keys'
 import type { RoutineHistoryRun, RoutineRunHistory } from '../../shared/contract/routines'
@@ -37,7 +38,7 @@ import type { Permission } from '../../shared/contract/permissions'
 import type { CeilingList, CeilingRow, UpdateCeilingInput } from '../../shared/contract/ceiling'
 import type { Question } from '../../shared/contract/questions'
 import type { Job, JobOutcome } from '../../shared/contract/jobs'
-import { MEMBER_ID_PATTERN, meetsRule, settingRow } from '../../shared/contract/settings-table'
+import { MEMBER_ID_PATTERN, MEMBERS_APPROVE_SETTING, meetsRule, membersApproveTool, settingRow } from '../../shared/contract/settings-table'
 import { isSupportedTimeZone } from '../lib/format'
 import { PRODUCT_STAGE, hasDraft, pendingIds, skillMaker } from '../state/derive'
 
@@ -122,11 +123,18 @@ const SEND_HOLD_MS = 10_000
 const THINKING_STEP_MS = 800
 
 const SAMPLE_WEBSITES = 'northlineoutdoor.com\nups.com\nfedex.com\noutdoorretailer.com'
+/**
+ * Settings the demo's brand starts with. The websites the agent may read (Stage 2 A2): a sample list, so the demo's Settings
+ * shows the list with Add and Remove. Stage 2 S-40: its Admin marked Larkdesk (connected by address) "members can approve",
+ * so "View as" a Member approves their own Larkdesk card; any other connected tool's changes wait for an admin.
+ */
+const DEMO_MARK: Readonly<Record<string, string>> = { [MEMBERS_APPROVE_SETTING]: 'mcp:larkdesk' }
+const DEMO_SETTINGS: Readonly<Record<string, string>> = { 't:webfetch': SAMPLE_WEBSITES, ...DEMO_MARK }
+
 const initialState = (): AgentState => ({
   approved: {}, sent: {}, undone: {}, edits: {}, paused: null, toggles: { 't:websearch': true },
   routinesExtra: [], skillsExtra: [], requestedTools: {}, requestedSkills: {}, toolPaused: {},
-  // The websites the agent may read (Stage 2 A2): a sample list, so the demo's Settings shows the list with Add and Remove.
-  forgot: {}, settings: { 't:webfetch': SAMPLE_WEBSITES }, teamRequests: [], readNotices: {}, libraryDeleted: {},
+  forgot: {}, settings: { ...DEMO_SETTINGS }, teamRequests: [], readNotices: {}, libraryDeleted: {},
   setAside: {},
   routinesDeleted: {}, routineRuns: [],
   // managing chats
@@ -563,7 +571,7 @@ const sanitize = (raw: unknown): Loaded => {
     server.grant = { ...server.grant, endedAt: instantOf(demoNow(demoStartedAt).getTime()), endedBy: ME_ID }
   }
   // An approval rule's approver saved by name converts to the member id (or `anyone`).
-  const settings: Record<string, string> = {}
+  const settings: Record<string, string> = raw.settings === undefined ? { ...DEMO_MARK } : {}
   for (const [k, v] of Object.entries(legacy)) {
     if (k.startsWith('p:') || k.startsWith('photo:')) continue
     if (/^a:\d+$/.test(k)) { const a = v === 'Anyone who approves' ? 'anyone' : v.startsWith('m_') ? v : ID_BY_NAME.get(v); if (a && (a === 'anyone' || knownIds.has(a))) settings[k] = a; else drop(`settings.${k}`); continue }
@@ -1199,6 +1207,7 @@ export class MockAgent implements AgentClient {
       session: SESSION,
       role: () => (this.demo.viewAs === 'member' ? 'member' : 'admin'),
       paused: () => this.state.paused !== null,
+      membersApprove: () => membersApproveTool(this.state.settings[MEMBERS_APPROVE_SETTING]),
       changed: u => { this.actionListeners.forEach(l => l(u)) },
       sentBack: u => { this.sentBack = [{ ...u, id: `n-sent-back-${u.actionId}-${u.rev}` }, ...this.sentBack]; this.listeners.forEach(l => l()) },
     })
@@ -1330,7 +1339,11 @@ export class MockAgent implements AgentClient {
     const settings = { ...this.state.settings }
     if (value === null) delete settings[key]; else settings[key] = value
     // The signed-in person's name is on their member record, so changing it moves that record's rev too.
-    return this.writeRecs(key === 'g:name' ? [[rec, 0], [`member:${ME_ID}`, 1]] : [[rec, 0]], { settings })
+    const done = this.writeRecs(key === 'g:name' ? [[rec, 0], [`member:${ME_ID}`, 1]] : [[rec, 0]], { settings })
+    // Stage 2 S-40 (PR #915 round 1): the mark's write hands the cards it no longer covers to the admins (db/settings.ts),
+    // the cards loaded first if they weren't yet, and saved.
+    if (key !== MEMBERS_APPROVE_SETTING) return done
+    return done.then(() => this.demoActions()).then(a => { a.handOver(); this.persistActions() })
   }
   setPhoto(memberId: string, dataUrl: string | null) {
     if (!this.members().some(m => m.id === memberId && m.status !== 'removed')) return this.rejected(NOT_FOUND, 'No such member.', true)
@@ -1730,10 +1743,17 @@ export class MockAgent implements AgentClient {
   /** Stage 2 A1: one of the brand's own skills is shared with the team or taken back. The sample's are kept by name in the server; a chat's own sit in the state. */
   setSkillSharing(name: string, visibility: BrandSkillVisibility): Promise<void> {
     const extra = this.state.skillsExtra.find(s => s.n === name)
+    const sample = extra ? undefined : this.read().skills.find(s => s.n === name)
+    const skill = extra ?? sample
+    if (!skill) return this.rejected('conflict', 'That skill is already gone.', true)
+    if (!skill.mine || !this.mayChange(skill)) return this.rejected('forbidden', "Only a skill's maker or an admin can change who uses it.", true)
+    // S-34: the product's caps, in its words: 25 shared by the team, 10 private for each person.
+    if (this.sharing(skill) !== visibility) {
+      const all = [...this.state.skillsExtra, ...this.read().skills.filter(s => !this.state.skillsExtra.some(x => x.n === s.n))].filter(s => s.mine)
+      if (visibility === 'team' && all.filter(s => this.sharing(s) === 'team').length >= BRAND_TEAM_SKILLS_MAX) return this.rejected('invalid', TEAM_SKILLS_FULL_TEXT, true)
+      if (visibility === 'private' && all.filter(s => this.sharing(s) === 'private' && skillMaker(s) === skillMaker(skill)).length >= BRAND_PRIVATE_SKILLS_MAX) return this.rejected('invalid', skillMaker(skill) === this.meName() ? PRIVATE_SKILLS_FULL_TEXT : MAKER_PRIVATE_SKILLS_FULL_TEXT, true)
+    }
     if (extra) return this.write({ skillsExtra: this.state.skillsExtra.map(s => (s.n === name ? { ...s, visibility } : s)) })
-    const sample = this.read().skills.find(s => s.n === name)
-    if (!sample) return this.rejected('conflict', 'That skill is already gone.', true)
-    if (!sample.mine || !this.mayChange(sample)) return this.rejected('forbidden', "Only a skill's maker or an admin can change who uses it.", true)
     return this.write({}, { ...this.server, skillsSharing: { ...this.server.skillsSharing, [name]: visibility } })
   }
 

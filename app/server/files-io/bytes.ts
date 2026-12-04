@@ -7,11 +7,14 @@
 // is held back until the body has ended and every check passed. So a refused body never has its declared length written:
 // the guarantee rests on that hold-back and on the documented `FixedLengthStream` error when too few bytes go through it.
 // A refusal also aborts the stream, which (observed on the local R2, not documented) fails the put at once.
-import { ZipWalk, sniffType } from '../../shared/files/sniff.ts'
-import { typeAllowed } from './caps.ts'
+//
+// HTML and SVG (S-20) are the exception: they're read whole (`MARKUP_MAX_BYTES` at most, under `textMax`) and made safe
+// (shared/files/safe-markup.ts), and what's written, hashed and answered is the safe text, never the bytes as sent.
+import { MARKUP_TYPES, safeMarkup } from '../../shared/files/safe-markup.ts'
+import { SNIFF_PREFIX_BYTES, sniffPrefix, sniffType } from '../../shared/files/sniff.ts'
+import { MARKUP_MAX_BYTES, typeAllowed } from './caps.ts'
 
-/** How much of a body the sniffer sees when the body is longer. A body this size or smaller is sniffed whole. */
-export const SNIFF_PREFIX_BYTES = 1_048_576
+export { SNIFF_PREFIX_BYTES }
 
 /** The types the sniffer gives a text body: a longer one is checked as text to its end as it streams. */
 const TEXT_TYPES = new Set(['text/plain', 'text/csv', 'text/markdown', 'application/json'])
@@ -29,26 +32,22 @@ export interface StreamedFile {
 
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('')
 
-/** The prefix without a UTF-8 sequence its end cuts in two, so a text body isn't misread as binary at the cut. */
-function utf8Whole(b: Uint8Array): Uint8Array {
-  for (let i = b.length - 1; i >= 0 && i >= b.length - 4; i--) {
-    const x = b[i]!
-    if ((x & 0xc0) === 0x80) continue
-    const need = x >= 0xf0 ? 4 : x >= 0xe0 ? 3 : x >= 0xc0 ? 2 : 1
-    return b.length - i < need ? b.subarray(0, i) : b
-  }
-  return b
+/** The length a request declares (`Content-Length`, decimal digits only), or null when it declares none usable. */
+export function declaredLength(request: Request): number | null {
+  const declared = request.headers.get('content-length')
+  return declared === null || !/^\d{1,12}$/.test(declared) ? null : Number(declared)
 }
 
 /**
  * Streams a request's body to `put` with the checks above; `sha256` (hex) is the hash the sender claims, if any. Answers
- * the file as kept, a refusal (nothing committed in R2), or `failed` with the error `put` threw. The length must be
- * declared (browsers and the runner's fetch both send it).
+ * the file as kept, a refusal (nothing committed in R2), or `failed` with the error `put` threw. `max` bounds any file,
+ * `textMax` a text one (by its sniffed type). The length must be declared (browsers and the runner's fetch both send it).
+ * `exact`: an HTML or SVG body must already be safe (the runner makes it so before it hashes it, and confirms the save
+ * by that hash), else it's refused rather than changed.
  */
-export async function streamFile(request: Request, name: string, o: { max: number; sha256?: string; put: FilePut }): Promise<StreamedFile | { refused: FileRefusal } | { failed: unknown }> {
-  const declared = request.headers.get('content-length')
-  if (declared === null || !/^\d{1,12}$/.test(declared)) return { refused: 'length_required' }
-  const length = Number(declared)
+export async function streamFile(request: Request, name: string, o: { max: number; textMax: number; sha256?: string; exact?: boolean; put: FilePut }): Promise<StreamedFile | { refused: FileRefusal } | { failed: unknown }> {
+  const length = declaredLength(request)
+  if (length === null) return { refused: 'length_required' }
   if (length > o.max) return { refused: 'too_large' }
   const reader = request.body?.getReader() ?? null
   const next = async (): Promise<Uint8Array | null> => {
@@ -78,24 +77,21 @@ export async function streamFile(request: Request, name: string, o: { max: numbe
     if (take < c.byteLength) carry = c.subarray(take)
   }
   const whole = length === prefixLength
-  let contentType = sniffType(whole ? prefix : utf8Whole(prefix), name)
   // An Office file can name `[Content_Types].xml` last (openpyxl does): when the prefix's walk saw an Office folder and
   // ran out of bytes before that entry, the walk goes on as the body streams, and the body is refused at its end
   // (before its last chunk) if the entry never comes.
-  let zip: ZipWalk | null = null
-  if (!whole && contentType === 'application/zip') {
-    const walk = new ZipWalk()
-    walk.push(prefix)
-    if (walk.folder !== null && !walk.contentTypes && !walk.stopped) {
-      zip = walk
-      contentType = walk.folder
-    }
-  }
+  const { contentType, zip, gif } = sniffPrefix(prefix, name, length)
   if (!typeAllowed(contentType)) return refuse('type_not_allowed')
-  // JSON is JSON only when the whole body parses, which a longer body can't show without holding all of it. A longer
-  // body named `.json` keeps the JSON label once it passes the text check below (a label only: every download is an
-  // attachment with nosniff and the sandbox CSP); otherwise it's plain text.
-  if (!whole && (contentType === 'application/json' || contentType === 'text/plain')) contentType = /\.json$/i.test(name) ? 'application/json' : 'text/plain'
+  // HTML and SVG go whole through their own path (never streamed as sent): `MARKUP_MAX_BYTES` is at most `textMax`.
+  if (MARKUP_TYPES.includes(contentType)) {
+    if (length > Math.min(MARKUP_MAX_BYTES, o.textMax)) return refuse('too_large')
+    return markupFile({ prefix, carry, length, contentType, name, next, refuse, ...o })
+  }
+  // A text body over `textMax` is refused before anything is written: the leak check can't read a bigger one back
+  // (files-io/caps.ts `TEXT_READ_MAX_BYTES`), so a file kept would be left out of every restore. Only the prefix was read.
+  if (TEXT_TYPES.has(contentType) && length > o.textMax) return refuse('too_large')
+  // A longer body named `.json` keeps the JSON label once it passes the text check below (a label only: every download is
+  // an attachment with nosniff and the sandbox CSP); otherwise it's plain text (`sniffPrefix`).
   // A longer text body stays text to its end: no NUL byte, valid UTF-8 (the sniffer's own rule, over every byte).
   const text = !whole && TEXT_TYPES.has(contentType) ? new TextDecoder('utf-8', { fatal: true }) : null
   const isText = (c: Uint8Array | null) => {
@@ -156,6 +152,9 @@ export async function streamFile(request: Request, name: string, o: { max: numbe
       if (read + c.byteLength > length) return await stop('length_mismatch')
       if (!(await feed(c))) return await stop('type_not_allowed')
       zip?.push(c)
+      gif?.push(c)
+      // A GIF walk that went wrong is refused at once; one that ends short of its trailer, below.
+      if (gif?.bad) return await stop('type_not_allowed')
       read += c.byteLength
       if (held && !(await send(held))) return await stop(null)
       held = c
@@ -163,6 +162,7 @@ export async function streamFile(request: Request, name: string, o: { max: numbe
     if (read !== length) return await stop('length_mismatch')
     if (!isText(null)) return await stop('type_not_allowed')
     if (zip && !zip.contentTypes) return await stop('type_not_allowed')
+    if (gif && !gif.finish()) return await stop('type_not_allowed')
     await hashing.close()
     const sha256 = hex(await digest.digest)
     if (o.sha256 !== undefined && sha256 !== o.sha256) return await stop('hash')
@@ -178,6 +178,56 @@ export async function streamFile(request: Request, name: string, o: { max: numbe
     await stop(null).catch(() => undefined)
     throw e
   }
+}
+
+/**
+ * An HTML or SVG body (at most `MARKUP_MAX_BYTES`, its prefix already read): the rest read in, the whole checked as
+ * text (no NUL, valid UTF-8) and against the claimed hash, made safe, and the safe text written and answered. The put
+ * starts only once every check passed, so a refusal writes nothing.
+ */
+async function markupFile(m: {
+  prefix: Uint8Array; carry: Uint8Array | null; length: number; contentType: string; name: string; sha256?: string; exact?: boolean; put: FilePut
+  next: () => Promise<Uint8Array | null>; refuse: (r: FileRefusal) => Promise<{ refused: FileRefusal }>
+}): Promise<StreamedFile | { refused: FileRefusal } | { failed: unknown }> {
+  const body = new Uint8Array(m.length)
+  body.set(m.prefix)
+  let read = m.prefix.length
+  for (let c = m.carry ?? (await m.next()); c !== null; c = await m.next()) {
+    if (read + c.byteLength > m.length) return m.refuse('length_mismatch')
+    body.set(c, read)
+    read += c.byteLength
+  }
+  if (read !== m.length) return { refused: 'length_mismatch' }
+  if (m.sha256 !== undefined && hex(await crypto.subtle.digest('SHA-256', body)) !== m.sha256) return { refused: 'hash' }
+  if (body.includes(0)) return { refused: 'type_not_allowed' }
+  let text: string
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(body)
+  } catch {
+    return { refused: 'type_not_allowed' }
+  }
+  const safe = safeMarkup(m.contentType, text)
+  if (safe === null || (m.exact && safe !== text)) return { refused: 'type_not_allowed' }
+  const out = new TextEncoder().encode(safe)
+  // The cap holds for what's kept, too: escaped again, an SVG of `&` grows five times, and a stamp takes HTML at the cap past it.
+  if (out.length > MARKUP_MAX_BYTES) return { refused: 'too_large' }
+  // The safe text is still its type (safe-markup.ts promises it); a file that would change type on its next save isn't kept.
+  if (sniffType(out, m.name) !== m.contentType) throw new Error(`markupFile: the safe ${m.contentType} no longer sniffs as itself`)
+  const sha256 = hex(await crypto.subtle.digest('SHA-256', out))
+  const fixed = new FixedLengthStream(out.length)
+  const writer = fixed.writable.getWriter()
+  writer.closed.catch(() => undefined)
+  const putDone: Promise<{ ok: true } | { ok: false; e: unknown }> = m.put(fixed.readable, m.contentType).then(
+    () => ({ ok: true }),
+    (e: unknown) => ({ ok: false, e }),
+  )
+  // As `send` above: the body is written while the put still reads; a put that ended first (failed, or done without it) fails the save.
+  const wrote = await Promise.race([writer.write(out).then(() => writer.close()).then(() => true, () => false), putDone.then(() => false)])
+  if (!wrote) await writer.abort(new Error('put_failed')).catch(() => undefined)
+  const put = await putDone
+  if (!put.ok) return { failed: put.e }
+  if (!wrote) return { failed: new Error('put ended before its body') }
+  return { contentType: m.contentType, sha256, bytes: out.length }
 }
 
 /** A chat file id: `f_` + 128 random bits, base64url (FileIdSchema). */

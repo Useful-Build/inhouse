@@ -8,6 +8,7 @@
 //  5. a listing shows pending or superseded rows, or the wrong order.
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { HTML_STAMP } from '../../shared/files/safe-markup.ts'
 import { streamFile } from './bytes.ts'
 import { fileStore } from './store.ts'
 
@@ -43,11 +44,13 @@ function zip(entries: [string, string][]): Uint8Array<ArrayBuffer> {
 }
 
 describe('byte fixtures (failure 4)', () => {
-  const cases: [string, Uint8Array<ArrayBuffer>, string, string | null][] = [
-    ['HTML', bytesOf('<!DOCTYPE html><html><script>alert(1)</script>'), 'page.txt.html', null],
-    ['HTML named csv', bytesOf('<script>alert(1)</script>,a'), 'data.csv', null],
-    ['SVG', bytesOf('<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>'), 'pic.png', null],
-    ['HTML with %PDF later', bytesOf('<html><body>%PDF-1.4</body></html>'), 'doc.pdf', null],
+  // S-20: HTML and SVG are kept as made safe (the fifth column is what's stored); a CSV that opens with a tag stays a CSV.
+  const cases: [string, Uint8Array<ArrayBuffer>, string, string | null, Uint8Array<ArrayBuffer>?][] = [
+    ['HTML', bytesOf('<!DOCTYPE html><html><script>alert(1)</script>'), 'page.txt.html', 'text/html', bytesOf(`<!DOCTYPE html>${HTML_STAMP}<html><script>alert(1)</script>`)],
+    ['HTML named csv', bytesOf('<script>alert(1)</script>,a'), 'data.csv', 'text/csv'],
+    ['SVG', bytesOf('<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>'), 'pic.png', 'image/svg+xml', bytesOf('<svg xmlns="http://www.w3.org/2000/svg"/>')],
+    ['HTML with %PDF later', bytesOf('<html><body>%PDF-1.4</body></html>'), 'doc.pdf', 'text/html', bytesOf(`${HTML_STAMP}<html><body>%PDF-1.4</body></html>`)],
+    ['GIF', bytesOf('GIF89a\x01\x00'), 'a.gif', null],
     ['PDF with HTML inside', bytesOf('%PDF-1.4\n<html><script>x</script></html>'), 'x.pdf', 'application/pdf'],
     ['truncated PNG magic', new Uint8Array([0x89, 0x50, 0x4e, 0x47]), 'a.png', null],
     ['PNG', new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]), 'a.bin', 'image/png'],
@@ -58,13 +61,22 @@ describe('byte fixtures (failure 4)', () => {
     // Named .txt, HTML inside: kept as plain text (served with nosniff and the sandbox CSP, downloaded as notes.txt).
     ['HTML named .txt', bytesOf('<!DOCTYPE html><script>alert(1)</script>'), 'notes.txt', 'text/plain'],
     ['binary', new Uint8Array([1, 2, 0, 4]), 'blob.csv', null],
+    ['GIF89a', new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x21, 0xf9, 0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0x2c, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x02, 0x02, 0x44, 0x01, 0x00, 0x3b]), 'anim.gif', 'image/gif'],
+    ['GIF87a named .png', new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x37, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x21, 0xf9, 0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0x2c, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x02, 0x02, 0x44, 0x01, 0x00, 0x3b]), 'pic.png', 'image/gif'],
+    ['text named .gif', bytesOf('this is not a gif\n'), 'fake.gif', null],
+    ['HTML named .gif', bytesOf('<html><script>1</script>'), 'fake.gif', null],
+    ['zip named .gif', zip([['a.txt', 'hi']]), 'fake.gif', null],
   ]
-  for (const [name, bytes, file, expected] of cases) {
+  for (const [name, bytes, file, expected, stored = bytes] of cases) {
     it(`${name}: ${expected ?? 'refused'}`, async () => {
       const request = new Request('https://files.test/', { method: 'PUT', body: bytes, headers: { 'content-length': String(bytes.length) } })
-      const r = await streamFile(request, file, { max: 20_971_520, put: body => new Response(body).arrayBuffer() })
+      let kept: string | null = null
+      const r = await streamFile(request, file, { max: 52_428_800, textMax: 20_971_520, put: async body => { kept = await new Response(body).text() } })
       if (expected === null) expect(r).toEqual({ refused: 'type_not_allowed' })
-      else expect(r).toEqual({ contentType: expected, sha256: await sha(bytes), bytes: bytes.length })
+      else {
+        expect(r).toEqual({ contentType: expected, sha256: await sha(stored), bytes: stored.length })
+        expect(kept).toBe(new TextDecoder().decode(stored))
+      }
     })
   }
 })
@@ -175,6 +187,11 @@ describe('uploads (failures 3, 5)', () => {
     const c = await files.saveInput({ chatId: other, name: 'c.md', request: body(bytesOf('# c')), createdBy: 'm_files_owner', nowMs: 6 })
     if ('refused' in c) throw new Error('refused')
     expect(await files.inputsOf(chatId, [a.id, c.id])).toEqual({ missing: [c.id] })
-    expect(await files.saveInput({ chatId, name: 'x.html', request: body(bytesOf('<html>')), createdBy: 'm_files_owner', nowMs: 5 })).toEqual({ refused: 'type_not_allowed' })
+    expect(await files.saveInput({ chatId, name: 'x.gif', request: body(bytesOf('GIF89a')), createdBy: 'm_files_owner', nowMs: 5 })).toEqual({ refused: 'type_not_allowed' })
+    // S-20: an HTML attachment is kept, with the no-network CSP stamped in.
+    const page = await files.saveInput({ chatId, name: 'x.html', request: body(bytesOf('<html>')), createdBy: 'm_files_owner', nowMs: 5 })
+    if ('refused' in page) throw new Error('refused')
+    expect(page.contentType).toBe('text/html')
+    expect(await new Response(await files.readBytes(page)).text()).toBe(`${HTML_STAMP}<html>`)
   })
 })

@@ -3,6 +3,8 @@
 // Store parts are kept by part id and read back in part order, like an object store's sorted listing.
 import { FileListing, StoreAppend, StoreListSubkeys, StoreLoad } from '../../../../shared/protocol/index.ts'
 import type { Fetch } from '../../../src/store/adapter.ts'
+import { createHash } from 'node:crypto'
+import { isTextLikeContentType } from '../../../../shared/taint/index.ts'
 
 export const PROXY_URL = 'http://127.0.0.1:8081'
 
@@ -16,6 +18,8 @@ export type FakeEgress = {
   files: Map<string, { body: Uint8Array; contentType?: string }>
   /** Every request, as method and path. */
   calls: string[]
+  /** Paths a GET answered 304 for (the runner held that binary file's bytes). */
+  notModified: string[]
   /** Return a status to fail a request (after it's recorded), or null to serve it. */
   fail: (method: string, path: string, body: unknown) => number | null
   /** Called on every append the store accepts, before it answers (to hold one in flight). */
@@ -33,6 +37,7 @@ export function fakeEgress(): FakeEgress {
     parts: new Map(),
     files: new Map(),
     calls: [],
+    notModified: [],
     fail: () => null,
     onAppend: () => {},
     lose: new Set(),
@@ -77,10 +82,20 @@ export function fakeEgress(): FakeEgress {
         const name = path.slice('/files/'.length).split('/').map(decodeURIComponent).join('/')
         if (method === 'GET') {
           const f = egress.files.get(name)
-          return f ? new Response(f.body) : new Response('{"error":"no such file"}', { status: 404 })
+          if (!f) return new Response('{"error":"no such file"}', { status: 404 })
+          // The Worker's rule (server/egress/files.ts): a binary file whose hash the runner names isn't sent again; a text
+          // file, or one of no known type, always is.
+          const held = init.headers?.['x-inhouse-sha256']
+          if (held !== undefined && f.contentType !== undefined && !isTextLikeContentType(f.contentType) && held === createHash('sha256').update(f.body).digest('hex')) {
+            egress.notModified.push(name)
+            return new Response(null, { status: 304 })
+          }
+          return new Response(f.body)
         }
         if (method === 'PUT') {
-          const body = init.body instanceof Uint8Array ? init.body : new TextEncoder().encode(String(init.body))
+          // A stream body is read to its end, as the Worker does; its declared length must be what arrived.
+          const body = init.body instanceof Uint8Array ? init.body : init.body instanceof ReadableStream ? new Uint8Array(await new Response(init.body).arrayBuffer()) : new TextEncoder().encode(String(init.body))
+          if (init.body instanceof ReadableStream && Number(init.headers?.['content-length']) !== body.length) return new Response('{"error":"length_mismatch"}', { status: 400 })
           egress.files.set(name, { body: new Uint8Array(body), contentType: init.headers?.['content-type'] })
           return Response.json({ ok: true })
         }

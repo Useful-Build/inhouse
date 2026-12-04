@@ -8,17 +8,19 @@ import { useAgentData, useAgentState, useUi } from '../../state/store'
 import { Avatar, Button, DetailList, Icon, IconButton, Window } from '../../ui'
 import { TAP } from '../../ui/fields'
 import { cn } from '@/lib/utils'
-import { CodeBlock, DocPage, MediaFace, Sheet } from './Previews'
+import { CodeBlock, DocPage, MediaFace, PageFrame, Sheet } from './Previews'
 import { OPEN, openSource } from './source'
 
 const TYPE_LABEL: Record<string, string> = {
   PDF: 'PDF document', CSV: 'CSV spreadsheet', XLSX: 'Excel workbook', MD: 'Markdown note', JSON: 'JSON file', SQL: 'SQL query', PY: 'Python script',
-  PNG: 'PNG image', JPG: 'JPG image', M4A: 'Audio recording', MP4: 'Video', ZIP: 'ZIP archive', ICS: 'Calendar file',
+  PNG: 'PNG image', JPG: 'JPG image', SVG: 'SVG image', HTML: 'HTML page', M4A: 'Audio recording', MP4: 'Video', ZIP: 'ZIP archive', ICS: 'Calendar file',
 }
 
 
 function Preview({ file, phone }: { file: LibraryFile; phone: boolean }) {
   if (file.src) return <img src={file.src} alt={file.name} className="block max-h-viewer-image w-full rounded-lg object-contain preview-dim" />
+  // Keyed by its address: the next file's page starts from its own placeholder.
+  if (file.frame) return <PageFrame key={file.frame} src={file.frame} title={`Preview of ${file.name}`} phone={phone} />
   if (file.doc) return <div className={`mx-auto overflow-hidden rounded-sm shadow-float preview-dim ${phone ? 'w-62.5 max-w-full' : 'w-100 max-w-full'}`}><DocPage doc={file.doc} /></div>
   if (file.media) {
     return (

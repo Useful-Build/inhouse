@@ -1,7 +1,9 @@
 // What a Library file looks like: the type badge, a document's first page, code, a media poster, a sheet.
 // Everything is drawn from the file's own data (see LibraryFile in agent/types.ts), so phase 2 only has to fill the same fields.
 // Colors in the drawn contents of a thumbnail (paper, poster, waveform) are content art and stay literal. Type chips use the tag tokens.
+import { useEffect, useState } from 'react'
 import type { DocPreview, LibraryFile } from '../../agent'
+import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { useAgentData } from '../../state/store'
 import { fmtMediaLength } from '../../lib/format'
@@ -15,6 +17,7 @@ const TONE: Record<string, string> = {
   JSON: AMBER, SQL: AMBER, PY: AMBER,
   PNG: GREY, JPG: GREY, ICS: GREY,
   CSV: 'bg-tag-green-tint text-tag-green-text', XLSX: 'bg-tag-green-tint text-tag-green-text',
+  HTML: 'bg-tag-teal-tint text-tag-teal-text', SVG: GREY,
   M4A: 'bg-tag-violet-tint text-tag-violet-text', MP4: 'bg-tag-teal-tint text-tag-teal-text',
   ZIP: 'bg-tag-brown-tint text-tag-brown-text',
 }
@@ -65,6 +68,49 @@ export function DocPage({ doc }: { doc: DocPreview }) {
         )}
         {doc.note && <div className="mt-[4cqw] text-[#5c5c5c]">{doc.note}</div>}
       </div>
+    </div>
+  )
+}
+
+/**
+ * An HTML page (S-20), run in a sandbox: `allow-scripts` only, never `allow-same-origin`, so its own script runs but it
+ * has no cookie, storage or sign-in of the app's, and its page's own CSP stops every fetch. A quiet placeholder holds its
+ * place until the page has loaded. The frame's own answer can't be read (its origin is opaque), so a fetch of the same
+ * address reads only the status: a page that can't be had (deleted, signed out) says so and points to the viewer's
+ * Download, never the server's answer shown in the frame. On a phone the frame is a square, so the viewer around it
+ * keeps room to scroll past it. Content art: a page's white paper, the same in light and dark (a page that sets no
+ * background expects white; no token is white in both themes).
+ */
+export function PageFrame({ src, title, phone }: { src: string; title: string; phone: boolean }) {
+  const [answer, setAnswer] = useState<'waiting' | 'ok' | 'failed'>('waiting')
+  const [loaded, setLoaded] = useState(false)
+  useEffect(() => {
+    const ctl = new AbortController()
+    fetch(src, { credentials: 'same-origin', signal: ctl.signal }).then(
+      res => {
+        void res.body?.cancel()
+        setAnswer(res.ok ? 'ok' : 'failed')
+      },
+      // Unreachable (offline, or a sign-in that redirects away): the person is told below. A fetch cut short because the
+      // viewer moved on has no one left to tell.
+      () => { if (!ctl.signal.aborted) setAnswer('failed') },
+    )
+    return () => ctl.abort()
+  }, [src])
+  const box = phone ? 'aspect-square' : 'h-viewer-image'
+  if (answer === 'failed') {
+    return (
+      <div role="status" className={`flex ${box} w-full items-center justify-center rounded-lg border border-border bg-card px-6 text-center text-sm text-muted-foreground`}>
+        Couldn&apos;t load the preview. Download it instead.
+      </div>
+    )
+  }
+  const ready = loaded && answer === 'ok'
+  return (
+    <div className={`relative ${box} w-full`} aria-busy={!ready}>
+      <iframe src={src} title={title} sandbox="allow-scripts" referrerPolicy="no-referrer" onLoad={() => setLoaded(true)}
+        className={cn('block size-full rounded-lg border border-border bg-[#fff]', !ready && 'invisible')} />
+      {!ready && <Skeleton aria-hidden="true" className="absolute inset-0 rounded-lg" />}
     </div>
   )
 }

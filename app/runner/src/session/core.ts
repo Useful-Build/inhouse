@@ -20,6 +20,7 @@ import { createFiles, errnoOf, snapshotOutputs } from '../files/files.ts'
 import { RootMessage, capSdkMessage, monotonicMs, type RunConfig, type SessionEvent } from '../protocol/local.ts'
 import { LOCAL_MAX_DEPTH, deeperThan, type LineResult } from '../protocol/ndjson.ts'
 import { createStoreAdapter, type Fetch } from '../store/adapter.ts'
+import { libraryGetHook } from './library-get.ts'
 import { mcpServers } from './mcp-servers.ts'
 import type { QueryGuards } from './seam.ts'
 
@@ -87,7 +88,7 @@ export function modelEnv(config: Pick<RunConfig, 'model' | 'sideModel'>): Record
   }
 }
 
-export function baseOptions(config: RunConfig, cwd: string, env: Record<string, string>, abortController: AbortController, sessionStore?: Options['sessionStore']): Options {
+export function baseOptions(config: RunConfig, cwd: string, env: Record<string, string>, abortController: AbortController, sessionStore?: Options['sessionStore'], hooks?: Options['hooks']): Options {
   // The `inhouse` and `apps` servers (and `actions`, only when the run asks for it) go through the root's proxy
   // (sessionEnv() always sets INHOUSE_PROXY_URL; a bare test env without it gets no server).
   const proxy = env.INHOUSE_PROXY_URL
@@ -111,6 +112,8 @@ export function baseOptions(config: RunConfig, cwd: string, env: Record<string, 
     // (src/session/channel.ts), and the SDK reads its stderr as usual.
     ...(config.resume ? { resume: config.sessionId } : { sessionId: config.sessionId }),
     ...(sessionStore ? { sessionStore, sessionStoreFlush: STORE_FLUSH } : {}),
+    // The run's own hooks (S-38's library_get one); the guards add theirs before these, never in place of them.
+    ...(hooks ? { hooks } : {}),
   }
 }
 
@@ -153,7 +156,7 @@ export function leftOutNote(leftOut: string[]): string {
   }
   const more = leftOut.length - shown.length
   const names = more === 0 ? shown.join(', ') : `${shown.join(', ')}${shown.length > 0 ? ', ' : ''}and ${more} more`
-  return `[The chat's files over the restore size cap were not brought into the work folder: ${names}]`
+  return `[Some of the chat's files were not brought into the work folder (over this run's automatic restore budget, or too large to check): ${names}]`
 }
 
 /**
@@ -457,15 +460,17 @@ export async function runSession(deps: {
   })
   // The main agent's tool calls in its current turn: the deferral check at the end, and the defer hook's `loneToolCall`.
   const turn = new TurnToolUses()
+  const files = createFiles({ fetch: deps.io.fetch, proxyUrl: deps.io.proxyUrl, cwd: deps.cwd, caps: config.fileCaps, log })
+  // A `library_get` mid-run brings its copy's path in through the run's own restore step (S-38).
+  const hooks: Options['hooks'] = { PostToolUse: [libraryGetHook((path) => files.bringIn(path, stopCut.signal), log)] }
   let options: Options
   try {
-    options = deps.guards.apply(baseOptions(config, deps.cwd, cliEnv(deps.env), abort, store.store), config, { audit, loneToolCall: (id, withinMs) => turn.lone(id, withinMs) })
+    options = deps.guards.apply(baseOptions(config, deps.cwd, cliEnv(deps.env), abort, store.store, hooks), config, { audit, loneToolCall: (id, withinMs) => turn.lone(id, withinMs) })
   } catch (e) {
     return setupFailed('guards', e)
   }
 
   // 2. The chat's files.
-  const files = createFiles({ fetch: deps.io.fetch, proxyUrl: deps.io.proxyUrl, cwd: deps.cwd, caps: config.fileCaps, log })
   let leftOut: string[]
   try {
     // A stop cuts the restore at once: no query will run, and the run must end within the stop's deadline.

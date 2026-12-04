@@ -7,7 +7,7 @@
 import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
-import { actor, allPages, call, endLiveGrants, expectConflict, expectError, imageBytes, me } from './kit.ts'
+import { actor, allPages, audOf, call, endLiveGrants, expectConflict, expectError, imageBytes, me, mint, newIdentity, personActor } from './kit.ts'
 import type { Actor, Reply } from './kit.ts'
 import { auditMax, expectOneLine, writeSql } from './db.ts'
 import { answerOf, createChat, send } from './chat-kit.ts'
@@ -20,9 +20,13 @@ const admin = actor('admin')
 const inhouse = actor('inhouse')
 
 const run = randomBytes(5).toString('hex')
+/** The no-network CSP an HTML file is saved with (S-20), written here from the decision; safe-markup.ts is the code. */
+const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"
+/** The CSP tag, then no DNS prefetch and WebRTC taken away before the page's own script (review round 1). */
+const META = `<meta http-equiv="Content-Security-Policy" content="${CSP}"><meta http-equiv="x-dns-prefetch-control" content="off"><script>for(const k of['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection'])Object.defineProperty(globalThis,k,{value:undefined,writable:false,configurable:false})</script>`
 const NO_FILE = 'f_AAAAAAAAAAAAAAAAAAAAAA'
 
-interface File_ { id: string; name: string; type: string; kind: string; place: string; from: string; by: string; madeByAgent: boolean; size: string; rev: number; canDelete?: boolean; link?: { to: string; id?: string }; text?: string; src?: string; at: { ms: number } }
+interface File_ { id: string; name: string; type: string; kind: string; place: string; from: string; by: string; madeByAgent: boolean; size: string; rev: number; canDelete?: boolean; link?: { to: string; id?: string }; text?: string; src?: string; frame?: string; at: { ms: number } }
 
 /** An upload; `extra`'s `Content-Type` is the type the request claims (the server must ignore it), the rest are headers. */
 const upload = (request: APIRequestContext, who: Actor, name: string | null, body: string | Buffer, extra: Record<string, string> = {}): Promise<Reply> => {
@@ -177,11 +181,11 @@ test.describe('uploads, listing and the byte path', () => {
     expect(short.json.textCut).toBeUndefined()
   })
 
-  test('refusals keep nothing: HTML named .pdf, an SVG, an empty file, a wrong or malformed hash', async ({ request }) => {
+  test('refusals keep nothing: a GIF, an SVG whose root is not svg, an empty file, a wrong or malformed hash', async ({ request }) => {
     const before = await ids(request, dana)
     const cases: [string, Reply][] = [
-      ['html named pdf', await upload(request, dana, `E2E fake ${run}.pdf`, '<html><script>1</script></html>')],
-      ['svg', await upload(request, dana, `E2E pic ${run}.svg`, '<svg onload="x"/>')],
+      ['gif', await upload(request, dana, `E2E anim ${run}.gif`, 'GIF89a')],
+      ['svg without an svg root', await upload(request, dana, `E2E pic ${run}.svg`, '<!DOCTYPE svg><html><script>1</script></html>')],
       ['empty', await upload(request, dana, `E2E empty ${run}.csv`, '')],
       ['wrong sha256', await upload(request, dana, `E2E hash ${run}.csv`, 'a,1\n', { 'x-inhouse-sha256': '0'.repeat(64) })],
       ['malformed sha256', await upload(request, dana, `E2E hash2 ${run}.csv`, 'a,1\n', { 'x-inhouse-sha256': 'xyz' })],
@@ -193,12 +197,94 @@ test.describe('uploads, listing and the byte path', () => {
     expect(await ids(request, dana), 'a refusal leaves no row').toEqual(before)
   })
 
-  test('a file over the 20 MiB cap by one byte is refused and nothing is kept', async ({ request }) => {
+  test('S-20: an HTML upload is kept with the no-network CSP stamped first and listed with its sandboxed frame; it downloads as an attachment carrying the CSP', async ({ request }) => {
+    const r = await upload(request, dana, `E2E dashboard ${run}.html`, '<!DOCTYPE html><html><body><script>document.body.textContent = "ran"</script></body></html>', { 'Content-Type': 'text/plain' })
+    expect(r.status, r.text).toBe(201)
+    expect(r.json).toMatchObject({ type: 'HTML', kind: 'documents', frame: `/api/library/${r.json.id}/preview` })
+    expect(r.json.src).toBeUndefined()
+    const got = await call(request, leo, 'GET', `/api/library/${r.json.id}/download`)
+    expect(got.bytes.toString()).toBe(`<!DOCTYPE html>${META}<html><body><script>document.body.textContent = "ran"</script></body></html>`)
+    expect(got.headers['content-disposition']).toBe(`attachment; filename="E2E dashboard ${run}.html"; filename*=UTF-8''E2E%20dashboard%20${run}.html`)
+    expect(got.headers['content-type']).toBe('application/octet-stream')
+    expect(got.headers['x-content-type-options']).toBe('nosniff')
+  })
+
+  test('S-20: the HTML preview is the stamped page with its own sandboxing no-network CSP, framed only by the app; another type is 404 there', async ({ request }) => {
+    const r = await upload(request, dana, `E2E preview ${run}.html`, '<p>hi</p>')
+    expect(r.status, r.text).toBe(201)
+    for (const who of [dana, leo, admin]) {
+      const got = await call(request, who, 'GET', `/api/library/${r.json.id}/preview`)
+      expect(got.status, got.text).toBe(200)
+      expect(got.bytes.toString()).toBe(`${META}<p>hi</p>`)
+      expect(got.headers['content-type']).toBe('text/html; charset=utf-8')
+      expect(got.headers['content-security-policy']).toBe(`${CSP}; frame-ancestors 'self'; sandbox allow-scripts`)
+      expect(got.headers['x-content-type-options']).toBe('nosniff')
+      expect(got.headers['cross-origin-resource-policy']).toBe('same-origin')
+      expect(got.headers['cache-control']).toBe('private, no-store')
+      expect(got.headers['content-disposition']).toBeUndefined()
+      expect(got.headers['x-dns-prefetch-control']).toBe('off')
+    }
+    expect((await call(request, admin, 'POST', '/api/grants', { json: { hours: 1 } })).status).toBe(201)
+    expect((await call(request, inhouse, 'GET', `/api/library/${r.json.id}/preview`)).status, 'Inhouse previews under a grant').toBe(200)
+    await endLiveGrants(request)
+    expect((await call(request, inhouse, 'GET', `/api/library/${r.json.id}/preview`)).status, 'not without one').toBe(403)
+    expectError(await call(request, dana, 'GET', `/api/library/${csv.id}/preview`), 404, 'not_found')
+  })
+
+  // Review round 1: a page opened as its own tab has no frame or sandbox attribute around it, so the route answers only
+  // the loads the viewer makes (Sec-Fetch-Dest); and nobody outside the brand reaches a preview at all.
+  test('S-20: the preview answers a frame (HTML), a picture (SVG) or a fetch; a tab is 404; no outsider reaches it', async ({ request }) => {
+    const page = await upload(request, dana, `E2E tab ${run}.html`, '<p>hi</p>')
+    const pic = await upload(request, dana, `E2E tab ${run}.svg`, '<svg><circle r="1"/></svg>')
+    expect(page.status, page.text).toBe(201)
+    expect(pic.status, pic.text).toBe(201)
+    const as = (id: string, dest: string) => call(request, leo, 'GET', `/api/library/${id}/preview`, { headers: { 'Sec-Fetch-Dest': dest } })
+    for (const [id, dest, status] of [
+      [page.json.id, 'iframe', 200], [page.json.id, 'empty', 200], [page.json.id, 'document', 404], [page.json.id, 'image', 404],
+      [pic.json.id, 'image', 200], [pic.json.id, 'empty', 200], [pic.json.id, 'document', 404], [pic.json.id, 'iframe', 404],
+    ] as const) {
+      const got = await as(id, dest)
+      expect(got.status, `${id === page.json.id ? 'html' : 'svg'} as ${dest}`).toBe(status)
+      if (status === 404) expectError(got, 404, 'not_found')
+    }
+    // Someone signed in to Access but not invited to the brand, and a token for another brand's app: refused before the
+    // route, with no byte of the file. A file id from another brand is one this brand doesn't have: 404.
+    const outsider = personActor(newIdentity('preview-outsider'))
+    expectError(await call(request, outsider, 'GET', `/api/library/${page.json.id}/preview`), 403, 'forbidden', 'not_invited')
+    const foreign = await call(request, dana, 'GET', `/api/library/${page.json.id}/preview`, { token: await mint(dana, { aud: audOf('inhouse') }) })
+    expect([401, 403], foreign.text).toContain(foreign.status)
+    expect(foreign.text).not.toContain('<p>hi</p>')
+    expectError(await call(request, dana, 'GET', `/api/library/${NO_FILE}/preview`), 404, 'not_found')
+  })
+
+  test('S-20: an SVG upload is kept cleaned (no script, handler, foreignObject or outside address) and its picture comes from the preview', async ({ request }) => {
+    const sent = '<svg onload="alert(1)"><script>alert(2)</script><foreignObject><div>x</div></foreignObject>' +
+      '<a href="javascript:alert(3)"><rect fill="url(https://x.test/f)" width="4" height="4"/></a><image href="https://x.test/p.png"/><use href="#r"/></svg>'
+    const r = await upload(request, dana, `E2E logo ${run}.svg`, sent)
+    expect(r.status, r.text).toBe(201)
+    expect(r.json).toMatchObject({ type: 'SVG', kind: 'images', src: `/api/library/${r.json.id}/preview` })
+    const clean = '<svg xmlns="http://www.w3.org/2000/svg"><a><rect fill="none" width="4" height="4"/></a><image/><use href="#r"/></svg>'
+    expect((await call(request, leo, 'GET', `/api/library/${r.json.id}/download`)).bytes.toString()).toBe(clean)
+    const shown = await call(request, leo, 'GET', `/api/library/${r.json.id}/preview`)
+    expect(shown.bytes.toString()).toBe(clean)
+    expect(shown.headers['content-type']).toBe('image/svg+xml')
+    expect(shown.headers['content-security-policy']).toBe("default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'self'; sandbox")
+  })
+
+  test('S-20: a CSV whose first cell opens with a tag stays a CSV, kept as sent', async ({ request }) => {
+    const body = '<p>Soft linen shirt</p>,12\n<b>Mug</b>,3\n'
+    const r = await upload(request, dana, `E2E products ${run}.csv`, body)
+    expect(r.status, r.text).toBe(201)
+    expect(r.json).toMatchObject({ type: 'CSV', text: body })
+    expect((await call(request, leo, 'GET', `/api/library/${r.json.id}/download`)).bytes.toString()).toBe(body)
+  })
+
+  test('a file over the 50 MiB cap by one byte is refused and nothing is kept', async ({ request }) => {
     // As attachments.spec.ts: wrangler dev's proxy drops the connection of a client still sending after an early refusal, so
     // only a deployed test build runs this; locally the library's own unit test proves the cap.
     test.skip(!process.env.E2E_TEST_BUILD_REMOTE, "wrangler dev's proxy drops an early refusal of a large body; covered by the library unit tests locally")
     const before = await ids(request, dana)
-    const r = await upload(request, dana, `E2E big ${run}.csv`, Buffer.alloc(20 * 1024 * 1024 + 1, 0x61))
+    const r = await upload(request, dana, `E2E big ${run}.csv`, Buffer.alloc(50 * 1024 * 1024 + 1, 0x61))
     expect(r.status, r.text.slice(0, 200)).toBe(400)
     expect(r.json.error.code).toBe('invalid')
     expect(await ids(request, dana)).toEqual(before)
