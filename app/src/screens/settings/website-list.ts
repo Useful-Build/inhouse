@@ -34,6 +34,37 @@ export function hostFromInput(raw: string): { host: string } | { error: string }
   return { host }
 }
 
+/** Second-level labels under a two-letter country code that make a name like example.co.uk a bare site. */
+const COUNTRY_SECOND_LEVEL = new Set(['co', 'com', 'org', 'net', 'ac', 'gov', 'edu', 'ne', 'or', 'go'])
+
+/**
+ * The other half of a site's www pair (S-27), or null when it has none: `www.example.com` pairs with `example.com`, and a
+ * bare site (two labels, or three under a country code like example.co.uk) with its `www.` name. A subdomain such as
+ * docs.example.com has none, and so has a pair the list rule would refuse. Never a wildcard: both are exact hosts, each
+ * its own row an admin can remove.
+ */
+export function wwwPair(host: string): string | null {
+  const labels = host.split('.')
+  let pair: string | null = null
+  if (labels[0] === 'www' && labels.length >= 3) pair = labels.slice(1).join('.')
+  else if (labels[0] !== 'www' && (labels.length === 2 || (labels.length === 3 && COUNTRY_SECOND_LEVEL.has(labels[1]!) && /^[a-z]{2}$/.test(labels[2]!)))) pair = `www.${host}`
+  return pair !== null && HOSTNAME_PATTERN.test(pair) && parseHostlist(pair) !== null ? pair : null
+}
+
+/**
+ * The list with a site added (S-27): the host, then its www pair as a second row when it has one that isn't listed yet.
+ * The pair is left out when it doesn't fit (50 websites, 4,000 characters); the host alone then follows `withHost`'s rules.
+ * `added` names what goes in, in order.
+ */
+export function withSite(saved: string, host: string): { value: string; added: string[] } | { error: string } {
+  const one = withHost(saved, host)
+  if ('error' in one) return one
+  const pair = wwwPair(host)
+  if (pair === null || hostsOf(saved).includes(pair)) return { value: one.value, added: [host] }
+  const both = withHost(one.value, pair)
+  return 'error' in both ? { value: one.value, added: [host] } : { value: both.value, added: [host, pair] }
+}
+
 /** The list with a host added, or why it can't be: already there, or the list is full. */
 export function withHost(saved: string, host: string): { value: string } | { error: string } {
   const hosts = hostsOf(saved)
