@@ -20,7 +20,7 @@ const ANSWER = 'Two will run out before Black Friday.'
 /** How long after the turn ends the card is still watched. */
 const AFTER_MS = 2000
 
-type Frame = { t: number; card: string | null; top: number | null; notes: number; thinking: boolean; folded: boolean; ended: boolean }
+type Frame = { t: number; card: string | null; top: number | null; notes: number; thinking: boolean; folded: boolean; ended: boolean; scroll: number; q: number | null }
 type Probe = { frames: Frame[]; added: Record<string, number>; slides: number; questionSame: boolean; rowSame: boolean; cardFirstSeenAsNote: boolean; done: boolean }
 
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
@@ -66,6 +66,7 @@ async function startProbe(page: Page) {
         t, card: id, top: card ? card.getBoundingClientRect().top : null,
         notes: row ? row.querySelectorAll('[data-note]').length : 0, thinking: !!document.querySelector('[data-thinking]'),
         folded: !!row?.querySelector('[data-steps][data-folded]'), ended,
+        scroll: logEl.closest('[data-slot=message-scroller-viewport]')?.scrollTop ?? -1, q: q ? q.getBoundingClientRect().top : null,
       })
       if (endedAt !== null && t - endedAt >= afterMs) {
         const final = [...logEl.querySelectorAll('[data-answer-card]')].at(-1)
@@ -79,6 +80,17 @@ async function startProbe(page: Page) {
     }
     requestAnimationFrame(tick)
   }, { afterMs: AFTER_MS })
+}
+
+/** The card's frames around each move of its top, so a failure says when it moved (live, at the fold, after) and how the view scrolled. */
+function moves(frames: Frame[], id: string | null): string {
+  const fs = frames.filter(f => f.card === id && f.top !== null)
+  const out: string[] = []
+  for (let i = 1; i < fs.length; i++) {
+    if (Math.abs(fs[i].top! - fs[i - 1].top!) <= 0.5) continue
+    for (const f of fs.slice(Math.max(0, i - 1), i + 2)) out.push(JSON.stringify({ ...f, t: Math.round(f.t - fs[0].t) }))
+  }
+  return out.join('\n')
 }
 
 /** Asks in a sample chat, the probe already running, so it sees the question from the moment it is sent. */
@@ -114,7 +126,7 @@ test('notes are bubbles while live, fold into the steps row at turn end, and the
   const id = await card.getAttribute('data-part-id')
   const tops = p.frames.filter(f => f.card === id && f.top !== null).map(f => f.top!)
   expect(tops.length, 'the card was sampled while live and after').toBeGreaterThan(30)
-  expect(Math.max(...tops) - Math.min(...tops), `answer card top moved: ${Math.min(...tops)} to ${Math.max(...tops)}`).toBeLessThanOrEqual(0.5)
+  expect(Math.max(...tops) - Math.min(...tops), `answer card top moved: ${Math.min(...tops)} to ${Math.max(...tops)}\n${moves(p.frames, id)}`).toBeLessThanOrEqual(0.5)
   expect(p.cardFirstSeenAsNote, 'the answer card is the element its note was').toBe(true)
   // Same DOM nodes from Send to end: the question bubble (past its local id) and the answer's row (pending from Send).
   expect(p.questionSame, 'the question bubble kept its element').toBe(true)
@@ -139,7 +151,7 @@ test('with reduced motion the fold happens at once: nothing slides, the card sti
   expect(p.slides).toBe(0)
   const id = await log(page).locator('[data-answer-card]').last().getAttribute('data-part-id')
   const tops = p.frames.filter(f => f.card === id && f.top !== null).map(f => f.top!)
-  expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(0.5)
+  expect(Math.max(...tops) - Math.min(...tops), `answer card top moved: ${Math.min(...tops)} to ${Math.max(...tops)}\n${moves(p.frames, id)}`).toBeLessThanOrEqual(0.5)
   await expect(log(page).locator('[data-steps-label]')).toHaveText('3 updates · 3 steps')
 })
 
