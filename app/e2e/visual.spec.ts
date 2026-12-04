@@ -3,7 +3,8 @@
 // Update the baselines on purpose with npm run test:visual:update; the image diff then shows in the PR.
 import { expect, test } from './csp.js'
 import type { Page } from '@playwright/test'
-import { openState, STATES, THEMES } from './states.js'
+import { atRest, fontsReady, openState, pointerAway, STATES, THEMES } from './states.js'
+import { mockClient } from './support/clients/mock.js'
 
 // The app scrolls inside main (and, on desktop, inside the Settings page and the Library file list), not the
 // document, so a full-page shot alone stops at the fold. For page states, grow the viewport's height until those
@@ -45,4 +46,46 @@ for (const theme of THEMES) {
       await expect(page).toHaveScreenshot(`${theme}-${s.name}.png`, { fullPage: true })
     })
   }
+}
+
+// U-02, chat bubbles option B, on the demo's "run out before Black Friday" answer (three notes, each before its step, then the
+// answer at 2.6 s, the end 0.6 s later): live with three note bubbles and the status line, folded into the steps row, and the row opened. The
+// live shot is taken on the paused page clock (the demo's timers stop, so the turn holds); the view, not the full page, so
+// nothing has to measure while the clock is paused.
+for (const theme of THEMES) {
+  test(`${theme} · chat-bubbles`, async ({ page }) => {
+    await page.clock.install()
+    await page.emulateMedia({ colorScheme: theme })
+    const client = mockClient(page)
+    await client.seed({ scenario: 'Normal', theme, once: false })
+    await client.open('#/today')
+    const field = page.getByRole('textbox', { name: 'Ask Inhouse' })
+    await expect(field).toBeVisible()
+    await fontsReady(page)
+    await pointerAway(page)
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
+    await field.fill('Which products will run out before Black Friday?')
+    await page.keyboard.press('Enter')
+    const log = page.getByRole('log', { name: 'Conversation' })
+    const live = async () => (await log.locator('[data-note]').count()) === 3 && (await page.locator('[data-thinking]').count()) === 1
+      && (await page.locator('[data-thinking]').innerText()) !== 'Thinking…'
+    await expect.poll(async () => {
+      if (await live()) return true
+      await page.clock.runFor(100)
+      return live()
+    }, { intervals: [25], timeout: 15_000, message: 'three notes and the third step show' }).toBe(true)
+    await expect(page).toHaveScreenshot(`${theme}-chat-bubbles-live.png`)
+
+    await page.clock.resume()
+    await expect(log.locator('[data-steps][data-folded] > button')).toHaveText('3 updates · 3 steps')
+    await expect(log.locator('[data-note]')).toHaveCount(0)
+    await atRest(page)
+    await expect(page).toHaveScreenshot(`${theme}-chat-bubbles-folded.png`)
+
+    await log.locator('[data-steps] > button').click()
+    await expect(log.locator('[data-fold-note]')).toHaveCount(3)
+    await pointerAway(page)
+    await atRest(page)
+    await expect(page).toHaveScreenshot(`${theme}-chat-bubbles-open.png`)
+  })
 }

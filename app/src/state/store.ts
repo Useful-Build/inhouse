@@ -279,6 +279,9 @@ export interface UiActions {
   sendQueuedNow(id: string): void
   /** Takes a waiting message out of the open chat's queue and returns it (Remove, or Edit putting it back). */
   unqueue(id: string): QueuedMsg | undefined
+  /** U-02: the id a message was first shown under here (`local-…` before its send named it): the thread's row key, so a
+   *  question keeps its row (and its DOM node) when it takes its stable id. Any other message's own id. */
+  rowKeyOf(id: string): string
   /** Edit of a sent question: its text, quote and files go in the composer, which shows "Editing" until sent or cancelled. */
   startEdit(m: Extract<ChatMessage, { role: 'user' }>, hide: string[]): void
   /** Leaves editing: the composer gets back what it held before. */
@@ -782,6 +785,9 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   const uploadAborts = new Map<number, AbortSet>()
   /** A message's id when it was first shown here (`local-…`) to the stable one the run gave it: Undo of a Regenerate looks it up. */
   const renamed = new Map<string, string>()
+  /** The other way: a stable id to the `local-…` one it replaced (`rowKeyOf`). */
+  const firstShown = new Map<string, string>()
+  const rename_ = (local: string, stable: string) => { renamed.set(local, stable); firstShown.set(stable, firstShown.get(local) ?? local) }
   /** Questions shown here whose send hasn't answered yet, by local id: the run's own `turn.queued` may come first (a socket already attached to the chat's run). */
   const pendingLocal = new Map<string, { cid: string; text: string }>()
   /** A person's message the run showed: it takes the place of the same question still waiting for its send's answer, never a second copy. */
@@ -791,7 +797,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     if (!hit) return false
     const [local] = hit
     pendingLocal.delete(local)
-    renamed.set(local, m.id)
+    rename_(local, m.id)
     updateChat(cid, c => ({ ...c, extras: c.extras.some(x => x.id === local) ? c.extras.filter(x => x.id !== m.id).map(x => (x.id === local ? { ...x, id: m.id } : x)) : upsert(c.extras, m) }))
     return true
   }
@@ -996,7 +1002,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       const rename = () => {
         pendingLocal.delete(local)
         if (busy) return
-        renamed.set(local, result.messageId)
+        rename_(local, result.messageId)
         updateChat(cid, c => ({ ...c, extras: c.extras.some(m => m.id === result.messageId) ? c.extras.filter(m => m.id !== local) : c.extras.map(m => (m.id === local ? { ...m, id: result.messageId } : m)) }))
       }
       const run = own(get().runs, cid)
@@ -1158,6 +1164,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       // The agent queues it: it shows above the composer (`turn.queued`) and starts when the answer ends, or goes next.
       void runAsk(cid, item.text, { quote: item.quote, atts: item.atts, model: item.model, priority: 'next' })
     },
+    rowKeyOf: id => firstShown.get(id) ?? id,
     unqueue: id => {
       const cid = openChatKey(get(), agent.read())
       if (cid === null) return undefined

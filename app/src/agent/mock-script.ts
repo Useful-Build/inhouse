@@ -630,8 +630,8 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
     return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(DIAGRAM_ANSWER)] }
   }
   const plain = (match: string, re: RegExp): Script | null => {
-    const s = pick(match) as { thinking: string[]; delayMs: number; reply: { text: string }[]; trace: string }
-    return re.test(q) ? { thinking: s.thinking, delayMs: s.delayMs, trace: h.k.traceKey(s.trace), parts: [text(s.reply[0].text)] } : null
+    const s = pick(match) as { thinking: string[]; notes?: string[]; delayMs: number; reply: { text: string }[]; trace: string }
+    return re.test(q) ? { thinking: s.thinking, ...(s.notes ? { notes: s.notes } : {}), delayMs: s.delayMs, trace: h.k.traceKey(s.trace), parts: [text(s.reply[0].text)] } : null
   }
   // "Black Friday" is checked before "Friday", so the dictated question gets its own answer.
   const scripted = plain('refund', /refund/i) ?? plain('black friday|run out', /black friday|run out/i) ?? plain('friday|feature|email', /friday|feature|email/i)

@@ -19,7 +19,9 @@ import { AttachmentChip, Button, Icon, IconButton, MenuItem, StageTag } from '..
 import { PromptBentoSlot } from '../ui/chat'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { AgentPart, ApprovalCard } from './chat/Parts'
-import { LiveSteps } from './chat/LiveSteps'
+import { StatusLine } from './chat/LiveSteps'
+import { turnKey, turnLayout } from './chat/bubbles'
+import { FoldHold, type FoldTarget } from '../ui/agent/fold-hold'
 import { SourcesRow, StepsLine } from './chat/Steps'
 import { useOpenChatMessages } from './chat/open-messages'
 import { FileChip, INLINE_IMAGE_TYPES, OutputImage } from './chat/FileChip'
@@ -93,8 +95,12 @@ function QueuedChip({ q, editing, onEdit, onSendNow, onRemove }: { q: QueuedMsg;
 }
 
 const NO_QUEUE: QueuedMsg[] = []
-/** An answer turn's card (D2). */
-const CARD = 'box-border flex max-w-full min-w-0 flex-col gap-3.5 self-start rounded-3xl bg-card py-4'
+/** An answer turn's card (D2). Its hairline is clear, so a note that steps up into it (U-02) keeps its box. */
+const CARD = 'box-border flex max-w-full min-w-0 flex-col gap-3.5 self-start rounded-3xl border border-transparent bg-card py-4'
+/** A live turn's text part (U-02, option B): a quiet bubble, no fill and a hairline, softer words. At turn end the last one
+ *  becomes the answer card (same element, so it never moves); its fill eases in, unless motion is reduced. */
+const NOTE = 'box-border flex max-w-full min-w-0 flex-col self-start rounded-3xl border border-border py-3 text-foreground-2'
+const STEP_UP = 'transition-colors duration-200 ease-out motion-reduce:transition-none'
 
 // Stage 1 M1-D: the job row and card load with the first chat, outside Today's first load (scripts/check-bundle.mjs).
 // A module Vite's preload-error handling left undefined never settles, so the fallback (nothing) stays until the reload.
@@ -119,7 +125,7 @@ function Thread() {
   const link = useSyncExternalStore(agent.onLink, agent.link)
   const thinkingText = statusText(thinking, view)
   const editingId = useUi(s => s.editMsg?.id)
-  const { ask, patch, showToast, openTeam, regenerate, rateAnswer, go, deleteMessages, startEdit, unqueue, sendQueuedNow } = useUi.getState()
+  const { ask, patch, showToast, openTeam, regenerate, rateAnswer, go, deleteMessages, startEdit, unqueue, sendQueuedNow, rowKeyOf } = useUi.getState()
   const [menuId, setMenuId] = useState<string | null>(null)
   // Edit of a queued message over a draft asks first.
   const [replacing, setReplacing] = useState<QueuedMsg | null>(null)
@@ -241,6 +247,25 @@ function Thread() {
   }
   const bubbleMax = phone ? 'max-w-22/25' : 'max-w-18/25'
   const blocks = blocksOf(msgs)
+  // Row keys (U-02): a question keeps the key it was first shown under, past its `local-…` rename; an answer turn is keyed by
+  // the question before it, so the turn being waited for has its row from Send and keeps it (and its DOM node) to the end.
+  const rowKeys: string[] = []
+  {
+    let q: string | null = null
+    let n = 0
+    for (const b of blocks) {
+      if (b.kind === 'user') { q = rowKeyOf(b.m.id); n = 0; rowKeys.push(q) }
+      else if (b.kind === 'turn') rowKeys.push(turnKey(q, n++))
+      else rowKeys.push(b.m.id)
+    }
+    // The turn the person waits for before its first part: the key its first part's block will take.
+    if (thinking && blocks.at(-1)?.kind !== 'turn') rowKeys.push(turnKey(q, n))
+  }
+  const pendingKey = thinking && blocks.at(-1)?.kind !== 'turn' ? rowKeys[rowKeys.length - 1] : null
+  // The newest turn's answer card, held still when the turn ends (U-02): its last text part, else its first card part.
+  const lastBlock = blocks.at(-1)
+  const foldCard = lastBlock?.kind === 'turn' ? (lastBlock.ms.findLast(x => x.part.type === 'text') ?? lastBlock.ms.find(x => x.part.type !== 'approval')) : undefined
+  const foldTarget: FoldTarget | null = foldCard ? { rowId: rowKeys[blocks.length - 1], cardId: foldCard.id, ended: !thinking } : null
 
   /** Under an answer: the actions; on a phone Copy and "···" (D3). */
   const answerBar = (b: Extract<Block, { kind: 'turn' }>) => {
@@ -402,7 +427,7 @@ function Thread() {
                 if (b.kind === 'user') {
                   const m = b.m
                   return (
-                    <ThreadRow key={m.id} id={m.id} anchor={m.id === newestQuestion} data-chat-msg className={`group/msg relative flex flex-col ${mt}`}>
+                    <ThreadRow key={rowKeys[k]} id={rowKeys[k]} anchor={m.id === newestQuestion} data-chat-msg className={`group/msg relative flex flex-col ${mt}`}>
                       {marks(m.id)}
                       {/* Desktop: the actions sit beside the bubble, out of the flow, so they cost no space at rest.
                           Phone and touch: in the flow under the bubble, always visible. */}
@@ -438,7 +463,7 @@ function Thread() {
                   // A stopped answer can be asked again (M11).
                   const stopped = isStoppedNote(m) ? questionBefore(b.at) : null
                   return (
-                    <ThreadRow key={m.id} id={m.id} data-chat-msg className={`group/msg relative flex flex-col ${mt}`}>
+                    <ThreadRow key={rowKeys[k]} id={rowKeys[k]} data-chat-msg className={`group/msg relative flex flex-col ${mt}`}>
                       {marks(m.id)}
                       <NoteMarker>
                         <span>{m.text}</span>
@@ -457,28 +482,50 @@ function Thread() {
                 const lastMsg = b.ms[b.ms.length - 1]
                 const traceId = lastMsg.trace
                 const tr = endsTurn ? traceOf(traceId) : null
-                // A draft to approve is its own card after the answer's; everything else is in the answer's card.
-                const inCard = b.ms.filter(x => x.part.type !== 'approval')
-                const drafts = b.ms.filter(x => x.part.type === 'approval')
+                // Option B (U-02): live, every part in its own place (text as a note); at the end the notes fold into the
+                // steps row and the last text part is the answer card.
+                const layout = endsTurn ? turnLayout(b.ms) : null
+                const folded = new Set(layout?.folded.map(x => x.id))
+                const items = layout ? layout.lead.filter(x => !folded.has(x.id)) : b.ms
+                // A turn this view saw running counts its steps as they came (no wait for the trace); one from history, its trace.
+                const live = endsTurn && view !== undefined && Object.hasOwn(view.turns, traceId) ? view.turnSteps[traceId] ?? [] : undefined
+                const px = phone ? 'px-4' : 'px-5'
+                const space = (i: number, x: AgentMsg) => (i === 0 ? '' : x.part.type === 'text' && items[i - 1].part.type === 'text' ? 'mt-1.5' : 'mt-2.5')
                 return (
-                  <ThreadRow key={b.ms[0].id} id={b.ms[0].id} data-chat-msg data-answer className={`group/msg relative flex flex-col ${mt}`}>
+                  <ThreadRow key={rowKeys[k]} id={rowKeys[k]} data-chat-msg data-answer className={`group/msg relative flex flex-col ${mt}`}>
                     {marks(b.ms[0].id)}
-                    {/* The finished steps, collapsed above the card. */}
-                    {tr && <StepsLine trace={tr} traceId={traceId} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} at={lastMsg.at} onToggle={onToggleLong} />}
-                    {/* One white card per answer (D2): its text and tables inside, then its sources, and while it streams
-                        the thinking line at its foot, so no second card shows. */}
-                    {(inCard.length > 0 || streaming) && (
-                      <div className={cn(CARD, phone ? 'px-4' : 'px-5')}>
-                        {inCard.map(x => <AgentPart key={x.id} id={x.id} chat={openId ?? undefined} part={x.part} trace={x.trace} animate={seenNow.ids.has(x.trace)} streaming={streaming} onBusy={onBusy} />)}
-                        {streaming && thinkingText !== '' && <LiveSteps steps={view?.liveSteps} fallback={thinkingText} />}
-                        {endsTurn && <SourcesRow parts={inCard.map(x => x.part)} trace={tr} onToggle={onToggleLong} />}
-                      </div>
-                    )}
-                    {drafts.map(x => (
+                    {/* The finished steps, collapsed above the answer: from the moment the turn ends, its folded notes inside. */}
+                    {endsTurn && <StepsLine trace={tr} traceId={traceId} live={live} notes={layout?.folded} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} onToggle={onToggleLong} />}
+                    {items.map((x, i) => (
+                      x.part.type === 'text'
+                        ? (
+                          <div key={x.id} data-part-id={x.id} data-note="" className={cn(NOTE, STEP_UP, px, space(i, x))}>
+                            {/* A keyed list, as in the card: the part keeps its state (its reveal) when its note steps up. */}
+                            {[<AgentPart key={x.id} id={x.id} chat={openId ?? undefined} part={x.part} trace={x.trace} animate={seenNow.ids.has(x.trace)} streaming={streaming} onBusy={onBusy} />]}
+                          </div>
+                        )
+                        : (
+                          <div key={x.id} data-part-id={x.id} className={cn('flex max-w-full min-w-0 flex-col self-start', space(i, x))}>
+                            {[x.part.type === 'approval'
+                              ? <ApprovalCard key={x.id} problemId={x.part.problemId} />
+                              : <AgentPart key={x.id} id={x.id} chat={openId ?? undefined} part={x.part} trace={x.trace} animate={seenNow.ids.has(x.trace)} streaming={streaming} onBusy={onBusy} />]}
+                          </div>
+                        )
+                    // One white card per answer (D2): the last text part, stepped up from its note, with what follows it and
+                    // its sources. In the same list as the notes and keyed by that part, so it is the element it was while live.
+                    )).concat(layout && layout.answer.length > 0 ? [
+                      <div key={layout.answer[0].id} data-part-id={layout.answer[0].id} data-answer-card="" className={cn(CARD, STEP_UP, px, items.length > 0 && 'mt-2.5')}>
+                        {layout.answer.map(x => <AgentPart key={x.id} id={x.id} chat={openId ?? undefined} part={x.part} trace={x.trace} animate={seenNow.ids.has(x.trace)} streaming={false} onBusy={onBusy} />)}
+                        <SourcesRow parts={layout.answer.map(x => x.part)} trace={tr} onToggle={onToggleLong} />
+                      </div>,
+                    ] : [])}
+                    {layout?.drafts.map(x => (
                       <div key={x.id} className="mt-1.5 flex flex-col">
                         {x.part.type === 'approval' && <ApprovalCard problemId={x.part.problemId} />}
                       </div>
                     ))}
+                    {/* The status line, under the turn's newest item, never inside a bubble. */}
+                    {streaming && thinkingText !== '' && <StatusLine text={thinkingText} steps={view?.liveSteps} className={items.length > 0 ? 'mt-3' : undefined} />}
                     {/* The files this answer saved, each with Download. */}
                     {(() => {
                       const files = filesOfTurns(view, new Set(b.ms.map(m => m.trace)))
@@ -500,17 +547,18 @@ function Thread() {
                     {endsTurn && answerBar(b)}
                   </ThreadRow>
                 )
-              })}
-
-              {/* Before the answer's first part, its card holds the thinking line: the parts then fill that same card.
-                  Inside the log's box, so it sits under the new question and not under Message Scroller's spacer. */}
-              {thinking && thinkingText !== '' && blocks.at(-1)?.kind !== 'turn' && (
-                <div className={cn(CARD, 'mt-5.5', phone ? 'px-4' : 'px-5')}><LiveSteps steps={view?.liveSteps} fallback={thinkingText} /></div>
-              )}
+              }).concat(pendingKey === null ? [] : [
+                // The turn the person waits for, a row of the log from Send (U-02): its parts fill this same row. Inside the
+                // log's box, so it sits under the new question and not under Message Scroller's spacer.
+                <ThreadRow key={pendingKey} id={pendingKey} data-pending-turn className={`group/msg relative flex flex-col ${blocks.length === 0 ? 'mt-2' : 'mt-5.5'}`}>
+                  {thinkingText !== '' && <StatusLine text={thinkingText} steps={view?.liveSteps} />}
+                </ThreadRow>,
+              ])}
               </ThreadLog>
             </div>
           </ThreadViewport>
           <JumpToLatest focusAfter={() => document.querySelector<HTMLElement>('[data-composer] textarea')} />
+          <FoldHold target={foldTarget} viewport={viewport} />
         </ThreadScroller>
       )}
       {/* What the agent is doing, read out once per step (the visible line is in the card, hidden from the log). In one tree

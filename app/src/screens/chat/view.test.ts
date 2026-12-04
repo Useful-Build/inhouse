@@ -229,6 +229,26 @@ describe('liveSteps track the running turn', () => {
     expect(run(queued, started, s1, { type: 'turn.cancelled', turnId: T, why: 'paused' }).liveSteps).toEqual([])
     expect(run(queued, started, s1, { type: 'run.finished', runId: 'r_Rrrrrrrrrrrrrrrrrrrrrr', turns: 1, durationMs: 1, cost: { minor: 0, currency: 'USD' } }).liveSteps).toEqual([])
   })
+
+  // U-02: the steps row counts the steps the view saw the moment the turn ends (no wait for the trace), and opens to each
+  // note with the steps that followed it. Ways it can fail: the count is gone at turn.finished (liveSteps clears), a retried
+  // step counts twice, or a step is put after the wrong note.
+  test('keeps each turn\'s steps after it ends, each with how many text parts came before it', () => {
+    const text = (n: number): ChatEvent => ({ type: 'part', turnId: T, messageId: `${T}.${n}`, part: { type: 'text', text: `note ${n}` }, model: 'sonnet', at: AT })
+    const card = (n: number): ChatEvent => ({ type: 'part', turnId: T, messageId: `${T}.${n}`, part: { type: 'ask', actionId: 'a_1' as never }, model: 'sonnet', at: AT })
+    const v = run(
+      queued, started,
+      step('s1', 'Reading Shopify orders…', 'Shopify'),
+      text(0), step('s2', 'Checking ShipBob shipments…', 'ShipBob'),
+      card(1), text(2), step('s3', 'Searching memory'), step('s2', 'Checking ShipBob shipments (retry)…', 'ShipBob'),
+      text(3),
+      { type: 'turn.finished', turnId: T, outcome: 'done' },
+      { type: 'run.finished', runId: 'r_Rrrrrrrrrrrrrrrrrrrrrr', turns: 1, durationMs: 1, cost: { minor: 0, currency: 'USD' } },
+    )
+    expect(v.liveSteps).toEqual([])
+    expect(v.turnSteps[T].map(s => [s.id, s.after])).toEqual([['s1', 0], ['s2', 1], ['s3', 2]])
+    expect(v.turnSteps[T][1].label).toBe('Checking ShipBob shipments (retry)…')
+  })
 })
 
 // U-01 (W1, W6, W7): the run's own first turn is never a queued chip, the status line has only the run's words, and it

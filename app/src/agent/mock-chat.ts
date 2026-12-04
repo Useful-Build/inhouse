@@ -62,6 +62,8 @@ export interface Host {
 const LIVE_JOB_COST_MINOR = 145
 /** Demo ms between a turn's `turn.queued` and its `turn.started` (the runner's placement, U-18). */
 const START_MS = 400
+/** U-02: how long after its last part a turn with progress notes ends. */
+const ANSWER_END_MS = 600
 const DEFAULT_PROGRESS_STEPS: { label: string; helpers: number }[] = [
   { label: 'Joining 60-day ShipBob return postage', helpers: 1 },
   { label: 'Writing final margin comparison', helpers: 0 },
@@ -389,6 +391,14 @@ export class ChatEngine {
       this.emit(run, { type: 'step', turnId: turn.turnId, stepId: `${turn.turnId}.s${stepN++}`, label: words.label, tool, ...(words.app !== undefined ? { app: words.app } : {}) })
     }
     const ended = () => this.epoch !== myEpoch || turn.interrupt.signal.aborted || turn.hard.signal.aborted
+    const written: { messageId: string; part: MessagePart; at: Instant }[] = []
+    let n = 0
+    /** A part of the answer, as the server sends it: the next message id of the turn. */
+    const emitPart = (part: MessagePart) => {
+      const at = this.nowInstant()
+      written.push({ messageId: `${turn.turnId}.${n++}`, part, at })
+      this.emit(run, { type: 'part', turnId: turn.turnId, messageId: `${turn.turnId}.${n - 1}`, part, model: input.model, at })
+    }
     let elapsed = 0, i = 0
     while (elapsed < s.delayMs && !ended()) {
       const slice = Math.min(this.h.k.THINKING_STEP_MS, s.delayMs - elapsed)
@@ -396,10 +406,14 @@ export class ChatEngine {
       if (this.epoch !== myEpoch) return false
       if (ended()) break
       elapsed += slice
-      if (elapsed < s.delayMs && i < s.thinking.length) step(s.thinking[i++])
+      if (elapsed < s.delayMs && i < s.thinking.length) {
+        // U-02: a script's progress note goes just before the step it leads to, as the agent says what it does next.
+        const note = s.notes?.[i]
+        if (note !== undefined) emitPart({ type: 'text', text: note })
+        step(s.thinking[i++])
+      }
     }
     if (this.epoch !== myEpoch) return false
-    const written: { messageId: string; part: MessagePart; at: Instant }[] = []
     let carryOn: { progressLabel: string; progressSteps?: { label: string; helpers: number }[]; carryOnText: string; trace: TraceKey } | null = null
     if (!ended()) {
       if (forced === 'crash') { this.finish(run, turn, 'failed', FAIL.sessionCrashed); this.project(run, turn, written, info, input.model); return true }
@@ -412,12 +426,12 @@ export class ChatEngine {
       const autoLong = isLongTask && canPromote
       // A routine or skill the answer makes is saved as its card appears, so its id comes from what is saved at that moment.
       const chosen = (promoted || isLongTask) ? s.parts.slice(0, 1) : s.parts
-      let n = 0
-      for (const part of chosen) {
-        const out = part.type === 'routine' && part.routine.id === '' ? this.h.saveRoutine(part, replaces, info) : part
-        const at = this.nowInstant()
-        written.push({ messageId: `${turn.turnId}.${n++}`, part: out, at })
-        this.emit(run, { type: 'part', turnId: turn.turnId, messageId: `${turn.turnId}.${n - 1}`, part: out, model: input.model, at })
+      for (const part of chosen) emitPart(part.type === 'routine' && part.routine.id === '' ? this.h.saveRoutine(part, replaces, info) : part)
+      // U-02: a turn that said progress notes ends a moment after its answer, as the server's does (the SDK's result comes
+      // after the last text), so the answer shows as the newest bubble before the notes fold.
+      if (s.notes?.length && !promoted && !isLongTask) {
+        await this.pause_(ANSWER_END_MS, turn)
+        if (this.epoch !== myEpoch) return false
       }
       if (!promoted && !isLongTask) s.after?.(info, replaces)
       const failed = s.parts.some(x => x.type === 'error')

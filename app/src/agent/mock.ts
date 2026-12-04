@@ -622,6 +622,8 @@ const sanitize = (raw: unknown): Loaded => {
 export type Script = {
   /** The tools its steps call, as the SDK names them (`mcp__apps__shopify_orders_search`): their labels are the server's (shared/step-label.ts). */
   thinking: string[]
+  /** U-02: progress notes, note i sent just before step i (the chat shows each as its own bubble while the turn is live). */
+  notes?: string[]
   delayMs: number
   parts: MessagePart[]
   trace: TraceKey

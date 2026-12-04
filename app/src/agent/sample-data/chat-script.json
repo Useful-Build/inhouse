@@ -170,7 +170,13 @@
       "match": "black friday|run out",
       "thinking": [
         "mcp__apps__shopify_products_search",
-        "mcp__apps__cin7_purchase_orders_search"
+        "mcp__apps__cin7_purchase_orders_search",
+        "mcp__apps__shopify_inventory_levels_get"
+      ],
+      "notes": [
+        "I'll check this month's sales pace for each product in Shopify.",
+        "Three products are selling faster than their stock lasts. Next I'll look at what's on order for them in Cin7.",
+        "PO-1187 for the Summit Fleece is running late. I'll check current stock to see how much room it has."
       ],
       "delayMs": 2600,
       "reply": [

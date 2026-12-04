@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import type { MessagePart, Trace as TraceData } from '../../agent/types'
-import { fmtDuration, type At, type Display } from '../../lib/format'
+import { fmtDuration, type Display } from '../../lib/format'
 import { display } from '../../state/display'
 import { listNames } from '../../state/derive'
 import { useCtx, useUi } from '../../state/store'
@@ -20,7 +20,10 @@ import {
   TraceTitle,
 } from '../../ui/agent'
 import { TAP } from '../../ui/fields'
-import { mapTraceToTraceRows, sourcesOf, stepRows, toolNames, type TraceRow } from './step-data'
+import { mapLiveStepsToTraceRows, mapTraceToTraceRows, sourcesOf, stepRows, toolNames, type TraceRow } from './step-data'
+import { foldLabel, noteGroups, type AgentMsg } from './bubbles'
+import { AgentPart } from './Parts'
+import type { TurnStep } from './view'
 
 function StepBranch({ rows, d }: { rows: readonly TraceRow[]; d: Display }) {
   return (
@@ -51,41 +54,70 @@ function StepBranch({ rows, d }: { rows: readonly TraceRow[]; d: Display }) {
 /**
  * The finished steps, collapsed above the answer's card as Chain of Thought. Opening it lists each step with its tool
  * logo or kind icon and duration; at its foot, Details (opens the trace window), the mode that answered and total duration.
+ *
+ * U-02: the row shows the moment the turn ends, its words from the steps the view saw live (`live`, never waiting for the
+ * trace, so it never pops in later and moves the answer). A turn from history counts its trace once that is read. With notes
+ * folded (`notes`, option B) it says "4 updates · 9 steps" and opens to each note with the steps that followed it.
  */
-export function StepsLine({ trace, traceId, model, at: _at, onToggle }: { trace: TraceData; traceId: string; model?: string; at?: At; onToggle?: () => void }) {
+export function StepsLine({ trace, traceId, live, notes = [], model, onToggle }: {
+  trace: TraceData | null | undefined; traceId: string; live?: readonly TurnStep[]; notes?: readonly AgentMsg[]; model?: string; onToggle?: () => void
+}) {
   const ctx = useCtx()
   const phone = useUi(s => s.phone)
   const openTrace = useUi(s => s.openTrace)
   const [open, setOpen] = useState(false)
-  const rows = stepRows(ctx.data, trace)
-  const names = toolNames(ctx.data, rows)
-  // The steps listed (the run's own root line isn't one): a trace with none has no line.
-  const n = rows.length
-  if (n === 0) return null
-  const tree = mapTraceToTraceRows(ctx.data, trace)
-  const stepTree = tree.flatMap(r => (r.kind === 'root' ? r.children : [r]))
+  const rows = trace ? stepRows(ctx.data, trace) : null
+  // The steps listed (the run's own root line isn't one): a turn with none and no notes has no line.
+  const n = live ? live.length : rows?.length ?? 0
+  if (n === 0 && notes.length === 0) return null
+  const names = rows ? toolNames(ctx.data, rows) : []
+  const liveTree = (steps: readonly TurnStep[]) => mapLiveStepsToTraceRows(ctx.data, steps, { outcome: 'done' })
+  const tree = trace ? mapTraceToTraceRows(ctx.data, trace).flatMap(r => (r.kind === 'root' ? r.children : [r])) : liveTree(live ?? [])
   const count = `${n} ${n === 1 ? 'step' : 'steps'}`
   const d = display()
-  const meta = [model, fmtDuration(trace.durationMs, d)].filter(Boolean).join(' · ')
+  const meta = trace ? [model, fmtDuration(trace.durationMs, d)].filter(Boolean).join(' · ') : ''
+  const folded = notes.length > 0
 
   return (
     // The list spans the column (its rows' durations line up at the right); the trigger stays its own width.
-    <TraceCollapsible data-steps open={open} onOpenChange={o => { onToggle?.(); setOpen(o) }} className="mb-1.5 items-start *:data-[slot=trace-collapsible-content]:w-full">
+    <TraceCollapsible data-steps data-folded={folded || undefined} open={open} onOpenChange={o => { onToggle?.(); setOpen(o) }} className="mb-1.5 items-start *:data-[slot=trace-collapsible-content]:w-full">
       <TraceCollapsibleTrigger
         className={cn('-ml-1.5 h-7 gap-1.5 pr-1 pl-1.5 text-sm hover:bg-fill-hover', phone && TAP)}>
-        {/* The check and "Checked" only when the run read from a tool; the count never gets cut, the tool names do. */}
-        {names.length > 0 && <Icon name="check" size={16} className="flex-none" />}
-        {names.length > 0 && <span className="ellipsis min-w-0">Checked {listNames(names)}</span>}
-        <span className="flex-none whitespace-pre tabular-nums">{names.length > 0 ? ` · ${count}` : count}</span>
+        {folded
+          ? <><Icon name="check" size={16} className="flex-none" /><span className="ellipsis min-w-0 tabular-nums">{foldLabel(notes.length, n)}</span></>
+          : <>
+              {/* The check and "Checked" only when the run read from a tool; the count never gets cut, the tool names do. */}
+              {names.length > 0 && <Icon name="check" size={16} className="flex-none" />}
+              {names.length > 0 && <span className="ellipsis min-w-0">Checked {listNames(names)}</span>}
+              <span className="flex-none whitespace-pre tabular-nums">{names.length > 0 ? ` · ${count}` : count}</span>
+            </>}
       </TraceCollapsibleTrigger>
       <TraceCollapsibleContent className="w-full max-w-answer-measure pr-0">
-        <StepBranch rows={stepTree} d={d} />
+        {folded
+          ? (
+            <div data-fold-notes className="flex flex-col gap-2">
+              {/* Each note with the steps it led to, as the turn went; a turn from history lists its notes, then its steps. */}
+              {(live ? noteGroups(notes, live) : [...notes.map(note => ({ note, steps: [] as TurnStep[] })), { note: null, steps: [] as TurnStep[] }]).map((g, i) => (
+                <div key={g.note?.id ?? `pre-${i}`} className="flex flex-col gap-1.5">
+                  {g.note && g.note.part.type === 'text' && (
+                    <div data-fold-note className="px-1 text-base leading-normal text-foreground-2 *:text-base *:leading-normal">
+                      <AgentPart part={g.note.part} trace={g.note.trace} id={g.note.id} />
+                    </div>
+                  )}
+                  {live
+                    ? g.steps.length > 0 && <div className="ml-2.5 border-l border-border pl-3.5"><StepBranch rows={liveTree(g.steps)} d={d} /></div>
+                    : g.note === null && tree.length > 0 && <StepBranch rows={tree} d={d} />}
+                </div>
+              ))}
+            </div>
+          )
+          : <StepBranch rows={tree} d={d} />}
         <div className="mt-2 flex flex-wrap items-center gap-x-3">
           <Button variant="quiet" size="sm" onClick={() => openTrace(traceId)}
             className={cn('h-7 gap-0.5 rounded-md pr-1 pl-1.5 text-sm text-muted-foreground hover:bg-fill-hover hover:text-foreground hover:no-underline', phone && TAP)}>
             Details<Icon name="chevron_right" size={17} />
           </Button>
-          <span data-steps-meta className="text-sm text-muted-foreground tabular-nums">{meta}</span>
+          {meta && <span data-steps-meta className="text-sm text-muted-foreground tabular-nums">{meta}</span>}
         </div>
       </TraceCollapsibleContent>
     </TraceCollapsible>

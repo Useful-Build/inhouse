@@ -125,7 +125,7 @@ Use the component before building a look by hand. On screens, use the `src/ui` p
 - **The toast stack** (`src/shell/Toasts.tsx`): newest at the bottom, centred, at most four. It portals to `body` at `z-toast`, so a toast shows over a window's or sheet's scrim and its Undo takes clicks while one is open: every modal passes `keepForToast` (`src/ui/dialogs.ts`) to `onPointerDownOutside` and `onInteractOutside`, so a click on a toast isn't a click outside. The live region (`role="status"`, `aria-live`) is always mounted straight under `body`, so a Radix modal, which hides everything else from screen readers when it opens, leaves it announced. With nothing docked it sits at `bottom-toast` (above the safe area); otherwise it measures every `[data-bottom-dock]` element (the chat's composer dock, a `SelectionBar`) and sits `--app-toast-dock-gap` (12px, read by the component) above the tallest. Each toast is `bg-primary` with an `inverse` Undo `Button` and an `inverse` `IconButton` close named "Dismiss" and described by the toast's text (`aria-describedby`), both tap-size on a phone (`TAP`). Keyboard: **F6** moves focus to the newest toast's first button and remembers where focus was; Escape or F6 again returns it there (to `main` if that element is gone) without closing anything. There is no trap: Tab moves on and a click elsewhere just leaves. **While a modal window, sheet or confirm is open, F6 does nothing**: the modal keeps focus (an approval has its own Undo in the panel; a toast's Undo still takes a click). After Undo or Dismiss from the keyboard (a click with `detail` 0), focus goes to the next toast, or back once none is left; a mouse click moves no focus. If the focused toast leaves on its own, focus goes to the newest toast, or back. The toasts always render in the same parent, so moving focus never remounts one (its countdown and announcement stay as they were). Approvals going out share one toast (key `held`): each new one joins it ("Approved 3 drafts. They go out in 10 seconds."), its count follows as they go out, and its one Undo takes back every one that hasn't. Over four toasts, the oldest without Undo leaves; a notice never pushes out one with Undo (it shows as a fifth); a new Undo toast over four Undo toasts pushes out the oldest that holds nothing; and the held toast leaves only when its approvals went out, on its Undo or on its close. So the stack never passes five.
 - `SuggestionChip` (`src/ui/chat.tsx`): a suggested question as a round chip that asks it: the empty chat's suggestions and the off-script answer's.
 - **The chat's measures** (`index.css`, registered in `@theme inline` and `merge-config.ts`): the column is `max-w-chat-column` (880px), an answer's text `max-w-answer-measure` (`--app-answer-measure`, about 620px) and your bubble, tables, insets and the draft card `prose-measure` (about 520px), so an answer reads wider than what you wrote.
-- **Steps and sources** (`src/screens/chat/Steps.tsx`): a finished answer has a steps line above its card, one quiet muted line ("Checked Shopify and ShipBob · 3 steps"; the count never truncates, the tool names do) that opens the step list in place with a Details link to the trace window. The card ends with one `bg-fill` pill (up to 3 overlapping round logos, "N sources", chevron) that opens a plain list; no numbered chips. Both are `aria-expanded` toggles, and opening one keeps the reader's place (the view doesn't follow it down). A draft to approve is its own `bg-draft-sheet` card after the answer's card.
+- **Steps and sources** (`src/screens/chat/Steps.tsx`): a finished answer has a steps line above its card (with folded notes it reads "3 updates · 3 steps", see Chat bubbles below), one quiet muted line ("Checked Shopify and ShipBob · 3 steps"; the count never truncates, the tool names do) that opens the step list in place with a Details link to the trace window. The card ends with one `bg-fill` pill (up to 3 overlapping round logos, "N sources", chevron) that opens a plain list; no numbered chips. Both are `aria-expanded` toggles, and opening one keeps the reader's place (the view doesn't follow it down). A draft to approve is its own `bg-draft-sheet` card after the answer's card.
 - `Window` (`src/ui`): a centered window. `size` `sm` (a question, a notice), `md` (Help; the team window takes it at `w-today-column`, 720px), `lg` (the file viewer), `wide` (the review window: 960px, set lower at 14vh and at most 80vh tall), `xl` (the trace); `layer` `window`, `trace` or `confirm`. It opens with focus on the window itself, so Close shows no ring or tooltip until someone tabs to it; sheets and the phone drawer do the same. `initialFocus` only where a field or a safe answer should take focus (Confirm's Cancel). Every window is `bg-window-surface` with `data-surface="window"` (a side panel sets both too): never give one `bg-card`.
 - `Confirm` (`src/ui/fields.tsx`): the one question before a change that takes something away (Delete, Replace, removing a role). Never build another.
 - `SearchBox` (`src/ui/fields.tsx`): one look and size everywhere (38px, a card-coloured field with an input's border). It's a field, never a fill, so it can't read as the selected row under it in the Settings and Library menus. `className` only places it in its row.
@@ -139,6 +139,23 @@ Use the component before building a look by hand. On screens, use the `src/ui` p
 
 To add a shadcn component, follow `DESIGN_SYSTEM.md` (`npx shadcn@4.23.0 add <name>`, without `--overwrite`), then swap its lucide icons for `Icon` and check it in light and dark.
 
+## Chat bubbles, option B (U-02, 2026-12-03)
+
+- While a turn is live every part draws in its own place, in order (`src/screens/chat/bubbles.ts`): each text part is a
+  note, a quiet bubble with no fill, a hairline (`border-border`) and `text-foreground-2`; a card (an action to approve,
+  a routine, a skill, a table) sits where it came between them. The status line sits under the newest one.
+- At turn end the last text part steps up into the answer card: it is the same element (keyed by its part), so its top
+  never moves while its fill eases in. Two notes or more before it fold into the steps row ("4 updates · 9
+  steps"), which opens to each note with the steps that followed it, then Details. One note doesn't fold. Cards stay
+  where they came.
+- The steps row shows the moment the turn ends, its count from the steps the view saw live (`turnSteps`), never waiting
+  for the trace. What changes above the card at that moment is taken up by the view (`FoldHold`,
+  `src/ui/agent/fold-hold.tsx`, through Message Scroller's own scroll), so the card stays still; the rows above it slide
+  into place in 280 ms, and not at all with reduced motion.
+- Rows keep their elements: a question keeps the key it was first shown under (`rowKeyOf`, past the `local-…` rename), and
+  the turn being waited for is a row of the log from Send, keyed by the question before it. A screen reader hears each
+  note once, as it joins the log.
+
 ## The chat's status line (U-01, 2026-12-03)
 
 - Its words come only from the run: a step's label (fixed server words, `shared/step-label.ts`), the job's own line, or a
@@ -146,6 +163,8 @@ To add a shadcn component, follow `DESIGN_SYSTEM.md` (`npx shadcn@4.23.0 add <na
   mark with "Thinking…". The line goes the moment the answer's own output arrives; a later step brings it back. It is
   never a placeholder of ours ("Reading your question…" is gone, and a guard keeps it out of `src/`).
 - The pool and budget notices are said in the status line, not in a box above the composer, so the dock keeps its height.
+- Where it sits (U-02): one line under the turn's newest item, never inside a bubble (`StatusLine`,
+  `src/screens/chat/LiveSteps.tsx`), with the newest step's connector logo when it has one.
 - The run's own first message is never a queued chip: it is the starting turn, its question already in the thread. A
   chip is only a message that waits behind a live turn.
 - Stop, Enter-queues and the sidebar's answering dot follow the turn (`isAnswering`), not the run: they end at

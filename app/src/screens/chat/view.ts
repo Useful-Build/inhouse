@@ -37,6 +37,9 @@ export interface TurnInfo {
 }
 /** One live step emitted while a turn is running. */
 export interface LiveStep { id: string; label: string; tool?: string; /** A built-in connector's key (U-13): the row's logo. */ app?: string }
+/** A finished or live turn's step as it came (U-02): `after` is how many of the turn's text parts had arrived by then, so the
+ *  folded row can list each note with the steps that followed it. */
+export interface TurnStep extends LiveStep { after: number }
 
 /** The chat's long job as its events told it (N3): `job.started`, its last `job.progress`, its one `job.ended`. */
 export interface JobInfo {
@@ -69,6 +72,11 @@ export interface ChatView {
   writing: boolean
   /** The live steps accumulated during the current running turn, in arrival order. */
   liveSteps: LiveStep[]
+  /**
+   * Every step each turn this view saw running sent, by turn id (U-02). Kept after the turn ends: the steps row's count comes
+   * from here the moment the turn ends, never waiting for the trace. A turn from history has none (its trace counts).
+   */
+  turnSteps: Record<string, TurnStep[]>
   /** The latest notice that still holds, as its text. Cleared when a turn starts or the run ends. */
   notice: { code: NoticeCode; text: string } | null
   /** A turn waits for others to finish because of the spending cap (the budget is busy): shown as waiting, not failed. */
@@ -213,7 +221,12 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       const nextStep: LiveStep = { id: ev.stepId, label: ev.label, ...(ev.tool !== undefined ? { tool: ev.tool } : {}), ...(ev.app !== undefined ? { app: ev.app } : {}) }
       const idx = v.liveSteps.findIndex(s => s.id === ev.stepId)
       const liveSteps = idx < 0 ? [...v.liveSteps, nextStep] : v.liveSteps.map((s, i) => (i === idx ? nextStep : s))
-      return { ...v, thinking: ev.label, writing: false, liveSteps }
+      const had = v.turnSteps[ev.turnId] ?? []
+      const at0 = had.findIndex(s => s.id === ev.stepId)
+      const after = at0 < 0 ? v.messages.filter(m => m.role === 'agent' && m.trace === ev.turnId && m.part.type === 'text').length : had[at0].after
+      const kept: TurnStep = { ...nextStep, after }
+      const turnSteps = { ...v.turnSteps, [ev.turnId]: at0 < 0 ? [...had, kept] : had.map((s, i) => (i === at0 ? kept : s)) }
+      return { ...v, thinking: ev.label, writing: false, liveSteps, turnSteps }
     }
     case 'file':
       return v.files.some(f => f.fileId === ev.fileId) ? v : { ...v, files: [...v.files, { turnId: ev.turnId, fileId: ev.fileId, name: ev.name, bytes: ev.bytes, contentType: ev.contentType }] }

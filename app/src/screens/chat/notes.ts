@@ -82,4 +82,4 @@ export const historyWanted = (chats: readonly { id: string; turns: readonly unkn
 export const CHAT_FORBIDDEN = "You're viewing this brand as the Inhouse team. Only its members can chat with the agent."
 
 /** A chat with nothing in it yet. */
-export const emptyView = (): ChatView => ({ messages: [], queued: [], turns: {}, live: null, starting: null, thinking: null, writing: false, liveSteps: [], notice: null, budgetWait: false, damaged: false, openRuns: [], files: [], job: null, pendingEnd: null })
+export const emptyView = (): ChatView => ({ messages: [], queued: [], turns: {}, live: null, starting: null, thinking: null, writing: false, liveSteps: [], turnSteps: {}, notice: null, budgetWait: false, damaged: false, openRuns: [], files: [], job: null, pendingEnd: null })
