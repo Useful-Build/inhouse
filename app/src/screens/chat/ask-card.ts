@@ -120,7 +120,7 @@ export function buttonsOf(card: ActionCard): CardButton[] {
     // An ask card's answers and an exact card's are never mixed, whatever `can` says. A batch is always exact (N22).
     const ask = card.kind === 'ask' && !card.batch
     const nudge = ask && card.nudgeAlways && can.alwaysAllow
-    const always: CardButton | null = ask && can.alwaysAllow ? { kind: 'answer', choice: 'always', label: 'Always allow', primary: nudge, key: 'always' } : null
+    const always: CardButton | null = ask && can.alwaysAllow ? { kind: 'answer', choice: 'always', label: alwaysLabel(card), primary: nudge, key: 'always' } : null
     if (always && nudge) out.push(always)
     if (ask && can.allowOnce) out.push({ kind: 'answer', choice: 'once', label: 'Allow once', primary: !nudge, key: 'once' })
     if (always && !nudge) out.push(always)
@@ -278,6 +278,12 @@ export function holdText(leftMs: number): string {
 export function alwaysCoversOf(card: ActionCard, buttons: readonly CardButton[]): string | null {
   return card.alwaysCovers !== undefined && buttons.some(b => b.key === 'always') ? card.alwaysCovers : null
 }
+
+/**
+ * Stage 2 S-41: the Always allow button's words, and the start of the line above the buttons: "Always allow for this
+ * routine" on a routine's card (a grant for that routine only), else "Always allow".
+ */
+export const alwaysLabel = (card: Pick<ActionCard, 'alwaysForRoutine'>): string => (card.alwaysForRoutine ? 'Always allow for this routine' : 'Always allow')
 
 /** What Undo after "Always allow" adds: Undo takes back this action only, and the permission stays. */
 export const ALWAYS_STAYS = 'Always allow stays on. Remove it in Settings, Always allowed.'

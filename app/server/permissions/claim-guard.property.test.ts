@@ -12,6 +12,10 @@
 // largest call, the row's units), so the guard's new columns agree with `decideCore` on random states; and
 //  D4. a ceiling lowered during the hold (largest call or bulk threshold) and a grant whose largest call is below the
 //      row's units fail the guard; a batch item's release leaves the use (and the claim) standing.
+// Stage 2 S-41: D1 and D2 also draw routine calls and routine grants (the row carries its routine and instruction
+// digest, as the outbox stores them), so the guard's routine arm agrees with `decideCore`; and
+//  D6. a routine grant's row fails once its routine is deleted, or when the row names another routine or instruction;
+//      a chat's row under a routine grant fails.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -21,11 +25,11 @@ import type { GuardTable } from './claim-guard.ts'
 import { decideCore } from './decide.ts'
 import { releaseItemSql } from './uses.ts'
 import { POLICY_REV } from './policy.ts'
-import { account, ceiling, channel, insertGrant, mcpWritesSetting, person, resetPermissions, storable } from './test-support.ts'
+import { account, ceiling, channel, insertGrant, mcpWritesSetting, person, resetPermissions, routineRow, storable } from './test-support.ts'
 import { MCP_WRITES_ON_SQL, mcpWritesOnStored } from './mcp-writes.ts'
 import { batchClaimStmt, itemClaimStmt } from '../outbox/batch/send.ts'
 import { mcpWritesSwitchOn } from '../../shared/contract/settings-table.ts'
-import { M2_CEILING_LIMITS, OPS, VIP_TAGS, ceilingsArb, ctxArb, grantArb, policyRevArb, recordsArb, unitsArb } from './test-arbitraries.ts'
+import { M2_CEILING_LIMITS, OPS, ROUTINE_A, ROUTINE_B, SHA_2, VIP_TAGS, ceilingsArb, ctxArb, grantArb, policyRevArb, recordsArb, unitsArb } from './test-arbitraries.ts'
 import type { Asker, DecideCtx, DecideFacts, GrantFacts, Origin, Resolved, WriteOperationKey } from './types.ts'
 
 const db = env.DB
@@ -52,10 +56,12 @@ interface Row {
   id: string; rev: number; verdict: 'run' | 'ask' | 'exact'; origin: Origin; asked_by: string; approved_by: string | null
   grant_id: string | null; account_id: string; account_gen: number; operation: string; policy_rev: number
   scope_key: string; scope_json: string; records: number; units: number; approver_kind: 'person' | 'admins'
+  /** Stage 2 S-41 (0895): a routine's row carries its routine and instruction digest; null otherwise. */
+  routine_id: string | null; instruction_sha: string | null
 }
 const COLS: readonly (keyof Row)[] = [
   'id', 'rev', 'verdict', 'origin', 'asked_by', 'approved_by', 'grant_id', 'account_id', 'account_gen', 'operation', 'policy_rev', 'scope_key', 'scope_json',
-  'records', 'units', 'approver_kind',
+  'records', 'units', 'approver_kind', 'routine_id', 'instruction_sha',
 ]
 
 /**
@@ -73,7 +79,8 @@ async function passes(row: Row, table: GuardTable = OPERATIONS): Promise<boolean
 const rowOf = (r: Resolved, ctx: DecideCtx & { asker: Asker }, over: Partial<Row>): Row => ({
   id: 'ac_claim', rev: 1, verdict: 'ask', origin: ctx.origin, asked_by: ctx.asker.memberId, approved_by: ctx.asker.memberId,
   grant_id: null, account_id: r.accountId, account_gen: r.accountGen, operation: r.operation, policy_rev: r.policyRev,
-  scope_key: r.scopeKey, scope_json: JSON.stringify(r.scope), records: r.records, units: r.units, approver_kind: 'person', ...over,
+  scope_key: r.scopeKey, scope_json: JSON.stringify(r.scope), records: r.records, units: r.units, approver_kind: 'person',
+  routine_id: ctx.origin === 'routine' ? ctx.routine?.id ?? null : null, instruction_sha: ctx.origin === 'routine' ? ctx.routine?.instructionSha ?? null : null, ...over,
 })
 
 // ---------- generators: the real operations with made-up flags (the guard reads them from the table it's given, so its
@@ -117,7 +124,7 @@ const caseArb = tableArb.chain(table => fc.tuple(resolvedArb(table), ctxArb(ASKE
   r: fc.constant(r),
   ctx: fc.constant(ctx as DecideCtx & { asker: Asker }),
   ceilings: fc.constant(ceilings),
-  grants: fc.integer({ min: 0, max: 4 }).chain(n => fc.tuple(...Array.from({ length: n }, (_, i) => grantArb(r, ceilings, ctx.asker, i, { other: OTHER })))),
+  grants: fc.integer({ min: 0, max: 4 }).chain(n => fc.tuple(...Array.from({ length: n }, (_, i) => grantArb(r, ceilings, ctx.asker, i, { other: OTHER }, ctx.routine ?? null)))),
 }))))
 
 async function writeState(c: { r: Resolved; ctx: DecideCtx & { asker: Asker }; ceilings: DecideFacts['ceiling']; grants: GrantFacts[] }): Promise<void> {
@@ -128,6 +135,8 @@ async function writeState(c: { r: Resolved; ctx: DecideCtx & { asker: Asker }; c
   // Stage 1 M4-W2: a connection's write has no connector_accounts row (its account is the hub's), so none is written.
   if (!c.r.accountId.startsWith('mcp:')) await account(db, c.r.accountId, c.r.accountGen)
   await channel(db, CHANNEL, 'claims', OTHER)
+  // Stage 2 S-41: both routines live (the claim checks a routine grant's routine isn't deleted).
+  for (const rt of [ROUTINE_A, ROUTINE_B]) await routineRow(db, { id: rt.id, creatorId: ASKER })
   for (const g of c.grants) await insertGrant(db, g)
 }
 
@@ -139,7 +148,7 @@ const useFor = (actionId: string, grantId: string) =>
 
 const FIXED_OP = 'shopify.order.tag_add' as const
 const FIXED_FLAGS = { memberMay: true, effects: NO_EFFECTS }
-const fixedCase = (over: { flags?: { memberMay: boolean; effects: typeof NO_EFFECTS }; role?: 'member' | 'admin'; enabled?: boolean; grants?: 'covering' | 'covering_and_revoked' | 'none' } = {}) => {
+const fixedCase = (over: { flags?: { memberMay: boolean; effects: typeof NO_EFFECTS }; role?: 'member' | 'admin'; enabled?: boolean; grants?: 'covering' | 'covering_and_revoked' | 'none'; routine?: boolean } = {}) => {
   const flags = over.flags ?? FIXED_FLAGS
   const table: GuardTable = Object.fromEntries(OPS.map(op => [op, { connector: OPERATIONS[op].connector, ...flags }])) as GuardTable
   const scope = SCOPE[FIXED_OP]
@@ -147,11 +156,15 @@ const fixedCase = (over: { flags?: { memberMay: boolean; effects: typeof NO_EFFE
     operation: FIXED_OP, args: {}, accountId: ACCOUNT[FIXED_OP], accountGen: 1_000, scope, scopeKey: scopeKey(scope), records: 1, units: 1,
     effects: { ...flags.effects }, memberMay: flags.memberMay, payloadHash: '0'.repeat(64), policyRev: POLICY_REV,
   }
-  const ctx = { asker: { memberId: ASKER, role: over.role ?? 'member' }, origin: 'chat' as const, chatId: 'c_chat', nowMs: 1_800_000_000_000 } as DecideCtx & { asker: Asker }
+  const ctx = {
+    asker: { memberId: ASKER, role: over.role ?? 'member' }, origin: over.routine ? 'routine' : 'chat', chatId: 'c_chat', nowMs: 1_800_000_000_000,
+    routine: over.routine ? ROUTINE_A : null,
+  } as DecideCtx & { asker: Asker }
   const ceilings = { [FIXED_OP]: { enabled: over.enabled ?? true, perDayMax: 50, loweredRev: 1, ...M2_CEILING_LIMITS } }
   const covering: GrantFacts = {
     id: `pg_t${'0'.padStart(21, '0')}`, holder: `member:${ASKER}`, accountId: r.accountId, accountGen: r.accountGen, operation: r.operation,
     scopeKey: r.scopeKey, perDay: 5, unitsMax: 3, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
+    routine: over.routine ? ROUTINE_A : null,
   }
   const grants = over.grants === 'none' ? [] : over.grants === 'covering_and_revoked' ? [covering, { ...covering, id: `pg_t${'1'.padStart(21, '0')}`, revokedAtMs: 5 }] : [covering]
   return { table, r, ctx, ceilings, grants }
@@ -171,17 +184,20 @@ describe('claimGuardSql agrees with decideCore', () => {
         const v = decideCore({ ceiling: c.ceilings, grants: [g], allowOnceCount: 0 }, c.ctx, c.r)
         const want = v.verdict === 'run' && v.grantId === g.id
         const got = await passes(rowOf(c.r, c.ctx, { id, verdict: 'run', grant_id: g.id, approved_by: `grant:${g.id}` }), c.table)
-        tally.push(`${want}/${got}`)
+        tally.push(`${want}/${got}${g.routine ? '/routine' : ''}`)
         expect(got).toBe(want)
       }
     }), {
-      // 150 random runs plus the fixed example (a covering grant that runs, a revoked one that doesn't): 151.
-      numRuns: 151,
-      examples: [[fixedCase({ grants: 'covering_and_revoked' })]],
+      // 150 random runs plus the fixed examples (a covering grant that runs, a revoked one that doesn't; Stage 2 S-41: the
+      // same for a routine's call under its own routine's grant): 152.
+      numRuns: 152,
+      examples: [[fixedCase({ grants: 'covering_and_revoked' })], [fixedCase({ grants: 'covering_and_revoked', routine: true })]],
     })
     // The generator draws both answers (a property that only ever sees `false` proves nothing).
     expect(tally).toContain('true/true')
     expect(tally).toContain('false/false')
+    expect(tally).toContain('true/true/routine')
+    expect(tally).toContain('false/false/routine')
   })
 
   it('D2: a person-approved row passes exactly when decideCore doesn\'t refuse and its policy is current', async () => {
@@ -300,6 +316,42 @@ describe('the claim\'s own checks (D3)', () => {
   it('fails a person-approved row whose approver is gone or isn\'t a member at all', async () => {
     expect(await passes({ ...personRow, approved_by: 'm_nobody' })).toBe(false)
     expect(await passes({ ...personRow, approved_by: null })).toBe(false)
+  })
+})
+
+describe('a routine grant at the claim (D6)', () => {
+  const r: Resolved = {
+    operation: 'shopify.order.tag_add', args: {}, accountId: 'shopify:store', accountGen: 1_000, scope: TAGS, scopeKey: scopeKey(TAGS),
+    records: 1, units: 1, effects: NO_EFFECTS, memberMay: true, payloadHash: '0'.repeat(64), policyRev: POLICY_REV,
+  }
+  const ctx = { asker: { memberId: ASKER, role: 'member' as const }, origin: 'routine' as const, chatId: 'c_claim', nowMs: 10, routine: ROUTINE_A }
+  const grant: GrantFacts = {
+    id: 'pg_claimRoutineAAAAAAAAAA', holder: `member:${ASKER}`, accountId: r.accountId, accountGen: r.accountGen, operation: r.operation,
+    scopeKey: r.scopeKey, perDay: 5, unitsMax: 1, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null, routine: ROUTINE_A,
+  }
+  const runRow = rowOf(r, ctx, { verdict: 'run', grant_id: grant.id, approved_by: `grant:${grant.id}` })
+  beforeEach(async () => {
+    await writeState({ r, ctx, ceilings: { 'shopify.order.tag_add': { enabled: true, perDayMax: 5, loweredRev: 1, ...M2_CEILING_LIMITS } }, grants: [grant] })
+    await useFor(runRow.id, grant.id)
+  })
+
+  it('passes its own routine\'s row at the same instruction, as decideCore runs it', async () => {
+    expect(decideCore({ ceiling: { 'shopify.order.tag_add': { enabled: true, perDayMax: 5, loweredRev: 1, ...M2_CEILING_LIMITS } }, grants: [grant], allowOnceCount: 0 }, ctx, r))
+      .toEqual({ verdict: 'run', grantId: grant.id })
+    expect(await passes(runRow)).toBe(true)
+  })
+
+  it('fails another routine\'s row, another instruction\'s, a row with no routine, and a chat\'s or a job\'s', async () => {
+    expect(await passes({ ...runRow, routine_id: ROUTINE_B.id })).toBe(false)
+    expect(await passes({ ...runRow, instruction_sha: SHA_2 })).toBe(false)
+    expect(await passes({ ...runRow, routine_id: null, instruction_sha: null })).toBe(false)
+    expect(await passes({ ...runRow, origin: 'chat', routine_id: null, instruction_sha: null })).toBe(false)
+    expect(await passes({ ...runRow, origin: 'job' })).toBe(false)
+  })
+
+  it('fails once the routine is deleted', async () => {
+    await routineRow(db, { id: ROUTINE_A.id, creatorId: ASKER, deleted: true })
+    expect(await passes(runRow)).toBe(false)
   })
 })
 

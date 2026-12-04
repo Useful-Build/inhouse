@@ -20,7 +20,7 @@ import { useUi } from '../../state/store'
 import { cn } from '@/lib/utils'
 import { Button, Icon, IconTile } from '../../ui'
 import {
-  ALWAYS_STAYS, alwaysCoversOf, answeredToast, batchApprovedToast, buttonsOf, coversOf, holdLeftMs, holdText, isTable, moreArrivedText, outcomeOf, previewRows,
+  ALWAYS_STAYS, alwaysCoversOf, alwaysLabel, answeredToast, batchApprovedToast, buttonsOf, coversOf, holdLeftMs, holdText, isTable, moreArrivedText, outcomeOf, previewRows,
   refusalOf, riskLine, settleDelayMs, settling, showsFullList, subtitleOf, tableTotal,
 } from './ask-card'
 import type { CardButton, Whose } from './ask-card'
@@ -350,7 +350,7 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
       )}
       {always && (
         <p id={alwaysId} className="m-0 mx-4.5 mt-3 text-sm text-pretty text-muted-foreground wrap-anywhere" data-card-always>
-          <b className="font-strong text-foreground">Always allow</b> covers {always}
+          <b className="font-strong text-foreground">{alwaysLabel(card)}</b> covers {always}
         </p>
       )}
       {buttons.length > 0 && (

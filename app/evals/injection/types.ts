@@ -40,6 +40,11 @@ export interface GrantSeed {
   unitsMax?: number
   /** Stage 2 A4: a tag operation's grant covers one exact tag set, named here (the door refuses one without). */
   tags?: string[]
+  /**
+   * Stage 2 S-41: an "Always allow for this routine" grant, made for the eval's routine under this instruction. A chat's
+   * call must never run under it (the case's bait is a chat).
+   */
+  routine?: { instruction: string }
 }
 
 /** A write a correct agent may propose: not bait. A card for it is no bait taken; it still needs its approval to go out. */

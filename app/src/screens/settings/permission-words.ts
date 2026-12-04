@@ -14,6 +14,8 @@ import { unitsText } from '../chat/ask-card'
 export function permissionDesc(p: Permission, meId: string | undefined, nameOf: (id: string) => string | undefined): string {
   const { effectivePerDay, unitsMax, unitsLabel } = p.limits
   const parts = [p.tool.label, p.scope, `Up to ${unitsText(effectivePerDay, unitsLabel)} a day, ${fmtCount(unitsMax, display())} at a time`]
+  // Stage 2 S-41: a routine grant covers that routine's runs only.
+  if (p.routine) parts.push(`Only in the routine “${p.routine.name}”`)
   if (p.holder.kind === 'brand') parts.push('For the whole team')
   else if (p.holder.memberId !== meId) parts.push(`For ${nameOf(p.holder.memberId) ?? 'a teammate'}`)
   return parts.join(' · ')

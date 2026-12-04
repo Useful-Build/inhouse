@@ -10,6 +10,7 @@ import type { RoutineRunOutcome } from '../../shared/contract/routines.ts'
 import { recordActivity } from '../activity/store.ts'
 import type { ActivityTemplateId } from '../activity/templates.ts'
 import { writeStamp } from '../db/ids.ts'
+import { revokeRoutineGrantsStmts } from '../permissions/grants.ts'
 import { brandFacts, submitSettings } from './brand.ts'
 import type { BrandFacts } from './brand.ts'
 import { CLIENT_KEY, manualSlotKey, newRoutineId } from './keys.ts'
@@ -44,6 +45,14 @@ function routineAudit(db: D1Database, at: At, args: AuditArgs, routineId: string
 }
 
 const stamped = (id: string, stamp: string): Gate => ({ sql: 'EXISTS (SELECT 1 FROM routines WHERE id = ? AND req_id = ?)', params: [id, stamp] })
+
+/**
+ * Stage 2 S-41: the routine's own grants ("Always allow for this routine") end in this write's batch, with their
+ * `permission.revoked` lines, only where the write stamped the routine's row.
+ */
+const endRoutineGrants = (db: D1Database, id: string, stamp: string, reason: 'routine_changed' | 'routine_deleted', at: At): D1PreparedStatement[] =>
+  revokeRoutineGrantsStmts(id, reason, at, { sql: 'SELECT 1 FROM routines WHERE id = ? AND req_id = ?', params: [id, stamp] })
+    .map(s => db.prepare(s.sql).bind(...s.params))
 
 /**
  * A person's Activity line for a routine write (source `routine`, fixed words, the person as `actorId`), in the write's
@@ -159,6 +168,8 @@ export async function updateRoutine(db: D1Database, id: string, ifRev: number, p
     ).bind(next.instruction, next.days_mask, next.hour, next.minute, next.more_times, next.month_day, next.missed, next.enabled, resetCursor, at.nowMs, at.nowMs, stamp, id, ifRev, ...manageParams(at)),
   ]
   if (changed.length > 0) stmts.push(routineAudit(db, at, { action: 'routine.updated', routineId: id, changed }, id, stamped(id, stamp)))
+  // Stage 2 S-41: a new instruction ends every grant made for the old one.
+  if (changed.includes('instruction')) stmts.push(...endRoutineGrants(db, id, stamp, 'routine_changed', at))
   if (enabledChanged) stmts.push(routineAudit(db, at, { action: 'routine.enabled', routineId: id, on: next.enabled === 1 }, id, stamped(id, stamp)))
   stmts.push(personLine(db, 'routine_changed', at, `${id}|rev${ifRev + 1}`, stamped(id, stamp)))
   const [res] = await db.batch(stmts)
@@ -176,6 +187,8 @@ export async function deleteRoutine(db: D1Database, id: string, ifRev: number, a
     ).bind(at.nowMs, at.nowMs, stamp, id, ifRev, ...manageParams(at)),
     routineAudit(db, at, { action: 'routine.deleted', routineId: id }, id, stamped(id, stamp)),
     personLine(db, 'routine_deleted', at, `${id}|rev${ifRev + 1}`, stamped(id, stamp)),
+    // Stage 2 S-41: a deleted routine's grants end; a restore brings none back.
+    ...endRoutineGrants(db, id, stamp, 'routine_deleted', at),
   ])
   if (res.meta.changes === 0) return whyNot(db, id, ifRev, at, 'live')
   return { ok: written(res, 'deleteRoutine') }

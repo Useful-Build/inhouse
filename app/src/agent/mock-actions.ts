@@ -16,6 +16,8 @@
 // own cards, and an admins card of theirs waits for an admin until they withdraw it. Kept across a reload (`inhouse.demo.actions.v1`, `snapshot`
 // and `restore`) and cleared by Reset demo.
 import actionsRaw from '@sample/actions.json'
+import routinesRaw from '@sample/routines.json'
+import { routineIdOf } from './data'
 import type { ActionCard, ActionChoice, ActionFilter, ActionItem, ActionItemsPage, ActionResolution, BatchCovers, CeilingList, CeilingRow, MessagePart, Permission, Question, StoredMessage } from './types'
 import { AgentError } from './types'
 import { FORBIDDEN, NOT_FOUND, REASON, TOTALS_CHANGED } from '../../shared/contract/error-codes'
@@ -55,7 +57,8 @@ type RawSingle = {
   details?: NonNullable<ActionCard['detail']>['rows']
   state: 'waiting' | typeof NEEDS_CHECK | 'sent'
 }
-type RawPermission = { id: string; operation: string; holder: string; grantedBy: string; grantedAt: string }
+/** A seeded permission; `routine` names the routine (routines.json) a routine grant was made for (Stage 2 S-41). */
+type RawPermission = { id: string; operation: string; holder: string; grantedBy: string; grantedAt: string; scope?: string; routine?: string }
 /** A question the agent asked this person (actions.json `questions`): `next` is the agent's next line in its chat, per option. */
 type RawQuestion = { id: string; askedAt: string; chatId: string | null; question: string; options: string[]; next?: Record<string, string> }
 /** One operation's row of the Inhouse ceiling, as the page reads it (server/api/ceiling-store.ts `rowOf`). */
@@ -275,7 +278,12 @@ function singleRow(h: MockActionsHost, s: RawSingle): Row {
 }
 
 /** A permission as `permissions()` lists it: the operation's words and its limits under the Inhouse team's ceiling. */
-interface Grant { id: string; rev: number; operation: string; holder: string; grantedBy: string; grantedAt: number; scope?: string }
+interface Grant { id: string; rev: number; operation: string; holder: string; grantedBy: string; grantedAt: number; scope?: string; routine?: { id: string; name: string } }
+/** The routine a seeded routine grant names: one of the sample routines, else the sample data is wrong and it fails loud. */
+function routineOf(name: string): { id: string; name: string } {
+  if (!routinesRaw.routines.some(r => r.name === name)) throw new Error(`Sample data: a permission names the routine "${name}", which isn't one.`)
+  return { id: routineIdOf(name), name }
+}
 /** Where a grant applies: its own scope (the alerts channel's), else its operation's. */
 const scopeOf = (g: Grant): string => g.scope ?? operationOf(g.operation).scope
 /** An operation's default grant: one no grant covers (always exact) has none, and a permission naming it is a bug, so it fails loud. */
@@ -292,7 +300,7 @@ function permissionOf(g: Grant, admin: boolean): Permission {
     id: g.id, rev: g.rev, holder: g.holder === BRAND ? { kind: 'brand' } : { kind: 'member', memberId: g.holder }, operation: g.operation, title: op.title, tool: raw.tools[op.tool],
     scope: scopeOf(g), perDay: grantOf(g.operation).perDay,
     limits: { perDay: grantOf(g.operation).perDay, unitsMax: Math.min(grantOf(g.operation).unitsMax, op.ceilingUnitsMax), unitsLabel: op.unitsLabel, effectivePerDay: effectivePerDay(g.operation) },
-    grantedBy: g.grantedBy, grantedAt: instant(g.grantedAt),
+    grantedBy: g.grantedBy, grantedAt: instant(g.grantedAt), ...(g.routine ? { routine: g.routine } : {}),
     // An admin may remove anyone's, a member only their own, and the brand's is an admin's to remove (N15).
     can: { remove: admin || g.holder !== BRAND },
   }
@@ -306,7 +314,8 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 function isSnapshot(v: unknown): v is ActionsSnapshot {
   if (!isObj(v) || v.v !== 1 || !Array.isArray(v.rows) || !Array.isArray(v.grants) || !Array.isArray(v.questions) || typeof v.granted !== 'number') return false
   return v.rows.every(r => isObj(r) && isObj(r.card) && typeof r.card.id === 'string' && CARD_STATES.includes(r.card.state as string) && typeof r.card.rev === 'number' && isObj(r.card.can) && (r.sendAtMs === null || typeof r.sendAtMs === 'number'))
-    && v.grants.every(g => isObj(g) && typeof g.id === 'string' && typeof g.operation === 'string' && typeof g.holder === 'string' && typeof g.rev === 'number' && typeof g.grantedAt === 'number' && Object.hasOwn(raw.operations, g.operation as string))
+    && v.grants.every(g => isObj(g) && typeof g.id === 'string' && typeof g.operation === 'string' && typeof g.holder === 'string' && typeof g.rev === 'number' && typeof g.grantedAt === 'number' && Object.hasOwn(raw.operations, g.operation as string)
+      && (g.routine === undefined || (isObj(g.routine) && typeof g.routine.id === 'string' && typeof g.routine.name === 'string')))
     && v.questions.every(q => isObj(q) && typeof q.id === 'string' && (q.state === 'answered' || q.state === 'expired' || q.state === 'closed') && typeof q.answer !== 'undefined')
 }
 
@@ -336,7 +345,10 @@ export class MockActions {
     }))
   }
   private freshGrants(): Grant[] {
-    return raw.permissions.map(p => ({ id: p.id, rev: 1, operation: p.operation, holder: this.h.memberId(p.holder), grantedBy: this.h.memberId(p.grantedBy), grantedAt: demoAt(p.grantedAt).ms }))
+    return raw.permissions.map(p => ({
+      id: p.id, rev: 1, operation: p.operation, holder: this.h.memberId(p.holder), grantedBy: this.h.memberId(p.grantedBy), grantedAt: demoAt(p.grantedAt).ms,
+      ...(p.scope ? { scope: p.scope } : {}), ...(p.routine ? { routine: routineOf(p.routine) } : {}),
+    }))
   }
   /** The outbox's words for why an approval went back to waiting (a Pause, a removed permission, a channel that left the list). */
   lapseText(why: 'paused' | 'channel'): string { return why === 'paused' ? raw.lapsed.paused : raw.lapsed.channel_not_listed }
@@ -555,7 +567,7 @@ export class MockActions {
   }
   /** The holder's permission for this operation, made now unless one stands already (one grant per holder, operation and scope). */
   private grant(operation: string, holder: string, scope?: string): string {
-    const have = this.grants.find(g => g.operation === operation && g.holder === holder && scopeOf(g) === (scope ?? operationOf(operation).scope))
+    const have = this.grants.find(g => !g.routine && g.operation === operation && g.holder === holder && scopeOf(g) === (scope ?? operationOf(operation).scope))
     if (have) return have.id
     const id = `pg_${this.h.session.padEnd(12, '0').slice(0, 12)}${String(++this.granted).padStart(10, '0')}`
     this.grants.push({ id, rev: 1, operation, holder, grantedBy: this.h.meId, grantedAt: this.h.now(), ...(scope ? { scope } : {}) })

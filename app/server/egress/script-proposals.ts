@@ -169,7 +169,7 @@ export async function requestProposals(admitted: Admitted, proposals: StoredScri
     const tool = proposals[a.i]!.tool
     const r = await port.request(
       {
-        asker: who.asker, origin: who.origin, chatId: admitted.chatId, nowMs: d.now(), jobId: admitted.jobId,
+        asker: who.asker, origin: who.origin, routine: who.routine, chatId: admitted.chatId, nowMs: d.now(), jobId: admitted.jobId,
         invocation: { runId: admitted.runId, turnId: admitted.turnId, toolUseId: proposalKey(admitted.toolUseId, n) },
       },
       a.proposed,

@@ -372,6 +372,7 @@
   "lapsed": { "paused": "The agent was paused, so this needs your OK again.", "permission_removed": "The permission was removed, so this needs your OK again.", "channel_not_listed": "The channel isn’t listed any more, so this needs your OK again." },
   "permissions": [
     { "id": "pg_demoAddStock0000000000", "operation": "shopify.inventory.restock", "holder": "sam", "grantedBy": "sam", "grantedAt": "-6d 10:20" },
-    { "id": "pg_demoDanaOpsAlerts00000", "operation": "slack.channel.post", "holder": "dana", "grantedBy": "dana", "grantedAt": "-4d 09:15" }
+    { "id": "pg_demoDanaOpsAlerts00000", "operation": "slack.channel.post", "holder": "dana", "grantedBy": "dana", "grantedAt": "-4d 09:15" },
+    { "id": "pg_demoReorderListPost000", "operation": "slack.channel.post", "holder": "sam", "grantedBy": "sam", "grantedAt": "-3d 08:05", "routine": "Monday reorder list" }
   ]
 }

@@ -77,6 +77,12 @@ export interface OutboxActionRow {
   approved_upto: number | null
   /** `operation`, account, generation and scope key while a batch collects; cleared when it leaves `waiting` or is full. */
   coalesce_key: string | null
+  /**
+   * Stage 2 S-41 (0895): a routine's call's routine and its instruction digest at the request; null for every other row
+   * and for a routine's row made before 0895 (whose card stays an exact approval).
+   */
+  routine_id: string | null
+  instruction_sha: string | null
   created_at_ms: number
   updated_at_ms: number
   stamp: string | null

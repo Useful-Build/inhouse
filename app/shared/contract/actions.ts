@@ -158,6 +158,11 @@ export const ActionCardSchema = z.object({
    * under the Inhouse team's ceiling). Set on an ask card of an operation a grant can cover.
    */
   alwaysCovers: z.string().optional(),
+  /**
+   * Stage 2 S-41: a routine's ask card: its Always allow is "Always allow for this routine", a grant for that routine only
+   * (other routines and chats still ask; a new instruction ends it). Absent on every other card.
+   */
+  alwaysForRoutine: z.literal(true).optional(),
   /** Stage 1 M3 (N22, N33): set only for a batch (one action with an item list). */
   batch: ActionBatchSchema.optional(),
   /** Stage 1 M3 (card details, #488): a single action's detail rows (a batch's are its items'). */

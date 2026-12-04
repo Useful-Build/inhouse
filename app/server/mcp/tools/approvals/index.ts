@@ -14,7 +14,7 @@ import { z } from 'zod'
 import { ActionIdSchema, ActionStateSchema } from '../../../../shared/contract/actions.ts'
 import type { ActionState } from '../../../../shared/contract/actions.ts'
 import type { MemberRole } from '../../../../shared/contract/members.ts'
-import type { Asker } from '../../../permissions/types.ts'
+import type { Asker, RoutineRef } from '../../../permissions/types.ts'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { first, stmt } from '../../../db/sql.ts'
 import { cardsOf, itemState } from '../../../outbox/card.ts'
@@ -63,6 +63,12 @@ export interface ApprovalsWiring {
    * routine (`decide` then refuses, `no_one_to_ask`). Absent: every routine run is refused.
    */
   routineAsker?(scope: ToolScope): Promise<Asker | null>
+  /**
+   * Stage 2 S-41: a routine's run's routine and its instruction digest, while it is live and unchanged since the run
+   * started (egress/actions.ts `askerFor`); null otherwise. Absent: no routine call carries one, so none gets "Always
+   * allow for this routine".
+   */
+  routineRef?(scope: ToolScope): Promise<RoutineRef | null>
   /** M2-D (N14): a card was made or found for this turn: its `ask` part and the chat's `action.updated`. */
   noted?(scope: ToolScope, actionId: string): Promise<void>
 }
@@ -148,6 +154,7 @@ export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring |
         const r = await port.request(
           {
             asker, origin: system ? 'routine' : admitted.jobId !== null ? 'job' : 'chat', chatId: scope.chatId, nowMs: scope.nowMs,
+            routine: system && wiring.routineRef ? await wiring.routineRef(scope) : null,
             invocation: { runId: scope.runId, turnId: scope.turnId, toolUseId: admitted.toolUseId }, jobId: admitted.jobId,
           },
           { operation, args: a.args },

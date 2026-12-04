@@ -23,6 +23,8 @@ export async function resetPermissions(db: D1Database): Promise<void> {
     db.prepare('DELETE FROM permission_item_releases'),
     db.prepare('DELETE FROM permission_uses'),
     db.prepare('DELETE FROM permission_grants'),
+    // Stage 2 S-41: the routines a routine grant names (the claim reads that its routine is live).
+    db.prepare("DELETE FROM routines WHERE id LIKE 'rt_perm%' OR id IN ('rt_AAAAAAAAAAAAAAAAAAAAAA', 'rt_BBBBBBBBBBBBBBBBBBBBBB')"),
     db.prepare('DELETE FROM permission_ceiling'),
     db.prepare('DELETE FROM notify_channels'),
     db.prepare('DELETE FROM connector_accounts'),
@@ -96,13 +98,28 @@ const scopeOfKey = (key: string): Record<string, string> =>
 export async function insertGrant(db: D1Database, g: GrantRowInput, at = 1): Promise<void> {
   await db.prepare(
     `INSERT INTO permission_grants (id, holder, holder_member, account_id, account_gen, operation, scope_json, scope_key, per_day,
-       units_max, policy_rev, granted_by, granted_role, ceiling_rev, source_action, granted_at_ms, revoked_at_ms)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       units_max, policy_rev, granted_by, granted_role, ceiling_rev, source_action, granted_at_ms, revoked_at_ms, routine_id, instruction_sha)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(
     g.id, g.holder, g.holder.startsWith('member:') ? g.holder.slice('member:'.length) : null, g.accountId, g.accountGen, g.operation,
     JSON.stringify(scopeOfKey(g.scopeKey)), g.scopeKey, g.perDay, g.unitsMax ?? 1, g.policyRev,
     g.holder.startsWith('member:') ? g.holder.slice('member:'.length) : 'm_system', g.grantedRole, g.ceilingRev, g.sourceAction ?? null, at, g.revokedAtMs,
+    // Stage 2 S-41: a routine grant's routine and instruction digest (0895).
+    g.routine?.id ?? null, g.routine?.instructionSha ?? null,
   ).run()
+}
+
+/**
+ * Stage 2 S-41: a live team routine with this id, made by `creatorId`, its instruction as given (`deleted`: soft-deleted).
+ * Its other columns are the routines tests' defaults.
+ */
+export async function routineRow(db: D1Database, r: { id: string; creatorId: string; instruction?: string; name?: string; deleted?: boolean }): Promise<void> {
+  await db.prepare(
+    `INSERT INTO routines (id, origin, kind, name, instruction, days_mask, hour, minute, missed, need, enabled, creator_id, checked_until_ms,
+       created_at_ms, updated_at_ms, rev, deleted_at_ms)
+     VALUES (?, 'team', 'agent', ?, ?, 127, 6, 0, 'skip', 1, 1, ?, 1, 1, 1, 1, ?)
+     ON CONFLICT (id) DO UPDATE SET instruction = excluded.instruction, name = excluded.name, deleted_at_ms = excluded.deleted_at_ms`,
+  ).bind(r.id, r.name ?? 'Tag big orders', r.instruction ?? 'Tag yesterday\'s orders over $500 VIP.', r.creatorId, r.deleted ? 5 : null).run()
 }
 
 /**
@@ -119,8 +136,8 @@ export async function sourceCard(db: D1Database, s: { id: string; operation: Wri
   return s.id
 }
 
-/** The live-grant index's key: two live grants with the same key can't both exist. */
-export const liveKey = (g: GrantFacts) => `${g.holder}|${g.accountId}|${g.operation}|${g.scopeKey}`
+/** The live-grant index's key (0895: with the routine): two live grants with the same key can't both exist. */
+export const liveKey = (g: GrantFacts) => `${g.holder}|${g.accountId}|${g.operation}|${g.scopeKey}|${g.routine?.id ?? ''}`
 
 /** The grants the database can hold at once: the first live grant per live key, and every revoked one. */
 export function storable(grants: readonly GrantFacts[]): GrantFacts[] {

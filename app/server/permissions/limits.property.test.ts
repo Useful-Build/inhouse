@@ -514,7 +514,7 @@ describe('the brand\'s daily count per operation (A5-L2: B1 to B5)', () => {
     const yes = { sql: 'SELECT 1 WHERE ? = 1', params: [1] }
     const no = { sql: 'SELECT 1 WHERE ? = 1', params: [0] }
     const r = (actionId: string, units: number) => ({ actionId, actionRev: 1, day: DAYS[0], units, atMs: NOW })
-    const keyOf = (g: GrantFacts) => ({ holder: g.holder, accountId: g.accountId, operation: g.operation, scopeKey: g.scopeKey })
+    const keyOf = (g: GrantFacts) => ({ holder: g.holder, accountId: g.accountId, operation: g.operation, scopeKey: g.scopeKey, routineId: g.routine?.id ?? null })
     expect((await run(reserveUseWhere({ ...r('ac_lim_w1', 5), grantId: a!.id }, no))).meta.changes).toBe(0)
     expect((await run(reserveUseWhere({ ...r('ac_lim_w1', 5), grantId: a!.id }, yes))).meta.changes).toBe(1)
     expect((await run(reserveUseWhere({ ...r('ac_lim_w2', 2), grantId: b!.id }, yes))).meta.changes).toBe(0)

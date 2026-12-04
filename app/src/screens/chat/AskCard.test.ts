@@ -125,6 +125,17 @@ describe('what the card offers', () => {
     await show({ actionId: 'ac_DDDDDDDDDDDDDDDDDDDDDD', initial: card({ id: 'ac_DDDDDDDDDDDDDDDDDDDDDD' }) })
     expect(host.querySelector('[data-card-always]')).toBeNull()
   })
+  // Stage 2 S-41: a routine's card offers "Always allow for this routine", and the line above names it the same way.
+  test("a routine's card offers Always allow for this routine, and the line says what it covers", async () => {
+    const covers = 'tagging orders “vip”, up to 50 a day, 1 order at a time, in this routine only. Other tags still ask. It ends if the routine’s instruction changes.'
+    await show({ actionId: AC, initial: card({ alwaysCovers: covers, alwaysForRoutine: true }) })
+    expect(buttons()).toEqual(['Allow once', 'Always allow for this routine', 'No'])
+    const line = host.querySelector('[data-card-always]')!
+    expect(line.textContent).toBe(`Always allow for this routine covers ${covers}`)
+    expect(line.querySelector('b')?.textContent).toBe('Always allow for this routine')
+    const always = [...host.querySelectorAll('button')].find(b => label(b) === 'Always allow for this routine')!
+    expect(always.getAttribute('aria-describedby')).toBe(line.id)
+  })
   test('nudged, Always allow is first', async () => {
     await show({ actionId: AC, initial: card({ nudgeAlways: true }) })
     expect(buttons()).toEqual(['Always allow', 'Allow once', 'No'])

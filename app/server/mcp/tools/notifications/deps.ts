@@ -10,7 +10,7 @@ import { NOTIFICATION_SEND_TOOL } from '../../../do/brand-agent/invocations.ts'
 import type { BrandAgentRpc } from '../../../do/brand-agent/ports.ts'
 import type { HubAccountFacts } from '../../../outbox/facts.ts'
 import { SEND_KIND, sendTaskId } from '../../../outbox/send-task.ts'
-import type { Asker } from '../../../permissions/types.ts'
+import type { Asker, RoutineRef } from '../../../permissions/types.ts'
 import type { ToolScope } from '../../server/tool.ts'
 import type { ApprovalsWiring } from '../approvals/index.ts'
 
@@ -33,6 +33,8 @@ export interface NotifyWiring {
   admit(scope: ToolScope, input: unknown): Promise<NotifyAdmitted | null>
   /** A routine's run (`m_system`) asks the routine's creator, if still an active person; null for a system routine. */
   routineAsker(scope: ToolScope): Promise<Asker | null>
+  /** Stage 2 S-41: a routine's run's routine and instruction digest (approvals' `routineRef`); absent or null: none. */
+  routineRef?(scope: ToolScope): Promise<RoutineRef | null>
   /** A card was made or found for this turn: its `ask` part and the chat's `action.updated`. */
   noted(scope: ToolScope, actionId: string): Promise<void>
   /** Asks BrandAgent to run the send's task at `atMs` (a post a grant approved: it goes after the hold). */
@@ -52,7 +54,7 @@ export function notifyDeps(wiring: NotifyWiring | null): NotifyDeps {
  * part, BrandAgent's `admitAction` for this tool's own calls, and its `poke` for the send's task.
  */
 export function notifyWiring(
-  approvals: Pick<ApprovalsWiring, 'hubAccounts' | 'routineAsker' | 'noted'>,
+  approvals: Pick<ApprovalsWiring, 'hubAccounts' | 'routineAsker' | 'routineRef' | 'noted'>,
   d: { rpc: Pick<BrandAgentRpc, 'admitAction' | 'poke'>; log(e: Record<string, unknown>): void },
 ): NotifyWiring {
   return {
@@ -68,6 +70,7 @@ export function notifyWiring(
       return { toolUseId: a.toolUseId, jobId: a.jobId, replay: a.replay }
     },
     routineAsker: async scope => (approvals.routineAsker ? approvals.routineAsker(scope) : null),
+    routineRef: async scope => (approvals.routineRef ? approvals.routineRef(scope) : null),
     noted: async (scope, actionId) => { await approvals.noted?.(scope, actionId) },
     schedule: (actionId, atMs) => d.rpc.poke({ kind: SEND_KIND, id: sendTaskId(actionId), dueAtMs: atMs }),
   }

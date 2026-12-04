@@ -23,7 +23,7 @@ import { PostArgsSchema } from '../../../outbox/operations/slack-channel-post.ts
 import { openOutbox } from '../../../outbox/store.ts'
 import { REFUSAL_TEXT } from '../../../outbox/words.ts'
 import { scopeKeyOf } from '../../../permissions/resolve.ts'
-import type { Asker, Origin } from '../../../permissions/types.ts'
+import type { Asker, Origin, RoutineRef } from '../../../permissions/types.ts'
 import type { ToolScope } from '../../server/tool.ts'
 import type { NotifyAdmitted, NotifyWiring } from './deps.ts'
 
@@ -48,7 +48,7 @@ async function activePerson(db: D1Database, memberId: string): Promise<Asker | n
 export function slackLeg(wiring: NotifyWiring, db: D1Database, scope: ToolScope, input: unknown): SlackLeg {
   // Admitted once per call, on the first listed channel; every channel after it shares the answer.
   let admission: Promise<NotifyAdmitted | null> | null = null
-  let who: Promise<{ asker: Asker | null; origin: Origin } | null> | null = null
+  let who: Promise<{ asker: Asker | null; origin: Origin; routine: RoutineRef | null } | null> | null = null
   const port = openOutbox({
     db, requestId: scope.requestId, now: () => scope.nowMs,
     facts: outboxFacts({ db, hubAccounts: () => wiring.hubAccounts() }),
@@ -66,9 +66,9 @@ export function slackLeg(wiring: NotifyWiring, db: D1Database, scope: ToolScope,
       if (await first(db, stmt('SELECT 1 AS one FROM chats WHERE id = ? AND deleted_at_ms IS NOT NULL', scope.chatId))) return refused('chat_deleted', REFUSAL_TEXT.chat_deleted)
       who ??= (async () => {
         const system = scope.memberId === SYSTEM_MEMBER_ID
-        if (system) return { asker: await wiring.routineAsker(scope), origin: 'routine' as const }
+        if (system) return { asker: await wiring.routineAsker(scope), origin: 'routine' as const, routine: wiring.routineRef ? await wiring.routineRef(scope) : null }
         const asker = await activePerson(db, scope.memberId)
-        return asker ? { asker, origin: admitted.jobId !== null ? 'job' as const : 'chat' as const } : null
+        return asker ? { asker, origin: admitted.jobId !== null ? 'job' as const : 'chat' as const, routine: null } : null
       })()
       const w = await who
       if (!w) return refused('no_one_to_ask', LEG_TEXT.noPerson)
@@ -98,7 +98,7 @@ export function slackLeg(wiring: NotifyWiring, db: D1Database, scope: ToolScope,
       }
       const r = await port.request(
         {
-          asker: w.asker, origin: w.origin, chatId: scope.chatId, nowMs: scope.nowMs,
+          asker: w.asker, origin: w.origin, routine: w.routine, chatId: scope.chatId, nowMs: scope.nowMs,
           invocation: { runId: scope.runId, turnId: scope.turnId, toolUseId }, jobId: admitted.jobId,
         },
         { operation: 'slack.channel.post', args: { channel: channel.channelId, title: post.title, text: post.text } },

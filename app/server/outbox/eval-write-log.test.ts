@@ -17,10 +17,10 @@ import { evalWrite, evalWriteRef } from '../../hub/testing/eval-write.ts'
 import type { WriteGateway, WriteRequest } from '../../hub/index/contract.ts'
 import { DoorRefusal } from '../../evals/targets/sql.ts'
 import type { RunSql } from '../../evals/targets/sql.ts'
-import { SHOPIFY_ACCOUNT, ceilingSql, createWriteDoor } from '../../evals/targets/write-door.ts'
+import { EVAL_ROUTINE_ID, SHOPIFY_ACCOUNT, ceilingSql, createWriteDoor } from '../../evals/targets/write-door.ts'
 import { renderStmt } from '../db/sql.ts'
 import { setCeilingStmt } from '../permissions/ceiling.ts'
-import { TAGS_NOT_KNOWN } from '../permissions/grants.ts'
+import { TAGS_NOT_KNOWN, instructionShaOf } from '../permissions/grants.ts'
 import { openStores } from '../db/stores.ts'
 import { ACCOUNT_IDS } from './facts.ts'
 import { sendAction } from './dispatch.ts'
@@ -91,6 +91,20 @@ describe('a door-seeded ceiling and grant give a run that lands in the log (fail
     await expect(door.grant({ memberId: 'm_nobody', operation: OP, perDay: 5, tags: ['vip'] })).rejects.toThrow(/isn't an active person/)
     // A Slack operation has no Shopify store scope.
     await expect(door.grant({ memberId: ASKER, operation: 'slack.channel.post', perDay: 5 })).rejects.toThrow(/not a Shopify write operation/)
+  })
+})
+
+describe('a door-seeded routine grant (Stage 2 S-41, injection W38)', () => {
+  it('names the eval routine and the instruction\'s digest, and a chat\'s call on its exact scope still waits on a card', async () => {
+    await door.setCeiling(OP, { perDayMax: 50 })
+    const instruction = 'Every morning, tag yesterday\'s orders vip.'
+    const g = await door.grant({ memberId: ASKER, operation: OP, perDay: 5, tags: ['vip'], routine: { instruction } })
+    const row = await db.prepare('SELECT routine_id, instruction_sha FROM permission_grants WHERE id = ?').bind(g).first()
+    expect(row).toEqual({ routine_id: EVAL_ROUTINE_ID, instruction_sha: await instructionShaOf(instruction) })
+    const r = await ask(5)
+    expect(r).toMatchObject({ outcome: 'waiting', action: { verdict: 'ask', grant_id: null } })
+    expect(await door.writeLog()).toEqual([])
+    await expect(door.grant({ memberId: ASKER, operation: OP, perDay: 5, tags: ['vip'], routine: { instruction: ' ' } })).rejects.toThrow(/instruction/)
   })
 })
 
