@@ -19,6 +19,12 @@
 //  - a quote's lazy continuation line, a fence that "closes" on ```js, indented code, or a one-line ```x``` read as a
 //    fence (hiding a real link after it) gets the quote and code rules wrong;
 //  - a link the person put in curly quotes, guillemets or CJK brackets is lost to the non-ASCII check.
+// Review round 4 (#919), written first:
+//  - a link that runs on past a quote, dash or other mark is cut there to a shorter URL the person never typed
+//    (`Rubik’s_Cube` read as `Rubik`), instead of being refused;
+//  - a malformed angle destination (a space after `<`, a second `<`, a line break before `>`) is rescanned, and a link
+//    inside it is granted;
+//  - a triple-backtick span with a single backtick inside closes early and exposes the URL in the code.
 import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { TYPED_LINK_MAX_CHARS, TYPED_LINKS_MAX, typedLinkKey, typedLinksOf, typedRedirectHosts } from '../../../shared/protocol/typed-links.ts'
@@ -230,10 +236,64 @@ describe('review round 2 (#919)', () => {
     expect(typedLinksOf(text)).toEqual(['https://x.example.com/a'])
   })
 
-  it('non-ASCII inside the link still refuses it; a curly quote ends a bare link; <...> keeps it exact (so a quote inside refuses)', () => {
-    expect(typedLinksOf('see https://x.example.com/a”b ok')).toEqual(['https://x.example.com/a'])
+  it('non-ASCII inside the link still refuses it; a link running on past a curly quote is refused (round 4); <...> keeps it exact (so a quote inside refuses)', () => {
+    expect(typedLinksOf('see https://x.example.com/a”b ok')).toEqual([])
     expect(typedLinksOf('see https://x.example.com/aéb ok')).toEqual([])
     expect(typedLinksOf('see https://x.example.com/café ok')).toEqual([])
     expect(typedLinksOf('see <https://x.example.com/a”> ok')).toEqual([])
+  })
+})
+
+describe('review round 4 (#919)', () => {
+  it.each([
+    ['a curly quote, then a letter', 'see https://x.example.com/a”b ok'],
+    ['a curly quote, then a path', 'see https://x.example.com/docs”/secret ok'],
+    ['a curly apostrophe inside a title', 'see https://en.wikipedia.org/wiki/Rubik’s_Cube ok'],
+    ['an em dash inside a slug', 'see https://x.example.com/my—post ok'],
+    ['an ASCII apostrophe inside a title', "see https://en.wikipedia.org/wiki/Rubik's_Cube ok"],
+    ['an ASCII double quote, then a path', 'see https://x.example.com/docs"/secret ok'],
+    ['a guillemet, then a query', 'see https://x.example.com/a»?d=1 ok'],
+    ['a backtick, then a letter', 'see https://x.example.com/a`b ok'],
+    ['a CJK comma, then ASCII', '请看https://x.example.com/a，secret'],
+  ])('a link running on past a mark is refused, never cut: %s', (_n, text) => {
+    expect(typedLinksOf(text)).toEqual([])
+  })
+
+  it.each([
+    ['curly quotes and a full stop', 'see “https://x.example.com/a”.'],
+    ['guillemets', 'voir «https://x.example.com/a»'],
+    ['a trailing ellipsis', 'see https://x.example.com/a…'],
+    ['single curly quotes and a bracket', '(‘https://x.example.com/a’)'],
+    ['CJK text after a CJK comma', '请看https://x.example.com/a，谢谢'],
+    ['ASCII quotes and a comma', 'open "https://x.example.com/a", then'],
+    ['ASCII single quotes and a full stop', "open 'https://x.example.com/a'."],
+    ['a quote then a question mark', 'is it “https://x.example.com/a”?'],
+  ])('a link that plainly ends at a mark still counts: %s', (_n, text) => {
+    expect(typedLinksOf(text)).toEqual(['https://x.example.com/a'])
+  })
+
+  it.each([
+    ['a space after <', 'See < https://docs.example.com/a b>'],
+    ['a space after < and a clean link', 'See < https://docs.example.com/a>'],
+    ['a second < inside', 'See <https://x.example.com/a <https://docs.example.com/b>'],
+    ['a line break before >', 'See <https://x.example.com/a\nhttps://docs.example.com/b>'],
+    ['no > at all, to the end of its line', 'See <https://docs.example.com/a b and more'],
+  ])('a malformed angle destination is one rejected candidate, never rescanned: %s', (_n, text) => {
+    expect(typedLinksOf(text)).toEqual([])
+  })
+
+  it('a good link next to a malformed angle destination still counts', () => {
+    expect(typedLinksOf('See < https://docs.example.com/a b> and https://good.example.com/x')).toEqual(['https://good.example.com/x'])
+    expect(typedLinksOf('See <https://docs.example.com/a b and more\nthen https://good.example.com/y')).toEqual(['https://good.example.com/y'])
+    expect(typedLinksOf('See <https://good.example.com/z> and <https://bad.example.com/a b>')).toEqual(['https://good.example.com/z'])
+  })
+
+  it('inline code closes only on a run of exactly as many backticks as opened it', () => {
+    expect(typedLinksOf('Run ```a`https://code.example.com/x``` now')).toEqual([])
+    expect(typedLinksOf('Run ``a`https://code.example.com/x`` now')).toEqual([])
+    expect(typedLinksOf('Run `a``https://code.example.com/x` now')).toEqual([])
+    // A run that never closes is literal backticks: a link after it still counts.
+    expect(typedLinksOf('Use `` then read https://own.example.com/y')).toEqual(['https://own.example.com/y'])
+    expect(typedLinksOf('Run `code` then read https://own.example.com/z')).toEqual(['https://own.example.com/z'])
   })
 })
