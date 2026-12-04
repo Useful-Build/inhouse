@@ -151,11 +151,12 @@ export function checkSource(source: string): void {
   }
 }
 
-/** Characters XML 1.0 doesn't allow (a parser refuses the whole file over one): written as U+FFFD. */
-// oxlint-disable-next-line no-control-regex -- control characters are what it replaces
-const NOT_XML = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g
+/** Whether XML 1.0 allows the code point: tab, line ends, and everything from a space up but surrogates, U+FFFE and U+FFFF. */
+const xmlChar = (c: number) => c === 0x9 || c === 0xa || c === 0xd || (c >= 0x20 && c <= 0xd7ff) || (c >= 0xe000 && c <= 0xfffd) || c >= 0x10000
+/** `s` with each character XML 1.0 doesn't allow (a parser refuses the whole file over one; half a surrogate pair is one) written as U+FFFD. */
+export const xmlSafe = (s: string) => Array.from(s, ch => (xmlChar(ch.codePointAt(0)!) ? ch : '\ufffd')).join('')
 /** Text as both HTML (in SVG) and XML read it back: `&`, `<` and `>` escaped (so no `]]>` either). */
-const escText = (s: string) => s.replace(NOT_XML, '\ufffd').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const escText = (s: string) => xmlSafe(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 /** An attribute value as both read it back: quotes escaped, and tab and line ends as references (XML would read them as spaces). */
 const escAttr = (s: string) => escText(s).replace(/"/g, '&quot;').replace(/\t/g, '&#9;').replace(/\n/g, '&#10;').replace(/\r/g, '&#13;')
 
