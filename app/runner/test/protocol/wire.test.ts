@@ -22,6 +22,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
+import { z } from 'zod'
 import {
   ACCEPTED_VERSIONS,
   OUTPUT_SCHEMA_MAX_BYTES,
@@ -67,7 +68,7 @@ import {
   parseRunEventLine,
   type RunEvent,
 } from '../../../shared/protocol/index.ts'
-import { BRAND_SKILL_BODY_MAX, BRAND_SKILLS_BYTES_MAX, brandSkillBytes } from '../../../shared/protocol/brand-skills.ts'
+import { BRAND_SKILL_BODY_MAX, BRAND_SKILLS_BYTES_MAX, brandSkillBytes, brandSkillDescriptionProblem, brandSkillNameProblem, cleanBody } from '../../../shared/protocol/brand-skills.ts'
 
 const id = fc.stringMatching(/^[A-Za-z0-9_-]{1,64}$/)
 const runStartFields = fc.record({
@@ -312,9 +313,9 @@ describe('versions', () => {
     const v5 = startForPeer(start, 5)
     expect(v5.dropped).toEqual(['brandSkills (over v5 caps)'])
     expect(v5.start.brandSkills.map((s) => s.name)).toEqual(Array.from({ length: 25 }, (_, i) => `s-${String(i).padStart(2, '0')}`))
-    // A body over 12,000 characters (counted in code points) is skipped, not the ones after it.
-    const long = skillFile('a-long', '😀'.repeat(12_001))
-    const fits = skillFile('b-fits', '😀'.repeat(12_000))
+    // A body over 12,000 UTF-16 units (as a v5 runner counts, so an emoji is two) is skipped, not the ones after it.
+    const long = skillFile('a-long', '😀'.repeat(6_001))
+    const fits = skillFile('b-fits', '😀'.repeat(6_000))
     const cut = startForPeer({ runId: 'r', brandSkills: [fits, long] }, 5)
     expect(cut.start.brandSkills).toEqual([fits])
     expect(cut.dropped).toEqual(['brandSkills (over v5 caps)'])
@@ -330,15 +331,41 @@ describe('versions', () => {
     expect(start.brandSkills[0]!.name).toBe('s-29')
   })
 
-  it.prop([fc.array(fc.record({ name: fc.stringMatching(/^[a-z]{1,8}$/), size: fc.integer({ min: 1, max: 24_000 }) }), { maxLength: 35 })])(
-    'startForPeer: whatever a v6 start holds, a v5 peer gets a list its old caps accept',
+  // A pinned copy of main's v5 `BrandSkillFile` and `BrandSkillFiles` (shared/protocol/brand-skills.ts before S-34), what a v5
+  // runner parses: the name and description rules are unchanged since; the body counts `body.length` (UTF-16 units) against
+  // 12,000; at most 25 skills, each name once, 192 KiB together.
+  const v5BodyProblem = (body: string) => {
+    if (body.trim().length === 0) return 'empty'
+    if (body.length > 12_000) return 'long'
+    // eslint-disable-next-line no-control-regex
+    if (/[\u0000-\u0008\u000b-\u001f\u007f]/.test(body)) return 'control'
+    return null
+  }
+  const V5BrandSkillFile = z.strictObject({
+    name: z.string().refine((n) => brandSkillNameProblem(n) === null),
+    description: z.string().refine((d) => brandSkillDescriptionProblem(d) === null),
+    body: z.string().refine((b) => cleanBody(b) === b && v5BodyProblem(b) === null),
+  })
+  const v5BrandSkills = z.array(V5BrandSkillFile).max(25)
+    .refine((a) => new Set(a.map((s) => s.name)).size === a.length)
+    .refine((a) => a.reduce((n, s) => n + brandSkillBytes(s), 0) <= 192 * 1024)
+  it('the pinned v5 schema refuses what the bug let through: 7,000 emoji (14,000 UTF-16 units) is over its 12,000', () => {
+    expect(v5BrandSkills.safeParse([skillFile('a', '😀'.repeat(7_000))]).success).toBe(false)
+    expect(v5BrandSkills.safeParse([skillFile('a', '😀'.repeat(6_000))]).success).toBe(true)
+    expect(startForPeer({ runId: 'r', brandSkills: [skillFile('a', '😀'.repeat(7_000)), skillFile('b')] }, 5).start.brandSkills).toEqual([skillFile('b')])
+  })
+  const body = fc.oneof(
+    fc.integer({ min: 1, max: 24_000 }).map((n) => 'x'.repeat(n)),
+    fc.integer({ min: 1, max: 12_000 }).map((n) => '😀'.repeat(n)),
+    fc.integer({ min: 1, max: 12_000 }).map((n) => 'é€😀'.repeat(n).slice(0, n * 2)),
+  )
+  it.prop([fc.array(fc.record({ name: fc.stringMatching(/^n[a-z]{1,7}$/), body }), { maxLength: 35 })])(
+    'startForPeer: whatever a v6 start holds (astral characters too), a v5 peer gets a list its old caps accept',
     (items) => {
       const seen = new Set<string>()
-      const skills = items.filter((i) => !seen.has(i.name) && seen.add(i.name)).map((i) => skillFile(i.name, 'x'.repeat(i.size)))
+      const skills = items.filter((i) => !seen.has(i.name) && seen.add(i.name)).map((i) => skillFile(i.name, i.body))
       const sent = startForPeer({ runId: 'r', brandSkills: skills }, 5).start.brandSkills
-      expect(sent.length).toBeLessThanOrEqual(25)
-      expect(sent.every((s) => s.body.length <= 12_000)).toBe(true)
-      expect(sent.reduce((n, s) => n + brandSkillBytes(s), 0)).toBeLessThanOrEqual(192 * 1024)
+      expect(v5BrandSkills.safeParse(sent).success).toBe(true)
     },
   )
 

@@ -184,9 +184,9 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(headerOf(c.requests.find(r => r.path === '/runs')!.init)).toBe('5')
   }))
 
-  it('a v6 Worker against a [3, 2] runner reports `protocol` and sends no run (v3 is no longer spoken)', t(async state => {
+  it('a v6 Worker against a [4, 3] runner reports `protocol` and sends no run (v4 is no longer spoken)', t(async state => {
     const c = new FakeContainer()
-    c.route = fakeRunner([3, 2])
+    c.route = fakeRunner([4, 3])
     expect(await make(c, state).core.admit(RS)).toEqual({ protocol: 'none', gen: 1 })
     expect(c.requests.map(r => r.path)).toEqual(['/protocol'])
   }))
@@ -227,7 +227,7 @@ describe('protocol versions (literal wire fixtures)', () => {
   const full: RunStart = { ...RS, brandSkills: skills, agents, subagentModel: 'claude-sonnet-5-5', actions: true }
   const sentBody = (c: FakeContainer) => JSON.parse(String(c.requests.find(r => r.path === '/runs')!.init?.body)) as Record<string, unknown>
 
-  it('a [4, 3] runner gets the helper keys and brand skills as sent', t(async state => {
+  it('a [5, 4] runner gets the helper keys and brand skills as sent', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([5, 4])
     expect(await make(c, state).core.admit(full)).toEqual({ accepted: true, gen: 1, protocol: 5 })
@@ -240,7 +240,16 @@ describe('protocol versions (literal wire fixtures)', () => {
 
   // v5 (S-16): `fileCaps.maxAnswerBytes`. A v4 runner's strict `FileCaps` refuses it, so it isn't sent below v5.
   const withTotal: RunStart = { ...RS, fileCaps: { ...RS.fileCaps, maxAnswerBytes: 200 } }
-  it('a [5, 4] runner gets fileCaps.maxAnswerBytes as sent', t(async state => {
+  it('a [5, 4] runner (v5) still gets fileCaps.maxAnswerBytes as sent', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([5, 4])
+    const { core, logs } = make(c, state)
+    expect(await core.admit(withTotal)).toEqual({ accepted: true, gen: 1, protocol: 5 })
+    expect((sentBody(c).fileCaps as Record<string, unknown>).maxAnswerBytes).toBe(200)
+    expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([])
+  }))
+
+  it('a [6, 5] runner gets fileCaps.maxAnswerBytes as sent', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([6, 5])
     const { core, logs } = make(c, state)

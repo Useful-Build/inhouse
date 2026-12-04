@@ -9,7 +9,7 @@
 // The one open shape is the SDK message inside an `sdk` event, passed through as data.
 import { z } from 'zod'
 import { badFileName } from '../files/names.ts'
-import { BrandSkillFiles, brandSkillBytes, codePointLength } from './brand-skills.ts'
+import { BrandSkillFiles, brandSkillBytes } from './brand-skills.ts'
 import { SKILLS_V5_BODY_MAX, SKILLS_V5_BYTES_MAX, SKILLS_V5_SKILLS_MAX } from './skill-caps.ts'
 
 export const PROTOCOL_VERSION = 6
@@ -68,7 +68,8 @@ export function startForPeer<T extends Record<string, unknown>>(start: T, versio
     const kept: typeof all = []
     let bytes = 0
     for (const s of all) {
-      if (codePointLength(s.body) > SKILLS_V5_BODY_MAX) continue
+      // UTF-16 units, as a v5 runner counts (`body.length`): its 12,000 is not 12,000 code points (an emoji is two units).
+      if (s.body.length > SKILLS_V5_BODY_MAX) continue
       const b = brandSkillBytes(s)
       if (kept.length >= SKILLS_V5_SKILLS_MAX || bytes + b > SKILLS_V5_BYTES_MAX) break
       kept.push(s)
