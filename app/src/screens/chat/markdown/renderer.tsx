@@ -43,13 +43,15 @@ export interface MarkdownProps { text: string; look?: Look; linkHosts?: readonly
 export function Markdown({ text, look = 'chat', linkHosts = NO_HOSTS, live = false, linksChecked = false }: MarkdownProps) {
   const page = look === 'page'
   const hosts = linkHosts.join(',')
+  // One list per set of hosts (a host name holds no comma), so a new array with the same hosts keeps the steps below.
+  const hostList = useMemo<readonly string[]>(() => (hosts === '' ? NO_HOSTS : hosts.split(',')), [hosts])
   const rehype = useMemo(() => {
     // A page is written by the team: any https address may pass here (the components still allow no image on it). In chat only the listed hosts do.
-    const prefixes = page ? ['*'] : hostPrefixes(linkHosts)
+    const prefixes = page ? ['*'] : hostPrefixes(hostList)
     return [
       rehypeLowercaseSchemes,
       // S-26: in chat a blocked web link of a checked answer keeps its address as text (the sanitizer below would drop it).
-      ...(page || !linksChecked ? [] : [[rehypeBlockedLinkAddress, { linkHosts }]]),
+      ...(page || !linksChecked ? [] : [[rehypeBlockedLinkAddress, { linkHosts: hostList }]]),
       ...Object.values(keptRehype),
       [hardenPlugin, {
         defaultOrigin: ORIGIN, allowedLinkPrefixes: prefixes, allowedImagePrefixes: prefixes, allowedProtocols: [], allowDataImages: false,
@@ -57,10 +59,9 @@ export function Markdown({ text, look = 'chat', linkHosts = NO_HOSTS, live = fal
       }],
       ...NUMBER,
     ]
-  }, [page, hosts, linksChecked]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [page, hostList, linksChecked])
   // The same component set for the life of the page: hosts reach the link and image overrides through a context (components.tsx).
   const components = componentsFor(look)
-  const hostList = useMemo(() => linkHosts, [hosts]) // eslint-disable-line react-hooks/exhaustive-deps
   // A diagram waits for its closing fence: while the text streams and ends inside an open one, its last code block is unfinished.
   const openFence = live && endsInOpenFence(text)
   return (
