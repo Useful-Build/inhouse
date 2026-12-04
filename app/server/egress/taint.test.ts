@@ -9,8 +9,8 @@ import { fileStore } from '../files-io/store.ts'
 import type { HubRouteDeps, ReadGatewayLike } from './hub.ts'
 import { handleEgress, TAINT_OVERFLOW_TEXT, type EgressOptions } from './index.ts'
 import {
-  digestToken, extractTokens, extractUrlTokens, isTextLikeContentType, MAX_URL_CANDIDATES, resultTokens, TAINT_MAX_TOKENS_PER_RESULT,
-  TAINT_FULL_GUARD_MS, TAINT_TTL_MS, TaintOverflowError, taintStore, type TaintStore,
+  digestToken, extractTokens, extractUrlTokens, FILE_FILTER_MAX_TOKENS, FILE_TAINT_MAX_TOKENS, isTextLikeContentType, MAX_URL_CANDIDATES, resultTokens,
+  filterKeyOf, TAINT_MAX_ROWS, TAINT_MAX_TOKENS_PER_RESULT, TAINT_FULL_GUARD_MS, TAINT_TTL_MS, TaintOverflowError, taintStore, type TaintStore,
 } from './taint.ts'
 import { egressRequest, GRANT, harness } from './testing/harness.ts'
 import { handleWebFetch, webRefusalBody, type FetchRecord } from './webfetch.ts'
@@ -39,7 +39,7 @@ beforeAll(async () => {
 })
 
 beforeEach(async () => {
-  await db.prepare('DELETE FROM egress_taint').run()
+  await db.batch([db.prepare('DELETE FROM egress_taint'), db.prepare('DELETE FROM egress_taint_files')])
 })
 
 describe('token extraction (high signal only)', () => {
@@ -533,7 +533,7 @@ describe('every token of a result is stored (no first-come cut)', () => {
     expect(await db.prepare('SELECT COUNT(*) AS n FROM egress_taint').first<number>('n')).toBe(5)
   })
 
-  it('past 5,000 tokens the read fails closed with a plain reason: a /mcp/ tool error, a 422 file, nothing stored or served', async () => {
+  it('past 5,000 tokens a /mcp/ result fails closed with a plain reason: a tool error, nothing stored', async () => {
     const flood = Array.from({ length: TAINT_MAX_TOKENS_PER_RESULT + 1 }, (_, i) => `#${10_000 + i}`).join(' ')
     const store = taintStore(db, HASH_KEY, () => BASE_NOW)
     const h = await harness({ mcp: async () => Response.json({ jsonrpc: '2.0', id: 7, result: { content: [{ type: 'text', text: `${flood} secret@example.com` }] } }) })
@@ -542,22 +542,218 @@ describe('every token of a result is stored (no first-come cut)', () => {
     expect(await res.json()).toEqual({ jsonrpc: '2.0', id: 7, result: { content: [{ type: 'text', text: TAINT_OVERFLOW_TEXT }], isError: true } })
     expect(h.logs.some(l => l.event === 'egress_taint_capture_refused' && l.reason === 'too_many_tokens')).toBe(true)
     expect(await db.prepare('SELECT COUNT(*) AS n FROM egress_taint').first<number>('n')).toBe(0)
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM egress_taint_files').first<number>('n')).toBe(0)
+  })
+})
 
-    const files = fileStore({ db, bucket: env.FILES })
-    const chatId = `chat-taint-${crypto.randomUUID()}`
-    await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_taint_test', 'Taint', 1, 1)").bind(chatId).run()
-    const grant = { ...GRANT, chatId, turnId: `t_${crypto.randomUUID()}` }
-    const hf = await harness({ files, bucket: env.FILES }, grant)
-    const bytes = new TextEncoder().encode(flood)
-    const key = `files/${chatId}/f_flood_1`
-    await env.FILES.put(key, bytes)
-    await db
-      .prepare("INSERT INTO chat_files (id, chat_id, turn_id, kind, path, name, content_type, bytes, sha256, r2_key, state, created_at_ms) VALUES ('f_flood_1', ?, ?, 'input', 'inputs/flood.txt', 'flood.txt', 'text/plain', ?, '00', ?, 'saved', 1)")
-      .bind(chatId, grant.turnId, bytes.byteLength, key)
-      .run()
-    const fileRes = await handleEgress(egressRequest('/files/inputs/flood.txt', { method: 'GET' }), hf.deps, capturing(store))
-    expect(fileRes.status).toBe(422)
-    expect(await fileRes.json()).toEqual({ error: 'too_many_tokens' })
+/** A chat with one saved input file, and an egress harness on its grant. */
+async function chatWithFile(name: string, contentType: string, text: string) {
+  const files = fileStore({ db, bucket: env.FILES })
+  const chatId = `chat-taint-${crypto.randomUUID()}`
+  await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_taint_test', 'Taint', 1, 1)").bind(chatId).run()
+  const grant = { ...GRANT, chatId, turnId: `t_${crypto.randomUUID()}` }
+  const h = await harness({ files, bucket: env.FILES }, grant)
+  const bytes = new TextEncoder().encode(text)
+  const id = `f_${crypto.randomUUID().replaceAll('-', '').slice(0, 22)}`
+  const key = `files/${chatId}/${id}`
+  await env.FILES.put(key, bytes)
+  await db
+    .prepare("INSERT INTO chat_files (id, chat_id, turn_id, kind, path, name, content_type, bytes, sha256, r2_key, state, created_at_ms) VALUES (?, ?, ?, 'input', ?, ?, ?, ?, '00', ?, 'saved', 1)")
+    .bind(id, chatId, grant.turnId, `inputs/${name}`, name, contentType, bytes.byteLength, key)
+    .run()
+  return { h, bytes, path: `/files/inputs/${encodeURIComponent(name)}` }
+}
+
+/** A customer export: `rows` rows of an email, an order name, a phone of 10 digits and a customer id (4 tokens a row). */
+const customerCsv = (rows: number) =>
+  ['email,order,phone,customer', ...Array.from({ length: rows }, (_, i) => `buyer${i}@shop-example.net,#${100_000 + i},55501${String(i).padStart(5, '0')},cust_${String(i).padStart(6, '0')}ab`)].join('\n')
+
+describe('a text file past 5,000 tokens: the per-file filter (S-18)', () => {
+  it('an 8,000-row customer CSV (32,000 tokens) is served whole, and each of its tokens is refused on the way out', async () => {
+    const store = taintStore(db, HASH_KEY, () => BASE_NOW)
+    const csv = customerCsv(8000)
+    const { h, bytes, path } = await chatWithFile('customers.csv', 'text/csv', csv)
+    const res = await handleEgress(egressRequest(path, { method: 'GET' }), h.deps, capturing(store))
+    expect(res.status).toBe(200)
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes)
+    // Every token went to the file's filter, none to the brand-wide table.
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM egress_taint').first<number>('n')).toBe(0)
+    expect(await db.prepare('SELECT SUM(n_digests) AS n FROM egress_taint_files').first<number>('n')).toBe(32_000)
+    for (const i of [0, 1, 4_999, 5_000, 7_777, 7_999]) {
+      for (const url of [
+        `https://docs.example.com/?e=${encodeURIComponent(`buyer${i}@shop-example.net`)}`,
+        `https://docs.example.com/?o=${encodeURIComponent(`#${100_000 + i}`)}`,
+        `https://docs.example.com/p/55501${String(i).padStart(5, '0')}`,
+        `https://docs.example.com/c/cust_${String(i).padStart(6, '0')}ab`,
+      ]) expect(await leaks(store, url), url).toBe(true)
+    }
+    expect(await leaks(store, 'https://docs.example.com/blog/2026-q4-guide?page=2')).toBe(false)
+    // The untrusted-tool argument guard reads the same filters.
+    expect(await store.anyTainted(['buyer7777@shop-example.net'])).toBe(true)
+    expect(await store.anyTainted(['buyer8000@shop-example.net'])).toBe(false)
+
+    // One layer further: a real WebFetch through the egress's fetch handler, refused before any network call.
+    const network: string[] = []
+    const fetchRes = await handleWebFetch(new Request(`https://docs.example.com/lookup?e=${encodeURIComponent('buyer7777@shop-example.net')}`), {
+      fetchOn: async () => true,
+      hostList: async () => 'docs.example.com',
+      fetchMode: async () => 'list',
+      checkLeak: u => store.checkUrl(u),
+      fetch: (async (input: RequestInfo | URL) => {
+        network.push(String(input))
+        return new Response('ok')
+      }) as typeof fetch,
+      log: () => undefined,
+      record: async () => undefined,
+      noteRecordFailure: async () => undefined,
+      waitUntil: () => undefined,
+    })
+    expect(fetchRes.status).toBe(403)
+    expect(await fetchRes.text()).toBe(webRefusalBody('leak'))
+    expect(network).toEqual([])
+
+    // And a /hub/ call to an untrusted connection carrying a phone from row 7,777: refused before the hub is asked.
+    const notes: ToolInfo = { name: 'notes_search', connector: 'mcp:notes', description: 'Search notes.', inputSchema: { type: 'object' }, source: 'mcp:notes', trust: 'untrusted' }
+    const hubCalls: string[] = []
+    const untrustedHub: ReadGatewayLike = {
+      listTools: async () => ({ ok: true, value: [notes] }),
+      callTool: async (_scope, name) => {
+        hubCalls.push(name)
+        return { ok: true, value: { data: { texts: ['{"id":"n1","note":"fern"}'], dropped: 0 } } }
+      },
+    }
+    const hubDeps: HubRouteDeps = { hub: untrustedHub, now: () => BASE_NOW, requestId: () => 'req-file', log: () => undefined, guard: store }
+    const hh = await harness()
+    const call = (query: string) =>
+      handleEgress(
+        egressRequest('/hub/', { body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'notes_search', arguments: { query } } }, headers: { 'content-type': 'application/json' } }),
+        { ...hh.deps, hub: hubDeps },
+        capturing(store),
+      ).then(async r => (await r.json()) as { result: { isError?: boolean; content: { text: string }[] } })
+    const refusedCall = await call('call 5550107777 back')
+    expect(refusedCall.result.isError).toBe(true)
+    expect(refusedCall.result.content[0]!.text).toMatch(/^leak: /)
+    expect(hubCalls).toEqual([])
+    // The control: clean arguments reach it.
+    const control = await call('fern')
+    expect(control.result.isError, control.result.content[0]!.text).not.toBe(true)
+    expect(hubCalls).toEqual(['notes_search'])
+  })
+
+  it('a filter key names the digest set: any order gives the same key; one digest changed, added or dropped gives another', async () => {
+    const set = await Promise.all(['a@shop-example.net', '#100001', '5550100001', 'cust_000001ab', 'b@shop-example.net'].map(t => digestToken(HASH_KEY, t)))
+    const key = await filterKeyOf(HASH_KEY, set)
+    expect(key).toMatch(/^[0-9a-f]{64}$/)
+    expect(await filterKeyOf(HASH_KEY, [...set].reverse())).toBe(key)
+    expect(await filterKeyOf(HASH_KEY, [set[2]!, set[0]!, set[4]!, set[1]!, set[3]!])).toBe(key)
+    const others = new Set<string>()
+    for (let i = 0; i < set.length; i++) {
+      const flipped = [...set]
+      flipped[i] = `${set[i]!.slice(0, 31)}${set[i]!.endsWith('0') ? '1' : '0'}`
+      others.add(await filterKeyOf(HASH_KEY, flipped))
+    }
+    others.add(await filterKeyOf(HASH_KEY, set.slice(1)))
+    others.add(await filterKeyOf(HASH_KEY, [...set, await digestToken(HASH_KEY, 'c@shop-example.net')]))
+    // Another hash key never finds this filter either.
+    others.add(await filterKeyOf(`${HASH_KEY}-next`, set))
+    expect(others.has(key)).toBe(false)
+    expect(others.size).toBe(set.length + 3)
+  })
+
+  it('a re-read whose token set differs from the stored one (a tokenizer change) writes the new set whole, never refreshes the old', async () => {
+    let now = BASE_NOW
+    const store = taintStore(db, HASH_KEY, () => now)
+    const csv = customerCsv(8000)
+    const source = { route: 'files', contentType: 'text/csv' } as const
+    expect(await store.capture(csv, source)).toBe(32_000)
+    // The filter as an older tokenizer would have left it: as many digests, none of them today's, keyed by its own set.
+    const tokens = resultTokens(csv, source, FILE_TAINT_MAX_TOKENS)
+    const stale = await Promise.all(tokens.map(t => digestToken(HASH_KEY, `x${t}`)))
+    const key = await filterKeyOf(HASH_KEY, stale)
+    const buckets = new Map<string, string[]>()
+    for (const d of stale) buckets.set(d.slice(0, 3), [...(buckets.get(d.slice(0, 3)) ?? []), d])
+    const rows = [...buckets].map(([b, ds]) =>
+      db
+        .prepare('INSERT INTO egress_taint_files (file_key, bucket, n_digests, digests, file_tokens, seen_at_ms) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(key, b, ds.length, `,${ds.join(',')},`, stale.length, now))
+    await db.batch([db.prepare('DELETE FROM egress_taint_files'), ...rows])
+    expect(await store.anyTainted(['buyer7777@shop-example.net'])).toBe(false)
+    now += 1000
+    expect(await store.capture(csv, source)).toBe(32_000)
+    expect(await store.anyTainted(['buyer7777@shop-example.net'])).toBe(true)
+    expect(await leaks(store, 'https://docs.example.com/?e=buyer0@shop-example.net')).toBe(true)
+  })
+
+  it('reading the same file again refreshes its rows: no second copy, no new rows', async () => {
+    let now = BASE_NOW
+    const store = taintStore(db, HASH_KEY, () => now)
+    const csv = customerCsv(2000)
+    expect(await store.capture(csv, { route: 'files', contentType: 'text/csv' })).toBe(8000)
+    const rows = await db.prepare('SELECT COUNT(*) AS n, MAX(n) AS top FROM egress_taint_files').first<{ n: number; top: number }>()
+    now += 1000
+    await store.capture(csv, { route: 'files', contentType: 'text/csv; charset=utf-8' })
+    expect(await db.prepare('SELECT COUNT(*) AS n, MAX(n) AS top FROM egress_taint_files').first<{ n: number; top: number }>()).toEqual(rows)
+    expect(await db.prepare('SELECT MIN(seen_at_ms) AS lo, MAX(seen_at_ms) AS hi FROM egress_taint_files').first()).toEqual({ lo: now, hi: now })
+  })
+
+  it('a filter lookup reads its own bucket through the index, never the whole table', async () => {
+    const plan = await db
+      .prepare(
+        "EXPLAIN QUERY PLAN SELECT 1 AS hit FROM json_each(?) AS c CROSS JOIN egress_taint_files AS f WHERE f.bucket = substr(c.value, 1, 3) AND f.seen_at_ms >= ? AND instr(f.digests, ',' || c.value || ',') > 0 LIMIT 1",
+      )
+      .bind('["0123"]', 0)
+      .all<{ detail: string }>()
+    const details = plan.results.map(r => r.detail)
+    expect(details.some(d => /SEARCH f USING INDEX sqlite_autoindex_egress_taint_files_1 \(bucket=\?\)/.test(d)), details.join(' | ')).toBe(true)
+  })
+
+  it('past 200,000 tokens a file fails closed: a 422, nothing stored or served', async () => {
+    const flood = Array.from({ length: FILE_TAINT_MAX_TOKENS + 1 }, (_, i) => `#${10_000 + i}`).join(' ')
+    const store = taintStore(db, HASH_KEY, () => BASE_NOW)
+    const { h, path } = await chatWithFile('flood.txt', 'text/plain', flood)
+    const res = await handleEgress(egressRequest(path, { method: 'GET' }), h.deps, capturing(store))
+    expect(res.status).toBe(422)
+    expect(await res.json()).toEqual({ error: 'too_many_tokens' })
+    expect(h.logs.some(l => l.event === 'egress_taint_capture_refused' && l.reason === 'too_many_tokens')).toBe(true)
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM egress_taint').first<number>('n')).toBe(0)
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM egress_taint_files').first<number>('n')).toBe(0)
+  })
+
+  it('when the live filters have no room the new file is refused whole (every part of it) and every file already held stays', async () => {
+    // Both files span two inserts (over 256 KB of digests each), so the parts after the first follow the first's verdict.
+    const logs: Record<string, unknown>[] = []
+    let now = BASE_NOW
+    const store = taintStore(db, HASH_KEY, () => now, { filterMaxTokens: 12_000, log: e => logs.push(e) })
+    expect(await store.capture(customerCsv(2000), { route: 'files', contentType: 'text/csv' })).toBe(8000)
+    now += 1000
+    const second = customerCsv(2500).replaceAll('shop-example.net', 'second.example.org').replaceAll('cust_', 'cutt_').replaceAll('#1', '#2').replaceAll(',55501', ',55502')
+    await expect(store.capture(second, { route: 'files', contentType: 'text/csv' })).rejects.toBeInstanceOf(TaintOverflowError)
+    expect(logs).toContainEqual({ event: 'egress_taint_files_full', tokens: 10_000, live: 8000, cap: 12_000 })
+    expect(await db.prepare('SELECT SUM(n_digests) AS n FROM egress_taint_files').first<number>('n')).toBe(8000)
+    expect(await leaks(store, 'https://docs.example.com/?e=buyer1999@shop-example.net')).toBe(true)
+    expect(await leaks(store, 'https://docs.example.com/?e=buyer0@second.example.org')).toBe(false)
+    // Past 7 days the first file no longer counts, so the second fits.
+    now = BASE_NOW + TAINT_TTL_MS + 1
+    expect(await store.capture(second, { route: 'files', contentType: 'text/csv' })).toBe(10_000)
+    expect(FILE_FILTER_MAX_TOKENS).toBe(1_000_000)
+  })
+})
+
+describe('the full guard at the Stage 2 row cap (S-19)', () => {
+  it('the cap is 200,000 rows: one under a full recent table passes a stored-nowhere token, a full one refuses it', async () => {
+    expect(TAINT_MAX_ROWS).toBe(200_000)
+    const store = taintStore(db, HASH_KEY, () => BASE_NOW)
+    // 199,999 rows seen an hour ago, written straight into the table (synthetic digests).
+    const fill = (from: number, count: number) =>
+      db
+        .prepare("WITH RECURSIVE s(v) AS (SELECT 0 UNION ALL SELECT v + 1 FROM s WHERE v + 1 < ?3) INSERT INTO egress_taint (digest, seen_at_ms) SELECT printf('%032x', ?1 + v), ?2 FROM s")
+        .bind(from, BASE_NOW - 60 * 60 * 1000, count)
+    await fill(1, TAINT_MAX_ROWS - 1).run()
+    const url = 'https://docs.example.com/?e=nobody-read-this@example.com'
+    expect(await leaks(store, url)).toBe(false)
+    await fill(TAINT_MAX_ROWS, 1).run()
+    expect(await leaks(store, url)).toBe(true)
+    expect(await leaks(store, 'https://docs.example.com/blog')).toBe(false)
   })
 })
 
