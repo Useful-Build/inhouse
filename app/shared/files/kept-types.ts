@@ -16,9 +16,11 @@ export const KEPT_TYPES: readonly (readonly [type: string, name: string])[] = [
   ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Excel (.xlsx)'],
   ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Word (.docx)'],
   ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'PowerPoint (.pptx)'],
+  ['text/html', 'HTML'],
+  ['image/svg+xml', 'SVG'],
 ]
 
-/** "PDF, PNG, … Word (.docx) and PowerPoint (.pptx)": no Oxford comma (DESIGN.md UI copy). */
+/** "PDF, PNG, … PowerPoint (.pptx), HTML and SVG": no Oxford comma (DESIGN.md UI copy). */
 export function keptTypesText(): string {
   const names = KEPT_TYPES.map(([, n]) => n)
   return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`

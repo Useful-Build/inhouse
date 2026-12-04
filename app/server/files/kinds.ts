@@ -15,6 +15,9 @@ export const KINDS: Readonly<Record<string, { kind: LibraryKind; type: string }>
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': { kind: 'documents', type: 'XLSX' },
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': { kind: 'documents', type: 'DOCX' },
   'application/vnd.openxmlformats-officedocument.presentationml.presentation': { kind: 'documents', type: 'PPTX' },
+  // S-20: an SVG shows as a picture (from the preview route, never the download); an HTML page in the viewer's sandbox.
+  'text/html': { kind: 'documents', type: 'HTML' },
+  'image/svg+xml': { kind: 'images', type: 'SVG' },
 }
 
 export const kindOf = (contentType: string): { kind: LibraryKind; type: string } => KINDS[contentType] ?? { kind: 'other', type: 'FILE' }
