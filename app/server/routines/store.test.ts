@@ -14,7 +14,7 @@ const SAM = 'm_w2_store_sam'
 const NOW = at('2026-06-01T12:00:00Z')
 let n = 0
 const by = (actorId: string) => ({ actorId, requestId: `req-store-${++n}`, nowMs: NOW })
-const NEW = { name: 'Stock', instruction: 'Check stock.', days_mask: 31, hour: 6, minute: 0, missed: 'skip' as const }
+const NEW = { name: 'Stock', instruction: 'Check stock.', days_mask: 31, hour: 6, minute: 0, more_times: null, month_day: null, missed: 'skip' as const }
 
 const lines = async (id: string) =>
   (await db.prepare("SELECT template, actor_id, source_key FROM activity_lines WHERE source = 'routine' AND source_key LIKE ? ORDER BY at_ms, source_key").bind(`${id}|%`).all()).results

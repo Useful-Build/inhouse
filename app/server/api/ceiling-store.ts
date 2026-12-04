@@ -93,17 +93,6 @@ declare const __INHOUSE_EVAL_BUILD__: boolean
  */
 export const CEILING_EDIT_ON = true
 
-/**
- * Stage 1 M4-W2 (N46, N51): whether writes on tools connected by address (`mcp.tool.call`) may happen in a deployable
- * build. False in every one, and nothing in M4 flips it (a Stage 2 item with Wasim's OK). While it is false the row is
- * neither listed nor written here, and the request, the claim and the hub's WriteGateway each refuse the operation, so a
- * forged row changes nothing. The test and eval builds turn it on (compiled in AND switched on, `mcpWritesOn`).
- */
-export const MCP_WRITES_ON = false
-
-/** The operations behind `MCP_WRITES_ON`. */
-export const MCP_OPERATIONS: readonly WriteOperationKey[] = OPERATION_KEYS.filter(k => operationEntry(k)?.connector === 'mcp')
-
 /** What this build compiles in: the test build's switch and the eval build's mark (vite's defines). */
 export interface CeilingBuild { testBuild: boolean; evalBuild: boolean }
 
@@ -126,25 +115,13 @@ export const ceilingEditOn = (build: CeilingBuild, env: { INHOUSE_TEST_BUILD?: u
   constant || (build.testBuild && !build.evalBuild && env.INHOUSE_TEST_BUILD === '1')
 
 /**
- * MCP writes are on: the constant, or the test build compiled in and switched on in its env (the eval build included:
- * N51's "test and eval builds set both"). `constant` stands in for `MCP_WRITES_ON` in the unit tests only.
- */
-export const mcpWritesOn = (build: CeilingBuild, env: { INHOUSE_TEST_BUILD?: unknown }, constant: boolean = MCP_WRITES_ON): boolean =>
-  constant || (build.testBuild && env.INHOUSE_TEST_BUILD === '1')
-
-/** `mcpWritesOn` for this build as compiled (the egress and the dispatcher read it from their own env). */
-export const mcpWritesOnHere = (env: { INHOUSE_TEST_BUILD?: unknown }): boolean => mcpWritesOn(compiledBuild(), env)
-
-/**
  * The store over `db`. `env` is the Worker's (its `INHOUSE_TEST_BUILD` switch); `build` stands in for the compiled
  * defines and `constant` for `CEILING_EDIT_ON`, in the unit tests only.
  */
-export function ceilingStore({ db, hook = s => s, env, build = compiledBuild(), constant = CEILING_EDIT_ON, mcpConstant = MCP_WRITES_ON }: {
-  db: D1Database; hook?: AuditHook; env: { INHOUSE_TEST_BUILD?: unknown }; build?: CeilingBuild; constant?: boolean; mcpConstant?: boolean
+export function ceilingStore({ db, hook = s => s, env, build = compiledBuild(), constant = CEILING_EDIT_ON }: {
+  db: D1Database; hook?: AuditHook; env: { INHOUSE_TEST_BUILD?: unknown }; build?: CeilingBuild; constant?: boolean
 }) {
   const editOn = () => ceilingEditOn(build, env, constant)
-  // Stage 1 M4-W2 (N46): an operation behind `MCP_WRITES_ON` doesn't exist for the page while it is off.
-  const exists = (k: WriteOperationKey) => !MCP_OPERATIONS.includes(k) || mcpWritesOn(build, env, mcpConstant)
   const read = async (key: WriteOperationKey): Promise<CeilingDbRow | null> =>
     first<CeilingDbRow>(db, stmt(`SELECT ${COLUMNS} FROM permission_ceiling WHERE operation = ?`, key))
   /** The connected Shopify store's currency (copied from the hub, as the outbox's facts read it), or null. */
@@ -159,15 +136,16 @@ export function ceilingStore({ db, hook = s => s, env, build = compiledBuild(), 
     async list(): Promise<CeilingRow[]> {
       const [rows, currency] = await Promise.all([all<CeilingDbRow>(db, stmt(`SELECT ${COLUMNS} FROM permission_ceiling`)), shopCurrency()])
       const by = new Map(rows.map(r => [r.operation, r]))
-      return OPERATION_KEYS.filter(exists).map(k => rowOf(k, by.get(k), currency))
+      // Stage 2 A6: every operation, `mcp.tool.call` included, whatever `t:mcp_writes` says (Inhouse enables it per brand
+      // here, like the built-ins; the master switch is its own row on the same page).
+      return OPERATION_KEYS.map(k => rowOf(k, by.get(k), currency))
     },
     /**
      * The operation's row after the change, `conflict` with it as it is now (null `ifRev` and a row exists, or a stale
      * `rev`), or `writesOff` (nothing read or written) while editing is off in this build.
      */
     async set(change: CeilingChange, at: At): Promise<{ ok: CeilingRow } | { conflict: CeilingRow } | { writesOff: true }> {
-      // Stage 1 M4-W2 (N46): an MCP write's row is never written while `MCP_WRITES_ON` is off, whoever asks.
-      if (!editOn() || !exists(change.operation)) return { writesOff: true }
+      if (!editOn()) return { writesOff: true }
       const { operation, ifRev, ...values } = change
       const [before, currency] = await Promise.all([read(operation), shopCurrency()])
       const stale = ifRev === null ? before !== null : before === null || before.rev !== ifRev

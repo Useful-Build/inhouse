@@ -11,7 +11,7 @@
 import { env } from 'cloudflare:workers'
 import { describe, expect, test } from 'vitest'
 import { operationData } from '../../shared/packs/installed.ts'
-import { ceilingStore, MCP_OPERATIONS } from '../api/ceiling-store.ts'
+import { ceilingStore } from '../api/ceiling-store.ts'
 import { OPERATIONS, OPERATION_KEYS } from './operations/index.ts'
 import { tagsBatchTitle, tagsCard } from '../packs/ecommerce-shopify/operations/shopify-order-tags.ts'
 import { stockCard } from '../packs/ecommerce-shopify/operations/shopify-inventory.ts'
@@ -80,11 +80,12 @@ describe("the demo's actions say what the server says", () => {
     expect(demo.resolved.failed).toBe(FAILED_TEXT)
   })
 
-  test("What the agent can do: the demo's seven rows are the server's, in its order, each at the values the server suggests, on", async () => {
+  test("What the agent can do: the demo's eight rows are the server's, in its order, each at the values the server suggests, on", async () => {
     const server = await ceilingStore({ db: env.DB, env: {}, build: { testBuild: false, evalBuild: false } }).list()
-    // Stage 1 M4-W2: a deployable build lists no `mcp.tool.call` (`MCP_WRITES_ON` off), so neither does the demo.
-    const listed = OPERATION_KEYS.filter(k => !MCP_OPERATIONS.includes(k))
-    expect(listed).toHaveLength(7)
+    // Stage 2 A6: a deployable build lists `mcp.tool.call` too (the build constant is gone; the master switch is its own
+    // setting), so the demo does.
+    const listed = [...OPERATION_KEYS]
+    expect(listed).toHaveLength(8)
     expect(server.map(r => r.operation)).toEqual(listed)
     expect(demo.ceiling.map(r => r.operation)).toEqual(listed)
     for (const row of server) {
