@@ -145,6 +145,35 @@ test('Mock: with no comma, a bare "at N" right after the schedule is the time; a
   await expect(routineCards(page)).toHaveCount(0)
 })
 
+test('Mock: a routine can run several times a day or on a day of the month; the card and the Routines page say so, and a list the product would refuse is asked about', async ({ page }) => {
+  await start(page)
+  const card = () => log(page).locator('[data-chat-msg]').filter({ hasText: 'Created routine' }).last()
+  const today = () => side(page).getByRole('button', { name: 'Today' }).click()
+  await askFromToday(page, 'Every day at 8am and 2pm check the stock levels')
+  await expect(card()).toContainText('Every day at 8:00 AM and 2:00 PM')
+  await today()
+  await askFromToday(page, "On the 1st of every month at 9am send last month's numbers")
+  await expect(card()).toContainText('On the 1st of every month at 9:00 AM')
+  await today()
+  await askFromToday(page, 'On the last day of every month at 5pm close the books')
+  await expect(card()).toContainText('On the last day of every month at 5:00 PM')
+  // Under an hour apart, or a day the product refuses: asked about with the limits, nothing made.
+  for (const [q, asked] of [
+    ['Every day at 8am and 8:30am check the stock levels', 'at least an hour apart'],
+    ['Monthly on the 29th at 9am send the numbers', 'any day from 1 to 28, or the last day'],
+  ]) {
+    await today()
+    await askFromToday(page, q)
+    await expect(routineCards(page)).toHaveCount(0)
+    await expect(msgs(page).last()).toContainText(asked)
+  }
+  await side(page).getByRole('button', { name: 'Routines' }).click()
+  const main = page.locator('main')
+  await expect(main).toContainText('Every day at 8:00 AM and 2:00 PM')
+  await expect(main).toContainText('On the 1st of every month at 9:00 AM')
+  await expect(main).toContainText('On the last day of every month at 5:00 PM')
+})
+
 test('Mock: the time right after the schedule wins, a part of the day may sit between, only the schedule\'s weekday counts, and counts aren\'t hours', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await start(page)

@@ -101,6 +101,24 @@ describe('the migration', () => {
   })
 })
 
+describe('a morning check moved to a day of the month (S-44)', () => {
+  it('the store reads month_day: the not-run card shows on its day only, whatever the weekday mask says', async () => {
+    const set = (days: number, monthDay: number | null) => db.prepare('UPDATE routines SET days_mask = ?, month_day = ? WHERE id = ?').bind(days, monthDay, ROUTINE).run()
+    try {
+      // Monday 2026-06-08 at 12:00 EDT, past 06:10 with no slot: a daily check owes the card; one monthly on the 1st doesn't.
+      const monday = at('2026-06-08T16:00:00Z')
+      await set(127, null)
+      expect(await titles(monday)).toEqual(["The morning check hasn't run today"])
+      await set(1, 1)
+      expect(await titles(monday)).toEqual([])
+      // The 1st itself (a Monday this month), past the deadline: the card.
+      expect(await titles(at('2026-06-01T16:00:00Z'))).toEqual(["The morning check hasn't run today"])
+    } finally {
+      await set(127, null)
+    }
+  })
+})
+
 describe('order, not delivery', () => {
   const orders: [string, (a: () => Promise<unknown>, b: () => Promise<unknown>) => Promise<void>][] = [
     ['the 06:00 result first', async (a, b) => { await a(); await b() }],

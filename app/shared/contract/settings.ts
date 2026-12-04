@@ -69,6 +69,7 @@ const SETTING_LABELS: Record<string, string> = {
   'd:2fa': 'Two-step sign-in', 't:max_turns': 'Most steps per answer', 't:webfetch': 'Web pages the agent may read',
   't:websearch': 'Search the web', 't:webfetch_on': 'Read web pages', 't:webfetch_mode': 'Web pages the agent may reach',
   's:cap_ceiling': 'Spending ceiling',
+  't:mcp_writes': 'Changes in connected tools',
 }
 
 /** A key's readable name: the page's label for an exact key, a described one for a key pattern, else null. */

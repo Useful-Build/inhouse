@@ -60,8 +60,8 @@ export const shopifyRefundCreate: OperationEntry<RefundArgs> & { key: 'shopify.r
   scope: (a, f) => {
     const currency = f.accounts.shopify?.currency ?? null
     // The shop's currency isn't known yet (the hub hasn't read it): no refund until it is.
-    if (currency === null) return { refuse: 'account_unavailable' }
-    if (a.amount.currency !== currency) return { refuse: 'invalid_args' }
+    if (currency === null) return { refuse: 'account_unavailable', detail: 'The shop’s currency isn’t known yet, so nothing was asked or sent. Try the refund again in a little while.' }
+    if (a.amount.currency !== currency) return { refuse: 'invalid_args', detail: `A refund has to be in the shop’s own currency, ${currency}, so nothing was asked or sent. Work out the amount in ${currency} and propose it again.` }
     return shopScope('shopify.refund.create', f)
   },
   records: () => 1,

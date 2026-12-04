@@ -25,6 +25,8 @@ export const RoutineCardSchema = z.object({
   day: z.string(),
   /** The time of day it runs, in the brand's time zone. */
   time: ClockTimeSchema,
+  /** All its times of day, earliest first (2 to 6), only when it runs more than once a day. */
+  times: z.array(ClockTimeSchema).min(2).max(6).optional(),
   /** When it runs next. */
   next: InstantSchema,
   note: z.string(),

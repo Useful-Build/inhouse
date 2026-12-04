@@ -216,7 +216,7 @@ async function reserve(c: Common, r: Reserve, id: string): Promise<{ fresh: true
   return { fresh: false, cap: await capHit(c.ctx.db, { agent: r.agent, runId: r.runId, kind: r.kind, atMs: c.ctx.nowMs }) }
 }
 
-type BellNotice = { template: string; body?: string; link: NoticeLinkInput | null }
+type BellNotice = { template: string; body?: string; personId?: string; link: NoticeLinkInput | null }
 
 async function toBell(c: Common, r: (id: string, target: string) => Reserve, to: string, target: string, n: BellNotice, detail?: Detail): Promise<RecipientOutcome> {
   const id = newNoticeId()
@@ -244,6 +244,7 @@ async function toBell(c: Common, r: (id: string, target: string) => Reserve, to:
       template: n.template,
       fields: {},
       ...(n.body !== undefined ? { body: n.body } : {}),
+      ...(n.personId !== undefined ? { personId: n.personId } : {}),
       icon: 'agent',
       link: bellLink(n.link),
       atMs: c.ctx.nowMs,
@@ -354,7 +355,15 @@ export async function notifyAgent(ctx: AgentNotifyCtx, scope: AgentScope, input:
     return out
   }
 
-  const bell: BellNotice = { template: input.format === 'report' ? 'notify_report' : 'notify_message', body: `${bounded.title}\n\n${bounded.text}`, link }
+  const routine = scope.memberId === SYSTEM_MEMBER_ID
+  const bell: BellNotice = {
+    template: routine
+      ? (input.format === 'report' ? 'notify_routine_report' : 'notify_routine_message')
+      : (input.format === 'report' ? 'notify_chat_report' : 'notify_chat_message'),
+    body: `${bounded.title}\n\n${bounded.text}`,
+    ...(routine ? {} : { personId: scope.memberId }),
+    link,
+  }
   const agentReserve = (kind: SendKind) => (id: string, target: string): Reserve => ({
     stmt: reserveAgent({ id, runId: scope.runId, turnId: scope.turnId, actorId: scope.memberId, kind, target, sha, atMs: ctx.nowMs }),
     readBack: () => agentRow(ctx.db, { runId: scope.runId, kind, target, sha }),

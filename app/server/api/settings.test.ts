@@ -116,7 +116,8 @@ describe('with the real object gate (failure 2)', () => {
     }
     // The web search and reading switches are brand settings since M1-F (an Admin's, route 10), and so is the host list
     // since A2, so none is a technical key any more; the mode (the only way to `open`) stays technical, the Inhouse team's.
-    for (const [key, value] of [['tm:haiku:on', null], ['tm:haiku:effort', 'High'], ['stage', 'Run'], ['t:webfetch_mode', 'open']] as const) {
+    // Stage 2 A6: the master switch for connected tools' writes is the Inhouse team's too, either way.
+    for (const [key, value] of [['tm:haiku:on', null], ['tm:haiku:effort', 'High'], ['stage', 'Run'], ['t:webfetch_mode', 'open'], ['t:mcp_writes', false], ['t:mcp_writes', true], ['t:mcp_writes', null]] as const) {
       const before = await snapshot(db)
       const g = gated(technicalRow, admin, key, value, 'technical')
       await expect(g.run()).rejects.toThrow()

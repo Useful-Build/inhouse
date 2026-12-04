@@ -107,7 +107,7 @@ test.beforeAll(async ({ request }) => {
   await removeTagPermissions(request)
   const fault = await hook(request, { op: 'set', shopifyWrite: { faults: { [TAG_ADD]: 'succeed' } } })
   expect(fault.status, fault.text).toBe(200)
-  const r = await hook(request, { op: 'ceiling', operation: TAG_ADD, enabled: true, perDayMax: 200, unitsMax: 100, bulkThreshold: 5, batchMax: 500 })
+  const r = await hook(request, { op: 'ceiling', operation: TAG_ADD, enabled: true, perDayMax: 200, room: true, unitsMax: 100, bulkThreshold: 5, batchMax: 500 })
   expect(r.status, r.text).toBe(200)
 })
 

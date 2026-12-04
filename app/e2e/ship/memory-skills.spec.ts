@@ -390,8 +390,8 @@ test('S5: An Admin turns "Ask before saving a team rule" off and the agent\'s ne
     }
     expect(await switchValue(request, adminActor, 'brand', 'm:ask')).toBe(false)
     await shot(admin, 'S5-ask-off')
-    // The agent's next team fact is active at once: nothing waits, and a new chat finds it with no approval.
-    await openAs(context, page, 'dana', '#/today')
+    // An admin's next team fact is active at once: nothing waits, and a new chat finds it with no approval.
+    await openAs(context, page, 'admin', '#/today')
     await saveTeamFact(page, ref)
     expect((await waiting(admin)).map(f => f.text)).not.toContain(fact)
     await recall(page, ref, memoryRecallAnswer(fact))
@@ -551,7 +551,7 @@ test('S9: A Member asks the agent for a skill and it saves it; the Skills page l
   }
 })
 
-test('S10: The maker deletes a skill and it is gone; another Member can\'t delete someone else\'s, but an Admin can', async ({ browser, context, page }) => {
+test('S10: The maker deletes a skill and it is gone; another Member can\'t see or delete someone else\'s private one, but an Admin can', async ({ browser, context, page }) => {
   needsContainer()
   test.setTimeout(480_000)
   const admin = await pageFor(browser, 'admin', '#/today')
@@ -559,16 +559,15 @@ test('S10: The maker deletes a skill and it is gone; another Member can\'t delet
   try {
     await openAs(context, page, 'dana', '#/today')
     await saveSkill(page)
+    // A new skill is the maker's alone until it's shared (Stage 2 A1): another Member doesn't see it, and the server
+    // answers their delete as if it weren't there.
     const leo = await pageFor(browser, 'leo', '#/skills')
-    await main(leo).getByRole('button', { name: SKILL, exact: true }).click()
-    await expect(h1(leo)).toHaveText(SKILL)
-    // Another Member sees no way to change it, and the server refuses the delete as well.
-    await expect(leo.getByRole('button', { name: `More for ${SKILL}` })).toHaveCount(0)
-    await expect(leo.getByRole('button', { name: 'Edit in a chat' })).toHaveCount(0)
+    await expect(main(leo).getByRole('button', { name: 'pdf', exact: true })).toBeVisible()
+    await expect(main(leo).getByRole('button', { name: SKILL, exact: true })).toHaveCount(0)
     const theirs = (await api(page, 'GET', '/api/skills')).json as { n: string; id: string; rev: number }[]
     const made = theirs.find(s => s.n === SKILL)
     expect(made?.id, 'the maker can see the skill\'s id').toBeDefined()
-    expect((await api(leo, 'POST', `/api/skills/brand/${made!.id}/delete`, { ifRev: made!.rev })).status).toBe(403)
+    expect((await api(leo, 'POST', `/api/skills/brand/${made!.id}/delete`, { ifRev: made!.rev })).status).toBe(404)
     await shot(leo, 'S10-another-member-cannot-delete')
     // The maker deletes it from its page, after a confirmation, and it is gone.
     await goTo(page, '#/skills')

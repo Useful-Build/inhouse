@@ -2,7 +2,7 @@
 // the literal timelines in the tests are the whole oracle. "Newer" is `(local_date, claimed_at_ms)` as a pair, never the
 // slot key's text; Today shows the shown run's items only, so a late older result can't bring a resolved problem back.
 import { ON_TIME_MS } from '../routines/limits.ts'
-import { instantOf, intlZone, prevDate, weekdayBit } from '../routines/slots.ts'
+import { instantOf, intlZone, prevDate, runsOn } from '../routines/slots.ts'
 import { gapsOfSummary } from './words.ts'
 import type { CardCause } from './ids.ts'
 
@@ -25,6 +25,8 @@ export interface RoutineFacts {
   days_mask: number
   hour: number
   minute: number
+  /** The day of the month (0885), when the routine runs monthly: then `days_mask` isn't read. */
+  month_day?: number | null
 }
 
 export interface Card {
@@ -94,7 +96,7 @@ export function todayView(input: { nowMs: number; tz: string; routine: RoutineFa
   // due day, all day on a day off, and never from two days back.
   const r = input.routine
   if (r === null) return { shown, cards }
-  if ((r.days_mask & (1 << weekdayBit(today))) !== 0) {
+  if (runsOn(r, today)) {
     const due = instantOf(zone, today, `${pad(r.hour)}:${pad(r.minute)}`)
     if (input.nowMs > due + ON_TIME_MS) {
       cards.push({ cause: !r.enabled || r.deleted ? 'off' : 'not_run', localDate: today, hashed: `${r.id}|${today}`, clock: null, atMs: due + ON_TIME_MS, areas: [], tooMany: false })

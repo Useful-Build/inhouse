@@ -75,8 +75,9 @@ export function linesForStamped(action: AuditArgs['action'], argsSql: string, pa
  */
 export function reserveUseWhere(r: UseReservation, onlyIf: Exists): Stmt {
   const base = reserveUseSql(r)
-  // The reservation's last condition is its ceiling; anything else means its SQL changed shape, so fail loud.
-  if (!/<= MIN\(g\.per_day, c\.per_day_max\)\s*$/.test(base.sql)) throw new Error('reserveUseWhere: reserveUseSql changed shape')
+  // The reservation's last two conditions are its daily counts, the grant's and then the brand's for the operation
+  // (Stage 2 A5-L2), ending on the ceiling; anything else means its SQL changed shape, so fail loud.
+  if (!/\+ \? <= g\.per_day\s+AND [\s\S]*\+ \? <= c\.per_day_max\s*$/.test(base.sql)) throw new Error('reserveUseWhere: reserveUseSql changed shape')
   return stmt(`${base.sql.trimEnd()} AND EXISTS (${onlyIf.sql})`, ...base.params, ...onlyIf.params)
 }
 

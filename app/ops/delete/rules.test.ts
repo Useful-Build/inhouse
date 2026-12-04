@@ -135,10 +135,11 @@ describe('the run refuses what it can\'t finish (failures 5 and 6)', () => {
  * and how to read it back. A new claim needs a fixture here, so the test below runs pseudonymise over it.
  */
 const CLEARED_FIXTURES: Record<string, (memberId: string) => { insert: D1PreparedStatement; read: D1PreparedStatement }> = {
+  // A team skill: the person's private ones are deleted instead (Stage 2 A1, person-deletion.test.ts).
   brand_skills: memberId => {
     const id = `bs_${token()}`
     return {
-      insert: db.prepare("INSERT INTO brand_skills (id, name, description, body, created_by, created_at_ms, updated_by, updated_at_ms) VALUES (?, ?, 'd', 'b', ?, 1, ?, 1)").bind(id, `skill-${token()}`, memberId, memberId),
+      insert: db.prepare("INSERT INTO brand_skills (id, name, description, body, created_by, created_at_ms, updated_by, updated_at_ms, visibility) VALUES (?, ?, 'd', 'b', ?, 1, ?, 1, 'team')").bind(id, `skill-${token()}`, memberId, memberId),
       read: db.prepare('SELECT * FROM brand_skills WHERE id = ?').bind(id),
     }
   },

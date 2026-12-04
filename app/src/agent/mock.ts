@@ -379,7 +379,9 @@ const savedNext = (v: unknown): Instant | null => (isInstant(v) ? v : str(v) ? s
 const savedRoutine = (r: unknown): RoutineCard | null => {
   if (!hasStrs(r, ['id', 'name', 'freq', 'day', 'note', 'what'])) return null
   const time = savedClock(r.time), next = savedNext(r.next)
-  return time && next ? { id: r.id as string, name: r.name as string, freq: r.freq as string, day: r.day as string, time, next, note: r.note as string, what: r.what as string, ...(typeof r.rev === 'number' && Number.isInteger(r.rev) && r.rev >= 1 ? { rev: r.rev } : {}) } : null
+  const times = Array.isArray(r.times) ? r.times.map(savedClock) : []
+  const more = times.length > 1 && times.length <= 6 && times.every(t => t !== null) ? { times: times as ClockTime[] } : {}
+  return time && next ? { id: r.id as string, name: r.name as string, freq: r.freq as string, day: r.day as string, time, ...more, next, note: r.note as string, what: r.what as string, ...(typeof r.rev === 'number' && Number.isInteger(r.rev) && r.rev >= 1 ? { rev: r.rev } : {}) } : null
 }
 /** A request to the Inhouse team, saved now or before C1 ("New tool · sent by Sam, just now", sent in that session: now). */
 const savedRequest = (r: unknown, now: Instant): TeamRequest | null => {
@@ -872,14 +874,15 @@ export class MockAgent implements AgentClient {
       problems: this.slackPosts(base.problems),
       ...(brandName === base.meta.brand.name ? {} : { meta: { ...base.meta, brand: { ...base.meta.brand, name: brandName } } }),
       // The sample's own skills (`mine`) as the demo's people left them: deleted ones gone, changed ones dated. Who may
-      // change one: its maker or an admin, so the demo's admin may change them all.
+      // change one: its maker or an admin, so the demo's admin may change them all. The sample's are shared with the
+      // whole team (Stage 2 A1's `visibility`), as every skill made before sharing came in.
       skills: base.skills.filter(s => !(s.mine && skillsDeleted[s.n])).map(s => {
         const changed = s.mine && Object.hasOwn(skillsChanged, s.n) ? skillsChanged[s.n] : undefined
         return {
           ...s,
           ...(bodies && Object.hasOwn(bodies, s.n) ? { body: bodies[s.n] } : {}),
           ...(changed ? { updatedAt: changed, used: 'Changed today' } : {}),
-          ...(s.mine ? { canChange: true } : {}),
+          ...(s.mine ? { canChange: true, visibility: s.visibility ?? 'team' } : {}),
         }
       }),
       people: {

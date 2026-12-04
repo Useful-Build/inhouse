@@ -22,7 +22,7 @@ import { flushTestLogs, loadRegistry, readyGatewayDeps } from '../signin/signin'
 import { codeModeFor } from '../codemode/run'
 import { decideTestShop } from './test-shop'
 import { settledAnswer } from '../../shared/rpc-answer'
-import { connectionDeps } from '../oauth/entry'
+import { connectionDeps, hubWritesOnFor } from '../oauth/entry'
 import { reencryptConnections, teardownConnections } from '../connections/gateway'
 import { connectionReads } from '../connections/read'
 
@@ -88,7 +88,7 @@ export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
         if (!opts.success) return err('invalid_args', 'options')
         name = opts.data.name
       }
-      return { ok: true, value: await listReadyTools({ ...(await readyGatewayDeps(this.env)), connections: connectionReads(await connectionDeps(this.env)) }, name === undefined ? {} : { name }) }
+      return { ok: true, value: await listReadyTools({ ...(await readyGatewayDeps(this.env)), connections: connectionReads(await connectionDeps(this.env), hubWritesOnFor(this.env)) }, name === undefined ? {} : { name }) }
     })
   }
 
@@ -107,7 +107,7 @@ export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
       // P5 (p5-w2): code mode over env.LOADER, read only by shopify_script_run. Its reads go through the same shopifyFor,
       // so a test shop (shopFor) holds for scripts too and the hub's SHOPIFY_SHOP is never read while one is set.
       // Stage 1 M4-T: and the tools connected by address (connections/read.ts), each run inside its own object.
-      return callReadyTool({ ...(await readyGatewayDeps(this.env, shop.value.shop)), codemode: codeModeFor(this.env), connections: connectionReads(await connectionDeps(this.env)) }, parsedScope.data, parsedName.data, args, propose ? { propose } : {})
+      return callReadyTool({ ...(await readyGatewayDeps(this.env, shop.value.shop)), codemode: codeModeFor(this.env), connections: connectionReads(await connectionDeps(this.env), hubWritesOnFor(this.env)) }, parsedScope.data, parsedName.data, args, propose ? { propose } : {})
     })
     // A malformed registry already logged hub_config_invalid; this line then names no tool.
     const registry = await loadRegistry(this.env).catch(() => null)

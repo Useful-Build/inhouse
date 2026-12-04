@@ -19,7 +19,7 @@ import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { dataset as FIXTURE_DATASET } from '../../test/upstreams/shopify/recordings/fixture/dataset.ts'
 import { resultTokens, TAINT_FULL_GUARD_MS, TAINT_MAX_TOKENS_PER_RESULT, taintStore, type TaintSource } from './taint.ts'
-import { handleWebFetch, type FetchRecord } from './webfetch.ts'
+import { handleWebFetch, webRefusalBody, type FetchRecord } from './webfetch.ts'
 
 const db = env.DB
 const HASH_KEY = 'taint-property-test-hash-key-0123456789'
@@ -228,7 +228,7 @@ describe.each(['list', 'open'] as const)('fetch leak check property (failure 1),
 
                 const what = `${mode}/${type}/${context}/${encoding}/${placement} token=${JSON.stringify(draw.token)} url=${url}`
                 expect(res.status, what).toBe(403)
-                expect(await res.text(), what).toBe('WebFetch refused: leak')
+                expect(await res.text(), what).toBe(webRefusalBody('leak'))
                 if (placement === 'redirect') {
                   // The clean first hop went out once; the redirect target is refused before its DNS or fetch.
                   expect(net.pageCalls, what).toEqual([`https://${base}/start`])

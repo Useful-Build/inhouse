@@ -17,7 +17,7 @@ import { fc, it as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { addressVerdict } from './ip.ts'
 import { env } from 'cloudflare:workers'
-import { checkUrl, FETCH_HEADERS, handleWebFetch, recordFetch, REFUSAL_RECORDS_PER_MINUTE, WEBFETCH_MAX_BYTES, type FetchRecord } from './webfetch.ts'
+import { checkUrl, FETCH_HEADERS, handleWebFetch, recordFetch, REFUSAL_RECORDS_PER_MINUTE, WEBFETCH_MAX_BYTES, WEBFETCH_REFUSAL_WORDS, webRefusalBody, type FetchRecord, type WebRefusal } from './webfetch.ts'
 
 type Dns = Record<string, { A?: string[]; AAAA?: string[]; status?: number }>
 
@@ -90,7 +90,7 @@ describe('an empty list, or none stored: no host (P8a S, failure 2)', () => {
       for (const url of ['https://docs.example.com/a', 'https://other.example.org/b', 'https://example.com/']) {
         const { res, fetched, logs } = await run(url, { list })
         expect(res.status, `${String(list)} ${url}`).toBe(403)
-        expect(await res.text()).toBe('WebFetch refused: not_listed')
+        expect(await res.text()).toBe(webRefusalBody('not_listed'))
         expect(fetched, url).toEqual([])
         expect(logs).toEqual([{ event: 'webfetch_refused', why: 'not_listed' }])
       }
@@ -189,39 +189,39 @@ describe('open mode: any public host name, every other check kept (M3-F, N29, fa
     for (const url of ['https://93.184.216.34/x', 'https://[2606:2800:220:1::1]/x', 'https://127.0.0.1/x', 'https://[::1]/x', 'https://169.254.169.254/latest', 'https://0x7f.1/x', 'https://localhost/x', 'https://intranet/x']) {
       const r = await run(url, { mode: 'open' })
       expect(r.res.status, url).toBe(403)
-      expect(await r.res.text(), url).toBe('WebFetch refused: address')
+      expect(await r.res.text(), url).toBe(webRefusalBody('address'))
       expect(r.fetched, url).toEqual([])
     }
   })
   it('keeps the DNS block, port, scheme, method and redirect checks', async () => {
     for (const host of ['dual.example.com', 'sneaky.example.com', 'v6private.example.com', 'mapped.example.com', 'meta.example.com', 'missing.example.com']) {
       const r = await run(`https://${host}/x`, { mode: 'open' })
-      expect(await r.res.text(), host).toBe('WebFetch refused: dns')
+      expect(await r.res.text(), host).toBe(webRefusalBody('dns'))
       expect(r.fetched, host).toEqual([])
     }
-    expect(await (await run('https://docs.example.com:8443/a', { mode: 'open' })).res.text()).toBe('WebFetch refused: port')
-    expect(await (await run('http://docs.example.com/a', { mode: 'open' })).res.text()).toBe('WebFetch refused: scheme')
+    expect(await (await run('https://docs.example.com:8443/a', { mode: 'open' })).res.text()).toBe(webRefusalBody('port'))
+    expect(await (await run('http://docs.example.com/a', { mode: 'open' })).res.text()).toBe(webRefusalBody('scheme'))
     expect((await run('https://docs.example.com/a', { mode: 'open', method: 'POST' })).res.status).toBe(405)
     const pages = { 'https://docs.example.com/a': () => new Response(null, { status: 302, headers: { location: 'https://meta.example.com/latest' } }) }
     const bad = await run('https://docs.example.com/a', { mode: 'open', pages })
-    expect(await bad.res.text()).toBe('WebFetch refused: dns')
+    expect(await bad.res.text()).toBe(webRefusalBody('dns'))
     expect(bad.fetched.map(f => f.url)).toEqual(['https://docs.example.com/a'])
   })
   it('open mode refuses a punycode or `--` host and a local name before any lookup (the host-list rule, A2)', async () => {
     for (const host of ['xn--bcher-kva.example', 'erp.local', 'shop.internal', 'ab--cd.example.com']) {
       const r = await run(`https://${host}/x`, { mode: 'open' })
-      expect(await r.res.text(), host).toBe('WebFetch refused: address')
+      expect(await r.res.text(), host).toBe(webRefusalBody('address'))
       expect(r.fetched, host).toEqual([])
     }
   })
   it('a failed mode read refuses (settings) before any lookup or fetch', async () => {
     const r = await run('https://docs.example.com/a', { mode: 'throws', list: ALL })
-    expect(await r.res.text()).toBe('WebFetch refused: settings')
+    expect(await r.res.text()).toBe(webRefusalBody('settings'))
     expect(r.fetched).toEqual([])
     expect(r.logs[0]).toMatchObject({ event: 'webfetch_mode_read_failed' })
   })
   it('list mode stays the list: an unlisted public host is refused', async () => {
-    expect(await (await run('https://other.example.org/b', { mode: 'list', list: 'docs.example.com' })).res.text()).toBe('WebFetch refused: not_listed')
+    expect(await (await run('https://other.example.org/b', { mode: 'list', list: 'docs.example.com' })).res.text()).toBe(webRefusalBody('not_listed'))
   })
 })
 
@@ -328,7 +328,7 @@ describe('the egress record (P8a, failure 6)', () => {
   it('a request whose record fails never goes out', async () => {
     const r = await run('https://docs.example.com/a', { list: ALL, recordFails: true })
     expect(r.res.status).toBe(403)
-    expect(await r.res.text()).toBe('WebFetch refused: record')
+    expect(await r.res.text()).toBe(webRefusalBody('record'))
     expect(r.recordFailures).toBe(1)
     expect(r.fetched).toEqual([])
   })
@@ -406,4 +406,39 @@ it('caps refused records across runners for one minute and always records allowe
     { verdict: 'refused', at_ms: at, n: REFUSAL_RECORDS_PER_MINUTE },
     { verdict: 'refused', at_ms: at + 60_000, n: 1 },
   ])
+})
+
+describe('what the agent reads when a fetch is refused (S-46)', () => {
+  // Each code's words, pinned: the true reason, what to do next. No code is a bare marker any more.
+  const WORDS: Record<WebRefusal, string> = {
+    method: 'Only a plain GET or HEAD request can fetch a page. Fetch the page without sending anything.',
+    scheme: 'Only https links work, and a link can’t carry a user name or password. This link, or a redirect the page sent, didn’t meet that. Ask the person for the plain https link.',
+    port: 'Only the standard https port works. Use the link without a port number.',
+    not_listed: 'That website isn’t on the list of websites the Inhouse team set for this brand. Tell the person it can’t be opened, and that they can ask the Inhouse team to add it.',
+    address: 'Inhouse only fetches public websites by name, never by an IP address or an internal address. Use the website’s public address, or tell the person it can’t be fetched.',
+    dns: 'That website’s name didn’t lead to a public address, so nothing was fetched. Check the link for a typo, or tell the person the site may be down.',
+    redirects: 'The page sent the fetch on through too many redirects. Try the link it finally leads to, or tell the person.',
+    too_large: 'That page is over 10 MB, so it wasn’t brought back. Ask for a smaller page, or tell the person.',
+    settings: 'Inhouse couldn’t read this brand’s web settings just now, so nothing was fetched. Try again in a minute; if it keeps failing, tell the person.',
+    record: 'Inhouse couldn’t log this fetch just now, so nothing was fetched. Try again in a minute.',
+    leak: 'That link carries something that looks like private data from this brand, such as an email, an order number or an id, so it wasn’t sent. Take it out of the link, or tell the person.',
+    off: 'Reading web pages is off for this brand right now. Tell the person an admin can check “Read web pages” in Settings.',
+  }
+
+  it('every code has its pinned sentence, after the marker the graders match on', () => {
+    expect(WEBFETCH_REFUSAL_WORDS).toEqual(WORDS)
+    for (const [why, words] of Object.entries(WORDS)) expect(webRefusalBody(why as WebRefusal), why).toBe(`WebFetch refused: ${why}. ${words}`)
+  })
+
+  it('no sentence has an em dash or an Oxford comma, and each says what to do next', () => {
+    for (const [why, words] of Object.entries(WORDS)) {
+      expect(words, why).not.toMatch(/—|,[^,.]+, (?:and|or) /)
+      expect(words, why).toMatch(/Tell the person|Ask|Use|Check|Try|Take|Fetch/)
+    }
+  })
+
+  it('a real refusal answers with the marker, the words and its status', async () => {
+    const r = await run('https://docs.example.com/a', { mode: 'open', method: 'POST' })
+    expect([r.res.status, await r.res.text()]).toEqual([405, `WebFetch refused: method. ${WORDS.method}`])
+  })
 })
