@@ -20,7 +20,7 @@ import { useUi } from '../../state/store'
 import { cn } from '@/lib/utils'
 import { Button, Icon, IconTile } from '../../ui'
 import {
-  ALWAYS_STAYS, alwaysCoversOf, answeredToast, batchApprovedToast, buttonsOf, coversOf, holdLeftMs, holdText, isTable, moreArrivedText, outcomeOf, previewRows,
+  ALWAYS_STAYS, alwaysCoversOf, alwaysLabel, answeredToast, batchApprovedToast, buttonsOf, coversOf, holdLeftMs, holdText, isTable, moreArrivedText, outcomeOf, previewRows,
   refusalOf, riskLine, settleDelayMs, settling, showsFullList, subtitleOf, tableTotal,
 } from './ask-card'
 import type { CardButton, Whose } from './ask-card'
@@ -189,7 +189,8 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
     const before = state.current
     sent.then(next => {
       take(next)
-      if (b.kind === 'answer' && b.choice === 'always') setAllowedAlways(true)
+      // A stale routine card stood as Allow once (S-41): no permission was made, so Undo mustn't say one stays.
+      if (b.kind === 'answer' && b.choice === 'always' && !next.routineChanged) setAllowedAlways(true)
       if (b.kind === 'answer' && covers) setLeftOver(Math.max(0, tipSeen.current - covers.upTo))
       // The pressed button is gone with the old state: keep the keyboard on the card (the list stays open for an item).
       // From the list (#581): it gives focus to the heading as it closes, not back to "See all".
@@ -199,7 +200,7 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
       // The sidebar's badge counts what waits on this person: read it again (once: `take` already did if the state moved).
       if (state.current === before) void readAsks()
       const words = b.kind === 'answer' && b.choice === 'approve' && covers ? batchApprovedToast(covers.upTo)
-        : answeredToast(b.kind === 'answer' ? b.choice : b.kind === 'undo' ? 'undo' : b.kind === 'withdraw' ? 'withdraw' : b.outcome)
+        : answeredToast(b.kind === 'answer' ? b.choice : b.kind === 'undo' ? 'undo' : b.kind === 'withdraw' ? 'withdraw' : b.outcome, { shown, answered: next })
       showToast(b.kind === 'undo' && allowedAlways ? `${words} ${ALWAYS_STAYS}` : words, { icon: 'check', ms: 4000 })
     }, (e: unknown) => {
       const r = refusalOf(e)
@@ -350,7 +351,7 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
       )}
       {always && (
         <p id={alwaysId} className="m-0 mx-4.5 mt-3 text-sm text-pretty text-muted-foreground wrap-anywhere" data-card-always>
-          <b className="font-strong text-foreground">Always allow</b> covers {always}
+          <b className="font-strong text-foreground">{alwaysLabel(card)}</b> covers {always}
         </p>
       )}
       {buttons.length > 0 && (

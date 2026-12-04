@@ -16,10 +16,10 @@ import { openStores } from '../db/stores.ts'
 import { at, ctx, lastLineId, linesSince, person as signedInPerson, personPrincipal, reset } from '../db/test-support.ts'
 import { setCeilingStmt } from './ceiling.ts'
 import { claimGuardSql } from './claim-guard.ts'
-import { alwaysAllowStmts, liveGrant, revokeAccountGrantsStmts, TAGS_NOT_KNOWN } from './grants.ts'
+import { alwaysAllowStmts, instructionShaOf, liveGrant, revokeAccountGrantsStmts, TAGS_NOT_KNOWN } from './grants.ts'
 import { POLICY_REV } from './policy.ts'
 import { releaseUseSql, reserveUseSql, useDay } from './uses.ts'
-import { account, ceiling, channel, insertGrant, person, resetPermissions, sourceCard, tagKey } from './test-support.ts'
+import { account, ceiling, channel, insertGrant, person, resetPermissions, routineRow, sourceCard, tagKey } from './test-support.ts'
 import { newActionId } from '../outbox/sql.ts'
 import type { GrantFacts } from './types.ts'
 
@@ -127,7 +127,7 @@ describe('reserving a use (failures 1 and 2)', () => {
       const guard = claimGuardSql('a')
       const passes = await db.prepare(`WITH a AS (SELECT ? AS id, 1 AS rev, 'run' AS verdict, 'chat' AS origin, 'm_use_d' AS asked_by, NULL AS approved_by,
           ? AS grant_id, 'shopify:store' AS account_id, ? AS account_gen, 'shopify.order.tag_add' AS operation, ? AS policy_rev, ? AS scope_key,
-          '{"shop":"store-a"}' AS scope_json, 1 AS records, 1 AS units, 'person' AS approver_kind) SELECT COUNT(*) AS n FROM a WHERE ${guard.sql}`)
+          '{"shop":"store-a"}' AS scope_json, 1 AS records, 1 AS units, 'person' AS approver_kind, NULL AS routine_id, NULL AS instruction_sha) SELECT COUNT(*) AS n FROM a WHERE ${guard.sql}`)
         .bind(`ac_${order}`, g.id, SHOP_GEN, POLICY_REV, g.scopeKey, ...guard.params).first<number>('n')
       expect(passes).toBe(0)
     }
@@ -193,6 +193,42 @@ describe('"Always allow" (failure 3)', () => {
     const on = always('m_always_b', 'ac_EEEEEEEEEEEEEEEEEEEEEE')
     await db.batch(on.stmts.map(s => db.prepare(s.sql).bind(...s.params)))
     expect(await db.prepare('SELECT ceiling_rev FROM permission_grants WHERE id = ?').bind(on.id).first('ceiling_rev')).toBe(3)
+  })
+})
+
+describe('"Always allow for this routine" (Stage 2 S-41)', () => {
+  const resolved = { accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add' as const, scope: { shop: 'store-a' }, scopeKey: 'shop=store-a', policyRev: POLICY_REV }
+  const RT = 'rt_permStoreAAAAAAAAAAAAA'
+  const TEXT = 'Tag the big orders vip.'
+  const tryRoutine = async (memberId: string, action: string, routine: { id: string; instructionSha: string; instruction: string }) => {
+    const a = alwaysAllowStmts({ holderMemberId: memberId, grantedRole: 'member', resolved, perDay: 50, unitsMax: 5, sourceAction: action, onlyIf: { sql: 'SELECT 1', params: [] }, at: at(memberId, NOW), routine })
+    await db.batch(a.stmts.map(x => db.prepare(x.sql).bind(...x.params)))
+    return a.id
+  }
+
+  it('makes a grant for that routine beside the person\'s own on the same key, only while its instruction is the text read', async () => {
+    await person(db, 'm_rt_store', 'member')
+    await routineRow(db, { id: RT, creatorId: 'm_rt_store', instruction: TEXT })
+    const sha = await instructionShaOf(TEXT)
+    expect(sha).toMatch(/^[0-9a-f]{64}$/)
+    // The instruction changed after it was read: nothing.
+    await tryRoutine('m_rt_store', 'ac_RTAAAAAAAAAAAAAAAAAAAA', { id: RT, instructionSha: sha, instruction: 'Tag every order.' })
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM permission_grants').first('n')).toBe(0)
+    // A person's grant first, then the routine's on the same key: both live, each found by its own key.
+    const own = alwaysAllowStmts({ holderMemberId: 'm_rt_store', grantedRole: 'member', resolved, perDay: 50, unitsMax: 5, sourceAction: 'ac_RTBBBBBBBBBBBBBBBBBBBB', onlyIf: { sql: 'SELECT 1', params: [] }, at: at('m_rt_store', NOW) })
+    await db.batch(own.stmts.map(x => db.prepare(x.sql).bind(...x.params)))
+    const id = await tryRoutine('m_rt_store', 'ac_RTCCCCCCCCCCCCCCCCCCCC', { id: RT, instructionSha: sha, instruction: TEXT })
+    const key = { holder: 'member:m_rt_store', accountId: 'shopify:store', operation: 'shopify.order.tag_add' as const, scopeKey: 'shop=store-a' }
+    expect(await liveGrant(db, key)).toMatchObject({ id: own.id, routine_id: null, instruction_sha: null })
+    expect(await liveGrant(db, { ...key, routineId: RT })).toMatchObject({ id, routine_id: RT, instruction_sha: sha })
+    // A deleted routine gets none, and its grant no longer reads as live.
+    await routineRow(db, { id: RT, creatorId: 'm_rt_store', instruction: TEXT, deleted: true })
+    expect(await liveGrant(db, { ...key, routineId: RT })).toBeNull()
+  })
+
+  it('refuses a routine grant with no instruction digest', () => {
+    expect(() => alwaysAllowStmts({ holderMemberId: 'm', grantedRole: 'member', resolved, perDay: 1, unitsMax: 1, sourceAction: 'ac_x', onlyIf: { sql: 'SELECT 1', params: [] }, at: at('m', NOW), routine: { id: RT, instructionSha: '', instruction: TEXT } }))
+      .toThrow(/instruction digest/)
   })
 })
 

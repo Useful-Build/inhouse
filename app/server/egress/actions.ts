@@ -38,7 +38,7 @@ import { itemState } from '../outbox/card.ts'
 import { FINAL_STATES } from '../outbox/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../outbox/types.ts'
 import { mcpWritesOn } from '../permissions/mcp-writes.ts'
-import type { Asker, Origin, WriteOperationKey } from '../permissions/types.ts'
+import type { Asker, Origin, RoutineRef, WriteOperationKey } from '../permissions/types.ts'
 import { MCP_PROTOCOL_VERSIONS } from '../mcp/server/index.ts'
 import { ACTIONS_TOOL_PREFIX, APPROVAL_REQUEST_TOOL } from '../do/brand-agent/invocations.ts'
 import type { ApprovalsWiring } from '../mcp/tools/approvals/index.ts'
@@ -47,6 +47,7 @@ import { claimTool, d1Reports, waiterGaveUp, WAIT_AFTER_APPROVAL_MS, WAIT_MAX_MS
 import type { BrandAgentRpc } from '../do/brand-agent/ports.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { readCapped } from './http.ts'
+import { instructionShaOf } from '../permissions/grants.ts'
 import { safeError } from '../safe-error.ts'
 
 export const ACTIONS_PATH = '/actions/'
@@ -62,7 +63,16 @@ type Id = string | number
 
 // ---------- who asks (N15) ----------
 
-export interface AskerOf { asker: Asker | null; origin: Origin }
+export interface AskerOf {
+  asker: Asker | null
+  origin: Origin
+  /**
+   * Stage 2 S-41: a team routine's call: its routine and the SHA-256 of its instruction now, only while the routine is
+   * live and unchanged since this run started (the slot's `routine_rev` is the routine's `rev`), else null. Only such a
+   * call may run under "Always allow for this routine" or offer it.
+   */
+  routine: RoutineRef | null
+}
 
 /**
  * The asker and origin of an admitted call: a person's chat or job asks its owner, if still an active person; a
@@ -77,11 +87,14 @@ export async function askerFor(db: D1Database, a: Pick<Admitted, 'ownerId' | 'ch
   if (a.ownerId === SYSTEM_MEMBER_ID) {
     // By the run's chat (a routine's slot owns its chat): a resumed routine turn has another turn id, and the slot's
     // `turn_id` is written only once its submit is answered.
-    const r = await first<{ origin: string; creator_id: string }>(db, stmt(
-      'SELECT r.origin, r.creator_id FROM routine_slots s JOIN routines r ON r.id = s.routine_id WHERE s.chat_id = ? ORDER BY s.claimed_at_ms DESC LIMIT 1', a.chatId))
-    return { asker: r && r.origin === 'team' ? await active(r.creator_id) : null, origin: 'routine' }
+    const r = await first<{ id: string; origin: string; creator_id: string; instruction: string; rev: number; routine_rev: number; deleted_at_ms: number | null }>(db, stmt(
+      `SELECT r.id, r.origin, r.creator_id, r.instruction, r.rev, s.routine_rev, r.deleted_at_ms FROM routine_slots s JOIN routines r ON r.id = s.routine_id
+       WHERE s.chat_id = ? ORDER BY s.claimed_at_ms DESC LIMIT 1`, a.chatId))
+    const team = r !== null && r.origin === 'team'
+    const routine = team && r.deleted_at_ms === null && r.routine_rev === r.rev ? { id: r.id, instructionSha: await instructionShaOf(r.instruction) } : null
+    return { asker: team ? await active(r.creator_id) : null, origin: 'routine', routine }
   }
-  return { asker: await active(a.ownerId), origin: a.jobId !== null ? 'job' : 'chat' }
+  return { asker: await active(a.ownerId), origin: a.jobId !== null ? 'job' : 'chat', routine: null }
 }
 
 // ---------- the words ----------
@@ -381,7 +394,7 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
     schedule: (actionId, atMs) => d.rpc.poke({ kind: SEND_KIND, id: sendTaskId(actionId), dueAtMs: atMs }),
   })
   const r = await port.request(
-    { asker: who.asker, origin: who.origin, chatId: admitted.chatId, nowMs, invocation: { runId: admitted.runId, turnId: admitted.turnId, toolUseId: admitted.toolUseId }, jobId: admitted.jobId },
+    { asker: who.asker, origin: who.origin, routine: who.routine, chatId: admitted.chatId, nowMs, invocation: { runId: admitted.runId, turnId: admitted.turnId, toolUseId: admitted.toolUseId }, jobId: admitted.jobId },
     proposed,
     { mode: 'tool' },
   )
@@ -516,6 +529,7 @@ export function approvalsWiring(d: ActionsRouteDeps): ApprovalsWiring {
       return { toolUseId: a.toolUseId, jobId: a.jobId }
     },
     routineAsker: async scope => (await askerFor(d.db, { ownerId: SYSTEM_MEMBER_ID, chatId: scope.chatId, jobId: null })).asker,
+    routineRef: async scope => (await askerFor(d.db, { ownerId: SYSTEM_MEMBER_ID, chatId: scope.chatId, jobId: null })).routine,
     noted: (scope, actionId) => d.rpc.askNoted(scope.turnId, actionId),
   }
 }

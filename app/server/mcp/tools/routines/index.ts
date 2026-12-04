@@ -168,8 +168,10 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       if (!('ok' in o)) return writeRefused(o, a.routine_id)
       const u = o.ok
       const next = nextIso(u, tz, scope.nowMs)
-      return answer(`"${u.name}" now runs ${words(u)}${u.enabled === 1 ? '' : ', switched off'}.${next ? ` Next run: ${next}.` : ''}`, {
-        routine_id: u.id, schedule: words(u), enabled: u.enabled === 1, next,
+      // Stage 2 S-41: a new instruction ends the routine's Always allow; the person hears it from this edit's answer.
+      const ended = o.grantsEnded > 0 ? ' Its Always allow ended because the instruction changed.' : ''
+      return answer(`"${u.name}" now runs ${words(u)}${u.enabled === 1 ? '' : ', switched off'}.${next ? ` Next run: ${next}.` : ''}${ended}`, {
+        routine_id: u.id, schedule: words(u), enabled: u.enabled === 1, next, ...(o.grantsEnded > 0 ? { always_allow_ended: true } : {}),
       })
     },
   }),

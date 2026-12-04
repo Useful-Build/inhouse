@@ -289,7 +289,7 @@ describe('refusals write nothing (failure 3)', () => {
 })
 
 /** A routine (`team`: a person made it; `system`: one of ours) with one started slot in its own chat, on real rows. */
-async function routineChat(origin: 'team' | 'system', creator: string): Promise<{ chatId: string; turnId: string }> {
+async function routineChat(origin: 'team' | 'system', creator: string): Promise<{ chatId: string; turnId: string; rid: string }> {
   const rid = `routine-${fresh('r')}`
   const chatId = `c_m2d_routine_${fresh('rc')}`
   const turnId = `t_m2d_${fresh('rt')}`
@@ -300,13 +300,15 @@ async function routineChat(origin: 'team' | 'system', creator: string): Promise<
       routine_rev, creator_id, turn_id, claimed_at_ms) VALUES (?, ?, 'scheduled', '2026-11-26', '09:00', 'UTC', 0, 0, 'started', ?, ?, 'p', '{}', 1, ?, ?, 0)`)
       .bind(`${rid}|2026-11-26|09:00`, rid, chatId, `key-${fresh('k')}`, creator, turnId),
   ])
-  return { chatId, turnId }
+  return { chatId, turnId, rid }
 }
 
 describe('a routine\'s run asks its creator (N15)', () => {
   it('a person-made routine asks its creator, also from a resumed turn of the routine\'s chat (another turn id): a card that never waits', async () => {
-    const { chatId, turnId } = await routineChat('team', ASKER)
-    expect(await askerFor(db, { ownerId: 'm_system', chatId, jobId: null })).toEqual({ asker: { memberId: ASKER, role: 'member' }, origin: 'routine' })
+    const { chatId, turnId, rid } = await routineChat('team', ASKER)
+    // Stage 2 S-41: with its routine and the SHA-256 of its instruction ("Tag the big orders.").
+    const instructionSha = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('Tag the big orders.'))), b => b.toString(16).padStart(2, '0')).join('')
+    expect(await askerFor(db, { ownerId: 'm_system', chatId, jobId: null })).toEqual({ asker: { memberId: ASKER, role: 'member' }, origin: 'routine', routine: { id: rid, instructionSha } })
     for (const t of [turnId, `t_m2d_${fresh('resumed')}`]) {
       const w = setup({ ownerId: 'm_system', turnId: t, chatId })
       const r = await call(w, tagArgs(t === turnId ? 1 : 2))
@@ -318,11 +320,11 @@ describe('a routine\'s run asks its creator (N15)', () => {
 
   it('a system routine, a creator no longer on the team, and a chat no routine owns have no one to ask: refused', async () => {
     const system = await routineChat('system', ASKER)
-    expect(await askerFor(db, { ownerId: 'm_system', chatId: system.chatId, jobId: null })).toEqual({ asker: null, origin: 'routine' })
+    expect(await askerFor(db, { ownerId: 'm_system', chatId: system.chatId, jobId: null })).toEqual({ asker: null, origin: 'routine', routine: null })
     await person(db, 'm_m2d_gone', 'member', 'removed')
     const gone = await routineChat('team', 'm_m2d_gone')
-    expect(await askerFor(db, { ownerId: 'm_system', chatId: gone.chatId, jobId: null })).toEqual({ asker: null, origin: 'routine' })
-    expect(await askerFor(db, { ownerId: 'm_system', chatId: 'c_m2d_nowhere', jobId: null })).toEqual({ asker: null, origin: 'routine' })
+    expect(await askerFor(db, { ownerId: 'm_system', chatId: gone.chatId, jobId: null })).toMatchObject({ asker: null, origin: 'routine' })
+    expect(await askerFor(db, { ownerId: 'm_system', chatId: 'c_m2d_nowhere', jobId: null })).toEqual({ asker: null, origin: 'routine', routine: null })
     for (const c of [system, gone]) expect(await call(setup({ ownerId: 'm_system', ...c }))).toMatchObject({ isError: true, structuredContent: { error: 'no_one_to_ask' } })
     expect(await count()).toBe(0)
   })

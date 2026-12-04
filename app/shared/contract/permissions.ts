@@ -58,6 +58,11 @@ export const PermissionSchema = z.object({
   perDay: z.number().int().min(1),
   /** Stage 1 M3 (N33). `limits.perDay` equals `perDay` (kept for M2's readers). */
   limits: PermissionLimitsSchema,
+  /**
+   * Stage 2 S-41: "Always allow for this routine": the routine it was made for (its name as the routine has it now). It
+   * covers that routine's runs only, and ends when the routine's instruction changes. Absent on a person's own grant.
+   */
+  routine: z.object({ id: z.string(), name: z.string() }).optional(),
   grantedBy: MemberIdSchema,
   grantedAt: InstantSchema,
   /** Display only: the server checks again on remove (N15). */

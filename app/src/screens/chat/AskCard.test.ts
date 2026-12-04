@@ -125,6 +125,17 @@ describe('what the card offers', () => {
     await show({ actionId: 'ac_DDDDDDDDDDDDDDDDDDDDDD', initial: card({ id: 'ac_DDDDDDDDDDDDDDDDDDDDDD' }) })
     expect(host.querySelector('[data-card-always]')).toBeNull()
   })
+  // Stage 2 S-41: a routine's card offers "Always allow for this routine", and the line above names it the same way.
+  test("a routine's card offers Always allow for this routine, and the line says what it covers", async () => {
+    const covers = 'tagging orders “vip”, up to 50 a day, 1 order at a time, in this routine only. Other tags still ask. It ends if the routine’s instruction changes.'
+    await show({ actionId: AC, initial: card({ alwaysCovers: covers, alwaysForRoutine: true }) })
+    expect(buttons()).toEqual(['Allow once', 'Always allow for this routine', 'No'])
+    const line = host.querySelector('[data-card-always]')!
+    expect(line.textContent).toBe(`Always allow for this routine covers ${covers}`)
+    expect(line.querySelector('b')?.textContent).toBe('Always allow for this routine')
+    const always = [...host.querySelectorAll('button')].find(b => label(b) === 'Always allow for this routine')!
+    expect(always.getAttribute('aria-describedby')).toBe(line.id)
+  })
   test('nudged, Always allow is first', async () => {
     await show({ actionId: AC, initial: card({ nudgeAlways: true }) })
     expect(buttons()).toEqual(['Always allow', 'Allow once', 'No'])
@@ -212,6 +223,29 @@ describe('answering', () => {
     await press('Allow once')
     expect(host.querySelector('[role="alert"]')?.textContent).toBe("This isn't there any more.")
     expect(buttons()).toEqual([])
+  })
+  // Stage 2 S-41 (review 1): a routine's Always allow says it holds for that routine; a stale card says it stood as once.
+  test("Always allow for this routine says it holds for the routine until its instruction changes", async () => {
+    fake.answerAction.mockResolvedValueOnce(card({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), alwaysForRoutine: true, can: { ...NONE, undo: true } }))
+    await show({ actionId: AC, initial: card({ alwaysForRoutine: true }) })
+    await press('Always allow for this routine')
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'always', undefined)
+    expect(fake.toasts).toEqual(["Allowed for this routine. It asks again if the routine's instruction changes."])
+  })
+  test('Always allow for this routine on a card whose routine changed says it was allowed once', async () => {
+    fake.answerAction.mockResolvedValueOnce(card({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), alwaysForRoutine: true, routineChanged: true, can: { ...NONE, undo: true } }))
+    await show({ actionId: AC, initial: card({ alwaysForRoutine: true }) })
+    await press('Always allow for this routine')
+    expect(fake.toasts).toEqual(['Allowed once. The routine changed, so it will ask again.'])
+  })
+  test('Undo after a stale routine card was allowed once never says Always allow stays', async () => {
+    fake.answerAction.mockResolvedValueOnce(card({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), alwaysForRoutine: true, routineChanged: true, can: { ...NONE, undo: true } }))
+    fake.undoAction.mockResolvedValueOnce(card({ rev: 3, state: 'undone', can: NONE }))
+    await show({ actionId: AC, initial: card({ alwaysForRoutine: true }) })
+    await press('Always allow for this routine')
+    await press('Undo')
+    expect(fake.toasts).toEqual(['Allowed once. The routine changed, so it will ask again.', 'Taken back. Nothing went out.'])
+    expect(text()).not.toContain('Always allow stays on')
   })
   test('Undo after Always allow says the permission stays and where to remove it', async () => {
     fake.answerAction.mockResolvedValueOnce(card({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), can: { ...NONE, undo: true } }))

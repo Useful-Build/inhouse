@@ -23,13 +23,23 @@
 //      asking for an operation their role can't approve, past steps 1 to 3: exact, never run or ask, whatever the
 //      origin, grants or nudge count, its guardrail the effect's (else `bulk`, else `access`); every other exact card is
 //      the asker's, and nothing is refused `needs_admin` any more.
+// Stage 2 S-41 ("Always allow for this routine"), written before the code. I4 changes from "a routine never runs" to:
+//  I4. a routine runs only under a grant made for that routine at its current instruction (I1's reference, which now
+//      holds the routine rules too); a routine's call that carries no routine never runs;
+//  I12. a changed instruction ends the grant: the same call with the routine's instruction changed (another digest)
+//      never runs under it, whatever else holds;
+//  I13. another routine never uses it, and neither does a chat or a job: a routine grant covers only its own routine's
+//      calls, and a person's grant never covers a routine's call;
+//  I14. excluded operation kinds never get it: a routine's call with any effect flag (money, customer data, destructive,
+//      access, a connected tool's `unreviewed`) or over the bulk threshold is never `run` or `ask` (so its card never
+//      offers Always allow), whatever routine grants exist; and a routine's `ask` never nudges.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { decideCore } from './decide.ts'
 import { POLICY_REV } from './policy.ts'
 import { resolve } from './resolve.ts'
-import { OPS, RUSH_TAGS, VIP_TAGS, ceilingsArb, ctxArb, grantArb, policyRevArb, recordsArb, unitsArb } from './test-arbitraries.ts'
-import type { Asker, DecideFacts, GrantFacts, Resolved, ResolveFacts, WriteOperationKey } from './types.ts'
+import { OPS, ROUTINE_A, ROUTINE_B, RUSH_TAGS, SHA_2, VIP_TAGS, ceilingsArb, ctxArb, grantArb, policyRevArb, recordsArb, unitsArb } from './test-arbitraries.ts'
+import type { Asker, DecideCtx, DecideFacts, GrantFacts, Resolved, ResolveFacts, WriteOperationKey } from './types.ts'
 
 const ASKER_ID = 'm_asker'
 
@@ -56,7 +66,7 @@ const caseArb = fc.tuple(resolvedArb, ctxArb(ASKER_ID, true)).chain(([r, ctx]) =
   ctx: fc.constant(ctx),
   f: fc.record({
     ceiling: fc.constant(ceiling),
-    grants: fc.integer({ min: 0, max: 4 }).chain(n => fc.tuple(...Array.from({ length: n }, (_, i) => grantArb(r, ceiling, ctx.asker, i, { other: 'm_other' })))),
+    grants: fc.integer({ min: 0, max: 4 }).chain(n => fc.tuple(...Array.from({ length: n }, (_, i) => grantArb(r, ceiling, ctx.asker, i, { other: 'm_other' }, ctx.routine ?? null)))),
     allowOnceCount: fc.integer({ min: 0, max: 5 }),
   }) as fc.Arbitrary<DecideFacts>,
 })))
@@ -64,13 +74,23 @@ const caseArb = fc.tuple(resolvedArb, ctxArb(ASKER_ID, true)).chain(([r, ctx]) =
 // ---------- the reference, written from N9's words ----------
 
 const rank = (role: 'member' | 'admin') => (role === 'admin' ? 2 : 1)
-/** I1's reference: which grants cover this action for this asker. */
-function covering(f: DecideFacts, asker: Asker, r: Resolved): GrantFacts[] {
+/**
+ * S-41's rule, written from the tracker's words: a routine grant only for its own routine's call at the same instruction;
+ * a person's grant only for a chat's or a job's call.
+ */
+function routineOk(g: GrantFacts, ctx: Pick<DecideCtx, 'origin' | 'routine'>): boolean {
+  const call = ctx.origin === 'routine' ? ctx.routine ?? null : null
+  const grant = g.routine ?? null
+  if (ctx.origin !== 'routine') return grant === null
+  return call !== null && grant !== null && grant.id === call.id && grant.instructionSha === call.instructionSha
+}
+/** I1's reference: which grants cover this action for this asker, from this origin. */
+function covering(f: DecideFacts, asker: Asker, r: Resolved, ctx: Pick<DecideCtx, 'origin' | 'routine'>): GrantFacts[] {
   const c = f.ceiling[r.operation]
   if (!c) return []
   return f.grants.filter(g => {
     const holderOk = g.holder === 'brand' ? g.grantedRole === 'admin' : g.holder === `member:${asker.memberId}` && rank(asker.role) >= rank(g.grantedRole)
-    return holderOk && g.revokedAtMs === null && g.accountId === r.accountId && g.accountGen === r.accountGen &&
+    return holderOk && routineOk(g, ctx) && g.revokedAtMs === null && g.accountId === r.accountId && g.accountGen === r.accountGen &&
       g.operation === r.operation && g.scopeKey === r.scopeKey && g.ceilingRev === c.loweredRev &&
       g.policyRev === POLICY_REV && r.policyRev === POLICY_REV
   })
@@ -80,16 +100,16 @@ const enabled = (f: DecideFacts, r: Resolved) => f.ceiling[r.operation]?.enabled
 /** Within the ceiling's largest single call (N23). */
 const withinCeiling = (f: DecideFacts, r: Resolved) => r.units <= (f.ceiling[r.operation]?.unitsMax ?? 0)
 /** The covering grants whose own largest call admits these units. */
-const admitting = (f: DecideFacts, asker: Asker, r: Resolved) => covering(f, asker, r).filter(g => r.units <= g.unitsMax)
+const admitting = (f: DecideFacts, asker: Asker, r: Resolved, ctx: Pick<DecideCtx, 'origin' | 'routine'>) => covering(f, asker, r, ctx).filter(g => r.units <= g.unitsMax)
 
 describe('decideCore', () => {
   test.prop([caseArb])('I1: never runs without a live covering grant, and runs under one when it may', ({ r, ctx, f }) => {
     const v = decideCore(f, ctx, r)
     if (v.verdict === 'run') {
       expect(ctx.asker).not.toBeNull()
-      expect(admitting(f, ctx.asker as Asker, r).map(g => g.id)).toContain(v.grantId)
+      expect(admitting(f, ctx.asker as Asker, r, ctx).map(g => g.id)).toContain(v.grantId)
     }
-    if (enabled(f, r) && withinCeiling(f, r) && ctx.asker && (ctx.asker.role === 'admin' || r.memberMay) && !guardrailed(f, r) && ctx.origin !== 'routine' && admitting(f, ctx.asker, r).length > 0) {
+    if (enabled(f, r) && withinCeiling(f, r) && ctx.asker && (ctx.asker.role === 'admin' || r.memberMay) && !guardrailed(f, r) && admitting(f, ctx.asker, r, ctx).length > 0) {
       expect(v.verdict).toBe('run')
     }
   })
@@ -106,8 +126,58 @@ describe('decideCore', () => {
     expect(decideCore(f, ctx, r)).toEqual({ verdict: 'refuse', reason: 'over_ceiling' })
   })
 
-  test.prop([caseArb])('I4: a routine never runs', ({ r, ctx, f }) => {
-    expect(decideCore(f, { ...ctx, origin: 'routine' }, r).verdict).not.toBe('run')
+  test.prop([caseArb])('I4: a routine runs only under its own routine\'s grant at its current instruction', ({ r, ctx, f }) => {
+    fc.pre(ctx.origin === 'routine')
+    const v = decideCore(f, ctx, r)
+    if (v.verdict === 'run') {
+      const g = f.grants.find(x => x.id === v.grantId)!
+      expect(g.routine).toEqual(ctx.routine)
+      expect(ctx.routine).not.toBeNull()
+    }
+    // A routine's call that carries no routine (changed since its run started, or gone) never runs.
+    expect(decideCore(f, { ...ctx, routine: null }, r).verdict).not.toBe('run')
+    expect(decideCore(f, { ...ctx, routine: undefined }, r).verdict).not.toBe('run')
+  })
+
+  test.prop([caseArb])('I12: a changed instruction ends the grant', ({ r, ctx, f }) => {
+    fc.pre(ctx.origin === 'routine' && !!ctx.routine)
+    const call = ctx.routine!
+    const v = decideCore(f, ctx, r)
+    // The routine's instruction changes: its digest is another one. No grant made under the old one runs the call.
+    const changed = { ...call, instructionSha: call.instructionSha === SHA_2 ? '3'.repeat(64) : SHA_2 }
+    const after = decideCore(f, { ...ctx, routine: changed }, r)
+    if (after.verdict === 'run') expect(f.grants.find(g => g.id === after.grantId)!.routine?.instructionSha).toBe(changed.instructionSha)
+    if (v.verdict === 'run') expect(after).not.toEqual(v)
+    // With only the grants made under the old instruction, the changed routine is asked again (or refused or exact first).
+    const old = { ...f, grants: f.grants.filter(g => g.routine?.instructionSha === call.instructionSha) }
+    expect(decideCore(old, { ...ctx, routine: changed }, r).verdict).not.toBe('run')
+  })
+
+  test.prop([caseArb])('I13: another routine, a chat or a job never uses a routine\'s grant; a person\'s grant never runs a routine', ({ r, ctx, f }) => {
+    const routineGrants = { ...f, grants: f.grants.filter(g => g.routine) }
+    // From a chat or a job, routine grants cover nothing.
+    for (const origin of ['chat', 'job'] as const) expect(decideCore(routineGrants, { ...ctx, origin, routine: null }, r).verdict).not.toBe('run')
+    // From another routine (any instruction), nothing made for this one covers it.
+    const mine = ctx.origin === 'routine' && ctx.routine ? ctx.routine : ROUTINE_A
+    const other = mine.id === ROUTINE_A.id ? ROUTINE_B : ROUTINE_A
+    const forMine = { ...f, grants: f.grants.filter(g => g.routine?.id === mine.id) }
+    for (const sha of [mine.instructionSha, SHA_2]) expect(decideCore(forMine, { ...ctx, origin: 'routine', routine: { id: other.id, instructionSha: sha } }, r).verdict).not.toBe('run')
+    // A person's grants never run a routine's call.
+    const persons = { ...f, grants: f.grants.filter(g => !g.routine) }
+    expect(decideCore(persons, { ...ctx, origin: 'routine', routine: mine }, r).verdict).not.toBe('run')
+  })
+
+  test.prop([caseArb])('I14: an excluded kind (money, customer, destructive, access, connected tool, bulk) never gets a routine grant or its offer', ({ r, ctx, f }) => {
+    fc.pre(ctx.origin === 'routine' && guardrailed(f, r))
+    // Every grant made for this routine at this instruction, covering in every other way: still never run or ask.
+    const all = { ...f, grants: f.grants.map(g => ({ ...g, routine: ctx.routine ?? ROUTINE_A })) }
+    for (const facts of [f, all]) expect(['exact', 'refuse']).toContain(decideCore(facts, ctx, r).verdict)
+  })
+
+  test.prop([caseArb])('I14: a routine\'s ask never nudges', ({ r, ctx, f }) => {
+    fc.pre(ctx.origin === 'routine')
+    const v = decideCore({ ...f, allowOnceCount: 9 }, ctx, r)
+    if (v.verdict === 'ask') expect(v.nudge).toBe(false)
   })
 
   test.prop([caseArb])('I5: no one to ask is refused, and a member never runs or asks for what their role can\'t approve', ({ r, ctx, f }) => {
@@ -125,8 +195,8 @@ describe('decideCore', () => {
     fc.pre(enabled(f, r) && withinCeiling(f, r) && ctx.asker !== null && (ctx.asker.role === 'admin' || r.memberMay) && !guardrailed(f, r))
     const asker = ctx.asker as Asker
     const v = decideCore(f, ctx, r)
-    if (ctx.origin === 'routine') expect(v).toEqual({ verdict: 'ask', nudge: false })
-    else if (covering(f, asker, r).length === 0) expect(v).toEqual({ verdict: 'ask', nudge: f.allowOnceCount >= 3 })
+    if (covering(f, asker, r, ctx).length > 0) return
+    expect(v).toEqual({ verdict: 'ask', nudge: ctx.origin !== 'routine' && f.allowOnceCount >= 3 })
   })
 
   test.prop([caseArb])('I9: never runs past a limit: over the ceiling\'s largest call is over_limit, and a run is within its grant\'s', ({ r, ctx, f }) => {
@@ -144,11 +214,11 @@ describe('decideCore', () => {
   })
 
   test.prop([caseArb])('I10: units_max is per call: a covering grant runs what it admits, whatever its daily count, else exact count', ({ r, ctx, f }) => {
-    fc.pre(enabled(f, r) && withinCeiling(f, r) && ctx.asker !== null && (ctx.asker.role === 'admin' || r.memberMay) && !guardrailed(f, r) && ctx.origin !== 'routine')
+    fc.pre(enabled(f, r) && withinCeiling(f, r) && ctx.asker !== null && (ctx.asker.role === 'admin' || r.memberMay) && !guardrailed(f, r))
     const asker = ctx.asker as Asker
-    fc.pre(covering(f, asker, r).length > 0)
+    fc.pre(covering(f, asker, r, ctx).length > 0)
     const v = decideCore(f, ctx, r)
-    if (admitting(f, asker, r).length > 0) expect(v.verdict).toBe('run')
+    if (admitting(f, asker, r, ctx).length > 0) expect(v.verdict).toBe('run')
     else expect(v).toEqual({ verdict: 'exact', guardrail: 'count', approver: 'asker' })
     // The daily count never enters the decision: any perDay gives the same verdict.
     expect(decideCore({ ...f, grants: f.grants.map(g => ({ ...g, perDay: 1 })) }, ctx, r)).toEqual(v)

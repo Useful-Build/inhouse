@@ -6,12 +6,17 @@
 // Stage 2 A4: revision 3 (both tag operations' scope is `{ shop, tags }`, one exact tag set). Every grant made under 2
 // (store-wide) and every action approved under 2 and not yet sent covers nothing, by the rule in `covers` and the claim
 // guard. No real brand holds a grant (house has never had the write app), so nothing real lapses.
+// Stage 2 S-41: revision 4 ("Always allow for this routine": a grant may be made for one routine, and decide's step 6
+// lets a routine's call run under its own routine's grant). Raised so code on revision 3 (an older Worker during a
+// deploy) never uses a grant made under 4: its `covers` doesn't know a routine grant and would let a chat use one. Every
+// grant made under 3 and every approval under 3 not yet sent covers nothing, as with revision 3; still no real brand
+// holds one.
 
 import { RevokeReasonSchema } from '../../shared/contract/audit.ts'
 import { BULK_THRESHOLD_MAX } from '../../shared/contract/ceiling.ts'
 import type { RevokeReason } from '../../shared/contract/audit.ts'
 
-export const POLICY_REV = 3
+export const POLICY_REV = 4
 
 /**
  * More records than this is always an exact approval (D3), never covered by "Always allow": the most the ceiling's

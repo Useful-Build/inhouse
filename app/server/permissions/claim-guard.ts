@@ -10,9 +10,12 @@
 //  - the asker is still an active person whose role may do the operation, or (Stage 1 M3-X, N25) the row is an admins
 //    card (`approver_kind = 'admins'`, never grant-backed): a member asked for what only an admin may approve;
 //  - for Slack, the channel is still listed;
-//  - and either (a) `grant_id` set: not a routine's action, not an admins card, no guardrail (no effect flag, at most the ceiling's
+//  - and either (a) `grant_id` set: not an admins card, no guardrail (no effect flag, at most the ceiling's
 //    `bulk_threshold` records), the grant live and covering (decide.ts `covers`), its `units_max` admitting the row's
-//    units, and an unreleased use row for this action and revision; or (b) no grant:
+//    units, and an unreleased use row for this action and revision. Stage 2 S-41: a routine's row only under a grant
+//    for the row's own routine at the row's instruction digest, the routine not deleted (a changed instruction revokes
+//    the grant in the routine's own write, routines/store.ts); any other row only under a person's grant (no routine).
+//    The row must carry `routine_id` and `instruction_sha` (0895); or (b) no grant:
 //    the approver is still an active person whose role may do the operation; for an admins card, still an active admin
 //    (an admin demoted or removed during the hold stops the claim).
 // The outbox adds its own gate checks (state, revision, hold, epoch, pause generation). Every value is a bound parameter
@@ -59,7 +62,7 @@ export function claimGuardSql(alias: string, table: GuardTable = OPERATIONS): { 
   AND (NOT ${inList(`${a}.operation`, slack)} OR EXISTS (SELECT 1 FROM notify_channels nc
     WHERE nc.channel_id = json_extract(${a}.scope_json, '$.channelId') AND nc.removed_at_ms IS NULL))
   AND (
-    (${a}.grant_id IS NOT NULL AND ${a}.origin <> 'routine' AND ${a}.approver_kind = 'person' AND NOT ${inList(`${a}.operation`, effectful)}
+    (${a}.grant_id IS NOT NULL AND ${a}.approver_kind = 'person' AND NOT ${inList(`${a}.operation`, effectful)}
       AND EXISTS (SELECT 1 FROM permission_grants g
         JOIN permission_ceiling gc ON gc.operation = g.operation AND gc.enabled = 1
         JOIN members gm ON gm.id = ${a}.asked_by
@@ -67,6 +70,10 @@ export function claimGuardSql(alias: string, table: GuardTable = OPERATIONS): { 
           AND g.account_gen = ${a}.account_gen AND g.operation = ${a}.operation AND g.scope_key = ${a}.scope_key
           AND g.ceiling_rev = gc.lowered_rev AND g.policy_rev = ?
           AND ${a}.records <= gc.bulk_threshold AND ${a}.units <= g.units_max
+          AND (CASE WHEN ${a}.origin = 'routine'
+            THEN g.routine_id IS NOT NULL AND g.routine_id = ${a}.routine_id AND g.instruction_sha = ${a}.instruction_sha
+              AND EXISTS (SELECT 1 FROM routines rt WHERE rt.id = g.routine_id AND rt.deleted_at_ms IS NULL)
+            ELSE g.routine_id IS NULL END)
           AND ((g.holder = 'member:' || ${a}.asked_by AND (gm.role = 'admin' OR g.granted_role = 'member'))
             OR (g.holder = 'brand' AND g.granted_role = 'admin')))
       AND EXISTS (SELECT 1 FROM permission_uses u WHERE u.action_id = ${a}.id AND u.action_rev = ${a}.rev
