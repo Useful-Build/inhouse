@@ -189,7 +189,8 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
     const before = state.current
     sent.then(next => {
       take(next)
-      if (b.kind === 'answer' && b.choice === 'always') setAllowedAlways(true)
+      // A stale routine card stood as Allow once (S-41): no permission was made, so Undo mustn't say one stays.
+      if (b.kind === 'answer' && b.choice === 'always' && !next.routineChanged) setAllowedAlways(true)
       if (b.kind === 'answer' && covers) setLeftOver(Math.max(0, tipSeen.current - covers.upTo))
       // The pressed button is gone with the old state: keep the keyboard on the card (the list stays open for an item).
       // From the list (#581): it gives focus to the heading as it closes, not back to "See all".

@@ -238,6 +238,15 @@ describe('answering', () => {
     await press('Always allow for this routine')
     expect(fake.toasts).toEqual(['Allowed once. The routine changed, so it will ask again.'])
   })
+  test('Undo after a stale routine card was allowed once never says Always allow stays', async () => {
+    fake.answerAction.mockResolvedValueOnce(card({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), alwaysForRoutine: true, routineChanged: true, can: { ...NONE, undo: true } }))
+    fake.undoAction.mockResolvedValueOnce(card({ rev: 3, state: 'undone', can: NONE }))
+    await show({ actionId: AC, initial: card({ alwaysForRoutine: true }) })
+    await press('Always allow for this routine')
+    await press('Undo')
+    expect(fake.toasts).toEqual(['Allowed once. The routine changed, so it will ask again.', 'Taken back. Nothing went out.'])
+    expect(text()).not.toContain('Always allow stays on')
+  })
   test('Undo after Always allow says the permission stays and where to remove it', async () => {
     fake.answerAction.mockResolvedValueOnce(card({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), can: { ...NONE, undo: true } }))
     fake.undoAction.mockResolvedValueOnce(card({ rev: 3, state: 'undone', can: NONE }))
