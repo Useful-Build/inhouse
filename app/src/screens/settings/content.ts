@@ -463,7 +463,7 @@ export function settingsPage(tab: string, env: Env): Page {
     'team-memory': { title: 'Team memory', sections: [
       ...waitingMem,
       ...teamMem,
-      { label: 'How your Inhouse agent learns', rows: [R('Ask before saving a team rule', "On: all new and changed team rules wait for an admin's OK. Off: rules from an admin's chat count at once; rules from other chats still wait.", 'toggle', '', 0, 'm:ask', true), teach] },
+      { label: 'How your Inhouse agent learns', rows: [R('Ask before saving a team rule', "On: all new and changed team rules wait for an admin's OK. Off: rules from an admin's chat count at once; rules from other chats and from routines still wait.", 'toggle', '', 0, 'm:ask', true), teach] },
     ] },
     'team-members': { title: 'Members', sections: [
       { label: team.length === 1 ? '1 person' : `${team.length} people`, rows: [...team.map(m => {

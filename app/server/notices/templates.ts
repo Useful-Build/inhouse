@@ -1,8 +1,9 @@
 // The bell's fixed notices (p4-w4 section 2, revisions 3.2): a literal table, one row per template. A row names its
 // fields (counts and fixed codes, see ../activity/fields.ts) and fills `{field}` slots at read time; `{person}` is the
 // notice's `person_id` rendered from the members table. `body: { max }` marks the templates that may carry plain text
-// (P5 and P6 content, in code points); every other template refuses a body. P5 W4 adds its eleven rows here as lines
-// only (`notify_message`, `notify_report` at 1,622; the nine system kinds at 300): p5-w4.md section 3.
+// (P5 and P6 content, in code points); every other template refuses a body. P5 W4 added its eleven rows here as lines
+// only (`notify_message`, `notify_report` at 1,622; the nine system kinds at 300): p5-w4.md section 3. Stage 2 A5 (L4)
+// added the four attributed agent rows (`notify_chat_*` naming `{person}`, `notify_routine_*`), also at 1,622.
 import type { FieldSpec } from '../activity/fields.ts'
 
 export interface NoticeTemplate {
