@@ -365,7 +365,7 @@ export function settingsPage(tab: string, env: Env): Page {
   const waitingRows: Row[] = !w ? [] : w.state.status === 'failed'
     ? [{ ...R("Couldn't load what waits for your OK.", '', 'button', 'Retry', 0, undefined, undefined, w.retry), can: 'approveMemory' as const, busy: w.state.reading }]
     : w.state.facts.map(l => ({
-      ...R(l.text, memorySource(l, now), 'button', 'Approve', 0, undefined, undefined, () => w.decide(l.key, true)),
+      ...R(l.text, l.note ? `${l.note} · ${memorySource(l, now)}` : memorySource(l, now), 'button', 'Approve', 0, undefined, undefined, () => w.decide(l.key, true)),
       can: 'approveMemory' as const,
       ariaLabel: `Approve: ${l.text}`,
       busy: w.state.deciding.has(l.key),
