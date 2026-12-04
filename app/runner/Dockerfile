@@ -21,15 +21,19 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends python3-pip=23.0.1+dfsg-1 \
  && rm -rf /var/lib/apt/lists/*
 COPY runner/image/python/requirements.txt /tmp/requirements.txt
+# The wheels' command-line scripts (bin/: f2py, fonttools, ...) and data files (share/: man pages) aren't for the image:
+# nothing on PATH would find them, and f2py would look for a compiler the image doesn't have.
 RUN pip install --no-deps --require-hashes --only-binary=:all: --no-cache-dir --disable-pip-version-check \
-      --target /usr/local/lib/python3.11/dist-packages -r /tmp/requirements.txt
+      --target /usr/local/lib/python3.11/dist-packages -r /tmp/requirements.txt \
+ && rm -rf /usr/local/lib/python3.11/dist-packages/bin /usr/local/lib/python3.11/dist-packages/share
 
 FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1
 # - bubblewrap, socat: the Agent SDK's Bash sandbox on Linux (ripgrep ships inside the CLI).
 # - tini: PID 1 reaps orphans, so a session's leftovers don't linger as zombies the pool's release would wait on.
 # - python3 and its libraries: the file skills (PDF, Word, spreadsheet; decision Q7). Pillow and lxml (which reportlab
 #   and python-docx install anyway) serve matplotlib and python-pptx too, so they are pinned here; the rest of S-09's
-#   libraries come from the wheels stage above. Bash stays without network, so the agent can't add more.
+#   libraries, and openpyxl (pandas 3.1 needs 3.1.5, Debian has 3.0.9), come from the wheels stage above. Bash stays
+#   without network, so the agent can't add more.
 # - ca-certificates: the system trust store the entrypoint adds Cloudflare's intercept CA to (update-ca-certificates),
 #   so Python and other OpenSSL tools trust the HTTPS intercept too. Pinned to bookworm-security's version
 #   (packages.debian.org, read 2026-11-20).
@@ -48,7 +52,6 @@ RUN apt-get update \
       python3-reportlab=3.6.12-1+deb12u1 \
       python3-pypdf=3.4.1-1+deb12u1 \
       python3-docx=0.8.11+dfsg1-5 \
-      python3-openpyxl=3.0.9-1 \
       python3-pil=9.4.0-1.1+deb12u1 \
       python3-lxml=4.9.2-1+deb12u1 \
  && rm -rf /var/lib/apt/lists/*

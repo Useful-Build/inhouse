@@ -9,8 +9,13 @@
 # scipy pulls python3-pythran, which brings g++, gcc, boost and openblas headers: +923 MB on disk against about +200 MB
 # here (PR #907). python-pptx isn't packaged by Debian at all.
 #
+# openpyxl is a wheel too (with et-xmlfile): pandas 3.1 reads and writes .xlsx through openpyxl 3.1.5 or later, and
+# Debian's is 3.0.9 (nothing else in the image depends on Debian's). typing-extensions shadows Debian's 4.4.0, which
+# pypdf pulls in.
+#
 # From Debian instead (pinned in the Dockerfile): Pillow and lxml, which reportlab and python-docx already install,
-# so matplotlib and python-pptx use those copies rather than a second one. Left out on purpose: XlsxWriter (python-pptx's
+# so matplotlib and python-pptx use those copies rather than a second one. lxml 4.9.2 is older than pandas wants for
+# its XML and HTML readers (lxml 6), so `read_html`, `read_xml` and `to_xml` don't work; the spreadsheet skill says so. Left out on purpose: XlsxWriter (python-pptx's
 # native charts only: their embedded workbook turns outside text starting with `=` into a formula), scipy and sympy.
 #
 # The wheels, as published:
@@ -33,6 +38,8 @@
 #   packaging-26.3-py3-none-any.whl  2026-08-04  129956 bytes
 #   python_pptx-1.0.2-py3-none-any.whl  2024-08-07  472788 bytes
 #   typing_extensions-4.12.2-py3-none-any.whl  2024-06-07  37438 bytes
+#   openpyxl-3.1.5-py2.py3-none-any.whl  2024-06-28
+#   et_xmlfile-2.0.0-py3-none-any.whl  2024-10-25
 
 numpy==2.4.6 --hash=sha256:89cd468399cfd2504718f0ba50e410dca55a170b61a02ad92bb18c8a65186e93 --hash=sha256:0ab0a9c4ffb1a6d95ef519fe4247dba8eb6b18ad93999f76b7f657039acabd47
 pandas==3.1.1 --hash=sha256:4f1602f614bb83f443381dbcbb94c4ac764b2e50c8d6c965614c5cd83e328c47 --hash=sha256:593fb29eb5e51ab77ee37bda7ab2232aa1077088af7b4acbd18ca2f43f6c02f5
@@ -48,3 +55,5 @@ tzdata==2026.6 --hash=sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e
 packaging==26.3 --hash=sha256:d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c
 python-pptx==1.0.2 --hash=sha256:160838e0b8565a8b1f67947675886e9fea18aa5e795db7ae531606d68e785cba
 typing-extensions==4.12.2 --hash=sha256:04e5ca0351e0f3f85c6853954072df659d0d13fac324d0072316b67d7794700d
+openpyxl==3.1.5 --hash=sha256:5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2
+et-xmlfile==2.0.0 --hash=sha256:7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa

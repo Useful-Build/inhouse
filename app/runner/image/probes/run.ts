@@ -718,6 +718,11 @@ import importlib.util
 from matplotlib import font_manager
 print("FONT=%s" % font_manager.findfont("DejaVu Sans", fallback_to_default=False))
 print("HEAVY=%s" % ",".join(m for m in ("scipy", "sympy", "pythran", "xlsxwriter") if importlib.util.find_spec(m) is not None))
+import openpyxl
+xlsx = os.path.join(tmp, "units.xlsx")
+df.to_excel(xlsx, index=False)
+back = pandas.read_excel(xlsx)
+print("XLSX=%s openpyxl %s" % ("ok" if back.equals(df) or back.astype(str).equals(df.astype(str)) else "BAD", openpyxl.__version__))
 prs = Presentation()
 s = prs.slides.add_slide(prs.slide_layouts[5])
 s.shapes.title.text = "Units"
@@ -790,6 +795,8 @@ async function probeImageTools() {
     `font ${line('FONT')}`,
   )
   record('image-tools.no-scipy-sympy-pythran-xlsxwriter', line('HEAVY') === '', `importable: ${JSON.stringify(line('HEAVY'))}`)
+  // pandas 3.1 reads and writes .xlsx through openpyxl 3.1.5 or later (the wheel; Debian's 3.0.9 made read_excel fail).
+  record('image-tools.pandas-xlsx-round-trip', line('XLSX') === 'ok openpyxl 3.1.5', `${line('XLSX')}`)
   record(
     'image-tools.matplotlib-cache-without-warning',
     line('MPLCONFIGDIR') === `${dirname(bashTmp)}/matplotlib` && !py.includes('Matplotlib created a temporary') && !/is not a writable directory/.test(py),
@@ -836,9 +843,20 @@ async function probeImageTools() {
   fact('image.disk-use-mb', du.out.replace(/\s+/g, ' ').trim())
   // No compiler in the image (Wasim's pick B, 2026-12-04): Debian's matplotlib chain brought gcc and g++; the wheels don't.
   // Looked up as root on root's PATH and the session's, so a compiler anywhere on either is seen.
-  const cc = await runCommand('bash', ['-c', 'for c in gcc cc g++ c++ clang cpp x86_64-linux-gnu-gcc-12 aarch64-linux-gnu-gcc-12; do PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin command -v "$c"; done; true'])
-  const control = await runCommand('bash', ['-c', 'command -v sh'])
-  record('image.no-compiler', cc.code === 0 && cc.out.trim() === '' && control.out.trim() !== '', `compilers found: ${JSON.stringify(cc.out.trim())} | control (sh): ${control.out.trim()}`)
+  // Every name a compiler, assembler, linker or build tool goes by, and the Debian packages that carry them; `sh` and the
+  // `dash` package in the same loops are the controls (the lookups must find what is there).
+  const cc = await runCommand('bash', [
+    '-c',
+    'export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; ' +
+      'for c in sh gcc gcc-12 cc g++ g++-12 c++ clang cpp cpp-12 as ld make x86_64-linux-gnu-gcc-12 aarch64-linux-gnu-gcc-12; do command -v "$c" >/dev/null && echo "BIN $c"; done; ' +
+      'for p in dash gcc gcc-12 g++ g++-12 cpp cpp-12 binutils libc6-dev make build-essential; do dpkg-query -W -f "\\${Status}" "$p" 2>/dev/null | grep -q "install ok installed" && echo "PKG $p"; done; true',
+  ])
+  const found = cc.out.trim().split('\n').filter((l) => l !== '')
+  record(
+    'image.no-compiler',
+    cc.code === 0 && found.includes('BIN sh') && found.includes('PKG dash') && found.length === 2,
+    `found: ${JSON.stringify(found)} (sh and dash are the controls)`,
+  )
 }
 
 async function probeLongTmpdir() {
