@@ -207,11 +207,12 @@ export function Library() {
   const empty = !loading && files.length === 0
   // A phone shows one list, whatever view was picked on a desktop.
   const shownView = phone ? 'list' : view
+  // The input sits outside the header, which swaps its actions when the files arrive: a file picked then isn't lost with a remounted input.
+  const uploadInputEl = demo === null ? (
+    <input ref={uploadInput} type="file" multiple hidden aria-label="Files to upload" onChange={e => { void upload([...(e.target.files ?? [])]); e.target.value = '' }} />
+  ) : null
   const uploadButton = demo === null ? (
-    <>
-      <input ref={uploadInput} type="file" multiple hidden aria-label="Files to upload" onChange={e => { void upload([...(e.target.files ?? [])]); e.target.value = '' }} />
-      <Button variant="outline" size="lg" className={cn(phone && TAP_ROW)} onClick={() => uploadInput.current?.click()}><Icon name="upload_file" size={17} />Upload</Button>
-    </>
+    <Button variant="outline" size="lg" className={cn(phone && TAP_ROW)} onClick={() => uploadInput.current?.click()}><Icon name="upload_file" size={17} />Upload</Button>
   ) : null
   const selectButton = (
     <Button variant="outline" size="lg" aria-pressed={selecting} className={cn(phone && TAP_ROW)} onClick={() => (selecting ? endSelect() : setSelecting(true))}>
@@ -233,6 +234,7 @@ export function Library() {
       </aside>
 
       <section ref={filesArea} aria-label={title} className={phone ? 'min-w-0 flex-1' : 'flex min-h-0 min-w-0 flex-1 flex-col'}>
+        {uploadInputEl}
         <PageHeader title={title} truncate actions={phone || empty ? (uploadButton ?? undefined) : <>
           <Select label="Sort" value={sort} options={SORTS} onChange={v => setSort(v as Sort)} minWidth={120} />
           <Segmented label="View" value={view} options={VIEWS} onChange={setView} />

@@ -7,9 +7,9 @@
 // frame's script stopped running at all.
 // Plain Playwright `test`, not the CSP guard (../support/test-build): the page in the frame breaks the CSP on purpose,
 // and every one of those violations is the result this spec wants. The app's own page is checked for none below.
-import { readFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
+import type { Request } from '@playwright/test'
 import { open, originFor, signInAs } from '../support/clients/real.js'
 
 const META = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"><meta http-equiv="x-dns-prefetch-control" content="off"><script>for(const k of['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection'])Object.defineProperty(globalThis,k,{value:undefined,writable:false,configurable:false})</script>`
@@ -33,8 +33,9 @@ test('S-20: the HTML preview runs its own script in a sandbox that reads no cook
   const origin = originFor('dana')
   await context.addCookies([{ name: 'e2e_secret', value: 'not-for-the-frame', url: origin }])
 
-  const requests: { url: string; main: boolean }[] = []
-  page.on('request', r => { requests.push({ url: r.url(), main: r.frame() === page.mainFrame() }) })
+  // Every request the page or its frame started; one the CSP stopped before it left is told by its failure.
+  const requests: Request[] = []
+  page.on('request', r => { requests.push(r) })
   await open(page, 'dana', '#/library')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
   // A violation event fires only in the document that broke the policy, so this list is the app page's alone.
@@ -64,16 +65,24 @@ test('S-20: the HTML preview runs its own script in a sandbox that reads no cook
   // The frame's only request is its preview: no /api call, no picture and no fetch to any address left it.
   const src = await frameEl.getAttribute('src')
   expect(src).toMatch(/^\/api\/library\/f_[A-Za-z0-9_-]+\/preview$/)
-  expect(requests.filter(r => !r.main).map(r => r.url)).toEqual([`${origin}${src}`])
-  expect(requests.filter(r => !r.url.startsWith(`${origin}/`)).map(r => r.url)).toEqual([])
+  const blocked = (r: Request) => r.failure()?.errorText === 'csp'
+  const left = requests.filter(r => !blocked(r))
+  expect(left.filter(r => r.frame() !== page.mainFrame()).map(r => r.url())).toEqual([`${origin}${src}`])
+  expect(left.filter(r => !r.url().startsWith(`${origin}/`)).map(r => r.url())).toEqual([])
+  // The picture was tried and the CSP stopped it in the browser (img-src data:): it never reached the network.
+  expect(requests.filter(blocked).map(r => r.url())).toContain('https://example.com/pixel.png')
   expect(await page.evaluate(() => (window as unknown as { appViolations: string[] }).appViolations)).toEqual([])
 
+  // The button saves the file from its download route. The bytes are read through the context's own request client:
+  // the browser's download manager doesn't send this harness's sign-in header (a real browser sends Access's cookie).
   const download = page.waitForEvent('download')
   await viewer.getByRole('button', { name: 'Download' }).click()
-  const file = await download
-  expect(file.suggestedFilename()).toBe(name)
-  const saved = readFileSync((await file.path())!, 'utf8')
-  expect(saved).toBe(PAGE.replace('<!DOCTYPE html>', `<!DOCTYPE html>${META}`))
+  const route = src!.replace(/\/preview$/, '/download')
+  expect((await download).url()).toBe(`${origin}${route}`)
+  const saved = await page.request.get(`${origin}${route}`)
+  expect(saved.status()).toBe(200)
+  expect(saved.headers()['content-disposition']).toContain(`filename*=UTF-8''${encodeURIComponent(name)}`)
+  expect(await saved.text()).toBe(PAGE.replace('<!DOCTYPE html>', `<!DOCTYPE html>${META}`))
 
   // Opened as its own tab (no frame, no sandbox attribute around it), the preview answers nothing (review round 1).
   const tab = await page.goto(`${origin}${src}`)
