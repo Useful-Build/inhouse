@@ -11,15 +11,21 @@ export const PROMPT_DIAGRAM_TYPES = [
 export type PromptDiagramType = (typeof PROMPT_DIAGRAM_TYPES)[number]
 
 /**
+ * Where the page Mermaid draws in is served (S-02b): the chat's sandboxed diagram frame. build-support/diagram-frame.ts
+ * builds it into both builds, public/_headers gives it its no-network CSP, src/screens/chat/markdown/diagram-frame.ts frames it.
+ */
+export const DIAGRAM_FRAME_URL = '/diagram-frame'
+
+/**
  * One diagram per way Mermaid 12.3.0 would fetch an address while it draws: an image shape (two key forms), HTML in a
  * label and in a note, a sequence participant's icon (also on the diagram's first line and after a block's `end`) or
  * details, an address in a style, and an address spelled with character references (`&#117;rl(`) in a state `classDef`,
  * a class `style` and a `<br style>` in an architecture label, and addresses joined by Mermaid's own preprocessing (a
- * directive, or the `;` it drops from a `style` or `classDef` line). The chat refuses each before Mermaid
- * sees it (src/screens/chat/markdown/diagram-svg.ts checkSource). The demo answers "the diagrams that load images" with
- * these (src/agent/mock-script.ts); e2e/diagram-types.spec.ts checks every card shows its source and the page requests
- * nothing while they render; each parses as Mermaid (src/agent/mock-diagrams.test.ts), so each would draw, and fetch its
- * `/fetch-probe/` address, if the check let it through.
+ * directive, or the `;` it drops from a `style` or `classDef` line). Until S-02b the chat refused each before Mermaid saw
+ * it; now Mermaid draws in a sandboxed frame with no network (src/screens/chat/markdown/diagram-frame.ts), so each draws
+ * or fails there and fetches nothing either way. The demo answers "the diagrams that load images" with these
+ * (src/agent/mock-script.ts); e2e/diagram-types.spec.ts checks no request leaves the browser while they render; each
+ * parses as Mermaid (src/agent/mock-diagrams.test.ts), so each really asks for its `/fetch-probe/` address while drawn.
  */
 export const FETCH_ATTACK_SAMPLES: readonly string[] = [
   'flowchart LR\n  A@{ img: "/fetch-probe/image-shape", label: "Logo", pos: "t", w: 60, h: 60 }',

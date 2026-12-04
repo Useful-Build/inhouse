@@ -1,6 +1,7 @@
 // A `test` that fails when any page in the test's browser context reports a Content-Security-Policy violation.
 // Specs opt in with: import { expect, test } from './csp.js'
 import { expect, test as base } from '@playwright/test'
+import { DIAGRAM_FRAME_URL } from '../shared/diagram-types.ts'
 
 type Violation = { directive: string; blocked: string; source: string; page: string }
 declare global {
@@ -39,7 +40,12 @@ export const test = base.extend<{ cspExpectViolation: boolean; cspGuard: void }>
       expect(found.some(v => v.directive.startsWith('script-src')), 'The guard recorded no script-src violation, so it is not armed').toBe(true)
       return
     }
-    expect(found, `CSP violations: ${found.map(v => `${v.directive} blocked ${v.blocked} (${v.source}) on ${v.page}`).join('; ')}`).toEqual([])
+    // S-02b: the diagram frame's page runs Mermaid on untrusted diagrams under its own no-network policy, so a violation
+    // there is that policy stopping what a diagram asked for (an image, an address in its style), not the app breaking
+    // its own. Its document is still held to carrying a CSP header (`unguarded` above), and e2e/diagram-types.spec.ts
+    // checks nothing it asks for leaves the browser.
+    const app = found.filter(v => new URL(v.page).pathname !== DIAGRAM_FRAME_URL)
+    expect(app, `CSP violations: ${app.map(v => `${v.directive} blocked ${v.blocked} (${v.source}) on ${v.page}`).join('; ')}`).toEqual([])
   }, { auto: true }],
 })
 

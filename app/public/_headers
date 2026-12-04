@@ -20,6 +20,17 @@
   Cross-Origin-Resource-Policy: same-origin
   X-DNS-Prefetch-Control: off
 
+# The diagram frame (S-02b, build-support/diagram-frame.ts DIAGRAM_FRAME_HEADERS, which a unit test pins to this block):
+# the page Mermaid draws in, in the chat's sandboxed frame. Its own inline script and style and a data: font, no network,
+# framed only by the app, sandboxed even when opened on its own. Both builds serve it (static assets answer
+# /diagram-frame.html at /diagram-frame).
+/diagram-frame
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts
+  Cross-Origin-Resource-Policy: same-origin
+  X-DNS-Prefetch-Control: off
+  Cache-Control: public, max-age=0, must-revalidate
+
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 

@@ -9,6 +9,7 @@ import { dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { restoreOnAnyEnd, restoreRedirect, snapshotRedirect } from './build-support/demo-deploy-redirect.ts'
 import type { RedirectSnapshot } from './build-support/demo-deploy-redirect.ts'
+import { diagramFrame } from './build-support/diagram-frame.ts'
 
 const appRoot = fileURLToPath(new URL('.', import.meta.url))
 const sampleData = fileURLToPath(new URL('./src/agent/sample-data', import.meta.url))
@@ -218,6 +219,8 @@ export default defineConfig(({ mode }) => {
       // The demo keeps the default config (wrangler.jsonc, worker/); each product mode names its own (server/).
       // https://developers.cloudflare.com/workers/vite-plugin/reference/api/ (configPath)
       react(), tailwindcss(), cloudflare(product ? { configPath: PRODUCT_CONFIG[mode] } : undefined), keepSourceMapsOut(), writeModuleList(),
+      // S-02b: the sandboxed page Mermaid draws in, the same in the demo and the product (build-support/diagram-frame.ts).
+      ...diagramFrame(),
       ...(product ? [keepDemoDeployRedirect(), productHtmlTitle(), writeServerModuleList()] : demoPublicFiles()),
     ],
     resolve: {
