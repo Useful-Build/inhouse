@@ -303,7 +303,10 @@ export const STATES: UiState[] = [
       const field = page.getByRole('main').getByRole('textbox', { name: 'Add a website', exact: true })
       if (!(await field.count())) return
       await field.fill('https://www.kestrelsupply.com/wholesale/catalog')
-      await expect(page.getByRole('main').getByText('Adds kestrelsupply.com')).toBeVisible()
+      const adds = page.getByRole('main').getByText('Adds kestrelsupply.com')
+      await expect(adds).toBeVisible()
+      // The line under the field is the state's point: keep it in the shot.
+      await adds.scrollIntoViewIfNeeded()
     },
   },
   {
