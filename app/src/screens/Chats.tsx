@@ -21,7 +21,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import { AgentPart, ApprovalCard } from './chat/Parts'
 import { StatusLine } from './chat/LiveSteps'
 import { turnKey, turnLayout } from './chat/bubbles'
-import { FoldHold, type FoldTarget } from '../ui/agent/fold-hold'
+import type { FoldTarget } from '../ui/agent/fold-hold'
 import { SourcesRow, StepsLine } from './chat/Steps'
 import { useOpenChatMessages } from './chat/open-messages'
 import { FileChip, INLINE_IMAGE_TYPES, OutputImage } from './chat/FileChip'
@@ -107,6 +107,11 @@ const STEP_UP = 'transition-colors duration-200 ease-out motion-reduce:transitio
 const JobStatus = lazy(async () => {
   const m = await import('./chat/JobStatus')
   return m === undefined ? new Promise<never>(() => {}) : { default: m.JobStatus }
+})
+// U-02: the fold's hold loads with the first chat too (it renders from the thread's first paint, long before a turn ends).
+const FoldHold = lazy(async () => {
+  const m = await import('../ui/agent/fold-hold')
+  return m === undefined ? new Promise<never>(() => {}) : { default: m.FoldHold }
 })
 
 function Thread() {
@@ -559,7 +564,7 @@ function Thread() {
             </div>
           </ThreadViewport>
           <JumpToLatest focusAfter={() => document.querySelector<HTMLElement>('[data-composer] textarea')} />
-          <FoldHold target={foldTarget} viewport={viewport} />
+          <Suspense fallback={null}><FoldHold target={foldTarget} viewport={viewport} /></Suspense>
         </ThreadScroller>
       )}
       {/* What the agent is doing, read out once per step (the visible line is in the card, hidden from the log). In one tree
