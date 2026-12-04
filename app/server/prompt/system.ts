@@ -34,7 +34,10 @@
 import { FILE_CAPS, TYPE_EXTENSIONS } from '../files-io/caps.ts'
 import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
 
-// v9 (Stage 2 PR-2 "Tell the agent", S-01 to S-08; v8 is #902's code mode line): the agent is told what it can do up
+// v8 (S-25, 2026-12-03): code mode is also listed while a trusted connection has a read tool, without Shopify, so the
+// Scripts line, the connections line's script words and the script-write words follow that too (connected.ts). A turn
+// with Shopify connected reads exactly v7's text.
+// v9 (Stage 2 PR-2 "Tell the agent", S-01 to S-08): the agent is told what it can do up
 // front. v1 adds the Charts line (draw in the answer as Mermaid, only the types e2e/diagram-types.spec.ts draws:
 // shared/diagram-types.ts), the Files line built from FILE_CAPS (the types, the caps, and what to say otherwise; it
 // replaces v1's "Files you make go ..." sentence, which starts it) and the Turn lines rule (the time line and the
@@ -46,8 +49,8 @@ export const SYSTEM_PROMPT_VERSION = 9
 
 /**
  * The Actions line with no operation enabled (M2-G; actions.ts builds the others): no claim that the agent can change
- * anything. Here, not in actions.ts, so this file imports nothing (the evals' node build reads it) but the two plain
- * lists below, which import nothing themselves.
+ * anything. Here, not in actions.ts, so this file imports nothing (the evals' node build reads it) but the file caps and
+ * the diagram types above, which import nothing but types themselves.
  */
 export const NO_ACTIONS_LINE =
   "Actions: none are switched on for this brand yet, so you can't change anything in its apps (no order, tag, post, " +

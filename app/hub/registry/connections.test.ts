@@ -102,7 +102,7 @@ describe('a connection call through the ready gateway', () => {
     expect(await callReadyTool(deps(reads), scope, 'notes_bad', {})).toEqual({ ok: false, error: { code: 'internal', message: 'internal error: notes_bad' } })
   })
 
-  it('an answer over 32 KiB is refused with the fixed hint, never cut', async () => {
+  it('the backstop: an answer still over the cap when it reaches the gateway (the object cuts first, read.ts) is refused with the fixed hint', async () => {
     const big: ConnectionReadAnswer = { texts: ['x'.repeat(MAX_RESULT_BYTES)], dropped: 0 }
     const { reads } = fakeConnections([], () => ({ ok: true, value: big }))
     expect(await callReadyTool(deps(reads), scope, 'notes_search', {})).toEqual({ ok: false, error: { code: 'result_too_large', message: `result too large: notes_search; ${CONNECTION_TOO_LARGE}` } })

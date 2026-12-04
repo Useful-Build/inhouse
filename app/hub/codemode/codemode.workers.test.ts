@@ -28,7 +28,7 @@ import { codeModeConnector, codeRun } from './route'
 import { scriptTools } from './tools-binding'
 import { CODE_CALLS_MESSAGE, CODE_CLOSED_MESSAGE } from './api'
 import { BAD_RETURN } from './script'
-import { RUN_CAP, RUN_CAP_MESSAGE } from './caps'
+import { MAX_CALLS, MAX_RETURN_BYTES, RUN_CAP, RUN_CAP_MESSAGE } from './caps'
 import { ASKED_AT, MAX_ANSWER_BYTES, MEASURE_CASES } from '../packs/ecommerce-shopify/measure/scripts'
 import { lowestStock, openReturnsNotRestocked, refundsByProductAndReason, unfulfilledOverThreeDays } from '../packs/ecommerce-shopify/measure/oracle'
 
@@ -227,11 +227,11 @@ describe('A.7.5 read-only and level 1 at runtime', () => {
 })
 
 describe('A.7.6 caps', () => {
-  it('the 11th call throws; the upstream sees 10', async () => {
-    const r = await script(`for (let i = 0; i < 10; i++) await shop.graphql(${PRODUCTS_PAGE}, { first: 1 })\n${catching(`shop.graphql(${PRODUCTS_PAGE}, { first: 1 })`)}`)
+  it(`call ${MAX_CALLS + 1} throws; the upstream sees ${MAX_CALLS}`, async () => {
+    const r = await script(`for (let i = 0; i < ${MAX_CALLS}; i++) await shop.graphql(${PRODUCTS_PAGE}, { first: 1 })\n${catching(`shop.graphql(${PRODUCTS_PAGE}, { first: 1 })`)}`)
     expect(r.result).toContain(CODE_CALLS_MESSAGE)
-    expect(seen.graphql).toBe(10)
-  })
+    expect(seen.graphql).toBe(MAX_CALLS)
+  }, 60_000)
 
   it('Promise.all over 10 calls: the upstream never sees two in flight', async () => {
     const r = await script(`const all = await Promise.all(Array.from({ length: 10 }, () => shop.graphql(${JSON.stringify(RECORD_PRODUCTS)}, { first: 1 }))); return all.length`)
@@ -264,18 +264,18 @@ describe('A.7.6 caps', () => {
     const r = await script('let x = 0; for (let i = 0; i < 2e6; i++) x = (x + i) % 1000003; return x', { loader })
     expect(r.error).toBeUndefined()
     expect(typeof r.result).toBe('number')
-    expect(asked).toEqual([{ name: 'Script', options: { limits: { cpuMs: 1_000, subRequests: 20 } } }])
+    expect(asked).toEqual([{ name: 'Script', options: { limits: { cpuMs: 5_000, subRequests: 300 } } }])
   })
 
   it('the wrapper refuses a big or non-string return inside the sandbox, before it crosses (review L1/L3)', async () => {
-    for (const code of [`return 'x'.repeat(9000)`, 'return () => 1']) {
+    for (const code of [`return 'x'.repeat(${MAX_RETURN_BYTES + 1000})`, 'return () => 1']) {
       const { out } = await direct(code)
       expect(out, code).toMatchObject({ outcome: 'error', error: `Error: ${BAD_RETURN}` })
     }
   })
 
-  it('a return over 8 KiB and non-JSON returns are refused', async () => {
-    expect((await script(`return 'x'.repeat(9000)`)).error).toBe(`Error: ${BAD_RETURN}`)
+  it('a return over MAX_RETURN_BYTES and non-JSON returns are refused', async () => {
+    expect((await script(`return 'x'.repeat(${MAX_RETURN_BYTES + 1000})`)).error).toBe(`Error: ${BAD_RETURN}`)
     expect((await script('return 10n')).error).toMatch(/BigInt/)
     expect((await script('const a = {}; a.a = a; return a')).error).toMatch(/circular|cyclic/i)
   })
@@ -295,7 +295,7 @@ describe('A.7.6 caps', () => {
 
 describe('A.7.7 the hub trusts nothing the sandbox returns', () => {
   const breakouts: [string, string][] = [
-    ['closing the arrow, module code returns 9 KiB', `return 1\n}\nJSON.stringify = () => 'x'.repeat(9 * 1024)\nconst _rest = () => {`],
+    ['closing the arrow, module code returns more than MAX_RETURN_BYTES', `return 1\n}\nJSON.stringify = () => 'x'.repeat(${MAX_RETURN_BYTES + 1024})\nconst _rest = () => {`],
     ['JSON.stringify patched to an object', `JSON.stringify = () => ({ not: 'a string' }); return 1`],
     ['JSON.stringify patched to a function', `JSON.stringify = () => () => 1; return 1`],
     ['JSON.stringify patched to a stub', `const { RpcTarget } = await import('cloudflare:workers'); JSON.stringify = () => new RpcTarget(); return 1`],

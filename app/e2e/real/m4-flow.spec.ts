@@ -7,8 +7,8 @@
 //    routine's) and the test hub's real ReadGateway, SignIn objects, Dynamic Worker loader and connectionCall;
 //  - a return whose `iss` is wrong or missing refused, end to end through route 69, with an untouched return as the control;
 //  - an `input_required` answer with a question refused (nothing answered, one request), with a state-only one retried once as the control;
-//  - one script joining the fake Slack, Shopify and a trusted connection, and its calls sharing one cap across them: ten run, the
-//    eleventh reaches nothing (what each server saw is read from the fixtures' own logs).
+//  - one script joining the fake Slack, Shopify and a trusted connection, and its calls sharing one cap across them: 200 run, the
+//    201st reaches nothing (what each server saw is read from the fixtures' own logs).
 // The built connector from the screen is e2e/real/connect-built-ui.spec.ts (#841), not here (docs/m4-acceptance-evidence.md, item A13).
 // Each test makes its own `mcp:<unique>` connection and removes it. It would fail if:
 //  - either era didn't connect by address from the screen, or a read worked in one of the three ways and not another, or an
@@ -17,7 +17,7 @@
 //    approval, or a connection read before the team's confirm;
 //  - a return with another `iss`, or none, was accepted (the connection would leave `waiting_signin`, and its tools would list);
 //  - the question was answered or sent twice, or the state-only answer wasn't retried exactly once;
-//  - the 11th call of a script reached any server, or the join left one of the three out or unframed.
+//  - the 201st call of a script reached any server, or the join left one of the three out or unframed.
 import type { APIRequestContext, Page } from '@playwright/test'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 import { actor, call } from '../api/kit.ts'
@@ -405,30 +405,30 @@ test('one script joins Slack, Shopify and a trusted connection through the egres
   }
 })
 
-test('a script\'s calls share one cap across Shopify and a connected tool: ten run, the eleventh (the connection\'s) reaches nothing', async ({ request }) => {
+test('a script\'s calls share one cap across Shopify and a connected tool: 200 run, the 201st (the connection\'s) reaches nothing', async ({ request }) => {
   test.setTimeout(120_000)
   const { slug } = await connectTrustedNotes(request)
   const loop = `loop-${slug}`
-  const cap11 = `cap11-${slug}`
+  const cap201 = `cap201-${slug}`
   const shopifyBefore = (await fakeState(request)).shopify.requests.length
 
-  // Ten calls, alternating the two kinds (five of each); the eleventh is the connection's and throws, whichever kind came before it.
+  // 200 calls, alternating the two kinds (a hundred of each); the 201st is the connection's and throws, whichever kind came before it.
   const out = await codeRun<{ result?: { ran: number; refused: string | null }; error?: string }>(request, `
     let ran = 0
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 200; i++) {
       if (i % 2 === 0) await tools.shopify.orders_search({ first: 1 })
       else await tools.${slug}.notes_search({ query: '${loop}' })
       ran++
     }
     let refused = null
-    try { await tools.${slug}.notes_search({ query: '${cap11}' }) } catch (e) { refused = String(e && e.message) }
+    try { await tools.${slug}.notes_search({ query: '${cap201}' }) } catch (e) { refused = String(e && e.message) }
     return { ran, refused }`)
   expect(out.error, JSON.stringify(out)).toBeUndefined()
-  expect(out.result).toEqual({ ran: 10, refused: expect.stringContaining('at most 10 calls per script') })
+  expect(out.result).toEqual({ ran: 200, refused: expect.stringContaining('at most 200 calls per script') })
 
-  // What reached the servers: the connection's five, none of the eleventh, and Shopify's five.
+  // What reached the servers: the connection's hundred, none of the 201st, and Shopify's hundred.
   const searches = (await fixtureLog(request)).filter(l => l.host === HOSTS.modern && l.path === '/open/mcp' && l.rpc === 'tools/call' && l.tool === 'notes_search')
-  expect(searches.filter(l => l.args?.query === loop), 'the loop\'s five calls to the connection').toHaveLength(5)
-  expect(searches.filter(l => l.args?.query === cap11), 'the eleventh call reached the connection').toHaveLength(0)
-  expect((await fakeState(request)).shopify.requests.length - shopifyBefore, 'the loop\'s five calls to Shopify, and nothing more').toBe(5)
+  expect(searches.filter(l => l.args?.query === loop), 'the loop\'s hundred calls to the connection').toHaveLength(100)
+  expect(searches.filter(l => l.args?.query === cap201), 'the 201st call reached the connection').toHaveLength(0)
+  expect((await fakeState(request)).shopify.requests.length - shopifyBefore, 'the loop\'s hundred calls to Shopify, and nothing more').toBe(100)
 })

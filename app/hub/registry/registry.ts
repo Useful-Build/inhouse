@@ -9,6 +9,7 @@ import { err, hubError, isHubErrorCode, ok } from '../index/errors'
 import type { CodeMode } from '../codemode/types'
 import type { ReadProvider } from '../signin/provider'
 import { CAP_MESSAGES } from '../codemode/caps'
+import { cutMcpResult } from './cut'
 
 export type ShopifyReadClient = {
   graphql(document: string, variables?: Record<string, unknown>, apiVersion?: string): Promise<HubResult<{ data: unknown }>>
@@ -97,6 +98,12 @@ export type ConnectorModule = {
    * `isConfiguredFrom`); without one it is unconfigured. Code mode carries its host's.
    */
   provider?: ReadProvider
+  /**
+   * S-25 (code mode only): its tools are also listed, and run, while its account isn't configured or ready, as long as a
+   * trusted connection lists a read tool now. Run so, the tool's Shopify client refuses with the account's own code, so
+   * nothing reaches the account.
+   */
+  orTrustedConnection?: true
 }
 
 // ---------- P5 (p5-w1): connectors that publish an official MCP server, reached through OAuth ----------
@@ -114,7 +121,7 @@ export type McpToolEntry = {
   fixed?: Readonly<Record<string, unknown>>
   /** A policy that must be on for the tool to be listed or called. */
   policy?: string
-  /** At most H0's 32 KiB. */
+  /** At most MAX_RESULT_BYTES; past its cap a result is cut (cut.ts). */
   maxResultBytes?: number
 }
 
@@ -203,7 +210,8 @@ export type Registry = {
 export const TOOL_NAME = /^[a-z]+(?:_[a-z]+)+$/
 export const READ_SCOPE = /^read_[a-z_]+$/
 export const MAX_DESCRIPTION = 1024
-export const MAX_RESULT_BYTES = 32 * 1024
+/** A tool's answer as the model reads it (S-21: 128 KB, about 32,000 tokens; a connected tool's answer past it is cut, cut.ts). */
+export const MAX_RESULT_BYTES = 128 * 1024
 
 function isStrictObject(schema: unknown): boolean {
   if (!(schema instanceof z.ZodObject)) return false
@@ -351,14 +359,15 @@ function checkMcpModule(m: McpConnectorModule, tools: Map<string, RegisteredTool
         // The hub's fixed arguments win over the model's.
         const r = await ctx.mcp.call(t.upstream, { ...(input as Record<string, unknown>), ...fixed })
         if (!r.ok) return r
-        if (new TextEncoder().encode(JSON.stringify(r.value)).byteLength > cap) return err('result_too_large', MCP_TOO_LARGE)
-        return ok(r.value)
+        // S-21: past the cap the answer is cut (its last part says how much was left out), never refused whole.
+        const cut = cutMcpResult(r.value, cap)
+        return cut === null ? err('result_too_large', MCP_TOO_LARGE) : ok(cut)
       },
     })
   }
 }
 
-/** The fixed hint on an MCP tool's oversize result (never truncated). */
+/** The fixed hint on an MCP tool's result that couldn't be cut to fit (cut.ts returned nothing). */
 export const MCP_TOO_LARGE = 'narrow the search or lower `limit`'
 
 /** The scope lists of the connector that names this account. */
@@ -433,11 +442,11 @@ export async function callReadTool(deps: GatewayDeps, scope: CallerScope, name: 
   return runTool(deps, scope, t, args, undefined)
 }
 
-async function runTool(deps: GatewayDeps, scope: CallerScope, t: RegisteredTool, args: unknown, mcp: McpClient | undefined, gateway?: ReadyGatewayDeps, sink?: ProposalSink): Promise<HubResult<CallToolValue>> {
+async function runTool(deps: GatewayDeps, scope: CallerScope, t: RegisteredTool, args: unknown, mcp: McpClient | undefined, gateway?: ReadyGatewayDeps, sink?: ProposalSink, shopify?: ShopifyReadClient): Promise<HubResult<CallToolValue>> {
   const name = t.name
   const parsed = t.input.safeParse(args)
   if (!parsed.success) return err('invalid_args', name)
-  const ctx: ToolContext = { shopify: deps.shopifyFor(t.connector), scope, nowMs: deps.nowMs() }
+  const ctx: ToolContext = { shopify: shopify ?? deps.shopifyFor(t.connector), scope, nowMs: deps.nowMs() }
   if (mcp) ctx.mcp = mcp
   if (deps.codemode) ctx.codemode = deps.codemode
   if (gateway) ctx.gateway = gateway
@@ -474,7 +483,8 @@ async function readinessByAccount(deps: ReadyGatewayDeps, accounts: Iterable<str
 }
 
 /**
- * ReadGateway.listTools (P5 W1): read tools whose account is configured and ready and whose policy (if any) is on.
+ * ReadGateway.listTools (P5 W1): read tools whose account is configured and ready and whose policy (if any) is on, and
+ * (S-25) code mode's while a trusted connection lists a read tool, whatever its own account's state.
  * Stage 1 M4-T (N44): plus each live connection's confirmed read tools (`deps.connections`). With `options.name` (the
  * egress's per-call check) only that tool is looked up: a compiled name asks only its own account, any other name only
  * the one connection its slug names. A connection's tool whose name a compiled tool holds is never listed (the compiled
@@ -482,17 +492,25 @@ async function readinessByAccount(deps: ReadyGatewayDeps, accounts: Iterable<str
  */
 export async function listReadyTools(deps: ReadyGatewayDeps, options: { name?: string } = {}): Promise<ToolInfo[]> {
   const name = options.name
-  const candidates = [...deps.registry.tools.values()].filter(t => t.mode === 'read' && deps.isConfigured(t.connector) && (name === undefined || t.name === name))
-  const ready = await readinessByAccount(deps, candidates.map(t => t.connector.accountId))
+  const candidates = [...deps.registry.tools.values()].filter(t => t.mode === 'read' && (name === undefined || t.name === name))
+  const configured = candidates.filter(t => deps.isConfigured(t.connector))
+  const ready = await readinessByAccount(deps, configured.map(t => t.connector.accountId))
+  // The connections' list, read at most once here (S-25's check and the listing below share it).
+  let listed: Promise<ConnectionReadTool[]> | null = null
+  const everyConnection = () => (listed ??= deps.connections ? deps.connections.list() : Promise.resolve([]))
   const out: ToolInfo[] = []
   for (const t of candidates) {
-    const r = ready.get(t.connector.accountId)
-    if (!r?.ready) continue
+    const r = deps.isConfigured(t.connector) ? ready.get(t.connector.accountId) : undefined
+    if (!r?.ready) {
+      // S-25: code mode without its host, while a trusted connection lists a read tool.
+      if (orTrustedConnection(t.connector) && trustedReadIn(deps, await everyConnection())) out.push(compiledInfo(t))
+      continue
+    }
     if (t.policy !== undefined && !r.policies.includes(t.policy)) continue
     out.push(compiledInfo(t))
   }
   if (!deps.connections || (name !== undefined && (deps.registry.tools.has(name) || deps.registry.knownWrites?.has(name)))) return out
-  for (const t of await deps.connections.list(name)) {
+  for (const t of name === undefined ? await everyConnection() : await deps.connections.list(name)) {
     if (deps.registry.tools.has(t.name) || deps.registry.knownWrites?.has(t.name)) continue
     out.push(connectionInfo(t))
   }
@@ -502,7 +520,8 @@ export async function listReadyTools(deps: ReadyGatewayDeps, options: { name?: s
 /**
  * ReadGateway.callTool (P5 W1). Before parsing arguments and before any upstream request: a known write answers
  * write_refused, any other unlisted name unknown_tool, an unconfigured or disconnected account not_configured, a scope
- * difference scope_mismatch, a paused account paused, a tool whose policy is off unknown_tool (it isn't listed).
+ * difference scope_mismatch, a paused account paused, a tool whose policy is off unknown_tool (it isn't listed). S-25:
+ * code mode (`orTrustedConnection`) runs without its account while a trusted connection lists a read tool.
  */
 export async function callReadyTool(deps: ReadyGatewayDeps, scope: CallerScope, name: string, args: unknown, opts: { propose?: boolean } = {}): Promise<HubResult<CallToolValue>> {
   // Stage 1 M4-K3 (N48): `propose` is for a script tool only; on any other name it's refused before anything runs.
@@ -516,12 +535,25 @@ export async function callReadyTool(deps: ReadyGatewayDeps, scope: CallerScope, 
     return err('unknown_tool', TOOL_NAME.test(name) ? name : undefined)
   }
   if (t.mode !== 'read') return err('write_refused', name)
-  if (!deps.isConfigured(t.connector)) return err('not_configured', t.connector.id)
-  const r = (await readinessByAccount(deps, [t.connector.accountId])).get(t.connector.accountId)!
-  if (!r.ready) return err(r.code, t.connector.id)
+  const sink = opts.propose === true ? { clean: null } : undefined
+  const r: Readiness = deps.isConfigured(t.connector) ? (await readinessByAccount(deps, [t.connector.accountId])).get(t.connector.accountId)! : { ready: false, code: 'not_configured' }
+  if (!r.ready) {
+    // S-25: code mode runs without its host while a trusted connection lists a read tool; its Shopify client then
+    // refuses with the account's own code, so nothing reaches the account. Otherwise the account's code, as before.
+    if (!orTrustedConnection(t.connector) || !deps.connections || !trustedReadIn(deps, await deps.connections.list())) return err(r.code, t.connector.id)
+    const code = r.code
+    return runTool(deps, scope, t, args, undefined, deps, sink, { graphql: async () => err(code, t.connector.id) })
+  }
   if (t.policy !== undefined && !r.policies.includes(t.policy)) return err('unknown_tool', name)
-  return runTool(deps, scope, t, args, isMcpConnector(t.connector) ? deps.mcpFor(t.connector) : undefined, deps, opts.propose === true ? { clean: null } : undefined)
+  return runTool(deps, scope, t, args, isMcpConnector(t.connector) ? deps.mcpFor(t.connector) : undefined, deps, sink)
 }
+
+/** S-25: whether a module's tools may go without its account (code mode's). */
+const orTrustedConnection = (c: HubConnector): boolean => !isMcpConnector(c) && c.orTrustedConnection === true
+
+/** S-25: a trusted connection's read tool in a connections list, one the registry doesn't shadow (so it is really listed). */
+const trustedReadIn = (deps: ReadyGatewayDeps, tools: readonly ConnectionReadTool[]): boolean =>
+  tools.some(t => t.trusted && !deps.registry.tools.has(t.name) && !deps.registry.knownWrites?.has(t.name))
 
 /** One connection read: arguments must be an object (the egress sends `{}` for none); the answer is capped as any tool's. */
 async function connectionRead(connections: ConnectionReads, name: string, args: unknown): Promise<HubResult<{ data: unknown }>> {
@@ -537,5 +569,5 @@ async function connectionRead(connections: ConnectionReads, name: string, args: 
   return ok({ data: r.value })
 }
 
-/** The fixed hint on a connection tool's oversize answer (never truncated; connections/read.ts sends the same). */
+/** The fixed hint on a connection tool's answer that is over the cap after the cut (connections/read.ts cuts it first). */
 export const CONNECTION_TOO_LARGE = 'narrow the search or ask for fewer items'

@@ -235,7 +235,7 @@ describe('registry rules for oauth_mcp modules', () => {
     ['an endpoint off the allowed hosts', bad({ endpoints: { ...slackConnector.endpoints!, token: 'https://evil.example/token' } }), 'connector "slack" token endpoint isn\'t https on an allowed host'],
     ['a resource with a trailing slash', bad({ mcp: { ...slackConnector.mcp, resource: 'https://mcp.slack.com/' } }), 'connector "slack" mcp.resource must be https without a trailing slash'],
     ['an unknown policy on a tool', bad({ tools: [{ ...slackConnector.tools[0]!, policy: 'dms' }] }), 'tool "slack_search_public" names an unknown policy'],
-    ['a result cap over 32 KiB', bad({ tools: [{ ...slackConnector.tools[0]!, maxResultBytes: 32 * 1024 + 1 }] }), 'tool "slack_search_public" maxResultBytes must be 1 to 32768'],
+    ['a result cap over 128 KiB', bad({ tools: [{ ...slackConnector.tools[0]!, maxResultBytes: 128 * 1024 + 1 }] }), 'tool "slack_search_public" maxResultBytes must be 1 to 131072'],
     ['a dynamic module pinning endpoints', bad({ client: 'dynamic' }), 'connector "slack" is dynamic and pins endpoints'],
   ]
   for (const [name, m, message] of cases) {

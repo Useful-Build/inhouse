@@ -1,15 +1,17 @@
 // ScriptApi, the one object a script reaches (P5 W2, A.3 and A.7.6/8). Failure modes:
-// - an 11th call, or a read past 4 MiB in all, reaches the upstream or returns data;
+// - the call past MAX_CALLS, or a read past MAX_READ_BYTES in all, reaches the upstream or returns data;
 // - two calls in flight at once (Promise.all pulls many responses into hub memory);
 // - a call after close (run settled or deadline) reaches the client, queued or new; a late answer is returned;
 // - a refusal carries upstream text instead of the fixed HubError message;
-// - a non-string query or non-plain variables reach the client.
+// - a non-string query or non-plain variables reach the client;
+// - S-22: after Shopify answers THROTTLED, a later Shopify call (either way in) reaches it before the wait has passed.
 import fc from 'fast-check'
 import { test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { BYTES_MESSAGE, CALLS_MESSAGE, CLOSED_MESSAGE, ScriptApi, type ScriptClient } from './api'
-import { MAX_CALLS, MAX_READ_BYTES } from './caps'
+import { DEADLINE_MS, MAX_CALLS, MAX_READ_BYTES } from './caps'
 import type { HubResult } from '../index/contract'
+import type { ScriptToolAnswer, ScriptTools } from './types'
 
 type Pending = { document: string; resolve: (r: HubResult<{ data: unknown }>) => void }
 
@@ -62,7 +64,7 @@ describe('ScriptApi', () => {
     expect(c.seen).toEqual([{ document: '{ shop { currencyCode } }', apiVersion: '2026-10' }])
   })
 
-  it('the 11th call throws without reaching the client', async () => {
+  it('the call past MAX_CALLS throws without reaching the client', async () => {
     const c = instant(() => ({ n: 1 }))
     const api = new ScriptApi(c, '2026-10')
     for (let i = 0; i < MAX_CALLS; i++) await api.graphql('{ a }')
@@ -212,5 +214,74 @@ describe('ScriptApi', () => {
     await expect(api.graphql('{ a }', new Date())).rejects.toThrow(/invalid_args/)
     await expect(api.graphql('{ a }', 'x')).rejects.toThrow(/invalid_args/)
     expect(c.calls).toBe(0)
+  })
+})
+
+describe('S-22: Shopify\'s throttling holds the script\'s later Shopify calls', () => {
+  /** A Shopify client that answers THROTTLED (rate_limited, 2 s) on its first call and data after. */
+  const throttledOnce = () => {
+    const c = {
+      calls: 0,
+      async graphql(): Promise<HubResult<{ data: unknown }>> {
+        c.calls += 1
+        return c.calls === 1 ? { ok: false, error: { code: 'rate_limited', message: 'rate limited by the upstream', retryAfterMs: 2000 } } : { ok: true, value: { data: 1 } }
+      },
+    }
+    return c
+  }
+  /** A `tools` backend that records each call and answers at once. */
+  const backend = (answer: (server: string) => ScriptToolAnswer = () => ({ ok: true, value: 'v', bytes: 1 })) => {
+    const seen: string[] = []
+    const tools: ScriptTools = { call: async server => (seen.push(server), answer(server)) }
+    return { seen, tools }
+  }
+
+  it('a throttled answer says how long to wait; until then shop.graphql and tools.shopify are refused here, counted; after it, they go', async () => {
+    let now = 1_000
+    const c = throttledOnce()
+    const b = backend()
+    const api = new ScriptApi(c, '2026-10', { now: () => now }, b.tools)
+    await expect(api.graphql('{ a }')).rejects.toThrow('rate_limited: rate limited by the upstream; retry after 2000 ms')
+    now += 500
+    await expect(api.graphql('{ a }')).rejects.toThrow('rate_limited: rate limited by the upstream; retry after 1500 ms')
+    await expect(api.call('shopify', 'orders_search', {})).rejects.toThrow('rate_limited: rate limited by the upstream; retry after 1500 ms')
+    // Another server isn't Shopify: not held (the control).
+    expect(await api.call('slack', 'search_public', {})).toBe('v')
+    expect(c.calls).toBe(1)
+    expect(b.seen).toEqual(['slack'])
+    expect(api.calls).toBe(4)
+    now += 1500
+    expect(await api.graphql('{ a }')).toEqual({ data: 1 })
+    expect(await api.call('shopify', 'orders_search', {})).toBe('v')
+    expect(c.calls).toBe(2)
+    expect(b.seen).toEqual(['slack', 'shopify'])
+  })
+
+  it('#902 round 1: a wait past the script\'s deadline is clamped to the time it has left, in the text and the hold', async () => {
+    let now = 0
+    const c = { calls: 0, async graphql(): Promise<HubResult<{ data: unknown }>> { c.calls += 1; return { ok: false, error: { code: 'rate_limited', message: 'x', retryAfterMs: 10 * DEADLINE_MS } } } }
+    const api = new ScriptApi(c, '2026-10', { now: () => now }, backend().tools)
+    api.begin()
+    now = 20_000
+    await expect(api.graphql('{ a }')).rejects.toThrow(`retry after ${DEADLINE_MS - 20_000} ms`)
+    now = 30_000
+    await expect(api.call('shopify', 'orders_search', {})).rejects.toThrow(`retry after ${DEADLINE_MS - 30_000} ms`)
+    expect(c.calls).toBe(1)
+  })
+
+  it('a throttled tools.shopify answer holds shop.graphql too; one with no wait holds nothing', async () => {
+    let now = 0
+    const c = instant(() => 1)
+    const b = backend(server => (server === 'shopify' ? { ok: false, error: { code: 'rate_limited', message: 'x', retryAfterMs: 800 }, bytes: 0 } : { ok: true, value: 'v', bytes: 1 }))
+    const api = new ScriptApi(c, '2026-10', { now: () => now }, b.tools)
+    await expect(api.call('shopify', 'orders_search', {})).rejects.toThrow('retry after 800 ms')
+    await expect(api.graphql('{ a }')).rejects.toThrow('retry after 800 ms')
+    expect(c.calls).toBe(0)
+    now = 800
+    expect(await api.graphql('{ a }')).toEqual({ data: 1 })
+
+    const plain = new ScriptApi(instant(() => 1), '2026-10', { now: () => 0 }, backend(() => ({ ok: false, error: { code: 'rate_limited', message: 'x' }, bytes: 0 })).tools)
+    await expect(plain.call('shopify', 'orders_search', {})).rejects.toThrow(/^rate_limited: rate limited by the upstream$/)
+    expect(await plain.graphql('{ a }')).toEqual({ data: 1 })
   })
 })

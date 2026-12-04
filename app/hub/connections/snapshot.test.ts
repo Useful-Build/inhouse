@@ -75,6 +75,21 @@ describe('admission bounds (N43): each at its limit passes, one past it is rejec
     expect(toolWithinBounds(tool('a', { inputSchema: [] as never }))).toBe(false)
   })
 
+  it('S-24: an outputSchema past every bound is no reason to reject: the tool is admitted, stored without it, and can be confirmed', async () => {
+    const huge = { type: 'object', $comment: 'x'.repeat(TOOL_BOUNDS.schemaBytes * 4), properties: { a: deep(TOOL_BOUNDS.schemaDepth + 4), b: { $ref: 'https://evil.example/s.json' } } }
+    expect(schemaWithinBounds(huge)).toBe(false)
+    const withOutput = tool('rich', { outputSchema: huge } as never)
+    expect(toolWithinBounds(withOutput)).toBe(true)
+    const r = await stored(fresh(), [withOutput])
+    const rich = r.tools.find(t => t.name === 'rich')!
+    expect(rich.hidden).toBeNull()
+    expect(Object.keys(rich)).not.toContain('outputSchema')
+    expect(JSON.stringify(rich)).not.toContain('evil.example')
+    expect(confirm(r, 'rich').tools[0]).toMatchObject({ mode: 'read', hidden: null })
+    // The input schema's bounds stand (the control).
+    expect(toolWithinBounds(tool('rich', { inputSchema: huge as never }))).toBe(false)
+  })
+
   it('a rejected tool is stored with no text from it, can\'t be confirmed, and the record still passes its check', async () => {
     const r = await stored(fresh(), [tool('ok'), tool('big', { description: 'd'.repeat(2000) })])
     expect(checkRecord(r)).toEqual({ ok: true })
