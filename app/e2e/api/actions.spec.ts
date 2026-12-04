@@ -18,6 +18,7 @@
 // The ceiling is set only through the hook and turned off again after (and before, in case a killed run left it on).
 // The brand's Shopify account row in D1 is the real path's (M2-D): each request reads the hub's accounts and copies the
 // hub's connect date and write store into `connector_accounts`, and an action's generation is that row's (N9).
+import { createHash } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { ToolsDataSchema } from '../../shared/contract/tools.ts'
@@ -154,13 +155,18 @@ test('the product\'s state (no operation on): every request is refused, nothing 
 
 test('M2-D: a request copies the hub\'s connect date and write store into D1, and the card waits on that generation', async ({ request }) => {
   await setCeiling(request, TAG_ADD, true)
-  const id = await ask(request, tag())
+  const t = tag()
+  const id = await ask(request, t)
   const since = ToolsDataSchema.parse((await call(request, inhouse, 'GET', '/api/tools')).json).details.shopify?.since?.ms
   expect(since, 'the hub gives the Shopify account a connect date').toBeDefined()
   expect(readSql('SELECT last_state, connected_at_ms, shop FROM connector_accounts WHERE account_id = ?', SHOPIFY_ACCOUNT))
     .toEqual([{ last_state: 'connected', connected_at_ms: since, shop: SHOP }])
+  // Stage 2 A4: the scope is the shop and the call's one exact tag set, `tags` the first 128 bits of SHA-256 over the set
+  // lower-cased, sorted and joined by commas (32 hex characters), worked out here on its own from the tag sent.
+  const tagsKey = createHash('sha256').update(t.normalize('NFC').toLowerCase()).digest('hex').slice(0, 32)
+  expect(tagsKey).toMatch(/^[0-9a-f]{32}$/)
   expect(readSql('SELECT account_gen, scope_json, tool_use_id IS NOT NULL AS invoked FROM outbox_actions WHERE id = ?', id))
-    .toEqual([{ account_gen: since, scope_json: JSON.stringify({ shop: SHOP }), invoked: 1 }])
+    .toEqual([{ account_gen: since, scope_json: JSON.stringify({ shop: SHOP, tags: tagsKey }), invoked: 1 }])
   await setCeiling(request, TAG_ADD, false)
 })
 

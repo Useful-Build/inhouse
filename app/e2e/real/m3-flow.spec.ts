@@ -35,11 +35,12 @@ test.describe.configure({ mode: 'serial' })
 
 const run = Date.now().toString(36)
 /**
- * Call `k`'s arguments: one of the fake store's orders (9001 to 9003) and the loop's one tag (Stage 2 A4: a permission
- * covers one exact tag set, so the calls it runs share the tag it was made on). None waits as a single card, so calls
- * that share a payload never meet.
+ * Call `k`'s arguments: an order of the fake store and the loop's one tag (Stage 2 A4: a permission covers one exact tag
+ * set, so the calls it runs share the tag it was made on). With one tag, a call's order is what makes its payload its
+ * own, and a batch keeps one item for calls with the same payload: the 50 runs use orders 9001 to 9003 in turn, and
+ * every later call an order of its own (9251 to 9700, test/upstreams/shopify/write).
  */
-const callArgs = (tag: string, k: number) => ({ orderIds: [`gid://shopify/Order/${9001 + (k % 3)}`], tags: [tag] })
+const callArgs = (tag: string, k: number) => ({ orderIds: [`gid://shopify/Order/${k <= 50 ? 9001 + (k % 3) : 9200 + k}`], tags: [tag] })
 
 interface Card {
   id: string; rev: number; state: string; kind: string; result?: string; lapsed?: string

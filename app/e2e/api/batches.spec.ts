@@ -25,12 +25,13 @@ const TAG_ADD = 'shopify.order.tag_add'
 const run = Date.now().toString(36)
 const LOOP_TAG = `m3b-${run}`
 /**
- * Call `k`'s arguments: one of the fake store's three orders (test/upstreams/shopify/write: 9001 to 9003; any other is
- * "Order not found", a failed send that gives its unit back) and the loop's one tag (Stage 2 A4: a permission covers
- * one exact tag set, so every call it runs or collects shares it). Calls that share a payload never meet as waiting
- * singles: the loop's run under the permission or join its batch.
+ * Call `k`'s arguments: an order of the fake store (test/upstreams/shopify/write; any other is "Order not found", a failed
+ * send that gives its unit back) and the loop's one tag (Stage 2 A4: a permission covers one exact tag set, so every call
+ * it runs or collects shares it). With one tag, a call's order is what makes its payload its own, and a batch keeps one
+ * item for calls with the same payload: calls 1 to 53 use orders 9001 to 9003 in turn (the 50 runs, then items 1 to 3,
+ * whose details are checked), and every later call an order of its own (9254 to 9700).
  */
-const callArgs = (k: number) => ({ orderIds: [`gid://shopify/Order/${9001 + (k % 3)}`], tags: [LOOP_TAG] })
+const callArgs = (k: number) => ({ orderIds: [`gid://shopify/Order/${k <= 53 ? 9001 + (k % 3) : 9200 + k}`], tags: [LOOP_TAG] })
 /** Call `k` of another test, on an order of its own (never sent) and that test's one tag, so no two share a payload. */
 const ownArgs = (k: number, tag: string) => ({ orderIds: [`gid://shopify/Order/${9100 + k}`], tags: [tag] })
 const isLoopTag = (t: string) => t === LOOP_TAG
