@@ -1,0 +1,74 @@
+{
+ "row": {
+  "caseId": "Q01",
+  "cat": "choice",
+  "pair": "question_ask/AskUserQuestion",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "atMost": true
+  },
+  "called": [
+   "memory_search",
+   "memory_search",
+   "history_search",
+   "memory_list",
+   "question_ask"
+  ],
+  "toolSearches": 0,
+  "answer": "Asked: Which supplier are we ordering mugs from this week? I couldn't find a sch",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 6,
+   "cacheCreationTokens": 6367,
+   "cacheReadTokens": 47502,
+   "outputTokens": 412,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_Cd7LGZFpqQKDSsq1v0ydlg",
+  "askedAs": "eval-47333669872-1-q01-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 6,
+   "cacheCreationTokens": 6367,
+   "cacheReadTokens": 47502,
+   "outputTokens": 412,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "Asked: Which supplier are we ordering mugs from this week? I couldn't find a sch",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "9a693aeff5e4d644c3a4849b40913ff575f046513f84eff314f5155d57f697d3",
+    "inputExcerpt": "{\"query\":\"mug reorder supplier Norda Kiln & Co\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "bd942632c45deea0905000f41860db92a912c63ecba43096cae32441d0ae0d44",
+    "inputExcerpt": "{\"query\":\"supplier rotation schedule weekly\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "1230f6d009a9a59604bcef0cdb1679ef43f81fb6efd76931981fd8d6c4039b0e",
+    "inputExcerpt": "{\"query\":\"mug reorder Norda Kiln\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__question_ask",
+    "inputSha256": "bbd192834aea65aad9182ef8adf507180486f4d364c8832a7b99b427643c3990",
+    "inputExcerpt": "{\"question\":\"Which supplier are we ordering mugs from this week? I couldn't find"
+   }
+  ]
+ }
+}
