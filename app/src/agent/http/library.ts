@@ -16,7 +16,7 @@ export const PLACES: LibraryPlace[] = [
 export const LIBRARY_PAGE = 100
 /** Row 63's name header (`LIBRARY_FILE_NAME_HEADER`). */
 const FILE_NAME_HEADER = 'X-File-Name'
-/** An upload may take longer than a JSON call: a 20 MB file on a slow line. */
+/** An upload may take longer than a JSON call: a 50 MB file on a slow line. */
 const UPLOAD_TIMEOUT_MS = 5 * 60_000
 
 /** Row 64: where a file downloads from (`libraryDownloadPath`), the same path an image card's `src` uses. */

@@ -127,39 +127,32 @@ describe('audit entries', () => {
   })
 })
 
-describe('the helper keys on the wire (v4)', () => {
+describe('the helper keys on the wire (v4 and v5)', () => {
   const sent = (events: RunEvent[]) => events.flatMap((e) => (e.type === 'audit' ? [e.entry] : []))
-  it('a run started at v4: both entries keep agentId and inputSha256, on the AuditPost and on the audit event', async () => {
-    const events = await postRun(root, runStart({ prompt: 'audit-helper' }), 4)
+  // v3 is no longer spoken (v5 accepts [5, 4]), so every version a run can start at carries the helper keys.
+  it.each([4, 5])('a run started at v%i: both entries keep agentId and inputSha256, on the AuditPost and on the audit event', async (version) => {
+    const events = await postRun(root, runStart({ prompt: 'audit-helper', runId: `t_audit-helper-v${version}`, chatId: `chat-audit-helper-v${version}` }), version)
     const want = [
       { agentId: 'agent-7', inputSha256: '0'.repeat(64) },
       { agentId: null, inputSha256: '1'.repeat(64) },
     ]
     expect(sent(events).map((e) => ({ agentId: e.agentId, inputSha256: e.inputSha256 }))).toEqual(want)
-    expect(root.egress.audits.map((a) => ({ agentId: a.entry.agentId, inputSha256: a.entry.inputSha256 }))).toEqual(want)
+    expect(root.egress.audits.filter((a) => a.turnId === `t_audit-helper-v${version}`).map((a) => ({ agentId: a.entry.agentId, inputSha256: a.entry.inputSha256 }))).toEqual(want)
     expect(ends(events)).toEqual([expect.objectContaining({ type: 'finished' })])
   })
 
-  it('a run started at v3: neither wire path carries agentId or inputSha256; the calls are still recorded and acked', async () => {
-    const events = await postRun(root, runStart({ prompt: 'audit-helper' }), 3)
-    for (const e of [...sent(events), ...root.egress.audits.map((a) => a.entry)]) {
-      expect(e).not.toHaveProperty('agentId')
-      expect(e).not.toHaveProperty('inputSha256')
-    }
-    expect(sent(events).map((e) => e.toolUseId)).toEqual(['toolu_0', 'toolu_1'])
-    expect(root.egress.audits.map((a) => a.entry.toolUseId)).toEqual(['toolu_0', 'toolu_1'])
-    const report = events.find((e) => e.type === 'sdk' && e.message.type === 'audits')
-    expect(report?.type === 'sdk' && report.message.replies).toEqual([0, 1].map((id) => ({ type: 'audit_ack', id })))
+  it('a run started at v4 has no total in its fileCaps and is admitted as it is', async () => {
+    const start = runStart({ prompt: 'echo:m:1' })
+    expect(start.fileCaps).not.toHaveProperty('maxAnswerBytes')
+    await postRun(root, start, 4)
   })
 
-  it.each([
-    ['agents', { agents: { researcher: { description: 'd', prompt: 'p' }, analyst: { description: 'd', prompt: 'p' } }, subagentModel: 'claude-sonnet-5-5' }],
-    ['actions', { actions: false }],
-  ])('a v3 start carrying %s is refused (400), never admitted; the same start at v4 is', async (_, extra) => {
-    const start = runStart({ prompt: 'echo:m:1', ...extra })
-    const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: '3' }, body: JSON.stringify(start) })
+  it('a v4 start carrying fileCaps.maxAnswerBytes is refused (400), never admitted; the same start at v5 is', async () => {
+    const base = runStart({ prompt: 'echo:m:1' })
+    const start = { ...base, fileCaps: { ...base.fileCaps, maxAnswerBytes: 1_000_000 } }
+    const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: '4' }, body: JSON.stringify(start) })
     expect(res.status).toBe(400)
-    expect(((await res.json()) as { error: string }).error).toMatch(/only from v4/)
-    await postRun(root, { ...start, runId: `${start.runId}-v4`, chatId: `${start.chatId}-v4` }, 4)
+    expect(((await res.json()) as { error: string }).error).toMatch(/only from v5/)
+    await postRun(root, { ...start, runId: `${start.runId}-v5`, chatId: `${start.chatId}-v5` }, 5)
   })
 })

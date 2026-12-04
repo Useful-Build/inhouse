@@ -1,9 +1,10 @@
 // The Runner object's logic (runner.ts) with the container behind a port (a fake below) and the object's real SQLite.
 // Expected values are literal wire fixtures and literal call lists, never read from runner.ts. Ways it can fail,
 // written down first:
-//  1. a v4 Worker and a v4 runner don't agree on 4; a v4 Worker doesn't fall back to 3 for the previous image; a [2]
-//     runner still admits (it must report `protocol`, and send nothing); a v3 runner gets a helper key (its strict
-//     schema refuses the start) or loses its brand skills;
+//  1. a v5 Worker and a v5 runner don't agree on 5; a v5 Worker doesn't fall back to 4 for the previous image; a [3, 2]
+//     runner still admits (it must report `protocol`, and send nothing); a v4 runner gets `fileCaps.maxAnswerBytes`
+//     (its strict schema refuses the start); a Worker that speaks v3 gives a v3 runner a helper key or loses its brand
+//     skills;
 //  2. the intercepts go in another order, carry more than `{ runner, containerGen }` (a token, chat or member), or are
 //     registered again for a container that's still running; the container starts with Internet on;
 //  3. `touch()` doesn't re-arm the inactivity timeout each time, starts a container, or after an object restart doesn't
@@ -19,7 +20,8 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import type { RunStart } from '../../../shared/protocol/index.ts'
+import { z } from 'zod'
+import { RunStart as RunStartSchema, type RunStart } from '../../../shared/protocol/index.ts'
 import { ADMIT_TIMEOUT_MS, BOOT_TIMEOUT_MS, RunnerCore, reasonOf, sqlRunnerState, type ContainerPort, type EgressProps, type RunnerState } from './runner.ts'
 import { STARTING_DEADLINE_MS } from '../brand-agent/core.ts'
 
@@ -164,25 +166,32 @@ const headerOf = (init: RequestInit | undefined) => new Headers(init?.headers).g
 const settle = () => new Promise(r => setTimeout(r, 0))
 
 describe('protocol versions (literal wire fixtures)', () => {
-  it('a v4 Worker against a runner answering {version: 4, accepted: [4, 3]} admits on 4', t(async state => {
+  it('a v5 Worker against a runner answering {version: 5, accepted: [5, 4]} admits on 5', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([5, 4])
+    const { core } = make(c, state)
+    expect(await core.admit(RS)).toEqual({ accepted: true, gen: 1, protocol: 5 })
+    const post = c.requests.find(r => r.path === '/runs')!
+    expect(headerOf(post.init)).toBe('5')
+    expect(post.init?.method).toBe('POST')
+  }))
+
+  it('a v5 Worker against the previous runner image ([4, 3]) runs on 4', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([4, 3])
     const { core } = make(c, state)
     expect(await core.admit(RS)).toEqual({ accepted: true, gen: 1, protocol: 4 })
-    const post = c.requests.find(r => r.path === '/runs')!
-    expect(headerOf(post.init)).toBe('4')
-    expect(post.init?.method).toBe('POST')
+    expect(headerOf(c.requests.find(r => r.path === '/runs')!.init)).toBe('4')
   }))
 
-  it('a v4 Worker against the previous runner image ([3, 2]) runs on 3', t(async state => {
+  it('a v5 Worker against a [3, 2] runner reports `protocol` and sends no run (v3 is no longer spoken)', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([3, 2])
-    const { core } = make(c, state)
-    expect(await core.admit(RS)).toEqual({ accepted: true, gen: 1, protocol: 3 })
-    expect(headerOf(c.requests.find(r => r.path === '/runs')!.init)).toBe('3')
+    expect(await make(c, state).core.admit(RS)).toEqual({ protocol: 'none', gen: 1 })
+    expect(c.requests.map(r => r.path)).toEqual(['/protocol'])
   }))
 
-  it('a v4 Worker against a [2] runner reports `protocol` and sends no run (v2 is no longer spoken)', t(async state => {
+  it('a v5 Worker against a [2] runner reports `protocol` and sends no run (v2 is no longer spoken)', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([2])
     const { core } = make(c, state)
@@ -190,11 +199,18 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(c.requests.map(r => r.path)).toEqual(['/protocol'])
   }))
 
-  it('an injected [5, 4] Worker against a [4, 3] runner runs on 4', t(async state => {
+  it('an injected [6, 5] Worker against a [5, 4] runner runs on 5', t(async state => {
     const c = new FakeContainer()
-    c.route = fakeRunner([4, 3])
-    expect(await make(c, state, [5, 4]).core.admit(RS)).toEqual({ accepted: true, gen: 1, protocol: 4 })
-    expect(headerOf(c.requests.find(r => r.path === '/runs')!.init)).toBe('4')
+    c.route = fakeRunner([5, 4])
+    expect(await make(c, state, [6, 5]).core.admit(RS)).toEqual({ accepted: true, gen: 1, protocol: 5 })
+    expect(headerOf(c.requests.find(r => r.path === '/runs')!.init)).toBe('5')
+  }))
+
+  it('an injected [6] Worker against a [5, 4] runner reports `protocol` and sends no run', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([5, 4])
+    expect(await make(c, state, [6]).core.admit(RS)).toEqual({ protocol: 'none', gen: 1 })
+    expect(c.requests.map(r => r.path)).toEqual(['/protocol'])
   }))
 
   it('an injected [5] Worker against a [4, 3] runner reports `protocol` and sends no run', t(async state => {
@@ -222,10 +238,37 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(sent.brandSkills).toEqual(skills)
   }))
 
-  it('a [3, 2] runner gets the start without agents, subagentModel and actions (brand skills kept), and admits it', t(async state => {
+  // v5 (S-16): `fileCaps.maxAnswerBytes`. A v4 runner's strict `FileCaps` refuses it, so it isn't sent below v5.
+  const withTotal: RunStart = { ...RS, fileCaps: { ...RS.fileCaps, maxAnswerBytes: 200 } }
+  it('a [5, 4] runner gets fileCaps.maxAnswerBytes as sent', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([5, 4])
+    const { core, logs } = make(c, state)
+    expect(await core.admit(withTotal)).toEqual({ accepted: true, gen: 1, protocol: 5 })
+    expect((sentBody(c).fileCaps as Record<string, unknown>).maxAnswerBytes).toBe(200)
+    expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([])
+  }))
+
+  it('a [4, 3] runner gets the start without fileCaps.maxAnswerBytes (the rest of fileCaps kept), the v4 schema parses it, and the drop is logged', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([4, 3])
+    const { core, logs } = make(c, state)
+    expect(await core.admit(withTotal)).toEqual({ accepted: true, gen: 1, protocol: 4 })
+    const caps = sentBody(c).fileCaps as Record<string, unknown>
+    expect(caps).toEqual({ maxFileBytes: 1, maxFilesPerTurn: 1, maxRestoreBytes: 1, allowedTypes: ['text/plain'] })
+    // A v4 runner's `RunStart`: today's schema with the v4 `FileCaps` (strict, no `maxAnswerBytes`). The key it didn't know
+    // made it refuse every start.
+    const v4Caps = z.strictObject({ maxFileBytes: z.int().positive(), maxFilesPerTurn: z.int().positive(), maxRestoreBytes: z.int().nonnegative(), allowedTypes: z.array(z.string()) })
+    expect(RunStartSchema.safeExtend({ fileCaps: v4Caps }).safeParse(sentBody(c)).success).toBe(true)
+    expect(RunStartSchema.safeExtend({ fileCaps: v4Caps }).safeParse(JSON.parse(JSON.stringify(withTotal))).success).toBe(false)
+    expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([{ event: 'start_keys_dropped', turnId: RS.runId, protocol: 4, keys: ['fileCaps.maxAnswerBytes'] }])
+  }))
+
+  // A Worker that still speaks v3 (injected: this one no longer does) strips the helper keys for a v3 runner.
+  it('a [3, 2] runner behind a [4, 3] Worker gets the start without agents, subagentModel and actions (brand skills kept), and admits it', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([3, 2])
-    const { core, logs } = make(c, state)
+    const { core, logs } = make(c, state, [4, 3])
     expect(await core.admit(full)).toEqual({ accepted: true, gen: 1, protocol: 3 })
     const sent = sentBody(c)
     expect(Object.keys(sent).filter(k => ['agents', 'subagentModel', 'actions'].includes(k))).toEqual([])
@@ -237,7 +280,7 @@ describe('protocol versions (literal wire fixtures)', () => {
   it('`actions: false` alone is left out for a v3 runner too (strict schema), with nothing logged as dropped but it', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([3, 2])
-    const { core, logs } = make(c, state)
+    const { core, logs } = make(c, state, [4, 3])
     expect(await core.admit({ ...RS, actions: false })).toEqual({ accepted: true, gen: 1, protocol: 3 })
     expect(sentBody(c)).not.toHaveProperty('actions')
     expect(logs.filter(l => l.event === 'start_keys_dropped').map(l => l.keys)).toEqual([['actions']])
@@ -246,7 +289,7 @@ describe('protocol versions (literal wire fixtures)', () => {
   it('a start without the helper keys goes to a v3 runner unchanged, and nothing is logged as dropped', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([3, 2])
-    const { core, logs } = make(c, state)
+    const { core, logs } = make(c, state, [4, 3])
     expect(await core.admit(RS)).toEqual({ accepted: true, gen: 1, protocol: 3 })
     expect(sentBody(c)).toEqual(JSON.parse(JSON.stringify(RS)))
     expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([])

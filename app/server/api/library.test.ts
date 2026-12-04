@@ -233,10 +233,21 @@ describe('upload refusals (test 3)', () => {
     expect(await svg.json()).toEqual({ error: { code: 'invalid', reason: 'type_not_allowed' } })
     const body = new ReadableStream({ start: ctl => { ctl.enqueue(enc.encode('x')); ctl.close() } })
     const { c } = ctx(stores, p, { method: 'POST', path: '/api/library/uploads' })
-    const big = new Request('https://brand.example.test/api/library/uploads', { method: 'POST', headers: { 'X-File-Name': 'big.csv', 'Content-Length': String(20_971_520 + 1) }, body, duplex: 'half' } as RequestInit)
+    const big = new Request('https://brand.example.test/api/library/uploads', { method: 'POST', headers: { 'X-File-Name': 'big.csv', 'Content-Length': String(52_428_800 + 1) }, body, duplex: 'half' } as RequestInit)
     expect(await (await uploadLibraryFile({ ...c, request: big })).json()).toEqual({ error: { code: 'invalid', reason: 'too_large' } })
     const wrong = await upload(p, 'a.csv', enc.encode('a,1\n'), { 'x-inhouse-sha256': '0'.repeat(64) })
     expect(await wrong.json()).toEqual({ error: { code: 'invalid', reason: 'hash' } })
+    expect(await leftovers()).toEqual(before)
+  })
+  it('a CSV declared 20 MiB + 1 is refused too_large after its first 1 MiB only, and leaves no row and no object', async () => {
+    const before = await leftovers()
+    const { c } = ctx(stores, personPrincipal(A, 'member'), { method: 'POST', path: '/api/library/uploads' })
+    const chunk = enc.encode('a,1\n'.repeat(16_384))
+    let pulled = 0
+    const body = new ReadableStream({ pull: ctl => { pulled += chunk.byteLength; ctl.enqueue(chunk) } }, { highWaterMark: 0 })
+    const big = new Request('https://brand.example.test/api/library/uploads', { method: 'POST', headers: { 'X-File-Name': 'big.csv', 'Content-Length': String(20_971_520 + 1) }, body, duplex: 'half' } as RequestInit)
+    expect(await (await uploadLibraryFile({ ...c, request: big })).json()).toEqual({ error: { code: 'invalid', reason: 'too_large' } })
+    expect(pulled).toBeLessThanOrEqual(1024 * 1024 + chunk.byteLength)
     expect(await leftovers()).toEqual(before)
   })
   it('an R2 failure mid-stream leaves no row, and the object is deleted', async () => {

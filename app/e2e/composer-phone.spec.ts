@@ -54,7 +54,7 @@ test('Phone: the chat composer stays above the safe area, and opening a chat lea
   // A rejected file's Dismiss button is 28px with a 44px tap area around it.
   await field.evaluate(el => {
     const dt = new DataTransfer()
-    dt.items.add(new File([new Uint8Array(21_000_000)], 'walkthrough.mov', { type: 'video/quicktime' }))
+    dt.items.add(new File([new Uint8Array(52_000_000)], 'walkthrough.mov', { type: 'video/quicktime' }))
     el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
   })
   const dismiss = composer.getByRole('button', { name: 'Dismiss walkthrough.mov' })
