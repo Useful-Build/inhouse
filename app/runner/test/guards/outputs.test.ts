@@ -164,6 +164,10 @@ describe('the outputs hook', () => {
     const noMarkup = { ...RULES, allowedTypes: FILE_CAPS.allowedTypes.filter((t) => t !== 'text/html' && t !== 'image/svg+xml') }
     expect(reason(outputsDecision(write(`${R1}/outputs/dashboard.html`, R1), R1, noMarkup))).toContain('is a .html file')
     expect(reason(outputsDecision(write(`${R1}/outputs/logo.svg`, R1), R1, noMarkup))).toContain('.pptx. Make it')
+    // Each markup type is its own entry: HTML on with SVG off lets the page through and still refuses the SVG.
+    const htmlOnly = { ...RULES, allowedTypes: [...noMarkup.allowedTypes, 'text/html'] }
+    expect(outputsDecision(write(`${R1}/outputs/dashboard.html`, R1), R1, htmlOnly)).toEqual({})
+    expect(reason(outputsDecision(write(`${R1}/outputs/logo.svg`, R1), R1, htmlOnly))).toContain('.pptx, .html.')
     const gif = { ...RULES, allowedTypes: [...FILE_CAPS.allowedTypes, 'image/gif'] }
     expect(outputsDecision(write(`${R1}/outputs/animation.gif`, R1), R1, gif)).toEqual({})
     expect(reason(outputsDecision(write(`${R1}/outputs/report.pdf`, R1), R1, { ...RULES, allowedTypes: ['text/plain'] }))).toBe(

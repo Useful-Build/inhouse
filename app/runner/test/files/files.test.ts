@@ -310,6 +310,19 @@ describe('saving outputs/', () => {
     ])
   })
 
+  it('S-20 with S-16: an SVG bigger as written than what is left of the answer is saved when its safe copy fits', async () => {
+    // 150 bytes saved leave 50; the SVG is over 1 KiB as written, but its comment is dropped in cleaning.
+    out('a.csv', 'x'.repeat(150))
+    out('b.svg', `<svg xmlns="http://www.w3.org/2000/svg"><!-- ${'n'.repeat(1024)} --></svg>`)
+    const events = await saveAll(caps({ maxFileBytes: 2000, maxAnswerBytes: 200, allowedTypes: ['text/csv', 'image/svg+xml'] }))
+    expect(events.map(e => [e.type, 'path' in e ? e.path : null, 'reason' in e ? e.reason : null])).toEqual([
+      ['file_saved', 'outputs/a.csv', null],
+      ['file_saved', 'outputs/b.svg', null],
+    ])
+    const saved = events.find(e => e.type === 'file_saved' && e.path === 'outputs/b.svg')
+    expect(saved && 'bytes' in saved ? saved.bytes : 0).toBeLessThanOrEqual(50)
+  })
+
   it('saves only new or changed files, in subfolders too; never follows a symlink', async () => {
     out('old.pdf', PDF)
     out('same.pdf', PDF)

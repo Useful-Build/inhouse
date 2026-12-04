@@ -411,8 +411,6 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
       if (st.nlink > 1) return refuse({ type: 'file_refused', path, reason: 'type_not_allowed', bytes: st.size })
       if (st.size > caps.maxFileBytes) return refuse({ type: 'file_refused', path, reason: 'too_large', bytes: st.size })
       if (count >= caps.maxFilesPerTurn) return refuse({ type: 'file_refused', path, reason: 'too_many', bytes: st.size })
-      // The answer's files together stay under the total (a file past it is `too_large`: it doesn't fit in what's left).
-      if (caps.maxAnswerBytes !== undefined && savedBytes + st.size > caps.maxAnswerBytes) return refuse({ type: 'file_refused', path, reason: 'too_large', bytes: st.size })
       // The deadline is checked before the read and before the hash, not only between files: a big file takes a while.
       if (signal?.aborted) throw new Cut()
       // The file is never held whole: the type comes from its first `SNIFF_PREFIX_BYTES` (as the Worker's, whose own check
@@ -436,6 +434,10 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
         if (signal?.aborted) throw new Cut()
         const { contentType } = sniffPrefix(prefix, rel, st.size)
         if (!caps.allowedTypes.includes(contentType)) return refuse({ type: 'file_refused', path, reason: 'type_not_allowed', bytes: st.size })
+        // The answer's files together stay under the total (a file past it is `too_large`: it doesn't fit in what's left). A
+        // markup file is counted below at its safe size instead, since cleaning can shrink an SVG as well as grow it.
+        if (!MARKUP_TYPES.includes(contentType) && caps.maxAnswerBytes !== undefined && savedBytes + st.size > caps.maxAnswerBytes)
+          return refuse({ type: 'file_refused', path, reason: 'too_large', bytes: st.size })
         // S-20: an HTML or SVG file (at most `MARKUP_MAX_BYTES`) is read whole and sent as the Worker keeps it (the CSP
         // stamped in, the SVG cleaned), so the hash is of the saved bytes; the Worker refuses one that isn't already safe.
         // The agent's own copy stays as written. Every other type streams.
