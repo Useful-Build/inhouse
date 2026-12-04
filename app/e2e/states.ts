@@ -287,7 +287,7 @@ export const STATES: UiState[] = [
   page_('act-settings-slack', 'Normal', '#/settings/team-slack', 'Alerts channel', true),
   // Stage 2 (A1, A2, A3; mockups 1B, 2B, 3A + 3C). A skill's page with the sharing switch (an admin reading Priya's private
   // skill), the question before sharing it, the Inhouse agent page with its websites list and a pasted link, and the Spending
-  // cap page with the spend bar and a cap over the Inhouse limit refused under the field. On a phone team settings are text.
+  // cap page with the spend bar and a cap over the plan's limit refused under the field. On a phone team settings are text.
   page_('act-skill-sharing', 'Normal', '#/skills/return-reason-summary', 'Who uses it', true),
   {
     name: 'act-skill-share-question', scenario: 'Normal', hash: '#/skills/return-reason-summary', ready: 'Who uses it', a11y: true,
@@ -314,7 +314,7 @@ export const STATES: UiState[] = [
       if (!(await cap.count())) return
       await cap.fill('$800')
       await cap.blur()
-      await expect(page.getByRole('main').getByText("That's more than the $500 limit")).toBeVisible()
+      await expect(page.getByRole('main').getByText("That's over your plan's $500")).toBeVisible()
     },
   },
   page_('act-chat-loyalty-tags', 'Normal', '#/chats/loyalty-tags', 'Sent. 447 of 450 went out', true),

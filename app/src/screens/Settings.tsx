@@ -8,6 +8,7 @@ import { keepUnitsTogether } from '../agent/clock'
 import { STAGE_TAGS, memberFor, stageLocked, userName } from '../state/derive'
 import { backToSettingsMenu, useCtx, useUi } from '../state/store'
 import { Avatar, Button, EmptyState, Icon, IconButton, InhouseMark, NavItem, PageHeader, SectionHeader, StageTag, Switch, SwitchLook } from '../ui'
+import { overCeilingText } from '../../shared/contract/error-codes'
 import { Confirm, SearchBox, Select, TAP } from '../ui/fields'
 import { Badge } from '@/components/ui/badge'
 import { GRANT_HOURS } from '../../shared/contract/keys'
@@ -117,6 +118,8 @@ function TypedField({ row, type, disabled }: { row: Row; type: FieldType; disabl
   if (saved !== row.value) { setSaved(row.value); setDraft(row.value); setError(null) }
   const common = fieldProps(row, disabled)
   const errorId = `field-error-${row.key}`
+  // A cap over the plan's limit (A3, mockup 3A) shows as it's typed, with a way to ask the Inhouse team to raise it.
+  const over = row.limit !== undefined ? overCeilingText(row.limit, true) : null
   const commit = () => {
     const r = checkField(type, draft, row.limit)
     if ('error' in r) { setError(r.error); return }
@@ -129,9 +132,19 @@ function TypedField({ row, type, disabled }: { row: Row; type: FieldType; disabl
   return (
     <div className="flex max-w-full flex-col items-end gap-1.5">
       <Input {...common} value={draft} inputMode={type === 'money' || type === 'jobBudget' ? 'decimal' : 'email'} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined}
-        onChange={e => { setDraft(e.target.value); if (error) setError(null) }}
+        onChange={e => {
+          const r = over ? checkField(type, e.target.value, row.limit) : null
+          setDraft(e.target.value)
+          setError(r && 'error' in r && r.error === over ? over : null)
+        }}
         onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commit() } }} />
-      {error && <p id={errorId} className="m-0 w-55 max-w-full text-sm text-destructive-text">{error}</p>}
+      {error && (
+        <p id={errorId} className="m-0 w-55 max-w-full text-sm text-pretty text-destructive-text">
+          {error}
+          {error === over && <> <Button variant="link" className="h-auto p-0 align-baseline text-sm" onMouseDown={e => e.preventDefault()}
+            onClick={() => useUi.getState().openTeam('change', `Please raise our plan's monthly limit. We'd like a cap of ${draft.trim()}.`)}>Ask to raise it</Button></>}
+        </p>
+      )}
     </div>
   )
 }

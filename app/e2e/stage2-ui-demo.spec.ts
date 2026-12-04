@@ -18,11 +18,12 @@ const tag = (page: Page, skill: string) => main(page).locator('div.relative').fi
 test('Skills: a tag on each skill names who uses it, and never says "Just me" on someone else\'s', async ({ fx, page }) => {
   await start(page, fx, '#/skills')
   await expect(tag(page, 'Stuck order nudge')).toContainText('Whole team')
+  await expect(tag(page, 'Wholesale order summary')).toContainText('Only you')
   await expect(tag(page, 'Return reason summary')).toContainText('Only Priya')
   await expect(tag(page, 'Creator code check')).toContainText('Only Leo')
   await expect(main(page)).not.toContainText('Just me')
   // The Inhouse team's own skills have no tag.
-  await expect(page.locator('[data-sharing-tag]')).toHaveCount(3)
+  await expect(page.locator('[data-sharing-tag]')).toHaveCount(4)
 })
 
 test('Skills: sharing asks first and names the saved version; turning it off needs no question; a team skill has no "Edit in a chat"', async ({ fx, page }) => {
@@ -61,6 +62,20 @@ test('Skills: your own team skill has no "Edit in a chat" until you take sharing
   await expect(main(page).getByRole('button', { name: 'Edit in a chat' })).toBeVisible()
 })
 
+test('Skills: your own private skill reads "Only you", keeps "Edit in a chat", and sharing names the version saved today', async ({ fx, page }) => {
+  await start(page, fx, '#/skills/wholesale-order-summary')
+  await expect(main(page).locator('[data-sharing-label]')).toHaveText('Only you')
+  await expect(main(page)).toContainText('Only your chats use it.')
+  await expect(main(page).getByRole('button', { name: 'Edit in a chat' })).toBeVisible()
+  await main(page).getByRole('switch', { name: 'Share Wholesale order summary with the whole team', exact: true }).click()
+  const ask = page.getByRole('dialog', { name: 'Share with the whole team?' })
+  await expect(ask).toContainText('as saved today at')
+  await expect(ask).toContainText('(back to "Only you")')
+  await ask.getByRole('button', { name: 'Share with team', exact: true }).click()
+  await expect(main(page).locator('[data-sharing-label]')).toHaveText('Whole team')
+  await expect(main(page).getByRole('button', { name: 'Edit in a chat' })).toHaveCount(0)
+})
+
 test('Websites: a list with Remove, a pasted link shows the site it adds, a bad name is refused under the field, and it survives a reload', async ({ fx, page }) => {
   await start(page, fx, '#/settings/team-agent')
   const sites = main(page).getByRole('region', { name: 'Websites it may read', exact: true })
@@ -91,34 +106,41 @@ test('Websites: a list with Remove, a pasted link shows the site it adds, a bad 
   await expect(toast(page, 'Removed ups.com')).toBeVisible()
 })
 
-test('Spending cap: the bar shows this month against the cap and the Inhouse limit, and a cap over the limit is refused under the field', async ({ fx, page }) => {
+test('Spending cap: the bar shows this month against the cap and the plan limit, and a cap over the limit is refused under the field', async ({ fx, page }) => {
   await start(page, fx, '#/settings/team-spend', { 's:cap': '$250', 's:cap_ceiling': '$500' })
   const bar = main(page).locator('[data-spend-bar]')
   await expect(bar).toContainText('spent in November')
   await expect(bar).toContainText(/Your cap\s*\$250/)
-  await expect(bar).toContainText(/Inhouse limit\s*\$500/)
-  await expect(bar.getByRole('progressbar')).toHaveAttribute('aria-valuetext', /spent of your \$250 cap, which Inhouse limits to \$500/)
+  await expect(bar).toContainText(/Plan allows\s*\$500/)
+  await expect(bar.getByRole('progressbar')).toHaveAttribute('aria-valuetext', /spent of your \$250 cap, and your plan allows up to \$500/)
 
   const cap = main(page).getByRole('textbox', { name: 'Monthly cap', exact: true })
+  // It says so as it's typed, before the field loses focus, and offers a way to ask for more.
   await cap.fill('$800')
-  await cap.blur()
-  await expect(main(page)).toContainText("That's more than the $500 limit Inhouse sets for your team. Pick a lower amount.")
+  await expect(main(page)).toContainText("That's over your plan's $500, so it isn't saved.")
   await expect(cap).toHaveAttribute('aria-invalid', 'true')
+  await cap.blur()
+  await expect(main(page)).toContainText("That's over your plan's $500, so it isn't saved.")
+  await main(page).getByRole('button', { name: 'Ask to raise it', exact: true }).click()
+  const team = page.getByRole('dialog', { name: 'Your Inhouse team' })
+  await expect(team.getByRole('textbox', { name: 'Details' })).toHaveValue("Please raise our plan's monthly limit. We'd like a cap of $800.")
+  await page.keyboard.press('Escape')
+  await expect(team).toHaveCount(0)
   // Nothing was saved: the bar still reads the old cap.
   await expect(bar).toContainText(/Your cap\s*\$250/)
   await cap.fill('$400')
   await cap.blur()
   await expect(bar).toContainText(/Your cap\s*\$400/)
-  await expect(main(page)).not.toContainText("That's more than")
+  await expect(main(page)).not.toContainText("That's over your plan")
 })
 
 test('Spending cap: with no ceiling the bar has just the cap, and a cap can be anything', async ({ fx, page }) => {
   await start(page, fx, '#/settings/team-spend')
   const bar = main(page).locator('[data-spend-bar]')
   await expect(bar).toContainText('Your cap')
-  await expect(bar).not.toContainText('Inhouse limit')
+  await expect(bar).not.toContainText('Plan allows')
   const cap = main(page).getByRole('textbox', { name: 'Monthly cap', exact: true })
   await cap.fill('$5000')
   await cap.blur()
-  await expect(main(page)).not.toContainText("That's more than")
+  await expect(main(page)).not.toContainText("That's over your plan")
 })

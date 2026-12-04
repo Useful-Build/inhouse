@@ -163,6 +163,21 @@
       ]
     },
     {
+      "n": "Wholesale order summary",
+      "d": "Sums up this week's wholesale orders and what is still to ship.",
+      "icon": "inventory_2",
+      "need": 0,
+      "by": "Sam Mercer, in a chat",
+      "used": "Saved from a chat today",
+      "mine": true,
+      "visibility": "private",
+      "updatedAt": "0d 10:42",
+      "tools": [
+        "shopify"
+      ],
+      "example": "How did wholesale do this week?"
+    },
+    {
       "n": "Return reason summary",
       "d": "Groups this week's return reasons and flags any product over 5%.",
       "icon": "assignment_return",

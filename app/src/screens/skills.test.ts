@@ -66,7 +66,7 @@ describe('the sample skills', () => {
   test('every one has a full body with the five sections, in order, under its frontmatter, once a skill page loads them', async () => {
     await agentMod.agent.loadSkill('Morning check')
     const { skills } = agentMod.agent.read()
-    expect(skills).toHaveLength(11)
+    expect(skills).toHaveLength(12)
     for (const s of skills) {
       expect(s.body, s.n).toMatch(/^---\nname: [a-z-]+\ndescription: .+\n---\n/)
       const heads = [...(s.body ?? '').matchAll(/^## (.+)$/gm)].map(m => m[1])

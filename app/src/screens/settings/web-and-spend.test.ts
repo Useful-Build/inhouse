@@ -107,11 +107,11 @@ describe('the spend fields (failures 3 to 5)', () => {
     const capped = withCeiling('$50')
     expect(capped.map(x => x.title)).toEqual(plain.map(x => x.title))
     expect(plain.find(x => x.key === 's:cap')!.desc).toBe('Chats, routines and jobs pause when the cap is reached.')
-    expect(capped.find(x => x.key === 's:cap')!.desc).toBe('Chats, routines and jobs pause when the cap is reached. Inhouse limits this to $50 a month.')
+    expect(capped.find(x => x.key === 's:cap')!.desc).toBe('Chats, routines and jobs pause when the cap is reached. Your plan allows up to $50 a month.')
     expect(capped.find(x => x.key === 's:cap_ceiling')).toBeUndefined()
   })
   it('a monthly cap over the Inhouse ceiling is refused under the field, in the server\'s words; at or under it saves; no ceiling no limit (A3)', () => {
-    expect(checkField('money', '$800', '$500')).toEqual({ error: "That's more than the $500 limit Inhouse sets for your team. Pick a lower amount." })
+    expect(checkField('money', '$800', '$500')).toEqual({ error: "That's over your plan's $500, so it isn't saved." })
     expect(checkField('money', '500', '$500')).toEqual({ value: '$500' })
     expect(checkField('money', '$499.99', '$500')).toEqual({ value: '$499.99' })
     expect(checkField('money', '$800', undefined)).toEqual({ value: '$800' })
@@ -145,7 +145,7 @@ describe('the spend fields (failures 3 to 5)', () => {
   })
   it('the ceiling words: nothing for an unset or invalid ceiling, no dash', () => {
     for (const v of [undefined, '', '$0', '$1,000', '50', '$12.5']) expect(capCeilingWords(v), String(v)).toBe('')
-    expect(capCeilingWords('$300.50')).toBe(' Inhouse limits this to $300.50 a month.')
+    expect(capCeilingWords('$300.50')).toBe(' Your plan allows up to $300.50 a month.')
     expect(capCeilingWords('$300.50')).not.toMatch(/[–—]/)
   })
   test.prop([fc.integer({ min: 1, max: 20_000 })])('the Job budget saves exactly what the server takes: $0.25 to $100', cents => {

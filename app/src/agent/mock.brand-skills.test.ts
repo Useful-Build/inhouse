@@ -24,10 +24,10 @@ const names = (a: InstanceType<typeof MockAgent>) => a.read().skills.map(s => s.
 const errorOf = (p: Promise<unknown>) => p.then(() => 'resolved', (e: unknown) => e)
 
 describe('the mock: brand skills', () => {
-  it('the sample has brand skills its admin may change (one shared, two private to other people); ours carry no canChange', () => {
+  it('the sample has brand skills its admin may change (one shared, one private to the admin, two private to other people); ours carry no canChange', () => {
     const a = fresh()
     const mine = a.read().skills.filter(s => s.mine)
-    expect(mine.map(s => [s.n, s.canChange, s.visibility])).toEqual([[BRAND, true, 'team'], ['Return reason summary', true, 'private'], ['Creator code check', true, 'private']])
+    expect(mine.map(s => [s.n, s.canChange, s.visibility])).toEqual([[BRAND, true, 'team'], ['Wholesale order summary', true, 'private'], ['Return reason summary', true, 'private'], ['Creator code check', true, 'private']])
     for (const s of a.read().skills.filter(x => !x.mine)) expect(s.canChange).toBeUndefined()
   })
 

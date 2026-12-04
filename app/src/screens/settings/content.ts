@@ -326,7 +326,7 @@ export function exportRefused(e: unknown): string {
 
 /** The cap row's extra words when the Inhouse team set a spending ceiling (`s:cap_ceiling`, A3): nothing when it is unset or isn't money. */
 export const capCeilingWords = (ceiling: string | undefined): string =>
-  ceiling !== undefined && capOk(ceiling) ? ` Inhouse limits this to ${ceiling} a month.` : ''
+  ceiling !== undefined && capOk(ceiling) ? ` Your plan allows up to ${ceiling} a month.` : ''
 
 /**
  * What the Read web pages row says (M3-F, N29; the default is the list since Stage 2 A2), from the Inhouse team's

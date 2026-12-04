@@ -40,10 +40,10 @@ test('Websites on a phone: the list reads as text, with no Add or Remove', async
   await noSidewaysScroll(page)
 })
 
-test('Spending cap on a phone: the bar shows the cap and the Inhouse limit', async ({ fx, page }) => {
+test('Spending cap on a phone: the bar shows the cap and the plan limit', async ({ fx, page }) => {
   await start(page, fx, '#/settings/team-spend', { 's:cap': '$250', 's:cap_ceiling': '$500' })
   const bar = main(page).locator('[data-spend-bar]')
   await expect(bar).toContainText(/Your cap\s*\$250/)
-  await expect(bar).toContainText(/Inhouse limit\s*\$500/)
+  await expect(bar).toContainText(/Plan allows\s*\$500/)
   await noSidewaysScroll(page)
 })
