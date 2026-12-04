@@ -29,14 +29,16 @@ const leaks = async (url: URL) => {
   return s.includes(E)
 }
 
-/** HTML text as a reader gets it: character references decoded, percent-encoding decoded. */
+/** HTML text as a reader gets it: character references decoded in one pass, then percent-encoding decoded. */
+const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 const plain = (html: string) => {
-  let s = html.replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(Number.parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d: string) => String.fromCodePoint(Number(d)))
-    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#x27;|&apos;/g, "'")
+  let s = html.replace(/&(?:#x([0-9a-f]+)|#(\d+)|([a-z]+));/gi, (whole, hex: string | undefined, dec: string | undefined, name: string | undefined) =>
+    hex !== undefined ? String.fromCodePoint(Number.parseInt(hex, 16)) : dec !== undefined ? String.fromCodePoint(Number(dec)) : NAMED[name!] ?? whole)
   try { s = decodeURIComponent(s) } catch { /* left as is: the checks below read it raw */ }
   return s
 }
+/** The text between tags (each text node), joined. */
+const textNodes = (html: string) => [...html.matchAll(/>([^<]*)</g)].map(m => m[1]).join('')
 
 test.each([
   ['a backslash escape', `[x](${H}/p?e=buyer.k\\@shop-example.net)`],
@@ -56,7 +58,7 @@ test.each([
   const { text } = await cleanAnswerLinks(`Sources: [Trailgear](https://trailgear.example.test/bottles). ${written}`, leaks)
   const html = renderToStaticMarkup(createElement(Markdown, { text, linkHosts: [HOST, 'trailgear.example.test'], linksChecked: true } as never))
   for (const m of html.matchAll(/\b(?:href|src)="([^"]*)"/g)) expect(plain(m[1]!)).not.toContain('buyer.k')
-  expect(plain(html.replace(/<[^>]*>/g, ''))).not.toContain('buyer.k')
+  expect(plain(textNodes(html))).not.toContain('buyer.k')
   // The clean source beside it still opens.
   expect(html).toContain('href="https://trailgear.example.test/bottles"')
 })
