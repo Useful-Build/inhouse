@@ -9,12 +9,19 @@ import { clampMaxTokens, priceWorst } from '../server/model/pricing.ts'
 import { MAX_OUTPUT_TOKENS, MAX_SEARCH_USES, MIN_CLAMPED_OUTPUT_TOKENS, SEARCH_INPUT_ALLOWANCE } from '../server/model/request.ts'
 
 const CAP_MICRO = 10_000_000
-/** usage/ledger.ts `START_HOLD_MICRO` (not imported: the ledger brings the Workers types this script's config lacks). */
+/** usage/ledger.ts `START_HOLD_MICRO` and `EXTEND_UNIT_MICRO` (not imported: the ledger brings the Workers types this script's config lacks). */
 const START_HOLD_MICRO = 250_000
+const EXTEND_UNIT_MICRO = 50_000
 const STANDARD = { fast: false, geo: null }
 /** The prompt sizes a call carries: the CLI's first call (~17k written to the cache in M6), mid-chat, and the 600k compaction point. */
 const CONTEXTS = [20_000, 50_000, 100_000, 200_000, 600_000]
 const usd = (micro: number) => Math.round(micro / 10_000) / 100
+/**
+ * The least balance left under the cap that lets a lone first call of worst case `micro` be held: the start hold, plus
+ * the extend past it, which the ledger rounds up to its $0.05 unit (ledger.ts `extend`). The gate's room is the same
+ * (headroom rounded down to the unit, plus the hold), so a clamp to the room needs this balance too.
+ */
+const minBalance = (micro: number) => START_HOLD_MICRO + Math.ceil(Math.max(0, micro - START_HOLD_MICRO) / EXTEND_UNIT_MICRO) * EXTEND_UNIT_MICRO
 
 const worst = (price: Price, input: number, maxTokens: number, searches: number) =>
   priceWorst(price, STANDARD, { inputTokens: input + searches * SEARCH_INPUT_ALLOWANCE, rate: 'cacheWrite5m', maxTokens, searchUses: searches })
@@ -24,18 +31,23 @@ const models = CATALOG.map(m => {
   const perContext = CONTEXTS.map(input => {
     const call = worst(price, input, MAX_OUTPUT_TOKENS, 0)
     const floor = worst(price, input, MIN_CLAMPED_OUTPUT_TOKENS, 0)
+    const withSearch = worst(price, input, MAX_OUTPUT_TOKENS, MAX_SEARCH_USES)
     return {
       inputTokens: input,
-      // One call as the CLI asks it (max_tokens clamped to 32,000 by the gate).
+      // Raw worst cases (what the hold prices). One call as the CLI asks it (max_tokens clamped to 32,000 by the gate).
       call: usd(call),
-      // The same call with web search on (5 uses: 50,000 more input tokens and $0.05 of fees).
-      callWithSearch: usd(worst(price, input, MAX_OUTPUT_TOKENS, MAX_SEARCH_USES)),
+      // The same call at the clamp's 2,048-token floor.
+      callAtFloor: usd(floor),
+      // The same call with web search on (5 uses: 50,000 more input tokens and $0.05 of fees). Never clamped.
+      callWithSearch: usd(withSearch),
       outputShare: usd(call - worst(price, input, 0, 0)),
       // Four calls in flight at once (the gate's per-turn cap: helpers on this model).
       fourInFlight: usd(4 * call),
-      // The least room left under the cap that a lone first call needs (the start hold is the floor of every turn).
-      refusedBelow: usd(Math.max(START_HOLD_MICRO, call)),
-      refusedBelowWithClamp: usd(Math.max(START_HOLD_MICRO, floor)),
+      // The least balance left under the cap that a lone first call can be held in (`minBalance`): as asked, at the
+      // clamp's floor, and with web search on (not clamped, so as asked). Below it the call is refused.
+      minBalance: usd(minBalance(call)),
+      minBalanceWithClamp: usd(minBalance(Math.min(call, floor))),
+      minBalanceWithSearch: usd(minBalance(withSearch)),
       // With $0.60 of room (the house cap's last 6%): the max_tokens the call is sent with (32,000 when it fits as asked,
       // clamped when it doesn't), or null when even 2,048 doesn't fit and the call is refused.
       maxTokensAt60Cents: call <= 600_000 ? MAX_OUTPUT_TOKENS : clampMaxTokens(price, STANDARD, { inputTokens: input, rate: 'cacheWrite5m', searchUses: 0 }, MAX_OUTPUT_TOKENS, MIN_CLAMPED_OUTPUT_TOKENS, 600_000),
