@@ -1574,37 +1574,52 @@ export class HttpAgent implements AgentClient {
   requestSkill = (name: string): Promise<void> => this.fileRequest('job', name, `Add the skill "${name}"`)
   /** The skill pages being read (route 84), by the version asked for (name, id, rev): a second ask for one in flight shares the first's read (U-07). */
   private readonly skillReads = new Map<string, Promise<void>>()
-  /** Route 84: a skill's instructions and reference files, the tools it reads and when it changed, onto its entry in the list. */
-  loadSkill = (name: string): Promise<void> => this.readSkill(name, 0)
-  private readSkill(name: string, attempt: number): Promise<void> {
-    const s = this.s.skills.find(x => x.n === name)
-    if (!s || s.body !== undefined) return Promise.resolve()
-    const key = JSON.stringify([name, s.id ?? null, s.rev ?? null])
-    const open = this.skillReads.get(key)
+  private static readonly SKILL_READS_MAX = 5
+  private static readKey = (s: SkillDef) => JSON.stringify([s.n, s.id ?? null, s.rev ?? null])
+  /**
+   * Route 84: a skill's instructions and reference files, the tools it reads and when it changed, onto its entry in the list.
+   * One read loop per ask: it never calls back into `loadSkill`, so it can't wait on itself. Each pass reads the page of the
+   * version the list names now; an answer for any other version (the list moved while it was out, or the list is behind
+   * the server) is dropped and the loop goes round again, up to `SKILL_READS_MAX` times, then it fails plainly. While it runs
+   * it answers for every version it has asked for, so an ask for the newer one joins it.
+   */
+  loadSkill = (name: string): Promise<void> => {
+    const first = this.s.skills.find(x => x.n === name)
+    if (!first || first.body !== undefined) return Promise.resolve()
+    const open = this.skillReads.get(HttpAgent.readKey(first))
     if (open) return open
-    const read: Promise<void> = this.readSkillPage(s, attempt).finally(() => { if (this.skillReads.get(key) === read) this.skillReads.delete(key) })
-    this.skillReads.set(key, read)
+    const read: Promise<void> = this.readSkillLoop(name, first, () => read).finally(() => {
+      for (const [k, v] of this.skillReads) if (v === read) this.skillReads.delete(k)
+    })
+    this.skillReads.set(HttpAgent.readKey(first), read)
     return read
   }
-  private async readSkillPage(asked: SkillDef, attempt: number): Promise<void> {
-    const page = await readSkillPage(this.http, asked.n)
-    const now = this.s.skills.find(x => x.n === asked.n)
-    // The skill was deleted while this was out: there is nothing for the answer to go onto.
-    if (!now) return
-    // The entry moved on while this was out (a list refresh named another id or a newer rev, or the skill was deleted and made
-    // again under the name): this answer is for a version no longer listed. Drop it and read the one that is.
-    if (now.id !== asked.id || now.rev !== asked.rev) return this.readSkill(asked.n, attempt)
-    // The answer is for another skill than the one listed (the list is behind a delete and make-again) or an older version of
-    // it: not this entry's. Read the list again and ask once more; a second miss is a plain failure, never a wrong page.
-    if (page.id !== now.id || (page.rev !== undefined && now.rev !== undefined && page.rev < now.rev)) {
-      if (attempt >= 1) throw new AgentError('conflict', 'That skill changed while it was opening. Open it again.')
-      await this.loadSkills(false, true)
-      // Not through `readSkill`: it would find this very read in flight and wait on itself.
-      return this.readSkillPage(this.s.skills.find(x => x.n === asked.n) ?? now, attempt + 1)
+  private async readSkillLoop(name: string, first: SkillDef, self: () => Promise<void>): Promise<void> {
+    let asked: SkillDef | undefined = first
+    for (let pass = 0; pass < HttpAgent.SKILL_READS_MAX; pass++) {
+      if (!asked || asked.body !== undefined) return
+      // Joined by an ask for the version this pass reads (it is not the one the loop started on).
+      if (pass > 0) this.skillReads.set(HttpAgent.readKey(asked), self())
+      const page = await readSkillPage(this.http, name)
+      const now = this.s.skills.find(x => x.n === name)
+      // Deleted while this was out: nothing for the answer to go onto.
+      if (!now) return
+      if (now.id === asked.id && now.rev === asked.rev) {
+        // The answer is for another skill than the one listed (the list is behind a delete and make-again) or an older
+        // version of it: not this entry's. Read the list again, then go round.
+        if (page.id !== now.id || (page.rev !== undefined && now.rev !== undefined && page.rev < now.rev)) await this.loadSkills(false, true)
+        else {
+          // A brand skill's page also carries the rev and sharing of the version it read: the sharing click sends that rev (route 87).
+          const read = page.id !== undefined && page.rev !== undefined && page.visibility !== undefined ? { rev: page.rev, visibility: page.visibility } : {}
+          this.patch({ skills: this.s.skills.map(x => (x.n === name ? { ...x, ...read, body: page.body, references: page.references, tools: page.tools, updatedAt: page.updatedAt } : x)) })
+          return
+        }
+      }
+      // The entry moved on while this was out (a list refresh named another id or a newer rev, the skill was deleted and made
+      // again under the name) or the list was re-read: ask for the version that is listed now.
+      asked = this.s.skills.find(x => x.n === name)
     }
-    // A brand skill's page also carries the rev and sharing of the version it read: the sharing click sends that rev (route 87).
-    const read = page.id !== undefined && page.rev !== undefined && page.visibility !== undefined ? { rev: page.rev, visibility: page.visibility } : {}
-    this.patch({ skills: this.s.skills.map(x => (x.n === asked.n ? { ...x, ...read, body: page.body, references: page.references, tools: page.tools, updatedAt: page.updatedAt } : x)) })
+    throw new AgentError('conflict', 'That skill changed while it was opening. Open it again.')
   }
   /** Route 85: a brand skill, at its rev. Off the list at once; back (as the server has it) on a refusal. */
   deleteSkill = this.needs((k, name: string): Promise<void> => {
@@ -1636,14 +1651,29 @@ export class HttpAgent implements AgentClient {
    * Route 87 (Stage 2 A1): a brand skill shared with the team or taken back, at the rev of the version read. Shown at once;
    * back as the server has it on a refusal. The answer is the skill as it is now (a new rev).
    */
-  setSkillSharing = this.needs((k, name: string, visibility: BrandSkillVisibility): Promise<void> => {
+  setSkillSharing = this.needs((k, name: string, visibility: BrandSkillVisibility, reviewed?: { id: string; rev: number }): Promise<void> => {
     const s = this.s.skills.find(x => x.n === name)
     if (!s || !s.mine || s.id === undefined || s.rev === undefined) return this.refuseLocal('forbidden', "Only your team's own skills can be shared.")
+    // `reviewed` is the version the person looked at when they chose (the dialog's): if the skill has moved since, it is not
+    // the one they agreed to share.
+    if (reviewed && (reviewed.id !== s.id || reviewed.rev !== s.rev)) return this.refuseLocal('conflict', 'This skill changed while you were deciding. Check it, then share it again.')
     // Sharing gives the team the instructions of the version the person has read: with none on screen (a refresh named a newer
-    // version, and its page isn't read yet) there is no version to share.
-    if (s.body === undefined) return this.refuseLocal('conflict', 'This skill changed. Wait for it to open again, then share it.')
+    // version, and its page isn't read yet) there is no version to share. Taking it back shares nothing, so it needs no page.
+    if (visibility === 'team' && s.body === undefined) return this.refuseLocal('conflict', 'This skill changed. Wait for it to open again, then share it.')
     const { id, rev } = s
-    const change = (st: Slices, now: SkillDef): Slices => ({ ...st, skills: st.skills.map(x => (x.id === id ? { ...x, ...now, body: x.body, tools: x.tools, updatedAt: x.updatedAt } : x)) })
+    // The answer is the skill as it is now, one rev on. A write's answer that arrives late (the entry is already at a newer
+    // rev: a refresh or a page read came first) says nothing new and is ignored. Otherwise the instructions held go with it
+    // only when they are this version's: the rev the write was sent at, or the answer's own. Any other (an in-between rev) is
+    // dropped, and its page read again.
+    const change = (st: Slices, now: SkillDef): Slices => ({
+      ...st,
+      skills: st.skills.map(x => {
+        if (x.id !== id) return x
+        if (x.rev !== undefined && now.rev !== undefined && x.rev > now.rev) return x
+        const mine = x.rev === rev || x.rev === now.rev
+        return mine ? { ...x, ...now, body: x.body, references: x.references, tools: x.tools, updatedAt: x.updatedAt } : { ...x, ...now, body: undefined, references: undefined, tools: undefined, updatedAt: now.updatedAt }
+      }),
+    })
     return this.write<SkillDef>({
       lane: 'skills',
       apply: st => ({ ...st, skills: st.skills.map(x => (x.id === id ? { ...x, visibility } : x)) }),

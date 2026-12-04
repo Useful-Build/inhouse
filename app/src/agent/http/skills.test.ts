@@ -450,4 +450,158 @@ describe('the client: skills', () => {
     // The current parser reads dataviz's `null` body as "none to show".
     expect(agent.read().skills[0]!.body).toBeNull()
   })
+
+  // ----- round 2 -----
+  /** A fetch that holds a call until the test lets it go: `hold(match)` returns a release for the next call whose path matches. */
+  function holding(inner: typeof fetch) {
+    const waiting: { match: (path: string, method: string) => boolean; gate: Promise<void> }[] = []
+    const fetchHeld: typeof fetch = async (input, init) => {
+      const path = new URL(String(input), 'http://x').pathname, method = init?.method ?? 'GET'
+      const i = waiting.findIndex(w => w.match(path, method))
+      const gate = i < 0 ? null : waiting.splice(i, 1)[0]!.gate
+      const res = await inner(input, init) // the answer is decided when the call is made; only its arrival waits
+      if (gate) await gate
+      return res
+    }
+    const hold = (match: (path: string, method: string) => boolean) => {
+      let release: () => void = () => undefined
+      waiting.push({ match, gate: new Promise<void>(r => { release = r }) })
+      return release
+    }
+    return { fetch: fetchHeld, hold }
+  }
+
+  test('Share sends the version the question was opened on: a refresh behind the dialog (a newer rev, and its page read) means no request, and the person is told', async () => {
+    let list = [OURS, brand({ rev: 2 })]
+    let page = brandPage({ rev: 2 })
+    const { agent, calls } = await loaded({
+      ...reads(), 'GET /api/skills': () => ({ body: list }), 'GET /api/skills/weekly-report': () => ({ body: page }),
+      [`POST /api/skills/brand/${BRAND_ID}/sharing`]: { body: brand({ rev: 4, visibility: 'team' }) },
+    })
+    await agent.loadSkill('weekly-report')
+    const reviewed = { id: BRAND_ID, rev: mine(agent)!.rev! } // what the dialog captured when it opened
+    expect(reviewed.rev).toBe(2)
+    // Behind the dialog: a refresh names rev 3, and its page has been read, so the screen is complete again, on rev 3.
+    list = [OURS, brand({ rev: 3 })]
+    page = brandPage({ rev: 3, body: '# Rewritten behind the dialog' })
+    await agent.refresh('skills')
+    await agent.loadSkill('weekly-report')
+    expect(mine(agent)).toMatchObject({ rev: 3, body: '# Rewritten behind the dialog' })
+    await expect(agent.setSkillSharing('weekly-report', 'team', reviewed)).rejects.toMatchObject({ code: 'conflict' })
+    expect(calls.some(c => c.method === 'POST')).toBe(false)
+    // Confirming on the version now on screen sends it.
+    await agent.setSkillSharing('weekly-report', 'team', { id: BRAND_ID, rev: 3 })
+    expect(body(calls.find(c => c.method === 'POST')!)).toEqual({ visibility: 'team', ifRev: 3 })
+  })
+
+  test('Share refuses a version of another skill too (the id the dialog captured is not the listed one), with no request', async () => {
+    const { agent, calls } = await loaded({ ...reads(), 'GET /api/skills': { body: [OURS, brand({ rev: 2 })] }, 'GET /api/skills/weekly-report': { body: brandPage() } })
+    await agent.loadSkill('weekly-report')
+    await expect(agent.setSkillSharing('weekly-report', 'team', { id: 'bs_BBBBBBBBBBBBBBBBBBBBBB', rev: 2 })).rejects.toMatchObject({ code: 'conflict' })
+    expect(calls.some(c => c.method === 'POST')).toBe(false)
+  })
+
+  test('taking sharing back needs no page read: with the newer version unread, Unshare is sent at the listed rev, and Share is still refused', async () => {
+    const { agent, calls } = await loaded({
+      ...reads(), 'GET /api/skills': { body: [OURS, brand({ rev: 3, visibility: 'team' })] },
+      [`POST /api/skills/brand/${BRAND_ID}/sharing`]: { body: brand({ rev: 4, visibility: 'private' }) },
+    })
+    expect(mine(agent)!.body).toBeUndefined()
+    await agent.setSkillSharing('weekly-report', 'private')
+    expect(body(calls.find(c => c.method === 'POST')!)).toEqual({ visibility: 'private', ifRev: 3 })
+    await expect(agent.setSkillSharing('weekly-report', 'team')).rejects.toMatchObject({ code: 'conflict' })
+    expect(calls.filter(c => c.method === 'POST')).toHaveLength(1)
+  })
+
+  test("a read whose retry sees the list restored by a slower response ends: the page is read again, never waits on itself", async () => {
+    // The server's skill is B (id B, rev 1); the list says A, then B, and a slower earlier list read says A again.
+    const ID_B2 = 'bs_BBBBBBBBBBBBBBBBBBBBBB'
+    let listCalls = 0
+    const answers: unknown[][] = [[OURS, brand({ id: BRAND_ID })], [OURS, brand({ id: BRAND_ID })], [OURS, brand({ id: ID_B2, rev: 1 })]]
+    const inner = server({
+      ...reads(),
+      'GET /api/skills': () => ({ body: answers[Math.min(listCalls++, answers.length - 1)] }),
+      'GET /api/skills/weekly-report': () => ({ body: brandPage({ id: ID_B2, rev: 1, body: '# B' }) }),
+    })
+    const { fetch, hold } = holding(inner.fetch)
+    const agent = new HttpAgent({ fetch, now: () => NOW })
+    await agent.whenLoaded() // list call 1: A
+    const releaseSlowList = hold(p => p === '/api/skills') // list call 2 (a refresh): answers A, but arrives last
+    const slow = agent.refresh('skills')
+    // Both page reads are held (the first for A's entry, the retry): the holds are taken in the order the calls come.
+    const releasePage = hold(p => p === '/api/skills/weekly-report')
+    const releaseRetryPage = hold(p => p === '/api/skills/weekly-report')
+    const read = agent.loadSkill('weekly-report')
+    releasePage()
+    // The read saw B's answer for A's entry, so it re-reads the list (call 3: B) and asks again; that page read is held.
+    await vi.waitFor(() => expect(inner.calls.filter(c => c.path === '/api/skills')).toHaveLength(3))
+    await vi.waitFor(() => expect(inner.calls.filter(c => c.path === '/api/skills/weekly-report')).toHaveLength(2))
+    // The slower list read (call 2) lands now and puts A back, while the retry's page read is out.
+    releaseSlowList()
+    await slow
+    expect(mine(agent)).toMatchObject({ id: BRAND_ID })
+    releaseRetryPage()
+    // It must end, with the skill's page for the id the list names at the end, or a plain failure: never hang.
+    const settled = await Promise.race([read.then(() => 'done', () => 'failed'), new Promise<string>(r => setTimeout(() => r('hung'), 3000))])
+    expect(settled).not.toBe('hung')
+    expect(JSON.stringify(agent.read().skills)).not.toContain('"# B","id":"' + BRAND_ID)
+    const m = mine(agent)!
+    expect(m.body === undefined || m.id === ID_B2).toBe(true)
+  }, 15_000)
+
+  test('a write answer that arrives late does not label a newer version: rev 3 comes after rev 4 and its instructions were read', async () => {
+    let list: unknown[] = [OURS, brand({ rev: 2, visibility: 'team' })]
+    let page = brandPage({ rev: 2, visibility: 'team', body: '# v2' })
+    const inner = server({
+      ...reads(), 'GET /api/skills': () => ({ body: list }), 'GET /api/skills/weekly-report': () => ({ body: page }),
+      [`POST /api/skills/brand/${BRAND_ID}/sharing`]: { body: brand({ rev: 3, visibility: 'private' }) },
+    })
+    const { fetch, hold } = holding(inner.fetch)
+    const agent = new HttpAgent({ fetch, now: () => NOW })
+    await agent.whenLoaded()
+    await agent.loadSkill('weekly-report')
+    const release = hold((p, m) => m === 'POST' && p.endsWith('/sharing'))
+    const write = agent.setSkillSharing('weekly-report', 'private')
+    // Before the answer: someone else's edit made rev 4, and the page read it.
+    list = [OURS, brand({ rev: 4, visibility: 'team' })]
+    page = brandPage({ rev: 4, visibility: 'team', body: '# v4' })
+    await agent.refresh('skills')
+    await agent.loadSkill('weekly-report')
+    expect(mine(agent)).toMatchObject({ rev: 4, body: '# v4' })
+    release()
+    await write.catch(() => undefined)
+    expect(mine(agent)).toMatchObject({ rev: 4, body: '# v4', visibility: 'team' })
+  })
+
+  test('the answer of a write keeps the instructions only for its own version: the one it was sent at keeps them, an in-between one loses them', async () => {
+    const ran = async (between: number | null, answerRev: number) => {
+      let list: unknown[] = [OURS, brand({ rev: 2 })]
+      let page = brandPage({ rev: 2, body: '# v2' })
+      const inner = server({
+        ...reads(), 'GET /api/skills': () => ({ body: list }), 'GET /api/skills/weekly-report': () => ({ body: page }),
+        [`POST /api/skills/brand/${BRAND_ID}/sharing`]: { body: brand({ rev: answerRev, visibility: 'team' }) },
+      })
+      const { fetch, hold } = holding(inner.fetch)
+      const agent = new HttpAgent({ fetch, now: () => NOW })
+      await agent.whenLoaded()
+      await agent.loadSkill('weekly-report')
+      const release = hold((p, m) => m === 'POST' && p.endsWith('/sharing'))
+      const write = agent.setSkillSharing('weekly-report', 'team')
+      if (between !== null) {
+        list = [OURS, brand({ rev: between })]
+        page = brandPage({ rev: between, body: `# v${between}` })
+        await agent.refresh('skills')
+        await agent.loadSkill('weekly-report')
+      }
+      release()
+      await write
+      return mine(agent)!
+    }
+    // Nothing between: rev 2's instructions go with the new rev 3.
+    expect(await ran(null, 3)).toMatchObject({ rev: 3, body: '# v2', visibility: 'team' })
+    // Rev 3 was read behind it and the answer is rev 4: rev 3's instructions are not rev 4's, so they go and the page reads again.
+    const mid = await ran(3, 4)
+    expect(mid).toMatchObject({ rev: 4, visibility: 'team' })
+    expect(mid.body).toBeUndefined()
+  })
 })

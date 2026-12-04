@@ -1742,7 +1742,7 @@ export class MockAgent implements AgentClient {
   private sharing = (s: SkillDef): BrandSkillVisibility => (Object.hasOwn(this.server.skillsSharing, s.n) ? this.server.skillsSharing[s.n]! : s.visibility ?? 'team')
 
   /** Stage 2 A1: one of the brand's own skills is shared with the team or taken back. The sample's are kept by name in the server; a chat's own sit in the state. */
-  setSkillSharing(name: string, visibility: BrandSkillVisibility): Promise<void> {
+  setSkillSharing(name: string, visibility: BrandSkillVisibility, _reviewed?: { id: string; rev: number }): Promise<void> {
     const extra = this.state.skillsExtra.find(s => s.n === name)
     const sample = extra ? undefined : this.read().skills.find(s => s.n === name)
     const skill = extra ?? sample

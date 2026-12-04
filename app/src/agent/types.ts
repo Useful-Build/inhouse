@@ -218,9 +218,10 @@ export interface AgentClient {
    * Stage 2 A1 (route 87): shares one of the brand's own skills with the team (`team`, "Whole team") or takes it back
    * (`private`, "Only <maker>"), at the rev of the version the page read. Its maker or an admin may. Shown at once, and
    * back as the server has it on a refusal (`conflict` for a stale rev, `forbidden` for a team skill
-   * whose maker has left).
+   * whose maker has left). `reviewed`: the skill's id and rev as the person saw them when they chose (the sharing question's):
+   * refused with `conflict` when the skill has moved since, so a version they didn't look at is never shared.
    */
-  setSkillSharing(name: string, visibility: BrandSkillVisibility): Promise<void>
+  setSkillSharing(name: string, visibility: BrandSkillVisibility, reviewed?: { id: string; rev: number }): Promise<void>
   setToolPaused(key: string, paused: boolean): Promise<void>
   /** The Inhouse team connects (or reconnects) a tool: resolves to the address the page navigates to, to sign in at the tool. */
   connectTool(key: string): Promise<{ authorizeUrl: string }>

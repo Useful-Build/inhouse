@@ -5,7 +5,7 @@ import { AgentError } from '../agent'
 import type { AgentErrorCode } from '../agent'
 
 /**
- * Asks `load` for the skill named `want` (null: nothing to read) whenever the name changes, or after `retry`. `failed` is
+ * Asks `load` (a stable function: the same one each render) for the skill named `want` (null: nothing to read) whenever the name changes, or after `retry`. `failed` is
  * the code of a read of THIS skill that failed, and null for any other: the failure belongs to the name that failed.
  */
 export function useSkillRead(want: string | null, load: (name: string) => Promise<void>): { failed: AgentErrorCode | null; retry: () => void } {
@@ -21,8 +21,6 @@ export function useSkillRead(want: string | null, load: (name: string) => Promis
       if (current) setFailure({ name: want, code: err instanceof AgentError ? err.code : 'unknown' })
     })
     return () => { current = false }
-    // `load` is the agent's, the same for the life of the page.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [want, tries])
+  }, [want, tries, load])
   return { failed: want !== null && failure?.name === want ? failure.code : null, retry: () => { setFailure(null); setTries(t => t + 1) } }
 }

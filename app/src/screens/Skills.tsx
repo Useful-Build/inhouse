@@ -178,6 +178,9 @@ function RailCard({ title, children, className }: { title?: string; children: Re
   )
 }
 
+/** The agent's read of a skill's instructions, as one function for the page's whole life (the hook's effect depends on it). */
+const loadSkillOf = (name: string) => agent.loadSkill(name)
+
 /** A skill's page: what it's for, a way to try it, its instructions and the facts beside them. */
 export function SkillPage() {
   const ctx = useCtx()
@@ -191,13 +194,14 @@ export function SkillPage() {
   const s = skillBySlug(data, st, key)
   // Deleting a brand skill asks first, in the page's own window (never the browser's confirm()). So does sharing it.
   const [deleting, setDeleting] = useState(false)
-  const [sharing, setSharing] = useState(false)
+  // The sharing question, with the version on screen when it was opened (id and rev): confirming shares that one.
+  const [sharing, setSharing] = useState<{ id: string; rev: number } | null>(null)
   // A sharing change in flight: the switch waits for it, so a second click never sends a rev the first one replaced.
   const [saving, setSaving] = useState(false)
   // The instructions come separately (the demo's are their own chunk): ask for them once the page knows its skill. A read that
   // failed says so on the page, with Retry (`tries` asks again).
   const want = s && s.body === undefined ? s.n : null
-  const { failed, retry } = useSkillRead(want, name => agent.loadSkill(name))
+  const { failed, retry } = useSkillRead(want, loadSkillOf)
   // App shows the list in place of a skill it doesn't know (and moves the route there once the skills have loaded).
   if (!s) return null
   const locked = stageLocked(ctx, s.need)
@@ -216,8 +220,8 @@ export function SkillPage() {
   const label = sharingLabel(s)
   const help = sharingHelp(s)
   const mayShare = canChange && visibility !== undefined
-  // Sharing gives the team the version the person has read: while its instructions are not on screen (a refresh named a newer version and its page is being read) the switch waits.
-  const unread = demo === null && s.body === undefined
+  // Sharing gives the team the version the person has read: while its instructions are not on screen (a refresh named a newer version and its page is being read) the switch waits to share it (taking sharing back needs no page).
+  const unread = demo === null && s.body === undefined && visibility !== 'team'
   // A team skill whose maker has left can't go back to private: the switch says why, and an admin deletes it instead.
   const ownerless = visibility === 'team' && s.makerLeft === true
   const mayEdit = canChange && visibility !== 'team' && (visibility === undefined || s.madeByMe === true)
@@ -232,23 +236,25 @@ export function SkillPage() {
       (err: unknown) => console.warn(`Inhouse: could not delete ${name}.`, err instanceof Error ? err.message : err),
     )
   }
-  const share = (to: BrandSkillVisibility) => {
-    setSharing(false)
+  const share = (to: BrandSkillVisibility, reviewed?: { id: string; rev: number }) => {
+    setSharing(null)
     if (saving) return
     setSaving(true)
-    agent.setSkillSharing(s.n, to).finally(() => setSaving(false)).then(
+    agent.setSkillSharing(s.n, to, reviewed).finally(() => setSaving(false)).then(
       () => showToast(to === 'team' ? `"${s.n}" is shared with the whole team.` : `"${s.n}" is back to ${sharingLabel({ ...s, visibility: 'private' })}.`, { icon: to === 'team' ? 'group' : 'lock' }),
       // The client has told the person why (a notice); the page shows the skill as the server has it.
       (err: unknown) => console.warn(`Inhouse: could not change who uses ${s.n}.`, err instanceof Error ? err.message : err),
     )
   }
+  // The question opens on the version on screen: a skill with no id or rev (the demo's) has none to name.
+  const askShare = () => setSharing(s.id !== undefined && s.rev !== undefined ? { id: s.id, rev: s.rev } : { id: '', rev: 0 })
   const whoUses = label && (
     <RailCard title="Who uses it">
       <div className="mt-3 flex items-center justify-between gap-3">
         <span data-sharing-label className="text-md font-medium">{label}</span>
         {mayShare && (
           <Switch on={visibility === 'team'} label={`Share ${s.n} with the whole team`} reason={ownerless ? BRAND_SKILL_NO_OWNER_TEXT : undefined} disabled={saving || unread}
-            onChange={() => (visibility === 'team' ? share('private') : setSharing(true))} />
+            onChange={() => (visibility === 'team' ? share('private') : askShare())} />
         )}
       </div>
       {help && <p className="mt-1.5 text-sm text-pretty text-muted-foreground">{help}</p>}
@@ -414,7 +420,7 @@ export function SkillPage() {
       {sharing && (() => {
         const q = shareQuestion(s.updatedAt ? savedWhen(s.updatedAt) : null, label)
         return (
-          <GiveQuestion title={q.title} action={q.action} onCancel={() => setSharing(false)} onConfirm={() => share('team')}>{q.text}</GiveQuestion>
+          <GiveQuestion title={q.title} action={q.action} onCancel={() => setSharing(null)} onConfirm={() => share('team', sharing.id === '' ? undefined : sharing)}>{q.text}</GiveQuestion>
         )
       })()}
     </Page>
