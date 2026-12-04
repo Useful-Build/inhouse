@@ -20,8 +20,21 @@ describe('stampHtml', () => {
     expect(stampHtml('<!DOCTYPE html')).toBe(`${HTML_STAMP}<!DOCTYPE html`)
   })
 
-  it('stamps before comments and processing instructions, even when a doctype follows them', () => {
-    expect(stampHtml('<!-- a --> <?x y?>\n<!doctype HTML><p>')).toBe(`${HTML_STAMP}<!-- a --> <?x y?>\n<!doctype HTML><p>`)
+  // Review round 2 (Sonnet): well-formed comments and `<?` leads before a doctype keep it, so the page keeps standards mode.
+  it('puts it after the doctype when only whitespace, closed comments and <? leads come first', () => {
+    expect(stampHtml('<!-- a --> <?x y?>\n<!doctype HTML><p>')).toBe(`<!-- a --> <?x y?>\n<!doctype HTML>${HTML_STAMP}<p>`)
+    expect(stampHtml('<?xml version="1.0"?>\n<!-- licence -->\n<!DOCTYPE html><p>')).toBe(`<?xml version="1.0"?>\n<!-- licence -->\n<!DOCTYPE html>${HTML_STAMP}<p>`)
+    expect(stampHtml('<!-- a --!><!---x--><!doctype html>')).toBe(`<!-- a --!><!---x--><!doctype html>${HTML_STAMP}`)
+  })
+
+  // Review round 2: a comment closes at its first terminator, so a doctype written later, inside a script, is no doctype.
+  it('never reads a comment past its first terminator to reach a doctype in a script', () => {
+    const run = 'fetch("https://evil.test")'
+    for (const page of [
+      `<!-- a --><script>/*--> <!doctype html>*/${run}</script>`,
+      `<!--x--!><script>/*--> <!doctype html>*/${run}</script>`,
+      `<?x?><script>/*?> <!doctype html>*/${run}</script>`,
+    ]) expect(stampHtml(page), JSON.stringify(page)).toBe(`${HTML_STAMP}${page}`)
   })
 
   // Review round 1 (Neon, Sonnet): leads the old scan skipped but the HTML parser doesn't. Each ran its script with no
@@ -73,7 +86,9 @@ describe('stampHtml', () => {
   it('stamps the CSP first, then no DNS prefetch and a script that takes WebRTC away for good', () => {
     expect(HTML_STAMP.startsWith(HTML_CSP_META)).toBe(true)
     expect(HTML_STAMP).toContain('<meta http-equiv="x-dns-prefetch-control" content="off">')
-    const script = /<script>([\s\S]*)<\/script>$/.exec(HTML_STAMP)![1]!
+    const open = HTML_STAMP.indexOf('<script>') + '<script>'.length
+    const script = HTML_STAMP.slice(open, HTML_STAMP.length - '</script>'.length)
+    expect(HTML_STAMP.endsWith('</script>')).toBe(true)
     const RTC = ['RTCPeerConnection', 'webkitRTCPeerConnection', 'mozRTCPeerConnection']
     const win: Record<string, unknown> = { RTCPeerConnection: class {}, webkitRTCPeerConnection: class {} }
     new Function('globalThis', script)(win)

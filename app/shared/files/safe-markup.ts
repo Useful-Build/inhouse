@@ -33,23 +33,23 @@ const HTML_NO_RTC = '<meta http-equiv="x-dns-prefetch-control" content="off">' +
 /** The tags `stampHtml` puts first, in this order: the CSP, so it covers the script after it, then the WebRTC switch-off. */
 export const HTML_STAMP = `${HTML_CSP_META}${HTML_NO_RTC}`
 
-const ASCII_WS = /[ \t\n\f\r]*/y
-const DOCTYPE = /<!doctype(?=[ \t\n\f\r>])[^>]*>/iy
+// A doctype after only well-formed leads the parser skips the same way: ASCII whitespace (JS's `\s` is wider), comments
+// closed by `-->` or `--!>` (but not `<!-->` or `<!--->`, which close at once and leave what follows as text) and a `<?`
+// bogus comment, which ends at its first `>`. A comment's body never holds a terminator, so the regex can't run a comment
+// past its real end (into a script) to reach a doctype written inside it. Review round 2 (Sonnet): a licence comment or
+// an XML declaration before the doctype keeps the page in standards mode.
+const LEAD = /(?:[ \t\n\f\r]*(?:<!--(?!-?>)(?:(?!--!?>)[\s\S])*--!?>|<\?[^>]*>))*[ \t\n\f\r]*<!doctype(?=[ \t\n\f\r>])[^>]*>/iy
 
 /**
- * How much of an HTML text stands before the stamp: a byte order mark, and when ASCII whitespace (what the parser
- * skips before a doctype; JS's `\s` is wider) then a doctype follow it, those too; else only the mark. Anything else
- * first (a comment, `<?`, any other character) and the stamp goes at the very start, since the parser's reading of a
- * comment (`<!-->`, `<!--x--!>`, a `<?` that ends at the first `>`) is easy to get wrong and a doctype after it is no
- * doctype anyway.
+ * How much of an HTML text stands before the stamp: a byte order mark, and when well-formed leads (LEAD) then a doctype
+ * follow it, those too; else only the mark. Anything else first (`<!-->`, a stray character, NBSP or VT) and the stamp
+ * goes at the very start, ahead of whatever the parser might read as script.
  */
 function leadLength(text: string): number {
   const bom = text.startsWith('\ufeff') ? 1 : 0
-  ASCII_WS.lastIndex = bom
-  const ws = ASCII_WS.exec(text)![0].length
-  DOCTYPE.lastIndex = bom + ws
-  const dt = DOCTYPE.exec(text)
-  return dt ? bom + ws + dt[0].length : bom
+  LEAD.lastIndex = bom
+  const lead = LEAD.exec(text)
+  return lead ? bom + lead[0].length : bom
 }
 
 /**

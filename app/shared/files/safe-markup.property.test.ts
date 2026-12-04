@@ -101,8 +101,8 @@ test.prop([svgDoc], { numRuns: 1000 })('a cleaned SVG holds only listed elements
   expect(sniffType(enc.encode(s), 'pic.svg')).toBe('image/svg+xml')
 })
 
-/** What may stand before a doctype: what the parser skips (ASCII whitespace) and what it doesn't (other whitespace, comments and `<?`, which it ends in its own ways). */
-const htmlLead = fc.array(fc.constantFrom('', '\ufeff', '  \n', ' \t\f\r', '\u00a0', '\v', '\u2028', '<!-- c -->', '<?x?>', '<?x>', '<!-->', '<!--->', '<!--x--!>', '<!-- open', '<script>/*'), { maxLength: 3 }).map(p => p.join(''))
+/** What may stand before a doctype: what the parser skips (ASCII whitespace, closed comments, `<?`) and what it doesn't (other whitespace, an unclosed comment, a script), in any mix. */
+const htmlLead = fc.array(fc.constantFrom('', '\ufeff', '  \n', ' \t\f\r', '\u00a0', '\v', '\u2028', '<!-- c -->', '<?x?>', '<?x>', '<!-->', '<!--->', '<!--x--!>', '<!-- open', '<script>/*', '<script>/*-->', '-->', '<!---x-->', '<!-- a --!>'), { maxLength: 4 }).map(p => p.join(''))
 const htmlDoc = fc.tuple(
   htmlLead,
   fc.constantFrom('', '<!DOCTYPE html>', '<!doctype HTML>', '<!DOCTYPE html', '<!doctypehtml>', '<!DOCTYPE html >'),
@@ -110,13 +110,41 @@ const htmlDoc = fc.tuple(
   fc.string({ maxLength: 40 }),
 ).map(parts => parts.join(''))
 
+/**
+ * Where the HTML parser's leads end, done the way the parser does it (WHATWG tokenizer comment states, written apart from
+ * safe-markup.ts's regex): ASCII whitespace, comments (`<!-->` and `<!--->` close at once; else the first `-->` or
+ * `--!>`) and `<?` bogus comments (to the first `>`). -1 when a comment never closes.
+ */
+function parserLeadEnd(s: string, from: number): number {
+  let i = from
+  for (;;) {
+    while (i < s.length && ' \t\n\f\r'.includes(s[i]!)) i++
+    if (s.startsWith('<?', i)) { const end = s.indexOf('>', i); if (end < 0) return -1; i = end + 1; continue }
+    if (!s.startsWith('<!--', i)) return i
+    i += 4
+    if (s.startsWith('>', i)) { i += 1; continue }
+    if (s.startsWith('->', i)) { i += 2; continue }
+    const ends = [s.indexOf('-->', i), s.indexOf('--!>', i)].filter(n => n >= 0)
+    if (ends.length === 0) return -1
+    const end = Math.min(...ends)
+    i = end + (s.startsWith('-->', end) ? 3 : 4)
+  }
+}
+
+/** Whether `prefix` is all the parser reads before the first tag goes in the head: a byte order mark, or that, its leads and a doctype. */
+function stampFitsAfter(prefix: string): boolean {
+  const bom = prefix.startsWith('\ufeff') ? 1 : 0
+  if (prefix.length === bom) return true
+  const end = parserLeadEnd(prefix, bom)
+  return end >= 0 && /^<!doctype(?:[ \t\n\f\r][^>]*)?>$/i.test(prefix.slice(end))
+}
+
 test.prop([htmlDoc], { numRuns: 1000 })('a stamped HTML file carries the stamp as its first tags, adds nothing else, is a fixed point and stays HTML', (html) => {
   const out = stampHtml(html)
-  // Some copy of the stamp has before it only a byte order mark, or that and ASCII whitespace and a doctype the parser
-  // reads as one, and taking that copy out gives back the input (or the input already was the output).
-  const lead = /^\ufeff?(?:[ \t\n\f\r]*<!doctype(?:[ \t\n\f\r][^>]*)?>)?$/i
+  // Some copy of the stamp has before it only a byte order mark, or that and the parser's leads and a doctype it reads as
+  // one (stampFitsAfter), and taking that copy out gives back the input (or the input already was the output).
   const at = [...out.matchAll(new RegExp(HTML_STAMP.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'))].map(m => m.index)
-  expect(at.some(i => lead.test(out.slice(0, i)) && (out === html || out.slice(0, i) + out.slice(i + HTML_STAMP.length) === html)), out).toBe(true)
+  expect(at.some(i => stampFitsAfter(out.slice(0, i)) && (out === html || out.slice(0, i) + out.slice(i + HTML_STAMP.length) === html)), out).toBe(true)
   expect(stampHtml(out)).toBe(out)
   if (sniffType(enc.encode(html), 'page.html') === 'text/html') expect(sniffType(enc.encode(out), 'page.html')).toBe('text/html')
 })
