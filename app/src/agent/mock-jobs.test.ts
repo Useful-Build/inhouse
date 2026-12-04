@@ -353,7 +353,14 @@ describe('helper traces and web switches (J6, J7, J8)', () => {
       }
     }
 
-    // Search the web defaults to off -> refuses without Searching or Reading steps.
+    // Search the web defaults to on (S-42), and the demo seeds its list of websites (A2): it searches and reads a listed site.
+    const defaultSearch = await ask('web-key-00', 'Search the web for competitor prices on insulated bottles')
+    expect(defaultSearch.text).toContain('Checked the allowed websites')
+    expect(defaultSearch.labels).toContain('Searching the web')
+    expect(defaultSearch.labels).toContain('Reading a web page')
+
+    // Turn off Search the web -> refuses without Searching or Reading steps.
+    await l.mock.setToggle('t:websearch', false)
     const offSearch = await ask('web-key-01', 'Search the web for competitor prices on insulated bottles')
     expect(offSearch.text).toContain('Search the web is turned off in Settings')
     expect(offSearch.labels).not.toContain('Searching the web')

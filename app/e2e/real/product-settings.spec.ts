@@ -79,7 +79,9 @@ test('An Admin flips Search the web and Read web pages, and they stay after a re
   await open(page, 'admin', '#/settings/team-agent')
   const search = main.getByRole('switch', { name: 'Search the web', exact: true })
   const read = main.getByRole('switch', { name: 'Read web pages', exact: true })
-  // The defaults: search off, reading on. The websites it may read are a list below them (no field: Add is its own row).
+  // The defaults: search off, reading on. The test build's brand has no stored search row, so it reads off like any existing brand;
+  // only a brand seeded since S-42 starts with search on (server/seed/seed.test.ts). The websites it may read are a list below
+  // them (no field: Add is its own row).
   await expect(search).not.toBeChecked()
   await expect(read).toBeChecked()
   await expect(main.getByRole('region', { name: 'Websites it may read', exact: true })).toContainText('example.com')

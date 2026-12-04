@@ -61,7 +61,7 @@ export interface ResolvedTurn {
    * (`t:webfetch_on`, M1-F).
    */
   webFetchDomains: string[] | null
-  /** Web search: only with the brand's `t:websearch` switch set to true (an Admin's, M1-F); off by default. */
+  /** Web search: on only when the brand's `t:websearch` switch is stored true (an Admin's, M1-F); new brands seed it on (S-42), missing row stays off. */
   webSearch: boolean
   /**
    * The API id the `researcher` helper runs on (Stage 1, N6; `analyst` inherits `model`): Sonnet when the turn runs Opus
@@ -86,10 +86,10 @@ export function pickSubagentModel(turn: CatalogModel, settings: SettingsView, ca
 /**
  * Route 29's model and settings resolution (design 4.9; PR 5, ask F), the one function the route and a due-task handler
  * call: unknown model → `invalid`; switched off or unpriced → `forbidden`/`model_off`; the effort and side model from
- * the catalogue and `tm:<id>:*`; `maxTurns` from `t:max_turns` (else 25); WebFetch's hosts from `t:webfetch` in `list` mode (a
+ * the catalogue and `tm:<id>:*`; `maxTurns` from `t:max_turns` (else 50); WebFetch's hosts from `t:webfetch` in `list` mode (a
  * stored value that breaks the rule: none, fail closed); any public host, null, in `open` mode (`webFetchMode`: only when
- * stored so, by the Inhouse team; no mode is the list, A2); none while `t:webfetch_on` is off); web search on
- * only when `t:websearch` is true; the helpers' model (`pickSubagentModel`, N6). The web switches are brand settings (an
+ * stored so, by the Inhouse team; no mode is the list, A2); none while `t:webfetch_on` is off); web search only when
+ * `t:websearch` is stored true (`webSearchOn`; new brands seed it on, S-42, missing row stays off); the helpers' model (`pickSubagentModel`, N6). The web switches are brand settings (an
  * Admin's, M1-F) and the rest technical, so both scopes are read.
  */
 export async function resolveTurnSettings(
@@ -101,7 +101,7 @@ export async function resolveTurnSettings(
   const resolved = resolveModel(pickerId, settings as SettingsView, catalog)
   if ('refused' in resolved) return resolved
   const maxTurnsSetting = settings['t:max_turns']
-  const maxTurns = typeof maxTurnsSetting === 'string' && (MAX_TURNS as readonly string[]).includes(maxTurnsSetting) ? Number(maxTurnsSetting) : 25
+  const maxTurns = typeof maxTurnsSetting === 'string' && (MAX_TURNS as readonly string[]).includes(maxTurnsSetting) ? Number(maxTurnsSetting) : 50
   const hostSetting = settings['t:webfetch']
   const hosts = typeof hostSetting === 'string' ? parseHostlist(hostSetting) : []
   const webFetchDomains = !webFetchOn(settings['t:webfetch_on']) ? [] : webFetchMode(settings['t:webfetch_mode']) === 'open' ? null : (hosts ?? [])

@@ -38,6 +38,7 @@ import type { CeilingList, CeilingRow, UpdateCeilingInput } from '../../shared/c
 import type { Question } from '../../shared/contract/questions'
 import type { Job, JobOutcome } from '../../shared/contract/jobs'
 import { MEMBER_ID_PATTERN, meetsRule, settingRow } from '../../shared/contract/settings-table'
+import { isSupportedTimeZone } from '../lib/format'
 import { PRODUCT_STAGE, hasDraft, pendingIds, skillMaker } from '../state/derive'
 
 /**
@@ -122,7 +123,7 @@ const THINKING_STEP_MS = 800
 
 const SAMPLE_WEBSITES = 'northlineoutdoor.com\nups.com\nfedex.com\noutdoorretailer.com'
 const initialState = (): AgentState => ({
-  approved: {}, sent: {}, undone: {}, edits: {}, paused: null, toggles: {},
+  approved: {}, sent: {}, undone: {}, edits: {}, paused: null, toggles: { 't:websearch': true },
   routinesExtra: [], skillsExtra: [], requestedTools: {}, requestedSkills: {}, toolPaused: {},
   // The websites the agent may read (Stage 2 A2): a sample list, so the demo's Settings shows the list with Add and Remove.
   forgot: {}, settings: { 't:webfetch': SAMPLE_WEBSITES }, teamRequests: [], readNotices: {}, libraryDeleted: {},
@@ -568,7 +569,7 @@ const sanitize = (raw: unknown): Loaded => {
     if (/^a:\d+$/.test(k)) { const a = v === 'Anyone who approves' ? 'anyone' : v.startsWith('m_') ? v : ID_BY_NAME.get(v); if (a && (a === 'anyone' || knownIds.has(a))) settings[k] = a; else drop(`settings.${k}`); continue }
     settings[k] = v
   }
-  const toggles = recOf(raw.toggles, (x): x is boolean => typeof x === 'boolean')
+  const toggles = raw.toggles === undefined ? { 't:websearch': true } : recOf(raw.toggles, (x): x is boolean => typeof x === 'boolean')
   delete toggles['d:support']
   // What the demo once offered and no longer does (#747): a saved approval, send or note on a problem that has no draft
   // (the reorder, the Kestrel chase and the customer emails are findings now), or a note on a Slack post (it has no edit),
@@ -1321,7 +1322,7 @@ export class MockAgent implements AgentClient {
     const row = settingRow(key)
     if (row && row.scope !== 'personal') { const refused = this.refuseMember<void>(); if (refused) return refused }
     if (!row) return this.rejected('invalid', `"${key}" isn't a setting.`, true, { reason: REASON.wrongScope })
-    if (value !== null && !meetsRule(row.rule, value)) return this.rejected('invalid', `That isn't a value for "${key}".`, true, { reason: REASON.badType })
+    if (value !== null && (!meetsRule(row.rule, value) || (row.rule.t === 'timezone' && !isSupportedTimeZone(value)))) return this.rejected('invalid', `That isn't a value for "${key}".`, true, { reason: REASON.badType })
     const rec = `setting:${key}`
     const stale = this.conflict(rec, 0, () => this.settingRecord(key))
     if (stale) return stale

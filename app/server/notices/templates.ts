@@ -2,7 +2,7 @@
 // fields (counts and fixed codes, see ../activity/fields.ts) and fills `{field}` slots at read time; `{person}` is the
 // notice's `person_id` rendered from the members table. `body: { max }` marks the templates that may carry plain text
 // (P5 and P6 content, in code points); every other template refuses a body. P5 W4 adds its eleven rows here as lines
-// only (`notify_message`, `notify_report` at 1,622; the nine system kinds at 300): p5-w4.md section 3.
+// only (`notify_message`, `notify_report` at 3,122 since S-37; the nine system kinds at 300): p5-w4.md section 3.
 import type { FieldSpec } from '../activity/fields.ts'
 
 export interface NoticeTemplate {
@@ -40,12 +40,12 @@ export const NOTICE_TEMPLATES: Readonly<Record<string, NoticeTemplate>> = {
   // P5 (p5-w4): the agent's notification_send (title and text in `body`) and the server's own notices (sendSystemNotice;
   // the title is the row's, model text only ever in `body`). `notify_message` and `notify_report` are kept for legacy
   // rows without `person_id`; new agent notices use `notify_chat_*` (with `{person}`) or `notify_routine_*` (`m_system`).
-  notify_message: { source: 'notify', text: 'Message from your Inhouse agent', who: 'Your Inhouse agent', fields: {}, body: { max: 1622 } },
-  notify_report: { source: 'notify', text: 'Report from your Inhouse agent', who: 'Your Inhouse agent', fields: {}, body: { max: 1622 } },
-  notify_chat_message: { source: 'notify', text: 'Message from your Inhouse agent', who: "Sent by your Inhouse agent in {person}'s chat", fields: {}, body: { max: 1622 } },
-  notify_chat_report: { source: 'notify', text: 'Report from your Inhouse agent', who: "Sent by your Inhouse agent in {person}'s chat", fields: {}, body: { max: 1622 } },
-  notify_routine_message: { source: 'notify', text: 'Message from your Inhouse agent', who: 'Sent by your Inhouse agent during a routine', fields: {}, body: { max: 1622 } },
-  notify_routine_report: { source: 'notify', text: 'Report from your Inhouse agent', who: 'Sent by your Inhouse agent during a routine', fields: {}, body: { max: 1622 } },
+  notify_message: { source: 'notify', text: 'Message from your Inhouse agent', who: 'Your Inhouse agent', fields: {}, body: { max: 3122 } },
+  notify_report: { source: 'notify', text: 'Report from your Inhouse agent', who: 'Your Inhouse agent', fields: {}, body: { max: 3122 } },
+  notify_chat_message: { source: 'notify', text: 'Message from your Inhouse agent', who: "Sent by your Inhouse agent in {person}'s chat", fields: {}, body: { max: 3122 } },
+  notify_chat_report: { source: 'notify', text: 'Report from your Inhouse agent', who: "Sent by your Inhouse agent in {person}'s chat", fields: {}, body: { max: 3122 } },
+  notify_routine_message: { source: 'notify', text: 'Message from your Inhouse agent', who: 'Sent by your Inhouse agent during a routine', fields: {}, body: { max: 3122 } },
+  notify_routine_report: { source: 'notify', text: 'Report from your Inhouse agent', who: 'Sent by your Inhouse agent during a routine', fields: {}, body: { max: 3122 } },
   approval_waiting: { source: 'approvals', text: 'Approval waiting', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },
   approval_lapsed: { source: 'approvals', text: 'Approval sent back', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },
   approval_sent: { source: 'approvals', text: 'Approved action sent', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },

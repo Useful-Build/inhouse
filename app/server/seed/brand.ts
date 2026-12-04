@@ -27,6 +27,7 @@ export const SEED_INHOUSE = { subject: 'seed-subject-alex', email: 'alex@inhouse
 export const SEED_SETTINGS = [
   ['brand', 'b:name', 'Northline Outdoor', 'admin'],
   ['brand', 'g:tz', 'America/New_York', 'admin'],
+  ['brand', 't:websearch', true, 'admin'],
   ['brand', 's:cap', '$320', 'admin'],
   ['brand', 's:currency', 'USD ($)', 'admin'],
   // WebFetch reaches only listed hosts, which an Admin lists (P8a S, A2): the test build's WebFetch scenario reads example.com (IANA's example domain).

@@ -206,7 +206,7 @@ describe('what a turn is resolved with (failure 4)', () => {
     await listHosts('example.com')
     expect(await submitSettings(db)).toMatchObject({ webFetchDomains: ['example.com'] })
   })
-  it('the defaults: search off, reading on (so the list decides)', async () => {
+  it('the defaults with no t:websearch row: search off (existing brands stay off, S-42), reading on (so the list decides)', async () => {
     await listHosts('example.com')
     expect(await resolveTurnSettings(stores.settings, 'sonnet')).toMatchObject({ webSearch: false, webFetchDomains: ['example.com'] })
     expect(await submitSettings(db)).toMatchObject({ webSearch: false, webFetchDomains: ['example.com'] })

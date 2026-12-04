@@ -3,7 +3,7 @@
 // optimistic, then saved; on failure taken back, rejected with the `AgentError` and an `error` notice. The client keeps
 // each record's last `rev` and sends it as `ifRev`; a `conflict` puts `current` into the snapshot.
 // It imports nothing from the mock or the sample data.
-import { deviceTimeZone, instantOf } from '../../lib/format'
+import { deviceTimeZone, instantOf, isSupportedTimeZone } from '../../lib/format'
 import { MAX_TEAM_ROUTINES, RESOURCE_KEYS } from '../../../shared/contract/keys'
 import { BRAND_SKILL_NO_OWNER_TEXT, NOT_FOUND, REASON, overCeilingText } from '../../../shared/contract/error-codes'
 import { capOk, meetsRule, settingRow } from '../../../shared/contract/settings-table'
@@ -936,7 +936,7 @@ export class HttpAgent implements AgentClient {
     if (kind === 'switch' && /^r:./.test(key) && !row && typeof raw === 'boolean') return this.putRoutineEnabled(k, key.slice(2), raw)
     if (kind === 'switch' && /^[rs]:./.test(key) && !row) return this.refuse()
     if (!row) return this.refuseLocal('invalid', `"${key}" isn't a setting.`, REASON.wrongScope)
-    if (raw !== null && !meetsRule(row.rule, raw)) return this.refuseLocal('invalid', `That isn't a value for "${key}".`, REASON.badType)
+    if (raw !== null && (!meetsRule(row.rule, raw) || (row.rule.t === 'timezone' && (typeof raw !== 'string' || !isSupportedTimeZone(raw))))) return this.refuseLocal('invalid', `That isn't a value for "${key}".`, REASON.badType)
     // Text is kept as the server keeps it: trimmed.
     const value = typeof raw === 'string' && row.rule.t === 'text' ? raw.trim() : raw
     if (!k.BODIES.settingWrite.safeParse({ value, ifRev: 0 }).success) return this.refuseLocal('invalid', `That isn't a value for "${key}".`, REASON.badType)

@@ -140,12 +140,29 @@ test('competitor prices shows web steps and sources, and web switches change liv
   await expect(trace).toContainText('Reading a web page')
   await page.keyboard.press('Escape')
 
-  // Re-asking the seeded question inside competitor-prices replays its comparison even with Search the web off.
+  // Re-asking the seeded question inside competitor-prices replays its comparison.
   await page.getByRole('textbox', { name: 'Message Inhouse' }).fill("Compare competitor prices for 750ml insulated bottles before Friday's email.")
   await page.keyboard.press('Enter')
   await expect(log.getByRole('link', { name: 'TrailGear bottle page' })).toHaveCount(2, { timeout: 15_000 })
 
-  // Off by default: asking for a web search tells you Search the web is turned off and has no Searching/Reading step.
+  // On by default in the demo (S-42) with allowed websites -> live web links + Searching and Reading steps.
+  await page.evaluate(() => { location.hash = '#/today' })
+  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill('Search the web for competitor prices on bottles')
+  await page.keyboard.press('Enter')
+  const liveLog = page.getByRole('log', { name: 'Conversation' })
+  await expect(liveLog.getByRole('link', { name: 'trailgear.example.test' })).toHaveAttribute('href', 'https://trailgear.example.test/', { timeout: 15_000 })
+  await openTraceFrom(page.locator('main').locator('[data-steps] > button').last())
+  const fullTrace = page.getByRole('dialog', { name: /What your Inhouse agent did/ })
+  await expect(fullTrace).toContainText('Searching the web')
+  await expect(fullTrace).toContainText('Reading a web page')
+  await page.keyboard.press('Escape')
+
+  // Turn Search the web OFF -> asking for a web search tells you Search the web is turned off and has no Searching/Reading step.
+  await page.evaluate(() => { location.hash = '#/settings/team-agent' })
+  const sw = page.getByRole('switch', { name: 'Search the web', exact: true })
+  await expect(sw).toHaveAttribute('aria-checked', 'true')
+  await sw.click()
+  await expect(sw).toHaveAttribute('aria-checked', 'false')
   await page.evaluate(() => { location.hash = '#/today' })
   await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill('Search the web for competitor prices on bottles')
   await page.keyboard.press('Enter')
@@ -166,9 +183,8 @@ test('competitor prices shows web steps and sources, and web switches change liv
   await expect(fetchTrace).not.toContainText('Searching the web')
   await page.keyboard.press('Escape')
 
-  // Turn Search the web ON and Read web pages OFF -> Searching the web only, no Reading step.
+  // Turn Search the web back ON and Read web pages OFF -> Searching the web only, no Reading step.
   await page.evaluate(() => { location.hash = '#/settings/team-agent' })
-  const sw = page.getByRole('switch', { name: 'Search the web', exact: true })
   await sw.click()
   await expect(sw).toHaveAttribute('aria-checked', 'true')
   const fetchSw = page.getByRole('switch', { name: 'Read web pages', exact: true })
@@ -183,20 +199,6 @@ test('competitor prices shows web steps and sources, and web switches change liv
   await expect(searchTrace).toContainText('Searching the web')
   await expect(searchTrace).not.toContainText('Reading a web page')
   await page.keyboard.press('Escape')
-
-  // Turn Read web pages back ON with allowed websites -> live web links + Searching and Reading steps.
-  await page.evaluate(() => { location.hash = '#/settings/team-agent' })
-  await fetchSw.click()
-  await expect(fetchSw).toHaveAttribute('aria-checked', 'true')
-  await page.evaluate(() => { location.hash = '#/today' })
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill('Search the web for competitor prices on bottles')
-  await page.keyboard.press('Enter')
-  const liveLog = page.getByRole('log', { name: 'Conversation' })
-  await expect(liveLog.getByRole('link', { name: 'trailgear.example.test' })).toHaveAttribute('href', 'https://trailgear.example.test/', { timeout: 15_000 })
-  await openTraceFrom(page.locator('main').locator('[data-steps] > button').last())
-  const fullTrace = page.getByRole('dialog', { name: /What your Inhouse agent did/ })
-  await expect(fullTrace).toContainText('Searching the web')
-  await expect(fullTrace).toContainText('Reading a web page')
 })
 
 test('Pause ends the seeded catalog-audit job and keeps it ended after reload (H1)', async ({ page }) => {
