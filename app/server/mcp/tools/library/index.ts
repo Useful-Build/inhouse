@@ -14,10 +14,11 @@
 // the work folder through the egress's files route, which captures a text file for the fetch leak check (with S-18's
 // per-file filter past 5,000 tokens) before its bytes go back, exactly as for an attachment.
 import { z } from 'zod'
+import { isTextLikeContentType } from '../../../../shared/taint/index.ts'
 import { FileIdSchema } from '../../../../shared/contract/chat-ids.ts'
 import { inputName } from '../../../api/attachments.ts'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
-import { FILE_CAPS, typeAllowed } from '../../../files-io/caps.ts'
+import { FILE_CAPS, TEXT_READ_MAX_BYTES, typeAllowed } from '../../../files-io/caps.ts'
 import { copyIntoChat } from '../../../files-io/library-copy.ts'
 import { KINDS, formatSize, kindOf } from '../../../files/kinds.ts'
 import { libraryStore } from '../../../files/store.ts'
@@ -104,7 +105,10 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       const named = JSON.stringify(row.name)
       const refuse = (code: string, words: string) => refusal(code, `${words} ${LIBRARY_DATA_TEXT}`)
       if (!typeAllowed(row.content_type)) return refuse('type_not_allowed', `${named} is a type that can't be brought into a chat. Tell the person.`)
-      if (row.bytes > FILE_CAPS.maxFileBytes) return refuse('too_large', `${named} is ${formatSize(row.bytes)}, over the ${formatSize(FILE_CAPS.maxFileBytes)} a chat file may be. Tell the person.`)
+      // S-16: a text file is kept only up to what the leak check reads whole; any other up to the file cap (route 39's rule).
+      const text = isTextLikeContentType(row.content_type)
+      const limit = text ? TEXT_READ_MAX_BYTES : FILE_CAPS.maxFileBytes
+      if (row.bytes > limit) return refuse('too_large', `${named} is ${formatSize(row.bytes)}, over the ${formatSize(limit)} a chat ${text ? 'text ' : ''}file may be. Tell the person.`)
       const name = inputName(row.name)
       if (name === null) return refuse('bad_name', `${named} has a name a chat file can't have. Ask the person to attach it instead.`)
       const out = await copyIntoChat(

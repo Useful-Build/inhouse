@@ -392,6 +392,13 @@ describe('caps, races and deletes (review of #916: H2, H3)', () => {
     const refused = (await call('library_get', { file_id: big }, scope(MEMBER, chat))).content[0]!.text
     expect(refused).toContain(JSON.stringify('Call "x".csv'))
     expect(refused).toContain(LIBRARY_DATA_TEXT)
+    // S-16: a text file past what the leak check reads whole says the text cap; any other file the file cap.
+    expect(refused).toContain('a chat text file may be')
+    const pdf = newFileId()
+    await db.prepare("INSERT INTO library_uploads (id, name, content_type, bytes, sha256, r2_key, state, created_by, created_at_ms, req_id) VALUES (?, 'scan.pdf', 'application/pdf', ?, ?, ?, 'saved', ?, 32, NULL)").bind(pdf, FILE_CAPS.maxFileBytes + 1, 'd'.repeat(64), `library/${pdf}`, MEMBER).run()
+    const scan = await call('library_get', { file_id: pdf }, scope(MEMBER, chat))
+    expect(errorOf(scan)).toBe('too_large')
+    expect(scan.content[0]!.text).toContain(' a chat file may be')
   })
 })
 

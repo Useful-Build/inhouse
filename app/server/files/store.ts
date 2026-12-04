@@ -25,7 +25,7 @@ import type { KeyedBucket } from '../db/r2-keys.ts'
 import { all, first, storage, stmt } from '../db/sql.ts'
 import { newFileId, streamFile } from '../files-io/bytes.ts'
 import type { FileRefusal } from '../files-io/bytes.ts'
-import { FILE_CAPS } from '../files-io/caps.ts'
+import { FILE_CAPS, TEXT_READ_MAX_BYTES } from '../files-io/caps.ts'
 import { TEXT_PREVIEW_MAX, TEXT_PREVIEW_TYPES, completeUtf8 } from './kinds.ts'
 import { safeError } from '../safe-error.ts'
 
@@ -258,7 +258,7 @@ export function libraryStore({ db, bucket }: { db: D1Database; bucket: Pick<Keye
       let kept = false
       try {
         const s = await streamFile(u.request, u.name, {
-          max: FILE_CAPS.maxFileBytes, sha256: u.sha256,
+          max: FILE_CAPS.maxFileBytes, textMax: TEXT_READ_MAX_BYTES, sha256: u.sha256,
           put: (body, contentType) => bucket.put(key, body, { httpMetadata: { contentType } }),
         })
         if ('refused' in s) return s

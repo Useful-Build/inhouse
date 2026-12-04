@@ -12,13 +12,15 @@ export const LIBRARY_GET_TOOL = `mcp__${INHOUSE_MCP_SERVER}__library_get`
 /** Seconds the hook may take: a 20 MB file through the proxy, with room to spare. */
 export const LIBRARY_GET_HOOK_TIMEOUT_S = 120
 
-export type BringInOutcome = 'here' | 'over_budget' | 'too_many_tokens' | 'missing'
+export type BringInOutcome = 'here' | 'over_budget' | 'too_many_tokens' | 'too_big_to_check' | 'missing'
 
 /** What the agent is told when the copy isn't in `inputs/` after all (the tool's own answer says it's there). */
 export const NOT_BROUGHT_IN: Record<Exclude<BringInOutcome, 'here'>, (path: string) => string> = {
   over_budget: (path) => `Not brought into inputs/ after all: ${JSON.stringify(path)} is over this run's file size budget. Don't look for it there; tell the person.`,
   too_many_tokens: (path) =>
     `Not brought into inputs/ after all: ${JSON.stringify(path)} holds more ids, emails or order numbers than the leak check can track. Don't look for it there or ask for it again; tell the person.`,
+  too_big_to_check: (path) =>
+    `Not brought into inputs/ after all: ${JSON.stringify(path)} is a text file too big for the leak check to read. Don't look for it there or ask for it again; tell the person.`,
   missing: (path) =>
     `Not brought into inputs/ after all: ${JSON.stringify(path)} isn't among this chat's files any more. Don't look for it there; find it again with library_search, and if it's gone, tell the person.`,
 }

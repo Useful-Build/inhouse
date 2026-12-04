@@ -160,14 +160,14 @@ test('Composer: pasted and dropped files become chips, a file over the limit say
   // Dropped on the field itself, the files still land in the composer.
   await dropFiles(page, [
     { name: 'damaged-parcel.png', type: 'image/png', bytes: 180_000 },
-    { name: 'warehouse-walkthrough.mov', type: 'video/quicktime', bytes: 21_000_000 },
+    { name: 'warehouse-walkthrough.mov', type: 'video/quicktime', bytes: 52_000_000 },
   ], field)
   await expect(composer(page).getByRole('button', { name: 'Remove damaged-parcel.png' })).toBeVisible()
   await expect(composer(page).getByRole('button', { name: 'Remove warehouse-walkthrough.mov' })).toHaveCount(0)
   const note = composer(page).locator('[data-rejected]')
   await expect(note).toHaveCount(1)
   await expect(note).toContainText('warehouse-walkthrough.mov')
-  await expect(note).toContainText('Over the 20 MB limit')
+  await expect(note).toContainText('Over the 50 MB limit')
   // The chips are Attachments: the added files are done, the rejected one is in the error state.
   await expect(note).toHaveAttribute('data-slot', 'attachment')
   await expect(note).toHaveAttribute('data-state', 'error')

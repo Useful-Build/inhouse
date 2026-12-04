@@ -158,7 +158,7 @@ test("A skill's page: Try in a chat starts a chat holding the skill; one of ours
   await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toHaveValue('Use the "Reorder check" skill: ')
 })
 
-test('Brand skills: Create a skill starts a chat; a brand skill shows its maker, edits in a chat, and deletes after a confirmation in the page', async ({ fx, page }) => {
+test('Brand skills: Create a skill starts a chat; a brand skill shows its maker, a team skill has no Edit in a chat while your private one does, and deletes after a confirmation in the page', async ({ fx, page }) => {
   await start(page, fx, '#/skills')
   await page.getByRole('button', { name: 'Create a skill' }).click()
   await expect(page).toHaveURL(/#\/chats\/new$/)
@@ -173,8 +173,11 @@ test('Brand skills: Create a skill starts a chat; a brand skill shows its maker,
   await expect(page.getByRole('heading', { level: 1, name: 'Stuck order nudge' })).toBeVisible()
   await expect(page.getByRole('complementary', { name: 'About this skill' })).toContainText('Who can change itSam Mercer and admins')
 
+  // Stage 2 A1: a team skill isn't edited in a chat (the agent refuses one); your own private skill is.
+  await expect(page.getByRole('button', { name: 'Edit in a chat' })).toHaveCount(0)
+  await page.goto('/?demo#/skills/wholesale-order-summary')
   await page.getByRole('button', { name: 'Edit in a chat' }).click()
-  await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toHaveValue('Change the "Stuck order nudge" skill: ')
+  await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toHaveValue('Change the "Wholesale order summary" skill: ')
   await page.goto('/?demo#/skills/stuck-order-nudge')
 
   // Delete asks first, in the page's own window: Cancel keeps the skill.

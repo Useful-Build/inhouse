@@ -1084,7 +1084,7 @@ describe('the run lifecycle', () => {
     h.deliver({ type: 'run', config: config({ prompt: 'go', fileCaps: { maxFileBytes: 1, maxFilesPerTurn: 1, maxRestoreBytes: 1, allowedTypes: [] } }) })
     await h.done
     const text = (await promptText(q.calls[0]!.prompt)).text
-    const m = /work folder: (.*), and (\d+) more\]$/.exec(text)
+    const m = /too large to check\): (.*), and (\d+) more\]$/.exec(text)
     expect(m).not.toBeNull()
     expect(m![1]).not.toMatch(/more/)
     expect(m![1]!.split(', ').length + Number(m![2])).toBe(total)
@@ -1095,7 +1095,7 @@ describe('the run lifecycle', () => {
     const note = leftOutNote(names)
     expect(note.length).toBeLessThan(LEFT_OUT_NOTE_MAX_CHARS + 200)
     expect(note).toMatch(/and \d+ more\]$/)
-    expect(leftOutNote(['inputs/a.pdf'])).toBe("[The chat's files over the restore size cap were not brought into the work folder: inputs/a.pdf]")
+    expect(leftOutNote(['inputs/a.pdf'])).toBe("[Some of the chat's files were not brought into the work folder (over this run's automatic restore budget, or too large to check): inputs/a.pdf]")
   })
 
   it('the "" resume prompt stays a stream with no message, even with files left out', async () => {

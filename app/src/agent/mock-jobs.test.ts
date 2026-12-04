@@ -336,7 +336,7 @@ describe('helper traces and web switches (J6, J7, J8)', () => {
     expect(tr!.steps.filter(s => s.kind === 'model').at(-1)?.detail.startsWith('Opus 5.5')).toBe(true)
   })
 
-  test('Search the web, Read web pages, and Websites it may open change live answers and trace steps (J7, J8, H2)', async () => {
+  test('Search the web, Read web pages, and Websites it may read change live answers and trace steps (J7, J8, H2)', async () => {
     const l = await load()
     await l.mock.createChat({ id: 'web-test', title: 'Web test' })
     const ask = async (key: string, text: string) => {
@@ -353,11 +353,11 @@ describe('helper traces and web switches (J6, J7, J8)', () => {
       }
     }
 
-    // Search the web defaults to on (S-42): with empty host list, snippets only (Searching step, no Reading step).
+    // Search the web defaults to on (S-42), and the demo seeds its list of websites (A2): it searches and reads a listed site.
     const defaultSearch = await ask('web-key-00', 'Search the web for competitor prices on insulated bottles')
-    expect(defaultSearch.text).toContain('Websites it may open is empty')
+    expect(defaultSearch.text).toContain('Checked the allowed websites')
     expect(defaultSearch.labels).toContain('Searching the web')
-    expect(defaultSearch.labels).not.toContain('Reading a web page')
+    expect(defaultSearch.labels).toContain('Reading a web page')
 
     // Turn off Search the web -> refuses without Searching or Reading steps.
     await l.mock.setToggle('t:websearch', false)
@@ -377,7 +377,7 @@ describe('helper traces and web switches (J6, J7, J8)', () => {
     await l.mock.setSetting('t:webfetch', '')
     await l.mock.setToggle('t:websearch', true)
     const emptyHosts = await ask('web-key-02', 'Search the web for competitor prices on insulated bottles')
-    expect(emptyHosts.text).toContain('Websites it may open is empty')
+    expect(emptyHosts.text).toContain('Websites it may read is empty')
     expect(emptyHosts.labels).toContain('Searching the web')
     expect(emptyHosts.labels).not.toContain('Reading a web page')
 
@@ -415,7 +415,7 @@ describe('helper traces and web switches (J6, J7, J8)', () => {
     }
     // Never saved (A2): the list is the default, so no website opens, and the answer points to an admin.
     const unlisted = await ask('open-key-00', 'Check https://anywhere.example.test/bottles')
-    expect(unlisted.text).toContain("isn't in Websites it may open")
+    expect(unlisted.text).toContain("isn't in Websites it may read")
     expect(unlisted.text).toContain('An admin can add it there')
     expect(unlisted.labels).not.toContain('Reading a web page')
     // An admin's list opens exactly its hosts.
@@ -440,7 +440,7 @@ describe('helper traces and web switches (J6, J7, J8)', () => {
     // Back to the list (the mode reset): the saved empty list is no website at all.
     await l.mock.setSetting('t:webfetch_mode', null)
     const none = await ask('open-key-04', 'Check https://anywhere.example.test/bottles')
-    expect(none.text).toContain("isn't in Websites it may open")
+    expect(none.text).toContain("isn't in Websites it may read")
     expect(none.labels).not.toContain('Reading a web page')
   })
 })

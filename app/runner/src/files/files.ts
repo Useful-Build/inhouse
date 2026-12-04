@@ -3,9 +3,11 @@
 // run's token (so the Worker scopes it to the run's chat).
 //
 // - At the run's start: `inputs/` and `outputs/` exist, and the chat's files (attachments, earlier outputs) are brought
-//   in, up to `maxRestoreBytes`; the rest are named in `leftOut`, and a stale copy of one left out is removed. A binary
-//   file already here at its listed size stays; a text one is read again through the files route, so the egress captures
-//   it for the leak check in this run (a warm runner's copy may outlive its capture; review of #916, H1).
+//   in, up to `maxRestoreBytes` (the automatic restore budget, counted here per run, across every restore of it); the
+//   rest are named in `leftOut`, and a stale copy of one left out is removed. A binary file already here at its listed
+//   size stays; a text one is read again through the files route, so the egress captures it for the leak check in this
+//   run (a warm runner's copy may outlive its capture; review of #916, H1). A file is streamed to disk and, on a save,
+//   typed from its prefix, hashed and sent in pieces: never held whole.
 // - Mid-run (S-38): `bringIn` brings one path the same way, after a `library_get` copy.
 // - At the run's end: every new or changed regular file under `outputs/` is saved, within the caps (size per file,
 //   count per run, type by magic bytes); everything else is refused with a reason.
@@ -15,15 +17,16 @@
 // two folders (`root:<gid> 1770`), which only stops the agent replacing them.
 import { createHash, randomBytes } from 'node:crypto'
 import type { Stats } from 'node:fs'
-import { mkdir, rename, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, open, rename, unlink, type FileHandle } from 'node:fs/promises'
+import { Readable } from 'node:stream'
 import { join, relative, resolve, sep } from 'node:path'
 import { FileListing, type FileCaps, type RunEventBody } from '../../../shared/protocol/index.ts'
 import { badProxyPath } from '../proxy/server.ts'
 import type { Fetch } from '../store/adapter.ts'
-import { NotFollowed, closeDir, inDir, list, lstatIn, openBelow, openChild, openDir, readFileIn, type Dir } from './safe-dir.ts'
+import { NotFollowed, chunksOf, closeDir, inDir, list, lstatIn, openBelow, openChild, openDir, openFileIn, readPrefix, type Dir } from './safe-dir.ts'
 import { badFileName, rewriteHash } from '../../../shared/files/names.ts'
-import { FILE_TOO_MANY_TOKENS } from '../../../shared/protocol/file-refusals.ts'
-import { sniffType } from '../../../shared/files/sniff.ts'
+import { FILE_TOO_BIG_TO_CHECK, FILE_TOO_MANY_TOKENS } from '../../../shared/protocol/file-refusals.ts'
+import { SNIFF_PREFIX_BYTES, sniffPrefix } from '../../../shared/files/sniff.ts'
 
 /** Starts with the magic bytes of a binary type the files route serves as is (PDF, PNG, JPEG, GIF, WebP, a zip). */
 export function startsBinary(b: Uint8Array): boolean {
@@ -165,7 +168,6 @@ function untilAborted<T>(p: Promise<T>, signal: AbortSignal | undefined): Promis
   })
 }
 
-/** Makes the folder `name` in `dir` (if missing) and opens it; it must be a real folder. */
 /** A refused download's `error` field (null when its body isn't that JSON). */
 async function refusalOf(res: Response, signal: AbortSignal | undefined): Promise<string | null> {
   const body: unknown = await untilAborted(res.json(), signal).catch((e: unknown) => {
@@ -176,11 +178,24 @@ async function refusalOf(res: Response, signal: AbortSignal | undefined): Promis
   return typeof error === 'string' ? error : null
 }
 
+/** Makes the folder `name` in `dir` (if missing) and opens it; it must be a real folder. */
 async function makeChild(dir: Dir, name: string): Promise<Dir> {
   await mkdir(inDir(dir, name)).catch((e: NodeJS.ErrnoException) => {
     if (e.code !== 'EEXIST') throw e
   })
   return openChild(dir, name)
+}
+
+/**
+ * Why the Worker refused a save, in the words of `file_refused`, when it says one the person can act on: 413 is a file
+ * or an answer past its size (the one limit, whichever it was), 415 a type the whole body isn't, 409 `too_many` the
+ * answer's file count. Null for anything else (a failed save).
+ */
+async function refusalReason(res: Response, signal: AbortSignal | undefined): Promise<Extract<Refusal, { type: 'file_refused' }>['reason'] | null> {
+  if (res.status === 413) return 'too_large'
+  if (res.status === 415) return 'type_not_allowed'
+  if (res.status === 409 && (await refusalOf(res, signal)) === 'too_many') return 'too_many'
+  return null
 }
 
 /** At most `max` names; past it the last one says how many more were left out. */
@@ -200,8 +215,8 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
    * runner is never trusted: its capture may have expired, so it's read again (review of #916, H1).
    */
   const fresh = new Set<string>()
-  /** Paths the files route refused as holding more tokens than the leak check can track: never asked for again this run. */
-  const gaveUp = new Set<string>()
+  /** Paths the files route refused for the leak check (too many tokens, too big to check): not asked for again this run. */
+  const gaveUp = new Map<string, 'too_many_tokens' | 'too_big_to_check'>()
   /** Restores run one at a time, so two (a run's first and a `library_get` hook's, or two hooks') can't both pass the budget. */
   let queue: Promise<unknown> = Promise.resolve()
   const serial = <T>(f: () => Promise<T>): Promise<T> => {
@@ -235,11 +250,22 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
 
   /** A regular file here that starts with a binary type's magic bytes (so nothing in it is captured for the leak check). */
   async function binaryHere(dir: Dir, name: string, st: Stats): Promise<boolean> {
-    const head = await readFileIn(dir, name, st).catch(() => null)
-    return head !== null && startsBinary(head)
+    let fh: FileHandle
+    try {
+      fh = await openFileIn(dir, name, st)
+    } catch {
+      return false
+    }
+    try {
+      return startsBinary(await readPrefix(fh, Math.min(st.size, 16)))
+    } catch {
+      return false
+    } finally {
+      await fh.close().catch(() => undefined)
+    }
   }
 
-  type Brought = { kind: 'here' | 'skipped' | 'over_budget' | 'too_many_tokens' } | { kind: 'restored'; bytes: number }
+  type Brought = { kind: 'here' | 'skipped' | 'over_budget' | 'too_many_tokens' | 'too_big_to_check' } | { kind: 'restored'; bytes: number }
 
   /** Brings one listed file into its place, within the run's budget, or says why it isn't there (a stale copy removed). */
   async function bringOne(f: { path: string; bytes: number }, tops: Map<string, Dir>, signal: AbortSignal | undefined): Promise<Brought> {
@@ -269,41 +295,77 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
         fresh.add(f.path)
         return { kind: 'here' }
       }
-      if (gaveUp.has(f.path)) {
+      const refused = gaveUp.get(f.path)
+      if (refused !== undefined) {
         await dropStale(dir, name)
-        return { kind: 'too_many_tokens' }
+        return { kind: refused }
       }
       if (spent + f.bytes > caps.maxRestoreBytes) {
         await dropStale(dir, name)
         return { kind: 'over_budget' }
       }
       const got = await untilAborted(deps.fetch(`${base}${url}`, { method: 'GET', signal }), signal)
-      // A text file with more tokens than the leak check can track for it isn't served (M1-G, S-18): left out, not
-      // a failed run, so one large CSV can't stop every later turn. Any other refusal still fails the restore.
-      if (got.status === FILE_TOO_MANY_TOKENS.status && (await refusalOf(got, signal)) === FILE_TOO_MANY_TOKENS.error) {
-        gaveUp.add(f.path)
-        log({ type: 'file_restore_skipped', reason: 'too many tokens', bytes: f.bytes })
+      // A text file with more tokens than the leak check can track for it, or too big for it to read whole, isn't served
+      // (M1-G, S-18, S-16): left out, not a failed run, so one large CSV can't stop every later turn. Any other refusal
+      // still fails the restore. A stale copy goes either way.
+      if (got.status === FILE_TOO_MANY_TOKENS.status) {
+        const refusal = await refusalOf(got, signal)
+        if (refusal === FILE_TOO_MANY_TOKENS.error || refusal === FILE_TOO_BIG_TO_CHECK.error) {
+          const kind = refusal === FILE_TOO_BIG_TO_CHECK.error ? 'too_big_to_check' : 'too_many_tokens'
+          gaveUp.set(f.path, kind)
+          log({ type: 'file_restore_skipped', reason: kind === 'too_big_to_check' ? 'too big to check' : 'too many tokens', bytes: f.bytes })
+          await dropStale(dir, name)
+          return { kind }
+        }
         await dropStale(dir, name)
-        return { kind: 'too_many_tokens' }
+        throw new Error(`file download: ${got.status}`)
       }
       if (!got.ok) {
         await dropStale(dir, name)
         throw new Error(`file download: ${got.status}`)
       }
-      const body = new Uint8Array(await untilAborted(got.arrayBuffer(), signal))
-      // The listing's size is what the budget counted; a body past it would overrun the cap.
-      if (body.length !== f.bytes) {
-        await dropStale(dir, name)
-        throw new Error(`file download: ${body.length} bytes, listed as ${f.bytes}`)
-      }
-      // A fresh random name, created exclusively (a file or symlink planted there fails it, never written
-      // through), then renamed over the target (which replaces a symlink there rather than following it).
+      // Streamed into a fresh random name, created exclusively (a file or symlink planted there fails it, never written
+      // through), counting its bytes against the listing as they come: a body past the listed size stops there, and
+      // one short of it is no copy. Then renamed over the target (which replaces a symlink there rather than
+      // following it). Never more than one piece in memory.
       const tmp = `.restoring-${randomBytes(12).toString('hex')}`
+      let written = 0
+      let onDisk = 0
+      let fh: FileHandle | null = null
       try {
-        await writeFile(inDir(dir, tmp), body, { flag: 'wx', signal })
+        fh = await open(inDir(dir, tmp), 'wx')
+        const reader = got.body?.getReader()
+        try {
+          for (;;) {
+            const piece = reader === undefined ? { done: true as const, value: undefined } : await untilAborted(reader.read(), signal)
+            if (piece.done) break
+            written += piece.value.length
+            if (written > f.bytes) throw new Error(`file download: more than ${f.bytes} bytes, listed as ${f.bytes}`)
+            // A write may take less than it was given: go on from where it stopped, and fail if it takes nothing.
+            for (let at = 0; at < piece.value.length; ) {
+              const { bytesWritten } = await fh.write(piece.value, at, piece.value.length - at)
+              if (bytesWritten === 0) throw new Error('file download: the disk took no bytes')
+              at += bytesWritten
+              onDisk += bytesWritten
+            }
+          }
+        } finally {
+          await reader?.cancel().catch(() => undefined)
+        }
+        // The listing's size is what the budget counted; a body short of it is no copy of the file.
+        if (written !== f.bytes) throw new Error(`file download: ${written} bytes, listed as ${f.bytes}`)
+        // What reached the disk is what was listed (checked on the file, not only counted), before it is renamed into place.
+        if (onDisk !== f.bytes || (await fh.stat()).size !== f.bytes) throw new Error(`file download: ${onDisk} bytes written, listed as ${f.bytes}`)
+        const done: FileHandle = fh
+        fh = null
+        await done.close()
       } catch (e) {
-        // Cut (or failed) part-way: the half-written temp file goes. EEXIST means it was never ours to remove.
+        // Cut (or failed) part-way: the half-written temp file goes. EEXIST means it was never ours to remove. The stale
+        // copy goes too: what wasn't brought in fresh mustn't be read.
+        await fh?.close().catch(() => undefined)
+        fh = null
         if ((e as NodeJS.ErrnoException).code !== 'EEXIST') await unlink(inDir(dir, tmp)).catch(() => undefined)
+        await dropStale(dir, name).catch(() => undefined)
         if (signal?.aborted) throw new Cut()
         throw e
       }
@@ -316,8 +378,8 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
         return { kind: 'skipped' }
       }
       fresh.add(f.path)
-      spent += body.length
-      return { kind: 'restored', bytes: body.length }
+      spent += written
+      return { kind: 'restored', bytes: written }
     } finally {
       for (const d of opened) await closeDir(d)
     }
@@ -336,7 +398,7 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
       for (const f of listing.files) {
         if (signal?.aborted) throw new Cut()
         const b = await bringOne(f, tops, signal)
-        if (b.kind === 'over_budget' || b.kind === 'too_many_tokens') leftOut.push(f.path)
+        if (b.kind === 'over_budget' || b.kind === 'too_many_tokens' || b.kind === 'too_big_to_check') leftOut.push(f.path)
         if (b.kind === 'restored') {
           restored++
           bytes += b.bytes
@@ -350,7 +412,7 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
    * S-38: brings the chat's file at `path` (a `library_get` copy) into its place mid-run, as `restore` would, and says
    * whether it's there now: `missing` when the chat's files don't hold it (or it can't be put there).
    */
-  function bringIn(path: string, signal?: AbortSignal): Promise<'here' | 'over_budget' | 'too_many_tokens' | 'missing'> {
+  function bringIn(path: string, signal?: AbortSignal): Promise<'here' | 'over_budget' | 'too_many_tokens' | 'too_big_to_check' | 'missing'> {
     return serial(() => withListing(signal, async (tops, listing) => {
       const f = listing.files.find((x) => x.path === path)
       if (f === undefined) return 'missing'
@@ -364,6 +426,8 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
   /** Each path this run saved, by the path it was stored under: two files that would share one name are never both saved. */
   const stored = new Map<string, string>()
   let count = 0
+  /** Bytes of this run's saved files, against `maxAnswerBytes`. */
+  let savedBytes = 0
   let refusals = 0
   let unsent = 0
 
@@ -449,52 +513,85 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
       if (st.nlink > 1) return refuse({ type: 'file_refused', path, reason: 'type_not_allowed', bytes: st.size })
       if (st.size > caps.maxFileBytes) return refuse({ type: 'file_refused', path, reason: 'too_large', bytes: st.size })
       if (count >= caps.maxFilesPerTurn) return refuse({ type: 'file_refused', path, reason: 'too_many', bytes: st.size })
+      // The answer's files together stay under the total (a file past it is `too_large`: it doesn't fit in what's left).
+      if (caps.maxAnswerBytes !== undefined && savedBytes + st.size > caps.maxAnswerBytes) return refuse({ type: 'file_refused', path, reason: 'too_large', bytes: st.size })
       // The deadline is checked before the read and before the hash, not only between files: a big file takes a while.
       if (signal?.aborted) throw new Cut()
-      let body: Uint8Array
+      // The file is never held whole: the type comes from its first `SNIFF_PREFIX_BYTES` (as the Worker's, whose own check
+      // of the whole body is the one that counts), the hash from a pass over it a piece at a time, and the upload is a
+      // second such pass. A file that changes between them fails the Worker's length or hash check.
+      let fh: FileHandle
+      let prefix: Uint8Array
       try {
-        body = await readFileIn(dir, name, st)
+        fh = await openFileIn(dir, name, st)
+        try {
+          prefix = await readPrefix(fh, Math.min(st.size, SNIFF_PREFIX_BYTES))
+        } catch (e) {
+          await fh.close()
+          throw e
+        }
       } catch {
         // It changed while being read (or went away, or was swapped): what was checked isn't what would be saved.
         return refuse({ type: 'file_refused', path, reason: 'save_failed', bytes: st.size })
       }
-      if (signal?.aborted) throw new Cut()
-      const contentType = sniffType(body, rel)
-      if (!caps.allowedTypes.includes(contentType)) return refuse({ type: 'file_refused', path, reason: 'type_not_allowed', bytes: body.length })
-      count++
-      const sha256 = createHash('sha256').update(body).digest('hex')
       try {
-        const res = await untilAborted(
-          deps.fetch(`${base}${url}`, {
-            method: 'PUT',
-            headers: { 'content-type': contentType, 'x-inhouse-sha256': sha256 },
-            body,
-            signal,
-          }),
-          signal,
-        )
-        if (!res.ok) throw new Error(String(res.status))
-      } catch (e) {
-        if (e instanceof Cut) {
-          count-- // not sent: a later save tries it again
-          throw e
-        }
-        log({ type: 'file_save_failed', ...errnoOf(e) })
-        return refuse({ type: 'file_refused', path, reason: 'save_failed', bytes: body.length })
-      }
-      handled.add(path)
-      stored.set(storedPath, path)
-      if (storedPath !== path) {
-        // The agent's own file takes the saved name, so the next turn finds it there. A failure only leaves the old name.
-        const leaf = rewriteHash(name)
+        if (signal?.aborted) throw new Cut()
+        const { contentType } = sniffPrefix(prefix, rel, st.size)
+        if (!caps.allowedTypes.includes(contentType)) return refuse({ type: 'file_refused', path, reason: 'type_not_allowed', bytes: st.size })
+        const hash = createHash('sha256')
         try {
-          await rename(inDir(dir, name), inDir(dir, leaf))
-          handled.add(`${path.slice(0, path.length - name.length)}${leaf}`)
+          for await (const piece of chunksOf(fh, st.size)) {
+            if (signal?.aborted) throw new Cut()
+            hash.update(piece)
+          }
         } catch (e) {
-          log({ type: 'file_rename_skipped', ...errnoOf(e) })
+          if (e instanceof Cut) throw e
+          return refuse({ type: 'file_refused', path, reason: 'save_failed', bytes: st.size })
         }
+        const sha256 = hash.digest('hex')
+        try {
+          const res = await untilAborted(
+            deps.fetch(`${base}${url}`, {
+              method: 'PUT',
+              headers: { 'content-type': contentType, 'content-length': String(st.size), 'x-inhouse-sha256': sha256 },
+              body: Readable.toWeb(Readable.from(chunksOf(fh, st.size))) as ReadableStream<Uint8Array>,
+              duplex: 'half',
+              signal,
+            }),
+            signal,
+          )
+          if (!res.ok) {
+            // The Worker is the one that counts the answer's files and bytes (and checks the type of the whole body): its
+            // refusals say why. Only a saved file counts against this run's budget (below).
+            const why = await refusalReason(res, signal)
+            // The body of a refusal isn't needed past its reason: release it (a failed cancel is not an error here).
+            await res.body?.cancel().catch(() => undefined)
+            if (why !== null) return refuse({ type: 'file_refused', path, reason: why, bytes: st.size })
+            throw new Error(String(res.status))
+          }
+        } catch (e) {
+          if (e instanceof Cut) throw e // not sent (or not finished): a later save tries it again
+          log({ type: 'file_save_failed', ...errnoOf(e) })
+          return refuse({ type: 'file_refused', path, reason: 'save_failed', bytes: st.size })
+        }
+        count++
+        savedBytes += st.size
+        handled.add(path)
+        stored.set(storedPath, path)
+        if (storedPath !== path) {
+          // The agent's own file takes the saved name, so the next turn finds it there. A failure only leaves the old name.
+          const leaf = rewriteHash(name)
+          try {
+            await rename(inDir(dir, name), inDir(dir, leaf))
+            handled.add(`${path.slice(0, path.length - name.length)}${leaf}`)
+          } catch (e) {
+            log({ type: 'file_rename_skipped', ...errnoOf(e) })
+          }
+        }
+        await emit({ type: 'file_saved', path: storedPath, bytes: st.size, contentType, sha256 })
+      } finally {
+        await fh.close().catch(() => undefined)
       }
-      await emit({ type: 'file_saved', path: storedPath, bytes: body.length, contentType, sha256 })
     } finally {
       await closeDir(dir)
     }

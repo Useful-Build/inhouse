@@ -6,7 +6,7 @@
 //     bytes) is saved or being made, and the chat stays within the caps: `COPY_MAX_INPUTS` current inputs, and its
 //     current files' bytes with this one within `FILE_CAPS.maxRestoreBytes` (what a run can bring in);
 //  2. bytes: streamed from the source's object to the row's own key through files-io/bytes.ts (the type from the bytes,
-//     the size cap, the source's SHA-256 checked before the last byte is written);
+//     the size caps attachments get, S-16's text cap included, the source's SHA-256 checked before the last byte is written);
 //  3. publish: the row turns `saved` only while the chat and the source still hold and no other copy of the file was
 //     saved first; otherwise the row and its object go, so a copy that loses leaves nothing behind.
 // A pending row whose Worker died is the orphan sweep's (orphan-sweep.ts takes pending rows of either kind, and their
@@ -18,7 +18,7 @@ import { STILL_LIVE_SQL } from '../files/store.ts'
 import type { LibraryRow } from '../files/store.ts'
 import { newFileId, streamFile } from './bytes.ts'
 import type { FileRefusal } from './bytes.ts'
-import { FILE_CAPS } from './caps.ts'
+import { FILE_CAPS, TEXT_READ_MAX_BYTES } from './caps.ts'
 
 /** The most current attachments a chat may hold for a copy to be added (Library copies and uploads alike). */
 export const COPY_MAX_INPUTS = 100
@@ -89,6 +89,7 @@ export async function copyIntoChat(d: CopyDeps, c: { chatId: string; name: strin
     const request = new Request('https://library.invalid/copy', { method: 'POST', headers: { 'Content-Length': String(o.size) }, body: o.body })
     const saved = await streamFile(request, c.name, {
       max: FILE_CAPS.maxFileBytes,
+      textMax: TEXT_READ_MAX_BYTES,
       sha256: s.sha256,
       put: (body, contentType) => d.bucket.put(r2Key, body, { sha256: s.sha256, httpMetadata: { contentType } }),
     })
