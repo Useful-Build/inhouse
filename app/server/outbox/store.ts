@@ -10,7 +10,7 @@ import type { SqlValue, Stmt } from '../db/sql.ts'
 import { decideCore, memberHolder } from '../permissions/decide.ts'
 import { alwaysAllowStmts, instructionShaOf } from '../permissions/grants.ts'
 import { mcpWritesOn } from '../permissions/mcp-writes.ts'
-import { membersApproveSql } from '../permissions/members-approve.ts'
+import { membersApproveSql, REROUTE_TO_ADMINS_SQL } from '../permissions/members-approve.ts'
 import { NUDGE_AFTER } from '../permissions/policy.ts'
 import { resolve } from '../permissions/resolve.ts'
 import type { DecideCtx, Proposed, Resolved, Verdict } from '../permissions/types.ts'
@@ -474,6 +474,12 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       }
       await runBatch(db, [
         insertAction({ id, state: 'waiting', verdict, guardrail, ctx, via, r, card: card(nudge), grantId: null, nowMs, stamp, approverKind: admins ? 'admins' : 'person', detail: detail(r.args) }, [roomForOne]),
+        // Stage 2 S-40 (PR #915 round 2): the mark read by `decideFacts` may be gone by this insert; a member's new card it no
+        // longer covers is the admins' before anyone reads it (members-approve.ts `REROUTE_TO_ADMINS_SQL`, read in this batch).
+        stmt(
+          `UPDATE outbox_actions SET approver_kind = 'admins', approver = ? WHERE id = ? AND stamp = ? AND state = 'waiting' AND ${REROUTE_TO_ADMINS_SQL}`,
+          ADMINS_APPROVER, id, stamp,
+        ),
         hook(actionLine(
           { ...at(asker.memberId, nowMs), args: { action: 'action.requested', actionId: id, operation: r.operation, verdict, ...(guardrail ? { guardrail } : {}), origin: ctx.origin, records: r.records, units: r.units } },
           stamped(id, stamp),

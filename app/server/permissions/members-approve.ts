@@ -11,12 +11,15 @@
 //    removed while a card waits stops that member's answer;
 //  - inside the claim's own statement (claim-guard.ts), so a mark removed during the hold stops the send (the row lapses
 //    `approver_not_allowed`, claim.ts).
-// A card the mark no longer covers never dead-ends (PR #915 review round 1): the setting's own write (db/settings.ts)
-// and an `approver_not_allowed` lapse (claim.ts `lapseStmts`) hand a member's waiting card to the admins
-// (`REROUTE_TO_ADMINS_SQL`), as an unmarked tool's card would have been. It stays theirs if the mark comes back.
+// A card the mark no longer covers never dead-ends (PR #915 review rounds 1 and 2): the setting's own write
+// (db/settings.ts), the insert of a new card (outbox/store.ts, for a mark removed after the request read it), and every
+// lapse back to waiting (claim.ts `lapseStmts`, gate.ts's pause, sweep.ts's stale approvals) hand a member's waiting card
+// to the admins (`REROUTE_TO_ADMINS_SQL`), as an unmarked tool's card would have been. It stays theirs if the mark comes
+// back.
 // Only `mcp.tool.call` reads the mark: no other operation, whatever its account.
 import { CONNECTION_ID_PATTERN as CONNECTION_ID, MEMBERS_APPROVE_SETTING } from '../../shared/contract/settings-table.ts'
 import { first, stmt } from '../db/sql.ts'
+import { ADMINS_APPROVER } from '../outbox/card.ts'
 
 export const MEMBERS_APPROVE_KEY = MEMBERS_APPROVE_SETTING
 /** The one operation the mark covers: a write to a tool connected by address. */
@@ -65,3 +68,10 @@ export const REROUTE_TO_ADMINS_SQL = `(outbox_actions.operation = '${MEMBERS_APP
   AND outbox_actions.grant_id IS NULL
   AND EXISTS (SELECT 1 FROM members rtm WHERE rtm.id = outbox_actions.asked_by AND rtm.role = 'member')
   AND NOT ${membersApproveSql('outbox_actions')})`
+
+/**
+ * The SET clause that hands such a row to the admins on a lapse back to waiting (claim.ts `lapseStmts`, gate.ts's pause,
+ * sweep.ts's stale approvals; PR #915 round 2), read on the row before the update. Ends with a comma: put it first.
+ */
+export const REROUTE_TO_ADMINS_SET = `approver_kind = CASE WHEN ${REROUTE_TO_ADMINS_SQL} THEN 'admins' ELSE approver_kind END,
+  approver = CASE WHEN ${REROUTE_TO_ADMINS_SQL} THEN '${ADMINS_APPROVER}' ELSE approver END, `

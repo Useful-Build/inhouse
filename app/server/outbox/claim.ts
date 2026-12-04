@@ -13,9 +13,8 @@ import { all, first, stmt } from '../db/sql.ts'
 import type { SqlValue, Stmt } from '../db/sql.ts'
 import { claimGuardSql } from '../permissions/claim-guard.ts'
 import { mcpWritesOn } from '../permissions/mcp-writes.ts'
-import { membersApproveTool, membersMayApprove, REROUTE_TO_ADMINS_SQL } from '../permissions/members-approve.ts'
+import { membersApproveTool, membersMayApprove, REROUTE_TO_ADMINS_SET } from '../permissions/members-approve.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
-import { ADMINS_APPROVER } from './card.ts'
 import { operationEntry } from './operations/index.ts'
 import { actionLine, both, butNot, releaseUseWhere, stamped, unreleasedUse } from './sql.ts'
 import type { LapseReason } from './sql.ts'
@@ -127,9 +126,9 @@ export async function whyRefused(db: D1Database, row: OutboxActionRow, nowMs: nu
 
 /**
  * An approval that lapsed: the row from `fromState` at `rev` back to `waiting` (or `withdrawn`), the approval and the
- * grant cleared, this revision's use released, and its `action.lapsed` line. Stage 2 S-40 (PR #915 review round 1): an
- * `approver_not_allowed` lapse back to waiting of a member's card the mark no longer covers goes to the admins
- * (`REROUTE_TO_ADMINS_SQL`, read on the row before this update), so it isn't left with an Approve nobody may give. `useRev` is the revision its use was
+ * grant cleared, this revision's use released, and its `action.lapsed` line. Stage 2 S-40 (PR #915 review rounds 1 and
+ * 2): any lapse back to waiting of a member's card the mark no longer covers goes to the admins (`REROUTE_TO_ADMINS_SQL`,
+ * read on the row before this update), so it isn't left with an Approve nobody may give. `useRev` is the revision its use was
  * reserved at (the approved one). Every statement acts only under this change's stamp.
  */
 export function lapseStmts(p: {
@@ -143,10 +142,9 @@ export function lapseStmts(p: {
     atMs: p.nowMs, actorId: p.actorId, requestId: p.requestId,
     args: { action: 'action.lapsed' as const, actionId: row.id, reason: p.reason, released },
   })
-  const reroute = p.reason === 'approver_not_allowed' && p.to === 'waiting'
-    ? `approver_kind = CASE WHEN ${REROUTE_TO_ADMINS_SQL} THEN 'admins' ELSE approver_kind END,
-         approver = CASE WHEN ${REROUTE_TO_ADMINS_SQL} THEN '${ADMINS_APPROVER}' ELSE approver END, `
-    : ''
+  // PR #915 round 2: on every lapse back to waiting (a pause, a stale approval, a restore hold, a lowered limit or ceiling,
+  // the permit's `late`), not only `approver_not_allowed`: the condition itself matches only a card nobody could answer.
+  const reroute = p.to === 'waiting' ? REROUTE_TO_ADMINS_SET : ''
   return [
     stmt(
       `UPDATE outbox_actions SET ${reroute}state = ?, rev = rev + 1, approved_by = NULL, approved_rev = NULL, approved_at_ms = NULL,

@@ -10,6 +10,13 @@
 //  R4. the mark turned off then on again during the hold changes what happens at the send (the approval was given under
 //      the mark, and the Admin put it back: it goes out once), shown by the dispatcher's real outcome, not the claim alone;
 //  R5. `whyRefused` (the claim's TS twin) names a reason for a marked row the claim would pass (it ignores the mark);
+//  R7. (round 2) a lapse back to waiting for any other reason (a pause seen at the claim, a stale approval, a restore hold,
+//      a lowered limit) after the mark is gone leaves the member's card as theirs, with an Approve nobody may give;
+//  R8. (round 2) the gate's pause sync or the sweep's stale-approval lapse does the same, or tells someone other than the
+//      person who approved;
+//  R9. (round 2) the mark removed between the request's read of it and the card's insert makes a member's card nobody
+//      can answer;
+//  R10. (round 2) a proposal for any other operation reads the mark.
 //  R6. (GPT H1, kept on purpose) the mark is per tool, so it survives the same tool reconnected; an old-generation card
 //      the member approves still never reaches the tool: the hub's own write entry refuses it (`definition_changed`).
 import { env } from 'cloudflare:workers'
@@ -20,10 +27,12 @@ import { openStores } from '../db/stores.ts'
 import { ceiling, membersApproveSetting } from '../permissions/test-support.ts'
 import { MEMBERS_APPROVE_KEY } from '../permissions/members-approve.ts'
 import { claimStmt, whyRefused } from './claim.ts'
+import { syncGate } from './gate.ts'
+import { sweepOutbox } from './sweep.ts'
 import { sendAction } from './dispatch.ts'
 import { outboxFacts } from './facts.ts'
 import { openOutbox } from './store.ts'
-import { ADMIN, ASKER, HUB_FACTS, fakeHub, fresh, notices, requestCtx, rowOf, world } from './test-support.ts'
+import { ADMIN, ASKER, HUB_FACTS, fakeHub, fresh, notices, requestCtx, rowOf, tagArgs, world } from './test-support.ts'
 import { runBatch } from '../db/sql.ts'
 
 declare global {
@@ -239,3 +248,99 @@ describe('the same tool reconnected keeps its mark, and an old card still never 
     expect(row.error_code).toBe('definition_changed')
   })
 })
+
+describe('every lapse back to waiting, and every way in, hands over a card the mark no longer covers (round 2)', () => {
+  /** A member's card approved under the mark, then the mark removed by the Admin (the approved row is left as it is). */
+  async function approvedThenUnmarked(): Promise<string> {
+    await markVia('mcp:notes')
+    const id = await ask('mcp:notes')
+    expect(await port(T0 + 1).answer(MEMBER, id, { choice: 'approve', ifRev: 1 })).toMatchObject({ action: { state: 'approved' } })
+    await markVia(null)
+    expect(await rowOf(db, id)).toMatchObject({ state: 'approved', approver_kind: 'person' })
+    return id
+  }
+  const adminApproves = async (id: string, nowMs: number) => {
+    const row = (await rowOf(db, id))!
+    expect(await port(nowMs).answer(MEMBER, id, { choice: 'approve', ifRev: row.rev })).toEqual({ refused: { code: 'forbidden', reason: 'not_owner' } })
+    expect(await port(nowMs).answer(AN_ADMIN, id, { choice: 'approve', ifRev: row.rev })).toMatchObject({ action: { state: 'approved', approved_by: ADMIN } })
+  }
+
+  it('R7: a pause found at the claim (`paused`, not approver_not_allowed): the card waits as the admins\', the member is refused not_owner, an admin\'s Approve lands', async () => {
+    const id = await approvedThenUnmarked()
+    const hub = fakeHub(db, () => 'ok')
+    const n = notices()
+    // The object paused once since the approval (its generation moved): the claim refuses it and the lapse says `paused`.
+    await sendAction(id, { db, nowMs: HOLD_OVER, hub: hub.gateway, notify: n.notify, requestId: fresh('send'), again: () => {}, gate: { paused: false, pauseGen: 1 }, timeoutMs: 1_000 })
+    expect(hub.calls).toHaveLength(0)
+    expect(await rowOf(db, id)).toMatchObject({ state: 'waiting', lapsed_reason: 'paused', approver_kind: 'admins', approver: 'role:admin' })
+    expect(n.list.map(x => x.to)).toEqual([ASKER])
+    await adminApproves(id, HOLD_OVER + 1)
+  })
+
+  it('R8: the gate\'s Pause sends it back as the admins\' (the notice to the member who approved); after Resume an admin approves it', async () => {
+    const id = await approvedThenUnmarked()
+    const n = notices()
+    await syncGate({ db, state: () => ({ paused: true, pauseGen: 1 }), nowMs: T0 + 10, requestId: fresh('pause'), notify: n.notify })
+    expect(await rowOf(db, id)).toMatchObject({ state: 'waiting', lapsed_reason: 'paused', approver_kind: 'admins', approver: 'role:admin' })
+    expect(n.list.map(x => ({ kind: x.kind, to: x.to, actionId: x.actionId }))).toEqual([{ kind: 'approval_lapsed', to: ASKER, actionId: id }])
+    await syncGate({ db, state: () => ({ paused: false, pauseGen: 2 }), nowMs: T0 + 20, requestId: fresh('resume'), notify: notices().notify })
+    await adminApproves(id, T0 + 30)
+  })
+
+  it('R8: the sweep\'s stale approval sends it back as the admins\' (the notice to the member who approved); an admin approves it', async () => {
+    const id = await approvedThenUnmarked()
+    const n = notices()
+    const at = T0 + 1 + 10 * 60_000 + 1
+    await sweepOutbox({ db, nowMs: at, state: () => ({ paused: false, pauseGen: 0 }), scheduler: { ensure: async () => {} }, notify: n.notify, requestId: fresh('sweep') })
+    expect(await rowOf(db, id)).toMatchObject({ state: 'waiting', lapsed_reason: 'stale_approval', approver_kind: 'admins', approver: 'role:admin' })
+    expect(n.list.filter(x => x.kind === 'approval_lapsed').map(x => x.to)).toEqual([ASKER])
+    await adminApproves(id, at + 1)
+  })
+
+  it('R8: a card the mark still covers, and an admins card, keep their approver through a Pause', async () => {
+    await markVia('mcp:notes')
+    const covered = await ask('mcp:notes')
+    const theirs = await ask('mcp:desk')
+    await port(T0 + 1).answer(MEMBER, covered, { choice: 'approve', ifRev: 1 })
+    await port(T0 + 1).answer(AN_ADMIN, theirs, { choice: 'approve', ifRev: 1 })
+    await syncGate({ db, state: () => ({ paused: true, pauseGen: 1 }), nowMs: T0 + 10, requestId: fresh('pause'), notify: notices().notify })
+    expect(await rowOf(db, covered)).toMatchObject({ state: 'waiting', approver_kind: 'person', approver: ASKER })
+    expect(await rowOf(db, theirs)).toMatchObject({ state: 'waiting', approver_kind: 'admins', approver: 'role:admin' })
+  })
+
+  it('R9: the mark removed between the request\'s read and the insert: the new card is the admins\' from the start', async () => {
+    await markVia('mcp:notes')
+    const facts = outboxFacts({ db, hubAccounts: async () => HUB_FACTS, connections: async () => [NOTES, DESK] })
+    let read = false
+    const racing = openOutbox({
+      db, requestId: fresh('race'), now: () => T0, schedule: async () => {},
+      facts: { ...facts, decideFacts: async (r, ctx) => { const f = await facts.decideFacts(r, ctx); expect(f.membersApprove).toBe('mcp:notes'); await markVia(null); read = true; return f } },
+    })
+    const made = await racing.request(requestCtx({ nowMs: T0, asker: MEMBER }), { operation: 'mcp.tool.call', args: { connection: 'mcp:notes', tool: 'notes_write', arguments: { text: 'race' } } }, { mode: 'tool' })
+    expect(read).toBe(true)
+    if (made.outcome !== 'waiting') throw new Error(`no card: ${JSON.stringify(made)}`)
+    expect(made.action).toMatchObject({ approver_kind: 'admins', approver: 'role:admin', rev: 1 })
+    expect(await rowOf(db, made.action.id)).toMatchObject({ approver_kind: 'admins', approver: 'role:admin' })
+    expect(await port(T0 + 1).answer(AN_ADMIN, made.action.id, { choice: 'approve', ifRev: 1 })).toMatchObject({ action: { state: 'approved' } })
+  })
+
+  it('R10: a built-in proposal never looks the mark up; a connected write does', async () => {
+    const seen: string[] = []
+    const spy = new Proxy(db, {
+      get(t, p) {
+        if (p === 'prepare') return (sql: string) => { seen.push(sql); return t.prepare(sql) }
+        const v = (t as unknown as Record<string | symbol, unknown>)[p]
+        return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(t) : v
+      },
+    })
+    const facts = outboxFacts({ db: spy, hubAccounts: async () => HUB_FACTS, connections: async () => [NOTES, DESK] })
+    const reads = () => seen.filter(q => q.includes('FROM settings') && !q.includes('mas.')).length
+    const viaSpy = openOutbox({ db, requestId: fresh('spy'), now: () => T0, schedule: async () => {}, facts })
+    const tag = await viaSpy.request(requestCtx({ nowMs: T0 }), { operation: 'shopify.order.tag_add', args: tagArgs(4471) }, { mode: 'tool' })
+    expect(tag.outcome).not.toBe('refused')
+    expect(reads()).toBe(0)
+    await viaSpy.request(requestCtx({ nowMs: T0 }), { operation: 'mcp.tool.call', args: { connection: 'mcp:notes', tool: 'notes_write', arguments: { text: 'spy' } } }, { mode: 'tool' })
+    expect(reads()).toBe(1)
+  })
+})
+
