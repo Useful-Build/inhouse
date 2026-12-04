@@ -236,6 +236,39 @@ describe('property: another tool’s token never passes argGuard toward an untru
     }
   }
 
+  // PR 911 review round 1: a connected write's values may hold the two joiners and the two emoji style selectors (S-39), which
+  // no token's characters include. One inside a token must not split it into halves that match nothing.
+  it('a joiner or emoji style selector inside another tool\'s token is still caught, wherever it sits and however it is written', async () => {
+    const tokens = ['ada.fixture@example.com', '5550000001001', '#10421', 'ordA1b2C3d4E5f6']
+    const hidden = ['\u200c', '\u200d', '\ufe0e', '\ufe0f']
+    await db.batch([db.prepare('DELETE FROM egress_taint'), db.prepare('DELETE FROM connection_tokens')])
+    const store = taintStore(db, HASH_KEY, () => BASE_NOW)
+    for (const token of tokens) expect(await store.capture(hubBody({ value: token }), { route: 'hub', tool: 'srca_list', accountId: 'mcp:srca' })).toBeGreaterThanOrEqual(1)
+    for (const token of tokens) {
+      for (const h of hidden) {
+        for (let at = 1; at < token.length; at++) {
+          const split = token.slice(0, at) + h + token.slice(at)
+          const placed: Record<string, unknown>[] = [
+            { text: split },
+            { text: `Customer ${split} asked again` },
+            { [split]: 1 },
+            { list: ['x', split] },
+            { json: JSON.stringify({ note: split }) },
+            { url: `https://example.net/?q=${encodeURIComponent(split)}` },
+            { text: encodeURIComponent(split) },
+          ]
+          for (const args of placed) {
+            expect(await argGuard({ accountId: 'mcp:tgtb', trust: 'untrusted', args }, store), JSON.stringify(args)).toEqual({ ok: false, reason: 'leak', code: 'leak' })
+          }
+        }
+      }
+    }
+    // Only read without them: the token with a joiner is never itself a token, and what is sent is untouched.
+    const args = { text: 'ada.fixture\u200d@example.com' }
+    expect(extractArgCandidates(args).tokens).toContain('ada.fixture@example.com')
+    expect(args.text).toBe('ada.fixture\u200d@example.com')
+  })
+
   describe('catches percent-encoded escaped JSON, URL-query JSON, prose-embedded URLs, DNS-split URLs, and chained encodings', () => {
     const hexPhone = toHex('5550000001001')
     const dnsSplitHost = `${hexPhone.slice(0, 12)}.${hexPhone.slice(12)}.collect.example.net`

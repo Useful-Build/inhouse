@@ -9,6 +9,7 @@ import { RUN_BLOCKED_TEXT } from './index.ts'
 import type { ToolResult, ToolScope } from '../../server/tool.ts'
 import { addPerson, at, db, fresh, insertRoutine, routine, setSetting, setStage, setZone, slotsOf } from '../../../routines/test-kit.ts'
 import { CATALOG } from '../../../model/catalog.ts'
+import { insertGrant } from '../../../permissions/test-support.ts'
 
 const ALEX = 'm_w2_tools_alex'
 const SAM = 'm_w2_tools_sam'
@@ -121,6 +122,24 @@ describe('the routine tools (test 9)', () => {
     expect((await lines(id)).map(l => [l.template, l.actor_id])).toEqual([['routine_made', ALEX], ['routine_changed', ADMIN], ['routine_deleted', ADMIN]])
     const listed = await call('routine_list', {}, scope(ALEX))
     expect(data(listed).routines).toEqual([])
+  })
+
+  // Stage 2 S-41 (review 1): a new instruction ends the routine's Always allow, and the edit's answer says so.
+  it('an instruction edit that ends its Always allow says so; a schedule edit or one with none to end says nothing', async () => {
+    const id = await create()
+    const grant = (gid: string) => insertGrant(db, {
+      id: gid, holder: `member:${ALEX}`, accountId: 'shopify:store-a', accountGen: 1, operation: 'shopify.order.tag_add', scopeKey: 'tags=vip',
+      perDay: 50, policyRev: 4, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null, routine: { id, instructionSha: 'a'.repeat(64) },
+    })
+    await grant('pg_w2RoutineGrantAAAAAAAA')
+    const sched = await call('routine_update', { routine_id: id, time: '08:00' }, scope(ALEX))
+    expect(text(sched)).not.toContain('Always allow')
+    expect(data(sched).always_allow_ended).toBeUndefined()
+    const changed = await call('routine_update', { routine_id: id, instruction: 'Check the socks and tell me.' }, scope(ALEX))
+    expect(text(changed)).toMatch(/ Its Always allow ended because the instruction changed\.$/)
+    expect(data(changed).always_allow_ended).toBe(true)
+    const again = await call('routine_update', { routine_id: id, instruction: 'Check the socks again.' }, scope(ALEX))
+    expect(text(again)).not.toContain('Always allow')
   })
 
   it('a schedule edit moves the cursor to now (no backfill)', async () => {

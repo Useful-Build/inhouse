@@ -81,8 +81,20 @@ export function reserveUseWhere(r: UseReservation, onlyIf: Exists): Stmt {
   return stmt(`${base.sql.trimEnd()} AND EXISTS (${onlyIf.sql})`, ...base.params, ...onlyIf.params)
 }
 
-/** The one live grant's key (the live index `permission_grants_live`: at most one unrevoked grant per key). */
-export interface GrantKey { holder: string; accountId: string; operation: string; scopeKey: string }
+/**
+ * The one live grant's key (the live index `permission_grants_live_by_routine`, 0895: at most one unrevoked grant per
+ * key). `routineId` and `instructionSha` (Stage 2 S-41): a routine grant's routine and the digest of the instruction it was
+ * made under; null for a person's grant. The digest is part of the match (not of the live index): a grant made for a
+ * newer instruction while a card made under an older one waited is never the one that card's answer reserves from.
+ */
+export interface GrantKey { holder: string; accountId: string; operation: string; scopeKey: string; routineId: string | null; instructionSha: string | null }
+
+/**
+ * Stage 2 S-41: an action's `routine_id` and `instruction_sha` (0895), from its request: a routine's call's routine and
+ * instruction digest, null for every other call (a routine's ref is ignored for another origin, as decide ignores it).
+ */
+export const routineColumns = (ctx: { origin: string; routine?: { id: string; instructionSha: string } | null }): [string | null, string | null] =>
+  ctx.origin === 'routine' && ctx.routine ? [ctx.routine.id, ctx.routine.instructionSha] : [null, null]
 
 /**
  * `reserveUseWhere` for whichever grant is live on `key` when the batch runs, found in SQL rather than read before it:
@@ -97,8 +109,8 @@ export function reserveUseByKeyWhere(key: GrantKey, r: Omit<UseReservation, 'gra
     throw new Error('reserveUseByKeyWhere: reserveUseSql changed shape')
   }
   return stmt(
-    base.sql.replace('WHERE g.id = ? AND', 'WHERE g.holder = ? AND g.account_id = ? AND g.operation = ? AND g.scope_key = ? AND'),
-    ...base.params.slice(0, at), key.holder, key.accountId, key.operation, key.scopeKey, ...base.params.slice(at + 1),
+    base.sql.replace('WHERE g.id = ? AND', "WHERE g.holder = ? AND g.account_id = ? AND g.operation = ? AND g.scope_key = ? AND IFNULL(g.routine_id, '') = ? AND IFNULL(g.instruction_sha, '') = ? AND"),
+    ...base.params.slice(0, at), key.holder, key.accountId, key.operation, key.scopeKey, key.routineId ?? '', key.instructionSha ?? '', ...base.params.slice(at + 1),
   )
 }
 

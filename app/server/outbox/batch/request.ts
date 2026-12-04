@@ -20,7 +20,7 @@ import type { ActionDetail } from '../../../shared/contract/actions.ts'
 import type { StoredCard } from '../card.ts'
 import { detailJson } from '../detail.ts'
 import type { OperationEntry } from '../operations/types.ts'
-import { actionLine, GATE_OPEN, newActionId, stamped, unreleasedUse } from '../sql.ts'
+import { actionLine, GATE_OPEN, newActionId, routineColumns, stamped, unreleasedUse } from '../sql.ts'
 import type { Exists } from '../sql.ts'
 import { timing } from '../timing.ts'
 import type { OutboxActionRow, OutboxItemRow, OutboxRequestCtx, OutboxRequestResult } from '../types.ts'
@@ -54,7 +54,7 @@ const BATCH_COLUMNS = [
   'id', 'rev', 'state', 'verdict', 'guardrail', 'origin', 'via', 'asked_by', 'approver', 'chat_id', 'run_id', 'turn_id', 'tool_use_id', 'job_id',
   'account_id', 'account_gen', 'operation', 'policy_rev', 'scope_json', 'scope_key', 'args_json', 'payload_hash', 'records', 'units', 'card_json',
   'grant_id', 'approved_by', 'approved_rev', 'approved_at_ms', 'send_at_ms', 'expires_at_ms', 'created_at_ms', 'updated_at_ms', 'stamp',
-  'kind', 'items_n', 'coalesce_key',
+  'kind', 'items_n', 'coalesce_key', 'routine_id', 'instruction_sha',
 ] as const
 
 /** The batch row's insert, only where `also` holds, never into a deleted chat. An approved row takes the gate's epoch. */
@@ -76,7 +76,7 @@ function insertBatchRow(c: Call, b: {
     b.records, b.units, JSON.stringify(b.card),
     b.grantId, approved ? `grant:${b.grantId}` : null, approved ? 1 : null, approved ? b.nowMs : null, approved ? b.nowMs + t.holdMs : null,
     b.nowMs + t.expiresMs, b.nowMs, b.nowMs, b.stamp,
-    'batch', b.itemsN, b.coalesceKey,
+    'batch', b.itemsN, b.coalesceKey, ...routineColumns(c.ctx),
   ]
   const conds = ['NOT EXISTS (SELECT 1 FROM chats WHERE id = ? AND deleted_at_ms IS NOT NULL)', ...also.map(e => `EXISTS (${e.sql})`)]
   return stmt(

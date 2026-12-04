@@ -11,15 +11,19 @@
 //     the origin. An admin's own call goes on (an exact card to themselves when an effect applies);
 //  5. an effect flag, or more records than the ceiling's `bulk_threshold` (1 to 5, D3): `exact` with that guardrail,
 //     never covered by "Always allow";
-//  6. a routine: `ask` (routines use no grant, D4);
+//  6. (Stage 2 S-41, replacing D4's "a routine: `ask`, routines use no grant") which grants may cover the call: a
+//     routine's call only a grant made for that routine at its current instruction ("Always allow for this routine",
+//     `covers`); a chat's or a job's only a person's grant, never a routine's;
 //  7. a live covering grant whose `units_max` admits the call's units: `run`;
 //  8. a covering grant that doesn't admit them: `exact` with guardrail `count`;
-//  9. otherwise `ask`, nudging toward "Always allow" after 3 "Allow once" answers in 30 days.
+//  9. otherwise `ask`, nudging toward "Always allow" after 3 "Allow once" answers in 30 days (a routine's never nudges).
+// Steps 4 and 5 come first, so an operation that always needs an exact OK (money, customer data, destructive, access, a
+// connected tool's `unreviewed`, more than the bulk threshold) is never covered by a routine grant and never offers one.
 // The daily count isn't a fact here: the outbox's reservation (uses.ts) decides it atomically, and a `run` whose
 // reservation fails becomes `exact` `count`. `claimGuardSql` (claim-guard.ts) states the same rules in SQL for the
 // outbox's claim; a differential property test keeps the two equal.
 import { NUDGE_AFTER, POLICY_REV } from './policy.ts'
-import type { Asker, CeilingFacts, DecideCtx, DecideFacts, GrantFacts, Guardrail, Resolved, Verdict } from './types.ts'
+import type { Asker, CeilingFacts, DecideCtx, DecideFacts, GrantFacts, Guardrail, Resolved, RoutineRef, Verdict } from './types.ts'
 import type { Effects } from '../outbox/operations/types.ts'
 
 /**
@@ -34,13 +38,26 @@ const RANK = { member: 0, admin: 1 } as const
 export const memberHolder = (memberId: string): string => `member:${memberId}`
 
 /**
- * Whether one grant covers this resolved action for this asker (steps 7 and 8; its `units_max` is checked apart): live;
- * held by the asker (their own chats and jobs) or by the brand; the same account, generation, operation and scope key;
- * made under the current ceiling and policy; and the asker's role at least the role it was granted under (a brand
- * grant: only an admin grants for the brand, D4).
+ * Stage 2 S-41 (step 6): whether a grant may cover a call from this origin at all. A routine's call: only a grant made
+ * for the same routine at the same instruction digest (a changed instruction ends it; a call that carries no routine
+ * gets none). A chat's or a job's: only a person's grant (no routine).
  */
-export function covers(g: GrantFacts, asker: Asker, r: Resolved, ceiling: CeilingFacts): boolean {
+export function routineMatches(grant: RoutineRef | null | undefined, ctx: Pick<DecideCtx, 'origin' | 'routine'>): boolean {
+  const g = grant ?? null
+  if (ctx.origin !== 'routine') return g === null
+  const call = ctx.routine ?? null
+  return g !== null && call !== null && g.id === call.id && g.instructionSha === call.instructionSha
+}
+
+/**
+ * Whether one grant covers this resolved action for this asker (steps 6 to 8; its `units_max` is checked apart): live;
+ * for the call's origin (`routineMatches`); held by the asker (their own chats, jobs and routines) or by the brand; the
+ * same account, generation, operation and scope key; made under the current ceiling and policy; and the asker's role at
+ * least the role it was granted under (a brand grant: only an admin grants for the brand, D4).
+ */
+export function covers(g: GrantFacts, asker: Asker, r: Resolved, ceiling: CeilingFacts, ctx: Pick<DecideCtx, 'origin' | 'routine'>): boolean {
   if (g.revokedAtMs !== null) return false
+  if (!routineMatches(g.routine, ctx)) return false
   if (g.operation !== r.operation || g.accountId !== r.accountId || g.accountGen !== r.accountGen || g.scopeKey !== r.scopeKey) return false
   if (g.ceilingRev !== ceiling.loweredRev || g.policyRev !== POLICY_REV || r.policyRev !== POLICY_REV) return false
   if (g.holder === memberHolder(asker.memberId)) return RANK[asker.role] >= RANK[g.grantedRole]
@@ -66,13 +83,13 @@ export function decideCore(f: DecideFacts, ctx: DecideCtx, r: Resolved): Verdict
   // approver checks name the same rule), never a refusal and never a grant.
   if (asker.role === 'member' && !r.memberMay) return { verdict: 'exact', guardrail: guardrail ?? 'access', approver: 'admins' }
   if (guardrail) return { verdict: 'exact', guardrail, approver: 'asker' }
-  if (ctx.origin === 'routine') return { verdict: 'ask', nudge: false }
   // The asker's own grant before the brand's, then by id: one answer for the same facts.
-  const covering = f.grants.filter(g => covers(g, asker, r, ceiling))
+  const covering = f.grants.filter(g => covers(g, asker, r, ceiling, ctx))
     .sort((a, b) => Number(a.holder === 'brand') - Number(b.holder === 'brand') || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   // `units_max` is per call: the first covering grant that admits these units runs it.
   const admits = covering.find(g => r.units <= g.unitsMax)
   if (admits) return { verdict: 'run', grantId: admits.id }
   if (covering.length > 0) return { verdict: 'exact', guardrail: 'count', approver: 'asker' }
-  return { verdict: 'ask', nudge: f.allowOnceCount >= NUDGE_AFTER }
+  // A routine's card offers "Always allow for this routine" without the nudge (its count is a person's chats').
+  return { verdict: 'ask', nudge: ctx.origin !== 'routine' && f.allowOnceCount >= NUDGE_AFTER }
 }

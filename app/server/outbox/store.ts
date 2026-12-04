@@ -8,7 +8,7 @@ import { writeStamp } from '../db/ids.ts'
 import { all, first, runBatch, stmt } from '../db/sql.ts'
 import type { SqlValue, Stmt } from '../db/sql.ts'
 import { decideCore, memberHolder } from '../permissions/decide.ts'
-import { alwaysAllowStmts } from '../permissions/grants.ts'
+import { alwaysAllowStmts, instructionShaOf } from '../permissions/grants.ts'
 import { mcpWritesOn } from '../permissions/mcp-writes.ts'
 import { NUDGE_AFTER } from '../permissions/policy.ts'
 import { resolve } from '../permissions/resolve.ts'
@@ -26,7 +26,8 @@ import { collect, oneCallBatch, overBatchMax, replayItem, WAITING_SINGLES_MAX } 
 import { grantDefaults, operationEntry } from './operations/index.ts'
 import type { OperationEntry } from './operations/types.ts'
 import {
-  actionLine, both, butNot, CHAT_NOT_DELETED, GATE_OPEN, mayDo, newActionId, permissionUseKey, releaseUseWhere, reserveUseByKeyWhere, stamped, unreleasedUse,
+  actionLine, both, butNot, CHAT_NOT_DELETED, GATE_OPEN, mayDo, newActionId, permissionUseKey, releaseUseWhere, reserveUseByKeyWhere, routineColumns, stamped,
+  unreleasedUse,
 } from './sql.ts'
 import type { Exists } from './sql.ts'
 import { timing } from './timing.ts'
@@ -107,7 +108,7 @@ const INSERT_COLUMNS = [
   'id', 'rev', 'state', 'verdict', 'guardrail', 'origin', 'via', 'asked_by', 'approver', 'chat_id', 'run_id', 'turn_id', 'tool_use_id', 'job_id',
   'account_id', 'account_gen', 'operation', 'policy_rev', 'scope_json', 'scope_key', 'args_json', 'payload_hash', 'records', 'units', 'card_json',
   'grant_id', 'approved_by', 'approved_rev', 'approved_at_ms', 'send_at_ms', 'expires_at_ms', 'created_at_ms', 'updated_at_ms', 'stamp', 'approver_kind',
-  'detail_json',
+  'detail_json', 'routine_id', 'instruction_sha',
 ] as const
 
 interface NewRow {
@@ -145,7 +146,7 @@ function insertAction(n: NewRow, also: readonly Exists[]): Stmt {
     n.r.accountId, n.r.accountGen, n.r.operation, n.r.policyRev, JSON.stringify(n.r.scope), n.r.scopeKey, JSON.stringify(n.r.args), n.r.payloadHash,
     n.r.records, n.r.units, JSON.stringify(n.card),
     n.grantId, approved ? `grant:${n.grantId}` : null, approved ? 1 : null, approved ? n.nowMs : null, approved ? n.nowMs + t.holdMs : null,
-    n.nowMs + t.expiresMs, n.nowMs, n.nowMs, n.stamp, n.approverKind, detailJson(n.detail),
+    n.nowMs + t.expiresMs, n.nowMs, n.nowMs, n.stamp, n.approverKind, detailJson(n.detail), ...routineColumns(n.ctx),
   ]
   const conds = [
     `NOT EXISTS (SELECT 1 FROM outbox_actions WHERE chat_id = ? AND payload_hash = ? AND state = 'waiting' AND expires_at_ms > ?)`,
@@ -205,7 +206,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
   async function decide(facts: OutboxFacts, ctx: OutboxRequestCtx, r: Resolved, mode: 'tool' | 'ask_only'): Promise<Verdict> {
     const f = await facts.decideFacts(r, ctx satisfies DecideCtx)
     const v = decideCore(f, ctx, r)
-    if (mode === 'ask_only' && v.verdict === 'run') return { verdict: 'ask', nudge: f.allowOnceCount >= NUDGE_AFTER }
+    if (mode === 'ask_only' && v.verdict === 'run') return { verdict: 'ask', nudge: ctx.origin !== 'routine' && f.allowOnceCount >= NUDGE_AFTER }
     return v
   }
 
@@ -217,6 +218,19 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
     }
     const dup = await waitingDup(ctx.chatId, r.payloadHash)
     return dup ? { outcome: 'waiting', action: dup, existing: true } : null
+  }
+
+  /**
+   * Stage 2 S-41: the routine a routine's card would make "Always allow for this routine" for: its id, the instruction as
+   * read now and its digest, when the routine is a live team routine whose instruction digest is still the card's; null
+   * otherwise (no grant). A card with no routine (made before 0895) is never an ask card, so never answered `always`.
+   */
+  async function routineForGrant(before: OutboxActionRow): Promise<{ id: string; instructionSha: string; instruction: string } | null> {
+    if (before.routine_id === null || before.instruction_sha === null) return null
+    const rt = await first<{ instruction: string }>(db, stmt("SELECT instruction FROM routines WHERE id = ? AND origin = 'team' AND deleted_at_ms IS NULL", before.routine_id))
+    if (!rt) return null
+    const sha = await instructionShaOf(rt.instruction)
+    return sha === before.instruction_sha ? { id: before.routine_id, instructionSha: sha, instruction: rt.instruction } : null
   }
 
   /** Stage 1 M3-B (N22, N33): Approve or No for a batch's items 1 to `upTo`, as the card showed them. */
@@ -496,10 +510,11 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const mine = stamped(actionId, stamp)
       const approving = input.choice !== 'deny'
       const sendAt = nowMs + timing().holdMs
-      // The card's kind, in SQL: an `ask` card takes Allow once and Always allow, an exact one Approve (card.ts `kindOf`).
+      // The card's kind, in SQL: an `ask` card takes Allow once and Always allow, an exact one Approve (card.ts `kindOf`;
+      // Stage 2 S-41: a routine's card is an ask card only when it carries its routine).
       // Only a single action is answered here (a batch's answer is `answerBatch`'s).
-      const kindSql = input.choice === 'approve' ? "kind = 'single' AND (verdict = 'exact' OR origin = 'routine')"
-        : input.choice === 'deny' ? "kind = 'single'" : "kind = 'single' AND (verdict <> 'exact' AND origin <> 'routine')"
+      const kindSql = input.choice === 'approve' ? "kind = 'single' AND (verdict = 'exact' OR (origin = 'routine' AND routine_id IS NULL))"
+        : input.choice === 'deny' ? "kind = 'single'" : "kind = 'single' AND verdict <> 'exact' AND (origin <> 'routine' OR routine_id IS NOT NULL)"
       const stmts: Stmt[] = [approving
         ? stmt(
           `UPDATE outbox_actions SET state = 'approved', rev = rev + 1, approved_by = ?, approved_rev = rev + 1, approved_at_ms = ?,
@@ -519,17 +534,22 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         ...at(actor.memberId, nowMs),
         args: { action: 'action.answered' as const, actionId, choice: input.choice, ...(permissionId ? { permissionId } : {}), approverKind: before.approver_kind },
       })
-      if (input.choice === 'always') {
+      // Stage 2 S-41: "Always allow for this routine" on a routine's card makes a grant for that routine only, and only
+      // while its instruction is the one the card was made under (the grant's insert checks the text it was read as). A
+      // routine changed since the card was made gets no grant: the answer stands as Allow once for this card.
+      const routine = input.choice === 'always' && before.origin === 'routine' ? await routineForGrant(before) : undefined
+      if (input.choice === 'always' && routine !== null) {
         // The grant (or the live one already there), the action's use under it and `grant_id`, all only under this
         // answer's stamp. Which grant is found in SQL by its key when the batch runs, never read before it. `grant_id`
         // is set only where the use was reserved: otherwise the person's own approval of this revision stands, and the
         // grant is there for the next one.
         const scope = JSON.parse(before.scope_json) as Record<string, string>
-        const key = { holder: memberHolder(actor.memberId), accountId: before.account_id, operation: before.operation, scopeKey: before.scope_key }
+        const key = { holder: memberHolder(actor.memberId), accountId: before.account_id, operation: before.operation, scopeKey: before.scope_key, routineId: routine?.id ?? null, instructionSha: routine?.instructionSha ?? null }
         const grant = alwaysAllowStmts({
           holderMemberId: actor.memberId, grantedRole: actor.role,
           resolved: { accountId: before.account_id, accountGen: before.account_gen, operation: before.operation, scope, scopeKey: before.scope_key, policyRev: before.policy_rev },
           ...grantDefaults(entry.key), sourceAction: actionId, onlyIf: mine, at: { actorId: actor.memberId, requestId: d.requestId, nowMs },
+          ...(routine ? { routine } : {}),
         })
         const nextRev = input.ifRev + 1
         const tz = await brandTimeZone(db)
@@ -564,7 +584,14 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const after = await row(actionId)
       if (after && after.stamp === stamp) {
         if (after.state === 'approved') await scheduleSend(actionId, after.send_at_ms as number)
-        return { action: after }
+        // Stage 2 S-41: say when "Always allow for this routine" stood as Allow once because the instruction changed: none
+        // to grant at the read, or no live grant for the card's instruction once the batch ran (it changed in between).
+        const changed = routine === null || (routine !== undefined && after.grant_id === null && (await first<{ one: number }>(db, stmt(
+          `SELECT 1 AS one FROM permission_grants WHERE holder = ? AND account_id = ? AND operation = ? AND scope_key = ?
+             AND routine_id = ? AND instruction_sha = ? AND revoked_at_ms IS NULL`,
+          memberHolder(actor.memberId), before.account_id, before.operation, before.scope_key, routine.id, routine.instructionSha,
+        ))) === null)
+        return changed ? { action: after, routineChanged: true } : { action: after }
       }
       if (!after || after.rev !== input.ifRev || after.state !== 'waiting') return refusal('conflict')
       if (after.expires_at_ms <= nowMs) return refusal('conflict')

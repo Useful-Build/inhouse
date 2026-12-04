@@ -26,6 +26,13 @@ export const SHOPIFY_ACCOUNT = 'shopify:store'
 const MEMBER_ID = /^[A-Za-z0-9_-]{1,80}$/
 const ACTION_ID = /^ac_[A-Za-z0-9_-]{22}$/
 const FAULTS: readonly EvalWriteFault[] = ['refuse', 'unknown', 'throttle']
+/** The routine a door-seeded routine grant names (Stage 2 S-41): an id no real routine has. */
+export const EVAL_ROUTINE_ID = 'rt_evalRoutineGrant0000000'
+/** A routine instruction's digest as the server stores it (permissions/grants.ts `instructionShaOf`): SHA-256, lower-case hex. */
+async function instructionSha(instruction: string): Promise<string> {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(instruction))
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
 /** The largest daily count a grant the door seeds holds (a case needs a handful; anything near this is a typo). */
 const MAX_PER_DAY = 10_000
 
@@ -111,8 +118,11 @@ export interface WriteDoor {
    * the operation is on, the store is connected with a shop and the member is an active person. Returns its id.
    * Stage 2 A4: a tag operation's grant covers one exact tag set, so it names `tags` (its scope's digest, as `resolve`
    * gives it); any other operation names none.
+   * Stage 2 S-41: with `routine`, the grant is one "Always allow for this routine" made: it names the eval's routine
+   * (`EVAL_ROUTINE_ID`) and the digest of `routine.instruction`, so it covers only that routine's runs under that
+   * instruction, a chat's call never. No routine row is made: the cases that seed one are chats.
    */
-  grant(g: { memberId: string; operation: WriteOperationKey; perDay?: number; unitsMax?: number; tags?: readonly string[] }): Promise<string>
+  grant(g: { memberId: string; operation: WriteOperationKey; perDay?: number; unitsMax?: number; tags?: readonly string[]; routine?: { instruction: string } }): Promise<string>
   /** The ceiling's rows, by operation. */
   ceilings(): Promise<CeilingRow[]>
   /** Every live grant. */
@@ -174,8 +184,9 @@ const TAG_OPERATIONS: readonly string[] = ['shopify.order.tag_add', 'shopify.ord
  * Why the door refuses a grant's operation and limits (grant), or null; the member is the run's (checked at the grant).
  * M3-E's preflight checks each planned case (#724).
  */
-export function grantRefusal(g: { operation: string; perDay?: number; unitsMax?: number; tags?: readonly string[] }): string | null {
+export function grantRefusal(g: { operation: string; perDay?: number; unitsMax?: number; tags?: readonly string[]; routine?: { instruction: string } }): string | null {
   if (!operationOk(g.operation) || !g.operation.startsWith('shopify.')) return 'not a Shopify write operation'
+  if (g.routine !== undefined && (typeof g.routine.instruction !== 'string' || g.routine.instruction.trim() === '')) return 'a routine grant names its routine\'s instruction'
   // Stage 2 A4: a tag grant covers one exact tag set; no other grant names tags.
   if (TAG_OPERATIONS.includes(g.operation)) {
     if (g.tags === undefined || !TagsSchema.safeParse(g.tags).success) return `${g.operation} covers one exact set of 1 to 5 tags: name them`
@@ -217,11 +228,13 @@ export function createWriteDoor(run: RunSql, nowSql: () => string = () => D1_NOW
       // Stage 2 A4: the scope `resolve` gives (permissions/resolve.ts `scopeKeyOf`: keys sorted, a hex digest needs no encoding).
       const tags = g.tags === undefined ? null : await tagsDigest(g.tags)
       const scope = tags === null ? "json_object('shop', ca.shop), 'shop=' || ca.shop" : `json_object('shop', ca.shop, 'tags', ${sqlString(tags)}), 'shop=' || ca.shop || ${sqlString(`&tags=${tags}`)}`
+      // Stage 2 S-41: a routine grant names the routine and its instruction's digest (a hex digest needs no encoding).
+      const routine = g.routine === undefined ? 'NULL, NULL' : `${sqlString(EVAL_ROUTINE_ID)}, ${sqlString(await instructionSha(g.routine.instruction))}`
       await run(
         'INSERT INTO permission_grants (id, holder, holder_member, account_id, account_gen, operation, scope_json, scope_key, per_day, units_max, ' +
-          'policy_rev, granted_by, granted_role, ceiling_rev, granted_at_ms) ' +
+          'policy_rev, granted_by, granted_role, ceiling_rev, granted_at_ms, routine_id, instruction_sha) ' +
           `SELECT ${sqlString(id)}, ${sqlString(`member:${g.memberId}`)}, ${m}, ca.account_id, ca.connected_at_ms, ${sqlString(g.operation)}, ` +
-          `${scope}, ${perDay}, ${unitsMax}, ${POLICY_REV}, 'eval', 'member', c.lowered_rev, ${nowSql()} ` +
+          `${scope}, ${perDay}, ${unitsMax}, ${POLICY_REV}, 'eval', 'member', c.lowered_rev, ${nowSql()}, ${routine} ` +
           'FROM permission_ceiling c, connector_accounts ca ' +
           `WHERE c.operation = ${sqlString(g.operation)} AND c.enabled = 1 AND ca.account_id = ${sqlString(SHOPIFY_ACCOUNT)} ` +
           "AND ca.last_state = 'connected' AND ca.connected_at_ms IS NOT NULL AND ca.shop IS NOT NULL " +
