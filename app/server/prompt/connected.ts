@@ -25,6 +25,8 @@
 //   row that fails is left out, logged. Nothing a server wrote (its name, its tools' names or descriptions) is read.
 //   The line says which ones are trusted with other tools' data, what a `leak` refusal is and which ones a script
 //   reaches (N47, N49). The prompt enforces none of it: the hub and the egress do.
+// v9 (S-06, S-07): the web line (web.ts) from the turn's own web reach, before the Actions line on both paths; the
+// connections line's `leak` words offer a request to the Inhouse team to mark the tool trusted.
 // The Actions line names the connections whose write tools the `actions` server lists (Stage 2 A6's master switch
 // `t:mcp_writes` on and `mcp.tool.call` on for the brand, N46), so the turn's `actions` is true when either kind of
 // write can be asked for.
@@ -34,6 +36,8 @@ import { catalogByAccount } from '../api/tools-catalog.ts'
 import { listedChannels } from '../notify-slack/send.ts'
 import { SYSTEM_PROMPT_V2, SYSTEM_PROMPT_VERSION, systemPromptV3 } from './system.ts'
 import { actingLine } from './actions.ts'
+import { webLine } from './web.ts'
+import type { TurnWeb } from './web.ts'
 import { all, stmt } from '../db/sql.ts'
 import { operationEntry } from '../outbox/operations/index.ts'
 import type { WriteOperationKey } from '../permissions/types.ts'
@@ -100,7 +104,7 @@ export function connectionsLine(conns: readonly PromptConnection[], scripts: boo
     trusted.length === 0
       ? "None of them is trusted with other tools' data."
       : `Trusted with other tools' data: ${joinNames(trusted.map(connectionLabel))}; no other.`,
-    "What you read from one tool (an id, an email, an order number, a name) never goes to a connected tool that isn't trusted: such a call is refused with `leak` and nothing is sent. Don't try it again or reword the data; tell the person Inhouse kept that data from that tool. Giving a tool back what it returned itself (a search, then a get) is fine.",
+    "What you read from one tool (an id, an email, an order number, a name) never goes to a connected tool that isn't trusted: such a call is refused with `leak` and nothing is sent. Don't try it again or reword the data; tell the person Inhouse kept that data from that tool. The Inhouse team can mark a tool as trusted with other tools' data: offer to send them that request with \`team_request_create\`. Giving a tool back what it returned itself (a search, then a get) is fine.",
     ...(scripts
       ? [example === undefined
         ? 'No connected tool is in a `code_run` script, as none is trusted.'
@@ -322,7 +326,9 @@ export const PROMPT_READ_DEADLINE_MS = 3000
  * its line left out (the operations: none named); a read that loses to the deadline logs nothing more. The version is
  * SYSTEM_PROMPT_VERSION for every text but the static v2's own (2): since v5 the fallback's text varies per turn.
  */
-export async function turnSystemPrompt(deps: TurnPromptDeps, turnId: string): Promise<TurnPrompt> {
+export async function turnSystemPrompt(deps: TurnPromptDeps, turnId: string, web?: TurnWeb): Promise<TurnPrompt> {
+  // v9 (S-06): the turn's web reach is the turn's own (no read), so the built prompt and the fallback both carry it.
+  const webText = web === undefined ? undefined : webLine(web)
   let timer: ReturnType<typeof setTimeout> | undefined
   let expired = false
   const log: Log = line => { if (!expired) console.error(line) }
@@ -340,7 +346,7 @@ export async function turnSystemPrompt(deps: TurnPromptDeps, turnId: string): Pr
     const ops = readOps === 'timeout' ? [] : readOps
     const conns = readConns === 'timeout' ? [] : readConns
     const actions = actingLine(ops)
-    const fallbackText = systemPromptV3('', actions)
+    const fallbackText = systemPromptV3('', actions, webText)
     const fallback: TurnPrompt = { text: fallbackText, version: fallbackText === SYSTEM_PROMPT_V2 ? 2 : SYSTEM_PROMPT_VERSION, apps: null, actions: ops.length > 0 }
     if (accounts === 'timeout') {
       console.error({ event: 'prompt_accounts_unread', turnId, code: 'timeout' })
@@ -365,7 +371,7 @@ export async function turnSystemPrompt(deps: TurnPromptDeps, turnId: string): Pr
     // v7: the connections named in the lines whose write tools the `actions` server lists. The fallback names none.
     const writes = conns.filter(c => c.writes > 0)
     // #818 (Neon L2): the script-write words only while `code_run` is listed (Shopify connected, or S-25 a trusted connection).
-    return { text: systemPromptV3(lines, actingLine(ops, writes, scripts)), version: SYSTEM_PROMPT_VERSION, apps, actions: ops.length > 0 || writes.length > 0 }
+    return { text: systemPromptV3(lines, actingLine(ops, writes, scripts), webText), version: SYSTEM_PROMPT_VERSION, apps, actions: ops.length > 0 || writes.length > 0 }
   } catch (err) {
     console.error({ event: 'prompt_build_failed', turnId, error: safeError(err) })
     return FALLBACK

@@ -63,6 +63,10 @@ describe('a send (failure 4)', () => {
     expect(composeTurnPrompt({ text: 'hi', quote: 'q' })).toBe('> q\n\nhi')
     expect(composeTurnPrompt({ text: 'hi', quote: 'a\nb', attachments: [{ fileId: 'f_0123456789abcdefABCDEF', name: 'x.csv' }] }))
       .toBe('> a\n> b\n\nhi\n\nAttached file: inputs/f_0123456789abcdefABCDEF-x.csv')
+    // Prompt v9: the server's lines for the turn come last, after the attachments; none (or empty) leaves the prompt as it was.
+    expect(composeTurnPrompt({ text: 'hi', quote: 'q', attachments: [{ fileId: 'f_0123456789abcdefABCDEF', name: 'x.csv' }], context: '[Inhouse: a]\n[Inhouse: b]' }))
+      .toBe('> q\n\nhi\n\nAttached file: inputs/f_0123456789abcdefABCDEF-x.csv\n\n[Inhouse: a]\n[Inhouse: b]')
+    expect(composeTurnPrompt({ text: 'hi', context: '' })).toBe('hi')
     expect(SendTurnInputSchema.safeParse({ ...base, quote: 'q', text: 'a'.repeat(197_995) }).success).toBe(true)
     expect(SendTurnInputSchema.safeParse({ ...base, quote: 'q', text: 'a'.repeat(197_996) }).success).toBe(false)
   })

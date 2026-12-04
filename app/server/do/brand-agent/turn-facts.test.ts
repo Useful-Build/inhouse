@@ -1,0 +1,42 @@
+// Prompt v9 (S-05): the time line's facts as the BrandAgent reads them from D1. Ways it can fail, written first: a member
+// reads as an admin, or the reverse; the system member (a routine's turn) gets a role; no stored zone sends no zone
+// instead of the default; a stored zone the runtime doesn't know sends a made-up time.
+import { env } from 'cloudflare:workers'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { DEFAULT_TZ } from '../../usage/month.ts'
+import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
+import { turnFactsOf } from './turn-facts.ts'
+
+const setTz = (v: unknown) => env.DB.prepare(
+  "INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 'g:tz', ?, 1, 0, 'system', 'req-tz') ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json",
+).bind(JSON.stringify(v)).run()
+
+describe("the time line's facts", () => {
+  beforeEach(async () => {
+    await env.DB.prepare("DELETE FROM settings WHERE owner = 'brand' AND key = 'g:tz'").run()
+    await env.DB.batch([
+      env.DB.prepare("INSERT OR REPLACE INTO members (id, kind, role, status, created_at_ms) VALUES ('m_tf_admin', 'person', 'admin', 'active', 0)"),
+      env.DB.prepare("INSERT OR REPLACE INTO members (id, kind, role, status, created_at_ms) VALUES ('m_tf_member', 'person', 'member', 'active', 0)"),
+    ])
+  })
+
+  it("reads the brand's time zone and the owner's own role", async () => {
+    await setTz('Europe/Berlin')
+    const facts = turnFactsOf(env.DB)
+    expect(await facts('m_tf_admin')).toEqual({ timeZone: 'Europe/Berlin', role: 'admin' })
+    expect(await facts('m_tf_member')).toEqual({ timeZone: 'Europe/Berlin', role: 'member' })
+  })
+
+  it('gives no role for the system member or an unknown id, and the default zone when none is stored or it was reset', async () => {
+    const facts = turnFactsOf(env.DB)
+    expect(await facts(SYSTEM_MEMBER_ID)).toEqual({ timeZone: DEFAULT_TZ, role: null })
+    expect(await facts('m_nobody')).toEqual({ timeZone: DEFAULT_TZ, role: null })
+    await setTz(null)
+    expect((await facts('m_tf_admin')).timeZone).toBe(DEFAULT_TZ)
+  })
+
+  it('throws for a stored zone the runtime does not know (the turn then goes without the time line)', async () => {
+    await setTz('Mars/Olympus')
+    await expect(turnFactsOf(env.DB)('m_tf_admin')).rejects.toThrow()
+  })
+})

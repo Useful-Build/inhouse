@@ -61,6 +61,8 @@ export interface ResolvedTurn {
    * (`t:webfetch_on`, M1-F).
    */
   webFetchDomains: string[] | null
+  /** Whether an Admin has reading web pages on (`t:webfetch_on`): false is why `webFetchDomains` is empty, for the prompt's web line (v9). */
+  webFetchOn: boolean
   /**
    * S-29: list mode with reading web pages on, so the exact links the person types in this message may be read once in
    * the turn (the BrandAgent picks them from the message text alone, typed-links.ts). False in `open` mode (every public
@@ -121,7 +123,7 @@ export async function resolveTurnSettings(
   const webFetchTyped = on && listMode && hosts !== null
   const webSearch = webSearchOn(settings['t:websearch'])
   const subagentModel = pickSubagentModel(resolved.model, settings as SettingsView, catalog)
-  return { model: resolved.model.apiId, pickerId: resolved.model.id, effort: resolved.effort, sideModel: resolved.sideApiId, maxTurns, webFetchDomains, webFetchTyped, webSearch, subagentModel }
+  return { model: resolved.model.apiId, pickerId: resolved.model.id, effort: resolved.effort, sideModel: resolved.sideApiId, maxTurns, webFetchDomains, webFetchOn: on, webFetchTyped, webSearch, subagentModel }
 }
 
 /** Route 29 over a given catalogue (tests pass a priced copy; the route uses the shipped one). */

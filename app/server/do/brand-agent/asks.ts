@@ -429,6 +429,7 @@ export class Asks {
       chatId: row.chatId, by: { kind: owner === SYSTEM_MEMBER_ID ? 'service' : 'person', memberId: owner },
       model: settings.model, pickerId: settings.pickerId, effort: settings.effort, sideModel: settings.sideModel,
       maxTurns: settings.maxTurns, webFetchDomains: settings.webFetchDomains, webSearch: settings.webSearch,
+      ...(settings.webFetchOn === undefined ? {} : { webFetchOn: settings.webFetchOn }),
       input: { clientTurnKey: resumeKey(row.id, n), text: texts.result({ title: card.title, lines: card.lines, state: full.state, result }), priority: 'next', model: settings.pickerId, attachments: [] },
     }
     let answer: SendTurnResult | Refusal

@@ -48,6 +48,10 @@
 // - Stage 1 M1-P (N6): `turns.subagent_model`, the API id the `researcher` helper runs on (route 29's
 //   `pickSubagentModel`); set, the turn's start carries both helpers and its run grant lets the model through. NULL (a
 //   routine's turn, a turn stored before M1-P): no helpers.
+// - Stage 2 prompt v9 (S-06): `turns.web_fetch_on`, `'off'` when an Admin had reading web pages off as the turn was sent,
+//   so the prompt's web line says why the turn has no host; NULL (on, or a turn stored before v9) reads as on. Wording
+//   only: the reach is `web_fetch_json`, as before. `turns.refused_more`, the files the runner refused past the first 50
+//   it names (`file_refused_more`'s count), for the next turn's not-saved line.
 // - S-29: `turns.web_fetch_typed_json`, the JSON list of the exact links the turn's person typed in their message that it
 //   hasn't read yet (typed-links.ts), set only on a person's own send in list mode; the egress's claim takes a link out
 //   as it reads it (core.ts `claimTypedLink`), and the list goes NULL when empty. NULL: none (every turn stored before it).
@@ -79,7 +83,7 @@ export function createAgentTables(sql: SqlStorage): void {
     outcome TEXT, failure TEXT, cancel_why TEXT, output_format_json TEXT, on_end_json TEXT, structured_output_json TEXT,
     resume_json TEXT, abandoned TEXT, held_json TEXT, web_search TEXT, prompt_version INTEGER, prompt_apps TEXT,
     job_id TEXT, job_n INTEGER, cut_cause TEXT, person_stop INTEGER NOT NULL DEFAULT 0, recovered INTEGER NOT NULL DEFAULT 0, source TEXT,
-    subagent_model TEXT, web_fetch_typed_json TEXT,
+    subagent_model TEXT, web_fetch_on TEXT, refused_more INTEGER NOT NULL DEFAULT 0, web_fetch_typed_json TEXT,
     pos_from INTEGER, pos_to INTEGER, d1_flushed INTEGER NOT NULL DEFAULT 0,
     created_at_ms INTEGER NOT NULL, claimed_at_ms INTEGER, started_at_ms INTEGER, ended_at_ms INTEGER,
     UNIQUE (chat_id, client_key))`)
@@ -96,6 +100,9 @@ export function createAgentTables(sql: SqlStorage): void {
   for (const col of ['person_stop', 'recovered']) if (!have.has(col)) sql.exec(`ALTER TABLE turns ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 0`)
   // Stage 1 M1-P's column, the same way (NULL on an older turn: it gets no helpers).
   if (!have.has('subagent_model')) sql.exec('ALTER TABLE turns ADD COLUMN subagent_model TEXT')
+  // Prompt v9's column, the same way (NULL on an older turn: read as on).
+  if (!have.has('web_fetch_on')) sql.exec('ALTER TABLE turns ADD COLUMN web_fetch_on TEXT')
+  if (!have.has('refused_more')) sql.exec('ALTER TABLE turns ADD COLUMN refused_more INTEGER NOT NULL DEFAULT 0')
   // S-29's column, the same way (NULL on an older turn: no typed link).
   if (!have.has('web_fetch_typed_json')) sql.exec('ALTER TABLE turns ADD COLUMN web_fetch_typed_json TEXT')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_run ON turns(run_id, state)')

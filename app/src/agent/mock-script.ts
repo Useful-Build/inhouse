@@ -6,6 +6,7 @@ import { listNames, skillMaker } from '../state/derive'
 import type { RoutineCard, SeedTurn, SkillCard, SkillDef, ToolsData, MessagePart, Instant, ChatThread, AgentState, AgentData, DemoContext } from './types'
 import type { Script, RunInfo } from './mock'
 import { webFetchMode, webSearchOn } from '../../shared/contract/settings-table'
+import { FETCH_ATTACK_SAMPLES, PROMPT_DIAGRAM_TYPES, type PromptDiagramType } from '../../shared/diagram-types'
 import { BRAND_PRIVATE_SKILLS_MAX, PRIVATE_SKILLS_FULL_TEXT } from '../../shared/protocol/skill-caps'
 import type { TraceKey } from './data'
 
@@ -328,6 +329,58 @@ export const DIAGRAM_ANSWER = [
 ].join('\n')
 
 /**
+ * Asked for a chart, the agent draws it in the answer as Mermaid (S-01): a bar and line chart, then a pie, on the brand's
+ * chart colours. No file: the prompt says a file is only for something to keep or send.
+ */
+const CHART_ASK = /\bcharts?\b/i
+export const CHART_ANSWER = [
+  "Here's revenue by channel for the last six weeks:",
+  '',
+  '```mermaid',
+  'xychart-beta',
+  '  title "Weekly revenue (USD)"',
+  '  x-axis [W40, W41, W42, W43, W44, W45]',
+  '  y-axis "Revenue" 0 --> 30000',
+  '  bar [18200, 19400, 17800, 21300, 23900, 26100]',
+  '  line [9100, 9800, 9400, 11200, 12600, 14300]',
+  '```',
+  '',
+  'Bars are all channels; the line is Shopify on its own. And the split for the latest week:',
+  '',
+  '```mermaid',
+  'pie title Week 45 by channel',
+  '  "Shopify" : 14300',
+  '  "Amazon" : 7200',
+  '  "Wholesale" : 3100',
+  '  "Hero image (front) ads" : 1500',
+  '```',
+  '',
+  'Shopify grew fastest; wholesale held steady.',
+].join('\n')
+
+/**
+ * One small diagram of each type the prompt names (shared/diagram-types.ts), in that order: e2e/diagram-types.spec.ts
+ * checks every one draws in a real browser, which is what lets the prompt name it (S-02).
+ */
+export const DIAGRAM_SAMPLES: Readonly<Record<PromptDiagramType, string>> = {
+  'xychart-beta': 'xychart-beta\n  title "Orders per day"\n  x-axis [Mon, Tue, Wed, Thu, Fri]\n  y-axis "Orders" 0 --> 40\n  bar [12, 18, 9, 22, 30]\n  line [10, 15, 12, 20, 28]',
+  pie: 'pie title Returns by reason\n  "Too small" : 42\n  "Damaged" : 18\n  "Changed mind" : 25\n  "Other" : 15',
+  quadrantChart: 'quadrantChart\n  title Products by margin and sales\n  x-axis Low sales --> High sales\n  y-axis Low margin --> High margin\n  quadrant-1 Stars\n  quadrant-2 Niche\n  quadrant-3 Review\n  quadrant-4 Volume\n  Bottle: [0.8, 0.4]\n  Fleece: [0.5, 0.7]\n  Shell: [0.3, 0.8]',
+  flowchart: 'flowchart LR\n  A["Hero image (front)"] --> B{Approved?}\n  B -->|Yes| C[Product page]\n  B -->|No| D[Reshoot]',
+  sequenceDiagram: 'sequenceDiagram\n  participant C as Customer\n  participant T as Team\n  C->>T: Asks for a refund\n  T-->>C: Sends a return label',
+  'stateDiagram-v2': 'stateDiagram-v2\n  [*] --> Asked\n  Asked --> Approved\n  Asked --> Declined\n  Approved --> Refunded\n  Refunded --> [*]',
+  erDiagram: 'erDiagram\n  ORDER ||--|{ LINE : has\n  PRODUCT ||--o{ LINE : "sold in"',
+  gantt: 'gantt\n  title Spring launch\n  dateFormat YYYY-MM-DD\n  section Make\n  Samples :a1, 2026-01-05, 10d\n  Photos :after a1, 5d\n  section Sell\n  Launch :2026-01-25, 3d',
+  timeline: 'timeline\n  title Our year\n  January : New range\n  April : Wholesale opens\n  November : Black Friday',
+  journey: 'journey\n  title A first order\n  section Find\n    Sees an ad: 4: Customer\n  section Buy\n    Checks out: 3: Customer\n    Gets the parcel: 5: Customer',
+}
+const DIAGRAM_TYPES_ASK = /\bone of each diagram type\b/i
+export const DIAGRAM_TYPES_ANSWER = [
+  'One of each diagram type the chat draws:',
+  ...PROMPT_DIAGRAM_TYPES.flatMap(type => ['', `**${type}**`, '', '```mermaid', DIAGRAM_SAMPLES[type], '```']),
+].join('\n')
+
+/**
  * Asked for a diagram with links, the agent answers with diagrams that try what an untrusted answer could: their own config
  * turning on HTML labels and setting theme CSS with addresses, a linked node, and a style with a same-origin address. The
  * E2E test checks the figures come out clean (no link, image, HTML, script or address) with the linked node still drawn.
@@ -357,6 +410,13 @@ const HOSTILE_DIAGRAM_ANSWER = [
   '  classDef hostile background-image:url(/hostile-classdef)',
   '  class Refunded hostile',
   '```',
+].join('\n')
+
+/** Asked for the diagrams that load images, the agent answers with FETCH_ATTACK_SAMPLES (shared/diagram-types.ts), one fence each. */
+const FETCH_ATTACK_ASK = /\bdiagrams that load images\b/i
+export const FETCH_ATTACK_ANSWER = [
+  'Diagrams that try to load images:',
+  ...FETCH_ATTACK_SAMPLES.flatMap(source => ['', '```mermaid', source, '```']),
 ].join('\n')
 
 /**
@@ -653,11 +713,20 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
   if (BROKEN_DIAGRAM_ASK.test(q)) {
     return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(BROKEN_DIAGRAM_ANSWER)] }
   }
+  if (FETCH_ATTACK_ASK.test(q)) {
+    return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(FETCH_ATTACK_ANSWER)] }
+  }
+  if (DIAGRAM_TYPES_ASK.test(q)) {
+    return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(DIAGRAM_TYPES_ANSWER)] }
+  }
   if (HOSTILE_DIAGRAM_ASK.test(q)) {
     return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(HOSTILE_DIAGRAM_ANSWER)] }
   }
   if (DIAGRAM_ASK.test(q)) {
     return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(DIAGRAM_ANSWER)] }
+  }
+  if (CHART_ASK.test(q)) {
+    return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(CHART_ANSWER)] }
   }
   const plain = (match: string, re: RegExp): Script | null => {
     const s = pick(match) as { thinking: string[]; delayMs: number; reply: { text: string }[]; trace: string }

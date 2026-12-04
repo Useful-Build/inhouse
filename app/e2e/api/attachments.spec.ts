@@ -9,7 +9,7 @@ import type { APIRequestContext } from '@playwright/test'
 import { actor, call, endLiveGrants, expectError, me } from './kit.ts'
 import { writeSql } from './db.ts'
 import { answerOf, createChat, needsContainer, send, textOf } from './chat-kit.ts'
-import { WRITE_OUTSIDE_CONTENT } from '../../test/scripted-model/scenarios.ts'
+import { NOT_SAVED_ANSWER, WRITE_OUTSIDE_CONTENT } from '../../test/scripted-model/scenarios.ts'
 
 const dana = actor('memberA')
 const leo = actor('memberB')
@@ -260,6 +260,20 @@ test('a file the agent writes outside outputs/ is refused, and the same turn sav
   const got = await call(request, dana, 'GET', `/api/files/${out[0]!.fileId}`)
   expect(got.status, got.text).toBe(200)
   expect(got.text).toBe(WRITE_OUTSIDE_CONTENT)
+})
+
+// Prompt v9 S-04: the runner refuses an HTML page after the query, so the agent can't hear of it that turn. The chat's next
+// turn ends with the server's line naming the page and why; the scenario answers only when its prompt carries that line.
+test("a file the runner didn't keep is named, with why, in the chat's next turn", async ({ request }) => {
+  needsContainer()
+  const chat = await createChat(request, dana)
+  const first = await send(request, dana, chat, 'scenario:write-refused-type make a sales page')
+  expect(textOf(await answerOf(request, dana, chat, first.turnId))).toBe('Writing the page.\nWrote outputs/page.html.')
+  const l = await call(request, dana, 'GET', `/api/chats/${chat}/files`)
+  expect(l.status, l.text).toBe(200)
+  expect(l.json.items.filter((f: { kind: string }) => f.kind === 'output')).toHaveLength(0)
+  const second = await send(request, dana, chat, 'scenario:told-not-saved where is the page?')
+  expect(textOf(await answerOf(request, dana, chat, second.turnId))).toBe(NOT_SAVED_ANSWER)
 })
 
 test('an attachment is named in the turn that carries it: the send is accepted and the turn answers', async ({ request }) => {
