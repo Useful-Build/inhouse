@@ -6,6 +6,10 @@
 //  - "Needs a new key", "Sign in again" and "Tools changed" show nothing, show the wrong notice, or leave the person with no next step;
 //  - a connected tool with nothing wrong shows a notice;
 //  - the Inhouse team's button doesn't open its own ladder at this connection.
+// Stage 2 S-40 (the one connected tool members may approve, `t:mcp_member_approve`):
+//  - an Admin gets no switch, or the switch writes another key or value, or doesn't take the mark off; a Member gets a switch,
+//    or no plain words for where it stands; a tool marked elsewhere doesn't say turning it on moves it here; a tool that
+//    isn't connected yet shows the row.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -15,12 +19,19 @@ import { AgentError } from '../../../agent/types'
 type Can = { editTechnical: boolean; editBrandSettings: boolean }
 const fake = vi.hoisted(() => ({
   read: vi.fn(), tools: vi.fn(), startSignIn: vi.fn(), giveCredential: vi.fn(), retry: vi.fn(), setToolPaused: vi.fn(), disconnectTool: vi.fn(),
-  leave: vi.fn(), go: vi.fn(), newChat: vi.fn(), toast: vi.fn(),
+  leave: vi.fn(), go: vi.fn(), newChat: vi.fn(), toast: vi.fn(), setSetting: vi.fn(),
   me: null as { name: string; can: Can; role?: string } | null,
+  settings: {} as Record<string, string>,
+  details: {} as Record<string, { name: string; connection?: unknown }>,
+  memo: (() => { const seen = new WeakMap<object, unknown>(); return <T>(key: object, make: () => T): T => { if (!seen.has(key)) seen.set(key, make()); return seen.get(key) as T } })(),
 }))
 vi.mock('../../../agent', () => ({
   agent: {
     subscribe: () => () => undefined, me: () => fake.me, retry: fake.retry, setToolPaused: fake.setToolPaused, disconnectTool: fake.disconnectTool,
+    // Stable snapshots for the same settings and tools (useSyncExternalStore asks again on each render).
+    getSnapshot: () => fake.memo(fake.settings, () => ({ settings: fake.settings })),
+    read: () => fake.memo(fake.details, () => ({ tools: { details: fake.details } })),
+    setSetting: fake.setSetting,
     connections: { read: fake.read, tools: fake.tools, startSignIn: fake.startSignIn, giveCredential: fake.giveCredential },
   },
   demo: null,
@@ -63,7 +74,10 @@ const detailFor = (c: Partial<NonNullable<ToolDetail['connection']>>, name = 'Ke
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
-  for (const f of [fake.read, fake.tools, fake.startSignIn, fake.giveCredential, fake.retry, fake.setToolPaused, fake.disconnectTool, fake.leave, fake.go, fake.newChat, fake.toast]) f.mockReset()
+  for (const f of [fake.read, fake.tools, fake.startSignIn, fake.giveCredential, fake.retry, fake.setToolPaused, fake.disconnectTool, fake.leave, fake.go, fake.newChat, fake.toast, fake.setSetting]) f.mockReset()
+  fake.setSetting.mockResolvedValue(undefined)
+  fake.settings = {}
+  fake.details = {}
   fake.retry.mockResolvedValue(undefined)
   fake.read.mockResolvedValue(detailOf())
   fake.tools.mockResolvedValue(snapshot([]))
@@ -454,5 +468,57 @@ describe('after a key is saved (review round 1)', () => {
     await fill('wrong-key')
     await press('Check and save key')
     expect(fake.toast).not.toHaveBeenCalled()
+  })
+})
+
+describe('who approves its changes (Stage 2 S-40)', () => {
+  const row = () => host.querySelector('[data-members-approve]')
+  const sw = () => row()?.querySelector<HTMLButtonElement>('[role="switch"]') ?? null
+  const flip = async () => { await act(async () => { sw()!.click() }); await flush() }
+
+  test('an Admin marks it with one switch: the brand setting, this tool\'s id; on, a click takes the mark off', async () => {
+    await show({ state: 'live' })
+    expect(row()!.getAttribute('data-members-approve')).toBe('off')
+    expect(row()!.textContent).toContain('Members can approve changes')
+    expect(row()!.textContent).toContain('Off: an admin approves every change in Kestrel Desk. On, members approve every change they ask for here.')
+    expect(sw()!.getAttribute('aria-checked')).toBe('false')
+    await flip()
+    expect(fake.setSetting).toHaveBeenCalledWith('t:mcp_member_approve', 'mcp:kestreldesk')
+    expect(fake.toast).toHaveBeenCalledWith('Members can approve their own changes in Kestrel Desk.')
+    fake.settings = { 't:mcp_member_approve': 'mcp:kestreldesk' }
+    await show({ state: 'live' })
+    expect(row()!.getAttribute('data-members-approve')).toBe('on')
+    expect(row()!.textContent).toContain('Every change a member asks for in Kestrel Desk is theirs to approve, each from its own card.')
+    await flip()
+    expect(fake.setSetting).toHaveBeenLastCalledWith('t:mcp_member_approve', null)
+  })
+
+  test('marked on another connected tool, the Admin is told turning it on moves it here; a removed tool holds nothing', async () => {
+    fake.settings = { 't:mcp_member_approve': 'mcp:larkdesk' }
+    fake.details = { 'mcp:larkdesk': { name: 'Larkdesk', connection: { id: 'mcp:larkdesk' } } }
+    await show({ state: 'live' })
+    expect(row()!.textContent).toContain('Turning this on moves it here from Larkdesk.')
+    fake.details = {}
+    await show({ state: 'live' })
+    expect(row()!.textContent).toContain('On, members approve every change they ask for here.')
+  })
+
+  test('a Member reads where it stands in plain words, with no switch', async () => {
+    fake.me = { name: 'Max', can: MEMBER }
+    await show({ state: 'live' })
+    expect(sw()).toBeNull()
+    expect(row()!.textContent).toBe("An admin approves changesEach change in Kestrel Desk waits for an admin's OK.")
+    fake.settings = { 't:mcp_member_approve': 'mcp:kestreldesk' }
+    await show({ state: 'live' })
+    expect(row()!.textContent).toBe('You can approve changesYou approve your own changes in Kestrel Desk. Each one still shows its card first.')
+    // A forged value reads as no mark.
+    fake.settings = { 't:mcp_member_approve': 'kestreldesk' }
+    await show({ state: 'live' })
+    expect(row()!.getAttribute('data-members-approve')).toBe('off')
+  })
+
+  test('a tool not connected yet has no row', async () => {
+    await show({ state: 'waiting_signin' })
+    expect(row()).toBeNull()
   })
 })

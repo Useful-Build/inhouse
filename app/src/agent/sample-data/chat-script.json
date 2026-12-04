@@ -135,6 +135,23 @@
       "trace": "skill-new"
     },
     {
+      "match": "price list|uploaded|library",
+      "thinking": [
+        "Searching the Library…",
+        "Reading kestrel-price-list-nov.pdf…",
+        "Writing the answer…"
+      ],
+      "delayMs": 2200,
+      "reply": [
+        {
+          "type": "text",
+          "text": "From the Kestrel price list in the Library (kestrel-price-list-nov.pdf): the Ridge 30L Pack is $16.00 a unit, the Summit Fleece $12.00, the Trail Shell Jacket $38.00 and the Merino Beanie $7.50. Prices hold until Dec 31 on Net 30, lead time is 14 days, and orders over 500 units ship free."
+        }
+      ],
+      "sampleFacts": "the same numbers as the Library's sample price list (u-price)",
+      "trace": "library-price"
+    },
+    {
       "match": "refund",
       "thinking": [
         "mcp__inhouse__memory_search",

@@ -20,7 +20,7 @@ import { PermissionSchema } from '../../shared/contract/permissions'
 import { AgentError } from './types'
 import { argRows, folds, hasJoiners } from '../screens/chat/unreviewed'
 
-function world() {
+function world(o: { marked?: string | null } = {}) {
   let now = Date.UTC(2026, 10, 16, 13, 0)
   let shown = true
   let paused = false
@@ -29,11 +29,14 @@ function world() {
   const sentBack: { actionId: string; rev: number; atMs: number }[] = []
   let slack = true
   let listed: string[] = ['ops-alerts']
+  // The demo starts with Larkdesk marked "members can approve" (mock.ts `DEMO_SETTINGS`).
+  let marked: string | null = o.marked === undefined ? 'mcp:larkdesk' : o.marked
   const a = new MockActions({
     now: () => now, shown: () => shown, hasTool: t => t !== 'slack' || slack, listedChannels: () => listed, meId: 'm_sam', memberId: id => `m_${id}`, role: () => role, session: 'testsession0', paused: () => paused,
+    membersApprove: () => marked,
     changed: u => { changed.push(u) }, sentBack: u => { sentBack.push(u) },
   })
-  return { a, tick: (ms: number) => { now += ms }, hide: (h: boolean) => { shown = !h }, pause: (p: boolean) => { paused = p }, as: (r: 'admin' | 'member') => { role = r }, noSlack: () => { slack = false }, list: (names: string[]) => { listed = names }, changed, sentBack, now: () => now }
+  return { a, tick: (ms: number) => { now += ms }, hide: (h: boolean) => { shown = !h }, pause: (p: boolean) => { paused = p }, as: (r: 'admin' | 'member') => { role = r }, noSlack: () => { slack = false }, list: (names: string[]) => { listed = names }, mark: (id: string | null) => { marked = id }, changed, sentBack, now: () => now }
 }
 const byTitle = (a: MockActions, title: string) => {
   const c = a.list().find(x => x.title === title)
@@ -175,8 +178,8 @@ describe('the write on an unreviewed tool (M4-U2b)', () => {
     const again = byTitle(a, CLOSE)
     expect(a.answer(again.id, again.rev, 'deny')).toMatchObject({ state: 'denied' })
   })
-  test("as a Member it is the same message's twin: it waits for an admin, may only be withdrawn, and the chat names the twin", () => {
-    const { a, as } = world()
+  test("as a Member it is the same message's twin: with Larkdesk not marked it waits for an admin, may only be withdrawn, and the chat names the twin", () => {
+    const { a, as } = world({ marked: null })
     const admin = byTitle(a, CLOSE)
     as('member')
     const mine = byTitle(a, CLOSE)
@@ -190,6 +193,74 @@ describe('the write on an unreviewed tool (M4-U2b)', () => {
     expect(a.messages('ticket-refund').map(part).filter(Boolean)).toEqual([admin.id])
     as('member')
     expect(a.withdraw(mine.id, mine.rev)).toMatchObject({ state: 'withdrawn' })
+  })
+  // Stage 2 S-40: Larkdesk marked "members can approve" (the demo's mark, as the server reads `t:mcp_member_approve`).
+  test('marked, the Member\'s twin is theirs: Approve and No, no waiting line, never Allow once or Always allow; it holds, then goes out', () => {
+    const { a, as, tick } = world({ marked: 'mcp:larkdesk' })
+    as('member')
+    const mine = byTitle(a, CLOSE)
+    ActionCardSchema.parse(mine)
+    expect(mine).toMatchObject({ approverKind: 'person', guardrail: 'unreviewed', kind: 'exact', can: { approve: true, deny: true, withdraw: false, allowOnce: false, alwaysAllow: false } })
+    expect(mine.waitingFor).toBeUndefined()
+    expect(refused(() => a.answer(mine.id, mine.rev, 'always')).code).toBe('forbidden')
+    expect(a.answer(mine.id, mine.rev, 'approve')).toMatchObject({ state: 'approved', can: { undo: true } })
+    tick(DEMO_HOLD_MS)
+    expect(a.get(mine.id)).toMatchObject({ state: 'sent', result: SENT_TEXT })
+  })
+  test('with no mark when it is read, the Member\'s twin is the admins\' (a new rev), and marking Larkdesk later doesn\'t give it back', () => {
+    const { a, as, mark } = world({ marked: null })
+    as('member')
+    expect(byTitle(a, CLOSE)).toMatchObject({ approverKind: 'admins', waitingFor: 'an admin', rev: 2, can: { approve: false, withdraw: true } })
+    mark('mcp:larkdesk')
+    expect(byTitle(a, CLOSE)).toMatchObject({ approverKind: 'admins', rev: 2, can: { approve: false, withdraw: true } })
+  })
+  test('moved or removed while it waits, it goes to the admins (a new rev) and stays theirs when the mark comes back (PR #915 round 1)', () => {
+    for (const after of [null, 'mcp:ledgerline']) {
+      const { a, as, mark, changed } = world({ marked: 'mcp:larkdesk' })
+      as('member')
+      const mine = byTitle(a, CLOSE)
+      expect(mine).toMatchObject({ approverKind: 'person', rev: 1, can: { approve: true } })
+      mark(after)
+      a.handOver()
+      expect(byTitle(a, CLOSE), String(after)).toMatchObject({ approverKind: 'admins', waitingFor: 'an admin', rev: 2, can: { approve: false, withdraw: true } })
+      expect(changed).toContainEqual({ actionId: mine.id, rev: 2 })
+      expect(refused(() => a.answer(mine.id, 2, 'approve')).code).toBe('forbidden')
+      mark('mcp:larkdesk')
+      a.handOver()
+      expect(byTitle(a, CLOSE)).toMatchObject({ approverKind: 'admins', rev: 2 })
+    }
+  })
+  test('removed in the hold, it comes back to wait as the admins\' with the lapse line; off then on in the hold, it goes out', () => {
+    {
+      const { a, as, mark, tick } = world({ marked: 'mcp:larkdesk' })
+      as('member')
+      const mine = byTitle(a, CLOSE)
+      a.answer(mine.id, mine.rev, 'approve')
+      mark(null)
+      a.handOver()
+      expect(a.get(mine.id)).toMatchObject({ state: 'approved', approverKind: 'person' })
+      tick(DEMO_HOLD_MS)
+      expect(a.get(mine.id)).toMatchObject({ state: 'waiting', lapsed: 'The approver can no longer approve this, so it needs an OK again.', approverKind: 'admins', waitingFor: 'an admin', can: { approve: false, withdraw: true } })
+      mark('mcp:larkdesk')
+      expect(a.get(mine.id)).toMatchObject({ approverKind: 'admins' })
+    }
+    {
+      const { a, as, mark, tick } = world({ marked: 'mcp:larkdesk' })
+      as('member')
+      const mine = byTitle(a, CLOSE)
+      a.answer(mine.id, mine.rev, 'approve')
+      mark(null)
+      mark('mcp:larkdesk')
+      tick(DEMO_HOLD_MS)
+      expect(a.get(mine.id)).toMatchObject({ state: 'sent', result: SENT_TEXT })
+    }
+  })
+  test('the Admin\'s own card is the same whatever the mark', () => {
+    const { a, mark } = world()
+    for (const m of [null, 'mcp:larkdesk', 'mcp:ledgerline']) {
+      mark(m)
+      expect(byTitle(a, CLOSE), String(m)).toMatchObject({ approverKind: 'admins', can: { approve: true, deny: true } })
+    }
   })
   test('once settled, the agent picks the chat up again with its line for a card that went out, and for one that was refused', () => {
     const { a, tick } = world()

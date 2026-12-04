@@ -5,6 +5,7 @@
 // through `hubAccounts` (the caller's binding; N12: the hub checks them again at the send).
 import { all, first, stmt } from '../db/sql.ts'
 import { memberHolder } from '../permissions/decide.ts'
+import { MEMBERS_APPROVE_OPERATION, membersApproveTool } from '../permissions/members-approve.ts'
 import { NUDGE_WINDOW_MS } from '../permissions/policy.ts'
 import type { CeilingFacts, ConnectedAccountFacts, ConnectionFacts, DecideCtx, DecideFacts, GrantFacts, Resolved, ResolveFacts, WriteOperationKey } from '../permissions/types.ts'
 import { knownZone } from '../routines/brand.ts'
@@ -114,7 +115,7 @@ export function outboxFacts(d: {
 
     async decideFacts(r, ctx) {
       const holders = ctx.asker ? [memberHolder(ctx.asker.memberId), 'brand'] : ['brand']
-      const [ceilings, grants, once] = await Promise.all([
+      const [ceilings, grants, once, marked] = await Promise.all([
         all<CeilingRow>(db, stmt('SELECT operation, enabled, per_day_max, lowered_rev, units_max, bulk_threshold, batch_max, rev FROM permission_ceiling')),
         all<GrantRow>(db, stmt(
           `SELECT id, holder, account_id, account_gen, operation, scope_key, per_day, units_max, policy_rev, granted_role, ceiling_rev, revoked_at_ms,
@@ -130,6 +131,8 @@ export function outboxFacts(d: {
             ctx.asker.memberId, ctx.asker.memberId, r.operation, r.scopeKey, ctx.nowMs - NUDGE_WINDOW_MS,
           ))
           : Promise.resolve({ n: 0 }),
+        // Stage 2 S-40: the connected tool marked "members can approve", read now, and only for the one operation that reads it.
+        r.operation === MEMBERS_APPROVE_OPERATION ? membersApproveTool(db) : Promise.resolve(null),
       ])
       const ceiling: Partial<Record<WriteOperationKey, CeilingFacts>> = {}
       for (const c of ceilings) {
@@ -148,6 +151,7 @@ export function outboxFacts(d: {
           routine: g.routine_id === null ? null : { id: g.routine_id, instructionSha: shaOf(g) },
         })),
         allowOnceCount: once?.n ?? 0,
+        membersApprove: marked,
       }
     },
   }

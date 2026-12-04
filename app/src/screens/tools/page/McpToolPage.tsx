@@ -19,6 +19,7 @@ import { hostOf, shortAddress, signInHost } from '../connect/flow'
 import { needsClient, noticeOf as refusalOf } from '../connect/words'
 import type { Where } from '../connect/words'
 import { LONG_LABEL } from '../long-label'
+import { MembersApprove } from './MembersApprove'
 import { ToolMark } from './ToolMark'
 import { YourStep } from './YourStep'
 import { abilityRows, adminSteps, isConnected, isReview, lostOf, needsAttention, noticeOf, settingUp, statusOf, waitingFor, whoIs } from './view'
@@ -241,6 +242,9 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
           {rows.length > FIRST_ROWS && <Button className="mt-2" variant="ghost" size="lg" aria-expanded={all} onClick={() => setAll(a => !a)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</Button>}
         </>
       )}
+
+      {/* Stage 2 S-40: who approves this tool's changes; the switch for whoever may change brand settings, words for a Member. */}
+      {listed && <MembersApprove connectionId={connection.id} name={name} mayChange={me?.can.editBrandSettings === true} className={LABEL} />}
 
       {(info.length > 0 || controls) && (
         <>

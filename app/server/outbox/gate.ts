@@ -17,6 +17,7 @@ import type { Stmt } from '../db/sql.ts'
 import type { PauseHook } from '../do/brand-agent/ports.ts'
 import { notifyAll } from './notify.ts'
 import type { OutboxNotifier } from './notify.ts'
+import { REROUTE_TO_ADMINS_SET } from '../permissions/members-approve.ts'
 import { linesForStamped, UNRELEASED_USE } from './sql.ts'
 import type { OutboxGateRow } from './types.ts'
 import { LAPSE_TEXT } from './words.ts'
@@ -59,7 +60,8 @@ export function gateSyncStmts(s: PauseState, at: { nowMs: number; requestId: str
        WHERE id = 1 AND (do_gen < ? OR (do_gen = ? AND paused <> ?))`,
       paused, s.pauseGen, at.nowMs, stamp, s.pauseGen, s.pauseGen, paused,
     ),
-    stmt(`UPDATE outbox_actions SET stamp = ? WHERE state = 'approved' AND ${moved}`, stamp, stamp),
+    // Each row's approver before any hand-over below: the lapse notice still goes to the person who approved it.
+    stmt(`UPDATE outbox_actions SET stamp = ? WHERE state = 'approved' AND ${moved} RETURNING id, approver`, stamp, stamp),
     linesForStamped(
       'action.lapsed',
       `json_object('actionId', a.id, 'reason', 'paused', 'released', json(CASE WHEN ${UNRELEASED_USE} THEN 'true' ELSE 'false' END))`,
@@ -70,13 +72,23 @@ export function gateSyncStmts(s: PauseState, at: { nowMs: number; requestId: str
        WHERE released_at_ms IS NULL AND id IN (SELECT id || '#' || rev FROM outbox_actions WHERE state = 'approved' AND stamp = ?)`,
       at.nowMs, stamp,
     ),
+    // Stage 2 S-40 (PR #915 round 2): a member's card the mark no longer covers goes back to waiting as the admins'.
     stmt(
-      `UPDATE outbox_actions SET state = 'waiting', rev = rev + 1, approved_by = NULL, approved_rev = NULL, approved_at_ms = NULL,
+      `UPDATE outbox_actions SET ${REROUTE_TO_ADMINS_SET}state = 'waiting', rev = rev + 1, approved_by = NULL, approved_rev = NULL, approved_at_ms = NULL,
          approved_epoch = NULL, send_at_ms = NULL, grant_id = NULL, lapsed_reason = 'paused', updated_at_ms = ?
        WHERE state = 'approved' AND stamp = ?`,
       at.nowMs, stamp,
     ),
   ]
+}
+
+/** `gateSyncStmts`' statement that stamps the approved rows and returns each one's approver before the lapse. */
+const STAMP_STMT = 1
+
+/** The approver each stamped row had before its lapse (a `RETURNING id, approver`), by id. */
+export function approversOf(r: D1Result | undefined): Map<string, string> {
+  const rows = (r?.results ?? []) as { id: string; approver: string }[]
+  return new Map(rows.map(x => [x.id, x.approver]))
 }
 
 /**
@@ -86,12 +98,13 @@ export function gateSyncStmts(s: PauseState, at: { nowMs: number; requestId: str
 export async function syncGate(d: { db: D1Database; state: () => PauseState; nowMs: number; requestId: string; notify: OutboxNotifier }): Promise<{ moved: boolean; lapsed: number; state: PauseState }> {
   const stamp = writeStamp(d.requestId)
   const state = d.state()
-  await runBatch(d.db, gateSyncStmts(state, d, stamp))
+  const results = await runBatch(d.db, gateSyncStmts(state, d, stamp))
+  const approverBefore = approversOf(results[STAMP_STMT])
   const gate = await readGate(d.db)
   const lapsed = await all<{ id: string; rev: number; approver: string }>(d.db, stmt(
     "SELECT id, rev, approver FROM outbox_actions WHERE stamp = ? AND state = 'waiting' AND lapsed_reason = 'paused'", stamp,
   ))
-  await notifyAll(d.notify, lapsed.map(r => ({ kind: 'approval_lapsed' as const, to: r.approver, actionId: r.id, key: `lapsed:${r.id}:${r.rev}`, body: LAPSE_TEXT.paused })))
+  await notifyAll(d.notify, lapsed.map(r => ({ kind: 'approval_lapsed' as const, to: approverBefore.get(r.id) ?? r.approver, actionId: r.id, key: `lapsed:${r.id}:${r.rev}`, body: LAPSE_TEXT.paused })))
   const moved = gate.stamp === stamp
   console.log({ event: 'outbox_gate_sync', paused: state.paused, pauseGen: state.pauseGen, moved, lapsed: lapsed.length })
   return { moved, lapsed: lapsed.length, state }

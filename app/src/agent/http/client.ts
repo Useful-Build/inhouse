@@ -6,6 +6,7 @@
 import { deviceTimeZone, instantOf, isSupportedTimeZone } from '../../lib/format'
 import { MAX_TEAM_ROUTINES, RESOURCE_KEYS } from '../../../shared/contract/keys'
 import { BRAND_SKILL_NO_OWNER_TEXT, NOT_FOUND, REASON, overCeilingText } from '../../../shared/contract/error-codes'
+import { MAKER_PRIVATE_SKILLS_FULL_TEXT, PRIVATE_SKILLS_FULL_TEXT, SHARE_RUN_FULL_TEXT, SHARE_TOO_LARGE_TEXT, TEAM_SKILLS_FULL_TEXT } from '../../../shared/protocol/skill-caps'
 import { capOk, meetsRule, settingRow } from '../../../shared/contract/settings-table'
 import { AgentError, CHAT_TITLE_MAX } from '../types'
 import type { RunFrame } from '../types'
@@ -643,9 +644,18 @@ export class HttpAgent implements AgentClient {
     }
     return e
   }
-  /** Route 87's refusal for a team skill whose maker has left, in the page's words: a team skill whose maker has left is deleted, not switched back. */
-  private static sharingRefusal(e: unknown): unknown {
-    if (e instanceof AgentError && e.code === 'forbidden' && e.reason === REASON.noOwner) return new AgentError('forbidden', BRAND_SKILL_NO_OWNER_TEXT, { reason: e.reason })
+  /**
+   * Route 87's refusals in the page's words: a team skill whose maker has left is deleted, not switched back; and the skill
+   * caps (S-34), each saying which cap, the number and what to do.
+   */
+  private static sharingRefusal(e: unknown, madeByMe: boolean): unknown {
+    if (!(e instanceof AgentError)) return e
+    if (e.code === 'forbidden' && e.reason === REASON.noOwner) return new AgentError('forbidden', BRAND_SKILL_NO_OWNER_TEXT, { reason: e.reason })
+    if (e.code === 'invalid') {
+      const words = e.reason === REASON.teamSkillLimit ? TEAM_SKILLS_FULL_TEXT : e.reason === REASON.privateSkillLimit ? (madeByMe ? PRIVATE_SKILLS_FULL_TEXT : MAKER_PRIVATE_SKILLS_FULL_TEXT)
+        : e.reason === REASON.skillsRunLimit ? SHARE_RUN_FULL_TEXT : e.reason === REASON.skillsTooLarge ? SHARE_TOO_LARGE_TEXT : null
+      if (words !== null) return new AgentError('invalid', words, { reason: e.reason })
+    }
     return e
   }
   /** Route 81's cap refusal in the page's words. */
@@ -1638,7 +1648,7 @@ export class HttpAgent implements AgentClient {
     return this.write<SkillDef>({
       lane: 'skills',
       apply: st => ({ ...st, skills: st.skills.map(x => (x.id === id ? { ...x, visibility } : x)) }),
-      send: () => postSkillSharing(this.http, k, id, visibility, rev).catch((e: unknown) => { throw HttpAgent.sharingRefusal(e) }),
+      send: () => postSkillSharing(this.http, k, id, visibility, rev).catch((e: unknown) => { throw HttpAgent.sharingRefusal(e, s.madeByMe === true) }),
       done: change,
       undo: (now, before) => ({ ...now, skills: now.skills.map(x => (x.id === id ? { ...x, visibility: before.skills.find(y => y.id === id)?.visibility ?? x.visibility } : x)) }),
       // A stale rev: the skill as the server has it now, without the instructions read at the old rev, so the page reads

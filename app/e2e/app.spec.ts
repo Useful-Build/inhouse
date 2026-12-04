@@ -110,6 +110,19 @@ test('Chat: Stop ends a run and says nothing was changed', async ({ page }) => {
   await expect(page.getByText(/Refund requests rose from 14/)).toHaveCount(0)
 })
 
+// S-38 demo parity: the product agent finds a Library file with library_search and reads it after library_get; the demo
+// answers the same ask from the sample price list in its Library, with the trace naming both steps.
+test('Chat: "use the price list I uploaded" answers from the Library file', async ({ page }) => {
+  await page.clock.install()
+  await start(page, 'Normal', '#/chats')
+  await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Use the price list I uploaded: what do we pay for the Summit Fleece?')
+  await page.keyboard.press('Enter')
+  await page.clock.runFor(30_000)
+  await expect(page.getByText(/From the Kestrel price list in the Library \(kestrel-price-list-nov\.pdf\)/)).toBeVisible()
+  await expect(page.getByText(/the Summit Fleece \$12\.00/)).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath('library-price-answer.png') })
+})
+
 // The demo has no Run stage since decision A13: what the agent handled by itself in Run is gone from it, and Pause is
 // checked from the one view there is, where it lives on the Spending cap page (the top bar shows Resume once paused).
 test('Pause stops routines', async ({ page }) => {
