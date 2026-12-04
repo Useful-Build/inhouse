@@ -84,7 +84,7 @@ export function StepsLine({ trace, traceId, live, notes = [], model, onToggle }:
       <TraceCollapsibleTrigger
         className={cn('-ml-1.5 h-7 gap-1.5 pr-1 pl-1.5 text-sm hover:bg-fill-hover', phone && TAP)}>
         {folded
-          ? <><Icon name="check" size={16} className="flex-none" /><span className="ellipsis min-w-0 tabular-nums">{foldLabel(notes.length, n)}</span></>
+          ? <><Icon name="check" size={16} className="flex-none" /><span data-steps-label className="ellipsis min-w-0 tabular-nums">{foldLabel(notes.length, n)}</span></>
           : <>
               {/* The check and "Checked" only when the run read from a tool; the count never gets cut, the tool names do. */}
               {names.length > 0 && <Icon name="check" size={16} className="flex-none" />}

@@ -88,7 +88,8 @@ async function ask(page: Page) {
   await expect(log(page).getByText('Refund requests rose').first()).toBeVisible()
   await startProbe(page)
   await page.getByRole('textbox', { name: 'Message Inhouse' }).fill(QUESTION)
-  await page.keyboard.press('Enter')
+  // Send, not Enter: at phone width Enter is a new line.
+  await page.locator('[data-composer] [data-composer-send]').click()
   await expect.poll(() => page.evaluate(() => (window as unknown as { __probe: Probe }).__probe.done), { timeout: 20_000 }).toBe(true)
   return page.evaluate(() => (window as unknown as { __probe: Probe }).__probe)
 }
@@ -103,7 +104,7 @@ test('notes are bubbles while live, fold into the steps row at turn end, and the
   const end = p.frames.at(-1)!
   expect(end.folded && end.notes === 0).toBe(true)
   const row = log(page).locator('[data-steps]')
-  await expect(row.locator('> button')).toHaveText('3 updates · 3 steps')
+  await expect(row.locator('[data-steps-label]')).toHaveText('3 updates · 3 steps')
   const card = log(page).locator('[data-answer-card]')
   await expect(card).toContainText(ANSWER)
   for (const n of NOTES) await expect(log(page).getByText(n)).toHaveCount(0)
@@ -138,5 +139,5 @@ test('with reduced motion the fold happens at once: nothing slides, the card sti
   const id = await log(page).locator('[data-answer-card]').getAttribute('data-part-id')
   const tops = p.frames.filter(f => f.card === id && f.top !== null).map(f => f.top!)
   expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(0.5)
-  await expect(log(page).locator('[data-steps] > button')).toHaveText('3 updates · 3 steps')
+  await expect(log(page).locator('[data-steps-label]')).toHaveText('3 updates · 3 steps')
 })

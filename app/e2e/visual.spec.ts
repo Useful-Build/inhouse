@@ -65,7 +65,8 @@ for (const theme of THEMES) {
     await pointerAway(page)
     await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
     await field.fill('Which products will run out before Black Friday?')
-    await page.keyboard.press('Enter')
+    // Send, not Enter: on a phone Enter is a new line.
+    await page.locator('[data-composer] [data-composer-send]').click()
     const log = page.getByRole('log', { name: 'Conversation' })
     const live = async () => (await log.locator('[data-note]').count()) === 3 && (await page.locator('[data-thinking]').count()) === 1
       && (await page.locator('[data-thinking]').innerText()) !== 'Thinking…'
@@ -77,7 +78,7 @@ for (const theme of THEMES) {
     await expect(page).toHaveScreenshot(`${theme}-chat-bubbles-live.png`)
 
     await page.clock.resume()
-    await expect(log.locator('[data-steps][data-folded] > button')).toHaveText('3 updates · 3 steps')
+    await expect(log.locator('[data-steps][data-folded] [data-steps-label]')).toHaveText('3 updates · 3 steps')
     await expect(log.locator('[data-note]')).toHaveCount(0)
     await atRest(page)
     await expect(page).toHaveScreenshot(`${theme}-chat-bubbles-folded.png`)
