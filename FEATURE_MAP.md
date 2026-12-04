@@ -177,7 +177,7 @@ Chat: the Inhouse team host (U-12)
   Path:     signed in as the Inhouse team on a brand
   Selector: `[data-no-chat]`
   Expected: one quiet line ("You're viewing this brand as the Inhouse team. Only its members can chat with the agent.") replaces the composer on Today and in a chat; no New chat (sidebar, rail, palette, ⌘⇧O, phone top bar), suggestions, Regenerate, Edit, Retry, Try again, Ask about, Upload, bell or request buttons; route 100 isn't read; a plain forbidden send says the same line with no Try again; each control follows the role its server row allows (member and admin: `BRAND_PERSON_ROLES`, pinned to rows 23, 29, 60, 63, 81 and 100 by build-support/can-roles.test.ts); lists it didn't read say "Not shown. Reading this needs support access from the brand." (with Load under a live grant), never a brand's empty words, and opening a page reads nothing without a grant, so no request is refused
-  Covered:  e2e/real/inhouse-no-chat.spec.ts, build-support/can-roles.test.ts, src/screens/chat/turn-text.test.ts, src/agent/http/refresh.test.ts, src/agent/http/routines.test.ts
+  Covered:  e2e/real/inhouse-no-chat.spec.ts, src/shell/inhouse-shell.test.ts (every page and the account menu render for the role with the product's menus), build-support/can-roles.test.ts, src/screens/chat/turn-text.test.ts, src/agent/http/refresh.test.ts, src/agent/http/routines.test.ts
 
 Lists while read, after a failed read (U-03, U-04, U-05)
   Path:     Today, Approvals, Skills, Routines, Activity, Library, All chats, the bell, a chat, a routine, the trace window

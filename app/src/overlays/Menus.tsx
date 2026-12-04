@@ -173,7 +173,8 @@ export function AccountMenu({ children }: { children: ReactNode }) {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator className="mx-1.5 mt-0" />
-        {groups.map((items, g) => (
+        {/* A group with nothing in it goes (the Inhouse team's product menu has neither its own team nor Help and guides). */}
+        {groups.filter(items => items.length > 0).map((items, g) => (
           <Fragment key={items[0][1]}>
             {g > 0 && <DropdownMenuSeparator className="mx-1.5" />}
             {items.map(([icon, t, fn, trailing]) => (
