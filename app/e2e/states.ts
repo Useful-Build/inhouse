@@ -301,9 +301,8 @@ export const STATES: UiState[] = [
     settings: { 't:webfetch': 'northlineoutdoor.com\nups.com\nfedex.com\noutdoorretailer.com' },
     act: async page => {
       const field = page.getByRole('main').getByRole('textbox', { name: 'Add a website', exact: true })
-      // A phone reads the list (no Add): show the list itself.
-      if (!(await field.count())) { await page.getByRole('main').getByRole('region', { name: 'Websites it may read', exact: true }).scrollIntoViewIfNeeded(); return }
-      await field.fill('https://www.kestrelsupply.com/wholesale/catalog')
+      // An admin adds on a phone too (pick 2B). The host is added as pasted (the server matches hosts exactly).
+      await field.fill('https://kestrelsupply.com/wholesale/catalog')
       const adds = page.getByRole('main').getByText('Adds kestrelsupply.com')
       await expect(adds).toBeVisible()
       // The line under the field is the state's point: keep it in the shot.
