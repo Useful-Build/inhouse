@@ -106,12 +106,13 @@ test('Websites: a list with Remove, a pasted link shows the site it adds, a bad 
   await expect(sites.getByRole('button', { name: 'Remove ups.com', exact: true })).toHaveCount(0)
   await expect(toast(page, 'Removed ups.com')).toBeVisible()
   // Undo puts back only ups.com, onto the list as it is now: a site added since stays.
-  await field.fill('fedex.com')
+  // dhl.com isn't in the demo's sample list (fedex.com already is).
+  await field.fill('dhl.com')
   await add.click()
-  await expect(sites.getByRole('button', { name: 'Remove fedex.com', exact: true })).toBeVisible()
+  await expect(sites.getByRole('button', { name: 'Remove dhl.com', exact: true })).toBeVisible()
   await toast(page, 'Removed ups.com').getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(sites.getByRole('button', { name: 'Remove ups.com', exact: true })).toBeVisible()
-  await expect(sites.getByRole('button', { name: 'Remove fedex.com', exact: true })).toBeVisible()
+  await expect(sites.getByRole('button', { name: 'Remove dhl.com', exact: true })).toBeVisible()
 })
 
 test('Spending cap: the bar shows this month against the cap and the plan limit, and a cap over the limit is refused under the field', async ({ fx, page }) => {
