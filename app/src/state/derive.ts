@@ -102,9 +102,12 @@ export const todayLoading = (data: AgentData): boolean => FIRST_DAY_LISTS.some(k
 export const noToolsYet = (data: AgentData): boolean =>
   data.tools.connected.length === 0 && data.problems.length === 0 && !data.routines.some(r => r.last !== undefined)
 
-/** Whether the composer may send (U-03): while the models are read Send waits and no "No model yet" shows. */
+/**
+ * Whether the composer may send (U-03): while the models are read and none is known yet Send waits and no "No model yet"
+ * shows. Models already known (the demo's Loading scenario, where the morning check reads the tools) send as usual.
+ */
 export function modelsReady(data: AgentData, settings: Record<string, string>): { loading: boolean; noModel: boolean } {
-  const loading = listState(data, 'models') === 'loading'
+  const loading = listState(data, 'models') === 'loading' && data.models.length === 0
   return { loading, noModel: !loading && thinkingModes(data, settings).every(m => !m.on) }
 }
 

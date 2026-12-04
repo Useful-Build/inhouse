@@ -306,6 +306,9 @@ describe('lists being read are not empty lists (U-03)', () => {
   test('models loading: Send waits and no "No model yet"; read and none on: "No model yet"', () => {
     expect(modelsReady(withRes({ models: { status: 'loading' } }), {})).toEqual({ loading: true, noModel: false })
     expect(modelsReady(withRes({}), {})).toEqual({ loading: false, noModel: true })
+    // The models already known while the rest is read (the demo's Loading scenario): Send works.
+    const known = { ...withRes({ models: { status: 'loading' } }), status: 'loading', models: [{ id: 'sonnet', label: 'Smart', effort: 'medium' }] } as unknown as AgentData
+    expect(modelsReady(known, {})).toEqual({ loading: false, noModel: false })
   })
   test.prop([fc.constantFrom('loading', 'ready', 'error'), fc.boolean(), fc.constantFrom('loading', 'ready')])(
     'property: a list is ready only when its own read is in, the whole client is ready and it was read', (status, notRead, whole) => {
