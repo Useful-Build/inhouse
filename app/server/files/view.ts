@@ -16,8 +16,8 @@ const FORMER = 'a former member'
 /** The member id of whoever views (a person or the Inhouse team), or null for a service. */
 export const viewerOf = (p: Principal): string | null => (p.kind === 'person' || p.kind === 'inhouse' ? p.memberId : null)
 
-/** `text` is the file's preview, if any; a deleted file (`deleted_at_ms`) never carries one, nor an image `src`. */
-export function libraryFile(row: LibraryRow, viewerId: string | null, text: string | undefined): LibraryFile {
+/** `preview` is the file's text preview, if any (`cut`: only its start); a deleted file (`deleted_at_ms`) never carries one, nor an image `src`. */
+export function libraryFile(row: LibraryRow, viewerId: string | null, preview: { text: string; cut: boolean } | undefined): LibraryFile {
   const { kind, type } = kindOf(row.content_type)
   const base = {
     id: row.id, name: row.name, type, kind, size: formatSize(row.bytes), at: instantOf(row.at_ms), rev: row.rev,
@@ -25,7 +25,7 @@ export function libraryFile(row: LibraryRow, viewerId: string | null, text: stri
     canDelete: true,
     // The trash lists names and metadata only: a withdrawn output's contents never travel through row 62.
     ...(kind === 'images' && row.deleted_at_ms === null ? { src: libraryDownloadPath(row.id), alt: '' } : {}),
-    ...(text !== undefined && row.deleted_at_ms === null ? { text } : {}),
+    ...(preview !== undefined && row.deleted_at_ms === null ? { text: preview.text, ...(preview.cut ? { textCut: true } : {}) } : {}),
   }
   if (row.source === 'upload') {
     const by = row.person_name ?? FORMER

@@ -143,7 +143,6 @@ export async function requestProposals(admitted: Admitted, proposals: StoredScri
       ...(connections ? { connections: async () => connections! } : {}),
     }),
     schedule: (actionId, atMs) => rpc.poke({ kind: SEND_KIND, id: sendTaskId(actionId), dueAtMs: atMs }),
-    mcpWritesOn: d.mcpWritesOn === true,
   })
   const plan = await port.planScript(asked.map(a => a.proposed))
   const answerSame = (): ProposalOutcome[] => {

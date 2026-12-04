@@ -12,7 +12,7 @@
 // largest call, the row's units), so the guard's new columns agree with `decideCore` on random states; and
 //  D4. a ceiling lowered during the hold (largest call or bulk threshold) and a grant whose largest call is below the
 //      row's units fail the guard; a batch item's release leaves the use (and the claim) standing.
-import { fc } from '@fast-check/vitest'
+import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { OPERATIONS } from '../outbox/operations/index.ts'
@@ -21,7 +21,10 @@ import type { GuardTable } from './claim-guard.ts'
 import { decideCore } from './decide.ts'
 import { releaseItemSql } from './uses.ts'
 import { POLICY_REV } from './policy.ts'
-import { account, ceiling, channel, insertGrant, person, resetPermissions, storable } from './test-support.ts'
+import { account, ceiling, channel, insertGrant, mcpWritesSetting, person, resetPermissions, storable } from './test-support.ts'
+import { MCP_WRITES_ON_SQL, mcpWritesOnStored } from './mcp-writes.ts'
+import { batchClaimStmt, itemClaimStmt } from '../outbox/batch/send.ts'
+import { mcpWritesSwitchOn } from '../../shared/contract/settings-table.ts'
 import { M2_CEILING_LIMITS, OPS, ceilingsArb, ctxArb, grantArb, policyRevArb, recordsArb, unitsArb } from './test-arbitraries.ts'
 import type { Asker, DecideCtx, DecideFacts, GrantFacts, Origin, Resolved, WriteOperationKey } from './types.ts'
 
@@ -40,6 +43,7 @@ const SCOPE: Record<WriteOperationKey, Record<string, string>> = {
   'shopify.inventory.restock': SHOP, 'shopify.inventory.reduce': SHOP, 'shopify.refund.create': SHOP,
   'mcp.tool.call': { connection: 'mcp:notes', tool: 'notes_write', defHash: 'a'.repeat(64), policyRev: '4' },
 }
+const isJson = (t: string): boolean => { try { JSON.parse(t); return true } catch { return false } }
 const scopeKey = (s: Record<string, string>) => Object.entries(s).map(([k, v]) => `${k}=${v}`).join('&')
 
 interface Row {
@@ -53,11 +57,12 @@ const COLS: readonly (keyof Row)[] = [
 ]
 
 /**
- * Stage 1 M4-W2: the differential runs with MCP writes on (decideCore has no build switch; the switch is the claim's
- * own check, tested apart below), so a connection's row is judged on the same rules as every other.
+ * Stage 1 M4-W2: the differential runs with MCP writes on (decideCore has no switch; Stage 2 A6's `t:mcp_writes` is the
+ * claim's own check, read from D1 in the guard's statement and tested apart below; `resetPermissions` leaves it missing,
+ * which is on), so a connection's row is judged on the same rules as every other.
  */
-async function passes(row: Row, table: GuardTable = OPERATIONS, mcpWritesOn = true): Promise<boolean> {
-  const g = claimGuardSql('a', table, { mcpWritesOn })
+async function passes(row: Row, table: GuardTable = OPERATIONS): Promise<boolean> {
+  const g = claimGuardSql('a', table)
   const n = await db.prepare(`WITH a AS (SELECT ${COLS.map(c => `? AS ${c}`).join(', ')}) SELECT COUNT(*) AS n FROM a WHERE ${g.sql}`)
     .bind(...COLS.map(c => row[c]), ...g.params).first<number>('n')
   return n === 1
@@ -127,6 +132,29 @@ async function writeState(c: { r: Resolved; ctx: DecideCtx & { asker: Asker }; c
 const useFor = (actionId: string, grantId: string) =>
   db.prepare("INSERT INTO permission_uses (id, action_id, action_rev, grant_id, day, units, at_ms) VALUES (? || '#1', ?, 1, ?, '2026-11-26', 1, 1)").bind(actionId, actionId, grantId).run()
 
+// ---------- fixed cases, so the coverage checks below never rest on the draw (each outcome pair can be a rare draw: a CI run that
+// missed `true/true` failed a green property). Examples count toward numRuns in fast-check. ----------
+
+const FIXED_OP = 'shopify.order.tag_add' as const
+const FIXED_FLAGS = { memberMay: true, effects: NO_EFFECTS }
+const fixedCase = (over: { flags?: { memberMay: boolean; effects: typeof NO_EFFECTS }; role?: 'member' | 'admin'; enabled?: boolean; grants?: 'covering' | 'covering_and_revoked' | 'none' } = {}) => {
+  const flags = over.flags ?? FIXED_FLAGS
+  const table: GuardTable = Object.fromEntries(OPS.map(op => [op, { connector: OPERATIONS[op].connector, ...flags }])) as GuardTable
+  const scope = SCOPE[FIXED_OP]
+  const r: Resolved = {
+    operation: FIXED_OP, args: {}, accountId: ACCOUNT[FIXED_OP], accountGen: 1_000, scope, scopeKey: scopeKey(scope), records: 1, units: 1,
+    effects: { ...flags.effects }, memberMay: flags.memberMay, payloadHash: '0'.repeat(64), policyRev: POLICY_REV,
+  }
+  const ctx = { asker: { memberId: ASKER, role: over.role ?? 'member' }, origin: 'chat' as const, chatId: 'c_chat', nowMs: 1_800_000_000_000 } as DecideCtx & { asker: Asker }
+  const ceilings = { [FIXED_OP]: { enabled: over.enabled ?? true, perDayMax: 50, loweredRev: 1, ...M2_CEILING_LIMITS } }
+  const covering: GrantFacts = {
+    id: `pg_t${'0'.padStart(21, '0')}`, holder: `member:${ASKER}`, accountId: r.accountId, accountGen: r.accountGen, operation: r.operation,
+    scopeKey: r.scopeKey, perDay: 5, unitsMax: 3, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
+  }
+  const grants = over.grants === 'none' ? [] : over.grants === 'covering_and_revoked' ? [covering, { ...covering, id: `pg_t${'1'.padStart(21, '0')}`, revokedAtMs: 5 }] : [covering]
+  return { table, r, ctx, ceilings, grants }
+}
+
 beforeEach(() => resetPermissions(db))
 
 describe('claimGuardSql agrees with decideCore', () => {
@@ -144,7 +172,11 @@ describe('claimGuardSql agrees with decideCore', () => {
         tally.push(`${want}/${got}`)
         expect(got).toBe(want)
       }
-    }), { numRuns: 150 })
+    }), {
+      // 150 random runs plus the fixed example (a covering grant that runs, a revoked one that doesn't): 151.
+      numRuns: 151,
+      examples: [[fixedCase({ grants: 'covering_and_revoked' })]],
+    })
     // The generator draws both answers (a property that only ever sees `false` proves nothing).
     expect(tally).toContain('true/true')
     expect(tally).toContain('false/false')
@@ -163,7 +195,15 @@ describe('claimGuardSql agrees with decideCore', () => {
       const got = await passes(rowOf(c.r, c.ctx, { verdict, ...(admins ? { approver_kind: 'admins', approved_by: OTHER } : {}) }), c.table)
       tally.push(`${want}/${got}${admins ? '/admins' : ''}`)
       expect(got).toBe(want)
-    }), { numRuns: 150 })
+    }), {
+      // 150 random runs plus three fixed examples: a person row that passes, a refused call (ceiling off) and an admins card.
+      numRuns: 153,
+      examples: [
+        [fixedCase()],
+        [fixedCase({ enabled: false })],
+        [fixedCase({ flags: { memberMay: false, effects: NO_EFFECTS } })],
+      ],
+    })
     expect(tally).toContain('true/true')
     expect(tally).toContain('false/false')
     expect(tally).toContain('true/true/admins')
@@ -193,7 +233,11 @@ describe('claimGuardSql agrees with decideCore', () => {
       if (c.ctx.asker.role === 'member' && !c.r.memberMay) {
         expect(await passes(rowOf(c.r, c.ctx, { verdict: 'exact', approved_by: approvedBy }), c.table)).toBe(false)
       }
-    }), { numRuns: 150 })
+    }), {
+      // 150 random runs plus two fixed examples: an active admin approved it (passes), nobody did (doesn't).
+      numRuns: 152,
+      examples: [[fixedCase({ grants: 'none' }), 'other_admin'], [fixedCase({ grants: 'none' }), 'nobody']],
+    })
     expect(tally).toContain('true/true')
     expect(tally).toContain('false/false')
   })
@@ -403,18 +447,40 @@ describe('a connection\'s write at the claim (Stage 1 M4-W2, N46)', () => {
     expect(await passes(row)).toBe(true)
   })
 
-  it('with MCP writes off (the default, and every deployable build) it never passes, its ceiling row on or not', async () => {
-    expect(await passes(row, OPERATIONS, false)).toBe(false)
-    const g = claimGuardSql('a')
-    expect(g.params).toContain(0)
-    const n = await db.prepare(`WITH a AS (SELECT ${COLS.map(c => `? AS ${c}`).join(', ')}) SELECT COUNT(*) AS n FROM a WHERE ${g.sql}`)
-      .bind(...COLS.map(c => row[c]), ...g.params).first<number>('n')
-    expect(n).toBe(0)
+  it('Stage 2 A6: with `t:mcp_writes` off (false, or any stored text but true and null) it never passes, its ceiling row on', async () => {
+    // The switch is read in the statement: no parameter carries it.
+    expect(claimGuardSql('a').params).not.toContain(0)
+    for (const text of ['false', '0', '"true"', 'TRUE', ' true', '{}', '']) {
+      await mcpWritesSetting(db, text)
+      expect(await passes(row), text).toBe(false)
+    }
+    // Missing, true and a reset (null) are on.
+    for (const text of [null, 'true', 'null']) {
+      await mcpWritesSetting(db, text)
+      expect(await passes(row), String(text)).toBe(true)
+    }
     // The other operations don't read the switch: a Shopify row passes either way.
     const tag: Resolved = { ...r, operation: 'shopify.order.tag_add', accountId: 'shopify:store', accountGen: 1_000, scope: SHOP, scopeKey: scopeKey(SHOP), effects: { ...OPERATIONS['shopify.order.tag_add'].effects }, memberMay: true }
     await writeState({ r: tag, ctx, ceilings: { 'shopify.order.tag_add': open }, grants: [] })
-    expect(await passes(rowOf(tag, ctx, {}), OPERATIONS, false)).toBe(true)
+    await mcpWritesSetting(db, 'false')
+    expect(await passes(rowOf(tag, ctx, {}))).toBe(true)
   })
+
+  it('Stage 2 A6 (Neon must-change 3): the batch claims read the same switch; and a connection\'s write never makes a batch', () => {
+    // batch/send.ts builds both of its claims on `claimGuardSql('ba')`: the switch is in their SQL with no parameter, so a
+    // batch can't skip it even if `mcp.tool.call` ever coalesced. Today it never does (one call, one card).
+    for (const s of [batchClaimStmt({ actionId: 'ac_b', nowMs: 1, pauseGen: 0, stamp: 's' }), itemClaimStmt({ actionId: 'ac_b', itemId: 'it_b', nowMs: 1, pauseGen: 0, stamp: 's' })]) {
+      expect(s.sql).toContain(MCP_WRITES_ON_SQL)
+    }
+    expect(OPERATIONS['mcp.tool.call'].coalesces).toBe(false)
+  })
+
+  test.prop([fc.option(fc.oneof(fc.constantFrom('true', 'false', 'null', '"on"', '1', '0'), fc.string({ maxLength: 8 }), fc.json({ maxDepth: 1 })), { nil: null })], { numRuns: 60 })(
+    'Stage 2 A6: the guard reads the stored text exactly as `mcpWritesOnStored` does, and as the page does for every JSON the store writes', async text => {
+      await mcpWritesSetting(db, text)
+      expect(await passes(row), String(text)).toBe(mcpWritesOnStored(text))
+      if (text !== null && isJson(text) && JSON.stringify(JSON.parse(text)) === text) expect(mcpWritesOnStored(text), text).toBe(mcpWritesSwitchOn(JSON.parse(text)))
+    })
 
   it('a member\'s row as a person card, a grant-backed row and a member approver never pass', async () => {
     expect(await passes({ ...row, approver_kind: 'person', approved_by: ASKER })).toBe(false)

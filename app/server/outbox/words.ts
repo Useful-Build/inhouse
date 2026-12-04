@@ -4,11 +4,14 @@ import type { LapseReason } from './sql.ts'
 import type { OutboxRefuseReason } from './types.ts'
 // #487: what a partly-sent call stores beside its `needs_check` (`result_json`), read by shared/partial-send.ts.
 import type { PartialGroups } from '../../shared/partial-send.ts'
+// The field-level words for failed arguments live apart (no imports), so `permissions/resolve.ts` can use them without pulling this file's store types.
+export { invalidArgsText } from './invalid-args-words.ts'
 
 /** The plain refusal the agent reads (`request` wrote nothing). */
 export const REFUSAL_TEXT: Readonly<Record<OutboxRefuseReason, string>> = {
   unknown_operation: 'That action isn’t one Inhouse can take.',
-  invalid_args: 'The details of that action aren’t valid, so nothing was asked or sent.',
+  // Only when no field-level words exist (`invalidArgsText` is what `resolve` gives for a field that failed).
+  invalid_args: 'Some details of that action aren’t valid, so nothing was asked or sent. Check each one against the action’s description and propose it again.',
   over_ceiling: 'This kind of action is turned off for this brand, so nothing was asked or sent.',
   account_unavailable: 'The tool for that action isn’t connected, or it’s paused, so nothing was asked or sent.',
   not_listed: 'That Slack channel isn’t one the brand listed, so nothing was asked or sent.',

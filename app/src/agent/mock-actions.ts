@@ -11,7 +11,7 @@
 // notice), and no approval while paused. Demo catch-up PR 3 adds: the agent's questions (Approvals' "Questions for you", an
 // answer closes one and the agent's next line joins its chat), the follow-up the agent adds to a chat once a card it asked
 // is settled (the late answer), a batch that partly went out (its failed items in the full list), a draft order and a
-// stock reduction that went out, the Inhouse ceiling's seven rows (the admin's read-only view, as the product serves it: the Inhouse team changes them),
+// stock reduction that went out, the Inhouse ceiling's eight rows (the admin's read-only view, as the product serves it: the Inhouse team changes them),
 // the alerts channel's standing permission (an admin's mark gives it), and the "View as" switch: a Member sees only their
 // own cards, and an admins card of theirs waits for an admin until they withdraw it. Kept across a reload (`inhouse.demo.actions.v1`, `snapshot`
 // and `restore`) and cleared by Reset demo.

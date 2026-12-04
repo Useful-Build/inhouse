@@ -83,6 +83,12 @@ it('a failed read says so, with Retry, in the section', () => {
   expect(page({ waiting: list([], { status: 'failed', reading: true }) }).sections[0].rows[0].busy).toBe(true)
 })
 
+it('a waiting fact with a review note shows the note before the source (S-31)', () => {
+  const noted = { ...fact('mem_contact', 'Support is help@brand.example'), note: "Has contact details. Approve only if they are the business's own." }
+  const rows = page({ waiting: list([noted]) }).sections[0].rows
+  expect(rows[0].desc).toMatch(/^Has contact details\. Approve only if they are the business's own\. · Priya told your Inhouse agent in a chat, /)
+})
+
 it('the demo page is as before: no waiting section, and the sections are the team groups then the switches', () => {
   expect(page().sections.map(s => s.label)).toEqual([...agent.read().memory.team.map(g => g.group), 'How your Inhouse agent learns'])
 })

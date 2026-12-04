@@ -65,12 +65,12 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
     const tz = await brandZone(db)
     const zone = intlZone(tz)
     const today = zone(nowMs).date
-    const routineRow = await first<{ id: string; enabled: number; deleted_at_ms: number | null; days_mask: number; hour: number; minute: number }>(
-      db, stmt('SELECT id, enabled, deleted_at_ms, days_mask, hour, minute FROM routines WHERE id = ?', MORNING_CHECK_ROUTINE),
+    const routineRow = await first<{ id: string; enabled: number; deleted_at_ms: number | null; days_mask: number; hour: number; minute: number; month_day: number | null }>(
+      db, stmt('SELECT id, enabled, deleted_at_ms, days_mask, hour, minute, month_day FROM routines WHERE id = ?', MORNING_CHECK_ROUTINE),
     )
     const routine: RoutineFacts | null = routineRow && {
       id: routineRow.id, enabled: routineRow.enabled === 1, deleted: routineRow.deleted_at_ms !== null,
-      days_mask: routineRow.days_mask, hour: routineRow.hour, minute: routineRow.minute,
+      days_mask: routineRow.days_mask, hour: routineRow.hour, minute: routineRow.minute, month_day: routineRow.month_day,
     }
     const slots = await all<SlotFacts>(db, stmt(
       `SELECT slot_key, local_date, local_time, state, reason, failure, result_text, claimed_at_ms, ended_at_ms FROM routine_slots

@@ -12,6 +12,8 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
+import { noticeReader } from '../../../notices/read.ts'
+import { renderNotice } from '../../../notices/render.ts'
 import { notifyChannelStore } from '../../../notify-slack/channels.ts'
 import { HUB_FACTS, resetOutbox } from '../../../outbox/test-support.ts'
 import type { OutboxActionRow } from '../../../outbox/types.ts'
@@ -184,7 +186,7 @@ describe('a post to a listed channel follows the same rule as any Slack post (M2
   it('a headline or text the hub would refuse by its own measure (UTF-16) is refused before any card', async () => {
     const { scope } = await setup()
     const r = await send({ to: { channels: ['ops-alerts'] }, title: '\u{1F600}'.repeat(61), text: 'x', format: 'message' }, scope, wiring().deps)
-    expect(text(r)).toBe('#ops-alerts: refused: invalid_args (The details of that action aren’t valid, so nothing was asked or sent.)')
+    expect(text(r)).toBe('#ops-alerts: refused: invalid_args (The details of that action aren’t valid (title is too long for Slack), so nothing was asked or sent. Fix it and propose the action again.)')
     expect(await actions()).toEqual([])
   })
 
@@ -299,5 +301,30 @@ describe('a post to a listed channel follows the same rule as any Slack post (M2
     expect(text(r)).toBe('#ops-alerts: sent to the bell (not Slack): There’s no one here to approve a Slack post, so it went to the bell, not Slack.')
     expect(await actions()).toEqual([])
     expect(await adminsBell('inhouse chat')).toBe(1)
+  })
+
+  it('L4: notification_send attributes a chat notice to the run person and a routine (m_system) notice to a routine', async () => {
+    const { scope } = await setup()
+    await db.prepare('DELETE FROM notices').run()
+    await db.prepare("UPDATE members SET name = 'Dana' WHERE id = ?").bind(OWNER).run()
+    // Member chat sends a bell notice to ADMIN
+    const r1 = await send({ to: { members: [ADMIN] }, title: 'Please check', text: 'Approve my card', format: 'message', link: { kind: 'approval', id: 'ap_1' } }, scope, wiring().deps)
+    expect(text(r1)).toBe(`${ADMIN}: sent`)
+    // Routine run (m_system) sends a bell notice to ADMIN
+    const routineChat = `c_${uniq()}`
+    await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, 'R', 1, 1)").bind(routineChat, SYSTEM_MEMBER_ID).run()
+    const r2 = await send(
+      { to: { members: [ADMIN] }, title: 'Morning digest', text: 'Two low stock SKUs', format: 'report' },
+      { ...scope, memberId: SYSTEM_MEMBER_ID, chatId: routineChat, runId: `r_${uniq().padEnd(22, 'Z').slice(0, 22)}`, nowMs: scope.nowMs + 10 },
+      wiring().deps,
+    )
+    expect(text(r2)).toBe(`${ADMIN}: sent`)
+
+    const { rows, names } = await noticeReader({ db }).list({ id: ADMIN, admin: true })
+    const items = rows.map(r => ({ template: r.template, personId: r.person_id, who: renderNotice(r, names).who }))
+    expect(items).toEqual([
+      { template: 'notify_routine_report', personId: null, who: 'Sent by your Inhouse agent during a routine' },
+      { template: 'notify_chat_message', personId: OWNER, who: "Sent by your Inhouse agent in Dana's chat" },
+    ])
   })
 })

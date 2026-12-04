@@ -39,12 +39,22 @@ export const demoClockFor = (demo: { demoStartedAt(): number }) => (): number =>
   demoNow(demo.demoStartedAt()).getTime()
 
 /**
- * A routine's next run after `now`: the first day from `now` on whose weekday (0 Sunday to 6 Saturday) `runsOn` takes, at
- * `hour`:`minute` in the device's local time. Local like the rest of the demo clock until P2 moves it onto the brand's zone.
+ * A routine's next run after `now`: on the first day from `now` on that `runsOn` takes (it is told the day's weekday, date and the month's last date), the first of `times` (each
+ * `hour`:`minute`, in any order) that is after `now`, in the device's local time. Local like the rest of the demo clock
+ * until P2 moves it onto the brand's zone.
  */
-export const nextLocalRun = (hour: number, minute: number, now: Date, runsOn: (weekday: number) => boolean): Instant => {
-  const d = new Date(now)
-  d.setHours(hour, minute, 0, 0)
-  while (!(d > now && runsOn(d.getDay()))) d.setDate(d.getDate() + 1)
-  return instantOf(d.getTime())
+export const nextLocalRunOf = (times: { hour: number; minute: number }[], now: Date, runsOn: (day: { weekday: number; date: number; lastDate: number }) => boolean): Instant => {
+  const sorted = [...times].sort((a, b) => a.hour - b.hour || a.minute - b.minute)
+  // A month has at most 31 days between runs; 400 is far past it, so running out is a bug, not a schedule.
+  for (let i = 0; i < 400; i++) {
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i)
+    // The weekday (0 Sunday to 6 Saturday), the day of the month and the month's last day.
+    if (!runsOn({ weekday: day.getDay(), date: day.getDate(), lastDate: new Date(day.getFullYear(), day.getMonth() + 1, 0).getDate() })) continue
+    for (const t of sorted) {
+      const d = new Date(day)
+      d.setHours(t.hour, t.minute, 0, 0)
+      if (d > now) return instantOf(d.getTime())
+    }
+  }
+  throw new Error('nextLocalRunOf: no run in the next 400 days')
 }

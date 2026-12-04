@@ -52,6 +52,8 @@ export const LibraryFileSchema = z.object({
   table: z.object({ head: z.array(z.string()), rows: z.array(z.array(z.string())), total: z.string() }).optional(),
   /** Code and text files: the contents. */
   text: z.string().optional(),
+  /** True when `text` is only the start of a longer file (the first 16 KB): the viewer says so and points to the download. */
+  textCut: z.boolean().optional(),
   media: z.enum(['audio', 'video']).optional(),
   /** Audio and video: how long it plays. */
   durationMs: DurationMsSchema.optional(),

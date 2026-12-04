@@ -154,8 +154,12 @@ async function readSetOf(deps: ConnectionGatewayDeps, accountId: string): Promis
   return null
 }
 
-/** The ReadGateway's half for connections, over the gateway's deps (the index and each connection's object). */
-export function connectionReads(deps: ConnectionGatewayDeps): ConnectionReads {
+/**
+ * The ReadGateway's half for connections, over the gateway's deps (the index and each connection's object). Stage 2 A6:
+ * `mcpWritesOn` is the hub's half of the master switch for connected tools' writes (oauth/entry.ts `hubWritesOnFor`);
+ * off, a script's write proposal names no write tool (`writeTool` answers null, nothing read).
+ */
+export function connectionReads(deps: ConnectionGatewayDeps, mcpWritesOn: boolean): ConnectionReads {
   return {
     async list(name) {
       if (name !== undefined) {
@@ -196,6 +200,7 @@ export function connectionReads(deps: ConnectionGatewayDeps): ConnectionReads {
     // Stage 1 M4-K3 (N48): a script's write proposal names a confirmed write of a live, unpaused connection, read from
     // the one object its slug names (write.ts `writeToolsOp`: the stored snapshot, never upstream). Anything else: null.
     async writeTool(name) {
+      if (!mcpWritesOn) return null
       const slug = slugOfName(name)
       if (slug === null) return null
       const accountId = `mcp:${slug}`

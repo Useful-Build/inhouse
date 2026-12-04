@@ -7,7 +7,7 @@
 import { ChatFileItemSchema, FILE_NAME_HEADER } from '../../shared/contract/attachments.ts'
 import type { ChatFileItem, ChatFiles } from '../../shared/contract/attachments.ts'
 import { ChatIdSchema, FileIdSchema } from '../../shared/contract/chat-ids.ts'
-import { badFileName } from '../../shared/files/names.ts'
+import { badFileName, rewriteHash } from '../../shared/files/names.ts'
 import { storesOf, writer } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
 import { downloadName, typeAllowed } from '../files-io/caps.ts'
@@ -18,12 +18,15 @@ import type { Handler } from '../routes.ts'
 const item = (f: StoredFile): ChatFileItem =>
   ChatFileItemSchema.parse({ fileId: f.id, kind: f.kind, path: f.path, name: f.name, bytes: f.bytes, contentType: f.contentType, atMs: f.createdAtMs })
 
-/** The decoded `X-File-Name`, or null when it isn't one segment of 1 to 200 characters the files route can carry. */
+/**
+ * The decoded `X-File-Name` with each `#` put as `No.` (the stored name: "Invoice #1042.pdf" is kept as "Invoice No.
+ * 1042.pdf", and the answer says so), or null when it isn't one segment of 1 to 200 characters the files route can carry.
+ */
 function fileName(header: string | null): string | null {
   if (header === null) return null
   let name: string
   try {
-    name = decodeURIComponent(header)
+    name = rewriteHash(decodeURIComponent(header))
   } catch {
     return null
   }

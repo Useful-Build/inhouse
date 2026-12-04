@@ -25,7 +25,6 @@ import { notifyDeps, notifyWiring } from '../mcp/tools/notifications/deps.ts'
 import { modelRoute } from './model.ts'
 import { storeRoute } from './store.ts'
 import { TaintOverflowError, taintStore, type CaptureTaint, type TaintSource } from './taint.ts'
-import { mcpWritesOnHere } from '../api/ceiling-store.ts'
 import { safeError } from '../safe-error.ts'
 
 /** The test issuer's compile-time switch (vite.config.ts); true in the test and eval builds only. */
@@ -201,9 +200,8 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
   // Stage 1 M2-D (N14): the write tools' route; the hub's word on the accounts comes from BrandAgent (`rpc.hubAccounts`).
   const actions: ActionsRouteDeps = {
     db: env.DB, rpc,
-    // Stage 1 M4-W2 (N46, N49): MCP writes as this build has them (off in every deployable one), and the leak guard's
-    // store (the same one the capture writes) for a write toward an untrusted connection.
-    mcpWritesOn: mcpWritesOnHere(env),
+    // Stage 1 M4-W2 (N49): the leak guard's store (the same one the capture writes) for a write toward an untrusted
+    // connection. Stage 2 A6: whether connected tools may write at all is `t:mcp_writes`, read where each step decides.
     argGuard: taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()),
     now: () => Date.now(), sleep: ms => new Promise(r => setTimeout(r, ms)), requestId: () => `actions-${crypto.randomUUID()}`,
     log: entry => console.log(entry),

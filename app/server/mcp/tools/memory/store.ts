@@ -2,8 +2,9 @@
 // the memory tools (search, save, update, forget, list) and the Memory pages' routes (43 to 45) read and write through
 // it. Every method takes data and returns data (the store contract in server/routes.ts).
 // - A person fact counts at once (`active`); a brand fact waits for an admin's OK (`waiting`), unless the brand turned
-//   off "Ask before saving a team rule" (`m:ask`) and a person's agent saved it; changing a brand fact follows the
-//   same rule, so a change never skips the approval. A routine's (`m_system`) brand fact always waits.
+//   off "Ask before saving a team rule" (`m:ask`) and an active admin's agent saved it; changing a brand fact follows
+//   the same rule, so a change never skips the approval. A member's or service's (`m_system`, `m_smoke`) brand fact
+//   always waits.
 // - A person's `m:learn` off refuses their saves and rewords, in the same statement that would write.
 // - Every write is one statement guarded by owner, `rev` and status (a team-fact forget adds its audit line in the same
 //   batch, written only when the change matched a row).
@@ -55,7 +56,7 @@ export type WriteRefusal =
 
 export type SaveResult = { saved: Fact } | { duplicate: Fact } | WriteRefusal
 export type UpdateResult = { updated: Fact } | { unchanged: Fact } | { notFound: true } | { conflict: true } | WriteRefusal
-export type ForgetOwnResult = { forgotten: Fact } | { notFound: true } | { brandFact: true } | { conflict: true }
+export type ForgetOwnResult = { forgotten: Fact } | { notFound: true } | { brandFact: true; isAdmin: boolean } | { conflict: true }
 /** A route write: the fact as it is after the change, the fact as it is now (stale or wrong status), or no such fact. */
 export type SetForgottenResult = { ok: Fact } | { conflict: Fact } | { notFound: true }
 
@@ -66,9 +67,9 @@ export interface MemoryStore {
   list(memberId: string, opts: { scope?: MemoryScope; beforeN: number | null; limit: number }): Promise<Fact[]>
   /** A visible fact by id, or null. */
   visible(memberId: string, id: string): Promise<Fact | null>
-  /** Saves a new fact for `memberId` (person scope: theirs; brand scope: the team's, waiting unless `m:ask` is off and a person saved it). */
+  /** Saves a new fact for `memberId` (person scope: theirs; brand scope: the team's, waiting unless `m:ask` is off and an active admin saved it). */
   save(input: { memberId: string; scope: MemoryScope; text: string; chatId: string | null; nowMs: number; requestId: string }): Promise<SaveResult>
-  /** Rewords a visible fact; a brand fact goes back to waiting (unless `m:ask` is off and a person reworded it). */
+  /** Rewords a visible fact; a brand fact goes back to waiting (unless `m:ask` is off and an active admin reworded it). */
   update(input: { memberId: string; id: string; text: string; nowMs: number; requestId: string }): Promise<UpdateResult>
   /** The agent's forget: only the member's own active person fact. */
   forgetOwn(input: { memberId: string; id: string; nowMs: number; requestId: string }): Promise<ForgetOwnResult>
@@ -126,8 +127,8 @@ const fact = (r: FactRow): Fact => ({
 
 /** A switch row that is off: the settings store writes `false` as the text `false`; a reset (`null`) or a missing row is on. */
 const SWITCH_OFF = (owner: string, key: string) => `EXISTS (SELECT 1 FROM settings WHERE owner = ${owner} AND key = '${key}' AND value_json = 'false')`
-/** The status a brand fact gets when `saver` writes it (one `?`: the saver's member id): active only when `m:ask` is off and the saver is a person, never a service member (a routine, the smoke row). */
-const BRAND_STATUS = `CASE WHEN EXISTS (SELECT 1 FROM members WHERE id = ? AND kind <> 'service') AND ${SWITCH_OFF("'brand'", 'm:ask')} THEN 'active' ELSE 'waiting' END`
+/** The status a brand fact gets when `saver` writes it (one `?`: the saver's member id): active only when `m:ask` is off and the saver is an active admin person, never a regular member, an Inhouse member or a service member (a routine, the smoke row). */
+const BRAND_STATUS = `CASE WHEN EXISTS (SELECT 1 FROM members WHERE id = ? AND kind = 'person' AND role = 'admin' AND status = 'active') AND ${SWITCH_OFF("'brand'", 'm:ask')} THEN 'active' ELSE 'waiting' END`
 
 const base64url = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 
@@ -209,18 +210,22 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
     async save({ memberId, scope, text, chatId, nowMs, requestId }) {
       if (scope === 'person' && memberId === SYSTEM_MEMBER_ID) return { refused: 'service_person_fact' }
       const kind = personalDataIn(text)
-      if (kind) return { refused: 'personal_data', kind }
+      // Card numbers are always refused; email, phone and address are refused for person facts and always wait for an admin on brand facts (S-31).
+      if (kind && (scope === 'person' || kind === 'card')) return { refused: 'personal_data', kind }
+      const hasContact = scope === 'brand' && kind !== null
       const ownerId = scope === 'person' ? memberId : null
       const id = newMemoryId()
       // One statement: written only for an active member, never twice (the same text, scope and owner, still active or
       // waiting: an agent's retry after a lost answer finds the first), and for a person fact only while their `m:learn`
-      // isn't off. A brand fact's status is decided here too, from `m:ask` as it is when the statement runs.
+      // isn't off. A brand fact's status is decided here too, from `m:ask` as it is when the statement runs (or always
+      // waiting when it holds contact details).
+      const statusSql = scope === 'person' ? "'active'" : hasContact ? "'waiting'" : BRAND_STATUS
       const changed = await changes(
         `INSERT INTO memories (id, scope, owner_id, text, status, source_chat_id, created_by, created_at_ms, updated_at_ms, req_id)
-         SELECT ?, ?, ?, ?, ${scope === 'person' ? "'active'" : BRAND_STATUS}, ?, ?, ?, ?, ?
+         SELECT ?, ?, ?, ?, ${statusSql}, ?, ?, ?, ?, ?
          WHERE EXISTS (SELECT 1 FROM members WHERE id = ? AND status = 'active')
            AND NOT EXISTS (SELECT 1 FROM memories WHERE scope = ? AND owner_id IS ? AND text = ? AND status IN ('active', 'waiting'))${scope === 'person' ? ` AND NOT ${SWITCH_OFF('?', 'm:learn')}` : ''}`,
-        id, scope, ownerId, text, ...(scope === 'person' ? [] : [memberId]), chatId, memberId, nowMs, nowMs, writeStamp(requestId),
+        id, scope, ownerId, text, ...(scope === 'brand' && !hasContact ? [memberId] : []), chatId, memberId, nowMs, nowMs, writeStamp(requestId),
         memberId, scope, ownerId, text, ...(scope === 'person' ? [memberId] : []),
       )
       if (changed > 0) return { saved: (await byId(id))! }
@@ -241,15 +246,18 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
       if (!current) return { notFound: true }
       if (current.scope === 'person' && memberId === SYSTEM_MEMBER_ID) return { refused: 'service_person_fact' }
       const kind = personalDataIn(text)
-      if (kind) return { refused: 'personal_data', kind }
+      if (kind && (current.scope === 'person' || kind === 'card')) return { refused: 'personal_data', kind }
       if (current.text === text) return { unchanged: current }
-      // A person fact is reworded only while the owner's `m:learn` isn't off; a brand fact's new status follows `m:ask`.
+      const hasContact = current.scope === 'brand' && kind !== null
+      // A person fact is reworded only while the owner's `m:learn` isn't off; a brand fact's new status follows `m:ask`
+      // (or always waits when it holds contact details, S-31).
+      const brandStatusSql = hasContact ? "'waiting'" : BRAND_STATUS
       const changed = await changes(
-        `UPDATE memories SET text = ?, status = CASE scope WHEN 'brand' THEN ${BRAND_STATUS} ELSE status END, rev = rev + 1,
+        `UPDATE memories SET text = ?, status = CASE scope WHEN 'brand' THEN ${brandStatusSql} ELSE status END, rev = rev + 1,
            updated_at_ms = ?, req_id = ?
          WHERE id = ? AND rev = ? AND status = 'active'
            AND (scope = 'brand' OR (owner_id = ? AND NOT ${SWITCH_OFF('?', 'm:learn')}))`,
-        text, memberId, nowMs, writeStamp(requestId), id, current.rev, memberId, memberId,
+        text, ...(hasContact ? [] : [memberId]), nowMs, writeStamp(requestId), id, current.rev, memberId, memberId,
       )
       if (changed > 0) return { updated: (await byId(id))! }
       // A lost rev or status race is a conflict whatever the switch says; only an untouched fact refused for `m:learn` is learning_off.
@@ -261,7 +269,12 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
     async forgetOwn({ memberId, id, nowMs, requestId }) {
       const current = await visible(memberId, id)
       if (!current) return { notFound: true }
-      if (current.scope === 'brand') return { brandFact: true }
+      if (current.scope === 'brand') {
+        // Only brand people and routines run tool calls (Inhouse members cannot run chat turns and need a live admin grant
+        // for Settings > Team memory anyway), so `isAdmin` checks active person admins only.
+        const isAdmin = (await first<{ n: number }>(db, stmt("SELECT 1 AS n FROM members WHERE id = ? AND kind = 'person' AND role = 'admin' AND status = 'active'", memberId))) !== null
+        return { brandFact: true, isAdmin }
+      }
       const changed = await changes(
         `UPDATE memories SET status = 'forgotten', rev = rev + 1, updated_at_ms = ?, req_id = ?
          WHERE id = ? AND rev = ? AND scope = 'person' AND owner_id = ? AND status = 'active'`,

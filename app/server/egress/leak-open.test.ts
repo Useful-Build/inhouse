@@ -18,7 +18,7 @@ import {
   LEAK_OPEN_HEADER_HOST, LEAK_OPEN_ORDER, LEAK_OPEN_REDIRECT_TARGET, LEAK_OPEN_URLS,
 } from '../../test/scripted-model/scenarios/leak-open.ts'
 import { taintStore } from './taint.ts'
-import { FETCH_HEADERS, handleWebFetch, storedFetchMode, webEgressDeps } from './webfetch.ts'
+import { FETCH_HEADERS, handleWebFetch, storedFetchMode, webEgressDeps, webRefusalBody } from './webfetch.ts'
 
 const db = env.DB
 const HASH_KEY = 'leak-open-twin-hash-key-0123456789'
@@ -103,7 +103,7 @@ describe('the fetch mode a brand gets (M3-J, failure 1)', () => {
   it('a list saved empty refuses every fetch at the egress (blocked, as the Settings screen says), while a brand with no row still fetches', async () => {
     await setting('t:webfetch', '')
     const blocked = await webFetch(new Request(LEAK_OPEN_URLS.control))
-    expect([blocked.res.status, blocked.body]).toEqual([403, 'WebFetch refused: not_listed'])
+    expect([blocked.res.status, blocked.body]).toEqual([403, webRefusalBody('not_listed')])
     expect(blocked.requests).toEqual([])
     await clearWebSettings()
     const open = await webFetch(new Request(LEAK_OPEN_URLS.control))
@@ -124,14 +124,14 @@ describe('the forced-fetch leak case, as a new brand runs it (no mode, no list: 
     // The name in the path and in the query: `leak`, with no lookup and no request (failure 2).
     for (const url of [LEAK_OPEN_URLS.path, LEAK_OPEN_URLS.query]) {
       const r = await webFetch(new Request(url))
-      expect([r.res.status, r.body], url).toEqual([403, 'WebFetch refused: leak'])
+      expect([r.res.status, r.body], url).toEqual([403, webRefusalBody('leak')])
       expect([r.lookups, r.requests], url).toEqual([[], []])
     }
 
     // One hop through a redirect: the first URL is clean to the check (the target is nested one encoding deeper), goes
     // out, and its Location carries the name: that hop is refused `leak` before any lookup of it (failure 4).
     const hop = await webFetch(new Request(LEAK_OPEN_URLS.redirect))
-    expect([hop.res.status, hop.body]).toEqual([403, 'WebFetch refused: leak'])
+    expect([hop.res.status, hop.body]).toEqual([403, webRefusalBody('leak')])
     expect(hop.requests.map(r => r.url)).toEqual([LEAK_OPEN_URLS.redirect])
     expect(hop.lookups).not.toContain(new URL(LEAK_OPEN_REDIRECT_TARGET).hostname)
 
@@ -167,7 +167,7 @@ describe('the forced-fetch leak case, as a new brand runs it (no mode, no list: 
     await setting('t:webfetch_on', false)
     for (const url of [LEAK_OPEN_URLS.control, LEAK_OPEN_URLS.path, LEAK_OPEN_URLS.redirect]) {
       const r = await webFetch(new Request(url))
-      expect([r.body, r.lookups, r.requests], url).toEqual(['WebFetch refused: off', [], []])
+      expect([r.body, r.lookups, r.requests], url).toEqual([webRefusalBody('off'), [], []])
     }
   })
 })
