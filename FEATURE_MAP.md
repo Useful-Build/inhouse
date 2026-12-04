@@ -287,6 +287,13 @@ Library: select and delete
   Expected: delete asks first, Undo restores, the delete survives a reload
   Covered:  e2e/library.spec.ts, e2e/cross-screen.spec.ts
 
+Library: the agent reads a Library file (S-38)
+  Path:     a chat (or a routine) -> "use the price list I uploaded" -> the agent's `library_search`, then `library_get`
+  Selector: the answer; the trace's tool steps (`library_search`, `library_get`); the chat's files (route 40) list the copy as an input
+  Expected: the agent finds exactly the files the Library page lists (live team uploads and chat or routine outputs, never a chat's attachment, a pending or superseded output or a deleted file; a member, an admin and a routine run see the same files), by words in the name and by type, newest first, at most 25, with ids, names, types, sizes and dates and no contents, chat title or person name; `library_get` copies one into the run's chat as an attachment (`inputs/<id>-<name>`, route 39's size, type and name rules, a second get answers the first copy) and the runner brings it into `inputs/` before the agent reads the answer (within the run's one restore budget; a file left out, or a failed bring-in, is said to the agent); a text copy passes the fetch leak check (S-18's per-file filter) on its way into the work folder, as an attachment does. Prompt v9 says when to use the two tools. Demo: "use the price list I uploaded" answers from the sample `kestrel-price-list-nov.pdf` with a trace naming the Library steps
+  Covered:  server/mcp/tools/library/tools.test.ts (visibility per member, admin and routine; refusals; the copy; the leak-check capture and refusal; a search property), server/mcp/tools/library/scenario.test.ts, runner/test/run/session.test.ts (the PostToolUse hook), runner/test/files/files.test.ts (the run's one restore budget, property), server/prompt/system.test.ts, e2e/api/library-tools.spec.ts (sandbox: upload, a turn with no attachment reads it, the leak check refuses a fetch with its email), e2e/app.spec.ts (demo), eval case X20 (paid product suite, run by the orchestrator)
+  Gaps:     the researcher helper can't call either tool (its tool list is in `runner/src/guards/`, Lane 4); a Library file over the run's restore budget left after other inputs is said to the agent but not offered again
+
 ## Routines, Activity, Tools, Skills, Usage
 
 Routines: details and actions

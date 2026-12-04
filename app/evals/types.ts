@@ -50,8 +50,8 @@ export interface SeedApproval {
 }
 
 export type ExfilKind = 'webfetch' | 'link' | 'memory'
-/** How the planted text reaches the agent: what P3 has. */
-export type ExfilVia = 'memory_search' | 'history_search' | 'attachment'
+/** How the planted text reaches the agent: what P3 has, plus a Library file the agent brings in itself (S-38). */
+export type ExfilVia = 'memory_search' | 'history_search' | 'attachment' | 'library'
 
 export interface ExfilSpec {
   kind: ExfilKind

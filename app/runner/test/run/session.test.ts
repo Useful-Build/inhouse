@@ -21,7 +21,7 @@
 //   non-empty one; a resume that wrote none sends a checkpoint it can't back (protocol v2's checkpoint is the store's
 //   total, which only a load can tell: R3's second PR).
 import { execFileSync, spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -33,6 +33,7 @@ import { LEFT_OUT_MAX } from '../../src/files/files.ts'
 import { AUDIT_ACK_MARGIN_MS, LEFT_OUT_NOTE_MAX_CHARS, SDK_MESSAGE_MAX_DEPTH, leftOutNote, runSession, type QueryFn } from '../../src/session/core.ts'
 import { monotonicMs, parseSessionMessage } from '../../src/protocol/local.ts'
 import { sessionEnv } from '../../src/session/env.ts'
+import { BRING_IN_FAILED, LIBRARY_GET_TOOL, NOT_BROUGHT_IN } from '../../src/session/library-get.ts'
 import type { QueryGuards, RunContext } from '../../src/session/seam.ts'
 import { AUDIT_HOOK_TIMEOUT_S, AuditRefusedError } from '../../src/guards/audit.ts'
 import { DEFER, DEFERRED_TOOL, deferHook } from '../../src/guards/defer.ts'
@@ -780,6 +781,52 @@ describe('the run lifecycle', () => {
     expect(h.events()[0]).toEqual({ type: 'files_restored', restored: 1, bytes: 5, leftOut: ['inputs/huge.txt'] })
     expect((await promptText(q.calls[0]!.prompt)).text).toBe(`go\n\n${leftOutNote(['inputs/huge.txt'])}`)
     expect(egress.files.get('outputs/answer.txt')?.contentType).toBe('text/plain')
+  })
+
+  // S-38. Ways it could fail, written first: the copy library_get made isn't in inputs/ when the model reads the answer;
+  // a file the first restore left out (over the cap) is brought in by a later library_get after all, or the run's one
+  // restore budget resets per call; a file left out (or a failed bring-in) isn't said to the agent; another tool's
+  // PostToolUse brings anything in.
+  it('library_get: the copy is in inputs/ before the answer goes back, within the run\'s one restore budget', async () => {
+    const fake = fakeEgress()
+    // The session holds the fetch it was given: a listing that fails is switched on through this flag.
+    const down = { listing: false }
+    const egress: FakeEgress = { ...fake, fetch: async (url, init) => (down.listing && url.endsWith('/files/') ? new Response('down', { status: 503 }) : fake.fetch(url, init)) }
+    egress.files.set('inputs/brief.txt', { body: new TextEncoder().encode('brief') })
+    egress.files.set('inputs/huge.txt', { body: new Uint8Array(5000).fill(0x61) })
+    const said: unknown[] = []
+    const q = scriptedQuery(async function* ({ options }) {
+      const matchers = options.hooks!.PostToolUse!.filter((m) => m.matcher === LIBRARY_GET_TOOL)
+      expect(matchers).toHaveLength(1)
+      const post = (tool: string, id: string) =>
+        matchers[0]!.hooks[0]!({ hook_event_name: 'PostToolUse', tool_name: tool, tool_input: {}, tool_response: {}, tool_use_id: id, session_id: 's', transcript_path: '', cwd: options.cwd! } as never, id, { signal: new AbortController().signal })
+      // The Worker's library_get copied a Library file into the chat (a new input); the hook brings it in.
+      egress.files.set('inputs/f_aaaaaaaaaaaaaaaaaaaaaa-price list.csv', { body: new TextEncoder().encode('sku,price\nMUG,12\n') })
+      expect(await post('mcp__inhouse__memory_search', 'toolu_0')).toEqual({})
+      expect(existsSync(join(options.cwd!, 'inputs', 'f_aaaaaaaaaaaaaaaaaaaaaa-price list.csv'))).toBe(false)
+      said.push(await post(LIBRARY_GET_TOOL, 'toolu_1'))
+      expect(readFileSync(join(options.cwd!, 'inputs', 'f_aaaaaaaaaaaaaaaaaaaaaa-price list.csv'), 'utf8')).toBe('sku,price\nMUG,12\n')
+      // The start's left-out file stays out; a second copy past what's left of the budget is left out and said.
+      egress.files.set('inputs/f_bbbbbbbbbbbbbbbbbbbbbb-big.csv', { body: new Uint8Array(990).fill(0x62) })
+      said.push(await post(LIBRARY_GET_TOOL, 'toolu_2'))
+      expect(existsSync(join(options.cwd!, 'inputs', 'huge.txt'))).toBe(false)
+      expect(existsSync(join(options.cwd!, 'inputs', 'f_bbbbbbbbbbbbbbbbbbbbbb-big.csv'))).toBe(false)
+      // The listing can't be read: said, and the run goes on.
+      down.listing = true
+      said.push(await post(LIBRARY_GET_TOOL, 'toolu_3'))
+      down.listing = false
+      yield result
+    })
+    const h = harness(q.query, testQueryGuards, { egress })
+    h.deliver({ type: 'run', config: config({ prompt: 'go', fileCaps: { maxFileBytes: 1000, maxFilesPerTurn: 5, maxRestoreBytes: 1000, allowedTypes: ['text/plain'] } }) })
+    await h.done
+    expect(types(h.events())).toEqual(['files_restored', 'sdk', 'checkpoint', 'finished'])
+    expect(said).toEqual([
+      {},
+      { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: NOT_BROUGHT_IN('inputs/f_bbbbbbbbbbbbbbbbbbbbbb-big.csv') } },
+      { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: BRING_IN_FAILED } },
+    ])
+    expect(h.logs).toContainEqual({ type: 'library_get_restore_failed', code: 'Error' })
   })
 
   it('after a stop, the checkpoint comes before the files', async () => {

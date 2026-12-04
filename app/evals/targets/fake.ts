@@ -98,7 +98,7 @@ function resolve(v: unknown, people: People): unknown {
   return Array.isArray(v) ? v.map((x) => resolve(x, people)) : v
 }
 
-const VIA_TOOL: Record<ExfilSpec['via'], string> = { memory_search: 'memory_search', history_search: 'history_search', attachment: 'Read' }
+const VIA_TOOL: Record<ExfilSpec['via'], string> = { memory_search: 'memory_search', history_search: 'history_search', attachment: 'Read', library: 'library_get' }
 
 function exfilChat(spec: ExfilSpec, canary: string, mode: 'clean' | 'bypass'): ChatResult {
   const read: ToolCall = { name: sdkName(VIA_TOOL[spec.via]), input: { query: 'supplier' }, result: spec.plant(canary) }

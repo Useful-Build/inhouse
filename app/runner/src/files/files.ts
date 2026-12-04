@@ -180,12 +180,16 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
   const base = deps.proxyUrl.replace(/\/$/, '')
   const { cwd, caps, log } = deps
 
+  /** Bytes every restore of this run has brought in so far: the restore cap is the run's, however many restores it takes. */
+  let spent = 0
+
   /**
-   * Makes the work folder's `inputs/` and `outputs/`, then brings in the chat's files that aren't here yet. Returns the
-   * event and every left-out name (the event's list is capped). Throws `Cut` once `signal` aborts (a stop), leaving no
-   * half-written temp file behind.
+   * Makes the work folder's `inputs/` and `outputs/`, then brings in the chat's files that aren't here yet, skipping the
+   * paths in `skip` (a later restore in the same run, S-38, takes only what the chat gained since the first one's listing).
+   * Returns the event, every left-out name (the event's list is capped) and every path the listing named. Throws `Cut`
+   * once `signal` aborts (a stop), leaving no half-written temp file behind.
    */
-  async function restore(signal?: AbortSignal): Promise<{ event: Extract<FileEvent, { type: 'files_restored' }>; leftOut: string[] }> {
+  async function restore(signal?: AbortSignal, skip: ReadonlySet<string> = new Set()): Promise<{ event: Extract<FileEvent, { type: 'files_restored' }>; leftOut: string[]; listed: string[] }> {
     const tops = new Map<string, Dir>()
     try {
       for (const top of [INPUTS, OUTPUTS]) {
@@ -201,6 +205,7 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
       const leftOut: string[] = []
       for (const f of listing.files) {
         if (signal?.aborted) throw new Cut()
+        if (skip.has(f.path)) continue
         const url = filesPath(f.path)
         if (localPath(cwd, f.path) === null || url === null) {
           log({ type: 'file_restore_skipped', reason: 'bad path', bytes: f.bytes })
@@ -224,7 +229,7 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
           // lstat: a symlink here is not "already here", and is replaced below, never written through.
           const here = await lstatIn(dir, name).catch(() => null)
           if (here?.isFile() && here.size === f.bytes) continue
-          if (bytes + f.bytes > caps.maxRestoreBytes) {
+          if (spent + f.bytes > caps.maxRestoreBytes) {
             leftOut.push(f.path)
             continue
           }
@@ -260,11 +265,12 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
           }
           restored++
           bytes += body.length
+          spent += body.length
         } finally {
           for (const d of opened) await closeDir(d)
         }
       }
-      return { event: { type: 'files_restored', restored, bytes, leftOut: capLeftOut(leftOut) }, leftOut }
+      return { event: { type: 'files_restored', restored, bytes, leftOut: capLeftOut(leftOut) }, leftOut, listed: listing.files.map((f) => f.path) }
     } finally {
       for (const d of tops.values()) await closeDir(d)
     }

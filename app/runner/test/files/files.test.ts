@@ -411,6 +411,34 @@ describe('restoring the chat files', () => {
     expect(gets()).toBe(before)
   })
 
+  // S-38: library_get's restores mid-run. The run's restores share one budget, and a later one skips what the first
+  // listing named (so a file left out at the start stays out), whatever the sizes and however many restores there are.
+  it.prop([fc.array(fc.array(fc.integer({ min: 1, max: 400 }), { maxLength: 4 }), { minLength: 1, maxLength: 5 }), fc.integer({ min: 0, max: 1200 })], { numRuns: 60 })(
+    "a run's restores stay within one budget; a later one skips the first listing's paths",
+    async (rounds, cap) => {
+      rmSync(join(cwd, 'inputs'), { recursive: true, force: true })
+      egress.files.clear()
+      const { f } = files(caps({ maxRestoreBytes: cap }))
+      let first: Set<string> | null = null
+      const leftOut = new Set<string>()
+      let total = 0
+      for (const [r, sizes] of rounds.entries()) {
+        for (const [i, size] of sizes.entries()) egress.files.set(`inputs/r${r}-${i}.pdf`, { body: new Uint8Array(size) })
+        const got = await f.restore(undefined, first ?? new Set())
+        if (first === null) first = new Set(got.listed)
+        total += got.event.bytes
+        for (const p of got.leftOut) leftOut.add(p)
+        expect(got.leftOut.some((p) => first!.has(p)) && r > 0).toBe(false)
+      }
+      expect(total).toBeLessThanOrEqual(cap)
+      const here = existsSync(join(cwd, 'inputs')) ? readdirSync(join(cwd, 'inputs')).map((n) => `inputs/${n}`) : []
+      expect(here.reduce((s, p) => s + egress.files.get(p)!.body.length, 0)).toBe(total)
+      // Every listed file is here or was left out, exactly once.
+      expect(new Set([...here, ...leftOut])).toEqual(new Set(egress.files.keys()))
+      expect(here.some((p) => leftOut.has(p))).toBe(false)
+    },
+  )
+
   it('a restored file is not saved again at the run end', async () => {
     egress.files.set('outputs/x.pdf', { body: new Uint8Array(PDF) })
     await files().f.restore()

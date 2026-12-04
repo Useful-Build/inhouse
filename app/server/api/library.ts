@@ -66,8 +66,8 @@ export async function downloadLibraryFile(c: ApiCtx): Promise<Response> {
   const id = FileIdSchema.safeParse(c.params.id)
   if (!id.success) return apiError('not_found')
   const library = storesOf(c).library
-  const row = await library.byId(id.data)
-  if (!row || row.deleted_at_ms !== null) return apiError('not_found')
+  const row = await library.live(id.data)
+  if (!row) return apiError('not_found')
   const o = await library.readObject(row)
   if (!o) return apiError('not_found')
   return new Response(o.body, {

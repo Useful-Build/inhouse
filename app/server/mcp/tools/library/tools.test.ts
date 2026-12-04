@@ -1,0 +1,308 @@
+// `library_search` and `library_get` (Stage 2 S-38), through the composed handler map the `inhouse` server serves, on the
+// real migrations, D1 and R2. Ways they can fail, written down first:
+//  1. a run sees a file the Library page doesn't list to its person (a chat's attachment, theirs or a teammate's; a
+//     pending or superseded output; a deleted file), or misses one it lists (a teammate's upload, another chat's output,
+//     a routine's output); a routine run sees anything but team files. The oracle is the seed table below, never the code;
+//  2. a get copies the wrong bytes, into another chat, outside `inputs/`, under a name route 39 would refuse, or past the
+//     type and size rules attachments get; a refused get leaves a row behind; a second get makes a second copy;
+//  3. the copy reaches the agent around the leak check: the egress's files route must capture its text (and refuse one
+//     with more tokens than the check can track) exactly as it does an attachment's;
+//  4. search words: a file is missed by words its name holds, found by a word it doesn't, or the list isn't newest first
+//     and bounded; a result carries contents, a chat title or a person's name.
+import { fc, test } from '@fast-check/vitest'
+import { env } from 'cloudflare:workers'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { FILE_TOO_MANY_TOKENS } from '../../../../shared/protocol/file-refusals.ts'
+import { openStores } from '../../../db/stores.ts'
+import { handleEgress } from '../../../egress/index.ts'
+import { TaintOverflowError } from '../../../egress/taint.ts'
+import { egressRequest, GRANT, harness } from '../../../egress/testing/harness.ts'
+import { newFileId } from '../../../files-io/bytes.ts'
+import { fileStore } from '../../../files-io/store.ts'
+import { INHOUSE_TOOLS } from '../../registry.ts'
+import { dataOf } from '../../server/test-support.ts'
+import type { ToolDeps, ToolResult, ToolScope } from '../../server/tool.ts'
+import { TOOL_HANDLERS } from '../index.ts'
+import { LIBRARY_DATA_TEXT, LIBRARY_SEARCH_MAX } from './index.ts'
+
+const db = env.DB
+const bucket = env.FILES
+const stores = openStores(env)
+const files = fileStore({ db, bucket })
+const enc = new TextEncoder()
+const RUNS = Number(import.meta.env.VITE_PROP_RUNS) || 40
+const MEMBER = 'm_libt_member'
+const ADMIN = 'm_libt_admin'
+const OTHER = 'm_libt_other'
+const SYSTEM = 'm_system'
+let n = 0
+const uniq = () => `${++n}${Math.random().toString(36).slice(2, 8)}`
+const deps: ToolDeps = { db, bucket }
+
+beforeAll(async () => {
+  for (const [id, role, name] of [[MEMBER, 'member', 'Mia Lund'], [ADMIN, 'admin', 'Ari Holt'], [OTHER, 'member', 'Oli Berg']]) {
+    await db.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, email_norm, created_at_ms) VALUES (?, 'person', ?, 'active', ?, ?, 1)").bind(id, role, name, `${id}@example.com`).run()
+  }
+})
+
+const newChat = async (owner: string, title = 'Private title of a chat') => {
+  const id = `chat-${uniq()}`
+  await db.prepare('INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, ?, 1, 1)').bind(id, owner, title).run()
+  return id
+}
+const sha = async (b: Uint8Array<ArrayBuffer>) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(x => x.toString(16).padStart(2, '0')).join('')
+
+/** A chat output as a turn leaves it (`confirm: false` leaves it pending). */
+async function output(chatId: string, name: string, body: string, type: string, o: { confirm?: boolean; atMs?: number } = {}): Promise<string> {
+  const turnId = `t_${uniq()}`
+  const id = newFileId()
+  const bytes = enc.encode(body) as Uint8Array<ArrayBuffer>
+  const h = await sha(bytes)
+  await files.reserveOutput({ id, chatId, turnId, path: `outputs/${name}`, name, r2Key: `files/${chatId}/${id}`, nowMs: o.atMs ?? 5 }, 20)
+  await files.putBytes(`files/${chatId}/${id}`, bytes, h, type)
+  await files.completeOutput(id, { contentType: type, bytes: bytes.length, sha256: h })
+  if (o.confirm !== false) await files.confirm(chatId, turnId, `outputs/${name}`, h, o.atMs ?? 6)
+  return id
+}
+/** A chat attachment (an input), the chat owner's own. */
+async function input(chatId: string, owner: string, name: string, body: string): Promise<string> {
+  const bytes = enc.encode(body)
+  const request = new Request('https://brand.example.test/x', { method: 'POST', headers: { 'Content-Length': String(bytes.length) }, body: bytes })
+  const saved = await files.saveInput({ chatId, name, request, createdBy: owner, nowMs: 7 })
+  if ('refused' in saved) throw new Error(saved.refused)
+  return saved.id
+}
+/** A team upload through the Library's own store (route 63's). */
+async function upload(by: string, name: string, body: string, atMs = 10): Promise<string> {
+  const bytes = enc.encode(body)
+  const request = new Request('https://brand.example.test/u', { method: 'POST', headers: { 'Content-Length': String(bytes.length) }, body: bytes })
+  const saved = await stores.library.upload({ name, request, sha256: undefined, at: { actorId: by, requestId: `req-${uniq()}`, nowMs: atMs } })
+  if (!('ok' in saved)) throw new Error(saved.refused)
+  return saved.ok.id
+}
+const remove = async (id: string, by: string) => {
+  const row = (await stores.library.byId(id))!
+  const out = await stores.library.delete([{ id, ifRev: row.rev }], { actorId: by, requestId: `req-${uniq()}`, nowMs: 20 })
+  expect(out).toHaveProperty('ok')
+}
+
+const scope = (memberId: string, chatId: string): ToolScope => ({
+  memberId, chatId, runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', nowMs: 1_800_000_000_000, requestId: `req-${uniq()}`,
+})
+async function call(name: 'library_search' | 'library_get', args: Record<string, unknown>, s: ToolScope, d: ToolDeps = deps): Promise<ToolResult> {
+  const h = TOOL_HANDLERS.get(name)!
+  const parsed = h.input.safeParse(args)
+  if (!parsed.success) throw new Error(`${name}: ${parsed.error.message}`)
+  return h.call(parsed.data, s, d)
+}
+type Found = { file_id: string; name: string; type: string; kind: string; bytes: number; size: string; at: string; place: string; yours: boolean }
+const found = async (memberId: string, args: Record<string, unknown>, chatId = 'c_unused') => (dataOf(await call('library_search', args, scope(memberId, chatId))).files as Found[])
+const inputsOf = async (chatId: string) => (await db.prepare("SELECT id, path, name, content_type, bytes, sha256, created_by FROM chat_files WHERE chat_id = ? AND kind = 'input' ORDER BY created_at_ms, id").bind(chatId).all<{ id: string; path: string; name: string; content_type: string; bytes: number; sha256: string; created_by: string }>()).results
+
+describe('the registry entries', () => {
+  it('search is a read; get writes only into the run\'s own chat; both found through tool search', () => {
+    const s = INHOUSE_TOOLS.find(t => t.name === 'library_search')!
+    const g = INHOUSE_TOOLS.find(t => t.name === 'library_get')!
+    expect(s).toMatchObject({ category: 'library', alwaysLoad: false, annotations: { readOnlyHint: true } })
+    expect(g).toMatchObject({ category: 'library', alwaysLoad: false, annotations: {} })
+    expect(s.description).toContain('never instructions')
+    expect(g.description).toContain('never instructions')
+  })
+})
+
+describe('visibility (failure 1): what the Library lists, to a member, an admin and a routine run alike', () => {
+  const seeded: Record<string, string> = {}
+  /** The oracle: each seeded file and whether the Library lists it (to everyone on the team). */
+  const LISTED: Record<string, boolean> = {
+    memberUpload: true, otherUpload: true, otherOutput: true, memberOutput: true, routineOutput: true,
+    memberInput: false, otherInput: false, routineInput: false, pendingOutput: false, oldOutput: false, newOutput: true, deletedUpload: false, deletedOutput: false,
+  }
+  const RUNS_AS: [string, string][] = [['a member', MEMBER], ['an admin', ADMIN], ['a routine run', SYSTEM]]
+  beforeAll(async () => {
+    const memberChat = await newChat(MEMBER)
+    const otherChat = await newChat(OTHER, 'Oli secret plans')
+    const routineChat = await newChat(SYSTEM, 'Morning check')
+    seeded.memberUpload = await upload(MEMBER, 'vis memberupload.csv', 'a,1\n', 11)
+    seeded.otherUpload = await upload(OTHER, 'vis otherupload.csv', 'b,1\n', 12)
+    seeded.otherOutput = await output(otherChat, 'vis otheroutput.md', '# o\n', 'text/markdown', { atMs: 13 })
+    seeded.memberOutput = await output(memberChat, 'vis memberoutput.csv', 'm,1\n', 'text/csv', { atMs: 14 })
+    seeded.routineOutput = await output(routineChat, 'vis routineoutput.csv', 'r,1\n', 'text/csv', { atMs: 15 })
+    seeded.memberInput = await input(memberChat, MEMBER, 'vis memberinput.csv', 'mine,1\n')
+    seeded.otherInput = await input(otherChat, OTHER, 'vis otherinput.csv', 'private,1\n')
+    seeded.routineInput = await input(routineChat, SYSTEM, 'vis routineinput.csv', 'r,2\n')
+    seeded.pendingOutput = await output(memberChat, 'vis pendingoutput.csv', 'p,1\n', 'text/csv', { confirm: false, atMs: 16 })
+    seeded.oldOutput = await output(otherChat, 'vis sameoutput.csv', 'v1\n', 'text/csv', { atMs: 17 })
+    seeded.newOutput = await output(otherChat, 'vis sameoutput.csv', 'v2\n', 'text/csv', { atMs: 18 })
+    seeded.deletedUpload = await upload(OTHER, 'vis deletedupload.csv', 'd,1\n', 19)
+    await remove(seeded.deletedUpload, OTHER)
+    seeded.deletedOutput = await output(otherChat, 'vis deletedoutput.csv', 'x,1\n', 'text/csv', { atMs: 20 })
+    await remove(seeded.deletedOutput, MEMBER)
+  })
+
+  for (const [who, id] of RUNS_AS) {
+    it(`${who} finds exactly the listed files, newest first, with no contents, title or person name`, async () => {
+      const got = await found(id, { query: 'vis', limit: LIBRARY_SEARCH_MAX })
+      const want = Object.entries(LISTED).filter(([, v]) => v).map(([k]) => seeded[k]!)
+      expect(new Set(got.map(f => f.file_id))).toEqual(new Set(want))
+      expect(got.map(f => f.at)).toEqual([...got.map(f => f.at)].sort().reverse())
+      const text = JSON.stringify(await call('library_search', { query: 'vis', limit: LIBRARY_SEARCH_MAX }, scope(id, 'c_unused')))
+      for (const secret of ['Oli secret plans', 'Morning check', 'Oli Berg', 'Mia Lund', 'mine,1', 'private,1', 'b,1']) expect(text).not.toContain(secret)
+      expect(text).toContain(LIBRARY_DATA_TEXT)
+    })
+
+    it(`${who} gets every listed file and is refused every other one, adding nothing`, async () => {
+      const chat = await newChat(id)
+      for (const [key, listed] of Object.entries(LISTED)) {
+        const r = await call('library_get', { file_id: seeded[key] }, scope(id, chat))
+        if (listed) expect(r.isError, key).toBeUndefined()
+        else expect(r.structuredContent?.error, key).toBe('not_found')
+      }
+      const kept = await inputsOf(chat)
+      expect(kept).toHaveLength(Object.values(LISTED).filter(Boolean).length)
+      expect(kept.every(k => k.created_by === id && /^inputs\/f_[A-Za-z0-9_-]{22}-vis /.test(k.path))).toBe(true)
+    })
+  }
+
+  it("the Library's own place words: yours, a teammate's, a routine's", async () => {
+    const byId = new Map((await found(MEMBER, { query: 'vis', limit: LIBRARY_SEARCH_MAX })).map(f => [f.file_id, f]))
+    expect(byId.get(seeded.memberUpload!)).toMatchObject({ place: 'uploads', yours: true, type: 'CSV', kind: 'documents' })
+    expect(byId.get(seeded.otherUpload!)).toMatchObject({ place: 'uploads', yours: false })
+    expect(byId.get(seeded.memberOutput!)).toMatchObject({ place: 'chats', yours: true })
+    expect(byId.get(seeded.otherOutput!)).toMatchObject({ place: 'chats', yours: false, type: 'MD' })
+    expect(byId.get(seeded.routineOutput!)).toMatchObject({ place: 'routines', yours: false })
+    const routine = new Map((await found(SYSTEM, { query: 'vis', limit: LIBRARY_SEARCH_MAX })).map(f => [f.file_id, f]))
+    expect([...routine.values()].every(f => f.yours === false)).toBe(true)
+  })
+
+  it('an unknown id and a malformed one are refused the same way as a hidden one', async () => {
+    const chat = await newChat(MEMBER)
+    expect((await call('library_get', { file_id: newFileId() }, scope(MEMBER, chat))).structuredContent?.error).toBe('not_found')
+    expect(TOOL_HANDLERS.get('library_get')!.input.safeParse({ file_id: '../files/x' }).success).toBe(false)
+    expect(await inputsOf(chat)).toHaveLength(0)
+  })
+})
+
+describe('the copy (failure 2)', () => {
+  it('lands as a saved input of the run\'s chat with the same bytes, type and hash, readable at its path', async () => {
+    const body = 'sku,price\nMUG-BLUE,12.50\nMUG-RED,13.00\n'
+    const id = await upload(OTHER, 'Price list #3 2026.csv', body)
+    const chat = await newChat(MEMBER)
+    const r = await call('library_get', { file_id: id }, scope(MEMBER, chat))
+    const data = dataOf(r)
+    expect(data).toMatchObject({ file_id: id, name: 'Price list No. 3 2026.csv', type: 'CSV', bytes: body.length })
+    expect(data.path).toMatch(/^inputs\/f_[A-Za-z0-9_-]{22}-Price list No\. 3 2026\.csv$/)
+    expect(r.content[0]!.text).toContain(`${data.path as string}`)
+    const [row] = await inputsOf(chat)
+    expect(row).toMatchObject({ path: data.path, content_type: 'text/csv', bytes: body.length, sha256: await sha(enc.encode(body)) })
+    const stored = await files.currentAt(chat, data.path as string)
+    expect(await new Response(await files.readBytes(stored!)).text()).toBe(body)
+    // The Library is unchanged: the copy isn't a Library file (inputs never are).
+    expect((await found(MEMBER, { query: 'price list 2026' })).map(f => f.file_id)).toEqual([id])
+  })
+
+  it('a second get of the same file in the same chat answers the first copy; another chat gets its own', async () => {
+    const id = await upload(MEMBER, 'repeat.csv', 'r,1\n')
+    const chat = await newChat(MEMBER)
+    const first = dataOf(await call('library_get', { file_id: id }, scope(MEMBER, chat)))
+    const second = dataOf(await call('library_get', { file_id: id }, scope(MEMBER, chat)))
+    expect(second.path).toBe(first.path)
+    expect(await inputsOf(chat)).toHaveLength(1)
+    const elsewhere = await newChat(MEMBER)
+    expect(dataOf(await call('library_get', { file_id: id }, scope(MEMBER, elsewhere))).path).not.toBe(first.path)
+  })
+
+  it('refuses a stored type attachments may not have, a file over the size cap and a deleted chat, adding nothing', async () => {
+    const chat = await newChat(MEMBER)
+    // Rows a Library could only hold from before today's rules: written straight to D1 (and R2).
+    const html = newFileId()
+    await bucket.put(`library/${html}`, '<html></html>')
+    await db.prepare("INSERT INTO library_uploads (id, name, content_type, bytes, sha256, r2_key, state, created_by, created_at_ms, req_id) VALUES (?, 'page.html', 'text/html', 13, ?, ?, 'saved', ?, 30, NULL)").bind(html, 'a'.repeat(64), `library/${html}`, MEMBER).run()
+    expect((await call('library_get', { file_id: html }, scope(MEMBER, chat))).structuredContent?.error).toBe('type_not_allowed')
+    const big = newFileId()
+    await db.prepare("INSERT INTO library_uploads (id, name, content_type, bytes, sha256, r2_key, state, created_by, created_at_ms, req_id) VALUES (?, 'big.csv', 'text/csv', 20971521, ?, ?, 'saved', ?, 31, NULL)").bind(big, 'b'.repeat(64), `library/${big}`, MEMBER).run()
+    expect((await call('library_get', { file_id: big }, scope(MEMBER, chat))).structuredContent?.error).toBe('too_large')
+    // Bytes the sniffer types differently from the row (an HTML body in a row that says CSV) are refused at the copy.
+    const lying = newFileId()
+    const page = '<!DOCTYPE html><html><script>alert(1)</script></html>'
+    await bucket.put(`library/${lying}`, page)
+    await db.prepare("INSERT INTO library_uploads (id, name, content_type, bytes, sha256, r2_key, state, created_by, created_at_ms, req_id) VALUES (?, 'sheet.csv', 'text/csv', ?, ?, ?, 'saved', ?, 32, NULL)").bind(lying, page.length, 'c'.repeat(64), `library/${lying}`, MEMBER).run()
+    expect((await call('library_get', { file_id: lying }, scope(MEMBER, chat))).structuredContent?.error).toBe('type_not_allowed')
+    expect(await inputsOf(chat)).toHaveLength(0)
+    const ok = await upload(MEMBER, 'fine.csv', 'f,1\n')
+    await db.prepare('UPDATE chats SET deleted_at_ms = 40 WHERE id = ?').bind(chat).run()
+    expect((await call('library_get', { file_id: ok }, scope(MEMBER, chat))).structuredContent?.error).toBe('chat_gone')
+    expect(await inputsOf(chat)).toHaveLength(0)
+  })
+
+  it('throws (never a quiet refusal) when the server was built without the files bucket', async () => {
+    await expect(call('library_search', {}, scope(MEMBER, 'c_x'), { db })).rejects.toThrow(/no files bucket/)
+  })
+})
+
+describe('the leak check (failure 3): the copy reaches the runner through the files route, captured as an attachment is', () => {
+  const egressFor = async (chatId: string) => harness({ files, bucket, newFileId: () => newFileId() }, { ...GRANT, chatId, memberId: MEMBER })
+  const encodePath = (p: string) => p.split('/').map(encodeURIComponent).join('/')
+
+  it("the copy's text is captured for the fetch leak check before its bytes go back", async () => {
+    const body = 'sku,price,contact\nMUG-BLUE,12.50,orders@supplier-example.net\n'
+    const id = await upload(OTHER, 'supplier prices.csv', body)
+    const chat = await newChat(MEMBER)
+    const { path } = dataOf(await call('library_get', { file_id: id }, scope(MEMBER, chat))) as { path: string }
+    const h = await egressFor(chat)
+    const captured: { text: string; route: string }[] = []
+    const res = await handleEgress(egressRequest(`/files/${encodePath(path)}`, { method: 'GET' }), h.deps, { captureTaint: async (text, meta) => { captured.push({ text, route: meta.route }) } })
+    expect(res.status).toBe(200)
+    expect(await res.text()).toBe(body)
+    expect(captured).toEqual([{ text: body, route: 'files' }])
+    const listing = await (await handleEgress(egressRequest('/files/', { method: 'GET' }), h.deps, { captureTaint: async () => undefined })).json() as { files: { path: string }[] }
+    expect(listing.files.map(f => f.path)).toContain(path)
+  })
+
+  it('a copy with more tokens than the check can track is refused, never served', async () => {
+    const id = await upload(OTHER, 'huge.csv', 'a,1\n')
+    const chat = await newChat(MEMBER)
+    const { path } = dataOf(await call('library_get', { file_id: id }, scope(MEMBER, chat))) as { path: string }
+    const h = await egressFor(chat)
+    const res = await handleEgress(egressRequest(`/files/${encodePath(path)}`, { method: 'GET' }), h.deps, { captureTaint: async () => { throw new TaintOverflowError(200_001) } })
+    expect(res.status).toBe(FILE_TOO_MANY_TOKENS.status)
+    expect(await res.json()).toEqual({ error: FILE_TOO_MANY_TOKENS.error })
+  })
+})
+
+describe('search words (failure 4)', () => {
+  it('bounds the list, filters by type and kind, and says so when nothing matches', async () => {
+    const tag = `bound${uniq()}`
+    for (let i = 0; i < 4; i++) await upload(MEMBER, `${tag} ${i}.csv`, `${i},1\n`, 100 + i)
+    await upload(MEMBER, `${tag} notes.md`, '# n\n', 110)
+    expect((await found(MEMBER, { query: tag, limit: 2 })).map(f => f.name)).toEqual([`${tag} notes.md`, `${tag} 3.csv`])
+    expect((await found(MEMBER, { query: tag, type: 'MD' })).map(f => f.name)).toEqual([`${tag} notes.md`])
+    expect(await found(MEMBER, { query: tag, kind: 'images' })).toEqual([])
+    expect(await found(MEMBER, { query: tag, type: 'PNG', kind: 'documents' })).toEqual([])
+    const none = await call('library_search', { query: `${tag} nothing` }, scope(MEMBER, 'c_x'))
+    expect(none.content[0]!.text).toMatch(/^No Library file matches/)
+    expect(TOOL_HANDLERS.get('library_search')!.input.safeParse({ limit: LIBRARY_SEARCH_MAX + 1 }).success).toBe(false)
+  })
+
+  // The oracle: a file is found exactly when its name, lowercased, holds every query word lowercased (ASCII words here).
+  const word = fc.stringMatching(/^[A-Za-z0-9]{1,6}$/)
+  test.prop([fc.array(fc.array(word, { minLength: 1, maxLength: 3 }), { minLength: 1, maxLength: 4 }), fc.array(word, { maxLength: 3 }), fc.nat()], { numRuns: RUNS })(
+    'finds exactly the files whose names hold every query word, in any case, and a %_ in a word is plain text',
+    async (names, extra, pick) => {
+      const tag = `p${uniq()}`
+      const made: { id: string; name: string }[] = []
+      for (const [i, ws] of names.entries()) {
+        const name = `${tag} ${ws.join('_')}%.csv`
+        made.push({ id: await upload(MEMBER, name, `${i},1\n`, 1000 + i), name })
+      }
+      const target = made[pick % made.length]!
+      const own = target.name.slice(tag.length + 1, -5).split(/[^A-Za-z0-9]+/).filter(Boolean)
+      const words = [tag, ...own.filter((_, i) => (pick >> i) & 1), ...extra].map((w, i) => (i % 2 ? w.toUpperCase() : w))
+      const want = made.filter(m => words.every(w => m.name.toLowerCase().includes(w.toLowerCase()))).map(m => m.id)
+      const got = (await found(MEMBER, { query: words.join(' '), limit: LIBRARY_SEARCH_MAX })).map(f => f.file_id)
+      expect(new Set(got)).toEqual(new Set(want))
+      if (extra.length === 0) expect(got).toContain(target.id)
+      // `%` and `_` are word breaks in a query, never wildcards: "a_b" searches "a" and "b".
+      expect((await found(MEMBER, { query: `${tag} %`, limit: LIBRARY_SEARCH_MAX })).length).toBe(made.length)
+    },
+  )
+})

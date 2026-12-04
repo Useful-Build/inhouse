@@ -47,6 +47,8 @@ export interface LibraryRow {
   created_by: string | null
   /** The chat owner's (an output) or uploader's (an upload) current name; null for a former member. */
   person_name: string | null
+  /** The SHA-256 (hex) of the file's bytes, as its row keeps it. */
+  sha256: string
   /** The file's revision: its mark's, else 1. */
   rev: number
   deleted_at_ms: number | null
@@ -68,12 +70,12 @@ const LISTED = `
     SELECT 'chat' AS source, f.id AS id, f.name AS name, f.content_type AS content_type, f.bytes AS bytes,
       f.created_at_ms AS at_ms, f.r2_key AS r2_key, f.chat_id AS chat_id, c.owner_id AS owner_id, COALESCE(c.custom_title, c.title) AS chat_title,
       CASE WHEN c.deleted_at_ms IS NULL THEN 0 ELSE 1 END AS chat_deleted, NULL AS created_by,
-      (SELECT p.name FROM members p WHERE p.id = c.owner_id AND p.pseudonymised_at_ms IS NULL) AS person_name
+      (SELECT p.name FROM members p WHERE p.id = c.owner_id AND p.pseudonymised_at_ms IS NULL) AS person_name, f.sha256 AS sha256
     FROM chat_files f JOIN chats c ON c.id = f.chat_id
     WHERE f.kind = 'output' AND f.state = 'saved' AND f.replaced_at_ms IS NULL
     UNION ALL
     SELECT 'upload', u.id, u.name, u.content_type, u.bytes, u.created_at_ms, u.r2_key, NULL, NULL, NULL, NULL, u.created_by,
-      (SELECT p.name FROM members p WHERE p.id = u.created_by AND p.pseudonymised_at_ms IS NULL)
+      (SELECT p.name FROM members p WHERE p.id = u.created_by AND p.pseudonymised_at_ms IS NULL), u.sha256
     FROM library_uploads u WHERE u.state = 'saved'
   ) x LEFT JOIN library_marks m ON m.file_id = x.id AND m.source = x.source`
 
@@ -178,6 +180,32 @@ export function libraryStore({ db, bucket }: { db: D1Database; bucket: Pick<Keye
     /** One listed file (deleted or not), or null. */
     async byId(id: string): Promise<LibraryRow | null> {
       return (await resolve([id])).get(id) ?? null
+    },
+
+    /**
+     * A file whose bytes the Library serves (route 64's rule): listed and not deleted, else null. Whoever may open the
+     * Library may have it: the list is the team's (BD11), so a member, an admin and a routine run see the same files.
+     */
+    async live(id: string): Promise<LibraryRow | null> {
+      const row = (await resolve([id])).get(id)
+      return row && row.deleted_at_ms === null ? row : null
+    },
+
+    /**
+     * The live (not deleted) listed files whose name holds every one of `words` (ASCII letters in any case; no words: every file), of these
+     * types when `types` is given, newest first (ties by id), at most `limit`: the Library's own list, searched by name
+     * (S-38's `library_search`).
+     */
+    async find(q: { words: readonly string[]; types: readonly string[] | null; limit: number }): Promise<LibraryRow[]> {
+      // LIKE is ASCII case-insensitive in SQLite; `\` escapes a word's own `%` and `_`.
+      const like = q.words.map(w => `%${w.toLowerCase().replace(/[\\%_]/g, c => `\\${c}`)}%`)
+      return all<LibraryRow>(db, stmt(
+        `SELECT * FROM (${LISTED}) WHERE deleted_at_ms IS NULL
+          AND (SELECT COUNT(*) FROM json_each(?) w WHERE lower(name) LIKE w.value ESCAPE '\\') = ?
+          AND (? IS NULL OR content_type IN (SELECT value FROM json_each(?)))
+          ORDER BY at_ms DESC, id DESC LIMIT ?`,
+        JSON.stringify(like), like.length, q.types === null ? null : 1, JSON.stringify(q.types ?? []), q.limit,
+      ))
     },
 
     /** A file's bytes with their stored size, or null when R2 has none. */

@@ -633,8 +633,9 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
     const s = pick(match) as { thinking: string[]; delayMs: number; reply: { text: string }[]; trace: string }
     return re.test(q) ? { thinking: s.thinking, delayMs: s.delayMs, trace: h.k.traceKey(s.trace), parts: [text(s.reply[0].text)] } : null
   }
-  // "Black Friday" is checked before "Friday", so the dictated question gets its own answer.
-  const scripted = plain('refund', /refund/i) ?? plain('black friday|run out', /black friday|run out/i) ?? plain('friday|feature|email', /friday|feature|email/i)
+  // "Black Friday" is checked before "Friday", so the dictated question gets its own answer. A Library ask (S-38's
+  // library_search and library_get) comes first: "the price list I uploaded" names no other script's words.
+  const scripted = plain('price list|uploaded|library', /price list|\buploaded\b|from the library/i) ?? plain('refund', /refund/i) ?? plain('black friday|run out', /black friday|run out/i) ?? plain('friday|feature|email', /friday|feature|email/i)
   if (scripted) return scripted
   // Off-script (decision D8): what the agent can't answer from the tools, then the suggested questions as chips.
   // The tools it can read now: not the one whose login expired.
