@@ -68,7 +68,7 @@ async function startProbe(page: Page) {
         folded: !!row?.querySelector('[data-steps][data-folded]'), ended,
       })
       if (endedAt !== null && t - endedAt >= afterMs) {
-        const final = logEl.querySelector('[data-answer-card]')
+        const final = [...logEl.querySelectorAll('[data-answer-card]')].at(-1)
         const fid = final?.getAttribute('data-part-id')
         // The card is the very element its note was.
         w.__probe.cardFirstSeenAsNote = !!fid && w.__seen.get(fid) === final
@@ -105,7 +105,8 @@ test('notes are bubbles while live, fold into the steps row at turn end, and the
   expect(end.folded && end.notes === 0).toBe(true)
   const row = log(page).locator('[data-steps]')
   await expect(row.locator('[data-steps-label]')).toHaveText('3 updates · 3 steps')
-  const card = log(page).locator('[data-answer-card]')
+  // The newest answer card (the chat's earlier answers have theirs).
+  const card = log(page).locator('[data-answer-card]').last()
   await expect(card).toContainText(ANSWER)
   for (const n of NOTES) await expect(log(page).getByText(n)).toHaveCount(0)
 
@@ -136,7 +137,7 @@ test('with reduced motion the fold happens at once: nothing slides, the card sti
   await page.setViewportSize({ width: 390, height: 844 })
   const p = await ask(page)
   expect(p.slides).toBe(0)
-  const id = await log(page).locator('[data-answer-card]').getAttribute('data-part-id')
+  const id = await log(page).locator('[data-answer-card]').last().getAttribute('data-part-id')
   const tops = p.frames.filter(f => f.card === id && f.top !== null).map(f => f.top!)
   expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(0.5)
   await expect(log(page).locator('[data-steps-label]')).toHaveText('3 updates · 3 steps')

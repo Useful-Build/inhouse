@@ -88,6 +88,8 @@ describe('stepsShown', () => {
     expect(h.n).toBe(2)
     expect(flatten(h.tree)).toHaveLength(2)
     expect(stepsShown(data, null, undefined).n).toBe(0)
+    // No step shown live (an answer that read nothing): the trace's rows, so the row and its Details are still there.
+    expect(stepsShown(data, nested, []).n).toBe(2)
   })
 })
 

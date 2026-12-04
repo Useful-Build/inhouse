@@ -67,8 +67,10 @@ export function StepsLine({ trace, traceId, live, notes = [], model, onToggle }:
   const openTrace = useUi(s => s.openTrace)
   const [open, setOpen] = useState(false)
   const rows = trace ? stepRows(ctx.data, trace) : null
-  // The steps listed, live ones while the view has them (the trace adds only its meta): a turn with none and no notes has no line.
+  // The steps listed, live ones while the view has any (the trace adds only its meta): a turn with none and no notes has no line.
   const { n, tree } = stepsShown(ctx.data, trace, live)
+  // Opened with notes: each note with the live steps that followed it, when any showed live; else the notes, then the trace's.
+  const byNote = live !== undefined && live.length > 0
   if (n === 0 && notes.length === 0) return null
   const names = rows ? toolNames(ctx.data, rows) : []
   const liveTree = (steps: readonly TurnStep[]) => mapLiveStepsToTraceRows(ctx.data, steps, { outcome: 'done' })
@@ -96,14 +98,14 @@ export function StepsLine({ trace, traceId, live, notes = [], model, onToggle }:
           ? (
             <div data-fold-notes className="flex flex-col gap-2">
               {/* Each note with the steps it led to, as the turn went; a turn from history lists its notes, then its steps. */}
-              {(live ? noteGroups(notes, live) : [...notes.map(note => ({ note, steps: [] as TurnStep[] })), { note: null, steps: [] as TurnStep[] }]).map((g, i) => (
+              {(byNote ? noteGroups(notes, live) : [...notes.map(note => ({ note, steps: [] as TurnStep[] })), { note: null, steps: [] as TurnStep[] }]).map((g, i) => (
                 <div key={g.note?.id ?? `pre-${i}`} className="flex flex-col gap-1.5">
                   {g.note && g.note.part.type === 'text' && (
                     <div data-fold-note className="px-1 text-base leading-normal text-foreground-2 *:text-base *:leading-normal">
                       <AgentPart part={g.note.part} trace={g.note.trace} id={g.note.id} />
                     </div>
                   )}
-                  {live
+                  {byNote
                     ? g.steps.length > 0 && <div className="ml-2.5 border-l border-border pl-3.5"><StepBranch rows={liveTree(g.steps)} d={d} /></div>
                     : g.note === null && tree.length > 0 && <StepBranch rows={tree} d={d} />}
                 </div>

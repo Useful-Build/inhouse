@@ -216,11 +216,12 @@ export function mapLiveStepsToTraceRows(
 }
 
 /**
- * The finished steps row's rows and its count (U-02): the steps the view saw live while it has them (`live`), else the
- * trace's, the run's own root line left out. The count is the rows shown, so "2 steps" never opens to 4 rows.
+ * The finished steps row's rows and its count (U-02): the steps the view saw live while it has any (`live`), else the
+ * trace's, the run's own root line left out. The count is the rows shown, so "2 steps" never opens to 4 rows. A turn that
+ * showed no step live still gets its row from the trace, so its Details stay one click away.
  */
 export function stepsShown(data: AgentData, trace: Trace | null | undefined, live: readonly LiveStepInput[] | undefined): { n: number; tree: TraceRow[] } {
-  const tree = live ? mapLiveStepsToTraceRows(data, live, { outcome: 'done' })
+  const tree = live?.length ? mapLiveStepsToTraceRows(data, live, { outcome: 'done' })
     : trace ? mapTraceToTraceRows(data, trace).flatMap(r => (r.kind === 'root' ? r.children : [r])) : []
   const count = (rows: readonly TraceRow[]): number => rows.reduce((n, r) => n + 1 + count(r.children), 0)
   return { n: count(tree), tree }
