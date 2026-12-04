@@ -4,7 +4,8 @@
 //     answer (even one among public ones) or as a literal;
 //  2. an empty list, or none stored, lets any host through (P8a S: empty means no host); a list lets an unlisted host
 //     through or refuses a listed public one;
-//  3. a redirect to an unlisted host or a private address is followed; more than 3 hops are followed;
+//  3. a redirect to an unlisted host or a private address is followed; more than 5 hops are followed (S-28), or a hop up
+//     to the fifth skips a check (the off switch, the list, the leak check, DNS, the record);
 //  4. a method other than GET or HEAD, a port other than 443 or plain http passes;
 //  5. cookies or authorization reach the site; a body over 10 MB comes back whole;
 //  6. (P8a, the egress record) a request goes out unrecorded, a hop of a redirect included, or one whose record failed;
@@ -144,12 +145,46 @@ describe('listed hosts: every address check still runs (6.2, decision 20)', () =
     const good = await run('https://docs.example.com/b', { list: ALL, pages })
     expect(await good.res.text()).toBe('moved')
   })
-  it('at most 3 redirects', async () => {
+  /** A chain of `n` redirects on docs.example.com, `/r0` to `/r<n>`, which answers the page. */
+  const chain = (n: number): Record<string, () => Response> => {
     const pages: Record<string, () => Response> = {}
-    for (let i = 0; i < 5; i++) pages[`https://docs.example.com/r${i}`] = () => new Response(null, { status: 302, headers: { location: `/r${i + 1}` } })
-    const { res, fetched } = await run('https://docs.example.com/r0', { list: ALL, pages })
+    for (let i = 0; i < n; i++) pages[`https://docs.example.com/r${i}`] = () => new Response(null, { status: 302, headers: { location: `/r${i + 1}` } })
+    pages[`https://docs.example.com/r${n}`] = page('arrived')
+    return pages
+  }
+  it('follows 5 redirects (S-28), each hop recorded', async () => {
+    const { res, fetched, records } = await run('https://docs.example.com/r0', { list: ALL, pages: chain(5) })
+    expect(res.status).toBe(200)
+    expect(await res.text()).toBe('arrived')
+    expect(fetched.map(f => f.url)).toEqual([0, 1, 2, 3, 4, 5].map(i => `https://docs.example.com/r${i}`))
+    expect(records).toEqual(Array(6).fill({ host: 'docs.example.com', verdict: 'allowed', code: null }))
+  })
+  it('refuses the 6th redirect without fetching it', async () => {
+    const { res, fetched, records } = await run('https://docs.example.com/r0', { list: ALL, pages: chain(6) })
     expect(res.status).toBe(403)
-    expect(fetched).toHaveLength(4)
+    expect(await res.text()).toBe(webRefusalBody('redirects'))
+    expect(fetched.map(f => f.url)).toEqual([0, 1, 2, 3, 4, 5].map(i => `https://docs.example.com/r${i}`))
+    expect(records.at(-1)).toEqual({ host: 'docs.example.com', verdict: 'refused', code: 'redirects' })
+  })
+  it('checks every hop up to the 5th: the list, the leak check and the address each still stop the last one', async () => {
+    const lastHop = (to: string): Record<string, () => Response> => ({ ...chain(4), 'https://docs.example.com/r4': () => new Response(null, { status: 302, headers: { location: to } }) })
+    // An unlisted host, a private address and a URL that carries private data, each as the 5th redirect.
+    const unlisted = await run('https://docs.example.com/r0', { list: 'docs.example.com', pages: lastHop('https://other.example.org/b') })
+    expect(await unlisted.res.text()).toBe(webRefusalBody('not_listed'))
+    const privateHop = await run('https://docs.example.com/r0', { list: ALL, pages: lastHop('https://meta.example.com/latest') })
+    expect(await privateHop.res.text()).toBe(webRefusalBody('dns'))
+    for (const r of [unlisted, privateHop]) expect(r.fetched.map(f => f.url)).toEqual([0, 1, 2, 3, 4].map(i => `https://docs.example.com/r${i}`))
+    const leaky = lastHop('https://docs.example.com/out?d=secret-1001')
+    const checked: string[] = []
+    const { f, fetched } = net(PUBLIC_DNS, leaky)
+    const res = await handleWebFetch(new Request('https://docs.example.com/r0'), {
+      fetchOn: async () => true, hostList: async () => ALL, fetchMode: async () => 'list',
+      checkLeak: async u => { checked.push(u.href); return u.href.includes('secret-1001') },
+      fetch: f, log: () => {}, record: async () => {}, noteRecordFailure: async () => {}, waitUntil: () => {},
+    })
+    expect(await res.text()).toBe(webRefusalBody('leak'))
+    expect(checked).toEqual([...[0, 1, 2, 3, 4].map(i => `https://docs.example.com/r${i}`), 'https://docs.example.com/out?d=secret-1001'])
+    expect(fetched.map(f => f.url)).toEqual([0, 1, 2, 3, 4].map(i => `https://docs.example.com/r${i}`))
   })
 })
 

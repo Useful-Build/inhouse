@@ -7,7 +7,8 @@
 //    Inhouse team stored it. Every other check stays: the off switch, scheme, port, the leak check before
 //    DNS, DNS and the private-address block, on every hop.
 // Every host is resolved first through DNS over HTTPS to a pinned resolver, and any non-public answer refuses it; address
-// literals are judged directly. Redirects: at most 3, each hop checked the same way. Response bytes capped at 10 MB.
+// literals are judged directly. Redirects: at most 5 (S-28: http to https to www to a locale or consent page), each hop
+// checked the same way (the off switch, the static checks and the list, the leak check, DNS and the record). Response bytes capped at 10 MB.
 //
 // The off switch (M1-F, N7): an Admin turns reading web pages off with the brand's `t:webfetch_on`. It's read from D1 at
 // the top of every hop, before the static checks, the leak check, DNS or any page request, so off means no web request
@@ -35,7 +36,7 @@ import { WEBFETCH_REFUSAL_WORDS, webRefusalBody, type WebRefusal } from '../../s
 
 export const DOH_URL = 'https://cloudflare-dns.com/dns-query'
 export const WEBFETCH_MAX_BYTES = 10 * 1024 * 1024
-export const WEBFETCH_MAX_REDIRECTS = 3
+export const WEBFETCH_MAX_REDIRECTS = 5
 /** Bound the D1 log volume from refused requests across the brand's runners. */
 export const REFUSAL_RECORDS_PER_MINUTE = 60
 const REFUSAL_WINDOW_MS = 60_000
