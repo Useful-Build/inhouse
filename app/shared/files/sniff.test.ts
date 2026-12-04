@@ -6,7 +6,7 @@
 // walk: `[Content_Types].xml` seen, the first Office folder, stopped at the first bit-3 entry.
 import { fc, test } from '@fast-check/vitest'
 import { expect } from 'vitest'
-import { ZipWalk, sniffType } from './sniff.ts'
+import { GifWalk, ZipWalk, sniffPrefix, sniffType } from './sniff.ts'
 
 const NAMES = ['[Content_Types].xml', '_rels/.rels', 'docProps/core.xml', 'xl/workbook.xml', 'word/document.xml', 'ppt/presentation.xml', 'media/a.png', 'é/ü.xml']
 const FOLDERS: [string, string][] = [
@@ -95,8 +95,43 @@ const gif = (blocks: Uint8Array) => cat(ascii('GIF89a'), new Uint8Array([1, 0, 1
 test('a decodable GIF (87a or 89a) is image/gif whatever the name', () => {
   for (const bytes of [GIF_1X1, GIF_87A]) for (const name of ['a.gif', 'A.GIF', 'a.png', 'a', 'a.txt']) expect(sniffType(bytes, name), name).toBe('image/gif')
 })
-test('a prefix of a GIF (cut inside a block, as the first 1 MiB of a big one is) is still image/gif', () => {
-  for (let n = 20; n < GIF_1X1.length - 1; n++) expect(sniffType(GIF_1X1.subarray(0, n), 'a.gif'), `cut at ${n}`).toBe('image/gif')
+test('a prefix of a GIF (cut inside a block, as the first 1 MiB of a big one is) is plausible, but a whole body cut there is not a GIF', () => {
+  for (let n = 20; n < GIF_1X1.length - 1; n++) {
+    expect(sniffType(GIF_1X1.subarray(0, n), 'a.gif', { prefix: true }), `prefix cut at ${n}`).toBe('image/gif')
+    expect(sniffType(GIF_1X1.subarray(0, n), 'a.gif'), `whole body cut at ${n}`).toBe('application/octet-stream')
+  }
+})
+test('bodies a block cut makes look like a GIF are not one: text after a cut extension or image header, and a GIF without its trailer', () => {
+  const csv = ascii('sku,qty\nA1,3\nB2,4\n')
+  const bypass = [
+    cat(ascii('GIF89aXXXXXXX!\x01'), csv), // an extension cut at its label, then text
+    cat(ascii('GIF89aXXXXXXX,XXXXXXXXX\x02'), csv), // an image descriptor and its code size, then text
+    GIF_1X1.subarray(0, GIF_1X1.length - 1), // a whole 1x1 GIF with its trailer removed
+  ]
+  for (const body of bypass) {
+    for (const name of ['x.csv', 'x.gif']) expect(sniffType(body, name), name).not.toBe('image/gif')
+  }
+  // The same text as the start of a longer body is only plausible so far: the walk goes on, and finish() says no.
+  const walk = new GifWalk()
+  walk.push(bypass[0]!)
+  expect(walk.bad).toBe(false)
+  expect(walk.finish()).toBe(false)
+})
+test('GifWalk fed in pieces of any size says what the whole buffer says', () => {
+  for (const size of [1, 2, 3, 7, 64]) {
+    const walk = new GifWalk()
+    for (let at = 0; at < GIF_1X1.length; at += size) walk.push(GIF_1X1.subarray(at, at + size))
+    expect([size, walk.bad, walk.finish()]).toEqual([size, false, true])
+    walk.push(new Uint8Array([0]))
+    expect(walk.bad, 'a byte after the trailer').toBe(true)
+  }
+})
+test('sniffPrefix: a GIF longer than its prefix hands back its walk, which finishes only at the trailer', () => {
+  const r = sniffPrefix(GIF_1X1.subarray(0, 30), 'a.gif', GIF_1X1.length)
+  expect(r.contentType).toBe('image/gif')
+  r.gif!.push(GIF_1X1.subarray(30))
+  expect(r.gif!.finish()).toBe(true)
+  expect(sniffPrefix(GIF_1X1, 'a.gif', GIF_1X1.length).gif).toBeNull()
 })
 test('a PNG, a PDF and an Office zip named .gif are refused (octet-stream), and stay what they are under their own name', () => {
   expect(sniffType(PNG, 'x.gif')).toBe('application/octet-stream')

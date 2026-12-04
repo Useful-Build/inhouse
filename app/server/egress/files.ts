@@ -97,6 +97,8 @@ export async function filesRoute(
     return held.count >= FILE_CAPS.maxFilesPerTurn ? jsonAnswer({ error: 'too_many' }, 409) : jsonAnswer({ error: 'answer_too_large' }, 413)
   }
   let kept = false
+  /** R2 accepted the object: from here a failure must not leave it behind. */
+  let written = false
   try {
     const saved = await streamFile(request, name, { max: FILE_CAPS.maxFileBytes, textMax: TEXT_READ_MAX_BYTES, sha256: claimed, put: (body, contentType) => d.files.putBytes(r2Key, body, claimed, contentType) })
     if ('refused' in saved) return jsonAnswer({ error: saved.refused }, REFUSED_STATUS[saved.refused])
@@ -105,15 +107,31 @@ export async function filesRoute(
       d.log({ event: 'egress_file_save_failed', route: 'files', error: e instanceof Error ? e.name : 'unknown' })
       return jsonAnswer({ error: 'save_failed' }, 502)
     }
+    written = true
     // No row changed: the slot is gone (the sweep expired it, or a purge deleted it), so nothing could confirm these
-    // bytes: the object is deleted, not left for the orphan sweep.
+    // bytes: the object is deleted below, not left for the orphan sweep. A completion that throws is cleaned up the same way.
     if (!(await d.files.completeOutput(id, { contentType: saved.contentType, bytes: saved.bytes, sha256: saved.sha256 }))) {
-      await d.files.deleteBytes(r2Key)
       return jsonAnswer({ error: 'conflict' }, 409)
     }
     kept = true
     return jsonAnswer({ path, bytes: saved.bytes, contentType: saved.contentType }, 201)
   } finally {
-    if (!kept) await d.files.dropOutput(id)
+    if (!kept) {
+      await d.files.dropOutput(id)
+      if (written) await discardObject(d, id, r2Key)
+    }
+  }
+}
+
+/**
+ * Deletes the object of an output that wasn't kept, once the ledger says the row isn't saved. A cleanup that fails is
+ * logged and the object is left to the orphan sweep: the answer to the PUT is already the failure that got us here.
+ */
+async function discardObject(d: EgressDeps, id: string, r2Key: string): Promise<void> {
+  try {
+    if ((await d.files.outputState(id)) === 'saved') return
+    await d.files.deleteBytes(r2Key)
+  } catch (e) {
+    d.log({ event: 'egress_file_cleanup_failed', route: 'files', error: e instanceof Error ? e.name : 'unknown' })
   }
 }

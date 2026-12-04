@@ -98,6 +98,50 @@ describe('a slot row gone while the bytes were written (failure 1)', () => {
   })
 })
 
+describe('a completion that throws after R2 took the object (failure 5)', () => {
+  const failing = async (cleanup: 'ok' | 'fails') => {
+    const { grant, h } = await setup()
+    let written = ''
+    h.deps.files = {
+      ...files,
+      putBytes: async (key, body, hash, type) => { await files.putBytes(key, body, hash, type); written = key },
+      completeOutput: async () => { throw new Error('d1 down') },
+      ...(cleanup === 'fails' ? { deleteBytes: async () => { throw new Error('r2 down') } } : {}),
+    }
+    return { grant, h, written: () => written }
+  }
+  it('the row is dropped and the object deleted, and the caller gets the 500, not a 201', async () => {
+    const { grant, h, written } = await failing('ok')
+    expect((await putFile(h, 'outputs/t.csv', 't,1\n')).status).toBe(500)
+    expect(written()).not.toBe('')
+    expect(await env.FILES.head(written())).toBeNull()
+    expect(await outputsOf(grant.turnId)).toBe(0)
+  })
+  it('a cleanup that fails is logged, not swallowed: the object is left for the sweep and the caller still gets the 500', async () => {
+    const { grant, h, written } = await failing('fails')
+    expect((await putFile(h, 'outputs/t.csv', 't,1\n')).status).toBe(500)
+    expect(await env.FILES.head(written())).not.toBeNull()
+    expect(await outputsOf(grant.turnId)).toBe(0)
+    expect(h.logs).toContainEqual({ event: 'egress_file_cleanup_failed', route: 'files', error: 'Error' })
+  })
+  it('an object whose row turned out saved (the completion committed, then threw) is never deleted', async () => {
+    const { grant, h } = await setup()
+    let written = ''
+    h.deps.files = {
+      ...files,
+      putBytes: async (key, body, hash, type) => { await files.putBytes(key, body, hash, type); written = key },
+      completeOutput: async (id, f) => {
+        await files.completeOutput(id, f)
+        await db.prepare("UPDATE chat_files SET state = 'saved' WHERE id = ?").bind(id).run()
+        throw new Error('the reply was lost')
+      },
+    }
+    expect((await putFile(h, 'outputs/t.csv', 't,1\n')).status).toBe(500)
+    expect(await env.FILES.head(written)).not.toBeNull()
+    expect(await outputsOf(grant.turnId)).toBe(1)
+  })
+})
+
 describe('a streamed PUT (p3-design 8.5, a streamed size)', () => {
   const MiB3 = 3_145_728
   // Letters by position (`0x61 + (i * 7 % 26)`): a reordered or repeated chunk changes the hash (shasum literal).

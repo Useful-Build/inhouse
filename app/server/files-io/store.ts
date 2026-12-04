@@ -63,6 +63,11 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
       await bucket.put(key, body, sha256 === undefined ? { httpMetadata: { contentType } } : { sha256, httpMetadata: { contentType } })
     },
 
+    /** The ledger's state of an output row (`null` when it is gone). */
+    async outputState(id: string): Promise<'pending' | 'saved' | null> {
+      return (await first<{ state: 'pending' | 'saved' }>(db, stmt('SELECT state FROM chat_files WHERE id = ?', id)))?.state ?? null
+    },
+
     /** Removes bytes written for a slot that could not be confirmed (its row was gone when they finished). */
     async deleteBytes(key: string): Promise<void> {
       await bucket.delete(key)
@@ -82,7 +87,9 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
      * Takes one of the turn's output slots (8.5) and the bytes it declared: one conditional insert, so two PUTs racing
      * for the last slot, or for the last bytes of the answer's total (`answer.max`, over every output row of the turn,
      * pending ones at their declared size), can't both get it. The row is `pending` with no hash yet (`sha256 = ''`), so
-     * nothing can confirm it until it's complete. False when the turn has no slot left or the bytes don't fit.
+     * nothing can confirm it until it's complete. False when the turn has no slot left or the bytes don't fit. A retried
+     * PUT's pending duplicate holds its declared bytes (and its slot) until `confirm` drops it or the sweep expires it, so
+     * for that while both count toward the answer's total.
      */
     async reserveOutput(s: OutputSlot, maxPerTurn: number, answer?: { max: number }): Promise<boolean> {
       const bytes = s.bytes ?? 0

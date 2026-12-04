@@ -262,6 +262,7 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
           // following it). Never more than one piece in memory.
           const tmp = `.restoring-${randomBytes(12).toString('hex')}`
           let written = 0
+          let onDisk = 0
           let fh: FileHandle | null = null
           try {
             fh = await open(inDir(dir, tmp), 'wx')
@@ -272,13 +273,21 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
                 if (piece.done) break
                 written += piece.value.length
                 if (written > f.bytes) throw new Error(`file download: more than ${f.bytes} bytes, listed as ${f.bytes}`)
-                await fh.write(piece.value)
+                // A write may take less than it was given: go on from where it stopped, and fail if it takes nothing.
+                for (let at = 0; at < piece.value.length; ) {
+                  const { bytesWritten } = await fh.write(piece.value, at, piece.value.length - at)
+                  if (bytesWritten === 0) throw new Error('file download: the disk took no bytes')
+                  at += bytesWritten
+                  onDisk += bytesWritten
+                }
               }
             } finally {
               await reader?.cancel().catch(() => undefined)
             }
             // The listing's size is what the budget counted; a body short of it is no copy of the file.
             if (written !== f.bytes) throw new Error(`file download: ${written} bytes, listed as ${f.bytes}`)
+            // What reached the disk is what was listed (checked on the file, not only counted), before it is renamed into place.
+            if (onDisk !== f.bytes || (await fh.stat()).size !== f.bytes) throw new Error(`file download: ${onDisk} bytes written, listed as ${f.bytes}`)
             const done: FileHandle = fh
             fh = null
             await done.close()
@@ -452,6 +461,8 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
             // The Worker is the one that counts the answer's files and bytes (and checks the type of the whole body): its
             // refusals say why. Only a saved file counts against this run's budget (below).
             const why = await refusalReason(res, signal)
+            // The body of a refusal isn't needed past its reason: release it (a failed cancel is not an error here).
+            await res.body?.cancel().catch(() => undefined)
             if (why !== null) return refuse({ type: 'file_refused', path, reason: why, bytes: st.size })
             throw new Error(String(res.status))
           }

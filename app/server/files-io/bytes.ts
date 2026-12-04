@@ -74,7 +74,7 @@ export async function streamFile(request: Request, name: string, o: { max: numbe
   // An Office file can name `[Content_Types].xml` last (openpyxl does): when the prefix's walk saw an Office folder and
   // ran out of bytes before that entry, the walk goes on as the body streams, and the body is refused at its end
   // (before its last chunk) if the entry never comes.
-  const { contentType, zip } = sniffPrefix(prefix, name, length)
+  const { contentType, zip, gif } = sniffPrefix(prefix, name, length)
   if (!typeAllowed(contentType)) return refuse('type_not_allowed')
   // A text body over `textMax` is refused before anything is written: the leak check can't read a bigger one back
   // (files-io/caps.ts `TEXT_READ_MAX_BYTES`), so a file kept would be left out of every restore. Only the prefix was read.
@@ -141,6 +141,9 @@ export async function streamFile(request: Request, name: string, o: { max: numbe
       if (read + c.byteLength > length) return await stop('length_mismatch')
       if (!(await feed(c))) return await stop('type_not_allowed')
       zip?.push(c)
+      gif?.push(c)
+      // A GIF walk that went wrong is refused at once; one that ends short of its trailer, below.
+      if (gif?.bad) return await stop('type_not_allowed')
       read += c.byteLength
       if (held && !(await send(held))) return await stop(null)
       held = c
@@ -148,6 +151,7 @@ export async function streamFile(request: Request, name: string, o: { max: numbe
     if (read !== length) return await stop('length_mismatch')
     if (!isText(null)) return await stop('type_not_allowed')
     if (zip && !zip.contentTypes) return await stop('type_not_allowed')
+    if (gif && !gif.finish()) return await stop('type_not_allowed')
     await hashing.close()
     const sha256 = hex(await digest.digest)
     if (o.sha256 !== undefined && sha256 !== o.sha256) return await stop('hash')

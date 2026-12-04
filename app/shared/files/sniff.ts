@@ -17,75 +17,136 @@ const OFFICE: [string, string][] = [
  * The type of `bytes` (a whole file, or a prefix of one). A name ending `.gif` is a GIF only when the bytes are one:
  * under that name another type (a PDF, a PNG, text) is no file this app keeps, so it comes back as unknown.
  */
-export function sniffType(bytes: Uint8Array, name: string): string {
-  const type = sniffBytes(bytes, name)
+export function sniffType(bytes: Uint8Array, name: string, o: { prefix?: boolean } = {}): string {
+  const type = sniffBytes(bytes, name, o.prefix === true)
   return /\.gif$/i.test(name) && type !== 'image/gif' ? 'application/octet-stream' : type
 }
 
-function sniffBytes(bytes: Uint8Array, name: string): string {
+function sniffBytes(bytes: Uint8Array, name: string, prefix: boolean): string {
   if (startsWith(bytes, ascii('%PDF-'))) return 'application/pdf'
   if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png'
   if (startsWith(bytes, [0xff, 0xd8, 0xff])) return 'image/jpeg'
-  // A GIF signature alone isn't a GIF: text after it would skip the text checks, so the blocks must hold up too. One that
-  // doesn't falls through to the text rules below (or is unknown, when it holds binary).
-  if ((startsWith(bytes, ascii('GIF87a')) || startsWith(bytes, ascii('GIF89a'))) && gifStructure(bytes)) return 'image/gif'
+  // A GIF signature alone isn't a GIF: text after it would skip the text checks, so the blocks must hold up too, and a
+  // whole body must end with its trailer (a prefix of a longer one only has to be plausible: the rest is walked as it
+  // streams). One that doesn't falls through to the text rules below (or is unknown, when it holds binary).
+  if ((startsWith(bytes, ascii('GIF87a')) || startsWith(bytes, ascii('GIF89a'))) && gifOk(bytes, prefix)) return 'image/gif'
   if (startsWith(bytes, ascii('RIFF')) && startsWith(bytes, ascii('WEBP'), 8)) return 'image/webp'
   if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04])) return zipType(bytes)
   return textType(bytes, name)
 }
 
-/** The block introducers of a GIF: an extension, an image, the trailer. */
-const GIF_EXTENSION = 0x21
-const GIF_IMAGE = 0x2c
-const GIF_TRAILER = 0x3b
 /** The extension labels of GIF89a: plain text, graphic control, comment, application. */
 const GIF_LABELS = new Set([0x01, 0xf9, 0xfe, 0xff])
 
 /**
- * A bounded structural check of a GIF (the whole file, or the prefix of one): the 6-byte header, the 7-byte logical
- * screen descriptor and its global colour table, then a valid run of blocks. Every block seen must be well formed (an
+ * A structural walk over a GIF, fed its bytes in order in pieces of any size (as `ZipWalk` is): the 6-byte header, the
+ * 7-byte logical screen descriptor and its global colour table, then blocks. Every block must be well formed (an
  * introducer of the three, a known extension label, a graphic control block of 4 bytes, an image with a code size of 2
- * to 8); the bytes may end inside a block (a prefix does), but not before the first one. A trailer ends the file (a
- * byte after it is no GIF's) and comes only after an image. It decodes nothing and holds nothing: one pass over at most
- * the bytes it is given, skipping each block's data by its size bytes.
+ * to 8, every run of data sub-blocks ended by its zero size). The trailer comes only after an image and ends the file:
+ * a byte after it is bad. It decodes nothing and holds nothing (a few bytes of header), skipping data by its size bytes.
+ *
+ * A prefix of a longer body is `plausible` (nothing wrong so far, and past the header); a whole body is a GIF only if
+ * `finish()`: it ended with the trailer. `bad` is set the moment a byte can't be a GIF's.
  */
-export function gifStructure(b: Uint8Array): boolean {
-  if (b.length < 14) return false
-  const packed = b[10]!
-  let i = 13 + (packed & 0x80 ? 3 << ((packed & 7) + 1) : 0)
-  if (i >= b.length) return false
-  /** Skips the data sub-blocks at `i` (a size byte, that many bytes, ending at a zero size). */
-  const skipSubBlocks = (): void => {
-    while (i < b.length) {
-      const size = b[i]!
-      i += 1 + size
-      if (size === 0) return
+export class GifWalk {
+  /** A byte that no GIF can have there was seen. */
+  bad = false
+  private state: 'head' | 'intro' | 'label' | 'size' | 'desc' | 'code' | 'done' = 'head'
+  private head: number[] = []
+  private skip = 0
+  private images = 0
+  private inImage = false
+  private gce = false
+  private firstSub = false
+  private started = false
+
+  push(piece: Uint8Array): void {
+    let i = 0
+    while (i < piece.length && !this.bad) {
+      if (this.skip > 0) {
+        const n = Math.min(this.skip, piece.length - i)
+        this.skip -= n
+        i += n
+        continue
+      }
+      this.byte(piece[i++]!)
     }
   }
-  let images = 0
-  while (i < b.length) {
-    const introducer = b[i]!
-    if (introducer === GIF_TRAILER) return images > 0 && i === b.length - 1
-    if (introducer === GIF_EXTENSION) {
-      if (i + 1 >= b.length) return true
-      const label = b[i + 1]!
-      if (!GIF_LABELS.has(label)) return false
-      if (label === 0xf9 && i + 2 < b.length && b[i + 2] !== 4) return false
-      i += 2
-      skipSubBlocks()
-    } else if (introducer === GIF_IMAGE) {
-      images++
-      if (i + 9 >= b.length) return true
-      const local = b[i + 9]!
-      i += 10 + (local & 0x80 ? 3 << ((local & 7) + 1) : 0)
-      if (i >= b.length) return true
-      const codeSize = b[i]!
-      if (codeSize < 2 || codeSize > 8) return false
-      i += 1
-      skipSubBlocks()
-    } else return false
+
+  private byte(b: number): void {
+    switch (this.state) {
+      case 'head': {
+        this.head.push(b)
+        if (this.head.length < 13) return
+        const sig = String.fromCharCode(...this.head.slice(0, 6))
+        if (sig !== 'GIF87a' && sig !== 'GIF89a') return void (this.bad = true)
+        const packed = this.head[10]!
+        this.skip = packed & 0x80 ? 3 << ((packed & 7) + 1) : 0
+        this.state = 'intro'
+        return
+      }
+      case 'intro':
+        this.started = true
+        if (b === 0x3b) {
+          if (this.images === 0) this.bad = true
+          else this.state = 'done'
+        } else if (b === 0x21) this.state = 'label'
+        else if (b === 0x2c) {
+          this.head = []
+          this.state = 'desc'
+        } else this.bad = true
+        return
+      case 'label':
+        if (!GIF_LABELS.has(b)) return void (this.bad = true)
+        this.gce = b === 0xf9
+        this.inImage = false
+        this.firstSub = true
+        this.state = 'size'
+        return
+      case 'desc': {
+        this.head.push(b)
+        if (this.head.length < 9) return
+        const packed = this.head[8]!
+        this.skip = packed & 0x80 ? 3 << ((packed & 7) + 1) : 0
+        this.state = 'code'
+        return
+      }
+      case 'code':
+        if (b < 2 || b > 8) return void (this.bad = true)
+        this.inImage = true
+        this.firstSub = true
+        this.state = 'size'
+        return
+      case 'size':
+        if (this.gce && this.firstSub && b !== 4) return void (this.bad = true)
+        this.firstSub = false
+        if (b === 0) {
+          if (this.inImage) this.images++
+          this.inImage = false
+          this.gce = false
+          this.state = 'intro'
+        } else this.skip = b
+        return
+      case 'done':
+        this.bad = true
+    }
   }
-  return true
+
+  /** Nothing wrong so far and at least one block byte seen: what a prefix of a longer GIF looks like. */
+  get plausible(): boolean {
+    return !this.bad && this.started
+  }
+
+  /** The body ended here: a GIF only when its trailer was the last byte. */
+  finish(): boolean {
+    return !this.bad && this.state === 'done'
+  }
+}
+
+function gifOk(bytes: Uint8Array, prefix: boolean): boolean {
+  const walk = new GifWalk()
+  walk.push(bytes)
+  return prefix ? walk.plausible : walk.finish()
 }
 
 function zipType(bytes: Uint8Array): string {
@@ -229,13 +290,19 @@ export function utf8Whole(b: Uint8Array): Uint8Array {
 /**
  * The type of a body from its first `SNIFF_PREFIX_BYTES` (`prefix`; the whole body when `length` is no more), the one rule
  * the Worker and the runner share so neither holds a big file whole to name its type. A longer body sniffed as an Office
- * zip may name `[Content_Types].xml` last: `zip` is then the walk to go on feeding as the body streams. JSON is JSON only
+ * zip may name `[Content_Types].xml` last: `zip` is then the walk to go on feeding as the body streams. A longer body
+ * sniffed as a GIF is only plausible so far: `gif` is its walk, to go on feeding, and `finish()` at the end. JSON is JSON only
  * when the whole body parses, which a longer body can't show: it keeps the JSON label by its name, else it is plain text.
  */
-export function sniffPrefix(prefix: Uint8Array, name: string, length: number): { contentType: string; zip: ZipWalk | null } {
+export function sniffPrefix(prefix: Uint8Array, name: string, length: number): { contentType: string; zip: ZipWalk | null; gif: GifWalk | null } {
   const whole = length === prefix.length
-  let contentType = sniffType(whole ? prefix : utf8Whole(prefix), name)
+  let contentType = sniffType(whole ? prefix : utf8Whole(prefix), name, { prefix: !whole })
   let zip: ZipWalk | null = null
+  let gif: GifWalk | null = null
+  if (!whole && contentType === 'image/gif') {
+    gif = new GifWalk()
+    gif.push(prefix)
+  }
   if (!whole && contentType === 'application/zip') {
     const walk = new ZipWalk()
     walk.push(prefix)
@@ -245,5 +312,5 @@ export function sniffPrefix(prefix: Uint8Array, name: string, length: number): {
     }
   }
   if (!whole && (contentType === 'application/json' || contentType === 'text/plain')) contentType = /\.json$/i.test(name) ? 'application/json' : 'text/plain'
-  return { contentType, zip }
+  return { contentType, zip, gif }
 }

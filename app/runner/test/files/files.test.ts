@@ -21,6 +21,7 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { appendFileSync, chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -30,7 +31,7 @@ import { RunEventBody, type FileCaps } from '../../../shared/protocol/index.ts'
 import { LEFT_OUT_MAX, REFUSALS_MAX, capLeftOut, createFiles, filesPath, localPath, snapshotOutputs } from '../../src/files/files.ts'
 import { closeDir, openDir, openFileIn, readPrefix } from '../../src/files/safe-dir.ts'
 import { sniffType } from '../../../shared/files/sniff.ts'
-import { badProxyPath } from '../../src/proxy/server.ts'
+import { badProxyPath, createProxy } from '../../src/proxy/server.ts'
 import { PROXY_URL, fakeEgress, type FakeEgress } from '../run/support/fake-egress.ts'
 
 // Runs right after each read of a file being saved, so a test can cut a save between the read and the hash.
@@ -43,6 +44,31 @@ vi.mock('../../src/files/safe-dir.ts', async (importOriginal) => {
       const body = await real.readPrefix(...args)
       afterRead.fn?.()
       return body
+    },
+  }
+})
+
+// A restore's temp file (opened `wx`) whose writes take only part of what they are given ('short') or nothing ('zero').
+const writes = vi.hoisted(() => ({ mode: null as 'short' | 'zero' | null }))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:fs/promises')>()
+  return {
+    ...real,
+    open: async (...args: Parameters<typeof real.open>) => {
+      const fh = await real.open(...args)
+      if (args[1] !== 'wx') return fh
+      return new Proxy(fh, {
+        get(target, key) {
+          if (key === 'write') {
+            return async (buf: Uint8Array, offset: number, length: number) => {
+              if (writes.mode === 'zero') return { bytesWritten: 0, buffer: buf }
+              return target.write(buf, offset, writes.mode === 'short' ? Math.max(1, Math.floor(length / 3)) : length)
+            }
+          }
+          const v = Reflect.get(target, key)
+          return typeof v === 'function' ? v.bind(target) : v
+        },
+      })
     },
   }
 })
@@ -73,6 +99,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   afterRead.fn = null
+  writes.mode = null
   rmSync(cwd, { recursive: true, force: true })
   rmSync(elsewhere, { recursive: true, force: true })
 })
@@ -381,19 +408,51 @@ describe('a big file is never held whole (S-16 round 1)', () => {
     }
   })
 
-  it('a file that grows between the hash and the upload is not saved as it was (the length on the wire is the one hashed)', async () => {
+  it('a file that grows between the hash and the upload fails the upload: the body stream errors "grew while being read", and nothing is saved', async () => {
     out('a.csv', 'a'.repeat(300_000))
     const events: RunEventBody[] = []
+    const outcome: string[] = []
     egress.fetch = async (_url, init) => {
-      if (init.body instanceof ReadableStream) {
-        appendFileSync(join(cwd, 'outputs', 'a.csv'), 'more')
-        await new Response(init.body).arrayBuffer().catch(() => undefined)
-        throw new TypeError('the body failed')
-      }
-      return Response.json({ files: [] })
+      if (!(init.body instanceof ReadableStream)) return Response.json({ files: [] })
+      appendFileSync(join(cwd, 'outputs', 'a.csv'), 'more')
+      // What the Worker would do with this body: read it to its end; it only answers 201 when that went clean.
+      const r = await new Response(init.body).arrayBuffer().then(() => 'read', (e: unknown) => String(e))
+      outcome.push(r)
+      return r === 'read' ? Response.json({ ok: true }, { status: 201 }) : new Response('{"error":"length_mismatch"}', { status: 400 })
     }
     await createFiles({ fetch: egress.fetch, proxyUrl: PROXY_URL, cwd, caps: caps({ maxFileBytes: 1_000_000 }), log: () => {} }).save(new Map(), (e) => void events.push(e))
+    expect(outcome).toHaveLength(1)
+    expect(outcome[0]).toMatch(/grew while being read/)
     expect(events).toEqual([{ type: 'file_refused', path: 'outputs/a.csv', reason: 'save_failed', bytes: 300_000 }])
+  })
+
+  it('an early 413 from the Worker, sent with Connection: close before the body is read, reaches the person as too_large through the real proxy', async () => {
+    const size = 4 * 1024 * 1024
+    out('big.csv', Buffer.alloc(size, 0x61))
+    const upstream = createServer((req, res) => {
+      // As the Worker's egress refuses an answer that has no room: at once, without reading the body.
+      res.writeHead(413, { 'content-type': 'application/json', connection: 'close' }).end('{"error":"answer_too_large"}')
+      req.on('error', () => undefined)
+    })
+    await new Promise<void>((r) => upstream.listen(0, '127.0.0.1', r))
+    const proxy = createProxy({
+      upstream: new URL(`http://127.0.0.1:${(upstream.address() as AddressInfo).port}`),
+      lookupUid: async () => 1001,
+      tokenForUid: () => 'tok_live_run_1001_aaaaaaaa',
+      log: () => {},
+    })
+    await new Promise<void>((r) => proxy.listen(0, '127.0.0.1', r))
+    try {
+      const events: RunEventBody[] = []
+      const proxyUrl = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`
+      await createFiles({ fetch: globalThis.fetch as never, proxyUrl, cwd, caps: caps({ maxFileBytes: size }), log: () => {} }).save(new Map(), (e) => void events.push(e))
+      expect(events).toEqual([{ type: 'file_refused', path: 'outputs/big.csv', reason: 'too_large', bytes: size }])
+    } finally {
+      proxy.closeAllConnections()
+      upstream.closeAllConnections()
+      await new Promise((r) => proxy.close(r))
+      await new Promise((r) => upstream.close(r))
+    }
   })
 })
 
@@ -661,6 +720,24 @@ describe('restoring the chat files', () => {
     expect(r.leftOut).toEqual(['outputs/huge.csv'])
     expect(readFileSync(join(cwd, 'inputs', 'a.pdf'))).toEqual(PDF)
     expect(logs).toContainEqual({ type: 'file_restore_skipped', reason: 'too big to check', bytes: 4 })
+  })
+
+  it('a write that takes only part of its chunk is carried on from where it stopped: the restored file matches byte for byte', async () => {
+    const body = Buffer.alloc(100_000)
+    for (let i = 0; i < body.length; i++) body[i] = (i * 31) % 251
+    egress.files.set('inputs/a.pdf', { body: new Uint8Array(body) })
+    writes.mode = 'short'
+    const r = await files(caps({ maxRestoreBytes: 200_000 })).f.restore()
+    expect(r.event).toMatchObject({ restored: 1, bytes: body.length })
+    expect(readFileSync(join(cwd, 'inputs', 'a.pdf')).equals(body)).toBe(true)
+    expect(readdirSync(join(cwd, 'inputs'))).toEqual(['a.pdf'])
+  })
+
+  it('a write that takes nothing fails the restore (no endless loop), and leaves no temp file', async () => {
+    egress.files.set('inputs/a.pdf', { body: new Uint8Array(PDF) })
+    writes.mode = 'zero'
+    await expect(files().f.restore()).rejects.toThrow(/took no bytes/)
+    expect(readdirSync(join(cwd, 'inputs'))).toEqual([])
   })
 
   it('a body longer or shorter than its listing fails the restore, stops reading at the listed size, and leaves no temp file', async () => {

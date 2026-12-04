@@ -33,7 +33,7 @@ export const FAILURE_TEXT: Record<TurnFailure, string> = {
 export function fileRefusedText(name: string, reason: FileRefusalReason): string {
   const made = `Your Inhouse agent made ${name}, but`
   switch (reason) {
-    case FILE_REFUSAL.tooLarge: return `${made} it wasn't saved because it's too big.`
+    case FILE_REFUSAL.tooLarge: return `${made} it wasn't saved because it's too big (the limits are 20 MB for a text file, 50 MB for any other file and 200 MB for the whole answer).`
     case FILE_REFUSAL.tooMany: return `${made} it wasn't saved because this answer made too many files.`
     case FILE_REFUSAL.typeNotAllowed: return `${made} it wasn't saved because your team doesn't allow that type of file.`
     case FILE_REFUSAL.saveFailed: return `${made} it couldn't be saved. Ask again to try once more.`
