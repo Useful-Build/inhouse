@@ -159,7 +159,14 @@ async function messages(request: Request, body: object, model: string, headers: 
 async function clampToRoom(insp: Inspected, worst: ModelCallWorst, price: Price, turnId: string, d: EgressDeps): Promise<{ worst: ModelCallWorst; body: Record<string, unknown> }> {
   const asIs = { worst, body: insp.body }
   if (insp.maxTokens <= MIN_CLAMPED_OUTPUT_TOKENS || insp.searchUses > 0) return asIs
-  const room = await d.rpc.modelRoom(turnId, worst.micro)
+  let room: number | null
+  try {
+    room = await d.rpc.modelRoom(turnId, worst.micro)
+  } catch (e) {
+    // The room read failed (the BrandAgent or its ledger read down): no clamp, so admission decides as asked, with its retry.
+    d.log({ event: 'egress_model_room_failed', route: 'model', error: e instanceof Error ? e.name : 'unknown' })
+    return asIs
+  }
   if (room === null) return asIs
   const priced = { inputTokens: worst.inputTokens, rate: insp.rate, searchUses: insp.searchUses }
   const maxTokens = clampMaxTokens(price, insp.modifiers, priced, insp.maxTokens, MIN_CLAMPED_OUTPUT_TOKENS, room)

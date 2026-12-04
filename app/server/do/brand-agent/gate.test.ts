@@ -912,6 +912,30 @@ describe('the room a lone call may hold at a tight cap (S-45)', () => {
     expect(h.turn(a.turnId)).toMatchObject({ fenced: 1, failure: 'cap_reached' })
   }))
 
+  it('a failed room read (D1 down) is logged and gives no clamp: the call is admitted as asked on a later extend', () => inAgent(async h => {
+    tightCap(h, 9_000_000)
+    const t = (await liveTurn(h)).turnId
+    const real = h.usage.headroom.bind(h.usage)
+    let fail = true
+    h.usage.headroom = async (...a) => {
+      if (fail) { fail = false; h.usage.calls.push({ method: 'headroom', args: a }); throw new StoreUnavailableError('usage ledger', new Error('D1 down')) }
+      return real(...a)
+    }
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      expect(await h.core.modelRoom(t, 370_000)).toBeNull()
+      expect(logged.mock.calls.map(c => (c[0] as { event: string }).event)).toEqual(['model_room_failed'])
+    } finally {
+      logged.mockRestore()
+    }
+    // As asked: $0.37 over the $0.25 hold asks an extend of $0.12, which the ledger rounds up to $0.15 and grants.
+    const c1 = ask(h, t, 'c1', 370_000)
+    await settle()
+    expect(c1.v).toEqual(GRANTED)
+    expect(ledger(h)).toEqual([['headroom'], ['extend', 'c1', 120_000]])
+    expect(h.usage.holds.get(t)).toBe(400_000)
+  }))
+
   it('no room (no clamp) for a call that fits: under the hold without a ledger read, or under the room', () => inAgent(async h => {
     tightCap(h, 9_000_000)
     const t = (await liveTurn(h)).turnId

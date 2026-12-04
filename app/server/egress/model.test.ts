@@ -566,6 +566,16 @@ describe('the clamp to the room left under the cap (S-45)', () => {
     expect(s.rpc.callsOf('modelRoom')).toEqual([])
   })
 
+  it('a failed room read is logged and the call goes to admission as asked (not a 500)', async () => {
+    const h = await harness()
+    counted(h)
+    h.rpc.modelRoomAnswer = async () => { throw new Error('D1 down') }
+    expect((await call(h, wide)).status).toBe(200)
+    expect(h.logs).toContainEqual({ event: 'egress_model_room_failed', route: 'model', error: 'Error' })
+    expect((h.rpc.callsOf('admitModelCall')[0]!.args[2] as ModelCallWorst)).toMatchObject({ maxTokens: 32_000, micro: 341_800 })
+    expect(sentMax(h)).toBe(32_000)
+  })
+
   it('a call that can run web search never asks for room and is sent as asked (its search input has no ceiling)', async () => {
     const h = await harness()
     counted(h)

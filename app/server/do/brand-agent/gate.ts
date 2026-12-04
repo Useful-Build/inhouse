@@ -164,7 +164,15 @@ export class ModelGate {
     if (busy()) return null
     const before = under()
     if (before.tally + worstMicro <= before.hold) return null
-    const headroom = await this.d.usage.headroom(turnId)
+    let headroom: number
+    try {
+      headroom = await this.d.usage.headroom(turnId)
+    } catch (err) {
+      if (!(err instanceof StoreUnavailableError)) throw err
+      // D1 down for the read: no clamp, so the call goes to admission as asked, whose extend has its own retry.
+      console.error({ event: 'model_room_failed', turnId, error: safeError(err) })
+      return null
+    }
     if (busy()) return null
     const { hold, tally } = under()
     const room = headroom + hold - tally
