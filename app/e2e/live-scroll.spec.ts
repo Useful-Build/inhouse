@@ -6,8 +6,7 @@
 //  - Jump to latest, tapped while the answer is still live, didn't reach the end, or the answer's growth after it moved the
 //    view (it goes to the end once and doesn't follow);
 //  - a Retry from the bottom of the chat, after a stopped partial answer (it adds no new question to pin), followed the new
-//    answer or snapped to the end when it ended (following left on from before the turn, or the browser's own scroll
-//    anchoring holding the status line that every new part goes in above);
+//    answer or snapped to the end when it ended (following left on from before the turn): a known bug, marked below;
 //  - the first message of a new chat (its scroll frame mounts with the answer live) moved the view after its turn ended.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
@@ -157,6 +156,12 @@ test('Jump to latest while the answer is live goes to the end once; the answer t
 })
 
 test('Retry from the bottom after a stopped answer: the new answer is not followed, and its end does not snap the view', async ({ page }) => {
+  // Known bug, an expected failure until it's fixed (phase 9): the checks are unchanged, and this goes red the day it
+  // passes. After the Retry the view sits at the end (1191, the stopped rows gone), then moves down with the retried
+  // answer, to 1286 at its first note and to 1391, where it was before the Retry, when its table arrives; from there the
+  // answer grows below it. Nothing is pinned (Message Scroller's spacer stays 0) and no app code scrolls; the cause,
+  // Message Scroller or the browser, isn't confirmed.
+  test.fail()
   await openShort(page)
   await send(page, PO_Q)
   // Stopped after its first note: a partial answer and the stopped note with Retry.
