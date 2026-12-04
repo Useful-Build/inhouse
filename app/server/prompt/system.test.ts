@@ -3,7 +3,7 @@
 // or a brand name creeps in. Expected sentences are literals here.
 import { describe, expect, it } from 'vitest'
 import { CHARTS_LINE, CONNECTED_APPS_LINE, FILES_LINE, SYSTEM_PROMPT_V1, SYSTEM_PROMPT_V2, SYSTEM_PROMPT_VERSION, TURN_LINES_RULE, fallbackPrompt, systemPromptV3 } from './system.ts'
-import { FILE_CAPS, TEXT_READ_MAX_BYTES, TYPE_EXTENSIONS } from '../files-io/caps.ts'
+import { FILE_CAPS, MARKUP_MAX_BYTES, TEXT_READ_MAX_BYTES, TYPE_EXTENSIONS } from '../files-io/caps.ts'
 import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
 import { NO_ACTIONS_LINE } from './actions.ts'
 
@@ -89,12 +89,11 @@ describe('the system prompt v9', () => {
 
   it('builds the files line from FILE_CAPS: every allowed type with its extensions, the size and count caps, and what to do otherwise', () => {
     for (const type of FILE_CAPS.allowedTypes) for (const ext of TYPE_EXTENSIONS[type]!) expect(FILES_LINE, ext).toContain(`.${ext}`)
-    expect(FILES_LINE).toContain(`each up to ${FILE_CAPS.maxFileBytes / (1024 * 1024)} MB (CSV, plain text, Markdown and JSON up to ${TEXT_READ_MAX_BYTES / (1024 * 1024)} MB), at most ${FILE_CAPS.maxFilesPerTurn} files in one answer`)
+    expect(FILES_LINE).toContain(`each up to ${FILE_CAPS.maxFileBytes / (1024 * 1024)} MB (CSV, plain text, Markdown and JSON up to ${TEXT_READ_MAX_BYTES / (1024 * 1024)} MB; HTML and SVG up to ${MARKUP_MAX_BYTES / (1024 * 1024)} MB), at most ${FILE_CAPS.maxFilesPerTurn} files in one answer`)
     expect(FILES_LINE).toContain("Inhouse doesn't keep any other type of file: if the person asks for one, say so and offer one of these instead.")
     expect(FILES_LINE).toMatch(/^Files you make go in the `outputs\/` folder of your working folder; the person's attachments are in `inputs\/`\. /)
-    // Not kept today, so not named (PR-6 adds HTML and SVG to FILE_CAPS, and this line follows).
-    if (!FILE_CAPS.allowedTypes.includes('text/html')) expect(FILES_LINE).not.toMatch(/\.html\b/)
-    if (!FILE_CAPS.allowedTypes.includes('image/svg+xml')) expect(FILES_LINE).not.toMatch(/\.svg\b/)
+    expect(FILES_LINE).toContain('HTML page (.html, .htm)')
+    expect(FILES_LINE).toContain('SVG image (.svg)')
     expect(SYSTEM_PROMPT_V1.split('\n\n')).toContain(FILES_LINE)
   })
 

@@ -55,13 +55,13 @@ describe('the not-saved line (S-04)', () => {
       { name: 'a.pdf', reason: FILE_REFUSAL.tooLarge }, { name: 'b.csv', reason: FILE_REFUSAL.tooMany },
       { name: 'c.png', reason: FILE_REFUSAL.saveFailed }, { name: 'd.md', reason: FILE_REFUSAL.badName }, { name: 'e.md', reason: FILE_REFUSAL.badName },
     ])!
-    expect(line).toContain("didn't get them: `a.pdf` (over the 50 MB limit for one file, 20 MB for CSV, plain text, Markdown or JSON), `b.csv` (past the 50 files one answer can keep), `c.png` (the save failed) and 2 more.")
+    expect(line).toContain("didn't get them: `a.pdf` (over the 50 MB limit for one file, 20 MB for CSV, plain text, Markdown or JSON, 5 MB for HTML or SVG), `b.csv` (past the 50 files one answer can keep), `c.png` (the save failed) and 2 more.")
     expect(line).not.toContain('d.md')
   })
 
   it('adds the files the runner only counted (past the first 50 of a run) to "and N more"', () => {
     const named = [{ name: 'a.pdf', reason: FILE_REFUSAL.tooLarge }]
-    expect(notSavedLine(named, 49)).toContain("didn't get them: `a.pdf` (over the 50 MB limit for one file, 20 MB for CSV, plain text, Markdown or JSON) and 49 more.")
+    expect(notSavedLine(named, 49)).toContain("didn't get them: `a.pdf` (over the 50 MB limit for one file, 20 MB for CSV, plain text, Markdown or JSON, 5 MB for HTML or SVG) and 49 more.")
     const five = ['a', 'b', 'c', 'd', 'e'].map(n => ({ name: `${n}.md`, reason: FILE_REFUSAL.badName }))
     expect(notSavedLine(five, 10)).toContain(' and 12 more.')
     expect(notSavedLine(named, 0)).toContain("didn't get it:")
@@ -96,7 +96,7 @@ describe("the turn's lines together", () => {
     expect(PROMPT_MAX_CHARS - SEND_PROMPT_MAX_CHARS).toBeGreaterThan(TURN_CONTEXT_MAX_CHARS + 10)
     const longest = turnContext([
       timeLine(LATE_THURSDAY_NY, { timeZone: 'America/Argentina/ComodRivadavia', role: 'member' }),
-      notSavedLine(Array.from({ length: 20 }, () => ({ name: 'x'.repeat(1024), reason: FILE_REFUSAL.badName }))),
+      notSavedLine(Array.from({ length: 20 }, () => ({ name: 'x'.repeat(1024), reason: FILE_REFUSAL.tooLarge }))),
     ])
     expect(longest.length).toBeLessThan(TURN_CONTEXT_MAX_CHARS)
   })

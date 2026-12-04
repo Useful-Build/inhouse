@@ -31,7 +31,7 @@
 // about line, never the server's text; which ones are trusted, the `leak` refusal, and which ones a script reaches). The
 // Actions line words connected tools' writes (an admin's OK for each exact call) and a script's writes (each becomes a
 // request, as if the agent had called the tool). The static fallback's apps line names `code_run`, hedged.
-import { FILE_CAPS, TEXT_READ_MAX_BYTES, TYPE_EXTENSIONS } from '../files-io/caps.ts'
+import { FILE_CAPS, MARKUP_MAX_BYTES, TEXT_READ_MAX_BYTES, TYPE_EXTENSIONS } from '../files-io/caps.ts'
 import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
 
 // v8 (S-25, 2026-12-03): code mode is also listed while a trusted connection has a read tool, without Shopify, so the
@@ -85,7 +85,7 @@ const typeList = FILE_CAPS.allowedTypes.map(type => {
 /** v9 (S-03): where files go and which ones Inhouse keeps, from FILE_CAPS itself, so the words follow the caps. */
 export const FILES_LINE =
   "Files you make go in the `outputs/` folder of your working folder; the person's attachments are in `inputs/`. " +
-  `Inhouse keeps these types: ${typeList.slice(0, -1).join(', ')} and ${typeList.at(-1)!}; each up to ${FILE_CAPS.maxFileBytes / MB} MB (CSV, plain text, Markdown and JSON up to ${TEXT_READ_MAX_BYTES / MB} MB), at most ${FILE_CAPS.maxFilesPerTurn} files in one answer. ` +
+  `Inhouse keeps these types: ${typeList.slice(0, -1).join(', ')} and ${typeList.at(-1)!}; each up to ${FILE_CAPS.maxFileBytes / MB} MB (CSV, plain text, Markdown and JSON up to ${TEXT_READ_MAX_BYTES / MB} MB; HTML and SVG up to ${MARKUP_MAX_BYTES / MB} MB), at most ${FILE_CAPS.maxFilesPerTurn} files in one answer. ` +
   "Inhouse doesn't keep any other type of file: if the person asks for one, say so and offer one of these instead."
 
 /** v9 (S-04, S-05): what the lines at the end of a turn's prompt are (turn-context.ts). */

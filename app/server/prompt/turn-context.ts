@@ -12,7 +12,7 @@
 //   BrandAgent already stores. A name is the agent's own file name: shown cut short, in backticks, with only letters,
 //   digits and plain punctuation kept.
 // Orchestrator text: a change is a new prompt version with eval results.
-import { FILE_CAPS, TEXT_READ_MAX_BYTES } from '../files-io/caps.ts'
+import { FILE_CAPS, MARKUP_MAX_BYTES, TEXT_READ_MAX_BYTES } from '../files-io/caps.ts'
 import type { FileRefusalReason } from '../../shared/contract/attachments.ts'
 
 /** What the BrandAgent reads for the time line: the brand's time zone and the person's role (null: no person, or not read). */
@@ -47,7 +47,7 @@ export function utcTimeLine(nowMs: number): string {
 /** Why a file wasn't kept, in the words the agent reads. */
 const REASON: Readonly<Record<FileRefusalReason, string>> = {
   type_not_allowed: "Inhouse can't keep that type of file",
-  too_large: `over the ${FILE_CAPS.maxFileBytes / MB} MB limit for one file, ${TEXT_READ_MAX_BYTES / MB} MB for CSV, plain text, Markdown or JSON`,
+  too_large: `over the ${FILE_CAPS.maxFileBytes / MB} MB limit for one file, ${TEXT_READ_MAX_BYTES / MB} MB for CSV, plain text, Markdown or JSON, ${MARKUP_MAX_BYTES / MB} MB for HTML or SVG`,
   too_many: `past the ${FILE_CAPS.maxFilesPerTurn} files one answer can keep`,
   save_failed: 'the save failed',
   bad_name: "the name is too long or has a character Inhouse can't keep",
