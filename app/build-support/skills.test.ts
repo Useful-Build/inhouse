@@ -4,13 +4,16 @@
 //  3. a SKILL.md names a tool the agent doesn't have, or drops the outside-reference rule or the data rule;
 //  4. the spreadsheet's escape rule mangles an honest negative number, or lets a formula through;
 //  5. a SKILL.md changes and the product's page keeps the old date (the Worker's copy pins each file by its hash);
+//  7. the Skills page shows a word that isn't in the skill's file, or hides one that is (U-08): the list's line is not the file's
+//     `description`, a page's text is not the file minus its frontmatter and licence comment, or a reference file is missed.
 //  6. Skill Creator ships without its licence and notice, tells the agent to write a skill as a file, or drops the rule
 //     against skills that send data out.
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ALLOWED_SKILLS, BUILT_IN_TOOLS, OUR_SKILLS, PLUGIN_NAME } from '../runner/src/guards/lists.ts'
 import { OUR_SKILL_CHANGES, SKILLS } from '../server/skills/list.ts'
+import { ourSkillPage } from '../server/skills/pages.ts'
 
 const dir = new URL('../runner/image/plugin/skills/', import.meta.url)
 const ours = OUR_SKILLS.map(s => s.slice(PLUGIN_NAME.length + 1))
@@ -37,6 +40,32 @@ describe('the skills list', () => {
       expect(createHash('sha256').update(text(name)).digest('hex'), `${name}: the SKILL.md changed; set its changedOn and sha256 in server/skills/list.ts`).toBe(c.sha256)
       expect(c.changedOn, name).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     }
+  })
+})
+
+describe("the Skills page shows each skill's own file (U-08, U-09)", () => {
+  /** What a file says on its own: its frontmatter value and its text after the frontmatter and a leading comment, worked out here from the bytes. */
+  const parts = (name: string) => {
+    const t = text(name)
+    const m = /^---\n([\s\S]*?)\n---\n/.exec(t)!
+    return { description: /^description: (.*)$/m.exec(m[1]!)![1]!, body: t.slice(m[0].length).replace(/^\n+/, '').replace(/^<!--[\s\S]*?-->\n+/, '').trimEnd() }
+  }
+  it('the list line under each name is the file\'s description, word for word', () => {
+    for (const name of ours) expect(SKILLS.find(s => s.n === name)!.d, name).toBe(parts(name).description)
+  })
+  it("each page's body is the file minus its frontmatter and licence comment, byte for byte", () => {
+    for (const name of ours) expect(ourSkillPage(name)!.body, name).toBe(parts(name).body)
+  })
+  it('every skill folder on disk is listed, and a references folder (when there is one) is all on its page, in path order', () => {
+    for (const name of ours) {
+      const folder = new URL(`${name}/references/`, dir)
+      const onDisk = existsSync(folder) ? (readdirSync(folder, { recursive: true }) as string[]).filter(f => f.endsWith('.md') && !/^(licen[cs]e|notice)/i.test(f.split('/').pop()!)).map(f => `references/${f}`).sort() : []
+      expect(ourSkillPage(name)!.references.map(r => r.path), name).toEqual(onDisk)
+    }
+  })
+  it('dataviz has no file of ours, so its page has no instructions', () => {
+    expect(ourSkillPage('dataviz')).toMatchObject({ body: null, references: [] })
+    expect(SKILLS.find(s => s.n === 'dataviz')!.d.length).toBeGreaterThan(0)
   })
 })
 

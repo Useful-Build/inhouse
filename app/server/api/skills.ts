@@ -48,7 +48,7 @@ export const brandSkillDef = (s: BrandSkillListed, canChange: boolean, memberId:
   madeByMe: memberId !== null && s.created_by === memberId, makerLeft: s.creator_name === null,
 })
 
-/** Route 79: ours, then the brand's own the caller sees, by name. */
+/** Route 79: ours (from their files), then the brand's own the caller sees, by name. */
 export const listSkills: Handler = async c => {
   if (new URL(c.request.url).search !== '') return apiError('invalid')
   const may = changerOf(c)
@@ -56,12 +56,12 @@ export const listSkills: Handler = async c => {
   return apiJson(SkillsAnswerSchema.parse([...SKILLS, ...brand.map(s => brandSkillDef(s, may(s), memberIdOf(c)))]))
 }
 
-/** Route 84: one skill's instructions (no frontmatter), the tools it reads (none of ours reads a connected tool) and when it last changed. */
+/** Route 84: one skill's instructions (no frontmatter; null for dataviz) and reference files, the tools it reads (none of ours reads a connected tool) and when it last changed. */
 export const readSkill: Handler = async c => {
   if (new URL(c.request.url).search !== '') return apiError('invalid')
   const name = c.params.name ?? ''
   const ours = ourSkillPage(name)
-  if (ours) return apiJson(SkillPageSchema.parse({ body: ours.body, tools: [], updatedAt: instant(ours.changedAtMs) }))
+  if (ours) return apiJson(SkillPageSchema.parse({ body: ours.body, references: ours.references, tools: [], updatedAt: instant(ours.changedAtMs) }))
   if (brandSkillNameProblem(name) !== null) return apiError('not_found')
   const s = await storesOf(c).brandSkills.get(name, readerOf(c))
   if (!s) return apiError('not_found')

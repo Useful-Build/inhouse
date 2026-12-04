@@ -276,7 +276,9 @@ describe('routes 79, 84 and 85', () => {
     const creator = await route(readSkill, personPrincipal(LEO, 'member'), { path: '/api/skills/skill-creator', params: { name: 'skill-creator' } })
     expect(creator.body.body).toMatch(/^# Skill Creator/)
     const dataviz = await route(readSkill, personPrincipal(LEO, 'member'), { path: '/api/skills/dataviz', params: { name: 'dataviz' } })
-    expect(dataviz.body.body).toMatch(/^# Charts and tables/)
+    // The engine's own skill has no file of ours: no instructions on its page (U-08), never a summary we wrote.
+    expect(dataviz.body.body).toBeNull()
+    expect(dataviz.body.references).toEqual([])
     const read = (p: Parameters<typeof ctx>[1]) => route(readSkill, p, { path: '/api/skills/weekly-report', params: { name: 'weekly-report' } })
     const page = { status: 200, body: { body: `Read the orders.\n\n${SECRET}`, updatedAt: { ms: NOW }, id: s.id, rev: 1, description: 'Writes the weekly-report.', visibility: 'private' } }
     // Private: its maker and an admin read it; another member and the Inhouse team (even under a grant) get 404.

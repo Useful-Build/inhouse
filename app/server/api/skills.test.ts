@@ -5,7 +5,7 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { openStores } from '../db/stores.ts'
 import { ctx, personPrincipal } from '../db/test-support.ts'
-import { listSkills } from './skills.ts'
+import { listSkills, readSkill } from './skills.ts'
 
 const stores = openStores(env)
 const get = async (path: string) => {
@@ -22,6 +22,20 @@ describe('route 79', () => {
       ['dataviz', 0, 'Inhouse team'], ['pdf', 0, 'Inhouse team'], ['word', 0, 'Inhouse team'], ['spreadsheet', 0, 'Inhouse team'],
       ['slides', 0, 'Inhouse team'], ['skill-creator', 0, 'Inhouse team'],
     ])
+  })
+  it("sends each one's date and the file's own description, the same date its page sends (U-07, U-08)", async () => {
+    const { body } = await get('/api/skills')
+    const page = async (name: string) => {
+      const { c } = ctx(stores, personPrincipal('m_skills', 'member'), { method: 'GET', path: `/api/skills/${name}`, params: { name } })
+      return (await readSkill(c as never)).json() as Promise<{ body: string | null; references: unknown[]; updatedAt: { ms: number } }>
+    }
+    for (const s of body as { n: string; d: string; updatedAt: { ms: number } }[]) {
+      const p = await page(s.n)
+      expect(p.updatedAt, s.n).toEqual(s.updatedAt)
+      expect(p.references, s.n).toBeInstanceOf(Array)
+    }
+    expect((body as { n: string; d: string }[]).find(s => s.n === 'pdf')!.d).toBe('Create, read, and inspect PDF files for the team using Python, reportlab, and pypdf.')
+    expect((await page('dataviz')).body).toBeNull()
   })
   it('refuses a query string', async () => {
     expect((await get('/api/skills?x=1')).status).toBe(400)
