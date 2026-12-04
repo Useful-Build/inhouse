@@ -356,13 +356,14 @@ describe('skill_save (the tool)', () => {
     const a = await call(skill('weekly-report'), scope(DANA))
     expect(a.isError).toBeUndefined()
     expect(a.structuredContent).toMatchObject({ name: 'weekly-report', created: true })
-    for (const words of ['Just me', 'next chat', 'Whole team on the Skills page']) expect(a.content[0]!.text).toContain(words)
+    for (const words of ['"Only you"', 'next chat', '"Whole team" on the Skills page']) expect(a.content[0]!.text).toContain(words)
+    expect(a.content[0]!.text).not.toContain('Just me')
     expect(a.content[0]!.text).not.toContain('live for the whole team')
     const b = await call(skill('weekly-report', { body: 'Changed.' }), scope(LEO))
     expect(b).toMatchObject({ isError: true, structuredContent: { error: 'conflict' } })
     expect(b.content[0]!.text).toBe(NAME_TAKEN_TEXT)
     // Neutral: the words name no person and say nothing of the skill.
-    for (const word of ['Dana', 'private', 'Just me', 'made']) expect(NAME_TAKEN_TEXT).not.toContain(word)
+    for (const word of ['Dana', 'private', 'Just me', 'Only you', 'made']) expect(NAME_TAKEN_TEXT).not.toContain(word)
   })
   it('a team skill is refused in words the agent passes on, for its maker and an admin too', async () => {
     await shared(await made(DANA))
@@ -371,7 +372,7 @@ describe('skill_save (the tool)', () => {
       expect(r, who).toMatchObject({ isError: true, structuredContent: { error: 'forbidden' } })
       expect(r.content[0]!.text).toBe(SHARED_TEXT)
     }
-    for (const words of ['Not saved', 'Just me', 'Skills page', 'new name']) expect(SHARED_TEXT).toContain(words)
+    for (const words of ['Not saved', '"Only you"', 'Skills page', 'new name']) expect(SHARED_TEXT).toContain(words)
   })
   it("a routine's run is refused: a skill needs a person", async () => {
     const r = await call(skill('weekly-report'), scope('m_system'))

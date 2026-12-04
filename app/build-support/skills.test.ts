@@ -143,3 +143,19 @@ describe('safe_cell', () => {
     for (const v of ['=SUM(A1:A2)', '=WEBSERVICE("x")', '@SUM(1)', '+cmd|x', '-1+2', '-A1', '-', '--1', '\t=1', '\r=1', '-5 or more', '-5\n']) expect(safeCell(v)).toBe(`'${v}`)
   })
 })
+
+// S-08 (prompt v9): the file skills name the chart routes that work in the image, and Skill Creator names the sharing
+// the Skills page shows (a saved skill starts "Only you", decision A1's wording; never "Just me").
+describe('chart routes and sharing words (S-08)', () => {
+  it('the spreadsheet skill charts with openpyxl.chart, the pdf skill with reportlab.graphics.charts, both point a quick look to the chat', () => {
+    expect(text('spreadsheet')).toContain('`openpyxl.chart`')
+    expect(text('pdf')).toContain('`reportlab.graphics.charts`')
+    for (const name of ['spreadsheet', 'pdf']) expect(text(name), name).toContain('draw a Mermaid chart in your answer instead of making a file')
+  })
+  it('Skill Creator says a new skill starts "Only you" and is shared as "Whole team", never "Just me"', () => {
+    const t = text('skill-creator')
+    expect(t).toContain('the Skills page shows it as "Only you"')
+    expect(t).toContain('"Whole team"')
+    expect(t).not.toContain('Just me')
+  })
+})

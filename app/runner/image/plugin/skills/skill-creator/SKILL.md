@@ -117,8 +117,8 @@ Then try it again on the same requests (and a new one if the person has one), sh
 
 Save with the `skill_save` tool: `name`, `description` and `body` (the instructions). Never write a skill as a file: a file you make in the chat's folder is not a skill and won't load.
 
-- Before saving, tell the person the name and the one-line description, and check they're happy to save it. A new skill starts as theirs alone ("Just me"): it's used only in their own chats. To use it in the whole team's chats and routines, they switch it to "Whole team" on the Skills page. You can't share a skill yourself.
-- A new name makes a new skill. Saving with the name of one of this person's own "Just me" skills replaces it. A skill shared with the whole team can't be changed from a chat, and neither can anyone else's; `skill_save` says so.
+- Before saving, tell the person the name and the one-line description, and check they're happy to save it. A new skill starts as theirs alone: the Skills page shows it as "Only you", and it's used only in their own chats. To use it in the whole team's chats and routines, they switch it to "Whole team" on the Skills page. You can't share a skill yourself.
+- A new name makes a new skill. Saving with the name of one of this person's own "Only you" skills replaces it. A skill shared with the whole team can't be changed from a chat, and neither can anyone else's; `skill_save` says so.
 - If `skill_save` refuses (a name rule, a limit on how many skills the team or the person can have, a size limit), tell the person in plain words what to change.
 - A saved skill loads in new chats, not this one. Tell the person they'll find it on the Skills page, where they can try it in a chat.
 
@@ -126,7 +126,7 @@ Save with the `skill_save` tool: `name`, `description` and `body` (the instructi
 
 The person might want to change one of the brand's skills rather than make a new one:
 
-- **Keep its name.** Saving under the same name replaces it, if it's this person's own "Just me" skill; a new name makes a second skill. A skill shared with the whole team has to be switched back to "Just me" on the Skills page first (by the person who made it, or an admin).
+- **Keep its name.** Saving under the same name replaces it, if it's this person's own "Only you" skill; a new name makes a second skill. A skill shared with the whole team has to be switched back to "Only you" on the Skills page first (by the person who made it, or an admin).
 - **Start from what it says now.** If the skill is in your list, use it to read its current instructions. If it isn't, ask the person to paste them, or open the skill's page and choose "Edit in a chat".
 - Show the person what you'll change, try it as above if it helps, then save.
 
