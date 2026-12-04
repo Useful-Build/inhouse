@@ -36,6 +36,14 @@ describe('resolveTurnSettings (F)', () => {
   it.each([true, false, 0, 7, ['example.com'], { hosts: 'example.com' }])('a host list stored as %j refuses: no host and no typed link', async (v) => {
     expect(await resolveTurnSettings(store({ 't:webfetch': v }), 'sonnet')).toMatchObject({ webFetchDomains: [], webFetchTyped: false })
     expect(await resolveTurnSettings(store({ 't:webfetch': v, 't:webfetch_mode': 'list', 't:webfetch_on': true }), 'sonnet')).toMatchObject({ webFetchDomains: [], webFetchTyped: false })
+    // Round 2: beside `open` too, no website (the egress refuses the same row), never any public host.
+    expect(await resolveTurnSettings(store({ 't:webfetch': v, 't:webfetch_mode': 'open' }), 'sonnet')).toMatchObject({ webFetchDomains: [], webFetchTyped: false })
+  })
+
+  it('a host list reset to null reads as never set (round 2): the empty list in list mode, with typed links; open in open mode', async () => {
+    expect(await resolveTurnSettings(store({ 't:webfetch': null }), 'sonnet')).toMatchObject({ webFetchDomains: [], webFetchTyped: true })
+    expect(await resolveTurnSettings(store({ 't:webfetch': null, 't:webfetch_mode': 'open' }), 'sonnet')).toMatchObject({ webFetchDomains: null, webFetchTyped: false })
+    expect(await resolveTurnSettings(store({ 't:webfetch': null, 't:webfetch_on': false }), 'sonnet')).toMatchObject({ webFetchDomains: [], webFetchTyped: false })
   })
 
   it('defaults: the catalogue effort, Haiku as the side model, 50 turns, no WebFetch host until an Admin lists one (A2), web search off without a row', async () => {

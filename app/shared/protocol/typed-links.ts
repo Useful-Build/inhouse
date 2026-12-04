@@ -47,12 +47,19 @@ export function typedLinkKey(raw: string): string | null {
 }
 
 /**
- * An http(s) link in running text: inside angle brackets (`<https://…>`, an explicit delimiter: kept exactly, group 1),
- * or bare, up to a space, a quote, an angle bracket or a backtick (group 2, trimmed below).
+ * An http(s) link in running text. Inside angle brackets (`<https://…>`, an explicit delimiter) the whole destination up
+ * to the closing `>` is one candidate, kept exactly (group 1, with the `>` in group 2): if it holds a space, a
+ * non-breaking space or anything else `typedLinkKey` refuses, or its `>` is missing, it's refused whole, never read as a
+ * shorter bare link over its contents. A bare link runs up to a space, a quote (curly ones and guillemets too), an angle
+ * bracket, a backtick, or the ellipsis, dash and CJK punctuation people write straight after a link with no space (group 3,
+ * trimmed below).
  */
-const LINK_IN_TEXT = /<(https?:\/\/[^\s<>]+)>|\b(https?:\/\/[^\s<>"'`]+)/gi
-/** Punctuation that ends a sentence (or Markdown emphasis) rather than the link. */
-const TRAILING = /[.,;:!?*~]$/
+const LINK_IN_TEXT = /<(https?:\/\/[^<>\n]*)(>?)|\b(https?:\/\/[^\s<>"'`“”‘’«»…—。，、（）「」]+)/giu
+/**
+ * Punctuation that ends a sentence (or Markdown emphasis) rather than the link: ASCII, and the non-ASCII closing quotes,
+ * ellipsis, dash and CJK punctuation a person types after a link. Anything non-ASCII left inside still refuses it.
+ */
+const TRAILING = /[.,;:!?*~”’»…—。，、）」]$/u
 const PAIRS: Record<string, string> = { ')': '(', ']': '[', '}': '{' }
 
 /** A matched link without the sentence's punctuation after it, and without a closing bracket it never opened. */
@@ -66,30 +73,60 @@ function trimTail(link: string): string {
   }
 }
 
-/** A fence line (three or more backticks or tildes, up to three spaces in): it opens or closes a code block. */
-const FENCE = /^ {0,3}(`{3,}|~{3,})/
+/**
+ * A line that opens a fenced code block: three or more backticks with no backtick after them (```` ```x``` ```` on one line
+ * is inline code, not a fence), or three or more tildes; up to three spaces in.
+ */
+const OPEN_FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/
+/** A line that closes one: the marker alone (nothing after it but spaces), so "```js" inside a block doesn't close it. */
+const CLOSE_FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/
+/** An indented code line: four spaces or a tab in. */
+const INDENTED = /^( {4}|\t)/
 /** Inline code on one line: a run of backticks up to the next run of the same length. */
 const INLINE_CODE = /(`+)[^`]*?\1/g
 
 /**
- * The message as the person wrote it themselves: without its Markdown quote lines (`>`), fenced code blocks (an unclosed
- * fence runs to the end) and inline code, which hold pasted text (an email, a log, an agent's answer), not a link they
- * chose.
+ * The message as the person wrote it themselves, without the Markdown that holds pasted text (an email, a log, an agent's
+ * answer) rather than a link they chose: quote lines (`>`) and the lines that lazily continue them up to a blank line;
+ * fenced code blocks (closed only by a bare marker of the same kind and at least the same length; an unclosed fence runs
+ * to the end); indented code (four spaces or a tab, after a blank line or at the start, until a line that isn't); and
+ * inline code.
  */
 function ownText(text: string): string {
   const out: string[] = []
   let fence: string | null = null
+  let quote = false
+  let indented = false
+  let afterBlank = true
   for (const line of text.split(/\r?\n/)) {
-    const f = FENCE.exec(line)?.[1]
     if (fence !== null) {
+      const f = CLOSE_FENCE.exec(line)?.[1]
       if (f !== undefined && f[0] === fence[0] && f.length >= fence.length) fence = null
       continue
     }
+    if (/^\s*$/.test(line)) {
+      quote = false
+      indented = false
+      afterBlank = true
+      continue
+    }
+    const wasBlank = afterBlank
+    afterBlank = false
+    if (INDENTED.test(line) && (indented || wasBlank)) {
+      indented = true
+      continue
+    }
+    indented = false
+    const f = OPEN_FENCE.exec(line)?.[1]
     if (f !== undefined) {
       fence = f
       continue
     }
-    if (/^\s*>/.test(line)) continue
+    if (/^\s*>/.test(line)) {
+      quote = true
+      continue
+    }
+    if (quote) continue
     out.push(line.replace(INLINE_CODE, ' '))
   }
   return out.join('\n')
@@ -97,12 +134,12 @@ function ownText(text: string): string {
 
 /**
  * The links a person typed in a message, as `typedLinkKey` writes them: in order, each once, at most `TYPED_LINKS_MAX`;
- * never one in a quote line or code (`ownText`).
+ * never one in a quote or code (`ownText`), and never part of an angle-bracket destination that was refused.
  */
 export function typedLinksOf(text: string): string[] {
   const out: string[] = []
   for (const m of ownText(text).matchAll(LINK_IN_TEXT)) {
-    const key = typedLinkKey(m[1] ?? trimTail(m[2]!))
+    const key = m[1] !== undefined ? (m[2] === '>' ? typedLinkKey(m[1]) : null) : typedLinkKey(trimTail(m[3]!))
     if (key !== null && !out.includes(key)) out.push(key)
     if (out.length === TYPED_LINKS_MAX) break
   }

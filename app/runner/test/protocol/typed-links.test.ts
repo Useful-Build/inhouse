@@ -6,13 +6,19 @@
 //  - two sides write one link differently (http and https, a fragment, case in the host), so the egress refuses what the
 //    hook allowed, or the reverse;
 //  - a link to an address, a local name, a reserved label, another port or with a user name qualifies;
-//  - more than 5 links, or a link past 2,048 characters, are kept;
+//  - more than 5 links, or a link past 1,024 characters, are kept;
 //  - the redirect hosts reach beyond the link's own host and its www pair;
 // Review round 1 (#919), written first:
 //  - a link carrying an invisible or non-ASCII character (a zero-width space, a Unicode tag) qualifies, so hidden data
 //    rides in a link the person pasted;
 //  - a link in a Markdown quote line or in code (fenced or inline) qualifies: that's pasted text, not a link they chose;
 //  - a link inside angle brackets loses its last character to the trailing-punctuation trim (the brackets say where it ends).
+// Review round 2 (#919), written first:
+//  - a refused angle-bracket destination (a space, a non-breaking space, no closing `>`) still grants a shorter bare link
+//    over its contents;
+//  - a quote's lazy continuation line, a fence that "closes" on ```js, indented code, or a one-line ```x``` read as a
+//    fence (hiding a real link after it) gets the quote and code rules wrong;
+//  - a link the person put in curly quotes, guillemets or CJK brackets is lost to the non-ASCII check.
 import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { TYPED_LINK_MAX_CHARS, TYPED_LINKS_MAX, typedLinkKey, typedLinksOf, typedRedirectHosts } from '../../../shared/protocol/typed-links.ts'
@@ -163,5 +169,71 @@ describe('review round 1 (#919)', () => {
   ])('%s: kept exactly inside <...>, trimmed bare', (_n, link, trimmed) => {
     expect(typedLinksOf(`See <${link}> now`)).toEqual([link])
     expect(typedLinksOf(`See ${link} now`)).toEqual([trimmed])
+  })
+})
+
+describe('review round 2 (#919)', () => {
+  it.each([
+    ['embedded whitespace', '[note](<https://example.com/note copy>)'],
+    ['a non-breaking space', '[note](<https://example.com/note copy>)'],
+    ['a tab', 'see <https://example.com/note\tcopy> now'],
+    ['no closing bracket', 'see <https://example.com/note and more'],
+    ['a second opening bracket before the close', 'see <https://example.com/a<b> now'],
+    ['a zero-width space', 'see <https://example.com/a​b> now'],
+  ])('a refused <...> destination is refused whole, never a bare prefix of it: %s', (_n, text) => {
+    expect(typedLinksOf(text)).toEqual([])
+  })
+
+  it('a good <...> destination and a bare link beside a refused one still qualify', () => {
+    expect(typedLinksOf('see <https://example.com/note copy> and <https://example.org/a.> and https://example.net/b.'))
+      .toEqual(['https://example.org/a.', 'https://example.net/b'])
+  })
+
+  it('a line right after a quote line is quoted (lazy continuation) until a blank line; after it, a link counts', () => {
+    expect(typedLinksOf('> On Monday they wrote:\nsee https://lazy.example.com/x for it\n\nRead https://own.example.com/y')).toEqual(['https://own.example.com/y'])
+    expect(typedLinksOf('Read https://own.example.com/y\n> quoted')).toEqual(['https://own.example.com/y'])
+  })
+
+  it('a fence closes only on a bare marker: ```js inside a block does not close it', () => {
+    expect(typedLinksOf('```\n```js\nhttps://still-code.example.com/x\n```\nhttps://after.example.com/y')).toEqual(['https://after.example.com/y'])
+    expect(typedLinksOf('```\ncode\n```   \nhttps://after.example.com/y')).toEqual(['https://after.example.com/y'])
+  })
+
+  it('a line indented four spaces or a tab after a blank line (or at the start) is code; inside a paragraph it is not', () => {
+    expect(typedLinksOf('Logs:\n\n    GET https://indented.example.com/x\n\tGET https://tabbed.example.com/y\n\nRead https://own.example.com/z'))
+      .toEqual(['https://own.example.com/z'])
+    expect(typedLinksOf('    https://first-line.example.com/x')).toEqual([])
+    expect(typedLinksOf('Read this one\n    https://continued.example.com/x')).toEqual(['https://continued.example.com/x'])
+  })
+
+  it('```x``` on one line is inline code, not an opening fence: a real link in the next paragraph still counts', () => {
+    expect(typedLinksOf('```npm run build``` first.\n\nThen read https://real.example.com/notes')).toEqual(['https://real.example.com/notes'])
+    expect(typedLinksOf('Use ```npm run build``` first, then https://same-line.example.com/x')).toEqual(['https://same-line.example.com/x'])
+    expect(typedLinksOf('```https://inline.example.com/x```')).toEqual([])
+    // A real fence still hides what's in it.
+    expect(typedLinksOf('```js\nhttps://fenced.example.com/x\n```')).toEqual([])
+  })
+
+  it.each([
+    ['curly double quotes', 'see “https://x.example.com/a” ok'],
+    ['curly single quotes', 'see ‘https://x.example.com/a’ ok'],
+    ['guillemets', 'voir «https://x.example.com/a» ok'],
+    ['an ellipsis', 'see https://x.example.com/a… ok'],
+    ['an em dash', 'see https://x.example.com/a— ok'],
+    ['CJK full stop', '请看https://x.example.com/a。'],
+    ['CJK comma', '请看https://x.example.com/a，谢谢'],
+    ['an ideographic comma', 'https://x.example.com/a、'],
+    ['CJK brackets', '（https://x.example.com/a）'],
+    ['corner brackets', '「https://x.example.com/a」'],
+    ['a quote then a full stop', 'see “https://x.example.com/a”.'],
+  ])('trailing non-ASCII punctuation is trimmed from a bare link: %s', (_n, text) => {
+    expect(typedLinksOf(text)).toEqual(['https://x.example.com/a'])
+  })
+
+  it('non-ASCII inside the link still refuses it; a curly quote ends a bare link; <...> keeps it exact (so a quote inside refuses)', () => {
+    expect(typedLinksOf('see https://x.example.com/a”b ok')).toEqual(['https://x.example.com/a'])
+    expect(typedLinksOf('see https://x.example.com/aéb ok')).toEqual([])
+    expect(typedLinksOf('see https://x.example.com/café ok')).toEqual([])
+    expect(typedLinksOf('see <https://x.example.com/a”> ok')).toEqual([])
   })
 })

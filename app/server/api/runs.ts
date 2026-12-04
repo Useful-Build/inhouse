@@ -109,12 +109,14 @@ export async function resolveTurnSettings(
   const maxTurnsSetting = settings['t:max_turns']
   const maxTurns = typeof maxTurnsSetting === 'string' && (MAX_TURNS as readonly string[]).includes(maxTurnsSetting) ? Number(maxTurnsSetting) : 50
   const hostSetting = settings['t:webfetch']
-  // No row is no host (A2). A row that is text but breaks the rule, or valid JSON of another type (a boolean, say), is
-  // broken, never "missing": null, so no host and no typed link (fail closed).
-  const hosts = hostSetting === undefined ? [] : typeof hostSetting === 'string' ? parseHostlist(hostSetting) : null
+  // No row, or a reset (`null`, what route 10 stores for `{ value: null }`), is no host (A2). A row that is text but breaks
+  // the rule is no host and no typed link (fail closed). Valid JSON of another type (a boolean, say) is broken too, never
+  // "missing", and reaches no website even beside `open`, as the egress refuses it (`storedFetchMode`).
+  const wrongType = hostSetting !== undefined && hostSetting !== null && typeof hostSetting !== 'string'
+  const hosts = typeof hostSetting === 'string' ? parseHostlist(hostSetting) : wrongType ? null : []
   const on = webFetchOn(settings['t:webfetch_on'])
   const listMode = webFetchMode(settings['t:webfetch_mode']) !== 'open'
-  const webFetchDomains = !on ? [] : !listMode ? null : (hosts ?? [])
+  const webFetchDomains = !on || wrongType ? [] : !listMode ? null : (hosts ?? [])
   // A host list that breaks the rule is no host and no typed link either (fail closed).
   const webFetchTyped = on && listMode && hosts !== null
   const webSearch = webSearchOn(settings['t:websearch'])
