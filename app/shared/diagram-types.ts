@@ -46,4 +46,9 @@ export const FETCH_ATTACK_SAMPLES: readonly string[] = [
   'classDiagram\n  class A\n  style A fill:#fff,filter:#117;;rl(/fetch-probe/style-semicolon-reference)',
   'sequenceDiagram\n  participant A\n  properties%%{x}%% A: {"icon": "/fetch-probe/actor-icon-directive"}\n  A->>A: Checks the order',
   'sequenceDiagram\n  participant A(x)\n  properties A(x): {"icon": "/fetch-probe/actor-icon-bracket"}\n  A(x)->>A(x): Checks the order',
+  // Review round 4 (Fable): a ; the state or block diagram drops, a CSS comment stylis removes, properties after accDescr.
+  'stateDiagram-v2\n  [*] --> A\n  classDef x filter:ur;l(/fetch-probe/state-semicolon)\n  class A x',
+  'block-beta\n  A\n  classDef x filter:ur;l(/fetch-probe/block-semicolon)\n  class A x',
+  'stateDiagram-v2\n  [*] --> A\n  classDef x --color-x:u/**/rl(/fetch-probe/css-comment),filter:var(--color-x)\n  class A x',
+  'sequenceDiagram\n  participant A\n  accDescr { a: b } properties A: {"icon": "/fetch-probe/acc-descr"}\n  A->>A: hi',
 ]

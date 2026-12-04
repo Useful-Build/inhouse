@@ -146,7 +146,7 @@ describe('checkSource', () => {
     ['image-set () with a space', 'flowchart LR\n  classDef x background:image-set ("/x" 1x)'],
     ['a style url (x) with a space', 'flowchart LR\n  style A fill:url (x)'],
     ['a url( split across a line', 'flowchart LR\n  classDef x background:url\n(/x)'],
-  ])('refuses %s', (_, source) => { expect(() => checkSource(source)).toThrow(/url\(, image-set\(, image\(, src\(, @import or a backslash/) })
+  ])('refuses %s', (_, source) => { expect(() => checkSource(source)).toThrow(/url\(, image-set\(, image\(, src\(, attr\(, @import, \/\* or a backslash/) })
 
   // Mermaid 12.3.0 fetches these while it lays the figure out, before tidySvg sees it: each must never reach Mermaid.
   it.each([
@@ -250,6 +250,13 @@ describe('checkSource', () => {
     ['a classDef whose dropped ; joins @import', `flowchart LR\n  classDef x fill:${N}fff,a:b;@imp;ort "/x"`, /@import.*removed/],
     ["a style whose dropped ; ends Mermaid's own reference", `classDiagram\n  class A\n  style A fill:${N}fff,filter:${N}117;;rl(/x)`, /url\(.*decoded/],
     ['a directive holding a lone \\r, which Mermaid reads as a line end', 'stateDiagram-v2\n  classDef x filter:url%%{x: "a\rb"}%%(/x)', /url\(.*removed/],
+    // Review round 4 (Fable): the state and block diagrams drop a classDef's or a style's `;` after parsing.
+    ['a state classDef whose ; the state diagram drops', 'stateDiagram-v2\n  [*] --> A\n  classDef x filter:ur;l(/x)\n  class A x', /url\(.*removed/],
+    ['a state style whose ;s the state diagram drops', 'stateDiagram-v2\n  [*] --> A\n  style A filter:u;r;l(/x)', /url\(.*removed/],
+    ['a block classDef whose ; the block diagram drops', 'block-beta\n  A\n  classDef x filter:ur;l(/x)\n  class A x', /url\(.*removed/],
+    ['a CSS comment that stylis removes from inside url(', 'stateDiagram-v2\n  [*] --> A\n  classDef x --color-x:u/**/rl(/x),filter:var(--color-x)\n  class A x', /\/\*/],
+    ['attr( in a style', 'flowchart LR\n  style A content:attr(data-x url)', /attr\(/],
+    ['properties after an accDescr block on the same line', 'sequenceDiagram\n  participant A\n  accDescr { a: b } properties A: {"icon": "/x"}\n  A->>A: hi', /properties or details/],
   ])("refuses what Mermaid's preprocessing joins (review round 3): %s", (_, source, reason) => {
     expect(() => checkSource(source)).toThrow(reason)
   })
@@ -260,6 +267,12 @@ describe('checkSource', () => {
       `flowchart LR\n  A --> B\n  style A fill:${N}f96;stroke:${N}333`,
     ])
     expect(mermaidForms('flowchart LR\n  classDef x stroke-width:2px;')).toEqual(['flowchart LR\n  classDef x stroke-width:2px;', 'flowchart LR\n  classDef x stroke-width:2px;'])
+  })
+
+  it('refuses a very long style line before any pattern runs, at once (review round 4)', () => {
+    const started = performance.now()
+    expect(() => checkSource(`flowchart LR\n${'style:#'.repeat(715)}`)).toThrow(/style line is too long/)
+    expect(performance.now() - started).toBeLessThan(1000)
   })
 
   it('lets German text with ß through', () => {

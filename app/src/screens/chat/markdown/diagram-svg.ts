@@ -15,7 +15,7 @@ const HREF = /^(xlink:)?href$/i
  * CSS that can reach an address or hide one: a `url()` that is not a `#fragment` (a marker or gradient inside the figure),
  * `image-set()`, `image()`, `src()`, `@import`, and any backslash escape (which can spell any of those).
  */
-const UNSAFE_CSS = /url\(\s*(?!['"]?#)|image-set\(|image\(|src\(|@import|\\/i
+const UNSAFE_CSS = /url\(\s*(?!['"]?#)|image-set\(|image\(|src\(|attr\(|@import|\/\*|\\/i
 
 /** Shape data (`A@{ ... }`) that names `img`: Mermaid loads the address (`new Image()`, then an `<image>`) while it lays the shape out. */
 const SHAPE_IMAGE = /@\s*\{[\s\S]*\bimg\b/i
@@ -30,7 +30,7 @@ const ANNOTATION = /<<[\w-]+>>/g
  * then a first character other than `/ \ + ( ) < > : , ;`, a space or `-`; the name may hold `(`, `/` and `+` after that
  * (`properties A(x): ...` sets A(x)'s properties).
  */
-const ACTOR_EXTRAS = /(?:^|[;\n])[^:\n;]*\b(?:properties|details)[ \t]+[^/\\+()<>:\n,;\s-][^:\n;]*:/i
+const ACTOR_EXTRAS = /(?:^|[;\n}])[^:\n;]*\b(?:properties|details)[ \t]+[^/\\+()<>:\n,;\s-][^:\n;]*:/i
 /**
  * Mermaid's own character references (`#117;`, `#lpar;`): it turns them into `&#117;`, `&lpar;` before it parses. One
  * right after a `&` is left to the HTML decoding (it is already an HTML one, `&#117;`), so both forms decode.
@@ -69,6 +69,8 @@ const DIRECTIVE = /%{2}{\s*(?:(\w+)\s*:|(\w+))\s*(?:(\w+)|((?:(?!}%{2}).|\r?\n)*
 /** Mermaid 12.3.0's comment line (cleanupComments). */
 const COMMENT_LINE = /^\s*%%(?!{)[^\n]+\n?/gm
 /** Mermaid 12.3.0's encodeEntities: on a line with `style` or `classDef`, then `:`, then `#`, it drops the line's last `;`. */
+/** Longer style or classDef lines are refused before LAST_SEMICOLON runs (it backtracks on them). */
+const LONG_STYLE_LINE = 1000
 const LAST_SEMICOLON = [/style.*:\S*#.*;/g, /classDef.*:\S*#.*;/g]
 
 /**
@@ -113,19 +115,28 @@ export function mermaidForms(source: string): string[] {
  * so a label such as "Hero image (front)" draws. `url` and `image-set` stay refused with any space before the bracket.
  */
 export function checkSource(source: string): void {
+  // Review round 4: Mermaid's own style-line pattern (LAST_SEMICOLON) backtracks for minutes on a very long style line
+  // with no `;`. Refused before any pattern runs; a real style line is a few hundred characters at most.
+  if (source.split(/\r\n?|\n/).some(line => line.length > LONG_STYLE_LINE && /style|classDef/i.test(line))) {
+    throw new Error('A style line is too long to check, so the diagram is not drawn')
+  }
   checkText(source)
   const forms = new Set<string>()
   for (const text of [source, ...mermaidForms(source)]) {
-    forms.add(text)
-    forms.add(decodeReferences(text, false))
-    forms.add(decodeReferences(text, true))
+    // Review round 4: the state and block diagrams' own code drops a classDef's or a style's `;` after parsing, so
+    // each form is also checked with every `;` taken out.
+    for (const form of [text, text.replace(/;/g, '')]) {
+      forms.add(form)
+      forms.add(decodeReferences(form, false))
+      forms.add(decodeReferences(form, true))
+    }
   }
   forms.delete(source)
   for (const form of forms) {
     try {
       checkText(form)
     } catch (err) {
-      throw new Error(`${(err as Error).message} (once Mermaid's directives, comments and last semicolons are removed and its character references decoded)`, { cause: err })
+      throw new Error(`${(err as Error).message} (once Mermaid's directives, comments and semicolons are removed and its character references decoded)`, { cause: err })
     }
   }
 }
@@ -134,8 +145,10 @@ function checkText(source: string): void {
   // Review round 3: Mermaid's own marker for a reference (`ﬂ°°117¶ß`, `ﬂ°lpar¶ß`), which its last pass over the figure
   // turns back into `&#117;` and DOMPurify then decodes. No diagram needs to type one.
   if (MERMAID_MARKER.test(source)) throw new Error("The diagram holds Mermaid's internal markers, so it is not drawn")
-  if (/url\s*\(|image-set\s*\(|image\(|src\(|@import|\\/i.test(source)) {
-    throw new Error('The diagram contains url(, image-set(, image(, src(, @import or a backslash, so it is not drawn')
+  // Review round 4: `/*` too, since Mermaid's stylesheet step (stylis) removes CSS comments and could join `u/**/rl(`;
+  // and `attr(`, the one CSS function that can take an address and wasn't named.
+  if (/url\s*\(|image-set\s*\(|image\(|src\(|attr\s*\(|@import|\/\*|\\/i.test(source)) {
+    throw new Error('The diagram contains url(, image-set(, image(, src(, attr(, @import, /* or a backslash, so it is not drawn')
   }
   if (SHAPE_IMAGE.test(source)) throw new Error('The diagram gives a shape an image (img), so it is not drawn')
   if (HTML_TAG.test(source.replace(ANNOTATION, ''))) throw new Error('The diagram holds an HTML tag other than <br>, so it is not drawn')
