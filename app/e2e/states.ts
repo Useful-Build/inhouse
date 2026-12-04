@@ -301,7 +301,8 @@ export const STATES: UiState[] = [
     settings: { 't:webfetch': 'northlineoutdoor.com\nups.com\nfedex.com\noutdoorretailer.com' },
     act: async page => {
       const field = page.getByRole('main').getByRole('textbox', { name: 'Add a website', exact: true })
-      if (!(await field.count())) return
+      // A phone reads the list (no Add): show the list itself.
+      if (!(await field.count())) { await page.getByRole('main').getByRole('region', { name: 'Websites it may read', exact: true }).scrollIntoViewIfNeeded(); return }
       await field.fill('https://www.kestrelsupply.com/wholesale/catalog')
       const adds = page.getByRole('main').getByText('Adds kestrelsupply.com')
       await expect(adds).toBeVisible()
