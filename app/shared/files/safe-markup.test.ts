@@ -39,7 +39,7 @@ describe('stampHtml', () => {
 
   // Review round 1 (Neon, Sonnet): leads the old scan skipped but the HTML parser doesn't. Each ran its script with no
   // CSP when the stored file was opened from a disk: the stamp landed after a doctype the parser never saw as one.
-  it('puts it at the very start when anything but ASCII whitespace stands before a doctype', () => {
+  it('puts it at the very start when a lead the parser reads differently (`<!-->`, an early `>`, non-ASCII whitespace) stands before a doctype', () => {
     const run = 'fetch("https://evil.test")'
     const leads = [
       `<?x><script>/*?> <!doctype html>*/${run}</script>`,

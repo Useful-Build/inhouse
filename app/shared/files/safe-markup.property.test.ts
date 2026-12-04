@@ -3,8 +3,9 @@
 //     entity, CSS escape, comment, CDATA, an unclosed tag, a doctype entity);
 //  2. the output isn't a fixed point, so the Worker refuses a runner's already-clean file, or a second pass reopens a hole;
 //  3. the output stops sniffing as its type, so a saved file changes type on its next save;
-//  4. the HTML stamp isn't the first tag the parser reads (a comment, `<?` or non-ASCII whitespace before a doctype
-//     moves the doctype into the body), or it changes anything but adding itself.
+//  4. the HTML stamp isn't the first tag the parser reads (a lead the parser ends elsewhere, such as `<!-->`, a comment
+//     run past its first terminator, or non-ASCII whitespace before a doctype, moves the doctype into the body), or it
+//     changes anything but adding itself.
 // Oracle: the output is read here with patterns that share no code with the cleaner. Its text is escaped by construction,
 // so every `<` starts a tag, and every tag and attribute can be read with plain regular expressions.
 import { fc, test } from '@fast-check/vitest'
