@@ -93,8 +93,11 @@ function TextPart({ id, chat, text, animate, streaming, webFetchHosts, onBusy }:
   // A partially streamed or revealed bare URL can look like a different destination. While the text is still coming, half-written markdown is closed for the moment.
   const live = streaming || !done
   const linkHosts = live ? [] : parseHostlist(webFetchHosts ?? '') ?? []
+  // While its words are still coming it holds at least one line: it takes the status line's place before its first words
+  // show, and an empty part is shorter than that line, so the thread got shorter for a frame and a view held at the very end
+  // (a question pinned) was pulled up and put back.
   return (
-    <div className="max-w-answer-measure min-w-0 text-md leading-reading text-pretty wrap-anywhere"><Markdown text={shown} linkHosts={linkHosts} live={live} /></div>
+    <div className={cn('max-w-answer-measure min-w-0 text-md leading-reading text-pretty wrap-anywhere', !done && 'min-h-lh')}><Markdown text={shown} linkHosts={linkHosts} live={live} /></div>
   )
 }
 

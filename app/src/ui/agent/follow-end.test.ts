@@ -101,6 +101,18 @@ test('following left on from before the answer is ended when it goes live, witho
   expect(wheels).toBe(1)
 })
 
+test('a chat that mounts with its answer already live (a first send in a new chat, opened mid-turn) keeps following off until the reader is at the end', () => {
+  spacerHeight = 300
+  const f = mount(true)
+  expect(following()).toBe(false)
+  // The words outgrow the room under the question: the answer ends with the reader away from the end.
+  spacerHeight = 0; height = 1400
+  f.set(false)
+  expect(following(), 'not back on when the turn ends').toBe(false)
+  toEnd()
+  expect(following(), 'on once the reader is at the end').toBe(true)
+})
+
 test('Jump to latest while the answer is live does not turn following on; the answer ending with the reader at the end does', () => {
   const f = mount(false)
   spacerHeight = 300

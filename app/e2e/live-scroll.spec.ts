@@ -6,7 +6,9 @@
 //  - Jump to latest, tapped while the answer is still live, didn't reach the end, or the answer's growth after it moved the
 //    view (it goes to the end once and doesn't follow);
 //  - a Retry from the bottom of the chat, after a stopped partial answer (it adds no new question to pin), followed the new
-//    answer or snapped to the end when it ended (following left on from before the turn).
+//    answer or snapped to the end when it ended (following left on from before the turn, or the browser's own scroll
+//    anchoring holding the status line that every new part goes in above);
+//  - the first message of a new chat (its scroll frame mounts with the answer live) moved the view after its turn ended.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
 
@@ -114,9 +116,13 @@ async function stepUntil(page: Page, done: (s: State) => boolean, max = 400): Pr
 // notes fold into the steps row, so what sits above the answer shrinks: the fold's hold, or the browser keeping the view
 // inside the shorter thread, may move the view up. Following moves it down, so these check it never moves down.
 const PO_Q = 'Which purchase orders are running late?'
+/** Pages whose clock these cases paused: resumed after the case, or the CSP guard's teardown waits forever on a frame. */
+const paused = new WeakSet<Page>()
+test.afterEach(async ({ page }) => { if (paused.has(page)) await page.clock.resume() })
 async function openShort(page: Page) {
   await page.setViewportSize({ width: 390, height: 560 })
   await page.clock.install()
+  paused.add(page)
   await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
   await page.goto('/?demo#/chats/refunds')
   await expect(log(page).getByText('Refund requests rose').first()).toBeVisible()
@@ -173,3 +179,54 @@ test('Retry from the bottom after a stopped answer: the new answer is not follow
   expect(down.slice(0, 3), `the view followed from scrollTop ${settled.scroll} (${start.length} steps to Stop)`).toEqual([])
   expect(after.some(s => s.below > 1 && s.jump), 'the answer ran on below the view, with Jump to latest').toBe(true)
 })
+
+// The first message of a new chat: its scroll frame mounts with the answer already live, so following must start off, not
+// be turned off by a rise it never sees. The demo's diagram answer: a line and a Mermaid block whose figure is drawn after
+// the words (Mermaid loads, then lays it out), so the answer grows again after the turn ended. It would fail if following
+// came back when the turn ended and the late figure, outgrowing the room under the question, took the view to the end.
+// Views short enough for the answer and its figure to run past them, at desktop and phone width.
+const DIAGRAM_Q = 'Show me a diagram of how a refund moves through the team'
+for (const [name, viewport] of [['desktop', { width: 1440, height: 560 }], ['phone', { width: 390, height: 560 }]] as const) {
+  test(`${name}: the first message of a new chat; after its answer ends nothing moves the view, a late diagram included`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
+    await page.goto('/?demo#/today')
+    await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(DIAGRAM_Q)
+    await page.locator('[data-composer] [data-composer-send]').click()
+    await expect(log(page).getByText(DIAGRAM_Q)).toBeVisible()
+    // Every frame from here, until stopped.
+    await page.evaluate(() => {
+      const w = window as unknown as { __frames: { scroll: number; stop: boolean; busy: boolean; drawn: boolean }[]; __stop: boolean }
+      w.__frames = []
+      w.__stop = false
+      const tick = () => {
+        const logEl = document.querySelector('[role="log"]')!
+        const vp = logEl.closest('[data-slot=message-scroller-viewport]')!
+        w.__frames.push({
+          scroll: vp.scrollTop,
+          stop: !!document.querySelector('[data-composer] [data-composer-send][aria-label="Stop"]'),
+          busy: logEl.getAttribute('aria-busy') === 'true',
+          drawn: !!logEl.querySelector('[data-md-diagram][data-state="ready"]'),
+        })
+        if (!w.__stop) requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    })
+    await expect(page.locator('[data-composer] [data-composer-send][aria-label="Stop"]')).toHaveCount(0, { timeout: 30_000 })
+    await expect(log(page)).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 })
+    await expect(log(page).locator('[data-md-diagram]')).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
+    // A second of frames after the figure is drawn.
+    const have = await page.evaluate(() => (window as unknown as { __frames: unknown[] }).__frames.length)
+    await page.waitForFunction(n => (window as unknown as { __frames: unknown[] }).__frames.length >= n, have + 60)
+    const frames = await page.evaluate(() => { const w = window as unknown as { __frames: { scroll: number; stop: boolean; busy: boolean; drawn: boolean }[]; __stop: boolean }; w.__stop = true; return w.__frames })
+    // From the first frame the turn is over (Stop gone after it showed) to the end.
+    const live = frames.findIndex(f => f.stop)
+    expect(live, 'the answer was sampled while live').toBeGreaterThanOrEqual(0)
+    const ended = frames.findIndex((f, i) => i > live && !f.stop)
+    expect(ended).toBeGreaterThan(live)
+    const after = frames.slice(ended)
+    expect(after.some(f => f.drawn), 'the figure is drawn while the view is watched').toBe(true)
+    const moved = after.filter(f => Math.abs(f.scroll - after[0].scroll) > 0.5)
+    expect(moved.slice(0, 3), `the view moved from scrollTop ${after[0].scroll} after the turn ended`).toEqual([])
+  })
+}

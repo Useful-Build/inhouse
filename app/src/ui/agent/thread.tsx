@@ -28,7 +28,9 @@ import { FollowGate } from './follow-end'
  * each chat opens on its own.
  */
 export function ThreadScroller({ hold, viewport, className, children }: { hold: boolean; viewport: RefObject<HTMLDivElement | null>; className?: string; children: ReactNode }) {
-  const [follow, setFollow] = useState(true)
+  // Off from the start when the chat mounts with an answer live (a first send in a new chat, a chat opened mid-turn, a
+  // remount): FollowGate sees no rise then, and following must not come back on when that answer ends.
+  const [follow, setFollow] = useState(() => !hold)
   return (
     <MessageScrollerProvider autoScroll={follow && !hold} defaultScrollPosition="last-anchor">
       <MessageScroller className={className}>
