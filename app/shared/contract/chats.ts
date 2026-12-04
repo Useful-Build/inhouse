@@ -37,7 +37,7 @@ const [userMsg, agentMsg, eventMsg] = ChatMessageSchema.options
  * `<turnId>.x`). The client renders the words, the same as at the live `turn.finished` / `turn.cancelled`.
  */
 export const TurnEndSchema = z.union([
-  z.object({ failure: TurnFailureSchema, retryQuestion: z.string() }),
+  z.object({ failure: TurnFailureSchema, retryQuestion: z.string(), cheaper: z.string().optional() }),
   z.object({ outcome: z.enum(['stopped', 'interrupted']) }),
   z.object({ why: CancelWhySchema }),
 ])

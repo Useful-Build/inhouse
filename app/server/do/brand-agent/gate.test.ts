@@ -18,6 +18,7 @@ import { fc, test } from '@fast-check/vitest'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { AdmitAnswer, ModelCallUsage, ModelCallWorst, Refusal, UsageLedgerPort } from './ports.ts'
 import { turnCalls } from './turn-calls.ts'
+import { storedProjection } from './projection.ts'
 import { StoreUnavailableError } from '../../db/sql.ts'
 import { MEMBER, SEC, deferred, ev, fullAnswer, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
@@ -910,6 +911,13 @@ describe('the room a lone call may hold at a tight cap (S-45)', () => {
     await settle()
     expect(c1.v).toEqual({ refused: 'cap_reached' })
     expect(h.turn(a.turnId)).toMatchObject({ fenced: 1, failure: 'cap_reached' })
+    // A person's turn on Fast: its end names the cheaper mode there is (round 1: only when there is one).
+    expect(h.events(a.runId).find(e => e.type === 'turn.finished')).toMatchObject({ outcome: 'failed', reason: 'cap_reached', cheaper: 'Instant' })
+    // Its stored end row says the same, so a reload shows the same words.
+    h.push(a.turnId, ev.started(), ev.finished('error_during_execution'), ev.released(null))
+    await settle()
+    const end = storedProjection(h.sql, a.turnId)!.rows.find(r => r.id === `${a.turnId}.f`)!
+    expect(JSON.parse(end.extra_json!)).toEqual({ failure: 'cap_reached', retryQuestion: 'question key-gate1', cheaper: 'Instant' })
   }))
 
   it('a failed room read (D1 down) is logged and gives no clamp: the call is admitted as asked on a later extend', () => inAgent(async h => {

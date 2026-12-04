@@ -16,7 +16,8 @@ const lastText = (v: ChatView) => { const m = v.messages.at(-1); return m?.role 
 describe('turn outcomes, each with its own words', () => {
   const CASES: [Extract<ChatEvent, { type: 'turn.finished' }>['reason'], string][] = [
     ['turn_budget', 'This answer reached the spending limit for one answer, so it stopped.'],
-    ['cap_reached', "There isn't enough left of this month's spending cap for this model, so this answer stopped. Pick a cheaper model, like Instant, and ask again, or an Admin can raise the monthly cap in Settings."],
+    // No cheaper mode named: the turn was already on the cheapest, or it was a routine's or a job's (no picker).
+    ['cap_reached', "There isn't enough left of this month's spending cap, so this answer stopped. An Admin can raise the monthly cap in Settings."],
     ['budget_busy', "This answer waited for others to finish and didn't get its turn. Try again in a minute."],
     ['max_turns', 'This answer needed more steps than your team allows, so it stopped. Ask again, or raise the limit in Settings.'],
     ['pool_full', 'Your Inhouse agent is busy right now. Try again in a moment.'],
@@ -29,6 +30,10 @@ describe('turn outcomes, each with its own words', () => {
       { type: 'run.finished', runId: 'r_Rrrrrrrrrrrrrrrrrrrrrr', turns: 1, durationMs: 1, cost: { minor: 0, currency: 'USD' } })
     expect(lastText(v)).toBe(text)
     expect(v.turns[T].state).toBe('failed')
+  })
+  test('cap_reached names the cheaper mode only when the server says there is one', () => {
+    const v = run(queued, { type: 'turn.started', turnId: T, model: 'sonnet' }, { type: 'turn.finished', turnId: T, outcome: 'failed', reason: 'cap_reached', cheaper: 'Instant' })
+    expect(lastText(v)).toBe("There isn't enough left of this month's spending cap for this model, so this answer stopped. Pick a cheaper model, like Instant, and ask again, or an Admin can raise the monthly cap in Settings.")
   })
   test('a turn that fails before it starts still shows what was asked', () => {
     const v = run(queued, { type: 'turn.finished', turnId: T, outcome: 'failed', reason: 'cap_reached' })

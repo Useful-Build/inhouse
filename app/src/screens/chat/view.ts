@@ -17,8 +17,8 @@ import type { ChatEvent, TurnFailure, TurnSource } from '../../../shared/contrac
 import type { JobOutcome } from '../../../shared/contract/jobs'
 import { FAIL, NOTICE } from '../../../shared/contract/chat-codes'
 import { JOB_TURN_FAILURES_SHOWN, serverTurnText } from '../../../shared/server-turn-text'
-import { NOTICE_TEXT, RUN_FAILED, STOPPED_NOTE, emptyView, upsert } from './notes'
-import { FAILURE_TEXT, cancelledText, fileRefusedText, filesLeftOutText } from './turn-text'
+import { NOTICE_TEXT, STOPPED_NOTE, emptyView, upsert } from './notes'
+import { cancelledText, failureText, fileRefusedText, filesLeftOutText } from './turn-text'
 import { JOB_THINKING } from './job-text'
 
 export type NoticeCode = Extract<ChatEvent, { type: 'notice' }>['code']
@@ -206,7 +206,7 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       let end: ChatMessage | null = null
       if (ev.outcome === 'failed') {
         const reason = ev.reason ?? 'unknown'
-        end = { id: `${ev.turnId}.f`, role: 'agent', trace: ev.turnId, at, part: { type: 'error', text: FAILURE_TEXT[reason] ?? RUN_FAILED, retryQuestion: retryOf(v, t) } }
+        end = { id: `${ev.turnId}.f`, role: 'agent', trace: ev.turnId, at, part: { type: 'error', text: failureText(reason, ev.cheaper), retryQuestion: retryOf(v, t) } }
       } else if (ev.outcome === 'interrupted' || ev.outcome === 'stopped') {
         end = { id: `${ev.turnId}.x`, role: 'event', text: STOPPED_NOTE }
       }

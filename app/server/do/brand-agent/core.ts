@@ -30,6 +30,7 @@ import type { DueTask, Scheduler, TaskContext, TaskResult } from './scheduler.ts
 import type { EgressRoute, RunGrant, RunTokens, TokenRefusal } from './tokens.ts'
 import { hashRunToken } from './tokens.ts'
 import { mapSdkMessage, outcomeOf } from './map-events.ts'
+import { cheaperMode } from './cheaper-mode.ts'
 import type { TurnOutcome } from './map-events.ts'
 import { buildStart, newId, submitPayloadHash, webFetchOf, webFetchTypedOf } from './run-start.ts'
 import { typedLinksOf } from '../../../shared/protocol/typed-links.ts'
@@ -253,6 +254,12 @@ interface Extra {
 const waitRefusal = (r: Refusal) =>
   (r.refused.code === 'forbidden' && r.refused.reason === 'paused') || (r.refused.code === 'unavailable' && r.refused.reason === 'draining')
   || (r.refused.code === 'rate_limited' && r.refused.reason === 'queue_full')
+
+/** A turn's `turn.finished`; a `cap_reached` one names the cheaper mode when there is one (S-45, cheaper-mode.ts). */
+function finishedEvent(t: TurnRow, o: TurnOutcome): ChatEvent {
+  const cheaper = o.outcome === 'failed' && o.reason === 'cap_reached' ? cheaperMode(t) : null
+  return { type: 'turn.finished', turnId: t.turn_id, ...o, ...(cheaper === null ? {} : { cheaper }) }
+}
 
 export class AgentCore {
   private readonly d: CoreDeps
@@ -980,7 +987,7 @@ export class AgentCore {
   }
   /** A turn that never ran fails here (`ended`, `turn.finished`). */
   private failUnstarted(t: TurnRow, o: TurnOutcome) {
-    this.emit(t.run_id, t.turn_id, { type: 'turn.finished', turnId: t.turn_id, ...o })
+    this.emit(t.run_id, t.turn_id, finishedEvent(t, o))
     this.closeUnstarted(t, 'ended', o.outcome, 'reason' in o ? o.reason : null, null)
   }
   private closeUnstarted(t: TurnRow, state: 'ended' | 'cancelled', outcome: string | null, failure: string | null, why: string | null) {
@@ -1085,7 +1092,7 @@ export class AgentCore {
     const terminalAlready = t.state === 'ending' && t.outcome !== null
     if (!terminalAlready) {
       if ('cancel' in end) this.emit(t.run_id, t.turn_id, { type: 'turn.cancelled', turnId: t.turn_id, why: end.cancel })
-      else this.emit(t.run_id, t.turn_id, { type: 'turn.finished', turnId: t.turn_id, ...end })
+      else this.emit(t.run_id, t.turn_id, finishedEvent(t, end))
     }
     this.sql.exec(
       `UPDATE turns SET state = 'ending', gen = gen + 1, fenced = 1, grace_until_ms = ?, ending_since_ms = COALESCE(ending_since_ms, ?),
@@ -1418,7 +1425,7 @@ export class AgentCore {
     }
     this.d.tokens.closeRoutes(t.turn_id, FIRST_ROUTES, 'terminal')
     this.gate.stopWaiters(t.turn_id)
-    if (!hold) this.emit(t.run_id, t.turn_id, { type: 'turn.finished', turnId: t.turn_id, ...o })
+    if (!hold) this.emit(t.run_id, t.turn_id, finishedEvent(t, o))
     this.watchTask(t.turn_id, now + RELEASE_WAIT_MS)
   }
 

@@ -6,7 +6,8 @@
 // `ON CONFLICT(id) DO NOTHING` and moves `chats.last_at_ms` forward. A failed batch is replayed by the
 // `flush-turn:<turnId>` task with the SAME fixed rows: positions are never computed twice.
 import type { ChatEvent } from '../../../shared/contract/runs.ts'
-import { CANCEL } from '../../../shared/contract/chat-codes.ts'
+import { CANCEL, FAIL } from '../../../shared/contract/chat-codes.ts'
+import { cheaperMode } from './cheaper-mode.ts'
 import type { StoredAttachment } from './run-start.ts'
 import { JOB_TURN_FAILURES_SHOWN, isServerTurnSource, type ServerTurnSource } from '../../../shared/server-turn-text.ts'
 
@@ -49,6 +50,7 @@ interface TurnForRows {
   attachments_json: string; created_at_ms: number; pos_from: number | null
   outcome: string | null; failure: string | null; cancel_why: string | null; started_at_ms: number | null; ended_at_ms: number | null
   source: string | null; job_id: string | null; job_n: number | null; cut_cause: string | null; person_stop: number
+  picker_id: string
 }
 
 /**
@@ -61,7 +63,7 @@ export const SILENT_CANCELS: readonly string[] = [CANCEL.removed, CANCEL.deleted
  * The end row: what the live stream shows at a turn's end beside its parts, kept so a reload shows it too. An `event`
  * row (never in the agent's own history or search, which read `user` and `agent` rows only) with the code, not the words:
  * the client renders it with the same text and id as the live message, so the two show once.
- * - `<turnId>.f` `{ failure, retryQuestion }`: a failed turn (`turn.finished` failed). `retryQuestion` is the turn's text,
+ * - `<turnId>.f` `{ failure, retryQuestion, cheaper? }`: a failed turn (`turn.finished` failed; `cheaper` as its event's, S-45). `retryQuestion` is the turn's text,
  *   or for a job's continuation the person's own question that started the job (M1-P): never the server's job text;
  * - `<turnId>.x` `{ outcome }`: a stopped or interrupted one (`turn.finished` stopped/interrupted, the stopped note);
  * - `<turnId>.x` `{ why }`: a turn cancelled (`turn.cancelled`) for a reason that has words, whether it was still waiting or had
@@ -78,7 +80,10 @@ function endRow(t: TurnForRows, retryQuestion: string): { id: string; extra: Rec
   if (t.job_id !== null && t.job_n === 0) return null
   if (t.job_id !== null && t.outcome === 'failed' && !JOB_TURN_FAILURES_SHOWN.has(t.failure ?? 'unknown')) return null
   if (t.job_id !== null && t.outcome === 'interrupted' && t.person_stop === 0 && t.cut_cause !== 'message') return null
-  if (t.outcome === 'failed') return { id: `${t.turn_id}.f`, extra: { failure: t.failure ?? 'unknown', retryQuestion } }
+  if (t.outcome === 'failed') {
+    const cheaper = t.failure === FAIL.capReached ? cheaperMode(t) : null
+    return { id: `${t.turn_id}.f`, extra: { failure: t.failure ?? 'unknown', retryQuestion, ...(cheaper === null ? {} : { cheaper }) } }
+  }
   if (t.outcome === 'stopped' || t.outcome === 'interrupted') return { id: `${t.turn_id}.x`, extra: { outcome: t.outcome } }
   // A turn that was answered and then fenced (a pause in the grace window) keeps its outcome and still writes a reason: not a cancel.
   if (t.cancel_why !== null && (t.outcome === null || t.outcome === 'cancelled') && !SILENT_CANCELS.includes(t.cancel_why)) return { id: `${t.turn_id}.x`, extra: { why: t.cancel_why } }
@@ -92,7 +97,7 @@ function endRow(t: TurnForRows, retryQuestion: string): { id: string; extra: Rec
 export function fixTurnRows(sql: SqlStorage, turnId: string, atMs: number): Projection {
   const t = sql.exec<TurnForRows>(
     `SELECT turn_id, run_id, chat_id, owner_id, text, quote, attachments_json, created_at_ms, pos_from, outcome, failure,
-      cancel_why, started_at_ms, ended_at_ms, source, job_id, job_n, cut_cause, person_stop FROM turns WHERE turn_id = ?`, turnId).one()
+      cancel_why, started_at_ms, ended_at_ms, source, job_id, job_n, cut_cause, person_stop, picker_id FROM turns WHERE turn_id = ?`, turnId).one()
   if (t.pos_from !== null) return storedProjection(sql, turnId)!
   const from = sql.exec<{ p: number }>('SELECT next_pos AS p FROM chat_state WHERE chat_id = ?', t.chat_id).one().p
   const atts = JSON.parse(t.attachments_json) as StoredAttachment[]

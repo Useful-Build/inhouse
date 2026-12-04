@@ -18,9 +18,10 @@ export const FAILURE_TEXT: Record<TurnFailure, string> = {
   [FAIL.sdkError]: RUN_FAILED,
   [FAIL.maxTurns]: 'This answer needed more steps than your team allows, so it stopped. Ask again, or raise the limit in Settings.',
   [FAIL.turnBudget]: 'This answer reached the spending limit for one answer, so it stopped.',
-  // Only the model gate fails a turn for the cap (S-45): its next step's worst case didn't fit what's left this month,
-  // which a cheaper model's may. A turn refused at the cap itself is cancelled instead (CANCELLED_TEXT).
-  [FAIL.capReached]: "There isn't enough left of this month's spending cap for this model, so this answer stopped. Pick a cheaper model, like Instant, and ask again, or an Admin can raise the monthly cap in Settings.",
+  // Only the model gate fails a turn for the cap (S-45): its next step's worst case didn't fit what's left this month, or
+  // the answer was cut short at it. These words name no model: `failureText` adds the cheaper mode when the server named
+  // one. A turn refused at the cap itself is cancelled instead (CANCELLED_TEXT).
+  [FAIL.capReached]: "There isn't enough left of this month's spending cap, so this answer stopped. An Admin can raise the monthly cap in Settings.",
   [FAIL.budgetBusy]: "This answer waited for others to finish and didn't get its turn. Try again in a minute.",
   [FAIL.poolFull]: 'Your Inhouse agent is busy right now. Try again in a moment.',
   [FAIL.unknown]: RUN_FAILED,
@@ -29,6 +30,17 @@ export const FAILURE_TEXT: Record<TurnFailure, string> = {
   [FAIL.structuredOutput]: RUN_FAILED,
   // Only a job's turn fails for its job budget (Stage 1, N5), and jobs are off until M1-P: the generic words. M1-D words it.
   [FAIL.jobBudget]: RUN_FAILED,
+}
+
+/**
+ * A failed turn's words. `cheaper`: the cheaper mode the server named for a `cap_reached` turn (a person's chat turn on a
+ * model with something cheaper below it); absent, nothing is suggested (S-45 round 1: never a model that isn't there).
+ */
+export function failureText(reason: TurnFailure, cheaper: string | undefined): string {
+  if (reason === FAIL.capReached && cheaper !== undefined) {
+    return `There isn't enough left of this month's spending cap for this model, so this answer stopped. Pick a cheaper model, like ${cheaper}, and ask again, or an Admin can raise the monthly cap in Settings.`
+  }
+  return FAILURE_TEXT[reason] ?? RUN_FAILED
 }
 
 /** A file the agent made that wasn't saved (the `file.refused` event), with its name. */
@@ -90,7 +102,7 @@ export function historyMessages(page: readonly StoredMessage[]): ChatMessage[] {
     if (m.role !== 'event' || m.end === undefined) {
       out.push(m)
     } else if ('failure' in m.end) {
-      out.push({ id: m.id, role: 'agent', trace: m.turnId, at: m.at, part: { type: 'error', text: FAILURE_TEXT[m.end.failure] ?? RUN_FAILED, retryQuestion: m.end.retryQuestion } })
+      out.push({ id: m.id, role: 'agent', trace: m.turnId, at: m.at, part: { type: 'error', text: failureText(m.end.failure, m.end.cheaper), retryQuestion: m.end.retryQuestion } })
     } else if ('outcome' in m.end) {
       out.push({ id: m.id, role: 'event', text: STOPPED_NOTE })
     } else {
