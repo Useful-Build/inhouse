@@ -33,7 +33,7 @@ import { display } from '../../state/display'
 import type { BatchSheetProps } from './BatchSheet'
 import { ItemRowView, RowLine } from './ItemRow'
 import { detailRows } from './item-detail'
-import { argRows, folds, hasJoiners, isUnreviewed, JOINER_NOTE, UNREVIEWED_TEXT } from './unreviewed'
+import { argRows, folds, hasJoiners, isUnreviewed, JOINER_NOTE, unreviewedText } from './unreviewed'
 import type { ArgRow } from './unreviewed'
 
 /** How often a waiting batch reads itself: items joining it keep its rev, so no `action.updated` names them. */
@@ -330,7 +330,7 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
           {rows.map((r, i) => <ItemRowView key={i} row={r} detail={batch.firstDetails?.[i]} />)}
         </ul>
       ))}
-      {unreviewed && <p className="m-0 mx-4.5 mb-2.5 text-sm text-pretty text-muted-foreground" data-card-unreviewed>{UNREVIEWED_TEXT}</p>}
+      {unreviewed && <p className="m-0 mx-4.5 mb-2.5 text-sm text-pretty text-muted-foreground" data-card-unreviewed>{unreviewedText(card)}</p>}
       {args !== null && (
         <ul className="m-0 mx-4.5 list-none border-t border-divider p-0 text-sm" data-card-rows data-card-args>
           {args.map((r, i) => (

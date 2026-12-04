@@ -26,8 +26,8 @@ export const FINAL_STATES = ['sent', 'failed', 'undone', 'denied', 'withdrawn', 
 export const stamped = (actionId: string, stamp: string): Exists => ({ sql: 'SELECT 1 FROM outbox_actions WHERE id = ? AND stamp = ?', params: [actionId, stamp] })
 
 /** An active brand person whose role may do this operation (the answer's and the claim's check). */
-export const mayDo = (memberParam: string, memberMay: boolean): string =>
-  `EXISTS (SELECT 1 FROM members m WHERE m.id = ${memberParam} AND m.kind = 'person' AND m.status = 'active' AND (m.role = 'admin' OR ${memberMay ? 1 : 0} = 1))`
+export const mayDo = (memberParam: string, memberMay: boolean, orMember?: string): string =>
+  `EXISTS (SELECT 1 FROM members m WHERE m.id = ${memberParam} AND m.kind = 'person' AND m.status = 'active' AND (m.role = 'admin' OR ${memberMay ? 1 : 0} = 1${orMember === undefined ? '' : ` OR ${orMember}`}))`
 
 /** The row's chat isn't in the trash (M2-D, N11): an answer never approves a card of a deleted chat. */
 export const CHAT_NOT_DELETED = 'NOT EXISTS (SELECT 1 FROM chats c WHERE c.id = outbox_actions.chat_id AND c.deleted_at_ms IS NOT NULL)'

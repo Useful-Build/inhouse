@@ -127,10 +127,10 @@ describe('audit entries', () => {
   })
 })
 
-describe('the helper keys on the wire (v4 and v5)', () => {
+describe('the helper keys on the wire (v5 and v6)', () => {
   const sent = (events: RunEvent[]) => events.flatMap((e) => (e.type === 'audit' ? [e.entry] : []))
-  // v3 is no longer spoken (v5 accepts [5, 4]), so every version a run can start at carries the helper keys.
-  it.each([4, 5])('a run started at v%i: both entries keep agentId and inputSha256, on the AuditPost and on the audit event', async (version) => {
+  // v4 is no longer spoken (v6 accepts [6, 5]), so every version a run can start at carries the helper keys.
+  it.each([5, 6])('a run started at v%i: both entries keep agentId and inputSha256, on the AuditPost and on the audit event', async (version) => {
     const events = await postRun(root, runStart({ prompt: 'audit-helper', runId: `t_audit-helper-v${version}`, chatId: `chat-audit-helper-v${version}` }), version)
     const want = [
       { agentId: 'agent-7', inputSha256: '0'.repeat(64) },
@@ -141,18 +141,17 @@ describe('the helper keys on the wire (v4 and v5)', () => {
     expect(ends(events)).toEqual([expect.objectContaining({ type: 'finished' })])
   })
 
-  it('a run started at v4 has no total in its fileCaps and is admitted as it is', async () => {
+  it('a run started at v5 has no total in its fileCaps and is admitted as it is', async () => {
     const start = runStart({ prompt: 'echo:m:1' })
     expect(start.fileCaps).not.toHaveProperty('maxAnswerBytes')
-    await postRun(root, start, 4)
+    await postRun(root, start, 5)
   })
 
-  it('a v4 start carrying fileCaps.maxAnswerBytes is refused (400), never admitted; the same start at v5 is', async () => {
+  it('v4 is no longer spoken (426), so a start carrying fileCaps.maxAnswerBytes is never admitted at it; at v5 and v6 it is', async () => {
     const base = runStart({ prompt: 'echo:m:1' })
     const start = { ...base, fileCaps: { ...base.fileCaps, maxAnswerBytes: 1_000_000 } }
     const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: '4' }, body: JSON.stringify(start) })
-    expect(res.status).toBe(400)
-    expect(((await res.json()) as { error: string }).error).toMatch(/only from v5/)
-    await postRun(root, { ...start, runId: `${start.runId}-v5`, chatId: `${start.chatId}-v5` }, 5)
+    expect(res.status).toBe(426)
+    for (const v of [5, 6]) await postRun(root, { ...start, runId: `${start.runId}-v${v}`, chatId: `${start.chatId}-v${v}` }, v)
   })
 })

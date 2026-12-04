@@ -14,7 +14,7 @@ import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { checkSkill } from '../server/brand-skills/store.ts'
 import {
-  BRAND_SKILL_NAME_MAX, BRAND_SKILLS_BYTES_MAX, BrandSkillFile, BrandSkillFiles, RESERVED_SKILL_NAMES, brandSkillBodyProblem,
+  BRAND_SKILL_BODY_MAX, BRAND_SKILL_NAME_MAX, BRAND_SKILLS_BYTES_MAX, BRAND_SKILLS_RUN_MAX, BrandSkillFile, BrandSkillFiles, RESERVED_SKILL_NAMES, brandSkillBodyProblem,
   brandSkillDescriptionProblem, brandSkillNameProblem, cleanBody, renderSkillFile, stripFrontmatter,
 } from './protocol/brand-skills.ts'
 
@@ -132,8 +132,15 @@ describe('the wire (BrandSkillFiles)', () => {
     expect(BrandSkillFile.safeParse(file('a', 'Steps.\u0007')).success).toBe(false)
     expect(BrandSkillFile.safeParse(file('a', '\nSteps.')).success).toBe(false)
     expect(BrandSkillFiles.safeParse([file('a'), file('a')]).success).toBe(false)
-    const big = 'x'.repeat(12_000)
-    const many = Array.from({ length: Math.ceil(BRAND_SKILLS_BYTES_MAX / 12_000) + 1 }, (_, i) => file(`s-${i}`, big))
+    const big = 'x'.repeat(BRAND_SKILL_BODY_MAX)
+    const many = Array.from({ length: Math.ceil(BRAND_SKILLS_BYTES_MAX / BRAND_SKILL_BODY_MAX) + 1 }, (_, i) => file(`s-${i}`, big))
     expect(BrandSkillFiles.safeParse(many).success).toBe(false)
+    // A run carries up to 25 team and 10 private skills (35), and never a 36th.
+    const tiny = (n: number) => Array.from({ length: n }, (_, i) => file(`t-${i}`))
+    expect(BrandSkillFiles.safeParse(tiny(BRAND_SKILLS_RUN_MAX)).success).toBe(true)
+    expect(BrandSkillFiles.safeParse(tiny(BRAND_SKILLS_RUN_MAX + 1)).success).toBe(false)
+    // One body at the new cap is fine; one character more is not.
+    expect(BrandSkillFile.safeParse(file('a', 'x'.repeat(BRAND_SKILL_BODY_MAX))).success).toBe(true)
+    expect(BrandSkillFile.safeParse(file('a', 'x'.repeat(BRAND_SKILL_BODY_MAX + 1))).success).toBe(false)
   })
 })

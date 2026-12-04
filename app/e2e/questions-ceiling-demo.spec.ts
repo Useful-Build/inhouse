@@ -258,9 +258,10 @@ test('View as Member: only their own cards, the refund waits for an admin and ca
   await expect(refund).toContainText('Waiting for an admin')
   await expect(buttons(page, REFUND)).toHaveText(['Withdraw'])
   // The sidebar's badge counts what waits on a member (their own cards and the two questions), not the admin's.
-  // The member can't answer the admin's refund or the write on an unreviewed tool (they asked both, and each waits for an admin): two
-  // fewer than the admin's number (the second is Stage 1 M4-U2b's).
-  await expect.poll(count).toBe(asAdmin - 2)
+  // The member can't answer the admin's refund (they asked it, and it waits for an admin): one fewer than the admin's number. Their
+  // write on the unreviewed tool counts on both sides: Larkdesk is marked "members can approve" in the demo (Stage 2 S-40), so the
+  // member's twin is theirs to approve, as the admin's own is theirs.
+  await expect.poll(count).toBe(asAdmin - 1)
   await shot(page, 'demo-approvals-member', true)
   await axeClean(page, 'demo approvals as a member')
   await buttons(page, REFUND).click()

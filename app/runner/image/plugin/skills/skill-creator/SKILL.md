@@ -51,7 +51,7 @@ A brand skill has three parts, and these are all `skill_save` takes:
 ### How a skill loads
 
 1. **Name and description**: always in the agent's context (about 100 words).
-2. **Instructions**: read only when the skill is used. Keep them under about 300 lines (the limit is 12,000 characters). If they grow past that, cut what isn't pulling its weight.
+2. **Instructions**: read only when the skill is used. Keep them short and to the point (`skill_save` says the length limit when a skill is over it). If they grow long, cut what isn't pulling its weight.
 
 A brand skill is one set of instructions: it has no scripts, reference files or templates of its own. It can tell the agent to use the tools and skills the agent already has, such as the Inhouse team's `pdf`, `word`, `spreadsheet` and `dataviz` skills, or the brand's connected tools.
 
@@ -119,7 +119,7 @@ Save with the `skill_save` tool: `name`, `description` and `body` (the instructi
 
 - Before saving, tell the person the name and the one-line description, and check they're happy to save it. A new skill starts as theirs alone: the Skills page shows it as "Only you", and it's used only in their own chats. To use it in the whole team's chats and routines, they switch it to "Whole team" on the Skills page. You can't share a skill yourself.
 - A new name makes a new skill. Saving with the name of one of this person's own "Only you" skills replaces it. A skill shared with the whole team can't be changed from a chat, and neither can anyone else's; `skill_save` says so.
-- If `skill_save` refuses (a name rule, the brand's limit of 25 skills, the size limit), tell the person in plain words what to change.
+- If `skill_save` refuses (a name rule, a limit on how many skills the team or the person can have, a size limit), tell the person in plain words what to change.
 - A saved skill loads in new chats, not this one. Tell the person they'll find it on the Skills page, where they can try it in a chat.
 
 ## Changing an existing skill

@@ -4,7 +4,9 @@
 import { DEFAULT_DAYS } from '../../ops/retention/rules.ts'
 import { settingSpec } from '../../shared/contract/settings.ts'
 import type { SettingRecord, SettingScope, SettingValue } from '../../shared/contract/settings.ts'
-import { CAP_PATTERN, RETENTION, capOk } from '../../shared/contract/settings-table.ts'
+import { CAP_PATTERN, MEMBERS_APPROVE_SETTING, RETENTION, capOk } from '../../shared/contract/settings-table.ts'
+import { ADMINS_APPROVER } from '../outbox/card.ts'
+import { REROUTE_TO_ADMINS_SQL } from '../permissions/members-approve.ts'
 import type { AuditArgs } from '../../shared/contract/audit.ts'
 import { auditInsert, redact } from './audit.ts'
 import type { AuditHook } from './audit.ts'
@@ -173,7 +175,17 @@ export function settingStore({ db, hashKey, members, hook = s => s }: SettingSto
         { atMs: at.nowMs, actorId: at.actorId, args: await lineArgs(w.scope, w.key, w.value), target: { kind: 'setting', id: w.key }, requestId: at.requestId },
         { table: 'settings', where: 'owner = ? AND key = ?', params: [w.owner, w.key], stamp },
       )
-      const [result] = await write([change, line])
+      // Stage 2 S-40 (PR #915 review round 1): the mark moved or removed hands each member's waiting card it no longer
+      // covers to the admins, in the same batch and only when this write landed, so no card is left that nobody can answer.
+      const reroute = w.owner === BRAND_OWNER && w.key === MEMBERS_APPROVE_SETTING
+        ? [stmt(
+          `UPDATE outbox_actions SET approver_kind = 'admins', approver = ?, rev = rev + 1, updated_at_ms = ?
+           WHERE state = 'waiting' AND ${REROUTE_TO_ADMINS_SQL}
+             AND EXISTS (SELECT 1 FROM settings WHERE owner = ? AND key = ? AND req_id = ?)`,
+          ADMINS_APPROVER, at.nowMs, BRAND_OWNER, MEMBERS_APPROVE_SETTING, stamp,
+        )]
+        : []
+      const [result] = await write([change, line, ...reroute])
       const now = await read(w.owner, w.key)
       if (result.meta.changes > 0 && now) return { ok: record(now) }
       const current = now ? record(now) : unset(w.key)

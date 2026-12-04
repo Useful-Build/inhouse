@@ -93,3 +93,59 @@ describe('decideCore, every combination', () => {
     expect(counts.admins, 'admins card').toBeGreaterThan(0)
   })
 })
+
+// Stage 2 S-40: the connected tool an Admin marked "members can approve", per role and per tool, with the real flags of a
+// connected write (`mcp.tool.call`: `unreviewed`, `memberMay: false`). The oracle, from the tracker's words: a member's write
+// to the marked tool is an exact card for the member themselves, every time (never `run`, never `ask`, never a grant, so
+// never "Always allow"); a write to any other connected tool, or with no mark or a mark the server reads as none, stays a
+// card for the admins; an admin's own write is an exact card to themselves whatever the mark says; a built-in operation
+// never reads the mark.
+describe('decideCore and the mark "members can approve" (Stage 2 S-40)', () => {
+  const UNREVIEWED = { money: false, customer: false, destructive: false, access: false, unreviewed: true }
+  const mcp = (accountId: string): Resolved => ({
+    operation: 'mcp.tool.call', args: {}, accountId, accountGen: 7, scope: {}, scopeKey: `connection=${accountId}`,
+    records: 1, units: 1, effects: UNREVIEWED, memberMay: false, payloadHash: '0'.repeat(64), policyRev: POLICY_REV,
+  })
+  const ceiling: CeilingFacts = { enabled: true, perDayMax: 50, loweredRev: 1, unitsMax: 1, bulkThreshold: 1, batchMax: 1, rev: 1 }
+  const MARKS = [undefined, null, 'mcp:notes', 'mcp:other', 'shopify:store'] as const
+
+  it('per role, per tool, per origin, with and without a covering grant', () => {
+    let cases = 0
+    for (const role of ['member', 'admin'] as const) for (const tool of ['mcp:notes', 'mcp:other'] as const) for (const mark of MARKS)
+      for (const origin of ['chat', 'job', 'routine'] as Origin[]) for (const withGrant of [false, true]) {
+        const r = mcp(tool)
+        const ctx: DecideCtx = { asker: { memberId: 'm_asker', role }, origin, chatId: 'c_t', nowMs: 1 }
+        const g: GrantFacts = {
+          id: 'pg_markAAAAAAAAAAAAAAAAAA', holder: 'member:m_asker', accountId: tool, accountGen: 7, operation: 'mcp.tool.call', scopeKey: r.scopeKey,
+          perDay: 5, unitsMax: 1, policyRev: POLICY_REV, grantedRole: role, ceilingRev: 1, revokedAtMs: null,
+        }
+        const got = decideCore({ ceiling: { 'mcp.tool.call': ceiling }, grants: withGrant ? [g] : [], allowOnceCount: 5, membersApprove: mark }, ctx, r)
+        const theirs = role === 'admin' || mark === tool
+        expect(got, JSON.stringify({ role, tool, mark, origin, withGrant })).toEqual({ verdict: 'exact', guardrail: 'unreviewed', approver: theirs ? 'asker' : 'admins' })
+        cases++
+      }
+    expect(cases).toBe(2 * 2 * MARKS.length * 3 * 2)
+  })
+
+  it('a built-in operation never reads the mark, even one naming its account', () => {
+    const r: Resolved = {
+      operation: 'shopify.refund.create', args: {}, accountId: 'shopify:store', accountGen: 1, scope: {}, scopeKey: 'shop=store-a',
+      records: 1, units: 1, effects: { money: true, customer: true, destructive: false, access: false, unreviewed: false }, memberMay: false, payloadHash: '0'.repeat(64), policyRev: POLICY_REV,
+    }
+    const ctx: DecideCtx = { asker: { memberId: 'm_asker', role: 'member' }, origin: 'chat', chatId: 'c_t', nowMs: 1 }
+    for (const mark of MARKS) {
+      expect(decideCore({ ceiling: { 'shopify.refund.create': ceiling }, grants: [], allowOnceCount: 0, membersApprove: mark }, ctx, r)).toEqual({ verdict: 'exact', guardrail: 'money', approver: 'admins' })
+      // PR #915 round 1 (Sonnet L4): only `mcp.tool.call` reads the mark, even on an account id the mark names.
+      const onMarked = { ...r, accountId: 'mcp:notes' }
+      expect(decideCore({ ceiling: { 'shopify.refund.create': ceiling }, grants: [], allowOnceCount: 0, membersApprove: mark }, ctx, onMarked)).toEqual({ verdict: 'exact', guardrail: 'money', approver: 'admins' })
+    }
+  })
+
+  it('refusals before the approver step stand, marked or not', () => {
+    const ctx: DecideCtx = { asker: { memberId: 'm_asker', role: 'member' }, origin: 'chat', chatId: 'c_t', nowMs: 1 }
+    expect(decideCore({ ceiling: {}, grants: [], allowOnceCount: 0, membersApprove: 'mcp:notes' }, ctx, mcp('mcp:notes'))).toEqual({ verdict: 'refuse', reason: 'over_ceiling' })
+    expect(decideCore({ ceiling: { 'mcp.tool.call': { ...ceiling, enabled: false } }, grants: [], allowOnceCount: 0, membersApprove: 'mcp:notes' }, ctx, mcp('mcp:notes'))).toEqual({ verdict: 'refuse', reason: 'over_ceiling' })
+    expect(decideCore({ ceiling: { 'mcp.tool.call': { ...ceiling, unitsMax: 0 } }, grants: [], allowOnceCount: 0, membersApprove: 'mcp:notes' }, ctx, mcp('mcp:notes'))).toEqual({ verdict: 'refuse', reason: 'over_limit' })
+    expect(decideCore({ ceiling: { 'mcp.tool.call': ceiling }, grants: [], allowOnceCount: 0, membersApprove: 'mcp:notes' }, { ...ctx, asker: null }, mcp('mcp:notes'))).toEqual({ verdict: 'refuse', reason: 'no_one_to_ask' })
+  })
+})

@@ -2,11 +2,12 @@
 // the first run (mock-chat.ts), not with the page: Today's JS budget (scripts/check-bundle.mjs) has no room for it.
 import { chatScript, clockTimeOf, problems, seedTable } from './data'
 import { demoNow, nextLocalRunOf } from './demo-clock'
-import { listNames } from '../state/derive'
+import { listNames, skillMaker } from '../state/derive'
 import type { RoutineCard, SeedTurn, SkillCard, SkillDef, ToolsData, MessagePart, Instant, ChatThread, AgentState, AgentData, DemoContext } from './types'
 import type { Script, RunInfo } from './mock'
 import { webFetchMode, webSearchOn } from '../../shared/contract/settings-table'
 import { FETCH_ATTACK_SAMPLES, PROMPT_DIAGRAM_TYPES, type PromptDiagramType } from '../../shared/diagram-types'
+import { BRAND_PRIVATE_SKILLS_MAX, PRIVATE_SKILLS_FULL_TEXT } from '../../shared/protocol/skill-caps'
 import type { TraceKey } from './data'
 
 const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -579,6 +580,32 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
   }
 }
 
+/** The demo Library's sample price list (sample-data/library.json), which S-38's scripted Library reply reads. */
+export const SAMPLE_PRICE_LIST = 'u-price'
+
+/**
+ * S-38: a request for a file the person uploaded or keeps in the Library ("use the price list I uploaded"): it names an
+ * upload or the Library, and a price list, file or sheet. Nothing else (a question about the Library page, an upload of
+ * a photo) takes the scripted reply.
+ */
+export const isLibraryAsk = (q: string): boolean => /\b(?:uploaded|library)\b/i.test(q) && /\b(?:price[ -]?lists?|files?|sheets?)\b/i.test(q)
+
+/**
+ * The scripted Library reply while the sample price list is in the demo's Library (not deleted, not a no-data scenario);
+ * once it isn't, what the agent says when library_search finds nothing. Null when `q` isn't a Library ask.
+ */
+export function libraryScript(h: Pick<ScriptHost, 'demo' | 'state' | 'k'>, q: string, reply: () => Script | null): Script | null {
+  if (!isLibraryAsk(q)) return null
+  const noData = h.demo.scenario === 'First day' || h.demo.scenario === 'Loading'
+  if (!noData && !h.state.libraryDeleted[SAMPLE_PRICE_LIST]) return reply()
+  return {
+    thinking: ['Searching the Library…'],
+    delayMs: 900,
+    trace: h.k.traceKey('generic'),
+    parts: [{ type: 'text', text: "I couldn't find that file in the Library. Attach it here, or upload it to the Library, and I'll read it." }],
+  }
+}
+
 export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
   const sc = chatScript.scripted
   const pick = (match: string) => {
@@ -646,6 +673,9 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
   // The same guard as routines: "Any new skill ideas?" is a question, not a request to make one.
   if (isRequest(q) && /\b(create|make|build|add|new|teach)\b.{0,14}\bskill\b/i.test(q)) {
     const s = pick('(create|make|build|add|new|teach) … skill') as { thinking: string[]; delayMs: number; reply: { type: string; text?: string }[]; trace: string }
+    // S-34: a person keeps at most 10 private skills; the product's skill tool refuses the 11th in these words.
+    const mine = [...h.state.skillsExtra, ...h.read().skills].filter(x => x.mine && (x.visibility ?? 'team') === 'private' && skillMaker(x) === h.k.meName())
+    if (mine.length >= BRAND_PRIVATE_SKILLS_MAX) return { thinking: s.thinking.slice(0, 1), delayMs: s.delayMs, trace: 'generic', parts: [text(`Not saved. ${PRIVATE_SKILLS_FULL_TEXT}`)] }
     const skill = skillFromRequest(q, h.k.tools)
     // The answer's footer links its steps, so the reply carries no work row of its own (one link per answer).
     return {
@@ -702,8 +732,9 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
     const s = pick(match) as { thinking: string[]; delayMs: number; reply: { text: string }[]; trace: string }
     return re.test(q) ? { thinking: s.thinking, delayMs: s.delayMs, trace: h.k.traceKey(s.trace), parts: [text(s.reply[0].text)] } : null
   }
-  // "Black Friday" is checked before "Friday", so the dictated question gets its own answer.
-  const scripted = plain('refund', /refund/i) ?? plain('black friday|run out', /black friday|run out/i) ?? plain('friday|feature|email', /friday|feature|email/i)
+  // "Black Friday" is checked before "Friday", so the dictated question gets its own answer. A Library ask (S-38's
+  // library_search and library_get) comes first: "the price list I uploaded" names no other script's words.
+  const scripted = libraryScript(h, q, () => plain('price list|uploaded|library', /./)) ?? plain('refund', /refund/i) ?? plain('black friday|run out', /black friday|run out/i) ?? plain('friday|feature|email', /friday|feature|email/i)
   if (scripted) return scripted
   // Off-script (decision D8): what the agent can't answer from the tools, then the suggested questions as chips.
   // The tools it can read now: not the one whose login expired.

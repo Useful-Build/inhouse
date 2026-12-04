@@ -1,5 +1,6 @@
 // What a tool handler of the `inhouse` MCP server is (p3-design section 10): its input schema and its call. The call
 // runs as the run's person only (`memberId` from the run token's grant, never from the arguments).
+import type { KeyedBucket } from '../../db/r2-keys.ts'
 import type { z } from 'zod'
 import type { NotifyDeps } from '../tools/notifications/deps.ts'
 import type { ApprovalsWiring } from '../tools/approvals/index.ts'
@@ -27,7 +28,7 @@ export interface ToolResult {
   isError?: true
 }
 
-/** The 22 tool names of the registry (agent-tools, plus P6a's `skill_save` and M3-T's `member_find`); `tools/index.ts` checks at load that they equal the registry's. */
+/** The 24 tool names of the registry (agent-tools, plus P6a's `skill_save`, M3-T's `member_find` and S-38's two Library tools); `tools/index.ts` checks at load that they equal the registry's. */
 export const INHOUSE_TOOL_NAMES = [
   'memory_search', 'memory_save', 'memory_update', 'memory_forget', 'memory_list',
   'approval_request', 'approval_get', 'approval_list', 'approval_withdraw',
@@ -37,6 +38,7 @@ export const INHOUSE_TOOL_NAMES = [
   'notification_send', 'member_find',
   'team_request_create', 'team_request_list',
   'skill_save',
+  'library_search', 'library_get',
 ] as const
 export type InhouseToolName = (typeof INHOUSE_TOOL_NAMES)[number]
 
@@ -47,6 +49,8 @@ export interface ToolDeps {
   notify?: NotifyDeps
   // Stage 1 M2-D: approval_request's wiring from the egress (the hub's accounts, N14's admission). Absent: refused.
   approvals?: ApprovalsWiring
+  // Stage 2 S-38: the files bucket (Library and chat files) the Library tools read and copy through. Absent: they throw.
+  bucket?: KeyedBucket
 }
 
 /**

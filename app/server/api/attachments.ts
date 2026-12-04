@@ -27,10 +27,19 @@ function fileName(header: string | null): string | null {
   if (header === null) return null
   let name: string
   try {
-    name = rewriteHash(decodeURIComponent(header))
+    name = decodeURIComponent(header)
   } catch {
     return null
   }
+  return inputName(name)
+}
+
+/**
+ * A name as an attachment keeps it (each `#` put as `No.`), or null when it isn't one segment of 1 to 200 characters the
+ * files route can carry. Route 39's rule; `library_get` (S-38) names a Library file's copy with it too.
+ */
+export function inputName(raw: string): string | null {
+  const name = rewriteHash(raw)
   if (name.length < 1 || name.length > 200 || name.includes('/')) return null
   // As it will be stored: `inputs/<fileId>-<name>`, so the segment's 255-byte limit counts the id too.
   if (badFileName(name) || badFileName(`inputs/f_${'x'.repeat(22)}-${name}`)) return null

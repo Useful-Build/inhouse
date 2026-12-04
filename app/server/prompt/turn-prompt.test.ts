@@ -211,7 +211,7 @@ describe("the turn's own lines and the web line (v9)", () => {
       await settle()
       expect(h.turn(on.turnId).web_fetch_on).toBeNull()
       expect(seen).toEqual([{ fetch: [], fetchOn: false, search: false }, { fetch: [], fetchOn: true, search: false }])
-    }, { systemPrompt: async (_turnId, web) => { seen.push(web); return { text: 'p', version: 9 } } })
+    }, { systemPrompt: async (_turnId, web) => { seen.push(web); return { text: 'p', version: SYSTEM_PROMPT_VERSION } } })
   })
 })
 

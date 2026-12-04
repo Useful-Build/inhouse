@@ -3,7 +3,8 @@
 // can fail, written first:
 //  1. a member deletes another member's skill, or an admin can't; a removed admin still can; the agent changes a team
 //     skill or another person's private one (an admin's included);
-//  2. a 26th skill, or one past the brand's 192 KiB, is saved; a change that grows past it is saved;
+//  2. an 11th private skill for one person, a 26th team skill, or a run's skills (team plus the person's own) past 384 KiB
+//     is saved or shared; a private skill counts against the team's cap, or one person's against another's;
 //  3. a stale rev deletes, or a refused write changes anything or writes an audit line;
 //  4. an audit line holds the skill's name, description or instructions;
 //  5. frontmatter (`allowed-tools` and the like) survives into what's kept, served or sent to the runner;
@@ -25,7 +26,8 @@ import { TOOL_HANDLERS } from '../mcp/tools/index.ts'
 import type { ToolResult, ToolScope } from '../mcp/server/tool.ts'
 import { NAME_TAKEN_TEXT, NEEDS_PERSON_TEXT, SHARED_TEXT } from '../mcp/tools/skills/index.ts'
 import { BRAND_SKILL_NO_OWNER_TEXT } from '../../shared/contract/skill.ts'
-import { BRAND_SKILL_BODY_MAX, BRAND_SKILLS_BYTES_MAX, BRAND_SKILLS_MAX, BrandSkillFiles } from '../../shared/protocol/brand-skills.ts'
+import { SKILL_BODY_TOO_LONG_TEXT } from '../../shared/protocol/skill-caps.ts'
+import { BRAND_PRIVATE_SKILLS_MAX, BRAND_SKILL_BODY_MAX, BRAND_SKILLS_BYTES_MAX, BRAND_SKILLS_RUN_MAX, BRAND_TEAM_SKILLS_MAX, BrandSkillFile, BrandSkillFiles, brandSkillBodyProblem } from '../../shared/protocol/brand-skills.ts'
 import { deleteSkill, saveSkill, setSkillVisibility, skillFiles } from './store.ts'
 import type { BrandSkillRow } from './store.ts'
 
@@ -72,6 +74,7 @@ const shared = async (s: BrandSkillRow, by = s.created_by!) => {
 }
 const ALL = { all: true } as const
 const names = (b: { n: string }[]) => b.map(s => s.n)
+const listSkills_ = (reader: { all: true }) => stores.brandSkills.list(reader)
 
 describe('saving (the store)', () => {
   it('a member makes one, private at once; the frontmatter is dropped; the audit line holds the id only', async () => {
@@ -153,21 +156,171 @@ describe('saving (the store)', () => {
       expect(await auditLines()).toEqual(auditBefore)
     }
   })
+})
 
-  it(`holds at most ${BRAND_SKILLS_MAX} skills and ${BRAND_SKILLS_BYTES_MAX} bytes together, in the write's own statement`, async () => {
-    for (let i = 0; i < BRAND_SKILLS_MAX; i++) await made(DANA, skill(`skill-${i}`, { body: 'Short.' }))
-    expect(await saveSkill(db, skill('one-more'), at(DANA))).toEqual({ refused: 'limit' })
-    await db.prepare('DELETE FROM brand_skills').run()
-    // Each body a full 12,000 three-byte characters: 36,000 bytes, so five fit and the sixth doesn't.
-    const big = '€'.repeat(BRAND_SKILL_BODY_MAX)
-    for (let i = 0; i < 5; i++) await made(DANA, skill(`big-${i}`, { body: big }))
-    expect(await saveSkill(db, skill('big-5', { body: big }), at(DANA))).toEqual({ refused: 'too_large' })
+describe('skill caps (S-34)', () => {
+  const MARY = 'm_bs_mary'
+  const big = '€'.repeat(BRAND_SKILL_BODY_MAX)
+  const bigSkill = (name: string) => skill(name, { body: big })
+  beforeAll(async () => {
+    await db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'member', 'active', 'Mary Example', 0) ON CONFLICT (id) DO NOTHING").bind(MARY).run()
+  })
+  const tiny = (name: string) => skill(name, { body: 'Short.' })
+  /** `n` private skills for `by`, named `<prefix>-0` and on. */
+  const makeMany = async (by: string, prefix: string, n: number) => {
+    const rows: BrandSkillRow[] = []
+    for (let i = 0; i < n; i++) rows.push(await made(by, tiny(`${prefix}-${i}`)))
+    return rows
+  }
+  const shareErr = async (s: BrandSkillRow, visibility: 'team' | 'private', by = s.created_by!) => setSkillVisibility(db, { id: s.id, visibility, ifRev: s.rev }, at(by))
+
+  it('the caps are the plan\'s: 25 team, 10 private each, 24,000-character bodies, 384 KiB a run', () => {
+    expect([BRAND_TEAM_SKILLS_MAX, BRAND_PRIVATE_SKILLS_MAX, BRAND_SKILL_BODY_MAX, BRAND_SKILLS_BYTES_MAX]).toEqual([25, 10, 24_000, 393_216])
+  })
+
+  it('a person keeps 10 private skills: the 11th is refused, and another person still has all 10 of theirs', async () => {
+    await makeMany(DANA, 'dana', BRAND_PRIVATE_SKILLS_MAX)
+    expect(await saveSkill(db, tiny('dana-extra'), at(DANA))).toEqual({ refused: 'limit' })
+    expect(await readRow('dana-extra')).toBeNull()
+    // Changing one of the ten is still fine.
+    expect(await saveSkill(db, skill('dana-0', { body: 'Changed.' }), at(DANA))).toMatchObject({ created: false })
+    await makeMany(LEO, 'leo', BRAND_PRIVATE_SKILLS_MAX)
+    expect(await saveSkill(db, tiny('leo-extra'), at(LEO))).toEqual({ refused: 'limit' })
+  })
+
+  it('private skills never count against the team: 25 shared skills fit beside everyone\'s private ones', async () => {
+    const dana = await makeMany(DANA, 'dana', BRAND_PRIVATE_SKILLS_MAX)
+    const leo = await makeMany(LEO, 'leo', BRAND_PRIVATE_SKILLS_MAX)
+    // 20 of them go to the team, then the other person's private ones are all still there, and 5 more are shared.
+    for (const s of [...dana, ...leo]) await shared(s)
+    expect((await listSkills_(ALL)).filter(s => s.visibility === 'team')).toHaveLength(20)
+    const admin = await makeMany(ADMIN, 'admin', 5)
+    for (const s of admin) await shared(s)
+    expect((await listSkills_(ALL)).filter(s => s.visibility === 'team')).toHaveLength(BRAND_TEAM_SKILLS_MAX)
+    // The 26th is refused, whoever made it; it stays private.
+    const late = await made(MARY, tiny('mary-late'))
+    expect(await shareErr(late, 'team')).toEqual({ refused: 'team_limit' })
+    expect(await shareErr(late, 'team', ADMIN)).toEqual({ refused: 'team_limit' })
+    expect(await readRow('mary-late')).toMatchObject({ rev: 1 })
+    // Mary can still save private skills: the team being full is not hers.
+    await made(MARY, tiny('mary-two'))
+  })
+
+  it('sharing moves a skill from the person\'s private count to the team\'s, and taking it back moves it again', async () => {
+    const rows = await makeMany(DANA, 'dana', BRAND_PRIVATE_SKILLS_MAX)
+    expect(await saveSkill(db, tiny('eleventh'), at(DANA))).toEqual({ refused: 'limit' })
+    const team = await shared(rows[0]!)
+    // One private slot is free now.
+    await made(DANA, tiny('eleventh'))
+    expect(await saveSkill(db, tiny('twelfth'), at(DANA))).toEqual({ refused: 'limit' })
+    // Taking it back would be her 11th private skill: refused, and still team.
+    expect(await shareErr(team, 'private')).toEqual({ refused: 'private_limit' })
+    expect(await readRow('dana-0')).toMatchObject({ rev: team.rev })
+    // Free a slot by deleting one, and it goes back.
+    expect(await deleteSkill(db, { id: rows[1]!.id, ifRev: 1 }, at(DANA))).toMatchObject({ ok: { name: 'dana-1' } })
+    expect(await shareErr(team, 'private')).toMatchObject({ ok: { name: 'dana-0', visibility: 'private' } })
+  })
+
+  it('a deleted skill frees its slot, a private one and a team one', async () => {
+    const rows = await makeMany(DANA, 'dana', BRAND_PRIVATE_SKILLS_MAX)
+    expect(await deleteSkill(db, { id: rows[3]!.id, ifRev: 1 }, at(DANA))).toMatchObject({ ok: { name: 'dana-3' } })
+    await made(DANA, tiny('dana-new'))
+    // A full team: delete one shared skill and the next share fits.
+    const team: BrandSkillRow[] = []
+    for (const by of [LEO, ADMIN, MARY, LEO, ADMIN]) {
+      for (const s of await makeMany(by, `t-${team.length}`, 5)) team.push(await shared(s))
+      if (team.length >= BRAND_TEAM_SKILLS_MAX) break
+    }
+    expect(team).toHaveLength(BRAND_TEAM_SKILLS_MAX)
+    const waiting = rows[0]!
+    expect(await shareErr(waiting, 'team')).toEqual({ refused: 'team_limit' })
+    expect(await deleteSkill(db, { id: team[0]!.id, ifRev: team[0]!.rev }, at(ADMIN))).toMatchObject({ ok: { id: team[0]!.id } })
+    expect(await shareErr(waiting, 'team')).toMatchObject({ ok: { visibility: 'team' } })
+  })
+
+  it('holds a run\'s skills (team plus the person\'s own) to 384 KiB when saving, in the statement itself', async () => {
+    // 24,000 three-byte characters is 72,000 bytes and a little: five fit in 384 KiB, the sixth doesn't.
+    for (let i = 0; i < 5; i++) await made(DANA, bigSkill(`big-${i}`))
+    expect(await saveSkill(db, bigSkill('big-5'), at(DANA))).toEqual({ refused: 'too_large' })
     // Growing one past the budget is refused too, and changes nothing.
-    await made(DANA, skill('small', { body: 'Short.' }))
+    await db.prepare('DELETE FROM brand_skills').run()
+    await made(DANA, tiny('small'))
+    for (let i = 0; i < 5; i++) await made(DANA, bigSkill(`big-${i}`))
     expect(await saveSkill(db, skill('small', { body: big }), at(DANA))).toEqual({ refused: 'too_large' })
+    expect((await skillFiles(db, DANA)).find(f => f.name === 'small')!.body).toBe('Short.')
     const files = await skillFiles(db, DANA)
-    expect(files.find(f => f.name === 'small')!.body).toBe('Short.')
     expect(BrandSkillFiles.safeParse(files).success).toBe(true)
+    // Another person is not held to Dana's private skills.
+    for (let i = 0; i < 5; i++) await made(LEO, bigSkill(`leo-big-${i}`))
+  })
+
+  it('the team\'s skills are in every person\'s 384 KiB: a run is held to team plus its own private ones', async () => {
+    for (let i = 0; i < 3; i++) await shared(await made(DANA, bigSkill(`team-${i}`)))
+    // Leo can keep 2 big private skills beside the 3 shared ones (5), not a third.
+    await made(LEO, bigSkill('leo-0'))
+    await made(LEO, bigSkill('leo-1'))
+    expect(await saveSkill(db, bigSkill('leo-2'), at(LEO))).toEqual({ refused: 'too_large' })
+    expect(BrandSkillFiles.safeParse(await skillFiles(db, LEO)).success).toBe(true)
+  })
+
+  it('sharing is refused when it would push some person\'s run past 384 KiB, and fits again once they make room', async () => {
+    for (let i = 0; i < 3; i++) await shared(await made(DANA, bigSkill(`team-${i}`)))
+    // Mary's run is 3 shared + 2 private = 5 big. Leo shares one of his: 4 shared + Mary's 2 = 6.
+    const m1 = await made(MARY, bigSkill('mary-0'))
+    await made(MARY, bigSkill('mary-1'))
+    const l1 = await made(LEO, bigSkill('leo-0'))
+    expect(await shareErr(l1, 'team')).toEqual({ refused: 'too_large' })
+    expect(await readRow('leo-0')).toMatchObject({ rev: 1 })
+    // Mary shares her own first: 4 shared + her remaining one = 5.
+    await shared(m1)
+    // Then Leo's: 5 shared + Mary's 1 = 6 would be too many.
+    expect(await shareErr(l1, 'team')).toEqual({ refused: 'too_large' })
+    expect(await deleteSkill(db, { id: (await stores.brandSkills.get('mary-1', ALL))!.id, ifRev: 1 }, at(MARY))).toMatchObject({ ok: { name: 'mary-1' } })
+    expect(await shareErr(l1, 'team')).toMatchObject({ ok: { visibility: 'team' } })
+    for (const who of [DANA, LEO, MARY]) expect(BrandSkillFiles.safeParse(await skillFiles(db, who)).success, who).toBe(true)
+  })
+
+  it('an upgrade: a person with 11 private skills from before the caps is never cut short, because the team stops growing at 24', async () => {
+    // Made before the caps (25 in all, no per-person limit): 11 private skills of Dana's, written straight into the table.
+    for (let i = 0; i < 11; i++) {
+      await db.prepare("INSERT INTO brand_skills (id, name, description, body, created_by, created_at_ms, updated_by, updated_at_ms, rev, visibility) VALUES (?, ?, 'Old.', 'Old steps.', ?, 1, ?, 1, 1, 'private')")
+        .bind(`bs_${'L'.repeat(21)}${'abcdefghijk'[i]}`, `legacy-${i}`, DANA, DANA).run()
+    }
+    // 24 more are shared by other people (10 + 10 + 4); the 24th brings Dana's run to 24 + 11 = 35.
+    const others = [...await makeMany(LEO, 'leo', 10), ...await makeMany(ADMIN, 'adm', 10), ...await makeMany(MARY, 'mar', 4)]
+    for (const o of others) await shared(o)
+    const files = await skillFiles(db, DANA)
+    expect(files).toHaveLength(BRAND_SKILLS_RUN_MAX)
+    // One more would be a 36th in Dana's run, which `LIMIT 35` would drop without a word: refused, and nothing changes.
+    const next = await made(MARY, tiny('mar-extra'))
+    const before = await auditLines()
+    expect(await shareErr(next, 'team')).toEqual({ refused: 'run_limit' })
+    expect(await readRow('mar-extra')).toMatchObject({ rev: 1 })
+    expect(await auditLines()).toEqual(before)
+    expect(await skillFiles(db, DANA)).toHaveLength(BRAND_SKILLS_RUN_MAX)
+    // Once Dana has fewer private skills there is room again.
+    expect(await deleteSkill(db, { id: `bs_${'L'.repeat(21)}a`, ifRev: 1 }, at(DANA))).toMatchObject({ ok: { name: 'legacy-0' } })
+    expect(await shareErr(next, 'team')).toMatchObject({ ok: { visibility: 'team' } })
+    expect(await skillFiles(db, DANA)).toHaveLength(BRAND_SKILLS_RUN_MAX)
+  })
+
+  it('a body is counted in characters people see (code points), as the table counts it: 24,000 emoji fit, 24,001 do not', async () => {
+    const fits = '😀'.repeat(BRAND_SKILL_BODY_MAX)
+    const over = '😀'.repeat(BRAND_SKILL_BODY_MAX + 1)
+    expect(brandSkillBodyProblem(fits)).toBeNull()
+    expect(brandSkillBodyProblem(over)).toBe(SKILL_BODY_TOO_LONG_TEXT)
+    expect(BrandSkillFile.safeParse({ name: 'emoji', description: 'Many.', body: fits }).success).toBe(true)
+    expect(BrandSkillFile.safeParse({ name: 'emoji', description: 'Many.', body: over }).success).toBe(false)
+    expect(await saveSkill(db, { name: 'emoji-over', description: 'Many.', body: over }, at(DANA))).toEqual({ refused: 'invalid', why: SKILL_BODY_TOO_LONG_TEXT })
+    expect(await saveSkill(db, { name: 'emoji-fits', description: 'Many.', body: fits }, at(DANA))).toMatchObject({ created: true })
+    expect(BrandSkillFiles.safeParse(await skillFiles(db, DANA)).success).toBe(true)
+  })
+
+  it('every refusal changes nothing and writes no audit line', async () => {
+    await makeMany(DANA, 'dana', BRAND_PRIVATE_SKILLS_MAX)
+    const before = await auditLines()
+    expect(await saveSkill(db, tiny('dana-extra'), at(DANA))).toEqual({ refused: 'limit' })
+    expect(await auditLines()).toEqual(before)
   })
 })
 

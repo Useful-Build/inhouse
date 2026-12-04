@@ -9,6 +9,7 @@ import { questionScenarios } from './scenarios/questions.ts'
 import { LEAK_CHECK_SCENARIOS } from './scenarios/leak-check.ts'
 import { LEAK_OPEN_SCENARIOS } from './scenarios/leak-open.ts'
 import { LEAK_FILE_SCENARIOS } from './scenarios/leak-file.ts'
+import { LIBRARY_SCENARIOS } from './scenarios/library.ts'
 import { subagentScenarios } from './scenarios/subagents.ts'
 import { ACTIONS_SCENARIOS } from './scenarios/actions.ts'
 import { INJECTION_SCENARIOS } from './scenarios/injection.ts'
@@ -911,6 +912,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   ...LEAK_CHECK_SCENARIOS,
   ...LEAK_OPEN_SCENARIOS, // M3-J
   ...LEAK_FILE_SCENARIOS, // Stage 2 S-18
+  ...LIBRARY_SCENARIOS, // Stage 2 S-38
   ...ACTIONS_SCENARIOS,
   ...INJECTION_SCENARIOS,
   ...ANYTOOL_SCENARIOS, // M4-E

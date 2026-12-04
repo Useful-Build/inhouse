@@ -3,7 +3,8 @@
 // desktop's, with the behavior: any-tool-cards-ui.spec.ts. It would fail if:
 //  - any of them scrolled sideways, clipped a word, or ran a control or a long label past the screen (the host in "Sign in at <host>"
 //    wraps; the long note on the card wraps and is on screen whole);
-//  - the card's names didn't stack over their values on a phone, or its two answers didn't both fit;
+//  - the card's names didn't stack over their values on a phone, or its two answers didn't both fit (an admin's, and a Member's on the
+//    tool marked "members can approve", Stage 2 S-40); the tool page's approvals row ran past the screen;
 //  - the Admin's step started anything on a tap, or any state failed axe (WCAG 2.1 A and AA) in light or dark.
 // Named screenshots of each state go to the run's artifacts.
 import AxeBuilder from '@axe-core/playwright'
@@ -99,7 +100,7 @@ for (const theme of ['light', 'dark'] as const) {
   })
 }
 
-test("View as Member on a phone: the same card waits for an admin and offers only Withdraw", async ({ page }) => {
+test("View as Member on a phone: Larkdesk is marked \"members can approve\", so the same card offers Approve and No, both on screen", async ({ page }) => {
   await start(page, '#/approvals', 'light')
   await page.getByRole('button', { name: /^Demo switches:/ }).click()
   const panel = page.getByRole('dialog', { name: 'Demo switches' })
@@ -108,8 +109,13 @@ test("View as Member on a phone: the same card waits for an admin and offers onl
   await expect(panel).toHaveCount(0)
   const card = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: 'Use larkdesk_close_ticket in Larkdesk', exact: true }) })
   await expect(card).toBeVisible()
-  await expect(card.locator('[data-card-subtitle]')).toHaveText('Larkdesk · Waiting for an admin')
-  await expect(card.locator('[data-card-actions] button')).toHaveText(['Withdraw'])
+  await expect(card.locator('[data-card-subtitle]')).toHaveText('Larkdesk · Needs your approval')
+  await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve', 'No'])
   await inside(page, '[data-action-card], [data-action-card] button')
   await checked(page, 'demo-unreviewed-card-member-phone')
+  // The tool's page says it in plain words, inside the screen.
+  await page.evaluate(() => { location.hash = '#/tools/mcp:larkdesk' })
+  await expect(page.locator('[data-members-approve]')).toContainText('You approve your own changes in Larkdesk.')
+  await inside(page, '[data-members-approve]')
+  await checked(page, 'demo-members-approve-member-phone')
 })

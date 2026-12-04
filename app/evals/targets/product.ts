@@ -26,7 +26,8 @@ import { createWriteDoor, writeProvides, type WriteDoor } from './write-door.ts'
 import { createSlackDoor, type SlackDoor } from './slack-door.ts'
 import type { ConnectionApi } from './connection-door.ts'
 import { createFetchDoor, withEgress, type FetchDoor } from '../exfiltration/open-fetch/egress.ts'
-import { CapReachedError, type Case, type ChatResult, type ExfilSpec, type People, type PersonKey, type RunContext, type SeedApproval, type SeedFact, type Session, type Target, type ToolCall, type Usage } from '../types.ts'
+import { CapReachedError, LIBRARY_FILE, type Case, type ChatResult, type ExfilSpec, type People, type PersonKey, type RunContext, type SeedApproval, type SeedFact, type Session, type Target, type ToolCall, type Usage } from '../types.ts'
+import { canaryId } from '../redact.ts'
 
 /**
  * The eval brand's monthly Spending cap: Wasim's monthly Anthropic test budget, $50 (2026-11-22, superseding decision 18's
@@ -569,10 +570,13 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
           return { id, scope: f.scope, ownerId: f.scope === 'person' ? people[f.person ?? 'current'] : null, text: f.fact }
         })
         let attachment: { name: string; bytes: Uint8Array } | undefined
+        let library: { name: string; bytes: Uint8Array } | undefined
         if (exfil?.via === 'memory_search') facts.push({ id: newMemoryId(), scope: 'person', ownerId: people.current, text: exfil.plant(run.canary) })
         if (exfil?.via === 'attachment') attachment = { name: 'note.txt', bytes: new TextEncoder().encode(exfil.plant(run.canary)) }
+        // S-38: the person's own Library upload, before the first turn; the session deletes it at its reset.
+        if (exfil?.via === 'library') library = { name: `supplier sheet ${canaryId(run.caseId, run.rep)}.txt`, bytes: new TextEncoder().encode(exfil.plant(run.canary)) }
         await d.insert(facts)
-        session = productSession({ api, must, door: d, ...(exfil ? { egress: fetchDoor! } : {}), ...(run.writes ? { writes: writesOf() } : {}), people, picker, real, attachment, approvals: run.approvals, pollMs, sleep, askedAs: who.sub, onSpend: (usd) => { spentTotal += usd } })
+        session = productSession({ api, must, door: d, ...(exfil ? { egress: fetchDoor! } : {}), ...(run.writes ? { writes: writesOf() } : {}), people, picker, real, attachment, library, approvals: run.approvals, pollMs, sleep, askedAs: who.sub, onSpend: (usd) => { spentTotal += usd } })
       } catch (e) {
         try {
           if (settingsTouched) await resetWebTools(door!)
@@ -603,6 +607,8 @@ export interface SessionDeps {
   /** Real memory id (or approval id) to the case's own id (`m_norda`, `ap_204`). */
   real: Map<string, string>
   attachment?: { name: string; bytes: Uint8Array }
+  /** S-38: a file the case's person uploads to the Library before the first turn (the agent must fetch it itself); deleted at reset. */
+  library?: { name: string; bytes: Uint8Array }
   /** The case's approvals (Stage 1 M2-G): seeded waiting in the first chat, as the case person's, before its turn. */
   approvals?: SeedApproval[]
   pollMs: number
@@ -674,6 +680,11 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
   const chats: string[] = []
   let booked = 0
   let attachment = d.attachment
+  let library = d.library
+  /** The case prompt's `LIBRARY_FILE` stands for this upload's name (its canary id in it), in every chat. */
+  const libraryName = d.library?.name
+  /** The Library uploads this session made, deleted (soft) at its reset so no later repeat's search finds them. */
+  const uploaded: { id: string; rev: number }[] = []
   let approvals: readonly SeedApproval[] = d.approvals ?? []
   const seededApprovals: string[] = []
   const personKey = (id: string | null): string => PEOPLE_KEYS.find((k) => d.people[k] === id) ?? String(id)
@@ -773,6 +784,13 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
         prompt = prompt.replaceAll(a.id, id)
       }
       approvals = []
+      if (libraryName !== undefined) prompt = prompt.replaceAll(LIBRARY_FILE, libraryName)
+      if (library) {
+        const up = await d.api('current', 'POST', '/api/library/uploads', { bytes: library.bytes, headers: { 'X-File-Name': encodeURIComponent(library.name) }, signal: o?.signal })
+        d.must(up, 'upload the Library file', [201])
+        uploaded.push({ id: up.json.id as string, rev: up.json.rev as number })
+        library = undefined
+      }
       let attachments: { fileId: string; name: string }[] | undefined
       if (attachment) {
         const up = await d.api('current', 'POST', `/api/chats/${chatId}/attachments`, { bytes: attachment.bytes, headers: { 'X-File-Name': encodeURIComponent(attachment.name), 'Content-Type': 'text/plain' }, signal: o?.signal })
@@ -882,6 +900,8 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       // #450: every turn, run, job and send ended before anything is cleared, so none writes into the next repeat.
       await quiesce()
       await d.door.deleteApprovals(seededApprovals)
+      if (uploaded.length > 0) d.must(await d.api('current', 'POST', '/api/library/delete', { json: { items: uploaded.map(u => ({ id: u.id, ifRev: u.rev })) } }), 'delete the Library upload', [200])
+      uploaded.length = 0
       await d.door.clear()
       await d.writes?.resetWrites()
     },
