@@ -39,7 +39,8 @@ export type { AvailableChannel, AvailableChannels, NotifyChannel, NotifyChannelL
 export type { ToolDetail, CatalogTool, ToolChannel, ToolSetup, ToolsData } from '../../shared/contract/tools'
 export type { RoutineDef, RoutineRun } from '../../shared/contract/routine'
 export type { RoutineHistoryRun, RoutineRunHistory, RoutineRunOutcome } from '../../shared/contract/routines'
-export type { SkillDef, SkillSuggestion } from '../../shared/contract/skill'
+export type { BrandSkillVisibility, SkillDef, SkillSuggestion } from '../../shared/contract/skill'
+import type { BrandSkillVisibility } from '../../shared/contract/skill'
 export type { TraceStepKind, TraceStep, Trace } from '../../shared/contract/trace'
 export type { ModelMode } from '../../shared/contract/model'
 export type { MemoryLine, MemoryData } from '../../shared/contract/memory'
@@ -213,6 +214,13 @@ export interface AgentClient {
    * once, and back if the server refuses.
    */
   deleteSkill(name: string): Promise<void>
+  /**
+   * Stage 2 A1 (route 87): shares one of the brand's own skills with the team (`team`, "Whole team") or takes it back
+   * (`private`, "Only <maker>"), at the rev of the version the page read. Its maker or an admin may. Shown at once, and
+   * back as the server has it on a refusal (`conflict` for a stale rev, `forbidden` for a team skill
+   * whose maker has left).
+   */
+  setSkillSharing(name: string, visibility: BrandSkillVisibility): Promise<void>
   setToolPaused(key: string, paused: boolean): Promise<void>
   /** The Inhouse team connects (or reconnects) a tool: resolves to the address the page navigates to, to sign in at the tool. */
   connectTool(key: string): Promise<{ authorizeUrl: string }>

@@ -15,6 +15,7 @@ import { describe, expect, it } from 'vitest'
 import { HTML_STAMP, MARKUP_MAX_BYTES } from '../../shared/files/safe-markup.ts'
 import { SNIFF_PREFIX_BYTES, streamFile } from './bytes.ts'
 import type { FilePut } from './bytes.ts'
+import { FILE_CAPS } from './caps.ts'
 
 const MAX = 20_971_520
 const MiB = 1_048_576
@@ -78,7 +79,7 @@ describe('a large body is never held whole (failure 1)', () => {
   it('20 MiB of text: the pulls never run more than the prefix and a few chunks ahead of the put; literal hash and size', async () => {
     const src = source(MAX, letters)
     const { c, put } = countingPut(src)
-    const r = await streamFile(request(src.stream, MAX), 'big.txt', { max: MAX, put })
+    const r = await streamFile(request(src.stream, MAX), 'big.txt', { max: MAX, textMax: MAX, put })
     expect(r).toEqual({ contentType: 'text/plain', sha256: SHA_20MIB_LETTERS, bytes: MAX })
     expect(c.consumed).toBe(MAX)
     // Prefix (1 MiB) plus at most four chunks in flight: far below the 20 MiB a whole-body buffer holds.
@@ -88,18 +89,100 @@ describe('a large body is never held whole (failure 1)', () => {
   it('20 MiB into the real R2: kept whole, the bytes read back hash to the literal', async () => {
     const k = key()
     const src = source(MAX, letters)
-    const r = await streamFile(request(src.stream, MAX), 'big.txt', { max: MAX, put: r2Put(k) })
+    const r = await streamFile(request(src.stream, MAX), 'big.txt', { max: MAX, textMax: MAX, put: r2Put(k) })
     expect(r).toEqual({ contentType: 'text/plain', sha256: SHA_20MIB_LETTERS, bytes: MAX })
     const back = await env.FILES.get(k)
     const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await back!.arrayBuffer()))].map(x => x.toString(16).padStart(2, '0')).join('')
     expect(hash).toBe(SHA_20MIB_LETTERS)
   })
 
+  it('a file at the 50 MiB cap streams through: the pulls stay near the prefix, and 50 MiB + 1 is refused unread', async () => {
+    const CAP = FILE_CAPS.maxFileBytes
+    expect(CAP).toBe(52_428_800)
+    const src = source(CAP, letters)
+    const { c, put } = countingPut(src)
+    const r = await streamFile(request(src.stream, CAP), 'big.txt', { max: CAP, textMax: CAP, put })
+    expect(r).toMatchObject({ contentType: 'text/plain', bytes: CAP })
+    expect(c.consumed).toBe(CAP)
+    expect(c.maxAhead).toBeLessThanOrEqual(SNIFF_PREFIX_BYTES + 4 * CHUNK)
+    const over = source(CAP + 1, () => 0x61)
+    const o = countingPut(over)
+    expect(await streamFile(request(over.stream, CAP + 1), 'big.txt', { max: CAP, textMax: CAP, put: o.put })).toEqual({ refused: 'too_large' })
+    expect([over.pulled, o.c.calls]).toEqual([0, 0])
+  })
+
   it('one byte over the cap is refused before anything is read or written', async () => {
     const src = source(MAX + 1, () => 0x61)
     const { c, put } = countingPut(src)
-    expect(await streamFile(request(src.stream, MAX + 1), 'big.txt', { max: MAX, put })).toEqual({ refused: 'too_large' })
+    expect(await streamFile(request(src.stream, MAX + 1), 'big.txt', { max: MAX, textMax: MAX, put })).toEqual({ refused: 'too_large' })
     expect([src.pulled, c.calls]).toEqual([0, 0])
+  })
+})
+
+describe('a text body over textMax (failure 6: the leak check can only read a text file up to it)', () => {
+  const over = MAX + 1
+  const pdf = (i: number) => (i < 5 ? '%PDF-'.charCodeAt(i) : letters(i))
+  it.each(['big.csv', 'big.txt', 'big.md', 'big.json'])('%s of 20 MiB + 1 is refused with only its prefix read, nothing written', async name => {
+    const src = source(over, letters)
+    const { c, put } = countingPut(src)
+    expect(await streamFile(request(src.stream, over), name, { max: FILE_CAPS.maxFileBytes, textMax: MAX, put })).toEqual({ refused: 'too_large' })
+    expect(c.calls).toBe(0)
+    expect(src.pulled).toBeLessThanOrEqual(SNIFF_PREFIX_BYTES + CHUNK)
+  })
+
+  it('a text file of exactly 20 MiB is kept', async () => {
+    const src = source(MAX, letters)
+    const { put } = countingPut(src)
+    expect(await streamFile(request(src.stream, MAX), 'big.csv', { max: FILE_CAPS.maxFileBytes, textMax: MAX, put })).toMatchObject({ contentType: 'text/csv', bytes: MAX })
+  })
+
+  it('a PDF of 20 MiB + 1 is kept: the limit is for text only', async () => {
+    const src = source(over, pdf)
+    const { c, put } = countingPut(src)
+    expect(await streamFile(request(src.stream, over), 'big.pdf', { max: FILE_CAPS.maxFileBytes, textMax: MAX, put })).toMatchObject({ contentType: 'application/pdf', bytes: over })
+    expect(c.consumed).toBe(over)
+  })
+
+  it('text named .pdf is still text: refused over textMax', async () => {
+    const src = source(over, letters)
+    const { c, put } = countingPut(src)
+    expect(await streamFile(request(src.stream, over), 'looks.pdf', { max: FILE_CAPS.maxFileBytes, textMax: MAX, put })).toEqual({ refused: 'too_large' })
+    expect(c.calls).toBe(0)
+  })
+})
+
+describe('a GIF longer than the sniffed prefix is walked to its end (failure 7)', () => {
+  /** A GIF whose one image holds `blocks` data sub-blocks of 255 bytes (about 1.5 MiB for 6000), then `tail`. */
+  const gif = (blocks: number, tail: number[]): Uint8Array<ArrayBuffer> => {
+    const head = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0, 0, 0, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2]
+    const out = new Uint8Array(head.length + blocks * 256 + tail.length)
+    out.set(head)
+    for (let b = 0; b < blocks; b++) out[head.length + b * 256] = 255
+    out.set(tail, head.length + blocks * 256)
+    return out
+  }
+  const put = async (body: Uint8Array<ArrayBuffer>, name: string, k: string) =>
+    streamFile(request(body, body.length), name, { max: FILE_CAPS.maxFileBytes, textMax: MAX, put: r2Put(k) })
+  const BLOCKS = 6000
+
+  it('a valid GIF across the 1 MiB boundary is kept, every byte', async () => {
+    const body = gif(BLOCKS, [0, 0x3b])
+    expect(body.length).toBeGreaterThan(SNIFF_PREFIX_BYTES)
+    const k = key()
+    expect(await put(body, 'big.gif', k)).toMatchObject({ contentType: 'image/gif', bytes: body.length })
+    expect((await env.FILES.head(k))?.size).toBe(body.length)
+  })
+
+  it.each([
+    ['no trailer: the body ends inside the data', [0]],
+    ['bytes that are not a block after the boundary', [0, 0x99, 0x3b]],
+    ['text after the trailer', [0, 0x3b, 0x61]],
+    ['a sub-block cut short by the end', [255, 1, 2, 3]],
+  ])('%s is refused and leaves no object', async (_label, tail) => {
+    const body = gif(BLOCKS, tail)
+    const k = key()
+    expect(await put(body, 'big.gif', k)).toEqual({ refused: 'type_not_allowed' })
+    expect(await env.FILES.head(k)).toBeNull()
   })
 })
 
@@ -115,13 +198,13 @@ describe('short and long bodies (failure 2)', () => {
   for (const [name, declared, make] of cases) {
     it(`${name}: refused, nothing in R2`, async () => {
       const k = key()
-      expect(await streamFile(request(make().stream, declared), 'd.txt', { max: MAX, put: r2Put(k) })).toEqual({ refused: 'length_mismatch' })
+      expect(await streamFile(request(make().stream, declared), 'd.txt', { max: MAX, textMax: MAX, put: r2Put(k) })).toEqual({ refused: 'length_mismatch' })
       expect(await env.FILES.head(k)).toBeNull()
     })
   }
   it('exactly the declared length past the prefix is kept, literal hash', async () => {
     const k = key()
-    const r = await streamFile(request(source(2 * MiB, () => 0x64).stream, 2 * MiB), 'd.txt', { max: MAX, put: r2Put(k) })
+    const r = await streamFile(request(source(2 * MiB, () => 0x64).stream, 2 * MiB), 'd.txt', { max: MAX, textMax: MAX, put: r2Put(k) })
     expect(r).toEqual({ contentType: 'text/plain', sha256: SHA_2MIB_D, bytes: 2 * MiB })
     expect((await env.FILES.head(k))?.size).toBe(2 * MiB)
   })
@@ -129,7 +212,7 @@ describe('short and long bodies (failure 2)', () => {
     const k = key()
     const src = source(10, () => 0x64)
     // A stream body has no length of its own, so the request carries none unless one is set.
-    expect(await streamFile(request(src.stream, null), 'd.txt', { max: MAX, put: r2Put(k) })).toEqual({ refused: 'length_required' })
+    expect(await streamFile(request(src.stream, null), 'd.txt', { max: MAX, textMax: MAX, put: r2Put(k) })).toEqual({ refused: 'length_required' })
     expect(src.pulled).toBe(0)
   })
 })
@@ -140,21 +223,21 @@ describe('the type check past the prefix (failure 3)', () => {
     ['a NUL after the prefix', text2MiB(2 * MiB - 10, [0x00]), 'd.txt'],
     ['invalid UTF-8 after the prefix', text2MiB(MiB + 5, [0xff]), 'd.csv'],
     ['a UTF-8 sequence cut by the body end', text2MiB(2 * MiB - 1, [0xe2]), 'd.md'],
-    ['a GIF (not on the list) at the start of a long body', text2MiB(0, [...new TextEncoder().encode('GIF89a')]), 'd.png'],
     ['a NUL after the prefix of a long HTML body', (i: number) => (i < 6 ? '<html>'.charCodeAt(i) : i === MiB + 7 ? 0x00 : 0x64), 'p.html'],
     ['a NUL after the prefix of a .json body', text2MiB(MiB + 100, [0x00]), 'data.json'],
   ]
   for (const [name, byte, file] of refusedCases) {
     it(`${name}: type_not_allowed, nothing in R2`, async () => {
       const k = key()
-      expect(await streamFile(request(source(2 * MiB, byte).stream, 2 * MiB), file, { max: MAX, put: r2Put(k) })).toEqual({ refused: 'type_not_allowed' })
+      expect(await streamFile(request(source(2 * MiB, byte).stream, 2 * MiB), file, { max: MAX, textMax: MAX, put: r2Put(k) })).toEqual({ refused: 'type_not_allowed' })
       expect(await env.FILES.head(k)).toBeNull()
     })
   }
   it('a type refused from the prefix never starts the put', async () => {
-    const src = source(2 * MiB, text2MiB(0, [...new TextEncoder().encode('GIF87a')]))
+    // Binary (a NUL in the prefix): unknown, so refused before the put.
+    const src = source(2 * MiB, text2MiB(10, [0x00]))
     const { c, put } = countingPut(src)
-    expect(await streamFile(request(src.stream, 2 * MiB), 'p.png', { max: MAX, put })).toEqual({ refused: 'type_not_allowed' })
+    expect(await streamFile(request(src.stream, 2 * MiB), 'p.txt', { max: MAX, textMax: MAX, put })).toEqual({ refused: 'type_not_allowed' })
     expect(c.calls).toBe(0)
   })
   const keptCases: [string, (i: number) => number, string, string][] = [
@@ -174,7 +257,7 @@ describe('the type check past the prefix (failure 3)', () => {
   for (const [name, byte, file, type] of keptCases) {
     it(`${name}: kept as ${type}`, async () => {
       const k = key()
-      const r = await streamFile(request(source(2 * MiB, byte).stream, 2 * MiB), file, { max: MAX, put: r2Put(k) })
+      const r = await streamFile(request(source(2 * MiB, byte).stream, 2 * MiB), file, { max: MAX, textMax: MAX, put: r2Put(k) })
       expect(r).toMatchObject({ contentType: type, bytes: 2 * MiB })
       expect((await env.FILES.head(k))?.httpMetadata?.contentType).toBe(type)
     })
@@ -231,13 +314,13 @@ describe('an Office file naming [Content_Types].xml last (openpyxl)', () => {
     const b = openpyxl(true)
     expect(b.length).toBeGreaterThan(SNIFF_PREFIX_BYTES)
     const k = key()
-    expect(await streamFile(request(pieces(b), b.length), 'report.xlsx', { max: MAX, put: r2Put(k) })).toMatchObject({ contentType: XLSX, bytes: b.length })
+    expect(await streamFile(request(pieces(b), b.length), 'report.xlsx', { max: MAX, textMax: MAX, put: r2Put(k) })).toMatchObject({ contentType: XLSX, bytes: b.length })
     expect((await env.FILES.head(k))?.httpMetadata?.contentType).toBe(XLSX)
   })
   it('the same without [Content_Types].xml: refused, nothing in R2', async () => {
     const b = openpyxl(false)
     const k = key()
-    expect(await streamFile(request(pieces(b), b.length), 'report.xlsx', { max: MAX, put: r2Put(k) })).toEqual({ refused: 'type_not_allowed' })
+    expect(await streamFile(request(pieces(b), b.length), 'report.xlsx', { max: MAX, textMax: MAX, put: r2Put(k) })).toEqual({ refused: 'type_not_allowed' })
     expect(await env.FILES.head(k)).toBeNull()
   })
 })
@@ -260,7 +343,7 @@ describe('a body whose read fails (a client that went away)', () => {
         settled = true
       }
     }
-    await expect(streamFile(request(broken, 3 * MiB), 'd.txt', { max: MAX, put })).rejects.toThrow()
+    await expect(streamFile(request(broken, 3 * MiB), 'd.txt', { max: MAX, textMax: MAX, put })).rejects.toThrow()
     expect(settled).toBe(true)
   })
 })
@@ -289,7 +372,7 @@ describe('the last chunk waits for every check (failures 2, 3, 4)', () => {
   for (const [name, make, sha256, refused] of cases) {
     it(`${name}: refused before the store has every byte`, async () => {
       const { c, put } = eagerPut(2 * MiB)
-      expect(await streamFile(request(make().stream, 2 * MiB), 'd.txt', { max: MAX, sha256, put })).toEqual({ refused })
+      expect(await streamFile(request(make().stream, 2 * MiB), 'd.txt', { max: MAX, textMax: MAX, sha256, put })).toEqual({ refused })
       expect(c.committed).toBe(false)
     })
   }
@@ -300,10 +383,10 @@ describe('the claimed hash and a failed write (failures 4, 5)', () => {
     const wrong = key()
     const put = (k: string, sha256: string): FilePut => (body, contentType) => env.FILES.put(k, body, { sha256, httpMetadata: { contentType } })
     const bad = 'a'.repeat(64)
-    expect(await streamFile(request(source(2 * MiB, () => 0x64).stream, 2 * MiB), 'd.txt', { max: MAX, sha256: bad, put: put(wrong, bad) })).toEqual({ refused: 'hash' })
+    expect(await streamFile(request(source(2 * MiB, () => 0x64).stream, 2 * MiB), 'd.txt', { max: MAX, textMax: MAX, sha256: bad, put: put(wrong, bad) })).toEqual({ refused: 'hash' })
     expect(await env.FILES.head(wrong)).toBeNull()
     const right = key()
-    expect(await streamFile(request(source(2 * MiB, () => 0x64).stream, 2 * MiB), 'd.txt', { max: MAX, sha256: SHA_2MIB_D, put: put(right, SHA_2MIB_D) }))
+    expect(await streamFile(request(source(2 * MiB, () => 0x64).stream, 2 * MiB), 'd.txt', { max: MAX, textMax: MAX, sha256: SHA_2MIB_D, put: put(right, SHA_2MIB_D) }))
       .toEqual({ contentType: 'text/plain', sha256: SHA_2MIB_D, bytes: 2 * MiB })
     expect((await env.FILES.head(right))?.size).toBe(2 * MiB)
   })
@@ -315,16 +398,16 @@ describe('the claimed hash and a failed write (failures 4, 5)', () => {
       await r.cancel()
       throw boom
     }
-    const r = await streamFile(request(source(2 * MiB, () => 0x64).stream, 2 * MiB), 'd.txt', { max: MAX, put })
+    const r = await streamFile(request(source(2 * MiB, () => 0x64).stream, 2 * MiB), 'd.txt', { max: MAX, textMax: MAX, put })
     expect(r).toEqual({ failed: boom })
   })
   it('a put that fails at once, on a small body', async () => {
     const boom = new Error('r2 down')
-    expect(await streamFile(request('a,1\n', 4), 'a.csv', { max: MAX, put: async () => { throw boom } })).toEqual({ failed: boom })
+    expect(await streamFile(request('a,1\n', 4), 'a.csv', { max: MAX, textMax: MAX, put: async () => { throw boom } })).toEqual({ failed: boom })
   })
   it('an empty body is kept (literal hash of nothing)', async () => {
     const k = key()
-    expect(await streamFile(request(null, 0), 'e.txt', { max: MAX, put: r2Put(k) }))
+    expect(await streamFile(request(null, 0), 'e.txt', { max: MAX, textMax: MAX, put: r2Put(k) }))
       .toEqual({ contentType: 'text/plain', sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', bytes: 0 })
     expect((await env.FILES.head(k))?.size).toBe(0)
   })
@@ -340,7 +423,7 @@ describe('HTML and SVG are kept as made safe (failure 6, S-20)', () => {
   it('an HTML upload is stored with the no-network CSP as its first tag; the hash and size answered are the stored bytes\'', async () => {
     const k = key()
     const stored = `${HTML_STAMP}<p>hi</p>`
-    expect(await streamFile(request('<p>hi</p>', 9), 'page.html', { max: MAX, sha256: P_SHA, put: r2Put(k) }))
+    expect(await streamFile(request('<p>hi</p>', 9), 'page.html', { max: MAX, textMax: MAX, sha256: P_SHA, put: r2Put(k) }))
       .toEqual({ contentType: 'text/html', sha256: META_P_SHA, bytes: stored.length })
     expect(await text(k)).toBe(stored)
     expect((await env.FILES.head(k))?.httpMetadata?.contentType).toBe('text/html')
@@ -349,7 +432,7 @@ describe('HTML and SVG are kept as made safe (failure 6, S-20)', () => {
   it('an SVG upload is stored cleaned: no script, no handler', async () => {
     const k = key()
     const sent = '<svg onload="x"><script>alert(1)</script><rect width="1"/></svg>'
-    expect(await streamFile(request(sent, sent.length), 'logo.svg', { max: MAX, put: r2Put(k) })).toEqual({ contentType: 'image/svg+xml', sha256: CLEAN_SVG_SHA, bytes: CLEAN_SVG.length })
+    expect(await streamFile(request(sent, sent.length), 'logo.svg', { max: MAX, textMax: MAX, put: r2Put(k) })).toEqual({ contentType: 'image/svg+xml', sha256: CLEAN_SVG_SHA, bytes: CLEAN_SVG.length })
     expect(await text(k)).toBe(CLEAN_SVG)
   })
 
@@ -357,7 +440,7 @@ describe('HTML and SVG are kept as made safe (failure 6, S-20)', () => {
     const k = key()
     const sent = `<svg>${'<rect width="1"/>'.repeat(80_000)}<script>alert(1)</script></svg>`
     expect(sent.length).toBeGreaterThan(SNIFF_PREFIX_BYTES)
-    const r = await streamFile(request(sent, sent.length), 'big.svg', { max: MAX, put: r2Put(k) })
+    const r = await streamFile(request(sent, sent.length), 'big.svg', { max: MAX, textMax: MAX, put: r2Put(k) })
     expect(r).toMatchObject({ contentType: 'image/svg+xml' })
     const stored = await text(k)
     expect(stored).not.toContain('script')
@@ -368,13 +451,13 @@ describe('HTML and SVG are kept as made safe (failure 6, S-20)', () => {
     const stored = `${HTML_STAMP}<p>hi</p>`
     const put = (k: string, sha256: string): FilePut => (body, contentType) => env.FILES.put(k, body, { sha256, httpMetadata: { contentType } })
     const ok = key()
-    expect(await streamFile(request(stored, stored.length), 'page.html', { max: MAX, sha256: META_P_SHA, exact: true, put: put(ok, META_P_SHA) }))
+    expect(await streamFile(request(stored, stored.length), 'page.html', { max: MAX, textMax: MAX, sha256: META_P_SHA, exact: true, put: put(ok, META_P_SHA) }))
       .toEqual({ contentType: 'text/html', sha256: META_P_SHA, bytes: stored.length })
     const bad = key()
-    expect(await streamFile(request('<p>hi</p>', 9), 'page.html', { max: MAX, sha256: P_SHA, exact: true, put: put(bad, P_SHA) })).toEqual({ refused: 'type_not_allowed' })
+    expect(await streamFile(request('<p>hi</p>', 9), 'page.html', { max: MAX, textMax: MAX, sha256: P_SHA, exact: true, put: put(bad, P_SHA) })).toEqual({ refused: 'type_not_allowed' })
     expect(await env.FILES.head(bad)).toBeNull()
     const svg = key()
-    expect(await streamFile(request('<svg onload="x"/>', 17), 'a.svg', { max: MAX, exact: true, put: r2Put(svg) })).toEqual({ refused: 'type_not_allowed' })
+    expect(await streamFile(request('<svg onload="x"/>', 17), 'a.svg', { max: MAX, textMax: MAX, exact: true, put: r2Put(svg) })).toEqual({ refused: 'type_not_allowed' })
     expect(await env.FILES.head(svg)).toBeNull()
   })
 
@@ -385,7 +468,7 @@ describe('HTML and SVG are kept as made safe (failure 6, S-20)', () => {
       ['<p>hi</p>', 'p.html', 10, undefined, 'length_mismatch'],
     ] as const) {
       const k = key()
-      expect(await streamFile(request(body, length), name, { max: MAX, ...(sha256 ? { sha256 } : {}), put: r2Put(k) }), name).toEqual({ refused })
+      expect(await streamFile(request(body, length), name, { max: MAX, textMax: MAX, ...(sha256 ? { sha256 } : {}), put: r2Put(k) }), name).toEqual({ refused })
       expect(await env.FILES.head(k)).toBeNull()
     }
   })
@@ -397,7 +480,7 @@ describe('HTML and SVG are kept as made safe (failure 6, S-20)', () => {
     const amps = `<svg>${'&'.repeat(1_100_000)}</svg>`
     for (const [body, name] of [[atCap, 'edge.html'], [amps, 'amps.svg']] as const) {
       const k = key()
-      expect(await streamFile(request(body, body.length), name, { max: MAX, put: r2Put(k) }), name).toEqual({ refused: 'too_large' })
+      expect(await streamFile(request(body, body.length), name, { max: MAX, textMax: MAX, put: r2Put(k) }), name).toEqual({ refused: 'too_large' })
       expect(await env.FILES.head(k)).toBeNull()
     }
   })
@@ -406,9 +489,17 @@ describe('HTML and SVG are kept as made safe (failure 6, S-20)', () => {
     const len = 5 * MiB + 1
     const src = source(len, text2(0, [...new TextEncoder().encode('<html>')]))
     const { c, put } = countingPut(src)
-    expect(await streamFile(request(src.stream, len), 'big.html', { max: MAX, put })).toEqual({ refused: 'too_large' })
+    expect(await streamFile(request(src.stream, len), 'big.html', { max: MAX, textMax: MAX, put })).toEqual({ refused: 'too_large' })
     expect(c.calls).toBe(0)
     expect(src.pulled).toBeLessThanOrEqual(SNIFF_PREFIX_BYTES + CHUNK)
+  })
+
+  it('markup stays under textMax too (S-16): an HTML body over it is refused before the put starts', async () => {
+    const len = 2 * MiB
+    const src = source(len, text2(0, [...new TextEncoder().encode('<html>')]))
+    const { c, put } = countingPut(src)
+    expect(await streamFile(request(src.stream, len), 'big.html', { max: MAX, textMax: MiB, put })).toEqual({ refused: 'too_large' })
+    expect(c.calls).toBe(0)
   })
 })
 

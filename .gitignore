@@ -5,3 +5,6 @@
 *.zip
 app/e2e/visual.spec.ts-snapshots/*-darwin.png
 app/e2e/visual.spec.ts-snapshots/*-win32.png
+
+# Tool caches a run from the repo root writes (vitest, vite); app/ has its own ignore.
+/node_modules/

@@ -152,14 +152,14 @@ export const TodayItemIdSchema = z.string().regex(new RegExp(`^p_(?:${RANDOM}|ch
  * sniffer's type of a Library upload. HTML and SVG since S-20 (kept as the save made them safe).
  */
 export const LibraryTypeSchema = z.enum([
-  'application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'text/csv', 'text/plain', 'text/markdown', 'application/json',
+  'application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'image/gif', 'text/csv', 'text/plain', 'text/markdown', 'application/json',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   'text/html', 'image/svg+xml',
 ])
-/** P3's chat file cap (20 MiB, caps.ts `maxFileBytes`). */
-const LIBRARY_MAX_BYTES = 20_971_520
+/** P3's chat file cap (50 MiB, caps.ts `maxFileBytes`; audit.test.ts keeps the two equal). */
+const LIBRARY_MAX_BYTES = 52_428_800
 const FileIdsSchema = z.array(FileIdSchema).min(1).max(100)
 // P5 (p5-w1): a connector account and how a connect ended. W3's audit block reuses both.
 /** The hub's account id (H0's pattern, app/hub/index/schemas.ts `ACCOUNT_ID`): `slack:workspace`, `shopify:store`. */

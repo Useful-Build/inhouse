@@ -80,7 +80,9 @@ export function fakeEgress(): FakeEgress {
           return f ? new Response(f.body) : new Response('{"error":"no such file"}', { status: 404 })
         }
         if (method === 'PUT') {
-          const body = init.body instanceof Uint8Array ? init.body : new TextEncoder().encode(String(init.body))
+          // A stream body is read to its end, as the Worker does; its declared length must be what arrived.
+          const body = init.body instanceof Uint8Array ? init.body : init.body instanceof ReadableStream ? new Uint8Array(await new Response(init.body).arrayBuffer()) : new TextEncoder().encode(String(init.body))
+          if (init.body instanceof ReadableStream && Number(init.headers?.['content-length']) !== body.length) return new Response('{"error":"length_mismatch"}', { status: 400 })
           egress.files.set(name, { body: new Uint8Array(body), contentType: init.headers?.['content-type'] })
           return Response.json({ ok: true })
         }

@@ -7,6 +7,7 @@ export const KINDS: Readonly<Record<string, { kind: LibraryKind; type: string }>
   'image/png': { kind: 'images', type: 'PNG' },
   'image/jpeg': { kind: 'images', type: 'JPG' },
   'image/webp': { kind: 'images', type: 'WEBP' },
+  'image/gif': { kind: 'images', type: 'GIF' },
   'text/csv': { kind: 'documents', type: 'CSV' },
   'text/plain': { kind: 'documents', type: 'TXT' },
   'text/markdown': { kind: 'documents', type: 'MD' },

@@ -61,12 +61,17 @@ describe('byte fixtures (failure 4)', () => {
     // Named .txt, HTML inside: kept as plain text (served with nosniff and the sandbox CSP, downloaded as notes.txt).
     ['HTML named .txt', bytesOf('<!DOCTYPE html><script>alert(1)</script>'), 'notes.txt', 'text/plain'],
     ['binary', new Uint8Array([1, 2, 0, 4]), 'blob.csv', null],
+    ['GIF89a', new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x21, 0xf9, 0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0x2c, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x02, 0x02, 0x44, 0x01, 0x00, 0x3b]), 'anim.gif', 'image/gif'],
+    ['GIF87a named .png', new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x37, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x21, 0xf9, 0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0x2c, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x02, 0x02, 0x44, 0x01, 0x00, 0x3b]), 'pic.png', 'image/gif'],
+    ['text named .gif', bytesOf('this is not a gif\n'), 'fake.gif', null],
+    ['HTML named .gif', bytesOf('<html><script>1</script>'), 'fake.gif', null],
+    ['zip named .gif', zip([['a.txt', 'hi']]), 'fake.gif', null],
   ]
   for (const [name, bytes, file, expected, stored = bytes] of cases) {
     it(`${name}: ${expected ?? 'refused'}`, async () => {
       const request = new Request('https://files.test/', { method: 'PUT', body: bytes, headers: { 'content-length': String(bytes.length) } })
       let kept: string | null = null
-      const r = await streamFile(request, file, { max: 20_971_520, put: async body => { kept = await new Response(body).text() } })
+      const r = await streamFile(request, file, { max: 52_428_800, textMax: 20_971_520, put: async body => { kept = await new Response(body).text() } })
       if (expected === null) expect(r).toEqual({ refused: 'type_not_allowed' })
       else {
         expect(r).toEqual({ contentType: expected, sha256: await sha(stored), bytes: stored.length })

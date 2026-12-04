@@ -36,8 +36,8 @@ const R3 = '/work/eval-a15aeda7e27c48398e571d2f'
 const TMP = userPaths('s01').tmp
 const RULES = { tmpDir: TMP, allowedTypes: FILE_CAPS.allowedTypes }
 /** The extensions of types today's caps refuse, written out here (failure 9). */
-// HTML and SVG are saved since S-20 (made safe at save), so they left this list.
-const REFUSED = ['gif', 'zip', 'xls', 'doc', 'ppt', 'xlsm', 'docm', 'pptm']
+// HTML and SVG are saved since S-20 (made safe at save), and GIF since S-16, so they left this list.
+const REFUSED = ['zip', 'xls', 'doc', 'ppt', 'xlsm', 'docm', 'pptm']
 const savable = (s: string[]) => !REFUSED.some((e) => s.at(-1)!.toLowerCase().endsWith(`.${e}`))
 
 type Pre = HookInput & { hook_event_name: 'PreToolUse' }
@@ -120,9 +120,9 @@ describe('the outputs hook', () => {
     for (const input of [{}, { file_path: '' }, { file_path: 3 }]) expect(outputsDecision(call('Write', input, R1), R1, RULES)).toEqual({})
   })
 
-  it('refuses a Write of outputs/animation.gif, naming the types the run can save (failure 9)', () => {
-    expect(reason(outputsDecision(write(`${R1}/outputs/animation.gif`, R1), R1, RULES))).toBe(
-      "Not saved: outputs/animation.gif is a .gif file, and this chat can't save that type. The person can get only these: .pdf, .png, .jpg, .webp, .csv, .txt, .md, .json, .xlsx, .docx, .pptx, .html, .svg. Make it as one of those instead (a chart as a .png, a page as a .pdf or .md), or tell the person this type can't be saved and offer one of those.",
+  it('refuses a Write of outputs/archive.zip, naming the types the run can save (failure 9)', () => {
+    expect(reason(outputsDecision(write(`${R1}/outputs/archive.zip`, R1), R1, RULES))).toBe(
+      "Not saved: outputs/archive.zip is a .zip file, and this chat can't save that type. The person can get only these: .pdf, .png, .jpg, .webp, .gif, .csv, .txt, .md, .json, .xlsx, .docx, .pptx, .html, .svg. Make it as one of those instead (a chart as a .png, a page as a .pdf or .md), or tell the person this type can't be saved and offer one of those.",
     )
   })
 
