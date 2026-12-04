@@ -27,7 +27,7 @@
 // Nothing that must happen after a reset lives only in memory: the rows and the queue are SQLite; the waiters' promises
 // die with the instance (their RPCs fail with it), so `seeds()` frees what still waits and re-arms `call-lease`.
 import type { TurnFailure } from '../../../shared/contract/runs.ts'
-import type { AdmitAnswer, JobBudgetRefusal, LeaseAnswer, ModelCallUsage, ModelCallWorst, UsageExtendRefusal, UsageLedgerPort } from './ports.ts'
+import type { AdmitAnswer, JobBudgetRefusal, LeaseAnswer, ModelCallEnd, ModelCallUsage, ModelCallWorst, UsageExtendRefusal, UsageLedgerPort } from './ports.ts'
 import type { Scheduler, TaskResult } from './scheduler.ts'
 import { StoreUnavailableError } from '../../db/sql.ts'
 import { safeError } from '../../safe-error.ts'
@@ -192,11 +192,13 @@ export class ModelGate {
   }
 
   /** The egress's close: priced from its usage, a cut at its admitted worst case (or its tally, if higher). */
-  release(turnId: string, callId: string, end: { usage: ModelCallUsage; cut: boolean }): LeaseAnswer {
+  release(turnId: string, callId: string, end: ModelCallEnd): LeaseAnswer {
     const c = this.call(turnId, callId)
     if (!c || (c.state !== 'granted' && c.state !== 'inflight')) return { gone: true }
     const price = end.cut ? Math.max(c.worst_micro, end.usage.micro) : end.usage.micro
     this.close(c, end.cut ? 'cut' : 'done', price, end.usage)
+    // S-45: the cap cut this call's answer (its clamped max_tokens reached); the turn's end reads it (core.ts `terminal`).
+    if (end.capCut === true) this.sql.exec('UPDATE turns SET cap_cut = 1 WHERE turn_id = ?', turnId)
     return { ok: true }
   }
 

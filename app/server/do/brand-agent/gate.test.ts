@@ -944,6 +944,38 @@ describe('the room a lone call may hold at a tight cap (S-45)', () => {
     expect(h.usage.holds.get(t)).toBe(400_000)
   }))
 
+  // Round 1, with the pinned CLI's own handling (runner/test/run/max-tokens.test.ts): an answer cut at max_tokens is
+  // continued; when every continuation is cut too, the result is subtype success with is_error. A clamped call that
+  // was cut (capCut) makes that end the cap's, in its words; without one it stays sdk_error; a whole answer stays done.
+  it('a clamped call cut at max_tokens: the turn records it, and its error end reads cap_reached, not sdk_error', () => inAgent(async h => {
+    tightCap(h, 9_700_000)
+    const a = await liveTurn(h)
+    const c1 = ask(h, a.turnId, 'c1', 300_000)
+    await settle()
+    expect(c1.v).toEqual(GRANTED)
+    expect(await h.core.renewModelCall(a.turnId, 'c1', U(0))).toEqual({ ok: true })
+    expect(await h.core.releaseModelCall(a.turnId, 'c1', { usage: U(290_000), cut: false, capCut: true })).toEqual({ ok: true })
+    expect(h.turn(a.turnId)).toMatchObject({ cap_cut: 1 })
+    h.push(a.turnId, ev.started(), ev.finished('success', true))
+    await settle()
+    expect(h.events(a.runId).find(e => e.type === 'turn.finished')).toEqual({ type: 'turn.finished', turnId: a.turnId, outcome: 'failed', reason: 'cap_reached', cheaper: 'Instant', seq: expect.any(Number) })
+  }))
+
+  it('without a cap cut the same error end stays sdk_error, and a cut answer the CLI finished stays done', () => inAgent(async h => {
+    const a = await liveTurn(h, 'c1', 'key-cap-a')
+    h.push(a.turnId, ev.started(), ev.finished('success', true))
+    await settle()
+    expect(h.events(a.runId).find(e => e.type === 'turn.finished')).toMatchObject({ outcome: 'failed', reason: 'sdk_error' })
+    const b = await liveTurn(h, 'c2', 'key-cap-b')
+    ask(h, b.turnId, 'c1', 100_000)
+    await settle()
+    await h.core.renewModelCall(b.turnId, 'c1', U(0))
+    await h.core.releaseModelCall(b.turnId, 'c1', { usage: U(90_000), cut: false, capCut: true })
+    h.push(b.turnId, ev.started(), ev.success())
+    await settle()
+    expect(h.events(b.runId).find(e => e.type === 'turn.finished')).toEqual({ type: 'turn.finished', turnId: b.turnId, outcome: 'done', seq: expect.any(Number) })
+  }))
+
   it('no room (no clamp) for a call that fits: under the hold without a ledger read, or under the room', () => inAgent(async h => {
     tightCap(h, 9_000_000)
     const t = (await liveTurn(h)).turnId

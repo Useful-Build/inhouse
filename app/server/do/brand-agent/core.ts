@@ -46,7 +46,7 @@ import { ioRecord } from '@eval-trace'
 import type { RunScope, RunsHealth } from './ports.ts'
 import type { ActiveRun } from '../../../shared/contract/runs.ts'
 import type { Trace } from '../../../shared/contract/trace.ts'
-import type { AdmitAnswer, LeaseAnswer, ModelCallUsage, ModelCallWorst } from './ports.ts'
+import type { AdmitAnswer, LeaseAnswer, ModelCallEnd, ModelCallUsage, ModelCallWorst } from './ports.ts'
 import { SWEEP_EVERY_MS, ensureGrantExpiry, runAuthoritySweep, runGrantExpiry, sweepBy } from './authority.ts'
 import type { AuthorityDeps, SocketAuthority } from './authority.ts'
 import { safeError } from '../../safe-error.ts'
@@ -107,7 +107,7 @@ export interface TurnRow {
   turn_id: string; run_id: string; chat_id: string; owner_id: string; ord: number; client_key: string; payload_hash: string
   gen: number; state: TurnState; priority: 'now' | 'next' | 'later'; text: string; quote: string | null
   attachments_json: string; model: string; picker_id: string; side_model: string; effort: string; max_turns: number
-  web_fetch_json: string | null; web_fetch_on: string | null; refused_more: number; web_search: string | null; answer_position: 'starting' | 'queued'; runner: string | null; runner_last_seq: number
+  web_fetch_json: string | null; web_fetch_on: string | null; refused_more: number; cap_cut: number; web_search: string | null; answer_position: 'starting' | 'queued'; runner: string | null; runner_last_seq: number
   session_id: string | null; last_push_ms: number | null; last_progress_ms: number | null
   starting_deadline_ms: number | null; placed: number; pool_queued: number; query_ran: number; reserved: number
   interrupt_asked: number; budget_wait_since_ms: number | null; requeues: number; fenced: number
@@ -1190,7 +1190,7 @@ export class AgentCore {
   renewModelCall(turnId: string, callId: string, usage: ModelCallUsage): LeaseAnswer {
     return this.gate.renew(turnId, callId, usage)
   }
-  releaseModelCall(turnId: string, callId: string, end: { usage: ModelCallUsage; cut: boolean }): LeaseAnswer {
+  releaseModelCall(turnId: string, callId: string, end: ModelCallEnd): LeaseAnswer {
     return this.gate.release(turnId, callId, end)
   }
 
@@ -1414,7 +1414,11 @@ export class AgentCore {
   private terminal(t: TurnRow, ev: Extract<RunEventBody, { type: 'finished' | 'failed' }>) {
     if (t.outcome !== null || t.state !== 'live') return
     const unasked = ev.type === 'failed' && (ev.reason === 'stopped' || ev.reason === 'session_crashed') && t.interrupt_asked === 0
-    const o: TurnOutcome = unasked ? { outcome: 'failed', reason: 'session_crashed' } : outcomeOf(ev, t.interrupt_asked === 1)
+    const mapped: TurnOutcome = unasked ? { outcome: 'failed', reason: 'session_crashed' } : outcomeOf(ev, t.interrupt_asked === 1)
+    // S-45: the CLI continues an answer cut at max_tokens and, when every continuation is cut too, ends with an error
+    // result (runner/test/run/max-tokens.test.ts). When the gate clamped a call the model stopped at its max_tokens
+    // (`cap_cut`), the cap cut the answer: its end says so, not "something went wrong". A whole answer stays done.
+    const o: TurnOutcome = t.cap_cut === 1 && mapped.outcome === 'failed' && mapped.reason === 'sdk_error' ? { outcome: 'failed', reason: 'cap_reached' } : mapped
     const hold = unasked && t.query_ran === 0 && t.parts_n === 0 && t.steps_n === 0
     const now = this.d.now()
     if (hold) {

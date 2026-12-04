@@ -348,6 +348,13 @@ export interface RunsHealth {
   quarantined: SignalResult
 }
 
+/**
+ * How a model call closed. `cut`: the stream ended early (priced at its admitted worst case). `capCut` (S-45): the call
+ * was sent with `max_tokens` clamped to the room left under the cap and the model stopped at it, so the cap cut the
+ * answer; the turn keeps that for its end's words.
+ */
+export interface ModelCallEnd { usage: ModelCallUsage; cut: boolean; capCut?: true }
+
 export interface BrandAgentRpc {
   /** The egress's events route (8.6): store a pushed batch; `gone` once the turn ended (410). */
   ingest(turnId: string, events: RunEvent[]): Promise<PushAck | { gone: true }>
@@ -368,7 +375,7 @@ export interface BrandAgentRpc {
   /** Confirms a grant (the first renew) and extends its 60 s lease with the running usage. */
   renewModelCall(turnId: string, callId: string, usage: ModelCallUsage): Promise<LeaseAnswer>
   /** Closes the call's slot; `cut`: the stream ended early (priced at its admitted worst case). */
-  releaseModelCall(turnId: string, callId: string, end: { usage: ModelCallUsage; cut: boolean }): Promise<LeaseAnswer>
+  releaseModelCall(turnId: string, callId: string, end: ModelCallEnd): Promise<LeaseAnswer>
   submitTurn(turn: SubmitTurn): Promise<SendTurnResult | Refusal>
   interrupt(turnId: string, by: Actor): Promise<{ ok: true } | Refusal>
   stop(turnId: string, by: Actor): Promise<{ ok: true } | Refusal>

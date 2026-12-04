@@ -24,7 +24,7 @@ import type { CardFactsRequest, ConnectGateway } from '../../../hub/index/contra
 import { questionWaits } from '../../questions/agent.ts'
 import { AgentCore } from './core.ts'
 import type {
-  Actor, AdmitActionAnswer, AdmitAnswer, AskWaitAnswer, BrandAgentParts, BrandAgentPorts, BrandAgentRpc, DeferDecision, DrainState, LeaseAnswer, ModelCallUsage, ModelCallWorst, PersonDataAnswer,
+  Actor, AdmitActionAnswer, AdmitAnswer, AskWaitAnswer, BrandAgentParts, BrandAgentPorts, BrandAgentRpc, DeferDecision, DrainState, LeaseAnswer, ModelCallEnd, ModelCallUsage, ModelCallWorst, PersonDataAnswer,
   PoolHealth, Refusal, RunScope, RunsHealth, SubmitTurn,
 } from './ports.ts'
 import { createAgentTables } from './schema.ts'
@@ -225,7 +225,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   async renewModelCall(turnId: string, callId: string, usage: ModelCallUsage): Promise<LeaseAnswer> {
     return this.core.renewModelCall(turnId, callId, usage)
   }
-  async releaseModelCall(turnId: string, callId: string, end: { usage: ModelCallUsage; cut: boolean }): Promise<LeaseAnswer> {
+  async releaseModelCall(turnId: string, callId: string, end: ModelCallEnd): Promise<LeaseAnswer> {
     return this.core.releaseModelCall(turnId, callId, end)
   }
   async writeToolCall(turnId: string, n: number, entry: AuditEntry): Promise<void> {

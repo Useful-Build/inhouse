@@ -9,7 +9,7 @@ import { clampMaxTokens, priceUsage, priceWorst } from '../model/pricing.ts'
 import type { PriceModifiers, TokenUsage } from '../model/pricing.ts'
 import { INPUT_BOUND, inspectRequest, MIN_CLAMPED_OUTPUT_TOKENS, SEARCH_INPUT_ALLOWANCE } from '../model/request.ts'
 import type { Inspected } from '../model/request.ts'
-import { createSseTally, usageOfMessage } from '../model/tally.ts'
+import { createSseTally, stopReasonOfMessage, usageOfMessage } from '../model/tally.ts'
 import type { ModelCallUsage, ModelCallWorst } from '../do/brand-agent/ports.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import type { EgressDeps } from './deps.ts'
@@ -145,7 +145,8 @@ async function messages(request: Request, body: object, model: string, headers: 
   const confirmed = await d.rpc.renewModelCall(turnId, callId, { ...ZERO, micro: 0 })
   if ('gone' in confirmed) return messagesError(503, 'api_error', 'The call was closed before it started.')
 
-  return new CallLease(request, turnId, callId, worst, price, insp.modifiers, d).run(sent, headers, sent.stream === true)
+  const clamped = worst.maxTokens !== first.maxTokens
+  return new CallLease(request, turnId, callId, worst, price, insp.modifiers, clamped, d).run(sent, headers, sent.stream === true)
 }
 
 /**
@@ -196,6 +197,8 @@ class CallLease {
   private usage: () => TokenUsage = () => ZERO
   /** True once the answer is whole and carried its usage: a late abort or cancel then closes from the tally. */
   private whole: () => boolean = () => false
+  /** The answer's `stop_reason` once known (S-45: a clamped call stopped at `max_tokens` was cut by the cap). */
+  private stopReason: () => string | null = () => null
   private readonly onAbort = () => void this.close(this.whole() ? 'tally' : 'cut')
 
   private readonly request: Request
@@ -204,15 +207,18 @@ class CallLease {
   private readonly worst: ModelCallWorst
   private readonly price: Price
   private readonly modifiers: PriceModifiers
+  /** Sent with `max_tokens` clamped to the room left under the cap (S-45, `clampToRoom`). */
+  private readonly clamped: boolean
   private readonly d: EgressDeps
 
-  constructor(request: Request, turnId: string, callId: string, worst: ModelCallWorst, price: Price, modifiers: PriceModifiers, d: EgressDeps) {
+  constructor(request: Request, turnId: string, callId: string, worst: ModelCallWorst, price: Price, modifiers: PriceModifiers, clamped: boolean, d: EgressDeps) {
     this.request = request
     this.turnId = turnId
     this.callId = callId
     this.worst = worst
     this.price = price
     this.modifiers = modifiers
+    this.clamped = clamped
     this.d = d
     this.done = new Promise(r => (this.resolveDone = r))
     // The close outlives the response (`waitUntil`), and runs when the caller drops its request.
@@ -248,8 +254,10 @@ class CallLease {
       : kind === 'refused' ? { ...ZERO, micro: 0, refused: true }
       : kind === 'cut' ? { ...tally, micro: Math.max(this.worst.micro, tally.micro) }
       : tally
+    // A whole answer the model stopped at a `max_tokens` the cap clamped: the cap cut it (the turn keeps that, S-45).
+    const capCut = this.clamped && kind === 'tally' && this.stopReason() === 'max_tokens'
     try {
-      await this.d.rpc.releaseModelCall(this.turnId, this.callId, { usage, cut: kind === 'cut' })
+      await this.d.rpc.releaseModelCall(this.turnId, this.callId, { usage, cut: kind === 'cut', ...(capCut ? { capCut: true as const } : {}) })
     } catch (e) {
       // The lease closes it instead (priced by the cut-stream rule).
       this.d.log({ event: 'egress_release_failed', route: 'model', error: e instanceof Error ? e.name : 'unknown' })
@@ -324,6 +332,7 @@ class CallLease {
           await this.close('cut')
         } else {
           this.usage = () => usage
+          this.stopReason = () => stopReasonOfMessage(json)
           await this.close('tally')
         }
         return new Response(text, { status: res.status, headers: h })
@@ -339,6 +348,7 @@ class CallLease {
     const tally = createSseTally()
     this.usage = () => tally.usage()
     this.whole = () => tally.complete && tally.sawFinalUsage
+    this.stopReason = () => tally.stopReason
     const reader = res.body!.getReader()
     const end = async () => {
       if (tally.complete && !tally.sawUsage) this.d.log({ event: 'egress_model_no_usage', route: 'model', shape: 'stream' })

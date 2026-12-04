@@ -576,6 +576,46 @@ describe('the clamp to the room left under the cap (S-45)', () => {
     expect(sentMax(h)).toBe(32_000)
   })
 
+  // Round 1: a clamped call the model stopped at its `max_tokens` was cut by the cap, and its close says so (the turn keeps
+  // it, so an answer whose every continuation is cut ends saying the cap cut it, not "something went wrong").
+  const ended = (stop: string, output: number) => ({ type: 'message', stop_reason: stop, usage: { input_tokens: 9_000, output_tokens: output } })
+  const releases = (h: Harness) => h.rpc.callsOf('releaseModelCall').map(c => c.args[2] as { cut: boolean; capCut?: true })
+
+  it('a clamped whole answer stopped at max_tokens closes with capCut; one that ended on its own does not', async () => {
+    for (const [stop, capCut] of [['max_tokens', true], ['end_turn', undefined]] as const) {
+      const h = await harness()
+      h.answer = async c => (c.path === '/v1/messages/count_tokens' ? Response.json({ input_tokens: 9_000 }) : Response.json(ended(stop, 9_820)))
+      h.rpc.modelRoomAnswer = 120_000
+      expect((await call(h, wide)).status).toBe(200)
+      await settle(h)
+      expect(releases(h).map(r => [r.cut, r.capCut])).toEqual([[false, capCut]])
+    }
+  })
+
+  it('a clamped stream whose message_delta says max_tokens closes with capCut', async () => {
+    const h = await harness()
+    const feed = sseFeed()
+    h.answer = async c => (c.path === '/v1/messages/count_tokens' ? Response.json({ input_tokens: 9_000 }) : new Response(feed.stream, { headers: { 'content-type': 'text/event-stream' } }))
+    h.rpc.modelRoomAnswer = 120_000
+    const res = await call(h, { ...wide, stream: true })
+    feed.send({ type: 'message_start', message: { usage: { input_tokens: 9_000, output_tokens: 1 } } })
+    feed.send({ type: 'message_delta', delta: { stop_reason: 'max_tokens', stop_sequence: null }, usage: { output_tokens: 9_820 } })
+    feed.send({ type: 'message_stop' })
+    feed.end()
+    const reader = res.body!.getReader()
+    while (!(await reader.read()).done) { /* drain */ }
+    await settle(h)
+    expect(releases(h).map(r => [r.cut, r.capCut])).toEqual([[false, true]])
+  })
+
+  it('an unclamped answer stopped at max_tokens is not the cap\'s cut', async () => {
+    const h = await harness()
+    h.answer = async c => (c.path === '/v1/messages/count_tokens' ? Response.json({ input_tokens: 9_000 }) : Response.json(ended('max_tokens', 32_000)))
+    expect((await call(h, wide)).status).toBe(200)
+    await settle(h)
+    expect(releases(h)).toEqual([expect.not.objectContaining({ capCut: true })])
+  })
+
   it('a call that can run web search never asks for room and is sent as asked (its search input has no ceiling)', async () => {
     const h = await harness()
     counted(h)
