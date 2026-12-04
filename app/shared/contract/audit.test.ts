@@ -272,9 +272,9 @@ describe('P4 lines (wave-4 PR0)', () => {
     }
   })
 
-  it('library.uploaded: a file id, a type from the list and bytes 1 to 20 MiB; never a file name (failures 6 and 7)', () => {
-    for (const bytes of [1, 20_971_520]) expect(ok({ action: 'library.uploaded', fileId: f, contentType: 'text/csv', bytes }), String(bytes)).toBe(true)
-    for (const bytes of [0, 20_971_521, 2.5, '2048']) expect(ok({ action: 'library.uploaded', fileId: f, contentType: 'text/csv', bytes }), String(bytes)).toBe(false)
+  it('library.uploaded: a file id, a type from the list and bytes 1 to 50 MiB (FILE_CAPS.maxFileBytes); never a file name (failures 6 and 7)', () => {
+    for (const bytes of [1, FILE_CAPS.maxFileBytes]) expect(ok({ action: 'library.uploaded', fileId: f, contentType: 'text/csv', bytes }), String(bytes)).toBe(true)
+    for (const bytes of [0, FILE_CAPS.maxFileBytes + 1, 2.5, '2048']) expect(ok({ action: 'library.uploaded', fileId: f, contentType: 'text/csv', bytes }), String(bytes)).toBe(false)
     for (const contentType of ['text/html', 'image/svg+xml', 'application/octet-stream', 'video/mp4', 'TEXT/CSV']) {
       expect(ok({ action: 'library.uploaded', fileId: f, contentType, bytes: 10 }), contentType).toBe(false)
     }

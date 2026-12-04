@@ -69,26 +69,55 @@ export const list = (dir: Dir) => readdir(VIA_PROC ? `/proc/self/fd/${dir.fh.fd}
 export const lstatIn = (dir: Dir, name: string): Promise<Stats> => lstat(inDir(dir, name))
 
 /**
- * Reads the regular file `name` inside `dir`, which lstat said was `seen`. Opened without following a symlink and
+ * Opens the regular file `name` inside `dir`, which lstat said was `seen`. Opened without following a symlink and
  * without blocking (a FIFO swapped in can't hang it); refused unless the open file is a regular file with one link and
- * the same device, inode and size as `seen`, and its size didn't change while it was read.
+ * the same device, inode and size as `seen`. The caller closes it.
  */
-export async function readFileIn(dir: Dir, name: string, seen: Stats): Promise<Uint8Array> {
+export async function openFileIn(dir: Dir, name: string, seen: Stats): Promise<FileHandle> {
   const fh = await open(inDir(dir, name), O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
   try {
     const st = await fh.stat()
     if (!st.isFile() || st.nlink !== 1 || st.dev !== seen.dev || st.ino !== seen.ino || st.size !== seen.size) throw new Error('not the file that was checked')
-    const buf = Buffer.alloc(seen.size + 1)
-    let n = 0
-    for (;;) {
-      const { bytesRead } = await fh.read(buf, n, buf.length - n, n)
-      if (bytesRead === 0) break
-      n += bytesRead
-      if (n > seen.size) throw new Error('grew while being read')
-    }
-    if (n !== seen.size) throw new Error('shrank while being read')
-    return buf.subarray(0, n)
-  } finally {
+    return fh
+  } catch (e) {
     await fh.close()
+    throw e
   }
+}
+
+/** The first `length` bytes of an open file (fewer is an error: it shrank). */
+export async function readPrefix(fh: FileHandle, length: number): Promise<Uint8Array> {
+  const buf = Buffer.alloc(length)
+  let n = 0
+  while (n < length) {
+    const { bytesRead } = await fh.read(buf, n, length - n, n)
+    if (bytesRead === 0) throw new Error('shrank while being read')
+    n += bytesRead
+  }
+  return buf
+}
+
+/**
+ * The open file's `size` bytes in pieces of `step`, never more than one piece held: it throws if the file shrank or grew
+ * while it was read (what was checked isn't what would be saved). Can be walked again from the start.
+ */
+export async function* chunksOf(fh: FileHandle, size: number, step = 65_536): AsyncGenerator<Uint8Array> {
+  let pos = 0
+  while (pos < size) {
+    yield await readPrefixAt(fh, pos, Math.min(step, size - pos))
+    pos += Math.min(step, size - pos)
+  }
+  const { bytesRead } = await fh.read(Buffer.alloc(1), 0, 1, size)
+  if (bytesRead > 0) throw new Error('grew while being read')
+}
+
+async function readPrefixAt(fh: FileHandle, at: number, length: number): Promise<Uint8Array> {
+  const buf = Buffer.alloc(length)
+  let n = 0
+  while (n < length) {
+    const { bytesRead } = await fh.read(buf, n, length - n, at + n)
+    if (bytesRead === 0) throw new Error('shrank while being read')
+    n += bytesRead
+  }
+  return buf
 }

@@ -10,6 +10,7 @@ import {
   PROTOCOL_VERSION,
   RUN_REFUSAL_STATUS,
   RUN_START_MAX_BYTES,
+  ANSWER_BYTES_VERSION,
   HELPER_START_KEYS,
   HELPERS_VERSION,
   RunStart,
@@ -176,6 +177,8 @@ export function createRoot(deps: RootDeps): Root {
     // isn't speaking the version it named.
     const early = HELPER_START_KEYS.filter((k) => config[k] !== undefined)
     if (protocol < HELPERS_VERSION && early.length > 0) return json(res, 400, { error: `a v${protocol} start carries ${early.join(', ')}, which come only from v${HELPERS_VERSION}` })
+    // The same for the answer's total in `fileCaps` (v5): the Worker drops it for an older runner, so a v4 start with it isn't v4.
+    if (protocol < ANSWER_BYTES_VERSION && config.fileCaps.maxAnswerBytes !== undefined) return json(res, 400, { error: `a v${protocol} start carries fileCaps.maxAnswerBytes, which comes only from v${ANSWER_BYTES_VERSION}` })
     if (runs.has(config.runId) || released.has(config.runId)) return refuse(res, 'run_live')
     if (chats.has(config.chatId)) return refuse(res, 'chat_live')
 

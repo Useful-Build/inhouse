@@ -660,6 +660,25 @@ export const SCENARIOS: Record<string, Scenario> = {
     ],
   },
 
+  /** S-16: 25 CSVs and a GIF in outputs/ in one answer (past the old 20-file cap), then an answer. */
+  'write-many-outputs': {
+    turns: [
+      {
+        content: [
+          { type: 'text', text: 'Writing the files.' },
+          {
+            type: 'tool_use',
+            id: 'toolu_scripted_many',
+            name: 'Bash',
+            input: { command: "for i in $(seq 1 25); do printf 'n,%s\\n' $i > outputs/region-$i.csv; done; printf '\\107\\111\\106\\070\\071\\141\\001\\000\\001\\000\\200\\000\\000\\377\\377\\377\\000\\000\\000\\041\\371\\004\\001\\000\\000\\000\\000\\054\\000\\000\\000\\000\\001\\000\\001\\000\\000\\002\\002\\104\\001\\000\\073' > outputs/anim.gif", description: 'Write 25 files and a GIF' },
+          },
+        ],
+        expect: mainLoop('Bash'),
+      },
+      { content: [{ type: 'text', text: 'Saved 26 files.' }], expect: both(mainLoop('Bash'), resultOf('toolu_scripted_many')) },
+    ],
+  },
+
   /**
    * Prompt v9 S-04, turn 1: writes an HTML page into outputs/, a type Inhouse doesn't keep, so the runner refuses it after
    * the query (a `file.refused` event) and the person never gets it.

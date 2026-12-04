@@ -2,19 +2,22 @@
 import { agent, demo } from '../agent'
 import { keepUnitsTogether } from '../agent/clock'
 import { stageLocked, whenOf } from '../state/derive'
-import { display } from '../state/display'
-import { fmtDay } from '../lib/format'
+import { display, nowOf } from '../state/display'
+import { fmtDay, fmtDayWord, fmtTime } from '../lib/format'
 import { skillBySlug, skillSlugs, useCtx, useUi } from '../state/store'
 import type { SkillTab } from '../state/store'
-import type { SkillDef } from '../agent'
+import type { BrandSkillVisibility, SkillDef } from '../agent'
+import { BRAND_SKILL_NO_OWNER_TEXT } from '../../shared/contract/error-codes'
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Separator } from '@/components/ui/separator'
 import { cn } from '@/lib/utils'
-import { Button, CardGrid, EmptyState, Icon, IconButton, IconTile, LogoTile, MenuItem, Page, PageHeader, SectionHeader, Segmented } from '../ui'
+import { Button, CardGrid, EmptyState, Icon, IconButton, IconTile, LogoTile, MenuItem, Page, PageHeader, SectionHeader, Segmented, Switch } from '../ui'
 import { Confirm, SearchBox, TAP } from '../ui/fields'
+import { GiveQuestion } from './settings/GiveQuestion'
+import { sharingHelp, sharingLabel, sharingOf, shareQuestion } from './skill-sharing'
 import { rememberTrigger, triggerTogglesMenu } from '../ui/dialogs'
 import { Markdown } from './chat/markdown'
 
@@ -28,6 +31,17 @@ export const editSkillPrompt = (name: string) => `Change the "${name}" skill: `
 export const madeBy = (s: SkillDef) => `Made by ${s.by.replace(/, in a chat$/, '')}`
 /** Where a skill's on switch is saved in `AgentState.toggles`. Missing means on. */
 const skillKey = (name: string) => `s:${name}`
+
+/** Who uses a brand skill, as a small tag on its row: "Whole team", "Only you" or "Only Priya". */
+function SharingTag({ s }: { s: SkillDef }) {
+  const label = sharingLabel(s)
+  if (!label) return null
+  return (
+    <span data-sharing-tag={sharingOf(s)} className="inline-flex h-5.5 flex-none items-center gap-1 rounded-md bg-fill px-2 text-xs font-medium whitespace-nowrap text-foreground-2">
+      <Icon name={sharingOf(s) === 'team' ? 'group' : 'lock'} size={14} />{label}
+    </span>
+  )
+}
 
 export function Skills() {
   const ctx = useCtx()
@@ -81,7 +95,10 @@ export function Skills() {
                   {off && <Badge variant="muted">Off</Badge>}
                 </div>
                 <div className="text-sm text-pretty text-muted-foreground">{keepUnitsTogether(s.d)}</div>
-                <div className="mt-0.5 text-xs text-muted-foreground">{[s.mine ? madeBy(s) : s.by, s.used].filter(Boolean).join(' · ')}</div>
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                  <SharingTag s={s} />
+                  <span>{[s.mine ? madeBy(s) : s.by, s.used].filter(Boolean).join(' · ')}</span>
+                </div>
               </div>
             </div>
           )
@@ -122,6 +139,13 @@ export function Skills() {
 }
 
 
+/** When the saved version was saved, for the sharing question: "today at 10:42 AM" or "on Nov 20 at 10:42 AM". */
+const savedWhen = (at: NonNullable<SkillDef['updatedAt']>): string => {
+  const d = display()
+  const day = fmtDayWord(at, nowOf(), d)
+  return `${day === 'today' ? day : `on ${fmtDay(at, d)}`} at ${fmtTime(at, d)}`
+}
+
 /** Who made it, and who changed it last: "By the Inhouse team. Priya Shah changed it on Nov 20." */
 export function byline(s: SkillDef): string {
   const made = s.mine ? `${madeBy(s)} in a chat.` : `By the ${s.by}.`
@@ -161,8 +185,11 @@ export function SkillPage() {
   const showToast = useUi(s => s.showToast)
   const phone = useUi(s => s.phone)
   const s = skillBySlug(data, st, key)
-  // Deleting a brand skill asks first, in the page's own window (never the browser's confirm()).
+  // Deleting a brand skill asks first, in the page's own window (never the browser's confirm()). So does sharing it.
   const [deleting, setDeleting] = useState(false)
+  const [sharing, setSharing] = useState(false)
+  // A sharing change in flight: the switch waits for it, so a second click never sends a rev the first one replaced.
+  const [saving, setSaving] = useState(false)
   // The instructions come separately (the demo's are their own chunk): ask for them once the page knows its skill.
   const want = s && s.body === undefined ? s.n : null
   useEffect(() => {
@@ -179,6 +206,15 @@ export function SkillPage() {
   const usedBy = (s.routines ?? []).flatMap(id => data.routines.filter(r => r.id === id && !st.routinesDeleted[r.id] && !(r.inChat && stageLocked(ctx, r.need))))
   const facts = skillFacts(s)
   const canChange = !!s.mine && s.canChange === true
+  // Stage 2 A1: who uses a brand skill. Its maker or an admin turns sharing on and off. A team skill is changed only after
+  // sharing is off (the agent refuses a team skill), and then only by its maker in their own chat.
+  const visibility = sharingOf(s)
+  const label = sharingLabel(s)
+  const help = sharingHelp(s)
+  const mayShare = canChange && visibility !== undefined
+  // A team skill whose maker has left can't go back to private: the switch says why, and an admin deletes it instead.
+  const ownerless = visibility === 'team' && s.makerLeft === true
+  const mayEdit = canChange && visibility !== 'team' && (visibility === undefined || s.madeByMe === true)
   // The switch is the demo's; the product has none. Delete is for a brand skill its maker or an admin may change.
   const switchable = demo !== null
   const remove = () => {
@@ -190,6 +226,28 @@ export function SkillPage() {
       (err: unknown) => console.warn(`Inhouse: could not delete ${name}.`, err instanceof Error ? err.message : err),
     )
   }
+  const share = (to: BrandSkillVisibility) => {
+    setSharing(false)
+    if (saving) return
+    setSaving(true)
+    agent.setSkillSharing(s.n, to).finally(() => setSaving(false)).then(
+      () => showToast(to === 'team' ? `"${s.n}" is shared with the whole team.` : `"${s.n}" is back to ${sharingLabel({ ...s, visibility: 'private' })}.`, { icon: to === 'team' ? 'group' : 'lock' }),
+      // The client has told the person why (a notice); the page shows the skill as the server has it.
+      (err: unknown) => console.warn(`Inhouse: could not change who uses ${s.n}.`, err instanceof Error ? err.message : err),
+    )
+  }
+  const whoUses = label && (
+    <RailCard title="Who uses it">
+      <div className="mt-3 flex items-center justify-between gap-3">
+        <span data-sharing-label className="text-md font-medium">{label}</span>
+        {mayShare && (
+          <Switch on={visibility === 'team'} label={`Share ${s.n} with the whole team`} reason={ownerless ? BRAND_SKILL_NO_OWNER_TEXT : undefined} disabled={saving}
+            onChange={() => (visibility === 'team' ? share('private') : setSharing(true))} />
+        )}
+      </div>
+      {help && <p className="mt-1.5 text-sm text-pretty text-muted-foreground">{help}</p>}
+    </RailCard>
+  )
   const switchIt = () => {
     agent.setToggle(toggle, !on)
     showToast(on ? `${s.n} is off. Your Inhouse agent won't use it.` : `${s.n} is on again`, { icon: on ? 'pause' : 'play_arrow', ms: 4000 })
@@ -213,7 +271,7 @@ export function SkillPage() {
           <span className="mt-2.5 block text-sm text-muted-foreground">{byline(s)}</span>
         </>}
         actions={!locked && <>
-          {canChange && (
+          {mayEdit && (
             <Button variant="outline" size="lg" onClick={() => newChat(editSkillPrompt(s.n))}>
               <Icon name="edit" size={17} />Edit in a chat
             </Button>
@@ -261,6 +319,8 @@ export function SkillPage() {
       )}
 
       <div className="@container mt-7">
+        {/* On a phone, who uses it comes first: it says whose chats these instructions reach before the long read. */}
+        {phone && whoUses && <div className="mb-6">{whoUses}</div>}
         {/* The label sits above the whole row, so the instructions card and the side cards start on one line. */}
         {s.body && <div id="skill-instructions" className="px-1 pb-3 text-base font-medium text-foreground-3">Instructions</div>}
         <div className="flex flex-col gap-6 @4xl:flex-row @4xl:items-start">
@@ -273,6 +333,7 @@ export function SkillPage() {
           )}
           {/* Stacked under the instructions, the rail's cards sit two to a row (one on a phone). */}
           <aside aria-label="About this skill" className={cn('grid gap-4 @xl:grid-cols-2', s.body && '@4xl:flex @4xl:w-detail-rail @4xl:flex-none @4xl:flex-col')}>
+            {!phone && whoUses}
             <RailCard>
               <dl>
                 {facts.map(([k, v], i) => (
@@ -313,9 +374,16 @@ export function SkillPage() {
       </div>
       {deleting && (
         <Confirm label="Delete skill" title={`Delete "${s.n}"?`} action="Delete skill" onCancel={() => setDeleting(false)} onConfirm={remove}>
-          Your Inhouse agent stops using it for everyone on the team, from the next chat. This can't be undone.
+          {visibility === 'private' ? 'Your Inhouse agent stops using it, from the next chat.' : 'Your Inhouse agent stops using it for everyone on the team, from the next chat.'} This can't be undone.
         </Confirm>
       )}
+      {/* Sharing gives the whole team these instructions, so it asks first and names the saved version (the rev it sends). */}
+      {sharing && (() => {
+        const q = shareQuestion(s.updatedAt ? savedWhen(s.updatedAt) : null, label)
+        return (
+          <GiveQuestion title={q.title} action={q.action} onCancel={() => setSharing(false)} onConfirm={() => share('team')}>{q.text}</GiveQuestion>
+        )
+      })()}
     </Page>
   )
 }

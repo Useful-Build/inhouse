@@ -38,10 +38,14 @@ const readerOf = (c: ApiCtx): SkillReader => {
   return p.role === 'admin' ? { all: true } : { all: false, ownerId: p.memberId }
 }
 
-/** A brand skill as the Skills page lists it: its owner (`by`), its sharing and its rev. */
-export const brandSkillDef = (s: BrandSkillListed, canChange: boolean): SkillDef => ({
+/** The caller's member id, or null for the Inhouse team: `madeByMe` compares ids, never names (two people can share a name). */
+const memberIdOf = (c: ApiCtx): string | null => (c.principal.kind === 'person' ? c.principal.memberId : null)
+
+/** A brand skill as the Skills page lists it: its owner (`by`), whether the reader made it, its sharing and its rev. */
+export const brandSkillDef = (s: BrandSkillListed, canChange: boolean, memberId: string | null): SkillDef => ({
   n: s.name, d: s.description, icon: 'menu_book', need: 0, by: s.creator_name ?? 'a former member', used: '', mine: true,
   updatedAt: instant(s.updated_at_ms), id: s.id, rev: s.rev, canChange, visibility: s.visibility,
+  madeByMe: memberId !== null && s.created_by === memberId, makerLeft: s.creator_name === null,
 })
 
 /** Route 79: ours, then the brand's own the caller sees, by name. */
@@ -49,7 +53,7 @@ export const listSkills: Handler = async c => {
   if (new URL(c.request.url).search !== '') return apiError('invalid')
   const may = changerOf(c)
   const brand = await storesOf(c).brandSkills.list(readerOf(c))
-  return apiJson(SkillsAnswerSchema.parse([...SKILLS, ...brand.map(s => brandSkillDef(s, may(s)))]))
+  return apiJson(SkillsAnswerSchema.parse([...SKILLS, ...brand.map(s => brandSkillDef(s, may(s), memberIdOf(c)))]))
 }
 
 /** Route 84: one skill's instructions (no frontmatter), the tools it reads (none of ours reads a connected tool) and when it last changed. */
@@ -72,7 +76,7 @@ export const deleteBrandSkill: Handler = async c => {
   const body = await readBody(c.request, BrandSkillDeleteInputSchema)
   if ('error' in body) return body.error
   const o = await storesOf(c).brandSkills.remove({ id: id.data, ifRev: body.ok.ifRev }, writer(c))
-  if ('ok' in o) return apiJson(brandSkillDef(o.ok, true))
+  if ('ok' in o) return apiJson(brandSkillDef(o.ok, true, memberIdOf(c)))
   if ('conflict' in o) return conflictWith(c, o.conflict.name, id.data)
   if (o.refused === 'not_found') return apiError('not_found')
   return apiError('forbidden', { reason: 'not_owner' })
@@ -81,7 +85,7 @@ export const deleteBrandSkill: Handler = async c => {
 /** A stale rev's conflict, with the skill as it is now when the caller still sees it under the same id. */
 async function conflictWith(c: ApiCtx, name: string, id: string) {
   const now = await storesOf(c).brandSkills.get(name, readerOf(c))
-  return apiError('conflict', { current: now?.id === id ? brandSkillDef(now, changerOf(c)(now)) : null })
+  return apiError('conflict', { current: now?.id === id ? brandSkillDef(now, changerOf(c)(now), memberIdOf(c)) : null })
 }
 
 /**
@@ -96,7 +100,7 @@ export const setBrandSkillSharing: Handler = async c => {
   const body = await readBody(c.request, BrandSkillSharingInputSchema)
   if ('error' in body) return body.error
   const o = await storesOf(c).brandSkills.share({ id: id.data, visibility: body.ok.visibility, ifRev: body.ok.ifRev }, writer(c))
-  if ('ok' in o) return apiJson(brandSkillDef(o.ok, true))
+  if ('ok' in o) return apiJson(brandSkillDef(o.ok, true, memberIdOf(c)))
   if ('conflict' in o) return conflictWith(c, o.conflict.name, id.data)
   if (o.refused === 'not_found') return apiError('not_found')
   if (o.refused === 'no_owner') return apiError('forbidden', { reason: 'no_owner' })
