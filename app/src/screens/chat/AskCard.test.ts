@@ -638,6 +638,44 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     expect(host.querySelector('[data-card-args]')).toBeNull()
     expect(host.querySelector('[data-card-risk]')?.textContent).toBe("Can't be taken back · Reaches customers")
   })
+  // S-39. Ways it could break: a long value is cut (its text on the card isn't the whole value), a short one gets a pointless
+  // "Show all", "Show all" doesn't open the value in place, or a value with a joiner shows no note (or one without a joiner does).
+  const LONG = `${'Draft line of the doc. '.repeat(40)}The end.`
+  const ZWJ = String.fromCodePoint(0x200d)
+  const ZWNJ = String.fromCodePoint(0x200c)
+  test('a long value is folded behind Show all, its whole text on the card; Show all opens it in place; a short one never folds', async () => {
+    await show({ actionId: AC, initial: write({ lines: [...ARGS, `body: ${JSON.stringify(LONG)}`] }) })
+    expect(args()).toEqual([['Ticket id', '4821'], ['Status', 'solved'], ['Customer note', NOTE], ['Notify customer', 'Yes'], ['Body', LONG]])
+    const folded = [...host.querySelectorAll('[data-arg-folded]')]
+    expect(folded.map(v => v.textContent)).toEqual([LONG])
+    expect(folded[0]!.className).toContain('line-clamp-6')
+    const more = [...host.querySelectorAll('[data-arg-show-all]')]
+    expect(more.map(b => [b.textContent, b.getAttribute('aria-expanded'), b.getAttribute('aria-controls') === folded[0]!.id])).toEqual([['Show all', 'false', true]])
+    const button = more[0] as HTMLButtonElement
+    button.focus()
+    await act(async () => { button.click() })
+    expect(host.querySelector('[data-arg-folded]')).toBeNull()
+    expect(args().at(-1)).toEqual(['Body', LONG])
+    expect(host.querySelectorAll('[data-arg-value]')[4]!.className).not.toContain('line-clamp')
+    // PR 911 review round 1: the same button stays, as Show less, so focus stays on it (never dropped to the page).
+    const after = [...host.querySelectorAll('[data-arg-show-all]')]
+    expect(after).toEqual([button])
+    expect([button.textContent, button.getAttribute('aria-expanded'), button.getAttribute('aria-label')]).toEqual(['Show less', 'true', 'Show less of Body'])
+    expect(document.activeElement).toBe(button)
+    await act(async () => { button.click() })
+    expect([...host.querySelectorAll('[data-arg-folded]')].map(v => v.textContent)).toEqual([LONG])
+    expect([button.textContent, button.getAttribute('aria-expanded')]).toEqual(['Show all', 'false'])
+    expect(document.activeElement).toBe(button)
+  })
+  test('a value with a joiner shows it as sent (never escaped or stripped) and the card says so; one without has no note', async () => {
+    const persian = `می${ZWNJ}خواهم`
+    const family = `👩${ZWJ}👩${ZWJ}👧`
+    await show({ actionId: AC, initial: write({ lines: [`note: ${JSON.stringify(persian)}`, `emoji: ${JSON.stringify(family)}`] }) })
+    expect(args()).toEqual([['Note', persian], ['Emoji', family]])
+    expect(host.querySelector('[data-card-joiners]')?.textContent).toBe('Some of this text has joiner characters, as Persian, Arabic, Hindi and emoji use. They go out exactly as shown.')
+    await show({ actionId: 'ac_BBBBBBBBBBBBBBBBBBBBBB', initial: write({ id: 'ac_BBBBBBBBBBBBBBBBBBBBBB' }) })
+    expect(host.querySelector('[data-card-joiners]')).toBeNull()
+  })
 })
 
 describe("the chat's part names one card at a time (Stage 1 M4-U2b review)", () => {
