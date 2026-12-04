@@ -1,9 +1,11 @@
-// The Skills page over a fake `fetch` (P6a brand skills: routes 79, 84 and 85). Ways it could show a person the wrong
+// The Skills page over a fake `fetch` (P6a brand skills: routes 79, 84, 85 and Stage 2 A1's 87). Ways it could show a person the wrong
 // thing, written down first:
 //  - a skill's page never gets its instructions, or reads them again on every visit;
 //  - a refresh of the list drops instructions already read for a skill that hasn't changed, or keeps stale ones for one
 //    that has;
 //  - Delete is sent without the skill's rev, for one of ours, or leaves the skill listed; a refusal leaves it gone;
+//  - sharing (route 87) is sent without the rev of the version the page read, or without the visibility asked for; a refusal leaves
+//    the skill shown as shared; a stale rev doesn't show the skill as the server has it; the no_owner refusal isn't in plain words;
 //  - the Inhouse team cannot read the skills list on start without a grant (route 79 is technical; route 84's text stays grant-gated).
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from './client'
@@ -102,5 +104,64 @@ describe('the client: skills', () => {
       ['pdf', 'Inhouse team', undefined],
       ['weekly-report', 'Dana Example', false],
     ])
+  })
+
+  test("loadSkill takes the rev and sharing of the version the page read (route 84), so the sharing click sends that rev", async () => {
+    const page = { body: '# Weekly report', tools: [], updatedAt: at(NOW - 60_000), id: 'bs_AAAAAAAAAAAAAAAAAAAAAA', rev: 5, description: 'Writes the weekly report.', visibility: 'private' }
+    const { agent } = await loaded({ ...reads(), 'GET /api/skills': { body: [OURS, brand({ visibility: 'private' })] }, 'GET /api/skills/weekly-report': { body: page } })
+    await agent.loadSkill('weekly-report')
+    expect(agent.read().skills.find(s => s.n === 'weekly-report')).toMatchObject({ rev: 5, visibility: 'private', body: page.body })
+  })
+
+  test('setSkillSharing posts route 87 with the visibility and the rev, shows it at once and keeps the server answer', async () => {
+    const path = '/api/skills/brand/bs_AAAAAAAAAAAAAAAAAAAAAA/sharing'
+    const { agent, calls } = await loaded({ ...reads(), 'GET /api/skills': { body: [OURS, brand({ visibility: 'private' })] }, [`POST ${path}`]: { body: brand({ rev: 3, visibility: 'team' }) } })
+    const done = agent.setSkillSharing('weekly-report', 'team')
+    expect(agent.read().skills.find(s => s.n === 'weekly-report')!.visibility).toBe('team')
+    await done
+    const post = calls.find(c => c.method === 'POST')!
+    expect(post.path).toBe(path)
+    expect(body(post)).toEqual({ visibility: 'team', ifRev: 2 })
+    expect(agent.read().skills.find(s => s.n === 'weekly-report')).toMatchObject({ visibility: 'team', rev: 3 })
+  })
+
+  test("one of ours has no sharing: refused without a call", async () => {
+    const { agent, calls } = await loaded({ ...reads(), 'GET /api/skills': { body: [OURS, brand()] } })
+    await expect(agent.setSkillSharing('pdf', 'team')).rejects.toMatchObject({ code: 'forbidden' })
+    expect(calls.some(c => c.method === 'POST')).toBe(false)
+  })
+
+  test("a refused sharing puts it back: no_owner says to delete the skill, a stale rev (409) shows the skill as the server has it", async () => {
+    const path = '/api/skills/brand/bs_AAAAAAAAAAAAAAAAAAAAAA/sharing'
+    const gone = await loaded({ ...reads(), 'GET /api/skills': { body: [OURS, brand({ visibility: 'team', by: 'a former member' })] }, [`POST ${path}`]: { status: 403, body: { error: { code: 'forbidden', reason: 'no_owner' } } } })
+    await expect(gone.agent.setSkillSharing('weekly-report', 'private')).rejects.toMatchObject({ code: 'forbidden', reason: 'no_owner', message: expect.stringContaining('delete it instead') })
+    expect(gone.agent.read().skills.find(s => s.n === 'weekly-report')!.visibility).toBe('team')
+    const current = brand({ rev: 4, visibility: 'team' })
+    const stale = await loaded({ ...reads(), 'GET /api/skills': { body: [OURS, brand({ visibility: 'private' })] }, [`POST ${path}`]: { status: 409, body: { error: { code: 'conflict', current } } } })
+    await expect(stale.agent.setSkillSharing('weekly-report', 'team')).rejects.toMatchObject({ code: 'conflict' })
+    expect(stale.agent.read().skills.find(s => s.n === 'weekly-report')).toMatchObject({ rev: 4, visibility: 'team' })
+  })
+
+  test("a stale rev drops the instructions read at the old rev, so the page reads them again and the next Share sends the rev of the version shown", async () => {
+    const path = '/api/skills/brand/bs_AAAAAAAAAAAAAAAAAAAAAA/sharing'
+    const old = { body: '# Old', tools: [], updatedAt: at(NOW - 60_000), id: 'bs_AAAAAAAAAAAAAAAAAAAAAA', rev: 2, description: 'Writes the weekly report.', visibility: 'private' }
+    let page: typeof old = old
+    let post = 0
+    const { agent, calls } = await loaded({
+      ...reads(), 'GET /api/skills': { body: [OURS, brand({ visibility: 'private' })] },
+      'GET /api/skills/weekly-report': () => ({ body: page }),
+      [`POST ${path}`]: () => (++post === 1 ? { status: 409, body: { error: { code: 'conflict', current: brand({ rev: 4, visibility: 'private' }) } } } : { body: brand({ rev: 5, visibility: 'team' }) }),
+    })
+    await agent.loadSkill('weekly-report')
+    expect(agent.read().skills.find(s => s.n === 'weekly-report')!.body).toBe('# Old')
+    await expect(agent.setSkillSharing('weekly-report', 'team')).rejects.toMatchObject({ code: 'conflict' })
+    // The old body is gone (the page's effect asks route 84 again), never shown beside the newer rev.
+    expect(agent.read().skills.find(s => s.n === 'weekly-report')).toMatchObject({ rev: 4 })
+    expect(agent.read().skills.find(s => s.n === 'weekly-report')!.body).toBeUndefined()
+    page = { ...old, body: '# New', rev: 4 }
+    await agent.loadSkill('weekly-report')
+    expect(agent.read().skills.find(s => s.n === 'weekly-report')).toMatchObject({ rev: 4, body: '# New' })
+    await agent.setSkillSharing('weekly-report', 'team')
+    expect(body(calls.filter(c => c.method === 'POST').at(-1)!)).toEqual({ visibility: 'team', ifRev: 4 })
   })
 })

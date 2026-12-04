@@ -232,7 +232,7 @@ async function capture(): Promise<Record<string, string>> {
     const status = capStatus(u.ctx)
     const s = SCENARIO_KEY[sc]
     put(`usage.${s}.capBanner`, status.bannerText)
-    // src/screens/settings/content.ts: the Settings rows "Monthly cap" (a field's value) and "Spent so far".
+    // src/screens/settings/content.ts: the Settings rows "Monthly cap" (a field's value) and the spend bar.
     put(`usage.${s}.settings.cap`, F.fmtCapSetting(u.data.usage.cap, d))
     put(`usage.${s}.settings.spent`, F.fmtSpentSetting(status.spent, d))
     for (const m of u.data.usageMonths) {

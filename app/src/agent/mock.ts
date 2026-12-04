@@ -12,7 +12,7 @@ import type {
   CreateChatInput, ApprovalRule, AuditLine, MemberRecord, MemberRole, Me, ResourceKey, ResourceStatus,
   AgentClient, AgentData, AgentErrorCode, AgentNotice, AgentNotification, AgentState, ApproveResult, ActiveRun, ChatList, ChatPage, ChatSendInput, ChatSummary, ChatThread, LinkState, RunFrame, SendTurnResult, StoredMessage, ClockTime, DemoContext,
   Instant, LibraryFile, MessagePart, NoticePage, RoutineCard, RoutineDef, RoutineRun, Scenario, SeedTurn, SetAsideReason, SetAsideRecord,
-  Problem, SkillDef, StageIndex, StampRecord, TablePart, TeamRequest, ToolSetup, ToolsData, Trace, UsageData, MemoryLine, WaitingMemory,
+  BrandSkillVisibility, Problem, SkillDef, StageIndex, StampRecord, TablePart, TeamRequest, ToolSetup, ToolsData, Trace, UsageData, MemoryLine, WaitingMemory,
 } from './types'
 import { AgentError, CHAT_TITLE_MAX, STAGES } from './types'
 import type { BatchCovers, ConnectionDetail, ConnectionsClient, ConnectionToolsAnswer } from './types'
@@ -39,7 +39,7 @@ import type { Question } from '../../shared/contract/questions'
 import type { Job, JobOutcome } from '../../shared/contract/jobs'
 import { MEMBER_ID_PATTERN, meetsRule, settingRow } from '../../shared/contract/settings-table'
 import { isSupportedTimeZone } from '../lib/format'
-import { PRODUCT_STAGE, hasDraft, pendingIds } from '../state/derive'
+import { PRODUCT_STAGE, hasDraft, pendingIds, skillMaker } from '../state/derive'
 
 /**
  * Test hook: a brand other than the sample one. `localStorage['inhouse.demo.data.v1']` is `{ "brandName"?: string, "channels"?: false }`:
@@ -121,10 +121,12 @@ const FINISHED = 'That answer has already finished.'
 const SEND_HOLD_MS = 10_000
 const THINKING_STEP_MS = 800
 
+const SAMPLE_WEBSITES = 'northlineoutdoor.com\nups.com\nfedex.com\noutdoorretailer.com'
 const initialState = (): AgentState => ({
   approved: {}, sent: {}, undone: {}, edits: {}, paused: null, toggles: { 't:websearch': true },
   routinesExtra: [], skillsExtra: [], requestedTools: {}, requestedSkills: {}, toolPaused: {},
-  forgot: {}, settings: {}, teamRequests: [], readNotices: {}, libraryDeleted: {},
+  // The websites the agent may read (Stage 2 A2): a sample list, so the demo's Settings shows the list with Add and Remove.
+  forgot: {}, settings: { 't:webfetch': SAMPLE_WEBSITES }, teamRequests: [], readNotices: {}, libraryDeleted: {},
   setAside: {},
   routinesDeleted: {}, routineRuns: [],
   // managing chats
@@ -437,6 +439,8 @@ interface Server {
   /** P6a brand skills: the sample's own skills deleted (by name), and when one was last changed in a chat. */
   skillsDeleted: Record<string, true>
   skillsChanged: Record<string, Instant>
+  /** Stage 2 A1: the sample's own skills whose sharing a person changed (by name), over the sample's own. */
+  skillsSharing: Record<string, BrandSkillVisibility>
 }
 /** What the mock says to someone without `approveMemory` (the server's matrix refuses routes 77 and 78 the same way). */
 const WAITING_REFUSED = 'Only admins and the Inhouse team can see what waits for an OK.'
@@ -457,7 +461,7 @@ const DEMO_GRANT_HOURS = 72
 const defaultServer = (startedAt: number): Server => {
   const now = demoNow(startedAt).getTime()
   return {
-    roles: {}, photos: {}, removed: {}, invited: [], grantSeq: 1, revs: {}, memoryWaiting: [], memoryApproved: [], skillsDeleted: {}, skillsChanged: {},
+    roles: {}, photos: {}, removed: {}, invited: [], grantSeq: 1, revs: {}, memoryWaiting: [], memoryApproved: [], skillsDeleted: {}, skillsChanged: {}, skillsSharing: {},
     grant: { id: 'g_demo-1', createdBy: ME_ID, createdAt: instantOf(now), endsAt: instantOf(now + DEMO_GRANT_HOURS * 3_600_000), endedAt: null, endedBy: null },
   }
 }
@@ -499,6 +503,7 @@ const savedServer = (v: unknown, startedAt: number): Server => {
     memoryApproved: (isArr(v.memoryApproved) ? v.memoryApproved : []).filter(isTeamLine).map(teamLineOf),
     skillsDeleted: flagsOf(v.skillsDeleted),
     skillsChanged: recOf(v.skillsChanged, isInstant),
+    skillsSharing: recOf(v.skillsSharing, (x): x is BrandSkillVisibility => x === 'private' || x === 'team'),
   }
 }
 
@@ -581,7 +586,8 @@ const sanitize = (raw: unknown): Loaded => {
     paused,
     toggles,
     routinesExtra,
-    skillsExtra: listConv('skillsExtra', raw.skillsExtra, r => (hasStrs(r, ['n', 'd', 'icon', 'by', 'used']) && !!(r.by as string).trim() && [0, 1, 2].includes(r.need as number) ? r as SkillDef : null)),
+    // A chat's own skill is the viewer's (`madeByMe`), also one saved before the flag came in.
+    skillsExtra: listConv('skillsExtra', raw.skillsExtra, r => (hasStrs(r, ['n', 'd', 'icon', 'by', 'used']) && !!(r.by as string).trim() && [0, 1, 2].includes(r.need as number) ? { madeByMe: true, ...r } as SkillDef : null)),
     requestedTools: flagsOf(raw.requestedTools),
     requestedSkills: flagsOf(raw.requestedSkills),
     toolPaused: flagsOf(raw.toolPaused),
@@ -867,7 +873,7 @@ export class MockAgent implements AgentClient {
     const status = (k: ResourceKey): ResourceStatus => (failed[k] ? { status: 'error', error: failed[k] } : base.resources[k])
     const revs = this.server.revs
     const bodies = this.skillBodies
-    const { skillsDeleted, skillsChanged } = this.server
+    const { skillsDeleted, skillsChanged, skillsSharing } = this.server
     // The brand's name is its `b:name` setting as in the product (trimmed; unset or blank keeps the sample's name).
     const brandName = this.state.settings['b:name']?.trim() || base.meta.brand.name
     return {
@@ -877,13 +883,13 @@ export class MockAgent implements AgentClient {
       // The sample's own skills (`mine`) as the demo's people left them: deleted ones gone, changed ones dated. Who may
       // change one: its maker or an admin, so the demo's admin may change them all. The sample's are shared with the
       // whole team (Stage 2 A1's `visibility`), as every skill made before sharing came in.
-      skills: base.skills.filter(s => !(s.mine && skillsDeleted[s.n])).map(s => {
+      skills: base.skills.filter(s => !(s.mine && skillsDeleted[s.n]) && this.mayRead(s)).map(s => {
         const changed = s.mine && Object.hasOwn(skillsChanged, s.n) ? skillsChanged[s.n] : undefined
         return {
           ...s,
           ...(bodies && Object.hasOwn(bodies, s.n) ? { body: bodies[s.n] } : {}),
           ...(changed ? { updatedAt: changed, used: 'Changed today' } : {}),
-          ...(s.mine ? { canChange: true, visibility: s.visibility ?? 'team' } : {}),
+          ...(s.mine ? { canChange: this.mayChange(s), madeByMe: skillMaker(s) === this.meName(), makerLeft: !this.onTeam(skillMaker(s)), visibility: Object.hasOwn(skillsSharing, s.n) ? skillsSharing[s.n] : s.visibility ?? 'team' } : {}),
         }
       }),
       people: {
@@ -1705,6 +1711,29 @@ export class MockAgent implements AgentClient {
       return
     }
     this.commit({}, false, { ...this.server, skillsChanged: { ...this.server.skillsChanged, [name]: at } })
+  }
+
+  /**
+   * Stage 2 A1: Who may change or share a brand skill: its maker or an admin (the server's rule, route 87). And who sees it:
+   * the team's and their own; an admin every one (a Member never sees another person's private skill).
+   */
+  /**
+   * The skill's maker is still a person on the team (`makerLeft` is the opposite), as the server says it: a sample person
+   * (the demo never deletes one; a removed member keeps their name, as in the product) or one invited this session.
+   */
+  private onTeam = (who: string) => ID_BY_NAME.has(who) || this.members().some(m => m.name === who)
+  private mayChange = (s: SkillDef) => !this.isMember() || skillMaker(s) === this.meName()
+  private mayRead = (s: SkillDef) => !s.mine || !this.isMember() || (this.sharing(s) === 'team') || skillMaker(s) === this.meName()
+  private sharing = (s: SkillDef): BrandSkillVisibility => (Object.hasOwn(this.server.skillsSharing, s.n) ? this.server.skillsSharing[s.n]! : s.visibility ?? 'team')
+
+  /** Stage 2 A1: one of the brand's own skills is shared with the team or taken back. The sample's are kept by name in the server; a chat's own sit in the state. */
+  setSkillSharing(name: string, visibility: BrandSkillVisibility): Promise<void> {
+    const extra = this.state.skillsExtra.find(s => s.n === name)
+    if (extra) return this.write({ skillsExtra: this.state.skillsExtra.map(s => (s.n === name ? { ...s, visibility } : s)) })
+    const sample = this.read().skills.find(s => s.n === name)
+    if (!sample) return this.rejected('conflict', 'That skill is already gone.', true)
+    if (!sample.mine || !this.mayChange(sample)) return this.rejected('forbidden', "Only a skill's maker or an admin can change who uses it.", true)
+    return this.write({}, { ...this.server, skillsSharing: { ...this.server.skillsSharing, [name]: visibility } })
   }
 
   /** Loads every sample skill's instructions at once (their own chunk), the first time any skill's page asks. */
