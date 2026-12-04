@@ -199,7 +199,7 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
       // The sidebar's badge counts what waits on this person: read it again (once: `take` already did if the state moved).
       if (state.current === before) void readAsks()
       const words = b.kind === 'answer' && b.choice === 'approve' && covers ? batchApprovedToast(covers.upTo)
-        : answeredToast(b.kind === 'answer' ? b.choice : b.kind === 'undo' ? 'undo' : b.kind === 'withdraw' ? 'withdraw' : b.outcome)
+        : answeredToast(b.kind === 'answer' ? b.choice : b.kind === 'undo' ? 'undo' : b.kind === 'withdraw' ? 'withdraw' : b.outcome, { shown, answered: next })
       showToast(b.kind === 'undo' && allowedAlways ? `${words} ${ALWAYS_STAYS}` : words, { icon: 'check', ms: 4000 })
     }, (e: unknown) => {
       const r = refusalOf(e)

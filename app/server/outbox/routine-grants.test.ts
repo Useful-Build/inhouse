@@ -103,12 +103,73 @@ describe('the grant (failures 2 and 3)', () => {
     expect(await ask(4, fromRoutine({ id: OTHER_RT, instructionSha: sha }))).toMatchObject({ outcome: 'waiting', action: { verdict: 'ask', routine_id: OTHER_RT } })
   })
 
-  it('a card made under an instruction since changed makes none: the answer stands as Allow once', async () => {
+  it('a card made under an instruction since changed makes none: the answer stands as Allow once, and says so', async () => {
     const a = await card(1)
     await routineRow(db, { id: RT, creatorId: ASKER, instruction: 'Tag every order vip.' })
-    const answered = await always(a.id)
-    expect(answered).toMatchObject({ state: 'approved', grant_id: null })
+    const r = await outbox(db, clock).answer(ASKER_ACTOR, a.id, { choice: 'always', ifRev: 1 })
+    expect(r).toMatchObject({ action: { state: 'approved', grant_id: null }, routineChanged: true })
     expect(await liveGrants()).toEqual([])
+  })
+
+  it('a grant made answers without routineChanged', async () => {
+    const r = await outbox(db, clock).answer(ASKER_ACTOR, (await card(1)).id, { choice: 'always', ifRev: 1 })
+    expect('action' in r && r.routineChanged).toBeFalsy()
+    expect('action' in r && r.action.grant_id).toBeTruthy()
+  })
+
+  it('an instruction changed between the read and the batch, with a grant for the new one, never lends that grant (review 1, M1)', async () => {
+    // Card ac_1 waits under I1. "Always allow for this routine" reads I1; before its batch runs, the routine is changed
+    // to I2, runs, and its creator answers Always allow there (grant pg_2 for I2). ac_1's answer must reserve nothing from
+    // pg_2: it stands as Allow once (the person's own approval), and is claimed and sent.
+    const a = await card(1)
+    const I2 = 'Tag every order vip.'
+    const sha2 = await instructionShaOf(I2)
+    let pg2 = ''
+    let raced = false
+    const racing = new Proxy(db, {
+      get(t, k) {
+        if (k === 'batch') {
+          return async (s: D1PreparedStatement[]) => {
+            if (!raced) {
+              raced = true
+              const rev = (await db.prepare('SELECT rev FROM routines WHERE id = ?').bind(RT).first<{ rev: number }>())!.rev
+              expect('ok' in await updateRoutine(db, RT, rev, { instruction: I2 }, at())).toBe(true)
+              const b = await card(5, fromRoutine({ id: RT, instructionSha: sha2 }))
+              pg2 = (await always(b.id)).grant_id!
+            }
+            return t.batch(s)
+          }
+        }
+        const v = Reflect.get(t, k) as unknown
+        return typeof v === 'function' ? (v as (...x: unknown[]) => unknown).bind(t) : v
+      },
+    })
+    const r = await outbox(racing, clock).answer(ASKER_ACTOR, a.id, { choice: 'always', ifRev: 1 })
+    expect(raced).toBe(true)
+    expect(pg2).toMatch(/^pg_/)
+    expect(r).toMatchObject({ action: { state: 'approved', grant_id: null }, routineChanged: true })
+    const uses = (await db.prepare('SELECT grant_id FROM permission_uses WHERE id LIKE ?').bind(`%${a.id}%`).all()).results
+    expect(uses).toEqual([])
+    expect((await liveGrants()).filter(g => g.revoked_at_ms === null)).toEqual([expect.objectContaining({ id: pg2, instruction_sha: sha2 })])
+    now += 10_000
+    const hub = fakeHub(db, () => 'ok')
+    await sendAction(a.id, { db, nowMs: now, hub: hub.gateway, notify: notices().notify, requestId: fresh('send'), again: () => {}, gate: { paused: false, pauseGen: 0 }, timeoutMs: 5 })
+    expect(hub.calls).toHaveLength(1)
+    expect((await rowOf(db, a.id))?.state).toBe('sent')
+  })
+})
+
+describe('approval_request from a routine (review 1, L4)', () => {
+  it('never nudges toward Always allow, even under its grant after three Allow onces', async () => {
+    for (const order of [1, 2, 3]) {
+      const r = await outbox(db, clock).answer(ASKER_ACTOR, (await card(order)).id, { choice: 'once', ifRev: 1 })
+      expect('action' in r).toBe(true)
+    }
+    await always((await card(4)).id)
+    const asked = await outbox(db, clock).request(requestCtx({ nowMs: now, ...fromRoutine() }), { operation: 'shopify.order.tag_add', args: tagArgs(5) }, { mode: 'ask_only' })
+    expect(asked).toMatchObject({ outcome: 'waiting', action: { verdict: 'ask', routine_id: RT } })
+    if (asked.outcome !== 'waiting') return
+    expect(JSON.parse(asked.action.card_json)).toMatchObject({ nudge: false })
   })
 })
 
@@ -122,7 +183,7 @@ describe('the routine\'s own writes end it (failure 4)', () => {
   it('a new instruction revokes it in the same write, with its line; the next call asks; a schedule change leaves it', async () => {
     let rev = await made()
     const sched = await updateRoutine(db, RT, rev, { hour: 7 }, at())
-    expect('ok' in sched).toBe(true)
+    expect(sched).toMatchObject({ grantsEnded: 0 })
     expect((await liveGrants())[0]).toMatchObject({ revoked_at_ms: null })
     rev += 1
     // A run approved under it, still in its hold when the instruction changes, never sends.
@@ -130,7 +191,7 @@ describe('the routine\'s own writes end it (failure 4)', () => {
     expect(held.outcome).toBe('approved')
     const mark = await lastLineId(db)
     const changed = await updateRoutine(db, RT, rev, { instruction: 'Tag every order vip.' }, at())
-    expect('ok' in changed).toBe(true)
+    expect(changed).toMatchObject({ grantsEnded: 1 })
     expect((await liveGrants())[0]).toMatchObject({ revoke_reason: 'routine_changed', revoked_at_ms: now })
     const lines = await linesSince(db, mark)
     expect(lines.filter(l => l.action === 'permission.revoked').map(l => JSON.parse(l.args_json).reason)).toEqual(['routine_changed'])

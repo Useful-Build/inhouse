@@ -163,6 +163,11 @@ export const ActionCardSchema = z.object({
    * (other routines and chats still ask; a new instruction ends it). Absent on every other card.
    */
   alwaysForRoutine: z.literal(true).optional(),
+  /**
+   * Stage 2 S-41: only on the card an answer returns, when "Always allow for this routine" made no permission because the
+   * routine's instruction changed since the card was made: the answer stood as Allow once, and the routine asks again.
+   */
+  routineChanged: z.literal(true).optional(),
   /** Stage 1 M3 (N22, N33): set only for a batch (one action with an item list). */
   batch: ActionBatchSchema.optional(),
   /** Stage 1 M3 (card details, #488): a single action's detail rows (a batch's are its items'). */

@@ -206,7 +206,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
   async function decide(facts: OutboxFacts, ctx: OutboxRequestCtx, r: Resolved, mode: 'tool' | 'ask_only'): Promise<Verdict> {
     const f = await facts.decideFacts(r, ctx satisfies DecideCtx)
     const v = decideCore(f, ctx, r)
-    if (mode === 'ask_only' && v.verdict === 'run') return { verdict: 'ask', nudge: f.allowOnceCount >= NUDGE_AFTER }
+    if (mode === 'ask_only' && v.verdict === 'run') return { verdict: 'ask', nudge: ctx.origin !== 'routine' && f.allowOnceCount >= NUDGE_AFTER }
     return v
   }
 
@@ -544,7 +544,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         // is set only where the use was reserved: otherwise the person's own approval of this revision stands, and the
         // grant is there for the next one.
         const scope = JSON.parse(before.scope_json) as Record<string, string>
-        const key = { holder: memberHolder(actor.memberId), accountId: before.account_id, operation: before.operation, scopeKey: before.scope_key, routineId: routine?.id ?? null }
+        const key = { holder: memberHolder(actor.memberId), accountId: before.account_id, operation: before.operation, scopeKey: before.scope_key, routineId: routine?.id ?? null, instructionSha: routine?.instructionSha ?? null }
         const grant = alwaysAllowStmts({
           holderMemberId: actor.memberId, grantedRole: actor.role,
           resolved: { accountId: before.account_id, accountGen: before.account_gen, operation: before.operation, scope, scopeKey: before.scope_key, policyRev: before.policy_rev },
@@ -584,7 +584,14 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const after = await row(actionId)
       if (after && after.stamp === stamp) {
         if (after.state === 'approved') await scheduleSend(actionId, after.send_at_ms as number)
-        return { action: after }
+        // Stage 2 S-41: say when "Always allow for this routine" stood as Allow once because the instruction changed: none
+        // to grant at the read, or no live grant for the card's instruction once the batch ran (it changed in between).
+        const changed = routine === null || (routine !== undefined && after.grant_id === null && (await first<{ one: number }>(db, stmt(
+          `SELECT 1 AS one FROM permission_grants WHERE holder = ? AND account_id = ? AND operation = ? AND scope_key = ?
+             AND routine_id = ? AND instruction_sha = ? AND revoked_at_ms IS NULL`,
+          memberHolder(actor.memberId), before.account_id, before.operation, before.scope_key, routine.id, routine.instructionSha,
+        ))) === null)
+        return changed ? { action: after, routineChanged: true } : { action: after }
       }
       if (!after || after.rev !== input.ifRev || after.state !== 'waiting') return refusal('conflict')
       if (after.expires_at_ms <= nowMs) return refusal('conflict')

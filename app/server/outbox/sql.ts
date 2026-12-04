@@ -83,9 +83,11 @@ export function reserveUseWhere(r: UseReservation, onlyIf: Exists): Stmt {
 
 /**
  * The one live grant's key (the live index `permission_grants_live_by_routine`, 0895: at most one unrevoked grant per
- * key). `routineId` (Stage 2 S-41): a routine grant's routine; null for a person's grant.
+ * key). `routineId` and `instructionSha` (Stage 2 S-41): a routine grant's routine and the digest of the instruction it was
+ * made under; null for a person's grant. The digest is part of the match (not of the live index): a grant made for a
+ * newer instruction while a card made under an older one waited is never the one that card's answer reserves from.
  */
-export interface GrantKey { holder: string; accountId: string; operation: string; scopeKey: string; routineId: string | null }
+export interface GrantKey { holder: string; accountId: string; operation: string; scopeKey: string; routineId: string | null; instructionSha: string | null }
 
 /**
  * Stage 2 S-41: an action's `routine_id` and `instruction_sha` (0895), from its request: a routine's call's routine and
@@ -107,8 +109,8 @@ export function reserveUseByKeyWhere(key: GrantKey, r: Omit<UseReservation, 'gra
     throw new Error('reserveUseByKeyWhere: reserveUseSql changed shape')
   }
   return stmt(
-    base.sql.replace('WHERE g.id = ? AND', "WHERE g.holder = ? AND g.account_id = ? AND g.operation = ? AND g.scope_key = ? AND IFNULL(g.routine_id, '') = ? AND"),
-    ...base.params.slice(0, at), key.holder, key.accountId, key.operation, key.scopeKey, key.routineId ?? '', ...base.params.slice(at + 1),
+    base.sql.replace('WHERE g.id = ? AND', "WHERE g.holder = ? AND g.account_id = ? AND g.operation = ? AND g.scope_key = ? AND IFNULL(g.routine_id, '') = ? AND IFNULL(g.instruction_sha, '') = ? AND"),
+    ...base.params.slice(0, at), key.holder, key.accountId, key.operation, key.scopeKey, key.routineId ?? '', key.instructionSha ?? '', ...base.params.slice(at + 1),
   )
 }
 

@@ -224,6 +224,20 @@ describe('answering', () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toBe("This isn't there any more.")
     expect(buttons()).toEqual([])
   })
+  // Stage 2 S-41 (review 1): a routine's Always allow says it holds for that routine; a stale card says it stood as once.
+  test("Always allow for this routine says it holds for the routine until its instruction changes", async () => {
+    fake.answerAction.mockResolvedValueOnce(card({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), alwaysForRoutine: true, can: { ...NONE, undo: true } }))
+    await show({ actionId: AC, initial: card({ alwaysForRoutine: true }) })
+    await press('Always allow for this routine')
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'always', undefined)
+    expect(fake.toasts).toEqual(["Allowed for this routine. It asks again if the routine's instruction changes."])
+  })
+  test('Always allow for this routine on a card whose routine changed says it was allowed once', async () => {
+    fake.answerAction.mockResolvedValueOnce(card({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), alwaysForRoutine: true, routineChanged: true, can: { ...NONE, undo: true } }))
+    await show({ actionId: AC, initial: card({ alwaysForRoutine: true }) })
+    await press('Always allow for this routine')
+    expect(fake.toasts).toEqual(['Allowed once. The routine changed, so it will ask again.'])
+  })
   test('Undo after Always allow says the permission stays and where to remove it', async () => {
     fake.answerAction.mockResolvedValueOnce(card({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), can: { ...NONE, undo: true } }))
     fake.undoAction.mockResolvedValueOnce(card({ rev: 3, state: 'undone', can: NONE }))

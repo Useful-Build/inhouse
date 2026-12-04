@@ -304,12 +304,22 @@ export function refusalOf(e: unknown): { text: string; current: ActionCard | nul
   return { text: e.message, current: null }
 }
 
-/** The toast after an answer went through. */
-export function answeredToast(choice: ActionChoice | 'undo' | 'withdraw' | ActionResolution): string {
+/**
+ * The toast after an answer went through. Stage 2 S-41: Always allow on a routine's card (`shown.alwaysForRoutine`) says
+ * it holds for that routine; when the answer's card says the routine's instruction changed (`answered.routineChanged`),
+ * no permission was made and the answer stood as Allow once.
+ */
+export function answeredToast(
+  choice: ActionChoice | 'undo' | 'withdraw' | ActionResolution,
+  cards: { shown?: Pick<ActionCard, 'alwaysForRoutine'>; answered?: Pick<ActionCard, 'routineChanged'> } = {},
+): string {
   switch (choice) {
     case 'withdraw': return 'Withdrawn. Nothing goes out.'
     case 'once': return 'Allowed once. It goes out in a few seconds.'
-    case 'always': return "Allowed. Your Inhouse agent won't ask next time."
+    case 'always':
+      if (cards.answered?.routineChanged) return 'Allowed once. The routine changed, so it will ask again.'
+      if (cards.shown?.alwaysForRoutine) return "Allowed for this routine. It asks again if the routine's instruction changes."
+      return "Allowed. Your Inhouse agent won't ask next time."
     case 'approve': return 'Approved. It goes out in a few seconds.'
     case 'deny': return 'Not approved. Nothing goes out.'
     case 'undo': return 'Taken back. Nothing went out.'

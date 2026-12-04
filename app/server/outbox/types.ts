@@ -199,7 +199,11 @@ export interface OutboxActor { memberId: string; role: MemberRole }
 /** The same shape as BrandAgent's refusals (`do/brand-agent/ports.ts` `Refusal`). */
 export type OutboxRefusal = { refused: { code: AgentErrorCode; reason?: ErrorReason } }
 
-export type OutboxChange = { action: OutboxActionRow } | OutboxRefusal
+/**
+ * `routineChanged` (Stage 2 S-41): "Always allow for this routine" made no grant for the card's instruction (the routine's
+ * instruction changed since the card was made, before or while the answer ran), so the answer stood as Allow once.
+ */
+export type OutboxChange = { action: OutboxActionRow; routineChanged?: true } | OutboxRefusal
 
 export interface OutboxPort {
   /**

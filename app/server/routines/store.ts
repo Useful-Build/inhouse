@@ -88,7 +88,7 @@ export async function mayManage(db: D1Database, r: RoutineRow, at: Pick<At, 'act
 export type WriteOutcome = { ok: RoutineRow } | { conflict: RoutineRow } | { refused: 'not_found' | 'not_allowed' | 'routine_limit' }
 
 /** Why a guarded write matched nothing: gone, a newer `rev`, or not this person's to change. */
-async function whyNot(db: D1Database, id: string, ifRev: number, at: At, deleted: 'live' | 'deleted'): Promise<WriteOutcome> {
+async function whyNot(db: D1Database, id: string, ifRev: number, at: At, deleted: 'live' | 'deleted'): Promise<Exclude<WriteOutcome, { ok: RoutineRow }>> {
   const now = await readRoutine(db, id)
   if (!now || (deleted === 'live') !== (now.deleted_at_ms === null)) return { refused: 'not_found' }
   if (now.rev !== ifRev) return { conflict: now }
@@ -132,7 +132,8 @@ export interface RoutinePatch extends Partial<StoredSchedule> {
   enabled?: boolean
 }
 
-export type UpdateOutcome = WriteOutcome | { refused: 'system_instruction' }
+/** `grantsEnded` (Stage 2 S-41): how many of the routine's own grants ("Always allow for this routine") the edit ended. */
+export type UpdateOutcome = Exclude<WriteOutcome, { ok: RoutineRow }> | { ok: RoutineRow; grantsEnded: number } | { refused: 'system_instruction' }
 
 /**
  * An edit by the creator or an Admin, against `ifRev`. `routine.updated` names what changed besides on/off; a change of
@@ -156,7 +157,7 @@ export async function updateRoutine(db: D1Database, id: string, ifRev: number, p
   const enabledChanged = next.enabled !== r.enabled
   if (changed.length === 0 && !enabledChanged) {
     if (r.rev !== ifRev) return { conflict: r }
-    return (await mayManage(db, r, at)) ? { ok: r } : { refused: 'not_allowed' }
+    return (await mayManage(db, r, at)) ? { ok: r, grantsEnded: 0 } : { refused: 'not_allowed' }
   }
   const stamp = writeStamp(at.requestId)
   const resetCursor = changed.includes('schedule') || enabledChanged ? 1 : 0
@@ -169,12 +170,15 @@ export async function updateRoutine(db: D1Database, id: string, ifRev: number, p
   ]
   if (changed.length > 0) stmts.push(routineAudit(db, at, { action: 'routine.updated', routineId: id, changed }, id, stamped(id, stamp)))
   // Stage 2 S-41: a new instruction ends every grant made for the old one.
+  // The revoke's own UPDATE is the first of its statements: its count is how many grants the edit ended.
+  const revokeAt = changed.includes('instruction') ? stmts.length : -1
   if (changed.includes('instruction')) stmts.push(...endRoutineGrants(db, id, stamp, 'routine_changed', at))
   if (enabledChanged) stmts.push(routineAudit(db, at, { action: 'routine.enabled', routineId: id, on: next.enabled === 1 }, id, stamped(id, stamp)))
   stmts.push(personLine(db, 'routine_changed', at, `${id}|rev${ifRev + 1}`, stamped(id, stamp)))
-  const [res] = await db.batch(stmts)
+  const results = await db.batch(stmts)
+  const res = results[0]!
   if (res.meta.changes === 0) return whyNot(db, id, ifRev, at, 'live')
-  return { ok: written(res, 'updateRoutine') }
+  return { ok: written(res, 'updateRoutine'), grantsEnded: revokeAt < 0 ? 0 : results[revokeAt]!.meta.changes }
 }
 
 /** A soft delete by the creator or an Admin, against `ifRev` (Undo is route 56's restore). */
