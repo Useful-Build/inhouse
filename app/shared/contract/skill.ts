@@ -35,6 +35,10 @@ export const SkillDefSchema = z.object({
    * routine runs. A member lists the team's and their own; an admin lists every one.
    */
   visibility: BrandSkillVisibilitySchema.optional(),
+  /** A brand skill the reader made (its `created_by` is the reader): "Only you" and "Edit in a chat" go by this, never by name. */
+  madeByMe: z.boolean().optional(),
+  /** A brand skill whose maker's data is deleted (`by` reads "a former member"): a team one can't go back to private. */
+  makerLeft: z.boolean().optional(),
 })
 export type SkillDef = z.infer<typeof SkillDefSchema>
 

@@ -585,7 +585,8 @@ const sanitize = (raw: unknown): Loaded => {
     paused,
     toggles,
     routinesExtra,
-    skillsExtra: listConv('skillsExtra', raw.skillsExtra, r => (hasStrs(r, ['n', 'd', 'icon', 'by', 'used']) && !!(r.by as string).trim() && [0, 1, 2].includes(r.need as number) ? r as SkillDef : null)),
+    // A chat's own skill is the viewer's (`madeByMe`), also one saved before the flag came in.
+    skillsExtra: listConv('skillsExtra', raw.skillsExtra, r => (hasStrs(r, ['n', 'd', 'icon', 'by', 'used']) && !!(r.by as string).trim() && [0, 1, 2].includes(r.need as number) ? { madeByMe: true, ...r } as SkillDef : null)),
     requestedTools: flagsOf(raw.requestedTools),
     requestedSkills: flagsOf(raw.requestedSkills),
     toolPaused: flagsOf(raw.toolPaused),
@@ -887,7 +888,7 @@ export class MockAgent implements AgentClient {
           ...s,
           ...(bodies && Object.hasOwn(bodies, s.n) ? { body: bodies[s.n] } : {}),
           ...(changed ? { updatedAt: changed, used: 'Changed today' } : {}),
-          ...(s.mine ? { canChange: this.mayChange(s), visibility: Object.hasOwn(skillsSharing, s.n) ? skillsSharing[s.n] : s.visibility ?? 'team' } : {}),
+          ...(s.mine ? { canChange: this.mayChange(s), madeByMe: skillMaker(s) === this.meName(), visibility: Object.hasOwn(skillsSharing, s.n) ? skillsSharing[s.n] : s.visibility ?? 'team' } : {}),
         }
       }),
       people: {

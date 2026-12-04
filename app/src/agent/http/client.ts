@@ -1601,10 +1601,12 @@ export class HttpAgent implements AgentClient {
       send: () => postSkillSharing(this.http, k, id, visibility, rev).catch((e: unknown) => { throw HttpAgent.sharingRefusal(e) }),
       done: change,
       undo: (now, before) => ({ ...now, skills: now.skills.map(x => (x.id === id ? { ...x, visibility: before.skills.find(y => y.id === id)?.visibility ?? x.visibility } : x)) }),
+      // A stale rev: the skill as the server has it now, without the instructions read at the old rev, so the page reads
+      // them again (route 84) and the next Share sends the rev of the version the person sees.
       onConflict: (st, current) => {
         if (current === null) return { ...st, skills: st.skills.filter(x => x.id !== id) }
         const skill = k.ANSWERS.skill.safeParse(current)
-        return skill.success && skill.data.id === id ? change(st, skill.data) : st
+        return skill.success && skill.data.id === id ? { ...st, skills: st.skills.map(x => (x.id === id ? skill.data : x)) } : st
       },
     })
   })

@@ -141,4 +141,27 @@ describe('the client: skills', () => {
     await expect(stale.agent.setSkillSharing('weekly-report', 'team')).rejects.toMatchObject({ code: 'conflict' })
     expect(stale.agent.read().skills.find(s => s.n === 'weekly-report')).toMatchObject({ rev: 4, visibility: 'team' })
   })
+
+  test("a stale rev drops the instructions read at the old rev, so the page reads them again and the next Share sends the rev of the version shown", async () => {
+    const path = '/api/skills/brand/bs_AAAAAAAAAAAAAAAAAAAAAA/sharing'
+    const old = { body: '# Old', tools: [], updatedAt: at(NOW - 60_000), id: 'bs_AAAAAAAAAAAAAAAAAAAAAA', rev: 2, description: 'Writes the weekly report.', visibility: 'private' }
+    let page: typeof old = old
+    let post = 0
+    const { agent, calls } = await loaded({
+      ...reads(), 'GET /api/skills': { body: [OURS, brand({ visibility: 'private' })] },
+      'GET /api/skills/weekly-report': () => ({ body: page }),
+      [`POST ${path}`]: () => (++post === 1 ? { status: 409, body: { error: { code: 'conflict', current: brand({ rev: 4, visibility: 'private' }) } } } : { body: brand({ rev: 5, visibility: 'team' }) }),
+    })
+    await agent.loadSkill('weekly-report')
+    expect(agent.read().skills.find(s => s.n === 'weekly-report')!.body).toBe('# Old')
+    await expect(agent.setSkillSharing('weekly-report', 'team')).rejects.toMatchObject({ code: 'conflict' })
+    // The old body is gone (the page's effect asks route 84 again), never shown beside the newer rev.
+    expect(agent.read().skills.find(s => s.n === 'weekly-report')).toMatchObject({ rev: 4 })
+    expect(agent.read().skills.find(s => s.n === 'weekly-report')!.body).toBeUndefined()
+    page = { ...old, body: '# New', rev: 4 }
+    await agent.loadSkill('weekly-report')
+    expect(agent.read().skills.find(s => s.n === 'weekly-report')).toMatchObject({ rev: 4, body: '# New' })
+    await agent.setSkillSharing('weekly-report', 'team')
+    expect(body(calls.filter(c => c.method === 'POST').at(-1)!)).toEqual({ visibility: 'team', ifRev: 4 })
+  })
 })

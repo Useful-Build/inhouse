@@ -85,13 +85,14 @@ test('Websites: a list with Remove, a pasted link shows the site it adds, a bad 
   await expect(add).toBeDisabled()
 
   await field.fill('https://www.kestrelsupply.com/wholesale/catalog')
-  await expect(sites).toContainText('Adds kestrelsupply.com')
+  // The host as pasted (www kept): the server and the runner match hosts exactly.
+  await expect(sites).toContainText('Adds www.kestrelsupply.com')
   await add.click()
-  await expect(sites.getByRole('button', { name: 'Remove kestrelsupply.com', exact: true })).toBeVisible()
+  await expect(sites.getByRole('button', { name: 'Remove www.kestrelsupply.com', exact: true })).toBeVisible()
   await expect(field).toHaveValue('')
 
-  await field.fill('kestrelsupply.com')
-  await expect(sites).toContainText('kestrelsupply.com is already on the list.')
+  await field.fill('https://WWW.kestrelsupply.com/other')
+  await expect(sites).toContainText('www.kestrelsupply.com is already on the list.')
   await expect(add).toBeDisabled()
   await field.fill('http://10.0.0.1/admin')
   await expect(sites).toContainText('Use a website name like example.com, not an address.')
@@ -100,10 +101,17 @@ test('Websites: a list with Remove, a pasted link shows the site it adds, a bad 
   await expect(add).toBeDisabled()
 
   await page.reload()
-  await expect(sites).toContainText('kestrelsupply.com')
+  await expect(sites).toContainText('www.kestrelsupply.com')
   await sites.getByRole('button', { name: 'Remove ups.com', exact: true }).click()
   await expect(sites.getByRole('button', { name: 'Remove ups.com', exact: true })).toHaveCount(0)
   await expect(toast(page, 'Removed ups.com')).toBeVisible()
+  // Undo puts back only ups.com, onto the list as it is now: a site added since stays.
+  await field.fill('fedex.com')
+  await add.click()
+  await expect(sites.getByRole('button', { name: 'Remove fedex.com', exact: true })).toBeVisible()
+  await toast(page, 'Removed ups.com').getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(sites.getByRole('button', { name: 'Remove ups.com', exact: true })).toBeVisible()
+  await expect(sites.getByRole('button', { name: 'Remove fedex.com', exact: true })).toBeVisible()
 })
 
 test('Spending cap: the bar shows this month against the cap and the plan limit, and a cap over the limit is refused under the field', async ({ fx, page }) => {

@@ -143,6 +143,19 @@ describe('the spend fields (failures 3 to 5)', () => {
     // Nothing on the page says "Spent so far" twice: the bar replaced that row.
     expect(page().flatMap(x => x.rows).some(r => r.title === 'Spent so far')).toBe(false)
   })
+  it("the bar shows the cap reached when the usage read says so for the same cap, not for a cap changed since (A3)", () => {
+    const e = env(true)
+    const settings = { ...e.agent.settings }
+    delete (settings as Record<string, string>)['s:cap']
+    delete (settings as Record<string, string>)['s:cap_ceiling']
+    const usage = e.data.usage
+    const bar = (capReached: boolean, cap = usage.cap) => settingsPage('team-spend', { ...e, spent: { ...usage.total, minor: 0 }, agent: { ...e.agent, settings }, data: { ...e.data, usage: { ...usage, cap, capReached } } }).sections[0]!.spend!.meter
+    expect(bar(false).reached).toBe(false)
+    expect(bar(true).reached).toBe(true)
+    // A cap typed since the read: the read's capReached was about another cap.
+    const typed = { ...e, spent: { ...usage.total, minor: 0 }, agent: { ...e.agent, settings: { ...settings, 's:cap': '$9999' } }, data: { ...e.data, usage: { ...usage, capReached: true } } }
+    expect(settingsPage('team-spend', typed).sections[0]!.spend!.meter.reached).toBe(false)
+  })
   it('the ceiling words: nothing for an unset or invalid ceiling, no dash', () => {
     for (const v of [undefined, '', '$0', '$1,000', '50', '$12.5']) expect(capCeilingWords(v), String(v)).toBe('')
     expect(capCeilingWords('$300.50')).toBe(' Your plan allows up to $300.50 a month.')

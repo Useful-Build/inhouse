@@ -9,7 +9,7 @@ export interface SpendMeter {
   fill: number
   /** Where the cap's marker sits, 0 to 100: only when the Inhouse ceiling is the bar's end and the cap is below it. */
   capAt: number | null
-  /** The cap is reached: what is spent is at or past it. */
+  /** The cap is reached: what is spent is at or past it, or the server says so (its start hold can pause runs a little before). */
   reached: boolean
   /** The ceiling is what limits the cap (a cap typed above a ceiling lowered since): "Your cap" is the ceiling. */
   ceilingHolds: boolean
@@ -20,12 +20,14 @@ export const ceilingDollars = (ceiling: string | undefined): number | null => (c
 
 /**
  * `cap` is what limits spend (the cap under the ceiling, as `usageCap` says), `ceiling` the Inhouse ceiling or null, `typed`
- * the cap an Admin typed (what "your cap" would be without the ceiling).
+ * the cap an Admin typed (what "your cap" would be without the ceiling). `capReached` is the usage read's own `capReached`,
+ * only when that read was against this same cap (the server holds a run's start cost, so it can pause runs before the spend
+ * alone reaches the cap).
  */
-export function spendMeter(spent: number, cap: number, ceiling: number | null, typed: number | null = cap): SpendMeter {
+export function spendMeter(spent: number, cap: number, ceiling: number | null, typed: number | null = cap, capReached = false): SpendMeter {
   const scale = ceiling !== null && ceiling > 0 ? Math.max(ceiling, cap) : cap
   const share = (v: number) => (scale > 0 ? Math.min(100, Math.max(0, (v / scale) * 100)) : 0)
-  const reached = spent >= cap
+  const reached = capReached || spent >= cap
   return {
     fill: cap <= 0 ? (spent > 0 ? 100 : 0) : share(spent),
     capAt: ceiling !== null && ceiling > 0 && cap > 0 && cap < scale ? share(cap) : null,

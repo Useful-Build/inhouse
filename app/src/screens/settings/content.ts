@@ -398,7 +398,9 @@ export function settingsPage(tab: string, env: Env): Page {
     const ceiling = ceilingDollars(saved['s:cap_ceiling'])
     return {
       month: usage.month, spent: fmtSpentSetting(env.spent, d0), cap: fmtMoney(cap, d0), ceiling: ceiling === null ? null : fmtMoney(moneyOf(ceiling, cap.currency), d0),
-      meter: spendMeter(majorOf(env.spent), majorOf(cap), ceiling, dollarsIn(saved['s:cap'])),
+      // The server's capReached counts only for the cap it read (a cap changed since is the bar's own arithmetic).
+      meter: spendMeter(majorOf(env.spent), majorOf(cap), ceiling, dollarsIn(saved['s:cap']),
+        usage.capReached === true && usage.cap.minor === cap.minor && usage.cap.currency === cap.currency),
     }
   }
   const modes = thinkingModes(data, saved)

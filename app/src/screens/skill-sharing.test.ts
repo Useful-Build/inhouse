@@ -1,6 +1,8 @@
 // The words the Skills page uses for who uses a brand skill (Stage 2 A1, mockup 1B). Ways they could be wrong, first:
 //  - "Just me" on someone else's skill (Wasim's rule: "Only you" on your own, "Only <first name>" on another person's);
-//  - an admin reading another person's private skill as "Only you";
+//  - an admin reading another person's private skill as "Only you", also when the two share a name (by the server's
+//    `madeByMe`, never by name);
+//  - a team skill whose maker has left saying "Off, only a's chats do.";
 //  - the Inhouse team's skills carry a sharing tag;
 //  - the sharing question doesn't name the saved version, or says "Just me".
 import { describe, expect, test } from 'vitest'
@@ -12,28 +14,37 @@ const skill = (o: Partial<SkillDef> = {}): SkillDef => ({ n: 'Return reason summ
 
 describe('sharing words', () => {
   test('a private skill reads "Only you" on your own and "Only <first name>" on another person\'s', () => {
-    expect(sharingLabel(skill(), 'Priya Shah')).toBe('Only you')
-    expect(sharingLabel(skill({ by: 'Priya Shah, in a chat' }), 'Priya Shah')).toBe('Only you')
-    expect(sharingLabel(skill(), 'Sam Mercer')).toBe('Only Priya')
+    expect(sharingLabel(skill({ madeByMe: true }))).toBe('Only you')
+    expect(sharingLabel(skill({ by: 'Priya Shah, in a chat', madeByMe: true }))).toBe('Only you')
+    expect(sharingLabel(skill({ madeByMe: false }))).toBe('Only Priya')
+    // Two Priya Shahs: the other one's skill is never "Only you" (the flag, not the name, says whose it is).
+    expect(sharingLabel(skill())).toBe('Only Priya')
+    expect(sharingHelp(skill())).toBe("Only Priya's chats use it. On, everyone's chats and routines do.")
+  })
+
+  test('a team skill whose maker has left says only who uses it', () => {
+    expect(sharingHelp(skill({ visibility: 'team', by: 'a former member', makerLeft: true }))).toBe("Everyone's chats and routines use it.")
+    expect(sharingHelp(skill({ visibility: 'team', madeByMe: true }))).toBe("Everyone's chats and routines use it. Off, only your chats do.")
   })
 
   test('a team skill reads "Whole team" for everyone; the Inhouse team\'s skills have none', () => {
-    expect(sharingLabel(skill({ visibility: 'team' }), 'Sam Mercer')).toBe('Whole team')
-    expect(sharingLabel(skill({ mine: undefined, visibility: undefined, by: 'Inhouse team' }), 'Sam Mercer')).toBeNull()
-    expect(sharingHelp(skill({ mine: undefined, visibility: undefined, by: 'Inhouse team' }), 'Sam Mercer')).toBeNull()
+    expect(sharingLabel(skill({ visibility: 'team' }))).toBe('Whole team')
+    expect(sharingLabel(skill({ mine: undefined, visibility: undefined, by: 'Inhouse team' }))).toBeNull()
+    expect(sharingHelp(skill({ mine: undefined, visibility: undefined, by: 'Inhouse team' }))).toBeNull()
   })
 
   test('never "Just me", and no em dash, in any label, help or question, for anyone', () => {
     const name = fc.stringMatching(/^[A-Z][a-z]{1,8}( [A-Z][a-z]{1,8})?$/)
-    fc.assert(fc.property(name, name, fc.constantFrom<'private' | 'team'>('private', 'team'), (maker, viewer, visibility) => {
-      const s = skill({ by: maker, visibility })
-      const q = shareQuestion('today at 10:42 AM', sharingLabel(skill({ by: maker }), viewer))
-      for (const text of [sharingLabel(s, viewer), sharingHelp(s, viewer), q.title, q.text, q.action]) {
+    fc.assert(fc.property(name, fc.boolean(), fc.boolean(), fc.constantFrom<'private' | 'team'>('private', 'team'), (maker, madeByMe, makerLeft, visibility) => {
+      const s = skill({ by: maker, visibility, madeByMe, makerLeft })
+      const q = shareQuestion('today at 10:42 AM', sharingLabel(skill({ by: maker, madeByMe })))
+      for (const text of [sharingLabel(s), sharingHelp(s), q.title, q.text, q.action]) {
         expect(text).not.toMatch(/just me/i)
         expect(text).not.toContain('—')
       }
       // Another person's private skill names its maker by first name; the viewer's own says "you".
-      if (visibility === 'private') expect(sharingLabel(s, viewer)).toBe(maker === viewer ? 'Only you' : `Only ${maker.split(' ')[0]}`)
+      if (visibility === 'private') expect(sharingLabel(s)).toBe(madeByMe ? 'Only you' : `Only ${maker.split(' ')[0]}`)
+      if (visibility === 'team' && makerLeft) expect(sharingHelp(s)).not.toContain('Off,')
     }))
   })
 

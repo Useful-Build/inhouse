@@ -1,8 +1,8 @@
 // The websites the Inhouse agent may read (Stage 2 A2, mockup 2B): a list with Remove on each row and an Add row under it.
 // Pasting a full link shows the name it adds ("Adds kestrelsupply.com"); a refusal (a local name, an address, a repeat, a
-// full list) shows under the field in the same words the server uses at save. Admins edit it (`t:webfetch`, brand scope);
-// a Member, and a phone (team settings are read there), only read it.
-import { useId, useState } from 'react'
+// full list) shows under the field in the same words the server uses at save. Admins edit it (`t:webfetch`, brand scope),
+// on a phone too (Wasim's pick 2B; the page's other team settings are read there); a Member only reads it.
+import { useId, useRef, useState } from 'react'
 import { agent } from '../../agent'
 import { AgentError } from '../../agent/types'
 import { keepUnitsTogether } from '../../agent/clock'
@@ -23,6 +23,8 @@ export function WebsiteList({ saved, editable, open }: { saved: string; editable
   const [draft, setDraft] = useState('')
   const [refused, setRefused] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // The same lock for a toast's Undo, which runs after this render's `busy` has gone stale.
+  const inFlight = useRef(false)
   const showToast = useUi(s => s.showToast)
   const helpId = useId()
   const typed = hostFromInput(draft)
@@ -32,6 +34,7 @@ export function WebsiteList({ saved, editable, open }: { saved: string; editable
 
   /** One write at a time. A stale save is the page's usual "Someone changed this"; any other refusal shows under the field. */
   const save = async (value: string): Promise<boolean> => {
+    inFlight.current = true
     setBusy(true)
     try {
       await agent.setSetting(KEY, value)
@@ -40,17 +43,30 @@ export function WebsiteList({ saved, editable, open }: { saved: string; editable
       if (e instanceof AgentError && e.code === 'conflict' && e.current) tell(Promise.reject(e))
       else setRefused(e instanceof AgentError ? e.message : 'The list was not saved. Try again.')
       return false
-    } finally { setBusy(false) }
+    } finally { inFlight.current = false; setBusy(false) }
   }
   const add = async () => {
-    if (!typed || 'error' in typed || !added || 'error' in added || busy) return
+    if (!typed || 'error' in typed || !added || 'error' in added || inFlight.current) return
     setRefused(null)
     if (await save(added.value)) setDraft('')
   }
   const remove = async (host: string) => {
-    if (busy) return
+    if (inFlight.current) return
     setRefused(null)
-    if (await save(withoutHost(saved, host))) showToast(`Removed ${host}`, { icon: 'delete', ms: 4000, undo: () => { void save(saved) } })
+    if (await save(withoutHost(saved, host))) showToast(`Removed ${host}`, { icon: 'delete', ms: 4000, undo: () => { void undoRemove(host) } })
+  }
+  /**
+   * Undo puts back only the host it removed, onto the list as saved now: a change made since (another add or remove, here
+   * or in another tab) stays. Skipped while a save is under way; a host already back, or a full list, says so under the field.
+   */
+  const undoRemove = async (host: string) => {
+    if (inFlight.current) return
+    const now = agent.getSnapshot().settings[KEY] ?? ''
+    if (hostsOf(now).includes(host)) return
+    const back = withHost(now, host)
+    if ('error' in back) { setRefused(back.error); return }
+    setRefused(null)
+    await save(back.value)
   }
 
   return (

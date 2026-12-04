@@ -1,5 +1,5 @@
-// Stage 2 UI at 390 wide: the skills tags and the sharing switch, the websites list (team settings are read there, so no
-// Add or Remove) and the spend bar all fit without sideways scroll. The desktop flows are in stage2-ui-demo.spec.ts.
+// Stage 2 UI at 390 wide: the skills tags and the sharing switch, the websites list (an admin adds and removes there too,
+// Wasim's pick 2B) and the spend bar all fit without sideways scroll. The desktop flows are in stage2-ui-demo.spec.ts.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 
@@ -31,12 +31,17 @@ test('Skills on a phone: the tags and the sharing switch fit', async ({ fx, page
   await expect(main(page).locator('[data-sharing-label]')).toHaveText('Whole team')
 })
 
-test('Websites on a phone: the list reads as text, with no Add or Remove', async ({ fx, page }) => {
+test('Websites on a phone: an admin adds and removes sites, and it fits', async ({ fx, page }) => {
   await start(page, fx, '#/settings/team-agent')
   const sites = main(page).getByRole('region', { name: 'Websites it may read', exact: true })
   await expect(sites).toContainText('northlineoutdoor.com')
-  await expect(sites.getByRole('button', { name: /^Remove / })).toHaveCount(0)
-  await expect(sites.getByRole('textbox')).toHaveCount(0)
+  await noSidewaysScroll(page)
+  await sites.getByRole('textbox', { name: 'Add a website', exact: true }).fill('https://kestrelsupply.com/wholesale')
+  await expect(sites).toContainText('Adds kestrelsupply.com')
+  await sites.getByRole('button', { name: 'Add website', exact: true }).click()
+  await expect(sites.getByRole('button', { name: 'Remove kestrelsupply.com', exact: true })).toBeVisible()
+  await sites.getByRole('button', { name: 'Remove ups.com', exact: true }).click()
+  await expect(sites.getByRole('button', { name: 'Remove ups.com', exact: true })).toHaveCount(0)
   await noSidewaysScroll(page)
 })
 

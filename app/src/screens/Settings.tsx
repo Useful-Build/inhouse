@@ -8,7 +8,8 @@ import { keepUnitsTogether } from '../agent/clock'
 import { STAGE_TAGS, memberFor, stageLocked, userName } from '../state/derive'
 import { backToSettingsMenu, useCtx, useUi } from '../state/store'
 import { Avatar, Button, EmptyState, Icon, IconButton, InhouseMark, NavItem, PageHeader, SectionHeader, StageTag, Switch, SwitchLook } from '../ui'
-import { overCeilingText } from '../../shared/contract/error-codes'
+import { REASON, overCeilingText } from '../../shared/contract/error-codes'
+import { AgentError } from '../agent/types'
 import { Confirm, SearchBox, Select, TAP } from '../ui/fields'
 import { Badge } from '@/components/ui/badge'
 import { GRANT_HOURS } from '../../shared/contract/keys'
@@ -120,12 +121,17 @@ function TypedField({ row, type, disabled }: { row: Row; type: FieldType; disabl
   const errorId = `field-error-${row.key}`
   // A cap over the plan's limit (A3, mockup 3A) shows as it's typed, with a way to ask the Inhouse team to raise it.
   const over = row.limit !== undefined ? overCeilingText(row.limit, true) : null
+  // The server's own over-the-limit refusal (a ceiling lowered since the page read it) offers the same way to ask.
+  const [refusedOver, setRefusedOver] = useState(false)
   const commit = () => {
     const r = checkField(type, draft, row.limit)
+    setRefusedOver(false)
     if ('error' in r) { setError(r.error); return }
     setError(null)
     if (r.value === row.value) { setDraft(r.value); return }
-    tell(agent.setSetting(row.key!, r.value), row)
+    const write = agent.setSetting(row.key!, r.value)
+    tell(write, row)
+    write.catch((e: unknown) => { if (e instanceof AgentError && e.reason === REASON.overCeiling) { setError(e.message); setRefusedOver(true) } })
     // Saved once, not while typing, so it says so straight away.
     useUi.getState().showToast('Saved', { icon: 'check', ms: 2000, key: 'saved' })
   }
@@ -136,15 +142,19 @@ function TypedField({ row, type, disabled }: { row: Row; type: FieldType; disabl
           const r = over ? checkField(type, e.target.value, row.limit) : null
           setDraft(e.target.value)
           setError(r && 'error' in r && r.error === over ? over : null)
+          setRefusedOver(false)
         }}
         onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commit() } }} />
+      {/* Always in the page, so a refusal that appears is read out (a live region added with its text often isn't). */}
+      <div aria-live="polite" className="contents">
       {error && (
         <p id={errorId} className="m-0 w-55 max-w-full text-sm text-pretty text-destructive-text">
           {error}
-          {error === over && <> <Button variant="link" className="h-auto p-0 align-baseline text-sm" onMouseDown={e => e.preventDefault()}
+          {(error === over || refusedOver) && <> <Button variant="link" className="h-auto p-0 align-baseline text-sm" onMouseDown={e => e.preventDefault()}
             onClick={() => useUi.getState().openTeam('change', `Please raise our plan's monthly limit. We'd like a cap of ${draft.trim()}.`)}>Ask to raise it</Button></>}
         </p>
       )}
+      </div>
     </div>
   )
 }
@@ -425,7 +435,7 @@ export function Settings() {
           {/* Stage 1 M3-C: What the agent can do draws itself too. */}
           {setTab === 'team-ceiling' && <Ceiling />}
           {page.sections.filter(sec => sec.rows.length > 0 || sec.empty || sec.websites || sec.spend).map((sec, si) => sec.spend ? <SpendBar key={`${si}|${sec.label}`} info={sec.spend} /> : sec.websites ? (
-            <WebsiteList key={`${si}|${sec.label}`} saved={sec.websites.saved} open={sec.websites.open} editable={!readOnly && mayEditWebsites(me?.can, demo === null, me?.role)} />
+            <WebsiteList key={`${si}|${sec.label}`} saved={sec.websites.saved} open={sec.websites.open} editable={mayEditWebsites(me?.can, demo === null, me?.role)} />
           ) : (
             <section key={`${si}|${sec.label}`} className={sec.label ? undefined : 'mt-4.5'}>
               {sec.label && <SectionHeader title={sec.label} className="mt-6 mb-2.5" />}

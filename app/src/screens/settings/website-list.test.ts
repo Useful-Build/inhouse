@@ -1,17 +1,20 @@
 // The Websites list's words and rules (Stage 2 A2, mockup 2B). Ways it could go wrong, written first:
+//  - a pasted link adds a different host than the link opens (www. dropped: the server and runner match hosts exactly);
 //  - a pasted link adds something other than the site the page said ("Adds kestrelsupply.com"): a path, a port, a query or
 //    "https://" in the list, which the server refuses at save or which never matches the host the agent opens;
 //  - a name the runner can never reach (a local one, an address) is offered an "Adds" line and fails at save;
-//  - Add puts a host in twice, or past 50; Remove takes the wrong one;
+//  - Add puts a host in twice, or past 50, or past the list's 4,000 characters (a raw save error); Remove takes the wrong one;
 //  - a value `hostFromInput` accepts is one the server's own `parseHostlist` refuses (the save would fail after the page said it was fine).
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
-import { HOSTLIST_MAX_HOSTS, parseHostlist } from '../../../shared/contract/settings-table'
+import { HOSTLIST_MAX_CHARS, HOSTLIST_MAX_HOSTS, parseHostlist } from '../../../shared/contract/settings-table'
 import { hostFromInput, hostsOf, withHost, withoutHost } from './website-list'
 
 describe('hostFromInput', () => {
   it.each([
-    ['a full link', 'https://www.kestrelsupply.com/wholesale/catalog', 'kestrelsupply.com'],
+    ['a full link, www kept as pasted', 'https://www.kestrelsupply.com/wholesale/catalog', 'www.kestrelsupply.com'],
+    ['a full link without www', 'https://kestrelsupply.com/wholesale', 'kestrelsupply.com'],
+    ['a link with a trailing dot', 'https://WWW.Example.com./a', 'www.example.com'],
     ['a link with a query and a port', 'https://Shop.Example.com:8443/a?b=c#d', 'shop.example.com'],
     ['a plain http link', 'http://example.com', 'example.com'],
     ['a name with a path', 'kestrelsupply.com/wholesale', 'kestrelsupply.com'],
@@ -57,6 +60,20 @@ describe('withHost and withoutHost', () => {
     const full = Array.from({ length: HOSTLIST_MAX_HOSTS }, (_, i) => `site${i}.example.com`).join('\n')
     expect(withHost(full, 'one-more.example.com')).toEqual({ error: expect.stringContaining('up to 50') })
     expect(parseHostlist((withHost(full.split('\n').slice(1).join('\n'), 'one-more.example.com') as { value: string }).value)).not.toBeNull()
+  })
+
+  it('refuses a host that takes the list past 4,000 characters, in words, and what it adds always saves', () => {
+    const long = (i: number) => `${String(i).padStart(2, '0')}${'a'.repeat(58)}.${'b'.repeat(60)}.example.com`
+    const near = Array.from({ length: 29 }, (_, i) => long(i)).join('\n')
+    expect(near.length).toBeLessThanOrEqual(HOSTLIST_MAX_CHARS)
+    expect(withHost(near, long(99))).toEqual({ error: expect.stringContaining('too long') })
+    fc.assert(fc.property(fc.array(fc.integer({ min: 0, max: 99 }), { maxLength: 32 }), fc.integer({ min: 0, max: 99 }), (ids, add) => {
+      const saved = [...new Set(ids)].map(long).join('\n')
+      fc.pre(parseHostlist(saved) !== null)
+      const r = withHost(saved, long(add))
+      if ('value' in r) expect(parseHostlist(r.value)).not.toBeNull()
+      else expect(r.error).not.toContain('—')
+    }))
   })
 
   it('removes only that host, and an empty list stays valid', () => {
