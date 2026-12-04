@@ -18,6 +18,7 @@ import { DEMO_HOLD_MS, FIRST_LINES, ITEMS_PAGE, MockActions } from './mock-actio
 import { ACTION_ITEMS_PAGE, ActionCardSchema, BATCH_FIRST_LINES } from '../../shared/contract/actions'
 import { PermissionSchema } from '../../shared/contract/permissions'
 import { AgentError } from './types'
+import { argRows, folds, hasJoiners } from '../screens/chat/unreviewed'
 
 function world() {
   let now = Date.UTC(2026, 10, 16, 13, 0)
@@ -151,7 +152,12 @@ describe('the write on an unreviewed tool (M4-U2b)', () => {
       tool: { accountId: 'mcp:larkdesk', label: 'Larkdesk' }, can: { approve: true, deny: true, allowOnce: false, alwaysAllow: false, withdraw: false }, nudgeAlways: false,
     })
     expect(card.lines.slice(0, 2)).toEqual(lines)
-    expect(card.lines).toHaveLength(4)
+    expect(card.lines).toHaveLength(7)
+    // S-39 (PR 911 review round 1): the demo shows the fold and the joiner note, as the product's card would.
+    const rows = argRows(card.lines)!
+    expect(rows.filter(r => folds(r.value)).map(r => r.label)).toEqual(['Internal note'])
+    expect(hasJoiners(card.lines)).toBe(true)
+    expect(rows.at(-1)).toEqual({ label: 'tags[1]', value: 'بازپرداخت\u200cشده', rawLabel: true, rawValue: false })
     expect(refused(() => a.answer(card.id, card.rev, 'once')).code).toBe('forbidden')
     expect(refused(() => a.answer(card.id, card.rev, 'always')).code).toBe('forbidden')
   })

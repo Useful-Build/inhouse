@@ -7,7 +7,7 @@
 // one of the two joiners (U+200C, U+200D: Persian, Arabic, Hindi and emoji need them) says so in a note (`hasJoiners`).
 // The joiners are shown as they are, never escaped or stripped, so the card holds exactly what is sent.
 import type { ActionCard } from '../../agent/types'
-import { JOINER } from '../../../shared/mcp-args-guard'
+import { ALLOWED_INVISIBLE_ALL, JOINER } from '../../../shared/mcp-args-guard'
 
 /** The one sentence the card says about the tool. Ours: nothing from the tool's own text reaches a card (N44). */
 export const UNREVIEWED_TEXT = "Your Inhouse team hasn't reviewed this tool yet, so an admin approves each use."
@@ -94,10 +94,11 @@ const LOOKALIKE = /^(?:Yes|No|None|\[\]|\{\}|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)?$
 /**
  * A value as a person reads it: a string as it is (its line breaks kept), a number as its digits, true and false as Yes and No. A string
  * that looks like one of those (the text "Yes", "4821", "[]") is shown quoted in the mono face, so on an exact approval the text and
- * the true, the number or the empty list never read alike.
+ * the true, the number or the empty list never read alike. The look is judged without the joiners and emoji style selectors (S-39:
+ * invisible, and allowed in values), so "Yes" with a joiner after it is quoted too.
  */
 function show(v: unknown): { value: string; rawValue: boolean } | null {
-  if (typeof v === 'string') return LOOKALIKE.test(v) ? { value: JSON.stringify(v), rawValue: true } : { value: visible(v), rawValue: false }
+  if (typeof v === 'string') return LOOKALIKE.test(v.replace(ALLOWED_INVISIBLE_ALL, '')) ? { value: JSON.stringify(v), rawValue: true } : { value: visible(v), rawValue: false }
   if (typeof v === 'number') return { value: String(v), rawValue: false }
   if (v === true) return { value: 'Yes', rawValue: false }
   if (v === false) return { value: 'No', rawValue: false }

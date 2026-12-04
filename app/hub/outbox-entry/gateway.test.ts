@@ -215,6 +215,14 @@ describe('WriteGateway MCP arguments', () => {
     expect(w.sent).toEqual([])
   })
 
+  /** `depth` nested 128-byte names over 196 values: under 32 KB of JSON; at 7 the card's lines pass 96 KB. */
+  const chain = (depth: number): Record<string, unknown> => {
+    const name = (k: number, c: string) => `${k}${c.repeat(128 - String(k).length)}`
+    let v: Record<string, unknown> = Object.fromEntries(Array.from({ length: 196 }, (_, j) => [name(j, 'v'), 1]))
+    for (let d = depth - 1; d >= 0; d--) v = { [name(d, 'n')]: v }
+    return v
+  }
+
   // S-39: the hub holds the product's own caps and character rule (shared/mcp-args-guard.ts), so a stored call past them
   // (a card from before a change, a forged row) never goes out; what passes goes out exactly as it came, joiners and all.
   it('refuses arguments past the shared caps, a tag or format character, or a joiner in a name; sends nothing', async () => {
@@ -227,6 +235,16 @@ describe('WriteGateway MCP arguments', () => {
       { t: `a${String.fromCodePoint(0xe0041)}b` },
       { t: `a${String.fromCodePoint(0x00ad)}b` },
       { [`ticket${String.fromCodePoint(0x200d)}id`]: 1 },
+      // PR 911 review round 1: a default-ignorable character, a control, a lone surrogate, stacked marks, a style selector in a
+      // name, a long name, and long names repeated past the card's size.
+      { note: `Approve${String.fromCodePoint(0xe0141)}${String.fromCodePoint(0xe0142)}` },
+      { ok: 'Yes\u034f' },
+      { t: 'x\u0000y' },
+      { t: 'cut \ud83d' },
+      { t: `e${'\u0301'.repeat(8)}` },
+      { ['heart\ufe0f']: 1 },
+      { ['k'.repeat(MCP_ARGS_CAPS.keyBytes + 1)]: 1 },
+      chain(7),
     ]
     for (const args of bad) {
       const r = await runWriteAction(w.deps, mcpReq({ tool: 'notes_write', arguments: args }))
@@ -244,6 +262,8 @@ describe('WriteGateway MCP arguments', () => {
       { a: nest(MCP_ARGS_CAPS.levels - 1) },
       { list: Array.from({ length: MCP_ARGS_CAPS.values }, (_, k) => k) },
       { note: text, nested: [{ body: text }] },
+      { heart: '❤️ ☺︎', ['k'.repeat(MCP_ARGS_CAPS.keyBytes)]: `e${'\u0301'.repeat(7)}\n\t` },
+      chain(2),
     ]
     for (const args of cases) {
       const r = await runWriteAction(w.deps, mcpReq({ tool: 'notes_write', arguments: args }))

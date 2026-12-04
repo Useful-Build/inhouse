@@ -16,7 +16,7 @@
 //   at the listing, the prompt, the request and inside the claim; the hub's `MCP_WRITES` variable at the hub's
 //   `listWriteTools` and WriteGateway. It goes out only while both are on.
 import { z } from 'zod'
-import { argsCharProblem, argsHaveFormatChars, argsHaveJoiners, argsHaveReservedKeys, argsOverCaps, MCP_ARGS_CAPS, mcpArgsRefusal } from '../../../shared/mcp-args-guard.ts'
+import { argsCharProblem, argsHaveFormatChars, argsHaveJoiners, argsHaveReservedKeys, argsOverCaps, cardLines, isCapRefusal, MCP_ARGS_CAPS, mcpArgsRefusal } from '../../../shared/mcp-args-guard.ts'
 import type { ConnectionFacts, ConnectionWriteToolFacts, ResolveFacts } from '../../permissions/types.ts'
 import type { OperationEntry } from './types.ts'
 
@@ -46,7 +46,7 @@ const SERVER_TOOL = /^[A-Za-z0-9_.-]{1,128}$/
 const rawArgsChecked = (raw: unknown, ctx: z.core.$RefinementCtx): unknown => {
   const args = raw !== null && typeof raw === 'object' ? (raw as { arguments?: unknown }).arguments : undefined
   const why = args !== null && typeof args === 'object' && !Array.isArray(args) ? mcpArgsRefusal(args as Record<string, unknown>) : null
-  if (why !== null) ctx.issues.push({ code: 'custom', message: why === 'levels' || why === 'bytes' || why === 'values' ? `over_${why}` : why, path: ['arguments'], input: args })
+  if (why !== null) ctx.issues.push({ code: 'custom', message: isCapRefusal(why) ? `over_${why}` : why, path: ['arguments'], input: args })
   return raw
 }
 
@@ -66,27 +66,13 @@ export function writeToolOf(f: Pick<ResolveFacts, 'connections'>, a: Pick<McpCal
   return t ? { c, t } : null
 }
 
-/** A key as a path step: plain names as `.name`, anything else quoted (`["a b"]`), so no key can look like another line. */
-const step = (k: string, first: boolean) => (/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/.test(k) ? `${first ? '' : '.'}${k}` : `[${JSON.stringify(k)}]`)
-
 /**
- * Every argument as one line, `name: value`, in the arguments' own order: strings, numbers, true, false and null as JSON
- * (so a string with a line break stays one line), an empty object or list as `{}` or `[]`. Nothing is cut or stripped;
- * the caps (`MCP_ARGS_CAPS`) bound the card instead, and the card folds a long value behind "Show all" (unreviewed.ts).
+ * Every argument as one line, `name: value`, in the arguments' own order (shared/mcp-args-guard.ts `cardLines`, whose
+ * size the caps bound too). Nothing is cut or stripped; the caps (`MCP_ARGS_CAPS`) bound the card instead, and the card
+ * folds a long value behind "Show all" (unreviewed.ts).
  */
 export function argumentLines(args: Record<string, unknown>): string[] {
-  const out: string[] = []
-  const walk = (v: unknown, path: string) => {
-    if (Array.isArray(v)) {
-      if (v.length === 0) out.push(`${path}: []`)
-      v.forEach((x, i) => walk(x, `${path}[${i}]`))
-    } else if (v !== null && typeof v === 'object') {
-      const entries = Object.entries(v as Record<string, unknown>)
-      if (entries.length === 0) out.push(`${path}: {}`)
-      for (const [k, x] of entries) walk(x, `${path}${step(k, false)}`)
-    } else out.push(`${path}: ${JSON.stringify(v)}`)
-  }
-  for (const [k, v] of Object.entries(args)) walk(v, step(k, true))
+  const out = cardLines(args)
   return out.length === 0 ? [MCP_CARD.noArguments] : out
 }
 

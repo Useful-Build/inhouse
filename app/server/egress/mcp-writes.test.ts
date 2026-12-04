@@ -22,7 +22,7 @@ import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { claimStmt, whyRefused } from '../outbox/claim.ts'
 import { outboxFacts } from '../outbox/facts.ts'
-import { argsHaveFormatChars, argsHaveReservedKeys, argsOverCaps, argumentLines, MCP_ARGS_CAPS, McpCallArgsSchema } from '../outbox/operations/mcp-tool-call.ts'
+import { argsHaveFormatChars, argsHaveReservedKeys, argsOverCaps, argumentLines, MCP_ARGS_CAPS, mcpArgsRefusal, McpCallArgsSchema } from '../outbox/operations/mcp-tool-call.ts'
 import { openOutbox } from '../outbox/store.ts'
 import { ADMIN, ASKER, HUB_FACTS, fresh, requestCtx, rowOf, world } from '../outbox/test-support.ts'
 import { ceiling, mcpWritesSetting } from '../permissions/test-support.ts'
@@ -284,6 +284,11 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
     expect(ACTION_WORDS.mcpChars.tag_chars).toContain('tag character')
     expect(ACTION_WORDS.mcpChars.format_chars).toContain('Joiners, as in Persian, Arabic, Hindi or emoji, are fine.')
     expect(ACTION_WORDS.mcpChars.joiner_in_name).toContain('field name')
+    expect(ACTION_WORDS.mcpTooLarge.key_bytes).toContain('over 128 bytes')
+    expect(ACTION_WORDS.mcpTooLarge.card_bytes).toContain('approval card over 96 KB')
+    expect(ACTION_WORDS.mcpChars.broken_text).toContain('half of a character')
+    expect(ACTION_WORDS.mcpChars.control_chars).toContain('control character')
+    expect(ACTION_WORDS.mcpChars.stacked_marks).toContain('8 or more combining marks')
     for (const w of [...Object.values(ACTION_WORDS.mcpTooLarge), ...Object.values(ACTION_WORDS.mcpChars)]) {
       expect(w).toContain('nothing was asked or sent')
       expect(w).not.toMatch(/\u2014/)
@@ -294,6 +299,9 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
     const w = setup()
     const big = Object.fromEntries(Array.from({ length: MCP_ARGS_CAPS.values + 1 }, (_, k) => [`v${k}`, k]))
     expect(await w.call('notes_notes_write', big)).toMatchObject({ isError: true, structuredContent: { error: 'too_large', message: ACTION_WORDS.mcpTooLarge.values } })
+    // PR 911 review round 1: a 16,000-character name over 199 values (under 32 KB, a 12.8 MB card) is refused for its name.
+    const amplified = { ['k'.repeat(16_000)]: Array.from({ length: 199 }, () => 1) }
+    expect(await w.call('notes_notes_write', amplified)).toMatchObject({ isError: true, structuredContent: { error: 'too_large', message: ACTION_WORDS.mcpTooLarge.key_bytes } })
     expect(methods(w.rpc)).not.toContain('admitAction')
     expect(await count()).toBe(0)
     // The control: the same call within the caps makes its card.
@@ -329,6 +337,16 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
       [{ wrapper: [{ ['deep\u2066key']: null }] }, 'direction_chars'],
       [{ tag: 'astral\u{e0041}tag' }, 'tag_chars'],
       [{ ['ticket\u200did']: 1 }, 'joiner_in_name'],
+      // PR 911 review round 1: default-ignorable characters that aren't \p{Cf}, controls, a lone surrogate, stacked marks,
+      // and an emoji style selector in a name.
+      [{ note: 'Approve\u{e0141}\u{e0142}' }, 'format_chars'],
+      [{ ok: 'Yes\u034f' }, 'format_chars'],
+      [{ name: 'a\u3164b' }, 'format_chars'],
+      [{ t: 'x\u0000y' }, 'control_chars'],
+      [{ t: 'x\u2028y' }, 'control_chars'],
+      [{ t: 'cut \ud83d' }, 'broken_text'],
+      [{ t: `e${'\u0301'.repeat(8)}` }, 'stacked_marks'],
+      [{ ['heart\ufe0f']: 1 }, 'joiner_in_name'],
     ]
     for (const [bad, why] of badPayloads) {
       const words = ACTION_WORDS.mcpChars[why]
@@ -512,6 +530,17 @@ describe('the leak rule toward an untrusted connection (N49)', () => {
     await capture({ email: 'bo.fixture@example.com' }, 'mcp:notes')
     const own = setup()
     expect((await own.call('notes_notes_write', { folder: 'ops', text: 'bo.fixture@example.com' })).isError).toBeUndefined()
+  })
+
+  it('PR 911 review round 1: a joiner inside another tool\'s email (allowed in values, S-39) still meets the leak rule', async () => {
+    await capture({ email: 'ada.fixture@example.com' })
+    const w = setup()
+    for (const h of ['\u200c', '\u200d', '\ufe0e', '\ufe0f']) {
+      const leaked = { folder: 'ops', text: `ada.fixture${h}@example.com` }
+      expect(mcpArgsRefusal(leaked), 'the card rules let it through').toBeNull()
+      expect(await w.call('notes_notes_write', leaked), JSON.stringify(h)).toMatchObject({ isError: true, structuredContent: { error: 'leak', message: ACTION_WORDS.mcpLeak } })
+    }
+    expect(await count()).toBe(0)
   })
 
   it('no store to check against refuses it (`leak_unchecked`), never lets it through', async () => {

@@ -95,6 +95,16 @@ describe('the rows of a card', () => {
     // Every row's value is different from the next one's: no two arguments of different kinds read alike.
     expect(new Set(rows.map(r => r.value)).size).toBe(rows.length)
   })
+  test('PR 911 review round 1: a look-alike with a joiner or emoji style selector in it (allowed in values) is quoted too', () => {
+    const vals = ['Yes\u200d', '\u200cNo', '4821\ufe0f', 'None\ufe0e', '[]\u200d', '\u200d']
+    const rows = argRows(argumentLines(Object.fromEntries(vals.map((v, k) => [`v${k}`, v]))))!
+    expect(rows.map(r => [r.value, r.rawValue])).toEqual(vals.map(v => [JSON.stringify(v), true]))
+    // Next to the true, the number and the empty list it imitates, it never reads the same.
+    const pair = argRows(argumentLines({ a: 'Yes\u200d', b: true, c: '4821\ufe0f', d: 4821 }))!
+    expect(pair.map(r => r.value)).toEqual(['"Yes\u200d"', 'Yes', '"4821\ufe0f"', '4821'])
+    // A word that only contains one is plain text.
+    expect(argRows(argumentLines({ a: 'Yes\u200dsir' }))![0]).toMatchObject({ value: 'Yes\u200dsir', rawValue: false })
+  })
   test('humanize', () => {
     expect(humanize('ticket_id')).toBe('Ticket id')
     expect(humanize('notifyCustomer')).toBe('Notify customer')

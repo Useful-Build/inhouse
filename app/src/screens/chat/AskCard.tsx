@@ -48,7 +48,8 @@ const BatchSheet = lazy(async () => {
 
 /**
  * S-39: one argument's value. A long one (`folds`) is clamped to six lines with "Show all" under it, which shows the rest in
- * place; the whole text is on the card either way (only its height is clamped), so nothing is cut.
+ * place; the whole text is on the card either way (only its height is clamped), so nothing is cut. The button stays, as
+ * "Show less" (`aria-expanded` says which), so focus never drops to the page.
  */
 function ArgValue({ row }: { row: ArgRow }) {
   const id = useId()
@@ -58,12 +59,10 @@ function ArgValue({ row }: { row: ArgRow }) {
   return (
     <div className="min-w-0 grow basis-48">
       <span id={id} className={cn('block', text, !open && 'line-clamp-6')} data-arg-value data-arg-folded={open ? undefined : ''}>{row.value}</span>
-      {!open && (
-        <Button variant="link" size="sm" className="h-auto px-0 pt-1 text-brand-text" aria-expanded={false} aria-controls={id}
-          aria-label={`Show all of ${row.label}`} onClick={() => setOpen(true)} data-arg-show-all>
-          Show all
-        </Button>
-      )}
+      <Button variant="link" size="sm" className="h-auto px-0 pt-1 text-brand-text" aria-expanded={open} aria-controls={id}
+        aria-label={`${open ? 'Show less' : 'Show all'} of ${row.label}`} onClick={() => setOpen(o => !o)} data-arg-show-all>
+        {open ? 'Show less' : 'Show all'}
+      </Button>
     </div>
   )
 }

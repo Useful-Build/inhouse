@@ -617,11 +617,21 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     expect(folded[0]!.className).toContain('line-clamp-6')
     const more = [...host.querySelectorAll('[data-arg-show-all]')]
     expect(more.map(b => [b.textContent, b.getAttribute('aria-expanded'), b.getAttribute('aria-controls') === folded[0]!.id])).toEqual([['Show all', 'false', true]])
-    await act(async () => { (more[0] as HTMLButtonElement).click() })
+    const button = more[0] as HTMLButtonElement
+    button.focus()
+    await act(async () => { button.click() })
     expect(host.querySelector('[data-arg-folded]')).toBeNull()
-    expect(host.querySelector('[data-arg-show-all]')).toBeNull()
     expect(args().at(-1)).toEqual(['Body', LONG])
     expect(host.querySelectorAll('[data-arg-value]')[4]!.className).not.toContain('line-clamp')
+    // PR 911 review round 1: the same button stays, as Show less, so focus stays on it (never dropped to the page).
+    const after = [...host.querySelectorAll('[data-arg-show-all]')]
+    expect(after).toEqual([button])
+    expect([button.textContent, button.getAttribute('aria-expanded'), button.getAttribute('aria-label')]).toEqual(['Show less', 'true', 'Show less of Body'])
+    expect(document.activeElement).toBe(button)
+    await act(async () => { button.click() })
+    expect([...host.querySelectorAll('[data-arg-folded]')].map(v => v.textContent)).toEqual([LONG])
+    expect([button.textContent, button.getAttribute('aria-expanded')]).toEqual(['Show all', 'false'])
+    expect(document.activeElement).toBe(button)
   })
   test('a value with a joiner shows it as sent (never escaped or stripped) and the card says so; one without has no note', async () => {
     const persian = `می${ZWNJ}خواهم`

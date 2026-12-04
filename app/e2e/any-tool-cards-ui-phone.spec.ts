@@ -75,7 +75,7 @@ for (const theme of ['light', 'dark'] as const) {
     const card = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: 'Use larkdesk_close_ticket in Larkdesk', exact: true }) })
     await expect(card).toBeVisible()
     await expect(card.locator('[data-card-unreviewed]')).toBeVisible()
-    await expect(card.locator('[data-arg]')).toHaveCount(4)
+    await expect(card.locator('[data-arg]')).toHaveCount(7)
     await card.scrollIntoViewIfNeeded()
     // Each name sits over its value, not beside it, and the whole note is on screen.
     for (const row of await card.locator('[data-arg]').all()) {
