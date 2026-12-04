@@ -40,7 +40,7 @@ export interface StartInput {
    * runner below `HELPERS_VERSION` (`startForPeer`).
    */
   subagentModel?: string | null
-  /** Prompt v9 (S-04, S-05): the server's own lines for the turn (server/prompt/turn-context.ts), put before the text. */
+  /** Prompt v9 (S-04, S-05): the server's own lines for the turn (server/prompt/turn-context.ts), put at the end, after what was sent. */
   context?: string
   /**
    * Stage 1 M2-D (N2, N14): an operation is enabled for the brand, so the run gets the `actions` MCP server (the write

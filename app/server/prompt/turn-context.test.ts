@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { FILE_REFUSAL } from '../../shared/contract/error-codes.ts'
 import { SEND_PROMPT_MAX_CHARS } from '../../shared/contract/runs.ts'
 import { PROMPT_MAX_CHARS } from '../../shared/protocol/index.ts'
-import { NOT_SAVED_NAMED, notSavedLine, shownName, timeLine, TURN_CONTEXT_MAX_CHARS, turnContext } from './turn-context.ts'
+import { NOT_SAVED_NAMED, notSavedLine, shownName, timeLine, TURN_CONTEXT_MAX_CHARS, turnContext, utcTimeLine } from './turn-context.ts'
 
 // Thursday 2026-12-03 23:30 in New York is already Friday 04:30 in UTC.
 const LATE_THURSDAY_NY = Date.UTC(2026, 11, 4, 4, 30)
@@ -28,6 +28,10 @@ describe('the time line (S-05)', () => {
 
   it('throws for a time zone the runtime does not know, so no made-up time is sent', () => {
     expect(() => timeLine(LATE_THURSDAY_NY, { timeZone: 'Mars/Olympus', role: 'admin' })).toThrow()
+  })
+
+  it("the UTC-only stand-in (facts unreadable) gives the clock's time and claims no time zone or role", () => {
+    expect(utcTimeLine(LATE_THURSDAY_NY)).toBe("[Inhouse: it's now 2026-12-04T04:30:00.000Z (UTC).]")
   })
 
   it('midnight shows as 00, never 24', () => {
@@ -53,6 +57,14 @@ describe('the not-saved line (S-04)', () => {
     ])!
     expect(line).toContain("didn't get them: `a.pdf` (over the 20 MB limit for one file), `b.csv` (past the 20 files one answer can keep), `c.png` (the save failed) and 2 more.")
     expect(line).not.toContain('d.md')
+  })
+
+  it('adds the files the runner only counted (past the first 50 of a run) to "and N more"', () => {
+    const named = [{ name: 'a.pdf', reason: FILE_REFUSAL.tooLarge }]
+    expect(notSavedLine(named, 49)).toContain("didn't get them: `a.pdf` (over the 20 MB limit for one file) and 49 more.")
+    const five = ['a', 'b', 'c', 'd', 'e'].map(n => ({ name: `${n}.md`, reason: FILE_REFUSAL.badName }))
+    expect(notSavedLine(five, 10)).toContain(' and 12 more.')
+    expect(notSavedLine(named, 0)).toContain("didn't get it:")
   })
 
   it("shows a name's plain characters only, cut short", () => {

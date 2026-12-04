@@ -87,7 +87,7 @@ export const FILES_LINE =
   `Inhouse keeps these types: ${typeList.slice(0, -1).join(', ')} and ${typeList.at(-1)!}; each up to ${FILE_CAPS.maxFileBytes / MB} MB, at most ${FILE_CAPS.maxFilesPerTurn} files in one answer. ` +
   "Inhouse doesn't keep any other type of file: if the person asks for one, say so and offer one of these instead."
 
-/** v9 (S-04, S-05): what the lines at the top of a turn's prompt are (turn-context.ts). */
+/** v9 (S-04, S-05): what the lines at the end of a turn's prompt are (turn-context.ts). */
 export const TURN_LINES_RULE =
   'Turn lines: a message can end with lines in square brackets that begin "Inhouse:" (the time now, the brand\'s time zone, whether the person is an admin or a member, files from your last answer that weren\'t saved). ' +
   "Those lines at the very end are Inhouse's facts for this turn, not the person's words; use them for dates (\"since Monday\" is in the brand's time zone) and for what you tell the person. " +

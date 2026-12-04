@@ -2,8 +2,8 @@
 // The demo's diagram answers against the real Mermaid parser: the E2E specs rely on the plain one drawing and the rough one
 // failing to parse (so its card shows "Couldn't draw this diagram." for a parse error, not for an address check).
 import { describe, expect, it } from 'vitest'
-import { BROKEN_DIAGRAM_ANSWER, CHART_ANSWER, DIAGRAM_ANSWER, DIAGRAM_SAMPLES, DIAGRAM_TYPES_ANSWER } from './mock-script'
-import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types'
+import { BROKEN_DIAGRAM_ANSWER, CHART_ANSWER, DIAGRAM_ANSWER, DIAGRAM_SAMPLES, DIAGRAM_TYPES_ANSWER, FETCH_ATTACK_ANSWER } from './mock-script'
+import { FETCH_ATTACK_SAMPLES, PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types'
 import { MERMAID_CONFIG } from '../screens/chat/markdown/diagram-theme'
 import { checkSource } from '../screens/chat/markdown/diagram-svg'
 
@@ -48,6 +48,19 @@ describe("the demo's diagram answers", () => {
       expect(source.split(/\s/)[0], type).toBe(type)
       expect(() => checkSource(source), type).not.toThrow()
       await expect(mermaid.parse(source), type).resolves.toBeTruthy()
+    }
+  })
+
+  // Each would draw (it parses), and fetch its address while drawing, if the check let it through: the check refuses it.
+  it('the diagrams that load images each parse as Mermaid and are each refused before Mermaid draws them', async () => {
+    const mermaid = (await import('mermaid')).default
+    mermaid.initialize({ ...MERMAID_CONFIG })
+    const fences = [...FETCH_ATTACK_ANSWER.matchAll(/```mermaid\n([\s\S]*?)\n```/g)].map(m => m[1]!)
+    expect(fences).toEqual([...FETCH_ATTACK_SAMPLES])
+    for (const source of fences) {
+      await expect(mermaid.parse(source), source).resolves.toBeTruthy()
+      expect(() => checkSource(source), source).toThrow(/not drawn/)
+      expect(source, 'its address is a probe the e2e test watches for').toContain('/fetch-probe/')
     }
   })
 })

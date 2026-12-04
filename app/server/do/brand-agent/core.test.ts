@@ -25,6 +25,7 @@ import { GRACE_MS, INACTIVITY_MS, PUSH_SILENT_MS, RELEASE_WAIT_MS } from './core
 import type { Refusal } from './ports.ts'
 import { hashRunToken } from './tokens.ts'
 import { SYSTEM_PROMPT_V2 } from '../../prompt/system.ts'
+import { utcTimeLine } from '../../prompt/turn-context.ts'
 import { StoreUnavailableError } from '../../db/sql.ts'
 import { MEMBER, MIN, OTHER, SEC, deferred, ev, fullAnswer, inAgent, settle, typesOf } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
@@ -105,7 +106,8 @@ describe('admission (4.3)', () => {
     await settle()
     const rs = h.pool.calls.find(c => c.method === 'place')!.args[0] as { attachments: string[]; prompt: string }
     expect(rs.attachments).toEqual(['inputs/f_AAAAAAAAAAAAAAAAAAAAAA-real.pdf'])
-    expect(rs.prompt).toBe('question key-att01\n\nAttached file: inputs/f_AAAAAAAAAAAAAAAAAAAAAA-real.pdf')
+    // The file line, then Inhouse's own time line last (v9, S-04: an attachment's name never ends the prompt).
+    expect(rs.prompt).toBe(`question key-att01\n\nAttached file: inputs/f_AAAAAAAAAAAAAAAAAAAAAA-real.pdf\n\n${utcTimeLine(h.clock.now)}`)
     const queued = h.events(a.runId).find(e => e.type === 'turn.queued')
     expect(queued).toMatchObject({ attachments: [{ fileId: 'f_AAAAAAAAAAAAAAAAAAAAAA', name: 'real.pdf' }] })
     expect(refusal(await h.submit('c1', 'key-att02', { attachments: [{ fileId: 'f_BBBBBBBBBBBBBBBBBBBBBB', name: 'x.pdf' }] }))).toEqual({ code: 'invalid' })

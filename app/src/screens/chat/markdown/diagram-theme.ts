@@ -7,7 +7,7 @@ import type { MermaidConfig } from 'mermaid'
 const MERMAID_SECURE = ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering', 'maxEdges']
 const SECURE: string[] = [
   ...MERMAID_SECURE, 'htmlLabels', 'flowchart', 'theme', 'themeCSS', 'themeVariables', 'fontFamily', 'altFontFamily',
-  'look', 'layout', 'arrowMarkerAbsolute', 'darkMode', 'journey',
+  'look', 'layout', 'arrowMarkerAbsolute', 'darkMode', 'journey', 'dompurifyConfig',
 ]
 
 /**
@@ -17,7 +17,8 @@ const SECURE: string[] = [
  *   `tidySvg` refuses those, and the card shows the source.
  * - `secure`: Mermaid's defaults plus every key that changes the look or how labels are drawn, so only this config sets
  *   them: HTML labels (root and `flowchart`, which holds the deprecated `flowchart.htmlLabels`), the theme and its CSS,
- *   fonts, the look, the layout engine, and absolute marker addresses. Mermaid drops a secure key from a diagram's own
+ *   fonts, the look, the layout engine, absolute marker addresses, and Mermaid's DOMPurify options (a diagram could
+ *   otherwise widen what its labels may hold). Mermaid drops a secure key from a diagram's own
  *   config at any depth.
  * - `suppressErrorRendering`: a bad diagram throws and the caller shows the source; Mermaid draws no error figure of its own.
  * - `theme: 'base'`: the only theme that takes `themeVariables`, set per draw (below).

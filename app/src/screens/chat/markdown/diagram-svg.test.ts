@@ -146,17 +146,47 @@ describe('checkSource', () => {
     ['image-set () with a space', 'flowchart LR\n  classDef x background:image-set ("/x" 1x)'],
     ['a style url (x) with a space', 'flowchart LR\n  style A fill:url (x)'],
     ['a url( split across a line', 'flowchart LR\n  classDef x background:url\n(/x)'],
-  ])('refuses %s', (_, source) => { expect(() => checkSource(source)).toThrow(/address/) })
+  ])('refuses %s', (_, source) => { expect(() => checkSource(source)).toThrow(/url\(, image-set\(, image\(, src\(, @import or a backslash/) })
+
+  // Mermaid 12.3.0 fetches these while it lays the figure out, before tidySvg sees it: each must never reach Mermaid.
+  it.each([
+    ['a flowchart image shape (the reported one)', 'flowchart LR\n  A@{ img: "/cdn-cgi/access/logout", label: "x" }', /image \(img\)/],
+    ['an image shape with a quoted key', 'flowchart LR\n  A@{ "img": "/x", label: "Hero", pos: "t", w: 60, h: 60 }', /image \(img\)/],
+    ["an image shape with a single-quoted key", "flowchart LR\n  A@{ label: 'x', 'img': '/x' }", /image \(img\)/],
+    ['an image shape in block form', 'flowchart LR\n  A@{\n    label: "Logo"\n    img: /x\n  }', /image \(img\)/],
+    ['an image shape after a } inside a label', 'flowchart LR\n  A@{ label: "a } b", img: "/x" }', /image \(img\)/],
+    ['an image shape with a space before the brace', 'flowchart LR\n  A@ { img: "/x" }', /image \(img\)/],
+    ['an image shape as a YAML explicit key', 'flowchart LR\n  A@{ ? img\n  : /x }', /image \(img\)/],
+    ['an IMG key in capitals', 'flowchart LR\n  A@{ IMG: "/x" }', /image \(img\)/],
+    ['an <img> in a label', 'flowchart LR\n  A["<img src=\'/x\'>"] --> B', /HTML tag/],
+    ['an <IMG> in capitals', 'flowchart LR\n  A["<IMG SRC=/x>"] --> B', /HTML tag/],
+    ['an <image href> in a label', 'flowchart LR\n  A["<svg><image href=\'/x\'/></svg>"]', /HTML tag/],
+    ['an <img> after an annotation', 'stateDiagram-v2\n  state c <<choice>>\n  note right of c : <<<img src=/x>>', /HTML tag/],
+    ['an <img> in a sequence note', 'sequenceDiagram\n  A->>B: hi\n  Note over A: <img src=/x>', /HTML tag/],
+    ['an <img> in a markdown string', 'flowchart LR\n  A["`**x** <img src=/x>`"]', /HTML tag/],
+    ['a closing tag', 'flowchart LR\n  A["x</p><img src=/x>"]', /HTML tag/],
+    ["a sequence participant's icon property", 'sequenceDiagram\n  participant A\n  properties A: {"icon": "/x"}\n  A->>A: hi', /properties or details/],
+    ['the property line in capitals, after a semicolon', 'sequenceDiagram\n  participant A; PROPERTIES A: {"icon": "/x"}', /properties or details/],
+    ["a sequence participant's details (read from the page)", 'sequenceDiagram\n  participant A\n  details A: some-element-id', /properties or details/],
+  ])('refuses %s', (_, source, reason) => { expect(() => checkSource(source)).toThrow(reason) })
 
   it('lets an ordinary diagram through', () => {
     expect(() => checkSource('flowchart LR\n  A[Customer asks for a refund] --> B{Approved?}\n  classDef warm stroke-width:2px')).not.toThrow()
   })
 
   it.each([
+    ['an image shape label with no img key', 'flowchart LR\n  A@{ shape: rect, label: "Hero image (front)" }'],
+    ['a line break tag', 'flowchart LR\n  A[Two<br>lines] --> B[Three<br/>more<BR />lines]'],
+    ['state annotations', 'stateDiagram-v2\n  state c <<choice>>\n  state f <<fork>>\n  [*] --> c'],
+    ['arrows with <', 'flowchart LR\n  A <--> B\n  B <-.-> C\n  C <==> D'],
+    ['sequence arrows', 'sequenceDiagram\n  A<<->>B: both ways\n  A-->>B: dotted'],
+    ['a less-than with a space', 'flowchart LR\n  A[Spend < budget] --> B[Margin > 20%]'],
+    ['a journey task named "Details"', 'journey\n  section Plan\n    Details of the order: 5: Me\n    properties check: 3: Me'],
+    ['shape data with img inside a word', 'flowchart LR\n  A@{ label: "IMG_1234 upload" } --> B@{ label: "Check imgs" }'],
     ['a label with "image (front)"', 'flowchart LR\n  A[Hero image (front)] --> B[Product page]'],
     ['a label with "src (raw)"', 'flowchart LR\n  A[Photo src (raw)] --> B[Edited]'],
     ['a pie slice named "Image ads"', 'pie title Spend\n  "Image (static) ads" : 40\n  "Video" : 60'],
-  ])('draws %s (S-02: prose with a space before the bracket is not CSS)', (_, source) => {
+  ])('draws %s (S-02: prose that only looks like CSS, HTML or an image shape is not refused)', (_, source) => {
     expect(() => checkSource(source)).not.toThrow()
   })
 })

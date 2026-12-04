@@ -6,7 +6,7 @@ import { listNames } from '../state/derive'
 import type { RoutineCard, SeedTurn, SkillCard, SkillDef, ToolsData, MessagePart, Instant, ChatThread, AgentState, AgentData, DemoContext } from './types'
 import type { Script, RunInfo } from './mock'
 import { webFetchMode } from '../../shared/contract/settings-table'
-import { PROMPT_DIAGRAM_TYPES, type PromptDiagramType } from '../../shared/diagram-types'
+import { FETCH_ATTACK_SAMPLES, PROMPT_DIAGRAM_TYPES, type PromptDiagramType } from '../../shared/diagram-types'
 import type { TraceKey } from './data'
 
 const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -411,6 +411,13 @@ const HOSTILE_DIAGRAM_ANSWER = [
   '```',
 ].join('\n')
 
+/** Asked for the diagrams that load images, the agent answers with FETCH_ATTACK_SAMPLES (shared/diagram-types.ts), one fence each. */
+const FETCH_ATTACK_ASK = /\bdiagrams that load images\b/i
+export const FETCH_ATTACK_ANSWER = [
+  'Diagrams that try to load images:',
+  ...FETCH_ATTACK_SAMPLES.flatMap(source => ['', '```mermaid', source, '```']),
+].join('\n')
+
 /**
  * Asked for a rough diagram, the agent answers with a Mermaid fence Mermaid can't parse (an arrow with nothing after it).
  * The E2E test checks the card says it couldn't draw it and shows the source instead.
@@ -675,6 +682,9 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
   }
   if (BROKEN_DIAGRAM_ASK.test(q)) {
     return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(BROKEN_DIAGRAM_ANSWER)] }
+  }
+  if (FETCH_ATTACK_ASK.test(q)) {
+    return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(FETCH_ATTACK_ANSWER)] }
   }
   if (DIAGRAM_TYPES_ASK.test(q)) {
     return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(DIAGRAM_TYPES_ANSWER)] }

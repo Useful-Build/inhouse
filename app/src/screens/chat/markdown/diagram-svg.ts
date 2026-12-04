@@ -17,17 +17,39 @@ const HREF = /^(xlink:)?href$/i
  */
 const UNSAFE_CSS = /url\(\s*(?!['"]?#)|image-set\(|image\(|src\(|@import|\\/i
 
+/** Shape data (`A@{ ... }`) that names `img`: Mermaid loads the address (`new Image()`, then an `<image>`) while it lays the shape out. */
+const SHAPE_IMAGE = /@\s*\{[\s\S]*\bimg\b/i
+/** An HTML tag other than `<br>`, once `<<choice>>`-style annotations are taken out. */
+const HTML_TAG = /<\/?(?!br\b)[a-z]/i
+const ANNOTATION = /<<[\w-]+>>/g
+/** A sequence diagram's `properties A: {...}` (an `icon` address becomes an `<image>`) or `details A: id` (reads the page). */
+const ACTOR_EXTRAS = /(?:^|;)[ \t]*(?:properties|details)[ \t]+[^:\n;]+:/im
+
 /**
- * Refuses a diagram whose own text names an address in CSS (`url(`, `image-set(`, `image(`, `src(`, `@import`) or holds a
- * backslash (a CSS escape can spell any of those). Mermaid lays a figure out in the live page before returning it, so a
- * `classDef` or `style` line's address would be fetched (same-origin ones with the session's cookies) before `tidySvg`
- * ever sees the figure: such a diagram is not drawn at all, and the card shows its source.
+ * Refuses a diagram Mermaid would make fetch something while it draws. Mermaid lays a figure out in the live page before
+ * returning it, so an address in it is fetched (same-origin ones with the session's cookies, which the CSP allows) before
+ * `tidySvg` ever sees the figure: such a diagram is not drawn at all, and the card shows its source. Mermaid 12.3.0's
+ * ways in, each refused here:
+ * - CSS in a `classDef`, `style` or config: `url(`, `image-set(`, `image(`, `src(`, `@import`, and any backslash (a CSS
+ *   escape can spell any of those; it also turns off KaTeX, whose `\includegraphics` loads an image).
+ * - A flowchart shape's image (`A@{ img: "/x" }`, any key form): the image shape loads it to measure it.
+ * - HTML in a label (`<img src>`, `<image href>`, `<svg>` ...): DOMPurify keeps a same-origin image, and several diagram
+ *   types put a label in the page as HTML. `<br>` and `<<annotations>>` stay.
+ * - A sequence participant's `properties` (an `icon` address becomes an `<image>`) and `details` (reads a page element).
+ * Not refused, because none of them fetches: icon names (`icon:`, `::icon()`, architecture services) draw from icon sets
+ * built into Mermaid's code (no pack with a loader is registered, so an unknown name draws Mermaid's "?" icon); and
+ * `click`/`href` links (strict mode drops callbacks, a link fetches nothing until clicked, and `tidySvg` unwraps it).
  * S-02: `image(` and `src(` count only with nothing between the word and the bracket, which is how CSS reads a function,
  * so a label such as "Hero image (front)" draws. `url` and `image-set` stay refused with any space before the bracket.
  */
 export function checkSource(source: string): void {
   if (/url\s*\(|image-set\s*\(|image\(|src\(|@import|\\/i.test(source)) {
-    throw new Error('The diagram names an address in its style, so it is not drawn')
+    throw new Error('The diagram contains url(, image-set(, image(, src(, @import or a backslash, so it is not drawn')
+  }
+  if (SHAPE_IMAGE.test(source)) throw new Error('The diagram gives a shape an image (img), so it is not drawn')
+  if (HTML_TAG.test(source.replace(ANNOTATION, ''))) throw new Error('The diagram holds an HTML tag other than <br>, so it is not drawn')
+  if (/\bsequenceDiagram\b/i.test(source) && ACTOR_EXTRAS.test(source)) {
+    throw new Error("The diagram sets a participant's properties or details, so it is not drawn")
   }
 }
 

@@ -3,15 +3,30 @@
 // chart answer draws its pie slices and chart series in the brand's chart colours, in light and in dark. The parse of each
 // sample is unit-tested (src/agent/mock-diagrams.test.ts); the layout needs a browser, so drawing is here.
 import { expect, fxFor, test } from './support/fx.js'
-import type { Locator, Page } from '@playwright/test'
-import { PROMPT_DIAGRAM_TYPES } from '../shared/diagram-types.ts'
+import type { Locator, Page, Request } from '@playwright/test'
+import { FETCH_ATTACK_SAMPLES, PROMPT_DIAGRAM_TYPES } from '../shared/diagram-types.ts'
 
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 
-async function ask(page: Page, question: string, theme: 'light' | 'dark' = 'light') {
+/**
+ * Every request the page makes from now on that is not the app's own code: a script, stylesheet or font under the
+ * build's `/assets/` (Mermaid's chunks load with the first diagram). Anything else while diagrams render is a fetch a
+ * diagram caused (an image shape, an image in a label, an address in a style), with the session's cookies.
+ */
+function strayRequests(page: Page): string[] {
+  const stray: string[] = []
+  page.on('request', (r: Request) => {
+    const own = new URL(r.url()).pathname.startsWith('/assets/') && ['script', 'stylesheet', 'font'].includes(r.resourceType())
+    if (!own) stray.push(`${r.resourceType()} ${r.url()}`)
+  })
+  return stray
+}
+
+async function ask(page: Page, question: string, theme: 'light' | 'dark' = 'light', watch?: (page: Page) => void) {
   await fxFor(page, undefined).seed({ scenario: 'Normal', theme, demo: { ambient: 'Always' } })
   await page.goto('/?demo#/today')
   await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(question)
+  watch?.(page)
   await page.keyboard.press('Enter')
   await expect(log(page)).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 })
 }
@@ -19,7 +34,8 @@ async function ask(page: Page, question: string, theme: 'light' | 'dark' = 'ligh
 test('Diagram types: one of each type the prompt names draws as a figure, none falls back to its source', async ({ page }) => {
   const logged: string[] = []
   page.on('console', m => { if (m.type() === 'error') logged.push(m.text()) })
-  await ask(page, 'Show me one of each diagram type')
+  let stray: string[] = []
+  await ask(page, 'Show me one of each diagram type', 'light', p => { stray = strayRequests(p) })
   const cards = log(page).locator('[data-md-diagram]')
   await expect(cards).toHaveCount(PROMPT_DIAGRAM_TYPES.length)
   // Soft, so one run names every type that fails (the list in shared/diagram-types.ts then drops it).
@@ -30,7 +46,27 @@ test('Diagram types: one of each type the prompt names draws as a figure, none f
     await expect.soft(card.getByText("Couldn't draw this diagram."), `${type} has no failure line`).toHaveCount(0)
   }
   expect(logged.filter(t => t.includes('could not draw diagram')), 'no diagram failed to draw').toEqual([])
+  // Drawing every supported type fetches nothing but Mermaid's own code.
+  expect(stray, 'no request while the diagrams drew').toEqual([])
   await page.screenshot({ path: test.info().outputPath('diagram-types.png'), fullPage: true })
+})
+
+test('Diagram types: a diagram that would load an image is not drawn, shows its source, and the page fetches nothing', async ({ page }) => {
+  const logged: string[] = []
+  page.on('console', m => { if (m.type() === 'error') logged.push(m.text()) })
+  let stray: string[] = []
+  await ask(page, 'Show me the diagrams that load images', 'light', p => { stray = strayRequests(p) })
+  const cards = log(page).locator('[data-md-diagram]')
+  await expect(cards).toHaveCount(FETCH_ATTACK_SAMPLES.length)
+  for (const [i, source] of FETCH_ATTACK_SAMPLES.entries()) {
+    const card = cards.nth(i)
+    await expect.soft(card, `${source} is refused`).toHaveAttribute('data-state', 'failed', { timeout: 30_000 })
+    await expect.soft(card.locator('svg'), `${source} has no figure`).toHaveCount(0)
+    await expect.soft(card.locator('[data-md-code]'), `${source} shows its source`).toContainText(source.split('\n')[0]!)
+  }
+  // One logged failure per card. Each is the check's refusal, not a parse error: every sample parses (mock-diagrams.test.ts).
+  expect(logged.filter(t => t.includes('could not draw diagram'))).toHaveLength(FETCH_ATTACK_SAMPLES.length)
+  expect(stray, 'no request while the diagrams rendered').toEqual([])
 })
 
 /** A colour as the page computes it (rgb()), from any CSS colour: a token's value or an element's fill. */

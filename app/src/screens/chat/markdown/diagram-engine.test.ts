@@ -27,10 +27,13 @@ describe('the diagram engine', () => {
     expect(mermaid.loaded).toBe(1)
   })
 
-  it('never hands Mermaid a diagram that names an address in its style (Mermaid lays it out in the live page first)', async () => {
+  it.each([
+    ['an address in its style', 'stateDiagram-v2\n  classDef x background-image:url(/logout)\n  class A x', /url\(/],
+    ['an image shape', 'flowchart LR\n  A@{ img: "/cdn-cgi/access/logout", label: "x" }', /image \(img\)/],
+  ])('never hands Mermaid a diagram with %s (Mermaid lays it out in the live page first)', async (_, source, reason) => {
     const { drawDiagram } = await import('./diagram-engine')
     mermaid.render.mockResolvedValue({ svg: '<svg/>' })
-    await expect(drawDiagram('stateDiagram-v2\n  classDef x background-image:url(/logout)\n  class A x', 'ih-diagram-h', 'Diagram 1', theme)).rejects.toThrow(/address/)
+    await expect(drawDiagram(source, 'ih-diagram-h', 'Diagram 1', theme)).rejects.toThrow(reason)
     expect(mermaid.render).not.toHaveBeenCalled()
     expect(mermaid.initialize).not.toHaveBeenCalled()
   })
@@ -47,7 +50,7 @@ describe('the diagram engine', () => {
     // A diagram's own init or frontmatter can't change how labels are drawn, the theme or its CSS (Mermaid's defaults kept, and our themeCSS).
     const { secure } = mermaid.initialize.mock.calls[0][0] as { secure: string[] }
     for (const key of ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering', 'maxEdges',
-      'htmlLabels', 'flowchart', 'theme', 'themeCSS', 'themeVariables', 'fontFamily', 'altFontFamily', 'look', 'layout', 'arrowMarkerAbsolute']) {
+      'htmlLabels', 'flowchart', 'theme', 'themeCSS', 'themeVariables', 'fontFamily', 'altFontFamily', 'look', 'layout', 'arrowMarkerAbsolute', 'dompurifyConfig']) {
       expect(secure, key).toContain(key)
     }
     expect(mermaid.render).toHaveBeenCalledWith('ih-diagram-x', 'flowchart LR\n A-->B')

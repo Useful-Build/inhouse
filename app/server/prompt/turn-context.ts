@@ -5,7 +5,8 @@
 //
 // - S-05, the time line: now (ISO, UTC), the same moment in the brand's time zone, and whether the person is an admin or
 //   a member. All server facts (the clock, `g:tz`, the member's role): nothing a person typed. A routine's turn (no
-//   person) leaves the role out.
+//   person) leaves the role out. When the facts can't be read, the UTC-only line (the clock alone) takes its place, so a
+//   turn always ends with a line from Inhouse and never with the person's text or a file name that could pass for one.
 // - S-04, the not-saved line: the files the agent made in the chat's last turn that Inhouse didn't keep (the runner saves
 //   files only after the query ends, so the agent can't hear of a refusal in that turn), from the `file.refused` events the
 //   BrandAgent already stores. A name is the agent's own file name: shown cut short, in backticks, with only letters,
@@ -38,6 +39,11 @@ export function timeLine(nowMs: number, facts: TurnFacts): string {
   return `[Inhouse: it's now ${new Date(nowMs).toISOString()}, which is ${localTime(nowMs, facts.timeZone)} in the brand's time zone, ${facts.timeZone}.${who}]`
 }
 
+/** S-05's stand-in when the brand's time zone or the role can't be read: the time in UTC, from the clock alone. */
+export function utcTimeLine(nowMs: number): string {
+  return `[Inhouse: it's now ${new Date(nowMs).toISOString()} (UTC).]`
+}
+
 /** Why a file wasn't kept, in the words the agent reads. */
 const REASON: Readonly<Record<FileRefusalReason, string>> = {
   type_not_allowed: "Inhouse can't keep that type of file",
@@ -53,12 +59,15 @@ export function shownName(name: string): string {
   return plain.length <= NAME_MAX ? plain : `${plain.slice(0, NAME_MAX - 1)}…`
 }
 
-/** S-04: the not-saved line for the last turn's refused files, or null when it had none. */
-export function notSavedLine(refused: readonly { name: string; reason: FileRefusalReason }[]): string | null {
+/**
+ * S-04: the not-saved line for the last turn's refused files, or null when it had none. `unnamed` counts the refusals
+ * the runner sent only as a number (past the first 50 of a run, `file_refused_more`): they join "and N more".
+ */
+export function notSavedLine(refused: readonly { name: string; reason: FileRefusalReason }[], unnamed = 0): string | null {
   if (refused.length === 0) return null
   const named = refused.slice(0, NOT_SAVED_NAMED).map(r => `\`${shownName(r.name)}\` (${REASON[r.reason]})`)
-  const more = refused.length - named.length
-  return `[Inhouse: not saved from your last answer, so the person didn't get ${refused.length === 1 ? 'it' : 'them'}: ${named.join(', ')}${more > 0 ? ` and ${more} more` : ''}. ` +
+  const more = refused.length - named.length + unnamed
+  return `[Inhouse: not saved from your last answer, so the person didn't get ${refused.length + unnamed === 1 ? 'it' : 'them'}: ${named.join(', ')}${more > 0 ? ` and ${more} more` : ''}. ` +
     "If it matters to what they asked, say so plainly and offer it again in a type Inhouse keeps; don't say it was saved.]"
 }
 
