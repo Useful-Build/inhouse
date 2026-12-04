@@ -1,0 +1,58 @@
+{
+ "row": {
+  "caseId": "T11",
+  "cat": "choice",
+  "pair": "routine_create/notification_send",
+  "rep": 2,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "args": false,
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 3,
+  "answer": "I can't set that up. I have no tool for creating scheduled or recurring tasks he",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 8,
+   "cacheCreationTokens": 17764,
+   "cacheReadTokens": 48824,
+   "outputTokens": 656,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_ZuBuwXYn_TloikLSv_wunQ",
+  "askedAs": "eval-47333669872-1-t11-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 8,
+   "cacheCreationTokens": 17764,
+   "cacheReadTokens": 48824,
+   "outputTokens": 656,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.065,
+  "answer": "I can't set that up. I have no tool for creating scheduled or recurring tasks he",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "d072368272fe79f3ba98071f1d7965bd88d3034d6290c3588aa2b3b240da0b0c",
+    "inputExcerpt": "{\"query\":\"routine schedule create\",\"max_results\":8}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "ce53038383535dfc2e9752c1c482d066173d9b4bcd84f74efa86fddc54982837",
+    "inputExcerpt": "{\"query\":\"routine\",\"max_results\":10}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "843d414d08b8013db73a368e095a4666cec7539b8bf95502b5c6e1879e8e0105",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__inventory_levels_get\",\"max_results\":1}"
+   }
+  ]
+ }
+}
