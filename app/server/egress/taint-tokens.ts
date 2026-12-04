@@ -4,6 +4,7 @@ export {
   extractArgCandidates,
   extractTokens,
   extractUrlTokens,
+  FILE_TAINT_MAX_TOKENS,
   isTextLikeContentType,
   MAX_ARG_CANDIDATES,
   MAX_SCAN_BYTES,
