@@ -411,7 +411,7 @@ function Thread() {
         </div>
       ) : (
         // Keyed by chat: each chat opens on its own (at its last question), and opening one doesn't read out its whole history.
-        <ThreadScroller key={threadKey} live={thinking} className="min-h-0 flex-1">
+        <ThreadScroller key={threadKey} hold={thinking || revealing.size > 0} viewport={viewport} className="min-h-0 flex-1">
           <ThreadViewport ref={viewport} className="px-(--app-pad-x)">
             <div className="mx-auto flex w-full max-w-chat-column flex-col pt-2">
               {/* Outside the log: earlier messages load above the first row, and the view keeps its place. */}

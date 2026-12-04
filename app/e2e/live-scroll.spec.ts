@@ -1,9 +1,12 @@
 // While an answer is live the view never follows its end (U-02, option A): the question asked stays where it settled for
-// the whole turn, the answer grows on below it, and the reader scrolls down or taps Jump to latest. The demo's query answer
-// (one text part: a code block and a wide table, taller than the view) is asked in a sample chat at desktop and phone
-// width, with every animation frame sampled in the page. It would fail if: the view moved at any frame from the question
-// settling to a second after the answer's last words (auto-follow back on while live, or at the turn's end); the question
-// didn't settle near the top; the turn ended with the view at the bottom; or Jump to latest didn't take the reader there.
+// the whole turn, the answer grows on below it, and the reader scrolls down or taps Jump to latest. It would fail if:
+//  - the view moved at any frame from the question settling to a second after the answer's last words (the query answer:
+//    one text part whose words are still being revealed after the turn ends, outgrowing the room held under the question,
+//    where following came back with the turn's end and jumped to the end), at desktop and phone width;
+//  - Jump to latest, tapped while the answer is still live, didn't reach the end, or the answer's growth after it moved the
+//    view (it goes to the end once and doesn't follow);
+//  - a Retry from the bottom of the chat, after a stopped partial answer (it adds no new question to pin), followed the new
+//    answer or snapped to the end when it ended (following left on from before the turn).
 import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
 
@@ -81,3 +84,92 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['pho
     await expect(jump(page)).toHaveCount(0)
   })
 }
+
+/** The scroll box's state, and whether the answer is live (Stop), its words still coming (busy) and Jump to latest shows. */
+const state = (page: Page) => page.evaluate(() => {
+  const logEl = document.querySelector('[role="log"]')!
+  const vp = logEl.closest('[data-slot=message-scroller-viewport]')!
+  return {
+    scroll: vp.scrollTop, below: vp.scrollHeight - vp.scrollTop - vp.clientHeight,
+    stop: !!document.querySelector('[data-composer] [data-composer-send][aria-label="Stop"]'),
+    busy: logEl.getAttribute('aria-busy') === 'true',
+    jump: !!document.querySelector('button[aria-label="Jump to latest"]'),
+  }
+})
+type State = Awaited<ReturnType<typeof state>>
+/** App time in steps of 50 ms (the demo's notes, steps and words all run on it), until `done` or `max` steps. */
+async function stepUntil(page: Page, done: (s: State) => boolean, max = 400): Promise<State[]> {
+  const seen: State[] = []
+  for (let i = 0; i < max; i++) {
+    const s = await state(page)
+    seen.push(s)
+    if (done(s)) return seen
+    await page.clock.runFor(50)
+  }
+  throw new Error(`not reached in ${max * 50} ms of app time: ${JSON.stringify(seen.at(-1))}`)
+}
+
+// The purchase orders answer (a note, a table, a note, then the answer, each 800 ms apart) in a short phone view: it runs
+// past the view while Stop still shows. The clock is paused, so the turn stays live while the test looks. At its end the
+// notes fold into the steps row, so what sits above the answer shrinks: the fold's hold, or the browser keeping the view
+// inside the shorter thread, may move the view up. Following moves it down, so these check it never moves down.
+const PO_Q = 'Which purchase orders are running late?'
+async function openShort(page: Page) {
+  await page.setViewportSize({ width: 390, height: 560 })
+  await page.clock.install()
+  await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
+  await page.goto('/?demo#/chats/refunds')
+  await expect(log(page).getByText('Refund requests rose').first()).toBeVisible()
+  await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
+}
+const send = async (page: Page, q: string) => {
+  await page.getByRole('textbox', { name: 'Message Inhouse' }).fill(q)
+  await page.locator('[data-composer] [data-composer-send]').click()
+}
+/** The turn is over and its words are all in, plus a second of app time: what follows the end (the fold, the trace). */
+async function toRest(page: Page): Promise<State[]> {
+  const seen = await stepUntil(page, s => !s.stop && !s.busy)
+  for (let i = 0; i < 20; i++) { await page.clock.runFor(50); seen.push(await state(page)) }
+  return seen
+}
+
+test('Jump to latest while the answer is live goes to the end once; the answer then grows on below without moving the view', async ({ page }) => {
+  await openShort(page)
+  await send(page, PO_Q)
+  // Live, and running past the view.
+  const before = await stepUntil(page, s => s.stop && s.jump)
+  expect(before.at(-1)!.stop, 'Jump to latest shows while the answer is live').toBe(true)
+  await jump(page).click()
+  const landed = await state(page)
+  expect(landed.stop, 'still live when tapped').toBe(true)
+  expect(landed.below).toBeLessThanOrEqual(1)
+  // The rest of the turn: the answer runs on below, and the view never goes down after it.
+  const after = await toRest(page)
+  const down = after.filter(s => s.scroll > landed.scroll + 0.5)
+  expect(down.slice(0, 3), `the view followed from scrollTop ${landed.scroll}`).toEqual([])
+  expect(after.some(s => s.stop && s.below > 1), 'the answer grew on below the view while live').toBe(true)
+})
+
+test('Retry from the bottom after a stopped answer: the new answer is not followed, and its end does not snap the view', async ({ page }) => {
+  await openShort(page)
+  await send(page, PO_Q)
+  // Stopped after its first note: a partial answer and the stopped note with Retry.
+  await expect.poll(async () => { await page.clock.runFor(50); return log(page).locator('[data-note]').count() }, { intervals: [25] }).toBeGreaterThan(0)
+  await page.locator('[data-composer] [data-composer-send][aria-label="Stop"]').click()
+  const retry = log(page).getByRole('button', { name: 'Retry' })
+  await expect.poll(async () => { await page.clock.runFor(50); return retry.count() }, { intervals: [25] }).toBe(1)
+  await stepUntil(page, s => !s.stop && !s.busy)
+  // To the bottom of the chat.
+  await log(page).evaluate(el => { const v = el.closest('[data-slot=message-scroller-viewport]')!; v.scrollTop = v.scrollHeight })
+  await expect.poll(async () => (await state(page)).below).toBeLessThanOrEqual(1)
+  await retry.click()
+  // Its rows settle (the stopped rows go, the new question and answer come), then the view must hold to the end.
+  const start = await stepUntil(page, s => s.stop)
+  for (let i = 0; i < 3; i++) await page.clock.runFor(50)
+  const settled = await state(page)
+  expect(settled.stop, 'the retried answer is live').toBe(true)
+  const after = await toRest(page)
+  const down = after.filter(s => s.scroll > settled.scroll + 0.5)
+  expect(down.slice(0, 3), `the view followed from scrollTop ${settled.scroll} (${start.length} steps to Stop)`).toEqual([])
+  expect(after.some(s => s.below > 1 && s.jump), 'the answer ran on below the view, with Jump to latest').toBe(true)
+})
