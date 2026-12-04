@@ -81,18 +81,56 @@ test('a header that is not one stops the walk', () => {
   expect(walk.stopped).toBe(true)
 })
 
-// GIF (S-16): by its bytes, and a name that says GIF over other bytes is never kept as text.
+// GIF (S-16): by its bytes (a decodable 1x1 GIF, checked with `file` and `sips`), and a name that says GIF over other
+// bytes is never kept. A signature alone is no GIF: its blocks must hold up, or text after it would skip the text checks.
 const ascii = (s: string) => new TextEncoder().encode(s)
-test('GIF87a and GIF89a are image/gif whatever the name', () => {
-  for (const sig of ['GIF87a', 'GIF89a']) {
-    for (const name of ['a.gif', 'a.png', 'a', 'a.txt']) expect(sniffType(new Uint8Array([...ascii(sig), 1, 0, 1, 0]), name), `${sig} ${name}`).toBe('image/gif')
+const hexBytes = (h: string) => new Uint8Array(h.match(/../g)!.map((x) => parseInt(x, 16)))
+const GIF_1X1 = hexBytes('47494638396101000100800000ffffff00000021f90401000000002c00000000010001000002024401003b')
+const GIF_87A = Uint8Array.from(GIF_1X1, (b, i) => (i === 4 ? 0x37 : b))
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52])
+const PDF = ascii('%PDF-1.4\n1 0 obj<<>>endobj\n%%EOF\n')
+const cat = (...p: Uint8Array[]) => Uint8Array.from(p.flatMap((x) => [...x]))
+const gif = (blocks: Uint8Array) => cat(ascii('GIF89a'), new Uint8Array([1, 0, 1, 0, 0, 0, 0]), blocks)
+
+test('a decodable GIF (87a or 89a) is image/gif whatever the name', () => {
+  for (const bytes of [GIF_1X1, GIF_87A]) for (const name of ['a.gif', 'A.GIF', 'a.png', 'a', 'a.txt']) expect(sniffType(bytes, name), name).toBe('image/gif')
+})
+test('a prefix of a GIF (cut inside a block, as the first 1 MiB of a big one is) is still image/gif', () => {
+  for (let n = 20; n < GIF_1X1.length - 1; n++) expect(sniffType(GIF_1X1.subarray(0, n), 'a.gif'), `cut at ${n}`).toBe('image/gif')
+})
+test('a PNG, a PDF and an Office zip named .gif are refused (octet-stream), and stay what they are under their own name', () => {
+  expect(sniffType(PNG, 'x.gif')).toBe('application/octet-stream')
+  expect(sniffType(PDF, 'x.gif')).toBe('application/octet-stream')
+  expect(sniffType(PNG, 'x.png')).toBe('image/png')
+  expect(sniffType(PDF, 'x.pdf')).toBe('application/pdf')
+})
+test('a GIF header followed by text is not a GIF: it is text under another name, and refused under .gif', () => {
+  for (const body of [ascii('GIF89a is a bitmap format with a long history.'), ascii('GIF89a, then text; with marks! and more'), ascii('GIF87a\n\nsecret notes')]) {
+    expect(sniffType(body, 'notes.txt')).toBe('text/plain')
+    expect(sniffType(body, 'notes.csv')).toBe('text/csv')
+    expect(sniffType(body, 'x.gif')).toBe('application/octet-stream')
   }
 })
-test('a .gif that is not a GIF is not text: text, markup, JSON and binary all come back octet-stream', () => {
-  for (const body of [ascii('hello'), ascii('<svg xmlns="http://www.w3.org/2000/svg"/>'), ascii('<html></html>'), ascii('{"a":1}'), new Uint8Array([1, 2, 0, 3])]) {
-    expect(sniffType(body, 'fake.gif')).toBe('application/octet-stream')
-    expect(sniffType(body, 'FAKE.GIF')).toBe('application/octet-stream')
+test('a signature with a made-up block, a wrong code size, a bad extension or nothing after it is not a GIF', () => {
+  const cases: [string, Uint8Array][] = [
+    ['a signature and a few bytes', cat(ascii('GIF89a'), new Uint8Array([1, 0, 1, 0]))],
+    ['no block after the descriptor', gif(new Uint8Array(0))],
+    ['an unknown introducer', gif(new Uint8Array([0x41, 0x42]))],
+    ['an unknown extension label', gif(new Uint8Array([0x21, 0x42, 0, 0x3b]))],
+    ['a graphic control block that is not 4 bytes', gif(new Uint8Array([0x21, 0xf9, 5, 0, 0, 0, 0, 0, 0, 0x3b]))],
+    ['an image with code size 1', gif(cat(hexBytes('2c0000000001000100'), new Uint8Array([0x00, 1, 2, 0x44, 0x01, 0x00, 0x3b])))],
+    ['an image with code size 9', gif(cat(hexBytes('2c0000000001000100'), new Uint8Array([0x00, 9, 2, 0x44, 0x01, 0x00, 0x3b])))],
+    ['a trailer before any image', gif(new Uint8Array([0x3b]))],
+    ['bytes after the trailer', cat(GIF_1X1, ascii('hidden text'))],
+  ]
+  for (const [label, body] of cases) {
+    expect(sniffType(body, 'x.gif'), `${label} (.gif)`).toBe('application/octet-stream')
+    expect(sniffType(body, 'x.bin'), label).not.toBe('image/gif')
   }
-  // Near misses of the signature.
+  // An image block on its own, sized right, is one (a control: the cases above fail for their reason alone).
+  expect(sniffType(gif(cat(hexBytes('2c0000000001000100'), new Uint8Array([0x00, 2, 2, 0x44, 0x01, 0x00, 0x3b]))), 'x.gif')).toBe('image/gif')
+})
+test('a name that only looks like .gif is no .gif name', () => {
+  for (const near of ['x.gif.txt', 'gif', 'x.gifx']) expect(sniffType(ascii('hello'), near), near).toBe('text/plain')
   for (const near of ['GIF86a', 'GIF89', 'gif89a', ' GIF89a']) expect(sniffType(ascii(`${near}xxxx`), 'x.gif'), near).toBe('application/octet-stream')
 })

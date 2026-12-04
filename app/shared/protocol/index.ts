@@ -11,14 +11,15 @@ import { z } from 'zod'
 import { badFileName } from '../files/names.ts'
 import { BrandSkillFiles } from './brand-skills.ts'
 
-export const PROTOCOL_VERSION = 4
+export const PROTOCOL_VERSION = 5
 /**
  * The versions this side speaks. The rule: the current one and the one before, so a Worker one version ahead still runs
  * chats. v1 was never deployed, so the rule started at v2. v3 (P6a, brand skills) adds `RunStart.brandSkills`, optional:
  * a v2 start is a v3 start without it. v4 (Stage 1, M1-E) adds the helper keys below the same way, so one schema reads
- * v3 and v4, and v2 is no longer spoken.
+ * v3 and v4, and v2 is no longer spoken. v5 (S-16) adds `FileCaps.maxAnswerBytes`, optional, the same way, so one schema
+ * reads v4 and v5, and v3 is no longer spoken.
  */
-export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 3]
+export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 4]
 /** The first version whose `RunStart` may carry `brandSkills`. */
 export const BRAND_SKILLS_VERSION = 3
 /**
@@ -28,6 +29,11 @@ export const BRAND_SKILLS_VERSION = 3
  * (`auditEntryForPeer`, on both of the entry's wire paths: `AuditPost` and the `audit` run event).
  */
 export const HELPERS_VERSION = 4
+/**
+ * The first version whose `RunStart.fileCaps` may carry `maxAnswerBytes` (S-16). The Worker drops it for a runner below
+ * it (`startForPeer`); that runner has no total of its own, and the Worker enforces the answer's total either way.
+ */
+export const ANSWER_BYTES_VERSION = 5
 
 /** The start keys a runner below `HELPERS_VERSION` doesn't know (its strict schema would refuse the start). */
 export const HELPER_START_KEYS = ['agents', 'subagentModel', 'actions'] as const
@@ -35,8 +41,9 @@ export const HELPER_START_KEYS = ['agents', 'subagentModel', 'actions'] as const
 export const HELPER_AUDIT_KEYS = ['agentId', 'inputSha256'] as const
 
 /**
- * A start as a runner speaking `version` may get it: without `brandSkills` below `BRAND_SKILLS_VERSION`, and without
- * the helper keys below `HELPERS_VERSION`. `dropped` names what was left out (for the log).
+ * A start as a runner speaking `version` may get it: without `brandSkills` below `BRAND_SKILLS_VERSION`, without the
+ * helper keys below `HELPERS_VERSION`, and without `fileCaps.maxAnswerBytes` below `ANSWER_BYTES_VERSION`. `dropped`
+ * names what was left out (for the log).
  */
 export function startForPeer<T extends Record<string, unknown>>(start: T, version: number): { start: T; dropped: string[] } {
   const out: Record<string, unknown> = { ...start }
@@ -47,6 +54,12 @@ export function startForPeer<T extends Record<string, unknown>>(start: T, versio
   }
   if (version < BRAND_SKILLS_VERSION) drop('brandSkills')
   if (version < HELPERS_VERSION) for (const k of HELPER_START_KEYS) drop(k)
+  const caps = out.fileCaps
+  if (version < ANSWER_BYTES_VERSION && typeof caps === 'object' && caps !== null && 'maxAnswerBytes' in caps) {
+    const { maxAnswerBytes, ...rest } = caps as Record<string, unknown>
+    out.fileCaps = rest
+    if (maxAnswerBytes !== undefined) dropped.push('fileCaps.maxAnswerBytes')
+  }
   return { start: out as T, dropped }
 }
 
@@ -90,12 +103,13 @@ const Id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
 const SessionId = z.uuid()
 const Hostname = z.string().regex(/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/)
 
-/** Caps on the files a run saves from `outputs/` and restores on resume. */
+/** Caps on the files a run saves from `outputs/`, and the budget for bringing the chat's files back at its start. */
 export const FileCaps = z.strictObject({
   maxFileBytes: z.int().positive(),
   maxFilesPerTurn: z.int().positive(),
   /** The total bytes of one answer's saved files. Optional so a run start without it still parses (older fixtures); the Worker enforces it either way. */
   maxAnswerBytes: z.int().positive().optional(),
+  /** The automatic restore budget: bytes of the chat's files the runner brings into the work folder at a run's start (a per-run count in the runner, not a server limit). */
   maxRestoreBytes: z.int().nonnegative(),
   /** Allowed content types, as detected from magic bytes (e.g. `application/pdf`). */
   allowedTypes: z.array(z.string().regex(/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/)).max(64),

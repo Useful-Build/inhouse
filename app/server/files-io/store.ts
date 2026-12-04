@@ -10,7 +10,7 @@ import type { KeyedBucket } from '../db/r2-keys.ts'
 import { all, first, runBatch, stmt } from '../db/sql.ts'
 import { newFileId, streamFile } from './bytes.ts'
 import type { FileRefusal } from './bytes.ts'
-import { FILE_CAPS } from './caps.ts'
+import { FILE_CAPS, TEXT_READ_MAX_BYTES } from './caps.ts'
 
 interface Row {
   id: string
@@ -49,9 +49,11 @@ export interface OutputSlot {
   name: string
   r2Key: string
   nowMs: number
+  /** The bytes the PUT declared (its Content-Length): held on the pending row from the reservation, so what is written is counted before it is written. */
+  bytes?: number
 }
 
-export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBucket, 'put' | 'get'> }) {
+export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBucket, 'put' | 'get' | 'delete'> }) {
   return {
     /**
      * Writes a file's bytes (a stream of known length, or a buffer) under its key, with their SHA-256 (hex) when it's
@@ -59,6 +61,11 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
      */
     async putBytes(key: string, body: ReadableStream<Uint8Array> | Uint8Array<ArrayBuffer>, sha256: string | undefined, contentType: string): Promise<void> {
       await bucket.put(key, body, sha256 === undefined ? { httpMetadata: { contentType } } : { sha256, httpMetadata: { contentType } })
+    },
+
+    /** Removes bytes written for a slot that could not be confirmed (its row was gone when they finished). */
+    async deleteBytes(key: string): Promise<void> {
+      await bucket.delete(key)
     },
 
     /** A saved file's bytes, or null when R2 has none. */
@@ -72,34 +79,36 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
     },
 
     /**
-     * Takes one of the turn's output slots (8.5): one conditional insert, so two PUTs racing for the last slot can't
-     * both get it. The row is `pending` with no hash yet (`sha256 = ''`), so nothing can confirm it until it's complete.
+     * Takes one of the turn's output slots (8.5) and the bytes it declared: one conditional insert, so two PUTs racing
+     * for the last slot, or for the last bytes of the answer's total (`answer.max`, over every output row of the turn,
+     * pending ones at their declared size), can't both get it. The row is `pending` with no hash yet (`sha256 = ''`), so
+     * nothing can confirm it until it's complete. False when the turn has no slot left or the bytes don't fit.
      */
-    async reserveOutput(s: OutputSlot, maxPerTurn: number): Promise<boolean> {
+    async reserveOutput(s: OutputSlot, maxPerTurn: number, answer?: { max: number }): Promise<boolean> {
+      const bytes = s.bytes ?? 0
+      const room = answer === undefined ? '' : " AND COALESCE((SELECT SUM(bytes) FROM chat_files WHERE turn_id = ? AND kind = 'output'), 0) + ? <= ?"
       const [r] = await runBatch(db, [stmt(
         `INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_by, created_at_ms)
-         SELECT ?, ?, 'output', ?, ?, '', 0, '', ?, 'pending', ?, NULL, ?
-         WHERE (SELECT COUNT(*) FROM chat_files WHERE turn_id = ? AND kind = 'output') < ?`,
-        s.id, s.chatId, s.path, s.name, s.r2Key, s.turnId, s.nowMs, s.turnId, maxPerTurn,
+         SELECT ?, ?, 'output', ?, ?, '', ?, '', ?, 'pending', ?, NULL, ?
+         WHERE (SELECT COUNT(*) FROM chat_files WHERE turn_id = ? AND kind = 'output') < ?${room}`,
+        s.id, s.chatId, s.path, s.name, bytes, s.r2Key, s.turnId, s.nowMs, s.turnId, maxPerTurn, ...(answer === undefined ? [] : [s.turnId, bytes, answer.max]),
       )])
       return (r?.meta.changes ?? 0) === 1
     },
 
+    /** How many output rows the turn holds and their bytes (pending ones at their declared size): says why a reservation was refused. */
+    async turnOutputs(turnId: string): Promise<{ count: number; bytes: number }> {
+      const r = await first<{ n: number; b: number }>(db, stmt("SELECT COUNT(*) AS n, COALESCE(SUM(bytes), 0) AS b FROM chat_files WHERE turn_id = ? AND kind = 'output'", turnId))
+      return { count: r?.n ?? 0, bytes: r?.b ?? 0 }
+    },
+
     /**
      * The reserved output's bytes are in R2: its type, size and hash (still `pending`). False when no pending row of that
-     * id was there to change (the sweep expired it, or a purge deleted it, while the bytes were written). With
-     * `maxAnswerBytes`, the answer's other files plus this one may not pass it: then nothing changes and the answer is
-     * `'over'` (one statement, so two files finishing together can't both take the last room).
+     * id was there to change (the sweep expired it, or a purge deleted it, while the bytes were written).
      */
-    async completeOutput(id: string, f: { contentType: string; bytes: number; sha256: string }, maxAnswerBytes?: number): Promise<boolean | 'over'> {
-      const room = maxAnswerBytes === undefined ? '' : " AND COALESCE((SELECT SUM(o.bytes) FROM chat_files o WHERE o.turn_id = chat_files.turn_id AND o.kind = 'output' AND o.id != chat_files.id), 0) + ? <= ?"
-      const [r] = await runBatch(db, [stmt(
-        `UPDATE chat_files SET content_type = ?, bytes = ?, sha256 = ? WHERE id = ? AND state = 'pending'${room}`,
-        f.contentType, f.bytes, f.sha256, id, ...(maxAnswerBytes === undefined ? [] : [f.bytes, maxAnswerBytes]),
-      )])
-      if ((r?.meta.changes ?? 0) === 1) return true
-      if (maxAnswerBytes === undefined) return false
-      return (await first<{ n: number }>(db, stmt("SELECT COUNT(*) AS n FROM chat_files WHERE id = ? AND state = 'pending'", id)))?.n === 1 ? 'over' : false
+    async completeOutput(id: string, f: { contentType: string; bytes: number; sha256: string }): Promise<boolean> {
+      const [r] = await runBatch(db, [stmt("UPDATE chat_files SET content_type = ?, bytes = ?, sha256 = ? WHERE id = ? AND state = 'pending'", f.contentType, f.bytes, f.sha256, id)])
+      return (r?.meta.changes ?? 0) === 1
     },
 
     /** Frees a refused PUT's slot (only while it's still pending). */
@@ -148,7 +157,7 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
     async saveInput(f: { chatId: string; name: string; request: Request; createdBy: string; nowMs: number }): Promise<StoredFile | { refused: FileRefusal }> {
       const id = newFileId()
       const r2Key = chatFileKey(f.chatId, id)
-      const s = await streamFile(f.request, f.name, { max: FILE_CAPS.maxFileBytes, put: (body, contentType) => bucket.put(r2Key, body, { httpMetadata: { contentType } }) })
+      const s = await streamFile(f.request, f.name, { max: FILE_CAPS.maxFileBytes, textMax: TEXT_READ_MAX_BYTES, put: (body, contentType) => bucket.put(r2Key, body, { httpMetadata: { contentType } }) })
       if ('refused' in s) return s
       if ('failed' in s) throw s.failed
       const row: Row = {

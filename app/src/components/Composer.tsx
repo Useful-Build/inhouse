@@ -125,7 +125,7 @@ export function Composer({ variant, showToolsLabel }: { variant: 'today' | 'chat
     const ok: Attachment[] = []
     const bad: { name: string; reason: string }[] = []
     for (const file of files) {
-      if (file.size > MAX_MB * 1e6) bad.push({ name: file.name, reason: `Over the ${MAX_MB} MB limit` })
+      if (file.size > MAX_MB * 1e6) bad.push({ name: file.name, reason: `Over the ${MAX_MB} MB limit (20 MB for text files)` })
       else if (attachmentNameTooLong(file.name)) bad.push({ name: file.name, reason: ATTACHMENT_NAME_TOO_LONG })
       else if (have + ok.length >= MAX_FILES) bad.push({ name: file.name, reason: `Only ${MAX_FILES} files per message` })
       // The real client keeps the file until the send, which uploads it; the demo's chip is only its name and size.

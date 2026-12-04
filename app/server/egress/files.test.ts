@@ -82,14 +82,19 @@ describe('a slot row gone while the bytes were written (failure 1)', () => {
   it('answers 409 conflict, not 201: nothing the runner could confirm was kept', async () => {
     const { grant, h } = await setup()
     // The sweep's pending expiry (or a purge) deletes the pending row between the reserve and the complete.
+    let written = ''
     h.deps.files = { ...files, putBytes: async (key, body, hash, type) => {
       await files.putBytes(key, body, hash, type)
+      written = key
       await db.prepare('DELETE FROM chat_files WHERE turn_id = ?').bind(grant.turnId).run()
     } }
     const res = await putFile(h, 'outputs/gone.csv', 'g,1\n')
     expect(res.status).toBe(409)
     expect(await res.json()).toEqual({ error: 'conflict' })
     expect(await outputsOf(grant.turnId)).toBe(0)
+    // The bytes the unconfirmable slot got are deleted, not left in R2.
+    expect(written).not.toBe('')
+    expect(await env.FILES.head(written)).toBeNull()
   })
 })
 
@@ -157,58 +162,112 @@ describe('pending until confirm (failure 2)', () => {
   })
 })
 
+/** Saved output rows for a turn, written straight to D1 (as many as `sizes` has; each of that many bytes). */
+const give = async (turnId: string, chatId: string, sizes: number[], state: 'pending' | 'saved' = 'saved') => {
+  await db.batch(sizes.map((bytes, i) => {
+    const id = `g${i}-${uniq()}`
+    return db.prepare("INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_at_ms) VALUES (?, ?, 'output', ?, ?, 'text/csv', ?, ?, ?, ?, ?, 1)")
+      .bind(id, chatId, `outputs/${id}.csv`, `${id}.csv`, bytes, id, `files/${chatId}/${id}`, state, turnId)
+  }))
+}
+/** A PUT whose body is a counting stream (`pulled` is how many bytes anything read from it) of the declared length. */
+const streamedPut = (h: Awaited<ReturnType<typeof harness>>, path: string, text: string) => {
+  const bytes = enc.encode(text)
+  const probe = { pulled: 0 }
+  const body = new ReadableStream<Uint8Array>({ pull(c) { probe.pulled += bytes.length; c.enqueue(bytes); c.close() } }, { highWaterMark: 0 })
+  return sha(text).then(hash => ({
+    probe,
+    response: handleEgress(new Request(egressRequest(`/files/${path}`, { method: 'PUT', headers: { 'x-inhouse-sha256': hash, 'content-length': String(bytes.length) } }), { body, duplex: 'half' } as RequestInit), h.deps, NO_CAPTURE),
+  }))
+}
+/** The files store over an R2 bucket that counts the puts it gets. */
+const countingFiles = () => {
+  const puts: string[] = []
+  const bucket = { put: (key: string, ...rest: [never, never?]) => (puts.push(key), env.FILES.put(key, ...(rest as unknown as [ReadableStream])) ), get: env.FILES.get.bind(env.FILES), delete: env.FILES.delete.bind(env.FILES) }
+  return { puts, files: fileStore({ db, bucket: bucket as never }) }
+}
+
 describe('the last slot (failure 4)', () => {
   it('two concurrent PUTs for the last of 50 slots: exactly one 201, the other 409', async () => {
     const { grant, h } = await setup()
     expect(FILE_CAPS.maxFilesPerTurn).toBe(50)
-    // 25 files in an answer all save (S-16), and the rest up to 49 follow.
-    for (let i = 0; i < 49; i++) expect((await putFile(h, `outputs/${i}.csv`, `${i},1\n`)).status).toBe(201)
+    // 49 files already in the answer (rows written directly: 49 PUTs would only prove the slot count slowly).
+    await give(grant.turnId, grant.chatId, Array.from({ length: 49 }, () => 4))
     const statuses = (await Promise.all([putFile(h, 'outputs/a.csv', 'a,1\n'), putFile(h, 'outputs/b.csv', 'b,1\n')])).map(r => r.status).sort()
     expect(statuses).toEqual([201, 409])
     expect(await outputsOf(grant.turnId)).toBe(50)
-  }, 60_000)
+  })
 })
 
 describe("an answer's total bytes (S-16)", () => {
-  const give = async (turnId: string, chatId: string, id: string, bytes: number, state: 'pending' | 'saved' = 'saved') => {
-    await db.prepare("INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_at_ms) VALUES (?, ?, 'output', ?, ?, 'text/csv', ?, ?, ?, ?, ?, 1)")
-      .bind(id, chatId, `outputs/${id}.csv`, `${id}.csv`, bytes, id, `files/${chatId}/${id}`, state, turnId).run()
-  }
-  it('the files of one answer may add up to 200 MiB: the last byte fits, one more is over and changes nothing', async () => {
+  const MAX = FILE_CAPS.maxAnswerBytes
+  const slotOf = (turnId: string, chatId: string, bytes: number) => ({ id: `s${uniq()}`, chatId, turnId, path: 'outputs/s.csv', name: 's.csv', r2Key: `files/${chatId}/s`, nowMs: 1, bytes })
+
+  it('reserveOutput takes the declared bytes with the slot: the last byte fits, one more is refused and changes nothing; other answers are not counted', async () => {
     const chatId = await newChat()
     const turnId = `t_${uniq()}`
-    const MAX = FILE_CAPS.maxAnswerBytes
     expect(MAX).toBe(209_715_200)
-    // Three saved files of 50 MiB (the per-file cap) and a pending one that has just finished.
-    for (const i of [1, 2, 3]) await give(turnId, chatId, `a${i}${uniq()}`, FILE_CAPS.maxFileBytes)
-    const fit = `p${uniq()}`
-    await give(turnId, chatId, fit, 0, 'pending')
-    expect(await files.completeOutput(fit, { contentType: 'text/csv', bytes: FILE_CAPS.maxFileBytes, sha256: fit }, MAX)).toBe(true)
-    const over = `q${uniq()}`
-    await give(turnId, chatId, over, 0, 'pending')
-    expect(await files.completeOutput(over, { contentType: 'text/csv', bytes: 1, sha256: over }, MAX)).toBe('over')
-    expect((await db.prepare('SELECT bytes FROM chat_files WHERE id = ?').bind(over).first<number>('bytes'))).toBe(0)
-    // Another answer's files are not counted; a row gone is false, not 'over'.
-    const other = `o${uniq()}`
-    await give(`t_${uniq()}`, chatId, other, 0, 'pending')
-    expect(await files.completeOutput(other, { contentType: 'text/csv', bytes: FILE_CAPS.maxFileBytes, sha256: other }, MAX)).toBe(true)
-    expect(await files.completeOutput(`gone${uniq()}`, { contentType: 'text/csv', bytes: 1, sha256: 'x' }, MAX)).toBe(false)
-    // Without a total the old behaviour holds.
-    const free = `r${uniq()}`
-    await give(turnId, chatId, free, 0, 'pending')
-    expect(await files.completeOutput(free, { contentType: 'text/csv', bytes: MAX, sha256: free })).toBe(true)
+    // Three saved files of 50 MiB (the per-file cap) and one reserved, still pending, at its declared size.
+    await give(turnId, chatId, [FILE_CAPS.maxFileBytes, FILE_CAPS.maxFileBytes, FILE_CAPS.maxFileBytes])
+    const fit = slotOf(turnId, chatId, FILE_CAPS.maxFileBytes)
+    expect(await files.reserveOutput(fit, 50, { max: MAX })).toBe(true)
+    expect(await db.prepare('SELECT bytes FROM chat_files WHERE id = ?').bind(fit.id).first<number>('bytes')).toBe(FILE_CAPS.maxFileBytes)
+    const over = slotOf(turnId, chatId, 1)
+    expect(await files.reserveOutput(over, 50, { max: MAX })).toBe(false)
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM chat_files WHERE id = ?').bind(over.id).first<number>('n')).toBe(0)
+    // A released reservation gives its bytes back; another answer's files are not counted.
+    await files.dropOutput(fit.id)
+    expect(await files.reserveOutput(slotOf(turnId, chatId, FILE_CAPS.maxFileBytes), 50, { max: MAX })).toBe(true)
+    expect(await files.reserveOutput(slotOf(`t_${uniq()}`, chatId, FILE_CAPS.maxFileBytes), 50, { max: MAX })).toBe(true)
+    // Without a total only the slot count holds.
+    expect(await files.reserveOutput(slotOf(turnId, chatId, MAX), 50)).toBe(true)
   })
-  it('the PUT answers 413 answer_too_large when the answer would pass the total, and frees the slot', async () => {
-    const { grant, h } = await setup()
-    await db.prepare("INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_at_ms) VALUES (?, ?, 'output', 'outputs/big.csv', 'big.csv', 'text/csv', ?, 'h', 'k', 'saved', ?, 1)")
-      .bind(`f_${uniq()}`, grant.chatId, FILE_CAPS.maxAnswerBytes, grant.turnId).run()
-    const res = await putFile(h, 'outputs/more.csv', 'a,1\n')
+
+  it('two concurrent PUTs for the last bytes: one is kept; the other is refused 413 before its body is read and before R2 is called', async () => {
+    const { grant } = await setup()
+    const { puts, files: counted } = countingFiles()
+    const h = await harness({ files: counted, bucket: env.FILES, newFileId: () => `f_r_${uniq()}` }, grant)
+    // The answer holds all but 6 bytes of its total: two files of 4 bytes can't both fit.
+    await give(grant.turnId, grant.chatId, [FILE_CAPS.maxFileBytes, FILE_CAPS.maxFileBytes, FILE_CAPS.maxFileBytes, FILE_CAPS.maxFileBytes - 6])
+    const [a, b] = await Promise.all([streamedPut(h, 'outputs/a.csv', 'a,1\n'), streamedPut(h, 'outputs/b.csv', 'b,1\n')])
+    const [ra, rb] = await Promise.all([a.response, b.response])
+    expect([ra.status, rb.status].sort()).toEqual([201, 413])
+    const [winner, loser] = ra.status === 201 ? [a, b] : [b, a]
+    expect(await (ra.status === 201 ? rb : ra).json()).toEqual({ error: 'answer_too_large' })
+    expect(winner.probe.pulled).toBeGreaterThan(0)
+    expect(loser.probe.pulled, "the loser's body was never read").toBe(0)
+    expect(puts, 'only the winner reached R2').toHaveLength(1)
+    expect(await outputsOf(grant.turnId)).toBe(5)
+    expect((await env.FILES.list({ prefix: `files/${grant.chatId}/` })).objects).toHaveLength(1)
+  })
+
+  it('the PUT answers 413 answer_too_large when the answer has no room, never opens its body, and keeps no slot', async () => {
+    const { grant } = await setup()
+    const { puts, files: counted } = countingFiles()
+    const h = await harness({ files: counted, bucket: env.FILES, newFileId: () => `f_f_${uniq()}` }, grant)
+    await give(grant.turnId, grant.chatId, [FILE_CAPS.maxAnswerBytes])
+    const { probe, response } = await streamedPut(h, 'outputs/more.csv', 'a,1\n')
+    const res = await response
     expect([res.status, await res.json()]).toEqual([413, { error: 'answer_too_large' }])
+    expect(probe.pulled).toBe(0)
+    expect(puts).toEqual([])
     expect(await outputsOf(grant.turnId)).toBe(1)
+  })
+
+  it('a PUT with no length or one over the per-file cap is refused before a slot is taken or R2 is called', async () => {
+    const { grant } = await setup()
+    const { puts, files: counted } = countingFiles()
+    const h = await harness({ files: counted, bucket: env.FILES, newFileId: () => `f_l_${uniq()}` }, grant)
+    const overCap = await handleEgress(egressRequest('/files/outputs/o.csv', { method: 'PUT', body: 'a', headers: { 'x-inhouse-sha256': await sha('a'), 'content-length': String(FILE_CAPS.maxFileBytes + 1) } }), h.deps, NO_CAPTURE)
+    expect([overCap.status, await overCap.json()]).toEqual([413, { error: 'too_large' }])
+    const noLength = await handleEgress(new Request('http://egress.internal/files/outputs/n.csv', { method: 'PUT', headers: { 'x-inhouse-sha256': await sha('a'), ...Object.fromEntries(egressRequest('/x').headers) } }), h.deps, NO_CAPTURE)
+    expect([noLength.status, await noLength.json()]).toEqual([400, { error: 'length_required' }])
+    expect(puts).toEqual([])
+    expect(await outputsOf(grant.turnId)).toBe(0)
   })
 })
 
-describe('a text file too big to leak-check whole (S-16)', () => {
+describe('a text file stored too big to leak-check whole (S-16: the door now refuses them, so only an old row can be one)', () => {
   it('is not served; the same size as a PDF is (the listing still names it)', async () => {
     const { grant, h } = await setup()
     const big = FILE_CAPS.maxFileBytes

@@ -1,6 +1,6 @@
 // The files route (p3-design 8.5), the chat always the grant's: `GET /files/` lists the chat's current saved files
 // (attachments first), `GET /files/<path>` reads one, `PUT /files/<path>` saves one, only under `outputs/`. A PUT takes
-// one of the turn's 20 output slots with a conditional insert, streams the body into R2 (files-io/bytes.ts: its
+// one of the turn's 50 output slots with a conditional insert, streams the body into R2 (files-io/bytes.ts: its
 // declared length, 50 MiB at most; the type by magic bytes from its first bytes; the `x-inhouse-sha256` against the
 // bytes, before the last of them is written) with that checksum (R2 verifies and keeps it), and leaves the row `pending`
 // until the runner's `file_saved` confirms it. Any refusal after the slot was taken frees the slot in the same `finally`.
@@ -12,7 +12,7 @@ import { badFileName } from '../../shared/files/names.ts'
 import { FILE_TOO_BIG_TO_CHECK, FILE_TOO_MANY_TOKENS } from '../../shared/protocol/file-refusals.ts'
 import { chatFileKey } from '../db/r2-keys.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
-import { streamFile } from '../files-io/bytes.ts'
+import { declaredLength, streamFile } from '../files-io/bytes.ts'
 import type { FileRefusal } from '../files-io/bytes.ts'
 import { FILE_CAPS, TEXT_READ_MAX_BYTES } from '../files-io/caps.ts'
 import type { EgressDeps } from './deps.ts'
@@ -82,26 +82,35 @@ export async function filesRoute(
   const claimed = request.headers.get('x-inhouse-sha256')
   if (claimed === null || !SHA256.test(claimed)) return jsonAnswer({ error: 'hash' }, 400)
 
+  // The declared length is checked before anything is reserved or written: a PUT that can't be kept (no length, one file
+  // over the cap, bytes the answer has no room for) never opens its body and never reaches R2.
+  const declared = declaredLength(request)
+  if (declared === null) return jsonAnswer({ error: 'length_required' }, 400)
+  if (declared > FILE_CAPS.maxFileBytes) return jsonAnswer({ error: 'too_large' }, 413)
   const id = d.newFileId()
   const name = path.slice(path.lastIndexOf('/') + 1)
   const r2Key = chatFileKey(chatId, id)
-  if (!(await d.files.reserveOutput({ id, chatId, turnId: grant.turnId, path, name, r2Key, nowMs: d.now() }, FILE_CAPS.maxFilesPerTurn))) {
-    return jsonAnswer({ error: 'too_many' }, 409)
+  // The slot and the declared bytes are taken in one conditional insert, so once an answer is full every later PUT is
+  // refused here and none of them commits a byte to R2.
+  if (!(await d.files.reserveOutput({ id, chatId, turnId: grant.turnId, path, name, r2Key, nowMs: d.now(), bytes: declared }, FILE_CAPS.maxFilesPerTurn, { max: FILE_CAPS.maxAnswerBytes }))) {
+    const held = await d.files.turnOutputs(grant.turnId)
+    return held.count >= FILE_CAPS.maxFilesPerTurn ? jsonAnswer({ error: 'too_many' }, 409) : jsonAnswer({ error: 'answer_too_large' }, 413)
   }
   let kept = false
   try {
-    const saved = await streamFile(request, name, { max: FILE_CAPS.maxFileBytes, sha256: claimed, put: (body, contentType) => d.files.putBytes(r2Key, body, claimed, contentType) })
+    const saved = await streamFile(request, name, { max: FILE_CAPS.maxFileBytes, textMax: TEXT_READ_MAX_BYTES, sha256: claimed, put: (body, contentType) => d.files.putBytes(r2Key, body, claimed, contentType) })
     if ('refused' in saved) return jsonAnswer({ error: saved.refused }, REFUSED_STATUS[saved.refused])
     if ('failed' in saved) {
       const e = saved.failed
       d.log({ event: 'egress_file_save_failed', route: 'files', error: e instanceof Error ? e.name : 'unknown' })
       return jsonAnswer({ error: 'save_failed' }, 502)
     }
-    // No row changed: the slot is gone, so nothing could confirm these bytes. The object is left to the orphan sweep.
-    const completed = await d.files.completeOutput(id, { contentType: saved.contentType, bytes: saved.bytes, sha256: saved.sha256 }, FILE_CAPS.maxAnswerBytes)
-    // The answer's files together would pass the total: this one isn't kept (its bytes in R2 go to the orphan sweep).
-    if (completed === 'over') return jsonAnswer({ error: 'answer_too_large' }, 413)
-    if (!completed) return jsonAnswer({ error: 'conflict' }, 409)
+    // No row changed: the slot is gone (the sweep expired it, or a purge deleted it), so nothing could confirm these
+    // bytes: the object is deleted, not left for the orphan sweep.
+    if (!(await d.files.completeOutput(id, { contentType: saved.contentType, bytes: saved.bytes, sha256: saved.sha256 }))) {
+      await d.files.deleteBytes(r2Key)
+      return jsonAnswer({ error: 'conflict' }, 409)
+    }
     kept = true
     return jsonAnswer({ path, bytes: saved.bytes, contentType: saved.contentType }, 201)
   } finally {

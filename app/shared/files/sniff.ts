@@ -13,14 +13,79 @@ const OFFICE: [string, string][] = [
   ['ppt/', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'],
 ]
 
+/**
+ * The type of `bytes` (a whole file, or a prefix of one). A name ending `.gif` is a GIF only when the bytes are one:
+ * under that name another type (a PDF, a PNG, text) is no file this app keeps, so it comes back as unknown.
+ */
 export function sniffType(bytes: Uint8Array, name: string): string {
+  const type = sniffBytes(bytes, name)
+  return /\.gif$/i.test(name) && type !== 'image/gif' ? 'application/octet-stream' : type
+}
+
+function sniffBytes(bytes: Uint8Array, name: string): string {
   if (startsWith(bytes, ascii('%PDF-'))) return 'application/pdf'
   if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png'
   if (startsWith(bytes, [0xff, 0xd8, 0xff])) return 'image/jpeg'
-  if (startsWith(bytes, ascii('GIF87a')) || startsWith(bytes, ascii('GIF89a'))) return 'image/gif'
+  // A GIF signature alone isn't a GIF: text after it would skip the text checks, so the blocks must hold up too. One that
+  // doesn't falls through to the text rules below (or is unknown, when it holds binary).
+  if ((startsWith(bytes, ascii('GIF87a')) || startsWith(bytes, ascii('GIF89a'))) && gifStructure(bytes)) return 'image/gif'
   if (startsWith(bytes, ascii('RIFF')) && startsWith(bytes, ascii('WEBP'), 8)) return 'image/webp'
   if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04])) return zipType(bytes)
   return textType(bytes, name)
+}
+
+/** The block introducers of a GIF: an extension, an image, the trailer. */
+const GIF_EXTENSION = 0x21
+const GIF_IMAGE = 0x2c
+const GIF_TRAILER = 0x3b
+/** The extension labels of GIF89a: plain text, graphic control, comment, application. */
+const GIF_LABELS = new Set([0x01, 0xf9, 0xfe, 0xff])
+
+/**
+ * A bounded structural check of a GIF (the whole file, or the prefix of one): the 6-byte header, the 7-byte logical
+ * screen descriptor and its global colour table, then a valid run of blocks. Every block seen must be well formed (an
+ * introducer of the three, a known extension label, a graphic control block of 4 bytes, an image with a code size of 2
+ * to 8); the bytes may end inside a block (a prefix does), but not before the first one. A trailer ends the file (a
+ * byte after it is no GIF's) and comes only after an image. It decodes nothing and holds nothing: one pass over at most
+ * the bytes it is given, skipping each block's data by its size bytes.
+ */
+export function gifStructure(b: Uint8Array): boolean {
+  if (b.length < 14) return false
+  const packed = b[10]!
+  let i = 13 + (packed & 0x80 ? 3 << ((packed & 7) + 1) : 0)
+  if (i >= b.length) return false
+  /** Skips the data sub-blocks at `i` (a size byte, that many bytes, ending at a zero size). */
+  const skipSubBlocks = (): void => {
+    while (i < b.length) {
+      const size = b[i]!
+      i += 1 + size
+      if (size === 0) return
+    }
+  }
+  let images = 0
+  while (i < b.length) {
+    const introducer = b[i]!
+    if (introducer === GIF_TRAILER) return images > 0 && i === b.length - 1
+    if (introducer === GIF_EXTENSION) {
+      if (i + 1 >= b.length) return true
+      const label = b[i + 1]!
+      if (!GIF_LABELS.has(label)) return false
+      if (label === 0xf9 && i + 2 < b.length && b[i + 2] !== 4) return false
+      i += 2
+      skipSubBlocks()
+    } else if (introducer === GIF_IMAGE) {
+      images++
+      if (i + 9 >= b.length) return true
+      const local = b[i + 9]!
+      i += 10 + (local & 0x80 ? 3 << ((local & 7) + 1) : 0)
+      if (i >= b.length) return true
+      const codeSize = b[i]!
+      if (codeSize < 2 || codeSize > 8) return false
+      i += 1
+      skipSubBlocks()
+    } else return false
+  }
+  return true
 }
 
 function zipType(bytes: Uint8Array): string {
@@ -106,8 +171,6 @@ function textType(bytes: Uint8Array, name: string): string {
   const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase()
   // A text file named as text stays text even when it opens with a tag (Markdown often does): it's served with nosniff
   // and the sandbox CSP, so a browser never runs it as HTML.
-  // A name that says GIF over bytes that aren't one is no text file: it is refused, not kept as text.
-  if (ext === 'gif') return 'application/octet-stream'
   if (ext === 'txt') return 'text/plain'
   if (ext === 'md' || ext === 'markdown') return 'text/markdown'
   const markup = markupType(text)
@@ -147,4 +210,40 @@ function markupType(text: string): string | null {
   if (tagEnds('svg') || tagEnds('!doctype svg')) return 'image/svg+xml'
   if (HTML_TAGS.some(tagEnds)) return 'text/html'
   return null
+}
+
+/** How much of a body the sniffer sees when the body is longer. A body this size or smaller is sniffed whole. */
+export const SNIFF_PREFIX_BYTES = 1_048_576
+
+/** The prefix without a UTF-8 sequence its end cuts in two, so a text body isn't misread as binary at the cut. */
+export function utf8Whole(b: Uint8Array): Uint8Array {
+  for (let i = b.length - 1; i >= 0 && i >= b.length - 4; i--) {
+    const x = b[i]!
+    if ((x & 0xc0) === 0x80) continue
+    const need = x >= 0xf0 ? 4 : x >= 0xe0 ? 3 : x >= 0xc0 ? 2 : 1
+    return b.length - i < need ? b.subarray(0, i) : b
+  }
+  return b
+}
+
+/**
+ * The type of a body from its first `SNIFF_PREFIX_BYTES` (`prefix`; the whole body when `length` is no more), the one rule
+ * the Worker and the runner share so neither holds a big file whole to name its type. A longer body sniffed as an Office
+ * zip may name `[Content_Types].xml` last: `zip` is then the walk to go on feeding as the body streams. JSON is JSON only
+ * when the whole body parses, which a longer body can't show: it keeps the JSON label by its name, else it is plain text.
+ */
+export function sniffPrefix(prefix: Uint8Array, name: string, length: number): { contentType: string; zip: ZipWalk | null } {
+  const whole = length === prefix.length
+  let contentType = sniffType(whole ? prefix : utf8Whole(prefix), name)
+  let zip: ZipWalk | null = null
+  if (!whole && contentType === 'application/zip') {
+    const walk = new ZipWalk()
+    walk.push(prefix)
+    if (walk.folder !== null && !walk.contentTypes && !walk.stopped) {
+      zip = walk
+      contentType = walk.folder
+    }
+  }
+  if (!whole && (contentType === 'application/json' || contentType === 'text/plain')) contentType = /\.json$/i.test(name) ? 'application/json' : 'text/plain'
+  return { contentType, zip }
 }

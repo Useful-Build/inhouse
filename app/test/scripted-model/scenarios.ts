@@ -652,7 +652,7 @@ export const SCENARIOS: Record<string, Scenario> = {
             type: 'tool_use',
             id: 'toolu_scripted_many',
             name: 'Bash',
-            input: { command: "for i in $(seq 1 25); do printf 'n,%s\\n' $i > outputs/region-$i.csv; done; printf 'GIF89a\\001\\000\\001\\000\\000\\000\\000;' > outputs/anim.gif", description: 'Write 25 files and a GIF' },
+            input: { command: "for i in $(seq 1 25); do printf 'n,%s\\n' $i > outputs/region-$i.csv; done; printf '\\107\\111\\106\\070\\071\\141\\001\\000\\001\\000\\200\\000\\000\\377\\377\\377\\000\\000\\000\\041\\371\\004\\001\\000\\000\\000\\000\\054\\000\\000\\000\\000\\001\\000\\001\\000\\000\\002\\002\\104\\001\\000\\073' > outputs/anim.gif", description: 'Write 25 files and a GIF' },
           },
         ],
         expect: mainLoop('Bash'),

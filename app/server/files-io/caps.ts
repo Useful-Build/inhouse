@@ -9,7 +9,11 @@ export const FILE_CAPS: FileCaps & { maxAnswerBytes: number } = {
   maxFilesPerTurn: 50,
   /** 200 MiB across one answer's files. */
   maxAnswerBytes: 209_715_200,
-  /** 250 MiB brought back into a run's work folder. */
+  /**
+   * 250 MiB: the automatic restore budget. A run's start brings the chat's files back into its work folder until this
+   * many bytes are in (the runner counts it, per run; the rest are named as left out). Not a server limit: the Worker
+   * keeps and serves every file whatever the chat holds, and the agent can still read a left-out file by name.
+   */
   maxRestoreBytes: 262_144_000,
   /** As the shared sniffer names them (app/shared/files/sniff.ts). HTML and SVG are never here. */
   allowedTypes: [
@@ -21,10 +25,11 @@ export const FILE_CAPS: FileCaps & { maxAnswerBytes: number } = {
 }
 
 /**
- * The largest text-like file (csv, txt, md, json) the egress reads whole to leak-check a runner's read of it: the
- * check holds the bytes and their decoded text at once, which a Worker's 128 MB can't do for a 50 MB file. A bigger
- * text file stays in the chat (the restore names it as left out) and is never served. The old per-file cap, the
- * largest size this read was run at.
+ * The largest text-like file (csv, txt, md, json) kept at all: the egress reads one whole to leak-check a runner's read of
+ * it, holding the bytes and their decoded text at once, which a Worker's 128 MB can't do for a 50 MB file. So a text file
+ * over this is refused at the door (`streamFile`'s `textMax`: route 39, the Library upload, the egress PUT) until the check
+ * streams (follow-up), and the egress still refuses to serve one stored over it. The old per-file cap, the largest size
+ * this read was run at. Other types go up to `maxFileBytes`.
  */
 export const TEXT_READ_MAX_BYTES = 20_971_520
 

@@ -19,14 +19,16 @@
 // - a stop's deadline is checked only between files (not in the walk, nor between a read and its upload), or a restore
 //   ignores it, or a cut restore leaves a half-written temp file.
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { createServer } from 'node:http'
+import { appendFileSync, chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fc, it } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect, vi } from 'vitest'
 import { RunEventBody, type FileCaps } from '../../../shared/protocol/index.ts'
 import { LEFT_OUT_MAX, REFUSALS_MAX, capLeftOut, createFiles, filesPath, localPath, snapshotOutputs } from '../../src/files/files.ts'
-import { closeDir, openDir, readFileIn } from '../../src/files/safe-dir.ts'
+import { closeDir, openDir, openFileIn, readPrefix } from '../../src/files/safe-dir.ts'
 import { sniffType } from '../../../shared/files/sniff.ts'
 import { badProxyPath } from '../../src/proxy/server.ts'
 import { PROXY_URL, fakeEgress, type FakeEgress } from '../run/support/fake-egress.ts'
@@ -37,8 +39,8 @@ vi.mock('../../src/files/safe-dir.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/files/safe-dir.ts')>()
   return {
     ...real,
-    readFileIn: async (...args: Parameters<typeof real.readFileIn>) => {
-      const body = await real.readFileIn(...args)
+    readPrefix: async (...args: Parameters<typeof real.readPrefix>) => {
+      const body = await real.readPrefix(...args)
       afterRead.fn?.()
       return body
     },
@@ -50,7 +52,7 @@ const PDF = Buffer.from('%PDF-1.7\n%test\n')
 const PDF_SHA = 'c8268d253e803393702f74a502278d92bed7fb8657a04c4c10259173c3e9e3b1'
 const CSV_SHA = '492d5ea496056f1a6a6592241032fab764c321596317930b4fa0e1e8bc3b7470'
 const PDF_MORE_SHA = '65c0faf3dbb71dbe2ab7fb02848654a14271fd637f0729503814dc6a305f441d'
-const GIF = Buffer.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0x3b])
+const GIF = Buffer.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x21, 0xf9, 0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0x2c, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x02, 0x02, 0x44, 0x01, 0x00, 0x3b])
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
 const caps = (over: Partial<FileCaps> = {}): FileCaps => ({
   maxFileBytes: 1000,
@@ -273,6 +275,128 @@ describe('saving outputs/', () => {
   })
 })
 
+describe("the answer's budget counts what the Worker kept (S-16 round 1)", () => {
+  const failing = (path: string, status = 502) => {
+    const real = egress.fetch
+    egress.fetch = async (url, init) => (init.method === 'PUT' && url.endsWith(path) ? new Response('{"error":"failed"}', { status }) : real(url, init))
+  }
+  it('a definite failure uses none of the budget: later files that exactly fill it are all saved', async () => {
+    out('a.csv', 'x'.repeat(150)) // fails (502)
+    out('b.csv', 'y'.repeat(100))
+    out('c.csv', 'z'.repeat(100)) // b + c = 200: the whole total, and the whole count of 2
+    failing('/files/outputs/a.csv')
+    const events = await saveAll(caps({ maxFileBytes: 1000, maxFilesPerTurn: 2, maxAnswerBytes: 200 }))
+    expect(events.map((e) => [e.type, 'path' in e ? e.path : '', 'reason' in e ? e.reason : ''])).toEqual([
+      ['file_refused', 'outputs/a.csv', 'save_failed'],
+      ['file_saved', 'outputs/b.csv', ''],
+      ['file_saved', 'outputs/c.csv', ''],
+    ])
+  })
+
+  it("the Worker's refusals are the person's reasons: 413 too_large, 415 type_not_allowed, 409 too_many; any other status is save_failed", async () => {
+    for (const [status, body, reason] of [
+      [413, { error: 'answer_too_large' }, 'too_large'],
+      [413, { error: 'too_large' }, 'too_large'],
+      [415, { error: 'type_not_allowed' }, 'type_not_allowed'],
+      [409, { error: 'too_many' }, 'too_many'],
+      [409, { error: 'conflict' }, 'save_failed'],
+      [502, { error: 'save_failed' }, 'save_failed'],
+    ] as const) {
+      rmSync(join(cwd, 'outputs'), { recursive: true, force: true })
+      egress = fakeEgress()
+      out('a.csv', 'a,1\n')
+      const real = egress.fetch
+      egress.fetch = async (url, init) => (init.method === 'PUT' ? Response.json(body, { status }) : real(url, init))
+      expect(await saveAll(), `${status} ${JSON.stringify(body)}`).toEqual([{ type: 'file_refused', path: 'outputs/a.csv', reason, bytes: 4 }])
+    }
+  })
+
+  it('the Worker arbitrates: a 413 for the answer does not stop the next, smaller file from being tried', async () => {
+    out('a.csv', 'x'.repeat(100))
+    out('b.csv', 'y'.repeat(10))
+    failing('/files/outputs/a.csv', 413)
+    const events = await saveAll(caps({ maxFileBytes: 1000 }))
+    expect(events.map((e) => [e.type, 'path' in e ? e.path : '', 'reason' in e ? e.reason : ''])).toEqual([
+      ['file_refused', 'outputs/a.csv', 'too_large'],
+      ['file_saved', 'outputs/b.csv', ''],
+    ])
+  })
+})
+
+describe('a big file is never held whole (S-16 round 1)', () => {
+  it('a 3 MiB file is typed from its first 1 MiB (no JSON.parse of the whole), hashed and sent in pieces, with its length declared', async () => {
+    const size = 3 * 1024 * 1024
+    const big = Buffer.alloc(size, 0x20)
+    big.write('[1,2,3,', 0) // valid JSON would need the closing bracket: only the prefix is looked at, and then only by name
+    out('big.json', big)
+    const parsed: number[] = []
+    const parse = JSON.parse
+    const spy = vi.spyOn(JSON, 'parse').mockImplementation((text: string, reviver?: Parameters<typeof JSON.parse>[1]) => {
+      parsed.push(text.length)
+      return parse(text, reviver)
+    })
+    const seen: { headers: Record<string, string>; bytes: number }[] = []
+    egress.fetch = async (_url, init) => {
+      if (init.method !== 'PUT') return Response.json({ files: [] })
+      seen.push({ headers: init.headers ?? {}, bytes: init.body instanceof ReadableStream ? (await new Response(init.body).arrayBuffer()).byteLength : -1 })
+      return Response.json({ ok: true })
+    }
+    try {
+      const events = await saveAll(caps({ maxFileBytes: size, allowedTypes: ['application/json', 'text/plain'] }))
+      expect(events).toEqual([{ type: 'file_saved', path: 'outputs/big.json', bytes: size, contentType: 'application/json', sha256: createHash('sha256').update(big).digest('hex') }])
+    } finally {
+      spy.mockRestore()
+    }
+    expect(Math.max(0, ...parsed), 'nothing parsed more than the prefix').toBeLessThanOrEqual(1024 * 1024)
+    expect(seen).toHaveLength(1)
+    expect(seen[0]!.bytes, 'the body came as a stream of the whole file').toBe(size)
+    expect(seen[0]!.headers['content-length']).toBe(String(size))
+    expect(seen[0]!.headers['content-type']).toBe('application/json')
+  })
+
+  it('over real HTTP the declared length and every byte arrive (the proxy and the Worker need the length)', async () => {
+    const size = 2 * 1024 * 1024 + 7
+    const body = Buffer.alloc(size)
+    for (let i = 0; i < size; i++) body[i] = 0x61 + ((i * 7) % 26)
+    out('big.csv', body)
+    const got: { length: string | undefined; chunked: boolean; hash: string; bytes: number }[] = []
+    const server = createServer((req, res) => {
+      const h = createHash('sha256')
+      let bytes = 0
+      req.on('data', (c: Buffer) => { h.update(c); bytes += c.length })
+      req.on('end', () => {
+        got.push({ length: req.headers['content-length'], chunked: req.headers['transfer-encoding'] === 'chunked', hash: h.digest('hex'), bytes })
+        res.writeHead(201, { 'content-type': 'application/json' }).end('{"ok":true}')
+      })
+    })
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+    try {
+      const { port } = server.address() as { port: number }
+      const events: RunEventBody[] = []
+      await createFiles({ fetch: globalThis.fetch as never, proxyUrl: `http://127.0.0.1:${port}`, cwd, caps: caps({ maxFileBytes: size }), log: () => {} }).save(new Map(), (e) => void events.push(e))
+      expect(events).toEqual([{ type: 'file_saved', path: 'outputs/big.csv', bytes: size, contentType: 'text/csv', sha256: createHash('sha256').update(body).digest('hex') }])
+      expect(got).toEqual([{ length: String(size), chunked: false, hash: createHash('sha256').update(body).digest('hex'), bytes: size }])
+    } finally {
+      await new Promise((r) => server.close(r))
+    }
+  })
+
+  it('a file that grows between the hash and the upload is not saved as it was (the length on the wire is the one hashed)', async () => {
+    out('a.csv', 'a'.repeat(300_000))
+    const events: RunEventBody[] = []
+    egress.fetch = async (_url, init) => {
+      if (init.body instanceof ReadableStream) {
+        appendFileSync(join(cwd, 'outputs', 'a.csv'), 'more')
+        await new Response(init.body).arrayBuffer().catch(() => undefined)
+        throw new TypeError('the body failed')
+      }
+      return Response.json({ files: [] })
+    }
+    await createFiles({ fetch: egress.fetch, proxyUrl: PROXY_URL, cwd, caps: caps({ maxFileBytes: 1_000_000 }), log: () => {} }).save(new Map(), (e) => void events.push(e))
+    expect(events).toEqual([{ type: 'file_refused', path: 'outputs/a.csv', reason: 'save_failed', bytes: 300_000 }])
+  })
+})
+
 describe('what a failure logs', () => {
   it('a missing outputs/ logs the error code and syscall, never the path', async () => {
     const { f, logs } = files()
@@ -342,8 +466,13 @@ describe('symlinks and links the agent planted (saving)', () => {
     out('b.pdf', PDF)
     const dir = await openDir(join(cwd, 'outputs'))
     try {
-      await expect(readFileIn(dir, 'a.pdf', lstatSync(join(cwd, 'outputs', 'b.pdf')))).rejects.toThrow(/not the file/)
-      expect(Buffer.from(await readFileIn(dir, 'a.pdf', lstatSync(join(cwd, 'outputs', 'a.pdf'))))).toEqual(PDF)
+      await expect(openFileIn(dir, 'a.pdf', lstatSync(join(cwd, 'outputs', 'b.pdf')))).rejects.toThrow(/not the file/)
+      const fh = await openFileIn(dir, 'a.pdf', lstatSync(join(cwd, 'outputs', 'a.pdf')))
+      try {
+        expect(Buffer.from(await readPrefix(fh, PDF.length))).toEqual(PDF)
+      } finally {
+        await fh.close()
+      }
     } finally {
       await closeDir(dir)
     }
@@ -371,7 +500,7 @@ describe('symlinks and links the agent planted (saving)', () => {
     execFileSync('mkfifo', [join(cwd, 'outputs', 'a.pdf')])
     const dir = await openDir(join(cwd, 'outputs'))
     try {
-      await expect(readFileIn(dir, 'a.pdf', seen)).rejects.toThrow(/not the file/)
+      await expect(openFileIn(dir, 'a.pdf', seen)).rejects.toThrow(/not the file/)
     } finally {
       await closeDir(dir)
     }
@@ -532,6 +661,24 @@ describe('restoring the chat files', () => {
     expect(r.leftOut).toEqual(['outputs/huge.csv'])
     expect(readFileSync(join(cwd, 'inputs', 'a.pdf'))).toEqual(PDF)
     expect(logs).toContainEqual({ type: 'file_restore_skipped', reason: 'too big to check', bytes: 4 })
+  })
+
+  it('a body longer or shorter than its listing fails the restore, stops reading at the listed size, and leaves no temp file', async () => {
+    for (const [served, listed] of [['0123456789', 4], ['01', 4]] as const) {
+      rmSync(join(cwd, 'inputs'), { recursive: true, force: true })
+      egress = fakeEgress()
+      let read = 0
+      const real = egress.fetch
+      egress.fetch = async (url, init) => {
+        if (url.endsWith('/files/')) return Response.json({ files: [{ path: 'inputs/a.txt', bytes: listed }] })
+        if (!url.endsWith('/files/inputs/a.txt')) return real(url, init)
+        const piece = new TextEncoder().encode(served)
+        return new Response(new ReadableStream({ pull(c) { if (read < piece.length) c.enqueue(piece.subarray(read, ++read)); else c.close() } }, { highWaterMark: 0 }))
+      }
+      await expect(files().f.restore(), served).rejects.toThrow(new RegExp(`listed as ${listed}`))
+      expect(readdirSync(join(cwd, 'inputs')), 'no half-written file').toEqual([])
+      if (served.length > listed) expect(read, 'stopped at the first byte past the listing').toBe(listed + 1)
+    }
   })
 
   it('a body longer than its listing fails the restore', async () => {

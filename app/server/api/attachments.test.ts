@@ -257,6 +257,19 @@ describe('route 39: the name as stored, and the declared length (round 2)', () =
     expect(request.body?.locked, 'the body was never opened for reading').toBe(false)
     expect(await db.prepare('SELECT COUNT(*) AS n FROM chat_files WHERE chat_id = ?').bind(chatId).first<number>('n')).toBe(0)
   })
+  it('a CSV declared 20 MiB + 1 is refused too_large after its first 1 MiB only (the leak check reads text up to 20 MiB), and nothing is kept', async () => {
+    const chatId = await newChat()
+    const { c } = ctx(stores, personPrincipal(OWNER, 'member'), { method: 'POST', path: `/api/chats/${chatId}/attachments`, params: { id: chatId } })
+    const chunk = enc.encode('a,1\n'.repeat(16_384))
+    let pulled = 0
+    const body = new ReadableStream({ pull: ctl => { pulled += chunk.byteLength; ctl.enqueue(chunk) } }, { highWaterMark: 0 })
+    const request = new Request(`https://brand.example.test/api/chats/${chatId}/attachments`, { method: 'POST', headers: { 'X-File-Name': 'big.csv', 'Content-Length': String(20 * 1024 * 1024 + 1) }, body, duplex: 'half' } as RequestInit)
+    const res = await uploadAttachment({ ...c, request } as never)
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: { code: 'invalid', reason: 'too_large' } })
+    expect(pulled).toBeLessThanOrEqual(1024 * 1024 + chunk.byteLength)
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM chat_files WHERE chat_id = ?').bind(chatId).first<number>('n')).toBe(0)
+  })
   it('a body with no Content-Length is refused length_required, and nothing is kept', async () => {
     const chatId = await newChat()
     const { c } = ctx(stores, personPrincipal(OWNER, 'member'), { method: 'POST', path: `/api/chats/${chatId}/attachments`, params: { id: chatId } })
