@@ -32,8 +32,9 @@ function d1TableDefs(files: Record<string, string> = migrations): { name: string
   let defs: { name: string; virtual: boolean }[] = []
   for (const file of Object.keys(files).sort()) {
     const sql = files[file].replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '')
-    for (const m of sql.matchAll(/CREATE\s+(VIRTUAL\s+|TEMP\s+|TEMPORARY\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["`[]?(\w+)|DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?["`[]?(\w+)/gi)) {
+    for (const m of sql.matchAll(/CREATE\s+(VIRTUAL\s+|TEMP\s+|TEMPORARY\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["`[]?(\w+)|DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?["`[]?(\w+)|ALTER\s+TABLE\s+["`[]?(\w+)["`\]]?\s+RENAME\s+TO\s+["`[]?(\w+)/gi)) {
       if (m[3] !== undefined) defs = defs.filter(d => d.name !== m[3])
+      else if (m[4] !== undefined && m[5] !== undefined) defs = defs.map(d => (d.name === m[4] ? { ...d, name: m[5]! } : d))
       else defs.push({ name: m[2]!, virtual: /^VIRTUAL/i.test(m[1] ?? '') })
     }
   }

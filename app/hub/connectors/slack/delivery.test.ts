@@ -182,10 +182,10 @@ describe('review round 1: each refusal on its own, and only the four keys forwar
 
   it('the bounds run before the readiness read: a doomed post costs no Slack call, connected or not', async () => {
     const w = deliveryWorld()
-    expect(code(await postToSlack(w.stub, { channelId: 'C0TEST0001', title: 'T', text: 'y'.repeat(1501) }))).toBe('invalid_args')
+    expect(code(await postToSlack(w.stub, { channelId: 'C0TEST0001', title: 'T', text: 'y'.repeat(3001) }))).toBe('invalid_args')
     const c = await connected()
     const before = c.mcp.requests.length
-    expect(message(await postToSlack(c.stub, { channelId: 'C0TEST0001', title: 'T', text: 'y'.repeat(1501) }))).toBe('invalid arguments: too_long')
+    expect(message(await postToSlack(c.stub, { channelId: 'C0TEST0001', title: 'T', text: 'y'.repeat(3001) }))).toBe('invalid arguments: too_long')
     expect([c.web.requests.length, c.mcp.requests.length - before]).toEqual([0, 0])
   })
 })

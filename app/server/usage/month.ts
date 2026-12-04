@@ -1,13 +1,25 @@
 // The brand's month and day (p3-design section 9): a turn's month is the calendar month in the brand's `g:tz` at its
 // reservation, kept on the turn. Intl does the zone arithmetic, DST included.
-import { TIME_ZONE_IDS } from '../../shared/contract/settings-table.ts'
+import { isValidTimeZone } from '../../shared/contract/settings-table.ts'
 
 /** The zone a brand that never set `g:tz` runs in: the Settings page's default (src/screens/settings/content.ts). */
 export const DEFAULT_TZ = 'America/New_York'
 
-/** A stored `g:tz` value (its JSON already parsed) as a zone; anything not on the Settings list is the default. */
+const runtimeAcceptsTimeZone = (timeZone: string): boolean => {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Whether `value` is a valid IANA time zone (matches `TIME_ZONE_PATTERN` and accepted by `Intl.DateTimeFormat`, aliases included). */
+export const isSupportedTimeZone = (value: string): boolean => isValidTimeZone(value, runtimeAcceptsTimeZone)
+
+/** A stored `g:tz` value (its JSON already parsed) as a zone; anything not a known IANA zone is the default. */
 export const zoneOf = (value: unknown): string =>
-  typeof value === 'string' && (TIME_ZONE_IDS as readonly string[]).includes(value) ? value : DEFAULT_TZ
+  typeof value === 'string' && isSupportedTimeZone(value) ? value : DEFAULT_TZ
 
 const formats = new Map<string, Intl.DateTimeFormat>()
 const partsOf = (ms: number, tz: string) => {

@@ -83,7 +83,7 @@ describe('the input schema', () => {
   it('takes the design’s shape', () => {
     expect(ok(base)).toBe(true)
     expect(ok({ ...base, to: { members: Array.from({ length: 20 }, (_, i) => `m_${i}`) } })).toBe(true)
-    expect(ok({ ...base, title: '\u{1F600}'.repeat(120), text: '\u{1F600}'.repeat(1500) })).toBe(true)
+    expect(ok({ ...base, title: '\u{1F600}'.repeat(120), text: '\u{1F600}'.repeat(3000) })).toBe(true)
     expect(ok({ ...base, link: { kind: 'approval', id: 'ap_1' } })).toBe(true)
   })
   it.each([
@@ -91,7 +91,7 @@ describe('the input schema', () => {
     ['21 members', { ...base, to: { members: Array.from({ length: 21 }, (_, i) => `m_${i}`) } }],
     ['4 channels', { ...base, to: { channels: ['a', 'b', 'c', 'd'] } }],
     ['a 121 code point title', { ...base, title: '\u{1F600}'.repeat(121) }],
-    ['a 1,501 code point text', { ...base, text: 'a'.repeat(1501) }],
+    ['a 3,001 code point text', { ...base, text: 'a'.repeat(3001) }],
     ['an email recipient', { ...base, to: { emails: ['a@example.com'] } }],
     ['a URL link', { ...base, link: { kind: 'url', id: 'https://x.example.com' } }],
     ['an extra key', { ...base, blocks: [] }],

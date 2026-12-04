@@ -5,7 +5,7 @@ import { demoNow, nextLocalRunOf } from './demo-clock'
 import { listNames } from '../state/derive'
 import type { RoutineCard, SeedTurn, SkillCard, SkillDef, ToolsData, MessagePart, Instant, ChatThread, AgentState, AgentData, DemoContext } from './types'
 import type { Script, RunInfo } from './mock'
-import { webFetchMode } from '../../shared/contract/settings-table'
+import { webFetchMode, webSearchOn } from '../../shared/contract/settings-table'
 import type { TraceKey } from './data'
 
 const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -409,7 +409,7 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
   const urlMatch = URL_ASK.exec(q)
   const webAsk = WEB_ASK.test(q)
   if (!urlMatch && !webAsk) return null
-  const searchOn = h.state.toggles['t:websearch'] === true
+  const searchOn = webSearchOn(h.state.toggles['t:websearch'])
   const fetchOn = h.state.toggles['t:webfetch_on'] !== false
   // The product's own rule (webFetchMode, A2): only the Inhouse team's `open` mode is any public website; otherwise the Admins' list decides, and none is none.
   const open = webFetchMode(h.state.settings['t:webfetch_mode']) === 'open'
