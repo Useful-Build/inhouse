@@ -7,8 +7,12 @@
 // is held back until the body has ended and every check passed. So a refused body never has its declared length written:
 // the guarantee rests on that hold-back and on the documented `FixedLengthStream` error when too few bytes go through it.
 // A refusal also aborts the stream, which (observed on the local R2, not documented) fails the put at once.
-import { SNIFF_PREFIX_BYTES, sniffPrefix } from '../../shared/files/sniff.ts'
-import { typeAllowed } from './caps.ts'
+//
+// HTML and SVG (S-20) are the exception: they're read whole (`MARKUP_MAX_BYTES` at most, under `textMax`) and made safe
+// (shared/files/safe-markup.ts), and what's written, hashed and answered is the safe text, never the bytes as sent.
+import { MARKUP_TYPES, safeMarkup } from '../../shared/files/safe-markup.ts'
+import { SNIFF_PREFIX_BYTES, sniffPrefix, sniffType } from '../../shared/files/sniff.ts'
+import { MARKUP_MAX_BYTES, typeAllowed } from './caps.ts'
 
 export { SNIFF_PREFIX_BYTES }
 
@@ -38,8 +42,10 @@ export function declaredLength(request: Request): number | null {
  * Streams a request's body to `put` with the checks above; `sha256` (hex) is the hash the sender claims, if any. Answers
  * the file as kept, a refusal (nothing committed in R2), or `failed` with the error `put` threw. `max` bounds any file,
  * `textMax` a text one (by its sniffed type). The length must be declared (browsers and the runner's fetch both send it).
+ * `exact`: an HTML or SVG body must already be safe (the runner makes it so before it hashes it, and confirms the save
+ * by that hash), else it's refused rather than changed.
  */
-export async function streamFile(request: Request, name: string, o: { max: number; textMax: number; sha256?: string; put: FilePut }): Promise<StreamedFile | { refused: FileRefusal } | { failed: unknown }> {
+export async function streamFile(request: Request, name: string, o: { max: number; textMax: number; sha256?: string; exact?: boolean; put: FilePut }): Promise<StreamedFile | { refused: FileRefusal } | { failed: unknown }> {
   const length = declaredLength(request)
   if (length === null) return { refused: 'length_required' }
   if (length > o.max) return { refused: 'too_large' }
@@ -76,6 +82,11 @@ export async function streamFile(request: Request, name: string, o: { max: numbe
   // (before its last chunk) if the entry never comes.
   const { contentType, zip, gif } = sniffPrefix(prefix, name, length)
   if (!typeAllowed(contentType)) return refuse('type_not_allowed')
+  // HTML and SVG go whole through their own path (never streamed as sent): `MARKUP_MAX_BYTES` is at most `textMax`.
+  if (MARKUP_TYPES.includes(contentType)) {
+    if (length > Math.min(MARKUP_MAX_BYTES, o.textMax)) return refuse('too_large')
+    return markupFile({ prefix, carry, length, contentType, name, next, refuse, ...o })
+  }
   // A text body over `textMax` is refused before anything is written: the leak check can't read a bigger one back
   // (files-io/caps.ts `TEXT_READ_MAX_BYTES`), so a file kept would be left out of every restore. Only the prefix was read.
   if (TEXT_TYPES.has(contentType) && length > o.textMax) return refuse('too_large')
@@ -167,6 +178,56 @@ export async function streamFile(request: Request, name: string, o: { max: numbe
     await stop(null).catch(() => undefined)
     throw e
   }
+}
+
+/**
+ * An HTML or SVG body (at most `MARKUP_MAX_BYTES`, its prefix already read): the rest read in, the whole checked as
+ * text (no NUL, valid UTF-8) and against the claimed hash, made safe, and the safe text written and answered. The put
+ * starts only once every check passed, so a refusal writes nothing.
+ */
+async function markupFile(m: {
+  prefix: Uint8Array; carry: Uint8Array | null; length: number; contentType: string; name: string; sha256?: string; exact?: boolean; put: FilePut
+  next: () => Promise<Uint8Array | null>; refuse: (r: FileRefusal) => Promise<{ refused: FileRefusal }>
+}): Promise<StreamedFile | { refused: FileRefusal } | { failed: unknown }> {
+  const body = new Uint8Array(m.length)
+  body.set(m.prefix)
+  let read = m.prefix.length
+  for (let c = m.carry ?? (await m.next()); c !== null; c = await m.next()) {
+    if (read + c.byteLength > m.length) return m.refuse('length_mismatch')
+    body.set(c, read)
+    read += c.byteLength
+  }
+  if (read !== m.length) return { refused: 'length_mismatch' }
+  if (m.sha256 !== undefined && hex(await crypto.subtle.digest('SHA-256', body)) !== m.sha256) return { refused: 'hash' }
+  if (body.includes(0)) return { refused: 'type_not_allowed' }
+  let text: string
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(body)
+  } catch {
+    return { refused: 'type_not_allowed' }
+  }
+  const safe = safeMarkup(m.contentType, text)
+  if (safe === null || (m.exact && safe !== text)) return { refused: 'type_not_allowed' }
+  const out = new TextEncoder().encode(safe)
+  // The cap holds for what's kept, too: escaped again, an SVG of `&` grows five times, and a stamp takes HTML at the cap past it.
+  if (out.length > MARKUP_MAX_BYTES) return { refused: 'too_large' }
+  // The safe text is still its type (safe-markup.ts promises it); a file that would change type on its next save isn't kept.
+  if (sniffType(out, m.name) !== m.contentType) throw new Error(`markupFile: the safe ${m.contentType} no longer sniffs as itself`)
+  const sha256 = hex(await crypto.subtle.digest('SHA-256', out))
+  const fixed = new FixedLengthStream(out.length)
+  const writer = fixed.writable.getWriter()
+  writer.closed.catch(() => undefined)
+  const putDone: Promise<{ ok: true } | { ok: false; e: unknown }> = m.put(fixed.readable, m.contentType).then(
+    () => ({ ok: true }),
+    (e: unknown) => ({ ok: false, e }),
+  )
+  // As `send` above: the body is written while the put still reads; a put that ended first (failed, or done without it) fails the save.
+  const wrote = await Promise.race([writer.write(out).then(() => writer.close()).then(() => true, () => false), putDone.then(() => false)])
+  if (!wrote) await writer.abort(new Error('put_failed')).catch(() => undefined)
+  const put = await putDone
+  if (!put.ok) return { failed: put.e }
+  if (!wrote) return { failed: new Error('put ended before its body') }
+  return { contentType: m.contentType, sha256, bytes: out.length }
 }
 
 /** A chat file id: `f_` + 128 random bits, base64url (FileIdSchema). */

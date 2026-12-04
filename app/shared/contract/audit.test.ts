@@ -275,7 +275,9 @@ describe('P4 lines (wave-4 PR0)', () => {
   it('library.uploaded: a file id, a type from the list and bytes 1 to 50 MiB (FILE_CAPS.maxFileBytes); never a file name (failures 6 and 7)', () => {
     for (const bytes of [1, FILE_CAPS.maxFileBytes]) expect(ok({ action: 'library.uploaded', fileId: f, contentType: 'text/csv', bytes }), String(bytes)).toBe(true)
     for (const bytes of [0, FILE_CAPS.maxFileBytes + 1, 2.5, '2048']) expect(ok({ action: 'library.uploaded', fileId: f, contentType: 'text/csv', bytes }), String(bytes)).toBe(false)
-    for (const contentType of ['text/html', 'image/svg+xml', 'application/octet-stream', 'video/mp4', 'TEXT/CSV']) {
+    // S-20: HTML and SVG joined the list (kept made safe), as GIF did (S-16); the list is still closed.
+    for (const contentType of ['text/html', 'image/svg+xml', 'image/gif']) expect(ok({ action: 'library.uploaded', fileId: f, contentType, bytes: 10 }), contentType).toBe(true)
+    for (const contentType of ['application/xhtml+xml', 'application/octet-stream', 'video/mp4', 'TEXT/CSV']) {
       expect(ok({ action: 'library.uploaded', fileId: f, contentType, bytes: 10 }), contentType).toBe(false)
     }
     for (const fileId of ['Q3 invoices.pdf', 'library/f_AAAAAAAAAAAAAAAAAAAAAA', 'f_short']) expect(ok({ action: 'library.uploaded', fileId, contentType: 'text/csv', bytes: 10 }), fileId).toBe(false)

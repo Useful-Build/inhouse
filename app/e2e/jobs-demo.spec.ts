@@ -9,7 +9,7 @@
 //    in Settings changes the demo agent's live answer.
 // Phone: jobs-demo-phone.spec.ts.
 import AxeBuilder from '@axe-core/playwright'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expect, fxFor, test, type Theme } from './support/fx.js'
 import { openTraceFrom } from './support/steps.js'
 import { settleAnimations } from './support/settle-animations.js'
@@ -58,6 +58,13 @@ for (const theme of ['light', 'dark'] as const) {
   })
 }
 
+
+/** Closes the trace window with its Close button and waits until it's gone. An Escape sent while the window is still
+ * opening is lost, and the open window then hides the conversation from the next check (seen in the merge queue). */
+async function closeTrace(dialog: Locator): Promise<void> {
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(dialog).toBeHidden()
+}
 test('follow-up during running job keeps it going, Cancel focuses stopped card and notifies bell', async ({ page }) => {
   await start(page, '#/chats/catalog-audit')
   const running = page.locator('[data-job-status="running"]')
@@ -138,7 +145,7 @@ test('competitor prices shows web steps and sources, and web switches change liv
   const trace = page.getByRole('dialog', { name: /What your Inhouse agent did/ })
   await expect(trace).toContainText('Searching the web')
   await expect(trace).toContainText('Reading a web page')
-  await page.keyboard.press('Escape')
+  await closeTrace(trace)
 
   // Re-asking the seeded question inside competitor-prices replays its comparison.
   await page.getByRole('textbox', { name: 'Message Inhouse' }).fill("Compare competitor prices for 750ml insulated bottles before Friday's email.")
@@ -155,7 +162,7 @@ test('competitor prices shows web steps and sources, and web switches change liv
   const fullTrace = page.getByRole('dialog', { name: /What your Inhouse agent did/ })
   await expect(fullTrace).toContainText('Searching the web')
   await expect(fullTrace).toContainText('Reading a web page')
-  await page.keyboard.press('Escape')
+  await closeTrace(fullTrace)
 
   // Turn Search the web OFF -> asking for a web search tells you Search the web is turned off and has no Searching/Reading step.
   await page.evaluate(() => { location.hash = '#/settings/team-agent' })
@@ -171,7 +178,7 @@ test('competitor prices shows web steps and sources, and web switches change liv
   const offTrace = page.getByRole('dialog', { name: /What your Inhouse agent did/ })
   await expect(offTrace).not.toContainText('Searching the web')
   await expect(offTrace).not.toContainText('Reading a web page')
-  await page.keyboard.press('Escape')
+  await closeTrace(offTrace)
 
   // Direct URL fetch with Search the web still off -> Reading a web page only, no Searching step.
   await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Check https://trailgear.example.test/bottles')
@@ -181,7 +188,7 @@ test('competitor prices shows web steps and sources, and web switches change liv
   const fetchTrace = page.getByRole('dialog', { name: /What your Inhouse agent did/ })
   await expect(fetchTrace).toContainText('Reading a web page')
   await expect(fetchTrace).not.toContainText('Searching the web')
-  await page.keyboard.press('Escape')
+  await closeTrace(fetchTrace)
 
   // Turn Search the web back ON and Read web pages OFF -> Searching the web only, no Reading step.
   await page.evaluate(() => { location.hash = '#/settings/team-agent' })
