@@ -9,6 +9,8 @@
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it, vi } from 'vitest'
 import { settingSpec } from '../../../shared/contract/settings'
+import { TIME_ZONE_IDS } from '../../../shared/contract/settings-table'
+import { supportedTimeZones } from '../../lib/format'
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 // The app's agent (the demo one here): loading it also sets the clock the page reads.
@@ -108,5 +110,41 @@ describe('the money field (failure 4)', () => {
   test.prop([fc.integer({ min: 1, max: 10_000_000 })])('what checkField saves parses', cents => {
     const r = checkField('money', (cents / 100).toFixed(2))
     expect('value' in r && parses('s:cap', r.value)).toBe(true)
+  })
+})
+
+describe('the time zone picker and save validation (S-36)', () => {
+  const buildGeneralPage = (storedTz?: string) => {
+    const data = agent.read()
+    const noop = () => {}
+    const snap = agent.getSnapshot()
+    const settings = storedTz ? { ...snap.settings, 'g:tz': storedTz } : snap.settings
+    const env: Env = {
+      agent: { ...snap, settings }, data, spent: data.usage.total, phone: false,
+      openTeam: noop, openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
+      theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop, setSupport: noop,
+      me: agent.me(), invite: noop, removeMember: noop, grantUi: false, product: false, showGrant: true, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
+      notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, retry: noop },
+    }
+    return settingsPage('you-general', env).sections.flatMap(s => s.rows).find(r => r.key === 'g:tz')!
+  }
+
+  it('lists the nine labelled zones first, includes UTC and any stored zone, and falls back cleanly when supportedValuesOf is missing', () => {
+    const normal = buildGeneralPage('Asia/Kolkata')
+    expect(normal.options!.slice(0, TIME_ZONE_IDS.length)).toEqual([...TIME_ZONE_IDS])
+    expect(normal.options).toContain('UTC')
+    expect(normal.options).toContain('Asia/Kolkata')
+
+    // Old browsers without supportedValuesOf: the nine labelled zones, UTC, and the stored zone still render.
+    expect(supportedTimeZones('Asia/Kolkata', null)).toEqual([...TIME_ZONE_IDS, 'UTC', 'Asia/Kolkata'])
+  })
+
+  it('saves Asia/Kolkata and Asia/Calcutta on the client and refuses a bogus zone', async () => {
+    for (const tz of ['Asia/Kolkata', 'Asia/Calcutta', 'UTC']) {
+      await expect(agent.setSetting('g:tz', tz)).resolves.toBeUndefined()
+      expect(agent.getSnapshot().settings['g:tz']).toBe(tz)
+    }
+    await expect(agent.setSetting('g:tz', 'Mars/Olympus')).rejects.toThrow()
+    await agent.setSetting('g:tz', null)
   })
 })

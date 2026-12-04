@@ -4,6 +4,7 @@
 // mark, or the person's "Always allow") after the hold, or once a person approves its card, and is refused while the
 // operation is off. The run comes from the run token's grant (the call's scope), never from the model.
 import { z } from 'zod'
+import { TEXT_MAX, TITLE_MAX } from '../../../../shared/notify/bound.ts'
 import { LINK_KINDS } from '../../../../shared/notify/links.ts'
 import { notifyAgent } from '../../../notify-slack/send.ts'
 import type { AgentNoticeResult, RecipientOutcome } from '../../../notify-slack/send.ts'
@@ -19,8 +20,8 @@ export const NotificationSendInput = z.strictObject({
     members: z.array(z.string().min(1).max(80)).min(1).max(20).optional().describe('Member ids: each reaches that person’s bell in the app.'),
     channels: z.array(z.string().min(1).max(81)).min(1).max(3).optional().describe('Names of Slack channels the brand’s admin listed, like "#ops-alerts".'),
   }).refine(t => t.members !== undefined || t.channels !== undefined, 'Give at least one member or channel.'),
-  title: z.string().min(1).max(240).refine(codePoints(120), 'At most 120 characters.').describe('A short headline, at most 120 characters.'),
-  text: z.string().min(1).max(3000).refine(codePoints(1500), 'At most 1,500 characters.').describe('The message, at most 1,500 characters. Links are removed.'),
+  title: z.string().min(1).max(TITLE_MAX * 2).refine(codePoints(TITLE_MAX), 'At most 120 characters.').describe('A short headline, at most 120 characters.'),
+  text: z.string().min(1).max(TEXT_MAX * 2).refine(codePoints(TEXT_MAX), 'At most 3,000 characters.').describe('The message, at most 3,000 characters. Links are removed.'),
   format: z.enum(['message', 'report']).describe('"message" for a short note on one line, "report" to keep line breaks.'),
   link: z.strictObject({
     kind: z.enum(LINK_KINDS),

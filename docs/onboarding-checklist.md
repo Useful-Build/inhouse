@@ -58,7 +58,7 @@ Set these in the brand's settings before anyone chats.
 
 - [ ] **`t:webfetch` (the WebFetch list).** A brand setting an Admin (or the Inhouse team) edits since Stage 2 A2. With no list, or an empty one, the agent opens **no** web pages; a list with hosts means only those hosts. So for a new brand fill it with
       the hosts the brand names, one per line, or leave it empty to block every website. `t:webfetch_mode` (`list` or `open`, a technical setting only the Inhouse team sets through the API) opens any public website only when it is `open`; no mode is the list.
-- [ ] **WebSearch off.** Set by the Inhouse team. Keep `t:websearch` off until the web-tool evals pass. Turn it on only after a recorded pass.
+- [ ] **WebSearch default.** `t:websearch` is on by default for new brands (S-42), bounded by the brand's monthly cap; an Admin can turn it off in Settings. Existing brands keep their stored setting.
 - [ ] **Every model's `tm:<id>:on` is `off`** unless that model passed the read-side eval set (decision 2). Turn on
       only the models that passed, one at a time, and record the eval run id beside each.
 - [ ] Stage is Watch: no write to any tool, and notices only through the bell.

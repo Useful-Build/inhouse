@@ -106,7 +106,7 @@ describe('route 29: send a turn', () => {
 
   it("the turn runs on the brand's settings (failure 3)", async () => {
     await setting('tm:sonnet:effort', 'High')
-    await setting('t:max_turns', '50')
+    await setting('t:max_turns', '100')
     await setting('t:webfetch', 'docs.example.test\nshop.example.test')
     const id = `c-${uniq()}`
     await chat(id, alice)
@@ -115,16 +115,16 @@ describe('route 29: send a turn', () => {
     expect(r.objects).toEqual([{ ownerId: alice }])
     expect(r.body).toMatchObject({ position: 'starting' })
     expect(await turnRow(r.body.turnId as string)).toMatchObject({
-      model: 'claude-sonnet-5-5', picker_id: 'sonnet', effort: 'high', side_model: 'claude-haiku-5-5', max_turns: 50,
+      model: 'claude-sonnet-5-5', picker_id: 'sonnet', effort: 'high', side_model: 'claude-haiku-5-5', max_turns: 100,
       web_fetch_json: '["docs.example.test","shop.example.test"]',
     })
   })
 
-  it('no t:webfetch row and no mode is no host (A2: the list, empty), web search is off, and the default maxTurns is 25', async () => {
+  it('no t:webfetch row and no mode is no host (A2: the list, empty), web search is off without a row, and the default maxTurns is 50 (S-35)', async () => {
     const id = `c-${uniq()}`
     await chat(id, alice)
     const r = await send(sendPriced, alice, id, { clientTurnKey: key(), text: 'hi', model: 'haiku' })
-    expect(await turnRow(r.body.turnId as string)).toMatchObject({ model: 'claude-haiku-5-5', effort: 'low', max_turns: 25, web_fetch_json: '[]', web_search: null })
+    expect(await turnRow(r.body.turnId as string)).toMatchObject({ model: 'claude-haiku-5-5', effort: 'low', max_turns: 50, web_fetch_json: '[]', web_search: null })
   })
 
   it('a t:webfetch saved empty with no mode is no host ([], #744): "Leave empty to block all websites" holds', async () => {
@@ -132,7 +132,7 @@ describe('route 29: send a turn', () => {
     const id = `c-${uniq()}`
     await chat(id, alice)
     const r = await send(sendPriced, alice, id, { clientTurnKey: key(), text: 'hi', model: 'haiku' })
-    expect(await turnRow(r.body.turnId as string)).toMatchObject({ max_turns: 25, web_fetch_json: '[]', web_search: null })
+    expect(await turnRow(r.body.turnId as string)).toMatchObject({ max_turns: 50, web_fetch_json: '[]', web_search: null })
   })
 
   it('an empty t:webfetch with the mode set to list is no host ([]): the Inhouse team can still keep a brand to none (P8a S)', async () => {

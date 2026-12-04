@@ -73,11 +73,11 @@ describe('test 1: the bounds, property', () => {
     expect(again).toMatchObject({ ok: true, title: hub.title, text: hub.text })
   })
 
-  test.prop([fc.integer({ min: 1, max: 1700 }), fc.constantFrom('a', '&', '<', '\u00E9')])('length is measured after the escape and refused, never cut', (n, ch) => {
+  test.prop([fc.integer({ min: 1, max: 3200 }), fc.constantFrom('a', '&', '<', '\u00E9')])('length is measured after the escape and refused, never cut', (n, ch) => {
     const text = ch.repeat(n)
     const after = ch === '&' ? 5 * n : ch === '<' ? 4 * n : n
     const out = boundNotice({ title: 'T', text, format: 'report' }, { escape: false })
-    if (after <= 1500) expect(out).toMatchObject({ ok: true, text })
+    if (after <= TEXT_MAX) expect(out).toMatchObject({ ok: true, text })
     else expect(out).toEqual({ ok: false, reason: 'too_long' })
     expect(escapedLength(text)).toBe(after)
   })

@@ -21,9 +21,9 @@ const store = (values: Record<string, unknown>) => ({
 })
 
 describe('resolveTurnSettings (F)', () => {
-  it('defaults: the catalogue effort, Haiku as the side model, 25 turns, no WebFetch host until an Admin lists one (A2), web search off', async () => {
+  it('defaults: the catalogue effort, Haiku as the side model, 50 turns, no WebFetch host until an Admin lists one (A2), web search off without a row', async () => {
     expect(await resolveTurnSettings(store({}), 'sonnet')).toEqual({
-      model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: [], webSearch: false,
+      model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5', maxTurns: 50, webFetchDomains: [], webSearch: false,
       subagentModel: 'claude-sonnet-5-5',
     })
     // A2: a brand that never set a list or a mode reaches no host (never open): no row, or a value reset to null.
@@ -40,9 +40,9 @@ describe('resolveTurnSettings (F)', () => {
     expect(await resolveTurnSettings(store({ 't:webfetch': 'not a list!' }), 'sonnet')).toMatchObject({ webFetchDomains: [] })
   })
 
-  it('web search only with the switch on (true); anything else is off', async () => {
+  it('web search is on only when t:websearch is stored true; missing, reset, false or any other value is off', async () => {
     expect(await resolveTurnSettings(store({ 't:websearch': true }), 'sonnet')).toMatchObject({ webSearch: true })
-    for (const v of [false, null, 'true', 'on', 1]) expect(await resolveTurnSettings(store({ 't:websearch': v }), 'sonnet'), String(v)).toMatchObject({ webSearch: false })
+    for (const v of [undefined, null, false, 'true', 'on', 1]) expect(await resolveTurnSettings(store(v === undefined ? {} : { 't:websearch': v }), 'sonnet'), String(v)).toMatchObject({ webSearch: false })
   })
 
   it('reading web pages off leaves no fetch host whatever the list; on, reset or missing lets the list decide', async () => {
@@ -62,8 +62,8 @@ describe('resolveTurnSettings (F)', () => {
   })
 
   it('follows the settings: effort label, Haiku off, the turn budget and a host list', async () => {
-    expect(await resolveTurnSettings(store({ 'tm:opus:effort': 'Highest', 'tm:haiku:on': 'off', 't:max_turns': '50', 't:webfetch': 'example.com\ndocs.example.org' }), 'opus')).toEqual({
-      model: 'claude-opus-5-5', pickerId: 'opus', effort: 'max', sideModel: 'claude-opus-5-5', maxTurns: 50, webFetchDomains: ['example.com', 'docs.example.org'], webSearch: false,
+    expect(await resolveTurnSettings(store({ 'tm:opus:effort': 'Highest', 'tm:haiku:on': 'off', 't:max_turns': '100', 't:webfetch': 'example.com\ndocs.example.org', 't:websearch': false }), 'opus')).toEqual({
+      model: 'claude-opus-5-5', pickerId: 'opus', effort: 'max', sideModel: 'claude-opus-5-5', maxTurns: 100, webFetchDomains: ['example.com', 'docs.example.org'], webSearch: false,
       subagentModel: 'claude-sonnet-5-5',
     })
   })
@@ -83,6 +83,6 @@ describe('resolveTurnSettings (F)', () => {
   it('refuses an unknown model and a switched-off one; a broken host list allows no host', async () => {
     expect(await resolveTurnSettings(store({}), 'gpt')).toEqual({ refused: { code: 'invalid' } })
     expect(await resolveTurnSettings(store({ 'tm:sonnet:on': 'off' }), 'sonnet')).toEqual({ refused: { code: 'forbidden', reason: 'model_off' } })
-    expect(await resolveTurnSettings(store({ 't:webfetch': 'not a host!', 't:max_turns': '7' }), 'sonnet')).toMatchObject({ webFetchDomains: [], maxTurns: 25 })
+    expect(await resolveTurnSettings(store({ 't:webfetch': 'not a host!', 't:max_turns': '7' }), 'sonnet')).toMatchObject({ webFetchDomains: [], maxTurns: 50 })
   })
 })

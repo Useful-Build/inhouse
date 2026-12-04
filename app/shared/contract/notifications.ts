@@ -4,7 +4,7 @@
 import { z } from 'zod'
 import { AgentNotificationSchema } from './notice.ts'
 
-export const NotificationItemSchema = AgentNotificationSchema.extend({ body: z.string().refine(s => { const n = [...s].length; return n >= 1 && n <= 2000 }, 'body is 1 to 2000 code points').optional() })
+export const NotificationItemSchema = AgentNotificationSchema.extend({ body: z.string().refine(s => { const n = [...s].length; return n >= 1 && n <= 4000 }, 'body is 1 to 4000 code points').optional() })
 export type NotificationItem = z.infer<typeof NotificationItemSchema>
 
 /** Route 60: the 50 newest notices this person may see, newest first. */
