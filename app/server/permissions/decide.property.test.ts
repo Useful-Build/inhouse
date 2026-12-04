@@ -28,7 +28,7 @@ import { describe, expect } from 'vitest'
 import { decideCore } from './decide.ts'
 import { POLICY_REV } from './policy.ts'
 import { resolve } from './resolve.ts'
-import { OPS, ceilingsArb, ctxArb, grantArb, policyRevArb, recordsArb, unitsArb } from './test-arbitraries.ts'
+import { OPS, RUSH_TAGS, VIP_TAGS, ceilingsArb, ctxArb, grantArb, policyRevArb, recordsArb, unitsArb } from './test-arbitraries.ts'
 import type { Asker, DecideFacts, GrantFacts, Resolved, ResolveFacts, WriteOperationKey } from './types.ts'
 
 const ASKER_ID = 'm_asker'
@@ -42,7 +42,8 @@ const resolvedArb: fc.Arbitrary<Resolved> = fc.record({
   operation: fc.constantFrom(...OPS),
   accountId: fc.constantFrom('shopify:store', 'slack:workspace'),
   accountGen: fc.constantFrom(1_000, 2_000),
-  scopeKey: fc.constantFrom('shop=store-a', 'channelId=C0123ABCD'),
+  // Stage 2 A4: a tag call's key names its exact tag set (`tags=` digest).
+  scopeKey: fc.constantFrom('shop=store-a', `shop=store-a&tags=${VIP_TAGS}`, `shop=store-a&tags=${RUSH_TAGS}`, 'channelId=C0123ABCD'),
   records: recordsArb,
   units: unitsArb,
   effects: effectsArb,

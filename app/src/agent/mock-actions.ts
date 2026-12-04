@@ -43,6 +43,10 @@ interface RawOperation {
 type RawSingle = {
   id: string; operation: string; chatId: string | null; title: string; lines: string[]; askedAt: string; askedBy?: string
   nudge?: boolean; result?: string; permission?: string
+  /** Stage 2 A4: what Always allow covers, in the server's words with its real daily limit (card.ts `alwaysCoversText`). */
+  always?: string
+  /** Stage 2 A4: where the permission Always allow makes applies, for a tag card: the store and its exact tags (grants.ts `whereOf`). */
+  where?: string
   /** An operation that always needs an exact approval (a stock reduction: destructive), with Approve and No instead of Allow once. */
   exact?: boolean
   /** A tag card's order, as the store described it: its customer and total (#488's card details). */
@@ -136,6 +140,8 @@ type Item = ActionItem & { records: number; units: number }
  */
 interface Row {
   card: ActionCard; sendAtMs: number | null; items: Item[]; waitingCan: ActionCard['can']; operation?: string
+  /** Stage 2 A4: where its Always allow's permission applies, when not its operation's whole scope (one exact tag set). */
+  where?: string
   /** When the card became final (it went out, or was said no to): the agent picks the chat up again just after (the late answer). */
   finalAtMs?: number
   /** A card only one of the two views has: the admin's view of a teammate's refund, the member's own (the same card, asked by them). */
@@ -257,11 +263,11 @@ function singleRow(h: MockActionsHost, s: RawSingle): Row {
   const can = s.state === 'waiting' ? waitingCan : s.state === NEEDS_CHECK && mine ? { ...NONE, resolve: true } : NONE
   if (s.state !== 'waiting' && s.result === undefined) throw new Error(`Sample data: the card "${s.title}" has settled but says no result.`)
   return {
-    sendAtMs: null, items: [], waitingCan, operation: s.operation,
+    sendAtMs: null, items: [], waitingCan, operation: s.operation, ...(s.where ? { where: s.where } : {}),
     card: {
       id: s.id, rev: 1, kind: s.exact ? 'exact' : 'ask', state: s.state, title: s.title, lines: s.lines, tool: raw.tools[op.tool], records: 1, reachesCustomer: false,
       ...(s.exact ? { guardrail: 'destructive' as const } : {}), reversible: op.reversible ?? true, chatId: s.chatId, askedBy: mine ? h.meId : h.memberId(s.askedBy!), askedAt: demoAt(s.askedAt),
-      serverNow: demoAt(s.askedAt), can, nudgeAlways: !!s.nudge, approverKind: 'person',
+      serverNow: demoAt(s.askedAt), can, nudgeAlways: !!s.nudge, approverKind: 'person', ...(s.always && !s.exact ? { alwaysCovers: s.always } : {}),
       ...(s.result !== undefined ? { result: s.result } : {}), ...(s.permission ? { permissionId: s.permission } : {}),
       ...(s.order ? { detail: orderDetail(s.order.number, s.order.customer, s.order.amount) } : s.details ? { detail: { rows: s.details } } : {}),
     },
@@ -432,7 +438,8 @@ export class MockActions {
       // Always allow grants the operation's permission to the asker, with its default limits (N10, N23), and the card goes
       // out under it.
       // A channel that isn't listed gets no permission (one for it can't stand, #653): the answer goes through the hold and lapses at its end.
-      const permissionId = choice === 'always' && row.operation && this.listed(row.operation) ? this.grant(row.operation, c.askedBy) : undefined
+      // Stage 2 A4: a tag card's permission covers its exact tags only (`where`), so another tag still asks.
+      const permissionId = choice === 'always' && row.operation && this.listed(row.operation) ? this.grant(row.operation, c.askedBy, row.where) : undefined
       row.sendAtMs = this.h.now() + DEMO_HOLD_MS
       row.card = { ...rest, state: 'approved', rev: c.rev + 1, can: { ...NONE, undo: true }, ...(batch ? { batch } : {}), ...(permissionId ? { permissionId } : {}) }
     }

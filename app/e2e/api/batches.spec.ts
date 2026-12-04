@@ -25,11 +25,16 @@ const TAG_ADD = 'shopify.order.tag_add'
 const run = Date.now().toString(36)
 const LOOP_TAG = `m3b-${run}`
 /**
- * Call `k`'s arguments: one of the fake store's three orders (test/upstreams/shopify/write: 9001 to 9003; any other is
- * "Order not found", a failed send that gives its unit back) and a tag of its own, so no two calls share a payload.
+ * Call `k`'s arguments: an order of the fake store (test/upstreams/shopify/write; any other is "Order not found", a failed
+ * send that gives its unit back) and the loop's one tag (Stage 2 A4: a permission covers one exact tag set, so every call
+ * it runs or collects shares it). With one tag, a call's order is what makes its payload its own, and a batch keeps one
+ * item for calls with the same payload: calls 1 to 53 use orders 9001 to 9003 in turn (the 50 runs, then items 1 to 3,
+ * whose details are checked), and every later call an order of its own (9254 to 9700).
  */
-const callArgs = (k: number, prefix = LOOP_TAG) => ({ orderIds: [`gid://shopify/Order/${9001 + (k % 3)}`], tags: [`${prefix}-${k}`] })
-const isLoopTag = (t: string) => t.startsWith(`${LOOP_TAG}-`)
+const callArgs = (k: number) => ({ orderIds: [`gid://shopify/Order/${k <= 53 ? 9001 + (k % 3) : 9200 + k}`], tags: [LOOP_TAG] })
+/** Call `k` of another test, on an order of its own (never sent) and that test's one tag, so no two share a payload. */
+const ownArgs = (k: number, tag: string) => ({ orderIds: [`gid://shopify/Order/${9100 + k}`], tags: [tag] })
+const isLoopTag = (t: string) => t === LOOP_TAG
 
 interface StoreWrite { operation: string; variables: { tags?: string[] } }
 const loopWrites = async (request: APIRequestContext): Promise<number> => {
@@ -76,7 +81,7 @@ test('a loop of 500 allowed writes stops at the limit and becomes one card; appr
 
   // "Always allow" on a first card makes the permission (per day 50, largest call 5); that card is undone in its hold, so
   // its unit goes back and the loop has the whole day.
-  const first = await requestAction(request, { memberId: danaId, chatId }, TAG_ADD, callArgs(0, `first-${run}`))
+  const first = await requestAction(request, { memberId: danaId, chatId }, TAG_ADD, callArgs(0))
   expect(first.outcome, JSON.stringify(first)).toBe('waiting')
   const always = await call(request, dana, 'POST', `/api/actions/${first.action.id}/answer`, { json: { choice: 'always', ifRev: first.action.rev } })
   expect(always.status, always.text).toBe(200)
@@ -122,7 +127,9 @@ test('a loop of 500 allowed writes stops at the limit and becomes one card; appr
   expect(page1.status, page1.text).toBe(200)
   expect(page1.json.items).toHaveLength(100)
   expect(page1.json.next).toBe(100)
-  expect(page1.json.items[0]).toMatchObject({ n: 1, state: 'pending', line: expect.stringContaining(`add ${LOOP_TAG}-51`) })
+  // Item 1 is call 51: order 9001 + 51 % 3.
+  expect(page1.json.items[0]).toMatchObject({ n: 1, state: 'pending', line: expect.stringContaining(`Order 9001`) })
+  expect(page1.json.items[0].line).toContain(`add ${LOOP_TAG}`)
   expect(page1.json.items[2]).toMatchObject({ n: 3, detail: { rows: [{ ref: 'Order 9003', order: '#9003', customer: 'Priya Shah', amount: '$1,208.00', currency: 'USD' }] } })
 
   // Approve what was seen, the first 200; the 250 after move to a new collecting card.
@@ -151,8 +158,9 @@ test('a loop of 500 allowed writes stops at the limit and becomes one card; appr
 
 test('a batch answer must name what it saw: stale totals are 409 `totals_changed`, a single card takes none', async ({ request }) => {
   const chatId = await createChat(request, dana)
-  for (let k = 1; k <= 7; k++) await requestAction(request, { memberId: danaId, chatId }, TAG_ADD, callArgs(k, `totals-${run}`))
-  // The permission from the first test runs the first calls; make sure this chat has a collecting card.
+  // Stage 2 A4: one tag of this test's own, which no permission covers: the 6th waiting card of its kind collects.
+  for (let k = 1; k <= 7; k++) await requestAction(request, { memberId: danaId, chatId }, TAG_ADD, ownArgs(k, `totals-${run}`))
+  // Make sure this chat has a collecting card.
   const cards = (await call(request, dana, 'GET', `/api/actions?chatId=${chatId}`)).json.items as BatchCard[]
   const b = cards.find(c => c.batch !== undefined && c.state === 'waiting')
   expect(b, 'a collecting card').toBeDefined()
@@ -167,8 +175,11 @@ test('a batch answer must name what it saw: stale totals are 409 `totals_changed
     json: { choice: 'deny', ifRev: b!.rev, upTo: b!.batch!.itemCount, totals: { records: b!.batch!.totals.records, units: b!.batch!.totals.units } },
   })
   expect(denied.status, denied.text).toBe(200)
-  // A single action has no list: `approval_request` (ask only) always makes a single card, whatever the permission.
-  const single = await requestAction(request, { memberId: danaId, chatId }, TAG_ADD, callArgs(8, `single-${run}`), { mode: 'ask_only' })
+  // A single action has no list: `approval_request` (ask only) makes a single card, whatever the permission. In a chat of
+  // its own: this chat still holds the 5 waiting singles above, so here it would be the 6th waiting `ask` of its kind,
+  // which collects (N22), ask only or not.
+  const soloChat = await createChat(request, dana)
+  const single = await requestAction(request, { memberId: danaId, chatId: soloChat }, TAG_ADD, ownArgs(8, `single-${run}`), { mode: 'ask_only' })
   expect(single.outcome, JSON.stringify(single)).toBe('waiting')
   expect(single.action.kind).toBe('single')
   const noList = await call(request, dana, 'GET', `/api/actions/${single.action.id}/items`)

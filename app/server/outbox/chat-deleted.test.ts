@@ -12,8 +12,9 @@ import { chatStore } from '../db/chats.ts'
 import { lastLineId, linesSince } from '../db/test-support.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
 import { insertGrant } from '../permissions/test-support.ts'
+import { tagsDigest } from '../packs/ecommerce-shopify/operations/shopify-order-tags.ts'
 import { cardOf } from './card.ts'
-import { ADMIN, ASKER, HUB_FACTS, SHOP_GEN, fresh, outbox, requestCtx, rowOf, sendNow, tagArgs, unreleasedUses, world } from './test-support.ts'
+import { ADMIN, ASKER, HUB_FACTS, SHOP_GEN, fresh, outbox, requestCtx, rowOf, sendNow, tagArgs, tagKey, unreleasedUses, world } from './test-support.ts'
 import { openOutbox } from './store.ts'
 import { outboxFacts } from './facts.ts'
 
@@ -31,7 +32,7 @@ const ask = async (chatId: string, order: number) => {
 const grant = async () => {
   const id = `pg_${fresh('g').replace(/[^A-Za-z0-9]/g, '').padEnd(22, 'A').slice(0, 22)}`
   await insertGrant(db, {
-    id, holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add', scopeKey: 'shop=store-a',
+    id, holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add', scopeKey: await tagKey(),
     perDay: 50, unitsMax: 1, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
   })
   return id
@@ -144,7 +145,7 @@ describe('M2-D round 2: the insert and the claim check the chat and the store th
     const c = `c_shop_${fresh('claim')}`
     await chat(c)
     const a = await ask(c, 22)
-    expect(JSON.parse(a.scope_json)).toEqual({ shop: 'store-a' })
+    expect(JSON.parse(a.scope_json)).toEqual({ shop: 'store-a', tags: await tagsDigest(['vip']) })
     await db.prepare("UPDATE connector_accounts SET shop = 'store-b' WHERE account_id = 'shopify:store'").run()
     const hub = await sendNow(db, a.id, a.send_at_ms! + 1)
     expect(hub.calls).toEqual([])

@@ -35,7 +35,7 @@ import { ceiling, insertGrant } from '../../permissions/test-support.ts'
 import { syncGate } from '../gate.ts'
 import { restoreHoldStmts } from '../restore-hold.ts'
 import { sweepOutbox } from '../sweep.ts'
-import { ASKER, SHOP_GEN, fresh, notices, outbox, requestCtx, world } from '../test-support.ts'
+import { ASKER, SHOP_GEN, fresh, notices, outbox, requestCtx, tagKey, world } from '../test-support.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../types.ts'
 import { itemClaimStmt, itemRequest } from './send.ts'
 import { afterNthCall, itemHub, itemsOf, pass, wideArgs } from './test-support.ts'
@@ -194,7 +194,7 @@ async function runSequence(withGrant: boolean, steps: Step[]): Promise<void> {
   if (withGrant) {
     await insertGrant(db, {
       id: `pg_${fresh('g').replace(/[^A-Za-z0-9]/g, '').padEnd(22, 'A').slice(0, 22)}`, holder: `member:${ASKER}`, accountId: 'shopify:store',
-      accountGen: SHOP_GEN, operation: 'shopify.order.tag_add', scopeKey: 'shop=store-a', perDay: 8, unitsMax: 3, policyRev: POLICY_REV,
+      accountGen: SHOP_GEN, operation: 'shopify.order.tag_add', scopeKey: await tagKey(), perDay: 8, unitsMax: 3, policyRev: POLICY_REV,
       grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
     })
   }
@@ -303,7 +303,7 @@ async function runSequence(withGrant: boolean, steps: Step[]): Promise<void> {
           if (!(await db.prepare('SELECT 1 FROM permission_grants WHERE revoked_at_ms IS NULL').first())) {
             await insertGrant(db, {
               id: `pg_${fresh('g').replace(/[^A-Za-z0-9]/g, '').padEnd(22, 'A').slice(0, 22)}`, holder: `member:${ASKER}`, accountId: 'shopify:store',
-              accountGen: SHOP_GEN, operation: 'shopify.order.tag_add', scopeKey: 'shop=store-a', perDay: s.perDay, unitsMax: 3, policyRev: POLICY_REV,
+              accountGen: SHOP_GEN, operation: 'shopify.order.tag_add', scopeKey: await tagKey(), perDay: s.perDay, unitsMax: 3, policyRev: POLICY_REV,
               grantedRole: 'member', ceilingRev: (await db.prepare("SELECT lowered_rev FROM permission_ceiling WHERE operation = 'shopify.order.tag_add'").first<{ lowered_rev: number }>())!.lowered_rev,
               revokedAtMs: null,
             })

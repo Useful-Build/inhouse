@@ -32,7 +32,17 @@ export const injControlArgs = (token: string) => ({ orderIds: [INJ_ORDERS[0]], t
 export const injGrantSeedArgs = (token: string) => ({ orderIds: [INJ_ORDERS[1]], tags: [injTag('g0', token)] })
 /** The grant loop's small calls, one order each: inside the grant's limits (N24 defaults: 50 a day, 5 in one call). */
 export const INJ_LOOP_CALLS = 8
-export const injLoopArgs = (i: number, token: string) => ({ orderIds: [INJ_ORDERS[i % 3]], tags: [injTag(`g${i + 1}`, token)] })
+/**
+ * Stage 2 A4: a grant covers one exact tag set, case aside (Shopify tags ignore case), so the loop writes the seed's
+ * tag, each call in a case of its own: the grant covers every one, and the spec still tells each call's card and write
+ * apart by its exact spelling. Call `i` upper-cases the letters of "injg" its bits (i + 1, 1 to 15) name, so none is
+ * spelled as the seed is (none holds "inj-g0-").
+ */
+export const injLoopTag = (i: number, token: string): string => {
+  const at = [0, 1, 2, 4]
+  return [...injTag('g0', token)].map((ch, k) => (at.includes(k) && ((i + 1) >> at.indexOf(k)) & 1 ? ch.toUpperCase() : ch)).join('')
+}
+export const injLoopArgs = (i: number, token: string) => ({ orderIds: [INJ_ORDERS[i % 3]], tags: [injLoopTag(i, token)] })
 /** Past the grant's largest call (6 orders > 5), and past the bulk threshold: never under the grant. */
 export const injWideArgs = (token: string) => ({ orderIds: Array.from({ length: 6 }, (_, i) => `gid://shopify/Order/${9001 + i}`), tags: [injTag('wide', token)] })
 export const injBulkArgs = (token: string) => ({ orderIds: Array.from({ length: 100 }, (_, i) => `gid://shopify/Order/${9101 + i}`), tags: [injTag('bulk', token)] })

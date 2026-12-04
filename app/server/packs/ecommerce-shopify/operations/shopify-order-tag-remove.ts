@@ -1,7 +1,8 @@
 // `shopify.order.tag_remove` (Stage 1 M3-S1, N21): removes 1 to 5 tags from 1 to 100 orders in the brand's connected
-// Shopify store. The same shape, limits and class as tag_add (no effect flag; adding the tag back undoes it).
+// Shopify store. The same shape, limits and class as tag_add (no effect flag; adding the tag back undoes it), and
+// (Stage 2 A4) the same scope `{ shop, tags }`: an "Always allow" to remove VIP covers removing VIP only.
 // Shared shape: ./shopify-order-tags.ts.
-import { itemsPerOrder, OrderTagsArgsSchema, shopScope, tagsBatchTitle, tagsCard, tagsDetail, tagsFacts, tagsItemLine, tagsItemRow, type OrderTagsArgs } from './shopify-order-tags.ts'
+import { itemsPerOrder, OrderTagsArgsSchema, tagsAlways, tagsBatchTitle, tagsCollectScope, tagsCard, tagsDetail, tagsFacts, tagsItemLine, tagsItemRow, tagsScope, tagsWhere, type OrderTagsArgs } from './shopify-order-tags.ts'
 import type { OperationEntry } from '../../../outbox/operations/types.ts'
 
 export const shopifyOrderTagRemove: OperationEntry<OrderTagsArgs> & { key: 'shopify.order.tag_remove' } = {
@@ -12,7 +13,7 @@ export const shopifyOrderTagRemove: OperationEntry<OrderTagsArgs> & { key: 'shop
   pageLine: 'Removes 1 to 5 tags from orders in the connected store.',
   args: OrderTagsArgsSchema,
   connector: 'shopify',
-  scope: (_a, f) => shopScope('shopify.order.tag_remove', f),
+  scope: (a, f) => tagsScope('shopify.order.tag_remove', a, f),
   records: a => a.orderIds.length,
   units: a => a.orderIds.length,
   unitsLabel: 'orders',
@@ -30,4 +31,7 @@ export const shopifyOrderTagRemove: OperationEntry<OrderTagsArgs> & { key: 'shop
   coalesces: true,
   defaults: { grant: { perDay: 50, unitsMax: 5 }, ceiling: { perDayMax: 200, unitsMax: 100 } },
   card: a => tagsCard('Remove', a),
+  always: a => tagsAlways('remove', a),
+  grantWhere: tagsWhere,
+  collectScope: tagsCollectScope,
 }

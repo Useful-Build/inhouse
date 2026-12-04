@@ -30,4 +30,5 @@ export const shopifyInventoryRestock: OperationEntry<RestockArgs> & { key: 'shop
   coalesces: true,
   defaults: { grant: { perDay: 200, unitsMax: 50 }, ceiling: { perDayMax: 1000, unitsMax: 500 } },
   card: a => stockCard('Add', a),
+  always: () => ({ what: 'restocking', unit: { one: 'unit', many: 'units' }, perCall: { one: 'unit', many: 'units' } }),
 }

@@ -25,7 +25,7 @@ import { account, ceiling, channel, insertGrant, mcpWritesSetting, person, reset
 import { MCP_WRITES_ON_SQL, mcpWritesOnStored } from './mcp-writes.ts'
 import { batchClaimStmt, itemClaimStmt } from '../outbox/batch/send.ts'
 import { mcpWritesSwitchOn } from '../../shared/contract/settings-table.ts'
-import { M2_CEILING_LIMITS, OPS, ceilingsArb, ctxArb, grantArb, policyRevArb, recordsArb, unitsArb } from './test-arbitraries.ts'
+import { M2_CEILING_LIMITS, OPS, VIP_TAGS, ceilingsArb, ctxArb, grantArb, policyRevArb, recordsArb, unitsArb } from './test-arbitraries.ts'
 import type { Asker, DecideCtx, DecideFacts, GrantFacts, Origin, Resolved, WriteOperationKey } from './types.ts'
 
 const db = env.DB
@@ -38,8 +38,10 @@ const ACCOUNT: Record<WriteOperationKey, string> = {
   'mcp.tool.call': 'mcp:notes', // Stage 1 M4-W2: a connection, with no connector_accounts row (writeState)
 }
 const SHOP = { shop: 'store-a' }
+/** Stage 2 A4: both tag operations' scope is the shop and one exact tag set. */
+const TAGS = { shop: 'store-a', tags: VIP_TAGS }
 const SCOPE: Record<WriteOperationKey, Record<string, string>> = {
-  'shopify.order.tag_add': SHOP, 'slack.channel.post': { channelId: CHANNEL }, 'shopify.order.tag_remove': SHOP, 'shopify.draft_order.create': SHOP,
+  'shopify.order.tag_add': TAGS, 'slack.channel.post': { channelId: CHANNEL }, 'shopify.order.tag_remove': TAGS, 'shopify.draft_order.create': SHOP,
   'shopify.inventory.restock': SHOP, 'shopify.inventory.reduce': SHOP, 'shopify.refund.create': SHOP,
   'mcp.tool.call': { connection: 'mcp:notes', tool: 'notes_write', defHash: 'a'.repeat(64), policyRev: '4' },
 }

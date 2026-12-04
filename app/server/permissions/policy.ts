@@ -3,12 +3,15 @@
 // revision covers nothing.
 // Stage 1 M3-L: revision 2 (N23's limits; `shopify.order.tag_add` takes a list of orders, M3-S1). No grant lives outside
 // tests (N2), so nothing real lapses with it.
+// Stage 2 A4: revision 3 (both tag operations' scope is `{ shop, tags }`, one exact tag set). Every grant made under 2
+// (store-wide) and every action approved under 2 and not yet sent covers nothing, by the rule in `covers` and the claim
+// guard. No real brand holds a grant (house has never had the write app), so nothing real lapses.
 
 import { RevokeReasonSchema } from '../../shared/contract/audit.ts'
 import { BULK_THRESHOLD_MAX } from '../../shared/contract/ceiling.ts'
 import type { RevokeReason } from '../../shared/contract/audit.ts'
 
-export const POLICY_REV = 2
+export const POLICY_REV = 3
 
 /**
  * More records than this is always an exact approval (D3), never covered by "Always allow": the most the ceiling's

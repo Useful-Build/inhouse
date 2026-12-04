@@ -28,7 +28,7 @@ import { amountWords, cardText, factsView, PRODUCTS_UNREAD_TEXT, readCardFacts }
 import type { CleanCardFacts } from './detail.ts'
 import { OPERATIONS } from './operations/index.ts'
 import { outboxStore } from './store.ts'
-import { ASKER, fresh, SHOP_GEN, world } from './test-support.ts'
+import { ASKER, fresh, SHOP_GEN, tagKey, world } from './test-support.ts'
 
 const db = env.DB
 const T0 = 1_800_000_000_000
@@ -292,7 +292,7 @@ describe('review round 1 (#562, #563, #572, #575)', () => {
   it('#572: an "Always allow" write\'s hold counts from its insert, after a slow store read', async () => {
     await insertGrant(db, {
       id: 'pg_cd572AAAAAAAAAAAAAAAAA', holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add',
-      scopeKey: 'shop=store-a', perDay: 50, unitsMax: 1, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
+      scopeKey: await tagKey(), perDay: 50, unitsMax: 1, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
     })
     const w = setup()
     const clock = { now: T0 }
@@ -321,5 +321,32 @@ describe('review round 1 (#562, #563, #572, #575)', () => {
     w.rpc.cardFactsAnswer = null
     await w.call('shopify_order_tag_add', { orderIds: [ORDER(1052)], tags: ['vip'] })
     expect((await cardOf((await latest())!.id)).detail).toBeUndefined()
+  })
+})
+
+// Stage 2 A4 (Fable M5, Neon 5): an ask card says what "Always allow" covers, in server words, with the real daily
+// limit. Ways it can fail, written first: the words name other tags than the call's, or say nothing of the rest still
+// asking; the limit is the grant's own when the Inhouse team's ceiling is lower; an exact card or a batch (never covered)
+// says what Always allow would cover; the agent's own words (the stored card) carry anything but the operation's.
+describe('"Always allow" says what it covers (Stage 2 A4)', () => {
+  it('names the call\'s own tags and the lower of the grant\'s limits and the ceiling\'s, read when the card is', async () => {
+    await ceiling(db, 'shopify.order.tag_add', { enabled: true, perDayMax: 50, loweredRev: 1, unitsMax: 100 })
+    const w = setup()
+    await w.call('shopify_order_tag_add', { orderIds: [ORDER(1060)], tags: ['VIP', 'Wholesale'] })
+    const row = (await latest())!
+    expect(JSON.parse(row.card_json).always).toEqual({ what: 'tagging orders “VIP” and “Wholesale”', perCall: { one: 'order', many: 'orders' }, note: 'Other tags still ask.' })
+    expect((await cardOf(row.id)).alwaysCovers).toBe('tagging orders “VIP” and “Wholesale”, up to 50 a day, 5 orders at a time. Other tags still ask.')
+    // The Inhouse team lowers the day below the grant's 50 and the largest call below its 5: the card says the real limits.
+    await ceiling(db, 'shopify.order.tag_add', { enabled: true, perDayMax: 20, loweredRev: 2, unitsMax: 1 })
+    expect((await cardOf(row.id)).alwaysCovers).toBe('tagging orders “VIP” and “Wholesale”, up to 20 a day, 1 order at a time. Other tags still ask.')
+  })
+
+  it('says nothing on a card Always allow never covers (an exact card past the bulk threshold)', async () => {
+    await ceiling(db, 'shopify.order.tag_add', { enabled: true, perDayMax: 50, loweredRev: 1, unitsMax: 100 })
+    const w = setup()
+    await w.call('shopify_order_tag_add', { orderIds: [1, 2, 3, 4, 5, 6].map(n => ORDER(1070 + n)), tags: ['VIP'] })
+    const card = await cardOf((await latest())!.id)
+    expect(card.kind).toBe('exact')
+    expect(card.alwaysCovers).toBeUndefined()
   })
 })

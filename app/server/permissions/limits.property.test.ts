@@ -25,7 +25,7 @@ import { itemHub, itemsOf, pass } from '../outbox/batch/test-support.ts'
 import { newActionId, reserveUseByKeyWhere, reserveUseWhere } from '../outbox/sql.ts'
 import { setCeilingStmt } from './ceiling.ts'
 import { POLICY_REV } from './policy.ts'
-import { account, ceiling, insertGrant, person, resetPermissions } from './test-support.ts'
+import { account, ceiling, insertGrant, person, resetPermissions, tagKey } from './test-support.ts'
 import { operationDayInUseSql, releaseItemSql, releaseUseSql, reserveUseSql } from './uses.ts'
 import type { GrantFacts } from './types.ts'
 
@@ -527,7 +527,7 @@ describe('the brand\'s daily count per operation (A5-L2: B1 to B5)', () => {
     const T0 = NOW
     const HOLD = 10_000
     const tagGrant = async (memberId: string) => {
-      const g = grantOf({ holder: `member:${memberId}`, scopeKey: 'shop=store-a', perDay: 50, unitsMax: 1 })
+      const g = grantOf({ holder: `member:${memberId}`, scopeKey: await tagKey(), perDay: 50, unitsMax: 1 })
       await insertGrant(db, g)
       return g
     }
@@ -574,5 +574,29 @@ describe('the brand\'s daily count per operation (A5-L2: B1 to B5)', () => {
       expect(hub.calls).toHaveLength(1)
       expect(await uses()).toBe(1)
     })
+  })
+})
+
+// Stage 2 A4 (review round 1): per-tag grants multiply the grants one person can hold on an operation, so the brand's
+// daily count (A5-L2) is what keeps them under the Inhouse team's ceiling. One holder, two tag grants of 50 a day each
+// (VIP and rush), a ceiling of 60: together they take 60, and the use that would pass it is refused, whichever grant asks.
+describe('per-tag grants share the brand\'s day (A4 on A5-L2)', () => {
+  it('one holder\'s two tag grants of 50 under a ceiling of 60: the 61st unit is refused on either grant', async () => {
+    await resetPermissions(db)
+    await account(db, 'shopify:store', SHOP_GEN)
+    await ceiling(db, 'shopify.order.tag_add', { enabled: true, perDayMax: 60, loweredRev: 1, unitsMax: 50 })
+    await person(db, ASKER, 'member')
+    const vip = grantOf({ id: 'pg_a4VIPAAAAAAAAAAAAAAAAA', holder: `member:${ASKER}`, scopeKey: await tagKey(['vip']), perDay: 50, unitsMax: 50 })
+    const rush = grantOf({ id: 'pg_a4RUSHAAAAAAAAAAAAAAAA', holder: `member:${ASKER}`, scopeKey: await tagKey(['rush']), perDay: 50, unitsMax: 50 })
+    await insertGrant(db, vip)
+    await insertGrant(db, rush)
+    expect((await run(reserve(vip.id, 'ac_a4_vip_1', 40))).meta.changes).toBe(1)
+    expect((await run(reserve(rush.id, 'ac_a4_rush_1', 20))).meta.changes).toBe(1)
+    // The brand's day is spent at 60, though each grant has room of its own (10 and 30).
+    expect((await run(reserve(rush.id, 'ac_a4_rush_2', 1))).meta.changes).toBe(0)
+    expect((await run(reserve(vip.id, 'ac_a4_vip_2', 1))).meta.changes).toBe(0)
+    expect(await exec(operationDayInUseSql('shopify.order.tag_add', DAYS[0])).first<number>('n')).toBe(60)
+    // Another day has its own 60.
+    expect((await run(reserve(rush.id, 'ac_a4_rush_3', 1, DAYS[1]))).meta.changes).toBe(1)
   })
 })

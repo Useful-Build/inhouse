@@ -69,7 +69,7 @@ export interface OperationBase<A> {
    * currency than the shop's) and `account_unavailable` (the account lacks a fact the operation needs, such as the shop's
    * currency).
    */
-  scope(a: A, f: ResolveFacts): Record<string, string> | { refuse: 'not_listed' | 'invalid_args' | 'account_unavailable'; detail?: string }
+  scope(a: A, f: ResolveFacts): ScopeOf | Promise<ScopeOf>
   /** Records the call touches: more than the ceiling's `bulk_threshold` is an exact approval (`bulk`). */
   records(a: A): number
   /** What the daily count and `units_max` count (orders, stock units, minor currency units, posts). */
@@ -128,7 +128,39 @@ export interface OperationBase<A> {
   idempotent: false
   /** Server words only. */
   card(a: A, f: ResolveFacts): { title: string; lines: string[] }
+  /**
+   * Stage 2 A4: what "Always allow" on this call's card covers, in server words (operations.test.ts: every operation a
+   * grant can cover defines it). The card adds the real daily limit (card.ts `alwaysCoversText`).
+   */
+  always?(a: A, f: ResolveFacts): AlwaysWords
+  /**
+   * Stage 2 A4: where a grant applies, in the Permissions list's words, from the arguments of the card that made it
+   * (`permission_grants.source_action`), for an operation whose scope key names nothing a person can read (the tag
+   * set's digest). Absent: the shop, or the channel.
+   */
+  grantWhere?(shop: string, a: A): string
+  /**
+   * Stage 2 A4 (review round 1): the scope calls collect under, when coarser than the grant's (a tag call: its shop, its
+   * tags aside), so calls on many tag sets share one collecting card and the chat's caps still bound them. Absent: the
+   * scope itself. Never what a grant covers.
+   */
+  collectScope?(scope: Readonly<Record<string, string>>): Record<string, string>
 }
+
+/** A scope, or the refusal `resolve` gives. */
+export type ScopeOf = Record<string, string> | { refuse: 'not_listed' | 'invalid_args' | 'account_unavailable'; detail?: string }
+
+/** A noun for one and for more than one: "unit", "units". */
+export interface Noun { one: string; many: string }
+
+/**
+ * Stage 2 A4: "Always allow" in words, without its limits: `what` it covers ("tagging orders “VIP”"), the noun of its
+ * daily count where the words don't already name it (`unit`: units for stock), the noun of its largest single call where
+ * a call can hold more than one (`perCall`: orders, units), and a sentence after (`note`: "Other tags still ask."). The
+ * card puts them together with the limits: "tagging orders “VIP”, up to 50 a day, 5 orders at a time. Other tags still
+ * ask."
+ */
+export interface AlwaysWords { what: string; unit?: Noun; perCall?: Noun; note?: string }
 
 /** Neither money nor a destructive effect, and reviewed. */
 type Harmless = Effects & { money: false; destructive: false; unreviewed: false }

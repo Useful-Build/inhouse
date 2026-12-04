@@ -271,6 +271,14 @@ export function holdText(leftMs: number): string {
   return `Goes out in ${s} ${s === 1 ? 'second' : 'seconds'}`
 }
 
+/**
+ * Stage 2 A4 (design 4B): the line above the buttons, after "Always allow covers", when the card offers Always allow
+ * and the server said what it covers ("tagging orders VIP, up to 50 a day. Other tags still ask."). Null otherwise.
+ */
+export function alwaysCoversOf(card: ActionCard, buttons: readonly CardButton[]): string | null {
+  return card.alwaysCovers !== undefined && buttons.some(b => b.key === 'always') ? card.alwaysCovers : null
+}
+
 /** What Undo after "Always allow" adds: Undo takes back this action only, and the permission stays. */
 export const ALWAYS_STAYS = 'Always allow stays on. Remove it in Settings, Always allowed.'
 

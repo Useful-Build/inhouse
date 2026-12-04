@@ -25,7 +25,7 @@ import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
 import { ceiling, insertGrant } from '../permissions/test-support.ts'
-import { ASKER, HUB_FACTS, SHOP_GEN, fresh, world } from '../outbox/test-support.ts'
+import { ASKER, HUB_FACTS, SHOP_GEN, fresh, tagKey, world } from '../outbox/test-support.ts'
 import { timing } from '../outbox/timing.ts'
 import { handleHub, type ReadGatewayLike } from './hub.ts'
 import { ACTION_WORDS } from './actions.ts'
@@ -144,7 +144,7 @@ const rows = async () => (await db.prepare('SELECT * FROM outbox_actions WHERE c
 const items = async (actionId: string) => (await db.prepare('SELECT * FROM outbox_items WHERE action_id = ? ORDER BY n').bind(actionId).all<Record<string, unknown>>()).results
 const grant = async (o: { revoked?: boolean } = {}) => insertGrant(db, {
   id: `pg_${fresh('g').replace(/[^A-Za-z0-9]/g, '').padEnd(22, 'A').slice(0, 22)}`, holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN,
-  operation: 'shopify.order.tag_add', scopeKey: 'shop=store-a', perDay: 50, unitsMax: 5, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1,
+  operation: 'shopify.order.tag_add', scopeKey: await tagKey(), perDay: 50, unitsMax: 5, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1,
   revokedAtMs: o.revoked ? T0 - 1 : null,
 })
 

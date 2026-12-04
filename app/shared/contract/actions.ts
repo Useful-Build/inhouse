@@ -152,6 +152,12 @@ export const ActionCardSchema = z.object({
   can: z.object({ allowOnce: z.boolean(), alwaysAllow: z.boolean(), approve: z.boolean(), deny: z.boolean(), undo: z.boolean(), resolve: z.boolean(), withdraw: z.boolean() }),
   /** Offer Always allow first: this person said Allow once 3 times for this operation and scope in 30 days. */
   nudgeAlways: z.boolean(),
+  /**
+   * Stage 2 A4: what "Always allow" covers, in server words, the line above the card's buttons after "Always allow
+   * covers": "tagging orders VIP, up to 50 a day. Other tags still ask." The daily limit is the real one (the grant's
+   * under the Inhouse team's ceiling). Set on an ask card of an operation a grant can cover.
+   */
+  alwaysCovers: z.string().optional(),
   /** Stage 1 M3 (N22, N33): set only for a batch (one action with an item list). */
   batch: ActionBatchSchema.optional(),
   /** Stage 1 M3 (card details, #488): a single action's detail rows (a batch's are its items'). */
