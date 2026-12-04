@@ -94,6 +94,8 @@ const Hostname = z.string().regex(/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-
 export const FileCaps = z.strictObject({
   maxFileBytes: z.int().positive(),
   maxFilesPerTurn: z.int().positive(),
+  /** The total bytes of one answer's saved files. Optional so a run start without it still parses (older fixtures); the Worker enforces it either way. */
+  maxAnswerBytes: z.int().positive().optional(),
   maxRestoreBytes: z.int().nonnegative(),
   /** Allowed content types, as detected from magic bytes (e.g. `application/pdf`). */
   allowedTypes: z.array(z.string().regex(/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/)).max(64),

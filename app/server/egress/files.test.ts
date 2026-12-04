@@ -9,6 +9,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { createRunTokens } from '../do/brand-agent/tokens.ts'
+import { FILE_CAPS } from '../files-io/caps.ts'
 import { fileStore } from '../files-io/store.ts'
 import { handleEgress } from './index.ts'
 import { egressRequest, FakeEgressRpc, GRANT, harness, NO_CAPTURE } from './testing/harness.ts'
@@ -43,7 +44,7 @@ describe('PUT (failure 1)', () => {
     expect((await putFile(h, 'inputs/x.csv', 'a,1\n')).status).toBe(403)
     expect((await putFile(h, 'outputs/t.csv', 'a,1\n', 'a'.repeat(64))).status).toBe(400)
     expect((await putFile(h, 'outputs/p.html', '<html><script>1</script>')).status).toBe(415)
-    const big = 'x'.repeat(20_971_521)
+    const big = 'x'.repeat(FILE_CAPS.maxFileBytes + 1)
     expect((await putFile(h, 'outputs/big.txt', big)).status).toBe(413)
     expect((await putFile(h, 'outputs/..%2Fescape.csv', 'a,1\n')).status).toBe(400)
     expect(await outputsOf(grant.turnId)).toBe(0)
@@ -157,12 +158,73 @@ describe('pending until confirm (failure 2)', () => {
 })
 
 describe('the last slot (failure 4)', () => {
-  it('two concurrent PUTs for the last of 20 slots: exactly one 201, the other 409', async () => {
+  it('two concurrent PUTs for the last of 50 slots: exactly one 201, the other 409', async () => {
     const { grant, h } = await setup()
-    for (let i = 0; i < 19; i++) expect((await putFile(h, `outputs/${i}.csv`, `${i},1\n`)).status).toBe(201)
+    expect(FILE_CAPS.maxFilesPerTurn).toBe(50)
+    // 25 files in an answer all save (S-16), and the rest up to 49 follow.
+    for (let i = 0; i < 49; i++) expect((await putFile(h, `outputs/${i}.csv`, `${i},1\n`)).status).toBe(201)
     const statuses = (await Promise.all([putFile(h, 'outputs/a.csv', 'a,1\n'), putFile(h, 'outputs/b.csv', 'b,1\n')])).map(r => r.status).sort()
     expect(statuses).toEqual([201, 409])
-    expect(await outputsOf(grant.turnId)).toBe(20)
+    expect(await outputsOf(grant.turnId)).toBe(50)
+  }, 60_000)
+})
+
+describe("an answer's total bytes (S-16)", () => {
+  const give = async (turnId: string, chatId: string, id: string, bytes: number, state: 'pending' | 'saved' = 'saved') => {
+    await db.prepare("INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_at_ms) VALUES (?, ?, 'output', ?, ?, 'text/csv', ?, ?, ?, ?, ?, 1)")
+      .bind(id, chatId, `outputs/${id}.csv`, `${id}.csv`, bytes, id, `files/${chatId}/${id}`, state, turnId).run()
+  }
+  it('the files of one answer may add up to 200 MiB: the last byte fits, one more is over and changes nothing', async () => {
+    const chatId = await newChat()
+    const turnId = `t_${uniq()}`
+    const MAX = FILE_CAPS.maxAnswerBytes
+    expect(MAX).toBe(209_715_200)
+    // Three saved files of 50 MiB (the per-file cap) and a pending one that has just finished.
+    for (const i of [1, 2, 3]) await give(turnId, chatId, `a${i}${uniq()}`, FILE_CAPS.maxFileBytes)
+    const fit = `p${uniq()}`
+    await give(turnId, chatId, fit, 0, 'pending')
+    expect(await files.completeOutput(fit, { contentType: 'text/csv', bytes: FILE_CAPS.maxFileBytes, sha256: fit }, MAX)).toBe(true)
+    const over = `q${uniq()}`
+    await give(turnId, chatId, over, 0, 'pending')
+    expect(await files.completeOutput(over, { contentType: 'text/csv', bytes: 1, sha256: over }, MAX)).toBe('over')
+    expect((await db.prepare('SELECT bytes FROM chat_files WHERE id = ?').bind(over).first<number>('bytes'))).toBe(0)
+    // Another answer's files are not counted; a row gone is false, not 'over'.
+    const other = `o${uniq()}`
+    await give(`t_${uniq()}`, chatId, other, 0, 'pending')
+    expect(await files.completeOutput(other, { contentType: 'text/csv', bytes: FILE_CAPS.maxFileBytes, sha256: other }, MAX)).toBe(true)
+    expect(await files.completeOutput(`gone${uniq()}`, { contentType: 'text/csv', bytes: 1, sha256: 'x' }, MAX)).toBe(false)
+    // Without a total the old behaviour holds.
+    const free = `r${uniq()}`
+    await give(turnId, chatId, free, 0, 'pending')
+    expect(await files.completeOutput(free, { contentType: 'text/csv', bytes: MAX, sha256: free })).toBe(true)
+  })
+  it('the PUT answers 413 answer_too_large when the answer would pass the total, and frees the slot', async () => {
+    const { grant, h } = await setup()
+    await db.prepare("INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_at_ms) VALUES (?, ?, 'output', 'outputs/big.csv', 'big.csv', 'text/csv', ?, 'h', 'k', 'saved', ?, 1)")
+      .bind(`f_${uniq()}`, grant.chatId, FILE_CAPS.maxAnswerBytes, grant.turnId).run()
+    const res = await putFile(h, 'outputs/more.csv', 'a,1\n')
+    expect([res.status, await res.json()]).toEqual([413, { error: 'answer_too_large' }])
+    expect(await outputsOf(grant.turnId)).toBe(1)
+  })
+})
+
+describe('a text file too big to leak-check whole (S-16)', () => {
+  it('is not served; the same size as a PDF is (the listing still names it)', async () => {
+    const { grant, h } = await setup()
+    const big = FILE_CAPS.maxFileBytes
+    const row = async (id: string, type: string, path: string) => {
+      const key = `files/${grant.chatId}/${id}`
+      await env.FILES.put(key, 'tiny', { httpMetadata: { contentType: type } })
+      await db.prepare("INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_at_ms) VALUES (?, ?, 'output', ?, ?, ?, ?, 'h', ?, 'saved', ?, 1)")
+        .bind(id, grant.chatId, path, path.slice(8), type, big, key, grant.turnId).run()
+    }
+    await row(`f_t_${uniq()}`, 'text/csv', 'outputs/huge.csv')
+    await row(`f_p_${uniq()}`, 'application/pdf', 'outputs/huge.pdf')
+    const text = await handleEgress(egressRequest('/files/outputs/huge.csv', { method: 'GET' }), h.deps, NO_CAPTURE)
+    expect([text.status, await text.json()]).toEqual([422, { error: 'too_big_to_check' }])
+    const pdf = await handleEgress(egressRequest('/files/outputs/huge.pdf', { method: 'GET' }), h.deps, NO_CAPTURE)
+    expect(pdf.status).toBe(200)
+    await pdf.body?.cancel()
   })
 })
 

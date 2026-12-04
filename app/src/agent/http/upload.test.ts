@@ -102,7 +102,7 @@ describe('uploadFile (route 39)', () => {
 describe('uploadRefusalText', () => {
   const refused = (reason?: string) => new AgentError('invalid', 'x', reason === undefined ? {} : { reason: reason as ErrorReason })
   test.each([
-    ['too_large', 'a.csv is over the 20 MB limit.'],
+    ['too_large', 'a.csv is over the 50 MB limit.'],
     ['type_not_allowed', "a.csv isn't a type Inhouse can read. Use a PDF, an image, a spreadsheet, a document or plain text."],
     ['bad_name', "a.csv has a name Inhouse can't keep. Rename it and try again."],
     ['empty', 'a.csv is empty. Pick a file with something in it.'],

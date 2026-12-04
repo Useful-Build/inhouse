@@ -74,6 +74,23 @@ test('two uploads with one name never collide: each has its own path', async ({ 
   expect(list.json.items).toHaveLength(2)
 })
 
+test('a GIF is accepted and served back byte for byte as image/gif; a .gif that is not a GIF is refused and nothing is kept (S-16)', async ({ request }) => {
+  const chatId = await seedChat(request, dana)
+  const gif = Buffer.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0x3b])
+  const up = await upload(request, dana, chatId, 'anim.gif', gif)
+  expect(up.status, up.text).toBe(201)
+  expect(up.json.name).toBe('anim.gif')
+  const got = await call(request, dana, 'GET', `/api/files/${up.json.fileId}`)
+  expect(got.status, got.text).toBe(200)
+  expect(got.bytes.equals(gif)).toBe(true)
+  expect(got.headers['content-type']).toMatch(/^image\/gif/)
+  expect(got.headers['x-content-type-options']).toBe('nosniff')
+  for (const body of [Buffer.from('not a gif at all\n'), Buffer.from('<html><script>1</script>'), Buffer.from([1, 2, 0, 3])]) {
+    expectError(await upload(request, dana, chatId, 'fake.gif', body), 400, 'invalid', 'type_not_allowed')
+  }
+  expect((await call(request, dana, 'GET', `/api/chats/${chatId}/files`)).json.items).toHaveLength(1)
+})
+
 test('"Invoice #1042.pdf" is accepted and kept as "Invoice No. 1042.pdf"; a backslash or a dot segment is still refused (S-14)', async ({ request }) => {
   const chatId = await seedChat(request, dana)
   const pdf = Buffer.from('%PDF-1.7\n%e2e\n')
@@ -145,13 +162,13 @@ test('HTML and SVG are never stored, and a bad name is refused', async ({ reques
   expect((await call(request, dana, 'GET', `/api/chats/${chatId}/files`)).json.items).toEqual([])
 })
 
-test('a file over the 20 MiB cap is refused and nothing is kept', async ({ request }) => {
-  // The server refuses before reading the body (correct: it never buffers 20 MiB), and wrangler dev's proxy then drops the
+test('a file over the 50 MiB cap is refused and nothing is kept', async ({ request }) => {
+  // The server refuses before reading the body (correct: it never buffers 50 MiB), and wrangler dev's proxy then drops the
   // connection of a client still sending ("Network connection lost", a 500 to the spec). Locally the refusal is proven by
   // server/api/attachments.test.ts (too_large, no byte read, nothing kept); here only a deployed test build runs it.
   test.skip(!process.env.E2E_TEST_BUILD_REMOTE, "wrangler dev's proxy drops an early refusal of a large body; covered by attachments.test.ts locally")
   const chatId = await seedChat(request, dana)
-  const r = await upload(request, dana, chatId, 'big.csv', Buffer.alloc(20 * 1024 * 1024 + 1, 0x61))
+  const r = await upload(request, dana, chatId, 'big.csv', Buffer.alloc(50 * 1024 * 1024 + 1, 0x61))
   expect(r.status, r.text.slice(0, 200)).toBe(400)
   expect(r.json.error.code).toBe('invalid')
   expect((await call(request, dana, 'GET', `/api/chats/${chatId}/files`)).json.items).toEqual([])
@@ -184,6 +201,26 @@ test('a file the agent wrote to outputs/ is listed, and downloads for any member
   }
   // The chat's own file list stays the owner's.
   for (const other of [leo, admin]) expectError(await call(request, other, 'GET', `/api/chats/${chat}/files`), 404, 'not_found')
+})
+
+// S-16: an answer of 25 CSVs and a GIF (past the old 20-file cap) saves whole, and the GIF reads back as image/gif.
+test('an answer with 25 files and a GIF saves them all (S-16)', async ({ request }) => {
+  needsContainer()
+  const chat = await createChat(request, dana)
+  const sent = await send(request, dana, chat, 'scenario:write-many-outputs write the regions')
+  expect(textOf(await answerOf(request, dana, chat, sent.turnId))).toBe('Writing the files.\nSaved 26 files.')
+  let out: { fileId: string; name: string; path: string }[] = []
+  await expect.poll(async () => {
+    const l = await call(request, dana, 'GET', `/api/chats/${chat}/files`)
+    expect(l.status, l.text).toBe(200)
+    out = l.json.items.filter((f: { kind: string }) => f.kind === 'output')
+    return out.length
+  }, { timeout: 60_000, message: 'all 26 files in the chat\'s file list' }).toBe(26)
+  const gif = out.find(f => f.name === 'anim.gif')
+  expect(gif, 'the GIF is among the saved files').toBeDefined()
+  const got = await call(request, dana, 'GET', `/api/files/${gif!.fileId}`)
+  expect(got.status, got.text).toBe(200)
+  expect(got.headers['content-type']).toMatch(/^image\/gif/)
 })
 
 // M6 CAP-01: the agent wrote its file to the work folder's root, which the person never gets, and said it saved it. The

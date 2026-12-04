@@ -59,7 +59,7 @@ describe('uploadPending', () => {
     const r = await uploadPending([pend('a.csv'), pend('big.csv'), pend('c.csv')], d.deps)
     expect(r.refs.map(x => x.name)).toEqual(['a.csv', 'c.csv'])
     expect(r.atts.map(a => a.name)).toEqual(['a.csv', 'c.csv'])
-    expect(r.refused).toEqual([{ att: expect.objectContaining({ name: 'big.csv' }), text: 'big.csv is over the 20 MB limit.' }])
+    expect(r.refused).toEqual([{ att: expect.objectContaining({ name: 'big.csv' }), text: 'big.csv is over the 50 MB limit.' }])
   })
 
   test.each([
@@ -184,7 +184,7 @@ describe('attemptUpload: what a send leaves behind', () => {
     }, ['a.csv', 'big.csv', 'c.csv'])
     const rel = released()
     const first = await attemptUpload([pend('a.csv'), pend('big.csv'), pend('c.csv')], d.deps, rel.release)
-    expect(first).toMatchObject({ kind: 'refused', text: 'big.csv is over the 20 MB limit.' })
+    expect(first).toMatchObject({ kind: 'refused', text: 'big.csv is over the 50 MB limit.' })
     expect(first.atts.map(a => a.name)).toEqual(['a.csv', 'c.csv'])
     expect(rel.keys.sort()).toEqual(['p_a.csv', 'p_big.csv', 'p_c.csv'])
     d.calls.length = 0

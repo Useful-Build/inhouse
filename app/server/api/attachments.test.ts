@@ -187,7 +187,7 @@ describe('route 41: the download name (round 1, the high)', () => {
   })
   // The extension lists of design 8.5's types, written here apart from caps.ts.
   const EXT: Record<string, string[]> = {
-    'application/pdf': ['pdf'], 'image/png': ['png'], 'image/jpeg': ['jpg', 'jpeg'], 'image/webp': ['webp'], 'text/csv': ['csv'],
+    'application/pdf': ['pdf'], 'image/png': ['png'], 'image/jpeg': ['jpg', 'jpeg'], 'image/webp': ['webp'], 'image/gif': ['gif'], 'text/csv': ['csv'],
     'text/plain': ['txt', 'tsv', 'log', 'yaml', 'yml', 'ini', 'toml', 'ics', 'vcf', 'sql'], 'text/markdown': ['md', 'markdown'], 'application/json': ['json'],
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['xlsx'],
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['docx'],
@@ -245,12 +245,12 @@ describe('route 39: the name as stored, and the declared length (round 2)', () =
     expect((await upload(chatId, 'a,1\n', encodeURIComponent(`${'€'.repeat(75)}a.csv`))).status).toBe(201)
     expect((await upload(chatId, 'a,1\n', encodeURIComponent(`${'€'.repeat(75)}ab.csv`))).status).toBe(400)
   })
-  it('a file declared one byte over the 20 MiB cap is refused too_large before any byte is read, and nothing is kept', async () => {
+  it('a file declared one byte over the 50 MiB cap is refused too_large before any byte is read, and nothing is kept', async () => {
     const chatId = await newChat()
     const { c } = ctx(stores, personPrincipal(OWNER, 'member'), { method: 'POST', path: `/api/chats/${chatId}/attachments`, params: { id: chatId } })
     const body = new ReadableStream({ start: ctl => { ctl.enqueue(enc.encode('x')); ctl.close() } })
-    const request = new Request(`https://brand.example.test/api/chats/${chatId}/attachments`, { method: 'POST', headers: { 'X-File-Name': 'big.csv', 'Content-Length': String(20 * 1024 * 1024 + 1) }, body, duplex: 'half' } as RequestInit)
-    expect(request.headers.get('content-length')).toBe(String(20 * 1024 * 1024 + 1))
+    const request = new Request(`https://brand.example.test/api/chats/${chatId}/attachments`, { method: 'POST', headers: { 'X-File-Name': 'big.csv', 'Content-Length': String(50 * 1024 * 1024 + 1) }, body, duplex: 'half' } as RequestInit)
+    expect(request.headers.get('content-length')).toBe(String(50 * 1024 * 1024 + 1))
     const res = await uploadAttachment({ ...c, request } as never)
     expect(res.status).toBe(400)
     expect(await res.json()).toEqual({ error: { code: 'invalid', reason: 'too_large' } })

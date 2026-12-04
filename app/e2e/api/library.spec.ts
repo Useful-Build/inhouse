@@ -193,12 +193,12 @@ test.describe('uploads, listing and the byte path', () => {
     expect(await ids(request, dana), 'a refusal leaves no row').toEqual(before)
   })
 
-  test('a file over the 20 MiB cap by one byte is refused and nothing is kept', async ({ request }) => {
+  test('a file over the 50 MiB cap by one byte is refused and nothing is kept', async ({ request }) => {
     // As attachments.spec.ts: wrangler dev's proxy drops the connection of a client still sending after an early refusal, so
     // only a deployed test build runs this; locally the library's own unit test proves the cap.
     test.skip(!process.env.E2E_TEST_BUILD_REMOTE, "wrangler dev's proxy drops an early refusal of a large body; covered by the library unit tests locally")
     const before = await ids(request, dana)
-    const r = await upload(request, dana, `E2E big ${run}.csv`, Buffer.alloc(20 * 1024 * 1024 + 1, 0x61))
+    const r = await upload(request, dana, `E2E big ${run}.csv`, Buffer.alloc(50 * 1024 * 1024 + 1, 0x61))
     expect(r.status, r.text.slice(0, 200)).toBe(400)
     expect(r.json.error.code).toBe('invalid')
     expect(await ids(request, dana)).toEqual(before)

@@ -11,6 +11,7 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { SNIFF_PREFIX_BYTES, streamFile } from './bytes.ts'
 import type { FilePut } from './bytes.ts'
+import { FILE_CAPS } from './caps.ts'
 
 const MAX = 20_971_520
 const MiB = 1_048_576
@@ -90,6 +91,21 @@ describe('a large body is never held whole (failure 1)', () => {
     const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await back!.arrayBuffer()))].map(x => x.toString(16).padStart(2, '0')).join('')
     expect(hash).toBe(SHA_20MIB_LETTERS)
   })
+
+  it('a file at the 50 MiB cap streams through: the pulls stay near the prefix, and 50 MiB + 1 is refused unread', async () => {
+    const CAP = FILE_CAPS.maxFileBytes
+    expect(CAP).toBe(52_428_800)
+    const src = source(CAP, letters)
+    const { c, put } = countingPut(src)
+    const r = await streamFile(request(src.stream, CAP), 'big.txt', { max: CAP, put })
+    expect(r).toMatchObject({ contentType: 'text/plain', bytes: CAP })
+    expect(c.consumed).toBe(CAP)
+    expect(c.maxAhead).toBeLessThanOrEqual(SNIFF_PREFIX_BYTES + 4 * CHUNK)
+    const over = source(CAP + 1, () => 0x61)
+    const o = countingPut(over)
+    expect(await streamFile(request(over.stream, CAP + 1), 'big.txt', { max: CAP, put: o.put })).toEqual({ refused: 'too_large' })
+    expect([over.pulled, o.c.calls]).toEqual([0, 0])
+  }, 60_000)
 
   it('one byte over the cap is refused before anything is read or written', async () => {
     const src = source(MAX + 1, () => 0x61)

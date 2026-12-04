@@ -163,7 +163,7 @@ Chat: empty chat tool status
 Chat: composer files
   Path:     composer -> paste or drop files
   Selector: file chips (`[data-slot=attachment]`; a rejected one is `data-state="error"` with `data-rejected`, inside one `role="alert"`)
-  Expected: chips appear (base `Attachment`, small, in the composer's top addon); a file over the limit says why and isn't added; each chat keeps its own draft and files. The composer is an `InputGroup` (`[data-composer]`): its field is the group's control, so the card takes the focus look while the field has focus, and the dashed border shows while files are dragged over it
+  Expected: chips appear (base `Attachment`, small, in the composer's top addon); a file over the 50 MB limit says why and isn't added (10 files per message); each chat keeps its own draft and files. The composer is an `InputGroup` (`[data-composer]`): its field is the group's control, so the card takes the focus look while the field has focus, and the dashed border shows while files are dragged over it
   Covered:  e2e/composer.spec.ts, src/ui/attachment-chip.test.ts
 
 Chat: Google Drive and Slack stubs
@@ -280,6 +280,12 @@ Library: viewer
   Selector: viewer window, link back to the source
   Expected: the viewer opens, its link goes to the chat, routine or approval, arrow keys step through files, Back closes it; a text, Markdown, CSV or JSON file over 16 KB previews its first 16 KB (cut on a whole character) with "Showing the first 16 KB. Download to see all." under it, and a shorter one shows whole with no note (product build; the demo's sample files are all short); downloads keep a data file's own name (tsv, log, yaml, yml, ini, toml, ics, vcf, sql) and add .txt to anything that could run or render (html, svg, xml, js, py, sh ...); a file named with a # is saved with it as No. ("Invoice #1042.pdf" is kept as "Invoice No. 1042.pdf")
   Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, e2e/page-details.spec.ts, e2e/api/library.spec.ts, e2e/api/attachments.spec.ts, server/files/kinds.test.ts, server/files-io/caps.test.ts
+
+Chat files: caps and GIF
+  Path:     a chat -> attach or save files (product build)
+  Selector: composer chips; an answer's saved files
+  Expected: an attachment or a saved file may be up to 50 MB; one answer saves up to 50 files and 200 MB together (a file past either is refused with its reason and the rest are kept); a run's work folder gets back up to 250 MB of the chat's files (the rest are named as left out); a GIF (`.gif`, checked by its bytes: a `.gif` that is not a GIF is refused) can be attached and saved like a PNG; `.xls`, `.doc`, `.ppt` and `.zip` stay out; a text file over 20 MB stays in the chat and is not read back into a run's folder (it is named as left out). The demo has no uploads, so it shows only the 50 MB line on its chips
+  Covered:  server/files-io/caps.test.ts, server/files-io/bytes.test.ts, server/files-io/store.test.ts, shared/files/sniff.test.ts, server/egress/files.test.ts, runner/test/files/files.test.ts, e2e/composer.spec.ts, e2e/api/attachments.spec.ts
 
 Library: select and delete
   Path:     Library -> Select -> Delete

@@ -6,7 +6,7 @@
 // The lists below are written here, apart from caps.ts.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { downloadName } from './caps.ts'
+import { downloadName, FILE_CAPS, TYPE_EXTENSIONS, typeAllowed } from './caps.ts'
 
 const SAFE = ['txt', 'tsv', 'log', 'yaml', 'yml', 'ini', 'toml', 'ics', 'vcf', 'sql']
 const KEPT_TXT = ['html', 'htm', 'svg', 'xml', 'xhtml', 'js', 'mjs', 'cjs', 'py', 'sh', 'bash', 'zsh', 'command', 'bat', 'cmd', 'ps1', 'vbs', 'hta', 'jar', 'css', 'php', 'rb', 'pl', 'lnk', 'exe']
@@ -36,5 +36,33 @@ describe('downloadName for text', () => {
   test.prop([fc.string({ minLength: 1, maxLength: 20 }), fc.constantFrom(...KEPT_TXT)])('a stored text file is never handed out under a name that can run or render', (stem, ext) => {
     const out = downloadName(`${stem}.${ext}`, 'text/plain')
     expect(SAFE).toContain(out.slice(out.lastIndexOf('.') + 1).toLowerCase())
+  })
+})
+
+describe('the file caps (S-16)', () => {
+  const MiB = 1_048_576
+  it('are 50 files, 50 MiB a file, 200 MiB an answer, 250 MiB restored', () => {
+    expect(FILE_CAPS).toMatchObject({ maxFilesPerTurn: 50, maxFileBytes: 50 * MiB, maxAnswerBytes: 200 * MiB, maxRestoreBytes: 250 * MiB })
+  })
+  it('a file fits the answer total and the total fits the restore', () => {
+    expect(FILE_CAPS.maxFileBytes).toBeLessThanOrEqual(FILE_CAPS.maxAnswerBytes)
+    expect(FILE_CAPS.maxAnswerBytes).toBeLessThanOrEqual(FILE_CAPS.maxRestoreBytes)
+    // 50 maximum files can't all fit: the total is the binding cap, not the count times the file size.
+    expect(FILE_CAPS.maxFilesPerTurn * FILE_CAPS.maxFileBytes).toBeGreaterThan(FILE_CAPS.maxAnswerBytes)
+  })
+  it('GIF is allowed with its own extension; the old Office formats, zip, html and svg stay out', () => {
+    expect(typeAllowed('image/gif')).toBe(true)
+    expect(downloadName('anim.gif', 'image/gif')).toBe('anim.gif')
+    expect(downloadName('anim', 'image/gif')).toBe('anim.gif')
+    for (const t of ['application/vnd.ms-excel', 'application/msword', 'application/zip', 'text/html', 'image/svg+xml']) expect(typeAllowed(t), t).toBe(false)
+  })
+  it('every allowed type has extensions', () => {
+    for (const t of FILE_CAPS.allowedTypes) expect(TYPE_EXTENSIONS[t], t).toBeTruthy()
+  })
+  it('the Library cap in the shared contract is the same 50 MiB', async () => {
+    const { AuditArgsSchema } = await import('../../shared/contract/audit.ts')
+    const line = (bytes: number) => AuditArgsSchema.safeParse({ action: 'library.uploaded', fileId: 'f_AAAAAAAAAAAAAAAAAAAAAA', contentType: 'image/gif', bytes }).success
+    expect(line(FILE_CAPS.maxFileBytes)).toBe(true)
+    expect(line(FILE_CAPS.maxFileBytes + 1)).toBe(false)
   })
 })

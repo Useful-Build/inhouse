@@ -106,6 +106,8 @@ function textType(bytes: Uint8Array, name: string): string {
   const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase()
   // A text file named as text stays text even when it opens with a tag (Markdown often does): it's served with nosniff
   // and the sandbox CSP, so a browser never runs it as HTML.
+  // A name that says GIF over bytes that aren't one is no text file: it is refused, not kept as text.
+  if (ext === 'gif') return 'application/octet-stream'
   if (ext === 'txt') return 'text/plain'
   if (ext === 'md' || ext === 'markdown') return 'text/markdown'
   const markup = markupType(text)

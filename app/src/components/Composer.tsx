@@ -47,7 +47,7 @@ const ADDON = { onClick: undefined } as const
 
 // Phase 1 limits on files a person adds. A file over them shows why and isn't added.
 const MAX_FILES = 10
-const MAX_MB = 20
+const MAX_MB = 50
 /** The phone layout's breakpoint (App.tsx), read directly: the store's `phone` is set after the first render. */
 export const PHONE_QUERY = '(max-width: 760px)'
 /** A touch-only screen (no mouse, no hover): no Shift+Enter there, so Enter makes a new line and only Send sends.

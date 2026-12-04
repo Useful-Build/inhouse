@@ -87,11 +87,19 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
 
     /**
      * The reserved output's bytes are in R2: its type, size and hash (still `pending`). False when no pending row of that
-     * id was there to change (the sweep expired it, or a purge deleted it, while the bytes were written).
+     * id was there to change (the sweep expired it, or a purge deleted it, while the bytes were written). With
+     * `maxAnswerBytes`, the answer's other files plus this one may not pass it: then nothing changes and the answer is
+     * `'over'` (one statement, so two files finishing together can't both take the last room).
      */
-    async completeOutput(id: string, f: { contentType: string; bytes: number; sha256: string }): Promise<boolean> {
-      const [r] = await runBatch(db, [stmt("UPDATE chat_files SET content_type = ?, bytes = ?, sha256 = ? WHERE id = ? AND state = 'pending'", f.contentType, f.bytes, f.sha256, id)])
-      return (r?.meta.changes ?? 0) === 1
+    async completeOutput(id: string, f: { contentType: string; bytes: number; sha256: string }, maxAnswerBytes?: number): Promise<boolean | 'over'> {
+      const room = maxAnswerBytes === undefined ? '' : " AND COALESCE((SELECT SUM(o.bytes) FROM chat_files o WHERE o.turn_id = chat_files.turn_id AND o.kind = 'output' AND o.id != chat_files.id), 0) + ? <= ?"
+      const [r] = await runBatch(db, [stmt(
+        `UPDATE chat_files SET content_type = ?, bytes = ?, sha256 = ? WHERE id = ? AND state = 'pending'${room}`,
+        f.contentType, f.bytes, f.sha256, id, ...(maxAnswerBytes === undefined ? [] : [f.bytes, maxAnswerBytes]),
+      )])
+      if ((r?.meta.changes ?? 0) === 1) return true
+      if (maxAnswerBytes === undefined) return false
+      return (await first<{ n: number }>(db, stmt("SELECT COUNT(*) AS n FROM chat_files WHERE id = ? AND state = 'pending'", id)))?.n === 1 ? 'over' : false
     },
 
     /** Frees a refused PUT's slot (only while it's still pending). */

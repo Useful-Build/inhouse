@@ -80,3 +80,19 @@ test('a header that is not one stops the walk', () => {
   walk.push(new Uint8Array(30))
   expect(walk.stopped).toBe(true)
 })
+
+// GIF (S-16): by its bytes, and a name that says GIF over other bytes is never kept as text.
+const ascii = (s: string) => new TextEncoder().encode(s)
+test('GIF87a and GIF89a are image/gif whatever the name', () => {
+  for (const sig of ['GIF87a', 'GIF89a']) {
+    for (const name of ['a.gif', 'a.png', 'a', 'a.txt']) expect(sniffType(new Uint8Array([...ascii(sig), 1, 0, 1, 0]), name), `${sig} ${name}`).toBe('image/gif')
+  }
+})
+test('a .gif that is not a GIF is not text: text, markup, JSON and binary all come back octet-stream', () => {
+  for (const body of [ascii('hello'), ascii('<svg xmlns="http://www.w3.org/2000/svg"/>'), ascii('<html></html>'), ascii('{"a":1}'), new Uint8Array([1, 2, 0, 3])]) {
+    expect(sniffType(body, 'fake.gif')).toBe('application/octet-stream')
+    expect(sniffType(body, 'FAKE.GIF')).toBe('application/octet-stream')
+  }
+  // Near misses of the signature.
+  for (const near of ['GIF86a', 'GIF89', 'gif89a', ' GIF89a']) expect(sniffType(ascii(`${near}xxxx`), 'x.gif'), near).toBe('application/octet-stream')
+})

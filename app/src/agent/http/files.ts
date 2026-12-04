@@ -10,7 +10,7 @@ export { UploadCancelled } from './transport'
 /** Route 39's name header: `FILE_NAME_HEADER` in shared/contract/attachments.ts, which can't be imported here (it pulls zod into the entry; the upload test pins the value). */
 const FILE_NAME_HEADER = 'X-File-Name'
 
-/** An upload may take longer than a JSON call: a 20 MB file on a slow line. */
+/** An upload may take longer than a JSON call: a 50 MB file on a slow line. */
 const UPLOAD_TIMEOUT_MS = 5 * 60_000
 
 /**
@@ -54,7 +54,7 @@ export const uploadFile = (http: Transport, chatId: string, file: File, signal?:
 /** What a person is told when a file isn't taken. The server's reason when it says something they can act on, else the plain failure. */
 export function uploadRefusalText(name: string, e: unknown): string {
   const reason = e instanceof AgentError && e.code === 'invalid' ? e.reason : undefined
-  if (reason === REASON.tooLarge) return `${name} is over the 20 MB limit.`
+  if (reason === REASON.tooLarge) return `${name} is over the 50 MB limit.`
   if (reason === REASON.typeNotAllowed) return `${name} isn't a type Inhouse can read. Use a PDF, an image, a spreadsheet, a document or plain text.`
   if (reason === REASON.badName) return `${name} has a name Inhouse can't keep. Rename it and try again.`
   if (reason === REASON.empty) return `${name} is empty. Pick a file with something in it.`

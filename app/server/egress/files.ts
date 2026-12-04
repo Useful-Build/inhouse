@@ -1,7 +1,7 @@
 // The files route (p3-design 8.5), the chat always the grant's: `GET /files/` lists the chat's current saved files
 // (attachments first), `GET /files/<path>` reads one, `PUT /files/<path>` saves one, only under `outputs/`. A PUT takes
 // one of the turn's 20 output slots with a conditional insert, streams the body into R2 (files-io/bytes.ts: its
-// declared length, 20 MiB at most; the type by magic bytes from its first bytes; the `x-inhouse-sha256` against the
+// declared length, 50 MiB at most; the type by magic bytes from its first bytes; the `x-inhouse-sha256` against the
 // bytes, before the last of them is written) with that checksum (R2 verifies and keeps it), and leaves the row `pending`
 // until the runner's `file_saved` confirms it. Any refusal after the slot was taken frees the slot in the same `finally`.
 // `<path>` arrives with each segment `encodeURIComponent`-encoded. A text-like GET is captured for the fetch leak check
@@ -9,12 +9,12 @@
 // (200,000), or more than the live filters have room for, refuse it (`FILE_TOO_MANY_TOKENS`), and any other capture
 // failure refuses it too (fail closed).
 import { badFileName } from '../../shared/files/names.ts'
-import { FILE_TOO_MANY_TOKENS } from '../../shared/protocol/file-refusals.ts'
+import { FILE_TOO_BIG_TO_CHECK, FILE_TOO_MANY_TOKENS } from '../../shared/protocol/file-refusals.ts'
 import { chatFileKey } from '../db/r2-keys.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { streamFile } from '../files-io/bytes.ts'
 import type { FileRefusal } from '../files-io/bytes.ts'
-import { FILE_CAPS } from '../files-io/caps.ts'
+import { FILE_CAPS, TEXT_READ_MAX_BYTES } from '../files-io/caps.ts'
 import type { EgressDeps } from './deps.ts'
 import { jsonAnswer } from './http.ts'
 import { isTextLikeContentType, TaintOverflowError, type CaptureTaint } from './taint.ts'
@@ -55,6 +55,12 @@ export async function filesRoute(
     const body = f ? await d.files.readBytes(f) : null
     if (!f || !body) return jsonAnswer({ error: 'not_found' }, 404)
     if (isTextLikeContentType(f.contentType)) {
+      // The leak check holds the bytes and their text at once: a Worker can't for a 50 MB file (see TEXT_READ_MAX_BYTES).
+      if (f.bytes > TEXT_READ_MAX_BYTES) {
+        await body.cancel()
+        d.log({ event: 'egress_taint_capture_refused', route: 'files', reason: 'too_big_to_check', runner: d.runner })
+        return jsonAnswer({ error: FILE_TOO_BIG_TO_CHECK.error }, FILE_TOO_BIG_TO_CHECK.status)
+      }
       const bytes = new Uint8Array(await new Response(body).arrayBuffer())
       try {
         await captureTaint(new TextDecoder('utf-8', { fatal: false }).decode(bytes), { route: 'files', contentType: f.contentType })
@@ -92,9 +98,10 @@ export async function filesRoute(
       return jsonAnswer({ error: 'save_failed' }, 502)
     }
     // No row changed: the slot is gone, so nothing could confirm these bytes. The object is left to the orphan sweep.
-    if (!(await d.files.completeOutput(id, { contentType: saved.contentType, bytes: saved.bytes, sha256: saved.sha256 }))) {
-      return jsonAnswer({ error: 'conflict' }, 409)
-    }
+    const completed = await d.files.completeOutput(id, { contentType: saved.contentType, bytes: saved.bytes, sha256: saved.sha256 }, FILE_CAPS.maxAnswerBytes)
+    // The answer's files together would pass the total: this one isn't kept (its bytes in R2 go to the orphan sweep).
+    if (completed === 'over') return jsonAnswer({ error: 'answer_too_large' }, 413)
+    if (!completed) return jsonAnswer({ error: 'conflict' }, 409)
     kept = true
     return jsonAnswer({ path, bytes: saved.bytes, contentType: saved.contentType }, 201)
   } finally {

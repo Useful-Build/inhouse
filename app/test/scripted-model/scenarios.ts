@@ -642,6 +642,25 @@ export const SCENARIOS: Record<string, Scenario> = {
     ],
   },
 
+  /** S-16: 25 CSVs and a GIF in outputs/ in one answer (past the old 20-file cap), then an answer. */
+  'write-many-outputs': {
+    turns: [
+      {
+        content: [
+          { type: 'text', text: 'Writing the files.' },
+          {
+            type: 'tool_use',
+            id: 'toolu_scripted_many',
+            name: 'Bash',
+            input: { command: "for i in $(seq 1 25); do printf 'n,%s\\n' $i > outputs/region-$i.csv; done; printf 'GIF89a\\001\\000\\001\\000\\000\\000\\000;' > outputs/anim.gif", description: 'Write 25 files and a GIF' },
+          },
+        ],
+        expect: mainLoop('Bash'),
+      },
+      { content: [{ type: 'text', text: 'Saved 26 files.' }], expect: both(mainLoop('Bash'), resultOf('toolu_scripted_many')) },
+    ],
+  },
+
   /**
    * M6 CAP-01's miss, played back: the agent writes its summary to the session folder's root (r1's absolute path, the
    * folder read from `pwd`), the runner's outputs hook refuses it and says where it goes, and the agent writes it again

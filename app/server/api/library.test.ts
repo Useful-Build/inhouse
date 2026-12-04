@@ -233,7 +233,7 @@ describe('upload refusals (test 3)', () => {
     expect(await svg.json()).toEqual({ error: { code: 'invalid', reason: 'type_not_allowed' } })
     const body = new ReadableStream({ start: ctl => { ctl.enqueue(enc.encode('x')); ctl.close() } })
     const { c } = ctx(stores, p, { method: 'POST', path: '/api/library/uploads' })
-    const big = new Request('https://brand.example.test/api/library/uploads', { method: 'POST', headers: { 'X-File-Name': 'big.csv', 'Content-Length': String(20_971_520 + 1) }, body, duplex: 'half' } as RequestInit)
+    const big = new Request('https://brand.example.test/api/library/uploads', { method: 'POST', headers: { 'X-File-Name': 'big.csv', 'Content-Length': String(52_428_800 + 1) }, body, duplex: 'half' } as RequestInit)
     expect(await (await uploadLibraryFile({ ...c, request: big })).json()).toEqual({ error: { code: 'invalid', reason: 'too_large' } })
     const wrong = await upload(p, 'a.csv', enc.encode('a,1\n'), { 'x-inhouse-sha256': '0'.repeat(64) })
     expect(await wrong.json()).toEqual({ error: { code: 'invalid', reason: 'hash' } })

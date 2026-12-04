@@ -50,6 +50,7 @@ const PDF = Buffer.from('%PDF-1.7\n%test\n')
 const PDF_SHA = 'c8268d253e803393702f74a502278d92bed7fb8657a04c4c10259173c3e9e3b1'
 const CSV_SHA = '492d5ea496056f1a6a6592241032fab764c321596317930b4fa0e1e8bc3b7470'
 const PDF_MORE_SHA = '65c0faf3dbb71dbe2ab7fb02848654a14271fd637f0729503814dc6a305f441d'
+const GIF = Buffer.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0x3b])
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
 const caps = (over: Partial<FileCaps> = {}): FileCaps => ({
   maxFileBytes: 1000,
@@ -226,6 +227,37 @@ describe('saving outputs/', () => {
       { type: 'file_refused', path: 'outputs/link.pdf', reason: 'type_not_allowed' },
       { type: 'file_saved', path: 'outputs/deep/er/new.pdf', bytes: PDF.length, contentType: 'application/pdf', sha256: PDF_SHA },
       { type: 'file_saved', path: 'outputs/old.pdf', bytes: PDF.length + 4, contentType: 'application/pdf', sha256: PDF_MORE_SHA },
+    ])
+  })
+
+  it('a GIF is saved by its bytes; a .gif that is not one is refused', async () => {
+    out('anim.gif', GIF)
+    out('fake.gif', 'not a gif')
+    const events = await saveAll(caps({ allowedTypes: ['image/gif', 'text/plain'] }))
+    expect(events).toEqual([
+      { type: 'file_saved', path: 'outputs/anim.gif', bytes: GIF.length, contentType: 'image/gif', sha256: expect.stringMatching(/^[0-9a-f]{64}$/) },
+      { type: 'file_refused', path: 'outputs/fake.gif', reason: 'type_not_allowed', bytes: 9 },
+    ])
+  })
+
+  it('the count boundary: 50 files are saved, the 51st is too_many', async () => {
+    for (let i = 0; i < 51; i++) out(`f${String(i).padStart(2, '0')}.csv`, `a,${i}\n`)
+    const events = await saveAll(caps({ maxFilesPerTurn: 50 }))
+    expect(events.filter((e) => e.type === 'file_saved')).toHaveLength(50)
+    expect(events.filter((e) => e.type === 'file_refused')).toEqual([{ type: 'file_refused', path: 'outputs/f50.csv', reason: 'too_many', bytes: 5 }])
+  })
+
+  it("the answer's total: files up to maxAnswerBytes are saved, one past it is refused too_large, a smaller one after it still fits", async () => {
+    out('a.csv', 'x'.repeat(100))
+    out('b.csv', 'y'.repeat(100))
+    out('c.csv', 'z'.repeat(1)) // 201 > 200: past the total with a and b saved? a+b = 200, c = 1 -> refused
+    out('d.csv', '') // empty: a file of 0 bytes still fits
+    const events = await saveAll(caps({ maxFileBytes: 1000, maxAnswerBytes: 200 }))
+    expect(events.map((e) => [e.type, 'path' in e ? e.path : '', 'reason' in e ? e.reason : ''])).toEqual([
+      ['file_saved', 'outputs/a.csv', ''],
+      ['file_saved', 'outputs/b.csv', ''],
+      ['file_refused', 'outputs/c.csv', 'too_large'],
+      ['file_saved', 'outputs/d.csv', ''],
     ])
   })
 
@@ -488,6 +520,18 @@ describe('restoring the chat files', () => {
       refusal = other
       await expect(files().f.restore()).rejects.toThrow(/file download: (422|500)/)
     }
+  })
+
+  it("leaves out a text file the egress won't read whole to leak-check (too_big_to_check), restores the rest", async () => {
+    egress.files.set('inputs/a.pdf', { body: new Uint8Array(PDF) })
+    egress.files.set('outputs/huge.csv', { body: new Uint8Array(Buffer.from('a,b\n')) })
+    const real = egress.fetch
+    egress.fetch = async (url, init) => (url.endsWith('/files/outputs/huge.csv') ? Response.json({ error: 'too_big_to_check' }, { status: 422 }) : real(url, init))
+    const { f, logs } = files()
+    const r = await f.restore()
+    expect(r.leftOut).toEqual(['outputs/huge.csv'])
+    expect(readFileSync(join(cwd, 'inputs', 'a.pdf'))).toEqual(PDF)
+    expect(logs).toContainEqual({ type: 'file_restore_skipped', reason: 'too big to check', bytes: 4 })
   })
 
   it('a body longer than its listing fails the restore', async () => {

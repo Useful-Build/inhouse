@@ -18,7 +18,7 @@ import { badProxyPath } from '../proxy/server.ts'
 import type { Fetch } from '../store/adapter.ts'
 import { NotFollowed, closeDir, inDir, list, lstatIn, openBelow, openChild, openDir, readFileIn, type Dir } from './safe-dir.ts'
 import { badFileName, rewriteHash } from '../../../shared/files/names.ts'
-import { FILE_TOO_MANY_TOKENS } from '../../../shared/protocol/file-refusals.ts'
+import { FILE_TOO_BIG_TO_CHECK, FILE_TOO_MANY_TOKENS } from '../../../shared/protocol/file-refusals.ts'
 import { sniffType } from '../../../shared/files/sniff.ts'
 
 export const INPUTS = 'inputs'
@@ -231,10 +231,14 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
           const got = await untilAborted(deps.fetch(`${base}${url}`, { method: 'GET', signal }), signal)
           // A text file with more tokens than the leak check can track for it isn't served (M1-G, S-18): left out, not
           // a failed run, so one large CSV can't stop every later turn. Any other refusal still fails the restore.
-          if (got.status === FILE_TOO_MANY_TOKENS.status && (await refusalOf(got, signal)) === FILE_TOO_MANY_TOKENS.error) {
-            leftOut.push(f.path)
-            log({ type: 'file_restore_skipped', reason: 'too many tokens', bytes: f.bytes })
-            continue
+          if (got.status === FILE_TOO_MANY_TOKENS.status) {
+            const refusal = await refusalOf(got, signal)
+            if (refusal === FILE_TOO_MANY_TOKENS.error || refusal === FILE_TOO_BIG_TO_CHECK.error) {
+              leftOut.push(f.path)
+              log({ type: 'file_restore_skipped', reason: refusal === FILE_TOO_BIG_TO_CHECK.error ? 'too big to check' : 'too many tokens', bytes: f.bytes })
+              continue
+            }
+            throw new Error(`file download: ${got.status}`)
           }
           if (!got.ok) throw new Error(`file download: ${got.status}`)
           const body = new Uint8Array(await untilAborted(got.arrayBuffer(), signal))
@@ -275,6 +279,8 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
   /** Each path this run saved, by the path it was stored under: two files that would share one name are never both saved. */
   const stored = new Map<string, string>()
   let count = 0
+  /** Bytes of this run's saved files, against `maxAnswerBytes`. */
+  let savedBytes = 0
   let refusals = 0
   let unsent = 0
 
@@ -360,6 +366,8 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
       if (st.nlink > 1) return refuse({ type: 'file_refused', path, reason: 'type_not_allowed', bytes: st.size })
       if (st.size > caps.maxFileBytes) return refuse({ type: 'file_refused', path, reason: 'too_large', bytes: st.size })
       if (count >= caps.maxFilesPerTurn) return refuse({ type: 'file_refused', path, reason: 'too_many', bytes: st.size })
+      // The answer's files together stay under the total (a file past it is `too_large`: it doesn't fit in what's left).
+      if (caps.maxAnswerBytes !== undefined && savedBytes + st.size > caps.maxAnswerBytes) return refuse({ type: 'file_refused', path, reason: 'too_large', bytes: st.size })
       // The deadline is checked before the read and before the hash, not only between files: a big file takes a while.
       if (signal?.aborted) throw new Cut()
       let body: Uint8Array
@@ -373,6 +381,7 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
       const contentType = sniffType(body, rel)
       if (!caps.allowedTypes.includes(contentType)) return refuse({ type: 'file_refused', path, reason: 'type_not_allowed', bytes: body.length })
       count++
+      savedBytes += body.length
       const sha256 = createHash('sha256').update(body).digest('hex')
       try {
         const res = await untilAborted(
@@ -388,6 +397,7 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
       } catch (e) {
         if (e instanceof Cut) {
           count-- // not sent: a later save tries it again
+          savedBytes -= body.length
           throw e
         }
         log({ type: 'file_save_failed', ...errnoOf(e) })
