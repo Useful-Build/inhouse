@@ -12,6 +12,9 @@
 //   run event): its strict schema would refuse the entry, and every call would be blocked;
 // - a run started at v4 loses them (the server could no longer tell a helper's call from the main agent's);
 // - a v3 start that carries a helper key is admitted.
+// S-29 (protocol v6), also written first:
+// - v4 is still spoken (a start the v6 Worker no longer sends: its checks are a version behind);
+// - a v5 start that carries `webFetchTyped` is admitted (a v5 Worker never sends it: `startForPeer` drops it).
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -127,10 +130,10 @@ describe('audit entries', () => {
   })
 })
 
-describe('the helper keys on the wire (v4 and v5)', () => {
+describe('the helper keys on the wire (v5 and v6)', () => {
   const sent = (events: RunEvent[]) => events.flatMap((e) => (e.type === 'audit' ? [e.entry] : []))
-  // v3 is no longer spoken (v5 accepts [5, 4]), so every version a run can start at carries the helper keys.
-  it.each([4, 5])('a run started at v%i: both entries keep agentId and inputSha256, on the AuditPost and on the audit event', async (version) => {
+  // v4 is no longer spoken (v6 accepts [6, 5]), so every version a run can start at carries the helper keys.
+  it.each([5, 6])('a run started at v%i: both entries keep agentId and inputSha256, on the AuditPost and on the audit event', async (version) => {
     const events = await postRun(root, runStart({ prompt: 'audit-helper', runId: `t_audit-helper-v${version}`, chatId: `chat-audit-helper-v${version}` }), version)
     const want = [
       { agentId: 'agent-7', inputSha256: '0'.repeat(64) },
@@ -141,18 +144,24 @@ describe('the helper keys on the wire (v4 and v5)', () => {
     expect(ends(events)).toEqual([expect.objectContaining({ type: 'finished' })])
   })
 
-  it('a run started at v4 has no total in its fileCaps and is admitted as it is', async () => {
-    const start = runStart({ prompt: 'echo:m:1' })
-    expect(start.fileCaps).not.toHaveProperty('maxAnswerBytes')
-    await postRun(root, start, 4)
+  // Since v6 (S-29) a v4 Worker is no longer spoken to at all: its start is refused before it's read (with or without the
+  // answer's total), so no run's entries go out to it; the v4 stripping itself stays tested in protocol/wire.test.ts.
+  it.each([
+    ['nothing new', (b: ReturnType<typeof runStart>) => b],
+    ['fileCaps.maxAnswerBytes', (b: ReturnType<typeof runStart>) => ({ ...b, fileCaps: { ...b.fileCaps, maxAnswerBytes: 1_000_000 } })],
+  ])('a v4 start carrying %s is refused (426), never admitted; the same start at v5 is', async (_, make) => {
+    const start = make(runStart({ prompt: 'echo:m:1' }))
+    const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: '4' }, body: JSON.stringify(start) })
+    expect(res.status).toBe(426)
+    expect(root.egress.audits).toEqual([])
+    await postRun(root, { ...start, runId: `${start.runId}-v5`, chatId: `${start.chatId}-v5` }, 5)
   })
 
-  it('a v4 start carrying fileCaps.maxAnswerBytes is refused (400), never admitted; the same start at v5 is', async () => {
-    const base = runStart({ prompt: 'echo:m:1' })
-    const start = { ...base, fileCaps: { ...base.fileCaps, maxAnswerBytes: 1_000_000 } }
-    const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: '4' }, body: JSON.stringify(start) })
+  it('a v5 start carrying webFetchTyped is refused (400), never admitted; the same start at v6 is', async () => {
+    const start = runStart({ prompt: 'echo:m:1', webFetchDomains: ['docs.example.com'], webFetchTyped: ['https://example.com/a'] })
+    const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: '5' }, body: JSON.stringify(start) })
     expect(res.status).toBe(400)
-    expect(((await res.json()) as { error: string }).error).toMatch(/only from v5/)
-    await postRun(root, { ...start, runId: `${start.runId}-v5`, chatId: `${start.chatId}-v5` }, 5)
+    expect(((await res.json()) as { error: string }).error).toMatch(/only from v6/)
+    await postRun(root, { ...start, runId: `${start.runId}-v6`, chatId: `${start.chatId}-v6` }, 6)
   })
 })

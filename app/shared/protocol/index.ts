@@ -10,16 +10,18 @@
 import { z } from 'zod'
 import { badFileName } from '../files/names.ts'
 import { BrandSkillFiles } from './brand-skills.ts'
+import { TYPED_LINKS_MAX, typedLinkKey } from './typed-links.ts'
 
-export const PROTOCOL_VERSION = 5
+export const PROTOCOL_VERSION = 6
 /**
  * The versions this side speaks. The rule: the current one and the one before, so a Worker one version ahead still runs
  * chats. v1 was never deployed, so the rule started at v2. v3 (P6a, brand skills) adds `RunStart.brandSkills`, optional:
  * a v2 start is a v3 start without it. v4 (Stage 1, M1-E) adds the helper keys below the same way, so one schema reads
  * v3 and v4, and v2 is no longer spoken. v5 (S-16) adds `FileCaps.maxAnswerBytes`, optional, the same way, so one schema
- * reads v4 and v5, and v3 is no longer spoken.
+ * reads v4 and v5, and v3 is no longer spoken. v6 (S-29) adds `RunStart.webFetchTyped` the same way, so one schema reads
+ * v5 and v6, and v4 is no longer spoken.
  */
-export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 4]
+export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 5]
 /** The first version whose `RunStart` may carry `brandSkills`. */
 export const BRAND_SKILLS_VERSION = 3
 /**
@@ -34,6 +36,12 @@ export const HELPERS_VERSION = 4
  * it (`startForPeer`); that runner has no total of its own, and the Worker enforces the answer's total either way.
  */
 export const ANSWER_BYTES_VERSION = 5
+/**
+ * The first version whose `RunStart` may carry `webFetchTyped` (S-29). The Worker drops it for a runner below it
+ * (`startForPeer`), so an older runner reads no typed link (its list alone, as before), and the runner refuses a start
+ * below it that carries one.
+ */
+export const TYPED_LINKS_VERSION = 6
 
 /** The start keys a runner below `HELPERS_VERSION` doesn't know (its strict schema would refuse the start). */
 export const HELPER_START_KEYS = ['agents', 'subagentModel', 'actions'] as const
@@ -42,8 +50,8 @@ export const HELPER_AUDIT_KEYS = ['agentId', 'inputSha256'] as const
 
 /**
  * A start as a runner speaking `version` may get it: without `brandSkills` below `BRAND_SKILLS_VERSION`, without the
- * helper keys below `HELPERS_VERSION`, and without `fileCaps.maxAnswerBytes` below `ANSWER_BYTES_VERSION`. `dropped`
- * names what was left out (for the log).
+ * helper keys below `HELPERS_VERSION`, without `fileCaps.maxAnswerBytes` below `ANSWER_BYTES_VERSION`, and without
+ * `webFetchTyped` below `TYPED_LINKS_VERSION`. `dropped` names what was left out (for the log).
  */
 export function startForPeer<T extends Record<string, unknown>>(start: T, version: number): { start: T; dropped: string[] } {
   const out: Record<string, unknown> = { ...start }
@@ -60,6 +68,7 @@ export function startForPeer<T extends Record<string, unknown>>(start: T, versio
     out.fileCaps = rest
     if (maxAnswerBytes !== undefined) dropped.push('fileCaps.maxAnswerBytes')
   }
+  if (version < TYPED_LINKS_VERSION) drop('webFetchTyped')
   return { start: out as T, dropped }
 }
 
@@ -263,6 +272,14 @@ export const RunStartFields = z.strictObject({
    */
   webFetchDomains: z.array(Hostname).max(200).nullable(),
   /**
+   * Optional (`TYPED_LINKS_VERSION`, S-29): the exact links the person typed in this turn's own message (typed-links.ts),
+   * each written as `typedLinkKey` writes it, which WebFetch may read once in this turn though their site isn't listed.
+   * Only with a list (`webFetchDomains` not null), never empty; absent is none. The Worker picks them from the message
+   * text alone and its egress lets each through once, for a live turn that typed it, whatever the runner was sent.
+   */
+  webFetchTyped: z.array(z.string().max(2048).refine((v) => typedLinkKey(v) === v, { message: 'not a link as typedLinkKey writes it' }))
+    .min(1).max(TYPED_LINKS_MAX).refine((a) => new Set(a).size === a.length, { message: 'a link named twice' }).optional(),
+  /**
    * Optional (v2, additive; P8a S): the engine's WebSearch tool. The runner offers it only when this is `true`; absent
    * (a Worker from before P8a) or `false` is off. The Worker's model route also refuses a web search request on a brand
    * whose `t:websearch` isn't on, whatever the runner sent.
@@ -299,11 +316,12 @@ export const RunStartFields = z.strictObject({
  * `subagentModel` come together or not at all: `researcher` has no model without one, and a model with no helpers is a
  * mistake.
  */
-export function checkRunStart(v: { prompt: string; resume: boolean; expect: unknown; agents?: unknown; subagentModel?: unknown }, ctx: z.RefinementCtx) {
+export function checkRunStart(v: { prompt: string; resume: boolean; expect: unknown; agents?: unknown; subagentModel?: unknown; webFetchDomains: unknown; webFetchTyped?: unknown }, ctx: z.RefinementCtx) {
   if (v.prompt === '' && !v.resume) ctx.addIssue({ code: 'custom', path: ['prompt'], message: 'an empty prompt is only for a resume' })
   if (v.resume && v.expect === null) ctx.addIssue({ code: 'custom', path: ['expect'], message: 'a resume carries expect' })
   if (!v.resume && v.expect !== null) ctx.addIssue({ code: 'custom', path: ['expect'], message: "a session's first run has no expect" })
   if ((v.agents === undefined) !== (v.subagentModel === undefined)) ctx.addIssue({ code: 'custom', path: ['subagentModel'], message: 'agents and subagentModel come together' })
+  if (v.webFetchTyped !== undefined && v.webFetchDomains === null) ctx.addIssue({ code: 'custom', path: ['webFetchTyped'], message: 'typed links come only with a list' })
 }
 
 /** `POST /runs` body. The run token is accepted here and nowhere else. */

@@ -13,6 +13,7 @@ import {
   ANSWER_BYTES_VERSION,
   HELPER_START_KEYS,
   HELPERS_VERSION,
+  TYPED_LINKS_VERSION,
   RunStart,
   auditEntryForPeer,
   type AuditEntry,
@@ -179,6 +180,8 @@ export function createRoot(deps: RootDeps): Root {
     if (protocol < HELPERS_VERSION && early.length > 0) return json(res, 400, { error: `a v${protocol} start carries ${early.join(', ')}, which come only from v${HELPERS_VERSION}` })
     // The same for the answer's total in `fileCaps` (v5): the Worker drops it for an older runner, so a v4 start with it isn't v4.
     if (protocol < ANSWER_BYTES_VERSION && config.fileCaps.maxAnswerBytes !== undefined) return json(res, 400, { error: `a v${protocol} start carries fileCaps.maxAnswerBytes, which comes only from v${ANSWER_BYTES_VERSION}` })
+    // The same for the typed links (S-29): a Worker drops them below v6.
+    if (protocol < TYPED_LINKS_VERSION && config.webFetchTyped !== undefined) return json(res, 400, { error: `a v${protocol} start carries webFetchTyped, which comes only from v${TYPED_LINKS_VERSION}` })
     if (runs.has(config.runId) || released.has(config.runId)) return refuse(res, 'run_live')
     if (chats.has(config.chatId)) return refuse(res, 'chat_live')
 

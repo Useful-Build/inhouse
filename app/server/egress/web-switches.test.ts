@@ -266,3 +266,16 @@ describe('a value stored before the move (failure 7)', () => {
     expect((await stores.settings.list('brand', 'brand')).find(r => r.key === 't:websearch')).toMatchObject({ value: false, rev: 4 })
   })
 })
+
+describe('a link the person typed (S-29) at the network seam', () => {
+  it('the production claim asks the BrandAgent: no live turn on this runner typed it, so it is refused before DNS, zero network calls', async () => {
+    await listHosts('docs.example.com')
+    const net = countingNet()
+    const w = webDeps(net.f)
+    expect(await w.d.claimTyped('https://typed.example.net/a')).toBe(false)
+    const res = await handleWebFetch(new Request('https://typed.example.net/a'), w.d)
+    await w.settle()
+    expect(await res.text()).toBe(webRefusalBody('not_listed'))
+    expect(net.calls).toEqual([])
+  })
+})

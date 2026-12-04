@@ -48,6 +48,7 @@ import {
   HELPERS_VERSION,
   auditEntryForPeer,
   startForPeer,
+  TYPED_LINKS_VERSION,
   HELPER_DESCRIPTION_MAX_BYTES,
   HELPER_PROMPT_MAX_BYTES,
   auditInputSha256,
@@ -151,8 +152,8 @@ describe('RunStart', () => {
   )
 
   // outputFormat, webSearch and brandSkills are the optional fields (v2, additive: structured output; P8a S, absent is off),
-  // and Stage 1's agents, subagentModel and actions (N6, additive the same way).
-  const OPTIONAL_START_KEYS = ['outputFormat', 'webSearch', 'brandSkills', 'agents', 'subagentModel', 'actions']
+  // and Stage 1's agents, subagentModel and actions (N6, additive the same way), and S-29's webFetchTyped (v6, the same way).
+  const OPTIONAL_START_KEYS = ['outputFormat', 'webSearch', 'brandSkills', 'agents', 'subagentModel', 'actions', 'webFetchTyped']
   it.prop([runStartArb, fc.constantFrom(...Object.keys(RunStart.shape).filter((k) => !OPTIONAL_START_KEYS.includes(k)))])('refuses a missing field', (start, key) => {
     const copy: Record<string, unknown> = { ...start }
     delete copy[key]
@@ -276,31 +277,55 @@ describe('run events', () => {
 })
 
 describe('versions', () => {
-  it('v5 accepts itself and v4 (current and previous; v3 is no longer spoken, v1 was never deployed)', () => {
-    expect(PROTOCOL_VERSION).toBe(5)
-    expect(ACCEPTED_VERSIONS).toEqual([5, 4])
+  it('v6 accepts itself and v5 (current and previous; v4, v3 and v2 are no longer spoken, v1 was never deployed)', () => {
+    expect(PROTOCOL_VERSION).toBe(6)
+    expect(ACCEPTED_VERSIONS).toEqual([6, 5])
+    expect(acceptsVersion('6')).toBe(true)
     expect(acceptsVersion('5')).toBe(true)
-    expect(acceptsVersion('4')).toBe(true)
+    expect(acceptsVersion('4')).toBe(false)
     expect(acceptsVersion('3')).toBe(false)
     expect(acceptsVersion('2')).toBe(false)
     expect(acceptsVersion('1')).toBe(false)
   })
 
-  // S-16: v5 adds `FileCaps.maxAnswerBytes`, so a v5 side strips it for a v4 peer (startForPeer).
-  it('the answer-total gate: from v5 (the current version; the previous one is below it)', () => {
+  // S-16: v5 adds `FileCaps.maxAnswerBytes`, so a v5 side strips it for a v4 peer (startForPeer). Since v6 every accepted
+  // version carries it.
+  it('the answer-total gate: from v5 (v6 bumped past it: both accepted versions speak it)', () => {
     expect(ANSWER_BYTES_VERSION).toBe(5)
-    expect(PROTOCOL_VERSION).toBe(ANSWER_BYTES_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(ANSWER_BYTES_VERSION)
+    expect(PROTOCOL_VERSION).toBeGreaterThan(ANSWER_BYTES_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBe(ANSWER_BYTES_VERSION)
   })
 
-  // Stage 1 (M1-E): v4 is the helpers' version. Before the bump this pinned HELPERS_VERSION above every accepted version
-  // (no side could send the keys); now the current version is the gate, and the one before it is below it, so a v4 side
-  // must strip the keys for its v3 peer (startForPeer, auditEntryForPeer).
-  it('the gates: brand skills from v3, the helper keys from v4 (v5 bumped past them: every accepted version now carries the helper keys)', () => {
+  // Stage 1 (M1-E): v4 is the helpers' version; S-29: v6 is the typed links'. The current version is the newest gate and
+  // the one before it is below it, so a v6 side must strip `webFetchTyped` for its v5 peer (startForPeer). The helper keys
+  // are now spoken by both accepted versions.
+  it('the gates: brand skills from v3, the helper keys from v4, typed links from v6 (the current version; the previous one is below it)', () => {
     expect(BRAND_SKILLS_VERSION).toBe(3)
     expect(HELPERS_VERSION).toBe(4)
-    expect(PROTOCOL_VERSION).toBeGreaterThanOrEqual(HELPERS_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThanOrEqual(HELPERS_VERSION)
+    expect(TYPED_LINKS_VERSION).toBe(6)
+    expect(PROTOCOL_VERSION).toBe(TYPED_LINKS_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(TYPED_LINKS_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBeGreaterThanOrEqual(HELPERS_VERSION)
+  })
+
+  it('startForPeer: a v5 peer gets no webFetchTyped, a v6 peer gets the start as it is', () => {
+    const start = { runId: 'r', webFetchDomains: [], webFetchTyped: ['https://example.com/a'] }
+    expect(startForPeer(start, 6)).toEqual({ start, dropped: [] })
+    expect(startForPeer(start, 5)).toEqual({ start: { runId: 'r', webFetchDomains: [] }, dropped: ['webFetchTyped'] })
+    expect(startForPeer({ runId: 'r' }, 5)).toEqual({ start: { runId: 'r' }, dropped: [] })
+  })
+
+  it('RunStart.webFetchTyped: links as typedLinkKey writes them, 1 to 5, each once, only beside a list', () => {
+    const start = { ...fc.sample(runStartArb, 1)[0]!, webFetchDomains: ['docs.example.com'] }
+    const ok = (webFetchTyped: unknown, over: Record<string, unknown> = {}) => RunStart.safeParse({ ...start, webFetchTyped, ...over }).success
+    expect(ok(['https://example.com/a?b=1', 'https://example.org/'])).toBe(true)
+    expect(ok(undefined)).toBe(true)
+    expect(ok(['https://example.com/a'], { webFetchDomains: [] })).toBe(true)
+    for (const bad of [[], ['http://example.com/a'], ['https://example.com/a#f'], ['https://Example.com/a'], ['https://10.0.0.1/'], ['https://erp.local/'],
+      ['https://example.com/a', 'https://example.com/a'], Array.from({ length: 6 }, (_, i) => `https://s${i}.example.com/`), ['not a link']]) {
+      expect(ok(bad), JSON.stringify(bad)).toBe(false)
+    }
+    expect(ok(['https://example.com/a'], { webFetchDomains: null })).toBe(false)
   })
 
   const agents = { researcher: { description: 'Finds.', prompt: 'Research.' }, analyst: { description: 'Works.', prompt: 'Analyse.' } }

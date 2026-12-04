@@ -29,6 +29,12 @@ export interface StartInput {
    * reaches here as `[]` (`webFetchOf`). The egress decides every request by the brand's live mode and list.
    */
   webFetchDomains: string[] | null
+  /**
+   * S-29: the links the person typed that the turn hasn't read yet (`turns.web_fetch_typed_json`). Sent as
+   * `webFetchTyped` only with a list and at least one link; left out otherwise. The runner link drops it for a runner
+   * below `TYPED_LINKS_VERSION` (`startForPeer`).
+   */
+  webFetchTyped?: readonly string[]
   /** Web search (P8a S): sent as `webSearch: true` only when true, and left out otherwise. */
   webSearch?: boolean
   systemPrompt: string
@@ -53,6 +59,9 @@ export interface StartInput {
  */
 export const webFetchOf = (json: string | null): string[] | null => (json === null ? [] : JSON.parse(json) as string[] | null)
 
+/** A turn row's typed links not read yet (`turns.web_fetch_typed_json`, S-29): its list, or none for NULL. */
+export const webFetchTypedOf = (json: string | null): string[] => (json === null ? [] : JSON.parse(json) as string[])
+
 export function buildStart(i: StartInput): StartWithoutToken {
   const ceiling = TURN_CEILING_MICRO[i.model]
   if (ceiling === undefined) throw new Error(`no per-turn ceiling for ${i.model}`)
@@ -73,6 +82,8 @@ export function buildStart(i: StartInput): StartWithoutToken {
     maxBudgetUsd: ceiling / 1_000_000,
     // A list (empty for none, P8a S), or null for any public host (open mode, M3-F).
     webFetchDomains: i.webFetchDomains,
+    // Only with a list and a link left (RunStart refuses an empty one, or one beside open mode).
+    ...(i.webFetchDomains !== null && i.webFetchTyped !== undefined && i.webFetchTyped.length > 0 ? { webFetchTyped: [...i.webFetchTyped] } : {}),
     // The key only when on (like outputFormat): RunStart is a strict object, so a runner on an image from before P8a
     // refuses a start that carries it; off is its absence.
     ...(i.webSearch === true ? { webSearch: true } : {}),

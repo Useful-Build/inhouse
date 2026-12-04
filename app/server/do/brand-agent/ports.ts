@@ -219,6 +219,12 @@ export interface SubmitTurn {
    * routine slot stored before P8a and is sent to the runner as `[]`, no host (run-start.ts).
    */
   webFetchDomains: string[] | null
+  /**
+   * S-29, route 29's turn only (`resolveTurnSettings`): true in list mode with reading on, so the turn may read the exact
+   * links its person typed in this message once each. The BrandAgent picks them from `input.text` itself (typed-links.ts)
+   * and only on a person's own send (no `extra`); absent or false is none.
+   */
+  webFetchTyped?: boolean
   /** Web search (P8a S): on only when true; absent (a turn stored before P8a) is off. */
   webSearch?: boolean
   /**

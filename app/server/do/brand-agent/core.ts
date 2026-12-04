@@ -31,7 +31,8 @@ import type { EgressRoute, RunGrant, RunTokens, TokenRefusal } from './tokens.ts
 import { hashRunToken } from './tokens.ts'
 import { mapSdkMessage, outcomeOf } from './map-events.ts'
 import type { TurnOutcome } from './map-events.ts'
-import { buildStart, newId, submitPayloadHash, webFetchOf } from './run-start.ts'
+import { buildStart, newId, submitPayloadHash, webFetchOf, webFetchTypedOf } from './run-start.ts'
+import { typedLinksOf } from '../../../shared/protocol/typed-links.ts'
 import { backoffMs } from './scheduler.ts'
 import type { StartWithoutToken, StoredAttachment } from './run-start.ts'
 import { noteCountTokens } from './count-tokens.ts'
@@ -116,6 +117,8 @@ export interface TurnRow {
   job_id: string | null; job_n: number | null; cut_cause: string | null; person_stop: number; recovered: number; source: string | null
   // Stage 1 M1-P (N6): the helpers' model, null for a turn with no helpers.
   subagent_model: string | null
+  // S-29: the typed links not read yet (JSON list), null for none.
+  web_fetch_typed_json: string | null
   created_at_ms: number; claimed_at_ms: number | null; started_at_ms: number | null; ended_at_ms: number | null
 }
 
@@ -487,11 +490,14 @@ export class AgentCore {
     const turnId = newId('t_')
     const atts: StoredAttachment[] = files.map(f => ({ fileId: f.id, name: f.name, path: f.path }))
     const ord = this.sql.exec<{ o: number | null }>('SELECT MAX(ord) AS o FROM turns WHERE run_id = ?', runId).one().o ?? -1
+    // S-29: the links the person typed in this message, from its own text only (never the quote, an attachment or anything
+    // a tool returned), and only on a person's own send (route 29: no `extra`) in list mode (`webFetchTyped`).
+    const typed = extra === undefined && t.webFetchTyped === true && t.webFetchDomains !== null ? typedLinksOf(t.input.text) : []
     this.sql.exec(
       `INSERT INTO turns (turn_id, run_id, chat_id, owner_id, ord, client_key, payload_hash, gen, state, priority, text, quote,
         attachments_json, model, picker_id, side_model, effort, max_turns, web_fetch_json, answer_position, created_at_ms,
-        output_format_json, on_end_json, resume_json, web_search, source, subagent_model)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?)`,
+        output_format_json, on_end_json, resume_json, web_search, source, subagent_model, web_fetch_typed_json)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?)`,
       turnId, runId, t.chatId, member, ord + 1, t.input.clientTurnKey, hash, t.input.priority, t.input.text,
       t.input.quote ?? null, JSON.stringify(atts), t.model, t.pickerId, t.sideModel, t.effort, t.maxTurns,
       // A list, or the JSON text `null` for any public host (open mode, M3-F). SQL NULL is only a turn stored before P8a S.
@@ -503,6 +509,7 @@ export class AgentCore {
       t.webSearch === true ? 'on' : null,
       extra === undefined ? 'person' : extra.job !== undefined ? 'job' : extra.resume !== undefined ? 'question' : extra.source ?? 'task',
       t.subagentModel ?? null,
+      typed.length === 0 ? null : JSON.stringify(typed),
     )
     if (extra?.job !== undefined) this.jobs.admitted(extra.job, turnId)
     // A person's own message in a job's chat (Q4 = B: the job carries on; one rule in jobs/ M1-I could change).
@@ -731,7 +738,7 @@ export class AgentCore {
       start = buildStart({
         turnId, chatId: t.chat_id, sessionId, expect, text: t.text, quote: t.quote, attachments: atts, model: t.model,
         sideModel: t.side_model, effort: t.effort as StartWithoutToken['effort'], maxTurns: t.max_turns,
-        webFetchDomains: webFetchOf(t.web_fetch_json), webSearch: t.web_search === 'on',
+        webFetchDomains: webFetchOf(t.web_fetch_json), webFetchTyped: webFetchTypedOf(t.web_fetch_typed_json), webSearch: t.web_search === 'on',
         systemPrompt,
         outputFormat: t.output_format_json === null ? undefined : JSON.parse(t.output_format_json) as OutputFormat,
         subagentModel: t.subagent_model,
@@ -1564,6 +1571,28 @@ export class AgentCore {
   /** A person's own turn, or null (another person's turn is not found everywhere). */
   turnOwner(turnId: string): string | null {
     return this.turn(turnId)?.owner_id ?? null
+  }
+
+  /**
+   * The web egress's claim on a typed link (S-29): true, once, when a turn placed on `runner` that is starting, live or
+   * ending still holds exactly `link` among the links its person typed; the link leaves that turn's list in the same
+   * step, so a second read of it (in this run, a resumed one or a re-placement) is refused. The egress sees only the
+   * runner, not which of its turns asked: the runner's WebFetch hook ties the call to the turn, and the URL is exactly
+   * what a person typed, so a turn beside it on that runner that read it carries nothing out of its own.
+   */
+  claimTypedLink(runner: string, link: string): boolean {
+    const rows = this.sql.exec<{ turn_id: string; web_fetch_typed_json: string }>(
+      "SELECT turn_id, web_fetch_typed_json FROM turns WHERE runner = ? AND state IN ('starting', 'live', 'ending') AND web_fetch_typed_json IS NOT NULL ORDER BY created_at_ms",
+      runner,
+    ).toArray()
+    for (const r of rows) {
+      const left = webFetchTypedOf(r.web_fetch_typed_json)
+      if (!left.includes(link)) continue
+      const rest = left.filter(l => l !== link)
+      this.sql.exec('UPDATE turns SET web_fetch_typed_json = ? WHERE turn_id = ?', rest.length === 0 ? null : JSON.stringify(rest), r.turn_id)
+      return true
+    }
+    return false
   }
 
   /**
