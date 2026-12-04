@@ -192,8 +192,8 @@ test('the Slack page says what a mark gives before it is saved; the mark gives t
   await axeClean(page, 'demo slack notices')
   await open.click()
   await expect(page.getByRole('heading', { level: 1, name: 'Always allowed', exact: true })).toBeVisible()
-  // Dana's own, the seeded one for Sam, and now the whole team's.
-  await expect(page.locator('main [data-permission]')).toHaveCount(3)
+  // Dana's own, the two seeded for Sam (Add stock, and the Monday reorder list's posts, S-41), and now the whole team's.
+  await expect(page.locator('main [data-permission]')).toHaveCount(4)
   await expect(permission(page, 'Post messages to a channel').filter({ hasText: 'For the whole team' })).toContainText('Slack · #ops-alerts · Up to 50 posts a day, 1 at a time')
   await shot(page, 'demo-always-allowed-brand', true)
   // Removing it there takes the standing permission off the channel's row.
@@ -285,7 +285,8 @@ test('View as Member: only their own cards, the refund waits for an admin and ca
   await expect(nav.getByRole('button', { name: 'Models', exact: true })).toBeVisible()
   await expect(nav.getByRole('button', { name: 'What the agent can do', exact: true })).toHaveCount(0)
   await go(page, '#/settings/you-permissions')
-  await expect(page.locator('main [data-permission]')).toHaveCount(1)
+  // Sam's own: Add stock, and the Monday reorder list's posts (Stage 2 S-41).
+  await expect(page.locator('main [data-permission]')).toHaveCount(2)
   await expect(permission(page, 'Add stock')).toBeVisible()
 
   // Back as an admin the refund is still Dana's, waiting for an answer, and the page is the admin's again.
