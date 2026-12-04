@@ -160,8 +160,10 @@ export const ATTACHMENTS_MAX = 10
 /**
  * The runner's cap on a `POST /runs` body, in bytes. JSON can escape one prompt character as six bytes (`\u0000`), so
  * the cap fits a prompt at its cap written that way, plus every other field at its own cap (checked in wire.test.ts).
+ * S-34: 3 MiB (it was 2): a run's skills may total 384 KiB, which JSON writes as 768 KiB at most, and that on top of the
+ * rest at their caps went past 2 MiB (2.49 MB measured). Real starts are a few KB; this is only the ceiling.
  */
-export const RUN_START_MAX_BYTES = 2 * 1024 * 1024
+export const RUN_START_MAX_BYTES = 3 * 1024 * 1024
 
 const utf8 = new TextEncoder()
 

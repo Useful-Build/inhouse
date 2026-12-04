@@ -34,6 +34,8 @@ export const REASON = {
   overCeiling: 'over_ceiling',
   // Stage 2 A1 (route 87): a team skill whose maker has left can't go back to private.
   noOwner: 'no_owner',
+  // S-34 (route 87): a skill cap.
+  teamSkillLimit: 'team_skill_limit', privateSkillLimit: 'private_skill_limit', skillsTooLarge: 'skills_too_large',
 } as const satisfies Record<string, ErrorReason>
 /** Stage 1 M3 (N22): a batch answer whose totals no longer match the stored items (its own export, as NOTIFY_REASON's). */
 export const TOTALS_CHANGED = 'totals_changed' satisfies ErrorReason
