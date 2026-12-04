@@ -59,8 +59,10 @@ export type SaveOutcome =
 export type DeleteOutcome = { ok: BrandSkillListed } | { conflict: BrandSkillRow } | { refused: 'not_found' | 'not_owner' }
 // `no_owner`: taking a team skill whose maker's data is deleted back to Just me (it would load for nobody; delete it).
 // `team_limit`: the team already shares 25. `private_limit`: taking it back would be the maker's 11th private skill.
-// `too_large`: sharing would put some person's run (team plus their private skills) over 384 KiB.
-export type SharingOutcome = { ok: BrandSkillListed } | { conflict: BrandSkillRow } | { refused: 'not_found' | 'not_owner' | 'no_owner' | 'team_limit' | 'private_limit' | 'too_large' }
+// `run_limit`: sharing would put some person's run (team plus their private skills) over 35 skills, which the run's
+// `LIMIT` would cut without a word (only a person who had more than 10 private skills before the caps can come near it).
+// `too_large`: it would put some person's run over 384 KiB.
+export type SharingOutcome = { ok: BrandSkillListed } | { conflict: BrandSkillRow } | { refused: 'not_found' | 'not_owner' | 'no_owner' | 'team_limit' | 'private_limit' | 'run_limit' | 'too_large' }
 
 const base64url = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 /** `bs_` + 128 random bits (the audit contract's `BrandSkillIdSchema`). */
@@ -77,6 +79,8 @@ const PRIVATE_BYTES_OF = `(SELECT COALESCE(SUM(${ROW_BYTES}), 0) FROM brand_skil
  * the team's skills will be added to.
  */
 const WORST_PRIVATE_BYTES = `(SELECT COALESCE(MAX(t), 0) FROM (SELECT SUM(${ROW_BYTES}) AS t FROM brand_skills WHERE visibility = 'private' AND id != ? GROUP BY created_by))`
+/** The most private skills any one person has, leaving out the skill being shared (`?`: its id). */
+const WORST_PRIVATE_COUNT = `(SELECT COALESCE(MAX(c), 0) FROM (SELECT count(*) AS c FROM brand_skills WHERE visibility = 'private' AND id != ? GROUP BY created_by))`
 const ACTIVE_PERSON_ROW = "id = ? AND kind = 'person' AND status = 'active' AND pseudonymised_at_ms IS NULL"
 const ACTIVE_PERSON = `EXISTS (SELECT 1 FROM members WHERE ${ACTIVE_PERSON_ROW})`
 /** The maker or an admin, while still an active person. */
@@ -260,10 +264,11 @@ export async function setSkillVisibility(db: SkillDatabase, i: { id: string; vis
       `UPDATE brand_skills SET visibility = ?, rev = rev + 1, req_id = ?
         WHERE id = ? AND rev = ? AND visibility <> ? AND (? = 'team' OR created_by IS NOT NULL) AND ${MAY_CHANGE}
           AND (? <> 'team' OR ((SELECT count(*) FROM brand_skills WHERE visibility = 'team') < ?
+            AND (SELECT count(*) FROM brand_skills WHERE visibility = 'team') + 1 + ${WORST_PRIVATE_COUNT} <= ?
             AND ${TEAM_BYTES} + (${ROW_BYTES}) + ${WORST_PRIVATE_BYTES} <= ?))
           AND (? <> 'private' OR (SELECT count(*) FROM brand_skills b WHERE b.visibility = 'private' AND b.created_by = brand_skills.created_by) < ?)
         RETURNING *, (SELECT name FROM members WHERE id = brand_skills.created_by AND pseudonymised_at_ms IS NULL) AS creator_name`,
-    ).bind(i.visibility, stamp, i.id, i.ifRev, i.visibility, i.visibility, at.actorId, i.visibility, BRAND_TEAM_SKILLS_MAX, i.id, BRAND_SKILLS_BYTES_MAX, i.visibility, BRAND_PRIVATE_SKILLS_MAX),
+    ).bind(i.visibility, stamp, i.id, i.ifRev, i.visibility, i.visibility, at.actorId, i.visibility, BRAND_TEAM_SKILLS_MAX, i.id, BRAND_SKILLS_RUN_MAX, i.id, BRAND_SKILLS_BYTES_MAX, i.visibility, BRAND_PRIVATE_SKILLS_MAX),
     auditStmt(db, at, { action: i.visibility === 'team' ? 'brand_skill.shared' : 'brand_skill.unshared', skillId: i.id }, i.id, stamp),
   ])
   if (changed.meta.changes > 0) return { ok: written<BrandSkillListed>(changed, 'setSkillVisibility') }
@@ -282,7 +287,9 @@ export async function setSkillVisibility(db: SkillDatabase, i: { id: string; vis
   if (row.rev === i.ifRev && row.visibility !== i.visibility) {
     if (i.visibility === 'private') return { refused: 'private_limit' }
     const { n } = (await db.prepare("SELECT count(*) AS n FROM brand_skills WHERE visibility = 'team'").first<{ n: number }>())!
-    return { refused: n >= BRAND_TEAM_SKILLS_MAX ? 'team_limit' : 'too_large' }
+    if (n >= BRAND_TEAM_SKILLS_MAX) return { refused: 'team_limit' }
+    const { worst } = (await db.prepare(`SELECT ${WORST_PRIVATE_COUNT} AS worst`).bind(i.id).first<{ worst: number }>())!
+    return { refused: n + 1 + worst > BRAND_SKILLS_RUN_MAX ? 'run_limit' : 'too_large' }
   }
   return { conflict: row }
 }

@@ -26,7 +26,8 @@ import { TOOL_HANDLERS } from '../mcp/tools/index.ts'
 import type { ToolResult, ToolScope } from '../mcp/server/tool.ts'
 import { NAME_TAKEN_TEXT, NEEDS_PERSON_TEXT, SHARED_TEXT } from '../mcp/tools/skills/index.ts'
 import { BRAND_SKILL_NO_OWNER_TEXT } from '../../shared/contract/skill.ts'
-import { BRAND_PRIVATE_SKILLS_MAX, BRAND_SKILL_BODY_MAX, BRAND_SKILLS_BYTES_MAX, BRAND_TEAM_SKILLS_MAX, BrandSkillFiles } from '../../shared/protocol/brand-skills.ts'
+import { SKILL_BODY_TOO_LONG_TEXT } from '../../shared/protocol/skill-caps.ts'
+import { BRAND_PRIVATE_SKILLS_MAX, BRAND_SKILL_BODY_MAX, BRAND_SKILLS_BYTES_MAX, BRAND_SKILLS_RUN_MAX, BRAND_TEAM_SKILLS_MAX, BrandSkillFile, BrandSkillFiles, brandSkillBodyProblem } from '../../shared/protocol/brand-skills.ts'
 import { deleteSkill, saveSkill, setSkillVisibility, skillFiles } from './store.ts'
 import type { BrandSkillRow } from './store.ts'
 
@@ -277,6 +278,42 @@ describe('skill caps (S-34)', () => {
     expect(await deleteSkill(db, { id: (await stores.brandSkills.get('mary-1', ALL))!.id, ifRev: 1 }, at(MARY))).toMatchObject({ ok: { name: 'mary-1' } })
     expect(await shareErr(l1, 'team')).toMatchObject({ ok: { visibility: 'team' } })
     for (const who of [DANA, LEO, MARY]) expect(BrandSkillFiles.safeParse(await skillFiles(db, who)).success, who).toBe(true)
+  })
+
+  it('an upgrade: a person with 11 private skills from before the caps is never cut short, because the team stops growing at 24', async () => {
+    // Made before the caps (25 in all, no per-person limit): 11 private skills of Dana's, written straight into the table.
+    for (let i = 0; i < 11; i++) {
+      await db.prepare("INSERT INTO brand_skills (id, name, description, body, created_by, created_at_ms, updated_by, updated_at_ms, rev, visibility) VALUES (?, ?, 'Old.', 'Old steps.', ?, 1, ?, 1, 1, 'private')")
+        .bind(`bs_${'L'.repeat(21)}${'abcdefghijk'[i]}`, `legacy-${i}`, DANA, DANA).run()
+    }
+    // 24 more are shared by other people (10 + 10 + 4); the 24th brings Dana's run to 24 + 11 = 35.
+    const others = [...await makeMany(LEO, 'leo', 10), ...await makeMany(ADMIN, 'adm', 10), ...await makeMany(MARY, 'mar', 4)]
+    for (const o of others) await shared(o)
+    const files = await skillFiles(db, DANA)
+    expect(files).toHaveLength(BRAND_SKILLS_RUN_MAX)
+    // One more would be a 36th in Dana's run, which `LIMIT 35` would drop without a word: refused, and nothing changes.
+    const next = await made(MARY, tiny('mar-extra'))
+    const before = await auditLines()
+    expect(await shareErr(next, 'team')).toEqual({ refused: 'run_limit' })
+    expect(await readRow('mar-extra')).toMatchObject({ rev: 1 })
+    expect(await auditLines()).toEqual(before)
+    expect(await skillFiles(db, DANA)).toHaveLength(BRAND_SKILLS_RUN_MAX)
+    // Once Dana has fewer private skills there is room again.
+    expect(await deleteSkill(db, { id: `bs_${'L'.repeat(21)}a`, ifRev: 1 }, at(DANA))).toMatchObject({ ok: { name: 'legacy-0' } })
+    expect(await shareErr(next, 'team')).toMatchObject({ ok: { visibility: 'team' } })
+    expect(await skillFiles(db, DANA)).toHaveLength(BRAND_SKILLS_RUN_MAX)
+  })
+
+  it('a body is counted in characters people see (code points), as the table counts it: 24,000 emoji fit, 24,001 do not', async () => {
+    const fits = '😀'.repeat(BRAND_SKILL_BODY_MAX)
+    const over = '😀'.repeat(BRAND_SKILL_BODY_MAX + 1)
+    expect(brandSkillBodyProblem(fits)).toBeNull()
+    expect(brandSkillBodyProblem(over)).toBe(SKILL_BODY_TOO_LONG_TEXT)
+    expect(BrandSkillFile.safeParse({ name: 'emoji', description: 'Many.', body: fits }).success).toBe(true)
+    expect(BrandSkillFile.safeParse({ name: 'emoji', description: 'Many.', body: over }).success).toBe(false)
+    expect(await saveSkill(db, { name: 'emoji-over', description: 'Many.', body: over }, at(DANA))).toEqual({ refused: 'invalid', why: SKILL_BODY_TOO_LONG_TEXT })
+    expect(await saveSkill(db, { name: 'emoji-fits', description: 'Many.', body: fits }, at(DANA))).toMatchObject({ created: true })
+    expect(BrandSkillFiles.safeParse(await skillFiles(db, DANA)).success).toBe(true)
   })
 
   it('every refusal changes nothing and writes no audit line', async () => {

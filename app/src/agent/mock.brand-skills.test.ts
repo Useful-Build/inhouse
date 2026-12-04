@@ -12,7 +12,8 @@ vi.stubGlobal('localStorage', {
   removeItem: (k: string) => { store.delete(k) },
 })
 const { MockAgent } = await import('./mock')
-const { BRAND_PRIVATE_SKILLS_MAX, BRAND_TEAM_SKILLS_MAX, PRIVATE_SKILLS_FULL_TEXT, TEAM_SKILLS_FULL_TEXT } = await import('../../shared/protocol/skill-caps')
+const { meta } = await import('./data')
+const { BRAND_PRIVATE_SKILLS_MAX, BRAND_TEAM_SKILLS_MAX, MAKER_PRIVATE_SKILLS_FULL_TEXT, PRIVATE_SKILLS_FULL_TEXT, TEAM_SKILLS_FULL_TEXT } = await import('../../shared/protocol/skill-caps')
 
 const STATE_KEY = 'inhouse.demo.v2'
 const BRAND = 'Stuck order nudge'
@@ -95,7 +96,7 @@ describe('the mock: brand skills', () => {
   // S-34: the demo refuses past the caps in the product's own words (shared/protocol/skill-caps.ts).
   /** The brand's own skills as the Skills page would list them: the chat-made ones and the sample's. */
   const all = (a: InstanceType<typeof MockAgent>) => [...a.getSnapshot().skillsExtra, ...a.read().skills]
-  const extra = (n: string, visibility: 'team' | 'private') => ({ n, d: 'Does it.', icon: 'menu_book', need: 0, by: 'Pat Example, in a chat', used: 'New today', mine: true, canChange: true, visibility })
+  const extra = (n: string, visibility: 'team' | 'private', maker = 'Pat Example') => ({ n, d: 'Does it.', icon: 'menu_book', need: 0, by: `${maker}, in a chat`, used: 'New today', mine: true, canChange: true, visibility })
   it('refuses a 26th team skill, in the words the product gives, and shares it once there is room', async () => {
     // The sample's one shared skill plus 24 more make the team's 25.
     const a = fresh({ skillsExtra: [extra('Waiting', 'private'), ...Array.from({ length: BRAND_TEAM_SKILLS_MAX - 1 }, (_, i) => extra(`Shared ${i}`, 'team'))] })
@@ -108,10 +109,21 @@ describe('the mock: brand skills', () => {
     expect(all(a).find(s => s.n === 'Waiting')!.visibility).toBe('team')
   })
 
-  it("refuses taking a skill back to private as someone's 11th private skill, in the product's words", async () => {
-    const a = fresh({ skillsExtra: [extra('Shared back', 'team'), ...Array.from({ length: BRAND_PRIVATE_SKILLS_MAX }, (_, i) => extra(`Private ${i}`, 'private'))] })
+  it("an admin taking back another person's skill hears about the maker's 10, not their own count", async () => {
+    // Pat has 10 private skills; the demo's admin (Sam) has few. Sam taking Pat's shared skill back is refused in the maker's words.
+    const a = fresh({ skillsExtra: [extra('Pat shared', 'team'), ...Array.from({ length: BRAND_PRIVATE_SKILLS_MAX }, (_, i) => extra(`Pat private ${i}`, 'private'))] })
+    const mineCount = all(a).filter(s => s.mine && (s.visibility ?? 'team') === 'private' && s.by.startsWith(meta.currentUser.name)).length
+    expect(mineCount).toBeLessThan(BRAND_PRIVATE_SKILLS_MAX)
+    expect(await errorOf(a.setSkillSharing('Pat shared', 'private'))).toMatchObject({ code: 'invalid', message: MAKER_PRIVATE_SKILLS_FULL_TEXT })
+  })
+
+  it("refuses taking back one of the viewer's own skills as their 11th private skill, in the product's words", async () => {
+    const me = meta.currentUser.name
+    // The viewer already has some private sample skills: top up to 10 with their own made in chats.
+    const owned = all(fresh()).filter(s => s.mine && (s.visibility ?? 'team') === 'private' && s.by.startsWith(me)).length
+    const a = fresh({ skillsExtra: [extra('Shared back', 'team', me), ...Array.from({ length: BRAND_PRIVATE_SKILLS_MAX - owned }, (_, i) => extra(`Private ${i}`, 'private', me))] })
     expect(await errorOf(a.setSkillSharing('Shared back', 'private'))).toMatchObject({ code: 'invalid', message: PRIVATE_SKILLS_FULL_TEXT })
-    // Deleting one of Pat's private skills frees a slot.
+    // Deleting one of their private skills frees a slot.
     await a.deleteSkill('Private 0')
     await a.setSkillSharing('Shared back', 'private')
     expect(all(a).find(s => s.n === 'Shared back')!.visibility).toBe('private')

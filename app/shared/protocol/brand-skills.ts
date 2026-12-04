@@ -63,10 +63,18 @@ export function stripFrontmatter(text: string): string {
 /** A body as it's kept: Windows and old Mac line ends made `\n`, then `stripFrontmatter`. */
 export const cleanBody = (text: string): string => stripFrontmatter(text.replace(/\r\n?/g, '\n'))
 
+/** Characters as people and the database count them: code points, not UTF-16 units (an emoji is one). */
+export function codePointLength(text: string): number {
+  let n = 0
+  for (const _ of text) n++
+  return n
+}
+
 /** Why a body (already cleaned) can't be a brand skill's; null when it can. */
 export function brandSkillBodyProblem(body: string): string | null {
   if (body.trim().length === 0) return 'A skill needs instructions.'
-  if (body.length > BRAND_SKILL_BODY_MAX) return SKILL_BODY_TOO_LONG_TEXT
+  // A code point is at most two UTF-16 units, so a body past twice the cap is over without counting.
+  if (body.length > BRAND_SKILL_BODY_MAX * 2 || codePointLength(body) > BRAND_SKILL_BODY_MAX) return SKILL_BODY_TOO_LONG_TEXT
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u0008\u000b-\u001f\u007f]/.test(body)) return "A skill's instructions are plain text: no control characters but new lines and tabs."
   return null

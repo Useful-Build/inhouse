@@ -45,6 +45,7 @@ import {
   BRAND_SKILLS_VERSION,
   AuditEntry,
   ANSWER_BYTES_VERSION,
+  SKILL_CAPS_VERSION,
   HELPERS_VERSION,
   auditEntryForPeer,
   startForPeer,
@@ -66,7 +67,7 @@ import {
   parseRunEventLine,
   type RunEvent,
 } from '../../../shared/protocol/index.ts'
-import { BRAND_SKILL_BODY_MAX, BRAND_SKILLS_BYTES_MAX } from '../../../shared/protocol/brand-skills.ts'
+import { BRAND_SKILL_BODY_MAX, BRAND_SKILLS_BYTES_MAX, brandSkillBytes } from '../../../shared/protocol/brand-skills.ts'
 
 const id = fc.stringMatching(/^[A-Za-z0-9_-]{1,64}$/)
 const runStartFields = fc.record({
@@ -276,22 +277,70 @@ describe('run events', () => {
 })
 
 describe('versions', () => {
-  it('v5 accepts itself and v4 (current and previous; v3 is no longer spoken, v1 was never deployed)', () => {
-    expect(PROTOCOL_VERSION).toBe(5)
-    expect(ACCEPTED_VERSIONS).toEqual([5, 4])
+  it('v6 accepts itself and v5 (current and previous; v4 is no longer spoken, v1 was never deployed)', () => {
+    expect(PROTOCOL_VERSION).toBe(6)
+    expect(ACCEPTED_VERSIONS).toEqual([6, 5])
+    expect(acceptsVersion('6')).toBe(true)
     expect(acceptsVersion('5')).toBe(true)
-    expect(acceptsVersion('4')).toBe(true)
+    expect(acceptsVersion('4')).toBe(false)
     expect(acceptsVersion('3')).toBe(false)
     expect(acceptsVersion('2')).toBe(false)
     expect(acceptsVersion('1')).toBe(false)
   })
 
   // S-16: v5 adds `FileCaps.maxAnswerBytes`, so a v5 side strips it for a v4 peer (startForPeer).
-  it('the answer-total gate: from v5 (the current version; the previous one is below it)', () => {
+  it('the answer-total gate: from v5 (v6 bumped past it: every accepted version carries the answer total)', () => {
     expect(ANSWER_BYTES_VERSION).toBe(5)
-    expect(PROTOCOL_VERSION).toBe(ANSWER_BYTES_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(ANSWER_BYTES_VERSION)
+    expect(PROTOCOL_VERSION).toBeGreaterThanOrEqual(ANSWER_BYTES_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThanOrEqual(ANSWER_BYTES_VERSION)
   })
+
+  // S-34: v6 widens the skill caps (35 skills, 24,000 characters, 384 KiB). A v5 runner's strict schema refuses a start
+  // over its own (25, 12,000, 192 KiB), so the Worker cuts the list for it rather than have the chat refused.
+  it('the skill-caps gate: v6, the current version; the previous one is below it', () => {
+    expect(SKILL_CAPS_VERSION).toBe(6)
+    expect(PROTOCOL_VERSION).toBe(SKILL_CAPS_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(SKILL_CAPS_VERSION)
+  })
+
+  const skillFile = (name: string, body = 'Steps.') => ({ name, description: `Does ${name}.`, body })
+  it('startForPeer: a v5 peer gets 25 skills at most, in name order, none over 12,000 characters, 192 KiB at most; a v6 peer gets them all', () => {
+    // 30 small skills, named so name order differs from the order given.
+    const many = Array.from({ length: 30 }, (_, i) => skillFile(`s-${String(29 - i).padStart(2, '0')}`))
+    const start = { runId: 'r', brandSkills: many }
+    expect(startForPeer(start, 6)).toEqual({ start, dropped: [] })
+    const v5 = startForPeer(start, 5)
+    expect(v5.dropped).toEqual(['brandSkills (over v5 caps)'])
+    expect(v5.start.brandSkills.map((s) => s.name)).toEqual(Array.from({ length: 25 }, (_, i) => `s-${String(i).padStart(2, '0')}`))
+    // A body over 12,000 characters (counted in code points) is skipped, not the ones after it.
+    const long = skillFile('a-long', '😀'.repeat(12_001))
+    const fits = skillFile('b-fits', '😀'.repeat(12_000))
+    const cut = startForPeer({ runId: 'r', brandSkills: [fits, long] }, 5)
+    expect(cut.start.brandSkills).toEqual([fits])
+    expect(cut.dropped).toEqual(['brandSkills (over v5 caps)'])
+    // 192 KiB: stops at the first skill that would pass it.
+    const big = (n: string) => skillFile(n, 'x'.repeat(12_000))
+    const bytes = startForPeer({ runId: 'r', brandSkills: Array.from({ length: 20 }, (_, i) => big(`big-${String(i).padStart(2, '0')}`)) }, 5)
+    expect(bytes.start.brandSkills.length).toBeLessThan(20)
+    expect(bytes.start.brandSkills.reduce((n, x) => n + brandSkillBytes(x), 0)).toBeLessThanOrEqual(192 * 1024)
+    expect(bytes.dropped).toEqual(['brandSkills (over v5 caps)'])
+    // Nothing cut, nothing named; the input is never changed.
+    expect(startForPeer({ runId: 'r', brandSkills: [skillFile('a'), skillFile('b')] }, 5).dropped).toEqual([])
+    expect(start.brandSkills).toHaveLength(30)
+    expect(start.brandSkills[0]!.name).toBe('s-29')
+  })
+
+  it.prop([fc.array(fc.record({ name: fc.stringMatching(/^[a-z]{1,8}$/), size: fc.integer({ min: 1, max: 24_000 }) }), { maxLength: 35 })])(
+    'startForPeer: whatever a v6 start holds, a v5 peer gets a list its old caps accept',
+    (items) => {
+      const seen = new Set<string>()
+      const skills = items.filter((i) => !seen.has(i.name) && seen.add(i.name)).map((i) => skillFile(i.name, 'x'.repeat(i.size)))
+      const sent = startForPeer({ runId: 'r', brandSkills: skills }, 5).start.brandSkills
+      expect(sent.length).toBeLessThanOrEqual(25)
+      expect(sent.every((s) => s.body.length <= 12_000)).toBe(true)
+      expect(sent.reduce((n, s) => n + brandSkillBytes(s), 0)).toBeLessThanOrEqual(192 * 1024)
+    },
+  )
 
   // Stage 1 (M1-E): v4 is the helpers' version. Before the bump this pinned HELPERS_VERSION above every accepted version
   // (no side could send the keys); now the current version is the gate, and the one before it is below it, so a v4 side
@@ -300,7 +349,7 @@ describe('versions', () => {
     expect(BRAND_SKILLS_VERSION).toBe(3)
     expect(HELPERS_VERSION).toBe(4)
     expect(PROTOCOL_VERSION).toBeGreaterThanOrEqual(HELPERS_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThanOrEqual(HELPERS_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBeGreaterThanOrEqual(HELPERS_VERSION)
   })
 
   const agents = { researcher: { description: 'Finds.', prompt: 'Research.' }, analyst: { description: 'Works.', prompt: 'Analyse.' } }
