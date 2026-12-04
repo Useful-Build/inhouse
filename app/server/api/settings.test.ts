@@ -114,16 +114,24 @@ describe('with the real object gate (failure 2)', () => {
       expect((await g.run()).status).toBe(200)
       expect(g.gate.passed).toBe(true)
     }
-    // Which hosts WebFetch may read is the Inhouse team's alone (P8a S): an Admin can't list one. The web search and
-    // reading switches are brand settings since M1-F (an Admin's, route 10), so they aren't technical keys any more.
+    // The web search and reading switches are brand settings since M1-F (an Admin's, route 10), and so is the host list
+    // since A2, so none is a technical key any more; the mode (the only way to `open`) stays technical, the Inhouse team's.
     // Stage 2 A6: the master switch for connected tools' writes is the Inhouse team's too, either way.
-    for (const [key, value] of [['tm:haiku:on', null], ['tm:haiku:effort', 'High'], ['stage', 'Run'], ['t:webfetch', 'evil.example.com'], ['t:mcp_writes', false], ['t:mcp_writes', true], ['t:mcp_writes', null]] as const) {
+    for (const [key, value] of [['tm:haiku:on', null], ['tm:haiku:effort', 'High'], ['stage', 'Run'], ['t:webfetch_mode', 'open'], ['t:mcp_writes', false], ['t:mcp_writes', true], ['t:mcp_writes', null]] as const) {
       const before = await snapshot(db)
       const g = gated(technicalRow, admin, key, value, 'technical')
       await expect(g.run()).rejects.toThrow()
       expect(g.gate.refusal?.reason).toBe('admin_read_only')
       expect(await snapshot(db)).toEqual(before)
     }
+  })
+  it('A2: the host list is the brand\'s (an Admin saves it on route 10, a Member can\'t, route 12 has no such key); the mode that opens every host stays the Inhouse team\'s', async () => {
+    expect((await json(inhousePut('t:webfetch', { value: 'docs.example.com', ifRev: 0 }).res)).body).toEqual({ error: { code: 'not_found', reason: 'wrong_scope' } })
+    expect((await put('brand', 't:webfetch', { value: 'docs.example.com\nshop.example.com', ifRev: 0 }).res).status).toBe(200)
+    expect((await put('brand', 't:webfetch', { value: 'not a host!', ifRev: 1 }).res).status).toBe(400)
+    // The mode is not a brand key (wrong scope on route 10), and an Admin's technical write of it is refused by the object rule.
+    expect((await json(put('brand', 't:webfetch_mode', { value: 'open', ifRev: 0 }).res)).body).toEqual({ error: { code: 'not_found', reason: 'wrong_scope' } })
+    expect((await json(inhousePut('t:webfetch_mode', { value: 'open', ifRev: 0 }).res)).status).toBe(200)
   })
   it('web search and reading web pages are brand switches (M1-F): an Admin flips them on route 10, only a switch value is taken, and route 12 has neither', async () => {
     for (const key of ['t:websearch', 't:webfetch_on']) {

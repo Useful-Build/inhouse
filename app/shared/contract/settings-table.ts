@@ -62,6 +62,22 @@ export const HOSTNAME_PATTERN = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9]
  * `0x7f.0x1`, `1.0x7f`): never a WebFetch host.
  */
 const NUMERIC_TLD = /\.(\d+|0x[0-9a-f]*)$/i
+/**
+ * The runner's local names and suffixes (shared/protocol/webfetch-hosts.ts, the list the runner and the protocol use;
+ * copied here since this file has no imports, and compared with it in settings-hostlist.test.ts).
+ */
+export const LOCAL_HOST_NAMES = ['localhost', '127.0.0.1', '::1', '0.0.0.0', '::']
+export const LOCAL_HOST_SUFFIXES = ['.localhost', '.local', '.localdomain', '.internal', '.home.arpa', '.lan', '.intranet', '.private', '.corp', '.home', '.svc']
+/**
+ * Why a host that fits the pattern is still never one WebFetch may reach, in plain words, or null: the runner refuses it
+ * at setup and every turn would then fail (`fetchHostRefusal`), so it can't be saved. A local name or suffix, and a
+ * reserved label (`--` in the third and fourth places, punycode included), as the runner reads them.
+ */
+export function hostNeverReachable(h: string): string | null {
+  if (!h.includes('.') || LOCAL_HOST_NAMES.includes(h) || LOCAL_HOST_SUFFIXES.some(s => h.endsWith(s))) return `${h} is a name inside a network, not a public website`
+  if (h.split('.').some(label => label.slice(2, 4) === '--')) return `${h} uses a name form the agent can't open (write it in plain letters, digits and hyphens)`
+  return null
+}
 export const HOSTLIST_MAX_HOSTS = 50
 export const HOSTLIST_MAX_CHARS = 4000
 /**
@@ -74,7 +90,7 @@ export function parseHostlist(v: string): string[] | null {
   if (v === '') return []
   const hosts = v.split('\n')
   if (hosts.length > HOSTLIST_MAX_HOSTS) return null
-  return hosts.every(h => HOSTNAME_PATTERN.test(h) && !NUMERIC_TLD.test(h)) ? hosts : null
+  return hosts.every(h => HOSTNAME_PATTERN.test(h) && !NUMERIC_TLD.test(h) && hostNeverReachable(h) === null) ? hosts : null
 }
 
 /** A member id: 'm_' and a random or fixed suffix (members.ts `MemberIdSchema`). */
@@ -113,9 +129,13 @@ export const EXACT_ROWS: Record<string, SettingRow> = {
   // M1-F (N7): the brand's web switches, an Admin's to flip (before M1-F web search was a technical key; a stored row keeps
   // its value, since rows are keyed by owner and key and the scope comes from here). Web search is off unless set to true;
   // reading web pages is on unless set to false (`webSearchOn`, `webFetchOn`). Which hosts a page may come from stays the
-  // Inhouse team's (`t:webfetch`), so an Admin can switch reading off and back on but never widen it.
+  // Inhouse team's (`t:webfetch_mode`, which alone can set `open`). A2 (Stage 2): the host list `t:webfetch` is an Admin's
+  // too, since the default is the list (`webFetchMode`) and an Admin adds the sites the brand's agent may read. A row saved
+  // earlier keeps its value (rows are keyed by owner and key, so the move needs no migration).
   't:websearch': safe('brand', bool),
   't:webfetch_on': safe('brand', bool),
+  // P3 (p3-design 4.9). A host list is free text, so it's redacted in the log like any text.
+  't:webfetch': spec('brand', { t: 'hostlist' }),
   // technical
   'stage': safe('technical', oneOf(STAGES)),
   't:tone': safe('technical', oneOf(TONES)),
@@ -127,11 +147,9 @@ export const EXACT_ROWS: Record<string, SettingRow> = {
   'd:chats': safe('technical', oneOf(RETENTION)),
   'd:steps': safe('technical', oneOf(RETENTION)),
   'd:2fa': safe('technical', bool),
-  // P3 (p3-design 4.9). A host list is free text, so it's redacted in the log like any text.
   't:max_turns': safe('technical', oneOf(MAX_TURNS)),
-  't:webfetch': spec('technical', { t: 'hostlist' }),
   // M3-F (N29): how far reading web pages reaches, the Inhouse team's: `list` (only `t:webfetch`'s hosts) or `open` (any
-  // public host, every other check kept). Missing: `open` for a brand that never set a host list, else `list` (`webFetchMode`, M3-J).
+  // public host, every other check kept). Missing: `list` (`webFetchMode`, A2).
   't:webfetch_mode': safe('technical', oneOf(WEBFETCH_MODES)),
   // A3: the most any brand's monthly cap can be, the Inhouse team's alone (an Admin reads it, the cap screen says it). Unset:
   // no extra limit. The ledger holds `s:cap` down to it (`CAP_MICRO_SQL`) and a save of `s:cap` above it is refused.
@@ -142,22 +160,15 @@ export const EXACT_ROWS: Record<string, SettingRow> = {
 }
 
 /**
- * How far reading web pages reaches, from `t:webfetch_mode` and `t:webfetch` as stored (M3-F, N29; the default flipped
- * by M3-J once the leak check had been proven on the live path in open mode). Pass `undefined` for a setting with no row:
- *  - the mode set to `open` is `open`, set to `list` is `list` (so the Inhouse team can still keep a brand to no host);
- *  - no mode (no row, or reset to null) is `open` for a brand that never set a host list (no `t:webfetch` row, or reset to
- *    null) and `list` for one that did: a saved list, even an empty one ("Leave empty to block all websites", P8a S), is
- *    the team's choice, so a saved empty list blocks every website (#744);
- *  - any other stored mode, and a host list that isn't a valid list (a value that breaks the rule, or not text), is
- *    `list`: fail closed to the list, which the egress then refuses as `settings`.
+ * How far reading web pages reaches, from `t:webfetch_mode` as stored (M3-F, N29; the default is the list since Stage 2
+ * A2). Pass `undefined` for a setting with no row:
+ *  - the mode set to `open` is `open`: only the Inhouse team can store it (the mode is a technical setting);
+ *  - anything else is `list`: no mode, a reset (null), `list`, or a value that isn't a mode (fail closed). The brand's
+ *    Admins then decide the hosts (`t:webfetch`); a brand with no host listed reaches none (#744).
  * `open` keeps every other check of the egress: the off switch, scheme, port, the address block and the leak check
  * before DNS on every hop (server/egress/webfetch.ts).
  */
-export const webFetchMode = (storedMode: unknown, storedHosts: unknown): WebFetchMode => {
-  if (storedMode === 'open') return 'open'
-  if (storedMode !== undefined && storedMode !== null) return 'list'
-  return storedHosts === undefined || storedHosts === null ? 'open' : 'list'
-}
+export const webFetchMode = (storedMode: unknown): WebFetchMode => (storedMode === 'open' ? 'open' : 'list')
 
 /** Whether web search is on from `t:websearch` as stored: only true is on; missing, a reset or anything else is off. */
 export const webSearchOn = (stored: unknown): boolean => stored === true

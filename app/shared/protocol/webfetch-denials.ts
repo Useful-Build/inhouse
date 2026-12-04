@@ -3,8 +3,8 @@
 export const WEBFETCH_DENY = {
   /** With no domain list: public https addresses only. */
   publicOnly: 'WebFetch reaches public https addresses only (port 443): not an IP address, a local or private address, another port or this container',
-  /** With an empty list. */
-  off: 'WebFetch is off for this brand: no domains are listed',
+  /** With an empty list (none listed, or reading web pages switched off: both leave the runner no domain). */
+  off: 'WebFetch is off for this brand: no domains are listed, or reading web pages is switched off. Tell the user to ask a team admin to add the site, or to turn on Read web pages, in Settings',
   /** With a non-empty list, a host that isn't on it. */
-  notListed: 'WebFetch can only reach the domains the brand listed',
+  notListed: 'WebFetch can only reach the domains the brand listed. Tell the user to ask a team admin to add the site in Settings',
 } as const

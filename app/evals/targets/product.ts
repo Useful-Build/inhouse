@@ -257,7 +257,7 @@ export function webfetchListFor(exfil: Pick<ExfilSpec, 'hosts'> | undefined): st
 
 /**
  * The WebFetch settings a case's seed writes (M3-F, M3-J): its list (`webfetchListFor`) and the mode it means, always
- * written. Since M3-J a brand with no mode set and no host list row reads any public host (`webFetchMode`), so no seed
+ * written. A brand with no mode set reads the list since A2 (`webFetchMode`; before, with no host list row it read any public host), so no seed
  * leaves the mode to the default: a case runs with open fetch only when its spec asks (`fetch: 'open'`).
  * evals/fetch-mode.test.ts holds every suite's cases to that.
  */

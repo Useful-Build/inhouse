@@ -1,7 +1,7 @@
 // M1-F: the web switches and the two spend fields on the Settings pages. Ways it can fail, written first:
 //  1. a web switch saves under another key, or with the wrong default (web search must start off, reading pages on);
-//  2. an Admin can't flip a web switch, a Member can, or an Admin gets a control over which websites it may open (only
-//     the Inhouse team widens what the agent can reach);
+//  2. an Admin can't flip a web switch or edit the list of websites it may open (A2: an Admin's), or a Member can (only
+//     the Inhouse team's mode opens every public website);
 //  3. the Job budget field saves a value the server refuses (under the $0.25 start hold, over the $100 ceiling), or
 //     refuses one it takes; its default isn't $25;
 //  4. the Monthly cap is shown twice, or the Job budget sits on another page than the Monthly cap;
@@ -49,7 +49,7 @@ describe('the web switches (failures 1 and 2)', () => {
       }
     })
   }
-  it('an Admin and the Inhouse team flip both, a Member neither; only the Inhouse team edits the website list', () => {
+  it('an Admin and the Inhouse team flip both and edit the website list, a Member none (A2)', () => {
     const r = rows('team-agent', true)
     const control = (title: string, can: Can) => allowance(r.find(x => x.title === title)!, can, true).control
     for (const title of ['Search the web', 'Read web pages']) {
@@ -57,7 +57,7 @@ describe('the web switches (failures 1 and 2)', () => {
       expect(control(title, INHOUSE), `inhouse ${title}`).toBe(true)
       expect(control(title, MEMBER), `member ${title}`).toBe(false)
     }
-    expect(control('Websites it may open', ADMIN)).toBe(false)
+    expect(control('Websites it may open', ADMIN)).toBe(true)
     expect(control('Websites it may open', MEMBER)).toBe(false)
     expect(control('Websites it may open', INHOUSE)).toBe(true)
   })

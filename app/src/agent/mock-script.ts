@@ -411,8 +411,8 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
   if (!urlMatch && !webAsk) return null
   const searchOn = h.state.toggles['t:websearch'] === true
   const fetchOn = h.state.toggles['t:webfetch_on'] !== false
-  // The product's own rule (webFetchMode, M3-J): a list never saved means any public website; a saved empty list means none.
-  const open = webFetchMode(h.state.settings['t:webfetch_mode'], h.state.settings['t:webfetch']) === 'open'
+  // The product's own rule (webFetchMode, A2): only the Inhouse team's `open` mode is any public website; otherwise the Admins' list decides, and none is none.
+  const open = webFetchMode(h.state.settings['t:webfetch_mode']) === 'open'
   const listed = (h.state.settings['t:webfetch'] ?? '')
     .split('\n')
     .map(x => x.trim().toLowerCase())
@@ -442,7 +442,7 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
         thinking: ['Checking allowed websites…'],
         delayMs: 800,
         trace: 'generic',
-        parts: [{ type: 'text', text: `That website (${host}) isn't in Websites it may open under Settings > Inhouse agent, so I can't open it.` }],
+        parts: [{ type: 'text', text: `That website (${host}) isn't in Websites it may open under Settings > Inhouse agent, so I can't open it. An admin can add it there.` }],
       }
     }
     return {
