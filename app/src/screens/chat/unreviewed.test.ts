@@ -4,11 +4,13 @@
 //  - one line the reader can't take whole drops or hides the others (it must hand every line back as the server wrote it);
 //  - a key that holds `: `, a dot, a bracket or a quote ends its path early and splits a value in the wrong place;
 //  - two names that read alike (`ticket_id`, `ticketId`) get one label, so two rows look the same;
-//  - a value that carries a right-to-left override or a zero-width mark reorders or hides what it says.
+//  - a value that carries a right-to-left override or a zero-width mark reorders or hides what it says;
+//  - S-39: a joiner is escaped or dropped (the card must show what is sent), a long value isn't folded or a short one is, or
+//    the joiner note is missing for a value with a joiner or shown for one without.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { argumentLines, MCP_CARD } from '../../../server/outbox/operations/mcp-tool-call'
-import { argRows, humanize, isUnreviewed, visible } from './unreviewed'
+import { argRows, FOLD, folds, hasJoiners, humanize, isUnreviewed, visible } from './unreviewed'
 
 describe('the rows of a card', () => {
   test('the mockup\'s ticket: a name in words, the value as sent', () => {
@@ -56,6 +58,28 @@ describe('the rows of a card', () => {
     const rows = argRows(argumentLines({ note: 'a‮b​c\nd\u0007' }))!
     expect(rows[0]!.value).toBe('a\\u202eb\\u200bc\nd\\u0007')
     expect(visible('a‍b')).toBe('a‍b')
+  })
+  test('S-39: the two joiners are shown as sent, never escaped; the other zero-width marks still are', () => {
+    const zwj = String.fromCodePoint(0x200d)
+    const zwnj = String.fromCodePoint(0x200c)
+    const zwsp = String.fromCodePoint(0x200b)
+    expect(visible(`a${zwnj}b${zwj}c`)).toBe(`a${zwnj}b${zwj}c`)
+    expect(visible(`a${zwsp}b`)).toBe('a\\u200bb')
+    const rows = argRows(argumentLines({ note: `ab${zwnj}cd` }))!
+    expect(rows[0]!.value).toBe(`ab${zwnj}cd`)
+  })
+  test('S-39: a value folds past 600 characters or 8 lines, never at or under', () => {
+    expect([FOLD.chars, FOLD.lines]).toEqual([600, 8])
+    expect(folds('x'.repeat(600))).toBe(false)
+    expect(folds('x'.repeat(601))).toBe(true)
+    expect(folds(Array.from({ length: 8 }, () => 'line').join('\n'))).toBe(false)
+    expect(folds(Array.from({ length: 9 }, () => 'line').join('\n'))).toBe(true)
+    expect(folds('')).toBe(false)
+  })
+  test('S-39: the joiner note is for a card whose lines hold a joiner, and only then', () => {
+    expect(hasJoiners(argumentLines({ a: `x${String.fromCodePoint(0x200c)}y` }))).toBe(true)
+    expect(hasJoiners(argumentLines({ a: { b: [`x${String.fromCodePoint(0x200d)}y`] } }))).toBe(true)
+    expect(hasJoiners(argumentLines({ a: 'plain', b: 'café 日本語 🚀' }))).toBe(false)
   })
   test('a name of underscores alone has no words, so it keeps the name the tool wrote', () => {
     const rows = argRows(argumentLines({ _: 1, x: 2 }))!

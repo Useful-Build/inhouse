@@ -77,7 +77,7 @@ beforeEach(async () => {
   await ceiling(db, 'mcp.tool.call', ON)
 })
 
-describe('the arguments (N46): 8 KiB, 6 levels, 60 values, and every value on the card', () => {
+describe('the arguments (N46, S-39): 32 KB, 8 levels, 200 values, and every value on the card', () => {
   it('a body nested thousands deep is refused `levels`, never a stack overflow, through the route and the function', async () => {
     // #802 round 1 (Neon): `{"a":` + 15000 `[` + `1` + 15000 `]` + `}`, under the route's 64 KiB body limit.
     const body = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"notes_notes_write","arguments":{"a":${'['.repeat(15_000)}1${']'.repeat(15_000)}}}}`
@@ -124,10 +124,11 @@ describe('the arguments (N46): 8 KiB, 6 levels, 60 values, and every value on th
   )
 
   // Stage 2 A5 L3: Unicode format characters (\p{Cf}: bidi controls, zero-width chars, soft hyphen, tag chars) in any
-  // key or string value at any depth must be refused so nothing can spoof an approval card.
+  // key or string value at any depth must be refused so nothing can spoof an approval card. S-39: but the two joiners
+  // (U+200C, U+200D), which pass in values; mcp-args.property.test.ts holds them (and every other character) to the rule.
   const CF_CHARS = [
     '\u202e', '\u202d', '\u202a', '\u202b', '\u202c', '\u2066', '\u2067', '\u2068', '\u2069',
-    '\u200e', '\u200f', '\u061c', '\u200b', '\u200c', '\u200d', '\ufeff', '\u2060', '\u00ad',
+    '\u200e', '\u200f', '\u061c', '\u200b', '\ufeff', '\u2060', '\u00ad',
     '\u{e0001}', '\u{e0041}',
   ] as const
   const RESERVED = ['__proto__', 'constructor', 'prototype'] as const
@@ -275,10 +276,24 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
     expect(JSON.parse(row.args_json)).toEqual({ connection: 'mcp:notes', tool: 'notes_write', arguments: forged })
   })
 
+  it('S-39: the egress words say the true reason and its limit', () => {
+    expect(ACTION_WORDS.mcpTooLarge.bytes).toContain('over 32 KB')
+    expect(ACTION_WORDS.mcpTooLarge.levels).toContain('more than 8 levels deep')
+    expect(ACTION_WORDS.mcpTooLarge.values).toContain('more than 200 values')
+    expect(ACTION_WORDS.mcpChars.direction_chars).toContain('text-direction character')
+    expect(ACTION_WORDS.mcpChars.tag_chars).toContain('tag character')
+    expect(ACTION_WORDS.mcpChars.format_chars).toContain('Joiners, as in Persian, Arabic, Hindi or emoji, are fine.')
+    expect(ACTION_WORDS.mcpChars.joiner_in_name).toContain('field name')
+    for (const w of [...Object.values(ACTION_WORDS.mcpTooLarge), ...Object.values(ACTION_WORDS.mcpChars)]) {
+      expect(w).toContain('nothing was asked or sent')
+      expect(w).not.toMatch(/\u2014/)
+    }
+  })
+
   it('arguments past the caps are refused before admission, and no card is made', async () => {
     const w = setup()
-    const big = Object.fromEntries(Array.from({ length: 61 }, (_, k) => [`v${k}`, k]))
-    expect(await w.call('notes_notes_write', big)).toMatchObject({ isError: true, structuredContent: { error: 'too_large', message: ACTION_WORDS.mcpTooLarge } })
+    const big = Object.fromEntries(Array.from({ length: MCP_ARGS_CAPS.values + 1 }, (_, k) => [`v${k}`, k]))
+    expect(await w.call('notes_notes_write', big)).toMatchObject({ isError: true, structuredContent: { error: 'too_large', message: ACTION_WORDS.mcpTooLarge.values } })
     expect(methods(w.rpc)).not.toContain('admitAction')
     expect(await count()).toBe(0)
     // The control: the same call within the caps makes its card.
@@ -286,16 +301,37 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
     expect(await count()).toBe(1)
   })
 
-  it('arguments with Unicode format characters in any key or string value are refused through handleActions, callAction and outbox.request', async () => {
+  it('S-39: a long draft with Persian and emoji joiners makes its card, the card and the stored call holding every byte as sent', async () => {
     const w = setup()
-    const badPayloads: Record<string, unknown>[] = [
-      { folder: 'ops', text: 'approve \u202e001$ refund' },
-      { folder: 'ops', nested: [{ list: ['ok', 'zero\u200bwidth'] }] },
-      { ['key\u200f']: 42 },
-      { wrapper: [{ ['deep\u2066key']: null }] },
-      { tag: 'astral\u{e0041}tag' },
+    const zwnj = String.fromCodePoint(0x200c)
+    const zwj = String.fromCodePoint(0x200d)
+    const body = Array.from({ length: 2500 }, (_, k) => (k % 40 === 0 ? `می${zwnj}خواهم 👩${zwj}💻` : 'word')).join(' ')
+    const args = { folder: 'ops', text: body, tags: Array.from({ length: 150 }, (_, k) => `t${k}`) }
+    expect(new TextEncoder().encode(JSON.stringify(args)).length).toBeGreaterThan(8 * 1024)
+    const r = await w.call('notes_notes_write', args)
+    expect(r.isError).toBeUndefined()
+    const row = (await rowOf(db, (r.structuredContent as Record<string, unknown>).approval_id as string))!
+    // Nothing stripped: the stored call is the very JSON the model sent, and the card's line for the text is that text's JSON.
+    expect(JSON.stringify(JSON.parse(row.args_json).arguments)).toBe(JSON.stringify(args))
+    const lines = (JSON.parse(row.card_json) as { lines: string[] }).lines
+    expect(lines).toHaveLength(152)
+    expect(lines[1]).toBe(`text: ${JSON.stringify(body)}`)
+    expect(lines[1]).toContain(zwnj)
+    expect(lines[1]).toContain(zwj)
+  })
+
+  it('arguments with Unicode format characters in any key or string value are refused through handleActions, callAction and outbox.request, each for its own reason', async () => {
+    const w = setup()
+    const badPayloads: [Record<string, unknown>, keyof typeof ACTION_WORDS.mcpChars][] = [
+      [{ folder: 'ops', text: 'approve \u202e001$ refund' }, 'direction_chars'],
+      [{ folder: 'ops', nested: [{ list: ['ok', 'zero\u200bwidth'] }] }, 'format_chars'],
+      [{ ['key\u200f']: 42 }, 'direction_chars'],
+      [{ wrapper: [{ ['deep\u2066key']: null }] }, 'direction_chars'],
+      [{ tag: 'astral\u{e0041}tag' }, 'tag_chars'],
+      [{ ['ticket\u200did']: 1 }, 'joiner_in_name'],
     ]
-    for (const bad of badPayloads) {
+    for (const [bad, why] of badPayloads) {
+      const words = ACTION_WORDS.mcpChars[why]
       // Public HTTP JSON-RPC entry point (`handleActions`).
       const res = await handleActions(new Request('https://egress.invalid/actions/', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -304,13 +340,13 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
       expect(res.status).toBe(200)
       expect(((await res.json()) as { result: unknown }).result).toMatchObject({
         isError: true,
-        content: [{ type: 'text', text: ACTION_WORDS.mcpFormatChars }],
-        structuredContent: { error: 'format_chars', message: ACTION_WORDS.mcpFormatChars },
+        content: [{ type: 'text', text: words }],
+        structuredContent: { error: 'format_chars', message: words },
       })
       // Direct `callAction` entry point.
       expect(await w.call('notes_notes_write', bad)).toMatchObject({
         isError: true,
-        structuredContent: { error: 'format_chars', message: ACTION_WORDS.mcpFormatChars },
+        structuredContent: { error: 'format_chars', message: words },
       })
     }
     expect(methods(w.rpc)).not.toContain('admitAction')
@@ -321,7 +357,7 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
       db, requestId: fresh('p'), now: () => T0, schedule: async () => {},
       facts: outboxFacts({ db, hubAccounts: async () => HUB_FACTS, connections: async () => [NOTES] }),
     })
-    for (const bad of badPayloads) {
+    for (const [bad] of badPayloads) {
       expect(await port.request(
         requestCtx({ nowMs: T0 }),
         { operation: 'mcp.tool.call', args: { connection: 'mcp:notes', tool: 'notes_write', arguments: bad } },

@@ -8,14 +8,15 @@
 //   the connection's `policyRev` from the facts (the hub's word now, `ResolveFacts.connections`), never from the request,
 //   and `resolve` takes the generation the same way (`accountGen`). The dispatcher pins all three on the send (hub-call.ts
 //   `expectFor`), so a trust flip, a pause, a new confirm or a changed tool during the hold stops it.
-// - Arguments: at most 8 KiB of canonical JSON, 6 levels and 60 values, or the call is refused before any card. The card
-//   lists every value with its name (`argumentLines`): nothing is ever cut from it.
+// - Arguments (S-39): at most 32 KB of JSON, 8 levels and 200 values, no direction controls, tag characters or other
+//   format characters (the two joiners are allowed in values), no `__proto__`, `constructor` or `prototype` key, or the
+//   call is refused before any card (shared/mcp-args-guard.ts, the hub holds the same). The card lists every value with
+//   its name (`argumentLines`): nothing is ever cut or stripped, so what goes out is exactly what the card shows.
 // - Behind the two-half master switch (Stage 2 A6): the product's `t:mcp_writes` (permissions/mcp-writes.ts) refuses it
 //   at the listing, the prompt, the request and inside the claim; the hub's `MCP_WRITES` variable at the hub's
 //   `listWriteTools` and WriteGateway. It goes out only while both are on.
 import { z } from 'zod'
-import { canonicalJson, jsonDepth } from '../../../shared/protocol/index.ts'
-import { argsHaveFormatChars, argsHaveReservedKeys } from '../../../shared/mcp-args-guard.ts'
+import { argsCharProblem, argsHaveFormatChars, argsHaveJoiners, argsHaveReservedKeys, argsOverCaps, MCP_ARGS_CAPS, mcpArgsRefusal } from '../../../shared/mcp-args-guard.ts'
 import type { ConnectionFacts, ConnectionWriteToolFacts, ResolveFacts } from '../../permissions/types.ts'
 import type { OperationEntry } from './types.ts'
 
@@ -31,48 +32,21 @@ export const MCP_CARD = {
   noArguments: 'No details.',
 } as const
 
-/** N46's caps on one call's arguments. */
-export const MCP_ARGS_CAPS = { bytes: 8 * 1024, levels: 6, values: 60 } as const
-
-/**
- * Why arguments are over the caps, or null. Levels: each argument's value is level 1 and every nesting adds one, its
- * leaves included (`{ a: { b: 1 } }` is 2 levels); a value is a leaf, or an empty object or list. Never throws: the depth
- * is bounded first, iteratively (`jsonDepth`), before any recursive walk or `canonicalJson`, so a body nested thousands
- * deep is refused `levels`, not a stack overflow. `jsonDepth` counts the arguments object and only containers, so it is
- * at most one more than the levels here: past `levels + 1` it is surely over, and the walk below decides the rest.
- */
-export function argsOverCaps(args: Record<string, unknown>): 'bytes' | 'levels' | 'values' | null {
-  if (jsonDepth(args, MCP_ARGS_CAPS.levels + 1) > MCP_ARGS_CAPS.levels + 1) return 'levels'
-  if (new TextEncoder().encode(canonicalJson(args)).byteLength > MCP_ARGS_CAPS.bytes) return 'bytes'
-  let values = 0
-  let deepest = 0
-  const walk = (v: unknown, level: number) => {
-    deepest = Math.max(deepest, level)
-    if (v !== null && typeof v === 'object') {
-      const kids = Array.isArray(v) ? v : Object.values(v as Record<string, unknown>)
-      if (kids.length === 0) values += 1
-      for (const k of kids) walk(k, level + 1)
-    } else values += 1
-  }
-  for (const v of Object.values(args)) walk(v, 1)
-  if (deepest > MCP_ARGS_CAPS.levels) return 'levels'
-  if (values > MCP_ARGS_CAPS.values) return 'values'
-  return null
-}
-
 const CONNECTION = /^mcp:[a-z][a-z0-9]{1,23}$/
 /** A server's tool name as the wire carries it (hub/index/schemas.ts `ServerToolNameSchema`, written out). */
 const SERVER_TOOL = /^[A-Za-z0-9_.-]{1,128}$/
 
 /**
  * Refuses on the raw input, before zod parses it: zod's record drops an own `__proto__` key (and everything under it)
- * from what it returns, so a check on the parsed output can't see what was sent. The input's JSON shape stays the
+ * from what it returns, so a check on the parsed output can't see what was sent. Every rule runs here, the caps first
+ * (`mcpArgsRefusal`), and an issue stops the parse, so a body nested thousands deep never reaches zod's recursive walk.
+ * The issue's message is the rule's code (invalid-args-words.ts says each in words). The input's JSON shape stays the
  * object schema's (`z.toJSONSchema` skips a preprocess's transform on the input side).
  */
 const rawArgsChecked = (raw: unknown, ctx: z.core.$RefinementCtx): unknown => {
   const args = raw !== null && typeof raw === 'object' ? (raw as { arguments?: unknown }).arguments : undefined
-  if (argsHaveReservedKeys(args)) ctx.issues.push({ code: 'custom', message: 'reserved_keys', path: ['arguments'], input: args })
-  else if (argsHaveFormatChars(args)) ctx.issues.push({ code: 'custom', message: 'format_chars', path: ['arguments'], input: args })
+  const why = args !== null && typeof args === 'object' && !Array.isArray(args) ? mcpArgsRefusal(args as Record<string, unknown>) : null
+  if (why !== null) ctx.issues.push({ code: 'custom', message: why === 'levels' || why === 'bytes' || why === 'values' ? `over_${why}` : why, path: ['arguments'], input: args })
   return raw
 }
 
@@ -80,9 +54,8 @@ export const McpCallArgsSchema = z.preprocess(rawArgsChecked, z.strictObject({
   connection: z.string().regex(CONNECTION),
   tool: z.string().regex(SERVER_TOOL),
   arguments: z.record(z.string(), z.json()),
-})
-  .refine(a => argsOverCaps(a.arguments) === null, { message: 'over_caps', path: ['arguments'] }))
-export { argsHaveFormatChars, argsHaveReservedKeys }
+}))
+export { argsCharProblem, argsHaveFormatChars, argsHaveJoiners, argsHaveReservedKeys, argsOverCaps, MCP_ARGS_CAPS, mcpArgsRefusal }
 export type McpCallArgs = z.output<typeof McpCallArgsSchema>
 
 /** The connection and tool the facts name now: a live, unpaused connection and one of its confirmed write tools. */
@@ -98,8 +71,8 @@ const step = (k: string, first: boolean) => (/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/.te
 
 /**
  * Every argument as one line, `name: value`, in the arguments' own order: strings, numbers, true, false and null as JSON
- * (so a string with a line break stays one line), an empty object or list as `{}` or `[]`. Nothing is cut; the caps
- * (at most 60 values, 8 KiB) bound the card instead.
+ * (so a string with a line break stays one line), an empty object or list as `{}` or `[]`. Nothing is cut or stripped;
+ * the caps (`MCP_ARGS_CAPS`) bound the card instead, and the card folds a long value behind "Show all" (unreviewed.ts).
  */
 export function argumentLines(args: Record<string, unknown>): string[] {
   const out: string[] = []

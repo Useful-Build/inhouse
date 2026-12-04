@@ -1,5 +1,7 @@
-// What the agent reads when its arguments fail an operation's schema (S-46). No imports: `server/permissions/resolve.ts` uses it,
-// and the Node-side type project reaches that file, so nothing here may pull in the store's Worker types.
+// What the agent reads when its arguments fail an operation's schema (S-46). One import only, the connected-tool caps
+// (shared/mcp-args-guard.ts, itself free of imports): `server/permissions/resolve.ts` uses this file, and the Node-side
+// type project reaches that file, so nothing here may pull in the store's Worker types.
+import { MCP_ARGS_CAPS } from '../../shared/mcp-args-guard.ts'
 /** The part of a zod issue `invalidArgsText` reads: the field, the kind of problem and the rule's own numbers. */
 type ArgsIssue = { code: string; path: readonly PropertyKey[]; message: string; expected?: unknown; origin?: unknown; maximum?: unknown; minimum?: unknown; values?: unknown }
 
@@ -29,8 +31,14 @@ const limitWords = (i: ArgsIssue, field: string): string => {
 
 /** A schema's own custom messages that are codes, not words (the connected-tool call's argument rules, the Slack post's). */
 const CUSTOM_WORDS: Readonly<Record<string, string>> = {
-  over_caps: 'is bigger than a connected tool call may carry',
-  format_chars: 'holds a hidden formatting character that isn’t allowed',
+  over_bytes: `is over ${MCP_ARGS_CAPS.bytes / 1024} KB, the most a connected tool call may carry`,
+  over_levels: `nests more than ${MCP_ARGS_CAPS.levels} levels deep, the most a connected tool call may carry`,
+  over_values: `holds more than ${MCP_ARGS_CAPS.values} values, the most a connected tool call may carry`,
+  reserved_keys: 'uses a field name (__proto__, constructor or prototype) that can’t be passed on safely',
+  direction_chars: 'holds a text-direction character, which could make the approval card read differently from what is sent',
+  tag_chars: 'holds an invisible Unicode tag character, which can hide text the approval card wouldn’t show',
+  format_chars: 'holds an invisible formatting character (such as a zero-width space or a soft hyphen); joiners are fine',
+  joiner_in_name: 'has a field name with a joiner character in it; joiners are fine in values, never in names',
   too_long: 'is too long for Slack',
   empty: 'has nothing to post once it’s cleaned up',
 }

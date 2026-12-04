@@ -3,7 +3,11 @@
 // `name: value`, the value as JSON, nothing cut. This reads those lines back as rows: the name as the tool wrote it (plain words when
 // it is one name), the value as it was sent. A line it can't read whole is never dropped: one unreadable line puts every line back
 // as the server wrote it. Pure, so the card, the demo's sample card and the tests read the same words.
+// S-39: a long value is folded behind "Show all" (`folds`), its whole text still on the card, and a card whose values hold
+// one of the two joiners (U+200C, U+200D: Persian, Arabic, Hindi and emoji need them) says so in a note (`hasJoiners`).
+// The joiners are shown as they are, never escaped or stripped, so the card holds exactly what is sent.
 import type { ActionCard } from '../../agent/types'
+import { JOINER } from '../../../shared/mcp-args-guard'
 
 /** The one sentence the card says about the tool. Ours: nothing from the tool's own text reaches a card (N44). */
 export const UNREVIEWED_TEXT = "Your Inhouse team hasn't reviewed this tool yet, so an admin approves each use."
@@ -56,12 +60,26 @@ function readPath(line: string): { path: string; end: number } | null {
   return i > 0 ? { path: line.slice(0, i), end: i } : null
 }
 
+/** S-39: what the card says when a value holds a joiner. Ours, like every word on the card. */
+export const JOINER_NOTE = 'Some of this text has joiner characters, as Persian, Arabic, Hindi and emoji use. They go out exactly as shown.'
+
+/** S-39: true when a line of the card holds one of the two joiners (the server refuses them in names, so it is in a value). */
+export const hasJoiners = (lines: readonly string[]): boolean => lines.some(l => JOINER.test(l))
+
+/**
+ * S-39: when a value is folded behind "Show all": past 600 characters or 8 lines. The folded value keeps its whole text on the
+ * card (only its height is clamped, to `FOLD.shownLines`), so nothing is cut and "Show all" shows the rest in place.
+ */
+export const FOLD = { chars: 600, lines: 8, shownLines: 6 } as const
+export const folds = (value: string): boolean => value.length > FOLD.chars || value.split('\n').length > FOLD.lines
+
 /**
  * Text from the tool's side, safe to read in an approval: a control character, a zero-width one or one that turns text around (a
- * right-to-left override) is shown as its \uXXXX escape, so a value can't hide or reorder what it says. Line breaks and tabs stay.
+ * right-to-left override) is shown as its \uXXXX escape, so a value can't hide or reorder what it says. Line breaks and tabs stay,
+ * and so do the two joiners (S-39): they join letters, can't reorder anything, and the card notes them (`hasJoiners`).
  */
 export function visible(s: string): string {
-  return s.replace(/[\p{Cc}\u061C\u200B\u200C\u200E\u200F\u2028\u2029\u202A-\u202E\u2060-\u2069\uFEFF]/gu, c => (c === '\n' || c === '\t' ? c : `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`))
+  return s.replace(/[\p{Cc}\u061C\u200B\u200E\u200F\u2028\u2029\u202A-\u202E\u2060-\u2069\uFEFF]/gu, c => (c === '\n' || c === '\t' ? c : `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`))
 }
 
 /** A name with underscores or capitals as words: ticket_id reads "Ticket id", notifyCustomer reads "Notify customer". */

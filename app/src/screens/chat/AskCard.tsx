@@ -9,6 +9,8 @@
 // whom it waits for, and its asker may withdraw it.
 // Stage 1 M4-U2b (N46; mockup set 2, screen 4A): a write on a tool nobody has reviewed says so in one sentence and lists every
 // argument the tool will receive as a name and its value, in full (unreviewed.ts). Nothing from the tool's own words is on it.
+// S-39: a long value is folded behind "Show all" (its whole text stays on the card, only its height is clamped), and a card
+// whose values hold a joiner character says so in a note: the card holds exactly what is sent.
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { agent } from '../../agent'
 import type { ActionCard } from '../../agent/types'
@@ -31,7 +33,8 @@ import { display } from '../../state/display'
 import type { BatchSheetProps } from './BatchSheet'
 import { ItemRowView, RowLine } from './ItemRow'
 import { detailRows } from './item-detail'
-import { argRows, isUnreviewed, UNREVIEWED_TEXT } from './unreviewed'
+import { argRows, folds, hasJoiners, isUnreviewed, JOINER_NOTE, UNREVIEWED_TEXT } from './unreviewed'
+import type { ArgRow } from './unreviewed'
 
 /** How often a waiting batch reads itself: items joining it keep its rev, so no `action.updated` names them. */
 export const BATCH_REFRESH_MS = 5000
@@ -42,6 +45,28 @@ const BatchSheet = lazy(async () => {
   const m = await import('./BatchSheet')
   return m === undefined ? new Promise<never>(() => {}) : { default: m.BatchSheet }
 })
+
+/**
+ * S-39: one argument's value. A long one (`folds`) is clamped to six lines with "Show all" under it, which shows the rest in
+ * place; the whole text is on the card either way (only its height is clamped), so nothing is cut.
+ */
+function ArgValue({ row }: { row: ArgRow }) {
+  const id = useId()
+  const [open, setOpen] = useState(false)
+  const text = cn('whitespace-pre-wrap text-foreground wrap-anywhere', row.rawValue && 'font-mono text-xs leading-5')
+  if (!folds(row.value)) return <span className={cn('min-w-0 grow basis-48', text)} data-arg-value>{row.value}</span>
+  return (
+    <div className="min-w-0 grow basis-48">
+      <span id={id} className={cn('block', text, !open && 'line-clamp-6')} data-arg-value data-arg-folded={open ? undefined : ''}>{row.value}</span>
+      {!open && (
+        <Button variant="link" size="sm" className="h-auto px-0 pt-1 text-brand-text" aria-expanded={false} aria-controls={id}
+          aria-label={`Show all of ${row.label}`} onClick={() => setOpen(true)} data-arg-show-all>
+          Show all
+        </Button>
+      )}
+    </div>
+  )
+}
 
 const GONE_KICKER = 'No longer there'
 /** The action card's shell (Stage 1 M3-U design): a card on a hairline, its parts inset by the same 18px. */
@@ -311,11 +336,12 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
           {args.map((r, i) => (
             <li key={`${i}|${r.label}`} className="flex flex-wrap gap-x-4 gap-y-0.5 border-b border-divider py-2.5" data-arg>
               <span className={cn('shrink-0 basis-36 text-muted-foreground wrap-anywhere', r.rawLabel && 'font-mono text-xs leading-5')} data-arg-label>{r.label}</span>
-              <span className={cn('min-w-0 grow basis-48 whitespace-pre-wrap text-foreground wrap-anywhere', r.rawValue && 'font-mono text-xs leading-5')} data-arg-value>{r.value}</span>
+              <ArgValue row={r} />
             </li>
           ))}
         </ul>
       )}
+      {unreviewed && hasJoiners(card.lines) && <p className="m-0 mx-4.5 mt-2.5 text-sm text-pretty text-muted-foreground" data-card-joiners>{JOINER_NOTE}</p>}
       {!batch && args === null && card.lines.length > 0 && (
         <ul className="m-0 mx-4.5 list-none border-t border-divider p-0 text-sm text-foreground-2" data-card-rows>
           {card.lines.map((l, i) => <li key={`${i}|${l}`} className="border-b border-divider py-2.25 leading-prose wrap-anywhere">{l}</li>)}
