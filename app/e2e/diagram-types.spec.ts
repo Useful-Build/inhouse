@@ -245,7 +245,8 @@ test('Diagram frame: a figure made to cover the page leaves the app controls nex
       return (send as (...a: unknown[]) => void).call(this, out, ...rest)
     }
   }, COVER('FIGURE-ID'))
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill('Show me one of each diagram type')
+  // In a chat, the composer is "Message Inhouse" ("Ask Inhouse" is Today's, where the first question was asked).
+  await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Show me one of each diagram type')
   await page.keyboard.press('Enter')
   await expect(log(page)).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 })
   await expect(cards).toHaveCount(2 + PROMPT_DIAGRAM_TYPES.length)
@@ -262,7 +263,7 @@ test('Diagram frame: a figure made to cover the page leaves the app controls nex
     cards.nth(2).getByRole('button', { name: /^Show diagram \d+ source$/ }),
     cards.nth(3).getByRole('button', { name: /^Copy diagram \d+ source$/ }),
     cards.nth(1).getByRole('button', { name: /^Show diagram \d+ source$/ }),
-    page.getByRole('textbox', { name: 'Ask Inhouse' }),
+    page.getByRole('textbox', { name: 'Message Inhouse' }),
   ]
   for (const control of controls) {
     await control.scrollIntoViewIfNeeded()
