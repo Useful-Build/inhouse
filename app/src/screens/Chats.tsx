@@ -262,9 +262,9 @@ function Thread() {
     if (thinking && blocks.at(-1)?.kind !== 'turn') rowKeys.push(turnKey(q, n))
   }
   const pendingKey = thinking && blocks.at(-1)?.kind !== 'turn' ? rowKeys[rowKeys.length - 1] : null
-  // The newest turn's answer card, held still when the turn ends (U-02): its last text part, else its first card part.
+  // The newest turn's answer card, held still when the turn ends (U-02): the element of its first part.
   const lastBlock = blocks.at(-1)
-  const foldCard = lastBlock?.kind === 'turn' ? (lastBlock.ms.findLast(x => x.part.type === 'text') ?? lastBlock.ms.find(x => x.part.type !== 'approval')) : undefined
+  const foldCard = lastBlock?.kind === 'turn' ? turnLayout(lastBlock.ms).answer[0] : undefined
   const foldTarget: FoldTarget | null = foldCard ? { rowId: rowKeys[blocks.length - 1], cardId: foldCard.id, ended: !thinking } : null
 
   /** Under an answer: the actions; on a phone Copy and "···" (D3). */
@@ -511,8 +511,9 @@ function Thread() {
                               : <AgentPart key={x.id} id={x.id} chat={openId ?? undefined} part={x.part} trace={x.trace} animate={seenNow.ids.has(x.trace)} streaming={streaming} onBusy={onBusy} />]}
                           </div>
                         )
-                    // One white card per answer (D2): the last text part, stepped up from its note, with what follows it and
-                    // its sources. In the same list as the notes and keyed by that part, so it is the element it was while live.
+                    // One white card per answer (D2): the last text part, stepped up from its note (a table just before it
+                    // opens it), with what follows and its sources. In the same list as the parts and keyed by its first
+                    // part, so it is the element that part had while live.
                     )).concat(layout && layout.answer.length > 0 ? [
                       <div key={layout.answer[0].id} data-part-id={layout.answer[0].id} data-answer-card="" className={cn(CARD, STEP_UP, px, items.length > 0 && 'mt-2.5')}>
                         {layout.answer.map(x => <AgentPart key={x.id} id={x.id} chat={openId ?? undefined} part={x.part} trace={x.trace} animate={seenNow.ids.has(x.trace)} streaming={false} onBusy={onBusy} />)}

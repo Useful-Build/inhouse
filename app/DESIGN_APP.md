@@ -144,7 +144,8 @@ To add a shadcn component, follow `DESIGN_SYSTEM.md` (`npx shadcn@4.23.0 add <na
 - While a turn is live every part draws in its own place, in order (`src/screens/chat/bubbles.ts`): each text part is a
   note, a quiet bubble with no fill, a hairline (`border-border`) and `text-foreground-2`; a card (an action to approve,
   a routine, a skill, a table) sits where it came between them. The status line sits under the newest one.
-- At turn end the last text part steps up into the answer card: it is the same element (keyed by its part), so its top
+- At turn end the last text part steps up into the answer card (a table just before it opens the card): the card is the
+  same element its first part had (keyed by that part), so its top
   never moves while its fill eases in. Two notes or more before it fold into the steps row ("4 updates · 9
   steps"), which opens to each note with the steps that followed it, then Details. One note doesn't fold. Cards stay
   where they came.

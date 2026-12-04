@@ -92,7 +92,7 @@ export function StepsLine({ trace, traceId, live, notes = [], model, onToggle }:
               <span className="flex-none whitespace-pre tabular-nums">{names.length > 0 ? ` · ${count}` : count}</span>
             </>}
       </TraceCollapsibleTrigger>
-      <TraceCollapsibleContent className="w-full max-w-answer-measure pr-0">
+      <TraceCollapsibleContent className="max-w-answer-measure pr-0">
         {folded
           ? (
             <div data-fold-notes className="flex flex-col gap-2">

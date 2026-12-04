@@ -27,6 +27,13 @@ describe('turnLayout (option B)', () => {
     expect(l.answer.map(m => m.id)).toEqual(['t1.1'])
   })
 
+  test('a table just before the answer\'s words opens its card; one before a note stays in place', () => {
+    const table = (n: number) => msg(n, { type: 'table', table: { title: 'T', summary: 's', rows: [] } as never })
+    const l = turnLayout([text(0), table(1), text(2), table(3), table(4), text(5)])
+    expect(l.answer.map(m => m.id)).toEqual(['t1.3', 't1.4', 't1.5'])
+    expect(l.lead.map(m => m.id)).toEqual(['t1.0', 't1.1', 't1.2'])
+  })
+
   test('what follows the last text joins its card, drafts after it; a turn with no text keeps everything in the card', () => {
     const l = turnLayout([text(0), msg(1, { type: 'table', table: { title: 'T', summary: 's', rows: [] } as never }), draft(2)])
     expect(l.answer.map(m => m.id)).toEqual(['t1.0', 't1.1'])
@@ -48,6 +55,7 @@ describe('turnLayout (option B)', () => {
       expect(l.lead.map(m => m.id)).toEqual(ms.slice(0, l.lead.length).map(m => m.id))
       const texts = ms.filter(m => m.part.type === 'text')
       if (texts.length > 0) expect(l.answer[0].id).toBe(texts.at(-1)!.id)
+      else expect(l.lead).toEqual([])
       expect(l.folded.length === 0 || l.folded.length >= FOLD_FROM).toBe(true)
       expect(l.folded.every(m => m.part.type === 'text' && l.lead.includes(m))).toBe(true)
     }))
