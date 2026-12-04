@@ -6,7 +6,7 @@
 import { deviceTimeZone, instantOf, isSupportedTimeZone } from '../../lib/format'
 import { MAX_TEAM_ROUTINES, RESOURCE_KEYS } from '../../../shared/contract/keys'
 import { BRAND_SKILL_NO_OWNER_TEXT, NOT_FOUND, REASON, overCeilingText } from '../../../shared/contract/error-codes'
-import { PRIVATE_SKILLS_FULL_TEXT, SHARE_TOO_LARGE_TEXT, TEAM_SKILLS_FULL_TEXT } from '../../../shared/contract/skill-caps'
+import { PRIVATE_SKILLS_FULL_TEXT, SHARE_TOO_LARGE_TEXT, TEAM_SKILLS_FULL_TEXT } from '../../../shared/protocol/skill-caps'
 import { capOk, meetsRule, settingRow } from '../../../shared/contract/settings-table'
 import { AgentError, CHAT_TITLE_MAX } from '../types'
 import type {

@@ -1,4 +1,4 @@
--- Stage 2 S-34: a skill's instructions go from 12,000 to 24,000 characters (shared/contract/skill-caps.ts), so the
+-- Stage 2 S-34: a skill's instructions go from 12,000 to 24,000 characters (shared/protocol/skill-caps.ts), so the
 -- CHECK from 0471_brand_skills.sql widens to 1..24000. SQLite can't change a CHECK in place, so brand_skills is rebuilt
 -- with every column, value and the unique name kept as they are (nothing else about it changes; no table refers to it).
 -- The count and size rules (25 team skills, 10 private per person, 384 KiB a run) are the store's, in the write's own

@@ -105,7 +105,7 @@ export const setBrandSkillSharing: Handler = async c => {
   if ('conflict' in o) return conflictWith(c, o.conflict.name, id.data)
   if (o.refused === 'not_found') return apiError('not_found')
   if (o.refused === 'no_owner') return apiError('forbidden', { reason: 'no_owner' })
-  // S-34: a cap (the page says which, in `shared/contract/skill-caps.ts`'s words).
+  // S-34: a cap (the page says which, in `shared/protocol/skill-caps.ts`'s words).
   if (o.refused === 'team_limit') return apiError('invalid', { reason: REASON.teamSkillLimit })
   if (o.refused === 'private_limit') return apiError('invalid', { reason: REASON.privateSkillLimit })
   if (o.refused === 'too_large') return apiError('invalid', { reason: REASON.skillsTooLarge })

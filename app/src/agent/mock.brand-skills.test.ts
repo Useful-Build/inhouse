@@ -12,7 +12,7 @@ vi.stubGlobal('localStorage', {
   removeItem: (k: string) => { store.delete(k) },
 })
 const { MockAgent } = await import('./mock')
-const { BRAND_PRIVATE_SKILLS_MAX, BRAND_TEAM_SKILLS_MAX, PRIVATE_SKILLS_FULL_TEXT, TEAM_SKILLS_FULL_TEXT } = await import('../../shared/contract/skill-caps')
+const { BRAND_PRIVATE_SKILLS_MAX, BRAND_TEAM_SKILLS_MAX, PRIVATE_SKILLS_FULL_TEXT, TEAM_SKILLS_FULL_TEXT } = await import('../../shared/protocol/skill-caps')
 
 const STATE_KEY = 'inhouse.demo.v2'
 const BRAND = 'Stuck order nudge'
@@ -92,7 +92,7 @@ describe('the mock: brand skills', () => {
     expect(a.read().skills.find(s => s.n === BRAND)!.visibility).toBe('private')
   })
 
-  // S-34: the demo refuses past the caps in the product's own words (shared/contract/skill-caps.ts).
+  // S-34: the demo refuses past the caps in the product's own words (shared/protocol/skill-caps.ts).
   /** The brand's own skills as the Skills page would list them: the chat-made ones and the sample's. */
   const all = (a: InstanceType<typeof MockAgent>) => [...a.getSnapshot().skillsExtra, ...a.read().skills]
   const extra = (n: string, visibility: 'team' | 'private') => ({ n, d: 'Does it.', icon: 'menu_book', need: 0, by: 'Pat Example, in a chat', used: 'New today', mine: true, canChange: true, visibility })

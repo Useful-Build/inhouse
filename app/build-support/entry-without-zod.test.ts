@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 /** The modules a file imports at run time (`import type` is erased by the build). */
 const runtimeImports = (src: string) => [...src.matchAll(/^(?:import|export)\s+(?!type\b)(?:[^'";]*?\bfrom\s+)?'([^']+)'/gm)].map(m => m[1])
-const PLAIN = ['keys', 'settings-table', 'error-codes', 'chat-codes', 'skill-caps']
+const PLAIN = ['keys', 'settings-table', 'error-codes', 'chat-codes']
 /** Every non-test .ts/.tsx file under dir. */
 const files = (dir: string): string[] => readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true })
   .flatMap(e => (e.isDirectory() ? files(`${dir}/${e.name}`) : /\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) ? [`${dir}/${e.name}`] : []))

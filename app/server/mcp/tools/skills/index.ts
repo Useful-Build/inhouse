@@ -5,7 +5,7 @@
 // person's own unshared skill, and sharing it with the team is the person's click on the Skills page, never the agent's.
 import { z } from 'zod'
 import { BRAND_SKILL_BODY_MAX, BRAND_SKILL_DESCRIPTION_MAX, BRAND_SKILL_NAME_MAX } from '../../../../shared/protocol/brand-skills.ts'
-import { PRIVATE_SKILLS_FULL_TEXT, SKILLS_TOO_LARGE_TEXT } from '../../../../shared/contract/skill-caps.ts'
+import { PRIVATE_SKILLS_FULL_TEXT, SKILLS_TOO_LARGE_TEXT } from '../../../../shared/protocol/skill-caps.ts'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { saveSkill } from '../../../brand-skills/store.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
