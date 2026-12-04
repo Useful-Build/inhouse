@@ -9,6 +9,8 @@
 // - Its CSS is read by the browser's own parser and written back as plain style rules alone, each scoped to the figure
 //   (its descendants, or its root by id) and holding only listed visual declarations, so a figure can't style the app's
 //   page, and its root can't move, grow, shadow or cover anything outside its own box (it clips what it holds).
+// - Every class is prefixed (FIGURE_CLASS_PREFIX), in the markup and in the CSS, and the root keeps none, so none of the
+//   app's own classes applies to the figure. The card also holds it in a box that contains its paint (DiagramCard).
 // - The result must parse to the same tree as HTML (the card) and as XML (a saved .svg), and that tree must pass the same
 //   lists, or it is refused. (The page's CSP is the backstop, not the plan.)
 // Then it makes the figure an image for a screen reader and gives it its natural size, so a wide one scrolls sideways.
@@ -52,6 +54,32 @@ const UNSAFE_CSS = /url\(\s*(?!['"]?#)|image-set\(|image\(|src\(|attr\(|@import|
 const ROOT_CSS = /^(?:color|background-color|opacity|fill|fill-opacity|fill-rule|stroke(?:-[a-z]+)?|font(?:-[a-z]+)*|line-height|letter-spacing|word-spacing|text-anchor|dominant-baseline|text-rendering|shape-rendering|paint-order)$/
 /** Declarations anything inside the figure may carry, as well: it draws only inside the root's box, which clips it. */
 const INNER_CSS = /^(?:display|visibility|transform(?:-origin|-box)?|translate|rotate|scale|filter|clip-path|clip-rule|mask(?:-[a-z]+)*|marker(?:-start|-mid|-end)?|stop-color|stop-opacity|flood-color|flood-opacity|lighting-color|alignment-baseline|baseline-shift|text-decoration(?:-[a-z]+)*|cursor|pointer-events|vector-effect|x|y|cx|cy|r|rx|ry|width|height|d)$/
+/**
+ * Round 3 (GPT, High): every class in the figure gets this prefix, in its markup and in its CSS's selectors, so no class
+ * of the app's (a utility like `fixed` or `inset-0`) applies to any part of it. The root keeps no class at all. No app
+ * class starts with it (diagram-svg.test.ts checks no app source names one).
+ */
+export const FIGURE_CLASS_PREFIX = 'ih-fig-'
+const prefixClasses = (value: string) => value.split(/\s+/).filter(Boolean).map(c => `${FIGURE_CLASS_PREFIX}${c}`).join(' ')
+/**
+ * A selector with every class in it prefixed: each `.` that starts a class name, outside a quoted string (an attribute
+ * selector's value, which the browser always writes quoted).
+ */
+export function prefixSelectorClasses(selector: string): string {
+  let out = ''
+  let quote: string | null = null
+  for (let i = 0; i < selector.length; i++) {
+    const c = selector[i]!
+    out += c
+    if (quote) {
+      if (c === '\\') out += selector[++i] ?? ''
+      else if (c === quote) quote = null
+    } else if (c === '"' || c === "'") quote = c
+    else if (c === '\\') out += selector[++i] ?? ''
+    else if (c === '.' && /^(?:[A-Za-z_\u0080-\uffff]|-[A-Za-z_\u0080-\uffff-]|\\)/.test(selector.slice(i + 1))) out += FIGURE_CLASS_PREFIX
+  }
+  return out
+}
 const rootProp = (p: string) => ROOT_CSS.test(p)
 const innerProp = (p: string) => ROOT_CSS.test(p) || INNER_CSS.test(p)
 
@@ -122,8 +150,9 @@ export function scopeCss(css: string, id: string): string {
     if (!(rule instanceof CSSStyleRule)) continue
     const forInner = keptDeclarations(rule.style, innerProp)
     const forRoot = keptDeclarations(rule.style, rootProp)
-    if (forInner) rules.push(`${inner}${rule.selectorText}){${forInner}}`)
-    if (forRoot) rules.push(`${root}${rule.selectorText}){${forRoot}}`)
+    const selector = prefixSelectorClasses(rule.selectorText)
+    if (forInner) rules.push(`${inner}${selector}){${forInner}}`)
+    if (forRoot) rules.push(`${root}${selector}){${forRoot}}`)
   }
   const out = rules.join('\n')
   const check = new CSSStyleSheet()
@@ -157,6 +186,11 @@ function keptAttributes(el: Element): [string, string][] {
       continue
     }
     if (UNSAFE_CSS.test(attr.value)) continue
+    if (lower === 'class') {
+      const cls = prefixClasses(attr.value)
+      if (cls) add('class', cls)
+      continue
+    }
     add(attr.name, attr.value)
   }
   return out
@@ -200,8 +234,6 @@ export function tidySvg(markup: string, label: string, id: string): string {
   if (!svg || svg.namespaceURI !== SVG_NS) throw new DiagramError('draw', 'Mermaid returned no figure')
   const title = svg.querySelector(':scope > title')?.textContent?.trim()
   const root: [string, string][] = [['xmlns', SVG_NS], ['id', id]]
-  const cls = svg.getAttribute('class')
-  if (cls && !UNSAFE_CSS.test(cls)) root.push(['class', cls])
   const viewBox = svg.getAttribute('viewBox')?.trim() ?? ''
   if (/^[-+\d.eE\s,]+$/.test(viewBox)) root.push(['viewBox', viewBox])
   const aspect = svg.getAttribute('preserveAspectRatio')
@@ -226,6 +258,7 @@ function isClean(node: Node, root: boolean): boolean {
     if (root && attr.name === 'xmlns' && attr.namespaceURI === XMLNS_NS && attr.value === SVG_NS) continue
     if (attr.namespaceURI !== null || !PLAIN_NAME.test(attr.name) || /^on/i.test(attr.name) || attr.name.toLowerCase() === 'xmlns') return false
     if (attr.name.toLowerCase() === 'href' ? !FRAGMENT.test(attr.value) : UNSAFE_CSS.test(attr.value)) return false
+    if (attr.name === 'class' && (root || attr.value.split(/\s+/).some(c => c && !c.startsWith(FIGURE_CLASS_PREFIX)))) return false
   }
   return [...node.childNodes].every(child => isClean(child, false))
 }

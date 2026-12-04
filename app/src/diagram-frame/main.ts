@@ -1,8 +1,10 @@
 // The diagram frame's own script (S-02b): the only code that runs Mermaid. build-support/diagram-frame.ts bundles it, with
-// Mermaid, into one inline script in the frame's page (served at /diagram-frame with a no-network CSP), so it is never
-// part of the app's own bundle. The app (screens/chat/markdown/diagram-frame.ts) frames that page in a sandbox
-// (`allow-scripts` only) and asks for one draw at a time.
+// Mermaid and the font's bytes, into /diagram-frame.js, so it is never part of the app's own bundle. The app
+// (screens/chat/markdown/diagram-frame.ts) writes the frame's srcdoc page that loads it, sandboxed (`allow-scripts`
+// only), and asks for one draw at a time.
+import './no-rtc'
 import mermaid from 'mermaid'
+import { quietStyleAddresses } from './style-addresses'
 import { MERMAID_CONFIG } from '../screens/chat/markdown/diagram-theme'
 import { MAX_SVG, readDrawRequest } from '../screens/chat/markdown/diagram-protocol'
 import type { DrawRequest, FrameMessage } from '../screens/chat/markdown/diagram-protocol'
@@ -17,7 +19,8 @@ const port = channel.port1
 const tell = (message: FrameMessage) => port.postMessage(message)
 const words = (err: unknown) => (err instanceof Error ? err.message : String(err)).slice(0, 2000)
 
-async function draw({ id, source, theme }: DrawRequest) {
+async function draw({ id, source: asked, theme }: DrawRequest) {
+  const source = quietStyleAddresses(asked)
   // Per draw: the colours change with the theme. MERMAID_CONFIG keeps the strict level and locks every key a diagram's own
   // config could use to change how it is drawn (diagram-theme.ts).
   mermaid.initialize({ ...MERMAID_CONFIG, fontFamily: theme.fontFamily, themeVariables: theme.themeVariables })
@@ -49,13 +52,26 @@ port.onmessage = event => {
   queue = queue.then(() => draw(request))
 }
 
-// Ready once the font is in: a figure measured in a fallback font would be laid out for the wrong text widths. A font that
-// doesn't load leaves the frame silent, and the app gives up on it (diagram-frame.ts) instead of drawing mis-sized figures.
-document.fonts.load(`14px ${FONT}`).then(
-  faces => {
-    if (faces.length === 0) throw new Error(`${FONT} is not in the page`)
-    // `*`: the app's origin isn't known here, and the message holds nothing secret; the port it carries answers only
-    // whoever holds its other end, and the frame's parent is the only window it goes to.
-    window.parent.postMessage({ type: 'inhouse:diagram:ready' } satisfies FrameMessage, '*', [channel.port2])
-  },
-).catch(err => { console.error('Inhouse diagram frame: the font did not load.', err) })
+/** Geist's bytes, which the build puts first in this script (build-support/diagram-frame.ts FONT_GLOBAL). */
+declare const __INHOUSE_DIAGRAM_FONT__: string
+
+/**
+ * The font every figure is measured in, made from its bytes: no fetch (the frame's page may load nothing but this script).
+ * Ready once it is in: a figure measured in a fallback font would be laid out for the wrong text widths.
+ */
+async function loadFont(): Promise<void> {
+  const bytes = Uint8Array.from(atob(__INHOUSE_DIAGRAM_FONT__), c => c.charCodeAt(0))
+  const face = new FontFace(FONT, bytes, { weight: '100 900' })
+  document.fonts.add(await face.load())
+  const faces = await document.fonts.load(`14px ${FONT}`)
+  if (faces.length === 0) throw new Error(`${FONT} is not in the page`)
+}
+
+// A font that doesn't load leaves the frame silent, and the app gives up on it (diagram-frame.ts) instead of drawing
+// mis-sized figures.
+loadFont().then(() => {
+  // To the app's window, which is the top one (the app can't be framed: its `frame-ancestors 'none'`); this frame's own
+  // parent is the app's wrapper page, which runs nothing. `*`: the app's origin isn't known here, and the message holds
+  // nothing secret; the port it carries answers only whoever holds its other end.
+  window.top!.postMessage({ type: 'inhouse:diagram:ready' } satisfies FrameMessage, '*', [channel.port2])
+}).catch(err => { console.error('Inhouse diagram frame: the font did not load.', err) })

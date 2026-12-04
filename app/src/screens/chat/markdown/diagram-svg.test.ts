@@ -6,7 +6,7 @@
 // lets those load with the session's cookies); a backslash escape spells one; a figure that needs HTML labels shows with
 // its text missing instead of failing.
 import { describe, expect, it } from 'vitest'
-import { checkSource, readsTheSame, scopeCss, tidySvg } from './diagram-svg'
+import { checkSource, prefixSelectorClasses, readsTheSame, scopeCss, tidySvg } from './diagram-svg'
 import { DiagramError } from './diagram-error'
 import { FETCH_ATTACK_SAMPLES } from '../../../../shared/diagram-types'
 
@@ -33,7 +33,7 @@ describe('tidySvg', () => {
     const out = tidy('<a href="https://help.example.test" target="_blank" transform="translate(40, 20)" class="node-link"><rect width="10" height="10"/><text>Refund policy</text></a>')
     const g = out.querySelector('g')!
     expect(g.getAttribute('transform')).toBe('translate(40, 20)')
-    expect(g.getAttribute('class')).toBe('node-link')
+    expect(g.getAttribute('class')).toBe('ih-fig-node-link')
     expect(g.hasAttribute('href') || g.hasAttribute('target')).toBe(false)
     expect(g.querySelector('text')!.textContent).toBe('Refund policy')
     expect(out.querySelector('a')).toBeNull()
@@ -208,7 +208,7 @@ describe('tidySvg: the figure styles only itself', () => {
       expect(getComputedStyle(outside).visibility).toBe('visible')
       expect(getComputedStyle(document.body).display).toBe('block')
       // Inside, it still styles its own parts (the check above is not looking at a style that does nothing).
-      expect(getComputedStyle(page.querySelector('.inner')!).visibility).toBe('hidden')
+      expect(getComputedStyle(page.querySelector('.ih-fig-inner')!).visibility).toBe('hidden')
     } finally {
       page.remove()
     }
@@ -231,14 +231,14 @@ describe('tidySvg: the figure styles only itself', () => {
     const text = rulesOf(out).map(r => r.cssText).join('\n')
     expect(text).toContain(`#${ID}:is(#${ID})`)
     expect(text).toMatch(/font-family: ?Geist/)
-    expect(text).toContain(`:is(#${ID} *):is(#${ID} .node rect)`)
+    expect(text).toContain(`:is(#${ID} *):is(#${ID} .ih-fig-node rect)`)
     expect(text).toMatch(/stroke-width: ?1px/)
     expect(text).toMatch(new RegExp(`marker-end: ?url\\("?#${ID}_arrow"?\\)`))
   })
 
   it('refuses CSS that would not stay held to the figure once written back', () => {
     // Every rule the browser parses is written back scoped; a rule that comes back out of scope refuses the figure.
-    expect(scopeCss('.a { fill: none }', ID)).toBe(`:is(#${ID} *):is(.a){fill:none}\n#${ID}:is(.a){fill:none}`)
+    expect(scopeCss('.a { fill: none }', ID)).toBe(`:is(#${ID} *):is(.ih-fig-a){fill:none}\n#${ID}:is(.ih-fig-a){fill:none}`)
   })
 })
 
@@ -295,6 +295,47 @@ describe('tidySvg: the same safe figure as HTML and as XML', () => {
     ['an outside href', '<svg xmlns="http://www.w3.org/2000/svg"><use href="/x"></use></svg>'],
   ])('refuses markup the two readings disagree on, or either reading finds unsafe: %s', (_, markup) => {
     expect(readsTheSame(markup)).toBe(false)
+  })
+})
+
+// Round 3 (GPT, High): the figure kept the classes it was sent, so a class of the app's (`fixed inset-0`) on its root could
+// lay it over the app's controls. Now the root has none, and every other class is the figure's own.
+describe('tidySvg: no class of the app applies to the figure', () => {
+  it("keeps no class on the root, and prefixes every class inside, in the markup and in the figure's CSS alike", () => {
+    const out = tidy(`<style>.node rect, g.edge > path:not(.x) { stroke-width: 2px } [class~="node"] { fill: none } .fixed { stroke-width: 3px }</style>` +
+      '<g class="node fixed inset-0"><rect class="z-50"/></g>', 'class="fixed inset-0 z-50 h-screen w-screen"')
+    expect(out.hasAttribute('class')).toBe(false)
+    expect(out.querySelector('g')!.getAttribute('class')).toBe('ih-fig-node ih-fig-fixed ih-fig-inset-0')
+    expect(out.querySelector('rect')!.getAttribute('class')).toBe('ih-fig-z-50')
+    const css = out.querySelector('style')!.textContent ?? ''
+    expect(css).toContain('.ih-fig-node rect')
+    expect(css).toContain('g.ih-fig-edge > path:not(.ih-fig-x)')
+    expect(css).toContain('.ih-fig-fixed')
+    expect(css).not.toMatch(/\.(?!ih-fig-)[A-Za-z_-]/)
+  })
+
+  it('an app class rule, on a page that holds the figure, applies to none of it', () => {
+    const page = document.createElement('div')
+    page.innerHTML = '<style>.fixed { position: fixed } .hidden { display: none }</style>' +
+      tidySvg(svg('<g class="hidden"><rect class="fixed"/></g>', 'class="fixed hidden"'), 'Diagram 1', ID)
+    document.body.append(page)
+    try {
+      for (const el of page.querySelectorAll('svg, svg *')) {
+        expect(getComputedStyle(el).position, el.localName).not.toBe('fixed')
+        expect(getComputedStyle(el).display, el.localName).not.toBe('none')
+      }
+    } finally {
+      page.remove()
+    }
+  })
+
+  it.each([
+    ['.a', '.ih-fig-a'], ['g.a.b', 'g.ih-fig-a.ih-fig-b'], ['.a > .b ~ .c + .d', '.ih-fig-a > .ih-fig-b ~ .ih-fig-c + .ih-fig-d'],
+    [':not(.a):is(.b, .c)', ':not(.ih-fig-a):is(.ih-fig-b, .ih-fig-c)'], ['[title=".a"].b', '[title=".a"].ih-fig-b'],
+    ["[title='.a'] .b", "[title='.a'] .ih-fig-b"], ['.\\31 23', '.ih-fig-\\31 23'], ['.-a', '.ih-fig--a'], ['#x.a', '#x.ih-fig-a'],
+    ['#x', '#x'], ['rect', 'rect'],
+  ])('prefixes the classes of %s', (selector, out) => {
+    expect(prefixSelectorClasses(selector)).toBe(out)
   })
 })
 

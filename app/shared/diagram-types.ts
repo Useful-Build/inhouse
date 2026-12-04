@@ -11,10 +11,11 @@ export const PROMPT_DIAGRAM_TYPES = [
 export type PromptDiagramType = (typeof PROMPT_DIAGRAM_TYPES)[number]
 
 /**
- * Where the page Mermaid draws in is served (S-02b): the chat's sandboxed diagram frame. build-support/diagram-frame.ts
- * builds it into both builds, public/_headers gives it its no-network CSP, src/screens/chat/markdown/diagram-frame.ts frames it.
+ * The diagram frame's one script (S-02b): Mermaid and the frame's own code, which build-support/diagram-frame.ts builds
+ * into both builds. The frame's page is no address at all: src/screens/chat/markdown/diagram-frame.ts writes it as a
+ * `srcdoc` that loads this script and nothing else. Revalidated on each load (public/_headers), as it has no hash in its name.
  */
-export const DIAGRAM_FRAME_URL = '/diagram-frame'
+export const DIAGRAM_FRAME_SCRIPT = '/diagram-frame.js'
 
 /**
  * One diagram per way Mermaid 12.3.0 would fetch an address while it draws: an image shape (two key forms), HTML in a

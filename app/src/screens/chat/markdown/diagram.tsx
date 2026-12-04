@@ -87,7 +87,8 @@ export function DiagramCard({ n, source, view }: { n: number; source: string; vi
       </div>
       {/* Focusable so a keyboard can scroll a wide diagram sideways. The figure inside is the image (role="img", its label). */}
       <div role="region" aria-label={`Diagram ${n}`} tabIndex={0} className="min-w-0 overflow-x-auto px-4 pb-4">
-        <div className="mx-auto w-fit" dangerouslySetInnerHTML={{ __html: view.svg }} />
+        {/* figure-box: the figure paints only inside it (index.css), whatever it holds. */}
+        <div data-diagram-figure className="figure-box mx-auto w-fit" dangerouslySetInnerHTML={{ __html: view.svg }} />
       </div>
       {showSource && <div className="border-t border-border p-2">{snippet}</div>}
     </div>

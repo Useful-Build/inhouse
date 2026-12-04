@@ -6,7 +6,9 @@
 // page load (the frame navigated itself) is taken instead of ending that frame; a parse error reads as anything but a
 // syntax mistake; a frame that never answers holds the chat's diagrams forever; a broken frame is reused. Round 1: draws
 // go over the window (a page the frame navigated to could answer them) instead of the frame page's own port; an
-// oversized source is sent and waits out a whole draw; an oversized figure is used.
+// oversized source is sent and waits out a whole draw; an oversized figure is used. Round 3: the frame is an address
+// (a navigation of it could then be to any page the app may frame) instead of srcdoc pages under a wrapper that refuses
+// every frame navigation; a load of the wrapper or the drawing frame after its first goes unnoticed.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DiagramError as DiagramErrorType } from './diagram-error'
 import type { DiagramTheme } from './diagram-theme'
@@ -29,10 +31,16 @@ const frame = () => {
   expect(all).toHaveLength(1)
   return all[0]!
 }
-/** A message on the app's window, from the frame's window (and the opaque origin a sandboxed frame has) unless told otherwise. */
+/** The drawing frame inside the wrapper (made once the wrapper has loaded). */
+const drawing = () => {
+  const inner = frame().contentDocument?.querySelector('iframe')
+  expect(inner, 'the drawing frame is in the wrapper').toBeTruthy()
+  return inner!
+}
+/** A message on the app's window, from the drawing frame's window (and the opaque origin a sandboxed frame has) unless told otherwise. */
 const fromFrame = (data: unknown, init: { source?: Window | null; origin?: string; ports?: MessagePort[] } = {}) => {
   window.dispatchEvent(new MessageEvent('message', {
-    data, source: init.source === undefined ? frame().contentWindow : init.source, origin: init.origin ?? 'null', ports: init.ports ?? [],
+    data, source: init.source === undefined ? drawing().contentWindow : init.source, origin: init.origin ?? 'null', ports: init.ports ?? [],
   }))
 }
 /** The frame page says it is ready, handing the app a fresh port; what the app sends over it is recorded. */
@@ -60,6 +68,7 @@ const reason = (r: PromiseSettledResult<unknown>) => (r.status === 'rejected' ? 
 async function started(id = 'ih-diagram-1', source = 'flowchart LR\n  A[a<b] --> B') {
   const draw = frameModule.drawInFrame(id, source, theme)
   const el = frame()
+  await flush()
   ready()
   await flush()
   return { draw, el }
@@ -83,22 +92,49 @@ afterEach(() => {
 })
 
 describe('the diagram frame', () => {
-  it('is made on the first draw, sandboxed to scripts only (no allow-same-origin), from the frame page, hidden from people and keyboards', async () => {
+  it('is made on the first draw: a script-free wrapper page holding the frame policy, and in it the drawing frame, sandboxed to scripts only, both srcdoc', async () => {
     expect(frames()).toHaveLength(0)
     void frameModule.drawInFrame('ih-diagram-1', 'flowchart LR\n  A --> B', theme).catch(() => undefined)
     const el = frame()
-    expect(el.getAttribute('sandbox')).toBe('allow-scripts')
-    expect(el.getAttribute('src')).toBe('/diagram-frame')
-    expect(el.referrerPolicy).toBe('no-referrer')
+    await flush()
+    const policy = frameModule.framePolicy(`${location.origin}/diagram-frame.js`)
+    // Neither is an address: no navigation of either can be to a page the app's frame policy allows (round 3).
+    expect(el.hasAttribute('src')).toBe(false)
+    expect(el.hasAttribute('sandbox')).toBe(false)
+    expect(el.srcdoc).toBe(frameModule.wrapperPage(policy))
+    expect(el.srcdoc).not.toMatch(/<script/i)
     expect(el.getAttribute('aria-hidden')).toBe('true')
     expect(el.inert).toBe(true)
     expect(el.tabIndex).toBe(-1)
+    const inner = drawing()
+    expect(inner.getAttribute('sandbox')).toBe('allow-scripts')
+    expect(inner.hasAttribute('src')).toBe(false)
+    expect(inner.referrerPolicy).toBe('no-referrer')
+    expect(inner.srcdoc).toBe(frameModule.drawingPage(policy, `${location.origin}/diagram-frame.js`))
+    expect(inner.srcdoc.match(/<script\b[^>]*>/g)).toEqual([`<script src="${location.origin}/diagram-frame.js">`])
+  })
+
+  it('writes the frame policy: the one script by its exact address, no network, no frame navigation, no font fetch', () => {
+    const csp = frameModule.framePolicy('https://app.example.test/diagram-frame.js')
+    const directives = Object.fromEntries(csp.split(';').map(d => d.trim().split(/\s+/)).map(([name, ...values]) => [name, values.join(' ')]))
+    expect(directives).toEqual({
+      'default-src': "'none'", 'script-src': 'https://app.example.test/diagram-frame.js', 'style-src': "'unsafe-inline'", 'img-src': 'data:',
+      'font-src': "'none'", 'media-src': "'none'", 'connect-src': "'none'", 'frame-src': "'none'", 'child-src': "'none'", 'worker-src': "'none'",
+      'object-src': "'none'", 'form-action': "'none'", 'base-uri': "'none'",
+    })
+    for (const page of [frameModule.wrapperPage(csp), frameModule.drawingPage(csp, 'https://app.example.test/diagram-frame.js')]) {
+      expect(page.startsWith(`<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="${csp.replace(/'/g, "'")}">`)).toBe(true)
+    }
+    for (const bad of ["https://a.test/x.js; script-src 'unsafe-inline'", 'https://a.test/x.js *', "'self'", 'javascript:x']) {
+      expect(() => frameModule.framePolicy(bad), bad).toThrow()
+    }
   })
 
   it('sends nothing before the frame is ready, then the request over its port (never its window), and gives back the figure', async () => {
     const draw = frameModule.drawInFrame('ih-diagram-1', 'flowchart LR\n  A[a<b] --> B', theme)
     const el = frame()
-    const onWindow = vi.spyOn(el.contentWindow!, 'postMessage')
+    await flush()
+    const onWindow = vi.spyOn(drawing().contentWindow!, 'postMessage')
     await flush()
     ready()
     await flush()
@@ -114,12 +150,13 @@ describe('the diagram frame', () => {
     expect(frames()).toEqual([el])
   })
 
-  it('ignores a message from any other window: a forged ready or answer is never taken', async () => {
+  it('ignores a message from any other window, the wrapper included: a forged ready or answer is never taken', async () => {
     const draw = frameModule.drawInFrame('ih-diagram-1', 'flowchart LR\n  A --> B', theme)
+    await flush()
     const other = document.createElement('iframe')
     document.body.append(other)
     const forged = new MessageChannel()
-    for (const source of [other.contentWindow, window, null]) {
+    for (const source of [other.contentWindow, window, frame().contentWindow, null]) {
       fromFrame({ type: 'inhouse:diagram:ready' }, { source, ports: [forged.port2] })
       fromFrame({ type: 'inhouse:diagram:drawn', id: 'ih-diagram-1', svg: '<svg><text>forged</text></svg>' }, { source })
     }
@@ -162,17 +199,20 @@ describe('the diagram frame', () => {
   ])('ends the frame on a ready %s, sending it nothing', async (_, send) => {
     const draw = frameModule.drawInFrame('ih-diagram-1', 'flowchart LR\n  A --> B', theme)
     const el = frame()
+    await flush()
     send()
     expect(reason(await settle(draw))?.why).toBe('sandbox')
     expect(el.isConnected).toBe(false)
     expect(sent).toEqual([])
   })
 
-  it('ends the frame when it loads a second page (it navigated itself): the first page\'s port closes, and nothing more is sent', async () => {
+  it.each([
+    ['the drawing frame', () => drawing()],
+    ['the wrapper', () => frame()],
+  ])('ends the frame when %s loads a second page (it was navigated): the first page\'s port closes, and nothing more is sent', async (_, which) => {
     const { draw, el } = await started()
     const closed = vi.spyOn(appPort!, 'close')
-    const loads = (n: number) => { for (let i = 0; i < n; i++) el.dispatchEvent(new Event('load')) }
-    loads(2)
+    which().dispatchEvent(new Event('load'))
     expect(reason(await settle(draw))?.why).toBe('sandbox')
     expect(el.isConnected).toBe(false)
     expect(closed).toHaveBeenCalled()
@@ -220,6 +260,7 @@ describe('the diagram frame', () => {
     const { draw, el } = await (async () => {
       const d = settle(frameModule.drawInFrame('ih-diagram-2', 'flowchart LR\n  A --> B', theme))
       const e = frame()
+      await vi.advanceTimersByTimeAsync(0)
       ready()
       await vi.advanceTimersByTimeAsync(0)
       return { draw: d, el: e }

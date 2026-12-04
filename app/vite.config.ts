@@ -219,7 +219,7 @@ export default defineConfig(({ mode }) => {
       // The demo keeps the default config (wrangler.jsonc, worker/); each product mode names its own (server/).
       // https://developers.cloudflare.com/workers/vite-plugin/reference/api/ (configPath)
       react(), tailwindcss(), cloudflare(product ? { configPath: PRODUCT_CONFIG[mode] } : undefined), keepSourceMapsOut(), writeModuleList(),
-      // S-02b: the sandboxed page Mermaid draws in, the same in the demo and the product (build-support/diagram-frame.ts).
+      // S-02b: the diagram frame's script (Mermaid), the same in the demo and the product (build-support/diagram-frame.ts).
       ...diagramFrame(),
       ...(product ? [keepDemoDeployRedirect(), productHtmlTitle(), writeServerModuleList()] : demoPublicFiles()),
     ],

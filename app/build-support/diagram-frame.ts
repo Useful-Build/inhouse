@@ -1,64 +1,43 @@
-// The diagram frame's page (S-02b): one self-contained HTML document, served at /diagram-frame, that holds Mermaid and the
-// frame's own script (src/diagram-frame/main.ts) as one inline script, and the app's Geist font as a data: font. It loads
-// nothing: its first tag is the same no-network stamp an HTML file gets (shared/files/safe-markup.ts HTML_STAMP: the CSP,
-// DNS prefetch off, WebRTC taken away), and public/_headers serves it with that CSP plus `sandbox allow-scripts` and
-// `frame-ancestors 'self'` (DIAGRAM_FRAME_HEADERS, which build-support/diagram-frame.test.ts pins against the file).
-// Both the demo and the product build emit it (vite.config.ts), and the dev server builds it on the first request.
+// The diagram frame's script (S-02b): Mermaid and the frame's own code (src/diagram-frame/main.ts) as one classic script,
+// with the app's Geist font in it as bytes (the frame makes it a FontFace from them: no font fetch, which the app's
+// inherited `font-src 'self'` would not allow from data: anyway). Served at DIAGRAM_FRAME_SCRIPT (`/diagram-frame.js`).
+// There is no frame page to serve (round 3): the app writes the frame's document itself, as a `srcdoc`, so no navigation
+// of the frame can be to an address the app's frame policy allows (src/screens/chat/markdown/diagram-frame.ts). Both the
+// demo and the product build emit the script (vite.config.ts), and the dev server builds it on the first request.
 import { readFileSync } from 'node:fs'
-import { Script } from 'node:vm'
 import { fileURLToPath } from 'node:url'
 import { rolldown } from 'rolldown'
 import type { Plugin } from 'vite'
-import { HTML_FILE_CSP, HTML_STAMP } from '../shared/files/safe-markup.ts'
-import { DIAGRAM_FRAME_URL } from '../shared/diagram-types.ts'
+import { DIAGRAM_FRAME_SCRIPT } from '../shared/diagram-types.ts'
 
 const ENTRY = fileURLToPath(new URL('../src/diagram-frame/main.ts', import.meta.url))
 const GEIST = fileURLToPath(new URL('../public/fonts/geist-variable.woff2', import.meta.url))
-/** The file in the client output; static assets serve `/diagram-frame.html` at DIAGRAM_FRAME_URL (`/diagram-frame`). */
-export const DIAGRAM_FRAME_FILE = `${DIAGRAM_FRAME_URL.slice(1)}.html`
+/** The file in the client output, served at DIAGRAM_FRAME_SCRIPT. */
+export const DIAGRAM_FRAME_FILE = DIAGRAM_FRAME_SCRIPT.slice(1)
+/** The global the script's first line sets to Geist's bytes (base64), for src/diagram-frame/main.ts. */
+export const FONT_GLOBAL = '__INHOUSE_DIAGRAM_FONT__'
 
 /**
- * The headers the page is served with (public/_headers' DIAGRAM_FRAME_URL block replaces the site's CSP with this one).
- * The HTML file policy (no network: inline script and style, data: fonts and images, nothing else), plus what only a
- * header can carry: framed only by the app, and sandboxed even when opened on its own. Revalidated on each load (it has
- * no hash in its name), so a release's new Mermaid reaches the next page load.
+ * The headers the script is served with (public/_headers' DIAGRAM_FRAME_SCRIPT block, which a unit test pins to this):
+ * revalidated on each load, so a release's new Mermaid reaches the next page load. No Cross-Origin-Resource-Policy: the
+ * frame's origin is opaque, so to it this is a cross-origin script.
  */
-export const DIAGRAM_FRAME_HEADERS: Readonly<Record<string, string>> = {
-  'Content-Security-Policy': `${HTML_FILE_CSP}; frame-ancestors 'self'; sandbox allow-scripts`,
-  'Cross-Origin-Resource-Policy': 'same-origin',
-  'X-DNS-Prefetch-Control': 'off',
+export const DIAGRAM_FRAME_SCRIPT_HEADERS: Readonly<Record<string, string>> = {
   'Cache-Control': 'public, max-age=0, must-revalidate',
 }
 
-/**
- * `code` as an inline script. The HTML parser ends a script at `</script` and reads `<!--` then `<script` inside one as a
- * nested script, so every `<` that starts one of those becomes `\x3C`, which reads as `<` inside a JS string, template or
- * regular expression and is inert in a comment. Anywhere else it would be a syntax error, so the result is compiled (not
- * run) to prove it still parses: a bundle the escape broke fails the build instead of the page.
- */
-export function inlineScript(code: string): string {
-  const safe = code.replace(/<(?=\/script|!--|script)/gi, '\\x3C')
-  new Script(safe, { filename: 'diagram-frame.js' })
-  return `<script>${safe}</script>`
-}
+/** The script's first line: Geist's bytes, as base64 (letters, digits, `+`, `/` and `=`: nothing that needs escaping). */
+export const fontBanner = (font: Uint8Array) => `var ${FONT_GLOBAL}=${JSON.stringify(Buffer.from(font).toString('base64'))};`
 
-/** The page around the bundled script, with the font as data (the CSP allows `data:` fonts and nothing else). */
-export function framePage(code: string, font: Uint8Array): string {
-  const css = '@font-face{font-family:"Geist";src:url(data:font/woff2;base64,' + Buffer.from(font).toString('base64') + ') format("woff2");font-weight:100 900}' +
-    // As index.css: SVG text shows `-->` as typed. Mermaid measures some labels in a throwaway <svg> on <body>.
-    'html,body{margin:0}svg text{font-variant-ligatures:none}'
-  return `<!DOCTYPE html>${HTML_STAMP}<meta charset="utf-8"><title>Diagram</title><style>${css}</style>${inlineScript(code)}`
-}
-
-/** src/diagram-frame/main.ts with Mermaid, as one classic script (no chunks: the frame can't fetch any). */
-export async function bundleFrameScript(): Promise<string> {
+/** src/diagram-frame/main.ts with Mermaid, as one classic script (no chunks: the frame can fetch nothing else). */
+export async function buildFrameScript(font: Uint8Array = readFileSync(GEIST)): Promise<string> {
   const bundle = await rolldown({
     input: ENTRY,
     platform: 'browser',
     transform: { define: { 'process.env.NODE_ENV': '"production"' } },
   })
   try {
-    const { output } = await bundle.generate({ format: 'iife', codeSplitting: false, minify: true })
+    const { output } = await bundle.generate({ format: 'iife', codeSplitting: false, minify: true, banner: fontBanner(font) })
     if (output.length !== 1 || output[0].type !== 'chunk') throw new Error(`diagram frame: expected one script, got ${output.length} files`)
     return output[0].code
   } finally {
@@ -66,32 +45,29 @@ export async function bundleFrameScript(): Promise<string> {
   }
 }
 
-export const buildFramePage = async () => framePage(await bundleFrameScript(), readFileSync(GEIST))
-
-/** Emits the page in every build (demo and product), and serves it from the dev server with its headers. */
+/** Emits the script in every build (demo and product), and serves it from the dev server with its headers. */
 export function diagramFrame(): Plugin[] {
   const emit: Plugin = {
     name: 'inhouse:diagram-frame:emit',
     apply: 'build',
     applyToEnvironment: env => env.name === 'client',
     async generateBundle() {
-      this.emitFile({ type: 'asset', fileName: DIAGRAM_FRAME_FILE, source: await buildFramePage() })
+      this.emitFile({ type: 'asset', fileName: DIAGRAM_FRAME_FILE, source: await buildFrameScript() })
     },
   }
-  let page: Promise<string> | undefined
+  let script: Promise<string> | undefined
   const serve: Plugin = {
     name: 'inhouse:diagram-frame:serve',
     apply: 'serve',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        const path = new URL(req.url ?? '/', 'http://localhost').pathname
-        if (path !== DIAGRAM_FRAME_URL && path !== `/${DIAGRAM_FRAME_FILE}`) return next()
+        if (new URL(req.url ?? '/', 'http://localhost').pathname !== DIAGRAM_FRAME_SCRIPT) return next()
         // Built once per dev server (restart it to pick up a change to the frame's script).
-        ;(page ??= buildFramePage()).then(html => {
-          for (const [name, value] of Object.entries(DIAGRAM_FRAME_HEADERS)) res.setHeader(name, value)
-          res.setHeader('Content-Type', 'text/html; charset=utf-8')
-          res.end(html)
-        }, err => { page = undefined; next(err) })
+        ;(script ??= buildFrameScript()).then(code => {
+          for (const [name, value] of Object.entries(DIAGRAM_FRAME_SCRIPT_HEADERS)) res.setHeader(name, value)
+          res.setHeader('Content-Type', 'text/javascript; charset=utf-8')
+          res.end(code)
+        }, err => { script = undefined; next(err) })
       })
     },
   }

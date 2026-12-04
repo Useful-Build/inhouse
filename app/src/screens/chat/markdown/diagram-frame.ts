@@ -1,18 +1,23 @@
 // The app's side of the diagram frame (S-02b): Mermaid draws inside a sandboxed iframe, never in the app's own page.
-// - The frame is `sandbox="allow-scripts"` with no `allow-same-origin`: its origin is opaque, so it can't read the app's
-//   page, cookies, storage or sign-in, and its page's CSP (public/_headers, and the same policy as its first tag) stops
-//   every fetch it could make. Whatever a diagram makes Mermaid try while it lays the figure out loads nothing.
-// - Its window sends one message: `ready`, from that frame's window, with the opaque origin (`"null"`), carrying one
-//   MessagePort. Every draw and answer then goes over that port, which the frame's own page made: a page the frame was
+// - The frame is two pages the app writes itself, as `srcdoc`, so neither is an address (round 3):
+//   - the wrapper: an unsandboxed page that runs nothing and holds only the frame policy (framePolicy), whose
+//     `frame-src 'none'` refuses every navigation of the frame inside it before it reaches the network. The app's own
+//     policy can't say that: it frames the Library's same-origin previews, so its `frame-src` allows `'self'`;
+//   - inside it, the drawing frame: `sandbox="allow-scripts"` with no `allow-same-origin`, so its origin is opaque and it
+//     can't read the app's page, cookies or storage, can't open a window and can't navigate the app or the wrapper. Its
+//     page loads one script (DIAGRAM_FRAME_SCRIPT, by its exact address) and nothing else: it inherits the app's policy
+//     and the wrapper's, and carries the frame policy itself too.
+// - Its window sends one message: `ready`, from the drawing frame's window, with the opaque origin (`"null"`), carrying
+//   one MessagePort. Every draw and answer then goes over that port, which the frame's own page made: a page the frame was
 //   made to navigate to holds no end of it, so it can't answer a draw (round 1). Any other window's message (another
 //   frame of the app's, say) is ignored; anything else from the frame's window, a port message in any shape but an
-//   answer diagram-protocol.ts reads, an answer nobody asked for, or a second page load (the frame navigated itself) ends
-//   that frame: it is removed, the draw in flight fails, and the next draw starts a fresh one.
+//   answer diagram-protocol.ts reads, an answer nobody asked for, or another page load in either frame ends the frame:
+//   it is removed, the draw in flight fails, and the next draw starts a fresh one.
 // - Sizes are checked before anything is sent: a source over MAX_SOURCE fails at once (it is never posted), and the
 //   frame checks a figure against MAX_SVG before it posts it. The reader checks every answer's size before it is used.
 // - The figure it returns is untrusted markup: the engine runs it through tidySvg before it is shown or saved.
 // One frame serves every draw, one at a time (the engine queues them). It is made on the first draw, not on import.
-import { DIAGRAM_FRAME_URL, MAX_SOURCE, readDrawRequest, readFrameMessage } from './diagram-protocol'
+import { DIAGRAM_FRAME_SCRIPT, MAX_SOURCE, readDrawRequest, readFrameMessage } from './diagram-protocol'
 import type { DrawRequest } from './diagram-protocol'
 import { DiagramError } from './diagram-error'
 import type { DiagramTheme } from './diagram-theme'
@@ -22,32 +27,53 @@ export const READY_MS = 60_000
 /** How long one draw may take. A draw that hangs (a pattern that backtracks, say) ends the frame. */
 export const DRAW_MS = 30_000
 
+/**
+ * The policy of both frame pages: the frame's one script by its exact address, inline style, data: images, and nothing
+ * else: no fetch, font, frame, worker, form or `<base>`, and (`frame-src 'none'`) no navigation of a frame inside it.
+ * The font is made from bytes in the script (no fetch).
+ */
+export function framePolicy(scriptUrl: string): string {
+  if (!/^https?:\/\/[^\s;,'"]+$/.test(scriptUrl)) throw new Error(`framePolicy: ${scriptUrl} is not a plain address`)
+  return `default-src 'none'; script-src ${scriptUrl}; style-src 'unsafe-inline'; img-src data:; font-src 'none'; media-src 'none'; ` +
+    "connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'"
+}
+const attr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+const head = (policy: string) => `<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="${attr(policy)}"><meta http-equiv="x-dns-prefetch-control" content="off">`
+/** The wrapper's page: the policy, and nothing that runs. */
+export const wrapperPage = (policy: string) => `${head(policy)}<title>Diagram drawing</title><style>html,body{margin:0;height:100%}</style>`
+/** The drawing frame's page: the policy, then its one script. Mermaid measures text in the font the script loads. */
+export const drawingPage = (policy: string, scriptUrl: string) =>
+  `${head(policy)}<title>Diagram</title><style>html,body{margin:0}svg text{font-variant-ligatures:none}</style><script src="${attr(scriptUrl)}"></script>`
+
 interface Pending { id: string; resolve: (svg: string) => void; reject: (err: Error) => void; timer: ReturnType<typeof setTimeout> }
 interface Frame {
-  iframe: HTMLIFrameElement
+  wrapper: HTMLIFrameElement
+  /** The drawing frame, inside the wrapper once the wrapper has loaded. */
+  inner?: HTMLIFrameElement
   ready: Promise<void>
   /** The frame page's port, from its `ready`; every draw goes over it. */
   port?: MessagePort
-  loads: number
   pending?: Pending
   end: (err: Error) => void
 }
 
 let live: Frame | undefined
 
+const HIDDEN = { position: 'fixed', top: '0', left: '0', width: '100vw', height: '100vh', border: '0', opacity: '0', pointerEvents: 'none', zIndex: '-1' }
+
 function open(): Frame {
-  const iframe = document.createElement('iframe')
-  iframe.setAttribute('sandbox', 'allow-scripts')
-  iframe.referrerPolicy = 'no-referrer'
-  iframe.title = 'Diagram drawing'
-  iframe.tabIndex = -1
-  iframe.inert = true
-  iframe.setAttribute('aria-hidden', 'true')
-  iframe.dataset.diagramFrame = ''
+  const scriptUrl = new URL(DIAGRAM_FRAME_SCRIPT, location.origin).href
+  const policy = framePolicy(scriptUrl)
+  const wrapper = document.createElement('iframe')
+  wrapper.title = 'Diagram drawing'
+  wrapper.tabIndex = -1
+  wrapper.inert = true
+  wrapper.setAttribute('aria-hidden', 'true')
+  wrapper.dataset.diagramFrame = ''
   // Laid out (Mermaid measures text in it) at the width of the page, as when it drew in the page itself, but never seen
   // and never in the way. In the viewport, so the browser doesn't hold back an off-screen frame's work.
-  Object.assign(iframe.style, { position: 'fixed', top: '0', left: '0', width: '100vw', height: '100vh', border: '0', opacity: '0', pointerEvents: 'none', zIndex: '-1' })
-  iframe.src = DIAGRAM_FRAME_URL
+  Object.assign(wrapper.style, HIDDEN)
+  wrapper.srcdoc = wrapperPage(policy)
 
   let markReady!: () => void
   let failReady!: (err: Error) => void
@@ -68,7 +94,8 @@ function open(): Frame {
     else pending.reject(new DiagramError('draw', `Mermaid could not draw it: ${message.message}`))
   }
   const onMessage = (event: MessageEvent) => {
-    if (event.source !== iframe.contentWindow || iframe.contentWindow === null) return
+    const source = frame.inner?.contentWindow
+    if (!source || event.source !== source) return
     if (frame.port) return frame.end(new DiagramError('sandbox', 'The diagram frame sent a second message on its window'))
     const message = event.origin === 'null' ? readFrameMessage(event.data) : null
     const port = event.ports.length === 1 ? event.ports[0] : undefined
@@ -79,21 +106,38 @@ function open(): Frame {
     clearTimeout(readyTimer)
     markReady()
   }
-  // The page loads once. Another load means it navigated itself somewhere else: nothing more is sent to it.
-  const onLoad = () => {
-    frame.loads++
-    if (frame.loads > 1) frame.end(new DiagramError('sandbox', 'The diagram frame loaded another page'))
+  // Each page loads once. Another load means it navigated somewhere else (the wrapper's policy refuses any address, so
+  // that is an error page at most): nothing more is sent to it.
+  let wrapperLoads = 0
+  let innerLoads = 0
+  const onInnerLoad = () => {
+    if (++innerLoads > 1) frame.end(new DiagramError('sandbox', 'The diagram frame loaded another page'))
+  }
+  const onWrapperLoad = () => {
+    if (++wrapperLoads > 1) return frame.end(new DiagramError('sandbox', 'The diagram frame loaded another page'))
+    const doc = wrapper.contentDocument
+    if (!doc?.body) return frame.end(new DiagramError('sandbox', 'The diagram frame did not open'))
+    const inner = doc.createElement('iframe')
+    inner.setAttribute('sandbox', 'allow-scripts')
+    inner.referrerPolicy = 'no-referrer'
+    inner.title = 'Diagram drawing'
+    Object.assign(inner.style, { display: 'block', width: '100%', height: '100%', border: '0' })
+    inner.addEventListener('load', onInnerLoad)
+    inner.srcdoc = drawingPage(policy, scriptUrl)
+    frame.inner = inner
+    doc.body.append(inner)
   }
 
   const frame: Frame = {
-    iframe, ready, loads: 0,
+    wrapper, ready,
     end(err) {
       if (live === frame) live = undefined
       clearTimeout(readyTimer)
       window.removeEventListener('message', onMessage)
-      iframe.removeEventListener('load', onLoad)
+      wrapper.removeEventListener('load', onWrapperLoad)
+      frame.inner?.removeEventListener('load', onInnerLoad)
       frame.port?.close()
-      iframe.remove()
+      wrapper.remove()
       failReady(err)
       const pending = frame.pending
       frame.pending = undefined
@@ -102,8 +146,8 @@ function open(): Frame {
     },
   }
   window.addEventListener('message', onMessage)
-  iframe.addEventListener('load', onLoad)
-  document.body.append(iframe)
+  wrapper.addEventListener('load', onWrapperLoad)
+  document.body.append(wrapper)
   return frame
 }
 
