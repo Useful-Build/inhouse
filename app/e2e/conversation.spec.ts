@@ -62,7 +62,8 @@ test('Conversation: markdown, scroll-up while streaming, Jump to latest, the tim
   // and how long it took.
   await expect(stepsButtons(page).last()).toContainText(/Checked Shopify · \d+ steps/)
   await expect(log(page)).not.toHaveAttribute('aria-busy', 'true')
-  await expect(log(page).locator('blockquote')).toContainText("Amazon orders aren't in this query")
+  // S-26: the demo's web list doesn't hold orders.example.test, so its address shows as text after the label.
+  await expect(log(page).locator('blockquote')).toContainText("Amazon orders (https://orders.example.test/) aren't in this query")
   await expect(log(page).getByRole('link', { name: 'Amazon orders' })).toHaveCount(0)
   await stepsButtons(page).last().click()
   await expect(stepsButtons(page).last()).toHaveAttribute('aria-expanded', 'true')

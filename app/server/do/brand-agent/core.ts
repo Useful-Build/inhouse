@@ -1315,7 +1315,7 @@ export class AgentCore {
     const at = { iso: new Date(now).toISOString(), ms: now }
     for (const b of blocks) {
       if (b.kind === 'text') {
-        this.emit(t.run_id, t.turn_id, { type: 'part', turnId: t.turn_id, messageId: `${t.turn_id}.${parts}`, part: { type: 'text', text: b.text }, model: t.picker_id, at })
+        this.emit(t.run_id, t.turn_id, { type: 'part', turnId: t.turn_id, messageId: `${t.turn_id}.${parts}`, part: { type: 'text', text: b.text, ...(b.linksChecked === true ? { linksChecked: true as const } : {}) }, model: t.picker_id, at })
         parts++
       } else {
         this.emit(t.run_id, t.turn_id, { type: 'step', turnId: t.turn_id, stepId: `${t.turn_id}.s${steps}`, label: b.label, tool: b.tool, ...(b.app !== undefined ? { app: b.app } : {}) })
@@ -1666,6 +1666,22 @@ export class AgentCore {
       return true
     }
     return false
+  }
+
+  /**
+   * S-26: the links a person typed in their own messages in `turnId`'s chat (`typedLinksOf` over each person turn's own
+   * text: never a quote, an attachment, a task's, a job's or a question's text, nor another chat's), in any reading mode
+   * and whether read or not. The answer check keeps an address that is exactly one of them (egress/answer-links.ts).
+   * None for a turn it doesn't know.
+   */
+  chatTypedLinks(turnId: string): string[] {
+    const chat = this.turn(turnId)?.chat_id
+    if (chat === undefined) return []
+    const out = new Set<string>()
+    for (const r of this.sql.exec<{ text: string }>("SELECT text FROM turns WHERE chat_id = ? AND source = 'person' ORDER BY created_at_ms", chat).toArray()) {
+      for (const l of typedLinksOf(r.text)) out.add(l)
+    }
+    return [...out]
   }
 
   /**

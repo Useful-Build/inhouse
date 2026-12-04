@@ -386,6 +386,10 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   async claimTypedLink(runner: string, link: string): Promise<boolean> {
     return this.core.claimTypedLink(runner, link)
   }
+  /** S-26: the links a person typed in the turn's chat (core.ts `chatTypedLinks`), which the answer check keeps. */
+  async chatTypedLinks(turnId: string): Promise<string[]> {
+    return this.core.chatTypedLinks(turnId)
+  }
   /** Keep the last failure in this object's flags so a D1 write failure is observable after D1 recovers. */
   async noteEgressRecordFailure(): Promise<void> {
     this.ctx.storage.sql.exec(

@@ -119,3 +119,26 @@ describe('the links stored are exactly the message\'s', () => {
       expect(stored === null ? [] : JSON.parse(stored)).toEqual(typedLinksOf(text))
     }))
 })
+
+// S-26 (PR #921 round 1): the answer check keeps an address the person typed in this chat exactly (egress/answer-links.ts).
+describe('the links a person typed in a turn\'s chat (chatTypedLinks)', () => {
+  it('every person message in the chat counts, in any reading mode, read or not; never a quote, a task\'s text or another chat', () => inAgent(async h => {
+    const first = turnId(await send(h, 'k1', `Read ${A}`, {}, `quoted ${B}`))
+    await settle()
+    expect(h.core.claimTypedLink('runner-0', A)).toBe(true)
+    await h.push(first, ...fullAnswer('Done.', 1))
+    await settle()
+    const second = turnId(await send(h, 'k2', 'And https://notes.example.net/x?id=1 too', { webFetchTyped: false, webFetchDomains: [] }))
+    await d1Chat('c_other', MEMBER)
+    await send(h, 'k3', 'Other chat: https://other.example.net/y', { chatId: 'c_other' })
+    const t: SubmitTurn = {
+      chatId: 'c_typed', by: { kind: 'person', memberId: MEMBER }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium',
+      sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: ['docs.example.com'], webFetchTyped: true,
+      input: { clientTurnKey: 'k-task', text: 'Task: https://task.example.net/z', priority: 'next', model: 'sonnet', attachments: [] },
+    }
+    await h.core.submitTurn(t, { source: 'action' })
+    expect(h.core.chatTypedLinks(second).sort()).toEqual([A, 'https://notes.example.net/x?id=1'].sort())
+    expect(h.core.chatTypedLinks(first).sort()).toEqual([A, 'https://notes.example.net/x?id=1'].sort())
+    expect(h.core.chatTypedLinks('t_unknown')).toEqual([])
+  }))
+})

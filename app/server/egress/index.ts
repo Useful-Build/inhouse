@@ -4,6 +4,7 @@
 // ids only from the grant, request and response headers by allowlist, no redirects followed, pinned upstreams, logs
 // without tokens, hashes, keys or bodies.
 import { WorkerEntrypoint } from 'cloudflare:workers'
+import { brandAgent } from '../do/brand-agent/client.ts'
 import { EGRESS_ROUTES, hashRunToken } from '../do/brand-agent/tokens.ts'
 import type { EgressRoute } from '../do/brand-agent/tokens.ts'
 import { newFileId } from '../files-io/bytes.ts'
@@ -216,6 +217,9 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     settings: () => brandSettings(env.DB),
     bucket: env.FILES,
     db: env.DB,
+    // Stage 2 S-26: the answer-side link check reads the same taint store the captures write.
+    answerUrlLeaks: (url, written) => taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()).checkUrl(url, written),
+    typedLinks: turnId => brandAgent(env).chatTypedLinks(turnId),
     files: fileStore({ db: env.DB, bucket: env.FILES }),
     newFileId,
     // W6's `inhouse` MCP server (server/mcp/server/index.ts), acting as the grant's member only.

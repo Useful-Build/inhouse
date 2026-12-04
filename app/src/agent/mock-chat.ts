@@ -395,7 +395,10 @@ export class ChatEngine {
     const written: { messageId: string; part: MessagePart; at: Instant }[] = []
     let n = 0
     /** A part of the answer, as the server sends it: the next message id of the turn. */
-    const emitPart = (part: MessagePart) => {
+    const emitPart = (made: MessagePart) => {
+      // S-26: the server marks every answer text it checked for leaking addresses before storing it; the demo's texts
+      // stand for such texts, so a blocked link shows its address as text as it does live.
+      const part: MessagePart = made.type === 'text' ? { ...made, linksChecked: true } : made
       const at = this.nowInstant()
       written.push({ messageId: `${turn.turnId}.${n++}`, part, at })
       this.emit(run, { type: 'part', turnId: turn.turnId, messageId: `${turn.turnId}.${n - 1}`, part, model: input.model, at })
@@ -648,7 +651,7 @@ export class ChatEngine {
           return
         }
         const at = this.nowInstant()
-        const part: MessagePart = { type: 'text', text: plan.carryOnText }
+        const part: MessagePart = { type: 'text', text: plan.carryOnText, linksChecked: true }
         const msgId = `${contTurnId}.0`
         this.emit(run, { type: 'part', turnId: contTurnId, messageId: msgId, part, model, at })
         this.finish(run, contTurn, 'done')

@@ -83,7 +83,7 @@ export function ApprovalCard({ problemId }: { problemId: string }) {
  * region, so while words are still coming the part tells the log it is busy (`onBusy`, which sets aria-busy on the log
  * itself: the one place a screen reader looks), and the whole text is announced once, when it is all there.
  */
-function TextPart({ id, chat, text, animate, streaming, webFetchHosts, onBusy }: { id: string; chat: string | undefined; text: string; animate: boolean; streaming: boolean; webFetchHosts?: string; onBusy?: (id: string, busy: boolean) => void }) {
+function TextPart({ id, chat, text, linksChecked, animate, streaming, webFetchHosts, onBusy }: { id: string; chat: string | undefined; text: string; linksChecked: boolean; animate: boolean; streaming: boolean; webFetchHosts?: string; onBusy?: (id: string, busy: boolean) => void }) {
   const { shown, done } = useRevealed(text, animate, chat === undefined ? undefined : { chat, id })
   useLayoutEffect(() => {
     if (done || !onBusy) return
@@ -97,7 +97,7 @@ function TextPart({ id, chat, text, animate, streaming, webFetchHosts, onBusy }:
   // show, and an empty part is shorter than that line, so the thread got shorter for a frame and a view held at the very end
   // (a question pinned) was pulled up and put back.
   return (
-    <div className={cn('max-w-answer-measure min-w-0 text-md leading-reading text-pretty wrap-anywhere', !done && 'min-h-lh')}><Markdown text={shown} linkHosts={linkHosts} live={live} /></div>
+    <div className={cn('max-w-answer-measure min-w-0 text-md leading-reading text-pretty wrap-anywhere', !done && 'min-h-lh')}><Markdown text={shown} linkHosts={linkHosts} live={live} linksChecked={linksChecked} /></div>
   )
 }
 
@@ -114,7 +114,7 @@ export function AgentPart({ part, trace, id, chat, animate = false, streaming = 
 
   switch (part.type) {
     case 'text':
-      return <TextPart id={id} chat={chat} text={part.text} animate={animate} streaming={streaming} webFetchHosts={agent.settings['t:webfetch']} onBusy={onBusy} />
+      return <TextPart id={id} chat={chat} text={part.text} linksChecked={part.linksChecked === true} animate={animate} streaming={streaming} webFetchHosts={agent.settings['t:webfetch']} onBusy={onBusy} />
 
     case 'table': {
       const t = part.table
