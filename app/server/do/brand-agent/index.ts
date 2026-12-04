@@ -24,7 +24,7 @@ import type { CardFactsRequest, ConnectGateway } from '../../../hub/index/contra
 import { questionWaits } from '../../questions/agent.ts'
 import { AgentCore } from './core.ts'
 import type {
-  Actor, AdmitActionAnswer, AdmitAnswer, AskWaitAnswer, BrandAgentParts, BrandAgentPorts, BrandAgentRpc, DeferDecision, DrainState, LeaseAnswer, ModelCallUsage, ModelCallWorst, PersonDataAnswer,
+  Actor, AdmitActionAnswer, AdmitAnswer, AskWaitAnswer, BrandAgentParts, BrandAgentPorts, BrandAgentRpc, DeferDecision, DrainState, LeaseAnswer, ModelCallEnd, ModelCallUsage, ModelCallWorst, PersonDataAnswer,
   PoolHealth, Refusal, RunScope, RunsHealth, SubmitTurn,
 } from './ports.ts'
 import { createAgentTables } from './schema.ts'
@@ -218,10 +218,14 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   async admitModelCall(turnId: string, callId: string, worst: ModelCallWorst): Promise<AdmitAnswer> {
     return this.core.admitModelCall(turnId, callId, worst)
   }
+  /** The most a lone call may hold now, asked before admission (S-45, gate.ts `room`); null: no clamp. */
+  async modelRoom(turnId: string, worstMicro: number): Promise<number | null> {
+    return this.core.modelRoom(turnId, worstMicro)
+  }
   async renewModelCall(turnId: string, callId: string, usage: ModelCallUsage): Promise<LeaseAnswer> {
     return this.core.renewModelCall(turnId, callId, usage)
   }
-  async releaseModelCall(turnId: string, callId: string, end: { usage: ModelCallUsage; cut: boolean }): Promise<LeaseAnswer> {
+  async releaseModelCall(turnId: string, callId: string, end: ModelCallEnd): Promise<LeaseAnswer> {
     return this.core.releaseModelCall(turnId, callId, end)
   }
   async writeToolCall(turnId: string, n: number, entry: AuditEntry): Promise<void> {

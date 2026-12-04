@@ -1,5 +1,5 @@
-// The fake ledger and W4's real one keep one contract (A4, 2026-11-20): one script of reserve, extend, close, settle and
-// release, with the refusal edges, run against `FakeUsageLedger` (cap mode) and `createUsageLedger` on D1. Every answer
+// The fake ledger and W4's real one keep one contract (A4, 2026-11-20): one script of reserve, extend, close, settle,
+// release and headroom, with the refusal edges, run against `FakeUsageLedger` (cap mode) and `createUsageLedger` on D1. Every answer
 // and the end state are written here from W4's rules (design 9 and #154's rounds: the start hold, the $0.05 unit, the
 // cap and ceiling refusals, idempotence, finality), and both must give exactly them. Ways it can fail: the fake answers
 // a refusal, an idempotent retry, a final turn or an unknown turn differently from the ledger, or ends with other money.
@@ -19,6 +19,7 @@ type Step =
   | { op: 'close'; turn: string; call: string; actual: number; hold: number; want: unknown }
   | { op: 'settle'; turn: string; micro: number; want: unknown }
   | { op: 'release'; turn: string; want: unknown }
+  | { op: 'headroom'; turn: string; want: unknown }
 
 /** A throw, by class: storage down (resent by the BrandAgent) or the ledger refusing for good (dropped). */
 const REFUSED = 'refused'
@@ -35,10 +36,13 @@ const SCRIPT: Step[] = [
   { op: 'reserve', turn: 'tD', want: { reservedMicro: 250_000 } }, // 1M
   // Nothing left, but the cap minus spend fits one: others' holds block it.
   { op: 'reserve', turn: 'tE', want: { refused: 'budget_busy' } },
+  // S-45: what extend would grant now. The month is full.
+  { op: 'headroom', turn: 'tA', want: 0 },
   { op: 'reserve', turn: 'tA', want: { reservedMicro: 250_000 } }, // idempotent
   // 120k rounds up to 150k; the month is full: others' holds (`held`), the turn's own money would fit.
   { op: 'extend', turn: 'tA', call: 'a1', need: 120_000, want: { refused: 'held', ledgerHold: 250_000 } },
   { op: 'release', turn: 'tD', want: undefined }, // 750k / 0, tD booked 0
+  { op: 'headroom', turn: 'tA', want: 250_000 },
   { op: 'extend', turn: 'tA', call: 'a1', need: 120_000, want: { ok: true, ledgerHold: 400_000 } }, // 900k
   { op: 'extend', turn: 'tA', call: 'a1', need: 120_000, want: { ok: true, ledgerHold: 400_000 } }, // a retry: once
   // An extended call not closed: release refuses (its cost would be lost).
@@ -49,11 +53,14 @@ const SCRIPT: Step[] = [
   // A close never raises the hold; a call admitted without an extend closes too.
   { op: 'close', turn: 'tA', call: 'a2', actual: 30_000, hold: 280_000, want: { ledgerHold: 280_000 } }, // 780k
   { op: 'settle', turn: 'tA', micro: 120_000, want: undefined }, // 500k / 120k
+  { op: 'headroom', turn: 'tA', want: 0 }, // final
   { op: 'close', turn: 'tA', call: 'a3', actual: 5, hold: 5, want: { ledgerHold: 0 } },
   { op: 'extend', turn: 'tA', call: 'a4', need: 50_000, want: { refused: 'turn_budget', ledgerHold: 0 } },
   { op: 'settle', turn: 'tA', micro: 999, want: undefined }, // final: nothing
   { op: 'release', turn: 'tA', want: undefined }, // final: nothing
   { op: 'reserve', turn: 'tE', want: { reservedMicro: 250_000 } }, // 750k / 120k
+  // 1M − 120k − 750k = 130k, rounded down to the unit.
+  { op: 'headroom', turn: 'tC', want: 100_000 },
   // 380,001 rounds up to 400k; others' holds block it, its own money wouldn't (1M − 120k − 250k = 630k).
   { op: 'extend', turn: 'tC', call: 'c1', need: 380_001, want: { refused: 'held', ledgerHold: 250_000 } },
   // 700k is more than the cap leaves even with no other hold: `cap_reached`.
@@ -64,14 +71,19 @@ const SCRIPT: Step[] = [
   { op: 'release', turn: 'tZ', want: undefined },
   { op: 'close', turn: 'tZ', call: 'z1', actual: 1, hold: 1, want: REFUSED },
   { op: 'extend', turn: 'tZ', call: 'z1', need: 50_000, want: REFUSED },
+  { op: 'headroom', turn: 'tZ', want: REFUSED },
   // The reserve's cap edge at exact equality: cap − spent = 250k fits a start hold, so others' holds block it.
   { op: 'cap', cap: '$0.37', micro: 370_000 },
   { op: 'reserve', turn: 'tF', want: { refused: 'budget_busy' } },
   // One cent less: the start hold can't fit even with no other hold.
   { op: 'cap', cap: '$0.36', micro: 360_000 },
   { op: 'reserve', turn: 'tF', want: { refused: 'cap_reached' } },
+  // Spent and held past the cap: 360k − 120k − 750k = −510k, rounded down: negative.
+  { op: 'headroom', turn: 'tC', want: -550_000 },
   // Haiku's ceiling is $5.32: 250k + 5.1M passes it, 250k + 5.05M is under it.
   { op: 'cap', cap: '$20', micro: 20_000_000 },
+  // The ceiling binds before the cap: $5.32 − $0.25 = $5.07, rounded down.
+  { op: 'headroom', turn: 'tB', want: 5_050_000 },
   { op: 'extend', turn: 'tB', call: 'b1', need: 5_100_000, want: { refused: 'turn_budget', ledgerHold: 250_000 } },
   { op: 'extend', turn: 'tB', call: 'b1', need: 5_050_000, want: { ok: true, ledgerHold: 5_300_000 } }, // 5.8M
   { op: 'close', turn: 'tB', call: 'b1', actual: 1_000_000, hold: 250_000, want: { ledgerHold: 250_000 } }, // 750k
@@ -100,6 +112,7 @@ async function run(ledger: UsageLedgerPort, setCap: (cap: string, micro: number)
       case 'close': await attempt(() => ledger.close(s.turn, s.call, s.actual, s.hold)); break
       case 'settle': await attempt(() => ledger.settle(s.turn, s.micro, NOV)); break
       case 'release': await attempt(() => ledger.release(s.turn, NOV)); break
+      case 'headroom': await attempt(() => ledger.headroom(s.turn)); break
     }
   }
   return out

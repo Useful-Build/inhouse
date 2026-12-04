@@ -1,0 +1,280 @@
+{
+ "capUsd": 10,
+ "startHoldUsd": 0.25,
+ "maxOutputTokens": 32000,
+ "clampFloorTokens": 2048,
+ "rate": "cacheWrite5m",
+ "models": [
+  {
+   "label": "Max",
+   "name": "Fable 5.2",
+   "perContext": [
+    {
+     "inputTokens": 20000,
+     "call": 1.48,
+     "callAtFloor": 0.28,
+     "callWithSearch": 2.03,
+     "outputShare": 1.28,
+     "fourInFlight": 5.92,
+     "minBalance": 1.5,
+     "minBalanceWithClamp": 0.3,
+     "minBalanceWithSearch": 2.05,
+     "maxTokensAt60Cents": 10000
+    },
+    {
+     "inputTokens": 50000,
+     "call": 1.78,
+     "callAtFloor": 0.58,
+     "callWithSearch": 2.33,
+     "outputShare": 1.28,
+     "fourInFlight": 7.12,
+     "minBalance": 1.8,
+     "minBalanceWithClamp": 0.6,
+     "minBalanceWithSearch": 2.35,
+     "maxTokensAt60Cents": 2500
+    },
+    {
+     "inputTokens": 100000,
+     "call": 2.28,
+     "callAtFloor": 1.08,
+     "callWithSearch": 2.83,
+     "outputShare": 1.28,
+     "fourInFlight": 9.12,
+     "minBalance": 2.3,
+     "minBalanceWithClamp": 1.1,
+     "minBalanceWithSearch": 2.85,
+     "maxTokensAt60Cents": null
+    },
+    {
+     "inputTokens": 200000,
+     "call": 3.28,
+     "callAtFloor": 2.08,
+     "callWithSearch": 3.83,
+     "outputShare": 1.28,
+     "fourInFlight": 13.12,
+     "minBalance": 3.3,
+     "minBalanceWithClamp": 2.1,
+     "minBalanceWithSearch": 3.85,
+     "maxTokensAt60Cents": null
+    },
+    {
+     "inputTokens": 600000,
+     "call": 7.28,
+     "callAtFloor": 6.08,
+     "callWithSearch": 7.83,
+     "outputShare": 1.28,
+     "fourInFlight": 29.12,
+     "minBalance": 7.3,
+     "minBalanceWithClamp": 6.1,
+     "minBalanceWithSearch": 7.85,
+     "maxTokensAt60Cents": null
+    }
+   ]
+  },
+  {
+   "label": "Smart",
+   "name": "Opus 5.5",
+   "perContext": [
+    {
+     "inputTokens": 20000,
+     "call": 0.74,
+     "callAtFloor": 0.14,
+     "callWithSearch": 1.04,
+     "outputShare": 0.64,
+     "fourInFlight": 2.96,
+     "minBalance": 0.75,
+     "minBalanceWithClamp": 0.25,
+     "minBalanceWithSearch": 1.05,
+     "maxTokensAt60Cents": 25000
+    },
+    {
+     "inputTokens": 50000,
+     "call": 0.89,
+     "callAtFloor": 0.29,
+     "callWithSearch": 1.19,
+     "outputShare": 0.64,
+     "fourInFlight": 3.56,
+     "minBalance": 0.9,
+     "minBalanceWithClamp": 0.3,
+     "minBalanceWithSearch": 1.2,
+     "maxTokensAt60Cents": 17500
+    },
+    {
+     "inputTokens": 100000,
+     "call": 1.14,
+     "callAtFloor": 0.54,
+     "callWithSearch": 1.44,
+     "outputShare": 0.64,
+     "fourInFlight": 4.56,
+     "minBalance": 1.15,
+     "minBalanceWithClamp": 0.55,
+     "minBalanceWithSearch": 1.45,
+     "maxTokensAt60Cents": 5000
+    },
+    {
+     "inputTokens": 200000,
+     "call": 1.64,
+     "callAtFloor": 1.04,
+     "callWithSearch": 1.94,
+     "outputShare": 0.64,
+     "fourInFlight": 6.56,
+     "minBalance": 1.65,
+     "minBalanceWithClamp": 1.05,
+     "minBalanceWithSearch": 1.95,
+     "maxTokensAt60Cents": null
+    },
+    {
+     "inputTokens": 600000,
+     "call": 3.64,
+     "callAtFloor": 3.04,
+     "callWithSearch": 3.94,
+     "outputShare": 0.64,
+     "fourInFlight": 14.56,
+     "minBalance": 3.65,
+     "minBalanceWithClamp": 3.05,
+     "minBalanceWithSearch": 3.95,
+     "maxTokensAt60Cents": null
+    }
+   ]
+  },
+  {
+   "label": "Fast",
+   "name": "Sonnet 5.5",
+   "perContext": [
+    {
+     "inputTokens": 20000,
+     "call": 0.37,
+     "callAtFloor": 0.07,
+     "callWithSearch": 0.55,
+     "outputShare": 0.32,
+     "fourInFlight": 1.48,
+     "minBalance": 0.4,
+     "minBalanceWithClamp": 0.25,
+     "minBalanceWithSearch": 0.55,
+     "maxTokensAt60Cents": 32000
+    },
+    {
+     "inputTokens": 50000,
+     "call": 0.45,
+     "callAtFloor": 0.15,
+     "callWithSearch": 0.62,
+     "outputShare": 0.32,
+     "fourInFlight": 1.78,
+     "minBalance": 0.45,
+     "minBalanceWithClamp": 0.25,
+     "minBalanceWithSearch": 0.65,
+     "maxTokensAt60Cents": 32000
+    },
+    {
+     "inputTokens": 100000,
+     "call": 0.57,
+     "callAtFloor": 0.27,
+     "callWithSearch": 0.75,
+     "outputShare": 0.32,
+     "fourInFlight": 2.28,
+     "minBalance": 0.6,
+     "minBalanceWithClamp": 0.3,
+     "minBalanceWithSearch": 0.75,
+     "maxTokensAt60Cents": 32000
+    },
+    {
+     "inputTokens": 200000,
+     "call": 0.82,
+     "callAtFloor": 0.52,
+     "callWithSearch": 1,
+     "outputShare": 0.32,
+     "fourInFlight": 3.28,
+     "minBalance": 0.85,
+     "minBalanceWithClamp": 0.55,
+     "minBalanceWithSearch": 1,
+     "maxTokensAt60Cents": 10000
+    },
+    {
+     "inputTokens": 600000,
+     "call": 1.82,
+     "callAtFloor": 1.52,
+     "callWithSearch": 2,
+     "outputShare": 0.32,
+     "fourInFlight": 7.28,
+     "minBalance": 1.85,
+     "minBalanceWithClamp": 1.55,
+     "minBalanceWithSearch": 2,
+     "maxTokensAt60Cents": null
+    }
+   ]
+  },
+  {
+   "label": "Instant",
+   "name": "Haiku 5.5",
+   "perContext": [
+    {
+     "inputTokens": 20000,
+     "call": 0.02,
+     "callAtFloor": 0,
+     "callWithSearch": 0.07,
+     "outputShare": 0.02,
+     "fourInFlight": 0.07,
+     "minBalance": 0.25,
+     "minBalanceWithClamp": 0.25,
+     "minBalanceWithSearch": 0.25,
+     "maxTokensAt60Cents": 32000
+    },
+    {
+     "inputTokens": 50000,
+     "call": 0.02,
+     "callAtFloor": 0.01,
+     "callWithSearch": 0.08,
+     "outputShare": 0.02,
+     "fourInFlight": 0.09,
+     "minBalance": 0.25,
+     "minBalanceWithClamp": 0.25,
+     "minBalanceWithSearch": 0.25,
+     "maxTokensAt60Cents": 32000
+    },
+    {
+     "inputTokens": 100000,
+     "call": 0.03,
+     "callAtFloor": 0.01,
+     "callWithSearch": 0.22,
+     "outputShare": 0.02,
+     "fourInFlight": 0.11,
+     "minBalance": 0.25,
+     "minBalanceWithClamp": 0.25,
+     "minBalanceWithSearch": 0.25,
+     "maxTokensAt60Cents": 32000
+    },
+    {
+     "inputTokens": 200000,
+     "call": 0.21,
+     "callAtFloor": 0.13,
+     "callWithSearch": 0.29,
+     "outputShare": 0.08,
+     "fourInFlight": 0.82,
+     "minBalance": 0.25,
+     "minBalanceWithClamp": 0.25,
+     "minBalanceWithSearch": 0.3,
+     "maxTokensAt60Cents": 32000
+    },
+    {
+     "inputTokens": 600000,
+     "call": 0.46,
+     "callAtFloor": 0.38,
+     "callWithSearch": 0.54,
+     "outputShare": 0.08,
+     "fourInFlight": 1.82,
+     "minBalance": 0.5,
+     "minBalanceWithClamp": 0.4,
+     "minBalanceWithSearch": 0.55,
+     "maxTokensAt60Cents": 32000
+    }
+   ]
+  }
+ ],
+ "real": {
+  "source": "evals/results/2026-12-02-m6-capability-run/report.json (Sonnet 5.5, medium)",
+  "repeats": 30,
+  "medianUsd": 0.06,
+  "maxUsd": 0.42,
+  "maxOutputTokensInOneRepeat": 19924
+ }
+}

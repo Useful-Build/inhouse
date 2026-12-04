@@ -12,6 +12,11 @@ import type { InputRate, PriceModifiers } from './pricing.ts'
 
 /** The highest `max_tokens` a call may ask for (clamped down to it). */
 export const MAX_OUTPUT_TOKENS = 32_000
+/**
+ * The lowest `max_tokens` a call is clamped down to when its worst case doesn't fit what's left under the cap (S-45):
+ * below it the call is sent as asked and refused, rather than started with too little room to answer.
+ */
+export const MIN_CLAMPED_OUTPUT_TOKENS = 2_048
 /** The most web searches one call may make (`max_uses` clamped down to it, and set to it when absent). */
 export const MAX_SEARCH_USES = 5
 /** Input tokens allowed per search use (search results enter the context inside the call). */

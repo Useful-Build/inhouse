@@ -6,9 +6,11 @@
 //  4. a worst case below the bill it reserves for (except search results beyond the allowance, made up later);
 //  5. the per-turn ceilings drift from the item 22 E2 table, or the shipped catalogue prices fast mode or `us`.
 import { describe, expect, it } from 'vitest'
+import { fc, test } from '@fast-check/vitest'
 import { CATALOG, TURN_CEILING_MICRO } from './catalog.ts'
 import type { Price } from './catalog.ts'
-import { priceUsage, priceWorst } from './pricing.ts'
+import { clampMaxTokens, priceUsage, priceWorst } from './pricing.ts'
+import type { InputRate } from './pricing.ts'
 import type { TokenUsage } from './pricing.ts'
 import { createSseTally, usageOfMessage } from './tally.ts'
 
@@ -143,5 +145,40 @@ describe('the per-turn ceilings (failure 5)', () => {
   it("the gate's own worst case at the input bound matches the single-call figure", () => {
     const at = (apiId: string) => priceWorst(card(apiId), STANDARD, { inputTokens: 700_000, rate: 'cacheWrite1h', maxTokens: 32_000, searchUses: 5 })
     expect([at('claude-fable-5-2'), at('claude-opus-5-5'), at('claude-sonnet-5-5'), at('claude-haiku-5-5')]).toEqual([12_530_000, 6_290_000, 3_170_000, 830_000])
+  })
+})
+
+// S-45: `max_tokens` clamped to the room left under the cap (floor 2,048). Fails if the clamped call's worst case passes
+// the room (the hold would be under the call's real worst case), if a fitting larger value is passed over, or if a call
+// is clamped under the floor or above what it asked for.
+describe('clampMaxTokens (S-45)', () => {
+  const W20K = { inputTokens: 20_000, rate: 'cacheWrite5m' as const, searchUses: 0 }
+  it("house's $10 cap with $0.60 left: an Opus 5.5 call at 20k input clamps 32,000 to 25,000, exactly at the room", () => {
+    // 20,000 × $5 (5-minute write) = $0.10; output $20 per MTok: ($0.60 − $0.10) / $20 per MTok = 25,000 tokens.
+    expect(priceWorst(OPUS, STANDARD, { ...W20K, maxTokens: 32_000 })).toBe(740_000)
+    expect(clampMaxTokens(OPUS, STANDARD, W20K, 32_000, 2_048, 600_000)).toBe(25_000)
+    expect(clampMaxTokens(OPUS, STANDARD, W20K, 32_000, 2_048, 599_999)).toBe(24_999)
+  })
+  it('null when even the floor does not fit, or when the call asked for the floor or less', () => {
+    // At the floor: $0.10 + 2,048 × $20 per MTok = $0.14096 (140,960 micro-USD).
+    expect(clampMaxTokens(OPUS, STANDARD, W20K, 32_000, 2_048, 140_960)).toBe(2_048)
+    expect(clampMaxTokens(OPUS, STANDARD, W20K, 32_000, 2_048, 140_959)).toBeNull()
+    expect(clampMaxTokens(OPUS, STANDARD, W20K, 2_048, 2_048, 10_000_000)).toBeNull()
+  })
+  test.prop([
+    fc.constantFrom(...CATALOG.map(m => m.price!)), fc.integer({ min: 0, max: 650_000 }), fc.constantFrom<InputRate>('input', 'cacheWrite5m', 'cacheWrite1h'),
+    fc.integer({ min: 0, max: 5 }), fc.integer({ min: 1, max: 32_000 }), fc.integer({ min: 0, max: 20_000_000 }),
+  ])('the clamped worst case fits the room, is the largest that does, and stays in [floor, asked)', (price, inputTokens, rate, searchUses, asked, room) => {
+    const w = { inputTokens, rate, searchUses }
+    const at = (maxTokens: number) => priceWorst(price, STANDARD, { ...w, maxTokens })
+    const m = clampMaxTokens(price, STANDARD, w, asked, 2_048, room)
+    if (m === null) {
+      expect(asked <= 2_048 || at(2_048) > room).toBe(true)
+      return
+    }
+    expect(m).toBeGreaterThanOrEqual(2_048)
+    expect(m).toBeLessThan(asked)
+    expect(at(m)).toBeLessThanOrEqual(room)
+    if (m + 1 < asked) expect(at(m + 1)).toBeGreaterThan(room)
   })
 })
