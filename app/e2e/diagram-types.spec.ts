@@ -151,6 +151,18 @@ async function navProbes(page: Page): Promise<string[]> {
   return reached
 }
 
+/**
+ * Control (round 3): the page itself goes to a probe address like `target` (same place, `control` for its last part)
+ * and the route records it, so an empty record later is a refusal, not a route that never matches. Run before the test
+ * opens the app: the route stops the load, and the page is left on an error page.
+ */
+async function probeControl(page: Page, reached: string[], target: string) {
+  const control = target.replace(/\?.*$/, '').replace(/[^/]+$/, 'control')
+  await expect(page.goto(control)).rejects.toThrow()
+  expect(reached.map(u => new URL(u)).map(u => [u.host === NAV_PROBE_HOST, u.pathname])).toEqual([[control.startsWith('https://'), `${NAV_PROBE_PATH}control`]])
+  reached.length = 0
+}
+
 /** Asks for the demo's chart answer and waits for both its figures: the diagram frame is then open. */
 async function twoFigures(page: Page) {
   await ask(page, 'Show me a chart of revenue by channel')
@@ -168,6 +180,7 @@ async function twoFigures(page: Page) {
 for (const [where, target] of [['another site', `https://${NAV_PROBE_HOST}${NAV_PROBE_PATH}off?data=figure`], ["the app's own origin", `${NAV_PROBE_PATH}same?data=figure`]] as const) {
   test(`Diagram frame: script in the frame that navigates it to ${where} reaches no network, and the app ends the frame`, async ({ page }) => {
     const reached = await navProbes(page)
+    await probeControl(page, reached, target)
     const cards = await twoFigures(page)
     const frame = await drawingFrame(page)
     // A navigation starts after the script that asks for it returns, so this evaluate answers first.
@@ -183,6 +196,8 @@ for (const [where, target] of [['another site', `https://${NAV_PROBE_HOST}${NAV_
 // Round 3: nor can script in the frame open a window, or navigate the app (the top page) or the wrapper around it.
 test('Diagram frame: script in the frame opens no window and navigates neither the app nor the wrapper', async ({ page }) => {
   const reached = await navProbes(page)
+  await probeControl(page, reached, `${NAV_PROBE_PATH}open`)
+  await probeControl(page, reached, `https://${NAV_PROBE_HOST}${NAV_PROBE_PATH}open`)
   const popups: string[] = []
   page.context().on('page', p => { popups.push(p.url()) })
   await twoFigures(page)

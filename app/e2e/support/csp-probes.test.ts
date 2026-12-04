@@ -1,20 +1,28 @@
 // The CSP guard's exemptions (S-02b round 1). Ways it could break, written first: it lets through every violation on the
 // diagram frame's page (a frame that breaks its own policy for any other reason would go unseen); it lets through a
 // fetch-probe address blocked on the app's own page (that would mean a figure reached the app with an address in it).
+// Round 3: the hostile classDef's `/hostile-` address is the frame's to stop too; nothing is let through on the app's
+// page, the navigation probe included; a probe-like path that is not a probe's prefix is not let through.
 import { describe, expect, it } from 'vitest'
-import { isProbeViolation } from './csp-probes.ts'
+import { FRAME_PAGE, isProbeViolation } from './csp-probes.ts'
 import type { Violation } from './csp-probes.ts'
 
 const FRAME = 'about:srcdoc'
+const APP_FRAME = 'http://localhost:5193/library/preview'
 const APP = 'http://localhost:5193/?demo#/today'
 const v = (blocked: string, page: string, directive = 'img-src'): Violation => ({ directive, blocked, source: ':0', page })
 
 describe('the CSP violations the guard lets through', () => {
+  it("names the frame's page as srcdoc", () => {
+    expect(FRAME_PAGE).toBe(FRAME)
+  })
+
   it.each([
     ['a fetch probe stopped on the diagram frame', v('http://localhost:5193/fetch-probe/image-shape', FRAME)],
     ['the navigation probe stopped by the frame wrapper', v('https://nav-probe.invalid/nav-probe/off?data=figure', FRAME, 'frame-src')],
     ['the same-origin navigation probe stopped by the frame wrapper', v('http://localhost:5193/nav-probe/same?data=figure', FRAME, 'frame-src')],
-    ['the navigation probe, reported by origin alone', v('https://nav-probe.invalid', APP, 'frame-src')],
+    ['the navigation probe, reported by origin alone', v('https://nav-probe.invalid', FRAME, 'frame-src')],
+    ["a hostile classDef's style address stopped on the diagram frame", v('http://localhost:5193/hostile-classdef', FRAME)],
   ])('lets through %s', (_, violation) => {
     expect(isProbeViolation(violation)).toBe(true)
   })
@@ -27,6 +35,11 @@ describe('the CSP violations the guard lets through', () => {
     ['a fetch probe stopped on the app page', v('http://localhost:5193/fetch-probe/image-shape', APP)],
     ['a fetch probe stopped on a page served at an address', v('http://localhost:5193/fetch-probe/image-shape', 'http://localhost:5193/library/x')],
     ['anything on the app page', v('https://evil.example/', APP, 'connect-src')],
+    ['the navigation probe stopped on the app page', v('https://nav-probe.invalid/nav-probe/off', APP, 'frame-src')],
+    ['the navigation probe, by origin alone, on the app page', v('https://nav-probe.invalid', APP, 'frame-src')],
+    ['a hostile style address stopped on the app page', v('http://localhost:5193/hostile-classdef', APP)],
+    ['a probe address on a framed app page', v('http://localhost:5193/fetch-probe/x', APP_FRAME)],
+    ['a path that only contains a probe prefix', v('http://localhost:5193/x/fetch-probe/y', FRAME)],
   ])('fails the test on %s', (_, violation) => {
     expect(isProbeViolation(violation)).toBe(false)
   })

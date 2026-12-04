@@ -62,10 +62,11 @@ const INNER_CSS = /^(?:display|visibility|transform(?:-origin|-box)?|translate|r
 export const FIGURE_CLASS_PREFIX = 'ih-fig-'
 const prefixClasses = (value: string) => value.split(/\s+/).filter(Boolean).map(c => `${FIGURE_CLASS_PREFIX}${c}`).join(' ')
 /**
- * A selector with every class in it prefixed: each `.` that starts a class name, outside a quoted string (an attribute
- * selector's value, which the browser always writes quoted).
+ * A selector with every class in it prefixed (each `.` that starts a class name), and each `#id` the figure renamed
+ * (`ids`, see figureIds) written as renamed, outside a quoted string (an attribute selector's value, which the browser
+ * always writes quoted).
  */
-export function prefixSelectorClasses(selector: string): string {
+export function prefixSelectorClasses(selector: string, ids: ReadonlyMap<string, string> = new Map()): string {
   let out = ''
   let quote: string | null = null
   for (let i = 0; i < selector.length; i++) {
@@ -77,8 +78,54 @@ export function prefixSelectorClasses(selector: string): string {
     } else if (c === '"' || c === "'") quote = c
     else if (c === '\\') out += selector[++i] ?? ''
     else if (c === '.' && /^(?:[A-Za-z_\u0080-\uffff]|-[A-Za-z_\u0080-\uffff-]|\\)/.test(selector.slice(i + 1))) out += FIGURE_CLASS_PREFIX
+    else if (c === '#') {
+      const name = /^-?[A-Za-z_][A-Za-z0-9_-]*/.exec(selector.slice(i + 1))?.[0]
+      if (name !== undefined) {
+        out += ids.get(name) ?? name
+        i += name.length
+      }
+    }
   }
   return out
+}
+
+/**
+ * Round 3 (Sonnet, Medium): the figure's ids and the references in it stay its own. An id inside it starts with the
+ * figure's id and `-` or `_` (as Mermaid writes its own), or is renamed to; a `#fragment` (`href`, `url(#...)`) is kept
+ * only when it points at the figure's root or one of those ids. So a figure can't take an id of the app's (`root`), of
+ * another figure's (`ih-diagram-2`), or draw one of the page's elements (`<use href="#app-id">`) into itself.
+ */
+const ID_VALUE = /^[A-Za-z0-9_.:-]{1,200}$/
+const ownedBy = (value: string, figure: string) => value.startsWith(`${figure}-`) || value.startsWith(`${figure}_`)
+/** Attributes that name other elements by id (for a screen reader): none of them is kept. */
+const ID_REFS = new Set(['aria-labelledby', 'aria-describedby', 'aria-details', 'aria-errormessage', 'aria-owns', 'aria-controls', 'aria-flowto', 'aria-activedescendant', 'for'])
+
+/** Each id inside the figure, and the id it is written with. */
+function figureIds(svg: Element, figure: string): Map<string, string> {
+  const ids = new Map<string, string>()
+  for (const el of svg.querySelectorAll('[id]')) {
+    const value = el.getAttribute('id')!
+    if (ID_VALUE.test(value) && !ids.has(value)) ids.set(value, ownedBy(value, figure) ? value : `${figure}-${value}`)
+  }
+  return ids
+}
+
+/** A `#fragment` as written in the figure, or null when it points at anything but the figure's own elements. */
+type Refs = (fragment: string) => string | null
+/** The references a figure's own CSS may keep when its ids aren't known (scopeCss alone): its root and its own ids. */
+const ownRefs = (figure: string): Refs => fragment => {
+  const name = fragment.slice(1)
+  return name === figure || ownedBy(name, figure) ? fragment : null
+}
+/** `value` with every `url(#...)` pointing at the figure's own element; null when one points anywhere else. */
+function localUrls(value: string, refs: Refs): string | null {
+  let foreign = false
+  const out = value.replace(/url\(\s*(['"]?)(#[^'"()\s]*)\1\s*\)/gi, (_m, _q: string, fragment: string) => {
+    const local = refs(fragment)
+    if (local === null) foreign = true
+    return `url(${local ?? ''})`
+  })
+  return foreign ? null : out
 }
 const rootProp = (p: string) => ROOT_CSS.test(p)
 const innerProp = (p: string) => ROOT_CSS.test(p) || INNER_CSS.test(p)
@@ -113,23 +160,25 @@ const escText = (s: string) => s.replace(NOT_XML, '\ufffd').replace(/&/g, '&amp;
 const escAttr = (s: string) => escText(s).replace(/"/g, '&quot;').replace(/\t/g, '&#9;').replace(/\n/g, '&#10;').replace(/\r/g, '&#13;')
 
 /** The listed declarations of a parsed style, written back as `name:value` pairs; any value that names an address goes. */
-function keptDeclarations(style: CSSStyleDeclaration, keep: (property: string) => boolean): string {
+function keptDeclarations(style: CSSStyleDeclaration, keep: (property: string) => boolean, refs: Refs): string {
   const out: string[] = []
   for (let i = 0; i < style.length; i++) {
     const property = style.item(i)
     if (!keep(property)) continue
     const value = style.getPropertyValue(property).trim()
     if (!value || UNSAFE_CSS.test(value) || /[{};]/.test(value)) continue
-    out.push(`${property}:${value}${style.getPropertyPriority(property) ? ' !important' : ''}`)
+    const local = localUrls(value, refs)
+    if (local === null) continue
+    out.push(`${property}:${local}${style.getPropertyPriority(property) ? ' !important' : ''}`)
   }
   return out.join(';')
 }
 
 /** A `style` attribute's listed declarations, parsed by the browser. */
-function keptInline(value: string, keep: (property: string) => boolean): string {
+function keptInline(value: string, keep: (property: string) => boolean, refs: Refs): string {
   const scratch = document.createElementNS(SVG_NS, 'g')
   scratch.setAttribute('style', value)
-  return keptDeclarations(scratch.style, keep)
+  return keptDeclarations(scratch.style, keep, refs)
 }
 
 /** The scope every rule of the figure's CSS is held to: its descendants, or its root itself. */
@@ -141,16 +190,16 @@ const scopes = (id: string) => [`:is(#${id} *):is(`, `#${id}:is(`] as const
  * once for its root with the root's narrower list. The result is parsed again, and refused unless every rule in it is
  * still held to the figure.
  */
-export function scopeCss(css: string, id: string): string {
+export function scopeCss(css: string, id: string, refs: Refs = ownRefs(id), ids: ReadonlyMap<string, string> = new Map()): string {
   const sheet = new CSSStyleSheet()
   sheet.replaceSync(css)
   const [inner, root] = scopes(id)
   const rules: string[] = []
   for (const rule of sheet.cssRules) {
     if (!(rule instanceof CSSStyleRule)) continue
-    const forInner = keptDeclarations(rule.style, innerProp)
-    const forRoot = keptDeclarations(rule.style, rootProp)
-    const selector = prefixSelectorClasses(rule.selectorText)
+    const forInner = keptDeclarations(rule.style, innerProp, refs)
+    const forRoot = keptDeclarations(rule.style, rootProp, refs)
+    const selector = prefixSelectorClasses(rule.selectorText, ids)
     if (forInner) rules.push(`${inner}${selector}){${forInner}}`)
     if (forRoot) rules.push(`${root}${selector}){${forRoot}}`)
   }
@@ -162,8 +211,14 @@ export function scopeCss(css: string, id: string): string {
   return out
 }
 
-/** An element's attributes, rebuilt: plain names, no handler, `href` (or `xlink:href`) only as a #fragment, no address. */
-function keptAttributes(el: Element): [string, string][] {
+/** What rebuilding one figure needs: its id, its ids as written, and where its references may point. */
+interface Figure { id: string; ids: ReadonlyMap<string, string>; refs: Refs }
+
+/**
+ * An element's attributes, rebuilt: plain names, no handler, no address, `href` (or `xlink:href`) only as a #fragment,
+ * ids and references kept to the figure's own, classes prefixed.
+ */
+function keptAttributes(el: Element, figure: Figure): [string, string][] {
   const out: [string, string][] = []
   const seen = new Set<string>()
   const add = (name: string, value: string) => {
@@ -174,14 +229,20 @@ function keptAttributes(el: Element): [string, string][] {
   for (const attr of el.attributes) {
     const href = attr.localName.toLowerCase() === 'href' && (attr.namespaceURI === null || attr.namespaceURI === XLINK_NS)
     if (href) {
-      if (FRAGMENT.test(attr.value.trim())) add('href', attr.value.trim())
+      const local = FRAGMENT.test(attr.value.trim()) ? figure.refs(attr.value.trim()) : null
+      if (local !== null) add('href', local)
       continue
     }
     if (attr.namespaceURI !== null || !PLAIN_NAME.test(attr.name)) continue
     const lower = attr.name.toLowerCase()
-    if (lower.startsWith('on') || lower === 'xmlns') continue
+    if (lower.startsWith('on') || lower === 'xmlns' || ID_REFS.has(lower)) continue
+    if (lower === 'id') {
+      const own = figure.ids.get(attr.value)
+      if (own !== undefined) add('id', own)
+      continue
+    }
     if (lower === 'style') {
-      const style = keptInline(attr.value, innerProp)
+      const style = keptInline(attr.value, innerProp, figure.refs)
       if (style) add('style', style)
       continue
     }
@@ -191,7 +252,8 @@ function keptAttributes(el: Element): [string, string][] {
       if (cls) add('class', cls)
       continue
     }
-    add(attr.name, attr.value)
+    const local = localUrls(attr.value, figure.refs)
+    if (local !== null) add(attr.name, local)
   }
   return out
 }
@@ -199,7 +261,7 @@ function keptAttributes(el: Element): [string, string][] {
 const tag = (name: string, attrs: readonly [string, string][]) => `<${name}${attrs.map(([n, v]) => ` ${n}="${escAttr(v)}"`).join('')}>`
 
 /** What `el` holds, rebuilt (see the head of this file). */
-function rebuildChildren(el: Element, id: string): string {
+function rebuildChildren(el: Element, figure: Figure): string {
   let out = ''
   for (const node of el.childNodes) {
     if (node.nodeType === Node.TEXT_NODE || node.nodeType === Node.CDATA_SECTION_NODE) {
@@ -215,8 +277,8 @@ function rebuildChildren(el: Element, id: string): string {
     // classes on the link itself, so those stay; the address goes (keptAttributes keeps no outside href).
     const written = name === 'a' ? 'g' : name
     if (!FIGURE_ELEMENTS.has(written)) continue
-    const inner = name === 'style' ? escText(scopeCss(node.textContent ?? '', id)) : rebuildChildren(node, id)
-    out += `${tag(written, keptAttributes(node).filter(([n]) => !(name === 'a' && n === 'target')))}${inner}</${written}>`
+    const inner = name === 'style' ? escText(scopeCss(node.textContent ?? '', figure.id, figure.refs, figure.ids)) : rebuildChildren(node, figure)
+    out += `${tag(written, keptAttributes(node, figure).filter(([n]) => !(name === 'a' && n === 'target')))}${inner}</${written}>`
   }
   return out
 }
@@ -243,15 +305,22 @@ export function tidySvg(markup: string, label: string, id: string): string {
   const [, , width, height] = viewBox.split(/[\s,]+/).map(Number)
   if (width > 0 && height > 0) root.push(['width', String(Math.ceil(width))], ['height', String(Math.ceil(height))])
   // The root's own style: only what its contents inherit; it never shows outside its box.
-  const own = keptInline(svg.getAttribute('style') ?? '', rootProp)
+  const ids = figureIds(svg, id)
+  const refs: Refs = fragment => {
+    const name = fragment.slice(1)
+    const own = ids.get(name)
+    if (own !== undefined) return `#${own}`
+    return name === id || ownedBy(name, id) ? fragment : null
+  }
+  const own = keptInline(svg.getAttribute('style') ?? '', rootProp, refs)
   root.push(['style', `${own ? `${own};` : ''}max-width:none;overflow:hidden`])
-  const out = `${tag('svg', root)}${rebuildChildren(svg, id)}</svg>`
+  const out = `${tag('svg', root)}${rebuildChildren(svg, { id, ids, refs })}</svg>`
   if (!readsTheSame(out)) throw new DiagramError('html', 'The figure reads differently as HTML and as XML, so it is not drawn')
   return out
 }
 
-/** Whether `node` (and all it holds) is what tidySvg writes: listed SVG elements, plain safe attributes, text. */
-function isClean(node: Node, root: boolean): boolean {
+/** Whether `node` (and all it holds) is what tidySvg writes for figure `figure`: listed SVG elements, plain safe attributes, its own ids and references, text. */
+function isClean(node: Node, root: boolean, figure: string): boolean {
   if (node.nodeType === Node.TEXT_NODE) return true
   if (!(node instanceof Element) || node.namespaceURI !== SVG_NS || !FIGURE_ELEMENTS.has(node.localName)) return false
   for (const attr of node.attributes) {
@@ -259,8 +328,12 @@ function isClean(node: Node, root: boolean): boolean {
     if (attr.namespaceURI !== null || !PLAIN_NAME.test(attr.name) || /^on/i.test(attr.name) || attr.name.toLowerCase() === 'xmlns') return false
     if (attr.name.toLowerCase() === 'href' ? !FRAGMENT.test(attr.value) : UNSAFE_CSS.test(attr.value)) return false
     if (attr.name === 'class' && (root || attr.value.split(/\s+/).some(c => c && !c.startsWith(FIGURE_CLASS_PREFIX)))) return false
+    if (attr.name === 'id' && (root ? attr.value !== figure : !ownedBy(attr.value, figure))) return false
+    if (ID_REFS.has(attr.name.toLowerCase())) return false
+    const own = ownRefs(figure)
+    if (attr.name.toLowerCase() === 'href' ? own(attr.value) === null : localUrls(attr.value, own) === null) return false
   }
-  return [...node.childNodes].every(child => isClean(child, false))
+  return [...node.childNodes].every(child => isClean(child, false, figure))
 }
 
 /** Whether two parsed trees are the same: the same elements in the same namespaces, attributes and text. */
@@ -284,6 +357,7 @@ export function readsTheSame(markup: string): boolean {
   const xml = new DOMParser().parseFromString(markup, 'image/svg+xml')
   if (xml.getElementsByTagName('parsererror').length > 0 || xml.documentElement.localName === 'parsererror') return false
   const root = html.content.firstChild
-  return html.content.childNodes.length === 1 && root instanceof Element && isClean(root, true) && isClean(xml.documentElement, true) &&
-    sameTree(root, xml.documentElement)
+  if (html.content.childNodes.length !== 1 || !(root instanceof Element)) return false
+  const figure = root.getAttribute('id') ?? ''
+  return FIGURE_ID.test(figure) && isClean(root, true, figure) && isClean(xml.documentElement, true, figure) && sameTree(root, xml.documentElement)
 }

@@ -4,9 +4,15 @@ export type Violation = { directive: string; blocked: string; source: string; pa
 
 /** The host e2e/diagram-types.spec.ts makes the diagram frame navigate to (never resolved: `.invalid`). */
 export const NAV_PROBE_HOST = 'nav-probe.invalid'
-/** The path prefixes of the probes: an address a hostile diagram asks for, and one the frame is made to navigate to. */
+/**
+ * The path prefixes of the probes: an address a hostile diagram asks for (`/fetch-probe/`, and the `/hostile-` style
+ * addresses the hostile-figure tests write in a classDef), and one the frame is made to navigate to.
+ */
 export const FETCH_PROBE_PATH = '/fetch-probe/'
+export const HOSTILE_PROBE_PATH = '/hostile-'
 export const NAV_PROBE_PATH = '/nav-probe/'
+/** The page the diagram frame's two pages report from: both are srcdoc, and the app's own pages never are. */
+export const FRAME_PAGE = 'about:srcdoc'
 
 const url = (text: string): URL | null => {
   try {
@@ -17,16 +23,15 @@ const url = (text: string): URL | null => {
 }
 
 /**
- * Whether a violation is a probe's, stopped as the test means it to be:
- * - on a srcdoc page (the diagram frame's: the app's own pages are never srcdoc), a fetch-probe address a hostile
- *   diagram asked for (the frame's no-network policy);
- * - on any page, the navigation probe's address (the wrapper's `frame-src 'none'` refusing the frame's navigation; the
- *   report may name only the probe's origin).
+ * Whether a violation is a probe's, stopped as the test means it to be (round 3: only probe addresses, and only on the
+ * diagram frame's own pages): a fetch or hostile-style address a hostile diagram asked for (the frame's no-network
+ * policy), or the navigation probe's address (the wrapper's `frame-src 'none'` refusing the frame's navigation; the
+ * report may name only the probe's origin). The same address stopped on the app's page fails the test: that would mean a
+ * figure reached the app with an address in it, or the app itself navigated.
  */
 export function isProbeViolation(v: Violation): boolean {
   const blocked = url(v.blocked)
-  const page = url(v.page)
-  if (!blocked || !page) return false
-  if (blocked.hostname === NAV_PROBE_HOST || blocked.pathname.startsWith(NAV_PROBE_PATH)) return true
-  return page.href === 'about:srcdoc' && blocked.pathname.startsWith(FETCH_PROBE_PATH)
+  if (!blocked || v.page !== FRAME_PAGE) return false
+  if (blocked.hostname === NAV_PROBE_HOST) return true
+  return [FETCH_PROBE_PATH, HOSTILE_PROBE_PATH, NAV_PROBE_PATH].some(path => blocked.pathname.startsWith(path))
 }

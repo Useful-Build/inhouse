@@ -24,7 +24,7 @@ describe('tidySvg', () => {
   it('unwraps a link: the linked node stays drawn, the link goes', () => {
     const out = tidy('<g class="nodes"><a href="https://evil.example/" xlink:href="https://evil.example/"><g class="node" id="n1"><rect width="10" height="10"/><text>Refund</text></g></a></g>')
     expect(all(out).some(el => el.localName === 'a')).toBe(false)
-    expect(out.querySelector('#n1 rect')).not.toBeNull()
+    expect(out.querySelector(`#${ID}-n1 rect`)).not.toBeNull()
     expect(out.textContent).toContain('Refund')
     expect(attrValues(out).join(' ')).not.toContain('evil.example')
   })
@@ -51,14 +51,14 @@ describe('tidySvg', () => {
     const names = all(out).map(el => el.localName.toLowerCase())
     for (const gone of ['image', 'script', 'iframe', 'object', 'embed', 'feimage', 'animate', 'set', 'animatetransform', 'animatemotion']) expect(names, gone).not.toContain(gone)
     expect(out.querySelector('rect')).not.toBeNull()
-    expect(out.querySelector('filter#f')).not.toBeNull()
+    expect(out.querySelector(`filter#${ID}-f`)).not.toBeNull()
   })
 
   it('removes event handlers and any href that is not a #fragment', () => {
-    const out = tidy('<g onclick="alert(1)" onmouseover="x()"><use href="https://evil.example/s.svg#a"/><use href="#ok"/><rect onload="x()"/></g>', 'onload="alert(1)"')
+    const out = tidy('<g onclick="alert(1)" onmouseover="x()"><use href="https://evil.example/s.svg#a"/><use href="#ok"/><rect id="ok" onload="x()"/></g>', 'onload="alert(1)"')
     const attrs = attrValues(out)
     expect(attrs.filter(a => a.startsWith('on'))).toEqual([])
-    expect(attrs).toContain('href=#ok')
+    expect(attrs).toContain(`href=#${ID}-ok`)
     expect(attrs.join(' ')).not.toContain('evil.example')
   })
 
@@ -132,11 +132,11 @@ describe('tidySvg', () => {
   })
 
   it('keeps the rest of the style, and #fragment url()s (markers, filters)', () => {
-    const out = tidy('<style>.a { stroke-width: 2; background: url(/x); opacity: 0.5; } .b { filter: url(#drop-shadow); }</style>')
+    const out = tidy('<style>.a { stroke-width: 2; background: url(/x); opacity: 0.5; } .b { filter: url(#drop-shadow); }</style><filter id="drop-shadow"/>')
     const text = out.querySelector('style')!.textContent ?? ''
     expect(text).toContain('stroke-width:2')
     expect(text).toContain('opacity:0.5')
-    expect(text).toMatch(/filter:url\("?#drop-shadow"?\)/)
+    expect(text).toMatch(new RegExp(`filter:url\\("?#${ID}-drop-shadow"?\\)`))
     expect(text).not.toContain('url(/x)')
   })
 
@@ -149,10 +149,10 @@ describe('tidySvg', () => {
   })
 
   it.each(['fill', 'stroke', 'filter', 'clip-path', 'mask', 'marker-start', 'marker-mid', 'marker-end', 'cursor'])('drops an address from the %s attribute, keeps a #fragment one', attr => {
-    const out = tidy(`<path id="p1" ${attr}="url(/x)"/><path id="p2" ${attr}="url(https://evil.example/#a)"/><path id="p3" ${attr}="url(#m)"/>`)
-    expect(out.querySelector('#p1')!.hasAttribute(attr)).toBe(false)
-    expect(out.querySelector('#p2')!.hasAttribute(attr)).toBe(false)
-    expect(out.querySelector('#p3')!.getAttribute(attr)).toBe('url(#m)')
+    const out = tidy(`<path id="p1" ${attr}="url(/x)"/><path id="p2" ${attr}="url(https://evil.example/#a)"/><path id="p3" ${attr}="url(#m)"/><marker id="m"/>`)
+    expect(out.querySelector(`#${ID}-p1`)!.hasAttribute(attr)).toBe(false)
+    expect(out.querySelector(`#${ID}-p2`)!.hasAttribute(attr)).toBe(false)
+    expect(out.querySelector(`#${ID}-p3`)!.getAttribute(attr)).toBe(`url(#${ID}-m)`)
   })
 
   it('names the figure for a screen reader and gives it its natural size', () => {
@@ -277,7 +277,7 @@ describe('tidySvg: the same safe figure as HTML and as XML', () => {
 
   it('keeps a #fragment XLink reference, written as a plain href', () => {
     const out = tidy('<defs><path id="p"/></defs><use xlink:href="#p"/>')
-    expect(out.querySelector('use')!.getAttribute('href')).toBe('#p')
+    expect(out.querySelector('use')!.getAttribute('href')).toBe(`#${ID}-p`)
     expect([...out.querySelector('use')!.attributes].map(a => a.name)).toEqual(['href'])
   })
 
@@ -336,6 +336,51 @@ describe('tidySvg: no class of the app applies to the figure', () => {
     ['#x', '#x'], ['rect', 'rect'],
   ])('prefixes the classes of %s', (selector, out) => {
     expect(prefixSelectorClasses(selector)).toBe(out)
+  })
+})
+
+// Round 3 (Sonnet, Medium): an id or a #fragment inside the figure could take or draw an element of the app's, or of
+// another figure's. Each id is the figure's own (its id, then `-` or `_`), or renamed to; a reference that points
+// anywhere else goes.
+describe("tidySvg: the figure's ids and references stay its own", () => {
+  it("renames an id that isn't the figure's own (the app's `root`, another figure's `ih-diagram-2`), and keeps Mermaid's own", () => {
+    const out = tidy(`<g id="root"><rect id="ih-diagram-2"/><rect id="${ID}-node-A"/><marker id="${ID}_arrow"/></g>`)
+    expect(all(out).map(el => el.getAttribute('id'))).toEqual([ID, `${ID}-root`, `${ID}-ih-diagram-2`, `${ID}-node-A`, `${ID}_arrow`])
+    expect(readsTheSame(tidySvg(svg('<g id="root"><rect id="ih-diagram-2"/></g>'), 'Diagram 1', ID))).toBe(true)
+  })
+
+  it("drops a reference to an element that isn't in the figure: `<use href=\"#app-id\">`, url(#app-id), in attributes and CSS", () => {
+    const out = tidy('<use href="#app-id"/><use xlink:href="#ih-diagram-2"/><path id="p" fill="url(#app-id)" style="stroke:url(#app-id);opacity:0.5"/>' +
+      '<style>.a { filter: url(#app-id); opacity: 0.4 } #app-id { fill: none }</style>')
+    expect(attrValues(out).join(' ')).not.toMatch(/app-id|#ih-diagram-2/)
+    expect([...out.querySelectorAll('use')].map(u => u.hasAttribute('href'))).toEqual([false, false])
+    expect(out.querySelector(`#${ID}-p`)!.getAttribute('style')).toBe('opacity:0.5')
+    const css = out.querySelector('style')!.textContent ?? ''
+    expect(css).toContain('opacity:0.4')
+    expect(css).not.toMatch(/url\(/)
+  })
+
+  it('keeps a reference to the figure\'s own element, written with its renamed id, in attributes, style and CSS selectors', () => {
+    const out = tidy('<marker id="m"/><use href="#m"/><path marker-end="url(#m)" style="filter:url(&quot;#m&quot;)"/><style>#m { fill: none }</style>')
+    expect(out.querySelector('use')!.getAttribute('href')).toBe(`#${ID}-m`)
+    expect(out.querySelector('path')!.getAttribute('marker-end')).toBe(`url(#${ID}-m)`)
+    expect(out.querySelector('path')!.getAttribute('style')).toMatch(new RegExp(`filter:url\\("?#${ID}-m"?\\)`))
+    expect(out.querySelector('style')!.textContent).toContain(`#${ID}-m`)
+    expect(out.querySelector('style')!.textContent).not.toMatch(/#m\b/)
+  })
+
+  it('drops attributes that point a screen reader at other elements by id', () => {
+    const out = tidy('<g aria-labelledby="app-heading" aria-describedby="x" aria-owns="y"><rect/></g>')
+    expect(attrValues(out).filter(a => /^aria-(labelledby|describedby|owns)/.test(a))).toEqual([])
+  })
+
+  it("reads as unsafe a figure whose id or reference isn't its own", () => {
+    const safe = (inner: string) => readsTheSame(`<svg xmlns="http://www.w3.org/2000/svg" id="${ID}" viewBox="0 0 1 1">${inner}</svg>`)
+    expect(safe(`<rect id="${ID}-a"/><use href="#${ID}-a"/>`)).toBe(true)
+    expect(safe('<rect id="root"/>')).toBe(false)
+    expect(safe('<use href="#app-id"/>')).toBe(false)
+    expect(safe('<rect fill="url(#app-id)"/>')).toBe(false)
+    expect(safe('<g aria-labelledby="app-heading"/>')).toBe(false)
   })
 })
 
