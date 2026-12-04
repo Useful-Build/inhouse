@@ -81,7 +81,7 @@ const raw = actionsRaw as {
   operations: Record<string, RawOperation>
   singles: RawSingle[]
   resolved: Record<ActionResolution, string>
-  lapsed: { paused: string; permission_removed: string; channel_not_listed: string }
+  lapsed: { paused: string; permission_removed: string; channel_not_listed: string; approver_not_allowed: string }
   permissions: RawPermission[]
 }
 
@@ -129,6 +129,8 @@ export interface MockActionsHost {
   session: string
   /** Whether the agent is paused: no approval is taken then (the outbox's gate). */
   paused(): boolean
+  /** Stage 2 S-40: the connected tool an Admin marked "members can approve" now (`t:mcp_member_approve`), or null. */
+  membersApprove(): string | null
   /** A card changed by itself (a Pause sent it back): the `action.updated` the real client hears. */
   changed(u: { actionId: string; rev: number }): void
   /** A card in its hold was sent back by a Pause: the approver's bell notice ("Approval sent back"). */
@@ -236,17 +238,20 @@ function refundRow(h: MockActionsHost, view: 'admin' | 'member'): Row {
 /**
  * The unreviewed write the signed-in person asked in their chat (Stage 1 M4-U2b, N46): an admins card, exact, `unreviewed`, one call, never
  * grantable. As an Admin they approve it; "View as" a Member they see it wait for an admin and may withdraw it (its twin, as the refund's).
+ * Stage 2 S-40: the Member's twin was asked while Larkdesk was marked "members can approve" (the demo starts so), so it is theirs
+ * to approve; once the mark stops covering it, it is the admins' for good, as the server hands it over (`memberApproves`, a
+ * new rev, so a reload keeps it).
  */
 function closeTicketRow(h: MockActionsHost, view: 'admin' | 'member'): Row {
   const c = raw.closeTicket
   const mine = view === 'member'
-  const can = mine ? { ...NONE, withdraw: true } : { ...NONE, approve: true, deny: true }
+  const can = { ...NONE, approve: true, deny: true }
   return {
     sendAtMs: null, items: [], waitingCan: can, only: view,
     card: {
       id: mine ? c.memberId : c.adminId, rev: 1, kind: 'exact', state: 'waiting', title: c.title, lines: c.lines, tool: c.connection, records: 1, reachesCustomer: false,
       reversible: false, guardrail: 'unreviewed', chatId: c.chatId, askedBy: h.meId, askedAt: demoAt(c.askedAt), serverNow: demoAt(c.askedAt),
-      can, nudgeAlways: false, approverKind: 'admins', ...(mine ? { waitingFor: WAITING_FOR_ADMIN } : {}),
+      can, nudgeAlways: false, approverKind: mine ? 'person' : 'admins',
     },
   }
 }
@@ -388,6 +393,7 @@ export class MockActions {
 
   /** The row, sent once its hold has passed on the demo clock (the send itself takes no time here). */
   private settled(row: Row): Row {
+    if (row.card.id === raw.closeTicket.memberId && this.memberApproves(row)) return row
     if (row.card.state === 'approved' && row.sendAtMs !== null && this.h.now() >= row.sendAtMs) {
       // The claim checks the post's scope again (server/outbox/claim.ts): a channel that isn't listed lapses it, it doesn't go out.
       if (row.operation && !this.listed(row.operation)) { this.sendBack(row, raw.lapsed.channel_not_listed); return row }
@@ -509,6 +515,42 @@ export class MockActions {
    * A card in its hold goes back to waiting (N12): with the server's words for why, its buttons back, no permission behind
    * it any more, an `action.updated` and a notice to its approver.
    */
+  /**
+   * Stage 2 S-40: the member's own Larkdesk card follows the mark, as the server's answer and claim read it. Marked, it's
+   * theirs to answer (a person card, Approve and No); not marked, it waits for an admin and they may withdraw it. An approval
+   * whose mark was removed during the hold isn't sent: it waits again (true when it sent the card back).
+   */
+  /**
+   * Stage 2 S-40 (PR #915 review round 1): the Member's twin and the mark, as the server has them. While it waits as theirs
+   * and the mark stops covering it, it goes to the admins (db/settings.ts, in the mark's own write: a new rev); approved
+   * and the mark gone at the end of the hold, it lapses (the approver may no longer approve it) and goes to the admins (claim.ts
+   * `lapseStmts`). Either way it never comes back to them, the mark returned or not.
+   */
+  private memberApproves(row: Row): boolean {
+    if (row.card.approverKind !== 'person') return false
+    const marked = this.h.membersApprove() === raw.closeTicket.connection.accountId
+    if (marked) return false
+    if (row.card.state === 'waiting') {
+      this.toAdmins(row)
+      row.card = { ...row.card, rev: row.card.rev + 1, can: row.waitingCan }
+      this.h.changed({ actionId: row.card.id, rev: row.card.rev })
+    } else if (row.card.state === 'approved' && row.sendAtMs !== null && this.h.now() >= row.sendAtMs) {
+      this.toAdmins(row)
+      this.sendBack(row, raw.lapsed.approver_not_allowed)
+      return true
+    }
+    return false
+  }
+  private toAdmins(row: Row) {
+    row.waitingCan = { ...NONE, withdraw: true }
+    row.card = { ...row.card, approverKind: 'admins', waitingFor: WAITING_FOR_ADMIN }
+  }
+  /** Stage 2 S-40: the mark was just saved; the Member's twin it no longer covers goes to the admins now, as the server's write does. */
+  handOver() {
+    const row = this.rows.find(r => r.card.id === raw.closeTicket.memberId)
+    if (row) this.memberApproves(row)
+  }
+
   private sendBack(row: Row, why: string) {
     const { permissionId: _p, ...card } = row.card
     row.sendAtMs = null

@@ -163,3 +163,23 @@ export function initialsOf(name: string): string {
   const letters = words.length > 1 ? `${words[0]![0]}${words[1]![0]}` : (words[0] ?? '').slice(0, 2)
   return letters.toUpperCase()
 }
+
+/**
+ * Stage 2 S-40: the tool page's one approvals row, in words. An Admin (or the Inhouse team) may mark one tool connected by
+ * address "members can approve" (`t:mcp_member_approve`); a Member reads where it stands. Either way each change still shows
+ * its card, every time. `elsewhere` is the name of another connected tool that holds the mark now (turning it on here moves
+ * it), or null.
+ */
+export function membersApproveWords(name: string, on: boolean, mayChange: boolean, elsewhere: string | null): { title: string; text: string } {
+  if (mayChange) {
+    // PR #915 round 1 (Sonnet L5): the mark covers every change in this tool, not one kind of change.
+    if (on) return { title: 'Members can approve changes', text: `Every change a member asks for in ${name} is theirs to approve, each from its own card.` }
+    return {
+      title: 'Members can approve changes',
+      text: `Off: an admin approves every change in ${name}. ${elsewhere !== null ? `Turning this on moves it here from ${elsewhere}.` : 'On, members approve every change they ask for here.'}`,
+    }
+  }
+  return on
+    ? { title: 'You can approve changes', text: `You approve your own changes in ${name}. Each one still shows its card first.` }
+    : { title: 'An admin approves changes', text: `Each change in ${name} waits for an admin's OK.` }
+}

@@ -191,6 +191,11 @@ export interface DecideFacts {
   grants: readonly GrantFacts[]
   /** This member's "Allow once" answers for the same operation and scope in the last 30 days. */
   allowOnceCount: number
+  /**
+   * Stage 2 S-40: the tool connected by address whose writes members may approve (`t:mcp_member_approve`, read now by
+   * permissions/members-approve.ts), or null. Absent: none.
+   */
+  membersApprove?: string | null
 }
 
 /**

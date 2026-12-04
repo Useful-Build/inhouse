@@ -7,7 +7,8 @@
 //    M4-W2: for a connection's write, the generation is the hub's to check at the send instead, and Stage 2 A6: the
 //    master switch `t:mcp_writes` is on, read here in the claim's own statement (permissions/mcp-writes.ts), so a flip to
 //    off during the hold stops the send;
-//  - the asker is still an active person whose role may do the operation, or (Stage 1 M3-X, N25) the row is an admins
+//  - the asker is still an active person whose role may do the operation (Stage 2 S-40: or, for a member, the row's tool
+//    is still the one marked "members can approve", members-approve.ts), or (Stage 1 M3-X, N25) the row is an admins
 //    card (`approver_kind = 'admins'`, never grant-backed): a member asked for what only an admin may approve;
 //  - for Slack, the channel is still listed;
 //  - and either (a) `grant_id` set: not an admins card, no guardrail (no effect flag, at most the ceiling's
@@ -24,6 +25,7 @@
 // random D1 states.
 import { OPERATION_KEYS, OPERATIONS } from '../outbox/operations/index.ts'
 import type { OperationEntry, WriteOperationKey } from '../outbox/operations/types.ts'
+import { membersApproveSql } from './members-approve.ts'
 import { MCP_WRITES_ON_SQL } from './mcp-writes.ts'
 import { POLICY_REV } from './policy.ts'
 
@@ -50,7 +52,9 @@ export function claimGuardSql(alias: string, table: GuardTable = OPERATIONS): { 
   const effectful = OPERATION_KEYS.filter(k => Object.values(table[k].effects).some(Boolean))
   const slack = OPERATION_KEYS.filter(k => table[k].connector === 'slack')
   const mcp = OPERATION_KEYS.filter(k => table[k].connector === 'mcp')
-  const may = (m: string) => `(${m}.role = 'admin' OR ${inList(`${a}.operation`, memberMay)})`
+  // Stage 2 S-40: a member may also do a write to the one connected tool marked "members can approve", read here in the
+  // claim's own statement (`membersApproveSql`, no parameter), so a mark removed during the hold stops the send.
+  const may = (m: string) => `(${m}.role = 'admin' OR ${inList(`${a}.operation`, memberMay)} OR ${membersApproveSql(a)})`
   const sql = `(
   EXISTS (SELECT 1 FROM permission_ceiling pc WHERE pc.operation = ${a}.operation AND pc.enabled = 1 AND ${a}.units <= pc.units_max)
   AND ${a}.policy_rev = ?

@@ -214,6 +214,22 @@ describe('View as: Admin and Member (B6)', () => {
     expect(await a.action(REFUND)).toMatchObject({ state: 'waiting', can: { approve: true } })
   })
 
+  it('Stage 2 S-40 (PR #915 round 1): the Admin removing the mark hands the Member\'s waiting Larkdesk card to the admins, and it stays theirs after a reload and the mark back', async () => {
+    const a = fresh()
+    a.setDemo({ scenario: 'Normal', viewAs: 'member' })
+    const before = (await a.actions()).find(c => c.guardrail === 'unreviewed')!
+    expect(before).toMatchObject({ approverKind: 'person', rev: 1, can: { approve: true } })
+    a.setDemo({ scenario: 'Normal', viewAs: 'admin' })
+    // Off and straight back on, nothing read between: the write itself handed it over, as the server's does.
+    await a.setSetting('t:mcp_member_approve', null)
+    await a.setSetting('t:mcp_member_approve', 'mcp:larkdesk')
+    a.setDemo({ scenario: 'Normal', viewAs: 'member' })
+    expect(await a.action(before.id)).toMatchObject({ approverKind: 'admins', waitingFor: 'an admin', rev: 2, can: { approve: false, withdraw: true } })
+    const reloaded = new MockAgent()
+    reloaded.setDemo({ scenario: 'Normal', viewAs: 'member' })
+    expect(await reloaded.action(before.id)).toMatchObject({ approverKind: 'admins', rev: 2, can: { approve: false, withdraw: true } })
+  })
+
   it('as a member: only their own permissions, none of the brand\'s; no ceiling', async () => {
     const a = fresh()
     a.setDemo({ scenario: 'Normal', viewAs: 'member' })
