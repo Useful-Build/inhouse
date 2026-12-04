@@ -57,6 +57,22 @@ describe("Mermaid's sanitizer keeps no tag that loads something and no style in 
   })
 })
 
+describe("Mermaid's sanitizer keeps only the formatting tags a label needs, with no attributes", () => {
+  // Review round 3: an allowlist, so a tag or attribute nobody listed (a link, a form control, a class or title, a
+  // custom element) can't come through the way the forbid list let it.
+  it('keeps br, p, span, strong, em, b, i, sub, sup and code; drops every other tag (keeping its text) and every attribute', async () => {
+    const mermaid = (await import('mermaid')).default
+    mermaid.initialize({ ...MERMAID_CONFIG })
+    const label = [
+      'x<br>', '<p class="c">p</p>', '<span title="t" id="s">s</span>', '<strong>st</strong><em>em</em><b>b</b><i>i</i>',
+      '<sub>1</sub><sup>2</sup><code>c</code>', '<a href="/a">a</a>', '<u>u</u>', '<font face="serif">f</font>', '<my-el>m</my-el>', '<dialog open>d</dialog>y',
+    ].join('')
+    const diagram = await mermaid.mermaidAPI.getDiagramFromText(`flowchart LR\n  A["${label}"] --> B`)
+    const text = (diagram.db as unknown as { getVertices: () => Map<string, { text: string }> }).getVertices().get('A')!.text
+    expect(text).toBe('x<br><p>p</p><span>s</span><strong>st</strong><em>em</em><b>b</b><i>i</i><sub>1</sub><sup>2</sup><code>c</code>aufmdy')
+  })
+})
+
 describe('a journey draws its text as SVG', () => {
   // Its default text placement is a foreignObject per section and task, which tidySvg refuses: every journey would fail.
   it('uses tspan text, and a diagram cannot switch it back', async () => {

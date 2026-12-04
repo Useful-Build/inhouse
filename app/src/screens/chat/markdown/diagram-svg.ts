@@ -24,10 +24,13 @@ const HTML_TAG = /<\/?(?!br\s*\/?>)[a-z]/i
 const ANNOTATION = /<<[\w-]+>>/g
 /**
  * A sequence diagram's `properties A: {...}` (an `icon` address becomes an `<image>`) or `details A: id` (reads the page),
- * anywhere on a line: Mermaid takes one straight after `sequenceDiagram` or `end` on the same line, not only at a line's
- * start or after a `;`. (A message such as "details of the order: ok" is refused too; the agent rewords it.)
+ * as a statement: at a line's start, after a `;`, or straight after `sequenceDiagram` or `end` on the same line (Mermaid
+ * takes one there), so before any `:` in that statement. After a `:` it is a message's or a note's text ("Sends the
+ * details of the order: ok"), which draws. What follows the keyword mirrors Mermaid's own lexer rule: spaces or tabs,
+ * then a first character other than `/ \ + ( ) < > : , ;`, a space or `-`; the name may hold `(`, `/` and `+` after that
+ * (`properties A(x): ...` sets A(x)'s properties).
  */
-const ACTOR_EXTRAS = /\b(?:properties|details)[ \t]+[^:\n;]+:/i
+const ACTOR_EXTRAS = /(?:^|[;\n])[^:\n;]*\b(?:properties|details)[ \t]+[^/\\+()<>:\n,;\s-][^:\n;]*:/i
 /**
  * Mermaid's own character references (`#117;`, `#lpar;`): it turns them into `&#117;`, `&lpar;` before it parses. One
  * right after a `&` is left to the HTML decoding (it is already an HTML one, `&#117;`), so both forms decode.
@@ -58,6 +61,33 @@ export function decodeReferences(source: string, mermaidForm: boolean): string {
   throw new Error('The diagram is encoded too many times to check, so it is not drawn')
 }
 
+/** Mermaid's internal marker for a character reference (`ﬂ°°117¶ß`), from its encodeEntities. */
+const MERMAID_MARKER = /\uFB02\u00B0|\u00B6\u00DF/
+
+/** Mermaid 12.3.0's directive pattern (`%%{init: ...}%%`), the one its removeDirectives strips from a diagram before parsing it. */
+const DIRECTIVE = /%{2}{\s*(?:(\w+)\s*:|(\w+))\s*(?:(\w+)|((?:(?!}%{2}).|\r?\n)*))?\s*(?:}%{2})?/gi
+/** Mermaid 12.3.0's comment line (cleanupComments). */
+const COMMENT_LINE = /^\s*%%(?!{)[^\n]+\n?/gm
+/** Mermaid 12.3.0's encodeEntities: on a line with `style` or `classDef`, then `:`, then `#`, it drops the line's last `;`. */
+const LAST_SEMICOLON = [/style.*:\S*#.*;/g, /classDef.*:\S*#.*;/g]
+
+/**
+ * The text Mermaid 12.3.0 parses, from its own preprocessing (preprocess.ts, then encodeEntities): line ends made `\n`,
+ * directives removed, comment lines removed or kept (some diagram types parse with them), and the last `;` dropped on
+ * a `style` or `classDef` line that holds a `#`. Each can join text into `url(` or a tag that the source as written
+ * doesn't spell (`url%%{x}%%(`, `url;(`), so checkSource checks these too. Mermaid strips front matter before it
+ * removes directives; this removes them from the whole text, which matches as long as no directive runs across a
+ * `---` line (one that does is refused: a diagram has no reason to write one).
+ */
+export function mermaidForms(source: string): string[] {
+  const withComments = source.replace(/\r\n?/g, '\n').replace(DIRECTIVE, directive => {
+    if (/\n\s*---/.test(directive)) throw new Error('The diagram has a directive that runs into a --- line, so it is not drawn')
+    return ''
+  })
+  const dropSemicolons = (text: string) => LAST_SEMICOLON.reduce((t, line) => t.replace(line, s => s.slice(0, -1)), text)
+  return [withComments, withComments.replace(COMMENT_LINE, '').trimStart()].map(dropSemicolons)
+}
+
 /**
  * Refuses a diagram Mermaid would make fetch something while it draws. Mermaid lays a figure out in the live page before
  * returning it, so an address in it is fetched (same-origin ones with the session's cookies, which the CSP allows) before
@@ -70,26 +100,32 @@ export function decodeReferences(source: string, mermaidForm: boolean): string {
  *   types put a label in the page as HTML. `<br>` and `<<annotations>>` stay.
  * - A sequence participant's `properties` (an `icon` address becomes an `<image>`) and `details` (reads a page element).
  * - Mermaid's internal reference markers (`ﬂ°°117¶ß`), which its own last pass turns back into `&#117;`.
+ * - Any of these spelled through Mermaid's own preprocessing (review round 3): a directive (`url%%{x}%%(`), a comment
+ *   line, or the `;` Mermaid drops from a `style` or `classDef` line (`url;(`) can join text into one (mermaidForms).
  * - Any of these spelled with character references: Mermaid's sanitizer (DOMPurify) decodes `&#117;`, `&#x75;`, `&#117`
  *   and named ones (`&lpar;`) into the text it hands back, and Mermaid's own `#117;` becomes `&#117;`, so `&#117;rl(` in a
  *   `classDef`, a `style` or a label is `url(` by the time it is drawn. Every check runs on the source as written and again
- *   on each decoded form of it (decodeReferences).
+ *   on each of Mermaid's preprocessed forms of it and each decoded form of those (decodeReferences).
  * Not refused, because none of them fetches: icon names (`icon:`, `::icon()`, architecture services) draw from icon sets
  * built into Mermaid's code (no pack with a loader is registered, so an unknown name draws Mermaid's "?" icon); and
  * `click`/`href` links (strict mode drops callbacks, a link fetches nothing until clicked, and `tidySvg` unwraps it).
  * S-02: `image(` and `src(` count only with nothing between the word and the bracket, which is how CSS reads a function,
  * so a label such as "Hero image (front)" draws. `url` and `image-set` stay refused with any space before the bracket.
  */
-const MERMAID_MARKER = /\uFB02\u00B0|\u00B6\u00DF/
-
 export function checkSource(source: string): void {
   checkText(source)
-  for (const decoded of new Set([decodeReferences(source, false), decodeReferences(source, true)])) {
-    if (decoded === source) continue
+  const forms = new Set<string>()
+  for (const text of [source, ...mermaidForms(source)]) {
+    forms.add(text)
+    forms.add(decodeReferences(text, false))
+    forms.add(decodeReferences(text, true))
+  }
+  forms.delete(source)
+  for (const form of forms) {
     try {
-      checkText(decoded)
+      checkText(form)
     } catch (err) {
-      throw new Error(`${(err as Error).message} (once its character references are decoded)`, { cause: err })
+      throw new Error(`${(err as Error).message} (once Mermaid's directives, comments and last semicolons are removed and its character references decoded)`, { cause: err })
     }
   }
 }

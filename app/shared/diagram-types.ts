@@ -14,7 +14,8 @@ export type PromptDiagramType = (typeof PROMPT_DIAGRAM_TYPES)[number]
  * One diagram per way Mermaid 12.3.0 would fetch an address while it draws: an image shape (two key forms), HTML in a
  * label and in a note, a sequence participant's icon (also on the diagram's first line and after a block's `end`) or
  * details, an address in a style, and an address spelled with character references (`&#117;rl(`) in a state `classDef`,
- * a class `style` and a `<br style>` in an architecture label. The chat refuses each before Mermaid
+ * a class `style` and a `<br style>` in an architecture label, and addresses joined by Mermaid's own preprocessing (a
+ * directive, or the `;` it drops from a `style` or `classDef` line). The chat refuses each before Mermaid
  * sees it (src/screens/chat/markdown/diagram-svg.ts checkSource). The demo answers "the diagrams that load images" with
  * these (src/agent/mock-script.ts); e2e/diagram-types.spec.ts checks every card shows its source and the page requests
  * nothing while they render; each parses as Mermaid (src/agent/mock-diagrams.test.ts), so each would draw, and fetch its
@@ -37,4 +38,12 @@ export const FETCH_ATTACK_SAMPLES: readonly string[] = [
   'architecture-beta\n  service s"<br style=\'display:block;width:10px;height:10px;background-image:&#117;rl(/fetch-probe/arch)\'>"[S]',
   // Review round 3: Mermaid's own internal marker for `&#117;`, which its last pass over the figure turns back into one.
   'stateDiagram-v2\n  [*] --> A\n  classDef x filter:\uFB02\u00B0\u00B0117\u00B6\u00DFrl(/fetch-probe/marker)\n  class A x',
+  // Review round 3: text Mermaid's own preprocessing joins into `url(` or a tag: a directive it removes, the last `;` it
+  // drops from a `classDef` or `style` line that holds a `#`, and a participant's properties with a `(` in its name.
+  'stateDiagram-v2\n  [*] --> A\n  classDef x filter:url%%{x}%%(/fetch-probe/directive)\n  class A x',
+  'stateDiagram-v2\n  [*] --> A\n  classDef x fill:#fff,filter:url;(/fetch-probe/classdef-semicolon)\n  class A x',
+  'classDiagram\n  class A\n  style A fill:#fff,filter:url;(/fetch-probe/style-semicolon)',
+  'classDiagram\n  class A\n  style A fill:#fff,filter:#117;;rl(/fetch-probe/style-semicolon-reference)',
+  'sequenceDiagram\n  participant A\n  properties%%{x}%% A: {"icon": "/fetch-probe/actor-icon-directive"}\n  A->>A: Checks the order',
+  'sequenceDiagram\n  participant A(x)\n  properties A(x): {"icon": "/fetch-probe/actor-icon-bracket"}\n  A(x)->>A(x): Checks the order',
 ]

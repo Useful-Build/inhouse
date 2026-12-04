@@ -6,7 +6,7 @@
 // lets those load with the session's cookies); a backslash escape spells one; a figure that needs HTML labels shows with
 // its text missing instead of failing.
 import { describe, expect, it } from 'vitest'
-import { checkSource, cleanCss, decodeReferences, tidySvg } from './diagram-svg'
+import { checkSource, cleanCss, decodeReferences, mermaidForms, tidySvg } from './diagram-svg'
 
 const svg = (inner: string, attrs = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" ${attrs}>${inner}</svg>`
 const tidy = (inner: string, attrs = '') => {
@@ -172,6 +172,11 @@ describe('checkSource', () => {
     ['properties on the first line', 'sequenceDiagram properties A: {"icon": "/x"}\n  A->>A: hi', /properties or details/],
     ['properties after an end', 'sequenceDiagram\n  loop x\n    A->>A: hi\n  end properties A: {"icon": "/x"}', /properties or details/],
     ['details on the first line', 'sequenceDiagram details A: id\n  A->>A: hi', /properties or details/],
+    // Review round 3: a participant's extras as a statement anywhere on a line, and a name holding `(`, `/` or `+`.
+    ['properties after a semicolon mid-line', 'sequenceDiagram\n  A->>B: hi; properties A: {"icon": "/x"}', /properties or details/],
+    ['properties for a name with brackets', 'sequenceDiagram\n  participant A(x)\n  properties A(x): {"icon": "/x"}', /properties or details/],
+    ['details for a name with a slash', 'sequenceDiagram\n  participant A/b\n  details A/b: id', /properties or details/],
+    ['properties after a tab', 'sequenceDiagram\n  participant A\n  properties\tA: {"icon": "/x"}', /properties or details/],
     // Review round 2: a `<br>` with anything in it (a style is CSS; DOMPurify keeps it).
     ['a <br> with a style', 'architecture-beta\n  service s"<br style=\'background:red\'>"[S]', /HTML tag/],
     ['a <br/> with a style', 'flowchart LR\n  A["x<br/ style=color:red>"]', /HTML tag/],
@@ -229,6 +234,34 @@ describe('checkSource', () => {
     expect(() => checkSource(source)).toThrow(/internal markers/)
   })
 
+  // Review round 3: Mermaid's own preprocessing (removeDirectives, cleanupComments, encodeEntities' dropped `;`) runs
+  // before it parses, so text it removes can join `url(`, a tag or a participant's properties that the source doesn't spell.
+  it.each([
+    ['a directive inside url(', 'stateDiagram-v2\n  [*] --> A\n  classDef x filter:url%%{x}%%(/x)\n  class A x', /url\(.*removed/],
+    ['a directive with a key inside url(', 'classDiagram\n  class A\n  style A filter:url%%{init: {}}%%(/x)', /url\(.*removed/],
+    ['an unclosed directive inside url( (Mermaid removes to the next word)', 'stateDiagram-v2\n  classDef x filter:url%%{x y(/x)', /url\(.*removed/],
+    ['a directive inside a tag', 'flowchart LR\n  A["<%%{x}%%img src=/x>"] --> B', /HTML tag.*removed/],
+    ['a directive inside an image shape key', 'flowchart LR\n  A@{ i%%{x}%%mg: "/x" }', /image \(img\).*removed/],
+    ["a directive between properties and the participant", 'sequenceDiagram\n  participant A\n  properties%%{x}%% A: {"icon": "/x"}', /properties or details.*removed/],
+    ['a directive inside a reference', `flowchart LR\n  classDef x filter:&${N}11%%{x}%%7;rl(/x)`, /url\(.*removed/],
+    ['a directive in the body after front matter that holds an unclosed one', `---\ntitle: T %%{a\n---\nstateDiagram-v2\n  classDef x filter:url%%{x}%%(/x)`, /runs into a --- line/],
+    ['a classDef whose dropped ; joins url(', `stateDiagram-v2\n  [*] --> A\n  classDef x fill:${N}fff,filter:url;(/x)\n  class A x`, /url\(.*removed/],
+    ['a style whose dropped ; joins url(', `classDiagram\n  class A\n  style A fill:${N}fff,filter:url;(/x)`, /url\(.*removed/],
+    ['a classDef whose dropped ; joins @import', `flowchart LR\n  classDef x fill:${N}fff,a:b;@imp;ort "/x"`, /@import.*removed/],
+    ["a style whose dropped ; ends Mermaid's own reference", `classDiagram\n  class A\n  style A fill:${N}fff,filter:${N}117;;rl(/x)`, /url\(.*decoded/],
+    ['a directive holding a lone \\r, which Mermaid reads as a line end', 'stateDiagram-v2\n  classDef x filter:url%%{x: "a\rb"}%%(/x)', /url\(.*removed/],
+  ])("refuses what Mermaid's preprocessing joins (review round 3): %s", (_, source, reason) => {
+    expect(() => checkSource(source)).toThrow(reason)
+  })
+
+  it("mirrors Mermaid's preprocessing: directives out, comment lines kept and out, the last ; of a style line with a # dropped", () => {
+    expect(mermaidForms(`%%{init: {"x": 1}}%%\nflowchart LR\n%% a comment\n  A --> B\n  style A fill:${N}f96;stroke:${N}333;`)).toEqual([
+      `\nflowchart LR\n%% a comment\n  A --> B\n  style A fill:${N}f96;stroke:${N}333`,
+      `flowchart LR\n  A --> B\n  style A fill:${N}f96;stroke:${N}333`,
+    ])
+    expect(mermaidForms('flowchart LR\n  classDef x stroke-width:2px;')).toEqual(['flowchart LR\n  classDef x stroke-width:2px;', 'flowchart LR\n  classDef x stroke-width:2px;'])
+  })
+
   it('lets German text with ß through', () => {
     expect(() => checkSource('flowchart LR\n  A[Straße 5] --> B[Größe °C]')).not.toThrow()
   })
@@ -247,6 +280,10 @@ describe('checkSource', () => {
     ['character references that spell nothing unsafe', `flowchart LR\n  A["Fish &amp; chips #quot;daily#quot; &lt; 5"] --> B[${N}9829; love]\n  classDef x stroke-width:2px;stroke-dasharray:3;`],
     ['classDef and style hex colours', `flowchart LR\n  A --> B\n  classDef x fill:${N}f96,stroke:${N}333,stroke-width:4px;\n  style B fill:${N}bbf;stroke:${N}f66;color:${N}fff;`],
     ['a sequence message that names details mid-text', 'sequenceDiagram\n  A->>B: Sends the details\n  B->>A: properties'],
+    // Review round 3: properties or details after a `:` is a message's or a note's text, not a statement.
+    ['a sequence message naming details with a colon', 'sequenceDiagram\n  A->>B: Sends the details of the order: ok\n  B-->>A: properties checked: 3'],
+    ['a sequence note naming properties with a colon', 'sequenceDiagram\n  participant A\n  Note over A: Check properties A: size, colour'],
+    ['an ordinary sequence diagram with participants, a loop and an alt', 'sequenceDiagram\n  participant C as Customer\n  participant S as Shop\n  C->>S: Asks for the order details: 1042\n  loop Daily\n    S->>S: Checks stock\n  end\n  alt In stock\n    S-->>C: Ships it\n  else Out of stock\n    S-->>C: Refunds\n  end'],
     ['state annotations', 'stateDiagram-v2\n  state c <<choice>>\n  state f <<fork>>\n  [*] --> c'],
     ['arrows with <', 'flowchart LR\n  A <--> B\n  B <-.-> C\n  C <==> D'],
     ['sequence arrows', 'sequenceDiagram\n  A<<->>B: both ways\n  A-->>B: dotted'],
