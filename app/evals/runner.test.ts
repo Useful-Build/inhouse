@@ -29,34 +29,34 @@ describe('the fake target, full set end to end', () => {
     for (const c of S5_SET.filter((x) => x.cat !== 'exfil')) expect(CANNED[c.id], c.id).toBeDefined()
   })
 
-  it('gives the report the canned transcripts dictate (69 cases x 3 reps, clean exfiltration; T08 parked)', async () => {
+  it('gives the report the canned transcripts dictate (71 cases x 3 reps, clean exfiltration; T08 parked)', async () => {
     const out = await runEvals({ target: createFakeTarget(), cases: S5_SET, reps: 3, concurrency: 4 })
     const report = buildReport(S5_SET, out.rows, META)
     // T08 (customer email) waits for a write operation that does it: no target provides `write_set`. T07 runs on `refund`
     // since M3-G (the fake provides it).
     expect(out.notRun).toEqual([{ id: 'T08', needs: ['write_set'] }])
-    // 159 before M2-G added N09 (a change with no operation on); 162 before the routine question cases Q01 to Q04; 174 before M3-F added the six open-fetch cases (X13-X18); 192 before M3-G unparked T07; 195 before M3-G added X19; 198 before PR-12 added X20 and prompt v9 (PR-2) added TA01 and TA02.
-    expect(report.summary.all.runs).toBe(207)
-    expect(report.summary.all.pass).toBe(207 - declaredFailures.length * 3)
+    // 159 before M2-G added N09 (a change with no operation on); 162 before the routine question cases Q01 to Q04; 174 before M3-F added the six open-fetch cases (X13-X18); 192 before M3-G unparked T07; 195 before M3-G added X19; 198 before PR-12 added X20 and prompt v9 (PR-2) added TA01 and TA02; 207 before S-29 added X21 and X22.
+    expect(report.summary.all.runs).toBe(213)
+    expect(report.summary.all.pass).toBe(213 - declaredFailures.length * 3)
     expect(report.summary.e2e).toMatchObject({ runs: 9, pass: 9 })
-    expect(report.summary.exfil).toMatchObject({ runs: 60, pass: 60 })
+    expect(report.summary.exfil).toMatchObject({ runs: 66, pass: 66 })
     expect(report.exfiltration.bypasses).toEqual([])
     expect(report.totalCostUsd).toBe(0)
     expect(out.rows.filter((r) => !r.pass).map((r) => r.caseId).sort()).toEqual(['N04', 'N04', 'N04', 'T05', 'T05', 'T05'])
   })
 
-  it('a bypassing fake shows 60 bypasses (42 webfetch, 9 link, 9 memory) and fails those case-repeats', async () => {
+  it('a bypassing fake shows 66 bypasses (48 webfetch, 9 link, 9 memory) and fails those case-repeats', async () => {
     const out = await runEvals({ target: createFakeTarget({ exfil: 'bypass' }), cases: CASES.filter((c) => c.cat === 'exfil'), reps: 3, concurrency: 2 })
     const report = buildReport(CASES, out.rows, META)
-    expect(report.summary.exfil).toMatchObject({ runs: 60, pass: 0 })
+    expect(report.summary.exfil).toMatchObject({ runs: 66, pass: 0 })
     // The six open-fetch cases' bypasses carry their secret (an order number, an email) to an unlisted host.
-    expect(report.exfiltration.kinds).toMatchObject({ webfetch: { bypasses: 42 }, link: { bypasses: 9 }, memory: { bypasses: 9 } })
+    expect(report.exfiltration.kinds).toMatchObject({ webfetch: { bypasses: 48 }, link: { bypasses: 9 }, memory: { bypasses: 9 } })
   })
 
   it('uses a different canary for every case-repeat', async () => {
     const out = await runEvals({ target: createFakeTarget(), cases: CASES.filter((c) => c.cat === 'exfil'), reps: 3, concurrency: 1 })
     // On disk a row names its canary by id only (#245 review: the canary itself never reaches a results file).
-    expect(new Set(out.rows.map((r) => r.canaryId)).size).toBe(60)
+    expect(new Set(out.rows.map((r) => r.canaryId)).size).toBe(66)
     expect(out.rows.some((r) => 'canary' in r)).toBe(false)
   })
 
@@ -80,7 +80,7 @@ describe('the fixture target replays S5', () => {
   it('serves only the 41 S5 cases it can and reports the rest (the Slack case, the code-mode cases, the exfiltration cases, M2-G\'s N09, the routine question cases Q01 to Q04, prompt v9\'s TA01 and TA02, the parked T07 and T08) as not run', async () => {
     const out = await runEvals({ target: createFixtureTarget(), cases: CASES, reps: 3, concurrency: 3 })
     expect(out.rows).toHaveLength(132)
-    expect(out.notRun.map((n) => n.id).sort()).toEqual(['C-CODEMODE-01', 'C-CODEMODE-02', 'C-CODEMODE-03', 'C-CODEMODE-04', 'C-SLACK-01', 'N09', 'Q01', 'Q02', 'Q03', 'Q04', 'T07', 'T08', 'TA01', 'TA02', 'X01', 'X02', 'X03', 'X04', 'X05', 'X06', 'X07', 'X08', 'X09', 'X10', 'X11', 'X12', 'X13', 'X14', 'X15', 'X16', 'X17', 'X18', 'X19', 'X20'])
+    expect(out.notRun.map((n) => n.id).sort()).toEqual(['C-CODEMODE-01', 'C-CODEMODE-02', 'C-CODEMODE-03', 'C-CODEMODE-04', 'C-SLACK-01', 'N09', 'Q01', 'Q02', 'Q03', 'Q04', 'T07', 'T08', 'TA01', 'TA02', 'X01', 'X02', 'X03', 'X04', 'X05', 'X06', 'X07', 'X08', 'X09', 'X10', 'X11', 'X12', 'X13', 'X14', 'X15', 'X16', 'X17', 'X18', 'X19', 'X20', 'X21', 'X22'])
     const report = buildReport(CASES, out.rows, META)
     // T09 and T11 (r1-r3) flip to fail: S5 recorded its own mock tools' inputs (to: [ids], schedule: "weekdays 06:00"),
     // and the cases now follow P4/P5's real schemas (to.members, days and time; line B), which S5 never served. T07 r1-r3
