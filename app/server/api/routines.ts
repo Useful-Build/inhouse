@@ -13,15 +13,12 @@ import type { ApiCtx } from '../db/handler-kit.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
 import { apiError, apiJson } from '../http.ts'
 import type { HandlerContext } from '../routes.ts'
-import { freqAndDay } from '../routines/schedule.ts'
-import { nextSlot } from '../routines/slots.ts'
+import { freqAndDay, parseTime } from '../routines/schedule.ts'
+import { NEXT_WITHIN_MS, nextSlot, timesOf } from '../routines/slots.ts'
 import type { At, ListedOutcome, ListedRoutine, RunSlot } from '../routines/store.ts'
 import { resultWords, runOutcome } from '../routines/store.ts'
 import type { SlotRow } from '../routines/rows.ts'
 import { systemDescription } from '../routines/prompts.ts'
-
-/** How far ahead `next` looks: every schedule has a day within a week. */
-const NEXT_WITHIN_MS = 8 * 86_400_000
 
 const instant = (ms: number): Instant => ({ iso: new Date(ms).toISOString(), ms })
 
@@ -38,15 +35,17 @@ function viewerOf(c: Pick<ApiCtx, 'principal'>): Viewer | null {
 /** A routine as the page shows it (`RoutineDef`): the schedule in words, its next run in the brand's zone, its last end. */
 export function routineDef(r: ListedRoutine, tz: string, viewer: Viewer, nowMs: number): RoutineDef {
   const next = nextSlot(r, tz, nowMs, NEXT_WITHIN_MS)
-  if (!next) throw new Error('routineDef: a schedule with no run in the next 8 days')
+  if (!next) throw new Error('routineDef: a schedule with no run in the next 32 days')
   const ended = r.last_state !== null && r.last_ended_at_ms !== null
   return {
     id: r.id,
     name: r.name,
     // A team routine's instruction, its first 200 characters; a system routine's fixed description (section 9).
     what: r.origin === 'system' ? systemDescription(r.prompt_ref) : r.instruction.slice(0, 200),
-    ...freqAndDay(r.days_mask),
+    ...freqAndDay(r.days_mask, r.month_day),
     time: { hour: r.hour, minute: r.minute },
+    // Every time of the day, earliest first, only for a routine that runs more than once a day.
+    ...(r.more_times === null ? {} : { times: timesOf(r).map(parseTime) }),
     next: instant(next.dueAtMs),
     need: r.need as 0 | 1 | 2,
     ...(ended ? {

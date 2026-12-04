@@ -7,11 +7,13 @@ export const RoutineDefSchema = z.strictObject({
   id: z.string(),
   name: z.string(),
   what: z.string(),
-  /** 'Daily' or 'Weekly' today; any other text is shown as it is. */
+  /** 'Daily', 'Weekdays', 'Weekly' (`day` lists the days) or 'Monthly' (`day` is "5th" or "last day"); any other text is shown as it is. */
   freq: z.string(),
   day: z.string(),
-  /** The time of day it runs, in the brand's time zone. */
+  /** The time of day it runs, in the brand's time zone: the earliest, when it runs more than once a day. */
   time: ClockTimeSchema,
+  /** All its times of day, earliest first (2 to 6), only when it runs more than once a day. */
+  times: z.array(ClockTimeSchema).min(2).max(6).optional(),
   /** When it runs next. */
   next: InstantSchema,
   need: StageIndexSchema,

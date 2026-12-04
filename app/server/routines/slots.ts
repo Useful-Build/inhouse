@@ -7,10 +7,15 @@
 // workerd fixture test (slots.workers.test.ts) proves the runtime has the zone data.
 
 export interface Schedule {
-  /** Bit 0 Monday ... bit 6 Sunday (ISO weekdays). */
+  /** Bit 0 Monday ... bit 6 Sunday (ISO weekdays). Not read while `month_day` is set. */
   days_mask: number
+  /** The earliest time of the day. */
   hour: number
   minute: number
+  /** The day's other times, `HH:MM` comma-separated and ascending (S-44). Null or absent: one time a day, as before. */
+  more_times?: string | null
+  /** The day of the month, 1 to 28 or -1 for the last (S-44). Null or absent: the weekday mask rules, as before. */
+  month_day?: number | null
 }
 
 export interface Slot {
@@ -86,8 +91,24 @@ export const weekdayBit = (date: string): number => (new Date(`${date}T00:00:00Z
 const nextDate = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) + DAY).toISOString().slice(0, 10)
 export const prevDate = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) - DAY).toISOString().slice(0, 10)
 
+/** The number of days in a `YYYY-MM-DD` date's month. */
+const daysInMonth = (date: string): number => new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)), 0)).getUTCDate()
+
+/** Whether a routine has slots on a local date: its day of the month when it has one, else its weekday mask. */
+export function runsOn(r: Schedule, date: string): boolean {
+  if (r.month_day !== undefined && r.month_day !== null) return Number(date.slice(8, 10)) === (r.month_day === -1 ? daysInMonth(date) : r.month_day)
+  return (r.days_mask & (1 << weekdayBit(date))) !== 0
+}
+
 export const slotKey = (routineId: string, date: string, time: string): string => `${routineId}|${date}|${time}`
 export const scheduledTime = (r: Schedule): string => `${pad(r.hour)}:${pad(r.minute)}`
+/** Every time of a scheduled day, ascending (the earliest is `hour:minute`). */
+export const timesOf = (r: Schedule): string[] => {
+  const first = scheduledTime(r)
+  return r.more_times ? [first, ...r.more_times.split(',')].sort() : [first]
+}
+/** How far ahead a "next run" looks: the longest gap between two runs is a month (day 28 or the last day), plus a day's slack. */
+export const NEXT_WITHIN_MS = 32 * DAY
 
 /**
  * Every slot of `r` whose due instant is in `(fromMs, toMs]`, oldest first. One per local date and scheduled time: the
@@ -95,18 +116,45 @@ export const scheduledTime = (r: Schedule): string => `${pad(r.hour)}:${pad(r.mi
  */
 export function slotsDue(r: Schedule & { id: string }, tz: string, fromMs: number, toMs: number, zone: ZoneFn = intlZone(tz)): Slot[] {
   if (toMs <= fromMs) return []
-  const time = scheduledTime(r)
+  const times = timesOf(r)
   const last = zone(toMs).date
   const out: Slot[] = []
+  // Instants already taken: two times that a spring-forward gap moves onto one instant (02:00 and 03:00 both due 03:00)
+  // are one run, under the earlier time's key.
+  const taken = new Set<number>()
   // From the day before `fromMs`'s local date: a skipped time can carry a slot's instant past its own date.
   for (let date = prevDate(zone(fromMs).date); date <= last; date = nextDate(date)) {
-    if ((r.days_mask & (1 << weekdayBit(date))) === 0) continue
-    const dueAtMs = instantOf(zone, date, time)
-    if (dueAtMs > fromMs && dueAtMs <= toMs) out.push({ key: slotKey(r.id, date, time), localDate: date, localTime: time, dueAtMs })
+    if (!runsOn(r, date)) continue
+    for (const time of times) {
+      const dueAtMs = instantOf(zone, date, time)
+      if (taken.has(dueAtMs)) continue
+      taken.add(dueAtMs)
+      if (dueAtMs > fromMs && dueAtMs <= toMs) out.push({ key: slotKey(r.id, date, time), localDate: date, localTime: time, dueAtMs })
+    }
   }
   return out.sort((a, b) => a.dueAtMs - b.dueAtMs)
 }
 
-/** The first slot due after `fromMs`, looking `withinMs` ahead (null if none). */
-export const nextSlot = (r: Schedule & { id: string }, tz: string, fromMs: number, withinMs: number, zone?: ZoneFn): Slot | null =>
-  slotsDue(r, tz, fromMs, fromMs + withinMs, zone)[0] ?? null
+/**
+ * The first slot due after `fromMs`, looking `withinMs` ahead (null if none). The same slot as `slotsDue(...)[0]` but it
+ * stops at the first one: a month-wide look for a monthly routine costs a day or two of work, not a month's.
+ */
+export function nextSlot(r: Schedule & { id: string }, tz: string, fromMs: number, withinMs: number, zone: ZoneFn = intlZone(tz)): Slot | null {
+  const toMs = fromMs + withinMs
+  if (toMs <= fromMs) return null
+  const times = timesOf(r)
+  const last = zone(toMs).date
+  // A date's slots come in time order and an instant never runs backwards with its wall time, so the first hit is the earliest.
+  // An instant already seen (a gap moved two times onto it) belongs to the earlier time's key, as in `slotsDue`.
+  const taken = new Set<number>()
+  for (let date = prevDate(zone(fromMs).date); date <= last; date = nextDate(date)) {
+    if (!runsOn(r, date)) continue
+    for (const time of times) {
+      const dueAtMs = instantOf(zone, date, time)
+      if (taken.has(dueAtMs)) continue
+      taken.add(dueAtMs)
+      if (dueAtMs > fromMs && dueAtMs <= toMs) return { key: slotKey(r.id, date, time), localDate: date, localTime: time, dueAtMs }
+    }
+  }
+  return null
+}

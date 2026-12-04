@@ -261,3 +261,78 @@ describe('refusals the agent can explain (#312 review)', () => {
     expect(ok.isError, text(ok)).toBeUndefined()
   })
 })
+
+// Stage 2 S-44: up to 6 times a day and "monthly on day N", through the tools.
+describe('routine schedules: several times a day and a day of the month (S-44)', () => {
+  const columns = (id: string) => db.prepare('SELECT days_mask, hour, minute, more_times, month_day FROM routines WHERE id = ?').bind(id).first()
+
+  it('create with a list of times stores the earliest in hour and minute and the rest in more_times, in words and in order', async () => {
+    const r = await call('routine_create', { name: NAME, instruction: INSTRUCTION, days: 'daily', time: ['14:00', '08:00', '11:00'] }, scope(ALEX))
+    expect(r.isError, text(r)).toBeUndefined()
+    const id = data(r).routine_id as string
+    expect(data(r).schedule).toBe('Every day at 08:00, 11:00 and 14:00')
+    expect(await columns(id)).toEqual({ days_mask: 127, hour: 8, minute: 0, more_times: '11:00,14:00', month_day: null })
+    // 2026-06-01 12:00Z is 08:00 EDT: the 08:00 slot is due now or past, the next is 11:00 EDT (15:00Z).
+    expect(data(r).next).toBe('2026-06-01T15:00:00.000Z')
+  })
+
+  it('create monthly: day_of_month 5, and "last"; the weekday mask is stored as Monday only and never read', async () => {
+    const a = await call('routine_create', { name: NAME, instruction: INSTRUCTION, day_of_month: 5, time: '09:00' }, scope(ALEX))
+    expect(a.isError, text(a)).toBeUndefined()
+    expect(data(a).schedule).toBe('On the 5th of every month at 09:00')
+    expect(await columns(data(a).routine_id as string)).toEqual({ days_mask: 1, hour: 9, minute: 0, more_times: null, month_day: 5 })
+    expect(data(a).next).toBe('2026-06-05T13:00:00.000Z')
+    const b = await call('routine_create', { name: NAME, instruction: INSTRUCTION, day_of_month: 'last', time: ['09:00', '17:00'] }, scope(ALEX))
+    expect(data(b).schedule).toBe('On the last day of every month at 09:00 and 17:00')
+    expect(await columns(data(b).routine_id as string)).toEqual({ days_mask: 1, hour: 9, minute: 0, more_times: '17:00', month_day: -1 })
+    expect(data(b).next).toBe('2026-06-30T13:00:00.000Z')
+  })
+
+  it('refuses in words the agent can act on: both or neither of days and day_of_month, 7 times, a repeat, times under an hour apart, day 29', async () => {
+    const make = (over: Record<string, unknown>) => call('routine_create', { name: NAME, instruction: INSTRUCTION, time: '06:00', ...over }, scope(ALEX))
+    const refused = async (over: Record<string, unknown>) => { const r = await make(over); return [r.isError, data(r).error, text(r)] }
+    expect(await refused({ days: 'daily', day_of_month: 3 })).toEqual([true, 'invalid', 'Give "days" (such as "daily" or ["mon", "thu"]) or "day_of_month" (1 to 28, or "last"), not both.'])
+    expect(await refused({})).toEqual([true, 'invalid', 'Say when it runs: "days" (such as "daily" or ["mon", "thu"]) or "day_of_month" (1 to 28, or "last").'])
+    expect(await refused({ days: 'daily', time: ['08:00', '08:30'] })).toEqual([true, 'invalid', 'Times need to be at least 60 minutes apart, but 08:00 and 08:30 are not.'])
+    expect(await refused({ days: 'daily', time: ['08:00', '08:00'] })).toEqual([true, 'invalid', 'Each time can be listed once.'])
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM routines').first('n')).toBe(0)
+    // Shapes the schema itself refuses.
+    const h = TOOL_HANDLERS.get('routine_create')!
+    for (const bad of [{ day_of_month: 29 }, { day_of_month: 0 }, { day_of_month: 'first' }, { days: 'daily', time: ['00:00', '03:00', '06:00', '09:00', '12:00', '15:00', '18:00'] }, { days: 'daily', time: [] }]) {
+      expect(h.input.safeParse({ name: NAME, instruction: INSTRUCTION, days: 'daily', time: '06:00', ...bad }).success, JSON.stringify(bad)).toBe(false)
+    }
+  })
+
+  it('update: switch a weekday routine to monthly, then back with days; a single time clears the extra ones', async () => {
+    const id = await create(ALEX, { days: 'daily', time: ['08:00', '14:00'] })
+    expect(await columns(id)).toEqual({ days_mask: 127, hour: 8, minute: 0, more_times: '14:00', month_day: null })
+    const m = await call('routine_update', { routine_id: id, day_of_month: 1 }, scope(ALEX))
+    expect(m.isError, text(m)).toBeUndefined()
+    expect(data(m).schedule).toBe('On the 1st of every month at 08:00 and 14:00')
+    expect(await columns(id)).toEqual({ days_mask: 1, hour: 8, minute: 0, more_times: '14:00', month_day: 1 })
+    const w = await call('routine_update', { routine_id: id, days: ['mon', 'fri'], time: '10:00' }, scope(ALEX))
+    expect(data(w).schedule).toBe('Mondays and Fridays at 10:00')
+    expect(await columns(id)).toEqual({ days_mask: 1 | 16, hour: 10, minute: 0, more_times: null, month_day: null })
+    const both = await call('routine_update', { routine_id: id, days: 'daily', day_of_month: 2 }, scope(ALEX))
+    expect([both.isError, data(both).error]).toEqual([true, 'invalid'])
+    expect(await columns(id)).toEqual({ days_mask: 1 | 16, hour: 10, minute: 0, more_times: null, month_day: null })
+  })
+
+  it('a change of times is a schedule change: its own audit line, the cursor moves to now, one more rev', async () => {
+    const id = await create(ALEX, { days: 'daily', time: '08:00' })
+    await call('routine_update', { routine_id: id, time: ['08:00', '16:00'] }, scope(ALEX, { nowMs: NOW + 1000 }))
+    expect(await db.prepare('SELECT checked_until_ms, rev FROM routines WHERE id = ?').bind(id).first()).toEqual({ checked_until_ms: NOW + 1000, rev: 2 })
+    expect((await audit(id)).map(a => a.args_json)).toEqual([`{"routineId":"${id}"}`, `{"routineId":"${id}","changed":["schedule"]}`])
+    // The same times again change nothing: no new rev.
+    await call('routine_update', { routine_id: id, time: ['16:00', '08:00'] }, scope(ALEX, { nowMs: NOW + 2000 }))
+    expect(await db.prepare('SELECT rev FROM routines WHERE id = ?').bind(id).first('rev')).toBe(2)
+  })
+
+  it('routine_list words a monthly and a several-times routine', async () => {
+    await create(ALEX, { days: 'weekdays', time: ['06:00', '12:00'] })
+    const m = await call('routine_create', { name: NAME, instruction: INSTRUCTION, day_of_month: 'last', time: '09:00' }, scope(ALEX))
+    expect(m.isError, text(m)).toBeUndefined()
+    const listed = await call('routine_list', {}, scope(ALEX))
+    expect((data(listed).routines as { schedule: string }[]).map(r => r.schedule).sort()).toEqual(['On the last day of every month at 09:00', 'Weekdays at 06:00 and 12:00'])
+  })
+})
