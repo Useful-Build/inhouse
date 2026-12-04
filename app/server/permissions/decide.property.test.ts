@@ -216,13 +216,13 @@ describe('resolve (I8)', () => {
   })
 
   test.prop([fc.constantFrom(...OPS), fc.anything().filter(a => typeof a !== 'object' || a === null || Array.isArray(a))])('refuses arguments that aren\'t an object', async (op, args) => {
-    expect(await resolve(facts(), { operation: op, args })).toEqual({ refuse: { verdict: 'refuse', reason: 'invalid_args' } })
+    expect(await resolve(facts(), { operation: op, args })).toEqual({ refuse: { verdict: 'refuse', reason: 'invalid_args', detail: 'The details of that action aren’t valid (the whole request is missing or isn’t a group of fields), so nothing was asked or sent. Fix it and propose the action again.' } })
   })
 
   test.prop([fc.constantFrom(...OPS), fc.dictionary(fc.constantFrom('accountId', 'accountGen', 'connectedAtMs', 'shop', 'extra', 'defHash', 'generation', 'policyRev'), fc.jsonValue(), { minKeys: 1 })])(
     'refuses any extra key (the account never comes from the arguments)',
     async (op, extra) => {
-      expect(await resolve(facts(), { operation: op, args: { ...validArgs[op], ...extra } })).toEqual({ refuse: { verdict: 'refuse', reason: 'invalid_args' } })
+      expect(await resolve(facts(), { operation: op, args: { ...validArgs[op], ...extra } })).toMatchObject({ refuse: { verdict: 'refuse', reason: 'invalid_args', detail: expect.stringContaining('has a field this action doesn’t take') } })
     },
   )
 

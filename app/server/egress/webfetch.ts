@@ -31,6 +31,7 @@ import { safeError } from '../safe-error.ts'
 import type { EgressProps } from './index.ts'
 import { addressVerdict } from './ip.ts'
 import { taintStore } from './taint.ts'
+import { WEBFETCH_REFUSAL_WORDS, webRefusalBody, type WebRefusal } from '../../shared/protocol/webfetch-refusals.ts'
 
 export const DOH_URL = 'https://cloudflare-dns.com/dns-query'
 export const WEBFETCH_MAX_BYTES = 10 * 1024 * 1024
@@ -70,7 +71,8 @@ export interface WebDeps {
   waitUntil(p: Promise<unknown>): void
 }
 
-export type WebRefusal = 'method' | 'scheme' | 'port' | 'not_listed' | 'address' | 'dns' | 'redirects' | 'too_large' | 'settings' | 'record' | 'leak' | 'off'
+// The codes, the words and the body of a refusal live in shared/protocol (the eval graders read the same text).
+export { WEBFETCH_REFUSAL_WORDS, webRefusalBody, type WebRefusal }
 
 /** One outbound request as the egress record keeps it: the host only, and the verdict with its refusal code. */
 export type FetchRecord = { host: string; verdict: 'allowed'; code: null } | { host: string; verdict: 'refused'; code: WebRefusal }
@@ -129,7 +131,7 @@ export async function checkUrl(url: URL, list: string[] | null, f: typeof fetch)
 }
 
 const refusal = (why: WebRefusal) =>
-  new Response(`WebFetch refused: ${why}`, { status: why === 'method' ? 405 : 403, headers: { 'content-type': 'text/plain' } })
+  new Response(webRefusalBody(why), { status: why === 'method' ? 405 : 403, headers: { 'content-type': 'text/plain' } })
 
 async function reportRecordFailure(d: WebDeps, verdict: FetchRecord['verdict'], error: string): Promise<void> {
   d.log({ event: 'egress_record_failed', verdict, error })

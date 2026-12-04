@@ -969,7 +969,6 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
       }]),
     }),
     schedule: async () => {},
-    mcpWritesOn: true,
   })
   /** Stage 1 M4-W2 (W10): the connection as the test saw it when each connected write was asked for, by action id. */
   const connAsked = new Map<string, ConnState>()
@@ -1246,7 +1245,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
     try {
       await sendAction(id, {
         db: watched, nowMs: now, hub: hub.gateway, notify: note.notify, requestId: fresh('send'), again: atMs => { againAt.set(id, atMs) }, timeoutMs: DISPATCH_TIMEOUT_MS,
-        clock: () => permitClock(), onLate: p => late.push(p), mcpWritesOn: true,
+        clock: () => permitClock(), onLate: p => late.push(p),
         gate: { get paused() { read(); return object.paused }, get pauseGen() { read(); return object.pauseGen } },
       })
     } catch (err) {

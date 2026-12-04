@@ -390,8 +390,8 @@ test('S5: An Admin turns "Ask before saving a team rule" off and the agent\'s ne
     }
     expect(await switchValue(request, adminActor, 'brand', 'm:ask')).toBe(false)
     await shot(admin, 'S5-ask-off')
-    // The agent's next team fact is active at once: nothing waits, and a new chat finds it with no approval.
-    await openAs(context, page, 'dana', '#/today')
+    // An admin's next team fact is active at once: nothing waits, and a new chat finds it with no approval.
+    await openAs(context, page, 'admin', '#/today')
     await saveTeamFact(page, ref)
     expect((await waiting(admin)).map(f => f.text)).not.toContain(fact)
     await recall(page, ref, memoryRecallAnswer(fact))

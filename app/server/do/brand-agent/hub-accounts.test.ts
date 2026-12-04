@@ -162,7 +162,7 @@ describe('the shop\'s currency (M3-S2)', () => {
     expect(facts.accounts.shopify).toMatchObject({ currency: 'USD' })
     expect(r).toMatchObject({ units: 100, scope: { shop: 'example-write' } })
     expect(await resolve(facts, { operation: 'shopify.refund.create', args: { ...REFUND, amount: { minor: 100, currency: 'EUR' } } }))
-      .toEqual({ refuse: { verdict: 'refuse', reason: 'invalid_args' } })
+      .toEqual({ refuse: { verdict: 'refuse', reason: 'invalid_args', detail: 'A refund has to be in the shop’s own currency, USD, so nothing was asked or sent. Work out the amount in USD and propose it again.' } })
   })
 
   it('no currency, or an odd one, refuses every refund (account_unavailable); the other operations resolve', async () => {
@@ -171,7 +171,7 @@ describe('the shop\'s currency (M3-S2)', () => {
       await read({ ok: true, value: [shopify(currency === undefined ? {} : { currency })] })
       expect(await row(SHOP)).toMatchObject({ currency: null })
       const { facts, r } = await resolveRefund()
-      expect(r).toEqual({ refuse: { verdict: 'refuse', reason: 'account_unavailable' } })
+      expect(r).toEqual({ refuse: { verdict: 'refuse', reason: 'account_unavailable', detail: 'The shop’s currency isn’t known yet, so nothing was asked or sent. Try the refund again in a little while.' } })
       expect(await resolve(facts, { operation: 'shopify.order.tag_add', args: { orderIds: ['gid://shopify/Order/1'], tags: ['a'] } })).toMatchObject({ accountGen: HUB_GEN })
     }
   })

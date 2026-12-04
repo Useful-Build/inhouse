@@ -161,7 +161,7 @@ describe('shopify.order.tag_remove (M3-S1)', () => {
   it('takes what tag_add takes, resolves to the shop, and its card says remove', async () => {
     const a = { orderIds: ['gid://shopify/Order/42'], tags: ['vip'] }
     expect(await resolve(facts, { operation: 'shopify.order.tag_remove', args: a })).toMatchObject({ scope: { shop: 'store-a' }, records: 1, units: 1 })
-    expect(await resolve(facts, { operation: 'shopify.order.tag_remove', args: { orderId: 'gid://shopify/Order/42', tags: ['vip'] } })).toEqual({ refuse: { verdict: 'refuse', reason: 'invalid_args' } })
+    expect(await resolve(facts, { operation: 'shopify.order.tag_remove', args: { orderId: 'gid://shopify/Order/42', tags: ['vip'] } })).toMatchObject({ refuse: { verdict: 'refuse', reason: 'invalid_args', detail: expect.stringContaining('orderIds is missing') } })
     expect(OPERATIONS['shopify.order.tag_remove'].card(a, facts)).toEqual({ title: 'Remove a tag from order 42', lines: ['Tag: vip'] })
     expect(OPERATIONS['shopify.order.tag_remove'].card({ orderIds: ['gid://shopify/Order/1', 'gid://shopify/Order/2'], tags: ['a', 'b'] }, facts))
       .toEqual({ title: 'Remove 2 tags from 2 orders', lines: ['Tag: a', 'Tag: b', 'Orders: 1, 2'] })

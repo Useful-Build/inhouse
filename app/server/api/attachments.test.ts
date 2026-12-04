@@ -64,12 +64,34 @@ describe('route 39 (failure 1)', () => {
     expect(body.path).toBe(`inputs/${body.fileId}-stock list.csv`)
     expect((await upload(chatId, 'x', 'a.txt', OTHER)).status).toBe(404)
     expect((await upload('chat-missing', 'x', 'a.txt')).status).toBe(404)
-    for (const name of ['a%2Fb.txt', '..', 'a%23b.txt', '', 'x'.repeat(201), '%E0%A4%A']) {
+    for (const name of ['a%2Fb.txt', '..', 'a%5Cb.txt', '', 'x'.repeat(201), '%E0%A4%A']) {
       const r = await upload(chatId, 'x', name)
       expect(r.status, name).toBe(400)
     }
     expect((await upload(chatId, '<html><script>1</script>', 'page.html')).status).toBe(400)
     expect((await upload(chatId, '<svg onload="x"/>', 'pic.svg')).status).toBe(400)
+  })
+})
+
+describe('route 39: a # in the name (S-14)', () => {
+  it('"Invoice #1042.pdf" is kept as "Invoice No. 1042.pdf": the stored name, the path and the download all say so', async () => {
+    const chatId = await newChat()
+    const pdf = '%PDF-1.7\n%test\n'
+    const res = await upload(chatId, pdf, encodeURIComponent('Invoice #1042.pdf'))
+    expect(res.status).toBe(201)
+    const body = (await res.json()) as { fileId: string; path: string; name: string }
+    expect(body.name).toBe('Invoice No. 1042.pdf')
+    expect(body.path).toBe(`inputs/${body.fileId}-Invoice No. 1042.pdf`)
+    const list = await call(listChatFiles, personPrincipal(OWNER, 'member'), { method: 'GET', path: `/api/chats/${chatId}/files`, params: { id: chatId } })
+    expect(((await list.json()) as { items: { name: string }[] }).items.map(i => i.name)).toEqual(['Invoice No. 1042.pdf'])
+    const got = await call(getFile, personPrincipal(OWNER, 'member'), { method: 'GET', path: `/api/files/${body.fileId}`, params: { fileId: body.fileId } })
+    expect(got.headers.get('content-disposition')).toContain('filename="Invoice No. 1042.pdf"')
+  })
+  it('still refuses a backslash, a slash, dot segments and control characters (only the # is rewritten)', async () => {
+    const chatId = await newChat()
+    for (const name of ['a%5Cb %23.txt', 'a%2Fb %23.txt', '..', '.', 'a%00%23.txt', 'a%0A%23.txt']) {
+      expect((await upload(chatId, 'x', name)).status, name).toBe(400)
+    }
   })
 })
 
@@ -166,7 +188,7 @@ describe('route 41: the download name (round 1, the high)', () => {
   // The extension lists of design 8.5's types, written here apart from caps.ts.
   const EXT: Record<string, string[]> = {
     'application/pdf': ['pdf'], 'image/png': ['png'], 'image/jpeg': ['jpg', 'jpeg'], 'image/webp': ['webp'], 'text/csv': ['csv'],
-    'text/plain': ['txt'], 'text/markdown': ['md', 'markdown'], 'application/json': ['json'],
+    'text/plain': ['txt', 'tsv', 'log', 'yaml', 'yml', 'ini', 'toml', 'ics', 'vcf', 'sql'], 'text/markdown': ['md', 'markdown'], 'application/json': ['json'],
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['xlsx'],
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['docx'],
     'application/vnd.openxmlformats-officedocument.presentationml.presentation': ['pptx'],
@@ -182,7 +204,7 @@ describe('route 41: the download name (round 1, the high)', () => {
     expect(downloadName('report.v2.pdf', 'application/pdf')).toBe('report.v2.pdf')
     expect(downloadName('data.2026.csv', 'text/csv')).toBe('data.2026.csv')
   })
-  const RISKY = ['html', 'svg', 'js', 'hta', 'bat', 'cmd', 'ps1', 'vbs', 'lnk', 'exe', 'msi', 'jar', 'scr']
+  const RISKY = ['html', 'htm', 'svg', 'xml', 'js', 'mjs', 'py', 'sh', 'command', 'hta', 'bat', 'cmd', 'ps1', 'vbs', 'lnk', 'exe', 'msi', 'jar', 'scr']
   test.prop([fc.constantFrom(...Object.keys(EXT)), fc.string({ minLength: 1, maxLength: 20 }), fc.constantFrom(...RISKY), fc.boolean()])(
     'every allowed type: a name ending in a risky extension (any case) never downloads with it last',
     (type, stem, risky, upper) => {

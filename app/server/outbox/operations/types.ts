@@ -148,7 +148,7 @@ export interface OperationBase<A> {
 }
 
 /** A scope, or the refusal `resolve` gives. */
-export type ScopeOf = Record<string, string> | { refuse: 'not_listed' | 'invalid_args' | 'account_unavailable' }
+export type ScopeOf = Record<string, string> | { refuse: 'not_listed' | 'invalid_args' | 'account_unavailable'; detail?: string }
 
 /** A noun for one and for more than one: "unit", "units". */
 export interface Noun { one: string; many: string }

@@ -379,7 +379,9 @@ const savedNext = (v: unknown): Instant | null => (isInstant(v) ? v : str(v) ? s
 const savedRoutine = (r: unknown): RoutineCard | null => {
   if (!hasStrs(r, ['id', 'name', 'freq', 'day', 'note', 'what'])) return null
   const time = savedClock(r.time), next = savedNext(r.next)
-  return time && next ? { id: r.id as string, name: r.name as string, freq: r.freq as string, day: r.day as string, time, next, note: r.note as string, what: r.what as string, ...(typeof r.rev === 'number' && Number.isInteger(r.rev) && r.rev >= 1 ? { rev: r.rev } : {}) } : null
+  const times = Array.isArray(r.times) ? r.times.map(savedClock) : []
+  const more = times.length > 1 && times.length <= 6 && times.every(t => t !== null) ? { times: times as ClockTime[] } : {}
+  return time && next ? { id: r.id as string, name: r.name as string, freq: r.freq as string, day: r.day as string, time, ...more, next, note: r.note as string, what: r.what as string, ...(typeof r.rev === 'number' && Number.isInteger(r.rev) && r.rev >= 1 ? { rev: r.rev } : {}) } : null
 }
 /** A request to the Inhouse team, saved now or before C1 ("New tool · sent by Sam, just now", sent in that session: now). */
 const savedRequest = (r: unknown, now: Instant): TeamRequest | null => {

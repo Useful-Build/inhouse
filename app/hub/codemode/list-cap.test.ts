@@ -57,7 +57,7 @@ function apiFor(): ScriptApi {
     nowMs: () => w.clock.ms,
     isReady: async () => ({ ready: true, policies: [] }),
     mcpFor: () => ({ call: async () => ok({ content: [] }) }),
-    connections: connectionReads(w.deps()),
+    connections: connectionReads(w.deps(), true),
   }
   return new ScriptApi(shopify, '2026-10', {}, scriptTools(deps, run))
 }

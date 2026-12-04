@@ -14,7 +14,13 @@ export type MemoryApproveInput = z.infer<typeof MemoryApproveInputSchema>
  * A team fact waiting for an OK. `kind` lets P6b's Approvals list show facts beside actions. `scope` and `waiting` are
  * pinned: a person fact or one that no longer waits on route 77 is a server bug, and fails the parse loudly.
  */
-export const WaitingMemorySchema = MemoryLineSchema.extend({ kind: z.literal('memory'), scope: z.literal('brand'), waiting: z.literal(true) })
+export const WaitingMemorySchema = MemoryLineSchema.extend({
+  kind: z.literal('memory'),
+  scope: z.literal('brand'),
+  waiting: z.literal(true),
+  /** Optional admin review note (for example, when the fact holds contact details, S-31). */
+  note: z.string().optional(),
+})
 export type WaitingMemory = z.infer<typeof WaitingMemorySchema>
 
 /** `GET /api/memory/waiting` (route 77): the brand's waiting facts, newest first, at most 200. */

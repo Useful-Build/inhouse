@@ -85,7 +85,7 @@ function gateway(o: { shopify?: ScriptClient; slack?: (upstream: string, args: R
     nowMs: () => w.clock.ms,
     isReady: async () => ({ ready: true, policies: [] }),
     mcpFor: () => ({ call: o.slack ?? (async () => ok({ content: [] })) }),
-    connections: connectionReads(w.deps()),
+    connections: connectionReads(w.deps(), true),
   }
 }
 const apiFor = (deps: ReadyGatewayDeps, shopify?: ScriptClient) => new ScriptApi(shopify ?? deps.shopifyFor(deps.registry.modules[0]!), '2026-10', {}, scriptTools(deps, run))

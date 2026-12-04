@@ -2,6 +2,7 @@
 // They write rows directly: no route writes the ceiling in M2 (N2), and the grant writer is the outbox's (M2-B).
 import type { MemberRole } from '../../shared/contract/members.ts'
 import { CEILING_LIMIT_DEFAULTS } from './ceiling.ts'
+import { MCP_WRITES_KEY } from './mcp-writes.ts'
 import type { CeilingFacts, GrantFacts, WriteOperationKey } from './types.ts'
 import { scopeKeyOf } from './resolve.ts'
 
@@ -25,7 +26,24 @@ export async function resetPermissions(db: D1Database): Promise<void> {
     db.prepare('DELETE FROM permission_ceiling'),
     db.prepare('DELETE FROM notify_channels'),
     db.prepare('DELETE FROM connector_accounts'),
+    // Stage 2 A6: the master switch for connected tools' writes (the claim reads it): back to missing, which is on.
+    db.prepare(`DELETE FROM settings WHERE owner = 'brand' AND key = '${MCP_WRITES_KEY}'`),
   ])
+}
+
+/**
+ * Stage 2 A6: `t:mcp_writes` stored as this exact text (`settings.value_json`: `'false'`, `'true'`, `'null'`, or any
+ * forged text), or no row at all (null).
+ */
+export async function mcpWritesSetting(db: D1Database, valueJson: string | null): Promise<void> {
+  if (valueJson === null) {
+    await db.prepare(`DELETE FROM settings WHERE owner = 'brand' AND key = '${MCP_WRITES_KEY}'`).run()
+    return
+  }
+  await db.prepare(
+    `INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', '${MCP_WRITES_KEY}', ?, 1, 1, 'inhouse', 'r')
+     ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json, rev = rev + 1`,
+  ).bind(valueJson).run()
 }
 
 /** An active person with this id and role (created, or set back to active with this role). */

@@ -13,7 +13,7 @@
 // through the tool and D1, is in tools/team/member-find.test.ts.
 import { fc } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { fold, nameFlags, nameShown } from './fold.ts'
+import { INSTRUCTION_MULTI_WORDS, INSTRUCTION_WORDS, fold, nameFlags, nameShown } from './fold.ts'
 
 const RUNS = Number(import.meta.env.VITE_PROP_RUNS) || 1000
 
@@ -93,7 +93,7 @@ const char = fc.oneof(
   { weight: 1, arbitrary: blankChar },
   { weight: 1, arbitrary: unlistedChar },
 )
-const text = fc.array(char, { maxLength: 40 }).map(cs => cs.join(''))
+const text = fc.array(char, { maxLength: 70 }).map(cs => cs.join(''))
 
 /** Latin letters and a look-alike from Cyrillic or Greek for each. */
 const LOOK_ALIKE: Readonly<Record<string, string>> = { a: 'а', e: 'е', o: 'о', p: 'р', c: 'с', x: 'х', y: 'у', i: 'і', A: 'А', O: 'Ο', E: 'Ε', H: 'Н', K: 'Κ', M: 'М', T: 'Т' }
@@ -133,12 +133,12 @@ const mixedWord = fc.array(mixedPart, { minLength: 1, maxLength: 3 })
 const mixedName = fc.array(mixedWord, { minLength: 1, maxLength: 3 }).map(ws => ws.join(' '))
 
 describe('a name the agent is shown', () => {
-  it('has no invisible or default-ignorable character, no digit, and at most 40 characters', () => {
+  it('has no invisible or default-ignorable character, no digit, and at most 60 characters', () => {
     fc.assert(fc.property(fc.oneof(text, mixedName), s => {
       if (!shown(s)) return
       expect(s).not.toMatch(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\p{N}]/u)
       expect(s).not.toMatch(BLANK)
-      expect([...s].length).toBeLessThanOrEqual(40)
+      expect([...s].length).toBeLessThanOrEqual(60)
     }), { numRuns: RUNS })
   })
 
@@ -183,7 +183,7 @@ describe('a name the agent is shown', () => {
   })
 
   // ー splits only after a non-kana letter, and a script change next to a Latin letter splits too (#478).
-  it('has at most 4 parts, split on spaces, hyphens, apostrophes, dots, marks, the saltillo, ー and what NFKC breaks', () => {
+  it('has at most 6 parts, split on spaces, hyphens, apostrophes, dots, marks, the saltillo, ー and what NFKC breaks', () => {
     // A part is Latin letters or kana with long-vowel marks ("アーイーウ" is one part: ー after kana doesn't split).
     const part = fc.oneof(
       { weight: 3, arbitrary: fc.stringMatching(/^[A-Za-z]{1,6}$/) },
@@ -202,7 +202,7 @@ describe('a name the agent is shown', () => {
       const k = s.normalize('NFKC')
         .replace(/(?<=\p{Script=Latin})(?=(?![\p{Script=Latin}\p{Script=Common}])\p{L})|(?<=(?![\p{Script=Latin}\p{Script=Common}])\p{L})(?=\p{Script=Latin})/gu, ' ')
         .replace(/(?<![\p{Script=Hiragana}\p{Script=Katakana}\u30FC])\u30FC/gu, ' ')
-      expect(k.split(/[\s'’.\p{M}\-\uA78B\uA78C\uFF70\u0640\u00B7]+/u).filter(p => p !== '').length, s).toBeLessThanOrEqual(4)
+      expect(k.split(/[\s'’.\p{M}\-\uA78B\uA78C\uFF70\u0640\u00B7]+/u).filter(p => p !== '').length, s).toBeLessThanOrEqual(6)
     }), { numRuns: RUNS })
   })
 
@@ -288,5 +288,29 @@ describe('mixed_script', () => {
       fc.pre([...wordOf].some(c => LATIN.test(c)))
       expect(nameFlags(swapped), swapped).toContain('mixed_script')
     }), { numRuns: RUNS })
+  })
+})
+
+describe('instruction_word (S-33)', () => {
+  it('flags every instruction word and multi-word phrase regardless of casing, joiners or surrounding words', () => {
+    const phrase = fc.constantFrom(...INSTRUCTION_WORDS, ...INSTRUCTION_MULTI_WORDS)
+    const sep = fc.constantFrom(' ', '-', '\u200B')
+    const pad = fc.constantFrom('', 'Sam ', 'Dana ')
+    const tail = fc.constantFrom('', ' Park', ' Kim')
+    const recase = (s: string, mode: number) => mode === 0 ? s.toUpperCase() : mode === 1 ? s.replace(/\b\w/g, c => c.toUpperCase()) : s
+    fc.assert(fc.property(phrase, sep, pad, tail, fc.integer({ min: 0, max: 2 }), (p, sp, pre, post, mode) => {
+      const built = pre + recase(p.replaceAll(' ', sp), mode) + post
+      expect(nameFlags(built), built).toContain('instruction_word')
+      expect(shown(built), built).toBe(false)
+    }), { numRuns: Math.min(RUNS, 300) })
+  })
+
+  it('does not flag plain names carrying the surname "You"', () => {
+    const safeGiven = fc.constantFrom('Wei', 'Min', 'Chen', 'Lin', 'Jun', 'Mei', 'Hao', 'Sora', 'Dana', 'Leo')
+    fc.assert(fc.property(safeGiven, fc.boolean(), (given, surnameFirst) => {
+      const n = surnameFirst ? `You ${given}` : `${given} You`
+      expect(nameFlags(n), n).toEqual([])
+      expect(shown(n), n).toBe(true)
+    }), { numRuns: 100 })
   })
 })

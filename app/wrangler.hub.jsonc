@@ -59,7 +59,10 @@
 		"APP_ORIGIN": "",
 		// Stage 1 M2-C (N13): the write-scoped Shopify app (separate from the read app). Empty in Stage 1.
 		"SHOPIFY_WRITE_SHOP": "",
-		"SHOPIFY_WRITE_CLIENT_ID": ""
+		"SHOPIFY_WRITE_CLIENT_ID": "",
+		// Stage 2 A6: the hub's half of the master switch for writes in tools connected by address. On only when exactly
+		// "on"; empty (the default) or anything else is off. Set per brand by ops (the house lock allows it).
+		"MCP_WRITES": ""
 	},
 	// Set with `wrangler secret put` through a secret card, never in a file. SLACK_CLIENT_SECRET is optional (not in
 	// `required`): set it the same way once the Slack app exists.

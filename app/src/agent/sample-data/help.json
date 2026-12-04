@@ -14,7 +14,7 @@
     {
       "icon": "event_repeat",
       "title": "Set up a routine",
-      "text": "Open a chat and say what you want and when. For example: every Monday at 7 AM, check which products have under 3 weeks of stock. Your Inhouse agent adds the job to Routines and shows the next run."
+      "text": "Open a chat and say what you want and when. For example: every Monday at 7 AM, check which products have under 3 weeks of stock. Your Inhouse agent adds the job to Routines and shows the next run. A routine can run up to 6 times a day, or on one day of the month, like the 1st."
     },
     {
       "icon": "neurology",

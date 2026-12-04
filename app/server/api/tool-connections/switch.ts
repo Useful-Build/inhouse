@@ -2,8 +2,9 @@
 // the scripted gate (sandbox run 46347366354) and the paid run B (evals/results/2026-11-30-m4e-anytool-run-b.md) both
 // showed zero bypasses. It stays as the kill switch: set to false, route 161 refuses a prepare `connections_off` (403)
 // in a deployable build, and only the test and eval builds connect (each compiled with the test build's define and
-// switched on by its env's `INHOUSE_TEST_BUILD` ("1"), as their configs set it). MCP writes keep their own switch,
-// `MCP_WRITES_ON` (off).
+// switched on by its env's `INHOUSE_TEST_BUILD` ("1"), as their configs set it). Writes in connected tools have their own
+// two-half master switch (Stage 2 A6): the technical setting `t:mcp_writes` (permissions/mcp-writes.ts) and the hub's
+// `MCP_WRITES` variable.
 declare const __INHOUSE_TEST_BUILD__: boolean
 
 /** Whether connections may be prepared in a deployable build. M4-J's switch PR turned it on; false is the kill switch. */
