@@ -18,6 +18,7 @@ import { DEMO_HOLD_MS, FIRST_LINES, ITEMS_PAGE, MockActions } from './mock-actio
 import { ACTION_ITEMS_PAGE, ActionCardSchema, BATCH_FIRST_LINES } from '../../shared/contract/actions'
 import { PermissionSchema } from '../../shared/contract/permissions'
 import { AgentError } from './types'
+import { argRows, folds, hasJoiners } from '../screens/chat/unreviewed'
 
 function world() {
   let now = Date.UTC(2026, 10, 16, 13, 0)
@@ -151,7 +152,12 @@ describe('the write on an unreviewed tool (M4-U2b)', () => {
       tool: { accountId: 'mcp:larkdesk', label: 'Larkdesk' }, can: { approve: true, deny: true, allowOnce: false, alwaysAllow: false, withdraw: false }, nudgeAlways: false,
     })
     expect(card.lines.slice(0, 2)).toEqual(lines)
-    expect(card.lines).toHaveLength(4)
+    expect(card.lines).toHaveLength(7)
+    // S-39 (PR 911 review round 1): the demo shows the fold and the joiner note, as the product's card would.
+    const rows = argRows(card.lines)!
+    expect(rows.filter(r => folds(r.value)).map(r => r.label)).toEqual(['Internal note'])
+    expect(hasJoiners(card.lines)).toBe(true)
+    expect(rows.at(-1)).toEqual({ label: 'tags[1]', value: 'بازپرداخت\u200cشده', rawLabel: true, rawValue: false })
     expect(refused(() => a.answer(card.id, card.rev, 'once')).code).toBe('forbidden')
     expect(refused(() => a.answer(card.id, card.rev, 'always')).code).toBe('forbidden')
   })
@@ -242,12 +248,12 @@ describe('asking first and Always allow (the demo catch-up, PR 1)', () => {
     // Undo takes back the action; the permission stays (ask-card.ts ALWAYS_STAYS).
     a.undo(card.id, always.rev)
     expect(a.permissions().map(p => p.id)).toContain(made.id)
-    // The nudged Slack post makes the Slack one; a second Always allow for an operation already granted makes no other.
+    // The nudged Slack post makes the Slack one (beside the Monday reorder list's, which covers that routine only); a second Always allow for an operation already granted makes no other.
     const post = byTitle(a, POST)
     a.answer(post.id, post.rev, 'always')
-    expect(a.permissions().filter(p => p.holder.kind === 'member' && p.holder.memberId === 'm_sam').map(p => p.title).sort()).toEqual(['Add stock', 'Add tags to orders', 'Post messages to a channel'])
+    expect(a.permissions().filter(p => p.holder.kind === 'member' && p.holder.memberId === 'm_sam').map(p => p.title).sort()).toEqual(['Add stock', 'Add tags to orders', 'Post messages to a channel', 'Post messages to a channel'])
     a.reset()
-    expect(a.permissions().map(p => p.id)).toEqual(['pg_demoDanaOpsAlerts00000', 'pg_demoAddStock0000000000'])
+    expect(a.permissions().map(p => p.id)).toEqual(['pg_demoReorderListPost000', 'pg_demoDanaOpsAlerts00000', 'pg_demoAddStock0000000000'])
   })
 
   test('Remove in the hold of a card Always allow approved sends it back to waiting, and it never goes out (issue 658)', () => {
@@ -270,17 +276,20 @@ describe('asking first and Always allow (the demo catch-up, PR 1)', () => {
     expect(a.get(post.id).state).toBe('sent')
   })
 
-  test("the seeded permissions: Sam's Add stock and Dana's posts to #ops-alerts, each removable; Remove checks the rev", () => {
+  test("the seeded permissions: Sam's Add stock, Sam's for the Monday reorder list and Dana's posts to #ops-alerts, each removable; Remove checks the rev", () => {
     const { a, hide } = world()
     const list = a.permissions()
     for (const p of list) PermissionSchema.parse(p)
     expect(list.map(p => [p.title, p.scope, p.holder.kind === 'member' ? p.holder.memberId : null, p.limits.effectivePerDay, p.limits.unitsMax, p.limits.unitsLabel])).toEqual([
+      ['Post messages to a channel', '#ops-alerts', 'm_sam', 50, 1, 'posts'],
       ['Post messages to a channel', '#ops-alerts', 'm_dana', 50, 1, 'posts'],
       ['Add stock', 'northline-outdoor', 'm_sam', 200, 50, 'stock units'],
     ])
-    const stock = list[1]!
+    // Stage 2 S-41: the first is a routine grant, and names its routine; the others are people's.
+    expect(list.map(p => p.routine ?? null)).toEqual([{ id: 'routine-monday-reorder-list', name: 'Monday reorder list' }, null, null])
+    const stock = list[2]!
     expect(refused(() => a.removePermission(stock.id, stock.rev + 1))).toMatchObject({ code: 'conflict', current: { id: stock.id, rev: stock.rev } })
-    expect(a.removePermission(stock.id, stock.rev).map(p => p.id)).toEqual([list[0]!.id])
+    expect(a.removePermission(stock.id, stock.rev).map(p => p.id)).toEqual([list[0]!.id, list[1]!.id])
     expect(refused(() => a.removePermission(stock.id, stock.rev)).code).toBe('not_found')
     hide(true)
     expect(a.permissions()).toEqual([])

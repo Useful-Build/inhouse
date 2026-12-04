@@ -199,13 +199,13 @@ describe('test 9: the bell, from notification_send', () => {
     expect(dump).not.toMatch(/canary-9f1|&lt;|&amp;/)
   })
 
-  it('report keeps line breaks and uses notify_chat_report; 1,622 code points are stored whole', async () => {
+  it('report keeps line breaks and uses notify_chat_report; 3,122 code points are stored whole', async () => {
     const s = await scene()
     const title = 'T'.repeat(120)
-    const text = `${'x'.repeat(749)}\n${'é'.repeat(750)}`
+    const text = `${'x'.repeat(1499)}\n${'é'.repeat(1500)}`
     await notifyAgent(ctxOf(null, s.nowMs), scopeOf(s), { to: { members: [s.owner] }, title, text, format: 'report' })
     const [row] = await notices('audience_member_id = ? AND template = ?', s.owner, 'notify_chat_report')
-    expect([...row!.body!].length).toBe(1622)
+    expect([...row!.body!].length).toBe(3122)
     expect(row!.body).toBe(`${title}\n\n${text}`)
     expect(row!.person_id).toBe(s.owner)
   })
@@ -237,14 +237,16 @@ describe('test 9: the bell, from notification_send', () => {
     expect(renderNotice(legacyRow, names).who).toBe('Your Inhouse agent')
   })
 
-  it('a text over 1,500 code points is refused before any notice, never cut', async () => {
+  it('a text up to 3,000 code points passes; over 3,000 is refused before any notice, never cut', async () => {
     const s = await scene()
-    const out = await notifyAgent(ctxOf(null, s.nowMs), scopeOf(s), { to: { members: [s.owner] }, title: 'T', text: 'y'.repeat(1501), format: 'report' })
-    expect(out.recipients).toEqual([{ kind: 'bell', to: s.owner, outcome: 'refused', detail: 'too_long' }])
+    const over = await notifyAgent(ctxOf(null, s.nowMs), scopeOf(s), { to: { members: [s.owner] }, title: 'T', text: 'y'.repeat(3001), format: 'report' })
+    expect(over.recipients).toEqual([{ kind: 'bell', to: s.owner, outcome: 'refused', detail: 'too_long' }])
     expect(await notices('audience_member_id = ?', s.owner)).toEqual([])
-    // Measured after the escape: 300 `&` are 1,500 escaped code points, 301 are too many.
-    const ok = await notifyAgent(ctxOf(null, s.nowMs), scopeOf(s), { to: { members: [s.owner] }, title: 'T', text: '&'.repeat(300), format: 'report' })
-    const no = await notifyAgent(ctxOf(null, s.nowMs), scopeOf(s), { to: { members: [s.owner] }, title: 'T', text: '&'.repeat(301), format: 'report' })
+    const exact = await notifyAgent(ctxOf(null, s.nowMs), scopeOf(s), { to: { members: [s.owner] }, title: 'T', text: 'y'.repeat(3000), format: 'report' })
+    expect(exact.recipients).toEqual([{ kind: 'bell', to: s.owner, outcome: 'posted' }])
+    // Measured after the escape: 600 `&` are 3,000 escaped code points, 601 are too many.
+    const ok = await notifyAgent(ctxOf(null, s.nowMs), scopeOf(s), { to: { members: [s.owner] }, title: 'T', text: '&'.repeat(600), format: 'report' })
+    const no = await notifyAgent(ctxOf(null, s.nowMs), scopeOf(s), { to: { members: [s.owner] }, title: 'T', text: '&'.repeat(601), format: 'report' })
     expect([ok.recipients[0]!.outcome, no.recipients[0]!.detail]).toEqual(['posted', 'too_long'])
   })
 
@@ -367,7 +369,7 @@ describe('test 5: channels', () => {
     const s = await scene()
     const since = await lastLine()
     const { leg, proposals } = fakeLeg()
-    const out = await notifyAgent(ctxOf(leg, s.nowMs), scopeOf(s), { to: { channels: [INJECT, 'ops-alerts'] }, title: 'T', text: 'y'.repeat(1501), format: 'report' })
+    const out = await notifyAgent(ctxOf(leg, s.nowMs), scopeOf(s), { to: { channels: [INJECT, 'ops-alerts'] }, title: 'T', text: 'y'.repeat(3001), format: 'report' })
     expect(proposals, 'refused before any proposal').toEqual([])
     expect(out.recipients.map(r => `${r.outcome}:${r.detail}`)).toEqual(['refused:not_listed', 'refused:too_long'])
     const ls = await lines(since)
@@ -729,9 +731,9 @@ describe('test 11: sendSystemNotice', () => {
 describe("the eleven template rows in P4's table (revision 3.3)", () => {
   it('match a hand-copied list: template, title, maximum', () => {
     const ROWS: [string, string, number][] = [
-      ['notify_message', 'Message from your Inhouse agent', 1622], ['notify_report', 'Report from your Inhouse agent', 1622],
-      ['notify_chat_message', 'Message from your Inhouse agent', 1622], ['notify_chat_report', 'Report from your Inhouse agent', 1622],
-      ['notify_routine_message', 'Message from your Inhouse agent', 1622], ['notify_routine_report', 'Report from your Inhouse agent', 1622],
+      ['notify_message', 'Message from your Inhouse agent', 3122], ['notify_report', 'Report from your Inhouse agent', 3122],
+      ['notify_chat_message', 'Message from your Inhouse agent', 3122], ['notify_chat_report', 'Report from your Inhouse agent', 3122],
+      ['notify_routine_message', 'Message from your Inhouse agent', 3122], ['notify_routine_report', 'Report from your Inhouse agent', 3122],
       ['approval_waiting', 'Approval waiting', 300], ['approval_lapsed', 'Approval sent back', 300], ['approval_sent', 'Approved action sent', 300],
       ['approval_failed', "An approved action didn't go out", 300], ['needs_check', 'A send needs a check', 300], ['approval_expired', 'An approval expired', 300],
       ['restore_reconciled', 'Sends checked after a restore', 300], ['question_waiting', 'A question is waiting', 300], ['question_closed', 'A question was closed', 300],

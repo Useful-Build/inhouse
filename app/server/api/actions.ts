@@ -84,7 +84,10 @@ const cardFor = async (c: Ctx, row: OutboxActionRow, viewer: Viewer) => (await s
 /** A change's answer: the card; a stale or lost race is 409 with the current card; other refusals by their code. */
 async function answerOf(c: Ctx, id: string, change: OutboxChange): Promise<Response> {
   const viewer = viewerOf(c)
-  if ('action' in change) return apiJson(await cardFor(c, change.action, viewer))
+  if ('action' in change) {
+    const card = await cardFor(c, change.action, viewer)
+    return apiJson(change.routineChanged ? { ...card, routineChanged: true } : card)
+  }
   const { code, reason } = change.refused
   if (code === 'conflict') {
     const row = await storesOf(c).outbox.get(viewer, id)

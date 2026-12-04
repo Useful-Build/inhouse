@@ -105,7 +105,9 @@ export async function whyRefused(db: D1Database, row: OutboxActionRow, nowMs: nu
     if (!(await exists(db, 'SELECT 1 FROM notify_channels WHERE channel_id = ? AND removed_at_ms IS NULL', channelId))) return { kind: 'lapse', reason: 'channel_not_listed' }
   }
   if (row.grant_id !== null) {
-    if (row.origin === 'routine' || row.approver_kind === 'admins' || row.records > ceiling.bulk_threshold || Object.values(entry.effects).some(Boolean)) return { kind: 'lapse', reason: 'permission_removed' }
+    // Stage 2 S-41: a routine's row may run under its own routine's grant; a changed or deleted routine revoked it, so
+    // it reads as a removed permission below.
+    if (row.approver_kind === 'admins' || row.records > ceiling.bulk_threshold || Object.values(entry.effects).some(Boolean)) return { kind: 'lapse', reason: 'permission_removed' }
     if (!(await exists(db, 'SELECT 1 FROM permission_uses WHERE id = ? AND grant_id = ? AND released_at_ms IS NULL', `${row.id}#${row.rev}`, row.grant_id))) {
       return { kind: 'lapse', reason: 'count' }
     }

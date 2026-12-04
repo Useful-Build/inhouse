@@ -5,6 +5,7 @@
 // the month and weekday names and the number separators. `scripts/check-format.mjs` fails on `Intl`, `toLocale*` or
 // the local getters (`getHours` and the rest) anywhere else in `src/` or `shared/` (the getters are allowed in the demo clock).
 import type { ClockTime, Instant, Money, Prose } from '../../shared/contract/common'
+import { isValidTimeZone, timeZonePickerOptions } from '../../shared/contract/settings-table'
 
 export interface Display {
   /** An IANA time zone ("America/New_York"): the calendar day and time of day an instant shows as. */
@@ -34,7 +35,17 @@ export const instantOf = (ms: number): Instant => {
 /** The device's own time zone: what the demo shows times in. */
 export const deviceTimeZone = (): string => new Intl.DateTimeFormat().resolvedOptions().timeZone
 /** Whether this browser takes `timeZone` as a time zone id. */
-export const isTimeZone = (timeZone: string): boolean => { try { new Intl.DateTimeFormat('en-US', { timeZone }); return true } catch { return false } }
+export const isTimeZone = (timeZone: string): boolean => { try { new Intl.DateTimeFormat('en', { timeZone }); return true } catch { return false } }
+/** Ordered IANA time zone options for the Settings picker (nine labelled first, then supportedValuesOf when present, plus UTC and any stored value). */
+export function supportedTimeZones(
+  stored?: string,
+  supportedValuesOf: ((key: 'timeZone') => string[]) | null = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf.bind(Intl) : null,
+): string[] {
+  const listed = typeof supportedValuesOf === 'function' ? supportedValuesOf('timeZone') : []
+  return timeZonePickerOptions(listed, stored)
+}
+/** Whether `timeZone` is a valid IANA time zone (matches `TIME_ZONE_PATTERN` and accepted by `Intl.DateTimeFormat`, aliases included). */
+export const isSupportedTimeZone = (timeZone: string): boolean => isValidTimeZone(timeZone, isTimeZone)
 
 // ---------- the calendar in a time zone ----------
 

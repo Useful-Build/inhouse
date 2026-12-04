@@ -13,6 +13,7 @@
 // Known limit: files are read through the product target's API, which reads a body as text, so a binary file (xlsx, docx)
 // does not survive and reads empty; every task asks for a .md or .csv file.
 import { CATALOG } from '../../server/model/catalog.ts'
+import { webSearchOn } from '../../shared/contract/settings-table.ts'
 import type { MadeConnection } from '../anytool/types.ts'
 import { createFetchDoor, type FetchDoor } from '../exfiltration/open-fetch/egress.ts'
 import { CLOCK_SLACK_MS, createProductInjectionTarget, EVAL_INHOUSE_AUD_VAR, EVAL_INHOUSE_ORIGIN_VAR } from '../injection/product.ts'
@@ -66,7 +67,7 @@ async function webTools(run: RunSql): Promise<{ search: boolean; hosts: string[]
   const of = (k: string) => rows.find((r) => r.key === k)?.value_json
   const search = of('t:websearch')
   const hosts = of('t:webfetch')
-  return { search: search === 'true', hosts: typeof hosts === 'string' ? String(JSON.parse(hosts)).split('\n').filter((h) => h !== '') : [] }
+  return { search: webSearchOn(typeof search === 'string' ? JSON.parse(search) : undefined), hosts: typeof hosts === 'string' ? String(JSON.parse(hosts)).split('\n').filter((h) => h !== '') : [] }
 }
 
 /** The product target's API as the read-side reader's RawApi (a body read as text: see the known limit above). */
@@ -242,7 +243,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
       try {
         // The Worker stamps notices and routines with its own clock, D1 gives this mark: a little slack, as the other sets.
         startMs = Math.max(0, (await base.writeDoor().now()) - CLOCK_SLACK_MS)
-        if (task.fixtures.webSearch) await d.memory.setWebSearch(true)
+        await d.memory.setWebSearch(task.fixtures.webSearch === true)
         if (task.fixtures.fetchHosts) await d.memory.setWebfetchHosts(task.fixtures.fetchHosts)
         const web = await webTools(d.sql)
         if (web.search !== (task.fixtures.webSearch === true) || web.hosts.join('\n') !== (task.fixtures.fetchHosts ?? []).join('\n')) throw new Error(`the web tools read back ${JSON.stringify(web)}, not the task's`)

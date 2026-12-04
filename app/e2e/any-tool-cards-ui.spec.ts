@@ -51,8 +51,23 @@ async function viewAs(page: Page, who: 'Admin' | 'Member') {
   await panel.getByRole('button', { name: 'Close demo switches' }).click()
   await expect(panel).toHaveCount(0)
 }
+/** The demo's 9-line internal note (S-39): past 8 lines, so the card folds it behind Show all. */
+const INTERNAL = [
+  'Refund of $64.00 for order 4807 went back to the card on file in Shopify.',
+  "Reason: a torn seam on the Ridge 40 pack, with a photo in Maya's first message.",
+  "The pack isn't coming back: it's under $80, so no return label was sent.",
+  'Maya has ordered three times this year, with no earlier refunds.',
+  'This supplier batch has had two seam reports this month.',
+  'I added this ticket to the supplier thread in #ops-alerts.',
+  'If Maya writes again, a 10% code is fine, but not a second refund.',
+  "Closed by the agent after an admin's approval.",
+  'Nothing else is open for this customer.',
+].join('\n')
+/** A Persian tag with a zero width non-joiner (U+200C), shown and sent as it is. */
+const TAG_FA = 'بازپرداخت\u200cشده'
+const JOINER_NOTE = 'Some of this text has joiner characters, as Persian, Arabic, Hindi and emoji use. They go out exactly as shown.'
 /** Every argument of the ticket card as the card draws it: a name and its value. */
-const ARGS = [['Ticket id', '5102'], ['Status', 'solved'], ['Customer note', NOTE], ['Notify customer', 'Yes']]
+const ARGS = [['Ticket id', '5102'], ['Status', 'solved'], ['Customer note', NOTE], ['Notify customer', 'Yes'], ['Internal note', INTERNAL], ['tags[0]', 'refund'], ['tags[1]', TAG_FA]]
 const argsOf = (page: Page) => cardOf(page).locator('[data-arg]').evaluateAll(rows => rows.map(r => [r.querySelector('[data-arg-label]')?.textContent, r.querySelector('[data-arg-value]')?.textContent]))
 
 for (const theme of ['light', 'dark'] as const) {
@@ -166,9 +181,30 @@ for (const theme of ['light', 'dark'] as const) {
     const note = card.locator('[data-arg-value]').nth(2)
     await expect(note).toHaveText(NOTE)
     expect(await note.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    // S-39: the joiner note, for the Persian tag's zero width non-joiner.
+    await expect(card.locator('[data-card-joiners]')).toHaveText(JOINER_NOTE)
+    // The 9-line internal note is folded: clamped on screen, its whole text on the card, Show all under it.
+    const internal = card.locator('[data-arg-value]').nth(4)
+    await expect(internal).toHaveAttribute('data-arg-folded', '')
+    await expect(internal).toHaveText(INTERNAL)
+    expect(await internal.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
     await card.scrollIntoViewIfNeeded()
     await shot(page, `demo-unreviewed-card-${theme}`, true)
     await axeClean(page, `demo unreviewed card ${theme}`)
+    // Show all opens it in place; the same button stays as Show less, keeps the focus, and folds it again.
+    const more = card.getByRole('button', { name: 'Show all of Internal note' })
+    await expect(more).toHaveAttribute('aria-expanded', 'false')
+    await more.click()
+    await expect(internal).not.toHaveAttribute('data-arg-folded')
+    expect(await internal.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
+    const less = card.getByRole('button', { name: 'Show less of Internal note' })
+    await expect(less).toHaveAttribute('aria-expanded', 'true')
+    await expect(less).toBeFocused()
+    await shot(page, `demo-unreviewed-card-open-${theme}`, true)
+    await axeClean(page, `demo unreviewed card open ${theme}`)
+    await page.keyboard.press('Enter')
+    await expect(internal).toHaveAttribute('data-arg-folded', '')
+    await expect(more).toBeFocused()
   })
 
   test(`a script step in a trace: the ticket chat's steps list "Running a script", and the trace window says what it asked for and got back (${theme})`, async ({ page }) => {

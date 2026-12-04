@@ -9,6 +9,7 @@ import { unknownIdIn } from '../db/catalog.ts'
 import { readBody, readQuery, storesOf, writer } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
 import { BRAND_OWNER } from '../db/settings.ts'
+import { isSupportedTimeZone } from '../usage/month.ts'
 import { z } from 'zod'
 
 /** Keys that were settings in the demo and now have their own routes (roles, photos, grants). */
@@ -45,6 +46,7 @@ function putSetting(scope: SettingScope) {
     if (body.ok.value !== null) {
       const parsed = spec.value.safeParse(body.ok.value)
       if (!parsed.success) return apiError('invalid')
+      if (key === 'g:tz' && (typeof parsed.data !== 'string' || !isSupportedTimeZone(parsed.data))) return apiError('invalid')
       value = parsed.data
     } else if (key === 'g:name') {
       return apiError('invalid')

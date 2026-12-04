@@ -95,6 +95,10 @@ describe('words (4)', () => {
   })
   test('every toast and refusal is plain', () => {
     for (const c of ['once', 'always', 'approve', 'deny', 'undo', 'sent', 'failed'] as const) expect(answeredToast(c)).not.toMatch(/[–—!]/)
+    // Stage 2 S-41 (review 1): Always allow on a routine's card, and on one whose routine changed (no permission made).
+    expect(answeredToast('always', { shown: { alwaysForRoutine: true }, answered: {} })).toBe("Allowed for this routine. It asks again if the routine's instruction changes.")
+    expect(answeredToast('always', { shown: { alwaysForRoutine: true }, answered: { routineChanged: true } })).toBe('Allowed once. The routine changed, so it will ask again.')
+    expect(answeredToast('always', { shown: {}, answered: {} })).toBe("Allowed. Your Inhouse agent won't ask next time.")
     expect(refusalOf(new AgentError('conflict', 'x')).current).toBeNull()
     expect(refusalOf(new AgentError('forbidden', 'x')).text).toBe("You can't answer this one.")
     expect(refusalOf(new Error('boom')).text).toBe('Something went wrong. Try again.')

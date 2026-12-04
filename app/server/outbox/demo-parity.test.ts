@@ -16,7 +16,7 @@ import { OPERATIONS, OPERATION_KEYS } from './operations/index.ts'
 import { tagsBatchTitle, tagsCard, tagsWhere } from '../packs/ecommerce-shopify/operations/shopify-order-tags.ts'
 import { alwaysCoversText } from './card.ts'
 import { stockCard } from '../packs/ecommerce-shopify/operations/shopify-inventory.ts'
-import { argumentLines, MCP_CARD } from './operations/mcp-tool-call.ts'
+import { argsHaveJoiners, argumentLines, MCP_CARD, mcpArgsRefusal } from './operations/mcp-tool-call.ts'
 import type { ResolveFacts } from '../permissions/types.ts'
 import { FAILED_TEXT, LAPSE_TEXT, NEEDS_CHECK_TEXT, SENT_TEXT } from './words.ts'
 
@@ -156,6 +156,9 @@ describe("the demo's actions say what the server says", () => {
     expect({ title: c.title, lines: c.lines }).toEqual(card)
     expect(c.title).toBe(MCP_CARD.title(c.hubName, c.connection.label))
     expect(c.lines).toEqual(argumentLines(c.arguments))
+    // S-39: the demo's arguments pass the product's own rules (a 9-line note, a Persian tag with a zero width non-joiner).
+    expect(mcpArgsRefusal(c.arguments)).toBeNull()
+    expect(argsHaveJoiners(c.arguments)).toBe(true)
     // What the demo's card claims: exact, for the admins, unreviewed, not reversible, no customer, no money, and no grant can ever cover it.
     expect([op.effects.unreviewed, op.memberMay, op.reversible, op.effects.customer, op.effects.money, op.defaults.grant]).toEqual([true, false, false, false, false, null])
   })

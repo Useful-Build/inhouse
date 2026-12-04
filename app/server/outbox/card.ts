@@ -31,10 +31,17 @@ const counted = (n: number, noun?: Noun): string => `${n.toLocaleString('en-US')
  * units a day, 50 units at a time.". Each limit is the grant's own under the ceiling's (the lower of the two): `perDay`
  * the day's count, `unitsMax` the largest single call (said only where a call can hold more than one, `perCall`).
  */
-export function alwaysCoversText(w: AlwaysWords, limits: { perDay: number; unitsMax: number }): string {
+export function alwaysCoversText(w: AlwaysWords, limits: { perDay: number; unitsMax: number }, forRoutine = false): string {
   const perCall = w.perCall ? `, ${counted(limits.unitsMax, w.perCall)} at a time` : ''
-  return `${w.what}, up to ${counted(limits.perDay, w.unit)} a day${perCall}.${w.note ? ` ${w.note}` : ''}`
+  // Stage 2 S-41: "Always allow for this routine" says where it stops: other routines and chats still ask, and a new
+  // instruction ends it.
+  const only = forRoutine ? ', in this routine only' : ''
+  const ends = forRoutine ? ` ${ROUTINE_ALWAYS_NOTE}` : ''
+  return `${w.what}, up to ${counted(limits.perDay, w.unit)} a day${perCall}${only}.${w.note ? ` ${w.note}` : ''}${ends}`
 }
+
+/** Stage 2 S-41: the last sentence of a routine card's "Always allow for this routine" line. */
+export const ROUTINE_ALWAYS_NOTE = 'It ends if the routine’s instruction changes.'
 
 /** Stage 2 A4: an operation's ceiling row as "Always allow"'s words read it. */
 export interface CeilingLimits { perDayMax: number; unitsMax: number }
@@ -45,11 +52,13 @@ export interface Viewer { memberId: string; role: MemberRole }
 export const ADMINS_APPROVER = 'role:admin'
 
 /**
- * Which buttons the card has. A routine's card is always an exact approval (M2-A: a routine never gets "Always allow",
- * the claim refuses grant-backed actions from routines). A `run` row that lapsed back to waiting is asked like any other.
+ * Which buttons the card has. A `run` row that lapsed back to waiting is asked like any other. Stage 2 S-41: a routine's
+ * card is an ask card ("Allow once", "Always allow for this routine") when it carries its routine (`routine_id`, set
+ * only while the routine was live and unchanged since its run started); a routine's card without one (made before 0895,
+ * or after the routine changed) stays an exact approval, as M2-A made every routine's card.
  */
-export const kindOf = (row: Pick<OutboxActionRow, 'verdict' | 'origin' | 'kind'>): ActionKind =>
-  row.verdict === 'exact' || row.origin === 'routine' || row.kind === 'batch' ? 'exact' : 'ask'
+export const kindOf = (row: Pick<OutboxActionRow, 'verdict' | 'origin' | 'kind' | 'routine_id'>): ActionKind =>
+  row.verdict === 'exact' || (row.origin === 'routine' && row.routine_id === null) || row.kind === 'batch' ? 'exact' : 'ask'
 
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 
@@ -96,7 +105,9 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
   const ceiling = ceilings?.get(row.operation)
   const grant = entry.defaults.grant
   const alwaysCovers = kind === 'ask' && row.kind !== 'batch' && stored.always && grant && ceiling !== undefined
-    ? alwaysCoversText(stored.always, { perDay: Math.min(grant.perDay, ceiling.perDayMax), unitsMax: Math.min(grant.unitsMax, ceiling.unitsMax) }) : undefined
+    ? alwaysCoversText(stored.always, { perDay: Math.min(grant.perDay, ceiling.perDayMax), unitsMax: Math.min(grant.unitsMax, ceiling.unitsMax) }, row.origin === 'routine') : undefined
+  // Stage 2 S-41: a routine's ask card offers "Always allow for this routine".
+  const alwaysForRoutine = kind === 'ask' && row.origin === 'routine'
   return ActionCardSchema.parse({
     id: row.id,
     rev: row.rev,
@@ -132,6 +143,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     },
     nudgeAlways: own && waiting && kind === 'ask' && stored.nudge,
     ...(alwaysCovers !== undefined ? { alwaysCovers } : {}),
+    ...(alwaysForRoutine ? { alwaysForRoutine: true } : {}),
     ...(batch !== undefined
       ? {
         batch: {

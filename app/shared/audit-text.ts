@@ -155,6 +155,8 @@ const REVOKED: Readonly<Record<Exclude<RevokeReason, 'removed'>, string>> = {
   restore: 'the brand’s data was restored from a backup',
   superseded: 'the rules or the tool’s connection changed, and a new one took its place',
   channel_unlisted: 'the channel was taken off the list',
+  routine_changed: 'its routine’s instruction changed',
+  routine_deleted: 'its routine was deleted',
 }
 const GUARDRAIL: Record<string, string> = {
   money: 'it moves money', customer: 'it reaches a customer', destructive: 'it can’t be undone', access: 'it changes who has access',
@@ -290,7 +292,10 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     case 'brand_skill.unshared': return { what: 'stopped sharing a skill with the team', detail: '' }
     // Stage 1 M2. Never an action's arguments, a card's words, a question or its answer: the lines hold none.
     case 'permission.granted':
-      return { what: 'let the agent act without asking', detail: args.holder === 'brand' ? `${operation(args.operation)}, for the whole team` : operation(args.operation) }
+      return {
+        what: 'let the agent act without asking',
+        detail: args.holder === 'brand' ? `${operation(args.operation)}, for the whole team` : args.routineId ? `${operation(args.operation)}, for one routine` : operation(args.operation),
+      }
     case 'permission.revoked':
       return args.reason === 'removed'
         ? { what: 'removed a permission', detail: operation(args.operation) }

@@ -1,5 +1,6 @@
 // High-signal tokenizer for leak checks (M1-G, N8; moved to shared for M4-L, N49): pure functions, no storage.
 // What it captures, what it skips (decision L2) and its known gaps are documented in app/server/egress/taint.ts.
+import { ALLOWED_INVISIBLE_ALL } from '../mcp-args-guard.ts'
 
 /**
  * Every token of a result is captured, up to this ceiling; a result with more fails the read (`TaintOverflowError`),
@@ -569,6 +570,18 @@ function scanArgString(raw: string, sink: Sink, nest: number): void {
   const pct1 = decodePercentOnce(raw)
   const pct2 = pct1 === raw ? pct1 : decodePercentOnce(pct1)
   const forms = new Set<string>([raw, pct1, pct2])
+  // S-39 (PR 911 review round 1): a connected write's values may hold the two joiners and the two emoji style selectors,
+  // which a token's characters don't include, so `ada@x.com` with a joiner inside would read as two halves. Each form
+  // is read without them too (only read so: what is sent keeps them).
+  for (const f of [...forms]) {
+    const bare = f.replace(ALLOWED_INVISIBLE_ALL, '')
+    if (bare === f) continue
+    forms.add(bare)
+    // A joiner inside a percent escape (`%4‍0`) hides it until the joiner is out (PR 911 delta): decode the bare form too.
+    const bare1 = decodePercentOnce(bare)
+    forms.add(bare1)
+    forms.add(decodePercentOnce(bare1))
+  }
   for (const f of [...forms]) {
     if (f.includes('+')) forms.add(f.replace(/\+/g, ' '))
   }

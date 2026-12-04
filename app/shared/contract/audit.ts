@@ -229,7 +229,11 @@ export const ScopeKeyArgSchema = z.string().regex(/^[A-Za-z0-9%._~-]+=[A-Za-z0-9
  * `superseded`: a grant made under an older ceiling, policy or account generation, ended when a new "Always allow"
  * took its key. `channel_unlisted`: the Slack channel it posts to was taken off the list.
  */
-export const RevokeReasonSchema = z.enum(['removed', 'member_removed', 'role_lowered', 'account_disconnected', 'account_reconnected', 'restore', 'superseded', 'channel_unlisted'])
+/** Stage 2 S-41: `routine_changed` and `routine_deleted` end a routine's own grants ("Always allow for this routine"). */
+export const RevokeReasonSchema = z.enum([
+  'removed', 'member_removed', 'role_lowered', 'account_disconnected', 'account_reconnected', 'restore', 'superseded', 'channel_unlisted',
+  'routine_changed', 'routine_deleted',
+])
 export type RevokeReason = z.infer<typeof RevokeReasonSchema>
 /**
  * Why an approval lapsed, or a waiting card expired (N11, N12): the brand paused or a restore held the outbox; or, at
@@ -400,10 +404,14 @@ const otherLines = [
   // name, a row, a file name or anything a row holds.
   line('data.exported', { scope: z.literal('brand'), stores: z.number().int().min(0).max(1000), items: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }),
   // Stage 1 M2 (N10, N18). Ids, the operation, the scope key, closed codes and counts only.
-  /** "Always allow" made a permission. `actionId`: the answer that made it (absent for one made another way). */
+  /**
+   * "Always allow" made a permission. `actionId`: the answer that made it (absent for one made another way). `routineId`
+   * (Stage 2 S-41): "Always allow for this routine" made it, for that routine only.
+   */
   line('permission.granted', {
     permissionId: PermissionIdSchema, operation: WriteOperationArgSchema, accountId: ConnectorAccountIdSchema, scopeKey: ScopeKeyArgSchema,
     holder: z.enum(['member', 'brand']), perDay: z.number().int().min(1).max(LIMIT_MAX), actionId: ActionIdSchema.optional(),
+    routineId: RoutineIdSchema.optional(),
   }),
   line('permission.revoked', { permissionId: PermissionIdSchema, operation: WriteOperationArgSchema, reason: RevokeReasonSchema }),
   /** `permissionId`: a `run` under that permission, its use reserved with the action. */
