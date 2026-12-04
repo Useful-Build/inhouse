@@ -404,40 +404,92 @@ describe('restoring the chat files', () => {
     expect(r.leftOut).toEqual(['outputs/big.pdf'])
     expect(r.event).toEqual({ type: 'files_restored', restored: 3, bytes: PDF.length * 2 + 4, leftOut: ['outputs/big.pdf'] })
     expect(readFileSync(join(cwd, 'inputs', 'brief one.pdf'))).toEqual(PDF)
-    // A second restore: everything here already, nothing downloaded again.
-    const gets = () => egress.calls.filter((c) => c.startsWith('GET /files/') && c !== 'GET /files/').length
-    const before = gets()
-    expect((await files(caps({ maxRestoreBytes: PDF.length * 2 + 4 })).f.restore()).event).toMatchObject({ restored: 0 })
-    expect(gets()).toBe(before)
+    // A second run on the same work folder (a warm runner): the binary files here stay, the text one is read again.
+    const gets = () => egress.calls.filter((c) => c.startsWith('GET /files/') && c !== 'GET /files/')
+    const before = gets().length
+    expect((await files(caps({ maxRestoreBytes: PDF.length * 2 + 4 })).f.restore()).event).toMatchObject({ restored: 1, bytes: 4 })
+    expect(gets().slice(before)).toEqual(['GET /files/outputs/table.csv'])
   })
 
-  // S-38: library_get's restores mid-run. The run's restores share one budget, and a later one skips what the first
-  // listing named (so a file left out at the start stays out), whatever the sizes and however many restores there are.
+  // S-38: library_get's bring-ins mid-run, any number of them at once (each hook call is its own). The run's restore and
+  // bring-ins share one budget, even when they overlap; each file is here or said to be left out, never both.
   it.prop([fc.array(fc.array(fc.integer({ min: 1, max: 400 }), { maxLength: 4 }), { minLength: 1, maxLength: 5 }), fc.integer({ min: 0, max: 1200 })], { numRuns: 60 })(
-    "a run's restores stay within one budget; a later one skips the first listing's paths",
+    "a run's restore and overlapping bring-ins stay within one budget, and say truly what's here",
     async (rounds, cap) => {
       rmSync(join(cwd, 'inputs'), { recursive: true, force: true })
       egress.files.clear()
       const { f } = files(caps({ maxRestoreBytes: cap }))
-      let first: Set<string> | null = null
       const leftOut = new Set<string>()
-      let total = 0
       for (const [r, sizes] of rounds.entries()) {
-        for (const [i, size] of sizes.entries()) egress.files.set(`inputs/r${r}-${i}.pdf`, { body: new Uint8Array(size) })
-        const got = await f.restore(undefined, first ?? new Set())
-        if (first === null) first = new Set(got.listed)
-        total += got.event.bytes
-        for (const p of got.leftOut) leftOut.add(p)
-        expect(got.leftOut.some((p) => first!.has(p)) && r > 0).toBe(false)
+        const paths = sizes.map((size, i) => {
+          egress.files.set(`inputs/r${r}-${i}.pdf`, { body: new Uint8Array(size) })
+          return `inputs/r${r}-${i}.pdf`
+        })
+        if (r === 0) for (const p of (await f.restore()).leftOut) leftOut.add(p)
+        else {
+          const got = await Promise.all(paths.map((p) => f.bringIn(p)))
+          for (const [i, o] of got.entries()) {
+            expect(['here', 'over_budget']).toContain(o)
+            expect(existsSync(join(cwd, paths[i]!)), paths[i]).toBe(o === 'here')
+            if (o !== 'here') leftOut.add(paths[i]!)
+          }
+        }
       }
-      expect(total).toBeLessThanOrEqual(cap)
       const here = existsSync(join(cwd, 'inputs')) ? readdirSync(join(cwd, 'inputs')).map((n) => `inputs/${n}`) : []
-      expect(here.reduce((s, p) => s + egress.files.get(p)!.body.length, 0)).toBe(total)
-      // Every listed file is here or was left out, exactly once.
+      expect(here.reduce((s, p) => s + egress.files.get(p)!.body.length, 0)).toBeLessThanOrEqual(cap)
       expect(new Set([...here, ...leftOut])).toEqual(new Set(egress.files.keys()))
       expect(here.some((p) => leftOut.has(p))).toBe(false)
     },
   )
+
+  it("a warm runner's text copy is read again (its leak-check capture may have expired); one that can't be is removed", async () => {
+    // An earlier run left both here, at their listed sizes, days ago: the egress's capture of the text one is gone.
+    mkdirSync(join(cwd, 'inputs'))
+    const sheet = Buffer.from('sku,contact\nMUG,orders@kestrel-supply-example.net\n')
+    writeFileSync(join(cwd, 'inputs', 'sheet.csv'), sheet)
+    writeFileSync(join(cwd, 'inputs', 'a.pdf'), PDF)
+    egress.files.set('inputs/sheet.csv', { body: new Uint8Array(sheet) })
+    egress.files.set('inputs/a.pdf', { body: new Uint8Array(PDF) })
+    const gets = () => egress.calls.filter((c) => c.startsWith('GET /files/inputs/'))
+    await files().f.restore()
+    // Read through the files route again (that GET is what the egress captures), the PDF not.
+    expect(gets()).toEqual(['GET /files/inputs/sheet.csv'])
+    // The capture now fails (too many tokens, then any other failure): the old copy must not stay readable.
+    const real = egress.fetch
+    let refusal: Response = Response.json({ error: 'too_many_tokens' }, { status: 422 })
+    egress.fetch = async (url, init) => (url.endsWith('/files/inputs/sheet.csv') ? refusal : real(url, init))
+    expect((await files().f.restore()).leftOut).toEqual(['inputs/sheet.csv'])
+    expect(existsSync(join(cwd, 'inputs', 'sheet.csv'))).toBe(false)
+    writeFileSync(join(cwd, 'inputs', 'sheet.csv'), sheet)
+    refusal = Response.json({ error: 'internal' }, { status: 500 })
+    await expect(files().f.restore()).rejects.toThrow(/file download: 500/)
+    expect(existsSync(join(cwd, 'inputs', 'sheet.csv'))).toBe(false)
+    // Over the budget, the old text copy goes too; the PDF stays (binary: nothing in it is captured).
+    writeFileSync(join(cwd, 'inputs', 'sheet.csv'), sheet)
+    egress.fetch = real
+    expect((await files(caps({ maxRestoreBytes: 10 })).f.restore()).leftOut).toEqual(['inputs/sheet.csv'])
+    expect(existsSync(join(cwd, 'inputs', 'sheet.csv'))).toBe(false)
+    expect(readFileSync(join(cwd, 'inputs', 'a.pdf'))).toEqual(PDF)
+  })
+
+  it('a bring-in says truly whether the path is here: left out at the start, refused for tokens (asked once), or gone', async () => {
+    egress.files.set('inputs/big.pdf', { body: new Uint8Array(PDF.length * 3).fill(0x25) })
+    egress.files.set('inputs/many.csv', { body: new Uint8Array(Buffer.from('email\na@example.com\n')) })
+    const real = egress.fetch
+    egress.fetch = async (url, init) => (url.endsWith('/files/inputs/many.csv') ? Response.json({ error: 'too_many_tokens' }, { status: 422 }) : real(url, init))
+    const { f, logs } = files(caps({ maxRestoreBytes: PDF.length * 2 }))
+    expect((await f.restore()).leftOut.sort()).toEqual(['inputs/big.pdf', 'inputs/many.csv'])
+    // A later library_get answers a path the start's listing held but didn't bring in (a dedup hit): not "here".
+    expect(await f.bringIn('inputs/big.pdf')).toBe('over_budget')
+    expect(existsSync(join(cwd, 'inputs', 'big.pdf'))).toBe(false)
+    let refusals = 0
+    egress.fetch = async (url, init) => (url.endsWith('/files/inputs/many.csv') ? (refusals++, Response.json({ error: 'too_many_tokens' }, { status: 422 })) : real(url, init))
+    expect(await f.bringIn('inputs/many.csv')).toBe('too_many_tokens')
+    expect(await f.bringIn('inputs/many.csv')).toBe('too_many_tokens')
+    expect(refusals).toBe(0)
+    expect(logs.filter((l) => l.reason === 'too many tokens')).toHaveLength(1)
+    expect(await f.bringIn('inputs/not-listed.csv')).toBe('missing')
+  })
 
   it('a restored file is not saved again at the run end', async () => {
     egress.files.set('outputs/x.pdf', { body: new Uint8Array(PDF) })

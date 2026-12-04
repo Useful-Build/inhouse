@@ -79,6 +79,13 @@ const LISTED = `
     FROM library_uploads u WHERE u.state = 'saved'
   ) x LEFT JOIN library_marks m ON m.file_id = x.id AND m.source = x.source`
 
+/**
+ * Holds while a file is still what `live` returned: listed, not deleted, at the same revision (S-38: a copy into a chat is
+ * reserved and published only then, so a file deleted, restored or superseded during the copy never lands). Three
+ * parameters: the id, the source and the revision.
+ */
+export const STILL_LIVE_SQL = `EXISTS (SELECT 1 FROM (${LISTED}) l WHERE l.id = ? AND l.source = ? AND l.rev = ? AND l.deleted_at_ms IS NULL)`
+
 /** One changed file of a delete or restore: its id, source, the revision it was at and whether it has a mark (a mark starts at 2). */
 interface Change {
   id: string

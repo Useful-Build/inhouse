@@ -461,9 +461,8 @@ export async function runSession(deps: {
   // The main agent's tool calls in its current turn: the deferral check at the end, and the defer hook's `loneToolCall`.
   const turn = new TurnToolUses()
   const files = createFiles({ fetch: deps.io.fetch, proxyUrl: deps.io.proxyUrl, cwd: deps.cwd, caps: config.fileCaps, log })
-  // What the first restore's listing named: a `library_get` mid-run brings in only what the chat gained since (S-38).
-  let listedAtStart: ReadonlySet<string> = new Set()
-  const hooks: Options['hooks'] = { PostToolUse: [libraryGetHook(() => files.restore(stopCut.signal, listedAtStart), log)] }
+  // A `library_get` mid-run brings its copy's path in through the run's own restore step (S-38).
+  const hooks: Options['hooks'] = { PostToolUse: [libraryGetHook((path) => files.bringIn(path, stopCut.signal), log)] }
   let options: Options
   try {
     options = deps.guards.apply(baseOptions(config, deps.cwd, cliEnv(deps.env), abort, store.store, hooks), config, { audit, loneToolCall: (id, withinMs) => turn.lone(id, withinMs) })
@@ -477,7 +476,6 @@ export async function runSession(deps: {
     // A stop cuts the restore at once: no query will run, and the run must end within the stop's deadline.
     const restored = await files.restore(stopCut.signal)
     leftOut = restored.leftOut
-    listedAtStart = new Set(restored.listed)
     if (restored.event.restored > 0 || restored.event.leftOut.length > 0) await emit(restored.event)
   } catch (e) {
     if (stopping) return emit({ type: 'failed', reason: 'stopped', message: 'stopped before the query started' })

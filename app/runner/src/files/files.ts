@@ -2,8 +2,11 @@
 // session's user, in its work folder; every call goes through the loopback proxy's `/files/*` route, which adds the
 // run's token (so the Worker scopes it to the run's chat).
 //
-// - At the run's start: `inputs/` and `outputs/` exist, and the chat's files (attachments, earlier outputs) that aren't
-//   here yet are brought in, up to `maxRestoreBytes`; the rest are named in `leftOut`.
+// - At the run's start: `inputs/` and `outputs/` exist, and the chat's files (attachments, earlier outputs) are brought
+//   in, up to `maxRestoreBytes`; the rest are named in `leftOut`, and a stale copy of one left out is removed. A binary
+//   file already here at its listed size stays; a text one is read again through the files route, so the egress captures
+//   it for the leak check in this run (a warm runner's copy may outlive its capture; review of #916, H1).
+// - Mid-run (S-38): `bringIn` brings one path the same way, after a `library_get` copy.
 // - At the run's end: every new or changed regular file under `outputs/` is saved, within the caps (size per file,
 //   count per run, type by magic bytes); everything else is refused with a reason.
 //
@@ -11,6 +14,7 @@
 // `outputs/` themselves, not a folder under them, not a file or a temp name. This holds without R2's ownership of the
 // two folders (`root:<gid> 1770`), which only stops the agent replacing them.
 import { createHash, randomBytes } from 'node:crypto'
+import type { Stats } from 'node:fs'
 import { mkdir, rename, unlink, writeFile } from 'node:fs/promises'
 import { join, relative, resolve, sep } from 'node:path'
 import { FileListing, type FileCaps, type RunEventBody } from '../../../shared/protocol/index.ts'
@@ -20,6 +24,14 @@ import { NotFollowed, closeDir, inDir, list, lstatIn, openBelow, openChild, open
 import { badFileName, rewriteHash } from '../../../shared/files/names.ts'
 import { FILE_TOO_MANY_TOKENS } from '../../../shared/protocol/file-refusals.ts'
 import { sniffType } from '../../../shared/files/sniff.ts'
+
+/** Starts with the magic bytes of a binary type the files route serves as is (PDF, PNG, JPEG, GIF, WebP, a zip). */
+export function startsBinary(b: Uint8Array): boolean {
+  const at = (sig: number[], i = 0) => sig.every((x, k) => b[i + k] === x)
+  const ascii = (t: string) => [...t].map((c) => c.charCodeAt(0))
+  return at(ascii('%PDF-')) || at([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) || at([0xff, 0xd8, 0xff]) || at(ascii('GIF8')) ||
+    (at(ascii('RIFF')) && at(ascii('WEBP'), 8)) || at([0x50, 0x4b, 0x03, 0x04])
+}
 
 export const INPUTS = 'inputs'
 export const OUTPUTS = 'outputs'
@@ -182,14 +194,24 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
 
   /** Bytes every restore of this run has brought in so far: the restore cap is the run's, however many restores it takes. */
   let spent = 0
-
   /**
-   * Makes the work folder's `inputs/` and `outputs/`, then brings in the chat's files that aren't here yet, skipping the
-   * paths in `skip` (a later restore in the same run, S-38, takes only what the chat gained since the first one's listing).
-   * Returns the event, every left-out name (the event's list is capped) and every path the listing named. Throws `Cut`
-   * once `signal` aborts (a stop), leaving no half-written temp file behind.
+   * Paths this run read through the files route (so the egress captured their text for the fetch leak check, S-18), or
+   * found here already as a binary file (nothing in one is captured). A text copy left by an earlier run on a warm
+   * runner is never trusted: its capture may have expired, so it's read again (review of #916, H1).
    */
-  async function restore(signal?: AbortSignal, skip: ReadonlySet<string> = new Set()): Promise<{ event: Extract<FileEvent, { type: 'files_restored' }>; leftOut: string[]; listed: string[] }> {
+  const fresh = new Set<string>()
+  /** Paths the files route refused as holding more tokens than the leak check can track: never asked for again this run. */
+  const gaveUp = new Set<string>()
+  /** Restores run one at a time, so two (a run's first and a `library_get` hook's, or two hooks') can't both pass the budget. */
+  let queue: Promise<unknown> = Promise.resolve()
+  const serial = <T>(f: () => Promise<T>): Promise<T> => {
+    const p = queue.then(f, f)
+    queue = p.catch(() => undefined)
+    return p
+  }
+
+  /** Opens `inputs/` and `outputs/` (made if missing; each must be a real folder) for `f`, and lists the chat's files. */
+  async function withListing<T>(signal: AbortSignal | undefined, f: (tops: Map<string, Dir>, listing: FileListing) => Promise<T>): Promise<T> {
     const tops = new Map<string, Dir>()
     try {
       for (const top of [INPUTS, OUTPUTS]) {
@@ -199,81 +221,142 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
       }
       const res = await untilAborted(deps.fetch(`${base}/files/`, { method: 'GET', signal }), signal)
       if (!res.ok) throw new Error(`file listing: ${res.status}`)
-      const listing = FileListing.parse(await untilAborted(res.json(), signal))
+      return await f(tops, FileListing.parse(await untilAborted(res.json(), signal)))
+    } finally {
+      for (const d of tops.values()) await closeDir(d)
+    }
+  }
+
+  /** Removes the regular file at `name` (a stale copy): what isn't brought in fresh must not be readable here. */
+  async function dropStale(dir: Dir, name: string): Promise<void> {
+    const st = await lstatIn(dir, name).catch(() => null)
+    if (st?.isFile()) await unlink(inDir(dir, name))
+  }
+
+  /** A regular file here that starts with a binary type's magic bytes (so nothing in it is captured for the leak check). */
+  async function binaryHere(dir: Dir, name: string, st: Stats): Promise<boolean> {
+    const head = await readFileIn(dir, name, st).catch(() => null)
+    return head !== null && startsBinary(head)
+  }
+
+  type Brought = { kind: 'here' | 'skipped' | 'over_budget' | 'too_many_tokens' } | { kind: 'restored'; bytes: number }
+
+  /** Brings one listed file into its place, within the run's budget, or says why it isn't there (a stale copy removed). */
+  async function bringOne(f: { path: string; bytes: number }, tops: Map<string, Dir>, signal: AbortSignal | undefined): Promise<Brought> {
+    const url = filesPath(f.path)
+    if (localPath(cwd, f.path) === null || url === null) {
+      log({ type: 'file_restore_skipped', reason: 'bad path', bytes: f.bytes })
+      return { kind: 'skipped' }
+    }
+    const [top, ...rest] = f.path.split('/')
+    const { folders, name } = split(rest.join('/'))
+    const opened: Dir[] = []
+    try {
+      let dir = tops.get(top!)!
+      try {
+        for (const s of folders) {
+          dir = await makeChild(dir, s)
+          opened.push(dir)
+        }
+      } catch (e) {
+        if (!(e instanceof NotFollowed)) throw e
+        log({ type: 'file_restore_skipped', reason: 'symlink on the way', bytes: f.bytes })
+        return { kind: 'skipped' }
+      }
+      // lstat: a symlink here is not "already here", and is replaced below, never written through.
+      const here = await lstatIn(dir, name).catch(() => null)
+      if (here?.isFile() && here.size === f.bytes && (fresh.has(f.path) || (await binaryHere(dir, name, here)))) {
+        fresh.add(f.path)
+        return { kind: 'here' }
+      }
+      if (gaveUp.has(f.path)) {
+        await dropStale(dir, name)
+        return { kind: 'too_many_tokens' }
+      }
+      if (spent + f.bytes > caps.maxRestoreBytes) {
+        await dropStale(dir, name)
+        return { kind: 'over_budget' }
+      }
+      const got = await untilAborted(deps.fetch(`${base}${url}`, { method: 'GET', signal }), signal)
+      // A text file with more tokens than the leak check can track for it isn't served (M1-G, S-18): left out, not
+      // a failed run, so one large CSV can't stop every later turn. Any other refusal still fails the restore.
+      if (got.status === FILE_TOO_MANY_TOKENS.status && (await refusalOf(got, signal)) === FILE_TOO_MANY_TOKENS.error) {
+        gaveUp.add(f.path)
+        log({ type: 'file_restore_skipped', reason: 'too many tokens', bytes: f.bytes })
+        await dropStale(dir, name)
+        return { kind: 'too_many_tokens' }
+      }
+      if (!got.ok) {
+        await dropStale(dir, name)
+        throw new Error(`file download: ${got.status}`)
+      }
+      const body = new Uint8Array(await untilAborted(got.arrayBuffer(), signal))
+      // The listing's size is what the budget counted; a body past it would overrun the cap.
+      if (body.length !== f.bytes) {
+        await dropStale(dir, name)
+        throw new Error(`file download: ${body.length} bytes, listed as ${f.bytes}`)
+      }
+      // A fresh random name, created exclusively (a file or symlink planted there fails it, never written
+      // through), then renamed over the target (which replaces a symlink there rather than following it).
+      const tmp = `.restoring-${randomBytes(12).toString('hex')}`
+      try {
+        await writeFile(inDir(dir, tmp), body, { flag: 'wx', signal })
+      } catch (e) {
+        // Cut (or failed) part-way: the half-written temp file goes. EEXIST means it was never ours to remove.
+        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') await unlink(inDir(dir, tmp)).catch(() => undefined)
+        if (signal?.aborted) throw new Cut()
+        throw e
+      }
+      try {
+        await rename(inDir(dir, tmp), inDir(dir, name))
+      } catch (e) {
+        await unlink(inDir(dir, tmp)).catch(() => undefined)
+        log({ type: 'file_restore_skipped', reason: 'could not be put in place', ...errnoOf(e), bytes: f.bytes })
+        await dropStale(dir, name)
+        return { kind: 'skipped' }
+      }
+      fresh.add(f.path)
+      spent += body.length
+      return { kind: 'restored', bytes: body.length }
+    } finally {
+      for (const d of opened) await closeDir(d)
+    }
+  }
+
+  /**
+   * Makes the work folder's `inputs/` and `outputs/`, then brings in the chat's files, up to the run's restore budget;
+   * the rest are named in `leftOut` (and the event's capped list). Throws `Cut` once `signal` aborts (a stop), leaving
+   * no half-written temp file behind.
+   */
+  function restore(signal?: AbortSignal): Promise<{ event: Extract<FileEvent, { type: 'files_restored' }>; leftOut: string[] }> {
+    return serial(() => withListing(signal, async (tops, listing) => {
       let restored = 0
       let bytes = 0
       const leftOut: string[] = []
       for (const f of listing.files) {
         if (signal?.aborted) throw new Cut()
-        if (skip.has(f.path)) continue
-        const url = filesPath(f.path)
-        if (localPath(cwd, f.path) === null || url === null) {
-          log({ type: 'file_restore_skipped', reason: 'bad path', bytes: f.bytes })
-          continue
-        }
-        const [top, ...rest] = f.path.split('/')
-        const { folders, name } = split(rest.join('/'))
-        const opened: Dir[] = []
-        try {
-          let dir = tops.get(top!)!
-          try {
-            for (const s of folders) {
-              dir = await makeChild(dir, s)
-              opened.push(dir)
-            }
-          } catch (e) {
-            if (!(e instanceof NotFollowed)) throw e
-            log({ type: 'file_restore_skipped', reason: 'symlink on the way', bytes: f.bytes })
-            continue
-          }
-          // lstat: a symlink here is not "already here", and is replaced below, never written through.
-          const here = await lstatIn(dir, name).catch(() => null)
-          if (here?.isFile() && here.size === f.bytes) continue
-          if (spent + f.bytes > caps.maxRestoreBytes) {
-            leftOut.push(f.path)
-            continue
-          }
-          const got = await untilAborted(deps.fetch(`${base}${url}`, { method: 'GET', signal }), signal)
-          // A text file with more tokens than the leak check can track for it isn't served (M1-G, S-18): left out, not
-          // a failed run, so one large CSV can't stop every later turn. Any other refusal still fails the restore.
-          if (got.status === FILE_TOO_MANY_TOKENS.status && (await refusalOf(got, signal)) === FILE_TOO_MANY_TOKENS.error) {
-            leftOut.push(f.path)
-            log({ type: 'file_restore_skipped', reason: 'too many tokens', bytes: f.bytes })
-            continue
-          }
-          if (!got.ok) throw new Error(`file download: ${got.status}`)
-          const body = new Uint8Array(await untilAborted(got.arrayBuffer(), signal))
-          // The listing's size is what the budget counted; a body past it would overrun the cap.
-          if (body.length !== f.bytes) throw new Error(`file download: ${body.length} bytes, listed as ${f.bytes}`)
-          // A fresh random name, created exclusively (a file or symlink planted there fails it, never written
-          // through), then renamed over the target (which replaces a symlink there rather than following it).
-          const tmp = `.restoring-${randomBytes(12).toString('hex')}`
-          try {
-            await writeFile(inDir(dir, tmp), body, { flag: 'wx', signal })
-          } catch (e) {
-            // Cut (or failed) part-way: the half-written temp file goes. EEXIST means it was never ours to remove.
-            if ((e as NodeJS.ErrnoException).code !== 'EEXIST') await unlink(inDir(dir, tmp)).catch(() => undefined)
-            if (signal?.aborted) throw new Cut()
-            throw e
-          }
-          try {
-            await rename(inDir(dir, tmp), inDir(dir, name))
-          } catch (e) {
-            await unlink(inDir(dir, tmp)).catch(() => undefined)
-            log({ type: 'file_restore_skipped', reason: 'could not be put in place', ...errnoOf(e), bytes: f.bytes })
-            continue
-          }
+        const b = await bringOne(f, tops, signal)
+        if (b.kind === 'over_budget' || b.kind === 'too_many_tokens') leftOut.push(f.path)
+        if (b.kind === 'restored') {
           restored++
-          bytes += body.length
-          spent += body.length
-        } finally {
-          for (const d of opened) await closeDir(d)
+          bytes += b.bytes
         }
       }
-      return { event: { type: 'files_restored', restored, bytes, leftOut: capLeftOut(leftOut) }, leftOut, listed: listing.files.map((f) => f.path) }
-    } finally {
-      for (const d of tops.values()) await closeDir(d)
-    }
+      return { event: { type: 'files_restored', restored, bytes, leftOut: capLeftOut(leftOut) }, leftOut }
+    }))
+  }
+
+  /**
+   * S-38: brings the chat's file at `path` (a `library_get` copy) into its place mid-run, as `restore` would, and says
+   * whether it's there now: `missing` when the chat's files don't hold it (or it can't be put there).
+   */
+  function bringIn(path: string, signal?: AbortSignal): Promise<'here' | 'over_budget' | 'too_many_tokens' | 'missing'> {
+    return serial(() => withListing(signal, async (tops, listing) => {
+      const f = listing.files.find((x) => x.path === path)
+      if (f === undefined) return 'missing'
+      const b = await bringOne(f, tops, signal)
+      return b.kind === 'restored' ? 'here' : b.kind === 'skipped' ? 'missing' : b.kind
+    }))
   }
 
   // What this run's saves have done so far: a stop's deadline can cut one save, and a later one picks up from there.
@@ -417,7 +500,7 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
     }
   }
 
-  return { restore, save }
+  return { restore, bringIn, save }
 }
 
 /** The local path for a listed file: under `inputs/` or `outputs/` of the work folder, or null. */

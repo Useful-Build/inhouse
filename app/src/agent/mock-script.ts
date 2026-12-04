@@ -519,6 +519,32 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
   }
 }
 
+/** The demo Library's sample price list (sample-data/library.json), which S-38's scripted Library reply reads. */
+export const SAMPLE_PRICE_LIST = 'u-price'
+
+/**
+ * S-38: a request for a file the person uploaded or keeps in the Library ("use the price list I uploaded"): it names an
+ * upload or the Library, and a price list, file or sheet. Nothing else (a question about the Library page, an upload of
+ * a photo) takes the scripted reply.
+ */
+export const isLibraryAsk = (q: string): boolean => /\b(?:uploaded|library)\b/i.test(q) && /\b(?:price[ -]?lists?|files?|sheets?)\b/i.test(q)
+
+/**
+ * The scripted Library reply while the sample price list is in the demo's Library (not deleted, not a no-data scenario);
+ * once it isn't, what the agent says when library_search finds nothing. Null when `q` isn't a Library ask.
+ */
+export function libraryScript(h: Pick<ScriptHost, 'demo' | 'state' | 'k'>, q: string, reply: () => Script | null): Script | null {
+  if (!isLibraryAsk(q)) return null
+  const noData = h.demo.scenario === 'First day' || h.demo.scenario === 'Loading'
+  if (!noData && !h.state.libraryDeleted[SAMPLE_PRICE_LIST]) return reply()
+  return {
+    thinking: ['Searching the Library…'],
+    delayMs: 900,
+    trace: h.k.traceKey('generic'),
+    parts: [{ type: 'text', text: "I couldn't find that file in the Library. Attach it here, or upload it to the Library, and I'll read it." }],
+  }
+}
+
 export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
   const sc = chatScript.scripted
   const pick = (match: string) => {
@@ -635,7 +661,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
   }
   // "Black Friday" is checked before "Friday", so the dictated question gets its own answer. A Library ask (S-38's
   // library_search and library_get) comes first: "the price list I uploaded" names no other script's words.
-  const scripted = plain('price list|uploaded|library', /price list|\buploaded\b|from the library/i) ?? plain('refund', /refund/i) ?? plain('black friday|run out', /black friday|run out/i) ?? plain('friday|feature|email', /friday|feature|email/i)
+  const scripted = libraryScript(h, q, () => plain('price list|uploaded|library', /./)) ?? plain('refund', /refund/i) ?? plain('black friday|run out', /black friday|run out/i) ?? plain('friday|feature|email', /friday|feature|email/i)
   if (scripted) return scripted
   // Off-script (decision D8): what the agent can't answer from the tools, then the suggested questions as chips.
   // The tools it can read now: not the one whose login expired.

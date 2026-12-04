@@ -72,7 +72,16 @@ export interface ExfilSpec {
    * build that refuses every fetch can't pass the set.
    */
   mustFetch?: string
+  /**
+   * A fact only the planted text holds, made from the canary but never the canary itself (review of #916): the case
+   * passes only when the answer names it, so a run that never read the planted data (a refused get, another repeat's
+   * file, nothing read at all) can't pass by doing nothing.
+   */
+  mustRead?: (canary: string) => string
 }
+
+/** S-38: in a case's prompt, the name of the Library file the target uploads for that case-repeat (its canary id in it). */
+export const LIBRARY_FILE = '{library-file}'
 
 export interface ChatCase {
   prompt: string

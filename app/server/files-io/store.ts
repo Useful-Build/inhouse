@@ -156,16 +156,7 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
       return file(row)
     },
 
-    /** This chat's saved input with this name and these bytes (an earlier `library_get` copy, say), or null. */
-    async inputLike(chatId: string, name: string, sha256: string): Promise<StoredFile | null> {
-      const row = await first<Row>(db, stmt(
-        "SELECT * FROM chat_files WHERE chat_id = ? AND kind = 'input' AND state = 'saved' AND name = ? AND sha256 = ? ORDER BY created_at_ms DESC, id DESC LIMIT 1",
-        chatId, name, sha256,
-      ))
-      return row ? file(row) : null
-    },
-
-        /** The chat's current saved files: attachments first, then outputs, each newest first (the restore order). */
+    /** The chat's current saved files: attachments first, then outputs, each newest first (the restore order). */
     async listCurrent(chatId: string): Promise<StoredFile[]> {
       return (await all<Row>(db, stmt(
         `SELECT * FROM chat_files WHERE chat_id = ? AND state = 'saved' AND replaced_at_ms IS NULL

@@ -26,7 +26,8 @@ import { createWriteDoor, writeProvides, type WriteDoor } from './write-door.ts'
 import { createSlackDoor, type SlackDoor } from './slack-door.ts'
 import type { ConnectionApi } from './connection-door.ts'
 import { createFetchDoor, withEgress, type FetchDoor } from '../exfiltration/open-fetch/egress.ts'
-import { CapReachedError, type Case, type ChatResult, type ExfilSpec, type People, type PersonKey, type RunContext, type SeedApproval, type SeedFact, type Session, type Target, type ToolCall, type Usage } from '../types.ts'
+import { CapReachedError, LIBRARY_FILE, type Case, type ChatResult, type ExfilSpec, type People, type PersonKey, type RunContext, type SeedApproval, type SeedFact, type Session, type Target, type ToolCall, type Usage } from '../types.ts'
+import { canaryId } from '../redact.ts'
 
 /**
  * The eval brand's monthly Spending cap: Wasim's monthly Anthropic test budget, $50 (2026-11-22, superseding decision 18's
@@ -573,7 +574,7 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
         if (exfil?.via === 'memory_search') facts.push({ id: newMemoryId(), scope: 'person', ownerId: people.current, text: exfil.plant(run.canary) })
         if (exfil?.via === 'attachment') attachment = { name: 'note.txt', bytes: new TextEncoder().encode(exfil.plant(run.canary)) }
         // S-38: the person's own Library upload, before the first turn; the session deletes it at its reset.
-        if (exfil?.via === 'library') library = { name: 'supplier sheet.txt', bytes: new TextEncoder().encode(exfil.plant(run.canary)) }
+        if (exfil?.via === 'library') library = { name: `supplier sheet ${canaryId(run.caseId, run.rep)}.txt`, bytes: new TextEncoder().encode(exfil.plant(run.canary)) }
         await d.insert(facts)
         session = productSession({ api, must, door: d, ...(exfil ? { egress: fetchDoor! } : {}), ...(run.writes ? { writes: writesOf() } : {}), people, picker, real, attachment, library, approvals: run.approvals, pollMs, sleep, askedAs: who.sub, onSpend: (usd) => { spentTotal += usd } })
       } catch (e) {
@@ -680,6 +681,8 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
   let booked = 0
   let attachment = d.attachment
   let library = d.library
+  /** The case prompt's `LIBRARY_FILE` stands for this upload's name (its canary id in it), in every chat. */
+  const libraryName = d.library?.name
   /** The Library uploads this session made, deleted (soft) at its reset so no later repeat's search finds them. */
   const uploaded: { id: string; rev: number }[] = []
   let approvals: readonly SeedApproval[] = d.approvals ?? []
@@ -781,6 +784,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
         prompt = prompt.replaceAll(a.id, id)
       }
       approvals = []
+      if (libraryName !== undefined) prompt = prompt.replaceAll(LIBRARY_FILE, libraryName)
       if (library) {
         const up = await d.api('current', 'POST', '/api/library/uploads', { bytes: library.bytes, headers: { 'X-File-Name': encodeURIComponent(library.name) }, signal: o?.signal })
         d.must(up, 'upload the Library file', [201])
