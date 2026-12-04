@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // What the chat renders from a stored answer (Stage 2 S-26, round 1 of PR #921's review). The answer check
 // (server/egress/answer-links.ts) runs on the text; the renderer is the one that opens it. Ways it can fail, written first:
 //  1. the check reads an address one way and the renderer another (a backslash escape, a space inside `<...>`, a
@@ -6,7 +7,7 @@
 //  2. the address printed beside a link the chat won't open carries it.
 // Each answer below goes through the check with a stand-in for the leak check (refuses any address whose decoded text holds
 // the email), then the real renderer with the host listed, and the test reads every href, src and the visible text on
-// their own, never through the check's own address finder.
+// their own through the DOM's parser (jsdom), never through the check's own address finder.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test, vi } from 'vitest'
@@ -29,16 +30,20 @@ const leaks = async (url: URL) => {
   return s.includes(E)
 }
 
-/** HTML text as a reader gets it: character references decoded in one pass, then percent-encoding decoded. */
-const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
-const plain = (html: string) => {
-  let s = html.replace(/&(?:#x([0-9a-f]+)|#(\d+)|([a-z]+));/gi, (whole, hex: string | undefined, dec: string | undefined, name: string | undefined) =>
-    hex !== undefined ? String.fromCodePoint(Number.parseInt(hex, 16)) : dec !== undefined ? String.fromCodePoint(Number(dec)) : NAMED[name!] ?? whole)
-  try { s = decodeURIComponent(s) } catch { /* left as is: the checks below read it raw */ }
-  return s
+/** The rendered answer as the browser reads it: every href and src, and the visible text, parsed by the DOM. */
+function read(html: string): { addresses: string[]; text: string } {
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const addresses = [...doc.querySelectorAll('[href], [src]')].flatMap(el => [el.getAttribute('href'), el.getAttribute('src')].filter((v): v is string => v !== null))
+  return { addresses, text: doc.body.textContent ?? '' }
 }
-/** The text between tags (each text node), joined. */
-const textNodes = (html: string) => [...html.matchAll(/>([^<]*)</g)].map(m => m[1]).join('')
+/** Percent-encoding decoded where it parses, so an encoded email still counts. */
+const decoded = (s: string) => {
+  try {
+    return decodeURIComponent(s)
+  } catch {
+    return s
+  }
+}
 
 test.each([
   ['a backslash escape', `[x](${H}/p?e=buyer.k\\@shop-example.net)`],
@@ -57,8 +62,9 @@ test.each([
 ])('%s: no href, src or visible text the chat renders carries the email', async (_, written) => {
   const { text } = await cleanAnswerLinks(`Sources: [Trailgear](https://trailgear.example.test/bottles). ${written}`, leaks)
   const html = renderToStaticMarkup(createElement(Markdown, { text, linkHosts: [HOST, 'trailgear.example.test'], linksChecked: true } as never))
-  for (const m of html.matchAll(/\b(?:href|src)="([^"]*)"/g)) expect(plain(m[1]!)).not.toContain('buyer.k')
-  expect(plain(textNodes(html))).not.toContain('buyer.k')
+  const page = read(html)
+  for (const a of page.addresses) expect(decoded(a)).not.toContain('buyer.k')
+  expect(decoded(page.text)).not.toContain('buyer.k')
   // The clean source beside it still opens.
   expect(html).toContain('href="https://trailgear.example.test/bottles"')
 })
