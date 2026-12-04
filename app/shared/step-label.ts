@@ -33,6 +33,9 @@ const MCP_LABELS: Readonly<Record<string, string>> = {
   memory_forget: 'Forgetting a memory',
   history_search: 'Searching past chats',
   history_read: 'Reading a past chat',
+  // Stage 2 S-38: the Library tools (server/mcp/tools/library).
+  library_search: 'Searching the Library',
+  library_get: 'Bringing a file into the chat',
 }
 /** Stage 1 M4-U2b: a script is its own step ("Running a script"). `code_run` on the `apps` server (invocations.ts `CODE_RUN_TOOL`). */
 export const CODE_RUN_TOOL_NAME = 'mcp__apps__code_run'

@@ -539,7 +539,7 @@ export function libraryScript(h: Pick<ScriptHost, 'demo' | 'state' | 'k'>, q: st
   const noData = h.demo.scenario === 'First day' || h.demo.scenario === 'Loading'
   if (!noData && !h.state.libraryDeleted[SAMPLE_PRICE_LIST]) return reply()
   return {
-    thinking: ['Searching the Library…'],
+    thinking: ['mcp__inhouse__library_search'],
     delayMs: 900,
     trace: h.k.traceKey('generic'),
     parts: [{ type: 'text', text: "I couldn't find that file in the Library. Attach it here, or upload it to the Library, and I'll read it." }],

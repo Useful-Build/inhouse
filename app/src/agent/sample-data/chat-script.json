@@ -137,9 +137,9 @@
     {
       "match": "price list|uploaded|library",
       "thinking": [
-        "Searching the Library…",
-        "Reading kestrel-price-list-nov.pdf…",
-        "Writing the answer…"
+        "mcp__inhouse__library_search",
+        "mcp__inhouse__library_get",
+        "Read"
       ],
       "delayMs": 2200,
       "reply": [
