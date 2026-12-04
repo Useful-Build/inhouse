@@ -136,6 +136,9 @@ export const EXACT_ROWS: Record<string, SettingRow> = {
   // A3: the most any brand's monthly cap can be, the Inhouse team's alone (an Admin reads it, the cap screen says it). Unset:
   // no extra limit. The ledger holds `s:cap` down to it (`CAP_MICRO_SQL`) and a save of `s:cap` above it is refused.
   's:cap_ceiling': safe('technical', { t: 'cap' }),
+  // Stage 2 A6 (decision 10): the product half of the master switch for writes in tools connected by address
+  // (`mcp.tool.call`), the Inhouse team's. Missing, a reset or true: on; false or anything else: off (`mcpWritesSwitchOn`).
+  't:mcp_writes': safe('technical', bool),
 }
 
 /**
@@ -163,6 +166,14 @@ export const webSearchOn = (stored: unknown): boolean => stored === true
  * on; true is on; false is off, and so is any other value (fail closed).
  */
 export const webFetchOn = (stored: unknown): boolean => stored === undefined || stored === null || stored === true
+
+/**
+ * Stage 2 A6 (decision 10): whether writes in tools connected by address may be asked for and sent, from `t:mcp_writes`
+ * as stored: missing (undefined) or a reset (null) is the default, on; true is on; false is off, and so is any other value
+ * (fail closed). Off: those tools still read, every write to them is refused (approved ones still in their hold too) and
+ * nothing disconnects. The server reads the stored text the same way, in SQL too (server/permissions/mcp-writes.ts).
+ */
+export const mcpWritesSwitchOn = (stored: unknown): boolean => stored === undefined || stored === null || stored === true
 
 /** An id inside a key (a model, a run-limit job). */
 const ID = '[A-Za-z0-9][A-Za-z0-9_-]{0,63}'

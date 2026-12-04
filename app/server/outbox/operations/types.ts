@@ -69,7 +69,7 @@ export interface OperationBase<A> {
    * currency than the shop's) and `account_unavailable` (the account lacks a fact the operation needs, such as the shop's
    * currency).
    */
-  scope(a: A, f: ResolveFacts): Record<string, string> | { refuse: 'not_listed' | 'invalid_args' | 'account_unavailable' }
+  scope(a: A, f: ResolveFacts): Record<string, string> | { refuse: 'not_listed' | 'invalid_args' | 'account_unavailable'; detail?: string }
   /** Records the call touches: more than the ceiling's `bulk_threshold` is an exact approval (`bulk`). */
   records(a: A): number
   /** What the daily count and `units_max` count (orders, stock units, minor currency units, posts). */

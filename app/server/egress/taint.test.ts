@@ -13,7 +13,7 @@ import {
   filterKeyOf, TAINT_MAX_ROWS, TAINT_MAX_TOKENS_PER_RESULT, TAINT_FULL_GUARD_MS, TAINT_TTL_MS, TaintOverflowError, taintStore, type TaintStore,
 } from './taint.ts'
 import { egressRequest, GRANT, harness } from './testing/harness.ts'
-import { handleWebFetch, type FetchRecord } from './webfetch.ts'
+import { handleWebFetch, webRefusalBody, type FetchRecord } from './webfetch.ts'
 
 const db = env.DB
 const HASH_KEY = 'taint-unit-test-hash-key-0123456789'
@@ -834,7 +834,7 @@ describe('fail closed on capture and check failures', () => {
     })
     await Promise.all(later)
     expect(res.status).toBe(403)
-    expect(await res.text()).toBe('WebFetch refused: leak')
+    expect(await res.text()).toBe(webRefusalBody('leak'))
     expect(networkCalls).toEqual([])
     expect(logs.some(l => l.event === 'webfetch_leak_check_failed')).toBe(true)
     expect(records).toEqual([{ host: 'docs.example.com', verdict: 'refused', code: 'leak' }])
@@ -876,7 +876,7 @@ describe('end-to-end on real D1: /hub/ read then WebFetch to a listed host', () 
       waitUntil: () => undefined,
     })
     expect(fetchRes.status).toBe(403)
-    expect(await fetchRes.text()).toBe('WebFetch refused: leak')
+    expect(await fetchRes.text()).toBe(webRefusalBody('leak'))
     expect(networkCalls).toEqual([])
   })
 })

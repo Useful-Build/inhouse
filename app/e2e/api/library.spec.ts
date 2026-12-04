@@ -161,6 +161,22 @@ test.describe('uploads, listing and the byte path', () => {
     expect(broken.status, 'not percent-encoded UTF-8').toBe(400)
   })
 
+  test('a 40 KB markdown file shows its first 16 KB with the cut flag; a short one shows whole without it (S-17)', async ({ request }) => {
+    const line = `# Report ${run}\nOne more line of the weekly report.\n`
+    const long = line.repeat(Math.ceil(40_000 / line.length))
+    const r = await upload(request, dana, `E2E long report ${run}.md`, long)
+    expect(r.status, r.text).toBe(201)
+    expect(r.json.textCut).toBe(true)
+    expect(r.json.text).toBe(long.slice(0, 16 * 1024))
+    const listed = (await pagesOf(request, leo)).find(f => f.id === r.json.id) as File_ & { textCut?: boolean }
+    expect(listed.textCut).toBe(true)
+    expect(listed.text?.length).toBe(16 * 1024)
+    const short = await upload(request, dana, `E2E short report ${run}.md`, '# Short\n')
+    expect(short.status, short.text).toBe(201)
+    expect(short.json.text).toBe('# Short\n')
+    expect(short.json.textCut).toBeUndefined()
+  })
+
   test('refusals keep nothing: HTML named .pdf, an SVG, an empty file, a wrong or malformed hash', async ({ request }) => {
     const before = await ids(request, dana)
     const cases: [string, Reply][] = [

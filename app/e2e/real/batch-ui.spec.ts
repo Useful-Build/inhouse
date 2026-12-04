@@ -51,7 +51,7 @@ test.beforeAll(async ({ request }) => {
   expect((await hubCall(request, SHOPIFY_READ.method, SHOPIFY_READ.name, SHOPIFY_READ.args)).ok).toBe(true)
   const fault = await hook(request, { op: 'set', shopifyWrite: { faults: { [TAG_ADD]: 'succeed' } } })
   expect(fault.status, fault.text).toBe(200)
-  const r = await hook(request, { op: 'ceiling', operation: TAG_ADD, enabled: true, perDayMax: 200, unitsMax: 100, bulkThreshold: 5, batchMax: 500 })
+  const r = await hook(request, { op: 'ceiling', operation: TAG_ADD, enabled: true, perDayMax: 200, room: true, unitsMax: 100, bulkThreshold: 5, batchMax: 500 })
   expect(r.status, r.text).toBe(200)
   // No permission of Dana's left (another spec's), so every call asks.
   for (const p of (await call(request, dana, 'GET', '/api/permissions')).json.items as { id: string; rev: number; operation: string; can: { remove: boolean } }[]) {

@@ -5,7 +5,7 @@ import { MemoryIdSchema } from '../../../../shared/contract/memory.ts'
 import { decodeCursor, encodeCursor } from '../../../db/handler-kit.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
 import type { InhouseToolName, ToolDeps, ToolHandler, ToolResult } from '../../server/tool.ts'
-import { personalDataRefusal } from './personal-data.ts'
+import { personalDataIn, personalDataRefusal } from './personal-data.ts'
 import { memoryStore } from './store.ts'
 import type { Fact, WriteRefusal } from './store.ts'
 
@@ -62,11 +62,14 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       if ('refused' in r) return refused(r)
       if ('duplicate' in r) return answer(`Already saved, nothing changed (memory_id: ${r.duplicate.id}).`, { fact: shown(r.duplicate), already_saved: true })
       const f = r.saved
+      const hasContact = f.scope === 'brand' && personalDataIn(f.text) !== null
       return answer(
         f.scope === 'brand'
           ? f.status === 'active'
             ? `Saved for the team (memory_id: ${f.id}). It counts from now.`
-            : `Saved for the team (memory_id: ${f.id}). It waits for an admin's OK, so don't rely on it until then.`
+            : hasContact
+              ? `Saved for the team (memory_id: ${f.id}). It has contact details, so it waits for an admin's OK; don't rely on it until then.`
+              : `Saved for the team (memory_id: ${f.id}). It waits for an admin's OK, so don't rely on it until then.`
           : `Saved (memory_id: ${f.id}). It counts from now, for this person only.`,
         { fact: shown(f) },
       )
@@ -82,11 +85,14 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       if ('conflict' in r) return CONFLICT
       if ('unchanged' in r) return answer(`It already says that, nothing changed (memory_id: ${memory_id}).`, { fact: shown(r.unchanged) })
       const f = r.updated
+      const hasContact = f.scope === 'brand' && personalDataIn(f.text) !== null
       return answer(
         f.scope === 'brand'
           ? f.status === 'active'
             ? `Changed (memory_id: ${f.id}). It counts from now.`
-            : `Changed (memory_id: ${f.id}). A team fact waits for an admin's OK again after a change, so don't rely on it until then.`
+            : hasContact
+              ? `Changed (memory_id: ${f.id}). It has contact details, so it waits for an admin's OK; don't rely on it until then.`
+              : `Changed (memory_id: ${f.id}). A team fact waits for an admin's OK again after a change, so don't rely on it until then.`
           : `Changed (memory_id: ${f.id}).`,
         { fact: shown(f) },
       )
@@ -99,7 +105,12 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       const r = await storeOf(deps).forgetOwn({ memberId: scope.memberId, id: memory_id, nowMs: scope.nowMs, requestId: scope.requestId })
       if ('notFound' in r) return NOT_FOUND(memory_id)
       if ('conflict' in r) return CONFLICT
-      if ('brandFact' in r) return refusal('team_fact', 'Not forgotten: this is a team fact, and only an admin can forget those (Settings, Team memory). If it\'s wrong, use memory_update to correct it, or tell the person to ask an admin.')
+      if ('brandFact' in r) return refusal(
+        'team_fact',
+        r.isAdmin
+          ? "Not forgotten: this is a team fact, and team facts can only be forgotten in Settings > Team memory. If it's wrong, use memory_update to correct it, or tell the person they can forget it in Settings > Team memory."
+          : "Not forgotten: this is a team fact, and only an admin can forget those (Settings > Team memory). If it's wrong, use memory_update to correct it, or tell the person to ask an admin.",
+      )
       return answer(`Forgotten (memory_id: ${memory_id}).`, { memory_id, forgotten: true })
     },
   }),

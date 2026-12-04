@@ -25,6 +25,7 @@ import { notifyDeps } from '../mcp/tools/notifications/deps.ts'
 import { NotificationSendInput, notificationSend } from '../mcp/tools/notifications/send.ts'
 import { NOTICE_TEMPLATES } from '../notices/templates.ts'
 import { renderNotice } from '../notices/render.ts'
+import { noticeReader } from '../notices/read.ts'
 import type { NoticeRow } from '../notices/read.ts'
 import { notifyAgent, sendSystemNotice } from './send.ts'
 import type { AgentNoticeInput, AgentNotifyCtx, DeliveryBinding, ListedChannel, SlackLeg, SlackLegAnswer } from './send.ts'
@@ -188,9 +189,9 @@ describe('test 9: the bell, from notification_send', () => {
     expect(out.recipients.map(r => [r.to, r.outcome])).toEqual([[s.owner, 'posted'], [p2, 'posted']])
     expect(calls).toEqual([])
     const rows = await notices('audience_member_id IN (?, ?)', s.owner, p2)
-    expect(rows.map(r => [r.audience, r.audience_member_id, r.template, r.fields_json, r.link_json]).sort()).toEqual([
-      ['member', s.owner, 'notify_message', '{}', '{"to":"page","page":"approvals"}'],
-      ['member', p2, 'notify_message', '{}', '{"to":"page","page":"approvals"}'],
+    expect(rows.map(r => [r.audience, r.audience_member_id, r.template, r.person_id, r.fields_json, r.link_json]).sort()).toEqual([
+      ['member', s.owner, 'notify_chat_message', s.owner, '{}', '{"to":"page","page":"approvals"}'],
+      ['member', p2, 'notify_chat_message', s.owner, '{}', '{"to":"page","page":"approvals"}'],
     ].sort())
     // Hand-written: links removed, controls stripped, nothing escaped, title and text joined by a blank line.
     expect(rows[0]!.body).toBe('See [link removed] <!here>\n\nR&D a < b x > y flip [link removed] <@U0TEST0001> [link removed]')
@@ -198,14 +199,42 @@ describe('test 9: the bell, from notification_send', () => {
     expect(dump).not.toMatch(/canary-9f1|&lt;|&amp;/)
   })
 
-  it('report keeps line breaks and uses notify_report; 1,622 code points are stored whole', async () => {
+  it('report keeps line breaks and uses notify_chat_report; 1,622 code points are stored whole', async () => {
     const s = await scene()
     const title = 'T'.repeat(120)
     const text = `${'x'.repeat(749)}\n${'é'.repeat(750)}`
     await notifyAgent(ctxOf(null, s.nowMs), scopeOf(s), { to: { members: [s.owner] }, title, text, format: 'report' })
-    const [row] = await notices('audience_member_id = ? AND template = ?', s.owner, 'notify_report')
+    const [row] = await notices('audience_member_id = ? AND template = ?', s.owner, 'notify_chat_report')
     expect([...row!.body!].length).toBe(1622)
     expect(row!.body).toBe(`${title}\n\n${text}`)
+    expect(row!.person_id).toBe(s.owner)
+  })
+
+  it('L4: a person\'s chat notice says it came from the agent in that person\'s chat; a routine (m_system) notice uses its routine template; legacy rows still render', async () => {
+    const s = await scene()
+    const recipient = await member()
+    // 1. Person's chat (message and report)
+    await notifyAgent(ctxOf(null, s.nowMs), scopeOf(s), { to: { members: [recipient] }, title: 'Chat msg', text: 'Check approval', format: 'message' })
+    await notifyAgent(ctxOf(null, s.nowMs + 1), { ...scopeOf(s), runId: runId() }, { to: { members: [recipient] }, title: 'Chat rep', text: 'Report body', format: 'report' })
+    // 2. Routine / event run (m_system, message and report)
+    const routineChat = await chat(SYSTEM_MEMBER_ID)
+    await notifyAgent(ctxOf(null, s.nowMs + 2), { memberId: SYSTEM_MEMBER_ID, chatId: routineChat, runId: runId(), turnId: turnId() }, { to: { members: [recipient] }, title: 'Routine msg', text: 'Routine body', format: 'message' })
+    await notifyAgent(ctxOf(null, s.nowMs + 3), { memberId: SYSTEM_MEMBER_ID, chatId: routineChat, runId: runId(), turnId: turnId() }, { to: { members: [recipient] }, title: 'Routine rep', text: 'Routine report', format: 'report' })
+
+    const { rows, names } = await noticeReader({ db }).list({ id: recipient, admin: false })
+    const rendered = rows.map(r => ({ template: r.template, personId: r.person_id, item: renderNotice(r, names) }))
+    expect(rendered.map(x => [x.template, x.personId, x.item.who, x.item.person])).toEqual([
+      ['notify_routine_report', null, 'Sent by your Inhouse agent during a routine', undefined],
+      ['notify_routine_message', null, 'Sent by your Inhouse agent during a routine', undefined],
+      ['notify_chat_report', s.owner, `Sent by your Inhouse agent in Name ${s.owner}'s chat`, `Name ${s.owner}`],
+      ['notify_chat_message', s.owner, `Sent by your Inhouse agent in Name ${s.owner}'s chat`, `Name ${s.owner}`],
+    ])
+    // 3. Legacy pre-L4 row (notify_message / notify_report with person_id = NULL) still renders cleanly.
+    const legacyRow: NoticeRow = {
+      id: 'n_legacy', audience: 'member', template: 'notify_message', fields_json: '{}', body: 'Old\n\nBody',
+      icon: 'agent', person_id: null, at_ms: s.nowMs, waiting: 0, link_json: '{"to":"page","page":"today"}', unread: 1,
+    }
+    expect(renderNotice(legacyRow, names).who).toBe('Your Inhouse agent')
   })
 
   it('a text over 1,500 code points is refused before any notice, never cut', async () => {
@@ -701,6 +730,8 @@ describe("the eleven template rows in P4's table (revision 3.3)", () => {
   it('match a hand-copied list: template, title, maximum', () => {
     const ROWS: [string, string, number][] = [
       ['notify_message', 'Message from your Inhouse agent', 1622], ['notify_report', 'Report from your Inhouse agent', 1622],
+      ['notify_chat_message', 'Message from your Inhouse agent', 1622], ['notify_chat_report', 'Report from your Inhouse agent', 1622],
+      ['notify_routine_message', 'Message from your Inhouse agent', 1622], ['notify_routine_report', 'Report from your Inhouse agent', 1622],
       ['approval_waiting', 'Approval waiting', 300], ['approval_lapsed', 'Approval sent back', 300], ['approval_sent', 'Approved action sent', 300],
       ['approval_failed', "An approved action didn't go out", 300], ['needs_check', 'A send needs a check', 300], ['approval_expired', 'An approval expired', 300],
       ['restore_reconciled', 'Sends checked after a restore', 300], ['question_waiting', 'A question is waiting', 300], ['question_closed', 'A question was closed', 300],

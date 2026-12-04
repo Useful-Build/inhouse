@@ -78,13 +78,14 @@ import { turnPromptDeps, turnSystemPrompt } from '../prompt/connected.ts'
 import { chatSessionsPrefix, R2_PREFIXES, type KeyedBucket } from '../db/r2-keys.ts'
 import { WriteOperationArgSchema } from '../../shared/contract/audit.ts'
 import { CeilingValuesSchema } from '../../shared/contract/ceiling.ts'
-import { runBatch } from '../db/sql.ts'
+import { first, runBatch } from '../db/sql.ts'
+import { operationDayInUseSql, useDay as dayOfUse } from '../permissions/uses.ts'
+import { brandTimeZone } from '../outbox/facts.ts'
 import { setCeilingStmt } from '../permissions/ceiling.ts'
 import { OPERATIONS } from '../outbox/operations/index.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../outbox/types.ts'
 import type { BrandAgent } from '../do/brand-agent/index.ts'
 import { approvalsWiring, handleActions } from '../egress/actions.ts'
-import { mcpWritesOnHere } from '../api/ceiling-store.ts'
 import type { ActionsRouteDeps } from '../egress/actions.ts'
 
 declare const __INHOUSE_TEST_BUILD__: boolean
@@ -119,6 +120,9 @@ const ProductOpSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('egress'), after: z.number().int().min(0).optional() }),
   z.strictObject({
     op: z.literal('ceiling'), operation: WriteOperationArgSchema, enabled: z.boolean(), perDayMax: z.number().int().min(1).max(10_000),
+    // Stage 2 A5-L2: `perDayMax` is the room left today, on top of the units the brand already has in use for the
+    // operation today (the day's maximum is the brand's, and earlier specs' sends stay counted).
+    room: z.literal(true).optional(),
     unitsMax: CeilingValuesSchema.shape.unitsMax.optional(), bulkThreshold: CeilingValuesSchema.shape.bulkThreshold.optional(),
     batchMax: CeilingValuesSchema.shape.batchMax.optional(),
   }),
@@ -268,7 +272,6 @@ async function hubOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'hub' }>): 
         cardFacts: req => stub.cardFacts(req),
         writeTools: () => stub.writeTools(),
       },
-      mcpWritesOn: mcpWritesOnHere(env),
       ...(env.AUDIT_HASH_KEY !== undefined ? { argGuard: taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()) } : {}),
       now: () => Date.now(), sleep: ms => new Promise(r => setTimeout(r, ms)), requestId: () => `test-fakes-${crypto.randomUUID()}`, log: entry => console.log(entry),
     }
@@ -420,9 +423,11 @@ async function transcriptsOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'tr
 
 /** `ceiling`: turns an operation on or off for the brand (the test build only: no route writes the ceiling, N2). */
 async function ceilingOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'ceiling' }>): Promise<TestFakesAnswer> {
+  const nowMs = Date.now()
+  const used = op.room ? (await first<{ n: number }>(env.DB, operationDayInUseSql(op.operation, dayOfUse(nowMs, await brandTimeZone(env.DB)))))?.n ?? 0 : 0
   await runBatch(env.DB, [setCeilingStmt({
-    operation: op.operation, enabled: op.enabled, perDayMax: op.perDayMax, unitsMax: op.unitsMax, bulkThreshold: op.bulkThreshold, batchMax: op.batchMax,
-    actorId: 'm_system', nowMs: Date.now(),
+    operation: op.operation, enabled: op.enabled, perDayMax: used + op.perDayMax, unitsMax: op.unitsMax, bulkThreshold: op.bulkThreshold, batchMax: op.batchMax,
+    actorId: 'm_system', nowMs,
   })])
   return ok({ ok: true })
 }
@@ -462,8 +467,7 @@ async function actionOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'action'
       // Stage 1 M4-W2 (N46): the hub's confirmed write tools now, as a real call reads them.
       writeTools: () => stub.writeTools(),
     },
-    // Stage 1 M4-W2 (N46, N49): as the egress wires them (index.ts `egressDeps`).
-    mcpWritesOn: mcpWritesOnHere(env),
+    // Stage 1 M4-W2 (N49): as the egress wires it (index.ts `egressDeps`).
     ...(env.AUDIT_HASH_KEY !== undefined ? { argGuard: taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()) } : {}),
     now: () => Date.now(), sleep: ms => new Promise(r => setTimeout(r, ms)), requestId: () => `test-fakes-${crypto.randomUUID()}`, log: entry => console.log(entry),
   }

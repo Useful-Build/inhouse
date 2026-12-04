@@ -4,10 +4,12 @@
 // the counts, the effects and `memberMay` from the operation's entry. Pure; async only for WebCrypto's digest.
 import { auditInputSha256 } from '../../shared/protocol/index.ts'
 import { operationEntry } from '../outbox/operations/index.ts'
+import { invalidArgsText } from '../outbox/invalid-args-words.ts'
 import { POLICY_REV } from './policy.ts'
 import type { RefuseReason, RefuseVerdict, ResolveFn } from './types.ts'
 
-const refuse = (reason: RefuseReason): { refuse: RefuseVerdict } => ({ refuse: { verdict: 'refuse', reason } })
+const refuse = (reason: RefuseReason, detail?: string): { refuse: RefuseVerdict } =>
+  ({ refuse: { verdict: 'refuse', reason, ...(detail === undefined ? {} : { detail }) } })
 
 /** A scope as one key: its entries sorted by name, `name=value` joined by `&`, each part URI-encoded. */
 export function scopeKeyOf(scope: Readonly<Record<string, string>>): string {
@@ -29,7 +31,7 @@ export const resolve: ResolveFn = async (f, p) => {
   const entry = typeof p.operation === 'string' ? operationEntry(p.operation) : null
   if (!entry) return refuse('unknown_operation')
   const parsed = entry.args.safeParse(p.args)
-  if (!parsed.success) return refuse('invalid_args')
+  if (!parsed.success) return refuse('invalid_args', invalidArgsText(parsed.error.issues))
   const args = parsed.data
   // The account and its generation: a compiled connector's connected account, or (Stage 1 M4-W2, N46) the runtime
   // connection the arguments name, as the hub answers for it now (`f.connections`: live, unpaused, the tool one of its
@@ -55,7 +57,7 @@ export const resolve: ResolveFn = async (f, p) => {
   // account can't take: a refund in another currency than the shop's, or while the shop's currency isn't known.
   if ('refuse' in scope) {
     const reason = scope.refuse
-    if (reason === 'not_listed' || reason === 'invalid_args' || reason === 'account_unavailable') return refuse(reason)
+    if (reason === 'not_listed' || reason === 'invalid_args' || reason === 'account_unavailable') return refuse(reason, scope.detail)
     throw new Error(`resolve: ${entry.key} refused with a reason no entry may give`)
   }
   const records = entry.records(args)

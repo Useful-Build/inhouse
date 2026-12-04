@@ -52,7 +52,8 @@
 //      may ask for it; and either (a) a live grant held by the asker (or the brand), on the same account, generation,
 //      operation and scope, made under the current ceiling and policy, for an operation with no effect flag and no more
 //      records than the bulk threshold, its largest call admitting the units, with this revision's use unreleased and the
-//      grant's day (less the items given back) inside MIN(per_day, per_day_max), or (b) the approver approved this
+//      grant's day (less the items given back) inside its per_day and (Stage 2 A5-L2) the brand's day for the operation,
+//      over every grant, inside per_day_max, or (b) the approver approved this
 //      revision (the test recorded the answer, from the revision the test sent, never from the row the outbox returned)
 //      and is still an active person whose role may give it (an admins card: an active admin); and an answer wins only
 //      at the revision it named. For a batch item (M3-W): the batch is sending, and the item is one the approval covered:
@@ -66,7 +67,7 @@
 //      its units (the action's use unreleased and, for an item, no release of it) unless a person resolved it as not
 //      sent; a `failed` row is never trusted to mean nothing went out, so a released use ties to the store's own refusal
 //      (or no write at all) or a person's resolve. The units still held per grant and day stay inside the daily limit
-//      their claims saw;
+//      their claims saw, and so do the units per operation and day over every grant (Stage 2 A5-L2);
 //  W7. every answer the write binding gave was released (Workers RPC: an undisposed answer keeps the call's context
 //      open, and the BrandAgent object never goes idle);
 //  W8. (M3-W, N25, N31) no money card a member could answer: an answer that wins on an admins card is an active
@@ -924,6 +925,8 @@ interface Outcome {
 interface Claim {
   faults: string[]
   limit: number | null
+  /** The operation's daily maximum for the brand at the claim (Stage 2 A5-L2). */
+  opLimit: number | null
   era: number
   gen: number
   claimedAtMs: number
@@ -965,7 +968,6 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
       }]),
     }),
     schedule: async () => {},
-    mcpWritesOn: true,
   })
   /** Stage 1 M4-W2 (W10): the connection as the test saw it when each connected write was asked for, by action id. */
   const connAsked = new Map<string, ConnState>()
@@ -1047,13 +1049,22 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
     return n
   }
 
+  /** Stage 2 A5-L2: the brand's day for an operation, every grant's (revoked ones too) added up the same way. */
+  async function operationDayInUse(operation: string, day: string): Promise<number> {
+    const grants = (await db.prepare('SELECT id FROM permission_grants WHERE operation = ?').bind(operation).all<{ id: string }>()).results
+    let n = 0
+    for (const g of grants) n += await dayInUse(g.id, day)
+    return n
+  }
+
   /**
    * The rules shared by a single action's claim and a batch item's: the gate, the ceiling, the account, the asker, and
    * the grant or the person's approval. `units` and `records` are the call's (an item's own).
    */
-  async function ruleFaults(pre: OutboxActionRow, units: number, records: number, useId: string): Promise<{ faults: string[]; limit: number | null; day: string | null }> {
+  async function ruleFaults(pre: OutboxActionRow, units: number, records: number, useId: string): Promise<{ faults: string[]; limit: number | null; opLimit: number | null; day: string | null }> {
     const f: string[] = []
     let limit: number | null = null
+    let opLimit: number | null = null
     let day: string | null = null
     const gate = await db.prepare('SELECT * FROM outbox_gate WHERE id = 1').first<OutboxGateRow>()
     if (!gate || gate.paused !== 0 || gate.restore_hold !== 0) f.push('the gate was closed')
@@ -1102,6 +1113,9 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
         day = use.day
         limit = g && ceiling ? Math.min(g.per_day, ceiling.per_day_max) : null
         if (limit === null || (await dayInUse(use.grant_id, use.day)) > limit) f.push('the grant\'s day is over its limit')
+        // Stage 2 A5-L2: the ceiling's daily maximum is the brand's for the operation, over every grant.
+        opLimit = ceiling ? ceiling.per_day_max : null
+        if (opLimit === null || (await operationDayInUse(pre.operation, use.day)) > opLimit) f.push('the brand\'s day for the operation is over its limit')
       }
     } else {
       // The person who approved: the asker, or for an admins card the admin who answered first.
@@ -1112,11 +1126,11 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
       if (!approver || approver.kind !== 'person' || approver.status !== 'active') f.push('the approver is not an active person')
       else if ((admins || !memberMay(pre.operation)) && approver.role !== 'admin') f.push('approved by someone who is not an admin now')
     }
-    return { faults: f, limit, day }
+    return { faults: f, limit, opLimit, day }
   }
 
   /** The oracle's look at a single action's claim, right after its batch: W2, in the test's own words. */
-  async function claimFaults(pre: OutboxActionRow, post: OutboxActionRow): Promise<{ faults: string[]; limit: number | null; day: string | null }> {
+  async function claimFaults(pre: OutboxActionRow, post: OutboxActionRow): Promise<{ faults: string[]; limit: number | null; opLimit: number | null; day: string | null }> {
     const claimedAt = post.claimed_at_ms ?? -1
     const r = await ruleFaults(pre, pre.units, pre.records, `${pre.id}#${pre.rev}`)
     const f = r.faults
@@ -1130,7 +1144,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
   }
 
   /** M3-W: the oracle's look at a batch item's claim, right after it. W2 for items, in the test's own words. */
-  async function itemClaimFaults(b: OutboxActionRow, it: OutboxItemRow, claimedAtMs: number): Promise<{ faults: string[]; limit: number | null; day: string | null }> {
+  async function itemClaimFaults(b: OutboxActionRow, it: OutboxItemRow, claimedAtMs: number): Promise<{ faults: string[]; limit: number | null; opLimit: number | null; day: string | null }> {
     const rev = b.approved_rev ?? -1
     const r = await ruleFaults({ ...b, rev }, it.units, it.records, `${b.id}#${rev}`)
     const f = r.faults
@@ -1230,7 +1244,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
     try {
       await sendAction(id, {
         db: watched, nowMs: now, hub: hub.gateway, notify: note.notify, requestId: fresh('send'), again: atMs => { againAt.set(id, atMs) }, timeoutMs: DISPATCH_TIMEOUT_MS,
-        clock: () => permitClock(), onLate: p => late.push(p), mcpWritesOn: true,
+        clock: () => permitClock(), onLate: p => late.push(p),
         gate: { get paused() { read(); return object.paused }, get pauseGen() { read(); return object.pauseGen } },
       })
     } catch (err) {
@@ -1799,6 +1813,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
   // W6 (#439 P9): a grant-backed send whose write went out keeps its units unless a person said it didn't go out; the
   // units still held, per grant and day, stay inside the largest daily limit any of their claims saw.
   const perGrantDay = new Map<string, { units: number; limit: number }>()
+  const perOperationDay = new Map<string, { units: number; limit: number }>()
   for (const [key, cs] of perKey) {
     if (!cs.some(wentOut)) continue
     const claim = cs.map(claimOf).find(x => x !== undefined)
@@ -1821,6 +1836,13 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
     const next = { units: was.units + claim.units, limit: Math.max(was.limit, claim.limit ?? 0) }
     perGrantDay.set(k, next)
     if (next.units > next.limit) problems.push(`W6: a grant's effects passed its day (${k}: ${next.units} over ${next.limit})`)
+    // Stage 2 A5-L2: and per operation and day over every grant, inside the largest brand maximum any claim saw.
+    const op = (await db.prepare('SELECT operation FROM permission_grants WHERE id = ?').bind(use.grant_id).first<{ operation: string }>())?.operation ?? 'a grant that is gone'
+    const ok = `${op}|${use.day}`
+    const wasOp = perOperationDay.get(ok) ?? { units: 0, limit: 0 }
+    const nextOp = { units: wasOp.units + claim.units, limit: Math.max(wasOp.limit, claim.opLimit ?? 0) }
+    perOperationDay.set(ok, nextOp)
+    if (nextOp.units > nextOp.limit) problems.push(`W6: the brand's effects passed the operation's day (${ok}: ${nextOp.units} over ${nextOp.limit})`)
   }
   const effects = hub.shop.writes.length + hub.slackPosts.length + hub.mcpWrites.length
   if (!o.ceiling) {

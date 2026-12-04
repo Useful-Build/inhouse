@@ -15,7 +15,7 @@ import { env } from 'cloudflare:workers'
 import { fc, test } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountSummary, HubResult } from '../../hub/index/contract.ts'
-import { ceiling, resetPermissions } from '../permissions/test-support.ts'
+import { ceiling, mcpWritesSetting, resetPermissions } from '../permissions/test-support.ts'
 import { connectionsLine, promptConnections, turnPromptDeps, turnSystemPrompt } from './connected.ts'
 import type { PromptConnection, TurnPromptDeps } from './connected.ts'
 import { SYSTEM_PROMPT_V1, SYSTEM_PROMPT_V2, SYSTEM_PROMPT_VERSION } from './system.ts'
@@ -64,9 +64,12 @@ async function reset(): Promise<void> {
 }
 
 const accounts = (...ids: string[]) => ({ listAccounts: async (): Promise<HubResult<AccountSummary[]>> => ({ ok: true, value: ids.map(account) }) })
-/** The production deps over this test's D1, with the build's switches given and the hub's accounts stubbed. */
-const prod = (ids: string[], switches: { connections?: boolean; mcpWrites?: boolean } = { connections: true, mcpWrites: true }): TurnPromptDeps =>
-  ({ ...turnPromptDeps({ DB: env.DB }, switches), gateway: accounts(...ids) })
+/** Stage 2 A6: the hub's `listWriteTools` now: one confirmed write tool (its half on), or none (its `MCP_WRITES` off). */
+const DESK_REPLY = { accountId: 'mcp:desk', name: 'reply', hubName: 'desk_reply', description: 'Reply.', inputSchema: { type: 'object' }, defHash: 'a'.repeat(64), generation: 1, policyRev: 1, trusted: false }
+const hubWith = (on: boolean) => ({ listWriteTools: async () => ({ ok: true, value: on ? [DESK_REPLY] : [] }) })
+/** The production deps over this test's D1, with the build's switches given and the hub's accounts and write tools stubbed. */
+const prod = (ids: string[], switches: { connections?: boolean } = { connections: true }, hubWrites = true): TurnPromptDeps =>
+  ({ ...turnPromptDeps({ DB: env.DB, HUB_CONNECT: hubWith(hubWrites) }, switches), gateway: accounts(...ids) })
 
 beforeEach(reset)
 afterEach(() => vi.restoreAllMocks())
@@ -110,7 +113,7 @@ describe('no connection: no line about connections on any path', () => {
     await tool({ slug: 'desk', name: 'search', tool: 'search', mode: 'read' })
     // Control: the same rows with the switch on are named.
     expect((await turnSystemPrompt(prod(['shopify:store']), 't_on')).text).toContain(`${LINE_HEAD}Help desk`)
-    const off = await turnSystemPrompt(prod(['shopify:store'], { connections: false, mcpWrites: true }), 't_off')
+    const off = await turnSystemPrompt(prod(['shopify:store'], { connections: false }), 't_off')
     expect(off.text).not.toMatch(ABOUT_CONNECTIONS)
     expect(off.text).not.toContain('Help desk')
   })
@@ -287,12 +290,13 @@ describe('connected writes and script writes in the Actions line', () => {
     expect(acting).toBe(actingLine([], [{ name: 'Help desk', slug: 'desk' }], true))
   })
 
-  it('off in the build, or mcp.tool.call off for the brand: no connected write is named and actions stays false', async () => {
+  it('`t:mcp_writes` off (Stage 2 A6), or mcp.tool.call off for the brand: no connected write is named and actions stays false', async () => {
     await writesRows()
     const offBrand = await turnSystemPrompt(prod(['shopify:store']), 't_w_brand')
     await ceiling(env.DB, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1 })
-    const offBuild = await turnSystemPrompt(prod(['shopify:store'], { connections: true, mcpWrites: false }), 't_w_build')
-    for (const p of [offBrand, offBuild]) {
+    await mcpWritesSetting(env.DB, 'false')
+    const offSwitch = await turnSystemPrompt(prod(['shopify:store']), 't_w_switch')
+    for (const p of [offBrand, offSwitch]) {
       expect(p.actions).toBe(false)
       expect(p.text.split('\n').at(-1)).toBe(NO_ACTIONS_LINE)
       expect(p.text).not.toContain(CONNECTED_WRITES_HEAD)
@@ -301,6 +305,15 @@ describe('connected writes and script writes in the Actions line', () => {
       expect(p.text).toContain(`${LINE_HEAD}Help desk`)
     }
     expect(await promptConnections(env.DB, false)).toMatchObject({ list: [{ slug: 'desk', writes: 0 }, { slug: 'notes', writes: 0 }] })
+    // Stage 2 A6 review: the product's half on but the hub's off (it lists no write tool): still none named.
+    await mcpWritesSetting(env.DB, 'null')
+    const hubOff = await turnSystemPrompt(prod(['shopify:store'], { connections: true }, false), 't_w_hub_off')
+    expect(hubOff.actions).toBe(false)
+    expect(hubOff.text).not.toContain(CONNECTED_WRITES_HEAD)
+    // The control: both halves on (the product's a reset), the same rows name their connected writes.
+    const on = await turnSystemPrompt(prod(['shopify:store']), 't_w_on')
+    expect(on.actions).toBe(true)
+    expect(on.text).toContain(CONNECTED_WRITES_HEAD)
   })
 
   it('a compiled operation on: the script-write words, and no connected-write words without a connected write', async () => {

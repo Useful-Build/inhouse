@@ -28,7 +28,7 @@ import { outboxFacts } from '../outbox/facts.ts'
 import { factsView } from '../outbox/detail.ts'
 import type { CardFactsReader } from '../outbox/detail.ts'
 import { operationEntry, operationForTool, OPERATIONS } from '../outbox/operations/index.ts'
-import { argsHaveFormatChars, argsOverCaps, MCP_ARGS_CAPS } from '../outbox/operations/mcp-tool-call.ts'
+import { argsHaveFormatChars, argsHaveReservedKeys, argsOverCaps, MCP_ARGS_CAPS } from '../outbox/operations/mcp-tool-call.ts'
 import type { ConnectionWriteTools, ListedWriteTool } from '../do/brand-agent/write-tools.ts'
 import { argGuard } from './arg-guard.ts'
 import type { ArgGuardLookup } from './arg-guard.ts'
@@ -37,6 +37,7 @@ import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
 import { itemState } from '../outbox/card.ts'
 import { FINAL_STATES } from '../outbox/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../outbox/types.ts'
+import { mcpWritesOn } from '../permissions/mcp-writes.ts'
 import type { Asker, Origin, WriteOperationKey } from '../permissions/types.ts'
 import { MCP_PROTOCOL_VERSIONS } from '../mcp/server/index.ts'
 import { ACTIONS_TOOL_PREFIX, APPROVAL_REQUEST_TOOL } from '../do/brand-agent/invocations.ts'
@@ -122,6 +123,8 @@ export const ACTION_WORDS = {
    * ever cut.
    */
   mcpTooLarge: `Those details are too big to show in full on an approval card (at most ${MCP_ARGS_CAPS.values} values, ${MCP_ARGS_CAPS.levels} levels deep and 8 KB), so nothing was asked or sent. Send less in one call.`,
+  /** A connected tool's arguments use a `__proto__`, `constructor` or `prototype` key at any depth. Refused before any card. */
+  mcpReservedKeys: "Those details use a field name (__proto__, constructor or prototype) that can't be passed on safely, so nothing was asked or sent. Rename it and try again.",
   /**
    * Stage 2 A5 (L3): a connected tool's arguments contain a Unicode format character (\p{Cf}: bidi controls, zero-width
    * characters and similar). Refused before any card so nothing can spoof an approval card.
@@ -179,11 +182,6 @@ export interface ActionsRouteDeps {
   /** BrandAgent: admission, the asks, the send's task, and the hub's word on the accounts (the egress holds no hub binding but ReadGateway). */
   rpc: Pick<BrandAgentRpc, 'admitAction' | 'askNoted' | 'beginAskWait' | 'endAskWait' | 'askTurnLive' | 'actionChanged' | 'poke' | 'hubAccounts' | 'cardFacts' | 'writeTools'>
   /**
-   * Stage 1 M4-W2 (N46, N51): MCP writes are on in this build (api/ceiling-store.ts `mcpWritesOn`). Left out: off, so
-   * no connected tool's write is listed or asked for.
-   */
-  mcpWritesOn?: boolean
-  /**
    * Stage 1 M4-W2 (N49): the leak guard's store (egress/taint.ts `taintStore`). Left out, a write toward an untrusted
    * connection can't be checked, so it is refused (`leak_unchecked`).
    */
@@ -221,13 +219,13 @@ async function enabledOperations(db: D1Database): Promise<{ compiled: WriteOpera
 }
 
 /**
- * Stage 1 M4-W2 (N46): the connected tools' writes the agent may ask for now: none unless MCP writes are on in this
- * build and the operation is on in the ceiling; then each confirmed write tool of each live, unpaused connection, from
- * the hub now. A name that clashes with a compiled tool is left out (a connection's slug can't be `shopify` or `slack`,
- * so none should).
+ * Stage 1 M4-W2 (N46): the connected tools' writes the agent may ask for now: none unless the master switch
+ * `t:mcp_writes` is on (Stage 2 A6, read now) and the operation is on in the ceiling; then each confirmed write tool of
+ * each live, unpaused connection, from the hub now (none while the hub's own `MCP_WRITES` is off). A name that clashes
+ * with a compiled tool is left out (a connection's slug can't be `shopify` or `slack`, so none should).
  */
 async function connectedWrites(d: ActionsRouteDeps, mcpOn: boolean): Promise<ConnectionWriteTools[]> {
-  if (!mcpOn || d.mcpWritesOn !== true) return []
+  if (!mcpOn || !(await mcpWritesOn(d.db))) return []
   const compiled = new Set(Object.values(OPERATIONS).map(e => e.tool))
   return (await d.rpc.writeTools()).map(c => ({ ...c, writeTools: c.writeTools.filter(t => !compiled.has(t.hubName)) }))
 }
@@ -270,6 +268,7 @@ export async function connectedCall(d: ActionsRouteDeps, name: string, args: Rec
   const t = c?.writeTools.find(x => x.hubName === name)
   if (!c || !t) return null
   if (argsOverCaps(args) !== null) return { refused: refused('too_large', ACTION_WORDS.mcpTooLarge) }
+  if (argsHaveReservedKeys(args)) return { refused: refused('reserved_keys', ACTION_WORDS.mcpReservedKeys) }
   if (argsHaveFormatChars(args)) return { refused: refused('format_chars', ACTION_WORDS.mcpFormatChars) }
   return { proposed: { operation: 'mcp.tool.call', args: { connection: c.accountId, tool: t.name, arguments: args } }, connections, target: c }
 }
@@ -380,7 +379,6 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
       ...(connected ? { connections: async () => connected.connections } : {}),
     }),
     schedule: (actionId, atMs) => d.rpc.poke({ kind: SEND_KIND, id: sendTaskId(actionId), dueAtMs: atMs }),
-    mcpWritesOn: d.mcpWritesOn === true,
   })
   const r = await port.request(
     { asker: who.asker, origin: who.origin, chatId: admitted.chatId, nowMs, invocation: { runId: admitted.runId, turnId: admitted.turnId, toolUseId: admitted.toolUseId }, jobId: admitted.jobId },

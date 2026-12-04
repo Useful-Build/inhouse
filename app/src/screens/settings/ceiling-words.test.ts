@@ -42,7 +42,7 @@ describe('what applies (failure 2)', () => {
   it('a post shows no batch values; an exact-only operation no daily count', () => {
     const post = row({ applies: { perDay: true, batch: false }, measure: { kind: 'count', label: 'posts' }, unitsMax: 1 })
     expect(fieldsOf(post).map(f => f.key)).toEqual(['perDayMax', 'unitsMax'])
-    expect(limitLines(post)).toEqual(['Up to 200 posts a day for each Always allow', 'Up to 1 post in one go'])
+    expect(limitLines(post)).toEqual(['Up to 200 posts a day through Always allow, across the team', 'Up to 1 post in one go'])
     const refund = row({ applies: { perDay: false, batch: false }, measure: { kind: 'money', currency: 'USD' }, guardrails: ['money', 'customer'], approverKind: 'admins', unitsMax: 50_000 })
     expect(fieldsOf(refund).map(f => f.key)).toEqual(['unitsMax'])
     expect(approvalLine(refund)).toBe('An admin approves it exactly, every time, because it moves money and it reaches a customer.')
@@ -51,7 +51,7 @@ describe('what applies (failure 2)', () => {
   })
   it('an operation that is off says only that', () => {
     expect(limitLines(row({ enabled: false }))).toEqual(["Off. Your Inhouse agent can't do this."])
-    expect(limitLines(row())).toEqual(['Up to 200 orders a day for each Always allow', 'Up to 100 orders in one go', 'More than 5 at once needs an exact OK, and up to 500 in one batch'])
+    expect(limitLines(row())).toEqual(['Up to 200 orders a day through Always allow, across the team', 'Up to 100 orders in one go', 'More than 5 at once needs an exact OK, and up to 500 in one batch'])
     expect(approvalLine(row())).toBe('The person who asked approves it first, or chooses Always allow.')
   })
   // Stage 1 M4 (M4-A, N46): every guardrail an operation's effects can apply has its words (the server's list is checked

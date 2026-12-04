@@ -26,7 +26,7 @@ import { all, first, storage, stmt } from '../db/sql.ts'
 import { newFileId, streamFile } from '../files-io/bytes.ts'
 import type { FileRefusal } from '../files-io/bytes.ts'
 import { FILE_CAPS } from '../files-io/caps.ts'
-import { TEXT_PREVIEW_MAX, TEXT_PREVIEW_TYPES } from './kinds.ts'
+import { TEXT_PREVIEW_MAX, TEXT_PREVIEW_TYPES, completeUtf8 } from './kinds.ts'
 import { safeError } from '../safe-error.ts'
 
 /** One listed file, from either source, with what its card needs. */
@@ -186,11 +186,18 @@ export function libraryStore({ db, bucket }: { db: D1Database; bucket: Pick<Keye
       return o ? { body: o.body, size: o.size } : null
     },
 
-    /** A small text file's contents for its card (React renders it as text), else undefined. */
-    async textPreview(row: Pick<LibraryRow, 'r2_key' | 'content_type' | 'bytes'>): Promise<string | undefined> {
-      if (!TEXT_PREVIEW_TYPES.includes(row.content_type) || row.bytes >= TEXT_PREVIEW_MAX) return undefined
-      const o = await storage('R2', () => bucket.get(row.r2_key))
-      return o ? new TextDecoder().decode(await o.arrayBuffer()) : undefined
+    /**
+     * A text file's contents for its card (React renders it as text): the file itself when it is at most
+     * `TEXT_PREVIEW_MAX` bytes, else its first `TEXT_PREVIEW_MAX` bytes cut on a character, with `cut` true (the viewer
+     * says so and points to the download). Only that much is read from R2. Undefined for any other type.
+     */
+    async textPreview(row: Pick<LibraryRow, 'r2_key' | 'content_type' | 'bytes'>): Promise<{ text: string; cut: boolean } | undefined> {
+      if (!TEXT_PREVIEW_TYPES.includes(row.content_type)) return undefined
+      const cut = row.bytes > TEXT_PREVIEW_MAX
+      const o = await storage('R2', () => bucket.get(row.r2_key, cut ? { range: { offset: 0, length: TEXT_PREVIEW_MAX } } : undefined))
+      if (!o) return undefined
+      const bytes = new Uint8Array(await o.arrayBuffer())
+      return { text: new TextDecoder().decode(cut ? completeUtf8(bytes) : bytes), cut }
     },
 
     /**
