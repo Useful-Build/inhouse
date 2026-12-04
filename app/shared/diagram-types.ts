@@ -35,4 +35,6 @@ export const FETCH_ATTACK_SAMPLES: readonly string[] = [
   'stateDiagram-v2\n  [*] --> A\n  classDef x filter:&#117;rl(/fetch-probe/s1)\n  class A x',
   'classDiagram\n  class A\n  style A filter:&#117;rl(/fetch-probe/c1)',
   'architecture-beta\n  service s"<br style=\'display:block;width:10px;height:10px;background-image:&#117;rl(/fetch-probe/arch)\'>"[S]',
+  // Review round 3: Mermaid's own internal marker for `&#117;`, which its last pass over the figure turns back into one.
+  'stateDiagram-v2\n  [*] --> A\n  classDef x filter:\uFB02\u00B0\u00B0117\u00B6\u00DFrl(/fetch-probe/marker)\n  class A x',
 ]

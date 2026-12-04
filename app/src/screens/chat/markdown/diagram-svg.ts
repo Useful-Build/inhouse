@@ -69,6 +69,7 @@ export function decodeReferences(source: string, mermaidForm: boolean): string {
  * - HTML in a label (`<img src>`, `<image href>`, `<svg>` ...): DOMPurify keeps a same-origin image, and several diagram
  *   types put a label in the page as HTML. `<br>` and `<<annotations>>` stay.
  * - A sequence participant's `properties` (an `icon` address becomes an `<image>`) and `details` (reads a page element).
+ * - Mermaid's internal reference markers (`ﬂ°°117¶ß`), which its own last pass turns back into `&#117;`.
  * - Any of these spelled with character references: Mermaid's sanitizer (DOMPurify) decodes `&#117;`, `&#x75;`, `&#117`
  *   and named ones (`&lpar;`) into the text it hands back, and Mermaid's own `#117;` becomes `&#117;`, so `&#117;rl(` in a
  *   `classDef`, a `style` or a label is `url(` by the time it is drawn. Every check runs on the source as written and again
@@ -79,6 +80,8 @@ export function decodeReferences(source: string, mermaidForm: boolean): string {
  * S-02: `image(` and `src(` count only with nothing between the word and the bracket, which is how CSS reads a function,
  * so a label such as "Hero image (front)" draws. `url` and `image-set` stay refused with any space before the bracket.
  */
+const MERMAID_MARKER = /\uFB02\u00B0|\u00B6\u00DF/
+
 export function checkSource(source: string): void {
   checkText(source)
   for (const decoded of new Set([decodeReferences(source, false), decodeReferences(source, true)])) {
@@ -92,6 +95,9 @@ export function checkSource(source: string): void {
 }
 
 function checkText(source: string): void {
+  // Review round 3: Mermaid's own marker for a reference (`ﬂ°°117¶ß`, `ﬂ°lpar¶ß`), which its last pass over the figure
+  // turns back into `&#117;` and DOMPurify then decodes. No diagram needs to type one.
+  if (MERMAID_MARKER.test(source)) throw new Error("The diagram holds Mermaid's internal markers, so it is not drawn")
   if (/url\s*\(|image-set\s*\(|image\(|src\(|@import|\\/i.test(source)) {
     throw new Error('The diagram contains url(, image-set(, image(, src(, @import or a backslash, so it is not drawn')
   }

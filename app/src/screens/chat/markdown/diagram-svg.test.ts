@@ -221,6 +221,18 @@ describe('checkSource', () => {
     expect(() => checkSource(`flowchart LR\n  style A filter:${N}117;rl(/x);`)).toThrow(/url\(.*decoded/)
   })
 
+  it.each([
+    ['a number marker', 'stateDiagram-v2\n  [*] --> A\n  classDef x filter:\uFB02\u00B0\u00B0117\u00B6\u00DFrl(/x)\n  class A x'],
+    ['a name marker', 'flowchart LR\n  style A filter:url\uFB02\u00B0lpar\u00B6\u00DF/x)'],
+    ['a marker spelling a tag', 'flowchart LR\n  A["\uFB02\u00B0lt\u00B6\u00DFimg src=/x>"]'],
+  ])("refuses Mermaid's internal reference markers (review round 3): %s", (_, source) => {
+    expect(() => checkSource(source)).toThrow(/internal markers/)
+  })
+
+  it('lets German text with ß through', () => {
+    expect(() => checkSource('flowchart LR\n  A[Straße 5] --> B[Größe °C]')).not.toThrow()
+  })
+
   it('refuses a source still changing after many decoding passes', () => {
     expect(() => checkSource(`flowchart LR\n  A[&amp;${'amp;'.repeat(12)}${N}117;]`)).toThrow(/encoded too many times/)
   })

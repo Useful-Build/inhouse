@@ -45,6 +45,16 @@ describe("Mermaid's sanitizer keeps no tag that loads something and no style in 
     const text = (diagram.db as unknown as { getVertices: () => Map<string, { text: string }> }).getVertices().get('A')!.text
     expect(text).toBe('x<br>y')
   })
+
+  // Review round 3: what DOMPurify's defaults still keep that can load something.
+  it('strips table backgrounds, image inputs, tracks and pictures from a label', async () => {
+    const mermaid = (await import('mermaid')).default
+    mermaid.initialize({ ...MERMAID_CONFIG })
+    const source = `flowchart LR\n  A["x<table background=/t><tr><td background=/d>c</td></tr></table><input type=image src=/i><track src=/k><picture><source srcset=/p></picture>y"] --> B`
+    const diagram = await mermaid.mermaidAPI.getDiagramFromText(source)
+    const text = (diagram.db as unknown as { getVertices: () => Map<string, { text: string }> }).getVertices().get('A')!.text
+    expect(text).not.toMatch(/background|src|<input|<track|<picture|<table|<td/i)
+  })
 })
 
 describe('a journey draws its text as SVG', () => {

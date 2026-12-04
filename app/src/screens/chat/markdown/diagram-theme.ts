@@ -25,14 +25,18 @@ const SECURE: string[] = [
  * - `themeCSS`: ligatures off, so `-->` shows as typed (no address, and a diagram can't replace it: it is in `secure`).
  * - `startOnLoad: false`: nothing scans the page; only what the renderer hands it is drawn.
  * - `dompurifyConfig`: what Mermaid's sanitizer lets a label's text hold. Mermaid's default only forbids `<style>`; this also
- *   forbids every tag that can load something (images, media, embedded pages, `<svg>` and `<use>`, stylesheet links) and
- *   every `style` attribute (a `<br style=...>` is CSS). A backstop behind checkSource (diagram-svg.ts), which refuses such
+ *   forbids the tags and attributes known to load something (images, media and their tracks, embedded pages, `<svg>`
+ *   and `<use>`, stylesheet links, image inputs and forms, table backgrounds; `src`, `srcset`, `poster`, `data`,
+ *   `background`, `formaction`) and every `style` attribute (a `<br style=...>` is CSS). A backstop behind checkSource (diagram-svg.ts), which refuses such
  *   a source before Mermaid sees it. Only label text goes through it: a `classDef` or `style` colour reaches the figure as
  *   Mermaid's own CSS and attributes, not through this. In `secure`, so a diagram can't widen it.
  */
 const DOMPURIFY_CONFIG: NonNullable<MermaidConfig['dompurifyConfig']> = {
-  FORBID_TAGS: ['style', 'img', 'image', 'svg', 'video', 'audio', 'source', 'iframe', 'object', 'embed', 'link', 'use'],
-  FORBID_ATTR: ['style'],
+  FORBID_TAGS: [
+    'style', 'img', 'image', 'svg', 'video', 'audio', 'source', 'track', 'picture', 'iframe', 'object', 'embed', 'link', 'use',
+    'input', 'form', 'table', 'td', 'th', 'math',
+  ],
+  FORBID_ATTR: ['style', 'src', 'srcset', 'poster', 'data', 'background', 'formaction'],
 }
 
 export const MERMAID_CONFIG = {
