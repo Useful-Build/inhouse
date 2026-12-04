@@ -84,6 +84,9 @@ describe('token extraction (high signal only)', () => {
     expect(isTextLikeContentType('application/problem+json')).toBe(true)
     expect(isTextLikeContentType('image/png')).toBe(false)
     expect(isTextLikeContentType('application/pdf')).toBe(false)
+    // S-20: the two savable markup types are scanned like any other text file, so the leak check still runs on them.
+    expect(isTextLikeContentType('text/html; charset=utf-8')).toBe(true)
+    expect(isTextLikeContentType('image/svg+xml')).toBe(true)
   })
 })
 

@@ -3,14 +3,15 @@
 // - 40 lists a chat's current files: the owner's own chat, or any chat for Inhouse under a grant.
 // - 41 downloads one: an output to any person on the brand (BD11, outputs are the team's), an input to its chat's owner
 //   or Inhouse under a grant. Always as an attachment, `nosniff` (the site headers), `default-src 'none'; sandbox` and
-//   `private, no-store` (`FILE_RESPONSE_HEADERS`, which `keepPhotoHeaders` keeps), the stored type.
+//   `private, no-store` (`FILE_RESPONSE_HEADERS`, which `keepPhotoHeaders` keeps), the stored type (HTML and SVG as
+//   `application/octet-stream`, `servedType`).
 import { ChatFileItemSchema, FILE_NAME_HEADER } from '../../shared/contract/attachments.ts'
 import type { ChatFileItem, ChatFiles } from '../../shared/contract/attachments.ts'
 import { ChatIdSchema, FileIdSchema } from '../../shared/contract/chat-ids.ts'
 import { badFileName, rewriteHash } from '../../shared/files/names.ts'
 import { storesOf, writer } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
-import { downloadName, typeAllowed } from '../files-io/caps.ts'
+import { downloadName, servedType, typeAllowed } from '../files-io/caps.ts'
 import type { StoredFile } from '../files-io/store.ts'
 import { FILE_RESPONSE_HEADERS, apiError, apiJson } from '../http.ts'
 import type { Handler } from '../routes.ts'
@@ -26,10 +27,19 @@ function fileName(header: string | null): string | null {
   if (header === null) return null
   let name: string
   try {
-    name = rewriteHash(decodeURIComponent(header))
+    name = decodeURIComponent(header)
   } catch {
     return null
   }
+  return inputName(name)
+}
+
+/**
+ * A name as an attachment keeps it (each `#` put as `No.`), or null when it isn't one segment of 1 to 200 characters the
+ * files route can carry. Route 39's rule; `library_get` (S-38) names a Library file's copy with it too.
+ */
+export function inputName(raw: string): string | null {
+  const name = rewriteHash(raw)
   if (name.length < 1 || name.length > 200 || name.includes('/')) return null
   // As it will be stored: `inputs/<fileId>-<name>`, so the segment's 255-byte limit counts the id too.
   if (badFileName(name) || badFileName(`inputs/f_${'x'.repeat(22)}-${name}`)) return null
@@ -90,6 +100,6 @@ export const getFile: Handler = async c => {
   if (!body) return apiError('not_found')
   return new Response(body, {
     status: 200,
-    headers: { 'Content-Type': f.contentType, 'Content-Length': String(f.bytes), 'Content-Disposition': disposition(downloadName(f.name, f.contentType)), ...FILE_RESPONSE_HEADERS },
+    headers: { 'Content-Type': servedType(f.contentType), 'Content-Length': String(f.bytes), 'Content-Disposition': disposition(downloadName(f.name, f.contentType)), ...FILE_RESPONSE_HEADERS },
   })
 }

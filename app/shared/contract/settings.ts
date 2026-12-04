@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { InstantSchema } from './common.ts'
 import { MemberIdSchema } from './members.ts'
 import type { SettingRow, ValueRule } from './settings-table.ts'
-import { CAP_PATTERN, EXACT_ROWS, PATTERN_ROWS, TIME_ZONE_PATTERN, capOk, parseHostlist, settingRow } from './settings-table.ts'
+import { CAP_PATTERN, CONNECTION_ID_PATTERN, EXACT_ROWS, PATTERN_ROWS, TIME_ZONE_PATTERN, capOk, parseHostlist, settingRow } from './settings-table.ts'
 
 export const SettingScopeSchema = z.enum(['personal', 'brand', 'technical'])
 export type SettingScope = z.infer<typeof SettingScopeSchema>
@@ -34,6 +34,7 @@ const zodOf = (rule: ValueRule): z.ZodType<SettingValue> => {
     case 'member': return z.union([MemberIdSchema, z.literal('anyone')])
     case 'hostlist': return z.string().refine(v => parseHostlist(v) !== null, 'Not a list of host names')
     case 'timezone': return z.string().regex(TIME_ZONE_PATTERN, 'Not a known time zone')
+    case 'connection': return z.string().regex(CONNECTION_ID_PATTERN, 'Not a connected tool')
   }
 }
 const specOf = (row: SettingRow): SettingSpec => ({ scope: row.scope, value: zodOf(row.rule), auditSafe: row.auditSafe })
@@ -71,6 +72,7 @@ const SETTING_LABELS: Record<string, string> = {
   't:websearch': 'Search the web', 't:webfetch_on': 'Read web pages', 't:webfetch_mode': 'Web pages the agent may reach',
   's:cap_ceiling': 'Spending ceiling',
   't:mcp_writes': 'Changes in connected tools',
+  't:mcp_member_approve': 'Tool members can approve',
 }
 
 /** A key's readable name: the page's label for an exact key, a described one for a key pattern, else null. */

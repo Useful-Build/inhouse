@@ -2639,6 +2639,65 @@
           "detail": "Sent to Chats"
         }
       ]
+    },
+    "library-price": {
+      "title": "Use the price list I uploaded",
+      "durationSeconds": 8.1,
+      "cost": {
+        "minor": 2,
+        "currency": "USD"
+      },
+      "tokens": "8.4k",
+      "steps": [
+        {
+          "label": "Inhouse agent",
+          "kind": "root",
+          "startSeconds": 0,
+          "endSeconds": 8.1,
+          "depth": 0,
+          "detail": "Question in Chats"
+        },
+        {
+          "label": "Library · searched “price list”",
+          "kind": "tool",
+          "startSeconds": 0.2,
+          "endSeconds": 0.8,
+          "depth": 1,
+          "detail": "Output: kestrel-price-list-nov.pdf, uploaded 13 days ago"
+        },
+        {
+          "label": "Library · brought the file into the chat",
+          "kind": "tool",
+          "startSeconds": 0.9,
+          "endSeconds": 1.6,
+          "depth": 1,
+          "detail": "kestrel-price-list-nov.pdf"
+        },
+        {
+          "label": "Read · kestrel-price-list-nov.pdf",
+          "kind": "tool",
+          "startSeconds": 1.7,
+          "endSeconds": 2.6,
+          "depth": 1,
+          "detail": "Output: 4 items, valid to Dec 31"
+        },
+        {
+          "label": "Wrote the answer",
+          "kind": "model",
+          "startSeconds": 2.7,
+          "endSeconds": 7.9,
+          "depth": 1,
+          "detail": "Sonnet 5.5"
+        },
+        {
+          "label": "Answer",
+          "kind": "answer",
+          "startSeconds": 7.9,
+          "endSeconds": 8.1,
+          "depth": 1,
+          "detail": "Sent to Chats"
+        }
+      ]
     }
   }
 }

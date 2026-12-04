@@ -156,6 +156,8 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'GET', pattern: '/api/library/:id/download', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   { method: 'POST', pattern: '/api/library/delete', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   { method: 'POST', pattern: '/api/library/restore', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
+  // Row 172 (S-20): an HTML or SVG file's preview, the same people as the download.
+  { method: 'GET', pattern: '/api/library/:id/preview', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   // Rows 52 to 56 (P4 W2): the Routines page, brand data; Inhouse writes under a live grant.
   { method: 'GET', pattern: '/api/routines', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   { method: 'PUT', pattern: '/api/routines/:id/enabled', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },

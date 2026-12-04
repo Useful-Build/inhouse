@@ -16,16 +16,22 @@
 // digest, as the outbox stores them), so the guard's routine arm agrees with `decideCore`; and
 //  D6. a routine grant's row fails once its routine is deleted, or when the row names another routine or instruction;
 //      a chat's row under a routine grant fails.
+// Stage 2 S-40: the connected tool marked "members can approve" (`t:mcp_member_approve`), drawn as stored text (none, the
+// row's own connection, another, forged texts):
+//  D7. with the mark, a grant-backed row passes exactly when `decideCore` (given the mark as the server reads it) runs
+//      with its grant, and a row the asker approved themselves passes exactly when `decideCore` neither refuses nor makes
+//      it an admins card; a mark naming any other tool, or forged, leaves a member's connected write an admins card.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { OPERATIONS } from '../outbox/operations/index.ts'
+import { OPERATION_KEYS, OPERATIONS } from '../outbox/operations/index.ts'
 import { claimGuardSql } from './claim-guard.ts'
 import type { GuardTable } from './claim-guard.ts'
 import { decideCore } from './decide.ts'
 import { releaseItemSql } from './uses.ts'
 import { POLICY_REV } from './policy.ts'
-import { account, ceiling, channel, insertGrant, mcpWritesSetting, person, resetPermissions, routineRow, storable } from './test-support.ts'
+import { account, ceiling, channel, insertGrant, mcpWritesSetting, membersApproveSetting, person, resetPermissions, routineRow, storable } from './test-support.ts'
+import { membersApproveSql, membersApproveStored, membersMayApprove } from './members-approve.ts'
 import { MCP_WRITES_ON_SQL, mcpWritesOnStored } from './mcp-writes.ts'
 import { batchClaimStmt, itemClaimStmt } from '../outbox/batch/send.ts'
 import { mcpWritesSwitchOn } from '../../shared/contract/settings-table.ts'
@@ -258,6 +264,85 @@ describe('claimGuardSql agrees with decideCore', () => {
     })
     expect(tally).toContain('true/true')
     expect(tally).toContain('false/false')
+  })
+})
+
+describe('the mark "members can approve" at the claim (D7, Stage 2 S-40)', () => {
+  /** Stored texts: none, the connection the rows name, another, and near misses that must read as none. */
+  const MARKS = [null, '"mcp:notes"', '"mcp:other"', '"mcp:NOTES"', '"shopify:store"', '"mcp:notes" ', 'mcp:notes', 'true', 'null', '"mcp:n"'] as const
+  /** A member's connected write with the real flags (`unreviewed`, `memberMay: false`), as the request would resolve it. */
+  const mcpCase = () => {
+    const scope = SCOPE['mcp.tool.call']
+    const r: Resolved = {
+      operation: 'mcp.tool.call', args: {}, accountId: ACCOUNT['mcp.tool.call'], accountGen: 1_000, scope, scopeKey: scopeKey(scope), records: 1, units: 1,
+      effects: { ...OPERATIONS['mcp.tool.call'].effects }, memberMay: OPERATIONS['mcp.tool.call'].memberMay, payloadHash: '0'.repeat(64), policyRev: POLICY_REV,
+    }
+    const ctx = { asker: { memberId: ASKER, role: 'member' }, origin: 'chat', chatId: 'c_chat', nowMs: 1_800_000_000_000, routine: null } as DecideCtx & { asker: Asker }
+    return { table: OPERATIONS as GuardTable, r, ctx, ceilings: { 'mcp.tool.call': { enabled: true, perDayMax: 50, loweredRev: 1, ...M2_CEILING_LIMITS } }, grants: [] as GrantFacts[] }
+  }
+
+  it('D7: with any mark, the guard agrees with decideCore given the mark as the server reads it', async () => {
+    const tally: string[] = []
+    await fc.assert(fc.asyncProperty(caseArb, fc.constantFrom(...MARKS), async (raw, mark) => {
+      const c = { ...raw, grants: storable(raw.grants) }
+      await writeState(c)
+      await membersApproveSetting(db, mark)
+      const membersApprove = membersApproveStored(mark)
+      for (const [i, g] of c.grants.entries()) {
+        const id = `ac_claim_m_${i}`
+        await useFor(id, g.id)
+        const v = decideCore({ ceiling: c.ceilings, grants: [g], allowOnceCount: 0, membersApprove }, c.ctx, c.r)
+        const got = await passes(rowOf(c.r, c.ctx, { id, verdict: 'run', grant_id: g.id, approved_by: `grant:${g.id}` }), c.table)
+        expect(got).toBe(v.verdict === 'run' && v.grantId === g.id)
+      }
+      const v = decideCore({ ceiling: c.ceilings, grants: c.grants, allowOnceCount: 0, membersApprove }, c.ctx, c.r)
+      const admins = v.verdict === 'exact' && v.approver === 'admins'
+      const want = v.verdict !== 'refuse' && !admins && c.r.policyRev === POLICY_REV
+      const got = await passes(rowOf(c.r, c.ctx, { verdict: v.verdict === 'exact' ? 'exact' : 'ask' }), c.table)
+      tally.push(`${want}/${got}${c.r.accountId === membersApprove ? '/marked' : ''}`)
+      expect(got).toBe(want)
+    }), {
+      // 150 random runs plus fixed examples: the real connected write by a member, its tool marked (passes as theirs),
+      // another tool marked and a forged mark (an admins card, so their own approval fails).
+      numRuns: 153,
+      examples: [[mcpCase(), '"mcp:notes"'], [mcpCase(), '"mcp:other"'], [mcpCase(), '"mcp:notes" ']],
+    })
+    expect(tally).toContain('true/true/marked')
+    expect(tally).toContain('false/false')
+  })
+
+  it('the real connected write: marked, the member\'s own row passes; the mark removed or moved, it fails; an admin\'s is unaffected', async () => {
+    const c = mcpCase()
+    await writeState(c)
+    const own = rowOf(c.r, c.ctx, { verdict: 'exact' })
+    expect(await passes(own)).toBe(false)
+    await membersApproveSetting(db, '"mcp:notes"')
+    expect(decideCore({ ceiling: c.ceilings, grants: [], allowOnceCount: 0, membersApprove: 'mcp:notes' }, c.ctx, c.r)).toEqual({ verdict: 'exact', guardrail: 'unreviewed', approver: 'asker' })
+    expect(await passes(own)).toBe(true)
+    await membersApproveSetting(db, '"mcp:other"')
+    expect(await passes(own)).toBe(false)
+    await membersApproveSetting(db, null)
+    expect(await passes(own)).toBe(false)
+    // An admin's own row passes whatever the mark says.
+    await person(db, ASKER, 'admin')
+    for (const mark of [null, '"mcp:notes"', '"mcp:other"']) {
+      await membersApproveSetting(db, mark)
+      expect(await passes(own), String(mark)).toBe(true)
+    }
+  })
+
+  it('reads the stored text as membersApproveStored does, for any text, any account id and any operation (only mcp.tool.call)', async () => {
+    const ids = fc.oneof(fc.constantFrom('mcp:notes', 'mcp:ab', `mcp:${'a'.repeat(24)}`, `mcp:${'a'.repeat(25)}`, 'mcp:a', 'mcp:Notes', 'mcp:1ab', 'shopify:store', 'MCP:notes', 'mcp:no-tes', 'mcp:notes '),
+      fc.stringMatching(/^mcp:[a-z0-9A-Z_]{0,26}$/))
+    const texts = fc.oneof(ids.map(id => JSON.stringify(id)), fc.string(), fc.constantFrom('true', 'null', '"mcp:notes" ', ' "mcp:notes"', '"mcp:no\\u0074es"'))
+    // PR #915 round 1 (Sonnet L4): the mark covers only a connected tool's write, whatever another operation's account.
+    const ops = fc.oneof({ weight: 3, arbitrary: fc.constant('mcp.tool.call') }, fc.constantFrom(...OPERATION_KEYS.filter(k => k !== 'mcp.tool.call')), fc.constantFrom('MCP.tool.call', 'mcp.tool.call ', ''))
+    await fc.assert(fc.asyncProperty(texts, ids, ops, async (text, id, op) => {
+      await membersApproveSetting(db, text)
+      const sql = await db.prepare(`WITH a AS (SELECT ? AS account_id, ? AS operation) SELECT COUNT(*) AS n FROM a WHERE ${membersApproveSql('a')}`).bind(id, op).first<number>('n')
+      expect(sql === 1, `${text} / ${id} / ${op}`).toBe(membersMayApprove(membersApproveStored(text), id, op))
+      if (op !== 'mcp.tool.call') expect(sql, `${op} never reads the mark`).toBe(0)
+    }), { numRuns: 200, examples: [['"mcp:notes"', 'mcp:notes', 'mcp.tool.call'], ['"mcp:notes"', 'mcp:notes', 'shopify.order.tag_add'], ['"mcp:a"', 'mcp:a', 'mcp.tool.call'], ['"MCP:notes"', 'MCP:notes', 'mcp.tool.call']] })
   })
 })
 

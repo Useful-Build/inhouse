@@ -4,6 +4,7 @@
 // is 405 (no SSE stream, no sessions). The egress calls it with the run token's grant, so every call acts as the run's
 // person and nobody else. Spec: https://modelcontextprotocol.io/specification/2025-11-25/basic/transports and
 // .../basic/lifecycle (version negotiation), .../server/tools (results, `isError`), read 2026-11-20.
+import type { KeyedBucket } from '../../db/r2-keys.ts'
 import { safeError } from '../../safe-error.ts'
 import { z } from 'zod'
 import { readCapped } from '../../db/handler-kit.ts'
@@ -33,6 +34,8 @@ export interface McpDeps {
   notify?: NotifyDeps
   // Stage 1 M2-D: approval_request's wiring, passed on as it is (egress/actions.ts `approvalsWiring`).
   approvals?: ApprovalsWiring
+  /** Stage 2 S-38: the files bucket, passed on to the Library tools as it is. */
+  bucket?: KeyedBucket
   /** Epoch ms; the real clock by default (tests pass their own). */
   now?: () => number
   /**
@@ -145,7 +148,7 @@ export async function handleMcp(request: Request, scope: McpScope, deps: McpDeps
       const toolUseId = toolUseIdOf(params?._meta)
       const call: ToolScope = { ...scope, nowMs: now(), requestId: `mcp-${crypto.randomUUID()}`, ...(toolUseId ? { toolUseId } : {}) }
       try {
-        return rpcResult(id, await impl.call(parsed.data, call, { db: deps.db, ...(deps.notify ? { notify: deps.notify } : {}), ...(deps.approvals ? { approvals: deps.approvals } : {}) }))
+        return rpcResult(id, await impl.call(parsed.data, call, { db: deps.db, ...(deps.notify ? { notify: deps.notify } : {}), ...(deps.approvals ? { approvals: deps.approvals } : {}), ...(deps.bucket ? { bucket: deps.bucket } : {}) }))
       } catch (err) {
         if (err instanceof StoreUnavailableError) {
           console.error({ event: 'mcp_store_unavailable', tool: name, error: safeError(err) })

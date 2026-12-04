@@ -15,6 +15,7 @@ export type ValueRule =
   | { t: 'member' }
   | { t: 'hostlist' }
   | { t: 'timezone' }
+  | { t: 'connection' }
 export interface SettingRow { scope: SettingScopeName; rule: ValueRule; auditSafe: boolean }
 
 // ---------- the option lists, copied exactly from src/screens/settings/content.ts and src/state/derive.ts ----------
@@ -126,6 +127,9 @@ export function parseHostlist(v: string): string[] | null {
 /** A member id: 'm_' and a random or fixed suffix (members.ts `MemberIdSchema`). */
 export const MEMBER_ID_PATTERN = /^m_[A-Za-z0-9_-]{1,64}$/
 
+/** A tool connected by address, by its account id `mcp:<slug>` (connections.ts `ConnectionIdSchema`, written out here). */
+export const CONNECTION_ID_PATTERN = /^mcp:[a-z][a-z0-9]{1,23}$/
+
 const bool: ValueRule = { t: 'bool' }
 const text = (min: number, max: number): ValueRule => ({ t: 'text', min, max })
 const oneOf = (values: readonly string[]): ValueRule => ({ t: 'enum', values })
@@ -167,6 +171,11 @@ export const EXACT_ROWS: Record<string, SettingRow> = {
   't:webfetch_on': safe('brand', bool),
   // P3 (p3-design 4.9). A host list is free text, so it's redacted in the log like any text.
   't:webfetch': spec('brand', { t: 'hostlist' }),
+  // Stage 2 S-40 (decision 10, Wasim 2026-12-03): the one tool connected by address whose writes a member may approve
+  // themselves, by its account id (`mcp:<slug>`), an Admin's to set (route 10). Each write still shows its exact card, every
+  // time; every other connected tool stays admin only. Unset or a reset: none (`membersApproveTool`). An account id is
+  // ours (audit lines already carry it), so it's logged as it is.
+  't:mcp_member_approve': safe('brand', { t: 'connection' }),
   // technical
   'stage': safe('technical', oneOf(STAGES)),
   't:tone': safe('technical', oneOf(TONES)),
@@ -221,6 +230,17 @@ export const webFetchOn = (stored: unknown): boolean => stored === undefined || 
  */
 export const mcpWritesSwitchOn = (stored: unknown): boolean => stored === undefined || stored === null || stored === true
 
+/** Stage 2 S-40: the key of the connected tool whose writes members may approve. */
+export const MEMBERS_APPROVE_SETTING = 't:mcp_member_approve'
+
+/**
+ * Stage 2 S-40: the tool connected by address whose writes members may approve, from `t:mcp_member_approve` as stored:
+ * its account id when that's one (`mcp:<slug>`), else null (missing, a reset, or any other value: none, fail closed). The
+ * server reads the stored text the same way, in SQL too (server/permissions/members-approve.ts).
+ */
+export const membersApproveTool = (stored: unknown): string | null =>
+  typeof stored === 'string' && CONNECTION_ID_PATTERN.test(stored) ? stored : null
+
 /** An id inside a key (a model, a run-limit job). */
 const ID = '[A-Za-z0-9][A-Za-z0-9_-]{0,63}'
 /** Keys with an id in them, tried after the exact keys (so `l:daily` is never read as the job `daily`). */
@@ -249,5 +269,6 @@ export function meetsRule(rule: ValueRule, value: unknown): boolean {
     case 'member': return typeof value === 'string' && (value === 'anyone' || MEMBER_ID_PATTERN.test(value))
     case 'hostlist': return typeof value === 'string' && parseHostlist(value) !== null
     case 'timezone': return typeof value === 'string' && TIME_ZONE_PATTERN.test(value)
+    case 'connection': return typeof value === 'string' && CONNECTION_ID_PATTERN.test(value)
   }
 }

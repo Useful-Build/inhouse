@@ -22,6 +22,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
+import { z } from 'zod'
 import {
   ACCEPTED_VERSIONS,
   OUTPUT_SCHEMA_MAX_BYTES,
@@ -45,6 +46,7 @@ import {
   BRAND_SKILLS_VERSION,
   AuditEntry,
   ANSWER_BYTES_VERSION,
+  SKILL_CAPS_VERSION,
   HELPERS_VERSION,
   auditEntryForPeer,
   startForPeer,
@@ -67,7 +69,7 @@ import {
   parseRunEventLine,
   type RunEvent,
 } from '../../../shared/protocol/index.ts'
-import { BRAND_SKILL_BODY_MAX, BRAND_SKILLS_BYTES_MAX } from '../../../shared/protocol/brand-skills.ts'
+import { BRAND_SKILL_BODY_MAX, BRAND_SKILLS_BYTES_MAX, brandSkillBytes, brandSkillDescriptionProblem, brandSkillNameProblem, cleanBody } from '../../../shared/protocol/brand-skills.ts'
 
 const id = fc.stringMatching(/^[A-Za-z0-9_-]{1,64}$/)
 const runStartFields = fc.record({
@@ -152,7 +154,7 @@ describe('RunStart', () => {
   )
 
   // outputFormat, webSearch and brandSkills are the optional fields (v2, additive: structured output; P8a S, absent is off),
-  // and Stage 1's agents, subagentModel and actions (N6, additive the same way), and S-29's webFetchTyped (v6, the same way).
+  // and Stage 1's agents, subagentModel and actions (N6, additive the same way), and S-29's webFetchTyped (v7, the same way).
   const OPTIONAL_START_KEYS = ['outputFormat', 'webSearch', 'brandSkills', 'agents', 'subagentModel', 'actions', 'webFetchTyped']
   it.prop([runStartArb, fc.constantFrom(...Object.keys(RunStart.shape).filter((k) => !OPTIONAL_START_KEYS.includes(k)))])('refuses a missing field', (start, key) => {
     const copy: Record<string, unknown> = { ...start }
@@ -277,42 +279,113 @@ describe('run events', () => {
 })
 
 describe('versions', () => {
-  it('v6 accepts itself and v5 (current and previous; v4, v3 and v2 are no longer spoken, v1 was never deployed)', () => {
-    expect(PROTOCOL_VERSION).toBe(6)
-    expect(ACCEPTED_VERSIONS).toEqual([6, 5])
+  it('v7 accepts itself and v6 (current and previous; v5 and older are no longer spoken, v1 was never deployed)', () => {
+    expect(PROTOCOL_VERSION).toBe(7)
+    expect(ACCEPTED_VERSIONS).toEqual([7, 6])
+    expect(acceptsVersion('7')).toBe(true)
     expect(acceptsVersion('6')).toBe(true)
-    expect(acceptsVersion('5')).toBe(true)
+    expect(acceptsVersion('5')).toBe(false)
     expect(acceptsVersion('4')).toBe(false)
     expect(acceptsVersion('3')).toBe(false)
     expect(acceptsVersion('2')).toBe(false)
     expect(acceptsVersion('1')).toBe(false)
   })
 
-  // S-16: v5 adds `FileCaps.maxAnswerBytes`, so a v5 side strips it for a v4 peer (startForPeer). Since v6 every accepted
-  // version carries it.
-  it('the answer-total gate: from v5 (v6 bumped past it: both accepted versions speak it)', () => {
+  // S-16: v5 adds `FileCaps.maxAnswerBytes`, so a v5 side strips it for a v4 peer (startForPeer).
+  it('the answer-total gate: from v5 (v6 and v7 bumped past it: every accepted version carries the answer total)', () => {
     expect(ANSWER_BYTES_VERSION).toBe(5)
-    expect(PROTOCOL_VERSION).toBeGreaterThan(ANSWER_BYTES_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBe(ANSWER_BYTES_VERSION)
+    expect(PROTOCOL_VERSION).toBeGreaterThanOrEqual(ANSWER_BYTES_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBeGreaterThan(ANSWER_BYTES_VERSION)
   })
 
-  // Stage 1 (M1-E): v4 is the helpers' version; S-29: v6 is the typed links'. The current version is the newest gate and
-  // the one before it is below it, so a v6 side must strip `webFetchTyped` for its v5 peer (startForPeer). The helper keys
-  // are now spoken by both accepted versions.
-  it('the gates: brand skills from v3, the helper keys from v4, typed links from v6 (the current version; the previous one is below it)', () => {
-    expect(BRAND_SKILLS_VERSION).toBe(3)
-    expect(HELPERS_VERSION).toBe(4)
-    expect(TYPED_LINKS_VERSION).toBe(6)
+  // S-34: v6 widens the skill caps (35 skills, 24,000 characters, 384 KiB). A v5 runner's strict schema refuses a start
+  // over its own (25, 12,000, 192 KiB), so the Worker cuts the list for it rather than have the chat refused.
+  // v7 (S-29) bumped past it: both accepted versions speak the wide caps, so the v5 cut below is kept (and tested) for a
+  // peer no accepted version is any more.
+  it('the skill-caps gate: v6 (v7 bumped past it: both accepted versions speak it)', () => {
+    expect(SKILL_CAPS_VERSION).toBe(6)
+    expect(PROTOCOL_VERSION).toBeGreaterThan(SKILL_CAPS_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBe(SKILL_CAPS_VERSION)
+  })
+
+  const skillFile = (name: string, body = 'Steps.') => ({ name, description: `Does ${name}.`, body })
+  it('startForPeer: a v5 peer gets 25 skills at most, in name order, none over 12,000 characters, 192 KiB at most; a v6 peer gets them all', () => {
+    // 30 small skills, named so name order differs from the order given.
+    const many = Array.from({ length: 30 }, (_, i) => skillFile(`s-${String(29 - i).padStart(2, '0')}`))
+    const start = { runId: 'r', brandSkills: many }
+    expect(startForPeer(start, 6)).toEqual({ start, dropped: [] })
+    const v5 = startForPeer(start, 5)
+    expect(v5.dropped).toEqual(['brandSkills (over v5 caps)'])
+    expect(v5.start.brandSkills.map((s) => s.name)).toEqual(Array.from({ length: 25 }, (_, i) => `s-${String(i).padStart(2, '0')}`))
+    // A body over 12,000 UTF-16 units (as a v5 runner counts, so an emoji is two) is skipped, not the ones after it.
+    const long = skillFile('a-long', '😀'.repeat(6_001))
+    const fits = skillFile('b-fits', '😀'.repeat(6_000))
+    const cut = startForPeer({ runId: 'r', brandSkills: [fits, long] }, 5)
+    expect(cut.start.brandSkills).toEqual([fits])
+    expect(cut.dropped).toEqual(['brandSkills (over v5 caps)'])
+    // 192 KiB: stops at the first skill that would pass it.
+    const big = (n: string) => skillFile(n, 'x'.repeat(12_000))
+    const bytes = startForPeer({ runId: 'r', brandSkills: Array.from({ length: 20 }, (_, i) => big(`big-${String(i).padStart(2, '0')}`)) }, 5)
+    expect(bytes.start.brandSkills.length).toBeLessThan(20)
+    expect(bytes.start.brandSkills.reduce((n, x) => n + brandSkillBytes(x), 0)).toBeLessThanOrEqual(192 * 1024)
+    expect(bytes.dropped).toEqual(['brandSkills (over v5 caps)'])
+    // Nothing cut, nothing named; the input is never changed.
+    expect(startForPeer({ runId: 'r', brandSkills: [skillFile('a'), skillFile('b')] }, 5).dropped).toEqual([])
+    expect(start.brandSkills).toHaveLength(30)
+    expect(start.brandSkills[0]!.name).toBe('s-29')
+  })
+
+  // A pinned copy of main's v5 `BrandSkillFile` and `BrandSkillFiles` (shared/protocol/brand-skills.ts before S-34), what a v5
+  // runner parses: the name and description rules are unchanged since; the body counts `body.length` (UTF-16 units) against
+  // 12,000; at most 25 skills, each name once, 192 KiB together.
+  const v5BodyProblem = (body: string) => {
+    if (body.trim().length === 0) return 'empty'
+    if (body.length > 12_000) return 'long'
+    // eslint-disable-next-line no-control-regex
+    if (/[\u0000-\u0008\u000b-\u001f\u007f]/.test(body)) return 'control'
+    return null
+  }
+  const V5BrandSkillFile = z.strictObject({
+    name: z.string().refine((n) => brandSkillNameProblem(n) === null),
+    description: z.string().refine((d) => brandSkillDescriptionProblem(d) === null),
+    body: z.string().refine((b) => cleanBody(b) === b && v5BodyProblem(b) === null),
+  })
+  const v5BrandSkills = z.array(V5BrandSkillFile).max(25)
+    .refine((a) => new Set(a.map((s) => s.name)).size === a.length)
+    .refine((a) => a.reduce((n, s) => n + brandSkillBytes(s), 0) <= 192 * 1024)
+  it('the pinned v5 schema refuses what the bug let through: 7,000 emoji (14,000 UTF-16 units) is over its 12,000', () => {
+    expect(v5BrandSkills.safeParse([skillFile('a', '😀'.repeat(7_000))]).success).toBe(false)
+    expect(v5BrandSkills.safeParse([skillFile('a', '😀'.repeat(6_000))]).success).toBe(true)
+    expect(startForPeer({ runId: 'r', brandSkills: [skillFile('a', '😀'.repeat(7_000)), skillFile('b')] }, 5).start.brandSkills).toEqual([skillFile('b')])
+  })
+  const body = fc.oneof(
+    fc.integer({ min: 1, max: 24_000 }).map((n) => 'x'.repeat(n)),
+    fc.integer({ min: 1, max: 12_000 }).map((n) => '😀'.repeat(n)),
+    fc.integer({ min: 1, max: 12_000 }).map((n) => 'é€😀'.repeat(n).slice(0, n * 2)),
+  )
+  it.prop([fc.array(fc.record({ name: fc.stringMatching(/^n[a-z]{1,7}$/), body }), { maxLength: 35 })])(
+    'startForPeer: whatever a v6 start holds (astral characters too), a v5 peer gets a list its old caps accept',
+    (items) => {
+      const seen = new Set<string>()
+      const skills = items.filter((i) => !seen.has(i.name) && seen.add(i.name)).map((i) => skillFile(i.name, i.body))
+      const sent = startForPeer({ runId: 'r', brandSkills: skills }, 5).start.brandSkills
+      expect(v5BrandSkills.safeParse(sent).success).toBe(true)
+    },
+  )
+
+  // S-29: v7 is the typed links' version, the current one; the one before it is below it, so a v7 side must strip
+  // `webFetchTyped` for its v6 peer (startForPeer), and a runner refuses a v6 start carrying it.
+  it('the typed-links gate: v7, the current version; the previous one is below it', () => {
+    expect(TYPED_LINKS_VERSION).toBe(7)
     expect(PROTOCOL_VERSION).toBe(TYPED_LINKS_VERSION)
     expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(TYPED_LINKS_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBeGreaterThanOrEqual(HELPERS_VERSION)
   })
 
-  it('startForPeer: a v5 peer gets no webFetchTyped, a v6 peer gets the start as it is', () => {
+  it('startForPeer: a v6 peer gets no webFetchTyped, a v7 peer gets the start as it is', () => {
     const start = { runId: 'r', webFetchDomains: [], webFetchTyped: ['https://example.com/a'] }
-    expect(startForPeer(start, 6)).toEqual({ start, dropped: [] })
-    expect(startForPeer(start, 5)).toEqual({ start: { runId: 'r', webFetchDomains: [] }, dropped: ['webFetchTyped'] })
-    expect(startForPeer({ runId: 'r' }, 5)).toEqual({ start: { runId: 'r' }, dropped: [] })
+    expect(startForPeer(start, 7)).toEqual({ start, dropped: [] })
+    expect(startForPeer(start, 6)).toEqual({ start: { runId: 'r', webFetchDomains: [] }, dropped: ['webFetchTyped'] })
+    expect(startForPeer({ runId: 'r' }, 6)).toEqual({ start: { runId: 'r' }, dropped: [] })
   })
 
   it('RunStart.webFetchTyped: links as typedLinkKey writes them, 1 to 5, each once, only beside a list', () => {
@@ -326,6 +399,16 @@ describe('versions', () => {
       expect(ok(bad), JSON.stringify(bad)).toBe(false)
     }
     expect(ok(['https://example.com/a'], { webFetchDomains: null })).toBe(false)
+  })
+
+  // Stage 1 (M1-E): v4 is the helpers' version. Before the bump this pinned HELPERS_VERSION above every accepted version
+  // (no side could send the keys); now the current version is the gate, and the one before it is below it, so a v4 side
+  // must strip the keys for its v3 peer (startForPeer, auditEntryForPeer).
+  it('the gates: brand skills from v3, the helper keys from v4 (v5 bumped past them: every accepted version now carries the helper keys)', () => {
+    expect(BRAND_SKILLS_VERSION).toBe(3)
+    expect(HELPERS_VERSION).toBe(4)
+    expect(PROTOCOL_VERSION).toBeGreaterThanOrEqual(HELPERS_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBeGreaterThanOrEqual(HELPERS_VERSION)
   })
 
   const agents = { researcher: { description: 'Finds.', prompt: 'Research.' }, analyst: { description: 'Works.', prompt: 'Analyse.' } }

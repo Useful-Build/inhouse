@@ -10,6 +10,7 @@ import type { SqlValue, Stmt } from '../db/sql.ts'
 import { decideCore, memberHolder } from '../permissions/decide.ts'
 import { alwaysAllowStmts, instructionShaOf } from '../permissions/grants.ts'
 import { mcpWritesOn } from '../permissions/mcp-writes.ts'
+import { membersApproveSql, REROUTE_TO_ADMINS_SQL } from '../permissions/members-approve.ts'
 import { NUDGE_AFTER } from '../permissions/policy.ts'
 import { resolve } from '../permissions/resolve.ts'
 import type { DecideCtx, Proposed, Resolved, Verdict } from '../permissions/types.ts'
@@ -473,6 +474,12 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       }
       await runBatch(db, [
         insertAction({ id, state: 'waiting', verdict, guardrail, ctx, via, r, card: card(nudge), grantId: null, nowMs, stamp, approverKind: admins ? 'admins' : 'person', detail: detail(r.args) }, [roomForOne]),
+        // Stage 2 S-40 (PR #915 round 2): the mark read by `decideFacts` may be gone by this insert; a member's new card it no
+        // longer covers is the admins' before anyone reads it (members-approve.ts `REROUTE_TO_ADMINS_SQL`, read in this batch).
+        stmt(
+          `UPDATE outbox_actions SET approver_kind = 'admins', approver = ? WHERE id = ? AND stamp = ? AND state = 'waiting' AND ${REROUTE_TO_ADMINS_SQL}`,
+          ADMINS_APPROVER, id, stamp,
+        ),
         hook(actionLine(
           { ...at(asker.memberId, nowMs), args: { action: 'action.requested', actionId: id, operation: r.operation, verdict, ...(guardrail ? { guardrail } : {}), origin: ctx.origin, records: r.records, units: r.units } },
           stamped(id, stamp),
@@ -510,6 +517,8 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const mine = stamped(actionId, stamp)
       const approving = input.choice !== 'deny'
       const sendAt = nowMs + timing().holdMs
+      // Stage 2 S-40: a member's Approve on a connected tool's write passes only while that tool is still the one marked
+      // "members can approve" (members-approve.ts), read in the update itself: a mark removed while the card waited stops it.
       // The card's kind, in SQL: an `ask` card takes Allow once and Always allow, an exact one Approve (card.ts `kindOf`;
       // Stage 2 S-41: a routine's card is an ask card only when it carries its routine).
       // Only a single action is answered here (a batch's answer is `answerBatch`'s).
@@ -521,7 +530,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
              approved_epoch = (SELECT epoch FROM outbox_gate WHERE id = 1), send_at_ms = ?, grant_id = NULL, lapsed_reason = NULL,
              updated_at_ms = ?, stamp = ?
            WHERE id = ? AND rev = ? AND state = 'waiting' AND ${ANSWERER} AND expires_at_ms > ? AND ${kindSql}
-             AND ${mayDo('?', entry.memberMay)} AND EXISTS (${GATE_OPEN}) AND ${CHAT_NOT_DELETED} AND ${WITHIN_UNITS_MAX}`,
+             AND ${mayDo('?', entry.memberMay, entry.connector === 'mcp' ? membersApproveSql('outbox_actions') : undefined)} AND EXISTS (${GATE_OPEN}) AND ${CHAT_NOT_DELETED} AND ${WITHIN_UNITS_MAX}`,
           actor.memberId, nowMs, sendAt, nowMs, stamp, actionId, input.ifRev, actor.memberId, actor.memberId, nowMs, actor.memberId,
         )
         : stmt(

@@ -9,6 +9,7 @@ import { INHOUSE_TOOL_NAMES } from '../server/tool.ts'
 import type { InhouseToolName, ToolHandler } from '../server/tool.ts'
 import { handlers as approvals } from './approvals/index.ts'
 import { handlers as history } from './history/index.ts'
+import { handlers as library } from './library/index.ts'
 import { handlers as memory } from './memory/index.ts'
 import { handlers as notifications } from './notifications/index.ts'
 import { handlers as questions } from './questions/index.ts'
@@ -34,6 +35,8 @@ const AREAS: readonly Area[] = [
   ['approvals', approvals],
   // Stage 1 M3-T (N28).
   ['people', { member_find: memberFind }],
+  // Stage 2 S-38.
+  ['library', library],
 ]
 
 /** The map the server serves, or a thrown error naming what breaks the rules. Exported for its tests. */

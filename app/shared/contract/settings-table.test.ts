@@ -2,10 +2,13 @@
 // values with the table and the server with zod; they must say the same thing. Ways it can fail:
 //  1. a value one accepts and the other refuses (a trim, a length bound, the money range, a member id, `anyone`);
 //  2. a key one knows and the other doesn't, or the two put in different scopes;
-//  3. an option list the table offers that the zod enum doesn't take.
+//  3. an option list the table offers that the zod enum doesn't take;
+//  4. (Stage 2 S-40) the connected tool's id rule differs from connections.ts's, or `membersApproveTool` reads anything
+//     but a connection's id as a mark.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { EXACT_ROWS, meetsRule, settingRow } from './settings-table.ts'
+import { CONNECTION_ID_PATTERN, EXACT_ROWS, meetsRule, membersApproveTool, settingRow } from './settings-table.ts'
+import { ConnectionIdSchema } from './connections.ts'
 import { MemberIdSchema } from './members.ts'
 import { MEMBER_ID_PATTERN } from './settings-table.ts'
 import { settingSpec } from './settings.ts'
@@ -21,7 +24,7 @@ const memberIds = fc.oneof(
 )
 const values = fc.oneof(
   memberIds,
-  fc.string(), fc.boolean(), fc.constantFrom('on', 'off', 'anyone', 'm_sam', 'm_', '$320', '$300.50', '$0', '$100000', '$100001', '$1.5', '$0.24', '$0.25', '$100.00', '$100.01', '  x  ', '', ' ', 'x'.repeat(80), 'x'.repeat(81), 'Asia/Dubai', 'America/New_York', 'Mars/Olympus'),
+  fc.string(), fc.boolean(), fc.constantFrom('on', 'off', 'anyone', 'm_sam', 'm_', '$320', '$300.50', '$0', '$100000', '$100001', '$1.5', '$0.24', '$0.25', '$100.00', '$100.01', '  x  ', '', ' ', 'x'.repeat(80), 'x'.repeat(81), 'Asia/Dubai', 'America/New_York', 'Mars/Olympus', 'mcp:notes', 'mcp:a', 'mcp:Notes', 'shopify:store', ' mcp:notes'),
   fc.constantFrom(...Object.values(EXACT_ROWS).flatMap(r => (r.rule.t === 'enum' ? [...r.rule.values] : []))), fc.integer(), fc.constant(null),
 )
 
@@ -42,6 +45,16 @@ describe('the table and the zod registry', () => {
     expect(MEMBER_ID_PATTERN.test(id)).toBe(MemberIdSchema.safeParse(id).success)
     const row = settingRow('a:0'), spec = settingSpec('a:0')
     expect(meetsRule(row!.rule, id), id).toBe(spec!.value.safeParse(id).success)
+  })
+  const connectionIds = fc.oneof(fc.stringMatching(/^mcp:[a-z0-9A-Z_ -]{0,26}$/), fc.string(), fc.constantFrom(`mcp:${'a'.repeat(24)}`, `mcp:${'a'.repeat(25)}`, 'mcp:ab', 'mcp:1a'))
+  test.prop([connectionIds])('read a connected tool\'s id the same way as connections.ts, and only that as a mark (failure 4)', id => {
+    expect(CONNECTION_ID_PATTERN.test(id), id).toBe(ConnectionIdSchema.safeParse(id).success)
+    expect(meetsRule(settingRow('t:mcp_member_approve')!.rule, id)).toBe(settingSpec('t:mcp_member_approve')!.value.safeParse(id).success)
+    expect(membersApproveTool(id)).toBe(ConnectionIdSchema.safeParse(id).success ? id : null)
+  })
+  it('the mark is a brand setting, logged as it is; anything but an id reads as none (failure 4)', () => {
+    expect(settingRow('t:mcp_member_approve')).toEqual({ scope: 'brand', rule: { t: 'connection' }, auditSafe: true })
+    for (const v of [undefined, null, true, false, 1, '', 'mcp:', { id: 'mcp:notes' }]) expect(membersApproveTool(v), String(v)).toBeNull()
   })
   it('take every option a list rule offers', () => {
     for (const [k, row] of Object.entries(EXACT_ROWS)) {
