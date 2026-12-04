@@ -4,7 +4,7 @@
 // each record's last `rev` and sends it as `ifRev`; a `conflict` puts `current` into the snapshot.
 // It imports nothing from the mock or the sample data.
 import { deviceTimeZone, instantOf, isSupportedTimeZone } from '../../lib/format'
-import { MAX_TEAM_ROUTINES, RESOURCE_KEYS } from '../../../shared/contract/keys'
+import { BRAND_PERSON_ROLES, MAX_TEAM_ROUTINES, RESOURCE_KEYS } from '../../../shared/contract/keys'
 import { BRAND_SKILL_NO_OWNER_TEXT, NOT_FOUND, REASON, overCeilingText } from '../../../shared/contract/error-codes'
 import { MAKER_PRIVATE_SKILLS_FULL_TEXT, PRIVATE_SKILLS_FULL_TEXT, SHARE_RUN_FULL_TEXT, SHARE_TOO_LARGE_TEXT, TEAM_SKILLS_FULL_TEXT } from '../../../shared/protocol/skill-caps'
 import { capOk, meetsRule, settingRow } from '../../../shared/contract/settings-table'
@@ -1536,6 +1536,9 @@ export class HttpAgent implements AgentClient {
     // The first read was refused (signed out, not on the team, an Inhouse team account): `whenLoaded` resolves then too,
     // and the start screen is up, so nothing more is asked.
     if (this.s.res.meta.status !== 'ready') return []
+    // Only a brand's people chat (U-12): the Inhouse team has no answer of its own to follow, and route 32 refuses it
+    // without a support grant.
+    if (!(BRAND_PERSON_ROLES as readonly string[]).includes(this.s.me?.role ?? '')) return []
     // A run of a chat the first page didn't hold is followed when that chat opens (route 24 names it in `runs`).
     return readActiveRuns(this.http)
   }
