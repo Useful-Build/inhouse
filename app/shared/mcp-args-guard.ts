@@ -182,7 +182,8 @@ export function argsCharProblem(args: unknown): McpArgsCharProblem | null {
     if (LONE_SURROGATE.test(s)) found.add('broken_text')
     if (CONTROL.test(s)) found.add('control_chars')
     if (otherInvisible(s)) found.add('format_chars')
-    if (STACKED_MARKS.test(s)) found.add('stacked_marks')
+    // A joiner between marks keeps them on one character (PR 911 delta), so they are counted with the joiners left out too.
+    if (STACKED_MARKS.test(s) || STACKED_MARKS.test(s.replace(/[\u200C\u200D]/gu, ''))) found.add('stacked_marks')
     if (name && ALLOWED_INVISIBLE.test(s)) found.add('joiner_in_name')
   }
   const stack: unknown[] = [args]

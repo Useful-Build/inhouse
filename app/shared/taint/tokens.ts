@@ -575,7 +575,12 @@ function scanArgString(raw: string, sink: Sink, nest: number): void {
   // is read without them too (only read so: what is sent keeps them).
   for (const f of [...forms]) {
     const bare = f.replace(ALLOWED_INVISIBLE_ALL, '')
-    if (bare !== f) forms.add(bare)
+    if (bare === f) continue
+    forms.add(bare)
+    // A joiner inside a percent escape (`%4‍0`) hides it until the joiner is out (PR 911 delta): decode the bare form too.
+    const bare1 = decodePercentOnce(bare)
+    forms.add(bare1)
+    forms.add(decodePercentOnce(bare1))
   }
   for (const f of [...forms]) {
     if (f.includes('+')) forms.add(f.replace(/\+/g, ' '))

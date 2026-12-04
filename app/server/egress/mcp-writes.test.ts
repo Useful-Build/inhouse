@@ -346,6 +346,8 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
       [{ t: 'x\u2028y' }, 'control_chars'],
       [{ t: 'cut \ud83d' }, 'broken_text'],
       [{ t: `e${'\u0301'.repeat(8)}` }, 'stacked_marks'],
+      // PR 911 delta (Neon): a joiner every 7 marks keeps them on one character; they count with the joiners left out.
+      [{ note: `a${('\u0300'.repeat(7) + '\u200d').repeat(20)}` }, 'stacked_marks'],
       [{ ['heart\ufe0f']: 1 }, 'joiner_in_name'],
     ]
     for (const [bad, why] of badPayloads) {
@@ -539,6 +541,10 @@ describe('the leak rule toward an untrusted connection (N49)', () => {
       const leaked = { folder: 'ops', text: `ada.fixture${h}@example.com` }
       expect(mcpArgsRefusal(leaked), 'the card rules let it through').toBeNull()
       expect(await w.call('notes_notes_write', leaked), JSON.stringify(h)).toMatchObject({ isError: true, structuredContent: { error: 'leak', message: ACTION_WORDS.mcpLeak } })
+      // PR 911 delta (Neon): the joiner inside a percent escape, `%4<joiner>0` for `@`.
+      const pct = { folder: 'ops', text: `ada.fixture%4${h}0example.com` }
+      expect(mcpArgsRefusal(pct), 'the card rules let it through').toBeNull()
+      expect(await w.call('notes_notes_write', pct), `pct ${JSON.stringify(h)}`).toMatchObject({ isError: true, structuredContent: { error: 'leak', message: ACTION_WORDS.mcpLeak } })
     }
     expect(await count()).toBe(0)
   })
