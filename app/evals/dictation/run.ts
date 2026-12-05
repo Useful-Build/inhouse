@@ -18,7 +18,8 @@ import { PHRASES } from './dataset.ts'
 import { hasEntity, summarise, wer } from './score.ts'
 import type { Scored } from './score.ts'
 
-const TTS_MODEL = '@cf/myshell-ai/melotts'
+// The first voice, @cf/myshell-ai/melotts, was retired on 2026-11-20 (Workers AI error 5028); Aura 2 replaced it.
+const TTS_MODEL = '@cf/deepgram/aura-2-en'
 const WHISPER_PER_MINUTE_USD = 0.0005
 
 const args = process.argv.slice(2)
@@ -50,7 +51,7 @@ async function call(model: string, input: unknown): Promise<{ type: string; body
 
 /** Text to speech: the MP3 bytes (the model answers JSON with base64 audio, or the audio itself). */
 async function speak(text: string): Promise<Uint8Array> {
-  const r = await call(TTS_MODEL, { prompt: text, lang: 'en' })
+  const r = await call(TTS_MODEL, { text, encoding: 'mp3' })
   if (r.type.startsWith('audio/')) return r.body
   const json = JSON.parse(new TextDecoder().decode(r.body)) as { result?: { audio?: string } | string }
   const audio = typeof json.result === 'string' ? json.result : json.result?.audio

@@ -1,0 +1,1439 @@
+{
+  "model": "@cf/openai/whisper-large-v3-turbo",
+  "tts": "@cf/deepgram/aura-2-en",
+  "at": "2026-12-05T20:39:00.232Z",
+  "prompt": "Hello. Can you check this for me, please? Thanks, that's great.",
+  "audioMinutes": 3.001599999999999,
+  "arms": {
+    "route": {
+      "summary": {
+        "all": {
+          "phrases": 50,
+          "wer": 0.04690476190476191,
+          "entities": 55,
+          "entityExact": 0.8181818181818182
+        },
+        "byKind": {
+          "order": {
+            "phrases": 15,
+            "wer": 0.03333333333333333,
+            "entities": 15,
+            "entityExact": 0.8666666666666667
+          },
+          "sku": {
+            "phrases": 10,
+            "wer": 0.04285714285714286,
+            "entities": 10,
+            "entityExact": 0.7
+          },
+          "product": {
+            "phrases": 10,
+            "wer": 0.10238095238095238,
+            "entities": 10,
+            "entityExact": 0.7
+          },
+          "money": {
+            "phrases": 10,
+            "wer": 0,
+            "entities": 10,
+            "entityExact": 1
+          },
+          "mixed": {
+            "phrases": 5,
+            "wer": 0.07857142857142857,
+            "entities": 10,
+            "entityExact": 0.8
+          }
+        }
+      },
+      "withPunctuation": 49,
+      "rows": [
+        {
+          "id": "order-1",
+          "kind": "order",
+          "reference": "Where is order 48213 right now?",
+          "hypothesis": "Where is order 48213 right now?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "48213",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "order-2",
+          "kind": "order",
+          "reference": "Refund order 10442 please.",
+          "hypothesis": "Refund order 104-42, please.",
+          "wer": 0.25,
+          "entities": [
+            {
+              "entity": "10442",
+              "ok": false
+            }
+          ]
+        },
+        {
+          "id": "order-3",
+          "kind": "order",
+          "reference": "Show me the notes on order 77019.",
+          "hypothesis": "Show me the notes on order 77019.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "77019",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "order-4",
+          "kind": "order",
+          "reference": "Tag order 30586 as priority.",
+          "hypothesis": "Tag order 30586 as priority.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "30586",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "order-5",
+          "kind": "order",
+          "reference": "Has order 91234 shipped yet?",
+          "hypothesis": "Has order 91234 shipped yet?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "91234",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "order-6",
+          "kind": "order",
+          "reference": "Cancel order 56708 for this customer.",
+          "hypothesis": "Cancel order 56708 for this customer.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "56708",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "order-7",
+          "kind": "order",
+          "reference": "Where is order 20931 right now?",
+          "hypothesis": "Where is order 20931 right now?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "20931",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "order-8",
+          "kind": "order",
+          "reference": "Refund order 84475 please.",
+          "hypothesis": "Refund order 844-75, please.",
+          "wer": 0.25,
+          "entities": [
+            {
+              "entity": "84475",
+              "ok": false
+            }
+          ]
+        },
+        {
+          "id": "order-9",
+          "kind": "order",
+          "reference": "Show me the notes on order 13920.",
+          "hypothesis": "Show me the notes on order 13920.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "13920",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "order-10",
+          "kind": "order",
+          "reference": "Tag order 65041 as priority.",
+          "hypothesis": "Tag Order 65041 as priority.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "65041",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "order-11",
+          "kind": "order",
+          "reference": "Has order 72288 shipped yet?",
+          "hypothesis": "Has order 72288 shipped yet?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "72288",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "order-12",
+          "kind": "order",
+          "reference": "Cancel order 39517 for this customer.",
+          "hypothesis": "Cancel order 39517 for this customer.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "39517",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "order-13",
+          "kind": "order",
+          "reference": "Where is order 50876 right now?",
+          "hypothesis": "Where is order 50876 right now?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "50876",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "order-14",
+          "kind": "order",
+          "reference": "Refund order 24690 please.",
+          "hypothesis": "Refund order 24690, please.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "24690",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "order-15",
+          "kind": "order",
+          "reference": "Show me the notes on order 18353.",
+          "hypothesis": "Show me the notes on order 18353.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "18353",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "sku-1",
+          "kind": "sku",
+          "reference": "How many TS-204 are left in stock?",
+          "hypothesis": "How many TS-204 are left in stock?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "TS-204",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "sku-2",
+          "kind": "sku",
+          "reference": "How many MUG-012 are left in stock?",
+          "hypothesis": "How many MEG-012 are left in stock?",
+          "wer": 0.14285714285714285,
+          "entities": [
+            {
+              "entity": "MUG-012",
+              "ok": false
+            }
+          ]
+        },
+        {
+          "id": "sku-3",
+          "kind": "sku",
+          "reference": "How many HOOD-55 are left in stock?",
+          "hypothesis": "How many HLOD-55 are left in stock?",
+          "wer": 0.14285714285714285,
+          "entities": [
+            {
+              "entity": "HOOD-55",
+              "ok": false
+            }
+          ]
+        },
+        {
+          "id": "sku-4",
+          "kind": "sku",
+          "reference": "How many BAG-991 are left in stock?",
+          "hypothesis": "How many BAG-991 are left in stock?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "BAG-991",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "sku-5",
+          "kind": "sku",
+          "reference": "How many CAP-33 are left in stock?",
+          "hypothesis": "How many CAP-33 are left in stock?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "CAP-33",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "sku-6",
+          "kind": "sku",
+          "reference": "How many SOCK-10 are left in stock?",
+          "hypothesis": "How many SOCK-10 are left in stock?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "SOCK-10",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "sku-7",
+          "kind": "sku",
+          "reference": "How many POST-442 are left in stock?",
+          "hypothesis": "How many POST-442 are left in stock?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "POST-442",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "sku-8",
+          "kind": "sku",
+          "reference": "How many LAMP-7 are left in stock?",
+          "hypothesis": "How many LAMP-7 are left in stock?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "LAMP-7",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "sku-9",
+          "kind": "sku",
+          "reference": "How many BOWL-22 are left in stock?",
+          "hypothesis": "How many EOWL-22 are left in stock?",
+          "wer": 0.14285714285714285,
+          "entities": [
+            {
+              "entity": "BOWL-22",
+              "ok": false
+            }
+          ]
+        },
+        {
+          "id": "sku-10",
+          "kind": "sku",
+          "reference": "How many PEN-09 are left in stock?",
+          "hypothesis": "How many PEN-09 are left in stock?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "PEN-09",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "product-1",
+          "kind": "product",
+          "reference": "Sales of the Merino wool beanie",
+          "hypothesis": "Sales of the Merino Wool Beamy",
+          "wer": 0.16666666666666666,
+          "entities": [
+            {
+              "entity": "Merino wool beanie",
+              "ok": false
+            }
+          ]
+        },
+        {
+          "id": "product-2",
+          "kind": "product",
+          "reference": "Restock the Oat milk frother.",
+          "hypothesis": "Restock the oat milk frother.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "Oat milk frother",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "product-3",
+          "kind": "product",
+          "reference": "Is the Trail running socks selling?",
+          "hypothesis": "Is the trail running socks selling?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "Trail running socks",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "product-4",
+          "kind": "product",
+          "reference": "Write a description for the Ceramic pour over set.",
+          "hypothesis": "Write a description for the ceramic pour over set.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "Ceramic pour over set",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "product-5",
+          "kind": "product",
+          "reference": "Compare returns on the Linen duvet cover.",
+          "hypothesis": "Compare returns on the linen-douvet cover.",
+          "wer": 0.2857142857142857,
+          "entities": [
+            {
+              "entity": "Linen duvet cover",
+              "ok": false
+            }
+          ]
+        },
+        {
+          "id": "product-6",
+          "kind": "product",
+          "reference": "Sales of the Cold brew concentrate",
+          "hypothesis": "Sales of the Cold Brew Concentrate?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "Cold brew concentrate",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "product-7",
+          "kind": "product",
+          "reference": "Restock the Walnut desk organizer.",
+          "hypothesis": "Restock the Walnut Desk Organizer.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "Walnut desk organizer",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "product-8",
+          "kind": "product",
+          "reference": "Is the Recycled canvas tote selling?",
+          "hypothesis": "Is the recycled canvas tote selling?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "Recycled canvas tote",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "product-9",
+          "kind": "product",
+          "reference": "Write a description for the Hand poured soy candle.",
+          "hypothesis": "Write a description for the hand poured soy candle.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "Hand poured soy candle",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "product-10",
+          "kind": "product",
+          "reference": "Compare returns on the Titanium camp mug.",
+          "hypothesis": "Computer returns on the TitaniumCamp Mac.",
+          "wer": 0.5714285714285714,
+          "entities": [
+            {
+              "entity": "Titanium camp mug",
+              "ok": false
+            }
+          ]
+        },
+        {
+          "id": "money-1",
+          "kind": "money",
+          "reference": "Which orders were over $12.50.",
+          "hypothesis": "Which orders were over $12.50?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "$12.50",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "money-2",
+          "kind": "money",
+          "reference": "Refund the customer $49.",
+          "hypothesis": "Refund the customer $49.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "$49",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "money-3",
+          "kind": "money",
+          "reference": "Set the shipping fee to $129.99.",
+          "hypothesis": "Set the shipping fee to $129.99.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "$129.99",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "money-4",
+          "kind": "money",
+          "reference": "List discounts above $8.75.",
+          "hypothesis": "List discounts above $8.75",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "$8.75",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "money-5",
+          "kind": "money",
+          "reference": "The total came to $2,500.",
+          "hypothesis": "The total came to $2,500.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "$2,500",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "money-6",
+          "kind": "money",
+          "reference": "Which orders were over $64.20.",
+          "hypothesis": "Which orders were over $64.20?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "$64.20",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "money-7",
+          "kind": "money",
+          "reference": "Refund the customer $19.",
+          "hypothesis": "Refund the customer $19.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "$19",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "money-8",
+          "kind": "money",
+          "reference": "Set the shipping fee to $305.",
+          "hypothesis": "Set the shipping fee to $305.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "$305",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "money-9",
+          "kind": "money",
+          "reference": "List discounts above $5.05.",
+          "hypothesis": "List discounts above $5.05.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "$5.05",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "money-10",
+          "kind": "money",
+          "reference": "The total came to $80.",
+          "hypothesis": "The total came to $80.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "$80",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "mixed-1",
+          "kind": "mixed",
+          "reference": "Refund order 48213 for $49.",
+          "hypothesis": "Refund order 48213 for $49.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "48213",
+              "ok": true
+            },
+            {
+              "entity": "$49",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "mixed-2",
+          "kind": "mixed",
+          "reference": "Did TS-204 sell out after order 10442?",
+          "hypothesis": "Did TS-204 sell out after order 10442?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "TS-204",
+              "ok": true
+            },
+            {
+              "entity": "10442",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "mixed-3",
+          "kind": "mixed",
+          "reference": "Add the Merino wool beanie to order 77019.",
+          "hypothesis": "Add the merino wool beanie to order 77019.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "Merino wool beanie",
+              "ok": true
+            },
+            {
+              "entity": "77019",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "mixed-4",
+          "kind": "mixed",
+          "reference": "Order 30586 has a #204 in the note.",
+          "hypothesis": "Order 30586 has a hash 204 in the note.",
+          "wer": 0.25,
+          "entities": [
+            {
+              "entity": "30586",
+              "ok": true
+            },
+            {
+              "entity": "#204",
+              "ok": false
+            }
+          ]
+        },
+        {
+          "id": "mixed-5",
+          "kind": "mixed",
+          "reference": "Discount the Linen duvet cover by $12.50.",
+          "hypothesis": "Discount the linen dooday cover by $12.50.",
+          "wer": 0.14285714285714285,
+          "entities": [
+            {
+              "entity": "Linen duvet cover",
+              "ok": false
+            },
+            {
+              "entity": "$12.50",
+              "ok": true
+            }
+          ]
+        }
+      ]
+    },
+    "prompt": {
+      "summary": {
+        "all": {
+          "phrases": 50,
+          "wer": 0.05534920634920634,
+          "entities": 55,
+          "entityExact": 0.7818181818181819
+        },
+        "byKind": {
+          "order": {
+            "phrases": 15,
+            "wer": 0.04666666666666666,
+            "entities": 15,
+            "entityExact": 0.8
+          },
+          "sku": {
+            "phrases": 10,
+            "wer": 0.04285714285714286,
+            "entities": 10,
+            "entityExact": 0.7
+          },
+          "product": {
+            "phrases": 10,
+            "wer": 0.1246031746031746,
+            "entities": 10,
+            "entityExact": 0.6
+          },
+          "money": {
+            "phrases": 10,
+            "wer": 0,
+            "entities": 10,
+            "entityExact": 1
+          },
+          "mixed": {
+            "phrases": 5,
+            "wer": 0.07857142857142857,
+            "entities": 10,
+            "entityExact": 0.8
+          }
+        }
+      },
+      "withPunctuation": 50,
+      "rows": [
+        {
+          "id": "order-1",
+          "kind": "order",
+          "reference": "Where is order 48213 right now?",
+          "hypothesis": "Where is order 48213 right now?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "48213",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "order-2",
+          "kind": "order",
+          "reference": "Refund order 10442 please.",
+          "hypothesis": "Refund order 104-42, please.",
+          "wer": 0.25,
+          "entities": [
+            {
+              "entity": "10442",
+              "ok": false
+            }
+          ]
+        },
+        {
+          "id": "order-3",
+          "kind": "order",
+          "reference": "Show me the notes on order 77019.",
+          "hypothesis": "Show me the notes on order 77019.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "77019",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "order-4",
+          "kind": "order",
+          "reference": "Tag order 30586 as priority.",
+          "hypothesis": "Tag Order 30586 as priority.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "30586",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "order-5",
+          "kind": "order",
+          "reference": "Has order 91234 shipped yet?",
+          "hypothesis": "Has order 9-1-2-3-4 shipped yet?",
+          "wer": 0.2,
+          "entities": [
+            {
+              "entity": "91234",
+              "ok": false
+            }
+          ]
+        },
+        {
+          "id": "order-6",
+          "kind": "order",
+          "reference": "Cancel order 56708 for this customer.",
+          "hypothesis": "Cancel order 56708 for this customer.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "56708",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "order-7",
+          "kind": "order",
+          "reference": "Where is order 20931 right now?",
+          "hypothesis": "Where is order 20931 right now?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "20931",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "order-8",
+          "kind": "order",
+          "reference": "Refund order 84475 please.",
+          "hypothesis": "Refund order 844-75, please.",
+          "wer": 0.25,
+          "entities": [
+            {
+              "entity": "84475",
+              "ok": false
+            }
+          ]
+        },
+        {
+          "id": "order-9",
+          "kind": "order",
+          "reference": "Show me the notes on order 13920.",
+          "hypothesis": "Show me the notes on order 13920.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "13920",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "order-10",
+          "kind": "order",
+          "reference": "Tag order 65041 as priority.",
+          "hypothesis": "Tag Order 65041 as priority.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "65041",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "order-11",
+          "kind": "order",
+          "reference": "Has order 72288 shipped yet?",
+          "hypothesis": "Has order 72288 shipped yet?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "72288",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "order-12",
+          "kind": "order",
+          "reference": "Cancel order 39517 for this customer.",
+          "hypothesis": "Cancel order 39517 for this customer.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "39517",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "order-13",
+          "kind": "order",
+          "reference": "Where is order 50876 right now?",
+          "hypothesis": "Where is order 50876 right now?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "50876",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "order-14",
+          "kind": "order",
+          "reference": "Refund order 24690 please.",
+          "hypothesis": "Refund order 24690, please.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "24690",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "order-15",
+          "kind": "order",
+          "reference": "Show me the notes on order 18353.",
+          "hypothesis": "Show me the notes on order 18353.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "18353",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "sku-1",
+          "kind": "sku",
+          "reference": "How many TS-204 are left in stock?",
+          "hypothesis": "How many TS-204 are left in stock?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "TS-204",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "sku-2",
+          "kind": "sku",
+          "reference": "How many MUG-012 are left in stock?",
+          "hypothesis": "How many MEG-012 are left in stock?",
+          "wer": 0.14285714285714285,
+          "entities": [
+            {
+              "entity": "MUG-012",
+              "ok": false
+            }
+          ]
+        },
+        {
+          "id": "sku-3",
+          "kind": "sku",
+          "reference": "How many HOOD-55 are left in stock?",
+          "hypothesis": "How many HLOD-55 are left in stock?",
+          "wer": 0.14285714285714285,
+          "entities": [
+            {
+              "entity": "HOOD-55",
+              "ok": false
+            }
+          ]
+        },
+        {
+          "id": "sku-4",
+          "kind": "sku",
+          "reference": "How many BAG-991 are left in stock?",
+          "hypothesis": "How many BAG-991 are left in stock?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "BAG-991",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "sku-5",
+          "kind": "sku",
+          "reference": "How many CAP-33 are left in stock?",
+          "hypothesis": "How many CAP-33 are left in stock?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "CAP-33",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "sku-6",
+          "kind": "sku",
+          "reference": "How many SOCK-10 are left in stock?",
+          "hypothesis": "How many SOCK-10 are left in stock?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "SOCK-10",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "sku-7",
+          "kind": "sku",
+          "reference": "How many POST-442 are left in stock?",
+          "hypothesis": "How many POST-442 are left in stock?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "POST-442",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "sku-8",
+          "kind": "sku",
+          "reference": "How many LAMP-7 are left in stock?",
+          "hypothesis": "How many LAMP-7 are left in stock?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "LAMP-7",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "sku-9",
+          "kind": "sku",
+          "reference": "How many BOWL-22 are left in stock?",
+          "hypothesis": "How many EOWL-22 are left in stock?",
+          "wer": 0.14285714285714285,
+          "entities": [
+            {
+              "entity": "BOWL-22",
+              "ok": false
+            }
+          ]
+        },
+        {
+          "id": "sku-10",
+          "kind": "sku",
+          "reference": "How many PEN-09 are left in stock?",
+          "hypothesis": "How many PEN-09 are left in stock?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "PEN-09",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "product-1",
+          "kind": "product",
+          "reference": "Sales of the Merino wool beanie",
+          "hypothesis": "Sales of the Merino Wool Beamy.",
+          "wer": 0.16666666666666666,
+          "entities": [
+            {
+              "entity": "Merino wool beanie",
+              "ok": false
+            }
+          ]
+        },
+        {
+          "id": "product-2",
+          "kind": "product",
+          "reference": "Restock the Oat milk frother.",
+          "hypothesis": "Restock the oat milk frother.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "Oat milk frother",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "product-3",
+          "kind": "product",
+          "reference": "Is the Trail running socks selling?",
+          "hypothesis": "Is the trail running socks selling?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "Trail running socks",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "product-4",
+          "kind": "product",
+          "reference": "Write a description for the Ceramic pour over set.",
+          "hypothesis": "Write a description for the ceramic pour-over set.",
+          "wer": 0.2222222222222222,
+          "entities": [
+            {
+              "entity": "Ceramic pour over set",
+              "ok": false
+            }
+          ]
+        },
+        {
+          "id": "product-5",
+          "kind": "product",
+          "reference": "Compare returns on the Linen duvet cover.",
+          "hypothesis": "Compare returns on the linen-douvet cover.",
+          "wer": 0.2857142857142857,
+          "entities": [
+            {
+              "entity": "Linen duvet cover",
+              "ok": false
+            }
+          ]
+        },
+        {
+          "id": "product-6",
+          "kind": "product",
+          "reference": "Sales of the Cold brew concentrate",
+          "hypothesis": "Sales of the Cold Brew Concentrate.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "Cold brew concentrate",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "product-7",
+          "kind": "product",
+          "reference": "Restock the Walnut desk organizer.",
+          "hypothesis": "Restock the Walnut Desk Organizer.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "Walnut desk organizer",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "product-8",
+          "kind": "product",
+          "reference": "Is the Recycled canvas tote selling?",
+          "hypothesis": "Is the recycled canvas tote selling?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "Recycled canvas tote",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "product-9",
+          "kind": "product",
+          "reference": "Write a description for the Hand poured soy candle.",
+          "hypothesis": "Write a description for the hand poured soy candle.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "Hand poured soy candle",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "product-10",
+          "kind": "product",
+          "reference": "Compare returns on the Titanium camp mug.",
+          "hypothesis": "Computer returns on the TitaniumCamp Mac.",
+          "wer": 0.5714285714285714,
+          "entities": [
+            {
+              "entity": "Titanium camp mug",
+              "ok": false
+            }
+          ]
+        },
+        {
+          "id": "money-1",
+          "kind": "money",
+          "reference": "Which orders were over $12.50.",
+          "hypothesis": "Which orders were over $12.50?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "$12.50",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "money-2",
+          "kind": "money",
+          "reference": "Refund the customer $49.",
+          "hypothesis": "Refund the customer $49.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "$49",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "money-3",
+          "kind": "money",
+          "reference": "Set the shipping fee to $129.99.",
+          "hypothesis": "Set the shipping fee to $129.99.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "$129.99",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "money-4",
+          "kind": "money",
+          "reference": "List discounts above $8.75.",
+          "hypothesis": "List discounts above $8.75.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "$8.75",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "money-5",
+          "kind": "money",
+          "reference": "The total came to $2,500.",
+          "hypothesis": "The total came to $2,500.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "$2,500",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "money-6",
+          "kind": "money",
+          "reference": "Which orders were over $64.20.",
+          "hypothesis": "Which orders were over $64.20?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "$64.20",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "money-7",
+          "kind": "money",
+          "reference": "Refund the customer $19.",
+          "hypothesis": "Refund the customer $19.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "$19",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "money-8",
+          "kind": "money",
+          "reference": "Set the shipping fee to $305.",
+          "hypothesis": "Set the shipping fee to $305.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "$305",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "money-9",
+          "kind": "money",
+          "reference": "List discounts above $5.05.",
+          "hypothesis": "List discounts above $5.05.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "$5.05",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "money-10",
+          "kind": "money",
+          "reference": "The total came to $80.",
+          "hypothesis": "The total came to $80.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "$80",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "mixed-1",
+          "kind": "mixed",
+          "reference": "Refund order 48213 for $49.",
+          "hypothesis": "Refund order 48213 for $49.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "48213",
+              "ok": true
+            },
+            {
+              "entity": "$49",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "mixed-2",
+          "kind": "mixed",
+          "reference": "Did TS-204 sell out after order 10442?",
+          "hypothesis": "Did TS-204 sell out after order 10442?",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "TS-204",
+              "ok": true
+            },
+            {
+              "entity": "10442",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "mixed-3",
+          "kind": "mixed",
+          "reference": "Add the Merino wool beanie to order 77019.",
+          "hypothesis": "Add the merino wool beanie to order 77019.",
+          "wer": 0,
+          "entities": [
+            {
+              "entity": "Merino wool beanie",
+              "ok": true
+            },
+            {
+              "entity": "77019",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "mixed-4",
+          "kind": "mixed",
+          "reference": "Order 30586 has a #204 in the note.",
+          "hypothesis": "Order 30586 has a hash 204 in the note.",
+          "wer": 0.25,
+          "entities": [
+            {
+              "entity": "30586",
+              "ok": true
+            },
+            {
+              "entity": "#204",
+              "ok": false
+            }
+          ]
+        },
+        {
+          "id": "mixed-5",
+          "kind": "mixed",
+          "reference": "Discount the Linen duvet cover by $12.50.",
+          "hypothesis": "Discount the linen dooday cover by $12.50.",
+          "wer": 0.14285714285714285,
+          "entities": [
+            {
+              "entity": "Linen duvet cover",
+              "ok": false
+            },
+            {
+              "entity": "$12.50",
+              "ok": true
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
