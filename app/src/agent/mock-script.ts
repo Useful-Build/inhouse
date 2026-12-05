@@ -12,6 +12,7 @@ import sampleAnswers from '@sample/sample-answers.json'
 import { isFirstDayScenario } from './types'
 import type { RoutineCard, SeedTurn, SkillCard, SkillDef, ToolsData, MessagePart, TablePart, Instant, ChatThread, AgentState, AgentData, DemoContext } from './types'
 import type { Script, RunInfo } from './mock'
+import { LINK_REMOVED } from '../../shared/notify/bound'
 import { webFetchMode, webSearchOn } from '../../shared/contract/settings-table'
 import { FETCH_ATTACK_SAMPLES, PROMPT_DIAGRAM_TYPES, type PromptDiagramType } from '../../shared/diagram-types'
 import { BRAND_PRIVATE_SKILLS_MAX, PRIVATE_SKILLS_FULL_TEXT } from '../../shared/protocol/skill-caps'
@@ -478,6 +479,19 @@ export const SEARCH_SOURCES: readonly { title: string; url: string }[] = [
 /** A host a person could mean by "a public website": a name with a dot, never an address or a local name. */
 const isPublicHost = (host: string) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) && !/^\d+(\.\d+)+$/.test(host) && !/\.(local|internal|localhost)$/.test(host)
 
+/** "Give me the link to order 4512", "share a link to that customer": a link to a record the person's tools hold. */
+const LINK_ASK = /\b(?:give|share|send|paste|get)\b.{0,20}\b(?:link|url|address)\b.{0,30}\b(?:orders?|customers?|tickets?|invoices?)\b/i
+/**
+ * Stage 2 S-26: Inhouse checks every address in a chat answer, and one that carries something the tools returned (an order
+ * number, an email) becomes `[link removed]`, its label kept. The demo shows the answer as the server leaves it.
+ */
+const linkRemovedScript = (h: ScriptHost): Script => ({
+  thinking: ['mcp__apps__shopify_orders_search'],
+  delayMs: 1200,
+  trace: h.k.traceKey('generic'),
+  parts: [{ type: 'text', text: `Order 4512 is Harbor & Pine's wholesale order, tagged Wholesale and waiting to be packed: [Order 4512 in Shopify] ${LINK_REMOVED}\n\nInhouse removes any link that carries something from your tools, like an order number, so open the order from Shopify > Orders instead.` }],
+})
+
 const webScript = (h: ScriptHost, q: string): Script | null => {
   const urlMatch = URL_ASK.exec(q)
   const webAsk = WEB_ASK.test(q)
@@ -604,7 +618,9 @@ export const SAMPLE_PRICE_LIST = 'u-price'
  * upload or the Library, and a price list, file or sheet. Nothing else (a question about the Library page, an upload of
  * a photo) takes the scripted reply.
  */
-export const isLibraryAsk = (q: string): boolean => /\b(?:uploaded|library)\b/i.test(q) && /\b(?:price[ -]?lists?|files?|sheets?)\b/i.test(q)
+export const isLibraryAsk = (q: string): boolean => /\b(?:uploaded|library)\b/i.test(q) && /\b(?:price[ -]?lists?|files?|sheets?)\b/i.test(q) && !HOW_TO_ASK.test(q)
+/** A question about how the product works ("How do I delete a file from the Library?"), not a request to use a file. */
+const HOW_TO_ASK = /\b(?:how\s+(?:do|can|could|should|would|to)|where\s+(?:do|can|is|are)|what\s+happens|can\s+i|is\s+there\s+a\s+way)\b/i
 
 /**
  * The scripted Library reply while the sample price list is in the demo's Library (not deleted, not a no-data scenario);
@@ -659,6 +675,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
   }
   const web = webScript(h, q)
   if (web) return web
+  if (LINK_ASK.test(q)) return linkRemovedScript(h)
   const sample = sampleAnswer(q, 'store')
   if (sample) return sample
   // A question a chat already asked gets that chat's own answer (Regenerate on a seeded chat, the suggestions).
@@ -705,14 +722,18 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
   // The same guard as routines: "Any new skill ideas?" is a question, not a request to make one.
   if (isRequest(q) && /\b(create|make|build|add|new|teach)\b.{0,14}\bskill\b/i.test(q)) {
     const s = pick('(create|make|build|add|new|teach) … skill') as { thinking: string[]; delayMs: number; reply: { type: string; text?: string }[]; trace: string }
-    // S-34: a person keeps at most 10 private skills; the product's skill tool refuses the 11th in these words.
-    const mine = [...h.state.skillsExtra, ...h.read().skills].filter(x => x.mine && (x.visibility ?? 'team') === 'private' && skillMaker(x) === h.k.meName())
-    if (mine.length >= BRAND_PRIVATE_SKILLS_MAX) return { thinking: s.thinking.slice(0, 1), delayMs: s.delayMs, trace: 'generic', parts: [text(`Not saved. ${PRIVATE_SKILLS_FULL_TEXT}`)] }
+    // S-34: a person keeps at most 10 private skills; the product's skill tool refuses the 11th in these words. Checked when
+    // the answer is shown, since another chat may have saved one meanwhile, and not counting the skill this run replaces.
+    const capped = (replaces?: string): boolean => {
+      const old = replaces ? h.runInfo.get(replaces)?.skill : undefined
+      return [...h.state.skillsExtra, ...h.read().skills].filter(x => x.mine && (x.visibility ?? 'team') === 'private' && skillMaker(x) === h.k.meName() && x.n !== old).length >= BRAND_PRIVATE_SKILLS_MAX
+    }
     const skill = skillFromRequest(q, h.k.tools)
     // The answer's footer links its steps, so the reply carries no work row of its own (one link per answer).
     return {
       thinking: s.thinking, delayMs: s.delayMs, trace: h.k.traceKey(s.trace),
       parts: [text(s.reply.find(x => x.type === 'text')!.text!), { type: 'skill', skill }],
+      refuse: replaces => (capped(replaces) ? text(`Not saved. ${PRIVATE_SKILLS_FULL_TEXT}`) : null),
       after: (info, replaces) => {
         const def: SkillDef = { n: skill.name, d: skill.desc, icon: 'menu_book', need: 0, by: `${h.k.meName()}, in a chat`, used: 'New today', mine: true, canChange: true, madeByMe: true, visibility: 'private',
           body: madeSkillBody(skill.desc, skill.tools) }

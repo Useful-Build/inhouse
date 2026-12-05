@@ -27,6 +27,7 @@ function world(o: { marked?: string | null } = {}) {
   let role: 'admin' | 'member' = 'admin'
   const changed: { actionId: string; rev: number }[] = []
   const sentBack: { actionId: string; rev: number; atMs: number }[] = []
+  const handedOver: { actionId: string; rev: number; atMs: number }[] = []
   let slack = true
   let listed: string[] = ['ops-alerts']
   // The demo starts with Larkdesk marked "members can approve" (mock.ts `DEMO_SETTINGS`).
@@ -34,9 +35,9 @@ function world(o: { marked?: string | null } = {}) {
   const a = new MockActions({
     now: () => now, shown: () => shown, hasTool: t => t !== 'slack' || slack, listedChannels: () => listed, meId: 'm_sam', memberId: id => `m_${id}`, role: () => role, session: 'testsession0', paused: () => paused,
     membersApprove: () => marked,
-    changed: u => { changed.push(u) }, sentBack: u => { sentBack.push(u) },
+    changed: u => { changed.push(u) }, sentBack: u => { sentBack.push(u) }, handedOver: u => { handedOver.push(u) },
   })
-  return { a, tick: (ms: number) => { now += ms }, hide: (h: boolean) => { shown = !h }, pause: (p: boolean) => { paused = p }, as: (r: 'admin' | 'member') => { role = r }, noSlack: () => { slack = false }, list: (names: string[]) => { listed = names }, mark: (id: string | null) => { marked = id }, changed, sentBack, now: () => now }
+  return { a, tick: (ms: number) => { now += ms }, hide: (h: boolean) => { shown = !h }, pause: (p: boolean) => { paused = p }, as: (r: 'admin' | 'member') => { role = r }, noSlack: () => { slack = false }, list: (names: string[]) => { listed = names }, mark: (id: string | null) => { marked = id }, changed, sentBack, handedOver, now: () => now }
 }
 const byTitle = (a: MockActions, title: string) => {
   const c = a.list().find(x => x.title === title)

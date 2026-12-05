@@ -80,6 +80,8 @@ const raw = actionsRaw as {
   tools: Record<ToolKey, { accountId: string; label: string }>
   operations: Record<string, RawOperation>
   singles: RawSingle[]
+  /** The card a Run now of "Monday reorder list" asks (Stage 2 S-41): what it says to post, and what its Always allow covers. */
+  routineAsk: { routine: string; line: string; always: string }
   resolved: Record<ActionResolution, string>
   lapsed: { paused: string; permission_removed: string; channel_not_listed: string; approver_not_allowed: string }
   permissions: RawPermission[]
@@ -100,6 +102,8 @@ const RESUME_AFTER_MS = 3_000
 const FORBIDDEN_TEXT = "You can't do that."
 /** The demo's hold, as the product's (N11). */
 export const DEMO_HOLD_MS = 10_000
+/** The card a routine's run asks (`routineAsk`): one id, as the sample cards' are. */
+export const ROUTINE_ASK_ID = 'ac_demoRoutineAsk0000000'
 const NONE: ActionCard['can'] = { allowOnce: false, alwaysAllow: false, approve: false, deny: false, undo: false, resolve: false, withdraw: false }
 const ASK_CAN: ActionCard['can'] = { ...NONE, allowOnce: true, alwaysAllow: true, deny: true }
 const TOOL = { accountId: `shopify:${raw.shop}`, label: raw.tool }
@@ -135,6 +139,8 @@ export interface MockActionsHost {
   changed(u: { actionId: string; rev: number }): void
   /** A card in its hold was sent back by a Pause: the approver's bell notice ("Approval sent back"). */
   sentBack(u: { actionId: string; rev: number; atMs: number }): void
+  /** A waiting card the mark stopped covering went to the admins (S-40): their bell notice, "Approval waiting". */
+  handedOver(u: { actionId: string; rev: number; atMs: number }): void
 }
 
 /** A demo item, with the records and units the totals count (as the server's item rows hold them). */
@@ -149,6 +155,8 @@ interface Row {
   where?: string
   /** When the card became final (it went out, or was said no to): the agent picks the chat up again just after (the late answer). */
   finalAtMs?: number
+  /** Stage 2 S-41: the routine whose run asked this card: its Always allow is a grant for that routine only. */
+  routine?: { id: string; name: string }
   /** A card only one of the two views has: the admin's view of a teammate's refund, the member's own (the same card, asked by them). */
   only?: 'admin' | 'member'
   /**
@@ -360,6 +368,27 @@ export class MockActions {
       ...(p.scope ? { scope: p.scope } : {}), ...(p.routine ? { routine: routineOf(p.routine) } : {}),
     }))
   }
+  /**
+   * Stage 2 S-41 (#912): a Run now of a team routine that posts to a channel asks its write as a card with "Always allow for
+   * this routine" (a grant for that routine only). One waiting card at a time per routine. Where the demo shows no actions, none.
+   */
+  routineAsk(routine: { id: string; name: string }) {
+    if (!this.h.shown() || routine.name !== raw.routineAsk.routine) return
+    const id = ROUTINE_ASK_ID
+    const old = this.rows.find(r => r.card.id === id)
+    if (old && old.card.state === 'waiting') return
+    const op = operationOf(POST)
+    const row: Row = {
+      sendAtMs: null, items: [], waitingCan: ASK_CAN, operation: POST, routine,
+      card: {
+        id, rev: old ? old.card.rev + 1 : 1, kind: 'ask', state: 'waiting', title: 'Post to #ops-alerts in Slack', lines: [raw.routineAsk.line], tool: raw.tools[op.tool], records: 1,
+        reachesCustomer: false, reversible: op.reversible ?? true, chatId: null, askedBy: this.h.meId, askedAt: instant(this.h.now()), serverNow: instant(this.h.now()),
+        can: ASK_CAN, nudgeAlways: false, approverKind: 'person', alwaysForRoutine: true, alwaysCovers: raw.routineAsk.always,
+      },
+    }
+    this.rows = [...this.rows.filter(r => r.card.id !== id), row]
+    this.h.changed({ actionId: id, rev: row.card.rev })
+  }
   /** The outbox's words for why an approval went back to waiting (a Pause, a removed permission, a channel that left the list). */
   lapseText(why: 'paused' | 'channel'): string { return why === 'paused' ? raw.lapsed.paused : raw.lapsed.channel_not_listed }
   /**
@@ -464,7 +493,7 @@ export class MockActions {
       // out under it.
       // A channel that isn't listed gets no permission (one for it can't stand, #653): the answer goes through the hold and lapses at its end.
       // Stage 2 A4: a tag card's permission covers its exact tags only (`where`), so another tag still asks.
-      const permissionId = choice === 'always' && row.operation && this.listed(row.operation) ? this.grant(row.operation, c.askedBy, row.where) : undefined
+      const permissionId = choice === 'always' && row.operation && this.listed(row.operation) ? this.grant(row.operation, c.askedBy, row.where, row.routine) : undefined
       row.sendAtMs = this.h.now() + DEMO_HOLD_MS
       row.card = { ...rest, state: 'approved', rev: c.rev + 1, can: { ...NONE, undo: true }, ...(batch ? { batch } : {}), ...(permissionId ? { permissionId } : {}) }
     }
@@ -542,6 +571,7 @@ export class MockActions {
       this.toAdmins(row)
       row.card = { ...row.card, rev: row.card.rev + 1, can: row.waitingCan }
       this.h.changed({ actionId: row.card.id, rev: row.card.rev })
+      this.h.handedOver({ actionId: row.card.id, rev: row.card.rev, atMs: this.h.now() })
     } else if (row.card.state === 'approved' && row.sendAtMs !== null && this.h.now() >= row.sendAtMs) {
       this.toAdmins(row)
       this.sendBack(row, raw.lapsed.approver_not_allowed)
@@ -621,11 +651,11 @@ export class MockActions {
     }
   }
   /** The holder's permission for this operation, made now unless one stands already (one grant per holder, operation and scope). */
-  private grant(operation: string, holder: string, scope?: string): string {
-    const have = this.grants.find(g => !g.routine && g.operation === operation && g.holder === holder && scopeOf(g) === (scope ?? operationOf(operation).scope))
+  private grant(operation: string, holder: string, scope?: string, routine?: { id: string; name: string }): string {
+    const have = this.grants.find(g => g.routine?.id === routine?.id && g.operation === operation && g.holder === holder && scopeOf(g) === (scope ?? operationOf(operation).scope))
     if (have) return have.id
     const id = `pg_${this.h.session.padEnd(12, '0').slice(0, 12)}${String(++this.granted).padStart(10, '0')}`
-    this.grants.push({ id, rev: 1, operation, holder, grantedBy: this.h.meId, grantedAt: this.h.now(), ...(scope ? { scope } : {}) })
+    this.grants.push({ id, rev: 1, operation, holder, grantedBy: this.h.meId, grantedAt: this.h.now(), ...(scope ? { scope } : {}), ...(routine ? { routine } : {}) })
     return id
   }
   /**

@@ -105,6 +105,7 @@
     "shopify.draft_order.create": { "title": "Create draft orders", "tool": "shopify", "scope": "northline-outdoor", "unitsLabel": "draft orders", "perDay": 10, "unitsMax": 1, "ceilingPerDay": 50, "ceilingUnitsMax": 1 },
     "shopify.inventory.reduce": { "title": "Remove stock", "tool": "shopify", "scope": "northline-outdoor", "unitsLabel": "stock units", "perDay": null, "unitsMax": null, "ceilingPerDay": 1000, "ceilingUnitsMax": 500, "reversible": false }
   },
+  "routineAsk": { "routine": "Monday reorder list", "line": "Reorder list for Monday is ready: 3 SKUs are under their reorder point. See the Monday reorder list.", "always": "posting to #ops-alerts, up to 50 a day, in this routine only. It ends if the routine\u2019s instruction changes." },
   "singles": [
     {
       "id": "ac_demoOpsAlertsPost00000",
