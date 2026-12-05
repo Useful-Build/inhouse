@@ -20,14 +20,16 @@ const value = async <T>(name: string, input: unknown, client = fakeClient()): Pr
 }
 
 describe('registration', () => {
-  it('builds in the registry with six resource_action tools, each description within 1,024 characters', () => {
+  it('builds in the registry with nine resource_action tools (the last three server only), each description within 1,024 characters', () => {
     const registry = buildRegistry([shopifyConnector])
-    expect([...registry.tools.keys()]).toEqual(['orders_search', 'order_get', 'refunds_search', 'returns_search', 'products_search', 'inventory_levels_get'])
+    expect([...registry.tools.keys()]).toEqual(['orders_search', 'order_get', 'refunds_search', 'returns_search', 'products_search', 'inventory_levels_get', 'figures_sales_page', 'figures_refunds_page', 'figures_waiting_page'])
+    expect([...registry.tools.values()].filter(t => t.audience === 'server').map(t => t.name)).toEqual(['figures_sales_page', 'figures_refunds_page', 'figures_waiting_page'])
     for (const t of registry.tools.values()) {
       expect(t.description.length).toBeLessThanOrEqual(MAX_DESCRIPTION)
       expect(t.description).toMatch(/\S/)
     }
     const listed = listReadTools({ registry, isConfigured: () => true, shopifyFor: () => dataClient({}), nowMs: () => 0 })
+    // Without a server scope the three server-only tools aren't listed (figures-tools.test.ts has the rest).
     expect(listed).toHaveLength(6)
     for (const t of listed) expect(t.inputSchema).toMatchObject({ type: 'object', additionalProperties: false })
   })
