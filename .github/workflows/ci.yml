@@ -3,10 +3,10 @@
 # The app's whole suite runs in app/: type check, lint, build and every Playwright project, in the official
 # Playwright image so screenshots render the same on every run. Four e2e jobs, one quarter of the suite each, so the
 # longest job is about half what two jobs of two quarters took (test merge policy, Wasim, 2026-11-26). A PR into main
-# runs at most 9 jobs at once (changes first, then 4 e2e, test-build, runner, hub and ignore-scripts, with pr-gates
+# runs at most 10 jobs at once (changes first, then 4 e2e, unit, test-build, runner, hub and ignore-scripts, with pr-gates
 # beside them; ci after), under GitHub Free's 20 concurrent jobs.
 # Docs-only fast path (same policy): when every changed file is documentation (the changes job below says exactly
-# what counts), e2e, test-build, runner, hub, fast and ignore-scripts skip, and ci passes on that skip alone. pr-gates
+# what counts), e2e, unit, test-build, runner, hub, fast and ignore-scripts skip, and ci passes on that skip alone. pr-gates
 # runs as always.
 # Phase batching (Wasim, 2026-11-21): a PR into a fleet/** branch runs only the fast checks (the fast job: type check,
 # lint, unit, the builds and their guards, the fresh-install migrations; the runner job without its image and container
@@ -101,9 +101,8 @@ jobs:
     if: ${{ needs.changes.outputs.docs_only == 'false' && !(github.event_name == 'pull_request' && startsWith(github.base_ref, 'fleet/')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    # The image's version must match @playwright/test in app/package.json (also in .github/workflows/baselines.yml,
-    # .github/workflows/targeted.yml and app/package.json's test:visual:linux scripts). Bump the tag and digest
-    # together, everywhere.
+    # The image's version must match @playwright/test in app/package.json. Bump the tag and digest together on every
+    # `playwright:v…-noble` line in .github/workflows/ (grep for it) and in app/package.json's test:visual:linux scripts.
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
       options: --user 1001 --ipc=host
@@ -112,7 +111,8 @@ jobs:
     # the phone, visual-phone and real-phone projects don't run (PHONE=1 brings them back); the phone-smoke project does.
     # Quarter times on 2026-11-27 (#451's run), BEFORE the freeze: 1/4 8.6 min, 2/4 10.0, 3/4 8.6, 4/4 3.2. After it they
     # are estimates pending the next run (about 40 percent fewer tests, so roughly 5 to 6 min for the test part of 1 to 3).
-    # The other work goes where it keeps the longest job shortest: the unit suite (6 to 8 min) on the fast quarter 4, the
+    # The other work goes where it keeps the longest job shortest: the unit suite has its own job (unit, below; beside
+    # quarter 4 it took that job to 19 to 22 of its 25 minutes and it hit the limit in the merge queue), the
     # product builds and project on 3, type check, lint, the bundle check and the preview build on 1, and 2 runs its
     # quarter alone. Each job builds the demo once and its quarter serves that build.
     strategy:
@@ -131,9 +131,6 @@ jobs:
         run: npm run typecheck
       - if: matrix.shard == 1
         run: npm run lint
-      # The unit suite runs beside the shortest quarter.
-      - if: matrix.shard == 4
-        run: node --version && npm run test:unit
       - run: npm run build
         env:
           # The commit the client reports its errors from: a preview reports its PR head, not the merge commit.
@@ -206,6 +203,28 @@ jobs:
           path: app/e2e-artifacts
           include-hidden-files: true
           retention-days: 7
+
+  # The unit suite (npm run test:unit) on its own: it ran beside e2e quarter 4 until that job neared its 25-minute limit
+  # (#948). Same image and install as e2e, same conditions (not on a docs-only run, not on a fleet PR, where the fast job
+  # runs it). ci needs it, so a failing unit test still fails ci.
+  unit:
+    needs: changes
+    if: ${{ needs.changes.outputs.docs_only == 'false' && !(github.event_name == 'pull_request' && startsWith(github.base_ref, 'fleet/')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # The same image as e2e (keep the tag and digest in step with it).
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      options: --user 1001 --ipc=host
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci
+      - run: node --version && npm run test:unit
 
   # The connector hub (P4): its own package in app/hub/, installed alone (app/ isn't), so code bundled into the hub
   # from outside app/hub/ can't lean on app/'s packages. No secret, no environment. Type check, both test projects
@@ -356,7 +375,7 @@ jobs:
       - name: Migrations, fresh install
         run: rm -rf .wrangler/test-build && npm run test-build:migrate
       # The deployable-config check must refuse the test build's config (it sets the test flag and test origins).
-      # The script's fixture tests run with test:unit (e2e shard 4). The fast job runs this same step on a fleet PR.
+      # The script's fixture tests run with test:unit (the unit job). The fast job runs this same step on a fleet PR.
       # Its exit codes (AGENTS.md): 0 deployable, 1 refused, 2 usage or a crash. Only 1 counts as refusing here: a crash
       # (2) or any other code fails this step too.
       - name: The config check refuses wrangler.test.jsonc
@@ -567,22 +586,23 @@ jobs:
           echo "check-product-config.mjs refused wrangler.test.jsonc (exit 1), as it must."
 
   ci:
-    needs: [changes, e2e, test-build, runner, hub, fast, ignore-scripts]
+    needs: [changes, e2e, unit, test-build, runner, hub, fast, ignore-scripts]
     # always(): a cancelled or skipped job makes ci red, never skipped (a skipped check counts as passing). The one
-    # exception is a job skipped by design: e2e and test-build on a fleet PR, fast on every other event, and e2e,
-    # test-build, runner, hub, fast and ignore-scripts on a docs-only run. Each of those must be exactly skipped, and
+    # exception is a job skipped by design: e2e, unit and test-build on a fleet PR, fast on every other event, and e2e,
+    # unit, test-build, runner, hub, fast and ignore-scripts on a docs-only run. Each of those must be exactly skipped, and
     # every other job exactly success. changes must succeed and say exactly true or false: a docs-only pass rests on
     # its answer alone.
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Every job this event runs passed (docs-only - none; a fleet PR - fast, runner, hub and ignore-scripts; otherwise every shard, the test build, the runner job, the hub job and ignore-scripts)
+      - name: Every job this event runs passed (docs-only - none; a fleet PR - fast, runner, hub and ignore-scripts; otherwise every shard, the unit suite, the test build, the runner job, the hub job and ignore-scripts)
         env:
           CHANGES: ${{ needs.changes.result }}
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
           FLEET_PR: ${{ github.event_name == 'pull_request' && startsWith(github.base_ref, 'fleet/') }}
           RESULT: ${{ needs.e2e.result }}
+          UNIT: ${{ needs.unit.result }}
           TEST_BUILD: ${{ needs.test-build.result }}
           RUNNER: ${{ needs.runner.result }}
           HUB: ${{ needs.hub.result }}
@@ -592,25 +612,26 @@ jobs:
           echo "changes: $CHANGES (docs-only: $DOCS_ONLY)"
           echo "fleet PR (fast checks only): $FLEET_PR"
           echo "e2e: $RESULT"
+          echo "unit: $UNIT"
           echo "test-build: $TEST_BUILD"
           echo "runner: $RUNNER"
           echo "hub: $HUB"
           echo "fast: $FAST"
           echo "ignore-scripts: $IGNORE_SCRIPTS"
-          if [ "$CHANGES" = cancelled ] || [ "$RESULT" = cancelled ] || [ "$TEST_BUILD" = cancelled ] || [ "$RUNNER" = cancelled ] || [ "$HUB" = cancelled ] || [ "$FAST" = cancelled ] || [ "$IGNORE_SCRIPTS" = cancelled ]; then
+          if [ "$CHANGES" = cancelled ] || [ "$RESULT" = cancelled ] || [ "$UNIT" = cancelled ] || [ "$TEST_BUILD" = cancelled ] || [ "$RUNNER" = cancelled ] || [ "$HUB" = cancelled ] || [ "$FAST" = cancelled ] || [ "$IGNORE_SCRIPTS" = cancelled ]; then
             echo "::error::A job was cancelled or superseded by a newer run. This is not a test failure: see the newest run for this branch."
           fi
           test "$CHANGES" = success || { echo "::error::The changes job didn't succeed, so nothing says what this run must cover."; exit 1; }
           if [ "$DOCS_ONLY" = true ]; then
             echo "Docs-only: every changed file is documentation, so the app's jobs skipped by design."
-            test "$RESULT" = skipped && test "$TEST_BUILD" = skipped && test "$RUNNER" = skipped && test "$HUB" = skipped && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = skipped
+            test "$RESULT" = skipped && test "$UNIT" = skipped && test "$TEST_BUILD" = skipped && test "$RUNNER" = skipped && test "$HUB" = skipped && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = skipped
           elif [ "$DOCS_ONLY" != false ]; then
             echo "::error::The changes job's docs_only is '$DOCS_ONLY', not true or false."
             exit 1
           elif [ "$FLEET_PR" = true ]; then
-            test "$FAST" = success && test "$RUNNER" = success && test "$RESULT" = skipped && test "$TEST_BUILD" = skipped && test "$HUB" = success && test "$IGNORE_SCRIPTS" = success
+            test "$FAST" = success && test "$RUNNER" = success && test "$RESULT" = skipped && test "$UNIT" = skipped && test "$TEST_BUILD" = skipped && test "$HUB" = success && test "$IGNORE_SCRIPTS" = success
           else
-            test "$RESULT" = success && test "$TEST_BUILD" = success && test "$RUNNER" = success && test "$HUB" = success && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = success
+            test "$RESULT" = success && test "$UNIT" = success && test "$TEST_BUILD" = success && test "$RUNNER" = success && test "$HUB" = success && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = success
           fi
 
   pr-gates:
