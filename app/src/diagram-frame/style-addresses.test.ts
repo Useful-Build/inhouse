@@ -55,6 +55,11 @@ describe('quietStyleAddresses', () => {
     expect(out.split('\n')[0]).toBe('flowchart LR')
   })
 
+  // Known gap (#952, Opus; see the head of the file): the policy and tidySvg still stop the load.
+  it('does not join a statement across a directive that runs across lines', () => {
+    expect(quietStyleAddresses('class%%{a\n}%%Def x filter:url(/x)')).toBe('class%%{a\n}%%Def x filter:url(/x)')
+  })
+
   it('finds a style statement after a bare carriage return, and keeps the line breaks it had', () => {
     const out = quietStyleAddresses('stateDiagram-v2\r[*] --> A\rclassDef x filter:url(/x)')
     expect(out.split('\n').every(l => !loads(l))).toBe(true)

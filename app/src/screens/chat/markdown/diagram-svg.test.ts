@@ -129,6 +129,7 @@ describe('tidySvg', () => {
   it.each([
     ['a backslash', 'Sales \\ costs'], ['a comment mark', 'Sales /* costs'], ['src(', 'Plan src(a)'], ['url(#x)', 'Flow url(#x)'],
     ['url(/x)', 'Flow url(/x)'], ['image(', 'Image(s) sold'], ['@import', '@import "x"'],
+    ['image-set(', 'Image-set(a) view'], ['attr(', 'Attr(x) map'],
   ])('draws the figure when its title holds %s, with the mark broken', (_, title) => {
     const out = tidySvg(`<svg viewBox="0 0 10 10"><title>${title}</title><rect/></svg>`, 'Diagram 1', ID)
     const label = new DOMParser().parseFromString(out, 'image/svg+xml').documentElement.getAttribute('aria-label')!

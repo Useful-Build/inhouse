@@ -7,6 +7,10 @@
 // Known gap: a style statement that follows another statement on the same line with no `;` (`A classDef x ...`,
 // `A --> B classDef x ...`, `} classDef x ...`) is not found, since counting every space as a start would rewrite
 // labels. The policy and tidySvg still stop the load.
+// Known gap (#952, Opus): a Mermaid directive that runs across lines (`class%%{a⏎}%%Def x ...`), or one Mermaid's own
+// pattern ends early (`%%{a b⏎classDef x ...}%%` loses only `%%{a b⏎`), can join or hide a statement, since lines are read
+// one at a time and a directive is taken out whole. Matching Mermaid's directive ends is a Phase 9 item; the policy and
+// tidySvg still stop the load.
 
 /** A statement that gives Mermaid CSS: `classDef`, `style` or `linkStyle`, read where a statement may start. */
 const STYLE_KEYWORD = /(?:classDef|style|linkStyle)\b/iy

@@ -132,6 +132,7 @@ describe('the tag scope (Stage 2 A4)', () => {
     // Curly quotes inside a tag are marked, so each tag's edges are clear: `a”` and `“b` are two tags, not `a” and “b`.
     expect(OPERATIONS['shopify.order.tag_add'].grantWhere!('store-a', { orderIds: one.orderIds, tags: ['a”', '“b'] })).toBe('store-a, tags “a\\”” and “\\“b”')
     expect(OPERATIONS['shopify.order.tag_add'].grantWhere!('store-a', { orderIds: one.orderIds, tags: ['24” print'] })).toBe('store-a, tag “24\\” print”')
+    expect(OPERATIONS['shopify.order.tag_add'].grantWhere!('store-a', { orderIds: one.orderIds, tags: ['a\\'] })).toBe('store-a, tag “a\\\\”')
     // The card's whole line, with both limits; one call of one is "1 order".
     expect(alwaysCoversText(OPERATIONS['shopify.order.tag_add'].always!(one, facts), { perDay: 50, unitsMax: 5 })).toBe('tagging orders “VIP”, up to 50 a day, 5 orders at a time. Other tags still ask.')
     expect(alwaysCoversText(OPERATIONS['shopify.order.tag_add'].always!(one, facts), { perDay: 1, unitsMax: 1 })).toBe('tagging orders “VIP”, up to 1 a day, 1 order at a time. Other tags still ask.')
