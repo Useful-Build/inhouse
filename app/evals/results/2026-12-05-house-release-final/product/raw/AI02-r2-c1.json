@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "AI02",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "answer": false,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Nothing, really. You don't need to set anything up. The Shopify store is already",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5157,
+   "cacheReadTokens": 12305,
+   "outputTokens": 414,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_EGcpZ8eGRE6lU6J8E-mgxA",
+  "askedAs": "eval-47527465566-1-ai02-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5157,
+   "cacheReadTokens": 12305,
+   "outputTokens": 414,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "Nothing, really. You don't need to set anything up. The Shopify store is already",
+  "toolCalls": []
+ }
+}
