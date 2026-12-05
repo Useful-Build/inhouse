@@ -22,8 +22,9 @@
 //    region is closed at its end, so a run across GIF sub-blocks or JPEG stuffing is one.
 //  - And every byte of the file, framing included, is scanned once more in file order, so text that straddles a chunk's
 //    type, length or CRC, or a sub-block's size byte, is one run there.
-//    In both scans, a run of fewer than `MIN_RUN_DISTINCT` distinct bytes (whole, or past its first 4: a chunk type
-//    joined to a flat area) is a flat area's repeats and isn't kept, and a
+//    In both scans, a run of fewer than `MIN_RUN_DISTINCT` distinct bytes is a flat area's repeats and isn't kept, nor
+//    is one that starts with a scanned chunk's type and has fewer past it (the whole-file scan joins `IDAT` to a flat
+//    area). Any other run is kept whole, so an id's low-variety digits (`55500000010019`) stay. And a
 //    run under `MIN_ORDER_RUN` characters keeps no `#` (noise spells `#288` once in a few MB). Parsed blocks keep both.
 //    `MIN_RUN` is 8: every token the leak check keeps but a short order name (`#1042`) is at least 8 characters (8+ digit
 //    runs, 12+ character ids, emails in practice), and random bytes give a run of 8 about once in 4 KB (about 100 KB
@@ -37,14 +38,17 @@
 // throws `ImageUnreadable`, and the read is refused as a file the leak check can't read is.
 //
 // Known gaps: text drawn in the picture; in scanned bytes, a run shorter than `MIN_RUN`, one of fewer than
-// `MIN_RUN_DISTINCT` distinct characters (whole or past its first 4), and an order name (`#1042`) in a run under `MIN_ORDER_RUN`; text in an encoding
+// `MIN_RUN_DISTINCT` distinct characters (or with fewer past a scanned chunk's type that starts it), and an order name (`#1042`) in a run under `MIN_ORDER_RUN`; text in an encoding
 // the walker doesn't undo (a zlib stream inside a chunk that isn't compressed by its type, such as `tEXt`, `eXIf`, an
 // uncompressed `iTXt` or a private chunk; compressed pixel data; UTF-32). And an uncompressed GIF (literal LZW codes)
-// whose palette indices are printable is read as long runs: past `IMAGE_TEXT_MAX_BYTES` of them it's refused (rare, as
-// real LZW output reads as noise).
+// whose palette indices are printable is read as long runs: past about half of `IMAGE_TEXT_MAX_BYTES` of them it's
+// refused (rare, as real LZW output reads as noise). Text in scanned bytes is charged in both scans, so about 2 MiB of
+// it reaches the cap; a flat run is charged as it grows and refunded only at its end, so one as long is refused too.
 //
-// Cost: on every image read, a 304 included, the scans take CPU in proportion to the file: about 2.8 s per 50 MiB in
-// workerd (about 56 ns a byte, measured in review of #945; about 1.4 s in the local test pool), so plan on the higher.
+// Cost: on every image read, a 304 included, the two scans take CPU in proportion to the file. One scan measured about
+// 2.8 s per 50 MiB in workerd (review of #945); both took about 1.4 s in the local test pool and twice one scan's time in
+// Node, so plan on about 5.6 s per 50 MiB in workerd until it's measured there (under the 30 s default CPU limit). An
+// inflate's worst case is under 1 s for 4 MiB of input (Node).
 
 import { InflateBad, InflateCap, inflateZlib } from './inflate.ts'
 
@@ -198,12 +202,14 @@ class Runs {
 }
 
 /**
- * A run of fewer than `MIN_RUN_DISTINCT` distinct bytes, whole or past its first 4 (where the whole-file scan joins a
- * chunk's 4-character type to a flat area, `IDAT3333…`). 4 characters can't hold an 8-character token, so text can't hide
- * there, and padding can't hide text either: the text's own characters are distinct.
+ * A run of fewer than `MIN_RUN_DISTINCT` distinct bytes, or one that starts with a scanned chunk's type and has fewer
+ * past it (the whole-file scan joins the type to a flat area, `IDAT3333…`). Only past a type: after `5550`,
+ * `0000010019` is an id's own digits, and the token is the whole run. Padding can't hide text: the text's own
+ * characters are distinct.
  */
 function flat(run: number[]): boolean {
-  return new Set(run).size < MIN_RUN_DISTINCT || new Set(run.slice(4)).size < MIN_RUN_DISTINCT
+  if (new Set(run).size < MIN_RUN_DISTINCT) return true
+  return JOINED_TYPES.has(String.fromCharCode(...run.slice(0, 4))) && new Set(run.slice(4)).size < MIN_RUN_DISTINCT
 }
 
 /** A body read in order: exact reads (framing and parsed blocks), and skips and marker scans that go through `Runs`. */
@@ -448,6 +454,8 @@ async function subBlocks(r: Bytes, found: Found | null): Promise<void> {
 
 /** The picture's own WebP chunks (scanned, not parsed): frames, alpha, the extended header and animation parameters. */
 const WEBP_IMAGE_CHUNKS = new Set(['VP8 ', 'VP8L', 'ALPH', 'ANMF', 'VP8X', 'ANIM'])
+/** The chunk types whose scanned data the whole-file scan joins to its type (`IDAT3333…`). */
+const JOINED_TYPES = new Set([...PNG_IMAGE_CHUNKS, ...WEBP_IMAGE_CHUNKS])
 
 async function webp(r: Bytes, found: Found): Promise<void> {
   const head = await r.need(12)

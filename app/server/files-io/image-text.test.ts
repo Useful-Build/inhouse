@@ -159,6 +159,16 @@ describe('a secret planted in each container is in the text (failure 1)', () => 
     expect(await refusal(textOf(many, 'image/png'))).toBe('read')
   })
 
+  it('a real id standing alone in scanned bytes is kept, its low-variety digits included (only a chunk type starts a flat tail)', async () => {
+    for (const id of [ORDER_ID, '10293844', '2025550100']) {
+      expect(await tokensOf(await png([pngChunk('IDAT', concat([0], bytes(id), [0]))]), 'image/png')).toContain(id)
+      expect(await tokensOf(await png([pngChunk('IDAT', concat([0x9f, 0xc3], bytes(id), [0xff, 1]))]), 'image/png')).toContain(id)
+      expect(await tokensOf(await png([], [0, ...bytes(id), 0]), 'image/png')).toContain(id)
+    }
+    // A run that starts with a chunk type and is flat past it still drops (the whole-file scan's `IDAT3333…`).
+    expect(await tokensOf(await png([pngChunk('IDAT', new Uint8Array(4096).fill(0x33))]), 'image/png')).toEqual([])
+  })
+
   it(`a scanned run under ${MIN_ORDER_RUN} characters keeps no #NNN (a screenshot's noise), a longer run and metadata keep it; a real 8+ digit id is kept`, async () => {
     expect(await tokensOf(await png([pngChunk('IDAT', bytes('x9#288yz'))]), 'image/png')).toEqual([])
     expect(await tokensOf(await png([pngChunk('IDAT', bytes('Fixed in order #1042 today'))]), 'image/png')).toContain('#1042')
@@ -263,6 +273,12 @@ describe('bounds (failure 3)', () => {
     expect(await refusal(textOf(gif(Array.from({ length: IMAGE_TEXT_MAX_BLOCKS + 1 }, () => tiny)), 'image/gif'))).toBe('cap')
     const control = concat([0x21, 0xf9, 4, 0, 10, 0, 0, 0])
     expect(await refusal(textOf(gif(Array.from({ length: IMAGE_TEXT_MAX_BLOCKS * 2 }, () => control)), 'image/gif'))).toBe('read')
+  })
+
+  it('text in scanned bytes is charged in both scans: about half the cap of it is read, a little more is refused', async () => {
+    const half = Math.floor(IMAGE_TEXT_MAX_BYTES / 2)
+    expect(await refusal(textOf(await png([], [0, ...letters(half - 4096)]), 'image/png'))).toBe('read')
+    expect(await refusal(textOf(await png([], [0, ...letters(half + 4096)]), 'image/png'))).toBe('cap')
   })
 
   it('text after the end past the cap is refused; as many bytes that hold no text are read', async () => {

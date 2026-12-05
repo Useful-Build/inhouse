@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import { InflateBad, InflateCap, inflateZlib } from './inflate.ts'
 import { bytes, concat, noise, zlib } from './testing/images.ts'
 
+const hex = (s: string) => Uint8Array.from(s.match(/../g)!, h => parseInt(h, 16))
 const outcome = (f: () => unknown) => {
   try {
     f()
@@ -19,7 +20,7 @@ const outcome = (f: () => unknown) => {
     throw e
   }
 }
-/** A stored-block zlib stream of `data`, written by hand (`CompressionStream` never writes stored blocks for small data). */
+/** A stored-block zlib stream of `data`, written by hand, so the block count and an empty block are chosen here. */
 function stored(data: Uint8Array, atLeast = 1): Uint8Array {
   const blocks = Math.max(atLeast, Math.ceil(data.length / 65_535))
   const parts: (Uint8Array | number[])[] = [[0x78, 0x01]]
@@ -94,7 +95,7 @@ describe('the cap (failure 2)', () => {
 })
 
 describe('streams that are not whole and valid are refused (failure 3)', () => {
-  it.each<[string, () => Promise<Uint8Array>]>([
+  it.each<[string, () => Promise<Uint8Array>, string?]>([
     ['not zlib at all', async () => bytes('not zlib at all')],
     ['a wrong method in the header', async () => concat([0x79, 0x01], (await zlib(bytes('hello world'))).subarray(2))],
     ['a header that fails its check', async () => concat([0x78, 0x02], (await zlib(bytes('hello world'))).subarray(2))],
@@ -110,9 +111,23 @@ describe('streams that are not whole and valid are refused (failure 3)', () => {
     ['block type 3', async () => new Uint8Array([0x78, 0x01, 0x07, 0, 0, 0, 0, 1])],
     ['a stored block whose length check fails', async () => new Uint8Array([0x78, 0x01, 0x01, 5, 0, 0, 0, 1, 2, 3, 4, 5, 0, 0, 0, 0])],
     ['a back-reference before the start', async () => new Uint8Array([0x78, 0x01, 0x03, 0x02, 0x00, 0, 0, 0, 1])],
-  ])('%s', async (_label, make) => {
+    // Fable's streams for the dynamic-header and code branches (review of #945), each refused by zlib too.
+    ['HLIT of 287', async () => hex('789cf5e081080000000020f85b3f00000001'), 'too many codes'],
+    ['HDIST of 31', async () => hex('789c05fe81080000000020f85b3f00000001'), 'too many codes'],
+    ['an over-subscribed code length code', async () => hex('789c05e0810400000000100000000001'), 'over-subscribed code'],
+    ['a repeat (16) with no length before it', async () => hex('789c05e0850c00000000300400000001'), 'repeat with nothing before'],
+    ['a repeat (18) past the last length', async () => hex('789c05e081080000000020f8fb0300000001'), 'too many lengths'],
+    ['no end-of-block code', async () => hex('789c05e081080000000020ec4fdd00000001'), 'no end-of-block code'],
+    ['an over-subscribed literal code', async () => hex('789c05e081080000000020bcbff40300000001'), 'over-subscribed code'],
+    ['length code 286', async () => hex('789c4b1c0300000001'), 'bad length code'],
+    // The fixed distance code has 30 symbols, so code 30 isn't in it: refused as a code it can't decode.
+    ['distance code 30', async () => hex('789c4b043e00000001'), 'bad code'],
+    ['empty stored blocks with no final one', async () => hex('789c000000ffff000000ffff000000ffff00000001'), 'cut short'],
+  ])('%s', async (_label, make, why) => {
     const z = await make()
     expect(outcome(() => inflateZlib(z, 1_048_576))).toBe('bad')
+    // Where a reason is named, the stream reaches that branch, not an earlier one.
+    if (why) expect(() => inflateZlib(z, 1_048_576)).toThrow(`inflate: ${why}`)
   })
 
   test.prop([fc.nat(), fc.uint8Array({ minLength: 1, maxLength: 3000 })])('a stream cut anywhere is refused, never read short', async (where, x) => {
