@@ -652,7 +652,9 @@ export function checkSandboxConfig(config, { accountId, zone, mode, configDir })
     if (config.no_bundle !== true) fail('no_bundle must be true in a sandbox hub config (the bundle that was built deploys as it is)')
   }
   if (config.account_id !== accountId) fail('account_id is missing or is not the sandbox account (CF_SANDBOX_ACCOUNT_ID)')
-  if (!hub) for (const f of strictFetchFaults(config, { migrationsOnly: true })) fail(f)
+  // (#883) Every sandbox config, the hub's too, fetches strictly public: the hub fetches hostnames a person typed.
+  // (A hub with no main already fails its own main rule above, so that line isn't said twice.)
+  for (const f of strictFetchFaults(config, { migrationsOnly: true })) if (!(hub && f === MAIN_REFUSED)) fail(f)
   if (evalMode && !hub) {
     // The eval deployment runs the real model: exactly one AI binding, by name, and the gateway it calls.
     onlyKeys('ai', config.ai, new Set(['binding']))

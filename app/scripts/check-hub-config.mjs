@@ -234,5 +234,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     for (const f of failures) console.error(`    ${f}`)
     process.exit(1)
   }
-  console.log(`ok    ${path}: no route or other public surface, no env block, no test build, secrets required and not in the file, SignIn bound and migrated, the write SignIn bound with its v2 migration, no other Worker bound, only the two SignIn bindings, no key outside the allowlist, no database.`)
+  console.log(`ok    ${path}: strict public fetch (global_fetch_strictly_public), no route or other public surface, no env block, no test build, secrets required and not in the file, SignIn bound and migrated, the write SignIn bound with its v2 migration, no other Worker bound, only the two SignIn bindings, no key outside the allowlist, no database.`)
 }
