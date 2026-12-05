@@ -122,3 +122,25 @@ test('Phone: every Activity time sits on one line', async ({ page, fx }) => {
   expect(lines.filter(l => l.lines !== 1), 'times that wrap').toEqual([])
   await shot(page, 'phone-activity-times')
 })
+
+test('Phone (U-11): the drawer starts with New chat (44px, closes the drawer); chat pages carry a New chat icon in the top bar', async ({ fx, page }) => {
+  await start(page, fx, '#/today')
+  const bar = page.getByRole('banner')
+  // Not on Today: the icon is for chat pages only.
+  await expect(bar.getByRole('button', { name: 'New chat' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Menu' }).click()
+  const side = page.getByRole('complementary', { name: 'Sidebar' })
+  const row = side.locator('[data-new-chat]')
+  await atLeast44(row)
+  await row.click()
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/chats/new')
+  await expect(side).toHaveCount(0)
+  // In a chat: one tap from the top bar.
+  await page.evaluate(() => { location.hash = '#/chats/refunds' })
+  const icon = bar.getByRole('button', { name: 'New chat' })
+  await expect(icon).toBeVisible()
+  await atLeast44(icon)
+  await icon.click()
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/chats/new')
+  await shot(page, 'phone-topbar-new-chat')
+})

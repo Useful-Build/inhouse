@@ -63,6 +63,12 @@ export interface ResolvedTurn {
   webFetchDomains: string[] | null
   /** Whether an Admin has reading web pages on (`t:webfetch_on`): false is why `webFetchDomains` is empty, for the prompt's web line (v9). */
   webFetchOn: boolean
+  /**
+   * S-29: list mode with reading web pages on, so the exact links the person types in this message may be read once in
+   * the turn (the BrandAgent picks them from the message text alone, typed-links.ts). False in `open` mode (every public
+   * host is already reachable) and while reading is off.
+   */
+  webFetchTyped: boolean
   /** Web search: on only when the brand's `t:websearch` switch is stored true (an Admin's, M1-F); new brands seed it on (S-42), missing row stays off. */
   webSearch: boolean
   /**
@@ -105,12 +111,19 @@ export async function resolveTurnSettings(
   const maxTurnsSetting = settings['t:max_turns']
   const maxTurns = typeof maxTurnsSetting === 'string' && (MAX_TURNS as readonly string[]).includes(maxTurnsSetting) ? Number(maxTurnsSetting) : 50
   const hostSetting = settings['t:webfetch']
-  const hosts = typeof hostSetting === 'string' ? parseHostlist(hostSetting) : []
-  const fetchOn = webFetchOn(settings['t:webfetch_on'])
-  const webFetchDomains = !fetchOn ? [] : webFetchMode(settings['t:webfetch_mode']) === 'open' ? null : (hosts ?? [])
+  // No row, or a reset (`null`, what route 10 stores for `{ value: null }`), is no host (A2). A row that is text but breaks
+  // the rule is no host and no typed link (fail closed). Valid JSON of another type (a boolean, say) is broken too, never
+  // "missing", and reaches no website even beside `open`, as the egress refuses it (`storedFetchMode`).
+  const wrongType = hostSetting !== undefined && hostSetting !== null && typeof hostSetting !== 'string'
+  const hosts = typeof hostSetting === 'string' ? parseHostlist(hostSetting) : wrongType ? null : []
+  const on = webFetchOn(settings['t:webfetch_on'])
+  const listMode = webFetchMode(settings['t:webfetch_mode']) !== 'open'
+  const webFetchDomains = !on || wrongType ? [] : !listMode ? null : (hosts ?? [])
+  // A host list that breaks the rule is no host and no typed link either (fail closed).
+  const webFetchTyped = on && listMode && hosts !== null
   const webSearch = webSearchOn(settings['t:websearch'])
   const subagentModel = pickSubagentModel(resolved.model, settings as SettingsView, catalog)
-  return { model: resolved.model.apiId, pickerId: resolved.model.id, effort: resolved.effort, sideModel: resolved.sideApiId, maxTurns, webFetchDomains, webFetchOn: fetchOn, webSearch, subagentModel }
+  return { model: resolved.model.apiId, pickerId: resolved.model.id, effort: resolved.effort, sideModel: resolved.sideApiId, maxTurns, webFetchDomains, webFetchOn: on, webFetchTyped, webSearch, subagentModel }
 }
 
 /** Route 29 over a given catalogue (tests pass a priced copy; the route uses the shipped one). */

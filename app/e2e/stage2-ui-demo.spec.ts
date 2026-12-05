@@ -85,10 +85,11 @@ test('Websites: a list with Remove, a pasted link shows the site it adds, a bad 
   await expect(add).toBeDisabled()
 
   await field.fill('https://www.kestrelsupply.com/wholesale/catalog')
-  // The host as pasted (www kept): the server and the runner match hosts exactly.
-  await expect(sites).toContainText('Adds www.kestrelsupply.com')
+  // The host as pasted (www kept): the server and the runner match hosts exactly. Its bare name comes as a second row (S-27).
+  await expect(sites).toContainText('Adds www.kestrelsupply.com and kestrelsupply.com')
   await add.click()
   await expect(sites.getByRole('button', { name: 'Remove www.kestrelsupply.com', exact: true })).toBeVisible()
+  await expect(sites.getByRole('button', { name: 'Remove kestrelsupply.com', exact: true })).toBeVisible()
   await expect(field).toHaveValue('')
 
   await field.fill('https://WWW.kestrelsupply.com/other')
@@ -102,6 +103,10 @@ test('Websites: a list with Remove, a pasted link shows the site it adds, a bad 
 
   await page.reload()
   await expect(sites).toContainText('www.kestrelsupply.com')
+  // Each half of the pair comes off on its own.
+  await sites.getByRole('button', { name: 'Remove kestrelsupply.com', exact: true }).click()
+  await expect(sites.getByRole('button', { name: 'Remove kestrelsupply.com', exact: true })).toHaveCount(0)
+  await expect(sites.getByRole('button', { name: 'Remove www.kestrelsupply.com', exact: true })).toBeVisible()
   await sites.getByRole('button', { name: 'Remove ups.com', exact: true }).click()
   await expect(sites.getByRole('button', { name: 'Remove ups.com', exact: true })).toHaveCount(0)
   await expect(toast(page, 'Removed ups.com')).toBeVisible()

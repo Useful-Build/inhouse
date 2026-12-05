@@ -322,6 +322,17 @@ describe('send, interrupt and stop', () => {
     expect(s.calls.map(c => c.path)).toEqual(['/api/me'])
   })
 
+  // U-12: the Inhouse team's sign-in can't chat, so there is no answer of its own to follow, and route 32 refuses it
+  // without a support grant (a 403 on every page, e2e/real/inhouse-no-chat.spec.ts).
+  test("the run replay is never read for the Inhouse team: it can't chat", async () => {
+    const run = { runId: RUN, chatId: 'c1', lastSeq: 4, live: true }
+    const s = server({ ...reads({ chats: [chatRow('c1')] }), 'GET /api/me': { body: me({ role: 'inhouse' }) }, 'GET /api/runs/active': { body: { runs: [run] } } })
+    const agent = new HttpAgent({ fetch: s.fetch })
+    expect(await agent.activeRuns()).toEqual([])
+    expect(agent.read().resources.meta.status).toBe('ready')
+    expect(s.calls.map(c => c.path)).not.toContain('/api/runs/active')
+  })
+
   test('the trace route answers a trace or null for a 404', async () => {
     const trace = { id: RUN, title: 'A run', durationMs: 1200, cost: { minor: 3, currency: 'USD' }, tokens: '1k', steps: [] }
     const { agent } = await loaded({ ...reads(), [`GET /api/traces/${RUN}`]: { body: trace }, 'GET /api/traces/gone': refusal(404, 'not_found') })

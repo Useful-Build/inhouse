@@ -5,11 +5,11 @@
 import { webSearchOn } from '../../shared/contract/settings-table.ts'
 import { CATALOG, resolveModel } from '../model/catalog.ts'
 import type { Price } from '../model/catalog.ts'
-import { priceUsage, priceWorst } from '../model/pricing.ts'
+import { clampMaxTokens, priceUsage, priceWorst } from '../model/pricing.ts'
 import type { PriceModifiers, TokenUsage } from '../model/pricing.ts'
-import { INPUT_BOUND, inspectRequest, SEARCH_INPUT_ALLOWANCE } from '../model/request.ts'
+import { INPUT_BOUND, inspectRequest, MIN_CLAMPED_OUTPUT_TOKENS, SEARCH_INPUT_ALLOWANCE } from '../model/request.ts'
 import type { Inspected } from '../model/request.ts'
-import { createSseTally, usageOfMessage } from '../model/tally.ts'
+import { createSseTally, stopReasonOfMessage, usageOfMessage } from '../model/tally.ts'
 import type { ModelCallUsage, ModelCallWorst } from '../do/brand-agent/ports.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import type { EgressDeps } from './deps.ts'
@@ -131,10 +131,11 @@ async function messages(request: Request, body: object, model: string, headers: 
   // A web_search server tool always counts at least one use (request.ts), so this refuses every search request with the
   // switch off, before anything is priced, admitted or sent.
   if (insp.searchUses > 0 && !webSearch) return messagesError(400, 'invalid_request_error', 'web search is off for this brand')
-  const worst = await worstCase(insp, model, price, headers, d)
-  if (worst instanceof Response) return worst
+  const first = await worstCase(insp, model, price, headers, d)
+  if (first instanceof Response) return first
 
   const { turnId } = grant
+  const { worst, body: sent } = await clampToRoom(insp, first, price, turnId, d)
   const callId = d.newCallId()
   const admitted = await d.rpc.admitModelCall(turnId, callId, worst)
   // Cancelled while waiting in the gate: no confirm, so an unconfirmed grant is freed at zero (revision 6, M2).
@@ -144,7 +145,37 @@ async function messages(request: Request, body: object, model: string, headers: 
   const confirmed = await d.rpc.renewModelCall(turnId, callId, { ...ZERO, micro: 0 })
   if ('gone' in confirmed) return messagesError(503, 'api_error', 'The call was closed before it started.')
 
-  return new CallLease(request, turnId, callId, worst, price, insp.modifiers, d).run(insp.body, headers, insp.body.stream === true)
+  const clamped = worst.maxTokens !== first.maxTokens
+  return new CallLease(request, turnId, callId, worst, price, insp.modifiers, clamped, d).run(sent, headers, sent.stream === true)
+}
+
+/**
+ * S-45: a lone call whose worst case doesn't fit what's left under the cap is sent with `max_tokens` clamped to fit, down
+ * to `MIN_CLAMPED_OUTPUT_TOKENS`, and priced at the clamped value, so its hold is still its real worst case (output can't
+ * pass `max_tokens`; the catalogue's models think adaptively, so there is no `budget_tokens` that must stay under it).
+ * Unclamped when it fits, isn't alone, or can't fit even at the floor: admission then decides as before. Never clamped
+ * when it can run web search: `SEARCH_INPUT_ALLOWANCE` is an estimate of what the results add, not a ceiling, so a
+ * clamped hold could fall under the bill; such a call keeps its full worst case and admission's refusal.
+ */
+async function clampToRoom(insp: Inspected, worst: ModelCallWorst, price: Price, turnId: string, d: EgressDeps): Promise<{ worst: ModelCallWorst; body: Record<string, unknown> }> {
+  const asIs = { worst, body: insp.body }
+  if (insp.maxTokens <= MIN_CLAMPED_OUTPUT_TOKENS || insp.searchUses > 0) return asIs
+  let room: number | null
+  try {
+    room = await d.rpc.modelRoom(turnId, worst.micro)
+  } catch (e) {
+    // The room read failed (the BrandAgent or its ledger read down): no clamp, so admission decides as asked, with its retry.
+    d.log({ event: 'egress_model_room_failed', route: 'model', error: e instanceof Error ? e.name : 'unknown' })
+    return asIs
+  }
+  if (room === null) return asIs
+  const priced = { inputTokens: worst.inputTokens, rate: insp.rate, searchUses: insp.searchUses }
+  const maxTokens = clampMaxTokens(price, insp.modifiers, priced, insp.maxTokens, MIN_CLAMPED_OUTPUT_TOKENS, room)
+  if (maxTokens === null) return asIs
+  return {
+    worst: { ...worst, maxTokens, micro: priceWorst(price, insp.modifiers, { ...priced, maxTokens }) },
+    body: { ...insp.body, max_tokens: maxTokens },
+  }
 }
 
 /**
@@ -166,6 +197,8 @@ class CallLease {
   private usage: () => TokenUsage = () => ZERO
   /** True once the answer is whole and carried its usage: a late abort or cancel then closes from the tally. */
   private whole: () => boolean = () => false
+  /** The answer's `stop_reason` once known (S-45: a clamped call stopped at `max_tokens` was cut by the cap). */
+  private stopReason: () => string | null = () => null
   private readonly onAbort = () => void this.close(this.whole() ? 'tally' : 'cut')
 
   private readonly request: Request
@@ -174,15 +207,18 @@ class CallLease {
   private readonly worst: ModelCallWorst
   private readonly price: Price
   private readonly modifiers: PriceModifiers
+  /** Sent with `max_tokens` clamped to the room left under the cap (S-45, `clampToRoom`). */
+  private readonly clamped: boolean
   private readonly d: EgressDeps
 
-  constructor(request: Request, turnId: string, callId: string, worst: ModelCallWorst, price: Price, modifiers: PriceModifiers, d: EgressDeps) {
+  constructor(request: Request, turnId: string, callId: string, worst: ModelCallWorst, price: Price, modifiers: PriceModifiers, clamped: boolean, d: EgressDeps) {
     this.request = request
     this.turnId = turnId
     this.callId = callId
     this.worst = worst
     this.price = price
     this.modifiers = modifiers
+    this.clamped = clamped
     this.d = d
     this.done = new Promise(r => (this.resolveDone = r))
     // The close outlives the response (`waitUntil`), and runs when the caller drops its request.
@@ -218,8 +254,10 @@ class CallLease {
       : kind === 'refused' ? { ...ZERO, micro: 0, refused: true }
       : kind === 'cut' ? { ...tally, micro: Math.max(this.worst.micro, tally.micro) }
       : tally
+    // A whole answer the model stopped at a `max_tokens` the cap clamped: the cap cut it (the turn keeps that, S-45).
+    const capCut = this.clamped && kind === 'tally' && this.stopReason() === 'max_tokens'
     try {
-      await this.d.rpc.releaseModelCall(this.turnId, this.callId, { usage, cut: kind === 'cut' })
+      await this.d.rpc.releaseModelCall(this.turnId, this.callId, { usage, cut: kind === 'cut', ...(capCut ? { capCut: true as const } : {}) })
     } catch (e) {
       // The lease closes it instead (priced by the cut-stream rule).
       this.d.log({ event: 'egress_release_failed', route: 'model', error: e instanceof Error ? e.name : 'unknown' })
@@ -294,6 +332,7 @@ class CallLease {
           await this.close('cut')
         } else {
           this.usage = () => usage
+          this.stopReason = () => stopReasonOfMessage(json)
           await this.close('tally')
         }
         return new Response(text, { status: res.status, headers: h })
@@ -309,6 +348,7 @@ class CallLease {
     const tally = createSseTally()
     this.usage = () => tally.usage()
     this.whole = () => tally.complete && tally.sawFinalUsage
+    this.stopReason = () => tally.stopReason
     const reader = res.body!.getReader()
     const end = async () => {
       if (tally.complete && !tally.sawUsage) this.d.log({ event: 'egress_model_no_usage', route: 'model', shape: 'stream' })

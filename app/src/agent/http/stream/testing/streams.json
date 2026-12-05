@@ -65,7 +65,8 @@
      "type": "step",
      "turnId": "t_Aaaaaaaaaaaaaaaaaaaaaa",
      "stepId": "t_Aaaaaaaaaaaaaaaaaaaaaa.s0",
-     "label": "Reading your question…"
+     "label": "Searching memory",
+     "tool": "mcp__inhouse__memory_search"
     }
    },
    {
@@ -560,7 +561,7 @@
    {
     "id": "t_Aaaaaaaaaaaaaaaaaaaaaa.f",
     "role": "agent",
-    "text": "This answer needed more steps than your team allows, so it stopped. Ask again, or raise the limit in Settings."
+    "text": "This answer needed more steps than one answer may take, so it stopped. Ask again to carry on, or ask the Inhouse team to raise the limit."
    },
    {
     "id": "t_Bbbbbbbbbbbbbbbbbbbbbb.u",

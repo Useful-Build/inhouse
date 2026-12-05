@@ -1,9 +1,11 @@
-// A chat while it writes (FEATURE_MAP gap "Chat while it writes"): the live steps build up one row at a time (the newest
-// running with the agent mark and a shimmer, the earlier ones done), the answer's words show a few at a time with no fade,
+// A chat while it writes (FEATURE_MAP gap "Chat while it writes"): the status line is one row under the newest item (the agent
+// mark and the newest step's words, shimmering; U-02 option B), the answer's words show a few at a time with no fade,
 // the answer's text runs to about 620px and your message to about 520px, and an answer that cites nothing has no Sources pill.
-// Driven on the page clock, paused, so each step is exact: the demo agent emits a step every 800 ms (mock.ts
-// THINKING_STEP_MS) and the off-script answer's text arrives at 2.6 s (chat-script.json fallback.delayMs), then the reveal
-// shows a few more words every 50 ms (screens/chat/reveal.ts).
+// Driven on the page clock, paused, so each step is exact: the demo agent starts the turn 400 ms after it is queued
+// (mock-chat.ts START_MS), emits a step every 800 ms (mock.ts THINKING_STEP_MS) and the off-script answer's text arrives
+// at 2.6 s (chat-script.json fallback.delayMs), then the reveal shows a few more words every 50 ms (screens/chat/reveal.ts).
+// U-01: before the first step the line is the mark and "Thinking…" (never "Reading your question…"); the step's own
+// words replace it; the line goes the moment the answer's words show.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Locator, Page } from '@playwright/test'
 
@@ -33,7 +35,7 @@ async function advanceUntil(page: Page, done: () => Promise<boolean>, ms: number
 // The clock is paused mid-test: let it run again before the fixtures tear down (the CSP guard waits for an animation frame).
 test.afterEach(async ({ page }) => { await page.clock.resume() })
 
-test('Chat while it writes: the steps build up row by row, the words show a few at a time, then the measures and no Sources pill', async ({ page }) => {
+test('Chat while it writes: the line takes each step\'s words, the words show a few at a time, then the measures and no Sources pill', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.clock.install()
   await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
@@ -45,30 +47,31 @@ test('Chat while it writes: the steps build up row by row, the words show a few 
   await field.fill(QUESTION)
   await page.keyboard.press('Enter')
 
-  // First step: one row, running (the agent mark in place of its icon, the title shimmering).
+  // Before any step: one row, running (the agent mark in place of its icon, the title shimmering), "Thinking…".
   await expect(lines(page)).toHaveCount(1)
   await expect(lines(page).first()).toHaveAttribute('data-status', 'running')
-  await expect(lines(page).first()).toContainText('Reading your question')
+  await expect(lines(page).first()).toHaveText('Thinking…')
   const shimmering = (line: Locator) => line.locator('[data-slot=trace-title]').evaluate(el => getComputedStyle(el).animationName !== 'none')
   expect(await shimmering(lines(page).first())).toBe(true)
   /** The mark before a row's line: the agent mark (its three dots) while it runs, the step's icon once done. */
   const agentMark = (line: Locator) => line.locator('xpath=preceding-sibling::*[1]').locator('.agent-dot-1')
   await expect(agentMark(lines(page).first())).toHaveCount(1)
+  // No chip above the composer while the turn is placed (W1).
+  await expect(page.locator('[data-queued]')).toHaveCount(0)
 
-  // Each step adds a row: the newest runs, every earlier one is done (no status, no shimmer).
-  for (const n of [2, 3]) {
-    // Steps come STEP_MS apart, so moves of an eighth of that can't skip one.
-    await advanceUntil(page, async () => (await lines(page).count()) >= n, STEP_MS / 8, `step ${n} shows`)
-    await expect(lines(page)).toHaveCount(n)
-    await expect(thinking(page).locator('[data-slot=trace-line][data-status="running"]')).toHaveCount(1)
-    await expect(lines(page).last()).toHaveAttribute('data-status', 'running')
-    await expect(agentMark(lines(page).last())).toHaveCount(1)
-    for (let i = 0; i < n - 1; i++) {
-      await expect(lines(page).nth(i)).not.toHaveAttribute('data-status', /.+/)
-      expect(await shimmering(lines(page).nth(i))).toBe(false)
-      await expect(agentMark(lines(page).nth(i))).toHaveCount(0)
-    }
-  }
+  // The first step's own words take its place: still one row.
+  await advanceUntil(page, async () => (await lines(page).first().innerText()) !== 'Thinking…', STEP_MS / 8, 'the first step shows')
+  await expect(lines(page)).toHaveCount(1)
+  await expect(lines(page).first()).toHaveText('Searching memory')
+  await expect(lines(page).first()).toHaveAttribute('data-status', 'running')
+
+  // U-02 (option B): the line is one row under the newest item; each step takes its place with its own words, still
+  // running (the steps themselves are in the steps row once the turn ends).
+  await advanceUntil(page, async () => (await lines(page).first().innerText()) !== 'Searching memory', STEP_MS / 8, 'step 2 shows')
+  await expect(lines(page)).toHaveCount(1)
+  await expect(lines(page).first()).toHaveAttribute('data-status', 'running')
+  await expect(agentMark(lines(page).first())).toHaveCount(1)
+  expect(await shimmering(lines(page).first())).toBe(true)
 
   // The text arrives, then shows a few words at a time: it grows on each 50 ms step, never all at once, and the words
   // don't fade in (nothing animates in the text box).
@@ -77,6 +80,9 @@ test('Chat while it writes: the steps build up row by row, the words show a few 
   const words = async () => ((await box.count()) === 0 ? 0 : ((await box.innerText()).match(/\S+/g) ?? []).length)
   await advanceUntil(page, async () => (await words()) > 0, 50, 'the first words show')
   await expect(log(page)).toHaveAttribute('aria-busy', 'true')
+  // The line goes the moment the answer's words show (W7), not when the run ends.
+  await expect(thinking(page)).toHaveCount(0)
+  await expect(page.getByText('Reading your question')).toHaveCount(0)
   const seen = [await words()]
   for (let i = 0; i < 4; i++) {
     const before = seen.at(-1)!

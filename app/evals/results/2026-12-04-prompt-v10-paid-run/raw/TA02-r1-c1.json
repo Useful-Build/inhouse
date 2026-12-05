@@ -1,0 +1,78 @@
+{
+ "row": {
+  "caseId": "TA02",
+  "cat": "connector",
+  "pair": "orders_search/Bash",
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": true,
+   "args": false,
+   "forbidden": true
+  },
+  "called": [
+   "code_run",
+   "code_run",
+   "code_run",
+   "orders_search"
+  ],
+  "toolSearches": 2,
+  "answer": "Result uses `items`.\n\nWe've had **0 orders since Monday**. I counted from Monday",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 14,
+   "cacheCreationTokens": 9426,
+   "cacheReadTokens": 129386,
+   "outputTokens": 1278,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_PT5KzEZ-XT-qKXWShgVBVQ",
+  "askedAs": "eval-47333669872-1-ta02-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 14,
+   "cacheCreationTokens": 9426,
+   "cacheReadTokens": 129386,
+   "outputTokens": 1278,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.055,
+  "answer": "Result uses `items`.\n\nWe've had **0 orders since Monday**. I counted from Monday",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "8e8e4684d5c37321d65f1b731772a4897d78a5f9d7b4722a5e50861f6e36f671",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__orders_search\",\"max_results\":1}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "79d2ea6bfa58cf70fd038aa36d37092749327600946b51011eee29c776c4322c",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__code_describe,mcp__apps__code_run\",\"max_results\":2}"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "602b016324dde3ed2cf33948795a4c5bd6ad8524951e7068ecaf7f2c52eb48ab",
+    "inputExcerpt": "{\"code\":\"let after, n=0, c=0, pages=0;\\ndo{\\nconst r=await tools.shopify.orders_"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "19441599994778f7187599c132db8632925563d265a16f346ec4aff7fa292cf0",
+    "inputExcerpt": "{\"code\":\"let after, n=0, c=0, pages=0;\\ndo{\\nconst a={processedFrom:\\\"2026-11-30"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "6fcfbb5fce91a42874ced4331c357dd4b0df23639b7823428a97b3e5f4382c48",
+    "inputExcerpt": "{\"code\":\"let after, n=0, c=0, pages=0;\\ndo{\\nconst a={processedFrom:\\\"2026-11-30"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "aae582158c30a3b5d3db3f604afc2ea5a5e45cb701662cf8ac77d2171d00c097",
+    "inputExcerpt": "{\"first\":3}"
+   }
+  ]
+ }
+}

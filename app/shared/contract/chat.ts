@@ -42,7 +42,8 @@ export type SkillCard = z.infer<typeof SkillCardSchema>
 
 /** One part of the agent's reply. Matches the README's MessagePart list. */
 export const MessagePartSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('text'), text: z.string() }),
+  /** `linksChecked`: the egress checked this text's web addresses before it was stored (S-26); the chat prints a blocked link's address only then. */
+  z.object({ type: z.literal('text'), text: z.string(), linksChecked: z.literal(true).optional() }),
   z.object({ type: z.literal('table'), table: TablePartSchema }),
   z.object({ type: z.literal('approval'), problemId: z.string() }),
   z.object({ type: z.literal('routine'), routine: RoutineCardSchema }),

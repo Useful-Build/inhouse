@@ -1,5 +1,7 @@
 # 0016. Ship recording, and approval of the exact SHA
 
+> **Frozen 2026-12-05, see [0031](0031-desktop-first-phone-frozen.md)** (the phone half: ship recordings on `ship-phone`). The record below is kept as it was.
+
 - Status: accepted, 2026-11-19; parts replaced by [0028](0028-merge-lanes-and-merge-queue.md) on 2026-11-27
 - Was: setup plan, landing flow steps 4 to 7 (no id there)
 - Plan: [setup plan, The landing flow](../plans/2026-11-19-setup-gaps.md#the-landing-flow-every-big-project)

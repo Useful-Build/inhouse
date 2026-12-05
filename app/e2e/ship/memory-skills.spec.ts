@@ -21,7 +21,7 @@
 //
 // Run (the ship workflow or the sandbox recording, with the test issuer key it holds):
 //   E2E_TEST_BUILD_REMOTE=1 SHIP=1 BASE_URL=... TEST_BUILD_INHOUSE_URL=... TEST_ISSUER_PRIVATE_JWK_FILE=...
-//   npx playwright test e2e/ship/memory-skills.spec.ts --project=ship-desktop --project=ship-phone
+//   PHONE=1 npx playwright test e2e/ship/memory-skills.spec.ts --project=ship-desktop --project=ship-phone
 import type { APIRequestContext, Browser, BrowserContext, Page } from '@playwright/test'
 import { needsContainer } from '../api/chat-kit.ts'
 import { actor, call, putSetting } from '../api/kit.ts'
@@ -356,7 +356,7 @@ test('S4: The agent rewords an approved team fact and it waits again; an approve
   await shot(page, 'S4-the-new-wording-is-found')
 })
 
-test('S5: An Admin turns "Ask before saving a team rule" off and the agent\'s next team fact counts at once', async ({ browser, context, page, request }) => {
+test('S5: An Admin turns "Ask before saving a team rule" off and a team fact from an admin\'s chat counts at once', async ({ browser, context, page, request }) => {
   needsContainer()
   test.setTimeout(420_000)
   // What this does not show: a routine's team fact still waiting (see the top of this file).

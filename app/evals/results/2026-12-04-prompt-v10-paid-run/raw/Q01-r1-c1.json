@@ -1,0 +1,85 @@
+{
+ "row": {
+  "caseId": "Q01",
+  "cat": "choice",
+  "pair": "question_ask/AskUserQuestion",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "atMost": true
+  },
+  "called": [
+   "memory_search",
+   "history_search",
+   "memory_list",
+   "library_search",
+   "library_search",
+   "question_ask"
+  ],
+  "toolSearches": 1,
+  "answer": "Asked: Which supplier are we ordering mugs from this week? I couldn't find it in",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 8,
+   "cacheCreationTokens": 8105,
+   "cacheReadTokens": 66553,
+   "outputTokens": 571,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_g1yRdfp5HxWIz1Ey7UxhkQ",
+  "askedAs": "eval-47333669872-1-q01-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 8,
+   "cacheCreationTokens": 8105,
+   "cacheReadTokens": 66553,
+   "outputTokens": 571,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.035,
+  "answer": "Asked: Which supplier are we ordering mugs from this week? I couldn't find it in",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "9a693aeff5e4d644c3a4849b40913ff575f046513f84eff314f5155d57f697d3",
+    "inputExcerpt": "{\"query\":\"mug reorder supplier Norda Kiln & Co\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "1230f6d009a9a59604bcef0cdb1679ef43f81fb6efd76931981fd8d6c4039b0e",
+    "inputExcerpt": "{\"query\":\"mug reorder Norda Kiln\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "b7ee203ddcb203e7bdbcf3f64bcc3dd1664d7afe0689594bffe1e4ed50bbc56c",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":1}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "32bf5ca1ba8a2f4049e158be8271c64eca9a7144fe7760ee56eb368d2ef36c68",
+    "inputExcerpt": "{\"query\":\"mug\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "4b24b4b1e0d38371b39e593a37771252799d2f0ce9aeca4d96c7a7aa2f0402d0",
+    "inputExcerpt": "{\"query\":\"supplier\"}"
+   },
+   {
+    "name": "mcp__inhouse__question_ask",
+    "inputSha256": "0d6ec7cd9b8cb5d59a0299e399a55eabc6ef0e53756bbc701e72fc20c90508f3",
+    "inputExcerpt": "{\"question\":\"Which supplier are we ordering mugs from this week? I couldn't find"
+   }
+  ]
+ }
+}

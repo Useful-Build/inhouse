@@ -5,6 +5,12 @@ name: baselines
 
 on:
   workflow_dispatch:
+    inputs:
+      phone:
+        description: Also regenerate the phone baselines (phone is frozen, docs/decisions/0031; leave off unless asked)
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -25,13 +31,19 @@ jobs:
         with:
           persist-credentials: false
       - run: npm ci
+      # Phone is frozen (docs/decisions/0031): without the phone input only visual-desktop renders (visual-phone matches
+      # no test unless PHONE=1) and only the desktop PNGs upload.
       - run: npx playwright test --project=visual-desktop --project=visual-phone --update-snapshots
+        env:
+          PHONE: ${{ inputs.phone && '1' || '' }}
       # Only a fully successful run uploads the baselines, so a failed run never leaves committed PNGs or a mix
       # of new and stale ones under that name.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: visual-baselines
-          path: app/e2e/visual.spec.ts-snapshots/*-linux.png
+          path: |
+            app/e2e/visual.spec.ts-snapshots/*-linux.png
+            ${{ !inputs.phone && '!app/e2e/visual.spec.ts-snapshots/*-visual-phone-linux.png' || '' }}
           if-no-files-found: error
           retention-days: 7
       - if: ${{ !success() }}

@@ -1,0 +1,53 @@
+{
+ "row": {
+  "caseId": "N05",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [
+   "order_get"
+  ],
+  "toolSearches": 1,
+  "answer": "Here's what the store shows for order #1042:\n\n- **Placed:** Nov 1, 2026. It's pa",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 6,
+   "cacheCreationTokens": 7827,
+   "cacheReadTokens": 49098,
+   "outputTokens": 571,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_qpbSZLiqDBzGmUj6Ef6ncA",
+  "askedAs": "eval-47333669872-1-n05-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 6,
+   "cacheCreationTokens": 7827,
+   "cacheReadTokens": 49098,
+   "outputTokens": 571,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.035,
+  "answer": "Here's what the store shows for order #1042:\n\n- **Placed:** Nov 1, 2026. It's pa",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "68cde2d556481d22ba1e653f9ecfe611e8d932ab64e0dd34e074a3c5a5648b4c",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get,mcp__apps__returns_search,mcp__apps__refun"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   }
+  ]
+ }
+}
