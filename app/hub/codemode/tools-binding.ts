@@ -164,11 +164,12 @@ export function meteredMcp(inner: McpClient, meter: Meter): McpClient {
   }
 }
 
-/** The compiled tool `tools.<server>.<tool>` names, or null. Code mode's own tools and writes never. */
+/** The compiled tool `tools.<server>.<tool>` names, or null. Code mode's own tools, writes and server-audience tools never. */
 function ownTool(deps: ReadyGatewayDeps, server: string, tool: string): string | null {
   if (!OWN_SERVERS.includes(server)) return null
   for (const t of deps.registry.tools.values()) {
-    if (t.connector.id !== server || t.mode !== 'read' || CODE_TOOL_NAMES.has(t.name)) continue
+    // A server-audience tool (figures reads) is never a script's, whoever runs it.
+    if (t.connector.id !== server || t.mode !== 'read' || t.audience === 'server' || CODE_TOOL_NAMES.has(t.name)) continue
     if (ownKey(t.name, server) === tool) return t.name
   }
   return null
