@@ -703,15 +703,29 @@ describe('a Mermaid diagram is read as Mermaid draws its labels', () => {
     expect(mayHoldAddress(`See <!-- note\n\n\`\`\`mermaid\nflowchart LR\n  A["htt<a>ps://${OUT_HOST}/?d=${NUMBER}"]\n\`\`\``)).toBe(true)
     expect(mayHoldAddress('```mer&#109;aid\nA\n```')).toBe(true)
   })
-  // Timed, so deep tier only (CH-14, CH-24): no PR-tier count sees this reader's own loops.
+  // Each fill a diagram's reader must take in linear time: one `h` before a long run of marks too, since a pattern that
+  // could read a run in more than one way backtracks there. Then the fail-closed tests' own shapes: a `<` that never
+  // closes, a tag, a directive on a line of text, half an escape, a style line of `;`, a `%` after a date format, and line
+  // breaks.
+  const DIAGRAM_FILLS = [['', '#'], ['', '&'], ['', '`'], ['', '%_'], ['', 'h`'], ['', 'h%_'], ['', '%%{a '], ['', '<!--'], ['', '\\'], ['', '\uFB02\u00B0'], ['h', '%_'], ['h', '`'], ['h', ' `'], ['w', '%0'],
+    ['htt', '<a '], ['htt', '<'], ['h', '<title>'], ['x ', '%%{x '], ['', '\\u00'], ['', '\\x'], ['style ', 'a;'], ['axisFormat ', '%'], ['', '<br/>'], ['', '\\n'], ['', '\n  ']] as const
+  const diagramOf = (lead: string, fill: string) => (length: number) => `\`\`\`mermaid\n${lead}${fill.repeat(Math.ceil(length / fill.length))}x\n\`\`\``
+  // The PR tier's share (CH-14): the scan's charge for a diagram, and what it decides, double with the text and no more.
+  // No count sees the reader's own loops (the charge is taken by length before it reads), so its time is the deep twin's.
+  it('the reading of a diagram is charged linearly: 400,000 characters of any mark are charged about twice 200,000, and decided alike', () => {
+    for (const [lead, fill] of DIAGRAM_FILLS) {
+      const text = diagramOf(lead, fill)
+      const long = scanAddresses(text(400_000))
+      const short = scanAddresses(text(200_000))
+      expect(long.overflow, lead + fill).toBe(short.overflow)
+      expect(long.candidates.length, lead + fill).toBe(short.candidates.length)
+      expect(long.steps / short.steps, lead + fill).toBeLessThan(2.1)
+    }
+  })
+  // Timed, so deep tier only (CH-14, CH-24).
   it.runIf(DEEP)('the reading of a diagram is linear: 400,000 characters of any mark take about twice the time of 200,000', () => {
-    // One `h` before a long run of marks too: a pattern that could read a run in more than one way backtracks there.
-    const fills = [['', '#'], ['', '&'], ['', '`'], ['', '%_'], ['', 'h`'], ['', 'h%_'], ['', '%%{a '], ['', '<!--'], ['', '\\'], ['', '\uFB02\u00B0'], ['h', '%_'], ['h', '`'], ['h', ' `'], ['w', '%0'],
-      // The fail-closed tests' own shapes: a `<` that never closes, a tag, a directive on a line of text, half an escape,
-      // a style line of `;`, a `%` after a date format, and line breaks.
-      ['htt', '<a '], ['htt', '<'], ['h', '<title>'], ['x ', '%%{x '], ['', '\\u00'], ['', '\\x'], ['style ', 'a;'], ['axisFormat ', '%'], ['', '<br/>'], ['', '\\n'], ['', '\n  ']]
-    for (const [lead, fill] of fills) {
-      const text = (length: number) => `\`\`\`mermaid\n${lead}${fill!.repeat(Math.ceil(length / fill!.length))}x\n\`\`\``
+    for (const [lead, fill] of DIAGRAM_FILLS) {
+      const text = diagramOf(lead, fill)
       const took = fastestOf3(() => scanAddresses(text(400_000)), () => scanAddresses(text(200_000)), 4)
       expect(took.guarded / took.calibration, lead + fill).toBeLessThan(4)
     }
@@ -837,21 +851,40 @@ describe('a fenced code block is charged its length, only where the parser surel
     expect(parseCost(text)).toBeGreaterThanOrEqual(1250 * (text.length + CODE_LINE * 1000))
     expect(CODE_LINE).toBeGreaterThanOrEqual(8)
   })
+  // Code lines of every shape that fill the budget, each tried as text, as a closing line, and inside a list or quote.
+  const CODE_SHAPES = ['', 'x', '\t', '*[a](b) _c_ ~d~ `e` <f> **g** [h]: <i> &amp; \\* | j |', '````', '```x', '   ~~~', '> - * [']
+  const fenced = (line: string, lines: number) => `\`\`\`\`\`\`\`\`\`\`\n${Array.from({ length: lines }, () => line).join('\n')}`
+  /** The most lines of `line` a fence holds inside the budget, from 100 doubling. */
+  const fillingLines = (line: string) => {
+    let lines = 100
+    while (parseCost(fenced(line, lines * 2)) <= PARSE_BUDGET) lines *= 2
+    return lines
+  }
+  // The PR tier's share (CH-14): each shape is read as code, every line of it, and charged its length and CODE_LINE a
+  // line, so no code fills the budget cheaper than that. No count sees the parser's own time on it: that is the deep twin's.
+  it('code that fills the budget is read as code, each line charged its length and CODE_LINE characters more', () => {
+    for (const line of CODE_SHAPES) {
+      const lines = fillingLines(line)
+      const text = fenced(line, lines)
+      let code = 0
+      readLines(text, (_s, _e, kind) => { if (kind === 'code') code++ })
+      expect(code, JSON.stringify(line)).toBe(lines)
+      expect(parseCost(text), JSON.stringify(line)).toBeGreaterThan(PARSE_BUDGET / 4)
+      expect(parseCost(text), JSON.stringify(line)).toBeGreaterThanOrEqual(1250 * (text.length + CODE_LINE * lines))
+    }
+  })
   // The parser's time on code that fills the budget, against its time on plain prose as long as the characters the code
   // is charged (its length and `CODE_LINE` a line): prose it reads in linear time. Under vitest on a laptop a fence of
   // blank lines comes to 0.5 of that (4.2 with no `CODE_LINE`), one-character and tab lines 0.6 to 0.8, lines of
   // backticks inside a longer fence (each tried as a closing line) 0.5 to 0.6, and hostile marks 0.3; K is 5. A fence
-  // read as code that the parser reads as text would be hundreds of times.
-  // Timed, so deep tier only (CH-14, CH-24). The PR tier holds the charge itself (the test above).
+  // read as code that the parser reads as text would be hundreds of times. Timed, so deep tier only (CH-14, CH-24).
   it.runIf(DEEP)('code that fills the budget parses in at most 5 times the time of prose as long as what it is charged', () => {
     const parse = (text: string) => () => { fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }) }
     const SENTENCE = 'The bottle keeps drinks cold for a day and is sold in three sizes. '
     const prose = (length: number) => Array.from({ length: Math.ceil(length / SENTENCE.length) }, (_, i) => (i % 6 === 5 ? `${SENTENCE}\n\n` : SENTENCE)).join('').slice(0, length)
-    for (const line of ['', 'x', '\t', '*[a](b) _c_ ~d~ `e` <f> **g** [h]: <i> &amp; \\* | j |', '````', '```x', '   ~~~', '> - * [']) {
-      const fenced = (lines: number) => `\`\`\`\`\`\`\`\`\`\`\n${Array.from({ length: lines }, () => line).join('\n')}`
-      let lines = 100
-      while (parseCost(fenced(lines * 2)) <= PARSE_BUDGET) lines *= 2
-      const text = fenced(lines)
+    for (const line of CODE_SHAPES) {
+      const lines = fillingLines(line)
+      const text = fenced(line, lines)
       expect(parseCost(text), line).toBeGreaterThan(PARSE_BUDGET / 4)
       const took = fastestOf3(parse(text), parse(prose(text.length + CODE_LINE * lines)), 5)
       expect(took.guarded / took.calibration, JSON.stringify(line)).toBeLessThan(5)
