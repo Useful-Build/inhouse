@@ -1,4 +1,4 @@
-// No persona name and no morning email. For every Demo switcher scenario, at 1440 and 390, every route and
+// No persona name and no morning email. For every Demo switcher scenario, at 1440 (and 390 with PHONE=1), every route and
 // every overlay shows neither "Ava" (a word, any case, since labels are uppercased in CSS) nor "morning email".
 // What counts: the visible text, every text node (hidden ones too), field values, placeholders, aria-labels, titles and alts.
 // Overlays: bell, account menu, Help (every guide), team window, Needs you panels, Activity (every row, every trace it
@@ -8,9 +8,11 @@ import { expect, test, type Fx } from './support/fx.js'
 import type { Locator, Page } from '@playwright/test'
 import { everything } from './page-text.js'
 import { openTraceFrom } from './support/steps.js'
+import { phoneOn } from './support/frozen-390.js'
 
 const SCENARIOS = ['Normal', 'First day', 'Setup hidden', 'Quiet day', 'Check failed', 'Loading', 'Tool disconnected', 'Cap reached'] as const
-const SIZES = [{ name: '1440', width: 1440, height: 900 }, { name: '390', width: 390, height: 844 }]
+// The 390 size is the frozen phone check (decision 0031): it runs with PHONE=1.
+const SIZES = [{ name: '1440', width: 1440, height: 900 }, { name: '390', width: 390, height: 844 }].filter(s => phoneOn || s.width >= 600)
 type Scenario = typeof SCENARIOS[number]
 /** Day one, with its checklist shown or hidden: the same data. */
 const dayOne = (s: Scenario) => s === 'First day' || s === 'Setup hidden'

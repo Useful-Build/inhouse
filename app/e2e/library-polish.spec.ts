@@ -4,6 +4,7 @@
 import { expect, fxFor, test, type Theme } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
+import { phoneOn } from './support/frozen-390.js'
 
 async function start(page: Page, hash = '#/library', width = 1440, scenario = 'Normal', theme: Theme = 'light') {
   await page.setViewportSize({ width, height: width < 800 ? 844 : 900 })
@@ -209,7 +210,7 @@ async function nothingCut(page: Page, label: string) {
   expect(cut, `${label}: cut text`).toEqual([])
 }
 
-for (const width of [1440, 768, 390]) {
+for (const width of [1440, 768, 390].filter(w => phoneOn || w >= 600)) {
   test(`Open and page through files at ${width}: names show whole, the viewer title too`, async ({ page }) => {
     await start(page, '#/library', width)
     const phone = width < 761
@@ -299,7 +300,7 @@ for (const width of [1440, 768, 390]) {
   })
 }
 
-test('Phone: a long file name shows whole in the viewer, and a code file scrolls sideways', async ({ page }) => {
+if (phoneOn) test('Phone: a long file name shows whole in the viewer, and a code file scrolls sideways', async ({ page }) => {
   await start(page, '#/library', 390)
   await items(page).filter({ hasText: 'PO-1187-kestrel-summit-fleece.pdf' }).first().click()
   const viewer = page.getByRole('dialog', { name: 'File: PO-1187-kestrel-summit-fleece.pdf' })
@@ -344,14 +345,17 @@ test('First day shows what the Library is for', async ({ page }) => {
   await shot(page, 'library-first-day')
 })
 
-test('Loading shows placeholders where the files will be, at 1440 and 390', async ({ page }) => {
+test(`Loading shows placeholders where the files will be, at 1440${phoneOn ? ' and 390' : ''}`, async ({ page }) => {
   await start(page, '#/library', 1440, 'Loading')
   await expect(page.getByRole('status').filter({ hasText: 'Loading files' })).toBeAttached()
   await expect(page.getByText('No files yet', { exact: true })).toHaveCount(0)
   await expect(page.locator('[data-file-id]')).toHaveCount(0)
   await shot(page, 'library-loading')
-  await page.setViewportSize({ width: 390, height: 844 })
-  await expect(page.getByRole('status').filter({ hasText: 'Loading files' })).toBeAttached()
-  await expect.poll(() => noSideways(page)).toBe(true)
-  await shot(page, 'library-loading-390')
+  // The 390 half is the frozen phone check (decision 0031): it runs with PHONE=1.
+  if (phoneOn) {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(page.getByRole('status').filter({ hasText: 'Loading files' })).toBeAttached()
+    await expect.poll(() => noSideways(page)).toBe(true)
+    await shot(page, 'library-loading-390')
+  }
 })

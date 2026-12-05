@@ -1,0 +1,56 @@
+# The weekly size report (health round CH-59, decision 5): product and test lines per area with the test-to-product
+# ratio, the files that grew most this week, and what knip finds unused. It writes the job summary and nothing else:
+# advisory, it never fails on a number and posts nowhere. It fails only when a tool crashes. Read-only token, no secrets.
+# The counting rules live in app/scripts/size/ (the PR size gate in ci.yml's pr-gates reads the same ones), and
+# generated and recorded files come from .gitattributes (linguist-generated).
+# knip runs through npx at an exact version, with app/knip.json, and without an install: it reads the source only, so a
+# scheduled job never runs the repo's dependency scripts. Move KNIP_VERSION by hand (choose a release at least two weeks old).
+# Run by hand: gh workflow run size-report
+# GitHub disables a scheduled workflow after 60 days without repository activity in a public repo (see monitor.yml).
+name: size-report
+
+on:
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: size-report
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  KNIP_VERSION: "6.47.0"
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # The whole history, for the fastest-growing files.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: app/.nvmrc
+      - name: Lines per area and the fastest-growing files
+        run: node app/scripts/size/count.mjs >> "$GITHUB_STEP_SUMMARY"
+      - name: Unused code (knip)
+        working-directory: app
+        env:
+          npm_config_ignore_scripts: "true"
+        run: |
+          set -uo pipefail
+          npx --yes "knip@$KNIP_VERSION" --config knip.json --include files,exports,types --reporter json > "$RUNNER_TEMP/knip.json"
+          code=$?
+          # knip exits 1 when it finds something, which is what this report is for. Anything higher is a crash.
+          if [ "$code" -gt 1 ]; then echo "::error::knip crashed (exit $code)"; exit "$code"; fi
+          node scripts/size/knip-summary.mjs "$RUNNER_TEMP/knip.json" "$KNIP_VERSION"

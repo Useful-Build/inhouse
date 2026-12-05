@@ -1,6 +1,6 @@
 // Stage 1 M3-U in the demo, on a phone (390px): the batch card in its chat and its full list, a bottom sheet, in both
 // themes. It would fail if the card or the sheet scrolled sideways or clipped, the sheet didn't list every change, its
-// Approve didn't name and cover what it showed, or axe (WCAG 2.1 A and AA) found anything. Desktop: actions-demo.spec.ts.
+// Approve didn't name and cover what it showed, or axe (WCAG 2.1 A and AA) found anything. Desktop: src/agent/mock-actions.test.ts and e2e/real/batch-ui.spec.ts.
 import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
 import { expect, fxFor, test, type Theme } from './support/fx.js'

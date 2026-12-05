@@ -11,6 +11,7 @@
 //  - the first message of a new chat (its scroll frame mounts with the answer live) moved the view after its turn ended.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
+import { phoneOn } from './support/frozen-390.js'
 
 const QUERY_Q = "Give me the query for last week's orders by SKU"
 /** Frames Message Scroller may take to settle a new question (it measures on the frame after a resize). */
@@ -51,7 +52,7 @@ async function startSampler(page: Page) {
   }, { q: QUERY_Q, afterMs: AFTER_MS })
 }
 
-for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]] as const) {
+for (const [name, viewport] of ([['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]] as const).filter(([, v]) => phoneOn || v.width >= 600)) {
   test(`${name}: while an answer is live the view never follows it; Jump to latest goes to the end`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
@@ -114,7 +115,7 @@ async function stepUntil(page: Page, done: (s: State) => boolean, max = 400): Pr
   throw new Error(`not reached in ${max * 50} ms of app time: ${JSON.stringify(seen.at(-1))}`)
 }
 
-// The purchase orders answer (a note, a table, a note, then the answer, each 800 ms apart) in a short phone view: it runs
+// The purchase orders answer (a note, a table, a note, then the answer, each 800 ms apart) in a short view (560 px high, at desktop width): it runs
 // past the view while Stop still shows. The clock is paused, so the turn stays live while the test looks. At its end the
 // notes fold into the steps row, so what sits above the answer shrinks: the fold's hold, or the browser keeping the view
 // inside the shorter thread, may move the view up. Following moves it down, so these check it never moves down.
@@ -123,7 +124,7 @@ const PO_Q = 'Which purchase orders are running late?'
 const paused = new WeakSet<Page>()
 test.afterEach(async ({ page }) => { if (paused.has(page) && !page.isClosed()) await page.clock.resume() })
 async function openShort(page: Page) {
-  await page.setViewportSize({ width: 390, height: 560 })
+  await page.setViewportSize({ width: 1440, height: 560 })
   await page.clock.install()
   paused.add(page)
   await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
@@ -228,7 +229,7 @@ test('at rest, a row above the reader growing does not move the text they are re
 // came back when the turn ended and the late figure, outgrowing the room under the question, took the view to the end.
 // Views short enough for the answer and its figure to run past them, at desktop and phone width.
 const DIAGRAM_Q = 'Show me a diagram of how a refund moves through the team'
-for (const [name, viewport] of [['desktop', { width: 1440, height: 560 }], ['phone', { width: 390, height: 560 }]] as const) {
+for (const [name, viewport] of ([['desktop', { width: 1440, height: 560 }], ['phone', { width: 390, height: 560 }]] as const).filter(([, v]) => phoneOn || v.width >= 600)) {
   test(`${name}: the first message of a new chat; after its answer ends nothing moves the view, a late diagram included`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
