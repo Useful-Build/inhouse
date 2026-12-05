@@ -40,6 +40,15 @@ describe('the skills list', () => {
   })
 })
 
+describe('our skills: the content version', () => {
+  it("every skill's folder holds only files the served page and its version cover (a `references/` folder would not be hashed until ourSkillPage serves it)", () => {
+    for (const name of ours) {
+      const extra = readdirSync(new URL(`${name}/`, dir)).filter(f => !['SKILL.md', 'LICENSE.txt', 'NOTICE'].includes(f))
+      expect(extra, `${name}: serve these in server/skills/pages.ts (the version hashes what is served), then list them here`).toEqual([])
+    }
+  })
+})
+
 describe('Skill Creator (vendored from anthropics/skills, Apache 2.0)', () => {
   const folder = new URL('skill-creator/', dir)
   const t = text('skill-creator')

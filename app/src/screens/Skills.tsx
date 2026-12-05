@@ -187,7 +187,8 @@ export function SkillPage() {
   const s = skillBySlug(data, st, key)
   // Deleting a brand skill asks first, in the page's own window (never the browser's confirm()). So does sharing it.
   const [deleting, setDeleting] = useState(false)
-  const [sharing, setSharing] = useState(false)
+  // The question as it was when it opened (the saved time and the label named in it): a refresh behind it doesn't reword it.
+  const [sharing, setSharing] = useState<{ saved: string | null; label: string | null } | null>(null)
   // A sharing change in flight: the switch waits for it, so a second click never sends a rev the first one replaced.
   const [saving, setSaving] = useState(false)
   // The instructions come separately (the demo's are their own chunk): ask for them once the page knows its skill.
@@ -227,7 +228,7 @@ export function SkillPage() {
     )
   }
   const share = (to: BrandSkillVisibility) => {
-    setSharing(false)
+    setSharing(null)
     if (saving) return
     setSaving(true)
     agent.setSkillSharing(s.n, to).finally(() => setSaving(false)).then(
@@ -242,7 +243,7 @@ export function SkillPage() {
         <span data-sharing-label className="text-md font-medium">{label}</span>
         {mayShare && (
           <Switch on={visibility === 'team'} label={`Share ${s.n} with the whole team`} reason={ownerless ? BRAND_SKILL_NO_OWNER_TEXT : undefined} disabled={saving}
-            onChange={() => (visibility === 'team' ? share('private') : setSharing(true))} />
+            onChange={() => (visibility === 'team' ? share('private') : setSharing({ saved: s.updatedAt ? savedWhen(s.updatedAt) : null, label }))} />
         )}
       </div>
       {help && <p className="mt-1.5 text-sm text-pretty text-muted-foreground">{help}</p>}
@@ -379,9 +380,9 @@ export function SkillPage() {
       )}
       {/* Sharing gives the whole team these instructions, so it asks first and names the saved version (the rev it sends). */}
       {sharing && (() => {
-        const q = shareQuestion(s.updatedAt ? savedWhen(s.updatedAt) : null, label)
+        const q = shareQuestion(sharing.saved, sharing.label)
         return (
-          <GiveQuestion title={q.title} action={q.action} onCancel={() => setSharing(false)} onConfirm={() => share('team')}>{q.text}</GiveQuestion>
+          <GiveQuestion title={q.title} action={q.action} onCancel={() => setSharing(null)} onConfirm={() => share('team')}>{q.text}</GiveQuestion>
         )
       })()}
     </Page>

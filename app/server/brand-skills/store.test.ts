@@ -427,6 +427,9 @@ describe('routes 79, 84 and 85', () => {
     expect(pdf.status).toBe(200)
     expect(pdf.body.body).toMatch(/^# PDF files/)
     expect(pdf.body.tools).toEqual([])
+    // A content version rides beside the date: 16 hex of the served text's hash, stable between reads.
+    expect(pdf.body.version).toMatch(/^[0-9a-f]{16}$/)
+    expect((await route(readSkill, personPrincipal(LEO, 'member'), { path: '/api/skills/pdf', params: { name: 'pdf' } })).body.version).toBe(pdf.body.version)
     const creator = await route(readSkill, personPrincipal(LEO, 'member'), { path: '/api/skills/skill-creator', params: { name: 'skill-creator' } })
     expect(creator.body.body).toMatch(/^# Skill Creator/)
     const dataviz = await route(readSkill, personPrincipal(LEO, 'member'), { path: '/api/skills/dataviz', params: { name: 'dataviz' } })
@@ -510,6 +513,25 @@ describe('sharing (the store and route 87)', () => {
     expect(await share(DANA, 'member', page.body.id, { visibility: 'team', ifRev: page.body.rev })).toMatchObject({ status: 409, body: { error: { code: 'conflict', current: { rev: 2, visibility: 'private' } } } })
     expect(await skillFiles(db, LEO)).toEqual([])
     expect(await auditLines()).toEqual(before)
+  })
+
+  it('a no-op share answers only at the rev asked: an edit between its two reads is a conflict, never rev N+1 for rev N', async () => {
+    const s = await shared(await made(DANA))
+    // The store reads the row, then reads it again to answer; another chat's save lands between the two.
+    const racing = new Proxy(db, {
+      get(target, key) {
+        const v = Reflect.get(target, key) as unknown
+        if (key !== 'prepare') return typeof v === 'function' ? v.bind(target) : v
+        return (sql: string) => {
+          const stmt = target.prepare(sql)
+          if (!sql.startsWith('SELECT s.*')) return stmt
+          return { bind: (...b: unknown[]) => { const bound = stmt.bind(...b); return { first: async (...a: unknown[]) => { await target.prepare('UPDATE brand_skills SET rev = rev + 1 WHERE id = ?').bind(s.id).run(); return (bound.first as (...x: unknown[]) => Promise<unknown>)(...a) } } } }
+        }
+      },
+    })
+    const o = await setSkillVisibility(racing, { id: s.id, visibility: 'team', ifRev: s.rev }, at(DANA))
+    expect(o).not.toHaveProperty('ok')
+    expect(o).toMatchObject({ conflict: { id: s.id } })
   })
 
   it('asking for the state it already has at that rev changes nothing and writes no line; a removed admin, an unknown id or a bad body is refused', async () => {

@@ -28,6 +28,22 @@ This skill ships with the engine your Inhouse agent runs on. The Inhouse team ke
 /** Each of our skills' text as it ships. */
 const TEXTS: Readonly<Record<string, string>> = { dataviz: DATAVIZ_SUMMARY, pdf, word, spreadsheet, slides, 'skill-creator': skillCreator }
 
+const versions = new Map<string, Promise<string>>()
+/**
+ * A built-in's content version: a hash of everything its page serves (instructions now; a skill that ships references
+ * adds them to the served text, so a reference-only edit changes it too). Apart from `changedOn`, the date people read.
+ */
+export function ourSkillVersion(name: string): Promise<string> {
+  const page = ourSkillPage(name)
+  if (!page) return Promise.reject(new Error(`${name} is not one of our skills`))
+  let v = versions.get(name)
+  if (!v) {
+    v = crypto.subtle.digest('SHA-256', new TextEncoder().encode(page.body)).then(h => [...new Uint8Array(h)].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join(''))
+    versions.set(name, v)
+  }
+  return v
+}
+
 /** One of our skills' instructions (no frontmatter), and when they changed; null for a name that isn't ours. */
 export function ourSkillPage(name: string): { body: string; changedAtMs: number } | null {
   const text = Object.hasOwn(TEXTS, name) ? TEXTS[name] : undefined

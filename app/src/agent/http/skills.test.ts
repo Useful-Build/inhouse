@@ -6,6 +6,8 @@
 //  - Delete is sent without the skill's rev, for one of ours, or leaves the skill listed; a refusal leaves it gone;
 //  - sharing (route 87) is sent without the rev of the version the page read, or without the visibility asked for; a refusal leaves
 //    the skill shown as shared; a stale rev doesn't show the skill as the server has it; the no_owner refusal isn't in plain words;
+//  - a delayed refusal (or an older 409) puts back visibility, or the skill, over a newer rev a read has since shown;
+//  - a built-in changed the same day keeps its old instructions in an open tab (the date doesn't move, the version does);
 //  - the Inhouse team cannot read the skills list on start without a grant (route 79 is technical; route 84's text stays grant-gated).
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from './client'
@@ -185,5 +187,53 @@ describe('the client: skills', () => {
     expect(agent.read().skills.find(s => s.n === 'weekly-report')).toMatchObject({ rev: 4, body: '# New' })
     await agent.setSkillSharing('weekly-report', 'team')
     expect(body(calls.filter(c => c.method === 'POST').at(-1)!)).toEqual({ visibility: 'team', ifRev: 4 })
+  })
+
+  test('a delayed refusal leaves a newer rev (a read landed while the write was on its way) as it is', async () => {
+    const path = '/api/skills/brand/bs_AAAAAAAAAAAAAAAAAAAAAA/sharing'
+    let list = [OURS, brand({ visibility: 'private' })]
+    const s = server({ ...reads(), 'GET /api/skills': () => ({ body: list }), [`POST ${path}`]: { status: 400, body: { error: { code: 'invalid', reason: 'team_skill_limit' } } } })
+    let release = () => {}
+    const gate = new Promise<void>(r => { release = r })
+    const slow: typeof fetch = async (i, init) => { if (init?.method === 'POST') await gate; return s.fetch(i, init) }
+    const agent = new HttpAgent({ fetch: slow, now: () => NOW })
+    await agent.whenLoaded()
+    const write = agent.setSkillSharing('weekly-report', 'team')
+    const refused = expect(write).rejects.toMatchObject({ code: 'invalid' })
+    // Someone else changed it meanwhile: the read shows rev 4, shared.
+    list = [OURS, brand({ rev: 4, visibility: 'team' })]
+    await agent.refresh('skills')
+    release()
+    await refused
+    expect(agent.read().skills.find(x => x.n === 'weekly-report')).toMatchObject({ rev: 4, visibility: 'team' })
+  })
+
+  test('a delayed 409 older than the rev on screen does not overwrite it', async () => {
+    const path = '/api/skills/brand/bs_AAAAAAAAAAAAAAAAAAAAAA/sharing'
+    let list = [OURS, brand({ visibility: 'private' })]
+    const s = server({ ...reads(), 'GET /api/skills': () => ({ body: list }), [`POST ${path}`]: { status: 409, body: { error: { code: 'conflict', current: brand({ rev: 3, visibility: 'private' }) } } } })
+    let release = () => {}
+    const gate = new Promise<void>(r => { release = r })
+    const slow: typeof fetch = async (i, init) => { if (init?.method === 'POST') await gate; return s.fetch(i, init) }
+    const agent = new HttpAgent({ fetch: slow, now: () => NOW })
+    await agent.whenLoaded()
+    const refused = expect(agent.setSkillSharing('weekly-report', 'team')).rejects.toMatchObject({ code: 'conflict' })
+    list = [OURS, brand({ rev: 5, visibility: 'team' })]
+    await agent.refresh('skills')
+    release()
+    await refused
+    expect(agent.read().skills.find(x => x.n === 'weekly-report')).toMatchObject({ rev: 5, visibility: 'team' })
+  })
+
+  test("a built-in edited the same day (same date, new version) drops the held instructions on a refresh", async () => {
+    const day = at(Date.UTC(2026, 11, 4))
+    let list = [{ ...OURS, updatedAt: day, version: 'aaaa' }]
+    const { agent } = await loaded({ ...reads(), 'GET /api/skills': () => ({ body: list }), 'GET /api/skills/pdf': { body: { body: '# PDF', tools: [], updatedAt: day, version: 'aaaa' } } })
+    await agent.loadSkill('pdf')
+    await agent.refresh('skills')
+    expect(agent.read().skills.find(x => x.n === 'pdf')).toMatchObject({ body: '# PDF', version: 'aaaa' })
+    list = [{ ...OURS, updatedAt: day, version: 'bbbb' }]
+    await agent.refresh('skills')
+    expect(agent.read().skills.find(x => x.n === 'pdf')!.body).toBeUndefined()
   })
 })

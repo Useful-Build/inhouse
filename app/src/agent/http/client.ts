@@ -639,7 +639,8 @@ export class HttpAgent implements AgentClient {
       const before = new Map(this.s.skills.map(s => [s.n, s]))
       const skills = list.map(s => {
         const old = before.get(s.n)
-        return old?.body !== undefined && old.updatedAt?.ms === s.updatedAt?.ms ? { ...s, body: old.body, tools: old.tools, updatedAt: old.updatedAt } : s
+        // Held only while neither the date nor the content version moved (a same-day edit moves the version).
+        return old?.body !== undefined && old.updatedAt?.ms === s.updatedAt?.ms && old.version === s.version ? { ...s, body: old.body, tools: old.tools, updatedAt: old.updatedAt } : s
       })
       this.patch({ skills })
       this.setStatus('skills', { status: 'ready' })
@@ -1568,7 +1569,7 @@ export class HttpAgent implements AgentClient {
     const page = await readSkillPage(this.http, name)
     // A brand skill's page also carries the rev and sharing of the version it read: the sharing click sends that rev (route 87).
     const read = page.id !== undefined && page.id === s.id && page.rev !== undefined && page.visibility !== undefined ? { rev: page.rev, visibility: page.visibility } : {}
-    this.patch({ skills: this.s.skills.map(x => (x.n === name ? { ...x, ...read, body: page.body, tools: page.tools, updatedAt: page.updatedAt } : x)) })
+    this.patch({ skills: this.s.skills.map(x => (x.n === name ? { ...x, ...read, body: page.body, tools: page.tools, updatedAt: page.updatedAt, version: page.version } : x)) })
   }
   /** Route 85: a brand skill, at its rev. Off the list at once; back (as the server has it) on a refusal. */
   deleteSkill = this.needs((k, name: string): Promise<void> => {
@@ -1604,19 +1605,22 @@ export class HttpAgent implements AgentClient {
     const s = this.s.skills.find(x => x.n === name)
     if (!s || !s.mine || s.id === undefined || s.rev === undefined) return this.refuseLocal('forbidden', "Only your team's own skills can be shared.")
     const { id, rev } = s
-    const change = (st: Slices, now: SkillDef): Slices => ({ ...st, skills: st.skills.map(x => (x.id === id ? { ...x, ...now, body: x.body, tools: x.tools, updatedAt: x.updatedAt } : x)) })
+    const change = (st: Slices, now: SkillDef): Slices => ({ ...st, skills: st.skills.map(x => (x.id === id && !(now.rev !== undefined && x.rev !== undefined && now.rev < x.rev) ? { ...x, ...now, body: x.body, tools: x.tools, updatedAt: x.updatedAt } : x)) })
     return this.write<SkillDef>({
       lane: 'skills',
       apply: st => ({ ...st, skills: st.skills.map(x => (x.id === id ? { ...x, visibility } : x)) }),
       send: () => postSkillSharing(this.http, k, id, visibility, rev).catch((e: unknown) => { throw HttpAgent.sharingRefusal(e, s.madeByMe === true) }),
       done: change,
-      undo: (now, before) => ({ ...now, skills: now.skills.map(x => (x.id === id ? { ...x, visibility: before.skills.find(y => y.id === id)?.visibility ?? x.visibility } : x)) }),
+      // Only the version this write changed goes back: a read that landed meanwhile (a newer rev) holds the server's answer.
+      undo: (now, before) => ({ ...now, skills: now.skills.map(x => (x.id === id && x.rev === rev ? { ...x, visibility: before.skills.find(y => y.id === id)?.visibility ?? x.visibility } : x)) }),
       // A stale rev: the skill as the server has it now, without the instructions read at the old rev, so the page reads
       // them again (route 84) and the next Share sends the rev of the version the person sees.
       onConflict: (st, current) => {
         if (current === null) return { ...st, skills: st.skills.filter(x => x.id !== id) }
         const skill = k.ANSWERS.skill.safeParse(current)
-        return skill.success && skill.data.id === id ? { ...st, skills: st.skills.map(x => (x.id === id ? skill.data : x)) } : st
+        // A delayed 409 older than what is shown (a newer read landed) leaves the newer skill alone.
+        const newer = (x: SkillDef) => skill.success && skill.data.rev !== undefined && x.rev !== undefined && skill.data.rev < x.rev
+        return skill.success && skill.data.id === id ? { ...st, skills: st.skills.map(x => (x.id === id && !newer(x) ? skill.data : x)) } : st
       },
     })
   })

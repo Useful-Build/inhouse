@@ -20,7 +20,7 @@ import { apiError, apiJson } from '../http.ts'
 import type { Handler } from '../routes.ts'
 import type { BrandSkillListed, SkillReader } from '../brand-skills/store.ts'
 import { SKILLS } from '../skills/list.ts'
-import { ourSkillPage } from '../skills/pages.ts'
+import { ourSkillPage, ourSkillVersion } from '../skills/pages.ts'
 
 const SkillsAnswerSchema = z.array(SkillDefSchema)
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
@@ -45,7 +45,7 @@ const memberIdOf = (c: ApiCtx): string | null => (c.principal.kind === 'person' 
 /** A brand skill as the Skills page lists it: its owner (`by`), whether the reader made it, its sharing and its rev. */
 export const brandSkillDef = (s: BrandSkillListed, canChange: boolean, memberId: string | null): SkillDef => ({
   n: s.name, d: s.description, icon: 'menu_book', need: 0, by: s.creator_name ?? 'a former member', used: '', mine: true,
-  updatedAt: instant(s.updated_at_ms), id: s.id, rev: s.rev, canChange, visibility: s.visibility,
+  updatedAt: instant(s.updated_at_ms), version: String(s.rev), id: s.id, rev: s.rev, canChange, visibility: s.visibility,
   madeByMe: memberId !== null && s.created_by === memberId, makerLeft: s.creator_name === null,
 })
 
@@ -54,7 +54,8 @@ export const listSkills: Handler = async c => {
   if (new URL(c.request.url).search !== '') return apiError('invalid')
   const may = changerOf(c)
   const brand = await storesOf(c).brandSkills.list(readerOf(c))
-  return apiJson(SkillsAnswerSchema.parse([...SKILLS, ...brand.map(s => brandSkillDef(s, may(s), memberIdOf(c)))]))
+  const ours = await Promise.all(SKILLS.map(async s => ({ ...s, version: await ourSkillVersion(s.n) })))
+  return apiJson(SkillsAnswerSchema.parse([...ours, ...brand.map(s => brandSkillDef(s, may(s), memberIdOf(c)))]))
 }
 
 /** Route 84: one skill's instructions (no frontmatter), the tools it reads (none of ours reads a connected tool) and when it last changed. */
@@ -62,12 +63,12 @@ export const readSkill: Handler = async c => {
   if (new URL(c.request.url).search !== '') return apiError('invalid')
   const name = c.params.name ?? ''
   const ours = ourSkillPage(name)
-  if (ours) return apiJson(SkillPageSchema.parse({ body: ours.body, tools: [], updatedAt: instant(ours.changedAtMs) }))
+  if (ours) return apiJson(SkillPageSchema.parse({ body: ours.body, tools: [], updatedAt: instant(ours.changedAtMs), version: await ourSkillVersion(name) }))
   if (brandSkillNameProblem(name) !== null) return apiError('not_found')
   const s = await storesOf(c).brandSkills.get(name, readerOf(c))
   if (!s) return apiError('not_found')
   // The id and rev the sharing click sends (route 87), so it shares the version read here.
-  return apiJson(SkillPageSchema.parse({ body: s.body, tools: [], updatedAt: instant(s.updated_at_ms), id: s.id, rev: s.rev, description: s.description, visibility: s.visibility }))
+  return apiJson(SkillPageSchema.parse({ body: s.body, tools: [], updatedAt: instant(s.updated_at_ms), version: String(s.rev), id: s.id, rev: s.rev, description: s.description, visibility: s.visibility }))
 }
 
 /** Route 85: a brand skill at the rev last read. Unknown id 404 before who may; a stale rev is a conflict with the skill as it is. */

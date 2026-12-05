@@ -19,6 +19,11 @@ export const SkillDefSchema = z.object({
   tools: z.array(z.string()).optional(),
   /** When it last changed. */
   updatedAt: InstantSchema.optional(),
+  /**
+   * What the instructions are at, apart from the date shown: a built-in's is a hash of its text, a brand skill's its rev. A
+   * page holding instructions reads them again when this changes (a same-day edit changes it, the day does not).
+   */
+  version: z.string().optional(),
   /** An ask that uses it, for the page's try-it composer. */
   example: z.string().optional(),
   /** The routines that use it, by routine id. */
@@ -48,7 +53,7 @@ export type SkillDef = z.infer<typeof SkillDefSchema>
  * sends this rev to route 87, so it shares exactly the version the person read here.
  */
 export const SkillPageSchema = z.strictObject({
-  body: z.string(), tools: z.array(z.string()), updatedAt: InstantSchema,
+  body: z.string(), tools: z.array(z.string()), updatedAt: InstantSchema, version: z.string().optional(),
   id: z.string().optional(), rev: z.number().int().min(1).optional(), description: z.string().optional(), visibility: BrandSkillVisibilitySchema.optional(),
 })
 export type SkillPage = z.infer<typeof SkillPageSchema>
