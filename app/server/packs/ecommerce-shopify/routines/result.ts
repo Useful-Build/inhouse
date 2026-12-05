@@ -11,7 +11,7 @@ import type { EndSlot, ResultContext, ResultHandler, ResultOutput } from '../../
 import { itemId } from '../../../today/ids.ts'
 import { normaliseResult } from '../../../today/normalise.ts'
 import type { Normalised } from '../../../today/normalise.ts'
-import { brandCurrency, itemUpsert } from '../../../today/result.ts'
+import { brandCurrency, carryForward, earlierFinds, itemUpsert } from '../../../today/result.ts'
 import { fixedWords, incompleteSummary, thingsWords } from '../../../today/words.ts'
 import { plainAnswer } from '../../../../shared/rpc-answer.ts'
 
@@ -65,11 +65,18 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
     return { ...rest, id: await itemId(i.key, slot.local_date), since: instantOrNull(since), foundAt, routineRun: ctx.runId }
   }))
   const statements = items.map(it => itemUpsert(ctx.db, slot, ctx.runId, it, ctx.nowMs))
-  // 5. A bell notice for the team when something was found (a hashed id: the notice id may not hold the slot key's `|`).
-  if (items.length > 0) {
+  // 3b. Incomplete: the earlier run's cards of the kinds this run couldn't read stay on Today (dedupe rule 4).
+  const carry = coverage === 'incomplete' ? carryForward(ctx.db, slot, gaps) : null
+  if (carry !== null) statements.push(carry)
+  // 5. A bell notice for the team only when the run adds an id not yet stored for the date (dedupe rule 7): the day's
+  // first find says what it found, a later check names only its new ones. A hashed id: the notice id may not hold the
+  // slot key's `|`.
+  const { stored, laterCheck } = await earlierFinds(ctx.db, slot, items.map(i => i.id))
+  const fresh = items.filter(i => !stored.has(i.id)).length
+  if (fresh > 0) {
     statements.push(addNotice(ctx.db, {
-      id: await hashId('mc_', `${slot.slot_key}|${items.length}`), audience: 'team', template: 'morning_check_found',
-      fields: { items: items.length }, icon: 'alert', link: { to: 'page', page: 'today' }, atMs: ctx.nowMs, waiting: true,
+      id: await hashId('mc_', `${slot.slot_key}|${fresh}`), audience: 'team', template: laterCheck ? 'check_found_later' : 'morning_check_found',
+      fields: { items: fresh }, icon: 'alert', link: { to: 'page', page: 'today' }, atMs: ctx.nowMs, waiting: true,
     }))
   }
   const base = { statements, normalised: counts }

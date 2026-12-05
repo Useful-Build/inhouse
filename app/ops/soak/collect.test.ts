@@ -98,8 +98,9 @@ describe('bell notices', () => {
     expect(runChecks(await collectDay(db, DAY, NOW)).bell_notices.status).toBe('clean')
   })
   describe('morning notices, per ended slot', () => {
-    const items = (key: string, n: number) => { for (let i = 0; i < n; i++) run(`INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms) VALUES (?, 'k', ?, ?, 1, 'r', '{}', 1)`, `${key}-${i}`, DAY, key) }
-    const mc = async (key: string, n: number, at = T + 7 * HOUR) => notice(await hashId('mc_', `${key}|${n}`), 'morning_check_found', at, null, JSON.stringify({ items: n }))
+    /** `n` items the slot stored first. */
+    const items = (key: string, n: number) => { for (let i = 0; i < n; i++) run(`INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms, first_slot_key) VALUES (?, 'k', ?, ?, 1, 'r', '{}', 1, ?)`, `${key}-${i}`, DAY, key, key) }
+    const mc = async (key: string, n: number, at = T + 7 * HOUR, template = 'morning_check_found') => notice(await hashId('mc_', `${key}|${n}`), template, at, null, JSON.stringify({ items: n }))
     it('one notice for a slot that saved items is clean', async () => {
       const key = slot({}); items(key, 2); await mc(key, 2)
       const e = await collectDay(db, DAY, NOW)
@@ -119,6 +120,18 @@ describe('bell notices', () => {
       expect(runChecks(await collectDay(db, DAY, NOW)).bell_notices.status).toBe('clean')
       notice('mc_stray', 'morning_check_found', T + 9 * HOUR, null, '{"items":4}')
       expect(runChecks(await collectDay(db, DAY, NOW)).bell_notices).toMatchObject({ status: 'unclean', detail: '0 lost, 1 doubled' })
+    })
+    it('a later slot that only re-found earlier items needs no notice; its own new finds take the later-find template', async () => {
+      // The later run re-found a's two: the same rows, now b's, still first stored by a.
+      const a = slot({}), b = slot({ due: T + 8 * HOUR }); items(a, 2); await mc(a, 2); run('UPDATE today_items SET slot_key = ? WHERE slot_key = ?', b, a)
+      const e = await collectDay(db, DAY, NOW)
+      expect(e.bell?.morning).toEqual([{ items: 2, notices: 1 }, { items: 0, notices: 0 }])
+      expect(runChecks(e).bell_notices.status).toBe('clean')
+      run(`INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms, first_slot_key) VALUES ('new-1', 'k', ?, ?, 1, 'r', '{}', 1, ?)`, DAY, b, b)
+      expect(runChecks(await collectDay(db, DAY, NOW)).bell_notices).toMatchObject({ status: 'unclean', detail: '1 lost, 0 doubled' })
+      await mc(b, 1, T + 8 * HOUR, 'check_found_later')
+      expect((await collectDay(db, DAY, NOW)).bell?.morning).toEqual([{ items: 2, notices: 1 }, { items: 1, notices: 1 }])
+      expect(runChecks(await collectDay(db, DAY, NOW)).bell_notices.status).toBe('clean')
     })
     it('a slot with no items needs no notice', async () => {
       slot({})
@@ -256,9 +269,9 @@ describe('days still in flight (dayPending)', () => {
     expect(await dayPending(db, DAY, EOD + HOUR)).toBeNull()
   })
   it('an open catch-up window defers the day: the longest catch_up_within_min of an enabled catch-up routine after the day ends', async () => {
-    // the seeded morning routine catches up within 360 minutes
-    expect(await dayPending(db, DAY, EOD + 359 * 60_000)).toMatch(/catch-up/)
-    expect(await dayPending(db, DAY, EOD + 360 * 60_000)).toBeNull()
+    // the seeded store check catches up within 240 minutes (0900; it was 360)
+    expect(await dayPending(db, DAY, EOD + 239 * 60_000)).toMatch(/catch-up/)
+    expect(await dayPending(db, DAY, EOD + 240 * 60_000)).toBeNull()
   })
   it('a disabled routine does not hold a day', async () => {
     sqlite.exec('UPDATE routines SET enabled = 0')

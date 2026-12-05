@@ -60,7 +60,7 @@ export const reads = (o: { chats?: unknown[]; models?: unknown; usage?: unknown;
   // P4 W2: route 52.
   'GET /api/routines': { body: o.routines ?? { routines: [], deleted: [], enabled: {} } },
   // P4 W3: route 57.
-  'GET /api/today': { body: o.today ?? { items: [], aside: {} } },
+  'GET /api/today': { body: o.today ?? { items: [], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null } } },
   // P6a W3: routes 79 and 80.
   'GET /api/skills': { body: [] },
   'GET /api/team-requests?view=window': { body: { items: o.requests ?? [] } },

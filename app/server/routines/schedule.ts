@@ -88,8 +88,16 @@ export function freqAndDay(mask: number, monthDay: number | null = null): { freq
 
 const list = (items: readonly string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`)
 
-/** The schedule in words for the agent: "Every day at 06:00", "Weekdays at 06:00 and 14:00", "Mondays and Thursdays at 06:00", "On the 5th of every month at 06:00". */
-export function scheduleWords(mask: number, time: string | readonly string[], monthDay: number | null = null): string {
+/**
+ * The schedule in words for the agent: "Every day at 06:00", "Weekdays at 06:00 and 14:00", "Mondays and Thursdays at
+ * 06:00", "On the 5th of every month at 06:00". With `moreDaysMask` (0900) the later times name their own days: "Every
+ * day at 06:00, and weekdays also at 13:00 and 18:00".
+ */
+export function scheduleWords(mask: number, time: string | readonly string[], monthDay: number | null = null, moreDaysMask: number | null = null): string {
+  if (moreDaysMask !== null && typeof time !== 'string' && time.length > 1) {
+    const later = moreDaysMask === DAILY ? 'every day' : moreDaysMask === WEEKDAYS ? 'weekdays' : list(dayNames(moreDaysMask).map(n => `${n}s`))
+    return `${scheduleWords(mask, time[0], monthDay)}, and ${later} also at ${list(time.slice(1))}`
+  }
   const at = typeof time === 'string' ? time : list(time)
   if (monthDay !== null) return `On the ${monthDayWords(monthDay)} of every month at ${at}`
   if (mask === DAILY) return `Every day at ${at}`

@@ -1,7 +1,7 @@
 // The morning check's result, normalised then checked (p4-w3.md section 3, step 2). The SDK checks only the reduced wire
 // schema, so cosmetic overruns are fixed here and counted, never failed; a structural error is `invalid_result`.
-import { GAP_AREAS, ITEMS_MAX, MorningCheckResultSchema, TOO_MANY } from '../../shared/contract/today.ts'
-import type { MorningCheckResult } from '../../shared/contract/today.ts'
+import { GAP_AREAS, ITEMS_MAX, MorningCheckResultSchema, PROBLEM_KEYS, PROBLEM_KINDS, TOO_MANY } from '../../shared/contract/today.ts'
+import type { MorningCheckResult, ProblemKey } from '../../shared/contract/today.ts'
 
 export interface Normalised {
   /** Strings cut to their maximum (ending `…`). */
@@ -14,6 +14,18 @@ export interface Normalised {
   overflow: number
   /** Costs nulled for a currency other than the brand's (the item stays). */
   costsRemoved: number
+  /** Keys of the form `<kind>-<suffix>` put back to their kind (`low-stock-mc-low` is `low-stock`). */
+  rekeyed: number
+  /** Items whose area or severity wasn't their kind's, set to it. */
+  corrected: number
+}
+
+const isKind = (key: string): key is ProblemKey => (PROBLEM_KEYS as readonly string[]).includes(key)
+/** The kind a key names: itself, or the longest kind it starts with followed by `-`. Null when it names none. */
+export function kindOf(key: string): ProblemKey | null {
+  if (isKind(key)) return key
+  const matches = PROBLEM_KEYS.filter(k => key.startsWith(`${k}-`))
+  return matches.length === 0 ? null : matches.reduce((a, b) => (b.length > a.length ? b : a))
 }
 
 /** The gaps a stored result may name: the five areas and the server's `too_many`. */
@@ -40,7 +52,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 
 export function normaliseResult(raw: unknown, brandCurrency: string): Checked {
   if (!isObject(raw)) return { invalid: true }
-  const counts: Normalised = { truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0 }
+  const counts: Normalised = { truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0 }
   const fit = (v: unknown, max: number): unknown => {
     if (typeof v !== 'string' || v.length <= max) return v
     counts.truncated++
@@ -55,12 +67,28 @@ export function normaliseResult(raw: unknown, brandCurrency: string): Checked {
         kept.push(it)
         continue
       }
-      if (typeof it.key === 'string' && seen.has(it.key)) {
+      // The key is the kind: a suffixed one goes back to its kind (counted); any other stays and fails the schema.
+      const kind = typeof it.key === 'string' ? kindOf(it.key) : null
+      const key = kind ?? it.key
+      if (kind !== null && kind !== it.key) counts.rekeyed++
+      if (typeof key === 'string' && seen.has(key)) {
         counts.deduped++
         continue
       }
-      if (typeof it.key === 'string') seen.add(it.key)
-      const next: Record<string, unknown> = { ...it }
+      if (typeof key === 'string') seen.add(key)
+      const next: Record<string, unknown> = { ...it, key }
+      // The area is the kind's; a severity the kind doesn't take becomes its first.
+      if (kind !== null) {
+        const k = PROBLEM_KINDS[kind]
+        if (next.area !== k.area) {
+          next.area = k.area
+          counts.corrected++
+        }
+        if (!(k.sevs as readonly unknown[]).includes(next.sev)) {
+          next.sev = k.sevs[0]
+          counts.corrected++
+        }
+      }
       for (const [field, max] of Object.entries(ITEM_MAX)) if (field in next) next[field] = fit(next[field], max)
       if (Array.isArray(it.found)) {
         const rows = it.found.filter(r => Array.isArray(r) && r.length === 2 && r.every(c => typeof c === 'string'))

@@ -44,6 +44,12 @@ Today: failed morning check (product)
   Expected: if the previous local date's latest check failed, its card is still visible (before the deadline on a due day, all day on a day off, never from two days back, never with no routine). A morning with no known failure stays empty before the deadline. After the deadline, a missing check shows the usual "hasn't run today" card.
   Covered:  server/today/view.test.ts
 
+Today: three store checks a day (product, Today build 2 PR 1)
+  Path:     Today, the bell, Activity, `GET /api/today`
+  Selector: the cards of the shown run; the "hasn't run" card; the bell's check notices
+  Expected: the "Store check" (formerly the morning check; migration 0900 moves the seeded row unless an admin changed its times or day of the month) runs daily at 06:00 and on weekdays also at 13:00 and 18:00 in the brand's zone (`more_days_mask`; any schedule edit clears it), catching up for 4 hours. A card's key is its problem kind (8 kinds; `<kind>-<suffix>` is put back to its kind, any other key is invalid; the kind sets the area and corrects a severity it doesn't take). One card per kind a day: a later run updates its text and sources and keeps its first time (`draftedAt`); a kind a later complete run doesn't find leaves; an incomplete later run keeps the earlier cards of the kinds read from the areas it couldn't read; a failed or invalid run changes nothing; snooze and "Not a problem" hold for the day. The bell rings only for ids not yet stored that day ("The store check found N things" first, then "A later check found N new"). Past a later time's deadline with no run, the card names that time ("The 1:00 PM check hasn't run"). `GET /api/today` adds `newAt` (cards a later check of today found first, with when) and `check: { lastAt, nextAt }` (the shown run's end and the schedule's next time; null when the check is off; a check that is on with no time in 32 days fails loud). The client's use of `newAt` and `check` waits for Today build 1.
+  Covered:  server/today/checks.test.ts (incl. the dedupe model property), server/today/view.test.ts, server/today/normalise.test.ts, server/routines/slots.more-days.test.ts, server/migrations/0900.test.ts, server/routines/store.test.ts, ops/soak/collect.test.ts, e2e/api/today.spec.ts
+
 Today: snooze and dismiss
   Path:     Today -> card "···" menu -> Snooze or Dismiss
   Selector: card menu items, Approvals badge

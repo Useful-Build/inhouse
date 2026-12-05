@@ -1,6 +1,7 @@
 // The morning check's shared Today helpers (p4-w3.md section 3). The handler itself is the Shopify pack's
 // (packs/ecommerce-shopify/routines/result.ts); the store reads the brand's currency and the item upsert from here.
-import type { TodayItem } from '../../shared/contract/today.ts'
+import { PROBLEM_KEYS, PROBLEM_KINDS } from '../../shared/contract/today.ts'
+import type { ProblemKey, TodayItem } from '../../shared/contract/today.ts'
 import type { EndSlot } from '../routines/results.ts'
 
 /** The brand's currency as an ISO code: `s:currency` holds a label such as `USD ($)`; unset is the default, USD. */
@@ -10,11 +11,55 @@ export async function brandCurrency(db: D1Database): Promise<string> {
   return typeof value === 'string' && /^[A-Z]{3}\b/.test(value) ? value.slice(0, 3) : 'USD'
 }
 
-/** One item's idempotent upsert: an older slot never overwrites a newer one's row (both ordered by (local_date, claimed_at_ms)). */
+/**
+ * One item's idempotent upsert: an older slot never overwrites a newer one's row (both ordered by (local_date,
+ * claimed_at_ms)). `first_slot_key` and `created_at_ms` are the first insert's: a later run updates the card, not when it
+ * was first found (Today build 2, dedupe rule 2).
+ */
 export const itemUpsert = (db: D1Database, slot: Pick<EndSlot, 'slot_key' | 'local_date' | 'claimed_at_ms'>, runId: string, item: TodayItem, nowMs: number): D1PreparedStatement =>
   db.prepare(
-    `INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms, first_slot_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (id) DO UPDATE SET item_json = excluded.item_json, slot_key = excluded.slot_key, claimed_at_ms = excluded.claimed_at_ms,
         run_id = excluded.run_id
       WHERE excluded.local_date = today_items.local_date AND excluded.claimed_at_ms > today_items.claimed_at_ms`,
-  ).bind(item.id, item.key, slot.local_date, slot.slot_key, slot.claimed_at_ms, runId, JSON.stringify(item), nowMs)
+  ).bind(item.id, item.key, slot.local_date, slot.slot_key, slot.claimed_at_ms, runId, JSON.stringify(item), nowMs, slot.slot_key)
+
+/** A run Today may show: ended clean, or ended `incomplete` (the same rule as view.ts `valid`). */
+const VALID_SLOT = "state = 'ended' AND (failure IS NULL OR failure = 'incomplete')"
+
+/** The kinds read from any of these store areas (`PROBLEM_KINDS[k].reads`). */
+export const kindsReadFrom = (areas: readonly string[]): ProblemKey[] =>
+  PROBLEM_KEYS.filter(k => PROBLEM_KINDS[k].reads.some(a => areas.includes(a)))
+
+/**
+ * Dedupe rule 4: an incomplete run keeps the earlier cards it couldn't re-read. The previous shown run of the same local
+ * date (the newest valid slot claimed before this one) hands its items of the kinds read from `gaps` to this slot, so
+ * Today, which shows one run's items, still lists them. Runs after the item upserts in the same batch: a card this run
+ * found itself is already this slot's and isn't touched. The rows keep their run and text (what found them).
+ */
+export function carryForward(db: D1Database, slot: Pick<EndSlot, 'slot_key' | 'routine_id' | 'local_date' | 'claimed_at_ms'>, gaps: readonly string[]): D1PreparedStatement | null {
+  const kinds = kindsReadFrom(gaps)
+  if (kinds.length === 0) return null
+  return db.prepare(
+    `UPDATE today_items SET slot_key = ?, claimed_at_ms = ?
+      WHERE local_date = ? AND key IN (${kinds.map(() => '?').join(', ')}) AND slot_key = (
+        SELECT slot_key FROM routine_slots WHERE routine_id = ? AND local_date = ? AND ${VALID_SLOT} AND claimed_at_ms < ?
+          ORDER BY claimed_at_ms DESC LIMIT 1)`,
+  ).bind(slot.slot_key, slot.claimed_at_ms, slot.local_date, ...kinds, slot.routine_id, slot.local_date, slot.claimed_at_ms)
+}
+
+/**
+ * Dedupe rule 7's reads, before the batch: which of these ids are already stored for the date, and whether a valid run
+ * of the same routine and date ended before this slot (then a find is a later check's).
+ */
+export async function earlierFinds(db: D1Database, slot: Pick<EndSlot, 'routine_id' | 'local_date' | 'claimed_at_ms'>, ids: readonly string[]): Promise<{ stored: Set<string>; laterCheck: boolean }> {
+  const stored = new Set<string>()
+  // D1 binds at most 100 parameters per statement; a result has at most 10 items.
+  if (ids.length > 0) {
+    const rows = await db.prepare(`SELECT id FROM today_items WHERE local_date = ? AND id IN (${ids.map(() => '?').join(', ')})`).bind(slot.local_date, ...ids).all<{ id: string }>()
+    for (const r of rows.results) stored.add(r.id)
+  }
+  const earlier = await db.prepare(`SELECT 1 AS one FROM routine_slots WHERE routine_id = ? AND local_date = ? AND ${VALID_SLOT} AND claimed_at_ms < ? LIMIT 1`)
+    .bind(slot.routine_id, slot.local_date, slot.claimed_at_ms).first<{ one: number }>()
+  return { stored, laterCheck: earlier !== null }
+}

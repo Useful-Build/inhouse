@@ -16,6 +16,8 @@ export interface Schedule {
   more_times?: string | null
   /** The day of the month, 1 to 28 or -1 for the last (S-44). Null or absent: the weekday mask rules, as before. */
   month_day?: number | null
+  /** The weekdays the later times (`more_times`) run on, bits as `days_mask` (0900). Null or absent: every day the routine runs. */
+  more_days_mask?: number | null
 }
 
 export interface Slot {
@@ -107,6 +109,9 @@ export const timesOf = (r: Schedule): string[] => {
   const first = scheduledTime(r)
   return r.more_times ? [first, ...r.more_times.split(',')].sort() : [first]
 }
+/** The times of one local date the routine runs on: the later ones only on a `more_days_mask` day (all of them when it's null). */
+export const timesOn = (r: Schedule, date: string): string[] =>
+  r.more_days_mask === undefined || r.more_days_mask === null || (r.more_days_mask & (1 << weekdayBit(date))) !== 0 ? timesOf(r) : [scheduledTime(r)]
 /** How far ahead a "next run" looks: the longest gap between two runs is a month (day 28 or the last day), plus a day's slack. */
 export const NEXT_WITHIN_MS = 32 * DAY
 
@@ -116,7 +121,6 @@ export const NEXT_WITHIN_MS = 32 * DAY
  */
 export function slotsDue(r: Schedule & { id: string }, tz: string, fromMs: number, toMs: number, zone: ZoneFn = intlZone(tz)): Slot[] {
   if (toMs <= fromMs) return []
-  const times = timesOf(r)
   const last = zone(toMs).date
   const out: Slot[] = []
   // Instants already taken: two times that a spring-forward gap moves onto one instant (02:00 and 03:00 both due 03:00)
@@ -125,7 +129,7 @@ export function slotsDue(r: Schedule & { id: string }, tz: string, fromMs: numbe
   // From the day before `fromMs`'s local date: a skipped time can carry a slot's instant past its own date.
   for (let date = prevDate(zone(fromMs).date); date <= last; date = nextDate(date)) {
     if (!runsOn(r, date)) continue
-    for (const time of times) {
+    for (const time of timesOn(r, date)) {
       const dueAtMs = instantOf(zone, date, time)
       if (taken.has(dueAtMs)) continue
       taken.add(dueAtMs)
@@ -142,14 +146,13 @@ export function slotsDue(r: Schedule & { id: string }, tz: string, fromMs: numbe
 export function nextSlot(r: Schedule & { id: string }, tz: string, fromMs: number, withinMs: number, zone: ZoneFn = intlZone(tz)): Slot | null {
   const toMs = fromMs + withinMs
   if (toMs <= fromMs) return null
-  const times = timesOf(r)
   const last = zone(toMs).date
   // A date's slots come in time order and an instant never runs backwards with its wall time, so the first hit is the earliest.
   // An instant already seen (a gap moved two times onto it) belongs to the earlier time's key, as in `slotsDue`.
   const taken = new Set<number>()
   for (let date = prevDate(zone(fromMs).date); date <= last; date = nextDate(date)) {
     if (!runsOn(r, date)) continue
-    for (const time of times) {
+    for (const time of timesOn(r, date)) {
       const dueAtMs = instantOf(zone, date, time)
       if (taken.has(dueAtMs)) continue
       taken.add(dueAtMs)
