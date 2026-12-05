@@ -19,9 +19,27 @@
 // punctuation GFM leaves out of a link left outside it. The part of a link the renderer never shows as text, its
 // `(destination "title")`, is left out of the two text scans: the parser read it.
 //
+// The chat draws one node after another with nothing between them, so an address can run on from one node into the
+// next (#921's leak, seed -203137931): `[https://host/?d=](x)secret` is a link's label and a text to the parser, and one
+// run of characters, `https://host/?d=secret`, on the page. So the text is read a third way, as the renderer draws it
+// (`piecesOf`, shared/markdown-pieces.ts, the reading the typed-link check uses): each node's text in order, and a bare
+// address that runs across two or more of them is a place: the part of it in the node it starts in (with that gone, no
+// address runs on into the rest). The renderer makes three choices by host, so the text is drawn each way they combine
+// (eight at most, one when it has no web link and no image): each web
+// link's address shown after its label or not (`label (address)`, for a link the chat won't open), each image's text
+// shown or not (an image the chat loads), and an image with no text drawn as its address or as nothing. Each choice is
+// made for the whole text at once: a text whose hosts are part listed and part not can draw a mix of these, which is
+// not read (FEATURE_MAP.md S-26).
+//
+// More than `JAMMED_MAX` addresses in one run of characters with no space (`https://a,https://b,...`) are one place that
+// can't be read: each start reads on to the run's end, so reading them all is quadratic. That run is removed, not the
+// answer. (Links written back to back, `[1](a)[2](b)`, are not such a run: each address ends at its `)`.)
+//
 // Places that overlap are one place: replaced whole when any of its forms leaks. A form that names the web but won't
 // parse can't be checked: it counts as leaking (fail closed). Everything that resolves to the app's own page (a relative
-// path, `#note`) or to another scheme (`mailto:`) isn't a web address and isn't checked. A place the parser produced
+// path, `#note`) or to another scheme (`mailto:`) isn't a web address and isn't checked: the chat never opens a `mailto:`
+// link (its sanitizer keeps only listed https hosts), and an email address shown as text is the answer itself (a
+// customer's email in an answer about their order), not a place data leaves by. A place the parser produced
 // with no position of its own (GFM's second pass over a text) is found in the text around it, or that whole text is
 // the place.
 //
@@ -29,13 +47,17 @@
 // with `ANSWER_REMOVED`):
 // - the parser is fast on ordinary text and quadratic on hostile text (thousands of nested `*`, `[` or `>`), so a text
 //   is parsed only when `parseCost`, a bound on the parser's time computed from the text in one pass, fits what is left
-//   of the batch's `PARSE_BUDGET`. A text with no `http:`, `https:` or `www.` in it (written or decoded), and no `//` in
-//   a text that could hold a link, has no address and is never parsed (`mayHoldAddress`);
+//   of the batch's `PARSE_BUDGET`, and no line of it opens more than `PARSE_MAX_DEPTH` quotes and list items (past
+//   that the parser takes up to four times `parseCost`, then runs out of stack). A text with no `http:`, `https:` or
+//   `www.` in it (written or decoded), and no `//` in a text that could hold a link, is never parsed
+//   (`mayHoldAddress`): it has no link, no image and no address written whole. An address whose scheme is itself cut
+//   by markup (`htt**p**s://host`) is text the chat never links or loads, and such a text is not read;
 // - everything else is linear and charged step by step against `workBudget`, the merge included.
 import { decodeNamedCharacterReference } from 'decode-named-character-reference'
 import { fromMarkdown, type CompileContext, type Extension, type Token } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
+import { piecesOf, type Node as DrawnNode, type Piece } from './markdown-pieces.ts'
 import { keepBareGreaterThan } from './markdown-quote.ts'
 
 export const LINK_REMOVED = '[link removed]'
@@ -184,7 +206,9 @@ const squeeze = (text: string) => text.replace(/[\t\n\r]/g, '')
  * Whether `text` can hold a web address at all, read in one pass with no parser: `http:`, `https:` or `www.` (any case)
  * in the text as written or as CommonMark decodes it, or two slashes (or backslashes) in a text that could hold a link
  * destination (`](` or `]:`), which is how an address with no scheme names a host. Tabs and line breaks are dropped
- * first, as the URL parser drops them. A text this turns away has no place a scan would find, so it is never parsed.
+ * first, as the URL parser drops them. A text this turns away has no link, no image and no address written whole, so
+ * it is never parsed. (What it can hold is an address whose scheme is cut by markup, `htt**p**s://host`: the chat shows
+ * that as text and never links or loads it, and it is not read.)
  */
 export function mayHoldAddress(text: string): boolean {
   const written = squeeze(text)
@@ -256,6 +280,37 @@ export function parseCost(text: string): number {
   return 5 * runs + marks * n + 1250 * n
 }
 
+/**
+ * The deepest nesting of quotes and list items one line of a parsed text may open. `parseCost` counts a list marker as
+ * one mark, and the parser does more per marker the deeper they stack on a line (`- - - - ...`): measured against the
+ * bound, 200 markers take 2.3 times it, 1,000 take 3.6 times, 2,000 take 4 times (a fifteenth of the budget, close to
+ * a second of parsing), and 2,700 overflow the parser's stack. At this depth and under, a text that fills the budget
+ * takes the parser an eighth of the bound or less (lists nested by indentation, a marker a line, are inside it at any
+ * depth: their indentation is counted). No ordinary text nests a tenth as deep.
+ */
+export const PARSE_MAX_DEPTH = 100
+
+/** The most quote and list markers any line of `text` opens with (`>`, `-`, `*`, `+`, `1.` or `1)`, each before a space). */
+export function containerDepth(text: string): number {
+  let most = 0
+  let depth = 0
+  let start = true
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!
+    if (c === '\n' || c === '\r') { depth = 0; start = true; continue }
+    if (!start || c === ' ' || c === '\t') continue
+    const after = (j: number) => j >= text.length || ' \t\r\n'.includes(text[j]!)
+    let j = i
+    while (j < text.length && j - i < 9 && text[j]! >= '0' && text[j]! <= '9') j++
+    if (c === '>') depth++
+    else if ('-*+'.includes(c) && after(i + 1)) depth++
+    else if (j > i && (text[j] === '.' || text[j] === ')') && after(j + 1)) { depth++; i = j }
+    else start = false
+    most = Math.max(most, depth)
+  }
+  return most
+}
+
 /** A node of the parser's tree (mdast), read by shape: its string fields are what the renderer shows or puts in an attribute. */
 interface TreeNode {
   type: string
@@ -319,8 +374,18 @@ const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u
 const namesSomething = (c: number, character: string) =>
   c < 128 ? (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) : (c >= 0xd800 && c <= 0xdfff) || LETTER_OR_DIGIT.test(character)
 
+/**
+ * The most bare addresses read in one run of characters with no space. Each reads on to the run's end, so `k` of them
+ * take `k` readings of the run, and a scan's work budget covers about 20 evenly spaced ones (27 before the text was
+ * also read as drawn; one more made the whole answer overflow): past this many the run is one place that can't be read
+ * (`jammed`), which is removed, and none of its addresses is read.
+ */
+export const JAMMED_MAX = 16
+/** A bare address in a view. `jammed`: the whole run it starts, which holds more addresses than are read one by one. */
+interface BareSpan { start: number; end: number; jammed?: true }
+
 /** The bare addresses in one view, as spans of the view: linear, with every step charged to the budget. */
-function bareSpans(view: string, charge: (n: number) => void): { start: number; end: number }[] {
+function bareSpans(view: string, charge: (n: number) => void): BareSpan[] {
   const n = view.length
   // Where the run from each position ends (`endsAddress`: remark-gfm links a bare address in a decoded text node that
   // far, a `<` included), and running counts of each bracket and of the letters and digits.
@@ -336,7 +401,12 @@ function bareSpans(view: string, charge: (n: number) => void): { start: number; 
   }
   charge(8 * n)
   const count = (b: string, s: number, e: number) => counts[b]![e]! - counts[b]![s]!
-  const spans: { start: number; end: number }[] = []
+  const spans: BareSpan[] = []
+  // The run being read (where it ends) and where its addresses start in `spans`.
+  let run = -1
+  let runAt = 0
+  // A run with too many addresses is one place, from its first address to its end (a later one may end after the first does).
+  const endRun = () => { if (spans.length - runAt > JAMMED_MAX) spans.splice(runAt, spans.length - runAt, { start: spans[runAt]!.start, end: run, jammed: true }) }
   for (const m of view.matchAll(BARE_START)) {
     const s = m.index
     let end = stop[s]!
@@ -351,16 +421,23 @@ function bareSpans(view: string, charge: (n: number) => void): { start: number; 
     }
     // A scheme with no letter or digit after it, in any script ("https:" in a sentence), names no address.
     if (end <= s + m[0].length || alnum[end]! - alnum[s + m[0].length]! === 0) continue
+    if (stop[s]! !== run) {
+      endRun()
+      run = stop[s]!
+      runAt = spans.length
+    }
     spans.push({ start: s, end })
   }
+  endRun()
   return spans
 }
 
-/** The first index of `list` (ascending) that is at least `value`. */
-function lowerBound(list: Int32Array, length: number, value: number): number {
+/** The first index of `list` (ascending) that is at least `value`: each halving is a step charged to the budget. */
+function lowerBound(list: Int32Array, length: number, value: number, charge: (n: number) => void): number {
   let lo = 0
   let hi = length
   while (lo < hi) {
+    charge(1)
     const mid = (lo + hi) >> 1
     if (list[mid]! < value) lo = mid + 1
     else hi = mid
@@ -406,6 +483,8 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
     charge(4 * spelling.length)
     return formsOf(spelling)
   }
+  /** A bare address's forms: its spelling's, or one that can't be read for a jammed run (fail closed). */
+  const formsAt = (l: BareSpan, spelling: string): AddressForm[] => (l.jammed ? [{ text: spelling, url: null }] : formsFor(spelling))
   try {
     charge(2 * text.length)
     if (options.always !== true && !mayHoldAddress(text)) return { candidates: [], steps, overflow: false }
@@ -422,9 +501,9 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
     back[source.length] = at
     if (at !== text.length) throw new Unmapped()
 
-    charge(text.length)
+    charge(2 * text.length)
     const cost = parseCost(source)
-    if (cost > parseLeft.left) throw new Overflow()
+    if (cost > parseLeft.left || containerDepth(source) > PARSE_MAX_DEPTH) throw new Overflow()
     parseLeft.left -= cost
     const skipped = options.skipped ?? skippedByParser(source)
     let parsed: ReturnType<typeof parseMarkdown>
@@ -494,7 +573,7 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
         let viewFrom = 0
         for (const l of literals) {
           const literal = value.slice(l.start, l.end)
-          const forms = formsFor(literal)
+          const forms = formsAt(l, literal)
           if (forms.length === 0) continue
           let s = 0
           let e = raw.length
@@ -511,7 +590,7 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
             if (inRaw >= 0) {
               s = inRaw
               e = inRaw + literal.length
-              viewFrom = lowerBound(view.from, view.text.length, e)
+              viewFrom = lowerBound(view.from, view.text.length, e, charge)
             }
           }
           placeAt(a + s, a + e, forms)
@@ -520,8 +599,11 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
     }
     // Depth first with a list, not recursion: the tree is as deep as the text nests.
     const todo: { node: TreeNode; span: Span }[] = [{ node: tree, span: [0, source.length] }]
+    /** Where each node is in the source, for the drawn text below. */
+    const spanOf = new Map<object, Span>()
     while (todo.length > 0) {
       const { node, span } = todo.pop()!
+      spanOf.set(node, span)
       visit(node, span)
       const children = node.children
       if (!Array.isArray(children) || children.length === 0) continue
@@ -580,10 +662,14 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
       charge(resources.length + text.length)
       const parts: string[] = []
       let done = 0
-      for (const [s, e] of [...resources].sort((x, y) => x[0] - y[0])) {
+      let before = 0
+      // In the order the parser gave them, which is the text's own (no sort to meter): one out of order isn't a span
+      // the parser read here.
+      for (const [s, e] of resources) {
         // What is blanked is a link's `(` to its `)`, where the parser read them: anything else would hide text from this scan.
         inSource(s, e)
-        if (source[s] !== '(' || source[e - 1] !== ')') throw new Unmapped()
+        if (s < before || source[s] !== '(' || source[e - 1] !== ')') throw new Unmapped()
+        before = s
         const start = Math.max(back[s]!, done)
         const end = back[e]!
         if (end <= start) continue
@@ -593,14 +679,74 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
       parts.push(text.slice(done))
       shown = parts.join('')
     }
-    for (const l of bareSpans(shown, charge)) place(l.start, l.end, formsFor(text.slice(l.start, l.end)))
+    for (const l of bareSpans(shown, charge)) place(l.start, l.end, formsAt(l, text.slice(l.start, l.end)))
     charge(2 * shown.length)
     const view = decodedView(shown)
     if (view.text !== shown) {
       for (const l of bareSpans(view.text, charge)) {
         const start = view.from[l.start]!
         const end = view.to[l.end - 1]!
-        place(start, end, [...formsFor(text.slice(start, end)), ...formsFor(view.text.slice(l.start, l.end))])
+        place(start, end, [...formsAt(l, text.slice(start, end)), ...formsAt(l, view.text.slice(l.start, l.end))])
+      }
+    }
+
+    // 3. The text as the chat draws it, one node after another: a bare address that runs from one node into the next
+    // (a link's label, an image's text, a shown address, then the text after it). One inside a single node was read
+    // above. The place is the address's part in the node it starts in, found through the node's own decoding, or the
+    // whole node (a link for its shown address, an image, a text the decoding doesn't give back). Each drawing is linear.
+    const pieces = piecesOf(tree as unknown as DrawnNode).pieces
+    charge(pieces.length)
+    // The renderer's choices: a link's shown address, an image's text, an image with no text (its address, or nothing).
+    const choiceOf = (p: Piece) => (p.shown ? 'shown' : p.group === 'src' ? 'src' : p.group !== undefined && p.group !== 'html' ? 'alt' : null)
+    const choices = [...new Set(pieces.flatMap(p => choiceOf(p) ?? []))]
+    const views = new Map<Piece, View | null>()
+    /** Where a piece's text is in the source, from its character `from` to its end. */
+    const tailOf = (p: Piece, from: number): Span => {
+      const span = spanOf.get(p.node)
+      if (span === undefined) throw new Unmapped()
+      if (p.shown || p.group !== undefined) return span
+      let view = views.get(p)
+      if (view === undefined) {
+        charge(3 * (span[1] - span[0]))
+        const decoded = decodedView(source.slice(span[0], span[1]))
+        view = asParsed(decoded.text) === p.text ? decoded : null
+        views.set(p, view)
+      }
+      return view === null ? span : [span[0] + view.from[from]!, span[1]]
+    }
+    for (let made = 0; made < 1 << choices.length; made++) {
+      const kept = pieces.filter(p => {
+        const choice = choiceOf(p)
+        return choice === null || (made & (1 << choices.indexOf(choice))) !== 0
+      })
+      let length = 0
+      for (const p of kept) length += p.text.length + (p.shown ? 1 : 0)
+      charge(2 * length + kept.length)
+      /** For each character drawn, the piece it is of, and where each piece's text starts. */
+      const owner = new Int32Array(length)
+      const starts = new Int32Array(kept.length)
+      const parts: string[] = []
+      let at = 0
+      kept.forEach((p, i) => {
+        // The renderer draws a space before a shown address.
+        if (p.shown) {
+          owner[at++] = i
+          parts.push(' ')
+        }
+        starts[i] = at
+        owner.fill(i, at, at + p.text.length)
+        at += p.text.length
+        parts.push(p.text)
+      })
+      // The check's own mark ends a run, as a space does: it holds a space and no data, and a mark it wrote right after
+      // an address would otherwise make a new, unchecked run of that address (`address)[link`) on the second scan.
+      const page = parts.join('').replaceAll(LINK_REMOVED, ' '.repeat(LINK_REMOVED.length))
+      if (!WEB.test(page)) continue
+      for (const l of bareSpans(page, charge)) {
+        const a = owner[l.start]!
+        if (a === owner[l.end - 1]!) continue
+        const [start, end] = tailOf(kept[a]!, l.start - starts[a]!)
+        placeAt(start, end, formsAt(l, page.slice(l.start, l.end)))
       }
     }
     return { candidates: mergeCandidates(found, charge), steps, overflow: false }

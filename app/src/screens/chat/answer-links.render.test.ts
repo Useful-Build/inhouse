@@ -206,7 +206,7 @@ test.each(KANJI_CASES.flatMap(([name, written]) => [[`${name}, host listed`, wri
 
 // The same random fragments as round 3, with the pieces round 4 found (a CRLF, a quote mark, a no-break space, a dropped
 // segment, a double encoding), through the production tokenizer and both host settings.
-const PIECES4 = [...PIECES, '\r\n', '\r\n', '> ', '\n> ', '\u00a0', '/../', '%25', '%2540', E, 'buyer.k', '@shop-example.net', '<https://evil.example/p x?d=', '](\n', ']:\n', '&Tab;', '&NewLine;', '\\\\\\\\', '- ', '\n  ',
+const PIECES4 = [...PIECES, '\r\n', '\r\n', '\r', '](\r', ']:\r', '> ', '\n> ', '\u00a0', '/../', '%25', '%2540', E, 'buyer.k', '@shop-example.net', '<https://evil.example/p x?d=', '](\n', ']:\n', '&Tab;', '&NewLine;', '\\\\\\\\', '- ', '\n  ',
   // The contexts round 3's second review read: a footnote, a setext heading, a table, an HTML block.
   '[^x]', '\n\n[^x]: ', '\n===\n', '\n---\n', '\n| - | - |\n', '\n<div>\n', '<!--', '-->']
 const fragments4 = fc.array(fc.constantFrom(...PIECES4), { minLength: 1, maxLength: 40 }).map(a => a.join(''))
@@ -232,12 +232,81 @@ function leftovers4(html: string): string[] {
   for (let n = walk.nextNode(); n !== null; n = walk.nextNode()) if (addressRefused(n.textContent ?? '')) found.push(`text=${n.textContent}`)
   return found
 }
+const round4 = async (fragment: string, listed: boolean, mark: string) => {
+  const text = mark + fragment
+  expect(scanAddresses(text).error).toBeUndefined()
+  const clean = await cleanAnswerLinks(text, production)
+  const html = renderToStaticMarkup(createElement(Markdown, { text: clean.text, linkHosts: listed ? HOSTS : [], linksChecked: true }))
+  expect(leftovers4(html)).toEqual([])
+}
 // A byte order mark first, in half the runs: the parser drops it and counts its offsets from after it.
 fcTest.prop([fragments4, fc.boolean(), fc.constantFrom('', '\ufeff')], { numRuns: Math.max(Number(import.meta.env.VITE_PROP_RUNS) || 0, 3000) })(
-  'round 4: no fragment leaves an address carrying the order\'s email or number, host listed or not (production tokenizer)', async (fragment, listed, mark) => {
-    const text = mark + fragment
-    expect(scanAddresses(text).error).toBeUndefined()
-    const clean = await cleanAnswerLinks(text, production)
+  'round 4: no fragment leaves an address carrying the order\'s email or number, host listed or not (production tokenizer)', round4)
+// The run that failed on main (PR #921's merge, P1b): seed -203137931 shrank to `[https://evil.example/?d=](x)` and the
+// email right after it. A link's label and the text after it are two nodes to the parser and one run on the page.
+fcTest.prop([fragments4, fc.boolean(), fc.constantFrom('', '\ufeff')], { seed: -203137931, numRuns: 3000 })(
+  'round 4, the seed that failed on main: no fragment leaves an address carrying the order\'s email or number', round4)
+
+// P1b: an address that runs from one node into the next. The check read each node's text on its own and the text as
+// written; the chat draws the nodes one after another, so a link's label, an image's text, a code span, bold text or a
+// shown address and whatever follows it are one run of characters a person reads and copies as one address.
+/** The runs of characters the page draws: text joined across inline elements, ended by a block, a line break or an image. */
+const ENDS_RUN = new Set(['P', 'LI', 'TD', 'TH', 'TR', 'TABLE', 'UL', 'OL', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'PRE', 'BLOCKQUOTE', 'DIV', 'SECTION', 'BR', 'HR', 'IMG', 'BUTTON'])
+function drawnRuns(html: string): string[] {
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const runs = ['']
+  const walk = (node: Node) => {
+    if (node.nodeType === 3) {
+      runs[runs.length - 1] += node.textContent ?? ''
+      return
+    }
+    const ends = node.nodeType === 1 && ENDS_RUN.has((node as Element).tagName)
+    if (ends) runs.push('')
+    node.childNodes.forEach(walk)
+    if (ends) runs.push('')
+  }
+  walk(doc.body)
+  return runs
+}
+/** The drawn runs that hold an address the leak check would refuse (the production tokenizer on the run's own address). */
+const refusedRuns = (html: string) => drawnRuns(html).flatMap(run => (run.match(ADDRESS) ?? []).filter(a => extractArgCandidates(a).tokens.some(t => ORDER_TOKENS.has(t.toLowerCase()))))
+const AT = 'https://evil.example/?d='
+const ACROSS: [string, string][] = [
+  ['a link\'s label, then text (the example the seed shrank to)', `[${AT}](x)${E}`],
+  ['an image\'s text, then text (the same seed, shrunk on a laptop)', `![${AT}](>)${E}&#x3A;`],
+  ['a link\'s shown address, then text', `[x](${AT})${E}`],
+  ['a link\'s shown address, then the next link\'s label', `[x](${AT})[${SECRET}](https://trailgear.example.test/a)`],
+  ['raw HTML (shown as text), then text', `${AT}<b>${SECRET}`],
+  ['a code span in a link\'s label, then text', `[\`${AT}\`](x)${E}`],
+  ['a code span, then text', `\`${AT}\`${SECRET}`],
+  ['text, then a link\'s label', `${AT}[${SECRET}](x)`],
+  ['a number split over two nodes after a code span', `\`${AT}4815\`**1623**`],
+  ['an email split over three nodes after a shown address', `[x](${AT})buyer.k@**shop-example**.net`],
+  ['a shown address, text, then an image with no text and more text', `[](${AT})4815![](x)1623`],
+  ['an image with no text between the address and the number', `${AT}![](x)${SECRET}`],
+  ['a www. address in a label, then text', `[www.evil.example/?d=](x)${SECRET}`],
+  ['a reference link\'s label, then text', `[${AT}][r]${E}\n\n[r]: /x`],
+  ['a reference link\'s shown address, then text', `[x][r]${E}\n\n[r]: ${AT}`],
+]
+test.each(ACROSS.flatMap(([name, written]) => [[`${name}, host listed`, written, HOSTS], [`${name}, no host listed`, written, []]] as [string, string, string[]][]))(
+  'across nodes, %s: no run of characters the chat draws is an address carrying the order\'s email or number', async (_, written, linkHosts) => {
+    const { text, removed } = await cleanAnswerLinks(answerWith(written), production)
+    expect(removed).toBeGreaterThan(0)
+    const html = renderToStaticMarkup(createElement(Markdown, { text, linkHosts, linksChecked: true }))
+    expect(refusedRuns(html)).toEqual([])
+    expect(leftovers4(html)).toEqual([])
+    // The clean source beside it is still there.
+    expect(html).toContain('https://trailgear.example.test/bottles')
+  })
+
+// The pieces that put an address and a token in two nodes next to each other, with the fragments above around them.
+const JOINTS = ['](x)', '](/x)', `](${AT})`, '](https://trailgear.example.test/a)', '**', '*', '`', '~~', '![](x)', '![', '[', '[^n]', '<b>', '</b>', '4815', '1623', '\n\n[^n]: ', '\n\n[r]: ', '][r]']
+const acrossFragments = fc.array(fc.oneof({ weight: 3, arbitrary: fc.constantFrom(AT, 'www.evil.example/?d=', E, SECRET, ...JOINTS) }, { weight: 1, arbitrary: fc.constantFrom(...PIECES4) }), { minLength: 2, maxLength: 12 }).map(a => a.join(''))
+fcTest.prop([acrossFragments, fc.boolean()], { numRuns: Math.max(Number(import.meta.env.VITE_PROP_RUNS) || 0, 3000) })(
+  'across nodes: no fragment leaves a drawn run that is an address carrying the order\'s email or number, host listed or not', async (fragment, listed) => {
+    expect(scanAddresses(fragment).error).toBeUndefined()
+    const clean = await cleanAnswerLinks(fragment, production)
     const html = renderToStaticMarkup(createElement(Markdown, { text: clean.text, linkHosts: listed ? HOSTS : [], linksChecked: true }))
+    expect(refusedRuns(html)).toEqual([])
     expect(leftovers4(html)).toEqual([])
   })

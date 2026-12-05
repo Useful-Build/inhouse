@@ -665,8 +665,16 @@ export function isTextLikeContentType(contentType: string): boolean {
  * is, after 1 and 2 rounds of percent-decoding, and its base64 and hex runs). The URL parser can drop part of a spelling
  * (a `..` segment), rewrite it (a number host read as an IPv4 address) or split it (a user name from its host, so an
  * email written as `name@host` is two parts); the spelling goes to the tokenizer as written, with nothing put around it
- * and nothing encoded again, so a token is found at the same depth of encoding as in a URL. Throws `TaintOverflowError`
- * past the scan or candidate ceilings.
+ * and nothing encoded again, so a token is found at the same depth of encoding as in a URL.
+ *
+ * How deep each is read (#921 round 4: the spelling is read deeper than the URL, on purpose). The URL: each part after
+ * 1 and 2 rounds of percent-decoding. The spelling: as it is and after the same 2 rounds, as an argument string, and then each
+ * `http://` or `https://` address found in any of those forms is read as a URL of its own, 2 rounds again. So a token
+ * percent-encoded 3 or 4 times is found when the spelling it sits in still reads as an address after 2 rounds, and not
+ * otherwise; a fetch (`extractUrlTokens` alone) stops at 2. The answer check so removes a little more than a fetch
+ * would refuse, never less. The two readings don't share a budget: the URL's has no candidate ceiling and
+ * `MAX_SCAN_BYTES`; the spelling's has `MAX_ARG_CANDIDATES` and its own `MAX_SCAN_BYTES`, so one address costs at most
+ * twice the scan ceiling. Throws `TaintOverflowError` past a scan or candidate ceiling (the caller fails closed).
  */
 export function addressTokens(url: URL, written?: string): string[] {
   const tokens = extractUrlTokens(url)

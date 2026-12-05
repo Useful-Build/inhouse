@@ -19,7 +19,7 @@
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
-import { PARSE_BUDGET, parseCost, type ParseBudget } from './answer-links.ts'
+import { containerDepth, PARSE_BUDGET, PARSE_MAX_DEPTH, parseCost, type ParseBudget } from './answer-links.ts'
 import { TYPED_LINKS_MAX, typedLinkKey } from './protocol/typed-links.ts'
 
 /**
@@ -35,11 +35,8 @@ export interface TypedBudget extends ParseBudget { skipped: number }
 export const typedBudget = (): TypedBudget => ({ left: TYPED_PARSE_BUDGET, skipped: 0 })
 /** The most person turns whose typed links the BrandAgent keeps parsed in memory before it starts over. */
 export const TYPED_CACHE_MAX = 2000
-/**
- * The deepest nesting of quotes and list items one line may open. `parseCost` doesn't bound nesting: 2,000 list
- * markers on one line cost a fifteenth of the budget but take the parser seconds, and 2,700 overflow its stack.
- */
-export const TYPED_MAX_DEPTH = 100
+/** The deepest nesting of quotes and list items one line may open: the answer check's own bound (`PARSE_MAX_DEPTH`). */
+export const TYPED_MAX_DEPTH = PARSE_MAX_DEPTH
 /** The furthest an angle-bracket destination is read for its `>`: twice the longest typed link, and some. */
 const ANGLE_MAX = 2100
 
@@ -175,27 +172,6 @@ export function maskedSpans(text: string): Span[] | null {
     else merged.push([s[0], s[1]])
   }
   return merged
-}
-
-/** The most quote and list markers any line of `text` opens with (`>`, `-`, `*`, `+`, `1.` or `1)`, each before a space). */
-export function containerDepth(text: string): number {
-  let most = 0
-  let depth = 0
-  let start = true
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i]!
-    if (c === '\n' || c === '\r') { depth = 0; start = true; continue }
-    if (!start || c === ' ' || c === '\t') continue
-    const after = (j: number) => j >= text.length || ' \t\r\n'.includes(text[j]!)
-    let j = i
-    while (j < text.length && j - i < 9 && text[j]! >= '0' && text[j]! <= '9') j++
-    if (c === '>') depth++
-    else if ('-*+'.includes(c) && after(i + 1)) depth++
-    else if (j > i && (text[j] === '.' || text[j] === ')') && after(j + 1)) { depth++; i = j }
-    else start = false
-    most = Math.max(most, depth)
-  }
-  return most
 }
 
 /** A typed link where the person wrote it: the whole candidate's span in the original text, and its `typedLinkKey`. */

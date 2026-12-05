@@ -35,6 +35,11 @@ export const ROUND4_CASES: [string, string][] = [
   ['a token encoded twice in a bare address\'s dropped segment', `See ${H}/buyer.k%2540shop-example.net/../p now.`],
   ['backslashes for the slashes of an address with no scheme', `[x](\\\\\\\\${OUT_HOST}/p?e=${EMAIL})`],
   ['a tab from a character reference inside the scheme', `[x](ht&Tab;tps://${OUT_HOST}/p?e=${EMAIL})`],
+  // #921 round 3 (b): a line that ends with a bare carriage return. Round 3's hand-written scan (`skipSpace`) didn't
+  // take one after `](` or `]:`; the parser does, as the renderer does.
+  ['a bare carriage return after the opening parenthesis', `[x](\r<${H}/p x?e=${EMAIL}> "t")`],
+  ['a bare carriage return after a definition\'s colon', `See [x].\r\r[x]:\r<${H}/p x?e=${EMAIL}>`],
+  ['a bare carriage return before an address with no scheme', `[x](\r//${OUT_HOST}/p?e=${EMAIL})`],
 ]
 
 // Round 3's second review (Sonnet, on 3b9a1515): the scan ended an address at any character JavaScript's `\s` matches,
