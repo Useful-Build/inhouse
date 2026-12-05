@@ -1,0 +1,239 @@
+#!/usr/bin/env node
+// The test inventory (codebase health round, CH-05): which tests a run collected or ran, as a multiset of ids, and the
+// diff between two runs. It's the proof for every CI layout change (a split job, a moved project, a draft-PR rule): the
+// tests after must be exactly the tests before, none in two places, no new skip, and the projects that must run
+// non-empty.
+//
+// An id is `[project] file › title`, counted (a repeat or a parameterised test with the same title adds one more). The
+// inputs it reads, by shape:
+//   - a Playwright JSON report: `npx playwright test --reporter=json` (executed) or `--list --reporter=json` (collected);
+//     ci.yml's jobs write one beside every run (playwright.config.ts adds the json reporter on CI);
+//   - `vitest list --json=<file>` output (collected), whose paths are absolute: run `normalize` where it was made;
+//   - an inventory this script or scripts/test-inventory-vitest-reporter.mjs wrote (format test-inventory/1).
+// A fast-check property's title carries its random seed (`(with seed=123)`); the seed is dropped from the id.
+//
+// Commands (exit 0 pass, 1 a finding, 2 usage or an unreadable input):
+//   normalize <input> --out <file> [--suite <label>]   one input as an inventory; --suite prefixes every project
+//   check <input>... [--collected <input>]... [--require <sel>]...
+//       every --require selector ran (passed or failed, not skipped); with --collected, the inputs ran exactly the
+//       collected ids, each once (a skipped test the collected list leaves out is allowed: `vitest list` omits them).
+//       Collect Vitest with `vitest list --no-static-parse`: the default static parse leaves describe.each names
+//       unexpanded and escapes in place, so its ids aren't the ids a run reports.
+//   compare --before <input>... --after <input>... [--require <sel>]... [--markdown <file>]
+//       the after multiset equals the before one (no id removed, none added, none duplicated), no id skipped after that
+//       wasn't skipped before, no input carries a run error, and every --require selector is non-empty after
+// A selector is `project`, `project|file` or `project|file|title prefix`.
+import { readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+export const FORMAT = 'test-inventory/1'
+const STATUSES = new Set(['listed', 'passed', 'failed', 'skipped'])
+
+class UsageError extends Error {}
+
+/** A fast-check property's random seed, dropped so two runs of the same property share an id. */
+export const normalTitle = title => title.replace(/ \(with seed=-?\d+\)/g, '')
+export const idOf = t => `[${t.project}] ${t.file} › ${t.title}`
+
+function entry(project, file, title, status, skip) {
+  if (typeof project !== 'string' || !project) throw new UsageError(`a test without a project: ${JSON.stringify({ file, title })}`)
+  if (typeof file !== 'string' || !file) throw new UsageError(`a test without a file: ${JSON.stringify({ project, title })}`)
+  if (typeof title !== 'string') throw new UsageError(`a test without a title: ${JSON.stringify({ project, file })}`)
+  if (!STATUSES.has(status)) throw new UsageError(`a test with status ${JSON.stringify(status)}: ${project} ${file} ${title}`)
+  return { project, file, title: normalTitle(title), status, ...(skip ? { skip } : {}) }
+}
+
+// Playwright: each top-level suite is a file (its title the path under testDir), nested suites are describes (an
+// anonymous describe has an empty title, which a test's title path leaves out). A listed test has no results; one that
+// is skipped in its declaration (test.skip(title, ...)) expects `skipped` even when listed.
+const PW_STATUS = { passed: 'passed', failed: 'failed', timedOut: 'failed', interrupted: 'failed', skipped: 'skipped' }
+function fromPlaywright(report) {
+  const tests = []
+  const walk = (suite, file, titles) => {
+    for (const spec of suite.specs ?? []) {
+      const title = [...titles, spec.title].join(' › ')
+      for (const t of spec.tests ?? []) {
+        const last = t.results?.at(-1)
+        const status = last ? PW_STATUS[last.status] : t.expectedStatus === 'skipped' ? 'skipped' : 'listed'
+        if (!status) throw new UsageError(`Playwright result status ${JSON.stringify(last.status)} for ${title}`)
+        const annotations = [...(t.annotations ?? []), ...(last?.annotations ?? [])]
+        const skip = status === 'skipped' ? annotations.find(a => a.type === 'skip' || a.type === 'fixme')?.description ?? '(no reason)' : undefined
+        tests.push(entry(t.projectName, spec.file ?? file, title, status, skip))
+      }
+    }
+    for (const child of suite.suites ?? []) walk(child, child.file ?? file, child.title ? [...titles, child.title] : titles)
+  }
+  for (const fileSuite of report.suites) walk(fileSuite, fileSuite.file, [])
+  const errors = (report.errors ?? []).map(e => String(e.message ?? e.value ?? JSON.stringify(e)).split('\n')[0])
+  return { format: FORMAT, errors, tests }
+}
+
+// `vitest list --json`: [{ name: 'describe > test', file: '/abs/path', projectName }]. Collected only.
+function fromVitestList(list, root) {
+  const tests = list.map(t => {
+    const rel = path.isAbsolute(t.file) ? path.relative(root, t.file) : t.file
+    if (rel.startsWith('..') || path.isAbsolute(rel)) throw new UsageError(`${t.file} is outside ${root}: normalize a vitest list where it was made`)
+    return entry(t.projectName || '(default)', rel.split(path.sep).join('/'), t.name, 'listed')
+  })
+  return { format: FORMAT, errors: [], tests }
+}
+
+/** Any input as an inventory. `root` relativizes a vitest list's absolute paths. */
+export function toInventory(data, { root = process.cwd(), suite } = {}) {
+  let inv
+  if (data?.format === FORMAT) {
+    if (!Array.isArray(data.tests) || !Array.isArray(data.errors)) throw new UsageError('an inventory without tests or errors')
+    inv = { format: FORMAT, errors: data.errors.map(String), tests: data.tests.map(t => entry(t.project, t.file, t.title, t.status, t.skip)) }
+  } else if (Array.isArray(data?.suites) && data.config) inv = fromPlaywright(data)
+  else if (Array.isArray(data) && data.every(t => t && typeof t.name === 'string' && typeof t.file === 'string')) inv = fromVitestList(data, root)
+  else throw new UsageError('not a Playwright JSON report, a vitest list --json output or a test inventory')
+  if (suite) inv.tests = inv.tests.map(t => ({ ...t, project: `${suite}/${t.project}` }))
+  return inv
+}
+
+function readInput(file, opts) {
+  let data
+  try { data = JSON.parse(readFileSync(file, 'utf8')) } catch (e) { throw new UsageError(`${file}: ${e.message}`) }
+  try { return toInventory(data, opts) } catch (e) { throw e instanceof UsageError ? new UsageError(`${file}: ${e.message}`) : e }
+}
+
+const merge = invs => ({ format: FORMAT, errors: invs.flatMap(i => i.errors), tests: invs.flatMap(i => i.tests) })
+
+function counts(tests, pick = () => true) {
+  const m = new Map()
+  for (const t of tests) if (pick(t)) m.set(idOf(t), (m.get(idOf(t)) ?? 0) + 1)
+  return m
+}
+
+export function parseSelector(s) {
+  const [project, file, title] = s.split('|')
+  if (!project || s.split('|').length > 3) throw new UsageError(`a selector is project, project|file or project|file|title prefix; got ${JSON.stringify(s)}`)
+  return { text: s, matches: t => t.project === project && (!file || t.file === file) && (!title || t.title.startsWith(title)) }
+}
+
+/** Selectors that matched nothing (`ran`: nothing passed or failed). */
+function emptySelectors(tests, selectors, ran) {
+  return selectors.filter(sel => !tests.some(t => sel.matches(t) && (!ran || t.status === 'passed' || t.status === 'failed'))).map(s => s.text)
+}
+
+/** The diff of two inventories. Every list empty means the layout change kept every test exactly once. */
+export function compare(before, after, { require = [] } = {}) {
+  const b = counts(before.tests), a = counts(after.tests)
+  const removed = [], added = [], duplicated = []
+  for (const [id, n] of b) {
+    const m = a.get(id) ?? 0
+    if (m < n) removed.push(n === 1 && m === 0 ? id : `${id} (${n} before, ${m} after)`)
+    else if (m > n) duplicated.push(`${id} (${n} before, ${m} after)`)
+  }
+  for (const [id, m] of a) if (!b.has(id)) added.push(m === 1 ? id : `${id} (${m} times)`)
+  // A new skip needs results on both sides: a collected list says nothing about a skip decided while running.
+  const ran = inv => inv.tests.some(t => t.status !== 'listed')
+  const skipsCompared = ran(before) && ran(after)
+  const newSkips = []
+  if (skipsCompared) {
+    const bs = counts(before.tests, t => t.status === 'skipped'), as = counts(after.tests, t => t.status === 'skipped')
+    for (const [id, n] of as) if (n > (bs.get(id) ?? 0)) {
+      const reason = after.tests.find(t => idOf(t) === id && t.status === 'skipped').skip
+      newSkips.push(`${id} (skip: ${reason})`)
+    }
+  }
+  const errors = [...before.errors.map(e => `before: ${e}`), ...after.errors.map(e => `after: ${e}`)]
+  const empty = emptySelectors(after.tests, require.map(parseSelector), false)
+  const ok = !removed.length && !added.length && !duplicated.length && !newSkips.length && !errors.length && !empty.length
+  return { ok, before: before.tests.length, after: after.tests.length, skipsCompared, removed, added, duplicated, newSkips, errors, empty }
+}
+
+/** One run's own inventory: every selector ran, and (given the collected list) every collected id ran exactly once. */
+export function check(run, { collected, require = [] } = {}) {
+  const missing = [], extra = []
+  if (collected) {
+    const c = counts(collected.tests), r = counts(run.tests)
+    for (const [id, n] of c) if ((r.get(id) ?? 0) < n) missing.push(id)
+    // `vitest list` leaves out a test that is skipped in its declaration (describe.skip, runIf(false)): a skipped
+    // test the list didn't name isn't extra.
+    const skipped = counts(run.tests, t => t.status === 'skipped')
+    for (const [id, m] of r) if (m - (skipped.get(id) ?? 0) > (c.get(id) ?? 0)) extra.push(id)
+  }
+  const empty = emptySelectors(run.tests, require.map(parseSelector), true)
+  const notRun = run.tests.filter(t => t.status === 'listed').map(idOf)
+  return { ok: !missing.length && !extra.length && !empty.length && !notRun.length && !run.errors.length, tests: run.tests.length, missing, extra, empty, notRun, errors: run.errors }
+}
+
+export function markdown(r) {
+  const lines = [`Test inventory: ${r.before} before, ${r.after} after. ${r.ok ? 'Identical.' : 'Different.'}`, '']
+  const section = (title, items) => {
+    lines.push(`- ${title}: ${items.length}`)
+    for (const i of items) lines.push(`  - \`${i}\``)
+  }
+  section('Removed', r.removed)
+  section('Added', r.added)
+  section('Duplicated (ran more often after)', r.duplicated)
+  if (r.skipsCompared) section('New skips', r.newSkips)
+  else lines.push('- New skips: not compared (one side is a collected list, not a run)')
+  section('Run errors', r.errors)
+  section('Required but empty after', r.empty)
+  return lines.join('\n') + '\n'
+}
+
+function args(argv, multi) {
+  const out = { _: [] }
+  for (const k of multi) out[k] = []
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]
+    if (!a.startsWith('--')) { out._.push(a); continue }
+    const k = a.slice(2), v = argv[++i]
+    if (v === undefined) throw new UsageError(`${a} needs a value`)
+    if (multi.includes(k)) out[k].push(v)
+    else if (k in out) throw new UsageError(`${a} given twice`)
+    else out[k] = v
+  }
+  return out
+}
+
+export function main(argv, log = console.log) {
+  const [cmd, ...rest] = argv
+  if (cmd === 'normalize') {
+    const o = args(rest, [])
+    if (o._.length !== 1 || !o.out) throw new UsageError('normalize <input> --out <file> [--suite <label>]')
+    const inv = readInput(o._[0], { suite: o.suite })
+    writeFileSync(o.out, JSON.stringify(inv) + '\n')
+    log(`${o._[0]}: ${inv.tests.length} tests, ${inv.errors.length} run errors, written to ${o.out}`)
+    return 0
+  }
+  if (cmd === 'check') {
+    const o = args(rest, ['collected', 'require'])
+    if (!o._.length) throw new UsageError('check <input>... [--collected <input>]... [--require <selector>]...')
+    const r = check(merge(o._.map(f => readInput(f))), { collected: o.collected.length ? merge(o.collected.map(f => readInput(f))) : undefined, require: o.require })
+    log(`${r.tests} tests in ${o._.join(', ')}`)
+    const say = (what, items) => { if (items.length) log(`${what} (${items.length}):\n${items.map(i => `  ${i}`).join('\n')}`) }
+    say('Collected but not run', r.missing)
+    say('Run but not collected, or run more often', r.extra)
+    say('Required selectors that ran nothing', r.empty)
+    say('Listed, never run', r.notRun)
+    say('Run errors', r.errors)
+    log(r.ok ? 'check: pass' : 'check: FAIL')
+    return r.ok ? 0 : 1
+  }
+  if (cmd === 'compare') {
+    const o = args(rest, ['before', 'after', 'require'])
+    if (!o.before.length || !o.after.length || o._.length) throw new UsageError('compare --before <input>... --after <input>... [--require <selector>]... [--markdown <file>]')
+    const r = compare(merge(o.before.map(f => readInput(f))), merge(o.after.map(f => readInput(f))), { require: o.require })
+    const md = markdown(r)
+    if (o.markdown) writeFileSync(o.markdown, md)
+    log(md.trimEnd())
+    log(r.ok ? 'compare: identical' : 'compare: FAIL')
+    return r.ok ? 0 : 1
+  }
+  throw new UsageError('usage: test-inventory.mjs normalize|check|compare (see the header)')
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  try {
+    process.exitCode = main(process.argv.slice(2))
+  } catch (e) {
+    if (!(e instanceof UsageError)) throw e
+    console.error(`test-inventory: ${e.message}`)
+    process.exitCode = 2
+  }
+}
