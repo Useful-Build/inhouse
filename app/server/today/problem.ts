@@ -11,7 +11,8 @@ export const DONE_TEXT = 'Nothing done yet'
 
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 
-export function toProblem(item: TodayItem, currency: string): Problem {
+/** `createdAtMs`: when the item's row was first stored (a later run updates the card, never this). */
+export function toProblem(item: TodayItem, currency: string, createdAtMs: number): Problem {
   const cost: Money = item.cost ?? { minor: 0, currency }
   return {
     id: item.id,
@@ -28,7 +29,7 @@ export function toProblem(item: TodayItem, currency: string): Problem {
     found: item.found.map(([label, value]) => [label, value] as [string, string]),
     sources: item.sources.map(s => ({ n: s.n, logo: 'shopify', name: 'Shopify', text: s.text })),
     draft: { title: item.next, lines: [], cta: 'Approve' },
-    draftedAt: item.foundAt,
+    draftedAt: instant(createdAtMs),
   }
 }
 
@@ -47,9 +48,9 @@ function words(c: Card): { title: string; sub: string; next: string } {
       }
     }
     case 'failed': return { title: `The ${clock} check didn't finish`, sub: 'Nothing from that run was saved.', next: CHECK_NEXT }
-    case 'not_run': return { title: "The morning check hasn't run today", sub: "Today's list may be out of date.", next: CHECK_NEXT }
-    case 'not_connected': return { title: "Shopify isn't connected yet", sub: "The morning check can't read your store.", next: CHECK_NEXT }
-    case 'off': return { title: 'The morning check is off', sub: "Today's list may be out of date.", next: 'The morning check is off. Turn it on in Routines.' }
+    case 'not_run': return { title: c.clock === null ? "The store check hasn't run today" : `The ${clock} check hasn't run`, sub: "Today's list may be out of date.", next: CHECK_NEXT }
+    case 'not_connected': return { title: "Shopify isn't connected yet", sub: "The store check can't read your store.", next: CHECK_NEXT }
+    case 'off': return { title: 'The store check is off', sub: "Today's list may be out of date.", next: 'The store check is off. Turn it on in Routines.' }
   }
 }
 

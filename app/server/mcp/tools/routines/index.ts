@@ -56,7 +56,7 @@ function nextIso(r: RoutineRow, tz: BrandFacts['tz'], nowMs: number): string | n
   return n ? new Date(n.dueAtMs).toISOString() : null
 }
 
-const words = (r: RoutineRow) => scheduleWords(r.days_mask, timesOf(r), r.month_day)
+const words = (r: RoutineRow) => scheduleWords(r.days_mask, timesOf(r), r.month_day, r.more_days_mask)
 
 const BOTH_DAYS = refusal('invalid', 'Give "days" (such as "daily" or ["mon", "thu"]) or "day_of_month" (1 to 28, or "last"), not both.')
 const NO_DAYS = refusal('invalid', 'Say when it runs: "days" (such as "daily" or ["mon", "thu"]) or "day_of_month" (1 to 28, or "last").')

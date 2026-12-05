@@ -15,8 +15,34 @@ export const GAP_AREAS = ['orders', 'products', 'inventory', 'refunds', 'returns
 export const TOO_MANY = 'too_many'
 export const ITEMS_MAX = 10
 
+type GapArea = (typeof GAP_AREAS)[number]
+type Severity = (typeof SEVERITIES)[number]
+type Area = (typeof AREAS)[number]
+
+/** The store check's eight problem kinds (prompt v1, the p4-w3 addendum's list): a card's `key` is its kind. */
+export const PROBLEM_KEYS = ['late-orders', 'unpaid-orders', 'open-returns', 'returns-not-restocked', 'refund-spike', 'low-stock', 'out-of-stock', 'oversold'] as const
+export type ProblemKey = (typeof PROBLEM_KEYS)[number]
+
+/**
+ * Each kind's card area, the severities it may take (the first is the one a wrong value becomes) and the store areas
+ * it is read from (a later check that couldn't read one of them keeps the earlier card: Today build 2, dedupe rule 4).
+ */
+export const PROBLEM_KINDS: Readonly<Record<ProblemKey, { area: Area; sevs: readonly Severity[]; reads: readonly GapArea[] }>> = {
+  'late-orders': { area: 'Orders', sevs: ['#b97a14', '#b23c22'], reads: ['orders'] },
+  'unpaid-orders': { area: 'Money', sevs: ['#b97a14'], reads: ['orders'] },
+  'open-returns': { area: 'Orders', sevs: ['#b97a14'], reads: ['returns', 'orders'] },
+  'returns-not-restocked': { area: 'Stock', sevs: ['#b97a14'], reads: ['returns', 'inventory'] },
+  'refund-spike': { area: 'Money', sevs: ['#b23c22'], reads: ['refunds'] },
+  'low-stock': { area: 'Stock', sevs: ['#b97a14'], reads: ['orders', 'products', 'inventory'] },
+  'out-of-stock': { area: 'Stock', sevs: ['#b23c22'], reads: ['orders', 'products', 'inventory'] },
+  oversold: { area: 'Stock', sevs: ['#b23c22'], reads: ['products', 'inventory'] },
+}
+
+/** A stored item's key: a kind, or (on rows saved before the kinds were enforced) any slug the old schema took. */
+const STORED_KEY = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+){0,5}$/).max(48)
+
 export const MorningCheckItemSchema = z.strictObject({
-  key: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+){0,5}$/).max(48),
+  key: z.enum(PROBLEM_KEYS),
   sev: z.enum(SEVERITIES),
   area: z.enum(AREAS),
   title: z.string().min(1).max(120),
@@ -39,7 +65,7 @@ export type MorningCheckResult = z.infer<typeof MorningCheckResultSchema>
 
 /** What Today stores and serves: instants as { iso, ms } (C1), built by the server, never by the model. */
 export const TodayItemSchema = MorningCheckItemSchema.omit({ since: true }).extend({
-  id: z.string(), since: InstantSchema.nullable(), foundAt: InstantSchema, routineRun: z.string(),
+  key: STORED_KEY, id: z.string(), since: InstantSchema.nullable(), foundAt: InstantSchema, routineRun: z.string(),
 })
 export type TodayItem = z.infer<typeof TodayItemSchema>
 
@@ -53,10 +79,14 @@ export const TodayAsideSchema = z.strictObject({
 })
 export type TodayAside = z.infer<typeof TodayAsideSchema>
 
-/** Route 57 `GET /api/today`: the cards to show (set aside ones left out) and the records for every card of the shown run. */
+/** Route 57 `GET /api/today`: the cards to show (set aside ones left out), the records for every card of the shown run, the later finds and the check's times. */
 export const TodayAnswerSchema = z.strictObject({
   items: z.array(ProblemSchema),
   aside: z.record(z.string(), TodayAsideSchema),
+  /** Today build 2: the shown items a later check of today found first (not the day's first valid check), and when. */
+  newAt: z.record(z.string(), InstantSchema),
+  /** Today build 2: the shown run's end (null: none shown) and the check's next scheduled time (null: the check is off). */
+  check: z.strictObject({ lastAt: InstantSchema.nullable(), nextAt: InstantSchema.nullable() }),
 })
 export type TodayAnswer = z.infer<typeof TodayAnswerSchema>
 
