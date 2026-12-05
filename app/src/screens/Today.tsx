@@ -346,10 +346,11 @@ function FindingCards({ findings, canChat }: { findings: Problem[]; canChat: boo
               </div>
             </div>
             <div className={cn('mx-2 mb-2 flex gap-3 rounded-xl bg-muted p-3.5', phone ? 'flex-col' : 'items-center')}>
-              {/* Two lines tall on desktop, so every footer in a grid row lines up whether the suggestion wraps or not. */}
+              {/* At least two lines tall on desktop, so footers in a grid row line up whether the suggestion wraps or not. No
+                  text is cut: a longer suggestion makes the footer taller. */}
               <div className={cn('flex min-w-0 flex-1 gap-1.5 text-sm text-foreground-3', phone ? 'items-start' : 'min-h-today-status items-center')}>
                 <Icon name="lightbulb" size={15} weight={400} />
-                <span title={p.next} className="line-clamp-2 min-w-0 flex-1 text-pretty">Suggested: {p.next}</span>
+                <span className="min-w-0 flex-1 text-pretty">Suggested: {p.next}</span>
               </div>
               {/* Ink marks the cards that can't wait (the Urgent ones): the rest take the outline button, so the page says where to start. */}
               {canChat && <Button variant={urgent ? 'primary' : 'outline'} className={cn('relative z-raised', phone && 'self-start', tap)} aria-label={`Ask Inhouse about ${p.title}`} onClick={askAbout}>Ask Inhouse</Button>}

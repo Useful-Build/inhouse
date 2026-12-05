@@ -97,7 +97,7 @@ test('Approvals: edit then approve and Undo, Don\'t send and Undo, approve all l
   await expect(page.getByRole('combobox', { name: /^Sort drafts/ })).toHaveCount(0)
   await expect(page.locator('#agent-actions').getByRole('button', { name: 'Approve all low-risk' })).toHaveCount(0)
   const allBox = await page.getByRole('button', { name: 'Approve all low-risk' }).boundingBox()
-  const firstDraft = await page.locator('main [data-slot=card]').filter({ has: drafts(page) }).first().boundingBox()
+  const firstDraft = await page.locator('main [data-slot=card]').filter({ has: page.locator('[data-about]') }).first().boundingBox()
   expect(allBox!.y + allBox!.height, 'Approve all low-risk ends above the first draft').toBeLessThanOrEqual(firstDraft!.y)
   expect(firstDraft!.y - (allBox!.y + allBox!.height), 'and sits just above it').toBeLessThan(24)
   await shot(page, 'approvals-oldest-first')

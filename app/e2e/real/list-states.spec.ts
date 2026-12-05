@@ -6,7 +6,7 @@
 // blank thread with no sign.
 import type { Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
-import { open, signInAs, storeTodayLayout } from '../support/clients/real.js'
+import { open, signInAs, storedTodayLayout, storeTodayLayout } from '../support/clients/real.js'
 import { createChat } from '../api/chat-kit.ts'
 import { actor } from '../api/kit.ts'
 
@@ -55,6 +55,8 @@ test('Today draws in its stored layout while its lists are read, and a wrong gue
   expect(await page.evaluate(() => (window as unknown as { composerEl: Element | null }).composerEl === document.querySelector('[data-composer]')), 'the same composer').toBe(true)
   await expect(box).toBeFocused()
   await expect(box).toHaveValue('half a question')
+  // The next open shows what this one settled in: the wrong guess is corrected.
+  await expect.poll(() => storedTodayLayout(page), 'the wrong guess is corrected for the next open').toBe('centred')
 })
 
 test('a failed skills read says so with Retry, never "No skills in this list", and Retry loads the list', async ({ page, context }) => {

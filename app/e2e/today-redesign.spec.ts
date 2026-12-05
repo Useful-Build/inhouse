@@ -178,6 +178,20 @@ test('Cold load with cards (demo smoke check; the held-reads case is e2e/real/li
   expect(Math.abs(seen.from - seen.to), `the composer stayed put (${seen.from} then ${seen.to})`).toBeLessThan(1)
 })
 
+test('Docked: a card focused by keyboard is never under the composer', async ({ fx, page }) => {
+  await page.setViewportSize({ width: 1440, height: 560 })
+  await open(page, fx, 'Normal')
+  await expect(h1(page)).toContainText('3 things need you today.')
+  const dock = page.locator('[data-bottom-dock]')
+  const buttons = await page.getByRole('article').getByRole('button', { name: /^Ask Inhouse about/ }).all()
+  expect(buttons).toHaveLength(3)
+  for (const b of buttons) {
+    await b.focus()
+    const box = (await b.boundingBox())!
+    expect(box.y + box.height, `${await b.getAttribute('aria-label')} clears the composer`).toBeLessThanOrEqual((await dock.boundingBox())!.y)
+  }
+})
+
 test('Quiet day: the figures, each with its question, and the routine; no Approvals line', async ({ fx, page }) => {
   await open(page, fx, 'Quiet day')
   await expect(h1(page)).toContainText("You're all caught up.")
