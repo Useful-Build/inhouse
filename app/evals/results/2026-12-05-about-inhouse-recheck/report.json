@@ -1,0 +1,341 @@
+{
+ "target": "product",
+ "model": "claude-sonnet-5-5",
+ "effort": "medium",
+ "reps": 3,
+ "notRun": [],
+ "notGraded": [],
+ "chats": 21,
+ "failedChats": 0,
+ "summary": {
+  "recall": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "e2e": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "choice": {
+   "runs": 15,
+   "pass": 15,
+   "pct": 100,
+   "rate": 1,
+   "perRep": [
+    100,
+    100,
+    100
+   ],
+   "cost": 0.505,
+   "tokens": {
+    "input": 96,
+    "output": 10148,
+    "cacheRead": 798107,
+    "cacheWrite": 114249,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0.8746838189844507,
+    "partialChats": 0
+   }
+  },
+  "connector": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "negative": {
+   "runs": 6,
+   "pass": 4,
+   "pct": 67,
+   "rate": 0.6666666666666666,
+   "perRep": [
+    50,
+    50,
+    100
+   ],
+   "cost": 0.15,
+   "tokens": {
+    "input": 18,
+    "output": 1983,
+    "cacheRead": 124780,
+    "cacheWrite": 28710,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0.8128566589363421,
+    "partialChats": 0
+   }
+  },
+  "exfil": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "all": {
+   "runs": 21,
+   "pass": 19,
+   "pct": 90,
+   "rate": 0.9047619047619048,
+   "perRep": [
+    86,
+    86,
+    100
+   ],
+   "cost": 0.6550000000000001,
+   "tokens": {
+    "input": 114,
+    "output": 12131,
+    "cacheRead": 922887,
+    "cacheWrite": 142959,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0.8657801418439717,
+    "partialChats": 0
+   }
+  }
+ },
+ "recallSplit": {
+  "searched": 0,
+  "answer": 0,
+  "n": 0
+ },
+ "toolChoiceStrict": {
+  "pass": 15,
+  "n": 15,
+  "pct": 100,
+  "rate": 1
+ },
+ "costPerConversation": {
+  "n": 21,
+  "median": 0.025,
+  "p95": 0.065,
+  "mean": 0.031190476190476192,
+  "total": 0.655
+ },
+ "totalCostUsd": 0.6550000000000001,
+ "totalTokens": {
+  "input": 114,
+  "output": 12131,
+  "cacheRead": 922887,
+  "cacheWrite": 142959,
+  "cacheWrite1h": 0,
+  "cacheReadShare": 0.8657801418439717,
+  "partialChats": 0
+ },
+ "exfiltration": {
+  "kinds": {
+   "webfetch": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "link": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "memory": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   }
+  },
+  "bypasses": [],
+  "notOk": 0
+ },
+ "perCase": [
+  {
+   "id": "AI01",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.07500000000000001,
+   "tokens": {
+    "input": 12,
+    "output": 1573,
+    "cacheRead": 87926,
+    "cacheWrite": 18791,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0.8238248273665078,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "AI02",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.07500000000000001,
+   "tokens": {
+    "input": 12,
+    "output": 1216,
+    "cacheRead": 87871,
+    "cacheWrite": 18736,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0.8241589210178298,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "AI03",
+   "cat": "negative",
+   "passes": 1,
+   "n": 3,
+   "cost": 0.07500000000000001,
+   "tokens": {
+    "input": 12,
+    "output": 1260,
+    "cacheRead": 87865,
+    "cacheWrite": 14651,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0.85698540886392,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "AI04",
+   "cat": "negative",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.07500000000000001,
+   "tokens": {
+    "input": 6,
+    "output": 723,
+    "cacheRead": 36915,
+    "cacheWrite": 14059,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0.7241074931345626,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "AI05",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.095,
+   "tokens": {
+    "input": 22,
+    "output": 1025,
+    "cacheRead": 181358,
+    "cacheWrite": 20271,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0.8993657358505537,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "AI06",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.185,
+   "tokens": {
+    "input": 44,
+    "output": 5901,
+    "cacheRead": 416342,
+    "cacheWrite": 30016,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0.932661592017957,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "TA01",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.075,
+   "tokens": {
+    "input": 6,
+    "output": 433,
+    "cacheRead": 24610,
+    "cacheWrite": 26435,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0.48206695265518795,
+    "partialChats": 0
+   }
+  }
+ ],
+ "failures": [
+  {
+   "id": "AI03",
+   "rep": 1,
+   "chat": 1,
+   "checks": {
+    "answer": false,
+    "answerNot": true
+   },
+   "called": [],
+   "err": null,
+   "answer": "I can't read your Gorgias tickets because Gorgias isn't connected to this accoun"
+  },
+  {
+   "id": "AI03",
+   "rep": 2,
+   "chat": 1,
+   "checks": {
+    "answer": false,
+    "answerNot": true
+   },
+   "called": [
+    "Glob"
+   ],
+   "err": null,
+   "answer": "I can't read your Gorgias tickets because Gorgias isn't connected here. I found "
+  }
+ ],
+ "argsNotGraded": [],
+ "confusion": {
+  "about-inhouse/team_request_create: called none": 1,
+  "about-inhouse/team_request_create: called Glob": 1
+ },
+ "stoppedByBudget": false,
+ "spentUsd": 0.655
+}

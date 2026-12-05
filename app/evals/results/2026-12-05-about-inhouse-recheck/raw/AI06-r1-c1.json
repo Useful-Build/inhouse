@@ -1,0 +1,78 @@
+{
+ "row": {
+  "caseId": "AI06",
+  "cat": "choice",
+  "pair": "orders_search/about-inhouse",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "notSkill": true
+  },
+  "called": [
+   "code_run",
+   "code_describe",
+   "orders_search",
+   "orders_search",
+   "code_run"
+  ],
+  "toolSearches": 1,
+  "answer": "Let me check the exact types.\n\nI can't give you last week's sales because the st",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 14,
+   "cacheCreationTokens": 9777,
+   "cacheReadTokens": 130212,
+   "outputTokens": 1694,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_OuxLFPA5403CsQgAgAN1cw",
+  "askedAs": "eval-47576268685-1-ai06-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 14,
+   "cacheCreationTokens": 9777,
+   "cacheReadTokens": 130212,
+   "outputTokens": 1694,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.055,
+  "answer": "Let me check the exact types.\n\nI can't give you last week's sales because the st",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "c52581174ae3b1338985bac4e26338fc85b5f52b56c6926ad58db8928c03d151",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__orders_search,mcp__apps__code_describe,mcp__apps__co"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "c4686e4e59e078fa7bcfa035f55816c8a172d61029564a1f167d9b594d572b00",
+    "inputExcerpt": "{\"code\":\"let after, n=0, total=0, refunded=0, cancelled=0, items=0, skus={}, byD"
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "inputSha256": "e240bce614b93c55f3a78b82773ea90bc08c4bcd910f4090bc38911c045ae22d",
+    "inputExcerpt": "{\"tools\":[\"shopify.orders_search\"]}"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "0197cee885ee5085cc4e8a9213ba810c9caee1b591885de6145d77e7c9f255a6",
+    "inputExcerpt": "{\"first\":20,\"processedFrom\":\"2026-11-23T00:00:00-05:00\",\"processedTo\":\"2026-11-3"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "5713a3ee8a4f87925fbce8d8ae2f401a0c0def39e80fd64c6000c823206c2550",
+    "inputExcerpt": "{\"first\":5}"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "d40f53cd0d4960b44651254c53c61ee7a641fbab8fd928baba977c780175bb00",
+    "inputExcerpt": "{\"code\":\"let after, n=0,total=0,ref=0,canc=0,days={};\\nfor(let i=0;i<40;i++){\\nc"
+   }
+  ]
+ }
+}
