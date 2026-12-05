@@ -88,7 +88,7 @@ export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
         if (!opts.success) return err('invalid_args', 'options')
         name = opts.data.name
       }
-      return { ok: true, value: await listReadyTools({ ...(await readyGatewayDeps(this.env)), connections: connectionReads(await connectionDeps(this.env), hubWritesOnFor(this.env)) }, name === undefined ? {} : { name }) }
+      return { ok: true, value: await listReadyTools({ ...(await readyGatewayDeps(this.env)), connections: connectionReads(await connectionDeps(this.env), hubWritesOnFor(this.env)) }, name === undefined ? { scope } : { name, scope }) }
     })
   }
 
