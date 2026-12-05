@@ -5,7 +5,9 @@
 // - a 401 is `unauthorized` (the core refreshes or re-initialises, then re-sends once, as before);
 // - a 403 `insufficient_scope` is scope_mismatch, any other 403 or 4xx, a JSON-RPC error or `isError: true` is
 //   upstream_rejected (never with upstream text); a 429 is rate_limited with its Retry-After;
-// - a 5xx, a redirect, a network failure, a lost answer or one that isn't MCP is upstream_unavailable, and so is a 404
+// - an answer that isn't MCP, or whose result breaks the schema (one invalid content part fails the whole read), is
+//   upstream_malformed (#695: strict, not "unavailable");
+// - a 5xx, a redirect, a network failure or a lost answer is upstream_unavailable, and so is a 404
 //   to a request that carried a 2025 session (the server ended it: sdk.ts starts a new one once for a reused session);
 // - an answer over the byte cap is result_too_large; a request our fetch refused to send is internal.
 // Only reviewed reads come here (the connector's `tools` entries; a known write is refused before this), so the call
@@ -66,9 +68,12 @@ export function reviewedFailure(f: McpFail, reused: boolean): Exclude<ReviewedOu
       return { kind: 'error', code: 'result_too_large' }
     case 'unavailable':
     case 'lost':
-    case 'malformed':
     case 'over_budget':
       return { kind: 'error', code: 'upstream_unavailable' }
+    // A 2xx answer we can't read: not MCP, or a result that breaks the schema (one bad content part fails the whole read;
+    // strict on purpose, #695). The server answered, so it isn't "unavailable".
+    case 'malformed':
+      return { kind: 'error', code: 'upstream_malformed' }
     case 'rejected': {
       const last = [...f.wire].reverse().find(e => e.fate === 'sent')
       if (last?.status === 404 && sessionRequest(f.wire, last, reused)) return { kind: 'error', code: 'upstream_unavailable' }

@@ -76,7 +76,7 @@ function routeOf(method: WriteMethod, args: unknown[]): { verbs: string[]; path:
 }
 
 const STATUS: Record<AgentErrorCode, number> = {
-  invalid: 400, unauthorized: 401, forbidden: 403, not_found: 404, conflict: 409, rate_limited: 429, cap_reached: 429, unavailable: 503, unknown: 500, offline: 503,
+  invalid: 400, unauthorized: 401, forbidden: 403, not_found: 404, conflict: 409, rate_limited: 429, cap_reached: 429, bad_answer: 502, unavailable: 503, unknown: 500, offline: 503,
 }
 const refusal = (code: AgentErrorCode) => new Response(JSON.stringify({ error: { code } }), { status: STATUS[code], headers: { 'Content-Type': 'application/json' } })
 

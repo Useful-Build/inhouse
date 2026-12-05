@@ -627,6 +627,10 @@ describe('(P4) --hub: the connector hub\'s sandbox config (failure 13)', () => {
     ['assets', PR12_HUB, 'pass-per-pr-hub.json', c => { c.assets = { directory: '../client' } }, 'assets is set: a sandbox hub config may not use it'],
     ['a D1 binding', PR12_HUB, 'pass-per-pr-hub.json', c => { c.d1_databases = [{ binding: 'DB', database_name: 'inhouse-sbx-pr12-db' }] }, 'd1_databases is set: a sandbox hub config may not use it'],
     ['an R2 binding', CANDIDATE_HUB, 'pass-candidate-hub.json', c => { c.r2_buckets = [{ binding: 'FILES', bucket_name: 'inhouse-sbx-files' }] }, 'r2_buckets is set: a sandbox hub config may not use it'],
+    // #883: the hub fetches hostnames a person typed, so every sandbox hub config (per-PR, candidate, eval) fetches strictly public.
+    ['no strictly public fetch (per-PR hub)', PR12_HUB, 'pass-per-pr-hub.json', c => { delete c.compatibility_flags }, 'compatibility_flags must hold global_fetch_strictly_public and not global_fetch_private_origin'],
+    ['the private origin fetch beside it (candidate hub)', CANDIDATE_HUB, 'pass-candidate-hub.json', c => { c.compatibility_flags.push('global_fetch_private_origin') }, 'compatibility_flags must hold global_fetch_strictly_public and not global_fetch_private_origin'],
+    ['no strictly public fetch (eval hub)', [...EVAL, '--hub'], 'pass-eval-hub.json', c => { c.compatibility_flags = [] }, 'compatibility_flags must hold global_fetch_strictly_public and not global_fetch_private_origin'],
     ['a cron trigger', PR12_HUB, 'pass-per-pr-hub.json', c => { c.triggers = { crons: ['* * * * *'] } }, 'triggers is set: a sandbox hub config may not use it'],
     ['required secrets (wrangler would fail the deploy)', CANDIDATE_HUB, 'pass-candidate-hub.json', c => { c.secrets = { required: ['HUB_TOKEN_KEYS'] } }, 'secrets is set: a sandbox config may not use it'],
     ['a define', PR12_HUB, 'pass-per-pr-hub.json', c => { c.define = { __INHOUSE_HUB_TEST__: 'true' } }, 'define is set: a sandbox config may not use it'],

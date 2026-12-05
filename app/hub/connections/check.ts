@@ -81,6 +81,8 @@ export function listingOfHubError(fault: HubError): Listing {
       return { ok: false, reason: 'server_refused', refused: false }
     case 'upstream_version_mismatch':
       return { ok: false, reason: 'version_unsupported', refused: false }
+    case 'upstream_malformed':
+      return { ok: false, reason: 'list_unreadable', refused: false }
     case 'rate_limited':
       return { ok: false, reason: 'rate_limited', refused: false }
     case 'result_too_large':

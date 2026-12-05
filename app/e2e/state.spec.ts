@@ -17,7 +17,10 @@ const badge = (page: Page) => page.getByRole('navigation', { name: 'Main' }).get
  * (Stage 1 M4-U2b). A teammate's own ask isn't Sam's to answer.
  */
 const ASKS = 9
-const card = (page: Page, title: string) => page.getByRole('article').filter({ hasText: title })
+// Drafts are on Approvals since the Today redesign (build 1): each names the finding it fixes on its About row.
+const card = (page: Page, title: string) => page.locator('main [data-slot=card]').filter({ has: page.locator('[data-about]', { hasText: title }) })
+/** Approvals' Approved today list: an approval in its hold says "going out", one that went says what it did and "sent". */
+const approved = (page: Page) => page.locator('section[aria-labelledby=approved-today]')
 // The payout's post to #ops-alerts in Slack: a draft with the 10 s hold and no Undo after it (#726: the Kestrel reorder,
 // which these checks used before, is a finding now, as no tool sends a purchase order).
 const POST = 'Amazon paid out $1,240 less than expected'
@@ -32,27 +35,26 @@ async function approvePost(page: Page) {
 }
 
 test('Act: a reload during the 10 s hold still sends the post, and Undo is gone', async ({ fx, page }) => {
-  await start(page, fx, 'Normal', '#/today', true)
+  await start(page, fx, 'Normal', '#/approvals', true)
   await approvePost(page)
   await page.clock.runFor(3000)
   await page.reload()
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('2 left to approve today.')
-  await expect(card(page, POST)).toContainText('going out')
+  await expect(approved(page)).toContainText('going out')
+  await expect(card(page, POST)).toHaveCount(0)
 
   const sent = sentToast(page)
   await page.clock.fastForward(10_000)
   await expect(sent).toBeVisible()
   await expect(sent.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
-  await expect(card(page, POST)).not.toContainText('going out')
-  await card(page, POST).click({ position: { x: 12, y: 12 } })
-  const panel = page.getByRole('dialog')
-  await expect(panel).toContainText('Posted to #ops-alerts for Dana')
-  await expect(panel.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
+  await expect(approved(page)).not.toContainText('going out')
+  await expect(approved(page)).toContainText('Posted to #ops-alerts for Dana')
+  await expect(approved(page)).toContainText(/Sam · \d{1,2}:\d\d\s[AP]M · sent/)
+  await expect(approved(page).getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath('state-reload-sent.png') })
 })
 
 test('Act: Undo in the toast during the hold cancels the send', async ({ fx, page }) => {
-  await start(page, fx, 'Normal', '#/today', true)
+  await start(page, fx, 'Normal', '#/approvals', true)
   const toast = await approvePost(page)
   await expect(badge(page)).toContainText(String(2 + ASKS))
   await toast.getByRole('button', { name: 'Undo', exact: true }).click()
@@ -80,13 +82,16 @@ test('Pause, then Undo in the toast, puts Inhouse agent back to running', async 
 })
 
 test('Act: Reset demo during the hold clears the approval and nothing is sent', async ({ fx, page }) => {
-  await start(page, fx, 'Normal', '#/today', true)
+  await start(page, fx, 'Normal', '#/approvals', true)
   await approvePost(page)
   await expect(badge(page)).toContainText(String(2 + ASKS))
 
   await page.getByRole('button', { name: /Demo switches/ }).click()
   await page.getByRole('button', { name: 'Reset demo', exact: true }).click()
   await expect(badge(page)).toContainText(String(3 + ASKS))
+  // Reset demo lands on Today: the draft waits on Approvals again.
+  await page.getByRole('button', { name: 'Close demo switches' }).click()
+  await page.evaluate(() => { location.hash = '#/approvals' })
   await expect(card(page, POST).getByRole('button', { name: 'Approve and post', exact: true })).toBeVisible()
 
   await page.clock.runFor(11_000)
@@ -97,13 +102,12 @@ test('Act: Reset demo during the hold clears the approval and nothing is sent', 
 test('Act: two tabs, closing the one that started the hold still sends the post, and the other tab says so', async ({ fx, page, context }) => {
   // Only page A seeds storage. Page B joins the same browser context and must not clear it.
   // The clock belongs to the context, so tab B shares it with tab A.
-  await start(page, fx, 'Normal', '#/today', true)
+  await start(page, fx, 'Normal', '#/approvals', true)
   await approvePost(page)
 
   const other = await context.newPage()
-  await other.goto('/?demo#/today')
-  await expect(other.getByRole('heading', { level: 1 })).toContainText('2 left to approve today.')
-  await expect(card(other, POST)).toContainText('going out')
+  await other.goto('/?demo#/approvals')
+  await expect(approved(other)).toContainText('going out')
 
   await page.clock.runFor(2000)
   await page.close()
@@ -111,7 +115,7 @@ test('Act: two tabs, closing the one that started the hold still sends the post,
   const sent = sentToast(other)
   await other.clock.fastForward(10_000)
   await expect(sent).toBeVisible()
-  await expect(card(other, POST)).not.toContainText('going out')
+  await expect(approved(other)).not.toContainText('going out')
   await other.screenshot({ path: test.info().outputPath('state-two-tabs-sent.png') })
 })
 
@@ -121,15 +125,15 @@ test('Deep links: an unknown page lands on Today and an unknown tool on the Tool
 
   // Cold loads of a stale link end with the same history as a clean link.
   await start(page, fx, 'Normal', '#/today')
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('3 left to approve today.')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('3 things need you today.')
   const reference = await context.newPage()
   await start(reference, fxFor(reference, baseURL), 'Normal', '#/today')
-  await expect(reference.getByRole('heading', { level: 1 })).toContainText('3 left to approve today.')
+  await expect(reference.getByRole('heading', { level: 1 })).toContainText('3 things need you today.')
   const clean = await historyLength(reference)
 
   const nope = await context.newPage()
   await start(nope, fxFor(nope, baseURL), 'Normal', '#/nope')
-  await expect(nope.getByRole('heading', { level: 1 })).toContainText('3 left to approve today.')
+  await expect(nope.getByRole('heading', { level: 1 })).toContainText('3 things need you today.')
   await expect.poll(() => hash(nope)).toBe('#/today')
   expect(await historyLength(nope)).toBe(clean)
 
@@ -143,7 +147,7 @@ test('Deep links: an unknown page lands on Today and an unknown tool on the Tool
   const before = await historyLength(page)
   await page.evaluate(() => { location.hash = '#/nope' })
   await expect.poll(() => hash(page)).toBe('#/today')
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('3 left to approve today.')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('3 things need you today.')
   expect(await historyLength(page)).toBe(before + 1)
 
   await page.evaluate(() => { location.hash = '#/tools/bogus' })
@@ -161,10 +165,9 @@ test('Chats: New chat right after asking leaves the new chat empty, and the old 
   await page.clock.runFor(3000)
   await expect(page.getByRole('heading', { name: 'What should we look into?' })).toBeVisible()
   await expect(page.getByText('Refund requests rose')).toHaveCount(0)
-  // Only the suggestion chip may carry the question in the chat; the old user bubble must be gone.
+  // The old user bubble must be gone (the blank chat's sample questions don't ask this one).
   // (The sidebar lists the first chat under Recent chats, which is right.)
-  await expect(page.locator('main').getByText('Why did refunds jump this week?')).toHaveCount(1)
-  await expect(page.locator('main').getByRole('button', { name: 'Why did refunds jump this week?' })).toHaveCount(1)
+  await expect(page.locator('main').getByText('Why did refunds jump this week?')).toHaveCount(0)
   await expect(page.getByRole('status').filter({ hasText: 'Reading' })).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath('state-new-chat-empty.png') })
 })
@@ -183,7 +186,7 @@ test('Saved storage holding old values (persona name, morning email settings, re
     setAside: {}, routinesDeleted: {}, routineRuns: [], chatTitles: {}, chatPinned: {}, chatDeleted: {},
   })
   await page.goto('/?demo#/today')
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('3 left to approve today.')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('3 things need you today.')
 
   // The old dot sweep value maps to the renamed option instead of falling back to Always.
   await page.getByRole('button', { name: /^Demo switches:/ }).click()

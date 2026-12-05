@@ -50,12 +50,18 @@ export const STATES: UiState[] = [
   page_('act-settings-memory', 'Normal', '#/settings/team-memory', 'Suppliers'),
   page_('act-settings-audit', 'Normal', '#/settings/team-audit', 'Audit log'),
   page_('act-settings-data', 'Normal', '#/settings/team-data', 'Where your data stays'),
-  page_('act-first-day', 'First day', '#/today', 'Getting your Inhouse agent ready'),
+  page_('act-first-day', 'First day', '#/today', "Let's get your agent ready."),
+  // Today redesign, build 1: day one with the checklist hidden, the quiet day's figures, and a check that didn't finish.
+  page_('act-setup-hidden', 'Setup hidden', '#/today', 'Finish setup', true),
+  page_('act-quiet-day', 'Quiet day', '#/today', 'Orders waiting to ship', true),
+  page_('act-check-failed', 'Check failed', '#/today', 'Run the check again', true),
   page_('act-loading', 'Loading', '#/today', 'Reading your tools'),
   page_('act-cap-today', 'Cap reached', '#/today', 'Spending cap reached.'),
-  page_('act-today', 'Normal', '#/today', '3 left to approve today.', true),
-  // Stage 1 M3-U: the agent's action cards (the demo's batch and a teammate's refund) sit above the drafts.
-  page_('act-approvals', 'Normal', '#/approvals', 'Actions for you', true),
+  page_('act-today', 'Normal', '#/today', '3 things need you today.', true),
+  // Stage 1 M3-U: the agent's action cards (the demo's batch and a teammate's refund) sit above the drafts, under Needs your OK.
+  page_('act-approvals', 'Normal', '#/approvals', 'Needs your OK', true),
+  // Nothing waits: one line and the way back to Today.
+  page_('act-approvals-empty', 'Quiet day', '#/approvals', 'Nothing is waiting for you.', true),
   page_('act-library', 'Normal', '#/library', 'All files', true),
   // PR 6: the Library with nothing in it yet, and while it loads.
   page_('act-library-first-day', 'First day', '#/library', 'No files yet', true),
@@ -132,10 +138,10 @@ export const STATES: UiState[] = [
     },
   },
   {
-    name: 'pop-problem-panel', scenario: 'Normal', hash: '#/today', ready: 'Good morning, Sam.', a11y: true,
+    name: 'pop-problem-panel', scenario: 'Normal', hash: '#/approvals', ready: 'Needs your OK', a11y: true,
     act: async page => {
-      // The payout's post to #ops-alerts in Slack (#726: the Kestrel reorder this showed is a finding now).
-      await page.getByRole('article').filter({ hasText: 'Amazon paid out $1,240 less than expected' }).click({ position: { x: 12, y: 12 } })
+      // The payout's post to #ops-alerts in Slack, from its draft's About row on Approvals (drafts left Today in its redesign).
+      await page.locator('main [data-about]').filter({ hasText: 'Amazon paid out $1,240 less than expected' }).click()
       await expect(page.getByRole('dialog').getByRole('button', { name: 'Approve and post' })).toBeVisible()
     },
   },
@@ -150,7 +156,7 @@ export const STATES: UiState[] = [
     // Today once every draft is approved and sent: every card muted (text-done). The approvals are made on the
     // Approvals page under a paused clock, which then runs past the 10-second send hold and its notices, so no toast
     // or "going out" line is left to race the screenshot.
-    name: 'act-today-approved', scenario: 'Normal', hash: '#/approvals', ready: 'Waiting for you', a11y: true,
+    name: 'act-today-approved', scenario: 'Normal', hash: '#/approvals', ready: 'Needs your OK', a11y: true,
     act: async page => {
       // A fixed, believable stamp on every run: the demo clock reads 8:00 AM plus the time since the demo started
       // (saved at the first load). The page clock is set back to that moment and held, so every approval says
@@ -160,7 +166,7 @@ export const STATES: UiState[] = [
       await page.clock.install({ time: started })
       await page.clock.pauseAt(started + 20_000)
       // Low-risk drafts approve in one tap; the others (money, customers) through Review in the panel.
-      const drafts = page.locator('main [data-slot=card]').filter({ has: page.getByRole('heading', { level: 2 }) })
+      const drafts = page.locator('main [data-slot=card]').filter({ has: page.locator('[data-about]') })
       for (let n = await drafts.count(); n > 0; n--) {
         const review = drafts.first().getByRole('button', { name: 'Review draft', exact: true })
         if (await review.count()) {
@@ -275,8 +281,8 @@ export const STATES: UiState[] = [
       await expect(page.getByRole('listbox')).toBeVisible()
     },
   },
-  page_('act-approvals-first-day', 'First day', '#/approvals', 'Nothing to approve yet.', true),
-  page_('act-approvals-loading', 'Loading', '#/approvals', 'Waiting for you', true),
+  page_('act-approvals-first-day', 'First day', '#/approvals', 'Nothing is waiting for you.', true),
+  page_('act-approvals-loading', 'Loading', '#/approvals', 'Answer questions and review actions', true),
   page_('act-channel-slack', 'Normal', '#/tools/slack', 'Connected · Nov 2', true),
   // The demo catch-up's PR 1: the ask cards in their chat (a Needs a check, Allow once and Always allow, Always allow
   // first), and Settings > Always allowed with the seeded permissions.

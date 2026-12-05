@@ -2,7 +2,7 @@
 // Slack disclosure with the alerts channel's standing permission, a batch that partly went out, the "View as" switch and the
 // seeded chats for the other write cards, on desktop in both themes. The phone's: questions-ceiling-demo-phone.spec.ts. The
 // product's own: e2e/real/ceiling-ui.spec.ts. It would fail if:
-//  - Approvals didn't list the two questions under "Questions for you" (one in a chat, one a routine asked its creator, with
+//  - Approvals didn't list the two questions under "Needs your answer" (one in a chat, one a routine asked its creator, with
 //    no way into a chat), took an answer that closed nothing, or the bell didn't say "A question is waiting";
 //  - answering a question or a card (Allow once, then its hold) left its chat as it was: no follow-up from the agent, a
 //    follow-up before the card went out, or none of the note that the agent went on;
@@ -69,7 +69,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`Approvals lists the two questions, oldest first, and the bell says one is waiting (${theme})`, async ({ page }) => {
     await start(page, '#/approvals', theme)
     const section = page.locator('section[aria-labelledby="agent-questions"]')
-    await expect(section.getByRole('heading', { name: /^Questions for you/ })).toBeVisible()
+    await expect(section.getByRole('heading', { name: /^Needs your answer/ })).toBeVisible()
     await expect(section.locator('[data-question]')).toHaveCount(2)
     await expect(section.locator('[data-question]').first()).toContainText(CHAT_Q)
     await expect(section.locator('[data-question]').last()).toContainText(ROUTINE_Q)
@@ -134,8 +134,8 @@ test('answering the chat question closes it, and the agent\'s next line joins th
   await expect(log(page)).not.toContainText('Your Inhouse agent went on once the action was settled.')
   // Both are closed, so Approvals lists no questions any more.
   await go(page, '#/approvals')
-  await expect(page.getByRole('heading', { name: /^Actions for you/ })).toBeVisible()
-  await expect(page.getByRole('heading', { name: /^Questions for you/ })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: /^Needs your OK/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Needs your answer/ })).toHaveCount(0)
 })
 
 test('a late answer on Approvals: Allow once, the hold, and the agent comes back to the chat with "Done. Order 4512 has the Wholesale tag."', async ({ page }) => {
@@ -161,8 +161,8 @@ test('a reload keeps what was answered: the card went out, the question is close
   await page.clock.runFor(14_000)
   await expect(cardOf(page, WHOLESALE)).toHaveAttribute('data-action-card', 'sent')
   await page.reload()
-  await expect(page.getByRole('heading', { name: /^Questions for you/ })).toBeVisible()
-  // One question is left, and the Wholesale card has left "Actions for you": it went out.
+  await expect(page.getByRole('heading', { name: /^Needs your answer/ })).toBeVisible()
+  // One question is left, and the Wholesale card has left "Needs your OK": it went out.
   await expect(page.locator('section[aria-labelledby="agent-questions"]').locator('[data-question]')).toHaveCount(1)
   await expect(cardOf(page, WHOLESALE)).toHaveCount(0)
   // The chat's history is read for the first time in this page load: the follow-up turns are in it, in the order they happened.

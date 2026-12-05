@@ -80,10 +80,12 @@ describe('the rule (runCheck)', () => {
       const l = listingOfSdk({ kind: 'error', reason, sent: 'no', wire: [] })
       expect(l.ok === false && 'reason' in l && (CONNECT_REASONS as readonly string[]).includes(l.reason), reason).toBe(true)
     }
-    for (const code of ['needs_key', 'credentials_rejected', 'scope_mismatch', 'upstream_unavailable', 'upstream_rejected', 'upstream_version_mismatch', 'rate_limited', 'result_too_large', 'invalid_args'] as const) {
+    for (const code of ['needs_key', 'credentials_rejected', 'scope_mismatch', 'upstream_unavailable', 'upstream_rejected', 'upstream_version_mismatch', 'upstream_malformed', 'rate_limited', 'result_too_large', 'invalid_args'] as const) {
       const l = listingOfHubError({ code, message: 'x' })
       expect(l.ok === false && 'reason' in l && (CONNECT_REASONS as readonly string[]).includes(l.reason), code).toBe(true)
     }
+    // #695: an unreadable answer from the hub is the same reason as one the SDK reads as malformed, and not a refusal.
+    expect(listingOfHubError({ code: 'upstream_malformed', message: 'x' })).toEqual({ ok: false, reason: 'list_unreadable', refused: false })
     // Only a 401 or a 403 counts as a refusal for want of a credential; any other rejection is not proof.
     for (const reason of ['unauthorized', 'forbidden', 'insufficient_scope'] as const) expect(listingOfSdk({ kind: 'error', reason, sent: 'no', wire: [] })).toMatchObject({ refused: true })
     for (const reason of ['rejected', 'unavailable', 'lost', 'rate_limited', 'malformed', 'too_large', 'over_budget'] as const) expect(listingOfSdk({ kind: 'error', reason, sent: 'no', wire: [] })).toMatchObject({ refused: false })

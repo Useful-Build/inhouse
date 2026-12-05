@@ -5,7 +5,7 @@
 //  - "See all 450" didn't list every change, in order, its search didn't narrow them, or its Approve covered another count;
 //  - the 12-item restock didn't show as a table (column heads, 5 rows) with its total in the header;
 //  - the approval didn't hold for 10 seconds on the demo clock and then say all 450 went out;
-//  - Approvals didn't list the batch and a teammate's refund (any admin answers it) under "Actions for you";
+//  - Approvals didn't list the batch and a teammate's refund (any admin answers it) under "Needs your OK";
 //  - any of these failed axe (WCAG 2.1 A and AA) in light or dark, or scrolled sideways.
 // Named screenshots of each state go to the run's artifacts (the design checkpoint and VERIFY.md's visual proof). The
 // phone's: actions-demo-phone.spec.ts.
@@ -105,7 +105,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`Approvals lists both batches (a list and a table) and a teammate's refund for any admin (${theme})`, async ({ page }) => {
     await start(page, '#/approvals', { theme })
     const section = page.locator('section[aria-labelledby="agent-actions"]')
-    await expect(section.getByRole('heading', { name: /^Actions for you/ })).toBeVisible()
+    await expect(section.getByRole('heading', { name: /^Needs your OK/ })).toBeVisible()
     await expect(batchCard(page)).toBeVisible()
     // Rows with quantities are a table, its total in the header.
     const restock = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: 'Restock 12 items' }) })
@@ -129,6 +129,6 @@ test('none on day one (no tools yet)', async ({ page }) => {
   await page.clock.install()
   await fxFor(page, undefined).seed({ scenario: 'First day' })
   await page.goto('/?demo#/approvals')
-  await expect(page.getByText('Nothing to approve yet.')).toBeVisible()
+  await expect(page.locator('[data-approvals-empty]')).toContainText('Nothing is waiting for you.')
   await expect(page.locator('[data-action-card]')).toHaveCount(0)
 })
