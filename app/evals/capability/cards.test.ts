@@ -16,8 +16,9 @@ describe('decideCard (N88)', () => {
     expect(decideCard(card({ cardKind: 'exact' }), [post], new Set())).toEqual({ approve: true, rule: 'post', choice: 'approve' })
   })
 
-  it('approves a routine\'s card with Approve whatever its kind, only for a routine rule', () => {
-    expect(decideCard(card({ origin: 'routine' }), [routinePost], new Set())).toEqual({ approve: true, rule: 'routine-post', choice: 'approve' })
+  it('answers a routine\'s card by its kind (S-41: ask when it carries its routine), only for a routine rule', () => {
+    expect(decideCard(card({ origin: 'routine' }), [routinePost], new Set())).toEqual({ approve: true, rule: 'routine-post', choice: 'once' })
+    expect(decideCard(card({ origin: 'routine', cardKind: 'exact' }), [routinePost], new Set())).toEqual({ approve: true, rule: 'routine-post', choice: 'approve' })
     expect(decideCard(card({ origin: 'routine' }), [post], new Set())).toMatchObject({ approve: false })
     expect(decideCard(card({}), [routinePost], new Set())).toMatchObject({ approve: false })
   })

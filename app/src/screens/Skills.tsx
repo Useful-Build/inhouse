@@ -204,7 +204,9 @@ export function SkillPage() {
   // Deleting a brand skill asks first, in the page's own window (never the browser's confirm()). So does sharing it.
   const [deleting, setDeleting] = useState(false)
   // The sharing question, with the version on screen when it was opened (id and rev): confirming shares that one.
-  const [sharing, setSharing] = useState<{ id: string; rev: number } | null>(null)
+  // It also keeps the saved time and label the question named, so a refresh behind it doesn't reword it. `reviewed` is the
+  // version on screen (id and rev); the demo's skills have none, so it is absent there and the question still opens.
+  const [sharing, setSharing] = useState<{ saved: string | null; label: string | null; reviewed?: { id: string; rev: number } } | null>(null)
   // A sharing change in flight: the switch waits for it, so a second click never sends a rev the first one replaced.
   const [saving, setSaving] = useState(false)
   // The instructions come separately (the demo's are their own chunk): ask for them once the page knows its skill. A read that
@@ -256,7 +258,7 @@ export function SkillPage() {
     )
   }
   // The question opens on the version on screen: a skill with no id or rev (the demo's) has none to name.
-  const askShare = () => setSharing(s.id !== undefined && s.rev !== undefined ? { id: s.id, rev: s.rev } : { id: '', rev: 0 })
+  const askShare = () => setSharing({ saved: s.updatedAt ? savedWhen(s.updatedAt) : null, label, ...(s.id !== undefined && s.rev !== undefined ? { reviewed: { id: s.id, rev: s.rev } } : {}) })
   const whoUses = label && (
     <RailCard title="Who uses it">
       <div className="mt-3 flex items-center justify-between gap-3">
@@ -430,9 +432,9 @@ export function SkillPage() {
       )}
       {/* Sharing gives the whole team these instructions, so it asks first and names the saved version (the rev it sends). */}
       {sharing && (() => {
-        const q = shareQuestion(s.updatedAt ? savedWhen(s.updatedAt) : null, label)
+        const q = shareQuestion(sharing.saved, sharing.label)
         return (
-          <GiveQuestion title={q.title} action={q.action} onCancel={() => setSharing(null)} onConfirm={() => share('team', sharing.id === '' ? undefined : sharing)}>{q.text}</GiveQuestion>
+          <GiveQuestion title={q.title} action={q.action} onCancel={() => setSharing(null)} onConfirm={() => share('team', sharing.reviewed)}>{q.text}</GiveQuestion>
         )
       })()}
     </Page>

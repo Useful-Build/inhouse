@@ -9,6 +9,7 @@
 // (taint.ts) before its bytes go back: past 5,000 tokens into the file's own filter (S-18); more than a file may hold
 // (200,000), or more than the live filters have room for, refuse it (`FILE_TOO_MANY_TOKENS`), and any other capture
 // failure refuses it too (fail closed).
+import { PROBE_HEADER } from '../../shared/files/probe.ts'
 import { badFileName } from '../../shared/files/names.ts'
 import { FILE_TOO_BIG_TO_CHECK, FILE_TOO_MANY_TOKENS } from '../../shared/protocol/file-refusals.ts'
 import { chatFileKey } from '../db/r2-keys.ts'
@@ -60,6 +61,8 @@ export async function filesRoute(
     // so each run's read of it is captured for the leak check (review of #916).
     const held = request.headers.get('x-inhouse-sha256')
     if (held !== null && held === f.sha256 && !isTextLikeContentType(f.contentType)) return new Response(null, { status: 304 })
+    // A warm runner over its budget only asks whether it may keep its copy: nothing else is read or captured for it (#916).
+    if (request.headers.get(PROBE_HEADER) === '1') return new Response(null, { status: 204 })
     const body = await d.files.readBytes(f)
     if (!body) return jsonAnswer({ error: 'not_found' }, 404)
     if (isTextLikeContentType(f.contentType)) {
@@ -128,19 +131,25 @@ export async function filesRoute(
     return jsonAnswer({ path, bytes: saved.bytes, contentType: saved.contentType }, 201)
   } finally {
     if (!kept) {
-      await d.files.dropOutput(id)
+      // A drop that throws (it may have committed first) is logged on its own; the object is then judged by the row's state.
+      try {
+        await d.files.dropOutput(id)
+      } catch (e) {
+        d.log({ event: 'egress_file_drop_failed', route: 'files', error: e instanceof Error ? e.name : 'unknown' })
+      }
       if (written) await discardObject(d, id, r2Key)
     }
   }
 }
 
 /**
- * Deletes the object of an output that wasn't kept, once the ledger says the row isn't saved. A cleanup that fails is
+ * Deletes the object of an output that wasn't kept, once the ledger confirms its row is gone (a row still there, saved or
+ * pending, keeps its object: the sweep or the confirmation owns it). A cleanup that fails is
  * logged and the object is left to the orphan sweep: the answer to the PUT is already the failure that got us here.
  */
 async function discardObject(d: EgressDeps, id: string, r2Key: string): Promise<void> {
   try {
-    if ((await d.files.outputState(id)) === 'saved') return
+    if ((await d.files.outputState(id)) !== null) return
     await d.files.deleteBytes(r2Key)
   } catch (e) {
     d.log({ event: 'egress_file_cleanup_failed', route: 'files', error: e instanceof Error ? e.name : 'unknown' })

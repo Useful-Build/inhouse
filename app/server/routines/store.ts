@@ -160,13 +160,17 @@ export async function updateRoutine(db: D1Database, id: string, ifRev: number, p
     return (await mayManage(db, r, at)) ? { ok: r, grantsEnded: 0 } : { refused: 'not_allowed' }
   }
   const stamp = writeStamp(at.requestId)
+  // A schedule edit ends the later times' own days (0900's `more_days_mask`): the page and the agent edit times and days
+  // only, so the edited schedule is the whole schedule.
+  const scheduleChanged = changed.includes('schedule') ? 1 : 0
   const resetCursor = changed.includes('schedule') || enabledChanged ? 1 : 0
   const stmts = [
     db.prepare(
       `UPDATE routines SET instruction = ?, days_mask = ?, hour = ?, minute = ?, more_times = ?, month_day = ?, missed = ?, enabled = ?,
+          more_days_mask = CASE WHEN ? = 1 THEN NULL ELSE more_days_mask END,
           checked_until_ms = CASE WHEN ? = 1 THEN ? ELSE checked_until_ms END, updated_at_ms = ?, rev = rev + 1, req_id = ?
         WHERE id = ? AND rev = ? AND deleted_at_ms IS NULL AND ${MAY_MANAGE} RETURNING *`,
-    ).bind(next.instruction, next.days_mask, next.hour, next.minute, next.more_times, next.month_day, next.missed, next.enabled, resetCursor, at.nowMs, at.nowMs, stamp, id, ifRev, ...manageParams(at)),
+    ).bind(next.instruction, next.days_mask, next.hour, next.minute, next.more_times, next.month_day, next.missed, next.enabled, scheduleChanged, resetCursor, at.nowMs, at.nowMs, stamp, id, ifRev, ...manageParams(at)),
   ]
   if (changed.length > 0) stmts.push(routineAudit(db, at, { action: 'routine.updated', routineId: id, changed }, id, stamped(id, stamp)))
   // Stage 2 S-41: a new instruction ends every grant made for the old one.

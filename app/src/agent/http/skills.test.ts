@@ -569,8 +569,58 @@ describe('the client: skills', () => {
     await agent.loadSkill('weekly-report')
     expect(mine(agent)).toMatchObject({ rev: 4, body: '# v4' })
     release()
-    await write.catch(() => undefined)
+    await write
     expect(mine(agent)).toMatchObject({ rev: 4, body: '# v4', visibility: 'team' })
+  })
+
+  test('a refusal that arrives late does not put back visibility over a newer rev a read has shown', async () => {
+    let list: unknown[] = [OURS, brand({ rev: 2, visibility: 'team' })]
+    const inner = server({
+      ...reads(), 'GET /api/skills': () => ({ body: list }),
+      [`POST /api/skills/brand/${BRAND_ID}/sharing`]: { status: 400, body: { error: { code: 'invalid', reason: 'private_skill_limit' } } },
+    })
+    const { fetch, hold } = holding(inner.fetch)
+    const agent = new HttpAgent({ fetch, now: () => NOW })
+    await agent.whenLoaded()
+    const release = hold((p, m) => m === 'POST' && p.endsWith('/sharing'))
+    const write = agent.setSkillSharing('weekly-report', 'private')
+    const refused = expect(write).rejects.toMatchObject({ code: 'invalid' })
+    // Before the refusal: someone else's change made rev 4 (private), and a refresh showed it.
+    list = [OURS, brand({ rev: 4, visibility: 'private' })]
+    await agent.refresh('skills')
+    release()
+    await refused
+    expect(mine(agent)).toMatchObject({ rev: 4, visibility: 'private' })
+  })
+
+  test('a 409 that arrives late and is older than the rev on screen does not overwrite it', async () => {
+    let list: unknown[] = [OURS, brand({ rev: 2, visibility: 'team' })]
+    const inner = server({
+      ...reads(), 'GET /api/skills': () => ({ body: list }),
+      [`POST /api/skills/brand/${BRAND_ID}/sharing`]: { status: 409, body: { error: { code: 'conflict', current: brand({ rev: 3, visibility: 'team' }) } } },
+    })
+    const { fetch, hold } = holding(inner.fetch)
+    const agent = new HttpAgent({ fetch, now: () => NOW })
+    await agent.whenLoaded()
+    const release = hold((p, m) => m === 'POST' && p.endsWith('/sharing'))
+    const refused = expect(agent.setSkillSharing('weekly-report', 'private')).rejects.toMatchObject({ code: 'conflict' })
+    list = [OURS, brand({ rev: 5, visibility: 'private' })]
+    await agent.refresh('skills')
+    release()
+    await refused
+    expect(mine(agent)).toMatchObject({ rev: 5, visibility: 'private' })
+  })
+
+  test("one of ours edited the same day (same date, new version) drops the held instructions on a refresh; the same version keeps them", async () => {
+    const day = at(Date.UTC(2026, 11, 4))
+    let list: unknown[] = [{ ...OURS, updatedAt: day, version: 'aaaaaaaaaaaaaaaa' }]
+    const { agent } = await loaded({ ...reads(), 'GET /api/skills': () => ({ body: list }), 'GET /api/skills/pdf': { body: { body: '# PDF', tools: [], references: [], updatedAt: day, version: 'aaaaaaaaaaaaaaaa' } } })
+    await agent.loadSkill('pdf')
+    await agent.refresh('skills')
+    expect(agent.read().skills.find(x => x.n === 'pdf')).toMatchObject({ body: '# PDF', version: 'aaaaaaaaaaaaaaaa' })
+    list = [{ ...OURS, updatedAt: day, version: 'bbbbbbbbbbbbbbbb' }]
+    await agent.refresh('skills')
+    expect(agent.read().skills.find(x => x.n === 'pdf')!.body).toBeUndefined()
   })
 
   test('the answer of a write keeps the instructions only for its own version: the one it was sent at keeps them, an in-between one loses them', async () => {

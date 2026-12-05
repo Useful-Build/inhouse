@@ -77,7 +77,7 @@ test("A skill's page and a routine's panel don't say which stage they work from"
   // The morning check: the one routine the test build always has.
   await open(page, 'admin', '#/routines')
   await page.locator('[data-routine-open="routine-morning-check"]').click()
-  await expect(page.getByRole('dialog', { name: 'Morning check' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Store check' })).toBeVisible()
   await expectNoStageWords(page, 'the morning check')
 })
 

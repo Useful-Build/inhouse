@@ -40,6 +40,18 @@ describe('route 79', () => {
     expect((body as { n: string; d: string }[]).find(s => s.n === 'pdf')!.d).toBe('Create, read, and inspect PDF files for the team using Python, reportlab, and pypdf.')
     expect((await page('dataviz')).body).toBeNull()
   })
+  it("sends each built-in's content version, the same on its page, and the first shape of the page has none", async () => {
+    const { body } = await get('/api/skills')
+    for (const s of body as { n: string; version?: string }[]) {
+      expect(s.version, s.n).toMatch(/^[0-9a-f]{16}$/)
+      const read = async (headers: Record<string, string>) => {
+        const { c } = ctx(stores, personPrincipal('m_skills', 'member'), { method: 'GET', path: `/api/skills/${s.n}`, params: { name: s.n }, headers })
+        return (await readSkill(c as never)).json() as Promise<{ version?: string }>
+      }
+      expect((await read({ [SKILL_PAGE_HEADER]: SKILL_PAGE_SHAPE })).version, s.n).toBe(s.version)
+      expect(await read({}), s.n).not.toHaveProperty('version')
+    }
+  })
   it('refuses a query string', async () => {
     expect((await get('/api/skills?x=1')).status).toBe(400)
   })

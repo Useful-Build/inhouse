@@ -2,7 +2,9 @@
 //   1. the routes without a run: who may read and write, the body each write refuses, and an id that names nothing;
 //   2. the morning check fills Today (needs the multi-config test build, `needsWatchBuild`): Run now on the system routine
 //      reads the recorded store through the hub and returns the scripted `morning-check` scenario's one item, which the
-//      server validates and saves; setting it aside, undoing it and a stale revision follow the brief's rules.
+//      server validates and saves; setting it aside, undoing it and a stale revision follow the brief's rules. Today build 2:
+//      a second check the same day keeps one card per kind and a snooze, marks only a later find `newAt`, and `check`
+//      names the shown run's end and the schedule's next time (the same as the Routines page's).
 // Group 2 relies on the test build's scripted-model route (test/scripted-model/routes.ts): the system routine's prompt carries
 // no `scenario:` marker, and the route plays `morning-check` for it; without the route the run ends `invalid_result` and the
 // spec fails loud on the first check. The set-aside case reads the record's current revision first, so a D1 that earlier
@@ -11,8 +13,8 @@
 import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { actor, call, endLiveGrants, expectConflict, expectError, me } from './kit.ts'
-import { auditWhere } from './db.ts'
-import { needsWatchBuild, slotWhere } from './watch-kit.ts'
+import { auditWhere, readSql, writeSql } from './db.ts'
+import { needsLocalD1, needsWatchBuild, slotWhere } from './watch-kit.ts'
 import { caseFor } from './cases.ts'
 
 const dana = actor('memberA')
@@ -54,6 +56,24 @@ test.describe('routes 57 and 58 without a run', () => {
     const bad = await call(request, dana, 'GET', '/api/today?x=1')
     expect(bad.status).toBe(400)
     expect(bad.json.error.code).toBe('invalid')
+  })
+
+  test('Today build 2: `check.nextAt` is the store check\'s next run as Routines shows it, and `newAt` is an object of instants', async ({ request }) => {
+    const today = await call(request, dana, 'GET', '/api/today')
+    expect(today.status, today.text).toBe(200)
+    const routines = await call(request, dana, 'GET', '/api/routines')
+    const def = (routines.json.routines as { id: string; next: { ms: number } }[]).find(r => r.id === 'routine-morning-check')
+    expect(def, 'the store check is listed').toBeDefined()
+    expect(today.json.check.nextAt).toEqual(def!.next)
+    expect(today.json.check.nextAt.ms).toBeGreaterThan(Date.now() - 60_000)
+    expect(today.json.newAt && typeof today.json.newAt === 'object' && !Array.isArray(today.json.newAt)).toBe(true)
+  })
+
+  test('Today build 2: 0900 moved the seeded check to the Store check, daily 06:00 and weekdays also 13:00 and 18:00', () => {
+    needsLocalD1()
+    expect(readSql("SELECT name, hour, minute, more_times, more_days_mask, catch_up_within_min, rev FROM routines WHERE id = 'routine-morning-check'")).toEqual([
+      { name: 'Store check', hour: 6, minute: 0, more_times: '13:00,18:00', more_days_mask: 31, catch_up_within_min: 240, rev: 1 },
+    ])
   })
 
   test('setting aside: an id that names nothing is 404 for every role that may write; a body that is not exactly { reason, ifRev } is 400; `declined` is not Today\'s', async ({ request }) => {
@@ -117,5 +137,48 @@ test.describe('the morning check fills Today (S1, server side)', () => {
     expect(((await call(request, dana, 'GET', '/api/today')).json.items as Card[]).map(i => i.id)).toContain(card.id)
     const lines = auditWhere('today.set_aside').slice(before).map(l => JSON.parse(l.args_json) as { itemId: string; reason: string | null })
     expect(lines.map(l => [l.itemId, l.reason]), 'one line per accepted change, none for the conflict').toEqual([[card.id, 'snoozed'], [card.id, null]])
+  })
+
+  test('a second check the same day: one card per kind, a snooze holds through it, `newAt` only on a later find, `check` names the run', async ({ request }) => {
+    const rev0 = ((await call(request, dana, 'GET', '/api/today')).json.aside[card.id]?.rev as number | undefined) ?? 0
+    expect((await call(request, dana, 'PUT', `/api/today/${card.id}/aside`, { json: { reason: 'snoozed', ifRev: rev0 } })).status).toBe(200)
+    const firstSlot = readSql<{ first_slot_key: string; created_at_ms: number }>('SELECT first_slot_key, created_at_ms FROM today_items WHERE id = ?', card.id)[0]!
+    const key = randomBytes(16).toString('hex')
+    expect((await call(request, leo, 'POST', '/api/routines/routine-morning-check/run', { json: { clientKey: key } })).status).toBe(200)
+    const second = await slotWhere('routine-morning-check', 'the second manual slot to end', s => s.slot_key === `now|routine-morning-check|${key}` && s.state === 'ended', 600_000)
+    expect(second.failure, 'the second run ended clean').toBeNull()
+
+    const r = await call(request, admin, 'GET', '/api/today')
+    expect(r.status, r.text).toBe(200)
+    // The scripted item again: the same id, one row, still snoozed, first stored by the earlier run, not a later find.
+    expect((r.json.items as Card[]).map(i => i.id)).not.toContain(card.id)
+    expect(r.json.aside[card.id]).toMatchObject({ reason: 'snoozed', rev: rev0 + 1 })
+    expect(readSql('SELECT first_slot_key, created_at_ms, slot_key FROM today_items WHERE id = ?', card.id)).toEqual([{ ...firstSlot, slot_key: second.slot_key }])
+    expect(firstSlot.first_slot_key).not.toBe(second.slot_key)
+    expect(r.json.newAt[card.id]).toBeUndefined()
+    const ended = readSql<{ ended_at_ms: number }>('SELECT ended_at_ms FROM routine_slots WHERE slot_key = ?', second.slot_key)[0]!.ended_at_ms
+    expect(r.json.check.lastAt).toEqual({ iso: new Date(ended).toISOString(), ms: ended })
+    expect((await call(request, dana, 'PUT', `/api/today/${card.id}/aside`, { json: { reason: null, ifRev: rev0 + 1 } })).status).toBe(200)
+
+    // A later find: a row the second run stored first (written here, as the scripted model always finds the same item).
+    const laterId = 'p_e2eLaterFindAAAAAAAAAA'
+    const createdAt = Date.now()
+    const laterItem = {
+      id: laterId, key: 'oversold', sev: '#b23c22', area: 'Stock', title: 'A variant is oversold', sub: 'One SKU below zero', cost: null, costNote: '', next: 'Check the SKU',
+      found: [], sources: [], since: null, foundAt: { iso: new Date(createdAt).toISOString(), ms: createdAt }, routineRun: second.run_id,
+    }
+    const claimed = readSql<{ claimed_at_ms: number }>('SELECT claimed_at_ms FROM routine_slots WHERE slot_key = ?', second.slot_key)[0]!.claimed_at_ms
+    writeSql(
+      'INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms, first_slot_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      laterId, 'oversold', second.local_date, second.slot_key, claimed, second.run_id, JSON.stringify(laterItem), createdAt, second.slot_key,
+    )
+    try {
+      const withLater = await call(request, dana, 'GET', '/api/today')
+      expect(withLater.status, withLater.text).toBe(200)
+      expect((withLater.json.items as Card[]).map(i => i.id)).toEqual(expect.arrayContaining([card.id, laterId]))
+      expect(withLater.json.newAt).toEqual({ [laterId]: { iso: new Date(createdAt).toISOString(), ms: createdAt } })
+    } finally {
+      writeSql('DELETE FROM today_items WHERE id = ?', laterId)
+    }
   })
 })

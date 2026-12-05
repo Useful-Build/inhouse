@@ -672,6 +672,8 @@ export class HttpAgent implements AgentClient {
   private static keepsBody(old: SkillDef | undefined, now: SkillDef): boolean {
     if (old?.body === undefined) return false
     if (old.id !== undefined || now.id !== undefined) return old.id === now.id && old.rev === now.rev
+    // Ours carry a content version (a same-day or reference-only edit moves it, the date doesn't).
+    if (old.version !== undefined || now.version !== undefined) return old.version === now.version
     return !(old.updatedAt !== undefined && now.updatedAt !== undefined && now.updatedAt.ms > old.updatedAt.ms)
   }
   /**
@@ -1654,7 +1656,7 @@ export class HttpAgent implements AgentClient {
         else {
           // A brand skill's page also carries the rev and sharing of the version it read: the sharing click sends that rev (route 87).
           const read = page.id !== undefined && page.rev !== undefined && page.visibility !== undefined ? { rev: page.rev, visibility: page.visibility } : {}
-          this.patch({ skills: this.s.skills.map(x => (x.n === name ? { ...x, ...read, body: page.body, references: page.references, tools: page.tools, updatedAt: page.updatedAt } : x)) })
+          this.patch({ skills: this.s.skills.map(x => (x.n === name ? { ...x, ...read, body: page.body, references: page.references, tools: page.tools, updatedAt: page.updatedAt, ...(page.version !== undefined ? { version: page.version } : {}) } : x)) })
           return
         }
       }
@@ -1722,13 +1724,16 @@ export class HttpAgent implements AgentClient {
       apply: st => ({ ...st, skills: st.skills.map(x => (x.id === id ? { ...x, visibility } : x)) }),
       send: () => postSkillSharing(this.http, k, id, visibility, rev).catch((e: unknown) => { throw HttpAgent.sharingRefusal(e, s.madeByMe === true) }),
       done: change,
-      undo: (now, before) => ({ ...now, skills: now.skills.map(x => (x.id === id ? { ...x, visibility: before.skills.find(y => y.id === id)?.visibility ?? x.visibility } : x)) }),
+      // Only the version this write changed goes back: a read that landed meanwhile (a newer rev) holds the server's answer.
+      undo: (now, before) => ({ ...now, skills: now.skills.map(x => (x.id === id && x.rev === rev ? { ...x, visibility: before.skills.find(y => y.id === id)?.visibility ?? x.visibility } : x)) }),
       // A stale rev: the skill as the server has it now, without the instructions read at the old rev, so the page reads
       // them again (route 84) and the next Share sends the rev of the version the person sees.
       onConflict: (st, current) => {
         if (current === null) return { ...st, skills: st.skills.filter(x => x.id !== id) }
         const skill = k.ANSWERS.skill.safeParse(current)
-        return skill.success && skill.data.id === id ? { ...st, skills: st.skills.map(x => (x.id === id ? skill.data : x)) } : st
+        // A delayed 409 older than what is shown (a newer read landed) leaves the newer skill alone.
+        const older = (x: SkillDef) => skill.success && skill.data.rev !== undefined && x.rev !== undefined && skill.data.rev < x.rev
+        return skill.success && skill.data.id === id ? { ...st, skills: st.skills.map(x => (x.id === id && !older(x) ? skill.data : x)) } : st
       },
     })
   })
