@@ -152,7 +152,7 @@ test('the loop of 500 allowed writes stops at the limit and becomes one card; th
   await signedIn(page, 'dana', '#/approvals')
   const card = page.locator(`[data-action-id="${batchId}"]`)
   // Every item shares the loop's tag, so the title names it.
-  await expect(card.getByRole('heading', { name: `Tag ${SHOWN} orders as ${LOOP_TAG}` })).toBeVisible()
+  await expect(card.getByRole('heading', { name: `Tag ${SHOWN} orders as “${LOOP_TAG}”` })).toBeVisible()
   await expect(card.locator('[data-card-actions] button')).toHaveText([`Approve all ${SHOWN}`, 'No'])
   await card.getByRole('button', { name: new RegExp(`^See all ${SHOWN}: `) }).click()
   const sheet = page.locator('[data-batch-sheet]')

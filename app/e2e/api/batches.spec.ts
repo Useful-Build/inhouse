@@ -129,7 +129,7 @@ test('a loop of 500 allowed writes stops at the limit and becomes one card; appr
   expect(page1.json.next).toBe(100)
   // Item 1 is call 51: order 9001 + 51 % 3.
   expect(page1.json.items[0]).toMatchObject({ n: 1, state: 'pending', line: expect.stringContaining(`Order 9001`) })
-  expect(page1.json.items[0].line).toContain(`add ${LOOP_TAG}`)
+  expect(page1.json.items[0].line).toContain(`add “${LOOP_TAG}”`)
   expect(page1.json.items[2]).toMatchObject({ n: 3, detail: { rows: [{ ref: 'Order 9003', order: '#9003', customer: 'Priya Shah', amount: '$1,208.00', currency: 'USD' }] } })
 
   // Approve what was seen, the first 200; the 250 after move to a new collecting card.
