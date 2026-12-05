@@ -8,7 +8,7 @@ import './no-rtc'
 import mermaid from 'mermaid'
 import { quietStyleAddresses } from './style-addresses'
 import { MERMAID_CONFIG } from '../screens/chat/markdown/diagram-theme'
-import { MAX_SVG, readDrawRequest } from '../screens/chat/markdown/diagram-protocol'
+import { MAX_SVG, readAppMessage } from '../screens/chat/markdown/diagram-protocol'
 import type { DrawRequest, FrameMessage } from '../screens/chat/markdown/diagram-protocol'
 
 /** The font every figure is measured in: the page's @font-face (build-support/diagram-frame.ts), the app's --font-sans. */
@@ -46,12 +46,15 @@ async function draw({ id, source: asked, theme }: DrawRequest) {
 let queue: Promise<void> = Promise.resolve()
 port.onmessage = event => {
   // Only the app holds the other end; still, only the request's exact shape is drawn.
-  const request = readDrawRequest(event.data)
-  if (!request) {
+  const message = readAppMessage(event.data)
+  if (!message) {
     console.error('Inhouse diagram frame: a message that is not a draw request was ignored.')
     return
   }
-  queue = queue.then(() => draw(request))
+  // The app saw this frame load a page and asks whether this one still holds the port (diagram-frame.ts): at once,
+  // not after the draws queued here.
+  if (message.type === 'inhouse:diagram:check') return tell({ type: 'inhouse:diagram:here' })
+  queue = queue.then(() => draw(message))
 }
 
 /** Geist's bytes, which the build puts first in this script (build-support/diagram-frame.ts FONT_GLOBAL). */
