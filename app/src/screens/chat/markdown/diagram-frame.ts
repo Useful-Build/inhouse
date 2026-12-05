@@ -111,6 +111,11 @@ function open(scope: string): Frame {
   let checked: (() => void) | undefined
   const send = (message: AppMessage) => frame.port!.postMessage(message)
 
+  const lostPage = () => {
+    frame.lostPage = true
+    frame.end(new DiagramError('sandbox', 'The diagram frame loaded another page'))
+  }
+
   const onPortMessage = (event: MessageEvent) => {
     const message = readFrameMessage(event.data)
     if (!message || message.type === 'inhouse:diagram:ready') return frame.end(new DiagramError('sandbox', 'The diagram frame sent a message that is not in the protocol'))
@@ -126,6 +131,11 @@ function open(scope: string): Frame {
     if (!pending || message.id !== pending.id) return frame.end(new DiagramError('sandbox', 'The diagram frame answered a draw nobody asked for'))
     frame.pending = undefined
     clearTimeout(pending.timer)
+    // A check started during this draw was given the draw's time; the draw has answered, so it has the check's time now.
+    if (checkTimer !== undefined) {
+      clearTimeout(checkTimer)
+      checkTimer = setTimeout(lostPage, CHECK_MS)
+    }
     if (message.type === 'inhouse:diagram:drawn') pending.resolve(message.svg)
     else if (message.stage === 'parse') pending.reject(new DiagramError('syntax', message.message))
     else pending.reject(new DiagramError('draw', `Mermaid could not draw it: ${message.message}`))
@@ -150,10 +160,7 @@ function open(scope: string): Frame {
   // draw over CHECK_MS ended a healthy frame).
   const onInnerLoad = () => {
     if (!frame.port || checkTimer !== undefined) return
-    checkTimer = setTimeout(() => {
-      frame.lostPage = true
-      frame.end(new DiagramError('sandbox', 'The diagram frame loaded another page'))
-    }, frame.pending ? DRAW_MS : CHECK_MS)
+    checkTimer = setTimeout(lostPage, frame.pending ? DRAW_MS : CHECK_MS)
     frame.checking = new Promise(resolve => { checked = resolve })
     send({ type: 'inhouse:diagram:check' })
   }

@@ -338,6 +338,15 @@ function rebuildChildren(el: Element, figure: Figure): string {
 }
 
 /**
+ * A diagram title as the figure's accessible name: the marks `isClean` refuses in an attribute (a backslash, `/*`,
+ * `@import`, and a `url(`, `src(`, `image(`, `image-set(` or `attr(` call) are broken or dropped, so a title that holds
+ * one still draws the figure and never carries a style or an address through.
+ */
+export function plainTitle(title: string): string {
+  return title.replace(/\\/g, '').replace(/\/\*/g, '/ *').replace(/@import/gi, '@ import').replace(/(url|image-set|image|src|attr)(\s*)\(/gi, '$1 (')
+}
+
+/**
  * The figure, rebuilt from the frame's markup (see the head of this file), with `id` as its root's id, named for a screen
  * reader (`label`, plus the diagram's own title when it has one) and at its natural size. Throws a DiagramError for a
  * figure it won't show.
@@ -348,7 +357,7 @@ export function tidySvg(markup: string, label: string, id: string): string {
   holder.innerHTML = markup
   const svg = holder.content.querySelector('svg')
   if (!svg || svg.namespaceURI !== SVG_NS) throw new DiagramError('draw', 'Mermaid returned no figure')
-  const title = svg.querySelector(':scope > title')?.textContent?.trim()
+  const title = plainTitle(svg.querySelector(':scope > title')?.textContent?.trim() ?? '')
   const root: [string, string][] = [['xmlns', SVG_NS], ['id', id]]
   const viewBox = svg.getAttribute('viewBox')?.trim() ?? ''
   if (/^[-+\d.eE\s,]+$/.test(viewBox)) root.push(['viewBox', viewBox])
