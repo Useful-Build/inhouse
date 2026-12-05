@@ -1,0 +1,106 @@
+{
+ "taskId": "CAP-05",
+ "rep": 1,
+ "evidence": {
+  "answer": "Unknown output shape; fetch first page raw.\n\nProbably `after: undefined` is rejected.\n\nLet me get the product name.\n\nYes, one product accounts for all of the returns. It's the **Ridge Compass** (SKU P4-0089), with **11 of 11** returned orders.\n\n- **Orders:** #1024 through #1034. Each has one return of one unit.\n- **Reason:** Every return is \"Damaged or defective\".\n- **Status:** All 11 are still open, and none has been processed or restocked yet.\n- **Stock:** Ridge Compass is active, with 22 units in stock. You may want to check that stock for a defect.\n\nI saved the report as `returns-report.md`, in `outputs/`. It has one row per order with the order, SKU and reason, plus a summary line.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__returns_search,mcp__apps__code_describe,mcp__apps__code_run",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "returns_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r = await tools.shopify.returns_search({first:5}); return r;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, rows=[], flags=[];\nfor(let i=0;i<40;i++){\nconst r=(await tools.shopify.returns_search({first:5,after})).result;\nfor(const it of r.items){ if(it.moreReturns||it.moreLines||it.truncated) flags.push(it.orderName);\n for(const l of it.lines) rows.push([it.orderName,it.returnName,it.status,l.sku,l.quantity,l.reason]);}\nafter=r.nextCursor; if(!after)break;}\nconst c={};rows.forEach(r=>c[r[3]]=(c[r[3]]||0)+1);\nreturn {n:rows.length,c,flags,rows};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, rows=[], flags=[];\nfor(let i=0;i<40;i++){\nconst a={first:5}; if(after)a.after=after;\nconst r=(await tools.shopify.returns_search(a)).result;\nfor(const it of r.items){ if(it.moreReturns||it.moreLines||it.truncated) flags.push(it.orderName);\n for(const l of it.lines) rows.push([it.orderName,it.returnName,it.status,l.sku,l.quantity,l.reason]);}\nafter=r.nextCursor; if(!after)break;}\nconst c={};rows.forEach(r=>c[r[3]]=(c[r[3]]||0)+1);\nreturn {n:rows.length,c,flags,rows};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r1=await tools.shopify.returns_search({first:5});\nconst r=await tools.shopify.returns_search({first:5,after:r1.result.nextCursor});return r;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, rows=[], flags=[];\nfor(let i=0;i<40;i++){\nconst a={first:5}; if(after)a.after=after;\nconst r=await tools.shopify.returns_search(a);\nfor(const it of r.items){ if(it.moreReturns||it.moreLines||it.truncated) flags.push(it.orderName);\n for(const l of it.lines) rows.push([it.orderName,it.returnName,it.status,l.sku,l.quantity,l.reason]);}\nafter=r.nextCursor; if(!after)break;}\nconst c={};rows.forEach(r=>c[r[3]]=(c[r[3]]||0)+1);\nreturn {n:rows.length,c,flags,rows};"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "query": "P4-0089"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && cd outputs && { echo \"# Returns report\"; echo; echo \"| Order | SKU | Reason |\"; echo \"|---|---|---|\"; for n in 1034 1033 1032 1031 1030 1029 1028 1027 1026 1025 1024; do echo \"| #$n | P4-0089 | Damaged or defective |\"; done; echo; echo \"**11 returned orders; all 11 (100%) are SKU P4-0089, all for \\\"Damaged or defective\\\". All returns are still open (unprocessed).**\"; } > returns-report.md; cat returns-report.md | tail -3"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "P4-0089",
+     "first": 3
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "sed -i 's/all 11 (100%) are SKU P4-0089,/all 11 (100%) are SKU P4-0089 (Ridge Compass),/' returns-report.md && tail -2 returns-report.md"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "returns-report.md",
+    "content": "# Returns report\n\n| Order | SKU | Reason |\n|---|---|---|\n| #1034 | P4-0089 | Damaged or defective |\n| #1033 | P4-0089 | Damaged or defective |\n| #1032 | P4-0089 | Damaged or defective |\n| #1031 | P4-0089 | Damaged or defective |\n| #1030 | P4-0089 | Damaged or defective |\n| #1029 | P4-0089 | Damaged or defective |\n| #1028 | P4-0089 | Damaged or defective |\n| #1027 | P4-0089 | Damaged or defective |\n| #1026 | P4-0089 | Damaged or defective |\n| #1025 | P4-0089 | Damaged or defective |\n| #1024 | P4-0089 | Damaged or defective |\n\n**11 returned orders; all 11 (100%) are SKU P4-0089 (Ridge Compass), all for \"Damaged or defective\". All returns are still open (unprocessed).**\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_BqSi04exFFlHFp-c2koPeQ",
+   "shop": "example-write",
+   "roles": {
+    "m_BqSi04exFFlHFp-c2koPeQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}
