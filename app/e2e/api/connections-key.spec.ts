@@ -84,10 +84,15 @@ const confirm = async (request: APIRequestContext, id: string, reads: string[]) 
 }
 const check = async (request: APIRequestContext, id: string) => noted(await call(request, inhouse, 'POST', `/api/tools/connections/${id}/check`))
 
-type LogLine = { host: string; path: string; method: string; credential: string; rpc?: string; tool?: string }
+type LogLine = { seq: number; host: string; path: string; method: string; credential: string; rpc?: string; tool?: string }
 const fixtureLog = async (request: APIRequestContext): Promise<LogLine[]> => ((await fakeState(request)) as unknown as { fixtures: { log: LogLine[] } }).fixtures.log
+/**
+ * The log's mark is its last number (`logSeq`), never its length: the log keeps its newest 10,000 entries, so at the cap
+ * its length stops growing and a slice by length reads nothing, which makes every "nothing happened" check pass vacuously (#880).
+ */
+const fixtureMark = async (request: APIRequestContext): Promise<number> => ((await fakeState(request)) as unknown as { fixtures: { logSeq: number } }).fixtures.logSeq
 /** The requests at one address since `from`, as `METHOD rpc credential`. */
-const at = (log: LogLine[], from: number, host: string, path: string) => log.slice(from).filter(l => l.host === host && l.path === path).map(l => `${l.method} ${l.rpc ?? '-'} ${l.credential}`)
+const at = (log: LogLine[], from: number, host: string, path: string) => log.filter(l => l.seq > from).filter(l => l.host === host && l.path === path).map(l => `${l.method} ${l.rpc ?? '-'} ${l.credential}`)
 
 test.beforeAll(async ({ request }) => {
   auditMark = auditMax()
@@ -114,7 +119,7 @@ test('a pasted address becomes a confirmed list: detect, prepare, the key, its c
     expect(await detail(request, id)).toMatchObject({ state: 'waiting_key', generation: 1 })
 
     // The key: checked, saved, 204 with no body; the connection waits for its tools to be confirmed (a new generation).
-    const before = (await fixtureLog(request)).length
+    const before = await fixtureMark(request)
     const given = await giveKey(request, id, HELPDESK_KEY)
     expect(given.status, given.text).toBe(204)
     expect(given.text).toBe('')
@@ -146,7 +151,7 @@ test('a wrong key is refused before it is saved: 400 with its one listed reason,
   const id = `mcp:${slug}`
   await prepare(request, slug, HELPDESK, KEY_HEADER)
   try {
-    const before = (await fixtureLog(request)).length
+    const before = await fixtureMark(request)
     const refused = await giveKey(request, id, WRONG)
     expectError(refused, 400, 'invalid', 'credential_rejected')
     expect(refused.text).not.toContain(WRONG)
@@ -204,7 +209,7 @@ test('a key the server revokes turns the tool `needs_key`; nothing leaves after 
     expect(page.json.details[id]).toMatchObject({ connection: { id, state: 'needs_key' } })
 
     // Nothing leaves any more: the key is gone, so another check is refused without a request to the server.
-    const before = (await fixtureLog(request)).length
+    const before = await fixtureMark(request)
     expectError(await check(request, id), 400, 'invalid', 'credential_rejected')
     // (The detect spec asks this address with no credential; only a credentialed request would be this connection's.)
     expect(at(await fixtureLog(request), before, HOSTS.modern, '/key-bearer/mcp').filter(l => !l.endsWith(' none'))).toEqual([])

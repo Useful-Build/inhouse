@@ -97,8 +97,13 @@ async function approve(request: APIRequestContext, authorizeUrl: string): Promis
 /** Route 69 with the return's path and query, on the caller's own host. */
 const comeBack = (request: APIRequestContext, back: URL, who: Actor): Promise<Reply> => call(request, who, 'GET', `${back.pathname}${back.search}`)
 
-type LogLine = { host: string; path: string; method: string; credential: string; rpc?: string; tool?: string }
+type LogLine = { seq: number; host: string; path: string; method: string; credential: string; rpc?: string; tool?: string }
 const fixtureLog = async (request: APIRequestContext): Promise<LogLine[]> => ((await fakeState(request)) as unknown as { fixtures: { log: LogLine[] } }).fixtures.log
+/**
+ * The log's mark is its last number (`logSeq`), never its length: the log keeps its newest 10,000 entries, so at the cap
+ * its length stops growing and a slice by length reads nothing, which makes every "nothing happened" check pass vacuously (#880).
+ */
+const fixtureMark = async (request: APIRequestContext): Promise<number> => ((await fakeState(request)) as unknown as { fixtures: { logSeq: number } }).fixtures.logSeq
 const linesFor = (mark: number, id: string) => auditAfter(mark).filter(l => l.target_id === id).map(l => [l.action, l.actor_id, JSON.parse(l.args_json)])
 const noticeMark = (): number => readSql<{ n: number }>('SELECT coalesce(max(rowid), 0) AS n FROM notices')[0]!.n
 const noticesSince = (mark: number): string[] => readSql<{ template: string }>("SELECT template FROM notices WHERE rowid > ? AND template LIKE 'connection_%' ORDER BY rowid", mark).map(n => n.template)
@@ -139,10 +144,10 @@ test('an Admin\'s sign-in round trip on the brand\'s host: needs_review, no read
   const listedBefore = await hubOp(request, { method: 'listTools' })
   expect(listedBefore.ok).toBe(true)
   expect(listedBefore.value!.map(t => t.name).filter(n => n.startsWith(`${slug}_`))).toEqual([])
-  const logBefore = (await fixtureLog(request)).length
+  const logBefore = await fixtureMark(request)
   const refused = await hubOp(request, { method: 'callTool', name, args: { query: 'fern' } })
   expect(refused.ok).toBe(false)
-  expect((await fixtureLog(request)).slice(logBefore).filter(l => l.path === '/as/reg-only/mcp' && l.rpc === 'tools/call')).toEqual([])
+  expect((await fixtureLog(request)).filter(l => l.seq > logBefore).filter(l => l.path === '/as/reg-only/mcp' && l.rpc === 'tools/call')).toEqual([])
   expectError(await startSignIn(request, id, admin), 403, 'forbidden', 'admin_read_only')
 
   // The Inhouse team confirms one read tool: now it's listed and runs (the control: the same call, the same path).
@@ -176,13 +181,13 @@ test('an Admin\'s key: only on a connection prepared for them that waits for a k
   const on = await prepareKey(request, true)
   expect(noticesSince(notices)).toEqual(['connection_admin_step'])
   // Not prepared for an Admin: refused before the hub (the helpdesk's log shows nothing for it), and nothing written.
-  const before = (await fixtureLog(request)).length
+  const before = await fixtureMark(request)
   expectError(await giveKey(request, off, admin), 403, 'forbidden', 'admin_read_only')
   // A hand-registered app is the Inhouse team's only, even where the Admin may give the key.
   expectError(await giveKey(request, on, admin, { kind: 'client', clientId: 'admin-app', clientSecret: 'admin-app-secret' }), 403, 'forbidden', 'admin_read_only')
   // The other kind: a sign-in on a key connection.
   expectError(await startSignIn(request, on, admin), 403, 'forbidden', 'admin_read_only')
-  expect((await fixtureLog(request)).slice(before).filter(l => l.host === HOSTS.helpdesk)).toEqual([])
+  expect((await fixtureLog(request)).filter(l => l.seq > before).filter(l => l.host === HOSTS.helpdesk)).toEqual([])
   expect(await detail(request, off)).toMatchObject({ state: 'waiting_key' })
 
   // Prepared for them: the key is checked and saved, and the connection waits for the Inhouse team's confirm.

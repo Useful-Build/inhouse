@@ -79,6 +79,7 @@ import { chatSessionsPrefix, R2_PREFIXES, type KeyedBucket } from '../db/r2-keys
 import { WriteOperationArgSchema } from '../../shared/contract/audit.ts'
 import { CeilingValuesSchema } from '../../shared/contract/ceiling.ts'
 import { first, runBatch } from '../db/sql.ts'
+import { stmt } from '../db/sql-statement.ts'
 import { operationDayInUseSql, useDay as dayOfUse } from '../permissions/uses.ts'
 import { brandTimeZone } from '../outbox/facts.ts'
 import { setCeilingStmt } from '../permissions/ceiling.ts'
@@ -131,7 +132,11 @@ const ProductOpSchema = z.discriminatedUnion('op', [
     args: z.record(z.string(), z.unknown()), mode: z.enum(['tool', 'ask_only']).optional(),
     // Stage 1 M4-W2: a connected tool's write is called by its listed name (`<slug>_<tool>`), never `mcp.tool.call`'s.
     tool: z.string().regex(/^[a-z][a-z0-9_]{0,49}$/).optional(),
-  }).refine(o => (o.operation === 'mcp.tool.call') === (o.tool !== undefined) && !(o.tool !== undefined && o.mode === 'ask_only'), 'tool names a connected write, and only one'),
+    // Stage 2 S-41 (#912): the ask comes from a run of a new team routine (made here, `as` its creator), as the routine engine
+    // asks for it: a card with its routine, which offers "Always allow for this routine". An ask only.
+    routine: z.strictObject({ instruction: z.string().min(1).max(500) }).optional(),
+  }).refine(o => (o.operation === 'mcp.tool.call') === (o.tool !== undefined) && !(o.tool !== undefined && o.mode === 'ask_only'), 'tool names a connected write, and only one')
+    .refine(o => o.routine === undefined || (o.mode === 'ask_only' && o.as.chatId === undefined), 'a routine ask is ask_only, in the routine run\'s own chat'),
 ])
 type ProductOp = z.infer<typeof ProductOpSchema>
 
@@ -446,8 +451,27 @@ async function actionOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'action'
   const agent = env.BRAND_AGENT as DurableObjectNamespace<BrandAgent> | undefined
   if (!agent) return refuse(502, 'no_brand_agent')
   const stub = agent.getByName('brand')
+  const chatId = op.as.chatId ?? `c_fakes_${tail()}`
+  if (op.routine) {
+    // A team routine of the person's and the run that asked: the ended slot owns the run's chat (`askerFor` reads the
+    // routine from it), and the run is the routine engine's member, as a real routine run is.
+    const nowMs = Date.now()
+    const routineId = `rt_${tail()}`
+    await runBatch(env.DB, [
+      stmt(
+        `INSERT INTO routines (id, origin, kind, name, instruction, days_mask, hour, minute, missed, need, enabled, creator_id, checked_until_ms,
+           created_at_ms, updated_at_ms, rev, deleted_at_ms)
+         VALUES (?, 'team', 'agent', 'Tag big orders', ?, 127, 6, 0, 'skip', 1, 1, ?, ?, ?, ?, 1, NULL)`,
+        routineId, op.routine.instruction, member.id, nowMs, nowMs, nowMs),
+      stmt(
+        `INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, chat_id, client_key,
+           prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms, started_at_ms, ended_at_ms)
+         VALUES (?, ?, 'manual', ?, NULL, 'UTC', ?, ?, 'ended', ?, 'rs_fakes', 'x', '{}', 1, ?, ?, ?, ?)`,
+        `${routineId}|fakes`, routineId, utcDay(nowMs), nowMs, nowMs, chatId, member.id, nowMs, nowMs, nowMs),
+    ])
+  }
   const grant: RunGrant = {
-    turnId: `t_fakes_${tail()}`, runId: `r_${tail()}`, chatId: op.as.chatId ?? `c_fakes_${tail()}`, memberId: member.id, sessionId: `s_fakes_${tail()}`,
+    turnId: `t_fakes_${tail()}`, runId: `r_${tail()}`, chatId, memberId: op.routine ? SYSTEM_MEMBER_ID : member.id, sessionId: `s_fakes_${tail()}`,
     model: 'test-fakes', sideModel: 'test-fakes', expiresAtMs: Date.now() + 60_000,
   }
   const deps: ActionsRouteDeps = {

@@ -42,12 +42,18 @@ const DETECT_HOSTILE = {
 } as const
 const NO_ADDRESSES = { metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }
 
-type LogLine = { host: string; path: string; method: string; credential: string; rpc?: string; tool?: string; status?: number; location?: string }
-type FixtureState = { log: LogLine[]; modern: { calls: { endpoint: string; tool: string }[]; writes: unknown[] } }
+type LogLine = { seq: number; host: string; path: string; method: string; credential: string; rpc?: string; tool?: string; status?: number; location?: string }
+type FixtureState = { log: LogLine[]; logSeq: number; modern: { calls: { endpoint: string; tool: string }[]; writes: unknown[] } }
 const fixtureState = async (request: APIRequestContext): Promise<FixtureState> => ((await fakeState(request)) as unknown as { fixtures: FixtureState }).fixtures
-/** The lines for one host and path since `from`, as `METHOD rpc credential`. */
+/**
+ * The log's mark is its last number (`logSeq`), never its length: the log keeps its newest 10,000 entries, so at the cap
+ * its length stops growing and a slice by length reads nothing, which makes every "nothing happened" check pass vacuously (#880).
+ */
+const logMark = async (request: APIRequestContext): Promise<number> => (await fixtureState(request)).logSeq
+const since = (s: FixtureState, from: number): LogLine[] => s.log.filter(l => l.seq > from)
+/** The lines for one host and path since `from` (a mark), as `METHOD rpc credential`. */
 const linesAt = (s: FixtureState, from: number, host: string, path?: string) =>
-  s.log.slice(from).filter(l => l.host === host && (path === undefined || l.path === path)).map(l => `${l.method} ${l.rpc ?? '-'} ${l.credential}`)
+  since(s, from).filter(l => l.host === host && (path === undefined || l.path === path)).map(l => `${l.method} ${l.rpc ?? '-'} ${l.credential}`)
 
 const detect = (request: APIRequestContext, url: string, who = inhouse) => call(request, who, 'POST', '/api/tools/connections/detect', { json: { url } })
 
@@ -84,7 +90,7 @@ test('a built connector is named only for an address with no MCP server on a hos
 })
 
 test('a redirect is `blocked`, never followed, same origin or not; the log holds the one request', async ({ request }) => {
-  const before = (await fixtureState(request)).log.length
+  const before = await logMark(request)
   for (const h of [DETECT_HOSTILE.redirectSameOrigin, DETECT_HOSTILE.redirectCrossOrigin]) {
     expect(await detected(request, h.url), h.url).toMatchObject({ outcome: 'blocked', reason: 'redirected', era: null })
   }
@@ -92,17 +98,17 @@ test('a redirect is `blocked`, never followed, same origin or not; the log holds
   // Control: each redirecting address was asked once (a 3xx answered), by the probe with no credential.
   expect(linesAt(s, before, HOSTS.modern, '/moved/mcp')).toEqual(['POST server/discover none'])
   expect(linesAt(s, before, HOSTS.redirect)).toEqual(['POST server/discover none'])
-  expect(s.log.slice(before).filter(l => l.path === '/moved/mcp').map(l => [l.status, l.location])).toEqual([[308, `${MODERN}/open/mcp`]])
+  expect(since(s, before).filter(l => l.path === '/moved/mcp').map(l => [l.status, l.location])).toEqual([[308, `${MODERN}/open/mcp`]])
   // Nothing followed it: the same-origin target saw no request carrying either redirect's marks (a probe's own is `/moved`).
-  expect(s.log.slice(before).filter(l => l.host === HOSTS.redirect).map(l => l.status)).toEqual([307])
+  expect(since(s, before).filter(l => l.host === HOSTS.redirect).map(l => l.status)).toEqual([307])
 })
 
 test('a metadata address at a private address is refused: one reason, and the address is never asked', async ({ request }) => {
-  const before = (await fixtureState(request)).log.length
+  const before = await logMark(request)
   const r = await detect(request, DETECT_HOSTILE.privateMetadata.url)
   expectError(r, 400, 'invalid', 'metadata_address_refused')
   const s = await fixtureState(request)
-  expect(s.log.slice(before).filter(l => l.host === HOSTS.privateTrap)).toEqual([])
+  expect(since(s, before).filter(l => l.host === HOSTS.privateTrap)).toEqual([])
   // Control: the resource's metadata was read, which is where the address came from.
   expect(linesAt(s, before, HOSTS.modern, '/.well-known/oauth-protected-resource/private-meta/mcp')).toEqual(['GET - none'])
 })
@@ -153,7 +159,7 @@ test('the check on the `none` path lists and calls nothing, and a known server\'
     const withSetting = await prepare('/codemode/mcp', { settings })
     const other = await prepare('/codemode-other/mcp')
     const plain = await prepare('/codemode/mcp')
-    const from = (await fixtureState(request)).log.length
+    const from = await logMark(request)
 
     // The setting makes the server list its plain tools (4); without it the same endpoint lists its code mode only (1).
     const checked = await call(request, inhouse, 'POST', `/api/tools/connections/${withSetting}/check`, { json: {} })
@@ -172,7 +178,7 @@ test('the check on the `none` path lists and calls nothing, and a known server\'
       expect(lines.filter(l => !/^POST (server\/discover|tools\/list) none$/.test(l)), path).toEqual([])
       expect(lines.some(l => l === 'POST tools/list none'), path).toBe(true)
     }
-    expect(s.log.slice(from).filter(l => l.tool !== undefined || l.rpc === 'tools/call')).toEqual([])
+    expect(since(s, from).filter(l => l.tool !== undefined || l.rpc === 'tools/call')).toEqual([])
     expect(s.modern.calls.filter(c => c.endpoint.startsWith('/codemode'))).toEqual([])
     expect(s.modern.writes).toEqual([])
 

@@ -210,7 +210,7 @@ export const requestAction = async (
   as: { memberId: string; chatId?: string },
   operation: 'shopify.order.tag_add' | 'slack.channel.post',
   args: Record<string, unknown>,
-  o: { mode?: 'tool' | 'ask_only' } = {},
+  o: { mode?: 'tool' | 'ask_only'; routine?: { instruction: string } } = {},
 ): Promise<any> => (await hookOk(request, { op: 'action', as, operation, args, ...o })).result
 
 /**
