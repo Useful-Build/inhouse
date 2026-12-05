@@ -52,7 +52,9 @@ export default defineConfig({
   // The test and eval builds' compile-time switches (vite.config.ts): off here, as in the product build.
   define: { __INHOUSE_TEST_BUILD__: 'false', __INHOUSE_EVAL_BUILD__: 'false' },
   test: {
-    // The slowest property takes about 7 s at 1000 cases (the whole file about 41 s), so 25 s fails a hang fast and leaves room.
+    // Fails a hang fast. The heaviest properties (brand-agent A9, questions Q1 to Q5) take 3 to 5 s on a laptop and timed
+    // out here on a runner up to 8 times slower under load, so they run time-boxed inside it with a floor of runs
+    // (server/testing/time-boxed.ts, CH-16). Never raised to make a slow test pass.
     testTimeout: 25_000,
     // When CONTRACT_REAL_ORIGIN is set (e2e/support/test-build/serve.ts, CI's test-build contract step), the live
     // contract files (`agent.contract.test.ts`, `targets/real/watch.live.test.ts`) share one `wrangler dev` instance

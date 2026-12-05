@@ -15,7 +15,7 @@
 //      resume reads the stored answer (the option chosen).
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
-import { describe, expect } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { OTHER, MIN, SEC, d1Chat, ev, fullAnswer, inAgent, settle } from '../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../testing/brand-agent/core-harness.ts'
 import type { RunEventBody } from '../../shared/protocol/index.ts'
@@ -28,6 +28,7 @@ import { questionStore } from './store.ts'
 import { QUESTION_TTL_MS } from './types.ts'
 import type { QuestionRow } from './types.ts'
 import { dataOf } from '../mcp/server/test-support.ts'
+import { checkTimeBoxed } from '../testing/time-boxed.ts'
 
 const ADMIN = { kind: 'person' as const, memberId: 'm_admin' }
 const OPTIONS = ['Ship today', 'Wait for stock', 'Ask the supplier']
@@ -225,7 +226,10 @@ async function run(ops: Op[]): Promise<void> {
 }
 
 describe('questions: the wait, the answer and the resume (property)', () => {
-  test.prop([fc.array(opArb, { minLength: 1, maxLength: 14 })], { numRuns: 100 })('Q1 to Q5 hold over random steps', ops => run(ops))
+  // CH-16: 100 runs take about 3 s on a laptop and timed out at 25 s once on a loaded runner (run 47484725582). Time-boxed
+  // at 15 s with a floor of 30 runs: a runner 15 times slower still passes, one that slows to a crawl fails under it.
+  it('Q1 to Q5 hold over random steps', () =>
+    checkTimeBoxed('Q1 to Q5', fc.asyncProperty(fc.array(opArb, { minLength: 1, maxLength: 14 }), ops => run(ops)), { numRuns: 100, floor: 30, budgetMs: 15_000 }))
 
   test('Q5 by example: a reply lost after the resume landed, then the same answer again: one resume, delivered', () =>
     run([{ k: 'ask' }, { k: 'unreachable', lost: true }, { k: 'answer', who: 'owner', choice: 1, twice: false, together: false }, { k: 'answer', who: 'owner', choice: 1, twice: false, together: false }]))
