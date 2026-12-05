@@ -10,7 +10,7 @@ import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
 import { DIAGRAM_FRAME_FILE, DIAGRAM_FRAME_SCRIPT_HEADERS, DIAGRAM_WRAPPER_FILE, DIAGRAM_WRAPPER_HEADERS, FONT_GLOBAL, WRAPPER_HTML, fontBanner } from './diagram-frame.ts'
 import { DIAGRAM_FRAME_SCRIPT, DIAGRAM_WRAPPER_PAGE } from '../shared/diagram-types.ts'
-import { WRAPPER_POLICY } from '../src/screens/chat/markdown/diagram-policy.ts'
+import { WRAPPER_PAGE_POLICY, WRAPPER_POLICY } from '../src/screens/chat/markdown/diagram-policy.ts'
 
 const headers = () => readFileSync(new URL('../public/_headers', import.meta.url), 'utf8').split('\n')
 
@@ -52,6 +52,8 @@ describe("the frame script's headers", () => {
     expect(block(DIAGRAM_WRAPPER_PAGE)).toEqual(['! Content-Security-Policy', ...Object.entries(DIAGRAM_WRAPPER_HEADERS).map(([name, value]) => `${name}: ${value}`)])
     expect(DIAGRAM_WRAPPER_HEADERS['Content-Security-Policy']).toBe(WRAPPER_POLICY)
     expect(DIAGRAM_WRAPPER_HEADERS['Cache-Control']).toBe('public, max-age=0, must-revalidate')
+    // Its own X-Robots-Tag: the deploy job drops that header from the /* block alone, so production keeps this one.
+    expect(DIAGRAM_WRAPPER_HEADERS['X-Robots-Tag']).toBe('noindex, nofollow')
   })
 
   it('serves no frame page: the old /diagram-frame route is gone (round 3)', () => {
@@ -68,5 +70,16 @@ describe('the wrapper page', () => {
   it('runs and loads nothing, and carries the marker the app checks before it puts the drawing frame in it', () => {
     expect(WRAPPER_HTML.startsWith('<!DOCTYPE html><html data-diagram-wrapper>')).toBe(true)
     expect(WRAPPER_HTML).not.toMatch(/<script|<link|<img|<iframe|<object|<embed|src=|href=|url\(|@import/i)
+  })
+
+  // P6 (Fable): served without its `_headers` block, the page still holds the wrapper's policy (less frame-ancestors,
+  // which a meta can't carry), before anything else in it.
+  it("holds the wrapper's policy itself, as its first policy, the header's less frame-ancestors", () => {
+    // The page's tags in order (it is written as one string: no attribute holds a `<` or `>`).
+    const tags = WRAPPER_HTML.match(/<[^>]+>/g)!
+    const policies = tags.filter(t => /http-equiv="Content-Security-Policy"/i.test(t)).map(t => /content="([^"]*)"/.exec(t)?.[1])
+    expect(policies).toEqual([WRAPPER_PAGE_POLICY])
+    expect(WRAPPER_POLICY).toBe(`${WRAPPER_PAGE_POLICY}; frame-ancestors 'self'`)
+    expect(tags.slice(0, 4)).toEqual(['<!DOCTYPE html>', '<html data-diagram-wrapper>', '<meta charset="utf-8">', `<meta http-equiv="Content-Security-Policy" content="${WRAPPER_PAGE_POLICY}">`])
   })
 })

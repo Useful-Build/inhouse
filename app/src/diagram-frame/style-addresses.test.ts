@@ -1,16 +1,20 @@
 // Round 3: a style line's address is taken out before Mermaid draws it in the frame (the frame's policy would stop the
 // load, but the figure is meant to be drawn clean). Ways it could break, written first: an address in a classDef, style
 // or linkStyle line reaches Mermaid; a spelling with a character reference, a backslash, a `;`, a space, a CSS comment
-// or a Mermaid directive gets past; a line that isn't CSS (a label that mentions `url(`) is changed.
+// or a Mermaid directive gets past; a line that isn't CSS (a label that mentions `url(`) is changed. P6 (reviews of
+// #935): Mermaid's marker `ﬂ°°117¶ß` or a bare `#117;` gets past, and the oracle can't read them either; a directive or
+// a comment before the statement hides it; a label before a style statement on the same line is rewritten.
 import { describe, expect, it } from 'vitest'
 import { quietStyleAddresses } from './style-addresses'
 import { FETCH_ATTACK_SAMPLES } from '../../shared/diagram-types'
 
 /**
  * Whether a line still names a loading function, read loosely: spaces, `;`, CSS comments and Mermaid directives out and
- * character references and hex escapes read, so a spelling Mermaid or the browser would join back up counts.
+ * character references (Mermaid's marker and bare `#117;` spellings of one included) and hex escapes read, so a spelling
+ * Mermaid or the browser would join back up counts.
  */
 const loads = (line: string) => /(?<!inert-)\b(?:url|image-set|image|src|cross-fade|element)\(/i.test(line
+  .replace(/\uFB02\u00B0\u00B0(\d+)\u00B6\u00DF|(?<!&)#(\d+);/g, (_m, a: string | undefined, b: string | undefined) => `&#${a ?? b};`)
   .replace(/&#x([0-9a-f]+);?/gi, (_m, h: string) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);?/g, (_m, d: string) => String.fromCodePoint(Number(d)))
   .replace(/%%\{[\s\S]*?\}%%/g, '').replace(/\/\*[\s\S]*?\*\//g, '')
   .replace(/\\([0-9a-f]{1,6}) ?/gi, (_m, h: string) => String.fromCodePoint(parseInt(h, 16))).replace(/[\s;\\]/g, ''))
@@ -32,6 +36,14 @@ describe('quietStyleAddresses', () => {
     ['a CSS comment inside the name', '  classDef x background:u/**/rl(/x)'],
     ['a Mermaid directive inside the name', '  classDef x background:url%%{x}%%(/x)'],
     ['capitals and a space', '  classDef x background:URL (/x)'],
+    // P6 (Fable): the two spellings of FETCH_ATTACK_SAMPLES that came through unchanged.
+    ["Mermaid's own marker for a character reference", '  classDef x filter:\uFB02\u00B0\u00B0117\u00B6\u00DFrl(/x)'],
+    // Its `#` spelling is taken from the sample itself (shared/, where the token check allows it).
+    ['a bare character reference before a semicolon', FETCH_ATTACK_SAMPLES.find(s => s.includes('style-semicolon-reference'))!.split('\n')[2]!],
+    // P6 (Sonnet): a directive or a comment before the statement.
+    ['a directive before the statement', '%%{init: {}}%% classDef a background:url(/x)'],
+    ['a comment before the statement', '/**/style A background:url(/x)'],
+    ['a comment after a semicolon, before the statement', 'A --> B; /**/classDef x background:url(/x)'],
   ])('makes %s inert', (_, line) => {
     const out = quietStyleAddresses(`flowchart LR\n${line}`)
     expect(loads(line), 'the oracle reads the line as loading').toBe(true)
@@ -39,17 +51,28 @@ describe('quietStyleAddresses', () => {
     expect(out.split('\n')[0]).toBe('flowchart LR')
   })
 
+  // P6 (Fable): a label before a style statement on the same line is drawn as written, with or without an address after it.
+  it('leaves what comes before a style statement on its line as written', () => {
+    const label = 'A["Source element (HTML) and url(x)"] --> B'
+    expect(quietStyleAddresses(`flowchart LR\n${label}; classDef x fill:none`)).toBe(`flowchart LR\n${label}; classDef x fill:none`)
+    const out = quietStyleAddresses(`flowchart LR\n${label}; classDef x background:url(/x)`).split('\n')[1]!
+    expect(out.startsWith(`${label}; classDef x background:`)).toBe(true)
+    expect(loads(out.slice(label.length))).toBe(false)
+  })
+
   it('changes no other line, nor a style line with no address', () => {
     const source = 'flowchart LR\n  A["see url(x) and image(y)"] --> B\n  classDef ok fill:none,stroke-width:2px\n  class A ok'
     expect(quietStyleAddresses(source)).toBe(source)
   })
 
-  // Round 3 (Sonnet): named for what it checks: the style lines of the shared attack samples, read loosely (above).
+  // Round 3 (Sonnet): named for what it checks: the style lines of the shared attack samples, read loosely (above). P6
+  // (Fable): the oracle now reads every spelling there, so each sample's style line is checked, and it must load first.
   it('leaves no loading function in a style line of any shared attack sample', () => {
+    const styleLines = (source: string) => source.split('\n').filter(line => /(?:^|;)\s*(?:classDef|style|linkStyle)\b/.test(line))
+    const loading = FETCH_ATTACK_SAMPLES.flatMap(styleLines).filter(loads)
+    expect(loading.length, 'the oracle reads the samples\' style addresses').toBeGreaterThanOrEqual(10)
     for (const sample of FETCH_ATTACK_SAMPLES) {
-      for (const line of quietStyleAddresses(sample).split('\n')) {
-        if (/(?:^|;)\s*(?:classDef|style|linkStyle)\b/.test(line)) expect(loads(line), `${sample}: ${line}`).toBe(false)
-      }
+      for (const line of styleLines(quietStyleAddresses(sample))) expect(loads(line), `${sample}: ${line}`).toBe(false)
     }
   })
 })

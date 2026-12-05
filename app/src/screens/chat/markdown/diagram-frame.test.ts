@@ -293,6 +293,9 @@ describe('the diagram frame', () => {
     await vi.advanceTimersByTimeAsync(0)
     ready()
     await vi.advanceTimersByTimeAsync(0)
+    // With no draw in flight (one in flight: the tests after the next), so the check has CHECK_MS.
+    answer({ type: 'inhouse:diagram:drawn', id: 'ih-diagram-1', svg: '<svg></svg>' })
+    expect((await draw).status).toBe('fulfilled')
     const closed = vi.spyOn(appPort!, 'close')
     drawing().dispatchEvent(new Event('load'))
     drawing().dispatchEvent(new Event('load'))
@@ -301,10 +304,10 @@ describe('the diagram frame', () => {
     await vi.advanceTimersByTimeAsync(frameModule.CHECK_MS - 1)
     expect(el.isConnected).toBe(true)
     await vi.advanceTimersByTimeAsync(1)
-    const out = reason(await draw)
-    expect([out?.why, out?.message]).toEqual(['sandbox', 'The diagram frame loaded another page'])
     expect(el.isConnected).toBe(false)
     expect(closed).toHaveBeenCalled()
+    const logged = vi.mocked(console.error).mock.calls.at(-1)?.[1] as DiagramErrorType | undefined
+    expect([logged?.why, logged?.message]).toEqual(['sandbox', 'The diagram frame loaded another page'])
   })
 
   // P6 (#923 round 2): Firefox may report a load for the empty page an iframe starts on, and the drawing page's own load
@@ -374,6 +377,41 @@ describe('the diagram frame', () => {
     expect(sent).toEqual([expect.objectContaining({ type: 'inhouse:diagram:draw', id: 'ih-diagram-2' })])
     answer({ type: 'inhouse:diagram:drawn', id: 'ih-diagram-2', svg: '<svg><text>2</text></svg>' })
     expect(await next).toEqual({ status: 'fulfilled', value: '<svg><text>2</text></svg>' })
+  })
+
+  // P6 (Fable): the page answers a check only once the draw holding it is done, and a draw may take up to DRAW_MS.
+  it('keeps the frame through a load during a draw longer than the check time: the check waits out the draw', async () => {
+    const { draw, el } = await started()
+    vi.useFakeTimers()
+    drawing().dispatchEvent(new Event('load'))
+    expect(sent.at(-1)).toEqual({ type: 'inhouse:diagram:check' })
+    await vi.advanceTimersByTimeAsync(frameModule.CHECK_MS + 5_000)
+    expect(el.isConnected).toBe(true)
+    answer({ type: 'inhouse:diagram:drawn', id: 'ih-diagram-1', svg: '<svg></svg>' })
+    answer({ type: 'inhouse:diagram:here' })
+    expect(await settle(draw)).toEqual({ status: 'fulfilled', value: '<svg></svg>' })
+    await vi.advanceTimersByTimeAsync(frameModule.DRAW_MS)
+    expect(el.isConnected).toBe(true)
+  })
+
+  it('draws again in a fresh frame, once, when the page is lost during a draw', async () => {
+    const { draw: drawing1, el } = await started()
+    const draw = settle(drawing1)
+    vi.useFakeTimers()
+    drawing().dispatchEvent(new Event('load'))
+    await vi.advanceTimersByTimeAsync(frameModule.DRAW_MS)
+    expect(el.isConnected).toBe(false)
+    const fresh = frame()
+    expect(fresh).not.toBe(el)
+    sent = []
+    ready()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(sent).toEqual([expect.objectContaining({ type: 'inhouse:diagram:draw', id: 'ih-diagram-1' })])
+    // Lost again: this time the draw fails, as a sandbox problem.
+    drawing().dispatchEvent(new Event('load'))
+    await vi.advanceTimersByTimeAsync(frameModule.DRAW_MS)
+    const out = reason(await draw)
+    expect([out?.why, out?.message]).toEqual(['sandbox', 'The diagram frame loaded another page'])
   })
 
   it('ends the frame on a "here" nobody asked for', async () => {

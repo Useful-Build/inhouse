@@ -34,7 +34,7 @@ const phoneUse = { ...devices['Desktop Chrome'], viewport: { width: 390, height:
 // specs only (`diagramEngines`), and only with E2E_ENGINES=1, which CI's e2e step sets (its Playwright image has every
 // engine), so a local run needs no extra browsers. Run: E2E_ENGINES=1 npx playwright test --project=diagram-firefox --project=diagram-webkit.
 const diagramEngines = /diagram-(engines|states)\.spec/
-const engineProjects: PlaywrightTestProject[] = process.env.E2E_ENGINES
+const engineProjects: PlaywrightTestProject[] = process.env.E2E_ENGINES === '1'
   ? [
       { name: 'diagram-firefox', use: { ...devices['Desktop Firefox'], viewport: { width: 1440, height: 900 } }, testMatch: diagramEngines },
       { name: 'diagram-webkit', use: { ...devices['Desktop Safari'], viewport: { width: 1440, height: 900 } }, testMatch: diagramEngines },

@@ -83,7 +83,8 @@ test('Diagram types: one of each type the prompt names draws as a figure through
   // S-02b: they were drawn in one frame, sandboxed to its own scripts (no allow-same-origin: an opaque origin with no
   // access to the app's page, cookies or storage). Round 3: the drawing page is srcdoc (no address), the wrapper runs
   // nothing and refuses any frame navigation, and the drawing page's only script is the frame's, by its exact address.
-  // P6: the wrapper is the app's own page at its fixed address, its policy in its header (no meta).
+  // P6: the wrapper is the app's own page at its fixed address, its policy in its header and, less frame-ancestors, in
+  // its own markup (so it holds without the header).
   // Round 4: that script locked the drawing page as it started (a second policy, with no script source), so the page
   // holds both policies, and the script was asked for exactly once.
   const wrapper = page.locator('iframe[data-diagram-frame]')
@@ -99,7 +100,7 @@ test('Diagram types: one of each type the prompt names draws as a figure through
   const policies = (f: Frame) => f.evaluate(() => [...document.querySelectorAll('meta[http-equiv="Content-Security-Policy"]')].map(m => m.getAttribute('content')))
   const drawing = await drawingFrame(page)
   expect(await drawing.parentFrame()!.evaluate(() => location.href)).toBe(wrapperPage(page))
-  expect(await policies(drawing.parentFrame()!)).toEqual([])
+  expect(await policies(drawing.parentFrame()!)).toEqual([bootPolicy("'self'")])
   expect(await policies(drawing)).toEqual([policy, LOCKED_POLICY])
   expect(await drawing.evaluate(() => [...document.scripts].map(s => s.src))).toEqual([script])
   expect(all.filter(r => r.url().startsWith(script)).map(r => r.url()), "the frame's script was asked for once, at its exact address").toEqual([script])

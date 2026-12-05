@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { rolldown } from 'rolldown'
 import type { Plugin } from 'vite'
 import { DIAGRAM_FRAME_SCRIPT, DIAGRAM_WRAPPER_PAGE } from '../shared/diagram-types.ts'
-import { WRAPPER_POLICY } from '../src/screens/chat/markdown/diagram-policy.ts'
+import { WRAPPER_PAGE_POLICY, WRAPPER_POLICY } from '../src/screens/chat/markdown/diagram-policy.ts'
 
 const ENTRY = fileURLToPath(new URL('../src/diagram-frame/main.ts', import.meta.url))
 const GEIST = fileURLToPath(new URL('../public/fonts/geist-variable.woff2', import.meta.url))
@@ -32,18 +32,22 @@ export const DIAGRAM_FRAME_SCRIPT_HEADERS: Readonly<Record<string, string>> = {
 /** The wrapper page's file in the client output: static assets serve `x.html` at `/x`, as the dev server does here. */
 export const DIAGRAM_WRAPPER_FILE = `${DIAGRAM_WRAPPER_PAGE.slice(1)}.html`
 /**
- * The wrapper page: nothing that runs or loads, laid out to fill its frame. The app checks the marker before it puts the
- * drawing frame in it, so another page served at the address (the app's own, say) is never taken for it.
+ * The wrapper page: nothing that runs or loads, laid out to fill its frame, with the wrapper's policy in it too (a page
+ * served without its header still holds it). The app checks the marker before it puts the drawing frame in it, so
+ * another page served at the address (the app's own, say) is never taken for it.
  */
-export const WRAPPER_HTML = '<!DOCTYPE html><html data-diagram-wrapper><meta charset="utf-8"><meta http-equiv="x-dns-prefetch-control" content="off">' +
+export const WRAPPER_HTML = '<!DOCTYPE html><html data-diagram-wrapper><meta charset="utf-8">' +
+  `<meta http-equiv="Content-Security-Policy" content="${WRAPPER_PAGE_POLICY}"><meta http-equiv="x-dns-prefetch-control" content="off">` +
   '<title>Diagram drawing</title><style>html,body{margin:0;height:100%}</style><body></body></html>'
 /**
  * The headers the wrapper is served with (public/_headers' DIAGRAM_WRAPPER_PAGE block, which a unit test pins to this):
- * the wrapper's policy in place of the app's (whose `frame-ancestors 'none'` would refuse it its frame), revalidated.
+ * the wrapper's policy in place of the app's (whose `frame-ancestors 'none'` would refuse it its frame), revalidated, and
+ * never indexed (P6, Fable: the deploy job drops `X-Robots-Tag` from the `/*` block alone, so production keeps this one).
  */
 export const DIAGRAM_WRAPPER_HEADERS: Readonly<Record<string, string>> = {
   'Content-Security-Policy': WRAPPER_POLICY,
   'Cache-Control': 'public, max-age=0, must-revalidate',
+  'X-Robots-Tag': 'noindex, nofollow',
 }
 
 /** The script's first line: Geist's bytes, as base64 (letters, digits, `+`, `/` and `=`: nothing that needs escaping). */

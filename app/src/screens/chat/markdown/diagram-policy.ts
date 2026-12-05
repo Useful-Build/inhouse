@@ -40,3 +40,10 @@ export function framePolicy(scriptUrl: string): string {
  * the drawing frame; `frame-ancestors 'self'` lets only the app frame it.
  */
 export const WRAPPER_POLICY = `${policy("'self'")}; frame-ancestors 'self'`
+
+/**
+ * The same policy in the wrapper page itself, as a meta (build-support/diagram-frame.ts WRAPPER_HTML), less
+ * `frame-ancestors`, which a meta can't carry (P6, Fable): served anywhere without its `_headers` block, the page still
+ * refuses every navigation of the drawing frame and every load. A meta on a page at an address has no Gecko bug.
+ */
+export const WRAPPER_PAGE_POLICY = policy("'self'")

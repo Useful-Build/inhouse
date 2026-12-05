@@ -145,13 +145,15 @@ function open(scope: string): Frame {
   }
   // A page the frame was navigated to (the wrapper's policy refuses any address, so an error page at most) is sent
   // nothing more. The drawing frame's loads aren't counted (see the head of this file): before `ready` only the frame's
-  // own pages have run, and after it a load is checked. One check at a time covers any loads that come together.
+  // own pages have run, and after it a load is checked. One check at a time covers any loads that come together. While
+  // a draw is in flight the page answers only once the draw is done, so the check gets the draw's time (P6, Fable: a
+  // draw over CHECK_MS ended a healthy frame).
   const onInnerLoad = () => {
     if (!frame.port || checkTimer !== undefined) return
     checkTimer = setTimeout(() => {
       frame.lostPage = true
       frame.end(new DiagramError('sandbox', 'The diagram frame loaded another page'))
-    }, CHECK_MS)
+    }, frame.pending ? DRAW_MS : CHECK_MS)
     frame.checking = new Promise(resolve => { checked = resolve })
     send({ type: 'inhouse:diagram:check' })
   }
@@ -219,10 +221,23 @@ export async function drawInFrame(id: string, source: string, theme: DiagramThem
   const port = frame.port
   if (live !== frame || !port) throw new DiagramError('sandbox', 'The diagram frame closed before the draw')
   if (frame.pending) throw new Error('drawInFrame: a draw is already in flight; diagram-engine.ts draws one at a time')
-  return new Promise<string>((resolve, reject) => {
-    const timer = setTimeout(() => frame.end(new DiagramError('sandbox', 'The diagram took too long to draw')), DRAW_MS)
+  const drawn = new Promise<string>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      // A load during the draw that the page never answered: it was the page that went, not the draw that hung.
+      if (frame.checking) {
+        frame.lostPage = true
+        return frame.end(new DiagramError('sandbox', 'The diagram frame loaded another page'))
+      }
+      frame.end(new DiagramError('sandbox', 'The diagram took too long to draw'))
+    }, DRAW_MS)
     frame.pending = { id, resolve, reject, timer }
     port.postMessage(request satisfies AppMessage)
+  })
+  // A frame that lost its page while this draw was in flight is no fault of this diagram's either: it draws again in a
+  // fresh frame, once (P6, Fable).
+  return retried ? drawn : drawn.catch((err: unknown) => {
+    if (frame.lostPage) return drawInFrame(id, source, theme, scope, true)
+    throw err
   })
 }
 

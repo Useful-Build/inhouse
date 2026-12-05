@@ -29,11 +29,13 @@
 # The diagram frame's wrapper page (P6, build-support/diagram-frame.ts DIAGRAM_WRAPPER_HEADERS, which a unit test pins to
 # this block): an empty page that holds the sandboxed drawing frame, under the wrapper's policy instead of the app's
 # (src/screens/chat/markdown/diagram-policy.ts WRAPPER_POLICY): nothing loads but the frame's own script, no navigation
-# of the drawing frame, framed only by the app.
+# of the drawing frame, framed only by the app. Never indexed: the deploy job drops X-Robots-Tag from the /* block only.
+# scripts/check-product-build.mjs part 10 fails a product build whose client output lacks this block.
 /diagram-wrapper
   ! Content-Security-Policy
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; font-src 'none'; media-src 'none'; connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'
   Cache-Control: public, max-age=0, must-revalidate
+  X-Robots-Tag: noindex, nofollow
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable

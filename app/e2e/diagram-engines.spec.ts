@@ -11,7 +11,7 @@
 import { expect, fxFor, test } from './support/fx.js'
 import type { ElementHandle, Frame, Page } from '@playwright/test'
 import { DIAGRAM_FRAME_SCRIPT, DIAGRAM_WRAPPER_PAGE, PROMPT_DIAGRAM_TYPES } from '../shared/diagram-types.ts'
-import { FETCH_PROBE_PATH, NAV_PROBE_HOST, NAV_PROBE_PATH } from './support/csp-probes.js'
+import { FETCH_PROBE_PATH, NAV_PROBE_HOST, NAV_PROBE_PATH, SCRIPT_PROBE_PARAM } from './support/csp-probes.js'
 
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 const cards = (page: Page) => log(page).locator('[data-md-diagram]')
@@ -30,10 +30,15 @@ function errors(page: Page): string[] {
 }
 const closedFrame = (logged: string[]) => logged.filter(t => t.includes('diagram frame was closed'))
 
-/** Every request that reaches a probe address (the route stops it there). */
+/**
+ * Every request that reaches a probe address (the route stops it there), the frame's own script with the probe's query
+ * included (round 4: the one request only the drawing page's lock refuses).
+ */
 async function probes(page: Page): Promise<string[]> {
   const reached: string[] = []
-  await page.context().route(url => url.hostname === NAV_PROBE_HOST || url.pathname.startsWith(NAV_PROBE_PATH) || url.pathname.startsWith(FETCH_PROBE_PATH), route => {
+  const isProbe = (url: URL) => url.hostname === NAV_PROBE_HOST || url.pathname.startsWith(NAV_PROBE_PATH) || url.pathname.startsWith(FETCH_PROBE_PATH) ||
+    (url.pathname === DIAGRAM_FRAME_SCRIPT && url.searchParams.has(SCRIPT_PROBE_PARAM))
+  await page.context().route(isProbe, route => {
     reached.push(route.request().url())
     return route.abort()
   })
@@ -84,14 +89,14 @@ test('Diagram frame (every engine): one of each type draws in one sandboxed srcd
   const inner = page.frameLocator('iframe[data-diagram-frame]').locator('iframe')
   await expect(inner).toHaveAttribute('sandbox', 'allow-scripts')
   await expect(inner).not.toHaveAttribute('src')
-  // The wrapper is that page, its policy in its header; the drawing page is the app's srcdoc under the frame policy, and
-  // holds the lock its script added too.
+  // The wrapper is that page, its policy in its header and (less frame-ancestors) in its own markup too; the drawing page
+  // is the app's srcdoc under the frame policy, and holds the lock its script added too.
   const script = new URL(DIAGRAM_FRAME_SCRIPT, page.url()).href
   const policies = (f: Frame) => f.evaluate(() => [...document.querySelectorAll('meta[http-equiv="Content-Security-Policy"]')].map(m => m.getAttribute('content')))
   const drawing = await drawingFrame(page)
   expect(await drawing.parentFrame()!.evaluate(() => location.href)).toBe(wrapperUrl)
   expect(await drawing.evaluate(() => location.href)).toBe('about:srcdoc')
-  expect(await policies(drawing.parentFrame()!)).toEqual([])
+  expect(await policies(drawing.parentFrame()!)).toEqual([bootPolicy("'self'")])
   expect(await policies(drawing)).toEqual([bootPolicy(script), bootPolicy("'none'")])
   expect(await drawing.evaluate(() => [...document.scripts].map(s => s.src))).toEqual([script])
   expect(await drawing.evaluate(() => {
@@ -133,7 +138,9 @@ const reported = (reports: { directive: string; blocked: string }[], base: strin
 // Round 1 (Sonnet, Low): the leak channels a compromised frame has besides its own requests, probed in every engine. A
 // window it opens; a page it makes inside itself, srcdoc or the empty about:blank one; and WebRTC, which no CSP covers.
 // Each page the frame makes takes the frame's policies, the lock included (round 4, GPT: proved here by the page's own
-// CSP report, not by a request the route never saw), so nothing it asks for reaches the network. Each has an opaque
+// CSP report, not by a request the route never saw), so nothing it asks for reaches the network. P6 (#935 review, Fable):
+// the lock itself, in every engine: the frame's own script asked for again with data in its query, from the drawing page
+// and from its srcdoc page, is the one request only the lock refuses (the boot policy and the wrapper's allow its path). Each has an opaque
 // origin of its own (a sandboxed frame's pages do), so the test asks from inside each page, standing in for markup the
 // frame wrote there (no script of the page's own can run: the lock it inherits allows none).
 test('Diagram frame (every engine): a window, a srcdoc page or an about:blank page the frame makes loads nothing, each refused by the policy it inherited', async ({ page }) => {
@@ -144,7 +151,7 @@ test('Diagram frame (every engine): a window, a srcdoc page or an about:blank pa
   const base = new URL(FETCH_PROBE_PATH, page.url()).href
   type Report = { directive: string; blocked: string }
   /** In a page: keeps the CSP reports it sends from now on on its window (they come as events), and loads each element into it. */
-  const probePage = (urls: { script?: string; image?: string; fetch?: string }) => {
+  const probePage = (urls: { scripts?: string[]; image?: string; fetch?: string }) => {
     const seen: Report[] = []
     ;(window as unknown as { probeReports: Report[] }).probeReports = seen
     document.addEventListener('securitypolicyviolation', e => { seen.push({ directive: e.effectiveDirective, blocked: e.blockedURI }) })
@@ -154,13 +161,19 @@ test('Diagram frame (every engine): a window, a srcdoc page or an about:blank pa
       document.body.append(el)
     })
     return Promise.all([
-      ...(urls.script ? [settled(Object.assign(document.createElement('script'), { src: urls.script }))] : []),
+      ...(urls.scripts ?? []).map(src => settled(Object.assign(document.createElement('script'), { src }))),
       ...(urls.image ? [settled(Object.assign(document.createElement('img'), { src: urls.image }))] : []),
       ...(urls.fetch ? [fetch(urls.fetch).then(() => 'loaded', () => 'failed')] : []),
     ])
   }
   /** The reports one page has sent so far (a report is an event, which may come after the load settled). */
   const reportsOf = (f: Frame) => f.evaluate(() => (window as unknown as { probeReports: Report[] }).probeReports)
+  /** The frame's own script, asked for again with data in its query. */
+  const again = (who: string) => `${new URL(DIAGRAM_FRAME_SCRIPT, page.url()).href}?${SCRIPT_PROBE_PARAM}=${who}`
+
+  // The drawing page itself, under its lock: its own script again, an image and a fetch, each refused in the page.
+  expect(await frame.evaluate(probePage, { scripts: [again('frame')], image: `${base}frame-image`, fetch: `${base}frame-fetch` })).toEqual(['failed', 'failed', 'failed'])
+  await expect.poll(async () => reported(await reportsOf(frame), base)).toEqual([['connect-src', 'frame-fetch'], ['img-src', 'frame-image'], ['script-src', again('frame')]])
 
   const made = await frame.evaluate(async probe => {
     // No window either way: Chromium and WebKit return null, Firefox throws (a sandboxed frame without allow-popups; CI
@@ -184,8 +197,8 @@ test('Diagram frame (every engine): a window, a srcdoc page or an about:blank pa
   // The srcdoc page committed (its own text is there), and its policy refused both: script by script-src, image by img-src.
   const srcdoc = child('srcdoc-child')
   expect(await srcdoc.evaluate(() => [location.href, document.body.textContent])).toEqual(['about:srcdoc', 'child'])
-  expect(await srcdoc.evaluate(probePage, { script: `${base}srcdoc-script`, image: `${base}srcdoc-image` })).toEqual(['failed', 'failed'])
-  await expect.poll(async () => reported(await reportsOf(srcdoc), base)).toEqual([['img-src', 'srcdoc-image'], ['script-src', 'srcdoc-script']])
+  expect(await srcdoc.evaluate(probePage, { scripts: [`${base}srcdoc-script`, again('child')], image: `${base}srcdoc-image` })).toEqual(['failed', 'failed', 'failed'])
+  await expect.poll(async () => reported(await reportsOf(srcdoc), base)).toEqual([['img-src', 'srcdoc-image'], ['script-src', again('child')], ['script-src', 'srcdoc-script']])
 
   // The about:blank page: an image and a fetch, each refused by the policy it took from the frame.
   const blank = child('blank-child')
@@ -194,10 +207,10 @@ test('Diagram frame (every engine): a window, a srcdoc page or an about:blank pa
   await expect.poll(async () => reported(await reportsOf(blank), base)).toEqual([['connect-src', 'blank-fetch'], ['img-src', 'blank-image']])
   expect(reached, 'nothing the frame or its pages asked for reached the network').toEqual([])
   // WebRTC: the frame's own page has none (src/diagram-frame/no-rtc.ts), but an about:blank page it makes has a fresh
-  // global of its own, and no CSP covers WebRTC in any engine (the `webrtc` directive is implemented nowhere). Recorded,
-  // not passed or failed: it is a residual the PR states (it needs script running in the frame first).
-  const rtc = await blank.evaluate(() => typeof (window as unknown as { RTCPeerConnection?: unknown }).RTCPeerConnection)
-  test.info().annotations.push({ type: 'webrtc-in-about-blank-child', description: rtc })
+  // global of its own, and no CSP covers WebRTC in any engine (the `webrtc` directive is implemented nowhere). It is a
+  // residual the PR states (it needs script running in the frame first), held to what every engine does today, so a
+  // change shows up here (P6, #935 review, Sonnet): Chromium, Firefox and WebKit all give the child RTCPeerConnection.
+  expect(await blank.evaluate(() => typeof (window as unknown as { RTCPeerConnection?: unknown }).RTCPeerConnection), 'the stated WebRTC residual').toBe('function')
 })
 
 // P6 (#923 round 2): one hostile figure in a chat's frame could read the diagrams drawn after it in another chat. Each

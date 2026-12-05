@@ -47,6 +47,10 @@
 //      synthetic principal (`m_test_fakes`) are in neither the deployable Worker nor the eval build, source maps
 //      included; the test build must carry all three as soon as any server source imports
 //      `@test-fakes`, or the scan proves nothing. (Part 9: P4 holds parts 7, the test shop, and 8, the test issuer's header.)
+//  10. The diagram frame's wrapper page (P6, #935 review): the product and the demo client output each hold
+//      diagram-wrapper.html and, in their _headers, the `/diagram-wrapper` block exactly as public/_headers has it (its
+//      own policy, with `frame-src 'none'`, in place of the app's; build-support/diagram-frame.test.ts pins that block to
+//      DIAGRAM_WRAPPER_HEADERS). A build that would serve the page without it fails here, before it can deploy.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -405,5 +409,39 @@ if (serverImports('@test-fakes')) {
     console.error(`FAIL  test fakes: the server imports @test-fakes but the test build (${relative(root, testWorker)}) has ${missing.join(' and ')}, so the scan proves nothing.`)
   } else console.log('ok    test fakes: caught the test build.')
 } else console.log('note  test fakes: no server source imports @test-fakes, so the test build need not carry it.')
+
+// ---------- 10. the diagram frame's wrapper page ----------
+const WRAPPER_PATH = '/diagram-wrapper'
+const WRAPPER_FILE = 'diagram-wrapper.html'
+/** The header lines of a `_headers` file's block for `path` (each trimmed), or null without one. */
+function headersBlock(text, path) {
+  const lines = text.split('\n')
+  const start = lines.findIndex(l => l.trimEnd() === path)
+  if (start === -1) return null
+  const out = []
+  for (const line of lines.slice(start + 1)) {
+    if (!/^\s/.test(line) || !line.trim()) break
+    out.push(line.trim())
+  }
+  return out
+}
+const sourceBlock = headersBlock(readFileSync(join(root, 'public/_headers'), 'utf8'), WRAPPER_PATH)
+if (!sourceBlock?.length) fail(`public/_headers has no ${WRAPPER_PATH} block to check the builds against.`)
+function wrapperScan({ clientDir }) {
+  const problems = []
+  if (!existsSync(join(clientDir, WRAPPER_FILE))) problems.push(`no ${WRAPPER_FILE}`)
+  const headersFile = join(clientDir, '_headers')
+  const built = existsSync(headersFile) ? headersBlock(readFileSync(headersFile, 'utf8'), WRAPPER_PATH) : null
+  if (!built) problems.push(`no ${WRAPPER_PATH} block in ${existsSync(headersFile) ? '_headers' : 'a _headers file (there is none)'}`)
+  else if (JSON.stringify(built) !== JSON.stringify(sourceBlock)) problems.push(`a ${WRAPPER_PATH} block in _headers that isn't public/_headers' own`)
+  return problems
+}
+for (const [label, build, dir] of [['the product build', product, productDir], ['the demo build', demo, demoDir]]) {
+  const problems = wrapperScan(build)
+  if (problems.length) {
+    bad = true
+    console.error(`FAIL  diagram wrapper: ${label} (${relative(root, dir)}) has ${problems.join(' and ')}, so it would serve the diagram frame's wrapper page without its own policy.`)
+  } else console.log(`ok    diagram wrapper: ${label} serves it under its own block.`)
+}
 
 process.exit(bad ? 1 : 0)
