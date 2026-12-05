@@ -209,9 +209,10 @@ test.describe('what the rows alone do not say', () => {
   test('`monitor` reaches only health, and health refuses everyone else', async ({ request }) => {
     const monitor = actor('monitor')
     const health = await call(request, monitor, 'GET', '/api/health')
-    // Reached: health answers its signals. 200 or 503 is the signals' verdict, and the specs running beside this one turn some red on
-    // purpose (routines.spec.ts seeds a failed routine run), so the status is held to the signals, not to 200 (CH-20).
+    // Reached, and green: every signal is ok but the one another spec turns red on purpose, `routines` (routines.spec.ts seeds a
+    // failed routine run in this shared database, the 503 in CH-20). That one may be either, and the status follows it.
     const red = (health.json.signals as { name: string; ok: boolean }[]).filter(s => !s.ok).map(s => s.name)
+    expect(red.filter(n => n !== 'routines'), 'every signal but the seeded routines one is green').toEqual([])
     expect(health.status, `red: ${red.join(', ') || 'none'}`).toBe(red.length > 0 ? 503 : 200)
     expect(health.json.ok).toBe(red.length === 0)
     expect(health.json.signals.map((s: { name: string }) => s.name)).toEqual(expect.arrayContaining(['d1', 'migrations']))

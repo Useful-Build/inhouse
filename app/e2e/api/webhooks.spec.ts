@@ -91,14 +91,14 @@ test('a signed customers/redact: 200, recorded once across retries, audited by i
   const memberBell = await call(request, actor('memberA'), 'GET', '/api/notifications')
   expect(memberBell.json.items.some((n: { id: string }) => n.id === `privacy-${id}`), 'admins only').toBe(false)
 
-  // Amber, not red: an open request needs the team but never blocks a release. Health answers 503 when any signal is red, and the
-  // other specs running beside this one can turn their own red (routines.spec.ts seeds a failed routine run, the 503 in CH-20), so this holds the privacy
-  // signal's part: it is ok, and the status is 503 only for some other red signal.
+  // Amber, not red: an open request needs the team but never blocks a release. Every signal is green but the one another spec
+  // turns red on purpose, `routines` (routines.spec.ts seeds a failed routine run in this shared database, the 503 in CH-20):
+  // that one may be either, and the status follows it alone.
   const open = await call(request, actor('monitor'), 'GET', '/api/health')
   const signals = open.json.signals as { name: string; ok: boolean; amber?: boolean; detail?: string }[]
   expect(signals.find(s => s.name === 'privacy_requests')).toEqual({ name: 'privacy_requests', ok: true, amber: true, detail: '1 open, oldest 29 days left' })
   const red = signals.filter(s => !s.ok).map(s => s.name)
-  expect(red, 'an open request never blocks a release').not.toContain('privacy_requests')
+  expect(red.filter(n => n !== 'routines'), 'every signal but the seeded routines one is green, privacy_requests included').toEqual([])
   expect(open.status, `red: ${red.join(', ') || 'none'}`).toBe(red.length > 0 ? 503 : 200)
 
   const closed = await call(request, actor('release'), 'POST', `/api/ops/privacy-requests/${id}/close`, { json: {} })
