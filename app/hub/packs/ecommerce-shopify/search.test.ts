@@ -5,7 +5,7 @@ import type { CallerScope } from '../../index/contract'
 import { buildRegistry, callReadTool, type GatewayDeps } from '../../registry/registry'
 import type { Clause, EqClause, EqField } from './documents'
 import { shopifyConnector } from './route'
-import { buildQuery, queryInstant, quoteValue } from './search'
+import { buildQuery, quoteValue, rangeClause } from './search'
 import { dataClient } from './test-kit'
 
 // Test 4 of the brief's section 9: builder and parser agree; hostile values never add a clause; inputs outside the
@@ -19,7 +19,7 @@ const eqClause: fc.Arbitrary<EqClause> = fc
   .map(({ field, value, negate }) => (negate ? { kind: 'eq', field, value, negate: true } : { kind: 'eq', field, value }))
 const instantArb = fc
   .date({ min: new Date('1970-01-01T00:00:00Z'), max: new Date('9999-12-31T23:59:59Z'), noInvalidDate: true })
-  .map(d => queryInstant(d.toISOString()))
+  .map(d => d.toISOString().replace(/\.\d{3}Z$/, 'Z'))
 const clauseArb: fc.Arbitrary<Clause> = fc.oneof(
   eqClause,
   fc.record({
@@ -56,7 +56,7 @@ describe('search builder and parser', () => {
   it('emits the documented shapes', () => {
     expect(
       buildQuery([
-        { kind: 'range', field: 'processed_at', op: '>=', at: queryInstant('2026-11-19T12:00:00.500+02:00') },
+        rangeClause('processed_at', '>=', '2026-11-19T12:00:30.500+02:00'),
         { kind: 'eq', field: 'sku', value: 'X" OR status:"any' },
         { kind: 'eq', field: 'return_status', value: 'no_return', negate: true },
         {
