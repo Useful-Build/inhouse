@@ -502,6 +502,16 @@ describe("an image's metadata (#913)", () => {
     }
   })
 
+  it('text in a region that is only scanned (a JPEG scan behind a 6-byte wrapper) is captured too, then served', async () => {
+    const r = await reading()
+    const body = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0, 2, ...utf8Bytes(` ${SECRET} `), 0xff, 0xd9])
+    await stored(r.grant, 'outputs/wrapped.jpg', 'image/jpeg', body)
+    const res = await r.get('outputs/wrapped.jpg')
+    expect(res.status).toBe(200)
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(body)
+    expect(r.captured.at(-1)?.text).toContain(SECRET)
+  })
+
   it("the runner's own copy is captured, then answered 304; a probe for another copy reads nothing (204)", async () => {
     const r = await reading()
     const hash = await stored(r.grant, 'outputs/held.png', 'image/png', await png([await zTXt('Comment', utf8Bytes(SECRET))]))

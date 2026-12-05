@@ -926,7 +926,7 @@ describe('restoring the chat files', () => {
     const r = await f.restore()
     expect(r.leftOut).toEqual(['outputs/huge.csv'])
     expect(readFileSync(join(cwd, 'inputs', 'a.pdf'))).toEqual(PDF)
-    expect(logs).toContainEqual({ type: 'file_restore_skipped', reason: 'too big to check', bytes: 4 })
+    expect(logs).toContainEqual({ type: 'file_restore_skipped', reason: "can't be checked", bytes: 4 })
   })
 
   it('a write that takes only part of its chunk is carried on from where it stopped: the restored file matches byte for byte', async () => {

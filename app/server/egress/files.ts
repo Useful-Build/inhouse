@@ -8,8 +8,8 @@
 // `<path>` arrives with each segment `encodeURIComponent`-encoded. A text-like GET is captured for the fetch leak check
 // (taint.ts) before its bytes go back: past 5,000 tokens into the file's own filter (S-18); more than a file may hold
 // (200,000), or more than the live filters have room for, refuse it (`FILE_TOO_MANY_TOKENS`), and any other capture
-// failure refuses it too (fail closed). A PNG, JPEG, GIF or WebP GET is captured the same way for the text in its
-// metadata (files-io/image-text.ts, #913): one past its bounds, or not well formed, is refused as too big to check.
+// failure refuses it too (fail closed). A PNG, JPEG, GIF or WebP GET is captured the same way for the text it
+// carries (files-io/image-text.ts, #913): one past its bounds, or not well formed, is refused as a file it can't read.
 import { PROBE_HEADER } from '../../shared/files/probe.ts'
 import { badFileName } from '../../shared/files/names.ts'
 import { FILE_TOO_BIG_TO_CHECK, FILE_TOO_MANY_TOKENS } from '../../shared/protocol/file-refusals.ts'
@@ -74,7 +74,7 @@ export async function filesRoute(
       }
     }
     if (isImageTextType(f.contentType)) {
-      // An image's metadata is text too (#913): walked and captured before any answer about it, 304 for the runner's own
+      // An image's text is captured too (#913): walked before any answer about it, 304 for the runner's own
       // copy included (that copy is read in this run). A probe for a copy that isn't this file's reads nothing (204).
       if (request.headers.get(PROBE_HEADER) === '1' && held !== f.sha256) return new Response(null, { status: 204 })
       const scanned = await d.files.readBytes(f)
@@ -84,7 +84,7 @@ export async function filesRoute(
         text = await imageText(scanned, f.contentType)
       } catch (err) {
         if (!(err instanceof ImageUnreadable)) throw err
-        // Past the bounds or not well formed: unchecked, so refused as a text file too big to check is (fail closed).
+        // Past the bounds or not well formed: unchecked, so refused as a text file too big to read is (fail closed).
         d.log({ event: 'egress_taint_capture_refused', route: 'files', reason: 'too_big_to_check', image: err.reason, runner: d.runner })
         return jsonAnswer({ error: FILE_TOO_BIG_TO_CHECK.error }, FILE_TOO_BIG_TO_CHECK.status)
       }
