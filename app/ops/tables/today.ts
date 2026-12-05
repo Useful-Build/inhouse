@@ -7,4 +7,8 @@ import type { TableEntry } from './types.ts'
 export const todayTables: readonly TableEntry[] = [
   { kind: 'd1', name: 'today_items', retention: 'retention_period', personKeys: [], export: true },
   { kind: 'd1', name: 'today_aside', retention: 'retention_period', personKeys: ['by'], export: true },
+  // Today build 2, PR 3 (migration 0901): the store's figures by day and the summary Today serves. Store data, no person
+  // keys; derived from Shopify reads, but backed up like any table (a restore would otherwise lose the read days).
+  { kind: 'd1', name: 'today_figure_days', retention: 'retention_period', personKeys: [], export: true },
+  { kind: 'd1', name: 'today_summaries', retention: 'retention_period', personKeys: [], export: true },
 ]

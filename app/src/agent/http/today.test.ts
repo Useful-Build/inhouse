@@ -28,7 +28,7 @@ const ids = (agent: HttpAgent) => agent.read().problems.map(p => p.id)
 
 describe('reading Today', () => {
   test('the cards in the server\'s order; the records of the hidden ones are state.setAside; a snooze that ended is not hidden', async () => {
-    const { agent } = await loaded(reads({ today: { items: [card('a'), card('b')], aside: { [ID('gone')]: rec('dismissed', 2), [ID('a')]: rec('snoozed', 1) }, newAt: {}, check: { lastAt: null, nextAt: null } } }))
+    const { agent } = await loaded(reads({ today: { items: [card('a'), card('b')], aside: { [ID('gone')]: rec('dismissed', 2), [ID('a')]: rec('snoozed', 1) }, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } }))
     expect(ids(agent)).toEqual([ID('a'), ID('b')])
     expect(agent.read().resources.problems).toEqual({ status: 'ready' })
     // `a` is listed, so its old snooze doesn't hide it; `gone` is not listed, so its record does.
@@ -36,22 +36,37 @@ describe('reading Today', () => {
     expect(agent.getSnapshot().setAside[ID('gone')]).toMatchObject({ reason: 'dismissed', by: 'm_me' })
   })
   test('the Inhouse team is asked only once its page does', async () => {
-    const staff = await loaded({ ...reads({ today: { items: [card('a')], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null } } }), 'GET /api/me': { body: me({ role: 'inhouse' }) } })
+    const staff = await loaded({ ...reads({ today: { items: [card('a')], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } }), 'GET /api/me': { body: me({ role: 'inhouse' }) } })
     expect(staff.calls.map(c => c.path)).not.toContain('/api/today')
     await staff.agent.retry('problems')
     expect(ids(staff.agent)).toEqual([ID('a')])
   })
-  test('a newer server\'s extra keys (answer, card, record, check) are dropped, not refused: a tab open across a deploy still reads Today', async () => {
+  test('a newer server\'s extra keys (answer, card, record, check, summary) are dropped, not refused: a tab open across a deploy still reads Today', async () => {
     const extra = { later: 1 }
-    const { agent } = await loaded(reads({ today: { items: [{ ...card('a'), ...extra }], aside: { [ID('gone')]: { ...rec('dismissed', 2), ...extra } }, newAt: {}, check: { lastAt: null, nextAt: null, ...extra }, ...extra } }))
+    const summary = {
+      tool: 'shopify', asOf: iso(5000), sales: { total: { minor: 100, currency: 'USD' }, previous: null, ...extra }, waiting: { count: 1, oldestPaidAt: null, ...extra },
+      refunds: { total: { minor: 0, currency: 'USD' }, shareOfSales: 0, ...extra }, ...extra,
+    }
+    const { agent } = await loaded(reads({ today: { items: [{ ...card('a'), ...extra }], aside: { [ID('gone')]: { ...rec('dismissed', 2), ...extra } }, newAt: {}, check: { lastAt: null, nextAt: null, ...extra }, summary, ...extra } }))
     expect(agent.read().resources.problems).toEqual({ status: 'ready' })
     expect(ids(agent)).toEqual([ID('a')])
     expect(agent.read().problems[0]).not.toHaveProperty('later')
     expect(agent.getSnapshot().setAside[ID('gone')]).not.toHaveProperty('later')
   })
+  test('route 57\'s summary is Today\'s figures (Today build 2, PR 3); none from the server is none on screen', async () => {
+    const summary = {
+      tool: 'shopify' as const, asOf: iso(5000), sales: { total: { minor: 12_345, currency: 'USD' }, previous: { minor: 10_000, currency: 'USD' } },
+      waiting: { count: 2, oldestPaidAt: iso(4000) }, refunds: null,
+    }
+    let n = 0
+    const { agent } = await loaded({ ...reads(), 'GET /api/today': () => ({ body: { items: [], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: ++n === 1 ? summary : null } }) })
+    expect(agent.read().todaySummary).toEqual(summary)
+    await agent.retry('problems')
+    expect(agent.read().todaySummary).toBeNull()
+  })
   test('a failed read is told by its resource, and retry reads again', async () => {
     let n = 0
-    const { agent } = await loaded({ ...reads(), 'GET /api/today': () => (++n === 1 ? refusal(503, 'unavailable') : { body: { items: [card('a')], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null } } }) })
+    const { agent } = await loaded({ ...reads(), 'GET /api/today': () => (++n === 1 ? refusal(503, 'unavailable') : { body: { items: [card('a')], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } }) })
     expect(agent.read().resources.problems).toMatchObject({ status: 'error', error: 'unavailable' })
     await agent.retry('problems')
     expect(ids(agent)).toEqual([ID('a')])
@@ -59,7 +74,7 @@ describe('reading Today', () => {
 })
 
 describe('setting a card aside', () => {
-  const start = (extra: Routes = {}) => loaded({ ...reads({ today: { items: [card('a'), card('b'), card('c')], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null } } }), ...extra })
+  const start = (extra: Routes = {}) => loaded({ ...reads({ today: { items: [card('a'), card('b'), card('c')], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } }), ...extra })
 
   test('a snooze leaves at once, sends rev 0, and keeps the record the server answered', async () => {
     const { agent, calls } = await start({ [`PUT /api/today/${ID('b')}/aside`]: { body: rec('snoozed', 1) } })
@@ -69,6 +84,14 @@ describe('setting a card aside', () => {
     await done
     expect(puts(calls, ID('b'))).toEqual([{ reason: 'snoozed', ifRev: 0 }])
     expect(agent.getSnapshot().setAside[ID('b')]).toMatchObject({ reason: 'snoozed', by: 'm_me' })
+  })
+
+  test('a newer server\'s extra key on the set-aside answer is dropped, not refused (Fable\'s low on #939)', async () => {
+    const { agent } = await start({ [`PUT /api/today/${ID('b')}/aside`]: { body: { ...rec('snoozed', 1), later: 1 } } })
+    await agent.setAside(ID('b'), 'snoozed')
+    expect(ids(agent)).toEqual([ID('a'), ID('c')])
+    expect(agent.getSnapshot().setAside[ID('b')]).toMatchObject({ reason: 'snoozed', by: 'm_me' })
+    expect(agent.getSnapshot().setAside[ID('b')]).not.toHaveProperty('later')
   })
 
   test('an Undo before the first write answered waits, sends the rev the answer gave, and puts the card back where it was', async () => {
@@ -91,7 +114,7 @@ describe('setting a card aside', () => {
     let reads2 = 0
     const conflict = await loaded({
       ...reads(),
-      'GET /api/today': () => ({ body: ++reads2 === 1 ? { items: [card('a'), card('b')], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null } } : { items: [card('b')], aside: { [ID('a')]: rec('dismissed', 4) }, newAt: {}, check: { lastAt: null, nextAt: null } } }),
+      'GET /api/today': () => ({ body: ++reads2 === 1 ? { items: [card('a'), card('b')], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } : { items: [card('b')], aside: { [ID('a')]: rec('dismissed', 4) }, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } }),
       [`PUT /api/today/${ID('a')}/aside`]: refusal(409, 'conflict', { current: rec('dismissed', 4) }),
     })
     await expect(conflict.agent.setAside(ID('a'), 'snoozed')).rejects.toMatchObject({ code: 'conflict' })
@@ -102,7 +125,7 @@ describe('setting a card aside', () => {
 
   test('the next write on a card carries the rev the server last gave', async () => {
     const { agent, calls } = await loaded({
-      ...reads({ today: { items: [card('a')], aside: { [ID('a')]: rec(null, 7) }, newAt: {}, check: { lastAt: null, nextAt: null } } }),
+      ...reads({ today: { items: [card('a')], aside: { [ID('a')]: rec(null, 7) }, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } }),
       [`PUT /api/today/${ID('a')}/aside`]: { body: rec('dismissed', 8) },
     })
     await agent.setAside(ID('a'), 'dismissed')
@@ -125,7 +148,7 @@ describe('setting a card aside', () => {
     let reads2 = 0
     const { agent, calls } = await loaded({
       ...reads(),
-      'GET /api/today': () => ({ body: ++reads2 === 1 ? { items: [card('b')], aside: { [ID('a')]: rec('dismissed', 3) }, newAt: {}, check: { lastAt: null, nextAt: null } } : { items: [card('a'), card('b')], aside: { [ID('a')]: rec(null, 4) }, newAt: {}, check: { lastAt: null, nextAt: null } } }),
+      'GET /api/today': () => ({ body: ++reads2 === 1 ? { items: [card('b')], aside: { [ID('a')]: rec('dismissed', 3) }, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } : { items: [card('a'), card('b')], aside: { [ID('a')]: rec(null, 4) }, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } }),
       [`PUT /api/today/${ID('a')}/aside`]: { body: rec(null, 4) },
     })
     expect(ids(agent)).toEqual([ID('b')])

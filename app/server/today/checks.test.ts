@@ -17,6 +17,7 @@ import type { DueTask } from '../do/brand-agent/scheduler.ts'
 import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
 import { endTaskId } from '../routines/keys.ts'
 import { routineEnd } from '../routines/end.ts'
+import { FakeScheduler } from '../routines/test-kit.ts'
 import { itemId } from './ids.ts'
 import { todayStore } from './store.ts'
 
@@ -64,7 +65,7 @@ type Slot = Awaited<ReturnType<typeof addSlot>>
 const deliver = (s: Slot, structured: unknown, nowMs: number, e: Partial<TurnEndPayload> = {}) => {
   const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: 'c', outcome: 'done', failure: null, structuredOutput: structured, ...e }
   const task: DueTask = { id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: nowMs, payload, attempts: 0 }
-  return routineEnd(task, { nowMs, env: { DB: db, HUB: SHOPIFY } as unknown as Env })
+  return routineEnd(task, { nowMs, env: { DB: db, HUB: SHOPIFY } as unknown as Env, scheduler: new FakeScheduler() })
 }
 type Run = { kind: 'complete' | 'incomplete' | 'failed' | 'invalid'; found: Name[]; gaps: (typeof AREAS)[number][] }
 async function runAt(i: number, r: Run): Promise<Slot> {
@@ -170,6 +171,21 @@ describe('overlapping runs: the one claimed later wins', () => {
     expect(t.items.filter(p => !p.id.startsWith('p_check_')).map(p => nameOfTitle(p.title))).toEqual(['a'])
     expect(t.newAt).toEqual({})
   })
+
+  it("an overtaken run stores no finds, so a later check's find of that kind still rings (Fable's low on #939)", async () => {
+    const early = await addSlot('06:00', '2026-06-01T10:00:00Z')
+    const runNow = await addSlot('06:01', '2026-06-01T10:01:00Z')
+    await deliver(runNow, { coverage: 'complete', gaps: [], items: [item('a', 1)] }, at('2026-06-01T10:03:00Z'))
+    // The 06:00 ends behind the Run now and found b too: nothing of it is stored.
+    await deliver(early, { coverage: 'complete', gaps: [], items: [item('a', 0), item('b', 0)] }, at('2026-06-01T10:05:00Z'))
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM today_items WHERE id = ?').bind(await idOf('b')).first<number>('n')).toBe(0)
+    expect(await db.prepare('SELECT first_slot_key FROM today_items WHERE id = ?').bind(await idOf('a')).first<string>('first_slot_key')).toBe(runNow.key)
+    // The 13:00 finds b: a new id for the day, so the bell rings for it as a later find, and it is marked new.
+    const later = await addSlot('13:00', '2026-06-01T17:00:00Z')
+    await deliver(later, { coverage: 'complete', gaps: [], items: [item('a', 2), item('b', 2)] }, at('2026-06-01T17:03:00Z'))
+    expect(await notices()).toEqual([['morning_check_found', 1], ['check_found_later', 1]])
+    expect(Object.keys((await read('2026-06-01T17:30:00Z')).newAt)).toEqual([await idOf('b')])
+  })
 })
 
 describe('the model: a random day of 1 to 3 runs against the oracle', () => {
@@ -206,9 +222,12 @@ describe('the model: a random day of 1 to 3 runs against the oracle', () => {
         if (r.kind === 'failed') await deliver(slots[i], null, endMs, { outcome: 'failed', failure: 'session_crashed' })
         else if (r.kind === 'invalid') await deliver(slots[i], { coverage: 'complete', gaps: [], items: [{ ...item('a', i), key: 'stuck-carts' }] }, endMs)
         else await deliver(slots[i], { coverage: r.kind, gaps: r.kind === 'incomplete' ? r.gaps : [], items }, endMs)
-        if (r.kind === 'complete' || r.kind === 'incomplete') {
+        // A run that ends behind a newer-claimed valid run is overtaken: it stores nothing and rings nothing.
+        const overtaken = ended.some(k => k > i)
+        if ((r.kind === 'complete' || r.kind === 'incomplete') && overtaken) ended.push(i)
+        else if (r.kind === 'complete' || r.kind === 'incomplete') {
           const fresh = r.found.filter(x => !rows.has(x))
-          if (fresh.length > 0 && !ended.some(k => k > i)) bell.push([ended.some(k => k < i) ? 'check_found_later' : 'morning_check_found', fresh.length])
+          if (fresh.length > 0) bell.push([ended.some(k => k < i) ? 'check_found_later' : 'morning_check_found', fresh.length])
           for (const [x, it] of r.found.map((x, n) => [x, items[n]] as const)) {
             const row = rows.get(x)
             if (row === undefined) rows.set(x, { slot: i, first: i, sev: it.sev })

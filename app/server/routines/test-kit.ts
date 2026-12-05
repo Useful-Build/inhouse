@@ -126,9 +126,9 @@ export class FakeRuns {
 
 /** A scheduler that records what the handlers schedule. */
 export class FakeScheduler implements Scheduler {
-  readonly scheduled: { id: string; kind: string; dueAtMs: number }[] = []
-  schedule(t: { id: string; kind: string; dueAtMs: number }): void {
-    this.scheduled.push({ id: t.id, kind: t.kind, dueAtMs: t.dueAtMs })
+  readonly scheduled: { id: string; kind: string; dueAtMs: number; payload?: unknown }[] = []
+  schedule(t: { id: string; kind: string; dueAtMs: number; payload?: unknown }): void {
+    this.scheduled.push(t.payload === undefined ? { id: t.id, kind: t.kind, dueAtMs: t.dueAtMs } : { id: t.id, kind: t.kind, dueAtMs: t.dueAtMs, payload: t.payload })
   }
   ensure(): void {
     throw new Error('the routine handlers never ensure')

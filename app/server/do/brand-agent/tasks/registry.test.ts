@@ -10,7 +10,7 @@ describe('the registry (obligation 12)', () => {
     expect(Object.keys(taskHandlers).sort()).toEqual([
       'action-deliver', 'ask-turn-end', 'asks-sweep', 'audit-copy', 'authority-sweep', 'backup', 'call-lease', 'chat-file-sweep', 'deferred-hook', 'deferred-resume', 'flush-turn',
       'grant-expiry', 'job-deadline', 'job-end', 'job-step', 'outbox-send', 'outbox-sweep', 'pool-retry', 'question-expiry', 'retention', 'routine-end',
-      'routine-tick', 'run-advance', 'turn-watch', 'usage-sweep',
+      'routine-tick', 'run-advance', 'today-figures', 'turn-watch', 'usage-sweep',
     ])
     for (const [kind, handler] of Object.entries(taskHandlers)) expect(typeof handler, kind).toBe('function')
   })

@@ -2,9 +2,9 @@
 // takes data and returns data (the store contract in server/routes.ts). Reads parse each stored item again
 // (`TodayItemSchema`) and fail loud on a row that doesn't parse.
 import type { Problem } from '../../shared/contract/problem.ts'
-import { TodayItemSchema } from '../../shared/contract/today.ts'
+import { TodayItemSchema, TodaySummarySchema } from '../../shared/contract/today.ts'
 import type { Instant } from '../../shared/contract/common.ts'
-import type { TodayAnswer, TodayAside } from '../../shared/contract/today.ts'
+import type { TodayAnswer, TodayAside, TodaySummary } from '../../shared/contract/today.ts'
 import { recordActivity } from '../activity/store.ts'
 import { auditInsert } from '../db/audit.ts'
 import type { AuditHook } from '../db/audit.ts'
@@ -12,24 +12,15 @@ import { writeStamp } from '../db/ids.ts'
 import type { At, Outcome } from '../db/members.ts'
 import { all, first, storage, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
-import { DEFAULT_TZ } from '../usage/month.ts'
 import { intlZone } from '../routines/slots.ts'
-import { brandCurrency } from './result.ts'
+import { brandCurrency, brandZone } from './result.ts'
 import { cardId } from './ids.ts'
 import { cardProblem, toProblem } from './problem.ts'
+import { SUMMARY_SERVED_MS } from './figures.ts'
 import { nextCheckMs, todayView } from './view.ts'
 import type { RoutineFacts, SlotFacts } from './view.ts'
 
 export const MORNING_CHECK_ROUTINE = 'routine-morning-check'
-
-/** The brand's zone (`g:tz`; unset or reset is the default). A value this runtime doesn't know throws: Today never guesses a day. */
-async function brandZone(db: D1Database): Promise<string> {
-  const row = await first<{ value_json: string }>(db, stmt("SELECT value_json FROM settings WHERE owner = 'brand' AND key = 'g:tz'"))
-  const value: unknown = row ? JSON.parse(row.value_json) : null
-  const tz = typeof value === 'string' ? value : DEFAULT_TZ
-  intlZone(tz) // throws RangeError for a zone the runtime doesn't know
-  return tz
-}
 
 interface AsideRow {
   item_id: string
@@ -120,6 +111,16 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
     return rows
   }
 
+  /**
+   * Today build 2, PR 3: the newest summary the figures task stored, while it is at most 7 days old (the client turns it
+   * amber past a day); null when there is none. A stored summary that doesn't parse throws.
+   */
+  async function summary(nowMs: number): Promise<TodaySummary | null> {
+    const row = await first<{ as_of_ms: number; summary_json: string }>(db, stmt('SELECT as_of_ms, summary_json FROM today_summaries ORDER BY as_of_ms DESC LIMIT 1'))
+    if (row === null || nowMs - row.as_of_ms > SUMMARY_SERVED_MS) return null
+    return TodaySummarySchema.parse(JSON.parse(row.summary_json))
+  }
+
   return {
     /** Route 57: the cards to show (set aside ones left out) and the records of every card of the shown run. */
     async read(nowMs: number): Promise<TodayAnswer> {
@@ -133,6 +134,7 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
         aside: Object.fromEntries(rows.map(r => [r.item_id, record(r)])),
         newAt: Object.fromEntries(Object.entries(s.newAt).filter(([id]) => listed.has(id))),
         check: s.check,
+        summary: await summary(nowMs),
       }
     },
 

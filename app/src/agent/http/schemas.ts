@@ -20,8 +20,8 @@ import { UsageDataSchema } from '../../../shared/contract/usage'
 import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSchema, SkillPageSchema } from '../../../shared/contract/skill'
 import { TeamRequestCreateInputSchema, TeamRequestRecordSchema, TeamRequestWithdrawInputSchema, TeamRequestsListSchema } from '../../../shared/contract/team-requests'
 import { RoutineEnabledInputSchema, RoutineRevInputSchema, RoutineRunAnswerSchema, RoutineRunHistorySchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../../shared/contract/routines'
-import { SetAsideBodySchema, TodayAnswerSchema, TodayAsideSchema } from '../../../shared/contract/today'
-import type { TodayAnswer } from '../../../shared/contract/today'
+import { SetAsideBodySchema, TodayAnswerSchema, TodayAsideSchema, TodaySummarySchema } from '../../../shared/contract/today'
+import type { TodayAnswer, TodayAside, TodaySummary } from '../../../shared/contract/today'
 import { z } from 'zod'
 import { ChatIdsInputSchema, ChatListSchema, ChatPageSchema, ChatPinInputSchema, ChatRenameInputSchema, ChatSummarySchema } from '../../../shared/contract/chats'
 import { ModelModeSchema } from '../../../shared/contract/model'
@@ -46,10 +46,23 @@ import {
  * every object level. The app reloads only when a chunk fails to load, so a tab open across a deploy that adds a key
  * (as build 2 added `newAt` and `check`) would otherwise fail every Today read until a reload. The server stays strict.
  */
+/** Route 58's answer (and a conflict's record) as the client reads it: `TodayAsideSchema` with unknown keys dropped, as above. */
+export const TodayAsideReadSchema: z.ZodType<TodayAside> = z.object(TodayAsideSchema.shape)
+
+const S = TodaySummarySchema.shape
+/** Today build 2, PR 3: the summary as the client reads it, unknown keys dropped at every level (as above). */
+export const TodaySummaryReadSchema: z.ZodType<TodaySummary> = z.object({
+  ...S,
+  sales: z.object(S.sales.unwrap().shape).nullable(),
+  waiting: z.object(S.waiting.unwrap().shape).nullable(),
+  refunds: z.object(S.refunds.unwrap().shape).nullable(),
+})
+
 export const TodayAnswerReadSchema: z.ZodType<TodayAnswer> = z.object({
   ...TodayAnswerSchema.shape,
-  aside: z.record(z.string(), z.object(TodayAsideSchema.shape)),
+  aside: z.record(z.string(), TodayAsideReadSchema),
   check: z.object(TodayAnswerSchema.shape.check.shape),
+  summary: TodaySummaryReadSchema.nullable(),
 })
 
 /** What each route answers with. */
@@ -74,7 +87,7 @@ export const ANSWERS = {
   // P4 (W2): the Routines page (routes 52 to 56), and route 86.
   routines: RoutinesListSchema, routineState: RoutineStateSchema, routineRun: RoutineRunAnswerSchema, routineRuns: RoutineRunHistorySchema,
   // P4 (W3): Today (routes 57 and 58).
-  today: TodayAnswerReadSchema, todayAside: TodayAsideSchema,
+  today: TodayAnswerReadSchema, todayAside: TodayAsideReadSchema,
   // P5 (W4): the Slack notice channels, routes 73 to 75.
   notifyChannels: NotifyChannelListSchema, availableChannels: AvailableChannelsSchema,
   // P6a (W3): the skills list (route 79); a skill's instructions (route 84) and a deleted brand skill (route 85).

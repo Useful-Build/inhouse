@@ -13,7 +13,7 @@ import { outbox, requestCtx, resetOutbox, world } from '../outbox/test-support.t
 import { ceiling } from '../permissions/test-support.ts'
 import { routineEnd } from '../routines/end.ts'
 import { endTaskId } from '../routines/keys.ts'
-import { addPerson, fresh, insertRoutine, insertSlot, routine, runIdFor, turnIdFor } from '../routines/test-kit.ts'
+import { FakeScheduler, addPerson, fresh, insertRoutine, insertSlot, routine, runIdFor, turnIdFor } from '../routines/test-kit.ts'
 import { alertApprovalWaiting, alertRoutineFailed } from './alerts-notices.ts'
 import type { DeliveryBinding } from './send.ts'
 
@@ -107,7 +107,7 @@ describe('"a routine failed" to the alerts channel', () => {
       s = { routineId: r.id, slotKey: row.slot_key, chatId: row.chat_id, turnId: turnIdFor(), runId: runIdFor() }
     }
     const payload = { turnId: s.turnId, runId: s.runId, chatId: s.chatId, ...e, structuredOutput: null }
-    await routineEnd({ id: endTaskId(s.slotKey), kind: 'routine-end', gen: 1, dueAtMs: nowMs, payload, attempts: 0 }, { nowMs, env: envOf as unknown as Env })
+    await routineEnd({ id: endTaskId(s.slotKey), kind: 'routine-end', gen: 1, dueAtMs: nowMs, payload, attempts: 0 }, { nowMs, env: envOf as unknown as Env, scheduler: new FakeScheduler() })
     return s
   }
 

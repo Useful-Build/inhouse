@@ -27,6 +27,13 @@ const instantOrNull = (s: string | null) => {
 }
 
 const none = (summary: string, failure: string): ResultOutput => ({ statements: [], summary, failure })
+/**
+ * No store: Today's figures go too (Today build 2, PR 3: "No Shopify: summary null"), and so do the stored days, which
+ * belong to the shop they were read from: a store connected later (another shop) reads its 14 days again.
+ */
+const notConnected = (db: D1Database): ResultOutput => ({
+  statements: [db.prepare('DELETE FROM today_summaries'), db.prepare('DELETE FROM today_figure_days')], summary: "Shopify isn't connected", failure: 'not_connected',
+})
 
 export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler['run']>[1], ctx: ResultContext): Promise<ResultOutput & { normalised?: Normalised }> {
   // A slot that already ended has its result: a re-delivery writes nothing more (the slot's own statements are guarded the same way).
@@ -37,9 +44,9 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   const tools = plainAnswer(await ctx.hub.listTools({ kind: 'server', job: JOB, requestId: await hashId('mc_', slot.slot_key) }))
   if (!tools.ok) {
     if (tools.error.code !== 'not_configured') throw new Error(`morning check: the hub's tool list failed (${tools.error.code})`)
-    return none("Shopify isn't connected", 'not_connected')
+    return notConnected(ctx.db)
   }
-  if (!tools.value.some(t => t.connector === SHOPIFY)) return none("Shopify isn't connected", 'not_connected')
+  if (!tools.value.some(t => t.connector === SHOPIFY)) return notConnected(ctx.db)
   // 1. A turn that didn't finish (stopped, interrupted, cancelled, failed), or ended with no structured output.
   if (end.outcome !== 'done' || end.failure !== null || end.structuredOutput === null || end.structuredOutput === undefined) {
     return none("didn't finish", 'run_failed')
@@ -58,21 +65,24 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
       gaps = ['orders', 'products', 'inventory', 'refunds', 'returns']
     }
   }
-  // 3. One idempotent statement per item.
+  // 2c. The items, with their ids for the date.
   const foundAt = { iso: new Date(ctx.nowMs).toISOString(), ms: ctx.nowMs }
   const items: TodayItem[] = await Promise.all(result.items.map(async i => {
     const { since, ...rest } = i
     return { ...rest, id: await itemId(i.key, slot.local_date), since: instantOrNull(since), foundAt, routineRun: ctx.runId }
   }))
-  const statements = items.map(it => itemUpsert(ctx.db, slot, ctx.runId, it, ctx.nowMs))
+  // 3a. Dedupe rule 7's reads first: which ids the date already holds, whether this is a later check, and whether a
+  // newer-claimed valid run of the day has already ended (this run is overtaken).
+  const { stored, laterCheck, overtaken } = await earlierFinds(ctx.db, slot, items.map(i => i.id))
+  // 3. One idempotent statement per item. An overtaken run stores nothing: Today shows the newer run, and a row stored
+  // now would make a later check's find of the same kind look already stored, so its bell wouldn't ring.
+  const statements = overtaken ? [] : items.map(it => itemUpsert(ctx.db, slot, ctx.runId, it, ctx.nowMs))
   // 3b. Incomplete: the earlier run's cards of the kinds this run couldn't read stay on Today (dedupe rule 4).
-  const carry = coverage === 'incomplete' ? carryForward(ctx.db, slot, gaps) : null
+  const carry = coverage === 'incomplete' && !overtaken ? carryForward(ctx.db, slot, gaps) : null
   if (carry !== null) statements.push(carry)
   // 5. A bell notice for the team only when the run adds an id not yet stored for the date (dedupe rule 7): the day's
-  // first find says what it found, a later check names only its new ones. A run that ends behind a newer-claimed valid
-  // run of the day rings nothing (Today shows the newer run's cards). A hashed id: the notice id may not hold the slot
-  // key's `|`.
-  const { stored, laterCheck, overtaken } = await earlierFinds(ctx.db, slot, items.map(i => i.id))
+  // first find says what it found, a later check names only its new ones. An overtaken run rings nothing. A hashed id:
+  // the notice id may not hold the slot key's `|`.
   const fresh = items.filter(i => !stored.has(i.id)).length
   if (fresh > 0 && !overtaken) {
     statements.push(addNotice(ctx.db, {

@@ -21,14 +21,25 @@ export interface Normalised {
 }
 
 const isKind = (key: string): key is ProblemKey => (PROBLEM_KEYS as readonly string[]).includes(key)
-/** The kind a key names: itself, or (when it starts with a kind and `-`) the longest kind in it as whole words. Null when it names none. */
+/**
+ * The kind a key names: itself, or (when it starts with a kind and `-`) the longest kind in it as whole words that
+ * starts inside that leading kind. Null when it names none.
+ */
 export function kindOf(key: string): ProblemKey | null {
   if (isKind(key)) return key
-  // A key must start with a kind and `-`; then the longest kind in it as whole hyphen-joined words wins, so
-  // `open-returns-not-restocked` is `returns-not-restocked`, not `open-returns`. `mc-low-stock` names none.
-  if (!PROBLEM_KEYS.some(k => key.startsWith(`${k}-`))) return null
-  const matches = PROBLEM_KEYS.filter(k => `-${key}-`.includes(`-${k}-`))
-  return matches.length === 0 ? null : matches.reduce((a, b) => (b.length > a.length ? b : a))
+  // A key must start with a kind and `-`. Then the longest kind in it as whole hyphen-joined words wins, but only one that
+  // starts inside the leading kind: `open-returns-not-restocked` is `returns-not-restocked` (it starts inside
+  // `open-returns`), while `oversold-low-stock` stays `oversold` (`low-stock` starts after it, so it's a suffix).
+  // `mc-low-stock` names none.
+  const leading = PROBLEM_KEYS.filter(k => key.startsWith(`${k}-`))
+  if (leading.length === 0) return null
+  const lead = leading.reduce((a, b) => (b.length > a.length ? b : a))
+  const words = `-${key}-`
+  const starts = PROBLEM_KEYS.filter(k => {
+    const at = words.indexOf(`-${k}-`)
+    return at !== -1 && at < lead.length
+  })
+  return starts.reduce((a, b) => (b.length > a.length ? b : a), lead)
 }
 
 /** The gaps a stored result may name: the five areas and the server's `too_many`. */
