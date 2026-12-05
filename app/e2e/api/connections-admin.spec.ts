@@ -16,7 +16,7 @@
 // ("who signs in, and where they come back"), hub/connections/key.test.ts ("the Admin's right to give a key").
 import type { APIRequestContext } from '@playwright/test'
 import { expect, test } from '@playwright/test'
-import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
+import { HOSTS, wireEvidenceLost } from '../../test/upstreams/mcp/wire.ts'
 import { actor, call, expectError, me } from './kit.ts'
 import type { Actor, Reply } from './kit.ts'
 import { auditAfter, auditMax, readSql } from './db.ts'
@@ -98,7 +98,15 @@ async function approve(request: APIRequestContext, authorizeUrl: string): Promis
 const comeBack = (request: APIRequestContext, back: URL, who: Actor): Promise<Reply> => call(request, who, 'GET', `${back.pathname}${back.search}`)
 
 type LogLine = { seq: number; host: string; path: string; method: string; credential: string; rpc?: string; tool?: string }
-const fixtureLog = async (request: APIRequestContext): Promise<LogLine[]> => ((await fakeState(request)) as unknown as { fixtures: { log: LogLine[] } }).fixtures.log
+/**
+ * The lines since a mark. Fails loud when the log lost evidence after the mark (a fakes reset or restart: a gap, or a lower
+ * number), so a "nothing happened" check can't pass on a log that was emptied under it.
+ */
+const logSince = async (request: APIRequestContext, from: number): Promise<LogLine[]> => {
+  const f = ((await fakeState(request)) as unknown as { fixtures: { log: LogLine[]; logSeq: number } }).fixtures
+  expect(wireEvidenceLost(f.log, f.logSeq, from), 'the fixtures\' log lost entries after the mark, so its evidence is gone').toBe(false)
+  return f.log.filter(l => l.seq > from)
+}
 /**
  * The log's mark is its last number (`logSeq`), never its length: the log keeps its newest 10,000 entries, so at the cap
  * its length stops growing and a slice by length reads nothing, which makes every "nothing happened" check pass vacuously (#880).
@@ -147,7 +155,7 @@ test('an Admin\'s sign-in round trip on the brand\'s host: needs_review, no read
   const logBefore = await fixtureMark(request)
   const refused = await hubOp(request, { method: 'callTool', name, args: { query: 'fern' } })
   expect(refused.ok).toBe(false)
-  expect((await fixtureLog(request)).filter(l => l.seq > logBefore).filter(l => l.path === '/as/reg-only/mcp' && l.rpc === 'tools/call')).toEqual([])
+  expect((await logSince(request, logBefore)).filter(l => l.path === '/as/reg-only/mcp' && l.rpc === 'tools/call')).toEqual([])
   expectError(await startSignIn(request, id, admin), 403, 'forbidden', 'admin_read_only')
 
   // The Inhouse team confirms one read tool: now it's listed and runs (the control: the same call, the same path).
@@ -187,7 +195,7 @@ test('an Admin\'s key: only on a connection prepared for them that waits for a k
   expectError(await giveKey(request, on, admin, { kind: 'client', clientId: 'admin-app', clientSecret: 'admin-app-secret' }), 403, 'forbidden', 'admin_read_only')
   // The other kind: a sign-in on a key connection.
   expectError(await startSignIn(request, on, admin), 403, 'forbidden', 'admin_read_only')
-  expect((await fixtureLog(request)).filter(l => l.seq > before).filter(l => l.host === HOSTS.helpdesk)).toEqual([])
+  expect((await logSince(request, before)).filter(l => l.host === HOSTS.helpdesk)).toEqual([])
   expect(await detail(request, off)).toMatchObject({ state: 'waiting_key' })
 
   // Prepared for them: the key is checked and saved, and the connection waits for the Inhouse team's confirm.

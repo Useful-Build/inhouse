@@ -452,16 +452,16 @@ async function actionOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'action'
   if (!agent) return refuse(502, 'no_brand_agent')
   const stub = agent.getByName('brand')
   const chatId = op.as.chatId ?? `c_fakes_${tail()}`
-  if (op.routine) {
-    // A team routine of the person's and the run that asked: the ended slot owns the run's chat (`askerFor` reads the
+  const routineId = op.routine ? `rt_${tail()}` : undefined
+  if (op.routine && routineId !== undefined) {
+    // A team routine of the person's (switched off: the tick must never run it) and the run that asked: the ended slot owns the run's chat (`askerFor` reads the
     // routine from it), and the run is the routine engine's member, as a real routine run is.
     const nowMs = Date.now()
-    const routineId = `rt_${tail()}`
     await runBatch(env.DB, [
       stmt(
         `INSERT INTO routines (id, origin, kind, name, instruction, days_mask, hour, minute, missed, need, enabled, creator_id, checked_until_ms,
            created_at_ms, updated_at_ms, rev, deleted_at_ms)
-         VALUES (?, 'team', 'agent', 'Tag big orders', ?, 127, 6, 0, 'skip', 1, 1, ?, ?, ?, ?, 1, NULL)`,
+         VALUES (?, 'team', 'agent', 'Tag big orders', ?, 127, 6, 0, 'skip', 1, 0, ?, ?, ?, ?, 1, NULL)`,
         routineId, op.routine.instruction, member.id, nowMs, nowMs, nowMs),
       stmt(
         `INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, chat_id, client_key,
@@ -517,7 +517,7 @@ async function actionOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'action'
     return ok({ result: { outcome: 'collected', text, action, item, tool } })
   }
   const outcome = action.state === 'approved' && action.verdict === 'run' ? 'approved' : action.state === 'waiting' ? 'waiting' : 'existing'
-  return ok({ result: { outcome, text, action, tool } })
+  return ok({ result: { outcome, text, action, tool, ...(routineId !== undefined ? { routineId } : {}) } })
 }
 
 /** One op of the hook. Validates the body first: a malformed body or an unknown op is 400 and does nothing. */

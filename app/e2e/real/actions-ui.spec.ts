@@ -247,7 +247,8 @@ test("A routine's card offers Always allow for this routine, with its line above
   // End to end: the click made a grant for that routine, which the Permissions list names.
   const permissions = await call(request, actor('admin'), 'GET', '/api/permissions')
   expect(permissions.status, permissions.text).toBe(200)
-  expect(permissions.json.items).toContainEqual(expect.objectContaining({ operation: OPERATION, routine: { id: expect.stringMatching(/^rt_/), name: 'Tag big orders' } }))
+  expect(result.routineId, 'the hook names the routine it made').toMatch(/^rt_/)
+  expect(permissions.json.items).toContainEqual(expect.objectContaining({ operation: OPERATION, routine: { id: result.routineId, name: 'Tag big orders' } }))
 })
 
 test('On a phone the card fits: no sideways scroll, and the buttons wrap', async ({ page, context, request }) => {

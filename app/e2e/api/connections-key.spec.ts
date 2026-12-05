@@ -13,7 +13,7 @@
 // credential (a hook can revoke a fixture key and only a global reset brings it back, which no spec may do).
 import type { APIRequestContext } from '@playwright/test'
 import { expect, test } from '@playwright/test'
-import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
+import { HOSTS, wireEvidenceLost } from '../../test/upstreams/mcp/wire.ts'
 import { actor, call, expectError } from './kit.ts'
 import type { Reply } from './kit.ts'
 import { auditAfter, auditMax, readSql } from './db.ts'
@@ -85,14 +85,22 @@ const confirm = async (request: APIRequestContext, id: string, reads: string[]) 
 const check = async (request: APIRequestContext, id: string) => noted(await call(request, inhouse, 'POST', `/api/tools/connections/${id}/check`))
 
 type LogLine = { seq: number; host: string; path: string; method: string; credential: string; rpc?: string; tool?: string }
-const fixtureLog = async (request: APIRequestContext): Promise<LogLine[]> => ((await fakeState(request)) as unknown as { fixtures: { log: LogLine[] } }).fixtures.log
 /**
  * The log's mark is its last number (`logSeq`), never its length: the log keeps its newest 10,000 entries, so at the cap
  * its length stops growing and a slice by length reads nothing, which makes every "nothing happened" check pass vacuously (#880).
  */
 const fixtureMark = async (request: APIRequestContext): Promise<number> => ((await fakeState(request)) as unknown as { fixtures: { logSeq: number } }).fixtures.logSeq
 /** The requests at one address since `from`, as `METHOD rpc credential`. */
-const at = (log: LogLine[], from: number, host: string, path: string) => log.filter(l => l.seq > from).filter(l => l.host === host && l.path === path).map(l => `${l.method} ${l.rpc ?? '-'} ${l.credential}`)
+/**
+ * The lines since a mark. Fails loud when the log lost evidence after the mark (a fakes reset or restart: a gap, or a lower
+ * number), so a "nothing happened" check can't pass on a log that was emptied under it.
+ */
+const logSince = async (request: APIRequestContext, from: number): Promise<LogLine[]> => {
+  const f = ((await fakeState(request)) as unknown as { fixtures: { log: LogLine[]; logSeq: number } }).fixtures
+  expect(wireEvidenceLost(f.log, f.logSeq, from), 'the fixtures\' log lost entries after the mark, so its evidence is gone').toBe(false)
+  return f.log.filter(l => l.seq > from)
+}
+const at = (lines: LogLine[], host: string, path: string) => lines.filter(l => l.host === host && l.path === path).map(l => `${l.method} ${l.rpc ?? '-'} ${l.credential}`)
 
 test.beforeAll(async ({ request }) => {
   auditMark = auditMax()
@@ -126,8 +134,7 @@ test('a pasted address becomes a confirmed list: detect, prepare, the key, its c
     expect(await detail(request, id)).toMatchObject({ state: 'needs_review', generation: 2 })
     // The check asked the server at its one address: with the key, then with none (which it refused). (No other address was
     // asked and no tool was called: the hub's own tests read that from a fixture of their own; here other specs share this host.)
-    const log = await fixtureLog(request)
-    const sent = at(log, before, HOSTS.helpdesk, '/mcp')
+    const sent = at(await logSince(request, before), HOSTS.helpdesk, '/mcp')
     expect(sent.some(l => l.endsWith(' key'))).toBe(true)
     expect(sent.some(l => l.endsWith(' none'))).toBe(true)
 
@@ -157,7 +164,7 @@ test('a wrong key is refused before it is saved: 400 with its one listed reason,
     expect(refused.text).not.toContain(WRONG)
     expect(await detail(request, id)).toMatchObject({ state: 'waiting_key', generation: 1 })
     // The control: the server was asked with it (it is what refused it), at its endpoint.
-    expect(at(await fixtureLog(request), before, HOSTS.helpdesk, '/mcp').some(l => l.endsWith(' key'))).toBe(true)
+    expect(at(await logSince(request, before), HOSTS.helpdesk, '/mcp').some(l => l.endsWith(' key'))).toBe(true)
     const good = await giveKey(request, id, HELPDESK_KEY)
     expect(good.status, good.text).toBe(204)
     expect(await detail(request, id)).toMatchObject({ state: 'needs_review', generation: 2 })
@@ -212,7 +219,7 @@ test('a key the server revokes turns the tool `needs_key`; nothing leaves after 
     const before = await fixtureMark(request)
     expectError(await check(request, id), 400, 'invalid', 'credential_rejected')
     // (The detect spec asks this address with no credential; only a credentialed request would be this connection's.)
-    expect(at(await fixtureLog(request), before, HOSTS.modern, '/key-bearer/mcp').filter(l => !l.endsWith(' none'))).toEqual([])
+    expect(at(await logSince(request, before), HOSTS.modern, '/key-bearer/mcp').filter(l => !l.endsWith(' none'))).toEqual([])
     // The revoked key is no replacement.
     expectError(await giveKey(request, id, MODERN_BEARER_KEY), 400, 'invalid', 'credential_rejected')
     expect(await detail(request, id)).toMatchObject({ state: 'needs_key' })

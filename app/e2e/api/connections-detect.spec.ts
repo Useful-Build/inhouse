@@ -16,7 +16,7 @@ import type { APIRequestContext } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 import { CONNECT_REASON_TEXT } from '../../shared/connect-reasons.ts'
 import { ConnectionCheckResultSchema, DetectAnswerSchema } from '../../shared/contract/connections.ts'
-import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
+import { HOSTS, wireEvidenceLost } from '../../test/upstreams/mcp/wire.ts'
 import { actor, call, expectError } from './kit.ts'
 import { fakeState } from './fakes-kit.ts'
 import { auditAfter, auditMax } from './db.ts'
@@ -50,7 +50,11 @@ const fixtureState = async (request: APIRequestContext): Promise<FixtureState> =
  * its length stops growing and a slice by length reads nothing, which makes every "nothing happened" check pass vacuously (#880).
  */
 const logMark = async (request: APIRequestContext): Promise<number> => (await fixtureState(request)).logSeq
-const since = (s: FixtureState, from: number): LogLine[] => s.log.filter(l => l.seq > from)
+/** The lines since a mark; fails loud when the log lost entries after it (a fakes reset), so an empty read can't pass. */
+const since = (s: FixtureState, from: number): LogLine[] => {
+  expect(wireEvidenceLost(s.log, s.logSeq, from), 'the fixtures\' log lost entries after the mark, so its evidence is gone').toBe(false)
+  return s.log.filter(l => l.seq > from)
+}
 /** The lines for one host and path since `from` (a mark), as `METHOD rpc credential`. */
 const linesAt = (s: FixtureState, from: number, host: string, path?: string) =>
   since(s, from).filter(l => l.host === host && (path === undefined || l.path === path)).map(l => `${l.method} ${l.rpc ?? '-'} ${l.credential}`)
