@@ -48,12 +48,21 @@ export function FollowGate({ hold, viewport, setFollow }: { hold: boolean; viewp
     const vp = viewport.current
     if (!vp) throw new Error('FollowGate: the thread has no scroll box.')
     const tookOver = () => { if (!holding.current) setFollow(false) }
+    // A wheel down while already at the very end moves nothing, so no scroll event comes to turn following back on: look
+    // again once the frame has painted. A wheel up that has not moved the view yet is left off (it is the reader leaving).
+    const wheel = (e: Event) => {
+      tookOver()
+      if (!(e instanceof WheelEvent) || e.deltaY <= 0 || holding.current) return
+      frame = requestAnimationFrame(() => { frame = 0; if (!holding.current && atEndOf(vp)) setFollow(true) })
+    }
     const onScroll = () => { if (!holding.current && atEndOf(vp)) setFollow(true) }
-    vp.addEventListener('wheel', tookOver, { passive: true })
+    let frame = 0
+    vp.addEventListener('wheel', wheel, { passive: true })
     vp.addEventListener('touchmove', tookOver, { passive: true })
     vp.addEventListener('scroll', onScroll, { passive: true })
     return () => {
-      vp.removeEventListener('wheel', tookOver)
+      vp.removeEventListener('wheel', wheel)
+      if (frame) cancelAnimationFrame(frame)
       vp.removeEventListener('touchmove', tookOver)
       vp.removeEventListener('scroll', onScroll)
     }

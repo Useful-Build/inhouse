@@ -26,6 +26,11 @@ export function TypedField({ row, type, disabled }: { row: Row; type: FieldType;
   // write changes nothing the person has typed or been told since.
   const seq = useRef(0)
   const [pending, setPending] = useState(0)
+  // The value the write put in at once and the one it takes back to. Once the person has typed over a write on its way,
+  // either showing up as the saved value is the agent's own doing, not a change from outside: the typed text stays, even
+  // when the rollback and the write's end land in one render (`pending` is already 0 then).
+  const sent = useRef<{ to: string; from: string } | null>(null)
+  const [ignored, setIgnored] = useState<ReadonlySet<string> | null>(null)
   // A change to the saved value from outside (Reset demo, another tab) shows, and the field keeps focus, so Enter can
   // save and stay in place. While a write is on its way, and when the change takes back a refused value, the change is the
   // agent's own (the value put in at once, then taken back): the field keeps what was typed, and the refusal stays.
@@ -33,7 +38,8 @@ export function TypedField({ row, type, disabled }: { row: Row; type: FieldType;
   const [saved, setSaved] = useState<string | null>(row.value)
   if (saved !== row.value) {
     setSaved(row.value)
-    if (!pending && (refusedOver === null || saved !== refusedOver)) { setDraft(row.value); setError(null); setRefusedOver(null) }
+    if (ignored?.has(row.value)) { /* the agent's own put-in or take-back over what was typed since: leave it be */ }
+    else if (!pending && (refusedOver === null || saved !== refusedOver)) { setDraft(row.value); setError(null); setRefusedOver(null); setIgnored(null) }
   }
   const common = fieldProps(row, disabled)
   const errorId = `field-error-${row.key}`
@@ -47,6 +53,8 @@ export function TypedField({ row, type, disabled }: { row: Row; type: FieldType;
     setError(null)
     if (r.value === row.value) { setDraft(r.value); return }
     const mine = ++seq.current
+    sent.current = { to: r.value, from: row.value }
+    setIgnored(null)
     setPending(mine)
     const write = agent.setSetting(row.key!, r.value)
     tell(write, row)
@@ -73,6 +81,7 @@ export function TypedField({ row, type, disabled }: { row: Row; type: FieldType;
           setError(r && 'error' in r && r.error === over ? over : null)
           setRefusedOver(null)
           seq.current++
+          if (pending && sent.current) setIgnored(new Set([sent.current.to, sent.current.from]))
         }}
         onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commit() } }} />
       {/* Always in the page, so a refusal that appears is read out (a live region added with its text often isn't). A real

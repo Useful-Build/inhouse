@@ -135,3 +135,26 @@ test('something opened at rest (holdView) holds the view: following stops until 
   toEnd()
   expect(following()).toBe(true)
 })
+
+test('a wheel down at the very end at rest moves nothing, so following comes back after the frame; a wheel up does not bring it back', () => {
+  const frames: FrameRequestCallback[] = []
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => frames.push(cb))
+  const flush = () => act(() => { frames.splice(0).forEach(cb => cb(0)) })
+  height = 1400
+  mount(false)
+  toEnd()
+  act(() => { vp.dispatchEvent(new WheelEvent('wheel', { deltaY: 120 })) })
+  expect(following(), 'off while the wheel is heard').toBe(false)
+  flush()
+  expect(following(), 'back on: nothing moved, the view is still at the end').toBe(true)
+  // A wheel up: the view is still at the end when the frame is checked (it moves after), and the reader is leaving.
+  act(() => { vp.dispatchEvent(new WheelEvent('wheel', { deltaY: -120 })) })
+  flush()
+  expect(following()).toBe(false)
+  // A wheel down that did move (the view was above the end): not back on.
+  scrollTo(100)
+  act(() => { vp.dispatchEvent(new WheelEvent('wheel', { deltaY: 120 })) })
+  flush()
+  expect(following()).toBe(false)
+  vi.restoreAllMocks()
+})

@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test'
 const PO_Q = 'Which purchase orders are running late?'
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 
-test('diag: Retry scroll writes', async ({ page }) => {
+for (const anchorOff of [false, true]) test(`diag: Retry scroll writes, overflow-anchor none: ${anchorOff}`, async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 560 })
   await page.clock.install()
   await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
@@ -18,6 +18,11 @@ test('diag: Retry scroll writes', async ({ page }) => {
     const vp = document.querySelector('[data-slot=message-scroller-viewport]') as HTMLElement
     const sp = () => { const s = document.querySelector('[data-message-scroller-spacer]') as HTMLElement | null; return s ? `${s.hidden ? 'hidden' : 'shown'}:${s.offsetHeight}` : 'none' }
     const note = (what: string, v: unknown) => { if (w.__on) w.__w.push(`${what} ${JSON.stringify(v)} now=${vp.scrollTop} max=${vp.scrollHeight - vp.clientHeight} spacer=${sp()} scrollAnchorRows=${[...document.querySelectorAll('[data-scroll-anchor=true]')].length} :: ${(new Error().stack ?? '').split('\n').slice(2, 7).map(l => l.trim().replace(/https?:\/\/[^/]+/, '')).join(' | ')}`) }
+    if (anchorOff) vp.style.overflowAnchor = 'none'
+    for (const m of ['scrollIntoView', 'scrollBy', 'scroll', 'scrollTo'] as const) {
+      const orig = (Element.prototype as unknown as Record<string, (...a: unknown[]) => void>)[m]
+      ;(Element.prototype as unknown as Record<string, unknown>)[m] = function (this: Element, ...a: unknown[]) { note(`proto ${m} on <${this.tagName.toLowerCase()} ${this.getAttribute('data-slot') ?? this.className.toString().slice(0, 30)}>`, a); return orig.apply(this, a) }
+    }
     const desc = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')!
     Object.defineProperty(vp, 'scrollTop', { get() { return desc.get!.call(this) }, set(v) { note('set scrollTop', v); desc.set!.call(this, v) }, configurable: true })
     const st = vp.scrollTo.bind(vp) as (...a: unknown[]) => void
@@ -38,6 +43,6 @@ test('diag: Retry scroll writes', async ({ page }) => {
   await retry.click()
   for (let i = 0; i < 120; i++) await page.clock.runFor(50)
   const lines = await page.evaluate(() => (window as unknown as { __w: string[] }).__w)
-  console.log('DIAG-BEGIN\n' + lines.join('\n') + '\nDIAG-END')
+  console.log(`DIAG-BEGIN anchorOff=${anchorOff}\n` + lines.join('\n') + '\nDIAG-END')
   await page.clock.resume()
 })

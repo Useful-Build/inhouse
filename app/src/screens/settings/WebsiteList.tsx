@@ -58,12 +58,13 @@ export function WebsiteList({ saved, editable, open }: { saved: string; editable
   }
   /**
    * Undo puts back only the host it removed, onto the list as saved now: a change made since (another add or remove, here
-   * or in another tab) stays. Skipped while a save is under way; a host already back, or a full list, says so under the field.
+   * or in another tab) stays. Skipped while a save is under way (a note says to try again); a host already back says so in a
+   * note, and a full list says so under the field.
    */
   const undoRemove = async (host: string) => {
-    if (inFlight.current) return
+    if (inFlight.current) { showToast('Still saving. Tap Undo again in a moment.', { icon: 'info', ms: 3000, key: 'websites-undo' }); return }
     const now = agent.getSnapshot().settings[KEY] ?? ''
-    if (hostsOf(now).includes(host)) return
+    if (hostsOf(now).includes(host)) { showToast(`${host} is already on the list.`, { icon: 'info', ms: 3000, key: 'websites-undo' }); return }
     const back = withHost(now, host)
     if ('error' in back) { setRefused(back.error); return }
     setRefused(null)

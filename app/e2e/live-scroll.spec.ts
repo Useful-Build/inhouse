@@ -117,7 +117,7 @@ async function stepUntil(page: Page, done: (s: State) => boolean, max = 400): Pr
 const PO_Q = 'Which purchase orders are running late?'
 /** Pages whose clock these cases paused: resumed after the case, or the CSP guard's teardown waits forever on a frame. */
 const paused = new WeakSet<Page>()
-test.afterEach(async ({ page }) => { if (paused.has(page)) await page.clock.resume() })
+test.afterEach(async ({ page }) => { if (paused.has(page) && !page.isClosed()) await page.clock.resume() })
 async function openShort(page: Page) {
   await page.setViewportSize({ width: 390, height: 560 })
   await page.clock.install()
