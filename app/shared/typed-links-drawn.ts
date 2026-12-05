@@ -112,10 +112,12 @@ function imageGroup(url: string | undefined): string {
   }
 }
 
+/** The ASCII characters `normalizeUri` keeps as written (its `[!#$&-;=?-Z_a-z~]`, each range spelled out). */
+const KEPT_IN_HREF = /[!#$&'()*+,\-./0-9:;=?@A-Z_a-z~]/
 /**
  * A link's destination as the renderer holds it (`href`: mdast-util-to-hast runs micromark-util-sanitize-uri's
  * `normalizeUri` over it, rewritten here): a percent sign before two letters or digits is kept, any other character
- * outside the set below is percent-encoded. The differential test compares it with what the renderer draws.
+ * outside `KEPT_IN_HREF` is percent-encoded. The differential test compares it with what the renderer draws.
  */
 function shownHref(url: string): string {
   let out = ''
@@ -123,7 +125,7 @@ function shownHref(url: string): string {
     const c = url.charCodeAt(i)
     const ch = url[i]!
     if (c === 37 && /^[0-9a-z]{2}$/i.test(url.slice(i + 1, i + 3))) { out += url.slice(i, i + 3); i += 2 }
-    else if (c < 128) out += /[!#$&-;=?-Z_a-z~]/.test(ch) ? ch : encodeURIComponent(ch)
+    else if (c < 128) out += KEPT_IN_HREF.test(ch) ? ch : encodeURIComponent(ch)
     else if (c >= 0xd800 && c <= 0xdfff) {
       const next = url.charCodeAt(i + 1)
       if (c < 0xdc00 && next >= 0xdc00 && next <= 0xdfff) { out += encodeURIComponent(ch + url[i + 1]!); i++ }
