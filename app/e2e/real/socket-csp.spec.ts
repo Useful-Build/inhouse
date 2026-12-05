@@ -6,7 +6,7 @@
 import { expect, test } from '../support/test-build/index.js'
 import { open, originFor, signInAs } from '../support/clients/real.js'
 
-test('A chat sent from the composer is answered over a same-origin socket, with no CSP violation', async ({ page, context }) => {
+test('A chat sent from the composer is answered over a same-origin socket, with no CSP violation', { tag: '@remote' }, async ({ page, context }) => {
   test.skip(!process.env.E2E_TEST_BUILD_REMOTE, 'a turn needs a container: this runs on the per-PR test deployment')
   // A cold container start can take a minute or two: the test's own timeout is longer than the wait for the answer below, so a
   // failed wait reports its error instead of the test timing out first.

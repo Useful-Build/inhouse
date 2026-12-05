@@ -1,0 +1,128 @@
+// The runners' warm-up before any spec sends a turn (sandbox-test-deploy.yml's pr-code; p3-design sections 3 and 7):
+// drain, wait until nothing is live, starting or ending, warm up every 5 s until 200, then undrain only if the drain is
+// still on. Signed as the test build's release service with pr-code's test-issuer key, through the PR's own helpers:
+//   node <main checkout>/app/scripts/sandbox/warm.mjs <the PR's app folder>     (TEST_ISSUER_PRIVATE_JWK_FILE, BASE_URL)
+// main's code (pr-code checks this folder out from the dispatched commit beside the PR), so a PR from before a change
+// here still gets it. Node builtins only: main's checkout has no node_modules.
+//
+// CH-49 (codebase-health, 2026-12-05): a fresh deployment can answer its first requests with a 5xx, or not at all. Run
+// 46964816648's first drain answered 500 {"error":{"code":"unknown"}} 0.8 s after the deploy job ended, and the same
+// head went green on the next dispatch. So the first drain is polled until it answers 200, with a deadline, and the
+// deadline fails with the last answer as its reason. A 4xx is the call itself being wrong (sign-in, access), never a
+// slow start, so it fails at once. Every answer is printed, and each phase's time.
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+export const LIMITS = Object.freeze({ firstDrainMs: 90_000, settleMs: 120_000, warmMs: 600_000, everyMs: 5_000 })
+
+export class WarmError extends Error {}
+
+const show = a => (a.error ? `no answer (${a.error})` : `${a.status} ${a.body.slice(0, 200)}`)
+
+/**
+ * `call(method, path)` answers `{ status, body }` or throws (a network error, a timeout); `wait(ms)` and `now()` are the
+ * clock; `log(line)`. Returns each phase's time in ms. Throws WarmError with the reason.
+ */
+export async function warm({ call, wait, now, log, limits = LIMITS }) {
+  const start = now()
+  let mark = start
+  const times = {}
+  const phase = name => {
+    const t = now()
+    times[name] = t - mark
+    log(`phase ${name}: ${((t - mark) / 1000).toFixed(1)} s`)
+    mark = t
+  }
+  const ask = async (method, path) => {
+    let a
+    try {
+      a = await call(method, path)
+    } catch (err) {
+      a = { status: 0, body: '', error: err?.message ?? String(err) }
+    }
+    log(`${method} ${path}: ${show(a)} (${now() - start} ms)`)
+    return a
+  }
+
+  // 1. The first drain, until 200.
+  const drainBy = now() + limits.firstDrainMs
+  for (let tries = 1; ; tries++) {
+    const a = await ask('POST', '/api/ops/drain')
+    if (a.status === 200) break
+    if (a.status >= 400 && a.status < 500) throw new WarmError(`the drain was refused: ${show(a)}`)
+    if (now() + limits.everyMs > drainBy) {
+      throw new WarmError(`the drain never answered 200 within ${limits.firstDrainMs / 1000} s of its first try (${tries} tries; the last: ${show(a)})`)
+    }
+    await wait(limits.everyMs)
+  }
+  phase('first drain')
+
+  // 2. Nothing live, starting or ending.
+  const settleBy = now() + limits.settleMs
+  for (;;) {
+    const a = await ask('GET', '/api/ops/drain')
+    if (a.status !== 200) throw new WarmError(`the drain state was refused: ${show(a)}`)
+    const s = JSON.parse(a.body)
+    if (s.live === 0 && s.starting === 0 && s.ending === 0) break
+    if (now() > settleBy) throw new WarmError(`runs still in flight ${limits.settleMs / 1000} s after the drain (${show(a)})`)
+    await wait(limits.everyMs)
+  }
+  phase('settle')
+
+  // 3. Warm-up until 200; 503 means the runners aren't ready yet.
+  const warmBy = now() + limits.warmMs
+  for (;;) {
+    const a = await ask('POST', '/api/ops/warmup')
+    if (a.status === 200) break
+    if (a.status !== 503) throw new WarmError(`the warm-up answered ${show(a)}`)
+    if (now() > warmBy) throw new WarmError(`no warm-up 200 within ${limits.warmMs / 1000} s (the last: ${show(a)})`)
+    await wait(limits.everyMs)
+  }
+  phase('warm-up')
+
+  // 4. Undrain only if the drain is still on.
+  const after = await ask('GET', '/api/ops/drain')
+  if (after.status !== 200) throw new WarmError(`the drain state was refused: ${show(after)}`)
+  if (JSON.parse(after.body).drainingUntilMs != null) {
+    const u = await ask('DELETE', '/api/ops/drain')
+    if (u.status !== 200) throw new WarmError(`the undrain was refused: ${show(u)}`)
+  }
+  phase('undrain')
+  log(`runners ready ${now() - start} ms after the step started`)
+  return times
+}
+
+/** The signed `call` against the deployment, from the PR's own issuer helpers in `appDir`. */
+async function signedCall(appDir) {
+  const { mintService } = await import(pathToFileURL(resolve(appDir, 'server/auth/test-issuer-mint.ts')).href)
+  const { appOrigin, testAccessConfig } = await import(pathToFileURL(resolve(appDir, 'e2e/support/test-build/issuer.ts')).href)
+  const access = testAccessConfig()
+  const aud = access.apps.find(a => a.name === 'brand')?.aud
+  const clientId = Object.entries(access.serviceTokens).find(([, name]) => name === 'release')?.[0]
+  if (!aud || !clientId) throw new WarmError('the test build has no brand app or no release service token')
+  const file = process.env.TEST_ISSUER_PRIVATE_JWK_FILE
+  if (!file) throw new WarmError('TEST_ISSUER_PRIVATE_JWK_FILE is not set')
+  const key = JSON.parse(readFileSync(file, 'utf8'))
+  const origin = appOrigin('brand')
+  return async (method, path) => {
+    const headers = { 'Cf-Access-Jwt-Assertion': await mintService({ key, aud, clientId }) }
+    if (method !== 'GET') Object.assign(headers, { Origin: origin, 'content-type': 'application/json' })
+    const res = await fetch(origin + path, { method, headers, body: method === 'POST' ? '{}' : undefined, signal: AbortSignal.timeout(180_000) })
+    return { status: res.status, body: await res.text() }
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const appDir = process.argv[2]
+  if (!appDir || process.argv.length !== 3) {
+    console.log('::error::usage: warm.mjs <the PR app folder>')
+    process.exit(2)
+  }
+  signedCall(appDir)
+    .then(call => warm({ call, wait: ms => new Promise(r => setTimeout(r, ms)), now: Date.now, log: line => console.log(line) }))
+    .catch(err => {
+      console.log(`::error::${err instanceof WarmError ? err.message : `the warm-up failed: ${err?.stack ?? err}`}`)
+      process.exitCode = 1
+    })
+}

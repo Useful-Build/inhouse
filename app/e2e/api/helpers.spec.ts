@@ -18,7 +18,7 @@ const monthTotal = async (request: Parameters<typeof call>[0]): Promise<number> 
   return (r.json.total as { minor: number }).minor
 }
 
-test('a scripted turn starts the researcher helper; its model call is on the turn\'s trace and its spend on the ledger', async ({ request }) => {
+test('a scripted turn starts the researcher helper; its model call is on the turn\'s trace and its spend on the ledger', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   test.setTimeout(180_000)
   const before = await monthTotal(request)

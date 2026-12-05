@@ -27,7 +27,7 @@ async function forgetFact(request: APIRequestContext): Promise<number> {
   return lines.length
 }
 
-test('memory search for "zorblat" finds the one saved "Zorblats" fact', async ({ request }) => {
+test('memory search for "zorblat" finds the one saved "Zorblats" fact', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   test.setTimeout(300_000)
   await forgetFact(request)

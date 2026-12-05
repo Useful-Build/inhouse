@@ -176,6 +176,14 @@ jobs:
           ref: ${{ needs.check.outputs.sha }}
           path: pr
           persist-credentials: false
+      # main's own scripts at the dispatched commit, never the PR's: the warm-up, the check of what ran and the step
+      # times (CH-49, CH-50). Only app/scripts/sandbox, no install: they import Node builtins only. A PR from before a
+      # change there still gets the change.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: main-scripts
+          persist-credentials: false
+          sparse-checkout: app/scripts/sandbox
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: pr/app/.nvmrc
@@ -254,9 +262,11 @@ jobs:
         run: |
           [ -n "$SBX_ZONE" ] || { echo "::error::the repository secret SBX_ZONE is not set"; exit 1; }
           { echo "BASE_URL=https://inhouse-sbx-pr$PR-brand.$SBX_ZONE"; echo "TEST_BUILD_INHOUSE_URL=https://inhouse-sbx-pr$PR-team.$SBX_ZONE"; } >> "$GITHUB_ENV"
-      # The release job's warm-up before any spec sends a turn (p3-design sections 3 and 7): drain, wait until nothing is
-      # live, starting or ending, warm-up every 5 s until 200, then undrain only if the drain is still on. Signed as the
-      # test build's release service with this job's test-issuer key, through the PR's own helpers.
+      # The release job's warm-up before any spec sends a turn (p3-design sections 3 and 7), main's warm.mjs: the first
+      # drain polled until 200 (a fresh deployment's first answers can be 5xx: CH-48, run 46964816648), wait until
+      # nothing is live, starting or ending, warm-up every 5 s until 200, then undrain only if the drain is still on. Each
+      # wait has a deadline that fails with its reason, and they sum under this step's timeout (warm.test.mjs holds it).
+      # Signed as the test build's release service with this job's test-issuer key, through the PR's own helpers.
       - name: Warm the runners (release service, the test issuer's key)
         id: warm
         if: inputs.specs && inputs.containers
@@ -264,50 +274,7 @@ jobs:
         working-directory: pr/app
         run: |
           export TEST_ISSUER_PRIVATE_JWK_FILE="$RUNNER_TEMP/issuer/private.jwk.json"
-          node --input-type=module - <<'EOF' 2>&1 | sed -E 's/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/<jwt>/g'
-          import { readFileSync } from 'node:fs'
-          const { mintService } = await import(`${process.cwd()}/server/auth/test-issuer-mint.ts`)
-          const { appOrigin, testAccessConfig } = await import(`${process.cwd()}/e2e/support/test-build/issuer.ts`)
-          const access = testAccessConfig()
-          const aud = access.apps.find(a => a.name === 'brand')?.aud
-          const clientId = Object.entries(access.serviceTokens).find(([, name]) => name === 'release')?.[0]
-          const fail = message => { console.log(`::error::${message}`); process.exit(1) }
-          if (!aud || !clientId) fail('the test build has no brand app or no release service token')
-          const key = JSON.parse(readFileSync(process.env.TEST_ISSUER_PRIVATE_JWK_FILE, 'utf8'))
-          const origin = appOrigin('brand')
-          const start = Date.now()
-          const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
-          const call = async (method, path) => {
-            const headers = { 'Cf-Access-Jwt-Assertion': await mintService({ key, aud, clientId }) }
-            if (method !== 'GET') Object.assign(headers, { Origin: origin, 'content-type': 'application/json' })
-            const res = await fetch(origin + path, { method, headers, body: method === 'POST' ? '{}' : undefined, signal: AbortSignal.timeout(180_000) })
-            const body = await res.text()
-            console.log(`${method} ${path}: ${res.status} ${body.slice(0, 200)} (${Date.now() - start} ms)`)
-            return { status: res.status, body }
-          }
-          if ((await call('POST', '/api/ops/drain')).status !== 200) fail('the drain was refused')
-          const settleBy = Date.now() + 120_000
-          while (true) {
-            const state = await call('GET', '/api/ops/drain')
-            if (state.status !== 200) fail('the drain state was refused')
-            const s = JSON.parse(state.body)
-            if (s.live === 0 && s.starting === 0 && s.ending === 0) break
-            if (Date.now() > settleBy) fail('runs still in flight 2 minutes after the drain')
-            await wait(5000)
-          }
-          const warmBy = Date.now() + 600_000
-          while (true) {
-            const warm = await call('POST', '/api/ops/warmup')
-            if (warm.status === 200) break
-            if (warm.status !== 503) fail(`the warm-up answered ${warm.status}`)
-            if (Date.now() > warmBy) fail('no warm-up 200 within 10 minutes')
-            await wait(5000)
-          }
-          const after = await call('GET', '/api/ops/drain')
-          if (after.status !== 200) fail('the drain state was refused')
-          if (JSON.parse(after.body).drainingUntilMs != null && (await call('DELETE', '/api/ops/drain')).status !== 200) fail('the undrain was refused')
-          console.log(`runners ready ${Date.now() - start} ms after the step started`)
-          EOF
+          node "$GITHUB_WORKSPACE/main-scripts/app/scripts/sandbox/warm.mjs" . 2>&1 | sed -E 's/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/<jwt>/g'
       # The set. With containers and without `full`, the agent set, found at the PR's head (never a fixed list, so a spec the
       # PR adds joins it): every api and real spec that carries the deployment gate (AGENT_GATE: chat-kit's
       # needsContainer(), or test.skip(!process.env.E2E_TEST_BUILD_REMOTE, ...)), minus AGENT_SKIP (brand-skills: its
@@ -316,9 +283,12 @@ jobs:
       # run: the grep doesn't know it, and it would run nowhere. REMOTE_OUT is gated another way on purpose (it needs
       # settings this workflow doesn't pass). ANY_GATE is a grep: a gate written as `!== '1'` or through a local constant
       # escapes it. With `full` (or no containers), every api and real spec; only that equals the ops repo's old run.
-      # `only` narrows the set, and each named file must be in it. Then the JSON report (not the listing) must show at
-      # least one test that ran, and a test that ran in every file asked for: the agent set's, or `only`'s (not every
-      # spec's, where whole files skip on a deployed build by design).
+      # `only` narrows the set, and each named file must be in it. Then main's remote-cases.mjs reads the JSON report
+      # (not the listing): at least one test ran, and a test ran in every file asked for (the agent set's, or `only`'s;
+      # not every spec's, where whole files skip on a deployed build by design). Beside that guard, until it has shown
+      # parity (CH-50): every test tagged @remote in the files run ran (not skipped), each file whose source tags one shows
+      # one, and the files the gate grep finds are the files that tag @remote. The executed ids and skip reasons go to the
+      # job summary.
       - name: Specs against the deployment
         if: inputs.specs
         working-directory: pr/app
@@ -377,27 +347,28 @@ jobs:
           npx --no-install playwright test "${files[@]}" --project=api --project=real-desktop --forbid-only --reporter=list,json 2>&1 \
             | sed -E 's/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/<jwt>/g' || rc=$?
           [ -f "$PLAYWRIGHT_JSON_OUTPUT_NAME" ] || { echo "::error::no JSON report (exit $rc)"; exit 1; }
-          per_file=("${files[@]}")
-          if [ "$set_name" != "the agent set" ] && [ -z "$ONLY" ]; then per_file=(); fi
-          node --input-type=module - "$PLAYWRIGHT_JSON_OUTPUT_NAME" "${per_file[@]}" <<'EOF'
-          import { readFileSync } from 'node:fs'
-          const [file, ...specs] = process.argv.slice(2)
-          const report = JSON.parse(readFileSync(file, 'utf8'))
-          const walk = s => [...(s.specs ?? []).flatMap(sp => (sp.tests ?? []).map(t => ({ file: sp.file, status: t.status }))), ...(s.suites ?? []).flatMap(walk)]
-          const tests = (report.suites ?? []).flatMap(walk)
-          const { expected = 0, unexpected = 0, flaky = 0, skipped = 0 } = report.stats ?? {}
-          console.log(`ran ${expected + unexpected + flaky} tests (${expected} passed, ${unexpected} failed, ${flaky} flaky), ${skipped} skipped`)
-          let bad = expected + unexpected + flaky === 0
-          if (bad) console.log('::error::no test ran (all skipped or none matched)')
-          for (const spec of specs) {
-            const mine = tests.filter(t => t.file && (spec === t.file || spec.endsWith(`/${t.file}`)))
-            if (mine.some(t => t.status !== 'skipped')) continue
-            console.log(`::error::${spec}: no test ran (${mine.length} listed, all skipped)`)
-            bad = true
-          }
-          if (bad) process.exit(1)
-          EOF
+          per_file=1
+          if [ "$set_name" != "the agent set" ] && [ -z "$ONLY" ]; then per_file=0; fi
+          node "$GITHUB_WORKSPACE/main-scripts/app/scripts/sandbox/remote-cases.mjs" --report "$PLAYWRIGHT_JSON_OUTPUT_NAME" --root . \
+            --gate "$AGENT_GATE" --skip "$AGENT_SKIP" --containers "$CONTAINERS" --per-file "$per_file" "${files[@]}"
           exit "$rc"
+      # CH-49: the run's times in its summary (image, deploy wait, migrate, warm-up, specs, then every step and the
+      # deploy's phases), from this run's jobs and the deploy job's log (deploy.mjs's `phase` lines). Runs after a
+      # failure too. A deploy log that can't be read yet is a warning; the table then says so.
+      - name: Step times
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" --paginate --jq '.jobs[]' > "$RUNNER_TEMP/jobs.jsonl"
+          deploy_id=$(jq -r 'select(.name == "deploy" and .status == "completed") | .id' "$RUNNER_TEMP/jobs.jsonl")
+          log=()
+          if [ -n "$deploy_id" ]; then
+            if gh api "repos/$REPO/actions/jobs/$deploy_id/logs" > "$RUNNER_TEMP/deploy.log"; then log=("$RUNNER_TEMP/deploy.log")
+            else echo "::warning::the deploy job's log couldn't be read, so its phases are missing from the summary"; fi
+          fi
+          node "$GITHUB_WORKSPACE/main-scripts/app/scripts/sandbox/step-times.mjs" "$RUNNER_TEMP/jobs.jsonl" "${log[@]}" >> "$GITHUB_STEP_SUMMARY"
 
   # main's code only, and the token. Starts with pr-code (setup overlaps the build), then waits for the build.
   deploy:
