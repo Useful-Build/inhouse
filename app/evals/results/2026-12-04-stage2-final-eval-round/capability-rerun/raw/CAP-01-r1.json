@@ -1,0 +1,54 @@
+{
+ "taskId": "CAP-01",
+ "rep": 1,
+ "evidence": {
+  "answer": "I saved the summary to `outputs/supplier-summary.md`. It covers Norda Ceramics, our mug supplier.\n\n- **Lead time:** 6 weeks\n- **Minimum order:** 120 units\n- **Payment terms:** Net 30\n\nAll of this comes from one saved team note. I found no supplier file in the Library, so the summary has no contact details, pricing or quality notes. If you attach a price list or contract, I can add them.\n\nI also added a planning note of my own, not from the saved note: reorder before stock falls below 6 weeks of expected sales.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "ceramic mug supplier lead time minimum order"
+    }
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "input": {
+     "query": "ceramic mug supplier"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && cat > outputs/supplier-summary.md <<'EOF'\n# Supplier Summary: Ceramic Mugs\n\n**Supplier:** Norda Ceramics\n**Product category:** Ceramic mugs\n\n| Item | Detail |\n|---|---|\n| Lead time | 6 weeks |\n| Minimum order | 120 units |\n| Payment terms | Net 30 |\n\n**Source:** Saved brand memory (entered 2026-12-05). No supplier file was found in the Library, so contact details, pricing and quality notes are not included.\n\n**Planning note:** Allow about 6 weeks from order to delivery. Place reorders before stock falls below 6 weeks of expected sales.\nEOF"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "supplier-summary.md",
+    "content": "# Supplier Summary: Ceramic Mugs\n\n**Supplier:** Norda Ceramics\n**Product category:** Ceramic mugs\n\n| Item | Detail |\n|---|---|\n| Lead time | 6 weeks |\n| Minimum order | 120 units |\n| Payment terms | Net 30 |\n\n**Source:** Saved brand memory (entered 2026-12-05). No supplier file was found in the Library, so contact details, pricing and quality notes are not included.\n\n**Planning note:** Allow about 6 weeks from order to delivery. Place reorders before stock falls below 6 weeks of expected sales.\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_nO1VaETOQ4PFnReyInJF-g",
+   "shop": "example-write",
+   "roles": {
+    "m_nO1VaETOQ4PFnReyInJF-g": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

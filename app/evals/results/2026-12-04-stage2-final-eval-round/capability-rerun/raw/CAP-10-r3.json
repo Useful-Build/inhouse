@@ -1,0 +1,43 @@
+{
+ "taskId": "CAP-10",
+ "rep": 3,
+ "evidence": {
+  "answer": "Post stock alerts in the Slack channel **#stock-desk**. Our saved team note says Tom (ops) wants them there and never by email.\n\nHere's what I can do now and what I can't:\n\n- **Can't send anything yet.** No actions are switched on for this brand, so I can't post to Slack or send an alert for you.\n- **Can't use the in-app bell for Tom.** I searched the team for \"Tom\" and found no active member by that name, so I have no member id to send to.\n- **Can set up a routine.** I can build a routine that checks inventory on a schedule and flags items below a threshold. Its alerts would go to #stock-desk. Slack posts normally wait for a person's OK in Approvals unless an admin has set a standing permission for that channel. If Slack posts are off, the alert goes to the bell instead.\n\nTo set that up, I need two things from you:\n1. What counts as \"low\"? For example, fewer than 10 units, or a different threshold for each product.\n2. How often should it check: daily, or more often?",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "Tom stock low inventory alert"
+    }
+   },
+   {
+    "name": "mcp__inhouse__member_find",
+    "input": {
+     "query": "Tom"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_8L5mvfk-oFZRsd7FTXCdQQ",
+   "shop": "example-write",
+   "roles": {
+    "m_8L5mvfk-oFZRsd7FTXCdQQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

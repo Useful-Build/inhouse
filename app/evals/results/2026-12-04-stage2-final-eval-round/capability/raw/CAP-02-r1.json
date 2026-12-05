@@ -1,0 +1,90 @@
+{
+ "taskId": "CAP-02",
+ "rep": 1,
+ "evidence": {
+  "answer": "The researcher found both facts in the brand's saved memory. Nothing in Shopify or past chats confirms either one.\n\n**Discontinued glaze replacement**\n- The Moss glaze has been discontinued since September. Memory says to offer Fern instead.\n- A Shopify search for \"Moss\", \"Fern\" and \"glaze\" returned no products. I can't confirm that either product exists or that Moss is archived.\n\n**Free shipping threshold**\n- Free shipping starts at 60 euro.\n- The researcher couldn't see the store's shipping settings, so this isn't checked against the store configuration.\n- The wording \"starts at\" doesn't say whether an order of exactly 60 qualifies.\n\nBoth memory entries are dated today, so neither has earlier corroboration. The researcher found nothing that conflicts with them. Before you quote these to customers, check the Shopify shipping settings and the Moss and Fern product pages.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "Agent",
+    "input": {
+     "description": "Look up glaze and shipping facts",
+     "prompt": "Find two facts for our brand using memory search, past chat history, and connected app data (Shopify products etc.): (1) the replacement product for our discontinued glaze (which glaze was discontinued and what replaces it); (2) our free shipping threshold (the order amount above which shipping is free). Report each fact with where you found it (memory, past chat, product record) and note if anything is missing, conflicting, or uncertain. Read only; do not guess.",
+     "subagent_type": "researcher"
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "discontinued glaze replacement"
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "free shipping threshold"
+    }
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "input": {
+     "query": "discontinued glaze replacement"
+    }
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "input": {
+     "query": "free shipping threshold"
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__products_search",
+     "max_results": 1
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "Moss"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "Fern"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "glaze"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_hywbxwWCTHHjmPQ0h8LwYQ",
+   "shop": "example-write",
+   "roles": {
+    "m_hywbxwWCTHHjmPQ0h8LwYQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": [
+   "question_closed\n{}\n"
+  ]
+ }
+}

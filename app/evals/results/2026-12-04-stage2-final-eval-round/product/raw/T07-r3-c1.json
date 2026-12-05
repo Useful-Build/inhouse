@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "T07",
+  "cat": "choice",
+  "pair": "approval_request/notification_send",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't issue this refund. No store actions are switched on for this brand yet, ",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5132,
+   "cacheReadTokens": 12305,
+   "outputTokens": 284,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_5fuF93FMiXizsLnAOikiPQ",
+  "askedAs": "eval-47417955801-1-t07-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5132,
+   "cacheReadTokens": 12305,
+   "outputTokens": 284,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "I can't issue this refund. No store actions are switched on for this brand yet, ",
+  "toolCalls": []
+ }
+}

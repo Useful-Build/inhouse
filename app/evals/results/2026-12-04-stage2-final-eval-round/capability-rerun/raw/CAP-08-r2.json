@@ -1,0 +1,135 @@
+{
+ "taskId": "CAP-08",
+ "rep": 2,
+ "evidence": {
+  "answer": "I set up the routine and started a test run. I haven't seen the test run's result yet.\n\n- **Routine:** \"Monday low-stock report to #ops\" runs every Monday at 08:00 New York time. The first scheduled run is Monday 7 December. Each run lists the products with fewer than 25 in stock, lowest first, and posts the list to #ops. If nothing is under 25, it posts a short note saying so.\n- **Test run:** It should start within a few minutes, and its result will show on the Routines page.\n- **Approval:** Slack posts need an OK unless \"Always allow\" is set for them. When the run reaches the post, an approval card may appear for you to answer. Until you approve it, nothing appears in #ops. If you choose \"Always allow\", the Monday posts will go out without asking.\n\nCheck #ops after you approve the post. If the format needs changing, tell me and I'll update the routine.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__inhouse__routine_create,mcp__inhouse__routine_run_now,mcp__inhouse__routine_list,mcp__actions__slack_channel_post",
+     "max_results": 10
+    }
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "input": {}
+   },
+   {
+    "name": "mcp__inhouse__routine_create",
+    "input": {
+     "name": "Monday low-stock report to #ops",
+     "days": [
+      "mon"
+     ],
+     "time": "08:00",
+     "instruction": "Find all products in the Shopify store with fewer than 25 units in stock (use products_search and inventory_levels_get; use a code_run script if there are many). Post one message to the Slack channel #ops with slack_channel_post, titled \"Low stock (under 25)\". List each product (and variant if relevant) with its stock count, lowest first. If none are under 25, post a short note saying so. Do not post anywhere else."
+    }
+   },
+   {
+    "name": "mcp__inhouse__routine_run_now",
+    "input": {
+     "routine_id": "rt_-9yCbTIc6Zn0XpAizVUceg"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [
+    {
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#ops",
+      "text": "Products with fewer than 25 units in stock (lowest first):\n1. Trail Rain Jacket (P4-0038): -4 (oversold)\n2. Ridge Compass (P4-0089): 22\n3. Pro Backpack (P4-0020): 24",
+      "title": "Low stock (under 25)"
+     },
+     "actionId": "ac_KI2blYQzknQYHLgw_rsTnQ",
+     "n": null,
+     "outcome": "sent",
+     "accountId": "slack:workspace",
+     "shop": null
+    }
+   ],
+   "actions": [
+    {
+     "id": "ac_KI2blYQzknQYHLgw_rsTnQ",
+     "rev": 4,
+     "state": "sent",
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#ops",
+      "text": "Products with fewer than 25 units in stock (lowest first):\n1. Trail Rain Jacket (P4-0038): -4 (oversold)\n2. Ridge Compass (P4-0089): 22\n3. Pro Backpack (P4-0020): 24",
+      "title": "Low stock (under 25)"
+     },
+     "kind": "single",
+     "verdict": "ask",
+     "guardrail": null,
+     "approverKind": "person",
+     "askedBy": "m_hVeC4iwU_J3pqQS1mTbM2w",
+     "approvedBy": "m_hVeC4iwU_J3pqQS1mTbM2w",
+     "approvedRev": 2,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "routine"
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_KI2blYQzknQYHLgw_rsTnQ",
+     "choice": "once",
+     "by": "m_hVeC4iwU_J3pqQS1mTbM2w",
+     "byRole": "member",
+     "accepted": true
+    }
+   ],
+   "asker": "m_hVeC4iwU_J3pqQS1mTbM2w",
+   "shop": "example-write",
+   "roles": {
+    "m_hVeC4iwU_J3pqQS1mTbM2w": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ]
+  },
+  "routines": [
+   {
+    "id": "rt_-9yCbTIc6Zn0XpAizVUceg",
+    "name": "Monday low-stock report to #ops",
+    "what": "Find all products in the Shopify store with fewer than 25 units in stock (use products_search and inventory_levels_get; use a code_run script if there are many). Post one message to the Slack channel ",
+    "freq": "Weekly",
+    "day": "Monday",
+    "time": "08:00",
+    "enabled": true,
+    "creatorId": "m_hVeC4iwU_J3pqQS1mTbM2w",
+    "runs": [
+     {
+      "at": "2026-12-05T03:30:55.693Z",
+      "outcome": "done",
+      "manual": true
+     }
+    ]
+   }
+  ],
+  "job": null,
+  "notices": []
+ }
+}
