@@ -1,6 +1,6 @@
 // The options builder. Ways it could fail, written first (properties over any run config and any base R1 might send):
 // - the sandbox is off, optional, or lets a command retry unsandboxed;
-// - a tool outside the 19, or a skill outside dataviz and ours, gets in (through the lists, the allow rules or the base);
+// - a tool outside the 19, or a skill outside ours, gets in (through the lists, the allow rules or the base);
 // - a base that already sets a guarded option (tools, permissions, sandbox, settings...) is merged rather than refused;
 // - permission mode isn't dontAsk, settings files are read, or an MCP server other than ours is configured;
 // - the deny rules for .claude/, .mcp.json, the home and /opt are missing for the session's real paths;

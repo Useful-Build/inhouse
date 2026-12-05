@@ -447,7 +447,7 @@ describe('the client: skills', () => {
     const call = calls.find(c => c.path === '/api/skills/pdf')!
     const header = Object.entries(call.headers).find(([k]) => k.toLowerCase() === 'x-inhouse-skill-page')
     expect(header?.[1]).toBe('2')
-    // The current parser reads dataviz's `null` body as "none to show".
+    // The current parser reads a `null` body as "none to show".
     expect(agent.read().skills[0]!.body).toBeNull()
   })
 
