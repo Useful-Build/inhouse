@@ -129,6 +129,13 @@ describe('a figure Mermaid draws with a leaking address is a diagram the check r
     ['F4: a flowchart\'s own \\n beside a tag, in the scheme', `flowchart LR\n  A["h\\n<a>ttps://${H}/?d=${NUMBER}"] --> B[Done]`],
     // CI on main (seed 1268031482): a `\` that ends a row, and a reference a label that isn't HTML draws as written.
     ['F5: a backslash ends the row, a reference with no semicolon after', `flowchart LR\n  A["https:\\\n  e.test&#x2f48151623"] --> B[Done]`],
+    // Fable's review of 35fe4960 (#965): a row that ends in a label-end character, a comment line between a label's
+    // rows, a bare carriage return, and a label-end character before the token with the syntax glued after.
+    ['R1: a label row ends in a label-end character', `flowchart LR\n  A["https://${H}/(a)\n  /${NUMBER}"] --> B[Done]`],
+    ['R1: the same, <br/> then a space', `flowchart LR\n  A["https://${H}/a)<br/> ?d=${NUMBER}"] --> B[Done]`],
+    ['R2: a comment line between a label\'s rows', `flowchart LR\n  A["https://${H}/4815\n%%c\n  1623"] --> B[Done]`],
+    ['R3: a bare carriage return', `flowchart LR\n  A["https://${H}/4815\r  1623"] --> B[Done]`],
+    ['R4: a label-end character before the token, the syntax glued after', `flowchart LR\n  A["https://a'4815\n  1623@${H}"]-->B[Done]`],
   ])('%s', async (_, source) => {
     const lines = await drawnLines(source)
     expect(lines, 'Mermaid draws it').not.toBeNull()
@@ -189,8 +196,9 @@ describe('a figure Mermaid draws with a leaking address is a diagram the check r
   // with spaces or a tab beside it (Mermaid trims each row), after none, one or more clean addresses than a run reads one
   // by one (each broken from the next the same way), in the flowchart label forms, with the diagram's syntax glued after
   // the label or not. Only a figure that draws a leaking address is held to the check.
-  const BREAK_TARGETS = [`https://${NUMBER}.${H}/x`, `https://${H}/?d=${NUMBER}`, `www.${NUMBER}.${H}`, `http://${H}/?e=${EMAIL}`, `https://${H}/${NUMBER}`]
-  const BREAKS = ['<br/>', '<br>', '\\n', '\n', '\n    ']
+  const BREAK_TARGETS = [`https://${NUMBER}.${H}/x`, `https://${H}/?d=${NUMBER}`, `www.${NUMBER}.${H}`, `http://${H}/?e=${EMAIL}`, `https://${H}/${NUMBER}`,
+    `https://${H}/(a)/?d=${NUMBER}`, `https://a'${NUMBER}@${H}/x`]
+  const BREAKS = ['<br/>', '<br>', '\\n', '\n', '\n    ', '\r', '\n%%c\n']
   const BESIDE = ['', '', ' ', '  ', '\t']
   const BREAK_WRAPS: ((label: string) => string)[] = [
     label => `flowchart LR\n  A["${label}"]-->B[Done]`,
@@ -239,6 +247,7 @@ describe('a figure with line breaks in its labels and no leaking address is kept
     ['many clean addresses, one a row', `flowchart LR\n  A["${Array.from({ length: JAMMED_MAX + 4 }, (_, i) => `https://trailgear.example.test/${i}`).join('\n  ')}"]-->B[Done]`],
     ['many clean hosts, one a row', `flowchart LR\n  A["${Array.from({ length: JAMMED_MAX + 4 }, (_, i) => `www.shop${i}.example.test`).join('\n  ')}"] --> B[Done]`],
     ['rows of a flowchart with no spaces', `flowchart LR\n  A[https://trailgear.example.test]\n  A-->B\n  B-->C\n  C-->D`],
+    ['a link node, then many rows of a flowchart with no spaces', `flowchart LR\n  A[https://trailgear.example.test]\n${Array.from({ length: 12 }, (_, i) => `  N${i}-->N${i + 1}`).join('\n')}`],
     ['a sequence message, then the next', 'sequenceDiagram\n  Alice->>Bob: https://shop.example.test\n  Bob->>Alice: ok'],
   ])('%s', async (_, source) => {
     expect(await drawnLines(source), 'Mermaid draws it').not.toBeNull()

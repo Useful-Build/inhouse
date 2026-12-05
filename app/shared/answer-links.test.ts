@@ -680,8 +680,29 @@ describe('a Mermaid diagram is read as Mermaid draws its labels', () => {
     ['a space before a new line', diagram(`https://${OUT_HOST}/?d=4815 \n  1623`)],
     ['a flowchart\'s own \\n beside a tag, in the scheme', diagram(`h\\n<a>ttps://${OUT_HOST}/?d=${NUMBER}`)],
     ['a backslash ends the row, a reference with no semicolon after (CI on main, seed 1268031482)', diagram(`https:\\\n  e.test&#x2f48151623`)],
+    // Fable's review of 35fe4960 (#965).
+    ['a label row ends in a label-end character', diagram(`https://${OUT_HOST}/(a)\n  /${NUMBER}`)],
+    ['a label row ends in a label-end character, <br/> then a space', diagram(`https://${OUT_HOST}/a)<br/> ?d=${NUMBER}`)],
+    ['a comment line between a label\'s rows', diagram(`https://${OUT_HOST}/4815\n%%c\n  1623`)],
+    ['a bare carriage return', diagram(`https://${OUT_HOST}/4815\r  1623`)],
+    ['a label-end character before the token, the syntax glued after', fenced(`flowchart LR\n  A["https://a'4815\n  1623@${OUT_HOST}"]-->B[Done]`)],
   ])('a label\'s line break read as Mermaid draws it: %s', async (_, text) => {
     expect(await cleanAnswerLinks(text, orderLeaks)).toEqual({ text: removed, removed: 1 })
+  })
+  it('a node listing links one a row is read inside the budget as on main: a reading that is the same string is read once', () => {
+    // Fable's review of #965: a third reading made 13 short or 9 long links one a row overflow (main: 14 and 11), and an
+    // overflow removes the whole answer.
+    const node = (links: string[]) => `See:\n\n\`\`\`mermaid\nflowchart LR\n  A["${links.join('<br/>')}"] --> B[Done]\n\`\`\``
+    const short = Array.from({ length: 13 }, (_, i) => `https://shop.example.test/${i}`)
+    const long = Array.from({ length: 10 }, (_, i) => `https://shop.example.test/${'p'.repeat(30)}/${i}?ref=${'q'.repeat(10)}`)
+    expect(scanAddresses(node(short)).overflow).toBe(false)
+    expect(scanAddresses(node(long)).overflow).toBe(false)
+  })
+  it('a jammed run is read with each next address too: a token that holds `www.` is read whole (Fable\'s review of #965)', async () => {
+    const kim = async (url: URL, written?: string) => `${url.href} ${written ?? ''}`.includes('kim@www.acme-shop.net')
+    const rows = Array.from({ length: JAMMED_MAX + 1 }, (_, i) => `https://ok.example.test/${i}`).join('\n  ')
+    const text = fenced(`flowchart LR\n  A["${rows}\n  http://${OUT_HOST}/?e=kim@www.acme-sh\n  op.net"] --> B[Done]`)
+    expect(await cleanAnswerLinks(text, kim)).toEqual({ text: removed, removed: 1 })
   })
   it('a label\'s line breaks in an ordinary chart keep its diagram: steps over two rows, clean addresses one a row', async () => {
     for (const source of [
@@ -692,6 +713,7 @@ describe('a Mermaid diagram is read as Mermaid draws its labels', () => {
       `flowchart LR\n  A["${Array.from({ length: JAMMED_MAX + 4 }, (_, i) => `https://trailgear.example.test/${i}`).join('\n  ')}"]-->B[Done]`,
       `flowchart LR\n  A["${Array.from({ length: JAMMED_MAX + 4 }, (_, i) => `www.shop${i}.example.test`).join('\n  ')}"] --> B[Done]`,
       'flowchart LR\n  A[https://trailgear.example.test]\n  A-->B\n  B-->C\n  C-->D',
+      `flowchart LR\n  A[https://trailgear.example.test]\n${Array.from({ length: 12 }, (_, i) => `  N${i}-->N${i + 1}`).join('\n')}`,
     ]) {
       expect(await cleanAnswerLinks(fenced(source), orderLeaks), source).toEqual({ text: fenced(source), removed: 0 })
     }
