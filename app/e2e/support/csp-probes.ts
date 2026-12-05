@@ -20,6 +20,11 @@ export const NAV_PROBE_PATH = '/nav-probe/'
 export const SCRIPT_PROBE_PARAM = 'fetch-probe'
 /** The page the diagram frame's two pages report from: both are srcdoc, and the app's own pages never are. */
 export const FRAME_PAGE = 'about:srcdoc'
+/**
+ * P6: the other page a probe test (e2e/diagram-engines.spec.ts) makes inside the drawing frame: the empty about:blank one,
+ * which takes the frame's policies. The app never makes one.
+ */
+export const FRAME_CHILD_PAGE = 'about:blank'
 
 const url = (text: string): URL | null => {
   try {
@@ -40,7 +45,7 @@ const url = (text: string): URL | null => {
  */
 export function isProbeViolation(v: Violation): boolean {
   const blocked = url(v.blocked)
-  if (!blocked || v.page !== FRAME_PAGE) return false
+  if (!blocked || (v.page !== FRAME_PAGE && v.page !== FRAME_CHILD_PAGE)) return false
   if (blocked.hostname === NAV_PROBE_HOST) return true
   if (blocked.pathname === DIAGRAM_FRAME_SCRIPT && blocked.searchParams.has(SCRIPT_PROBE_PARAM)) return true
   return [FETCH_PROBE_PATH, HOSTILE_PROBE_PATH, NAV_PROBE_PATH].some(path => blocked.pathname.startsWith(path))

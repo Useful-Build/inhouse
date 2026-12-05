@@ -4,7 +4,8 @@
 // Round 3: the hostile classDef's `/hostile-` address is the frame's to stop too; nothing is let through on the app's
 // page, the navigation probe included; a probe-like path that is not a probe's prefix is not let through. Round 4: the
 // frame's own script asked for again from its locked page, with the probe's query, is the frame's to stop; without that
-// query (the frame's script itself was refused, or another query), or on the app's page, it is not let through.
+// query (the frame's script itself was refused, or another query), or on the app's page, it is not let through. P6: a
+// probe stopped on the about:blank page a probe test makes inside the frame is the frame's to stop; anything else there is not.
 import { describe, expect, it } from 'vitest'
 import { FRAME_PAGE, isProbeViolation } from './csp-probes.ts'
 import type { Violation } from './csp-probes.ts'
@@ -26,6 +27,7 @@ describe('the CSP violations the guard lets through', () => {
     ['the navigation probe, reported by origin alone', v('https://nav-probe.invalid', FRAME, 'frame-src')],
     ["a hostile classDef's style address stopped on the diagram frame", v('http://localhost:5193/hostile-classdef', FRAME)],
     ["the frame's own script asked for again with the probe's query, stopped on the diagram frame", v('http://localhost:5193/diagram-frame.js?fetch-probe=figure', FRAME, 'script-src-elem')],
+    ['a fetch probe stopped on an about:blank page the frame made', v('http://localhost:5193/fetch-probe/blank-fetch', 'about:blank', 'connect-src')],
   ])('lets through %s', (_, violation) => {
     expect(isProbeViolation(violation)).toBe(true)
   })
@@ -47,6 +49,8 @@ describe('the CSP violations the guard lets through', () => {
     ["the frame's script with any other query on the diagram frame", v('http://localhost:5193/diagram-frame.js?d=figure', FRAME, 'script-src-elem')],
     ["the frame's script with the probe's query on the app page", v('http://localhost:5193/diagram-frame.js?fetch-probe=figure', APP, 'script-src-elem')],
     ["another script with the probe's query on the diagram frame", v('http://localhost:5193/assets/x.js?fetch-probe=figure', FRAME, 'script-src-elem')],
+    ['any other address on an about:blank page', v('http://localhost:5193/assets/x.js', 'about:blank', 'script-src')],
+    ['an inline script on an about:blank page', v('inline', 'about:blank', 'script-src-elem')],
   ])('fails the test on %s', (_, violation) => {
     expect(isProbeViolation(violation)).toBe(false)
   })

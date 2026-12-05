@@ -272,6 +272,9 @@ test("Diagram frame: once its script has started, script in the frame loads noth
   expect(outcomes).toEqual({ script: 'failed', stylesheet: 'failed', image: 'failed', fetch: 'failed' })
   // The frame did ask for its script again, and its own policy refused it in the browser; so with every other attempt.
   expect(all.filter(r => r.url() === attempts.script).map(r => r.failure()?.errorText)).toEqual(['csp'])
+  // Round 4 (GPT, Low): the page the frame made inside itself committed its srcdoc and did ask for its script, which the
+  // policy it took from the frame refused in the browser: the child ran under the lock, it wasn't just a page that never loaded.
+  expect(all.filter(r => r.url() === attempts.child).map(r => r.failure()?.errorText), "the child page's script request, refused by its inherited policy").toEqual(['csp'])
   const asked = all.filter(r => Object.values(attempts).includes(r.url()))
   expect(asked.filter(r => !blockedInBrowser(r)).map(r => `${r.url()} ${r.failure()?.errorText ?? 'sent'}`), 'every attempt was stopped in the browser').toEqual([])
   expect(reached, 'nothing the frame asked for reached the network').toEqual([])

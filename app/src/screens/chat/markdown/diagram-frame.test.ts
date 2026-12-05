@@ -10,7 +10,10 @@
 // (a navigation of it could then be to any page the app may frame) instead of srcdoc pages under a wrapper that refuses
 // every frame navigation; a load of the wrapper or the drawing frame after its first goes unnoticed. Round 4: the policy
 // the drawing page is locked with once its script has started (src/diagram-frame/lock.ts) still names a source that
-// reaches the network, or the page's first policy opens more over it than the one script.
+// reaches the network, or the page's first policy opens more over it than the one script. P6 (#923, every engine): the
+// frame is ended when an engine reports a load for the empty page an iframe starts on (Firefox can) or the drawing page's
+// own load comes after its `ready`, instead of only for a page it was navigated to; after one frame fails to load, each
+// later draw waits out the whole load time again; a draw for another chat is drawn in the frame that drew this one's.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DiagramError as DiagramErrorType } from './diagram-error'
 import type { DiagramTheme } from './diagram-theme'
@@ -26,6 +29,8 @@ let sent: unknown[]
 /** The app's end of the port the frame page handed over with `ready`. */
 let appPort: MessagePort | undefined
 let framePort: MessagePort | undefined
+/** What the wrapper's document reads as: jsdom loads no srcdoc, so a test says which page a browser would be on. */
+let wrapperPage: 'about:blank' | 'about:srcdoc'
 
 const frames = () => [...document.querySelectorAll<HTMLIFrameElement>('iframe[data-diagram-frame]')]
 const frame = () => {
@@ -68,7 +73,7 @@ const reason = (r: PromiseSettledResult<unknown>) => (r.status === 'rejected' ? 
 
 /** Starts a draw and makes the frame ready, so the request has been sent. */
 async function started(id = 'ih-diagram-1', source = 'flowchart LR\n  A[a<b] --> B') {
-  const draw = frameModule.drawInFrame(id, source, theme)
+  const draw = frameModule.drawInFrame(id, source, theme, 'chat-1')
   const el = frame()
   await flush()
   ready()
@@ -78,6 +83,7 @@ async function started(id = 'ih-diagram-1', source = 'flowchart LR\n  A[a<b] -->
 
 beforeEach(async () => {
   vi.resetModules()
+  wrapperPage = 'about:srcdoc'
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
   sent = []
   appPort = undefined
@@ -85,7 +91,16 @@ beforeEach(async () => {
   frameModule = await import('./diagram-frame')
   DiagramError = (await import('./diagram-error')).DiagramError
 })
+/** Before the app sees a wrapper load (capture runs first), its document reads as the page `wrapperPage` says. */
+const asBrowser = (event: Event) => {
+  const el = event.target
+  if (el instanceof HTMLIFrameElement && el.hasAttribute('data-diagram-frame') && el.contentDocument) {
+    Object.defineProperty(el.contentDocument, 'URL', { configurable: true, get: () => wrapperPage })
+  }
+}
+beforeEach(() => document.addEventListener('load', asBrowser, true))
 afterEach(() => {
+  document.removeEventListener('load', asBrowser, true)
   frameModule.closeDiagramFrame()
   appPort?.close()
   framePort?.close()
@@ -99,7 +114,7 @@ const parsed = (page: string) => new DOMParser().parseFromString(page, 'text/htm
 describe('the diagram frame', () => {
   it('is made on the first draw: a script-free wrapper page holding the frame policy, and in it the drawing frame, sandboxed to scripts only, both srcdoc', async () => {
     expect(frames()).toHaveLength(0)
-    void frameModule.drawInFrame('ih-diagram-1', 'flowchart LR\n  A --> B', theme).catch(() => undefined)
+    void frameModule.drawInFrame('ih-diagram-1', 'flowchart LR\n  A --> B', theme, 'chat-1').catch(() => undefined)
     const el = frame()
     await flush()
     const policy = frameModule.framePolicy(`${location.origin}/diagram-frame.js`)
@@ -154,7 +169,7 @@ describe('the diagram frame', () => {
   })
 
   it('sends nothing before the frame is ready, then the request over its port (never its window), and gives back the figure', async () => {
-    const draw = frameModule.drawInFrame('ih-diagram-1', 'flowchart LR\n  A[a<b] --> B', theme)
+    const draw = frameModule.drawInFrame('ih-diagram-1', 'flowchart LR\n  A[a<b] --> B', theme, 'chat-1')
     const el = frame()
     await flush()
     const onWindow = vi.spyOn(drawing().contentWindow!, 'postMessage')
@@ -166,7 +181,7 @@ describe('the diagram frame', () => {
     answer({ type: 'inhouse:diagram:drawn', id: 'ih-diagram-1', svg: '<svg id="ih-diagram-1"></svg>' })
     await expect(draw).resolves.toBe('<svg id="ih-diagram-1"></svg>')
     // The same frame draws the next one.
-    const next = frameModule.drawInFrame('ih-diagram-2', 'pie\n  "a": 1', theme)
+    const next = frameModule.drawInFrame('ih-diagram-2', 'pie\n  "a": 1', theme, 'chat-1')
     await flush()
     answer({ type: 'inhouse:diagram:drawn', id: 'ih-diagram-2', svg: '<svg></svg>' })
     await expect(next).resolves.toBe('<svg></svg>')
@@ -174,7 +189,7 @@ describe('the diagram frame', () => {
   })
 
   it('ignores a message from any other window, the wrapper included: a forged ready or answer is never taken', async () => {
-    const draw = frameModule.drawInFrame('ih-diagram-1', 'flowchart LR\n  A --> B', theme)
+    const draw = frameModule.drawInFrame('ih-diagram-1', 'flowchart LR\n  A --> B', theme, 'chat-1')
     await flush()
     const other = document.createElement('iframe')
     document.body.append(other)
@@ -210,7 +225,7 @@ describe('the diagram frame', () => {
     expect(reason(out)?.why).toBe('sandbox')
     expect(el.isConnected).toBe(false)
     expect(closed).toHaveBeenCalled()
-    void frameModule.drawInFrame('ih-diagram-2', 'flowchart LR\n  A --> B', theme).catch(() => undefined)
+    void frameModule.drawInFrame('ih-diagram-2', 'flowchart LR\n  A --> B', theme, 'chat-1').catch(() => undefined)
     expect(frame()).not.toBe(el)
   })
 
@@ -220,7 +235,7 @@ describe('the diagram frame', () => {
     ['with two ports', () => fromFrame({ type: 'inhouse:diagram:ready' }, { ports: [new MessageChannel().port1, new MessageChannel().port2] })],
     ['in another shape', () => fromFrame({ type: 'inhouse:diagram:ready', port: 1 }, { ports: [new MessageChannel().port2] })],
   ])('ends the frame on a ready %s, sending it nothing', async (_, send) => {
-    const draw = frameModule.drawInFrame('ih-diagram-1', 'flowchart LR\n  A --> B', theme)
+    const draw = frameModule.drawInFrame('ih-diagram-1', 'flowchart LR\n  A --> B', theme, 'chat-1')
     const el = frame()
     await flush()
     send()
@@ -229,21 +244,117 @@ describe('the diagram frame', () => {
     expect(sent).toEqual([])
   })
 
-  it.each([
-    ['the drawing frame', () => drawing()],
-    ['the wrapper', () => frame()],
-  ])('ends the frame when %s loads a second page (it was navigated): the first page\'s port closes, and nothing more is sent', async (_, which) => {
+  it('ends the frame when the wrapper loads a second page (it was navigated): the first page\'s port closes, and nothing more is sent', async () => {
     const { draw, el } = await started()
     const closed = vi.spyOn(appPort!, 'close')
-    which().dispatchEvent(new Event('load'))
+    frame().dispatchEvent(new Event('load'))
     expect(reason(await settle(draw))?.why).toBe('sandbox')
     expect(el.isConnected).toBe(false)
     expect(closed).toHaveBeenCalled()
     expect(sent).toHaveLength(1)
   })
 
+  it('ends the frame when the drawing frame loads a page that no longer holds the port: a check goes unanswered', async () => {
+    vi.useFakeTimers()
+    const draw = settle(frameModule.drawInFrame('ih-diagram-1', 'flowchart LR\n  A --> B', theme, 'chat-1'))
+    const el = frame()
+    await vi.advanceTimersByTimeAsync(0)
+    ready()
+    await vi.advanceTimersByTimeAsync(0)
+    const closed = vi.spyOn(appPort!, 'close')
+    drawing().dispatchEvent(new Event('load'))
+    drawing().dispatchEvent(new Event('load'))
+    // One check for loads that come together, over the port the page that said ready handed over.
+    expect(sent.slice(1)).toEqual([{ type: 'inhouse:diagram:check' }])
+    await vi.advanceTimersByTimeAsync(frameModule.CHECK_MS - 1)
+    expect(el.isConnected).toBe(true)
+    await vi.advanceTimersByTimeAsync(1)
+    const out = reason(await draw)
+    expect([out?.why, out?.message]).toEqual(['sandbox', 'The diagram frame loaded another page'])
+    expect(el.isConnected).toBe(false)
+    expect(closed).toHaveBeenCalled()
+  })
+
+  // P6 (#923 round 2): Firefox may report a load for the empty page an iframe starts on, and the drawing page's own load
+  // can come before or after its ready. Counting loads ended a healthy frame; now none of those does.
+  it("keeps the frame through the loads a healthy one reports: the wrapper's first empty page, and the drawing page's own load before or after ready", async () => {
+    vi.useFakeTimers()
+    wrapperPage = 'about:blank'
+    const draw = settle(frameModule.drawInFrame('ih-diagram-1', 'flowchart LR\n  A --> B', theme, 'chat-1'))
+    const el = frame()
+    await vi.advanceTimersByTimeAsync(0)
+    // The empty page's load: no drawing frame in it (that page is about to be replaced), and the frame stays.
+    expect(el.isConnected).toBe(true)
+    expect(el.contentDocument?.querySelector('iframe')).toBeNull()
+    wrapperPage = 'about:srcdoc'
+    el.dispatchEvent(new Event('load'))
+    drawing().dispatchEvent(new Event('load'))
+    ready()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(sent).toHaveLength(1)
+    // The drawing page's load after its ready: checked, and the page answers.
+    drawing().dispatchEvent(new Event('load'))
+    expect(sent[1]).toEqual({ type: 'inhouse:diagram:check' })
+    answer({ type: 'inhouse:diagram:here' })
+    await vi.advanceTimersByTimeAsync(frameModule.CHECK_MS)
+    expect(el.isConnected).toBe(true)
+    answer({ type: 'inhouse:diagram:drawn', id: 'ih-diagram-1', svg: '<svg></svg>' })
+    expect(await draw).toEqual({ status: 'fulfilled', value: '<svg></svg>' })
+    expect(frames()).toEqual([el])
+  })
+
+  it('sends no draw while a load is being checked, and draws in a fresh frame when the page that loaded no longer answers', async () => {
+    vi.useFakeTimers()
+    const first = settle(frameModule.drawInFrame('ih-diagram-1', 'flowchart LR\n  A --> B', theme, 'chat-1'))
+    const el = frame()
+    await vi.advanceTimersByTimeAsync(0)
+    ready()
+    await vi.advanceTimersByTimeAsync(0)
+    answer({ type: 'inhouse:diagram:drawn', id: 'ih-diagram-1', svg: '<svg></svg>' })
+    expect((await first).status).toBe('fulfilled')
+    drawing().dispatchEvent(new Event('load'))
+    const next = settle(frameModule.drawInFrame('ih-diagram-2', 'pie\n  "a": 1', theme, 'chat-1'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(sent.map(m => (m as { type: string }).type)).toEqual(['inhouse:diagram:draw', 'inhouse:diagram:check'])
+    await vi.advanceTimersByTimeAsync(frameModule.CHECK_MS)
+    expect(el.isConnected).toBe(false)
+    // The draw went to a fresh frame instead of failing with the old one.
+    const fresh = frame()
+    expect(fresh).not.toBe(el)
+    sent = []
+    ready()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(sent).toEqual([expect.objectContaining({ type: 'inhouse:diagram:draw', id: 'ih-diagram-2' })])
+    answer({ type: 'inhouse:diagram:drawn', id: 'ih-diagram-2', svg: '<svg><text>2</text></svg>' })
+    expect(await next).toEqual({ status: 'fulfilled', value: '<svg><text>2</text></svg>' })
+  })
+
+  it('ends the frame on a "here" nobody asked for', async () => {
+    const { draw, el } = await started()
+    answer({ type: 'inhouse:diagram:here' })
+    expect(reason(await settle(draw))?.why).toBe('sandbox')
+    expect(el.isConnected).toBe(false)
+  })
+
+  // P6 (#923 round 2): one hostile figure in a chat's frame could read the diagrams drawn after it in another chat.
+  it("draws each chat's diagrams in a frame of its own: a draw for another chat ends the frame and starts a fresh one", async () => {
+    const { draw, el } = await started()
+    answer({ type: 'inhouse:diagram:drawn', id: 'ih-diagram-1', svg: '<svg></svg>' })
+    await draw
+    const same = frameModule.drawInFrame('ih-diagram-2', 'pie\n  "a": 1', theme, 'chat-1')
+    await flush()
+    answer({ type: 'inhouse:diagram:drawn', id: 'ih-diagram-2', svg: '<svg></svg>' })
+    await same
+    expect(frames()).toEqual([el])
+    const closed = vi.spyOn(appPort!, 'close')
+    void frameModule.drawInFrame('ih-diagram-3', 'pie\n  "a": 1', theme, 'chat-2').catch(() => undefined)
+    expect(el.isConnected).toBe(false)
+    expect(closed).toHaveBeenCalled()
+    expect(frame()).not.toBe(el)
+  })
+
   it('fails a source over 200,000 characters at once, as too long: no frame is made and nothing is sent', async () => {
-    const out = await settle(frameModule.drawInFrame('ih-diagram-1', 'x'.repeat(200_001), theme))
+    const out = await settle(frameModule.drawInFrame('ih-diagram-1', 'x'.repeat(200_001), theme, 'chat-1'))
     expect(reason(out)).toBeInstanceOf(DiagramError)
     expect(reason(out)?.why).toBe('long')
     expect(frames()).toEqual([])
@@ -251,7 +362,7 @@ describe('the diagram frame', () => {
 
   it('throws (a bug, not a diagram problem) for a request outside the protocol, before anything is sent', async () => {
     const bad = { ...theme, themeVariables: { nested: { deeper: { x: 'y' } } } } as unknown as DiagramTheme
-    const out = await settle(frameModule.drawInFrame('ih-diagram-1', 'flowchart LR\n  A --> B', bad))
+    const out = await settle(frameModule.drawInFrame('ih-diagram-1', 'flowchart LR\n  A --> B', bad, 'chat-1'))
     expect(reason(out)).toBeInstanceOf(Error)
     expect(reason(out)).not.toBeInstanceOf(DiagramError)
     expect(frames()).toEqual([])
@@ -264,7 +375,7 @@ describe('the diagram frame', () => {
     expect(parse).toBeInstanceOf(DiagramError)
     expect([parse?.why, parse?.message]).toEqual(['syntax', 'Parse error on line 2'])
 
-    const second = frameModule.drawInFrame('ih-diagram-2', 'flowchart LR\n  A@{ img: "/x" }', theme)
+    const second = frameModule.drawInFrame('ih-diagram-2', 'flowchart LR\n  A@{ img: "/x" }', theme, 'chat-1')
     await flush()
     answer({ type: 'inhouse:diagram:failed', id: 'ih-diagram-2', stage: 'draw', message: 'The image could not be loaded' })
     const drawn = reason(await settle(second))
@@ -272,16 +383,23 @@ describe('the diagram frame', () => {
     expect(frames()).toEqual([el])
   })
 
-  it('gives up on a frame that never says it is ready, and on a draw that never comes back', async () => {
+  it('gives up on a frame that never says it is ready (and fails the draws after it at once for a while), and on a draw that never comes back', async () => {
     vi.useFakeTimers()
-    const neverReady = settle(frameModule.drawInFrame('ih-diagram-1', 'flowchart LR\n  A --> B', theme))
+    const neverReady = settle(frameModule.drawInFrame('ih-diagram-1', 'flowchart LR\n  A --> B', theme, 'chat-1'))
     const first = frame()
     await vi.advanceTimersByTimeAsync(frameModule.READY_MS)
     expect(reason(await neverReady)?.message).toBe('The diagram frame did not load in time')
     expect(first.isConnected).toBe(false)
+    // P6 (#923 round 1): the next draws fail at once, with no new frame, instead of each waiting READY_MS again.
+    for (const id of ['ih-diagram-5', 'ih-diagram-6']) {
+      const fast = reason(await settle(frameModule.drawInFrame(id, 'flowchart LR\n  A --> B', theme, 'chat-1')))
+      expect([fast?.why, fast?.message]).toEqual(['sandbox', 'The diagram frame did not load a moment ago, so it is not tried again yet'])
+    }
+    expect(frames()).toEqual([])
+    await vi.advanceTimersByTimeAsync(frameModule.READY_RETRY_MS)
 
     const { draw, el } = await (async () => {
-      const d = settle(frameModule.drawInFrame('ih-diagram-2', 'flowchart LR\n  A --> B', theme))
+      const d = settle(frameModule.drawInFrame('ih-diagram-2', 'flowchart LR\n  A --> B', theme, 'chat-1'))
       const e = frame()
       await vi.advanceTimersByTimeAsync(0)
       ready()

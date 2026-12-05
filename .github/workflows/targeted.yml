@@ -28,7 +28,7 @@ on:
         description: The Playwright project to run
         required: true
         type: choice
-        options: [desktop, phone-smoke, phone, visual-desktop, visual-phone, a11y, product, api, real-desktop, real-phone, smoke]
+        options: [desktop, phone-smoke, phone, visual-desktop, visual-phone, a11y, diagram-firefox, diagram-webkit, product, api, real-desktop, real-phone, smoke]
       specs:
         description: Space-separated spec paths under app/e2e (for example "e2e/today.spec.ts e2e/menus.spec.ts:40")
         required: false
@@ -81,7 +81,7 @@ jobs:
           # kind: how ci.yml sets the project up. demo: the demo build (e2e jobs). product: the demo and product builds
           # (e2e shard 3). test-build: the test build with the hub (test-build job).
           case "$PROJECT" in
-            desktop|phone-smoke|phone|visual-desktop|visual-phone|a11y) kind=demo artifact='playwright-shard-*' ;;
+            desktop|phone-smoke|phone|visual-desktop|visual-phone|a11y|diagram-firefox|diagram-webkit) kind=demo artifact='playwright-shard-*' ;;
             product) kind=product artifact='playwright-shard-*' ;;
             api|real-desktop|real-phone|smoke) kind=test-build artifact=playwright-test-build ;;
             *) echo "::error::project must be one of the listed projects"; exit 1 ;;
@@ -141,6 +141,8 @@ jobs:
       # Phone is frozen (docs/decisions/0031-desktop-first-phone-frozen.md): its projects exist only with PHONE set, and a
       # targeted run is the on-demand way to run one.
       PHONE: '1'
+      # As ci.yml's e2e step: the diagram specs' Firefox and WebKit projects exist only with E2E_ENGINES set.
+      E2E_ENGINES: '1'
       VERIFY_DIR: e2e-artifacts/targeted
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
