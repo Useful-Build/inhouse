@@ -27,8 +27,13 @@ const instantOrNull = (s: string | null) => {
 }
 
 const none = (summary: string, failure: string): ResultOutput => ({ statements: [], summary, failure })
-/** No store: Today's figures go too (Today build 2, PR 3: "No Shopify: summary null"); the figure days stay as read. */
-const notConnected = (db: D1Database): ResultOutput => ({ statements: [db.prepare('DELETE FROM today_summaries')], summary: "Shopify isn't connected", failure: 'not_connected' })
+/**
+ * No store: Today's figures go too (Today build 2, PR 3: "No Shopify: summary null"), and so do the stored days, which
+ * belong to the shop they were read from: a store connected later (another shop) reads its 14 days again.
+ */
+const notConnected = (db: D1Database): ResultOutput => ({
+  statements: [db.prepare('DELETE FROM today_summaries'), db.prepare('DELETE FROM today_figure_days')], summary: "Shopify isn't connected", failure: 'not_connected',
+})
 
 export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler['run']>[1], ctx: ResultContext): Promise<ResultOutput & { normalised?: Normalised }> {
   // A slot that already ended has its result: a re-delivery writes nothing more (the slot's own statements are guarded the same way).

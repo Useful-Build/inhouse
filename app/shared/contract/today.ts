@@ -81,9 +81,9 @@ export type TodayAside = z.infer<typeof TodayAsideSchema>
 
 /**
  * Today's numbers on a quiet day (Today redesign, build 1): what the store looked like at the last full check. The demo
- * fills it from its sample data; the product has no source yet, so its client sends null and Today shows no figures
- * (build 2 adds the snapshot the server computes at check time, not the model). Never zeros for a missing number: a
- * figure the check couldn't read is left out.
+ * fills it from its sample data; the product's comes from the server, which reads the store's figures after each check
+ * (Today build 2, PR 3: server/today/figures-task.ts), never from the model, and serves it on `GET /api/today`. Never
+ * zeros for a missing number: a figure the check couldn't read is null.
  */
 export const TodaySummarySchema = z.strictObject({
   /** The tool the figures come from: Shopify only, until another tool's reads are verified. */

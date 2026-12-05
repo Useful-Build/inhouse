@@ -6,9 +6,12 @@
 //     that buckets with another formatter);
 //  2. a day not read counts as 0: a refused read, or a stored day with a figure null, gives a number instead of null;
 //  3. the share is a number on zero sales, or mixed currencies give a sum;
-//  4. a big store isn't filled over runs (no re-arm, a lost cursor, more than 3 runs) or a rate limit doesn't re-arm;
+//  4. a big store isn't filled over runs (no re-arm, a lost cursor, more than 3 runs, a store too big for one check
+//     never filling) or a rate limit doesn't re-arm, or re-arms past 3 runs;
 //  5. an order with more than 10 refunds leaves its days' refunds counted short instead of null;
-//  6. a row of another zone is used, a read day is read again, or a hub with no Shopify gets anything written.
+//  6. a row of another zone is used, a read day is read again, stored days in two currencies are summed, or a hub with
+//     no Shopify (or paused) gets anything written;
+//  7. our own mistake (a tool or argument the hub refuses, a broken re-arm payload) becomes a quiet null or a restart.
 import fc from 'fast-check'
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -363,14 +366,51 @@ describe('figures: big stores, rate limits, zones and no Shopify', () => {
     expect((await stored())?.sales).toEqual(want.sales)
   })
 
-  it('past 3 runs, what is still unread stays null for this check', async () => {
+  it('past 3 runs, what is still unread is null for this check; the sales days it passed are stored, so the next check finishes', async () => {
     const store = Array.from({ length: 3 * RUN_PAGES + 5 }, (_, i) => order(`${addDays(TODAY, -1 - (i % 7))}T16:${String(i % 60).padStart(2, '0')}:00Z`, 100))
-    const { hub } = fakeHub(store, { page: 1 })
+    const { hub, calls } = fakeHub(store, { page: 1 })
     const { runs } = await runCheck(hub, NOW)
     expect(runs).toBe(MAX_RUNS)
-    // Sales never finished, so refunds and waiting never began: no figure, no summary, no day row.
+    // Sales never finished, so refunds and waiting never began: no figure, no summary.
+    expect(await stored()).toBeNull()
+    // Every day before the newest one counted is whole (pages come oldest first) and stored; the newest isn't.
+    const pages = calls.filter(c => c.name === 'figures_sales_page')
+    expect(pages).toHaveLength(3 * RUN_PAGES)
+    const sorted = [...store].sort((a, b) => msOf(a.processedAt) - msOf(b.processedAt) || a.id - b.id)
+    const newest = intlZone('America/New_York')(msOf(sorted[3 * RUN_PAGES - 1]!.processedAt)).date
+    const rows = await dayRows()
+    expect(rows.map(r => r.local_date)).toEqual(Array.from({ length: 14 }, (_, i) => addDays(TODAY, i - 14)).filter(d => d < newest))
+    const zone = intlZone('America/New_York')
+    for (const r of rows) expect(r.sales_minor).toBe(store.filter(o => zone(msOf(o.processedAt)).date === r.local_date).length * 100)
+    // The next check reads from the first day still unread, finishes, and its sales are the store's.
+    const { hub: next, calls: nextCalls } = fakeHub(store, { page: 1 })
+    await runCheck(next, NOW + 3_600_000)
+    expect(nextCalls.find(c => c.name === 'figures_sales_page')?.args.from).toBe(newest)
+    expect((await stored())?.sales).toEqual(oracle(store, 'America/New_York', NOW).sales)
+  })
+
+  it('a store that stays rate limited stops at 3 runs, each re-armed at the retry time, with no summary', async () => {
+    const limited = (): HubError => ({ code: 'rate_limited', message: 'x', retryAfterMs: 90_000 })
+    const { hub } = fakeHub(everyDay(), { fail: { figures_sales_page: limited } })
+    const scheduler = new FakeScheduler()
+    const { runs } = await runCheck(hub, NOW, scheduler)
+    expect(runs).toBe(MAX_RUNS)
+    expect(scheduler.scheduled.map(t => t.dueAtMs)).toEqual([NOW + 90_000, NOW + 180_000])
     expect(await stored()).toBeNull()
     expect(await dayRows()).toEqual([])
+  })
+
+  it('stored days in two currencies: sales and refunds are null, never one sum', async () => {
+    await runCheck(fakeHub(everyDay()).hub, NOW)
+    expect((await stored())?.sales).not.toBeNull()
+    await db.prepare("UPDATE today_figure_days SET currency = 'EUR' WHERE local_date = ?").bind(addDays(TODAY, -10)).run()
+    const { hub, calls } = fakeHub(everyDay())
+    await runCheck(hub, NOW + 60_000)
+    expect(calls.map(c => c.name)).toEqual(['figures_waiting_page'])
+    const got = await stored()
+    expect(got?.sales).toBeNull()
+    expect(got?.refunds).toBeNull()
+    expect(got?.waiting).toEqual({ count: 0, oldestPaidAt: null })
   })
 
   it('a rate limit re-arms at the hub\'s retry time and carries on from the cursor', async () => {
@@ -398,12 +438,26 @@ describe('figures: big stores, rate limits, zones and no Shopify', () => {
     expect(rows.filter(r => r.local_date >= addDays(tokyoToday, -14)).every(r => r.tz === 'Asia/Tokyo')).toBe(true)
   })
 
-  it('no Shopify on the hub: nothing is written and nothing re-armed', async () => {
-    const off = () => ({ code: 'not_configured' as const, message: 'x' })
-    const { hub } = fakeHub(everyDay(), { fail: { figures_sales_page: off } })
-    const { runs } = await runCheck(hub, NOW)
-    expect(runs).toBe(1)
+  it('no Shopify on the hub, or the hub paused: nothing is written and nothing re-armed', async () => {
+    for (const code of ['not_configured', 'paused'] as const) {
+      const { hub } = fakeHub(everyDay(), { fail: { figures_sales_page: () => ({ code, message: 'x' }) } })
+      const { runs } = await runCheck(hub, NOW)
+      expect(runs, code).toBe(1)
+      expect(await dayRows()).toEqual([])
+      expect(await stored()).toBeNull()
+    }
+  })
+
+  it('our own mistakes throw (the scheduler retries and quarantines), never a quiet null: invalid_args, unknown_tool, a broken re-arm payload', async () => {
+    const ctx = (hub: unknown) => ({ nowMs: NOW, env: { DB: db, HUB: hub } as unknown as Env, scheduler: new FakeScheduler() })
+    for (const code of ['invalid_args', 'unknown_tool'] as const) {
+      const { hub } = fakeHub(everyDay(), { fail: { figures_sales_page: () => ({ code, message: 'x' }) } })
+      await expect(todayFigures(task({ slotKey: 'k' }), ctx(hub)), code).rejects.toThrow(`figures_sales_page answered ${code}`)
+    }
+    // A re-arm (it has `run`) whose state doesn't parse doesn't restart as run 1.
+    const { hub, calls } = fakeHub(everyDay())
+    await expect(todayFigures(task({ slotKey: 'k', run: 2, today: TODAY }), ctx(hub))).rejects.toThrow()
+    expect(calls).toEqual([])
     expect(await dayRows()).toEqual([])
-    expect(await stored()).toBeNull()
   })
 })

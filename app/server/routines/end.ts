@@ -90,8 +90,9 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
   // slot, so a re-run end posts once. A throw retries the end, whose every statement is idempotent.
   if (failure !== null && failure !== 'not_connected') await alertRoutineFailed(ctx.env, { slotKey, routineId: slot.routine_id, runId: traceRun }, { nowMs: now })
   // Today build 2, PR 3: after the store check, whatever its turn's outcome, the figures are read while Shopify is
-  // connected (the check's own `not_connected` says it isn't). One task id: a newer check's end restarts it.
-  if (slot.routine_id === MORNING_CHECK_ROUTINE && failure !== 'not_connected') {
+  // connected (the check's own `not_connected` says it isn't; a failed turn's own failure takes `failure`'s place, so the
+  // handler's is asked too). One task id: a newer check's end restarts it.
+  if (slot.routine_id === MORNING_CHECK_ROUTINE && failure !== 'not_connected' && out.failure !== 'not_connected') {
     ctx.scheduler.schedule({ id: FIGURES_TASK, kind: FIGURES_TASK, dueAtMs: now, payload: { slotKey } })
   }
   return { done: true }

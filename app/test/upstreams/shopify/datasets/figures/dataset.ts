@@ -1,7 +1,8 @@
 // The figures store (Today build 2, PR 3; e2e/api/today.spec.ts): an invented shop whose sales, refunds and waiting
 // orders the `today-figures` task reads through the hub's three figure tools. Every date's orders are a function of the
-// date alone (placed at 16:00 UTC, the same date in the brand's zone, America/New_York), so a store built when the hub
-// starts and one the spec builds from the summary's `asOf` agree on every day of the window. The waiting orders sit at
+// date alone (placed at 16:00 UTC, the same date in the brand's zone, America/New_York), so the store the hub builds on its
+// first request and the one the spec builds from the summary's `asOf` agree on every day of the window. A refund is made
+// two days after its order, so a refund counted on its order's day instead of its own is caught. The waiting orders sit at
 // fixed instants, so their count never depends on when either was built. Invented data only. No npm imports: the hub's
 // test build bundles this folder through ./upstreams.ts. No products: the figures read orders only.
 import type { Dataset, OrderNode } from '../../dataset.ts'
@@ -19,7 +20,8 @@ const AHEAD = 2
 const usd = (cents: number) => ({ shopMoney: { amount: (cents / 100).toFixed(2), currencyCode: 'USD' } })
 const dayNumber = (date: string) => Math.round(Date.parse(`${date}T00:00:00Z`) / DAY)
 
-/** A date's orders: 1 to 3 sales, a test order and a cancelled one on some days, and a refund on every third day. */
+/** A date's orders: 1 to 3 sales, a test order and a cancelled one on some days, and a refund on every third day's first
+ * order, made two days later at 18:00 UTC. */
 function ordersOn(date: string): OrderNode[] {
   const n = dayNumber(date)
   const out: OrderNode[] = []
@@ -28,7 +30,7 @@ function ordersOn(date: string): OrderNode[] {
     const cents = 1000 + ((n * 37 + k * 101) % 9000)
     const refund = k === 0 && n % 3 === 0 ? Math.floor(cents / 4) : 0
     const placed = `${date}T16:0${k}:00Z`
-    const refundedAt = `${date}T18:00:00Z`
+    const refundedAt = `${new Date(Date.parse(`${date}T00:00:00Z`) + 2 * DAY).toISOString().slice(0, 10)}T18:00:00Z`
     out.push({
       id: `gid://shopify/Order/${9_500_000_000 + n * 10 + k}`, name: `#F${n}-${k}`, processedAt: placed, updatedAt: refund > 0 ? refundedAt : placed,
       cancelledAt: null, displayFinancialStatus: refund > 0 ? 'PARTIALLY_REFUNDED' : 'PAID', displayFulfillmentStatus: 'FULFILLED', returnStatus: 'NO_RETURN',

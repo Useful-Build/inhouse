@@ -6,9 +6,12 @@
 //   3. waiting: read at every check.
 // A run reads at most RUN_PAGES pages. A scan it couldn't finish (a big store, or a rate limit) re-arms the task with
 // its cursor and sums in the payload, after REARM_MS or the hub's retry time, at most MAX_RUNS runs a check; what is
-// still unread then stays null until the next check. A figure the hub refuses (credentials rejected, upstream down) is
-// null for this check and logged; the next check reads it again. A hub with no Shopify (`not_configured`) ends the task
-// with nothing written. A throw (a broken answer, D1) retries the task with the scheduler's backoff, payload kept.
+// still unread then is null for this check. Sales pages come oldest first, so every run stores the sales days it has
+// fully passed, and the next check starts after them: a store too big for one check fills over several. A figure the
+// hub refuses (credentials rejected, upstream down) is null for this check and logged; the next check reads it again. A
+// hub with no Shopify (`not_configured`) or paused (`paused`) ends the task with nothing written. A throw (a broken
+// answer or payload, our own call refused as `invalid_args` or `unknown_tool`, D1) retries the task with the
+// scheduler's backoff, payload kept.
 // Every write is an idempotent upsert keyed by date, so a retried or doubled run writes nothing twice.
 import { z } from 'zod'
 import type { CallerScope, HubResult, ReadGateway } from '../../hub/index/contract.ts'
@@ -71,11 +74,12 @@ const StateSchema = z.object({
 })
 const Start = z.object({ slotKey: z.string().min(1) })
 
-/** Ends a run's reads: the hub is rate limited (re-arm after `retryAfterMs`) or has no Shopify. */
+type StopKind = 'rate_limited' | 'not_configured' | 'paused'
+/** Ends a run's reads: the hub is rate limited (re-arm after `retryAfterMs`), has no Shopify or is paused. */
 class Stop {
-  readonly kind: 'rate_limited' | 'not_configured'
+  readonly kind: StopKind
   readonly retryAfterMs: number
-  constructor(kind: 'rate_limited' | 'not_configured', retryAfterMs: number) {
+  constructor(kind: StopKind, retryAfterMs: number) {
     this.kind = kind
     this.retryAfterMs = retryAfterMs
   }
@@ -108,8 +112,9 @@ async function firstState(db: D1Database, slotKey: string, nowMs: number): Promi
 export async function todayFigures(task: DueTask, ctx: FiguresContext): Promise<TaskResult> {
   const db = ctx.env.DB
   const now = ctx.nowMs
-  const resumed = StateSchema.safeParse(task.payload)
-  const state: FiguresState = resumed.success ? resumed.data : await firstState(db, Start.parse(task.payload).slotKey, now)
+  // A re-arm's payload carries `run`; one that doesn't parse throws (falling back to a first run would reset the run cap).
+  const payload = task.payload
+  const state: FiguresState = typeof payload === 'object' && payload !== null && 'run' in payload ? StateSchema.parse(payload) : await firstState(db, Start.parse(payload).slotKey, now)
   const hub: Hub = withTestShop(ctx.env.HUB as unknown as Pick<ReadGateway, 'listTools' | 'callTool'>, db, ctx.env as Env & { INHOUSE_TEST_BUILD?: string })
   const localDate = (ms: number) => intlZone(state.tz)(ms).date
   let budget = RUN_PAGES
@@ -123,7 +128,9 @@ export async function todayFigures(task: DueTask, ctx: FiguresContext): Promise<
     if (answer.ok) return parse.parse(answer.value.data)
     const code = answer.error.code
     if (code === 'rate_limited') throw (stop = new Stop('rate_limited', Math.max(REARM_MS, answer.error.retryAfterMs ?? 0)))
-    if (code === 'not_configured') throw (stop = new Stop('not_configured', 0))
+    if (code === 'not_configured' || code === 'paused') throw (stop = new Stop(code, 0))
+    // The task and the hub disagree on a tool or its arguments: our mistake, not the store's refusal, so not a quiet null.
+    if (code === 'invalid_args' || code === 'unknown_tool') throw new Error(`today-figures: ${name} answered ${code}`)
     console.error({ event: 'today_figures_read_failed', figure, code })
     return { failed: code }
   }
@@ -187,10 +194,18 @@ export async function todayFigures(task: DueTask, ctx: FiguresContext): Promise<
   } catch (e) {
     if (!(e instanceof Stop)) throw e
   }
-  if (stop?.kind === 'not_configured') {
-    // No Shopify on the hub any more: nothing more to read or write for this check.
-    console.error({ event: 'today_figures_not_connected' })
+  if (stop?.kind === 'not_configured' || stop?.kind === 'paused') {
+    // No Shopify on the hub any more, or the hub is paused: nothing more to read or write for this check.
+    console.error({ event: 'today_figures_not_connected', why: stop.kind })
     return { done: true }
+  }
+  // Sales pages come oldest first (the hub's `sortKey: PROCESSED_AT`), so every day before the newest one counted is
+  // whole: store them, so the next check starts at the first day still unread. A re-armed scan that finishes rewrites
+  // the same values. (Refunds come in order id order, so a refunds scan stores nothing until it ends.)
+  const sales = state.sales
+  if (sales.s === 'reading' && !sales.scan.mixed) {
+    const newest = Object.keys(sales.scan.sums).sort().at(-1)
+    if (newest !== undefined && newest > sales.scan.from) for (const d of scanDays({ ...sales.scan, to: newest }, localDate)) writes.push(dayUpsert(db, 'sales', state.tz, d, now))
   }
   if (writes.length > 0) await db.batch(writes)
 

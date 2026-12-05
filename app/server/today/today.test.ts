@@ -501,14 +501,20 @@ describe('Today build 2, PR 3: the figures after the check, and the summary on r
     const off = await addSlot({ claimed: at('2026-06-01T11:00:00Z'), kind: 'manual' })
     await deliver(off, result(['a']), at('2026-06-01T11:03:00Z'), {}, hubWith([]))
     expect(figuresTasks()).toHaveLength(ends.length)
+    // A failed turn's own failure takes the slot's, but the store still isn't connected: no figures task (Fable's low on #946).
+    const crashedOff = await addSlot({ claimed: at('2026-06-01T12:00:00Z'), kind: 'manual' })
+    await deliver(crashedOff, null, at('2026-06-01T12:03:00Z'), { outcome: 'failed', failure: 'session_crashed' }, hubWith([]))
+    expect(figuresTasks()).toHaveLength(ends.length)
   })
 
-  it('no Shopify: the check clears the summary, so Today shows none', async () => {
+  it('no Shopify: the check clears the summary and the stored days, so Today shows none and another shop reads its own', async () => {
     await store(DAY, NOW - 60_000)
+    await db.prepare("INSERT INTO today_figure_days (local_date, tz, currency, sales_minor, sales_orders, read_at_ms) VALUES ('2026-05-30', 'America/New_York', 'USD', 1000, 1, 0)").run()
     expect((await todayStore({ db }).read(NOW)).summary).not.toBeNull()
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z'), kind: 'manual' })
     await deliver(s, result(['a']), at('2026-06-01T10:03:00Z'), {}, hubWith([]))
     expect((await todayStore({ db }).read(NOW)).summary).toBeNull()
+    expect((await db.prepare('SELECT COUNT(*) AS n FROM today_figure_days').first<{ n: number }>())?.n).toBe(0)
   })
 
   it('serves the newest summary up to 7 days after it was read, then null; a stored summary that does not parse throws', async () => {
