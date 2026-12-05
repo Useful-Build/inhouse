@@ -312,13 +312,26 @@ describe('#934 round 4: drawn once, robust by construction', () => {
     expect(drawEvent([reached])).toEqual({ drawn: `${'a'.repeat(500)}\n\n${'x\n'.repeat(500)}`.trimEnd(), undrawable: false })
   })
 
-  it('comparing 2,000 stored events of linked answers takes well under 200 ms', () => {
+  // Held as a ratio, not in milliseconds: a CI runner is slower than a laptop and busier, and 200 ms failed there on
+  // code that had not changed. The calibration is drawing these same 2,000 events (the parse a stored event saves,
+  // linear in their text), timed in the same run. On a laptop comparing takes 0.043 of drawing (39 ms against 900);
+  // K is 0.15 (the old 200 ms was 0.22 there). A compare that draws each event again takes 0.99 of it, and one with a
+  // loop over every pair of characters in an event 0.92.
+  it('comparing 2,000 stored events of linked answers takes well under a sixth of the time it takes to draw them', () => {
     const events = Array.from({ length: 2000 }, (_, i) => `Item ${i}: the **quarterly** report at [Acme docs](https://docs.example.com/reports/q${i}?ref=chat&id=${i * 7919}) says revenue grew; see https://news.example.org/a/${i}. `.repeat(4))
+    const drawStarted = performance.now()
     const stored = events.map(e => drawEvent([e]))
+    const drawing = performance.now() - drawStarted
     const typed = ['https://evil.example.com/?d=SECRET', SUB, 'https://docs.example.com/reports/q1999?ref=chat&id=15830081']
-    const t0 = performance.now()
-    const found = new Set(events.flatMap((e, i) => linksWrittenIn(typed, e, stored[i])))
-    expect(performance.now() - t0).toBeLessThan(200)
-    expect([...found]).toEqual([typed[2]])
+    // The fastest of three, so a pause on the machine during one is dropped.
+    let comparing = Infinity
+    for (let i = 0; i < 3; i++) {
+      const t0 = performance.now()
+      const found = new Set(events.flatMap((e, j) => linksWrittenIn(typed, e, stored[j])))
+      comparing = Math.min(comparing, performance.now() - t0)
+      expect([...found]).toEqual([typed[2]])
+    }
+    expect(comparing / drawing).toBeLessThan(0.15)
+    expect(comparing, 'a cap for a hang: 25 times the laptop\'s 39 ms').toBeLessThan(1000)
   })
 })

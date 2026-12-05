@@ -286,11 +286,25 @@ describe('P1b: an address that runs from one node into the next is a place', () 
   })
 })
 
-/** The fastest of up to three timed runs (it stops at the first one under `limit`): the work's own time, without a busy machine's pauses. */
-function fastest(limit: number, run: () => number): number {
-  let best = Infinity
-  for (let i = 0; i < 3 && best >= limit; i++) best = Math.min(best, run())
-  return best
+// Wall-clock guards here are held as a ratio. A CI runner is 1.3 to 2 times slower than a laptop and busier, so a limit
+// in milliseconds failed there on code that had not changed. Each guard times a calibration task in the same run (the
+// same input, with the work that could go wrong left out) and holds the guarded work to K times it; both slow down
+// together on a slow machine. The milliseconds that stay are a cap for a hang, 10 times the laptop's time or more.
+/** How long `run` takes, in milliseconds. */
+function timed(run: () => void): number {
+  const started = performance.now()
+  run()
+  return performance.now() - started
+}
+/** The fastest of three rounds of each task, taken turn about, so a pause on the machine falls on both or is dropped. */
+function fastestOf3(guarded: () => void, calibration: () => void): { guarded: number; calibration: number } {
+  let g = Infinity
+  let c = Infinity
+  for (let i = 0; i < 3; i++) {
+    c = Math.min(c, timed(calibration))
+    g = Math.min(g, timed(guarded))
+  }
+  return { guarded: g, calibration: c }
 }
 
 describe('P1b: many addresses in one run of characters', () => {
@@ -363,18 +377,18 @@ describe('P1b: many references to one definition', () => {
   })
   it('700 references to a 100,000-character address overflow before the drawn text (70 million characters) is built', () => {
     const text = `${'[a][x]'.repeat(700)}\n\n[x]: ${definition(100_000)}`
-    // It took about a second when each reference wrote the address out again; it is about 70 ms on a laptop now. That
-    // writing has no count to read (it is the parser's tree being read), so the clock is held: the fastest of up to
-    // three runs, against the one limit.
-    const took = fastest(500, () => {
-      const started = performance.now()
+    // That writing has no count to read (it is the parser's tree being read), so the clock is held, against the same
+    // scan of 7 references to the same address: the parse of the definition is most of both. On a laptop the 700 take
+    // 0.5 to 0.7 of the 7 (77 ms against 135: they overflow before the drawn text is built); K is 2. When each reference
+    // wrote the address out again, the 700 took 8 to 10 times the 7 (1.1 to 1.4 s).
+    const few = `${'[a][x]'.repeat(7)}\n\n[x]: ${definition(100_000)}`
+    const took = fastestOf3(() => {
       const scan = scanAddresses(text)
-      const ms = performance.now() - started
       expect(scan.overflow).toBe(true)
       expect(scan.candidates).toEqual([])
-      return ms
-    })
-    expect(took).toBeLessThan(500)
+    }, () => { expect(scanAddresses(few).overflow).toBe(false) })
+    expect(took.guarded / took.calibration).toBeLessThan(2)
+    expect(took.guarded, 'a cap for a hang: 25 times the laptop\'s 77 ms').toBeLessThan(2000)
   })
 })
 
@@ -422,14 +436,16 @@ describe('P1b: stacked list and quote markers are held to a depth the parse boun
   it('at the cap an address is still found', () => {
     expect(found(`${'- '.repeat(PARSE_MAX_DEPTH)}https://e.test/x`).map(p => p.at)).toEqual(['https://e.test/x'])
   })
-  // A wall-clock guard: the parser counts nothing, and its time against `parseCost`'s bound is what is held here. The
-  // fastest of up to three runs is held to the same limit, so a busy machine's pause on one run doesn't fail it.
-  it('at the cap the parser stays inside the bound: texts of stacked markers that fill the budget parse in under a quarter of its 3 seconds', () => {
-    const parse = (text: string) => fastest(750, () => {
-      const started = performance.now()
-      fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] })
-      return performance.now() - started
-    })
+  // The parser counts nothing, so its time is what is held: against its own time on the same number of characters of
+  // plain prose, which it reads in linear time. On a laptop a text of 100 stacked markers a line takes 2 to 26 times
+  // the prose (`- ` and `* ` 22 to 31 over ten runs, two at a time; `1. ` 8 to 11; `> ` 2 to 6); K is 50, and the old
+  // 750 ms was 60 to 120 times there. Past the cap the ratio grows with the
+  // depth: 65 to 80 times at 400 markers, 280 to 345 times at 2,000 (the depth the bound missed), so this fails if the
+  // cap goes. In milliseconds the slowest of these takes 330 on a laptop.
+  it('at the cap the parser stays inside the bound: texts of stacked markers that fill the budget parse in at most 50 times the time of as much plain prose', () => {
+    const parse = (text: string) => () => { fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }) }
+    const SENTENCE = 'The bottle keeps drinks cold for a day and is sold in three sizes. '
+    const prose = (length: number) => Array.from({ length: Math.ceil(length / SENTENCE.length) }, (_, i) => (i % 6 === 5 ? `${SENTENCE}\n\n` : SENTENCE)).join('').slice(0, length)
     for (const marker of ['- ', '* ', '1. ', '> ']) {
       const line = `${marker.repeat(PARSE_MAX_DEPTH)}x`
       // Lines with no blank line between them (one run), and paragraphs of one line: each as many as the budget takes.
@@ -438,7 +454,9 @@ describe('P1b: stacked list and quote markers are held to a depth the parse boun
         while (parseCost(Array.from({ length: lines * 2 }, () => line).join(join)) <= PARSE_BUDGET) lines *= 2
         const text = Array.from({ length: lines }, () => line).join(join)
         expect(parseCost(text)).toBeGreaterThan(PARSE_BUDGET / 5)
-        expect(parse(text)).toBeLessThan(750)
+        const took = fastestOf3(parse(text), parse(prose(text.length)))
+        expect(took.guarded / took.calibration, `${marker}x${lines}`).toBeLessThan(50)
+        expect(took.guarded, 'a cap for a hang: 15 times the laptop\'s slowest').toBeLessThan(5000)
       }
     }
   })
