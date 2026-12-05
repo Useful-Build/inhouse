@@ -309,7 +309,7 @@ describe('connected writes and script writes in the Actions line', () => {
     expect(acting).toContain('make a change through a write tool of a tool connected by address (Help desk (`desk_*`); each write tool is on the `actions` server under its own name)')
     expect(acting).not.toContain('Team notes')
     expect(acting).toContain(CONNECTED_WRITES_HEAD)
-    expect(acting).toContain("A member's call waits for an admin, unless an admin marked that tool \"members can approve\": then the member who asked approves their own call; no one else can. Don't guess who can approve one: tell the person it's in Approvals for whoever the tool's answer says it's waiting for (\"an admin\" or a name).")
+    expect(acting).toContain("A member's call waits for an admin, unless an admin marked that tool \"members can approve\": then the member who asked approves their own call; no one else can. Don't guess who can approve one: tell the person it's in Approvals for whoever the tool's answer says it's waiting for (\"an admin\", a name or \"the person\"); when that's the person you're helping, it's theirs to approve.")
     // #943: a member's card on the marked tool is theirs alone; never "a member can approve" (any member) or "for them" (an admins card).
     expect(acting).not.toMatch(/a member can (?:too|approve)|only an admin can approve it|Approvals for them/)
     expect(acting).toContain('then the member who asked approves their own call; no one else can')

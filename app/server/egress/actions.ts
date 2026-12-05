@@ -440,9 +440,9 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   }
   const actionId = r.action.id
   await d.rpc.askNoted(admitted.turnId, actionId)
-  const approver = await approverName(d.db, r.action)
-  const answerFor = (row: OutboxActionRow, note?: string) =>
-    toolAnswer(`${wordsFor(row, approver)}${note ? ` ${note}` : ''} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state })
+  // The name comes from the row being answered, read after any in-chat wait: a mark removed during the wait moves the card to the admins.
+  const answerFor = async (row: OutboxActionRow, note?: string) =>
+    toolAnswer(`${wordsFor(row, await approverName(d.db, row))}${note ? ` ${note}` : ''} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state })
   const store = d1Reports(d.db)
 
   if (isFinal(r.action.state)) return answerFor(r.action)

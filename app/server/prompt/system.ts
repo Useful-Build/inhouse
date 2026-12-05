@@ -59,7 +59,8 @@ import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
 // word, spreadsheet, slides) say the same.
 // v12 (Phase 9 P12): wording only. The connected tools' write words and the write tool's description no longer say only
 // an admin approves a call: a member's call waits for an admin, unless an admin marked that tool "members can approve"
-// (S-40), and then only the member who asked approves their own call. Nothing else moves.
+// (S-40), and then only the member who asked approves their own call; the words name "an admin", a name or "the person" as
+// whoever the tool's answer says it waits for. Nothing else moves.
 export const SYSTEM_PROMPT_VERSION = 12
 
 /**
