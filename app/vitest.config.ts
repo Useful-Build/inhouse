@@ -72,6 +72,8 @@ export default defineConfig({
           include: [
             'src/**/*.property.test.ts', 'src/**/*.test.ts', 'build-support/**/*.test.ts', 'e2e/support/**/*.test.ts',
             'ops/**/*.test.ts', 'shared/**/*.test.ts', 'evals/**/*.test.ts', 'scripts/**/*.test.mjs',
+            // The planted leak build-support/unhandled-errors.test.ts runs vitest on (CH-25); never in the suite itself.
+            ...(process.env.INHOUSE_LEAK_PROBE === '1' ? ['build-support/leak-probe/*.probe.ts'] : []),
           ],
           // P8's ops jobs import `cloudflare:test`, so they run in the `server` project.
           // The hub's two script tests use Node's built-in runner (node:test) and run in the `hub` CI job with `node --test`
