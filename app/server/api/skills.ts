@@ -22,7 +22,7 @@ import { apiError, apiJson } from '../http.ts'
 import type { Handler } from '../routes.ts'
 import type { BrandSkillListed, SkillReader } from '../brand-skills/store.ts'
 import { SKILLS } from '../skills/list.ts'
-import { ourSkillPage } from '../skills/pages.ts'
+import { ourSkillPage, ourSkillVersion } from '../skills/pages.ts'
 
 const SkillsAnswerSchema = z.array(SkillDefSchema)
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
@@ -56,7 +56,8 @@ export const listSkills: Handler = async c => {
   if (new URL(c.request.url).search !== '') return apiError('invalid')
   const may = changerOf(c)
   const brand = await storesOf(c).brandSkills.list(readerOf(c))
-  return apiJson(SkillsAnswerSchema.parse([...SKILLS, ...brand.map(s => brandSkillDef(s, may(s), memberIdOf(c)))]))
+  const ours = await Promise.all(SKILLS.map(async s => ({ ...s, version: await ourSkillVersion(s.n) })))
+  return apiJson(SkillsAnswerSchema.parse([...ours, ...brand.map(s => brandSkillDef(s, may(s), memberIdOf(c)))]))
 }
 
 /**
@@ -68,11 +69,11 @@ export const listSkills: Handler = async c => {
 export const readSkill: Handler = async c => {
   if (new URL(c.request.url).search !== '') return apiError('invalid')
   const modern = c.request.headers.get(SKILL_PAGE_HEADER) === SKILL_PAGE_SHAPE
-  const answer = ({ references, ...p }: { body: string | null; references?: SkillReference[]; tools: string[]; updatedAt: ReturnType<typeof instant> } & Record<string, unknown>) =>
-    apiJson(modern ? SkillPageSchema.parse({ ...p, references }) : SkillPageV1Schema.parse({ ...p, body: p.body ?? ENGINE_SKILL_LINE }))
+  const answer = ({ references, version, ...p }: { body: string | null; references?: SkillReference[]; version?: string; tools: string[]; updatedAt: ReturnType<typeof instant> } & Record<string, unknown>) =>
+    apiJson(modern ? SkillPageSchema.parse({ ...p, references, version }) : SkillPageV1Schema.parse({ ...p, body: p.body ?? ENGINE_SKILL_LINE }))
   const name = c.params.name ?? ''
   const ours = ourSkillPage(name)
-  if (ours) return answer({ body: ours.body, references: ours.references, tools: [], updatedAt: instant(ours.changedAtMs) })
+  if (ours) return answer({ body: ours.body, references: ours.references, version: await ourSkillVersion(name), tools: [], updatedAt: instant(ours.changedAtMs) })
   if (brandSkillNameProblem(name) !== null) return apiError('not_found')
   const s = await storesOf(c).brandSkills.get(name, readerOf(c))
   if (!s) return apiError('not_found')

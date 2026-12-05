@@ -280,7 +280,8 @@ export async function setSkillVisibility(db: SkillDatabase, i: { id: string; vis
   if (refused) return { refused }
   if (row.rev === i.ifRev && row.visibility === i.visibility) {
     const same = await db.prepare(`${LISTED} WHERE s.id = ?`).bind(i.id).first<BrandSkillListed>()
-    if (same) return { ok: same }
+    // The exact rev asked: a row another edit moved on between the two reads is a conflict, never an answer for this rev.
+    if (same?.rev === i.ifRev) return { ok: same }
   }
   if (row.rev === i.ifRev && i.visibility === 'private' && row.created_by === null) return { refused: 'no_owner' }
   // At the rev the person saw and a real change, the caps are all that's left.
