@@ -9,10 +9,10 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DiagramTheme } from './diagram-theme'
 
-const engine = vi.hoisted(() => ({ draws: [] as { source: string; id: string; dark: boolean }[] }))
+const engine = vi.hoisted(() => ({ draws: [] as { source: string; id: string; dark: boolean; scope: string }[] }))
 vi.mock('./diagram-engine', () => ({
-  drawDiagram: async (source: string, id: string, label: string, theme: DiagramTheme) => {
-    engine.draws.push({ source, id, dark: theme.dark })
+  drawDiagram: async (source: string, id: string, label: string, theme: DiagramTheme, scope: string) => {
+    engine.draws.push({ source, id, dark: theme.dark, scope })
     return `<svg role="img" aria-label="${label}" data-dark="${theme.dark}"></svg>`
   },
 }))
@@ -24,6 +24,7 @@ vi.mock('../../../ui', () => ({ IconButton: ({ label, onClick }: { label: string
 vi.mock('../copy', () => ({ copyText: () => undefined }))
 
 const { Markdown } = await import('./renderer')
+const { DiagramScopeContext } = await import('./diagram-scope')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -77,5 +78,17 @@ describe('a diagram in an answer', () => {
     await act(async () => root.render(createElement(Markdown, { text })))
     expect(card()?.getAttribute('data-state')).toBe('ready')
     expect(engine.draws).toHaveLength(2)
+  })
+
+  // P6 (#923 round 2): each chat's diagrams draw in a frame of their own, so the card says whose they are.
+  it("draws in its chat's frame (the page's outside a chat), and a chat of its own draws again", async () => {
+    const text = '```mermaid\nflowchart LR\n  C[Chat] --> F[Frame]\n```'
+    await show({ text })
+    await act(async () => root.render(createElement(DiagramScopeContext, { value: 'chat-2' }, createElement(Markdown, { text: `${text}\n\nnext` }))))
+    await flush()
+    expect(engine.draws.map(d => d.scope)).toEqual(['page'])
+    await act(async () => root.render(createElement(DiagramScopeContext, { value: 'chat-3' }, createElement(Markdown, { text: text.replace('Chat', 'Other') }))))
+    await flush()
+    expect(engine.draws.map(d => d.scope)).toEqual(['page', 'chat-3'])
   })
 })

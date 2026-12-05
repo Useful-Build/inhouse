@@ -4,6 +4,7 @@ import { expect, fxFor, test } from './support/fx.js'
 import type { Locator, Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { atRest } from './states.js'
+import { settleAnimations } from './support/settle-animations.js'
 
 const OUT = process.env.VERIFY_DIR ?? 'e2e-artifacts'
 // The demo has no Notifications, Stage and plan, Who approves what or Run limits page since decision A13 (option B).
@@ -148,7 +149,12 @@ for (const width of [1440, 390]) {
       await page.mouse.click(width - 5, 5)
 
       await page.evaluate(() => { location.hash = '#/chats/refunds' })
-      await page.getByRole('button', { name: 'More' }).first().click({ force: true })
+      // The message's own row, hovered the way a person reaches it, then a plain click (no `force`: the click must find
+      // the button visible, still and uncovered).
+      const message = page.locator('[data-chat-msg]').filter({ has: page.getByRole('button', { name: 'More', exact: true }) }).first()
+      await message.hover()
+      await settleAnimations(page)
+      await message.getByRole('button', { name: 'More', exact: true }).click()
       await fits(page.getByRole('menu', { name: 'Message actions' }), 'message actions menu')
     })
   })

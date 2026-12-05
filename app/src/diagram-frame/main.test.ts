@@ -150,4 +150,15 @@ describe("the diagram frame's script", () => {
     await answer
     expect(mermaid.render).toHaveBeenCalledTimes(1)
   })
+
+  // P6: the app asks after a load whether this page still holds the port (screens/chat/markdown/diagram-frame.ts).
+  it('answers a check at once with "here", draws nothing for it, and takes a check in no other shape', async () => {
+    const posted = await load()
+    port = (posted.mock.calls[0] as unknown as [unknown, string, MessagePort[]])[2][0]
+    port!.postMessage({ type: 'inhouse:diagram:check', extra: 1 })
+    const here = nextAnswer()
+    port!.postMessage({ type: 'inhouse:diagram:check' })
+    expect(await here).toEqual({ type: 'inhouse:diagram:here' })
+    expect(mermaid.render).not.toHaveBeenCalled()
+  })
 })

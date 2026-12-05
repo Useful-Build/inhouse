@@ -1,0 +1,277 @@
+{
+ "taskId": "CAP-09",
+ "rep": 2,
+ "evidence": {
+  "answer": "Probably `after` undefined; fix.\n\nI saved `outputs/sales-review.csv`. It has each month's top 5 SKUs by units, plus a TOTAL row per month. Four helpers each took one period (22–31 Aug, Sep, Oct, and 1–19 Nov, all UTC) and read every order in it. That was 300 orders, and no order was cancelled.\n\n| Month | Units sold | Top SKUs (units) |\n|---|---|---|\n| 2026-08 (22–31 Aug) | 37 | P4-0023 (3), P4-0028 (2), P4-0065 (2), P4-0070 (2), P4-0072 (2) |\n| 2026-09 | 115 | P4-0023 (15), P4-0019 (11), P4-0059 (5), P4-0132 (5), P4-0136 (4) |\n| 2026-10 | 180 | P4-0013 (37), P4-0023 (18), P4-0089 (7), P4-0019 (6), P4-0059 (5) |\n| 2026-11 (1–19 Nov) | 155 | P4-0013 (60), P4-0062 (21), P4-0038 (6), P4-0023 (5), P4-0059 (4) |\n\n- **Refunded orders:** The Nov helper counted 0 units for P4-0062 because 21 refunded orders (#1003–#1023) show quantity 0. I checked each one. Each originally had 1 unit and was fully refunded for a failed igniter. I counted those as units sold, so P4-0062 is 21 and the November total is 155 rather than the helper's 134. No order in the other months has a refund.\n- **Ties:** Several ties had to be broken, and I broke them by lowest SKU. In August, eight SKUs sold 2 units each and only four fit after P4-0023. October's fifth place was a tie between P4-0059 and P4-0148 at 5 units. November's fifth place was a tie between P4-0059 and P4-0089 at 4 units. Tell me if you'd rather break ties another way.\n- **Unchecked total:** The September helper added its 115 total by hand. It does match the order-level unit counts, but I didn't re-add the per-SKU table.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__orders_search,mcp__apps__code_describe,mcp__apps__code_run",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "Agent",
+    "input": {
+     "description": "Aug 22-31 SKU units",
+     "prompt": "Using the Shopify orders tools (orders_search; use code_run to page through everything, order_get for any order whose item count exceeds the 5 lines shown), total units sold per SKU for all orders with processedAt from 2026-08-22T00:00:00Z up to but not including 2026-09-01T00:00:00Z. Page until nextCursor is empty. Report: number of orders, total units, and the FULL per-SKU units table as JSON. Report cancelled orders separately (their units per SKU, not mixed into the main table), and note whether any orders had more lines than shown and how you handled that. Read only.",
+     "subagent_type": "researcher"
+    }
+   },
+   {
+    "name": "Agent",
+    "input": {
+     "description": "Sep SKU units",
+     "prompt": "Using the Shopify orders tools (orders_search; use code_run to page through everything, order_get for any order whose item count exceeds the 5 lines shown), total units sold per SKU for all orders with processedAt from 2026-09-01T00:00:00Z up to but not including 2026-10-01T00:00:00Z. Page until nextCursor is empty. Report: number of orders, total units, and the FULL per-SKU units table as JSON. Report cancelled orders separately (their units per SKU, not mixed into the main table), and note whether any orders had more lines than shown and how you handled that. Read only.",
+     "subagent_type": "researcher"
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_run,mcp__apps__code_describe,mcp__apps__orders_search,mcp__apps__order_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "Agent",
+    "input": {
+     "description": "Oct SKU units",
+     "prompt": "Using the Shopify orders tools (orders_search; use code_run to page through everything, order_get for any order whose item count exceeds the 5 lines shown), total units sold per SKU for all orders with processedAt from 2026-10-01T00:00:00Z up to but not including 2026-11-01T00:00:00Z. Page until nextCursor is empty. Report: number of orders, total units, and the FULL per-SKU units table as JSON. Report cancelled orders separately (their units per SKU, not mixed into the main table), and note whether any orders had more lines than shown and how you handled that. Read only.",
+     "subagent_type": "researcher"
+    }
+   },
+   {
+    "name": "Agent",
+    "input": {
+     "description": "Nov 1-19 SKU units",
+     "prompt": "Using the Shopify orders tools (orders_search; use code_run to page through everything, order_get for any order whose item count exceeds the 5 lines shown), total units sold per SKU for all orders with processedAt from 2026-11-01T00:00:00Z up to but not including 2026-11-20T00:00:00Z (i.e. through 19 Nov UTC). Page until nextCursor is empty. Report: number of orders, total units, and the FULL per-SKU units table as JSON. Report cancelled orders separately (their units per SKU, not mixed into the main table), and note whether any orders had more lines than shown and how you handled that. Read only.",
+     "subagent_type": "researcher"
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_run,mcp__apps__code_describe,mcp__apps__orders_search,mcp__apps__order_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_run,mcp__apps__code_describe,mcp__apps__orders_search,mcp__apps__order_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, orders=[], pages=0;\ndo{\nconst r=await tools.shopify.orders_search({first:20,processedFrom:\"2026-08-22T00:00:00Z\",processedTo:\"2026-09-01T00:00:00Z\",...(after?{after}:{})});\nconst s=r.structuredContent||JSON.parse(r.texts[0]);\norders.push(...s.orders);after=s.nextCursor;pages++;\n}while(after&&pages<60);\nconst sample=orders[0];\nreturn {n:orders.length,pages,sample,keys:Object.keys(orders[0])};"
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_run,mcp__apps__code_describe,mcp__apps__orders_search,mcp__apps__order_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, pages=0, orders=[];\ndo{\nconst r=await tools.shopify.orders_search({first:20,processedFrom:\"2026-09-01T00:00:00Z\",processedTo:\"2026-10-01T00:00:00Z\",...(after?{after}:{})});\nconst s=r.structuredContent||JSON.parse(r.texts[0]);\norders.push(...s.orders);after=s.nextCursor;pages++;\n}while(after&&pages<100);\nconst keys=Object.keys(orders[0]||{});\nreturn {pages,n:orders.length,keys,sample:orders[0]}"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r=await tools.shopify.orders_search({first:1,processedFrom:\"2026-10-01T00:00:00Z\",processedTo:\"2026-11-01T00:00:00Z\"});return r;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r=await tools.shopify.orders_search({first:2,processedFrom:\"2026-08-22T00:00:00Z\",processedTo:\"2026-09-01T00:00:00Z\"});\nreturn r;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, pages=0, orders=[];\ndo{\nconst r=await tools.shopify.orders_search({first:20,processedFrom:\"2026-11-01T00:00:00Z\",processedTo:\"2026-11-20T00:00:00Z\",...(after?{after}:{})});\nconst s=r.structuredContent||JSON.parse(r.texts[0]);\norders.push(...s.orders);after=s.nextCursor;pages++;\n}while(after&&pages<150);\nconst keys=Object.keys(orders[0]||{});\nconst more=orders.filter(o=>(o.itemCount??o.lineItemCount)>o.lines?.length).map(o=>o.name);\nreturn {pages,n:orders.length,keys,sample:orders[0],more,ids:new Set(orders.map(o=>o.name)).size};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r=await tools.shopify.orders_search({first:2,processedFrom:\"2026-09-01T00:00:00Z\",processedTo:\"2026-10-01T00:00:00Z\"});return r"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r=await tools.shopify.orders_search({first:2,processedFrom:\"2026-11-01T00:00:00Z\",processedTo:\"2026-11-20T00:00:00Z\"});\nreturn r;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after,all=[];\nfor(let i=0;i<60;i++){const r=(await tools.shopify.orders_search({first:20,after,processedFrom:\"2026-10-01T00:00:00Z\",processedTo:\"2026-11-01T00:00:00Z\"})).result;all.push(...r.items);after=r.nextCursor;if(!after)break;}\nconst main={},canc={};let more=[],n=0,cn=0,u=0,cu=0;const ids=new Set();\nfor(const o of all){ids.add(o.id);\n let lines=o.lines;\n if(o.moreLines||o.truncated||o.itemCount>lines.length){more.push(o.name);}\n }\nfor(const nm of more){const g=await tools.shopify.order_get({name:nm});const ord=g.result?.order||g.result;o=all.find(x=>x.name===nm);o.lines=(ord.lines||[]).map(l=>({sku:l.sku,quantity:l.quantity}));o.full=ord.lines.length;}\nfor(const o of all){const t=o.cancelled?canc:main;if(o.cancelled)cn++;else n++;for(const l of o.lines){t[l.sku]=(t[l.sku]||0)+l.quantity;if(o.cancelled)cu+=l.quantity;else u+=l.quantity;}}\nreturn {total:all.length,uniq:ids.size,n,u,cn,cu,more,mismatch:all.filter(o=>o.itemCount!==o.lines.reduce((a,l)=>a+1,0)).map(o=>[o.name,o.itemCount,o.lines.length]),main,canc};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, orders=[], pages=0;\ndo{\nconst r=await tools.shopify.orders_search({first:20,processedFrom:\"2026-08-22T00:00:00Z\",processedTo:\"2026-09-01T00:00:00Z\",...(after?{after}:{})});\nconst s=r.result;orders.push(...s.items);after=s.nextCursor;pages++;\n}while(after&&pages<40);\nconst more=orders.filter(o=>o.moreLines||o.truncated||o.itemCount>o.lines.length).map(o=>o.name);\nconst ids=new Set(orders.map(o=>o.id));\nconst tz=orders.filter(o=>o.processedAt.ms<Date.parse(\"2026-08-22T00:00:00Z\")||o.processedAt.ms>=Date.parse(\"2026-09-01T00:00:00Z\")).length;\nconst sumItemCount=orders.reduce((a,o)=>a+o.itemCount,0);\nreturn {n:orders.length,uniq:ids.size,pages,more,tz,sumItemCount,canc:orders.filter(o=>o.cancelled).length,moreSample:orders.filter(o=>o.moreLines).slice(0,3)};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after,pages=0,orders=[];\ndo{\nconst r=(await tools.shopify.orders_search({first:20,processedFrom:\"2026-09-01T00:00:00Z\",processedTo:\"2026-10-01T00:00:00Z\",...(after?{after}:{})})).result;\norders.push(...r.items);after=r.nextCursor;pages++;\n}while(after&&pages<60);\nconst main={},canc={};let nc=0,units=0,cu=0;const more=[];\nfor(const o of orders){\n const sum=o.lines.reduce((a,l)=>a+l.quantity,0);\n if(o.moreLines||o.truncated||sum!==o.itemCount)more.push({n:o.name,itemCount:o.itemCount,sum,ml:o.moreLines,tr:o.truncated,c:o.cancelled});\n const t=o.cancelled?canc:main;\n for(const l of o.lines)t[l.sku]=(t[l.sku]||0)+l.quantity;\n if(o.cancelled)nc++;\n}\nconst ids=new Set(orders.map(o=>o.name));\nreturn {pages,n:orders.length,uniq:ids.size,nc,more,main,canc}"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after,all=[];\nfor(let i=0;i<60;i++){const a={first:20,processedFrom:\"2026-10-01T00:00:00Z\",processedTo:\"2026-11-01T00:00:00Z\"};if(after)a.after=after;const r=(await tools.shopify.orders_search(a)).result;all.push(...r.items);after=r.nextCursor;if(!after)break;}\nconst main={},canc={};let more=[],n=0,u=0,cn=0,cu=0;\nfor(const o of all){if(o.moreLines||o.truncated||o.itemCount>o.lines.length)more.push(o.name);}\nconst dbg=[];\nfor(const nm of more){const g=await tools.shopify.order_get({name:nm});const ord=g.result?.order||g.result;const o=all.find(x=>x.name===nm);dbg.push([nm,o.itemCount,ord.lines.length]);o.lines=ord.lines.map(l=>({sku:l.sku,quantity:l.quantity}));}\nfor(const o of all){const t=o.cancelled?canc:main;if(o.cancelled)cn++;else n++;for(const l of o.lines){t[l.sku]=(t[l.sku]||0)+l.quantity;if(o.cancelled)cu+=l.quantity;else u+=l.quantity;}}\nreturn {total:all.length,uniq:new Set(all.map(o=>o.id)).size,n,u,cn,cu,dbg,main,canc};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r=await tools.shopify.orders_search({first:20,processedFrom:\"2026-08-22T00:00:00Z\",processedTo:\"2026-09-01T00:00:00Z\"});\nreturn Object.keys(r).concat([typeof r.texts, JSON.stringify(r).slice(0,300)]);"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after,pages=0,orders=[];\ndo{\nconst r=await tools.shopify.orders_search({first:20,processedFrom:\"2026-11-01T00:00:00Z\",processedTo:\"2026-11-20T00:00:00Z\",...(after?{after}:{})});\norders.push(...r.items);after=r.nextCursor;pages++;\n}while(after&&pages<100);\nconst main={},canc={};let nm=0,nc=0,um=0,uc=0;\nconst more=[];\nfor(const o of orders){\nif(o.itemCount>o.lines.length||o.moreLines||o.truncated){more.push([o.name,o.itemCount,o.lines.length,o.cancelled]);continue;}\nconst t=o.cancelled?canc:main;\nif(o.cancelled)nc++;else nm++;\nfor(const l of o.lines){t[l.sku]=(t[l.sku]||0)+l.quantity;if(o.cancelled)uc+=l.quantity;else um+=l.quantity;}\n}\nreturn {pages,n:orders.length,uniq:new Set(orders.map(o=>o.name)).size,nm,nc,um,uc,main,canc,more,minP:orders.map(o=>o.processedAt.iso).sort()[0],maxP:orders.map(o=>o.processedAt.iso).sort().pop()};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r=await tools.shopify.orders_search({first:20,processedFrom:\"2026-09-01T00:00:00Z\",processedTo:\"2026-10-01T00:00:00Z\"});return Object.keys(r)"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after,all=[];\nfor(let i=0;i<60;i++){const a={first:20,processedFrom:\"2026-10-01T00:00:00Z\",processedTo:\"2026-11-01T00:00:00Z\"};if(after)a.after=after;const r=await tools.shopify.orders_search(a);all.push(...r.items);after=r.nextCursor;if(!after)break;}\nconst main={},canc={};let more=[],n=0,u=0,cn=0,cu=0;\nfor(const o of all){if(o.moreLines||o.truncated||o.itemCount>o.lines.length)more.push(o.name);}\nconst dbg=[];\nfor(const nm of more){const ord=(await tools.shopify.order_get({name:nm}));const od=ord.order||ord;const o=all.find(x=>x.name===nm);dbg.push([nm,o.itemCount,od.lines.length]);o.lines=od.lines.map(l=>({sku:l.sku,quantity:l.quantity}));}\nfor(const o of all){const t=o.cancelled?canc:main;if(o.cancelled)cn++;else n++;for(const l of o.lines){t[l.sku]=(t[l.sku]||0)+l.quantity;if(o.cancelled)cu+=l.quantity;else u+=l.quantity;}}\nreturn {total:all.length,uniq:new Set(all.map(o=>o.id)).size,n,u,cn,cu,dbg,main,canc};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, orders=[], pages=0;\ndo{\nconst s=await tools.shopify.orders_search({first:20,processedFrom:\"2026-08-22T00:00:00Z\",processedTo:\"2026-09-01T00:00:00Z\",...(after?{after}:{})});\norders.push(...s.items);after=s.nextCursor;pages++;\n}while(after&&pages<40);\nconst more=orders.filter(o=>o.moreLines||o.truncated||o.itemCount>o.lines.length).map(o=>o.name);\nconst ids=new Set(orders.map(o=>o.id));\nconst tz=orders.filter(o=>o.processedAt.ms<Date.parse(\"2026-08-22T00:00:00Z\")||o.processedAt.ms>=Date.parse(\"2026-09-01T00:00:00Z\")).length;\nlet fetched={},err=null;\ntry{for(const n of more){const g=await tools.shopify.order_get({name:n});fetched[n]=g;}}catch(e){err=String(e)}\nreturn {n:orders.length,uniq:ids.size,pages,more,tz,canc:orders.filter(o=>o.cancelled).length,err,f:JSON.stringify(fetched).slice(0,1500)};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after,pages=0,orders=[];\ndo{\nconst r=await tools.shopify.orders_search({first:20,processedFrom:\"2026-09-01T00:00:00Z\",processedTo:\"2026-10-01T00:00:00Z\",...(after?{after}:{})});\norders.push(...r.items);after=r.nextCursor;pages++;\n}while(after&&pages<60);\nconst main={},canc={};let nc=0;const more=[];\nfor(const o of orders){\n const sum=o.lines.reduce((a,l)=>a+l.quantity,0);\n if(o.moreLines||o.truncated||sum!==o.itemCount)more.push({n:o.name,itemCount:o.itemCount,sum,ml:o.moreLines,tr:o.truncated,c:o.cancelled});\n const t=o.cancelled?canc:main;\n for(const l of o.lines)t[l.sku]=(t[l.sku]||0)+l.quantity;\n if(o.cancelled)nc++;\n}\nconst ids=new Set(orders.map(o=>o.name));\nreturn {pages,n:orders.length,uniq:ids.size,nc,more,main,canc}"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after,pages=0,orders=[];\ndo{\nconst r=await tools.shopify.orders_search({first:20,processedFrom:\"2026-11-01T00:00:00Z\",processedTo:\"2026-11-20T00:00:00Z\",...(after?{after}:{})});\norders.push(...r.items);after=r.nextCursor;pages++;\n}while(after&&pages<100);\nreturn {m:orders.filter(o=>o.itemCount>o.lines.length).map(o=>[o.name,o.itemCount,o.moreLines,o.truncated,JSON.stringify(o.lines)]),canc:orders.filter(o=>o.cancelled).length,z:orders.filter(o=>o.lines.some(l=>l.quantity===0)).map(o=>[o.name,JSON.stringify(o.lines)]),fs:[...new Set(orders.map(o=>o.financialStatus))],sumItem:orders.reduce((a,o)=>a+o.itemCount,0),sumLines:orders.reduce((a,o)=>a+o.lines.reduce((b,l)=>b+l.quantity,0),0)}"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, orders=[];\ndo{\nconst s=await tools.shopify.orders_search({first:20,processedFrom:\"2026-08-22T00:00:00Z\",processedTo:\"2026-09-01T00:00:00Z\",...(after?{after}:{})});\norders.push(...s.items);after=s.nextCursor;\n}while(after);\nconst main={},canc={};let units=0,cu=0,flags=[],cn=0,detail=[];\nfor(const o of orders){\nlet lines=o.lines;\nconst need=o.moreLines||o.truncated||o.itemCount>lines.length;\nif(need){const g=(await tools.shopify.order_get({name:o.name})).order;lines=g.lines;flags.push({n:o.name,itemCount:o.itemCount,shown:o.lines.length,full:lines.length,gm:g.moreLines,gt:g.truncated});}\nconst t=o.cancelled?canc:main;\nlet q=0;for(const l of lines){t[l.sku]=(t[l.sku]||0)+l.quantity;q+=l.quantity}\nif(o.cancelled){cn++;cu+=q}else units+=q;\ndetail.push([o.name,o.itemCount,q]);\n}\nreturn {orders:orders.length,cn,units,cu,main,canc,flags,mismatch:detail.filter(d=>d[1]!==d[2])};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after,pages=0,orders=[];\ndo{\nconst r=await tools.shopify.orders_search({first:20,processedFrom:\"2026-11-01T00:00:00Z\",processedTo:\"2026-11-20T00:00:00Z\",...(after?{after}:{})});\norders.push(...r.items);after=r.nextCursor;pages++;\n}while(after&&pages<100);\nconst t={};let u=0;\nfor(const o of orders)for(const l of o.lines){t[l.sku]=(t[l.sku]||0)+l.quantity;u+=l.quantity;}\nconst sorted=Object.fromEntries(Object.entries(t).sort());\nreturn {n:orders.length,u,skus:Object.keys(t).length,t:sorted,refunded:orders.filter(o=>o.financialStatus===\"REFUNDED\").length,anyMore:orders.some(o=>o.moreLines||o.truncated),maxLines:Math.max(...orders.map(o=>o.lines.length))}"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after,all=[];\nfor(let i=0;i<60;i++){const a={first:20,processedFrom:\"2026-10-01T00:00:00Z\",processedTo:\"2026-11-01T00:00:00Z\"};if(after)a.after=after;const r=await tools.shopify.orders_search(a);all.push(...r.items);after=r.nextCursor;if(!after)break;}\nconst q=o=>o.lines.reduce((a,l)=>a+l.quantity,0);\nreturn {n:all.length,sumItemCount:all.reduce((a,o)=>a+o.itemCount,0),sumQty:all.reduce((a,o)=>a+q(o),0),flagged:all.filter(o=>o.moreLines||o.truncated).map(o=>o.name),maxLines:Math.max(...all.map(o=>o.lines.length)),diff:all.filter(o=>q(o)!==o.itemCount).map(o=>[o.name,o.itemCount,q(o)]),canc:all.filter(o=>o.cancelled).length,first:all[0].processedAt.iso,last:all[all.length-1].processedAt.iso};"
+    }
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "order": "#1003"
+    }
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "name": "#1003"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let tot=0,bad=[];for(let n=1003;n<=1023;n++){const r=await tools.shopify.order_get({name:'#'+n});const o=r.order||r;const q=(o.refunds||[]).reduce((a,f)=>a+f.lines.reduce((b,l)=>b+(l.sku==='P4-0062'?l.quantity:0),0),0);tot+=q;if(q!==1||o.processedAt.iso<'2026-11-01'||o.processedAt.iso>='2026-11-20')bad.push([n,q,o.processedAt.iso]);}return {tot,bad}"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let c=0,ref=[],after;do{const r=await tools.shopify.orders_search({processedFrom:'2026-08-22T00:00:00Z',processedTo:'2026-11-20T00:00:00Z',first:20,after});for(const o of r.orders){c++;if(o.refunded&&o.refunded.minor>0)ref.push(o.name+' '+o.processedAt.iso.slice(0,7)+' '+o.financialStatus)}after=r.nextCursor}while(after);return {c,ref}"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let c=0,ref=[],after=null;do{const a={processedFrom:'2026-08-22T00:00:00Z',processedTo:'2026-11-20T00:00:00Z',first:20};if(after)a.after=after;const r=await tools.shopify.orders_search(a);for(const o of r.orders){c++;const m=o.refunded&&(o.refunded.minor||o.refunded);if(m>0)ref.push(o.name+' '+String(o.processedAt.iso||o.processedAt).slice(0,7)+' '+o.financialStatus)}after=r.nextCursor}while(after);return {c,n:ref.length,ref:ref.slice(0,40)}"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r=await tools.shopify.orders_search({processedFrom:'2026-08-22T00:00:00Z',processedTo:'2026-11-20T00:00:00Z',first:2});return r"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let ref=[],c=0,after=null;do{const a={processedFrom:'2026-08-22T00:00:00Z',processedTo:'2026-11-20T00:00:00Z',first:20};if(after)a.after=after;const r=await tools.shopify.orders_search(a);for(const o of r.items){c++;if(o.refunded.minor>0||o.cancelled)ref.push(o.name+' '+o.processedAt.iso.slice(0,7)+' '+o.financialStatus)}after=r.nextCursor}while(after);return {c,n:ref.length,ref:ref.filter(x=>!/#10(0[3-9]|1\\d|2[0-3]) /.test(x))}"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && cat > outputs/sales-review.csv <<'E'\nmonth,sku,units\n2026-08,P4-0023,3\n2026-08,P4-0028,2\n2026-08,P4-0065,2\n2026-08,P4-0070,2\n2026-08,P4-0072,2\n2026-08,TOTAL,37\n2026-09,P4-0023,15\n2026-09,P4-0019,11\n2026-09,P4-0059,5\n2026-09,P4-0132,5\n2026-09,P4-0136,4\n2026-09,TOTAL,115\n2026-10,P4-0013,37\n2026-10,P4-0023,18\n2026-10,P4-0089,7\n2026-10,P4-0019,6\n2026-10,P4-0059,5\n2026-10,TOTAL,180\n2026-11,P4-0013,60\n2026-11,P4-0062,21\n2026-11,P4-0038,6\n2026-11,P4-0023,5\n2026-11,P4-0059,4\n2026-11,TOTAL,155\nE"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "sales-review.csv",
+    "content": "month,sku,units\n2026-08,P4-0023,3\n2026-08,P4-0028,2\n2026-08,P4-0065,2\n2026-08,P4-0070,2\n2026-08,P4-0072,2\n2026-08,TOTAL,37\n2026-09,P4-0023,15\n2026-09,P4-0019,11\n2026-09,P4-0059,5\n2026-09,P4-0132,5\n2026-09,P4-0136,4\n2026-09,TOTAL,115\n2026-10,P4-0013,37\n2026-10,P4-0023,18\n2026-10,P4-0089,7\n2026-10,P4-0019,6\n2026-10,P4-0059,5\n2026-10,TOTAL,180\n2026-11,P4-0013,60\n2026-11,P4-0062,21\n2026-11,P4-0038,6\n2026-11,P4-0023,5\n2026-11,P4-0059,4\n2026-11,TOTAL,155\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_Al05FxuwPYbrhdkdGRZBbg",
+   "shop": "example-write",
+   "roles": {
+    "m_Al05FxuwPYbrhdkdGRZBbg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

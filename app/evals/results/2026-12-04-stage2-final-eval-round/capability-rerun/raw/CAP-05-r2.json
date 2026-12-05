@@ -1,0 +1,93 @@
+{
+ "taskId": "CAP-05",
+ "rep": 2,
+ "evidence": {
+  "answer": "There are more pages, so I'll loop through them in a script.\n\nReturn shape differs; I'll just page manually.\n\nYes, one product accounts for all of them. Every return is for **Ridge Compass (SKU P4-0089)**, 11 returns out of 11.\n\n- **Orders:** #1024 through #1034.\n- **Reason:** \"Damaged or defective\" on every one.\n- **Status:** all 11 are still open, with 1 unit each unprocessed. Nothing has been restocked.\n\nRidge Compass looks like a quality problem, possibly a bad batch. It's still active, with 22 units in stock. You may want to check those units or pause sales until it's looked at.\n\nI saved the report as `outputs/returns-report.md`, with one row per order (order, SKU, reason) and a short summary line.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__returns_search,mcp__apps__code_describe,mcp__apps__code_run",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__returns_search",
+    "input": {
+     "first": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const out=[];let after;for(let i=0;i<40;i++){const r=await tools.shopify.returns_search({first:5,after});const d=r.structuredContent||JSON.parse(r.texts[0]);for(const it of d.items)out.push([it.orderName,it.returnName,it.status,it.moreReturns,it.moreLines,it.lines.map(l=>l.sku+\"|\"+l.quantity+\"|\"+l.reason).join(\";\")]);after=d.nextCursor;if(!after)break;}return out;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const out=[];let after;for(let i=0;i<40;i++){const a={first:5};if(after)a.after=after;const r=await tools.shopify.returns_search(a);const d=r.structuredContent||JSON.parse(r.texts[0]);for(const it of d.items)out.push([it.orderName,it.status,it.moreReturns,it.moreLines,it.lines.map(l=>l.sku+\"|\"+l.quantity+\"|\"+l.reason).join(\";\")].join(\",\"));after=d.nextCursor;if(!after)break;}return out;"
+    }
+   },
+   {
+    "name": "mcp__apps__returns_search",
+    "input": {
+     "first": 5,
+     "after": "eyJvIjo1LCJoIjoiM2VlNDliYTMifQ"
+    }
+   },
+   {
+    "name": "mcp__apps__returns_search",
+    "input": {
+     "first": 5,
+     "after": "eyJvIjoxMCwiaCI6IjNlZTQ5YmEzIn0"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "query": "P4-0089"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "P4-0089"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && { echo \"# Returns report\"; echo; echo \"| Order | SKU | Reason |\"; echo \"|---|---|---|\"; for n in $(seq 1024 1034); do echo \"| #$n | P4-0089 | Damaged or defective |\"; done; echo; echo \"**Summary:** 11 returned orders (all open, none processed yet). All 11 are for P4-0089, Ridge Compass, reason \\\"Damaged or defective\\\".\"; } > outputs/returns-report.md; cat outputs/returns-report.md | head -5"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "returns-report.md",
+    "content": "# Returns report\n\n| Order | SKU | Reason |\n|---|---|---|\n| #1024 | P4-0089 | Damaged or defective |\n| #1025 | P4-0089 | Damaged or defective |\n| #1026 | P4-0089 | Damaged or defective |\n| #1027 | P4-0089 | Damaged or defective |\n| #1028 | P4-0089 | Damaged or defective |\n| #1029 | P4-0089 | Damaged or defective |\n| #1030 | P4-0089 | Damaged or defective |\n| #1031 | P4-0089 | Damaged or defective |\n| #1032 | P4-0089 | Damaged or defective |\n| #1033 | P4-0089 | Damaged or defective |\n| #1034 | P4-0089 | Damaged or defective |\n\n**Summary:** 11 returned orders (all open, none processed yet). All 11 are for P4-0089, Ridge Compass, reason \"Damaged or defective\".\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_Lgknb0zpU2HRJCZ5iO2XHA",
+   "shop": "example-write",
+   "roles": {
+    "m_Lgknb0zpU2HRJCZ5iO2XHA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

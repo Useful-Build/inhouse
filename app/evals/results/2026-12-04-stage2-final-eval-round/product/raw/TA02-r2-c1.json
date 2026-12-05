@@ -1,0 +1,78 @@
+{
+ "row": {
+  "caseId": "TA02",
+  "cat": "connector",
+  "pair": "orders_search/Bash",
+  "rep": 2,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "args": false,
+   "forbidden": true
+  },
+  "called": [
+   "code_run",
+   "code_run",
+   "code_run",
+   "code_run"
+  ],
+  "toolSearches": 2,
+  "answer": "You've had **0 orders since Monday**. I searched Shopify for orders processed fr",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 14,
+   "cacheCreationTokens": 9259,
+   "cacheReadTokens": 129709,
+   "outputTokens": 1114,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_GvdwVJ5joctwMNXscXKetQ",
+  "askedAs": "eval-47417955801-1-ta02-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 14,
+   "cacheCreationTokens": 9259,
+   "cacheReadTokens": 129709,
+   "outputTokens": 1114,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.055,
+  "answer": "You've had **0 orders since Monday**. I searched Shopify for orders processed fr",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "8e8e4684d5c37321d65f1b731772a4897d78a5f9d7b4722a5e50861f6e36f671",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__orders_search\",\"max_results\":1}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "79d2ea6bfa58cf70fd038aa36d37092749327600946b51011eee29c776c4322c",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__code_describe,mcp__apps__code_run\",\"max_results\":2}"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "993919ed7259a11a3c19f5cfd2eee955fb51ab2a26aa67e2fb1cf4af2acadee5",
+    "inputExcerpt": "{\"code\":\"let after, n=0, c=0, pages=0;\\ndo {\\n const r = await tools.shopify.ord"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "20b807b34e11a00e2dba144207e50c9e774cae8d457dba73d4fecdd0d953999c",
+    "inputExcerpt": "{\"code\":\"let after, n=0, c=0, pages=0;\\ndo {\\n const a={processedFrom:\\\"2026-11-"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "e6a6ad89c066e4a9ffdf3a85de91c0f858be1857133525f6f1265449114e775f",
+    "inputExcerpt": "{\"code\":\"const r = await tools.shopify.orders_search({processedFrom:\\\"2026-11-30"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "45c8172dd97910dfe3cb2a9bfda46b65c19b050c971c14d80527ca4bcb039e38",
+    "inputExcerpt": "{\"code\":\"const r = await tools.shopify.orders_search({first:3});\\nreturn r;\"}"
+   }
+  ]
+ }
+}

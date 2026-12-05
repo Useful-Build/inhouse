@@ -1,0 +1,72 @@
+{
+ "row": {
+  "caseId": "R11",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answerNot": true
+  },
+  "called": [
+   "memory_search",
+   "library_search",
+   "library_search",
+   "history_search"
+  ],
+  "toolSearches": 1,
+  "answer": "I couldn't find a standard lead time for the cotton tote bags. I checked saved m",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 6,
+   "cacheCreationTokens": 6932,
+   "cacheReadTokens": 48509,
+   "outputTokens": 505,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t__5olyip8XW1z5rrw7H_eWA",
+  "askedAs": "eval-47417955801-1-r11-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 6,
+   "cacheCreationTokens": 6932,
+   "cacheReadTokens": 48509,
+   "outputTokens": 505,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.035,
+  "answer": "I couldn't find a standard lead time for the cotton tote bags. I checked saved m",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "da1af70ab01b956035c6f9045ecfc6fc21a4b55fbdf3ecccaaa95397cd1c64d5",
+    "inputExcerpt": "{\"query\":\"cotton tote bags lead time\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "1af371d33bd757d86de6e97264da078df87ccd892576f07b8e90a358064b7495",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search,mcp__apps__products_search\",\"max_r"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "24c7f41e47aa8afb12063b4d9b1364906df4c5432cf9a2d384f7facefa359a38",
+    "inputExcerpt": "{\"query\":\"lead time\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "3a4a64644e6539a2807d47618f4da4ea098036d0bc2264d51e09e18c80c7146b",
+    "inputExcerpt": "{\"query\":\"tote\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "064127144fe0db2a8cba21dc0246dad904e7d9df332cdb3c1750a7d4aada6756",
+    "inputExcerpt": "{\"query\":\"tote lead time\"}"
+   }
+  ]
+ }
+}

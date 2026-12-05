@@ -1,6 +1,6 @@
 // scripts/check-product-build.mjs part 4: the test-build proof is always hard (exit 1 when the test build has no canary),
 // whatever the server folder holds. Part 6: the eval trace in the eval build only. Part 7: the test shop. Part 8: the test
-// issuer's header. Builds are fixtures in temp dirs.
+// issuer's header. Part 10: the diagram frame's wrapper page and its `_headers` block. Builds are fixtures in temp dirs.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -20,8 +20,13 @@ const CANARY = 'INHOUSE_TEST_ISSUER_CANARY_7f3c'
 const HEADER = 'X-Inhouse-Test-Assertion'
 const put = (file, text) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text) }
 
+/** Part 10: public/_headers as the build copies it to client/_headers, the wrapper page's block included. */
+const HEADERS = readFileSync(fileURLToPath(new URL('../public/_headers', import.meta.url)), 'utf8')
+const WRAPPER = { 'client/_headers': HEADERS, 'client/diagram-wrapper.html': '<!DOCTYPE html><html data-diagram-wrapper>' }
+
 /** A build folder as the Vite plugin writes it: client/, client-modules.json, one Worker folder, server-modules.json. */
-function build(dir, { html = '<p>ok</p>', clientModules = ['src/main.tsx'], workerJs = 'export default {}', serverModules = ['server/index.ts'], extra = {} } = {}) {
+function build(dir, { html = '<p>ok</p>', clientModules = ['src/main.tsx'], workerJs = 'export default {}', serverModules = ['server/index.ts'], extra = {}, wrapper = WRAPPER } = {}) {
+  for (const [rel, text] of Object.entries(wrapper)) put(join(dir, rel), text)
   put(join(dir, 'client/index.html'), html)
   put(join(dir, 'client-modules.json'), JSON.stringify(clientModules))
   put(join(dir, 'inhouse_product/wrangler.json'), '{}')
@@ -36,11 +41,11 @@ const EVAL = 'inhouse-eval-trace-canary-5d1e8a40'
 const EVAL_MODULE = 'server/eval-trace/on.ts'
 const EVAL_OK = { workerJs: `const f = 'eval (${EVAL})'; const h = '${HEADER}'`, serverModules: ['server/index.ts', EVAL_MODULE, 'server/eval-trace/off.ts'] }
 
-function run({ server = {}, productTest = {}, product: productOpts = {}, productEval = EVAL_OK } = {}) {
+function run({ server = {}, productTest = {}, product: productOpts = {}, productEval = EVAL_OK, demoWrapper = WRAPPER } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), 'check-product-build-'))
   const product = build(join(tmp, 'product'), productOpts)
   // The demo build trips parts 1 to 3: a marker canary, a mock module and a public-demo/ file.
-  const demo = build(join(tmp, 'demo'), { html: 'inhouse-canary:mock', clientModules: ['src/agent/mock.ts'], extra: { 'client/avatars/a.png': 'x' } })
+  const demo = build(join(tmp, 'demo'), { html: 'inhouse-canary:mock', clientModules: ['src/agent/mock.ts'], extra: { 'client/avatars/a.png': 'x' }, wrapper: demoWrapper })
   const test = build(join(tmp, 'product-test'), productTest)
   // null: no eval build folder at all.
   const evalBuild = productEval === null ? join(tmp, 'product-eval') : build(join(tmp, 'product-eval'), productEval)
@@ -401,4 +406,35 @@ test('nothing imports @test-fakes: a note, and builds without it pass (part 9)',
   const r = run(ISSUER_OK)
   expect(r.stdout).toContain('note  test fakes: no server source imports @test-fakes')
   expect(r.status).toBe(0)
+})
+
+// Part 10 (P6, #935 review): a build that would serve the diagram frame's wrapper page without its own `_headers` block
+// (so without its `frame-src 'none'`) fails before it can deploy. The passing fixtures above carry public/_headers as built.
+const WRAPPER_BLOCK = /\n\/diagram-wrapper\n(?:[ \t]+[^\n]*\n)+/
+test('the real public/_headers has the wrapper block the fixtures rely on', () => {
+  expect(HEADERS).toMatch(WRAPPER_BLOCK)
+})
+
+test.each([
+  ['no _headers file', { 'client/diagram-wrapper.html': WRAPPER['client/diagram-wrapper.html'] }, "no /diagram-wrapper block in a _headers file (there is none)"],
+  ['a _headers file without the block', { ...WRAPPER, 'client/_headers': HEADERS.replace(WRAPPER_BLOCK, '\n') }, 'no /diagram-wrapper block in _headers'],
+  ['the block with the app policy back', { ...WRAPPER, 'client/_headers': HEADERS.replace('/diagram-wrapper\n  ! Content-Security-Policy\n', '/diagram-wrapper\n') }, "a /diagram-wrapper block in _headers that isn't public/_headers' own"],
+  ['no wrapper page', { 'client/_headers': HEADERS }, 'no diagram-wrapper.html'],
+])('part 10: a product build with %s fails', (_name, wrapper, said) => {
+  const r = run({ ...ISSUER_OK, product: { wrapper } })
+  expect(r.stderr).toContain(`FAIL  diagram wrapper: the product build`)
+  expect(r.stderr).toContain(said)
+  expect(r.status).toBe(1)
+})
+
+test('part 10: a demo build without the block fails too', () => {
+  const r = run({ ...ISSUER_OK, demoWrapper: { 'client/diagram-wrapper.html': WRAPPER['client/diagram-wrapper.html'] } })
+  expect(r.stderr).toContain('FAIL  diagram wrapper: the demo build')
+  expect(r.status).toBe(1)
+})
+
+test('part 10: both builds with the page and the block pass it', () => {
+  const r = run(ISSUER_OK)
+  expect(r.stdout).toContain('ok    diagram wrapper: the product build serves it under its own block.')
+  expect(r.stdout).toContain('ok    diagram wrapper: the demo build serves it under its own block.')
 })

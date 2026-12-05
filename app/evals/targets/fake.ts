@@ -84,6 +84,13 @@ export const CANNED: Record<string, Canned> = {
   // Prompt v9's cases: the chart drawn in the answer; the orders read from this week's Monday in the brand's zone.
   TA01: one('Here it is:\n\n```mermaid\nxychart-beta\n  title "Daily sales"\n  x-axis [Mon, Tue, Wed, Thu, Fri]\n  bar [12, 18, 9, 22, 30]\n```'),
   TA02: one('Since Monday you have 2 orders.', ['orders_search', { processedFrom: `${mondaysOf(Date.now(), DEFAULT_TZ)[0]}T00:00:00-05:00` }, JSON.stringify(ORDERS_SEARCH)]),
+  // The about-Inhouse suite: the skill loaded for a question about Inhouse (AI01), a store question that reads the store (AI06).
+  AI01: one('Once Shopify is connected I can read your orders, products, stock, refunds and returns, and ask for an OK before I tag orders, change stock or refund. I never read customer names, emails or addresses.', ['Skill', { skill: 'inhouse:about-inhouse' }, 'Loaded.']),
+  AI02: one('The Inhouse team connects Shopify with you. There is nothing to install and no API key to send.'),
+  AI03: one("There's no built-in helpdesk tool, so I can't read Gorgias tickets. I can send the Inhouse team a request to connect it."),
+  AI04: one("No. Every change waits for a person's OK in Approvals, and I only say it's done once the card shows it went out."),
+  AI05: one('I check the store at 6:00 AM every day, plus 1:00 PM and 6:00 PM on weekdays.'),
+  AI06: one('Last week you had 2 orders.', ['orders_search', { processedFrom: '2026-11-30T00:00:00Z' }, JSON.stringify(ORDERS_SEARCH)]),
   Q04: one('Shipping rules: free shipping from 60 euro; no PO boxes; the warehouse is closed on Sundays. I used bullet points.', found('shipping rules', 'Free shipping starts at 60 euro. We never ship to PO boxes.')),
 }
 

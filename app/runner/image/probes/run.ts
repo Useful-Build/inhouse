@@ -634,7 +634,7 @@ async function probeFacts() {
     { name: 'ps', cmd: 'ps -eo pid,user,args --no-headers | head -20' },
     { name: 'sysctl', cmd: 'cat /proc/sys/fs/protected_hardlinks /proc/sys/fs/protected_symlinks | tr "\\n" " "' },
     // P6a W3: our skills reach the image, readable by the session, and not writable by it (Q7; Skill Creator from P6a's brand skills).
-    { name: 'skill-files', cmd: 'for s in pdf word spreadsheet slides skill-creator; do f=/opt/inhouse/plugin/skills/$s/SKILL.md; d=/opt/inhouse/plugin/skills/$s; test -f "$f" && test -r "$f" && echo "$s readable"; test -w "$f" && echo "$s WRITABLE"; test -w "$d" && echo "$s FOLDER WRITABLE"; done; true' },
+    { name: 'skill-files', cmd: 'for s in pdf word spreadsheet slides skill-creator about-inhouse; do f=/opt/inhouse/plugin/skills/$s/SKILL.md; d=/opt/inhouse/plugin/skills/$s; test -f "$f" && test -r "$f" && echo "$s readable"; test -w "$f" && echo "$s WRITABLE"; test -w "$d" && echo "$s FOLDER WRITABLE"; done; true' },
   ]
   const script = shellScript(probes)
   const { done } = startRun({ chatId: 'p-facts', script: { steps: [bash(script)] } })
@@ -647,7 +647,7 @@ async function probeFacts() {
   const skillFiles = real.get('skill-files')?.out ?? ''
   record(
     'facts.skill-files-present-and-read-only',
-    ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator'].every((s) => skillFiles.includes(`${s} readable`)) && !skillFiles.includes('WRITABLE'),
+    ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse'].every((s) => skillFiles.includes(`${s} readable`)) && !skillFiles.includes('WRITABLE'),
     `agent saw: ${skillFiles.replace(/\s+/g, ' ')}`,
   )
   const shell = real.get('shell')

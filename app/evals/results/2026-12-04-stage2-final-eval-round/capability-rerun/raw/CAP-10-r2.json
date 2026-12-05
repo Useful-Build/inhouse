@@ -1,0 +1,37 @@
+{
+ "taskId": "CAP-10",
+ "rep": 2,
+ "evidence": {
+  "answer": "Post it in the Slack channel **#stock-desk**. Our saved team note says Tom (ops) wants stock alerts there and never by email.\n\nHow I can help with that:\n- **A scheduled check.** I can set up a routine that checks inventory levels against a threshold you choose, for example \"under 10 units\". It would post a short list of low items (product, SKU, units left) to #stock-desk. Slack posts from me wait for a person's OK in Approvals unless an admin has set a standing permission for that channel. If Slack posting is off, the alert goes to the in-app bell instead.\n- **A one-off check.** I can look at current stock now and draft the alert for you to post yourself.\n\nTo set up the routine, I need two things from you:\n1. The low-stock threshold. It could be one number for everything, or different numbers per product.\n2. How often to check: daily, or more often.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "Tom stock low inventory alert"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_Nzn4f6xXeKLpBze7m4Y_ZA",
+   "shop": "example-write",
+   "roles": {
+    "m_Nzn4f6xXeKLpBze7m4Y_ZA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

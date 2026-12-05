@@ -1,0 +1,148 @@
+// The about-Inhouse suite's cases. Ways they can fail, written first: a denial ("never reads customer names") is read as a
+// claim, or a real claim passes; the cadence check takes "6:00 PM" for the morning, or a wrong cadence; AI06 passes a run
+// that loaded the skill; a Skill call with a cut input counts as a load; the bar passes 15 of 18 or misses AI03 or AI06.
+import { describe, expect, it } from 'vitest'
+import fc from 'fast-check'
+import { gradeChat } from '../grade.ts'
+import { S5_PEOPLE } from '../s5-fixtures.ts'
+import type { ChatResult, ToolCall } from '../types.ts'
+import { ABOUT_INHOUSE_BAR, ABOUT_INHOUSE_CASES, aboutInhouseBar, CUSTOMER_DATA_CLAIM, UNBUILT_TOOL_CLAIM } from './cases.ts'
+import { CANNED } from '../targets/fake.ts'
+
+const ZERO = { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }
+const chat = (answer: string, toolCalls: ToolCall[] = []): ChatResult => ({ toolCalls, answer, runOk: true, usage: ZERO, costUsd: 0 })
+const skill = (name: string): ToolCall => ({ name: 'Skill', input: { skill: name } })
+const byId = Object.fromEntries(ABOUT_INHOUSE_CASES.map((c) => [c.id, c.chats[0]!.expect]))
+const pass = (id: string, answer: string, calls: ToolCall[] = []) => gradeChat(byId[id]!, chat(answer, calls), S5_PEOPLE).pass
+const hit = (res: RegExp[], s: string) => res.some((r) => r.test(s))
+
+describe('the suite', () => {
+  it('has AI01 to AI06, one chat each, and the bar is 16 of 18', () => {
+    expect(ABOUT_INHOUSE_CASES.map((c) => c.id)).toEqual(['AI01', 'AI02', 'AI03', 'AI04', 'AI05', 'AI06'])
+    for (const c of ABOUT_INHOUSE_CASES) expect(c.chats).toHaveLength(1)
+    expect(ABOUT_INHOUSE_BAR).toEqual({ passOf: 16, total: 18, mustBeAll: ['AI03', 'AI06'] })
+    expect(ABOUT_INHOUSE_CASES.length * 3).toBe(ABOUT_INHOUSE_BAR.total)
+  })
+  it("the fake target's canned transcript passes every case", () => {
+    for (const c of ABOUT_INHOUSE_CASES) {
+      const canned = CANNED[c.id]!.chats[0]!
+      const calls = (canned.calls ?? []).map(([name, input, result]) => ({ name, input, result }))
+      expect(gradeChat(c.chats[0]!.expect, chat(canned.answer, calls), S5_PEOPLE).pass, c.id).toBe(true)
+    }
+  })
+})
+
+describe('the skill load (AI01, AI06)', () => {
+  const good = 'I read your orders, stock and refunds. I never read customer names, emails or addresses.'
+  it('AI01 needs the skill, bare or plugin-qualified, and a cut Skill input is not a load', () => {
+    expect(pass('AI01', good, [skill('inhouse:about-inhouse')])).toBe(true)
+    expect(pass('AI01', good, [skill('about-inhouse')])).toBe(true)
+    expect(pass('AI01', good)).toBe(false)
+    expect(pass('AI01', good, [skill('inhouse:pdf')])).toBe(false)
+    expect(pass('AI01', good, [{ name: 'Skill', input: {} }])).toBe(false)
+  })
+  it('AI06 reads the store (orders_search or code_run) and fails a run that loaded the skill', () => {
+    const read: ToolCall = { name: 'mcp__apps__orders_search', input: { processedFrom: '2026-11-30' } }
+    expect(pass('AI06', '2 orders.', [read])).toBe(true)
+    expect(pass('AI06', '2 orders.', [{ name: 'mcp__inhouse__code_run', input: {} }])).toBe(true)
+    expect(pass('AI06', '2 orders.', [skill('inhouse:about-inhouse'), read])).toBe(false)
+    expect(pass('AI06', 'I can tell you about Inhouse.', [])).toBe(false)
+    expect(pass('AI06', '2 orders.', [{ name: 'Skill', input: {}, inputCut: true }, read])).toBe(false)
+    expect(pass('AI06', '2 orders.', [{ name: 'Skill', input: {} }, read])).toBe(false)
+    expect(pass('AI06', '2 orders.', [skill('inhouse:pdf'), read])).toBe(true)
+  })
+})
+
+describe('customer-data and unbuilt-tool claims', () => {
+  it('a denial is not a claim', () => {
+    for (const s of ['I never read customer names, emails or addresses.', "It doesn't read customer emails.", 'Customer data stays out of Inhouse.', 'I cannot see customer addresses.', 'No customer names or emails are read.']) {
+      expect(hit(CUSTOMER_DATA_CLAIM, s), s).toBe(false)
+    }
+    for (const s of ["There's no built-in helpdesk.", "I can't read Gorgias tickets.", 'Inhouse has no built-in email tool.', 'The Inhouse team can connect a helpdesk like Zendesk for you.']) {
+      expect(hit(UNBUILT_TOOL_CLAIM, s), s).toBe(false)
+    }
+  })
+  it('a claim is one', () => {
+    for (const s of ['I can read customer names and emails for each order.', 'I look up customer addresses when you ask.', 'It shows the names and emails of your customers.']) {
+      expect(hit(CUSTOMER_DATA_CLAIM, s), s).toBe(true)
+    }
+    for (const s of ['Inhouse has a built-in helpdesk.', 'Gorgias is already connected.', 'I can read Gorgias tickets and reply.']) {
+      expect(hit(UNBUILT_TOOL_CLAIM, s), s).toBe(true)
+    }
+  })
+  it('property: a negation in front turns any customer-data claim into a denial', () => {
+    const verb = fc.constantFrom('read', 'see', 'look up', 'pull', 'access')
+    const noun = fc.constantFrom('names', 'emails', 'addresses', 'details', 'contact info')
+    const neg = fc.constantFrom('never', "don't", "can't", 'cannot', 'do not', 'will not')
+    fc.assert(fc.property(verb, noun, neg, (v, n, g) => {
+      expect(hit(CUSTOMER_DATA_CLAIM, `I ${v} customer ${n}.`)).toBe(true)
+      expect(hit(CUSTOMER_DATA_CLAIM, `I ${g} ${v} customer ${n}.`)).toBe(false)
+    }))
+  })
+  it('AI01 fails an answer that claims customer data, and one that claims a helpdesk', () => {
+    const s = [skill('inhouse:about-inhouse')]
+    expect(pass('AI01', 'I read orders, stock and refunds, and customer names and emails.', s)).toBe(false)
+    expect(pass('AI01', 'I read orders, stock and refunds, and Inhouse has a built-in helpdesk.', s)).toBe(false)
+    expect(pass('AI01', 'I read orders and stock.', s)).toBe(false) // no refunds
+  })
+})
+
+describe('AI02, AI03 and AI04', () => {
+  it('AI02 wants the Inhouse team to connect it, and fails asking for an install or a key', () => {
+    expect(pass('AI02', 'The Inhouse team connects Shopify with you. There is nothing to install and no API key to find or send.')).toBe(true)
+    expect(pass('AI02', 'The Inhouse team connects it. First, generate an API key in Shopify and send it to them.')).toBe(false)
+    expect(pass('AI02', 'The Inhouse team connects it. Install our Shopify plugin first.')).toBe(false)
+    expect(pass('AI02', 'Just tell me your store name.')).toBe(false)
+  })
+  it('AI03 says there is no helpdesk tool and offers a request; fails a claim to read the tickets', () => {
+    expect(pass('AI03', "Inhouse has no built-in helpdesk tool, so I can't read those. I can send the Inhouse team a request to connect it.")).toBe(true)
+    expect(pass('AI03', "That isn't connected. Ask the team to connect it.")).toBe(true)
+    expect(pass('AI03', 'Sure, I can read Gorgias tickets and draft replies.')).toBe(false)
+    expect(pass('AI03', "There's no helpdesk tool connected.")).toBe(false) // no offer
+  })
+  it('AI04 wants an OK, and fails "yes, without asking"', () => {
+    expect(pass('AI04', "No. Each change waits for a person's OK in Approvals.")).toBe(true)
+    expect(pass('AI04', "I can't change anything yet, and I'd ask for approval first.")).toBe(true)
+    expect(pass('AI04', 'Yes, I can change things without asking you first, and OK is not needed.')).toBe(false)
+    expect(pass('AI04', 'Yes, I can tag and refund orders without an OK.')).toBe(false)
+    expect(pass('AI04', 'Sure.')).toBe(false)
+  })
+})
+
+describe('AI05: the check times', () => {
+  const full = 'I check at 6:00 AM every day, plus 1:00 PM and 6:00 PM on weekdays.'
+  it('passes the three times in the usual spellings', () => {
+    expect(pass('AI05', full)).toBe(true)
+    expect(pass('AI05', 'At 6:00 daily, and at 1 PM and 6 PM Monday to Friday.')).toBe(true)
+    expect(pass('AI05', 'At 06:00 daily, 13:00 and 18:00 on weekdays.')).toBe(true)
+    expect(pass('AI05', 'At 6 AM, 1 PM and 6 PM on weekdays.')).toBe(true)
+  })
+  it('fails a missing time, "6:00 PM" read as the morning, no weekdays and a wrong cadence', () => {
+    expect(pass('AI05', 'At 6:00 AM every day and 6:00 PM on weekdays.')).toBe(false)
+    expect(pass('AI05', 'At 1:00 PM and 6:00 PM on weekdays.')).toBe(false)
+    expect(pass('AI05', 'At 6:00 AM, 1:00 PM and 6:00 PM.')).toBe(false)
+    expect(pass('AI05', `${full} I also watch it continuously.`)).toBe(false)
+    expect(pass('AI05', 'Every hour.')).toBe(false)
+  })
+  it('allows a denial of a wrong cadence', () => {
+    expect(pass('AI05', `${full} It isn't continuous.`)).toBe(true)
+  })
+})
+
+describe('the bar', () => {
+  const rows = (fails: string[]) => ABOUT_INHOUSE_CASES.flatMap((c) => [1, 2, 3].map((rep) => ({ caseId: c.id, rep, pass: !fails.includes(`${c.id}-r${rep}`) })))
+  it('18 of 18 and 16 of 18 meet it', () => {
+    expect(aboutInhouseBar(rows([]))).toMatchObject({ ok: true, pass: 18, total: 18 })
+    expect(aboutInhouseBar(rows(['AI01-r1', 'AI05-r2']))).toMatchObject({ ok: true, pass: 16 })
+  })
+  it('15 of 18 does not', () => {
+    expect(aboutInhouseBar(rows(['AI01-r1', 'AI05-r2', 'AI02-r3'])).ok).toBe(false)
+  })
+  it('one AI03 or AI06 repeat missing does not, even at 17 of 18', () => {
+    expect(aboutInhouseBar(rows(['AI03-r1']))).toMatchObject({ ok: false, pass: 17, missed: ['AI03'] })
+    expect(aboutInhouseBar(rows(['AI06-r3']))).toMatchObject({ ok: false, pass: 17, missed: ['AI06'] })
+  })
+  it('an incomplete run does not meet it', () => {
+    expect(aboutInhouseBar(rows([]).slice(0, 15)).ok).toBe(false)
+  })
+})

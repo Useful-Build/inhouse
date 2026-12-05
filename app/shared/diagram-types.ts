@@ -12,10 +12,19 @@ export type PromptDiagramType = (typeof PROMPT_DIAGRAM_TYPES)[number]
 
 /**
  * The diagram frame's one script (S-02b): Mermaid and the frame's own code, which build-support/diagram-frame.ts builds
- * into both builds. The frame's page is no address at all: src/screens/chat/markdown/diagram-frame.ts writes it as a
+ * into both builds. The drawing page is no address at all: src/screens/chat/markdown/diagram-frame.ts writes it as a
  * `srcdoc` that loads this script and nothing else. Revalidated on each load (public/_headers), as it has no hash in its name.
  */
 export const DIAGRAM_FRAME_SCRIPT = '/diagram-frame.js'
+
+/**
+ * The diagram frame's wrapper page (P6): an empty page at the app's own address that holds the drawing frame, served with
+ * the wrapper's policy as its header (public/_headers; build-support/diagram-frame.ts emits it as `diagram-wrapper.html`).
+ * An address, not a `srcdoc`, because Firefox reads `'self'` in a policy a frame inherits against the address of the page
+ * it inherited it from (Gecko bug 1721296): under a srcdoc wrapper that is `about:srcdoc`, so the drawing page could load
+ * no script. The drawing page itself stays a sandboxed `srcdoc`.
+ */
+export const DIAGRAM_WRAPPER_PAGE = '/diagram-wrapper'
 
 /**
  * One diagram per way Mermaid 12.3.0 would fetch an address while it draws: an image shape (two key forms), HTML in a

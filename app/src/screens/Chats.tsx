@@ -36,6 +36,7 @@ import { fmtMarkerTime } from '@/lib/format'
 import { display, nowOf } from '../state/display'
 import { JumpToLatest, LongText, NoteMarker, ThreadLog, ThreadMarker, ThreadRow, ThreadScroller, ThreadViewport, UserTurn } from '../ui/agent/thread'
 import { holdView } from '../ui/agent/hold-view'
+import { DiagramScopeContext } from './chat/markdown/diagram-scope'
 
 /** Shown on hover and focus, always on a phone or a touch screen. */
 const REVEAL = 'opacity-0 transition-opacity duration-120 group-focus-within/msg:opacity-100 group-hover/msg:opacity-100 pointer-coarse:opacity-100 data-[on=1]:opacity-100'
@@ -411,6 +412,8 @@ function Thread() {
         </div>
       ) : (
         // Keyed by chat: each chat opens on its own (at its last question), and opening one doesn't read out its whole history.
+        // Its diagrams draw in a frame of the chat's own (diagram-scope.ts).
+        <DiagramScopeContext value={threadKey}>
         <ThreadScroller key={threadKey} hold={thinking || revealing.size > 0} viewport={viewport} className="min-h-0 flex-1">
           <ThreadViewport ref={viewport} className="px-(--app-pad-x)">
             <div className="mx-auto flex w-full max-w-chat-column flex-col pt-2">
@@ -573,6 +576,7 @@ function Thread() {
           <JumpToLatest focusAfter={() => document.querySelector<HTMLElement>('[data-composer] textarea')} />
           <Suspense fallback={null}><FoldHold target={foldTarget} viewport={viewport} /></Suspense>
         </ThreadScroller>
+        </DiagramScopeContext>
       )}
       {/* What the agent is doing, read out once per step (the visible line is in the card, hidden from the log). In one tree
           slot across blank and active states, so the first step of a first question is heard. */}

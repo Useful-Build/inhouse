@@ -15,12 +15,14 @@ const { DatabaseSync } = (await import(/* @vite-ignore */ sqliteModule)) as {
 }
 const migrations = import.meta.glob<string>('../../server/migrations/*.sql', { query: '?raw', import: 'default', eager: true })
 
-const fresh = () => {
-  const db = new DatabaseSync(':memory:')
-  db.exec('PRAGMA foreign_keys = ON')
-  for (const file of Object.keys(migrations).sort()) db.exec(migrations[file])
-  return db
-}
+// One migrated database for the whole file (64 migrations cost far more than the SQL under test, which timed out the
+// 200-run property at 25 s in CI). Each run happens inside a SAVEPOINT that is rolled back, so every run still starts
+// from the same empty, freshly migrated state (the audit log's triggers refuse a DELETE, but not a rollback).
+const db = new DatabaseSync(':memory:')
+db.exec('PRAGMA foreign_keys = ON')
+for (const file of Object.keys(migrations).sort()) db.exec(migrations[file])
+const people = () => db.prepare("SELECT id FROM members WHERE kind = 'person'").all()
+const lines = () => db.prepare('SELECT id FROM audit_log').all()
 
 const special = fc.constantFrom('\n', '\r', '\r\n', '\t', '\u00a0', '\u200b', '\u2028', "'", "''", '"', ';', '--', '/*', '?', '\u{1F600}', 'e\u0301', '\u202e')
 const char = fc.oneof(special, fc.string({ unit: 'binary', minLength: 1, maxLength: 1 }))
@@ -29,17 +31,20 @@ const textArb = fc.array(char, { minLength: 1, maxLength: 40 }).map(cs => cs.joi
 
 describe('the first Admin SQL file', () => {
   test.prop([textArb, fc.option(textArb, { nil: undefined })], { numRuns: 200 })('runs whole through SQLite, twice, and stores every value exactly once (failures 1, 2)', (name, title) => {
-    const db = fresh()
+    expect(people()).toEqual([])
+    expect(lines()).toEqual([])
+    db.exec('SAVEPOINT run')
     try {
       const file = firstAdminSql({ name, email: 'first@example.test', ...(title === undefined ? {} : { title }) }, 1_800_000_000_000).join('\n')
       db.exec(file)
       db.exec(file)
       const rows = db.prepare("SELECT id, name, title, role, status FROM members WHERE kind = 'person'").all()
       expect(rows).toEqual([{ id: expect.any(String), name: name.trim(), title: title === undefined ? null : title.trim(), role: 'admin', status: 'invited' }])
-      const lines = db.prepare('SELECT action, actor_id, args_json FROM audit_log').all()
-      expect(lines).toEqual([{ action: 'member.invited', actor_id: 'm_system', args_json: JSON.stringify({ memberId: rows[0].id, role: 'admin' }) }])
+      const logged = db.prepare('SELECT action, actor_id, args_json FROM audit_log').all()
+      expect(logged).toEqual([{ action: 'member.invited', actor_id: 'm_system', args_json: JSON.stringify({ memberId: rows[0].id, role: 'admin' }) }])
     } finally {
-      db.close()
+      db.exec('ROLLBACK TO run')
+      db.exec('RELEASE run')
     }
   })
 })
