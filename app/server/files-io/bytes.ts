@@ -186,7 +186,7 @@ export async function streamFile(request: Request, name: string, o: { max: numbe
  * starts only once every check passed, so a refusal writes nothing.
  */
 async function markupFile(m: {
-  prefix: Uint8Array; carry: Uint8Array | null; length: number; contentType: string; name: string; sha256?: string; exact?: boolean; put: FilePut
+  prefix: Uint8Array; carry: Uint8Array | null; length: number; contentType: string; name: string; sha256?: string; exact?: boolean; put: FilePut; max: number; textMax: number
   next: () => Promise<Uint8Array | null>; refuse: (r: FileRefusal) => Promise<{ refused: FileRefusal }>
 }): Promise<StreamedFile | { refused: FileRefusal } | { failed: unknown }> {
   const body = new Uint8Array(m.length)
@@ -207,10 +207,14 @@ async function markupFile(m: {
     return { refused: 'type_not_allowed' }
   }
   const safe = safeMarkup(m.contentType, text)
-  if (safe === null || (m.exact && safe !== text)) return { refused: 'type_not_allowed' }
+  if (safe === null) return { refused: 'type_not_allowed' }
   const out = new TextEncoder().encode(safe)
-  // The cap holds for what's kept, too: escaped again, an SVG of `&` grows five times, and a stamp takes HTML at the cap past it.
-  if (out.length > MARKUP_MAX_BYTES) return { refused: 'too_large' }
+  // `exact` compares the bytes, never the decoded text: the decoder drops a UTF-8 BOM, so a body with one equals its text
+  // and would be kept three bytes short of the length and hash it was sent under (R2 then refuses the save).
+  if (m.exact && (safe !== text || out.length !== body.length || out.some((b, i) => b !== body[i]))) return { refused: 'type_not_allowed' }
+  // The cap holds for what's kept, too: escaped again, an SVG of `&` grows five times, and a stamp takes HTML at the cap
+  // past it. The smallest of the caps counts: a configured one below `MARKUP_MAX_BYTES` can be passed by that growth.
+  if (out.length > Math.min(MARKUP_MAX_BYTES, m.textMax, m.max)) return { refused: 'too_large' }
   // The safe text is still its type (safe-markup.ts promises it); a file that would change type on its next save isn't kept.
   if (sniffType(out, m.name) !== m.contentType) throw new Error(`markupFile: the safe ${m.contentType} no longer sniffs as itself`)
   const sha256 = hex(await crypto.subtle.digest('SHA-256', out))

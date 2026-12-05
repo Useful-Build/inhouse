@@ -75,6 +75,17 @@ describe('a write and its Activity line, in one batch', () => {
     expect(await audits(id)).toEqual(['routine.created'])
   })
 
+  it("a schedule edit clears the later times' own days (0900); a switch or missed-run edit keeps them", async () => {
+    const made = await createRoutine(db, { ...NEW, days_mask: 127, more_times: '13:00,18:00' }, by(ALEX), null)
+    if (!('ok' in made)) throw new Error('not made')
+    const id = made.ok.id
+    expect(made.ok.more_days_mask).toBeNull()
+    await db.prepare('UPDATE routines SET more_days_mask = 31 WHERE id = ?').bind(id).run()
+    expect(await updateRoutine(db, id, 1, { enabled: false }, by(ALEX))).toMatchObject({ ok: { rev: 2, more_days_mask: 31 } })
+    expect(await updateRoutine(db, id, 2, { missed: 'catch_up' }, by(ALEX))).toMatchObject({ ok: { rev: 3, more_days_mask: 31 } })
+    expect(await updateRoutine(db, id, 3, { hour: 7 }, by(ALEX))).toMatchObject({ ok: { rev: 4, hour: 7, more_times: '13:00,18:00', more_days_mask: null } })
+  })
+
   it('runNow refuses a client key that could break the end id (a ".")', async () => {
     const made = await createRoutine(db, NEW, by(ALEX), null)
     if (!('ok' in made)) throw new Error('not made')

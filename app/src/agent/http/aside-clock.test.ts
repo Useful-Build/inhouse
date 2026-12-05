@@ -16,7 +16,7 @@ describe('a card set aside', () => {
   test('is stamped with one moment even when the clock ticks between reads', async () => {
     const routes: Routes = {
       ...reads({ chats: [chatRow('c1')] }),
-      'GET /api/today': () => ({ body: { items: [card], aside: {} } }),
+      'GET /api/today': () => ({ body: { items: [card], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null } } }),
       [`PUT /api/today/${ID}/aside`]: () => ({ status: 500, body: { error: 'x' } }),
     }
     const s = server(routes)

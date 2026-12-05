@@ -26,7 +26,7 @@ const RUNS = [
 
 async function openMorningCheck(page: Page): Promise<void> {
   await page.locator(`[data-routine-open="${MORNING_CHECK}"]`).click()
-  await expect(page.getByRole('dialog', { name: 'Morning check' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Store check' })).toBeVisible()
 }
 
 test('a failed and a skipped run each show their own icon and plain line in Last runs', async ({ page, context }) => {
@@ -35,7 +35,7 @@ test('a failed and a skipped run each show their own icon and plain line in Last
   await open(page, 'dana', '#/routines')
   await openMorningCheck(page)
 
-  const lines = page.getByRole('dialog', { name: 'Morning check' }).getByRole('list', { name: 'Last runs' }).getByRole('listitem')
+  const lines = page.getByRole('dialog', { name: 'Store check' }).getByRole('list', { name: 'Last runs' }).getByRole('listitem')
   await expect(lines).toHaveCount(3)
   // The icon is a Material Symbols ligature: its text is the glyph's name (aria-hidden, so it has no role to ask for).
   await expect(lines.nth(0).locator('span.ms').first()).toHaveText('error')
@@ -60,7 +60,7 @@ test('a list that can\'t load says so with Try again, and Try again asks again a
   await open(page, 'dana', '#/routines')
   await openMorningCheck(page)
 
-  const sheet = page.getByRole('dialog', { name: 'Morning check' })
+  const sheet = page.getByRole('dialog', { name: 'Store check' })
   const notice = sheet.getByRole('status').filter({ hasText: "Couldn't load the last runs." })
   await expect(notice).toBeVisible()
   // An error is not an empty list.

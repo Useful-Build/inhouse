@@ -36,11 +36,15 @@ import { badProxyPath, createProxy } from '../../src/proxy/server.ts'
 import { PROXY_URL, fakeEgress, type FakeEgress } from '../run/support/fake-egress.ts'
 
 // Runs right after each read of a file being saved, so a test can cut a save between the read and the hash.
-const afterRead = vi.hoisted(() => ({ fn: null as (() => void) | null }))
+const afterRead = vi.hoisted(() => ({ fn: null as (() => void) | null, opened: 0 }))
 vi.mock('../../src/files/safe-dir.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/files/safe-dir.ts')>()
   return {
     ...real,
+    openFileIn: async (...args: Parameters<typeof real.openFileIn>) => {
+      afterRead.opened++
+      return real.openFileIn(...args)
+    },
     readPrefix: async (...args: Parameters<typeof real.readPrefix>) => {
       const body = await real.readPrefix(...args)
       afterRead.fn?.()
@@ -776,6 +780,24 @@ describe('restoring the chat files', () => {
     expect((await files(caps({ maxRestoreBytes: 10 })).f.restore()).leftOut).toEqual(['inputs/sheet.csv'])
     expect(existsSync(join(cwd, 'inputs', 'sheet.csv'))).toBe(false)
     expect(readFileSync(join(cwd, 'inputs', 'a.pdf'))).toEqual(PDF)
+    // The over-budget text copy was only probed (answered 204, nothing read or captured); the PDF was answered 304.
+    expect(egress.probed).toEqual(['inputs/sheet.csv'])
+  })
+
+  it('a warm text copy the run already gave up on is dropped without hashing it or asking again', async () => {
+    mkdirSync(join(cwd, 'inputs'))
+    const sheet = Buffer.from('sku,contact\nMUG,orders@kestrel-supply-example.net\n')
+    writeFileSync(join(cwd, 'inputs', 'sheet.csv'), sheet)
+    egress.files.set('inputs/sheet.csv', { body: new Uint8Array(sheet), contentType: 'text/csv' })
+    const real = egress.fetch
+    egress.fetch = async (url, init) => (url.endsWith('/sheet.csv') ? Response.json({ error: 'too_many_tokens' }, { status: 422 }) : real(url, init))
+    const { f } = files()
+    expect((await f.restore()).leftOut).toEqual(['inputs/sheet.csv'])
+    writeFileSync(join(cwd, 'inputs', 'sheet.csv'), sheet)
+    const opened = afterRead.opened
+    expect(await f.bringIn('inputs/sheet.csv')).toBe('too_many_tokens')
+    expect(afterRead.opened).toBe(opened)
+    expect(existsSync(join(cwd, 'inputs', 'sheet.csv'))).toBe(false)
   })
 
   it('a warm copy of a binary file whose bytes differ from the stored ones is replaced, not kept', async () => {
