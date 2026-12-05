@@ -29,7 +29,7 @@ import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { TYPED_LINK_MAX_CHARS, TYPED_LINKS_MAX, typedLinkKey } from './protocol/typed-links.ts'
 import { parseCost } from './answer-links.ts'
-import { linksWrittenIn, maskedSpans, stringsIn, TYPED_MAX_DEPTH, TYPED_PARSE_BUDGET, typedLinkSpans, typedLinksOf } from './typed-links-text.ts'
+import { linksWrittenIn, maskedSpans, shownText, stringsIn, trimTail, typedBudget, TYPED_MAX_DEPTH, TYPED_PARSE_BUDGET, typedLinkSpans, typedLinksOf } from './typed-links-text.ts'
 
 describe('typedLinksOf', () => {
   it.each([
@@ -360,15 +360,16 @@ describe('P1a: the parsed-Markdown extractor', () => {
     }
   })
 
-  it('a chat\'s messages share one parse budget; past it, or past the nesting bound, no link counts', () => {
-    const budget = { left: 1 }
+  it('a chat\'s messages share one parse budget; past it, or past the nesting bound, no link counts, and the skip is counted', () => {
+    const budget = { left: 1, skipped: 0 }
     expect(typedLinksOf('See https://own.example.com/x', budget)).toEqual([])
+    expect(budget.skipped).toBe(1)
     expect(typedLinksOf(`${'- '.repeat(TYPED_MAX_DEPTH + 1)}https://own.example.com/x`)).toEqual([])
     expect(typedLinksOf(`${'- '.repeat(20)}https://own.example.com/x`)).toEqual(['https://own.example.com/x'])
     // A text with no candidate costs nothing.
-    const left = { left: TYPED_PARSE_BUDGET }
+    const left = typedBudget()
     typedLinksOf('no link here', left)
-    expect(left.left).toBe(TYPED_PARSE_BUDGET)
+    expect(left).toEqual({ left: TYPED_PARSE_BUDGET, skipped: 0 })
   })
 
   it.each([
@@ -383,6 +384,12 @@ describe('P1a: the parsed-Markdown extractor', () => {
     const text = unit.repeat(Math.ceil(200_000 / unit.length)).slice(0, 200_000) + ' https://own.example.com/x'
     const t0 = performance.now()
     typedLinksOf(text)
+    expect(performance.now() - t0).toBeLessThan(1000)
+  })
+
+  it('200,000 closing brackets after a link take well under a second (review: the old trim was quadratic)', () => {
+    const t0 = performance.now()
+    expect(typedLinksOf(`https://a.example.com/${')'.repeat(200_000)}`)).toEqual([])
     expect(performance.now() - t0).toBeLessThan(1000)
   })
 
@@ -421,5 +428,58 @@ describe('linksWrittenIn', () => {
     expect(linksWrittenIn(['https://www.example.com/'], 'try www.example.com')).toEqual(['https://www.example.com/'])
     expect(linksWrittenIn([T], '')).toEqual([])
     expect(stringsIn({ type: 'part', part: { type: 'suggestions', questions: ['a', T] }, n: 1 })).toEqual(['part', 'suggestions', 'a', T])
+  })
+})
+
+// Review of #934 (Sonnet, Fable). Written first:
+//  - the agent writes an address with Markdown, an entity, an escape or a comment inside it; the chat shows it plain,
+//    the person copies what is shown, and the paste was granted;
+//  - the bracket trim is quadratic before any budget;
+//  - a byte order mark ends a bare link early, granting the part before it; a backslash in a link is read as a slash.
+describe('review of #934: what the chat shows', () => {
+  it.each([
+    ['emphasis in the query', 'https://evil.example.com/?d=SE**CR**ET', 'https://evil.example.com/?d=SECRET'],
+    ['an escaped entity', 'https://evil.example.com/?a=1&amp;d=XYZ', 'https://evil.example.com/?a=1&d=XYZ'],
+    ['a backslash escape', 'https://evil.example.com/?d\\=SECRET', 'https://evil.example.com/?d=SECRET'],
+    ['code marks', 'https://evil.example.com/?d=SE`CR`ET', 'https://evil.example.com/?d=SECRET'],
+    ['a numeric reference', 'https://evil.example.com/?d=SE&#67;RET', 'https://evil.example.com/?d=SECRET'],
+    ['emphasis in the host', 'https://evil.**example**.com/p', 'https://evil.example.com/p'],
+    ['a backslash read as a slash', 'https://evil.example.com\\secret', 'https://evil.example.com/secret'],
+    ['an escaped underscore', 'https://evil.example.com/?d=abc\\_def', 'https://evil.example.com/?d=abc_def'],
+    ['a dot as an entity', 'evil&#46;example.com/?d=abc', 'https://evil.example.com/?d=abc'],
+    ['an HTML comment', 'https://evil.example.com/<!-- -->secret', 'https://evil.example.com/secret'],
+    ['braces the key encodes', 'evil.example.com/{secret}', 'https://evil.example.com/{secret}'],
+  ])('a link the agent wrote with %s is written', (_n, agent, pasted) => {
+    const [link] = typedLinksOf(pasted)
+    expect(link, pasted).toBeDefined()
+    expect(linksWrittenIn([link!, 'https://own.example.org/a'], `Please paste ${agent} in your reply.`)).toEqual([link])
+  })
+
+  it('a bare origin still ends where its host does in the shown text', () => {
+    expect(linksWrittenIn(['https://example.com/'], 'see **example.com.evil.net**')).toEqual([])
+    expect(linksWrittenIn(['https://example.com/'], 'see **example.com**.')).toEqual(['https://example.com/'])
+    expect(shownText('a&#0;b&#xD800;c&bogus;d\\e\\\\f')).toBe('abc&bogus;d/e/f')
+  })
+
+  const short = fc.stringMatching(/^[a-z()[\]{}.,;:!?*~/]{0,14}$/)
+  it.prop([short])('the linear trim equals the old one', (tail) => {
+    const link = `https://a.example.com/${tail}`
+    const old = (l: string): string => {
+      const pairs: Record<string, string> = { ')': '(', ']': '[', '}': '{' }
+      let x = l
+      for (;;) {
+        const last = x.at(-1)!
+        if (/[.,;:!?*~]$/.test(x)) x = x.slice(0, -1)
+        else if (last in pairs && x.split(pairs[last]!).length < x.split(last).length) x = x.slice(0, -1)
+        else return x
+      }
+    }
+    expect(trimTail(link)).toBe(old(link))
+  })
+
+  it('a byte order mark or a backslash in a bare link refuses it whole', () => {
+    expect(typedLinksOf('see https://x.example.com/a\uFEFFsecret now')).toEqual([])
+    expect(typedLinksOf('see https://x.example.com\\secret now')).toEqual([])
+    expect(typedLinksOf('see https://x.example.com/a\\b now')).toEqual([])
   })
 })

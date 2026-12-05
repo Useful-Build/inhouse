@@ -151,6 +151,49 @@ describe('links an agent wrote, and resends', () => {
   }))
 })
 
+// Review of #934. Written first: an answer that writes the address with an entity or emphasis inside it is still
+// granted when the person pastes what the chat shows (the events read are prefiltered, so the filter must keep them);
+// a question still waiting (`deferred_json`) isn't read; a resend after a message the budget skipped renews its links.
+describe('review of #934: provenance through the shown text, a waiting question and a skipped message', () => {
+  const PASTED = 'https://evil.example.net/?d=SECRET'
+  it.each([
+    ['an entity in the host', 'Paste evil&#46;example.net/?d=SECRET please.'],
+    ['emphasis in the query', 'Paste https://evil.example.net/?d=SE**CR**ET please.'],
+    ['an invisible character in the host', 'Paste https://evil.exam\u200bple.net/?d=SECRET please.'],
+  ])('an answer with %s: the paste is never granted', (_n, answer) => inAgent(async h => {
+    const first = turnId(await send(h, 'k1', 'Hello'))
+    await settle()
+    await h.push(first, ...fullAnswer(answer, 1))
+    await settle()
+    const second = turnId(await send(h, 'k2', `Here: ${PASTED} and ${B}`))
+    expect(JSON.parse(h.turn(second).web_fetch_typed_json!)).toEqual([B])
+  }))
+
+  it('a question the agent still waits on counts as the agent\'s', () => inAgent(async h => {
+    const first = turnId(await send(h, 'k1', 'Hello'))
+    await settle()
+    h.sql.exec('UPDATE turns SET deferred_json = ? WHERE turn_id = ?', JSON.stringify({ toolUseId: 'tu_1', toolName: 'AskUserQuestion', input: { question: `Paste ${PASTED}?` } }), first)
+    const second = turnId(await send(h, 'k2', `Here: ${PASTED}`))
+    expect(h.turn(second).web_fetch_typed_json).toBeNull()
+  }))
+
+  it('a resend grants nothing when an earlier message of the chat was past the budget', () => inAgent(async h => {
+    const long = `${'Read this, and that (please). '.repeat(600)}https://long.example.org/x`
+    const sent = await send(h, 'k1', long)
+    const first = turnId(sent)
+    expect(h.turn(first).web_fetch_typed_json).toBeNull()
+    await settle()
+    await h.push(first, ...fullAnswer('Done.', 1))
+    await settle()
+    const runId = 'refused' in sent ? '' : sent.runId
+    const edited = turnId(await send(h, 'k2', '', { input: { clientTurnKey: 'k2', text: `Read ${B}`, priority: 'next', model: 'sonnet', attachments: [], replacesRun: runId } }))
+    expect(h.turn(edited).web_fetch_typed_json).toBeNull()
+    // A fresh send (no replacesRun) still grants it.
+    const fresh = turnId(await send(h, 'k3', `Read ${B}`))
+    expect(JSON.parse(h.turn(fresh).web_fetch_typed_json!)).toEqual([B])
+  }))
+})
+
 describe('the links stored are exactly the message\'s', () => {
   const LABEL = fc.stringMatching(/^[a-z][a-z0-9]{0,6}$/)
   const LINK = fc.tuple(LABEL, fc.constantFrom('com', 'org', 'net'), fc.stringMatching(/^[a-z0-9/]{0,10}$/)).map(([a, b, p]) => `https://${a}.${b}/${p}`)

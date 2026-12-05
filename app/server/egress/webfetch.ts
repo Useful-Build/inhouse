@@ -127,6 +127,8 @@ export async function resolvesPublic(host: string, f: typeof fetch): Promise<boo
 /**
  * Inhouse's own host names from the product's access config (`INHOUSE_ACCESS`): each app's host and the Access team
  * domain's. Throws when the config is missing or invalid: the fetch is then refused (`settings`), never let through.
+ * The hub Worker isn't here: the product reaches it only through service bindings and holds no hub host name in its
+ * config (its public host, if any, is the hub's own `APP_ORIGIN`, set by the ops repo), so it can't be listed yet.
  */
 export function ownHosts(raw: string | undefined): string[] {
   const config = loadAccessConfig(raw)

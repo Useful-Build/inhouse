@@ -33,7 +33,7 @@ import { mapSdkMessage, outcomeOf } from './map-events.ts'
 import { cheaperMode } from './cheaper-mode.ts'
 import type { TurnOutcome } from './map-events.ts'
 import { buildStart, newId, submitPayloadHash, webFetchOf, webFetchTypedOf } from './run-start.ts'
-import { linksWrittenIn, stringsIn, TYPED_PARSE_BUDGET, typedLinksOf } from '../../../shared/typed-links-text.ts'
+import { linksWrittenIn, stringsIn, TYPED_CACHE_MAX, typedBudget, typedLinksOf, type TypedBudget } from '../../../shared/typed-links-text.ts'
 import { backoffMs } from './scheduler.ts'
 import type { StartWithoutToken, StoredAttachment } from './run-start.ts'
 import { noteCountTokens } from './count-tokens.ts'
@@ -1676,64 +1676,100 @@ export class AgentCore {
    */
   chatTypedLinks(turnId: string): string[] {
     const chat = this.turn(turnId)?.chat_id
-    return chat === undefined ? [] : [...this.typedInChat(chat)]
+    return chat === undefined ? [] : [...this.typedInChat(chat, typedBudget())]
   }
 
   /**
-   * The links a person typed in their own messages in `chatId` so far: one parse budget for them all (`typedLinksOf`),
-   * so a long chat can't hold the object up; a message past it counts none (the answer check then checks its links like
-   * any other).
+   * Each person turn's typed links (`typedLinksOf`), cached by turn id: a turn's text never changes, so the chat's
+   * earlier messages are parsed once per object, not on every send and answer check. A text skipped for the budget is
+   * never cached (it counts none now, and is tried again later). Cleared past `TYPED_CACHE_MAX` turns.
    */
-  private typedInChat(chatId: string): Set<string> {
-    const out = new Set<string>()
-    const budget = { left: TYPED_PARSE_BUDGET }
-    for (const r of this.sql.exec<{ text: string }>("SELECT text FROM turns WHERE chat_id = ? AND source = 'person' ORDER BY created_at_ms", chatId).toArray()) {
-      for (const l of typedLinksOf(r.text, budget)) out.add(l)
+  private typedCache = new Map<string, string[]>()
+  private typedOf(turnId: string, text: string, budget: TypedBudget): string[] {
+    const hit = this.typedCache.get(turnId)
+    if (hit !== undefined) return hit
+    const skipped = budget.skipped
+    const links = typedLinksOf(text, budget)
+    if (budget.skipped === skipped) {
+      if (this.typedCache.size >= TYPED_CACHE_MAX) this.typedCache.clear()
+      this.typedCache.set(turnId, links)
     }
+    return links
+  }
+
+  /**
+   * The links a person typed in their own messages in `chatId` so far, under the caller's budget: a message past it
+   * counts none and `budget.skipped` says so (the answer check then checks its links like any other).
+   */
+  private typedInChat(chatId: string, budget: TypedBudget): Set<string> {
+    const out = new Set<string>()
+    const rows = this.sql.exec<{ turn_id: string; text: string }>("SELECT turn_id, text FROM turns WHERE chat_id = ? AND source = 'person' ORDER BY created_at_ms", chatId).toArray()
+    for (const r of rows) for (const l of this.typedOf(r.turn_id, r.text, budget)) out.add(l)
     return out
   }
 
   /**
    * The links a person's send may read once (S-29): those they typed in it (`typedLinksOf`), less (#919 round 1)
-   * - every link an agent wrote in this chat before any person typed it (`linksWrittenIn`), in the order the chat's
-   *   events were stored: in its answers and every other event the chat shows (steps, questions, suggestions), in a
-   *   quote (this send's too), and in every turn text no person typed; only a person's own message (their turn's
-   *   `turn.queued`) is theirs. A page the agent read can make it write an address carrying data and ask the person to
-   *   paste it; a link the person typed first and the agent then repeated stays theirs;
+   * - every link an agent wrote in this chat before any person typed it (`linksWrittenIn`, which reads the text as the
+   *   chat shows it too), in the order the chat's events were stored: in its answers and every other event the chat
+   *   shows (steps, questions, suggestions), a question still waiting (`deferred_json`), a quote (this send's too),
+   *   and every turn text no person typed; only a person's own message (their turn's `turn.queued`) is theirs. A page
+   *   the agent read can make it write an address carrying data and ask the person to paste it; a link the person
+   *   typed first and the agent then repeated stays theirs. Known gap: an action card's text and a file's contents
+   *   aren't read here;
    * - on a resend that replaces an answer (Regenerate, an edited question: `replacesRun`), every link a person already
-   *   typed in this chat: a click re-sends the text, and a link read (or tried) once comes back only when the person
-   *   sends it again.
+   *   typed in this chat, and every link at all when one of the chat's messages was past the budget (its links unknown):
+   *   a click re-sends the text, and a link read (or tried) once comes back only when the person sends it again.
+   * One parse budget covers the whole send. Only the events that could hold one of the links are read: a person's own
+   * message, and any event naming a label of a typed host (emphasis marks aside), or holding `&`, `<!--` or a
+   * character outside printable ASCII (an entity, a comment or an invisible character can split a host).
    */
   private typedToGrant(t: SubmitTurn): string[] {
-    const typed = typedLinksOf(t.input.text)
+    const budget = typedBudget()
+    const typed = typedLinksOf(t.input.text, budget)
     if (typed.length === 0) return []
+    const resend = t.input.replacesRun !== undefined
+    const earlier = resend ? this.typedInChat(t.chatId, budget) : new Set<string>()
+    if (resend && budget.skipped > 0) {
+      console.log({ event: 'typed_links_dropped', typed: typed.length, kept: 0, resend, skipped: budget.skipped })
+      return []
+    }
     // Who wrote each link first, in the order the chat's events were stored (their rowid): a person's own message is its
     // `turn.queued` event; everything else is the agent's.
     const byPerson = new Map<string, number>()
     const byAgent = new Map<string, number>()
     const first = (m: Map<string, number>, links: readonly string[], n: number) => { for (const l of links) if (!m.has(l)) m.set(l, n) }
-    const budget = { left: TYPED_PARSE_BUDGET }
-    const events = this.sql.exec<{ n: number; json: string; source: string | null }>(
-      `SELECT e.rowid AS n, e.json, t.source FROM events e JOIN runs r ON r.run_id = e.run_id LEFT JOIN turns t ON t.turn_id = e.turn_id
-        WHERE r.chat_id = ? ORDER BY e.rowid`, t.chatId,
+    const labelsOf = (l: string) => new URL(l).hostname.split('.').slice(0, -1).filter(x => x !== 'www' && x.length >= 3)
+    const labels = [...new Set(typed.flatMap(labelsOf))]
+    const STRIPPED = "replace(replace(replace(replace(lower(e.json), '*', ''), '_', ''), '~', ''), '`', '')"
+    const filter = typed.every(l => labelsOf(l).length > 0)
+      ? `AND ((t.source = 'person' AND e.json LIKE '{"type":"turn.queued"%') OR instr(e.json, '&') > 0 OR instr(e.json, '<!--') > 0
+          OR e.json GLOB '*[^ -~]*' OR ${labels.map(() => `instr(${STRIPPED}, ?) > 0`).join(' OR ')})`
+      : ''
+    const events = this.sql.exec<{ n: number; turn_id: string | null; json: string; source: string | null }>(
+      `SELECT e.rowid AS n, e.turn_id, e.json, t.source FROM events e JOIN runs r ON r.run_id = e.run_id LEFT JOIN turns t ON t.turn_id = e.turn_id
+        WHERE r.chat_id = ? ${filter} ORDER BY e.rowid`, t.chatId, ...(filter === '' ? [] : labels),
     ).toArray()
     for (const e of events) {
       const ev = JSON.parse(e.json) as { type?: unknown; text?: unknown; quote?: unknown }
-      if (ev.type === 'turn.queued' && e.source === 'person') {
-        if (typeof ev.text === 'string') first(byPerson, typedLinksOf(ev.text, budget), e.n)
+      if (ev.type === 'turn.queued' && e.source === 'person' && e.turn_id !== null) {
+        if (typeof ev.text === 'string') first(byPerson, this.typedOf(e.turn_id, ev.text, budget), e.n)
         if (typeof ev.quote === 'string') first(byAgent, linksWrittenIn(typed, ev.quote), e.n)
       } else {
         for (const text of stringsIn(ev)) first(byAgent, linksWrittenIn(typed, text), e.n)
       }
     }
+    // A question the agent asked that still waits: shown to the person, after every stored event.
+    for (const r of this.sql.exec<{ deferred_json: string }>('SELECT deferred_json FROM turns WHERE chat_id = ? AND deferred_json IS NOT NULL', t.chatId).toArray()) {
+      for (const text of stringsIn(JSON.parse(r.deferred_json) as unknown)) first(byAgent, linksWrittenIn(typed, text), Number.MAX_SAFE_INTEGER - 1)
+    }
     if (t.input.quote !== undefined) first(byAgent, linksWrittenIn(typed, t.input.quote), Number.MAX_SAFE_INTEGER)
-    const earlier = t.input.replacesRun === undefined ? new Set<string>() : this.typedInChat(t.chatId)
     const out = typed.filter(l => {
       const agentAt = byAgent.get(l)
       const personAt = byPerson.get(l)
       return (agentAt === undefined || (personAt !== undefined && personAt < agentAt)) && !earlier.has(l)
     })
-    if (out.length < typed.length) console.log({ event: 'typed_links_dropped', typed: typed.length, kept: out.length, resend: t.input.replacesRun !== undefined })
+    if (out.length < typed.length) console.log({ event: 'typed_links_dropped', typed: typed.length, kept: out.length, resend, skipped: budget.skipped })
     return out
   }
 
