@@ -4,9 +4,12 @@
 // those statements change, from where the statement starts: a label that mentions `url(` elsewhere, on that line or
 // another, is drawn as written.
 // (A spelling this misses is still stopped by the frame's policy, and tidySvg drops any address from the figure.)
+// Known gap: a style statement that follows another statement on the same line with no `;` (`A classDef x ...`,
+// `A --> B classDef x ...`, `} classDef x ...`) is not found, since counting every space as a start would rewrite
+// labels. The policy and tidySvg still stop the load.
 
 /** A statement that gives Mermaid CSS: `classDef`, `style` or `linkStyle`, read where a statement may start. */
-const STYLE_KEYWORD = /(?:classDef|style|linkStyle)\b/y
+const STYLE_KEYWORD = /(?:classDef|style|linkStyle)\b/iy
 
 /**
  * Where the line's first statement that gives Mermaid CSS starts (0, or the `;` before it), or -1: a `classDef`, `style`
@@ -92,11 +95,13 @@ const plainCss = (line: string) => without(without(line
  * label's `element (` was rewritten). Every other line comes back as it was.
  */
 export function quietStyleAddresses(source: string): string {
-  return source.split('\n').map(line => {
+  return source.replace(/\r\n?/g, '\n').split('\n').map(raw => {
+    // Mermaid takes directives out of the source wherever they stand, so `class%%{a}%%Def` is a `classDef`.
+    const line = raw.includes('%%{') ? without(raw, '%%{', '}%%', false) : raw
     const at = styleStart(line)
-    if (at === -1) return line
+    if (at === -1) return raw
     const plain = plainCss(line.slice(at))
     const quiet = plain.replace(LOADER, fn => `inert-${fn.replace(/[\s;]/g, '')}`)
-    return quiet === plain ? line : line.slice(0, at) + quiet
+    return quiet === plain ? raw : line.slice(0, at) + quiet
   }).join('\n')
 }

@@ -44,11 +44,27 @@ describe('quietStyleAddresses', () => {
     ['a directive before the statement', '%%{init: {}}%% classDef a background:url(/x)'],
     ['a comment before the statement', '/**/style A background:url(/x)'],
     ['a comment after a semicolon, before the statement', 'A --> B; /**/classDef x background:url(/x)'],
+    // Mermaid's state lexer ignores case, a directive can split the keyword, and a bare \r ends a line.
+    ['capitals in the keyword', '  CLASSDEF x filter:url(/x)'],
+    ['mixed case in the keyword', '  classdef x filter:url(/x)'],
+    ['a directive inside the keyword', '  class%%{a}%%Def x filter:url(/x)'],
   ])('makes %s inert', (_, line) => {
     const out = quietStyleAddresses(`flowchart LR\n${line}`)
     expect(loads(line), 'the oracle reads the line as loading').toBe(true)
     expect(loads(out.split('\n')[1]!)).toBe(false)
     expect(out.split('\n')[0]).toBe('flowchart LR')
+  })
+
+  it('finds a style statement after a bare carriage return, and keeps the line breaks it had', () => {
+    const out = quietStyleAddresses('stateDiagram-v2\r[*] --> A\rclassDef x filter:url(/x)')
+    expect(out.split('\n').every(l => !loads(l))).toBe(true)
+    expect(out).toContain('[*] --> A')
+    expect(quietStyleAddresses('flowchart LR\r\nA --> B')).toBe('flowchart LR\nA --> B')
+  })
+
+  // Known gap (see the head of the file): the policy and tidySvg still stop the load.
+  it('does not look for a style statement after another statement on one line without a semicolon', () => {
+    expect(quietStyleAddresses('A --> B classDef x filter:url(/x)')).toBe('A --> B classDef x filter:url(/x)')
   })
 
   // P6 (Fable): a label before a style statement on the same line is drawn as written, with or without an address after it.

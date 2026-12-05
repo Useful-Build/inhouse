@@ -126,6 +126,16 @@ describe('tidySvg', () => {
     expect(text).toContain('{')
   })
 
+  it.each([
+    ['a backslash', 'Sales \\ costs'], ['a comment mark', 'Sales /* costs'], ['src(', 'Plan src(a)'], ['url(#x)', 'Flow url(#x)'],
+    ['url(/x)', 'Flow url(/x)'], ['image(', 'Image(s) sold'], ['@import', '@import "x"'],
+  ])('draws the figure when its title holds %s, with the mark broken', (_, title) => {
+    const out = tidySvg(`<svg viewBox="0 0 10 10"><title>${title}</title><rect/></svg>`, 'Diagram 1', ID)
+    const label = new DOMParser().parseFromString(out, 'image/svg+xml').documentElement.getAttribute('aria-label')!
+    expect(label.startsWith('Diagram 1: ')).toBe(true)
+    expect(label).not.toMatch(/url\(|image-set\(|image\(|src\(|attr\(|@import|\/\*|\\/i)
+  })
+
   it('refuses HTML inside the figure (a <title> or <desc> is an HTML integration point)', () => {
     expect(() => tidySvg('<svg viewBox="0 0 10 10"><title><img src="/x"></title><rect/></svg>', 'Diagram 1', ID)).toThrow(/non-SVG/)
     expect(() => tidySvg('<svg viewBox="0 0 10 10"><desc><video poster="/x"></video></desc></svg>', 'Diagram 1', ID)).toThrow(/non-SVG/)
