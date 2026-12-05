@@ -41,8 +41,10 @@ import { itemClaimStmt, itemRequest } from './send.ts'
 import { afterNthCall, itemHub, itemsOf, pass, wideArgs } from './test-support.ts'
 import type { ItemMode } from './test-support.ts'
 import { runs } from '../../../shared/testing/prop-runs.ts'
+import { plantFault } from '../../testing/planted-faults.ts'
 
-const db = env.DB
+// The planted-fault check's mock (CH-30): the binding itself unless PLANTED_FAULT is set.
+const db = plantFault(env.DB)
 const T0 = 1_800_000_000_000
 const CHATS = ['c_bp_one', 'c_bp_two']
 

@@ -1,0 +1,172 @@
+#!/usr/bin/env node
+// The planted-fault check (codebase health round, CH-30; audit F-S12): plants each known outbox bug in
+// server/testing/planted-fault-list.ts, one at a time, through the property files' test-only D1 mock
+// (server/testing/planted-faults.ts), runs the outbox's property files against it on a few seeds, and records which
+// tests caught it and how many runs each property needed (fast-check's `Property failed after N tests`; properties stop
+// at their first failure in this mode). Every fault must be caught on every seed, or this fails. A property's PR count
+// should be at least 3 times the most runs it needed for any fault it caught (plan §2.6); the summary says where not.
+//
+// In app/: [FAULTS="<id> ..." | FAULT_GROUP=<k/n>] [SEEDS=<count, 1 to 10> | SEED_LIST="<int> ..."] OUT_DIR=<dir>
+//   node scripts/planted-faults.mjs
+// FAULTS defaults to every fault (FAULT_GROUP=k/n: every n-th from the k-th), SEEDS to 1 (each seed drawn here and printed). Writes OUT_DIR/<fault>.<seed>.json
+// (Vitest's json report), OUT_DIR/planted-faults.json (the results) and a summary (stdout and GITHUB_STEP_SUMMARY).
+import { spawnSync } from 'node:child_process'
+import { randomInt } from 'node:crypto'
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { PLANTED_FAULTS } from '../server/testing/planted-fault-list.ts'
+import { TIERS } from '../shared/testing/prop-budget.ts'
+
+/** The property files the faults are planted under (each wraps its D1 binding in plantFault). */
+export const FILES = [
+  'server/outbox/write-safety.property.test.ts',
+  'server/outbox/outbox.property.test.ts',
+  'server/outbox/batch/batch.property.test.ts',
+]
+
+/** How many statements the fault changed in each file (server/testing/planted-faults.ts prints it at each file's end). */
+export function readReached(output, fault) {
+  const reached = {}
+  for (const m of output.matchAll(/PLANTED_FAULT (\S+) changed (\d+) statements in (\S+)/g)) {
+    if (m[1] !== fault) throw new Error(`a run planting ${fault} printed ${m[0]}`)
+    const file = FILES.find(f => m[3].endsWith(f))
+    if (!file) throw new Error(`a planted-fault count for a file this check doesn't run: ${m[0]}`)
+    reached[file] = (reached[file] ?? 0) + Number(m[2])
+  }
+  return reached
+}
+
+/** Each property's tier (shared/testing/prop-budget.ts), by the start of its title: its PR count is the tier's. */
+export const PROPERTY_TIERS = [
+  ['holds W1 to W7 over random sequences of every kind of step', 'write-safety.main'],
+  ['holds W1 to W7 on the send path', 'write-safety.send-path'],
+  ['holds W1 to W9 over random sequences of every M3 step', 'write-safety.m3'],
+  ['holds W1 to W11 when a script proposes', 'write-safety.scripts'],
+  ['holds W1 to W9 on the batch send path', 'write-safety.batch-send'],
+  ['#597: the rare paths', 'write-safety.rare'],
+  ['holds every invariant over every kind of step', 'outbox'],
+  ['holds every invariant on the send path', 'outbox.send-path'],
+  ['holds B1 to B11 over random sequences', 'batch'],
+]
+
+export function parseInputs(env) {
+  const fail = msg => { throw new Error(msg) }
+  const ids = PLANTED_FAULTS.map(f => f.id)
+  const faults = (env.FAULTS ?? '').split(/\s+/).filter(Boolean)
+  for (const f of faults) if (!ids.includes(f)) fail(`FAULTS: no fault ${JSON.stringify(f)} (server/testing/planted-fault-list.ts)`)
+  // FAULT_GROUP=k/n: every n-th fault from the k-th (deep.yml's jobs split the list this way).
+  const group = env.FAULT_GROUP ? /^([1-9])\/([1-9])$/.exec(env.FAULT_GROUP) : null
+  if (env.FAULT_GROUP && (!group || Number(group[1]) > Number(group[2]))) fail(`FAULT_GROUP must be k/n with 1 <= k <= n <= 9; got ${JSON.stringify(env.FAULT_GROUP)}`)
+  if (group && faults.length) fail('set FAULTS or FAULT_GROUP, not both')
+  const grouped = group ? ids.filter((_, i) => i % Number(group[2]) === Number(group[1]) - 1) : ids
+  if (env.SEEDS && env.SEED_LIST) fail('set SEEDS or SEED_LIST, not both')
+  if (env.SEEDS && !/^([1-9]|10)$/.test(env.SEEDS)) fail(`SEEDS must be 1 to 10; got ${JSON.stringify(env.SEEDS)}`)
+  const list = (env.SEED_LIST ?? '').split(/\s+/).filter(Boolean)
+  for (const s of list) if (!/^-?[0-9]{1,10}$/.test(s) || Number(s) < -(2 ** 31) || Number(s) >= 2 ** 31) fail(`SEED_LIST: not a 32-bit integer: ${JSON.stringify(s)}`)
+  if (list.length > 10) fail('SEED_LIST takes 1 to 10 seeds')
+  if (!env.OUT_DIR) fail('OUT_DIR must name the folder for the reports')
+  const seeds = list.length ? list : Array.from({ length: Number(env.SEEDS || '1') }, () => String(randomInt(-(2 ** 31), 2 ** 31)))
+  return { faults: faults.length ? faults : grouped, seeds, outDir: env.OUT_DIR }
+}
+
+/** What each failed test in one Vitest json report says: a property's runs-to-catch, or a fixed test's failure. */
+export function readReport(report) {
+  const caught = []
+  const broken = []
+  for (const file of report.testResults ?? []) {
+    const rel = path.relative(process.cwd(), file.name)
+    const cases = file.assertionResults ?? []
+    if (file.status === 'failed' && !cases.some(t => t.status === 'failed')) broken.push(`${rel}: the file failed outside its tests: ${String(file.message ?? '').split('\n')[0]}`)
+    for (const t of cases) {
+      if (t.status !== 'failed') continue
+      const message = (t.failureMessages ?? []).join('\n')
+      const title = t.fullName ?? [...(t.ancestorTitles ?? []), t.title].join(' ')
+      if (/Test timed out in/.test(message)) { broken.push(`${rel}: ${title}: timed out`); continue }
+      const m = /Property failed after (\d+) tests/.exec(message)
+      caught.push({ file: rel, title, runs: m ? Number(m[1]) : null })
+    }
+  }
+  return { caught, broken }
+}
+
+/** A property's tier from its full title, or null for one outside the table. */
+export function tierOf(title) {
+  const hit = PROPERTY_TIERS.find(([start]) => title.includes(start))
+  return hit ? hit[1] : null
+}
+
+/** The summary: per fault, what caught it; per property, the most runs it needed against its PR count. */
+export function summarize(results) {
+  const faults = []
+  const worst = new Map()
+  for (const id of [...new Set(results.map(r => r.fault))]) {
+    const runs = results.filter(r => r.fault === id)
+    const missed = runs.filter(r => !r.caught.length || r.broken.length || r.exit === null)
+    // The fewest runs any property needed on a seed; the worst seed is the fault's runs-to-catch.
+    const fastest = runs.map(r => Math.min(...r.caught.filter(c => c.runs !== null).map(c => c.runs)))
+    const fixed = [...new Set(runs.flatMap(r => r.caught.filter(c => c.runs === null).map(c => c.title)))]
+    const reached = Math.min(...runs.map(r => Object.values(r.reached ?? {}).reduce((a, b) => a + b, 0)))
+    faults.push({ id, seeds: runs.length, missed: missed.length, reached, runsToCatch: Math.max(...fastest), fixed: fixed.length })
+    for (const r of runs) {
+      for (const c of r.caught) {
+        if (c.runs === null) continue
+        const was = worst.get(c.title)
+        if (!was || c.runs > was.runs) worst.set(c.title, { runs: c.runs, fault: id })
+      }
+    }
+  }
+  const properties = [...worst].map(([title, w]) => {
+    const tier = tierOf(title)
+    const pr = tier ? TIERS[tier].pr : null
+    return { title, tier, pr, worst: w.runs, fault: w.fault, ok: pr === null ? null : pr >= 3 * w.runs }
+  }).sort((a, b) => a.title.localeCompare(b.title))
+  return { faults, properties, missed: faults.filter(f => f.missed).map(f => f.id) }
+}
+
+const cell = n => (Number.isFinite(n) ? String(n) : 'none')
+
+export function summaryLines(s, seeds) {
+  return [
+    `### Planted faults: ${s.missed.length ? `${s.missed.length} not caught on every seed` : `all ${s.faults.length} caught`}`, '',
+    `Seeds: ${seeds.join(', ')} (replay one: PLANTED_FAULT=<id> PROP_SEED=<seed> npx vitest run --project=server <file>).`, '',
+    '| Fault | Seeds caught | Statements it changed (fewest of the seeds) | Runs to catch (fastest property, worst seed) | Fixed tests that caught it |', '|---|---|---|---|---|',
+    ...s.faults.map(f => `| \`${f.id}\` | ${f.seeds - f.missed} of ${f.seeds}${f.missed ? ' **MISSED**' : ''} | ${f.reached} | ${cell(f.runsToCatch)} | ${f.fixed} |`),
+    '', '| Property | Tier | PR count | Most runs to catch | For fault | PR count at least 3 times |', '|---|---|---|---|---|---|',
+    ...s.properties.map(p => `| ${p.tier ? PROPERTY_TIERS.find(([, t]) => t === p.tier)[0] : p.title.slice(-90)} | ${p.tier ?? '(no tier)'} | ${p.pr ?? ''} | ${p.worst} | \`${p.fault}\` | ${p.ok === null ? 'n/a' : p.ok ? 'yes' : '**no**'} |`),
+  ]
+}
+
+function main() {
+  const inputs = parseInputs(process.env)
+  mkdirSync(inputs.outDir, { recursive: true })
+  console.log(`Planted faults: ${inputs.faults.join(', ')}. Seeds: ${inputs.seeds.join(', ')}.`)
+  const results = []
+  for (const fault of inputs.faults) {
+    for (const seed of inputs.seeds) {
+      const out = path.join(inputs.outDir, `${fault}.${seed}.json`)
+      const args = ['vitest', 'run', '--project=server', '--reporter=dot', '--reporter=json', `--outputFile.json=${out}`, ...FILES]
+      console.log(`\n=== ${fault}, seed ${seed}: PLANTED_FAULT=${fault} PROP_SEED=${seed} npx ${args.join(' ')}`)
+      const r = spawnSync('npx', args, { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, env: { ...process.env, PLANTED_FAULT: fault, PROP_SEED: seed } })
+      if (r.error) throw r.error
+      process.stdout.write(r.stdout)
+      process.stderr.write(r.stderr)
+      const reached = readReached(`${r.stdout}\n${r.stderr}`, fault)
+      const { caught, broken } = readReport(JSON.parse(readFileSync(out, 'utf8')))
+      // A file that didn't print its count didn't plant the fault (its db isn't plantFault's): nothing it says counts.
+      for (const f of FILES) if (reached[f] === undefined) broken.push(`${f}: printed no PLANTED_FAULT count`)
+      console.log(`  statements changed: ${FILES.map(f => `${f} ${reached[f] ?? 'not reported'}`).join(', ')}`)
+      for (const b of broken) console.log(`  BROKEN: ${b}`)
+      for (const c of caught) console.log(`  caught by ${c.title}${c.runs === null ? ' (a fixed test)' : ` after ${c.runs} runs`}`)
+      results.push({ fault, seed, exit: r.status, reached, caught, broken })
+    }
+  }
+  const s = summarize(results)
+  writeFileSync(path.join(inputs.outDir, 'planted-faults.json'), JSON.stringify({ seeds: inputs.seeds, results, summary: s }, null, 2) + '\n')
+  const lines = summaryLines(s, inputs.seeds)
+  console.log(`\n${lines.join('\n')}`)
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n')
+  process.exitCode = s.missed.length ? 1 : 0
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main()

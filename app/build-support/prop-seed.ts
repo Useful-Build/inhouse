@@ -7,6 +7,11 @@
 // transformed module, and an import.meta.env value read in it, from one run to the next (a seed set once stayed set).
 import fc from 'fast-check'
 import { inject } from 'vitest'
+import { DEEP_DRAWS } from '../shared/testing/prop-budget.ts'
+import type { PropMode } from '../shared/testing/prop-budget.ts'
+
+/** fast-check's own default count, for a property that sets none. */
+const DEFAULT_RUNS = 100
 
 // This run's seed (vitest.config.ts reads PROP_SEED from the environment or draws one). Read by name, not through a ProvidedContext
 // declaration: this file is in tsconfig.node.json beside vitest.config.ts, where such a declaration would hide the
@@ -17,4 +22,14 @@ const seed = Number(raw)
 if (!/^-?\d{1,10}$/.test(raw) || seed < -(2 ** 31) || seed >= 2 ** 31) {
   throw new Error(`PROP_SEED must be a 32-bit integer, -2147483648 to 2147483647, as fast-check prints a seed; got ${JSON.stringify(raw)}`)
 }
-fc.configureGlobal({ ...fc.readConfigureGlobal(), seed })
+// The planted-fault check (CH-30) counts the runs a property needed to catch a planted bug, so it stops at the first
+// failure and doesn't shrink it (scripts/planted-faults.mjs reads `Property failed after N tests`).
+const planted = (inject as (key: string) => unknown)('plantedFault')
+if (typeof planted !== 'string') throw new Error(`vitest.config.ts must provide plantedFault to every project; got ${JSON.stringify(planted)}`)
+// The deep tier (deep.yml, CH-28): a property that sets no count of its own (fast-check's default, 100) runs its share of
+// DEEP_DRAWS too, so its shares draw at least DEEP_DRAWS in all. A property's own count stays its own (`runs(tier)`).
+const mode = (inject as (key: string) => unknown)('propMode')
+if (typeof mode !== 'string' || !mode) throw new Error(`vitest.config.ts must provide propMode to every project; got ${JSON.stringify(mode)}`)
+const { tier, share } = JSON.parse(mode) as PropMode
+const deepRuns = tier === 'deep' ? { numRuns: Math.max(DEFAULT_RUNS, Math.ceil(DEEP_DRAWS / share.n)) } : {}
+fc.configureGlobal({ ...fc.readConfigureGlobal(), seed, ...deepRuns, ...(planted ? { endOnFailure: true } : {}) })

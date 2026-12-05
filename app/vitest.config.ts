@@ -40,12 +40,16 @@ process.env.PROP_SEED = propSeed
 // count, and handed to both projects (shared/testing/prop-runs.ts reads it).
 // Printed once a run (Vitest reads this config twice).
 const propMode = readPropMode(process.env)
+// The planted-fault check (CH-30, scripts/planted-faults.mjs): PLANTED_FAULT=<id> plants one known outbox bug through
+// server/testing/planted-faults.ts, and every property stops at its first failure (build-support/prop-seed.ts).
+const plantedFault = process.env.PLANTED_FAULT ?? ''
 if (!process.env.PROP_BUDGET_PRINTED) console.log([
   `Property seed ${propSeed} (replay: PROP_SEED=${propSeed}). Property budget: ${describeMode(propMode)}.`,
   ...budgetLines(propMode),
+  ...(plantedFault ? [`Planted fault: ${plantedFault} (server/testing/planted-fault-list.ts). Properties stop at their first failure.`] : []),
 ].join('\n'))
 process.env.PROP_BUDGET_PRINTED = '1'
-const propProvide = { propSeed, propMode: JSON.stringify(propMode) }
+const propProvide = { propSeed, propMode: JSON.stringify(propMode), plantedFault }
 const alias = {
   // The demo client entry, as in tsconfig.app.json; vite.config.ts picks it by mode.
   '@client': fileURLToPath(new URL('./src/agent/client.demo.ts', import.meta.url)),

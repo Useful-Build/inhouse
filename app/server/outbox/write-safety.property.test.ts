@@ -122,6 +122,7 @@ import { fresh, notices, resetOutbox } from './test-support.ts'
 import { timing } from './timing.ts'
 import type { OutboxActionRow, OutboxGateRow, OutboxInvocation, OutboxItemRow, OutboxRequestCtx, OutboxRequestResult } from './types.ts'
 import { floorAt, runs as tierRuns } from '../../shared/testing/prop-runs.ts'
+import { plantFault } from '../testing/planted-faults.ts'
 
 // The hub's compile-time test switch (hub/globals.d.ts; wrangler's `define` in the hub's own builds): off here, as in
 // the hub's deployable build, so its log lines go straight to the console.
@@ -192,7 +193,8 @@ async function loadHub(): Promise<HubCode> {
 }
 let hubCode!: HubCode
 
-const db = env.DB
+// The planted-fault check's mock (CH-30): the binding itself unless PLANTED_FAULT is set.
+const db = plantFault(env.DB)
 const T0 = 1_800_000_000_000
 const SHOP = 'shopify:store'
 const SLACK = 'slack:workspace'
@@ -945,6 +947,8 @@ interface Claim {
 /** An approval the test saw given: by a person (their id), or by a grant at the request; for a batch, what it covered. */
 interface Approval {
   rev: number; by: string; era: number; upTo?: number; shown?: Map<number, { itemId: string; args: string }>
+  /** When it was given, by the test's clock: its hold runs from here (CH-30: the row's own send time can be wrong). */
+  atMs: number
   /** A batch run under a grant at its request: the one call it holds, in the test's own counts (N22 way 1). */
   call?: { records: number; units: number }
 }
@@ -1141,6 +1145,8 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
     else if (ap.era !== era) f.push('an approval from before the last Pause or Resume')
     if (pre.state !== 'approved' || pre.approved_rev !== pre.rev) f.push('not an approved revision')
     if (pre.send_at_ms === null || pre.send_at_ms > claimedAt) f.push('claimed inside the hold')
+    // The hold by the test's own clock, not the row's send time (CH-30's planted `skip-hold` set that time wrong).
+    if (ap && claimedAt < ap.atMs + timing().holdMs) f.push(`claimed ${claimedAt - ap.atMs} ms after its approval, inside the hold`)
     if (pre.approved_at_ms === null || pre.approved_at_ms <= claimedAt - timing().approvalMaxAgeMs) f.push('an approval over 10 minutes old')
     return r
   }
@@ -1163,6 +1169,8 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
     if (b.approved_at_ms === null || b.send_at_ms === null || b.claimed_at_ms === null) f.push('an item of a batch with no approval, hold or claim')
     else {
       if (b.send_at_ms > b.claimed_at_ms) f.push('a batch claimed inside the hold')
+      // By the test's own clock too (CH-30), as a single action's.
+      if (ap && b.claimed_at_ms < ap.atMs + timing().holdMs) f.push(`a batch claimed ${b.claimed_at_ms - ap.atMs} ms after its approval, inside the hold`)
       if (b.approved_at_ms <= b.claimed_at_ms - timing().approvalMaxAgeMs) f.push('a batch claimed on an approval over 10 minutes old')
     }
     // A batch under a grant is one call (N22 way 1): the call, not one item, is what the bulk threshold and the largest
@@ -1372,7 +1380,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
       if (r.outcome === 'approved' && !approvals.has(r.action.id)) {
         const entry = OPERATIONS[operation]
         approvals.set(r.action.id, {
-          rev: r.action.approved_rev ?? -1, by: 'grant', era, upTo: parts.length,
+          rev: r.action.approved_rev ?? -1, by: 'grant', era, atMs: now, upTo: parts.length,
           shown: new Map(items.map(i => [i.n, { itemId: i.item_id, args: i.args_json }])),
           call: { records: entry.records(entry.args.parse(args) as never), units: entry.units(entry.args.parse(args) as never) },
         })
@@ -1383,7 +1391,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
       asked.set(r.action.id, { operation, args })
       if (operation === 'mcp.tool.call') connAsked.set(r.action.id, { ...hub.conn })
     }
-    if (r.outcome === 'approved') approvals.set(r.action.id, { rev: r.action.approved_rev ?? -1, by: 'grant', era })
+    if (r.outcome === 'approved') approvals.set(r.action.id, { rev: r.action.approved_rev ?? -1, by: 'grant', era, atMs: now })
   }
 
   /** One person's answer to a row, as its card offers it (a batch's: Approve or No for items 1 to `upTo`). */
@@ -1422,7 +1430,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
       if (r.action.state === 'approved' && !memberMay(row.operation) && before?.role !== 'admin') problems.push(`W8: a member's approval of ${row.operation} won (${id})`)
       if (r.action.state === 'approved') {
         approvals.set(id, {
-          rev: ifRev + 1, by: who1.memberId, era,
+          rev: ifRev + 1, by: who1.memberId, era, atMs: now,
           ...(batch ? { upTo, shown: new Map(shown.map(i => [i.n, { itemId: i.item_id, args: i.args_json }])) } : {}),
         })
       }
@@ -1704,7 +1712,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
           if (!asked.has(x.approval_id)) asked.set(x.approval_id, { operation: 'slack.channel.post', args: { text: call.args.text } })
           if (x.created && x.status === 'approved') {
             const row = (await rowOf(x.approval_id))!
-            approvals.set(x.approval_id, { rev: row.approved_rev ?? -1, by: 'grant', era })
+            approvals.set(x.approval_id, { rev: row.approved_rev ?? -1, by: 'grant', era, atMs: now })
           }
           if (replay && x.created) problems.push('a replayed notice made a new action')
         }

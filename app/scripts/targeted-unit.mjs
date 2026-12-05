@@ -61,7 +61,7 @@ function main() {
   const lines = [
     `### Unit, ${inputs.project}: ${failed} of ${inputs.repeat} runs failed`, '',
     `Files: ${inputs.files.map(f => `\`${f}\``).join(', ')}${inputs.grep ? `, grep \`${inputs.grep}\`` : ''}`,
-    `Property runs: ${process.env.VITE_PROP_RUNS || 'each test\'s own'}. Seed: ${process.env.PROP_SEED || 'random per property'}.`, '',
+    `Property runs: ${process.env.VITE_PROP_RUNS || 'each test\'s own'}. Seed: ${process.env.PROP_SEED || 'drawn per run, printed in its log'}.`, '',
     '| Run | Result | Vitest exit | Inventory |', '|---|---|---|---|',
     ...results.map(r => `| ${r.n} | ${r.ok ? 'pass' : 'FAIL'} | ${r.exit} | ${r.inventory} |`),
   ]

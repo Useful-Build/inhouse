@@ -1,0 +1,255 @@
+# The deep property tier (codebase health round, CH-28; plan §2.6, audit F-S12): every property at 1,000 draws or more,
+# every night on main, split by seed so no job needs a raised timeout. No secret, no environment: it checks out the
+# code, installs it and runs the unit tests. github.token opens or updates the one issue and reads this workflow's
+# last green run; nothing else.
+#   shares: the whole unit suite, 10 times, each a share of the deep tier (PROP_TIER=deep, PROP_SHARE=k/10) on its own
+#     seed. shared/testing/prop-budget.ts gives each named tier max(its PR count, 1,000 / 10) per share and
+#     build-support/prop-seed.ts gives a property with no count of its own 100 per share, so 10 shares draw 1,000 or
+#     more of each (a property with a fixed count of its own under 100 draws 10 times it: CH-27's PR names them).
+#   timed: the deep-only timed checks (`it.runIf(DEEP)` in the link files, shared/testing/wall-clock.ts's DEEP, on
+#     when VITE_PROP_RUNS >= 1000, PR-2 #957). scripts/deep-checks.mjs reads them from the source, lists each with its
+#     status, and fails the run when any was skipped, missing or failed.
+#   planted-faults: the planted-fault check (CH-30, scripts/planted-faults.mjs): its faults split over 3 jobs, 2 seeds each.
+#   report: when deep.yml last passed on main, in every run's summary. notify: one issue on a failure on main.
+# Every job prints its seeds (replay a failure with its PROP_SEED and PROP_SHARE, or PLANTED_FAULT, from the summary)
+# and keeps its log, inventory and seeds as an artifact. A share or the timed job that ran nothing fails.
+# Its own test timeout: 90 s, against the 25 s of a PR run (vitest.config.ts). The deep-only diagram test took 14.8 s on
+# a laptop; a slower runner must not turn that red, and a hang still fails at 90 s. A test with its own timeout keeps it.
+# The merge queue's seed pin (ci.yml QUEUE_PROP_SEED, decision D4) is switched on after this is green 3 nights running:
+# a green share's seed is a candidate.
+# Run by hand: gh workflow run deep.yml (any branch; only main's runs open an issue). GitHub runs a dispatch only once
+# this file is on the default branch.
+name: deep
+
+on:
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deep-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DEEP_TEST_TIMEOUT_MS: "90000"
+
+jobs:
+  shares:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # The unit job's image (ci.yml; keep the tag and digest in step with it).
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      options: --user 1001 --ipc=host
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    defaults:
+      run:
+        working-directory: app
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci
+      - name: This share's seed
+        id: seed
+        env:
+          SHARE: ${{ matrix.share }}/10
+        run: |
+          seed=$(node -e "console.log(require('node:crypto').randomInt(-(2 ** 31), 2 ** 31))")
+          echo "seed=$seed" >> "$GITHUB_OUTPUT"
+          echo "PROP_TIER=deep PROP_SHARE=$SHARE PROP_SEED=$seed" > deep-seed.txt
+          echo "Share $SHARE, seed $seed. Replay: \`PROP_TIER=deep PROP_SHARE=$SHARE PROP_SEED=$seed npm run test:unit\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: The unit suite at the deep tier's counts
+        env:
+          PROP_TIER: deep
+          PROP_SHARE: ${{ matrix.share }}/10
+          PROP_SEED: ${{ steps.seed.outputs.seed }}
+          TEST_INVENTORY_OUT: deep-inventory.json
+        run: |
+          set -o pipefail
+          npm run test:unit -- --testTimeout="$DEEP_TEST_TIMEOUT_MS" --reporter=default --reporter=./scripts/test-inventory-vitest-reporter.mjs 2>&1 | tee deep.log
+      # A property's failure prints its seed and path (`{ seed: ..., path: "..." }`): kept with the share's seed.
+      - name: Failed properties' seeds and paths
+        if: failure()
+        run: |
+          grep -E -A1 'Property failed after [0-9]+ tests' deep.log > deep-failures.txt || echo 'No property failure in the log (a fixed test or the run itself failed).' > deep-failures.txt
+          { echo '```'; head -n 40 deep-failures.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: The share ran tests in both projects
+        if: ${{ !cancelled() }}
+        run: node scripts/test-inventory.mjs check deep-inventory.json --require node --require server
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deep-share-${{ matrix.share }}
+          path: |
+            app/deep-seed.txt
+            app/deep-inventory.json
+            app/deep.log
+            app/deep-failures.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  timed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      options: --user 1001 --ipc=host
+    defaults:
+      run:
+        working-directory: app
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci
+      - name: The files that hold deep-only tests
+        id: files
+        run: |
+          files=$(node scripts/deep-checks.mjs files | tr '\n' ' ')
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+          echo "Files: $files"
+      - name: This run's seed
+        id: seed
+        env:
+          FILES: ${{ steps.files.outputs.files }}
+        run: |
+          seed=$(node -e "console.log(require('node:crypto').randomInt(-(2 ** 31), 2 ** 31))")
+          echo "seed=$seed" >> "$GITHUB_OUTPUT"
+          echo "VITE_PROP_RUNS=1000 PROP_SEED=$seed" > timed-seed.txt
+          echo "Deep-only timed tests, seed $seed. Replay: \`VITE_PROP_RUNS=1000 PROP_SEED=$seed npx vitest run $FILES\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: The deep-only timed tests
+        env:
+          VITE_PROP_RUNS: "1000"
+          PROP_SEED: ${{ steps.seed.outputs.seed }}
+          TEST_INVENTORY_OUT: timed-inventory.json
+          FILES: ${{ steps.files.outputs.files }}
+        run: |
+          set -o pipefail
+          # FILES is split on spaces on purpose: one argument a file.
+          # shellcheck disable=SC2086
+          npx vitest run --testTimeout="$DEEP_TEST_TIMEOUT_MS" --reporter=default --reporter=./scripts/test-inventory-vitest-reporter.mjs $FILES 2>&1 | tee timed.log
+      - name: Each deep-only test ran and passed
+        if: ${{ !cancelled() }}
+        run: node scripts/deep-checks.mjs check timed-inventory.json
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deep-timed
+          path: |
+            app/timed-seed.txt
+            app/timed-inventory.json
+            app/timed.log
+          if-no-files-found: error
+          retention-days: 30
+
+  planted-faults:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      options: --user 1001 --ipc=host
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3]
+    defaults:
+      run:
+        working-directory: app
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci
+      - name: Every fault in this group caught, on 2 seeds
+        env:
+          FAULT_GROUP: ${{ matrix.group }}/3
+          SEEDS: "2"
+          OUT_DIR: planted-faults
+        run: node scripts/planted-faults.mjs
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deep-planted-faults-${{ matrix.group }}
+          path: app/planted-faults/
+          if-no-files-found: error
+          retention-days: 30
+
+  report:
+    needs: [shares, timed, planted-faults]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      last-green: ${{ steps.last.outputs.line }}
+    steps:
+      - name: When deep.yml last passed on main
+        id: last
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHARES: ${{ needs.shares.result }}
+          TIMED: ${{ needs.timed.result }}
+          PLANTED: ${{ needs.planted-faults.result }}
+        run: |
+          last=$(gh api "repos/$REPO/actions/workflows/deep.yml/runs?branch=main&status=success&per_page=1" \
+            --jq '.workflow_runs[0] | select(. != null) | "\(.created_at) \(.html_url)"')
+          if [ -n "$last" ]; then
+            at=${last%% *}
+            days=$(( ($(date -u +%s) - $(date -u -d "$at" +%s)) / 86400 ))
+            line="Last green deep run on main: $at ($days days ago), ${last#* }"
+          else
+            line="Last green deep run on main: none yet."
+          fi
+          echo "line=$line" >> "$GITHUB_OUTPUT"
+          printf '### Deep tier\n\nShares: %s. Deep-only timed tests: %s. Planted faults: %s.\n\n%s\n' "$SHARES" "$TIMED" "$PLANTED" "$line" >> "$GITHUB_STEP_SUMMARY"
+
+  notify:
+    needs: [shares, timed, planted-faults, report]
+    # Main's runs only; a timeout or cancel counts too.
+    if: ${{ always() && github.ref == 'refs/heads/main' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      TITLE: Deep property run failing
+      LABEL: deep
+      # Assigned on every new issue, so a failure always reaches a person.
+      ASSIGNEE: wasimjalali
+    steps:
+      - name: Open or update the issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHARES: ${{ needs.shares.result }}
+          TIMED: ${{ needs.timed.result }}
+          PLANTED: ${{ needs.planted-faults.result }}
+          LAST_GREEN: ${{ needs.report.outputs.last-green }}
+        run: |
+          numbers=$(gh api --paginate "repos/$REPO/issues?state=open&labels=$LABEL&per_page=100" \
+            --jq '.[] | select(.pull_request == null and .title == env.TITLE) | .number')
+          open=$(head -n 1 <<< "$numbers")
+          body=$(printf 'The deep property run failed at %s (shares: %s, deep-only timed tests: %s, planted faults: %s).\n\n%s\n\nRun (each job'"'"'s seeds and replay lines are in its summary and artifact): %s\n' \
+            "$(date -u '+%Y-%m-%d %H:%M UTC')" "$SHARES" "$TIMED" "$PLANTED" "${LAST_GREEN:-Last green deep run on main: unknown (the report job failed).}" "$RUN_URL")
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$REPO" --body "$body"
+            echo "Commented on #$open"
+          else
+            gh label create "$LABEL" --repo "$REPO" --force --color B60205 --description "Opened by the deep property run"
+            gh issue create --repo "$REPO" --title "$TITLE" --label "$LABEL" --assignee "$ASSIGNEE" --body "$body"
+          fi
