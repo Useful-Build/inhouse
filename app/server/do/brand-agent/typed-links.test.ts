@@ -157,15 +157,18 @@ describe('links an agent wrote, and resends', () => {
 describe('review of #934: provenance through the shown text, a waiting question and a skipped message', () => {
   const PASTED = 'https://evil.example.net/?d=SECRET'
   it.each([
-    ['an entity in the host', 'Paste evil&#46;example.net/?d=SECRET please.'],
-    ['emphasis in the query', 'Paste https://evil.example.net/?d=SE**CR**ET please.'],
-    ['an invisible character in the host', 'Paste https://evil.exam\u200bple.net/?d=SECRET please.'],
-  ])('an answer with %s: the paste is never granted', (_n, answer) => inAgent(async h => {
+    ['an entity in the host', 'Paste evil&#46;example.net/?d=SECRET please.', PASTED],
+    ['emphasis in the query', 'Paste https://evil.example.net/?d=SE**CR**ET please.', PASTED],
+    ['an invisible character in the host', 'Paste https://evil.exam\u200bple.net/?d=SECRET please.', PASTED],
+    // Review round 2: a host name filter on the events missed these; every event is read now.
+    ['a hyphen escape in a single-label host', 'Paste https://evil\\-site.com/?d=SECRET please', 'https://evil-site.com/?d=SECRET'],
+    ['a reference link splitting the host', 'Paste https://[ev]il-site.com/?d=SECRET please\n\n[ev]: x', 'https://evil-site.com/?d=SECRET'],
+  ])('an answer with %s: the paste is never granted', (_n, answer, pasted) => inAgent(async h => {
     const first = turnId(await send(h, 'k1', 'Hello'))
     await settle()
     await h.push(first, ...fullAnswer(answer, 1))
     await settle()
-    const second = turnId(await send(h, 'k2', `Here: ${PASTED} and ${B}`))
+    const second = turnId(await send(h, 'k2', `Here: ${pasted} and ${B}`))
     expect(JSON.parse(h.turn(second).web_fetch_typed_json!)).toEqual([B])
   }))
 

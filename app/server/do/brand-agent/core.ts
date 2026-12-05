@@ -33,7 +33,7 @@ import { mapSdkMessage, outcomeOf } from './map-events.ts'
 import { cheaperMode } from './cheaper-mode.ts'
 import type { TurnOutcome } from './map-events.ts'
 import { buildStart, newId, submitPayloadHash, webFetchOf, webFetchTypedOf } from './run-start.ts'
-import { linksWrittenIn, stringsIn, TYPED_CACHE_MAX, typedBudget, typedLinksOf, type TypedBudget } from '../../../shared/typed-links-text.ts'
+import { linksWrittenIn, renderedView, stringsIn, TYPED_CACHE_MAX, typedBudget, typedLinksOf, type TypedBudget } from '../../../shared/typed-links-text.ts'
 import { backoffMs } from './scheduler.ts'
 import type { StartWithoutToken, StoredAttachment } from './run-start.ts'
 import { noteCountTokens } from './count-tokens.ts'
@@ -1685,6 +1685,8 @@ export class AgentCore {
    * never cached (it counts none now, and is tried again later). Cleared past `TYPED_CACHE_MAX` turns.
    */
   private typedCache = new Map<string, string[]>()
+  /** Each agent event string's drawn view (`renderedView`) by `<run id>:<seq>:<place>` (the event's key), kept as `typedCache` is. */
+  private drawnCache = new Map<string, string>()
   private typedOf(turnId: string, text: string, budget: TypedBudget): string[] {
     const hit = this.typedCache.get(turnId)
     if (hit !== undefined) return hit
@@ -1720,9 +1722,10 @@ export class AgentCore {
    * - on a resend that replaces an answer (Regenerate, an edited question: `replacesRun`), every link a person already
    *   typed in this chat, and every link at all when one of the chat's messages was past the budget (its links unknown):
    *   a click re-sends the text, and a link read (or tried) once comes back only when the person sends it again.
-   * One parse budget covers the whole send. Only the events that could hold one of the links are read: a person's own
-   * message, and any event naming a label of a typed host (emphasis marks aside), or holding `&`, `<!--` or a
-   * character outside printable ASCII (an entity, a comment or an invisible character can split a host).
+   * One parse budget covers the whole send. Every event of the chat is read (a prefilter on host names missed hosts
+   * split by an escape or a reference link, #934 review round 2); the cost stays bounded by the caches: each person
+   * message's links by turn id, and each event string's drawn view (`renderedView`, parsed only for link markup) by
+   * event key. A string that can't be drawn within the budget counts every link as written (fail closed).
    */
   private typedToGrant(t: SubmitTurn): string[] {
     const budget = typedBudget()
@@ -1739,31 +1742,36 @@ export class AgentCore {
     const byPerson = new Map<string, number>()
     const byAgent = new Map<string, number>()
     const first = (m: Map<string, number>, links: readonly string[], n: number) => { for (const l of links) if (!m.has(l)) m.set(l, n) }
-    const labelsOf = (l: string) => new URL(l).hostname.split('.').slice(0, -1).filter(x => x !== 'www' && x.length >= 3)
-    const labels = [...new Set(typed.flatMap(labelsOf))]
-    const STRIPPED = "replace(replace(replace(replace(lower(e.json), '*', ''), '_', ''), '~', ''), '`', '')"
-    const filter = typed.every(l => labelsOf(l).length > 0)
-      ? `AND ((t.source = 'person' AND e.json LIKE '{"type":"turn.queued"%') OR instr(e.json, '&') > 0 OR instr(e.json, '<!--') > 0
-          OR e.json GLOB '*[^ -~]*' OR ${labels.map(() => `instr(${STRIPPED}, ?) > 0`).join(' OR ')})`
-      : ''
-    const events = this.sql.exec<{ n: number; turn_id: string | null; json: string; source: string | null }>(
-      `SELECT e.rowid AS n, e.turn_id, e.json, t.source FROM events e JOIN runs r ON r.run_id = e.run_id LEFT JOIN turns t ON t.turn_id = e.turn_id
-        WHERE r.chat_id = ? ${filter} ORDER BY e.rowid`, t.chatId, ...(filter === '' ? [] : labels),
+    // An agent string's links, its drawn view cached under `key` (the event's key and the string's place in it).
+    const written = (text: string, key: string | null) => {
+      let drawn: string | null | undefined = key === null ? undefined : this.drawnCache.get(key)
+      if (drawn === undefined) {
+        drawn = renderedView(text, budget)
+        if (key !== null && typeof drawn === 'string') {
+          if (this.drawnCache.size >= TYPED_CACHE_MAX) this.drawnCache.clear()
+          this.drawnCache.set(key, drawn)
+        }
+      }
+      return linksWrittenIn(typed, text, { drawn })
+    }
+    const events = this.sql.exec<{ n: number; run_id: string; seq: number; turn_id: string | null; json: string; source: string | null }>(
+      `SELECT e.rowid AS n, e.run_id, e.seq, e.turn_id, e.json, t.source FROM events e JOIN runs r ON r.run_id = e.run_id LEFT JOIN turns t ON t.turn_id = e.turn_id
+        WHERE r.chat_id = ? ORDER BY e.rowid`, t.chatId,
     ).toArray()
     for (const e of events) {
       const ev = JSON.parse(e.json) as { type?: unknown; text?: unknown; quote?: unknown }
       if (ev.type === 'turn.queued' && e.source === 'person' && e.turn_id !== null) {
         if (typeof ev.text === 'string') first(byPerson, this.typedOf(e.turn_id, ev.text, budget), e.n)
-        if (typeof ev.quote === 'string') first(byAgent, linksWrittenIn(typed, ev.quote), e.n)
+        if (typeof ev.quote === 'string') first(byAgent, written(ev.quote, `${e.run_id}:${e.seq}:q`), e.n)
       } else {
-        for (const text of stringsIn(ev)) first(byAgent, linksWrittenIn(typed, text), e.n)
+        stringsIn(ev).forEach((text, i) => first(byAgent, written(text, `${e.run_id}:${e.seq}:${i}`), e.n))
       }
     }
     // A question the agent asked that still waits: shown to the person, after every stored event.
     for (const r of this.sql.exec<{ deferred_json: string }>('SELECT deferred_json FROM turns WHERE chat_id = ? AND deferred_json IS NOT NULL', t.chatId).toArray()) {
-      for (const text of stringsIn(JSON.parse(r.deferred_json) as unknown)) first(byAgent, linksWrittenIn(typed, text), Number.MAX_SAFE_INTEGER - 1)
+      for (const text of stringsIn(JSON.parse(r.deferred_json) as unknown)) first(byAgent, written(text, null), Number.MAX_SAFE_INTEGER - 1)
     }
-    if (t.input.quote !== undefined) first(byAgent, linksWrittenIn(typed, t.input.quote), Number.MAX_SAFE_INTEGER)
+    if (t.input.quote !== undefined) first(byAgent, written(t.input.quote, null), Number.MAX_SAFE_INTEGER)
     const out = typed.filter(l => {
       const agentAt = byAgent.get(l)
       const personAt = byPerson.get(l)

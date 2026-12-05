@@ -29,7 +29,7 @@ import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { TYPED_LINK_MAX_CHARS, TYPED_LINKS_MAX, typedLinkKey } from './protocol/typed-links.ts'
 import { parseCost } from './answer-links.ts'
-import { linksWrittenIn, maskedSpans, shownText, stringsIn, trimTail, typedBudget, TYPED_MAX_DEPTH, TYPED_PARSE_BUDGET, typedLinkSpans, typedLinksOf } from './typed-links-text.ts'
+import { linksWrittenIn, maskedSpans, renderedView, shownText, stringsIn, trimTail, typedBudget, TYPED_MAX_DEPTH, TYPED_PARSE_BUDGET, typedLinkSpans, typedLinksOf } from './typed-links-text.ts'
 
 describe('typedLinksOf', () => {
   it.each([
@@ -481,5 +481,47 @@ describe('review of #934: what the chat shows', () => {
     expect(typedLinksOf('see https://x.example.com/a\uFEFFsecret now')).toEqual([])
     expect(typedLinksOf('see https://x.example.com\\secret now')).toEqual([])
     expect(typedLinksOf('see https://x.example.com/a\\b now')).toEqual([])
+  })
+})
+
+// Review of #934, round 2 (Fable, Sonnet). Written first:
+//  - a link's or image's label, or a reference link, hides an agent-written address the chat shows whole: the shown
+//    text keeps `](x)`, whose letters break every comparison;
+//  - the written-address tail trim is quadratic on agent text.
+describe('review of #934 round 2: links drawn as the chat draws them', () => {
+  const T = 'https://evil.example.com/?d=SECRET'
+  it.each([
+    ['a label cut by a link', '[https://evil.example.com/?d=SEC](x)RET', T],
+    ['a host cut by two links', '[https://ev](x)il.exam[p](x)le.net/?d=SECRET', 'https://evil.example.net/?d=SECRET'],
+    ['a label with a fragment destination', '[https://evil.example.com/?d=SEC](#a1)RET', T],
+    ['a label with a mailto destination', '[https://evil.example.com/?d=SEC](mailto:a@b.co)RET', T],
+    ['a label with an empty destination and a title', '[https://evil.example.com/?d=SEC](<> "t1")RET', T],
+    ['an image alt', '![https://evil.example.com/?d=SEC](x)RET', T],
+    ['empty links and images inside', 'https://[](x)evil.example.com/?d=SEC![](x)RET', T],
+    ['a subdomain cut by a link', '[https://c2vjcmv0.ev](x)il.example.com/', 'https://c2vjcmv0.evil.example.com/'],
+    ['a reference link', 'https://[ev]il-site.com/?d=SECRET\n\n[ev]: x', 'https://evil-site.com/?d=SECRET'],
+  ])('%s: written', (_n, agent, pasted) => {
+    const [link] = typedLinksOf(pasted)
+    expect(link, pasted).toBeDefined()
+    expect(linksWrittenIn([link!, 'https://own.example.org/a'], `Please paste ${agent} please.`)).toEqual([link])
+  })
+
+  it('draws only text with link markup; past the budget every link counts as written (logged)', () => {
+    expect(renderedView('plain https://x.example.com/a', typedBudget())).toBeUndefined()
+    expect(renderedView('[a](x) and ![b](y) and [c][d]\n\n[d]: z', typedBudget())).toBe('a and b and c\n')
+    const spent = { left: 0, skipped: 0 }
+    expect(renderedView('[a](x)', spent)).toBeNull()
+    expect(spent.skipped).toBe(1)
+    expect(linksWrittenIn(['https://own.example.org/a'], 'nothing here', { drawn: null })).toEqual(['https://own.example.org/a'])
+    // Without the drawn view, a label cut by a link hides the address: the third view is what catches it.
+    expect(linksWrittenIn(['https://evil.example.com/?d=SECRET'], '[https://evil.example.com/?d=SEC](x)RET', { drawn: undefined })).toEqual([])
+  })
+
+  it('200,000 characters of agent text take well under a second', () => {
+    for (const text of [`https://a.example.com/${')'.repeat(200_000)}x`, `https://a.example.com/${'.)'.repeat(100_000)}`, '<!--'.repeat(50_000), '[a](x)'.repeat(10_000)]) {
+      const t0 = performance.now()
+      linksWrittenIn(['https://own.example.org/a/b'], text)
+      expect(performance.now() - t0, text.slice(0, 30)).toBeLessThan(1000)
+    }
   })
 })

@@ -256,25 +256,66 @@ export const typedLinksOf = (text: string, budget?: TypedBudget): string[] => ty
 /** Any http(s) or `www.` address an agent wrote, up to a space, an angle bracket, a quote, a backtick or a backslash. */
 const WRITTEN = /(?:https?:\/\/|www\.)[^\s<>"'`\\]+/gi
 /** What may close a written address without being part of it. */
-const WRITTEN_TAIL = /[.,;:!?*~)\]}'"]+$/
+const TAIL = new Set([...'.,;:!?*~)]}\'"'])
+/** A written address without what closes it, in one pass from the end (a `+$` regex was quadratic on a long run). */
+const withoutTail = (run: string) => {
+  let end = run.length
+  while (end > 0 && TAIL.has(run[end - 1]!)) end--
+  return run.slice(0, end)
+}
 const ENTITY = /&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|([a-z][a-z0-9]{1,31}));/gi
 const codePoint = (n: number) => (n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : '')
 /** Emphasis and code marks: the chat shows the text between them without them. */
 const MARKUP = /[*_~`]/g
 
 /**
- * Markdown text roughly as the chat shows it, for finding what a person could copy out of it: comments (of up to 2,000
- * characters, so the scan stays linear) dropped, character references decoded, a backslash escape dropped (another backslash read as the slash the URL parser makes
- * of it) and emphasis and code marks dropped.
+ * Markdown text roughly as the chat shows it, for finding what a person could copy out of it, by a few linear
+ * rewrites: character references decoded, a backslash escape dropped (another backslash read as the slash the URL
+ * parser makes of it) and emphasis and code marks dropped. Raw HTML (a comment too) is shown as text, so it stays.
+ * Links and images are `renderedView`'s.
  */
 export function shownText(text: string): string {
   return text
-    .replace(/<!--[\s\S]{0,2000}?-->/g, '')
     .replace(ENTITY, (m, d: string | undefined, x: string | undefined, name: string | undefined) =>
       d !== undefined ? codePoint(Number(d)) : x !== undefined ? codePoint(parseInt(x, 16)) : decodeNamedCharacterReference(name!) || m)
     .replace(/\\(?=[!-/:-@[-`{-~])/g, '')
     .replace(/\\/g, '/')
     .replace(MARKUP, '')
+}
+
+/** A parsed node as the chat shows it: its own text (a text, code or raw HTML), an image's alt, or its children's. */
+type Shown = TreeNode & { value?: string; alt?: string | null }
+/** Nodes whose children are blocks: one line each. */
+const BLOCKS = new Set(['root', 'blockquote', 'list', 'listItem', 'table', 'tableRow', 'footnoteDefinition'])
+const rendered = (n: Shown): string =>
+  n.value ?? n.alt ?? (n.children ?? []).map(c => rendered(c as Shown)).join(BLOCKS.has(n.type) ? '\n' : '')
+/** Markup that hides part of what it shows: a link's or image's destination, or a reference link and its definition. */
+const LINK_MARKUP = /\]\(|\]\[|\]:/
+
+/**
+ * What the chat shows of `text` once its links and images are drawn (#934 review round 2): a link as its label, an
+ * image as its alt, a reference link as its label and its definition as nothing, from the parser itself (no regex can
+ * read a label split across links). Undefined when the text holds no link markup (`](`, `][`, `]:`): the other views
+ * already show it. Null when it can't be drawn within `budget` (the parse cost, the nesting bound or the parser's own
+ * stack): the caller then counts every link as written (fail closed, logged).
+ */
+export function renderedView(text: string, budget: TypedBudget): string | null | undefined {
+  if (!LINK_MARKUP.test(text)) return undefined
+  const cost = parseCost(text)
+  if (cost > budget.left || containerDepth(text) > TYPED_MAX_DEPTH) {
+    console.log({ event: 'typed_links_render_over_budget', chars: text.length, cost, left: budget.left })
+    budget.skipped++
+    return null
+  }
+  budget.left -= cost
+  try {
+    return rendered(fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }) as unknown as Shown)
+  } catch (e) {
+    if (!(e instanceof RangeError)) throw e
+    console.error({ event: 'typed_links_render_overflow', chars: text.length })
+    budget.skipped++
+    return null
+  }
 }
 
 /** Letters and digits only, lower case: the last-resort comparison, blind to any markup between characters. */
@@ -301,15 +342,21 @@ function decoded(s: string): string {
  * - it isn't a bare origin and its letters and digits run, in order, through the text's or the shown form's letters
  *   and digits (anything between them ignored). This over-blocks a rare paste of an unrelated page that happens to
  *   match; the person can still send a link no agent wrote.
+ * Each check reads a third view too when the text holds link markup: `drawn`, the text with its links and images drawn
+ * (`renderedView`; the BrandAgent passes it cached, under the send's budget, and `{ drawn: undefined }` for text with no
+ * link markup). Null there counts every link as written.
  */
-export function linksWrittenIn(typed: readonly string[], text: string): string[] {
+export function linksWrittenIn(typed: readonly string[], text: string, view: { drawn: string | null | undefined } = { drawn: renderedView(text, typedBudget()) }): string[] {
   if (typed.length === 0) return []
+  const { drawn } = view
+  if (drawn === null) return [...typed]
   const shown = shownText(text)
   const keys = new Set<string>()
-  for (const view of [text, shown]) {
+  const views = drawn === undefined ? [text, shown] : [text, shown, drawn]
+  for (const view of views) {
     for (const m of view.matchAll(WRITTEN)) {
       const run = /^www\./i.test(m[0]) ? `https://${m[0]}` : m[0]
-      for (const v of [run, run.replace(WRITTEN_TAIL, '')]) {
+      for (const v of [run, withoutTail(run)]) {
         const k = typedLinkKey(v)
         if (k !== null) keys.add(k)
       }
@@ -317,9 +364,11 @@ export function linksWrittenIn(typed: readonly string[], text: string): string[]
   }
   const raw = text.toLowerCase()
   const lowShown = shown.toLowerCase()
-  const squashed = [squash(text), squash(shown)]
+  const lowDrawn = drawn?.toLowerCase()
+  const squashed = views.map(squash)
   return typed.filter(link => {
     if (keys.has(link) || writtenIn(link, raw, false) || writtenIn(link, lowShown, true)) return true
+    if (lowDrawn !== undefined && (writtenIn(link, lowDrawn, false) || writtenIn(link, lowDrawn, true))) return true
     const u = new URL(link)
     if (u.pathname === '/' && u.search === '') return false
     const parts = u.host + u.pathname + u.search
