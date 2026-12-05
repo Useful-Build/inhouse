@@ -13,15 +13,20 @@ beforeEach(async () => { await resetUsage(null) })
 
 describe('modelUsable over D1 settings', () => {
   it('a priced model that is on → true; switched off → false', async () => {
-    expect(await modelUsable(stores)('sonnet')).toBe(true)
+    expect((await modelUsable(stores)(['sonnet']))[0]).toBe(true)
     await setSetting('tm:sonnet:on', 'off')
-    expect(await modelUsable(stores)('sonnet')).toBe(false)
-    expect(await modelUsable(stores)('opus')).toBe(true)
+    expect((await modelUsable(stores)(['sonnet']))[0]).toBe(false)
+    expect((await modelUsable(stores)(['opus']))[0]).toBe(true)
+  })
+
+  it('one read answers for several ids, in order', async () => {
+    await setSetting('tm:haiku:on', 'off')
+    expect(await modelUsable(stores)(['sonnet', 'haiku', 'nope'])).toEqual([true, false, false])
   })
 
   it('an unpriced model → false; an unknown id → false', async () => {
     const unpriced = CATALOG.map(m => (m.id === 'sonnet' ? { ...m, price: null } : m))
-    expect(await modelUsable(stores, unpriced)('sonnet')).toBe(false)
-    expect(await modelUsable(stores)('nope')).toBe(false)
+    expect((await modelUsable(stores, unpriced)(['sonnet']))[0]).toBe(false)
+    expect((await modelUsable(stores)(['nope']))[0]).toBe(false)
   })
 })

@@ -175,7 +175,7 @@ export interface CoreDeps {
    * Whether the turn's model (its picker id) is still on and priced in the brand's settings, read when the turn starts
    * (it may have waited in the queue since route 29 resolved it). Throws when the settings can't be read.
    */
-  modelUsable: (pickerId: string) => Promise<boolean>
+  modelUsable: (pickerIds: readonly string[]) => Promise<boolean[]>
   /**
    * The brand's own skills (P6a brand skills) the turn's owner uses, read fresh for each placement so an attempt carries
    * what the brand has then: the team's and the owner's own private ones (Stage 2 A1), the team's only for a run with no
@@ -686,8 +686,7 @@ export class AgentCore {
     let usable: boolean
     let cheaperOn: boolean
     try {
-      usable = await this.d.modelUsable(t.picker_id)
-      cheaperOn = await this.d.modelUsable(CATALOG.at(-1)!.id)
+      ;[usable, cheaperOn] = await this.d.modelUsable([t.picker_id, CATALOG.at(-1)!.id]) as [boolean, boolean]
     } catch (err) {
       console.error({ event: 'turn_model_check_failed', error: safeError(err) })
       return
