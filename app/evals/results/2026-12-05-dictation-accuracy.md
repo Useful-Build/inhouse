@@ -19,11 +19,11 @@ this run also tried the fix proposed for that: a short punctuated `initial_promp
 | Voice | `@cf/deepgram/aura-2-en`, MP3. The set's first voice, `@cf/myshell-ai/melotts`, was retired on 2026-11-20 (Workers AI error 5028), so `run.ts` now uses Aura 2 |
 | Transcription | `@cf/openai/whisper-large-v3-turbo` through the route's own `transcribeClip`, after the same ffmpeg step to 16 kHz mono WAV the browser sends |
 | Arms | `route`: exactly what the app sends. `prompt`: the same plus `initial_prompt: "Hello. Can you check this for me, please? Thanks, that's great."` |
-| Date | 2026-12-05, about 21:45 UTC |
-| How | `harness/run-local.ts`: `run.ts` with its Workers AI calls sent to a temporary local `wrangler dev --remote` proxy (`harness/proxy-worker.js`) on wrangler's own sign-in, instead of REST with an API token. Executor's Cloudflare connection was tried first and refuses audio models. Voice, WAV step, `transcribeClip` and scoring are the repo's own code |
+| Date | 2026-12-05, 20:39 UTC (results.json) |
+| How | `harness/run-local.ts`: `run.ts` with its Workers AI calls sent to a temporary local `wrangler dev --remote` proxy (`harness/proxy-worker.js`) on wrangler's own sign-in, instead of REST with an API token. Executor's Cloudflare connection was tried first and refuses audio models. `transcribeClip`, the WAV encoder, the dataset and the scoring are imported from the repo; `speak` and the ffmpeg step are copies of `run.ts`'s |
 | Command | `node run-local.ts <app dir> results.json 50` with the proxy on `127.0.0.1:8799` |
 
-Raw results: `2026-12-05-dictation-accuracy/results.json` (every phrase, both arms) and `run.log`.
+Raw results: `2026-12-05-dictation-accuracy/results.json` (every phrase, both arms) and `run-log.txt`.
 
 ## Cost
 
@@ -40,7 +40,7 @@ Whisper: 3.0 minutes of audio per arm, about $0.003 for both. Aura 2: about 2,30
 | Money | 10/10 (100%) | 0.000 | 10/10 (100%) | 0.000 |
 | Mixed | 8/10 (80%) | 0.079 | 8/10 (80%) | 0.079 |
 | **All** | **45/55 (81.8%)** | **0.047** | **43/55 (78.2%)** | **0.055** |
-| Punctuation | 49/50 phrases | | 50/50 phrases | |
+| Sentence-end punctuation | 48/50 phrases | | 50/50 phrases | |
 
 ### The misses (route arm)
 
@@ -56,10 +56,10 @@ Whisper: 3.0 minutes of audio per arm, about $0.003 for both. Aura 2: about 2,30
 - Money is exact, order numbers mostly are, and the remaining misses group into two fixable kinds: hyphenated digit
   groups (`cleanDictation` can join `104-42` when every part is digits, inside an order phrase) and product names (the
   store's own product names as `initial_prompt`, already noted as a follow-up in `transcribe.ts`).
-- **Punctuation is not a model problem on clean speech:** Whisper punctuated 49 of 50 phrases with no prompt. The
+- **Punctuation is not a model problem on clean speech:** Whisper ended 48 of 50 phrases with sentence punctuation with no prompt (the harness's `withPunctuation` counts any `.,?!`, so a decimal like $8.75 counts there; this is the stricter count). The
   missing punctuation Wasim saw comes from real speech (pauses, run-on sentences), which a synthetic voice doesn't
   reproduce. This set can't measure that fix; it needs a few real recordings.
-- The generic punctuated starter prompt bought nothing here (punctuation was already there) and scored 2 entities lower
+- The generic punctuated starter prompt bought nothing here (punctuation was mostly there already) and scored 2 entities lower
   (one order number came back as "9-1-2-3-4"). Not adopted.
 
 ## What changed

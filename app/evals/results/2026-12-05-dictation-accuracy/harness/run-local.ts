@@ -21,7 +21,7 @@ async function speak(text: string): Promise<Uint8Array> {
   const r = await call('@cf/deepgram/aura-2-en', { text, encoding: 'mp3' })
   if (r.type.startsWith('audio/')) return r.body
   const j = JSON.parse(new TextDecoder().decode(r.body)); const a = typeof j.result === 'string' ? j.result : j.result?.audio
-  if (!a) throw new Error('melotts answered no audio'); return Uint8Array.from(Buffer.from(a, 'base64'))
+  if (!a) throw new Error('aura-2-en answered no audio'); return Uint8Array.from(Buffer.from(a, 'base64'))
 }
 function toRouteWav(mp3: Uint8Array): Uint8Array {
   const dir = mkdtempSync(join(tmpdir(), 'dictation-eval-')); const input = join(dir, 'in.mp3'); const output = join(dir, 'out.pcm')
