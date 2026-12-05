@@ -9,6 +9,8 @@ import type { AuditHook, Guard } from './audit.ts'
 import { newMemberId, writeStamp } from './ids.ts'
 import { photoUrl } from './photos.ts'
 import { revokeMemberGrantsStmts } from '../permissions/grants.ts'
+import { handedOverLines, REROUTE_TO_ADMINS_SQL } from '../permissions/members-approve.ts'
+import { ADMINS_APPROVER } from '../outbox/card.ts'
 import { all, first, runBatch, stmt } from './sql.ts'
 import type { Stmt } from './sql.ts'
 
@@ -66,6 +68,24 @@ const ANOTHER_ADMIN = "(SELECT COUNT(*) FROM members WHERE kind = 'person' AND r
 const memberGuard = (id: string, stamp: string): Guard => ({ table: 'members', where: 'id = ?', params: [id], stamp })
 /** The member row this write stamped, as a condition for the lapses written with it. */
 const changedBy = (id: string, stamp: string) => ({ sql: 'SELECT 1 FROM members WHERE id = ? AND req_id = ?', params: [id, stamp] })
+
+/**
+ * Stage 2 S-40 (PR #915 round 3): a demotion hands the demoted person's own waiting cards for a connected tool's write that
+ * the mark "members can approve" doesn't cover to the admins (`REROUTE_TO_ADMINS_SQL`, read after the role changed), each
+ * with its `action.handed_over` line, in the demotion's batch and only where it applied. Without it, a card they asked as
+ * an Admin (or under a mark since removed, while an Admin) would wait with an Approve nobody may give.
+ */
+function demotedCardsStmts(id: string, stamp: string, at: At): Stmt[] {
+  const which = `state = 'waiting' AND asked_by = ? AND EXISTS (SELECT 1 FROM members WHERE id = ? AND req_id = ?)`
+  return [
+    handedOverLines(which, [id, id, stamp], { atMs: at.nowMs, actorId: at.actorId, requestId: at.requestId }),
+    stmt(
+      `UPDATE outbox_actions SET approver_kind = 'admins', approver = ?, rev = rev + 1, updated_at_ms = ?
+       WHERE ${which} AND ${REROUTE_TO_ADMINS_SQL}`,
+      ADMINS_APPROVER, at.nowMs, id, id, stamp,
+    ),
+  ]
+}
 
 // ---------- statement builders (pure: the seed renders them as SQL) ----------
 
@@ -284,6 +304,7 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
         // Stage 1 M2-A (N10): lowering a role ends the member's own "Always allow" grants, in this batch, only where the
         // change applied.
         ...(input.role === 'member' ? revokeMemberGrantsStmts(input.id, 'role_lowered', at, changedBy(input.id, stamp)) : []),
+        ...(input.role === 'member' ? demotedCardsStmts(input.id, stamp, at) : []),
       ])
       const r = await person(input.id)
       if (change.meta.changes > 0 && r) return { ok: memberRecord(r) }

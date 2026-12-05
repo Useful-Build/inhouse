@@ -83,6 +83,12 @@ export interface OutboxActionRow {
    */
   routine_id: string | null
   instruction_sha: string | null
+  /**
+   * Stage 2 S-40 (0897, PR #915 GPT H2): for a connected tool's write, the revision of the mark "members can approve" when
+   * the row was made, if the mark named its tool then (the insert's trigger pins it); null otherwise. A member's Approve
+   * and send pass under the mark only at this same revision (permissions/members-approve.ts).
+   */
+  mark_rev: number | null
   created_at_ms: number
   updated_at_ms: number
   stamp: string | null

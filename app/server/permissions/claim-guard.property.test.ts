@@ -20,7 +20,9 @@
 // row's own connection, another, forged texts):
 //  D7. with the mark, a grant-backed row passes exactly when `decideCore` (given the mark as the server reads it) runs
 //      with its grant, and a row the asker approved themselves passes exactly when `decideCore` neither refuses nor makes
-//      it an admins card; a mark naming any other tool, or forged, leaves a member's connected write an admins card.
+//      it an admins card; a mark naming any other tool, or forged, leaves a member's connected write an admins card. Each
+//      row is pinned as 0897's insert trigger pins it (the mark's revision if it names the row's tool); a row made before
+//      the mark, or under a revision written since (moved, removed, put back), never passes as a member's (PR #915 H2).
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -30,7 +32,7 @@ import type { GuardTable } from './claim-guard.ts'
 import { decideCore } from './decide.ts'
 import { releaseItemSql } from './uses.ts'
 import { POLICY_REV } from './policy.ts'
-import { account, ceiling, channel, insertGrant, mcpWritesSetting, membersApproveSetting, person, resetPermissions, routineRow, storable } from './test-support.ts'
+import { account, ceiling, channel, insertGrant, mcpWritesSetting, membersApproveSetting, person, pinnedMarkRev, resetPermissions, routineRow, storable } from './test-support.ts'
 import { membersApproveSql, membersApproveStored, membersMayApprove } from './members-approve.ts'
 import { MCP_WRITES_ON_SQL, mcpWritesOnStored } from './mcp-writes.ts'
 import { batchClaimStmt, itemClaimStmt } from '../outbox/batch/send.ts'
@@ -64,10 +66,12 @@ interface Row {
   scope_key: string; scope_json: string; records: number; units: number; approver_kind: 'person' | 'admins'
   /** Stage 2 S-41 (0895): a routine's row carries its routine and instruction digest; null otherwise. */
   routine_id: string | null; instruction_sha: string | null
+  /** Stage 2 S-40 (0897): the mark's revision pinned when the row was made, if it named the row's tool then. */
+  mark_rev: number | null
 }
 const COLS: readonly (keyof Row)[] = [
   'id', 'rev', 'verdict', 'origin', 'asked_by', 'approved_by', 'grant_id', 'account_id', 'account_gen', 'operation', 'policy_rev', 'scope_key', 'scope_json',
-  'records', 'units', 'approver_kind', 'routine_id', 'instruction_sha',
+  'records', 'units', 'approver_kind', 'routine_id', 'instruction_sha', 'mark_rev',
 ]
 
 /**
@@ -86,7 +90,8 @@ const rowOf = (r: Resolved, ctx: DecideCtx & { asker: Asker }, over: Partial<Row
   id: 'ac_claim', rev: 1, verdict: 'ask', origin: ctx.origin, asked_by: ctx.asker.memberId, approved_by: ctx.asker.memberId,
   grant_id: null, account_id: r.accountId, account_gen: r.accountGen, operation: r.operation, policy_rev: r.policyRev,
   scope_key: r.scopeKey, scope_json: JSON.stringify(r.scope), records: r.records, units: r.units, approver_kind: 'person',
-  routine_id: ctx.origin === 'routine' ? ctx.routine?.id ?? null : null, instruction_sha: ctx.origin === 'routine' ? ctx.routine?.instructionSha ?? null : null, ...over,
+  routine_id: ctx.origin === 'routine' ? ctx.routine?.id ?? null : null, instruction_sha: ctx.origin === 'routine' ? ctx.routine?.instructionSha ?? null : null,
+  mark_rev: null, ...over,
 })
 
 // ---------- generators: the real operations with made-up flags (the guard reads them from the table it's given, so its
@@ -189,7 +194,7 @@ describe('claimGuardSql agrees with decideCore', () => {
         await useFor(id, g.id)
         const v = decideCore({ ceiling: c.ceilings, grants: [g], allowOnceCount: 0 }, c.ctx, c.r)
         const want = v.verdict === 'run' && v.grantId === g.id
-        const got = await passes(rowOf(c.r, c.ctx, { id, verdict: 'run', grant_id: g.id, approved_by: `grant:${g.id}` }), c.table)
+        const got = await passes(rowOf(c.r, c.ctx, { id, verdict: 'run', grant_id: g.id, approved_by: `grant:${g.id}`, mark_rev: await pinnedMarkRev(db, c.r.accountId) }), c.table)
         tally.push(`${want}/${got}${g.routine ? '/routine' : ''}`)
         expect(got).toBe(want)
       }
@@ -292,13 +297,14 @@ describe('the mark "members can approve" at the claim (D7, Stage 2 S-40)', () =>
         const id = `ac_claim_m_${i}`
         await useFor(id, g.id)
         const v = decideCore({ ceiling: c.ceilings, grants: [g], allowOnceCount: 0, membersApprove }, c.ctx, c.r)
-        const got = await passes(rowOf(c.r, c.ctx, { id, verdict: 'run', grant_id: g.id, approved_by: `grant:${g.id}` }), c.table)
+        const got = await passes(rowOf(c.r, c.ctx, { id, verdict: 'run', grant_id: g.id, approved_by: `grant:${g.id}`, mark_rev: await pinnedMarkRev(db, c.r.accountId) }), c.table)
         expect(got).toBe(v.verdict === 'run' && v.grantId === g.id)
       }
       const v = decideCore({ ceiling: c.ceilings, grants: c.grants, allowOnceCount: 0, membersApprove }, c.ctx, c.r)
       const admins = v.verdict === 'exact' && v.approver === 'admins'
       const want = v.verdict !== 'refuse' && !admins && c.r.policyRev === POLICY_REV
-      const got = await passes(rowOf(c.r, c.ctx, { verdict: v.verdict === 'exact' ? 'exact' : 'ask' }), c.table)
+      // The row made now, so pinned as 0897's insert trigger pins it (the mark's revision, if it names the row's tool).
+      const got = await passes(rowOf(c.r, c.ctx, { verdict: v.verdict === 'exact' ? 'exact' : 'ask', mark_rev: await pinnedMarkRev(db, c.r.accountId) }), c.table)
       tally.push(`${want}/${got}${c.r.accountId === membersApprove ? '/marked' : ''}`)
       expect(got).toBe(want)
     }), {
@@ -311,23 +317,32 @@ describe('the mark "members can approve" at the claim (D7, Stage 2 S-40)', () =>
     expect(tally).toContain('false/false')
   })
 
-  it('the real connected write: marked, the member\'s own row passes; the mark removed or moved, it fails; an admin\'s is unaffected', async () => {
+  it('the real connected write: made under the mark, the member\'s own row passes; the mark moved, removed, or put back since, it fails; an admin\'s is unaffected', async () => {
     const c = mcpCase()
     await writeState(c)
-    const own = rowOf(c.r, c.ctx, { verdict: 'exact' })
-    expect(await passes(own)).toBe(false)
+    // PR #915 GPT H2: a row made before the mark (none pinned) never passes as the member's, whatever the mark says later.
+    const before = rowOf(c.r, c.ctx, { verdict: 'exact' })
+    expect(await passes(before)).toBe(false)
     await membersApproveSetting(db, '"mcp:notes"')
     expect(decideCore({ ceiling: c.ceilings, grants: [], allowOnceCount: 0, membersApprove: 'mcp:notes' }, c.ctx, c.r)).toEqual({ verdict: 'exact', guardrail: 'unreviewed', approver: 'asker' })
+    expect(await passes(before)).toBe(false)
+    const own = rowOf(c.r, c.ctx, { verdict: 'exact', mark_rev: await pinnedMarkRev(db, 'mcp:notes') })
+    expect(own.mark_rev).not.toBeNull()
     expect(await passes(own)).toBe(true)
     await membersApproveSetting(db, '"mcp:other"')
     expect(await passes(own)).toBe(false)
     await membersApproveSetting(db, null)
     expect(await passes(own)).toBe(false)
-    // An admin's own row passes whatever the mark says.
+    // Put back: the same tool at a new revision still doesn't cover a row made under the old one.
+    await membersApproveSetting(db, '"mcp:notes"')
+    expect(await passes(own)).toBe(false)
+    expect(await passes({ ...own, mark_rev: await pinnedMarkRev(db, 'mcp:notes') })).toBe(true)
+    // An admin's own row passes whatever the mark says, pinned or not.
     await person(db, ASKER, 'admin')
     for (const mark of [null, '"mcp:notes"', '"mcp:other"']) {
       await membersApproveSetting(db, mark)
       expect(await passes(own), String(mark)).toBe(true)
+      expect(await passes(before), String(mark)).toBe(true)
     }
   })
 
@@ -339,9 +354,16 @@ describe('the mark "members can approve" at the claim (D7, Stage 2 S-40)', () =>
     const ops = fc.oneof({ weight: 3, arbitrary: fc.constant('mcp.tool.call') }, fc.constantFrom(...OPERATION_KEYS.filter(k => k !== 'mcp.tool.call')), fc.constantFrom('MCP.tool.call', 'mcp.tool.call ', ''))
     await fc.assert(fc.asyncProperty(texts, ids, ops, async (text, id, op) => {
       await membersApproveSetting(db, text)
-      const sql = await db.prepare(`WITH a AS (SELECT ? AS account_id, ? AS operation) SELECT COUNT(*) AS n FROM a WHERE ${membersApproveSql('a')}`).bind(id, op).first<number>('n')
+      const rev = await db.prepare(`SELECT rev FROM settings WHERE owner = 'brand' AND key = 't:mcp_member_approve'`).first<number>('rev')
+      const covered = (markRev: number | null) => db.prepare(`WITH a AS (SELECT ? AS account_id, ? AS operation, ? AS mark_rev) SELECT COUNT(*) AS n FROM a WHERE ${membersApproveSql('a')}`)
+        .bind(id, op, markRev).first<number>('n')
+      // Pinned to the mark's revision now: exactly as `membersMayApprove` reads the text.
+      const sql = await covered(rev)
       expect(sql === 1, `${text} / ${id} / ${op}`).toBe(membersMayApprove(membersApproveStored(text), id, op))
       if (op !== 'mcp.tool.call') expect(sql, `${op} never reads the mark`).toBe(0)
+      // PR #915 GPT H2: pinned to another revision, or to none, never.
+      expect(await covered(rev === null ? 1 : rev + 1)).toBe(0)
+      expect(await covered(null)).toBe(0)
     }), { numRuns: 200, examples: [['"mcp:notes"', 'mcp:notes', 'mcp.tool.call'], ['"mcp:notes"', 'mcp:notes', 'shopify.order.tag_add'], ['"mcp:a"', 'mcp:a', 'mcp.tool.call'], ['"MCP:notes"', 'MCP:notes', 'mcp.tool.call']] })
   })
 })
