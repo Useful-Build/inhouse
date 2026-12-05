@@ -5,7 +5,7 @@
 //  3. the largest valid result is over R3's 64 KiB `structuredOutput` cap (the test holds it under 60 KiB).
 import { describe, expect, it } from 'vitest'
 import { OutputFormat } from '../protocol/index.ts'
-import { MorningCheckResultSchema, SEVERITIES, AREAS, morningCheckWireSchema, reduceSchema } from './today.ts'
+import { MorningCheckResultSchema, PROBLEM_KEYS, SEVERITIES, AREAS, morningCheckWireSchema, reduceSchema } from './today.ts'
 
 const REFUSED = ['maxLength', 'minLength', 'maxItems', 'minItems', 'pattern', 'format', 'minimum', 'maximum', '$schema', 'additionalItems']
 const keysOf = (v: unknown, out = new Set<string>()): Set<string> => {
@@ -103,7 +103,7 @@ describe('the wire schema', () => {
 describe('the largest valid result', () => {
   const s = (n: number) => 'a'.repeat(n)
   const item = (i: number) => ({
-    key: `k${i}-aaaa-bbbb-cccc-dddd-eeee`.slice(0, 48), sev: SEVERITIES[0], area: AREAS[0], title: s(120), sub: s(200), cost: { minor: Number.MAX_SAFE_INTEGER, currency: 'USD' },
+    key: PROBLEM_KEYS[i % PROBLEM_KEYS.length], sev: SEVERITIES[0], area: AREAS[0], title: s(120), sub: s(200), cost: { minor: Number.MAX_SAFE_INTEGER, currency: 'USD' },
     costNote: s(100), next: s(140), found: Array.from({ length: 6 }, () => [s(160), s(160)]), sources: Array.from({ length: 10 }, () => ({ n: s(40), text: s(160) })), since: s(40),
   })
   it('is valid and under 60 KiB as JSON (ASCII text: a character outside it takes more bytes, and R3 caps bytes)', () => {

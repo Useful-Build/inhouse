@@ -54,9 +54,11 @@ describe('slots (failures 2 and 3)', () => {
     for (const [files, text] of [[0, '0 files'], [1, '1 file'], [2, '2 files']] as const)
       expect(renderLine(row({ template: 'library_uploaded', fields_json: JSON.stringify({ files }) }), new Map([['m_ada', 'Ada']])).text).toBe(`Ada added ${text} to the Library`)
     for (const [items, text] of [[0, '0 things'], [1, '1 thing'], [2, '2 things']] as const) {
-      expect(renderLine(row({ template: 'morning_check_ran', kind: 'read', actor_id: null, fields_json: JSON.stringify({ items }) }), new Map()).text).toBe(`Ran the morning check and found ${text}`)
-      expect(renderNotice({ id: 'n', audience: 'team', template: 'morning_check_found', fields_json: JSON.stringify({ items }), body: null, icon: 'x', person_id: null, at_ms: 1, waiting: 0, link_json: '{"to":"page","page":"today"}', unread: 1 }, new Map()).text).toBe(`The morning check found ${text}`)
+      expect(renderLine(row({ template: 'morning_check_ran', kind: 'read', actor_id: null, fields_json: JSON.stringify({ items }) }), new Map()).text).toBe(`Ran the store check and found ${text}`)
+      expect(renderNotice({ id: 'n', audience: 'team', template: 'morning_check_found', fields_json: JSON.stringify({ items }), body: null, icon: 'x', person_id: null, at_ms: 1, waiting: 0, link_json: '{"to":"page","page":"today"}', unread: 1 }, new Map()).text).toBe(`The store check found ${text}`)
     }
+    // A later check names only its new finds (Today build 2, dedupe rule 7).
+    expect(renderNotice({ id: 'n', audience: 'team', template: 'check_found_later', fields_json: JSON.stringify({ items: 2 }), body: null, icon: 'x', person_id: null, at_ms: 1, waiting: 0, link_json: '{"to":"page","page":"today"}', unread: 1 }, new Map()).text).toBe('A later check found 2 new')
   })
   it('a member named "{read} Kim" renders without the braces, so no text holds a demo placeholder', () => {
     const line = renderLine(row(), new Map([['m_ada', '{read} Kim']]))
@@ -121,7 +123,7 @@ describe('notices (failure 5)', () => {
   })
   const withPerson = { ...NOTICE_TEMPLATES, shown: { source: 't', text: '{person} did it', who: 'W', fields: {} } }
   it('renders text, who, link and unread from the row', () => {
-    expect(renderNotice(n(), new Map())).toEqual({ id: 'n1', icon: 'notifications', text: 'The morning check found 3 things', who: 'Your Inhouse agent', at: { iso: '1970-01-01T00:00:00.005Z', ms: 5 }, unread: true, link: { to: 'page', page: 'today' } })
+    expect(renderNotice(n(), new Map())).toEqual({ id: 'n1', icon: 'notifications', text: 'The store check found 3 things', who: 'Your Inhouse agent', at: { iso: '1970-01-01T00:00:00.005Z', ms: 5 }, unread: true, link: { to: 'page', page: 'today' } })
   })
   it('a person shows their name and avatar; a former member reads A former member and gets no avatar', () => {
     expect(renderNotice(n({ template: 'shown', fields_json: '{}', person_id: 'm_ada' }), new Map([['m_ada', 'Ada Example']]), withPerson)).toMatchObject({ text: 'Ada Example did it', person: 'Ada Example' })

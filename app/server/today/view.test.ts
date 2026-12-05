@@ -14,12 +14,12 @@ import { cardProblem, toProblem } from './problem.ts'
 import { hides } from './store.ts'
 import { fixedWords, incompleteSummary, gapsOfSummary, stripFixed, thingsWords } from './words.ts'
 import { resultWords } from '../routines/store.ts'
-import { clockWords, todayView } from './view.ts'
+import { clockWords, nextCheckMs, todayView } from './view.ts'
 import type { RoutineFacts, SlotFacts } from './view.ts'
 
 const TZ = 'America/New_York'
 const at = (iso: string) => Date.parse(iso)
-const ROUTINE: RoutineFacts = { id: 'routine-morning-check', enabled: true, deleted: false, days_mask: 127, hour: 6, minute: 0 }
+const ROUTINE: RoutineFacts = { id: 'routine-morning-check', enabled: true, deleted: false, days_mask: 127, hour: 6, minute: 0, updatedAtMs: 0 }
 const DAY = '2026-06-01'
 const slot = (over: Partial<SlotFacts> & Pick<SlotFacts, 'slot_key'>): SlotFacts => ({
   local_date: DAY, local_time: '06:00', state: 'ended', reason: null, failure: null, result_text: 'found 2 things', claimed_at_ms: at('2026-06-01T10:00:00Z'), ended_at_ms: at('2026-06-01T10:03:00Z'), ...over,
@@ -209,10 +209,11 @@ describe('the words', () => {
     expect(gapsOfSummary("found more than 10 things; showing 10; couldn't read orders")).toEqual({ areas: ['orders'], tooMany: true })
     expect(gapsOfSummary("found more than 10 things; showing 10 (fixed: 1 over the cap)")).toEqual({ areas: [], tooMany: true })
     expect(gapsOfSummary("found 2 things; couldn't read refunds (fixed: 3 cut)")).toEqual({ areas: ['refunds'], tooMany: false })
-    expect(fixedWords({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0 })).toBe('')
-    expect(fixedWords({ truncated: 2, dropped: 0, deduped: 1, overflow: 3, costsRemoved: 0 })).toBe(' (fixed: 2 cut, 1 repeated, 3 over the cap)')
-    expect(fixedWords({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 1 })).toBe(' (fixed: 1 cost removed)')
-    expect(fixedWords({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 2 })).toBe(' (fixed: 2 costs removed)')
+    expect(fixedWords({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0 })).toBe('')
+    expect(fixedWords({ truncated: 2, dropped: 0, deduped: 1, overflow: 3, costsRemoved: 0, rekeyed: 0, corrected: 0 })).toBe(' (fixed: 2 cut, 1 repeated, 3 over the cap)')
+    expect(fixedWords({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 1, rekeyed: 0, corrected: 0 })).toBe(' (fixed: 1 cost removed)')
+    expect(fixedWords({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 2, rekeyed: 0, corrected: 0 })).toBe(' (fixed: 2 costs removed)')
+    expect(fixedWords({ truncated: 0, dropped: 0, deduped: 1, overflow: 0, costsRemoved: 0, rekeyed: 2, corrected: 3 })).toBe(' (fixed: 1 repeated, 2 rekeyed, 3 corrected)')
     expect(gapsOfSummary(null)).toEqual({ areas: [], tooMany: false })
   })
   it('the tail of fixed counts never reaches the product text: resultWords drops it, the stored text keeps it', () => {
@@ -222,7 +223,7 @@ describe('the words', () => {
     expect(stripFixed('found 1 thing (fixed: 1 cut) and more')).toBe('found 1 thing (fixed: 1 cut) and more')
     const slot = { state: 'ended' as const, failure: 'incomplete', outcome: 'done', reason: null }
     expect(resultWords({ ...slot, result_text: stored })).toBe("found 3 things; couldn't read refunds")
-    expect(resultWords({ ...slot, result_text: `found 4 things${fixedWords({ truncated: 1, dropped: 2, deduped: 3, overflow: 4, costsRemoved: 0 })}` })).toBe('found 4 things')
+    expect(resultWords({ ...slot, result_text: `found 4 things${fixedWords({ truncated: 1, dropped: 2, deduped: 3, overflow: 4, costsRemoved: 0, rekeyed: 0, corrected: 0 })}` })).toBe('found 4 things')
     expect(resultWords({ ...slot, result_text: 'found 4 things' })).toBe('found 4 things')
     expect(gapsOfSummary(stored).areas).toEqual(['refunds'])
   })
@@ -239,17 +240,18 @@ describe('the Problem mapping', () => {
     since: { iso: '2026-05-30T13:00:00.000Z', ms: at('2026-05-30T13:00:00Z') }, foundAt, routineRun: 'r_run1',
   }
   it('maps a literal item to a literal Problem that ProblemSchema parses', () => {
-    const p = toProblem(item, 'USD')
+    // `draftedAt` is when the row was first stored, not the latest run's time (Today build 2).
+    const p = toProblem(item, 'USD', at('2026-06-01T10:01:00Z'))
     expect(p).toEqual({
       id: 'p_AAAAAAAAAAAAAAAAAAAAAA', sev: '#b23c22', area: 'Orders', title: '4 orders are late', sub: 'Past their ship date', logos: ['shopify'],
       cost: { minor: 119000, currency: 'USD' }, costNote: 'in orders at risk', next: 'Email the 4 customers', doneText: 'Nothing done yet', trace: 'r_run1',
       found: [['Late orders', '4']], sources: [{ n: '#1042', logo: 'shopify', name: 'Shopify', text: 'Placed 9 days ago' }],
-      draft: { title: 'Email the 4 customers', lines: [], cta: 'Approve' }, draftedAt: foundAt,
+      draft: { title: 'Email the 4 customers', lines: [], cta: 'Approve' }, draftedAt: { iso: '2026-06-01T10:01:00.000Z', ms: at('2026-06-01T10:01:00Z') },
     })
     expect(ProblemSchema.safeParse(p).success).toBe(true)
   })
   it('a null cost is zero in the brand currency with an empty note', () => {
-    const p = toProblem({ ...item, cost: null }, 'GBP')
+    const p = toProblem({ ...item, cost: null }, 'GBP', foundAt.ms)
     expect(p.cost).toEqual({ minor: 0, currency: 'GBP' })
     expect(p.costNote).toBe('')
     expect(ProblemSchema.safeParse(p).success).toBe(true)
@@ -263,6 +265,7 @@ describe('the Problem mapping', () => {
     const cards = [
       { ...base, cause: 'incomplete' as const, areas: ['refunds'] }, { ...base, cause: 'incomplete' as const, tooMany: true }, { ...base, cause: 'incomplete' as const, areas: ['orders'], tooMany: true },
       { ...base, cause: 'failed' as const }, { ...base, cause: 'not_run' as const, clock: null }, { ...base, cause: 'not_connected' as const }, { ...base, cause: 'off' as const, clock: null },
+      { ...base, cause: 'not_run' as const, clock: '1:00 PM' },
     ]
     const titles = []
     for (const c of cards) {
@@ -275,9 +278,82 @@ describe('the Problem mapping', () => {
     expect(titles).toEqual([
       "The 6:00 AM check couldn't read everything: refunds", 'The 6:00 AM check found more than 10 things; showing 10',
       "The 6:00 AM check couldn't read everything: orders. It also found more than 10 things; showing 10", "The 6:00 AM check didn't finish",
-      "The morning check hasn't run today", "Shopify isn't connected yet", 'The morning check is off',
+      "The store check hasn't run today", "Shopify isn't connected yet", 'The store check is off', "The 1:00 PM check hasn't run",
     ])
-    expect(cardProblem(cards[6], 'p_x', 'USD').next).toBe('The morning check is off. Turn it on in Routines.')
+    expect(cardProblem(cards[5], 'p_x', 'USD').sub).toBe("The store check can't read your store.")
+    expect(cardProblem(cards[6], 'p_x', 'USD').next).toBe('The store check is off. Turn it on in Routines.')
     expect(cardProblem(cards[3], 'p_x', 'USD').next).toBe('Ask the Inhouse team to check the Shopify connection')
+  })
+})
+
+describe('three checks a day (Today build 2)', () => {
+  // The store check after 0900: daily 06:00, weekdays also 13:00 and 18:00. June 1 2026 is a Monday; June 6 a Saturday.
+  const STORE: RoutineFacts = { ...ROUTINE, more_times: '13:00,18:00', more_days_mask: 31 }
+  const at6 = slot({ slot_key: 'k6' })
+  const at13 = slot({ slot_key: 'k13', local_time: '13:00', claimed_at_ms: at('2026-06-01T17:00:00Z'), ended_at_ms: at('2026-06-01T17:03:00Z') })
+
+  it("not_run names the latest due time with no run: 1:00 PM at 13:11, with an id of its own, and no card before its deadline", () => {
+    expect(view('2026-06-01T17:09:00Z', [at6]).cards).toEqual([])
+    const v = view('2026-06-01T17:11:00Z', [at6], STORE)
+    expect(v.cards).toMatchObject([{ cause: 'not_run', clock: '1:00 PM', hashed: 'routine-morning-check|2026-06-01|13:00', atMs: at('2026-06-01T17:10:00Z') }])
+    expect(view('2026-06-01T17:09:00Z', [at6], STORE).cards).toEqual([])
+    // The 13:00 ran: no card; then 18:10 passes without the 18:00.
+    expect(view('2026-06-01T20:00:00Z', [at6, at13], STORE).cards).toEqual([])
+    expect(view('2026-06-01T22:11:00Z', [at6, at13], STORE).cards).toMatchObject([{ cause: 'not_run', clock: '6:00 PM' }])
+    // No run at all by 13:11: the latest due time is named, not the first.
+    expect(view('2026-06-01T17:11:00Z', [], STORE).cards).toMatchObject([{ cause: 'not_run', clock: '1:00 PM' }])
+    // The first time keeps its old id and words (clock null).
+    expect(view('2026-06-01T10:11:00Z', [], STORE).cards).toMatchObject([{ cause: 'not_run', clock: null, hashed: 'routine-morning-check|2026-06-01' }])
+  })
+  it('a Run now begun after the late time was due stands in for it; one begun before does not', () => {
+    const manualAfter = slot({ slot_key: 'm1', local_time: null, claimed_at_ms: at('2026-06-01T17:30:00Z'), ended_at_ms: at('2026-06-01T17:33:00Z') })
+    expect(view('2026-06-01T18:00:00Z', [at6, manualAfter], STORE).cards).toEqual([])
+    const manualBefore = slot({ slot_key: 'm0', local_time: null, claimed_at_ms: at('2026-06-01T16:00:00Z'), ended_at_ms: at('2026-06-01T16:03:00Z') })
+    expect(causes(view('2026-06-01T18:00:00Z', [at6, manualBefore], STORE))).toEqual(['not_run'])
+  })
+  it('on a Saturday only 06:00 is due: no card at 13:11 or 18:11', () => {
+    const sat6 = slot({ slot_key: 's6', local_date: '2026-06-06', claimed_at_ms: at('2026-06-06T10:00:00Z'), ended_at_ms: at('2026-06-06T10:03:00Z') })
+    expect(view('2026-06-06T17:11:00Z', [sat6], STORE).cards).toEqual([])
+    expect(view('2026-06-06T22:11:00Z', [sat6], STORE).cards).toEqual([])
+  })
+  it('a switched-off check owes one off card a day: the same id at 06:11, 13:11 and 18:11, so one dismissal holds', () => {
+    const off = { ...STORE, enabled: false }
+    const cards = ['2026-06-01T10:11:00Z', '2026-06-01T17:11:00Z', '2026-06-01T22:11:00Z'].map(t => view(t, [], off).cards)
+    for (const c of cards) expect(c).toMatchObject([{ cause: 'off', clock: null, hashed: 'routine-morning-check|2026-06-01' }])
+  })
+  it('a later time owed only once it fell due after the routine last changed (a deploy or an edit at 15:00)', () => {
+    const changed = { ...STORE, updatedAtMs: at('2026-06-01T19:00:00Z') } // 15:00 in New York
+    expect(view('2026-06-01T19:05:00Z', [at6], changed).cards).toEqual([])
+    expect(view('2026-06-01T22:11:00Z', [at6], changed).cards).toMatchObject([{ cause: 'not_run', clock: '6:00 PM' }])
+    // The day's first time is owed as before, whenever the row changed.
+    expect(causes(view('2026-06-01T10:11:00Z', [], { ...STORE, updatedAtMs: at('2026-06-01T10:30:00Z') }))).toEqual(['not_run'])
+  })
+  it('firstOfDay is the valid run that ended first when a Run now overlaps a scheduled check', () => {
+    // The 13:00 check is claimed at 13:00 and ends 13:09; a Run now claimed at 13:01 ends 13:04, first.
+    const scheduled = slot({ slot_key: 'k13', local_time: '13:00', claimed_at_ms: at('2026-06-01T17:00:00Z'), ended_at_ms: at('2026-06-01T17:09:00Z') })
+    const manual = slot({ slot_key: 'm', local_time: null, claimed_at_ms: at('2026-06-01T17:01:00Z'), ended_at_ms: at('2026-06-01T17:04:00Z') })
+    const v = view('2026-06-01T17:30:00Z', [scheduled, manual], STORE)
+    expect(v.shown?.slot_key).toBe('m')
+    expect(v.firstOfDay).toBe('m')
+  })
+  it("firstOfDay is today's first valid run while today's run is shown, null on yesterday's", () => {
+    const failed6 = slot({ slot_key: 'f6', failure: 'run_failed' })
+    expect(view('2026-06-01T20:00:00Z', [at6, at13], STORE).firstOfDay).toBe('k6')
+    expect(view('2026-06-01T20:00:00Z', [failed6, at13], STORE).firstOfDay).toBe('k13')
+    const yesterday = slot({ slot_key: 'y', local_date: '2026-05-31', claimed_at_ms: at('2026-05-31T10:00:00Z') })
+    expect(view('2026-06-01T10:05:00Z', [yesterday], STORE).firstOfDay).toBeNull()
+  })
+  it('nextCheckMs: 18:00 on a weekday afternoon, Saturday 06:00 after Friday 18:05, Sunday 06:00 on a Saturday, null when off', () => {
+    const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString())
+    const r = { ...STORE }
+    expect(iso(nextCheckMs(r, TZ, at('2026-06-01T17:05:00Z')))).toBe('2026-06-01T22:00:00.000Z')
+    expect(iso(nextCheckMs(r, TZ, at('2026-06-05T22:05:00Z')))).toBe('2026-06-06T10:00:00.000Z')
+    expect(iso(nextCheckMs(r, TZ, at('2026-06-06T14:00:00Z')))).toBe('2026-06-07T10:00:00.000Z')
+    expect(nextCheckMs({ ...r, enabled: false }, TZ, at('2026-06-01T17:05:00Z'))).toBeNull()
+    expect(nextCheckMs({ ...r, deleted: true }, TZ, at('2026-06-01T17:05:00Z'))).toBeNull()
+    expect(nextCheckMs(null, TZ, at('2026-06-01T17:05:00Z'))).toBeNull()
+  })
+  it('nextCheckMs fails loud, naming why, for a check that is on with no time in 32 days', () => {
+    expect(() => nextCheckMs({ ...STORE, days_mask: 0 }, TZ, at('2026-06-01T17:05:00Z'))).toThrow('routine-morning-check is on but has no scheduled time in the next 32 days')
   })
 })

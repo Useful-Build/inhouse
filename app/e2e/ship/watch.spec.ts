@@ -34,8 +34,10 @@ const MORNING_CHECK = 'routine-morning-check'
 const CARD_TITLE = 'Orders waiting to ship'
 const ORDER = '#1001'
 const ORDER_TEXT = 'Lite Trekking Poles'
-const RAN_LINE = 'Ran the morning check and found 1 thing'
-const NOTICE = 'The morning check found 1 thing'
+const RAN_LINE = 'Ran the store check and found 1 thing'
+// The bell rings for the day's first find of an item (Today build 2, rule 7): a later run of the same day that finds the
+// same item adds no notice, so this is the first run's notice.
+const NOTICE = 'The store check found 1 thing'
 const LATE_INTRO = 'These orders are late (the 3 oldest, not all of them):'
 const LATE_SOURCES = 'Sources: Shopify orders, the 3 oldest unfulfilled.'
 const LATE_BOUND = 3

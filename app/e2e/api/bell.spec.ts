@@ -72,7 +72,7 @@ test('each person lists exactly the notices the audience rule allows, newest fir
     expect(times, 'newest first').toEqual([...MAY_SEE[who]].sort((x, y) => Object.values(N).indexOf(y) - Object.values(N).indexOf(x)))
   }
   const team = mine(await list(request, dana)).find(i => i.id === N.team)!
-  expect(team).toMatchObject({ text: 'The morning check found 3 things', who: 'Your Inhouse agent', icon: 'sun', link: { to: 'page', page: 'today' } })
+  expect(team).toMatchObject({ text: 'The store check found 3 things', who: 'Your Inhouse agent', icon: 'sun', link: { to: 'page', page: 'today' } })
   expect(mine(await list(request, admin)).find(i => i.id === N.admins)).toMatchObject({ text: 'A routine failed', who: 'Your Inhouse agent' })
 })
 
