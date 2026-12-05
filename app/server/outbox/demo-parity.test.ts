@@ -24,6 +24,7 @@ type RawOperation = { title: string; unitsLabel: string; perDay: number | null; 
 type RawSingle = { id: string; operation: string; title: string; lines: string[]; state: string; result?: string; details?: unknown[]; always?: string; where?: string; exact?: boolean; askedBy?: string }
 type RawBatch = { id: string; title: string; kind: string; count: number; tag: string; settled?: { failed: number[] } }
 const demo = JSON.parse(Object.values(import.meta.glob('../../src/agent/sample-data/actions.json', { query: '?raw', import: 'default', eager: true }))[0] as string) as {
+  routineAsk: { routine: string; line: string; always: string }
   operations: Record<string, RawOperation>; singles: RawSingle[]; resolved: Record<string, string>; lapsed: { paused: string; permission_removed: string; channel_not_listed: string; approver_not_allowed: string }
   batches: RawBatch[]; ceiling: Record<string, unknown>[]
   closeTicket: { connection: { accountId: string; label: string }; tool: string; hubName: string; arguments: Record<string, unknown>; title: string; lines: string[] }
@@ -72,6 +73,7 @@ describe("the demo's actions say what the server says", () => {
     expect(single('ac_demoPriyaHoldTag000000').always).toBe(words('shopify.order.tag_remove', ['Hold']))
     const post = single('ac_demoOpsAlertsPost00000')
     expect(post.always).toBe(alwaysCoversText(OPERATIONS['slack.channel.post'].always!({ channel: '#ops-alerts', text: post.lines[0]! }, facts), limits('slack.channel.post')))
+    expect(demo.routineAsk.always).toBe(alwaysCoversText(OPERATIONS['slack.channel.post'].always!({ channel: '#ops-alerts', text: demo.routineAsk.line }, facts), limits('slack.channel.post'), true))
     expect(single('ac_demoWholesaleTag000000').where).toBe(tagsWhere('northline-outdoor', { orderIds: ['gid://shopify/Order/4512'], tags: ['Wholesale'] }))
     expect(single('ac_demoPriyaHoldTag000000').where).toBe(tagsWhere('northline-outdoor', { orderIds: ['gid://shopify/Order/4470'], tags: ['Hold'] }))
     // Every waiting ask card a grant can cover says it; no other card does.

@@ -7,6 +7,7 @@
 //  6. issue 912: no demo card offers "Always allow for this routine", or its grant covers more than the routine.
 import { describe, expect, it, vi } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
+import { addressCandidates, replaceCandidates } from '../../shared/answer-links'
 
 const store = new Map<string, string>()
 vi.stubGlobal('localStorage', {
@@ -50,7 +51,7 @@ describe('issue 916: a how-to question about the Library is not a request to use
     'no how-to wording reaches the scripted reply', (verb, noun, lead) => {
       expect(isLibraryAsk(`${lead} ${verb} ${noun} from the Library?`)).toBe(false)
     })
-  it('the request still takes it', () => expect(isLibraryAsk('use the price list I uploaded')).toBe(true))
+  it.each(['use the price list I uploaded', 'Can I get the totals from the price list I uploaded?', 'Where is the fleece price in the price list I uploaded?'])('the request still takes it: %j', q => expect(isLibraryAsk(q)).toBe(true))
 })
 
 /** A script host over a real mock's state, with the skills it holds. */
@@ -125,12 +126,16 @@ describe('issue 915: an approval handed to the admins reaches an Admin\'s bell, 
 })
 
 describe('issue 921: the demo shows a removed link as the product leaves it', () => {
-  it('a request for a link to an order gets the label with "[link removed]" and no address', () => {
+  it('a request for a link to an order gets the product\'s own tidy of a link: the label, then "[link removed]", no address', () => {
     const s = buildScript(hostOf(fresh()), 'Give me the link to order 4512', 'c1')
     const text = textOf(s.parts)
-    expect(text).toContain('[Order 4512 in Shopify] [link removed]')
+    const md = '[Order 4512 in Shopify](https://admin.shopify.com/store/northline-outdoor/orders/4512)'
+    const cands = addressCandidates(md)
+    expect(text).toContain(replaceCandidates(md, cands, new Set(cands.map((_, i) => i))))
     expect(text).not.toMatch(/https?:|\]\(/)
-    expect(text).not.toContain('—')
+  })
+  it('sending an address is not asking for a link', () => {
+    expect(textOf(buildScript(hostOf(fresh()), 'Send the shipping address to the customer', 'c1').parts)).not.toContain('[link removed]')
   })
   it('a plain question about an order is not taken for it', () => {
     expect(textOf(buildScript(hostOf(fresh()), 'Which order is oldest?', 'c1').parts)).not.toContain('[link removed]')
@@ -139,36 +144,68 @@ describe('issue 921: the demo shows a removed link as the product leaves it', ()
 
 describe('issue 912: a Run now of "Monday reorder list" asks a card with "Always allow for this routine"', () => {
   const MONDAY = routineIdOf('Monday reorder list')
+  const SEED = 'pg_demoReorderListPost000'
   const card = async (a: InstanceType<typeof MockAgent>) => (await a.actions()).find(c => c.alwaysForRoutine)
-  it('is absent until the routine runs, then waits with the routine\'s own Always allow', async () => {
+  const mondays = async (a: InstanceType<typeof MockAgent>) => (await a.permissions()).filter(p => p.routine?.name === 'Monday reorder list')
+  /** A demo where the routine's seeded permission is gone, so its run has something to ask. */
+  const noSeed = async () => {
     const a = fresh()
     a.setDemo({ scenario: 'Normal' })
+    const seed = (await mondays(a)).find(p => p.id === SEED)!
+    await a.removePermission(SEED, seed.rev)
+    return a
+  }
+  it('no card shows while the seeded permission covers the run (the product would not ask)', async () => {
+    const a = fresh()
+    a.setDemo({ scenario: 'Normal' })
+    expect((await mondays(a)).map(p => p.id)).toEqual([SEED])
+    await a.runRoutine(MONDAY)
     expect(await card(a)).toBeUndefined()
+  })
+  it('once it is removed, the run asks one waiting card with the routine\'s own Always allow, and a second run asks no second', async () => {
+    const a = await noSeed()
     await a.runRoutine(routineIdOf('Morning check'))
     expect(await card(a)).toBeUndefined()
     await a.runRoutine(MONDAY)
     const c = (await card(a))!
     expect(c).toMatchObject({ state: 'waiting', alwaysForRoutine: true, can: { alwaysAllow: true, allowOnce: true }, nudgeAlways: false })
     expect(c.alwaysCovers).toMatch(/in this routine only/)
-    // A second run while it waits asks no second card.
     await a.runRoutine(MONDAY)
     expect((await a.actions()).filter(x => x.alwaysForRoutine)).toHaveLength(1)
   })
-  it('Always allow makes a permission tied to the routine, which Settings lists as the routine\'s', async () => {
-    const a = fresh()
-    a.setDemo({ scenario: 'Normal' })
+  it('Always allow makes a new permission tied to the routine, which Settings lists as the routine\'s', async () => {
+    const a = await noSeed()
     await a.runRoutine(MONDAY)
     const c = (await card(a))!
     const done = await a.answerAction(c.id, c.rev, 'always')
     expect(done.state).toBe('approved')
-    const mine = (await a.permissions()).filter(p => p.routine?.name === 'Monday reorder list')
-    expect(mine.length).toBeGreaterThanOrEqual(1)
-    expect(mine.some(p => p.id === done.permissionId)).toBe(true)
+    expect(done.permissionId).toBeTruthy()
+    expect(done.permissionId).not.toBe(SEED)
+    expect((await mondays(a)).map(p => p.id)).toEqual([done.permissionId])
   })
   it('on day one, with no actions shown, it asks none', async () => {
     const a = fresh()
     a.setDemo({ scenario: 'First day' })
     await a.runRoutine(MONDAY)
     expect(await card(a)).toBeUndefined()
+  })
+})
+
+describe('issue 917: through the chat engine, two chats at 9 of 10 private skills make one skill and refuse one', () => {
+  it('exactly one answer says "Not saved." and the private count ends at the cap', async () => {
+    vi.useFakeTimers()
+    try {
+      const probe = fresh()
+      const owned = probe.read().skills.filter(x => x.mine && (x.visibility ?? 'team') === 'private' && x.by.startsWith('Sam Mercer')).length
+      const a = fresh({ skillsExtra: Array.from({ length: BRAND_PRIVATE_SKILLS_MAX - 1 - owned }, (_, i) => extra(`Private ${i}`)) })
+      const ask = 'Create a skill that summarizes wholesale orders every week'
+      await a.send('order-tags', { clientTurnKey: 'cap-race-key-1', text: ask, model: 'sonnet' })
+      await a.send('draft-orders', { clientTurnKey: 'cap-race-key-2', text: ask, model: 'sonnet' })
+      await vi.advanceTimersByTimeAsync(60_000)
+      const said = async (chat: string) => (await a.getChat(chat)).messages.some(m => m.role === 'agent' && m.part.type === 'text' && m.part.text.startsWith('Not saved.'))
+      expect([await said('order-tags'), await said('draft-orders')].filter(Boolean)).toHaveLength(1)
+      const mine = [...a.getSnapshot().skillsExtra, ...a.read().skills].filter(x => x.mine && (x.visibility ?? 'team') === 'private' && x.by.startsWith('Sam Mercer'))
+      expect(mine).toHaveLength(BRAND_PRIVATE_SKILLS_MAX)
+    } finally { vi.useRealTimers() }
   })
 })

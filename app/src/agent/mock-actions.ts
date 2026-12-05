@@ -374,6 +374,8 @@ export class MockActions {
    */
   routineAsk(routine: { id: string; name: string }) {
     if (!this.h.shown() || routine.name !== raw.routineAsk.routine) return
+    // The product never asks what a standing permission covers: the seeded one (Sam, posting to #ops-alerts for this routine) is that.
+    if (this.grants.some(g => g.routine?.id === routine.id && g.operation === POST && g.holder === this.h.meId && scopeOf(g) === operationOf(POST).scope)) return
     const id = ROUTINE_ASK_ID
     const old = this.rows.find(r => r.card.id === id)
     if (old && old.card.state === 'waiting') return

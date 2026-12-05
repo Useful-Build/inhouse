@@ -12,7 +12,7 @@ import sampleAnswers from '@sample/sample-answers.json'
 import { isFirstDayScenario } from './types'
 import type { RoutineCard, SeedTurn, SkillCard, SkillDef, ToolsData, MessagePart, TablePart, Instant, ChatThread, AgentState, AgentData, DemoContext } from './types'
 import type { Script, RunInfo } from './mock'
-import { LINK_REMOVED } from '../../shared/notify/bound'
+import { LINK_REMOVED } from '../../shared/answer-links'
 import { webFetchMode, webSearchOn } from '../../shared/contract/settings-table'
 import { FETCH_ATTACK_SAMPLES, PROMPT_DIAGRAM_TYPES, type PromptDiagramType } from '../../shared/diagram-types'
 import { BRAND_PRIVATE_SKILLS_MAX, PRIVATE_SKILLS_FULL_TEXT } from '../../shared/protocol/skill-caps'
@@ -480,7 +480,7 @@ export const SEARCH_SOURCES: readonly { title: string; url: string }[] = [
 const isPublicHost = (host: string) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) && !/^\d+(\.\d+)+$/.test(host) && !/\.(local|internal|localhost)$/.test(host)
 
 /** "Give me the link to order 4512", "share a link to that customer": a link to a record the person's tools hold. */
-const LINK_ASK = /\b(?:give|share|send|paste|get)\b.{0,20}\b(?:link|url|address)\b.{0,30}\b(?:orders?|customers?|tickets?|invoices?)\b/i
+const LINK_ASK = /\b(?:give|share|send|paste|get)\b.{0,20}\b(?:link|url)\b.{0,30}\b(?:orders?|customers?|tickets?|invoices?)\b/i
 /**
  * Stage 2 S-26: Inhouse checks every address in a chat answer, and one that carries something the tools returned (an order
  * number, an email) becomes `[link removed]`, its label kept. The demo shows the answer as the server leaves it.
@@ -489,7 +489,7 @@ const linkRemovedScript = (h: ScriptHost): Script => ({
   thinking: ['mcp__apps__shopify_orders_search'],
   delayMs: 1200,
   trace: h.k.traceKey('generic'),
-  parts: [{ type: 'text', text: `Order 4512 is Harbor & Pine's wholesale order, tagged Wholesale and waiting to be packed: [Order 4512 in Shopify] ${LINK_REMOVED}\n\nInhouse removes any link that carries something from your tools, like an order number, so open the order from Shopify > Orders instead.` }],
+  parts: [{ type: 'text', text: `Order 4512 is Harbor & Pine's wholesale order, tagged Wholesale and waiting to be packed: Order 4512 in Shopify ${LINK_REMOVED}\n\nInhouse removes any link that carries something from your tools, like an order number, so open the order from Shopify > Orders instead.` }],
 })
 
 const webScript = (h: ScriptHost, q: string): Script | null => {
@@ -620,7 +620,7 @@ export const SAMPLE_PRICE_LIST = 'u-price'
  */
 export const isLibraryAsk = (q: string): boolean => /\b(?:uploaded|library)\b/i.test(q) && /\b(?:price[ -]?lists?|files?|sheets?)\b/i.test(q) && !HOW_TO_ASK.test(q)
 /** A question about how the product works ("How do I delete a file from the Library?"), not a request to use a file. */
-const HOW_TO_ASK = /\b(?:how\s+(?:do|can|could|should|would|to)|where\s+(?:do|can|is|are)|what\s+happens|can\s+i|is\s+there\s+a\s+way)\b/i
+const HOW_TO_ASK = /\b(?:how\s+(?:do|can|could|should|would|to)|where\s+(?:do|can)|what\s+happens|can\s+i|is\s+there\s+a\s+way)\b.{0,40}\b(?:delete|remove|rename|upload|add|move|share|download|find|replace|organi[sz]e)\b/i
 
 /**
  * The scripted Library reply while the sample price list is in the demo's Library (not deleted, not a no-data scenario);
