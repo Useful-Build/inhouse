@@ -11,12 +11,15 @@
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { resultTokens } from '../../shared/taint/index.ts'
-import { IMAGE_TEXT_MAX_BLOCKS, IMAGE_TEXT_MAX_BYTES, IMAGE_TEXT_TYPES, imageText, ImageUnreadable, INFLATE_SLICE, inflate, MIN_RUN } from './image-text.ts'
-import { apng, bigGif, bytes, concat, exif, gif, gifComment, gifExtension, gifXmp, iCCP, iccSegments, iTXt, jpeg, jpegSegment, noise, phoneJpeg, png, pngChunk, tEXt, webp, webpChunk, zlib, zTXt } from './testing/images.ts'
+import { IMAGE_TEXT_MAX_BLOCKS, IMAGE_TEXT_MAX_BYTES, IMAGE_TEXT_TYPES, imageText, ImageUnreadable, MIN_ORDER_RUN, MIN_RUN, MIN_RUN_DISTINCT } from './image-text.ts'
+import { apng, bigGif, bytes, concat, exif, gif, gifComment, gifExtension, gifXmp, iCCP, iccSegments, iTXt, jpeg, jpegSegment, noise, phoneJpeg, png, pngChunk, tEXt, webp, webpChunk, zTXt } from './testing/images.ts'
+import { CLIP_MP4, PHOTO_JPEG } from './testing/real-files.ts'
 
 type ImageType = (typeof IMAGE_TEXT_TYPES)[number]
 const SECRET = 'orders@kestrel-supply-example.net'
 const ORDER_ID = '55500000010019'
+/** `n` bytes of letters that don't repeat for 26 (real text to the run filter, unlike `aaaa`). */
+const letters = (n: number) => Uint8Array.from({ length: n }, (_, i) => 0x61 + (i % 26))
 
 /** The body in pieces cut at `cuts` (offsets, any order). */
 function stream(body: Uint8Array, cuts: number[] = []): ReadableStream<Uint8Array> {
@@ -33,6 +36,16 @@ function stream(body: Uint8Array, cuts: number[] = []): ReadableStream<Uint8Arra
 const textOf = (body: Uint8Array, type: ImageType, cuts?: number[]) => imageText(stream(body, cuts), type)
 /** What the leak check captures from the image's text (egress/files.ts hands it over as the file's own). */
 const tokensOf = async (body: Uint8Array, type: ImageType) => resultTokens(await textOf(body, type), { route: 'files', contentType: type }, 200_000)
+/** The tokens of a JPEG's parsed metadata alone: its APPn and COM segments decoded whole. */
+async function metadataTokens(body: Uint8Array): Promise<string[]> {
+  const parts: string[] = []
+  for (let i = 2; body[i] === 0xff && body[i + 1] !== 0xda; i += 2 + ((body[i + 2]! << 8) | body[i + 3]!)) {
+    const m = body[i + 1]!
+    const seg = body.subarray(i + 4, i + 2 + ((body[i + 2]! << 8) | body[i + 3]!))
+    if ((m >= 0xe0 && m <= 0xef) || m === 0xfe) parts.push(new TextDecoder().decode(seg), new TextDecoder('utf-16le').decode(seg), new TextDecoder('utf-16le').decode(seg.subarray(1)))
+  }
+  return resultTokens(parts.join('\n'), { route: 'files', contentType: 'image/jpeg' }, 200_000)
+}
 const refusal = async (p: Promise<unknown>) => {
   try {
     await p
@@ -108,6 +121,51 @@ describe('a secret planted in each container is in the text (failure 1)', () => 
     expect(await textOf(jpeg([], [0, ...bytes('abcdefgh'), 0]), 'image/jpeg')).toContain('abcdefgh')
   })
 
+  // Text across the containers' framing (Fable's crafted files, #945 delta): `strings` shows each as one run.
+  const PNG_HEAD = (async () => (await png()).subarray(0, 33))()
+  const pngEnd = async (...chunks: Uint8Array[]) => concat(await PNG_HEAD, ...chunks, (await png()).subarray(33))
+  /** A raw PNG chunk with the CRC given (`crc` bytes stand in for it). */
+  const rawChunk = (type: string, data: Uint8Array, crc: Uint8Array) => concat([0, 1, 2, 3].map(i => (data.length >>> (24 - 8 * i)) & 255), bytes(type), data, crc)
+  const framed: [string, ImageType, () => Promise<Uint8Array>, string][] = [
+    ['PNG IDAT, the email\'s last 4 characters in the CRC', 'image/png', () => pngEnd(rawChunk('IDAT', bytes(SECRET.slice(0, -4)), bytes(SECRET.slice(-4)))), SECRET],
+    ['PNG IDAT, a 16-digit id\'s last 4 digits in the CRC', 'image/png', () => pngEnd(rawChunk('IDAT', bytes('555000000100'), bytes('1900'))), '5550000001001900'],
+    ['PNG private chunk, the first 4 characters are its type', 'image/png', () => pngEnd(rawChunk(SECRET.slice(0, 4), bytes(SECRET.slice(4)), new Uint8Array(4))), SECRET],
+    ['PNG empty chunk, type and CRC', 'image/png', () => pngEnd(rawChunk('1234', new Uint8Array(0), bytes('5678'))), '12345678'],
+    ['JPEG DQT, its 2 length bytes and its data', 'image/jpeg', async () => {
+      const data = concat(bytes('345678'), new Uint8Array(0x3132 - 2 - 6))
+      return jpeg([concat([0xff, 0xdb, 0x31, 0x32], data)])
+    }, '12345678'],
+    ['GIF image descriptor', 'image/gif', async () => {
+      const g = gif()
+      return concat(g.subarray(0, 19), [0x2c], bytes('12345678'), [0x39, 2, 2, 0x44, 0x01, 0], g.subarray(19))
+    }, '123456789'],
+    ['GIF image data, a sub-block size byte is the @', 'image/gif', async () => {
+      const second = concat(bytes('kestrel-supply-example.net'), new Uint8Array(64 - 26))
+      return gif([concat([0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 6], bytes('orders'), [0x40], second, [0])])
+    }, SECRET],
+  ]
+  it.each(framed)('framing: %s', async (_label, type, make, planted) => {
+    expect(await textOf(await make(), type)).toContain(planted)
+  })
+
+  it(`a scanned run of fewer than ${MIN_RUN_DISTINCT} distinct characters (a flat area's pixels) is neither kept nor charged`, async () => {
+    const flat = await png([pngChunk('IDAT', concat([1], bytes('66666666666'), [1], bytes('p8p8p8p8p8p8'), [1], bytes('00000000'), [1], bytes('000000000000')))])
+    expect(await tokensOf(flat, 'image/png')).toEqual([])
+    expect(await tokensOf(await png([pngChunk('IDAT', concat([1], bytes('10000000'), [1], bytes('00000000-0000')))]), 'image/png')).toEqual([])
+    // Padding can't hide text: its own characters are distinct.
+    expect(await tokensOf(await png([pngChunk('IDAT', concat(bytes(' '.repeat(500)), bytes(SECRET), bytes(' '.repeat(500))))]), 'image/png')).toContain(SECRET)
+    // Many flat runs are free, each a whole chunk long (the whole-file scan reads each as `IDAT3333…`, flat too).
+    const many = await png(Array.from({ length: 64 }, () => pngChunk('IDAT', new Uint8Array(65_536).fill(0x33))))
+    expect(await refusal(textOf(many, 'image/png'))).toBe('read')
+  })
+
+  it(`a scanned run under ${MIN_ORDER_RUN} characters keeps no #NNN (a screenshot's noise), a longer run and metadata keep it; a real 8+ digit id is kept`, async () => {
+    expect(await tokensOf(await png([pngChunk('IDAT', bytes('x9#288yz'))]), 'image/png')).toEqual([])
+    expect(await tokensOf(await png([pngChunk('IDAT', bytes('Fixed in order #1042 today'))]), 'image/png')).toContain('#1042')
+    expect(await tokensOf(await png([tEXt('Comment', '#1042')]), 'image/png')).toContain('#1042')
+    expect(await tokensOf(await png([pngChunk('IDAT', bytes(` ${ORDER_ID} `))]), 'image/png')).toContain(ORDER_ID)
+  })
+
   it('a compressed chunk is read inflated: its raw bytes alone hold no token (so the inflate is what finds it)', async () => {
     const chunk = await zTXt('Comment', bytes(`${SECRET} ${ORDER_ID}`))
     expect(resultTokens(new TextDecoder().decode(chunk), { route: 'files', contentType: 'image/png' })).toEqual([])
@@ -147,6 +205,18 @@ describe('clean images (failure 2)', () => {
     expect((await tokensOf(body, type)).length).toBeLessThan(10)
   })
 
+  // Real files (testing/real-files.ts): a NASA photo with its camera's EXIF, thumbnail, Photoshop block, XMP and ICC
+  // profile, and a real MP4. Their tokens come from the metadata (XMP ids, the camera's serial); the scans add few.
+  it.each<[string, () => Uint8Array]>([
+    ['a real photo (NASA, NIKON D4 EXIF with thumbnail, XMP, ICC)', () => PHOTO_JPEG],
+    ['a real motion photo (the photo, then a real MP4 after its EOI)', () => concat(PHOTO_JPEG, CLIP_MP4)],
+  ])('%s: read, and the scans add fewer than 10 tokens to its metadata\'s', async (_label, make) => {
+    const body = make()
+    expect(await refusal(textOf(body, 'image/jpeg'))).toBe('read')
+    const meta = new Set(await metadataTokens(PHOTO_JPEG))
+    expect((await tokensOf(body, 'image/jpeg')).filter(t => !meta.has(t)).length).toBeLessThan(10)
+  })
+
   it("a motion photo's 6 MiB video gives under 100 KB of text runs: the cap counts text kept, not bytes read", async () => {
     const text = await textOf(jpeg([], [...noise(6 * 1_048_576, 5)]), 'image/jpeg')
     expect(text.length).toBeLessThan(100_000)
@@ -179,8 +249,9 @@ describe('bounds (failure 3)', () => {
   })
 
   it('metadata past the cap in all, over many blocks, is refused; just under it is read', async () => {
-    const block = jpegSegment(0xfe, new Uint8Array(65_533).fill(0x61))
-    const fits = Math.floor(IMAGE_TEXT_MAX_BYTES / 65_533)
+    const block = jpegSegment(0xfe, letters(65_533))
+    // Text in a parsed block is charged twice: as the block, and as a run of the whole-file scan.
+    const fits = Math.floor(IMAGE_TEXT_MAX_BYTES / (2 * 65_533))
     // One block of room is left for the JPEG's own EXIF, Photoshop block and the text runs in its tables.
     expect(await refusal(textOf(jpeg(Array.from({ length: fits - 1 }, () => block)), 'image/jpeg'))).toBe('read')
     expect(await refusal(textOf(jpeg(Array.from({ length: fits + 1 }, () => block)), 'image/jpeg'))).toBe('cap')
@@ -195,17 +266,15 @@ describe('bounds (failure 3)', () => {
   })
 
   it('text after the end past the cap is refused; as many bytes that hold no text are read', async () => {
-    expect(await refusal(textOf(await png([], Array.from({ length: IMAGE_TEXT_MAX_BYTES + 1 }, () => 0x61)), 'image/png'))).toBe('cap')
+    expect(await refusal(textOf(await png([], [...letters(IMAGE_TEXT_MAX_BYTES + 1)]), 'image/png'))).toBe('cap')
     expect(await refusal(textOf(await png([], Array.from({ length: IMAGE_TEXT_MAX_BYTES + 1 }, (_, i) => (i % 7 === 0 ? 0 : 0x61))), 'image/png'))).toBe('read')
   })
 
   it('text in pixel data past the cap is refused', async () => {
-    expect(await refusal(textOf(await png([pngChunk('IDAT', new Uint8Array(IMAGE_TEXT_MAX_BYTES + 1).fill(0x61))]), 'image/png'))).toBe('cap')
+    expect(await refusal(textOf(await png([pngChunk('IDAT', letters(IMAGE_TEXT_MAX_BYTES + 1))]), 'image/png'))).toBe('cap')
   })
 
-  // The memory bound is the slice: workerd inflates a whole write before the first read, so without slices this bomb
-  // inflates all 512 MiB before the cap is seen (the refusal alone passes either way). What's measured is how much went in.
-  it('an inflate stops at the cap: about a slice of a 512 MiB bomb goes in, and the bytes it gives stop at the cap', async () => {
+  it('a 512 MiB bomb in a zTXt (about 520 KB) is refused at the cap', async () => {
     const zeros = new Uint8Array(1_048_576)
     const z = new Uint8Array(await new Response(new ReadableStream({
       start(c) {
@@ -213,22 +282,8 @@ describe('bounds (failure 3)', () => {
         c.close()
       },
     }).pipeThrough(new CompressionStream('deflate'))).arrayBuffer())
-    let produced = 0
-    const fed = { bytes: 0 }
-    const charge = (n: number) => {
-      produced += n
-      if (produced > IMAGE_TEXT_MAX_BYTES) throw new ImageUnreadable('cap')
-    }
-    expect(await refusal(inflate(z, charge, fed))).toBe('cap')
     expect(z.length).toBeGreaterThan(400_000)
-    expect(fed.bytes).toBeLessThanOrEqual(3 * INFLATE_SLICE)
-    expect(produced).toBeLessThanOrEqual(IMAGE_TEXT_MAX_BYTES + INFLATE_SLICE * 1032)
-  })
-
-  it('an inflate fed in slices gives back exactly what was compressed, a stream of many slices included', async () => {
-    for (const data of [new Uint8Array(0), bytes('hello'), noise(50_000, 4), new Uint8Array(3 * 1_048_576).fill(7)]) {
-      expect(await inflate(await zlib(data), () => undefined)).toEqual(data)
-    }
+    expect(await refusal(textOf(await png([pngChunk('zTXt', concat(bytes('Comment'), [0, 0], z))]), 'image/png'))).toBe('cap')
   })
 })
 
@@ -276,11 +331,12 @@ async function sample(type: ImageType, secret: string): Promise<Uint8Array> {
 
 describe('streaming (failure 5)', () => {
   test.prop([fc.constantFrom<ImageType>(...IMAGE_TEXT_TYPES), fc.array(fc.nat(), { maxLength: 40 })])(
-    'the text is the same however the body is cut into pieces, and holds the secret',
+    'the text is the same however the body is cut into pieces (its parts may come in another order), and holds the secret',
     async (type, cuts) => {
       const body = await sample(type, SECRET)
       const whole = await textOf(body, type)
-      expect(await textOf(body, type, cuts)).toBe(whole)
+      const lines = (t: string) => t.split('\n').sort()
+      expect(lines(await textOf(body, type, cuts))).toEqual(lines(whole))
       expect(resultTokens(whole, { route: 'files', contentType: type })).toContain(SECRET)
     },
   )

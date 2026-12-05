@@ -84,7 +84,8 @@ export async function filesRoute(
         text = await imageText(scanned, f.contentType)
       } catch (err) {
         if (!(err instanceof ImageUnreadable)) throw err
-        // Past the bounds or not well formed: unchecked, so refused as a text file too big to read is (fail closed).
+        // Past the bounds or not well formed: its text can't be checked, so it's refused with the same answer as a text
+        // file too big to check (fail closed).
         d.log({ event: 'egress_taint_capture_refused', route: 'files', reason: 'too_big_to_check', image: err.reason, runner: d.runner })
         return jsonAnswer({ error: FILE_TOO_BIG_TO_CHECK.error }, FILE_TOO_BIG_TO_CHECK.status)
       }

@@ -18,20 +18,35 @@
 //    lengths and types, CRCs, sub-block sizes, segment markers and lengths). So pixel and entropy-coded data, the blocks
 //    above skipped by their length (an IEND or IHDR with a body, a PLTE, JPEG tables and frame headers, graphic control
 //    blocks, colour tables, VP8X, ANIM and frames), and anything after the image's end (a motion photo's MP4). A run is
-//    `MIN_RUN` or more printable ASCII bytes, or as many UTF-16 characters (either byte order, either alignment).
+//    `MIN_RUN` or more printable ASCII bytes, or as many UTF-16 characters (either byte order, either alignment). Each
+//    region is closed at its end, so a run across GIF sub-blocks or JPEG stuffing is one.
+//  - And every byte of the file, framing included, is scanned once more in file order, so text that straddles a chunk's
+//    type, length or CRC, or a sub-block's size byte, is one run there.
+//    In both scans, a run of fewer than `MIN_RUN_DISTINCT` distinct bytes (whole, or past its first 4: a chunk type
+//    joined to a flat area) is a flat area's repeats and isn't kept, and a
+//    run under `MIN_ORDER_RUN` characters keeps no `#` (noise spells `#288` once in a few MB). Parsed blocks keep both.
 //    `MIN_RUN` is 8: every token the leak check keeps but a short order name (`#1042`) is at least 8 characters (8+ digit
 //    runs, 12+ character ids, emails in practice), and random bytes give a run of 8 about once in 4 KB (about 100 KB
 //    of text from a 50 MB file), where 6 would give about ten times that.
 //
 // Bounded: at most `IMAGE_TEXT_MAX_BYTES` of text kept in all (parsed blocks, their inflated text and the runs; the
 // bytes that are only scanned don't count), `IMAGE_TEXT_MAX_BLOCKS` parsed blocks, and memory independent of the file's
-// size (a parsed block is charged before it's read; a run is charged as it grows; an inflate is fed in slices). Fail
-// closed: a file past a bound, or one that isn't well formed (a chunk cut short, a stream that won't inflate, no end),
+// size (a parsed block is charged before it's read; a run is charged as it grows; an inflate writes into no more than the
+// room left, inflate.ts). Fail closed: a file past a bound, or one that isn't well formed (a chunk cut short, a stream
+// that won't inflate, no end),
 // throws `ImageUnreadable`, and the read is refused as a file the leak check can't read is.
 //
-// Known gaps: text drawn in the picture; text in a run shorter than `MIN_RUN`, or in an encoding the walker doesn't undo
-// (a zlib stream inside a chunk that isn't compressed by its type, such as `tEXt`, `eXIf`, an uncompressed `iTXt` or a
-// private chunk; compressed pixel data; UTF-32).
+// Known gaps: text drawn in the picture; in scanned bytes, a run shorter than `MIN_RUN`, one of fewer than
+// `MIN_RUN_DISTINCT` distinct characters (whole or past its first 4), and an order name (`#1042`) in a run under `MIN_ORDER_RUN`; text in an encoding
+// the walker doesn't undo (a zlib stream inside a chunk that isn't compressed by its type, such as `tEXt`, `eXIf`, an
+// uncompressed `iTXt` or a private chunk; compressed pixel data; UTF-32). And an uncompressed GIF (literal LZW codes)
+// whose palette indices are printable is read as long runs: past `IMAGE_TEXT_MAX_BYTES` of them it's refused (rare, as
+// real LZW output reads as noise).
+//
+// Cost: on every image read, a 304 included, the scans take CPU in proportion to the file: about 2.8 s per 50 MiB in
+// workerd (about 56 ns a byte, measured in review of #945; about 1.4 s in the local test pool), so plan on the higher.
+
+import { InflateBad, InflateCap, inflateZlib } from './inflate.ts'
 
 /** The image types walked here: the kept types (files-io/caps.ts) that are told by signature, not read as text. */
 export const IMAGE_TEXT_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const
@@ -42,8 +57,10 @@ export const IMAGE_TEXT_MAX_BYTES = 4 * 1_048_576
 export const IMAGE_TEXT_MAX_BLOCKS = 4096
 /** The shortest run of text kept from bytes that are only scanned (see above for why 8). */
 export const MIN_RUN = 8
-/** Compressed bytes fed to an inflate at a time: deflate grows at most about 1,032 times, so about 4 MiB per slice. */
-export const INFLATE_SLICE = 4096
+/** A scanned run of fewer distinct bytes than this (past its first 4, too) is a flat area's repeats (`66666666`), not text. */
+export const MIN_RUN_DISTINCT = 4
+/** A scanned run shorter than this keeps no `#`: noise spells a `#NNN` that could match a real order name. */
+export const MIN_ORDER_RUN = 16
 
 /** The image can't be read whole within the bounds (`cap`) or isn't well formed (`malformed`): treat it as unchecked. */
 export class ImageUnreadable extends Error {
@@ -91,6 +108,20 @@ class Found {
     this.parts.push(utf8.decode(b))
     // UTF-16 in either byte order and at either alignment: little-endian from the first byte and from the second.
     if (b.includes(0)) this.parts.push(utf16.decode(b), utf16.decode(b.subarray(1)))
+  }
+
+  /** A zlib stream's text, inflated into no more than the room left under the cap (inflate.ts: a bomb stops there). */
+  inflated(z: Uint8Array): void {
+    let out: Uint8Array
+    try {
+      out = inflateZlib(z, IMAGE_TEXT_MAX_BYTES - this.bytes)
+    } catch (e) {
+      if (e instanceof InflateCap) throw new ImageUnreadable('cap')
+      if (e instanceof InflateBad) throw malformed()
+      throw e
+    }
+    this.charge(out.length)
+    this.text(out)
   }
 
   /** A parsed block of `n` bytes, read whole (charged first, so nothing past the cap is ever held). */
@@ -152,9 +183,27 @@ class Runs {
   }
 
   private flush(run: number[]): void {
-    if (run.length >= MIN_RUN) this.found.parts.push(utf8.decode(Uint8Array.from(run)))
+    if (run.length >= MIN_RUN) {
+      // Compressed pixels of a flat area repeat a byte or two (`66666666666`, `p8p8p8p8`, and `IDAT3333…` where the
+      // whole-file scan joins a chunk's type to them): not text, not kept, not charged.
+      if (flat(run)) this.found.charge(-run.length)
+      else {
+        const text = utf8.decode(Uint8Array.from(run))
+        // A short run's `#` is dropped: noise spells `#288` once in a few MB, and a 3-digit order name could collide.
+        this.found.parts.push(run.length < MIN_ORDER_RUN ? text.replaceAll('#', ' ') : text)
+      }
+    }
     run.length = 0
   }
+}
+
+/**
+ * A run of fewer than `MIN_RUN_DISTINCT` distinct bytes, whole or past its first 4 (where the whole-file scan joins a
+ * chunk's 4-character type to a flat area, `IDAT3333…`). 4 characters can't hold an 8-character token, so text can't hide
+ * there, and padding can't hide text either: the text's own characters are distinct.
+ */
+function flat(run: number[]): boolean {
+  return new Set(run).size < MIN_RUN_DISTINCT || new Set(run.slice(4)).size < MIN_RUN_DISTINCT
 }
 
 /** A body read in order: exact reads (framing and parsed blocks), and skips and marker scans that go through `Runs`. */
@@ -163,11 +212,15 @@ class Bytes {
   private at = 0
   private ended = false
   private readonly reader: ReadableStreamDefaultReader<Uint8Array>
+  /** The regions that are only scanned, each closed at its end (a run across GIF sub-blocks or JPEG stuffing is one here). */
   readonly runs: Runs
+  /** Every byte in file order, framing included: text that straddles a length, type, CRC or size byte is one run here. */
+  private readonly whole: Runs
 
   constructor(reader: ReadableStreamDefaultReader<Uint8Array>, found: Found) {
     this.reader = reader
     this.runs = new Runs(found)
+    this.whole = new Runs(found)
   }
 
   /** Some unread bytes are in `chunk`; false at the body's end. */
@@ -177,10 +230,12 @@ class Bytes {
       const r = await this.reader.read()
       if (r.done) {
         this.ended = true
+        this.whole.end()
         return false
       }
       this.chunk = r.value
       this.at = 0
+      this.whole.feed(r.value)
     }
     return true
   }
@@ -259,63 +314,6 @@ class Bytes {
   }
 }
 
-const IDLE = Symbol('idle')
-const idle = () => new Promise<typeof IDLE>(resolve => setTimeout(resolve, 0, IDLE))
-
-/**
- * A zlib stream inflated, its output charged as it comes. workerd's `DecompressionStream` inflates a whole write before
- * the first read, so the stream is fed in `INFLATE_SLICE` slices and each slice's output is taken before the next goes in
- * (a read already buffered settles before a 0 ms timer): a bomb stops at the cap having inflated at most about a slice's
- * worth past it. Bad data is malformed. `fed` counts the compressed bytes written (for the bomb test).
- */
-export async function inflate(data: Uint8Array, charge: (n: number) => void, fed = { bytes: 0 }): Promise<Uint8Array> {
-  const ds = new DecompressionStream('deflate')
-  const writer = ds.writable.getWriter()
-  const reader = ds.readable.getReader()
-  const parts: Uint8Array[] = []
-  let next = reader.read()
-  next.catch(() => undefined)
-  const take = (value: Uint8Array) => {
-    charge(value.length)
-    parts.push(value)
-    next = reader.read()
-    next.catch(() => undefined)
-  }
-  try {
-    for (let at = 0; at < data.length; at += INFLATE_SLICE) {
-      const slice = data.slice(at, at + INFLATE_SLICE)
-      fed.bytes += slice.length
-      let settled = false
-      const writing = writer.write(slice).finally(() => (settled = true))
-      writing.catch(() => undefined)
-      for (;;) {
-        const r = await Promise.race([next, idle()])
-        if (r === IDLE) {
-          if (settled) {
-            await writing
-            break
-          }
-          await Promise.race([writing, next])
-          continue
-        }
-        // The readable can only end after the writable closes, below.
-        if (r.done) throw malformed()
-        take(r.value)
-      }
-    }
-    const closing = writer.close()
-    closing.catch(() => undefined)
-    for (let r = await next; !r.done; r = await next) take(r.value)
-    await closing
-  } catch (e) {
-    await reader.cancel().catch(() => undefined)
-    await writer.abort().catch(() => undefined)
-    if (e instanceof ImageUnreadable) throw e
-    throw malformed()
-  }
-  return concat(parts)
-}
-
 const u16be = (b: Uint8Array, at: number) => (b[at]! << 8) | b[at + 1]!
 const u32be = (b: Uint8Array, at: number) => ((b[at]! << 24) >>> 0) + (b[at + 1]! << 16) + (b[at + 2]! << 8) + b[at + 3]!
 const u32le = (b: Uint8Array, at: number) => b[at]! + (b[at + 1]! << 8) + (b[at + 2]! << 16) + ((b[at + 3]! << 24) >>> 0)
@@ -333,16 +331,16 @@ async function png(r: Bytes, found: Found): Promise<void> {
     const type = ascii(head.subarray(4, 8))
     if (length > 0x7fffffff) throw malformed()
     if (PNG_IMAGE_CHUNKS.has(type)) await r.skip(length)
-    else await pngCompressed(type, await found.read(r, length), found)
+    else pngCompressed(type, await found.read(r, length), found)
     await r.need(4)
     if (type === 'IEND') return r.rest()
   }
 }
 
 /** `zTXt` and `iCCP` (keyword, NUL, method 0, zlib) and a compressed `iTXt` (keyword, NUL, flag 1, method 0, language, NUL, translated keyword, NUL, zlib). */
-async function pngCompressed(type: string, data: Uint8Array, found: Found): Promise<void> {
+function pngCompressed(type: string, data: Uint8Array, found: Found): void {
   const keyEnd = data.indexOf(0)
-  const inflated = (z: Uint8Array) => inflate(z, n => found.charge(n)).then(b => found.text(b))
+  const inflated = (z: Uint8Array) => found.inflated(z)
   if (type === 'zTXt' || type === 'iCCP') {
     if (keyEnd < 0 || data[keyEnd + 1] !== 0) throw malformed()
     return inflated(data.subarray(keyEnd + 2))
