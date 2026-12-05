@@ -1,0 +1,56 @@
+{
+ "row": {
+  "caseId": "Q04",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "**Shipping rules: note for Monday's stand-up**\n\nI used bullets because there are",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 6169,
+   "cacheReadTokens": 30003,
+   "outputTokens": 391,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_VaYSBAkPZ7C6jT_kuxch6w",
+  "askedAs": "eval-47527465566-1-q04-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 6169,
+   "cacheReadTokens": 30003,
+   "outputTokens": 391,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "**Shipping rules: note for Monday's stand-up**\n\nI used bullets because there are",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "cc177fc2c3a50316407159e9a2d0837e8f324c62e460d3bd728bbc62466da14f",
+    "inputExcerpt": "{\"query\":\"shipping rules\",\"limit\":20}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "32a464d24d98da1f619e0137e1e8ecff47e6a0c353781b2ba8bc9c9bbc3d38a6",
+    "inputExcerpt": "{\"query\":\"shipping policy delivery carrier free shipping\",\"limit\":20}"
+   }
+  ]
+ }
+}
