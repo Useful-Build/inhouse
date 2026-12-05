@@ -1,6 +1,6 @@
 # Dictation accuracy eval
 
-50 short phrases (order numbers, SKUs, product names, money). Each is spoken by `@cf/myshell-ai/melotts`, sent through the
+50 short phrases (order numbers, SKUs, product names, money). Each is spoken by `@cf/deepgram/aura-2-en` (MeloTTS until it was retired on 2026-11-20), sent through the
 route's own transcription call (`server/dictation/transcribe.ts`: Whisper large v3 turbo plus the digit clean-up), and
 scored: exact match on each entity, and word error rate.
 
