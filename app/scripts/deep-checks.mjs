@@ -5,8 +5,8 @@
 //                   #957), run by deep.yml's `timed` job;
 //   DEEP_SHARE_ONE  shared/testing/prop-runs.ts, on in the deep tier's first share: a deep-only test whose draws are
 //                   the same in every share (CH-32's seed -203137931 rerun), run by deep.yml's share 1.
-// The tests are read from the source of every test file under shared/, server/, src/ and build-support/. A gate is
-// used only as `it.runIf(<gate>)('<title>'`, `test.runIf(...)` or `describe.runIf(...)`, with a fixed title; any other
+// The tests are read from the source of every test file the unit run holds (ROOTS below, vitest.config.ts's two
+// projects; scripts/prop-fixed-runs.test.mjs reads the same folders). A gate is imported under its own name and used only as `it.runIf(<gate>)('<title>'`, `test.runIf(...)` or `describe.runIf(...)`, with a fixed title; any other
 // use of DEEP, DEEP_SHARE_ONE or DEEP_TIER (its old name) outside an import fails (OTHER_USES names the one helper
 // allowed to read DEEP, by count), so no deep-only test can hide from the list. Each gate's count is pinned (EXPECTED below), so a deleted test fails until the pin moves with it, and
 // each link file must hold a DEEP test. Each test is listed with its status: passed, failed, skipped or missing (in
@@ -39,24 +39,38 @@ export const LINK_FILES = [
  */
 export const OTHER_USES = { 'server/do/brand-agent/typed-links.test.ts': 2 }
 
-/** The folders scanned, and what a test file is. */
-export const ROOTS = ['shared', 'server', 'src', 'build-support']
+/** The folders scanned (the unit run's test files, vitest.config.ts's two projects), and what a test file is. */
+export const ROOTS = ['shared', 'server', 'src', 'build-support', 'e2e/support', 'ops', 'evals', 'scripts']
 const TEST_FILE = /\.test\.(ts|tsx|mjs)$/
+/** Test files whose gate names are text in sample sources, not uses: this check's own tests. */
+export const SAMPLES = ['scripts/deep-checks.test.mjs']
 
 const NAMES = /\b(DEEP|DEEP_SHARE_ONE|DEEP_TIER)\b/g
 const RUN_IF = /\b(it|test|describe)\.runIf\((DEEP|DEEP_SHARE_ONE)\)\(\s*(['"`])((?:\\.|(?!\3)[^\\])*)\3/g
 
+/**
+ * An import statement, whole and no more: its bindings (a default, `* as x`, `{ ... }`, or a default with one of the
+ * other two) and its source, or a bare side-effect import. Nothing past its own source can be blanked with it.
+ */
+const IMPORT = /^[ \t]*import\s+(?:type\s+)?(?:(?:[\w$]+\s*,\s*)?(?:\{[^{}]*\}|\*\s*as\s+[\w$]+)|[\w$]+)\s*from\s*(['"])[^'"\n]+\1|^[ \t]*import\s*(['"])[^'"\n]+\2/gm
+const ALIASED = /\b(DEEP|DEEP_SHARE_ONE|DEEP_TIER)\s+as\b/
+
 /** The source with its comments and import statements blanked (their line count kept), where a gate's name is free. */
-function code(text) {
-  return text
-    .replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' '))
+function code(text, file) {
+  const blank = m => m.replace(/[^\n]/g, ' ')
+  const src = text
+    .replace(/\/\*[\s\S]*?\*\//g, blank)
     .replace(/(^|[^:'"`\\])\/\/[^\n]*/g, (m, lead) => lead + ' '.repeat(m.length - lead.length))
-    .replace(/^\s*import\s[\s\S]*?\sfrom\s*['"][^'"]+['"]/gm, m => m.replace(/[^\n]/g, ' '))
+  return src.replace(IMPORT, m => {
+    // An alias would let `runIf(<another name>)` hide a deep-only test from the list.
+    if (ALIASED.test(m)) throw new Error(`${file}: imports a gate under another name (${ALIASED.exec(m)[0]} ...); import it as itself`)
+    return blank(m)
+  })
 }
 
 /** The deep-only tests in one file's source: [{ gate, kind, title }]. Throws on any other use of a gate's name. */
 export function scanSource(text, file, otherUses = OTHER_USES) {
-  const src = code(text)
+  const src = code(text, file)
   const tests = []
   for (const m of src.matchAll(RUN_IF)) {
     if (m[3] === '`' && m[4].includes('${')) throw new Error(`${file}: a runIf(${m[2]}) test's title is built at run time; give it a fixed one`)
@@ -70,7 +84,7 @@ export function scanSource(text, file, otherUses = OTHER_USES) {
   return tests
 }
 
-/** Every test file under `root`'s scanned folders, by its path under `root`. */
+/** Every test file under `root`'s scanned folders but the SAMPLES, by its path under `root`. */
 export function testFiles(root) {
   const files = []
   const walk = dir => {
@@ -81,7 +95,7 @@ export function testFiles(root) {
     }
   }
   for (const top of ROOTS) walk(path.join(root, top))
-  return files.sort()
+  return files.filter(f => !SAMPLES.includes(f)).sort()
 }
 
 /**

@@ -3,13 +3,15 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { ROOTS } from './deep-checks.mjs'
 
 /**
  * Every property site that fixes its own count under 100 (`numRuns: <n>`, a literal), by file and count, in the unit
- * run's test files (vitest.config.ts's two projects). The budget's tiers don't reach them, so the deep tier runs each
- * at its own count in each of its 10 shares, under 1,000 in all (deep.yml's header, VERIFY.md). Moving them onto a tier is PR-5 (CH-31); until then the list
- * is pinned, so a new one is seen, and one moved off the list moves its pin. scripts/gate/ is left out: its `numRuns:`
- * are text in the lanes check's sample diffs, not counts.
+ * run's test files (vitest.config.ts's two projects: the folders deep-checks.mjs scans). The budget's tiers don't
+ * reach them, so the deep tier runs each at its own count in each of its 10 shares, under 1,000 in all (deep.yml's
+ * header, VERIFY.md). Moving them onto a tier is PR-5 (CH-31); until then the list is pinned, so a new one is seen,
+ * and one moved off the list moves its pin. scripts/gate/ is left out: its `numRuns:` are text in the lanes check's
+ * sample diffs, not counts.
  */
 const FIXED_UNDER_100 = {
   'build-support/prop-seed.test.ts': 2,
@@ -67,7 +69,6 @@ const FIXED_UNDER_100 = {
 }
 
 const APP = fileURLToPath(new URL('..', import.meta.url))
-const UNIT_ROOTS = ['shared', 'server', 'src', 'build-support', 'e2e/support', 'ops', 'evals', 'scripts']
 
 function fixedUnder100() {
   const found = {}
@@ -82,7 +83,7 @@ function fixedUnder100() {
       if (n) found[file] = n
     }
   }
-  for (const root of UNIT_ROOTS) walk(path.join(APP, root))
+  for (const root of ROOTS) walk(path.join(APP, root))
   return found
 }
 

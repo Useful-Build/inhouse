@@ -62,6 +62,10 @@ describe('the deep-only tests check (CH-28)', () => {
     ['skipIf', 'it.skipIf(!DEEP)("x", () => {})', /1 uses/],
     ['the old name', 'if (DEEP_TIER) test("x", () => {})', /1 uses/],
     ['a gate on a constant', 'const long = DEEP_SHARE_ONE ? 3000 : 3', /1 uses/],
+    ['a gate read through a namespace import', "import * as W from './testing/wall-clock.ts'\nit.runIf(W.DEEP)('x', () => {})", /1 uses .* 0 of them/],
+    ['a gate imported under another name', "import { DEEP as BIG } from './testing/wall-clock.ts'\nit.runIf(BIG)('x', () => {})", /imports a gate under another name \(DEEP as/],
+    ['a gate aliased on its own line', "import {\n  runs,\n  DEEP_SHARE_ONE as ONE,\n} from './testing/prop-runs.ts'\ndescribe.runIf(ONE)('x', () => {})", /DEEP_SHARE_ONE as/],
+    ['a gate between a side-effect import and the next import', "import './setup.ts'\nif (DEEP) it('x', () => {})\nimport { a } from './a.ts'", /lines 2\)/],
   ])('refuses any other use of a gate (%s), so no deep-only test hides from the list', (_what, text, message) => {
     expect(() => scanSource(text, 'f')).toThrow(message)
   })
@@ -73,13 +77,17 @@ describe('the deep-only tests check (CH-28)', () => {
     expect(() => scanSource(helper, 'shared/answer-links.test.ts')).toThrow(/3 uses/)
   })
 
-  it('scans every test file under shared/, server/, src/ and build-support/, and fails on a stray use anywhere there', () => {
-    const root = tree({ ...linkSources, 'shared/answer-links-extra.test.ts': one('extra deep'), 'server/x/y.test.ts': one('server deep'), 'scripts/z.test.mjs': one('not scanned') })
-    const tests = scan(root, 'DEEP', pin(LINK_FILES.length + 2))
-    expect(tests).toContainEqual({ gate: 'DEEP', kind: 'it', file: 'server/x/y.test.ts', title: 'server deep' })
-    expect(tests.some(t => t.file.startsWith('scripts/'))).toBe(false)
-    const stray = tree({ ...linkSources, 'build-support/b.test.ts': 'if (DEEP) {}\n' })
-    expect(() => scan(stray, 'DEEP', pin(LINK_FILES.length))).toThrow(/build-support\/b\.test\.ts: 1 uses/)
+  it('scans every test file the unit run holds, and fails on a stray use anywhere there', () => {
+    expect(ROOTS).toEqual(['shared', 'server', 'src', 'build-support', 'e2e/support', 'ops', 'evals', 'scripts'])
+    const extra = { 'shared/answer-links-extra.test.ts': one('extra deep'), 'server/x/y.test.ts': one('server deep'), 'ops/o.test.ts': one('ops deep'), 'e2e/support/s.test.ts': one('support deep'), 'scripts/z.test.mjs': one('script deep'), 'e2e/real/r.test.ts': one('not scanned') }
+    const tests = scan(tree({ ...linkSources, ...extra }), 'DEEP', pin(LINK_FILES.length + 5))
+    expect(tests.map(t => t.file)).toEqual(expect.arrayContaining(['server/x/y.test.ts', 'ops/o.test.ts', 'e2e/support/s.test.ts', 'scripts/z.test.mjs']))
+    expect(tests.some(t => t.file.startsWith('e2e/real/'))).toBe(false)
+    for (const file of ['build-support/b.test.ts', 'evals/e.test.ts']) {
+      expect(() => scan(tree({ ...linkSources, [file]: 'if (DEEP) {}\n' }), 'DEEP', pin(LINK_FILES.length))).toThrow(`${file}: 1 uses`)
+    }
+    // This check's own tests hold gate names as sample text; they're the one file left out.
+    expect(scan(tree({ ...linkSources, 'scripts/deep-checks.test.mjs': 'if (DEEP) {}\n' }), 'DEEP', pin(LINK_FILES.length))).toHaveLength(LINK_FILES.length)
   })
 
   it('fails when a gate\'s count isn\'t the pinned one, a link file holds none, or one file has a title twice', () => {
