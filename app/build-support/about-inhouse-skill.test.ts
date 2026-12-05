@@ -20,12 +20,43 @@ const section = (heading: string): string => {
   return m[1]!
 }
 
+/** `HH:MM` (24 hours) as the skill writes it: "6:00" for the early time, "1:00 PM" for the later ones. */
+const spoken = (hhmm: string, early: boolean): string => {
+  const [h, m] = hhmm.split(':').map(Number) as [number, number]
+  const mm = String(m).padStart(2, '0')
+  return early ? `${h}:${mm}` : `${h % 12 === 0 ? 12 : h % 12}:${mm} ${h < 12 ? 'AM' : 'PM'}`
+}
+const migration = (name: string): string => readFileSync(new URL(`../server/migrations/${name}`, import.meta.url), 'utf8')
+const match = (re: RegExp, text: string, what: string): RegExpExecArray => {
+  const m = re.exec(text)
+  if (!m) throw new Error(`${what}: the migration no longer reads the way this test expects`)
+  return m
+}
+
 /**
- * The store check's schedule (Today build 2, PR 1: migration 0900 on `routine-morning-check`): `hour` 6 every day, and
- * `more_times` 13:00 and 18:00 on the days of `more_days_mask` 31 (Monday to Friday). Written out here, as the decision
- * log's three checks a day; the skill must say exactly these.
+ * The store check's schedule, read from the migrations that seed it, not written out here: 0221 inserts the routine at
+ * `hour`, `minute` every day (`days_mask` 127), and 0900 (Today build 2, PR 1) gives a row still on that seed
+ * `more_times` on the days of `more_days_mask` (bit 0 Monday ... bit 4 Friday: 31 is weekdays). The skill must say exactly these.
  */
-const CHECK = { daily: '6:00', weekdays: ['1:00 PM', '6:00 PM'] } as const
+const seeded = match(/'morning-check', (\d+), (\d+), (\d+), 'catch_up'/, migration('0221_morning_check.sql'), '0221')
+const moved = migration('0900_store_check_times.sql')
+const later = match(/more_times = '(\d{2}:\d{2}),(\d{2}:\d{2})', more_days_mask = (\d+)/, moved, '0900')
+const guard = match(/WHERE id = 'routine-morning-check'[^;]*hour = (\d+) AND minute = (\d+) AND days_mask = (\d+)/, moved, '0900 guard')
+const CHECK = {
+  daily: spoken(`${seeded[2]}:${String(seeded[3]).padStart(2, '0')}`, true),
+  weekdays: [spoken(later[1]!, false), spoken(later[2]!, false)],
+}
+
+describe('about-inhouse: the schedule it reads', () => {
+  it('0900 moves exactly the seeded row (the same hour, minute and days as 0221), and the later times run Monday to Friday', () => {
+    expect([guard[1], guard[2], guard[3]]).toEqual([seeded[2], seeded[3], seeded[1]])
+    expect(seeded[1]).toBe('127')
+    expect(Number(later[3])).toBe(0b11111)
+  })
+  it('reads as 6:00, 1:00 PM and 6:00 PM', () => {
+    expect(CHECK).toEqual({ daily: '6:00', weekdays: ['1:00 PM', '6:00 PM'] })
+  })
+})
 
 describe('about-inhouse: the file', () => {
   it('names itself, has a one-line description for the Skills page, and uses no em dash', () => {
