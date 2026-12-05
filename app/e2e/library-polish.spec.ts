@@ -345,7 +345,7 @@ test('First day shows what the Library is for', async ({ page }) => {
   await shot(page, 'library-first-day')
 })
 
-test('Loading shows placeholders where the files will be, at 1440 and 390', async ({ page }) => {
+test(`Loading shows placeholders where the files will be, at 1440${phoneOn ? ' and 390' : ''}`, async ({ page }) => {
   await start(page, '#/library', 1440, 'Loading')
   await expect(page.getByRole('status').filter({ hasText: 'Loading files' })).toBeAttached()
   await expect(page.getByText('No files yet', { exact: true })).toHaveCount(0)

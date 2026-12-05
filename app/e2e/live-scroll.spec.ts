@@ -124,7 +124,7 @@ const PO_Q = 'Which purchase orders are running late?'
 const paused = new WeakSet<Page>()
 test.afterEach(async ({ page }) => { if (paused.has(page) && !page.isClosed()) await page.clock.resume() })
 async function openShort(page: Page) {
-  await page.setViewportSize({ width: 390, height: 560 })
+  await page.setViewportSize({ width: 1440, height: 560 })
   await page.clock.install()
   paused.add(page)
   await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
@@ -143,7 +143,7 @@ async function toRest(page: Page): Promise<State[]> {
   return seen
 }
 
-if (phoneOn) test('Jump to latest while the answer is live goes to the end once; the answer then grows on below without moving the view', async ({ page }) => {
+test('Jump to latest while the answer is live goes to the end once; the answer then grows on below without moving the view', async ({ page }) => {
   await openShort(page)
   await send(page, PO_Q)
   // Live, and running past the view.
@@ -160,7 +160,7 @@ if (phoneOn) test('Jump to latest while the answer is live goes to the end once;
   expect(after.some(s => s.stop && s.below > 1), 'the answer grew on below the view while live').toBe(true)
 })
 
-if (phoneOn) test('Retry from the bottom after a stopped answer: the new answer is not followed, and its end does not snap the view', async ({ page }) => {
+test('Retry from the bottom after a stopped answer: the new answer is not followed, and its end does not snap the view', async ({ page }) => {
   // After the Retry the view sits at the end (the stopped rows gone). It used to move down with the retried answer (+95 at
   // its first note, +105 when its table arrived) with no script writing the scroll position: the browser's scroll
   // anchoring, keeping the live row's status line where it was while the notes and table rendered above it. The thread's
