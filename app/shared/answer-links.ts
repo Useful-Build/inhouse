@@ -49,8 +49,9 @@
 //   is parsed only when `parseCost`, a bound on the parser's time computed from the text in one pass, fits what is left
 //   of the batch's `PARSE_BUDGET`, and no line of it opens more than `PARSE_MAX_DEPTH` quotes and list items (past
 //   that the parser takes up to four times `parseCost`, then runs out of stack). A text with no `http:`, `https:` or
-//   `www.` in it (written or decoded, read through the inline markup the chat draws nothing for: `htt**p**s:` draws
-//   `https:`), and no link, image or definition (`](` or `]:`), has no address and is never parsed (`mayHoldAddress`);
+//   `www.` in it (written or decoded, read through the inline markup the chat draws nothing for: `htt**p**s:`,
+//   `htt<ps://host>` and a code span's ticks all draw `https:`), and no link, image or definition (`](` or `]:`), has
+//   no address and is never parsed (`mayHoldAddress`);
 // - everything else is linear and charged step by step against `workBudget`, the merge included.
 import { decodeNamedCharacterReference } from 'decode-named-character-reference'
 import { fromMarkdown, type CompileContext, type Extension, type Token } from 'mdast-util-from-markdown'
@@ -196,8 +197,12 @@ function decodedView(text: string): View {
 }
 
 const WEB = /https?:|www\./i
-/** Inline markup the chat draws nothing for (emphasis, strikethrough, a code span's ticks): `htt**p**s:` draws `https:`. */
-const MARKUP = /[*_~`]/g
+/**
+ * Inline markup the chat draws nothing for: emphasis and strikethrough marks, an autolink's brackets, and a code span's
+ * ticks with the one space the parser drops inside each. `htt**p**s:`, `htt<ps://host>` and `` htt` ps://host ` `` all
+ * draw `https:`. (Taking out more than the parser would only gets one more text parsed.)
+ */
+const MARKUP = /[*_~<>]| ?`+ ?/g
 const DESTINATION = /\](?:\(|:)/
 /** A text as the URL parser reads through it: tabs and line breaks dropped. */
 const squeeze = (text: string) => text.replace(/[\t\n\r]/g, '')
@@ -207,7 +212,8 @@ const squeeze = (text: string) => text.replace(/[\t\n\r]/g, '')
  * in the text as written or as CommonMark decodes it, each also read with its inline markup taken out (the chat draws
  * `htt**p**s:` as `https:`), or a text that could hold a link, an image or a definition (`](` or `]:`). Such a text is
  * parsed whatever else it holds: its address may have no scheme (`[x](//host)`), and a label, an image's text or an
- * image's address can be a part of an address the chat draws as one (`ht[tp](x)s:host`, `![](htt)ps:host`). Tabs and
+ * image's address can be a part of an address the chat draws as one (`ht[tp](x)s:host`, `![](htt)ps:host`). So is a
+ * text with `<//`: CommonMark reads `<//host/p@x.y>` as an email autolink, and the chat draws `//host/p@x.y`. Tabs and
  * line breaks are dropped first, as the URL parser drops them. A text this turns away has no place a scan would find,
  * so it is never parsed.
  */
@@ -216,7 +222,7 @@ export function mayHoldAddress(text: string): boolean {
   if (WEB.test(written) || WEB.test(written.replace(MARKUP, ''))) return true
   const decoded = squeeze(decodedView(text).text)
   if (WEB.test(decoded) || WEB.test(decoded.replace(MARKUP, ''))) return true
-  return DESTINATION.test(text)
+  return DESTINATION.test(text) || text.includes('<//')
 }
 
 /**

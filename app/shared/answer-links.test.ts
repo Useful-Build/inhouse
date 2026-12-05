@@ -13,6 +13,7 @@
 import { describe, expect, it } from 'vitest'
 import { fc, test as fcTest } from '@fast-check/vitest'
 import { keepBareGreaterThan } from './markdown-quote.ts'
+import { CUT_JOINTS, CUT_SCHEME_CASES, CUT_TARGETS, CUT_WRAPS, cutScheme } from '../server/egress/testing/answer-link-cases.ts'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
@@ -425,6 +426,32 @@ describe('P1b: stacked list and quote markers are held to a depth the parse boun
       }
     }
   })
+})
+
+// The reviews of 3ae110e3: every cut-scheme case ran beside a source link, whose `https:` got the text parsed whatever
+// the quick check did. Here each is the whole text, so only the quick check's reading of it gets it to the parser.
+describe('P1b: a scheme cut by markup is read with nothing else in the text', () => {
+  it.each(CUT_SCHEME_CASES)('%s: the quick check keeps it and the scan finds a place', (_, text) => {
+    expect(mayHoldAddress(text)).toBe(true)
+    expect(scanAddresses(text).candidates).not.toEqual([])
+  })
+  it('a relative link alone is parsed and has no address', () => {
+    const text = 'See [orders](/orders/1001).'
+    const parse = parseBudget()
+    expect(scanAddresses(text, { parse })).toMatchObject({ candidates: [], overflow: false })
+    expect(parse.left).toBe(PARSE_BUDGET - parseCost(text))
+  })
+  it('a text with no markup that makes a scheme is still turned away unparsed', () => {
+    for (const text of ['Ships in two days. Top sellers: bottles, lids.', 'ht tp s: and ww w. are not addresses', 'x < y and y > z, see `p`: fine', 'htt<b>p</b>s is shown with its tags']) {
+      expect(mayHoldAddress(text), text).toBe(false)
+    }
+  })
+  fcTest.prop([fc.tuple(fc.constantFrom(...CUT_TARGETS), fc.array(fc.integer({ min: 1, max: 7 }), { minLength: 1, maxLength: 3 }),
+    fc.array(fc.constantFrom(...CUT_WRAPS), { minLength: 4, maxLength: 4 }), fc.array(fc.constantFrom(...CUT_JOINTS), { minLength: 4, maxLength: 4 }), fc.constantFrom('', '', ...CUT_JOINTS, '\n\n[r]: x'))
+    .map(([target, cuts, wraps, joints, tail]) => cutScheme(target, cuts, wraps, joints, tail))], { numRuns: 5000 })(
+    'a scheme cut anywhere and wrapped in any inline markup: a text the quick check turns away holds no place when it is parsed anyway', text => {
+      if (!mayHoldAddress(text)) expect(scanAddresses(text, { always: true }).candidates).toEqual([])
+    })
 })
 
 // The quick check before the parse says no only when the parser would find nothing: any text it turns away has no place.
