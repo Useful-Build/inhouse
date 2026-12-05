@@ -38,7 +38,7 @@ const FIGURE_ELEMENTS = new Set([
 /**
  * The attributes an element inside the figure keeps (round 3, Sonnet: a list of what to drop let `tabindex`, `autofocus`,
  * `role`, `aria-live` and any `data-*` reach the app's page). Geometry, paint and text attributes, the ones markers,
- * gradients, patterns, clips, masks and filters take, and the four `data-*` Mermaid's own CSS selects on. Names as the HTML
+ * gradients, patterns, clips, masks and filters take, and the five `data-*` Mermaid's own CSS selects on. Names as the HTML
  * parser gives them (it writes SVG's camel-case ones in their case), and as XML reads them back. `href` is apart: kept only
  * as a reference to the figure's own element (keptAttributes). The root is rebuilt on its own (tidySvg).
  */
