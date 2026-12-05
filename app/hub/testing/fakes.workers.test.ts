@@ -97,8 +97,8 @@ describe('state (failure 2)', () => {
     await testUpstreamFetch(new Request('https://mcp.slack.com/.well-known/oauth-protected-resource'))
     const s = await value<{ mcp: { requests: unknown[] }; notes: { requests: unknown[] }; web: { requests: unknown[]; posts: unknown[]; violations: unknown[] } }>({ op: 'state' })
     expect(s).toEqual({
-      mcp: { requests: [{ host: 'mcp.slack.com', path: '/.well-known/oauth-protected-resource', method: 'GET' }], revoked: [], refreshSends: [], toolCalls: [], issuedTokens: [...slackMcp.tokens.keys()], liveTokens: slackMcp.liveTokens() },
-      notes: { requests: [], revoked: [], refreshSends: [], toolCalls: [], issuedTokens: [...notesMcp.tokens.keys()], liveTokens: notesMcp.liveTokens() },
+      mcp: { requests: [{ host: 'mcp.slack.com', path: '/.well-known/oauth-protected-resource', method: 'GET' }], revoked: [], refreshSends: [], heldRefreshes: 0, toolCalls: [], issuedTokens: [...slackMcp.tokens.keys()], liveTokens: slackMcp.liveTokens() },
+      notes: { requests: [], revoked: [], refreshSends: [], heldRefreshes: 0, toolCalls: [], issuedTokens: [...notesMcp.tokens.keys()], liveTokens: notesMcp.liveTokens() },
       web: { requests: [{ path: '/api/auth.test', method: 'POST', params: {}, authorized: false }], posts: [], violations: [] },
       shopify: { requests: [], issuedTokens: [...shopifyIssuedTokens] },
       shopifyWrite: {
@@ -238,6 +238,31 @@ describe('alarm (failure 6)', () => {
     expect(await value({ op: 'alarm', accountId: NOTES_ACCOUNT })).toEqual({ fired: true })
     expect((await value<{ notes: { refreshSends: unknown[] } }>({ op: 'state' })).notes.refreshSends).toHaveLength(1)
   })
+
+  // CH-19: `holdRefresh` holds the refresh answer at the fake; `set` back to false (or `reset`) lets it go.
+  for (const letGo of [{ op: 'set', mcp: { profile: 'notes', holdRefresh: false } }, { op: 'reset' }] as const) {
+    it(`a held refresh answers the alarm only after ${letGo.op === 'set' ? 'holdRefresh: false' : 'reset'}`, async () => {
+      await value({ op: 'set', mcp: { profile: 'notes', rotation: true } })
+      const started = await gw.ConnectGateway.startConnect(server, { accountId: NOTES_ACCOUNT, memberId: 'mem_test_0001' })
+      if (!started.ok) throw new Error(started.error.code)
+      const { code, state } = await mintTestCode(started.value.authorizeUrl)
+      expect(await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', actorKind: 'inhouse', iss: null })).toEqual({ ok: true, value: { accountId: NOTES_ACCOUNT } })
+      await runInDurableObject(env.SIGNIN.get(env.SIGNIN.idFromName(NOTES_ACCOUNT)), (_i, s) => {
+        const r = s.storage.kv.get<SignInRecord>('record')!
+        const now = Date.now()
+        s.storage.kv.put('record', { ...r, obtainedAtMs: now - 7 * 3600_000, expiresAtMs: now + 5 * 3600_000 })
+      })
+      await value({ op: 'set', mcp: { profile: 'notes', holdRefresh: true } })
+      let fired: unknown
+      const alarm = value({ op: 'alarm', accountId: NOTES_ACCOUNT }).then(v => (fired = v))
+      await expect.poll(async () => (await value<{ notes: { heldRefreshes: number } }>({ op: 'state' })).notes.heldRefreshes).toBe(1)
+      expect(fired, 'the alarm waits on the held answer').toBeUndefined()
+      await value(letGo)
+      await alarm
+      expect(fired).toEqual({ fired: true })
+      expect((await value<{ notes: { heldRefreshes: number } }>({ op: 'state' })).notes.heldRefreshes).toBe(0)
+    })
+  }
 })
 
 describe('logs (failure 7)', () => {

@@ -61,17 +61,26 @@ test('a signed customers/redact: 200, recorded once across retries, audited by i
   const mark = auditMax()
   const webhookId = `e2e-redact-${run}`
   const id = requestIdFor(webhookId)
-  // Shopify's retries of one delivery, then the same request delivered by the brand's other app under its own id.
-  for (const [id_, secret] of [[webhookId, READ], [webhookId, READ], [`${webhookId}-write-app`, WRITE]]) {
+  const rows = () => readSql('SELECT id, topic, customer_id, order_ids_json, status FROM privacy_requests WHERE webhook_id = ?', webhookId)
+  const record = [{ id, topic: 'customers/redact', customer_id: String(REDACT.customer.id), order_ids_json: '[280263,299938]', status: 'open' }]
+  const requested = [['privacy.requested', 'm_system', { requestId: id, topic: 'customers/redact', parsed: true }]]
+  const privacyLines = () => auditAfter(mark).filter(l => l.action.startsWith('privacy.'))
+  // Persistence: the first delivery alone records the request and audits it.
+  const first = await deliver(request, { webhookId, secret: READ })
+  expect(first.status, first.text).toBe(200)
+  expect(first.json).toEqual({ ok: true })
+  expect(rows(), 'the first delivery is recorded').toEqual(record)
+  expect(privacyLines().map(l => [l.action, l.actor_id, JSON.parse(l.args_json)])).toEqual(requested)
+  // Idempotence: Shopify's retry of that delivery, then the same request delivered by the brand's other app under its own id, each
+  // answer 200 and change nothing.
+  for (const [id_, secret] of [[webhookId, READ], [`${webhookId}-write-app`, WRITE]]) {
     const r = await deliver(request, { webhookId: id_, secret })
     expect(r.status, r.text).toBe(200)
     expect(r.json).toEqual({ ok: true })
+    expect(rows(), `${id_} again: still the one record`).toEqual(record)
+    expect(privacyLines().map(l => [l.action, l.actor_id, JSON.parse(l.args_json)]), `${id_} again: audited once`).toEqual(requested)
   }
-  expect(readSql('SELECT id, topic, customer_id, order_ids_json, status FROM privacy_requests WHERE webhook_id = ?', webhookId)).toEqual([
-    { id, topic: 'customers/redact', customer_id: String(REDACT.customer.id), order_ids_json: '[280263,299938]', status: 'open' },
-  ])
-  const lines = auditAfter(mark).filter(l => l.action.startsWith('privacy.'))
-  expect(lines.map(l => [l.action, l.actor_id, JSON.parse(l.args_json)])).toEqual([['privacy.requested', 'm_system', { requestId: id, topic: 'customers/redact', parsed: true }]])
+  const lines = privacyLines()
   expect(JSON.stringify(lines)).not.toContain('invented.customer')
 
   const bell = await call(request, actor('admin'), 'GET', '/api/notifications')
@@ -82,10 +91,15 @@ test('a signed customers/redact: 200, recorded once across retries, audited by i
   const memberBell = await call(request, actor('memberA'), 'GET', '/api/notifications')
   expect(memberBell.json.items.some((n: { id: string }) => n.id === `privacy-${id}`), 'admins only').toBe(false)
 
-  // Amber, not red: an open request needs the team but never blocks a release.
+  // Amber, not red: an open request needs the team but never blocks a release. Every signal is green but the one another spec
+  // turns red on purpose, `routines` (routines.spec.ts seeds a failed routine run in this shared database, the 503 in CH-20):
+  // that one may be either, and the status follows it alone.
   const open = await call(request, actor('monitor'), 'GET', '/api/health')
-  expect(open.status, open.text).toBe(200)
-  expect((await privacySignal(request))).toEqual({ name: 'privacy_requests', ok: true, amber: true, detail: '1 open, oldest 29 days left' })
+  const signals = open.json.signals as { name: string; ok: boolean; amber?: boolean; detail?: string }[]
+  expect(signals.find(s => s.name === 'privacy_requests')).toEqual({ name: 'privacy_requests', ok: true, amber: true, detail: '1 open, oldest 29 days left' })
+  const red = signals.filter(s => !s.ok).map(s => s.name)
+  expect(red.filter(n => n !== 'routines'), 'every signal but the seeded routines one is green, privacy_requests included').toEqual([])
+  expect(open.status, `red: ${red.join(', ') || 'none'}`).toBe(red.length > 0 ? 503 : 200)
 
   const closed = await call(request, actor('release'), 'POST', `/api/ops/privacy-requests/${id}/close`, { json: {} })
   expect(closed.status, closed.text).toBe(200)

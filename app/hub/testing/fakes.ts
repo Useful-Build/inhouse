@@ -33,7 +33,7 @@ export const HUB_FAKES_CANARY = 'INHOUSE_HUB_FAKES_CANARY_3a6f'
 /** The FakeMcpServer switches the hook may set (the fake's own field names). `deliver` and `now` are functions: not settable. */
 export const MCP_SWITCHES = [
   'cumulative', 'sameToken', 'rotation', 'refreshModes', 'missingScope', 'revokeFails', 'sse', 'prmResource', 'noS256',
-  'headerMetadata', 'retryAfterS', 'asIssuer', 'exportAfterLists', 'expiresInS',
+  'headerMetadata', 'retryAfterS', 'asIssuer', 'exportAfterLists', 'expiresInS', 'holdRefresh',
 ] as const
 /** The FakeSlackWeb switches the hook may set (the fake's own field names). */
 export const WEB_SWITCHES = ['rateLimitNextPost', 'failNextPost', 'throwNextPost', 'pageSize', 'padBytes'] as const
@@ -56,6 +56,8 @@ const McpSwitchesSchema = z.strictObject({
   exportAfterLists: z.number().int().min(0).max(1000).optional(),
   /** A rotation token's lifetime in seconds (the hub refreshes proactively at half of it). */
   expiresInS: z.number().int().min(1).max(86_400).optional(),
+  /** Holds each successful refresh answer until set back to false, which lets every held one go (CH-19). */
+  holdRefresh: z.boolean().optional(),
   /** Not a switch: calls the fake's `staleSessions()` once (every current session's next request gets a 401). */
   staleSessions: z.literal(true).optional(),
 })
@@ -158,6 +160,7 @@ const mcpLogs = (f: FakeMcpServer) =>
     requests: f.requests,
     revoked: f.revoked,
     refreshSends: f.refreshSends,
+    heldRefreshes: f.heldRefreshes,
     toolCalls: f.toolCalls,
     issuedTokens: [...f.tokens.keys()],
     liveTokens: [...f.tokens].filter(([, t]) => !t.revoked).map(([k]) => k),
@@ -246,6 +249,8 @@ export function resetFakes(kv?: Pick<SyncKvStorage, 'delete'>): void {
     const fresh = new FakeMcpServer(f.profile) as unknown as Record<string, unknown>
     const live = f as unknown as Record<string, unknown>
     for (const k of MCP_SWITCHES) live[k] = copy(fresh[k])
+    // A refresh still held would never answer once `holdRefresh` is off.
+    f.releaseRefreshes()
     f.requests = []
     f.revoked = []
     f.refreshSends = []
@@ -279,6 +284,7 @@ function applySet(op: Extract<HubFakesOp, { op: 'set' }>): HubResult<{ set: true
     const targets = profile === 'slack' ? [slackMcp] : profile === 'notes' ? [notesMcp] : [slackMcp, notesMcp]
     for (const f of targets) {
       Object.assign(f, switches)
+      if (switches.holdRefresh === false) f.releaseRefreshes()
       if (staleSessions) f.staleSessions()
     }
   }

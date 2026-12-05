@@ -169,11 +169,14 @@ jobs:
           retention-days: 7
       # This job's quarter. E2E_PREBUILT: the web server serves the build above instead of building again.
       # E2E_ENGINES: the diagram specs also run in Firefox and WebKit (playwright.config.ts diagramEngines, P6), shared
-      # across the quarters like every other test.
+      # across the quarters like every other test. INHOUSE_QUARANTINE: a desktop-project failure of a live app/quarantine.json
+      # entry doesn't fail the quarter (e2e/support/quarantine-reporter.mjs). No other step sets it: the test-build job's api
+      # and real specs are ones the lane refuses anyway.
       - name: Playwright, quarter ${{ matrix.shard }}/4
         env:
           E2E_PREBUILT: "1"
           E2E_ENGINES: "1"
+          INHOUSE_QUARANTINE: "1"
           VERIFY_DIR: e2e-artifacts/quarter-${{ matrix.shard }}
           SHARD: ${{ matrix.shard }}/4
         run: npx playwright test --forbid-only --fully-parallel --shard="$SHARD"

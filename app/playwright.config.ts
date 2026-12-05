@@ -178,10 +178,12 @@ export default defineConfig({
   outputDir: `${out}/results`,
   // On CI also a JSON report, the run's test inventory (scripts/test-inventory.mjs): ci.yml checks each run's with it and
   // keeps it in the run's artifact, so a layout change can show it ran exactly the tests it ran before. Never against a
-  // live release (SMOKE_BASE_URL): nothing more of that run is written down than already is.
+  // live release (SMOKE_BASE_URL): nothing more of that run is written down than already is. The quarantine reporter acts
+  // only where CI sets INHOUSE_QUARANTINE=1 (scripts/quarantine.mjs has the lane's terms).
   reporter: [
     ['list'], ['html', { outputFolder: `${out}/report`, open: 'never' }],
     ...(ci && !process.env.SMOKE_BASE_URL ? [['json', { outputFile: `${out}/report.json` }] as const] : []),
+    ['./e2e/support/quarantine-reporter.mjs'],
   ],
   use: {
     baseURL,

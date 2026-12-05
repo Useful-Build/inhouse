@@ -315,7 +315,11 @@ describe("the writer's own rev guard (failure 7, #521)", () => {
     let raced = false
     const racing = new Proxy(db, {
       get(target, key) {
-        if (key !== 'batch') return Reflect.get(target, key, target) as unknown
+        if (key !== 'batch') {
+          // Forward with the real D1 as the receiver: its methods read private state, so a proxy `this` breaks them.
+          const v = Reflect.get(target, key, target) as unknown
+          return typeof v === 'function' ? v.bind(target) : v
+        }
         return async (stmts: D1PreparedStatement[]) => {
           if (!raced) {
             raced = true
