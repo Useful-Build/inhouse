@@ -150,7 +150,7 @@ describe.each(['shopify.order.tag_add', 'shopify.order.tag_remove'] as const)('%
   it('names the shop, every order and every tag in an item line, whatever the call holds', () => {
     expect(e.itemLine({ orderIds: ['gid://shopify/Order/1042'], tags: ['VIP', 'rush'] }, facts)).toBe(`Order 1042 (store-a): ${verb} “VIP” and “rush”`)
     const five = [1042, 1043, 1044, 1045, 1046].map(n => `gid://shopify/Order/${n}`)
-    expect(e.itemLine({ orderIds: five, tags: ['VIP'] }, facts)).toBe(`Orders 1042, 1043, 1044, 1045, 1046 (store-a): ${verb} VIP`)
+    expect(e.itemLine({ orderIds: five, tags: ['VIP'] }, facts)).toBe(`Orders 1042, 1043, 1044, 1045, 1046 (store-a): ${verb} “VIP”`)
   })
   it('has N24\'s limits and no effect flag', () => {
     expect(e).toMatchObject({ unitsLabel: 'orders', coalesces: true, memberMay: true, reversible: true, connector: 'shopify', defaults: { grant: { perDay: 50, unitsMax: 5 }, ceiling: { perDayMax: 200, unitsMax: 100 } } })

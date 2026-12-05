@@ -14,7 +14,7 @@ import type { Locator, Page } from '@playwright/test'
 import { expect, fxFor, test, type Theme } from './support/fx.js'
 import { settleAnimations } from './support/settle-animations.js'
 
-const BATCH = 'Tag 450 orders as VIP'
+const BATCH = 'Tag 450 orders as “VIP”'
 const APPROVE = 'Approve all 450'
 
 async function start(page: Page, hash: string, o: { theme?: Theme } = {}) {
@@ -49,8 +49,8 @@ for (const theme of ['light', 'dark'] as const) {
     const rows = card.locator('[data-card-rows] [data-row]')
     await expect(rows).toHaveCount(3)
     // Each row: the order's name, its customer, the change and the order's total (the store's facts, as the real card's).
-    await expect(rows.first()).toHaveText('#3901Alex Mooreadd VIP$642.10')
-    await expect(rows.last()).toHaveText('#3903Jonas Weberadd VIP$517.45')
+    await expect(rows.first()).toHaveText('#3901Alex Mooreadd “VIP”$642.10')
+    await expect(rows.last()).toHaveText('#3903Jonas Weberadd “VIP”$517.45')
     await expect(card.locator('[data-card-more]')).toHaveText('and 447 moreSee all 450')
     await expect(card.locator('[data-card-actions] button')).toHaveText([APPROVE, 'No'])
     await expect(card.getByRole('button', { name: `See all 450: ${BATCH}` })).toBeVisible()
@@ -68,14 +68,14 @@ test('See all lists every change in order; its Approve covers the 450 it names, 
   await expect(sheet).toBeVisible()
   const items = sheet.locator('[data-item]')
   await readAll(sheet, 450)
-  await expect(items.nth(0)).toHaveText('#3901Alex Mooreadd VIP$642.10')
-  await expect(items.nth(449)).toHaveText('#4350Hana Satoadd VIP$560.00')
+  await expect(items.nth(0)).toHaveText('#3901Alex Mooreadd “VIP”$642.10')
+  await expect(items.nth(449)).toHaveText('#4350Hana Satoadd “VIP”$560.00')
   // The footer adds no totals line for a list: the header says it.
   await expect(sheet.locator('[data-sheet-totals]')).toHaveCount(0)
   // A search narrows the rows on their own words.
   await sheet.getByRole('searchbox', { name: 'Search orders' }).fill('4123')
   await expect(items).toHaveCount(1)
-  await expect(items.first()).toHaveText('#4123Diego Ramosadd VIP$1,045.20')
+  await expect(items.first()).toHaveText('#4123Diego Ramosadd “VIP”$1,045.20')
   await sheet.getByRole('searchbox', { name: 'Search orders' }).fill('')
   await expect(items).toHaveCount(450)
   await items.nth(200).scrollIntoViewIfNeeded()

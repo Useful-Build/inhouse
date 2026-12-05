@@ -162,7 +162,7 @@ function itemsOf(b: RawBatch): { items: Item[]; heads?: { ref: string; change: s
         const order = b.firstOrder + i
         const [customer, total] = b.customers[i % b.customers.length]!
         return {
-          n: i + 1, line: `Order ${order} (${raw.shop}): add ${b.tag}`, row: { ref: `Order ${order}`, change: `add ${b.tag}` },
+          n: i + 1, line: `Order ${order} (${raw.shop}): add “${b.tag}”`, row: { ref: `Order ${order}`, change: `add “${b.tag}”` },
           // What the store said about the order, as the real card's details (server/outbox/detail.ts): its name, customer and total.
           detail: orderDetail(order, customer, total),
           state: 'pending' as const, records: 1, units: 1,

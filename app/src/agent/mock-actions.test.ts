@@ -67,8 +67,8 @@ describe('the demo actions', () => {
   test('three batches (a list, a table and one that partly went out), an admins card and the single cards, newest first; none where the scenario hides them', () => {
     const { a, hide } = world()
     expect(a.list().map(c => [c.title, c.approverKind, c.batch?.itemCount ?? null, c.state])).toEqual([
-      ['Tag 450 orders as VIP', 'person', 450, 'waiting'], ['Restock 12 items', 'person', 12, 'waiting'], [PRIYA, 'person', null, 'waiting'],
-      ['Refund $238.00 (USD) on order 4838', 'admins', null, 'waiting'], [SENT, 'person', null, 'sent'], ['Tag 450 orders as Loyalty', 'person', 450, 'sent'],
+      ['Tag 450 orders as “VIP”', 'person', 450, 'waiting'], ['Restock 12 items', 'person', 12, 'waiting'], [PRIYA, 'person', null, 'waiting'],
+      ['Refund $238.00 (USD) on order 4838', 'admins', null, 'waiting'], [SENT, 'person', null, 'sent'], ['Tag 450 orders as “Loyalty”', 'person', 450, 'sent'],
       [DRAFT, 'person', null, 'sent'], [REDUCED, 'person', null, 'sent'], [CLOSE, 'admins', null, 'waiting'],
       [POST, 'person', null, 'waiting'], [WHOLESALE, 'person', null, 'waiting'], [GIFT, 'person', null, 'needs_check'],
     ])

@@ -93,7 +93,7 @@ export const STATES: UiState[] = [
       }))
       await page.getByRole('button', { name: /^See all 450: / }).evaluate(el => (el as HTMLElement).focus({ preventScroll: true }))
       await page.keyboard.press('Enter')
-      const sheet = page.getByRole('dialog', { name: 'Tag 450 orders as VIP' })
+      const sheet = page.getByRole('dialog', { name: 'Tag 450 orders as “VIP”' })
       await expect(sheet.locator('[data-item]').first()).toBeVisible()
       await expect(sheet.getByRole('button', { name: 'Approve all 450' })).toBeVisible()
       // The list reads more as it scrolls: wait until the first page is in and nothing is loading.
