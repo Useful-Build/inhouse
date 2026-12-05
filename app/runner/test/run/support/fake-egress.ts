@@ -3,6 +3,7 @@
 // Store parts are kept by part id and read back in part order, like an object store's sorted listing.
 import { FileListing, StoreAppend, StoreListSubkeys, StoreLoad } from '../../../../shared/protocol/index.ts'
 import type { Fetch } from '../../../src/store/adapter.ts'
+import { PROBE_HEADER } from '../../../../shared/files/probe.ts'
 import { createHash } from 'node:crypto'
 import { isTextLikeContentType } from '../../../../shared/taint/index.ts'
 
@@ -20,6 +21,8 @@ export type FakeEgress = {
   calls: string[]
   /** Paths a GET answered 304 for (the runner held that binary file's bytes). */
   notModified: string[]
+  /** Paths a GET answered 204 for (a probe: the runner is over budget and only asked whether it may keep its copy). */
+  probed: string[]
   /** Return a status to fail a request (after it's recorded), or null to serve it. */
   fail: (method: string, path: string, body: unknown) => number | null
   /** Called on every append the store accepts, before it answers (to hold one in flight). */
@@ -38,6 +41,7 @@ export function fakeEgress(): FakeEgress {
     files: new Map(),
     calls: [],
     notModified: [],
+    probed: [],
     fail: () => null,
     onAppend: () => {},
     lose: new Set(),
@@ -89,6 +93,10 @@ export function fakeEgress(): FakeEgress {
           if (held !== undefined && f.contentType !== undefined && !isTextLikeContentType(f.contentType) && held === createHash('sha256').update(f.body).digest('hex')) {
             egress.notModified.push(name)
             return new Response(null, { status: 304 })
+          }
+          if (init.headers?.[PROBE_HEADER] === '1') {
+            egress.probed.push(name)
+            return new Response(null, { status: 204 })
           }
           return new Response(f.body)
         }

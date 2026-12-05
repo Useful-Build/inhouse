@@ -61,6 +61,13 @@ beforeAll(async () => {
       res.write('half', () => res.socket!.destroy())
       return
     }
+    // The files route's bodyless answers (a 304 for a held binary file, a 204 for a probe): no body, no content-length.
+    if (req.url!.endsWith('/bodyless-304') || req.url!.endsWith('/bodyless-204')) {
+      req.resume()
+      seen.push({ method: req.method!, url: req.url!, headers: req.headers, body: '' })
+      res.writeHead(req.url!.endsWith('304') ? 304 : 204).end()
+      return
+    }
     let body = ''
     req.on('data', (c) => (body += c))
     req.on('end', () => {
@@ -395,6 +402,19 @@ describe('headers', () => {
     const res = await call('/files/outputs/a.pdf', { method: 'PUT', headers: { 'content-type': 'application/pdf', 'x-inhouse-sha256': 'ab'.repeat(32) }, body: '%PDF-' })
     expect(res.status).toBe(200)
     expect(seen[0]!.headers['x-inhouse-sha256']).toBe('ab'.repeat(32))
+  })
+})
+
+describe('a bodyless files answer (#916)', () => {
+  it('a 304 for a held file and a 204 for a probe come back as they are (status, no body), with the hash and probe headers sent on', async () => {
+    for (const status of [304, 204]) {
+      seen = []
+      const res = await call(`/files/outputs/bodyless-${status}`, { method: 'GET', headers: { 'x-inhouse-sha256': 'cd'.repeat(32), 'x-inhouse-probe': '1' } })
+      expect([res.status, await res.text()]).toEqual([status, ''])
+      expect(seen).toHaveLength(1)
+      expect(seen[0]!.headers['x-inhouse-sha256']).toBe('cd'.repeat(32))
+      expect(seen[0]!.headers['x-inhouse-probe']).toBe('1')
+    }
   })
 })
 

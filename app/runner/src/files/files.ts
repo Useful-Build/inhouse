@@ -28,6 +28,7 @@ import { NotFollowed, chunksOf, closeDir, inDir, list, lstatIn, openBelow, openC
 import { badFileName, rewriteHash } from '../../../shared/files/names.ts'
 import { FILE_TOO_BIG_TO_CHECK, FILE_TOO_MANY_TOKENS } from '../../../shared/protocol/file-refusals.ts'
 import { SNIFF_PREFIX_BYTES, sniffPrefix, sniffType } from '../../../shared/files/sniff.ts'
+import { PROBE_HEADER } from '../../../shared/files/probe.ts'
 import { MARKUP_MAX_BYTES, MARKUP_TYPES, safeMarkup } from '../../../shared/files/safe-markup.ts'
 
 export const INPUTS = 'inputs'
@@ -292,18 +293,22 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
       // A copy from an earlier run (a warm runner): its hash goes with the GET, and the Worker, which knows the stored
       // type, sends nothing (304) only for a binary file of exactly these bytes. A text file is always sent again, so the
       // egress captures it for the leak check in this run (its earlier capture may have expired; review of #916).
-      const held = sameSize ? await hashHere(dir, name, here!) : null
+      // A file this run gave up on is dropped before anything is read, hashing a same-size warm copy included.
       const refused = gaveUp.get(f.path)
       if (refused !== undefined) {
         await dropStale(dir, name)
         return { kind: refused }
       }
+      const held = sameSize ? await hashHere(dir, name, here!) : null
       const overBudget = spent + f.bytes > caps.maxRestoreBytes
       if (overBudget && held === null) {
         await dropStale(dir, name)
         return { kind: 'over_budget' }
       }
-      const got = await untilAborted(deps.fetch(`${base}${url}`, { method: 'GET', ...(held !== null ? { headers: { 'x-inhouse-sha256': held } } : {}), signal }), signal)
+      // Over budget with a warm copy: only a binary file of these exact bytes (304) can stay, and nothing here may be
+      // read, so the probe header asks the Worker to answer 204 without reading or capturing a text file's body.
+      const headers = held === null ? {} : { 'x-inhouse-sha256': held, ...(overBudget ? { [PROBE_HEADER]: '1' } : {}) }
+      const got = await untilAborted(deps.fetch(`${base}${url}`, { method: 'GET', headers, signal }), signal)
       if (got.status === 304 && held !== null) {
         fresh.add(f.path)
         return { kind: 'here' }
@@ -571,7 +576,7 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
           if (safe === null) return refuse({ type: 'file_refused', path, reason: 'type_not_allowed', bytes: st.size })
           markup = new TextEncoder().encode(safe)
           // The caps hold for what's sent: an SVG of `&` grows five times escaped again, and a stamp takes HTML at the cap past it.
-          if (markup.length > MARKUP_MAX_BYTES) return refuse({ type: 'file_refused', path, reason: 'too_large', bytes: st.size })
+          if (markup.length > Math.min(MARKUP_MAX_BYTES, caps.maxFileBytes)) return refuse({ type: 'file_refused', path, reason: 'too_large', bytes: st.size })
           if (caps.maxAnswerBytes !== undefined && savedBytes + markup.length > caps.maxAnswerBytes) return refuse({ type: 'file_refused', path, reason: 'too_large', bytes: st.size })
         }
         /** The bytes sent and kept: the safe text for markup, else the file as it is. */
