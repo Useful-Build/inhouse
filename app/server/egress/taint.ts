@@ -73,7 +73,11 @@
 //    their 7 days, but never before a day (see "Junk can't evict" above); a brand that reads 200,000 distinct tokens
 //    in a day through `/hub/`, `/mcp/` and small files has fetch refused for URLs with candidate tokens until its
 //    oldest row is a day old;
-//  - binary files (office documents, PDFs, images) are not read, so nothing in them is captured;
+//  - binary files (office documents, PDFs) are not read, so nothing in them is captured; an image is (server/files-io/
+//    image-text.ts, #913: its metadata decoded, every other byte scanned for runs of 8+ text characters), but not text
+//    drawn in the picture, a shorter run, a run of fewer than 4 different characters (or of fewer past a scanned
+//    chunk's type), an order name (`#NNN`) in a run shorter than 16, a zlib stream inside a chunk that isn't
+//    compressed by its type, or UTF-32;
 //  - a token split across URL parts (half in the path, half in the query), or across a `/` of a standard-base64 run;
 //  - adjacent letters or digits with no separator (`xalice@example.com`, `55500000010019`), and a token buried among
 //    more than 24 `-`/`_`-joined parts; encodings other than percent, base64/base64url and hex, or nested encodings

@@ -793,7 +793,7 @@ describe('fail closed on capture and check failures', () => {
     expect(h.logs.some(l => l.event === 'egress_taint_capture_failed' && l.route === 'mcp')).toBe(true)
   })
 
-  it('a failed capture on a text-like /files/ GET answers 500; JSON files are parsed; a binary file skips capture', async () => {
+  it('a failed capture on a text-like /files/ GET answers 500; JSON files are parsed; a binary file skips capture, an unreadable image is refused', async () => {
     const files = fileStore({ db, bucket: env.FILES })
     const chatId = `chat-taint-${crypto.randomUUID()}`
     await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_taint_test', 'Taint', 1, 1)").bind(chatId).run()
@@ -826,11 +826,17 @@ describe('fail closed on capture and check failures', () => {
     expect((await handleEgress(egressRequest('/files/inputs/people.json', { method: 'GET' }), h.deps, capturing(store))).status).toBe(200)
     expect(await leaks(store, 'https://docs.example.com/?e=bob@example.org')).toBe(true)
 
-    await put('f_png_1', 'inputs/logo.png', 'image/png', new Uint8Array([0x89, 0x50, 0x4e, 0x47]))
-    const pngRes = await handleEgress(egressRequest('/files/inputs/logo.png', { method: 'GET' }), h.deps, {
+    await put('f_pdf_1', 'inputs/terms.pdf', 'application/pdf', new TextEncoder().encode('%PDF-1.7\n'))
+    const pdfRes = await handleEgress(egressRequest('/files/inputs/terms.pdf', { method: 'GET' }), h.deps, {
       captureTaint: async () => { throw new Error('must not be called for binary') },
     })
-    expect(pngRes.status).toBe(200)
+    expect(pdfRes.status).toBe(200)
+    // An image's metadata is captured (#913): a PNG cut short after its signature can't be read, so it's refused unread.
+    await put('f_png_1', 'inputs/logo.png', 'image/png', new Uint8Array([0x89, 0x50, 0x4e, 0x47]))
+    const pngRes = await handleEgress(egressRequest('/files/inputs/logo.png', { method: 'GET' }), h.deps, {
+      captureTaint: async () => { throw new Error('must not be called for an image it could not read') },
+    })
+    expect([pngRes.status, await pngRes.json()]).toEqual([422, { error: 'too_big_to_check' }])
   })
 
   it('a failed leak check refuses the fetch with leak before DNS or page request', async () => {
