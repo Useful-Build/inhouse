@@ -55,12 +55,22 @@ beforeEach(() => {
   vp.addEventListener('wheel', () => { wheels++ })
   document.body.append(vp)
 })
-afterEach(() => { document.body.replaceChildren() })
+// Every render is unmounted inside act() and awaited before the file ends: an unmounted root leaves no state update or
+// scheduler task behind to run after the test environment is gone ("window is not defined" in the scheduler).
+const roots: ReturnType<typeof createRoot>[] = []
+afterEach(async () => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  // One macrotask inside act: React's scheduler runs on setImmediate, so what it queued runs here, not after the environment.
+  await act(async () => { for (const r of roots.splice(0)) r.unmount(); await new Promise(done => setTimeout(done, 0)) })
+  document.body.replaceChildren()
+})
 
 function mount(hold: boolean) {
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
+  roots.push(root)
   const viewport = { current: vp }
   const set = (h: boolean) => act(() => { root.render(createElement(ThreadScroller, { hold: h, viewport, children: null })) })
   set(hold)
@@ -160,7 +170,6 @@ test('a wheel down at the very end at rest moves nothing, so following comes bac
   act(() => { vp.dispatchEvent(new WheelEvent('wheel', { deltaY: 120 })) })
   flush()
   expect(following()).toBe(false)
-  vi.restoreAllMocks()
 })
 
 test('anchoring is off while live and after the turn until the reader acts (wheel, touch, key, pointer), then on', () => {
