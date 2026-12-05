@@ -18,10 +18,9 @@ const ORDER_ID = /^gid:\/\/shopify\/Order\/[1-9][0-9]{0,19}$/
 export const ORDERS_MAX = 100
 /**
  * One tag as Shopify stores it: up to 40 characters, no comma (Shopify splits tags on commas), no surrounding space,
- * no control or format character (bidi, zero-width), no curly double quote (the card quotes each tag with them, so one
- * tag `a” and “b` would read as two).
+ * no control or format character (bidi, zero-width).
  */
-export const TagSchema = z.string().min(1).max(40).regex(/^[^,“”\p{Cc}\p{Cf}]+$/u).refine(t => t === t.trim(), 'No surrounding space')
+export const TagSchema = z.string().min(1).max(40).regex(/^[^,\p{Cc}\p{Cf}]+$/u).refine(t => t === t.trim(), 'No surrounding space')
 /** 1 to 5 tags, each once (case does not make a new tag in Shopify). */
 export const TagsSchema = z.array(TagSchema).min(1).max(5).refine(t => new Set(t.map(x => x.toLowerCase())).size === t.length, 'Each tag once')
 

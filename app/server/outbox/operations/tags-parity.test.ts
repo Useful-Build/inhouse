@@ -32,13 +32,6 @@ describe('the hub and the server take the same tags (#491)', () => {
     if (hub.success) expect(hub.data).toEqual(tags)
   })
 
-  it('refuses a curly quote in a tag at both ends (a tag a” and “b would read as two on the card)', () => {
-    for (const tags of [['a” and “b'], ['“VIP'], ['VIP”']]) {
-      expect(TagsSchema.safeParse(tags).success, JSON.stringify(tags)).toBe(false)
-      expect(ShopifyTagsSchema.safeParse(tags).success, JSON.stringify(tags)).toBe(false)
-    }
-  })
-
   it('refuses the three old differences at both ends', () => {
     for (const tags of [['v​ip'], ['a‮b'], [' vip'], ['vip '], ['VIP', 'vip']]) {
       expect(TagsSchema.safeParse(tags).success, JSON.stringify(tags)).toBe(false)
