@@ -391,8 +391,12 @@ const DEMO_VIEW = STAGES.indexOf(PRODUCT_STAGE) as StageIndex
 
 /** A card a Pause sent back to waiting, for its bell notice. */
 type SentBack = { id: string; actionId: string; rev: number; atMs: number; page?: 'approvals' | 'today' }
+/** An approval handed to the admins (an Admin's bell only: the member who asked sees it wait for an admin on its card). */
+type HandedOver = { id: string; atMs: number }
 /** The outbox's notice title for an approval a Pause sent back (server/notices/templates.ts, the lapsed approval's). */
 const APPROVAL_SENT_BACK = 'Approval sent back'
+/** The outbox's notice title for a card waiting on the admins (server/notices/templates.ts). */
+const APPROVAL_WAITING = 'Approval waiting'
 
 // ---------- saved state: keep only known shapes ----------
 
@@ -685,6 +689,8 @@ export type Script = {
   parts: MessagePart[]
   trace: TraceKey
   after?: (info: RunInfo, replaces?: string) => void
+  /** Checked as the answer is about to be shown (not when it was planned): a part that replaces the whole answer and skips `after`. */
+  refuse?: (replaces?: string) => MessagePart | null
   longJob?: { progressLabel: string; progressSteps?: { label: string; helpers: number }[]; carryOnText: string; trace: TraceKey }
 }
 
@@ -1041,6 +1047,7 @@ export class MockAgent implements AgentClient {
     this.actionsInstance?.reset()
     this.questionsRev++
     this.sentBack = []
+    this.handedOver = []
     this.lapsed = {}
     this.slackListed = ['ops-alerts']
     this.notifyInstance?.reset()
@@ -1255,6 +1262,7 @@ export class MockAgent implements AgentClient {
       paused: () => this.state.paused !== null,
       membersApprove: () => membersApproveTool(this.state.settings[MEMBERS_APPROVE_SETTING]),
       changed: u => { this.actionListeners.forEach(l => l(u)) },
+      handedOver: u => { this.handedOver = [{ id: `n-handed-over-${u.actionId}-${u.rev}`, atMs: u.atMs }, ...this.handedOver]; this.listeners.forEach(l => l()) },
       sentBack: u => { this.sentBack = [{ ...u, id: `n-sent-back-${u.actionId}-${u.rev}` }, ...this.sentBack]; this.listeners.forEach(l => l()) },
     })
     // What an earlier visit left (an answered card, a permission made or removed, an answered question) is taken back.
@@ -1469,18 +1477,19 @@ export class MockAgent implements AgentClient {
 
   // ----- notifications -----
 
-  private notesFor: [AgentState, Scenario, readonly SentBack[], number, number] | null = null
+  private notesFor: [AgentState, Scenario, readonly SentBack[], number, number, readonly HandedOver[], string | undefined] | null = null
   /** Bumped when a question is answered or the saved ones are taken back: "A question is waiting" follows what still waits. */
   private questionsRev = 0
   private notes: AgentNotification[] = []
   /** The approvals a Pause sent back (mock-actions.ts), newest first: each one's bell notice. In memory, like the cards. */
   private sentBack: readonly SentBack[] = []
+  private handedOver: readonly HandedOver[] = []
   /** Rebuilt only when state, scenario, the notices sent back, or job notices change, so React sees the same array until then. */
   listNotifications = (): AgentNotification[] => {
     const { scenario } = this.demo
     const f = this.notesFor
-    if (f && f[0] === this.state && f[1] === scenario && f[2] === this.sentBack && f[3] === this.jobRev && f[4] === this.questionsRev) return this.notes
-    this.notesFor = [this.state, scenario, this.sentBack, this.jobRev, this.questionsRev]
+    if (f && f[0] === this.state && f[1] === scenario && f[2] === this.sentBack && f[3] === this.jobRev && f[4] === this.questionsRev && f[5] === this.handedOver && f[6] === this.demo.viewAs) return this.notes
+    this.notesFor = [this.state, scenario, this.sentBack, this.jobRev, this.questionsRev, this.handedOver, this.demo.viewAs]
     this.notes = this.buildNotifications(scenario)
     return this.notes
   }
@@ -1499,7 +1508,11 @@ export class MockAgent implements AgentClient {
       id: b.id, icon: 'undo', text: APPROVAL_SENT_BACK, who: 'Inhouse', at: instantOf(b.atMs), unread: !st.readNotices[b.id], waiting: true, link: { to: 'page', page: b.page ?? 'approvals' },
     }))
     const jobNotes: AgentNotification[] = (this.jobsInstance?.notifications() ?? []).map(n => ({ ...n, unread: !st.readNotices[n.id] }))
-    const out: AgentNotification[] = [...sentBackNotes, ...jobNotes]
+    // S-40: a card handed to the admins reaches an Admin's bell, as the server's notice does (not the member's: their card says it waits for an admin).
+    const handedNotes: AgentNotification[] = !actions || this.demo.viewAs === 'member' ? [] : this.handedOver.map(b => ({
+      id: b.id, icon: 'task_alt', text: APPROVAL_WAITING, who: 'Inhouse', at: instantOf(b.atMs), unread: !st.readNotices[b.id], waiting: true, link: { to: 'page', page: 'approvals' },
+    }))
+    const out: AgentNotification[] = [...handedNotes, ...sentBackNotes, ...jobNotes]
     for (const n of notifications.notifications as RawNotification[]) {
       if (n.approval && !actions) continue
       if (n.drafts !== undefined) {
@@ -1584,7 +1597,11 @@ export class MockAgent implements AgentClient {
     // The demo's result is the routine's own last run's ("found 6 things"); none if it has no last run (day one has none).
     const note = DATA_FOR[this.demo.scenario].routines.find(r => r.id === id)?.last?.result
     const run: RoutineRun = { routine: id, at, ...(note ? { result: note } : {}), ...(id === routineIdOf('Morning check') ? { trace: 'morning' } : {}) }
-    return this.writeThen({ routineRuns: [run, ...this.state.routineRuns] }, run)
+    const done = this.writeThen({ routineRuns: [run, ...this.state.routineRuns] }, run)
+    // S-41 (#912): the routine that posts to a channel asks its write as a card with "Always allow for this routine".
+    const known = DATA.routines.find(r => r.id === id)
+    if (!known) return done
+    return done.then(r => this.demoActions().then(a => { a.routineAsk({ id, name: known.name }); this.persistActions(); return r }))
   }
   /**
    * Route 86's answer from the sample data: this session's Run nows (each finished: the demo has no run to follow), then the
