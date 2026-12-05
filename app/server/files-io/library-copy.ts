@@ -72,14 +72,12 @@ export async function copyIntoChat(d: CopyDeps, c: { chatId: string; name: strin
              AND (state = 'saved' OR (kind = 'input' AND created_at_ms > ?))) + ? <= ?`
   const room = (bytes: number) => [c.chatId, id, fresh, COPY_MAX_INPUTS, c.chatId, id, fresh, bytes, FILE_CAPS.maxRestoreBytes] as const
   /** Why a reserve or publish changed nothing, read after the fact (the words only: the guarded write decided). */
-  const why = async (bytes: number): Promise<CopyOutcome> => {
+  const why = async (): Promise<CopyOutcome> => {
     if (!(await holds(CHAT_LIVE, c.chatId))) return { refused: 'chat_gone' }
     const won = await savedCopy()
     if (won) return won
     if (!(await holds(STILL_LIVE_SQL, ...still))) return { refused: 'not_found' }
-    // A cap refusal is the lasting reason, so it is said even while another copy of the file is being made (that call's
-    // answer won't make room); only a chat with room is told to wait for the copy in progress.
-    if (!(await holds(ROOM, ...room(bytes)))) return { refused: 'chat_full' }
+    // A fresh copy of this file will land and a retry reuses it, whatever the room.
     if (await holds(`EXISTS (${SAME_FILE} AND state = 'pending' AND id <> ? AND created_at_ms > ?)`, ...same, id, fresh)) return { refused: 'in_progress' }
     return { refused: 'chat_full' }
   }
@@ -94,7 +92,7 @@ export async function copyIntoChat(d: CopyDeps, c: { chatId: string; name: strin
     ...same, fresh,
     ...room(s.bytes),
   )])
-  if ((r?.meta.changes ?? 0) !== 1) return why(s.bytes)
+  if ((r?.meta.changes ?? 0) !== 1) return why()
 
   const savedRow = async () => (await first<{ state: string }>(db, stmt('SELECT state FROM chat_files WHERE id = ?', id)))?.state === 'saved'
   let published = false
@@ -126,7 +124,7 @@ export async function copyIntoChat(d: CopyDeps, c: { chatId: string; name: strin
       },
     )
     if (published) return { path, contentType: saved.contentType, bytes: saved.bytes, reused: false }
-    return why(saved.bytes)
+    return why()
   } finally {
     if (!published) await cleanUp()
   }

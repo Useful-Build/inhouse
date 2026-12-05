@@ -56,6 +56,8 @@ export interface LibraryRow {
 
 /** Rows `find` reads per batch. */
 const FIND_BATCH = 200
+/** The newest files a word search reads; past it the answer says it stopped. */
+export const FIND_SCAN_MAX = 2_000
 
 /** Who acts: the member, the request (for the write's stamp) and the request's one clock. */
 export interface At {
@@ -205,15 +207,17 @@ export function libraryStore({ db, bucket }: { db: D1Database; bucket: Pick<Keye
      * The live (not deleted) listed files whose name holds every one of `words` (any case, any script, folded in JS the way
      * the Library page folds it, since D1's `lower()` and LIKE fold A to Z only; no words: every file), of these types when
      * `types` is given, newest first (ties by id), at most `limit`: the Library's own list, searched by name (S-38's
-     * `library_search`). Rows are read in newest-first batches until `limit` match or the list ends.
+     * `library_search`). Rows are read in newest-first batches until `limit` match, the list ends or `FIND_SCAN_MAX` are read.
      */
-    async find(q: { words: readonly string[]; types: readonly string[] | null; limit: number }): Promise<LibraryRow[]> {
+    async find(q: { words: readonly string[]; types: readonly string[] | null; limit: number; scanMax?: number }): Promise<{ rows: LibraryRow[]; capped: boolean }> {
+      const scanMax = q.scanMax ?? FIND_SCAN_MAX
       const needles = q.words.map(w => w.toLowerCase())
       const hits: LibraryRow[] = []
       let before: { atMs: number; id: string } | null = null
-      while (hits.length < q.limit) {
+      let scanned = 0
+      while (hits.length < q.limit && scanned < scanMax) {
         // Without words every row matches, so the batch is exactly what's still wanted.
-        const size = needles.length === 0 ? q.limit - hits.length : FIND_BATCH
+        const size = Math.min(needles.length === 0 ? q.limit - hits.length : FIND_BATCH, scanMax - scanned)
         const batch: LibraryRow[] = await all<LibraryRow>(db, stmt(
           `SELECT * FROM (${LISTED}) WHERE deleted_at_ms IS NULL
             AND (? IS NULL OR content_type IN (SELECT value FROM json_each(?)))
@@ -225,11 +229,13 @@ export function libraryStore({ db, bucket }: { db: D1Database; bucket: Pick<Keye
           const name = row.name.toLowerCase()
           if (hits.length < q.limit && needles.every(n => name.includes(n))) hits.push(row)
         }
+        scanned += batch.length
         const last = batch[batch.length - 1]
         if (batch.length < size || !last) break
         before = { atMs: last.at_ms, id: last.id }
       }
-      return hits
+      // Capped only when the scan stopped short of the list's end with room left in the answer.
+      return { rows: hits, capped: hits.length < q.limit && scanned >= scanMax }
     },
 
     /** A file's bytes with their stored size, or null when R2 has none. */

@@ -336,17 +336,20 @@ describe('caps, races and deletes (review of #916: H2, H3)', () => {
     expect(await rowsOf(chat)).toEqual([{ state: 'saved' }])
   })
 
-  it('a cap refusal beside another fresh copy of the file says chat_full, not in_progress (#916)', async () => {
+  it('a second get beside a fresh copy of the file says in_progress even with no room; a retry then reuses the copy (#916)', async () => {
     const id = await upload(MEMBER, 'last place.csv', 'p,1\n')
     const chat = await newChat(MEMBER)
     await holding(chat, COPY_MAX_INPUTS - 1)
     const g = gatedBucket()
     const first = call('library_get', { file_id: id }, scope(MEMBER, chat), g.deps)
     await g.entered
-    // The first call holds the chat's last place as a pending row: the second finds both the copy and the cap in its way.
-    expect(errorOf(await call('library_get', { file_id: id }, scope(MEMBER, chat), g.deps))).toBe('chat_full')
+    // The first call holds the chat's last place as a pending row: the second finds the copy and the cap in its way, and
+    // the copy will land, so waiting is the true answer.
+    expect(errorOf(await call('library_get', { file_id: id }, scope(MEMBER, chat), g.deps))).toBe('in_progress')
     g.release()
-    expect(dataOf(await first).path).toMatch(/last place\.csv$/)
+    const path = dataOf(await first).path
+    expect(path).toMatch(/last place\.csv$/)
+    expect(dataOf(await call('library_get', { file_id: id }, scope(MEMBER, chat))).path).toBe(path)
   })
 
   // COPY_STALE_MS: a pending copy holds its file's place only while it is fresh (`created_at_ms > now - COPY_STALE_MS`).
@@ -649,6 +652,22 @@ describe('search words (failure 4)', () => {
   it('finds a name with a capital letter past A to Z in any case (#916)', async () => {
     const id = await upload(MEMBER, 'Übersicht Q3.pdf', '%PDF-1.7\n%uber\n')
     for (const query of ['Übersicht', 'übersicht', 'q3 ÜBERSICHT']) expect((await found(MEMBER, { query })).map(f => f.file_id)).toContain(id)
+  })
+
+  it('stops reading at the scan cap and says it capped; without the cap the older match is found (#916)', async () => {
+    const tag = `scan${uniq()}`
+    const old = await upload(MEMBER, `${tag} oldest.csv`, 'o,1\n', 10)
+    // The fillers are the newest files in the shared test Library, so the first rows read are theirs.
+    for (let i = 0; i < 4; i++) await upload(MEMBER, `${tag} filler${i}.csv`, `${i},3\n`, 9_000_000_000_000 + i)
+    const library = stores.library
+    // Only the newest 3 are read: the oldest file is beyond them, and the answer says the search stopped.
+    expect(await library.find({ words: [`${tag} oldest`.split(' ')[1]!, tag], types: null, limit: 5, scanMax: 3 })).toEqual({ rows: [], capped: true })
+    // The real cap leaves room to read them all (the Library holds other tests' files too): found, not capped.
+    const all = await library.find({ words: [tag, 'oldest'], types: null, limit: 5 })
+    expect(all.rows.map(r => r.id)).toEqual([old])
+    expect(all.capped).toBe(false)
+    // A full answer is never called capped.
+    expect((await library.find({ words: [tag], types: null, limit: 2, scanMax: 2 })).capped).toBe(false)
   })
 
   it('keeps reading past a batch of non-matching files until the limit is met (#916)', async () => {

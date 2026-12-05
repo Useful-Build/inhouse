@@ -22,7 +22,7 @@ import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { FILE_CAPS, TEXT_READ_MAX_BYTES, typeAllowed } from '../../../files-io/caps.ts'
 import { copyIntoChat } from '../../../files-io/library-copy.ts'
 import { KINDS, formatSize, kindOf } from '../../../files/kinds.ts'
-import { libraryStore } from '../../../files/store.ts'
+import { FIND_SCAN_MAX, libraryStore } from '../../../files/store.ts'
 import type { LibraryRow } from '../../../files/store.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
 import type { InhouseToolName, ToolDeps, ToolHandler, ToolScope } from '../../server/tool.ts'
@@ -77,9 +77,11 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
         const ofKind = Object.entries(KINDS).filter(([, k]) => k.kind === kind).map(([t]) => t)
         types = types === null ? ofKind : types.filter(t => ofKind.includes(t))
       }
-      const rows = types !== null && types.length === 0 ? [] : await stores(deps).library.find({ words, types, limit })
+      const { rows, capped } = types !== null && types.length === 0 ? { rows: [], capped: false } : await stores(deps).library.find({ words, types, limit })
+      // A word search reads only the newest files; when it stopped there, the answer says so (an older file may match).
+      const scanNote = capped ? ` Searched the newest ${FIND_SCAN_MAX.toLocaleString('en-US')} files.` : ''
       if (rows.length === 0) {
-        return answer(`No Library file matches${words.length > 0 ? ` "${words.join(' ')}"` : ''}${type ? ` of type ${type}` : ''}${kind ? ` among ${kind}` : ''}. Try fewer or other words, or ask the person to attach the file.`, { files: [] })
+        return answer(`No Library file matches${words.length > 0 ? ` "${words.join(' ')}"` : ''}${type ? ` of type ${type}` : ''}${kind ? ` among ${kind}` : ''}.${scanNote} Try fewer or other words, or ask the person to attach the file.`, { files: [] })
       }
       const files = rows.map(r => {
         const { type: badge, kind: k } = kindOf(r.content_type)
@@ -88,7 +90,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       })
       const lines = rows.map((r, i) => `- ${JSON.stringify(r.name)} (file_id: ${r.id}, ${files[i]!.type}, ${files[i]!.size}, ${origin(r, scope).words}, ${day(r.at_ms)})`)
       return answer(
-        `${files.length} Library ${files.length === 1 ? 'file' : 'files'}, newest first. Bring one into inputs/ with library_get and its file_id. ${LIBRARY_DATA_TEXT}\n${lines.join('\n')}`,
+        `${files.length} Library ${files.length === 1 ? 'file' : 'files'}, newest first. Bring one into inputs/ with library_get and its file_id.${scanNote} ${LIBRARY_DATA_TEXT}\n${lines.join('\n')}`,
         { files },
       )
     },
