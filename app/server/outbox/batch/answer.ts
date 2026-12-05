@@ -102,6 +102,9 @@ function remainderStmts(p: {
   const key = coalesceKeyOf({ operation: p.from.operation, accountId: p.from.account_id, accountGen: p.from.account_gen, scopeKey })
   const after = "FROM outbox_items i WHERE i.action_id = o.id AND i.n > ? AND i.state = 'pending'"
   return [
+    // The remainder names no `mark_rev`, so 0898's trigger pins it to the mark now. A batch for a connected tool's write
+    // (`mcp.tool.call`) must copy the parent's `mark_rev` instead, or the remainder could be covered by a
+    // mark written after its parent was made; the trigger keeps a value the insert gives.
     stmt(
       `INSERT INTO outbox_actions (id, rev, state, verdict, guardrail, origin, via, asked_by, approver, chat_id, run_id, turn_id, tool_use_id, job_id,
          account_id, account_gen, operation, policy_rev, scope_json, scope_key, args_json, payload_hash, records, units, card_json,

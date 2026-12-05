@@ -202,7 +202,8 @@ export function settingStore({ db, hashKey, members, hook = s => s }: SettingSto
       }
       const current = now ? record(now) : unset(w.key)
       if (current.rev !== w.ifRev) return { conflict: current }
-      return { refused: 'bad_approver' }
+      if (approver !== null) return { refused: 'bad_approver' }
+      return { refused: 'not_admin' }
     },
   }
 }

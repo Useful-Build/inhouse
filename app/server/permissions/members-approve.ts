@@ -5,8 +5,9 @@
 //
 // The mark is the brand setting `t:mcp_member_approve` (shared/contract/settings-table.ts): one account id, `mcp:<slug>`,
 // written through route 10 (an active Admin or the Inhouse team, db/settings.ts) with its `setting.changed` audit line.
-// Every card for a connected tool's write carries the mark's revision when it was made, if the mark named its tool then
-// (`outbox_actions.mark_rev`, pinned by 0898's insert trigger; PR #915 GPT H2). The mark covers a card only while it
+// Every card for a connected tool's write carries the mark's revision when it was made, if the mark named its tool then,
+// else 0, which no revision matches (`outbox_actions.mark_rev`, pinned by 0898's insert trigger when the insert gives no
+// value, so no app insert names it; PR #915 GPT H2). The mark covers a card only while it
 // still names the card's tool at that same revision: a card made before the mark, or under a mark written since (removed
 // and put back, or saved again), is never a member's to approve. It's read at the moment each decision is made:
 //  - the request (`decideCore`, from `DecideFacts.membersApprove`, outbox/facts.ts);

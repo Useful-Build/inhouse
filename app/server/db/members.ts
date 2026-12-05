@@ -122,6 +122,9 @@ function reinviteStmts(removedId: string, input: InviteInput, at: At): Stmt[] {
       input.role, input.name, input.title ?? null, at.actorId, stamp, removedId, email, email,
     ),
     auditInsert({ atMs: at.nowMs, actorId: at.actorId, args: { action: 'member.reinvited', memberId: removedId, role: input.role }, target: { kind: 'member', id: removedId }, requestId: at.requestId }, memberGuard(removedId, stamp)),
+    // Stage 2 S-40 (PR #938 review): a removed Admin re-invited as a member is a demotion too: their own waiting cards the
+    // mark doesn't cover go to the admins, only where the re-invite applied.
+    ...(input.role === 'member' ? demotedCardsStmts(removedId, stamp, at) : []),
   ]
 }
 

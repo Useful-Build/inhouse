@@ -49,10 +49,11 @@ export async function membersApproveSetting(db: D1Database, valueJson: string | 
   ).bind(valueJson ?? 'null').run()
 }
 
-/** The revision 0898's insert trigger pins on a connected tool's row for `accountId` now: the mark's, if it names it. */
-export async function pinnedMarkRev(db: D1Database, accountId: string): Promise<number | null> {
-  return db.prepare(`SELECT rev FROM settings WHERE owner = 'brand' AND key = '${MEMBERS_APPROVE_KEY}' AND value_json = ?`)
+/** The revision 0898's insert trigger pins on a connected tool's row for `accountId` now: the mark's if it names it, else 0. */
+export async function pinnedMarkRev(db: D1Database, accountId: string): Promise<number> {
+  const rev = await db.prepare(`SELECT rev FROM settings WHERE owner = 'brand' AND key = '${MEMBERS_APPROVE_KEY}' AND value_json = ?`)
     .bind(JSON.stringify(accountId)).first<number>('rev')
+  return rev ?? 0
 }
 
 /**

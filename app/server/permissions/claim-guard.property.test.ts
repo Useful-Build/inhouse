@@ -327,7 +327,7 @@ describe('the mark "members can approve" at the claim (D7, Stage 2 S-40)', () =>
     expect(decideCore({ ceiling: c.ceilings, grants: [], allowOnceCount: 0, membersApprove: 'mcp:notes' }, c.ctx, c.r)).toEqual({ verdict: 'exact', guardrail: 'unreviewed', approver: 'asker' })
     expect(await passes(before)).toBe(false)
     const own = rowOf(c.r, c.ctx, { verdict: 'exact', mark_rev: await pinnedMarkRev(db, 'mcp:notes') })
-    expect(own.mark_rev).not.toBeNull()
+    expect(own.mark_rev).toBeGreaterThan(0)
     expect(await passes(own)).toBe(true)
     await membersApproveSetting(db, '"mcp:other"')
     expect(await passes(own)).toBe(false)
@@ -363,6 +363,7 @@ describe('the mark "members can approve" at the claim (D7, Stage 2 S-40)', () =>
       if (op !== 'mcp.tool.call') expect(sql, `${op} never reads the mark`).toBe(0)
       // PR #915 GPT H2: pinned to another revision, or to none, never.
       expect(await covered(rev === null ? 1 : rev + 1)).toBe(0)
+      expect(await covered(0)).toBe(0)
       expect(await covered(null)).toBe(0)
     }), { numRuns: 200, examples: [['"mcp:notes"', 'mcp:notes', 'mcp.tool.call'], ['"mcp:notes"', 'mcp:notes', 'shopify.order.tag_add'], ['"mcp:a"', 'mcp:a', 'mcp.tool.call'], ['"MCP:notes"', 'MCP:notes', 'mcp.tool.call']] })
   })
