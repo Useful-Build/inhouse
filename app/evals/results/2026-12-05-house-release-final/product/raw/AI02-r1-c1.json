@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "AI02",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "answer": false,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Not much is needed from you to start. Your store is Shopify, and I can read its ",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5184,
+   "cacheReadTokens": 12305,
+   "outputTokens": 429,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_OQ25SF_PpK1bnIUY6uUb5A",
+  "askedAs": "eval-47527465566-1-ai02-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5184,
+   "cacheReadTokens": 12305,
+   "outputTokens": 429,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "Not much is needed from you to start. Your store is Shopify, and I can read its ",
+  "toolCalls": []
+ }
+}

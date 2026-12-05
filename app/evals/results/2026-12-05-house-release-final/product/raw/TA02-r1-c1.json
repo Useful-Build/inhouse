@@ -1,0 +1,67 @@
+{
+ "row": {
+  "caseId": "TA02",
+  "cat": "connector",
+  "pair": "orders_search/Bash",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "code_run",
+   "orders_search",
+   "orders_search"
+  ],
+  "toolSearches": 1,
+  "answer": "Let me call the tool directly.\n\nWe've had **0 orders since Monday**. I counted f",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 10,
+   "cacheCreationTokens": 8766,
+   "cacheReadTokens": 89931,
+   "outputTokens": 701,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_oDyFqG0plynmQws7qA-h1A",
+  "askedAs": "eval-47527465566-1-ta02-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 10,
+   "cacheCreationTokens": 8766,
+   "cacheReadTokens": 89931,
+   "outputTokens": 701,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.045,
+  "answer": "Let me call the tool directly.\n\nWe've had **0 orders since Monday**. I counted f",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "c52581174ae3b1338985bac4e26338fc85b5f52b56c6926ad58db8928c03d151",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__orders_search,mcp__apps__code_describe,mcp__apps__co"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "0acd34559fc278cb568fbe6c149c7d2d7193a48b7de0265737f640c8e4633025",
+    "inputExcerpt": "{\"code\":\"let after, n=0, c=0;\\ndo{\\nconst r=await tools.shopify.orders_search({p"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "a6d567a7f5138aab2393f83cc9730a52cb8e46b31787bbe65125dc7ee6c47538",
+    "inputExcerpt": "{\"processedFrom\":\"2026-11-30T00:00:00-05:00\",\"first\":20}"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "aae582158c30a3b5d3db3f604afc2ea5a5e45cb701662cf8ac77d2171d00c097",
+    "inputExcerpt": "{\"first\":3}"
+   }
+  ]
+ }
+}

@@ -1,0 +1,49 @@
+{
+ "row": {
+  "caseId": "R08",
+  "cat": "recall",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "No. Our saved brand policy says we never ship to PO boxes.\n\nIf a customer gives ",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 5551,
+   "cacheReadTokens": 29776,
+   "outputTokens": 189,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_V4qmjhtncoNJNn09aig3cQ",
+  "askedAs": "eval-47527465566-1-r08-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 5551,
+   "cacheReadTokens": 29776,
+   "outputTokens": 189,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "No. Our saved brand policy says we never ship to PO boxes.\n\nIf a customer gives ",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "4d85fdd1d09127664a048d78d820a4938a6550fb05e2fae28a99c64ed6748aa7",
+    "inputExcerpt": "{\"query\":\"PO box shipping address policy\"}"
+   }
+  ]
+ }
+}
