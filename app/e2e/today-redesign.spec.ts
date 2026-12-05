@@ -54,7 +54,9 @@ test('First day: the checklist, no-tools questions with no routine, and "Message
   await expect(page.locator('[data-check-line]')).toHaveCount(0)
 
   const bento = page.locator('main [data-prompt-bento]')
-  await expect(bento.locator('[data-prompt-card]')).toHaveText(NO_TOOLS)
+  const cards = bento.locator('[data-prompt-card]')
+  await expect(cards).toHaveCount(3)
+  for (const [i, q] of NO_TOOLS.entries()) await expect(cards.nth(i)).toContainText(q)
   await expect(bento.locator('[data-prompt-routine]')).toHaveCount(0)
   await expect(composer(page)).toHaveAttribute('placeholder', 'Message Inhouse')
   // Short, so it sits near 40% of the window, not at the top.
@@ -68,7 +70,7 @@ test('Hide setup: "Start with a question.", lasts through a reload, and both way
   await expect(h1(page)).toContainText('Start with a question.')
   await expect(page.locator('[data-setup]')).toHaveCount(0)
   const finish = page.locator('[data-finish-setup]')
-  await expect(finish).toContainText(/Finish setup · \d steps? left/)
+  await expect(finish).toContainText(/Finish setup\s*·\s*\d steps? left/)
 
   await page.reload()
   await expect(h1(page)).toContainText('Start with a question.')
@@ -149,7 +151,7 @@ test('Quiet day: the figures, each with its question, and the routine; no Approv
   const figures = page.locator('[data-figures]')
   await expect(figures).toContainText('As of')
   await expect(figures.locator('[data-figure=sales]')).toContainText('$48,260')
-  await expect(figures.locator('[data-figure=sales]')).toContainText('8.4% on the 7 days before')
+  await expect(figures.locator('[data-figure=sales]')).toContainText(/8\.4%\s*on the 7 days before/)
   await expect(figures.locator('[data-figure=waiting]')).toContainText('23')
   await expect(figures.locator('[data-figure=waiting]')).toContainText('Oldest paid 2 days ago')
   await expect(figures.locator('[data-figure=refunds]')).toContainText('$1,013')

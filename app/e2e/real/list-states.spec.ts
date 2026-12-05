@@ -29,9 +29,11 @@ test('Today never shows the day-one screen while its lists are read: the skeleto
   await open(page, 'admin', '#/today')
   try {
     await expect(page.locator('[data-list-loading]').first()).toBeAttached()
+    // Read while the lists are still held: once they're in, the test brand (store connected, first check not run yet)
+    // rightly shows its checklist (Today redesign, build 1).
+    expect(await page.evaluate(() => (window as unknown as { sawSetup: boolean }).sawSetup), "\"Let's get your agent ready\" showed while the lists were read").toBe(false)
   } finally { releases.forEach(r => r()) }
   await expect(page.locator('[data-list-loading]')).toHaveCount(0)
-  expect(await page.evaluate(() => (window as unknown as { sawSetup: boolean }).sawSetup), "\"Let's get your agent ready\" showed while the lists were read").toBe(false)
 })
 
 test('a failed skills read says so with Retry, never "No skills in this list", and Retry loads the list', async ({ page, context }) => {

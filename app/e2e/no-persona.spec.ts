@@ -23,7 +23,8 @@ const SETTINGS: [string, string][] = [
 /** Each route with the marker that proves that route has rendered (not the page before it). */
 const ROUTES: [string, (p: Page) => Locator][] = [
   ['#/today', p => p.getByRole('heading', { level: 1 }).filter({ hasText: /Good morning|Welcome/ })],
-  ['#/chats/stuck', p => p.getByRole('main').getByText('Which orders are stuck over 3 days?').first()],
+  // With no chats yet (day one, loading) the link opens a blank new chat.
+  ['#/chats/stuck', p => p.getByRole('main').getByText(/^(Which orders are stuck over 3 days\?|What should we look into\?)$/).first()],
   // The top bar names the chat; on the first day and while loading there are no chats, so the link opens a new chat.
   ['#/chats/refunds', p => p.getByRole('banner').getByText(/^(Why did refunds jump\?|New chat)$/)],
   ['#/chats/all', p => p.getByRole('heading', { level: 1, name: 'All chats' })],
@@ -318,7 +319,7 @@ for (const size of SIZES) {
         if (!dayOne(scenario)) {
           // While loading there are no chats yet: the routine is asked in a new chat.
           await go(page, noData ? '#/chats/new' : '#/chats/stuck')
-          await expect(main.getByText('Which orders are stuck over 3 days?').first()).toBeVisible()
+          await expect(noData ? main.getByRole('heading', { name: 'What should we look into?' }) : main.getByText('Which orders are stuck over 3 days?').first()).toBeVisible()
           const before = await main.getByRole('button', { name: /\d+ steps/ }).count()
           await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Every Monday at 7, check which products have under 3 weeks of stock')
           // Send by button: on a phone width Enter adds a line instead of sending.

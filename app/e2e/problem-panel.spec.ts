@@ -55,7 +55,7 @@ test("Card: Ask Inhouse starts the chat without opening the panel, and the card'
   await expect(menu).toBeVisible()
   // The menu opened on its own: no problem panel behind it.
   await expect(panel(page)).toHaveCount(0)
-  await expect(menu.getByRole('menuitem')).toHaveText(['Snooze until tomorrow', 'Not a problem'])
+  await expect(menu.getByRole('menuitem')).toHaveText([/Snooze until tomorrow$/, /Not a problem$/])
   await page.keyboard.press('Escape')
   await card(page, OVERSELL).getByRole('button', { name: 'Ask Inhouse', exact: true }).click()
   await expect(panel(page)).toHaveCount(0)

@@ -8,6 +8,7 @@ import { ASK_FINDING_PREFIX } from '../state/today'
 import { display } from '../state/display'
 import { calendarOf } from '../lib/format'
 import { madeSkillBody } from './made-skill'
+import sampleAnswers from '@sample/sample-answers.json'
 import { isFirstDayScenario } from './types'
 import type { RoutineCard, SeedTurn, SkillCard, SkillDef, ToolsData, MessagePart, TablePart, Instant, ChatThread, AgentState, AgentData, DemoContext } from './types'
 import type { Script, RunInfo } from './mock'
@@ -621,9 +622,12 @@ export function libraryScript(h: Pick<ScriptHost, 'demo' | 'state' | 'k'>, q: st
   }
 }
 
-/** A sample question's own answer (chat-script.json `sampleAnswers`), from the group the scenario has: day one's or the store's. */
+/**
+ * A sample question's own answer (sample-answers.json), from the group the scenario has: day one's or the store's. Its
+ * own file, read only here: this script loads with the first question, so the answers stay out of Today's first load.
+ */
 function sampleAnswer(q: string, group: 'firstDay' | 'store'): Script | null {
-  const answers: Record<string, string> = chatScript.sampleAnswers[group]
+  const answers: Record<string, string> = sampleAnswers[group]
   const a = Object.hasOwn(answers, q.trim()) ? answers[q.trim()] : undefined
   if (a === undefined) return null
   const thinking = group === 'firstDay' ? ['mcp__inhouse__memory_search'] : ['mcp__inhouse__memory_search', 'mcp__apps__shopify_products_search']

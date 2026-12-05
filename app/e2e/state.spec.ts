@@ -88,6 +88,9 @@ test('Act: Reset demo during the hold clears the approval and nothing is sent', 
   await page.getByRole('button', { name: /Demo switches/ }).click()
   await page.getByRole('button', { name: 'Reset demo', exact: true }).click()
   await expect(badge(page)).toContainText(String(3 + ASKS))
+  // Reset demo lands on Today: the draft waits on Approvals again.
+  await page.getByRole('button', { name: 'Close demo switches' }).click()
+  await page.evaluate(() => { location.hash = '#/approvals' })
   await expect(card(page, POST).getByRole('button', { name: 'Approve and post', exact: true })).toBeVisible()
 
   await page.clock.runFor(11_000)
