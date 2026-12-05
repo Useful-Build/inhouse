@@ -90,7 +90,7 @@ test('each template reads as its fixed words, with the member named from the mem
   expect(byAt.get(AT(2))).toMatchObject({ text: 'Leo Park added 2 files to the Library', who: 'Leo Park', actorId: leoId })
   expect(byAt.get(AT(3))).toMatchObject({ text: 'Dana Kim added 1 file to the Library' })
   expect(byAt.get(AT(4))).toMatchObject({ kind: 'problem', text: 'A routine failed', why: 'It stopped with run_failed', result: 'Nothing was saved' })
-  expect(byAt.get(AT(5))).toMatchObject({ text: 'Ran the morning check and found 3 things', result: 'Found 3' })
+  expect(byAt.get(AT(5))).toMatchObject({ text: 'Ran the store check and found 3 things', result: 'Found 3' })
   expect(byAt.get(AT(6))).toMatchObject({ text: 'Leo Park deleted a routine', who: 'Leo Park' })
 })
 

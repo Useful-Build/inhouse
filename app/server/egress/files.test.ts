@@ -145,6 +145,55 @@ describe('a completion that throws after R2 took the object (failure 5)', () => 
   })
 })
 
+describe('a drop that throws after its delete committed (#913)', () => {
+  it('is logged on its own, the object is deleted (the row is confirmed gone), and the caller still gets the 500', async () => {
+    const { grant, h } = await setup()
+    let written = ''
+    h.deps.files = {
+      ...files,
+      putBytes: async (key, body, hash, type) => { await files.putBytes(key, body, hash, type); written = key },
+      completeOutput: async () => { throw new Error('d1 down') },
+      dropOutput: async id => { await files.dropOutput(id); throw new Error('the reply was lost') },
+    }
+    expect((await putFile(h, 'outputs/t.csv', 't,1\n')).status).toBe(500)
+    expect(h.logs).toContainEqual({ event: 'egress_file_drop_failed', route: 'files', error: 'Error' })
+    expect(await env.FILES.head(written)).toBeNull()
+    expect(await outputsOf(grant.turnId)).toBe(0)
+  })
+  it('a drop that failed before deleting leaves the row pending, so its object stays for the sweep', async () => {
+    const { grant, h } = await setup()
+    let written = ''
+    h.deps.files = {
+      ...files,
+      putBytes: async (key, body, hash, type) => { await files.putBytes(key, body, hash, type); written = key },
+      completeOutput: async () => { throw new Error('d1 down') },
+      dropOutput: async () => { throw new Error('d1 down') },
+    }
+    expect((await putFile(h, 'outputs/t.csv', 't,1\n')).status).toBe(500)
+    expect(h.logs).toContainEqual({ event: 'egress_file_drop_failed', route: 'files', error: 'Error' })
+    expect(await env.FILES.head(written)).not.toBeNull()
+    expect(await outputsOf(grant.turnId)).toBe(1)
+  })
+})
+
+describe('a stamped HTML PUT (#914)', () => {
+  it('is reserved at its declared bytes and kept as sent, never a byte short', async () => {
+    const { grant, h } = await setup()
+    const body = `<!DOCTYPE html>${HTML_STAMP}<p>hi</p>`
+    const res = await handleEgress(egressRequest('/files/outputs/p.html', { method: 'PUT', body, headers: { 'x-inhouse-sha256': await sha(body), 'content-type': 'text/html' } }), h.deps, NO_CAPTURE)
+    expect(res.status).toBe(201)
+    expect(await res.json()).toEqual({ path: 'outputs/p.html', bytes: enc.encode(body).length, contentType: 'text/html' })
+    expect(await files.turnOutputs(grant.turnId)).toEqual({ count: 1, bytes: enc.encode(body).length })
+  })
+  it('with a UTF-8 BOM is refused 415 and frees its slot, nothing in R2', async () => {
+    const { grant, h } = await setup()
+    const body = `\uFEFF<!DOCTYPE html>${HTML_STAMP}<p>hi</p>`
+    const res = await handleEgress(egressRequest('/files/outputs/p.html', { method: 'PUT', body, headers: { 'x-inhouse-sha256': await sha(body), 'content-type': 'text/html' } }), h.deps, NO_CAPTURE)
+    expect(res.status).toBe(415)
+    expect(await outputsOf(grant.turnId)).toBe(0)
+  })
+})
+
 describe('a streamed PUT (p3-design 8.5, a streamed size)', () => {
   const MiB3 = 3_145_728
   // Letters by position (`0x61 + (i * 7 % 26)`): a reordered or repeated chunk changes the hash (shasum literal).
@@ -379,6 +428,37 @@ describe("a runner's held copy (x-inhouse-sha256 on a GET)", () => {
       expect([res.status, await res.text()], path).toEqual([200, body])
     }
     expect(captured).toEqual([html, svg])
+  })
+})
+
+describe('a probe GET (a warm runner over its budget, #916)', () => {
+  const stored = async (grant: { chatId: string; turnId: string }, path: string, type: string, body: string) => {
+    const id = `f_p_${uniq()}`
+    const key = `files/${grant.chatId}/${id}`
+    await env.FILES.put(key, body, { httpMetadata: { contentType: type } })
+    await db.prepare("INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_at_ms) VALUES (?, ?, 'output', ?, ?, ?, ?, ?, ?, 'saved', ?, 1)")
+      .bind(id, grant.chatId, path, path.slice(8), type, enc.encode(body).length, await sha(body), key, grant.turnId).run()
+    return sha(body)
+  }
+  it('a text file is answered 204 with no body, read from R2 for nothing and captured for nothing, whatever hash comes with it', async () => {
+    const { grant, h } = await setup()
+    const hash = await stored(grant, 'outputs/t.csv', 'text/csv', 'a,1\n')
+    let captured = 0
+    let reads = 0
+    h.deps.files = { ...files, readBytes: async f => (reads++, files.readBytes(f)) }
+    for (const headers of [{ 'x-inhouse-sha256': hash }, { 'x-inhouse-sha256': 'f'.repeat(64) }]) {
+      const res = await handleEgress(egressRequest('/files/outputs/t.csv', { method: 'GET', headers: { ...headers, 'x-inhouse-probe': '1' } }), h.deps, { captureTaint: async () => void captured++ })
+      expect([res.status, await res.text()]).toEqual([204, ''])
+    }
+    expect([captured, reads]).toEqual([0, 0])
+  })
+  it('a binary file of the held bytes is still 304; one that differs is 204; no probe header serves the body as before', async () => {
+    const { grant, h } = await setup()
+    const hash = await stored(grant, 'outputs/a.pdf', 'application/pdf', '%PDF-1.7\n%x\n')
+    const get = (headers: Record<string, string>) => handleEgress(egressRequest('/files/outputs/a.pdf', { method: 'GET', headers }), h.deps, NO_CAPTURE)
+    expect((await get({ 'x-inhouse-sha256': hash, 'x-inhouse-probe': '1' })).status).toBe(304)
+    expect((await get({ 'x-inhouse-sha256': 'f'.repeat(64), 'x-inhouse-probe': '1' })).status).toBe(204)
+    expect((await get({ 'x-inhouse-sha256': 'f'.repeat(64) })).status).toBe(200)
   })
 })
 

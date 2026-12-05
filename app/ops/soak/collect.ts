@@ -41,10 +41,15 @@ async function bell(db: SoakDb, s: number, e: number): Promise<BellFacet> {
     if (str(f.creator_id) !== SYSTEM_MEMBER_ID) expectedIds.push(await hashId('rf_', `${str(f.slot_key)}|${str(f.creator_id)}`))
   }
   const notices = await db("SELECT id FROM notices WHERE template = 'routine_failed' AND at_ms >= ? AND at_ms < ?", [s, e])
-  // A morning notice's id is hash(slot_key|items) (server/packs/ecommerce-shopify/routines/result.ts), so it maps to its slot by recomputing it from the
-  // notice's own item count; one that maps to no ended slot of the day is stray.
-  const morningNotices = await db("SELECT id, json_extract(fields_json, '$.items') AS items FROM notices WHERE template = 'morning_check_found' AND at_ms >= ? AND at_ms < ?", [s, e])
-  const ended = await db("SELECT slot_key FROM routine_slots WHERE routine_id = ? AND state = 'ended' AND ended_at_ms >= ? AND ended_at_ms < ?", [MORNING_ROUTINE_ID, s, e])
+  // A check's notice id is hash(slot_key|items) (server/packs/ecommerce-shopify/routines/result.ts), so it maps to its slot by recomputing it from the
+  // notice's own item count; one that maps to no ended slot of the day is stray. Since Today build 2 a run rings only for
+  // the ids it stored first (`first_slot_key`), under the first-find or the later-find template.
+  const morningNotices = await db("SELECT id, json_extract(fields_json, '$.items') AS items FROM notices WHERE template IN ('morning_check_found', 'check_found_later') AND at_ms >= ? AND at_ms < ?", [s, e])
+  // `overtaken`: a valid run of the same date claimed after this one had already ended, so this one rang nothing (result.ts).
+  const ended = await db(
+    `SELECT s.slot_key, EXISTS (SELECT 1 FROM routine_slots n WHERE n.routine_id = s.routine_id AND n.local_date = s.local_date AND n.state = 'ended'
+        AND (n.failure IS NULL OR n.failure = 'incomplete') AND n.claimed_at_ms > s.claimed_at_ms AND n.ended_at_ms <= s.ended_at_ms) AS overtaken
+      FROM routine_slots s WHERE s.routine_id = ? AND s.state = 'ended' AND s.ended_at_ms >= ? AND s.ended_at_ms < ?`, [MORNING_ROUTINE_ID, s, e])
   const claimed = new Set<string>()
   const morning: BellFacet['morning'] = []
   for (const slot of ended) {
@@ -53,8 +58,9 @@ async function bell(db: SoakDb, s: number, e: number): Promise<BellFacet> {
     for (const m of morningNotices) {
       if (str(m.id) === await hashId('mc_', `${key}|${n(m.items)}`)) { own++; claimed.add(str(m.id)) }
     }
-    const items = await db('SELECT COUNT(*) AS c FROM today_items WHERE slot_key = ?', [key])
-    morning.push({ items: n(items[0]?.c), notices: own })
+    // A row from before 0900 has no first slot: it counts for the slot that holds it, as before.
+    const items = n(slot.overtaken) === 1 ? 0 : n((await db('SELECT COUNT(*) AS c FROM today_items WHERE COALESCE(first_slot_key, slot_key) = ?', [key]))[0]?.c)
+    morning.push({ items, notices: own })
   }
   return { expectedIds, failedNoticeIds: notices.map(r => str(r.id)), morning, strayMorningNotices: morningNotices.filter(m => !claimed.has(str(m.id))).length }
 }
