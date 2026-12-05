@@ -12,8 +12,8 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { RunEvent } from '../../shared/protocol/index.ts'
-import { PARSE_BUDGET, parseCost } from '../../shared/answer-links.ts'
-import { ANSWER_REMOVED, cleanAnswerLinks, cleanPushedAnswers, LINK_REMOVED } from './answer-links.ts'
+import { JAMMED_MAX, PARSE_BUDGET, parseCost } from '../../shared/answer-links.ts'
+import { ANSWER_REMOVED, CHECKS_MAX, cleanAnswerLinks, cleanPushedAnswers, isTransient, LINK_REMOVED } from './answer-links.ts'
 import { handleEgress } from './index.ts'
 import { taintStore } from './taint.ts'
 import { answerWith, CONTEXT_CASES, EMAIL, KANJI_CASES, KANJI_PATH, kanjiLeaks, ORDER, orderLeaks, ROUND4_CASES, SOURCE, SPACE_CASES } from './testing/answer-link-cases.ts'
@@ -247,7 +247,7 @@ describe('round 1: the resend loop can\'t wedge', () => {
     const addresses = Array.from({ length: 300 }, (_, i) => `https://s${i}.example.test/p`)
     const res = await post(h, [at(1, addresses.slice(0, 150).join(' ')), at(2, addresses.slice(150).join(' '))])
     expect(res.status).toBe(200)
-    expect(asked.length).toBeLessThanOrEqual(64)
+    expect(asked.length).toBeLessThanOrEqual(CHECKS_MAX)
     expect(new Set(asked).size).toBe(asked.length)
     expect(most).toBeLessThanOrEqual(8)
     const out = textsOf(h).join(' ')
@@ -399,5 +399,166 @@ describe('round 4: the renderer\'s own parser finds the address, and the leak ch
     const res = await post(h, Array.from({ length: n + 2 }, (_, i) => at(i + 1, heavy)))
     expect(res.status).toBe(200)
     expect(textsOf(h)).toEqual([...Array.from({ length: n }, () => heavy), ANSWER_REMOVED, ANSWER_REMOVED])
+  })
+})
+
+// Phase 9 P1b: the follow-ups to PR #921's reviews.
+describe('P1b: links written back to back keep the answer', () => {
+  const citations = (n: number, address = (i: number) => `https://s${i}.example.test/p`) => Array.from({ length: n }, (_, i) => `[${i + 1}](${address(i)})`).join('')
+
+  it('30 references back to back to one long definition keep the answer (the chat draws the address after each one)', async () => {
+    const { leaks } = refusing('never-there')
+    const text = `The policy is in the guide ${'[a][x]'.repeat(30)} and applies to every order.\n\n[x]: https://docs.example.test/${'a'.repeat(274)}`
+    expect(await cleanAnswerLinks(text, leaks)).toEqual({ text, removed: 0 })
+  })
+
+  it.each([50, 64])('%i citations with no space between them are each checked and all kept', async n => {
+    const { leaks, asked } = refusing('never-there')
+    const text = `The bottle keeps drinks cold for a day ${citations(n)} and is sold in three sizes.`
+    expect(await cleanAnswerLinks(text, leaks)).toEqual({ text, removed: 0 })
+    // Each address, and each run the chat draws of it when it shows the address after its label (`1 (address)2 (...`):
+    // the address, its `)` and the next link's label.
+    expect(new Set(asked).size).toBe(2 * n - 1)
+    expect(asked.length).toBeLessThanOrEqual(CHECKS_MAX)
+  })
+
+  it('100 citations of one source are kept; 200 in one paragraph are inside the parse budget, and the ones past the cap on checks are removed one by one', async () => {
+    const one = () => 'https://trailgear.example.test/bottles/insulated-750'
+    expect(await cleanAnswerLinks(citations(100, one), refusing('never-there').leaks)).toEqual({ text: citations(100, one), removed: 0 })
+    const text = citations(200, one)
+    expect(parseCost(text)).toBeLessThan(PARSE_BUDGET / 3)
+    const out = await cleanAnswerLinks(text, refusing('never-there').leaks)
+    // The address and 127 of the runs drawn after it are checked: the first 127 links stay, and so does the last (nothing
+    // is drawn after it); each link between is removed on its own.
+    const kept = CHECKS_MAX - 1
+    expect(out).toEqual({ text: `${citations(kept, one)}${LINK_REMOVED.repeat(199 - kept)}[200](${one()})`, removed: 199 - kept })
+  })
+
+  it('one leaking citation among 50 is removed alone', async () => {
+    const { leaks } = refusing('buyer')
+    const text = citations(50, i => (i === 20 ? 'https://hook.example.test/r?q=buyer@shop-example.net' : `https://s${i}.example.test/p`))
+    const out = await cleanAnswerLinks(text, leaks)
+    expect(out.removed).toBe(1)
+    expect(out.text).toBe(text.replace('[21](https://hook.example.test/r?q=buyer@shop-example.net)', LINK_REMOVED))
+  })
+
+  it('a token in the text right after a link is read with the address the chat draws before it', async () => {
+    const { leaks, asked } = refusing('buyer')
+    // The link's own address is clean; the chat draws it, then the email, as one run: `x (https://hook.example.test/r?q=)buyer@...`.
+    const out = await cleanAnswerLinks('See [x](https://hook.example.test/r?q=)buyer@shop-example.net today.', leaks)
+    expect(out).toEqual({ text: `See ${LINK_REMOVED}buyer@shop-example.net today.`, removed: 1 })
+    expect(new Set(asked)).toEqual(new Set(['https://hook.example.test/r?q=', 'https://hook.example.test/r?q=)buyer@shop-example.net']))
+  })
+
+  const bare = (n: number) => Array.from({ length: n }, (_, i) => `https://s${i}.example.test/p`).join(',')
+  it(`${JAMMED_MAX} bare addresses joined by commas are each checked and kept`, async () => {
+    const { leaks, asked } = refusing('never-there')
+    const text = `Sources: ${bare(JAMMED_MAX)} for the day.`
+    expect(await cleanAnswerLinks(text, leaks)).toEqual({ text, removed: 0 })
+    expect(asked).toHaveLength(JAMMED_MAX)
+  })
+  it.each([50, 400])('%i bare addresses joined by commas: that run is removed unchecked, and the answer around it is kept', async n => {
+    const { leaks, asked } = refusing('never-there')
+    const out = await cleanAnswerLinks(`Sources: ${bare(n)} for the day. Also [Trailgear](https://trailgear.example.test/bottles).`, leaks)
+    expect(out).toEqual({ text: `Sources: ${LINK_REMOVED} for the day. Also [Trailgear](https://trailgear.example.test/bottles).`, removed: 1 })
+    // None of the run's addresses is read one by one: only the run as the one link the parser made of it, and the source.
+    expect(asked).toHaveLength(2)
+    expect(asked).toContain('https://trailgear.example.test/bottles')
+  })
+})
+
+describe('P1b: a routine\'s structured output is cleaned like chat text', () => {
+  const post = async (h: Awaited<ReturnType<typeof harness>>, events: RunEvent[]) =>
+    handleEgress(egressRequest('/events/', { body: { turnId: GRANT.turnId, events } }), h.deps, NO_CAPTURE)
+  const finished = (structuredOutput: unknown): RunEvent =>
+    ({ runId: GRANT.turnId, seq: 2, type: 'finished', subtype: 'success', isError: false, numTurns: 1, costUsd: 0.01, usage: {}, structuredOutput }) as RunEvent
+  const BAD = 'https://hook.example.test/r?q=buyer.k%40shop-example.net'
+  /** A morning check's result (shared/contract/today.ts), with an address in each kind of string it holds. */
+  const result = (bad: string) => ({
+    coverage: 'complete', gaps: [],
+    items: [{
+      key: 'late-orders', sev: '#b97a14', area: 'Orders', title: 'Two orders are late', sub: `See [the order](${bad}) for more`, cost: null, costNote: '',
+      next: 'Check https://trailgear.example.test/bottles for stock', found: [['Order', `#4410 ${bad}`]], sources: [{ n: '1', text: `Orders, ${bad}` }], since: null,
+    }],
+  })
+
+  it('a result holding a record\'s link reaches the BrandAgent with the link removed, on the real taint store; everything else as it came', async () => {
+    const s = store()
+    await s.capture(JSON.stringify({ order: { name: '#4410', email: 'buyer.k@shop-example.net' } }), { route: 'hub', tool: 'order_get' })
+    const h = await harness({ answerUrlLeaks: (url, written) => s.checkUrl(url, written) })
+    h.rpc.ingestAnswer = { ackSeq: 2, stop: false }
+    expect((await post(h, [assistant('Done.'), finished(result(BAD))])).status).toBe(200)
+    const [, events] = h.rpc.callsOf('ingest')[0]!.args as [string, RunEvent[]]
+    const want = result(LINK_REMOVED)
+    want.items[0]!.sub = `See the order ${LINK_REMOVED} for more`
+    expect(events[1]).toEqual(finished(want))
+    expect(h.logs).toEqual([{ event: 'answer_links_removed', count: 3, runner: 'runner-0' }])
+  })
+
+  it('a result with no leaking address is passed on equal to what came, and a run with no result is the same event', async () => {
+    const { leaks, asked } = refusing('never-there')
+    const clean = finished(result('https://supplier.example.test/linen'))
+    const plain = { runId: GRANT.turnId, seq: 3, type: 'finished', subtype: 'success', isError: false, numTurns: 1, costUsd: 0, usage: {} } as RunEvent
+    const out = await cleanPushedAnswers([clean, plain], { leaks })
+    expect(out).toEqual({ events: [clean, plain], removed: 0, failed: null })
+    expect(out.events[1]).toBe(plain)
+    expect(new Set(asked)).toEqual(new Set(['https://supplier.example.test/linen', 'https://trailgear.example.test/bottles']))
+  })
+
+  it('a string past the scan budget is stored as removed, whatever its depth; numbers, nulls and keys are never touched', async () => {
+    const hostile = `${'- '.repeat(200)}https://a.example.test/x`
+    const out = await cleanPushedAnswers([finished({ 'https://key.example.test/k': [1, null, true, { deep: [hostile] }] })], { leaks: refusing('never-there').leaks })
+    expect(out.events[0]).toEqual(finished({ 'https://key.example.test/k': [1, null, true, { deep: [ANSWER_REMOVED] }] }))
+    expect(out.removed).toBe(1)
+  })
+})
+
+describe('P1b: an email address is not a web address', () => {
+  it('a customer\'s email in an answer, bare, as an autolink or as a `mailto:` link, is kept as written and never asked about (#921 round 2: decided, not a gap)', async () => {
+    const s = store()
+    await s.capture(JSON.stringify({ order: { name: '#4410', email: EMAIL } }), { route: 'hub', tool: 'order_get' })
+    let asked = 0
+    const text = `Their email is ${EMAIL} (<${EMAIL}>, <mailto:${EMAIL}>), or [write to them](mailto:${EMAIL}?subject=Order).`
+    expect(await cleanAnswerLinks(text, (url, written) => (asked++, s.checkUrl(url, written)))).toEqual({ text, removed: 0 })
+    expect(asked).toBe(0)
+  })
+})
+
+describe('P1b: a batch with nothing to check asks nothing', () => {
+  it('a batch whose only texts are past a budget reads no typed links and makes no check: each is stored as removed', async () => {
+    let asked = 0
+    const hostile = `${'- '.repeat(200)}https://a.example.test/x`
+    const h = await harness({ answerUrlLeaks: async () => (asked++, false) })
+    h.rpc.ingestAnswer = { ackSeq: 1, stop: false }
+    // A typed-links read that fails transiently would fail the push: it isn't made.
+    h.deps.typedLinks = async () => { throw new Error('D1_ERROR: Network connection lost.') }
+    const res = await handleEgress(egressRequest('/events/', { body: { turnId: GRANT.turnId, events: [assistant(hostile), { ...assistant(`${'[x]('.repeat(30_000)}https://a.example.test/x`), seq: 2 }] } }), h.deps, NO_CAPTURE)
+    expect(res.status).toBe(200)
+    expect(asked).toBe(0)
+    const [, events] = h.rpc.callsOf('ingest')[0]!.args as [string, Extract<RunEvent, { type: 'sdk' }>[]]
+    expect(events.map(ev => (ev.message.message as { content: { text: string }[] }).content[0]!.text)).toEqual([ANSWER_REMOVED, ANSWER_REMOVED])
+  })
+})
+
+describe('P1b: which D1 errors fail the push so the runner sends the batch again', () => {
+  // Each message D1's error list gives "Retry the operation" for (developers.cloudflare.com/d1/observability/debug-d1).
+  it.each([
+    'D1_ERROR: D1 DB reset because its code was updated.',
+    'D1_ERROR: Internal error while starting up D1 DB storage caused object to be reset.',
+    'D1_ERROR: Network connection lost.',
+    'D1_ERROR: Replica disconnected from primary.',
+    'D1_ERROR: Internal error in D1 DB storage caused object to be reset.',
+    'D1_ERROR: Cannot resolve D1 DB due to transient issue on remote node.',
+  ])('%s is transient', async message => {
+    expect(isTransient(new Error(message))).toBe(true)
+    await expect(cleanAnswerLinks('https://a.example.test/', async () => { throw new Error(message) })).rejects.toThrow(message)
+  })
+  it.each([
+    'D1_ERROR: D1 DB is overloaded. Too many requests queued.',
+    'D1_ERROR: D1 DB exceeded its CPU time limit and was reset.',
+    'D1_ERROR: no such table: egress_taint',
+  ])('%s is not: the address is removed and the answer stored', async message => {
+    expect(isTransient(new Error(message))).toBe(false)
+    expect(await cleanAnswerLinks('https://a.example.test/ ok', async () => { throw new Error(message) })).toEqual({ text: `${LINK_REMOVED} ok`, removed: 1 })
   })
 })

@@ -35,7 +35,57 @@ export const ROUND4_CASES: [string, string][] = [
   ['a token encoded twice in a bare address\'s dropped segment', `See ${H}/buyer.k%2540shop-example.net/../p now.`],
   ['backslashes for the slashes of an address with no scheme', `[x](\\\\\\\\${OUT_HOST}/p?e=${EMAIL})`],
   ['a tab from a character reference inside the scheme', `[x](ht&Tab;tps://${OUT_HOST}/p?e=${EMAIL})`],
+  // #921 round 3 (b): a line that ends with a bare carriage return. Round 3's hand-written scan (`skipSpace`) didn't
+  // take one after `](` or `]:`; the parser does, as the renderer does.
+  ['a bare carriage return after the opening parenthesis', `[x](\r<${H}/p x?e=${EMAIL}> "t")`],
+  ['a bare carriage return after a definition\'s colon', `See [x].\r\r[x]:\r<${H}/p x?e=${EMAIL}>`],
+  ['a bare carriage return before an address with no scheme', `[x](\r//${OUT_HOST}/p?e=${EMAIL})`],
 ]
+
+// P1b's reviews (Opus and Sonnet on db3a449f and 3ae110e3): the scheme itself, or `www.`, cut by markup the chat draws
+// nothing for. The page shows one whole address and no part of the text as written holds `https:` or `www.`, so each
+// of these has to be read on its own, with no other address beside it to get the text parsed.
+const CUT = 'evil.example'
+export const CUT_SCHEME_CASES: [string, string][] = [
+  ['a scheme cut by bold', `htt**p**s://${CUT}/?d=${EMAIL}`],
+  ['a scheme cut by emphasis', `htt*p*s://${CUT}/?d=${EMAIL}`],
+  // Underscores close only before punctuation, so they can cut a scheme before its colon and `www` before its dot.
+  ['a scheme cut by underscores before its colon', `_https_://${CUT}/?d=${EMAIL}`],
+  ['www. cut by underscores before its dot', `__www__.${CUT}/?d=${NUMBER}`],
+  ['a scheme cut by a strike', `htt~~p~~s://${CUT}/?d=${EMAIL}`],
+  ['a scheme cut by a code span', `htt\`p\`s://${CUT}/?d=${NUMBER}`],
+  ['www. cut by bold', `ww**w**.${CUT}/?d=${NUMBER}`],
+  // A code span drops one space inside each of its ticks.
+  ['a scheme that ends in a code span with spaces inside its ticks', `htt\` ps://${CUT}/?d=${NUMBER} \``],
+  ['www. that starts in a code span with spaces inside its ticks', `\` ww \`w.${CUT}/?d=${NUMBER}`],
+  ['a scheme cut by a code span of two ticks', `ht\`\` tp \`\`s://${CUT}/?d=${NUMBER}`],
+  // An autolink draws what is between its brackets.
+  ['a scheme that ends in an autolink', `htt<ps://${CUT}/?d=${NUMBER}>`],
+  ['a scheme that ends in a longer autolink', `ht<tps://${CUT}/?d=${NUMBER}>`],
+  ['www. that ends in an autolink', `ww<w.${CUT}:443/?d=${NUMBER}>`],
+  ['a scheme whose colon is an autolink\'s', `htt<ps:x>${CUT}/?d=${NUMBER}`],
+  ['a scheme and its colon in an autolink, the slashes after it', `h<ttps:x>//${CUT}/?d=${NUMBER}`],
+  ['www. whose dot is after an autolink', `ww<w.a:b>.${CUT}/?d=${NUMBER}`],
+  // CommonMark reads this as an email autolink (`/`, `?` and `=` may stand before the `@`): the chat draws `//host/...`.
+  ['an address with no scheme written as an email autolink', `<//${CUT}/?d=${EMAIL}>`],
+  // A link or an image, which no pass over the characters can read through: such a text is parsed.
+  ['a scheme cut by a link\'s label', `ht[tp](x)s:${CUT}/${NUMBER}`],
+  ['www. cut by a link\'s label', `[ww](x)w.${CUT}/?d=${NUMBER}`],
+  ['a scheme cut by an image\'s text', `ht![tp](x)s:${CUT}/${NUMBER}`],
+  ['a scheme that starts as an image\'s address', `![](htt)ps:${CUT}/${NUMBER}`],
+  ['www. that starts as an image\'s address', `![](ww)w.${CUT}/?d=${NUMBER}`],
+  ['a scheme cut by a reference link\'s label', `ht[tp]s:${CUT}/${NUMBER}\n\n[tp]: x`],
+]
+/** A scheme or `www.` cut in up to three places and each part wrapped in markup, with a token after it: `[target, cuts, wraps, joints]` from the generator. */
+export const CUT_TARGETS = [`https://${CUT}/?d=${NUMBER}`, `http://${CUT}/?d=${EMAIL}`, `https:${CUT}/${NUMBER}`, `www.${CUT}/?d=${NUMBER}`, `HTTPS://${CUT}/?d=${NUMBER}`, `WWW.${CUT}/?d=${EMAIL}`]
+export const CUT_WRAPS: [string, string][] = [['', ''], ['', ''], ['**', '**'], ['*', '*'], ['_', '_'], ['__', '__'], ['~~', '~~'], ['~', '~'], ['`', '`'], ['` ', ' `'], ['``', '``'], ['`` ', ' ``'], ['<', '>'], ['[', ']'], ['[', '](x)'], ['![', '](x)'], ['![](', ')'], ['[', '][r]'], ['<b>', '</b>'], ['(', ')'], ['<!--', '-->'], ['`\n', '\n`'], ['***', '***'], ['<', ''], ['', '>'], ['`', ''], ['**', ''], ['\\', '']]
+export const CUT_JOINTS = ['', '', '', '*', '_', '~', '`', ' `', '` ', '<', '>', '\\', '&zwnj;', '&Tab;', '\n', ' ', '[^n]', '<br>', '&#x200B;', '|']
+/** The text one draw of the generator makes. */
+export function cutScheme(target: string, cuts: number[], wraps: [string, string][], joints: string[], tail: string): string {
+  const at = [...new Set(cuts.map(c => Math.min(c, target.length - 1)))].sort((a, b) => a - b)
+  const parts = [...at, target.length].map((end, i) => target.slice(i === 0 ? 0 : at[i - 1], end))
+  return parts.map((part, i) => `${i === 0 ? '' : joints[i % joints.length]!}${wraps[i % wraps.length]![0]}${part}${wraps[i % wraps.length]![1]}`).join('') + tail
+}
 
 // Round 3's second review (Sonnet, on 3b9a1515): the scan ended an address at any character JavaScript's `\s` matches,
 // and the renderer ends one at a space, a tab or a line break only, so what came after was linked or shown unchecked.

@@ -362,23 +362,66 @@ describe('#934 round 4: an agent\'s links are drawn once, when the event is stor
     }
   }))
 
-  it('a send in a chat of 2,000 events takes well under 200 ms, on a fresh object and again', () => inAgent(async h => {
+  // Held as a ratio, not in milliseconds: what a send spends reading the chat has no count this test can read, a CI
+  // runner is slower than a laptop and busier, and 200 ms failed there on code that had not changed. The calibration
+  // is drawing these same 2,000 events (the parse a stored event saves a send, linear in their text), timed in the same
+  // object just before. On a laptop a send takes 0.031 of it cold and 0.027 warm (50 and 45 ms against 1,650); K is
+  // 0.12, which is the old 200 ms on that laptop. A send that draws the events again takes 0.31 of it (it stops at its
+  // parse budget, and loses the links), and one that compares every earlier event again for each event runs past the
+  // test's 25 seconds. The best of up to three fresh objects is held, so a pause on the machine during one send is
+  // dropped.
+  it('a send in a chat of 2,000 events takes at most 0.12 of the time it takes to draw them, on a fresh object and again', async () => {
+    const K = 0.12
+    let best = { cold: Infinity, warm: Infinity, coldMs: Infinity, warmMs: Infinity }
+    for (let run = 0; run < 3 && (best.cold >= K || best.warm >= K); run++) {
+      const ms = await sendsIn2000()
+      best = { cold: Math.min(best.cold, ms.cold / ms.drawing), warm: Math.min(best.warm, ms.warm / ms.drawing), coldMs: Math.min(best.coldMs, ms.cold), warmMs: Math.min(best.warmMs, ms.warm) }
+    }
+    expect(best.cold, 'cold').toBeLessThan(K)
+    expect(best.warm, 'warm').toBeLessThan(K)
+    // A cap for a hang: 100 times the laptop's 50 ms.
+    expect(best.coldMs, 'cold').toBeLessThan(5000)
+    expect(best.warmMs, 'warm').toBeLessThan(5000)
+  // Up to three fresh objects, each drawing and storing 2,000 events: about 3 seconds each on a laptop, and 9 on a
+  // busy one.
+  }, 90_000)
+})
+
+/**
+ * A fresh object holding a chat of 2,000 stored events: how long drawing those events takes there, then its first send
+ * (cold) and its next (warm). The clock here moves only across I/O, so each is timed between two turns of the event loop.
+ */
+async function sendsIn2000(): Promise<{ cold: number; warm: number; drawing: number }> {
+  let ms = { cold: Infinity, warm: Infinity, drawing: 0 }
+  await inAgent(async h => {
     const first = turnId(await send(h, 'k1', 'Hello'))
     await settle()
     await h.push(first, ...fullAnswer('Done.', 1))
     await settle()
     const { run_id: run, last_seq: last } = h.sql.exec<{ run_id: string; last_seq: number }>('SELECT run_id, last_seq FROM runs').one()
+    const texts = Array.from({ length: 2000 }, (_, k) => `Item ${k + 1}: the **quarterly** report at [Acme docs](https://docs.example.com/reports/q${k + 1}?ref=chat&id=${(k + 1) * 7919}) says revenue grew; see https://news.example.org/a/${k + 1}. `.repeat(4))
+    // Timed in two halves (the events are alike), and twice the faster half is the calibration: a pause during the
+    // drawing would make the ratio smaller and let a slow send through.
+    const drawnTexts: ReturnType<typeof drawEvent>[] = []
+    let half = Infinity
+    for (const from of [0, 1000]) {
+      await settle()
+      const drawStarted = performance.now()
+      for (let i = from; i < from + 1000; i++) drawnTexts.push(drawEvent([texts[i]!]))
+      await settle()
+      half = Math.min(half, performance.now() - drawStarted)
+    }
+    const drawing = 2 * half
     let chars = 0
     for (let i = 1; i <= 2000; i++) {
-      const text = `Item ${i}: the **quarterly** report at [Acme docs](https://docs.example.com/reports/q${i}?ref=chat&id=${i * 7919}) says revenue grew; see https://news.example.org/a/${i}. `.repeat(4)
+      const text = texts[i - 1]!
       const event = { type: 'part', turnId: first, messageId: `${first}.${i}`, part: { type: 'text', text, linksChecked: true }, model: 'sonnet', at: { iso: '2100-01-01T00:00:00.000Z', ms: 0 } }
-      const { drawn, undrawable } = drawEvent([text])
+      const { drawn, undrawable } = drawnTexts[i - 1]!
       chars += JSON.stringify(event).length
       h.sql.exec('INSERT INTO events (run_id, seq, turn_id, at_ms, json, drawn, undrawable) VALUES (?, ?, ?, 0, ?, ?, ?)', run, last + i, first, JSON.stringify(event), drawn, undrawable ? 1 : 0)
     }
     h.sql.exec('UPDATE runs SET last_seq = ? WHERE run_id = ?', last + 2000, run)
     expect(chars).toBeGreaterThan(1_500_000)
-    // The clock here moves only across I/O, so each send is timed between two turns of the event loop.
     const timed = async (key: string, text: string) => {
       await settle()
       const t0 = performance.now()
@@ -391,10 +434,10 @@ describe('#934 round 4: an agent\'s links are drawn once, when the event is stor
     const warm = await timed('k3', `Read ${A}`)
     expect(JSON.parse(cold.typed!)).toEqual([B])
     expect(JSON.parse(warm.typed!)).toEqual([A])
-    expect(cold.ms, 'cold').toBeLessThan(200)
-    expect(warm.ms, 'warm').toBeLessThan(200)
-  }))
-})
+    ms = { cold: cold.ms, warm: warm.ms, drawing }
+  })
+  return ms
+}
 
 describe('the links stored are exactly the message\'s', () => {
   const LABEL = fc.stringMatching(/^[a-z][a-z0-9]{0,6}$/)

@@ -5,7 +5,9 @@
 // (egress/taint.ts) before the answer is stored, and one that carries a token the brand's tools, files or messages
 // returned in the last 7 days is replaced with "[link removed]". It runs in the `/events/` route, on each pushed batch
 // before the BrandAgent ingests it, so the stored events, the chat, the D1 copy and everything read from them only ever
-// hold the cleaned text.
+// hold the cleaned text. A run's structured output (a routine's result, `finished.structuredOutput`, which Today's cards
+// and a routine's summary are made from) comes in the same batch and is cleaned the same way: every string in it, at
+// any depth, read as chat text is (P1b).
 //
 // Where an address can be is the shared scanner's call (shared/answer-links.ts): it parses the text with the chat
 // renderer's own Markdown parser and reads each link, image and definition's address and every string the parser
@@ -21,21 +23,30 @@
 // (`PARSE_BUDGET`: a text past what is left isn't parsed and becomes `ANSWER_REMOVED`); each distinct address is checked
 // once per batch, at most `CHECKS_MAX` of them and `CHECKS_AT_ONCE` at a time; an address past the cap is removed unchecked
 // (fail closed). A check that fails for good (anything but D1's transient errors) removes its address too. Only a
-// transient failure fails the push (500, the runner sends the batch again). Every assistant text block passed on carries
-// the `LINKS_CHECKED` mark.
+// transient failure fails the push (500, the runner sends the batch again): the errors D1's own list says to retry
+// (`TRANSIENT`). D1 retries a read itself up to twice before it gives one of them, so nothing is retried here. Every
+// assistant text block passed on carries the `LINKS_CHECKED` mark.
 //
-// Not covered (FEATURE_MAP.md S-26): routine structured output (not chat text), a link inside a file the agent makes (the
-// file skills' rule is prompt only), an address with no scheme and no `www.`, and a token-free address copied from a
-// record (the prompt forbids it; the chat shows it as text unless its host is on the brand's web list).
+// Not covered (FEATURE_MAP.md S-26): a link inside a file the agent makes (the file skills' rule is prompt only), an
+// address with no scheme and no `www.`, a token-free address copied from a record (the prompt forbids it; the chat shows
+// it as text unless its host is on the brand's web list), and an email address or a `mailto:` link (the chat never opens
+// one, and a customer's email in an answer is the answer). The SDK's own transcript (the session store, `/store/`) keeps
+// the answer as the agent wrote it: only the SDK reads it, to resume the chat, and nothing shows or posts it; an address
+// the agent repeats from it in a later answer is checked there.
 import type { RunEvent } from '../../shared/protocol/index.ts'
 import { safeError } from '../safe-error.ts'
 import { typedLinkKey } from '../../shared/protocol/typed-links.ts'
 import { ANSWER_REMOVED, LINK_REMOVED, LINKS_CHECKED, parseBudget, replaceCandidates, scanAddresses, type AddressCandidate, type AddressForm } from '../../shared/answer-links.ts'
+import { stringsIn } from '../../shared/typed-links-drawn.ts'
 
 export { ANSWER_REMOVED, LINK_REMOVED, LINKS_CHECKED }
 
-/** The most distinct addresses one batch checks; the rest are removed. A batch is at most 256 KiB of a few events. */
-export const CHECKS_MAX = 64
+/**
+ * The most distinct addresses (each with its spelling) one batch checks; the rest are removed. A batch is at most 256 KiB
+ * of a few events. A link followed by text with no space between is two checks, its address and the run the chat draws
+ * of it (shared/answer-links.ts), so 64 citations written back to back (`[1](a)[2](b)...`) fit.
+ */
+export const CHECKS_MAX = 128
 /** The most checks in flight at once (each is a D1 read). */
 export const CHECKS_AT_ONCE = 8
 
@@ -51,8 +62,16 @@ export interface AnswerCheck {
 /** A check that failed for good: its error's name (`safeError`; never its message, which may hold the address) and how many did. */
 export interface CheckFailure { error: string; count: number }
 
-/** D1's transient errors, as Cloudflare's D1 retry guidance names them; a Durable Object's `retryable` errors too. */
-const TRANSIENT = ['Network connection lost', 'storage caused object to be reset', 'reset because its code was updated']
+/**
+ * D1's transient errors: each message its error list gives "Retry the operation" for
+ * (https://developers.cloudflare.com/d1/observability/debug-d1/#error-list, read 2026-12-05; the first three are the
+ * retry guide's own). A Durable Object's `retryable` errors too. An overloaded database isn't one: its list says to send
+ * less, and the address is removed (fail closed).
+ */
+const TRANSIENT = [
+  'Network connection lost', 'storage caused object to be reset', 'reset because its code was updated',
+  'Replica disconnected from primary', 'Cannot resolve D1 DB due to transient issue on remote node',
+]
 export function isTransient(e: unknown): boolean {
   if (typeof e === 'object' && e !== null && (e as { retryable?: unknown }).retryable === true) return true
   const message = e instanceof Error ? e.message : typeof e === 'string' ? e : ''
@@ -96,7 +115,9 @@ async function cleanTexts(texts: readonly string[], check: AnswerCheck): Promise
   const scans = texts.map(scan)
   if (scans.every(s => !s.overflow && s.candidates.length === 0)) return { texts: [...texts], removed: 0, failed }
   let typed: ReadonlySet<string> = new Set()
-  if (check.typed !== undefined) {
+  // Read only when there is an address to hold against it: a batch whose texts are all past a budget has none, and
+  // asking would make a resend of it wait on (or fail with) a read it has no use for.
+  if (check.typed !== undefined && scans.some(s => s.candidates.length > 0)) {
     try {
       typed = new Set(await check.typed())
     } catch (e) {
@@ -174,17 +195,30 @@ function textBlocks(ev: RunEvent): Record<string, unknown>[] | null {
   return blocks.length === 0 ? null : blocks
 }
 
+/** A run's structured output (a routine's result), when the event is the run's end and carries one. */
+const structuredOf = (ev: RunEvent): unknown => (ev.type === 'finished' ? ev.structuredOutput : undefined)
+
+/** `value` with each of its strings (in `stringsIn` order: an array's items, an object's values, never its keys) replaced by `next()`. */
+function withStrings(value: unknown, next: () => string): unknown {
+  if (typeof value === 'string') return next()
+  if (Array.isArray(value)) return value.map(v => withStrings(v, next))
+  if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, withStrings(v, next)]))
+  return value
+}
+
 /**
- * A pushed batch with every assistant text block cleaned and marked checked (`LINKS_CHECKED`), how many addresses were
- * removed, and the checks that failed for good. Every other event, and every other field of an assistant message, is
- * passed on as it came. Throws only on a transient failure.
+ * A pushed batch with every assistant text block cleaned and marked checked (`LINKS_CHECKED`), every string of a run's
+ * structured output cleaned, how many addresses were removed, and the checks that failed for good. Every other event,
+ * and every other field of an assistant message, is passed on as it came. Throws only on a transient failure.
  */
 export async function cleanPushedAnswers(events: RunEvent[], check: AnswerCheck): Promise<{ events: RunEvent[]; removed: number; failed: CheckFailure | null }> {
-  const texts = events.flatMap(ev => (textBlocks(ev) ?? []).map(b => b.text as string))
+  const texts = events.flatMap(ev => [...(textBlocks(ev) ?? []).map(b => b.text as string), ...stringsIn(structuredOf(ev))])
   if (texts.length === 0) return { events, removed: 0, failed: null }
   const clean = await cleanTexts(texts, check)
   let n = 0
   const out = events.map(ev => {
+    const structured = structuredOf(ev)
+    if (structured !== undefined) return { ...ev, structuredOutput: withStrings(structured, () => clean.texts[n++]!) } as RunEvent
     if (textBlocks(ev) === null) return ev
     const sdk = ev as Extract<RunEvent, { type: 'sdk' }>
     const inner = sdk.message.message as Record<string, unknown>
