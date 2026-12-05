@@ -101,9 +101,8 @@ jobs:
     if: ${{ needs.changes.outputs.docs_only == 'false' && !(github.event_name == 'pull_request' && startsWith(github.base_ref, 'fleet/')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    # The image's version must match @playwright/test in app/package.json (also in .github/workflows/baselines.yml,
-    # .github/workflows/targeted.yml and app/package.json's test:visual:linux scripts). Bump the tag and digest
-    # together, everywhere.
+    # The image's version must match @playwright/test in app/package.json. Bump the tag and digest together on every
+    # `playwright:v…-noble` line in .github/workflows/ (grep for it) and in app/package.json's test:visual:linux scripts.
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
       options: --user 1001 --ipc=host
