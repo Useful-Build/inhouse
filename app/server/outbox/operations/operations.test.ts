@@ -148,7 +148,7 @@ describe.each(['shopify.order.tag_add', 'shopify.order.tag_remove'] as const)('%
     expect(items.reduce((n, it) => n + e.records(it), 0)).toBe(e.records(a))
   })
   it('names the shop, every order and every tag in an item line, whatever the call holds', () => {
-    expect(e.itemLine({ orderIds: ['gid://shopify/Order/1042'], tags: ['VIP', 'rush'] }, facts)).toBe(`Order 1042 (store-a): ${verb} VIP, rush`)
+    expect(e.itemLine({ orderIds: ['gid://shopify/Order/1042'], tags: ['VIP', 'rush'] }, facts)).toBe(`Order 1042 (store-a): ${verb} “VIP” and “rush”`)
     const five = [1042, 1043, 1044, 1045, 1046].map(n => `gid://shopify/Order/${n}`)
     expect(e.itemLine({ orderIds: five, tags: ['VIP'] }, facts)).toBe(`Orders 1042, 1043, 1044, 1045, 1046 (store-a): ${verb} VIP`)
   })
@@ -358,15 +358,17 @@ describe('batch rows and titles (M3-U)', () => {
     const add = OPERATIONS['shopify.order.tag_add'] as OperationEntry<TagAddArgs>
     const rm = OPERATIONS['shopify.order.tag_remove'] as OperationEntry<TagAddArgs>
     const a = { orderIds: ['gid://shopify/Order/1042', 'gid://shopify/Order/1043'], tags: ['VIP', 'rush'] }
-    expect(add.itemRow!(a)).toEqual({ ref: 'Orders 1042, 1043', change: 'add VIP, rush' })
-    expect(rm.itemRow!(a)).toEqual({ ref: 'Orders 1042, 1043', change: 'remove VIP, rush' })
+    expect(add.itemRow!(a)).toEqual({ ref: 'Orders 1042, 1043', change: 'add “VIP” and “rush”' })
+    expect(rm.itemRow!(a)).toEqual({ ref: 'Orders 1042, 1043', change: 'remove “VIP” and “rush”' })
     expect(add.titleKey).toBe('$.tags')
-    expect(add.batchTitle!({ records: 450, units: 450 }, { orderIds: ['gid://shopify/Order/1'], tags: ['VIP'] })).toBe('Tag 450 orders as VIP')
-    expect(add.batchTitle!({ records: 1, units: 1 }, a)).toBe('Tag 1 order as VIP and rush')
-    expect(add.batchTitle!({ records: 1200, units: 1200 }, { orderIds: ['gid://shopify/Order/1'], tags: ['a', 'b', 'c'] })).toBe('Tag 1,200 orders as a, b and c')
+    expect(add.batchTitle!({ records: 450, units: 450 }, { orderIds: ['gid://shopify/Order/1'], tags: ['VIP'] })).toBe('Tag 450 orders as “VIP”')
+    expect(add.batchTitle!({ records: 1, units: 1 }, a)).toBe('Tag 1 order as “VIP” and “rush”')
+    expect(add.batchTitle!({ records: 1200, units: 1200 }, { orderIds: ['gid://shopify/Order/1'], tags: ['a', 'b', 'c'] })).toBe('Tag 1,200 orders as “a”, “b” and “c”')
     expect(add.batchTitle!({ records: 450, units: 450 }, null)).toBe('Add tags to 450 orders')
-    expect(rm.batchTitle!({ records: 12, units: 12 }, a)).toBe('Remove VIP and rush from 12 orders')
+    expect(rm.batchTitle!({ records: 12, units: 12 }, a)).toBe('Remove “VIP” and “rush” from 12 orders')
     expect(rm.batchTitle!({ records: 12, units: 12 }, null)).toBe('Remove tags from 12 orders')
+    // A tag named "and VIP" reads as one tag, not as a list joiner.
+    expect(add.batchTitle!({ records: 2, units: 2 }, { orderIds: ['gid://shopify/Order/1'], tags: ['and VIP', 'rush'] })).toBe('Tag 2 orders as “and VIP” and “rush”')
   })
   it('stock: the item, where and why, and the signed quantity; drafts: their products', () => {
     const restock = OPERATIONS['shopify.inventory.restock'] as OperationEntry<{ inventoryItemId: string; locationId: string; quantity: number; reason: string }>

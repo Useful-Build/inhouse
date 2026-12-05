@@ -85,7 +85,7 @@ describe('collecting (failure 1)', () => {
     const singles = await db.prepare("SELECT COUNT(*) AS n FROM outbox_actions WHERE kind = 'single' AND state = 'waiting'").first<{ n: number }>()
     expect(singles?.n).toBe(5)
     expect((await itemsOf(db, b.id)).map(i => [i.n, i.state, i.line])).toEqual([
-      [1, 'pending', 'Order 100 (store-a): add vip'], [2, 'pending', 'Order 101 (store-a): add vip'], [3, 'pending', 'Order 102 (store-a): add vip'],
+      [1, 'pending', 'Order 100 (store-a): add “vip”'], [2, 'pending', 'Order 101 (store-a): add “vip”'], [3, 'pending', 'Order 102 (store-a): add “vip”'],
     ])
     // Another chat has room for its own singles.
     expect((await ask(1, { chatId: 'c_ob_other' })).outcome).toBe('waiting')
@@ -109,7 +109,7 @@ describe('collecting (failure 1)', () => {
     expect(b).toMatchObject({ items_n: 35, scope_key: 'shop=store-a', coalesce_key: `shopify.order.tag_add|shopify:store|${SHOP_GEN}|shop=store-a` })
     expect(JSON.parse(b.scope_json)).toEqual({ shop: 'store-a' })
     // Each item keeps its own call: its own tag.
-    expect((await itemsOf(db, batchId)).slice(0, 2).map(i => i.line)).toEqual(['Order 206 (store-a): add t6', 'Order 207 (store-a): add t7'])
+    expect((await itemsOf(db, batchId)).slice(0, 2).map(i => i.line)).toEqual(['Order 206 (store-a): add “t6”', 'Order 207 (store-a): add “t7”'])
   })
 
   it('an operation that never collects is refused `too_many_waiting` at its 6th waiting card', async () => {
@@ -441,7 +441,7 @@ describe('grant-backed batches and their units (failure 3)', () => {
     expect(r.action.tool_use_id).not.toBeNull()
     const uses = await db.prepare('SELECT units FROM permission_uses WHERE action_id = ?').bind(r.action.id).all<{ units: number }>()
     expect(uses.results).toEqual([{ units: 3 }])
-    expect((await itemsOf(db, r.action.id)).map(i => [i.n, i.records, i.line])).toEqual([[1, 1, 'Order 1 (store-a): add vip'], [2, 1, 'Order 2 (store-a): add vip'], [3, 1, 'Order 3 (store-a): add vip']])
+    expect((await itemsOf(db, r.action.id)).map(i => [i.n, i.records, i.line])).toEqual([[1, 1, 'Order 1 (store-a): add “vip”'], [2, 1, 'Order 2 (store-a): add “vip”'], [3, 1, 'Order 3 (store-a): add “vip”']])
   })
 
   it('a call over the bulk threshold is one exact card with the full list', async () => {
@@ -450,13 +450,13 @@ describe('grant-backed batches and their units (failure 3)', () => {
     if (r.outcome !== 'waiting') return
     const [card] = await cardsOf(db, [r.action], ME, now)
     // Stage 1 M3-U (N33): the title says what happens with its count; the first items come as rows too, with their heads.
-    expect(card).toMatchObject({ kind: 'exact', title: 'Tag 7 orders as vip', records: 7, batch: { itemCount: 7, totals: { records: 7, units: 7, unitsLabel: 'orders' } } })
+    expect(card).toMatchObject({ kind: 'exact', title: 'Tag 7 orders as “vip”', records: 7, batch: { itemCount: 7, totals: { records: 7, units: 7, unitsLabel: 'orders' } } })
     expect(card!.batch!.firstLines).toHaveLength(7)
     // A tag batch is a plain list: no column heads.
     expect(card!.batch!.heads).toBeUndefined()
-    expect(card!.batch!.firstRows).toEqual(Array.from({ length: 7 }, (_, k) => ({ ref: `Order ${k + 1}`, change: 'add vip' })))
+    expect(card!.batch!.firstRows).toEqual(Array.from({ length: 7 }, (_, k) => ({ ref: `Order ${k + 1}`, change: 'add “vip”' })))
     const page = await outboxStore({ db }).items(ME, r.action.id, { after: 0 })
-    expect(page).toEqual({ page: { items: Array.from({ length: 7 }, (_, k) => ({ n: k + 1, line: `Order ${k + 1} (store-a): add vip`, row: { ref: `Order ${k + 1}`, change: 'add vip' }, state: 'pending' })) } })
+    expect(page).toEqual({ page: { items: Array.from({ length: 7 }, (_, k) => ({ n: k + 1, line: `Order ${k + 1} (store-a): add “vip”`, row: { ref: `Order ${k + 1}`, change: 'add “vip”' }, state: 'pending' })) } })
   })
 
   it('a failed item gives its units back once; an item that went out never does; the rest stopped by a revoke go back once', async () => {

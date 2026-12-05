@@ -303,6 +303,12 @@ describe('PR 911 review round 1: what hid on the card, or blew it up, is refused
     for (const n of [0x00, 0x08, 0x0b, 0x0c, 0x0d, 0x1f, 0x7f, 0x80, 0x85, 0x9f, 0x2028, 0x2029]) expect(mcpArgsRefusal({ t: `x${cp(n)}y` }), n.toString(16)).toBe('control_chars')
   })
 
+  it('a carriage return passes only as part of a CRLF; a lone one is refused, in a value or a name', () => {
+    expect(mcpArgsRefusal({ t: 'a\r\nb\r\n\r\nc' })).toBeNull()
+    for (const t of ['a\rb', 'a\r', '\r', 'a\r\r\nb', 'a\n\rb']) expect(mcpArgsRefusal({ t }), JSON.stringify(t)).toBe('control_chars')
+    expect(mcpArgsRefusal({ ['a\rb']: 1 })).toBe('control_chars')
+  })
+
   it('7 combining marks in a row pass; 8 are refused, in a value or a name', () => {
     expect(mcpArgsRefusal({ t: `e${MARK.repeat(7)} and o${MARK.repeat(7)}` })).toBeNull()
     expect(mcpArgsRefusal({ t: `e${MARK.repeat(8)}` })).toBe('stacked_marks')
