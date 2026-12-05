@@ -21,6 +21,7 @@ import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSche
 import { TeamRequestCreateInputSchema, TeamRequestRecordSchema, TeamRequestWithdrawInputSchema, TeamRequestsListSchema } from '../../../shared/contract/team-requests'
 import { RoutineEnabledInputSchema, RoutineRevInputSchema, RoutineRunAnswerSchema, RoutineRunHistorySchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../../shared/contract/routines'
 import { SetAsideBodySchema, TodayAnswerSchema, TodayAsideSchema } from '../../../shared/contract/today'
+import type { TodayAnswer } from '../../../shared/contract/today'
 import { z } from 'zod'
 import { ChatIdsInputSchema, ChatListSchema, ChatPageSchema, ChatPinInputSchema, ChatRenameInputSchema, ChatSummarySchema } from '../../../shared/contract/chats'
 import { ModelModeSchema } from '../../../shared/contract/model'
@@ -39,6 +40,17 @@ import {
   ConfirmToolsInputSchema, ConfirmToolsResultSchema, ConnectionCredentialInputSchema, ConnectionDetailSchema, ConnectionSignInStartSchema, ConnectionToolsAnswerSchema,
   DetectAnswerSchema, DetectInputSchema, PrepareConnectionInputSchema,
 } from '../../../shared/contract/connections'
+
+/**
+ * Route 57 as the client reads it: the server's strict `TodayAnswerSchema` with unknown keys dropped, not refused, at
+ * every object level. The app reloads only when a chunk fails to load, so a tab open across a deploy that adds a key
+ * (as build 2 added `newAt` and `check`) would otherwise fail every Today read until a reload. The server stays strict.
+ */
+export const TodayAnswerReadSchema: z.ZodType<TodayAnswer> = z.object({
+  ...TodayAnswerSchema.shape,
+  aside: z.record(z.string(), z.object(TodayAsideSchema.shape)),
+  check: z.object(TodayAnswerSchema.shape.check.shape),
+})
 
 /** What each route answers with. */
 export const ANSWERS = {
@@ -62,7 +74,7 @@ export const ANSWERS = {
   // P4 (W2): the Routines page (routes 52 to 56), and route 86.
   routines: RoutinesListSchema, routineState: RoutineStateSchema, routineRun: RoutineRunAnswerSchema, routineRuns: RoutineRunHistorySchema,
   // P4 (W3): Today (routes 57 and 58).
-  today: TodayAnswerSchema, todayAside: TodayAsideSchema,
+  today: TodayAnswerReadSchema, todayAside: TodayAsideSchema,
   // P5 (W4): the Slack notice channels, routes 73 to 75.
   notifyChannels: NotifyChannelListSchema, availableChannels: AvailableChannelsSchema,
   // P6a (W3): the skills list (route 79); a skill's instructions (route 84) and a deleted brand skill (route 85).

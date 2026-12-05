@@ -28,6 +28,12 @@ export type OrderNode = {
   returnStatus: string
   currentTotalPriceSet: MoneyBag
   totalRefundedSet: MoneyBag
+  /**
+   * The figure reads' fields (Today build 2). Optional: the live recording predates them, so a dataset without them
+   * answers the figure documents with RE_RECORD_NEEDED (server.ts) and every other operation as before.
+   */
+  totalPriceSet?: MoneyBag
+  test?: boolean
   currentSubtotalLineItemsQuantity: number
   lineItems: { nodes: LineNode[] }
   refunds: RefundNode[]
@@ -92,13 +98,16 @@ const list =
     ;(v as unknown[]).forEach((x, i) => c(x, `${p}[${i}]`))
   }
 const obj =
-  (shape: Record<string, Check>): Check =>
+  (shape: Record<string, Check>, optional: readonly string[] = []): Check =>
   (v, p) => {
     if (typeof v !== 'object' || v === null || Array.isArray(v)) bad(p, 'must be an object')
     const o = v as Record<string, unknown>
     for (const k of Object.keys(o)) if (!(k in shape)) bad(`${p}.${k}`, 'is not a known field')
     for (const [k, c] of Object.entries(shape)) {
-      if (!(k in o)) bad(`${p}.${k}`, 'is missing')
+      if (!(k in o)) {
+        if (optional.includes(k)) continue
+        bad(`${p}.${k}`, 'is missing')
+      }
       c(o[k], `${p}.${k}`)
     }
   }
@@ -116,6 +125,8 @@ const order = obj({
   returnStatus: str,
   currentTotalPriceSet: money,
   totalRefundedSet: money,
+  totalPriceSet: money,
+  test: bool,
   currentSubtotalLineItemsQuantity: int,
   lineItems: nodes(obj({ sku: nullable(str), title: str, currentQuantity: int, unfulfilledQuantity: int, originalUnitPriceSet: money })),
   refunds: list(
@@ -141,7 +152,7 @@ const order = obj({
       ),
     }),
   ),
-})
+}, ['totalPriceSet', 'test'])
 const product = obj({
   id: gid,
   title: str,

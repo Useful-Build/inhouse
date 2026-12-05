@@ -3,11 +3,15 @@
 //     `area`, `coverage` or gap, a wrong type) saves anyway, or a cosmetic overrun fails the whole result;
 //  2. a cut string is over its maximum, doesn't end with `…`, or splits a surrogate pair; a repeated key keeps the later item;
 //  3. a bad `since` fails the result (it must become null at save: the validator keeps it a string);
-//  4. 11 items, with or without the model's own `too_many`, aren't capped at 10 with the gap added.
+//  4. 11 items, with or without the model's own `too_many`, aren't capped at 10 with the gap added (Today build 2: only 8
+//     kinds exist and a repeated kind is dropped first, so 11 items never reach the cap);
+//  5. (Today build 2) a suffixed key (`low-stock-mc-low`) isn't put back to its kind, a slug that names no kind saves, a
+//     kind's area or severity drifts, or normalising twice changes the result again.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { MorningCheckResultSchema } from '../../shared/contract/today.ts'
-import { cut, normaliseResult } from './normalise.ts'
+import { MorningCheckResultSchema, PROBLEM_KEYS, PROBLEM_KINDS } from '../../shared/contract/today.ts'
+import type { ProblemKey } from '../../shared/contract/today.ts'
+import { cut, kindOf, normaliseResult } from './normalise.ts'
 
 const item = (key: string, over: Record<string, unknown> = {}) => ({
   key, sev: '#b23c22', area: 'Orders', title: 'Late orders', sub: '4 orders are past their ship date', cost: { minor: 119000, currency: 'USD' },
@@ -24,7 +28,7 @@ const ok = (raw: unknown) => {
 
 describe('structural errors are invalid_result', () => {
   it('accepts the valid literal as it is', () => {
-    expect(ok(result())).toEqual({ result: result(), counts: { truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0 } })
+    expect(ok(result())).toEqual({ result: result(), counts: { truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0 } })
   })
   const MUTATIONS: [string, (r: ReturnType<typeof result>) => unknown][] = [
     ['not an object', () => 'text'],
@@ -37,8 +41,10 @@ describe('structural errors are invalid_result', () => {
     ['a decimal minor', () => result({ items: [item('late-orders', { cost: { minor: 12.5, currency: 'USD' } })] })],
     ['a minor as text', () => result({ items: [item('late-orders', { cost: { minor: '1190', currency: 'USD' } })] })],
     ['a lowercase currency', () => result({ items: [item('late-orders', { cost: { minor: 1, currency: 'usd' } })] })],
-    ['an unknown sev', () => result({ items: [item('late-orders', { sev: 'red' })] })],
-    ['an unknown area', () => result({ items: [item('late-orders', { area: 'Staff' })] })],
+    ['an unknown sev on a slug that names no kind', () => result({ items: [item('stuck-carts', { sev: 'red' })] })],
+    ['a slug that names no kind', () => result({ items: [item('stuck-carts')] })],
+    ['a kind with a prefix, not a suffix', () => result({ items: [item('mc-low-stock')] })],
+    ['a kind joined without a hyphen', () => result({ items: [item('low-stockx')] })],
     ['an unknown coverage', () => result({ coverage: 'partial' })],
     ['an unknown gap', () => result({ gaps: ['payments'] })],
     ['the server-only gap sent by the model', () => result({ gaps: ['too_many'] })],
@@ -72,12 +78,12 @@ describe('cosmetic overruns are fixed and counted', () => {
     const r = ok(result({ items: [item('late-orders', { cost: { minor: 1, currency: 'GBP' } })] }))
     expect(r.result.items).toHaveLength(1)
     expect(r.result.items[0].cost).toBeNull()
-    expect(r.counts).toEqual({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 1 })
+    expect(r.counts).toEqual({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 1, rekeyed: 0, corrected: 0 })
   })
   it('cuts a 121-character title to 119 characters and an ellipsis', () => {
     const r = ok(result({ items: [item('late-orders', { title: 'a'.repeat(121) })] }))
     expect(r.result.items[0].title).toBe(`${'a'.repeat(119)}…`)
-    expect(r.counts).toEqual({ truncated: 1, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0 })
+    expect(r.counts).toEqual({ truncated: 1, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0 })
   })
   it('drops a found row that is not a pair, and keeps the first 6 rows and the first 10 sources', () => {
     const found = [['a', '1'], ['b', '2', '3'], ['c'], ['d', '4'], ['e', '5'], ['f', '6'], ['g', '7'], ['h', '8'], ['i', '9']]
@@ -86,26 +92,70 @@ describe('cosmetic overruns are fixed and counted', () => {
     expect(r.result.items[0].found).toEqual([['a', '1'], ['d', '4'], ['e', '5'], ['f', '6'], ['g', '7'], ['h', '8']])
     expect(r.result.items[0].sources.map(s => s.n)).toEqual(['#0', '#1', '#2', '#3', '#4', '#5', '#6', '#7', '#8', '#9'])
     // 2 bad rows, 1 row past 6 (7 pairs left), 2 sources past 10.
-    expect(r.counts).toEqual({ truncated: 0, dropped: 5, deduped: 0, overflow: 0, costsRemoved: 0 })
+    expect(r.counts).toEqual({ truncated: 0, dropped: 5, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0 })
   })
   it('keeps the first of a repeated key', () => {
     const r = ok(result({ items: [item('late-orders', { title: 'first' }), item('low-stock'), item('late-orders', { title: 'second' })] }))
     expect(r.result.items.map(i => [i.key, i.title])).toEqual([['late-orders', 'first'], ['low-stock', 'Late orders']])
     expect(r.counts.deduped).toBe(1)
   })
-  it('keeps the first 10 of 11 items and makes the result incomplete with the gap too_many', () => {
-    const items = Array.from({ length: 11 }, (_, i) => item(`k-${i}`))
+  it('11 items of the 8 kinds: the repeats drop before the cap, so nothing overflows and the result stays complete', () => {
+    const kinds: ProblemKey[] = [...PROBLEM_KEYS, 'late-orders', 'oversold', 'low-stock']
+    const items = kinds.map(k => item(k, { area: PROBLEM_KINDS[k].area, sev: PROBLEM_KINDS[k].sevs[0] }))
     const r = ok(result({ items, gaps: ['refunds'] }))
-    expect(r.result.items.map(i => i.key)).toEqual(Array.from({ length: 10 }, (_, i) => `k-${i}`))
-    expect(r.result).toMatchObject({ coverage: 'incomplete', gaps: ['refunds', 'too_many'] })
-    expect(r.counts).toEqual({ truncated: 0, dropped: 0, deduped: 0, overflow: 1, costsRemoved: 0 })
+    expect(r.result.items.map(i => i.key)).toEqual([...PROBLEM_KEYS])
+    expect(r.result).toMatchObject({ coverage: 'complete', gaps: ['refunds'] })
+    expect(r.counts).toEqual({ truncated: 0, dropped: 0, deduped: 3, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0 })
   })
-  it('does not count a duplicate toward the cap', () => {
-    const items = [...Array.from({ length: 10 }, (_, i) => item(`k-${i}`)), item('k-0')]
-    const r = ok(result({ items }))
-    expect(r.counts).toEqual({ truncated: 0, dropped: 0, deduped: 1, overflow: 0, costsRemoved: 0 })
-    expect(r.result.coverage).toBe('complete')
+  it('the cap itself (unreachable at 10 since build 2, reached here at 3): past it the items are cut, counted and the result is incomplete with too_many', () => {
+    const raw = result({ gaps: ['refunds'], items: ['late-orders', 'oversold', 'refund-spike', 'low-stock', 'out-of-stock'].map(k => item(k, { area: PROBLEM_KINDS[k as ProblemKey].area, sev: PROBLEM_KINDS[k as ProblemKey].sevs[0] })) })
+    const r = normaliseResult(raw, 'USD', 3)
+    if ('invalid' in r) throw new Error('expected a valid result')
+    expect(r.ok.counts.overflow).toBe(2)
+    expect(r.ok.result.items.map(i => i.key)).toEqual(['late-orders', 'oversold', 'refund-spike'])
+    expect(r.ok.result).toMatchObject({ coverage: 'incomplete', gaps: ['refunds', 'too_many'] })
+    expect(ok(raw).counts.overflow).toBe(0)
   })
+
+  it('puts a suffixed key back to its kind and counts it; the longest kind wins; the kind then dedupes', () => {
+    const r = ok(result({ items: [item('low-stock-mc-low', { area: 'Stock', sev: '#b97a14' }), item('late-orders-red'), item('low-stock-mc-2', { area: 'Stock', sev: '#b97a14' })] }))
+    expect(r.result.items.map(i => i.key)).toEqual(['low-stock', 'late-orders'])
+    expect(r.counts).toMatchObject({ rekeyed: 3, deduped: 1, corrected: 0 })
+    expect(kindOf('out-of-stock-x')).toBe('out-of-stock')
+    expect(kindOf('returns-not-restocked-1')).toBe('returns-not-restocked')
+    expect(kindOf('stock')).toBeNull()
+    expect(kindOf('open-returns-not-restocked')).toBe('returns-not-restocked')
+    expect(kindOf('open-returns-2')).toBe('open-returns')
+    expect(kindOf('mc-low-stock')).toBeNull()
+    expect(kindOf('slow-stock')).toBeNull()
+  })
+  it("sets a kind's area and a severity it doesn't take to the kind's, counted once each", () => {
+    const r = ok(result({ items: [item('oversold', { area: 'Orders', sev: '#b97a14' }), item('late-orders', { area: 'Money', sev: '#b97a14' }), item('unpaid-orders', { area: 'Money', sev: 'red' })] }))
+    expect(r.result.items.map(i => [i.key, i.area, i.sev])).toEqual([['oversold', 'Stock', '#b23c22'], ['late-orders', 'Orders', '#b97a14'], ['unpaid-orders', 'Money', '#b97a14']])
+    expect(r.counts.corrected).toBe(4)
+  })
+
+  const anyItem = fc.record({
+    key: fc.oneof(fc.constantFrom(...PROBLEM_KEYS), fc.tuple(fc.constantFrom(...PROBLEM_KEYS), fc.stringMatching(/^[a-z0-9]{1,6}$/)).map(([k, x]) => `${k}-${x}`)),
+    area: fc.constantFrom('Orders', 'Stock', 'Money'),
+    sev: fc.constantFrom('#b97a14', '#b23c22'),
+  })
+  test.prop([fc.array(anyItem, { maxLength: 12 })])('any mix of kinds and suffixes: one item per kind, each on its kind, and a second pass changes nothing', items => {
+    const once = ok(result({ items: items.map(i => item(i.key, { area: i.area, sev: i.sev })) }))
+    const keys = once.result.items.map(i => i.key)
+    expect(new Set(keys).size).toBe(keys.length)
+    for (const i of once.result.items) {
+      expect(i.area).toBe(PROBLEM_KINDS[i.key].area)
+      expect(PROBLEM_KINDS[i.key].sevs).toContain(i.sev)
+    }
+    // The kinds in order of their first appearance.
+    expect(keys).toEqual([...new Set(items.map(i => kindOf(i.key)))])
+    expect(once.counts.rekeyed).toBe(items.filter(i => !(PROBLEM_KEYS as readonly string[]).includes(i.key)).length)
+    const twice = ok(once.result)
+    expect(twice.result).toEqual(once.result)
+    expect(twice.counts).toEqual({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0 })
+  })
+
   it('cuts a long string with an astral character at the cut without splitting the pair', () => {
     expect(cut('a'.repeat(4) + '😀' + 'b', 6)).toBe('aaaa…')
     expect(cut('abc', 3)).toBe('abc')

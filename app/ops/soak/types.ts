@@ -29,9 +29,9 @@ export interface BellFacet {
   expectedIds: string[]
   /** Every `routine_failed` notice in the day. */
   failedNoticeIds: string[]
-  /** Each morning check slot that ended in the day: the items it saved and the `morning_check_found` notices that are its own. */
+  /** Each store check slot that ended in the day: the items it stored first and the check notices that are its own. */
   morning: { items: number; notices: number }[]
-  /** `morning_check_found` notices in the day that belong to no ended slot of the day. */
+  /** Check notices (`morning_check_found`, `check_found_later`) in the day that belong to no ended slot of the day. */
   strayMorningNotices: number
 }
 

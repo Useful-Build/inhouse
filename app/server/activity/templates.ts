@@ -46,10 +46,11 @@ export const ACTIVITY_TEMPLATES = {
     text: 'A routine failed', why: 'It stopped with {code}', result: 'Nothing was saved', who: 'Your Inhouse agent',
     fields: { code: 'code' },
   },
-  // W3: the system routine's name is ours, so "Ran the morning check" is fine (p4-w2.md 8).
+  // W3: the system routine's name is ours, so "Ran the store check" is fine (p4-w2.md 8). Today build 2 renamed the check;
+  // the template id stays.
   morning_check_ran: {
     kind: 'read', source: 'routine-slot',
-    text: 'Ran the morning check and found {items:thing}', why: 'Its time came', result: 'Found {items}', who: 'Your Inhouse agent',
+    text: 'Ran the store check and found {items:thing}', why: 'Its time came', result: 'Found {items}', who: 'Your Inhouse agent',
     fields: { items: 'number' },
   },
   routine_made: {

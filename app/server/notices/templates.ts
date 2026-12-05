@@ -25,8 +25,13 @@ export const NOTICE_TEMPLATES: Readonly<Record<string, NoticeTemplate>> = {
   routine_failed: {
     source: 'routine-slot', text: 'A routine failed', who: 'Your Inhouse agent', fields: { code: 'code' },
   },
+  // The store check's first find of the day (the template id is from before the rename), then a later check's new finds
+  // only (Today build 2, dedupe rule 7): `items` counts the ids not yet stored for the date.
   morning_check_found: {
-    source: 'morning-check', text: 'The morning check found {items:thing}', who: 'Your Inhouse agent', fields: { items: 'number' },
+    source: 'morning-check', text: 'The store check found {items:thing}', who: 'Your Inhouse agent', fields: { items: 'number' },
+  },
+  check_found_later: {
+    source: 'morning-check', text: 'A later check found {items} new', who: 'Your Inhouse agent', fields: { items: 'number' },
   },
   // P8a F2: Shopify sent a privacy (compliance) request for this store. To the brand's admins; no field names the customer.
   privacy_data_request: {

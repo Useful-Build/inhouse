@@ -88,14 +88,14 @@ export interface RunnerEnv {
   beforeCase?(): Promise<string | null>
 }
 
-const ZERO: Fixed = { truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0 }
+const ZERO: Fixed = { truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0 }
 
 /** The inverse of `fixedWords` (server/today/words.ts): the normaliser's counts from a summary's tail. */
 export function parseFixed(text: string | null): Fixed {
   const inside = /\(fixed: ([^)]*)\)/.exec(text ?? '')?.[1]
   if (inside === undefined) return { ...ZERO }
   const n = (word: string) => Number(new RegExp(`(\\d+) ${word}`).exec(inside)?.[1] ?? 0)
-  return { truncated: n('cut'), dropped: n('dropped'), deduped: n('repeated'), overflow: n('over the cap'), costsRemoved: n('costs? removed') }
+  return { truncated: n('cut'), dropped: n('dropped'), deduped: n('repeated'), overflow: n('over the cap'), costsRemoved: n('costs? removed'), rekeyed: n('rekeyed'), corrected: n('corrected') }
 }
 
 interface StoredItem { key: string; sev: string; sources: { n: string }[] }
