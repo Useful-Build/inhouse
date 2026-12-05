@@ -1,14 +1,18 @@
 // Tests for the size tools: what counts (classify.mjs), the diff reader (numstat.mjs), the PR size gate (pr-size.mjs) and
 // the weekly count (count.mjs). The gate's boundaries are tested just below, at and above each limit, then as properties.
-import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import fc from 'fast-check'
 import { parse } from 'yaml'
-import { describe, expect, test } from 'vitest'
+import { afterAll, describe, expect, test } from 'vitest'
 import { areaOf, generatedPatterns, isSecurityCore, makeClassifier, ratio, showRatio } from './classify.mjs'
 import { countFiles, countLines, fastestGrowing, renderMarkdown } from './count.mjs'
 import { renderKnip } from './knip-summary.mjs'
 import { parseNumstat } from './numstat.mjs'
-import { CORE_RATIO_LIMIT, HARD_LIMIT, LARGE_PR_LABEL, RATIO_LIMIT, SOFT_LIMIT, judge, renderSummary } from './pr-size.mjs'
+import { CORE_RATIO_LIMIT, HARD_LIMIT, LARGE_PR_LABEL, RATIO_FLOOR, RATIO_LIMIT, SOFT_LIMIT, attributesAtBase, judge, parseLabels, renderSummary, run } from './pr-size.mjs'
 
 const REPO_ATTRIBUTES = readFileSync(new URL('../../../.gitattributes', import.meta.url), 'utf8')
 const classify = makeClassifier(REPO_ATTRIBUTES)
@@ -35,6 +39,14 @@ describe('classify', () => {
     ['app/hub/oauth/testing/h0-core.ts', 'test', 'hub'],
     ['app/vite.config.ts', 'product', '(app root)'],
     ['tools/thing.mjs', 'product', 'tools'],
+    ['app/server/public/serve.ts', 'product', 'server'],
+    ['app/public/theme-init.js', 'product', 'public'],
+    ['app/ops/coverage/chat-watch-connectors/a.ts', 'product', 'ops'],
+    ['app/src/gen/x.ts', 'product', 'src'],
+    ['app/src/out/x.ts', 'product', 'src'],
+    ['app/src/x.gen.ts', 'product', 'src'],
+    ['app/src/dist/x.ts', 'product', 'src'],
+    ['app/hub/globals.d.ts', 'product', 'hub'],
   ])('%s is %s code in area %s', (path, kind, area) => {
     expect(classify(path)).toEqual({ kind, area })
   })
@@ -46,23 +58,31 @@ describe('classify', () => {
     ['app/src/data.json', 'not-code'],
     ['app/dist/index.js', 'excluded'],
     ['app/node_modules/x/index.js', 'excluded'],
-    ['app/public/app.js', 'excluded'],
-    ['app/worker-configuration.d.ts', 'declaration'],
-    ['app/src/vendor.min.js', 'generated'],
-    ['app/src/api.generated.ts', 'generated'],
+    ['app/hub/dist/index.js', 'excluded'],
+    ['app/worker-configuration.d.ts', 'attributes'],
+    ['app/runner/image/lib/chart.umd.min.js', 'attributes'],
+    ['app/src/ui/icon-manifest.ts', 'attributes'],
     ['app/test/upstreams/shopify/recordings/fixture/dataset.ts', 'attributes'],
-    ['app/hub/worker-configuration.d.ts', 'declaration'],
+    ['app/hub/worker-configuration.d.ts', 'attributes'],
   ])('%s is not counted (%s)', (path, reason) => {
     expect(classify(path)).toMatchObject({ kind: 'skip', reason })
   })
-  test('the repo\'s .gitattributes marks the recorded dataset and the 4 worker-configuration files, and nothing else', () => {
-    expect(generatedPatterns(REPO_ATTRIBUTES).sort()).toEqual([
-      'app/hub/worker-configuration.d.ts',
-      'app/runner/harness/worker-configuration.d.ts',
-      'app/server/worker-configuration.d.ts',
-      'app/test/upstreams/shopify/recordings/fixture/dataset.ts',
-      'app/worker-configuration.d.ts',
-    ])
+  const REPO_GENERATED = [
+    'app/hub/worker-configuration.d.ts',
+    'app/runner/harness/worker-configuration.d.ts',
+    'app/runner/image/lib/chart.umd.min.js',
+    'app/server/worker-configuration.d.ts',
+    'app/src/ui/icon-manifest.ts',
+    'app/test/upstreams/shopify/recordings/fixture/dataset.ts',
+    'app/worker-configuration.d.ts',
+  ]
+  test('the repo\'s .gitattributes marks the recorded dataset, the 4 worker-configuration files, the icon manifest and the vendored chart bundle, and nothing else', () => {
+    expect(generatedPatterns(REPO_ATTRIBUTES).sort()).toEqual(REPO_GENERATED)
+  })
+  test('in the real tracked tree the only skipped code files are the ones .gitattributes lists', () => {
+    const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: fileURLToPath(new URL('../../../', import.meta.url)), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\0').filter(Boolean)
+    const skipped = tracked.filter(p => /\.(?:[cm]?[jt]s|[jt]sx)$/.test(p) && classify(p).kind === 'skip')
+    expect(skipped.sort()).toEqual(REPO_GENERATED)
   })
   test('the other recorded and fixture datasets stay counted: they are hand-written', () => {
     expect(classify('app/test/upstreams/shopify/recordings/hand/dataset.ts').kind).toBe('test')
@@ -80,7 +100,23 @@ describe('classify', () => {
     expect(c('rec/a/b/out.ts').reason).toBe('attributes')
     expect(c('other/rec/out.ts').kind).toBe('product')
   })
-  test.each(['/a/b.ts linguist-generated', 'a/[ab].ts linguist-generated', 'a/?.ts linguist-generated', '"a b.ts" linguist-generated'])(
+  test('other attribute lines are ignored, whatever their patterns look like', () => {
+    const text = ['*.[ch] text', '/docs/** export-ignore', '"a b.ts" eol=lf', '!weird binary', 'a?.ts -diff', '*.png binary', 'real.ts linguist-generated', '*.[ch] linguist-language=C'].join('\n')
+    expect(generatedPatterns(text)).toEqual(['real.ts'])
+    expect(makeClassifier(text)('real.ts').reason).toBe('attributes')
+  })
+  test('regex characters in a pattern match literally, only * is a wildcard', () => {
+    const c = makeClassifier('a/b+c(1)$.ts linguist-generated\na/x{2}|y^.ts linguist-generated\n*.snap.ts linguist-generated\n')
+    expect(c('a/b+c(1)$.ts').reason).toBe('attributes')
+    expect(c('a/bbc1.ts').kind).toBe('product')
+    expect(c('a/bc(1)$.ts').kind).toBe('product')
+    expect(c('a/x{2}|y^.ts').reason).toBe('attributes')
+    expect(c('a/xx.ts').kind).toBe('product')
+    expect(c('deep/f.snap.ts').reason).toBe('attributes')
+    expect(c('deep/fXsnap.ts').kind).toBe('product')
+    expect(c('deep/f.snapXts.ts').kind).toBe('product')
+  })
+  test.each(['/a/b.ts linguist-generated', 'a/[ab].ts linguist-generated', 'a/?.ts linguist-generated', '"a b.ts" linguist-generated', 'a\\b.ts linguist-generated=true', 'a/[ab].ts -linguist-generated'])(
     '.gitattributes: %s throws instead of silently matching nothing', line => {
       expect(() => generatedPatterns(line)).toThrow(/can't read the pattern/)
     })
@@ -124,12 +160,12 @@ describe('numstat', () => {
 })
 
 describe('the PR size gate: limits', () => {
-  // Product lines just below, at and above each limit. "Over" the limit warns or fails; "at" it is still fine.
+  // Added product lines just below, at and above each limit. "Over" the limit warns or fails; "at" it is still fine.
   test.each([
     [0, 'ok', false], [SOFT_LIMIT - 1, 'ok', false], [SOFT_LIMIT, 'ok', false], [SOFT_LIMIT + 1, 'soft', false],
     [HARD_LIMIT - 1, 'soft', false], [HARD_LIMIT, 'soft', false], [HARD_LIMIT + 1, 'hard', true],
     [HARD_LIMIT + 1000, 'hard', true],
-  ])('%i product lines: %s (fails: %s)', (lines, level, fails) => {
+  ])('%i added product lines: %s (fails: %s)', (lines, level, fails) => {
     const r = judged([entry(PRODUCT, lines)])
     expect(r.product).toBe(lines)
     expect(r.level).toBe(level)
@@ -146,31 +182,56 @@ describe('the PR size gate: limits', () => {
     // Another label, or the name in another case, is not the exception.
     expect(judged([entry(PRODUCT, HARD_LIMIT + 1)], ['Large-PR', 'large']).level).toBe('hard')
   })
-  test('added and deleted lines both count, split across files', () => {
+  test('a label whose name merely contains large-pr and a comma does not grant the bypass', () => {
+    expect(judged([entry(PRODUCT, HARD_LIMIT + 1)], ['scope, large-pr']).level).toBe('hard')
+    expect(judged([entry(PRODUCT, HARD_LIMIT + 1)], ['large-pr, scope']).failures).toHaveLength(1)
+    // Through the labels reader too: the comma stays inside one name.
+    expect(parseLabels('["scope, large-pr","bug"]')).toEqual(['scope, large-pr', 'bug'])
+    expect(judged([entry(PRODUCT, HARD_LIMIT + 1)], parseLabels('["scope, large-pr"]')).level).toBe('hard')
+  })
+  test('only added lines count: deleted lines are shown in their own column and never count', () => {
     const r = judged([entry('app/src/a.ts', 200, 100), entry('app/src/b.ts', 50, 51)])
-    expect(r.product).toBe(401)
-    expect(r.level).toBe('soft')
+    expect(r).toMatchObject({ product: 250, level: 'ok' })
+    expect(r.groups.other).toMatchObject({ product: 250, productDeleted: 151 })
+    expect(judged([entry('app/src/a.ts', SOFT_LIMIT + 1, 0)]).level).toBe('soft')
+    expect(judged([entry('app/src/a.ts', SOFT_LIMIT, 5000)]).level).toBe('ok')
+    expect(judged([entry('app/src/a.ts', HARD_LIMIT, 5000)]).level).toBe('soft')
+    expect(judged([entry('app/src/a.ts', HARD_LIMIT + 1, 5000)]).level).toBe('hard')
+  })
+  test('a delete-heavy PR passes quietly, and its deletions show in the summary', () => {
+    const r = judged([entry('app/src/a.ts', 120, 900), entry('app/src/b.ts', 0, 549), entry('app/src/a.test.ts', 40, 300)])
+    expect(r).toMatchObject({ product: 120, test: 40, level: 'ok', warnings: [], failures: [] })
+    expect(r.groups.other).toMatchObject({ productDeleted: 1449, testDeleted: 300 })
+    expect(renderSummary(r)).toContain('| All | 120 | 1449 | 40 | 300 | 0.33 |')
   })
   test('test lines never count against the product limit', () => {
     const r = judged([entry(TEST, 5000), entry(PRODUCT, SOFT_LIMIT)])
     expect(r).toMatchObject({ product: SOFT_LIMIT, test: 5000, level: 'ok' })
   })
-  test('generated files, recorded data, declarations, lockfiles and docs are not counted, and are shown apart', () => {
+  test('recorded and generated files (from .gitattributes), lockfiles and docs are not counted, and are shown apart', () => {
     const r = judged([
       entry(PRODUCT, SOFT_LIMIT),
       entry('app/test/upstreams/shopify/recordings/fixture/dataset.ts', 20000),
       entry('app/worker-configuration.d.ts', 3000),
-      entry('app/src/x.generated.ts', 70),
+      entry('app/runner/image/lib/chart.umd.min.js', 70),
       entry('app/package-lock.json', 900),
       entry('docs/plan.md', 400),
     ])
     expect(r).toMatchObject({ product: SOFT_LIMIT, test: 0, level: 'ok', notCounted: { generated: 23070, other: 1300 } })
   })
-  test('a pure move adds nothing; a move with edits counts the edits; a plain edit of the same size does count', () => {
+  test.each([
+    'app/src/gen/x.ts', 'app/src/out/x.ts', 'app/src/x.gen.ts', 'app/src/x.generated.ts', 'app/src/build/x.ts', 'app/src/vendor/x.ts',
+    'app/src/coverage/x.ts', 'app/src/dist/x.ts', 'app/src/public/x.ts', 'app/src/x.min.js', 'app/src/types.d.ts',
+    'app/server/public/serve.ts', 'app/public/theme-init.js', 'app/ops/coverage/chat-watch-connectors/a.ts',
+  ])('%s counts: nothing but .gitattributes makes a file generated', path => {
+    expect(judged([entry(path, 900)])).toMatchObject({ level: expect.stringMatching(/^(hard|hard-labelled)$/) })
+    expect(classify(path).kind).not.toBe('skip')
+  })
+  test('a pure move adds nothing; a move with edits counts the added lines; a plain addition of the same size does count', () => {
     const moved = judged([entry('app/src/new/big.ts', 0, 0, { oldPath: 'app/src/old/big.ts' })])
     expect(moved).toMatchObject({ product: 0, moved: 1, level: 'ok' })
     const movedAndEdited = judged([entry('app/src/new/big.ts', 30, 10, { oldPath: 'app/src/old/big.ts' })])
-    expect(movedAndEdited).toMatchObject({ product: 40, moved: 0 })
+    expect(movedAndEdited).toMatchObject({ product: 30, moved: 0 })
     expect(judged([entry('app/src/new/big.ts', 900)]).level).toBe('hard')
   })
   test('a binary file adds nothing', () => {
@@ -184,18 +245,24 @@ describe('the PR size gate: limits', () => {
 describe('the PR size gate: ratio warning', () => {
   const ratioWarnings = r => r.warnings.filter(w => w.startsWith('Test lines'))
   test.each([
-    // [product, test, expected warning]; the limit is 2.0 outside the core. At the limit is quiet.
-    [100, 199, false], [100, 200, false], [100, 201, true], [1, 3, true],
+    // [added product, added test, warns]. Outside the core the limit is 2.0 and at the limit is quiet; below 50 product
+    // lines the ratio never warns.
+    [49, 1000, false], [50, 100, false], [50, 101, true], [50, 99, false], [100, 199, false], [100, 200, false], [100, 201, true],
   ])('outside the core: %i product, %i test lines, warns: %s', (p, t, warns) => {
     const r = judged([entry(PRODUCT, p), entry(TEST, t)])
     expect(ratioWarnings(r)).toHaveLength(warns ? 1 : 0)
     expect(r.failures).toEqual([])
   })
   test.each([
-    [100, 299, false], [100, 300, false], [100, 301, true], [100, 250, false],
+    [49, 1000, false], [50, 150, false], [50, 151, true], [100, 299, false], [100, 300, false], [100, 301, true],
   ])('inside the core: %i product, %i test lines, warns: %s (limit 3.0)', (p, t, warns) => {
     const r = judged([entry(CORE_PRODUCT, p), entry(CORE_TEST, t)])
     expect(ratioWarnings(r)).toHaveLength(warns ? 1 : 0)
+  })
+  test('the floor is per side: 49 core product lines stay quiet while 50 elsewhere warn, and the other way round', () => {
+    expect(ratioWarnings(judged([entry(CORE_PRODUCT, 49), entry(CORE_TEST, 5000), entry(PRODUCT, 50), entry(TEST, 101)]))).toHaveLength(1)
+    expect(ratioWarnings(judged([entry(CORE_PRODUCT, 50), entry(CORE_TEST, 151), entry(PRODUCT, 49), entry(TEST, 5000)]))).toHaveLength(1)
+    expect(ratioWarnings(judged([entry(CORE_PRODUCT, 49), entry(CORE_TEST, 5000), entry(PRODUCT, 49), entry(TEST, 5000)]))).toHaveLength(0)
   })
   test('the same 2.5 ratio warns outside the core and is quiet inside it', () => {
     expect(ratioWarnings(judged([entry(PRODUCT, 100), entry(TEST, 250)]))).toHaveLength(1)
@@ -208,25 +275,27 @@ describe('the PR size gate: ratio warning', () => {
   test('no product lines: the ratio is undefined and never warns, however many test lines', () => {
     const r = judged([entry(TEST, 5000), entry(CORE_TEST, 5000)])
     expect(ratioWarnings(r)).toEqual([])
-    expect(renderSummary(r)).toContain('| All | 0 | 10000 | undefined |')
+    expect(renderSummary(r)).toContain('| All | 0 | 0 | 10000 | 0 | undefined |')
     expect(renderSummary(r)).not.toMatch(/Infinity|NaN/)
   })
-  test('the limits are 2.0 and 3.0', () => {
-    expect([RATIO_LIMIT, CORE_RATIO_LIMIT]).toEqual([2, 3])
+  test('the limits are 2.0 and 3.0, the floor is 50', () => {
+    expect([RATIO_LIMIT, CORE_RATIO_LIMIT, RATIO_FLOOR]).toEqual([2, 3, 50])
   })
   test('the ratio warning never fails the check', () => {
-    expect(judged([entry(PRODUCT, 10), entry(TEST, 4000)]).failures).toEqual([])
+    expect(judged([entry(PRODUCT, 60), entry(TEST, 4000)]).failures).toEqual([])
   })
 })
 
 describe('the PR size gate: summary', () => {
-  test('shows product and test lines side by side, the status, and holds no file names', () => {
-    const r = judged([entry(PRODUCT, 500), entry(TEST, 700), entry('app/test/upstreams/shopify/recordings/fixture/dataset.ts', 9)])
+  test('shows added and deleted product and test lines side by side, the status and the unit, and holds no file names', () => {
+    const r = judged([entry(PRODUCT, 500, 30), entry(TEST, 700, 20), entry('app/test/upstreams/shopify/recordings/fixture/dataset.ts', 9)])
     const text = renderSummary(r)
-    expect(text).toContain('### PR size: 500 product lines, over the soft limit of 400')
-    expect(text).toContain('| All | 500 | 700 | 1.40 |')
-    expect(text).toContain('| Security core | 0 | 0 | undefined |')
+    expect(text).toContain('### PR size: 500 product lines added, over the soft limit of 400')
+    expect(text).toContain('| | Product added | Product deleted | Test added | Test deleted | Test / product |')
+    expect(text).toContain('| All | 500 | 30 | 700 | 20 | 1.40 |')
+    expect(text).toContain('| Security core | 0 | 0 | 0 | 0 | undefined |')
     expect(text).toContain('9 lines in generated and recorded files')
+    expect(text).toContain('blank ones')
     expect(text).not.toMatch(/thing\.ts|dataset/)
   })
   test('a failure says how to get past it', () => {
@@ -247,7 +316,7 @@ describe('the PR size gate: properties', () => {
   const files = fc.array(file, { maxLength: 12 })
   const labels = fc.subarray([LARGE_PR_LABEL, 'wasim-approved', 'bug'])
 
-  test('the level follows the product total exactly', () => {
+  test('the level follows the added product total exactly', () => {
     fc.assert(fc.property(files, labels, (entries, ls) => {
       const r = judged(entries, ls)
       const expected = r.product > HARD_LIMIT ? (ls.includes(LARGE_PR_LABEL) ? 'hard-labelled' : 'hard') : r.product > SOFT_LIMIT ? 'soft' : 'ok'
@@ -255,15 +324,21 @@ describe('the PR size gate: properties', () => {
       expect(r.failures.length > 0).toBe(expected === 'hard')
     }), { numRuns: 300 })
   })
-  test('the product total is the added plus deleted lines of the product files, and nothing else', () => {
+  test('the product total is the added lines of the product files, and nothing else', () => {
     fc.assert(fc.property(files, entries => {
-      const expected = entries.filter(e => classify(e.path).kind === 'product').reduce((n, e) => n + e.added + e.deleted, 0)
+      const expected = entries.filter(e => classify(e.path).kind === 'product').reduce((n, e) => n + e.added, 0)
       expect(judged(entries).product).toBe(expected)
     }), { numRuns: 300 })
   })
-  test('adding generated, recorded, lockfile or doc changes never changes the verdict', () => {
+  test('deleted lines never change the verdict', () => {
+    fc.assert(fc.property(files, fc.nat(100000), labels, (entries, more, ls) => {
+      const [a, b] = [judged(entries, ls), judged(entries.map(e => ({ ...e, deleted: e.deleted + more })), ls)]
+      expect([b.product, b.test, b.level, b.warnings, b.failures]).toEqual([a.product, a.test, a.level, a.warnings, a.failures])
+    }), { numRuns: 300 })
+  })
+  test('adding recorded, lockfile or doc changes never changes the verdict', () => {
     const noise = fc.array(fc.record({
-      path: fc.constantFrom('app/package-lock.json', 'docs/a.md', 'app/worker-configuration.d.ts', 'app/test/upstreams/shopify/recordings/fixture/dataset.ts', 'app/src/x.generated.ts'),
+      path: fc.constantFrom('app/package-lock.json', 'docs/a.md', 'app/worker-configuration.d.ts', 'app/test/upstreams/shopify/recordings/fixture/dataset.ts', 'app/src/ui/icon-manifest.ts'),
       added: fc.nat(100000), deleted: fc.nat(100000), binary: fc.constant(false),
     }), { maxLength: 6 })
     fc.assert(fc.property(files, noise, labels, (entries, extra, ls) => {
@@ -278,12 +353,20 @@ describe('the PR size gate: properties', () => {
       expect([b.product, b.test, b.level, b.failures]).toEqual([a.product, a.test, a.level, a.failures])
     }), { numRuns: 300 })
   })
-  test('more product lines never lower the level', () => {
+  test('more added product lines never lower the level', () => {
     const rank = { ok: 0, soft: 1, 'hard-labelled': 2, hard: 2 }
     fc.assert(fc.property(files, fc.nat(1500), labels, (entries, more, ls) => {
       const a = judged(entries, ls)
       const b = judged([...entries, entry(PRODUCT, more)], ls)
       expect(rank[b.level]).toBeGreaterThanOrEqual(rank[a.level])
+    }), { numRuns: 300 })
+  })
+  test('a ratio warning only ever comes from a side with at least 50 added product lines', () => {
+    fc.assert(fc.property(files, entries => {
+      const r = judged(entries)
+      const warned = r.warnings.filter(w => w.startsWith('Test lines'))
+      const eligible = [r.groups.core, r.groups.other].filter(g => g.product >= RATIO_FLOOR).length
+      expect(warned.length).toBeLessThanOrEqual(eligible)
     }), { numRuns: 300 })
   })
   test('the ratio is never infinite or NaN in the summary', () => {
@@ -296,6 +379,81 @@ describe('the PR size gate: properties', () => {
       expect(judged([entry(PRODUCT, SOFT_LIMIT)], ls).level).toBe('ok')
       expect(judged([entry(PRODUCT, HARD_LIMIT + 1)], ls).level).toBe(ls.includes(LARGE_PR_LABEL) ? 'hard-labelled' : 'hard')
     }), { numRuns: 100 })
+  })
+})
+
+describe('the PR size gate: labels', () => {
+  test('a JSON array of names', () => {
+    expect(parseLabels('[]')).toEqual([])
+    expect(parseLabels('["large-pr"]')).toEqual(['large-pr'])
+  })
+  test.each(['', 'large-pr', 'large-pr,bug', '{"a":1}', '["a", 1]', 'null', '[unclosed'])('%j is refused, not read as no labels', text => {
+    expect(() => parseLabels(text)).toThrow(/JSON array of label names/)
+  })
+  test('a missing PR_LABELS is refused too', () => {
+    expect(() => parseLabels(undefined)).toThrow(/JSON array of label names/)
+  })
+})
+
+describe('the PR size gate: rules come from the base commit', () => {
+  const GIT = ['-c', 'user.name=size-test', '-c', 'user.email=size-test@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'init.defaultBranch=main']
+  const dirs = []
+  afterAll(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true }) })
+  const git = (dir, ...args) => execFileSync('git', [...GIT, ...args], { cwd: dir, encoding: 'utf8' }).trim()
+  /** A repo with a base commit and a PR commit: each is { path: text } to write. Returns { dir, base, head }. */
+  function repo(baseFiles, prFiles) {
+    const dir = mkdtempSync(join(tmpdir(), 'size-gate-'))
+    dirs.push(dir)
+    git(dir, 'init', '-q')
+    const write = files => { for (const [p, text] of Object.entries(files)) { mkdirSync(join(dir, p, '..'), { recursive: true }); writeFileSync(join(dir, p), text) } }
+    write({ 'README.md': 'x\n', ...baseFiles })
+    git(dir, 'add', '-A')
+    git(dir, 'commit', '-q', '-m', 'base')
+    const base = git(dir, 'rev-parse', 'HEAD')
+    write(prFiles)
+    git(dir, 'add', '-A')
+    git(dir, 'commit', '-q', '--allow-empty', '-m', 'pr')
+    return { dir, base, head: git(dir, 'rev-parse', 'HEAD') }
+  }
+  const lines = n => `${Array.from({ length: n }, (_, i) => `export const v${i} = ${i}`).join('\n')}\n`
+
+  test("a PR's own new linguist-generated marker doesn't lower its count", () => {
+    const { dir, base, head } = repo({}, { 'app/src/screens/big.ts': lines(900), '.gitattributes': 'app/src/screens/** linguist-generated=true\n' })
+    const r = run({ root: dir, base, head, labels: [] })
+    expect(r).toMatchObject({ product: 900, level: 'hard' })
+    expect(r.notCounted.generated).toBe(0)
+  })
+  test("a marker that is already on the base does hide the file (that is what the list is for)", () => {
+    const { dir, base, head } = repo({ '.gitattributes': 'app/src/rec/data.ts linguist-generated=true\n' }, { 'app/src/rec/data.ts': lines(900) })
+    expect(run({ root: dir, base, head, labels: [] })).toMatchObject({ product: 0, level: 'ok', notCounted: { generated: 900 } })
+  })
+  test("a PR that removes a marker is still judged by the base's list", () => {
+    const { dir, base, head } = repo({ 'app/src/rec/data.ts': lines(5), '.gitattributes': 'app/src/rec/data.ts linguist-generated=true\n' }, { 'app/src/rec/data.ts': lines(900), '.gitattributes': '' })
+    expect(run({ root: dir, base, head, labels: [] }).product).toBe(0)
+  })
+  test('a base with no .gitattributes reads as an empty list', () => {
+    const { dir, base } = repo({}, { 'app/src/a.ts': lines(3) })
+    expect(attributesAtBase(dir, base)).toBe('')
+  })
+  test('a base with one returns its text', () => {
+    const { dir, base } = repo({ '.gitattributes': 'a.ts linguist-generated\n' }, {})
+    expect(attributesAtBase(dir, base)).toBe('a.ts linguist-generated\n')
+  })
+  test('any other git failure throws instead of reading as an empty list', () => {
+    const { dir, head } = repo({}, { 'app/src/a.ts': lines(3) })
+    expect(() => attributesAtBase(dir, '0'.repeat(40))).toThrow()
+    expect(() => attributesAtBase(dir, 'main')).toThrow(/full commit SHA/)
+    expect(() => attributesAtBase(join(dir, 'missing'), head)).toThrow()
+    expect(() => run({ root: dir, base: head, head: 'abc', labels: [] })).toThrow(/full commit SHA/)
+  })
+  test('moves and added lines through real git: a rename is free, an edit counts only its added lines', () => {
+    const { dir, base, head } = repo({ 'app/src/old/a.ts': lines(600), 'app/src/b.ts': lines(10) }, {})
+    git(dir, 'mv', 'app/src/old/a.ts', 'app/src/new-a.ts')
+    writeFileSync(join(dir, 'app/src/b.ts'), lines(25))
+    git(dir, 'add', '-A')
+    git(dir, 'commit', '-q', '-m', 'move')
+    expect(run({ root: dir, base: head, head: git(dir, 'rev-parse', 'HEAD'), labels: [] })).toMatchObject({ product: 15, moved: 1 })
+    expect(base).not.toBe(head)
   })
 })
 
@@ -312,8 +470,8 @@ describe('the weekly count', () => {
     expect(c.areas.get('src')).toMatchObject({ product: 40, test: 0, ratio: 0 })
     expect(c.areas.get('e2e')).toMatchObject({ product: 0, test: 60, ratio: null })
     expect(c.total).toMatchObject({ product: 140, test: 310 })
-    expect(c.skipped.attributes).toMatchObject({ files: 1, lines: 21000 })
-    expect(c.skipped.declaration).toMatchObject({ files: 1, lines: 9000 })
+    expect(c.skipped.attributes).toMatchObject({ files: 2, lines: 30000 })
+    expect(c.skipped.declaration).toBeUndefined()
     expect(c.skipped['not-code']).toBeUndefined()
   })
   test('the report names the recorded file, shows undefined ratios and holds no Infinity', () => {
@@ -391,7 +549,8 @@ describe('the workflows', () => {
     expect(gates.permissions).toEqual({ contents: 'read', 'pull-requests': 'read' })
     const step = gates.steps.find(s => s.name === 'PR size')
     expect(step.run).toContain('node app/scripts/size/pr-size.mjs')
-    expect(step.run).toContain('issues/$PR/labels')
+    expect(step.run).toContain("gh api \"repos/$REPO/pulls/$PR\" --jq '[.labels[].name]'")
+    expect(step.run).not.toMatch(/paste|issues\/\$PR\/labels/)
     expect(step['continue-on-error']).toBeUndefined()
     for (const s of gates.steps) expect(String(s.run ?? '')).not.toContain('${{')
     expect(gates.steps.findIndex(s => String(s.uses).startsWith('actions/checkout@'))).toBeLessThan(gates.steps.indexOf(step))

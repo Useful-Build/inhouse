@@ -59,7 +59,7 @@ const num = n => n.toLocaleString('en-US')
 
 export function renderMarkdown({ counts, growth, growthDays, head }) {
   const { areas, total, skipped } = counts
-  const out = [`## Repo size${head ? ` at \`${head.slice(0, 12)}\`` : ''}`, '', 'Hand-written code only: non-blank lines of TypeScript and JavaScript, comments included. Advisory.', '']
+  const out = [`## Repo size${head ? ` at \`${head.slice(0, 12)}\`` : ''}`, '', 'Hand-written code only: non-blank lines of TypeScript and JavaScript in the tree, comments included. Advisory. The PR size gate counts a PR\'s added lines as git does (blank lines included), so its figures are a different unit and aren\'t comparable to these.', '']
   out.push('### Lines per area', '', '| Area | Product | Test | Product files | Test files | Test / product |', '|---|---:|---:|---:|---:|---:|')
   const row = (name, t) => `| ${name} | ${num(t.product)} | ${num(t.test)} | ${num(t.productFiles)} | ${num(t.testFiles)} | ${showRatio(t.ratio)} |`
   for (const [name, t] of [...areas].sort((a, b) => b[1].product + b[1].test - (a[1].product + a[1].test))) out.push(row(name, t))
