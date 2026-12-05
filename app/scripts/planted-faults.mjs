@@ -76,10 +76,17 @@ export function parseInputs(env) {
 export const SQL_BROKE = /D1_ERROR|SQLITE_|syntax error|no such (column|table|function)|incomplete input/i
 
 /**
+ * A property's failure that is its oracle's: an expectation failed (`Got AssertionError: ...`, the oracles'
+ * `expect(problems).toEqual([])` among them) or the predicate returned false. build-support/prop-seed.ts puts the
+ * error in the message in this mode (includeErrorInReport). Any other error a property threw is a crash.
+ */
+export const ORACLE_FAILED = /\nGot (AssertionError: |error: Property failed by returning false)/
+
+/**
  * What each failed test in one Vitest json report says (#968 review): only an oracle failure catches a fault, a
- * property's (`Property failed after N tests`, its runs to catch) or a fixed test's failed expectation. A failure
- * from SQL the fault broke, a timeout, a test that threw anything else and a file that failed outside its tests are
- * `broken`: they say nothing about the checks, and a fault with one counts as missed.
+ * property's (`Property failed after N tests`, its runs to catch, with ORACLE_FAILED) or a fixed test's failed
+ * expectation. A failure from SQL the fault broke, a timeout, a property or test that threw anything else and a file
+ * that failed outside its tests are `broken`: they say nothing about the checks, and a fault with one counts as missed.
  */
 export function readReport(report) {
   const caught = []
@@ -96,7 +103,8 @@ export function readReport(report) {
       if (/Test timed out in/.test(message)) { broken.push(`${rel}: ${title}: timed out`); continue }
       if (SQL_BROKE.test(message)) { broken.push(`${rel}: ${title}: the planted SQL failed: ${SQL_BROKE.exec(message)[0]}`); continue }
       const m = /Property failed after (\d+) tests/.exec(message)
-      if (m) caught.push({ file: rel, title, runs: Number(m[1]) })
+      if (m && ORACLE_FAILED.test(message)) caught.push({ file: rel, title, runs: Number(m[1]) })
+      else if (m) broken.push(`${rel}: ${title}: the property crashed: ${/\nGot ([^\n]*)/.exec(message)?.[1] ?? '(no error in the message)'}`)
       else if (/AssertionError/.test(message)) caught.push({ file: rel, title, runs: null })
       else broken.push(`${rel}: ${title}: failed with no check failing: ${first}`)
     }

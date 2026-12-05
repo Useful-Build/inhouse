@@ -69,12 +69,15 @@ describe('the planted faults (CH-30)', () => {
     expect(() => readReached(out, 'skip-epoch')).toThrow(/printed/)
   })
 
-  it('reads a property\'s runs to catch, a fixed test\'s catch, a timeout and a file that broke outside its tests', () => {
+  it('reads a property\'s runs to catch (its oracle failing only), a fixed test\'s catch, a crash, a timeout and a file that broke outside its tests', () => {
     const report = {
       testResults: [
         {
           name: path.join(process.cwd(), FILES[1]), status: 'failed', assertionResults: [
-            { fullName: 'P holds every invariant over every kind of step', status: 'failed', failureMessages: ['Error: Property failed after 7 tests\n{ seed: 1, path: "6", endOnFailure: true }'] },
+            { fullName: 'P holds every invariant over every kind of step', status: 'failed', failureMessages: ['Error: Property failed after 7 tests\n{ seed: 1, path: "6", endOnFailure: true }\nCounterexample: [1]\nShrunk 0 time(s)\nGot AssertionError: expected [ \'P3: sending -> approved\' ] to deeply equal []'] },
+            { fullName: 'P returned false', status: 'failed', failureMessages: ['Error: Property failed after 3 tests\n{ seed: 1 }\nCounterexample: [1]\nShrunk 0 time(s)\nGot error: Property failed by returning false'] },
+            { fullName: 'P crashed', status: 'failed', failureMessages: ['Error: Property failed after 2 tests\n{ seed: 1 }\nCounterexample: [1]\nShrunk 0 time(s)\nGot TypeError: cannot read properties of undefined (reading \'AssertionError\')'] },
+            { fullName: 'P no error', status: 'failed', failureMessages: ['Error: Property failed after 2 tests\n{ seed: 1 }\nCounterexample: [1]'] },
             { fullName: 'P fixed examples', status: 'failed', failureMessages: ['AssertionError: expected 1 to be 2'] },
             { fullName: 'P slow', status: 'failed', failureMessages: ['Error: Test timed out in 25000ms.'] },
             { fullName: 'P fine', status: 'passed', failureMessages: [] },
@@ -89,9 +92,12 @@ describe('the planted faults (CH-30)', () => {
     const r = readReport(report)
     expect(r.caught).toEqual([
       { file: FILES[1], title: 'P holds every invariant over every kind of step', runs: 7 },
+      { file: FILES[1], title: 'P returned false', runs: 3 },
       { file: FILES[1], title: 'P fixed examples', runs: null },
     ])
     expect(r.broken).toEqual([
+      `${FILES[1]}: P crashed: the property crashed: TypeError: cannot read properties of undefined (reading 'AssertionError')`,
+      `${FILES[1]}: P no error: the property crashed: (no error in the message)`,
       `${FILES[1]}: P slow: timed out`,
       `${FILES[1]}: P bad sql: the planted SQL failed: D1_ERROR`,
       `${FILES[1]}: P bad sql fixed: the planted SQL failed: D1_ERROR`,

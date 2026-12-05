@@ -28,7 +28,9 @@ if (!/^-?\d{1,10}$/.test(raw) || seed < -(2 ** 31) || seed >= 2 ** 31) {
   throw new Error(`PROP_SEED must be a 32-bit integer, -2147483648 to 2147483647, as fast-check prints a seed; got ${JSON.stringify(raw)}`)
 }
 // The planted-fault check (CH-30) counts the runs a property needed to catch a planted bug, so it stops at the first
-// failure and doesn't shrink it (scripts/planted-faults.mjs reads `Property failed after N tests`).
+// failure and doesn't shrink it (scripts/planted-faults.mjs reads `Property failed after N tests`). It also puts the
+// property's error in the message (`Got AssertionError: ...`; fast-check otherwise keeps it in `cause`, which Vitest's
+// json report drops), so the check can tell an oracle's failure from a crash.
 const planted = (inject as (key: string) => unknown)('plantedFault')
 if (typeof planted !== 'string') throw new Error(`vitest.config.ts must provide plantedFault to every project; got ${JSON.stringify(planted)}`)
 // The deep tier (deep.yml, CH-28): a property that sets no count of its own (fast-check's default, 100) runs its share of
@@ -37,7 +39,7 @@ const mode = (inject as (key: string) => unknown)('propMode')
 if (typeof mode !== 'string' || !mode) throw new Error(`vitest.config.ts must provide propMode to every project; got ${JSON.stringify(mode)}`)
 const { tier, share } = JSON.parse(mode) as PropMode
 const deepRuns = tier === 'deep' ? { numRuns: Math.max(DEFAULT_RUNS, Math.ceil(DEEP_DRAWS / share.n)) } : {}
-const params: fc.Parameters<unknown> = { ...fc.readConfigureGlobal(), ...deepRuns, ...(planted ? { endOnFailure: true } : {}) }
+const params: fc.Parameters<unknown> = { ...fc.readConfigureGlobal(), ...deepRuns, ...(planted ? { endOnFailure: true, includeErrorInReport: true } : {}) }
 // One count a key: the file this setup file runs before (Vitest runs it again for every file) and the test running, or
 // `(collecting)` while the file's tests are defined (test.prop reads its seed then). The order is the file's own, so a
 // run's seed derives the same seeds every time.
