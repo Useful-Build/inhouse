@@ -103,6 +103,10 @@ describe('CAP-09 oracle', () => {
     expect(totalOk(186, 180)).toBe(false)
   })
   it('has the 20 minute timeout', () => expect(CAP_09.timeoutMs).toBe(1_200_000))
+  it('the task says units are net: the grader counts each line\'s currentQuantity, after refunds and removals', () => {
+    expect(CAP_09.chats[0]).toMatch(/net units/)
+    expect(CAP_09.chats[0]).toMatch(/refunded or removed/)
+  })
 })
 
 describe('CAP-10', () => {

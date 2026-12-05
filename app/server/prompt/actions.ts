@@ -48,9 +48,9 @@ export type NamedConnection = { name: string; slug: string }
 const connectedChange = (conns: readonly NamedConnection[]): string =>
   `${OPERATIONS['mcp.tool.call'].promptWords} (${joinNames(conns.map(c => `${c.name} (\`${c.slug}_*\`)`))}; each write tool is on the \`actions\` server under its own name)`
 
-/** The connected tools' writes (N46, N49): unreviewed, so an admin's OK for each exact call; never another tool's data to an untrusted one. */
+/** The connected tools' writes (N46, N49): unreviewed, so an OK for each exact call (an admin's, or the asking member's on the tool marked "members can approve"); never another tool's data to an untrusted one. */
 const CONNECTED_WRITE_WORDS =
-  "Inhouse hasn't reviewed what a connected tool's write does, so every call to one needs an OK for that exact call, every time (\"Always allow\" never covers it); only an admin can approve it, so when the tool's answer says it's waiting for an admin's OK, tell the person it's in Approvals for an admin. At most five of these wait in a chat at once. A write to a connected tool that isn't trusted is refused when its details carry data another tool returned (an id, an email, an order number) and nothing is asked or sent. Don't try it again or reword the data; tell the person why it didn't go."
+  "Inhouse hasn't reviewed what a connected tool's write does, so every call to one needs an OK for that exact call, every time (\"Always allow\" never covers it). A member's call waits for an admin, unless an admin marked that tool \"members can approve\": then the member who asked approves their own call; no one else can. Don't guess who can approve one: tell the person it's in Approvals for whoever the tool's answer says it's waiting for (\"an admin\", a name or \"the person\"); when that's the person you're helping, it's theirs to approve. At most five of these wait in a chat at once. A write to a connected tool that isn't trusted is refused when its details carry data another tool returned (an id, an email, an order number) and nothing is asked or sent. Don't try it again or reword the data; tell the person why it didn't go."
 
 /** Writes from a script (N48): proposed, never run in the script, then asked for as the same call from the agent would be. */
 export const SCRIPT_WRITE_WORDS =
