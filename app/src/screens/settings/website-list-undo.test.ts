@@ -61,9 +61,15 @@ test('Undo while a save is under way says to try again and writes nothing', asyn
   await act(async () => { removeB!.click(); await Promise.resolve() })
   fake.setSetting.mockClear()
   await act(async () => { undo(); await Promise.resolve() })
-  expect(told()).toEqual(['Still saving. Tap Undo again in a moment.'])
+  expect(told()).toEqual(['Still saving. Try Undo again in a moment.'])
+  // The tapped Undo is gone, so the note carries one: it puts the host back once the save is done.
+  const again = fake.toast.mock.calls[0][1].undo
+  expect(again).toBeTypeOf('function')
   expect(fake.setSetting).not.toHaveBeenCalled()
-  await act(async () => { done(); await Promise.resolve() })
+  await act(async () => { done(); await Promise.resolve(); await Promise.resolve() })
+  fake.setSetting.mockResolvedValue(undefined)
+  await act(async () => { again(); await Promise.resolve() })
+  expect(fake.setSetting).toHaveBeenCalledWith('t:webfetch', 'b.com\na.com')
 })
 
 test('Undo with nothing in the way puts the host back, onto the list as saved now', async () => {

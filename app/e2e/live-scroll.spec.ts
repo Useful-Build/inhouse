@@ -189,6 +189,39 @@ test('Retry from the bottom after a stopped answer: the new answer is not follow
   expect(after.some(s => s.below > 1 && s.jump), 'the answer ran on below the view, with Jump to latest').toBe(true)
 })
 
+// At rest the browser's scroll anchoring keeps the reader's place when rows above them grow (a diagram drawing, a lazy
+// image loading, earlier messages rendering after Message Scroller's one-shot restore). It's off only while an answer is
+// live. It would fail if the thread's viewport had anchoring off at rest: the text the reader is on slides down.
+test('at rest, a row above the reader growing does not move the text they are reading', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 560 })
+  await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
+  await page.goto('/?demo#/chats/refunds')
+  await expect(log(page).getByText('Refund requests rose').first()).toBeVisible()
+  // The first row in view, and where its top is; then the row above it grows by 200px (as a diagram or image would).
+  const first = await log(page).evaluate(el => {
+    const v = el.closest('[data-slot=message-scroller-viewport]') as HTMLElement
+    const rows = [...el.querySelectorAll('[data-thread-row]')] as HTMLElement[]
+    // Scrolled so a row sits above the view: the view's top is inside the second row.
+    const second = rows[1]
+    if (!second) return null
+    v.scrollTop = second.offsetTop + 20
+    return { key: second.getAttribute('data-message-id'), top: second.getBoundingClientRect().top - v.getBoundingClientRect().top, scroll: v.scrollTop }
+  })
+  expect(first, 'the chat has a row above the one in view').not.toBeNull()
+  const row = log(page).locator(`[data-message-id="${first!.key}"]`)
+  const topOf = () => row.evaluate(el => el.getBoundingClientRect().top - el.closest('[data-slot=message-scroller-viewport]')!.getBoundingClientRect().top)
+  await expect.poll(topOf).toBeCloseTo(first!.top, 0)
+  const settled = await topOf()
+  // At rest, no answer live: the browser keeps the reader's text where it was.
+  await log(page).evaluate(el => {
+    const above = el.querySelector('[data-thread-row]') as HTMLElement
+    const pad = document.createElement('div')
+    pad.style.height = '200px'
+    above.append(pad)
+  })
+  await expect.poll(async () => Math.abs((await topOf()) - settled), { message: 'the reader\'s text slid when a row above grew' }).toBeLessThanOrEqual(1)
+})
+
 // The first message of a new chat: its scroll frame mounts with the answer already live, so following must start off, not
 // be turned off by a rise it never sees. The demo's diagram answer: a line and a Mermaid block whose figure is drawn after
 // the words (Mermaid loads, then lays it out), so the answer grows again after the turn ended. It would fail if following

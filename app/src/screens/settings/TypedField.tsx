@@ -38,7 +38,10 @@ export function TypedField({ row, type, disabled }: { row: Row; type: FieldType;
   const [saved, setSaved] = useState<string | null>(row.value)
   if (saved !== row.value) {
     setSaved(row.value)
-    if (ignored?.has(row.value)) { /* the agent's own put-in or take-back over what was typed since: leave it be */ }
+    if (ignored?.has(row.value)) {
+      // The agent's own put-in or take-back over what was typed since: leave it be. The take-back seen, it is spent.
+      if (!pending && row.value === sent.current?.from) setIgnored(null)
+    }
     else if (!pending && (refusedOver === null || saved !== refusedOver)) { setDraft(row.value); setError(null); setRefusedOver(null); setIgnored(null) }
   }
   const common = fieldProps(row, disabled)
@@ -61,6 +64,8 @@ export function TypedField({ row, type, disabled }: { row: Row; type: FieldType;
     const settle = () => setPending(p => p === mine ? 0 : p)
     write.then(() => {
       settle()
+      // Saved: no take-back is coming, so a later change from outside is not the agent's own.
+      setIgnored(null)
       // Said once the write is saved, not while typing; the field shows the saved value, in its tidy form.
       useUi.getState().showToast('Saved', { icon: 'check', ms: 2000, key: 'saved' })
       if (seq.current === mine) setSaved(null)

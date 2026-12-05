@@ -147,6 +147,10 @@ test('a wheel down at the very end at rest moves nothing, so following comes bac
   expect(following(), 'off while the wheel is heard').toBe(false)
   flush()
   expect(following(), 'back on: nothing moved, the view is still at the end').toBe(true)
+  // A sideways wheel (shift+wheel, a trackpad swipe: no deltaY) moves nothing vertically: the same.
+  act(() => { vp.dispatchEvent(new WheelEvent('wheel', { deltaX: 80, deltaY: 0 })) })
+  flush()
+  expect(following(), 'a sideways wheel at the end leaves following on').toBe(true)
   // A wheel up: the view is still at the end when the frame is checked (it moves after), and the reader is leaving.
   act(() => { vp.dispatchEvent(new WheelEvent('wheel', { deltaY: -120 })) })
   flush()
@@ -157,4 +161,13 @@ test('a wheel down at the very end at rest moves nothing, so following comes bac
   flush()
   expect(following()).toBe(false)
   vi.restoreAllMocks()
+})
+
+test('the browser\'s scroll anchoring is off while an answer is live and on at rest (rows growing above a reader keep their place)', () => {
+  const f = mount(false)
+  expect(vp.style.overflowAnchor, 'at rest').toBe('')
+  f.set(true)
+  expect(vp.style.overflowAnchor, 'live').toBe('none')
+  f.set(false)
+  expect(vp.style.overflowAnchor, 'rest again').toBe('')
 })

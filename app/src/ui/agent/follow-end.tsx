@@ -36,6 +36,10 @@ export function FollowGate({ hold, viewport, setFollow }: { hold: boolean; viewp
     was.current = hold
     const vp = viewport.current
     if (!vp) throw new Error('FollowGate: the thread has no scroll box.')
+    // While an answer is live the browser must not move the view: its scroll anchoring kept the live row's status line in
+    // place and scrolled down with a Retry's notes and table. At rest it keeps the reader's place when rows above grow
+    // (diagrams drawing, lazy images, earlier messages rendering after Message Scroller's one-shot restore).
+    vp.style.overflowAnchor = hold ? 'none' : ''
     if (rose) {
       setFollow(false)
       // Following left on from before the answer (the reader was at the end) is Message Scroller's mode, not its prop:
@@ -49,10 +53,11 @@ export function FollowGate({ hold, viewport, setFollow }: { hold: boolean; viewp
     if (!vp) throw new Error('FollowGate: the thread has no scroll box.')
     const tookOver = () => { if (!holding.current) setFollow(false) }
     // A wheel down while already at the very end moves nothing, so no scroll event comes to turn following back on: look
-    // again once the frame has painted. A wheel up that has not moved the view yet is left off (it is the reader leaving).
+    // again once the frame has painted. A wheel up that has not moved the view yet is left off (it is the reader leaving); a sideways one (no deltaY) moves
+    // nothing vertically, so it counts like a wheel down.
     const wheel = (e: Event) => {
       tookOver()
-      if (!(e instanceof WheelEvent) || e.deltaY <= 0 || holding.current) return
+      if (!(e instanceof WheelEvent) || e.deltaY < 0 || holding.current) return
       frame = requestAnimationFrame(() => { frame = 0; if (!holding.current && atEndOf(vp)) setFollow(true) })
     }
     const onScroll = () => { if (!holding.current && atEndOf(vp)) setFollow(true) }
