@@ -38,7 +38,7 @@ const usageMoney = (major: number) => F.fmtUsageMoney(major, 'USD', d)
 
 const agent = new MockAgent()
 await agent.preload() // the chat engine loads in the background in the app; the fake clock mustn't wait on it
-const SCENARIO_KEY: Record<Scenario, string> = { Normal: 'normal', 'First day': 'firstDay', Loading: 'loading', 'Tool disconnected': 'toolDisconnected', 'Cap reached': 'capReached' }
+const SCENARIO_KEY: Record<Scenario, string> = { Normal: 'normal', 'First day': 'firstDay', Loading: 'loading', 'Tool disconnected': 'toolDisconnected', 'Cap reached': 'capReached', 'Setup hidden': 'setupHidden', 'Quiet day': 'quietDay', 'Check failed': 'checkFailed' }
 /** The data, state and a Ctx for a scenario, in the product's view (Act, no stages). */
 const at = (scenario: Scenario) => {
   agent.setDemo({ scenario })

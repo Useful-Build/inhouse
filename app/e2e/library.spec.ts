@@ -6,7 +6,7 @@ import { atRest } from './states.js'
 async function start(page: Page, hash = '#/library') {
   await fxFor(page, undefined).seed({ demo: { ambient: 'Always' } })
   await page.goto('/?demo' + hash)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(hash === '#/library' ? 'All files' : /left to approve today/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(hash === '#/library' ? 'All files' : /things need you today/)
 }
 
 const TABS = ['All', 'Images', 'Documents', 'Code', 'Audio and video', 'Other']

@@ -52,7 +52,7 @@ export async function expectNothingCut(page: Page) {
   expect(await cutText(page), 'Today').toEqual([])
   await page.evaluate(() => { location.hash = '#/approvals' })
   await expect(page.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
-  await expect(page.getByRole('main')).toContainText('Waiting for you')
+  await expect(page.getByRole('main')).toContainText('Needs your OK')
   await expect(page.locator('main [data-action-card]').first()).toBeVisible()
   expect(await cutText(page), 'Approvals').toEqual([])
 }

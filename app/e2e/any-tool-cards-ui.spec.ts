@@ -238,7 +238,7 @@ for (const theme of ['light', 'dark'] as const) {
 test('Approve: the hold, then it went out; Approvals lists the same card, and answering it in the chat settles it there too', async ({ page }) => {
   await start(page, '#/approvals')
   const section = page.locator('section[aria-labelledby="agent-actions"]')
-  await expect(section.getByRole('heading', { name: /^Actions for you/ })).toBeVisible()
+  await expect(section.getByRole('heading', { name: /^Needs your OK/ })).toBeVisible()
   await expect(section.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: CARD, exact: true }) })).toHaveCount(1)
   expect(await argsOf(page)).toEqual(ARGS)
   await go(page, '#/chats/ticket-refund')
@@ -254,7 +254,7 @@ test('Approve: the hold, then it went out; Approvals lists the same card, and an
   await expect(card.locator('[data-card-actions]')).toHaveCount(0)
   // The arguments stay on the card after it went out: what was sent is still what was approved.
   expect(await argsOf(page)).toEqual(ARGS)
-  // It left Approvals' "Actions for you": it is settled.
+  // It left Approvals' "Needs your OK": it is settled.
   await go(page, '#/approvals')
   await expect(page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: CARD, exact: true }) })).toHaveCount(0)
 })

@@ -22,6 +22,7 @@ import libraryRaw from '@sample/library.json'
 import { keepTimesTogether } from './clock'
 import { demoAt } from './demo-clock'
 import { moneyOf } from '../lib/format'
+import type { TodaySummary } from '../../shared/contract/today'
 import type {
   ActivityLine, AuditEntry, CatalogTool, ClockTime, Draft, Effort, Instant, LibraryFile, LibraryKind, LibraryPlace, MemoryLine, ModelMode, Money, Problem, Prose, RoutineDef, RoutineHistoryRun, SkillDef,
   SkillReference, SkillSuggestion, StageIndex, Attachment, TablePart, TeamRequest, ToolChannel, ToolDetail, Trace, TraceStep, TraceStepKind, UsageData, UsageRow,
@@ -382,6 +383,26 @@ export const notifications = {
   })),
 }
 export const scenarios = scenariosJson.scenarios
+/** A quiet day's figures as scenarios.json writes them: whole dollars, sample times. Checked: bad data stops the app. */
+type RawSummary = { asOf: string; sales: { total: number; previous: number }; waiting: { count: number; oldestPaid: string }; refunds: { total: number; shareOfSales: number } }
+const summaryOf = (what: string, s: RawSummary): TodaySummary => {
+  const usd = (label: string, n: number) => {
+    if (!Number.isFinite(n) || n < 0) throw new Error(`Sample data: ${what}'s ${label} isn't an amount.`)
+    return moneyOf(n, CURRENCY)
+  }
+  if (!Number.isInteger(s.waiting.count) || s.waiting.count < 0) throw new Error(`Sample data: ${what}'s orders waiting isn't a count.`)
+  if (!(s.refunds.shareOfSales >= 0 && s.refunds.shareOfSales < 1)) throw new Error(`Sample data: ${what}'s refund share isn't a fraction.`)
+  return {
+    tool: 'shopify',
+    asOf: sampleAt(`${what}'s figures`, s.asOf),
+    sales: { total: usd('sales', s.sales.total), previous: usd('sales the week before', s.sales.previous) },
+    waiting: { count: s.waiting.count, oldestPaidAt: sampleAt(`${what}'s oldest waiting order`, s.waiting.oldestPaid) },
+    refunds: { total: usd('refunds', s.refunds.total), shareOfSales: s.refunds.shareOfSales },
+  }
+}
+/** The Quiet day and Check failed scenarios' figures (Today redesign, build 1): invented, in the brand's dollars. */
+export const quietDaySummary = summaryOf('the Quiet day scenario', scenarios['Quiet day'].summary)
+export const checkFailedSummary = summaryOf('the Check failed scenario', scenarios['Check failed'].summary)
 /** The models, checked once at load: bad sample data stops the app with a message. */
 const loadModels = (): { models: ModelMode[]; defaultModel: string } => {
   const modes = modelsJson.modes as ModelMode[]

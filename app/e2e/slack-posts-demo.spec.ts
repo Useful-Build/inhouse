@@ -1,4 +1,4 @@
-// Today's two Slack posts (the payout, the stuck order) follow the product's Slack post card, in the browser (the unit
+// Approvals' two Slack post drafts (the payout, the stuck order) follow the product's Slack post card, in the browser (the unit
 // rules are in src/agent/mock.asking.test.ts and mock-actions.test.ts). It would fail if:
 //  - a Slack post's review window offered Edit (the product's card has none), or a Shopify draft lost it;
 //  - "Approve and post" was taken while the agent is paused (it must say so and send nothing), or not taken again after Resume;
@@ -14,11 +14,12 @@ const LAPSED = 'The agent was paused, so this needs your OK again.'
 async function start(page: Page) {
   await page.clock.install()
   await fxFor(page, undefined).seed({ scenario: 'Normal' })
-  await page.goto('/?demo#/today')
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('left to approve today')
+  await page.goto('/?demo#/approvals')
+  await expect(page.getByRole('heading', { level: 2, name: 'Needs your OK' })).toBeVisible()
 }
 const go = (page: Page, hash: string) => page.evaluate(h => { location.hash = h }, hash)
-const card = (page: Page, title: string) => page.getByRole('article', { name: title })
+/** A draft's About row on Approvals (drafts left Today in its redesign): it opens the draft's review window. */
+const card = (page: Page, title: string) => page.locator('main [data-about]').filter({ hasText: title })
 const panel = (page: Page) => page.getByRole('dialog')
 const toast = (page: Page, text: string) => page.getByRole('status').filter({ hasText: text })
 /** Pause lives on the Spending cap page, as the asking spec uses it. */
@@ -30,20 +31,20 @@ async function pause(page: Page) {
 
 test("A Slack post's review window has no Edit; a Shopify draft keeps it", async ({ page }) => {
   await start(page)
-  await card(page, STUCK).click({ position: { x: 12, y: 12 } })
+  await card(page, STUCK).click()
   await expect(panel(page).getByRole('button', { name: 'Approve and post', exact: true })).toBeVisible()
   await expect(panel(page).getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(panel(page)).toHaveCount(0)
-  await card(page, RETURNS).click({ position: { x: 12, y: 12 } })
+  await card(page, RETURNS).click()
   await expect(panel(page).getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
 })
 
 test('No approval of a Slack post while the agent is paused: it says so and sends nothing; Resume takes it', async ({ page }) => {
   await start(page)
   await pause(page)
-  await go(page, '#/today')
-  await card(page, STUCK).click({ position: { x: 12, y: 12 } })
+  await go(page, '#/approvals')
+  await card(page, STUCK).click()
   await panel(page).getByRole('button', { name: 'Approve and post', exact: true }).click()
   await expect(panel(page).getByRole('alert')).toContainText("It wasn't approved, and nothing went out. The agent is paused.")
   await page.clock.runFor(20_000)
@@ -51,14 +52,14 @@ test('No approval of a Slack post while the agent is paused: it says so and send
   await page.keyboard.press('Escape')
   await expect(panel(page)).toHaveCount(0)
   await page.getByRole('button', { name: 'Resume', exact: true }).click()
-  await card(page, STUCK).click({ position: { x: 12, y: 12 } })
+  await card(page, STUCK).click()
   await panel(page).getByRole('button', { name: 'Approve and post', exact: true }).click()
   await expect(toast(page, 'Approved. It goes out in 10 seconds.')).toBeVisible()
 })
 
 test('A Pause in the hold of a Slack post puts it back on Approvals with the server words and a bell notice; it never goes out', async ({ page }) => {
   await start(page)
-  await card(page, STUCK).click({ position: { x: 12, y: 12 } })
+  await card(page, STUCK).click()
   await panel(page).getByRole('button', { name: 'Approve and post', exact: true }).click()
   await expect(toast(page, 'Approved. It goes out in 10 seconds.')).toBeVisible()
   await pause(page)

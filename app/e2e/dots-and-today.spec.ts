@@ -47,7 +47,7 @@ test('All chats has the plain background; full-shell Skyspace sits behind sideba
   await shot(page, 'all-chats-1440')
 
   await page.goto('/?demo#/today')
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('left to approve today')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('things need you today')
   await skyspaceBehind(page, 'hero', ['#sidebar', '.today-card', '[data-composer]'])
 
   // A chat with messages keeps a softly quieted Skyspace background behind messages.
@@ -63,25 +63,33 @@ test('All chats has the plain background; full-shell Skyspace sits behind sideba
   await skyspaceBehind(page, 'hero', ['#sidebar', '[data-composer]'])
 })
 
-test('Today shows only the title, the composer and the Needs you cards', async ({ page }) => {
+test('Today with findings: the title, the lines under it and the cards, with the composer docked at the foot', async ({ page }) => {
   {
     await fxFor(page, undefined).restage({ demo: { ambient: 'Always' } })
     await page.goto('/?demo#/today')
     const h1 = page.getByRole('heading', { level: 1 })
     await expect(h1).toContainText('Good morning, Sam.')
-    await expect(page.getByText('Needs you')).toBeVisible()
-    // No line under the title: the next thing after the heading's block is the composer.
+    await expect(h1).toContainText('3 things need you today.')
+    // Under the title: the line to Approvals and when the store was last checked, on one row. No other line.
+    const status = page.locator('[data-today-status]')
+    await expect(status.locator('[data-approvals-line]')).toBeVisible()
+    await expect(status.locator('[data-check-line]')).toHaveText(/^Last checked \d{1,2}:\d\d\s[AP]M · next /)
+    const [line, fresh] = await Promise.all([status.locator('[data-approvals-line]').boundingBox(), status.locator('[data-check-line]').boundingBox()])
+    expect(Math.abs(line!.y + line!.height / 2 - (fresh!.y + fresh!.height / 2)), 'one row').toBeLessThanOrEqual(2)
     await expect(page.getByText(/Nothing goes out until you approve it/)).toHaveCount(0)
     await expect(page.getByText(/always wait for a person/)).toHaveCount(0)
     await expect(page.getByText(/changed nothing/)).toHaveCount(0)
     await expect(page.getByText(/Inhouse agent checked your 6 tools/)).toHaveCount(0)
     await expect(page.getByText(/Last job done at 6:10\sAM/)).toHaveCount(0)
-    const gap = await page.evaluate(() => {
-      const h = document.querySelector('h1')!.getBoundingClientRect()
+    // The cards sit under the lines; the composer docks at the foot of the window, in the bottom dock.
+    const place = await page.evaluate(() => {
       const c = document.querySelector('[data-composer]')!.getBoundingClientRect()
-      return c.top - h.bottom
+      const card = document.querySelector('.today-card')!.getBoundingClientRect()
+      return { footGap: window.innerHeight - c.bottom, docked: !!document.querySelector('[data-bottom-dock] [data-composer]'), cardAboveComposer: card.top < c.top }
     })
-    expect(gap, 'title to composer gap').toBeLessThan(50)
+    expect(place.docked, 'the composer is in the bottom dock').toBe(true)
+    expect(place.footGap, 'the composer sits at the foot').toBeLessThan(40)
+    expect(place.cardAboveComposer, 'the cards come before the composer').toBe(true)
     await expect(page.getByRole('button', { name: /^Notifications/ })).toBeVisible()
     await shot(page, 'today-1440')
   }

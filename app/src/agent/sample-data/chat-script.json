@@ -1,11 +1,5 @@
 {
   "note": "The mock agent answers from this file only. No model call. Match on the pattern, play the steps with the timings, then deliver the parts in order.",
-  "suggestions": [
-    "Which orders are stuck over 3 days?",
-    "Why did refunds jump this week?",
-    "What should we feature in Friday's email?",
-    "Every Monday at 7, list products under 3 weeks of stock"
-  ],
   "seedThread": {
     "title": "Stuck orders over 3 days",
     "turns": [
@@ -248,7 +242,7 @@
       "trace": "late-orders"
     },
     {
-      "match": "Tell me more about: {problem title}",
+      "match": "Ask about a finding: {problem title}",
       "thinking": [
         "mcp__inhouse__memory_search"
       ],

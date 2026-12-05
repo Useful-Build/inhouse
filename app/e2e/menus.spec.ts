@@ -114,18 +114,12 @@ for (const width of [1440, 390]) {
       await shot(page, 'dropdown-widest')
     })
 
-    test('Today picker, account menu, composer menus and message menu fit', async ({ page }) => {
+    test('Today, account menu, composer menus and message menu fit', async ({ page }) => {
       test.setTimeout(120_000)
       await start(page, '#/today')
-      // A phone has no sort on Today (one list, most urgent first): the picker is checked at desktop width.
+      // Today has no sort (Today redesign, build 1): one list, urgent first, then newest.
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-      if (phone) {
-        await expect(page.getByRole('combobox', { name: /^Sort cards/ })).toHaveCount(0)
-      } else {
-        await page.getByRole('combobox', { name: /^Sort cards/ }).click()
-        await fits(page.getByRole('listbox', { name: 'Sort cards' }), 'Today sort')
-        await page.keyboard.press('Escape')
-      }
+      await expect(page.getByRole('combobox', { name: /^Sort cards/ })).toHaveCount(0)
 
       // On a phone the composer is slim: Tools read and Model live inside "+" (Attach), so only that one opens.
       const composerMenus = phone ? [['Attach', 'attach']] as const : [['Attach', 'attach'], ['Tools read', 'tools'], ['Model', 'model']] as const

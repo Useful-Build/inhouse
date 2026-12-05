@@ -10,7 +10,8 @@ const shot = async (page: Page, name: string) => {
   await settleAnimations(page)
   await page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
 }
-const waiting = (page: Page) => page.getByRole('heading', { level: 2, name: /^Waiting for you/ })
+// The demo's drafts wait under Needs your OK with the agent's action cards; each draft has its About row.
+const drafts = (page: Page) => page.locator('main [data-about]')
 const toast = (page: Page, text: string | RegExp) => page.locator('[data-toast]').filter({ hasText: text })
 const draft = (page: Page, title: string) => page.locator('[data-slot=card]').filter({ has: page.getByRole('heading', { level: 2, name: title, exact: true }) })
 const RETURNS = 'Restock 11 units on Shopify'
@@ -24,7 +25,7 @@ test('1440: no card on Today or Approvals cuts any text', async ({ page }) => {
 
 test('A draft with no text: Edit opens the panel on a note field, the note rides through approve and Undo', async ({ page }) => {
   await start(page, '#/approvals')
-  await expect(waiting(page)).toHaveText(/·\s3$/)
+  await expect(drafts(page)).toHaveCount(3)
   // The restock has lines but no text of its own; Edit is in the card's "···" menu and always opens the panel.
   const card = draft(page, RETURNS)
   await expect(card.getByRole('button', { name: 'Approve and restock' })).toBeVisible()
@@ -59,13 +60,13 @@ test('A draft with no text: Edit opens the panel on a note field, the note rides
   await expect(panel.getByRole('heading', { level: 2 })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(panel).toHaveCount(0)
-  await expect(waiting(page)).toHaveText(/·\s2$/)
+  await expect(drafts(page)).toHaveCount(2)
   const approved = page.getByRole('region', { name: 'Approved today' })
   await expect(approved).toContainText('11 units restocked on Shopify')
 
   // Undo brings the draft back with the note still on it.
   await approved.getByRole('button', { name: 'Undo', exact: true }).click()
-  await expect(waiting(page)).toHaveText(/·\s3$/)
+  await expect(drafts(page)).toHaveCount(3)
   await expect(draft(page, RETURNS)).toContainText('Olive units first, the rest after the count.')
   await expect(draft(page, RETURNS)).toContainText('Your note')
 })
@@ -74,14 +75,14 @@ test('A draft with no text: Edit opens the panel on a note field, the note rides
 // and only the agent's own cards waiting, the drafts section steps aside, and one Undo brings all three back.
 test('Approve all low-risk approves the three drafts, and one Undo in the toast takes them all back', async ({ page }) => {
   await start(page, '#/approvals')
-  await expect(waiting(page)).toHaveText(/·\s3$/)
+  await expect(drafts(page)).toHaveCount(3)
   await page.getByRole('button', { name: 'Approve all low-risk' }).click()
   await expect(toast(page, 'Approved 3 drafts')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Approve all low-risk' })).toHaveCount(0)
   await expect(page.getByRole('main').getByRole('button', { name: 'Review draft', exact: true })).toHaveCount(0)
   await shot(page, 'approved-all-low-risk-1440')
   await toast(page, 'Approved 3 drafts').getByRole('button', { name: 'Undo', exact: true }).click()
-  await expect(waiting(page)).toHaveText(/·\s3$/)
+  await expect(drafts(page)).toHaveCount(3)
   await expect(page.getByRole('region', { name: 'Approved today' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Approve all low-risk' })).toBeVisible()
 })
@@ -105,14 +106,23 @@ test('Today: the whole card opens the panel from one real button, and the "··�
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
-for (const [scenario, text] of [['First day', 'Nothing to approve yet.'], ['Loading', 'Reading your tools']] as const) {
-  test(`Approvals, ${scenario}: no sort, no approve-all, no cut text${scenario === 'Loading' ? ', and a loading status' : ''}`, async ({ page }) => {
-    await start(page, '#/approvals', scenario)
-    await expect(waiting(page)).toBeVisible()
-    await expect(page.getByRole('main')).toContainText(text)
-    await expect(page.getByRole('combobox', { name: /^Sort drafts/ })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Approve all low-risk' })).toHaveCount(0)
-    if (scenario === 'Loading') await expect(page.getByRole('status').filter({ hasText: 'Reading your tools' })).toHaveCount(1)
-    expect(await cutText(page)).toEqual([])
-  })
-}
+test('Approvals, First day: nothing is waiting, said once, with the way back to Today', async ({ page }) => {
+  await start(page, '#/approvals', 'First day')
+  const empty = page.locator('[data-approvals-empty]')
+  await expect(empty).toContainText('Nothing is waiting for you.')
+  await expect(empty).toContainText('When your agent wants to change something, or needs an answer, it asks here first.')
+  await expect(page.getByRole('combobox', { name: /^Sort drafts/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Approve all low-risk' })).toHaveCount(0)
+  expect(await cutText(page)).toEqual([])
+  await empty.getByRole('button', { name: 'Back to Today', exact: true }).click()
+  await expect(page).toHaveURL(/#\/today$/)
+})
+
+test('Approvals, Loading: a loading status, never "Nothing is waiting"', async ({ page }) => {
+  await start(page, '#/approvals', 'Loading')
+  await expect(page.getByRole('status').filter({ hasText: 'Reading your tools' })).toHaveCount(1)
+  await expect(page.locator('[data-approvals-empty]')).toHaveCount(0)
+  await expect(page.getByRole('combobox', { name: /^Sort drafts/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Approve all low-risk' })).toHaveCount(0)
+  expect(await cutText(page)).toEqual([])
+})
