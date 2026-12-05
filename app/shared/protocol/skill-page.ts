@@ -5,6 +5,7 @@
  * skill with no instructions to show). A client that doesn't send it (a tab opened before this shape came in, whose parser
  * is strict and wants a string body and no `references`) is answered in the first shape.
  */
+// TODO (2026-12-05): remove the header and the first shape after one release (target: the release after 2026-12-05); see SkillPageV1Schema.
 export const SKILL_PAGE_HEADER = 'X-Inhouse-Skill-Page'
 export const SKILL_PAGE_SHAPE = '2'
 
