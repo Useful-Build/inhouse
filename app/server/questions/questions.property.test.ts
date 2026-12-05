@@ -72,8 +72,9 @@ function agentOf(h: Harness, fault: { next: null | 'before' | 'lost' }): Questio
   }
 }
 
+/** The resume turns for a question: by its resume key, or by the question the turn resumes (so a second key still counts). */
 const resumes = (h: Harness, id: string) =>
-  h.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM turns WHERE client_key = ?', `resume_${id}`).one().n
+  h.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM turns WHERE client_key = ? OR json_extract(resume_json, '$.questionId') = ?", `resume_${id}`, id).one().n
 /** Each case's own owner, so the shared D1's rows of another case (an undelivered answer) are never this one's. */
 let MEMBER = ''
 const viewerOf = (who: 'owner' | 'other') => ({ memberId: who === 'owner' ? MEMBER : OTHER, role: 'member' as const })
@@ -231,6 +232,14 @@ describe('questions: the wait, the answer and the resume (property)', () => {
 
   test('Q5 by example (the paused-brand bug): ask, pause, answer, reset, unpause: the answer is closed, never read as delivered', () =>
     run([{ k: 'ask' }, { k: 'pause' }, { k: 'answer', who: 'owner', choice: 2, twice: false, together: false }, { k: 'reset' }, { k: 'unpause' }, { k: 'tick', ms: 2 * MIN }]))
+
+  // CH-13: seed -1779700337 timed out once in CI (run 47484725582, a 1,130 s unit step) but replays in about 3 s on its own
+  // SHA and on main, every case under 110 ms: load, not a hang. The step it leans on hardest is two answers at once.
+  test('Q1 by example: the same answer twice at once: both calls resume, exactly one resume turn, delivered', () =>
+    run([{ k: 'ask' }, { k: 'answer', who: 'owner', choice: 0, twice: true, together: true }, { k: 'finish' }]))
+
+  test('Q2 by example: two different answers at once: the first wins, one resume turn for it', () =>
+    run([{ k: 'ask' }, { k: 'answer', who: 'owner', choice: 1, twice: false, together: true }, { k: 'finish' }]))
 
   test('Q3 by example: reset, then the answer: closed, nothing resumed', () =>
     run([{ k: 'ask' }, { k: 'reset' }, { k: 'answer', who: 'owner', choice: 0, twice: true, together: false }]))
