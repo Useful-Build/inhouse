@@ -6,7 +6,7 @@
 //  - Always allow left nothing under Settings > Always allowed, Remove there (after asking) didn't take it away, or
 //    Activity's "Stop allowing this" didn't;
 //  - a send whose result is unclear didn't come back as "Needs a check" with both answers, or the answer didn't land;
-//  - a routine's card (Stage 2 S-41) didn't offer "Always allow for this routine" with its line above the buttons, or a
+//  - a routine's card (Stage 2 S-41, #912: a real routine run's ask, made by the hook) didn't offer "Always allow for this routine" with its line above the buttons, or a
 //    label clipped on a phone;
 //  - any of these screens failed axe (WCAG 2.1 A and AA) in light or dark, or scrolled sideways.
 // Writes stay off in deployable builds: only the test build's hook turns the operation on (N2). A question needs a
@@ -214,29 +214,22 @@ test('A send whose result is unclear comes back as "Needs a check", and "It didn
   await expect(answers(card)).toHaveCount(0)
 })
 
-// Stage 2 S-41 (review 1): a routine's card. The test build can't seed a team routine's call (its only routines are the
-// system ones), so the server's answers for this one card gain the routine's fields here (`alwaysForRoutine` and the
-// routine's covers line, as card.ts words them); the server side is proven on real D1 (server/outbox/routine-grants.test.ts).
+// Stage 2 S-41 (review 1, #912): a routine's card, made as the routine engine makes it: the hook's `routine` option makes
+// a team routine and a run of it, and the ask comes from that run (`ask_only`), so the server words the card itself
+// (nothing is stubbed in the browser). "Always allow for this routine" is then answered for real: it makes the grant.
 test("A routine's card offers Always allow for this routine, with its line above the buttons, in light, dark and on a phone", async ({ page, context, request }) => {
-  const tag = await seed(request, 'admin')
-  const covers = `tagging orders “${tag}”, up to 50 a day, 1 order at a time, in this routine only. Other tags still ask. It ends if the routine’s instruction changes.`
-  const asRoutine = (c: { lines?: string[] }) => (c.lines?.includes(`Tag: ${tag}`) ? { ...c, alwaysForRoutine: true, alwaysCovers: covers } : c)
-  await page.route(/\/api\/actions(\?[^/]*)?$/, async route => {
-    if (route.request().method() !== 'GET') return route.continue()
-    const res = await route.fetch()
-    const json = await res.json() as { items: { lines?: string[] }[] }
-    await route.fulfill({ response: res, json: { ...json, items: json.items.map(asRoutine) } })
-  })
-  await page.route(/\/api\/actions\/ac_[A-Za-z0-9_-]+$/, async route => {
-    if (route.request().method() !== 'GET') return route.continue()
-    const res = await route.fetch()
-    await route.fulfill({ response: res, json: asRoutine(await res.json() as { lines?: string[] }) })
-  })
+  const { memberId } = await me(request, actor('admin'))
+  await setCeiling(request, OPERATION, true)
+  const tag = `e2e-${test.info().project.name}-${Date.now().toString(36)}`
+  const result = await requestAction(request, { memberId }, OPERATION, { orderIds: [ORDER], tags: [tag] }, { mode: 'ask_only', routine: { instruction: `Every morning tag yesterday's big orders ${tag}.` } })
+  expect(result?.outcome, JSON.stringify(result)).toBe('waiting')
+  // The server words the line: the limits are the grant's, capped by the ceiling, so only the units clause is open.
+  const covers = new RegExp(`^tagging orders “${tag}”, up to 50 a day, (1 order|\\d+ orders) at a time, in this routine only\\. Other tags still ask\\. It ends if the routine’s instruction changes\\.$`)
   await signedIn(page, context, 'admin', '#/approvals')
   const card = cardOf(page, tag)
   await expect(answers(card)).toHaveText(['Allow once', 'Always allow for this routine', 'No'])
   const line = card.locator('[data-card-always]')
-  await expect(line).toHaveText(`Always allow for this routine covers ${covers}`)
+  await expect(line).toHaveText(new RegExp(`^Always allow for this routine covers ${covers.source.slice(1)}`))
   // The line sits above the buttons, and every button's label fits inside it and inside the card (it wraps, never clips).
   const lineBox = (await line.boundingBox())!
   const actionsBox = (await card.locator('[data-card-actions]').boundingBox())!
@@ -251,6 +244,11 @@ test("A routine's card offers Always allow for this routine, with its line above
   await checkBothThemes(page, 'approvals-routine-card')
   await card.getByRole('button', { name: 'Always allow for this routine' }).click()
   await expect(page.locator('[data-toast]').filter({ hasText: "Allowed for this routine. It asks again if the routine's instruction changes." })).toBeVisible()
+  // End to end: the click made a grant for that routine, which the Permissions list names.
+  const permissions = await call(request, actor('admin'), 'GET', '/api/permissions')
+  expect(permissions.status, permissions.text).toBe(200)
+  expect(result.routineId, 'the hook names the routine it made').toMatch(/^rt_/)
+  expect(permissions.json.items).toContainEqual(expect.objectContaining({ operation: OPERATION, routine: { id: result.routineId, name: 'Tag big orders' } }))
 })
 
 test('On a phone the card fits: no sideways scroll, and the buttons wrap', async ({ page, context, request }) => {

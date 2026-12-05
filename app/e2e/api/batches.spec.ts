@@ -175,7 +175,7 @@ test('a batch answer must name what it saw: stale totals are 409 `totals_changed
     json: { choice: 'deny', ifRev: b!.rev, upTo: b!.batch!.itemCount, totals: { records: b!.batch!.totals.records, units: b!.batch!.totals.units } },
   })
   expect(denied.status, denied.text).toBe(200)
-  // A single action has no list: `approval_request` (ask only) makes a single card, whatever the permission. In a chat of
+  // A single action has no list: `approval_request` (ask only) makes a single card. In a chat of
   // its own: this chat still holds the 5 waiting singles above, so here it would be the 6th waiting `ask` of its kind,
   // which collects (N22), ask only or not.
   const soloChat = await createChat(request, dana)
@@ -184,4 +184,26 @@ test('a batch answer must name what it saw: stale totals are 409 `totals_changed
   expect(single.action.kind).toBe('single')
   const noList = await call(request, dana, 'GET', `/api/actions/${single.action.id}/items`)
   expect(noList.status, noList.text).toBe(404)
+})
+
+test('ask only makes a single card even on a tag a permission covers (a permission would run the same call)', async ({ request }) => {
+  const tag = `covered-${run}`
+  // A permission for this test's own tag: "Always allow" on a first card; that card is undone in its hold.
+  const setup = await createChat(request, dana)
+  const first = await requestAction(request, { memberId: danaId, chatId: setup }, TAG_ADD, ownArgs(20, tag))
+  expect(first.outcome, JSON.stringify(first)).toBe('waiting')
+  const always = await call(request, dana, 'POST', `/api/actions/${first.action.id}/answer`, { json: { choice: 'always', ifRev: first.action.rev } })
+  expect(always.status, always.text).toBe(200)
+  expect(always.json).toMatchObject({ state: 'approved', permissionId: expect.any(String) })
+  const undone = await call(request, dana, 'POST', `/api/actions/${first.action.id}/undo`, { json: { ifRev: always.json.rev } })
+  expect(undone.status, undone.text).toBe(200)
+  // Control, in a chat of its own: the same kind of call by tool is covered, so it runs with no card waiting.
+  const covered = await createChat(request, dana)
+  const ran = await requestAction(request, { memberId: danaId, chatId: covered }, TAG_ADD, ownArgs(21, tag))
+  expect(ran.outcome, JSON.stringify(ran)).toBe('approved')
+  // Ask only on the same covered tag, in a fresh chat: still a single card that waits for an answer.
+  const solo = await createChat(request, dana)
+  const single = await requestAction(request, { memberId: danaId, chatId: solo }, TAG_ADD, ownArgs(22, tag), { mode: 'ask_only' })
+  expect(single.outcome, JSON.stringify(single)).toBe('waiting')
+  expect(single.action.kind).toBe('single')
 })

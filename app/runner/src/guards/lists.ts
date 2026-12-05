@@ -70,9 +70,9 @@ export const PLUGIN_NAME = 'inhouse'
 
 /**
  * Our own skills, plugin-qualified (Q7: one per file type, PDF, Word, spreadsheet; P6a W3; slides from strictness plan
- * S-10, 2026-12-03). Each one added here must exist under image/plugin/skills/.
+ * S-10, 2026-12-03; about-inhouse from Today build 2 PR 4, 2026-12-05). Each one added here must exist under image/plugin/skills/.
  */
-export const OUR_SKILLS: readonly string[] = ['inhouse:pdf', 'inhouse:word', 'inhouse:spreadsheet', 'inhouse:slides', 'inhouse:skill-creator']
+export const OUR_SKILLS: readonly string[] = ['inhouse:pdf', 'inhouse:word', 'inhouse:spreadsheet', 'inhouse:slides', 'inhouse:skill-creator', 'inhouse:about-inhouse']
 
 /** The skills the agent may use: dataviz plus ours. */
 export const ALLOWED_SKILLS: readonly string[] = [...KEPT_BUNDLED_SKILLS, ...OUR_SKILLS]

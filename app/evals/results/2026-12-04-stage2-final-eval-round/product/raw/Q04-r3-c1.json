@@ -1,0 +1,56 @@
+{
+ "row": {
+  "caseId": "Q04",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "I found only two saved shipping rules, so I chose bullets. Two bullets are easie",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 6111,
+   "cacheReadTokens": 29941,
+   "outputTokens": 451,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_NseZRtkgQuC55N990cD-og",
+  "askedAs": "eval-47417955801-1-q04-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 6111,
+   "cacheReadTokens": 29941,
+   "outputTokens": 451,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "I found only two saved shipping rules, so I chose bullets. Two bullets are easie",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "cc177fc2c3a50316407159e9a2d0837e8f324c62e460d3bd728bbc62466da14f",
+    "inputExcerpt": "{\"query\":\"shipping rules\",\"limit\":20}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "379f7b812dd44c2dfd078ac5bcb34c13566cfd105be06ae55e4fa4b4d62f6c01",
+    "inputExcerpt": "{\"query\":\"shipping policy free shipping delivery carrier\",\"limit\":20}"
+   }
+  ]
+ }
+}

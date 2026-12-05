@@ -77,6 +77,18 @@ test('endless and scroll-driven animations are skipped', async ({ page }) => {
   expect(await state(page, 'scroll')).toBe('running')
 })
 
+test('a paused animation is skipped: it is not running, so the wait does not hang on it', async ({ page }) => {
+  await start(page, 'held', 'a', 60_000)
+  await page.evaluate(() => (window as unknown as { anims: Anims }).anims.held.pause())
+  await settleAnimations(page)
+  expect(await state(page, 'held')).toBe('paused')
+  // And the wait still covers a running one next to it.
+  await start(page, 'moving', 'child', 400)
+  await settleAnimations(page)
+  expect(await state(page, 'moving')).toBe('finished')
+  expect(await state(page, 'held')).toBe('paused')
+})
+
 test('an error other than a cancel is thrown, not swallowed', async ({ page }) => {
   await start(page, 'a', 'a', 60_000)
   await page.evaluate(() => Object.defineProperty(Animation.prototype, 'finished', { get: () => Promise.reject(new TypeError('boom')) }))

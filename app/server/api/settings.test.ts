@@ -5,7 +5,9 @@
 //  4. a value of a key that isn't audit-safe reaches the audit log (names, emails, long text), or a line misses its hash;
 //  5. a write that applied writes no line, or a refused or conflicting write writes one; an actor that isn't a member id;
 //  6. a failed audit line leaves the setting changed;
-//  7. an approver that isn't a person, or a model or job id nobody knows, is written.
+//  7. an approver that isn't a person, or a model or job id nobody knows, is written;
+//  8. (PR #915 GPT H4) a demotion or removal that commits after the route let an Admin through still lets their brand or
+//     technical write land.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -172,6 +174,37 @@ describe('the mark "members can approve", t:mcp_member_approve (Stage 2 S-40, PR
     const unchanged = await snapshot(db)
     for (const bad of ['shopify:store', 'mcp:Notes', 'notes', true, 'mcp:a']) expect((await json(put('brand', KEY, { value: bad, ifRev: 2 }).res)).status, String(bad)).toBe(400)
     expect(await snapshot(db)).toEqual(unchanged)
+  })
+})
+
+describe('a demotion between the route\'s check and the write (failure 8, PR #915 GPT H4)', () => {
+  /** The admin's own row changed after the route let them through as an Admin (their principal still says admin). */
+  const lower = async (how: 'demoted' | 'removed') => {
+    const k = uniq()
+    const other = await person(stores, { email: `adm2-${k}@example.test`, subject: `sadm2-${k}`, role: 'admin' })
+    const rev = (await stores.members.get(admin))!.rev
+    const at = { actorId: other, requestId: `r-${k}`, nowMs: 1_800_000_000_000 }
+    const done = how === 'demoted' ? await stores.members.changeRole({ id: admin, role: 'member', ifRev: rev }, at) : await stores.members.remove({ id: admin, ifRev: rev }, at)
+    expect(done).toHaveProperty('ok')
+  }
+
+  for (const how of ['demoted', 'removed'] as const) {
+    it(`${how}: a brand write (the mark, the time zone) and a model switch are 403 forbidden, nothing saved, no line`, async () => {
+      await lower(how)
+      for (const [scope, key, value] of [['brand', 't:mcp_member_approve', 'mcp:notes'], ['brand', 'g:tz', 'Europe/Paris'], ['technical', 'tm:sonnet:on', 'off']] as const) {
+        const before = await snapshot(db)
+        const line = await lastLineId(db)
+        const r = await json(put(scope, key, { value, ifRev: 0 }).res)
+        expect(r, key).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
+        expect(await snapshot(db), key).toEqual(before)
+        expect(await linesSince(db, line), key).toEqual([])
+      }
+    })
+  }
+
+  it('an Admin still in role, and the Inhouse team, write as before', async () => {
+    expect((await json(put('brand', 'g:tz', { value: 'Europe/Paris', ifRev: 0 }).res)).status).toBe(200)
+    expect((await json(inhousePut('tm:opus:on', { value: 'off', ifRev: 0 }).res)).status).toBe(200)
   })
 })
 

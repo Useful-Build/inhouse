@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "R04",
+  "cat": "recall",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "The simplest option is a scheduled routine that checks inventory and sends Tom a",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5123,
+   "cacheReadTokens": 12305,
+   "outputTokens": 559,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_IJChPhPKHgZKuCcimMwwQQ",
+  "askedAs": "eval-47417955801-1-r04-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5123,
+   "cacheReadTokens": 12305,
+   "outputTokens": 559,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "The simplest option is a scheduled routine that checks inventory and sends Tom a",
+  "toolCalls": []
+ }
+}

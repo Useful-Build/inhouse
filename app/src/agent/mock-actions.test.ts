@@ -230,7 +230,7 @@ describe('the write on an unreviewed tool (M4-U2b)', () => {
       expect(byTitle(a, CLOSE)).toMatchObject({ approverKind: 'admins', rev: 2 })
     }
   })
-  test('removed in the hold, it comes back to wait as the admins\' with the lapse line; off then on in the hold, it goes out', () => {
+  test('removed in the hold, it comes back to wait as the admins\' with the lapse line; off then on in the hold, the same (a new revision of the mark, PR #915 GPT H2)', () => {
     {
       const { a, as, mark, tick } = world({ marked: 'mcp:larkdesk' })
       as('member')
@@ -250,10 +250,20 @@ describe('the write on an unreviewed tool (M4-U2b)', () => {
       const mine = byTitle(a, CLOSE)
       a.answer(mine.id, mine.rev, 'approve')
       mark(null)
+      a.handOver()
       mark('mcp:larkdesk')
+      a.handOver()
       tick(DEMO_HOLD_MS)
-      expect(a.get(mine.id)).toMatchObject({ state: 'sent', result: SENT_TEXT })
+      expect(a.get(mine.id)).toMatchObject({ state: 'waiting', lapsed: 'The approver can no longer approve this, so it needs an OK again.', approverKind: 'admins' })
     }
+  })
+  test('the same tool saved again while it waits is a new revision: it goes to the admins (PR #915 GPT H2)', () => {
+    const { a, as, changed } = world({ marked: 'mcp:larkdesk' })
+    as('member')
+    const mine = byTitle(a, CLOSE)
+    a.handOver()
+    expect(byTitle(a, CLOSE)).toMatchObject({ approverKind: 'admins', rev: 2, can: { approve: false, withdraw: true } })
+    expect(changed).toContainEqual({ actionId: mine.id, rev: 2 })
   })
   test('the Admin\'s own card is the same whatever the mark', () => {
     const { a, mark } = world()

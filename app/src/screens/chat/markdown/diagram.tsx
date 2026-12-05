@@ -14,6 +14,7 @@ import type { DiagramWhy } from './diagram-error'
 import { figureCache } from './figure-cache'
 import { readTheme } from './diagram-theme'
 import { OpenFenceContext } from './open-fence'
+import { DiagramScopeContext } from './diagram-scope'
 
 /** `why` (U-20): what kept it from being drawn, as the engine's DiagramError says it (diagram-error.ts), never read from an error's words. */
 export type DiagramView = { kind: 'drawing' } | { kind: 'ready'; svg: string } | { kind: 'failed'; why?: DiagramWhy }
@@ -45,6 +46,7 @@ const nextId = () => `ih-diagram-${++draws}`
 
 export function Diagram({ source, n, last }: { source: string; n: number; last: boolean }) {
   const open = useContext(OpenFenceContext) && last
+  const scope = useContext(DiagramScopeContext)
   const dark = useDark()
   const key = drawnKey(n, dark, source)
   const cached = drawn.get(key)
@@ -57,7 +59,7 @@ export function Diagram({ source, n, last }: { source: string; n: number; last: 
     let stale = false
     const draw = async () => {
       const style = getComputedStyle(document.documentElement)
-      return drawDiagram(source, nextId(), `Diagram ${n}`, readTheme(name => style.getPropertyValue(name), dark))
+      return drawDiagram(source, nextId(), `Diagram ${n}`, readTheme(name => style.getPropertyValue(name), dark), scope)
     }
     // The last good figure stays up while a redraw (a theme change) runs: it keeps its own id, and the redraw takes a new one.
     draw().then(
@@ -65,7 +67,7 @@ export function Diagram({ source, n, last }: { source: string; n: number; last: 
       err => { if (stale) return; console.error(`Inhouse: could not draw diagram ${n}.`, err); setView({ kind: 'failed', why: err instanceof DiagramError ? err.why : 'syntax' }) },
     )
     return () => { stale = true }
-  }, [source, n, open, dark, key])
+  }, [source, n, open, dark, key, scope])
   // A figure drawn before for this source and theme shows at once, from the first render.
   return <DiagramCard n={n} source={source} view={open ? { kind: 'drawing' } : cached ? { kind: 'ready', svg: cached } : view} />
 }

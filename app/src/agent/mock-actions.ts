@@ -151,6 +151,11 @@ interface Row {
   finalAtMs?: number
   /** A card only one of the two views has: the admin's view of a teammate's refund, the member's own (the same card, asked by them). */
   only?: 'admin' | 'member'
+  /**
+   * Stage 2 S-40 (PR #915 GPT H2): the mark was written since this card was made, so it no longer covers it whatever it
+   * names now (the server pins the mark's revision on the card, 0898).
+   */
+  markMoved?: true
 }
 
 /** A batch's items in the server's words for its operation (operations/shopify-order-tags.ts, shopify-inventory.ts). */
@@ -312,7 +317,7 @@ function permissionOf(g: Grant, admin: boolean): Permission {
 }
 
 /** What a reload keeps of the demo's actions (`snapshot`). */
-export interface ActionsSnapshot { v: 1; rows: { card: ActionCard; sendAtMs: number | null; finalAtMs?: number }[]; grants: Grant[]; granted: number; questions: Question[] }
+export interface ActionsSnapshot { v: 1; rows: { card: ActionCard; sendAtMs: number | null; finalAtMs?: number; markMoved?: true }[]; grants: Grant[]; granted: number; questions: Question[] }
 const CARD_STATES: string[] = ['waiting', 'approved', 'sending', 'sent', 'failed', NEEDS_CHECK, 'undone', 'denied', 'withdrawn', 'expired']
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 /** A saved snapshot, hand-checked (the demo's bundle can't carry zod): only the shapes the demo wrote. */
@@ -366,7 +371,8 @@ export class MockActions {
     const first = new Map(this.fresh().map(r => [r.card.id, r.card.rev]))
     return {
       v: 1,
-      rows: this.rows.map(r => this.settled(r)).filter(r => r.card.rev !== first.get(r.card.id)).map(r => ({ card: r.card, sendAtMs: r.sendAtMs, ...(r.finalAtMs !== undefined ? { finalAtMs: r.finalAtMs } : {}) })),
+      rows: this.rows.map(r => this.settled(r)).filter(r => r.card.rev !== first.get(r.card.id))
+        .map(r => ({ card: r.card, sendAtMs: r.sendAtMs, ...(r.finalAtMs !== undefined ? { finalAtMs: r.finalAtMs } : {}), ...(r.markMoved ? { markMoved: true as const } : {}) })),
       grants: this.grants.filter(g => g.holder !== BRAND), granted: this.granted,
       questions: this.asked.filter(r => r.q.state !== 'open').map(r => r.q),
     }
@@ -380,6 +386,7 @@ export class MockActions {
       row.card = saved.card
       row.sendAtMs = saved.sendAtMs
       if (saved.finalAtMs !== undefined) row.finalAtMs = saved.finalAtMs
+      if (saved.markMoved === true) row.markMoved = true
       // A batch's items follow its card: said no to or taken back, none goes; gone out, each did (the seeded partial one keeps its own).
       if (row.card.batch && (row.card.state === 'denied' || row.card.state === 'withdrawn')) row.items = row.items.map(i => ({ ...i, state: 'withdrawn' as const }))
       else if (row.card.batch && row.card.state === 'sent' && !raw.batches.some(b => b.id === row.card.id && b.settled)) row.items = row.items.map(i => ({ ...i, state: 'sent' as const, result: raw.resolved.sent }))
@@ -523,13 +530,14 @@ export class MockActions {
   /**
    * Stage 2 S-40 (PR #915 review round 1): the Member's twin and the mark, as the server has them. While it waits as theirs
    * and the mark stops covering it, it goes to the admins (db/settings.ts, in the mark's own write: a new rev); approved
-   * and the mark gone at the end of the hold, it lapses (the approver may no longer approve it) and goes to the admins (claim.ts
-   * `lapseStmts`). Either way it never comes back to them, the mark returned or not.
+   * and the mark not covering it at the end of the hold, it lapses (the approver may no longer approve it) and goes to the
+   * admins (claim.ts `lapseStmts`). Either way it never comes back to them, the mark returned or not. The mark covers it
+   * only as it was when the card was made (PR #915 GPT H2): written since (moved, removed, put back or saved again), never.
    */
   private memberApproves(row: Row): boolean {
     if (row.card.approverKind !== 'person') return false
     const marked = this.h.membersApprove() === raw.closeTicket.connection.accountId
-    if (marked) return false
+    if (marked && !row.markMoved) return false
     if (row.card.state === 'waiting') {
       this.toAdmins(row)
       row.card = { ...row.card, rev: row.card.rev + 1, can: row.waitingCan }
@@ -545,10 +553,15 @@ export class MockActions {
     row.waitingCan = { ...NONE, withdraw: true }
     row.card = { ...row.card, approverKind: 'admins', waitingFor: WAITING_FOR_ADMIN }
   }
-  /** Stage 2 S-40: the mark was just saved; the Member's twin it no longer covers goes to the admins now, as the server's write does. */
+  /**
+   * Stage 2 S-40: the mark was just saved, a new revision whatever it names, so it no longer covers the Member's twin: waiting,
+   * it goes to the admins now, as the server's write does; approved, it lapses at the end of its hold.
+   */
   handOver() {
     const row = this.rows.find(r => r.card.id === raw.closeTicket.memberId)
-    if (row) this.memberApproves(row)
+    if (!row) return
+    row.markMoved = true
+    this.memberApproves(row)
   }
 
   private sendBack(row: Row, why: string) {

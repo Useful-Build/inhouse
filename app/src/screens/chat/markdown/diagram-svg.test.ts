@@ -6,7 +6,7 @@
 // lets those load with the session's cookies); a backslash escape spells one; a figure that needs HTML labels shows with
 // its text missing instead of failing.
 import { describe, expect, it } from 'vitest'
-import { checkSource, prefixSelectorClasses, readsTheSame, scopeCss, tidySvg } from './diagram-svg'
+import { checkSource, localUrls, prefixSelectorClasses, readsTheSame, scopeCss, tidySvg } from './diagram-svg'
 import { DiagramError } from './diagram-error'
 import { FETCH_ATTACK_SAMPLES } from '../../../../shared/diagram-types'
 
@@ -227,7 +227,7 @@ describe('tidySvg: the figure styles only itself', () => {
 
   it("keeps Mermaid's own styling: the root's font and fill, its parts' fill, stroke and markers", () => {
     const out = tidy(`<style>#${ID}{font-family:Geist;font-size:16px;fill:currentcolor;}#${ID} .node rect{fill:none;stroke:currentcolor;stroke-width:1px;}` +
-      `#${ID} .flowchart-link{stroke-dasharray:3 3;marker-end:url(#${ID}_arrow)}</style><g class="node"><rect/></g>`)
+      `#${ID} .flowchart-link{stroke-dasharray:3 3;marker-end:url(#${ID}_arrow)}</style><marker id="${ID}_arrow"/><g class="node"><rect/></g>`)
     const text = rulesOf(out).map(r => r.cssText).join('\n')
     expect(text).toContain(`#${ID}:is(#${ID})`)
     expect(text).toMatch(/font-family: ?Geist/)
@@ -374,6 +374,32 @@ describe("tidySvg: the figure's ids and references stay its own", () => {
     expect(attrValues(out).filter(a => /^aria-(labelledby|describedby|owns)/.test(a))).toEqual([])
   })
 
+  it("drops a reference that only looks like the figure's own: an id with its prefix that no element of it holds", () => {
+    const out = tidy(`<use href="#${ID}-missing"/><path fill="url(#${ID}_missing)"/><style>.a { filter: url(#${ID}-missing); opacity: 0.4 }</style>`)
+    expect(out.querySelector('use')!.hasAttribute('href')).toBe(false)
+    expect(out.querySelector('path')!.hasAttribute('fill')).toBe(false)
+    expect(out.querySelector('style')!.textContent).not.toMatch(/url\(/)
+  })
+
+  // Round 3 (GPT, Medium): a raw `a` renamed to `ih-diagram-1-a` and a raw `ih-diagram-1-a` used to be written with the
+  // same id, so a reference to either could draw the other.
+  it('writes every id once: a renamed id that one of its own already holds takes a number, and each reference keeps its element', () => {
+    const out = tidy(`<rect id="a" width="1"/><rect id="${ID}-a" width="2"/><use href="#a"/><use href="#${ID}-a"/><path marker-end="url(#a)"/>`)
+    const ids = all(out).map(el => el.getAttribute('id')).filter(Boolean)
+    expect(new Set(ids).size).toBe(ids.length)
+    const width = (href: string) => out.querySelector(`[id="${href.slice(1)}"]`)!.getAttribute('width')
+    const [toA, toOwn] = [...out.querySelectorAll('use')].map(u => u.getAttribute('href')!)
+    expect(width(toA!)).toBe('1')
+    expect(width(toOwn!)).toBe('2')
+    expect(out.querySelector('path')!.getAttribute('marker-end')).toBe(`url(${toA})`)
+  })
+
+  it('keeps an id written twice on its first element only, where the browser finds it', () => {
+    const out = tidy('<rect id="a" width="1"/><rect id="a" width="2"/><use href="#a"/>')
+    expect([...out.querySelectorAll('rect')].map(r => r.getAttribute('id'))).toEqual([`${ID}-a`, null])
+    expect(out.querySelector('use')!.getAttribute('href')).toBe(`#${ID}-a`)
+  })
+
   it("reads as unsafe a figure whose id or reference isn't its own", () => {
     const safe = (inner: string) => readsTheSame(`<svg xmlns="http://www.w3.org/2000/svg" id="${ID}" viewBox="0 0 1 1">${inner}</svg>`)
     expect(safe(`<rect id="${ID}-a"/><use href="#${ID}-a"/>`)).toBe(true)
@@ -381,6 +407,35 @@ describe("tidySvg: the figure's ids and references stay its own", () => {
     expect(safe('<use href="#app-id"/>')).toBe(false)
     expect(safe('<rect fill="url(#app-id)"/>')).toBe(false)
     expect(safe('<g aria-labelledby="app-heading"/>')).toBe(false)
+    // Round 3 (GPT): an id written twice, or a reference to an id the figure doesn't hold (its prefix is not enough).
+    expect(safe(`<rect id="${ID}-a"/><rect id="${ID}-a"/>`)).toBe(false)
+    expect(safe(`<rect id="${ID}-a"/><use href="#${ID}-b"/>`)).toBe(false)
+    expect(safe(`<rect id="${ID}-a"/><rect fill="url(#${ID}-b)"/>`)).toBe(false)
+    expect(safe(`<rect id="${ID}-a"/><style>:is(#${ID} *):is(.x){filter:url(#${ID}-b)}</style>`)).toBe(false)
+  })
+
+  // Round 3 (Sonnet): the attributes were a list of what to drop, so `tabindex`, `autofocus`, `role`, `aria-live` and any
+  // `data-*` reached the app's page (focus stops, live regions, `[data-composer]` for the app's own selectors).
+  it('keeps listed attributes alone: no focus, role, live region or data attribute of the app reaches the page', () => {
+    const out = tidy('<g tabindex="0" autofocus="" role="button" aria-live="assertive" aria-hidden="true" data-composer="" data-md-diagram="" focusable="true" title="x" data-look="neo" data-color-id="color-1" transform="translate(1,2)"><rect width="3" stroke-width="2"/></g>')
+    const g = out.querySelector('g')!
+    expect([...g.attributes].map(a => a.name).sort()).toEqual(['data-color-id', 'data-look', 'transform'])
+    expect([...out.querySelector('rect')!.attributes].map(a => a.name).sort()).toEqual(['stroke-width', 'width'])
+    const safe = (attrs: string) => readsTheSame(`<svg xmlns="http://www.w3.org/2000/svg" id="${ID}" viewBox="0 0 1 1"><g ${attrs}/></svg>`)
+    expect(safe('data-look="neo"')).toBe(true)
+    for (const attrs of ['tabindex="0"', 'autofocus=""', 'role="button"', 'aria-live="polite"', 'aria-label="x"', 'data-composer=""']) expect(safe(attrs), attrs).toBe(false)
+  })
+
+  // Round 3 (Sonnet): `url("#app-id" x)` slipped past the fragment pattern, so it stayed whole.
+  it('drops a url() that is not a lone #fragment, in an attribute and in any value the check reads', () => {
+    const out = tidy(`<marker id="m"/><path id="p1" fill='url("#app-id" x)'/><path id="p2" fill='url("#m" x)'/>`)
+    expect(out.querySelector(`#${ID}-p1`)!.hasAttribute('fill')).toBe(false)
+    expect(out.querySelector(`#${ID}-p2`)!.hasAttribute('fill')).toBe(false)
+    // A style attribute's value is the browser's parse of it first (a browser drops the declaration; jsdom's parser
+    // rewrites it), and then the same check.
+    expect(localUrls('url("#app-id" x)', f => f)).toBeNull()
+    expect(localUrls('url(#m) url(/x)', f => f)).toBeNull()
+    expect(localUrls('url( "#m" )', f => f)).toBe('url(#m)')
   })
 })
 

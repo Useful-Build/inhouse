@@ -10,8 +10,9 @@
 //  R4. the mark turned off then on again during the hold changes what happens at the send (the approval was given under
 //      the mark, and the Admin put it back: it goes out once), shown by the dispatcher's real outcome, not the claim alone;
 //  R5. `whyRefused` (the claim's TS twin) names a reason for a marked row the claim would pass (it ignores the mark);
-//  R7. (round 2) a lapse back to waiting for any other reason (a pause seen at the claim, a stale approval, a restore hold,
-//      a lowered limit) after the mark is gone leaves the member's card as theirs, with an Approve nobody may give;
+//  R7. (round 2) a lapse back to waiting for any other reason (a pause seen at the claim, a stale approval, a lowered
+//      limit; a restore hold sends an approved row to `needs_check`, not back to waiting) after the mark is gone leaves
+//      the member's card as theirs, with an Approve nobody may give;
 //  R8. (round 2) the gate's pause sync or the sweep's stale-approval lapse does the same, or tells someone other than the
 //      person who approved;
 //  R9. (round 2) the mark removed between the request's read of it and the card's insert makes a member's card nobody
@@ -19,12 +20,29 @@
 //  R10. (round 2) a proposal for any other operation reads the mark.
 //  R6. (GPT H1, kept on purpose) the mark is per tool, so it survives the same tool reconnected; an old-generation card
 //      the member approves still never reaches the tool: the hub's own write entry refuses it (`definition_changed`).
+// Phase 9 P2 (PR #915 deferred notes, PR #901 Fable):
+//  R11. (GPT H2) a card made before the mark, or under a revision written since (removed and put back, or saved again),
+//       is a member's to approve: the mark covers a card only at the revision pinned on it (0898), at the answer, at
+//       the claim and in `whyRefused`, which names `approver_not_allowed` rather than throwing when the mark is put back
+//       between the claim and its read;
+//  R12. (round 3) a role change strands a card: promoted, the mark removed, then demoted, the person's own card waits
+//       with an Approve nobody may give; or an admin's own card made before the mark stays theirs once demoted;
+//  R13. (round 2) a card handed to the admins has no audit line of its own (the mark's write, a lapse, the gate, the
+//       sweep, a demotion);
+//  R14. (PR #901) a waiting connected-tool card is approved while `t:mcp_writes` is off (to be withdrawn at the claim),
+//       or the refusal doesn't say why, or the card can't be answered once the switch is back on;
+//  R15. (GPT H4) a demotion that commits after the route let an Admin through still lets their setting write land.
+// PR #938 review:
+//  R16. (Fable) a removed Admin re-invited as a member keeps their own card the mark doesn't cover, with an Approve
+//       nobody may give;
+//  R17. (Sonnet) a batch's answer for a connected tool's write approves without the covering mark (another revision,
+//       pinned 0 or never pinned) or while `t:mcp_writes` is off.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { WriteGateway, WriteResult } from '../../hub/index/contract.ts'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { openStores } from '../db/stores.ts'
-import { ceiling, membersApproveSetting } from '../permissions/test-support.ts'
+import { ceiling, mcpWritesSetting, membersApproveSetting, person } from '../permissions/test-support.ts'
 import { MEMBERS_APPROVE_KEY } from '../permissions/members-approve.ts'
 import { claimStmt, whyRefused } from './claim.ts'
 import { syncGate } from './gate.ts'
@@ -34,6 +52,8 @@ import { outboxFacts } from './facts.ts'
 import { openOutbox } from './store.ts'
 import { ADMIN, ASKER, HUB_FACTS, fakeHub, fresh, notices, requestCtx, rowOf, tagArgs, world } from './test-support.ts'
 import { runBatch } from '../db/sql.ts'
+import { batchAnswerStmts } from './batch/answer.ts'
+import { mcpToolCall } from './operations/mcp-tool-call.ts'
 
 declare global {
   var __INHOUSE_HUB_TEST__: boolean
@@ -54,6 +74,9 @@ const DESK: ConnectionWriteTools = {
 }
 const MEMBER = { memberId: ASKER, role: 'member' as const }
 const AN_ADMIN = { memberId: ADMIN, role: 'admin' as const }
+/** A second admin, so the first can be demoted (never the last active Admin) and someone is left to write the mark. */
+const ADMIN2 = 'm_ma_admin2'
+const ANOTHER_ADMIN = { memberId: ADMIN2, role: 'admin' as const }
 
 const port = (now: number) => openOutbox({
   db, requestId: fresh('ma'), now: () => now, schedule: async () => {},
@@ -71,13 +94,23 @@ async function ask(account: 'mcp:notes' | 'mcp:desk', o: { asker?: typeof MEMBER
   return r.action.id
 }
 /** The mark written as route 10 writes it (an Admin, through the settings store, with its audit line); the outcome. */
-async function markVia(value: string | null, o: { stale?: boolean } = {}) {
+async function markVia(value: string | null, o: { stale?: boolean; by?: string } = {}) {
   const now = await db.prepare(`SELECT rev FROM settings WHERE owner = 'brand' AND key = ?`).bind(MEMBERS_APPROVE_KEY).first<number>('rev')
   return stores.settings.write(
     { owner: 'brand', scope: 'brand', key: MEMBERS_APPROVE_KEY, value, ifRev: (now ?? 0) + (o.stale ? 1 : 0) },
-    { actorId: ADMIN, requestId: fresh('req'), nowMs: T0 + 5 },
+    { actorId: o.by ?? ADMIN, requestId: fresh('req'), nowMs: T0 + 5 },
   )
 }
+/** A role change as route 5 makes it (the members store, its batch and line), by the second admin; the outcome. */
+async function roleOf(id: string, role: 'admin' | 'member') {
+  const rev = await db.prepare('SELECT rev FROM members WHERE id = ?').bind(id).first<number>('rev')
+  const done = await stores.members.changeRole({ id, role, ifRev: rev ?? -1 }, { actorId: ADMIN2, requestId: fresh('role'), nowMs: T0 + 6 })
+  expect(done).toHaveProperty('ok')
+}
+/** The `action.handed_over` lines about this card. */
+const handedOver = async (id: string) => (await db.prepare(
+  "SELECT actor_id, args_json FROM audit_log WHERE action = 'action.handed_over' AND target_kind = 'action' AND target_id = ? ORDER BY id",
+).bind(id).all<{ actor_id: string; args_json: string }>()).results
 const send = async (id: string, nowMs: number, gateway = fakeHub(db, () => 'ok').gateway) => {
   const n = notices()
   await sendAction(id, { db, nowMs, hub: gateway, notify: n.notify, requestId: fresh('send'), again: () => {}, gate: { paused: false, pauseGen: 0 }, timeoutMs: 1_000 })
@@ -89,6 +122,7 @@ beforeEach(async () => {
   await world(db)
   await ceiling(db, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1 })
   await membersApproveSetting(db, null)
+  await person(db, ADMIN2, 'admin')
 })
 
 describe('the mark moved or removed hands the cards it no longer covers to the admins (R1)', () => {
@@ -98,6 +132,8 @@ describe('the mark moved or removed hands the cards it no longer covers to the a
     expect(await rowOf(db, id)).toMatchObject({ approver_kind: 'person', approver: ASKER, rev: 1 })
     expect(await markVia(null)).toMatchObject({ ok: { value: null } })
     expect(await rowOf(db, id)).toMatchObject({ state: 'waiting', approver_kind: 'admins', approver: 'role:admin', rev: 2, asked_by: ASKER })
+    // R13: the hand-over has its own line, by the Admin who wrote the mark.
+    expect(await handedOver(id)).toEqual([{ actor_id: ADMIN, args_json: JSON.stringify({ actionId: id }) }])
     // The member's Approve is refused; their Withdraw stays theirs (an admins card's asker may withdraw it).
     expect(await port(T0 + 10).answer(MEMBER, id, { choice: 'approve', ifRev: 2 })).toMatchObject({ refused: { code: 'forbidden' } })
     expect(await port(T0 + 10).answer(AN_ADMIN, id, { choice: 'approve', ifRev: 2 })).toMatchObject({ action: { state: 'approved', approved_by: ADMIN } })
@@ -120,28 +156,33 @@ describe('the mark moved or removed hands the cards it no longer covers to the a
     expect(await rowOf(db, desk)).toMatchObject({ approver_kind: 'admins', approver: 'role:admin', rev: 2 })
   })
 
-  it('hands over nothing else: a card it still covers, an admin\'s own card, an approved card in its hold, or anything when the write is refused', async () => {
+  it('hands over nothing else: an admin\'s own card, an approved card in its hold, or anything when the write is refused; the same tool saved again is a new revision (R11)', async () => {
     await markVia('mcp:notes')
     const covered = await ask('mcp:notes')
     const adminOwn = await ask('mcp:desk', { asker: AN_ADMIN })
     const held = await ask('mcp:notes')
     expect(await port(T0 + 1).answer(MEMBER, held, { choice: 'approve', ifRev: 1 })).toMatchObject({ action: { state: 'approved' } })
-    // The same value again: the mark still covers `covered`.
-    await markVia('mcp:notes')
-    expect(await rowOf(db, covered)).toMatchObject({ approver_kind: 'person', rev: 1 })
-    // A refused write (a stale revision) changes no card.
+    // A refused write (a stale revision) changes no card and writes no line.
     expect(await markVia(null, { stale: true })).toHaveProperty('conflict')
     expect(await rowOf(db, covered)).toMatchObject({ approver_kind: 'person', rev: 1 })
+    expect(await handedOver(covered)).toEqual([])
+    // The same value again: a new revision of the mark, which no card was made under, so the member's waiting card goes
+    // to the admins (PR #915 GPT H2: a card is covered only at the revision pinned on it).
+    await markVia('mcp:notes')
+    expect(await rowOf(db, covered)).toMatchObject({ approver_kind: 'admins', approver: 'role:admin', rev: 2 })
+    expect(await handedOver(covered)).toHaveLength(1)
     await markVia(null)
-    expect(await rowOf(db, covered)).toMatchObject({ approver_kind: 'admins' })
     expect(await rowOf(db, adminOwn)).toMatchObject({ approver_kind: 'person', approver: ADMIN, rev: 1 })
     expect(await rowOf(db, held)).toMatchObject({ state: 'approved', approver_kind: 'person', approver: ASKER })
+    expect(await handedOver(adminOwn)).toEqual([])
+    expect(await handedOver(held)).toEqual([])
   })
 
   it('a card asked by an admin since demoted to member is handed over too (nobody else could answer it)', async () => {
     const id = await ask('mcp:desk', { asker: AN_ADMIN })
+    // Demoted around the members store (no hand-over of its own), so the mark's write is what hands it over.
     await db.prepare("UPDATE members SET role = 'member' WHERE id = ?").bind(ADMIN).run()
-    await markVia('mcp:notes')
+    await markVia('mcp:notes', { by: ADMIN2 })
     expect(await rowOf(db, id)).toMatchObject({ approver_kind: 'admins', approver: 'role:admin' })
   })
 })
@@ -177,35 +218,49 @@ describe('the dispatcher and the mark during the hold (R3, R4)', () => {
     expect((await rowOf(db, id))!.state).toBe('sent')
   })
 
-  it('turned off then on again during the hold: the approval given under the mark goes out once, as the dispatcher really sends it', async () => {
+  it('turned off then on again during the hold (R11): a new revision, so nothing goes out; the card waits as the admins\', an admin approves it and it goes out once', async () => {
     await markVia('mcp:notes')
     const id = await ask('mcp:notes')
     expect(await port(T0 + 1).answer(MEMBER, id, { choice: 'approve', ifRev: 1 })).toMatchObject({ action: { state: 'approved' } })
     await markVia(null)
     await markVia('mcp:notes')
     const hub = fakeHub(db, () => 'ok')
-    await send(id, HOLD_OVER, hub.gateway)
+    expect((await send(id, HOLD_OVER, hub.gateway)).map(n => ({ kind: n.kind, to: n.to }))).toEqual([{ kind: 'approval_lapsed', to: ASKER }])
+    expect(hub.calls).toHaveLength(0)
+    const back = (await rowOf(db, id))!
+    expect(back).toMatchObject({ state: 'waiting', lapsed_reason: 'approver_not_allowed', approver_kind: 'admins', approver: 'role:admin' })
+    expect(await handedOver(id)).toHaveLength(1)
+    expect(await port(HOLD_OVER + 1).answer(AN_ADMIN, id, { choice: 'approve', ifRev: back.rev })).toMatchObject({ action: { state: 'approved' } })
+    await send(id, HOLD_OVER + 20_000, hub.gateway)
     expect(hub.calls.map(c => c.req.actionId)).toEqual([id])
-    expect(hub.calls[0]!.violation).toBeNull()
-    expect((await rowOf(db, id))!).toMatchObject({ state: 'sent', approved_by: ASKER, approver_kind: 'person' })
+    expect((await rowOf(db, id))!).toMatchObject({ state: 'sent', approved_by: ADMIN })
   })
 })
 
 describe("the claim's TS twin reads the mark (R5)", () => {
-  it('for a marked row the claim passes, whyRefused names no reason; unmarked, it names approver_not_allowed', async () => {
+  it('for a marked row the claim passes, whyRefused names no reason; unmarked, or marked again since (a new revision), it names approver_not_allowed', async () => {
     await membersApproveSetting(db, '"mcp:notes"')
     const id = await ask('mcp:notes')
     await port(T0 + 1).answer(MEMBER, id, { choice: 'approve', ifRev: 1 })
     const row = (await rowOf(db, id))!
+    expect(row.mark_rev).toBeGreaterThan(0)
     await expect(whyRefused(db, row, HOLD_OVER, 0)).rejects.toThrow("for a reason the dispatcher can't name")
     await membersApproveSetting(db, null)
     expect(await whyRefused(db, row, HOLD_OVER, 0)).toEqual({ kind: 'lapse', reason: 'approver_not_allowed' })
-    // The claim agrees both ways.
     await runBatch(db, [claimStmt({ actionId: id, nowMs: HOLD_OVER, pauseGen: 0, stamp: 'st_r5_off' })])
     expect((await rowOf(db, id))!.state).toBe('approved')
+    // PR #915 round 2: the mark put back between the claim's refusal and `whyRefused`'s read is a new revision, so the
+    // reason is still named (it no longer throws), and the claim agrees.
     await membersApproveSetting(db, '"mcp:notes"')
-    await runBatch(db, [claimStmt({ actionId: id, nowMs: HOLD_OVER, pauseGen: 0, stamp: 'st_r5_on' })])
-    expect((await rowOf(db, id))!.state).toBe('sending')
+    expect(await whyRefused(db, row, HOLD_OVER, 0)).toEqual({ kind: 'lapse', reason: 'approver_not_allowed' })
+    await runBatch(db, [claimStmt({ actionId: id, nowMs: HOLD_OVER, pauseGen: 0, stamp: 'st_r5_back' })])
+    expect((await rowOf(db, id))!.state).toBe('approved')
+    // A card made under the mark as it is now passes both.
+    const now = await ask('mcp:notes')
+    await port(T0 + 2).answer(MEMBER, now, { choice: 'approve', ifRev: 1 })
+    await expect(whyRefused(db, (await rowOf(db, now))!, HOLD_OVER, 0)).rejects.toThrow("for a reason the dispatcher can't name")
+    await runBatch(db, [claimStmt({ actionId: now, nowMs: HOLD_OVER, pauseGen: 0, stamp: 'st_r5_on' })])
+    expect((await rowOf(db, now))!.state).toBe('sending')
   })
 })
 
@@ -274,6 +329,7 @@ describe('every lapse back to waiting, and every way in, hands over a card the m
     expect(hub.calls).toHaveLength(0)
     expect(await rowOf(db, id)).toMatchObject({ state: 'waiting', lapsed_reason: 'paused', approver_kind: 'admins', approver: 'role:admin' })
     expect(n.list.map(x => x.to)).toEqual([ASKER])
+    expect(await handedOver(id)).toHaveLength(1)
     await adminApproves(id, HOLD_OVER + 1)
   })
 
@@ -283,6 +339,7 @@ describe('every lapse back to waiting, and every way in, hands over a card the m
     await syncGate({ db, state: () => ({ paused: true, pauseGen: 1 }), nowMs: T0 + 10, requestId: fresh('pause'), notify: n.notify })
     expect(await rowOf(db, id)).toMatchObject({ state: 'waiting', lapsed_reason: 'paused', approver_kind: 'admins', approver: 'role:admin' })
     expect(n.list.map(x => ({ kind: x.kind, to: x.to, actionId: x.actionId }))).toEqual([{ kind: 'approval_lapsed', to: ASKER, actionId: id }])
+    expect(await handedOver(id)).toHaveLength(1)
     await syncGate({ db, state: () => ({ paused: false, pauseGen: 2 }), nowMs: T0 + 20, requestId: fresh('resume'), notify: notices().notify })
     await adminApproves(id, T0 + 30)
   })
@@ -294,6 +351,7 @@ describe('every lapse back to waiting, and every way in, hands over a card the m
     await sweepOutbox({ db, nowMs: at, state: () => ({ paused: false, pauseGen: 0 }), scheduler: { ensure: async () => {} }, notify: n.notify, requestId: fresh('sweep') })
     expect(await rowOf(db, id)).toMatchObject({ state: 'waiting', lapsed_reason: 'stale_approval', approver_kind: 'admins', approver: 'role:admin' })
     expect(n.list.filter(x => x.kind === 'approval_lapsed').map(x => x.to)).toEqual([ASKER])
+    expect(await handedOver(id)).toHaveLength(1)
     await adminApproves(id, at + 1)
   })
 
@@ -306,6 +364,7 @@ describe('every lapse back to waiting, and every way in, hands over a card the m
     await syncGate({ db, state: () => ({ paused: true, pauseGen: 1 }), nowMs: T0 + 10, requestId: fresh('pause'), notify: notices().notify })
     expect(await rowOf(db, covered)).toMatchObject({ state: 'waiting', approver_kind: 'person', approver: ASKER })
     expect(await rowOf(db, theirs)).toMatchObject({ state: 'waiting', approver_kind: 'admins', approver: 'role:admin' })
+    expect([...await handedOver(covered), ...await handedOver(theirs)]).toEqual([])
   })
 
   it('R9: the mark removed between the request\'s read and the insert: the new card is the admins\' from the start', async () => {
@@ -344,3 +403,173 @@ describe('every lapse back to waiting, and every way in, hands over a card the m
   })
 })
 
+describe('a card made before the mark, and a role change, never strand a card (R11, R12, round 3)', () => {
+  it('GPT H2: an admin\'s own card made before the mark, the admin demoted, then the tool marked: the admins\' from the demotion, never the ex-admin\'s', async () => {
+    const id = await ask('mcp:notes', { asker: AN_ADMIN })
+    expect(await rowOf(db, id)).toMatchObject({ approver_kind: 'person', approver: ADMIN, mark_rev: 0 })
+    await roleOf(ADMIN, 'member')
+    expect(await rowOf(db, id)).toMatchObject({ state: 'waiting', approver_kind: 'admins', approver: 'role:admin', rev: 2 })
+    expect(await handedOver(id)).toEqual([{ actor_id: ADMIN2, args_json: JSON.stringify({ actionId: id }) }])
+    await markVia('mcp:notes', { by: ADMIN2 })
+    const ex = { memberId: ADMIN, role: 'member' as const }
+    expect(await port(T0 + 10).answer(ex, id, { choice: 'approve', ifRev: 2 })).toEqual({ refused: { code: 'forbidden', reason: 'not_owner' } })
+    expect(await port(T0 + 10).answer(ANOTHER_ADMIN, id, { choice: 'approve', ifRev: 2 })).toMatchObject({ action: { state: 'approved', approved_by: ADMIN2 } })
+  })
+
+  it('GPT H2: the same card, the tool marked first and then the admin demoted: made before the mark, so it still goes to the admins', async () => {
+    const id = await ask('mcp:notes', { asker: AN_ADMIN })
+    await markVia('mcp:notes')
+    expect(await rowOf(db, id)).toMatchObject({ approver_kind: 'person', approver: ADMIN, mark_rev: 0 })
+    await roleOf(ADMIN, 'member')
+    expect(await rowOf(db, id)).toMatchObject({ approver_kind: 'admins', approver: 'role:admin' })
+    expect(await handedOver(id)).toHaveLength(1)
+  })
+
+  it('an admin\'s own card made under the mark stays theirs when demoted: the mark covers it, so they may still approve it', async () => {
+    await markVia('mcp:notes')
+    const id = await ask('mcp:notes', { asker: AN_ADMIN })
+    expect((await rowOf(db, id))!.mark_rev).toBeGreaterThan(0)
+    await roleOf(ADMIN, 'member')
+    expect(await rowOf(db, id)).toMatchObject({ approver_kind: 'person', approver: ADMIN, rev: 1 })
+    expect(await handedOver(id)).toEqual([])
+    expect(await port(T0 + 10).answer({ memberId: ADMIN, role: 'member' }, id, { choice: 'approve', ifRev: 1 })).toMatchObject({ action: { state: 'approved' } })
+  })
+
+  it('round 3: promoted, the mark removed, then demoted: the card goes to the admins at the demotion; another admin approves it and it goes out once', async () => {
+    await markVia('mcp:notes')
+    const id = await ask('mcp:notes')
+    await roleOf(ASKER, 'admin')
+    // Removed while the asker is an Admin: the card stays theirs (an Admin may approve it).
+    await markVia(null)
+    expect(await rowOf(db, id)).toMatchObject({ approver_kind: 'person', approver: ASKER, rev: 1 })
+    await roleOf(ASKER, 'member')
+    const back = (await rowOf(db, id))!
+    expect(back).toMatchObject({ state: 'waiting', approver_kind: 'admins', approver: 'role:admin', rev: 2 })
+    expect(await handedOver(id)).toHaveLength(1)
+    expect(await port(T0 + 10).answer(MEMBER, id, { choice: 'approve', ifRev: 2 })).toEqual({ refused: { code: 'forbidden', reason: 'not_owner' } })
+    expect(await port(T0 + 10).answer(AN_ADMIN, id, { choice: 'approve', ifRev: 2 })).toMatchObject({ action: { state: 'approved' } })
+    const hub = fakeHub(db, () => 'ok')
+    await send(id, HOLD_OVER, hub.gateway)
+    expect(hub.calls.map(c => c.req.actionId)).toEqual([id])
+    expect((await rowOf(db, id))!.state).toBe('sent')
+  })
+
+  it('a demotion hands over only that person\'s waiting cards the mark doesn\'t cover, and nothing when it is refused', async () => {
+    const theirs = await ask('mcp:desk', { asker: AN_ADMIN })
+    const other = await ask('mcp:desk', { asker: ANOTHER_ADMIN })
+    // The last-admin rule refuses a demotion that would leave no active Admin: nothing is handed over.
+    await db.prepare("UPDATE members SET role = 'member' WHERE id = ?").bind(ADMIN2).run()
+    const rev = (await db.prepare('SELECT rev FROM members WHERE id = ?').bind(ADMIN).first<number>('rev'))!
+    expect(await stores.members.changeRole({ id: ADMIN, role: 'member', ifRev: rev }, { actorId: ADMIN, requestId: fresh('role'), nowMs: T0 + 6 })).toEqual({ refused: 'last_admin' })
+    expect(await rowOf(db, theirs)).toMatchObject({ approver_kind: 'person', approver: ADMIN, rev: 1 })
+    expect(await handedOver(theirs)).toEqual([])
+    await db.prepare("UPDATE members SET role = 'admin' WHERE id = ?").bind(ADMIN2).run()
+    await roleOf(ADMIN, 'member')
+    expect(await rowOf(db, theirs)).toMatchObject({ approver_kind: 'admins' })
+    expect(await rowOf(db, other)).toMatchObject({ approver_kind: 'person', approver: ADMIN2, rev: 1 })
+  })
+})
+
+describe('a removed admin re-invited as a member, and a connected tool\'s batch answer, strand nothing (R16, R17, PR #938 review)', () => {
+  it('R16: an admin\'s own card, the admin removed and re-invited as a member: the card goes to the admins, with one line', async () => {
+    const id = await ask('mcp:notes', { asker: AN_ADMIN })
+    expect(await rowOf(db, id)).toMatchObject({ approver_kind: 'person', approver: ADMIN, mark_rev: 0 })
+    await db.prepare("UPDATE members SET email_norm = 'ada@example.com' WHERE id = ?").bind(ADMIN).run()
+    const rev = (await db.prepare('SELECT rev FROM members WHERE id = ?').bind(ADMIN).first<number>('rev'))!
+    expect(await stores.members.remove({ id: ADMIN, ifRev: rev }, { actorId: ADMIN2, requestId: fresh('rm'), nowMs: T0 + 6 })).toHaveProperty('ok')
+    expect(await stores.members.invite({ name: 'Ada', email: 'Ada@example.com', role: 'member' }, { actorId: ADMIN2, requestId: fresh('inv'), nowMs: T0 + 7 }))
+      .toMatchObject({ ok: { id: ADMIN, role: 'member' }, reinvited: true })
+    expect(await rowOf(db, id)).toMatchObject({ state: 'waiting', approver_kind: 'admins', approver: 'role:admin', rev: 2 })
+    expect(await handedOver(id)).toEqual([{ actor_id: ADMIN2, args_json: JSON.stringify({ actionId: id }) }])
+    expect(await port(T0 + 10).answer(ANOTHER_ADMIN, id, { choice: 'approve', ifRev: 2 })).toMatchObject({ action: { state: 'approved' } })
+  })
+
+  it('R16: re-invited as an admin, their own card stays theirs and nothing is handed over', async () => {
+    const id = await ask('mcp:notes', { asker: AN_ADMIN })
+    await db.prepare("UPDATE members SET email_norm = 'ada@example.com' WHERE id = ?").bind(ADMIN).run()
+    const rev = (await db.prepare('SELECT rev FROM members WHERE id = ?').bind(ADMIN).first<number>('rev'))!
+    expect(await stores.members.remove({ id: ADMIN, ifRev: rev }, { actorId: ADMIN2, requestId: fresh('rm'), nowMs: T0 + 6 })).toHaveProperty('ok')
+    expect(await stores.members.invite({ name: 'Ada', email: 'ada@example.com', role: 'admin' }, { actorId: ADMIN2, requestId: fresh('inv'), nowMs: T0 + 7 })).toHaveProperty('ok')
+    expect(await rowOf(db, id)).toMatchObject({ approver_kind: 'person', approver: ADMIN, rev: 1 })
+    expect(await handedOver(id)).toEqual([])
+  })
+
+  it('R17: a member\'s batch for a connected tool is approved only under the covering mark and with the switch on', async () => {
+    // A waiting collecting batch made through the real path (Shopify), then made a member's batch for a connected tool's
+    // write, as `answerBatch` would read it: the answer's own statement (`batchAnswerStmts`) decides.
+    await ceiling(db, 'shopify.order.tag_add', { enabled: true, perDayMax: 50, loweredRev: 1, unitsMax: 100 })
+    await ceiling(db, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1, unitsMax: 100 })
+    const tag = (k: number) => port(T0).request(requestCtx({ nowMs: T0, chatId: 'c_ma_batch' }), { operation: 'shopify.order.tag_add', args: tagArgs(k) }, { mode: 'tool' })
+    for (let k = 1; k <= 5; k++) await tag(k)
+    const got = await tag(100)
+    if (got.outcome !== 'collected') throw new Error(`expected a collected call: ${JSON.stringify(got)}`)
+    const id = got.action.id
+    await markVia('mcp:notes')
+    const rev = (await db.prepare(`SELECT rev FROM settings WHERE owner = 'brand' AND key = ?`).bind(MEMBERS_APPROVE_KEY).first<number>('rev'))!
+    await db.prepare(`UPDATE outbox_actions SET operation = 'mcp.tool.call', account_id = 'mcp:notes', approver_kind = 'person', approver = ?, grant_id = NULL WHERE id = ?`)
+      .bind(ASKER, id).run()
+    const answer = async (markRev: number | null) => {
+      await db.prepare('UPDATE outbox_actions SET mark_rev = ? WHERE id = ?').bind(markRev, id).run()
+      const before = (await rowOf(db, id))!
+      const t = (await db.prepare('SELECT SUM(records) AS records, SUM(units) AS units FROM outbox_items WHERE action_id = ?').bind(id).first<{ records: number; units: number }>())!
+      const { stmts } = batchAnswerStmts({
+        before, entry: mcpToolCall, actorId: ASKER, choice: 'approve', ifRev: before.rev, upTo: before.items_n, totals: t,
+        nowMs: T0 + 1, stamp: fresh('st'), requestId: fresh('req'),
+      }, s => s)
+      await runBatch(db, stmts)
+      return (await rowOf(db, id))!.state
+    }
+    // The mark at another revision, pinned 0 (made before the mark) or never pinned: still waiting.
+    for (const pin of [rev - 1, 0, null]) expect(await answer(pin), String(pin)).toBe('waiting')
+    // The covering mark with the switch off: still waiting.
+    await mcpWritesSetting(db, 'false')
+    expect(await answer(rev)).toBe('waiting')
+    // Both right: approved.
+    await mcpWritesSetting(db, null)
+    expect(await answer(rev)).toBe('approved')
+  })
+})
+
+describe('the master switch off: a waiting connected-tool card is refused at the answer, and answered once it is on again (R14, PR #901)', () => {
+  it('the member\'s card under the mark and an admins card: Approve is refused `writes_off` and the card keeps waiting; No still answers; on again, Approve lands', async () => {
+    await markVia('mcp:notes')
+    const mine = await ask('mcp:notes')
+    const admins = await ask('mcp:desk')
+    const denied = await ask('mcp:notes')
+    await mcpWritesSetting(db, 'false')
+    expect(await port(T0 + 1).answer(MEMBER, mine, { choice: 'approve', ifRev: 1 })).toEqual({ refused: { code: 'conflict', reason: 'writes_off' } })
+    expect(await port(T0 + 1).answer(AN_ADMIN, admins, { choice: 'approve', ifRev: 1 })).toEqual({ refused: { code: 'conflict', reason: 'writes_off' } })
+    expect(await rowOf(db, mine)).toMatchObject({ state: 'waiting', rev: 1, approved_by: null })
+    expect(await rowOf(db, admins)).toMatchObject({ state: 'waiting', rev: 1, approved_by: null })
+    expect(await port(T0 + 1).answer(MEMBER, denied, { choice: 'deny', ifRev: 1 })).toMatchObject({ action: { state: 'denied' } })
+    await mcpWritesSetting(db, 'true')
+    expect(await port(T0 + 2).answer(MEMBER, mine, { choice: 'approve', ifRev: 1 })).toMatchObject({ action: { state: 'approved' } })
+    expect(await port(T0 + 2).answer(AN_ADMIN, admins, { choice: 'approve', ifRev: 1 })).toMatchObject({ action: { state: 'approved' } })
+  })
+
+  it('a built-in write never reads the switch at the answer', async () => {
+    const tag = await port(T0).request(requestCtx({ nowMs: T0 }), { operation: 'shopify.order.tag_add', args: tagArgs(4472) }, { mode: 'tool' })
+    if (tag.outcome !== 'waiting') throw new Error(`no card: ${JSON.stringify(tag)}`)
+    await mcpWritesSetting(db, 'false')
+    expect(await port(T0 + 1).answer(MEMBER, tag.action.id, { choice: 'once', ifRev: tag.action.rev })).toMatchObject({ action: { state: 'approved' } })
+  })
+})
+
+describe('a demotion between the route\'s check and the setting\'s write (R15, GPT H4)', () => {
+  it('an Admin demoted after the route let them through: the write is refused `not_admin`, nothing is saved, no line, no card handed over', async () => {
+    await markVia('mcp:notes')
+    const id = await ask('mcp:notes')
+    const before = (await db.prepare(`SELECT rev, value_json FROM settings WHERE owner = 'brand' AND key = ?`).bind(MEMBERS_APPROVE_KEY).first<{ rev: number; value_json: string }>())!
+    const lines = async () => (await db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'setting.changed' AND actor_id = ?").bind(ADMIN).first<number>('n'))!
+    const linesBefore = await lines()
+    await roleOf(ADMIN, 'member')
+    expect(await markVia(null)).toEqual({ refused: 'not_admin' })
+    expect(await db.prepare(`SELECT rev, value_json FROM settings WHERE owner = 'brand' AND key = ?`).bind(MEMBERS_APPROVE_KEY).first()).toEqual(before)
+    expect(await lines()).toBe(linesBefore)
+    expect(await rowOf(db, id)).toMatchObject({ approver_kind: 'person', approver: ASKER, rev: 1 })
+    // Any brand setting, not only the mark; the Admin still in role writes it.
+    const tz = { owner: 'brand', scope: 'brand' as const, key: 'g:tz', value: 'Europe/Paris', ifRev: 0 }
+    expect(await stores.settings.write(tz, { actorId: ADMIN, requestId: fresh('tz'), nowMs: T0 + 7 })).toEqual({ refused: 'not_admin' })
+    expect(await stores.settings.write(tz, { actorId: ADMIN2, requestId: fresh('tz'), nowMs: T0 + 7 })).toHaveProperty('ok')
+  })
+})

@@ -326,6 +326,8 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want, Want, Want]
   'POST /api/library/restore': ['ok', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
   // Row 172 (S-20): an HTML or SVG file's preview, as the download.
   'GET /api/library/:id/preview': ['ok', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
+  // Row 173: dictation, a person's own use: the owner check, people only.
+  'POST /api/dictation': ['obj', 'obj', 'no', 'no', 'no', 'no', 'no'],
   // Rows 52 to 56 (P4 W2): brand data for every person; the Inhouse team reads and writes only under a live grant.
   'GET /api/routines': ['ok', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
   'PUT /api/routines/:id/enabled': ['ok', 'ok', 'grant', 'audit', 'no', 'no', 'no'],

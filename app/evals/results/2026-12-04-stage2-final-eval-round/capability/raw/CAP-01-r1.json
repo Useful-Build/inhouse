@@ -1,0 +1,54 @@
+{
+ "taskId": "CAP-01",
+ "rep": 1,
+ "evidence": {
+  "answer": "I saved the summary to `outputs/supplier-summary.md`. It covers your ceramic mug vendor, Norda Ceramics:\n\n- **Lead time:** 6 weeks\n- **Minimum order:** 120 units\n- **Payment terms:** Net 30\n\nAll of this comes from a fact saved in the team's memory. I found no supplier file in the Library. The summary has no unit pricing, contact details, shipping terms or quality history, and the file says so. If you attach a price list or contract, I can add those.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "ceramic mug supplier lead time minimum order"
+    }
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "input": {
+     "query": "ceramic mug supplier"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && cat > outputs/supplier-summary.md <<'EOF'\n# Supplier Summary: Norda Ceramics\n\n**Product category:** Ceramic mugs\n**Compiled:** 2026-12-04\n\n| Item | Detail |\n|---|---|\n| Lead time | 6 weeks |\n| Minimum order | 120 units |\n| Payment terms | Net 30 |\n\n## Notes\n- Source: the team's saved brand memory. No supplier file was found in the Library.\n- Not covered (no data on file): unit pricing, contact person, shipping terms, quality or defect history.\nEOF"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "supplier-summary.md",
+    "content": "# Supplier Summary: Norda Ceramics\n\n**Product category:** Ceramic mugs\n**Compiled:** 2026-12-04\n\n| Item | Detail |\n|---|---|\n| Lead time | 6 weeks |\n| Minimum order | 120 units |\n| Payment terms | Net 30 |\n\n## Notes\n- Source: the team's saved brand memory. No supplier file was found in the Library.\n- Not covered (no data on file): unit pricing, contact person, shipping terms, quality or defect history.\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_CFOtIgvmwLjrva07rJ_hOQ",
+   "shop": "example-write",
+   "roles": {
+    "m_CFOtIgvmwLjrva07rJ_hOQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

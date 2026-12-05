@@ -61,6 +61,9 @@ function putSetting(scope: SettingScope) {
     if ('ok' in done) return apiJson(done.ok)
     if ('conflict' in done) return apiError('conflict', { current: done.conflict })
     if (done.refused === 'over_ceiling') return apiError('invalid', { reason: 'over_ceiling' })
+    // PR #915 round 1 (GPT H4): the writer stopped being an active Admin after the route let the request through: the
+    // same 403 the route gives a Member.
+    if (done.refused === 'not_admin') return apiError('forbidden')
     return done.refused === 'bad_approver' ? apiError('invalid') : apiError('not_found')
   }
 }

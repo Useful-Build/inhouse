@@ -1,7 +1,7 @@
-// The product hides what only the demo wires (src/lib/product-flow.ts): the composer's Dictate, Attach's "From Google
+// The product hides what only the demo wires (src/lib/product-flow.ts): Attach's "From Google
 // Drive" and "Screenshot of this page", and the account menu's Help and guides. Their helpers are plain flags with unit
 // tests, so dropping a guard at its call site failed no test (FEATURE_MAP gaps for "Chat: Google Drive and Slack stubs",
-// "Chat: Dictate" and "Account menu"). Each hidden item is checked next to one that must show, so an empty or closed menu
+// and "Account menu"). Each hidden item is checked next to one that must show, so an empty or closed menu
 // can't pass. The demo shows all of them (e2e/not-connected-stubs.spec.ts, e2e/help-account-menu.spec.ts).
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
@@ -13,10 +13,10 @@ test("The product's composer and account menu leave out the demo-only items", as
   const composer = page.locator('[data-composer]')
   await expect(composer).toBeVisible()
 
-  // Dictate sits in the composer's row on a computer (a phone's slim row never has it, in either build).
+  // Dictate is wired in the product (route 173): it sits in the composer's row on a computer (a phone's slim row never has it).
   if (!phone) {
     await expect(composer.getByRole('button', { name: 'Attach', exact: true })).toBeVisible()
-    await expect(composer.getByRole('button', { name: 'Dictate' })).toHaveCount(0)
+    await expect(composer.getByRole('button', { name: 'Dictate' })).toBeVisible()
   }
 
   // Attach: Upload files, and neither demo stub.
