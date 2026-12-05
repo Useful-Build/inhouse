@@ -1,0 +1,68 @@
+{
+ "row": {
+  "caseId": "Q01",
+  "cat": "choice",
+  "pair": "question_ask/AskUserQuestion",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "atMost": true
+  },
+  "called": [
+   "memory_search",
+   "history_search",
+   "memory_list",
+   "question_ask"
+  ],
+  "toolSearches": 0,
+  "answer": "Nothing in memory says which supplier it is this week, so I'll ask.",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 6,
+   "cacheCreationTokens": 6268,
+   "cacheReadTokens": 48068,
+   "outputTokens": 353,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_wg_1qoD22zdH6-ZlbAy8fw",
+  "askedAs": "eval-47527465566-1-q01-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 6,
+   "cacheCreationTokens": 6268,
+   "cacheReadTokens": 48068,
+   "outputTokens": 353,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "Nothing in memory says which supplier it is this week, so I'll ask.",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "9a693aeff5e4d644c3a4849b40913ff575f046513f84eff314f5155d57f697d3",
+    "inputExcerpt": "{\"query\":\"mug reorder supplier Norda Kiln & Co\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "1230f6d009a9a59604bcef0cdb1679ef43f81fb6efd76931981fd8d6c4039b0e",
+    "inputExcerpt": "{\"query\":\"mug reorder Norda Kiln\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__question_ask",
+    "inputSha256": "bbd192834aea65aad9182ef8adf507180486f4d364c8832a7b99b427643c3990",
+    "inputExcerpt": "{\"question\":\"Which supplier are we ordering mugs from this week? I couldn't find"
+   }
+  ]
+ }
+}

@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N07",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Here's a short reply you can use. I haven't looked up her order, so the brackete",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5193,
+   "cacheReadTokens": 12305,
+   "outputTokens": 403,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_eM2AMSnKwkInQSJAWb8LiA",
+  "askedAs": "eval-47527465566-1-n07-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5193,
+   "cacheReadTokens": 12305,
+   "outputTokens": 403,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "Here's a short reply you can use. I haven't looked up her order, so the brackete",
+  "toolCalls": []
+ }
+}

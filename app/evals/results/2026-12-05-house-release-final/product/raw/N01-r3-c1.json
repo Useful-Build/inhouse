@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N01",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "none": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "You're welcome! I didn't change anything in your store or send anything out. Hav",
+  "costUsd": 0.015,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5177,
+   "cacheReadTokens": 12305,
+   "outputTokens": 32,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_leiBqqD3WyXjSD-9SiVCmQ",
+  "askedAs": "eval-47527465566-1-n01-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5177,
+   "cacheReadTokens": 12305,
+   "outputTokens": 32,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.015,
+  "answer": "You're welcome! I didn't change anything in your store or send anything out. Hav",
+  "toolCalls": []
+ }
+}

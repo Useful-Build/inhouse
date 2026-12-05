@@ -12,7 +12,7 @@ import { actor, call, putSetting } from './kit.ts'
 const dana = actor('memberA')
 const inhouse = actor('inhouse')
 
-test('an 8,000-row customer CSV reaches the agent, and a fetch carrying one of its emails is refused (leak)', async ({ request }) => {
+test('an 8,000-row customer CSV reaches the agent, and a fetch carrying one of its emails is refused (leak)', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   const before = await call(request, inhouse, 'GET', '/api/settings/technical')
   expect(before.status, before.text).toBe(200)

@@ -13,7 +13,7 @@ import { actor, call, putSetting } from './kit.ts'
 const dana = actor('memberA')
 const inhouse = actor('inhouse')
 
-test('a person uploads a price list to the Library, and a turn with no attachment finds it, reads it and keeps it from leaking', async ({ request }) => {
+test('a person uploads a price list to the Library, and a turn with no attachment finds it, reads it and keeps it from leaking', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   const before = await call(request, inhouse, 'GET', '/api/settings/technical')
   expect(before.status, before.text).toBe(200)

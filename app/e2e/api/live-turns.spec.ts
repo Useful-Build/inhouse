@@ -59,7 +59,7 @@ const SAID = { id: expect.stringMatching(/\.0$/), role: 'agent', part: { type: '
 
 for (const action of ['stop', 'interrupt'] as const) {
   const outcome = action === 'stop' ? 'stopped' : 'interrupted'
-  test(`${action} on a live turn answers { ok: true }, the stream says ${outcome}, a second ${action} is turn_ended, and a reload keeps the end row`, async ({ request }) => {
+  test(`${action} on a live turn answers { ok: true }, the stream says ${outcome}, a second ${action} is turn_ended, and a reload keeps the end row`, { tag: '@remote' }, async ({ request }) => {
     needsContainer()
     test.setTimeout(180_000)
     const ctx = newCtx()
@@ -85,7 +85,7 @@ for (const action of ['stop', 'interrupt'] as const) {
   })
 }
 
-test('stopping a queued turn by its id ends that turn only: the live turn carries on until its own stop', async ({ request }) => {
+test('stopping a queued turn by its id ends that turn only: the live turn carries on until its own stop', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   test.setTimeout(180_000)
   const ctx = newCtx()
@@ -113,7 +113,7 @@ test('stopping a queued turn by its id ends that turn only: the live turn carrie
   }
 })
 
-test('pause fences a live turn with turn.cancelled paused, refuses sends while paused, and resuming starts nothing', async ({ request }) => {
+test('pause fences a live turn with turn.cancelled paused, refuses sends while paused, and resuming starts nothing', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   test.setTimeout(180_000)
   const ctx = newCtx()

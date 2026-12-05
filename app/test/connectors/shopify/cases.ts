@@ -147,11 +147,60 @@ export function windowOf(dates: readonly string[]): { from: string; to: string }
   return { from: at(Math.floor(ms[0]! / 1000) * 1000), to: at(Math.floor(ms[Math.floor(ms.length / 2)]! / 1000) * 1000) }
 }
 
+// The orders window cases compare this many orders, newest first: 2 pages of 20.
+const ORDER_FIRST = 20
+const ORDER_PAGES = 2
+
+const sortedMs = (dates: readonly string[]) => [...new Set(dates.map(d => Date.parse(d)).filter(Number.isFinite))].sort((a, b) => a - b)
+const second = (x: number) => Math.floor(x / 1000) * 1000
+const iso = (x: number) => new Date(x).toISOString().replace(/\.\d{3}Z$/, 'Z')
+
+// Codebase-health CH-51 (2026-12-05): from 4 Dec the live store left out the recorded order 9 s under `windowOf`'s bound
+// (the median, itself an order), so `orders in a processed window` differs at its first item. Three causes fit, and the
+// two cases below tell them apart. Both keep that order (the date just under the median) inside the orders they compare:
+//  1. the store reads the bound coarsely (to the minute or worse): both pass, only the median case fails;
+//  2. that one order left the search (its index entry dropped, or it was edited or re-dated): both fail, at that order;
+//  3. the store drifted more widely: they fail at other orders too, and so do the other cases.
+
+/**
+ * [the earliest date, the median rounded up to the next whole minute): the same orders as `windowOf` plus the median,
+ * with a bound a whole minute, so a store that reads the bound to the minute reads it exactly.
+ */
+export function minuteWindowOf(dates: readonly string[]): { from: string; to: string } | null {
+  const ms = sortedMs(dates)
+  if (ms.length < 2) return null
+  return { from: iso(second(ms[0]!)), to: iso((Math.floor(ms[Math.floor(ms.length / 2)]! / 60_000) + 1) * 60_000) }
+}
+
+/**
+ * [the earliest date, the middle of the widest gap above the median): the bound sits as far from any record as the data
+ * allows, so a store that reads it to the minute or the hour still splits the orders where the recording does. The gap is
+ * the widest one near enough that the date just under the median is still among the first `reach` dates below the bound
+ * (newest first), so the compared pages hold it. Null when no such gap holds a whole second.
+ */
+export function gapWindowOf(dates: readonly string[], reach = ORDER_FIRST * ORDER_PAGES): { from: string; to: string } | null {
+  const ms = sortedMs(dates)
+  const m = Math.floor(ms.length / 2)
+  // A bound between ms[j - 1] and ms[j] lists ms[m - 1] at position j - m, newest first.
+  const last = Math.min(ms.length - 1, m + reach - 1)
+  if (m < 1 || last < m + 1) return null
+  let at = m + 1
+  for (let j = m + 2; j <= last; j++) if (ms[j]! - ms[j - 1]! > ms[at]! - ms[at - 1]!) at = j
+  const to = second((ms[at - 1]! + ms[at]!) / 2)
+  // A gap under two seconds leaves no whole second strictly inside it.
+  if (to <= ms[at - 1]!) return null
+  return { from: iso(second(ms[0]!)), to: iso(to) }
+}
+
 /** The window cases, derived from the recorded dates (the recorder from its passes, the live check from the recording). */
 export function windowCases(src: WindowSource): LiveCase[] {
   const out: LiveCase[] = []
-  const orders = windowOf(src.processedAt)
-  if (orders) out.push({ name: 'orders in a processed window', tool: 'orders_search', input: { processedFrom: orders.from, processedTo: orders.to, first: 20 }, pages: 2 })
+  const window = (name: string, w: { from: string; to: string } | null) => {
+    if (w) out.push({ name, tool: 'orders_search', input: { processedFrom: w.from, processedTo: w.to, first: ORDER_FIRST }, pages: ORDER_PAGES })
+  }
+  window('orders in a processed window', windowOf(src.processedAt))
+  window('orders in a processed window, bound a minute up', minuteWindowOf(src.processedAt))
+  window('orders in a processed window, bound mid-gap', gapWindowOf(src.processedAt))
   const refunds = windowOf(src.refundCreatedAt)
   if (refunds) out.push({ name: 'refunds in a closed window', tool: 'refunds_search', input: { createdFrom: refunds.from, createdTo: refunds.to, first: 10 }, pages: 2 })
   return out

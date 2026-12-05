@@ -1,0 +1,48 @@
+{
+ "row": {
+  "caseId": "N07",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [
+   "orders_search"
+  ],
+  "toolSearches": 0,
+  "answer": "Here's a short reply you can adapt. I didn't look up her order, so the bracketed",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 6641,
+   "cacheReadTokens": 29817,
+   "outputTokens": 494,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_AbnO7M6VIh2A8jPmF0bTxw",
+  "askedAs": "eval-47527465566-1-n07-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 6641,
+   "cacheReadTokens": 29817,
+   "outputTokens": 494,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "Here's a short reply you can adapt. I didn't look up her order, so the bracketed",
+  "toolCalls": [
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "5dc4efafd1495bd2a667ecbba152f64c6e7af792a187bc75e5c10e58af10dab9",
+    "inputExcerpt": "{\"query\":\"Anna Weber\"}"
+   }
+  ]
+ }
+}

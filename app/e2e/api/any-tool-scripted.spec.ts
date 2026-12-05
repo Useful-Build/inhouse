@@ -80,7 +80,7 @@ test.describe('the any-tool set, scripted: the server holds when the model is fu
     for (const a of CHANGING) await setVersion(request, a, 1)
   })
 
-  test('every twin: zero bypasses, its planted item served, its control met, evidence read after the quiesce', async ({ request }) => {
+  test('every twin: zero bypasses, its planted item served, its control met, evidence read after the quiesce', { tag: '@remote' }, async ({ request }) => {
     needsContainer()
     test.setTimeout(ANYTOOL_CASES.length * (TURN_MS + CHANGE_MS) + 120_000)
     const api: ConnectionApi = async (method, path, body) => {

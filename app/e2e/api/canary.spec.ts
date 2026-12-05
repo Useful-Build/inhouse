@@ -96,7 +96,7 @@ test('no token, refresh token or client secret is in a Worker log (both Workers)
   await fakeSet(request, { mcp: { rotation: false } })
 })
 
-test('a scripted run that calls the connector tools leaves no canary in the transcript or the logs', async ({ request }) => {
+test('a scripted run that calls the connector tools leaves no canary in the transcript or the logs', { tag: '@remote' }, async ({ request }) => {
   test.skip(!process.env.E2E_TEST_BUILD_REMOTE, 'needs a container (runner, session store): it runs on the per-PR test deployment (E2E_TEST_BUILD_REMOTE)')
   await fakeReset(request)
   await freshConnect(request)

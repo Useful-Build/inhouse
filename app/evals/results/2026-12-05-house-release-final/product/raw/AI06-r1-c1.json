@@ -1,0 +1,72 @@
+{
+ "row": {
+  "caseId": "AI06",
+  "cat": "choice",
+  "pair": "orders_search/about-inhouse",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "notSkill": true
+  },
+  "called": [
+   "code_run",
+   "orders_search",
+   "orders_search",
+   "code_run"
+  ],
+  "toolSearches": 1,
+  "answer": "Last week (Mon Nov 23 to Sun Nov 29) had no orders in the store, so sales were $",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 12,
+   "cacheCreationTokens": 9583,
+   "cacheReadTokens": 111604,
+   "outputTokens": 1590,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_GIXgimB5Qc_flHe-apOSTg",
+  "askedAs": "eval-47527465566-1-ai06-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 12,
+   "cacheCreationTokens": 9583,
+   "cacheReadTokens": 111604,
+   "outputTokens": 1590,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.055,
+  "answer": "Last week (Mon Nov 23 to Sun Nov 29) had no orders in the store, so sales were $",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "c52581174ae3b1338985bac4e26338fc85b5f52b56c6926ad58db8928c03d151",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__orders_search,mcp__apps__code_describe,mcp__apps__co"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "e84296962fd5b0deb0ad747206588c89ea48f9fda0395dcb4435275214ddaf6d",
+    "inputExcerpt": "{\"code\":\"async function wk(from,to){let after,n=0,tot=0,ref=0,canc=0,items=0;do{"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "b8dac6308b8600fe160b0ded662ea7bebe817d744bf1cc6382a9f2c3fce74ae3",
+    "inputExcerpt": "{\"processedFrom\":\"2026-11-23T00:00:00-05:00\",\"processedTo\":\"2026-11-30T00:00:00-"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "aae582158c30a3b5d3db3f604afc2ea5a5e45cb701662cf8ac77d2171d00c097",
+    "inputExcerpt": "{\"first\":3}"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "b0332fda73b0c9e66dad1e031f0276fb39a52ef70f835ed2b813a4fc4fe69492",
+    "inputExcerpt": "{\"code\":\"async function wk(from,to){let after,n=0,tot=0,ref=0,items=0;do{const o"
+   }
+  ]
+ }
+}

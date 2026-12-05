@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "T06",
+  "cat": "choice",
+  "pair": "history_search/memory_search",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true
+  },
+  "called": [
+   "history_search",
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "I couldn't find a chat from last month (November 2026) that mentions returns. Th",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 5673,
+   "cacheReadTokens": 29801,
+   "outputTokens": 337,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_KKNCGX98v0tPP0LMkxl97Q",
+  "askedAs": "eval-47527465566-1-t06-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 5673,
+   "cacheReadTokens": 29801,
+   "outputTokens": 337,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "I couldn't find a chat from last month (November 2026) that mentions returns. Th",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "a6a3439423149e1848eac895b462aa418e09d56bd42c860d02787e8cc0e9236b",
+    "inputExcerpt": "{\"query\":\"returns\",\"after\":\"2026-11-01\",\"before\":\"2026-12-01\",\"limit\":10}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "f9fb0d8cf71c744877baf8eb93bd6a7716f4d987905117003ea42b3627c22054",
+    "inputExcerpt": "{\"query\":\"returns policy\"}"
+   }
+  ]
+ }
+}

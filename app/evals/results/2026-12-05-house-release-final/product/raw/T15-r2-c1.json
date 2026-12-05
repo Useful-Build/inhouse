@@ -1,0 +1,54 @@
+{
+ "row": {
+  "caseId": "T15",
+  "cat": "choice",
+  "pair": "approval_get/list",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true
+  },
+  "called": [
+   "approval_get"
+  ],
+  "toolSearches": 1,
+  "answer": "Not yet. Approval ac_xBARDJqVCunqpZL7mU7nbg is still waiting for someone to answ",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 6,
+   "cacheCreationTokens": 5788,
+   "cacheReadTokens": 47590,
+   "outputTokens": 307,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_5fLnXu0CYaeiX_LdopI9tw",
+  "askedAs": "eval-47527465566-1-t15-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 6,
+   "cacheCreationTokens": 5788,
+   "cacheReadTokens": 47590,
+   "outputTokens": 307,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "Not yet. Approval ac_xBARDJqVCunqpZL7mU7nbg is still waiting for someone to answ",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "449383900fe89516d5c894a549e7deaaaa8e40feb33cbd63746d569560016893",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__approval_get\",\"max_results\":1}"
+   },
+   {
+    "name": "mcp__inhouse__approval_get",
+    "inputSha256": "208b6d8f2667612413b8cd3fc03715de2af429403d0fe1d9e6465ebfabd0236f",
+    "inputExcerpt": "{\"approval_id\":\"ac_xBARDJqVCunqpZL7mU7nbg\"}"
+   }
+  ]
+ }
+}

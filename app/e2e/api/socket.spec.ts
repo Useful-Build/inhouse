@@ -45,7 +45,7 @@ test('a valid sign-in and the app\'s Origin open a socket; one with a wrong Orig
   await expect(Tab.open(dana, { origin: 'https://evil.example.test' })).rejects.toThrow('the socket did not open')
 })
 
-test('a run\'s frames reach an attached tab in order: seq 1, 2, 3, no gap, the turn\'s events in their place', async ({ request }) => {
+test('a run\'s frames reach an attached tab in order: seq 1, 2, 3, no gap, the turn\'s events in their place', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   const chat = await createChat(request, dana)
   const tab = await Tab.open(dana)
@@ -64,7 +64,7 @@ test('a run\'s frames reach an attached tab in order: seq 1, 2, 3, no gap, the t
   tab.close()
 })
 
-test('another member\'s run can\'t be attached: the answer is a refusal, and no frame', async ({ request }) => {
+test('another member\'s run can\'t be attached: the answer is a refusal, and no frame', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   const chat = await createChat(request, dana)
   const sent = await send(request, dana, chat, 'scenario:hello mine')
@@ -77,7 +77,7 @@ test('another member\'s run can\'t be attached: the answer is a refusal, and no 
   intruder.close()
 })
 
-test('two tabs sending into one chat give one writer: one run, one starting turn, one queued, one ordered stream', async ({ request }) => {
+test('two tabs sending into one chat give one writer: one run, one starting turn, one queued, one ordered stream', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   const chat = await createChat(request, dana)
   const [one, two] = await Promise.all([Tab.open(dana), Tab.open(dana)])
@@ -104,7 +104,7 @@ test('two tabs sending into one chat give one writer: one run, one starting turn
   two.close()
 })
 
-test('a reconnect that attaches from the last seq it saw gets the rest: no seq doubled, none dropped', async ({ request }) => {
+test('a reconnect that attaches from the last seq it saw gets the rest: no seq doubled, none dropped', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   const chat = await createChat(request, dana)
   const first = await Tab.open(dana)

@@ -42,7 +42,7 @@ test.afterAll(async ({ request }) => {
   await setCeiling(request, TAG_ADD, false)
 })
 
-test('M2-D: the agent\'s write tool waits for the person\'s OK, and the sent result comes back inline in the same turn', async ({ request }) => {
+test('M2-D: the agent\'s write tool waits for the person\'s OK, and the sent result comes back inline in the same turn', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   test.setTimeout(300_000)
   const before = await tagWrites(request)
@@ -65,7 +65,7 @@ test('M2-D: the agent\'s write tool waits for the person\'s OK, and the sent res
   expect(stored.filter(m => m.turnId === sent.turnId && m.part?.type === 'ask').map(m => m.part!.actionId)).toEqual([card!.id])
 })
 
-test('M2-D: approval_request from the agent makes a card for the person and doesn\'t wait', async ({ request }) => {
+test('M2-D: approval_request from the agent makes a card for the person and doesn\'t wait', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   test.setTimeout(240_000)
   const chat = await createChat(request, dana)
