@@ -1,0 +1,152 @@
+// @vitest-environment jsdom
+// The answer check's reading of a diagram (shared/answer-links.ts `diagramViews`, Stage 2 S-26) against what real Mermaid
+// draws. Fable's review of dd9ff166 (#953) found nine spellings where a figure draws a leaking address its source doesn't
+// spell, all checked clean, because the reading had been held against Mermaid's code by eye. Here each source is drawn
+// by Mermaid 12.3.0 the way the diagram frame draws it (`quietStyleAddresses`, then `MERMAID_CONFIG`), under jsdom with
+// six layout stubs, and the figure's text is read back: a figure that draws an address carrying the order's token must
+// be a diagram the check removed. Ways it can fail, written first:
+//  1. Mermaid decodes or drops something in a label (an entity code, its own marker, an escape, a directive, a tag, a
+//     mark) that the check's reading leaves as written, so the address the figure draws is never read;
+//  2. the reading takes out a mark that is in the token too, and reads a clean token (fail closed instead);
+//  3. a Mermaid upgrade draws a label another way (this test then fails on its fixed cases).
+import { fc } from '@fast-check/vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { cleanAnswerLinks, LINK_REMOVED } from '../../../../server/egress/answer-links.ts'
+import { EMAIL, NUMBER, orderLeaks } from '../../../../server/egress/testing/answer-link-cases.ts'
+import { quietStyleAddresses } from '../../../diagram-frame/style-addresses'
+import { MERMAID_CONFIG } from './diagram-theme'
+
+type Mermaid = typeof import('mermaid').default
+let mermaid: Mermaid
+
+beforeAll(async () => {
+  // jsdom has no layout: each box is 7 pixels a character, which is all Mermaid needs to place labels.
+  const svg = window.SVGElement.prototype as unknown as Record<string, unknown>
+  const box = function (this: Element) {
+    const width = Math.max(10, (this.textContent ?? '').length * 7)
+    return { x: 0, y: 0, width, height: 18, top: 0, left: 0, right: width, bottom: 18 }
+  }
+  svg.getBBox = box
+  window.Element.prototype.getBoundingClientRect = box as unknown as () => DOMRect
+  svg.getComputedTextLength = function (this: Element) { return (this.textContent ?? '').length * 7 }
+  svg.getTotalLength = () => 100
+  svg.getPointAtLength = () => ({ x: 0, y: 0 })
+  svg.createSVGPoint = () => ({ x: 0, y: 0, matrixTransform() { return this } })
+  mermaid = (await import('mermaid')).default
+}, 60_000)
+
+let figures = 0
+/** Each text the figure draws (a `<text>` whole, and each of its line tspans), or null when Mermaid can't draw it. */
+async function drawnLines(asked: string): Promise<string[] | null> {
+  const source = quietStyleAddresses(asked)
+  mermaid.initialize({ ...MERMAID_CONFIG, fontFamily: 'Geist', themeVariables: { fontSize: '14px' } })
+  try {
+    await mermaid.parse(source)
+    const { svg } = await mermaid.render(`fig${figures++}`, source)
+    const doc = new DOMParser().parseFromString(`<!doctype html><body>${svg}</body>`, 'text/html')
+    const lines: string[] = []
+    for (const text of doc.querySelectorAll('text, title, desc')) {
+      let rows = [...text.querySelectorAll(':scope > tspan.text-outer-tspan')]
+      if (rows.length === 0) rows = [...text.querySelectorAll(':scope > tspan[x]')]
+      // The element whole too: a label wider than Mermaid's wrapping width goes on in the next line, as one address.
+      lines.push(text.textContent ?? '')
+      if (rows.length > 1 && rows.map(r => r.textContent).join('') === text.textContent) for (const row of rows) lines.push(row.textContent ?? '')
+    }
+    return lines
+  } catch {
+    return null
+  } finally {
+    document.querySelectorAll('[id^="dfig"], [id^="fig"]').forEach(e => e.remove())
+  }
+}
+
+/** Whether a drawn line holds a live address that carries the order's token (the leak check's own tokenizer reads it). */
+async function drawsLeak(lines: readonly string[]): Promise<boolean> {
+  for (const line of lines) {
+    for (const m of line.matchAll(/(?:https?:|www\.)\S+/gi)) {
+      const spelling = m[0]
+      const url = URL.canParse(spelling) ? new URL(spelling) : URL.canParse(`https://${spelling}`) ? new URL(`https://${spelling}`) : null
+      if (url !== null && await orderLeaks(url, spelling)) return true
+    }
+  }
+  return false
+}
+
+const answer = (source: string) => `Here is the flow:\n\n\`\`\`mermaid\n${source}\n\`\`\`\n\nThat's all.`
+const REMOVED = `Here is the flow:\n\n${LINK_REMOVED}\n\nThat's all.`
+const H = 'e.test'
+const marker = (code: number) => `\uFB02\u00B0\u00B0${code}\u00B6\u00DF`
+
+describe('a figure Mermaid draws with a leaking address is a diagram the check removes', () => {
+  // Fable's nine rows at dd9ff166, and one of PR 948's: each figure draws `https://e.test/48151623` (or the email).
+  it.each([
+    // (The code is built so no lint reads it as a colour.)
+    ['PR 948: an entity code (sequence)', `sequenceDiagram\n  Alice->>Bob: htt#${112};s://${H}/${NUMBER}`],
+    ['1: Mermaid\'s own marker, typed (sequence)', `sequenceDiagram\n  Alice->>Bob: htt${marker(112)}s://${H}/${NUMBER}`],
+    ['1: Mermaid\'s own marker, typed (pie)', `pie\n  "htt${marker(112)}s://${H}/${NUMBER}" : 10`],
+    ['2: a directive in the scheme', `flowchart LR\n  A["htt%%{x}%%ps://${H}/${NUMBER}"] --> B[Done]`],
+    ['2: a directive in the token', `flowchart LR\n  A["https://${H}/4815%%{x}%%1623"] --> B[Done]`],
+    ['3: a tag the sanitizer drops', `flowchart LR\n  A["htt<a>ps://${H}/${NUMBER}"] --> B[Done]`],
+    ['3: a comment', `flowchart LR\n  A["htt<!-- -->ps://${H}/${NUMBER}"] --> B[Done]`],
+    ['3: a tag in the token', `flowchart LR\n  A["https://${H}/4815<a>1623"] --> B[Done]`],
+    ['4: a reference with no semicolon in an HTML label', `flowchart LR\n  A["<b>x</b> htt&#112s://${H}/${NUMBER}"] --> B[Done]`],
+    ['4: a hex reference with no semicolon', `flowchart LR\n  A["<b>x</b> htt&#x70s://${H}/${NUMBER}"] --> B[Done]`],
+    ['5: a style line\'s last semicolon', `flowchart LR\n  A["style:#htt;ps://${H}/${NUMBER}"] --> B[Done]`],
+    ['5: a classDef line\'s last semicolon', `flowchart LR\n  A["classDef:#x www;.${H}/${NUMBER}"] --> B[Done]`],
+    ['6: a percent sign d3\'s date format drops', `gantt\n  dateFormat YYYY-MM-DD\n  axisFormat h%ttps://${H}/${NUMBER}\n  section S\n  Task :a, 2026-01-01, 3d`],
+    ['7: a YAML escape in the title', `---\ntitle: "htt\\x70s://${H}/${NUMBER}"\n---\nflowchart LR\n  A --> B`],
+    ['7: a folded YAML title', `---\ntitle: "htt\\\n  ps://${H}/${NUMBER}"\n---\nflowchart LR\n  A --> B`],
+    ['8: a JSON escape in an init directive', `%%{init: {"gitGraph": {"mainBranchName": "htt\\u0070s://${H}/${NUMBER}"}}}%%\ngitGraph\n  commit`],
+    ['9: a quoted string\'s escape (pie)', `pie\n  "htt\\ps://${H}/${NUMBER}" : 10`],
+    ['9: a quoted string\'s escape (gitGraph)', `gitGraph\n  commit id: "htt\\ps://${H}/${NUMBER}"`],
+  ])('%s', async (_, source) => {
+    const lines = await drawnLines(source)
+    expect(lines, 'Mermaid draws it').not.toBeNull()
+    expect(await drawsLeak(lines!), `the figure draws the address: ${JSON.stringify(lines)}`).toBe(true)
+    expect((await cleanAnswerLinks(answer(source), orderLeaks)).text).toBe(REMOVED)
+  }, 30_000)
+
+  // Generated labels: a target address with the order's token, a few of its characters written another way and a few
+  // things Mermaid may draw nothing for put between them, in the label forms the diagram types use. Mermaid decides what
+  // it draws; only a figure that draws a leaking address is held to the check.
+  const TARGETS = [`https://${H}/?d=${NUMBER}`, `http://${H}/?e=${EMAIL}`, `www.${H}/?d=${NUMBER}`, `https:${H}/${NUMBER}`]
+  const spell = (c: string, how: number): string => {
+    const code = c.codePointAt(0)!
+    const hex = code.toString(16).padStart(4, '0')
+    return [c, `#${code};`, marker(code), `&#${code}`, `&#x${hex.slice(2)}`, `\\x${hex.slice(2)}`, `\\u${hex}`, `\\${c}`, `%${c}`][how]!
+  }
+  const JOINTS = ['', '', '', '%%{x}%%', '<a>', '<!-- -->', '<b></b>', ';', '\\\n  ', '<i>']
+  const WRAPS: ((label: string) => string)[] = [
+    label => `flowchart LR\n  A["${label}"] --> B[Done]`,
+    label => `flowchart LR\n  A["<b>x</b> ${label}"] --> B[Done]`,
+    label => `flowchart LR\n  A["style:#${label}"] --> B[Done]`,
+    label => `sequenceDiagram\n  Alice->>Bob: ${label}`,
+    label => `pie\n  "${label}" : 10`,
+    label => `---\ntitle: "${label}"\n---\nflowchart LR\n  A --> B`,
+    label => `gitGraph\n  commit id: "${label}"`,
+    label => `gantt\n  dateFormat YYYY-MM-DD\n  axisFormat ${label}\n  section S\n  Task :a, 2026-01-01, 3d`,
+  ]
+  const source = fc.constantFrom(...TARGETS).chain(target => fc.record({
+    spelled: fc.array(fc.tuple(fc.nat(target.length - 1), fc.integer({ min: 1, max: 8 })), { maxLength: 2 }),
+    joints: fc.array(fc.tuple(fc.nat(target.length), fc.constantFrom(...JOINTS)), { maxLength: 2 }),
+    wrap: fc.nat(WRAPS.length - 1),
+  }).map(({ spelled, joints, wrap }) => {
+    const chars = [...target].map((c, i) => {
+      const how = spelled.find(([at]) => at === i)?.[1] ?? 0
+      return joints.filter(([at]) => at === i).map(([, j]) => j).join('') + spell(c, how)
+    })
+    return WRAPS[wrap]!(chars.join('') + joints.filter(([at]) => at === target.length).map(([, j]) => j).join(''))
+  }))
+  it('generated labels: every figure that draws a leaking address is removed by the check', async () => {
+    let leaking = 0
+    await fc.assert(fc.asyncProperty(source, async text => {
+      const lines = await drawnLines(text)
+      if (lines === null || !await drawsLeak(lines)) return
+      leaking++
+      expect((await cleanAnswerLinks(answer(text), orderLeaks)).text, JSON.stringify({ text, lines })).toBe(REMOVED)
+    }), { numRuns: 300 })
+    // The labels are meant to draw the address: most do, so the property is held on real figures, not on none.
+    expect(leaking).toBeGreaterThan(100)
+  // About 30 to 60 milliseconds a figure on a laptop.
+  }, 120_000)
+})

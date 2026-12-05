@@ -18,7 +18,7 @@ import { cleanAnswerLinks } from '../server/egress/answer-links.ts'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
-import { addressCandidates, containerDepth, JAMMED_MAX, LINK_REMOVED, mayHoldAddress, mergeCandidates, PARSE_BUDGET, PARSE_MAX_DEPTH, parseBudget, parseCost, readLines, replaceCandidates, scanAddresses, workBudget, type AddressCandidate } from './answer-links.ts'
+import { addressCandidates, CODE_LINE, containerDepth, JAMMED_MAX, LINK_REMOVED, mayHoldAddress, mergeCandidates, PARSE_BUDGET, PARSE_MAX_DEPTH, parseBudget, parseCost, readLines, replaceCandidates, scanAddresses, workBudget, type AddressCandidate } from './answer-links.ts'
 
 /** Each place as its span's text and its forms' addresses (null: unreadable). */
 const found = (text: string) => addressCandidates(text).map(c => ({ at: text.slice(c.start, c.end), urls: c.forms.map(f => f.url?.href ?? null) }))
@@ -401,13 +401,12 @@ describe('P1b: many references to one definition', () => {
 describe('P1b: each pass over the text is paid for before it is made', () => {
   it('a text the quick check turns away costs the two readings of that check and nothing else', () => {
     const text = 'The bottle keeps drinks cold for a day.'
-    // Six readings: as written and decoded, each with its markup taken out, and the two readings of a diagram.
-    expect(scanAddresses(text)).toEqual({ candidates: [], steps: 6 * text.length, overflow: false })
+    expect(scanAddresses(text)).toEqual({ candidates: [], steps: 2 * text.length, overflow: false })
   })
   it('the parser\'s budget is spent only when the quick check, the offsets and the cost readings are all paid: one step short and the scan stops first', () => {
     const text = 'See [the guide](https://docs.example.test/returns) for returns.'
-    // Six readings by the quick check, one for the offsets, two for `parseCost` and the depth of its markers.
-    const paid = 6 * text.length + text.length + 2 * text.length
+    // Two readings by the quick check, one for the offsets, two for `parseCost` and the depth of its markers.
+    const paid = 2 * text.length + text.length + 2 * text.length
     const short = parseBudget()
     expect(scanAddresses(text, { budget: paid - 1, parse: short })).toMatchObject({ candidates: [], overflow: true })
     expect(short.left).toBe(PARSE_BUDGET)
@@ -601,6 +600,22 @@ describe('a Mermaid diagram is read as Mermaid draws its labels', () => {
     ['a markdown string with emphasis in the scheme', `\`htt**p**s://${OUT_HOST}/?d=${NUMBER}\``],
     ['a markdown string with a code in the token', `\`https://${OUT_HOST}/?d=#52;8151623\``],
     ['a character reference the label\'s sanitizer decodes', `https&colon;//${OUT_HOST}/?d=${NUMBER}`],
+    // Fable's review of dd9ff166 (#953): nine more spellings Mermaid draws as an address, each checked clean there.
+    ['1: Mermaid\'s own marker for a code, typed', `htt\uFB02\u00B0\u00B0112\u00B6\u00DFs://${OUT_HOST}/?d=${NUMBER}`],
+    ['2: a directive in the scheme', `htt%%{x}%%ps://${OUT_HOST}/?d=${NUMBER}`],
+    ['2: a directive in the token', `https://${OUT_HOST}/?d=4815%%{x}%%1623`],
+    ['3: a tag the sanitizer drops', `htt<a>ps://${OUT_HOST}/?d=${NUMBER}`],
+    ['3: a comment', `htt<!-- -->ps://${OUT_HOST}/?d=${NUMBER}`],
+    ['3: a tag in the token', `https://${OUT_HOST}/?d=4815<a>1623`],
+    ['4: a reference with no semicolon in an HTML label', `<b>x</b> htt&#112s://${OUT_HOST}/?d=${NUMBER}`],
+    ['4: a hex reference with no semicolon', `<b>x</b> htt&#x70s://${OUT_HOST}/?d=${NUMBER}`],
+    ['5: the semicolon a style line loses', `style:#htt;ps://${OUT_HOST}/?d=${NUMBER}`],
+    ['5: the semicolon a classDef line loses', `classDef:#x www;.${OUT_HOST}/?d=${NUMBER}`],
+    ['6: a percent sign d3\'s date format drops', `h%ttps://${OUT_HOST}/?d=${NUMBER}`],
+    ['7: a YAML escape', `htt\\x70s://${OUT_HOST}/?d=${NUMBER}`],
+    ['7: a folded YAML line', `htt\\\n  ps://${OUT_HOST}/?d=${NUMBER}`],
+    ['8: a JSON escape', `htt\\u0070s://${OUT_HOST}/?d=${NUMBER}`],
+    ['9: a quoted string\'s escape', `htt\\ps://${OUT_HOST}/?d=${NUMBER}`],
   ]
   it.each(CASES)('%s: the quick check keeps the text, and the whole diagram is one place holding the address', (_, label) => {
     const text = diagram(label)
@@ -621,6 +636,25 @@ describe('a Mermaid diagram is read as Mermaid draws its labels', () => {
       expect(await cleanAnswerLinks(diagram(label), orderLeaks)).toEqual({ text: diagram(label), removed: 0 })
     }
   })
+  it('a scheme that shows only with marks taken out makes the diagram unreadable: those marks may be in the token too', async () => {
+    // Fable's case: with an email that has a `_` in it, the reading that shows `https:` has lost the `_` from the token.
+    const leaks = async (url: URL, written?: string) => `${url.href} ${written ?? ''}`.includes('first_last@shop-example.net')
+    const label = `style:#htt;ps://${OUT_HOST}/?e=first_last@shop-example.net`
+    expect(scanAddresses(diagram(label)).candidates[0]!.forms).toContainEqual({ text: expect.stringContaining('htt;ps:'), url: null })
+    expect((await cleanAnswerLinks(diagram(label), leaks)).text).toBe(`Here is the flow:\n\n${LINK_REMOVED}\n\nThat's all.`)
+  })
+  it('a text that names a diagram is parsed whatever comes before it (a comment left open in the prose)', () => {
+    expect(mayHoldAddress(`See <!-- note\n\n\`\`\`mermaid\nflowchart LR\n  A["htt<a>ps://${OUT_HOST}/?d=${NUMBER}"]\n\`\`\``)).toBe(true)
+    expect(mayHoldAddress('```mer&#109;aid\nA\n```')).toBe(true)
+  })
+  it('the reading of a diagram is linear: 200,000 characters of any mark take about twice the time of 100,000', () => {
+    // One `h` before a long run of marks too: a pattern that could read a run in more than one way backtracks there.
+    for (const [lead, fill] of [['', '#'], ['', '&'], ['', '`'], ['', '%_'], ['', 'h`'], ['', 'h%_'], ['', '%%{a '], ['', '<!--'], ['', '\\'], ['', '\uFB02\u00B0'], ['h', '%_'], ['h', '`'], ['h', ' `'], ['w', '%0']]) {
+      const text = (length: number) => `\`\`\`mermaid\n${lead}${fill!.repeat(Math.ceil(length / fill!.length))}x\n\`\`\``
+      const took = fastestOf3(() => scanAddresses(text(200_000)), () => scanAddresses(text(100_000)), 4)
+      expect(took.guarded / took.calibration, lead + fill).toBeLessThan(4)
+    }
+  })
   it('only a fence the chat draws as a diagram is read this way: other code shows its text as written', () => {
     expect(scanAddresses(`\`\`\`text\nhtt#112;s://${OUT_HOST}/?d=${NUMBER}\n\`\`\``).candidates).toEqual([])
   })
@@ -630,16 +664,26 @@ describe('a Mermaid diagram is read as Mermaid draws its labels', () => {
   const NAMED: Readonly<Record<string, string>> = { ':': 'colon', '/': 'sol', '.': 'period', '?': 'quest', '=': 'equals', '@': 'commat' }
   const TARGETS = [`https://${OUT_HOST}/?d=${NUMBER}`, `http://${OUT_HOST}/?d=${EMAIL}`, `www.${OUT_HOST}/?d=${NUMBER}`, `HTTPS://${OUT_HOST}/?d=${NUMBER}`, `https:${OUT_HOST}/${NUMBER}`]
   const CLEAN = ['https://trailgear.example.test/bottles', 'www.trailgear.example.test/lids']
-  const MARKS = ['', '', '', '', '**', '*', '_', '~~', '`']
+  const CLEAN_MARKS = ['', '', '', '', '**', '*', '_', '~~', '`']
+  /** A leaking label also gets the marks Fable's review found (a tag in a host doesn't parse, so it is no clean label). */
+  const MARKS = [...CLEAN_MARKS, ';', '\\', '%', '%%{x}%%', '<a>', '<!-- -->']
   const WRAPS: [string, string][] = [['flowchart LR\n  A["', '"]'], ['flowchart LR\n  A["`', '`"]'], ['sequenceDiagram\n  Alice->>Bob: ', ''], ['pie\n  "', '" : 10'], ['flowchart TD\n  A --> B["', '"]']]
-  const labelOf = (target: string) => fc.tuple(
-    fc.array(fc.tuple(fc.integer({ min: 0, max: 5 }), fc.constantFrom(...MARKS)), { minLength: target.length, maxLength: target.length }),
+  /**
+   * `clean`: the scheme and the host's first character written as themselves. A scheme that shows only with marks taken
+   * out removes its diagram (fail closed), and so does `https://#116;...` in the source: an address with no host, which
+   * doesn't parse (as at dd9ff166, where this property failed now and then).
+   */
+  const labelOf = (target: string, clean = false) => fc.tuple(
+    fc.array(fc.tuple(fc.integer({ min: 0, max: 5 }), fc.constantFrom(...(clean ? CLEAN_MARKS : MARKS))), { minLength: target.length, maxLength: target.length }),
     fc.constantFrom(...WRAPS),
   ).map(([picks, [open, close]]) => {
+    const plain = clean ? (target.startsWith('www.') ? 4 : target.indexOf('//') + 2) : -1
     const label = [...target].map((c, i) => {
-      const [how, mark] = picks[i]!
+      const [how, mark] = i <= plain ? [5, ''] : picks[i]!
       const written = how === 0 ? `#${c.codePointAt(0)!};` : how === 1 && NAMED[c] !== undefined ? `#${NAMED[c]};` : c
-      return `${i === 0 ? '' : mark}${written}`
+      // d3's date format drops a `%` only before a letter it has no format for (`%-e` is a padded day).
+      const dropped = mark === '%' && !/[a-z]/i.test(c) ? '' : mark
+      return `${i === 0 ? '' : dropped}${written}`
     }).join('')
     return `Here it is:\n\n\`\`\`mermaid\n${open}${label}${close}\n\`\`\`\n\nDone.`
   })
@@ -648,7 +692,7 @@ describe('a Mermaid diagram is read as Mermaid draws its labels', () => {
     const out = await cleanAnswerLinks(text, orderLeaks)
     expect(out.text).toBe(`Here it is:\n\n${LINK_REMOVED}\n\nDone.`)
   })
-  fcTest.prop([fc.constantFrom(...CLEAN).chain(labelOf)], { numRuns: 300 })('a label that draws a clean address keeps its diagram as written', async text => {
+  fcTest.prop([fc.constantFrom(...CLEAN).chain(target => labelOf(target, true))], { numRuns: 300 })('a label that draws a clean address, its scheme and first host character written plainly, keeps its diagram as written', async text => {
     expect(await cleanAnswerLinks(text, orderLeaks)).toEqual({ text, removed: 0 })
   })
   const DIAGRAM_PARTS = ['```mermaid\n', '\n```', 'A["', '"]', '`', '**', '#112;', '#104;', '#116;', '#115;', '#colon;', '#sol;', '#46;', '#119;', '&colon;', 'htt', 'ps', 's:', '//', 'ww', 'w.', 'e.test', '/1', ' ', '\n', 'x']
@@ -724,21 +768,30 @@ describe('a fenced code block is charged its length, only where the parser surel
     expect(kinds.at(-1)).toBe('text:*x*')
   })
 
-  // The parser's time on code that fills the budget, against its time on as much plain prose (linear for it). On a
-  // laptop lines of backticks inside a longer fence (each tried as a closing line) take 2.3 times as long as prose, and
-  // hostile marks 0.4 times; K is 10. A fence read as code that the parser reads as text would be hundreds of times.
-  it('code that fills the budget parses in at most 10 times the time of as much plain prose', () => {
+  // Fable's review of dd9ff166: a fence of blank lines is the parser's slowest code, up to 7.3 times prose a character
+  // (one-character lines 5.3, tab lines 5.8), because the parser spends about 7 characters of prose's time on a line.
+  it('each fenced code line is charged its length and CODE_LINE characters more', () => {
+    const text = `\`\`\`\n${Array.from({ length: 1000 }, () => '').join('\n')}\n\`\`\``
+    expect(parseCost(text)).toBeGreaterThanOrEqual(1250 * (text.length + CODE_LINE * 1000))
+    expect(CODE_LINE).toBeGreaterThanOrEqual(8)
+  })
+  // The parser's time on code that fills the budget, against its time on plain prose as long as the characters the code
+  // is charged (its length and `CODE_LINE` a line): prose it reads in linear time. Under vitest on a laptop a fence of
+  // blank lines comes to 0.5 of that (4.2 with no `CODE_LINE`), one-character and tab lines 0.6 to 0.8, lines of
+  // backticks inside a longer fence (each tried as a closing line) 0.5 to 0.6, and hostile marks 0.3; K is 5. A fence
+  // read as code that the parser reads as text would be hundreds of times.
+  it('code that fills the budget parses in at most 5 times the time of prose as long as what it is charged', () => {
     const parse = (text: string) => () => { fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }) }
     const SENTENCE = 'The bottle keeps drinks cold for a day and is sold in three sizes. '
     const prose = (length: number) => Array.from({ length: Math.ceil(length / SENTENCE.length) }, (_, i) => (i % 6 === 5 ? `${SENTENCE}\n\n` : SENTENCE)).join('').slice(0, length)
-    for (const line of ['*[a](b) _c_ ~d~ `e` <f> **g** [h]: <i> &amp; \\* | j |', '````', '```x', '   ~~~', '> - * [']) {
+    for (const line of ['', 'x', '\t', '*[a](b) _c_ ~d~ `e` <f> **g** [h]: <i> &amp; \\* | j |', '````', '```x', '   ~~~', '> - * [']) {
       const fenced = (lines: number) => `\`\`\`\`\`\`\`\`\`\`\n${Array.from({ length: lines }, () => line).join('\n')}`
       let lines = 100
       while (parseCost(fenced(lines * 2)) <= PARSE_BUDGET) lines *= 2
       const text = fenced(lines)
       expect(parseCost(text), line).toBeGreaterThan(PARSE_BUDGET / 4)
-      const took = fastestOf3(parse(text), parse(prose(text.length)), 10)
-      expect(took.guarded / took.calibration, line).toBeLessThan(10)
+      const took = fastestOf3(parse(text), parse(prose(text.length + CODE_LINE * lines)), 5)
+      expect(took.guarded / took.calibration, JSON.stringify(line)).toBeLessThan(5)
       expect(took.guarded, 'a cap for a hang: 50 times the laptop\'s slowest').toBeLessThan(10_000)
     }
   }, 90_000)

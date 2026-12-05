@@ -12,8 +12,9 @@
 //   own destination token names;
 // - every string the parser produced (a text, a code span or block, raw HTML, a title, an alt text, a label, a fence's
 //   language), scanned for a bare address;
-// - a ```mermaid block also as Mermaid draws its labels (`diagramViews`: its own entity codes, `#112;` for p, and a
-//   markdown string's emphasis), where an address is a place over the whole block.
+// - a ```mermaid block also as Mermaid draws its labels (`diagramViews`: its entity codes, `#112;` for p, escapes,
+//   directives, tags and marks it draws nothing for), where an address is a place over the whole block, and a scheme
+//   that shows only with marks taken out makes the block unreadable (fail closed).
 // Two scans of the text itself stay beside the parser, as written and as CommonMark decodes it (backslash escapes
 // dropped, character references decoded from the parser's own list): text the renderer shows as it was written (an
 // unresolved reference, raw HTML) carries an address the way the text spells it. In all of these a bare address starts
@@ -53,8 +54,8 @@
 //   that the parser takes up to four times `parseCost`, then runs out of stack). A fenced code block's lines are
 //   charged their length where the parser surely reads them as code (`readLines`). A text with no `http:`, `https:`
 //   or `www.` in it (written or decoded, read through the inline markup the chat draws nothing for: `htt**p**s:`,
-//   `htt<ps://host>` and a code span's ticks all draw `https:`, and as a diagram draws it), and no link, image or
-//   definition (`](` or `]:`), has no address and is never parsed (`mayHoldAddress`);
+//   `htt<ps://host>` and a code span's ticks all draw `https:`), no link, image or definition (`](` or `]:`) and no
+//   `mermaid`, has no address and is never parsed (`mayHoldAddress`);
 // - everything else is linear and charged step by step against `workBudget`, the merge included.
 import { decodeNamedCharacterReference } from 'decode-named-character-reference'
 import { fromMarkdown, type CompileContext, type Extension, type Token } from 'mdast-util-from-markdown'
@@ -210,24 +211,52 @@ const DIAGRAM_LANGUAGE = 'mermaid'
  */
 const DIAGRAM_CODE = /#(\w+);/g
 const diagramCode = (_: string, code: string) => (/^\d+$/.test(code) ? numericReference(Number(code)) : decodeNamedCharacterReference(code) || `&${code};`)
-const REFERENCES = new RegExp(REFERENCE.source, 'g')
+/** A character reference as HTML reads it: a numeric one with or without its `;` (a label with a `<` in it is read as HTML). */
+const LOOSE_REFERENCES = /&(?:#(\d{1,7});?|#[xX]([0-9a-fA-F]{1,6});?|([A-Za-z0-9]{1,31});)/g
 /** A character reference's character (`decodedView`'s decoding), or the reference as written when it names nothing. */
 const referenceText = (whole: string, dec: string | undefined, hex: string | undefined, name: string | undefined) =>
   (name !== undefined ? decodeNamedCharacterReference(name) : numericReference(dec !== undefined ? Number.parseInt(dec, 10) : Number.parseInt(hex!, 16))) || whole
+/** Mermaid's own markers for a hidden entity code (`encodeEntities`): `decodeEntities` reads them wherever they stand, typed in the source too. */
+const DIAGRAM_MARKER = /\uFB02\u00B0\u00B0|\uFB02\u00B0|\u00B6\u00DF/g
+const markerText = (marker: string) => (marker === '\u00B6\u00DF' ? ';' : marker.length === 3 ? '&#' : '&')
+/** An escape YAML (frontmatter), JSON (a directive) or a quoted string (pie, packet, gitGraph) reads: a code point, or the backslash (and a folded line break) dropped. */
+const DIAGRAM_ESCAPE = /\\(?:x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|[ \t]*(?:\r\n?|\n)?[ \t]*)/g
+const escapeText = (_: string, x?: string, u?: string, U?: string) => {
+  const hex = x ?? u ?? U
+  return hex === undefined ? '' : numericReference(Number.parseInt(hex, 16))
+}
+/** A directive, which Mermaid takes out of the source wherever it stands (its own `directiveRegex`, mermaid 12.3.0). */
+const DIAGRAM_DIRECTIVE = /%{2}{\s*(?:(\w+)\s*:|(\w+))\s*(?:(\w+)|((?:(?!}%{2}).|\r?\n)*))?\s*(?:}%{2})?/gi
+/** A comment or a tag: the label sanitizer drops a tag it doesn't list and keeps the text around it. */
+const DIAGRAM_TAG = /<!--[^]*?(?:-->|$)|<[!?/A-Za-z][^<>]*>?/g
 /**
- * What a diagram's label can draw that its source doesn't spell: a markdown string's quotes and ticks, emphasis and
- * strikethrough marks, and the brackets of a `<br>` or a tag Mermaid keeps (`"`htt**p**s:`"` draws `https:`).
+ * Marks a figure draws nothing for: a markdown string's quotes, ticks and emphasis, tag brackets, the `;` Mermaid's style
+ * reading takes off a line, the `\` a quoted string drops, and a `%` (with its padding mark) that d3's date format drops.
  */
-const DIAGRAM_MARKUP = /[*_~<>"]| ?`+ ?/g
+const DIAGRAM_MARKUP = /[*_~<>"';\\]|%[-_0]?| ?`+ ?/g
+/** One character `DIAGRAM_MARKUP` takes out. Each choice takes one character and no two take the same one, so a run is read in one way (no backtracking). */
+const DROPPED = '(?:[*_~<>"\';\\\\`%]|(?<=%)[-0]|(?<=`) |(?<!`) (?=`))*'
+const SPLIT_WEB = new RegExp(`(?:h${DROPPED}t${DROPPED}t${DROPPED}p${DROPPED}(?:s${DROPPED})?:|w${DROPPED}w${DROPPED}w${DROPPED}\\.)(?=[^\\s"'])`, 'gi')
 /**
- * A diagram's text as Mermaid can draw it: its own entity codes decoded, and then character references too (its
- * sanitizer reads a label as HTML), each as it stands and with `DIAGRAM_MARKUP` taken out. Mermaid draws a label's
- * words in the figure, not the source, so these are read beside the source itself (FEATURE_MAP.md S-26).
+ * Whether `view` spells a scheme or `www.` only through marks a figure draws nothing for (`htt;ps:`). The address it
+ * draws can't be read from the source: the marks taken out of the scheme may be in its token too (`first_last@...`).
+ */
+function splitScheme(view: string): boolean {
+  for (const m of view.matchAll(SPLIT_WEB)) if (!/^(?:https?:|www\.)$/i.test(m[0])) return true
+  return false
+}
+/**
+ * A diagram's text as Mermaid can draw it, each reading also with `DIAGRAM_MARKUP` taken out: its own entity codes and
+ * markers decoded; then character references too (its sanitizer reads a label as HTML); then YAML, JSON and quoted
+ * string escapes; then directives and tags taken out. Mermaid draws a label's words in the figure, not the source, so
+ * these are read beside the source itself (FEATURE_MAP.md S-26).
  */
 function diagramViews(text: string): string[] {
-  const coded = text.replace(DIAGRAM_CODE, diagramCode)
-  const referenced = coded.replace(REFERENCES, referenceText)
-  return [coded, coded.replace(DIAGRAM_MARKUP, ''), referenced, referenced.replace(DIAGRAM_MARKUP, '')]
+  const coded = text.replace(DIAGRAM_CODE, diagramCode).replace(DIAGRAM_MARKER, markerText)
+  const referenced = coded.replace(LOOSE_REFERENCES, referenceText)
+  const escaped = referenced.replace(DIAGRAM_ESCAPE, escapeText)
+  const cut = escaped.replace(DIAGRAM_DIRECTIVE, '').replace(/<br\s*\/?>/gi, '\n').replace(DIAGRAM_TAG, '')
+  return [coded, referenced, escaped, cut].flatMap(view => [view, view.replace(DIAGRAM_MARKUP, '')])
 }
 /**
  * Inline markup the chat draws nothing for: emphasis and strikethrough marks, an autolink's brackets, and a code span's
@@ -246,8 +275,8 @@ const squeeze = (text: string) => text.replace(/[\t\n\r]/g, '')
  * parsed whatever else it holds: its address may have no scheme (`[x](//host)`), and a label, an image's text or an
  * image's address can be a part of an address the chat draws as one (`ht[tp](x)s:host`, `![](htt)ps:host`). So is a
  * text with `<//`: CommonMark reads `<//host/p@x.y>` as an email autolink, and the chat draws `//host/p@x.y`. Tabs and
- * line breaks are dropped first, as the URL parser drops them. The text is also read as a diagram draws it
- * (`diagramViews`: `htt#112;s:` in a Mermaid label draws `https:`). A text this turns away has no place a scan would
+ * line breaks are dropped first, as the URL parser drops them. A text with `mermaid` in it (written or decoded) is
+ * parsed too: a diagram is read as Mermaid draws it (`diagramViews`). A text this turns away has no place a scan would
  * find, so it is never parsed.
  */
 export function mayHoldAddress(text: string): boolean {
@@ -255,7 +284,9 @@ export function mayHoldAddress(text: string): boolean {
   if (WEB.test(written) || WEB.test(written.replace(MARKUP, ''))) return true
   const decoded = squeeze(decodedView(text).text)
   if (WEB.test(decoded) || WEB.test(decoded.replace(MARKUP, ''))) return true
-  if (diagramViews(written).some(view => WEB.test(view))) return true
+  // A diagram is read as Mermaid draws it (`diagramViews`), which no quick reading of the whole text can follow (a
+  // comment left open before it would hide it): a text that can hold one is parsed. The fence's language is decoded.
+  if (/mermaid/i.test(written) || /mermaid/i.test(decoded)) return true
   return DESTINATION.test(text) || text.includes('<//')
 }
 
@@ -280,10 +311,10 @@ export const parseBudget = (): ParseBudget => ({ left: PARSE_BUDGET })
  * the budget (shared/answer-links.test.ts holds a table of 80 linked rows and 60 paragraphs to under a third of it,
  * together).
  *
- * The lines of a fenced code block the parser surely reads as code (`readLines`) are charged their length alone: the
- * parser reads code without looking for any construct in it, so a long block of code with no blank line (a Python
- * file with `#` comments and `d[k]:`) no longer counts as one long hostile paragraph. A fence ends the run before it,
- * as the parser ends a paragraph there.
+ * The lines of a fenced code block the parser surely reads as code (`readLines`) are charged their length and
+ * `CODE_LINE` more each: the parser reads code without looking for any construct in it, so a long block of code with no
+ * blank line (a Python file with `#` comments and `d[k]:`) no longer counts as one long hostile paragraph. A fence ends
+ * the run before it, as the parser ends a paragraph there.
  */
 export function parseCost(text: string): number {
   const n = text.length
@@ -291,13 +322,17 @@ export function parseCost(text: string): number {
   let marks = 0
   let runMarks = 0
   let runLength = 0
+  let codeLines = 0
   const endRun = () => {
     runs += runMarks * runLength
     runMarks = 0
     runLength = 0
   }
   readLines(text, (start, end, kind) => {
-    if (kind === 'code') return endRun()
+    if (kind === 'code') {
+      codeLines++
+      return endRun()
+    }
     let lineMarks = 0
     let blank = true
     for (let i = start; i < end; i++) {
@@ -316,8 +351,10 @@ export function parseCost(text: string): number {
     if (kind === 'fence') endRun()
   })
   endRun()
-  return 5 * runs + marks * n + 1250 * n
+  return 5 * runs + marks * n + 1250 * (n + CODE_LINE * codeLines)
 }
+/** What a fenced code line costs beyond its length, in characters: the parser spends about 7 characters of prose's time on each line (a fence of blank lines is its slowest code). */
+export const CODE_LINE = 8
 
 /** A run of three or more backticks or tildes after at most three columns of indentation (a tab goes on to the next multiple of four). */
 interface FenceRun { indent: number; char: number; size: number; rest: number }
@@ -636,8 +673,8 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
   /** A bare address's forms: its spelling's, or one that can't be read for a jammed run (fail closed). */
   const formsAt = (l: BareSpan, spelling: string): AddressForm[] => (l.jammed ? [{ text: spelling, url: null }] : formsFor(spelling))
   try {
-    // The quick check reads the text six times (as written and decoded, and the two readings of a diagram).
-    charge(6 * text.length)
+    // The quick check reads the text twice (as written and decoded).
+    charge(2 * text.length)
     if (options.always !== true && !mayHoldAddress(text)) return { candidates: [], steps, overflow: false }
 
     // The text the renderer parses, and each of its offsets back in `text` (the rewrite only puts a `\` before a `>`).
@@ -714,12 +751,15 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
       // A diagram draws its labels with Mermaid's own decoding (`diagramViews`): an address there is a place over the
       // whole block, so the block goes when one leaks (the chat would draw the rest of the figure around a hole).
       if (node.type === 'code' && typeof node.value === 'string' && typeof node.lang === 'string' && node.lang.toLowerCase() === DIAGRAM_LANGUAGE) {
-        charge(8 * node.value.length)
+        charge(16 * node.value.length)
+        const views = diagramViews(node.value)
         const forms: AddressForm[] = []
-        for (const view of diagramViews(node.value)) {
+        for (const view of views) {
           if (!WEB.test(view)) continue
           for (const l of bareSpans(view, charge)) forms.push(...formsAt(l, view.slice(l.start, l.end)))
         }
+        // A scheme that shows only with marks taken out can't be read: those marks may be the token's too (fail closed).
+        if (views.some((view, i) => i % 2 === 0 && splitScheme(view))) forms.push({ text: node.value, url: null })
         placeAt(a, b, forms)
       }
       for (const field of Object.keys(node)) {
