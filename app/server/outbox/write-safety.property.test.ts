@@ -2394,3 +2394,94 @@ describe('the write-safety gate (M3-W): every operation, batches, admin cards, l
     }), { numRuns: 20 })
   }, 120_000)
 })
+
+// ---------- CH-29: a fixed example for every path a random floor watches ----------
+// On every PR run, beside the random properties (never in their place): each sequence reaches the path a floor above
+// counts (an effect on the main and send paths, an item write, an M3 operation's write, a script's send, an item call
+// under a grant, a restore inside an item's call, a crash before an item's result), so a change that cuts the path fails
+// here whatever the random draws reach. Each asserts the invariants too.
+describe('the write-safety gate: a fixed example for each path the random floors watch (CH-29)', () => {
+  beforeAll(async () => {
+    hubCode = await loadHub()
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+  })
+  afterAll(() => vi.restoreAllMocks())
+
+  const shopAsk = (w: Who): Step => ({ k: 'request', who: w, origin: 'chat', op: 'shop', mode: 'tool', replay: 'none' })
+  const ok = { crash: null, flipAt: 0, latePermit: false, binding: 'ok' } as const
+
+  it('W1 to W7 (the main floor): a Shopify tag under "Always allow", and one allowed once, both go out', async () => {
+    const out = await runSequence([
+      shopAsk(0), { k: 'answer', i: 0, by: 'own', choice: 'fit_always', stale: false, twice: false },
+      shopAsk(0), shopAsk(2), { k: 'answer', i: 0, by: 'own', choice: 'fit_once', stale: false, twice: false },
+      { k: 'tick', ms: 11_000, alarm: ok },
+    ], { ceiling: true, perDayMax: 50 })
+    expect(out.problems).toEqual([])
+    expect(out.effects).toBeGreaterThanOrEqual(2)
+  })
+
+  it('W1 to W7 on the send path (its floor): the property\'s prefix, its hold over, sends', async () => {
+    const out = await runSequence([
+      shopAsk(0), { k: 'answer', i: 0, by: 'own', choice: 'fit_once', stale: false, twice: false },
+      shopAsk(0), { k: 'answer', i: 0, by: 'own', choice: 'fit_always', stale: false, twice: false },
+      shopAsk(0), shopAsk(0),
+      { k: 'request', who: 2, origin: 'chat', op: 'slack', mode: 'tool', replay: 'none' }, { k: 'answer', i: 0, by: 'own', choice: 'fit_once', stale: false, twice: false },
+      { k: 'tick', ms: 11_000, alarm: false },
+      { k: 'tick', ms: 2_000, alarm: ok }, { k: 'sweep', passes: 2 }, { k: 'tick', ms: 40_000, alarm: ok },
+    ], { ceiling: true, perDayMax: 50 })
+    expect(out.problems).toEqual([])
+    expect(out.effects).toBeGreaterThanOrEqual(3)
+  })
+
+  it('M3 W1 to W9 (its floors): an M3 operation under a grant, and a grant-backed batch\'s items, go out', async () => {
+    const out = await runSequence([
+      ...allow(0, 'restock'), ...allow(0, 'shop'),
+      { k: 'tick', ms: 11_000, alarm: SEND },
+      askFor(0, 'restock'), askFor(0, 'shop', 'few'),
+      { k: 'tick', ms: 11_000, alarm: SEND }, { k: 'tick', ms: 2_000, alarm: SEND },
+    ], { ceiling: true, perDayMax: 50, m3: true })
+    expect(out.problems).toEqual([])
+    expect(out.effects).toBeGreaterThan(0)
+    expect(out.itemEffects).toBeGreaterThan(0)
+    expect(out.m3Effects).toBeGreaterThan(0)
+  })
+
+  it('W1 to W11 (scripts): a script\'s proposals, crashed part way and asked again, then approved: each sends once', async () => {
+    const out = await runSequence([
+      { k: 'script', who: 0, origin: 'chat', ops: [{ op: 'shop', size: 'one' }, { op: 'shop', size: 'one' }, { op: 'shop', size: 'one' }, { op: 'shop', size: 'one' }], crashAfter: 2 },
+      { k: 'drive', i: 0, cut: 0, alarms: 3 },
+    ], { ceiling: true, perDayMax: 50, m3: true })
+    expect(out.problems).toEqual([])
+    expect(out.itemEffects).toBeGreaterThan(0)
+  })
+
+  it('M3 W1 to W9 on the batch send path (its floors): the property\'s prefix, sent', async () => {
+    const out = await runSequence([
+      ...allow(0, 'shop'), askFor(0, 'shop', 'few'), askFor(0, 'shop', 'many'),
+      { k: 'answer', i: 0, by: 'own', choice: 'approve', stale: false, twice: false, cut: 1 },
+      ...Array.from({ length: 6 }, (): Step => askFor(1, 'restock')),
+      { k: 'drive', i: 0, cut: 0, alarms: 0 },
+      askFor(0, 'refund'), { ...answer(2, 'approve'), newest: true } as Step,
+      { k: 'tick', ms: 11_000, alarm: SEND }, { k: 'tick', ms: 2_000, alarm: SEND }, { k: 'tick', ms: 2_000, alarm: SEND },
+    ], { ceiling: true, perDayMax: 50, m3: true })
+    expect(out.problems).toEqual([])
+    expect(out.effects).toBeGreaterThan(0)
+    expect(out.itemEffects).toBeGreaterThan(0)
+  })
+
+  // #597's three rare paths, each from the rare-path property's prefix.
+  const rarePrefix: Step[] = [
+    ...allow(0, 'shop'), { k: 'tick', ms: 11_000, alarm: SEND },
+    askFor(0, 'shop', 'few'), askFor(0, 'shop', 'many'), { ...answer('own', 'approve'), newest: true } as Step,
+    { k: 'tick', ms: 11_000, alarm: false },
+  ]
+  it.each([
+    ['an item call under a grant', 'grantItemCalls', SEND],
+    ['a restore inside an item\'s call', 'restoreInItemCall', { ...SEND, inCall: 'restore', inCallAt: 1 }],
+    ['a crash before an item\'s result is stored', 'crashBeforeItemResult', { ...SEND, crashOnResult: true }],
+  ] as [string, keyof Paths, SendOpts][])('#597, %s (its floor): reached, and the invariants hold', async (_, path, alarm) => {
+    const out = await runSequence([...rarePrefix, { k: 'tick', ms: 2_000, alarm }, { k: 'sweep', passes: 2 }, { k: 'tick', ms: 61_000, alarm: SEND }], { ceiling: true, m3: true })
+    expect(out.problems).toEqual([])
+    expect(out.paths[path], JSON.stringify(out.paths)).toBeGreaterThan(0)
+  })
+})

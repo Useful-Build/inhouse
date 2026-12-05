@@ -88,12 +88,19 @@ const liveTurn = (h: Harness) => h.turns().find(t => t.chat_id === CHAT && t.sta
 const activeTurn = (h: Harness) => [...h.turns()].reverse().find(t => t.chat_id === CHAT && ['queued', 'starting', 'live'].includes(t.state))
 
 /** What the checks remember between steps: each ended job's turn ids when it was first seen ended. */
-interface Memory { endedTurns: Map<string, string[]>; startedAtEnd: Map<string, Set<string>>; budgetRefused: Set<string> }
+interface Memory { endedTurns: Map<string, string[]>; startedAtEnd: Map<string, Set<string>>; budgetRefused: Set<string>; states: Map<string, string> }
+
+/** CH-29: every state change a run made (`job running -> waiting`, `job new -> running`), and every way a job ended. */
+const changes = new Set<string>()
 
 function check(h: Harness, mem: Memory, deps: ReturnType<typeof wireJobs>) {
   const turns = h.turns()
   const events = allEvents(h)
   for (const j of jobsOf(h)) {
+    const was = mem.states.get(j.job_id)
+    if (was !== j.state) changes.add(`job ${was ?? 'new'} -> ${j.state}`)
+    if (j.state === 'ended') changes.add(`ended: ${j.outcome}`)
+    mem.states.set(j.job_id, j.state)
     const own = turns.filter(t => t.job_id === j.job_id)
     // 0. A turn holding one of the job's end tasks is the job's own (a question's resume included): its hold, its cost,
     // Cancel and the cap all reach it through `job_id`.
@@ -157,7 +164,8 @@ function check(h: Harness, mem: Memory, deps: ReturnType<typeof wireJobs>) {
 // leave it to the ops (a cut, a race with a stop, any other end).
 const START: Op[] = [{ op: 'send', prio: 'next' }]
 
-test.prop([fc.boolean(), fc.array(opArb, { minLength: 1, maxLength: 40 })], { numRuns: tierRuns('jobs') })('the job engine keeps N3\'s invariants', (limit, rest) => inAgent(async h0 => {
+/** One run: the opening turn (ended at its limit when `limit`), then `rest`, then to rest; checked after every step. */
+const runJobs = (limit: boolean, rest: Op[]) => inAgent(async h0 => {
   const ops = [...START, ...(limit ? [{ op: 'end', how: 'max_turns' } as const] : []), ...rest]
   // A 2-hour cap, so the clock jumps cross it with turns queued, live and between steps.
   setTimings({ JOB_CUT_MS: CUT_MS, JOB_DEADLINE_MS: 2 * 60 * MIN })
@@ -170,7 +178,7 @@ test.prop([fc.boolean(), fc.array(opArb, { minLength: 1, maxLength: 40 })], { nu
     // The job budget spent out: the ledger refuses every job turn's start hold from now on (`job_budget`, N5).
     const budget = { spent: false }
     const reserve = h.usage.reserve.bind(h.usage)
-    const mem: Memory = { endedTurns: new Map(), startedAtEnd: new Map(), budgetRefused: new Set() }
+    const mem: Memory = { endedTurns: new Map(), startedAtEnd: new Map(), budgetRefused: new Set(), states: new Map() }
     h.usage.reserve = async t => {
       if (!budget.spent || t.jobId === undefined) return reserve(t)
       mem.budgetRefused.add(t.jobId)
@@ -275,4 +283,39 @@ test.prop([fc.boolean(), fc.array(opArb, { minLength: 1, maxLength: 40 })], { nu
   } finally {
     setTimings({})
   }
-}), 600_000)
+})
+
+test.prop([fc.boolean(), fc.array(opArb, { minLength: 1, maxLength: 40 })], { numRuns: tierRuns('jobs') })('the job engine keeps N3\'s invariants', (limit, rest) => runJobs(limit, rest), 600_000)
+
+// CH-29: fixed runs that make every state change and every end the random property makes (150 runs, 2026-12-05, listed in
+// CHANGES), on every PR beside the random draws (never in their place). `limit`: the opening turn ends at its turn limit,
+// so a job runs from the start. Each run then goes to rest, as the property's do.
+const FIXED: [string, boolean, Op[]][] = [
+  ['a job runs on and finishes', true, [{ op: 'end', how: 'max_turns' }, { op: 'end', how: 'done' }]],
+  ['a deferral waits for its answer, then runs on', true, [{ op: 'end', how: 'deferred' }, { op: 'answer' }, { op: 'end', how: 'done' }]],
+  ['a waiting job cancelled', true, [{ op: 'end', how: 'deferred' }, { op: 'cancel' }]],
+  ['a running job cancelled', true, [{ op: 'cancel' }]],
+  ['the job budget spent: the next turn is refused', true, [{ op: 'budgetLow' }, { op: 'end', how: 'max_turns' }]],
+  ['the budget spent before the first turn ends: a job that ends as it starts', false, [{ op: 'budgetLow' }, { op: 'end', how: 'max_turns' }]],
+  ['past the cap', true, [{ op: 'tick', ms: 3 * 60 * MIN }]],
+  ['the owner gone: the next turn is refused', true, [{ op: 'member', active: false }, { op: 'end', how: 'max_turns' }]],
+  ['three SDK errors in a row: failed', true, [{ op: 'end', how: 'sdk_error' }, { op: 'end', how: 'sdk_error' }, { op: 'end', how: 'sdk_error' }]],
+  ['a Pause while it runs: cancelled', true, [{ op: 'pause' }, { op: 'end', how: 'max_turns' }]],
+]
+/** The changes and ends one random run of the property made (150 runs, 2026-12-05); `stuck` and `taken_over` it never makes. */
+const CHANGES = [
+  'ended: budget', 'ended: cancelled', 'ended: done', 'ended: failed', 'ended: time', 'job new -> ended', 'job new -> running', 'job running -> ended',
+  'job running -> waiting', 'job waiting -> ended', 'job waiting -> running',
+]
+
+test('fixed runs make every state change and every end the random property makes (CH-29)', async () => {
+  const made: string[] = []
+  const all = new Set<string>()
+  for (const [name, limit, rest] of FIXED) {
+    changes.clear()
+    await runJobs(limit, rest)
+    made.push(`${name}: ${[...changes].join(', ')}`)
+    for (const c of changes) all.add(c)
+  }
+  expect(CHANGES.filter(c => !all.has(c)), made.join('\n')).toEqual([])
+}, 120_000)

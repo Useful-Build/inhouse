@@ -129,6 +129,9 @@ const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   sent: ['sent'], failed: ['failed'], undone: ['undone'], denied: ['denied'], withdrawn: ['withdrawn'], expired: ['expired'],
 }
 
+/** CH-29: every state change a sequence made (`from -> to`, `new -> to` for a row's first state), read by the fixed examples. */
+const changes = new Set<string>()
+
 async function runSequence(steps: Step[]): Promise<number> {
   await world(db)
   let now = T0
@@ -298,6 +301,7 @@ async function runSequence(steps: Step[]): Promise<number> {
     for (const r of rows) {
       const was = before.get(r.id)
       if (was && !ALLOWED[was.state].includes(r.state)) problems.push(`P3: ${was.state} -> ${r.state}`)
+      if (!was || was.state !== r.state) changes.add(`${was?.state ?? 'new'} -> ${r.state}`)
       if (was && was.state === 'sending' && r.state === 'waiting' && hub.calls.some(c => c.req.actionId === r.id && c.req.attempt === was.attempt)) {
         problems.push('P3: a row that made a call went back to waiting')
       }
@@ -362,7 +366,51 @@ const EXPIRED_COLLECTOR: Step[] = [
   { k: 'tick', ms: 0 }, { k: 'request', order: 1 }, { k: 'answer', i: 0, choice: 'once', stale: false, race: 'none' },
 ]
 
+// CH-29: fixed sequences that make every state change P3 allows, run on every PR beside the random ones (never in their
+// place), so a path the random draws reach only now and then is held on each run. Each is named for what it reaches.
+const req = (order = 1): Step => ({ k: 'request', order })
+const ans = (choice: 'once' | 'always' | 'approve' | 'deny', i = 0): Step => ({ k: 'answer', i, choice, stale: false, race: 'none' })
+const send = (mode: HubMode, i = 0): Step => ({ k: 'dispatch', i, mode, flipAt: 0 })
+const HOLD: Step = { k: 'tick', ms: 11_000 }
+const FIXED: [string, Step[]][] = [
+  ['asked, allowed once, sent', [req(), ans('once'), HOLD, send('ok')]],
+  ['under a grant from the request, sent', [{ k: 'grant', perDay: 3 }, req(), HOLD, send('ok')]],
+  ['denied', [req(), ans('deny')]],
+  ['allowed, then undone in its hold', [req(), ans('once'), { k: 'undo', i: 0, stale: false }]],
+  ['refused by the store: failed', [req(), ans('once'), HOLD, send('no')]],
+  ['an unclear answer: needs a check, the asker says it went', [req(), ans('once'), HOLD, send('unknown'), { k: 'resolve', i: 0, outcome: 'sent', by: 'asker' }]],
+  ['an unclear answer: needs a check, an admin says it didn\'t', [req(), ans('once'), HOLD, send('bad'), { k: 'resolve', i: 0, outcome: 'failed', by: 'admin' }]],
+  ['a Pause lapses an approval back to waiting', [req(), ans('once'), { k: 'flip', hookFails: false, pulse: false }]],
+  ['the grant revoked in the hold: the claim sends it back to waiting', [{ k: 'grant', perDay: 3 }, req(), { k: 'revoke' }, HOLD, send('ok')]],
+  ['a crash after the claim, then the sweep: needs a check', [req(), ans('once'), HOLD, { k: 'crash', i: 0, at: 'after_claim' }, { k: 'tick', ms: 61_000 }, { k: 'sweep' }]],
+  ['a crash after the call, then the sweep: needs a check', [req(), ans('once'), HOLD, { k: 'crash', i: 0, at: 'after_call' }, { k: 'tick', ms: 61_000 }, { k: 'sweep' }]],
+  ['a hanging call, then its late result: sent', [req(), ans('once'), HOLD, send('hang'), { k: 'late', result: 'ok' }]],
+  ['a hanging call, then a refusal: failed', [req(), ans('once'), HOLD, send('hang'), { k: 'late', result: 'no' }]],
+  ['waiting past 7 days: expired', [req(), { k: 'tick', ms: 8 * 86_400_000 }, { k: 'sweep' }]],
+  ['approved past 7 days: expired', [req(), ans('once'), { k: 'tick', ms: 8 * 86_400_000 }, { k: 'sweep' }]],
+  ['the #542 collector', EXPIRED_COLLECTOR],
+]
+/**
+ * Changes P3 allows that no step of this harness makes: nothing here removes the asker or changes the policy or the
+ * account (withdrawn), and a send's step ends with its result or the sweep's check (sending stays put only after a
+ * crash). The random property reaches none of them either (both properties, 300 runs each, 2026-12-05). write-safety's
+ * harness has those steps.
+ */
+const NOT_MADE_HERE = ['waiting -> withdrawn', 'approved -> withdrawn', 'sending -> sent', 'sending -> failed', 'sending -> waiting']
+/** Every other change P3 allows (a row staying put isn't a change), and a row's first state. */
+const TRANSITIONS = [...Object.entries(ALLOWED).flatMap(([from, to]) => to.filter(t => t !== from).map(t => `${from} -> ${t}`)), 'new -> waiting', 'new -> approved']
+  .filter(t => !NOT_MADE_HERE.includes(t))
+
 describe('the outbox under random sequences (P1 to P7)', () => {
+  it('fixed examples make every state change P3 allows that this harness can make, and send (CH-29)', async () => {
+    changes.clear()
+    let calls = 0
+    for (const [, steps] of FIXED) calls += await runSequence(steps)
+    console.info(`outbox fixed examples: ${[...changes].sort().join(', ')}`)
+    expect(TRANSITIONS.filter(t => !changes.has(t))).toEqual([])
+    expect(calls).toBeGreaterThan(0)
+  }, 120_000)
+
   it('holds every invariant over every kind of step', async () => {
     await fc.assert(fc.asyncProperty(fc.array(stepArb, { minLength: 15, maxLength: 40 }), async steps => { await runSequence(steps) }), { numRuns: runs('outbox'), examples: [[EXPIRED_COLLECTOR]] })
   }, 120_000)
