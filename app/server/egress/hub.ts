@@ -111,7 +111,7 @@ type Id = string | number
 // working; an unknown code is answered as `internal`.
 export const HUB_ERROR_CODES: readonly HubErrorCode[] = [
   'invalid_args', 'unknown_tool', 'write_refused', 'not_configured', 'credentials_rejected', 'scope_mismatch', 'key_unavailable',
-  'upstream_unavailable', 'upstream_rejected', 'upstream_version_mismatch', 'rate_limited', 'result_too_large', 'internal',
+  'upstream_unavailable', 'upstream_rejected', 'upstream_malformed', 'upstream_version_mismatch', 'rate_limited', 'result_too_large', 'internal',
   'state_invalid', 'workspace_mismatch', 'connect_stale', 'connect_refused', 'paused',
   // Stage 1 M4 (M4-A): checked against HubErrorCode by contract-coverage.test.ts.
   'needs_key', 'definition_changed', 'needs_input', 'leak', 'client_fault', 'not_built', 'connections_off',

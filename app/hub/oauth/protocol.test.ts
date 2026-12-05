@@ -165,12 +165,12 @@ describe('the MCP client (the SDK wrapper, through reviewed-call.ts since M4-C2)
     expect(r).toMatchObject({ kind: 'ok', result: { content: [{ type: 'text', text: 'hi' }] }, dropped: 1 })
   })
 
-  it('one invalid or unknown content part fails the whole read as upstream_unavailable (the SDK checks the schema; #695)', async () => {
+  it('one invalid or unknown content part fails the whole read as upstream_malformed (the SDK checks the schema; strict on purpose, #695)', async () => {
     // The old client dropped and counted such a part; the SDK refuses a result that breaks the CallToolResult schema.
-    // This pins today's strict reading until #695 decides strict or lenient.
+    // #695: the strict reading stays; it answers upstream_malformed, not upstream_unavailable (the server did answer).
     const answer = (part: Record<string, unknown>) => (id: unknown) => json({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: 'hi' }, part] } })
-    expect(await call(answer({ type: 'image', data: 'x' }))).toEqual({ kind: 'error', code: 'upstream_unavailable' })
-    expect(await call(answer({ type: 'widget', value: 1 }))).toEqual({ kind: 'error', code: 'upstream_unavailable' })
+    expect(await call(answer({ type: 'image', data: 'x' }))).toEqual({ kind: 'error', code: 'upstream_malformed' })
+    expect(await call(answer({ type: 'widget', value: 1 }))).toEqual({ kind: 'error', code: 'upstream_malformed' })
     // Control: the same answer with a spec-valid part is read, the part dropped and counted.
     expect(await call(answer({ type: 'image', data: 'aGk=', mimeType: 'image/png' }))).toMatchObject({ kind: 'ok', dropped: 1 })
   })
@@ -203,7 +203,7 @@ describe('the MCP client (the SDK wrapper, through reviewed-call.ts since M4-C2)
     try {
       expect(await call(id => json({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: 'hi' }] } }))).toMatchObject({ kind: 'ok' })
       expect(await call(() => new Response(null, { status: 401 }))).toEqual({ kind: 'unauthorized' })
-      expect(await call(id => json({ jsonrpc: '2.0', id, result: { content: 'SECRET not a list' } }))).toEqual({ kind: 'error', code: 'upstream_unavailable' })
+      expect(await call(id => json({ jsonrpc: '2.0', id, result: { content: 'SECRET not a list' } }))).toEqual({ kind: 'error', code: 'upstream_malformed' })
       for (const s of spies) expect(s).not.toHaveBeenCalled()
     } finally {
       for (const s of spies) s.mockRestore()

@@ -33,7 +33,10 @@
 //     and the rest, is refused until this script names it); keys a rule above already refuses fail that rule instead;
 //   - has a `durable_objects.bindings` entry other than exactly { name: "SIGNIN", class_name: "SignIn" } and
 //     { name: "SHOPIFY_WRITE_SIGNIN", class_name: "ShopifyWriteSignIn" } (no `script_name`, no other key, no third binding);
-// Not checked: `compatibility_flags` (allowed; a flag changes runtime behaviour, not the route, secret or bundle rules).
+//   - lacks `global_fetch_strictly_public` in `compatibility_flags`, or sets `global_fetch_private_origin` (#883: the hub
+//     fetches hostnames a person typed; without the flag a fetch to a name in the Worker's own zone skips that zone's
+//     Workers and security settings; the test config carries it too, so the tests run the hub as it ships).
+// Not checked: other `compatibility_flags` (allowed; a flag changes runtime behaviour, not the route, secret or bundle rules).
 // It passes on wrangler.hub.jsonc and must FAIL on wrangler.hub.test.jsonc (CI asserts both). No dependencies: the
 // hub's CI job doesn't install app/. scripts/check-hub-config.test.mjs runs it on one fixture per rule
 // (scripts/check-hub-config-fixtures/).
@@ -142,6 +145,10 @@ export function checkHubConfig(config) {
   }
   for (const key of Object.keys(config).filter(k => !TOP_LEVEL_KEYS.includes(k) && !RULED_KEYS.includes(k))) {
     fail('unknown-key', `\`${key}\` isn't a key the hub config may set (add it to TOP_LEVEL_KEYS in this script when the hub needs it)`)
+  }
+  const flags = Array.isArray(config.compatibility_flags) ? config.compatibility_flags : []
+  if (!flags.includes('global_fetch_strictly_public') || flags.includes('global_fetch_private_origin')) {
+    fail('strict-fetch', '`compatibility_flags` must hold "global_fetch_strictly_public" and not "global_fetch_private_origin" (the hub fetches hostnames a person typed)')
   }
   if (has(config, 'env')) fail('env', '`env` is set; env blocks inherit routes and triggers and can override every rule here')
 
