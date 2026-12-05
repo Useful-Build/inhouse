@@ -3,7 +3,9 @@
 // server/testing/planted-fault-list.ts, one at a time, through the property files' test-only D1 mock
 // (server/testing/planted-faults.ts), runs the outbox's property files against it on a few seeds, and records which
 // tests caught it and how many runs each property needed (fast-check's `Property failed after N tests`; properties stop
-// at their first failure in this mode). Every fault must be caught on every seed, or this fails. A property's PR count
+// at their first failure in this mode). Each seed runs once with no fault first, and must pass. Only a check's own
+// failure catches a fault (a property's, or a fixed test's expectation); SQL the fault broke is `broken`. Every fault
+// must be caught on every seed, or this fails. A property's PR count
 // should be at least 3 times the most runs it needed for any fault it caught (plan §2.6); the summary says where not.
 //
 // In app/: [FAULTS="<id> ..." | FAULT_GROUP=<k/n>] [SEEDS=<count, 1 to 10> | SEED_LIST="<int> ..."] OUT_DIR=<dir>
@@ -70,7 +72,15 @@ export function parseInputs(env) {
   return { faults: faults.length ? faults : grouped, seeds, outDir: env.OUT_DIR }
 }
 
-/** What each failed test in one Vitest json report says: a property's runs-to-catch, or a fixed test's failure. */
+/** A failure that is the planted SQL breaking, not the check catching a bug: the fault is wrong, not caught. */
+export const SQL_BROKE = /D1_ERROR|SQLITE_|syntax error|no such (column|table|function)|incomplete input/i
+
+/**
+ * What each failed test in one Vitest json report says (#968 review): only an oracle failure catches a fault, a
+ * property's (`Property failed after N tests`, its runs to catch) or a fixed test's failed expectation. A failure
+ * from SQL the fault broke, a timeout, a test that threw anything else and a file that failed outside its tests are
+ * `broken`: they say nothing about the checks, and a fault with one counts as missed.
+ */
 export function readReport(report) {
   const caught = []
   const broken = []
@@ -82,9 +92,13 @@ export function readReport(report) {
       if (t.status !== 'failed') continue
       const message = (t.failureMessages ?? []).join('\n')
       const title = t.fullName ?? [...(t.ancestorTitles ?? []), t.title].join(' ')
+      const first = message.split('\n')[0]
       if (/Test timed out in/.test(message)) { broken.push(`${rel}: ${title}: timed out`); continue }
+      if (SQL_BROKE.test(message)) { broken.push(`${rel}: ${title}: the planted SQL failed: ${SQL_BROKE.exec(message)[0]}`); continue }
       const m = /Property failed after (\d+) tests/.exec(message)
-      caught.push({ file: rel, title, runs: m ? Number(m[1]) : null })
+      if (m) caught.push({ file: rel, title, runs: Number(m[1]) })
+      else if (/AssertionError/.test(message)) caught.push({ file: rel, title, runs: null })
+      else broken.push(`${rel}: ${title}: failed with no check failing: ${first}`)
     }
   }
   return { caught, broken }
@@ -137,28 +151,47 @@ export function summaryLines(s, seeds) {
   ]
 }
 
+/** One Vitest run of the three files with `fault` planted ('' for none) on `seed`; its json report is `out`. */
+function runFiles(fault, seed, out) {
+  const args = ['vitest', 'run', '--project=server', '--reporter=dot', '--reporter=json', `--outputFile.json=${out}`, ...FILES]
+  console.log(`\n=== ${fault || 'no fault (the baseline)'}, seed ${seed}: PLANTED_FAULT=${fault} PROP_SEED=${seed} npx ${args.join(' ')}`)
+  const r = spawnSync('npx', args, { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, env: { ...process.env, PLANTED_FAULT: fault, PROP_SEED: seed } })
+  if (r.error) throw r.error
+  process.stdout.write(r.stdout)
+  process.stderr.write(r.stderr)
+  return { exit: r.status, output: `${r.stdout}\n${r.stderr}`, report: JSON.parse(readFileSync(out, 'utf8')) }
+}
+
+/** A baseline must pass whole: with no fault planted, any failure would read as every fault caught. */
+export function baselineProblems(exit, report) {
+  const { caught, broken } = readReport(report)
+  const failed = [...caught.map(c => `${c.file}: ${c.title}`), ...broken]
+  if (exit !== 0 && !failed.length) failed.push(`Vitest exited ${exit}`)
+  return failed
+}
+
 function main() {
   const inputs = parseInputs(process.env)
   mkdirSync(inputs.outDir, { recursive: true })
   console.log(`Planted faults: ${inputs.faults.join(', ')}. Seeds: ${inputs.seeds.join(', ')}.`)
+  // Each seed with no fault first: a red baseline stops the check before any fault is counted.
+  for (const seed of inputs.seeds) {
+    const base = runFiles('', seed, path.join(inputs.outDir, `baseline.${seed}.json`))
+    const problems = baselineProblems(base.exit, base.report)
+    if (problems.length) throw new Error(`the baseline (no fault) fails on seed ${seed}, so no fault can be counted:\n  ${problems.join('\n  ')}`)
+  }
   const results = []
   for (const fault of inputs.faults) {
     for (const seed of inputs.seeds) {
-      const out = path.join(inputs.outDir, `${fault}.${seed}.json`)
-      const args = ['vitest', 'run', '--project=server', '--reporter=dot', '--reporter=json', `--outputFile.json=${out}`, ...FILES]
-      console.log(`\n=== ${fault}, seed ${seed}: PLANTED_FAULT=${fault} PROP_SEED=${seed} npx ${args.join(' ')}`)
-      const r = spawnSync('npx', args, { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, env: { ...process.env, PLANTED_FAULT: fault, PROP_SEED: seed } })
-      if (r.error) throw r.error
-      process.stdout.write(r.stdout)
-      process.stderr.write(r.stderr)
-      const reached = readReached(`${r.stdout}\n${r.stderr}`, fault)
-      const { caught, broken } = readReport(JSON.parse(readFileSync(out, 'utf8')))
+      const run = runFiles(fault, seed, path.join(inputs.outDir, `${fault}.${seed}.json`))
+      const reached = readReached(run.output, fault)
+      const { caught, broken } = readReport(run.report)
       // A file that didn't print its count didn't plant the fault (its db isn't plantFault's): nothing it says counts.
       for (const f of FILES) if (reached[f] === undefined) broken.push(`${f}: printed no PLANTED_FAULT count`)
       console.log(`  statements changed: ${FILES.map(f => `${f} ${reached[f] ?? 'not reported'}`).join(', ')}`)
       for (const b of broken) console.log(`  BROKEN: ${b}`)
       for (const c of caught) console.log(`  caught by ${c.title}${c.runs === null ? ' (a fixed test)' : ` after ${c.runs} runs`}`)
-      results.push({ fault, seed, exit: r.status, reached, caught, broken })
+      results.push({ fault, seed, exit: run.exit, reached, caught, broken })
     }
   }
   const s = summarize(results)

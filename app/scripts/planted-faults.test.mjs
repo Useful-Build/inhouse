@@ -5,7 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { PLANTED_FAULTS } from '../server/testing/planted-fault-list.ts'
-import { FILES, parseInputs, PROPERTY_TIERS, readReached, readReport, summarize, summaryLines, tierOf } from './planted-faults.mjs'
+import { baselineProblems, FILES, parseInputs, PROPERTY_TIERS, readReached, readReport, summarize, summaryLines, tierOf } from './planted-faults.mjs'
 
 const APP = fileURLToPath(new URL('..', import.meta.url))
 /** server/'s product source: no tests, nothing under a testing/ folder. */
@@ -78,6 +78,9 @@ describe('the planted faults (CH-30)', () => {
             { fullName: 'P fixed examples', status: 'failed', failureMessages: ['AssertionError: expected 1 to be 2'] },
             { fullName: 'P slow', status: 'failed', failureMessages: ['Error: Test timed out in 25000ms.'] },
             { fullName: 'P fine', status: 'passed', failureMessages: [] },
+            { fullName: 'P bad sql', status: 'failed', failureMessages: ['Error: Property failed after 1 tests\n{ seed: 1 }\nGot error: D1_ERROR: near "OR": syntax error: SQLITE_ERROR'] },
+            { fullName: 'P bad sql fixed', status: 'failed', failureMessages: ['Error: D1_ERROR: no such column: x'] },
+            { fullName: 'P threw', status: 'failed', failureMessages: ['TypeError: cannot read properties of undefined'] },
           ],
         },
         { name: path.join(process.cwd(), FILES[2]), status: 'failed', message: 'afterAll failed\nmore', assertionResults: [{ fullName: 'B ok', status: 'passed' }] },
@@ -88,7 +91,21 @@ describe('the planted faults (CH-30)', () => {
       { file: FILES[1], title: 'P holds every invariant over every kind of step', runs: 7 },
       { file: FILES[1], title: 'P fixed examples', runs: null },
     ])
-    expect(r.broken).toEqual([`${FILES[1]}: P slow: timed out`, `${FILES[2]}: the file failed outside its tests: afterAll failed`])
+    expect(r.broken).toEqual([
+      `${FILES[1]}: P slow: timed out`,
+      `${FILES[1]}: P bad sql: the planted SQL failed: D1_ERROR`,
+      `${FILES[1]}: P bad sql fixed: the planted SQL failed: D1_ERROR`,
+      `${FILES[1]}: P threw: failed with no check failing: TypeError: cannot read properties of undefined`,
+      `${FILES[2]}: the file failed outside its tests: afterAll failed`,
+    ])
+  })
+
+  it('a baseline counts only when it passes whole: any failure, or a red exit with none listed, stops the check', () => {
+    const green = { testResults: [{ name: path.join(process.cwd(), FILES[0]), status: 'passed', assertionResults: [{ fullName: 'ok', status: 'passed' }] }] }
+    expect(baselineProblems(0, green)).toEqual([])
+    expect(baselineProblems(1, green)).toEqual(['Vitest exited 1'])
+    const red = { testResults: [{ name: path.join(process.cwd(), FILES[0]), status: 'failed', assertionResults: [{ fullName: 'W fixed', status: 'failed', failureMessages: ['AssertionError: expected [ \'x\' ] to deeply equal []'] }] }] }
+    expect(baselineProblems(1, red)).toEqual([`${FILES[0]}: W fixed`])
   })
 
   it('a fault caught on every seed passes; the worst seed is its runs to catch; a property under 3 times its worst is named', () => {
