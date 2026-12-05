@@ -6,7 +6,7 @@ import { expect, test } from './support/fx.js'
 test('Phone smoke: opens on Today with no sideways scroll, the drawer opens and closes, New chat opens', async ({ fx, page }) => {
   await fx.seed({ demo: { ambient: 'Always', animateMark: true } })
   await page.goto('/?demo#/today')
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('3 left to approve today.')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('3 things need you today.')
   // Polled: right after load the layout may not have settled yet. A real overflow still fails.
   await expect.poll(() => page.evaluate(() => Math.max(...[document.documentElement, document.querySelector('main')!].map(e => e.scrollWidth - e.clientWidth))),
     { message: 'horizontal overflow in px (page or main)' }).toBeLessThanOrEqual(1)

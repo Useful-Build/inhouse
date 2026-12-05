@@ -113,12 +113,28 @@ test("every Today card's window, every chat and every tool page name no stage", 
   const cards = page.getByRole('article')
   await expect(cards.first()).toBeVisible()
   const titles = await cards.evaluateAll(els => els.map(e => e.getAttribute('aria-label')!))
-  expect(titles.length).toBeGreaterThan(3)
+  expect(titles.length).toBeGreaterThanOrEqual(3)
   for (const title of titles) {
     await page.getByRole('article', { name: title, exact: true }).getByRole('button', { name: title, exact: true }).click()
     const window = page.getByRole('dialog')
     await expect(window).toBeVisible()
     await expectNoStageWords(page, `the window of "${title}"`)
+    await page.keyboard.press('Escape')
+    await expect(window).toHaveCount(0)
+  }
+  // The drafts left Today for Approvals in its redesign: each one's window, from its About row.
+  await go(page, '#/approvals')
+  const abouts = page.locator('main [data-about]')
+  await expect(abouts.first()).toBeVisible()
+  const nDrafts = await abouts.count()
+  expect(nDrafts).toBeGreaterThanOrEqual(3)
+  for (let i = 0; i < nDrafts; i++) {
+    const about = abouts.nth(i)
+    const title = (await about.textContent()) ?? ''
+    await about.click()
+    const window = page.getByRole('dialog')
+    await expect(window).toBeVisible()
+    await expectNoStageWords(page, `the window of the draft for "${title}"`)
     await page.keyboard.press('Escape')
     await expect(window).toHaveCount(0)
   }

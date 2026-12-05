@@ -56,12 +56,12 @@ test('a chat answer\'s menu has no send-to-channel item without a channel', asyn
 
 test('Today on the first day names no sample brand', async ({ page }) => {
   await start(page, '#/today', 'First day')
-  const line = page.getByText('Today fills in the day after')
-  await expect(line).toBeVisible()
-  await expect(line).not.toContainText('Northline')
-  // The line names the tool the page's own setup list says is next: the first row that isn't connected.
-  const first = (await page.locator('[data-setup-row]').first().locator('span.font-medium').innerText()).trim()
-  await expect(line).toContainText(`after ${first} is connected`)
+  // Day one's checklist (Today redesign, build 1) names the store, never the sample brand.
+  const setup = page.locator('[data-setup]')
+  await expect(setup).toBeVisible()
+  await expect(setup).not.toContainText('Northline')
+  await expect(page.getByRole('heading', { level: 1 })).not.toContainText('Northline')
+  await expect(setup.locator('[data-setup-step=store]')).toContainText('Your Inhouse team connects Shopify with you.')
 })
 
 test('the sample brand still shows its own name and channel', async ({ page }) => {

@@ -9,9 +9,11 @@ import type { Locator, Page } from '@playwright/test'
 import { everything } from './page-text.js'
 import { openTraceFrom } from './support/steps.js'
 
-const SCENARIOS = ['Normal', 'First day', 'Loading', 'Tool disconnected', 'Cap reached'] as const
+const SCENARIOS = ['Normal', 'First day', 'Setup hidden', 'Quiet day', 'Check failed', 'Loading', 'Tool disconnected', 'Cap reached'] as const
 const SIZES = [{ name: '1440', width: 1440, height: 900 }, { name: '390', width: 390, height: 844 }]
 type Scenario = typeof SCENARIOS[number]
+/** Day one, with its checklist shown or hidden: the same data. */
+const dayOne = (s: Scenario) => s === 'First day' || s === 'Setup hidden'
 
 const SETTINGS: [string, string][] = [
   ['you-general', 'General'], ['you-memory', 'Memory'], ['you-permissions', 'Always allowed'],
@@ -128,7 +130,7 @@ for (const size of SIZES) {
         await start(page, fx, size, scenario)
         const main = page.getByRole('main')
         // On day one and while loading the agent has no notifications and no Library files yet (PR 3, M16).
-        const noData = scenario === 'First day' || scenario === 'Loading'
+        const noData = dayOne(scenario) || scenario === 'Loading'
 
         // Bell.
         await page.getByRole('button', { name: 'Notifications' }).click()
@@ -193,11 +195,24 @@ for (const size of SIZES) {
         }
         await composerMenus(page, `${label} today`, phone)
 
+        // The drafts' panels, from their About rows on Approvals (drafts left Today in its redesign).
+        await go(page, '#/approvals')
+        await expect(page.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
+        const abouts = page.locator('main [data-about]')
+        const nAbouts = await abouts.count()
+        for (let i = 0; i < nAbouts; i++) {
+          await abouts.nth(i).click()
+          await expect(page.getByRole('dialog').first()).toBeVisible()
+          await check(page, `${label} draft panel ${i}`)
+          await page.keyboard.press('Escape')
+          await expect(page.getByRole('dialog')).toHaveCount(0)
+        }
+
         // Activity: every row opens its sheet, with its steps shown.
         await go(page, '#/activity')
         await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible()
         const rows = main.locator('button[data-activity-row]')
-        expect(await rows.count() > 0 || scenario === 'First day' || scenario === 'Loading', 'Activity lists rows').toBe(true)
+        expect(await rows.count() > 0 || dayOne(scenario) || scenario === 'Loading', 'Activity lists rows').toBe(true)
         const nRows = await rows.count()
         // How many sheets showed their steps: a sheet whose steps never render would pass the loop alone.
         let stepsShown = 0
@@ -300,7 +315,7 @@ for (const size of SIZES) {
         }
 
         // The routine trace is reached by asking for a routine. On the first day the agent answers with the setup note instead.
-        if (scenario !== 'First day') {
+        if (!dayOne(scenario)) {
           // While loading there are no chats yet: the routine is asked in a new chat.
           await go(page, noData ? '#/chats/new' : '#/chats/stuck')
           await expect(main.getByText('Which orders are stuck over 3 days?').first()).toBeVisible()

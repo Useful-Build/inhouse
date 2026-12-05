@@ -58,7 +58,7 @@ async function resetDemo(page: Page) {
   await page.getByRole('button', { name: /Demo switches/ }).click()
   await page.getByRole('button', { name: 'Reset demo' }).click()
   await page.getByRole('button', { name: 'Close demo switches' }).click()
-  await expect(page.getByRole('heading', { level: 1 }).first()).toContainText('left to approve today')
+  await expect(page.getByRole('heading', { level: 1 }).first()).toContainText('things need you today')
 }
 const settingsPage = async (page: Page, label: string) => {
   await side(page).getByRole('button', { name: /account and settings/i }).click()
@@ -332,9 +332,9 @@ test('Usage: the month picker lists this month, the chart ends today; Today sort
   await page.goto('/?demo#/today')
   const first = page.getByRole('article').first()
   await expect(first).toContainText('Trail Shell Jacket (M, Olive) is oversold by 5')
-  await page.getByRole('combobox', { name: 'Sort cards: Most urgent first' }).click()
-  await page.getByRole('option', { name: 'Biggest amount first' }).click()
-  await expect(page.getByRole('article').first()).toContainText('Ridge 30L Pack runs out in 9 days')
+  // One list, urgent first, then newest (Today redesign, build 1): no sort.
+  await expect(page.getByRole('article').nth(1)).toContainText('Ridge 30L Pack runs out in 9 days')
+  await expect(page.getByRole('combobox', { name: /^Sort cards/ })).toHaveCount(0)
 
   await side(page).getByRole('button', { name: /account and settings/i }).click()
   await page.getByRole('menuitem', { name: 'Help and guides' }).click()
@@ -557,8 +557,9 @@ test('Data: the bell is newest first, no denied text anywhere a person reads, no
 
 test('Facts agree across screens: PO-1187, the waiting count and the stuck-orders window', async ({ page, fx }) => {
   await start(fx)
-  // The waiting count: Today, the nav badge, the bell and Approvals.
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('3 left to approve today.')
+  // The waiting count: Today's line to Approvals, the nav badge, the bell and Approvals.
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('3 things need you today.')
+  await expect(page.locator('[data-approvals-line]')).toContainText('12 waiting for you')
   // The badge adds the demo's six agent cards waiting on Sam: two batches and a teammate's refund (Stage 1 M3-U), two
   // ask cards and one that needs a check (the demo catch-up's PR 1), the two questions that wait (PR 3) and a write on a tool
   // nobody has reviewed (Stage 1 M4-U2b).
@@ -567,7 +568,7 @@ test('Facts agree across screens: PO-1187, the waiting count and the stuck-order
   await expect(page.getByRole('dialog', { name: 'Notifications' })).toContainText('3 drafts are waiting for your approval.')
   await page.keyboard.press('Escape')
   await page.goto('/?demo#/approvals')
-  await expect(page.getByRole('heading', { level: 2, name: /^Waiting for you/ })).toHaveText(/·\s3$/)
+  await expect(page.locator('main [data-about]')).toHaveCount(3)
 
   // PO-1187: $5,100 on its Today card and in its PDF in the Library.
   await page.goto('/?demo#/today')

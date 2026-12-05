@@ -21,7 +21,7 @@ async function noSidewaysScroll(page: Page) {
 
 test('Phone: Today, panel, Approvals and Chats fit 390 px; the drawer closes on navigation', async ({ fx, page }) => {
   await start(page, fx, '#/today')
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('3 left to approve today.')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('3 things need you today.')
   await noSidewaysScroll(page)
   await page.screenshot({ path: test.info().outputPath('phone-today.png'), fullPage: true })
 

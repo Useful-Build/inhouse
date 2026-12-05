@@ -1,5 +1,5 @@
-// Page actions (PR 6): Approvals edit, don't send, approve all low-risk and sort; Today snooze and dismiss with counts that
-// agree everywhere, survive a reload and clear on Reset demo; approving a set-aside problem anywhere clears it, and Activity logs
+// Page actions (PR 6): Approvals edit, don't send, approve all low-risk and sort; Today snooze and dismiss (findings) with counts
+// that agree everywhere, survive a reload and clear on Reset demo; approving a set-aside problem anywhere clears it, and Activity logs
 // each set-aside; Tools requests open the team window; Usage bars by keyboard.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
@@ -19,7 +19,8 @@ const badge = (page: Page) => page.getByRole('navigation', { name: 'Main' }).get
 const ASKS = 9
 const card = (page: Page, title: string) => page.getByRole('article').filter({ hasText: title })
 const toast = (page: Page, text: string | RegExp) => page.locator('[data-toast]').filter({ hasText: text })
-const waiting = (page: Page) => page.getByRole('heading', { level: 2, name: /^Waiting for you/ })
+// The demo's drafts wait under Needs your OK with the agent's cards; each has its About row.
+const drafts = (page: Page) => page.locator('main [data-about]')
 const moreItem = async (page: Page, title: string, item: string) => {
   await draft(page, title).getByRole('button', { name: 'More' }).click()
   await page.getByRole('menu', { name: 'Draft actions' }).getByRole('menuitem', { name: item, exact: true }).click()
@@ -51,7 +52,7 @@ const draftOrder = async (page: Page) => (await page.locator('main [data-slot=ca
 
 test('Approvals: edit then approve and Undo, Don\'t send and Undo, approve all low-risk with one Undo, and sort', async ({ fx, page }) => {
   await start(page, fx, 'Normal', '#/approvals')
-  await expect(waiting(page)).toHaveText(/·\s3$/)
+  await expect(drafts(page)).toHaveCount(3)
   await expect(badge(page)).toContainText(String(3 + ASKS))
 
   // Each draft shows the time it was made, from the data.
@@ -77,14 +78,14 @@ test('Approvals: edit then approve and Undo, Don\'t send and Undo, approve all l
   await expect(panel).toHaveCount(0)
   await expect(badge(page)).toContainText(String(2 + ASKS))
   await done.getByRole('button', { name: 'Undo', exact: true }).click()
-  await expect(waiting(page)).toHaveText(/·\s3$/)
+  await expect(drafts(page)).toHaveCount(3)
   await expect(badge(page)).toContainText(String(3 + ASKS))
   await expect(draft(page, D.returns)).toContainText('Edited in the e2e run.')
 
   // Don't send takes the draft out of Waiting; Undo in the toast brings it back.
   await moreItem(page, D.returns, "Don't send")
   await expect(draft(page, D.returns)).toHaveCount(0)
-  await expect(waiting(page)).toHaveText(/·\s2$/)
+  await expect(drafts(page)).toHaveCount(2)
   await expect(badge(page)).toContainText(String(2 + ASKS))
   await toast(page, 'Not sent.').getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(draft(page, D.returns)).toBeVisible()
@@ -110,65 +111,57 @@ test('Approvals: edit then approve and Undo, Don\'t send and Undo, approve all l
   await expect(page.getByRole('button', { name: 'Approve all low-risk' })).toHaveCount(0)
   await shot(page, 'approvals-approved-all-low-risk')
   await toast(page, 'Approved 3 drafts.').getByRole('button', { name: 'Undo', exact: true }).click()
-  await expect(waiting(page)).toHaveText(/·\s3$/)
+  await expect(drafts(page)).toHaveCount(3)
   await expect(page.getByRole('region', { name: 'Approved today' })).toHaveCount(0)
   await expect(badge(page)).toContainText(String(3 + ASKS))
 })
 
-test('Today: snooze one card and dismiss another; Today, Approvals and the badge agree, after a reload too, until Reset demo', async ({ fx, page }) => {
+// Today redesign, build 1: Today lists only the check's findings; the drafts wait in Approvals.
+const OVERSELL = 'Trail Shell Jacket (M, Olive) is oversold by 5'
+const STOCK = 'Ridge 30L Pack runs out in 9 days'
+test('Today: snooze one finding and dismiss another; Today, the Approvals line and the badge agree, after a reload too, until Reset demo', async ({ fx, page }) => {
   await start(page, fx)
   const h1 = page.getByRole('heading', { level: 1 })
-  await expect(h1).toContainText('3 left to approve today.')
-  await expect(page.getByRole('article')).toHaveCount(6)
+  await expect(h1).toContainText('3 things need you today.')
+  await expect(page.getByRole('article')).toHaveCount(3)
 
-  // The menu doesn't open the card's panel.
-  await card(page, 'Order #4821 is stuck for 4 days').getByRole('button', { name: 'More' }).click()
+  // The menu doesn't open the card's panel; Ask Inhouse is the card's own button.
+  await card(page, OVERSELL).getByRole('button', { name: 'More' }).click()
   const menu = page.getByRole('menu', { name: 'Card actions' })
-  await expect(menu.getByRole('menuitem')).toHaveCount(3)
-  for (const name of ['Ask Inhouse', 'Snooze until tomorrow', 'Not a problem']) await expect(menu.getByRole('menuitem', { name, exact: true })).toBeVisible()
+  await expect(menu.getByRole('menuitem')).toHaveCount(2)
+  for (const name of ['Snooze until tomorrow', 'Not a problem']) await expect(menu.getByRole('menuitem', { name, exact: true })).toBeVisible()
   await shot(page, 'today-card-menu')
   await menu.getByRole('menuitem', { name: 'Snooze until tomorrow' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(card(page, 'Order #4821 is stuck for 4 days')).toHaveCount(0)
+  await expect(card(page, OVERSELL)).toHaveCount(0)
 
   // Undo in the toast brings the card back; snooze it again for real.
   await toast(page, 'Snoozed until tomorrow').getByRole('button', { name: 'Undo', exact: true }).click()
-  await expect(card(page, 'Order #4821 is stuck for 4 days')).toBeVisible()
-  await card(page, 'Order #4821 is stuck for 4 days').getByRole('button', { name: 'More' }).click()
+  await expect(card(page, OVERSELL)).toBeVisible()
+  await card(page, OVERSELL).getByRole('button', { name: 'More' }).click()
   await page.getByRole('menu', { name: 'Card actions' }).getByRole('menuitem', { name: 'Snooze until tomorrow' }).click()
 
-  await card(page, 'Amazon paid out $1,240 less than expected').getByRole('button', { name: 'More' }).click()
+  await card(page, STOCK).getByRole('button', { name: 'More' }).click()
   await page.getByRole('menu', { name: 'Card actions' }).getByRole('menuitem', { name: 'Not a problem' }).click()
   await expect(toast(page, 'Dismissed.')).toBeVisible()
 
   const agree = async () => {
-    // Left: three findings and the restock, the one draft.
-    await expect(page.getByRole('article')).toHaveCount(4)
-    await expect(h1).toContainText('1 left to approve today.')
-    await expect(page.getByRole('heading', { level: 2, name: /^Needs you/ })).toContainText('1 drafted and waiting')
-    await expect(badge(page)).toContainText(String(1 + ASKS))
-    await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ }).click()
-    await expect(waiting(page)).toHaveText(/·\s1$/)
-    await expect(draft(page, D.stuck)).toHaveCount(0)
-    await expect(draft(page, D.payout)).toHaveCount(0)
-    await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Today/ }).click()
+    // Left: one finding. Findings ask for no approval, so the badge and the Approvals line still count the drafts and the agent's cards.
+    await expect(page.getByRole('article')).toHaveCount(1)
+    await expect(h1).toContainText('1 thing needs you today.')
+    await expect(badge(page)).toContainText(String(3 + ASKS))
+    await expect(page.locator('[data-approvals-line]')).toContainText(`${3 + ASKS} waiting for you`)
   }
   await agree()
   await shot(page, 'today-snoozed-dismissed')
-
-  // A one-tap Approve on a low-risk card shows the toast with Undo, and the counts move together.
-  await card(page, '11 returns are not restocked').getByRole('button', { name: 'Approve and restock', exact: true }).click()
-  await expect(badge(page)).toContainText(String(ASKS))
-  await toast(page, '11 units restocked on Shopify').getByRole('button', { name: 'Undo', exact: true }).click()
-  await expect(badge(page)).toContainText(String(1 + ASKS))
 
   await page.reload()
   await agree()
 
   await page.getByRole('button', { name: /Demo switches/ }).click()
   await page.getByRole('button', { name: 'Reset demo', exact: true }).click()
-  await expect(page.getByRole('article')).toHaveCount(6)
-  await expect(h1).toContainText('3 left to approve today.')
+  await expect(page.getByRole('article')).toHaveCount(3)
+  await expect(h1).toContainText('3 things need you today.')
   await expect(badge(page)).toContainText(String(3 + ASKS))
 })
 
@@ -239,7 +232,7 @@ test('A set-aside problem approved from the chat card is a normal approval every
 
   // Don't send the ShipBob draft: Activity logs it, and its detail is searchable.
   await moreItem(page, D.stuck, "Don't send")
-  await expect(waiting(page)).toHaveText(/·\s2$/)
+  await expect(drafts(page)).toHaveCount(2)
   await go(page, '#/activity')
   const notSent = actRow(page, 'Not sent: post to #ops-alerts in Slack')
   await expect(notSent).toBeVisible()
@@ -262,11 +255,11 @@ test('A set-aside problem approved from the chat card is a normal approval every
   await expect(toast(page, 'Approved. It goes out in 10 seconds.')).toBeVisible()
   await expect(badge(page)).toContainText(String(2 + ASKS))
   await go(page, '#/approvals')
-  await expect(waiting(page)).toHaveText(/·\s2$/)
+  await expect(drafts(page)).toHaveCount(2)
   await expect(page.getByRole('region', { name: 'Approved today' })).toContainText('post to #ops-alerts in Slack')
+  // Today never shows a draft, approved or not.
   await go(page, '#/today')
-  await expect(card(page, 'Order #4821 is stuck for 4 days')).toContainText('Approved by Sam at')
-  await expect(page.getByRole('heading', { level: 2, name: /^Needs you/ })).toContainText('2 drafted and waiting')
+  await expect(card(page, 'Order #4821 is stuck for 4 days')).toHaveCount(0)
   await go(page, '#/activity')
   await expect(actRow(page, 'Not sent:')).toHaveCount(0)
   await expect(actRow(page, 'Approved: post to #ops-alerts in Slack')).toBeVisible()
@@ -282,15 +275,15 @@ test('A set-aside problem approved from the chat card is a normal approval every
 
   // Dismiss a card; Activity's Undo brings it back to Today.
   await go(page, '#/today')
-  await card(page, '11 returns are not restocked').getByRole('button', { name: 'More' }).click()
+  await card(page, OVERSELL).getByRole('button', { name: 'More' }).click()
   await page.getByRole('menu', { name: 'Card actions' }).getByRole('menuitem', { name: 'Not a problem' }).click()
-  await expect(card(page, '11 returns are not restocked')).toHaveCount(0)
+  await expect(card(page, OVERSELL)).toHaveCount(0)
   await go(page, '#/activity')
-  await actRow(page, 'Dismissed: 11 returns are not restocked').click()
+  await actRow(page, `Dismissed: ${OVERSELL}`).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(actRow(page, 'Dismissed:')).toHaveCount(0)
   await go(page, '#/today')
-  await expect(card(page, '11 returns are not restocked')).toBeVisible()
+  await expect(card(page, OVERSELL)).toBeVisible()
   await expect(badge(page)).toContainText(String(2 + ASKS))
 })
 
@@ -303,24 +296,29 @@ test('Counts leave set-aside problems out: the bell and Approvals, and once ever
     await expect(card(page, title)).toHaveCount(0)
   }
   const titles = await page.getByRole('article').evaluateAll(els => els.map(e => e.getAttribute('aria-label')!))
-  expect(titles).toHaveLength(6)
+  expect(titles).toHaveLength(3)
   await snooze(titles[0])
   await snooze(titles[1])
-  await expect(page.getByRole('article')).toHaveCount(4)
-  // The two cards first on Today are findings (#726), so the three drafts still wait.
+  await expect(page.getByRole('article')).toHaveCount(1)
+  // Today's cards are findings (#726), so the three drafts still wait.
   await page.getByRole('button', { name: /^Notifications/ }).click()
   await expect(page.getByText('3 drafts are waiting for your approval.')).toBeVisible()
   await page.keyboard.press('Escape')
   await go(page, '#/approvals')
-  await expect(waiting(page)).toHaveText(/·\s3$/)
+  await expect(drafts(page)).toHaveCount(3)
   await shot(page, 'approvals-two-set-aside')
 
-  // Every card set aside (#657): Today says so, and the bell's drafts line is gone at 0.
+  // Every card set aside (#657): Today says so, and never "Nothing needs you" while drafts wait in Approvals.
   await go(page, '#/today')
   for (const t of titles.slice(2)) await snooze(t)
   await expect(page.getByRole('heading', { level: 1 })).toContainText("You're all caught up.")
   await expect(page.getByRole('status').filter({ hasText: 'Every card is set aside for today.' })).toBeVisible()
+  await expect(page.getByText(/Nothing needs you/)).toHaveCount(0)
   await shot(page, 'today-all-set-aside')
+  // Every draft set aside too: the bell's drafts line is gone at 0.
+  await go(page, '#/approvals')
+  for (const t of ALL) await moreItem(page, t, "Don't send")
+  await expect(drafts(page)).toHaveCount(0)
   await page.getByRole('button', { name: /^Notifications/ }).click()
   await expect(page.getByRole('dialog', { name: 'Notifications' })).toBeVisible()
   await expect(page.getByText(/drafts? (is|are) waiting for your approval/)).toHaveCount(0)

@@ -359,10 +359,11 @@ const loadDemo = (): DemoSwitches => {
 
 /**
  * The Setup hidden scenario is day one with the checklist hidden, which is the person's own choice (state/setup-hidden.ts):
- * picking it (or loading a demo saved on it) hides the checklist, and First day shows it again.
+ * picking it (or loading a demo saved on it) hides the checklist, and picking First day shows it again. Loading a demo
+ * saved on First day keeps whatever the person chose, so Hide setup lasts through a reload.
  */
-const demoSetupHidden = (scenario: Scenario) => {
-  if (scenario === 'Setup hidden' || scenario === 'First day') setSetupHidden(agent.read().meta.currentUser.id, scenario === 'Setup hidden')
+const demoSetupHidden = (scenario: Scenario, picked: boolean) => {
+  if (scenario === 'Setup hidden' || (picked && scenario === 'First day')) setSetupHidden(agent.read().meta.currentUser.id, scenario === 'Setup hidden')
 }
 
 // ---------- navigation (PR 5) ----------
@@ -692,7 +693,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   // is a placeholder there.
   const demo = demoControls ? loadDemo() : DEFAULT_DEMO
   demoControls?.setDemo({ scenario: demo.scenario, viewAs: demo.viewAs })
-  if (demoControls) demoSetupHidden(demo.scenario)
+  if (demoControls) demoSetupHidden(demo.scenario, false)
   const session = restoreSession(loadSession())
   // The reload note goes into the saved session once, not again on every reload until something else saves.
   saveAfterSetup = !!session.noted
@@ -1262,7 +1263,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       set(p)
       const { scenario, ambient, animateMark, viewAs } = get()
       demoControls?.setDemo({ scenario, viewAs })
-      if (demoControls) { saveDemo({ scenario, ambient, animateMark, viewAs }); if (p.scenario !== undefined) demoSetupHidden(scenario) }
+      if (demoControls) { saveDemo({ scenario, ambient, animateMark, viewAs }); if (p.scenario !== undefined) demoSetupHidden(scenario, true) }
       const now = openChatKey(get(), agent.read())
       if (now !== was) {
         set(s => {

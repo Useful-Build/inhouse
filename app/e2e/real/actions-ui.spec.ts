@@ -95,7 +95,7 @@ async function signedIn(page: Page, context: Parameters<typeof signInAs>[0], who
 test('Allow once starts the hold on the server clock, and Undo in the hold takes it back', async ({ page, context, request }) => {
   const tag = await seed(request, 'admin')
   await signedIn(page, context, 'admin', '#/approvals')
-  await expect(page.getByRole('heading', { name: 'Actions for you' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Needs your OK/ })).toBeVisible()
   const card = cardOf(page, tag)
   await expect(card.getByRole('heading', { name: TITLE })).toBeVisible()
   await expect(card).toContainText('Your Inhouse agent asks first')

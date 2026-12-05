@@ -21,15 +21,21 @@ const card = (page: Page, title: string) => page.getByRole('article').filter({ h
 
 // #726: the demo shows only what the product does. The Kestrel reorder is a finding (no draft: no tool sends a
 // purchase order), the payout post goes to #ops-alerts in Slack (10 s hold, then final), the restock keeps Undo.
-test('Today: a finding offers no approval, the Slack post holds 10 s then is final, the restock keeps Undo, counts agree', async ({ page }) => {
+// Today redesign, build 1: Today lists only findings and points to Approvals, where the drafts wait with the agent's cards.
+const draftCard = (page: Page, finding: string) => page.locator('main [data-slot=card]').filter({ has: page.locator('[data-about]', { hasText: finding }) })
+test('Today: a finding offers no approval; Approvals: the Slack post holds 10 s then is final, the restock keeps Undo, counts agree', async ({ page }) => {
   await start(page)
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('3 left to approve today.')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('3 things need you today.')
   await expect(badge(page)).toContainText(String(3 + ASKS))
+  // The line to Approvals counts what the badge does; questions wait too, so it says "for you".
+  await expect(page.locator('[data-approvals-line]')).toContainText(`${3 + ASKS} waiting for you`)
+  // Today never shows a draft or a decision button.
+  await expect(card(page, 'Amazon paid out $1,240 less than expected')).toHaveCount(0)
+  await expect(page.getByRole('main').getByRole('button', { name: /^Approve/ })).toHaveCount(0)
 
   // A finding: what Inhouse noticed and its suggestion, with no Approve on the card or in its window.
   const kestrel = card(page, 'Ridge 30L Pack runs out in 9 days')
   await expect(kestrel).toContainText('Suggested: reorder 600 from Kestrel Supply today')
-  await expect(kestrel.getByRole('button', { name: /^Approve/ })).toHaveCount(0)
   await kestrel.click({ position: { x: 12, y: 12 } })
   const panel = page.getByRole('dialog')
   await expect(panel).toContainText('Your Inhouse agent suggests')
@@ -37,29 +43,26 @@ test('Today: a finding offers no approval, the Slack post holds 10 s then is fin
   await page.screenshot({ path: test.info().outputPath('today-finding-panel.png') })
   await page.keyboard.press('Escape')
 
-  // The payout post: one tap, a 10 s hold with Undo, then final.
-  const payout = card(page, 'Amazon paid out $1,240 less than expected')
+  // The payout post, in Approvals: one tap, a 10 s hold with Undo, then final.
+  await page.locator('[data-approvals-line]').click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
+  const payout = draftCard(page, 'Amazon paid out $1,240 less than expected')
   await expect(payout).toContainText('Post to #ops-alerts in Slack')
   await payout.getByRole('button', { name: 'Approve and post', exact: true }).click()
   const toast = page.getByRole('status').filter({ hasText: 'Approved. It goes out in 10 seconds.' })
   await expect(toast).toBeVisible()
   await expect(toast.getByRole('button', { name: 'Undo', exact: true })).toBeVisible()
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('2 left to approve today.')
   await expect(badge(page)).toContainText(String(2 + ASKS))
-  await expect(payout).toContainText(/Approved by Sam at \d{1,2}:\d\d\s[AP]M · going out/)
+  await expect(payout).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath('today-hold.png') })
   await expect(page.getByRole('status').filter({ hasText: 'Posted to #ops-alerts for Dana' })).toBeVisible({ timeout: 12_000 })
-  await expect(payout).not.toContainText('going out')
 
   // Low risk and reversible: one tap, Undo stays.
-  const returns = card(page, '11 returns are not restocked')
+  const returns = draftCard(page, '11 returns are not restocked')
   await returns.getByRole('button', { name: 'Approve and restock', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: '11 units restocked on Shopify' })).toBeVisible()
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('1 left to approve today.')
   await expect(badge(page)).toContainText(String(1 + ASKS))
-
-  await badge(page).click()
-  await expect(page.getByText(/Waiting for you\s*·\s*1/)).toBeVisible()
+  await expect(page.locator('main [data-about]')).toHaveCount(1)
   const approvedToday = page.getByRole('region', { name: 'Approved today' })
   await expect(approvedToday).toContainText('11 units restocked on Shopify')
   await expect(page.locator('main').getByRole('button', { name: 'Undo', exact: true })).toHaveCount(1)

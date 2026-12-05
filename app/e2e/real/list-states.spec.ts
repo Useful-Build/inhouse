@@ -1,5 +1,5 @@
 // Lists being read, and lists whose read failed, on the test build (U-03, U-04). The pages are real; the test holds or
-// fails one route at a time with `page.route`. It would fail if: Today showed the day-one screen ("We're setting up")
+// fails one route at a time with `page.route`. It would fail if: Today showed the day-one screen ("Let's get your agent ready")
 // while its lists were still read; a page said "nothing here" while its list was read or after its read failed; a failed
 // read offered no Retry, or Retry didn't load the list; or opening a stored chat showed a blank thread with no sign.
 import type { Page } from '@playwright/test'
@@ -23,7 +23,7 @@ test('Today never shows the day-one screen while its lists are read: the skeleto
   await page.addInitScript(() => {
     const w = window as unknown as { sawSetup: boolean }
     w.sawSetup = false
-    new MutationObserver(() => { if (document.body?.textContent?.includes("We're setting up")) w.sawSetup = true })
+    new MutationObserver(() => { if (document.body?.textContent?.includes("Let's get your agent ready")) w.sawSetup = true })
       .observe(document, { subtree: true, childList: true, characterData: true })
   })
   await open(page, 'admin', '#/today')
@@ -31,7 +31,7 @@ test('Today never shows the day-one screen while its lists are read: the skeleto
     await expect(page.locator('[data-list-loading]').first()).toBeAttached()
   } finally { releases.forEach(r => r()) }
   await expect(page.locator('[data-list-loading]')).toHaveCount(0)
-  expect(await page.evaluate(() => (window as unknown as { sawSetup: boolean }).sawSetup), "\"We're setting up\" showed while the lists were read").toBe(false)
+  expect(await page.evaluate(() => (window as unknown as { sawSetup: boolean }).sawSetup), "\"Let's get your agent ready\" showed while the lists were read").toBe(false)
 })
 
 test('a failed skills read says so with Retry, never "No skills in this list", and Retry loads the list', async ({ page, context }) => {
