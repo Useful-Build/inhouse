@@ -249,6 +249,9 @@ if (existsSync(e2eDir)) for (const file of walk(e2eDir)) {
 }
 
 // ---------- wall-clock reads in unit tests ----------
+// A literal guard, not a proof: it finds `performance.now(` and `Date.now() - <a name set from Date.now()>`. Known gaps:
+// two stored reads subtracted (`t1 - t0`), `new Date().getTime()`, `process.hrtime`, `Date.now() - this.start`, and a
+// deadline compare (`Date.now() < t0 + n`). An allow-list entry exempts its whole file.
 // The folder holding shared/, server/, hub/ and src/: this app, plus a probe folder read as part of it when the probe
 // test names one (so the allow list's entries still exist).
 const unitRoot = new URL('../', import.meta.url).pathname
@@ -258,6 +261,8 @@ const ALLOWED_CLOCK = new Map((allow.wallClock ?? []).map(e => [e.path, 0]))
 for (const e of allow.wallClock ?? []) if (!e.reason?.trim()) problems.push(`check-app-rules.allow.json: ${e.path} has no reason`)
 const walkAll = d => readdirSync(d, { withFileTypes: true }).flatMap(e =>
   e.name === 'node_modules' ? [] : e.isDirectory() ? walkAll(join(d, e.name)) : /\.(?:tsx?|mjs)$/.test(e.name) ? [join(d, e.name)] : [])
+/** Every regex metacharacter escaped, the backslash first among them. */
+const escapeRegExp = s => s.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&')
 const isTestCode = rel => /\.test\.(?:tsx?|mjs)$/.test(rel) || /(?:^|\/)testing\//.test(rel)
 const clock = []
 for (const base of unitRoots) for (const dir of UNIT_DIRS) {
@@ -272,7 +277,7 @@ for (const base of unitRoots) for (const dir of UNIT_DIRS) {
     // An elapsed time: `Date.now() - name`, where `name` was set from `Date.now()` in the same file.
     const starts = new Set([...code.matchAll(/\b(?:const|let|var)\s+([\w$]+)\s*=\s*Date\s*\.\s*now\s*\(\s*\)/g)].map(m => m[1]))
     for (const name of starts) {
-      for (const m of code.matchAll(new RegExp(`\\bDate\\s*\\.\\s*now\\s*\\(\\s*\\)\\s*-\\s*${name.replace(/\$/g, '\\$')}\\b`, 'g'))) found.add(lineOf(m.index))
+      for (const m of code.matchAll(new RegExp(`\\bDate\\s*\\.\\s*now\\s*\\(\\s*\\)\\s*-\\s*${escapeRegExp(name)}\\b`, 'g'))) found.add(lineOf(m.index))
     }
     if (ALLOWED_CLOCK.has(rel)) { ALLOWED_CLOCK.set(rel, found.size); continue }
     for (const ln of [...found].sort((a, b) => a - b)) clock.push(`${rel}:${ln}  ${lines[ln - 1].trim()}`)
