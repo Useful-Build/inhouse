@@ -22,6 +22,7 @@
 #   failure once whatever repeat_each says: the failures are picked with `--last-failed --last-failed-file`, written as
 #   a --test-list, and run from that list.
 # - repeat_each: 1 to 20 (--repeat-each; for kind=unit, that many separate Vitest runs, all of them run).
+# - workers: 1 to 4 Playwright workers (E2E_WORKERS, read by app/playwright.config.ts), 1 by default as in ci.yml; above 1 for the demo projects only (the product and test-build projects share one database).
 # - files (kind=unit only): space-separated Vitest test files under app/ (server/x.test.ts). Each must run a test.
 # - prop_runs (kind=unit only): VITE_PROP_RUNS, the property run count for the tests that read it (1 to 99999).
 # - prop_seed (kind=unit only): PROP_SEED, the run's seed, as a failed run printed it first (`Property seed <n>
@@ -65,6 +66,11 @@ on:
         default: ""
       repeat_each:
         description: Run each test this many times (1 to 20)
+        required: false
+        type: string
+        default: "1"
+      workers:
+        description: Playwright workers (1 to 4); ci.yml runs 1. Above 1 only for the demo projects
         required: false
         type: string
         default: "1"
@@ -113,6 +119,7 @@ jobs:
           GREP: ${{ inputs.grep }}
           FAILED_RUN: ${{ inputs.failed_run }}
           REPEAT: ${{ inputs.repeat_each }}
+          WORKERS: ${{ inputs.workers }}
           FILES: ${{ inputs.files }}
           PROP_RUNS: ${{ inputs.prop_runs }}
           PROP_SEED: ${{ inputs.prop_seed }}
@@ -156,6 +163,8 @@ jobs:
           [ -z "$GREP" ] || [[ "$GREP" =~ $grep_re ]] ||
             { echo "::error::grep may hold letters, digits, spaces and _ . , : ; ( ) / @ # & + = ? * | ^ { } [ ] \\ \$ ' -, up to 200 characters"; exit 1; }
           [[ "$REPEAT" =~ ^([1-9]|1[0-9]|20)$ ]] || { echo "::error::repeat_each must be 1 to 20"; exit 1; }
+          [[ "$WORKERS" =~ ^[1-4]$ ]] || { echo "::error::workers must be 1 to 4"; exit 1; }
+          [ "$kind" = demo ] || [ "$WORKERS" = 1 ] || { echo "::error::workers above 1 is for the demo projects only; the product and test-build projects share one database"; exit 1; }
           [ -z "$FAILED_RUN" ] || [[ "$FAILED_RUN" =~ ^[1-9][0-9]{0,14}$ ]] || { echo "::error::failed_run must be a run ID"; exit 1; }
           { echo "project=$PROJECT"; echo "kind=$kind"; echo "artifact=$artifact"; echo "leg=$leg"; } >> "$GITHUB_OUTPUT"
       # The run must be this repo's ci workflow and finished. Its head need not be this ref's: re-running yesterday's
@@ -307,6 +316,7 @@ jobs:
           GREP: ${{ inputs.grep }}
           REPEAT: ${{ inputs.repeat_each }}
           FAILED_RUN: ${{ inputs.failed_run }}
+          E2E_WORKERS: ${{ inputs.workers }}
         run: |
           args=(--project="$PROJECT" --forbid-only --repeat-each="$REPEAT")
           # ci.yml runs the demo projects with --fully-parallel (its quarters), the others without.

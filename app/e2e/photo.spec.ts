@@ -3,6 +3,7 @@
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import path from 'node:path'
+import { phoneOn } from './support/frozen-390.js'
 import { atRest } from './states.js'
 
 async function start(page: Page, fx: Fx, hash = '#/settings/you-general') {
@@ -116,7 +117,7 @@ test('Members and Usage show photos; bad files get an error toast', async ({ fx,
   await expect(page.locator('[data-usage-row] img')).toHaveCount(4)
 })
 
-test('Phone (390): the sidebar, account menu, General, Members and an upload all show the photo', async ({ fx, page }) => {
+if (phoneOn) test('Phone (390): the sidebar, account menu, General, Members and an upload all show the photo', async ({ fx, page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await start(page, fx)
   await expect(page.getByText('Photo', { exact: true })).toBeVisible()

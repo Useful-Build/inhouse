@@ -123,7 +123,7 @@ test('areaOf names the subsystem', () => {
   expect(areaOf('e2e/real/team-request.spec.ts')).toBe('e2e/real')
   expect(areaOf('server/questions/questions.property.test.ts')).toBe('server/questions')
   expect(areaOf('hub/codemode/isolates.test.ts')).toBe('hub')
-  expect(areaOf('e2e/jobs-demo.spec.ts')).toBe('e2e')
+  expect(areaOf('e2e/library.spec.ts')).toBe('e2e')
   expect(areaOf('weird/x.test.ts')).toBe('unknown')
 })
 
