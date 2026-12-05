@@ -2,6 +2,7 @@ import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin'
 import { defineConfig } from 'vitest/config'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { BINDING_FREE_FILES } from './server/testing/binding-free.ts'
 
 // Property tests live in src/**/*.property.test.ts, the other unit tests (the contract suite, the formatter tests) in
 // src/**/*.test.ts, the build helpers' tests (the demo deploy redirect) in build-support/. The Playwright specs in e2e/ are never picked up here
@@ -31,6 +32,26 @@ const OPS_JOB_TESTS = ['ops/{backup,retention,export,delete,coverage}/**/*.test.
 // over with `provide` below (each project's), so a run reads this run's value.
 const PROP_SEED = 'build-support/prop-seed.ts'
 const propSeed = process.env.PROP_SEED ?? ''
+// The unit-internals A/B switches (codebase health round, CH-46), every one off unless its variable is set. targeted.yml's
+// unit mode sets them (its `switches` input, scripts/targeted-unit.mjs) to compare a whole unit run with and without
+// each; ci.yml sets none. A value outside its pattern stops the config, so a typo never runs the default silently.
+//  - UNIT_MAX_WORKERS=2..8: Vitest's maxWorkers (unset: Vitest's own, available CPUs minus one).
+//  - UNIT_NODE_NO_ISOLATE=1: the node project runs its files without a fresh module graph each (isolate: false).
+//  - UNIT_DEPS_OPTIMIZER=<pkg>,...: the node project pre-bundles these packages with Vitest's deps.optimizer.ssr, for this
+//    run only (the bundle sits in node_modules/.vite of the job's own checkout; no cache carries it to another run).
+//  - UNIT_SERVER_PURE=1: the server files in server/testing/binding-free.ts run in their own Workers project,
+//    server-pure, with every binding but no migrations applied. Its canary (server/testing/binding-free.canary.test.ts)
+//    fails in the wrong runtime, and a file there that needs a migrated table fails on the missing table.
+function unitSwitch(name: string, pattern: RegExp): string | undefined {
+  const value = process.env[name]
+  if (value === undefined || value === '') return undefined
+  if (!pattern.test(value)) throw new Error(`vitest.config.ts: ${name}=${JSON.stringify(value)} doesn't match ${pattern}`)
+  return value
+}
+const maxWorkers = unitSwitch('UNIT_MAX_WORKERS', /^[2-8]$/)
+const nodeNoIsolate = unitSwitch('UNIT_NODE_NO_ISOLATE', /^1$/) === '1'
+const depsOptimizer = unitSwitch('UNIT_DEPS_OPTIMIZER', /^[@a-z0-9][\w@./-]*(,[@a-z0-9][\w@./-]*)*$/)?.split(',')
+const serverPure = unitSwitch('UNIT_SERVER_PURE', /^1$/) === '1'
 const alias = {
   // The demo client entry, as in tsconfig.app.json; vite.config.ts picks it by mode.
   '@client': fileURLToPath(new URL('./src/agent/client.demo.ts', import.meta.url)),
@@ -51,6 +72,29 @@ const alias = {
   '@': fileURLToPath(new URL('./src', import.meta.url)),
 }
 
+const workersRuntime = () =>
+  cloudflareTest(async () => ({
+    wrangler: { configPath: './wrangler.test.jsonc' },
+    miniflare: {
+      compatibilityDate: '2026-11-11',
+      bindings: { TEST_MIGRATIONS: await readD1Migrations(fileURLToPath(new URL('./server/migrations', import.meta.url))) },
+      // Test-only: the restore's target (P8 G1). A second local D1, never in any wrangler config.
+      d1Databases: { RESTORE_DB: '00000000-0000-4000-8000-000000000002' },
+      // P4: wrangler.test.jsonc binds the hub's ReadGateway as HUB (p4-h1.md OC 4), and workerd refuses to start
+      // with a binding to a Worker it doesn't run. The server tests never reach the hub (H1's route takes a
+      // `ReadGatewayLike` it's handed), so HUB here is a stand-in that answers 503 and names itself.
+      // P5 W1: HUB_CONNECT (the hub's ConnectGateway) likewise; connect.test.ts hands its handlers a fake gateway.
+      serviceBindings: {
+        HUB: () => new Response('HUB is a stand-in in the server tests (vitest.config.ts)', { status: 503 }),
+        HUB_CONNECT: () => new Response('HUB_CONNECT is a stand-in in the server tests (vitest.config.ts)', { status: 503 }),
+        // P5 W4: HUB_DELIVERY (the hub's DeliveryGateway) likewise; the notify tests hand the server a fake gateway.
+        HUB_DELIVERY: () => new Response('HUB_DELIVERY is a stand-in in the server tests (vitest.config.ts)', { status: 503 }),
+        // Stage 1 M2-C: HUB_WRITE (the hub's WriteGateway) likewise; outbox tests hand the dispatcher a fake gateway.
+        HUB_WRITE: () => new Response('HUB_WRITE is a stand-in in the server tests (vitest.config.ts)', { status: 503 }),
+      },
+    },
+  }))
+
 export default defineConfig({
   resolve: { alias },
   // The test and eval builds' compile-time switches (vite.config.ts): off here, as in the product build.
@@ -66,6 +110,7 @@ export default defineConfig({
     // `D1_ERROR: database is locked: SQLITE_BUSY` and race on shared routines/files/notices. Serialise test files
     // whenever CONTRACT_REAL_ORIGIN is set; normal `npm run test:unit` runs stay parallel.
     fileParallelism: !process.env.CONTRACT_REAL_ORIGIN,
+    ...(maxWorkers ? { maxWorkers: Number(maxWorkers) } : {}),
     projects: [
       {
         extends: true,
@@ -91,40 +136,29 @@ export default defineConfig({
           // Node 24.11.1, which engines >=24 allows. Remove it once the supported floor is past the bug (check by running
           // VITE_PROP_RUNS=1000 npm run test:unit ten times without the flag).
           execArgv: ['--no-sparkplug'],
+          ...(nodeNoIsolate ? { isolate: false } : {}),
+          ...(depsOptimizer ? { deps: { optimizer: { ssr: { enabled: true, include: depsOptimizer } } } } : {}),
         },
       },
       {
         extends: true,
-        plugins: [
-          cloudflareTest(async () => ({
-            wrangler: { configPath: './wrangler.test.jsonc' },
-            miniflare: {
-              compatibilityDate: '2026-11-11',
-              bindings: { TEST_MIGRATIONS: await readD1Migrations(fileURLToPath(new URL('./server/migrations', import.meta.url))) },
-              // Test-only: the restore's target (P8 G1). A second local D1, never in any wrangler config.
-              d1Databases: { RESTORE_DB: '00000000-0000-4000-8000-000000000002' },
-              // P4: wrangler.test.jsonc binds the hub's ReadGateway as HUB (p4-h1.md OC 4), and workerd refuses to start
-              // with a binding to a Worker it doesn't run. The server tests never reach the hub (H1's route takes a
-              // `ReadGatewayLike` it's handed), so HUB here is a stand-in that answers 503 and names itself.
-              // P5 W1: HUB_CONNECT (the hub's ConnectGateway) likewise; connect.test.ts hands its handlers a fake gateway.
-              serviceBindings: {
-                HUB: () => new Response('HUB is a stand-in in the server tests (vitest.config.ts)', { status: 503 }),
-                HUB_CONNECT: () => new Response('HUB_CONNECT is a stand-in in the server tests (vitest.config.ts)', { status: 503 }),
-                // P5 W4: HUB_DELIVERY (the hub's DeliveryGateway) likewise; the notify tests hand the server a fake gateway.
-                HUB_DELIVERY: () => new Response('HUB_DELIVERY is a stand-in in the server tests (vitest.config.ts)', { status: 503 }),
-                // Stage 1 M2-C: HUB_WRITE (the hub's WriteGateway) likewise; outbox tests hand the dispatcher a fake gateway.
-                HUB_WRITE: () => new Response('HUB_WRITE is a stand-in in the server tests (vitest.config.ts)', { status: 503 }),
-              },
-            },
-          })),
-        ],
+        plugins: [workersRuntime()],
         test: {
           name: 'server',
           include: ['server/**/*.test.ts', ...OPS_JOB_TESTS],
+          ...(serverPure ? { exclude: ['**/node_modules/**', ...BINDING_FREE_FILES] } : {}),
           setupFiles: [PROP_SEED, 'server/testing/apply-migrations.ts'],
-          provide: { propSeed },
+          provide: { propSeed, migrated: true },
         },
       },
+      // CH-46's no-migration project (UNIT_SERVER_PURE=1 only): the same runtime and bindings, no migrations.
+      ...(serverPure
+        ? [{
+            extends: true,
+            plugins: [workersRuntime()],
+            test: { name: 'server-pure', include: [...BINDING_FREE_FILES], setupFiles: [PROP_SEED], provide: { propSeed, migrated: false } },
+          }]
+        : []),
     ],
   },
 })

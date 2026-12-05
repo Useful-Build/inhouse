@@ -14,7 +14,11 @@
 //
 // Commands (in app/, `gh` signed in; GITHUB_REPOSITORY or --repo names the repo):
 //   scorecard --since <YYYY-MM-DD> --until <YYYY-MM-DD> [--markdown <file>] [--json <file>] [--cache <dir>]
-//       every ci.yml run created in the window (UTC days, both included)
+//       every ci.yml run created in the window (UTC days, both included), and the shadow selection's misses (CH-42):
+//       for each failed PR or merge-queue run whose unit, runner or e2e job failed, the selection its changes job printed
+//       (app/scripts/shadow-select.mjs) against what failed. A miss is a failure in something the selector would have
+//       skipped: a unit test of a skipped project, an eval harness test with evals skipped, the runner's image steps
+//       with the image skipped, a Firefox or WebKit diagram test with the engines skipped.
 //   ledger --since <YYYY-MM-DD> --until <YYYY-MM-DD> [--markdown <file>] [--json <file>] [--cache <dir>] [--write-issues]
 //       every failed merge-queue group in the window: its first failed job and step, the tests that failed (from the
 //       failed jobs' logs) with any property seed and path, and what happened next to its PR: requeued unchanged and
@@ -27,6 +31,7 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { parseSelection } from './shadow-select.mjs'
 
 class UsageError extends Error {}
 
@@ -191,6 +196,50 @@ export function nextForPr(failed, queueRuns, prRuns) {
   return { pr, outcome: changed ? 'changed before it passed' : 'requeued unchanged and passed', passedRun: passed.id }
 }
 
+// The runner job's steps the image switch (runner_image) would skip (ci.yml's runner job).
+const IMAGE_STEP = /^(Run docker build|The image starts|Probe setup|The guards in the container)/
+/** The failed jobs a shadow selection could have skipped part of: unit, runner and the e2e quarters. */
+export const shadowRelevant = failedJob => failedJob.name === 'unit' || failedJob.name === 'runner' || /^e2e \(\d\/\d\)$/.test(failedJob.name)
+
+/**
+ * One failed run's misses: each failure (parseFailures' shape) or failed job step in a target the selection would have
+ * skipped. `unclassified` names a failed unit job whose log named no test while a unit project was skipped (a miss can't
+ * be ruled out; the scorecard lists it beside the misses).
+ */
+export function shadowMisses(selection, failedJobs, failures) {
+  const misses = []
+  const miss = (target, what) => misses.push({ target, what })
+  for (const f of failures) {
+    if (f.project === 'server' && !selection.unit_server) miss('unit_server', f.id)
+    if (f.project === 'node' && !selection.unit_node) miss('unit_node', f.id)
+    if (/^evals\/.*\.test\.[cm]?[jt]s$/.test(f.file) && !selection.evals) miss('evals', f.id)
+    if (/^diagram-(firefox|webkit)$/.test(f.project) && !selection.cross_engine) miss('cross_engine', f.id)
+  }
+  for (const j of failedJobs) {
+    if (j.name === 'runner' && IMAGE_STEP.test(j.step ?? '') && !selection.runner_image) miss('runner_image', `runner (${j.step})`)
+  }
+  const unitFailed = failedJobs.some(j => j.name === 'unit')
+  const unitNamed = failures.some(f => f.project === 'node' || f.project === 'server' || /\.test\.[cm]?[jt]sx?$/.test(f.file))
+  const unclassified = unitFailed && !unitNamed && !(selection.unit_node && selection.unit_server)
+  return { misses, unclassified }
+}
+
+export function shadowMarkdown(shadow) {
+  const lines = [
+    `### Shadow selection (CH-42): ${shadow.misses.length} misses`, '',
+    `Failed PR and queue runs with a unit, runner or e2e failure: ${shadow.read}. With a shadow line: ${shadow.shadowed}. ` +
+    `Selected everything the failures needed: ${shadow.shadowed - shadow.runsWithMisses - shadow.unclassified.length}. With a miss: ${shadow.runsWithMisses}. ` +
+    `Unclassified (a unit failure that named no test while a project was skipped): ${shadow.unclassified.length}.`, '',
+  ]
+  if (shadow.misses.length) {
+    lines.push('| Run | Event | Target it would skip | Failure |', '|---|---|---|---|')
+    for (const m of shadow.misses) lines.push(`| [${m.run}](${m.url}) | ${m.event} | ${m.target} | \`${m.what}\` |`)
+    lines.push('')
+  }
+  for (const u of shadow.unclassified) lines.push(`- Unclassified: [${u.run}](${u.url})`)
+  return lines.join('\n') + '\n'
+}
+
 const fmt = x => (x === undefined ? 'n/a' : String(x))
 export function scorecardMarkdown(card, { since, until }) {
   const rows = [
@@ -272,6 +321,37 @@ function prRunsOf(repo, pr, cache) {
   return runs
 }
 
+/** A job's whole log (the changes job's is short). */
+function jobLog(repo, jobId, cache) {
+  const file = cache && path.join(cache, `log-job-${jobId}.txt`)
+  if (file && existsSync(file)) return readFileSync(file, 'utf8')
+  const log = gh(['api', `repos/${repo}/actions/jobs/${jobId}/logs`])
+  if (file) writeFileSync(file, log)
+  return log
+}
+
+/** The shadow selection's misses over the window's failed runs (CH-42). Reads a log only where a miss is possible. */
+function shadowScore(repo, runs, jobsById, cache) {
+  const out = { read: 0, shadowed: 0, runsWithMisses: 0, misses: [], unclassified: [] }
+  for (const run of runs) {
+    if (run.conclusion !== 'failure' || (run.event !== 'pull_request' && run.event !== 'merge_group')) continue
+    const jobs = jobsById.get(run.id)
+    const failedJobs = jobs.filter(j => j.conclusion === 'failure' && shadowRelevant(j)).map(j => ({ name: j.name, step: (j.steps ?? []).find(s => s.conclusion === 'failure')?.name }))
+    const changes = jobs.find(j => j.name === 'changes')
+    if (!failedJobs.length || !changes) continue
+    out.read++
+    const selection = parseSelection(jobLog(repo, changes.id, cache))
+    if (!selection) continue
+    out.shadowed++
+    if (Object.values(selection).every(Boolean)) continue
+    const { misses, unclassified } = shadowMisses(selection, failedJobs, parseFailures(failedLog(repo, run, cache)))
+    if (misses.length) out.runsWithMisses++
+    out.misses.push(...misses.map(m => ({ ...m, run: run.id, url: run.html_url, event: run.event })))
+    if (unclassified) out.unclassified.push({ run: run.id, url: run.html_url })
+  }
+  return out
+}
+
 function failedLog(repo, run, cache) {
   const file = cache && path.join(cache, `log-failed-${run.id}-${run.run_attempt}.txt`)
   if (file && existsSync(file)) return readFileSync(file, 'utf8')
@@ -348,9 +428,16 @@ export function main(argv, log = console.log) {
   if (cmd === 'scorecard') {
     const o = args(rest)
     const runs = listRuns(o.repo, o.since, o.until).filter(r => r.status === 'completed')
-    const summaries = runs.map(r => (r.conclusion === 'success' || r.conclusion === 'failure' ? summarizeRun(r, jobsOf(o.repo, r, o.cache)) : { id: r.id, event: r.event, conclusion: r.conclusion }))
+    const jobsById = new Map()
+    const summaries = runs.map(r => {
+      if (r.conclusion !== 'success' && r.conclusion !== 'failure') return { id: r.id, event: r.event, conclusion: r.conclusion }
+      const jobs = jobsOf(o.repo, r, o.cache)
+      jobsById.set(r.id, jobs)
+      return summarizeRun(r, jobs)
+    })
     const card = scorecard(summaries)
-    emit(o, scorecardMarkdown(card, o), { window: { since: o.since, until: o.until }, card, runs: summaries }, log)
+    const shadow = shadowScore(o.repo, runs, jobsById, o.cache)
+    emit(o, scorecardMarkdown(card, o) + '\n' + shadowMarkdown(shadow), { window: { since: o.since, until: o.until }, card, shadow, runs: summaries }, log)
     return 0
   }
   if (cmd === 'ledger') {

@@ -1,6 +1,6 @@
 // The CI scorecard's and flake ledger's pure parts (CH-07, CH-80), on runs, jobs and logs in GitHub's own shapes.
 import { describe, expect, test } from 'vitest'
-import { areaOf, issueText, ledgerMarkdown, nextForPr, parseFailures, percentile, scorecard, scorecardMarkdown, summarizeRun } from './ci-scorecard.mjs'
+import { areaOf, issueText, ledgerMarkdown, nextForPr, parseFailures, percentile, scorecard, scorecardMarkdown, shadowMarkdown, shadowMisses, shadowRelevant, summarizeRun } from './ci-scorecard.mjs'
 
 const T0 = Date.parse('2026-12-04T10:00:00Z')
 const at = min => new Date(T0 + min * 60_000).toISOString()
@@ -150,4 +150,46 @@ test('the ledger markdown lists each group and the outcome counts', () => {
   const md = ledgerMarkdown([{ id: 9, url: 'https://x/9', pr: 7, failedJob: { name: 'unit', step: 'Run npm run test:unit' }, tests: [{ id: '[server] a.test.ts › p', seed: 3, path: '1:2' }], outcome: 'requeued unchanged and passed' }], { since: '2026-11-20', until: '2026-12-05' })
   expect(md).toContain('| [9](https://x/9) | #7 | unit (Run npm run test:unit) | `[server] a.test.ts › p` seed 3 path 1:2 | requeued unchanged and passed |')
   expect(md).toContain('Requeued unchanged and passed: 1. Changed before it passed: 0. Not passed yet: 0. Unknown PR head: 0.')
+})
+
+describe('shadow selection misses (CH-42)', () => {
+  const all = { unit_node: true, unit_server: true, evals: true, runner_image: true, cross_engine: true }
+  const fail = (project, file, title = 't') => ({ id: `[${project}] ${file} › ${title}`, project, file, title })
+
+  test('a failure in a target the selection kept is no miss', () => {
+    expect(shadowMisses(all, [{ name: 'unit' }], [fail('server', 'server/a.test.ts')])).toEqual({ misses: [], unclassified: false })
+  })
+
+  test('a failure in each skipped target is a miss, named by target', () => {
+    const none = { unit_node: false, unit_server: false, evals: false, runner_image: false, cross_engine: false }
+    const r = shadowMisses(none, [{ name: 'unit' }, { name: 'runner', step: 'The guards in the container' }, { name: 'e2e (2/4)' }], [
+      fail('server', 'server/a.test.ts'), fail('node', 'evals/anytool/runner.test.ts'), fail('diagram-webkit', 'e2e/diagram-engines.spec.ts'), fail('desktop', 'e2e/today.spec.ts'),
+    ])
+    expect(r.misses.map(m => m.target)).toEqual(['unit_server', 'unit_node', 'evals', 'cross_engine', 'runner_image'])
+    expect(r.misses.at(-1).what).toBe('runner (The guards in the container)')
+    expect(r.unclassified).toBe(false)
+  })
+
+  test('a runner failure outside the image steps, or a desktop failure, is no miss', () => {
+    const noImage = { ...all, runner_image: false, cross_engine: false }
+    expect(shadowMisses(noImage, [{ name: 'runner', step: 'Run npm test' }, { name: 'e2e (1/4)' }], [fail('desktop', 'e2e/today.spec.ts')]).misses).toEqual([])
+    expect(shadowMisses(noImage, [{ name: 'runner', step: 'Run docker build -f Dockerfile -t inhouse-runner:ci ..' }], []).misses).toHaveLength(1)
+  })
+
+  test('a unit failure that names no test is unclassified when a unit project was skipped', () => {
+    expect(shadowMisses({ ...all, unit_server: false }, [{ name: 'unit' }], [])).toEqual({ misses: [], unclassified: true })
+    expect(shadowMisses(all, [{ name: 'unit' }], []).unclassified).toBe(false)
+  })
+
+  test('only unit, runner and the e2e quarters are read', () => {
+    expect(['unit', 'runner', 'e2e (3/4)'].every(name => shadowRelevant({ name }))).toBe(true)
+    expect(['hub', 'test-build (api)', 'fast', 'inventory'].some(name => shadowRelevant({ name }))).toBe(false)
+  })
+
+  test('the markdown counts the runs and lists each miss', () => {
+    const md = shadowMarkdown({ read: 3, shadowed: 2, runsWithMisses: 1, misses: [{ run: 1, url: 'u', event: 'pull_request', target: 'evals', what: '[node] evals/x.test.ts › t' }], unclassified: [] })
+    expect(md).toContain('### Shadow selection (CH-42): 1 misses')
+    expect(md).toContain('With a shadow line: 2. Selected everything the failures needed: 1. With a miss: 1.')
+    expect(md).toContain('| [1](u) | pull_request | evals | `[node] evals/x.test.ts › t` |')
+  })
 })

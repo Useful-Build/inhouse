@@ -1,0 +1,9 @@
+# Declared test removals (codebase health round, PR-7). ci.yml's inventory job lists every test id (app/scripts/test-ids.mjs)
+# at the base and at the head of a PR or merge-queue group, and fails when an id the base had is gone, unless a line this
+# change ADDS here names it. Lines already here are history: they never excuse a later removal. One line per removal:
+#   <project>|<file>[|<title prefix>] -- <why it goes, and what covers its behaviour now>
+# The project is as the inventory names it: node, server, hub/node, runner/node, desktop, api, and so on. A rename is a
+# removal plus an addition. `node scripts/test-inventory.mjs removed` (its header) says how the compare reads this file.
+
+node|scripts/targeted-unit.test.mjs|the Vitest command names the project, the grep, both reporters and the files -- renamed for its third reporter (the unit metrics, CH-44): "... the three reporters and the files", same assertions plus the new reporter
+server|ops/backup/round-trip.test.ts|restores the seeded brand plus generated rows exactly, and the target works as the source did (seed -- the random seed left the title (it made every run's id differ): same test, same assertions, now titled without "(seed ...)"; it prints the seed when it fails

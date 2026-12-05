@@ -19,9 +19,16 @@
 //       collected ids, each once (a skipped test the collected list leaves out is allowed: `vitest list` omits them).
 //       Collect Vitest with `vitest list --no-static-parse`: the default static parse leaves describe.each names
 //       unexpanded and escapes in place, so its ids aren't the ids a run reports.
-//   compare --before <input>... --after <input>... [--require <sel>]... [--markdown <file>]
+//   compare --before <input>... --after <input>... [--require <sel>]... [--alias <from>=<to>]... [--markdown <file>]
 //       the after multiset equals the before one (no id removed, none added, none duplicated), no id skipped after that
-//       wasn't skipped before, no input carries a run error, and every --require selector is non-empty after
+//       wasn't skipped before, no input carries a run error, and every --require selector is non-empty after. --alias
+//       renames a project on both sides first (an A/B that moves files to another project: server-pure=server)
+//   removed --base <input>... --head <input>... [--declared <file>] [--markdown <file>]
+//       ci.yml's inventory job (CH-05's compare, automated in the codebase health round's PR-7): every test id the base
+//       collected is still collected at the head, as often, unless a declaration names it. New ids are fine. A
+//       declaration is a line `<selector> -- <why it goes and what covers it now>` (blank lines and # comments skipped);
+//       ci.yml passes the lines a change adds to app/test-removals.txt, so a removal is declared in the change that
+//       makes it. A declaration that matches no removed id fails too (it names nothing, so it's a typo or stale).
 // A selector is `project`, `project|file` or `project|file|title prefix`.
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -144,6 +151,52 @@ export function compare(before, after, { require = [] } = {}) {
   return { ok, before: before.tests.length, after: after.tests.length, skipsCompared, removed, added, duplicated, newSkips, errors, empty }
 }
 
+/** A declared removal: `<selector> -- <reason>`. */
+export function parseDeclaration(line) {
+  const at = line.indexOf(' -- ')
+  const reason = at < 0 ? '' : line.slice(at + 4).trim()
+  if (at < 0 || !reason) throw new UsageError(`a declared removal is \`<selector> -- <why it goes and what covers it now>\`; got ${JSON.stringify(line)}`)
+  return { ...parseSelector(line.slice(0, at).trim()), reason }
+}
+
+export const parseDeclarations = text => text.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).map(parseDeclaration)
+
+/** The ids the head lost against the base, each matched to a declaration or not. Additions are listed, never a finding. */
+export function removals(base, head, { declared = [] } = {}) {
+  const b = counts(base.tests), h = counts(head.tests)
+  const byId = new Map(base.tests.map(t => [idOf(t), t]))
+  const lost = []
+  for (const [id, n] of b) {
+    const m = h.get(id) ?? 0
+    if (m < n) lost.push({ id, test: byId.get(id), text: n === 1 && m === 0 ? id : `${id} (${n} before, ${m} after)` })
+  }
+  const added = []
+  for (const [id, m] of h) if (m > (b.get(id) ?? 0)) added.push(b.has(id) ? `${id} (${b.get(id)} before, ${m} after)` : id)
+  const declaredRemoved = [], undeclared = []
+  for (const r of lost) {
+    const d = declared.find(sel => sel.matches(r.test))
+    if (d) declaredRemoved.push(`${r.text} (declared: ${d.reason})`)
+    else undeclared.push(r.text)
+  }
+  const unused = declared.filter(sel => !lost.some(r => sel.matches(r.test))).map(sel => sel.text)
+  const errors = [...base.errors.map(e => `base: ${e}`), ...head.errors.map(e => `head: ${e}`)]
+  return { ok: !undeclared.length && !unused.length && !errors.length, base: base.tests.length, head: head.tests.length, undeclared, declared: declaredRemoved, unused, added, errors }
+}
+
+export function removalsMarkdown(r) {
+  const lines = [`Test inventory, base against head: ${r.base} before, ${r.head} after. ${r.ok ? 'No undeclared removal.' : 'FAIL.'}`, '']
+  const section = (title, items) => {
+    lines.push(`- ${title}: ${items.length}`)
+    for (const i of items) lines.push(`  - \`${i}\``)
+  }
+  section('Removed and not declared (declare each in app/test-removals.txt, or bring it back)', r.undeclared)
+  section('Removed as declared', r.declared)
+  section('Declared but not removed (a typo or a stale line)', r.unused)
+  section('Run errors', r.errors)
+  section('Added', r.added)
+  return lines.join('\n') + '\n'
+}
+
 /** One run's own inventory: every selector ran, and (given the collected list) every collected id ran exactly once. */
 export function check(run, { collected, require = [] } = {}) {
   const missing = [], extra = []
@@ -216,16 +269,38 @@ export function main(argv, log = console.log) {
     return r.ok ? 0 : 1
   }
   if (cmd === 'compare') {
-    const o = args(rest, ['before', 'after', 'require'])
-    if (!o.before.length || !o.after.length || o._.length) throw new UsageError('compare --before <input>... --after <input>... [--require <selector>]... [--markdown <file>]')
-    const r = compare(merge(o.before.map(f => readInput(f))), merge(o.after.map(f => readInput(f))), { require: o.require })
+    const o = args(rest, ['before', 'after', 'require', 'alias'])
+    if (!o.before.length || !o.after.length || o._.length) throw new UsageError('compare --before <input>... --after <input>... [--require <selector>]... [--alias <from>=<to>]... [--markdown <file>]')
+    const alias = new Map(o.alias.map(a => {
+      const m = /^([^=]+)=([^=]+)$/.exec(a)
+      if (!m) throw new UsageError(`--alias is <from>=<to>; got ${JSON.stringify(a)}`)
+      return [m[1], m[2]]
+    }))
+    const rename = inv => ({ ...inv, tests: inv.tests.map(t => (alias.has(t.project) ? { ...t, project: alias.get(t.project) } : t)) })
+    const r = compare(rename(merge(o.before.map(f => readInput(f)))), rename(merge(o.after.map(f => readInput(f)))), { require: o.require })
     const md = markdown(r)
     if (o.markdown) writeFileSync(o.markdown, md)
     log(md.trimEnd())
     log(r.ok ? 'compare: identical' : 'compare: FAIL')
     return r.ok ? 0 : 1
   }
-  throw new UsageError('usage: test-inventory.mjs normalize|check|compare (see the header)')
+  if (cmd === 'removed') {
+    const o = args(rest, ['base', 'head'])
+    if (!o.base.length || !o.head.length || o._.length) throw new UsageError('removed --base <input>... --head <input>... [--declared <file>] [--markdown <file>]')
+    let declared = []
+    if (o.declared) {
+      let text
+      try { text = readFileSync(o.declared, 'utf8') } catch (e) { throw new UsageError(`${o.declared}: ${e.message}`) }
+      declared = parseDeclarations(text)
+    }
+    const r = removals(merge(o.base.map(f => readInput(f))), merge(o.head.map(f => readInput(f))), { declared })
+    const md = removalsMarkdown(r)
+    if (o.markdown) writeFileSync(o.markdown, md)
+    log(md.trimEnd())
+    log(r.ok ? 'removed: pass' : 'removed: FAIL')
+    return r.ok ? 0 : 1
+  }
+  throw new UsageError('usage: test-inventory.mjs normalize|check|compare|removed (see the header)')
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

@@ -6,12 +6,13 @@
 #
 # Dispatch it at the branch: `gh workflow run targeted --ref <branch> -f project=desktop -f specs="e2e/today.spec.ts"`,
 # or for unit tests `gh workflow run targeted --ref <branch> -f kind=unit -f project=server -f files="server/x.test.ts"
-# -f repeat_each=20`.
+# -f repeat_each=20`, or the whole unit suite with the unit-internals switches (CH-46's A/B, app/vitest.config.ts):
+# `gh workflow run targeted --ref <branch> -f kind=unit -f project=all -f switches="workers=3" -f repeat_each=3`.
 # There's no ref input on purpose: the run checks out exactly the dispatched ref (github.ref), so a branch's code never
 # runs under main's name. Inputs:
 # - kind: e2e (a Playwright project, the default) or unit (Vitest files, scripts/targeted-unit.mjs).
 # - project: one Playwright project, set up exactly as ci.yml sets it up, in the same image; for kind=unit, the Vitest
-#   project, node or server.
+#   project, node or server, or all: the whole unit suite as ci.yml's unit job runs it (no files then; repeat_each 1 to 3).
 # - specs: space-separated spec paths under app/e2e (e2e/x.spec.ts or app/e2e/x.spec.ts, an optional :line).
 # - grep: Playwright's --grep.
 # - failed_run: the run ID of a failed ci run. Re-runs that run's failures of this project, read from the
@@ -26,7 +27,10 @@
 # - prop_runs (kind=unit only): VITE_PROP_RUNS, the property run count for the tests that read it (1 to 99999).
 # - prop_seed (kind=unit only): PROP_SEED, one fast-check seed for every property (build-support/prop-seed.ts), as a
 #   failed run printed it (`with seed=-1779700337`).
-# - grep (kind=unit): Vitest's -t.
+# - grep (kind=unit): Vitest's -t (not with project=all).
+# - switches (kind=unit only): vitest.config.ts's unit-internals switches, off unless named (CH-46; space-separated):
+#   workers=<2..8>, node_no_isolate, deps_optimizer=<pkg>,<pkg>..., server_pure. Each run's summary row has its wall
+#   time and peak memory, and its metrics (scripts/unit-metrics-vitest-reporter.mjs) sit beside its inventory.
 # Every input is checked against a strict pattern in the check job and reaches a script only through env. Read-only
 # token (contents, and actions to read the failed run and its artifacts), no secrets, no environment. Always
 # --forbid-only. The artifacts upload on any outcome but a cancel. A newer dispatch on the same ref cancels this one.
@@ -45,7 +49,7 @@ on:
         description: The Playwright project to run (node or server for kind=unit)
         required: true
         type: choice
-        options: [desktop, phone-smoke, phone, visual-desktop, visual-phone, a11y, diagram-firefox, diagram-webkit, product, api, real-desktop, real-phone, smoke, node, server]
+        options: [desktop, phone-smoke, phone, visual-desktop, visual-phone, a11y, diagram-firefox, diagram-webkit, product, api, real-desktop, real-phone, smoke, node, server, all]
       specs:
         description: Space-separated spec paths under app/e2e (for example "e2e/today.spec.ts e2e/menus.spec.ts:40")
         required: false
@@ -81,14 +85,20 @@ on:
         required: false
         type: string
         default: ""
+      switches:
+        description: kind=unit only. Unit-internals switches, for example "workers=3 server_pure" (CH-46; none by default)
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  # Per branch, kind and project: a phone run doesn't cancel a desktop run on the same branch; the same again does.
-  group: targeted-${{ github.ref }}-${{ inputs.kind }}-${{ inputs.project }}
+  # Per branch, kind, project and unit switches: a phone run doesn't cancel a desktop run on the same branch, nor one A/B
+  # arm another (CH-46); the same again does.
+  group: targeted-${{ github.ref }}-${{ inputs.kind }}-${{ inputs.project }}-${{ inputs.switches }}
   cancel-in-progress: true
 
 jobs:
@@ -114,6 +124,7 @@ jobs:
           FILES: ${{ inputs.files }}
           PROP_RUNS: ${{ inputs.prop_runs }}
           PROP_SEED: ${{ inputs.prop_seed }}
+          SWITCHES: ${{ inputs.switches }}
         run: |
           # kind: how ci.yml sets the project up. demo: the demo build (e2e jobs). product: the demo and product builds
           # (e2e shard 3). test-build: the test build with the hub (test-build job; leg: which of its two legs runs the
@@ -124,22 +135,30 @@ jobs:
             e2e:product) kind=product artifact='playwright-shard-*' ;;
             e2e:api|e2e:smoke) kind=test-build artifact='playwright-test-build*' leg=api ;;
             e2e:real-desktop|e2e:real-phone) kind=test-build artifact='playwright-test-build*' leg=real ;;
-            unit:node|unit:server) kind=unit artifact='' ;;
-            *) echo "::error::project must be one of the listed Playwright projects for kind=e2e, and node or server for kind=unit"; exit 1 ;;
+            unit:node|unit:server|unit:all) kind=unit artifact='' ;;
+            *) echo "::error::project must be one of the listed Playwright projects for kind=e2e, and node, server or all for kind=unit"; exit 1 ;;
           esac
           if [ "$kind" = unit ]; then
             [ -z "$SPECS" ] && [ -z "$FAILED_RUN" ] || { echo "::error::kind=unit takes files, not specs or failed_run"; exit 1; }
             [[ "$FILES" != *[[:cntrl:]]* ]] || { echo "::error::files must be one line of space-separated paths"; exit 1; }
             read -ra files <<< "$FILES"
-            [ "${#files[@]}" -ge 1 ] && [ "${#files[@]}" -le 20 ] || { echo "::error::kind=unit needs 1 to 20 files"; exit 1; }
+            if [ "$PROJECT" = all ]; then
+              [ "${#files[@]}" -eq 0 ] && [ -z "$GREP" ] || { echo "::error::project=all runs the whole unit suite: no files or grep"; exit 1; }
+              # A whole run takes 10 to 18 min in CI: 3 fit the unit job's 60 minutes. Dispatch again for more.
+              [[ "$REPEAT" =~ ^[1-3]$ ]] || { echo "::error::project=all takes repeat_each 1 to 3 (each run is the whole suite)"; exit 1; }
+            else
+              [ "${#files[@]}" -ge 1 ] && [ "${#files[@]}" -le 20 ] || { echo "::error::kind=unit needs 1 to 20 files"; exit 1; }
+            fi
             for f in "${files[@]}"; do
               [[ "$f" =~ ^(app/)?[A-Za-z0-9_][A-Za-z0-9_./-]{0,150}\.test\.(ts|mjs)$ && "$f" != *..* ]] ||
                 { echo "::error::files must be .test.ts or .test.mjs paths under app/ (server/x.test.ts or app/server/x.test.ts); got '$f'"; exit 1; }
             done
             [ -z "$PROP_RUNS" ] || [[ "$PROP_RUNS" =~ ^[1-9][0-9]{0,4}$ ]] || { echo "::error::prop_runs must be 1 to 99999"; exit 1; }
             [ -z "$PROP_SEED" ] || [[ "$PROP_SEED" =~ ^-?[0-9]{1,10}$ ]] || { echo "::error::prop_seed must be an integer"; exit 1; }
+            # The words themselves are checked by scripts/targeted-unit.mjs (parseSwitches); here only the characters.
+            [ -z "$SWITCHES" ] || [[ "$SWITCHES" =~ ^[a-z0-9_=,@./\ -]{1,200}$ ]] || { echo "::error::switches holds lowercase letters, digits, spaces and _ = , @ . / -"; exit 1; }
           else
-            [ -z "$FILES" ] && [ -z "$PROP_RUNS" ] && [ -z "$PROP_SEED" ] || { echo "::error::files, prop_runs and prop_seed are for kind=unit"; exit 1; }
+            [ -z "$FILES" ] && [ -z "$PROP_RUNS" ] && [ -z "$PROP_SEED" ] && [ -z "$SWITCHES" ] || { echo "::error::files, prop_runs, prop_seed and switches are for kind=unit"; exit 1; }
           fi
           # One line only: read takes the first line, so a newline would silently drop specs (or all of them).
           [[ "$SPECS" != *[[:cntrl:]]* ]] || { echo "::error::specs must be one line of space-separated paths"; exit 1; }
@@ -358,6 +377,7 @@ jobs:
           REPEAT: ${{ inputs.repeat_each }}
           VITE_PROP_RUNS: ${{ inputs.prop_runs }}
           PROP_SEED: ${{ inputs.prop_seed }}
+          SWITCHES: ${{ inputs.switches }}
           OUT_DIR: unit-artifacts
         run: node --version && node scripts/targeted-unit.mjs
       - if: ${{ !cancelled() }}
