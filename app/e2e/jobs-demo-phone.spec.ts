@@ -1,5 +1,5 @@
 // Stage 1 PR 2 in the demo, on a phone (390px): running, finished (2 h 14 min), stopped-at-budget job cards and Cancel,
-// in both themes, checked with axe and for horizontal overflow. Desktop: jobs-demo.spec.ts.
+// in both themes, checked with axe and for horizontal overflow. Desktop: src/agent/mock-jobs.test.ts and e2e/real/job-card.spec.ts.
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { expect, fxFor, test, type Theme } from './support/fx.js'
