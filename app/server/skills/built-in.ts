@@ -1,19 +1,16 @@
 // Our skills, read from the files they ship as (U-08, U-09): the Skills page shows each one's own words and nothing we
 // wrote about it. The Worker bundle carries every `runner/image/plugin/skills/<name>/SKILL.md` and every
 // `references/**/*.md` beside it (a Vite glob), so a new folder in the plugin shows up on the page with no code change here.
-// `dataviz` ships inside the engine, so there is no file of ours to show: it has no instructions on the page (`body: null`).
 /// <reference types="vite/client" />
 // (build-support/skills.test.ts, in the node project, imports this file: that project has no Vite types of its own.)
 import { RESERVED_SKILL_NAMES, stripFrontmatter } from '../../shared/protocol/brand-skills.ts'
 
 /** One reference file of a skill: its path under the skill's folder, a title and its text (no frontmatter). */
 export type BuiltInReference = { path: string; title: string; body: string }
-/** One of our skills as its files say it. `body` is null for a skill with no file of ours (the engine's). */
-export type BuiltInSkill = { name: string; description: string; body: string | null; references: BuiltInReference[] }
+/** One of our skills as its files say it. */
+export type BuiltInSkill = { name: string; description: string; body: string; references: BuiltInReference[] }
 
 const FRONT = /^\uFEFF?[ \t]*---[ \t]*\r?\n((?:[^\n]*\n)*?)[ \t]*---[ \t]*(?:\r?\n|$)/
-/** The one line we show for the engine's own skill: it has no file here to read a description from. */
-const ENGINE_SKILLS: readonly BuiltInSkill[] = [{ name: 'dataviz', description: 'Turns numbers into clear charts and tables.', body: null, references: [] }]
 
 /** A frontmatter value on one line: `key: value`, without quotes around it. */
 function frontValue(front: string, key: string): string | null {
@@ -43,7 +40,7 @@ const LICENCE = /^(?:licen[cs]e|notice|copying)(?:\.[a-z]+)?$/i
 
 /**
  * Our skills from the files' text, keyed by path from the plugin's `skills/` folder (`pdf/SKILL.md`,
- * `pdf/references/forms.md`): the files, then the engine's. In the order of `RESERVED_SKILL_NAMES` (the names the page
+ * `pdf/references/forms.md`): the files. In the order of `RESERVED_SKILL_NAMES` (the names the page
  * has always listed them in), then any other by name. Fails loud when a file is missing its name or description, or its
  * folder and its name differ: the agent loads a skill by that name.
  */
@@ -68,7 +65,7 @@ export function builtInSkills(files: Readonly<Record<string, string>>): BuiltInS
     skills.push({ name, description, body, references })
   }
   const rank = (n: string) => { const i = RESERVED_SKILL_NAMES.indexOf(n); return i < 0 ? RESERVED_SKILL_NAMES.length : i }
-  return [...ENGINE_SKILLS, ...skills].sort((a, b) => rank(a.name) - rank(b.name) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+  return skills.sort((a, b) => rank(a.name) - rank(b.name) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
 }
 
 const GLOB = import.meta.glob(['../../runner/image/plugin/skills/*/SKILL.md', '../../runner/image/plugin/skills/*/references/**/*.md'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>

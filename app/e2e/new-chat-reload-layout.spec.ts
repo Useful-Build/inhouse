@@ -3,6 +3,7 @@
 // every frame the composer shows (the bug #355 fixed: the cards arrived late and the composer jumped). A frame sampler (requestAnimationFrame) records every frame from page start.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
+import { phoneOn } from './support/frozen-390.js'
 
 type Frame = {
   hash: string
@@ -74,8 +75,8 @@ function assertLayout(frames: Frame[]) {
   expect(last.routine, 'the Routine row').toBe(1)
 }
 
-// 390 matches the phone project's touch setting; the file stays in the desktop project so both sizes run.
-for (const [viewport, hasTouch] of [[{ width: 1440, height: 900 }, false], [{ width: 390, height: 844 }, true]] as const) {
+// 390 matches the phone project's touch setting; the file stays in the desktop project, where the 390 size runs only with PHONE=1.
+for (const [viewport, hasTouch] of ([[{ width: 1440, height: 900 }, false], [{ width: 390, height: 844 }, true]] as const).filter(([v]) => phoneOn || v.width >= 600)) {
   test.describe(`New chat layout at ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport, hasTouch })
 

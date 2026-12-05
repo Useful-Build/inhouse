@@ -1,7 +1,7 @@
 // The demo catch-up's PR 1 on a phone (390px), in both themes: the ask cards in their chat, Approvals with a teammate's
 // card under "Waiting on your team", and Settings > Always allowed. It would fail if a card, a permission row or its
 // Remove scrolled sideways or clipped, Always allow didn't land on Always allowed, Remove didn't take it away after the
-// question, or axe (WCAG 2.1 A and AA) found anything. Desktop: asking-demo.spec.ts.
+// question, or axe (WCAG 2.1 A and AA) found anything. Desktop: src/agent/mock.asking.test.ts and e2e/real/actions-ui.spec.ts.
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { expect, fxFor, test, type Theme } from './support/fx.js'

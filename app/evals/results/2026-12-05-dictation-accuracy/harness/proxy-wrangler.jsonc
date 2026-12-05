@@ -1,0 +1,1 @@
+{ "name": "dictation-eval-proxy-tmp", "main": "worker.js", "compatibility_date": "2026-11-01", "ai": { "binding": "AI" }, "account_id": "<your account id>" }

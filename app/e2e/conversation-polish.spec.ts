@@ -16,6 +16,7 @@ import type { Page } from '@playwright/test'
 import { openTraceFrom } from './support/steps.js'
 import { atRest } from './states.js'
 import { settleAnimations } from './support/settle-animations.js'
+import { phoneOn } from './support/frozen-390.js'
 
 async function start(page: Page, hash: string) {
   // Time keeps flowing; runFor adds app time on top (answers, the session save, toasts), so no real sleep.
@@ -664,7 +665,7 @@ test.describe('desktop', () => {
   })
 })
 
-test.describe('phone', () => {
+if (phoneOn) test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
   test('Phone: the answer row is Copy and More, and every step name in the trace reads in full', async ({ page }) => {

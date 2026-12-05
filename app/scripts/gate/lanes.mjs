@@ -48,6 +48,7 @@ const LANE4_PATHS = [
   [/^app\/(?:hub\/|runner\/)?(?:playwright|vitest)\.config\.[cm]?[jt]s$/, 'the referee: a test config'],
   [/^app\/quarantine\.json$/, 'the referee: the quarantine list (a test that stops blocking)'],
   [LINT_CONFIG, 'the referee: a lint config'],
+  [/^\.gitattributes$/, 'the referee: what the size gate counts (linguist-generated files)'],
   [TS_CONFIG, 'the referee: a TypeScript config'],
   [/^app\/scripts\/sandbox\//, 'secrets: the sandbox deploy scripts'],
   [/^(?:AGENTS|REVIEW|VERIFY)\.md$/, 'the rules'],

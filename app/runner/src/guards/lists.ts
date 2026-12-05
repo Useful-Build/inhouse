@@ -36,15 +36,15 @@ export const BUILT_IN_TOOLS = [
 /** Our own MCP server; its tools are `mcp__inhouse__*`. The agent's other one is the hub's `apps` (src/session/mcp-servers.ts). */
 export const INHOUSE_MCP_SERVER = 'inhouse'
 
-/** The bundled skill we keep (its licence keeps it inside the engine, so it's allowlisted by name). */
-export const KEPT_BUNDLED_SKILLS = ['dataviz'] as const
-
 /**
- * The other 15 bundled skills, each turned off. P0 S2 read this list (and the `@builtin` plugin ids below) from SDK
- * 0.3.325's init output; the pin is now 0.3.328. PR B's container probe asserts the real init output on the pin:
- * `skills` exactly dataviz plus ours, plugins only ours plus `sec-default`, and `/code-review` refused.
+ * All 16 bundled skills, each turned off. P0 S2 read the first 15 (and the `@builtin` plugin ids below) from SDK
+ * 0.3.325's init output; the pin is now 0.3.328. `dataviz` joined them on 2026-12-05: the agent loaded it and drew a
+ * chart as a matplotlib PNG instead of the Mermaid block the system prompt asks for (charts go in the answer as Mermaid;
+ * the file skills keep their own chart sections). PR B's container probe asserts the real init output on the pin:
+ * `skills` exactly ours, plugins only ours plus `sec-default`, and `/code-review` refused.
  */
 export const BUNDLED_SKILLS_OFF = [
+  'dataviz',
   'deep-research',
   'update-config',
   'verify',
@@ -74,5 +74,5 @@ export const PLUGIN_NAME = 'inhouse'
  */
 export const OUR_SKILLS: readonly string[] = ['inhouse:pdf', 'inhouse:word', 'inhouse:spreadsheet', 'inhouse:slides', 'inhouse:skill-creator', 'inhouse:about-inhouse']
 
-/** The skills the agent may use: dataviz plus ours. */
-export const ALLOWED_SKILLS: readonly string[] = [...KEPT_BUNDLED_SKILLS, ...OUR_SKILLS]
+/** The skills the agent may use: ours only. */
+export const ALLOWED_SKILLS: readonly string[] = OUR_SKILLS

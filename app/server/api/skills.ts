@@ -11,7 +11,7 @@
 import { BrandSkillIdSchema } from '../../shared/contract/audit.ts'
 import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSchema, SkillPageSchema, SkillPageV1Schema } from '../../shared/contract/skill.ts'
 import type { SkillReference } from '../../shared/contract/skill.ts'
-import { ENGINE_SKILL_LINE, SKILL_PAGE_HEADER, SKILL_PAGE_SHAPE } from '../../shared/protocol/skill-page.ts'
+import { SKILL_PAGE_HEADER, SKILL_PAGE_SHAPE } from '../../shared/protocol/skill-page.ts'
 import type { SkillDef } from '../../shared/contract/skill.ts'
 import { REASON } from '../../shared/contract/error-codes.ts'
 import { brandSkillNameProblem } from '../../shared/protocol/brand-skills.ts'
@@ -61,16 +61,15 @@ export const listSkills: Handler = async c => {
 }
 
 /**
- * Route 84: one skill's instructions (no frontmatter; null for dataviz) and reference files, the tools it reads (none of ours reads a connected tool) and when it last changed.
+ * Route 84: one skill's instructions (no frontmatter) and reference files, the tools it reads (none of ours reads a connected tool) and when it last changed.
  * The page's own client sends `SKILL_PAGE_HEADER`: it gets that shape. A tab opened before reference files came in has a strict
- * parser that wants a string body and refuses `references` (even empty), so it is answered in the first shape: dataviz's
- * body is the one engine line, no references.
+ * parser that wants a string body and refuses `references` (even empty), so it is answered in the first shape: no references.
  */
 export const readSkill: Handler = async c => {
   if (new URL(c.request.url).search !== '') return apiError('invalid')
   const modern = c.request.headers.get(SKILL_PAGE_HEADER) === SKILL_PAGE_SHAPE
-  const answer = ({ references, version, ...p }: { body: string | null; references?: SkillReference[]; version?: string; tools: string[]; updatedAt: ReturnType<typeof instant> } & Record<string, unknown>) =>
-    apiJson(modern ? SkillPageSchema.parse({ ...p, references, version }) : SkillPageV1Schema.parse({ ...p, body: p.body ?? ENGINE_SKILL_LINE }))
+  const answer = ({ references, version, ...p }: { body: string; references?: SkillReference[]; version?: string; tools: string[]; updatedAt: ReturnType<typeof instant> } & Record<string, unknown>) =>
+    apiJson(modern ? SkillPageSchema.parse({ ...p, references, version }) : SkillPageV1Schema.parse({ ...p, body: p.body }))
   const name = c.params.name ?? ''
   const ours = ourSkillPage(name)
   if (ours) return answer({ body: ours.body, references: ours.references, version: await ourSkillVersion(name), tools: [], updatedAt: instant(ours.changedAtMs) })

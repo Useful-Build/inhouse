@@ -5,6 +5,7 @@
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { settleAnimations } from './support/settle-animations.js'
+import { phoneOn } from './support/frozen-390.js'
 
 async function start(page: Page, fx: Fx, hash = '#/approvals') {
   await page.clock.install()
@@ -232,7 +233,7 @@ test('Toasts: when the focused toast leaves on its own, focus goes to the newest
   await shot(page, 'toasts-focus-follows-sent-notice')
 })
 
-test.describe('Toasts on a phone', () => {
+if (phoneOn) test.describe('Toasts on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
   test('the stack sits above the composer in a chat, and Undo and close are tap-size', async ({ fx, page }) => {

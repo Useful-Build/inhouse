@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { openStores } from '../db/stores.ts'
 import { ctx, personPrincipal } from '../db/test-support.ts'
 import { SkillPageSchema } from '../../shared/contract/skill.ts'
-import { ENGINE_SKILL_LINE, SKILL_PAGE_HEADER, SKILL_PAGE_SHAPE } from '../../shared/protocol/skill-page.ts'
+import { SKILL_PAGE_HEADER, SKILL_PAGE_SHAPE } from '../../shared/protocol/skill-page.ts'
 import { listSkills, readSkill } from './skills.ts'
 
 const stores = openStores(env)
@@ -18,11 +18,11 @@ const get = async (path: string) => {
 }
 
 describe('route 79', () => {
-  it('lists dataviz and our six, none with a stage tag', async () => {
+  it('lists our six, none with a stage tag', async () => {
     const { status, body } = await get('/api/skills')
     expect(status).toBe(200)
     expect((body as { n: string; need: number; by: string }[]).map(s => [s.n, s.need, s.by])).toEqual([
-      ['dataviz', 0, 'Inhouse team'], ['pdf', 0, 'Inhouse team'], ['word', 0, 'Inhouse team'], ['spreadsheet', 0, 'Inhouse team'],
+      ['pdf', 0, 'Inhouse team'], ['word', 0, 'Inhouse team'], ['spreadsheet', 0, 'Inhouse team'],
       ['slides', 0, 'Inhouse team'], ['skill-creator', 0, 'Inhouse team'], ['about-inhouse', 0, 'Inhouse team'],
     ])
   })
@@ -38,7 +38,6 @@ describe('route 79', () => {
       expect(p.references, s.n).toBeInstanceOf(Array)
     }
     expect((body as { n: string; d: string }[]).find(s => s.n === 'pdf')!.d).toBe('Create, read, and inspect PDF files for the team using Python, reportlab, and pypdf.')
-    expect((await page('dataviz')).body).toBeNull()
   })
   it("sends each built-in's content version, the same on its page, and the first shape of the page has none", async () => {
     const { body } = await get('/api/skills')
@@ -58,7 +57,7 @@ describe('route 79', () => {
 })
 
 // Route 84 across a deploy (a tab opened before reference files came in). Its parser is strict: a string `body`, no `references`
-// (even empty). Ways the new answer could break that tab: a `references` key, a `null` body (dataviz) on any skill's page.
+// (even empty). Ways the new answer could break that tab: a `references` key, a `null` body on any skill's page.
 // This is a copy of that parser as it was, not the server's own export, so changing the server's can't change the test.
 const PREVIOUS_PARSER = z.strictObject({
   body: z.string(), tools: z.array(z.string()), updatedAt: z.strictObject({ iso: z.string(), ms: z.number() }),
@@ -70,16 +69,16 @@ describe('route 84 across a deploy', () => {
     const res = await readSkill(c as never)
     return { status: res.status, body: (await res.json()) as { body: string | null; references?: unknown[] } }
   }
-  const ours = ['dataviz', 'pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse']
+  const ours = ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse']
   it.each(ours)('%s: a client that sends no shape header gets the first shape, which the previous parser accepts', async name => {
     const { status, body } = await page(name, false)
     expect(status).toBe(200)
     expect(PREVIOUS_PARSER.safeParse(body).error?.issues ?? []).toEqual([])
     expect(body).not.toHaveProperty('references')
   })
-  it('dataviz reads the one engine line to such a client (never null, never a summary of ours), and null to the current one', async () => {
-    expect((await page('dataviz', false)).body.body).toBe(ENGINE_SKILL_LINE)
-    expect((await page('dataviz', true)).body.body).toBeNull()
+  it('dataviz is off: it has no page (404) to either client', async () => {
+    expect((await page('dataviz', false)).status).toBe(404)
+    expect((await page('dataviz', true)).status).toBe(404)
   })
   it.each(ours)('%s: the current client gets the current shape, with references', async name => {
     const { body } = await page(name, true)
@@ -87,10 +86,9 @@ describe('route 84 across a deploy', () => {
     expect(body.references).toBeInstanceOf(Array)
   })
   it('the first shape carries the same instructions the current one does, where there are any', async () => {
-    for (const name of ours.slice(1)) expect((await page(name, false)).body.body, name).toBe((await page(name, true)).body.body)
+    for (const name of ours) expect((await page(name, false)).body.body, name).toBe((await page(name, true)).body.body)
   })
   it('the previous parser itself refuses what the current shape sends (the reason for the header)', async () => {
     expect(PREVIOUS_PARSER.safeParse((await page('pdf', true)).body).success).toBe(false)
-    expect(PREVIOUS_PARSER.safeParse((await page('dataviz', true)).body).success).toBe(false)
   })
 })

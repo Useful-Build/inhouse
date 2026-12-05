@@ -1,0 +1,64 @@
+order-1    route ok   "Where is order 48213 right now?" | prompt ok   "Where is order 48213 right now?"
+order-2    route MISS "Refund order 104-42, please." | prompt MISS "Refund order 104-42, please."
+order-3    route ok   "Show me the notes on order 77019." | prompt ok   "Show me the notes on order 77019."
+order-4    route ok   "Tag order 30586 as priority." | prompt ok   "Tag Order 30586 as priority."
+order-5    route ok   "Has order 91234 shipped yet?" | prompt MISS "Has order 9-1-2-3-4 shipped yet?"
+order-6    route ok   "Cancel order 56708 for this customer." | prompt ok   "Cancel order 56708 for this customer."
+order-7    route ok   "Where is order 20931 right now?" | prompt ok   "Where is order 20931 right now?"
+order-8    route MISS "Refund order 844-75, please." | prompt MISS "Refund order 844-75, please."
+order-9    route ok   "Show me the notes on order 13920." | prompt ok   "Show me the notes on order 13920."
+order-10   route ok   "Tag Order 65041 as priority." | prompt ok   "Tag Order 65041 as priority."
+order-11   route ok   "Has order 72288 shipped yet?" | prompt ok   "Has order 72288 shipped yet?"
+order-12   route ok   "Cancel order 39517 for this customer." | prompt ok   "Cancel order 39517 for this customer."
+order-13   route ok   "Where is order 50876 right now?" | prompt ok   "Where is order 50876 right now?"
+order-14   route ok   "Refund order 24690, please." | prompt ok   "Refund order 24690, please."
+order-15   route ok   "Show me the notes on order 18353." | prompt ok   "Show me the notes on order 18353."
+sku-1      route ok   "How many TS-204 are left in stock?" | prompt ok   "How many TS-204 are left in stock?"
+sku-2      route MISS "How many MEG-012 are left in stock?" | prompt MISS "How many MEG-012 are left in stock?"
+sku-3      route MISS "How many HLOD-55 are left in stock?" | prompt MISS "How many HLOD-55 are left in stock?"
+sku-4      route ok   "How many BAG-991 are left in stock?" | prompt ok   "How many BAG-991 are left in stock?"
+sku-5      route ok   "How many CAP-33 are left in stock?" | prompt ok   "How many CAP-33 are left in stock?"
+sku-6      route ok   "How many SOCK-10 are left in stock?" | prompt ok   "How many SOCK-10 are left in stock?"
+sku-7      route ok   "How many POST-442 are left in stock?" | prompt ok   "How many POST-442 are left in stock?"
+sku-8      route ok   "How many LAMP-7 are left in stock?" | prompt ok   "How many LAMP-7 are left in stock?"
+sku-9      route MISS "How many EOWL-22 are left in stock?" | prompt MISS "How many EOWL-22 are left in stock?"
+sku-10     route ok   "How many PEN-09 are left in stock?" | prompt ok   "How many PEN-09 are left in stock?"
+product-1  route MISS "Sales of the Merino Wool Beamy" | prompt MISS "Sales of the Merino Wool Beamy."
+product-2  route ok   "Restock the oat milk frother." | prompt ok   "Restock the oat milk frother."
+product-3  route ok   "Is the trail running socks selling?" | prompt ok   "Is the trail running socks selling?"
+product-4  route ok   "Write a description for the ceramic pour over set." | prompt MISS "Write a description for the ceramic pour-over set."
+product-5  route MISS "Compare returns on the linen-douvet cover." | prompt MISS "Compare returns on the linen-douvet cover."
+product-6  route ok   "Sales of the Cold Brew Concentrate?" | prompt ok   "Sales of the Cold Brew Concentrate."
+product-7  route ok   "Restock the Walnut Desk Organizer." | prompt ok   "Restock the Walnut Desk Organizer."
+product-8  route ok   "Is the recycled canvas tote selling?" | prompt ok   "Is the recycled canvas tote selling?"
+product-9  route ok   "Write a description for the hand poured soy candle." | prompt ok   "Write a description for the hand poured soy candle."
+product-10 route MISS "Computer returns on the TitaniumCamp Mac." | prompt MISS "Computer returns on the TitaniumCamp Mac."
+money-1    route ok   "Which orders were over $12.50?" | prompt ok   "Which orders were over $12.50?"
+money-2    route ok   "Refund the customer $49." | prompt ok   "Refund the customer $49."
+money-3    route ok   "Set the shipping fee to $129.99." | prompt ok   "Set the shipping fee to $129.99."
+money-4    route ok   "List discounts above $8.75" | prompt ok   "List discounts above $8.75."
+money-5    route ok   "The total came to $2,500." | prompt ok   "The total came to $2,500."
+money-6    route ok   "Which orders were over $64.20?" | prompt ok   "Which orders were over $64.20?"
+money-7    route ok   "Refund the customer $19." | prompt ok   "Refund the customer $19."
+money-8    route ok   "Set the shipping fee to $305." | prompt ok   "Set the shipping fee to $305."
+money-9    route ok   "List discounts above $5.05." | prompt ok   "List discounts above $5.05."
+money-10   route ok   "The total came to $80." | prompt ok   "The total came to $80."
+mixed-1    route ok   "Refund order 48213 for $49." | prompt ok   "Refund order 48213 for $49."
+mixed-2    route ok   "Did TS-204 sell out after order 10442?" | prompt ok   "Did TS-204 sell out after order 10442?"
+mixed-3    route ok   "Add the merino wool beanie to order 77019." | prompt ok   "Add the merino wool beanie to order 77019."
+mixed-4    route MISS "Order 30586 has a hash 204 in the note." | prompt MISS "Order 30586 has a hash 204 in the note."
+mixed-5    route MISS "Discount the linen dooday cover by $12.50." | prompt MISS "Discount the linen dooday cover by $12.50."
+
+route: 81.8% of 55 entities exact, WER 0.047, punctuation in 49/50
+  order     87% of 15, WER 0.033
+  sku       70% of 10, WER 0.043
+  product   70% of 10, WER 0.102
+  money    100% of 10, WER 0.000
+  mixed     80% of 10, WER 0.079
+
+prompt: 78.2% of 55 entities exact, WER 0.055, punctuation in 50/50
+  order     80% of 15, WER 0.047
+  sku       70% of 10, WER 0.043
+  product   60% of 10, WER 0.125
+  money    100% of 10, WER 0.000
+  mixed     80% of 10, WER 0.079

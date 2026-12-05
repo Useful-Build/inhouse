@@ -55,6 +55,9 @@ once about 3 s. The control run with the fix off took 394 s, all of it in the re
   callback added (the control), it registers and `dontAsk` denies the call. `app/runner/src/guards/lists.ts` and its
   test pin the 19.
 - Even with `settingSources: []`, 16 bundled skills and 3 built-in plugins load.
+- **Superseded 2026-12-05 (inhouse-docs decisions #54, PR #962):** `dataviz` is off too, so `skills` is ours only and
+  `skillOverrides` turns off all 16 bundled skills. The lines below are the P0 record. (`disableBundledSkills: true` would now
+  do the same; not switched, the proven list stays.)
 - **Locked skills config:** `skills: ["dataviz", <ours>]`, `settings.skillOverrides` off for the other 15 bundled
   skills, `settings.enabledPlugins` false for `cc-plugin-agents-md`, `cc-plugin-privacy` and
   `cc-plugin-plugin-authoring`. A typed `/code-review` is then refused.
