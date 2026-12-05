@@ -4,7 +4,10 @@
 //      reads the recorded store through the hub and returns the scripted `morning-check` scenario's one item, which the
 //      server validates and saves; setting it aside, undoing it and a stale revision follow the brief's rules. Today build 2:
 //      a second check the same day keeps one card per kind and a snooze, marks only a later find `newAt`, and `check`
-//      names the shown run's end and the schedule's next time (the same as the Routines page's).
+//      names the shown run's end and the schedule's next time (the same as the Routines page's). Today build 2, PR 3: with
+//      the test shop override set to the figures store (test/upstreams/shopify/datasets/figures/), the check's end reads the
+//      figures and `summary` is the store's own sums; on the shop whose refunds read is refused, `refunds` is null and the
+//      rest is there.
 // Group 2 relies on the test build's scripted-model route (test/scripted-model/routes.ts): the system routine's prompt carries
 // no `scenario:` marker, and the route plays `morning-check` for it; without the route the run ends `invalid_result` and the
 // spec fails loud on the first check. The set-aside case reads the record's current revision first, so a D1 that earlier
@@ -14,8 +17,10 @@ import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { actor, call, endLiveGrants, expectConflict, expectError, me } from './kit.ts'
 import { auditWhere, readSql, writeSql } from './db.ts'
-import { needsLocalD1, needsWatchBuild, slotWhere } from './watch-kit.ts'
+import { BRAND_TZ, alarmControl, needsLocalD1, needsWatchBuild, slotWhere } from './watch-kit.ts'
 import { caseFor } from './cases.ts'
+import { FIGURES_HOST, FIGURES_NO_REFUNDS_HOST, figuresDataset } from '../../test/upstreams/shopify/datasets/figures/dataset.ts'
+import { TEST_SHOP_KEY, TEST_SHOP_OWNER } from '../../server/egress/test-shop.ts'
 
 const dana = actor('memberA')
 const leo = actor('memberB')
@@ -180,5 +185,87 @@ test.describe('the morning check fills Today (S1, server side)', () => {
     } finally {
       writeSql('DELETE FROM today_items WHERE id = ?', laterId)
     }
+  })
+})
+
+test.describe('the store check reads the figures (Today build 2, PR 3)', () => {
+  needsWatchBuild()
+  test.describe.configure({ mode: 'serial', timeout: 900_000 })
+  test.beforeAll(async ({ request }) => { await endLiveGrants(request) })
+  test.afterEach(() => { writeSql('DELETE FROM settings WHERE owner = ? AND key = ?', TEST_SHOP_OWNER, TEST_SHOP_KEY) })
+
+  interface Money { minor: number; currency: string }
+  interface Summary {
+    tool: string; asOf: { iso: string; ms: number }
+    sales: { total: Money; previous: Money | null } | null
+    waiting: { count: number; oldestPaidAt: { iso: string; ms: number } | null } | null
+    refunds: { total: Money; shareOfSales: number | null } | null
+  }
+
+  /** The store's sums for the week before `asOf`'s local date and the week before that, written here from the definitions. */
+  function expected(asOfMs: number) {
+    const store = figuresDataset(asOfMs)
+    const dateIn = (ms: number) => new Intl.DateTimeFormat('en-CA', { timeZone: BRAND_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms)
+    const today = dateIn(asOfMs)
+    const back = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10)
+    const last = new Set([1, 2, 3, 4, 5, 6, 7].map(back))
+    const before = new Set([8, 9, 10, 11, 12, 13, 14].map(back))
+    const cents = (amount: string) => Math.round(Number(amount) * 100)
+    const live = store.orders.filter(o => o.test !== true && o.cancelledAt === null)
+    const sales = (days: Set<string>) => live.filter(o => days.has(dateIn(Date.parse(o.processedAt)))).reduce((t, o) => t + cents(o.totalPriceSet!.shopMoney.amount), 0)
+    const refunds = live.flatMap(o => o.refunds).filter(r => r.createdAt !== null && last.has(dateIn(Date.parse(r.createdAt)))).reduce((t, r) => t + cents(r.totalRefundedSet.shopMoney.amount), 0)
+    const waiting = live.filter(o => ['PAID', 'PARTIALLY_REFUNDED'].includes(o.displayFinancialStatus ?? '') && o.displayFulfillmentStatus !== 'FULFILLED')
+    const oldest = Math.min(...waiting.map(o => Date.parse(o.processedAt)))
+    const usd = (minor: number) => ({ minor, currency: 'USD' })
+    return {
+      sales: { total: usd(sales(last)), previous: usd(sales(before)) },
+      refunds: { total: usd(refunds), shareOfSales: refunds / sales(last) },
+      waiting: { count: waiting.length, oldestPaidAt: { iso: new Date(oldest).toISOString(), ms: oldest } },
+    }
+  }
+
+  /** Points the test build's reads at `host`, clears the stored figures, runs the check and waits for its summary. */
+  async function checkOn(request: Parameters<typeof call>[0], host: string): Promise<Summary> {
+    needsLocalD1()
+    writeSql(
+      `INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES (?, ?, ?, 1, ?, 'e2e', 'e2e')
+        ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json`, TEST_SHOP_OWNER, TEST_SHOP_KEY, JSON.stringify(host), Date.now(),
+    )
+    writeSql('DELETE FROM today_figure_days')
+    writeSql('DELETE FROM today_summaries')
+    const key = randomBytes(16).toString('hex')
+    const run = await call(request, actor('memberB'), 'POST', '/api/routines/routine-morning-check/run', { json: { clientKey: key } })
+    expect(run.status, run.text).toBe(200)
+    const slot = await slotWhere('routine-morning-check', 'the check to end', s => s.slot_key === `now|routine-morning-check|${key}` && s.state === 'ended', 600_000)
+    expect(slot.failure, 'Shopify is connected, so the figures task is scheduled').not.toBe('not_connected')
+    let summary: Summary | null = null
+    await expect.poll(async () => {
+      // One scheduler pass, so the due figures task runs now rather than at the runtime's next alarm.
+      expect((await alarmControl(request)).status).toBe(200)
+      const r = await call(request, dana, 'GET', '/api/today')
+      expect(r.status, r.text).toBe(200)
+      summary = r.json.summary as Summary | null
+      return summary !== null
+    }, { timeout: 120_000, message: 'the figures task stored a summary' }).toBe(true)
+    return summary!
+  }
+
+  test('the summary is the store\'s own sums: sales, the week before, refunds and their share, the waiting orders', async ({ request }) => {
+    const s = await checkOn(request, FIGURES_HOST)
+    const want = expected(s.asOf.ms)
+    expect(s).toEqual({ tool: 'shopify', asOf: s.asOf, ...want })
+    expect(want.sales.total.minor, 'the store had sales in the week').toBeGreaterThan(0)
+    expect(want.refunds.total.minor, 'and refunds').toBeGreaterThan(0)
+    // Every day of D-14..D-1 read in the brand's zone, none left unread.
+    expect(readSql<{ n: number }>("SELECT COUNT(*) AS n FROM today_figure_days WHERE tz = ? AND sales_minor IS NOT NULL AND refunds_minor IS NOT NULL", BRAND_TZ)[0]!.n).toBe(14)
+  })
+
+  test('with refunds failing, `refunds` is null and sales and the waiting orders are still there', async ({ request }) => {
+    const s = await checkOn(request, FIGURES_NO_REFUNDS_HOST)
+    const want = expected(s.asOf.ms)
+    expect(s.refunds).toBeNull()
+    expect(s.sales).toEqual(want.sales)
+    expect(s.waiting).toEqual(want.waiting)
+    expect(readSql<{ n: number }>('SELECT COUNT(*) AS n FROM today_figure_days WHERE refunds_minor IS NOT NULL')[0]!.n, 'no refunds day stored as read').toBe(0)
   })
 })

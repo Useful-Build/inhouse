@@ -24,7 +24,7 @@ import { endTaskId } from '../routines/keys.ts'
 import { routineEnd } from '../routines/end.ts'
 import { routes } from '../routes.ts'
 import { intlZone } from '../routines/slots.ts'
-import { wrapD1 } from '../routines/test-kit.ts'
+import { FakeScheduler, wrapD1 } from '../routines/test-kit.ts'
 import { todayStore } from './store.ts'
 import { SYSTEM_ROUTINE_PROMPTS } from '../routines/prompts.ts'
 import { PROBLEM_KINDS } from '../../shared/contract/today.ts'
@@ -74,10 +74,12 @@ async function addSlot(over: { state?: string; failure?: string | null; claimed:
   return { key, turnId, runId: `r_today_${id}` }
 }
 
+/** What `routine-end` scheduled (Today build 2, PR 3: the figures task after the check). */
+const scheduler = new FakeScheduler()
 const deliver = (s: { key: string; turnId: string; runId: string }, structured: unknown, nowMs: number, e: Partial<TurnEndPayload> = {}, hub: { listTools: () => Promise<unknown> } = SHOPIFY, d1: D1Database = db) => {
   const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: 'c', outcome: 'done', failure: null, structuredOutput: structured, ...e }
   const task: DueTask = { id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: nowMs, payload, attempts: 0 }
-  return routineEnd(task, { nowMs, env: { DB: d1, HUB: hub } as unknown as Env })
+  return routineEnd(task, { nowMs, env: { DB: d1, HUB: hub } as unknown as Env, scheduler })
 }
 
 const titles = async (nowMs = NOW) => (await todayStore({ db }).read(nowMs)).items.map(i => i.title)
@@ -129,13 +131,15 @@ describe('a morning check moved to a day of the month (S-44)', () => {
 })
 
 describe('order, not delivery', () => {
-  const orders: [string, (a: () => Promise<unknown>, b: () => Promise<unknown>) => Promise<void>][] = [
-    ['the 06:00 result first', async (a, b) => { await a(); await b() }],
-    ['the Run now result first', async (a, b) => { await b(); await a() }],
-    ['each twice, interleaved', async (a, b) => { await a(); await b(); await a(); await b() }],
-    ['each twice, the newer first', async (a, b) => { await b(); await a(); await b(); await a() }],
+  // The rows stored: `a` once, and `b` only when the 06:00 ends before the newer run (Today build 2, PR 3: a run that
+  // ends behind a newer-claimed valid run is overtaken and stores nothing).
+  const orders: [string, (a: () => Promise<unknown>, b: () => Promise<unknown>) => Promise<void>, number][] = [
+    ['the 06:00 result first', async (a, b) => { await a(); await b() }, 2],
+    ['the Run now result first', async (a, b) => { await b(); await a() }, 1],
+    ['each twice, interleaved', async (a, b) => { await a(); await b(); await a(); await b() }, 2],
+    ['each twice, the newer first', async (a, b) => { await b(); await a(); await b(); await a() }, 1],
   ]
-  for (const [name, run] of orders) {
+  for (const [name, run, rows] of orders) {
     it(`${name}: Today shows the newer run's items only`, async () => {
       const morning = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
       const manual = await addSlot({ claimed: at('2026-06-01T14:00:00Z'), kind: 'manual' })
@@ -144,8 +148,8 @@ describe('order, not delivery', () => {
         () => deliver(manual, result(['a']), at('2026-06-01T14:02:00Z')),
       )
       expect(await titles()).toEqual(['Title of a'])
-      // `a` is one row, reported by the newer slot; `b` stays stored under the older slot and is never listed.
-      expect(await rowCount()).toBe(2)
+      // `a` is one row, reported by the newer slot; `b`, when stored, stays under the older slot and is never listed.
+      expect(await rowCount()).toBe(rows)
       expect((await db.prepare('SELECT slot_key FROM today_items WHERE key = ?').bind(keyOf('a')).first<string>('slot_key'))).toBe(manual.key)
     })
   }
@@ -427,7 +431,7 @@ describe('the routes (rows 57 and 58), every role', () => {
     for (const p of [person(MEMBER, 'member'), person(ADMIN, 'admin'), inhouse(true)]) {
       const r = await send(p, 'GET', '/api/today')
       expect(r.status).toBe(200)
-      expect(Object.keys(r.body).sort()).toEqual(['aside', 'check', 'items', 'newAt'])
+      expect(Object.keys(r.body).sort()).toEqual(['aside', 'check', 'items', 'newAt', 'summary'])
     }
     expect(await send(inhouse(false), 'GET', '/api/today')).toEqual({ status: 403, body: { error: { code: 'forbidden', reason: 'grant_required' } } })
   })
@@ -469,5 +473,52 @@ describe('the routes (rows 57 and 58), every role', () => {
     const r = await send(p, 'GET', '/api/today')
     expect((r.body.items as unknown[])).toEqual([])
     expect(r.body.aside).toMatchObject({ [id]: { reason: 'dismissed', rev: 1, by: MEMBER } })
+  })
+})
+
+describe('Today build 2, PR 3: the figures after the check, and the summary on route 57', () => {
+  beforeEach(async () => {
+    scheduler.scheduled.length = 0
+    await db.prepare('DELETE FROM today_summaries').run()
+  })
+  const figuresTasks = () => scheduler.scheduled.filter(t => t.kind === 'today-figures')
+  const summaryOf = (asOfMs: number) => ({
+    tool: 'shopify', asOf: { iso: new Date(asOfMs).toISOString(), ms: asOfMs },
+    sales: { total: { minor: 123_45, currency: 'USD' }, previous: null }, waiting: { count: 2, oldestPaidAt: null }, refunds: null,
+  })
+  const store = (localDate: string, asOfMs: number, json: unknown = summaryOf(asOfMs)) =>
+    db.prepare('INSERT OR REPLACE INTO today_summaries (local_date, as_of_ms, summary_json) VALUES (?, ?, ?)').bind(localDate, asOfMs, JSON.stringify(json)).run()
+
+  it('every end of the check schedules the figures task due now, whatever the outcome; not_connected schedules none', async () => {
+    const ends: [Record<string, unknown> | null, Partial<TurnEndPayload>][] = [[result(['a']), {}], [null, { outcome: 'failed', failure: 'session_crashed' }], [{ ...result(['a']), coverage: 'incomplete', gaps: ['refunds'] }, {}]]
+    for (const [i, [structured, e]] of ends.entries()) {
+      const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') + i, kind: 'manual' })
+      const endMs = at('2026-06-01T10:03:00Z') + i
+      await deliver(s, structured, endMs, e)
+      expect(figuresTasks().at(-1)).toEqual({ id: 'today-figures', kind: 'today-figures', dueAtMs: endMs, payload: { slotKey: s.key } })
+    }
+    expect(figuresTasks()).toHaveLength(ends.length)
+    const off = await addSlot({ claimed: at('2026-06-01T11:00:00Z'), kind: 'manual' })
+    await deliver(off, result(['a']), at('2026-06-01T11:03:00Z'), {}, hubWith([]))
+    expect(figuresTasks()).toHaveLength(ends.length)
+  })
+
+  it('no Shopify: the check clears the summary, so Today shows none', async () => {
+    await store(DAY, NOW - 60_000)
+    expect((await todayStore({ db }).read(NOW)).summary).not.toBeNull()
+    const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z'), kind: 'manual' })
+    await deliver(s, result(['a']), at('2026-06-01T10:03:00Z'), {}, hubWith([]))
+    expect((await todayStore({ db }).read(NOW)).summary).toBeNull()
+  })
+
+  it('serves the newest summary up to 7 days after it was read, then null; a stored summary that does not parse throws', async () => {
+    expect((await todayStore({ db }).read(NOW)).summary).toBeNull()
+    await store('2026-05-30', NOW - 3 * 86_400_000)
+    await store('2026-05-31', NOW - 2 * 86_400_000)
+    expect((await todayStore({ db }).read(NOW)).summary).toEqual(summaryOf(NOW - 2 * 86_400_000))
+    expect((await todayStore({ db }).read(NOW - 2 * 86_400_000 + 7 * 86_400_000)).summary).toEqual(summaryOf(NOW - 2 * 86_400_000))
+    expect((await todayStore({ db }).read(NOW - 2 * 86_400_000 + 7 * 86_400_000 + 1)).summary).toBeNull()
+    await store(DAY, NOW - 1000, { ...summaryOf(NOW - 1000), sales: { total: { minor: 1.5, currency: 'USD' }, previous: null } })
+    await expect(todayStore({ db }).read(NOW)).rejects.toThrow()
   })
 })

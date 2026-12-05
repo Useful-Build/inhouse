@@ -3,12 +3,23 @@
 import { PROBLEM_KEYS, PROBLEM_KINDS } from '../../shared/contract/today.ts'
 import type { ProblemKey, TodayItem } from '../../shared/contract/today.ts'
 import type { EndSlot } from '../routines/results.ts'
+import { intlZone } from '../routines/slots.ts'
+import { DEFAULT_TZ } from '../usage/month.ts'
 
 /** The brand's currency as an ISO code: `s:currency` holds a label such as `USD ($)`; unset is the default, USD. */
 export async function brandCurrency(db: D1Database): Promise<string> {
   const row = await db.prepare("SELECT value_json FROM settings WHERE owner = 'brand' AND key = 's:currency'").first<{ value_json: string }>()
   const value: unknown = row ? JSON.parse(row.value_json) : null
   return typeof value === 'string' && /^[A-Z]{3}\b/.test(value) ? value.slice(0, 3) : 'USD'
+}
+
+/** The brand's zone (`g:tz`; unset or reset is the default). A value this runtime doesn't know throws: Today never guesses a day. */
+export async function brandZone(db: D1Database): Promise<string> {
+  const row = await db.prepare("SELECT value_json FROM settings WHERE owner = 'brand' AND key = 'g:tz'").first<{ value_json: string }>()
+  const value: unknown = row ? JSON.parse(row.value_json) : null
+  const tz = typeof value === 'string' ? value : DEFAULT_TZ
+  intlZone(tz) // throws RangeError for a zone the runtime doesn't know
+  return tz
 }
 
 /**

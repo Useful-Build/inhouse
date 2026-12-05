@@ -128,7 +128,24 @@ describe('cosmetic overruns are fixed and counted', () => {
     expect(kindOf('open-returns-2')).toBe('open-returns')
     expect(kindOf('mc-low-stock')).toBeNull()
     expect(kindOf('slow-stock')).toBeNull()
+    // A kind after the leading one is a suffix, never the kind (Fable's low on #939).
+    expect(kindOf('oversold-low-stock')).toBe('oversold')
+    expect(kindOf('late-orders-unpaid-orders')).toBe('late-orders')
+    expect(kindOf('low-stock-out-of-stock')).toBe('low-stock')
+    expect(kindOf('open-returns-returns-not-restocked')).toBe('open-returns')
   })
+  test.prop([fc.constantFrom(...PROBLEM_KEYS), fc.array(fc.oneof(fc.constantFrom(...PROBLEM_KEYS), fc.stringMatching(/^[a-z0-9]{1,6}$/)), { minLength: 1, maxLength: 3 })])(
+    'a kind and any suffix, other kinds in it too, names the leading kind unless a longer kind starts inside it', (kind, rest) => {
+      const key = [kind, ...rest].join('-')
+      const got = kindOf(key)
+      expect(got).not.toBeNull()
+      // The kind found starts at the key's start or inside the leading kind, and is never shorter than it.
+      const at = `-${key}-`.indexOf(`-${got}-`)
+      expect(at).toBeLessThan(kind.length)
+      expect(got!.length).toBeGreaterThanOrEqual(kind.length)
+      if (!PROBLEM_KEYS.some(k => k !== kind && k.length > kind.length && `-${key}-`.indexOf(`-${k}-`) < kind.length && `-${key}-`.includes(`-${k}-`))) expect(got).toBe(kind)
+    },
+  )
   it("sets a kind's area and a severity it doesn't take to the kind's, counted once each", () => {
     const r = ok(result({ items: [item('oversold', { area: 'Orders', sev: '#b97a14' }), item('late-orders', { area: 'Money', sev: '#b97a14' }), item('unpaid-orders', { area: 'Money', sev: 'red' })] }))
     expect(r.result.items.map(i => [i.key, i.area, i.sev])).toEqual([['oversold', 'Stock', '#b23c22'], ['late-orders', 'Orders', '#b97a14'], ['unpaid-orders', 'Money', '#b97a14']])

@@ -70,6 +70,9 @@ export const retentionRules: Readonly<Record<string, RetentionRule>> = {
   today_items: { kind: 'd1', ageColumn: 'created_at_ms', idColumn: 'id' },
   notify_sends: { kind: 'd1', ageColumn: 'at_ms', idColumn: 'id' },
   today_aside: { kind: 'd1', ageColumn: 'at_ms', idColumn: 'item_id' },
+  // Today build 2, PR 3 (0901): a day row ages from its read, a summary from when it was computed.
+  today_figure_days: { kind: 'd1', ageColumn: 'read_at_ms', idColumn: 'local_date' },
+  today_summaries: { kind: 'd1', ageColumn: 'as_of_ms', idColumn: 'local_date' },
   // P4 W4 (the steps group). `activity_no_update` forbids UPDATE only, so DELETE works.
   activity_lines: { kind: 'd1', ageColumn: 'at_ms', idColumn: 'n' },
   notices: { kind: 'custom', ages: [steps('at_ms')], why: 'after their reads: notice_reads references notices' },
@@ -126,6 +129,8 @@ export const retentionGroups: Readonly<Record<string, PeriodName>> = {
   routine_slots: 'steps',
   today_items: 'steps',
   today_aside: 'steps',
+  today_figure_days: 'steps',
+  today_summaries: 'steps',
   notify_sends: 'steps',
   activity_lines: 'steps',
   notices: 'steps',

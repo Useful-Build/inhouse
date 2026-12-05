@@ -1,0 +1,222 @@
+// The `today-figures` due task (Today build 2, PR 3; plan section 2, "Compute and storage"). `routine-end` schedules it
+// after each store check while Shopify is connected, whatever the turn's outcome. It reads the store's figures through
+// the hub's three server-only tools (PR 2), stores the closed days and writes the summary Today serves:
+//   1. sales: the closed days in D-14..D-1 with no sales read in this zone, from the earliest of them to D;
+//   2. refunds: the same for refunds;
+//   3. waiting: read at every check.
+// A run reads at most RUN_PAGES pages. A scan it couldn't finish (a big store, or a rate limit) re-arms the task with
+// its cursor and sums in the payload, after REARM_MS or the hub's retry time, at most MAX_RUNS runs a check; what is
+// still unread then stays null until the next check. A figure the hub refuses (credentials rejected, upstream down) is
+// null for this check and logged; the next check reads it again. A hub with no Shopify (`not_configured`) ends the task
+// with nothing written. A throw (a broken answer, D1) retries the task with the scheduler's backoff, payload kept.
+// Every write is an idempotent upsert keyed by date, so a retried or doubled run writes nothing twice.
+import { z } from 'zod'
+import type { CallerScope, HubResult, ReadGateway } from '../../hub/index/contract.ts'
+import type { DueTask, TaskContext, TaskResult } from '../do/brand-agent/scheduler.ts'
+import { withTestShop } from '@test-shop'
+import { plainAnswer } from '../../shared/rpc-answer.ts'
+import { hashId } from '../routines/keys.ts'
+import { intlZone } from '../routines/slots.ts'
+import { addPage, newScan, scanDays, summarise, unreadDays, windowDays } from './figures.ts'
+import type { DayResult, DayRow, Figure, PageDays, Scan, WaitingRead } from './figures.ts'
+import { brandCurrency, brandZone } from './result.ts'
+
+export const FIGURES_TASK = 'today-figures'
+/** Pages one run may read across the three scans: 40 sales pages are 10,000 orders. */
+export const RUN_PAGES = 40
+/** Runs one check may take: the first and two re-arms. */
+export const MAX_RUNS = 3
+export const REARM_MS = 60_000
+const JOB = 'today-figures'
+
+type Hub = Pick<ReadGateway, 'callTool'>
+export type FiguresContext = Pick<TaskContext, 'nowMs' | 'env' | 'scheduler'>
+
+/** A figure's progress through a check: not begun, reading (the scan so far), read, or left unread with why. */
+type Progress<S, R> = { s: 'todo' } | { s: 'reading'; scan: S } | { s: 'read'; result: R } | { s: 'unread'; why: string }
+interface WaitScan { after: string | null; count: number; oldestMs: number | null }
+
+/** The task's payload: `routine-end` sends `{ slotKey }`; a re-arm carries the whole state. */
+export interface FiguresState {
+  slotKey: string
+  run: number
+  /** D and the zone at the check's first run, kept across its re-arms so they read one window. */
+  today: string
+  tz: string
+  sales: Progress<Scan, null>
+  refunds: Progress<Scan, null>
+  waiting: Progress<WaitScan, WaitingRead>
+}
+
+const zInstant = z.object({ iso: z.string(), ms: z.number().int() })
+const zMinor = z.number().int().nullable()
+const SalesPage = z.object({ days: z.array(z.object({ date: z.string(), minor: zMinor, orders: z.number().int().nonnegative() })), currency: z.string().nullable(), mixedCurrency: z.boolean(), nextCursor: z.string().nullable() })
+const RefundsPage = z.object({
+  days: z.array(z.object({ date: z.string(), minor: zMinor, refunds: z.number().int().nonnegative() })), currency: z.string().nullable(), mixedCurrency: z.boolean(), ordersOverRefundCap: z.number().int().nonnegative(),
+  overCapFrom: zInstant.nullable(), undatedRefunds: z.number().int().nonnegative(), nextCursor: z.string().nullable(),
+})
+const WaitingPage = z.object({ count: z.number().int().nonnegative(), oldest: zInstant.nullable(), nextCursor: z.string().nullable() })
+
+const zProgress = <S extends z.ZodType, R extends z.ZodType>(scan: S, result: R) => z.discriminatedUnion('s', [
+  z.object({ s: z.literal('todo') }), z.object({ s: z.literal('reading'), scan }), z.object({ s: z.literal('read'), result }), z.object({ s: z.literal('unread'), why: z.string() }),
+])
+const zScan = z.object({
+  from: z.string(), to: z.string(), after: z.string().nullable(), sums: z.record(z.string(), z.tuple([z.number().int(), z.number().int()])),
+  currencies: z.array(z.string()), mixed: z.boolean(), overCapFromMs: z.number().int().nullable(), undated: z.number().int(),
+})
+const StateSchema = z.object({
+  slotKey: z.string().min(1), run: z.number().int().min(1), today: z.string(), tz: z.string(),
+  sales: zProgress(zScan, z.null()), refunds: zProgress(zScan, z.null()),
+  waiting: zProgress(z.object({ after: z.string().nullable(), count: z.number().int(), oldestMs: z.number().int().nullable() }), z.object({ count: z.number().int(), oldestMs: z.number().int().nullable() })),
+})
+const Start = z.object({ slotKey: z.string().min(1) })
+
+/** Ends a run's reads: the hub is rate limited (re-arm after `retryAfterMs`) or has no Shopify. */
+class Stop {
+  readonly kind: 'rate_limited' | 'not_configured'
+  readonly retryAfterMs: number
+  constructor(kind: 'rate_limited' | 'not_configured', retryAfterMs: number) {
+    this.kind = kind
+    this.retryAfterMs = retryAfterMs
+  }
+}
+
+/** The upsert of one figure's day: the other figure's sums stay when the row is this zone's and go when it isn't. */
+function dayUpsert(db: D1Database, figure: Figure, tz: string, d: DayResult, nowMs: number): D1PreparedStatement {
+  const [mine, other] = figure === 'sales' ? [['sales_minor', 'sales_orders'], ['refunds_minor', 'refunds_count']] : [['refunds_minor', 'refunds_count'], ['sales_minor', 'sales_orders']]
+  return db.prepare(
+    `INSERT INTO today_figure_days (local_date, tz, currency, ${mine[0]}, ${mine[1]}, read_at_ms) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT (local_date) DO UPDATE SET
+        currency = CASE WHEN today_figure_days.tz = excluded.tz THEN COALESCE(excluded.currency, today_figure_days.currency) ELSE excluded.currency END,
+        ${other[0]} = CASE WHEN today_figure_days.tz = excluded.tz THEN today_figure_days.${other[0]} END,
+        ${other[1]} = CASE WHEN today_figure_days.tz = excluded.tz THEN today_figure_days.${other[1]} END,
+        ${mine[0]} = excluded.${mine[0]}, ${mine[1]} = excluded.${mine[1]}, tz = excluded.tz, read_at_ms = excluded.read_at_ms`,
+  ).bind(d.date, tz, d.currency, d.minor, d.count, nowMs)
+}
+
+const ROW_COLUMNS = 'local_date, tz, currency, sales_minor, sales_orders, refunds_minor, refunds_count, read_at_ms'
+const readRows = async (db: D1Database, today: string): Promise<DayRow[]> => {
+  const days = windowDays(today)
+  return (await db.prepare(`SELECT ${ROW_COLUMNS} FROM today_figure_days WHERE local_date >= ? AND local_date <= ?`).bind(days[0], days[days.length - 1]).all<DayRow>()).results
+}
+
+async function firstState(db: D1Database, slotKey: string, nowMs: number): Promise<FiguresState> {
+  const tz = await brandZone(db)
+  return { slotKey, run: 1, today: intlZone(tz)(nowMs).date, tz, sales: { s: 'todo' }, refunds: { s: 'todo' }, waiting: { s: 'todo' } }
+}
+
+export async function todayFigures(task: DueTask, ctx: FiguresContext): Promise<TaskResult> {
+  const db = ctx.env.DB
+  const now = ctx.nowMs
+  const resumed = StateSchema.safeParse(task.payload)
+  const state: FiguresState = resumed.success ? resumed.data : await firstState(db, Start.parse(task.payload).slotKey, now)
+  const hub: Hub = withTestShop(ctx.env.HUB as unknown as Pick<ReadGateway, 'listTools' | 'callTool'>, db, ctx.env as Env & { INHOUSE_TEST_BUILD?: string })
+  const localDate = (ms: number) => intlZone(state.tz)(ms).date
+  let budget = RUN_PAGES
+  let calls = 0
+  // Set before it's thrown, so the catch below needs only the type test (build-support/no-raw-error-text.test.ts).
+  let stop = null as Stop | null
+  const call = async <T>(name: string, args: Record<string, unknown>, parse: z.ZodType<T>, figure: string): Promise<T | { failed: string }> => {
+    budget--
+    const scope: CallerScope = { kind: 'server', job: JOB, requestId: await hashId('tf_', `${state.slotKey}|${state.run}|${calls++}`) }
+    const answer = plainAnswer(await hub.callTool(scope, name, args)) as HubResult<{ data: unknown }>
+    if (answer.ok) return parse.parse(answer.value.data)
+    const code = answer.error.code
+    if (code === 'rate_limited') throw (stop = new Stop('rate_limited', Math.max(REARM_MS, answer.error.retryAfterMs ?? 0)))
+    if (code === 'not_configured') throw (stop = new Stop('not_configured', 0))
+    console.error({ event: 'today_figures_read_failed', figure, code })
+    return { failed: code }
+  }
+
+  const rows = await readRows(db, state.today)
+  const writes: D1PreparedStatement[] = []
+
+  /** Runs a figure's day scan until it's read, refused or out of budget. */
+  const scanFigure = async (figure: Figure): Promise<void> => {
+    let p = state[figure]
+    if (p.s === 'todo') {
+      const unread = unreadDays(state.today, rows, state.tz, figure)
+      p = state[figure] = unread.length === 0 ? { s: 'read', result: null } : { s: 'reading', scan: newScan(unread[0]!, state.today) }
+    }
+    while (p.s === 'reading' && budget > 0) {
+      const scan: Scan = p.scan
+      const args = { tz: state.tz, from: scan.from, to: scan.to, ...(scan.after === null ? {} : { after: scan.after }) }
+      let page: PageDays & { nextCursor: string | null }
+      if (figure === 'sales') {
+        const r = await call('figures_sales_page', args, SalesPage, figure)
+        if ('failed' in r) { p = { s: 'unread', why: r.failed }; break }
+        page = { days: r.days.map(d => ({ date: d.date, minor: d.minor, count: d.orders })), currency: r.currency, mixedCurrency: r.mixedCurrency, nextCursor: r.nextCursor }
+      } else {
+        const r = await call('figures_refunds_page', args, RefundsPage, figure)
+        if ('failed' in r) { p = { s: 'unread', why: r.failed }; break }
+        page = {
+          days: r.days.map(d => ({ date: d.date, minor: d.minor, count: d.refunds })), currency: r.currency, mixedCurrency: r.mixedCurrency,
+          overCapFromMs: r.overCapFrom?.ms ?? null, undatedRefunds: r.undatedRefunds, nextCursor: r.nextCursor,
+        }
+      }
+      const next = addPage(scan, page, page.nextCursor)
+      if (page.nextCursor !== null) { p = state[figure] = { s: 'reading', scan: next }; continue }
+      const days = scanDays(next, localDate)
+      if (next.mixed) console.error({ event: 'today_figures_mixed_currency', figure })
+      if (next.undated > 0 || next.overCapFromMs !== null) console.error({ event: 'today_figures_refunds_short', undated: next.undated, overCap: next.overCapFromMs !== null })
+      for (const d of days) writes.push(dayUpsert(db, figure, state.tz, d, now))
+      p = { s: 'read', result: null }
+    }
+    state[figure] = p
+  }
+
+  const scanWaiting = async (): Promise<void> => {
+    let p = state.waiting
+    if (p.s === 'todo') p = state.waiting = { s: 'reading', scan: { after: null, count: 0, oldestMs: null } }
+    while (p.s === 'reading' && budget > 0) {
+      const w: WaitScan = p.scan
+      const r = await call('figures_waiting_page', w.after === null ? {} : { after: w.after }, WaitingPage, 'waiting')
+      if ('failed' in r) { p = { s: 'unread', why: r.failed }; break }
+      const count = w.count + r.count
+      const oldest = r.oldest?.ms ?? null
+      const oldestMs = oldest === null ? w.oldestMs : w.oldestMs === null ? oldest : Math.min(w.oldestMs, oldest)
+      p = state.waiting = r.nextCursor === null ? { s: 'read', result: { count, oldestMs } } : { s: 'reading', scan: { after: r.nextCursor, count, oldestMs } }
+    }
+    state.waiting = p
+  }
+
+  try {
+    await scanFigure('sales')
+    await scanFigure('refunds')
+    await scanWaiting()
+  } catch (e) {
+    if (!(e instanceof Stop)) throw e
+  }
+  if (stop?.kind === 'not_configured') {
+    // No Shopify on the hub any more: nothing more to read or write for this check.
+    console.error({ event: 'today_figures_not_connected' })
+    return { done: true }
+  }
+  if (writes.length > 0) await db.batch(writes)
+
+  const open = (['sales', 'refunds', 'waiting'] as const).filter(f => state[f].s === 'todo' || state[f].s === 'reading')
+  if (open.length > 0 && state.run < MAX_RUNS) {
+    // A big store or a rate limit: the next run carries on from the cursors after a minute (or the hub's retry time).
+    const dueAtMs = now + (stop?.retryAfterMs ?? REARM_MS)
+    console.log({ event: 'today_figures_rearmed', run: state.run, why: stop?.kind ?? 'pages', open })
+    ctx.scheduler.schedule({ id: task.id, kind: FIGURES_TASK, dueAtMs, payload: { ...state, run: state.run + 1 } })
+    return { done: true }
+  }
+  for (const f of open) {
+    console.error({ event: 'today_figures_unfinished', figure: f, why: stop?.kind ?? 'pages' })
+    state[f] = { s: 'unread', why: stop?.kind ?? 'pages' }
+  }
+  const summary = summarise({
+    today: state.today, tz: state.tz, rows: await readRows(db, state.today), nowMs: now, fallbackCurrency: await brandCurrency(db),
+    waiting: state.waiting.s === 'read' ? state.waiting.result : null,
+  })
+  if (summary === null) {
+    console.error({ event: 'today_figures_none' })
+    return { done: true }
+  }
+  await db.prepare(
+    `INSERT INTO today_summaries (local_date, as_of_ms, summary_json) VALUES (?, ?, ?)
+      ON CONFLICT (local_date) DO UPDATE SET as_of_ms = excluded.as_of_ms, summary_json = excluded.summary_json WHERE excluded.as_of_ms >= today_summaries.as_of_ms`,
+  ).bind(state.today, now, JSON.stringify(summary)).run()
+  return { done: true }
+}

@@ -13,8 +13,10 @@ import { RESULT_HANDLERS } from './results.ts'
 import type { EndSlot, ResultOutput } from './results.ts'
 import { slotLine } from './rows.ts'
 import { alertRoutineFailed } from '../notify-slack/alerts-notices.ts'
+import { FIGURES_TASK } from '../today/figures-task.ts'
+import { MORNING_CHECK_ROUTINE } from '../today/store.ts'
 
-export type EndContext = Pick<TaskContext, 'nowMs' | 'env'>
+export type EndContext = Pick<TaskContext, 'nowMs' | 'env' | 'scheduler'>
 
 const OUTCOMES = new Set(['done', 'failed', 'stopped', 'interrupted', 'cancelled'])
 /** A failure code as Activity and the bell store it: a fixed code (fields.ts), else `unknown`. */
@@ -87,5 +89,10 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
   // Stage 1 M2-N (Q3 = A): the same failure's fixed notice to the alerts channel, after the end committed. Keyed on the
   // slot, so a re-run end posts once. A throw retries the end, whose every statement is idempotent.
   if (failure !== null && failure !== 'not_connected') await alertRoutineFailed(ctx.env, { slotKey, routineId: slot.routine_id, runId: traceRun }, { nowMs: now })
+  // Today build 2, PR 3: after the store check, whatever its turn's outcome, the figures are read while Shopify is
+  // connected (the check's own `not_connected` says it isn't). One task id: a newer check's end restarts it.
+  if (slot.routine_id === MORNING_CHECK_ROUTINE && failure !== 'not_connected') {
+    ctx.scheduler.schedule({ id: FIGURES_TASK, kind: FIGURES_TASK, dueAtMs: now, payload: { slotKey } })
+  }
   return { done: true }
 }

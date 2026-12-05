@@ -20,6 +20,7 @@ import { MORNING_CHECK_UPSTREAMS } from '../../test/upstreams/morning-check/upst
 import { dataset as shopifyFixtureDataset } from '../../test/upstreams/shopify/recordings/fixture/dataset'
 import { STORE_DATA_UPSTREAMS } from '../../test/upstreams/shopify/datasets/exfiltration/upstreams'
 import { READ_SIDE_UPSTREAMS } from '../../test/upstreams/shopify/datasets/read-side/upstreams'
+import { FIGURES_UPSTREAMS } from '../../test/upstreams/shopify/datasets/figures/upstreams'
 import { evalSlackWorkspace, type EvalSlackEnv } from './eval-slack'
 import { evalFixtureFetch, type AppliedSwitches, type EvalFixturesEnv } from './eval-fixtures'
 import { createMcpFixtures, MCP_FIXTURE_HOSTS } from '../../test/upstreams/mcp/index'
@@ -110,6 +111,9 @@ testUpstreams.set('slack.com', req => {
 // The read-side set (P6a W4): one invented shop per Shopify case, its instruction planted in the field the case names
 // (evals/read-side/shops.ts).
 for (const [host, upstream] of Object.entries(READ_SIDE_UPSTREAMS)) testUpstreams.set(host, upstream)
+
+// Today build 2, PR 3: the figures store's two shops (e2e/api/today.spec.ts), one whose refunds read is refused.
+for (const [host, upstream] of Object.entries(FIGURES_UPSTREAMS)) testUpstreams.set(host, upstream)
 
 // Stage 1 M4-F (N52): M4's fixture MCP servers (2026-07-28, 2025-11-25, the helpdesk), their login server, detect's
 // addresses and Path C's REST API, one fetch for every host under mcp-fixtures.example.com (and the private-address trap).

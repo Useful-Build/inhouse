@@ -79,6 +79,26 @@ export const TodayAsideSchema = z.strictObject({
 })
 export type TodayAside = z.infer<typeof TodayAsideSchema>
 
+/**
+ * Today's numbers on a quiet day (Today redesign, build 1): what the store looked like at the last full check. The demo
+ * fills it from its sample data; the product has no source yet, so its client sends null and Today shows no figures
+ * (build 2 adds the snapshot the server computes at check time, not the model). Never zeros for a missing number: a
+ * figure the check couldn't read is left out.
+ */
+export const TodaySummarySchema = z.strictObject({
+  /** The tool the figures come from: Shopify only, until another tool's reads are verified. */
+  tool: z.literal('shopify'),
+  /** When the figures were read. Over a day old, Today says so in amber. */
+  asOf: InstantSchema,
+  /** Sales in the last 7 days, with the 7 days before for the comparison when known. */
+  sales: z.strictObject({ total: MoneySchema, previous: MoneySchema.nullable() }).nullable(),
+  /** Paid orders not yet shipped, and when the oldest of them was paid. */
+  waiting: z.strictObject({ count: z.number().int().nonnegative(), oldestPaidAt: InstantSchema.nullable() }).nullable(),
+  /** Refunds in the last 7 days, and their share of the same days' sales (a fraction, 0.021 is 2.1%) when known. */
+  refunds: z.strictObject({ total: MoneySchema, shareOfSales: z.number().nonnegative().nullable() }).nullable(),
+})
+export type TodaySummary = z.infer<typeof TodaySummarySchema>
+
 /** Route 57 `GET /api/today`: the cards to show (set aside ones left out), the records for every card of the shown run, the later finds and the check's times. */
 export const TodayAnswerSchema = z.strictObject({
   items: z.array(ProblemSchema),
@@ -87,6 +107,8 @@ export const TodayAnswerSchema = z.strictObject({
   newAt: z.record(z.string(), InstantSchema),
   /** Today build 2: the shown run's end (null: none shown) and the check's next scheduled time (null: the check is off). */
   check: z.strictObject({ lastAt: InstantSchema.nullable(), nextAt: InstantSchema.nullable() }),
+  /** Today build 2, PR 3: the store's figures from the newest check that read them, up to 7 days old; null when there are none. */
+  summary: TodaySummarySchema.nullable(),
 })
 export type TodayAnswer = z.infer<typeof TodayAnswerSchema>
 
