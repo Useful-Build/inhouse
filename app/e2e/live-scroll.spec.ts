@@ -115,7 +115,7 @@ async function stepUntil(page: Page, done: (s: State) => boolean, max = 400): Pr
   throw new Error(`not reached in ${max * 50} ms of app time: ${JSON.stringify(seen.at(-1))}`)
 }
 
-// The purchase orders answer (a note, a table, a note, then the answer, each 800 ms apart) in a short phone view: it runs
+// The purchase orders answer (a note, a table, a note, then the answer, each 800 ms apart) in a short view (560 px high, at desktop width): it runs
 // past the view while Stop still shows. The clock is paused, so the turn stays live while the test looks. At its end the
 // notes fold into the steps row, so what sits above the answer shrinks: the fold's hold, or the browser keeping the view
 // inside the shorter thread, may move the view up. Following moves it down, so these check it never moves down.
