@@ -151,6 +151,8 @@ describe('about-inhouse: the store check', () => {
   })
   it('says an admin can change it on Routines, points at routine_list, and claims no check on connect', () => {
     expect(section('Setup')).toContain('An admin can change that on Routines; check `routine_list` for this brand\'s times.')
+    expect(section('Setup')).toContain('the Inhouse team connects it')
+    expect(section('Setup')).toContain('it is already connected: the Inhouse team set it up')
     expect(text).not.toMatch(/first store check/i)
   })
   it('names no other check time', () => {
