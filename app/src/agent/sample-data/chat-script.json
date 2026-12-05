@@ -1,11 +1,22 @@
 {
   "note": "The mock agent answers from this file only. No model call. Match on the pattern, play the steps with the timings, then deliver the parts in order.",
-  "suggestions": [
-    "Which orders are stuck over 3 days?",
-    "Why did refunds jump this week?",
-    "What should we feature in Friday's email?",
-    "Every Monday at 7, list products under 3 weeks of stock"
-  ],
+  "sampleAnswers": {
+    "note": "Answers to the sample questions (src/state/sample-questions.ts), invented and consistent with the sample data. firstDay: before any tool is connected. store: with Shopify connected.",
+    "firstDay": {
+      "What can you do for my brand once Shopify is connected?": "Once Shopify is connected I read your orders, products, stock, refunds and returns. Each morning I check them and put what needs you on Today: orders waiting too long to ship, products about to sell out, refunds that jump. You can ask me about any of it here, and I draft changes for you to approve. Nothing changes until someone says yes.",
+      "What do you need from me to get set up?": "Very little. Your Inhouse team connects Shopify with you, so there's nothing to install: request it on Today or the Tools page and they'll set a time. It also helps to tell me how you run the brand, such as your busiest products, who approves refunds and how long is too long for an order to wait.",
+      "Ask me five questions about how we run the brand, and remember the answers": "Here are five to start. 1. Which products matter most to you right now? 2. How many days is too long for a paid order to wait before it ships? 3. Who on the team signs off refunds and stock changes? 4. Which day does your week start on for reporting? 5. Which suppliers do you reorder from, and how long do they take? Answer as many as you like and I'll remember them."
+    },
+    "store": {
+      "What changed in sales this week against last week, and which products drove it?": "Sales were $48,260 in the last 7 days, up 8.4% on the $44,520 the week before. The Cairn Insulated Bottle drove most of it: 126 sold against 74, after Thursday's email. The Trail Shell Jacket fell by 11 units, almost all in the Olive M that's oversold.",
+      "Which products will sell out in the next 14 days at the current pace?": "Two will. The Ridge 30L Pack has about 9 days left: 171 in stock, selling 19 a day. The Summit Fleece has about 12 days, and its purchase order PO-1187 is running late. Everything else has at least 5 weeks of stock.",
+      "Which paid orders have waited longest to ship, and what are they worth?": "23 paid orders haven't shipped. The oldest, #4821, was paid 4 days ago and is stuck at ShipBob. The next five were paid on Friday and come to $1,186. All 23 together are worth $3,904.",
+      "How has average order value moved month on month over the last six months?": "Average order value rose from $71 in June to $84 in November. Most of the rise came in October, when the Trail Shell Jacket launched at $189. Orders with a Cairn Insulated Bottle added average $12 more.",
+      "Which products haven't sold in the last 60 days, and how much stock do they hold?": "Four products haven't sold in 60 days. Together they hold 312 units, about $6,850 at cost. The biggest is the Basecamp Duffel in Sand, with 140 units.",
+      "Which products were refunded most in the last 30 days, and what reasons did customers give?": "The Trail Shell Jacket was refunded most: 27 times in the last 30 days, 19 of them in size M. Most customers say it runs small. The Ridge 30L Pack comes next with 6, for a broken zip pull. Refunds were 2.1% of sales.",
+      "What shipping or stock problems did the team raise in Slack this week, and where does each stand now?": "Three came up in #ops-alerts this week. Order #4821 is still stuck at ShipBob: Leo chased it on Friday and has no reply yet. The Trail Shell Jacket oversell was raised on Saturday and is still open. The Ridge 30L reorder was agreed on Thursday, but no purchase order has been sent."
+    }
+  },
   "seedThread": {
     "title": "Stuck orders over 3 days",
     "turns": [
@@ -248,7 +259,7 @@
       "trace": "late-orders"
     },
     {
-      "match": "Tell me more about: {problem title}",
+      "match": "Ask about a finding: {problem title}",
       "thinking": [
         "mcp__inhouse__memory_search"
       ],

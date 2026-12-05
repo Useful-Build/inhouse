@@ -16,6 +16,7 @@ import { STARTED_CHAT_PREFIX } from './chatIds'
 import { clearRevealed } from '../screens/chat/reveal'
 import { rememberTrigger } from '../ui/dialogs'
 import { PRODUCT_STAGE, activeMode, problemById } from './derive'
+import { setSetupHidden } from './setup-hidden'
 import type { Ctx } from './derive'
 
 export type Page = 'today' | 'library' | 'chats' | 'approvals' | 'routines' | 'activity' | 'apps' | 'app' | 'connect' | 'skills' | 'skill' | 'usage' | 'settings'
@@ -48,7 +49,6 @@ export const skillBySlug = (data: { skills: SkillDef[] }, state: { skillsExtra: 
   for (const [s, slug] of skillSlugs(data, state)) if (slug === key) return s
   return undefined
 }
-export type TodaySort = 'default' | 'amount'
 export type ApprovalSort = 'oldest' | 'newest' | 'stake'
 
 /** A chat in the lists: one the person started in this session (listed in Recent chats and See all until Reset demo) or
@@ -218,7 +218,6 @@ export interface UiState {
   /** Index into the usage months, 0 being this month. */
   usageMonth: number
   skillTab: SkillTab
-  todaySort: TodaySort
 
   // ---------- conversation ----------
   /** Thumbs up or down on an answer, by the id of the turn's first answer message (stable while it streams). Kept for the session, cleared by Reset demo. */
@@ -356,6 +355,14 @@ const loadDemo = (): DemoSwitches => {
       viewAs: r.viewAs === 'member' ? 'member' : d.viewAs,
     }
   } catch (e) { console.warn('Inhouse demo: could not read switches.', e); return d }
+}
+
+/**
+ * The Setup hidden scenario is day one with the checklist hidden, which is the person's own choice (state/setup-hidden.ts):
+ * picking it (or loading a demo saved on it) hides the checklist, and First day shows it again.
+ */
+const demoSetupHidden = (scenario: Scenario) => {
+  if (scenario === 'Setup hidden' || scenario === 'First day') setSetupHidden(agent.read().meta.currentUser.id, scenario === 'Setup hidden')
 }
 
 // ---------- navigation (PR 5) ----------
@@ -673,7 +680,7 @@ const initialUi = (): Omit<UiState, 'stage' | 'scenario' | 'ambient' | 'animateM
   editing: null, todayDraft: '', chatDraft: '', atts: [], modelSel: null, toolOff: {},
   chatId: null, chatList: false, fresh: false, extras: [], hidden: {}, stash: {}, started: [], replyTo: null,
   runs: {}, views: {}, history: {}, queued: {}, editMsg: null, libraryView: 'masonry',
-  actFilter: 'all', usageTab: 'person', usageMonth: 0, skillTab: 'all', todaySort: 'default',
+  actFilter: 'all', usageTab: 'person', usageMonth: 0, skillTab: 'all',
   drafts: {}, composerFocus: 0, modelMenuAsk: 0,
   feedback: {},
   approvalSort: 'oldest',
@@ -685,6 +692,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   // is a placeholder there.
   const demo = demoControls ? loadDemo() : DEFAULT_DEMO
   demoControls?.setDemo({ scenario: demo.scenario, viewAs: demo.viewAs })
+  if (demoControls) demoSetupHidden(demo.scenario)
   const session = restoreSession(loadSession())
   // The reload note goes into the saved session once, not again on every reload until something else saves.
   saveAfterSetup = !!session.noted
@@ -1254,7 +1262,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       set(p)
       const { scenario, ambient, animateMark, viewAs } = get()
       demoControls?.setDemo({ scenario, viewAs })
-      if (demoControls) saveDemo({ scenario, ambient, animateMark, viewAs })
+      if (demoControls) { saveDemo({ scenario, ambient, animateMark, viewAs }); if (p.scenario !== undefined) demoSetupHidden(scenario) }
       const now = openChatKey(get(), agent.read())
       if (now !== was) {
         set(s => {
@@ -1275,6 +1283,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       const { ambient, animateMark } = get()
       const d = { ...DEFAULT_DEMO, ambient, animateMark }
       demoControls?.setDemo({ scenario: d.scenario, viewAs: d.viewAs })
+      // Hide setup is a change like any other: Reset demo shows the checklist again.
+      if (demoControls) setSetupHidden(agent.read().meta.currentUser.id, false)
       if (demoControls) saveDemo(d)
       set({ ...initialUi(), ...d, phone: get().phone, demoOpen: get().demoOpen })
       // The brand and channels came from the override at load, so a reload is what drops them.

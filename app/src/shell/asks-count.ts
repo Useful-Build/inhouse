@@ -9,6 +9,8 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { agent } from '../agent'
 import type { ActionCard, Question } from '../agent/types'
 import { NEEDS_CHECK } from '../../shared/contract/action-states'
+import { pendingIds } from '../state/derive'
+import type { Ctx } from '../state/derive'
 
 /** The cards and questions that wait on this viewer. */
 export function countAsks(actions: readonly ActionCard[], questions: readonly Question[]): number {
@@ -23,10 +25,13 @@ let count = 0
 const listeners = new Set<() => void>()
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }
 const get = () => count
+/** How many of the count are questions: Today's Approvals line says "waiting for you" when any is. */
+const getQuestions = () => parts.questions
 const put = (next: Partial<typeof parts>) => {
+  const before = parts
   parts = { ...parts, ...next }
   const total = parts.actions + parts.questions
-  if (total === count) return
+  if (total === count && parts.questions === before.questions) return
   count = total
   listeners.forEach(l => l())
 }
@@ -107,4 +112,15 @@ export function useAsksCount(): number {
   }, [reads, role])
   const n = useSyncExternalStore(subscribe, get)
   return reads ? n : 0
+}
+
+/**
+ * What waits on this person in Approvals: the sidebar badge's count (the drafts waiting, from Act, plus the agent's
+ * actions and questions they can answer) and how many of them are questions. Today's Approvals line reads the same.
+ */
+export function useWaiting(ctx: Ctx): { count: number; questions: number } {
+  const asks = useAsksCount()
+  const questions = useSyncExternalStore(subscribe, getQuestions)
+  const drafts = ctx.S >= 1 ? pendingIds(ctx).length : 0
+  return { count: drafts + asks, questions: asks > 0 ? questions : 0 }
 }

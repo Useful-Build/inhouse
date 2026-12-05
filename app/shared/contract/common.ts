@@ -10,7 +10,7 @@ export type Stage = z.infer<typeof StageSchema>
 export const StageIndexSchema = z.union([z.literal(0), z.literal(1), z.literal(2)])
 export type StageIndex = z.infer<typeof StageIndexSchema>
 
-export const ScenarioSchema = z.enum(['Normal', 'First day', 'Loading', 'Tool disconnected', 'Cap reached'])
+export const ScenarioSchema = z.enum(['Normal', 'First day', 'Setup hidden', 'Quiet day', 'Check failed', 'Loading', 'Tool disconnected', 'Cap reached'])
 export type Scenario = z.infer<typeof ScenarioSchema>
 
 /** How hard a model thinks, as the engine names it. */

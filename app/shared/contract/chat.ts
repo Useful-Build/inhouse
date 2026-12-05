@@ -93,6 +93,5 @@ export const ChatDataSchema = z.object({
   chats: z.array(ChatThreadSchema),
   /** How many of them the sidebar lists. */
   recentCount: z.number(),
-  suggestions: z.array(z.string()),
 })
 export type ChatData = z.infer<typeof ChatDataSchema>

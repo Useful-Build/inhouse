@@ -1,0 +1,230 @@
+// Today's view (Today redesign, build 1): the morning check's findings as one list, its freshness line, the first-day
+// checklist, the Approvals line and the headline. Pure: the data, the clock and what the person can do come in. Today
+// never shows a draft (the demo's drafts wait in Approvals) and never a decision button: Approvals is where the agent
+// waits for a yes. The server's status cards ("The 6:00 AM check didn't finish") leave the card list and become the
+// freshness line, in amber, with their fix.
+import type { Instant, Problem, RoutineDef } from '../agent/types'
+import { calendarOf, daysBefore, fmtNearDay, fmtTime, type Display } from '../lib/format'
+import { isUrgent } from '../ui/severity'
+import type { Ctx } from './derive'
+import { firstName, hasDraft, readingTools, userName, visibleProblems } from './derive'
+import { dayIndexOf, sampleQuestions, type FindingArea, type SampleSet } from './sample-questions'
+
+/** The morning check's id, in the demo and the product (server/routines: the system routine). */
+export const MORNING_CHECK = 'routine-morning-check'
+/** The store Today's checklist connects first. */
+export const STORE = 'shopify'
+
+// ---------- status cards ----------
+
+/** Why the server added a status card (server/today/ids.ts `CardCause`, in the app's own spelling). */
+export type CheckCause = 'incomplete' | 'failed' | 'notRun' | 'notConnected' | 'off'
+/** A status card's id: `p_check_<local date>_<cause>_<hash>` (shared/contract/audit.ts `TodayItemIdSchema`). */
+const STATUS_ID = /^p_check_(\d{4}-\d{2}-\d{2})_(incomplete|failed|not_run|not_connected|off)_/
+const CAUSE_OF: Record<string, CheckCause> = { incomplete: 'incomplete', failed: 'failed', not_run: 'notRun', not_connected: 'notConnected', off: 'off' }
+/** The status a card stands for, or null for a finding. */
+export function statusOf(p: Pick<Problem, 'id'>): { date: string; cause: CheckCause } | null {
+  const m = STATUS_ID.exec(p.id)
+  return m ? { date: m[1]!, cause: CAUSE_OF[m[2]!]! } : null
+}
+
+// ---------- findings ----------
+
+/**
+ * Today's cards: what the check found and nobody set aside, never a draft (those wait in Approvals) or a status card
+ * (the freshness line says it). One list, urgent first, then newest.
+ */
+export function todayFindings(ctx: Ctx): Problem[] {
+  return visibleProblems(ctx)
+    .filter(p => !hasDraft(p) && statusOf(p) === null)
+    .sort((a, b) => Number(isUrgent(b.sev)) - Number(isUrgent(a.sev)) || b.draftedAt.ms - a.draftedAt.ms)
+}
+
+/** A finding's area, as the sample questions name them (shared/contract/today.ts `AREAS`). */
+const areaOf = (p: Problem): FindingArea | null => (p.area === 'Orders' || p.area === 'Stock' || p.area === 'Money' ? p.area : null)
+
+// ---------- the check ----------
+
+/** The morning check's routine, when the agent has one. */
+export const morningCheck = (ctx: Ctx): RoutineDef | undefined => ctx.data.routines.find(r => r.id === MORNING_CHECK)
+
+/** The status card that matters most now: one that stops the check over one that only trims it. */
+export function checkStatus(ctx: Ctx): { problem: Problem; cause: CheckCause; date: string } | null {
+  const order: CheckCause[] = ['notConnected', 'off', 'failed', 'notRun', 'incomplete']
+  const found = visibleProblems(ctx).flatMap(p => {
+    const s = statusOf(p)
+    return s ? [{ problem: p, ...s }] : []
+  })
+  found.sort((a, b) => order.indexOf(a.cause) - order.indexOf(b.cause))
+  return found[0] ?? null
+}
+
+export type CheckFix = 'run' | 'routine' | 'tools'
+export interface CheckLine {
+  /** Amber when the check failed or can't read the store. */
+  amber: boolean
+  text: string
+  fix: { kind: CheckFix; label: string } | null
+}
+
+/** "6:00 AM" today, "yesterday, 6:02 PM", "Fri, Nov 13, 6:02 AM" further back. */
+export function whenText(at: Instant, now: number, d: Display): string {
+  const days = daysBefore(at, now, d)
+  return days === 0 ? fmtTime(at, d) : days === 1 ? `yesterday, ${fmtTime(at, d)}` : `${fmtNearDay(at, now, d)}, ${fmtTime(at, d)}`
+}
+/** When the next check runs: "at 6:00 AM" today, "tomorrow at 6:00 AM", "Mon, Nov 23 at 6:00 AM". */
+const nextText = (at: Instant, now: number, d: Display): string => {
+  const days = daysBefore(at, now, d)
+  return days === 0 ? `at ${fmtTime(at, d)}` : days === -1 ? `tomorrow at ${fmtTime(at, d)}` : `${fmtNearDay(at, now, d)} at ${fmtTime(at, d)}`
+}
+
+/**
+ * The freshness line. A status card turns it amber with its fix: "Run the check again" when this person may run it, else
+ * "View routine"; a check that's off opens the routine; a store that isn't connected opens Tools. Otherwise "Last checked
+ * 6:00 AM · next tomorrow at 6:00 AM" from the morning check, or nothing when it has never run.
+ */
+export function checkLine(ctx: Ctx, now: number, d: Display, summaryAsOf: Instant | null): CheckLine | null {
+  const status = checkStatus(ctx)
+  const routine = morningCheck(ctx)
+  if (status) {
+    const canRun = routine !== undefined && routine.canManage !== false
+    const fix: CheckLine['fix'] = status.cause === 'notConnected' ? { kind: 'tools', label: 'Open Tools' }
+      : status.cause === 'off' || !canRun ? (routine ? { kind: 'routine', label: 'View routine' } : null)
+        : { kind: 'run', label: 'Run the check again' }
+    // The figures under it are from the last full check: say when that was, once.
+    const last = summaryAsOf && (status.cause === 'failed' || status.cause === 'notRun') ? ` Last full check ${whenText(summaryAsOf, now, d)}.` : ''
+    return { amber: true, text: `${status.problem.title.replace(/\.$/, '')}.${last}`, fix }
+  }
+  if (!routine?.last) return null
+  const next = routine.next.ms > now ? ` · next ${nextText(routine.next, now, d)}` : ''
+  return { amber: false, text: `Last checked ${whenText(routine.last.at, now, d)}${next}`, fix: null }
+}
+
+// ---------- first day ----------
+
+export type StepState = 'todo' | 'requested' | 'connecting' | 'waiting' | 'done'
+export interface SetupStep {
+  key: 'store' | 'check' | 'team'
+  title: string
+  text: string
+  state: StepState
+  /** What the step's right side says when it has no button ("After Shopify", "Due at 6:00 AM"). */
+  note: string | null
+  optional: boolean
+}
+
+/**
+ * The first-day checklist, from what the app already knows: whether the store is connected, being connected or asked
+ * for; whether the morning check has run; and, for an admin, whether anyone else is on the team. `requested`: this
+ * person asked the Inhouse team to connect the store.
+ */
+export function setupSteps(ctx: Ctx, opts: { now: number; d: Display; admin: boolean; requested: boolean }): SetupStep[] {
+  const { tools } = ctx.data
+  const storeName = tools.details[STORE]?.name ?? 'Shopify'
+  const connected = tools.connected.includes(STORE)
+  const connecting = !connected && (tools.beingConnected.includes(STORE) || !!tools.details[STORE]?.progress)
+  const routine = morningCheck(ctx)
+  // A status card ("Shopify isn't connected yet") isn't a check of the store: only a run or a finding is.
+  const checked = routine?.last !== undefined || ctx.data.problems.some(p => statusOf(p) === null)
+  const steps: SetupStep[] = [
+    {
+      key: 'store', title: 'Connect your store', text: `Your Inhouse team connects ${storeName} with you. There is nothing to install.`,
+      state: connected ? 'done' : connecting ? 'connecting' : opts.requested ? 'requested' : 'todo',
+      note: connecting ? 'Being connected' : null, optional: false,
+    },
+    {
+      key: 'check', title: 'First check of your store', text: 'Your agent reads orders, stock and refunds, then lists what needs you.',
+      state: checked ? 'done' : connected ? 'waiting' : 'todo',
+      note: checked ? null : connected ? (routine && routine.next.ms > opts.now ? `Due at ${fmtTime(routine.next, opts.d)}` : 'Due soon') : `After ${storeName}`,
+      optional: false,
+    },
+  ]
+  if (opts.admin) {
+    const others = ctx.data.people.members.filter(m => m.id !== ctx.data.meta.currentUser.id).length
+    steps.push({ key: 'team', title: 'Invite your team', text: 'Everyone you add can ask questions and see Today.', state: others > 0 ? 'done' : 'todo', note: null, optional: true })
+  }
+  return steps
+}
+
+/** Whether the checklist is still needed: until the store is connected and checked once. The team step never holds it. */
+export const setupOpen = (steps: readonly SetupStep[]): boolean => steps.some(s => !s.optional && s.state !== 'done')
+/** "3 steps left": every step not done, the optional one included while it shows. */
+export const stepsLeft = (steps: readonly SetupStep[]): number => steps.filter(s => s.state !== 'done').length
+export const stepsLeftText = (n: number): string => `${n} ${n === 1 ? 'step' : 'steps'} left`
+
+// ---------- the Approvals line ----------
+
+/**
+ * The line that points to Approvals: "{n} waiting for you" when any waiting item is a question, "{n} waiting for your
+ * OK" when all are actions. `n` is the sidebar badge's count (only what this person can decide). Null at 0: Today never
+ * shows an empty line, and never an Approve button.
+ */
+export function approvalsLine(count: number, questions: number): string | null {
+  if (!Number.isInteger(count) || count < 0 || !Number.isInteger(questions) || questions < 0) throw new Error(`approvalsLine: counts must be whole numbers, got ${count} and ${questions}`)
+  if (count === 0) return null
+  return `${count} waiting for ${questions > 0 ? 'you' : 'your OK'}`
+}
+
+// ---------- the page ----------
+
+export type TodayKind = 'loading' | 'setup' | 'cards' | 'quiet' | 'check-failed' | 'error'
+
+/**
+ * Which Today shows. Findings come first; with none, day one's checklist while the store isn't connected and checked
+ * once; then a failed or missing check (never "all caught up"); else the quiet day. A list still being read is loading,
+ * one that failed is an error, never an empty day.
+ */
+export function todayKind(ctx: Ctx, i: { loading: boolean; error: boolean; setup: boolean; findings: number }): TodayKind {
+  if (i.loading) return 'loading'
+  if (i.error) return 'error'
+  if (i.findings > 0) return 'cards'
+  if (i.setup) return 'setup'
+  return checkStatus(ctx) ? 'check-failed' : 'quiet'
+}
+
+export interface TodayHead { greeting: string; headline: string; sub: string | null }
+
+/**
+ * The greeting and its second line. A failed check never says "all caught up"; a quiet day says when it was checked.
+ * `setupHidden`: the person hid the checklist, so day one asks for a question instead. `waiting`: the Approvals line's count.
+ */
+export function todayHead(ctx: Ctx, input: { kind: TodayKind; cards: number; now: number; d: Display; setupHidden: boolean; partOfDay: string; waiting: number }): TodayHead {
+  const first = firstName(userName(ctx))
+  if (input.kind === 'setup') return { greeting: `Welcome, ${first}.`, headline: input.setupHidden ? 'Start with a question.' : "Let's get your agent ready.", sub: null }
+  const greeting = `Good ${input.partOfDay}, ${first}.`
+  if (input.kind === 'loading' || input.kind === 'error') return { greeting, headline: ' ', sub: null }
+  if (input.kind === 'cards') return { greeting, headline: `${input.cards} ${input.cards === 1 ? 'thing needs' : 'things need'} you today.`, sub: null }
+  const status = checkStatus(ctx)
+  if (input.kind === 'check-failed' && status) {
+    const c = calendarOf(input.now, input.d)
+    const today = status.date === `${c.year}-${String(c.month).padStart(2, '0')}-${String(c.day).padStart(2, '0')}`
+    const headline = status.cause === 'off' ? "Your store isn't being checked."
+      : status.cause === 'notConnected' ? `${ctx.data.tools.details[STORE]?.name ?? 'Shopify'} isn't connected.`
+        : status.cause === 'incomplete' ? "Some of your store wasn't checked."
+          : today ? "Your store wasn't checked today." : "Your last check didn't finish."
+    return { greeting, headline, sub: null }
+  }
+  const last = morningCheck(ctx)?.last
+  // With something waiting in Approvals, "Nothing needs you" would be wrong: the line under it points there.
+  return { greeting, headline: "You're all caught up.", sub: last ? `Checked at ${fmtTime(last.at, input.d)}.${input.waiting > 0 ? '' : ' Nothing needs you.'}` : null }
+}
+
+/** Today's sample questions: the tools read now, the brand's local date, and a topic with a card today left out. */
+export function todaySamples(ctx: Ctx, now: number, d: Display): SampleSet {
+  return sampleQuestions({ tools: readingTools(ctx), dayIndex: dayIndexOf(calendarOf(now, d)), findingAreas: todayFindings(ctx).flatMap(p => areaOf(p) ?? []) })
+}
+
+/**
+ * The question "Ask Inhouse" sends about a finding: the finding's own facts quoted (title, detail and amount), then a
+ * question for its area, so the answer starts from what the check saw rather than from the title alone.
+ */
+export function askAboutFinding(p: Pick<Problem, 'title' | 'sub' | 'area' | 'costNote'>, amount: string | null): string {
+  const said = [`${p.title.replace(/\.$/, '')}.`, p.sub.trim(), [amount, p.costNote.trim()].filter(Boolean).join(' ')].filter(Boolean).join(' ').replace(/([^.?!])$/, '$1.')
+  const question = p.area === 'Stock' ? 'Which products are affected, and what should we do first?'
+    : p.area === 'Money' ? "What's behind it, and what should we check first?"
+      : 'Which orders are affected, and what should we check first?'
+  return `${ASK_FINDING_PREFIX}${said}" ${question}`
+}
+
+/** How `askAboutFinding` starts: the demo finds the finding a question is about from its quoted title. */
+export const ASK_FINDING_PREFIX = 'About this finding from today\'s check: "'

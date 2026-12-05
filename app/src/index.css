@@ -242,6 +242,8 @@
   --app-playhead: 9px;                          /* the trace replay's playhead dot */
   --app-bar-tick: 3px;                          /* the Usage chart: a $0 day still draws a tick on the baseline */
   --app-today-top: clamp(14px, 4vh, 40px);
+  /* Today with no finding cards: the space kept under the group, so its centre sits near 40% of the window (the top bar is 66px of it) */
+  --app-today-rest: calc(20vh + 66px);
   --app-chat-empty-top: 12vh;
   --app-viewer-image: 64vh;
   --app-card-name: 2.6em;         /* two lines of a file card's name */
@@ -438,6 +440,7 @@
   --spacing-playhead-offset: calc(var(--app-playhead) / 2);
   --spacing-bar-tick: var(--app-bar-tick);
   --spacing-today-top: var(--app-today-top);
+  --spacing-today-rest: var(--app-today-rest);
   --spacing-chat-empty-top: var(--app-chat-empty-top);
   --spacing-viewer-image: var(--app-viewer-image);
   --spacing-card-name: var(--app-card-name);

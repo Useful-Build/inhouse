@@ -10,6 +10,7 @@ import type { ChatMessage } from '../agent/types'
 import { Composer, PHONE_QUERY } from '../components/Composer'
 import { fileIcon, fileSize } from '@/lib/file-meta'
 import { emptyToolsNote, listNames, readingTools, toolDetail } from '../state/derive'
+import { todaySamples } from '../state/today'
 import { cn } from '@/lib/utils'
 import { isStoppedNote, openAnswering, openChatKey, openRun, useCtx, useUi } from '../state/store'
 import type { QueuedMsg } from '../state/store'
@@ -133,7 +134,7 @@ function Thread() {
   const link = useSyncExternalStore(agent.onLink, agent.link)
   const thinkingText = statusText(thinking, view)
   const editingId = useUi(s => s.editMsg?.id)
-  const { ask, patch, showToast, openTeam, regenerate, rateAnswer, go, deleteMessages, startEdit, unqueue, sendQueuedNow, rowKeyOf } = useUi.getState()
+  const { ask, patch, showToast, openTeam, regenerate, rateAnswer, go, deleteMessages, startEdit, unqueue, sendQueuedNow, rowKeyOf, newChat } = useUi.getState()
   const [menuId, setMenuId] = useState<string | null>(null)
   // Edit of a queued message over a draft asks first.
   const [replacing, setReplacing] = useState<QueuedMsg | null>(null)
@@ -605,7 +606,7 @@ function Thread() {
       {isBlank && (
         <div className="flex grow shrink-0 flex-col px-(--app-pad-x) pt-5 pb-8">
           <div className="mx-auto w-full max-w-today-column">
-            {canChat && <PromptBentoSlot suggestions={ctx.data.chat.suggestions} tools={readingTools(ctx)} onAsk={q => { void ask(q) }} showRoutine={ctx.S >= 1} />}
+            {canChat && <PromptBentoSlot {...todaySamples(ctx, nowOf(), display())} onAsk={q => { void ask(q) }} onRoutine={t => newChat(t)} />}
           </div>
         </div>
       )}

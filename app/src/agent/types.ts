@@ -102,7 +102,9 @@ export interface ConnectionsClient {
 }
 
 export const STAGES: Stage[] = ['Watch', 'Act', 'Run']
-export const SCENARIOS: Scenario[] = ['Normal', 'First day', 'Loading', 'Tool disconnected', 'Cap reached']
+export const SCENARIOS: Scenario[] = ['Normal', 'First day', 'Setup hidden', 'Quiet day', 'Check failed', 'Loading', 'Tool disconnected', 'Cap reached']
+/** Day one, with the setup list shown or hidden (the person's own choice, which the Setup hidden scenario starts with). */
+export const isFirstDayScenario = (sc: Scenario): boolean => sc === 'First day' || sc === 'Setup hidden'
 export type LinkState = 'live' | 'held' | 'reload' | 'grantEnded'
 
 /** One message into a chat. `clientTurnKey` (8 to 64 of A-Z a-z 0-9 _ -) is kept by the caller for retries of this send. */

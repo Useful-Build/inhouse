@@ -3,7 +3,12 @@
 import { chatScript, clockTimeOf, problems, seedTable } from './data'
 import { demoNow, nextLocalRunOf } from './demo-clock'
 import { listNames, skillMaker } from '../state/derive'
+import { dayIndexOf, sampleQuestions } from '../state/sample-questions'
+import { ASK_FINDING_PREFIX } from '../state/today'
+import { display } from '../state/display'
+import { calendarOf } from '../lib/format'
 import { madeSkillBody } from './made-skill'
+import { isFirstDayScenario } from './types'
 import type { RoutineCard, SeedTurn, SkillCard, SkillDef, ToolsData, MessagePart, TablePart, Instant, ChatThread, AgentState, AgentData, DemoContext } from './types'
 import type { Script, RunInfo } from './mock'
 import { webFetchMode, webSearchOn } from '../../shared/contract/settings-table'
@@ -606,7 +611,7 @@ export const isLibraryAsk = (q: string): boolean => /\b(?:uploaded|library)\b/i.
  */
 export function libraryScript(h: Pick<ScriptHost, 'demo' | 'state' | 'k'>, q: string, reply: () => Script | null): Script | null {
   if (!isLibraryAsk(q)) return null
-  const noData = h.demo.scenario === 'First day' || h.demo.scenario === 'Loading'
+  const noData = isFirstDayScenario(h.demo.scenario) || h.demo.scenario === 'Loading'
   if (!noData && !h.state.libraryDeleted[SAMPLE_PRICE_LIST]) return reply()
   return {
     thinking: ['mcp__inhouse__library_search'],
@@ -614,6 +619,15 @@ export function libraryScript(h: Pick<ScriptHost, 'demo' | 'state' | 'k'>, q: st
     trace: h.k.traceKey('generic'),
     parts: [{ type: 'text', text: "I couldn't find that file in the Library. Attach it here, or upload it to the Library, and I'll read it." }],
   }
+}
+
+/** A sample question's own answer (chat-script.json `sampleAnswers`), from the group the scenario has: day one's or the store's. */
+function sampleAnswer(q: string, group: 'firstDay' | 'store'): Script | null {
+  const answers: Record<string, string> = chatScript.sampleAnswers[group]
+  const a = Object.hasOwn(answers, q.trim()) ? answers[q.trim()] : undefined
+  if (a === undefined) return null
+  const thinking = group === 'firstDay' ? ['mcp__inhouse__memory_search'] : ['mcp__inhouse__memory_search', 'mcp__apps__shopify_products_search']
+  return { thinking, delayMs: chatScript.fallback.delayMs, trace: 'generic', parts: [{ type: 'text', text: a }] }
 }
 
 export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
@@ -627,7 +641,9 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
   const text = (t: string): MessagePart => ({ type: 'text', text: t })
 
   // Nothing read yet: even a seeded question gets "I can't see your tools yet" (day one) or "still reading" (loading).
-  if (h.demo.scenario === 'First day') {
+  if (isFirstDayScenario(h.demo.scenario)) {
+    const sample = sampleAnswer(q, 'firstDay')
+    if (sample) return sample
     return { thinking: fb.thinking, delayMs: fb.delayMs, parts: [text(chatScript.firstDay)], trace: h.k.traceKey(chatScript.firstDayTrace) }
   }
   if (h.demo.scenario === 'Loading') {
@@ -639,6 +655,8 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
   }
   const web = webScript(h, q)
   if (web) return web
+  const sample = sampleAnswer(q, 'store')
+  if (sample) return sample
   // A question a chat already asked gets that chat's own answer (Regenerate on a seeded chat, the suggestions).
   const own = seeded(h, q, chatId)
   if (own) return own
@@ -659,10 +677,10 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
       },
     }
   }
-  const more = /^Tell me more about: (.+)$/i.exec(q.trim())
-  const p = more && problems.find(x => x.title === more[1].trim())
+  // Today's Ask Inhouse quotes the finding (src/state/today.ts `askAboutFinding`): the answer starts from its facts.
+  const p = q.trim().startsWith(ASK_FINDING_PREFIX) ? problems.find(x => q.trim().startsWith(`${ASK_FINDING_PREFIX}${x.title}.`)) : undefined
   if (p) {
-    const s = pick('Tell me more about: {problem title}') as { thinking: string[]; delayMs: number }
+    const s = pick('Ask about a finding: {problem title}') as { thinking: string[]; delayMs: number }
     const found = p.found.map(([t]) => t).join('')
     return { thinking: s.thinking, delayMs: s.delayMs, trace: 'generic', parts: [text(`${found} Suggested next step: ${p.next}.`)] }
   }
@@ -758,6 +776,6 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
   // The tools it can read now: not the one whose login expired.
   const { connection } = h.read().tools
   const readable = listNames(h.k.tools.connected.filter(k => !connection[k]).map(k => h.k.tools.details[k].name))
-  return { thinking: fb.thinking, delayMs: fb.delayMs, trace: h.k.traceKey(fb.trace), parts: [text(fb.reply[0].text.replace('{tools}', readable)), { type: 'suggestions', questions: chatScript.suggestions }] }
+  return { thinking: fb.thinking, delayMs: fb.delayMs, trace: h.k.traceKey(fb.trace), parts: [text(fb.reply[0].text.replace('{tools}', readable)), { type: 'suggestions', questions: sampleQuestions({ tools: h.k.tools.connected.filter(k => !connection[k]), dayIndex: dayIndexOf(calendarOf(demoNow(h.startedAt).getTime(), display())) }).questions.map(x => x.text) }] }
 }
 

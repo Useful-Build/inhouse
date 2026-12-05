@@ -10,9 +10,11 @@ import { gateOf } from '../list-gate'
 import { useCan } from '../../state/can'
 import { fmtDayGroup } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
+import { todaySamples } from '../../state/today'
 
 export function ChatList() {
-  const { data, agent: agentState } = useCtx()
+  const ctx = useCtx()
+  const { data, agent: agentState } = ctx
   const chatsGate = gateOf(data, 'chat')
   const openChat = useUi(s => s.openChat)
   const newChat = useUi(s => s.newChat)
@@ -107,9 +109,9 @@ export function ChatList() {
               <EmptyState className="mt-6 flex w-full flex-col items-center gap-3 py-8">
                 <Icon name="forum" size={28} className="text-muted-foreground" />
                 <span className="text-md font-medium text-foreground">No chats yet</span>
-                {canChat && data.chat.suggestions.length > 0 && (
+                {canChat && (
                   <span className="mt-1 flex flex-wrap justify-center gap-2">
-                    {data.chat.suggestions.map(t => <SuggestionChip key={t} question={t} onAsk={x => { void ask(x) }} />)}
+                    {todaySamples(ctx, nowOf(), display()).questions.map(t => <SuggestionChip key={t.text} question={t.text} onAsk={x => { void ask(x) }} />)}
                   </span>
                 )}
               </EmptyState>
