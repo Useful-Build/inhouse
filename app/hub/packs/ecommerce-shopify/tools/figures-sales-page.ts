@@ -45,7 +45,8 @@ export function mapSales(d: Data, i: Input, first: number) {
   for (const o of within(d.orders.nodes, first)) {
     const at = instant(o.processedAt)
     if (at.ms < startMs || at.ms >= endMs) fail('order outside the range')
-    if (o.test || (o.cancelledAt !== null && instant(o.cancelledAt) !== null)) continue
+    if (o.cancelledAt !== null) instant(o.cancelledAt) // malformed is upstream_unavailable
+    if (o.test || o.cancelledAt !== null) continue
     totals.add(localDate(at.ms, i.tz), money(o.totalPriceSet.shopMoney.amount, o.totalPriceSet.shopMoney.currencyCode))
   }
   return {

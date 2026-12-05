@@ -6,6 +6,7 @@ import { buildRegistry, callReadTool, callReadyTool, listReadTools, listReadyToo
 import { createShopifyUpstream, parseOperation, queryCost } from '../../../test/upstreams/shopify/server'
 import type { Dataset, OrderNode } from '../../../test/upstreams/shopify/dataset'
 import * as D from './documents'
+import { buildQuery } from './search'
 import { checkShopifyFields } from './scope/fields'
 import { shopifyConnector } from './route'
 import { clausesFor as refundClauses, variablesFor as refundVariables } from './tools/figures-refunds-page'
@@ -198,6 +199,38 @@ describe('figures_refunds_page against the recorded upstream', () => {
     expect(v.days).toEqual([{ date: '2026-11-02', minor: 100, refunds: 1 }])
   })
 
+  it('skips refunds on a cancelled order, as sales skip the order, and on a test order', async () => {
+    const client = clientFor([
+      { n: 1, at: '2026-10-10T08:00:00Z', fin: 'PARTIALLY_REFUNDED', updated: '2026-11-02T12:00:00Z', refunds: [{ at: '2026-11-02T12:00:00Z', amount: '1.00' }] },
+      { n: 2, at: '2026-10-11T08:00:00Z', fin: 'REFUNDED', cancelled: true, updated: '2026-11-02T12:00:00Z', refunds: [{ at: '2026-11-02T12:00:00Z', amount: '50.00' }] },
+    ])
+    const v = await value<{ days: Day[] }>('figures_refunds_page', { tz: 'UTC', from: '2026-11-01', to: '2026-11-04' }, client)
+    expect(v.days).toEqual([{ date: '2026-11-02', minor: 100, refunds: 1 }])
+  })
+
+  it('an order that changes between pages is neither skipped nor counted twice (the scan is in id order, not update order)', async () => {
+    const specs: Spec[] = Array.from({ length: 60 }, (_, i) => ({
+      n: i + 1,
+      at: '2026-10-10T08:00:00Z',
+      fin: 'REFUNDED',
+      updated: iso(Date.UTC(2026, 10, 2) + i * 60_000),
+      refunds: [{ at: iso(Date.UTC(2026, 10, 2) + i * 60_000), amount: `${i + 1}.00` }], // every order's amount differs
+    }))
+    const ds = store(specs.map(order))
+    const client = signInClient(createShopifyUpstream(ds)).client
+    const input = { tz: 'UTC', from: '2026-11-01', to: '2026-11-04' }
+    const first = await value<{ days: Day[]; nextCursor: string }>('figures_refunds_page', input, client)
+    // The least recently updated order, which an update-ordered scan hasn't reached yet, is updated now: it would jump
+    // ahead of the cursor and drop out of the scan (and push one already read onto page 2).
+    ds.orders[2]!.updatedAt = '2026-11-03T23:00:00Z'
+    const second = await value<{ days: Day[]; nextCursor: string }>('figures_refunds_page', { ...input, after: first.nextCursor }, client)
+    const third = await value<{ days: Day[]; nextCursor: string | null }>('figures_refunds_page', { ...input, after: second.nextCursor }, client)
+    expect(third.nextCursor).toBeNull()
+    const sum = (v: { days: Day[] }) => v.days.reduce((t, d) => ({ minor: t.minor + d.minor, refunds: t.refunds + d.refunds! }), { minor: 0, refunds: 0 })
+    const total = [first, second, third].map(sum).reduce((t, x) => ({ minor: t.minor + x.minor, refunds: t.refunds + x.refunds }), { minor: 0, refunds: 0 })
+    expect(total).toEqual({ minor: (60 * 61 / 2) * 100, refunds: 60 })
+  })
+
   it('pages 25 refunded orders at a time', async () => {
     const specs: Spec[] = Array.from({ length: 60 }, (_, i) => ({ n: i + 1, at: '2026-10-10T08:00:00Z', fin: 'REFUNDED', updated: iso(Date.UTC(2026, 10, 2) + i * 60_000), refunds: [{ at: iso(Date.UTC(2026, 10, 2) + i * 60_000), amount: '2.00' }] }))
     const client = clientFor(specs)
@@ -281,8 +314,16 @@ describe('what the documents send', () => {
     expect([...keys].sort()).toEqual(['financial_status', 'fulfillment_status', 'processed_at', 'updated_at'])
   })
 
-  it('the refunds search reads only refunded orders', () => {
-    expect(refundClauses(range as never)[0]).toMatchObject({ kind: 'any' })
+  it('the refunds search reads only refunded or partially refunded orders updated since the range began', () => {
+    // 2026-10-01 00:00 in Berlin is 2026-09-30 22:00 UTC.
+    expect(refundVariables(range as never).query).toBe(`(financial_status:"refunded" OR financial_status:"partially_refunded") updated_at:>='2026-09-30T22:00:00Z'`)
+    expect(buildQuery(refundClauses(range as never))).toBe(refundVariables(range as never).query)
+  })
+
+  it('the waiting search reads paid or partially refunded orders still to ship', () => {
+    expect(waitingVariables({} as never).query).toBe(
+      `(financial_status:"paid" OR financial_status:"partially_refunded") (fulfillment_status:"unfulfilled" OR fulfillment_status:"partial" OR fulfillment_status:"on_hold")`,
+    )
   })
 
   it('every maximal input from the test kit passes the field check', () => {
@@ -303,14 +344,19 @@ describe('failure modes', () => {
     }
   })
 
-  it('a dataset recorded before the figure fields answers the figure reads loudly, never with zeros', async () => {
+  it('a dataset recorded before the figure fields fails every figure read loudly, never with zeros', async () => {
     const old = structuredClone(handDataset) as Dataset
     for (const o of old.orders) {
       delete o.totalPriceSet
       delete o.test
     }
     const client = signInClient(createShopifyUpstream(old)).client
-    expect(await call('figures_waiting_page', {}, client)).toMatchObject({ ok: false })
+    const range = { tz: 'UTC', from: '2026-11-10', to: '2026-11-11' }
+    for (const [name, input] of [['figures_sales_page', range], ['figures_refunds_page', range], ['figures_waiting_page', {}]] as const) {
+      const r = await call(name, input, client)
+      expect(r, name).toMatchObject({ ok: false, error: { code: 'upstream_rejected' } })
+      if (!r.ok) expect(r.error.message, name).toContain('RE_RECORD_NEEDED')
+    }
     // The other tools still read it.
     expect(await call('orders_search', {}, client)).toMatchObject({ ok: true })
   })

@@ -137,8 +137,9 @@ export const RETURNS_SEARCH = `query ReturnsSearch($first: Int!, $after: String,
 
 // Server-only figure reads (Today build 2, PR 2). Sums only, so no id, name, sku or note is selected: a day's total needs
 // each order's instants and money, never which order it was. totalPriceSet (not currentTotalPriceSet) is the order's
-// price before returns, so a later refund doesn't move the day it was sold on. Oldest first, so a page's cursor stays
-// valid while new orders arrive.
+// price before returns, so a later refund doesn't move the day it was sold on. Every scan is in a fixed order (processed
+// date oldest first; the refunds scan by id, as Shopify's pagination docs advise for a complete scan), so an order that
+// changes mid-scan can't jump past the cursor and go unread.
 export const FIGURES_SALES_PAGE = `query FiguresSalesPage($first: Int!, $after: String, $query: String) {
   orders(first: $first, after: $after, query: $query, sortKey: PROCESSED_AT) {
     nodes { processedAt cancelledAt test totalPriceSet ${MONEY} }
@@ -147,9 +148,9 @@ export const FIGURES_SALES_PAGE = `query FiguresSalesPage($first: Int!, $after: 
 }`
 
 export const FIGURES_REFUNDS_PAGE = `query FiguresRefundsPage($first: Int!, $after: String, $query: String!) {
-  orders(first: $first, after: $after, query: $query, sortKey: UPDATED_AT, reverse: true) {
+  orders(first: $first, after: $after, query: $query, sortKey: ID) {
     nodes {
-      processedAt test
+      processedAt cancelledAt test
       refunds(first: ${L.figures.refunds + 1}) { createdAt totalRefundedSet ${MONEY} }
     }
     pageInfo { hasNextPage endCursor }

@@ -54,7 +54,8 @@ export function mapWaiting(d: Data, first: number) {
   let oldest: Instant | null = null
   for (const o of within(d.orders.nodes, first)) {
     const at = instant(o.processedAt)
-    if (o.test || (o.cancelledAt !== null && instant(o.cancelledAt) !== null)) continue
+    if (o.cancelledAt !== null) instant(o.cancelledAt) // malformed is upstream_unavailable
+    if (o.test || o.cancelledAt !== null) continue
     count++
     if (oldest === null || at.ms < oldest.ms) oldest = at
   }

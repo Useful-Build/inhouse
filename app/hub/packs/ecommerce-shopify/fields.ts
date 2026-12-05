@@ -75,7 +75,7 @@ export const DOCUMENT_FIELDS: Readonly<Record<string, readonly string[]>> = {
     'orders.pageInfo.hasNextPage', 'orders.pageInfo.endCursor',
   ],
   FiguresRefundsPage: [
-    'orders.nodes.processedAt', 'orders.nodes.test', 'orders.nodes.refunds.createdAt',
+    'orders.nodes.processedAt', 'orders.nodes.cancelledAt', 'orders.nodes.test', 'orders.nodes.refunds.createdAt',
     'orders.nodes.refunds.totalRefundedSet.shopMoney.amount',
     'orders.nodes.refunds.totalRefundedSet.shopMoney.currencyCode',
     'orders.pageInfo.hasNextPage', 'orders.pageInfo.endCursor',

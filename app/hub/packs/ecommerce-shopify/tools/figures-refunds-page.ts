@@ -21,6 +21,7 @@ export const figuresRefundsPageParser = z.object({
     nodes: z.array(
       z.object({
         processedAt: z.string(),
+        cancelledAt: z.string().nullable(),
         test: z.boolean(),
         refunds: z.array(z.object({ createdAt: z.string().nullable(), totalRefundedSet: zMoneyBag })).max(L.refunds + 1),
       }),
@@ -30,7 +31,10 @@ export const figuresRefundsPageParser = z.object({
 })
 type Data = z.infer<typeof figuresRefundsPageParser>
 
-/** Refunded or partially refunded orders updated since `from` began: a refund updates its order, so none in the range is missed. */
+/**
+ * Refunded or partially refunded orders updated since `from` began: a refund updates its order, so none in the range is
+ * missed. The scan is in id order (documents.ts), so an order updated mid-scan can't jump past the cursor.
+ */
 export function clausesFor(i: Input): Clause[] {
   const { startMs } = rangeInstants(i)
   return [
@@ -52,7 +56,7 @@ export function variablesFor(i: Input): Record<string, unknown> {
 }
 
 /**
- * Each refund (of an order that isn't a test order) adds its refunded amount to the local day it was created, when that
+ * Each refund (of an order that is neither a test order nor cancelled, as sales skip them) adds its refunded amount to the local day it was created, when that
  * day is in the range. An order with more than L.refunds refunds shows only its first L.refunds: the ones left unread
  * were created no earlier than the order was processed, so `overCapFrom` (the earliest such order's processedAt) bounds
  * the days whose total may be short. A refund with no creation time can't be put on a day: counted in undatedRefunds.
@@ -64,7 +68,8 @@ export function mapRefunds(d: Data, i: Input, first: number) {
   let overCapFromMs: number | null = null
   let undatedRefunds = 0
   for (const o of within(d.orders.nodes, first)) {
-    if (o.test) continue
+    if (o.cancelledAt !== null) instant(o.cancelledAt) // malformed is upstream_unavailable
+    if (o.test || o.cancelledAt !== null) continue
     const read = within(o.refunds, L.refunds + 1)
     if (read.length > L.refunds) {
       ordersOverRefundCap++
@@ -96,8 +101,8 @@ export const figuresRefundsPage: ToolDef<Input> = {
   name: 'figures_refunds_page',
   description:
     'Server only. One page of the store\'s refunds by local day: refunds created from local date `from` up to (not including) `to` in time ' +
-    `zone \`tz\` (at most 31 days), read from refunded or partially refunded orders updated since \`from\`, most recently updated first, ${L.refundsFirst} ` +
-    `orders a page, the first ${L.refunds} refunds of each. Skips test orders. Returns sums only: per day the refunded amount in minor units and the ` +
+    `zone \`tz\` (at most 31 days), read from refunded or partially refunded orders updated since \`from\`, in id order, ${L.refundsFirst} ` +
+    `orders a page, the first ${L.refunds} refunds of each. Skips cancelled and test orders. Returns sums only: per day the refunded amount in minor units and the ` +
     'refund count, the currency, mixedCurrency, nextCursor (pass it as `after` with the same filters), ordersOverRefundCap (orders with more ' +
     'refunds than were read) with overCapFrom (days from this instant on may be short), and undatedRefunds. Never returns an order or a customer.',
   mode: 'read',

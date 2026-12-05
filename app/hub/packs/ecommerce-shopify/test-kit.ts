@@ -247,6 +247,7 @@ export const MAXIMAL: Record<string, { input: unknown; data: unknown }> = {
       orders: {
         nodes: rep(L.figures.refundsFirst, o => ({
           processedAt: '2026-09-01T00:00:00Z',
+          cancelledAt: null,
           test: false,
           refunds: rep(L.figures.refunds + 1, i => ({
             createdAt: `2026-10-${String(((o * L.figures.refunds + i) % 31) + 1).padStart(2, '0')}T12:00:00Z`,
