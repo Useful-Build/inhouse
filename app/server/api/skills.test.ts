@@ -18,12 +18,12 @@ const get = async (path: string) => {
 }
 
 describe('route 79', () => {
-  it('lists dataviz and our five, none with a stage tag', async () => {
+  it('lists dataviz and our six, none with a stage tag', async () => {
     const { status, body } = await get('/api/skills')
     expect(status).toBe(200)
     expect((body as { n: string; need: number; by: string }[]).map(s => [s.n, s.need, s.by])).toEqual([
       ['dataviz', 0, 'Inhouse team'], ['pdf', 0, 'Inhouse team'], ['word', 0, 'Inhouse team'], ['spreadsheet', 0, 'Inhouse team'],
-      ['slides', 0, 'Inhouse team'], ['skill-creator', 0, 'Inhouse team'],
+      ['slides', 0, 'Inhouse team'], ['skill-creator', 0, 'Inhouse team'], ['about-inhouse', 0, 'Inhouse team'],
     ])
   })
   it("sends each one's date and the file's own description, the same date its page sends (U-07, U-08)", async () => {
@@ -58,7 +58,7 @@ describe('route 84 across a deploy', () => {
     const res = await readSkill(c as never)
     return { status: res.status, body: (await res.json()) as { body: string | null; references?: unknown[] } }
   }
-  const ours = ['dataviz', 'pdf', 'word', 'spreadsheet', 'slides', 'skill-creator']
+  const ours = ['dataviz', 'pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse']
   it.each(ours)('%s: a client that sends no shape header gets the first shape, which the previous parser accepts', async name => {
     const { status, body } = await page(name, false)
     expect(status).toBe(200)

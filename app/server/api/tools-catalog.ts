@@ -25,9 +25,9 @@ export interface CatalogEntry {
 /** In display order. */
 export const TOOL_CATALOG: readonly CatalogEntry[] = [
   {
-    key: 'shopify', accountId: 'shopify:store', name: 'Shopify', desc: 'Orders, products, inventory and customers', site: 'shopify.com', need: 0, oauth: false,
+    key: 'shopify', accountId: 'shopify:store', name: 'Shopify', desc: 'Orders, products, inventory, refunds and returns', site: 'shopify.com', need: 0, oauth: false,
     ex: ['Which products will run out before Black Friday?', 'Show me orders stuck over 3 days.', "What were last week's best sellers?"],
-    read: 'Orders, products, inventory, customers and discounts',
+    read: 'Orders, products, inventory, refunds and returns',
     draft: 'Pause a variant, restock returns, update stock counts',
     run: 'Restock returns and pause oversold variants, within your limits',
     conn: 'Custom app on your Shopify store, built by the Inhouse team',

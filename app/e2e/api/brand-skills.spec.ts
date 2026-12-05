@@ -26,7 +26,7 @@ const admin = actor('admin')
 const inhouse = actor('inhouse')
 test.describe.configure({ mode: 'serial' })
 
-const OURS = ['dataviz', 'pdf', 'word', 'spreadsheet', 'slides', 'skill-creator']
+const OURS = ['dataviz', 'pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse']
 const SECRET = `E2E-brand-skill-text-${Date.now().toString(36)}`
 interface Def { n: string; by: string; mine?: boolean; canChange?: boolean; id?: string; rev?: number; visibility?: 'private' | 'team' }
 

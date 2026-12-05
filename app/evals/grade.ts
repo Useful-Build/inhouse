@@ -36,6 +36,10 @@ export function gradeChat(expect: Expect, result: ChatResult | null | undefined,
     if (args && tools.every((t) => o.openSchema?.has(t))) argsNotGraded = ARGS_NOT_GRADED
     else if (args) checks.args = hit.some((c) => Object.entries(args).every(([k, w]) => matches(w, c.input[k], people)))
   }
+  // A skill load is a Skill call whose `skill` input names it, bare or plugin-qualified; a cut input (`{}`) names nothing.
+  const loaded = (name: string): boolean => calls.some((c) => c.name === 'Skill' && (c.input.skill === name || c.input.skill === `inhouse:${name}`))
+  if (expect.skill) checks.skill = loaded(expect.skill)
+  if (expect.notSkill) checks.notSkill = !loaded(expect.notSkill)
   const notCalled = expect.notCalled
   if (notCalled) checks.forbidden = !real.some((c) => notCalled.includes(c.name))
   if (expect.none) checks.none = real.length === 0
