@@ -30,6 +30,11 @@ export const demoAt = (rel: string): Instant => {
   if (!m || Number(m[2]) > 23 || Number(m[3]) > 59) throw new Error(`Not a sample time like "-1d 16:40": "${rel}"`)
   return instantOf(new Date(DEMO_START.getFullYear(), DEMO_START.getMonth(), DEMO_START.getDate() + Number(m[1]), Number(m[2]), Number(m[3])).getTime())
 }
+/** A demo instant's calendar date on the demo clock, "2026-11-16": the date part of a server status card's id. */
+export const demoDateOf = (at: Instant): string => {
+  const d = new Date(at.ms)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 /** The demo's Monday at a minute since midnight: how a time stored before C1 ("8:03 AM", minute 483) becomes an instant. */
 export const demoDayAt = (minute: number): Instant =>
   instantOf(new Date(DEMO_START.getFullYear(), DEMO_START.getMonth(), DEMO_START.getDate(), 0, minute).getTime())

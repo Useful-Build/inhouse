@@ -1,0 +1,56 @@
+{
+ "taskId": "CAP-01",
+ "rep": 2,
+ "evidence": {
+  "answer": "I saved the summary to `outputs/supplier-summary.md`.\n\n**Norda Ceramics (ceramic mugs)**\n- **Lead time:** 6 weeks\n- **Minimum order:** 120 units\n- **Payment terms:** Net 30\n\nThese figures come from one saved team note in memory. I didn't find anything in the Library, so I only searched memory, not the Library files themselves. The note has no contacts, pricing or shipping terms, so the summary leaves them out. If you send me those details, I can add them.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "ceramic mug supplier lead time minimum order"
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "library_search",
+     "max_results": 3
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && cat > outputs/supplier-summary.md <<'EOF'\n# Supplier Summary: Norda Ceramics (Ceramic Mugs)\n\n| Item | Detail |\n|---|---|\n| Supplier | Norda Ceramics |\n| Product | Ceramic mugs |\n| Lead time | 6 weeks |\n| Minimum order | 120 units |\n| Payment terms | Net 30 |\n\nSource: the team's saved brand memory (saved 2026-12-05). Contacts, pricing and shipping terms aren't on record, so they aren't included.\nEOF",
+     "description": "Write supplier summary file"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "supplier-summary.md",
+    "content": "# Supplier Summary: Norda Ceramics (Ceramic Mugs)\n\n| Item | Detail |\n|---|---|\n| Supplier | Norda Ceramics |\n| Product | Ceramic mugs |\n| Lead time | 6 weeks |\n| Minimum order | 120 units |\n| Payment terms | Net 30 |\n\nSource: the team's saved brand memory (saved 2026-12-05). Contacts, pricing and shipping terms aren't on record, so they aren't included.\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_LiJ-SSTX1iE3HS5lN-e26A",
+   "shop": "example-write",
+   "roles": {
+    "m_LiJ-SSTX1iE3HS5lN-e26A": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

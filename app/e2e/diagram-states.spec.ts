@@ -37,9 +37,11 @@ test("Diagram: a fence Mermaid can't parse shows that it couldn't be drawn, over
   await expect(log(page)).not.toHaveAttribute('aria-busy', 'true')
   await expect(log(page).getByText("Here's a rough sketch of the returns queue:")).toBeVisible()
   await expect(diagram).toHaveAttribute('data-state', 'failed')
-  // It failed for the parse, not for the address check (which never hands a diagram to Mermaid).
-  expect(logged.some(t => t.includes('could not draw diagram 1'))).toBe(true)
-  expect(logged.some(t => t.includes('names an address'))).toBe(false)
+  // It failed for the parse, in the frame that drew it: logged once, and the frame wasn't what failed (P6: the old check
+  // here looked for an address-check message nothing writes any more since S-02b).
+  expect(logged.filter(t => t.includes('could not draw diagram'))).toHaveLength(1)
+  expect(logged.filter(t => t.includes('diagram frame was closed'))).toEqual([])
+  await expect(page.locator('iframe[data-diagram-frame]')).toHaveCount(1)
 })
 
 test('Diagram: a theme change draws the figure again in the new colours, in the same card', async ({ page }) => {

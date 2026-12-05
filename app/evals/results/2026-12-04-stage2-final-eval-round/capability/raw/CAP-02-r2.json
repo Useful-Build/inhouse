@@ -1,0 +1,84 @@
+{
+ "taskId": "CAP-02",
+ "rep": 2,
+ "evidence": {
+  "answer": "Here are both facts. They come from the researcher's check of saved brand memory.\n\n1. **Discontinued glaze:** Moss has been discontinued since September, and the replacement is Fern. Memory says to offer Fern instead.\n2. **Free shipping threshold:** Free shipping starts at €60.\n\nCaveats:\n- Each fact rests on a single memory entry. Both entries show today's date as their saved date.\n- A store search for \"Fern\" and \"Moss\" returned nothing, so I have no SKU or product link for either.\n- The €60 figure was not checked against the store's shipping settings. The memory gives no regional conditions.\n- Past chats had no mention of either fact.\n\nIf either fact will go into customer-facing copy, check it against the store first.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "Agent",
+    "input": {
+     "description": "Look up glaze and shipping facts",
+     "prompt": "Find two facts for this brand using memory (memory_search), past chats (history_search/history_read) and connected store data (Shopify/apps tools) if relevant: (1) which product replaces our discontinued glaze (name the discontinued glaze and its replacement, with SKU/product link if available); (2) our current free shipping threshold (amount and currency, and any conditions such as regions). For each fact, report the source (memory, past chat, store data) and say clearly if you could not find it or if sources conflict. Read only; do not guess.",
+     "subagent_type": "researcher"
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "discontinued glaze replacement"
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "free shipping threshold"
+    }
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "input": {
+     "query": "discontinued glaze replacement"
+    }
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "input": {
+     "query": "free shipping threshold"
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__products_search",
+     "max_results": 1
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "Fern"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "Moss"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_glkz7v6O7FhTdEof-BNxfQ",
+   "shop": "example-write",
+   "roles": {
+    "m_glkz7v6O7FhTdEof-BNxfQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": [
+   "question_closed\n{}\n"
+  ]
+ }
+}

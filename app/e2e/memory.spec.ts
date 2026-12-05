@@ -115,8 +115,8 @@ test('Cap reached: a chat is refused with the cap notice, and a waiting draft ca
   await expect(log(page).getByText("Your team has reached its spending cap, so this answer didn't run.")).toBeVisible()
   await expect(log(page).getByText(A)).toHaveCount(0)
   // Waiting drafts can still be approved at the cap.
-  await go(page, '#/today')
-  await page.getByRole('article').filter({ hasText: 'Amazon paid out $1,240 less than expected' }).getByRole('button', { name: 'Approve and post', exact: true }).click()
+  await go(page, '#/approvals')
+  await page.locator('main [data-slot=card]').filter({ has: page.locator('[data-about]', { hasText: 'Amazon paid out $1,240 less than expected' }) }).getByRole('button', { name: 'Approve and post', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Approved. It goes out in 10 seconds.' })).toBeVisible()
 })
 
@@ -134,13 +134,13 @@ test('Reset demo puts the scenario back to Normal, clears the change, and stays 
   await resetDemo(page)
   await expect(page.getByRole('button', { name: 'Demo switches: Normal' })).toBeVisible()
   await expect(page.getByText('Spending cap reached.')).toHaveCount(0)
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('3 left to approve today.')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('3 things need you today.')
   await expect(side(page).getByRole('group', { name: 'Pinned' })).toHaveCount(0)
   await shot(page, 'reset-demo-normal')
 
   await page.reload()
   await expect(page.getByRole('button', { name: 'Demo switches: Normal' })).toBeVisible()
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('3 left to approve today.')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('3 things need you today.')
   await expect(side(page).getByRole('group', { name: 'Pinned' })).toHaveCount(0)
 })
 

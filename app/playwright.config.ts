@@ -29,6 +29,17 @@ const phoneOn = process.env.PHONE === '1'
 const phoneGate = phoneOn ? {} : { testIgnore: /.*/ }
 const phoneSmoke = /phone-smoke\.spec/
 const phoneUse = { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: false }
+// P6 (#923): the diagram frame in Firefox and WebKit as well as Chromium. Diagrams used to be drawn in Chromium alone,
+// and the frame leans on how an engine loads srcdoc pages and reports their loads. These two projects run the diagram
+// specs only (`diagramEngines`), and only with E2E_ENGINES=1, which CI's e2e step sets (its Playwright image has every
+// engine), so a local run needs no extra browsers. Run: E2E_ENGINES=1 npx playwright test --project=diagram-firefox --project=diagram-webkit.
+const diagramEngines = /diagram-(engines|states)\.spec/
+const engineProjects: PlaywrightTestProject[] = process.env.E2E_ENGINES === '1'
+  ? [
+      { name: 'diagram-firefox', use: { ...devices['Desktop Firefox'], viewport: { width: 1440, height: 900 } }, testMatch: diagramEngines },
+      { name: 'diagram-webkit', use: { ...devices['Desktop Safari'], viewport: { width: 1440, height: 900 } }, testMatch: diagramEngines },
+    ]
+  : []
 // The ship specs (e2e/ship/) have their own projects, added only when SHIP=1 (the `ship` workflow sets it), so
 // `npm run test:e2e` and CI never run them. Video is always on at the viewport's size and the browser is slowed so a
 // person can follow it.
@@ -174,6 +185,7 @@ export default defineConfig({
     { name: 'visual-desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } }, ...visualMatch },
     { name: 'visual-phone', use: phoneUse, ...visualMatch, ...phoneGate },
     { name: 'a11y', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } }, testMatch: /a11y\.spec/, testIgnore: [ship, product, testBuild] },
+    ...engineProjects,
     // Videos and the per-frame JSON go to <out>/results. Run: MOTION=1 npx playwright test --project=motion.
     ...motionProject,
     // Run: SHIP=1 BASE_URL=<preview> npx playwright test --project=ship-desktop (PHONE=1 makes --project=ship-phone run tests).

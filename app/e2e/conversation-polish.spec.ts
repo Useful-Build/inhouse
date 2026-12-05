@@ -40,6 +40,18 @@ const REFUNDS_Q = 'Why did refunds jump?'
 const REFUNDS_A = 'Refund requests rose from 14 last week to 31 this week'
 const MD_Q = "Give me the query for last week's orders by SKU"
 const STUCK_Q = 'Which orders are stuck over 3 days?'
+/**
+ * The Shopify sample questions an off-script answer offers as chips (src/state/sample-questions.ts), each with the first
+ * sentence of its sample answer (sample-answers.json), written out: a spec reads no app module.
+ */
+const SAMPLE_ANSWERS: Record<string, string> = {
+  'What changed in sales this week against last week, and which products drove it?': 'Sales were $48,260 in the last 7 days, up 8.4% on the $44,520 the week before.',
+  'Which products will sell out in the next 14 days at the current pace?': 'Two will.',
+  'Which paid orders have waited longest to ship, and what are they worth?': "23 paid orders haven't shipped.",
+  'How has average order value moved month on month over the last six months?': 'Average order value rose from $71 in June to $84 in November.',
+  "Which products haven't sold in the last 60 days, and how much stock do they hold?": "Four products haven't sold in 60 days.",
+  'Which products were refunded most in the last 30 days, and what reasons did customers give?': 'The Trail Shell Jacket was refunded most: 27 times in the last 30 days, 19 of them in size M.',
+}
 const STOPPED = 'You stopped your Inhouse agent. Nothing was changed.'
 const RELOADED = 'Your Inhouse agent stopped when the page reloaded. Nothing was changed.'
 // Scripted (the Friday answer): plain text, no suggestion chips, so no other question's text shows in its card.
@@ -359,9 +371,13 @@ test.describe('desktop', () => {
     await start(page, '#/chats/new')
     await field(page).fill('What is the weather like in Lisbon?')
     await page.keyboard.press('Enter')
-    const suggestion = log(page).locator('[data-answer]').getByRole('button', { name: STUCK_Q, exact: true })
+    // The chips are the sample questions (src/state/sample-questions.ts), turning by date: the first one is read here.
+    const suggestion = log(page).locator('[data-answer]').getByRole('button').filter({ hasText: /\?$/ }).first()
     await expect(suggestion).toBeVisible({ timeout: 15_000 })
     await expect(stop(page)).toHaveCount(0)
+    const q = (await suggestion.textContent())!.trim()
+    const answerStart = SAMPLE_ANSWERS[q]
+    expect(answerStart, `a chip that isn't a sample question: ${q}`).toBeDefined()
 
     // A draft with a file, replying to the off-script answer.
     const answer = log(page).locator('[data-answer]').first()
@@ -376,7 +392,7 @@ test.describe('desktop', () => {
     const file = dock(page).getByText('Order #4821')
     await expect(file).toBeVisible()
     await field(page).fill('Draft I keep')
-    const asked = sent(page, STUCK_Q)
+    const asked = sent(page, q)
     /** The composer still holds the draft, its file and its quote. */
     const kept = async () => {
       await expect(field(page)).toHaveValue('Draft I keep')
@@ -391,7 +407,7 @@ test.describe('desktop', () => {
     await expect(asked).not.toContainText('Order #4821')
     await expect(asked).not.toContainText(quote)
     await kept()
-    await expect(log(page).getByText('3 orders · $556')).toBeVisible({ timeout: 15_000 })
+    await expect(log(page).locator('[data-answer]').last()).toContainText(answerStart!, { timeout: 15_000 })
     await expect(stop(page)).toHaveCount(0)
 
     // During an edit: the edit ends, the chip asks just its question, and the composer gets back what it held before.
@@ -399,7 +415,7 @@ test.describe('desktop', () => {
     await asked.getByRole('button', { name: 'Edit message' }).click()
     const editing = dock(page).getByText('Editing your message')
     await expect(editing).toBeVisible()
-    await expect(field(page)).toHaveValue(STUCK_Q)
+    await expect(field(page)).toHaveValue(q)
     await suggestion.click()
     await expect(editing).toHaveCount(0)
     await expect(asked).toHaveCount(2)

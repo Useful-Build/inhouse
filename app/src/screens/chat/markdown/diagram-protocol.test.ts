@@ -4,7 +4,7 @@
 // taken whole; the app's request is read back as something other than what was sent.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { MAX_MESSAGE, MAX_SVG, readDrawRequest, readFrameMessage } from './diagram-protocol'
+import { MAX_MESSAGE, MAX_SVG, readAppMessage, readDrawRequest, readFrameMessage } from './diagram-protocol'
 import type { DiagramTheme } from './diagram-theme'
 
 const theme: DiagramTheme = { dark: false, fontFamily: 'Geist, sans-serif', themeVariables: { darkMode: false, primaryColor: 'fill-value', xyChart: { titleColor: 'ink-value' } } }
@@ -12,6 +12,7 @@ const theme: DiagramTheme = { dark: false, fontFamily: 'Geist, sans-serif', them
 describe('the frame messages the app takes', () => {
   it.each([
     [{ type: 'inhouse:diagram:ready' }],
+    [{ type: 'inhouse:diagram:here' }],
     [{ type: 'inhouse:diagram:drawn', id: 'ih-diagram-3', svg: '<svg></svg>' }],
     [{ type: 'inhouse:diagram:failed', id: 'ih-diagram-3', stage: 'parse', message: 'Parse error on line 2' }],
     [{ type: 'inhouse:diagram:failed', id: 'ih-diagram-3', stage: 'draw', message: 'img.decode failed' }],
@@ -25,6 +26,8 @@ describe('the frame messages the app takes', () => {
     ['an array', [{ type: 'inhouse:diagram:ready' }]],
     ['an unknown type', { type: 'inhouse:diagram:draw', id: 'ih-diagram-1', source: 'x' }],
     ['ready with an extra key', { type: 'inhouse:diagram:ready', svg: '<svg/>' }],
+    ['here with an extra key', { type: 'inhouse:diagram:here', id: 'ih-diagram-1' }],
+    ["the app's check", { type: 'inhouse:diagram:check' }],
     ['drawn with no id', { type: 'inhouse:diagram:drawn', svg: '<svg/>' }],
     ['drawn with an id that is not a figure id', { type: 'inhouse:diagram:drawn', id: 'app-root', svg: '<svg/>' }],
     ['drawn with the figure as an object', { type: 'inhouse:diagram:drawn', id: 'ih-diagram-1', svg: { toString: (): string => '<svg/>' } }],
@@ -65,5 +68,27 @@ describe('the draw requests the frame takes', () => {
 
   test.prop([fc.anything({ withObjectString: true, withNullPrototype: true })], { numRuns: 300 })('never throws on junk', data => {
     expect(() => readDrawRequest(data)).not.toThrow()
+  })
+})
+
+// P6: the frame's script reads the app's port messages with readAppMessage: a draw request, or a check.
+describe('the app messages the frame takes', () => {
+  it('takes a check and a draw request, as sent', () => {
+    const draw = { type: 'inhouse:diagram:draw', id: 'ih-diagram-7', source: 'pie\n  "a": 1', theme }
+    expect(readAppMessage({ type: 'inhouse:diagram:check' })).toEqual({ type: 'inhouse:diagram:check' })
+    expect(readAppMessage(structuredClone(draw))).toEqual(draw)
+  })
+
+  it.each([
+    ['a check with an extra key', { type: 'inhouse:diagram:check', id: 'ih-diagram-1' }],
+    ["the frame's answer", { type: 'inhouse:diagram:here' }],
+    ['a check with a prototype of its own', Object.assign(Object.create({ evil: true }) as object, { type: 'inhouse:diagram:check' })],
+  ])('refuses %s', (_, data) => {
+    expect(readAppMessage(data)).toBeNull()
+  })
+
+  test.prop([fc.anything({ withObjectString: true, withNullPrototype: true })], { numRuns: 300 })('never throws, and takes nothing that is not one of the shapes', data => {
+    const read = readAppMessage(data)
+    if (read !== null) expect(read).toEqual(data)
   })
 })

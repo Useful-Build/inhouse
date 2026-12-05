@@ -3,7 +3,7 @@
 // would fail if:
 //  - Dana's card didn't say it waits for an admin, offered her an answer, or offered no Withdraw (and Withdraw didn't take
 //    it back);
-//  - the admin didn't see Dana's card under "Actions for you", saying who asked, with Approve and No and no way into
+//  - the admin didn't see Dana's card under "Needs your OK", saying who asked, with Approve and No and no way into
 //    Dana's chat; or Approve didn't start the hold, or Undo in it didn't take it back (said as "It was taken back");
 //  - any screen failed axe (WCAG 2.1 A and AA) in light or dark, or scrolled sideways.
 // The refund's ceiling row is set only through the hook and turned off again after (and before, in case a killed run left

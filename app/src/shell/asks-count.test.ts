@@ -8,7 +8,9 @@
 //  - an answer that lands while a read is out is counted from that older read (the badge keeps the old number);
 //  - a question that arrives (a new notice in the bell's list, after a run) isn't counted until the next focus;
 //  - a socket that comes back live, or a tab shown again, doesn't read again;
-//  - the person is shown as another role (the demo's "View as") and the badge keeps the number of the role before.
+//  - the person is shown as another role (the demo's "View as") and the badge keeps the number of the role before;
+//  - Today's line says "for your OK" for a lone Needs a check card or a question, or "Nothing needs you" before both
+//    lists are read; or Today reads the lists a second time beside the sidebar.
 import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -31,7 +33,8 @@ vi.mock('../agent', () => ({
   },
 }))
 
-const { countAsks, publishAsks, readAsks, useAsksCount } = await import('./asks-count')
+const { countAsks, publishAsks, readAsks, useAsksCount, useWaiting, waitingNow } = await import('./asks-count')
+import type { Ctx } from '../state/derive'
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -215,5 +218,46 @@ describe('the badge', () => {
     await act(async () => { for (const l of fake.meListeners) l() })
     await flush()
     expect(shown.at(-1)).toBe(1)
+  })
+})
+
+describe("Today's Approvals line", () => {
+  test('a Needs a check card or an open question is for you; a card waiting for an OK is not', () => {
+    publishAsks([card()], [])
+    expect(waitingNow()).toEqual({ count: 1, forYou: 0, ready: true })
+    publishAsks([card({ state: 'needs_check', can: { ...NONE, resolve: true } })], [])
+    expect(waitingNow()).toEqual({ count: 1, forYou: 1, ready: true })
+    publishAsks([card()], [question(), question({ state: 'answered', answer: 'A' })])
+    expect(waitingNow()).toEqual({ count: 2, forYou: 1, ready: true })
+  })
+
+  test('is ready only once both lists are read: a failed read of one leaves it unready', async () => {
+    vi.resetModules()
+    const fresh = await import('./asks-count')
+    expect(fresh.waitingNow().ready).toBe(false)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    fake.actions.mockResolvedValue([]); fake.questions.mockRejectedValue(new Error('route 140 is not there'))
+    await fresh.readAsks()
+    expect(fresh.waitingNow()).toEqual({ count: 0, forYou: 0, ready: false })
+    fake.questions.mockResolvedValue([question()])
+    await fresh.readAsks()
+    expect(fresh.waitingNow()).toEqual({ count: 1, forYou: 1, ready: true })
+    warn.mockRestore()
+  })
+
+  test("only reads the sidebar's number: Today alone reads no list", async () => {
+    fake.actions.mockResolvedValue([card()]); fake.questions.mockResolvedValue([question()])
+    publishAsks([card()], [question()])
+    const seen: unknown[] = []
+    function Line() { seen.push(useWaiting({ S: 0 } as Ctx)); return null }
+    await act(async () => root.render(createElement(Line)))
+    await flush()
+    expect(fake.actions).not.toHaveBeenCalled()
+    expect(fake.questions).not.toHaveBeenCalled()
+    expect(seen.at(-1)).toEqual({ count: 2, forYou: 1, ready: true })
+    // Not a brand person: nothing waits, and that is known.
+    fake.role = 'inhouse'
+    await act(async () => { for (const l of fake.meListeners) l() })
+    expect(seen.at(-1)).toEqual({ count: 0, forYou: 0, ready: true })
   })
 })

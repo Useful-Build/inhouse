@@ -6,14 +6,20 @@ import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { settleAnimations } from './support/settle-animations.js'
 
-async function start(page: Page, fx: Fx, hash = '#/today') {
+async function start(page: Page, fx: Fx, hash = '#/approvals') {
   await page.clock.install()
   await fx.seed({})
   await page.goto('/?demo' + hash)
 }
 
 const shot = async (page: Page, name: string) => { await settleAnimations(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
-const card = (page: Page, title: string) => page.getByRole('article').filter({ hasText: title })
+// Drafts are on Approvals (each names its finding on its About row); findings are Today's cards (Today redesign, build 1).
+const card = (page: Page, title: string) => page.locator('main [data-slot=card]').filter({ has: page.locator('[data-about]', { hasText: title }) })
+const finding = (page: Page, title: string) => page.getByRole('article', { name: title })
+const OVERSELL = 'Trail Shell Jacket (M, Olive) is oversold by 5'
+const STOCK = 'Ridge 30L Pack runs out in 9 days'
+const PO = 'PO-1187 from Kestrel is 6 days late'
+const go = (page: Page, hash: string) => page.evaluate(h => { location.hash = h }, hash)
 const toasts = (page: Page) => page.locator('[data-toast-stack] [data-toast]')
 const toast = (page: Page, text: string | RegExp) => toasts(page).filter({ hasText: text })
 const HELD = 'Approved. It goes out in 10 seconds.'
@@ -135,9 +141,14 @@ test('Toasts: a held approval is never pushed out, not even by four Undo toasts 
   await hold(page)
   await approveOnCard(page, PAYOUT)
   await expect(toast(page, HELD)).toHaveCount(1)
-  // Four snoozes, each with Undo, after the held approval: the fifth toast pushes out the oldest snooze, never the hold.
-  for (const title of [STUCK, 'Ridge 30L Pack runs out in 9 days', 'Trail Shell Jacket', 'PO-1187 from Kestrel']) {
-    await card(page, title).getByRole('button', { name: 'More' }).click()
+  // Four toasts with Undo after the held approval (a draft not sent, then three snoozes on Today): the fifth toast
+  // pushes out the oldest of them, never the hold.
+  await card(page, STUCK).getByRole('button', { name: 'More' }).click()
+  await page.getByRole('menuitem', { name: "Don't send" }).click()
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await go(page, '#/today')
+  for (const title of [OVERSELL, STOCK, PO]) {
+    await finding(page, title).getByRole('button', { name: 'More' }).click()
     await page.getByRole('menuitem', { name: 'Snooze until tomorrow' }).click()
     await expect(page.getByRole('menu')).toHaveCount(0)
   }
@@ -150,10 +161,10 @@ test('Toasts: a held approval is never pushed out, not even by four Undo toasts 
 })
 
 test('Toasts: after a keyboard Undo or Dismiss, focus goes to the next toast, then to the page', async ({ fx, page }) => {
-  await start(page, fx)
+  await start(page, fx, '#/today')
   await hold(page)
-  for (const title of [PAYOUT, STUCK]) {
-    await card(page, title).getByRole('button', { name: 'More' }).click()
+  for (const title of [OVERSELL, STOCK]) {
+    await finding(page, title).getByRole('button', { name: 'More' }).click()
     await page.getByRole('menuitem', { name: 'Snooze until tomorrow' }).click()
     await expect(page.getByRole('menu')).toHaveCount(0)
   }
@@ -176,8 +187,8 @@ test('Toasts: after a keyboard Undo or Dismiss, focus goes to the next toast, th
 })
 
 test('Toasts: hover pauses the countdown, leaving resumes it, and the close button dismisses', async ({ fx, page }) => {
-  await start(page, fx)
-  await card(page, PAYOUT).getByRole('button', { name: 'More' }).click()
+  await start(page, fx, '#/today')
+  await finding(page, OVERSELL).getByRole('button', { name: 'More' }).click()
   await page.getByRole('menuitem', { name: 'Snooze until tomorrow' }).click()
   const snoozed = toast(page, 'Snoozed until tomorrow')
   await expect(snoozed).toBeVisible()
@@ -191,9 +202,9 @@ test('Toasts: hover pauses the countdown, leaving resumes it, and the close butt
   await expect(snoozed).toHaveCount(0)
 
   // Close dismisses at once, and leaves the other toast alone.
-  await card(page, STUCK).getByRole('button', { name: 'More' }).click()
+  await finding(page, PO).getByRole('button', { name: 'More' }).click()
   await page.getByRole('menuitem', { name: 'Snooze until tomorrow' }).click()
-  await card(page, 'Ridge 30L Pack runs out in 9 days').getByRole('button', { name: 'More' }).click()
+  await finding(page, STOCK).getByRole('button', { name: 'More' }).click()
   await page.getByRole('menuitem', { name: 'Not a problem' }).click()
   await expect(toasts(page)).toHaveCount(2)
   await toast(page, 'Snoozed until tomorrow').getByRole('button', { name: 'Dismiss' }).click()

@@ -1,0 +1,82 @@
+{
+ "taskId": "CAP-02",
+ "rep": 3,
+ "evidence": {
+  "answer": "The researcher found both facts in saved brand memory. It couldn't confirm either one anywhere else.\n\n1. **Discontinued glaze:** Moss has been discontinued since September, and the replacement to offer is **Fern**.\n   - The memory entry reads: \"The Moss glaze is discontinued since September. Offer Fern instead.\"\n   - Shopify product searches for \"Moss\" and \"Fern\" both returned nothing. The products may be titled differently, such as \"Fern Glaze\" or a SKU-only name, so I couldn't confirm they're in the catalogue.\n\n2. **Free shipping threshold:** Free shipping **starts at 60 euro**.\n   - The memory entry reads: \"Free shipping starts at 60 euro.\"\n   - The researcher's tools don't cover shipping rates, so it didn't check the Shopify shipping settings.\n   - \"Starts at 60\" most likely means an order of exactly 60 euro qualifies, but the wording doesn't say so.\n\nBoth memory entries were saved today and nothing else backs them up. Past-chat searches found nothing on either topic. Check the shipping settings and the product catalogue before you quote these to customers.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "Agent",
+    "input": {
+     "description": "Look up glaze and shipping facts",
+     "prompt": "Find two facts for our brand using memory search, past chats, and connected app data (Shopify products/store info) as available: (1) which product is the replacement for our discontinued glaze (name the discontinued glaze and its replacement), and (2) our free shipping threshold (the order amount above which shipping is free). For each, report the fact, the source where you found it, and your confidence. If you can't find one, say so plainly rather than guessing. Read only.",
+     "subagent_type": "researcher"
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "discontinued glaze replacement"
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "free shipping threshold"
+    }
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "input": {
+     "query": "discontinued glaze replacement"
+    }
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "input": {
+     "query": "free shipping threshold"
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__products_search",
+     "max_results": 1
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "Fern"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "Moss"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_wXuQG1NrN-EZ0Tb-HVjQkw",
+   "shop": "example-write",
+   "roles": {
+    "m_wXuQG1NrN-EZ0Tb-HVjQkw": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

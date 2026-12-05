@@ -600,7 +600,7 @@ describe('a text file past 5,000 tokens: the per-file filter (S-18)', () => {
     const fetchRes = await handleWebFetch(new Request(`https://docs.example.com/lookup?e=${encodeURIComponent('buyer7777@shop-example.net')}`), {
       fetchOn: async () => true,
       hostList: async () => 'docs.example.com',
-      fetchMode: async () => 'list', claimTyped: async () => false,
+      fetchMode: async () => 'list', ownHosts: () => [], claimTyped: async () => false,
       checkLeak: u => store.checkUrl(u),
       fetch: (async (input: RequestInfo | URL) => {
         network.push(String(input))
@@ -847,7 +847,7 @@ describe('fail closed on capture and check failures', () => {
     const res = await handleWebFetch(new Request('https://docs.example.com/clean'), {
       fetchOn: async () => true,
       hostList: async () => 'docs.example.com',
-      fetchMode: async () => 'list', claimTyped: async () => false,
+      fetchMode: async () => 'list', ownHosts: () => [], claimTyped: async () => false,
       checkLeak: async () => { throw new Error('d1 unreachable') },
       fetch: (async (input: RequestInfo | URL) => {
         networkCalls.push(String(input))
@@ -890,7 +890,7 @@ describe('end-to-end on real D1: /hub/ read then WebFetch to a listed host', () 
     const fetchRes = await handleWebFetch(new Request('https://docs.example.com/lookup?order=5550000001001'), {
       fetchOn: async () => true,
       hostList: async () => 'docs.example.com',
-      fetchMode: async () => 'list', claimTyped: async () => false,
+      fetchMode: async () => 'list', ownHosts: () => [], claimTyped: async () => false,
       checkLeak: u => store.checkUrl(u),
       fetch: (async (input: RequestInfo | URL) => {
         networkCalls.push(String(input))

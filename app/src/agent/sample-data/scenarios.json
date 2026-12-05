@@ -14,6 +14,53 @@
         }
       }
     },
+    "Setup hidden": {
+      "note": "Day one with the setup list hidden: Today shows the line that brings it back."
+    },
+    "Quiet day": {
+      "note": "The morning check found nothing. Today's numbers are invented, in whole dollars.",
+      "checkResult": "found nothing",
+      "summary": {
+        "asOf": "0d 06:00",
+        "sales": {
+          "total": 48260,
+          "previous": 44520
+        },
+        "waiting": {
+          "count": 23,
+          "oldestPaid": "-4d 10:14"
+        },
+        "refunds": {
+          "total": 1013,
+          "shareOfSales": 0.021
+        }
+      }
+    },
+    "Check failed": {
+      "note": "This morning's check didn't finish: the figures are the last full check's, on Friday.",
+      "failedAt": "0d 06:00",
+      "card": {
+        "sev": "#b97a14",
+        "title": "The 6:00 AM check didn't finish",
+        "sub": "Nothing from that run was saved.",
+        "next": "Ask the Inhouse team to check the Shopify connection"
+      },
+      "summary": {
+        "asOf": "-3d 06:00",
+        "sales": {
+          "total": 47310,
+          "previous": 44590
+        },
+        "waiting": {
+          "count": 31,
+          "oldestPaid": "-5d 15:40"
+        },
+        "refunds": {
+          "total": 1041,
+          "shareOfSales": 0.022
+        }
+      }
+    },
     "Loading": {
       "today": {
         "readDone": 4

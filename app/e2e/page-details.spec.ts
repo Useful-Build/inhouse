@@ -283,7 +283,7 @@ test('Settings: removing Admin asks first and Cancel keeps it; a wrong Monthly c
   await page.getByRole('textbox', { name: 'Signs emails as' }).fill('Sam at Northline')
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Today/ }).click()
   await page.clock.runFor(1000) // past the 600 ms typing pause, when "Saved" would show
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/need you|left to approve/) // Today is drawn
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/need you/) // Today is drawn
   await expect(toast(page, 'Saved')).toHaveCount(0)
 })
 

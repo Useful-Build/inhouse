@@ -10,6 +10,7 @@ import type { ChatMessage } from '../agent/types'
 import { Composer, PHONE_QUERY } from '../components/Composer'
 import { fileIcon, fileSize } from '@/lib/file-meta'
 import { emptyToolsNote, listNames, readingTools, toolDetail } from '../state/derive'
+import { todaySamples } from '../state/today'
 import { cn } from '@/lib/utils'
 import { isStoppedNote, openAnswering, openChatKey, openRun, useCtx, useUi } from '../state/store'
 import type { QueuedMsg } from '../state/store'
@@ -36,6 +37,7 @@ import { fmtMarkerTime } from '@/lib/format'
 import { display, nowOf } from '../state/display'
 import { JumpToLatest, LongText, NoteMarker, ThreadLog, ThreadMarker, ThreadRow, ThreadScroller, ThreadViewport, UserTurn } from '../ui/agent/thread'
 import { holdView } from '../ui/agent/hold-view'
+import { DiagramScopeContext } from './chat/markdown/diagram-scope'
 
 /** Shown on hover and focus, always on a phone or a touch screen. */
 const REVEAL = 'opacity-0 transition-opacity duration-120 group-focus-within/msg:opacity-100 group-hover/msg:opacity-100 pointer-coarse:opacity-100 data-[on=1]:opacity-100'
@@ -133,7 +135,7 @@ function Thread() {
   const link = useSyncExternalStore(agent.onLink, agent.link)
   const thinkingText = statusText(thinking, view)
   const editingId = useUi(s => s.editMsg?.id)
-  const { ask, patch, showToast, openTeam, regenerate, rateAnswer, go, deleteMessages, startEdit, unqueue, sendQueuedNow, rowKeyOf } = useUi.getState()
+  const { ask, patch, showToast, openTeam, regenerate, rateAnswer, go, deleteMessages, startEdit, unqueue, sendQueuedNow, rowKeyOf, newChat } = useUi.getState()
   const [menuId, setMenuId] = useState<string | null>(null)
   // Edit of a queued message over a draft asks first.
   const [replacing, setReplacing] = useState<QueuedMsg | null>(null)
@@ -411,6 +413,8 @@ function Thread() {
         </div>
       ) : (
         // Keyed by chat: each chat opens on its own (at its last question), and opening one doesn't read out its whole history.
+        // Its diagrams draw in a frame of the chat's own (diagram-scope.ts).
+        <DiagramScopeContext value={threadKey}>
         <ThreadScroller key={threadKey} hold={thinking || revealing.size > 0} viewport={viewport} className="min-h-0 flex-1">
           <ThreadViewport ref={viewport} className="px-(--app-pad-x)">
             <div className="mx-auto flex w-full max-w-chat-column flex-col pt-2">
@@ -573,6 +577,7 @@ function Thread() {
           <JumpToLatest focusAfter={() => document.querySelector<HTMLElement>('[data-composer] textarea')} />
           <Suspense fallback={null}><FoldHold target={foldTarget} viewport={viewport} /></Suspense>
         </ThreadScroller>
+        </DiagramScopeContext>
       )}
       {/* What the agent is doing, read out once per step (the visible line is in the card, hidden from the log). In one tree
           slot across blank and active states, so the first step of a first question is heard. */}
@@ -605,7 +610,7 @@ function Thread() {
       {isBlank && (
         <div className="flex grow shrink-0 flex-col px-(--app-pad-x) pt-5 pb-8">
           <div className="mx-auto w-full max-w-today-column">
-            {canChat && <PromptBentoSlot suggestions={ctx.data.chat.suggestions} tools={readingTools(ctx)} onAsk={q => { void ask(q) }} showRoutine={ctx.S >= 1} />}
+            {canChat && <PromptBentoSlot {...todaySamples(ctx, nowOf(), display())} onAsk={q => { void ask(q) }} onRoutine={t => newChat(t)} />}
           </div>
         </div>
       )}

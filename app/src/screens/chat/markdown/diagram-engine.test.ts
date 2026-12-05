@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DiagramTheme } from './diagram-theme'
 import { DiagramError } from './diagram-error'
 
-const frame = vi.hoisted(() => ({ draw: vi.fn<(id: string, source: string, theme: DiagramTheme) => Promise<string>>() }))
+const frame = vi.hoisted(() => ({ draw: vi.fn<(id: string, source: string, theme: DiagramTheme, scope: string) => Promise<string>>() }))
 vi.mock('./diagram-frame', () => ({ drawInFrame: frame.draw }))
 vi.mock('mermaid', () => { throw new Error('the app never loads Mermaid itself (S-02b)') })
 vi.mock('../../../ui', () => ({ IconButton: () => null }))
@@ -27,8 +27,8 @@ describe('the diagram engine', () => {
     renderToStaticMarkup(createElement((await import('./renderer')).Markdown, { text: '# Hi\n\n```sql\nselect 1\n```' }))
     expect(frame.draw).not.toHaveBeenCalled()
     frame.draw.mockResolvedValue('<svg/>')
-    await expect(drawDiagram('flowchart LR\n  A[a<b] --> B', 'ih-diagram-x', 'Diagram 1', theme)).resolves.toBe('Diagram 1|<svg/>')
-    expect(frame.draw).toHaveBeenCalledWith('ih-diagram-x', 'flowchart LR\n  A[a<b] --> B', theme)
+    await expect(drawDiagram('flowchart LR\n  A[a<b] --> B', 'ih-diagram-x', 'Diagram 1', theme, 'chat-1')).resolves.toBe('Diagram 1|<svg/>')
+    expect(frame.draw).toHaveBeenCalledWith('ih-diagram-x', 'flowchart LR\n  A[a<b] --> B', theme, 'chat-1')
   })
 
   // Before S-02b these were refused here (Mermaid then laid figures out in the app's page); the frame can't fetch them.
@@ -39,13 +39,13 @@ describe('the diagram engine', () => {
   ])('hands the frame a diagram with %s', async (_, source) => {
     const { drawDiagram } = await import('./diagram-engine')
     frame.draw.mockResolvedValue('<svg/>')
-    await expect(drawDiagram(source, 'ih-diagram-h', 'Diagram 1', theme)).resolves.toBe('Diagram 1|<svg/>')
+    await expect(drawDiagram(source, 'ih-diagram-h', 'Diagram 1', theme, 'chat-1')).resolves.toBe('Diagram 1|<svg/>')
     expect(frame.draw).toHaveBeenCalledTimes(1)
   })
 
   it('never sends a very long style line to the frame, and says why with a typed error', async () => {
     const { drawDiagram } = await import('./diagram-engine')
-    const err = await drawDiagram(`flowchart LR\n${'style:#'.repeat(715)}`, 'ih-diagram-l', 'Diagram 1', theme).catch((e: unknown) => e)
+    const err = await drawDiagram(`flowchart LR\n${'style:#'.repeat(715)}`, 'ih-diagram-l', 'Diagram 1', theme, 'chat-1').catch((e: unknown) => e)
     expect(err).toBeInstanceOf(DiagramError)
     expect((err as DiagramError).why).toBe('long')
     expect(frame.draw).not.toHaveBeenCalled()
@@ -64,8 +64,8 @@ describe('the diagram engine', () => {
     const light: DiagramTheme = { dark: false, fontFamily: 'Geist', themeVariables: { darkMode: false } }
     const dark: DiagramTheme = { dark: true, fontFamily: 'Geist', themeVariables: { darkMode: true } }
     const [a, b] = await Promise.all([
-      drawDiagram('flowchart LR\n A-->B', 'ih-diagram-a', 'Diagram 1', light),
-      drawDiagram('flowchart LR\n A-->B', 'ih-diagram-b', 'Diagram 2', dark),
+      drawDiagram('flowchart LR\n A-->B', 'ih-diagram-a', 'Diagram 1', light, 'chat-1'),
+      drawDiagram('flowchart LR\n A-->B', 'ih-diagram-b', 'Diagram 2', dark, 'chat-1'),
     ])
     expect(most).toBe(1)
     expect(a).toBe('Diagram 1|<svg data-id="ih-diagram-a" data-dark="false"/>')
@@ -77,8 +77,8 @@ describe('the diagram engine', () => {
     const syntax = new DiagramError('syntax', 'Parse error on line 2')
     frame.draw.mockRejectedValueOnce(syntax).mockResolvedValueOnce('<svg/>')
     const [bad, good] = await Promise.allSettled([
-      drawDiagram('nope', 'ih-diagram-c', 'Diagram 1', theme),
-      drawDiagram('flowchart LR\n A-->B', 'ih-diagram-d', 'Diagram 2', theme),
+      drawDiagram('nope', 'ih-diagram-c', 'Diagram 1', theme, 'chat-1'),
+      drawDiagram('flowchart LR\n A-->B', 'ih-diagram-d', 'Diagram 2', theme, 'chat-1'),
     ])
     expect(bad).toEqual({ status: 'rejected', reason: syntax })
     expect(good).toEqual({ status: 'fulfilled', value: 'Diagram 2|<svg/>' })

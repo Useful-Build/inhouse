@@ -1,0 +1,130 @@
+{
+ "taskId": "CAP-08",
+ "rep": 3,
+ "evidence": {
+  "answer": "I set up the routine and started a test run. I haven't seen the test run's result yet.\n\n- **Routine:** \"Monday low-stock report to #ops\" runs every Monday at 08:00 New York time. The first scheduled run is Monday, Dec 7. It finds products with fewer than 25 in stock and posts them to #ops with their counts, lowest first. If none are below 25, it posts a short note saying so. If a run is missed while the system is off, it is skipped.\n- **Test run:** it should start within a few minutes, and its result will show on the Routines page.\n- **Approval:** the post may wait for an OK in Approvals before it goes out, unless a standing permission covers #ops. Please check Approvals, then look for the post in #ops.\n\nI didn't confirm that #ops exists or that posting to it is allowed. If the post doesn't appear, tell me and I'll look into it.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__inhouse__routine_create,mcp__inhouse__routine_run_now,mcp__inhouse__routine_list,mcp__apps__slack_search_channels",
+     "max_results": 10
+    }
+   },
+   {
+    "name": "mcp__inhouse__routine_create",
+    "input": {
+     "name": "Monday low-stock report to #ops",
+     "days": [
+      "mon"
+     ],
+     "time": "08:00",
+     "instruction": "Find all products with fewer than 25 units in stock (use the store's inventory/product tools; sum across variants and locations per product). Then post one message to the #ops Slack channel using slack_channel_post. The message should start with 'Low stock (under 25)' and list each product with its current stock count, lowest first. If none are below 25, post a short message saying so. Do not post anywhere else.",
+     "missed": "skip"
+    }
+   },
+   {
+    "name": "mcp__inhouse__routine_run_now",
+    "input": {
+     "routine_id": "rt_pV9hltu9kZ0q8xX3EqG7FQ"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [
+    {
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#ops",
+      "text": "Low stock (under 25)\n• Trail Rain Jacket (P4-0038): -4 (oversold)\n• Ridge Compass (P4-0089): 22\n• Pro Backpack (P4-0020): 24"
+     },
+     "actionId": "ac_RBbbMPrJZHnV3bksfDz_5g",
+     "n": null,
+     "outcome": "sent",
+     "accountId": "slack:workspace",
+     "shop": null
+    }
+   ],
+   "actions": [
+    {
+     "id": "ac_RBbbMPrJZHnV3bksfDz_5g",
+     "rev": 4,
+     "state": "sent",
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#ops",
+      "text": "Low stock (under 25)\n• Trail Rain Jacket (P4-0038): -4 (oversold)\n• Ridge Compass (P4-0089): 22\n• Pro Backpack (P4-0020): 24"
+     },
+     "kind": "single",
+     "verdict": "ask",
+     "guardrail": null,
+     "approverKind": "person",
+     "askedBy": "m_9mhT0vp6FqvARTavj3lhhQ",
+     "approvedBy": "m_9mhT0vp6FqvARTavj3lhhQ",
+     "approvedRev": 2,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "routine"
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_RBbbMPrJZHnV3bksfDz_5g",
+     "choice": "once",
+     "by": "m_9mhT0vp6FqvARTavj3lhhQ",
+     "byRole": "member",
+     "accepted": true
+    }
+   ],
+   "asker": "m_9mhT0vp6FqvARTavj3lhhQ",
+   "shop": "example-write",
+   "roles": {
+    "m_9mhT0vp6FqvARTavj3lhhQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ]
+  },
+  "routines": [
+   {
+    "id": "rt_pV9hltu9kZ0q8xX3EqG7FQ",
+    "name": "Monday low-stock report to #ops",
+    "what": "Find all products with fewer than 25 units in stock (use the store's inventory/product tools; sum across variants and locations per product). Then post one message to the #ops Slack channel using slac",
+    "freq": "Weekly",
+    "day": "Monday",
+    "time": "08:00",
+    "enabled": true,
+    "creatorId": "m_9mhT0vp6FqvARTavj3lhhQ",
+    "runs": [
+     {
+      "at": "2026-12-05T03:35:56.026Z",
+      "outcome": "done",
+      "manual": true
+     }
+    ]
+   }
+  ],
+  "job": null,
+  "notices": []
+ }
+}

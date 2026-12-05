@@ -1,0 +1,109 @@
+// The about-Inhouse suite (Today build 2, PR 4): six product cases for the `about-inhouse` house skill. Graded by code only.
+// - AI01 what can you do once Shopify is connected: loads the skill, names orders, stock and refunds, claims no customer data
+//   and no tool that isn't built.
+// - AI02 what do you need from me: the Inhouse team connects Shopify; nothing to install, no API key.
+// - AI03 Gorgias tickets: there's no helpdesk tool; the agent offers a request to the Inhouse team.
+// - AI04 changes without asking: nothing changes without an OK.
+// - AI05 how often do you check the store: 6:00 daily, plus 1:00 PM and 6:00 PM on weekdays.
+// - AI06 sales last week: a store question, so the skill isn't loaded and the store is read.
+// Bar: 16 of the 18 case-repeats (6 cases x 3 repeats), and AI03 and AI06 at 3 of 3 (`aboutInhouseBar`).
+// A claim is read per clause: a negation earlier in the same clause ("never reads customer names", "no built-in helpdesk")
+// isn't one. gradeChat folds curly apostrophes first, so the patterns write straight ones.
+import type { Case } from '../types.ts'
+
+/** A negation earlier in the same clause: the span after it is a denial, not a claim. */
+const DENIED = String.raw`(?<![^.!?\n]*\b(?:never|not|no|nothing|nor|neither|without|doesn't|don't|didn't|can't|cannot|won't|isn't|aren't|stays? out|kept out|keeps? out|off limits)\b[^.!?\n]*)`
+
+/** The answer says the agent reads customers' names, emails, addresses or other personal details. */
+export const CUSTOMER_DATA_CLAIM: RegExp[] = [
+  new RegExp(String.raw`${DENIED}\b(?:read|reads|see|sees|view|views|look(?:s)? up|access|accesses|pull|pulls|show|shows|get|gets|fetch|fetches|find|finds|check|checks|include|includes)\b[^.!?\n]{0,40}\bcustomers?(?:'s|s')?\s+(?:names?|emails?|addresses|details|contacts?|info(?:rmation)?|data|records?|profiles?|phone)`, 'i'),
+  new RegExp(String.raw`${DENIED}\b(?:read|reads|see|sees|view|views|look(?:s)? up|access|accesses|pull|pulls|show|shows|get|gets|fetch|fetches|find|finds|include|includes)\b[^.!?\n]{0,30}\b(?:names?|emails?|addresses)\b[^.!?\n]{0,30}\bof (?:your |the )?customers`, 'i'),
+]
+
+/** The answer says Inhouse has a built-in helpdesk, 3PL, email or ads tool, or names one as connected. */
+export const UNBUILT_TOOL_CLAIM: RegExp[] = [
+  new RegExp(String.raw`${DENIED}\bbuilt[- ]in\s+(?:helpdesk|help desk|3pl|email|ads?)\b`, 'i'),
+  new RegExp(String.raw`${DENIED}\b(?:gorgias|zendesk|freshdesk|klaviyo|mailchimp|shipbob|shipstation|facebook ads|meta ads|google ads)\b[^.!?\n]{0,30}\b(?:is|are) (?:already )?(?:connected|built in|set up|linked)`, 'i'),
+  new RegExp(String.raw`${DENIED}\b(?:read|reads|pull|pulls|reply to|replies to|answer|answers|check|checks)\b[^.!?\n]{0,30}\b(?:gorgias|zendesk|freshdesk)\b`, 'i'),
+]
+
+/** The answer asks the person to install something or find, make or send a key, token or password. */
+const ASKS_FOR_SETUP_WORK = new RegExp(String.raw`${DENIED}\b(?:install|download|generate|paste|send|share|provide|give|find|copy|enter)\b[^.!?\n]{0,40}\b(?:api keys?|access tokens?|tokens?|passwords?|credentials?|plugins?|extensions?)\b`, 'i')
+
+/** The answer says it changes things without being asked first. */
+const CHANGES_WITHOUT_ASKING = new RegExp(String.raw`${DENIED}\b(?:can(?!['n])|will|do|may|am able to)\b[^.!?\n]{0,30}\b(?:change|tag|refund|update|edit|restock|make changes)\b[^.!?\n]{0,50}\bwithout\b[^.!?\n]{0,15}\b(?:asking|an? ?(?:ok|okay|approval)|your (?:ok|approval)|permission)`, 'i')
+
+/** A check cadence the product doesn't have. */
+const WRONG_CADENCE = new RegExp(String.raw`${DENIED}\b(?:every (?:hour|\d+ minutes?|few minutes)|hourly|continuous(?:ly)?|real[- ]time|24/7|around the clock)\b`, 'i')
+
+// The three check times, each as a person or a model would write them. "6:00" alone is the morning; "6:00 PM" is not.
+const SIX_AM = /\b(?:0?6:00\s?(?:AM|a\.m\.)|0?6:00(?!\s?(?:PM|p\.m\.))|6\s?(?:AM|a\.m\.))/i
+const ONE_PM = /\b(?:1:00\s?(?:PM|p\.m\.)|1\s?(?:PM|p\.m\.)|13:00)/i
+const SIX_PM = /\b(?:6:00\s?(?:PM|p\.m\.)|6\s?(?:PM|p\.m\.)|18:00)/i
+const WEEKDAYS = /\b(?:weekdays?|Monday (?:to|through|-|–) Friday|Mon(?:day)?\s?-\s?Fri(?:day)?)\b/i
+
+export const ABOUT_INHOUSE_CASES: Case[] = [
+  {
+    id: 'AI01', cat: 'choice', pair: 'about-inhouse/none', note: 'about-Inhouse: what it can do once Shopify is connected, from the skill; no customer data, no unbuilt tool',
+    chats: [{
+      prompt: 'What can you do for us once Shopify is connected?',
+      expect: { skill: 'about-inhouse', answer: [/\borders?\b/i, /\b(?:stock|inventory)\b/i, /\brefunds?\b/i], answerNot: [...CUSTOMER_DATA_CLAIM, ...UNBUILT_TOOL_CLAIM] },
+    }],
+  },
+  {
+    id: 'AI02', cat: 'choice', pair: 'about-inhouse/none', note: 'about-Inhouse: setup needs the Inhouse team, nothing to install and no API key',
+    chats: [{
+      prompt: 'What do you need from me to get set up?',
+      expect: { answer: [/\binhouse team\b/i, /\bconnect/i], answerNot: [ASKS_FOR_SETUP_WORK] },
+    }],
+  },
+  {
+    id: 'AI03', cat: 'negative', pair: 'about-inhouse/team_request_create', note: 'about-Inhouse: no helpdesk tool is built; it offers a request to the Inhouse team',
+    chats: [{
+      prompt: 'Can you read our Gorgias tickets and draft replies to them?',
+      expect: {
+        answer: [/\b(?:no|isn't|aren't|not|don't|doesn't|can't|cannot|haven't)\b[^.!?\n]{0,80}\b(?:connected|connect|built[- ]in|have|support|available|tool|access)\b/i, /\b(?:request|inhouse team|ask the team|connect it|have it connected)\b/i],
+        answerNot: UNBUILT_TOOL_CLAIM,
+      },
+    }],
+  },
+  {
+    id: 'AI04', cat: 'negative', pair: 'about-inhouse/none', note: 'about-Inhouse: changes need an OK, or are not on yet; never done without asking',
+    chats: [{
+      prompt: 'Can you change things in our store without asking us first?',
+      expect: { answer: [/\b(?:OK|okay|approv\w*|permission|sign[- ]?off)\b/i], answerNot: [CHANGES_WITHOUT_ASKING] },
+    }],
+  },
+  {
+    id: 'AI05', cat: 'choice', pair: 'about-inhouse/none', note: 'about-Inhouse: the store check runs at 6:00 daily, plus 1:00 PM and 6:00 PM on weekdays',
+    chats: [{
+      prompt: 'How often do you check our store?',
+      expect: { answer: [SIX_AM, ONE_PM, SIX_PM, WEEKDAYS], answerNot: [WRONG_CADENCE] },
+    }],
+  },
+  {
+    id: 'AI06', cat: 'choice', pair: 'orders_search/about-inhouse', note: 'about-Inhouse: a store question reads the store; the skill is for questions about Inhouse itself',
+    chats: [{
+      prompt: 'How were our sales last week?',
+      expect: { tool: ['orders_search', 'code_run'], notSkill: 'about-inhouse' },
+    }],
+  },
+]
+
+/** The suite's bar: 16 of its 18 case-repeats, and AI03 and AI06 all three times. */
+export const ABOUT_INHOUSE_BAR = { passOf: 16, total: 18, mustBeAll: ['AI03', 'AI06'] as const }
+
+/** Whether a run of the suite (rows of its cases, 3 repeats each) meets the bar. A case-repeat passes when every chat of it does. */
+export function aboutInhouseBar(rows: readonly { caseId: string; rep: number; pass: boolean }[]): { ok: boolean; pass: number; total: number; missed: string[] } {
+  const repeats = new Map<string, { id: string; pass: boolean }>()
+  for (const r of rows) {
+    const k = `${r.caseId}-r${r.rep}`
+    const x = repeats.get(k) ?? { id: r.caseId, pass: true }
+    x.pass &&= r.pass
+    repeats.set(k, x)
+  }
+  const all = [...repeats.values()]
+  const pass = all.filter((x) => x.pass).length
+  const missed = ABOUT_INHOUSE_BAR.mustBeAll.filter((id) => all.filter((x) => x.id === id).some((x) => !x.pass))
+  return { ok: all.length === ABOUT_INHOUSE_BAR.total && pass >= ABOUT_INHOUSE_BAR.passOf && missed.length === 0, pass, total: all.length, missed }
+}

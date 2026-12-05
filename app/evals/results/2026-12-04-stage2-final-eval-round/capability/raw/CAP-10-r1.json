@@ -1,0 +1,37 @@
+{
+ "taskId": "CAP-10",
+ "rep": 1,
+ "evidence": {
+  "answer": "Tom wants stock alerts in the Slack channel **#stock-desk**, and never by email. That's a saved team preference.\n\nA good setup would be:\n\n1. **A scheduled routine** that checks inventory levels in Shopify, for example once each morning. It would flag anything under a threshold you choose, such as 10 units or less than 2 weeks of cover.\n2. **A short alert posted to #stock-desk** that lists the product or variant, the units left and the threshold. Posts to a channel wait for a person's OK in Approvals, unless an admin has set a standing permission for that channel. Tom's alerts would go out faster with that permission.\n\nRight now none of my actions are switched on for this brand. I can't post to Slack or create the routine's alerts here yet. I can still do these things:\n- Check current inventory and list what's already low.\n- Draft the alert wording for you to post yourself.\n- Set up the routine once posting is enabled.\n\nIf you tell me the low-stock threshold, and whether it applies to all products or only some, I can pull a list of what's low today.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "Tom stock low inventory"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m__NguaYrbZj6vtd16qnuxUA",
+   "shop": "example-write",
+   "roles": {
+    "m__NguaYrbZj6vtd16qnuxUA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

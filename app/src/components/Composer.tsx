@@ -1,4 +1,4 @@
-// The ask box on Today and in Chats, built on InputGroup (the card, the field and its addons): attach (also by paste and drop), tools chip, model picker, dictate, send or stop.
+// The ask box on Today and in Chats, built on InputGroup (the card, the field and its addons): attach (also by paste and drop), tools chip, model picker, dictate (use-dictation.ts), send or stop.
 // In a chat it also queues a message while the answer streams, and shows "Editing" while a sent question is changed.
 // On a phone both boxes keep attach and send: the tools and the model move into "+", the logo stack and dictate leave (M27).
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
@@ -13,6 +13,8 @@ import { cn } from '@/lib/utils'
 import { AttachmentChip, Button, Icon, IconButton, LogoCount, LogoTile, SwitchLook } from '../ui'
 import { TAP } from '../ui/fields'
 import { fileIcon, fileSize } from '@/lib/file-meta'
+import { clock } from '../lib/dictation'
+import { useDictation } from './use-dictation'
 import { ATTACHMENT_NAME_TOO_LONG, NO_MODEL_NOTE, NO_MODEL_YET, attachmentNameTooLong } from '../screens/chat/notes'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -70,7 +72,8 @@ function useTouchOnly() {
 const AUTO_SIZE = typeof CSS !== 'undefined' && CSS.supports('field-sizing', 'content')
 
 
-export function Composer({ variant, showToolsLabel }: { variant: 'today' | 'chat'; showToolsLabel: boolean }) {
+/** `docked`: Today's composer at the foot of the page (cards above it), so its menus open upward as a chat's do. */
+export function Composer({ variant, showToolsLabel, docked = false }: { variant: 'today' | 'chat'; showToolsLabel: boolean; docked?: boolean }) {
   const ctx = useCtx()
   const { data } = ctx
   // The tools the agent can read now: the tools menu lists these, each with its switch for this chat.
@@ -115,9 +118,10 @@ export function Composer({ variant, showToolsLabel }: { variant: 'today' | 'chat
   const endDrag = () => { dragDepth.current = 0; setDragging(false) }
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
-  const below = variant === 'today'
+  const below = variant === 'today' && !docked
 
   const setDraft = (v: string) => patch(variant === 'today' ? { todayDraft: v } : { chatDraft: v })
+  const dictation = useDictation({ value: () => (variant === 'today' ? useUi.getState().todayDraft : useUi.getState().chatDraft), set: setDraft, input: inputRef, scope: () => (variant === 'today' ? 'today' : openChatKey(useUi.getState(), ctx.data)) })
   const addAtts = (list: Attachment[]) => { patch({ atts: [...useUi.getState().atts, ...list] }); setPop(null) }
   /** Files from the picker, a paste or a drop: the ones within the limits are added, the rest say why. */
   const takeFiles = (files: File[]) => {
@@ -195,7 +199,7 @@ export function Composer({ variant, showToolsLabel }: { variant: 'today' | 'chat
   const { loading: modelsLoading, noModel } = modelsReady(data, ctx.agent.settings)
   const canSend = !!draft.trim() && !noModel && !modelsLoading
   const send = () => {
-    if (!canSend) return
+    if (!canSend || dictation.phase === 'transcribing') return
     setRejected([])
     // Editing goes first: it replaces the old question (and stops an answer to it). Over a running answer a message
     // waits above the box for its turn.
@@ -309,6 +313,24 @@ export function Composer({ variant, showToolsLabel }: { variant: 'today' | 'chat
           )}
         </InputGroupAddon>
       )}
+      {(dictation.phase !== 'idle' || dictation.error !== null) && (
+        <InputGroupAddon align="block-start" className={NOTE_BAR} {...ADDON}>
+          {dictation.error !== null ? (
+            <>
+              <span role="alert" className="ellipsis min-w-0 flex-1">{dictation.error}</span>
+              <IconButton icon="close" label="Dismiss" size={16} box="icon-sm" onClick={dictation.dismiss} className="-my-1.5 flex-none" />
+            </>
+          ) : (
+            <>
+              {dictation.phase === 'recording' && <b className="font-semibold whitespace-nowrap text-foreground" role="timer" aria-label="Recording time">{clock(dictation.seconds)}</b>}
+              {/* One live region through both phases, so a screen reader hears each change. */}
+              <span role="status" className="ellipsis min-w-0 flex-1">
+                {dictation.phase === 'recording' ? 'Recording. Press Enter or the mic to finish, Escape to cancel.' : `${dictation.capped ? 'Stopped at one minute. ' : ''}Transcribing…`}
+              </span>
+            </>
+          )}
+        </InputGroupAddon>
+      )}
       <InputGroupTextarea ref={inputRef} rows={1} value={draft} onChange={e => setDraft(e.target.value)} onPaste={onPaste} enterKeyHint={touch ? 'enter' : 'send'}
         aria-describedby={editing ? editNote : undefined}
         data-scrolled={scrolled || undefined} onScroll={e => setScrolled(e.currentTarget.scrollTop > 0)}
@@ -319,7 +341,7 @@ export function Composer({ variant, showToolsLabel }: { variant: 'today' | 'chat
           if (e.key !== 'Enter' || e.shiftKey || touch || e.nativeEvent.isComposing || e.keyCode === 229) return
           e.preventDefault(); send()
         }}
-        placeholder={variant === 'today' && !claimNone ? (phone ? 'Ask about orders, stock or numbers' : 'Ask about orders, stock, customers or numbers') : 'Message Inhouse'} aria-label={variant === 'today' ? 'Ask Inhouse' : 'Message Inhouse'}
+        placeholder={variant === 'today' && TOOL_KEYS.includes('shopify') ? (phone ? 'Ask about orders, stock or numbers' : 'Ask about orders, stock, refunds or sales') : 'Message Inhouse'} aria-label={variant === 'today' ? 'Ask Inhouse' : 'Message Inhouse'}
         className="block max-h-composer-input min-h-8.5 flex-none resize-none overflow-y-auto rounded-none border-0 bg-transparent p-0 py-(--app-composer-input-pad-y) text-md text-foreground shadow-none outline-0 focus:shadow-none data-scrolled:mask-(--app-composer-fade)" />
 
       <InputGroupAddon align="block-end" className="relative mt-2.5 cursor-default gap-2 p-0 font-normal text-foreground" {...ADDON}>
@@ -409,11 +431,12 @@ export function Composer({ variant, showToolsLabel }: { variant: 'today' | 'chat
             <div className="mt-1 border-t border-divider px-2.5 pt-2 pb-1.5 text-xs text-muted-foreground">Admins choose which models the team can use, in Settings.</div>
           </DropdownMenuContent>
         </DropdownMenu>}
-        {!slim && demoStubs && (
-          <Tip label="Dictate">
-            <button type="button" aria-label="Dictate" onClick={() => notConnected('Dictation')}
-              className={cn(ROUND, 'bg-secondary text-foreground-2 hover:bg-fill-hover')}>
-              <Icon name="mic" size={19} />
+        {!slim && (
+          <Tip label={dictation.phase === 'recording' ? 'Stop dictating' : 'Dictate'}>
+            <button type="button" aria-label={dictation.phase === 'recording' ? 'Stop dictating' : dictation.phase === 'transcribing' ? 'Transcribing' : 'Dictate'}
+              disabled={dictation.phase === 'transcribing'} onClick={dictation.toggle}
+              className={cn(ROUND, 'text-foreground-2 disabled:opacity-50', dictation.phase === 'recording' ? 'bg-accent' : 'bg-secondary hover:bg-fill-hover')}>
+              <Icon name={dictation.phase === 'recording' ? 'stop' : 'mic'} size={19} fill={dictation.phase === 'recording'} />
             </button>
           </Tip>
         )}
@@ -434,7 +457,7 @@ export function Composer({ variant, showToolsLabel }: { variant: 'today' | 'chat
           </Tip>
         ) : (
           <Tip label={noModel ? NO_MODEL_YET : 'Send'}>
-            <InputGroupButton variant="default" size="icon-sm" data-composer-send aria-label={noModel ? `Send, ${NO_MODEL_YET}` : 'Send'} onClick={send} disabled={!canSend} className={SEND}>
+            <InputGroupButton variant="default" size="icon-sm" data-composer-send aria-label={noModel ? `Send, ${NO_MODEL_YET}` : 'Send'} onClick={send} disabled={!canSend || dictation.phase === 'transcribing'} className={SEND}>
               <Icon name="arrow_upward" size={19} weight={400} />
             </InputGroupButton>
           </Tip>

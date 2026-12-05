@@ -1,0 +1,50 @@
+{
+ "row": {
+  "caseId": "Q02",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "**Reminder: holiday return window**\n\nTeam, here is our return policy as we head ",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 5553,
+   "cacheReadTokens": 29918,
+   "outputTokens": 331,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_KdHdP1Bx7DdkjtQ8z4iJ-w",
+  "askedAs": "eval-47417955801-1-q02-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 5553,
+   "cacheReadTokens": 29918,
+   "outputTokens": 331,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "**Reminder: holiday return window**\n\nTeam, here is our return policy as we head ",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "2639f741196ae4e95802dd6122b1dd35445c83bf8aebf5a1841f3cec3f02e251",
+    "inputExcerpt": "{\"query\":\"return window policy\"}"
+   }
+  ]
+ }
+}

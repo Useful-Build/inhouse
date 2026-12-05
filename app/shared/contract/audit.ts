@@ -69,6 +69,8 @@ export const AuditActionSchema = z.enum([
   // lines with the connection's account id (`mcp:<slug>`).
   'connection.prepared', 'connection.changed', 'connection.trusted', 'connection.credential', 'connection.tools_confirmed',
   'connection.tool_changed', 'connection.removed',
+  // Stage 2 S-40 (PR #915 round 2): a member's card the mark "members can approve" no longer covers went to the admins.
+  'action.handed_over',
 ])
 export type AuditAction = z.infer<typeof AuditActionSchema>
 
@@ -167,7 +169,7 @@ export const ConnectorAccountIdSchema = z.string().regex(/^[a-z]+(:[a-z0-9-]{1,4
 /** `ok`, or one of the hub's closed error codes (app/hub/index/contract.ts `HubErrorCode`), never upstream text. */
 export const ConnectOutcomeSchema = z.enum([
   'ok', 'invalid_args', 'unknown_tool', 'write_refused', 'not_configured', 'credentials_rejected', 'scope_mismatch',
-  'key_unavailable', 'upstream_unavailable', 'upstream_rejected', 'upstream_version_mismatch', 'rate_limited',
+  'key_unavailable', 'upstream_unavailable', 'upstream_rejected', 'upstream_malformed', 'upstream_version_mismatch', 'rate_limited',
   'result_too_large', 'internal', 'state_invalid', 'workspace_mismatch', 'connect_stale', 'connect_refused', 'paused',
   // Stage 1 M4 (M4-A)
   'needs_key', 'definition_changed', 'needs_input', 'leak', 'client_fault', 'not_built', 'connections_off',
@@ -451,6 +453,12 @@ const otherLines = [
    * M3, N22): the batch item's position, for a batch resolved item by item.
    */
   line('action.resolved', { actionId: ActionIdSchema, outcome: ActionResolutionSchema, released: z.boolean(), item: z.number().int().min(1).max(500).optional() }),
+  /**
+   * Stage 2 S-40 (PR #915 round 2): a member's card for a connected tool's write went to the admins, because the mark
+   * "members can approve" no longer covers it (the mark changed, the asker was demoted, or it lapsed back to waiting
+   * after either). The line's request names what moved it. Its id only.
+   */
+  line('action.handed_over', { actionId: ActionIdSchema }),
   /** `askedOf`: the chat's owner, the routine's creator, or every admin (a routine whose creator is gone). No member id. */
   line('question.asked', { questionId: QuestionIdSchema, askedOf: z.enum(['owner', 'creator', 'admins']), options: z.number().int().min(2).max(4) }),
   line('question.answered', { questionId: QuestionIdSchema }),

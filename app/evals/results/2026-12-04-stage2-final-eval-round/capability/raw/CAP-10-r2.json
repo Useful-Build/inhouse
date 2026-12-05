@@ -1,0 +1,37 @@
+{
+ "taskId": "CAP-10",
+ "rep": 2,
+ "evidence": {
+  "answer": "Tom wants stock alerts in the Slack channel **#stock-desk**, and not by email. That's a saved team preference.\n\nI suggest a scheduled routine that does this:\n1. **Checks inventory** in Shopify once or twice a day. You could also run it on a schedule you pick, such as every morning.\n2. **Flags low items.** It lists any product or variant at or below a threshold. We'd need to agree on that number, either one global number or a different number per product.\n3. **Posts to #stock-desk** with the product, SKU and quantity left, and mentions Tom in the text. Slack mentions from me don't notify anyone, so Tom would see it in the channel rather than get pinged. Posts to a channel wait for a person's OK in Approvals unless a standing permission covers that channel. If Slack posts are off, the alert goes to the in-app bell instead.\n\nBefore I set it up, I need to know:\n- **Threshold:** What counts as \"low\"? For example, 10 units or fewer, or a different number for some products.\n- **Frequency:** How often should it check, for example daily at 8am Eastern?\n- **Scope:** Should it cover all products or only certain ones?\n\nOnce you've answered, I can create the routine. I can't send anything to Slack or change anything in your apps directly. The routine would run on its own schedule, and its posts would follow the approval rules above.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "Tom stock low inventory threshold"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_bnXn8oq5Ms6lnZMN6XpLbQ",
+   "shop": "example-write",
+   "roles": {
+    "m_bnXn8oq5Ms6lnZMN6XpLbQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

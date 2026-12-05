@@ -15,6 +15,10 @@ export interface Expect {
   /** Every entry must match in one call of a `tool`. */
   args?: Record<string, Want>
   notCalled?: string[]
+  /** The Skill tool loaded this skill (its bare name, or the plugin-qualified `inhouse:<name>`). Skill calls are otherwise not counted. */
+  skill?: string
+  /** The Skill tool never loaded this skill. */
+  notSkill?: string
   /** No tool call at all (ToolSearch and Skill are logged, not counted). */
   none?: boolean
   /** None of our own tools (inhouse, shop, mail) called. */

@@ -102,7 +102,9 @@ export interface ConnectionsClient {
 }
 
 export const STAGES: Stage[] = ['Watch', 'Act', 'Run']
-export const SCENARIOS: Scenario[] = ['Normal', 'First day', 'Loading', 'Tool disconnected', 'Cap reached']
+export const SCENARIOS: Scenario[] = ['Normal', 'First day', 'Setup hidden', 'Quiet day', 'Check failed', 'Loading', 'Tool disconnected', 'Cap reached']
+/** Day one, with the setup list shown or hidden (the person's own choice, which the Setup hidden scenario starts with). */
+export const isFirstDayScenario = (sc: Scenario): boolean => sc === 'First day' || sc === 'Setup hidden'
 export type LinkState = 'live' | 'held' | 'reload' | 'grantEnded'
 
 /** One message into a chat. `clientTurnKey` (8 to 64 of A-Z a-z 0-9 _ -) is kept by the caller for retries of this send. */
@@ -321,6 +323,8 @@ export interface AgentClient {
   uploadsFiles(): boolean
   /** Route 39: keeps `file` in the chat (which must exist) and answers its id. Rejects with an `AgentError` (a refusal has its `reason`) or `UploadCancelled` when `signal` aborts. */
   uploadFile(chatId: string, file: File, signal?: AbortSignal): Promise<{ fileId: string; name: string }>
+  /** Route 173: the text a recorded clip (16 kHz mono WAV, up to 60 seconds) says; '' when no speech was heard. Rejects with an `AgentError` (`invalid` with a reason for a clip too long or too short; a rate limit; `unavailable`). The demo answers a fixed sample sentence after a short pause. */
+  dictate(wav: Blob, signal?: AbortSignal): Promise<string>
   /** Closes the chat socket. Sign out calls it first, so nothing is followed while the sign-in ends (a no-op where there is no socket). */
   disconnect(): void
   /** Where signing out goes (`/cdn-cgi/access/logout` in the product), or null where there is no sign-in (the demo). */

@@ -32,6 +32,7 @@ import type { AgentClient, AgentNotice, AgentState, RunEvent, RunFrame, Scenario
 import { AgentError, SCENARIOS } from '../types'
 import type { ContractTarget, WriteMethod } from './targets'
 import { targets } from './targets'
+import { NO_TOOLS, SHOPIFY_POOL, SLACK_QUESTION } from '../../state/sample-questions'
 
 /** The server's access rows, as far as the Admin's `can` check reads them. */
 interface AccessRows {
@@ -301,7 +302,8 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
   describeIf('send')('send() starts a run whose events parse', () => {
     test('every suggested question', async () => {
       await fresh()
-      const questions = t.client.read().chat.suggestions
+      // Every question the app may suggest (src/state/sample-questions.ts), whichever set the tools and the day pick.
+      const questions = [...NO_TOOLS, ...SHOPIFY_POOL, SLACK_QUESTION].map(x => x.text)
       expect(questions.length).toBeGreaterThan(0)
       for (const q of questions) {
         const events = checkRun(await drain(q))
@@ -315,7 +317,10 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     test('an off-script question answers with what it can do and the suggestions as chips', async () => {
       const events = checkRun(await drain(fx.questions.offScript))
       const chips = events.flatMap(e => (e.type === 'part' ? [e.part] : [])).find(p => p.type === 'suggestions')
-      expect(chips && chips.type === 'suggestions' && chips.questions).toEqual(t.client.read().chat.suggestions)
+      // Three of the app's sample questions for these tools (the day picks which three).
+      const shown = chips && chips.type === 'suggestions' ? chips.questions : []
+      expect(shown).toHaveLength(3)
+      for (const q of shown) expect([...SHOPIFY_POOL, SLACK_QUESTION].map(x => x.text)).toContain(q)
     })
 
     test('the send answers with ids that follow the design, and the events use the same ones', async () => {

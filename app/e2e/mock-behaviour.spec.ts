@@ -4,7 +4,7 @@
 // the report, and an unknown link says so. Screenshots of each answer go to the report.
 import { expect, fxFor, test } from './support/fx.js'
 import { routeReady } from './support/clients/mock.js'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { settleAnimations } from './support/settle-animations.js'
 
 async function start(page: Page, hash = '#/today') {
@@ -18,6 +18,20 @@ const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 const msgs = (page: Page) => log(page).locator('[data-chat-msg]')
 const stop = (page: Page) => page.locator('[data-composer]').getByRole('button', { name: 'Stop', exact: true })
 const routineCards = (page: Page) => log(page).getByText('Created routine')
+/**
+ * The Shopify sample questions an off-script answer offers as chips (src/state/sample-questions.ts), each with the first
+ * sentence of its sample answer (sample-answers.json), written out: a spec reads no app module.
+ */
+const ANSWERS: Record<string, string> = {
+  'What changed in sales this week against last week, and which products drove it?': 'Sales were $48,260 in the last 7 days, up 8.4% on the $44,520 the week before.',
+  'Which products will sell out in the next 14 days at the current pace?': 'Two will.',
+  'Which paid orders have waited longest to ship, and what are they worth?': "23 paid orders haven't shipped.",
+  'How has average order value moved month on month over the last six months?': 'Average order value rose from $71 in June to $84 in November.',
+  "Which products haven't sold in the last 60 days, and how much stock do they hold?": "Four products haven't sold in 60 days.",
+  'Which products were refunded most in the last 30 days, and what reasons did customers give?': 'The Trail Shell Jacket was refunded most: 27 times in the last 30 days, 19 of them in size M.',
+}
+const SHOPIFY_POOL = Object.keys(ANSWERS)
+const suggestions = (answer: Locator) => answer.getByRole('button').filter({ hasText: new RegExp(`^(${SHOPIFY_POOL.map(q => q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`) })
 /** Asks from Today and waits for the answer to finish. */
 async function askFromToday(page: Page, q: string) {
   await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(q)
@@ -270,7 +284,7 @@ test('Mock: an off-script question gets the "can\'t answer from your tools" answ
   // The D8 words: what it can't answer, then the six tools by name. One card per answer (D2): the suggested questions
   // sit as chips inside the same card, after the text.
   const answer = msgs(page).last()
-  await expect(answer.getByRole('button', { name: 'Which orders are stuck over 3 days?' })).toBeVisible()
+  await expect(suggestions(answer)).toHaveCount(3)
   await expect(answer).toContainText("can't answer that from your tools yet")
   await expect(answer).toContainText('Shopify, Amazon, ShipBob, Xero, Gorgias and Meta Ads')
   await expect(log(page)).not.toContainText(/\bdemo\b|\bmock\b/i)
@@ -281,10 +295,17 @@ test('Mock: an off-script question gets the "can\'t answer from your tools" answ
 test('Mock: the off-script answer offers the suggested questions as chips, and a chip asks it', async ({ page }) => {
   await start(page)
   await askFromToday(page, 'What is the weather like in Lisbon?')
-  const chip = log(page).getByRole('button', { name: 'Which orders are stuck over 3 days?' })
+  // The chips are the sample questions (src/state/sample-questions.ts), turning by date, so the first one is read here.
+  const chip = suggestions(msgs(page).last()).first()
   await expect(chip).toBeVisible()
+  const question = (await chip.textContent())!
   await chip.click()
-  await expect(log(page).getByText('3 orders · $556')).toBeVisible({ timeout: 15_000 })
+  await expect(msgs(page).filter({ hasText: question })).not.toHaveCount(0)
+  await expect(stop(page)).toHaveCount(0, { timeout: 15_000 })
+  // Each sample question has its own answer, never the off-script one again.
+  expect(ANSWERS[question], `a chip that isn't a sample question: ${question}`).toBeDefined()
+  await expect(msgs(page).last()).toContainText(ANSWERS[question]!)
+  await expect(msgs(page).last()).not.toContainText("can't answer that from your tools yet")
   await shot(page, 'mock-off-script-chips')
 })
 
@@ -329,7 +350,7 @@ test('Links: First day picked with a sample chat open falls back quietly, with n
 test("Links: an unknown page, tool, settings tab or chat lands where it did and says so; #/chats doesn't", async ({ page }) => {
   await page.clock.install() // time keeps flowing; runFor adds app time on top, so no real sleep
   await start(page, '#/nope')
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('3 left to approve today.')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('3 things need you today.')
   await expect(page.locator('[data-toast]').filter({ hasText: "That page doesn't exist. You're on Today." })).toBeVisible()
   await shot(page, 'links-unknown-page')
 

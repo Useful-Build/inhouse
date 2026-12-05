@@ -4,6 +4,7 @@ import { expect, fxFor, test } from './support/fx.js'
 import type { Locator, Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { atRest } from './states.js'
+import { settleAnimations } from './support/settle-animations.js'
 
 const OUT = process.env.VERIFY_DIR ?? 'e2e-artifacts'
 // The demo has no Notifications, Stage and plan, Who approves what or Run limits page since decision A13 (option B).
@@ -113,18 +114,12 @@ for (const width of [1440, 390]) {
       await shot(page, 'dropdown-widest')
     })
 
-    test('Today picker, account menu, composer menus and message menu fit', async ({ page }) => {
+    test('Today, account menu, composer menus and message menu fit', async ({ page }) => {
       test.setTimeout(120_000)
       await start(page, '#/today')
-      // A phone has no sort on Today (one list, most urgent first): the picker is checked at desktop width.
+      // Today has no sort (Today redesign, build 1): one list, urgent first, then newest.
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-      if (phone) {
-        await expect(page.getByRole('combobox', { name: /^Sort cards/ })).toHaveCount(0)
-      } else {
-        await page.getByRole('combobox', { name: /^Sort cards/ }).click()
-        await fits(page.getByRole('listbox', { name: 'Sort cards' }), 'Today sort')
-        await page.keyboard.press('Escape')
-      }
+      await expect(page.getByRole('combobox', { name: /^Sort cards/ })).toHaveCount(0)
 
       // On a phone the composer is slim: Tools read and Model live inside "+" (Attach), so only that one opens.
       const composerMenus = phone ? [['Attach', 'attach']] as const : [['Attach', 'attach'], ['Tools read', 'tools'], ['Model', 'model']] as const
@@ -148,7 +143,12 @@ for (const width of [1440, 390]) {
       await page.mouse.click(width - 5, 5)
 
       await page.evaluate(() => { location.hash = '#/chats/refunds' })
-      await page.getByRole('button', { name: 'More' }).first().click({ force: true })
+      // The message's own row, hovered the way a person reaches it, then a plain click (no `force`: the click must find
+      // the button visible, still and uncovered).
+      const message = page.locator('[data-chat-msg]').filter({ has: page.getByRole('button', { name: 'More', exact: true }) }).first()
+      await message.hover()
+      await settleAnimations(page)
+      await message.getByRole('button', { name: 'More', exact: true }).click()
       await fits(page.getByRole('menu', { name: 'Message actions' }), 'message actions menu')
     })
   })

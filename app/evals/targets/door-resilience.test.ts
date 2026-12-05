@@ -296,7 +296,12 @@ const gone = async (pid: number) => {
   if (!isGone()) console.error(`pid ${pid} is still there, state ${stateOf(pid)}`)
   return isGone()
 }
-const childOf = (pidFile: string) => Number(readFileSync(pidFile, 'utf8'))
+const childOf = (pidFile: string) => {
+  const text = readFileSync(pidFile, 'utf8').trim()
+  // Fail loud on an empty or partial file: Number('') is 0, our own process group, which `gone` would wait on for good.
+  if (!/^[1-9]\d*$/.test(text)) throw new Error(`pid file ${pidFile} holds ${JSON.stringify(text)}, not a pid`)
+  return Number(text)
+}
 /** The run in miniature (fixtures/wrangler-holder.ts), in its own process group, as a job runner starts one. */
 const holder = (bin: string, pidFile: string, mode: 'wait' | 'exit' | 'shield') => {
   const p = spawn(process.execPath, [path.join(import.meta.dirname, 'fixtures/wrangler-holder.ts'), bin, pidFile, mode], { stdio: ['ignore', 'pipe', 'inherit'], detached: true })
