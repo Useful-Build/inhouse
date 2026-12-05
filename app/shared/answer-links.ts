@@ -297,14 +297,23 @@ const DROPPED_PERCENT = /%[-_0]?(?![-_0])[^aAbBcdefgGHIjLmMpqQsSuUVwWxXyYZ%\s]/
  */
 const unreadable = (text: string, plain: readonly string[]) =>
   plain.some(hardTag) || wordSemicolon(text) || plain.some(view => view.includes('axisFormat') && DROPPED_PERCENT.test(view))
-/** A line break a label draws: `<br>`, a flowchart's own `\n`, or a label written over two lines. */
-const LABEL_BREAK = /<br\s*\/?>|\\n|\r?\n[ \t]*/gi
+/** A line break a label draws apart from a new line: `<br>` and a flowchart's own `\n`. */
+const LABEL_BREAK = /<br\s*\/?>|\\n/gi
+/** Where a label can end: read through a break, a run goes on past it into the diagram's own syntax. */
+const LABEL_END = /["'`\])}|<>]/
+/**
+ * `view` read through its line breaks. Mermaid trims each row it draws, so the spaces beside a break go with it. A row
+ * that ends where a label can end is a line of the diagram, not half an address: it stays apart from the next.
+ */
+const throughBreaks = (view: string) =>
+  view.replace(LABEL_BREAK, '\n').split(/\r?\n/).map(row => row.trim()).map(row => (LABEL_END.test(row.slice(-1)) ? `${row} ` : row)).join('')
 /**
  * A diagram's text as Mermaid can draw it (`plain`), each reading also with `DIAGRAM_MARKUP` taken out (`views`): its
  * own entity codes and markers decoded; then character references too (its sanitizer reads a label as HTML); then
  * YAML, JSON and quoted string escapes; then codes, markers and references once more; then directives and tags taken
- * out. `broken`: two of them read through line breaks. Mermaid draws a label's words in the figure, not the source, so
- * these are read beside the source itself (FEATURE_MAP.md S-26).
+ * out. `broken`: the codes decoded, the references decoded and the last, each with directives and tags taken out, read
+ * through line breaks (`throughBreaks`). Mermaid draws a label's words in the figure, not the source, so these are read
+ * beside the source itself (FEATURE_MAP.md S-26).
  */
 function diagramViews(text: string): { plain: string[]; views: string[]; broken: string[] } {
   const coded = text.replace(DIAGRAM_CODE, diagramCode).replace(DIAGRAM_MARKER, markerText)
@@ -312,10 +321,14 @@ function diagramViews(text: string): { plain: string[]; views: string[]; broken:
   const escaped = referenced.replace(DIAGRAM_ESCAPE, escapeText)
   // An escape can spell a code or a marker (`\uFB02...`): Mermaid reads the escape first and the marker last.
   const again = escaped.replace(DIAGRAM_CODE, diagramCode).replace(DIAGRAM_MARKER, markerText).replace(LOOSE_REFERENCES, referenceText)
-  const cut = again.replace(DIAGRAM_DIRECTIVE, '').replace(/<br\s*\/?>/gi, '\n').replace(DIAGRAM_TAG, '')
+  const untagged = (view: string) => view.replace(DIAGRAM_DIRECTIVE, '').replace(/<br\s*\/?>/gi, '\n').replace(DIAGRAM_TAG, '')
+  const cut = untagged(again)
   const plain = [coded, referenced, escaped, again, cut]
   // Read through a line break too: the figure draws an address broken over two rows as it draws one it wrapped itself.
-  return { plain, views: plain.flatMap(view => [view, view.replace(DIAGRAM_MARKUP, '')]), broken: [referenced, cut].map(view => view.replace(LABEL_BREAK, '')) }
+  // Before the escapes too: they read a flowchart's own `\n` (`h\n<a>ttps:` draws `https:`) and a `\` that ends a row
+  // (`https:\` then `e.test`) as escapes, and a label that isn't HTML draws a reference as written (`&#x2f4815`). A tag
+  // it doesn't list removes the diagram (`unreadable`), so a reading that keeps the tags adds nothing.
+  return { plain, views: plain.flatMap(view => [view, view.replace(DIAGRAM_MARKUP, '')]), broken: [untagged(coded), untagged(referenced), cut].map(throughBreaks) }
 }
 /**
  * Inline markup the chat draws nothing for: emphasis and strikethrough marks, an autolink's brackets, and a code span's
@@ -810,20 +823,38 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
       // A diagram draws its labels with Mermaid's own decoding (`diagramViews`): an address there is a place over the
       // whole block, so the block goes when one leaks (the chat would draw the rest of the figure around a hole).
       if (node.type === 'code' && typeof node.value === 'string' && typeof node.lang === 'string' && node.lang.toLowerCase() === DIAGRAM_LANGUAGE) {
-        // Each character is read about 64 times: 17 passes build the readings, 16 test them for the web, 15 read the
-        // scheme (5 readings, 3 words), and about 16 are the unreadable tests.
-        charge(64 * node.value.length)
+        // Each character is read about 72 times: 24 passes build the readings (each read through breaks takes about
+        // four), 17 test them for the web, 15 read the scheme (5 readings, 3 words), and about 16 are the unreadable tests.
+        charge(72 * node.value.length)
         const { plain, views, broken } = diagramViews(node.value)
         const forms: AddressForm[] = []
         for (const view of views) {
           if (!WEB.test(view)) continue
           for (const l of bareSpans(view, charge)) forms.push(...formsAt(l, view.slice(l.start, l.end)))
         }
-        // Read through a break, an address that doesn't parse joins two rows that aren't one (`"]` then the next line's
-        // node): the figure draws no address there, so only the ones that parse are checked.
+        // Read through a break, a run can go on past its label: into the diagram's syntax (`"]-->B`), or across rows of
+        // the diagram that aren't one label. One that doesn't parse is read again to where its label can end; one that
+        // still doesn't joins two rows the figure draws apart, so it is left out (a jammed run's is kept: fail closed).
         for (const view of broken) {
           if (!WEB.test(view)) continue
-          for (const l of bareSpans(view, charge)) forms.push(...formsAt(l, view.slice(l.start, l.end)).filter(f => f.url !== null))
+          for (const l of bareSpans(view, charge)) {
+            const spelling = view.slice(l.start, l.end)
+            const jammed = l.jammed === true
+            // Joined rows make one run of many lines, so a jammed run is read here address by address, each to the next
+            // one's start.
+            if (jammed) charge(spelling.length)
+            for (const piece of jammed ? spelling.split(/(?=https?:|www\.)/i) : [spelling]) {
+              if (/^(?:https?:|www\.)[^\p{L}\p{N}]*$/iu.test(piece)) continue
+              const read = formsFor(piece)
+              if (read.every(f => f.url !== null)) {
+                forms.push(...read)
+                continue
+              }
+              const end = piece.search(LABEL_END)
+              const toEnd = end > 0 ? formsFor(piece.slice(0, end)) : read
+              forms.push(...(jammed ? toEnd : toEnd.filter(f => f.url !== null)))
+            }
+          }
         }
         // Where Mermaid's order or HTML's parser decides what is drawn, the diagram can't be read: it is removed (fail
         // closed) rather than read one more way.

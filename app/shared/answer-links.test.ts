@@ -668,6 +668,34 @@ describe('a Mermaid diagram is read as Mermaid draws its labels', () => {
       expect(await cleanAnswerLinks(diagram(label), orderLeaks), label).toEqual({ text: removed, removed: 1 })
     }
   })
+  // Fable's delta check of #953: Mermaid trims each row it draws and draws a label's rows as one text, so the reading
+  // goes through the spaces beside a break, past the diagram's syntax glued after a label, and through a jammed run.
+  it.each([
+    ['the token in the host, the syntax glued after the label', fenced(`flowchart LR\n  A["https://4815\n  1623.${OUT_HOST}"]-->B[Done]`)],
+    ['the token in the host, an unquoted label', fenced(`flowchart LR\n  A[https://4815\n  1623.${OUT_HOST}]-->B[Done]`)],
+    ['many clean addresses jam the run, one a row', fenced(`flowchart LR\n  A["${Array.from({ length: JAMMED_MAX + 1 }, (_, i) => `https://ok.example.test/${i}`).join('\n  ')}\n  https://${OUT_HOST}/?d=4815\n  1623"] --> B[Done]`)],
+    ['a space before <br/>', diagram(`https://${OUT_HOST}/?d=4815 <br/>1623`)],
+    ['a tab before <br/>', diagram(`https://${OUT_HOST}/?d=4815\t<br/>1623`)],
+    ['a space before a flowchart\'s own \\n', diagram(`https://${OUT_HOST}/?d=4815 \\n1623`)],
+    ['a space before a new line', diagram(`https://${OUT_HOST}/?d=4815 \n  1623`)],
+    ['a flowchart\'s own \\n beside a tag, in the scheme', diagram(`h\\n<a>ttps://${OUT_HOST}/?d=${NUMBER}`)],
+    ['a backslash ends the row, a reference with no semicolon after (CI on main, seed 1268031482)', diagram(`https:\\\n  e.test&#x2f48151623`)],
+  ])('a label\'s line break read as Mermaid draws it: %s', async (_, text) => {
+    expect(await cleanAnswerLinks(text, orderLeaks)).toEqual({ text: removed, removed: 1 })
+  })
+  it('a label\'s line breaks in an ordinary chart keep its diagram: steps over two rows, clean addresses one a row', async () => {
+    for (const source of [
+      'flowchart LR\n  A["Step 1<br/>Check stock"]-->B["Order #4410<br/>paid"]',
+      'flowchart LR\n  A["Docs<br/>https://trailgear.example.test/bottles"]-->B[Done]',
+      'flowchart LR\n  A["https://trailgear.example.test/bottles <br/>more"] --> B[Done]',
+      'flowchart LR\n  A["https://trailgear.example.test\n  more"]-->B[Done]',
+      `flowchart LR\n  A["${Array.from({ length: JAMMED_MAX + 4 }, (_, i) => `https://trailgear.example.test/${i}`).join('\n  ')}"]-->B[Done]`,
+      `flowchart LR\n  A["${Array.from({ length: JAMMED_MAX + 4 }, (_, i) => `www.shop${i}.example.test`).join('\n  ')}"] --> B[Done]`,
+      'flowchart LR\n  A[https://trailgear.example.test]\n  A-->B\n  B-->C\n  C-->D',
+    ]) {
+      expect(await cleanAnswerLinks(fenced(source), orderLeaks), source).toEqual({ text: fenced(source), removed: 0 })
+    }
+  })
   it('read through a break, two lines that make no address keep their diagram: a clean address ends one, a message starts the next', async () => {
     // Joined, `shop.example.testBob->>Alice:` is no host: the figure draws no such address, so it isn't held unreadable.
     for (const source of ['sequenceDiagram\n  Alice->>Bob: https://shop.example.test\n  Bob->>Alice: ok', 'flowchart LR\n  A["https://shop.example.test"] --> B["Done"]\n  B["Done"] --> C["x"]']) {
