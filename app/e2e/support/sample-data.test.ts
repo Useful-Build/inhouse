@@ -4,7 +4,7 @@
 // One check is new: no text a person reads names a stage (e2e/demo-no-stages.spec.ts walked the rendered demo for it; the
 // product's own walk is e2e/real/no-stages.spec.ts).
 import { expect, test } from 'vitest'
-import { mockSource, sampleFiles, sampleJson as json } from './sample-reads.js'
+import { demoCodeText, mockSource, sampleFiles, sampleJson as json } from './sample-reads.js'
 import { stepOf } from '../../shared/step-label.ts'
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -252,4 +252,12 @@ test('Data: no text a person reads names a stage ("Watch", "Act", "Run", "stage"
   // "Run now" (a routine's button) is an action, not the stage.
   const named = personText().filter(([, , t]) => /\b(Watch|Act|Run)\b(?! now)/.test(t) || /\bstages?\b/i.test(t))
   expect(named.map(([f, p, t]) => `${f} ${p}: ${t.slice(0, 80)}`)).toEqual([])
+})
+
+test('Data: no text written in the demo agent\'s code or the demo switches names a stage either (decision A13)', () => {
+  const texts = demoCodeText()
+  expect(texts.length, 'the demo code was read').toBeGreaterThan(200)
+  // Not shown to a person: the sample data's own `stage` key, and the errors thrown when the sample data itself is wrong ("Sample data: ...").
+  const shown = texts.filter(t => t !== 'agent/mock.ts: stage' && !t.startsWith('agent/mock.ts: Sample data:'))
+  expect(shown.filter(t => /\bstages?\b/i.test(t) || /\b(Watch|Act)\b/.test(t) || /\bRun\b(?! now)/.test(t)).map(t => t.slice(0, 100))).toEqual([])
 })
