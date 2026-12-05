@@ -9,11 +9,18 @@
 // labels. The policy and tidySvg still stop the load.
 // Known gap (#952, Opus): a Mermaid directive that runs across lines (`class%%{a⏎}%%Def x ...`), or one Mermaid's own
 // pattern ends early (`%%{a b⏎classDef x ...}%%` loses only `%%{a b⏎`), can join or hide a statement, since lines are read
-// one at a time and a directive is taken out whole. Matching Mermaid's directive ends is a Phase 9 item; the policy and
+// one at a time and a directive is taken out whole. The same holds on one line: `class%%{a b Def x ...` reaches Mermaid
+// as a `classDef` (#952, Fable). Matching Mermaid's directive ends is a Phase 9 item; the policy and
 // tidySvg still stop the load.
 
 /** A statement that gives Mermaid CSS: `classDef`, `style` or `linkStyle`, read where a statement may start. */
-const STYLE_KEYWORD = /(?:classDef|style|linkStyle)\b/iy
+const STYLE_KEYWORD = /(?:classDef|style|linkStyle)\b/y
+const STYLE_KEYWORD_ANY_CASE = /(?:classDef|style|linkStyle)\b/iy
+/**
+ * The diagram types whose lexers ignore case (Mermaid 12.3): only there is `CLASSDEF` or `Style` a statement (#952, Fable:
+ * elsewhere a label line starting with "Style" was rewritten).
+ */
+const IGNORES_CASE = /(?:stateDiagram|erDiagram|requirementDiagram|quadrantChart|venn)/i
 
 /**
  * Where the line's first statement that gives Mermaid CSS starts (0, or the `;` before it), or -1: a `classDef`, `style`
@@ -21,7 +28,7 @@ const STYLE_KEYWORD = /(?:classDef|style|linkStyle)\b/iy
  * Sonnet: a directive or an empty CSS comment right before `classDef` or `style` hid the statement). One pass, so it is
  * linear in the line whatever it holds (a regular expression for it can backtrack without end: CodeQL, #935).
  */
-function styleStart(line: string): number {
+function styleStart(line: string, keyword: RegExp): number {
   let boundary = 0
   let atStart = true
   // Once a closer isn't found from one place it isn't found from any later one: each search is made at most once.
@@ -36,8 +43,8 @@ function styleStart(line: string): number {
         if (line.startsWith('%%{', i)) noDirectiveEnd = true
         else noCommentEnd = true
       } else {
-        STYLE_KEYWORD.lastIndex = i
-        if (STYLE_KEYWORD.test(line)) return boundary
+        keyword.lastIndex = i
+        if (keyword.test(line)) return boundary
       }
       atStart = false
     }
@@ -99,13 +106,19 @@ const plainCss = (line: string) => without(without(line
  * label's `element (` was rewritten). Every other line comes back as it was.
  */
 export function quietStyleAddresses(source: string): string {
-  return source.replace(/\r\n?/g, '\n').split('\n').map(raw => {
-    // Mermaid takes directives out of the source wherever they stand, so `class%%{a}%%Def` is a `classDef`.
-    const line = raw.includes('%%{') ? without(raw, '%%{', '}%%', false) : raw
-    const at = styleStart(line)
-    if (at === -1) return raw
+  const text = source.replace(/\r\n?/g, '\n')
+  const keyword = IGNORES_CASE.test(without(text, '%%{', '}%%', false)) ? STYLE_KEYWORD_ANY_CASE : STYLE_KEYWORD
+  const quieted = (line: string): string | undefined => {
+    const at = styleStart(line, keyword)
+    if (at === -1) return undefined
     const plain = plainCss(line.slice(at))
     const quiet = plain.replace(LOADER, fn => `inert-${fn.replace(/[\s;]/g, '')}`)
-    return quiet === plain ? raw : line.slice(0, at) + quiet
+    return quiet === plain ? undefined : line.slice(0, at) + quiet
+  }
+  return text.split('\n').map(raw => {
+    // Mermaid takes directives out wherever they stand, so `class%%{a}%%Def` is a `classDef`. A span it doesn't read as a
+    // directive (`%%{-`) stays in its source, so the line is read as written too (#952, Fable).
+    const bare = raw.includes('%%{') ? without(raw, '%%{', '}%%', false) : raw
+    return (bare === raw ? undefined : quieted(bare)) ?? quieted(raw) ?? raw
   }).join('\n')
 }
