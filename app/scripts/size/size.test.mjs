@@ -544,6 +544,32 @@ describe('the workflows', () => {
     expect(checkout.with).toMatchObject({ 'fetch-depth': 0, 'persist-credentials': false })
     expect(report.jobs.report.steps.find(s => s.name === 'Unused code (knip)').run).toContain('-gt 1')
   })
+  test('the knip step, run as Actions runs it (bash -e), reports on findings and fails only on a crash', () => {
+    const script = report.jobs.report.steps.find(s => s.name === 'Unused code (knip)').run
+    const dir = mkdtempSync(join(tmpdir(), 'knip-step-'))
+    try {
+      writeFileSync(join(dir, 'npx'), '#!/bin/sh\nexit "$FAKE_KNIP_EXIT"\n', { mode: 0o755 })
+      const runStep = knipExit => {
+        try {
+          const out = execFileSync('bash', ['--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', `node() { echo SUMMARY; }\n${script}`], {
+            env: { PATH: `${dir}:/usr/bin:/bin`, RUNNER_TEMP: dir, KNIP_VERSION: '0.0.0', FAKE_KNIP_EXIT: String(knipExit) },
+            encoding: 'utf8',
+          })
+          return { status: 0, out }
+        } catch (e) {
+          return { status: e.status, out: String(e.stdout) }
+        }
+      }
+      expect(runStep(0)).toEqual({ status: 0, out: 'SUMMARY\n' })
+      expect(runStep(1)).toEqual({ status: 0, out: 'SUMMARY\n' })
+      const crash = runStep(2)
+      expect(crash.status).toBe(2)
+      expect(crash.out).toContain('::error::knip crashed (exit 2)')
+      expect(crash.out).not.toContain('SUMMARY')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
   test('pr-gates runs the size gate with live labels, and reads pull requests only', () => {
     const gates = parse(read('ci.yml')).jobs['pr-gates']
     expect(gates.permissions).toEqual({ contents: 'read', 'pull-requests': 'read' })

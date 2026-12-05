@@ -49,8 +49,9 @@ jobs:
           npm_config_ignore_scripts: "true"
         run: |
           set -uo pipefail
-          npx --yes "knip@$KNIP_VERSION" --config knip.json --include files,exports,types --reporter json > "$RUNNER_TEMP/knip.json"
-          code=$?
+          # The step shell runs with -e, so knip's exit 1 (findings) would end the step here; capture the code instead.
+          code=0
+          npx --yes "knip@$KNIP_VERSION" --config knip.json --include files,exports,types --reporter json > "$RUNNER_TEMP/knip.json" || code=$?
           # knip exits 1 when it finds something, which is what this report is for. Anything higher is a crash.
           if [ "$code" -gt 1 ]; then echo "::error::knip crashed (exit $code)"; exit "$code"; fi
           node scripts/size/knip-summary.mjs "$RUNNER_TEMP/knip.json" "$KNIP_VERSION"
