@@ -16,6 +16,7 @@ import { HTML_STAMP, MARKUP_MAX_BYTES } from '../../shared/files/safe-markup.ts'
 import { SNIFF_PREFIX_BYTES, streamFile } from './bytes.ts'
 import type { FilePut } from './bytes.ts'
 import { FILE_CAPS } from './caps.ts'
+import { bigGif } from './testing/images.ts'
 
 const MAX = 20_971_520
 const MiB = 1_048_576
@@ -153,21 +154,12 @@ describe('a text body over textMax (failure 6: the leak check can only read a te
 })
 
 describe('a GIF longer than the sniffed prefix is walked to its end (failure 7)', () => {
-  /** A GIF whose one image holds `blocks` data sub-blocks of 255 bytes (about 1.5 MiB for 6000), then `tail`. */
-  const gif = (blocks: number, tail: number[]): Uint8Array<ArrayBuffer> => {
-    const head = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0, 0, 0, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2]
-    const out = new Uint8Array(head.length + blocks * 256 + tail.length)
-    out.set(head)
-    for (let b = 0; b < blocks; b++) out[head.length + b * 256] = 255
-    out.set(tail, head.length + blocks * 256)
-    return out
-  }
   const put = async (body: Uint8Array<ArrayBuffer>, name: string, k: string) =>
     streamFile(request(body, body.length), name, { max: FILE_CAPS.maxFileBytes, textMax: MAX, put: r2Put(k) })
-  const BLOCKS = 6000
 
+  // A real, decodable animation (#913: no longer an image of zero bytes no decoder could draw), its last frame left open.
   it('a valid GIF across the 1 MiB boundary is kept, every byte', async () => {
-    const body = gif(BLOCKS, [0, 0x3b])
+    const body = bigGif([0, 0x3b])
     expect(body.length).toBeGreaterThan(SNIFF_PREFIX_BYTES)
     const k = key()
     expect(await put(body, 'big.gif', k)).toMatchObject({ contentType: 'image/gif', bytes: body.length })
@@ -180,7 +172,7 @@ describe('a GIF longer than the sniffed prefix is walked to its end (failure 7)'
     ['text after the trailer', [0, 0x3b, 0x61]],
     ['a sub-block cut short by the end', [255, 1, 2, 3]],
   ])('%s is refused and leaves no object', async (_label, tail) => {
-    const body = gif(BLOCKS, tail)
+    const body = bigGif(tail)
     const k = key()
     expect(await put(body, 'big.gif', k)).toEqual({ refused: 'type_not_allowed' })
     expect(await env.FILES.head(k)).toBeNull()

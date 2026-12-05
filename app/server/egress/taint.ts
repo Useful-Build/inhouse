@@ -73,7 +73,8 @@
 //    their 7 days, but never before a day (see "Junk can't evict" above); a brand that reads 200,000 distinct tokens
 //    in a day through `/hub/`, `/mcp/` and small files has fetch refused for URLs with candidate tokens until its
 //    oldest row is a day old;
-//  - binary files (office documents, PDFs, images) are not read, so nothing in them is captured;
+//  - binary files (office documents, PDFs) are not read, so nothing in them is captured; an image's metadata is
+//    (server/files-io/image-text.ts, #913), its pixels aren't;
 //  - a token split across URL parts (half in the path, half in the query), or across a `/` of a standard-base64 run;
 //  - adjacent letters or digits with no separator (`xalice@example.com`, `55500000010019`), and a token buried among
 //    more than 24 `-`/`_`-joined parts; encodings other than percent, base64/base64url and hex, or nested encodings
