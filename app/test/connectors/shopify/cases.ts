@@ -155,12 +155,17 @@ const sortedMs = (dates: readonly string[]) => [...new Set(dates.map(d => Date.p
 const second = (x: number) => Math.floor(x / 1000) * 1000
 const iso = (x: number) => new Date(x).toISOString().replace(/\.\d{3}Z$/, 'Z')
 
-// Codebase-health CH-51 (2026-12-05): from 4 Dec the live store left out the recorded order 9 s under `windowOf`'s bound
-// (the median, itself an order), so `orders in a processed window` differs at its first item. Three causes fit, and the
-// two cases below tell them apart. Both keep that order (the date just under the median) inside the orders they compare:
-//  1. the store reads the bound coarsely (to the minute or worse): both pass, only the median case fails;
-//  2. that one order left the search (its index entry dropped, or it was edited or re-dated): both fail, at that order;
-//  3. the store drifted more widely: they fail at other orders too, and so do the other cases.
+// Codebase-health CH-51 (#967): Shopify reads a processed_at or updated_at search bound to the minute. From 4 Dec the
+// live store left out the recorded order 9 s under `windowOf`'s bound (01:52:32Z under 01:52:41Z, read as 01:52:00Z),
+// and nightly 47571540549 settled it: the median case failed while both cases below passed, so neither a dropped order
+// nor store drift. The hub now sends whole-minute bounds that never narrow the search (floor `>=`, ceil `<`) and keeps
+// the exact window itself (hub/packs/ecommerce-shopify/search.ts `rangeClause`), and the recorded upstream reads bounds
+// to the minute too, so all three window cases match the recording again. The two below stay and pin the precision.
+// Both keep the date just under the median inside the orders they compare:
+//  - a minute up: the bound is a whole minute, read exactly at minute precision; it fails if the store reads coarser
+//    (to the hour or day, it drops 01:52:41 and 01:52:32 with it);
+//  - mid-gap: the bound is hours from any order, so it splits the orders where the recording does at any precision up
+//    to the hour; it fails at that order if the order left the search, and at other orders too if the store drifted.
 
 /**
  * [the earliest date, the median rounded up to the next whole minute): the same orders as `windowOf` plus the median,

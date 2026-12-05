@@ -195,7 +195,10 @@ function orderMatches(o: OrderNode, c: Clause): boolean {
       return c.of.some(x => orderMatches(o, x))
     case 'range': {
       const at = Date.parse(c.field === 'processed_at' ? o.processedAt : o.updatedAt)
-      const bound = Date.parse(c.at)
+      // The live store reads the bound to the minute (nightly 47571540549, #967: `<'…T01:52:41Z'` left out an order at
+      // 01:52:32), so the bound is cut to its whole minute here too. A hub that sends a bound off the minute and trusts
+      // the answer then misses (or, on `>=`, gains) records offline as it would live.
+      const bound = Math.floor(Date.parse(c.at) / 60_000) * 60_000
       return c.op === '>=' ? at >= bound : at < bound
     }
     case 'eq': {

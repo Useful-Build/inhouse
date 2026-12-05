@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
 import { CAPS, LIMITS, ORDERS_SEARCH, type Clause } from '../documents'
-import { buildQuery, queryInstant } from '../search'
+import { buildQuery, rangeClauses } from '../search'
 import {
   cap,
   capNullable,
@@ -85,9 +85,8 @@ export function mapOrderCore(o: OrderCore, cut: Cut) {
 }
 
 export function clausesFor(i: Input): Clause[] {
-  const c: Clause[] = []
-  if (i.processedFrom !== undefined) c.push({ kind: 'range', field: 'processed_at', op: '>=', at: queryInstant(i.processedFrom) })
-  if (i.processedTo !== undefined) c.push({ kind: 'range', field: 'processed_at', op: '<', at: queryInstant(i.processedTo) })
+  // Whole-minute bounds, never narrower than asked (search.ts rangeClause); `map` keeps the exact window.
+  const c: Clause[] = rangeClauses('processed_at', i.processedFrom, i.processedTo)
   if (i.financialStatus !== undefined) c.push({ kind: 'eq', field: 'financial_status', value: i.financialStatus })
   if (i.fulfillmentStatus !== undefined) c.push({ kind: 'eq', field: 'fulfillment_status', value: i.fulfillmentStatus })
   if (i.returnStatus !== undefined) c.push({ kind: 'eq', field: 'return_status', value: i.returnStatus })
@@ -103,9 +102,23 @@ export function variablesFor(i: Input): Record<string, unknown> {
   return v
 }
 
-function map(d: Data, first: number) {
+/**
+ * Shopify gets whole-minute bounds (clausesFor), so a page can hold orders up to a minute outside the asked window: at
+ * the top of the first page (processed from processedTo up to the next whole minute) and at the bottom of the last ones
+ * (from the minute processedFrom is in up to processedFrom). They're dropped here, by the exact instants. Such a page
+ * holds fewer than `first` orders (none, when every order Shopify read was outside), and nextCursor still continues
+ * after the last order Shopify read: no order inside the window is skipped, and the description's "at most `first`"
+ * holds. Fetching on to fill the page would need a cursor inside a page, which this document doesn't read.
+ */
+function map(d: Data, i: Input, first: number) {
+  const from = i.processedFrom === undefined ? -Infinity : Date.parse(i.processedFrom)
+  const to = i.processedTo === undefined ? Infinity : Date.parse(i.processedTo)
+  const inWindow = within(d.orders.nodes, first).filter(o => {
+    const at = instant(o.processedAt).ms
+    return at >= from && at < to
+  })
   return {
-    items: within(d.orders.nodes, first).map(o => {
+    items: inWindow.map(o => {
       const cut: Cut = { truncated: false }
       const lines = within(o.lineItems.nodes, L.lines)
       return {
@@ -133,7 +146,7 @@ export const ordersSearch: ToolDef<Input> = {
   input,
   run: (ctx, i) => {
     const variables = variablesFor(i)
-    return runQuery(ctx, ORDERS_SEARCH, variables, parser, d => map(d, variables.first as number))
+    return runQuery(ctx, ORDERS_SEARCH, variables, parser, d => map(d, i, variables.first as number))
   },
 }
 
