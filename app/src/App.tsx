@@ -1,5 +1,6 @@
-import { Component, Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { ComponentType, ReactNode } from 'react'
+import { Component, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { chunk, lazyRoute } from './lib/lazy-route'
 import { agent, demo } from './agent'
 import { isChatUnknown } from './state/chat-known'
 import { AgentError } from './agent/types'
@@ -32,51 +33,48 @@ import { useChatIsBlank } from './screens/chat/open-messages'
 import { SETTINGS_PAGES, settingsTabs } from './screens/settings/menu'
 import { useShortcuts } from './shell/shortcuts'
 
-/**
- * Loads a heavy route on first use. After `vite:preloadError` is handled (see below) Vite's preload helper resolves the
- * import with undefined, not the module. Picking a component from that would throw into the screen's error boundary for
- * the moment before the reload lands, so a missing module returns a promise that never settles: the Suspense fallback
- * stays up until the reload.
- */
-function lazyRoute<M, C extends ComponentType>(load: () => Promise<M>, pick: (m: M) => C) {
-  return lazy(async () => {
-    const m = await load()
-    return m === undefined ? new Promise<never>(() => {}) : { default: pick(m) }
-  })
-}
 // The heavy routes load on first visit (P-2): Settings, Usage, the Library (its viewer and previews come with it) and
 // the Trace window are the biggest source files after Chats, which Today's first send needs anyway. Approvals, Routines,
 // Activity, Tools (and its tool page) and Skills load on first visit too (P3 ship, to keep Today's first load under its
 // budget: build-support/entry-without-zod.test.ts pins them). Only Today and Chats stay in the entry chunk.
-const Approvals = lazyRoute(() => import('./screens/Approvals'), m => m.Approvals)
-const Routines = lazyRoute(() => import('./screens/Routines'), m => m.Routines)
-const Activity = lazyRoute(() => import('./screens/Activity'), m => m.Activity)
-const Tools = lazyRoute(() => import('./screens/Tools'), m => m.Tools)
-const ToolPage = lazyRoute(() => import('./screens/Tools'), m => m.ToolPage)
+// One chunk per file (U-10): Tools and its tool page, Skills and its skill page, share one, so neither flashes once the other loaded.
+const approvalsChunk = chunk(() => import('./screens/Approvals'))
+const routinesChunk = chunk(() => import('./screens/Routines'))
+const activityChunk = chunk(() => import('./screens/Activity'))
+const toolsChunk = chunk(() => import('./screens/Tools'))
+const skillsChunk = chunk(() => import('./screens/Skills'))
+const problemChunk = chunk(() => import('./overlays/ProblemPanel'))
+const teamChunk = chunk(() => import('./overlays/TeamWindow'))
+const paletteChunk = chunk(() => import('./overlays/CommandPalette'))
+const Approvals = lazyRoute(approvalsChunk, m => m.Approvals)
+const Routines = lazyRoute(routinesChunk, m => m.Routines)
+const Activity = lazyRoute(activityChunk, m => m.Activity)
+const Tools = lazyRoute(toolsChunk, m => m.Tools)
+const ToolPage = lazyRoute(toolsChunk, m => m.ToolPage)
 // Stage 1 M4-U1: connecting a tool by address (the Inhouse team's page). Loads on first use; Today's first load never carries it.
-const ConnectTool = lazyRoute(() => import('./screens/tools/connect'), m => m.ConnectTool)
-const Skills = lazyRoute(() => import('./screens/Skills'), m => m.Skills)
-const SkillPage = lazyRoute(() => import('./screens/Skills'), m => m.SkillPage)
+const ConnectTool = lazyRoute(chunk(() => import('./screens/tools/connect')), m => m.ConnectTool)
+const Skills = lazyRoute(skillsChunk, m => m.Skills)
+const SkillPage = lazyRoute(skillsChunk, m => m.SkillPage)
 // Once the shell has painted and the browser is idle, these five load in the background, so a first visit finds its chunk
-// already there (the skeleton shows only on a slow link). Library, Usage and Settings stay on first visit: they are the big ones.
+// already there and the page renders at once (U-10: the chunk remembers its module). Library, Usage and Settings stay on first visit: they are the big ones.
 const PREFETCH: (() => Promise<unknown>)[] = [
-  () => import('./screens/Approvals'), () => import('./screens/Routines'), () => import('./screens/Activity'), () => import('./screens/Tools'), () => import('./screens/Skills'),
-  () => import('./overlays/ProblemPanel'), () => import('./overlays/TeamWindow'), () => import('./overlays/CommandPalette'),
+  approvalsChunk.load, routinesChunk.load, activityChunk.load, toolsChunk.load, skillsChunk.load,
+  problemChunk.load, teamChunk.load, paletteChunk.load,
 ]
-const Library = lazyRoute(() => import('./screens/Library'), m => m.Library)
-const Usage = lazyRoute(() => import('./screens/Usage'), m => m.Usage)
-const Settings = lazyRoute(() => import('./screens/Settings'), m => m.Settings)
-const NotOnTeam = lazyRoute(() => import('./shell/NotOnTeam'), m => m.NotOnTeam)
-const InhouseAccount = lazyRoute(() => import('./shell/InhouseAccount'), m => m.InhouseAccount)
-const TraceWindow = lazyRoute(() => import('./overlays/TraceWindow'), m => m.TraceWindow)
+const Library = lazyRoute(chunk(() => import('./screens/Library')), m => m.Library)
+const Usage = lazyRoute(chunk(() => import('./screens/Usage')), m => m.Usage)
+const Settings = lazyRoute(chunk(() => import('./screens/Settings')), m => m.Settings)
+const NotOnTeam = lazyRoute(chunk(() => import('./shell/NotOnTeam')), m => m.NotOnTeam)
+const InhouseAccount = lazyRoute(chunk(() => import('./shell/InhouseAccount')), m => m.InhouseAccount)
+const TraceWindow = lazyRoute(chunk(() => import('./overlays/TraceWindow')), m => m.TraceWindow)
 // The problem window and the team window open only on a click, so they load then (or with the idle prefetch above), not with Today.
-const ProblemPanel = lazyRoute(() => import('./overlays/ProblemPanel'), m => m.ProblemPanel)
-const TeamWindow = lazyRoute(() => import('./overlays/TeamWindow'), m => m.TeamWindow)
+const ProblemPanel = lazyRoute(problemChunk, m => m.ProblemPanel)
+const TeamWindow = lazyRoute(teamChunk, m => m.TeamWindow)
 // Help loads when first opened too: Today doesn't need it (first-load budget, check-bundle).
-const HelpWindow = lazyRoute(() => import('./overlays/HelpWindow'), m => m.HelpWindow)
+const HelpWindow = lazyRoute(chunk(() => import('./overlays/HelpWindow')), m => m.HelpWindow)
 // The command palette (cmdk and its list) loads when ⌘K or Search first opens it, or with the idle prefetch: Today's first
 // paint doesn't need it (check-bundle). Its shortcuts stay in the shell (shell/shortcuts.ts), so ⌘K works before it loads.
-const CommandPalette = lazyRoute(() => import('./overlays/CommandPalette'), m => m.CommandPalette)
+const CommandPalette = lazyRoute(paletteChunk, m => m.CommandPalette)
 
 /** True from the first render where `on` is: a lazy overlay stays mounted once it has opened, so its own state lives on as it did when it loaded with the page. */
 function useOpenedOnce(on: boolean) {
@@ -178,8 +176,8 @@ const toHash = (page: Page, appKey: string, setTab: string, chat: string, menu =
   '#/' + PAGE_SLUG[page] + (page === 'app' ? '/' + appKey : page === 'connect' ? '/connect' + (connect ? '/' + connect : '') : page === 'skill' ? '/' + skill : page === 'settings' ? (menu ? '' : '/' + setTab) : page === 'chats' ? '/' + encodeURIComponent(chat) : '')
 /** The pages a `#/settings/<id>` link may name: the product has no "Who approves what" or "Run limits", so a link to one lands on General. */
 const SETTINGS_TABS = settingsTabs(demo === null)
-/** The list each page shows that the agent's work fills (read again when the page opens). */
-const PAGE_LIST: Partial<Record<Page, RefreshList>> = { today: 'problems', approvals: 'problems', library: 'library', activity: 'activity', skills: 'skills', skill: 'skills' }
+/** The list each page shows that the agent's work fills (read again when the page opens). A skill's page reads its own skill (route 84), not the list: a list answer landing mid-read is what made its instructions show, vanish and show again (U-07). */
+const PAGE_LIST: Partial<Record<Page, RefreshList>> = { today: 'problems', approvals: 'problems', library: 'library', activity: 'activity', skills: 'skills' }
 const PAGE_LABEL: Record<Page, string> = { today: 'Today', library: 'Library', chats: 'Chats', approvals: 'Approvals', routines: 'Routines', activity: 'Activity', apps: 'Tools', app: 'Tools', connect: 'Tools', skills: 'Skills', skill: 'Skills', usage: 'Usage', settings: 'Settings' }
 /** A link that names a page, tool or tab that doesn't exist lands where it did before, and says so. */
 const notFound = (where: string) => useUi.getState().showToast(`That page doesn't exist. You're on ${where}.`, { icon: 'info', key: 'route-notice' })

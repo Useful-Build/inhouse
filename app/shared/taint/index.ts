@@ -1,5 +1,6 @@
 // High-signal taint tokenizer and candidate extractors shared across the fetch check and tool-argument leak guard.
 export {
+  addressTokens,
   decodePercentTwoRounds,
   extractArgCandidates,
   extractTokens,

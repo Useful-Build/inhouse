@@ -20,6 +20,12 @@
   Cross-Origin-Resource-Policy: same-origin
   X-DNS-Prefetch-Control: off
 
+# The diagram frame's script (S-02b, build-support/diagram-frame.ts DIAGRAM_FRAME_SCRIPT_HEADERS, which a unit test pins
+# to this block): Mermaid and the frame's code, loaded only by the frame's srcdoc page (no frame page is served).
+# Revalidated on each load, as it has no hash in its name.
+/diagram-frame.js
+  Cache-Control: public, max-age=0, must-revalidate
+
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 

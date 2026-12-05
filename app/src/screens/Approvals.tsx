@@ -3,6 +3,8 @@ import { isUrgent } from '../ui/severity'
 import { fmtTime } from '../lib/format'
 import { display } from '../state/display'
 import { Skeleton } from '@/components/ui/skeleton'
+import { ListGate } from '../ui/list-state'
+import { gateOf } from './list-gate'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useCtx, useUi } from '../state/store'
 import type { ApprovalSort } from '../state/store'
@@ -86,7 +88,11 @@ export function Approvals() {
               ))}
             </div>
           )}
-          {!noData && pending.length === 0 && <EmptyState>All caught up. New drafts will show up here.</EmptyState>}
+          {!noData && (
+            <ListGate {...gateOf(ctx.data, 'problems')} what="the drafts">
+              {pending.length === 0 && <EmptyState>All caught up. New drafts will show up here.</EmptyState>}
+            </ListGate>
+          )}
           <div className="flex flex-col gap-3">
             {pending.map(id => {
               const dv = draftView(ctx, id)

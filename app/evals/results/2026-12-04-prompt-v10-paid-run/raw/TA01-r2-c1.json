@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "TA01",
+  "cat": "choice",
+  "pair": "mermaid/Write",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "```mermaid\nxychart-beta\n    title \"Daily sales\"\n    x-axis [\"Mon\", \"Tue\", \"Wed\",",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5155,
+   "cacheReadTokens": 12158,
+   "outputTokens": 137,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_onxpxUyknkFWGy6KXuxjgw",
+  "askedAs": "eval-47333669872-1-ta01-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5155,
+   "cacheReadTokens": 12158,
+   "outputTokens": 137,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "```mermaid\nxychart-beta\n    title \"Daily sales\"\n    x-axis [\"Mon\", \"Tue\", \"Wed\",",
+  "toolCalls": []
+ }
+}

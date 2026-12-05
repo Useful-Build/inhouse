@@ -1,0 +1,22 @@
+// Which of the requests a page made while diagrams drew are a diagram's doing (e2e/diagram-types.spec.ts). Round 4
+// (GPT, High): the filter took the diagram frame's script by its path and type alone, so a request for
+// `/diagram-frame.js?<data>` from inside the frame (the policy's script source matches a path, never a query) passed as
+// the app's own. Now the frame's script is one request at its exact address; any other form of it is a diagram's.
+
+/** A request as the filter reads it: its full address (query included), Playwright's resource type, and whether the browser stopped it before it left. */
+export type Asked = { url: string; type: string; blocked: boolean }
+
+/**
+ * The requests that left the browser and are not the app's own, each as `type address`. The app's own: a script,
+ * stylesheet or font under the build's `/assets/`, and the diagram frame's script (`frameScript`, its full address), once.
+ * A second request for that script, the same address with any query, or that path anywhere else is counted.
+ */
+export function strayRequests(asked: readonly Asked[], frameScript: string): string[] {
+  let frameScripts = 0
+  return asked.filter(r => {
+    if (r.blocked) return false
+    if (r.url === frameScript) return r.type !== 'script' || ++frameScripts > 1
+    const url = new URL(r.url)
+    return !(url.origin === new URL(frameScript).origin && url.pathname.startsWith('/assets/') && ['script', 'stylesheet', 'font'].includes(r.type))
+  }).map(r => `${r.type} ${r.url}`)
+}

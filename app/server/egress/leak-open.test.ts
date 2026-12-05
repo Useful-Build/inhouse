@@ -94,10 +94,16 @@ describe('the fetch mode a brand gets (M3-J, failure 1)', () => {
     await setting('t:webfetch', '')
     expect(await storedFetchMode(db), 'open with a saved empty list').toBe('open')
     await clearWebSettings()
-    for (const brokenList of ['not a list!', 7]) {
-      await setting('t:webfetch', brokenList)
-      expect(await storedFetchMode(db), String(brokenList)).toBe('list')
+    // Text that breaks the rule still reads the mode (the list itself is refused where it's read); a row of another JSON
+    // type is broken, never "missing", so the mode can't be read at all (#919 round 2); `null` is a reset.
+    await setting('t:webfetch', 'not a list!')
+    expect(await storedFetchMode(db), 'not a list!').toBe('list')
+    for (const wrongType of [7, true, ['docs.example.com']]) {
+      await setting('t:webfetch', wrongType)
+      await expect(storedFetchMode(db), JSON.stringify(wrongType)).rejects.toThrow(/t:webfetch is stored as/)
     }
+    await setting('t:webfetch', null)
+    expect(await storedFetchMode(db), 'a reset list').toBe('list')
   })
 
   it('a list saved empty, or no row at all, refuses every fetch at the egress (A2: the list is the default), while the stored `open` fetches', async () => {

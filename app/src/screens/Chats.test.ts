@@ -39,7 +39,7 @@ function blankChat(states: ('readable' | 'paused' | 'disconnected')[]) {
   const state = agent.getSnapshot()
   const keys = ['shopify', 'amazon'].slice(0, states.length)
   vi.spyOn(agent, 'read').mockReturnValue({
-    ...data, status: 'ready',
+    ...data, status: 'ready', resources: { ...data.resources, tools: { status: 'ready' } },
     tools: {
       ...data.tools, connected: keys,
       details: Object.fromEntries(keys.map((key, i) => [key, tool(i === 0 ? 'Store' : 'Marketplace')])),

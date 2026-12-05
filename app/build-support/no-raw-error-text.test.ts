@@ -50,6 +50,8 @@ const REVIEWED: readonly (readonly [string, string, string])[] = [
   ['server/routines/tick.ts', 'return failedOnce(db, s.slot_key, now, err)', 'as above'],
   ['server/do/brand-agent/scheduler.ts', 'failure ??= err', 'kept to rethrow from settled(); its log is safeError'],
   ['server/do/runner/runner.ts', 'last = e', 'read through reasonOf only'],
+  ['server/egress/answer-links.ts', "const message = e instanceof Error ? e.message : typeof e === 'string' ? e : ''", "matched against Cloudflare's list of D1's transient errors (isTransient) to choose a 500 or a removed address; never logged, stored or returned"],
+  ['server/egress/answer-links.ts', 'if (isTransient(e))', 'a test only (isTransient, above); the error is rethrown or counted by safeError'],
   ['shared/protocol/index.ts', "message: e instanceof Error ? e.message : 'not a run event'", "a PushBatch schema issue; the events route answers a fixed 'invalid' (server/egress/events.ts) and logs none of it"],
   ['runner/src/files/files.ts', String.raw`/^\d{3}$/.test(e.message)`, 'errnoOf: a three-digit status only'],
   ['runner/src/files/files.ts', 'code: `http_${e.message}`', 'errnoOf: a three-digit status only'],

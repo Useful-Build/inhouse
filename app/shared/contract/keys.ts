@@ -14,6 +14,12 @@ export const CAN_KEYS = [
   'viewMembers', 'viewAudit', 'exportAudit', 'approveMemory', 'exportData',
 ] as const
 
+/**
+ * The roles a chat, the bell, an upload and a request to the Inhouse team allow (rows 23, 29, 60, 63, 81 and 100): the
+ * client offers each to exactly these (U-12, src/state/can.ts; build-support/can-roles.test.ts pins the rows to it).
+ */
+export const BRAND_PERSON_ROLES = ['member', 'admin'] as const
+
 /** How long a support grant may run, in hours. */
 export const GRANT_HOURS = [1, 4, 24, 72] as const
 

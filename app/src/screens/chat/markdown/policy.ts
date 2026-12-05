@@ -46,19 +46,8 @@ export function imageSrc(src: string | undefined, look: Look, linkHosts: readonl
 /** The prefixes the sanitizer step lets through: each listed host over https (and http, for the `www.` rewrite above, which `linkTarget` upgrades). */
 export const hostPrefixes = (linkHosts: readonly string[]): string[] => linkHosts.flatMap(h => [`https://${h}/`, `http://${h}/`])
 
-const FENCE = /^\s{0,3}(```|~~~)/
-// Only "> " (or a bare ">") starts a quote, so ">100 units" stays text. CommonMark would read it as a quote.
-const BARE_QUOTE = /^(\s{0,3})>(?! |\s*$)/
-
-/** Escapes a `>` that is not followed by a space (or the line's end) so it stays text. Fenced code is left as written. */
-export function keepBareGreaterThan(text: string): string {
-  let fence: string | null = null
-  return text.split('\n').map(line => {
-    const f = FENCE.exec(line)
-    if (f) { if (fence === null) fence = f[1]; else if (fence === f[1]) fence = null; return line }
-    return fence === null ? line.replace(BARE_QUOTE, '$1\\>') : line
-  }).join('\n')
-}
+// The one rewrite of the text before it is parsed lives in shared/, so the answer link check parses the same text (S-26).
+export { keepBareGreaterThan } from '../../../../shared/markdown-quote'
 
 /** A SKILL.md's frontmatter (a `---` block at the very top): not part of what a person reads. */
 const FRONTMATTER = /^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/

@@ -11,6 +11,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { Button, CardGrid, EmptyState, Icon, IconButton, MenuItem, NavItem, PageHeader, Segmented, SelectionBar } from '../ui'
 import { Confirm, SearchBox, Select, TAP, TAP_ROW } from '../ui/fields'
+import { ListGate } from '../ui/list-state'
+import { gateOf } from './list-gate'
+import { listState } from '../state/derive'
 import { CodeBlock, DocPage, MediaFace, TypeBadge, TypeChip } from './library/Previews'
 import { FilterSheet } from './library/FilterSheet'
 import { closeFile, leaveFile, pushFile, replaceFile, useOpenFileId, useWide } from './library/route'
@@ -19,6 +22,7 @@ import { Viewer } from './library/Viewer'
 import { downloadAll } from './library/download'
 import { fmtWhen } from '../lib/format'
 import { display, nowOf } from '../state/display'
+import { canNow } from '../state/can'
 
 type Tab = 'all' | LibraryKind
 const TABS: [Tab, string, string][] = [['all', 'All', 'stacks'], ['images', 'Images', 'image'], ['documents', 'Documents', 'description'], ['code', 'Code', 'code'], ['media', 'Audio and video', 'play_circle'], ['other', 'Other', 'attach_file']]
@@ -96,12 +100,13 @@ export function Library() {
   const nextId = at >= 0 && at < shown.length - 1 ? shown[at + 1].id : null
   // A link to a file that doesn't exist (typed, or deleted since) falls back to the list and says so. A scenario with no
   // files at all (First day) just closes the viewer: the file was never there to lose.
+  const libraryLoading = listState(data, 'library') === 'loading'
   useEffect(() => {
-    if (!openId || open || data.status === 'loading') return
+    if (!openId || open || libraryLoading) return
     closeFile()
     if (files.length === 0) return
     useUi.getState().showToast("That file isn't available. It may have been deleted.", { icon: 'info', key: 'route-notice' })
-  }, [openId, open, data.status, files.length])
+  }, [openId, open, libraryLoading, files.length])
 
   // Esc closes the delete question first, then the viewer, then leaves Select mode. Left and Right step the viewer.
   useEffect(() => {
@@ -154,10 +159,10 @@ export function Library() {
     const prev = lastDelete
     const earlier = prev && useUi.getState().toasts.some(t => t.key === FILE_DELETE && t.undo === prev.undo) ? prev.ids : []
     const ids = [...earlier, ...gone]
-    agent.deleteFiles(gone)
     const undo = () => { agent.restoreFiles(ids); clearToast() }
     lastDelete = { ids, undo }
-    showToast(`Deleted ${plural(ids.length)}`, { icon: 'delete', undo, key: FILE_DELETE })
+    // U-17: "Deleted" once the delete is taken; a refusal has the agent's own notice instead.
+    agent.deleteFiles(gone).then(() => showToast(`Deleted ${plural(ids.length)}`, { icon: 'delete', undo, key: FILE_DELETE }), (e: unknown) => console.warn('Inhouse: the change was not saved.', e))
   }
 
   // After a delete from a file's menu, focus goes to the next file, else the one before, else the list, else the
@@ -202,16 +207,20 @@ export function Library() {
   }
 
   const filterCount = Number(sort !== 'Newest') + Number(tab !== 'all')
-  const loading = data.status === 'loading'
+  // The Library's own list (U-03): its skeleton while read, its error or not-read line, its empty words only once read.
+  const gate = gateOf(data, 'library')
+  const loading = gate.state === 'loading'
   // No files at all (first day): the controls have nothing to act on, so they aren't shown.
   const empty = !loading && files.length === 0
   // A phone shows one list, whatever view was picked on a desktop.
   const shownView = phone ? 'list' : view
+  // Upload is a brand person's (U-12, row 63): the Inhouse team's Library has none.
+  const mayUpload = demo === null && canNow('upload')
   // The input sits outside the header, which swaps its actions when the files arrive: a file picked then isn't lost with a remounted input.
-  const uploadInputEl = demo === null ? (
+  const uploadInputEl = mayUpload ? (
     <input ref={uploadInput} type="file" multiple hidden aria-label="Files to upload" onChange={e => { void upload([...(e.target.files ?? [])]); e.target.value = '' }} />
   ) : null
-  const uploadButton = demo === null ? (
+  const uploadButton = mayUpload ? (
     <Button variant="outline" size="lg" className={cn(phone && TAP_ROW)} onClick={() => uploadInput.current?.click()}><Icon name="upload_file" size={17} />Upload</Button>
   ) : null
   const selectButton = (
@@ -287,6 +296,8 @@ export function Library() {
               </CardGrid>
             )}
           </div>
+        ) : gate.state !== 'ready' ? (
+          <ListGate {...gate} what="the Library" />
         ) : files.length === 0 ? (
           <EmptyState className="mt-4">
             <span className="block text-md font-strong text-foreground">No files yet</span>

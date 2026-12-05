@@ -27,7 +27,7 @@
 // Nothing that must happen after a reset lives only in memory: the rows and the queue are SQLite; the waiters' promises
 // die with the instance (their RPCs fail with it), so `seeds()` frees what still waits and re-arms `call-lease`.
 import type { TurnFailure } from '../../../shared/contract/runs.ts'
-import type { AdmitAnswer, JobBudgetRefusal, LeaseAnswer, ModelCallUsage, ModelCallWorst, UsageExtendRefusal, UsageLedgerPort } from './ports.ts'
+import type { AdmitAnswer, JobBudgetRefusal, LeaseAnswer, ModelCallEnd, ModelCallUsage, ModelCallWorst, UsageExtendRefusal, UsageLedgerPort } from './ports.ts'
 import type { Scheduler, TaskResult } from './scheduler.ts'
 import { StoreUnavailableError } from '../../db/sql.ts'
 import { safeError } from '../../safe-error.ts'
@@ -144,6 +144,41 @@ export class ModelGate {
     return answer
   }
 
+  /**
+   * The most a lone call of the turn may hold now (S-45): the egress asks before admission and clamps the call's
+   * `max_tokens` to fit. A lone call is granted when `tally + worst − hold` fits the ledger's headroom, so the room is
+   * `headroom + hold − tally`. Null (no clamp) when the call fits as it is: under the turn's hold, or under the room; when
+   * another call of the turn waits or holds money, or a ledger write is out (admission decides those, a sibling's close
+   * may free money); or when the turn takes no calls. Advisory only: admission still decides on the clamped worst case,
+   * so a room read stale is at worst refused as it would have been without the clamp.
+   */
+  async room(turnId: string, worstMicro: number): Promise<number | null> {
+    const busy = () => !this.d.admits(turnId)
+      || this.count(`turn_id = ? AND state IN ('waiting', ${OPEN.slice(1, -1)})`, turnId) > 0
+      || this.sql.exec("SELECT 1 FROM ledger_queue WHERE turn_id = ? AND state != 'answered' LIMIT 1", turnId).toArray().length > 0
+    const under = () => {
+      const t = this.money(turnId)
+      if (!t) throw new Error(`model room for an unknown turn ${turnId}`)
+      return { hold: t.ledger_hold_micro, tally: this.tally(turnId) }
+    }
+    if (busy()) return null
+    const before = under()
+    if (before.tally + worstMicro <= before.hold) return null
+    let headroom: number
+    try {
+      headroom = await this.d.usage.headroom(turnId)
+    } catch (err) {
+      if (!(err instanceof StoreUnavailableError)) throw err
+      // D1 down for the read: no clamp, so the call goes to admission as asked, whose extend has its own retry.
+      console.error({ event: 'model_room_failed', turnId, error: safeError(err) })
+      return null
+    }
+    if (busy()) return null
+    const { hold, tally } = under()
+    const room = headroom + hold - tally
+    return worstMicro <= room ? null : room
+  }
+
   /** The confirming renew (granted → inflight) and every later one: the lease runs 60 s from now. */
   renew(turnId: string, callId: string, usage: ModelCallUsage): LeaseAnswer {
     const c = this.call(turnId, callId)
@@ -157,11 +192,13 @@ export class ModelGate {
   }
 
   /** The egress's close: priced from its usage, a cut at its admitted worst case (or its tally, if higher). */
-  release(turnId: string, callId: string, end: { usage: ModelCallUsage; cut: boolean }): LeaseAnswer {
+  release(turnId: string, callId: string, end: ModelCallEnd): LeaseAnswer {
     const c = this.call(turnId, callId)
     if (!c || (c.state !== 'granted' && c.state !== 'inflight')) return { gone: true }
     const price = end.cut ? Math.max(c.worst_micro, end.usage.micro) : end.usage.micro
     this.close(c, end.cut ? 'cut' : 'done', price, end.usage)
+    // S-45: the cap cut this call's answer (its clamped max_tokens reached); the turn's end reads it (core.ts `terminal`).
+    if (end.capCut === true) this.sql.exec('UPDATE turns SET cap_cut = 1 WHERE turn_id = ?', turnId)
     return { ok: true }
   }
 

@@ -1,10 +1,11 @@
 // The thread's parts on ui-base's chat components (UI_BASE_V2 PR B): the scroll container on Message Scroller, the person's
 // turn on Message + Bubble with our look, a long message folding on Bubble's collapsible, the markers, and Jump to latest.
 // Message Scroller owns the scrolling: where a chat opens (its last question), pinning a new question near the top while the
-// answer grows under it (D1), following the live edge only while the reader is there, the reader's own scrolls (wheel, touch,
-// keys) and keeping place when earlier messages load above.
+// answer grows under it (D1), the reader's own scrolls (wheel, touch, keys) and keeping place when earlier messages load
+// above. When it may follow the end is ours (FollowGate, U-02 option A): never while an answer is live or after it, until
+// the reader is back at the end.
 import { useId, useLayoutEffect, useRef, useState } from 'react'
-import type { ComponentProps, MouseEvent, ReactNode } from 'react'
+import type { ComponentProps, MouseEvent, ReactNode, RefObject } from 'react'
 import { cn } from '@/lib/utils'
 import { Bubble, BubbleContent } from '@/components/ui/bubble'
 import { Button } from '@/components/ui/button'
@@ -17,16 +18,25 @@ import {
 } from '@/components/ui/message-scroller'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Icon } from '../index'
+import { FollowGate } from './follow-end'
 
 /**
- * The thread's scroll frame: a chat opens at its last question (or the end when the rest fits), a new question settles near
- * the top with the answer growing under it, and the view follows the live edge only while the reader is there (D1). Key it
- * by chat: each chat opens on its own.
+ * The thread's scroll frame: a chat opens at its last question (or the end when the rest fits), and a new question settles
+ * near the top with the answer growing under it (D1). While `hold` is on (an answer live, or its words still coming) the
+ * view never follows the end (U-02, option A): the question stays where it settled, and the reader scrolls down or taps
+ * Jump to latest. FollowGate keeps following off after that until the reader is back at the very end. Key it by chat:
+ * each chat opens on its own.
  */
-export function ThreadScroller({ className, children }: { className?: string; children: ReactNode }) {
+export function ThreadScroller({ hold, viewport, className, children }: { hold: boolean; viewport: RefObject<HTMLDivElement | null>; className?: string; children: ReactNode }) {
+  // Off from the start when the chat mounts with an answer live (a first send in a new chat, a chat opened mid-turn, a
+  // remount): FollowGate sees no rise then, and following must not come back on when that answer ends.
+  const [follow, setFollow] = useState(() => !hold)
   return (
-    <MessageScrollerProvider autoScroll defaultScrollPosition="last-anchor">
-      <MessageScroller className={className}>{children}</MessageScroller>
+    <MessageScrollerProvider autoScroll={follow && !hold} defaultScrollPosition="last-anchor">
+      <MessageScroller className={className}>
+        {children}
+        <FollowGate hold={hold} viewport={viewport} setFollow={setFollow} />
+      </MessageScroller>
     </MessageScrollerProvider>
   )
 }
@@ -51,7 +61,8 @@ export function ThreadRow({ id, anchor = false, ...props }: Omit<ComponentProps<
 }
 
 /**
- * Centred above the composer while there is more below: back to the newest message, and the view follows it again.
+ * Centred above the composer while there is more below: to the end. At rest the view then follows the end (FollowGate);
+ * while an answer is live it goes there once, and the answer grows on below.
  * The button goes once the view is at the end, so when a keyboard pressed it, focus moves to `focusAfter` (the composer)
  * instead of dropping to the page.
  */

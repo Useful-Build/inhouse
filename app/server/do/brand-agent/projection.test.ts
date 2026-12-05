@@ -132,6 +132,16 @@ describe('a failed or never-run turn keeps its end (failure 5)', () => {
     })
   })
 
+  it('a cap_reached end row keeps the cheaper mode it named, and getChat reads it back (S-45 round 1)', async () => {
+    const c = await chat()
+    const t = { turnId: 't_CapCapCapCapCapCapCapCap', runId: 'r_CapCapCapCapCapCapCapCap' }
+    const row = endRow(t, 'f', 0, { failure: 'cap_reached', retryQuestion: 'q', cheaper: 'Instant' }, T0)
+    await env.DB.prepare('INSERT INTO chat_messages (id, chat_id, run_id, turn_id, pos, role, author_id, text, part_json, extra_json, model, at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(row.id, c, row.run_id, row.turn_id, row.pos, row.role, row.author_id, row.text, row.part_json, row.extra_json, row.model, row.at_ms).run()
+    const page = await stores.chats.messages(c, null, 50)
+    expect(page.map(m => (m.role === 'event' ? m.end : undefined))).toEqual([{ failure: 'cap_reached', retryQuestion: 'q', cheaper: 'Instant' }])
+  })
+
   it('a stopped turn keeps its stopped note; a finished one has no end row (a delete: failure 4 keeps its rows as they were)', async () => {
     const c = await chat()
     await inAgent(async h => {

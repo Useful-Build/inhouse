@@ -16,6 +16,8 @@ export type UiState = {
   hash: string
   /** Text that shows once the state is ready. */
   ready: string
+  /** Runs before the page opens (a held request, for a loading state). */
+  before?: (page: Page) => Promise<void>
   /** Opens a pop-up after the page loads. */
   act?: (page: Page) => Promise<void>
   /** Part of the a11y scan (main pages and main pop-ups). */
@@ -296,6 +298,22 @@ export const STATES: UiState[] = [
       await expect(page.getByRole('dialog', { name: 'Share with the whole team?' })).toBeVisible()
     },
   },
+  // U-07 to U-09: a skill's page while its instructions are being read (the layout is already there: label, card placeholder
+  // and side rail), and a skill with reference files, all collapsed and with one open. Axe scans these two in
+  // skill-references.spec.ts (the try-it button's known label mismatch is excluded there, as in a11y.spec.ts).
+  {
+    name: 'act-skill-loading', scenario: 'Normal', hash: '#/skills/reorder-check', ready: 'Instructions',
+    // The sample instructions are their own chunk: held, the page stays in its first layout.
+    before: async page => { await page.route(/skill-bodies/, () => new Promise<void>(() => undefined)) },
+  },
+  page_('act-skill-references', 'Normal', '#/skills/reorder-check', 'References'),
+  {
+    name: 'act-skill-reference-open', scenario: 'Normal', hash: '#/skills/reorder-check', ready: 'References',
+    act: async page => {
+      await page.getByRole('button', { name: /Seasonal demand/ }).click()
+      await expect(page.getByRole('heading', { name: 'Outdoor packs' })).toBeVisible()
+    },
+  },
   {
     name: 'act-settings-websites', scenario: 'Normal', hash: '#/settings/team-agent', ready: 'Websites it may read', a11y: true,
     settings: { 't:webfetch': 'northlineoutdoor.com\nups.com\nfedex.com\noutdoorretailer.com' },
@@ -355,6 +373,7 @@ export async function openState(page: Page, s: UiState, theme: Theme) {
   const client = mockClient(page)
   if (s.settings) await client.seedSaved({ scenario: s.scenario, theme, once: false }, { settings: s.settings })
   else await client.seed({ scenario: s.scenario, theme, once: false })
+  if (s.before) await s.before(page)
   await client.open(s.hash)
   await expect(page.getByText(s.ready, { exact: false }).first()).toBeVisible()
   await pointerAway(page)

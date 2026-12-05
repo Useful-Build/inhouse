@@ -229,8 +229,9 @@ describe('the client: routines', () => {
     const staff = await loaded({ ...reads({ routines: LIST }), 'GET /api/me': { body: me({ role: 'inhouse' }) } })
     expect(staff.calls.map(c => c.path)).not.toContain('/api/routines')
     const refused = await loaded({ ...reads(), 'GET /api/me': { body: me({ role: 'inhouse' }) }, 'GET /api/routines': refusal(403, 'forbidden', { reason: 'grant_required' }) })
+    expect(staff.agent.read().resources.routines, 'not read: the page says so (U-06)').toEqual({ status: 'ready', notRead: true })
     await refused.agent.retry('routines')
-    expect(refused.agent.read().resources.routines).toEqual({ status: 'ready' })
+    expect(refused.agent.read().resources.routines).toEqual({ status: 'ready', notRead: true })
   })
 
   test('route 86: a routine\'s runs as the server said them; a refusal, or an answer off the schema, rejects', async () => {

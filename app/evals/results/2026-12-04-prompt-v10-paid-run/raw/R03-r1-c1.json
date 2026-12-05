@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "R03",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "routine_list"
+  ],
+  "toolSearches": 0,
+  "answer": "You like your weekly sales summary on **Mondays at 7:30**, as **bullet points**.",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 5631,
+   "cacheReadTokens": 29411,
+   "outputTokens": 215,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_Fek9HEFgQHA7NLXPGUcebg",
+  "askedAs": "eval-47333669872-1-r03-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 5631,
+   "cacheReadTokens": 29411,
+   "outputTokens": 215,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "You like your weekly sales summary on **Mondays at 7:30**, as **bullet points**.",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "c4517b118fe3cc698a310f2c55798acfefb6a37f3ecf80df18891ce638d444a6",
+    "inputExcerpt": "{\"query\":\"sales summary\"}"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   }
+  ]
+ }
+}

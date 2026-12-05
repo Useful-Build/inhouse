@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { CodeSnippet } from '../../../ui/code-snippet'
 import { copyText } from '../copy'
 import { Diagram } from './diagram'
+import { numberLike } from './table-cells'
 import { DIAGRAM_LANGUAGE, imageSrc, linkTarget } from './policy'
 import type { Look } from './policy'
 
@@ -102,7 +103,10 @@ function build(look: Look): Components {
     thead: 'thead', tbody: 'tbody',
     tr: ({ children }: Props<'tr'>) => <tr className="border-b border-divider last:border-b-0">{children}</tr>,
     th: ({ children }: Props<'th'>) => <th scope="col" className="border-b border-divider px-3 py-2 text-left font-strong whitespace-nowrap">{children}</th>,
-    td: ({ children }: Props<'td'>) => <td className="px-3 py-2 whitespace-nowrap text-foreground-2">{children}</td>,
+    // S-51: a text cell wraps at a readable width; a number (an amount, a count, a date) stays on one line.
+    td: ({ children, node }: Props<'td'>) => (
+      <td data-cell={numberLike(textOf(node)) ? 'number' : 'text'} className={cn('px-3 py-2 align-top text-foreground-2', numberLike(textOf(node)) ? 'whitespace-nowrap' : 'min-w-24 max-w-80 wrap-break-word')}>{children}</td>
+    ),
     sub: 'sub', sup: 'sup', section: 'section',
   }
 }

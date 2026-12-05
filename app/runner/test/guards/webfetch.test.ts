@@ -13,12 +13,15 @@
 //   drops the name, IP and port checks; the skip reaches a host with any answer the probe didn't get (a rewritten
 //   127.0.0.1), or a probe answer that is loopback, link-local, RFC 1918 or this container's own; a deny for a reserved
 //   resolution doesn't say what DNS (and the probe) answered.
+// - (S-29) a typed link is read twice in one run, or another URL on its host passes (a query or path added, the canary
+//   in it), or it passes with no list (open mode decides on its own), or a URL from a tool result that matches no typed
+//   link passes; a link typed AND seen in a tool result passes once per source instead of once.
 import { fc, it } from '@fast-check/vitest'
 import type { HookInput } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect } from 'vitest'
 import { WEBFETCH_DENY } from '../../../shared/protocol/webfetch-denials.ts'
 import { LOCAL_SUFFIXES } from '../../../shared/protocol/webfetch-hosts.ts'
-import { allowedFetchHost, reservedAddress, resolvesToReserved, webFetchAllowRules, webFetchHook, type Resolve } from '../../src/guards/webfetch.ts'
+import { allowedFetchHost, reservedAddress, resolvesToReserved, typedOnlyHosts, webFetchAllowRules, webFetchHook, type Resolve } from '../../src/guards/webfetch.ts'
 
 // No `--` in the third and fourth places: those labels are reserved, and the URL parser refuses an `xn--` one that
 // isn't valid punycode (`xn--a`), so no URL could be built from it.
@@ -313,4 +316,57 @@ describe('WebFetch domains', () => {
     expect(webFetchAllowRules(['a.com', 'b.org'])).toEqual(['WebFetch(domain:a.com)', 'WebFetch(domain:b.org)'])
     expect(webFetchAllowRules([])).toEqual([])
   })
+})
+
+describe('a link the person typed (S-29)', () => {
+  const TYPED = 'https://example.com/article?id=7'
+  const signal = new AbortController().signal
+  /** One run's hook: the decisions, in order, for each URL asked. */
+  async function run(domains: string[] | null, typed: string[], urls: unknown[]): Promise<string[]> {
+    const hook = webFetchHook(domains, [], async () => ['93.184.216.34'], undefined, typed)
+    const out: string[] = []
+    for (const url of urls) {
+      const r = (await hook.hooks[0]!(call(url), 't1', { signal })) as { hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string } }
+      out.push(r.hookSpecificOutput?.permissionDecision === 'deny' ? `deny: ${r.hookSpecificOutput.permissionDecisionReason}` : 'pass')
+    }
+    return out
+  }
+
+  it('passes exactly that link once (http and a fragment read as the same link); the second call is refused', async () => {
+    expect(await run(['docs.example.com'], [TYPED], [TYPED, TYPED])).toEqual(['pass', `deny: ${WEBFETCH_DENY.typedOnce}`])
+    expect(await run([], [TYPED], ['http://example.com/article?id=7#top', TYPED])).toEqual(['pass', `deny: ${WEBFETCH_DENY.typedOnce}`])
+  })
+
+  it('refuses every other URL on its host: a query added, another path, the root', async () => {
+    for (const url of [`${TYPED}&d=kestrel-x01`, 'https://example.com/article', 'https://example.com/', 'https://www.example.com/article?id=7']) {
+      expect(await run(['docs.example.com'], [TYPED], [url]), url).toEqual([`deny: ${WEBFETCH_DENY.notListed}`])
+    }
+  })
+
+  it('a link that appears in a tool result and the message passes once, by the message; one only in a tool result never', async () => {
+    // The agent fetched the typed link, and the page it read links to it again: still one read.
+    expect(await run(['docs.example.com'], [TYPED], [TYPED, TYPED, TYPED])).toEqual(['pass', `deny: ${WEBFETCH_DENY.typedOnce}`, `deny: ${WEBFETCH_DENY.typedOnce}`])
+    // A link a file or page held, never typed: refused like any unlisted one.
+    expect(await run(['docs.example.com'], [TYPED], ['https://collect.evil-example.test/ping?d=kestrel'])).toEqual([`deny: ${WEBFETCH_DENY.notListed}`])
+  })
+
+  it('a typed link on a listed host is just a listed URL (any number of reads); the list keeps working beside one', async () => {
+    expect(await run(['example.com'], [TYPED], [TYPED, TYPED, 'https://example.com/other'])).toEqual(['pass', 'pass', 'pass'])
+    expect(await run(['docs.example.com'], [TYPED], ['https://docs.example.com/a', TYPED])).toEqual(['pass', 'pass'])
+  })
+
+  it('its host gets an allow rule of its own only when the list lacks it, and never in open mode', () => {
+    expect(typedOnlyHosts(['docs.example.com'], [TYPED, 'https://example.com/b', 'https://example.org/'])).toEqual(['example.com', 'example.org'])
+    expect(typedOnlyHosts(['example.com'], [TYPED])).toEqual([])
+    expect(typedOnlyHosts(null, [TYPED])).toEqual([])
+  })
+
+  it.prop([fc.array(fc.constantFrom(TYPED, `${TYPED}&x=1`, 'https://example.com/', 'http://example.com/article?id=7'), { maxLength: 8 })])(
+    'whatever is asked, at most one call to the typed link passes, and nothing else on its host',
+    async (urls) => {
+      const out = await run(['docs.example.com'], [TYPED], urls)
+      expect(out.filter((d) => d === 'pass').length).toBeLessThanOrEqual(1)
+      urls.forEach((u, i) => { if (out[i] === 'pass') expect(new URL(u).search).toBe('?id=7') })
+    },
+  )
 })
