@@ -55,3 +55,22 @@ export function doublingRatio(run: (n: number) => void, n: number): number {
   const took = fastestOf3(() => run(2 * n), () => run(n), 3)
   return took.guarded / took.calibration
 }
+
+/** `fastestOf3` for async work: each round awaits the calibration twice and the guarded task once. Deep tier only. */
+export async function fastestOf3Async(guarded: () => Promise<unknown>, calibration: () => Promise<unknown>, k: number): Promise<{ guarded: number; calibration: number }> {
+  deepOnly('fastestOf3Async')
+  let g = Infinity
+  let c = Infinity
+  for (let i = 0; i < 3 && !(g / c < k); i++) {
+    c = Math.min(c, await timedAsync(calibration), await timedAsync(calibration))
+    g = Math.min(g, await timedAsync(guarded))
+  }
+  return { guarded: g, calibration: c }
+}
+
+/** `doublingRatio` for async work. Deep tier only. */
+export async function doublingRatioAsync(run: (n: number) => Promise<unknown>, n: number): Promise<number> {
+  deepOnly('doublingRatioAsync')
+  const took = await fastestOf3Async(() => run(2 * n), () => run(n), 3)
+  return took.guarded / took.calibration
+}

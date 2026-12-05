@@ -18,7 +18,7 @@ import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
 import { addressCandidates, containerDepth, JAMMED_MAX, LINK_REMOVED, mayHoldAddress, mergeCandidates, PARSE_BUDGET, PARSE_MAX_DEPTH, parseBudget, parseCost, replaceCandidates, scanAddresses, workBudget, type AddressCandidate } from './answer-links.ts'
-import { DEEP, fastestOf3 } from './testing/wall-clock.ts'
+import { DEEP, doublingRatio, fastestOf3 } from './testing/wall-clock.ts'
 
 /** The parser's calls and the characters it read: the work held as a count, not in milliseconds (CH-14). */
 const parsed = vi.hoisted(() => ({ calls: 0, chars: 0 }))
@@ -243,6 +243,20 @@ describe('round 4: the parse and the merge are inside the budget', () => {
       const { out: scan, calls } = parserWork(() => scanAddresses(hostile))
       expect(calls).toBe(0)
       expect(scan).toMatchObject({ candidates: [], overflow: true })
+    }
+  })
+  // The deep twin of the 1,000 ms cap this test had (CH-14, round 1 Opus M4): `calls === 0` proves the parser is skipped,
+  // not that the cost estimate and the scan before it are linear. Doubling each hostile text at most triples the time.
+  it.runIf(DEEP)('refusing text past the parse budget takes time linear in its length: doubling it at most triples the time', () => {
+    const shapes: [string, (n: number) => string, number][] = [
+      ['emphasis runs', n => `https://e.test/ ${'*'.repeat(n)}a${'*'.repeat(n)}`, 6000],
+      ['nested quotes', n => `https://e.test/\n${'> '.repeat(n)}x`, 8000],
+      ['setext headings', n => `https://e.test/\n\n${'a\n=\n\n'.repeat(n)}`, 12_000],
+      ['open links', n => `www.e.test ${'[x]('.repeat(n)}`, 4000],
+    ]
+    for (const [name, at, n] of shapes) {
+      expect(parseCost(at(n)), name).toBeGreaterThan(PARSE_BUDGET)
+      expect(doublingRatio(k => { scanAddresses(at(k)) }, n), name).toBeLessThan(3)
     }
   })
   it('a batch shares one parse budget: a text is parsed only while the budget lasts', () => {

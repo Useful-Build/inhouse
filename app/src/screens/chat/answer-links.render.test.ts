@@ -17,6 +17,7 @@ import { answerWith, CONTEXT_CASES, CUT_JOINTS, CUT_SCHEME_CASES, CUT_TARGETS, C
 import { mayHoldAddress, scanAddresses } from '../../../shared/answer-links.ts'
 import { extractArgCandidates } from '../../../shared/taint/index.ts'
 import { Markdown } from './markdown/renderer'
+import { DEEP, doublingRatioAsync } from '../../../shared/testing/wall-clock.ts'
 
 vi.mock('../../ui', () => ({ IconButton: () => null }))
 vi.mock('./copy', () => ({ copyText: () => undefined }))
@@ -149,6 +150,20 @@ test('round 3: a long hostile answer is cleaned within a work bound (the parser 
     expect(parsed.chars).toBeLessThanOrEqual(2 * hostile.length)
     expect(asked).toBeLessThanOrEqual(64)
     expect(text).not.toContain(SECRET)
+  }
+})
+
+// The deep twin of the 2,000 ms cap the test above had (CH-14, round 1 Opus M4): the parser's count doesn't see the
+// check's own scans. Doubling each hostile answer at most triples the time the check takes on it.
+test.runIf(DEEP)('round 3: cleaning a long hostile answer takes time linear in its length: doubling it at most triples the time', async () => {
+  const shapes: [string, (n: number) => string, number][] = [
+    ['repeated schemes', n => `https:${'https:'.repeat(n)}${SECRET}`, 40_000],
+    ['open links', n => `${'[x]('.repeat(n)}https://evil/?d=${SECRET}`, 30_000],
+    ['closing brackets', n => `https://evil/?d=${SECRET}${')'.repeat(n)}`, 60_000],
+    ['encoded schemes', n => `${`${DEC_H}ttps:`.repeat(n)}`, 20_000],
+  ]
+  for (const [name, at, n] of shapes) {
+    expect(await doublingRatioAsync(k => cleanAnswerLinks(at(k), async (url, written) => leaksSecret(url, written)), n), name).toBeLessThan(3)
   }
 })
 

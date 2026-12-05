@@ -13,7 +13,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { RunStart } from '../../../shared/protocol/index.ts'
 import type { RunStart as Start } from '../../../shared/protocol/index.ts'
 import { PARSE_BUDGET, parseCost } from '../../../shared/answer-links.ts'
-import { drawEvent } from '../../../shared/typed-links-drawn.ts'
+import { drawEvent, drawnParses } from '../../../shared/typed-links-drawn.ts'
 import { typedLinksOf } from '../../../shared/typed-links-text.ts'
 import { d1Chat, ev, fullAnswer, inAgent, MEMBER, settle, type Harness } from '../../testing/brand-agent/core-harness.ts'
 import { DEEP, timedAsync } from '../../../shared/testing/wall-clock.ts'
@@ -363,18 +363,21 @@ describe('#934 round 4: an agent\'s links are drawn once, when the event is stor
     }
   }))
 
-  // CH-14: the PR run holds a send's work by what it reads. Each stored event's drawn text is set to draw a link its
-  // text doesn't hold: a send that reads it finds the agent wrote that link first and drops it, and one that draws the
-  // events again doesn't see it and keeps it (as the true drawn text, the control, does). The time it takes is held in
-  // the deep tier below.
+  // CH-14: the PR run holds a send's work by what it reads and what it parses. Each stored event's drawn text is set to
+  // draw a link its text doesn't hold: a send that reads it finds the agent wrote that link first and drops it, and one
+  // that draws the events again doesn't see it and keeps it (as the true drawn text, the control, does). And `drawEvent`
+  // counts what it parses: the send parses none of the 2,000. The time it takes is held in the deep tier below.
   it('a send in a chat of 2,000 events reads each stored drawn text, and draws none of them again', async () => {
     const link = 'https://docs.example.com/reports/q1999?ref=chat&id=15830081'
     for (const lie of [false, true]) {
       await inAgent(async h => {
         await chatOf2000(h, lie)
+        const before = drawnParses.count
         const id = turnId(await send(h, 'k2', `Read ${B} and ${link}`))
         await settle()
         expect(JSON.parse(h.turn(id).web_fetch_typed_json ?? '[]'), lie ? 'stored text read' : 'control').toEqual(lie ? [] : [B])
+        // And it draws none of the 2,000 again: not one text parsed for them on the send (round 1, Opus M3).
+        expect(drawnParses.count - before, 'texts drawn on the send').toBe(0)
       })
     }
   })
