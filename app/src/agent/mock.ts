@@ -6,6 +6,7 @@ import {
   problems, routines, scenarios, seedRoutine, seedTable, skillSuggestions, skillSuggestionsTitle, skills, traceDisconnectedVariant,
   traces, tools as sampleTools, usage, usageAtCap, usageHistory,
 } from './data'
+import { madeSkillBody } from './made-skill'
 import { draftTimes, loadSkillBodies, routineIdOf, sampleAt, sampleRuns } from './data'
 import type { ProblemSeed, TraceKey } from './data'
 import type {
@@ -594,8 +595,8 @@ const sanitize = (raw: unknown): Loaded => {
     paused,
     toggles,
     routinesExtra,
-    // A chat's own skill is the viewer's (`madeByMe`), also one saved before the flag came in.
-    skillsExtra: listConv('skillsExtra', raw.skillsExtra, r => (hasStrs(r, ['n', 'd', 'icon', 'by', 'used']) && !!(r.by as string).trim() && [0, 1, 2].includes(r.need as number) ? { madeByMe: true, ...r } as SkillDef : null)),
+    // A chat's own skill is the viewer's (`madeByMe`), also one saved before the flag came in, and it has instructions to show, also one saved before they came in.
+    skillsExtra: listConv('skillsExtra', raw.skillsExtra, r => (hasStrs(r, ['n', 'd', 'icon', 'by', 'used']) && !!(r.by as string).trim() && [0, 1, 2].includes(r.need as number) ? { madeByMe: true, ...r, body: typeof r.body === 'string' ? r.body : madeSkillBody(r.d as string) } as SkillDef : null)),
     requestedTools: flagsOf(raw.requestedTools),
     requestedSkills: flagsOf(raw.requestedSkills),
     toolPaused: flagsOf(raw.toolPaused),
@@ -635,7 +636,11 @@ const sanitize = (raw: unknown): Loaded => {
 // ---------- the mock ----------
 
 export type Script = {
+  /** The tools its steps call, as the SDK names them (`mcp__apps__shopify_orders_search`): their labels are the server's (shared/step-label.ts). */
   thinking: string[]
+  /** U-02: progress notes, note i sent just before step i (the chat shows each text as its own bubble while the turn is live).
+   *  A note may be a table the agent showed on the way (it stays in place between the notes). */
+  notes?: MessagePart[]
   delayMs: number
   parts: MessagePart[]
   trace: TraceKey
@@ -651,7 +656,8 @@ export type RunInfo = { trace: TraceKey; routine?: string; kept?: string; skill?
 /** One turn of a run in the mock (the server's `turns` row): its state, and the two ways to end it early. */
 export interface MockTurn {
   turnId: string; runId: string; chatId: string; input: ChatSendInput; ord: number; queuedAt: Instant
-  state: 'queued' | 'live' | 'ended'
+  /** `starting`: picked and being placed (`turn.started` not sent yet). A Stop, an interrupt, a pause or a delete ends it as it ends a live one (core.ts `stop`, `interrupt`). */
+  state: 'queued' | 'starting' | 'live' | 'ended'
   /** `interrupt` ends this turn and keeps the session; `stop` is the hard stop. Both end only this turn. `cutByMessage` marks a turn ended by a person's `now` message so a running job carries on. */
   interrupt: AbortController; hard: AbortController; cutByMessage?: boolean
 }
@@ -700,7 +706,7 @@ export class MockAgent implements AgentClient {
   private endedJobs: Record<string, EndedJobRecord>
   private listeners = new Set<() => void>()
   /** The sample skills' instructions once `loadSkill` has loaded them (by skill name), and the load while it runs. */
-  private skillBodies: Record<string, string> | null = null
+  private skillBodies: Awaited<ReturnType<typeof loadSkillBodies>> | null = null
   private skillBodiesLoad: Promise<void> | null = null
   private noticeListeners = new Set<(n: AgentNotice) => void>()
   private holdTimers: Record<string, ReturnType<typeof setTimeout>> = {}
@@ -880,7 +886,7 @@ export class MockAgent implements AgentClient {
     const failed = this.failed
     const status = (k: ResourceKey): ResourceStatus => (failed[k] ? { status: 'error', error: failed[k] } : base.resources[k])
     const revs = this.server.revs
-    const bodies = this.skillBodies
+    const sampleSkills = this.skillBodies
     const { skillsDeleted, skillsChanged, skillsSharing } = this.server
     // The brand's name is its `b:name` setting as in the product (trimmed; unset or blank keeps the sample's name).
     const brandName = this.state.settings['b:name']?.trim() || base.meta.brand.name
@@ -895,7 +901,8 @@ export class MockAgent implements AgentClient {
         const changed = s.mine && Object.hasOwn(skillsChanged, s.n) ? skillsChanged[s.n] : undefined
         return {
           ...s,
-          ...(bodies && Object.hasOwn(bodies, s.n) ? { body: bodies[s.n] } : {}),
+          ...(sampleSkills && Object.hasOwn(sampleSkills.bodies, s.n) ? { body: sampleSkills.bodies[s.n] } : {}),
+          ...(sampleSkills && Object.hasOwn(sampleSkills.references, s.n) ? { references: sampleSkills.references[s.n] } : {}),
           ...(changed ? { updatedAt: changed, used: 'Changed today' } : {}),
           ...(s.mine ? { canChange: this.mayChange(s), madeByMe: skillMaker(s) === this.meName(), makerLeft: !this.onTeam(skillMaker(s)), visibility: Object.hasOwn(skillsSharing, s.n) ? skillsSharing[s.n] : s.visibility ?? 'team' } : {}),
         }
@@ -1740,7 +1747,7 @@ export class MockAgent implements AgentClient {
   private sharing = (s: SkillDef): BrandSkillVisibility => (Object.hasOwn(this.server.skillsSharing, s.n) ? this.server.skillsSharing[s.n]! : s.visibility ?? 'team')
 
   /** Stage 2 A1: one of the brand's own skills is shared with the team or taken back. The sample's are kept by name in the server; a chat's own sit in the state. */
-  setSkillSharing(name: string, visibility: BrandSkillVisibility): Promise<void> {
+  setSkillSharing(name: string, visibility: BrandSkillVisibility, _reviewed?: { id: string; rev: number }): Promise<void> {
     const extra = this.state.skillsExtra.find(s => s.n === name)
     const sample = extra ? undefined : this.read().skills.find(s => s.n === name)
     const skill = extra ?? sample

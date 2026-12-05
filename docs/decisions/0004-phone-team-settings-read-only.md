@@ -1,5 +1,7 @@
 # 0004. Team settings are read-only on a phone
 
+> **Frozen 2026-12-05, see [0031](0031-desktop-first-phone-frozen.md)**. The record below is kept as it was.
+
 - Status: accepted, 2026-11-17
 - Was: UI plan 2 D4
 - Plan: [UI plan 2, Decisions](../history/UI_PLAN_2.md#decisions) (PR 7)

@@ -51,15 +51,16 @@ describe("the demo's diagram answers", () => {
     }
   })
 
-  // Each would draw (it parses), and fetch its address while drawing, if the check let it through: the check refuses it.
-  it('the diagrams that load images each parse as Mermaid and are each refused before Mermaid draws them', async () => {
+  // Each parses, so each really asks Mermaid for its address while drawn. S-02b: the source check no longer refuses them;
+  // Mermaid draws in the sandboxed frame, whose CSP stops the fetch (e2e/diagram-types.spec.ts checks nothing leaves).
+  it('the diagrams that load images each parse as Mermaid and pass the source check to the sandboxed frame', async () => {
     const mermaid = (await import('mermaid')).default
     mermaid.initialize({ ...MERMAID_CONFIG })
     const fences = [...FETCH_ATTACK_ANSWER.matchAll(/```mermaid\n([\s\S]*?)\n```/g)].map(m => m[1]!)
     expect(fences).toEqual([...FETCH_ATTACK_SAMPLES])
     for (const source of fences) {
       await expect(mermaid.parse(source), source).resolves.toBeTruthy()
-      expect(() => checkSource(source), source).toThrow(/not drawn/)
+      expect(() => checkSource(source), source).not.toThrow()
       expect(source, 'its address is a probe the e2e test watches for').toContain('/fetch-probe/')
     }
   })

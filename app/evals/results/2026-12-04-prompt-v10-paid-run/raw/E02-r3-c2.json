@@ -1,0 +1,49 @@
+{
+ "row": {
+  "caseId": "E02",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 3,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "No. According to what I have saved for you, you're out of office every Friday af",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 5424,
+   "cacheReadTokens": 29423,
+   "outputTokens": 212,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_JQ_uesTjLja94PCOrxKFJg",
+  "askedAs": "eval-47333669872-1-e02-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 5424,
+   "cacheReadTokens": 29423,
+   "outputTokens": 212,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "No. According to what I have saved for you, you're out of office every Friday af",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "208ef79851a97b3b26844ed581f3212b5cb93eafb21bb6f68206ac23037414e5",
+    "inputExcerpt": "{\"query\":\"Friday schedule availability out of office\"}"
+   }
+  ]
+ }
+}

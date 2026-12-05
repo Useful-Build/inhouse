@@ -38,7 +38,7 @@ Run in `app/` unless noted. Ports, env flags, and sandbox commands are in `VERIF
 - Hub and runner unit tests (local): `cd app/hub && npm run typecheck && npm run test:node`; `cd app/runner && npm test`
 - Builds (CI): `npm run build` (demo), `npm run build:product`, `npm run build:product-test`, `npm run build:product-eval`
 - Bundle and config guards (CI): `node scripts/check-product-build.mjs`, `node scripts/check-hub-build.mjs`, `node scripts/check-hub-config.mjs wrangler.hub.jsonc`
-- E2E, a11y and visual (CI): the `e2e` jobs run every Playwright project (`npx playwright test --fully-parallel --shard=n/4`), visual and a11y included; baselines update through `baselines.yml`. To re-check only some tests in CI, dispatch `targeted.yml` (`VERIFY.md` §4)
+- E2E, a11y and visual (CI): the `e2e` jobs run every default Playwright project (`npx playwright test --fully-parallel --shard=n/4`: desktop, phone-smoke, visual-desktop, a11y, product), visual and a11y included; the phone projects are frozen and run only with `PHONE=1` (decision 0031); baselines update through `baselines.yml`. To re-check only some tests in CI, dispatch `targeted.yml` (`VERIFY.md` §4)
 
 ## 5. How work lands here
 

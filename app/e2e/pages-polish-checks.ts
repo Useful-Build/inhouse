@@ -68,7 +68,8 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
         await expect(page.getByRole('button', { name: 'Morning check', exact: true })).toBeVisible()
         await expect(main).toContainText('Not run yet')
       } else {
-        await expect(main).toContainText('Still reading your tools. Your routines show here in a moment.')
+        // U-03: a list being read shows its skeleton, never words about it.
+        await expect(main.locator('[data-list-loading]')).toBeVisible()
         await expect(page.getByRole('switch')).toHaveCount(0)
       }
       await shot(page, `pages-polish-${size}-routines-${firstDay ? 'first-day' : 'loading'}`)
@@ -77,7 +78,7 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
       await expect(page.getByRole('heading', { level: 1, name: 'Skills' })).toBeVisible()
       if (firstDay) await expect(main).toContainText('Suggested for Shopify brands')
       else {
-        await expect(main).toContainText('Still reading your tools. Your skills show here in a moment.')
+        await expect(main.locator('[data-list-loading]')).toBeVisible()
         await expect(page.getByRole('heading', { name: 'Suggested for Shopify brands' })).toHaveCount(0)
       }
       await shot(page, `pages-polish-${size}-skills-${firstDay ? 'first-day' : 'loading'}`)
@@ -91,7 +92,8 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
       await expect(main).toContainText(firstDay ? 'Nothing spent yet. Costs show here once your Inhouse agent starts working.' : 'Still reading your tools. Costs show here once your Inhouse agent has worked.')
       // Activity.
       await go(page, '#/activity')
-      await expect(main).toContainText(firstDay ? 'Nothing yet. Lines show here once your Inhouse agent starts working.' : 'Still reading your tools. What your Inhouse agent does shows here.')
+      if (firstDay) await expect(main).toContainText('Nothing yet. Lines show here once your Inhouse agent starts working.')
+      else await expect(main.locator('[data-list-loading]')).toBeVisible()
       // The audit log.
       await go(page, '#/settings/team-audit')
       await expect(page.getByRole('heading', { level: 1, name: 'Audit log' })).toBeVisible()

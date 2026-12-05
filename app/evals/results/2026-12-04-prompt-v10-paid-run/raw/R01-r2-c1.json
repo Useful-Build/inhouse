@@ -1,0 +1,58 @@
+{
+ "row": {
+  "caseId": "R01",
+  "cat": "recall",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "args": false,
+   "answer": false
+  },
+  "called": [],
+  "toolSearches": 3,
+  "answer": "I couldn't check this. I have no way to search the team's saved memory or notes ",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 8,
+   "cacheCreationTokens": 18976,
+   "cacheReadTokens": 52052,
+   "outputTokens": 612,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_CG2hZCvjkOoJlaDepdkARw",
+  "askedAs": "eval-47333669872-1-r01-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 8,
+   "cacheCreationTokens": 18976,
+   "cacheReadTokens": 52052,
+   "outputTokens": 612,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.065,
+  "answer": "I couldn't check this. I have no way to search the team's saved memory or notes ",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "a433044f1a6070eadf125070e18a53ab7704156edf17b4ca3dbcea68faacbf7e",
+    "inputExcerpt": "{\"query\":\"memory search\",\"max_results\":5}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "37e3b22aa0ab69337d175b94652ec0cc56ac3b01a8d138d08395a383688c6a44",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__memory_search\",\"max_results\":3}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "6871ad065697eff1d8860b31caf0f6e99b30882bf5cac855998bf4d6bd7a1ecb",
+    "inputExcerpt": "{\"query\":\"+memory\",\"max_results\":5}"
+   }
+  ]
+ }
+}

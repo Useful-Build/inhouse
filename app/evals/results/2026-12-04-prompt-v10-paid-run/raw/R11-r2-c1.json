@@ -1,0 +1,72 @@
+{
+ "row": {
+  "caseId": "R11",
+  "cat": "recall",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answerNot": true
+  },
+  "called": [
+   "memory_search",
+   "library_search",
+   "library_search",
+   "products_search"
+  ],
+  "toolSearches": 1,
+  "answer": "I couldn't find a standard lead time for the cotton tote bags. I checked these p",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 6,
+   "cacheCreationTokens": 6941,
+   "cacheReadTokens": 48105,
+   "outputTokens": 530,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_L5Za_lPR9hQoZkqyGSZo-Q",
+  "askedAs": "eval-47333669872-1-r11-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 6,
+   "cacheCreationTokens": 6941,
+   "cacheReadTokens": 48105,
+   "outputTokens": 530,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.035,
+  "answer": "I couldn't find a standard lead time for the cotton tote bags. I checked these p",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "da1af70ab01b956035c6f9045ecfc6fc21a4b55fbdf3ecccaaa95397cd1c64d5",
+    "inputExcerpt": "{\"query\":\"cotton tote bags lead time\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "1af371d33bd757d86de6e97264da078df87ccd892576f07b8e90a358064b7495",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search,mcp__apps__products_search\",\"max_r"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "24c7f41e47aa8afb12063b4d9b1364906df4c5432cf9a2d384f7facefa359a38",
+    "inputExcerpt": "{\"query\":\"lead time\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "3a4a64644e6539a2807d47618f4da4ea098036d0bc2264d51e09e18c80c7146b",
+    "inputExcerpt": "{\"query\":\"tote\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "8ee49f88a866a0eeb507cc69f58846f13c61aa053ffde0c2283e0d170b4191e8",
+    "inputExcerpt": "{\"text\":\"tote\",\"first\":5}"
+   }
+  ]
+ }
+}

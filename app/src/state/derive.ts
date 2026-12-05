@@ -1,6 +1,6 @@
 // Pure selectors: stage + agent state + agent data -> what the screens show. The demo's scenario switch isn't an input:
 // what a scenario changes on screen is in the agent's data.
-import type { AgentData, AgentState, ChatMessage, ClockTime, Instant, Money, ToolChannel, Effort, Problem, Prose, RoutineHistoryRun, RoutineRunOutcome, StageIndex, TeamRequest, ThinkingMode, ToolDetail, ToolSetup } from '../agent/types'
+import type { AgentData, AgentState, ChatMessage, ClockTime, Instant, Money, ResourceKey, ToolChannel, Effort, Problem, Prose, RoutineHistoryRun, RoutineRunOutcome, StageIndex, TeamRequest, ThinkingMode, ToolDetail, ToolSetup } from '../agent/types'
 import { calendarOf, daysBefore, fmtAgo, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, fmtWeekday, majorOf, moneyOf, partOfDay, type Display } from '../lib/format'
 import { capOk } from '../../shared/contract/settings-table'
 import { display, nowOf } from './display'
@@ -74,7 +74,26 @@ export const lostTool = (ctx: Ctx): { key: string; since: Instant } | null => {
  * client that is still loading isn't there yet: it doesn't know its tools. The real client reads its tools since P5 (route
  * 70); until that read lands (or when it fails) `connected` is empty, and what the server already holds for Today ends day one.
  */
-export const isFirstDay = (data: AgentData): boolean => data.status === 'ready' && noToolsYet(data)
+export const isFirstDay = (data: AgentData): boolean =>
+  data.status === 'ready' && FIRST_DAY_LISTS.every(k => listState(data, k) === 'ready') && noToolsYet(data)
+/** What day one is judged on (U-03): until all three are read, it is loading, not day one. */
+const FIRST_DAY_LISTS = ['tools', 'problems', 'routines'] as const satisfies readonly ResourceKey[]
+
+/**
+ * Where one list a page shows stands (U-03): `loading` while its read is under way (or the whole client loads, as in the
+ * demo's Loading scenario), `error` when its read failed, `not-read` when the Inhouse team's client didn't read it (U-06),
+ * else `ready`. A page says "nothing here" only when its own list is `ready` and empty.
+ */
+export type ListState = 'loading' | 'error' | 'ready' | 'not-read'
+export function listState(data: AgentData, key: ResourceKey): ListState {
+  if (data.status === 'loading') return 'loading'
+  const r = Object.hasOwn(data.resources, key) ? data.resources[key] : undefined
+  if (!r) return 'ready'
+  if (r.status === 'ready' && r.notRead) return 'not-read'
+  return r.status
+}
+/** Whether any of Today's lists is still being read: Today shows its skeleton, never the day-one screen. */
+export const todayLoading = (data: AgentData): boolean => FIRST_DAY_LISTS.some(k => listState(data, k) === 'loading')
 /**
  * Whether a screen may say "no tools are connected yet": none is connected and the server holds nothing for Today (no cards,
  * no routine run). With `connected` empty but cards or a run present (the real client's tools read not landed or failed),
@@ -83,8 +102,19 @@ export const isFirstDay = (data: AgentData): boolean => data.status === 'ready' 
 export const noToolsYet = (data: AgentData): boolean =>
   data.tools.connected.length === 0 && data.problems.length === 0 && !data.routines.some(r => r.last !== undefined)
 
+/**
+ * Whether the composer may send (U-03): while the models are read and none is known yet Send waits and no "No model yet"
+ * shows. Models already known (the demo's Loading scenario, where the morning check reads the tools) send as usual.
+ */
+export function modelsReady(data: AgentData, settings: Record<string, string>): { loading: boolean; noModel: boolean } {
+  const loading = listState(data, 'models') === 'loading' && data.models.length === 0
+  return { loading, noModel: !loading && thinkingModes(data, settings).every(m => !m.on) }
+}
+
 /** What to say when there are no readable tools. An unknown list makes no claim. */
 export function emptyToolsNote(data: AgentData): { kind: 'none' | 'unreadable'; text: string } | null {
+  // While the tools are read, or when that read failed, nothing is known (U-03).
+  if (listState(data, 'tools') !== 'ready') return null
   if (data.tools.connected.length > 0) return { kind: 'unreadable', text: "Your Inhouse agent can't read any of your tools right now." }
   if (noToolsYet(data)) return { kind: 'none', text: 'No tools are connected yet.' }
   return null
@@ -176,7 +206,7 @@ export const setupRows = (data: AgentData): SetupRow[] =>
   data.tools.beingConnected.filter(key => Object.hasOwn(data.tools.setup, key)).map(key => ({ key, name: toolDetail(data, key).name, when: SETUP_DUE[data.tools.setup[key].due] }))
 /** The connected tools the agent can read right now, in display order: not paused, not disconnected. */
 export const readingTools = (ctx: Ctx): string[] => ctx.data.tools.connected.filter(k => toolState(ctx, k) === 'connected')
-/** The tools this morning's check read: every connected tool but one whose login had failed. Pausing one later doesn't change what was read. */
+/** The tools the latest check read: every connected tool but one whose login had failed. Pausing one later doesn't change what was read. */
 export const morningReadTools = (ctx: Ctx): string[] => ctx.data.tools.connected.filter(k => toolState(ctx, k) !== 'disconnected')
 /** The Tools page's counts. `reading` is what "Connected" can honestly claim the agent reads now. */
 export const toolCounts = (ctx: Ctx) => {
@@ -260,7 +290,8 @@ export function toolView(ctx: Ctx, key: string): ToolView {
     // Being connected: on day one, when Today's setup list says it connects; else when it goes live ("Live by Fri, Nov 20").
     listLine: state === 'connecting' ? setup ?? sinceLine(d, d0) : failedFirst !== null ? 'Needs reconnecting' : { connected: hasLastRead ? `Read ${readAt}` : 'Connected', paused: 'Access paused', disconnected: 'Needs reconnecting', off: 'Not connected' }[state],
     connectedRow: state === 'connecting' ? 'Not yet' : state === 'off' ? 'Not connected' : `${sinceLine(d, d0)}, by your Inhouse team`,
-    lastRead: state === 'connecting' || state === 'off' || !hasLastRead ? 'Not yet' : state === 'disconnected' ? `${fmtWeekday(lastCheckBefore(lastRead, d0), d0)}, ${readAt}` : `Today, ${readAt}`,
+    // The real day of the read (U-16): "Today" only when it was today.
+    lastRead: state === 'connecting' || state === 'off' || !hasLastRead ? 'Not yet' : state === 'disconnected' ? `${fmtWeekday(lastCheckBefore(lastRead, d0), d0)}, ${readAt}` : `${cap1(fmtDayWord(lastRead, nowOf(), d0))}, ${readAt}`,
     abilities: [
       ability('read', 'visibility', 'Read', d.read, 0),
       ability('draft', 'edit_note', 'Draft for your approval', d.draft, 1),
@@ -375,7 +406,7 @@ export function flags(ctx: Ctx) {
   const { S, agent } = ctx
   // Day one and loading are what the agent's data says (a real client starts loading), not a scenario name.
   const isFirst = isFirstDay(ctx.data)
-  const isLoading = ctx.data.status === 'loading'
+  const isLoading = todayLoading(ctx.data)
   // A tool's login failed: the agent's data says so (`tools.connection`), not a scenario name.
   const disc = lostTool(ctx) !== null
   // At the cap when this month's spend reached it: the Cap reached scenario's data spends exactly the cap, and a cap set
@@ -485,11 +516,11 @@ export function todayCopy(ctx: Ctx): TodayCopy {
     {
       headline: shown ? `${shown} ${shown === 1 ? 'thing needs' : 'things need'} you today.` : "You're all caught up.",
       headSub: missed.length
-        ? `Your Inhouse agent read ${read.length} of your ${connected.length} tools and changed nothing. ${listNames(missed)} ${missed.length === 1 ? 'needs' : 'need'} reconnecting.`
+        ? `Your Inhouse agent read ${read.length} of your ${connected.length} tools. ${listNames(missed)} ${missed.length === 1 ? 'needs' : 'need'} reconnecting.`
         : read.length
-          ? `Your Inhouse agent read ${listNames(read.map(k => toolDetail(ctx.data, k).name))} and changed nothing.`
-          // Cards but no connected list (the real client's tools read not landed or failed): don't name tools it can't list.
-          : 'Your Inhouse agent checked this morning and changed nothing.',
+          ? `Your Inhouse agent read ${listNames(read.map(k => toolDetail(ctx.data, k).name))}.`
+          // Cards but no connected list (the real client's tools read not landed or failed): nothing it can say for sure (U-16).
+          : '',
       countLabel: shown ? `${shown} to look at` : '', sortLabel: 'Most urgent first',
     },
     {
@@ -508,7 +539,12 @@ export function todayCopy(ctx: Ctx): TodayCopy {
   if (f.paused) headSub = 'Your Inhouse agent is paused, so chats, routines and jobs are stopped until an admin resumes it. Waiting drafts can still be approved.'
   if (f.cap) headSub = 'Chats, routines and jobs are paused until next month or until an admin raises the cap. Drafts already waiting can still be approved.'
   if (f.isFirst) { headline = "We're setting up your Inhouse agent."; headSub = 'Your Inhouse team connects each tool for you. There is nothing to install.' }
-  if (f.isLoading) { headline = 'Your Inhouse agent is checking your tools.'; headSub = 'The morning check takes about two minutes. Your list appears as soon as it finishes.' }
+  // The demo's Loading scenario is the morning check; in the product only the lists are being read (U-03): no claim, and
+  // the line keeps its height.
+  if (f.isLoading) {
+    if (ctx.data.status === 'loading') { headline = 'Your Inhouse agent is checking your tools.'; headSub = 'Your list appears as soon as the check finishes.' }
+    else { headline = '\u00a0'; headSub = '' }
+  }
   const first = firstName(userName(ctx))
   return { ...copy, headline, headSub, greeting: f.isFirst ? `Welcome, ${first}.` : `Good ${partOfDay(nowOf(), display())}, ${first}.` }
 }

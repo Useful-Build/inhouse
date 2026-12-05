@@ -1192,3 +1192,14 @@ describe('a platform stop before anything ran: one re-run (A9)', () => {
       expect(h.turn(a.turnId).requeues).toBeLessThanOrEqual(1)
     }))
 })
+
+describe('S-26: the answer check\'s mark reaches the text part (PR #921 round 1)', () => {
+  it('a text the egress marked becomes a checked part; an unmarked one (stored before the check) doesn\'t', () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-mark01'))
+    await settle()
+    const marked = { type: 'sdk', truncated: false, message: { type: 'assistant', message: { content: [{ type: 'text', text: 'Checked.', inhouse_links_checked: true }] } }, runId: a.turnId, seq: 1 }
+    h.core.ingest(a.turnId, [{ ...ev.started(), runId: a.turnId, seq: 0 }, marked, { ...ev.text('Plain.'), runId: a.turnId, seq: 2 }] as never)
+    const parts = h.events(a.runId).flatMap(e => (e.type === 'part' ? [(e as { part: unknown }).part] : []))
+    expect(parts).toEqual([{ type: 'text', text: 'Checked.', linksChecked: true }, { type: 'text', text: 'Plain.' }])
+  }))
+})

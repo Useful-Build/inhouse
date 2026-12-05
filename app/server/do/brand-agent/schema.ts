@@ -52,6 +52,9 @@
 //   so the prompt's web line says why the turn has no host; NULL (on, or a turn stored before v9) reads as on. Wording
 //   only: the reach is `web_fetch_json`, as before. `turns.refused_more`, the files the runner refused past the first 50
 //   it names (`file_refused_more`'s count), for the next turn's not-saved line.
+// - S-29: `turns.web_fetch_typed_json`, the JSON list of the exact links the turn's person typed in their message that it
+//   hasn't read yet (typed-links.ts), set only on a person's own send in list mode; the egress's claim takes a link out
+//   as it reads it (core.ts `claimTypedLink`), and the list goes NULL when empty. NULL: none (every turn stored before it).
 
 import { TURN_ROWS_TABLE } from './projection.ts'
 
@@ -80,7 +83,7 @@ export function createAgentTables(sql: SqlStorage): void {
     outcome TEXT, failure TEXT, cancel_why TEXT, output_format_json TEXT, on_end_json TEXT, structured_output_json TEXT,
     resume_json TEXT, abandoned TEXT, held_json TEXT, web_search TEXT, prompt_version INTEGER, prompt_apps TEXT,
     job_id TEXT, job_n INTEGER, cut_cause TEXT, person_stop INTEGER NOT NULL DEFAULT 0, recovered INTEGER NOT NULL DEFAULT 0, source TEXT,
-    subagent_model TEXT, web_fetch_on TEXT, refused_more INTEGER NOT NULL DEFAULT 0,
+    subagent_model TEXT, web_fetch_on TEXT, refused_more INTEGER NOT NULL DEFAULT 0, web_fetch_typed_json TEXT, cap_cut INTEGER NOT NULL DEFAULT 0,
     pos_from INTEGER, pos_to INTEGER, d1_flushed INTEGER NOT NULL DEFAULT 0,
     created_at_ms INTEGER NOT NULL, claimed_at_ms INTEGER, started_at_ms INTEGER, ended_at_ms INTEGER,
     UNIQUE (chat_id, client_key))`)
@@ -100,6 +103,10 @@ export function createAgentTables(sql: SqlStorage): void {
   // Prompt v9's column, the same way (NULL on an older turn: read as on).
   if (!have.has('web_fetch_on')) sql.exec('ALTER TABLE turns ADD COLUMN web_fetch_on TEXT')
   if (!have.has('refused_more')) sql.exec('ALTER TABLE turns ADD COLUMN refused_more INTEGER NOT NULL DEFAULT 0')
+  // S-29's column, the same way (NULL on an older turn: no typed link).
+  if (!have.has('web_fetch_typed_json')) sql.exec('ALTER TABLE turns ADD COLUMN web_fetch_typed_json TEXT')
+  // S-45 round 1's column, the same way (0 on an older turn: no clamped call was cut at the cap).
+  if (!have.has('cap_cut')) sql.exec('ALTER TABLE turns ADD COLUMN cap_cut INTEGER NOT NULL DEFAULT 0')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_run ON turns(run_id, state)')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_state ON turns(state)')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_owner ON turns(owner_id, state)')

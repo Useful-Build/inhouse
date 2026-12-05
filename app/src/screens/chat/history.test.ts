@@ -82,6 +82,24 @@ describe('historyMessages: a stored end row in the live words', () => {
     expect(ids(mergeHistory(shown, [], liveMessages))).toEqual([`${T1}.u`, `${T1}.f`])
   })
 
+  test('a cap_reached end reads as the live one, naming the cheaper mode only when the row has one', () => {
+    const page = [
+      storedUser(T1, 0, 'a'), end(T1, 'f', 1, { failure: 'cap_reached', retryQuestion: 'a', cheaper: 'Instant' }),
+      storedUser(T2, 2, 'b'), end(T2, 'f', 3, { failure: 'cap_reached', retryQuestion: 'b' }),
+    ]
+    const shown = historyMessages(page)
+    const liveMessages = live(
+      queued(T1, 'a'), { type: 'turn.finished', turnId: T1, outcome: 'failed', reason: 'cap_reached', cheaper: 'Instant' },
+      queued(T2, 'b'), { type: 'turn.finished', turnId: T2, outcome: 'failed', reason: 'cap_reached' },
+    )
+    expect(liveMessages.filter(m => m.role === 'agent')).toEqual([shown[1], shown[3]])
+    const words = shown.flatMap(m => (m.role === 'agent' && m.part.type === 'error' ? [m.part.text] : []))
+    expect(words).toEqual([
+      "There isn't enough left of this month's spending cap for this model, so this answer stopped. Pick a cheaper model, like Instant, and ask again, or an Admin can raise the monthly cap in Settings.",
+      "There isn't enough left of this month's spending cap, so this answer stopped. An Admin can raise the monthly cap in Settings.",
+    ])
+  })
+
   test('a stopped turn and a question paused during its start read as their live notes, each shown once after a reload', () => {
     const page = [
       storedUser(T1, 0, 'a'), end(T1, 'x', 1, { outcome: 'stopped' }),

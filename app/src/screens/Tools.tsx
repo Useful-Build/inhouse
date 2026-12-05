@@ -19,6 +19,7 @@ import { McpRow } from './tools/page/McpRow'
 import { McpToolPage } from './tools/page/McpToolPage'
 import { isConnected as mcpConnected, whoIs } from './tools/page/view'
 import { Confirm, SearchBox, TAP } from '../ui/fields'
+import { canNow } from '../state/can'
 
 const AMBER_DOT = 'bg-warning'
 const GREY_DOT = 'bg-faint'
@@ -132,9 +133,11 @@ export function Tools() {
             <Icon name="link" size={18} />Connect by address
           </Button>
         )}
-        <Button size="lg" onClick={requestCustom}>
-          <Icon name="add" size={18} />Request a tool
-        </Button>
+        {canNow('teamRequest') && (
+          <Button size="lg" onClick={requestCustom}>
+            <Icon name="add" size={18} />Request a tool
+          </Button>
+        )}
       </div>
       <Separator className="mt-6.5 mb-4.5 bg-border" />
       {/* The connections by address couldn't be read just now: the list below is the built-in tools only, and says so (M4-R2's flag). */}
@@ -240,7 +243,7 @@ export function Tools() {
               </div>
               {manage && c.accountId
                 ? <Button variant="outline" disabled={connecting !== null} onClick={() => { void connect(c.k) }} className={cn('flex-none', tap)}>Connect</Button>
-                : <Button variant={req ? 'requested' : 'outline'} disabled={req} onClick={ask} className={cn('flex-none', tap)}>
+                : canNow('teamRequest') && <Button variant={req ? 'requested' : 'outline'} disabled={req} onClick={ask} className={cn('flex-none', tap)}>
                     {req && <Icon name="check" size={17} />}{req ? 'Requested' : 'Request'}
                   </Button>}
             </div>
@@ -350,9 +353,11 @@ function ToolDetailPage() {
   }
   const onPause = () => {
     // The agent has already sent the person a notice if the save failed; this only keeps the rejection from going unhandled.
-    agent.setToolPaused(key, !off).catch(() => {})
-    if (off) { showToast(`Your Inhouse agent can read ${A.name} again`); return }
-    showToast(`Access paused. Your Inhouse agent has stopped reading ${A.name}.`, { undo: () => { agent.setToolPaused(key, false).catch(() => {}); clearToast() } })
+    // U-17: the toast once the switch is saved.
+    agent.setToolPaused(key, !off).then(() => {
+      if (off) { showToast(`Your Inhouse agent can read ${A.name} again`); return }
+      showToast(`Access paused. Your Inhouse agent has stopped reading ${A.name}.`, { undo: () => { agent.setToolPaused(key, false).catch(() => {}); clearToast() } })
+    }, () => {})
   }
   // An ability that is on keeps its tint; one the stage hasn't reached, or that can't run now (paused, off), is muted.
   const abilities = view.abilities.map(ab => ({ ...ab, on: !ab.locked && ab.tag === 'On',
@@ -373,7 +378,7 @@ function ToolDetailPage() {
       <PageHeader className="mt-4" title={A.name} description={A.desc}
         leading={<LogoTile k={key} size="xl" className="shadow-card" />}
         tag={<Badge variant="status" size="md">{view.statusText}</Badge>}
-        actions={(
+        actions={canNow('chat') && (
           <Button variant="outline" size="lg" onClick={() => newChat(`In ${A.name}, `)}>
             <Icon name="chat_bubble" size={17} />Ask about {A.name}
           </Button>

@@ -9,6 +9,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { MockAgent } from '../agent/mock'
 import { AgentError } from '../agent/types'
+import type { RunFrame } from '../agent/types'
+import type { ChatEvent } from '../../shared/contract/runs'
 
 let storage: Map<string, string>
 beforeEach(() => {
@@ -294,5 +296,168 @@ describe('Stop while the turn waits on the budget', () => {
     expect(l.ui().extras.some(m => m.role === 'agent' && m.part.type === 'text'), 'it was never answered').toBe(false)
     expect(Object.keys(l.ui().runs)).toEqual([])
     expect(l.ui().views[cid].budgetWait).toBe(false)
+  })
+})
+
+// U-01 (W1, W6, W7 and the Stop during start-up): what the person sees between Send and `turn.started` (the demo, like
+// the server, places the turn a moment after queuing it), and once the turn ended but its run hasn't yet.
+describe('the start-up window and the turn end (U-01)', () => {
+  test('the first message is never a queued chip, shows once, and the chat says it is answering', async () => {
+    const l = await load()
+    void l.ui().ask(Q)
+    await settle()
+    const cid = open(l)
+    // The send answered and `turn.queued` arrived; `turn.started` hasn't.
+    expect(l.ui().views[cid]?.turns && Object.values(l.ui().views[cid].turns).map(t => t.state)).toEqual(['queued'])
+    expect(l.ui().runs[cid].sent, 'no chip above the composer').toEqual([])
+    expect(l.ui().extras.filter(m => m.role === 'user').map(m => m.text), 'the question shows once').toEqual([Q])
+    expect(l.store.openAnswering(l.ui())).toBe(true)
+  })
+
+  test('Stop before the turn started stops that turn: it ends stopped and nothing is answered', async () => {
+    const l = await load()
+    const stop = vi.spyOn(l.mock, 'stop')
+    void l.ui().ask(Q)
+    await settle()
+    const cid = open(l)
+    const turnId = Object.keys(l.ui().views[cid].turns)[0]
+    expect(l.ui().views[cid].live, 'not started yet').toBeNull()
+    l.ui().stopRun()
+    expect(stop).toHaveBeenCalledWith(turnId)
+    await run(60_000)
+    expect(texts(l)).toContain('You stopped your Inhouse agent. Nothing was changed.')
+    expect(l.ui().extras.some(m => m.role === 'agent' && m.part.type === 'text'), 'nothing was answered').toBe(false)
+    expect(Object.keys(l.ui().runs)).toEqual([])
+  })
+
+  test('the status line never holds an invented word: no "Reading your question…" at any time', async () => {
+    const l = await load()
+    const { statusText } = await import('../screens/chat/status')
+    void l.ui().ask(Q)
+    const seen = new Set<string>()
+    for (let i = 0; i < 80; i++) {
+      await run(100)
+      const cid = open(l)
+      seen.add(statusText(l.store.openAnswering(l.ui()), l.ui().views[cid]))
+    }
+    expect([...seen].filter(w => /Reading your question/.test(w))).toEqual([])
+    expect(seen.has('Thinking…'), 'before the first step').toBe(true)
+  })
+})
+
+describe('isAnswering: from the view, not the run (U-01)', () => {
+  const T = 't_Aaaaaaaaaaaaaaaaaaaaaa'
+  const AT = { iso: '2026-11-20T10:00:00.000Z', ms: Date.UTC(2026, 10, 20, 10, 0, 0) }
+  const runOf = (over: Partial<{ runId: string | null; sends: number; asked: string | null }> = {}) => ({ runId: 'r_Rrrrrrrrrrrrrrrrrrrrrr', turnId: null, token: 1, sent: [], sends: 0, asked: null, ...over })
+  test('a turn that finished ends answering even while its run lives on (Stop, Enter and the dot are back)', async () => {
+    const { isAnswering } = await import('./store')
+    const { emptyView, reduce } = await import('../screens/chat/view')
+    const events: ChatEvent[] = [
+      { type: 'run.started', runId: 'r_Rrrrrrrrrrrrrrrrrrrrrr', chatId: 'c' },
+      { type: 'turn.queued', turnId: T, messageId: `${T}.u`, text: 'How many?', attachments: [], priority: 'next', by: 'm_sam' },
+      { type: 'turn.started', turnId: T, model: 'sonnet' },
+      { type: 'part', turnId: T, messageId: `${T}.0`, part: { type: 'text', text: 'Two.' }, model: 'sonnet', at: AT },
+      { type: 'turn.finished', turnId: T, outcome: 'done' },
+    ]
+    const views = events.map((_, i) => events.slice(0, i + 1).reduce((v, e) => reduce(v, e, AT), emptyView()))
+    expect(views.map(v => isAnswering(runOf(), v))).toEqual([false, true, true, true, false])
+    expect(isAnswering(runOf({ runId: null }), views[4]), 'a send on its way').toBe(true)
+    expect(isAnswering(runOf({ sends: 1 }), views[4]), 'a send into the ending run').toBe(true)
+    expect(isAnswering(runOf({ asked: 't_Bbbbbbbbbbbbbbbbbbbbbb' }), views[4]), 'its turn not seen yet').toBe(true)
+    expect(isAnswering(runOf({ asked: T }), views[4]), 'its turn ended').toBe(false)
+    expect(isAnswering(undefined, views[2])).toBe(false)
+  })
+})
+
+// U-02: a demo answer can show a table between its progress notes (the visual baselines' "chat-bubbles-table" state).
+describe('progress notes with a table between them', () => {
+  test('the late purchase orders: a note, the table, a note, then the answer, in that order', async () => {
+    const l = await load()
+    void l.ui().ask('Which purchase orders are running late?')
+    await run(60_000)
+    const parts = l.ui().extras.flatMap(m => (m.role === 'agent' ? [m.part.type] : []))
+    expect(parts).toEqual(['text', 'table', 'text', 'text'])
+    expect(texts(l).at(-1)).toMatch(/^One purchase order is late\./)
+  })
+})
+
+// A send into a run that is only ending (its turn finished, the runner still releasing it). Ways it fails: the send fails
+// after `run.finished` landed and "Thinking…" and Stop stay for good; the run's own `turn.queued` arrives before the send
+// answers and the question shows twice.
+describe('a send into a run that is only ending', () => {
+  const RUN = 'r_Rrrrrrrrrrrrrrrrrrrrrr'
+  const T = 't_Aaaaaaaaaaaaaaaaaaaaaa'
+  const T2 = 't_Bbbbbbbbbbbbbbbbbbbbbb'
+  const AT = { iso: '2026-11-20T10:00:00.000Z', ms: Date.UTC(2026, 10, 20, 10, 0, 0) }
+  /** One answered turn whose run has not finished yet. */
+  async function endedTurn() {
+    const l = await load()
+    let onFrame: ((f: RunFrame) => void) | null = null
+    vi.spyOn(l.mock, 'attach').mockImplementation((_runId, f) => { onFrame = f; return () => {} })
+    const send = vi.spyOn(l.mock, 'send')
+    send.mockResolvedValueOnce({ runId: RUN, turnId: T, messageId: `${T}.u`, position: 'starting' })
+    let seq = 0
+    const frame = (event: ChatEvent) => onFrame!({ runId: RUN, seq: ++seq, at: AT, event } as RunFrame)
+    void l.ui().ask('First question')
+    await settle()
+    frame({ type: 'run.started', runId: RUN, chatId: open(l) })
+    frame({ type: 'turn.queued', turnId: T, messageId: `${T}.u`, text: 'First question', attachments: [], priority: 'next', by: 'm_sam' })
+    frame({ type: 'turn.started', turnId: T, model: 'sonnet' })
+    frame({ type: 'part', turnId: T, messageId: `${T}.0`, part: { type: 'text', text: 'Two.' }, model: 'sonnet', at: AT })
+    frame({ type: 'turn.finished', turnId: T, outcome: 'done' })
+    expect(l.store.openAnswering(l.ui()), 'turn ended, run still releasing').toBe(false)
+    return { l, send, frame }
+  }
+
+  test('the send fails after run.finished landed: nothing is answering any more', async () => {
+    const { l, send, frame } = await endedTurn()
+    let reject!: (e: unknown) => void
+    send.mockReturnValueOnce(new Promise((_, rej) => { reject = rej }))
+    void l.ui().ask('Second question')
+    await settle()
+    frame({ type: 'run.finished', runId: RUN, turns: 1, durationMs: 1, cost: { minor: 0, currency: 'USD' } })
+    reject(new AgentError('offline', 'The connection dropped.'))
+    await settle()
+    expect(l.store.openAnswering(l.ui())).toBe(false)
+  })
+
+  test("the run's own turn.queued arrives before the send answers: the question never shows twice", async () => {
+    const { l, send, frame } = await endedTurn()
+    let resolve!: (v: unknown) => void
+    send.mockReturnValueOnce(new Promise(res => { resolve = res }) as never)
+    void l.ui().ask('Second question')
+    await settle()
+    frame({ type: 'turn.queued', turnId: T2, messageId: `${T2}.u`, text: 'Second question', attachments: [], priority: 'next', by: 'm_sam' })
+    const shown = () => l.ui().extras.filter(m => m.role === 'user').map(m => m.text)
+    expect(shown()).toEqual(['First question', 'Second question'])
+    resolve({ runId: RUN, turnId: T2, messageId: `${T2}.u`, position: 'starting' })
+    await settle()
+    expect(shown()).toEqual(['First question', 'Second question'])
+  })
+})
+
+describe('the chat controls while the demo loads', () => {
+  test("the Loading scenario: a brand admin still has them (me() is still being read, the role isn't unknown)", async () => {
+    const l = await load()
+    const { canNow } = await import('./can')
+    expect(canNow('chat'), 'Normal').toBe(true)
+    l.mock.setDemo({ ...(l.mock as unknown as { demo: Parameters<MockAgent['setDemo']>[0] }).demo, scenario: 'Loading' })
+    expect(canNow('chat'), 'Loading').toBe(true)
+  })
+})
+
+// U-17: a success toast only once the write was taken. Ways it fails: "paused" shows, then the refusal's notice says it
+// wasn't (a green tick followed by an error for the same click).
+describe('toasts follow the write (U-17)', () => {
+  test('Pause refused: no "paused" toast; taken: the toast', async () => {
+    const l = await load()
+    const pause = vi.spyOn(l.mock, 'pause').mockRejectedValueOnce(new AgentError('offline', 'The connection dropped.'))
+    l.ui().togglePause()
+    await settle()
+    expect(l.ui().toasts.map(t => t.text)).not.toContain('Your Inhouse agent is paused. Chats, routines and jobs are stopped.')
+    pause.mockRestore()
+    l.ui().togglePause()
+    await settle()
+    expect(l.ui().toasts.map(t => t.text)).toContain('Your Inhouse agent is paused. Chats, routines and jobs are stopped.')
   })
 })

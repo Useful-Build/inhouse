@@ -30,8 +30,10 @@ import type { DueTask, Scheduler, TaskContext, TaskResult } from './scheduler.ts
 import type { EgressRoute, RunGrant, RunTokens, TokenRefusal } from './tokens.ts'
 import { hashRunToken } from './tokens.ts'
 import { mapSdkMessage, outcomeOf } from './map-events.ts'
+import { cheaperMode } from './cheaper-mode.ts'
 import type { TurnOutcome } from './map-events.ts'
-import { buildStart, newId, submitPayloadHash, webFetchOf } from './run-start.ts'
+import { buildStart, newId, submitPayloadHash, webFetchOf, webFetchTypedOf } from './run-start.ts'
+import { typedLinksOf } from '../../../shared/protocol/typed-links.ts'
 import { backoffMs } from './scheduler.ts'
 import type { StartWithoutToken, StoredAttachment } from './run-start.ts'
 import { noteCountTokens } from './count-tokens.ts'
@@ -44,7 +46,7 @@ import { ioRecord } from '@eval-trace'
 import type { RunScope, RunsHealth } from './ports.ts'
 import type { ActiveRun } from '../../../shared/contract/runs.ts'
 import type { Trace } from '../../../shared/contract/trace.ts'
-import type { AdmitAnswer, LeaseAnswer, ModelCallUsage, ModelCallWorst } from './ports.ts'
+import type { AdmitAnswer, LeaseAnswer, ModelCallEnd, ModelCallUsage, ModelCallWorst } from './ports.ts'
 import { SWEEP_EVERY_MS, ensureGrantExpiry, runAuthoritySweep, runGrantExpiry, sweepBy } from './authority.ts'
 import type { AuthorityDeps, SocketAuthority } from './authority.ts'
 import { safeError } from '../../safe-error.ts'
@@ -105,7 +107,7 @@ export interface TurnRow {
   turn_id: string; run_id: string; chat_id: string; owner_id: string; ord: number; client_key: string; payload_hash: string
   gen: number; state: TurnState; priority: 'now' | 'next' | 'later'; text: string; quote: string | null
   attachments_json: string; model: string; picker_id: string; side_model: string; effort: string; max_turns: number
-  web_fetch_json: string | null; web_fetch_on: string | null; refused_more: number; web_search: string | null; answer_position: 'starting' | 'queued'; runner: string | null; runner_last_seq: number
+  web_fetch_json: string | null; web_fetch_on: string | null; refused_more: number; cap_cut: number; web_search: string | null; answer_position: 'starting' | 'queued'; runner: string | null; runner_last_seq: number
   session_id: string | null; last_push_ms: number | null; last_progress_ms: number | null
   starting_deadline_ms: number | null; placed: number; pool_queued: number; query_ran: number; reserved: number
   interrupt_asked: number; budget_wait_since_ms: number | null; requeues: number; fenced: number
@@ -120,6 +122,8 @@ export interface TurnRow {
   job_id: string | null; job_n: number | null; cut_cause: string | null; person_stop: number; recovered: number; source: string | null
   // Stage 1 M1-P (N6): the helpers' model, null for a turn with no helpers.
   subagent_model: string | null
+  // S-29: the typed links not read yet (JSON list), null for none.
+  web_fetch_typed_json: string | null
   created_at_ms: number; claimed_at_ms: number | null; started_at_ms: number | null; ended_at_ms: number | null
 }
 
@@ -250,6 +254,12 @@ interface Extra {
 const waitRefusal = (r: Refusal) =>
   (r.refused.code === 'forbidden' && r.refused.reason === 'paused') || (r.refused.code === 'unavailable' && r.refused.reason === 'draining')
   || (r.refused.code === 'rate_limited' && r.refused.reason === 'queue_full')
+
+/** A turn's `turn.finished`; a `cap_reached` one names the cheaper mode when there is one (S-45, cheaper-mode.ts). */
+function finishedEvent(t: TurnRow, o: TurnOutcome): ChatEvent {
+  const cheaper = o.outcome === 'failed' && o.reason === 'cap_reached' ? cheaperMode(t) : null
+  return { type: 'turn.finished', turnId: t.turn_id, ...o, ...(cheaper === null ? {} : { cheaper }) }
+}
 
 export class AgentCore {
   private readonly d: CoreDeps
@@ -498,11 +508,14 @@ export class AgentCore {
     const turnId = newId('t_')
     const atts: StoredAttachment[] = files.map(f => ({ fileId: f.id, name: f.name, path: f.path }))
     const ord = this.sql.exec<{ o: number | null }>('SELECT MAX(ord) AS o FROM turns WHERE run_id = ?', runId).one().o ?? -1
+    // S-29: the links the person typed in this message, from its own text only (never the quote, an attachment or anything
+    // a tool returned), and only on a person's own send (route 29: no `extra`) in list mode (`webFetchTyped`).
+    const typed = extra === undefined && t.webFetchTyped === true && t.webFetchDomains !== null ? typedLinksOf(t.input.text) : []
     this.sql.exec(
       `INSERT INTO turns (turn_id, run_id, chat_id, owner_id, ord, client_key, payload_hash, gen, state, priority, text, quote,
         attachments_json, model, picker_id, side_model, effort, max_turns, web_fetch_json, answer_position, created_at_ms,
-        output_format_json, on_end_json, resume_json, web_search, source, subagent_model, web_fetch_on)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?)`,
+        output_format_json, on_end_json, resume_json, web_search, source, subagent_model, web_fetch_on, web_fetch_typed_json)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       turnId, runId, t.chatId, member, ord + 1, t.input.clientTurnKey, hash, t.input.priority, t.input.text,
       t.input.quote ?? null, JSON.stringify(atts), t.model, t.pickerId, t.sideModel, t.effort, t.maxTurns,
       // A list, or the JSON text `null` for any public host (open mode, M3-F). SQL NULL is only a turn stored before P8a S.
@@ -515,6 +528,7 @@ export class AgentCore {
       extra === undefined ? 'person' : extra.job !== undefined ? 'job' : extra.resume !== undefined ? 'question' : extra.source ?? 'task',
       t.subagentModel ?? null,
       t.webFetchOn === false ? 'off' : null,
+      typed.length === 0 ? null : JSON.stringify(typed),
     )
     if (extra?.job !== undefined) this.jobs.admitted(extra.job, turnId)
     // A person's own message in a job's chat (Q4 = B: the job carries on; one rule in jobs/ M1-I could change).
@@ -760,7 +774,7 @@ export class AgentCore {
       start = buildStart({
         turnId, chatId: t.chat_id, sessionId, expect, text: t.text, quote: t.quote, attachments: atts, model: t.model,
         sideModel: t.side_model, effort: t.effort as StartWithoutToken['effort'], maxTurns: t.max_turns,
-        webFetchDomains: webFetchOf(t.web_fetch_json), webSearch: t.web_search === 'on',
+        webFetchDomains: webFetchOf(t.web_fetch_json), webFetchTyped: webFetchTypedOf(t.web_fetch_typed_json), webSearch: t.web_search === 'on',
         systemPrompt,
         outputFormat: t.output_format_json === null ? undefined : JSON.parse(t.output_format_json) as OutputFormat,
         subagentModel: t.subagent_model,
@@ -973,7 +987,7 @@ export class AgentCore {
   }
   /** A turn that never ran fails here (`ended`, `turn.finished`). */
   private failUnstarted(t: TurnRow, o: TurnOutcome) {
-    this.emit(t.run_id, t.turn_id, { type: 'turn.finished', turnId: t.turn_id, ...o })
+    this.emit(t.run_id, t.turn_id, finishedEvent(t, o))
     this.closeUnstarted(t, 'ended', o.outcome, 'reason' in o ? o.reason : null, null)
   }
   private closeUnstarted(t: TurnRow, state: 'ended' | 'cancelled', outcome: string | null, failure: string | null, why: string | null) {
@@ -1078,7 +1092,7 @@ export class AgentCore {
     const terminalAlready = t.state === 'ending' && t.outcome !== null
     if (!terminalAlready) {
       if ('cancel' in end) this.emit(t.run_id, t.turn_id, { type: 'turn.cancelled', turnId: t.turn_id, why: end.cancel })
-      else this.emit(t.run_id, t.turn_id, { type: 'turn.finished', turnId: t.turn_id, ...end })
+      else this.emit(t.run_id, t.turn_id, finishedEvent(t, end))
     }
     this.sql.exec(
       `UPDATE turns SET state = 'ending', gen = gen + 1, fenced = 1, grace_until_ms = ?, ending_since_ms = COALESCE(ending_since_ms, ?),
@@ -1170,10 +1184,13 @@ export class AgentCore {
   admitModelCall(turnId: string, callId: string, worst: ModelCallWorst): Promise<AdmitAnswer> {
     return this.gate.admit(turnId, callId, worst)
   }
+  modelRoom(turnId: string, worstMicro: number): Promise<number | null> {
+    return this.gate.room(turnId, worstMicro)
+  }
   renewModelCall(turnId: string, callId: string, usage: ModelCallUsage): LeaseAnswer {
     return this.gate.renew(turnId, callId, usage)
   }
-  releaseModelCall(turnId: string, callId: string, end: { usage: ModelCallUsage; cut: boolean }): LeaseAnswer {
+  releaseModelCall(turnId: string, callId: string, end: ModelCallEnd): LeaseAnswer {
     return this.gate.release(turnId, callId, end)
   }
 
@@ -1298,10 +1315,10 @@ export class AgentCore {
     const at = { iso: new Date(now).toISOString(), ms: now }
     for (const b of blocks) {
       if (b.kind === 'text') {
-        this.emit(t.run_id, t.turn_id, { type: 'part', turnId: t.turn_id, messageId: `${t.turn_id}.${parts}`, part: { type: 'text', text: b.text }, model: t.picker_id, at })
+        this.emit(t.run_id, t.turn_id, { type: 'part', turnId: t.turn_id, messageId: `${t.turn_id}.${parts}`, part: { type: 'text', text: b.text, ...(b.linksChecked === true ? { linksChecked: true as const } : {}) }, model: t.picker_id, at })
         parts++
       } else {
-        this.emit(t.run_id, t.turn_id, { type: 'step', turnId: t.turn_id, stepId: `${t.turn_id}.s${steps}`, label: b.label, tool: b.tool })
+        this.emit(t.run_id, t.turn_id, { type: 'step', turnId: t.turn_id, stepId: `${t.turn_id}.s${steps}`, label: b.label, tool: b.tool, ...(b.app !== undefined ? { app: b.app } : {}) })
         this.trace(t.turn_id, now, { step: b.label, tool: b.tool, ...(b.toolUseId === undefined ? {} : { id: b.toolUseId }) })
         steps++
       }
@@ -1397,7 +1414,11 @@ export class AgentCore {
   private terminal(t: TurnRow, ev: Extract<RunEventBody, { type: 'finished' | 'failed' }>) {
     if (t.outcome !== null || t.state !== 'live') return
     const unasked = ev.type === 'failed' && (ev.reason === 'stopped' || ev.reason === 'session_crashed') && t.interrupt_asked === 0
-    const o: TurnOutcome = unasked ? { outcome: 'failed', reason: 'session_crashed' } : outcomeOf(ev, t.interrupt_asked === 1)
+    const mapped: TurnOutcome = unasked ? { outcome: 'failed', reason: 'session_crashed' } : outcomeOf(ev, t.interrupt_asked === 1)
+    // S-45: the CLI continues an answer cut at max_tokens and, when every continuation is cut too, ends with an error
+    // result (runner/test/run/max-tokens.test.ts). When the gate clamped a call the model stopped at its max_tokens
+    // (`cap_cut`), the cap cut the answer: its end says so, not "something went wrong". A whole answer stays done.
+    const o: TurnOutcome = t.cap_cut === 1 && mapped.outcome === 'failed' && mapped.reason === 'sdk_error' ? { outcome: 'failed', reason: 'cap_reached' } : mapped
     const hold = unasked && t.query_ran === 0 && t.parts_n === 0 && t.steps_n === 0
     const now = this.d.now()
     if (hold) {
@@ -1408,7 +1429,7 @@ export class AgentCore {
     }
     this.d.tokens.closeRoutes(t.turn_id, FIRST_ROUTES, 'terminal')
     this.gate.stopWaiters(t.turn_id)
-    if (!hold) this.emit(t.run_id, t.turn_id, { type: 'turn.finished', turnId: t.turn_id, ...o })
+    if (!hold) this.emit(t.run_id, t.turn_id, finishedEvent(t, o))
     this.watchTask(t.turn_id, now + RELEASE_WAIT_MS)
   }
 
@@ -1623,6 +1644,44 @@ export class AgentCore {
   /** A person's own turn, or null (another person's turn is not found everywhere). */
   turnOwner(turnId: string): string | null {
     return this.turn(turnId)?.owner_id ?? null
+  }
+
+  /**
+   * The web egress's claim on a typed link (S-29): true, once, when a turn placed on `runner` that is starting, live or
+   * ending still holds exactly `link` among the links its person typed; the link leaves that turn's list in the same
+   * step, so a second read of it (in this run, a resumed one or a re-placement) is refused. The egress sees only the
+   * runner, not which of its turns asked: the runner's WebFetch hook ties the call to the turn, and the URL is exactly
+   * what a person typed, so a turn beside it on that runner that read it carries nothing out of its own.
+   */
+  claimTypedLink(runner: string, link: string): boolean {
+    const rows = this.sql.exec<{ turn_id: string; web_fetch_typed_json: string }>(
+      "SELECT turn_id, web_fetch_typed_json FROM turns WHERE runner = ? AND state IN ('starting', 'live', 'ending') AND web_fetch_typed_json IS NOT NULL ORDER BY created_at_ms",
+      runner,
+    ).toArray()
+    for (const r of rows) {
+      const left = webFetchTypedOf(r.web_fetch_typed_json)
+      if (!left.includes(link)) continue
+      const rest = left.filter(l => l !== link)
+      this.sql.exec('UPDATE turns SET web_fetch_typed_json = ? WHERE turn_id = ?', rest.length === 0 ? null : JSON.stringify(rest), r.turn_id)
+      return true
+    }
+    return false
+  }
+
+  /**
+   * S-26: the links a person typed in their own messages in `turnId`'s chat (`typedLinksOf` over each person turn's own
+   * text: never a quote, an attachment, a task's, a job's or a question's text, nor another chat's), in any reading mode
+   * and whether read or not. The answer check keeps an address that is exactly one of them (egress/answer-links.ts).
+   * None for a turn it doesn't know.
+   */
+  chatTypedLinks(turnId: string): string[] {
+    const chat = this.turn(turnId)?.chat_id
+    if (chat === undefined) return []
+    const out = new Set<string>()
+    for (const r of this.sql.exec<{ text: string }>("SELECT text FROM turns WHERE chat_id = ? AND source = 'person' ORDER BY created_at_ms", chat).toArray()) {
+      for (const l of typedLinksOf(r.text)) out.add(l)
+    }
+    return [...out]
   }
 
   /**

@@ -132,7 +132,13 @@ for (const size of SIZES) {
 
         // Bell.
         await page.getByRole('button', { name: 'Notifications' }).click()
-        await expect(page.getByText(noData ? "You're all caught up" : 'Mark all as read')).toBeVisible()
+        // While loading the pop-up shows its skeleton, never "caught up" before the list is read (U-03).
+        if (scenario === 'Loading') {
+          const bell = page.getByRole('dialog', { name: 'Notifications' })
+          await expect(bell.locator('[data-list-loading]')).toBeVisible()
+          await expect(bell.getByRole('status')).toHaveText('Loading notifications')
+          await expect(page.getByText("You're all caught up")).toHaveCount(0)
+        } else await expect(page.getByText(noData ? "You're all caught up" : 'Mark all as read')).toBeVisible()
         await check(page, `${label} bell`)
         await page.keyboard.press('Escape')
         await expect(page.getByRole('dialog', { name: 'Notifications' })).toHaveCount(0)

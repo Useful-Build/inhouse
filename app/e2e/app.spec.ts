@@ -81,8 +81,12 @@ test('Chat: the stuck-orders question always gives the same table and a 6-step, 
   await expect(chat.getByText('Not picked at ShipBob')).toHaveCount(1)
   await page.screenshot({ path: test.info().outputPath('chat-stuck.png') })
 
-  await openTraceFrom(chat.getByRole('button', { name: /6 steps/ }).last())
+  // The steps line counts the steps shown while it ran (U-02: two tool reads); the trace window holds all six, under its root.
+  const line = chat.locator('[data-steps] > button').last()
+  await expect(line).toContainText('2 steps')
+  await openTraceFrom(line)
   const trace = page.getByRole('dialog', { name: /What your Inhouse agent did/ })
+  await expect(trace.getByTestId('trace-row')).toHaveCount(7)
   await expect(trace).toContainText('Which orders are stuck over 3 days?')
   await expect(trace).toContainText('9.4s')
   await expect(trace).not.toContainText(/Haiku|Sonnet|Opus|token/i)
