@@ -12,6 +12,7 @@ const TEXT: Record<HubErrorCode, string> = {
   key_unavailable: 'token key unavailable',
   upstream_unavailable: 'upstream unavailable',
   upstream_rejected: 'upstream rejected the request',
+  upstream_malformed: 'upstream answered in a shape the hub does not accept',
   upstream_version_mismatch: 'upstream answered with another API version',
   rate_limited: 'rate limited by the upstream',
   result_too_large: 'result too large',

@@ -21,6 +21,8 @@ export const AgentErrorCodeSchema = z.enum([
   'offline', 'forbidden', 'conflict', 'not_found', 'unavailable', 'unknown',
   // P2: a missing or bad sign-in, too many requests, a spending cap hit (P3 chooses it) and a body or value that fails its schema.
   'unauthorized', 'rate_limited', 'cap_reached', 'invalid',
+  // A connected tool's server answered, but in a form the hub can't read (hub code upstream_malformed; #695). A 502.
+  'bad_answer',
 ])
 export type AgentErrorCode = z.infer<typeof AgentErrorCodeSchema>
 

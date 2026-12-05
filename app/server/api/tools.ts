@@ -246,6 +246,7 @@ export function hubFailure(error: HubError): Response {
     case 'not_configured': return apiError('conflict', { reason: 'not_configured' })
     case 'rate_limited': return apiError('rate_limited', error.retryAfterMs === undefined ? {} : { headers: { 'Retry-After': String(Math.max(1, Math.ceil(error.retryAfterMs / 1000))) } })
     case 'upstream_unavailable': return apiError('unavailable')
+    case 'upstream_malformed': return apiError('bad_answer')
     default: return apiError('unknown')
   }
 }
