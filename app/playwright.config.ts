@@ -166,12 +166,19 @@ export default defineConfig({
   workers: 1,
   forbidOnly: ci,
   outputDir: `${out}/results`,
-  reporter: [['list'], ['html', { outputFolder: `${out}/report`, open: 'never' }]],
+  // On CI also a JSON report, the run's test inventory (scripts/test-inventory.mjs): ci.yml checks each run's with it and
+  // keeps it in the run's artifact, so a layout change can show it ran exactly the tests it ran before. Never against a
+  // live release (SMOKE_BASE_URL): nothing more of that run is written down than already is.
+  reporter: [
+    ['list'], ['html', { outputFolder: `${out}/report`, open: 'never' }],
+    ...(ci && !process.env.SMOKE_BASE_URL ? [['json', { outputFile: `${out}/report.json` }] as const] : []),
+  ],
   use: {
     baseURL,
-    // In CI, keep traces, videos and screenshots of failed tests only.
+    // In CI, keep traces and screenshots of failed tests only, and no video: the trace already holds a snapshot of every
+    // step, and recording every test's video cost time on each one (codebase health round, CH-11).
     trace: ci ? 'retain-on-failure' : 'on',
-    video: ci ? 'retain-on-failure' : 'on',
+    video: ci ? 'off' : 'on',
     screenshot: ci ? 'only-on-failure' : 'on',
   },
   // The regression suite (visual.spec.ts, a11y.spec.ts) runs in its own projects only. A shot fails past 100 changed
