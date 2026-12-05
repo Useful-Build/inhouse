@@ -78,11 +78,14 @@ export function Today() {
   const head = todayHead(ctx, { kind, cards: findings.length, now, d, setupHidden, partOfDay: partOfDay(now, d), waiting: waiting.count, waitingReady: waiting.ready })
 
   // The layout is picked once the page knows what it shows, and kept until the next visit (or the demo's next scenario).
-  // Until then: the one it settled in last time here.
+  // Until then: the one stored here last time.
   const [held, setHeld] = useState<{ layout: TodayLayout; for: string } | null>(null)
   const [guess] = useState(() => lastTodayLayout() ?? 'centred')
   if (kind !== 'loading' && held?.for !== scenario) setHeld({ layout: kind === 'cards' ? 'docked' : 'centred', for: scenario })
-  useEffect(() => { if (held) saveTodayLayout(held.layout) }, [held])
+  // What's stored is what the next open will show, so it follows the cards through the visit (the last one set aside: the
+  // next open is quiet). A failed read and the phone say nothing about it.
+  const nextOpen: TodayLayout | null = phone || kind === 'loading' || kind === 'error' ? null : kind === 'cards' ? 'docked' : 'centred'
+  useEffect(() => { if (nextOpen) saveTodayLayout(nextOpen) }, [nextOpen])
   const docked = !phone && (held?.layout ?? guess) === 'docked'
 
   // The space above a centred group, frozen once it settles (a new card then can't move the composer). Hide setup, a
@@ -129,14 +132,16 @@ export function Today() {
 
   const box = 'mx-auto box-border w-full max-w-page-wide flex-none px-(--app-pad-x)'
   return (
-    // One tree for both layouts. Centred: two springs share the free space around the group and the rest block under it
+    // One tree for both layouts, in the docked order (greeting, cards, composer), so Tab and a screen reader follow what's
+    // shown there; the composer is never remounted when the layout changes. Docked: the springs fold away and the composer
+    // sticks to the foot, with room kept under a focused card (scroll padding). Centred (and the phone): CSS order puts the
+    // composer under the greeting, and two springs share the free space around the group while the rest block under it
     // gives way first, so a short group's centre sits near 40% of the window and a tall one starts at the normal top.
-    // Docked: the springs fold away and the composer sticks to the foot, after the cards.
     <div ref={scroller} data-today-centred={!phone && !docked ? '' : undefined} data-today-docked={docked ? '' : undefined}
-      className={cn('flex flex-col', !phone && 'min-h-0 flex-1 basis-0 overflow-auto')}>
+      className={cn('flex flex-col', !phone && 'min-h-0 flex-1 basis-0 overflow-auto', docked && 'scroll-pb-48')}>
       <div ref={top} aria-hidden="true" style={topPx !== null && !docked ? { height: topPx } : undefined}
-        className={cn('flex-none', (phone || docked) ? 'h-today-top' : topPx === null && 'min-h-today-top flex-1 basis-0')} />
-      <div data-today-part className={box}>
+        className={cn('flex-none', !docked && 'order-1', (phone || docked) ? 'h-today-top' : topPx === null && 'min-h-today-top flex-1 basis-0')} />
+      <div data-today-part className={cn(box, !docked && 'order-2')}>
         <div className="flex flex-col items-center text-center">
           <h1 className="px-3.5 text-hero leading-hero font-medium tracking-title text-pretty">
             {head.greeting}<span className="block text-muted-foreground">{head.headline}</span>
@@ -146,17 +151,17 @@ export function Today() {
           <StatusRow kind={kind} approvals={approvals} line={line} ready={waiting.ready} />
         </div>
       </div>
+      <div data-today-part className={cn(box, docked ? 'pb-4' : 'order-4', phone && 'pb-14')}>
+        <TodayContent kind={kind} failing={failing} findings={findings} steps={steps} setupHidden={setupHidden} onHide={() => toggleSetup(true)} summary={summary} canChat={canChat} now={now} d={d} />
+      </div>
       {/* The page fades out under the docked composer; toasts stack above it (data-bottom-dock). */}
       <div data-today-part data-bottom-dock={docked ? '' : undefined}
-        className={cn('flex-none px-(--app-pad-x)', docked ? 'sticky bottom-0 z-composer order-last mt-auto bg-background pb-5' : 'mt-6')}>
+        className={cn('flex-none px-(--app-pad-x)', docked ? 'sticky bottom-0 z-composer mt-auto bg-background pb-5' : 'order-3 mt-6')}>
         {docked && <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-full h-6 bg-linear-to-b from-transparent to-background" />}
         <div className={COLUMN}>{composer}</div>
       </div>
-      <div data-today-part className={cn(box, docked && 'pb-4', phone && 'pb-14')}>
-        <TodayContent kind={kind} failing={failing} findings={findings} steps={steps} setupHidden={setupHidden} onHide={() => toggleSetup(true)} summary={summary} canChat={canChat} now={now} d={d} />
-      </div>
-      <div aria-hidden="true" className={(phone || docked) ? 'hidden' : 'flex-1 basis-0'} />
-      <div aria-hidden="true" className={(phone || docked) ? 'hidden' : 'min-h-10 shrink grow-0 basis-today-rest'} />
+      <div aria-hidden="true" className={(phone || docked) ? 'hidden' : 'order-5 flex-1 basis-0'} />
+      <div aria-hidden="true" className={(phone || docked) ? 'hidden' : 'order-5 min-h-10 shrink grow-0 basis-today-rest'} />
     </div>
   )
 }
@@ -166,8 +171,9 @@ export function Today() {
 function StatusRow({ kind, approvals, line, ready }: { kind: TodayKind; approvals: string | null; line: CheckLine | null; ready: boolean }) {
   const go = useUi(s => s.go)
   const showLine = line !== null && kind !== 'setup' && kind !== 'loading' && kind !== 'error' && (line.amber || kind === 'cards')
-  // Until Approvals' lists are read, the row keeps its height, so the line arriving doesn't push the page down.
-  if (!approvals && !showLine) return ready ? null : <div aria-hidden="true" data-today-status="reserved" className="mt-5 h-8.5" />
+  // Until Approvals' lists are read, the row keeps its height, so the line arriving doesn't push the page down. Not on
+  // day one, where a line is rare: a reserved row removed after the group froze would pull everything under it up.
+  if (!approvals && !showLine) return ready || kind === 'setup' ? null : <div aria-hidden="true" data-today-status="reserved" className="mt-5 h-8.5" />
   return (
     <div data-today-status className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-2.5">
       {approvals && (
@@ -230,7 +236,12 @@ function TodayContent({ kind, failing, findings, steps, setupHidden, onHide, sum
     const list = failing ?? 'problems'
     return <div className={cn(COLUMN, 'mt-7')}><ListGate {...gateOf(ctx.data, list)} what={LIST_WORDS[list]} /></div>
   }
-  if (kind === 'cards') return <FindingCards findings={findings} canChat={canChat} />
+  // Cards with a list that failed beside them (the tools, say): the cards, and that list's own error with Retry, never a
+  // claim made from the unread list.
+  if (kind === 'cards') return <>
+    {failing && <div className={cn(COLUMN, 'mt-7')}><ListGate {...gateOf(ctx.data, failing)} what={LIST_WORDS[failing]} /></div>}
+    <FindingCards findings={findings} canChat={canChat} />
+  </>
 
   const tryAsking = canChat && <TryAsking samples={samples} onAsk={q => { void ask(q) }} onRoutine={t => newChat(t)} />
   if (kind === 'setup') {

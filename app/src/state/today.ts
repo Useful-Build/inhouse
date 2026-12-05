@@ -7,7 +7,7 @@ import type { Instant, Problem, RoutineDef } from '../agent/types'
 import { calendarOf, daysBefore, fmtNearDay, fmtTime, type Display } from '../lib/format'
 import { isUrgent } from '../ui/severity'
 import type { Ctx } from './derive'
-import { firstName, hasDraft, readingTools, userName, visibleProblems } from './derive'
+import { firstName, hasDraft, listState, readingTools, userName, visibleProblems } from './derive'
 import { dayIndexOf, sampleQuestions, type FindingArea, type SampleSet } from './sample-questions'
 
 /** The morning check's id, in the demo and the product (server/routines: the system routine). */
@@ -53,8 +53,12 @@ const storeNameOf = (ctx: Ctx): string => ctx.data.tools.details[STORE]?.name ??
 /** Whether the store has been checked once: a run of the check, or a finding (a status card isn't a check of the store). */
 export const checkedOnce = (ctx: Ctx): boolean => morningCheck(ctx)?.last !== undefined || ctx.data.problems.some(p => statusOf(p) === null)
 
-/** An established brand (checked before) whose store isn't connected now, with no status card saying so. */
-export const storeDisconnected = (ctx: Ctx): boolean => checkStatus(ctx) === null && checkedOnce(ctx) && !ctx.data.tools.connected.includes(STORE)
+/**
+ * An established brand (checked before) whose store isn't connected now, with no status card saying so. Only once the
+ * tools are read: a list being read, or one whose read failed, says nothing about the store (U-03).
+ */
+export const storeDisconnected = (ctx: Ctx): boolean =>
+  listState(ctx.data, 'tools') === 'ready' && checkStatus(ctx) === null && checkedOnce(ctx) && !ctx.data.tools.connected.includes(STORE)
 
 /** The status card that matters most now: one that stops the check over one that only trims it. */
 export function checkStatus(ctx: Ctx): { problem: Problem; cause: CheckCause; date: string } | null {

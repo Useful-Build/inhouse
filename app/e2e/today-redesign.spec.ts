@@ -40,9 +40,10 @@ const composer = (page: Page) => page.getByRole('textbox', { name: 'Ask Inhouse'
 /** The group a short state centres (greeting, composer, content), as a share of the page's height. */
 async function centreShare(page: Page) {
   const scroller = (await page.locator('[data-today-centred]').boundingBox())!
-  const parts = page.locator('[data-today-centred] > [data-today-part]')
-  const first = (await parts.first().boundingBox())!, last = (await parts.last().boundingBox())!
-  return ((first.y + last.y + last.height) / 2 - scroller.y) / scroller.height
+  // The parts are in docked order in the page; centred, CSS order shows them greeting, composer, content.
+  const boxes = await page.locator('[data-today-centred] > [data-today-part]').evaluateAll(els => els.map(e => e.getBoundingClientRect()).map(r => [r.top, r.bottom]))
+  const top = Math.min(...boxes.map(b => b[0]!)), bottom = Math.max(...boxes.map(b => b[1]!))
+  return ((top + bottom) / 2 - scroller.y) / scroller.height
 }
 
 test('First day: the checklist, no-tools questions with no routine, and "Message Inhouse"', async ({ fx, page }) => {
@@ -152,7 +153,7 @@ test('Cards: findings above a docked composer, the Approvals line and the freshn
   await expect(h1(page)).toHaveText('Approvals')
 })
 
-test('Cold load with cards: the composer draws where it settles and stays the same element (no centred-to-docked jump)', async ({ fx, page }) => {
+test('Cold load with cards (demo smoke check; the held-reads case is e2e/real/list-states): the composer stays the same element in the same place', async ({ fx, page }) => {
   await open(page, fx, 'Normal')
   await expect(h1(page)).toContainText('3 things need you today.')
   await expect(page.locator('[data-bottom-dock] [data-composer]')).toBeVisible()

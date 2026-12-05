@@ -1,10 +1,12 @@
 // Lists being read, and lists whose read failed, on the test build (U-03, U-04). The pages are real; the test holds or
 // fails one route at a time with `page.route`. It would fail if: Today showed the day-one screen ("Let's get your agent ready")
 // while its lists were still read; a page said "nothing here" while its list was read or after its read failed; a failed
-// read offered no Retry, or Retry didn't load the list; or opening a stored chat showed a blank thread with no sign.
+// read offered no Retry, or Retry didn't load the list; Today drew centred while its lists were read when it last settled
+// docked here, or a layout change remounted the composer (losing its text and focus); or opening a stored chat showed a
+// blank thread with no sign.
 import type { Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
-import { open, signInAs } from '../support/clients/real.js'
+import { open, signInAs, storeTodayLayout } from '../support/clients/real.js'
 import { createChat } from '../api/chat-kit.ts'
 import { actor } from '../api/kit.ts'
 
@@ -34,6 +36,25 @@ test('Today never shows the day-one screen while its lists are read: the skeleto
     expect(await page.evaluate(() => (window as unknown as { sawSetup: boolean }).sawSetup), "\"Let's get your agent ready\" showed while the lists were read").toBe(false)
   } finally { releases.forEach(r => r()) }
   await expect(page.locator('[data-list-loading]')).toHaveCount(0)
+})
+
+test('Today draws in its stored layout while its lists are read, and a wrong guess keeps the composer, its text and its focus', async ({ page, context }) => {
+  await signInAs(context, 'admin')
+  const releases = await Promise.all(['**/api/tools', '**/api/today*', '**/api/routines*'].map(g => hold(page, g)))
+  await storeTodayLayout(page, 'docked')
+  await open(page, 'admin', '#/today')
+  const box = page.getByRole('textbox', { name: 'Ask Inhouse' })
+  try {
+    await expect(page.locator('[data-list-loading]').first()).toBeAttached()
+    await expect(page.locator('[data-today-docked] [data-bottom-dock] [data-composer]')).toBeVisible()
+    await box.fill('half a question')
+    await page.evaluate(() => { (window as unknown as { composerEl: Element | null }).composerEl = document.querySelector('[data-composer]') })
+  } finally { releases.forEach(r => r()) }
+  // The test brand has no cards, so the guess was wrong: it settles centred.
+  await expect(page.locator('[data-today-centred] [data-composer]')).toBeVisible()
+  expect(await page.evaluate(() => (window as unknown as { composerEl: Element | null }).composerEl === document.querySelector('[data-composer]')), 'the same composer').toBe(true)
+  await expect(box).toBeFocused()
+  await expect(box).toHaveValue('half a question')
 })
 
 test('a failed skills read says so with Retry, never "No skills in this list", and Retry loads the list', async ({ page, context }) => {

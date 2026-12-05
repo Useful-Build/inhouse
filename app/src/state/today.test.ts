@@ -95,6 +95,13 @@ describe('the status cards', () => {
     const head = todayHead(ctx, { kind: 'check-failed', cards: 0, now: NOW, d: D, setupHidden: false, partOfDay: 'morning', waiting: 0, waitingReady: true })
     expect(head.greeting).toBe('Good morning, Sam.')
     expect(head.headline).toBe("Shopify isn't connected.")
+    // The tools still being read, or a read that failed: no claim about the store, amber or otherwise.
+    for (const status of ['loading', 'error'] as const) {
+      const unread = ctxOf({ problems: [problem()], tools: { ...EMPTY.tools, connected: [], details: { shopify: tool('Shopify') } }, resources: { ...ALL_READ, tools: status === 'error' ? { status, error: 'unknown' } : { status } } })
+      expect(storeDisconnected(unread), status).toBe(false)
+      expect(checkLine(unread, NOW, D, null)?.amber ?? false, status).toBe(false)
+      expect(todayKind(unread, { loading: false, error: false, setup: false, findings: 0 }), status).not.toBe('check-failed')
+    }
     // Never checked and not connected: that's day one, not a disconnect.
     expect(storeDisconnected(ctxOf({ tools: { ...EMPTY.tools, connected: [], details: { shopify: tool('Shopify') } }, routines: [morning()] }))).toBe(false)
   })
