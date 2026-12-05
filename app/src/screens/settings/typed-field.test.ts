@@ -170,6 +170,9 @@ describe('other outcomes', () => {
       await act(async () => rollback())
       await act(async () => { fail(); await Promise.resolve(); await Promise.resolve() })
     })
+    // The take-back is spent: a change from outside (Reset demo, another tab) to the written or the old value shows.
+    await act(async () => store('$450'))
+    expect(input().value, 'a later outside change to the written value shows').toBe('$450')
   })
 
   test('a change made somewhere else shows in the field', async () => {

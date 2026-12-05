@@ -1,5 +1,5 @@
 // A typed settings field (an amount, an email), checked when it loses focus or on Enter.
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { ComponentProps } from 'react'
 import { agent } from '../../agent'
 import { AgentError } from '../../agent/types'
@@ -31,6 +31,9 @@ export function TypedField({ row, type, disabled }: { row: Row; type: FieldType;
   // when the rollback and the write's end land in one render (`pending` is already 0 then).
   const sent = useRef<{ to: string; from: string } | null>(null)
   const [ignored, setIgnored] = useState<ReadonlySet<string> | null>(null)
+  // The saved value as last rendered, for the write's end to read (its closure holds the one from when it was sent).
+  const shown = useRef(row.value)
+  useLayoutEffect(() => { shown.current = row.value })
   // A change to the saved value from outside (Reset demo, another tab) shows, and the field keeps focus, so Enter can
   // save and stay in place. While a write is on its way, and when the change takes back a refused value, the change is the
   // agent's own (the value put in at once, then taken back): the field keeps what was typed, and the refusal stays.
@@ -71,6 +74,8 @@ export function TypedField({ row, type, disabled }: { row: Row; type: FieldType;
       if (seq.current === mine) setSaved(null)
     }, (e: unknown) => {
       settle()
+      // The take-back came in its own render while the write was on its way: it is spent.
+      if (shown.current === sent.current?.from) setIgnored(null)
       if (seq.current !== mine) return
       if (e instanceof AgentError && e.reason === REASON.overCeiling) { setError(e.message); setRefusedOver(r.value); return }
       // Any other refusal was already told by the agent's own notice (or `tell`): the field shows the saved value again.

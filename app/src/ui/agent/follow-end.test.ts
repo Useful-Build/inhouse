@@ -28,7 +28,6 @@ vi.mock('@/components/ui/message-scroller', async () => {
 })
 const { ThreadScroller } = await import('./thread')
 const { holdView } = await import('./hold-view')
-const { ANCHOR_SETTLE_MS } = await import('./follow-end')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -164,21 +163,20 @@ test('a wheel down at the very end at rest moves nothing, so following comes bac
   vi.restoreAllMocks()
 })
 
-test('the browser\'s scroll anchoring is off while an answer is live and for a moment after, then on at rest (rows growing above a reader keep their place)', () => {
-  vi.useFakeTimers()
+test('anchoring is off while live and after the turn until the reader acts (wheel, touch, key, pointer), then on', () => {
   const f = mount(false)
   expect(vp.style.overflowAnchor, 'at rest').toBe('')
-  f.set(true)
-  expect(vp.style.overflowAnchor, 'live').toBe('none')
-  f.set(false)
-  expect(vp.style.overflowAnchor, 'the turn just ended: the fold is still settling').toBe('none')
-  act(() => { vi.advanceTimersByTime(ANCHOR_SETTLE_MS - 1) })
-  expect(vp.style.overflowAnchor).toBe('none')
-  act(() => { vi.advanceTimersByTime(1) })
-  expect(vp.style.overflowAnchor, 'at rest again').toBe('')
-  // A new answer before the moment is up keeps it off, and the old timer must not turn it on under the new answer.
-  f.set(true); f.set(false); f.set(true)
-  act(() => { vi.advanceTimersByTime(ANCHOR_SETTLE_MS * 2) })
-  expect(vp.style.overflowAnchor, 'live again').toBe('none')
-  vi.useRealTimers()
+  for (const act1 of [
+    () => vp.dispatchEvent(new WheelEvent('wheel', { deltaY: -40 })),
+    () => vp.dispatchEvent(new Event('touchmove')),
+    () => vp.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp' })),
+    () => vp.dispatchEvent(new Event('pointerdown')),
+  ]) {
+    f.set(true); expect(vp.style.overflowAnchor, 'live').toBe('none')
+    act(() => { act1() })
+    expect(vp.style.overflowAnchor, 'the reader acts while the answer is live: still off').toBe('none')
+    f.set(false); expect(vp.style.overflowAnchor, 'the turn just ended').toBe('none')
+    act(() => { act1() })
+    expect(vp.style.overflowAnchor, 'the reader acted').toBe('')
+  }
 })

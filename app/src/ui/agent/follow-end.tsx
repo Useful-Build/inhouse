@@ -27,13 +27,9 @@ export function atEndOf(vp: HTMLElement): boolean {
  * `holdView` when something opens, so the view holds instead of following it down); on again when, at rest, the view is
  * at the very end (the reader scrolled there, Jump to latest took them there, or the answer ended with them there).
  */
-/** How long after an answer's turn the browser's scroll anchoring stays off: the fold and a late figure settle by then. */
-export const ANCHOR_SETTLE_MS = 1500
-
 export function FollowGate({ hold, viewport, setFollow }: { hold: boolean; viewport: RefObject<HTMLDivElement | null>; setFollow: (on: boolean) => void }) {
   const holding = useRef(hold)
   const was = useRef(hold)
-  const anchorTimer = useRef(0)
   useLayoutEffect(() => {
     holding.current = hold
     const rose = hold && !was.current, fell = !hold && was.current
@@ -41,12 +37,9 @@ export function FollowGate({ hold, viewport, setFollow }: { hold: boolean; viewp
     const vp = viewport.current
     if (!vp) throw new Error('FollowGate: the thread has no scroll box.')
     // While an answer is live the browser must not move the view: its scroll anchoring kept the live row's status line in
-    // place and scrolled down with a Retry's notes and table (and with the layout at the turn's end). At rest it keeps the
-    // reader's place when rows above grow (diagrams drawing, lazy images, earlier messages rendering after Message
-    // Scroller's one-shot restore): it comes back ANCHOR_SETTLE_MS after the turn, once the fold and late figures are in.
-    window.clearTimeout(anchorTimer.current)
+    // place and scrolled down with a Retry's notes and table (and with the layout at the turn's end). After the turn it
+    // stays off until the reader acts (below): the fold and late figures are the app's to place, not the browser's.
     if (hold) vp.style.overflowAnchor = 'none'
-    else if (fell) anchorTimer.current = window.setTimeout(() => { vp.style.overflowAnchor = '' }, ANCHOR_SETTLE_MS)
     if (rose) {
       setFollow(false)
       // Following left on from before the answer (the reader was at the end) is Message Scroller's mode, not its prop:
@@ -58,7 +51,11 @@ export function FollowGate({ hold, viewport, setFollow }: { hold: boolean; viewp
   useLayoutEffect(() => {
     const vp = viewport.current
     if (!vp) throw new Error('FollowGate: the thread has no scroll box.')
-    const tookOver = () => { if (!holding.current) setFollow(false) }
+    // At rest the browser's anchoring keeps the reader's place when rows above grow (diagrams drawing, lazy images,
+    // earlier messages rendering after Message Scroller's one-shot restore). Back on with the reader's own input (wheel,
+    // touch, key, pointer); FollowGate's own wheel on rise comes while `holding` and does nothing here.
+    const resume = () => { if (!holding.current) vp.style.overflowAnchor = '' }
+    const tookOver = () => { if (!holding.current) setFollow(false); resume() }
     // A wheel down while already at the very end moves nothing, so no scroll event comes to turn following back on: look
     // again once the frame has painted. A wheel up that has not moved the view yet is left off (it is the reader leaving); a sideways one (no deltaY) moves
     // nothing vertically, so it counts like a wheel down.
@@ -72,11 +69,15 @@ export function FollowGate({ hold, viewport, setFollow }: { hold: boolean; viewp
     vp.addEventListener('wheel', wheel, { passive: true })
     vp.addEventListener('touchmove', tookOver, { passive: true })
     vp.addEventListener('scroll', onScroll, { passive: true })
+    vp.addEventListener('keydown', resume)
+    vp.addEventListener('pointerdown', resume)
     return () => {
       vp.removeEventListener('wheel', wheel)
       if (frame) cancelAnimationFrame(frame)
       vp.removeEventListener('touchmove', tookOver)
       vp.removeEventListener('scroll', onScroll)
+      vp.removeEventListener('keydown', resume)
+      vp.removeEventListener('pointerdown', resume)
     }
   }, [viewport, setFollow])
   return null
