@@ -196,7 +196,9 @@ describe('nightly.yml', () => {
   // P5 Acc 1 and 9 (bootstrap): the Slack connector job holds its own three, so it's "each connector job's names, only there".
   it('runs main only, with read-only contents and no secret outside the connector jobs', () => {
     const text = wf()
-    expect(text.match(/\n    if: github\.ref == 'refs\/heads\/main'\n/g)).toHaveLength(3)
+    expect(text.match(/\n    if: github\.ref == 'refs\/heads\/main'\n/g)).toHaveLength(2)
+    // The third, slack-connectors, is main-only and paused (#959): the paused-job test below holds it.
+    expect(text.match(/\n    if: github\.ref == 'refs\/heads\/main' && false\n/g)).toHaveLength(1)
     const connectors = job(text, 'connectors')
     const slack = job(text, 'slack-connectors')
     const rest = text.replace(connectors, '').replace(slack, '')
@@ -210,24 +212,41 @@ describe('nightly.yml', () => {
     expect(wf()).toMatch(/\npermissions:\n  contents: read\n/)
     expect(wf()).toMatch(/persist-credentials: false/)
   })
-  // #244 review: a failing nightly must reach a person. One issue, opened once and commented on after that.
-  it('a failure opens or updates one issue, from a job of its own that alone may write issues', () => {
+  // #244 review: a failing nightly must reach a person. Codebase-health D10 (CH-51): one issue per failing job, each
+  // with its own fingerprint (the failed steps) and owner, so a red job never hides another one behind a shared issue.
+  it('a failure opens or updates one issue per failing job, from a job of its own that alone may write issues', () => {
     const text = wf()
     const notify = text.slice(text.indexOf('\n  notify:\n'))
-    // A timeout or cancel notifies too; skipped jobs (a dispatch off main) don't.
+    // A timeout or cancel notifies too; skipped jobs (a dispatch off main, a paused job) don't.
     expect(notify).toMatch(/^\n  notify:\n    needs: \[probes, connectors, slack-connectors\]\n(    #[^\n]*\n)*    if: always\(\) && \(contains\(needs\.\*\.result, 'failure'\) \|\| contains\(needs\.\*\.result, 'cancelled'\)\)\n/)
-    expect(notify).toMatch(/\n    permissions:\n      issues: write\n/)
+    expect(notify).toMatch(/\n    permissions:\n      issues: write\n      actions: read\n    env:/)
     expect(notify).not.toMatch(/actions\/checkout|npm |contents: write/)
-    expect(notify).toMatch(/TITLE: Nightly guard check failing\n/)
-    // #317 review: the issue says how the Slack job ended.
-    expect(notify).toContain('\n          SLACK_CONNECTORS: ${{ needs.slack-connectors.result }}\n')
-    expect(notify).toMatch(/body=\$\(printf '[^']*Slack connectors: %s[^']*'[^\n]*\n[^\n]*"\$SLACK_CONNECTORS"/)
-    // The open issue with that title is reused (a comment); only with none open is one created.
+    // Each job's result reaches the step, and each job is reported under its own title, fingerprint and owner.
+    for (const [env, id, check] of [['PROBES', 'probes', 'container guard probes'], ['CONNECTORS', 'connectors', 'Shopify connectors'], ['SLACK_CONNECTORS', 'slack-connectors', 'Slack connectors']]) {
+      expect(notify).toContain(`\n          ${env}: \${{ needs.${id}.result }}\n`)
+      expect(notify).toContain(`\n          report ${id} "$${env}" "${check}" "`)
+    }
+    expect(notify).toContain('title="Nightly: $check failing"')
+    expect(notify).toMatch(/fingerprint="\$id \/ \$\{steps:-[^}]+\} \(\$result\)"/)
+    expect(notify).toContain('Fingerprint: `%s`\\nOwner: %s')
+    // A success or skip reports nothing; only failure and cancelled open or update an issue.
+    expect(notify).toContain('case "$result" in failure | cancelled) ;; *) return 0 ;; esac')
+    // The job's open issue with that title is reused (a comment); only with none open is one created.
     expect(notify).toMatch(/gh api --paginate "repos\/\$REPO\/issues\?state=open&labels=\$LABEL[^"]*"[\s\S]*select\(\.pull_request == null and \.title == env\.TITLE\)/)
     expect(notify).toMatch(/gh issue comment "\$open"[\s\S]*else[\s\S]*gh issue create /)
     // The probes job keeps read-only contents: the workflow grants nothing more, and only notify adds issues: write.
-    expect(text.slice(0, text.indexOf('\n  notify:\n'))).not.toMatch(/issues: write/)
+    expect(text.slice(0, text.indexOf('\n  notify:\n'))).not.toMatch(/issues: write|actions: read/)
     expect(text.match(/issues: write/g)).toHaveLength(1)
+  })
+  // D10 = B (2026-12-05): the Slack job is paused only with its open issue named beside the pause, in the job and the
+  // header, so the pause can't outlive its reason quietly. Resuming: drop `&& false` and this test.
+  it('the Slack job is paused, and only with its issue named', () => {
+    const text = wf()
+    const slack = job(text, 'slack-connectors')
+    expect(slack).toMatch(/\n    # [^\n]*Paused until #959 closes[^\n]*\n(    #[^\n]*\n)*    if: github\.ref == 'refs\/heads\/main' && false\n/)
+    expect(text).toMatch(/\n# PAUSED: slack-connectors \(D10 = B, 2026-12-05\)[^\n]*\n(#[^\n]*\n)*# [^\n]*#959/)
+    // Only the Slack job is paused.
+    expect(text.match(/^ *if: .*\bfalse\b/gm)).toHaveLength(1)
   })
   // P4 Acc 9: the live connector files against the read fixture, from its own environment. Ways it can fail: it writes
   // (the recorder or a reseed runs), a real failure is masked, the secrets reach a step other than the test run.

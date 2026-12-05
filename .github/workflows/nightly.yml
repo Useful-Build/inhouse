@@ -31,7 +31,13 @@
 # NIGHTLY_CODEMODE: its cases read the Shopify read fixture through the house. When the house moves off the read fixture
 # (P6's store move, #311), unset it or repoint the cases.
 # Run by hand: gh workflow run nightly (main only: a dispatch from another branch skips all jobs).
-# A failure opens one issue ("Nightly guard check failing", label nightly, assigned) or comments on the open one.
+# A failure opens one issue per failing job ("Nightly: <check> failing", label nightly, assigned), or comments on that
+# job's open one, with the job's fingerprint (its failed steps) and its owner, so one red job never hides another and a
+# fix closes only its own issue. The deep property run lives in its own workflow with its own issue (codebase-health
+# round, D10), never here.
+# PAUSED: slack-connectors (D10 = B, 2026-12-05). The slack-test-workspace environment holds none of its five values, so
+# its gate failed every night. #959 tracks it; resume as #959 says (set the values, then drop `&& false` below and its
+# line in app/scripts/nightly/nightly.test.mjs).
 # GitHub disables a scheduled workflow after 60 days without repository activity in a public repo (see monitor.yml);
 # re-enable it in the Actions tab (or gh workflow enable nightly).
 name: nightly
@@ -123,8 +129,9 @@ jobs:
         run: npm run test:live -- test/connectors/shopify/
 
   slack-connectors:
-    # Main's code only, as probes.
-    if: github.ref == 'refs/heads/main'
+    # Main's code only, as probes. Paused until #959 closes (see the header): `&& false` skips it, and the paused-job
+    # test in nightly.test.mjs holds the issue number beside it.
+    if: github.ref == 'refs/heads/main' && false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: slack-test-workspace
@@ -202,42 +209,59 @@ jobs:
           NIGHTLY_CODEMODE: ${{ vars.NIGHTLY_CODEMODE }}
         run: npm run test:live -- test/connectors/mcp/slack.live.ts
 
-  # A failed night reaches a person (as monitor.yml does): one open issue titled TITLE, labelled LABEL and assigned,
-  # commented on by every later failure until someone closes it. Its own job, so only it may write issues, and it runs no
-  # repository code: no checkout, gh only.
+  # A failed night reaches a person (as monitor.yml does): one open issue per failing job, titled for that job, labelled
+  # LABEL and assigned, commented on by every later failure of that job until someone closes it. Each issue carries the
+  # job's fingerprint (its failed or cancelled steps, read from this run's jobs) and its owner. Its own job, so only it
+  # may write issues, and it runs no repository code: no checkout, gh only.
   notify:
     needs: [probes, connectors, slack-connectors]
-    # A timeout or cancel counts too. Skipped jobs (a dispatch from another branch) notify nothing.
+    # A timeout or cancel counts too. Skipped jobs (a dispatch from another branch, a paused job) notify nothing.
     if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       issues: write
+      actions: read
     env:
-      TITLE: Nightly guard check failing
       LABEL: nightly
       # Assigned on every new issue, so a failure always reaches a person.
       ASSIGNEE: wasimjalali
     steps:
-      - name: Open or update the issue
+      - name: Open or update one issue per failing job
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           PROBES: ${{ needs.probes.result }}
           CONNECTORS: ${{ needs.connectors.result }}
           SLACK_CONNECTORS: ${{ needs.slack-connectors.result }}
         run: |
-          numbers=$(gh api --paginate "repos/$REPO/issues?state=open&labels=$LABEL&per_page=100" \
-            --jq '.[] | select(.pull_request == null and .title == env.TITLE) | .number')
-          open=$(head -n 1 <<< "$numbers")
-          body=$(printf 'The nightly check failed at %s (container guard probes: %s, Shopify connectors: %s, Slack connectors: %s).\n\nRun: %s\n' \
-            "$(date -u '+%Y-%m-%d %H:%M UTC')" "$PROBES" "$CONNECTORS" "$SLACK_CONNECTORS" "$RUN_URL")
-          if [ -n "$open" ]; then
-            gh issue comment "$open" --repo "$REPO" --body "$body"
-            echo "Commented on #$open"
-          else
-            gh label create "$LABEL" --repo "$REPO" --force --color B60205 --description "Opened by the nightly guard check"
-            gh issue create --repo "$REPO" --title "$TITLE" --label "$LABEL" --assignee "$ASSIGNEE" --body "$body"
-          fi
+          gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100" --jq '.jobs[]' > "$RUNNER_TEMP/jobs.json"
+          when=$(date -u '+%Y-%m-%d %H:%M UTC')
+          all="container guard probes: $PROBES, Shopify connectors: $CONNECTORS, Slack connectors: $SLACK_CONNECTORS"
+          # One job: its id, its result, the check's name in the title, and who owns a fix.
+          report() {
+            local id=$1 result=$2 check=$3 owner=$4
+            case "$result" in failure | cancelled) ;; *) return 0 ;; esac
+            local steps fingerprint title numbers open body
+            steps=$(JOB="$id" jq -r 'select(.name == env.JOB) | .steps[] | select(.conclusion == "failure" or .conclusion == "cancelled") | .name' "$RUNNER_TEMP/jobs.json" | paste -sd ';' - | sed 's/;/; /g')
+            fingerprint="$id / ${steps:-no failed step (the job timed out or was cancelled)} ($result)"
+            title="Nightly: $check failing"
+            numbers=$(TITLE="$title" gh api --paginate "repos/$REPO/issues?state=open&labels=$LABEL&per_page=100" \
+              --jq '.[] | select(.pull_request == null and .title == env.TITLE) | .number')
+            open=$(head -n 1 <<< "$numbers")
+            body=$(printf 'The nightly %s check failed at %s.\n\nFingerprint: `%s`\nOwner: %s\nRun: %s\n\nThis night: %s.\n' \
+              "$check" "$when" "$fingerprint" "$owner" "$RUN_URL" "$all")
+            if [ -n "$open" ]; then
+              gh issue comment "$open" --repo "$REPO" --body "$body"
+              echo "$id: commented on #$open"
+            else
+              gh issue create --repo "$REPO" --title "$title" --label "$LABEL" --assignee "$ASSIGNEE" --body "$body"
+            fi
+          }
+          gh label create "$LABEL" --repo "$REPO" --force --color B60205 --description "Opened by the nightly guard check"
+          report probes "$PROBES" "container guard probes" "the runner image and its probes (app/runner, app/scripts/nightly/probes.sh)"
+          report connectors "$CONNECTORS" "Shopify connectors" "the Shopify pack's live check (app/hub/packs/ecommerce-shopify, app/test/connectors/shopify)"
+          report slack-connectors "$SLACK_CONNECTORS" "Slack connectors" "the Slack connector's live check (app/test/connectors/mcp/slack.live.ts)"

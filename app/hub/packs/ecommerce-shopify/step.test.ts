@@ -89,7 +89,7 @@ describe('the step engine, offline', () => {
     expect(done).toMatch(/differential all equal/)
     const diff = readFileSync(join(dir, 'differential.txt'), 'utf8')
     // The fixed cases, then the window cases cut from the recorded dates.
-    expect(diff.trim().split('\n')).toEqual([...HAND_CASES.map(c => c.name), 'orders in a processed window', 'refunds in a closed window'].map(n => `${n}: equal`))
+    expect(diff.trim().split('\n')).toEqual([...HAND_CASES.map(c => c.name), 'orders in a processed window', 'orders in a processed window, bound mid-gap', 'refunds in a closed window'].map(n => `${n}: equal`))
 
     const written = readFileSync(join(out, 'dataset.ts'), 'utf8')
     expect(written).toMatch(/^\/\/ Recorded from the read fixture store/)
@@ -142,9 +142,21 @@ describe('the step engine, offline', () => {
     const { windowOf, windowCases, windowSource } = await import('../../../test/connectors/shopify/cases')
     expect(windowOf(['2026-11-10T08:00:00Z', '2026-11-19T10:00:00.500Z', '2026-11-12T10:30:00Z'])).toEqual({ from: '2026-11-10T08:00:00Z', to: '2026-11-12T10:30:00Z' })
     expect(windowOf(['2026-11-10T08:00:00Z', '2026-11-10T08:00:00Z'])).toBeNull()
+    // CH-51: the mid-gap bound sits halfway across the widest gap (here 10 Nov 08:00 to 12 Nov 10:30), on a whole second.
+    const { gapWindowOf } = await import('../../../test/connectors/shopify/cases')
+    expect(gapWindowOf(['2026-11-10T08:00:00Z', '2026-11-19T10:00:00.500Z', '2026-11-12T10:30:00Z', '2026-11-10T09:00:00Z'])).toEqual({ from: '2026-11-10T08:00:00Z', to: '2026-11-15T22:15:00Z' })
+    expect(gapWindowOf(['2026-11-10T08:00:00Z', '2026-11-10T08:00:01Z'])).toBeNull()
+    expect(gapWindowOf(['2026-11-10T08:00:00Z', '2026-11-10T08:00:03Z'])).toEqual({ from: '2026-11-10T08:00:00Z', to: '2026-11-10T08:00:01Z' })
+    expect(gapWindowOf(['2026-11-10T08:00:00Z'])).toBeNull()
+    // On the committed recording the mid-gap bound is over 20 hours from every order on both sides, so a store that
+    // reads the bound to the minute or the day (any offset) still splits the orders where the recording does.
+    const { dataset: recording } = await import('../../../test/upstreams/shopify/recordings/fixture/dataset')
+    const recorded = windowSource(checkDataset(recording)).processedAt.map(d => Date.parse(d))
+    const gapTo = Date.parse(gapWindowOf(windowSource(checkDataset(recording)).processedAt)!.to)
+    expect(Math.min(...recorded.map(t => Math.abs(t - gapTo)))).toBeGreaterThan(20 * 3_600_000)
     const src = windowSource(checkDataset(handDataset))
     const cases = windowCases(src)
-    expect(cases.map(c => c.name)).toEqual(['orders in a processed window', 'refunds in a closed window'])
+    expect(cases.map(c => c.name)).toEqual(['orders in a processed window', 'orders in a processed window, bound mid-gap', 'refunds in a closed window'])
     for (const c of cases) {
       const r = await (await import('../../../test/connectors/shopify/run')).runCase({ ...c, pages: 10 }, (await import('./test-kit')).fakeClient())
       if (!r.ok) throw new Error(r.error.code)

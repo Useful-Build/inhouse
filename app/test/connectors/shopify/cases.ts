@@ -147,11 +147,34 @@ export function windowOf(dates: readonly string[]): { from: string; to: string }
   return { from: at(Math.floor(ms[0]! / 1000) * 1000), to: at(Math.floor(ms[Math.floor(ms.length / 2)]! / 1000) * 1000) }
 }
 
+/**
+ * [the earliest date, the middle of the widest gap between two recorded dates): the upper bound sits as far from any
+ * record as the data allows, so the case shows whether the filter works at all, apart from how finely the store reads
+ * the bound. `windowOf`'s bound sits on a record (the median), so it also checks the tool's "before this instant" to the
+ * second. Codebase-health CH-51 (2026-12-05): from 4 Dec the live store left out the order 9 s under that bound; this
+ * case tells a coarse bound (it passes) from a store or index that drifted (it fails too). Null with fewer than two
+ * distinct values, or when the widest gap holds no whole second.
+ */
+export function gapWindowOf(dates: readonly string[]): { from: string; to: string } | null {
+  const ms = [...new Set(dates.map(d => Date.parse(d)).filter(Number.isFinite))].sort((a, b) => a - b)
+  if (ms.length < 2) return null
+  let at = 1
+  for (let i = 2; i < ms.length; i++) if (ms[i]! - ms[i - 1]! > ms[at]! - ms[at - 1]!) at = i
+  const second = (x: number) => Math.floor(x / 1000) * 1000
+  const to = second((ms[at - 1]! + ms[at]!) / 2)
+  // A gap under two seconds leaves no whole second strictly inside it.
+  if (to <= ms[at - 1]!) return null
+  const iso = (x: number) => new Date(x).toISOString().replace(/\.\d{3}Z$/, 'Z')
+  return { from: iso(second(ms[0]!)), to: iso(to) }
+}
+
 /** The window cases, derived from the recorded dates (the recorder from its passes, the live check from the recording). */
 export function windowCases(src: WindowSource): LiveCase[] {
   const out: LiveCase[] = []
   const orders = windowOf(src.processedAt)
   if (orders) out.push({ name: 'orders in a processed window', tool: 'orders_search', input: { processedFrom: orders.from, processedTo: orders.to, first: 20 }, pages: 2 })
+  const gap = gapWindowOf(src.processedAt)
+  if (gap) out.push({ name: 'orders in a processed window, bound mid-gap', tool: 'orders_search', input: { processedFrom: gap.from, processedTo: gap.to, first: 20 }, pages: 2 })
   const refunds = windowOf(src.refundCreatedAt)
   if (refunds) out.push({ name: 'refunds in a closed window', tool: 'refunds_search', input: { createdFrom: refunds.from, createdTo: refunds.to, first: 10 }, pages: 2 })
   return out
