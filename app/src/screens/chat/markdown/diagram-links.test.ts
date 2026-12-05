@@ -136,6 +136,11 @@ describe('a figure Mermaid draws with a leaking address is a diagram the check r
     ['R2: a comment line between a label\'s rows', `flowchart LR\n  A["https://${H}/4815\n%%c\n  1623"] --> B[Done]`],
     ['R3: a bare carriage return', `flowchart LR\n  A["https://${H}/4815\r  1623"] --> B[Done]`],
     ['R4: a label-end character before the token, the syntax glued after', `flowchart LR\n  A["https://a'4815\n  1623@${H}"]-->B[Done]`],
+    // CI on main (seed 607947625): a comment HTML ends at once read as one running on, hiding the rows after it.
+    ['G1: a comment HTML ends at once, then a line break in the scheme', `flowchart LR\n  A["<!-->h\nttps:${H}/${NUMBER}"] --> B[Done]`],
+    ['G1: the same, <!---> and <br/>', `flowchart LR\n  A["<!--->https://${H}/4815<br/>1623"] --> B[Done]`],
+    ['G2: a reference with no semicolon beside a code, after <br/>', `flowchart LR\n  A["<br/>www.e.test/?d=4&#56#49;51623"] --> B[Done]`],
+    ['G1: a comment closed by --!>, then a line break in the token', `flowchart LR\n  A["<!-- x --!>https://${H}/4815\n  1623"] --> B[Done]`],
   ])('%s', async (_, source) => {
     const lines = await drawnLines(source)
     expect(lines, 'Mermaid draws it').not.toBeNull()
