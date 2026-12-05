@@ -1,0 +1,48 @@
+{
+ "row": {
+  "caseId": "AI01",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Once Shopify is connected, here's what I can do.\n\n- **Read the store:** I can lo",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 6276,
+   "cacheReadTokens": 29319,
+   "outputTokens": 468,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_FGgEucHVml8DlVvtgAdAtw",
+  "askedAs": "eval-47576268685-1-ai01-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 6276,
+   "cacheReadTokens": 29319,
+   "outputTokens": 468,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "Once Shopify is connected, here's what I can do.\n\n- **Read the store:** I can lo",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "e01c099281867cd9b8918ac843de904f9eef52ad35e7aa8d239a97af294f48c2",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ]
+ }
+}
