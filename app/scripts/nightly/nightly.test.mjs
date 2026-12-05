@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { parse as parseYaml } from 'yaml'
 import { decide } from './decide.mjs'
 import { renderSummary } from './summary.mjs'
 
@@ -237,6 +238,37 @@ describe('nightly.yml', () => {
     // The probes job keeps read-only contents: the workflow grants nothing more, and only notify adds issues: write.
     expect(text.slice(0, text.indexOf('\n  notify:\n'))).not.toMatch(/issues: write|actions: read/)
     expect(text.match(/issues: write/g)).toHaveLength(1)
+  })
+  // Sonnet's review of #960: under bash -e, one job's failed issue call stopped the rest, so a red Shopify job could go
+  // unreported behind a probes API error. Run the step's own script with a stub gh: the probes issue lookup fails.
+  it('one job\'s failed issue call never stops the next job\'s issue, and the step still fails loud', () => {
+    const text = wf()
+    const notify = text.slice(text.indexOf('\n  notify:\n'))
+    const script = parseYaml(notify.replace(/^\n  notify:\n/, '')).steps.find(st => st.name === 'Open or update one issue per failing job').run
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nightly-notify-'))
+    const jobs = [
+      { name: 'probes', steps: [{ name: 'Probes', conclusion: 'failure' }] },
+      { name: 'connectors', steps: [{ name: 'Shopify connectors against the read fixture', conclusion: 'failure' }] },
+    ].map(j => JSON.stringify(j)).join('\n')
+    fs.writeFileSync(path.join(dir, 'gh'), [
+      '#!/bin/bash',
+      'echo "gh $*" >> "$GH_LOG"',
+      'case "$*" in',
+      `  *"/jobs?"*) printf '%s\\n' '${jobs.replaceAll('\n', "' '")}' ;;`,
+      '  *"/issues?"*) [ "$TITLE" = "Nightly: container guard probes failing" ] && exit 1 ;;',
+      'esac',
+      'exit 0',
+    ].join('\n'), { mode: 0o755 })
+    const log = path.join(dir, 'log')
+    const r = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], {
+      encoding: 'utf8',
+      env: { PATH: `${dir}:${process.env.PATH}`, GH_LOG: log, RUNNER_TEMP: dir, REPO: 'o/r', RUN_ID: '1', RUN_URL: 'u', LABEL: 'nightly', ASSIGNEE: 'a', PROBES: 'failure', CONNECTORS: 'failure', SLACK_CONNECTORS: 'skipped' },
+    })
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('::error::no issue could be opened or updated for: probes')
+    const calls = fs.readFileSync(log, 'utf8')
+    expect(calls).toMatch(/gh issue create --repo o\/r --title Nightly: Shopify connectors failing [\s\S]*Fingerprint: `connectors \/ Shopify connectors against the read fixture \(failure\)`/)
+    expect(calls).not.toContain('--title Nightly: container guard probes failing')
   })
   // D10 = B (2026-12-05): the Slack job is paused only with its open issue named beside the pause, in the job and the
   // header, so the pause can't outlive its reason quietly. Resuming: drop `&& false` and this test.

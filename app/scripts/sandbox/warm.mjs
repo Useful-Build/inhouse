@@ -10,19 +10,23 @@
 // head went green on the next dispatch. So the first drain is polled until it answers 200, with a deadline, and the
 // deadline fails with the last answer as its reason. A 4xx is the call itself being wrong (sign-in, access), never a
 // slow start, so it fails at once. Every answer is printed, and each phase's time.
+//
+// Every phase has a deadline, and each call's own timeout is capped at the time left before it (never under
+// `minCallMs`), so a hung call can't carry a phase past its deadline. The deadlines sum to well under the step's
+// timeout-minutes (warm.test.mjs holds the worst case): the step always ends with its reason, never killed without one.
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-export const LIMITS = Object.freeze({ firstDrainMs: 90_000, settleMs: 120_000, warmMs: 600_000, everyMs: 5_000 })
+export const LIMITS = Object.freeze({ firstDrainMs: 90_000, settleMs: 120_000, warmMs: 540_000, undrainMs: 30_000, callMs: 180_000, minCallMs: 1_000, everyMs: 5_000 })
 
 export class WarmError extends Error {}
 
 const show = a => (a.error ? `no answer (${a.error})` : `${a.status} ${a.body.slice(0, 200)}`)
 
 /**
- * `call(method, path)` answers `{ status, body }` or throws (a network error, a timeout); `wait(ms)` and `now()` are the
- * clock; `log(line)`. Returns each phase's time in ms. Throws WarmError with the reason.
+ * `call(method, path, timeoutMs)` answers `{ status, body }` within `timeoutMs` or throws (a network error, the timeout);
+ * `wait(ms)` and `now()` are the clock; `log(line)`. Returns each phase's time in ms. Throws WarmError with the reason.
  */
 export async function warm({ call, wait, now, log, limits = LIMITS }) {
   const start = now()
@@ -34,10 +38,11 @@ export async function warm({ call, wait, now, log, limits = LIMITS }) {
     log(`phase ${name}: ${((t - mark) / 1000).toFixed(1)} s`)
     mark = t
   }
-  const ask = async (method, path) => {
+  // One call, its timeout capped at the time left before the phase's deadline `by`.
+  const ask = async (method, path, by) => {
     let a
     try {
-      a = await call(method, path)
+      a = await call(method, path, Math.max(limits.minCallMs, Math.min(limits.callMs, by - now())))
     } catch (err) {
       a = { status: 0, body: '', error: err?.message ?? String(err) }
     }
@@ -48,7 +53,7 @@ export async function warm({ call, wait, now, log, limits = LIMITS }) {
   // 1. The first drain, until 200.
   const drainBy = now() + limits.firstDrainMs
   for (let tries = 1; ; tries++) {
-    const a = await ask('POST', '/api/ops/drain')
+    const a = await ask('POST', '/api/ops/drain', drainBy)
     if (a.status === 200) break
     if (a.status >= 400 && a.status < 500) throw new WarmError(`the drain was refused: ${show(a)}`)
     if (now() + limits.everyMs > drainBy) {
@@ -61,11 +66,11 @@ export async function warm({ call, wait, now, log, limits = LIMITS }) {
   // 2. Nothing live, starting or ending.
   const settleBy = now() + limits.settleMs
   for (;;) {
-    const a = await ask('GET', '/api/ops/drain')
+    const a = await ask('GET', '/api/ops/drain', settleBy)
     if (a.status !== 200) throw new WarmError(`the drain state was refused: ${show(a)}`)
     const s = JSON.parse(a.body)
     if (s.live === 0 && s.starting === 0 && s.ending === 0) break
-    if (now() > settleBy) throw new WarmError(`runs still in flight ${limits.settleMs / 1000} s after the drain (${show(a)})`)
+    if (now() + limits.everyMs > settleBy) throw new WarmError(`runs still in flight ${limits.settleMs / 1000} s after the drain (${show(a)})`)
     await wait(limits.everyMs)
   }
   phase('settle')
@@ -73,19 +78,20 @@ export async function warm({ call, wait, now, log, limits = LIMITS }) {
   // 3. Warm-up until 200; 503 means the runners aren't ready yet.
   const warmBy = now() + limits.warmMs
   for (;;) {
-    const a = await ask('POST', '/api/ops/warmup')
+    const a = await ask('POST', '/api/ops/warmup', warmBy)
     if (a.status === 200) break
     if (a.status !== 503) throw new WarmError(`the warm-up answered ${show(a)}`)
-    if (now() > warmBy) throw new WarmError(`no warm-up 200 within ${limits.warmMs / 1000} s (the last: ${show(a)})`)
+    if (now() + limits.everyMs > warmBy) throw new WarmError(`no warm-up 200 within ${limits.warmMs / 1000} s (the last: ${show(a)})`)
     await wait(limits.everyMs)
   }
   phase('warm-up')
 
   // 4. Undrain only if the drain is still on.
-  const after = await ask('GET', '/api/ops/drain')
+  const undrainBy = now() + limits.undrainMs
+  const after = await ask('GET', '/api/ops/drain', undrainBy)
   if (after.status !== 200) throw new WarmError(`the drain state was refused: ${show(after)}`)
   if (JSON.parse(after.body).drainingUntilMs != null) {
-    const u = await ask('DELETE', '/api/ops/drain')
+    const u = await ask('DELETE', '/api/ops/drain', undrainBy)
     if (u.status !== 200) throw new WarmError(`the undrain was refused: ${show(u)}`)
   }
   phase('undrain')
@@ -105,10 +111,10 @@ async function signedCall(appDir) {
   if (!file) throw new WarmError('TEST_ISSUER_PRIVATE_JWK_FILE is not set')
   const key = JSON.parse(readFileSync(file, 'utf8'))
   const origin = appOrigin('brand')
-  return async (method, path) => {
+  return async (method, path, timeoutMs) => {
     const headers = { 'Cf-Access-Jwt-Assertion': await mintService({ key, aud, clientId }) }
     if (method !== 'GET') Object.assign(headers, { Origin: origin, 'content-type': 'application/json' })
-    const res = await fetch(origin + path, { method, headers, body: method === 'POST' ? '{}' : undefined, signal: AbortSignal.timeout(180_000) })
+    const res = await fetch(origin + path, { method, headers, body: method === 'POST' ? '{}' : undefined, signal: AbortSignal.timeout(timeoutMs) })
     return { status: res.status, body: await res.text() }
   }
 }

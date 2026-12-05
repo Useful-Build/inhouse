@@ -178,12 +178,17 @@ jobs:
           persist-credentials: false
       # main's own scripts at the dispatched commit, never the PR's: the warm-up, the check of what ran and the step
       # times (CH-49, CH-50). Only app/scripts/sandbox, no install: they import Node builtins only. A PR from before a
-      # change there still gets the change.
+      # change there still gets the change. They sit in the workspace the PR's code later runs in, so their hash is
+      # taken here, before any PR code, as a step output (later steps can't change it), and each step that runs one
+      # checks it first: a spec that rewrites remote-cases.mjs fails the run instead of passing it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: main-scripts
           persist-credentials: false
           sparse-checkout: app/scripts/sandbox
+      - name: Hash main's scripts
+        id: main-scripts
+        run: echo "sha=$(find main-scripts/app/scripts/sandbox -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: pr/app/.nvmrc
@@ -272,7 +277,11 @@ jobs:
         if: inputs.specs && inputs.containers
         timeout-minutes: 14
         working-directory: pr/app
+        env:
+          MAIN_SCRIPTS_SHA: ${{ steps.main-scripts.outputs.sha }}
         run: |
+          [ "$(cd "$GITHUB_WORKSPACE" && find main-scripts/app/scripts/sandbox -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)" = "$MAIN_SCRIPTS_SHA" ] \
+            || { echo "::error::main's scripts in main-scripts/ changed after their checkout (PR code ran since): this run's verdict can't be trusted"; exit 1; }
           export TEST_ISSUER_PRIVATE_JWK_FILE="$RUNNER_TEMP/issuer/private.jwk.json"
           node "$GITHUB_WORKSPACE/main-scripts/app/scripts/sandbox/warm.mjs" . 2>&1 | sed -E 's/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/<jwt>/g'
       # The set. With containers and without `full`, the agent set, found at the PR's head (never a fixed list, so a spec the
@@ -301,6 +310,7 @@ jobs:
           ANY_GATE: '(^|[^!])!\s*process\.env\.E2E_TEST_BUILD_REMOTE'
           AGENT_SKIP: e2e/api/brand-skills.spec.ts
           REMOTE_OUT: e2e/api/read-side-remote.spec.ts e2e/api/morning-check-remote.spec.ts
+          MAIN_SCRIPTS_SHA: ${{ steps.main-scripts.outputs.sha }}
         run: |
           export TEST_ISSUER_PRIVATE_JWK_FILE="$RUNNER_TEMP/issuer/private.jwk.json" PLAYWRIGHT_JSON_OUTPUT_NAME="$RUNNER_TEMP/report.json"
           rc=0
@@ -349,19 +359,27 @@ jobs:
           [ -f "$PLAYWRIGHT_JSON_OUTPUT_NAME" ] || { echo "::error::no JSON report (exit $rc)"; exit 1; }
           per_file=1
           if [ "$set_name" != "the agent set" ] && [ -z "$ONLY" ]; then per_file=0; fi
+          [ "$(cd "$GITHUB_WORKSPACE" && find main-scripts/app/scripts/sandbox -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)" = "$MAIN_SCRIPTS_SHA" ] \
+            || { echo "::error::main's scripts in main-scripts/ changed after their checkout (PR code ran since): this run's verdict can't be trusted"; exit 1; }
           node "$GITHUB_WORKSPACE/main-scripts/app/scripts/sandbox/remote-cases.mjs" --report "$PLAYWRIGHT_JSON_OUTPUT_NAME" --root . \
-            --gate "$AGENT_GATE" --skip "$AGENT_SKIP" --containers "$CONTAINERS" --per-file "$per_file" "${files[@]}"
+            --gated "$gated" --skip "$AGENT_SKIP" --containers "$CONTAINERS" --per-file "$per_file" "${files[@]}"
           exit "$rc"
       # CH-49: the run's times in its summary (image, deploy wait, migrate, warm-up, specs, then every step and the
       # deploy's phases), from this run's jobs and the deploy job's log (deploy.mjs's `phase` lines). Runs after a
-      # failure too. A deploy log that can't be read yet is a warning; the table then says so.
+      # failure too, once main's scripts are checked out. It only reports, so a jobs API or deploy log that can't be read
+      # is a warning, never a red run; the table then says what's missing.
       - name: Step times
-        if: always()
+        if: always() && steps.main-scripts.outputs.sha != ''
         env:
           GH_TOKEN: ${{ github.token }}
           ATTEMPT: ${{ github.run_attempt }}
+          MAIN_SCRIPTS_SHA: ${{ steps.main-scripts.outputs.sha }}
         run: |
-          gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" --paginate --jq '.jobs[]' > "$RUNNER_TEMP/jobs.jsonl"
+          [ "$(cd "$GITHUB_WORKSPACE" && find main-scripts/app/scripts/sandbox -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)" = "$MAIN_SCRIPTS_SHA" ] \
+            || { echo "::error::main's scripts in main-scripts/ changed after their checkout (PR code ran since): this run's verdict can't be trusted"; exit 1; }
+          if ! gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" --paginate --jq '.jobs[]' > "$RUNNER_TEMP/jobs.jsonl"; then
+            echo "::warning::this run's jobs couldn't be read, so the summary has no step times"; exit 0
+          fi
           deploy_id=$(jq -r 'select(.name == "deploy" and .status == "completed") | .id' "$RUNNER_TEMP/jobs.jsonl")
           log=()
           if [ -n "$deploy_id" ]; then

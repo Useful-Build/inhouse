@@ -241,27 +241,30 @@ jobs:
           gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100" --jq '.jobs[]' > "$RUNNER_TEMP/jobs.json"
           when=$(date -u '+%Y-%m-%d %H:%M UTC')
           all="container guard probes: $PROBES, Shopify connectors: $CONNECTORS, Slack connectors: $SLACK_CONNECTORS"
-          # One job: its id, its result, the check's name in the title, and who owns a fix.
+          # One job: its id, its result, the check's name in the title, and who owns a fix. Called in an `||` list, so
+          # `-e` is off inside: every call that can fail returns on its own, and one job's failure never stops the next.
           report() {
             local id=$1 result=$2 check=$3 owner=$4
             case "$result" in failure | cancelled) ;; *) return 0 ;; esac
             local steps fingerprint title numbers open body
-            steps=$(JOB="$id" jq -r 'select(.name == env.JOB) | .steps[] | select(.conclusion == "failure" or .conclusion == "cancelled") | .name' "$RUNNER_TEMP/jobs.json" | paste -sd ';' - | sed 's/;/; /g')
+            steps=$(JOB="$id" jq -r 'select(.name == env.JOB) | .steps[] | select(.conclusion == "failure" or .conclusion == "cancelled") | .name' "$RUNNER_TEMP/jobs.json" | paste -sd ';' - | sed 's/;/; /g') || return 1
             fingerprint="$id / ${steps:-no failed step (the job timed out or was cancelled)} ($result)"
             title="Nightly: $check failing"
             numbers=$(TITLE="$title" gh api --paginate "repos/$REPO/issues?state=open&labels=$LABEL&per_page=100" \
-              --jq '.[] | select(.pull_request == null and .title == env.TITLE) | .number')
+              --jq '.[] | select(.pull_request == null and .title == env.TITLE) | .number') || return 1
             open=$(head -n 1 <<< "$numbers")
             body=$(printf 'The nightly %s check failed at %s.\n\nFingerprint: `%s`\nOwner: %s\nRun: %s\n\nThis night: %s.\n' \
               "$check" "$when" "$fingerprint" "$owner" "$RUN_URL" "$all")
             if [ -n "$open" ]; then
-              gh issue comment "$open" --repo "$REPO" --body "$body"
+              gh issue comment "$open" --repo "$REPO" --body "$body" || return 1
               echo "$id: commented on #$open"
             else
-              gh issue create --repo "$REPO" --title "$title" --label "$LABEL" --assignee "$ASSIGNEE" --body "$body"
+              gh issue create --repo "$REPO" --title "$title" --label "$LABEL" --assignee "$ASSIGNEE" --body "$body" || return 1
             fi
           }
           gh label create "$LABEL" --repo "$REPO" --force --color B60205 --description "Opened by the nightly guard check"
-          report probes "$PROBES" "container guard probes" "the runner image and its probes (app/runner, app/scripts/nightly/probes.sh)"
-          report connectors "$CONNECTORS" "Shopify connectors" "the Shopify pack's live check (app/hub/packs/ecommerce-shopify, app/test/connectors/shopify)"
-          report slack-connectors "$SLACK_CONNECTORS" "Slack connectors" "the Slack connector's live check (app/test/connectors/mcp/slack.live.ts)"
+          unfiled=()
+          report probes "$PROBES" "container guard probes" "the runner image and its probes (app/runner, app/scripts/nightly/probes.sh)" || unfiled+=(probes)
+          report connectors "$CONNECTORS" "Shopify connectors" "the Shopify pack's live check (app/hub/packs/ecommerce-shopify, app/test/connectors/shopify)" || unfiled+=(connectors)
+          report slack-connectors "$SLACK_CONNECTORS" "Slack connectors" "the Slack connector's live check (app/test/connectors/mcp/slack.live.ts)" || unfiled+=(slack-connectors)
+          [ "${#unfiled[@]}" -eq 0 ] || { echo "::error::no issue could be opened or updated for: ${unfiled[*]}"; exit 1; }
