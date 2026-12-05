@@ -1,11 +1,11 @@
 ---
 name: about-inhouse
-description: Load first for any question about Inhouse itself, not the store's numbers: what you can do, what it connects to, how setup works, what you need from the person, how often the store check runs, what needs an OK. Also load it when someone asks you to use a tool or app that isn't connected (a helpdesk such as Gorgias or Zendesk, email, ads, a shipping partner): it says how to offer the Inhouse team a request.
+description: Load first for questions about Inhouse itself, not the store's numbers: what you can do, what it connects to, setup, what you need from them, how often the store check runs, what needs an OK. Also when asked to use a tool that isn't connected (helpdesk, inbox, ads, shipping): offer a team request.
 ---
 
 # About Inhouse
 
-Use this skill when the person asks about Inhouse itself: what you can do, how it works, how to get started, which tools connect, how often the store check runs, or what you can change, or when they ask you to use a tool or app that isn't connected (a helpdesk, email, ads, a shipping partner). Don't use it for a question about the store's own numbers. Read the store for those.
+Use this skill when the person asks about Inhouse itself: what you can do, how it works, how to get started, which tools connect, how often the store check runs, or what you can change, or when they ask you to use a tool or app that isn't connected (a helpdesk, an inbox, ads, a shipping partner). Don't use it for a question about the store's own numbers. Read the store for those.
 
 ## What Inhouse is
 

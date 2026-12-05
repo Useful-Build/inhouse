@@ -50,6 +50,6 @@ questions about Inhouse itself, and "read our Gorgias tickets" reads as a task.
 
 ## What changed
 
-- This PR adds to the skill's description: "Also load it when someone asks you to use a tool or app that isn't connected
-  (a helpdesk such as Gorgias or Zendesk, email, ads, a shipping partner): it says how to offer the Inhouse team a
-  request." The suite is re-run after it merges.
+- This PR rewrites the skill's description to fit its 300-character cap and adds: "Also when asked to use a tool that
+  isn't connected (helpdesk, inbox, ads, shipping): offer a team request." The skill's own test bars product names (so
+  no "Gorgias" in it) and the word "email" outside a "never" line. The suite is re-run after it merges.
