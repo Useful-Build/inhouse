@@ -96,6 +96,15 @@ describe('deploy.mjs (failures 2 to 4)', () => {
     assert.equal(pushedImageTag({}), null)
     assert.throws(() => pushedImageTag({ containers: [{ image: './Dockerfile' }] }), /not a registry reference/)
   })
+  // CH-49: each phase logs its time, in order, so the run's summary can show where a slow deploy spent it.
+  test('logs one time per phase, in order', async () => {
+    const dir = await deployDir()
+    const w = world()
+    const lines = []
+    let t = 0
+    await deploy({ app, pr: 12, dir, accountId: ACCOUNT, zone: ZONE, ...w, log: l => lines.push(l), now: () => (t += 1500) })
+    assert.deepEqual(lines.filter(l => l.startsWith('phase ')), ['phase teardown: 1.5 s', 'phase create: 1.5 s', 'phase migrate: 1.5 s', 'phase seed: 1.5 s', 'phase worker deploy: 1.5 s'])
+  })
   test('a first deploy (nothing there yet) only creates', async () => {
     const dir = await deployDir()
     const w = world({ workers: [], domains: [], d1: [], r2: [], containers: [], images: [] })

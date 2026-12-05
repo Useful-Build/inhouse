@@ -158,7 +158,7 @@ test.describe('routes (seeded in the local D1)', () => {
   })
 })
 
-test.describe('skill_save in a chat (containers)', () => {
+test.describe('skill_save in a chat (containers)', { tag: '@remote' }, () => {
   test.beforeAll(() => {
     needsContainer()
     clean()

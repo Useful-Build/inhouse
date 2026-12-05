@@ -61,10 +61,17 @@ const ROLLOUT = '--containers-rollout=immediate'
 
 /**
  * The deploy, with its outside world injected: `cf` (cloudflare.mjs), `wrangler(args)` and `seed(args)` (each runs the
- * command and throws on a non-zero exit), `log`.
+ * command and throws on a non-zero exit), `log`, and `now` (ms; the per-phase times, CH-49).
+ * Each phase ends with one `phase <name>: <s> s` line, which sandbox-test-deploy.yml's step-times summary reads.
  */
-export async function deploy({ app, pr, dir, accountId, zone, cf, wrangler, seed, log }) {
+export async function deploy({ app, pr, dir, accountId, zone, cf, wrangler, seed, log, now = Date.now }) {
   const names = app.perPrNames(pr)
+  let mark = now()
+  const phase = name => {
+    const t = now()
+    log(`phase ${name}: ${((t - mark) / 1000).toFixed(1)} s`)
+    mark = t
+  }
   const worker = join(dir, 'inhouse_product', 'wrangler.json')
   const migrate = join(dir, 'migrate', 'wrangler.json')
   // 1. The lock, on the files as they are now.
@@ -84,6 +91,7 @@ export async function deploy({ app, pr, dir, accountId, zone, cf, wrangler, seed
   const { deletions, skipped } = planTeardown(listing, [pr], { app, zone, keepImageTags: pushed ? [pushed] : [] })
   for (const s of skipped) log(`left alone: ${s.name} (${s.why})`)
   await runTeardown(cf, deletions, { app, zone, dryRun: false, log })
+  phase('teardown')
   // 4. Create, migrate, seed, deploy.
   app.assertPerPrName(names.d1, pr)
   await cf.createD1(names.d1)
@@ -91,15 +99,20 @@ export async function deploy({ app, pr, dir, accountId, zone, cf, wrangler, seed
   app.assertPerPrName(names.r2, pr)
   await cf.createR2(names.r2)
   log(`created R2 ${names.r2}`)
+  phase('create')
   wrangler(['d1', 'migrations', 'apply', names.d1, '--remote', '--config', migrate])
+  phase('migrate')
   seed(['--per-pr', String(pr), '--config', worker, '--database', names.d1])
+  phase('seed')
   if (hub) {
     app.assertPerPrName(names.hub, pr)
     wrangler(['deploy', '--config', hub])
     log(`deployed the hub ${names.hub}`)
+    phase('hub deploy')
   }
   wrangler(['deploy', '--config', worker, ROLLOUT])
   log(`deployed ${names.worker} on https://${names.brand}.${zone} and https://${names.team}.${zone}`)
+  phase('worker deploy')
 }
 
 function parseArgs(argv) {

@@ -8,8 +8,14 @@ import type { APIRequestContext } from '@playwright/test'
 import { appOrigin, call, mint } from './kit.ts'
 import type { Actor, Reply } from './kit.ts'
 
-/** Skips the test unless a container can run (the per-PR deployment). Call it first in the test body. */
+/**
+ * Skips the test unless a container can run (the per-PR deployment). Call it first in the test body (or a block's
+ * beforeAll). The test must carry `{ tag: '@remote' }` (CH-50): the sandbox run checks that every @remote test ran
+ * there, so an untagged one fails here, locally too, instead of joining the remote set unchecked.
+ */
 export function needsContainer(): void {
+  const info = test.info()
+  if (!info.tags.includes('@remote')) throw new Error(`"${info.title}" calls needsContainer() but isn't tagged: give it (or its describe) { tag: '@remote' }`)
   test.skip(!process.env.E2E_TEST_BUILD_REMOTE, 'runs a turn, which needs a container: it runs on the per-PR test deployment (E2E_TEST_BUILD_REMOTE)')
 }
 

@@ -57,7 +57,7 @@ test('a bad send is 400 before any run: an empty text, a bad key, a model nobody
   expect((await call(request, dana, 'GET', `/api/chats/${chat}`)).json).toMatchObject({ messages: [], runs: [] })
 })
 
-test('a turn runs: 2xx with the ids, the answer is stored, the trace has the run\'s steps', async ({ request }) => {
+test('a turn runs: 2xx with the ids, the answer is stored, the trace has the run\'s steps', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   const chat = await createChat(request, dana)
   const sent = await send(request, dana, chat, 'scenario:hello say hello')
@@ -80,7 +80,7 @@ test('a turn runs: 2xx with the ids, the answer is stored, the trace has the run
   expect((await call(request, dana, 'GET', '/api/chats')).json.items.find((c: { id: string }) => c.id === chat)).toMatchObject({ id: chat })
 })
 
-test('the same key and payload answers the same turn; the same key with another payload is key_reused', async ({ request }) => {
+test('the same key and payload answers the same turn; the same key with another payload is key_reused', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   const chat = await createChat(request, dana)
   const key = 'e2e-key-reuse-0001'
@@ -96,7 +96,7 @@ test('the same key and payload answers the same turn; the same key with another 
   expect(users).toHaveLength(1)
 })
 
-test('a trace is its owner\'s: other members get 404, Inhouse needs a live grant', async ({ request }) => {
+test('a trace is its owner\'s: other members get 404, Inhouse needs a live grant', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   const chat = await createChat(request, dana)
   const sent = await send(request, dana, chat, 'scenario:hello trace me')
@@ -110,7 +110,7 @@ test('a trace is its owner\'s: other members get 404, Inhouse needs a live grant
   await endLiveGrants(request)
 })
 
-test('interrupt and stop on an ended turn are conflict/turn_ended, and on another member\'s turn 404', async ({ request }) => {
+test('interrupt and stop on an ended turn are conflict/turn_ended, and on another member\'s turn 404', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   const chat = await createChat(request, dana)
   const sent = await send(request, dana, chat, 'scenario:hello done soon')
@@ -122,7 +122,7 @@ test('interrupt and stop on an ended turn are conflict/turn_ended, and on anothe
 })
 
 // Note for Q2: `webfetch-allowed` fetches https://example.com/ from the sandbox, so it needs that site reachable from there.
-test('WebFetch through the sandbox: an allowed page and a refused address each show one "Reading a web page" step', async ({ request }) => {
+test('WebFetch through the sandbox: an allowed page and a refused address each show one "Reading a web page" step', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   for (const [scenario, answerText] of [['webfetch-allowed', 'Read the page.'], ['webfetch-refused', 'The page could not be read.']] as const) {
     const chat = await createChat(request, dana)

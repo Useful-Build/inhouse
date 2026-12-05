@@ -62,7 +62,7 @@ async function runFinished(request: APIRequestContext, chatId: string) {
   }, { timeout: 120_000, message: `chat ${chatId}'s run finished` }).toBe(false)
 }
 
-test('a cut turn becomes a job that carries on with the tab closed, survives a killed container mid-step and ends with one result and one notice', async ({ request }) => {
+test('a cut turn becomes a job that carries on with the tab closed, survives a killed container mid-step and ends with one result and one notice', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   test.setTimeout(16 * 60_000)
   const timingsSetAtMs = Date.now()
@@ -139,7 +139,7 @@ test('a cut turn becomes a job that carries on with the tab closed, survives a k
   }
 })
 
-test('Cancel on a live turn stops it and ends the job: no later turn, one notice', async ({ request }) => {
+test('Cancel on a live turn stops it and ends the job: no later turn, one notice', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   test.setTimeout(12 * 60_000)
   await setJobTimings(request, { JOB_CUT_MS })
@@ -183,7 +183,7 @@ test('Cancel on a live turn stops it and ends the job: no later turn, one notice
   }
 })
 
-test('Cancel between turns ends the job and no continuation ever starts', async ({ request }) => {
+test('Cancel between turns ends the job and no continuation ever starts', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   test.setTimeout(12 * 60_000)
   // A drain refuses the continuation, so the job sits between turns, trying again every 20 seconds (still refused).
