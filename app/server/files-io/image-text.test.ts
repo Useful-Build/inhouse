@@ -50,7 +50,7 @@ const refusal = async (p: Promise<unknown>) => {
   try {
     await p
   } catch (e) {
-    if (e instanceof ImageUnreadable) return e.reason
+    if (e instanceof ImageUnreadable) return e.code
     throw e
   }
   return 'read'

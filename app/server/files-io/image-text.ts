@@ -61,18 +61,21 @@ export const IMAGE_TEXT_MAX_BYTES = 4 * 1_048_576
 export const IMAGE_TEXT_MAX_BLOCKS = 4096
 /** The shortest run of text kept from bytes that are only scanned (see above for why 8). */
 export const MIN_RUN = 8
-/** A scanned run of fewer distinct bytes than this (past its first 4, too) is a flat area's repeats (`66666666`), not text. */
+/** A scanned run of fewer distinct bytes than this (or past a scanned chunk's type) is a flat area's repeats (`66666666`), not text. */
 export const MIN_RUN_DISTINCT = 4
 /** A scanned run shorter than this keeps no `#`: noise spells a `#NNN` that could match a real order name. */
 export const MIN_ORDER_RUN = 16
 
-/** The image can't be read whole within the bounds (`cap`) or isn't well formed (`malformed`): treat it as unchecked. */
+/**
+ * The image can't be read whole within the bounds (`cap`) or isn't well formed (`malformed`): treat it as unchecked.
+ * Only the typed `code` is logged; the message is fixed text.
+ */
 export class ImageUnreadable extends Error {
-  readonly reason: 'cap' | 'malformed'
-  constructor(reason: 'cap' | 'malformed') {
-    super(`image metadata: ${reason}`)
+  readonly code: 'cap' | 'malformed'
+  constructor(code: 'cap' | 'malformed') {
+    super('image metadata: unreadable')
     this.name = 'ImageUnreadable'
-    this.reason = reason
+    this.code = code
   }
 }
 
