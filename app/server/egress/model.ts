@@ -13,6 +13,7 @@ import { createSseTally, stopReasonOfMessage, usageOfMessage } from '../model/ta
 import type { ModelCallUsage, ModelCallWorst } from '../do/brand-agent/ports.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import type { EgressDeps } from './deps.ts'
+import { safeError } from '../safe-error.ts'
 import { PreSendError } from './gateway.ts'
 import { mapUpstreamError, messagesError, modelRequestHeaders, parseJson, readCapped, responseHeaders } from './http.ts'
 
@@ -165,7 +166,7 @@ async function clampToRoom(insp: Inspected, worst: ModelCallWorst, price: Price,
     room = await d.rpc.modelRoom(turnId, worst.micro)
   } catch (e) {
     // The room read failed (the BrandAgent or its ledger read down): no clamp, so admission decides as asked, with its retry.
-    d.log({ event: 'egress_model_room_failed', route: 'model', error: e instanceof Error ? e.name : 'unknown' })
+    d.log({ event: 'egress_model_room_failed', route: 'model', error: safeError(e) })
     return asIs
   }
   if (room === null) return asIs

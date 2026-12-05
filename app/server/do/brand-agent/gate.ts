@@ -198,7 +198,14 @@ export class ModelGate {
     const price = end.cut ? Math.max(c.worst_micro, end.usage.micro) : end.usage.micro
     this.close(c, end.cut ? 'cut' : 'done', price, end.usage)
     // S-45: the cap cut this call's answer (its clamped max_tokens reached); the turn's end reads it (core.ts `terminal`).
-    if (end.capCut === true) this.sql.exec('UPDATE turns SET cap_cut = 1 WHERE turn_id = ?', turnId)
+    // A call that closed without a cut (whole, unsent or refused by the service) clears the mark: the answer carried on past
+    // the cut, so a later failure isn't the cap's. Only a call that arrived in this attempt (after the turn's claim) counts: a
+    // requeued attempt's late release must not mark or clear the new one.
+    const claimed = this.sql.exec<{ c: number | null }>('SELECT claimed_at_ms AS c FROM turns WHERE turn_id = ?', turnId).one().c ?? 0
+    if (c.arrived_at_ms >= claimed) {
+      if (end.capCut === true) this.sql.exec('UPDATE turns SET cap_cut = 1 WHERE turn_id = ?', turnId)
+      else if (!end.cut) this.sql.exec('UPDATE turns SET cap_cut = 0 WHERE turn_id = ?', turnId)
+    }
     return { ok: true }
   }
 

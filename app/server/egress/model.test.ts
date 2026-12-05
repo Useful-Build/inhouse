@@ -576,6 +576,15 @@ describe('the clamp to the room left under the cap (S-45)', () => {
     expect(sentMax(h)).toBe(32_000)
   })
 
+  it('the failed room read logs the safe error: name and code, never the message (P5, #922)', async () => {
+    const h = await harness()
+    counted(h)
+    h.rpc.modelRoomAnswer = async () => { throw Object.assign(new TypeError('secret customer text'), { code: 'D1_ERROR' }) }
+    expect((await call(h, wide)).status).toBe(200)
+    expect(h.logs).toContainEqual({ event: 'egress_model_room_failed', route: 'model', error: 'TypeError:D1_ERROR' })
+    expect(JSON.stringify(h.logs)).not.toContain('secret customer text')
+  })
+
   // Round 1: a clamped call the model stopped at its `max_tokens` was cut by the cap, and its close says so (the turn keeps
   // it, so an answer whose every continuation is cut ends saying the cap cut it, not "something went wrong").
   const ended = (stop: string, output: number) => ({ type: 'message', stop_reason: stop, usage: { input_tokens: 9_000, output_tokens: output } })

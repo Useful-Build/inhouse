@@ -7,10 +7,11 @@ import type { CatalogModel, SettingsView } from '../../model/catalog.ts'
 import { CATALOG } from '../../model/catalog.ts'
 
 /** `catalog` is for tests only (an unpriced copy); the BrandAgent uses the shipped one. */
-export function modelUsable(stores: Pick<Stores, 'settings'>, catalog: readonly CatalogModel[] = CATALOG): (pickerId: string) => Promise<boolean> {
-  return async pickerId => {
+/** One settings read answers for every id asked, in order. */
+export function modelUsable(stores: Pick<Stores, 'settings'>, catalog: readonly CatalogModel[] = CATALOG): (pickerIds: readonly string[]) => Promise<boolean[]> {
+  return async pickerIds => {
     const settings: Record<string, string | boolean | null> = {}
     for (const s of await stores.settings.list(BRAND_OWNER, 'technical')) settings[s.key] = s.value as string | boolean | null
-    return !('refused' in resolveModel(pickerId, settings as SettingsView, catalog))
+    return pickerIds.map(id => !('refused' in resolveModel(id, settings as SettingsView, catalog)))
   }
 }
