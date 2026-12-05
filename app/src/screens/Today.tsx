@@ -458,7 +458,7 @@ function Figures({ summary, samples, now, d, onAsk, onRoutine }: {
           <div key={r.key} data-figure={r.key} className={cn('flex flex-col items-stretch sm:flex-row', i > 0 && 'border-t border-divider')}>
             <div className="flex flex-none flex-col justify-center py-4.5 pr-4 pl-5 sm:w-59">
               <span className="text-sm text-foreground-3">{r.label}</span>
-              <span className="mt-2.5 text-2xl leading-none font-semibold tracking-stat tabular-nums">{r.value}</span>
+              <span data-figure-value className="mt-2.5 text-2xl leading-none font-semibold tracking-stat tabular-nums">{r.value}</span>
               {r.sub && <span className="mt-2.5 text-sm text-muted-foreground">{r.sub}</span>}
             </div>
             <button type="button" onClick={() => onAsk(r.question)}
