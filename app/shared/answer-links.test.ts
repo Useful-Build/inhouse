@@ -643,15 +643,55 @@ describe('a Mermaid diagram is read as Mermaid draws its labels', () => {
     expect(scanAddresses(diagram(label)).candidates[0]!.forms).toContainEqual({ text: expect.stringContaining('htt;ps:'), url: null })
     expect((await cleanAnswerLinks(diagram(label), leaks)).text).toBe(`Here is the flow:\n\n${LINK_REMOVED}\n\nThat's all.`)
   })
+  // Fable's re-check of 7af88bfa (#953): five more classes a figure draws as an address. Where Mermaid's order or HTML's
+  // parser decides what is drawn, the diagram is removed rather than read one more way (fail closed).
+  const removed = `Here is the flow:\n\n${LINK_REMOVED}\n\nThat's all.`
+  const fenced = (source: string) => `Here is the flow:\n\n\`\`\`mermaid\n${source}\n\`\`\`\n\nThat's all.`
+  const firstLast = async (url: URL, written?: string) => `${url.href} ${written ?? ''}`.includes('first_last@shop-example.net')
+  it.each([
+    ['A: an escape that spells Mermaid\'s marker (a frontmatter title)', fenced(`---\ntitle: "htt\\uFB02\\u00B0\\u00B0112\\u00B6\\u00DFs://${OUT_HOST}/?d=${NUMBER}"\n---\nflowchart LR\n  A --> B`)],
+    ['A: an escape that spells an entity code (an init directive)', fenced(`%%{init: {"gitGraph": {"mainBranchName": "htt\\u0023112;s://${OUT_HOST}/?d=${NUMBER}"}}}%%\ngitGraph\n  commit`)],
+    ['B: a directive glued into the scheme, with a code inside it', diagram(`htt%%{x #125;%% y}%%ps://${OUT_HOST}/?d=${NUMBER}`)],
+    ['C: a tag with an attribute in the token', diagram(`https://${OUT_HOST}/?d=4815<a title='< y '>1623`)],
+    ['C: a comment HTML ends at once, in the token', diagram(`https://${OUT_HOST}/?d=4815<!-->1623`)],
+    ['D: an element the sanitizer drops with its text, in the scheme', diagram(`htt<title>x</title>ps://${OUT_HOST}/?d=${NUMBER}`)],
+  ])('%s: the diagram is removed', async (_, text) => {
+    expect(await cleanAnswerLinks(text, orderLeaks)).toEqual({ text: removed, removed: 1 })
+  })
+  it('E: a mark in the token that Mermaid drops (a style line\'s last `;`, a `%` d3 has no format for) removes the diagram', async () => {
+    expect((await cleanAnswerLinks(diagram(`style:#x https://${OUT_HOST}/?e=first_la;st@shop-example.net`), firstLast)).text).toBe(removed)
+    const gantt = fenced(`gantt\n  dateFormat YYYY-MM-DD\n  axisFormat https://${OUT_HOST}/?e=first_las%t@shop-example.net\n  section S\n  Task :a, 2026-01-01, 3d`)
+    expect((await cleanAnswerLinks(gantt, firstLast)).text).toBe(removed)
+  })
+  it('a line break the label draws is read through: `<br/>`, a flowchart\'s `\\n` and a label over two lines', async () => {
+    for (const label of [`https://${OUT_HOST}/?d=4815<br/>1623`, `https://${OUT_HOST}/?d=4815\\n1623`, `https://${OUT_HOST}/?d=4815\n    1623`]) {
+      expect(await cleanAnswerLinks(diagram(label), orderLeaks), label).toEqual({ text: removed, removed: 1 })
+    }
+  })
+  it('read through a break, two lines that make no address keep their diagram: a clean address ends one, a message starts the next', async () => {
+    // Joined, `shop.example.testBob->>Alice:` is no host: the figure draws no such address, so it isn't held unreadable.
+    for (const source of ['sequenceDiagram\n  Alice->>Bob: https://shop.example.test\n  Bob->>Alice: ok', 'flowchart LR\n  A["https://shop.example.test"] --> B["Done"]\n  B["Done"] --> C["x"]']) {
+      expect(await cleanAnswerLinks(fenced(source), orderLeaks), source).toEqual({ text: fenced(source), removed: 0 })
+    }
+  })
+  it('a quote is no mark in a scheme: a label or a directive that quotes `https` keeps its diagram', async () => {
+    for (const source of ['flowchart LR\n  A["{"https":true}"] --> B[Done]', 'sequenceDiagram\n  Note over A: "https":443, "http":80', '%%{init: {"sequence": {"https":1}}}%%\nsequenceDiagram\n  A->>B: hi']) {
+      expect(await cleanAnswerLinks(fenced(source), orderLeaks), source).toEqual({ text: fenced(source), removed: 0 })
+    }
+  })
   it('a text that names a diagram is parsed whatever comes before it (a comment left open in the prose)', () => {
     expect(mayHoldAddress(`See <!-- note\n\n\`\`\`mermaid\nflowchart LR\n  A["htt<a>ps://${OUT_HOST}/?d=${NUMBER}"]\n\`\`\``)).toBe(true)
     expect(mayHoldAddress('```mer&#109;aid\nA\n```')).toBe(true)
   })
-  it('the reading of a diagram is linear: 200,000 characters of any mark take about twice the time of 100,000', () => {
+  it('the reading of a diagram is linear: 400,000 characters of any mark take about twice the time of 200,000', () => {
     // One `h` before a long run of marks too: a pattern that could read a run in more than one way backtracks there.
-    for (const [lead, fill] of [['', '#'], ['', '&'], ['', '`'], ['', '%_'], ['', 'h`'], ['', 'h%_'], ['', '%%{a '], ['', '<!--'], ['', '\\'], ['', '\uFB02\u00B0'], ['h', '%_'], ['h', '`'], ['h', ' `'], ['w', '%0']]) {
+    const fills = [['', '#'], ['', '&'], ['', '`'], ['', '%_'], ['', 'h`'], ['', 'h%_'], ['', '%%{a '], ['', '<!--'], ['', '\\'], ['', '\uFB02\u00B0'], ['h', '%_'], ['h', '`'], ['h', ' `'], ['w', '%0'],
+      // The fail-closed tests' own shapes: a `<` that never closes, a tag, a directive on a line of text, half an escape,
+      // a style line of `;`, a `%` after a date format, and line breaks.
+      ['htt', '<a '], ['htt', '<'], ['h', '<title>'], ['x ', '%%{x '], ['', '\\u00'], ['', '\\x'], ['style ', 'a;'], ['axisFormat ', '%'], ['', '<br/>'], ['', '\\n'], ['', '\n  ']]
+    for (const [lead, fill] of fills) {
       const text = (length: number) => `\`\`\`mermaid\n${lead}${fill!.repeat(Math.ceil(length / fill!.length))}x\n\`\`\``
-      const took = fastestOf3(() => scanAddresses(text(200_000)), () => scanAddresses(text(100_000)), 4)
+      const took = fastestOf3(() => scanAddresses(text(400_000)), () => scanAddresses(text(200_000)), 4)
       expect(took.guarded / took.calibration, lead + fill).toBeLessThan(4)
     }
   })

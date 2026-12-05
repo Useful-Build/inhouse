@@ -13,8 +13,10 @@
 // - every string the parser produced (a text, a code span or block, raw HTML, a title, an alt text, a label, a fence's
 //   language), scanned for a bare address;
 // - a ```mermaid block also as Mermaid draws its labels (`diagramViews`: its entity codes, `#112;` for p, escapes,
-//   directives, tags and marks it draws nothing for), where an address is a place over the whole block, and a scheme
-//   that shows only with marks taken out makes the block unreadable (fail closed).
+//   directives, tags and marks it draws nothing for, and read through the line breaks it draws), where an address is a
+//   place over the whole block, and the block is unreadable (fail closed) where Mermaid's order or HTML's parser
+//   decides what it draws: a scheme that shows only through dropped marks or a `<...>` span, a directive on a line of
+//   text, a tag with an attribute or text the sanitizer drops, a `;` in a word on a style line, a `%` d3 drops.
 // Two scans of the text itself stay beside the parser, as written and as CommonMark decodes it (backslash escapes
 // dropped, character references decoded from the parser's own list): text the renderer shows as it was written (an
 // unresolved reference, raw HTML) carries an address the way the text spells it. In all of these a bare address starts
@@ -234,29 +236,86 @@ const DIAGRAM_TAG = /<!--[^]*?(?:-->|$)|<[!?/A-Za-z][^<>]*>?/g
  * reading takes off a line, the `\` a quoted string drops, and a `%` (with its padding mark) that d3's date format drops.
  */
 const DIAGRAM_MARKUP = /[*_~<>"';\\]|%[-_0]?| ?`+ ?/g
-/** One character `DIAGRAM_MARKUP` takes out. Each choice takes one character and no two take the same one, so a run is read in one way (no backtracking). */
-const DROPPED = '(?:[*_~<>"\';\\\\`%]|(?<=%)[-0]|(?<=`) |(?<!`) (?=`))*'
-const SPLIT_WEB = new RegExp(`(?:h${DROPPED}t${DROPPED}t${DROPPED}p${DROPPED}(?:s${DROPPED})?:|w${DROPPED}w${DROPPED}w${DROPPED}\\.)(?=[^\\s"'])`, 'gi')
+/** The schemes a figure can draw, and `www.`. */
+const DRAWN_WEB = ['http:', 'https:', 'www.']
 /**
- * Whether `view` spells a scheme or `www.` only through marks a figure draws nothing for (`htt;ps:`). The address it
- * draws can't be read from the source: the marks taken out of the scheme may be in its token too (`first_last@...`).
+ * Whether `view` spells a scheme or `www.` only through what a figure draws nothing for: a mark `DIAGRAM_MARKUP` takes
+ * out (`htt;ps:`; a quote isn't one here, so `{"https":true}` is no scheme), or a span from a `<` to a later `>` (a
+ * tag, a comment, an element whose text the sanitizer drops: `htt<title>x</title>ps:`). The address it draws can't be
+ * read from the source. One pass, no pattern: for each word, `clean` and `gapped` hold as bits how many of its letters
+ * are read up to here (with no gap, and with one), and `inside` the counts read before a `<`.
  */
-function splitScheme(view: string): boolean {
-  for (const m of view.matchAll(SPLIT_WEB)) if (!/^(?:https?:|www\.)$/i.test(m[0])) return true
+function hiddenScheme(view: string): boolean {
+  const text = view.toLowerCase()
+  for (const word of DRAWN_WEB) {
+    const done = 1 << word.length
+    let clean = 0
+    let gapped = 0
+    let inside = 0
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i]!
+      let letters = 0
+      for (let k = 0; k < word.length; k++) if (word[k] === c) letters |= 1 << k
+      const mark = '*_~<>;\\`%'.includes(c) || ((c === '-' || c === '0') && text[i - 1] === '%') || (c === ' ' && (text[i - 1] === '`' || text[i + 1] === '`'))
+      const read = clean | gapped
+      const nextGapped = ((gapped & letters) << 1) | (mark ? read : 0) | (c === '>' ? inside : 0)
+      if (c === '<') inside |= read
+      clean = ((clean & letters) << 1) | (letters & 1 ? 2 : 0)
+      gapped = nextGapped
+      if ((gapped & done) !== 0 && i + 1 < text.length && !/[\s"']/.test(text[i + 1]!)) return true
+      clean &= done - 1
+      gapped &= done - 1
+    }
+  }
   return false
 }
+/** A tag the label sanitizer keeps or drops alone, with all the text around it: one `MERMAID_CONFIG` lists, with no attribute. */
+const PLAIN_TAG = /<\/?(?:br|b|i|em|strong|p|span|sub|sup|code)\s*\/?>/gi
+/** Anything else HTML reads as markup: a tag with an attribute, a comment, an element whose text the sanitizer drops. */
+const hardTag = (view: string) => /<[!?/A-Za-z]/.test(view.replace(PLAIN_TAG, ''))
 /**
- * A diagram's text as Mermaid can draw it, each reading also with `DIAGRAM_MARKUP` taken out: its own entity codes and
- * markers decoded; then character references too (its sanitizer reads a label as HTML); then YAML, JSON and quoted
- * string escapes; then directives and tags taken out. Mermaid draws a label's words in the figure, not the source, so
+ * Whether a directive shares a line with other text. Mermaid takes a directive out of the source as written, before it
+ * decodes anything, so what it joins (`htt%%{x #125;%% y}%%ps:`) can't be read from a decoded view.
+ */
+function gluedDirective(text: string): boolean {
+  for (const m of text.matchAll(DIAGRAM_DIRECTIVE)) {
+    const lineStart = Math.max(text.lastIndexOf('\n', m.index - 1), text.lastIndexOf('\r', m.index - 1)) + 1
+    const rest = /[^\r\n]*/y
+    rest.lastIndex = m.index + m[0].length
+    if (text.slice(lineStart, m.index).trim() !== '' || rest.exec(text)![0].trim() !== '') return true
+  }
+  return false
+}
+/** A `;` inside a word on a line Mermaid reads as a style: `encodeEntities` takes the line's last `;` out first. */
+const wordSemicolon = (text: string) => text.split(/\r\n?|[\n\u2028\u2029]/).some(line => /style|classDef/.test(line) && /\S;\S/.test(line))
+/** A `%` d3's date format drops: one (with its padding mark) before a character it has no format for. */
+const DROPPED_PERCENT = /%[-_0]?(?![-_0])[^aAbBcdefgGHIjLmMpqQsSuUVwWxXyYZ%\s]/
+/**
+ * Whether an address in a diagram can't be read from its views: Mermaid drops a span or a mark the views can't place
+ * (a tag with an attribute or with text the sanitizer drops, a `;` on a style line, a `%` d3 drops), and the address's
+ * token may hold it. Read only in a diagram that names the web.
+ */
+const unreadable = (text: string, plain: readonly string[]) =>
+  plain.some(hardTag) || wordSemicolon(text) || plain.some(view => view.includes('axisFormat') && DROPPED_PERCENT.test(view))
+/** A line break a label draws: `<br>`, a flowchart's own `\n`, or a label written over two lines. */
+const LABEL_BREAK = /<br\s*\/?>|\\n|\r?\n[ \t]*/gi
+/**
+ * A diagram's text as Mermaid can draw it (`plain`), each reading also with `DIAGRAM_MARKUP` taken out (`views`): its
+ * own entity codes and markers decoded; then character references too (its sanitizer reads a label as HTML); then
+ * YAML, JSON and quoted string escapes; then codes, markers and references once more; then directives and tags taken
+ * out. `broken`: two of them read through line breaks. Mermaid draws a label's words in the figure, not the source, so
  * these are read beside the source itself (FEATURE_MAP.md S-26).
  */
-function diagramViews(text: string): string[] {
+function diagramViews(text: string): { plain: string[]; views: string[]; broken: string[] } {
   const coded = text.replace(DIAGRAM_CODE, diagramCode).replace(DIAGRAM_MARKER, markerText)
   const referenced = coded.replace(LOOSE_REFERENCES, referenceText)
   const escaped = referenced.replace(DIAGRAM_ESCAPE, escapeText)
-  const cut = escaped.replace(DIAGRAM_DIRECTIVE, '').replace(/<br\s*\/?>/gi, '\n').replace(DIAGRAM_TAG, '')
-  return [coded, referenced, escaped, cut].flatMap(view => [view, view.replace(DIAGRAM_MARKUP, '')])
+  // An escape can spell a code or a marker (`\uFB02...`): Mermaid reads the escape first and the marker last.
+  const again = escaped.replace(DIAGRAM_CODE, diagramCode).replace(DIAGRAM_MARKER, markerText).replace(LOOSE_REFERENCES, referenceText)
+  const cut = again.replace(DIAGRAM_DIRECTIVE, '').replace(/<br\s*\/?>/gi, '\n').replace(DIAGRAM_TAG, '')
+  const plain = [coded, referenced, escaped, again, cut]
+  // Read through a line break too: the figure draws an address broken over two rows as it draws one it wrapped itself.
+  return { plain, views: plain.flatMap(view => [view, view.replace(DIAGRAM_MARKUP, '')]), broken: [referenced, cut].map(view => view.replace(LABEL_BREAK, '')) }
 }
 /**
  * Inline markup the chat draws nothing for: emphasis and strikethrough marks, an autolink's brackets, and a code span's
@@ -751,15 +810,26 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
       // A diagram draws its labels with Mermaid's own decoding (`diagramViews`): an address there is a place over the
       // whole block, so the block goes when one leaks (the chat would draw the rest of the figure around a hole).
       if (node.type === 'code' && typeof node.value === 'string' && typeof node.lang === 'string' && node.lang.toLowerCase() === DIAGRAM_LANGUAGE) {
-        charge(16 * node.value.length)
-        const views = diagramViews(node.value)
+        // Each character is read about 64 times: 17 passes build the readings, 16 test them for the web, 15 read the
+        // scheme (5 readings, 3 words), and about 16 are the unreadable tests.
+        charge(64 * node.value.length)
+        const { plain, views, broken } = diagramViews(node.value)
         const forms: AddressForm[] = []
         for (const view of views) {
           if (!WEB.test(view)) continue
           for (const l of bareSpans(view, charge)) forms.push(...formsAt(l, view.slice(l.start, l.end)))
         }
-        // A scheme that shows only with marks taken out can't be read: those marks may be the token's too (fail closed).
-        if (views.some((view, i) => i % 2 === 0 && splitScheme(view))) forms.push({ text: node.value, url: null })
+        // Read through a break, an address that doesn't parse joins two rows that aren't one (`"]` then the next line's
+        // node): the figure draws no address there, so only the ones that parse are checked.
+        for (const view of broken) {
+          if (!WEB.test(view)) continue
+          for (const l of bareSpans(view, charge)) forms.push(...formsAt(l, view.slice(l.start, l.end)).filter(f => f.url !== null))
+        }
+        // Where Mermaid's order or HTML's parser decides what is drawn, the diagram can't be read: it is removed (fail
+        // closed) rather than read one more way.
+        if (plain.some(hiddenScheme) || gluedDirective(node.value) || ([...views, ...broken].some(view => WEB.test(view)) && unreadable(node.value, plain))) {
+          forms.push({ text: node.value, url: null })
+        }
         placeAt(a, b, forms)
       }
       for (const field of Object.keys(node)) {
