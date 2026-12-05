@@ -116,6 +116,11 @@ export async function resolveTurnSettings(
   // "missing", and reaches no website even beside `open`, as the egress refuses it (`storedFetchMode`).
   const wrongType = hostSetting !== undefined && hostSetting !== null && typeof hostSetting !== 'string'
   const hosts = typeof hostSetting === 'string' ? parseHostlist(hostSetting) : wrongType ? null : []
+  // #891: a stored list that no longer parses (one host a newer rule refuses turns the whole list off) is logged on each
+  // turn it turns off, with its size only (never the hosts), so the Inhouse team sees why a brand's sites stopped working.
+  if (hosts === null) {
+    console.error({ event: 'webfetch_list_unparsed', type: typeof hostSetting, lines: typeof hostSetting === 'string' ? hostSetting.split('\n').length : null })
+  }
   const on = webFetchOn(settings['t:webfetch_on'])
   const listMode = webFetchMode(settings['t:webfetch_mode']) !== 'open'
   const webFetchDomains = !on || wrongType ? [] : !listMode ? null : (hosts ?? [])

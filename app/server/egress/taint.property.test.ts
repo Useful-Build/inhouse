@@ -216,7 +216,7 @@ describe.each(['list', 'open'] as const)('fetch leak check property (failure 1),
                 const res = await handleWebFetch(new Request(url), {
                   fetchOn: async () => true,
                   hostList: async () => hostList,
-                  fetchMode: async () => mode, claimTyped: async () => false,
+                  fetchMode: async () => mode, ownHosts: () => [], claimTyped: async () => false,
                   checkLeak: u => store.checkUrl(u),
                   fetch: net.fetch,
                   log: () => undefined,

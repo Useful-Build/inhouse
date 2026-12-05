@@ -7,7 +7,7 @@
 // while the brand's `t:webfetch_on` is off (M1-F: both switches are brand settings, so both scopes are read); the helpers'
 // model doesn't follow N6 (M1-P); open fetch mode (M3-F) isn't any public host, or a mode other than `open` widens it;
 // (S-29) typed links are on outside list mode, with reading off, or beside a host list that breaks the rule.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { SettingRecord } from '../../shared/contract/settings.ts'
 import { settingSpec } from '../../shared/contract/settings.ts'
 import { resolveTurnSettings } from './runs.ts'
@@ -111,5 +111,26 @@ describe('resolveTurnSettings (F)', () => {
     expect(await resolveTurnSettings(store({}), 'gpt')).toEqual({ refused: { code: 'invalid' } })
     expect(await resolveTurnSettings(store({ 'tm:sonnet:on': 'off' }), 'sonnet')).toEqual({ refused: { code: 'forbidden', reason: 'model_off' } })
     expect(await resolveTurnSettings(store({ 't:webfetch': 'not a host!', 't:max_turns': '7' }), 'sonnet')).toMatchObject({ webFetchDomains: [], maxTurns: 50 })
+  })
+})
+
+// #891 (P1a): a stored list that stops parsing turned every site off with no trace. Written first: nothing is logged.
+describe('a stored t:webfetch list that no longer parses (#891)', () => {
+  it('is logged with its size only (never a host), and a good or missing list logs nothing', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await resolveTurnSettings(store({ 't:webfetch': 'docs.example.com\n10.0.0.1' }), 'sonnet')
+      await resolveTurnSettings(store({ 't:webfetch': true }), 'sonnet')
+      expect(spy.mock.calls).toEqual([
+        [{ event: 'webfetch_list_unparsed', type: 'string', lines: 2 }],
+        [{ event: 'webfetch_list_unparsed', type: 'boolean', lines: null }],
+      ])
+      spy.mockClear()
+      await resolveTurnSettings(store({ 't:webfetch': 'docs.example.com' }), 'sonnet')
+      await resolveTurnSettings(store({}), 'sonnet')
+      expect(spy).not.toHaveBeenCalled()
+    } finally {
+      spy.mockRestore()
+    }
   })
 })
