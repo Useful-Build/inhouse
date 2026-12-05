@@ -206,11 +206,16 @@ describe('orders_search returns exactly the asked window', () => {
     if (r.ok) expect((r.value as { items: unknown[] }).items).toHaveLength(2)
   })
 
-  it('the recorded fixture: every orders window case returns exactly its window; the median case keeps the order under its bound', async () => {
+  it('the recorded fixture: every orders window case returns exactly its window; the median case keeps the order under its bound, the whole-minute case the order at its bound', async () => {
     const d = checkDataset(fixture)
     const client = clientOver(d)
     const cases = windowCases(windowSource(d)).filter(c => c.tool === 'orders_search')
-    expect(cases.map(c => c.name)).toEqual(['orders in a processed window', 'orders in a processed window, bound a minute up', 'orders in a processed window, bound mid-gap'])
+    expect(cases.map(c => c.name)).toEqual([
+      'orders in a processed window',
+      'orders in a processed window, bound a minute up',
+      'orders in a processed window, bound mid-gap',
+      'orders in a processed window, from a whole minute',
+    ])
     for (const c of cases) {
       const { processedFrom, processedTo, first } = c.input as { processedFrom: string; processedTo: string; first: number }
       const want = inWindow(d.orders, Date.parse(processedFrom), Date.parse(processedTo))
@@ -220,6 +225,12 @@ describe('orders_search returns exactly the asked window', () => {
         // the minute drops it unless the hub sends the next whole minute.
         const to = Date.parse(processedTo)
         expect(Date.parse(want[0]!.processedAt)).toBeGreaterThanOrEqual(Math.floor(to / MINUTE_MS) * MINUTE_MS)
+      }
+      if (c.name === 'orders in a processed window, from a whole minute') {
+        // Its lower bound is a whole minute and an order's own instant: the oldest order listed, within the pages compared.
+        expect(Date.parse(processedFrom) % MINUTE_MS).toBe(0)
+        expect(Date.parse(want.at(-1)!.processedAt)).toBe(Date.parse(processedFrom))
+        expect(want.length).toBeLessThanOrEqual(first * c.pages!)
       }
     }
   })

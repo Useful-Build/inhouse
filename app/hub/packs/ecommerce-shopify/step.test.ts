@@ -89,7 +89,7 @@ describe('the step engine, offline', () => {
     expect(done).toMatch(/differential all equal/)
     const diff = readFileSync(join(dir, 'differential.txt'), 'utf8')
     // The fixed cases, then the window cases cut from the recorded dates.
-    expect(diff.trim().split('\n')).toEqual([...HAND_CASES.map(c => c.name), 'orders in a processed window', 'orders in a processed window, bound a minute up', 'orders in a processed window, bound mid-gap', 'refunds in a closed window'].map(n => `${n}: equal`))
+    expect(diff.trim().split('\n')).toEqual([...HAND_CASES.map(c => c.name), 'orders in a processed window', 'orders in a processed window, bound a minute up', 'orders in a processed window, bound mid-gap', 'orders in a processed window, from a whole minute', 'refunds in a closed window'].map(n => `${n}: equal`))
 
     const written = readFileSync(join(out, 'dataset.ts'), 'utf8')
     expect(written).toMatch(/^\/\/ Recorded from the read fixture store/)
@@ -157,6 +157,16 @@ describe('the step engine, offline', () => {
     expect(gapWindowOf(['2026-11-10T08:00:00Z', '2026-11-10T08:00:01Z', '2026-11-10T08:00:02Z'])).toBeNull()
     expect(gapWindowOf(['2026-11-10T08:00:00Z', '2026-11-10T08:00:01Z', '2026-11-10T08:00:04Z'])).toEqual({ from: '2026-11-10T08:00:00Z', to: '2026-11-10T08:00:02Z' })
     expect(gapWindowOf(['2026-11-10T08:00:00Z'])).toBeNull()
+    // The whole-minute case starts at the newest order on a whole minute that the compared pages hold, and ends where the
+    // minute case does; none within `reach`, no case.
+    const { wholeMinuteFromWindowOf } = await import('../../../test/connectors/shopify/cases')
+    const mixed = ['2026-11-10T07:59:00Z', '2026-11-10T08:00:00Z', '2026-11-10T08:00:30Z', '2026-11-10T09:15:07Z', '2026-11-12T10:30:41Z', '2026-11-12T10:30:50Z', '2026-11-19T10:00:00Z']
+    // Median 09:15:07, so the bound is 09:16:00; the newest whole-minute order under it, 08:00:00, is third from the top.
+    expect(wholeMinuteFromWindowOf(mixed)).toEqual({ from: '2026-11-10T08:00:00Z', to: '2026-11-10T09:16:00Z' })
+    expect(wholeMinuteFromWindowOf(mixed, 3)).toEqual({ from: '2026-11-10T08:00:00Z', to: '2026-11-10T09:16:00Z' })
+    expect(wholeMinuteFromWindowOf(mixed, 2)).toBeNull()
+    expect(wholeMinuteFromWindowOf(['2026-11-10T08:00:01Z', '2026-11-10T08:00:02Z'])).toBeNull()
+    expect(wholeMinuteFromWindowOf(['2026-11-10T08:00:00Z'])).toBeNull()
     // On the committed recording, every orders window case compares the order just under the median (the one the live
     // store left out), and the mid-gap bound is over 8 hours from every order, so a store that reads the bound to the
     // minute or the hour still splits the orders where the recording does.
@@ -164,7 +174,7 @@ describe('the step engine, offline', () => {
     const recorded = [...new Set(windowSource(checkDataset(recording)).processedAt.map(d => Date.parse(d)))].sort((a, b) => a - b)
     const underMedian = recorded[Math.floor(recorded.length / 2) - 1]!
     const orderCases = windowCases(windowSource(checkDataset(recording))).filter(c => c.tool === 'orders_search')
-    expect(orderCases).toHaveLength(3)
+    expect(orderCases).toHaveLength(4)
     for (const c of orderCases) {
       const { processedTo, first } = c.input as { processedTo: string; first: number }
       const compared = recorded.filter(t => t < Date.parse(processedTo)).reverse().slice(0, first * c.pages!)
@@ -174,7 +184,13 @@ describe('the step engine, offline', () => {
     expect(Math.min(...recorded.map(t => Math.abs(t - gapTo)))).toBeGreaterThan(8 * 3_600_000)
     const src = windowSource(checkDataset(handDataset))
     const cases = windowCases(src)
-    expect(cases.map(c => c.name)).toEqual(['orders in a processed window', 'orders in a processed window, bound a minute up', 'orders in a processed window, bound mid-gap', 'refunds in a closed window'])
+    expect(cases.map(c => c.name)).toEqual([
+      'orders in a processed window',
+      'orders in a processed window, bound a minute up',
+      'orders in a processed window, bound mid-gap',
+      'orders in a processed window, from a whole minute',
+      'refunds in a closed window',
+    ])
     for (const c of cases) {
       const r = await (await import('../../../test/connectors/shopify/run')).runCase({ ...c, pages: 10 }, (await import('./test-kit')).fakeClient())
       if (!r.ok) throw new Error(r.error.code)
