@@ -9,7 +9,7 @@ import { NO_ACTIONS_LINE } from './actions.ts'
 
 describe('the system prompt v1', () => {
   it('carries the softer memory rule, not the reflex', () => {
-    expect(SYSTEM_PROMPT_VERSION).toBe(11)
+    expect(SYSTEM_PROMPT_VERSION).toBe(12)
     // v9 (S-38): the Library tools, named once, with when to use them and that what they bring in is data.
     expect(SYSTEM_PROMPT_V1).toContain('come in eight groups: memory, approvals, questions, routines, history, notifications, the Library and requests to the Inhouse team.')
     expect(SYSTEM_PROMPT_V1).toContain('find it with `library_search` and bring it in with `library_get`')

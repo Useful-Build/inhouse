@@ -47,7 +47,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(cardOf(page, WHOLESALE)).toHaveAttribute('data-action-card', 'approved')
     await go(page, '#/settings/you-permissions')
     const made = page.locator('main [data-permission]').filter({ hasText: 'Add tags to orders' })
-    await expect(made).toContainText('northline-outdoor, tag “Wholesale” · Up to 50 orders a day, 5 at a time')
+    await expect(made).toContainText('northline-outdoor, tag “Wholesale” · Up to 50 orders a day across the team, 5 at a time')
     await expect(page.locator('main [data-permission]')).toHaveCount(4)
     await fits(page, 'main [data-permission]')
     await checked(page, `demo-always-allowed-phone-${theme}`)

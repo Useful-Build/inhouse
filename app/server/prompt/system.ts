@@ -57,7 +57,9 @@ import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
 // leak check (egress/answer-links.ts) and one that carries private data becomes "[link removed]"; a file or a routine's
 // structured output isn't checked (phase 9), and the rule says so. The helpers' rule (agents.ts) and the file skills (pdf,
 // word, spreadsheet, slides) say the same.
-export const SYSTEM_PROMPT_VERSION = 11
+// v12 (Phase 9 P12): wording only. The connected tools' write words and the write tool's description no longer say only
+// an admin approves a call: a member can too where an admin marked that tool "members can approve" (S-40). Nothing else moves.
+export const SYSTEM_PROMPT_VERSION = 12
 
 /**
  * The Actions line with no operation enabled (M2-G; actions.ts builds the others): no claim that the agent can change

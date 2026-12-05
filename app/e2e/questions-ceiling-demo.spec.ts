@@ -194,7 +194,7 @@ test('the Slack page says what a mark gives before it is saved; the mark gives t
   await expect(page.getByRole('heading', { level: 1, name: 'Always allowed', exact: true })).toBeVisible()
   // Dana's own, the two seeded for Sam (Add stock, and the Monday reorder list's posts, S-41), and now the whole team's.
   await expect(page.locator('main [data-permission]')).toHaveCount(4)
-  await expect(permission(page, 'Post messages to a channel').filter({ hasText: 'For the whole team' })).toContainText('Slack · #ops-alerts · Up to 50 posts a day, 1 at a time')
+  await expect(permission(page, 'Post messages to a channel').filter({ hasText: 'For the whole team' })).toContainText('Slack · #ops-alerts · Up to 50 posts a day across the team, 1 at a time')
   await shot(page, 'demo-always-allowed-brand', true)
   // Removing it there takes the standing permission off the channel's row.
   await permission(page, 'For the whole team').getByRole('button', { name: /^Remove: / }).click()

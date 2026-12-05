@@ -85,7 +85,7 @@ const run = (csv: string, agents = MONTHS.length) => ({ chats: [{ calls: [READ, 
 export const CAP_09: CapTask = {
   id: 'CAP-09',
   counted: true,
-  chats: ['Review every order from 22 August to 19 November 2026. Use helpers to split the work by month (UTC). Save `sales-review.csv` (month as YYYY-MM, sku, units): each month\'s 5 best-selling SKUs by units, and one row per month with sku TOTAL for all units sold that month.'],
+  chats: ['Review every order from 22 August to 19 November 2026. Use helpers to split the work by month (UTC). Save `sales-review.csv` (month as YYYY-MM, sku, units): each month\'s 5 best-selling SKUs by units, and one row per month with sku TOTAL for all units sold that month. Count net units: leave out units that were refunded or removed from an order after it was placed.'],
   fixtures: {},
   approve: [],
   timeoutMs: 1_200_000,

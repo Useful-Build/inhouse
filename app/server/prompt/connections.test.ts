@@ -309,7 +309,7 @@ describe('connected writes and script writes in the Actions line', () => {
     expect(acting).toContain('make a change through a write tool of a tool connected by address (Help desk (`desk_*`); each write tool is on the `actions` server under its own name)')
     expect(acting).not.toContain('Team notes')
     expect(acting).toContain(CONNECTED_WRITES_HEAD)
-    expect(acting).toContain("only an admin can approve it, so when the tool's answer says it's waiting for an admin's OK, tell the person it's in Approvals for an admin.")
+    expect(acting).toContain("an admin can approve it; a member can too when an admin marked that tool \"members can approve\". When the tool's answer says who it's waiting for, tell the person it's in Approvals for them.")
     expect(acting).toContain('A write to a connected tool that isn\'t trusted is refused when its details carry data another tool returned')
     expect(acting).toContain(SCRIPT_WRITE_WORDS)
     expect(acting).toBe(actingLine([], [{ name: 'Help desk', slug: 'desk' }], true))
