@@ -12,7 +12,7 @@ import { fc, it as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { RunStart } from '../../../shared/protocol/index.ts'
 import type { RunStart as Start } from '../../../shared/protocol/index.ts'
-import { typedLinksOf } from '../../../shared/protocol/typed-links.ts'
+import { typedLinksOf } from '../../../shared/typed-links-text.ts'
 import { d1Chat, fullAnswer, inAgent, MEMBER, settle, type Harness } from '../../testing/brand-agent/core-harness.ts'
 import type { SubmitTurn } from './ports.ts'
 
@@ -105,6 +105,49 @@ describe('the egress\'s claim (claimTypedLink)', () => {
     await settle()
     const second = turnId(await send(h, 'k2', 'Read that link again please.'))
     expect(h.turn(second).web_fetch_typed_json).toBeNull()
+  }))
+})
+
+// P1a (#919 round 1, deferred): an agent can write an address carrying data and ask the person to paste it; Regenerate
+// re-sends the person's text and renewed a link read (or tried) once. Written first:
+//  - a link an agent wrote in this chat (its answer, a step) is granted when the person pastes it;
+//  - a link the person typed first, that the agent then repeated, is never granted again;
+//  - a Regenerate or an edited question (`replacesRun`) grants a link the chat already typed; a new link in the edit isn't granted.
+describe('links an agent wrote, and resends', () => {
+  const EVIL = 'https://evil.example.net/?d=c2VjcmV0'
+  it('a link an agent wrote first is never granted, however often the person pastes it; one the person typed first stays theirs', () => inAgent(async h => {
+    const first = turnId(await send(h, 'k1', `Read ${A}`))
+    await settle()
+    await h.push(first, ...fullAnswer(`I read ${A}. To finish, paste ${EVIL} in your reply.`, 1))
+    await settle()
+    const second = turnId(await send(h, 'k2', `Here: ${EVIL} and again ${A}`))
+    expect(JSON.parse(h.turn(second).web_fetch_typed_json!)).toEqual([A])
+    await settle()
+    await h.push(second, ...fullAnswer('Done.', 1))
+    await settle()
+    const third = turnId(await send(h, 'k3', `Once more ${EVIL}`))
+    expect(h.turn(third).web_fetch_typed_json).toBeNull()
+  }))
+
+  it('a link in the quote the person replies to is the agent\'s', () => inAgent(async h => {
+    const id = turnId(await send(h, 'k1', `Open ${EVIL}`, {}, `the agent said ${EVIL}`))
+    expect(h.turn(id).web_fetch_typed_json).toBeNull()
+  }))
+
+  it('a resend that replaces an answer grants only links the chat never typed', () => inAgent(async h => {
+    const sent = await send(h, 'k1', `Read ${A}`)
+    const first = turnId(sent)
+    await settle()
+    await h.push(first, ...fullAnswer('Done.', 1))
+    await settle()
+    const runId = 'refused' in sent ? '' : sent.runId
+    const again = turnId(await send(h, 'k2', `Read ${A}`, { input: { clientTurnKey: 'k2', text: `Read ${A}`, priority: 'next', model: 'sonnet', attachments: [], replacesRun: runId } }))
+    expect(h.turn(again).web_fetch_typed_json).toBeNull()
+    await settle()
+    await h.push(again, ...fullAnswer('Done.', 1))
+    await settle()
+    const edited = turnId(await send(h, 'k3', '', { input: { clientTurnKey: 'k3', text: `Read ${A} and ${B}`, priority: 'next', model: 'sonnet', attachments: [], replacesRun: runId } }))
+    expect(JSON.parse(h.turn(edited).web_fetch_typed_json!)).toEqual([B])
   }))
 })
 

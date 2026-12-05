@@ -7,8 +7,11 @@
 //    Inhouse team stored it. Every other check stays: the off switch, scheme, port, the leak check before
 //    DNS, DNS and the private-address block, on every hop.
 // Every host is resolved first through DNS over HTTPS to a pinned resolver, and any non-public answer refuses it; address
-// literals are judged directly. Redirects: at most 5 (S-28: http to https to www to a locale or consent page), each hop
-// checked the same way (the off switch, the static checks and the list, the leak check, DNS and the record). Response bytes capped at 10 MB.
+// literals are judged directly. Inhouse's own hosts (the brand's and the Inhouse team's app, and the Access team domain,
+// from `INHOUSE_ACCESS`) are refused in every mode, a typed link included (#883 (b)): a page fetched from inside the
+// product is never a page of the web. Redirects: at most 5 (S-28: http to https to www to a locale or consent page),
+// never back to a URL the chain already sent (#919 round 1), each hop checked the same way (the off switch, the static
+// checks and the list, the leak check, DNS and the record). Response bytes capped at 10 MB.
 //
 // A link the person typed (S-29): in list mode, the exact URL a person typed in this turn's own message may be read once,
 // though its site isn't listed (shared/protocol/typed-links.ts). Only a GET's first hop qualifies, and only after the off
@@ -16,7 +19,9 @@
 // find that exact link (`typedLinkKey`) still unread on a live turn of this runner, and takes it out, before DNS (so an
 // unlisted name no person typed never reaches a resolver; a typed one that then fails DNS is spent all the same).
 // Its redirects may reach only the link's own host and its www pair (or a listed host), each hop checked as always. The
-// request carries the same fixed headers as every fetch.
+// request carries the same fixed headers as every fetch. A claimed link is spent whatever the read then does (a DNS
+// failure, a refused hop, an error page): the runner's second call gets `WEBFETCH_DENY.typedOnce`, which tells the
+// agent to ask the person to send the link again.
 //
 // The off switch (M1-F, N7): an Admin turns reading web pages off with the brand's `t:webfetch_on`. It's read from D1 at
 // the top of every hop, before the static checks, the leak check, DNS or any page request, so off means no web request
@@ -42,6 +47,7 @@ import { addressVerdict } from './ip.ts'
 import { taintStore } from './taint.ts'
 import { WEBFETCH_REFUSAL_WORDS, webRefusalBody, type WebRefusal } from '../../shared/protocol/webfetch-refusals.ts'
 import { typedLinkKey, typedRedirectHosts } from '../../shared/protocol/typed-links.ts'
+import { loadAccessConfig } from '../auth/config.ts'
 
 export const DOH_URL = 'https://cloudflare-dns.com/dns-query'
 export const WEBFETCH_MAX_BYTES = 10 * 1024 * 1024
@@ -68,6 +74,8 @@ export interface WebDeps {
   hostList(): Promise<string | null>
   /** The brand's fetch mode now (M3-F, `webFetchMode`): its `t:webfetch_mode` (`open`), else `list`. Throws on a store failure. */
   fetchMode(): Promise<WebFetchMode>
+  /** Inhouse's own host names (`ownHosts`), never fetched. Throws when they can't be read (refused). */
+  ownHosts(): readonly string[]
   /**
    * S-29: claims `link` (as `typedLinkKey` writes it) for this request: true once, when a turn live on this runner holds
    * it among the links its person typed and hasn't read it yet (the BrandAgent takes it out as it answers). Throws on a
@@ -117,17 +125,29 @@ export async function resolvesPublic(host: string, f: typeof fetch): Promise<boo
 }
 
 /**
- * Static URL checks that run before the leak check and DNS: scheme, port, literal address and host list. `list` null is
- * open mode (M3-F): any host name the host-list rule would accept (`parseHostlist`: a DNS name of two or more labels,
- * no address literal or numeric last label), so an address literal, public or not, is refused (`address`).
+ * Inhouse's own host names from the product's access config (`INHOUSE_ACCESS`): each app's host and the Access team
+ * domain's. Throws when the config is missing or invalid: the fetch is then refused (`settings`), never let through.
  */
-export function checkUrlStatic(url: URL, list: string[] | null): WebRefusal | null {
+export function ownHosts(raw: string | undefined): string[] {
+  const config = loadAccessConfig(raw)
+  if (config === null) throw new Error('INHOUSE_ACCESS is missing or invalid')
+  return [...config.apps.map(a => a.origin), config.teamDomain].map(o => new URL(o).hostname.toLowerCase())
+}
+
+/**
+ * Static URL checks that run before the leak check and DNS: scheme, port, literal address, Inhouse's own hosts (`own`,
+ * in every mode) and host list. `list` null is open mode (M3-F): any host name the host-list rule would accept
+ * (`parseHostlist`: a DNS name of two or more labels, no address literal or numeric last label), so an address
+ * literal, public or not, is refused (`address`).
+ */
+export function checkUrlStatic(url: URL, list: string[] | null, own: readonly string[]): WebRefusal | null {
   if (url.protocol !== 'https:') return 'scheme'
   if (url.port !== '' && url.port !== '443') return 'port'
   if (url.username !== '' || url.password !== '') return 'scheme'
   const host = url.hostname.replace(/\.$/, '').toLowerCase()
   const literal = addressVerdict(host)
   if (literal === 'blocked') return 'address'
+  if (own.includes(host)) return 'address'
   if (list === null) return parseHostlist(host)?.length === 1 ? null : 'address'
   // An empty list lists nothing: every host is refused (P8a S).
   if (!list.includes(host)) return 'not_listed'
@@ -142,8 +162,8 @@ export async function checkUrlDns(url: URL, f: typeof fetch): Promise<WebRefusal
 }
 
 /** The checks one URL must pass before it's fetched (a hop of a redirect included). */
-export async function checkUrl(url: URL, list: string[] | null, f: typeof fetch): Promise<WebRefusal | null> {
-  return checkUrlStatic(url, list) ?? (await checkUrlDns(url, f))
+export async function checkUrl(url: URL, list: string[] | null, own: readonly string[], f: typeof fetch): Promise<WebRefusal | null> {
+  return checkUrlStatic(url, list, own) ?? (await checkUrlDns(url, f))
 }
 
 const refusal = (why: WebRefusal) =>
@@ -203,6 +223,15 @@ export async function handleWebFetch(request: Request, d: WebDeps): Promise<Resp
     list = stored === null ? [] : parseHostlist(stored)
     if (list === null) return refuse('settings', d, hostOf(url))
   }
+  let own: readonly string[]
+  try {
+    own = d.ownHosts()
+  } catch (err) {
+    d.log({ event: 'webfetch_own_hosts_failed', error: safeError(err) })
+    return refuse('settings', d, hostOf(url))
+  }
+  // Every URL the chain has sent: a redirect back to one is a loop (or a way to spend reads), refused.
+  const sent = new Set<string>()
 
   const headers = new Headers(FETCH_HEADERS)
   // S-29: the hosts a typed link's redirects may reach, once its first hop was claimed (null: not a typed fetch).
@@ -217,7 +246,11 @@ export async function handleWebFetch(request: Request, d: WebDeps): Promise<Resp
       return refuse('off', d, hostOf(url))
     }
     if (!on) return refuse('off', d, hostOf(url))
-    let staticWhy = checkUrlStatic(url, list)
+    // The fragment is never sent: two URLs that differ only there are one request.
+    const requested = url.href.replace(/#.*$/s, '')
+    if (sent.has(requested)) return refuse('redirects', d, hostOf(url))
+    sent.add(requested)
+    let staticWhy = checkUrlStatic(url, list, own)
     // S-29: an unlisted host passes the static checks only as a typed link's first hop (a GET whose URL is a typed link
     // as written, claimed below once every other check passed) or as one of its redirects within its host and www pair.
     let typed: string | null = null
@@ -346,6 +379,7 @@ export function webEgressDeps(env: Env, ctx: Pick<ExecutionContext, 'waitUntil'>
     fetchOn: () => storedFetchOn(db),
     hostList: () => storedHostList(db),
     fetchMode: () => storedFetchMode(db),
+    ownHosts: () => ownHosts(env.INHOUSE_ACCESS),
     claimTyped: link => brandAgent(env).claimTypedLink(source.runner, link),
     checkLeak: url => taint.checkUrl(url),
     fetch: (i, init) => fetch(i, init),

@@ -33,7 +33,7 @@ import { mapSdkMessage, outcomeOf } from './map-events.ts'
 import { cheaperMode } from './cheaper-mode.ts'
 import type { TurnOutcome } from './map-events.ts'
 import { buildStart, newId, submitPayloadHash, webFetchOf, webFetchTypedOf } from './run-start.ts'
-import { typedLinksOf } from '../../../shared/protocol/typed-links.ts'
+import { linksWrittenIn, stringsIn, TYPED_PARSE_BUDGET, typedLinksOf } from '../../../shared/typed-links-text.ts'
 import { backoffMs } from './scheduler.ts'
 import type { StartWithoutToken, StoredAttachment } from './run-start.ts'
 import { noteCountTokens } from './count-tokens.ts'
@@ -510,7 +510,7 @@ export class AgentCore {
     const ord = this.sql.exec<{ o: number | null }>('SELECT MAX(ord) AS o FROM turns WHERE run_id = ?', runId).one().o ?? -1
     // S-29: the links the person typed in this message, from its own text only (never the quote, an attachment or anything
     // a tool returned), and only on a person's own send (route 29: no `extra`) in list mode (`webFetchTyped`).
-    const typed = extra === undefined && t.webFetchTyped === true && t.webFetchDomains !== null ? typedLinksOf(t.input.text) : []
+    const typed = extra === undefined && t.webFetchTyped === true && t.webFetchDomains !== null ? this.typedToGrant(t) : []
     this.sql.exec(
       `INSERT INTO turns (turn_id, run_id, chat_id, owner_id, ord, client_key, payload_hash, gen, state, priority, text, quote,
         attachments_json, model, picker_id, side_model, effort, max_turns, web_fetch_json, answer_position, created_at_ms,
@@ -1676,12 +1676,65 @@ export class AgentCore {
    */
   chatTypedLinks(turnId: string): string[] {
     const chat = this.turn(turnId)?.chat_id
-    if (chat === undefined) return []
+    return chat === undefined ? [] : [...this.typedInChat(chat)]
+  }
+
+  /**
+   * The links a person typed in their own messages in `chatId` so far: one parse budget for them all (`typedLinksOf`),
+   * so a long chat can't hold the object up; a message past it counts none (the answer check then checks its links like
+   * any other).
+   */
+  private typedInChat(chatId: string): Set<string> {
     const out = new Set<string>()
-    for (const r of this.sql.exec<{ text: string }>("SELECT text FROM turns WHERE chat_id = ? AND source = 'person' ORDER BY created_at_ms", chat).toArray()) {
-      for (const l of typedLinksOf(r.text)) out.add(l)
+    const budget = { left: TYPED_PARSE_BUDGET }
+    for (const r of this.sql.exec<{ text: string }>("SELECT text FROM turns WHERE chat_id = ? AND source = 'person' ORDER BY created_at_ms", chatId).toArray()) {
+      for (const l of typedLinksOf(r.text, budget)) out.add(l)
     }
-    return [...out]
+    return out
+  }
+
+  /**
+   * The links a person's send may read once (S-29): those they typed in it (`typedLinksOf`), less (#919 round 1)
+   * - every link an agent wrote in this chat before any person typed it (`linksWrittenIn`), in the order the chat's
+   *   events were stored: in its answers and every other event the chat shows (steps, questions, suggestions), in a
+   *   quote (this send's too), and in every turn text no person typed; only a person's own message (their turn's
+   *   `turn.queued`) is theirs. A page the agent read can make it write an address carrying data and ask the person to
+   *   paste it; a link the person typed first and the agent then repeated stays theirs;
+   * - on a resend that replaces an answer (Regenerate, an edited question: `replacesRun`), every link a person already
+   *   typed in this chat: a click re-sends the text, and a link read (or tried) once comes back only when the person
+   *   sends it again.
+   */
+  private typedToGrant(t: SubmitTurn): string[] {
+    const typed = typedLinksOf(t.input.text)
+    if (typed.length === 0) return []
+    // Who wrote each link first, in the order the chat's events were stored (their rowid): a person's own message is its
+    // `turn.queued` event; everything else is the agent's.
+    const byPerson = new Map<string, number>()
+    const byAgent = new Map<string, number>()
+    const first = (m: Map<string, number>, links: readonly string[], n: number) => { for (const l of links) if (!m.has(l)) m.set(l, n) }
+    const budget = { left: TYPED_PARSE_BUDGET }
+    const events = this.sql.exec<{ n: number; json: string; source: string | null }>(
+      `SELECT e.rowid AS n, e.json, t.source FROM events e JOIN runs r ON r.run_id = e.run_id LEFT JOIN turns t ON t.turn_id = e.turn_id
+        WHERE r.chat_id = ? ORDER BY e.rowid`, t.chatId,
+    ).toArray()
+    for (const e of events) {
+      const ev = JSON.parse(e.json) as { type?: unknown; text?: unknown; quote?: unknown }
+      if (ev.type === 'turn.queued' && e.source === 'person') {
+        if (typeof ev.text === 'string') first(byPerson, typedLinksOf(ev.text, budget), e.n)
+        if (typeof ev.quote === 'string') first(byAgent, linksWrittenIn(typed, ev.quote), e.n)
+      } else {
+        for (const text of stringsIn(ev)) first(byAgent, linksWrittenIn(typed, text), e.n)
+      }
+    }
+    if (t.input.quote !== undefined) first(byAgent, linksWrittenIn(typed, t.input.quote), Number.MAX_SAFE_INTEGER)
+    const earlier = t.input.replacesRun === undefined ? new Set<string>() : this.typedInChat(t.chatId)
+    const out = typed.filter(l => {
+      const agentAt = byAgent.get(l)
+      const personAt = byPerson.get(l)
+      return (agentAt === undefined || (personAt !== undefined && personAt < agentAt)) && !earlier.has(l)
+    })
+    if (out.length < typed.length) console.log({ event: 'typed_links_dropped', typed: typed.length, kept: out.length, resend: t.input.replacesRun !== undefined })
+    return out
   }
 
   /**
