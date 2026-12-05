@@ -12,7 +12,7 @@ for (const anchorOff of [false, true]) test(`diag: Retry scroll writes, overflow
   await page.goto('/?demo#/chats/refunds')
   await expect(log(page).getByText('Refund requests rose').first()).toBeVisible()
   await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
-  await page.evaluate(() => {
+  await page.evaluate(anchorOff => {
     const w = window as unknown as { __w: string[]; __on: boolean }
     w.__w = []; w.__on = false
     const vp = document.querySelector('[data-slot=message-scroller-viewport]') as HTMLElement
@@ -29,7 +29,7 @@ for (const anchorOff of [false, true]) test(`diag: Retry scroll writes, overflow
     ;(vp as unknown as { scrollTo: (...a: unknown[]) => void }).scrollTo = (...a: unknown[]) => { note('scrollTo', a); st(...a) }
     vp.addEventListener('scroll', () => note('scroll event', vp.scrollTop), { passive: true })
     vp.addEventListener('wheel', () => note('wheel event', 0), { passive: true })
-  })
+  }, anchorOff)
   await page.getByRole('textbox', { name: 'Message Inhouse' }).fill(PO_Q)
   await page.locator('[data-composer] [data-composer-send]').click()
   await expect.poll(async () => { await page.clock.runFor(50); return log(page).locator('[data-note]').count() }, { intervals: [25] }).toBeGreaterThan(0)
