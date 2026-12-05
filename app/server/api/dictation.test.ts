@@ -13,7 +13,8 @@ import { RATE_LIMIT, RATE_WINDOW_MS } from '../dictation/store.ts'
 import { openStores } from '../db/stores.ts'
 import { person, personPrincipal, reset } from '../db/test-support.ts'
 import type { HandlerContext } from '../routes.ts'
-import { DICTATION_MODEL, transcribeDictation } from './dictation.ts'
+import { DICTATION_MODEL } from '../dictation/transcribe.ts'
+import { transcribeDictation } from './dictation.ts'
 
 const db = env.DB
 const stores = openStores(env)

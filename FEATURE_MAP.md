@@ -211,10 +211,10 @@ Chat: Google Drive and Slack stubs
   Covered:  e2e/not-connected-stubs.spec.ts, src/lib/product-flow.test.ts, e2e/real/product-hides.spec.ts (the product's Attach menu has Upload files and neither stub)
 
 Chat: Dictate
-  Path:     composer -> Dictate
-  Selector: button "Dictate", toast
-  Expected: in the demo it says "Dictation isn't connected in this demo." and leaves the field alone; hidden in the product build until dictation is wired (`src/lib/product-flow.ts`)
-  Covered:  e2e/not-connected-stubs.spec.ts, src/lib/product-flow.test.ts, e2e/real/product-hides.spec.ts (no Dictate beside Attach in the product, on a computer)
+  Path:     composer -> Dictate (a computer; a phone's slim row has none)
+  Selector: button "Dictate" / "Stop dictating", `[role=timer]`, status "Transcribing…", `[role=alert]`
+  Expected: the mic records (Chrome and Firefox WebM, Safari MP4, written as a 16 kHz mono WAV in the browser); a bar over the field shows the m:ss timer, "Enter or the mic to finish, Escape to cancel"; it stops itself at 60 seconds; finishing shows "Transcribing…" (mic disabled), then the text lands in the field at the cursor (a selection is replaced, a space kept beside the words around it) and the cursor goes after it; Enter finishes a recording and never sends the message, Escape drops it. Honest errors in the bar with Dismiss and the field untouched: microphone blocked, none found, in use, over a minute, too short, too many in a row, "Couldn't turn that into text". The demo answers one sample sentence after a short pause; the product sends the clip to route 173 (`POST /api/dictation`, people only, English, 60 s and ~2.9 MB caps, 12 a minute per member, Workers AI Whisper, nothing of the audio or words stored or logged, spoken digits in order and SKU contexts cleaned to digits). `Permissions-Policy` allows the microphone for the app's own origin only
+  Covered:  e2e/dictation.spec.ts (demo: record, stop, text at the cursor; Enter and Escape; blocked microphone), src/lib/dictation.test.ts, server/api/dictation.test.ts, shared/dictation/*.test.ts, e2e/real/product-hides.spec.ts (the mic shows in the product), evals/dictation (accuracy, run by hand with Cloudflare credentials)
 
 Chat: answer actions
   Path:     answer -> hover or Tab into the row -> Reply, Copy, Regenerate, thumbs, More; More -> Send to #channel, Report a wrong answer, Delete
