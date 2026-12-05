@@ -113,7 +113,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     rev: row.rev,
     kind,
     state: row.state,
-    // Stage 1 M3-U (N33): a batch's title says what happens, with its count ("Tag 450 orders as VIP").
+    // Stage 1 M3-U (N33): a batch's title says what happens, with its count ("Tag 450 orders as “VIP”").
     title: batch === undefined ? stored.title
       : entry.batchTitle ? entry.batchTitle({ records: row.records, units: row.units }, batch.same)
         : row.tool_use_id !== null ? stored.title : batchTitle(row.items_n, stored.label),

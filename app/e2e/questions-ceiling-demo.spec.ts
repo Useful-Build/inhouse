@@ -23,7 +23,7 @@ import { settleAnimations } from './support/settle-animations.js'
 const WHOLESALE = 'Add a tag to order 4512'
 const REFUND = 'Refund $238.00 (USD) on order 4838'
 const PRIYA = 'Remove a tag from order 4470'
-const LOYALTY = 'Tag 450 orders as Loyalty'
+const LOYALTY = 'Tag 450 orders as “Loyalty”'
 const CHAT_Q = 'Should I post the Wholesale heads-up in #ops-alerts for every wholesale order, or only for orders over $1,000?'
 const ROUTINE_Q = 'Your morning stuck orders routine found 2 orders that have waited on a customer reply for over 10 days. Should it flag those as stuck too?'
 

@@ -8,7 +8,7 @@ import { expect, fxFor, test, type Theme } from './support/fx.js'
 import { settleAnimations } from './support/settle-animations.js'
 
 const CHAT_Q = 'Should I post the Wholesale heads-up in #ops-alerts for every wholesale order, or only for orders over $1,000?'
-const LOYALTY = 'Tag 450 orders as Loyalty'
+const LOYALTY = 'Tag 450 orders as “Loyalty”'
 const REFUND = 'Refund $238.00 (USD) on order 4838'
 
 async function start(page: Page, hash: string, theme: Theme) {

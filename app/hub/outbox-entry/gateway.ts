@@ -45,7 +45,7 @@ export type WriteGatewayDeps = {
 }
 
 /** Stage 1 M4-W2 (N46): an MCP write's arguments as the product sends them: the server's tool name and the model's arguments. */
-export const McpWriteArgsSchema = z.strictObject({ tool: ServerToolNameSchema, arguments: z.record(z.string(), z.unknown()) })
+const McpWriteArgsSchema = z.strictObject({ tool: ServerToolNameSchema, arguments: z.record(z.string(), z.unknown()) })
 
 /** The write SignIn's method `shopifyWrite` calls when the write app is configured (entry.ts). */
 export type ShopifyWriteStub = { runWrite(input: ShopifyWriteOperationInput): unknown }

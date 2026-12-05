@@ -6,7 +6,7 @@
     {
       "id": "ac_demoVipTagBatch0000000",
       "chatId": "vip-tags",
-      "title": "Tag 450 orders as VIP",
+      "title": "Tag 450 orders as “VIP”",
       "kind": "tags",
       "count": 450,
       "firstOrder": 3901,
@@ -36,7 +36,7 @@
     {
       "id": "ac_demoLoyaltyBatch000000",
       "chatId": "loyalty-tags",
-      "title": "Tag 450 orders as Loyalty",
+      "title": "Tag 450 orders as “Loyalty”",
       "kind": "tags",
       "count": 450,
       "firstOrder": 4101,
