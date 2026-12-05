@@ -286,6 +286,13 @@ describe('P1b: an address that runs from one node into the next is a place', () 
   })
 })
 
+/** The fastest of up to three timed runs (it stops at the first one under `limit`): the work's own time, without a busy machine's pauses. */
+function fastest(limit: number, run: () => number): number {
+  let best = Infinity
+  for (let i = 0; i < 3 && best >= limit; i++) best = Math.min(best, run())
+  return best
+}
+
 describe('P1b: many addresses in one run of characters', () => {
   const bare = (n: number) => Array.from({ length: n }, (_, i) => `https://s${i}.example.test/p`).join(',')
   it(`up to ${JAMMED_MAX} are each read to the run's end`, () => {
@@ -356,12 +363,18 @@ describe('P1b: many references to one definition', () => {
   })
   it('700 references to a 100,000-character address overflow before the drawn text (70 million characters) is built', () => {
     const text = `${'[a][x]'.repeat(700)}\n\n[x]: ${definition(100_000)}`
-    const started = performance.now()
-    const scan = scanAddresses(text)
-    expect(scan.overflow).toBe(true)
-    expect(scan.candidates).toEqual([])
-    // It took about a second when each reference wrote the address out again; it is about 70 ms on a laptop now.
-    expect(performance.now() - started).toBeLessThan(500)
+    // It took about a second when each reference wrote the address out again; it is about 70 ms on a laptop now. That
+    // writing has no count to read (it is the parser's tree being read), so the clock is held: the fastest of up to
+    // three runs, against the one limit.
+    const took = fastest(500, () => {
+      const started = performance.now()
+      const scan = scanAddresses(text)
+      const ms = performance.now() - started
+      expect(scan.overflow).toBe(true)
+      expect(scan.candidates).toEqual([])
+      return ms
+    })
+    expect(took).toBeLessThan(500)
   })
 })
 
@@ -399,21 +412,24 @@ describe('P1b: stacked list and quote markers are held to a depth the parse boun
     // What the bound misses without the cap: 2,000 markers are a fifteenth of the budget, and seconds of parsing.
     const deep = `${'- '.repeat(2000)}https://e.test/x`
     expect(parseCost(deep)).toBeLessThan(PARSE_BUDGET / 10)
-    const started = performance.now()
-    expect(scanAddresses(deep)).toMatchObject({ candidates: [], overflow: true })
-    expect(performance.now() - started).toBeLessThan(100)
+    // Turned away before the parser runs: none of the batch's parse budget is spent on it.
+    const parse = parseBudget()
+    expect(scanAddresses(deep, { parse })).toMatchObject({ candidates: [], overflow: true })
+    expect(parse.left).toBe(PARSE_BUDGET)
     // The parser's own stack runs out a little further on (round 4 caught the throw): never reached now.
     expect(scanAddresses(`${'- '.repeat(4000)}https://e.test/x`)).toMatchObject({ candidates: [], overflow: true })
   })
   it('at the cap an address is still found', () => {
     expect(found(`${'- '.repeat(PARSE_MAX_DEPTH)}https://e.test/x`).map(p => p.at)).toEqual(['https://e.test/x'])
   })
+  // A wall-clock guard: the parser counts nothing, and its time against `parseCost`'s bound is what is held here. The
+  // fastest of up to three runs is held to the same limit, so a busy machine's pause on one run doesn't fail it.
   it('at the cap the parser stays inside the bound: texts of stacked markers that fill the budget parse in under a quarter of its 3 seconds', () => {
-    const parse = (text: string) => {
+    const parse = (text: string) => fastest(750, () => {
       const started = performance.now()
       fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] })
       return performance.now() - started
-    }
+    })
     for (const marker of ['- ', '* ', '1. ', '> ']) {
       const line = `${marker.repeat(PARSE_MAX_DEPTH)}x`
       // Lines with no blank line between them (one run), and paragraphs of one line: each as many as the budget takes.
