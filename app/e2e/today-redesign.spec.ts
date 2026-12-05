@@ -2,7 +2,9 @@
 // questions, Approvals' three sections, and the sidebar's New chat keys. It would fail if:
 //  - a state lost its own head or content (the checklist on day one, the figures on a quiet day, the amber line and its
 //    fix when the check didn't finish), or a failed check ever said "all caught up";
-//  - Hide setup didn't last through a reload, or neither "Finish setup" nor Tools brought the checklist back;
+//  - Hide setup didn't last through a reload, or neither "Finish setup" nor Tools brought the checklist back, or focus
+//    was lost when the checklist went or came back;
+//  - Today with cards opened centred and then jumped to the docked composer (a new composer, focus lost);
 //  - a short state sat at the top of the window instead of near 40%, or Today with cards lost its docked composer
 //    when the last card was set aside;
 //  - the Approvals line, the badge and Approvals' sections counted differently;
@@ -38,8 +40,9 @@ const composer = (page: Page) => page.getByRole('textbox', { name: 'Ask Inhouse'
 /** The group a short state centres (greeting, composer, content), as a share of the page's height. */
 async function centreShare(page: Page) {
   const scroller = (await page.locator('[data-today-centred]').boundingBox())!
-  const group = (await page.locator('[data-today-centred] > :nth-child(2)').boundingBox())!
-  return (group.y + group.height / 2 - scroller.y) / scroller.height
+  const parts = page.locator('[data-today-centred] > [data-today-part]')
+  const first = (await parts.first().boundingBox())!, last = (await parts.last().boundingBox())!
+  return ((first.y + last.y + last.height) / 2 - scroller.y) / scroller.height
 }
 
 test('First day: the checklist, no-tools questions with no routine, and "Message Inhouse"', async ({ fx, page }) => {
@@ -71,6 +74,12 @@ test('Hide setup: "Start with a question.", lasts through a reload, and both way
   await expect(page.locator('[data-setup]')).toHaveCount(0)
   const finish = page.locator('[data-finish-setup]')
   await expect(finish).toContainText(/Finish setup\s*·\s*\d steps? left/)
+  // Focus moves to the way back, and back to Hide setup when the checklist returns.
+  await expect(finish).toBeFocused()
+  await finish.click()
+  await expect(page.locator('[data-hide-setup]')).toBeFocused()
+  await page.locator('[data-hide-setup]').click()
+  await expect(finish).toBeFocused()
 
   await page.reload()
   await expect(h1(page)).toContainText('Start with a question.')
@@ -113,7 +122,7 @@ test('Setup hidden: centred near 40% of the window, and Finish setup brings the 
 test('Cards: findings above a docked composer, the Approvals line and the freshness line on one row', async ({ fx, page }) => {
   await open(page, fx, 'Normal')
   await expect(h1(page)).toContainText('3 things need you today.')
-  await expect(page.getByRole('main').getByRole('article')).toHaveText(FINDINGS.map(t => new RegExp(t.replace(/[()]/g, '\\$&'))))
+  await expect(page.getByRole('main').getByRole('article')).toContainText(FINDINGS)
   const line = page.locator('[data-approvals-line]')
   await expect(line).toContainText('12 waiting for you')
   await expect(line).toContainText('Open Approvals')
@@ -143,6 +152,31 @@ test('Cards: findings above a docked composer, the Approvals line and the freshn
   await expect(h1(page)).toHaveText('Approvals')
 })
 
+test('Cold load with cards: the composer draws where it settles and stays the same element (no centred-to-docked jump)', async ({ fx, page }) => {
+  await open(page, fx, 'Normal')
+  await expect(h1(page)).toContainText('3 things need you today.')
+  await expect(page.locator('[data-bottom-dock] [data-composer]')).toBeVisible()
+  // On the next load, note the composer the first time it's in the page, and where it was then.
+  await page.addInitScript(() => {
+    const w = window as unknown as { firstComposer?: { el: Element; top: number } }
+    new MutationObserver(() => {
+      const el = w.firstComposer ? null : document.querySelector('[data-composer]')
+      if (el) w.firstComposer = { el, top: el.getBoundingClientRect().top }
+    }).observe(document, { childList: true, subtree: true })
+  })
+  await page.reload()
+  await expect(h1(page)).toContainText('3 things need you today.')
+  await expect(page.getByRole('main').getByRole('article')).toHaveCount(3)
+  const seen = await page.evaluate(() => {
+    const first = (window as unknown as { firstComposer?: { el: Element; top: number } }).firstComposer
+    const el = document.querySelector('[data-composer]')
+    return { found: first !== undefined, same: first?.el === el, from: first?.top ?? NaN, to: el?.getBoundingClientRect().top ?? NaN }
+  })
+  expect(seen.found, 'the composer was seen while the page loaded').toBe(true)
+  expect(seen.same, 'the same composer, never remounted').toBe(true)
+  expect(Math.abs(seen.from - seen.to), `the composer stayed put (${seen.from} then ${seen.to})`).toBeLessThan(1)
+})
+
 test('Quiet day: the figures, each with its question, and the routine; no Approvals line', async ({ fx, page }) => {
   await open(page, fx, 'Quiet day')
   await expect(h1(page)).toContainText("You're all caught up.")
@@ -153,7 +187,7 @@ test('Quiet day: the figures, each with its question, and the routine; no Approv
   await expect(figures.locator('[data-figure=sales]')).toContainText('$48,260')
   await expect(figures.locator('[data-figure=sales]')).toContainText(/8\.4%\s*on the 7 days before/)
   await expect(figures.locator('[data-figure=waiting]')).toContainText('23')
-  await expect(figures.locator('[data-figure=waiting]')).toContainText('Oldest paid 2 days ago')
+  await expect(figures.locator('[data-figure=waiting]')).toContainText('Oldest paid 4 days ago')
   await expect(figures.locator('[data-figure=refunds]')).toContainText('$1,013')
   await expect(figures.locator('[data-figure=refunds]')).toContainText('2.1% of sales')
   await expect(figures.locator('[data-prompt-routine]')).toContainText(ROUTINE)

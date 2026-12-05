@@ -18,15 +18,19 @@ const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 const msgs = (page: Page) => log(page).locator('[data-chat-msg]')
 const stop = (page: Page) => page.locator('[data-composer]').getByRole('button', { name: 'Stop', exact: true })
 const routineCards = (page: Page) => log(page).getByText('Created routine')
-/** The Shopify sample questions an off-script answer offers as chips (src/state/sample-questions.ts, written out). */
-const SHOPIFY_POOL = [
-  'What changed in sales this week against last week, and which products drove it?',
-  'Which products will sell out in the next 14 days at the current pace?',
-  'Which paid orders have waited longest to ship, and what are they worth?',
-  'How has average order value moved month on month over the last six months?',
-  "Which products haven't sold in the last 60 days, and how much stock do they hold?",
-  'Which products were refunded most in the last 30 days, and what reasons did customers give?',
-]
+/**
+ * The Shopify sample questions an off-script answer offers as chips (src/state/sample-questions.ts), each with the first
+ * sentence of its sample answer (sample-answers.json), written out: a spec reads no app module.
+ */
+const ANSWERS: Record<string, string> = {
+  'What changed in sales this week against last week, and which products drove it?': 'Sales were $48,260 in the last 7 days, up 8.4% on the $44,520 the week before.',
+  'Which products will sell out in the next 14 days at the current pace?': 'Two will.',
+  'Which paid orders have waited longest to ship, and what are they worth?': "23 paid orders haven't shipped.",
+  'How has average order value moved month on month over the last six months?': 'Average order value rose from $71 in June to $84 in November.',
+  "Which products haven't sold in the last 60 days, and how much stock do they hold?": "Four products haven't sold in 60 days.",
+  'Which products were refunded most in the last 30 days, and what reasons did customers give?': 'The Trail Shell Jacket was refunded most: 27 times in the last 30 days, 19 of them in size M.',
+}
+const SHOPIFY_POOL = Object.keys(ANSWERS)
 const suggestions = (answer: Locator) => answer.getByRole('button').filter({ hasText: new RegExp(`^(${SHOPIFY_POOL.map(q => q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`) })
 /** Asks from Today and waits for the answer to finish. */
 async function askFromToday(page: Page, q: string) {
@@ -299,6 +303,8 @@ test('Mock: the off-script answer offers the suggested questions as chips, and a
   await expect(msgs(page).filter({ hasText: question })).not.toHaveCount(0)
   await expect(stop(page)).toHaveCount(0, { timeout: 15_000 })
   // Each sample question has its own answer, never the off-script one again.
+  expect(ANSWERS[question], `a chip that isn't a sample question: ${question}`).toBeDefined()
+  await expect(msgs(page).last()).toContainText(ANSWERS[question]!)
   await expect(msgs(page).last()).not.toContainText("can't answer that from your tools yet")
   await shot(page, 'mock-off-script-chips')
 })

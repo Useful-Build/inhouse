@@ -83,7 +83,8 @@ export function AskSections({ asks, drafts, draftCount = 0, okActions }: { asks:
   const openChat = useUi(s => s.openChat)
   if (asks.state === 'error') return <LoadError what="what your Inhouse agent asked you" error={asks.error ?? 'unknown'} onRetry={asks.retry} />
   const { questions, mine, team, whose, onBatchChange } = asks
-  const ok = mine.length + draftCount
+  // The count is what this person can act on now: their own card that's waiting on someone else (no `can`) is listed, not counted.
+  const ok = mine.filter(a => Object.values(a.can).some(Boolean)).length + draftCount
   return (
     <>
       {questions.length > 0 && (

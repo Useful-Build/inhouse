@@ -54,8 +54,15 @@ test('Today: a finding offers no approval; Approvals: the Slack post holds 10 s 
   await expect(toast.getByRole('button', { name: 'Undo', exact: true })).toBeVisible()
   await expect(badge(page)).toContainText(String(2 + ASKS))
   await expect(payout).toHaveCount(0)
+  // In its hold, the post waits under Approved today: who approved it, when, and that it's going out.
+  const approvedToday = page.getByRole('region', { name: 'Approved today' })
+  await expect(approvedToday).toContainText(/Approved: .*Sam · \d{1,2}:\d\d\s[AP]M · going out/)
   await page.screenshot({ path: test.info().outputPath('today-hold.png') })
   await expect(page.getByRole('status').filter({ hasText: 'Posted to #ops-alerts for Dana' })).toBeVisible({ timeout: 12_000 })
+  // Then final: the row says what went out, and it's no longer going out.
+  await expect(approvedToday).toContainText('Posted to #ops-alerts for Dana')
+  await expect(approvedToday).toContainText(/Sam · \d{1,2}:\d\d\s[AP]M · sent/)
+  await expect(approvedToday).not.toContainText('going out')
 
   // Low risk and reversible: one tap, Undo stays.
   const returns = draftCard(page, '11 returns are not restocked')
@@ -63,7 +70,6 @@ test('Today: a finding offers no approval; Approvals: the Slack post holds 10 s 
   await expect(page.getByRole('status').filter({ hasText: '11 units restocked on Shopify' })).toBeVisible()
   await expect(badge(page)).toContainText(String(1 + ASKS))
   await expect(page.locator('main [data-about]')).toHaveCount(1)
-  const approvedToday = page.getByRole('region', { name: 'Approved today' })
   await expect(approvedToday).toContainText('11 units restocked on Shopify')
   await expect(page.locator('main').getByRole('button', { name: 'Undo', exact: true })).toHaveCount(1)
   await page.screenshot({ path: test.info().outputPath('act-approvals.png'), fullPage: true })

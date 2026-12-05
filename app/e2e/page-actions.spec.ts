@@ -91,17 +91,16 @@ test('Approvals: edit then approve and Undo, Don\'t send and Undo, approve all l
   await expect(draft(page, D.returns)).toBeVisible()
   await expect(badge(page)).toContainText(String(3 + ASKS))
 
-  // The sort is real: oldest and newest give their own order (same-minute drafts keep the agent's order).
+  // Oldest first, with no sort to pick (same-minute drafts keep the agent's order). Approve all low-risk sits just above
+  // the first draft, not on the section's header.
   expect(await draftOrder(page)).toEqual([D.payout, D.returns, D.stuck])
-  const sort = page.getByRole('combobox', { name: /^Sort drafts/ })
-  await sort.click()
-  await page.getByRole('option', { name: 'Most at stake' }).click()
-  await expect(sort).toHaveAccessibleName('Sort drafts: Most at stake')
-  expect(await draftOrder(page)).toEqual([D.payout, D.returns, D.stuck])
-  await sort.click()
-  await page.getByRole('option', { name: 'Newest first' }).click()
-  expect(await draftOrder(page)).toEqual([D.returns, D.stuck, D.payout])
-  await shot(page, 'approvals-newest-first')
+  await expect(page.getByRole('combobox', { name: /^Sort drafts/ })).toHaveCount(0)
+  await expect(page.locator('#agent-actions').getByRole('button', { name: 'Approve all low-risk' })).toHaveCount(0)
+  const allBox = await page.getByRole('button', { name: 'Approve all low-risk' }).boundingBox()
+  const firstDraft = await page.locator('main [data-slot=card]').filter({ has: drafts(page) }).first().boundingBox()
+  expect(allBox!.y + allBox!.height, 'Approve all low-risk ends above the first draft').toBeLessThanOrEqual(firstDraft!.y)
+  expect(firstDraft!.y - (allBox!.y + allBox!.height), 'and sits just above it').toBeLessThan(24)
+  await shot(page, 'approvals-oldest-first')
 
   // Approve all low-risk approves every draft with no money and no customers (all three now), and one Undo takes them
   // all back. With none left and only the agent's own cards waiting, the drafts section steps aside.

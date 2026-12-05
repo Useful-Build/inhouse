@@ -3,7 +3,10 @@
 //  - a failed check says "all caught up", or its fix is missing;
 //  - the Approvals line says "for your OK" when a question waits, shows at 0, or a count that isn't a whole number;
 //  - day one's checklist counts a status card as the store's first check, or lingers once the store is checked;
-//  - Ask Inhouse sends the title alone, not the finding's facts.
+//  - Ask Inhouse sends the title alone, not the finding's facts;
+//  - an old check reads as today's ("Checked at 6:00 AM. Nothing needs you." four days later);
+//  - "Nothing needs you." shows before Approvals' count is read;
+//  - a brand whose store disconnects after its first check falls back to day one's welcome.
 import { describe, expect, test } from 'vitest'
 import { fc, test as prop } from '@fast-check/vitest'
 import { HttpAgent } from '../agent/http/client'
@@ -11,7 +14,7 @@ import type { AgentData, Instant, Problem, RoutineDef, ToolDetail } from '../age
 import type { Display } from '../lib/format'
 import type { Ctx } from './derive'
 import {
-  approvalsLine, askAboutFinding, ASK_FINDING_PREFIX, checkLine, MORNING_CHECK, setupOpen, setupSteps, statusOf, stepsLeft, todayFindings, todayHead, todayKind,
+  approvalsLine, askAboutFinding, ASK_FINDING_PREFIX, checkLine, MORNING_CHECK, setupOpen, setupSteps, statusOf, stepsLeft, storeDisconnected, todayFindings, todayHead, todayKind,
 } from './today'
 
 const D: Display = { timeZone: 'America/New_York', locale: 'en-US' }
@@ -70,7 +73,7 @@ describe('the status cards', () => {
   test('a check that failed never says "all caught up"', () => {
     for (const [cause, title] of [['failed', "The 6:00 AM check didn't finish"], ['not_run', "The morning check hasn't run today"], ['off', 'The morning check is off'], ['incomplete', "The 6:00 AM check couldn't read everything"]] as const) {
       const ctx = ctxOf({ problems: [status(cause, title)] })
-      const head = todayHead(ctx, { kind: 'check-failed', cards: 0, now: NOW, d: D, setupHidden: false, partOfDay: 'morning', waiting: 0 })
+      const head = todayHead(ctx, { kind: 'check-failed', cards: 0, now: NOW, d: D, setupHidden: false, partOfDay: 'morning', waiting: 0, waitingReady: true })
       expect(head.headline, cause).not.toMatch(/caught up/)
       expect(head.greeting).toBe('Good morning, Sam.')
     }
@@ -81,6 +84,19 @@ describe('the status cards', () => {
     expect(checkLine(ctxOf({ problems: [status('off', 'The morning check is off')] }), NOW, D, null)?.fix).toEqual({ kind: 'routine', label: 'View routine' })
     const member = ctxOf({ problems: [status('failed', "The 6:00 AM check didn't finish")], routines: [morning({ canManage: false })] })
     expect(checkLine(member, NOW, D, null)?.fix).toEqual({ kind: 'routine', label: 'View routine' })
+  })
+
+  test("a store that disconnects after its first check says so in amber, not day one's welcome", () => {
+    const ctx = ctxOf({ tools: { ...EMPTY.tools, connected: [], readDone: 1, details: { shopify: tool('Shopify') } } })
+    expect(storeDisconnected(ctx)).toBe(true)
+    expect(setupOpen(setupSteps(ctx, { now: NOW, d: D, admin: true, requested: false }))).toBe(false)
+    expect(todayKind(ctx, { loading: false, error: false, setup: false, findings: 0 })).toBe('check-failed')
+    expect(checkLine(ctx, NOW, D, null)).toEqual({ amber: true, text: "Shopify isn't connected.", fix: { kind: 'tools', label: 'Open Tools' } })
+    const head = todayHead(ctx, { kind: 'check-failed', cards: 0, now: NOW, d: D, setupHidden: false, partOfDay: 'morning', waiting: 0, waitingReady: true })
+    expect(head.greeting).toBe('Good morning, Sam.')
+    expect(head.headline).toBe("Shopify isn't connected.")
+    // Never checked and not connected: that's day one, not a disconnect.
+    expect(storeDisconnected(ctxOf({ tools: { ...EMPTY.tools, connected: [], details: { shopify: tool('Shopify') } }, routines: [morning()] }))).toBe(false)
   })
 
   test('a check that ran: when, and when the next one runs', () => {
@@ -100,7 +116,7 @@ describe('the finding cards', () => {
     const ctx = ctxOf({ problems: [older, drafted, newer, status('failed', 'x'), urgent, aside] }, { p_aside: { reason: 'snoozed', at: SIX_AM, by: 'm_Sam', loggedAt: SIX_AM } })
     expect(todayFindings(ctx).map(p => p.id)).toEqual(['p_urgent', 'p_newer', 'p_older'])
     expect(todayKind(ctx, { loading: false, error: false, setup: false, findings: 3 })).toBe('cards')
-    expect(todayHead(ctx, { kind: 'cards', cards: 3, now: NOW, d: D, setupHidden: false, partOfDay: 'morning', waiting: 2 }).headline).toBe('3 things need you today.')
+    expect(todayHead(ctx, { kind: 'cards', cards: 3, now: NOW, d: D, setupHidden: false, partOfDay: 'morning', waiting: 2, waitingReady: true }).headline).toBe('3 things need you today.')
   })
 
   test("Ask Inhouse quotes the finding's facts, then asks a question for its area", () => {
@@ -115,9 +131,21 @@ describe('the quiet day', () => {
   test('says when it was checked, and "Nothing needs you" only when nothing waits in Approvals', () => {
     const ctx = ctxOf()
     expect(todayKind(ctx, { loading: false, error: false, setup: false, findings: 0 })).toBe('quiet')
-    const head = (waiting: number) => todayHead(ctx, { kind: 'quiet', cards: 0, now: NOW, d: D, setupHidden: false, partOfDay: 'morning', waiting })
+    const head = (waiting: number) => todayHead(ctx, { kind: 'quiet', cards: 0, now: NOW, d: D, setupHidden: false, partOfDay: 'morning', waiting, waitingReady: true })
     expect(head(0)).toEqual({ greeting: 'Good morning, Sam.', headline: "You're all caught up.", sub: t('Checked at 6:00~AM. Nothing needs you.') })
     expect(head(2).sub).toBe(t('Checked at 6:00~AM.'))
+  })
+
+  test("an older check says which day, and never \"Nothing needs you\" (that's about today)", () => {
+    const ctx = ctxOf({ routines: [morning({ last: { at: at('2026-11-12T11:00:00.000Z'), result: 'found 0 things' } })] })
+    const head = todayHead(ctx, { kind: 'quiet', cards: 0, now: NOW, d: D, setupHidden: false, partOfDay: 'morning', waiting: 0, waitingReady: true })
+    expect(head.sub).toBe(t('Checked Thu, Nov 12, 6:00~AM.'))
+    expect(head.sub).not.toMatch(/Nothing needs you/)
+  })
+
+  test('"Nothing needs you" waits for Approvals\' count to be read', () => {
+    const head = todayHead(ctxOf(), { kind: 'quiet', cards: 0, now: NOW, d: D, setupHidden: false, partOfDay: 'morning', waiting: 0, waitingReady: false })
+    expect(head.sub).toBe(t('Checked at 6:00~AM.'))
   })
 
   test('a list being read is loading and one that failed is an error, never a quiet day', () => {
@@ -168,13 +196,15 @@ describe("day one's checklist", () => {
     const notConnected = setupSteps(firstDay({ problems: [status('not_connected', "Shopify isn't connected yet")] }), opts())
     expect(notConnected[1]!.state).toBe('todo')
     const checked = setupSteps(ctxOf(), opts({ admin: true }))
+    // The optional team step left alone doesn't keep the checklist: only the store's first check does.
+    expect(checked.find(s => s.key === 'team')?.state).toBe('todo')
     expect(setupOpen(checked)).toBe(false)
     expect(setupOpen(setupSteps(ctxOf({ routines: [morning()], problems: [problem()] }), opts()))).toBe(false)
   })
 
   test('the greeting says what day one is for, or asks for a question once setup is hidden', () => {
     const ctx = firstDay()
-    const head = (setupHidden: boolean) => todayHead(ctx, { kind: 'setup', cards: 0, now: NOW, d: D, setupHidden, partOfDay: 'morning', waiting: 0 })
+    const head = (setupHidden: boolean) => todayHead(ctx, { kind: 'setup', cards: 0, now: NOW, d: D, setupHidden, partOfDay: 'morning', waiting: 0, waitingReady: true })
     expect(head(false)).toEqual({ greeting: 'Welcome, Sam.', headline: "Let's get your agent ready.", sub: null })
     expect(head(true).headline).toBe('Start with a question.')
   })

@@ -48,6 +48,14 @@ const areaOf = (p: Problem): FindingArea | null => (p.area === 'Orders' || p.are
 /** The morning check's routine, when the agent has one. */
 export const morningCheck = (ctx: Ctx): RoutineDef | undefined => ctx.data.routines.find(r => r.id === MORNING_CHECK)
 
+const storeNameOf = (ctx: Ctx): string => ctx.data.tools.details[STORE]?.name ?? 'Shopify'
+
+/** Whether the store has been checked once: a run of the check, or a finding (a status card isn't a check of the store). */
+export const checkedOnce = (ctx: Ctx): boolean => morningCheck(ctx)?.last !== undefined || ctx.data.problems.some(p => statusOf(p) === null)
+
+/** An established brand (checked before) whose store isn't connected now, with no status card saying so. */
+export const storeDisconnected = (ctx: Ctx): boolean => checkStatus(ctx) === null && checkedOnce(ctx) && !ctx.data.tools.connected.includes(STORE)
+
 /** The status card that matters most now: one that stops the check over one that only trims it. */
 export function checkStatus(ctx: Ctx): { problem: Problem; cause: CheckCause; date: string } | null {
   const order: CheckCause[] = ['notConnected', 'off', 'failed', 'notRun', 'incomplete']
@@ -95,6 +103,8 @@ export function checkLine(ctx: Ctx, now: number, d: Display, summaryAsOf: Instan
     const last = summaryAsOf && (status.cause === 'failed' || status.cause === 'notRun') ? ` Last full check ${whenText(summaryAsOf, now, d)}.` : ''
     return { amber: true, text: `${status.problem.title.replace(/\.$/, '')}.${last}`, fix }
   }
+  // An established brand whose store was disconnected: no card says so yet, so the line does.
+  if (storeDisconnected(ctx)) return { amber: true, text: `${storeNameOf(ctx)} isn't connected.`, fix: { kind: 'tools', label: 'Open Tools' } }
   if (!routine?.last) return null
   const next = routine.next.ms > now ? ` · next ${nextText(routine.next, now, d)}` : ''
   return { amber: false, text: `Last checked ${whenText(routine.last.at, now, d)}${next}`, fix: null }
@@ -124,8 +134,7 @@ export function setupSteps(ctx: Ctx, opts: { now: number; d: Display; admin: boo
   const connected = tools.connected.includes(STORE)
   const connecting = !connected && (tools.beingConnected.includes(STORE) || !!tools.details[STORE]?.progress)
   const routine = morningCheck(ctx)
-  // A status card ("Shopify isn't connected yet") isn't a check of the store: only a run or a finding is.
-  const checked = routine?.last !== undefined || ctx.data.problems.some(p => statusOf(p) === null)
+  const checked = checkedOnce(ctx)
   const steps: SetupStep[] = [
     {
       key: 'store', title: 'Connect your store', text: `Your Inhouse team connects ${storeName} with you. There is nothing to install.`,
@@ -146,8 +155,11 @@ export function setupSteps(ctx: Ctx, opts: { now: number; d: Display; admin: boo
   return steps
 }
 
-/** Whether the checklist is still needed: until the store is connected and checked once. The team step never holds it. */
-export const setupOpen = (steps: readonly SetupStep[]): boolean => steps.some(s => !s.optional && s.state !== 'done')
+/**
+ * Whether the checklist is still needed: until the store has been checked once (which needs it connected). The team step
+ * never holds it, and a store disconnected after its first check doesn't bring day one back (the amber line says it).
+ */
+export const setupOpen = (steps: readonly SetupStep[]): boolean => steps.some(s => s.key === 'check' && s.state !== 'done')
 /** "3 steps left": every step not done, the optional one included while it shows. */
 export const stepsLeft = (steps: readonly SetupStep[]): number => steps.filter(s => s.state !== 'done').length
 export const stepsLeftText = (n: number): string => `${n} ${n === 1 ? 'step' : 'steps'} left`
@@ -159,10 +171,10 @@ export const stepsLeftText = (n: number): string => `${n} ${n === 1 ? 'step' : '
  * OK" when all are actions. `n` is the sidebar badge's count (only what this person can decide). Null at 0: Today never
  * shows an empty line, and never an Approve button.
  */
-export function approvalsLine(count: number, questions: number): string | null {
-  if (!Number.isInteger(count) || count < 0 || !Number.isInteger(questions) || questions < 0) throw new Error(`approvalsLine: counts must be whole numbers, got ${count} and ${questions}`)
+export function approvalsLine(count: number, forYou: number): string | null {
+  if (!Number.isInteger(count) || count < 0 || !Number.isInteger(forYou) || forYou < 0) throw new Error(`approvalsLine: counts must be whole numbers, got ${count} and ${forYou}`)
   if (count === 0) return null
-  return `${count} waiting for ${questions > 0 ? 'you' : 'your OK'}`
+  return `${count} waiting for ${forYou > 0 ? 'you' : 'your OK'}`
 }
 
 // ---------- the page ----------
@@ -179,7 +191,7 @@ export function todayKind(ctx: Ctx, i: { loading: boolean; error: boolean; setup
   if (i.error) return 'error'
   if (i.findings > 0) return 'cards'
   if (i.setup) return 'setup'
-  return checkStatus(ctx) ? 'check-failed' : 'quiet'
+  return checkStatus(ctx) || storeDisconnected(ctx) ? 'check-failed' : 'quiet'
 }
 
 export interface TodayHead { greeting: string; headline: string; sub: string | null }
@@ -188,7 +200,7 @@ export interface TodayHead { greeting: string; headline: string; sub: string | n
  * The greeting and its second line. A failed check never says "all caught up"; a quiet day says when it was checked.
  * `setupHidden`: the person hid the checklist, so day one asks for a question instead. `waiting`: the Approvals line's count.
  */
-export function todayHead(ctx: Ctx, input: { kind: TodayKind; cards: number; now: number; d: Display; setupHidden: boolean; partOfDay: string; waiting: number }): TodayHead {
+export function todayHead(ctx: Ctx, input: { kind: TodayKind; cards: number; now: number; d: Display; setupHidden: boolean; partOfDay: string; waiting: number; waitingReady: boolean }): TodayHead {
   const first = firstName(userName(ctx))
   if (input.kind === 'setup') return { greeting: `Welcome, ${first}.`, headline: input.setupHidden ? 'Start with a question.' : "Let's get your agent ready.", sub: null }
   const greeting = `Good ${input.partOfDay}, ${first}.`
@@ -204,9 +216,13 @@ export function todayHead(ctx: Ctx, input: { kind: TodayKind; cards: number; now
           : today ? "Your store wasn't checked today." : "Your last check didn't finish."
     return { greeting, headline, sub: null }
   }
+  if (input.kind === 'check-failed') return { greeting, headline: `${storeNameOf(ctx)} isn't connected.`, sub: null }
   const last = morningCheck(ctx)?.last
-  // With something waiting in Approvals, "Nothing needs you" would be wrong: the line under it points there.
-  return { greeting, headline: "You're all caught up.", sub: last ? `Checked at ${fmtTime(last.at, input.d)}.${input.waiting > 0 ? '' : ' Nothing needs you.'}` : null }
+  if (!last) return { greeting, headline: "You're all caught up.", sub: null }
+  // "Nothing needs you" only from today's check, once Approvals' lists are read and nothing waits there.
+  const today = daysBefore(last.at, input.now, input.d) === 0
+  const nothing = today && input.waitingReady && input.waiting === 0 ? ' Nothing needs you.' : ''
+  return { greeting, headline: "You're all caught up.", sub: today ? `Checked at ${fmtTime(last.at, input.d)}.${nothing}` : `Checked ${whenText(last.at, input.now, input.d)}.` }
 }
 
 /** Today's sample questions: the tools read now, the brand's local date, and a topic with a card today left out. */

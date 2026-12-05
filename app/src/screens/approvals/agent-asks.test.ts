@@ -119,6 +119,12 @@ describe('the Inhouse team', () => {
 })
 
 describe('Approvals: questions and actions', () => {
+  test('Needs your OK counts only the cards this person can act on: their own card with nothing to press is listed, not counted', async () => {
+    fake.actions.mockResolvedValue([card(), card({ id: 'ac_HHHHHHHHHHHHHHHHHHHHHH', title: 'Tag order 8', can: NONE })]); fake.questions.mockResolvedValue([])
+    await show(createElement(AgentAsks))
+    expect(host.querySelector('#agent-actions')?.textContent).toMatch(/^Needs your OK\W+1$/)
+    expect(host.querySelector('[aria-labelledby="agent-actions"]')?.textContent).toContain('Tag order 8')
+  })
   test("an admin sees a member's card apart, under Waiting on your team, saying whose it is", async () => {
     fake.actions.mockResolvedValue([card(), card({ id: 'ac_GGGGGGGGGGGGGGGGGGGGGG', askedBy: 'm_Dana', title: 'Tag order 7', can: NONE })]); fake.questions.mockResolvedValue([])
     await show(createElement(AgentAsks))

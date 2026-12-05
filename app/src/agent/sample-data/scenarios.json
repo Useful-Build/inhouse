@@ -21,14 +21,14 @@
       "note": "The morning check found nothing. Today's numbers are invented, in whole dollars.",
       "checkResult": "found nothing",
       "summary": {
-        "asOf": "0d 06:02",
+        "asOf": "0d 06:00",
         "sales": {
           "total": 48260,
           "previous": 44520
         },
         "waiting": {
           "count": 23,
-          "oldestPaid": "-2d 10:14"
+          "oldestPaid": "-4d 10:14"
         },
         "refunds": {
           "total": 1013,
@@ -46,7 +46,7 @@
         "next": "Ask the Inhouse team to check the Shopify connection"
       },
       "summary": {
-        "asOf": "-3d 06:02",
+        "asOf": "-3d 06:00",
         "sales": {
           "total": 47310,
           "previous": 44590

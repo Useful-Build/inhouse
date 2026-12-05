@@ -19,22 +19,40 @@ export function countAsks(actions: readonly ActionCard[], questions: readonly Qu
   return mine.length + questions.filter(q => q.state === 'open').length
 }
 
-/** What each list last gave: one list's failed read keeps its own last number, never the other's. */
-let parts = { actions: 0, questions: 0 }
-let count = 0
+/** The cards among `actions` that ask this viewer to check something (Needs a check), not for their OK. */
+const countChecks = (actions: readonly ActionCard[]): number => actions.filter(a => a.state === NEEDS_CHECK && a.can.resolve).length
+
+/**
+ * What each list last gave: one list's failed read keeps its own last number, never the other's. `checks`: how many of
+ * `actions` are Needs a check cards. `read`: which lists have been read at least once.
+ */
+let parts = { actions: 0, checks: 0, questions: 0 }
+let read = { actions: false, questions: false }
+/** What the badge and Today's Approvals line read: one object, replaced on each change (a stable snapshot). */
+export interface Waiting {
+  /** The agent's actions and questions waiting on this viewer (the drafts aren't counted here). */
+  count: number
+  /** How many of `count` ask for an answer or a check rather than an OK: the line says "waiting for you" when any does. */
+  forYou: number
+  /** Both lists have been read: until then nobody may say that nothing waits. */
+  ready: boolean
+}
+let snapshot: Waiting = { count: 0, forYou: 0, ready: false }
 const listeners = new Set<() => void>()
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }
-const get = () => count
-/** How many of the count are questions: Today's Approvals line says "waiting for you" when any is. */
-const getQuestions = () => parts.questions
-const put = (next: Partial<typeof parts>) => {
-  const before = parts
+const get = () => snapshot.count
+const getSnapshot = () => snapshot
+const put = (next: Partial<typeof parts>, lists: Partial<typeof read>) => {
   parts = { ...parts, ...next }
-  const total = parts.actions + parts.questions
-  if (total === count && parts.questions === before.questions) return
-  count = total
+  read = { ...read, ...lists }
+  const fresh: Waiting = { count: parts.actions + parts.questions, forYou: parts.checks + parts.questions, ready: read.actions && read.questions }
+  if (fresh.count === snapshot.count && fresh.forYou === snapshot.forYou && fresh.ready === snapshot.ready) return
+  snapshot = fresh
   listeners.forEach(l => l())
 }
+
+/** What waits now, as the badge has it (for tests and for code outside React). */
+export const waitingNow = (): Waiting => snapshot
 
 /** Bumped by each published read, so an older read still out can't overwrite it when it lands. */
 let gen = 0
@@ -42,7 +60,7 @@ let gen = 0
 /** Puts a fresh read in the badge (Approvals' own read passes its lists here too). */
 export function publishAsks(actions: readonly ActionCard[], questions: readonly Question[]): void {
   gen++
-  put({ actions: countAsks(actions, []), questions: countAsks([], questions) })
+  put({ actions: countAsks(actions, []), checks: countChecks(actions), questions: countAsks([], questions) }, { actions: true, questions: true })
 }
 
 let inFlight: Promise<void> | null = null
@@ -62,10 +80,10 @@ export function readAsks(): Promise<void> {
   // the lists are read once more after it, so a count that changed since the publish can't stick.
   const started = gen
   let dropped = false
-  const fresh = (next: Partial<typeof parts>) => { if (gen === started) put(next); else dropped = true }
+  const fresh = (next: Partial<typeof parts>, list: keyof typeof read) => { if (gen === started) put(next, { [list]: true }); else dropped = true }
   inFlight = Promise.all([
-    agent.actions({ states: ['waiting', NEEDS_CHECK] }).then(a => fresh({ actions: countAsks(a, []) }), warn),
-    agent.questions().then(q => fresh({ questions: countAsks([], q) }), warn),
+    agent.actions({ states: ['waiting', NEEDS_CHECK] }).then(a => fresh({ actions: countAsks(a, []), checks: countChecks(a) }, 'actions'), warn),
+    agent.questions().then(q => fresh({ questions: countAsks([], q) }, 'questions'), warn),
   ]).then(() => undefined).finally(() => {
     inFlight = null
     if (dropped) void readAsks()
@@ -116,11 +134,14 @@ export function useAsksCount(): number {
 
 /**
  * What waits on this person in Approvals: the sidebar badge's count (the drafts waiting, from Act, plus the agent's
- * actions and questions they can answer) and how many of them are questions. Today's Approvals line reads the same.
+ * actions and questions they can answer), how many of them ask for an answer or a check, and whether the lists are read.
+ * Today's Approvals line reads the same. It only reads the number: the sidebar's `useAsksCount` keeps it current, so
+ * the lists aren't read twice. Nobody but a brand person has any, so for anyone else it's ready at nothing.
  */
-export function useWaiting(ctx: Ctx): { count: number; questions: number } {
-  const asks = useAsksCount()
-  const questions = useSyncExternalStore(subscribe, getQuestions)
+export function useWaiting(ctx: Ctx): Waiting {
+  const brandPerson = useBrandPerson()
+  const asks = useSyncExternalStore(subscribe, getSnapshot)
   const drafts = ctx.S >= 1 ? pendingIds(ctx).length : 0
-  return { count: drafts + asks, questions: asks > 0 ? questions : 0 }
+  if (!brandPerson) return { count: drafts, forYou: 0, ready: true }
+  return { count: drafts + asks.count, forYou: asks.forYou, ready: asks.ready }
 }

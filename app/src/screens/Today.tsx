@@ -2,22 +2,26 @@
 // morning check's findings, day one's checklist, or the quiet day's figures and sample questions. Never a draft and never
 // an Approve button: what waits for a yes waits in Approvals.
 //
-// Desktop layout, chosen when Today opens and held for the visit: with finding cards the composer docks at the foot and
-// the cards scroll above it; with none it sits under the greeting as on a blank New chat, the group centred a little
-// above the middle when short. A card that arrives mid-visit shows under the composer, so nothing moves while someone
-// types. The phone keeps one top-aligned column.
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+// Desktop layout, picked once Today knows what it shows and held for the visit: with finding cards the composer docks at
+// the foot and the cards scroll above it; with none it sits under the greeting as on a blank New chat, the group centred
+// a little above the middle when short. While the lists are read the page draws in the layout it settled in last time
+// (kept in this browser), so a brand with cards doesn't open centred and jump. Both layouts are one tree with the
+// composer in the same place in it (CSS order and sticky move it), so a wrong guess never remounts it or drops focus.
+// Once settled, the space above the group is frozen: a card that arrives mid-visit shows under the composer, so nothing
+// moves while someone types. The phone keeps one top-aligned column.
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { agent, demo, type Instant, type Problem } from '../agent'
 import type { TodaySummary } from '../../shared/contract/today'
 import { Composer } from '../components/Composer'
 import { askForTool } from '../lib/product-flow'
 import { daysBefore, fmtCount, fmtMoney, hasAmount, majorOf, partOfDay, type Display } from '../lib/format'
 import { display, nowOf } from '../state/display'
-import { flags } from '../state/derive'
-import { useCan, canNow } from '../state/can'
+import { FIRST_DAY_LISTS, flags, listState, todayListsRead } from '../state/derive'
+import { useCan } from '../state/can'
 import { useCtx, useUi } from '../state/store'
 import { FIGURE_QUESTIONS, type SampleSet } from '../state/sample-questions'
-import { useSetupHidden, setSetupHidden } from '../state/setup-hidden'
+import { useClearDoneSetup, useSetupHidden, setSetupHidden } from '../state/setup-hidden'
+import { lastTodayLayout, saveTodayLayout, type TodayLayout } from '../state/today-layout'
 import {
   approvalsLine, askAboutFinding, checkLine, MORNING_CHECK, setupOpen, setupSteps, stepsLeft, stepsLeftText, STORE, todayFindings, todayHead, todayKind,
   todaySamples, whenText, type CheckLine, type SetupStep, type TodayKind,
@@ -37,10 +41,10 @@ import { gateOf } from './list-gate'
 import { CHAT_FORBIDDEN } from './chat/notes'
 import { prefersReducedMotion } from './chat/reveal'
 
+/** What each of Today's lists holds, for its error. */
+const LIST_WORDS = { problems: "today's cards", tools: 'your tools', routines: 'your routines' } as const
 const SKELETON_WIDTHS = ['w-39/50', 'w-16/25', 'w-43/50', 'w-7/10', 'w-29/50', 'w-41/50'] // 78, 64, 86, 70, 58 and 82%
 const COLUMN = 'mx-auto w-full max-w-today-column'
-
-type Layout = 'docked' | 'centred'
 
 export function Today() {
   const ctx = useCtx()
@@ -50,8 +54,6 @@ export function Today() {
   const d = display()
   const now = nowOf()
   const f = flags(ctx)
-  const cardsGate = gateOf(ctx.data, 'problems')
-  const toolsGate = gateOf(ctx.data, 'tools')
   const me = ctx.data.meta.currentUser.id
   const setupHidden = useSetupHidden(me)
   const admin = useSyncExternalStore(agent.subscribe, () => agent.me()?.can.invite === true)
@@ -59,95 +61,113 @@ export function Today() {
 
   const findings = todayFindings(ctx)
   const steps = setupSteps(ctx, { now, d, admin, requested: !!ctx.agent.requestedTools[STORE] })
+  // Today stands on three lists: what the check found, the tools and the routines. One that failed shows its own error
+  // (never a quiet day or day one), unless there are findings to show anyway.
+  const failing = FIRST_DAY_LISTS.find(k => !['ready', 'loading'].includes(listState(ctx.data, k))) ?? null
+  const ready = todayListsRead(ctx.data)
   const kind = todayKind(ctx, {
-    loading: f.isLoading || cardsGate.state === 'loading',
-    error: cardsGate.state !== 'ready' && cardsGate.state !== 'loading',
-    setup: toolsGate.state === 'ready' && setupOpen(steps),
+    loading: f.isLoading && findings.length === 0,
+    error: failing !== null && findings.length === 0,
+    setup: ready && setupOpen(steps),
     findings: findings.length,
   })
+  useClearDoneSetup(me, ready && !setupOpen(steps) && setupHidden)
   const summary = ctx.data.todaySummary
   const line = checkLine(ctx, now, d, summary?.asOf ?? null)
-  const approvals = approvalsLine(waiting.count, waiting.questions)
-  const head = todayHead(ctx, { kind, cards: findings.length, now, d, setupHidden, partOfDay: partOfDay(now, d), waiting: waiting.count })
+  const approvals = approvalsLine(waiting.count, waiting.forYou)
+  const head = todayHead(ctx, { kind, cards: findings.length, now, d, setupHidden, partOfDay: partOfDay(now, d), waiting: waiting.count, waitingReady: waiting.ready })
 
   // The layout is picked once the page knows what it shows, and kept until the next visit (or the demo's next scenario).
-  const [held, setHeld] = useState<{ layout: Layout; for: string } | null>(null)
+  // Until then: the one it settled in last time here.
+  const [held, setHeld] = useState<{ layout: TodayLayout; for: string } | null>(null)
+  const [guess] = useState(() => lastTodayLayout() ?? 'centred')
   if (kind !== 'loading' && held?.for !== scenario) setHeld({ layout: kind === 'cards' ? 'docked' : 'centred', for: scenario })
-  const layout: Layout = phone ? 'centred' : held?.layout ?? (kind === 'cards' ? 'docked' : 'centred')
+  useEffect(() => { if (held) saveTodayLayout(held.layout) }, [held])
+  const docked = !phone && (held?.layout ?? guess) === 'docked'
 
-  // Hide setup shortens the group, so the centring springs move it: ease it from where it was (not under reduced motion).
-  const group = useRef<HTMLDivElement>(null)
+  // The space above a centred group, frozen once it settles (a new card then can't move the composer). Hide setup, a
+  // resize or the demo's next scenario centres it again.
+  const scroller = useRef<HTMLDivElement>(null)
+  const top = useRef<HTMLDivElement>(null)
+  const [frozen, setFrozen] = useState<{ px: number; for: string } | null>(null)
+  const settled = !phone && !docked && held !== null && kind !== 'loading'
+  const topPx = frozen?.for === scenario ? frozen.px : null
+  useLayoutEffect(() => {
+    if (!settled || topPx !== null || !top.current) return
+    setFrozen({ px: top.current.getBoundingClientRect().height, for: scenario })
+  }, [settled, topPx, scenario])
+  useEffect(() => {
+    const thaw = () => setFrozen(null)
+    window.addEventListener('resize', thaw)
+    return () => window.removeEventListener('resize', thaw)
+  }, [])
+
+  // Hide setup shortens the group, so it centres again: ease it from where it was (not under reduced motion), then put
+  // focus on the way back ("Finish setup") or on Hide setup again.
   const before = useRef<number | null>(null)
+  const parts = () => [...(scroller.current?.querySelectorAll<HTMLElement>('[data-today-part]') ?? [])]
   const toggleSetup = (hide: boolean) => {
-    before.current = group.current?.getBoundingClientRect().top ?? null
+    before.current = parts()[0]?.getBoundingClientRect().top ?? null
+    setFrozen(null)
     setSetupHidden(me, hide)
   }
   useLayoutEffect(() => {
-    const el = group.current, from = before.current
+    const from = before.current
+    // A centred group waits for its new space to be frozen (one more render); a docked or phone page doesn't centre.
+    if (from === null || (settled && topPx === null)) return
     before.current = null
-    if (!el || from === null || prefersReducedMotion()) return
-    const dy = from - el.getBoundingClientRect().top
-    if (Math.abs(dy) > 1) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(0.2, 0, 0, 1)' })
-  }, [setupHidden])
+    document.querySelector<HTMLElement>(setupHidden ? '[data-finish-setup]' : '[data-hide-setup]')?.focus()
+    const all = parts()
+    const dy = from - (all[0]?.getBoundingClientRect().top ?? from)
+    if (Math.abs(dy) <= 1 || prefersReducedMotion()) return
+    for (const el of all) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(0.2, 0, 0, 1)' })
+  }, [setupHidden, topPx, settled])
 
   const composer = canChat
-    ? <Composer variant="today" showToolsLabel={!phone} docked={layout === 'docked'} />
+    ? <Composer variant="today" showToolsLabel={!phone} docked={docked} />
     : <p data-no-chat role="note" className="m-0 box-border w-full max-w-chat-column rounded-2xl border border-border bg-card px-4.5 py-3.5 text-left text-base text-foreground-3">{CHAT_FORBIDDEN}</p>
 
-  const header = (
-    <div className="flex flex-col items-center text-center">
-      <h1 className="px-3.5 text-hero leading-hero font-medium tracking-title text-pretty">
-        {head.greeting}<span className="block text-muted-foreground">{head.headline}</span>
-      </h1>
-      {head.sub && <p data-today-sub className="m-0 mt-4 text-sm text-muted-foreground">{head.sub}</p>}
-      {kind === 'setup' && setupHidden && setupOpen(steps) && <FinishSetup left={stepsLeft(steps)} onShow={() => toggleSetup(false)} />}
-      <StatusRow kind={kind} approvals={approvals} line={line} />
-    </div>
-  )
-  const content = <TodayContent kind={kind} findings={findings} steps={steps} setupHidden={setupHidden} onHide={() => toggleSetup(true)} summary={summary} canChat={canChat} now={now} d={d} />
-
-  if (layout === 'docked') {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="min-h-0 flex-1 basis-0 overflow-auto">
-          <div className="relative mx-auto box-border max-w-page-wide px-(--app-pad-x) pt-today-top pb-10">
-            {header}
-            {content}
-          </div>
-        </div>
-        {/* The page fades out under the composer; toasts stack above it (data-bottom-dock). */}
-        <div data-bottom-dock className="relative z-composer flex-none px-(--app-pad-x) pb-5">
-          <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-full h-6 bg-linear-to-b from-transparent to-background" />
-          <div className={COLUMN}>{composer}</div>
+  const box = 'mx-auto box-border w-full max-w-page-wide flex-none px-(--app-pad-x)'
+  return (
+    // One tree for both layouts. Centred: two springs share the free space around the group and the rest block under it
+    // gives way first, so a short group's centre sits near 40% of the window and a tall one starts at the normal top.
+    // Docked: the springs fold away and the composer sticks to the foot, after the cards.
+    <div ref={scroller} data-today-centred={!phone && !docked ? '' : undefined} data-today-docked={docked ? '' : undefined}
+      className={cn('flex flex-col', !phone && 'min-h-0 flex-1 basis-0 overflow-auto')}>
+      <div ref={top} aria-hidden="true" style={topPx !== null && !docked ? { height: topPx } : undefined}
+        className={cn('flex-none', (phone || docked) ? 'h-today-top' : topPx === null && 'min-h-today-top flex-1 basis-0')} />
+      <div data-today-part className={box}>
+        <div className="flex flex-col items-center text-center">
+          <h1 className="px-3.5 text-hero leading-hero font-medium tracking-title text-pretty">
+            {head.greeting}<span className="block text-muted-foreground">{head.headline}</span>
+          </h1>
+          {head.sub && <p data-today-sub className="m-0 mt-4 text-sm text-muted-foreground">{head.sub}</p>}
+          {kind === 'setup' && setupHidden && <FinishSetup left={stepsLeft(steps)} onShow={() => toggleSetup(false)} />}
+          <StatusRow kind={kind} approvals={approvals} line={line} ready={waiting.ready} />
         </div>
       </div>
-    )
-  }
-  const body = (
-    <div ref={group}>
-      {header}
-      <div className={cn(COLUMN, 'mt-6')}>{composer}</div>
-      {content}
-    </div>
-  )
-  if (phone) return <div className="relative mx-auto box-border max-w-page-wide px-(--app-pad-x) pt-today-top pb-14">{body}</div>
-  return (
-    // Two springs share the free space around the group and the rest block under it gives way first, so a short group's
-    // centre sits near 40% of the window and a tall one starts at the normal top.
-    <div data-today-centred className="flex min-h-0 flex-1 basis-0 flex-col overflow-auto px-(--app-pad-x)">
-      <div aria-hidden="true" className="min-h-today-top flex-1 basis-0" />
-      <div className="mx-auto w-full max-w-page-wide flex-none">{body}</div>
-      <div aria-hidden="true" className="flex-1 basis-0" />
-      <div aria-hidden="true" className="min-h-10 shrink grow-0 basis-today-rest" />
+      {/* The page fades out under the docked composer; toasts stack above it (data-bottom-dock). */}
+      <div data-today-part data-bottom-dock={docked ? '' : undefined}
+        className={cn('flex-none px-(--app-pad-x)', docked ? 'sticky bottom-0 z-composer order-last mt-auto bg-background pb-5' : 'mt-6')}>
+        {docked && <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-full h-6 bg-linear-to-b from-transparent to-background" />}
+        <div className={COLUMN}>{composer}</div>
+      </div>
+      <div data-today-part className={cn(box, docked && 'pb-4', phone && 'pb-14')}>
+        <TodayContent kind={kind} failing={failing} findings={findings} steps={steps} setupHidden={setupHidden} onHide={() => toggleSetup(true)} summary={summary} canChat={canChat} now={now} d={d} />
+      </div>
+      <div aria-hidden="true" className={(phone || docked) ? 'hidden' : 'flex-1 basis-0'} />
+      <div aria-hidden="true" className={(phone || docked) ? 'hidden' : 'min-h-10 shrink grow-0 basis-today-rest'} />
     </div>
   )
 }
 
+
 /** The Approvals line and the freshness line, one row on desktop. The quiet day's own line says when it was checked. */
-function StatusRow({ kind, approvals, line }: { kind: TodayKind; approvals: string | null; line: CheckLine | null }) {
+function StatusRow({ kind, approvals, line, ready }: { kind: TodayKind; approvals: string | null; line: CheckLine | null; ready: boolean }) {
   const go = useUi(s => s.go)
   const showLine = line !== null && kind !== 'setup' && kind !== 'loading' && kind !== 'error' && (line.amber || kind === 'cards')
-  if (!approvals && !showLine) return null
+  // Until Approvals' lists are read, the row keeps its height, so the line arriving doesn't push the page down.
+  if (!approvals && !showLine) return ready ? null : <div aria-hidden="true" data-today-status="reserved" className="mt-5 h-8.5" />
   return (
     <div data-today-status className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-2.5">
       {approvals && (
@@ -173,9 +193,9 @@ function CheckProblem({ line }: { line: CheckLine }) {
   }
   const fix = line.fix
   return (
-    <div role="status" data-check-line="amber" className="inline-flex min-h-9.5 flex-wrap items-center justify-center gap-x-2.5 gap-y-1 rounded-xl bg-warning-tint py-1.5 pr-1.5 pl-3.5 text-sm text-warning-on-tint">
+    <div data-check-line="amber" className="inline-flex min-h-9.5 flex-wrap items-center justify-center gap-x-2.5 gap-y-1 rounded-xl bg-warning-tint py-1.5 pr-1.5 pl-3.5 text-sm text-warning-on-tint">
       <Icon name="error" size={18} />
-      <span className="text-left">{line.text}</span>
+      <span role="status" className="text-left">{line.text}</span>
       {fix && (
         <Button variant="surface" size="sm" onClick={fix.kind === 'run' ? run : () => go(fix.kind === 'tools' ? 'apps' : 'routines')}>
           {fix.kind === 'run' && <Icon name="refresh" size={15} />}{fix.label}
@@ -196,8 +216,8 @@ function FinishSetup({ left, onShow }: { left: number; onShow: () => void }) {
   )
 }
 
-function TodayContent({ kind, findings, steps, setupHidden, onHide, summary, canChat, now, d }: {
-  kind: TodayKind; findings: Problem[]; steps: SetupStep[]; setupHidden: boolean; onHide: () => void; summary: TodaySummary | null
+function TodayContent({ kind, failing, findings, steps, setupHidden, onHide, summary, canChat, now, d }: {
+  kind: TodayKind; failing: typeof FIRST_DAY_LISTS[number] | null; findings: Problem[]; steps: SetupStep[]; setupHidden: boolean; onHide: () => void; summary: TodaySummary | null
   canChat: boolean; now: number; d: Display
 }) {
   const ctx = useCtx()
@@ -206,7 +226,10 @@ function TodayContent({ kind, findings, steps, setupHidden, onHide, summary, can
   const aside = ctx.data.problems.length - ctx.data.problems.filter(p => !ctx.agent.setAside[p.id]).length
 
   if (kind === 'loading') return <Loading checking={ctx.data.status === 'loading'} />
-  if (kind === 'error') return <div className={cn(COLUMN, 'mt-7')}><ListGate {...gateOf(ctx.data, 'problems')} what="today's cards" /></div>
+  if (kind === 'error') {
+    const list = failing ?? 'problems'
+    return <div className={cn(COLUMN, 'mt-7')}><ListGate {...gateOf(ctx.data, list)} what={LIST_WORDS[list]} /></div>
+  }
   if (kind === 'cards') return <FindingCards findings={findings} canChat={canChat} />
 
   const tryAsking = canChat && <TryAsking samples={samples} onAsk={q => { void ask(q) }} onRoutine={t => newChat(t)} />
@@ -314,11 +337,11 @@ function FindingCards({ findings, canChat }: { findings: Problem[]; canChat: boo
             <div className={cn('mx-2 mb-2 flex gap-3 rounded-xl bg-muted p-3.5', phone ? 'flex-col' : 'items-center')}>
               {/* Two lines tall on desktop, so every footer in a grid row lines up whether the suggestion wraps or not. */}
               <div className={cn('flex min-w-0 flex-1 gap-1.5 text-sm text-foreground-3', phone ? 'items-start' : 'min-h-today-status items-center')}>
-                <Icon name="lightbulb" size={15} weight={400} className="mt-px self-start" />
-                <span className="min-w-0 flex-1 text-pretty">Suggested: {p.next}</span>
+                <Icon name="lightbulb" size={15} weight={400} />
+                <span title={p.next} className="line-clamp-2 min-w-0 flex-1 text-pretty">Suggested: {p.next}</span>
               </div>
               {/* Ink marks the cards that can't wait (the Urgent ones): the rest take the outline button, so the page says where to start. */}
-              {canChat && <Button variant={urgent ? 'primary' : 'outline'} className={cn('relative z-raised', phone && 'self-start', tap)} onClick={askAbout}>Ask Inhouse</Button>}
+              {canChat && <Button variant={urgent ? 'primary' : 'outline'} className={cn('relative z-raised', phone && 'self-start', tap)} aria-label={`Ask Inhouse about ${p.title}`} onClick={askAbout}>Ask Inhouse</Button>}
             </div>
           </article>
         )
@@ -333,13 +356,14 @@ function Checklist({ steps, onHide }: { steps: SetupStep[]; onHide: () => void }
   const { openSettings, showToast, clearToast } = useUi.getState()
   const current = steps.find(s => s.state !== 'done')?.key
   const storeName = ctx.data.tools.details[STORE]?.name ?? 'Shopify'
+  const canRequest = useCan('teamRequest')
   const request = () => askForTool({
     product: demo === null,
     request: () => agent.requestTool(STORE, true),
     say: () => showToast(`Request sent to your Inhouse team: connect ${storeName}`, { undo: () => { void agent.requestTool(STORE, false); clearToast() } }),
   })
   const action = (s: SetupStep): ReactNode => {
-    if (s.key === 'store' && s.state === 'todo') return canNow('teamRequest') ? <Button onClick={request}>Request {storeName}</Button> : null
+    if (s.key === 'store' && s.state === 'todo') return canRequest ? <Button onClick={request}>Request {storeName}</Button> : null
     if (s.key === 'store' && s.state === 'requested') return <Button variant="requested" disabled><Icon name="check" size={17} />Requested</Button>
     if (s.key === 'team' && s.state === 'todo') return <Button variant="outline" onClick={() => openSettings('team-members')}>Invite people</Button>
     return s.note && <span className="text-sm whitespace-nowrap text-muted-foreground">{s.note}</span>
@@ -365,6 +389,8 @@ function Checklist({ steps, onHide }: { steps: SetupStep[]; onHide: () => void }
                 {s.optional && <span className="inline-flex h-5 items-center rounded-full border border-input px-1.75 text-2xs font-strong text-muted-foreground">Optional</span>}
               </span>
               <span className="mt-0.5 block text-sm text-pretty text-muted-foreground">{s.text}</span>
+              {/* A member who may not ask the team has no button here: the way forward is an admin. */}
+              {s.key === 'store' && s.state === 'todo' && !canRequest && <span data-setup-note className="mt-0.5 block text-sm text-foreground-2">Ask an admin to connect {storeName}.</span>}
             </span>
             {action(s)}
           </li>
@@ -394,7 +420,7 @@ function Figures({ summary, samples, now, d, onAsk, onRoutine }: {
       sub: change !== null && (
         <span className="flex items-center gap-1">
           <span className={cn('flex items-center gap-0.5 font-medium', change >= 0 ? 'text-success-text' : 'text-warning-text')}>
-            <Icon name={change >= 0 ? 'arrow_upward' : 'arrow_downward'} size={14} />{pct(change)}
+            <Icon name={change >= 0 ? 'arrow_upward' : 'arrow_downward'} size={14} /><span className="sr-only">{change >= 0 ? 'Up' : 'Down'}</span>{pct(change)}
           </span>
           <span>on the 7 days before</span>
         </span>
@@ -414,7 +440,7 @@ function Figures({ summary, samples, now, d, onAsk, onRoutine }: {
   return (
     <div data-figures className={cn(COLUMN, 'mt-7')}>
       <SectionHeader icon={<LogoTile k={STORE} size="sm" />} title={storeName} className="mb-3"
-        actions={<span className="text-sm text-muted-foreground">As of {whenText(summary.asOf, now, d)}</span>} />
+        actions={<span data-as-of className={cn('text-sm', daysBefore(summary.asOf, now, d) >= 1 ? 'text-warning-text' : 'text-muted-foreground')}>As of {whenText(summary.asOf, now, d)}</span>} />
       <div className="rounded-2xl border border-border bg-card shadow-card">
         {rows.map((r, i) => (
           <div key={r.key} data-figure={r.key} className={cn('flex flex-col items-stretch sm:flex-row', i > 0 && 'border-t border-divider')}>

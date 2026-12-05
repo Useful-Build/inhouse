@@ -1,4 +1,4 @@
-import { amountOf, draftView, flags, lowRiskIds, memberFor, pendingIds, problemById, riskLabel, userName } from '../state/derive'
+import { draftView, flags, lowRiskIds, memberFor, pendingIds, problemById, riskLabel, userName } from '../state/derive'
 import { isUrgent } from '../ui/severity'
 import { fmtTime } from '../lib/format'
 import { display } from '../state/display'
@@ -7,16 +7,13 @@ import { ListGate } from '../ui/list-state'
 import { gateOf } from './list-gate'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useCtx, useUi } from '../state/store'
-import type { ApprovalSort } from '../state/store'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { escapeClosesMenuOnly } from '../ui/dialogs'
 import { Avatar, Button, DetailList, Icon, LogoTile, MenuItem, Page, PageHeader, SectionHeader } from '../ui'
-import { Select, TAP } from '../ui/fields'
+import { TAP } from '../ui/fields'
 import { AskSections, useAgentAsks } from './approvals/AgentAsks'
-
-const SORTS: [ApprovalSort, string][] = [['oldest', 'Oldest first'], ['newest', 'Newest first'], ['stake', 'Most at stake']]
 
 export function Approvals() {
   const ctx = useCtx()
@@ -25,19 +22,15 @@ export function Approvals() {
   const openProblem = useUi(s => s.openProblem)
   const { approveMany, setAside, patch } = useUi.getState()
   const phone = useUi(s => s.phone)
-  const sort = useUi(s => s.approvalSort)
   const tap = phone ? TAP : undefined
   const { agent } = ctx
   const go = useUi(s => s.go)
   // The agent's questions and actions for this person (Stage 1 M2-H; the demo's are its sample cards).
   const asks = useAgentAsks()
-  // Sorted on when the draft was made, never on the shown "6:02 AM". Drafts made at the same moment keep the agent's
-  // order, whichever way time sorts.
+  // Oldest first, sorted on when the draft was made, never on the shown "6:02 AM". Drafts made at the same moment keep
+  // the agent's order.
   const draftedAt = (id: string) => problemById(ctx.data, id).draftedAt.ms
-  const byTime = (a: string, b: string) => draftedAt(a) - draftedAt(b)
-  const pending = pendingIds(ctx).sort(sort === 'stake'
-    ? (a, b) => amountOf(draftView(ctx, b).problem) - amountOf(draftView(ctx, a).problem)
-    : sort === 'newest' ? (a, b) => byTime(b, a) : byTime)
+  const pending = pendingIds(ctx).sort((a, b) => draftedAt(a) - draftedAt(b))
   const lowRisk = lowRiskIds(ctx)
   // The review window steps through the waiting drafts in the order they're listed.
   const review = (id: string) => openProblem(id, pending)
@@ -56,25 +49,19 @@ export function Approvals() {
   const nothing = allIn && asks.questions.length + asks.mine.length + asks.team.length + drafts.length === 0
   const approvedList = ctx.data.problems.filter(p => agent.approved[p.id]).map(p => draftView(ctx, p.id))
 
+  // Approve all low-risk acts on the drafts, so on desktop it sits just above the first one (the phone keeps it in the header).
   const approveAll = lowRisk.length >= 2 && (
     <Button variant="outline" size="sm" className={tap} onClick={() => approveMany(lowRisk)}>
       <Icon name="done_all" size={16} />Approve all low-risk<span className="font-normal text-muted-foreground tabular-nums">{lowRisk.length}</span>
     </Button>
   )
-  const waitingActions = (
-    <>
-      {approveAll}
-      <Select label="Sort drafts" value={SORTS.find(([k]) => k === sort)![1]} options={SORTS.map(([, l]) => l)} minWidth={0}
-        onChange={v => patch({ approvalSort: SORTS.find(([, l]) => l === v)![0] })}
-        className={cn('rounded-lg border-transparent bg-transparent pr-1.5 pl-2.5 text-sm text-foreground-3 data-[size=default]:h-7', tap)} />
-    </>
-  )
 
   return (
     <Page>
       <PageHeader title="Approvals" description="Answer questions and review actions your agent wants to take. Nothing changes until someone says yes." />
-      <AskSections asks={asks} draftCount={drafts.length} okActions={drafts.length === 0 ? undefined : phone ? approveAll || undefined : waitingActions}
+      <AskSections asks={asks} draftCount={drafts.length} okActions={drafts.length > 0 && phone ? approveAll || undefined : undefined}
         drafts={drafts.length > 0 && <>
+        {!phone && approveAll && <div data-approve-all className="flex justify-end">{approveAll}</div>}
         {drafts.map(id => {
           const dv = draftView(ctx, id)
           const p = dv.problem
@@ -132,12 +119,12 @@ export function Approvals() {
               )}
               {phone && <div className="px-4.5 pt-3.5">{sources}</div>}
               <div className="flex items-center gap-2 px-4.5 pt-3.5 pb-4">
-                <Button size="lg" className={cn('whitespace-nowrap', phone && 'min-w-0 flex-1', tap)} onClick={low ? () => approve(id) : () => review(id)}>
+                <Button className={cn('whitespace-nowrap', phone && 'min-w-0 flex-1', tap)} onClick={low ? () => approve(id) : () => review(id)}>
                   {low ? <><Icon name="check" size={16} />{dv.cta}</> : <>Review draft<Icon name="arrow_forward" size={16} /></>}
                 </Button>
                 <DropdownMenu modal={false}>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="lg" aria-label={`More actions for ${dv.draftTitle}`} className={cn('flex-none', tap)}>More<Icon name="expand_more" size={18} /></Button>
+                    <Button variant="outline" aria-label={`More actions for ${dv.draftTitle}`} className={cn('flex-none', tap)}>More<Icon name="expand_more" size={18} /></Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" collisionPadding={16} aria-label="Draft actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input"
                     // Escape closes only this menu, not every overlay (App's window listener hears it after Radix).

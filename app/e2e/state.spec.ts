@@ -19,7 +19,7 @@ const badge = (page: Page) => page.getByRole('navigation', { name: 'Main' }).get
 const ASKS = 9
 // Drafts are on Approvals since the Today redesign (build 1): each names the finding it fixes on its About row.
 const card = (page: Page, title: string) => page.locator('main [data-slot=card]').filter({ has: page.locator('[data-about]', { hasText: title }) })
-/** Approvals' Approved today list: an approval in its hold says "going out", one that went says "sent". */
+/** Approvals' Approved today list: an approval in its hold says "going out", one that went says what it did and "sent". */
 const approved = (page: Page) => page.locator('section[aria-labelledby=approved-today]')
 // The payout's post to #ops-alerts in Slack: a draft with the 10 s hold and no Undo after it (#726: the Kestrel reorder,
 // which these checks used before, is a finding now, as no tool sends a purchase order).
@@ -47,7 +47,8 @@ test('Act: a reload during the 10 s hold still sends the post, and Undo is gone'
   await expect(sent).toBeVisible()
   await expect(sent.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
   await expect(approved(page)).not.toContainText('going out')
-  await expect(approved(page)).toContainText('sent')
+  await expect(approved(page)).toContainText('Posted to #ops-alerts for Dana')
+  await expect(approved(page)).toContainText(/Sam · \d{1,2}:\d\d\s[AP]M · sent/)
   await expect(approved(page).getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath('state-reload-sent.png') })
 })

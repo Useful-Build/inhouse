@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils'
 import { agent, demo } from '../agent'
 import { askForTool } from '../lib/product-flow'
 import { keepUnitsTogether } from '../agent/clock'
-import { STAGE_TAGS, stageLocked, toolAccess, toolCounts, toolDetail, toolView } from '../state/derive'
+import { STAGE_TAGS, stageLocked, todayListsRead, toolAccess, toolCounts, toolDetail, toolView } from '../state/derive'
 import type { ToolState } from '../state/derive'
 import { useCtx, useUi } from '../state/store'
 import { useEffect, useState, useSyncExternalStore } from 'react'
@@ -13,7 +13,7 @@ import { fmtDay } from '../lib/format'
 import { toolRoute } from '../shell/tool-route'
 import { display, nowOf } from '../state/display'
 import { setupOpen, setupSteps, stepsLeft, stepsLeftText, STORE } from '../state/today'
-import { setSetupHidden, useSetupHidden } from '../state/setup-hidden'
+import { setSetupHidden, useClearDoneSetup, useSetupHidden } from '../state/setup-hidden'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { Button, CardGrid, DetailList, Dot, EmptyState, Icon, LogoTile, Page, PageHeader, SectionHeader, StageTag } from '../ui'
@@ -267,7 +267,10 @@ function ShowSetup() {
   const hidden = useSetupHidden(me)
   const admin = useSyncExternalStore(agent.subscribe, () => agent.me()?.can.invite === true)
   const steps = setupSteps(ctx, { now: nowOf(), d: display(), admin, requested: !!ctx.agent.requestedTools[STORE] })
-  if (!hidden || !setupOpen(steps)) return null
+  // Until Today's lists are read (or when one failed), whether setup is open isn't known: no way back, and nothing cleared.
+  const read = todayListsRead(ctx.data)
+  useClearDoneSetup(me, read && hidden && !setupOpen(steps))
+  if (!read || !hidden || !setupOpen(steps)) return null
   return (
     <div data-show-setup className="mb-4.5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-muted py-2.5 pr-2.5 pl-4 text-sm text-foreground-2">
       <span className="min-w-0 flex-1">Setup is hidden on Today · {stepsLeftText(stepsLeft(steps))}</span>

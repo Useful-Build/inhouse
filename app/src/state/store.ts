@@ -49,7 +49,6 @@ export const skillBySlug = (data: { skills: SkillDef[] }, state: { skillsExtra: 
   for (const [s, slug] of skillSlugs(data, state)) if (slug === key) return s
   return undefined
 }
-export type ApprovalSort = 'oldest' | 'newest' | 'stake'
 
 /** A chat in the lists: one the person started in this session (listed in Recent chats and See all until Reset demo) or
  *  the agent's. `at` is when it was last active: the lists show it and group by its day. */
@@ -222,7 +221,6 @@ export interface UiState {
   // ---------- conversation ----------
   /** Thumbs up or down on an answer, by the id of the turn's first answer message (stable while it streams). Kept for the session, cleared by Reset demo. */
   feedback: Record<string, 'up' | 'down'>
-  approvalSort: ApprovalSort
   /** Phone: Settings shows its menu alone, not the selected page. Desktop shows both and ignores it. */
   setMenu: boolean
 
@@ -684,7 +682,6 @@ const initialUi = (): Omit<UiState, 'stage' | 'scenario' | 'ambient' | 'animateM
   actFilter: 'all', usageTab: 'person', usageMonth: 0, skillTab: 'all',
   drafts: {}, composerFocus: 0, modelMenuAsk: 0,
   feedback: {},
-  approvalSort: 'oldest',
   setMenu: false,
 })
 
