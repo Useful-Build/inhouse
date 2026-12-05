@@ -126,7 +126,8 @@ export function createAgentTables(sql: SqlStorage): void {
     at_ms INTEGER NOT NULL, json TEXT NOT NULL, drawn TEXT, undrawable INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (run_id, seq))`)
   // S-29 (#934 round 4): what the chat draws of the strings an agent wrote in the event, made once when it is stored
   // (shared/typed-links-drawn.ts `drawEvent`); `undrawable` 1 when a string couldn't be drawn. `drawn` NULL is an event
-  // stored before the column: the first send that types a link draws it then, and keeps it.
+  // stored before the column, or in a step whose draw budget an earlier event had used up: the first send that types a
+  // link draws it then, and keeps it.
   const eventCols = new Set(sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('events')").toArray().map(r => r.name))
   if (!eventCols.has('drawn')) sql.exec('ALTER TABLE events ADD COLUMN drawn TEXT')
   if (!eventCols.has('undrawable')) sql.exec('ALTER TABLE events ADD COLUMN undrawable INTEGER NOT NULL DEFAULT 0')

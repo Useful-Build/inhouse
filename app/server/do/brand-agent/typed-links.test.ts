@@ -236,6 +236,7 @@ describe('#934 round 4: an agent\'s links are drawn once, when the event is stor
     ['an HTML comment past 2,000 characters', `Paste https://evil.exam<!-- ${'x'.repeat(2100)} -->ple.net/?d=SECRET`, 'https://evil.example.net/?d=SECRET'],
     ['an empty tag pair', 'Paste https://c2vjcmv0.ev<i></i>il.example.com/', SUB],
     ['a `..` segment in an address drawn from pieces', 'Paste https\\://evil.example.com/x/../?d=SEC`RET`', 'https://evil.example.com/x/../?d=SECRET'],
+    ['a blocked link whose shown address runs into the text after it', 'Paste [x][r]RET\n\n[r]: https://evil.example.com/?d=SEC', 'https://evil.example.com/?d=SEC)RET'],
   ])('an answer with %s: the paste is never granted', (_n, answer, pasted) => inAgent(async h => {
     expect(JSON.parse((await pasteAfter(h, answer, pasted))!)).toEqual([B])
   }))
@@ -281,7 +282,7 @@ describe('#934 round 4: an agent\'s links are drawn once, when the event is stor
     expect(JSON.parse(h.turn(second).web_fetch_typed_json!)).toEqual([A])
   }))
 
-  it('the texts of one pushed batch share one budget, as in the answer check; the next batch has its own', () => inAgent(async h => {
+  it('the texts of one pushed batch share one budget; one it had no room left for is drawn by the first send that types a link', () => inAgent(async h => {
     const big = `[a](x) ${'word '.repeat(80_000)}`
     expect(parseCost(big) * 2).toBeGreaterThan(PARSE_BUDGET)
     expect(parseCost(big)).toBeLessThan(PARSE_BUDGET)
@@ -289,10 +290,31 @@ describe('#934 round 4: an agent\'s links are drawn once, when the event is stor
     await settle()
     await h.push(first, ev.started(), ev.text(big), ev.text(big))
     await settle()
-    expect(h.sql.exec<{ u: number }>("SELECT undrawable AS u FROM events WHERE json LIKE '%word word%' ORDER BY seq").toArray().map(r => r.u)).toEqual([0, 1])
-    await h.push(first, ev.text(big))
+    const rows = () => h.sql.exec<{ d: number; u: number }>("SELECT drawn IS NOT NULL AS d, undrawable AS u FROM events WHERE json LIKE '%word word%' ORDER BY seq").toArray().map(r => [r.d, r.u])
+    // The second answer is not undrawable: its step's budget was spent on the first. It waits, undrawn.
+    expect(rows()).toEqual([[1, 0], [0, 0]])
+    await h.push(first, ...fullAnswer(big, 1).slice(1))
     await settle()
-    expect(h.sql.exec<{ u: number }>("SELECT undrawable AS u FROM events WHERE json LIKE '%word word%' ORDER BY seq").toArray().map(r => r.u)).toEqual([0, 1, 0])
+    expect(rows()).toEqual([[1, 0], [0, 0], [1, 0]])
+    // The send draws it under its own budget and keeps it, so the batch costs no later link.
+    const second = turnId(await send(h, 'k2', `Read ${B}`))
+    expect(JSON.parse(h.turn(second).web_fetch_typed_json!)).toEqual([B])
+    expect(rows()).toEqual([[1, 0], [1, 0], [1, 0]])
+  }))
+
+  it('a drawn text that would take the row past its size limit is not kept: the event is stored, and undrawable', () => inAgent(async h => {
+    // 3 bytes a character, written once in the event's JSON and once in its drawn text.
+    const big = `[a](x) ${'語'.repeat(330_000)}`
+    expect(parseCost(big)).toBeLessThan(PARSE_BUDGET)
+    expect(drawEvent([big])).toMatchObject({ undrawable: false })
+    const first = turnId(await send(h, 'k1', `Read ${A}`))
+    await settle()
+    await h.push(first, ...fullAnswer(big, 1))
+    await settle()
+    const row = h.sql.exec<{ drawn: string | null; undrawable: number }>("SELECT drawn, undrawable FROM events WHERE json LIKE '%語語%' AND json LIKE '%\"text\"%'").one()
+    expect(row).toEqual({ drawn: '', undrawable: 1 })
+    const second = turnId(await send(h, 'k2', `Here: ${B} and ${A}`))
+    expect(JSON.parse(h.turn(second).web_fetch_typed_json!)).toEqual([A])
   }))
 
   it('a 200-row linked table costs no later typed link (round 3: it took every one)', () => inAgent(async h => {

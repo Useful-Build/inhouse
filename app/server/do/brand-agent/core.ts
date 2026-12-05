@@ -34,7 +34,7 @@ import { cheaperMode } from './cheaper-mode.ts'
 import type { TurnOutcome } from './map-events.ts'
 import { buildStart, newId, submitPayloadHash, webFetchOf, webFetchTypedOf } from './run-start.ts'
 import { PARSE_BUDGET, parseBudget, type ParseBudget } from '../../../shared/answer-links.ts'
-import { agentStrings, drawEvent, linksWrittenIn, stringsIn, type DrawnEvent } from '../../../shared/typed-links-drawn.ts'
+import { agentStrings, drawEvent, fitRow, linksWrittenIn, stringsIn, type DrawnEvent } from '../../../shared/typed-links-drawn.ts'
 import { TYPED_CACHE_MAX, typedBudget, typedLinksOf, type TypedBudget } from '../../../shared/typed-links-text.ts'
 import { backoffMs } from './scheduler.ts'
 import type { StartWithoutToken, StoredAttachment } from './run-start.ts'
@@ -426,11 +426,17 @@ export class AgentCore {
     const run = this.sql.exec<{ last_seq: number; chat_id: string }>(
       'UPDATE runs SET last_seq = last_seq + 1 WHERE run_id = ? RETURNING last_seq, chat_id', runId).one()
     const own = event.type === 'turn.queued' && turnId !== null && this.turn(turnId)?.source === 'person'
-    const { drawn, undrawable, why } = drawEvent(agentStrings(event, own), this.drawBudget())
+    const json = JSON.stringify(event)
+    const budget = this.drawBudget()
+    const fresh = budget.left === PARSE_BUDGET
+    const { drawn, undrawable, why } = fitRow(json, drawEvent(agentStrings(event, own), budget))
+    // Out of room only because an earlier event of this step used the budget: stored undrawn (`drawn` NULL), and the
+    // first send that types a link draws it under its own budget (`typedToGrant`), so one big batch costs no later link.
+    const later = undrawable && !fresh && why === 'budget'
     // Every typed link after this event counts as the agent's (`typedToGrant`): a hostile or broken text, never a long one.
-    if (undrawable) console.log({ event: 'typed_links_undrawable', runId, seq: run.last_seq, why })
+    if (undrawable && !later) console.log({ event: 'typed_links_undrawable', runId, seq: run.last_seq, why })
     this.sql.exec('INSERT INTO events (run_id, seq, turn_id, at_ms, json, drawn, undrawable) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      runId, run.last_seq, turnId, now, JSON.stringify(event), drawn, undrawable ? 1 : 0)
+      runId, run.last_seq, turnId, now, json, later ? null : drawn, undrawable && !later ? 1 : 0)
     this.d.onEvent?.({ runId, seq: run.last_seq, atMs: now, chatId: run.chat_id, event })
     return run.last_seq
   }
@@ -1747,7 +1753,8 @@ export class AgentCore {
    *   a click re-sends the text, and a link read (or tried) once comes back only when the person sends it again.
    * Nothing an agent wrote is parsed here: each event's drawn text was stored with it (`emit`), so a send reads the
    * chat's events once, in order, and compares strings. Three things are drawn on the send, under one `PARSE_BUDGET`:
-   * an event stored before the column (drawn once and kept), a waiting question and this send's quote. An event that
+   * an event stored undrawn (before the column, or in a step whose budget an earlier event used up; drawn once and
+   * kept), a waiting question and this send's quote. An event that
    * couldn't be drawn, when stored or now, counts as writing every link (fail closed; one log line per send).
    */
   private typedToGrant(t: SubmitTurn): string[] {
@@ -1785,11 +1792,12 @@ export class AgentCore {
       let stored: DrawnEvent
       if (e.drawn !== null) stored = { drawn: e.drawn, undrawable: e.undrawable === 1 }
       else {
-        // Stored before the column: drawn now and kept. One this send's budget had no room left for is tried again on
-        // the next send (it counts as undrawable on this one).
+        // Stored before the column, or in a step whose budget had no room left for it: drawn now and kept. One this
+        // send's budget had no room left for is tried again on the next send (it counts as undrawable on this one).
         const fresh = late.left === PARSE_BUDGET
-        stored = drawEvent(strings, late)
-        if (!stored.undrawable || fresh) drawnLate.push({ n: e.n, stored })
+        const now = fitRow(e.json, drawEvent(strings, late))
+        if (!now.undrawable || fresh || now.why !== 'budget') drawnLate.push({ n: e.n, stored: now })
+        stored = now
       }
       written(strings, stored, e.n)
     }

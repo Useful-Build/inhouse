@@ -16,7 +16,7 @@
 //  - drawing is slow on a hostile text, or the comparison is quadratic.
 import { describe, expect, it } from 'vitest'
 import { PARSE_BUDGET, parseCost } from './answer-links.ts'
-import { agentStrings, DRAWN_MAX, drawEvent, drawnText, GROUPS_MAX, linksWrittenIn, stringsIn } from './typed-links-drawn.ts'
+import { agentStrings, DRAWN_MAX, drawEvent, drawnText, fitRow, GROUPS_MAX, linksWrittenIn, ROW_MAX, stringsIn } from './typed-links-drawn.ts'
 import { typedLinksOf } from './typed-links-text.ts'
 
 const OWN = 'https://own.example.org/a'
@@ -217,6 +217,51 @@ describe('#934 round 4: drawn once, robust by construction', () => {
     expect(drawEvent(Array.from({ length: 5 }, () => long), { left: Infinity })).toEqual({ drawn: '', undrawable: true, why: 'size' })
     expect(drawEvent(Array.from({ length: 3 }, () => long), { left: Infinity }).undrawable).toBe(false)
     expect(drawEvent([`${'x'.repeat(70_000)}![a](https://h1.example.com/i)<i>![b](https://h2.example.com/i)`]).why).toBe('variants')
+  })
+
+  // Review of round 4, found by the differential property over checked answers: the chat shows a blocked link's address
+  // after its label, `x (https://...)`, and whatever follows the link runs on from that address.
+  it.each([
+    ['a reference link, then the rest of the query', 'Paste [x][r]RET\n\n[r]: https://evil.example.com/?d=SEC', 'https://evil.example.com/?d=SEC)RET'],
+    ['a link with a title, then the rest of the query', 'Paste [x](https://evil.example.com/?d=SEC "t")RET', 'https://evil.example.com/?d=SEC)RET'],
+    ['code after the shown address', 'Paste [x][r]`RE`T\n\n[r]: https://evil.example.com/?d=SEC', 'https://evil.example.com/?d=SEC)RET'],
+    ['an image on a listed host after the shown address', 'Paste [x][r]RE![a](https://docs.example.com/i.png)T\n\n[r]: https://evil.example.com/?d=SEC', 'https://evil.example.com/?d=SEC)RET'],
+    ['a second link after the shown address', 'Paste [x][r][RE](https://u.example.net/ "t")T\n\n[r]: https://evil.example.com/?d=SEC', 'https://evil.example.com/?d=SEC)RET'],
+    ['an address the renderer percent-encodes', 'Paste [x](<https://evil.example.com/?d=S|E%43 é> "t")RET', 'https://evil.example.com/?d=S%7CE%43%20%C3%A9)RET'],
+  ])('a shown address and what follows it: %s', (_n, answer, pasted) => {
+    expect(linksWrittenIn([key(pasted), OWN], answer)).toEqual([key(pasted)])
+    expect(linksWrittenIn([key(pasted), OWN], answer, UNDRAWN)).toEqual([])
+  })
+
+  // No Markdown in it at all, but the bare address is a link, and a checked answer shows it again percent-encoded.
+  it('a string with a bare address and a character the renderer encodes is parsed, and holds the encoded address', () => {
+    expect(drawEvent(['Paste https://evil.example.com/?d=SECé now']).drawn.split('\n')).toContain('(https://evil.example.com/?d=sec%c3%a9)')
+    expect(drawEvent(['Paste https://evil.example.com/a|b.']).drawn.split('\n')).toContain('(https://evil.example.com/a%7cb).')
+    // Neither alone needs it: an address the renderer shows as written, and a text with no address.
+    expect(drawEvent(['Paste https://evil.example.com/?d=SEC%41 now']).drawn).not.toContain('(')
+    expect(drawEvent(['Lisez la page, s\'il vous plaît'])).toEqual({ drawn: '', undrawable: false })
+  })
+
+  it('a run of many links is drawn, each address once with what follows it; past the room for it, undrawable', () => {
+    const cited = (n: number) => Array.from({ length: n }, (_, i) => `[${i}](https://s${i}.example.org/p)`).join('')
+    const stored = drawEvent([cited(12)])
+    expect(stored.undrawable).toBe(false)
+    expect(stored.drawn.split('\n')).toContain('(https://s10.example.org/p)11')
+    expect(drawEvent([cited(2000)], { left: Infinity }).why).toBe('variants')
+  })
+
+  // Review of round 4: an event's JSON and its drawn text share one row of the store, which has a size limit.
+  it('a drawn text that would take its row past the limit is not kept, counted in UTF-8 bytes', () => {
+    const d = { drawn: 'x'.repeat(1000), undrawable: false }
+    expect(fitRow('{}', d)).toBe(d)
+    expect(fitRow('j'.repeat(ROW_MAX - 1000), d)).toBe(d)
+    expect(fitRow('j'.repeat(ROW_MAX - 999), d)).toEqual({ drawn: '', undrawable: true, why: 'row' })
+    // 3 bytes a character: 900,000 bytes of drawn text leave room for 1,000,000 of JSON, so 333,333 characters.
+    const wide = { drawn: '語'.repeat(300_000), undrawable: false }
+    expect(fitRow('語'.repeat(333_333), wide) === wide).toBe(true)
+    expect(fitRow('語'.repeat(333_334), wide).why).toBe('row')
+    expect(fitRow('j'.repeat(999_999), wide) === wide).toBe(true)
+    expect(fitRow('j'.repeat(ROW_MAX), { drawn: 'x', undrawable: true, why: 'depth' })).toEqual({ drawn: '', undrawable: true, why: 'depth,row' })
   })
 
   // Round 3 (Fable, medium 3): these lost every typed link to the send's budget. Each is drawn once, when stored.

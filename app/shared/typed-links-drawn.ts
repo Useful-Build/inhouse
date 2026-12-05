@@ -18,8 +18,10 @@
 //   that drops it draws the address around it whole), and an image (an `<img>` on a host the brand lists, whose alt a
 //   copy may or may not carry; its alt as text anywhere else). Each run of characters with such a part is written once
 //   per choice (`variants`): all raw HTML in or out, each image host in or out.
-// - Every destination and title is written too: a blocked link shows its address after the label, and a listed one can
-//   be copied from the link.
+// - Every destination and title is written too: a listed link can be copied from the link. A link the answer may not
+//   open shows its address after the label, `label (https://...)`, when the server checked the answer (plugins.ts
+//   `rehypeBlockedLinkAddress`), and whatever follows the link is then drawn right after that address. Each link's
+//   address is written that way too, as the renderer writes it (`shownHref`), with the rest of its run (`variants`).
 // - `drawEvent` adds the drawn text with its character references decoded (the renderer leaves them as written inside
 //   a bare address it reads as one literal link; a surface that decodes them draws the address whole), and the key
 //   (`typedLinkKey`) of every address written out in full in any view, so the URL parser's own rewrites (a `..`
@@ -28,6 +30,8 @@
 // A string with none of `[ < & \` and no backtick (once the renderer's rewrite is done: `toDraw`) has no link, image,
 // footnote, HTML, character reference, escape or code span: the only marks Markdown can take out of a run of its
 // characters are `*`, `_` and `~`, so it is never parsed and is compared as written and without those marks (`MARKS`).
+// One exception is parsed all the same: a string with a web address and a character the renderer percent-encodes in
+// one (`ENCODED`), since a bare address is a link too and may be shown a second time, encoded.
 //
 // A string that can't be drawn (past `PARSE_BUDGET`, the answer check's own bound, or the nesting bound; the parser
 // out of stack; more than `GROUPS_MAX` choices in one run; a drawn text too long to store) makes its event undrawable:
@@ -49,12 +53,19 @@ import { containerDepth, TYPED_MAX_DEPTH } from './typed-links-text.ts'
 
 /** The most choices (raw HTML, each image host, an image with no alt) one run of characters may hold: 64 ways to draw it. */
 export const GROUPS_MAX = 6
-/** The most characters the other ways to draw a string's runs may take (`variants`). */
+/** The most characters the other ways to draw a string's runs may take (`variants`): choices, and shown addresses. */
 const VARIANTS_MAX = 131_072
 /** Past this an event is undrawable: its row must stay well inside a Durable Object's 2 MB row limit. */
 export const DRAWN_MAX = 600_000
 /** What Markdown can start a construct with that changes the characters drawn; a string with none is never parsed. */
 const NEEDS_DRAWING = /[[<&\\`]/
+/** A written web address (`://`, `www.`): the renderer reads one as a link whose label is the address. */
+const ADDRESS = /:\/\/|www\./i
+/**
+ * A character the renderer percent-encodes in a link's destination (`shownHref`). A bare address holding one is shown
+ * a second time, encoded, when the renderer blocks it in a checked answer, so a string with both is parsed.
+ */
+const ENCODED = /[^\t\n\r\x20-\x7e]|["^{|}\]>]|%(?![0-9a-z]{2})/i
 /** Emphasis and strikethrough marks: the only characters Markdown takes out of a run of a string with no `NEEDS_DRAWING`. */
 const MARKS = /[*_~]/g
 const unmarked = (s: string) => s.replace(MARKS, '')
@@ -75,8 +86,12 @@ interface Node {
   identifier?: string
   children?: Node[]
 }
-/** A stretch of drawn text. With a `group`, the renderer draws it or leaves it out, the same way for the whole group. */
-interface Piece { text: string; group?: string }
+/**
+ * A stretch of drawn text. With a `group`, the renderer draws it or leaves it out, the same way for the whole group.
+ * `shown`: a link's address in brackets, which the renderer draws after the link, a space before it, when it blocks the
+ * link in a checked answer; link by link, so each is in or out on its own.
+ */
+interface Piece { text: string; group?: string; shown?: true }
 /** A string that can't be drawn: `why` is logged. */
 class Undrawable extends Error {}
 
@@ -95,6 +110,27 @@ function imageGroup(url: string | undefined): string {
     if (e instanceof TypeError) return 'img:?'
     throw e
   }
+}
+
+/**
+ * A link's destination as the renderer holds it (`href`: mdast-util-to-hast runs micromark-util-sanitize-uri's
+ * `normalizeUri` over it, rewritten here): a percent sign before two letters or digits is kept, any other character
+ * outside the set below is percent-encoded. The differential test compares it with what the renderer draws.
+ */
+function shownHref(url: string): string {
+  let out = ''
+  for (let i = 0; i < url.length; i++) {
+    const c = url.charCodeAt(i)
+    const ch = url[i]!
+    if (c === 37 && /^[0-9a-z]{2}$/i.test(url.slice(i + 1, i + 3))) { out += url.slice(i, i + 3); i += 2 }
+    else if (c < 128) out += /[!#$&-;=?-Z_a-z~]/.test(ch) ? ch : encodeURIComponent(ch)
+    else if (c >= 0xd800 && c <= 0xdfff) {
+      const next = url.charCodeAt(i + 1)
+      if (c < 0xdc00 && next >= 0xdc00 && next <= 0xdfff) { out += encodeURIComponent(ch + url[i + 1]!); i++ }
+      else out += encodeURIComponent('\ufffd')
+    } else out += encodeURIComponent(ch)
+  }
+  return out
 }
 
 /** What the renderer draws of a parsed text, in order, and every destination and title it holds. */
@@ -145,13 +181,18 @@ function piecesOf(tree: Node): { pieces: Piece[]; addresses: string[] } {
         return
       }
       case 'footnoteDefinition': return
-      default:
-        if (n.type === 'link') address(n)
-        if (n.type === 'linkReference') address(definitions.get(n.identifier ?? ''))
+      default: {
+        const to = n.type === 'link' ? n : n.type === 'linkReference' ? definitions.get(n.identifier ?? '') : undefined
+        address(to)
         if (n.children === undefined) say(n.value ?? '')
         else for (const c of n.children) walk(c, n)
+        // After a web link, its address in brackets when the renderer blocks it in a checked answer. Written for every
+        // one: the renderer leaves it out for a label that reads as the address, or an address with a user name.
+        const href = to?.url ? shownHref(to.url) : ''
+        if (/^https?:\/\//i.test(href)) pieces.push({ text: `(${href})`, shown: true })
         if (n.type === 'tableCell') say('\t')
         if (BLOCK.has(n.type)) say('\n')
+      }
     }
   }
   walk(tree, tree)
@@ -172,27 +213,36 @@ function piecesOf(tree: Node): { pieces: Piece[]; addresses: string[] } {
 
 /**
  * The other ways the renderer may draw each run of characters (no space in it) that holds a choice: one line per way,
- * but the one with everything drawn (the text itself holds that). Throws `Undrawable` past `GROUPS_MAX` choices in a
- * run, or when the lines outgrow `room` characters (a long run with several choices).
+ * but the one with everything drawn and no link's address shown (the text itself holds that). For each `shown` address
+ * of a run, one more line per way: the address and what follows it in the run. The renderer puts a space before a shown
+ * address, so a run it draws starts at the run's start or at a shown address, and ends at the next shown one or at the
+ * run's end: each is the start of one of these lines. Throws `Undrawable` past `GROUPS_MAX` choices in a run, or when
+ * the lines outgrow `room` characters (a long run with several choices, or many links).
  */
 function variants(pieces: readonly Piece[], room: number): string[] {
   const out: string[] = []
   let run: Piece[] = []
   let left = room
+  const add = (line: string) => {
+    if (line === '') return
+    left -= line.length + 1
+    if (left < 0) throw new Undrawable('variants')
+    out.push(line)
+  }
   const flush = () => {
     const groups = [...new Set(run.flatMap(p => (p.group === undefined ? [] : [p.group])))]
     if (groups.length > GROUPS_MAX) throw new Undrawable('choices')
-    for (let mask = 0; groups.length > 0 && mask < (1 << groups.length) - 1; mask++) {
-      const line = run.filter(p => p.group === undefined || (mask & (1 << groups.indexOf(p.group))) !== 0).map(p => p.text).join('')
-      if (line === '') continue
-      left -= line.length + 1
-      if (left < 0) throw new Undrawable('variants')
-      out.push(line)
+    const shown = run.flatMap((p, i) => (p.shown ? [i] : []))
+    const all = (1 << groups.length) - 1
+    for (let mask = 0; (groups.length > 0 || shown.length > 0) && mask <= all; mask++) {
+      const drawn = (p: Piece) => !p.shown && (p.group === undefined || (mask & (1 << groups.indexOf(p.group))) !== 0)
+      if (mask < all) add(run.filter(drawn).map(p => p.text).join(''))
+      for (const i of shown) add(run[i]!.text + run.slice(i + 1).filter(drawn).map(p => p.text).join(''))
     }
     run = []
   }
   for (const p of pieces) {
-    if (p.group !== undefined) { run.push(p); continue }
+    if (p.group !== undefined || p.shown) { run.push(p); continue }
     // A space ends the run. A piece with a choice is kept whole, spaces and all: it is in or out as one.
     p.text.split(/\s+/).forEach((part, i) => {
       if (i > 0) flush()
@@ -218,7 +268,7 @@ export function drawnText(text: string, budget: ParseBudget = parseBudget()): st
  */
 function toDraw(text: string): string | null {
   const kept = text.includes('>') ? keepBareGreaterThan(text) : text
-  return NEEDS_DRAWING.test(kept) ? kept : null
+  return NEEDS_DRAWING.test(kept) || (ADDRESS.test(kept) && ENCODED.test(kept)) ? kept : null
 }
 
 /** A string's drawn text; `plain` when it needs no drawing (then `''`); null with `why` when it can't be drawn. */
@@ -231,7 +281,7 @@ function draw(text: string, budget: ParseBudget): { drawn: string | null; plain?
   budget.left -= cost
   try {
     const { pieces, addresses } = piecesOf(fromMarkdown(kept, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }) as unknown as Node)
-    const lines = [pieces.map(p => p.text).join(''), ...variants(pieces, VARIANTS_MAX), ...addresses]
+    const lines = [pieces.filter(p => !p.shown).map(p => p.text).join(''), ...variants(pieces, VARIANTS_MAX), ...addresses]
     return { drawn: lines.join('\n') }
   } catch (e) {
     // The parser out of stack on a shape the bounds missed, a run with too many choices, or (never seen) an error of
@@ -266,7 +316,7 @@ const dereferenced = (view: string) => view.replace(REFERENCE, (m, d: string | u
 
 /** What an event holds beyond its strings as written, for `linksWrittenIn`; `undrawable` when one couldn't be drawn. */
 export interface DrawnEvent { drawn: string; undrawable: boolean }
-/** A drawn event as made: `why` it is undrawable (the budget, the depth, the parser's stack, too many choices), for the log. */
+/** A drawn event as made: `why` it is undrawable (the budget, the depth, the parser's stack, too many choices, its row's size), for the log. */
 export type DrawnNow = DrawnEvent & { why?: string }
 
 /**
@@ -305,6 +355,21 @@ export function drawEvent(strings: readonly string[], budget: ParseBudget = pars
   const drawn = norm([...lines, ...keys].join('\n'))
   if (drawn.length > DRAWN_MAX) return { drawn: '', undrawable: true, why: [...failed, 'size'].join(',') }
   return failed.size === 0 ? { drawn, undrawable: false } : { drawn, undrawable: true, why: [...failed].join(',') }
+}
+
+/** The most an event's row may hold, as UTF-8 bytes of its JSON and its drawn text: under the store's 2 MB a row. */
+export const ROW_MAX = 1_900_000
+const utf8 = new TextEncoder()
+
+/**
+ * A drawn event as its row can hold it: when the event's `json` and the drawn text together pass `ROW_MAX` bytes, the
+ * text isn't kept and the event is undrawable (`why: 'row'`), so storing it never fails for its size.
+ */
+export function fitRow(json: string, d: DrawnNow): DrawnNow {
+  // A UTF-16 unit is at most 3 bytes of UTF-8, so most rows are measured by their length alone.
+  if ((json.length + d.drawn.length) * 3 <= ROW_MAX) return d
+  if (utf8.encode(json).length + utf8.encode(d.drawn).length <= ROW_MAX) return d
+  return { drawn: '', undrawable: true, why: d.why === undefined ? 'row' : `${d.why},row` }
 }
 
 /** `decodeURI`, or the text as it is when it holds a percent sequence that isn't UTF-8 (then nothing decodes to it). */
