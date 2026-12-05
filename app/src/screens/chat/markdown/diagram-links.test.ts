@@ -141,6 +141,16 @@ describe('a figure Mermaid draws with a leaking address is a diagram the check r
     ['G1: the same, <!---> and <br/>', `flowchart LR\n  A["<!--->https://${H}/4815<br/>1623"] --> B[Done]`],
     ['G2: a reference with no semicolon beside a code, after <br/>', `flowchart LR\n  A["<br/>www.e.test/?d=4&#56#49;51623"] --> B[Done]`],
     ['G1: a comment closed by --!>, then a line break in the token', `flowchart LR\n  A["<!-- x --!>https://${H}/4815\n  1623"] --> B[Done]`],
+    // Fable's review of fad67445 (#974): what a tag or a mark hides beside a break (a tag left open ends at its label's
+    // end in the figure), and a number HTML reads with more digits than CommonMark does.
+    ['G3: a tag left open in one label, a break in the next label\'s scheme', `flowchart LR\n  A["<a x"] --- B["h\nttps:${H}/${NUMBER}"]`],
+    ['G3: a comment left open in one label, a later arrow', `flowchart LR\n  A["<!-- x"] --- B["h\nttps:${H}/${NUMBER}"] --> C`],
+    ['G3: a tag with an attribute after a break in the scheme', `flowchart LR\n  A["h\\n<a title='< y '>ttps:${H}/${NUMBER}"] --> B[Done]`],
+    ['G3: an element dropped with its text after a break in the scheme', `flowchart LR\n  A["h\n<title>x</title>ttps:${H}/${NUMBER}"] --> B[Done]`],
+    ['G3: a style line\'s semicolon and a flowchart\'s own \\n in the scheme', `flowchart LR\n  A["style:#h;tt\\nps://${H}/?d=${NUMBER}"] --> B[Done]`],
+    ['G4: a reference with more digits than CommonMark reads', `flowchart LR\n  A["<b>x</b> htt&#0000000112s://${H}/${NUMBER}"] --> B[Done]`],
+    ['G4: the same in hex', `flowchart LR\n  A["<b>x</b> htt&#x0000070s://${H}/${NUMBER}"] --> B[Done]`],
+    ['G4: a code with more digits beside a reference', `flowchart LR\n  A["<br/>www.e.test/?d=4&#56#00000049;51623"] --> B[Done]`],
   ])('%s', async (_, source) => {
     const lines = await drawnLines(source)
     expect(lines, 'Mermaid draws it').not.toBeNull()

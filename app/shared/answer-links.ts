@@ -216,7 +216,7 @@ const diagramCode = (_: string, code: string) => (/^\d+$/.test(code) ? numericRe
 /** A code as `decodeEntities` writes it back, for the browser to decode with the references around it. */
 const codeReference = (_: string, code: string) => (/^\d+$/.test(code) ? `&#${code};` : `&${code};`)
 /** A character reference as HTML reads it: a numeric one with or without its `;` (a label with a `<` in it is read as HTML). */
-const LOOSE_REFERENCES = /&(?:#(\d{1,7});?|#[xX]([0-9a-fA-F]{1,6});?|([A-Za-z0-9]{1,31});)/g
+const LOOSE_REFERENCES = /&(?:#(\d+);?|#[xX]([0-9a-fA-F]+);?|([A-Za-z0-9]{1,31});)/g
 /** A character reference's character (`decodedView`'s decoding), or the reference as written when it names nothing. */
 const referenceText = (whole: string, dec: string | undefined, hex: string | undefined, name: string | undefined) =>
   (name !== undefined ? decodeNamedCharacterReference(name) : numericReference(dec !== undefined ? Number.parseInt(dec, 10) : Number.parseInt(hex!, 16))) || whole
@@ -361,7 +361,7 @@ function labelEnds(run: string): { ends: number[]; over: boolean } {
  * through line breaks (`throughBreaks`). Mermaid draws a label's words in the figure, not the source, so these are read
  * beside the source itself (FEATURE_MAP.md S-26).
  */
-function diagramViews(text: string): { plain: string[]; views: string[]; broken: string[]; commented: boolean; apart: boolean } {
+function diagramViews(text: string): { plain: string[]; views: string[]; broken: string[]; rows: string[]; commented: boolean; apart: boolean } {
   const untagged = (view: string) => view.replace(DIAGRAM_DIRECTIVE, '').replace(/<br\s*\/?>/gi, '\n').replace(DIAGRAM_TAG, '')
   const readings = (source: string) => {
     const coded = source.replace(DIAGRAM_CODE, diagramCode).replace(DIAGRAM_MARKER, markerText)
@@ -381,8 +381,13 @@ function diagramViews(text: string): { plain: string[]; views: string[]; broken:
   // Read through a line break too: the figure draws an address broken over two rows as it draws one it wrapped itself.
   // Before the escapes too: they read a flowchart's own `\n` (`h\n<a>ttps:` draws `https:`) and a `\` that ends a row
   // (`https:\` then `e.test`) as escapes, and a label that isn't HTML draws a reference as written (`&#x2f4815`). A tag
-  // it doesn't list removes the diagram (`unreadable`), so a reading that keeps the tags adds nothing.
+  // it doesn't list makes the diagram `unreadable`; its rows are then also read with the tags left in (`rows` below).
   const broken = [untagged(coded), untagged(referenced), cut, ...(apart ? [untagged(joined)] : [])]
+  // Where Mermaid drops what the views can't place (`unreadable`), the rows are read with it left in too: a tag left
+  // open ends at its label's end in the figure and at the next `>` here, hiding the labels between, and a mark Mermaid
+  // drops can stand beside a break. A scheme the rows show (`WEB`, `hiddenScheme`) removes the diagram.
+  const hard = unreadable(text, plain)
+  const rows = hard ? [coded, referenced, again, ...(apart ? [joined] : [])] : []
   // A comment line between a label's rows is gone before Mermaid reads the label: the rows around it are read as one too.
   // It is a comment in the source as written only (`#37;#37;` spells none), so it is taken out before anything is decoded.
   const lines = text.replace(/\r\n?/g, '\n')
@@ -392,8 +397,9 @@ function diagramViews(text: string): { plain: string[]; views: string[]; broken:
     const without = readings(bare)
     broken.push(untagged(without.coded), untagged(without.referenced), without.cut)
     if (without.joined !== without.referenced) broken.push(untagged(without.joined))
+    if (hard) rows.push(without.coded, without.referenced, without.again, without.joined)
   }
-  return { plain, views: plain.flatMap(view => [view, view.replace(DIAGRAM_MARKUP, '')]), broken: [...new Set(broken.map(throughBreaks))], commented, apart }
+  return { plain, views: plain.flatMap(view => [view, view.replace(DIAGRAM_MARKUP, '')]), broken: [...new Set(broken.map(throughBreaks))], rows: [...new Set(rows.map(view => throughBreaks(view.replace(DIAGRAM_DIRECTIVE, ''))))], commented, apart }
 }
 /**
  * Inline markup the chat draws nothing for: emphasis and strikethrough marks, an autolink's brackets, and a code span's
@@ -891,7 +897,9 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
         // Each character is read about 75 times: 27 passes build the readings (each read through breaks takes about
         // four), 17 test them for the web, 15 read the scheme (5 readings, 3 words), and about 16 are the unreadable tests.
         charge(75 * node.value.length)
-        const { plain, views, broken, commented, apart } = diagramViews(node.value)
+        const { plain, views, broken, rows, commented, apart } = diagramViews(node.value)
+        // An unreadable diagram has its rows read with the tags left in: built (5), tested (4).
+        if (rows.length > 0) charge(9 * rows.length * node.value.length)
         // A diagram whose codes read apart from its references has a sixth reading: built through breaks (7), tested for
         // the web (3), its scheme read (3), and the unreadable tests (3).
         if (apart) charge(16 * node.value.length)
@@ -938,7 +946,7 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
         }
         // Where Mermaid's order or HTML's parser decides what is drawn, the diagram can't be read: it is removed (fail
         // closed) rather than read one more way.
-        if (plain.some(hiddenScheme) || gluedDirective(node.value) || ([...views, ...broken].some(view => WEB.test(view)) && unreadable(node.value, plain))) {
+        if (plain.some(hiddenScheme) || gluedDirective(node.value) || rows.some(row => WEB.test(row) || hiddenScheme(row)) || ([...views, ...broken].some(view => WEB.test(view)) && unreadable(node.value, plain))) {
           forms.push({ text: node.value, url: null })
         }
         placeAt(a, b, forms)
