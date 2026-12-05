@@ -27,9 +27,13 @@ export function atEndOf(vp: HTMLElement): boolean {
  * `holdView` when something opens, so the view holds instead of following it down); on again when, at rest, the view is
  * at the very end (the reader scrolled there, Jump to latest took them there, or the answer ended with them there).
  */
+/** How long after an answer's turn the browser's scroll anchoring stays off: the fold and a late figure settle by then. */
+export const ANCHOR_SETTLE_MS = 1500
+
 export function FollowGate({ hold, viewport, setFollow }: { hold: boolean; viewport: RefObject<HTMLDivElement | null>; setFollow: (on: boolean) => void }) {
   const holding = useRef(hold)
   const was = useRef(hold)
+  const anchorTimer = useRef(0)
   useLayoutEffect(() => {
     holding.current = hold
     const rose = hold && !was.current, fell = !hold && was.current
@@ -37,9 +41,12 @@ export function FollowGate({ hold, viewport, setFollow }: { hold: boolean; viewp
     const vp = viewport.current
     if (!vp) throw new Error('FollowGate: the thread has no scroll box.')
     // While an answer is live the browser must not move the view: its scroll anchoring kept the live row's status line in
-    // place and scrolled down with a Retry's notes and table. At rest it keeps the reader's place when rows above grow
-    // (diagrams drawing, lazy images, earlier messages rendering after Message Scroller's one-shot restore).
-    vp.style.overflowAnchor = hold ? 'none' : ''
+    // place and scrolled down with a Retry's notes and table (and with the layout at the turn's end). At rest it keeps the
+    // reader's place when rows above grow (diagrams drawing, lazy images, earlier messages rendering after Message
+    // Scroller's one-shot restore): it comes back ANCHOR_SETTLE_MS after the turn, once the fold and late figures are in.
+    window.clearTimeout(anchorTimer.current)
+    if (hold) vp.style.overflowAnchor = 'none'
+    else if (fell) anchorTimer.current = window.setTimeout(() => { vp.style.overflowAnchor = '' }, ANCHOR_SETTLE_MS)
     if (rose) {
       setFollow(false)
       // Following left on from before the answer (the reader was at the end) is Message Scroller's mode, not its prop:

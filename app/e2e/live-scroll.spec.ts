@@ -191,7 +191,7 @@ test('Retry from the bottom after a stopped answer: the new answer is not follow
 
 // At rest the browser's scroll anchoring keeps the reader's place when rows above them grow (a diagram drawing, a lazy
 // image loading, earlier messages rendering after Message Scroller's one-shot restore). It's off only while an answer is
-// live. It would fail if the thread's viewport had anchoring off at rest: the text the reader is on slides down.
+// live and for a moment after it. It would fail if the thread's viewport had anchoring off at rest: the text the reader is on slides down.
 test('at rest, a row above the reader growing does not move the text they are reading', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 560 })
   await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
