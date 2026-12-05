@@ -1,0 +1,371 @@
+#!/usr/bin/env node
+// The CI scorecard and the flake ledger (codebase health round, CH-80 and CH-07). Read-only on GitHub except where the
+// ledger is told to write issues. Every number comes from GitHub's own records of ci.yml runs (`gh api`), measured the
+// way the round's baseline was (verify/audits, the Astra report's "What the runs actually cost"):
+//   - push to green: the run's creation to the end of its `ci` job, for a successful run. GitHub has no record of the
+//     push itself; the run is created seconds after it.
+//   - job-minutes: the sum of every job's own duration (started to completed), before billing rounding.
+//   - runner wait: a job's queue time (created to started). A run's wait is its longest job wait, since its `ci` can't
+//     finish before that job starts.
+//   - p50 and p90: nearest rank.
+//   - a run's kind: full (every suite job ran), fast (the fast job ran: a fleet or draft PR), docs (every suite job
+//     skipped), or other (cancelled before the suite jobs, or a layout this script doesn't know).
+//   - a failed merge-queue group: a merge_group run that concluded failure, over those that concluded success or failure.
+//
+// Commands (in app/, `gh` signed in; GITHUB_REPOSITORY or --repo names the repo):
+//   scorecard --since <YYYY-MM-DD> --until <YYYY-MM-DD> [--markdown <file>] [--json <file>] [--cache <dir>]
+//       every ci.yml run created in the window (UTC days, both included)
+//   ledger --since <YYYY-MM-DD> --until <YYYY-MM-DD> [--markdown <file>] [--json <file>] [--cache <dir>] [--write-issues]
+//       every failed merge-queue group in the window: its first failed job and step, the tests that failed (from the
+//       failed jobs' logs) with any property seed and path, and what happened next to its PR: requeued unchanged and
+//       passed (a flake or infra, unless a person finds otherwise), changed before it passed (a real catch or a fix),
+//       not passed yet, or unknown PR head (no run of the PR before the group). With --write-issues (the scheduled job
+//       only), one open issue per test that failed in a group requeued unchanged, labelled `flake`; a second hit within
+//       7 days adds `flake-due` and a comment naming the owner (the test's area) and the due date (that day: VERIFY.md
+//       §4, a second flake is fixed the same day).
+import { execFileSync } from 'node:child_process'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+class UsageError extends Error {}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Pure parts (tested in ci-scorecard.test.mjs).
+
+const MIN = 60_000
+const minutes = (a, b) => (Date.parse(b) - Date.parse(a)) / MIN
+
+/** Nearest-rank percentile; undefined for no values. */
+export function percentile(values, p) {
+  if (!values.length) return undefined
+  const sorted = [...values].sort((x, y) => x - y)
+  return sorted[Math.max(0, Math.ceil((p / 100) * sorted.length) - 1)]
+}
+
+// The suite jobs by name (a matrix job's name carries its leg or shard): every one runs on a full run and none on a
+// fleet or draft PR's fast run, except hub, runner and ignore-scripts, which run on both.
+const SUITE = [/^e2e \(\d\/\d\)$/, /^unit$/, /^test-build( \(.+\))?$/]
+const isSuite = name => SUITE.some(re => re.test(name))
+const ran = job => job.conclusion !== 'skipped' && job.started_at && job.completed_at
+
+/** One run in the scorecard's terms. `jobs` are the REST jobs of its latest attempt. */
+export function summarizeRun(run, jobs) {
+  const byName = new Map(jobs.map(j => [j.name, j]))
+  const suite = jobs.filter(j => isSuite(j.name))
+  const fast = byName.get('fast')
+  let kind = 'other'
+  if (fast && ran(fast)) kind = 'fast'
+  else if (suite.length && suite.every(j => j.conclusion === 'skipped')) kind = 'docs'
+  else if (suite.length && suite.every(ran)) kind = 'full'
+  const ranJobs = jobs.filter(ran)
+  const ci = byName.get('ci')
+  const durations = ranJobs.map(j => ({ name: j.name, min: minutes(j.started_at, j.completed_at) }))
+  const slowest = durations.filter(d => d.name !== 'ci').sort((a, b) => b.min - a.min)[0]
+  // The unit suite's step, wherever it ran (its own job since #951, inside e2e (4/4) before).
+  const unitStep = ranJobs.flatMap(j => j.name === 'fast' ? [] : (j.steps ?? []).filter(s => /npm run test:unit/.test(s.name) && s.conclusion !== 'skipped' && s.started_at && s.completed_at))[0]
+  return {
+    id: run.id,
+    event: run.event,
+    conclusion: run.conclusion,
+    attempt: run.run_attempt,
+    created: run.created_at,
+    kind,
+    green: run.conclusion === 'success' && ci && ran(ci) ? minutes(run.created_at, ci.completed_at) : undefined,
+    jobMinutes: durations.reduce((s, d) => s + d.min, 0),
+    wait: ranJobs.length ? Math.max(...ranJobs.map(j => minutes(j.created_at, j.started_at))) : undefined,
+    slowest,
+    unitStep: unitStep ? minutes(unitStep.started_at, unitStep.completed_at) : undefined,
+    failedJob: firstFailed(jobs),
+  }
+}
+
+/** The first job (by completion) that failed, and its first failed step. */
+function firstFailed(jobs) {
+  const failed = jobs.filter(j => j.conclusion === 'failure' && j.name !== 'ci').sort((a, b) => Date.parse(a.completed_at) - Date.parse(b.completed_at))[0]
+  if (!failed) return undefined
+  const step = (failed.steps ?? []).find(s => s.conclusion === 'failure')
+  return { id: failed.id, name: failed.name, step: step?.name }
+}
+
+const round = x => (x === undefined ? undefined : Math.round(x * 10) / 10)
+
+/** The scorecard of summarized runs (cancelled runs carry no jobs: `summarizeRun` isn't needed for them). */
+export function scorecard(runs) {
+  const events = {}
+  for (const event of [...new Set(runs.map(r => r.event))].sort()) {
+    const all = runs.filter(r => r.event === event)
+    const done = all.filter(r => r.conclusion === 'success' || r.conclusion === 'failure')
+    const full = done.filter(r => r.kind === 'full')
+    const greenFull = full.filter(r => r.green !== undefined)
+    const fast = done.filter(r => r.kind === 'fast')
+    const slow = full.map(r => r.slowest).filter(Boolean)
+    const slowNames = Object.entries(slow.reduce((m, s) => ({ ...m, [s.name]: (m[s.name] ?? 0) + 1 }), {})).sort((a, b) => b[1] - a[1])
+    const unit = full.map(r => r.unitStep).filter(x => x !== undefined)
+    events[event] = {
+      runs: all.length,
+      success: all.filter(r => r.conclusion === 'success').length,
+      failure: all.filter(r => r.conclusion === 'failure').length,
+      cancelled: all.filter(r => r.conclusion === 'cancelled').length,
+      cancelledShare: all.length ? round((100 * all.filter(r => r.conclusion === 'cancelled').length) / all.length) : undefined,
+      greenFullRuns: greenFull.length,
+      greenP50: round(percentile(greenFull.map(r => r.green), 50)),
+      greenP90: round(percentile(greenFull.map(r => r.green), 90)),
+      waitP50: round(percentile(done.map(r => r.wait).filter(x => x !== undefined), 50)),
+      waitP90: round(percentile(done.map(r => r.wait).filter(x => x !== undefined), 90)),
+      jobMinutesFullP50: round(percentile(full.map(r => r.jobMinutes), 50)),
+      fastRuns: fast.length,
+      jobMinutesFastP50: round(percentile(fast.map(r => r.jobMinutes), 50)),
+      slowestJobP50: round(percentile(slow.map(s => s.min), 50)),
+      slowestJobMost: slowNames[0] ? `${slowNames[0][0]} (${slowNames[0][1]} of ${slow.length})` : undefined,
+      unitStepP50: round(percentile(unit, 50)),
+      unitStepP90: round(percentile(unit, 90)),
+      failedGroupShare: event === 'merge_group' && done.length ? round((100 * done.filter(r => r.conclusion === 'failure').length) / done.length) : undefined,
+    }
+  }
+  return events
+}
+
+// An ANSI colour code (ESC [ ... m), built so the source holds no control character. `gh run view --log-failed` prints the
+// ESC as the two characters `^[`.
+const ANSI = new RegExp(`(?:${String.fromCharCode(27)}|\\^\\[)\\[[0-9;]*m`, 'g')
+// `gh run view --log-failed` lines: job, step and time before the text.
+const logText = line => line.split('\t').at(-1).replace(/^\uFEFF/, '').replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/, '').replace(ANSI, '')
+const dropSeed = title => title.replace(/ \(with seed=-?\d+\)/g, '').trim()
+
+/**
+ * The failed tests in a failed job's log, in order, each once: Playwright's numbered failure list (`1) [api] ›
+ * e2e/api/x.spec.ts:10:5 › title`), Vitest's FAIL lines (`FAIL |server| server/x.test.ts > d > title`) and the file
+ * an unhandled error came from, with the fast-check seed and path the failure printed (`seed: -1, path: "1:2"`), if any.
+ */
+export function parseFailures(log) {
+  const out = new Map()
+  let current
+  for (const raw of log.split('\n')) {
+    const line = logText(raw)
+    const pw = /^\s*\d+\) \[([^\]]+)\] › (\S+?):\d+:\d+ › (.+?)\s*─*\s*$/.exec(line)
+    // Vitest names the project `|server|` without colour and as a coloured badge (` server `, plain once stripped) with it.
+    const vt = /^\s*(?:FAIL|×|✗)\s+(?:\|([^|]+)\|\s+|([\w-]+)\s+(?=\S+\.test\.))?(\S+\.test\.[cm]?[jt]sx?) > (.+?)(?:\s+\d+ms)?\s*$/.exec(line)
+    // An unhandled error fails the run with every test passed; Vitest names the file it came from.
+    const un = /^This error originated in "(\S+)" test file/.exec(line)
+    if (pw || vt || un) {
+      const [project, file, title] = pw ? [pw[1], pw[2].replace(/^app\//, ''), pw[3]] : vt ? [vt[1] ?? vt[2] ?? '', vt[3], vt[4]] : ['', un[1], '(an unhandled error)']
+      const id = `[${project}] ${file} › ${dropSeed(title)}`
+      current = out.get(id) ?? { id, project, file, title: dropSeed(title), seed: undefined, path: undefined }
+      out.set(id, current)
+      continue
+    }
+    const fc = /seed: (-?\d+), path: "([^"]+)"/.exec(line)
+    if (fc && current && current.seed === undefined) Object.assign(current, { seed: Number(fc[1]), path: fc[2] })
+  }
+  return [...out.values()]
+}
+
+/** The test's area, the ledger's owner (the implementing subsystem, not a person). */
+export function areaOf(file) {
+  const m = /^(e2e\/(?:api|real|smoke)|e2e|server\/[^/]+|hub|runner|evals|ops|scripts|shared|src)\b/.exec(file.replace(/^app\//, ''))
+  return m ? m[1] : 'unknown'
+}
+
+const QUEUE_PR = /^gh-readonly-queue\/[^/]+\/pr-(\d+)-/
+/** The PR a merge-queue run tests, from its branch (`gh-readonly-queue/main/pr-<n>-<base sha>`). */
+export const queuedPr = run => Number(QUEUE_PR.exec(run.head_branch)?.[1]) || undefined
+/**
+ * What happened to a failed group's PR next. `queueRuns` are every merge_group run, `prRuns` that PR's own pull_request
+ * runs (created_at, head_sha): its head when the group failed is the last one created before it, and a run on another
+ * head before the PR's next passing group means it changed.
+ */
+export function nextForPr(failed, queueRuns, prRuns) {
+  const pr = queuedPr(failed)
+  if (!pr) return { pr: undefined, outcome: 'unknown PR' }
+  const t = Date.parse(failed.created_at)
+  const forPr = [...prRuns].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
+  const headAt = [...forPr].reverse().find(r => Date.parse(r.created_at) <= t)?.head_sha
+  const passed = queueRuns
+    .filter(r => queuedPr(r) === pr && r.conclusion === 'success' && Date.parse(r.created_at) > t)
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))[0]
+  if (!passed) return { pr, outcome: 'not passed yet' }
+  if (!headAt) return { pr, outcome: 'unknown PR head', passedRun: passed.id }
+  const changed = forPr.some(r => Date.parse(r.created_at) > t && Date.parse(r.created_at) < Date.parse(passed.created_at) && r.head_sha !== headAt)
+  return { pr, outcome: changed ? 'changed before it passed' : 'requeued unchanged and passed', passedRun: passed.id }
+}
+
+const fmt = x => (x === undefined ? 'n/a' : String(x))
+export function scorecardMarkdown(card, { since, until }) {
+  const rows = [
+    ['Runs (success / failure / cancelled)', e => `${e.runs} (${e.success} / ${e.failure} / ${e.cancelled})`],
+    ['Cancelled share', e => `${fmt(e.cancelledShare)}%`],
+    ['Push to green, p50 / p90 (min, green full runs)', e => `${fmt(e.greenP50)} / ${fmt(e.greenP90)} (${e.greenFullRuns} runs)`],
+    ['Runner wait, p50 / p90 (min, longest job wait per run)', e => `${fmt(e.waitP50)} / ${fmt(e.waitP90)}`],
+    ['Job-minutes per full run, p50', e => fmt(e.jobMinutesFullP50)],
+    ['Job-minutes per fast run (fleet or draft PR), p50', e => `${fmt(e.jobMinutesFastP50)} (${e.fastRuns} runs)`],
+    ['Slowest job, p50 (min) and most often', e => `${fmt(e.slowestJobP50)}, ${fmt(e.slowestJobMost)}`],
+    ['Unit test step, p50 / p90 (min)', e => `${fmt(e.unitStepP50)} / ${fmt(e.unitStepP90)}`],
+    ['Failed queue groups', e => (e.failedGroupShare === undefined ? 'n/a' : `${e.failedGroupShare}% (${e.failure} of ${e.success + e.failure})`)],
+  ]
+  const events = Object.keys(card)
+  return [
+    `### CI scorecard, ${since} to ${until} (UTC, ci.yml runs by creation)`, '',
+    `| Measure | ${events.join(' | ')} |`, `|---|${events.map(() => '---:').join('|')}|`,
+    ...rows.map(([label, f]) => `| ${label} | ${events.map(e => f(card[e])).join(' | ')} |`), '',
+  ].join('\n')
+}
+
+export function ledgerMarkdown(groups, { since, until }) {
+  const lines = [`### Failed merge-queue groups, ${since} to ${until}: ${groups.length}`, '', '| Run | PR | First failed job (step) | Failed tests | Next |', '|---|---|---|---|---|']
+  for (const g of groups) {
+    const tests = g.tests.length ? g.tests.map(t => `\`${t.id}\`${t.seed !== undefined ? ` seed ${t.seed} path ${t.path}` : ''}`).join('<br>') : '(no test named in the log)'
+    lines.push(`| [${g.id}](${g.url}) | ${g.pr ? `#${g.pr}` : 'n/a'} | ${g.failedJob ? `${g.failedJob.name} (${g.failedJob.step ?? 'n/a'})` : 'n/a'} | ${tests} | ${g.outcome} |`)
+  }
+  const by = o => groups.filter(g => g.outcome === o).length
+  lines.push('', `Requeued unchanged and passed: ${by('requeued unchanged and passed')}. Changed before it passed: ${by('changed before it passed')}. Not passed yet: ${by('not passed yet')}. Unknown PR head: ${by('unknown PR head')}.`, '')
+  return lines.join('\n')
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// GitHub reads (gh api) and the ledger's writes.
+
+function gh(args, { input } = {}) {
+  return execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, input, stdio: ['pipe', 'pipe', 'inherit'] })
+}
+const lines = text => text.split('\n').filter(Boolean).map(l => JSON.parse(l))
+
+function days(since, until) {
+  const out = []
+  for (let d = Date.parse(`${since}T00:00:00Z`); d <= Date.parse(`${until}T00:00:00Z`); d += 86_400_000) out.push(new Date(d).toISOString().slice(0, 10))
+  if (!out.length) throw new UsageError(`--since ${since} is after --until ${until}`)
+  return out
+}
+
+/** Every ci.yml run created in the window, one day per query (a filtered list stops at 1,000 results). */
+function listRuns(repo, since, until, event) {
+  const runs = []
+  for (const day of days(since, until)) {
+    const q = `created=${day}&per_page=100${event ? `&event=${event}` : ''}`
+    const got = lines(gh(['api', '--paginate', `repos/${repo}/actions/workflows/ci.yml/runs?${q}`, '--jq', '.workflow_runs[] | {id, event, status, conclusion, created_at, run_attempt, head_branch, head_sha, html_url, pull_requests: [.pull_requests[]? | {number}]}']))
+    if (got.length >= 1000) throw new UsageError(`${day}: 1,000 runs or more in a day, past what one query lists`)
+    runs.push(...got)
+  }
+  return runs
+}
+
+function jobsOf(repo, run, cache) {
+  const file = cache && path.join(cache, `jobs-${run.id}-${run.run_attempt}.json`)
+  if (file && existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'))
+  const jobs = lines(gh(['api', '--paginate', `repos/${repo}/actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`, '--jq', '.jobs[] | {id, name, conclusion, created_at, started_at, completed_at, steps: [.steps[]? | {name, conclusion, started_at, completed_at}]}']))
+  if (file) writeFileSync(file, JSON.stringify(jobs))
+  return jobs
+}
+
+/**
+ * A PR's pull_request runs of ci.yml, by its head branch: a run's `pull_requests` list is empty once its PR is merged, so
+ * it can't name the PR. Cached by PR (its runs, read once the ledger looks at it, don't change after it merged).
+ */
+function prRunsOf(repo, pr, cache) {
+  const file = cache && path.join(cache, `pr-runs-${pr}.json`)
+  if (file && existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'))
+  const branch = gh(['api', `repos/${repo}/pulls/${pr}`, '--jq', '.head.ref']).trim()
+  if (!branch) throw new Error(`PR #${pr} has no head branch`)
+  const runs = lines(gh(['api', '--paginate', `repos/${repo}/actions/workflows/ci.yml/runs?event=pull_request&branch=${encodeURIComponent(branch)}&per_page=100`, '--jq', '.workflow_runs[] | {id, created_at, head_sha}']))
+  if (file) writeFileSync(file, JSON.stringify(runs))
+  return runs
+}
+
+function failedLog(repo, run, cache) {
+  const file = cache && path.join(cache, `log-failed-${run.id}-${run.run_attempt}.txt`)
+  if (file && existsSync(file)) return readFileSync(file, 'utf8')
+  const log = gh(['run', 'view', String(run.id), '--repo', repo, '--attempt', String(run.run_attempt), '--log-failed'])
+  if (file) writeFileSync(file, log)
+  return log
+}
+
+const MARK = id => `<!-- flake-id: ${Buffer.from(id).toString('base64url')} -->`
+const HIT = runId => `<!-- flake-hit: ${runId} -->`
+
+/** One open `flake` issue per test; a comment per new hit; `flake-due` on a second hit within 7 days. */
+function writeIssues(repo, groups, log) {
+  for (const label of [['flake', 'A test failed a merge-queue group that later passed unchanged (CI scorecard)'], ['flake-due', 'A second flake within 7 days: fix it today (VERIFY.md §4)']]) {
+    gh(['label', 'create', label[0], '--repo', repo, '--description', label[1], '--force'])
+  }
+  const open = JSON.parse(gh(['issue', 'list', '--repo', repo, '--label', 'flake', '--state', 'open', '--limit', '200', '--json', 'number,title,body']))
+  const hits = groups.filter(g => g.outcome === 'requeued unchanged and passed').flatMap(g => g.tests.map(t => ({ t, g })))
+  for (const { t, g } of hits) {
+    const mark = MARK(t.id)
+    let issue = open.find(i => i.body?.includes(mark))
+    const hitLine = `${HIT(g.id)}\nFailed merge-queue group [${g.id}](${g.url}) on ${g.created.slice(0, 10)} (PR #${g.pr}), passed unchanged in run ${g.passedRun}.${t.seed !== undefined ? ` Seed ${t.seed}, path "${t.path}".` : ''}`
+    if (!issue) {
+      const body = `${mark}\nFlaky test: \`${t.id}\`\nArea (owner): ${areaOf(t.file)}\n\n${hitLine}\n\nOpened by the CI scorecard's flake ledger (app/scripts/ci-scorecard.mjs). A second hit within 7 days makes it due that day.`
+      const url = gh(['issue', 'create', '--repo', repo, '--title', `Flaky: ${t.id}`.slice(0, 250), '--label', 'flake', '--body', body]).trim()
+      log(`opened ${url} for ${t.id}`)
+      open.push({ number: Number(url.split('/').at(-1)), title: t.id, body })
+      continue
+    }
+    const comments = JSON.parse(gh(['issue', 'view', String(issue.number), '--repo', repo, '--json', 'comments'])).comments.map(c => c.body)
+    if (issue.body.includes(HIT(g.id)) || comments.some(c => c.includes(HIT(g.id)))) continue
+    const earlier = [issue.body, ...comments].flatMap(b => [...b.matchAll(/on (\d{4}-\d\d-\d\d) \(PR/g)].map(m => m[1]))
+    const second = earlier.some(d => Math.abs(Date.parse(g.created) - Date.parse(`${d}T00:00:00Z`)) <= 7 * 86_400_000)
+    const due = second ? `\n\nSecond hit within 7 days. Owner: ${areaOf(t.file)}. Due: ${g.created.slice(0, 10)} (VERIFY.md §4: fixed that day, in its own PR, proven with 20 repeats).` : ''
+    gh(['issue', 'comment', String(issue.number), '--repo', repo, '--body', hitLine + due])
+    if (second) gh(['issue', 'edit', String(issue.number), '--repo', repo, '--add-label', 'flake-due'])
+    log(`hit on #${issue.number} for ${t.id}${second ? ' (due)' : ''}`)
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+
+function args(argv) {
+  const o = { _: [] }
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]
+    if (a === '--write-issues') { o.writeIssues = true; continue }
+    if (!a.startsWith('--')) { o._.push(a); continue }
+    if (argv[i + 1] === undefined) throw new UsageError(`${a} needs a value`)
+    o[a.slice(2)] = argv[++i]
+  }
+  for (const k of ['since', 'until']) if (!/^\d{4}-\d\d-\d\d$/.test(o[k] ?? '')) throw new UsageError(`--${k} YYYY-MM-DD is required`)
+  o.repo ??= process.env.GITHUB_REPOSITORY
+  if (!o.repo) throw new UsageError('--repo owner/name (or GITHUB_REPOSITORY) is required')
+  if (o.cache) mkdirSync(o.cache, { recursive: true })
+  return o
+}
+
+function emit(o, md, data, log) {
+  if (o.markdown) writeFileSync(o.markdown, md)
+  if (o.json) writeFileSync(o.json, JSON.stringify(data, null, 2) + '\n')
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n')
+  log(md)
+}
+
+export function main(argv, log = console.log) {
+  const [cmd, ...rest] = argv
+  if (cmd === 'scorecard') {
+    const o = args(rest)
+    const runs = listRuns(o.repo, o.since, o.until).filter(r => r.status === 'completed')
+    const summaries = runs.map(r => (r.conclusion === 'success' || r.conclusion === 'failure' ? summarizeRun(r, jobsOf(o.repo, r, o.cache)) : { id: r.id, event: r.event, conclusion: r.conclusion }))
+    const card = scorecard(summaries)
+    emit(o, scorecardMarkdown(card, o), { window: { since: o.since, until: o.until }, card, runs: summaries }, log)
+    return 0
+  }
+  if (cmd === 'ledger') {
+    const o = args(rest)
+    const queue = listRuns(o.repo, o.since, o.until, 'merge_group').filter(r => r.status === 'completed')
+    const groups = queue.filter(r => r.conclusion === 'failure').sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)).map(r => {
+      const jobs = jobsOf(o.repo, r, o.cache)
+      return { id: r.id, url: r.html_url, created: r.created_at, failedJob: firstFailed(jobs), tests: parseFailures(failedLog(o.repo, r, o.cache)), ...nextForPr(r, queue, queuedPr(r) ? prRunsOf(o.repo, queuedPr(r), o.cache) : []) }
+    })
+    emit(o, ledgerMarkdown(groups, o), { window: { since: o.since, until: o.until }, finished: queue.filter(r => r.conclusion === 'success' || r.conclusion === 'failure').length, groups }, log)
+    if (o.writeIssues) writeIssues(o.repo, groups, log)
+    return 0
+  }
+  throw new UsageError('usage: ci-scorecard.mjs scorecard|ledger --since YYYY-MM-DD --until YYYY-MM-DD (see the header)')
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  try {
+    process.exitCode = main(process.argv.slice(2))
+  } catch (e) {
+    if (!(e instanceof UsageError)) throw e
+    console.error(`ci-scorecard: ${e.message}`)
+    process.exitCode = 2
+  }
+}

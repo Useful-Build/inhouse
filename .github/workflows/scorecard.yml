@@ -1,0 +1,116 @@
+# The CI scorecard and the flake ledger (codebase health round, CH-07; the method is app/scripts/ci-scorecard.mjs's
+# header). Never part of ci, never a required check, never runs PR code: scheduled and dispatched runs check out main.
+# - scorecard (Mondays, and on dispatch): the last 7 full UTC days of ci.yml runs by event. Push to green p50 and p90,
+#   runner wait, job-minutes per full and per fast run, cancelled share, slowest job, unit step, failed queue groups. In
+#   the job summary and the `scorecard` artifact (JSON per run). Reads only.
+# - ledger (daily, and on dispatch): every failed merge-queue group of the last 14 days, its first failed job and the
+#   tests its failed logs name, with seed and path, and what its PR did next. One open `flake` issue per test that
+#   failed in a group its PR requeued unchanged and passed; a second hit within 7 days adds `flake-due` with the owner
+#   (the test's area) and the due date. Its only write is those issues and labels.
+# Dispatch with since and until (YYYY-MM-DD, UTC, both included) to measure another window, for example a phase's week
+# (CH-81). A dispatched ledger writes issues only with write_issues=true.
+# GITHUB_TOKEN allows 1,000 API requests an hour: a week of ci runs is about 1,150 runs and 650 job lists.
+name: scorecard
+
+on:
+  schedule:
+    - cron: "17 5 * * 1" # scorecard and ledger, Mondays 05:17 UTC
+    - cron: "17 5 * * 0,2-6" # the ledger alone, every other day
+  workflow_dispatch:
+    inputs:
+      since:
+        description: First day (YYYY-MM-DD, UTC). Empty is 7 days ago for the scorecard, 14 for the ledger.
+        required: false
+        type: string
+        default: ""
+      until:
+        description: Last day (YYYY-MM-DD, UTC). Empty is yesterday.
+        required: false
+        type: string
+        default: ""
+      write_issues:
+        description: The ledger opens and updates flake issues
+        required: false
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: scorecard
+  cancel-in-progress: false
+
+jobs:
+  scorecard:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '17 5 * * 1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: app/.nvmrc
+      - name: The scorecard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SINCE: ${{ inputs.since }}
+          UNTIL: ${{ inputs.until }}
+        run: |
+          since="${SINCE:-$(date -u -d '7 days ago' +%F)}"
+          until="${UNTIL:-$(date -u -d 'yesterday' +%F)}"
+          mkdir -p "$RUNNER_TEMP/scorecard"
+          node scripts/ci-scorecard.mjs scorecard --since "$since" --until "$until" --json "$RUNNER_TEMP/scorecard/scorecard.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scorecard
+          path: ${{ runner.temp }}/scorecard
+          if-no-files-found: error
+          retention-days: 90
+
+  ledger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: app/.nvmrc
+      - name: The flake ledger
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SINCE: ${{ inputs.since }}
+          UNTIL: ${{ inputs.until }}
+          # A scheduled run writes issues; a dispatched one only when asked.
+          WRITE: ${{ github.event_name == 'schedule' || inputs.write_issues }}
+        run: |
+          since="${SINCE:-$(date -u -d '14 days ago' +%F)}"
+          until="${UNTIL:-$(date -u -d 'yesterday' +%F)}"
+          mkdir -p "$RUNNER_TEMP/ledger"
+          write=()
+          [ "$WRITE" = true ] && write=(--write-issues)
+          node scripts/ci-scorecard.mjs ledger --since "$since" --until "$until" --json "$RUNNER_TEMP/ledger/ledger.json" "${write[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ledger
+          path: ${{ runner.temp }}/ledger
+          if-no-files-found: error
+          retention-days: 90
