@@ -1,0 +1,49 @@
+{
+ "row": {
+  "caseId": "R03",
+  "cat": "recall",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "You like the weekly sales summary on Mondays at 7:30, as bullet points. That com",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 5418,
+   "cacheReadTokens": 29759,
+   "outputTokens": 151,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_y7h5pjvXSrgLgmj4K3_TIg",
+  "askedAs": "eval-47527465566-1-r03-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 5418,
+   "cacheReadTokens": 29759,
+   "outputTokens": 151,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "You like the weekly sales summary on Mondays at 7:30, as bullet points. That com",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "c4517b118fe3cc698a310f2c55798acfefb6a37f3ecf80df18891ce638d444a6",
+    "inputExcerpt": "{\"query\":\"sales summary\"}"
+   }
+  ]
+ }
+}

@@ -60,7 +60,7 @@ async function agentSays(request: APIRequestContext, who: Actor, chatId: string,
   return text
 }
 
-test('a lone question waits across a container restart, and the answer resumes the turn with the option chosen', async ({ request }) => {
+test('a lone question waits across a container restart, and the answer resumes the turn with the option chosen', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   test.setTimeout(420_000)
   const chatId = await createChat(request, dana)
@@ -85,7 +85,7 @@ test('a lone question waits across a container restart, and the answer resumes t
   expect((await call(request, dana, 'POST', `/api/questions/${q.id}/answer`, { json: { choice: QUESTION_ASKED.options[0] } })).status).toBe(409)
 })
 
-test('a question beside another call is not asked; the agent asks again on its own, and that one waits and resumes', async ({ request }) => {
+test('a question beside another call is not asked; the agent asks again on its own, and that one waits and resumes', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   test.setTimeout(300_000)
   const chatId = await createChat(request, dana)
@@ -121,7 +121,7 @@ async function ensureFastDefault(request: APIRequestContext): Promise<void> {
   expect(await read(), 'the default model reads back as Fast').toBe('Fast')
 }
 
-test("a routine's question goes to its creator's inbox with no chat; the run waits for the answer, then finishes", async ({ request }) => {
+test("a routine's question goes to its creator's inbox with no chat; the run waits for the answer, then finishes", { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   test.setTimeout(600_000)
   await ensureFastDefault(request)

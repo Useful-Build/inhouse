@@ -27,6 +27,10 @@ if (testConfigDate !== PIN_CHECKED_AGAINST) {
 // P8's backup, retention, export and deletion jobs (ops/{backup,retention,export,delete}) and C1's coverage of P3 to P5's
 // stores (ops/coverage) run in the Workers runtime.
 const OPS_JOB_TESTS = ['ops/{backup,retention,export,delete,coverage}/**/*.test.ts']
+// Both projects' first setup file: PROP_SEED=<integer> sets fast-check's global seed (build-support/prop-seed.ts), handed
+// over with `provide` below (each project's), so a run reads this run's value.
+const PROP_SEED = 'build-support/prop-seed.ts'
+const propSeed = process.env.PROP_SEED ?? ''
 const alias = {
   // The demo client entry, as in tsconfig.app.json; vite.config.ts picks it by mode.
   '@client': fileURLToPath(new URL('./src/agent/client.demo.ts', import.meta.url)),
@@ -80,9 +84,11 @@ export default defineConfig({
           // (P4, fleet/watch); vitest finds no suite in them.
           exclude: ['**/node_modules/**', ...OPS_JOB_TESTS, 'scripts/check-hub-build.test.mjs', 'scripts/check-hub-config.test.mjs'],
           environment: 'node',
+          // PROP_SEED replays the properties with one seed (targeted.yml's unit mode); a no-op when unset.
+          setupFiles: [PROP_SEED],
           // The contract suite's real target (src/agent/contract/targets.ts reads it with `inject`): the test build's
           // origin, set by e2e/support/test-build/serve.ts. Read here from the environment, so it can't be dropped on the way.
-          provide: { contractRealOrigin: process.env.CONTRACT_REAL_ORIGIN ?? '' },
+          provide: { contractRealOrigin: process.env.CONTRACT_REAL_ORIGIN ?? '', propSeed },
           // Node 24.11.1 has a V8 garbage-collector bug: a mark-compact pass crashes with SIGSEGV
           // (ClearStaleLeftTrimmedPointerVisitor) when it meets a baseline (Sparkplug) frame. The property tests hit it on long
           // strings (6 of 10 runs of 1000 cases). Turning Sparkplug off passed 8 of 8. CI runs Node 26; the flag is for local
@@ -120,7 +126,8 @@ export default defineConfig({
           name: 'server',
           // The Workers-pool leak probe (build-support/unhandled-errors.test.ts), collected only with INHOUSE_LEAK_PROBE=1.
           include: ['server/**/*.test.ts', ...OPS_JOB_TESTS, ...(process.env.INHOUSE_LEAK_PROBE === '1' ? ['build-support/leak-probe/*.workers-probe.ts'] : [])],
-          setupFiles: ['server/testing/apply-migrations.ts', 'server/testing/timer-throws.ts'],
+          setupFiles: [PROP_SEED, 'server/testing/apply-migrations.ts', 'server/testing/timer-throws.ts'],
+          provide: { propSeed },
         },
       },
     ],

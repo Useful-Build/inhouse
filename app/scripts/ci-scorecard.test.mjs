@@ -1,0 +1,153 @@
+// The CI scorecard's and flake ledger's pure parts (CH-07, CH-80), on runs, jobs and logs in GitHub's own shapes.
+import { describe, expect, test } from 'vitest'
+import { areaOf, issueText, ledgerMarkdown, nextForPr, parseFailures, percentile, scorecard, scorecardMarkdown, summarizeRun } from './ci-scorecard.mjs'
+
+const T0 = Date.parse('2026-12-04T10:00:00Z')
+const at = min => new Date(T0 + min * 60_000).toISOString()
+// A job queued at `queued`, started at `start`, done at `end` (minutes from the run's creation).
+const job = (name, queued, start, end, conclusion = 'success', steps = []) => ({ id: name.length, name, conclusion, created_at: at(queued), started_at: at(start), completed_at: at(end), steps })
+const skipped = name => ({ id: 0, name, conclusion: 'skipped', created_at: at(0), started_at: at(0), completed_at: at(0), steps: [] })
+const run = (id, event, conclusion) => ({ id, event, conclusion, run_attempt: 1, created_at: at(0) })
+
+const fullJobs = (wait = 0) => [
+  job('changes', 0, 0, 0.3),
+  ...[1, 2, 3, 4].map(n => job(`e2e (${n}/4)`, 0.3, 0.5 + wait, 10)),
+  job('unit', 0.3, 0.5, 9, 'success', [{ name: 'Run node --version && npm run test:unit', conclusion: 'success', started_at: at(1), completed_at: at(9) }]),
+  job('test-build (api)', 0.3, 0.5, 12), job('test-build (real)', 0.3, 0.5, 14),
+  job('hub', 0.3, 0.5, 2), job('runner', 0.3, 0.5, 7), job('ignore-scripts', 0.3, 0.5, 1),
+  skipped('fast'), job('ci', 14, 15, 15.2), job('pr-gates', 0, 0, 0.2),
+]
+
+describe('summarizeRun', () => {
+  test('a full run: green at the end of ci, job-minutes, the longest wait, the slowest job, the unit step', () => {
+    const s = summarizeRun(run(1, 'pull_request', 'success'), fullJobs(3))
+    expect(s).toMatchObject({ kind: 'full', green: 15.2, wait: 3.2, slowest: { name: 'test-build (real)' }, unitStep: 8 })
+    expect(s.jobMinutes).toBeCloseTo(0.3 + 4 * 6.5 + 8.5 + 11.5 + 13.5 + 1.5 + 6.5 + 0.5 + 0.2 + 0.2)
+  })
+  test('a fast run (a fleet or draft PR), a docs run, and a run cancelled before its suite', () => {
+    const fast = [job('changes', 0, 0, 0.3), ...['e2e (1/4)', 'unit', 'test-build (api)', 'test-build (real)'].map(skipped), job('fast', 0.3, 0.5, 6), job('hub', 0.3, 0.5, 2), job('ci', 6, 6.2, 6.3)]
+    expect(summarizeRun(run(2, 'pull_request', 'success'), fast).kind).toBe('fast')
+    const docs = [job('changes', 0, 0, 0.3), ...['e2e (1/4)', 'unit', 'test-build', 'fast', 'hub'].map(skipped), job('ci', 0.3, 0.5, 0.6)]
+    expect(summarizeRun(run(3, 'pull_request', 'success'), docs).kind).toBe('docs')
+    expect(summarizeRun(run(4, 'pull_request', 'failure'), [job('changes', 0, 0, 0.3, 'failure')]).kind).toBe('other')
+  })
+  test('the unit step inside e2e (4/4), before the unit job, and never a skipped one', () => {
+    const steps = n => [{ name: 'Run node --version && npm run test:unit', conclusion: n === 4 ? 'success' : 'skipped', started_at: at(n === 4 ? 1 : 0), completed_at: at(n === 4 ? 13 : 0) }]
+    const jobs = [job('changes', 0, 0, 0.3), ...[1, 2, 3, 4].map(n => job(`e2e (${n}/4)`, 0.3, 0.5, 19, 'success', steps(n))), job('test-build', 0.3, 0.5, 25), skipped('fast'), job('ci', 25, 25.1, 25.2)]
+    expect(summarizeRun(run(5, 'merge_group', 'success'), jobs).unitStep).toBe(12)
+  })
+  test('a failed run names its first failed job and step, never ci', () => {
+    const jobs = [job('unit', 0, 1, 9, 'failure', [{ name: 'npm ci', conclusion: 'success' }, { name: 'Run npm run test:unit', conclusion: 'failure' }]), job('test-build (api)', 0, 1, 12, 'failure'), job('ci', 12, 13, 13.1, 'failure')]
+    expect(summarizeRun(run(6, 'merge_group', 'failure'), jobs).failedJob).toEqual({ id: 4, name: 'unit', step: 'Run npm run test:unit' })
+  })
+})
+
+test('percentile is nearest rank', () => {
+  expect(percentile([5, 1, 4, 2, 3], 50)).toBe(3)
+  expect(percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 90)).toBe(9)
+  expect(percentile([7], 90)).toBe(7)
+  expect(percentile([], 50)).toBeUndefined()
+})
+
+describe('scorecard', () => {
+  const runs = [
+    summarizeRun(run(1, 'merge_group', 'success'), fullJobs(0)),
+    summarizeRun(run(2, 'merge_group', 'success'), fullJobs(10)),
+    summarizeRun(run(3, 'merge_group', 'failure'), fullJobs(0)),
+    summarizeRun(run(4, 'pull_request', 'success'), fullJobs(0)),
+    { id: 5, event: 'pull_request', conclusion: 'cancelled' },
+  ]
+  const card = scorecard(runs)
+  test('by event: counts, cancelled share, green p50 over green full runs, failed groups', () => {
+    expect(card.merge_group).toMatchObject({ runs: 3, success: 2, failure: 1, cancelled: 0, greenFullRuns: 2, greenP50: 15.2, failedGroupShare: 33.3, slowestJobMost: 'test-build (real) (3 of 3)', unitStepP50: 8 })
+    expect(card.pull_request).toMatchObject({ runs: 2, cancelledShare: 50, failedGroupShare: undefined })
+  })
+  test('the markdown has a column per event', () => {
+    const md = scorecardMarkdown(card, { since: '2026-11-29', until: '2026-12-05' })
+    expect(md).toContain('| Measure | merge_group | pull_request |')
+    expect(md).toContain('| Failed queue groups | 33.3% (1 of 3) | n/a |')
+  })
+})
+
+describe('parseFailures', () => {
+  // GitHub's logs carry a byte-order mark before the time at the start of a section.
+  const prefix = (job, line) => `${job}\tUNKNOWN STEP\t\uFEFF2026-12-04T10:00:00.0000000Z ${line}`
+  test('Playwright\'s numbered failures, each test once', () => {
+    const log = [
+      prefix('test-build (real)', '  ✘   12 [real-desktop] › e2e/real/team-request.spec.ts:8:1 › the second open (10.2s)'),
+      prefix('test-build (real)', '  1) [real-desktop] › e2e/real/team-request.spec.ts:8:1 › the second open ───────'),
+      prefix('test-build (real)', '  2) [real-desktop] › e2e/real/team-request.spec.ts:8:1 › the second open ───────'),
+    ].join('\n')
+    expect(parseFailures(log)).toEqual([{ id: '[real-desktop] e2e/real/team-request.spec.ts › the second open', project: 'real-desktop', file: 'e2e/real/team-request.spec.ts', title: 'the second open', seed: undefined, path: undefined }])
+  })
+  test('Vitest FAIL lines with ANSI colours, the seed dropped from the id and taken from the failure', () => {
+    const log = [
+      prefix('unit', '\u001b[31m FAIL \u001b[39m |server| server/egress/mcp-writes.test.ts > writes > a clean value is allowed (with seed=-1783233599)'),
+      prefix('unit', 'Error: Property failed after 90 tests'),
+      prefix('unit', '{ seed: -1783233599, path: "89:0:0:0:84:84", endOnFailure: true }'),
+      prefix('unit', ' FAIL  |node| src/ui/agent/follow-end.test.ts > follow-end > ends'),
+      prefix('unit', ' FAIL  |server| server/egress/mcp-writes.test.ts > writes > a clean value is allowed (with seed=-1783233599)'),
+    ].join('\n')
+    expect(parseFailures(log)).toEqual([
+      { id: '[server] server/egress/mcp-writes.test.ts › writes > a clean value is allowed', project: 'server', file: 'server/egress/mcp-writes.test.ts', title: 'writes > a clean value is allowed', seed: -1783233599, path: '89:0:0:0:84:84' },
+      { id: '[node] src/ui/agent/follow-end.test.ts › follow-end > ends', project: 'node', file: 'src/ui/agent/follow-end.test.ts', title: 'follow-end > ends', seed: undefined, path: undefined },
+    ])
+  })
+  test('Vitest\'s coloured project badge, as CI prints it, and an unhandled error\'s file', () => {
+    const E = '^[' // as `gh run view --log-failed` prints ESC
+    const log = [
+      prefix('unit', `${E}[41m${E}[1m FAIL ${E}[22m${E}[49m ${E}[30m${E}[42m server ${E}[49m${E}[39m server/do/brand-agent/typed-links.test.ts${E}[2m > ${E}[22mlinks${E}[2m > ${E}[22mare drawn once`),
+      prefix('unit', 'This error originated in "src/state/derive.first-day.test.ts" test file. It doesn\'t mean the error was thrown inside the file itself, but while it was running.'),
+    ].join('\n')
+    expect(parseFailures(log).map(f => f.id)).toEqual([
+      '[server] server/do/brand-agent/typed-links.test.ts › links > are drawn once',
+      '[] src/state/derive.first-day.test.ts › (an unhandled error)',
+    ])
+  })
+  test('a log with no test named gives none', () => {
+    expect(parseFailures(prefix('unit', 'npm ERR! code ECONNRESET'))).toEqual([])
+  })
+})
+
+test('issueText: a test title never mentions anyone or breaks its code span', () => {
+  const t = issueText('[api] e2e/api/x.spec.ts › @octocat and @org/team see `rows`')
+  expect(t).toBe("[api] e2e/api/x.spec.ts › @\u200doctocat and @\u200dorg/team see 'rows'")
+  expect(t).not.toMatch(/@[\w-]/)
+  expect(t).not.toContain('`')
+  expect(issueText('[node] a.test.ts › plain')).toBe('[node] a.test.ts › plain')
+})
+
+test('areaOf names the subsystem', () => {
+  expect(areaOf('e2e/real/team-request.spec.ts')).toBe('e2e/real')
+  expect(areaOf('server/questions/questions.property.test.ts')).toBe('server/questions')
+  expect(areaOf('hub/codemode/isolates.test.ts')).toBe('hub')
+  expect(areaOf('e2e/jobs-demo.spec.ts')).toBe('e2e')
+  expect(areaOf('weird/x.test.ts')).toBe('unknown')
+})
+
+describe('nextForPr', () => {
+  const q = (id, pr, min, conclusion) => ({ id, head_branch: `gh-readonly-queue/main/pr-${pr}-abc`, created_at: at(min), conclusion })
+  // The PR's own pull_request runs (the caller reads them by its head branch).
+  const p = (min, sha) => ({ created_at: at(min), head_sha: sha })
+  test('requeued unchanged and passed', () => {
+    expect(nextForPr(q(1, 7, 10, 'failure'), [q(1, 7, 10, 'failure'), q(2, 7, 50, 'success')], [p(0, 'a'), p(30, 'a')]))
+      .toEqual({ pr: 7, outcome: 'requeued unchanged and passed', passedRun: 2 })
+  })
+  test('changed before it passed', () => {
+    expect(nextForPr(q(1, 7, 10, 'failure'), [q(2, 7, 50, 'success')], [p(0, 'a'), p(20, 'b')]).outcome).toBe('changed before it passed')
+  })
+  test('another PR\'s groups and pushes after the passing group don\'t count', () => {
+    expect(nextForPr(q(1, 7, 10, 'failure'), [q(2, 8, 50, 'success'), q(3, 7, 60, 'success')], [p(0, 'a'), p(70, 'c')])).toEqual({ pr: 7, outcome: 'requeued unchanged and passed', passedRun: 3 })
+  })
+  test('not passed yet, no PR run before the group, and a branch that names no PR', () => {
+    expect(nextForPr(q(1, 7, 10, 'failure'), [q(2, 7, 50, 'failure')], [p(0, 'a')]).outcome).toBe('not passed yet')
+    expect(nextForPr(q(1, 7, 10, 'failure'), [q(2, 7, 50, 'success')], [p(20, 'b')]).outcome).toBe('unknown PR head')
+    expect(nextForPr({ head_branch: 'main', created_at: at(0) }, [], []).outcome).toBe('unknown PR')
+  })
+})
+
+test('the ledger markdown lists each group and the outcome counts', () => {
+  const md = ledgerMarkdown([{ id: 9, url: 'https://x/9', pr: 7, failedJob: { name: 'unit', step: 'Run npm run test:unit' }, tests: [{ id: '[server] a.test.ts › p', seed: 3, path: '1:2' }], outcome: 'requeued unchanged and passed' }], { since: '2026-11-20', until: '2026-12-05' })
+  expect(md).toContain('| [9](https://x/9) | #7 | unit (Run npm run test:unit) | `[server] a.test.ts › p` seed 3 path 1:2 | requeued unchanged and passed |')
+  expect(md).toContain('Requeued unchanged and passed: 1. Changed before it passed: 0. Not passed yet: 0. Unknown PR head: 0.')
+})

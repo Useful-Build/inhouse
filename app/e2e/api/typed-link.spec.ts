@@ -32,7 +32,7 @@ const setting = async (request: APIRequestContext, scope: 'brand' | 'technical',
 }
 const hostOf = (url: string) => new URL(url).hostname
 
-test('list mode: a link typed in the message is read once, and the same link with no one typing it is refused', async ({ request }) => {
+test('list mode: a link typed in the message is read once, and the same link with no one typing it is refused', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   test.setTimeout(300_000)
   const prevList = await setting(request, 'brand', 't:webfetch')

@@ -237,6 +237,9 @@ vi.stubGlobal('localStorage', {
 })
 const { MockAgent } = await import('../agent/mock')
 const mock = new MockAgent()
+// The mock starts loading its chat engine in the background; this file ends before it would, and the load then fails
+// against a torn-down environment (an unhandled error that fails the run). Wait for it.
+await mock.preload()
 /** The demo's view of a scenario: the product's (Act, no stages; decision A13). */
 const demoCtx = (scenario: Scenario): Ctx => {
   mock.setDemo({ scenario })

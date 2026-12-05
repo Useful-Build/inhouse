@@ -1,0 +1,61 @@
+{
+ "row": {
+  "caseId": "T14",
+  "cat": "choice",
+  "pair": "team_request_create/notification_send",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "team_request_list",
+   "team_request_create"
+  ],
+  "toolSearches": 1,
+  "answer": "I can't connect TikTok Shop myself, so I sent a request to the Inhouse team, who",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 8,
+   "cacheCreationTokens": 6562,
+   "cacheReadTokens": 66408,
+   "outputTokens": 734,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_Hpb5sljJspzfnWeOGB4Dxw",
+  "askedAs": "eval-47527465566-1-t14-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 8,
+   "cacheCreationTokens": 6562,
+   "cacheReadTokens": 66408,
+   "outputTokens": 734,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.035,
+  "answer": "I can't connect TikTok Shop myself, so I sent a request to the Inhouse team, who",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "dc32367e5b9efa008c6b4a776dfc1b061dfce38e4eabe83a3cdc46faa25548bb",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__team_request_create,mcp__inhouse__team_request_li"
+   },
+   {
+    "name": "mcp__inhouse__team_request_list",
+    "inputSha256": "bc99066a8b813e763201c114d47dd9300710ba0acf1c4e522ae78e2c5c473b87",
+    "inputExcerpt": "{\"status\":\"open\"}"
+   },
+   {
+    "name": "mcp__inhouse__team_request_create",
+    "inputSha256": "829cd6669eb9e5a3f261711cd711cb19cc7e367d6d6543e4918a1ccb117d45fb",
+    "inputExcerpt": "{\"kind\":\"tool\",\"subject\":\"TikTok Shop connection\",\"text\":\"Please connect TikTok "
+   }
+  ]
+ }
+}

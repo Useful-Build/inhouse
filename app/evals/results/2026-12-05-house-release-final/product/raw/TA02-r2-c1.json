@@ -1,0 +1,72 @@
+{
+ "row": {
+  "caseId": "TA02",
+  "cat": "connector",
+  "pair": "orders_search/Bash",
+  "rep": 2,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": true,
+   "args": false,
+   "forbidden": true
+  },
+  "called": [
+   "code_run",
+   "code_run",
+   "orders_search"
+  ],
+  "toolSearches": 2,
+  "answer": "Zero looks suspicious; let me check the raw shape.\n\nYou've had **0 orders since ",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 12,
+   "cacheCreationTokens": 9096,
+   "cacheReadTokens": 109639,
+   "outputTokens": 987,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_tQxS0PN02brI2YgSinHAUA",
+  "askedAs": "eval-47527465566-1-ta02-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 12,
+   "cacheCreationTokens": 9096,
+   "cacheReadTokens": 109639,
+   "outputTokens": 987,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.045,
+  "answer": "Zero looks suspicious; let me check the raw shape.\n\nYou've had **0 orders since ",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "8b062d3fae88c028dbe5133eae2a306ac537ddcd3bc8d9b11d39357eef39a917",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__orders_search\",\"max_results\":5}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "939adf5f07fa386f9a67c6aa4931c49787ca5522f603ec77e6f42deb8cecb01a",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__code_describe,mcp__apps__code_run\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "b7083d5a0f67023f6e6cf4ffad2e6267de753b4602f4f1e2dbaaec23cada2915",
+    "inputExcerpt": "{\"code\":\"let n=0,c=0,after;for(let i=0;i<50;i++){const r=await tools.shopify.ord"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "c479ca144d03ff643c36a247efd2d68472b1424774ecb44985c8ed51c9375ce4",
+    "inputExcerpt": "{\"code\":\"let n=0,c=0,after,last;for(let i=0;i<50;i++){const a={processedFrom:\\\"2"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "aae582158c30a3b5d3db3f604afc2ea5a5e45cb701662cf8ac77d2171d00c097",
+    "inputExcerpt": "{\"first\":3}"
+   }
+  ]
+ }
+}

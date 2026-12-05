@@ -1,21 +1,32 @@
-# Targeted e2e run: one Playwright project at a branch's code, narrowed to some specs, a grep or the failures of a
-# ci run, optionally repeated. The re-run loop (test merge policy, Wasim, 2026-11-26): narrow to fix, wide to prove
+# Targeted run: one Playwright project at a branch's code, narrowed to some specs, a grep or the failures of a ci run,
+# optionally repeated; or (kind=unit) some Vitest files of one project, repeated. The re-run loop (test merge policy, Wasim, 2026-11-26): narrow to fix, wide to prove
 # once. A targeted run replaces extra full ci runs while fixing a failure (and 5 repeats sort flaky from real, up to 20
 # prove a flaky fix). It never replaces the full run: ci still runs everything on the PR and in the merge queue, and
 # this workflow is never a required check.
 #
-# Dispatch it at the branch: `gh workflow run targeted --ref <branch> -f project=desktop -f specs="e2e/today.spec.ts"`.
+# Dispatch it at the branch: `gh workflow run targeted --ref <branch> -f project=desktop -f specs="e2e/today.spec.ts"`,
+# or for unit tests `gh workflow run targeted --ref <branch> -f kind=unit -f project=server -f files="server/x.test.ts"
+# -f repeat_each=20`.
 # There's no ref input on purpose: the run checks out exactly the dispatched ref (github.ref), so a branch's code never
 # runs under main's name. Inputs:
-# - project: one Playwright project, set up exactly as ci.yml sets it up, in the same image.
+# - kind: e2e (a Playwright project, the default) or unit (Vitest files, scripts/targeted-unit.mjs).
+# - project: one Playwright project, set up exactly as ci.yml sets it up, in the same image; for kind=unit, the Vitest
+#   project, node or server.
 # - specs: space-separated spec paths under app/e2e (e2e/x.spec.ts or app/e2e/x.spec.ts, an optional :line).
 # - grep: Playwright's --grep.
 # - failed_run: the run ID of a failed ci run. Re-runs that run's failures of this project, read from the
-#   .last-run.json files in its playwright-shard-* or playwright-test-build artifact (runs from before targeted.yml have
-#   none; artifacts last 7 days). Playwright gives each repeat its own test ID, so `--last-failed` alone would run each
+#   .last-run.json files in its playwright-shard-* artifacts, or the test build's: playwright-test-build-api (api, smoke)
+#   or playwright-test-build-real (real-desktop, real-phone) since the test build runs in two legs, playwright-test-build
+#   before that (runs from before targeted.yml have none; artifacts last 7 days). A test-build project whose leg's
+#   artifact is missing fails the run. Playwright gives each repeat its own test ID, so `--last-failed` alone would run each
 #   failure once whatever repeat_each says: the failures are picked with `--last-failed --last-failed-file`, written as
 #   a --test-list, and run from that list.
-# - repeat_each: 1 to 20 (--repeat-each).
+# - repeat_each: 1 to 20 (--repeat-each; for kind=unit, that many separate Vitest runs, all of them run).
+# - files (kind=unit only): space-separated Vitest test files under app/ (server/x.test.ts). Each must run a test.
+# - prop_runs (kind=unit only): VITE_PROP_RUNS, the property run count for the tests that read it (1 to 99999).
+# - prop_seed (kind=unit only): PROP_SEED, one fast-check seed for every property (build-support/prop-seed.ts), as a
+#   failed run printed it (`with seed=-1779700337`).
+# - grep (kind=unit): Vitest's -t.
 # Every input is checked against a strict pattern in the check job and reaches a script only through env. Read-only
 # token (contents, and actions to read the failed run and its artifacts), no secrets, no environment. Always
 # --forbid-only. The artifacts upload on any outcome but a cancel. A newer dispatch on the same ref cancels this one.
@@ -24,11 +35,17 @@ name: targeted
 on:
   workflow_dispatch:
     inputs:
+      kind:
+        description: e2e (a Playwright project) or unit (Vitest files)
+        required: false
+        type: choice
+        options: [e2e, unit]
+        default: e2e
       project:
-        description: The Playwright project to run
+        description: The Playwright project to run (node or server for kind=unit)
         required: true
         type: choice
-        options: [desktop, phone-smoke, phone, visual-desktop, visual-phone, a11y, diagram-firefox, diagram-webkit, product, api, real-desktop, real-phone, smoke]
+        options: [desktop, phone-smoke, phone, visual-desktop, visual-phone, a11y, diagram-firefox, diagram-webkit, product, api, real-desktop, real-phone, smoke, node, server]
       specs:
         description: Space-separated spec paths under app/e2e (for example "e2e/today.spec.ts e2e/menus.spec.ts:40")
         required: false
@@ -49,14 +66,29 @@ on:
         required: false
         type: string
         default: "1"
+      files:
+        description: kind=unit only. Space-separated Vitest files under app/ (for example "server/x.test.ts")
+        required: false
+        type: string
+        default: ""
+      prop_runs:
+        description: kind=unit only. VITE_PROP_RUNS for the property tests that read it (1 to 99999)
+        required: false
+        type: string
+        default: ""
+      prop_seed:
+        description: kind=unit only. One fast-check seed for every property (PROP_SEED)
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  # Per branch and project: a phone run doesn't cancel a desktop run on the same branch; the same pair again does.
-  group: targeted-${{ github.ref }}-${{ inputs.project }}
+  # Per branch, kind and project: a phone run doesn't cancel a desktop run on the same branch; the same again does.
+  group: targeted-${{ github.ref }}-${{ inputs.kind }}-${{ inputs.project }}
   cancel-in-progress: true
 
 jobs:
@@ -68,24 +100,47 @@ jobs:
       project: ${{ steps.check.outputs.project }}
       kind: ${{ steps.check.outputs.kind }}
       artifact: ${{ steps.check.outputs.artifact }}
+      leg: ${{ steps.check.outputs.leg }}
     steps:
       - name: Check the inputs
         id: check
         env:
+          KIND: ${{ inputs.kind }}
           PROJECT: ${{ inputs.project }}
           SPECS: ${{ inputs.specs }}
           GREP: ${{ inputs.grep }}
           FAILED_RUN: ${{ inputs.failed_run }}
           REPEAT: ${{ inputs.repeat_each }}
+          FILES: ${{ inputs.files }}
+          PROP_RUNS: ${{ inputs.prop_runs }}
+          PROP_SEED: ${{ inputs.prop_seed }}
         run: |
           # kind: how ci.yml sets the project up. demo: the demo build (e2e jobs). product: the demo and product builds
-          # (e2e shard 3). test-build: the test build with the hub (test-build job).
-          case "$PROJECT" in
-            desktop|phone-smoke|phone|visual-desktop|visual-phone|a11y|diagram-firefox|diagram-webkit) kind=demo artifact='playwright-shard-*' ;;
-            product) kind=product artifact='playwright-shard-*' ;;
-            api|real-desktop|real-phone|smoke) kind=test-build artifact=playwright-test-build ;;
-            *) echo "::error::project must be one of the listed projects"; exit 1 ;;
+          # (e2e shard 3). test-build: the test build with the hub (test-build job; leg: which of its two legs runs the
+          # project, and so names the artifact failed_run reads). unit: Vitest (the unit job).
+          leg=""
+          case "$KIND:$PROJECT" in
+            e2e:desktop|e2e:phone-smoke|e2e:phone|e2e:visual-desktop|e2e:visual-phone|e2e:a11y|e2e:diagram-firefox|e2e:diagram-webkit) kind=demo artifact='playwright-shard-*' ;;
+            e2e:product) kind=product artifact='playwright-shard-*' ;;
+            e2e:api|e2e:smoke) kind=test-build artifact='playwright-test-build*' leg=api ;;
+            e2e:real-desktop|e2e:real-phone) kind=test-build artifact='playwright-test-build*' leg=real ;;
+            unit:node|unit:server) kind=unit artifact='' ;;
+            *) echo "::error::project must be one of the listed Playwright projects for kind=e2e, and node or server for kind=unit"; exit 1 ;;
           esac
+          if [ "$kind" = unit ]; then
+            [ -z "$SPECS" ] && [ -z "$FAILED_RUN" ] || { echo "::error::kind=unit takes files, not specs or failed_run"; exit 1; }
+            [[ "$FILES" != *[[:cntrl:]]* ]] || { echo "::error::files must be one line of space-separated paths"; exit 1; }
+            read -ra files <<< "$FILES"
+            [ "${#files[@]}" -ge 1 ] && [ "${#files[@]}" -le 20 ] || { echo "::error::kind=unit needs 1 to 20 files"; exit 1; }
+            for f in "${files[@]}"; do
+              [[ "$f" =~ ^(app/)?[A-Za-z0-9_][A-Za-z0-9_./-]{0,150}\.test\.(ts|mjs)$ && "$f" != *..* ]] ||
+                { echo "::error::files must be .test.ts or .test.mjs paths under app/ (server/x.test.ts or app/server/x.test.ts); got '$f'"; exit 1; }
+            done
+            [ -z "$PROP_RUNS" ] || [[ "$PROP_RUNS" =~ ^[1-9][0-9]{0,4}$ ]] || { echo "::error::prop_runs must be 1 to 99999"; exit 1; }
+            [ -z "$PROP_SEED" ] || [[ "$PROP_SEED" =~ ^-?[0-9]{1,10}$ ]] || { echo "::error::prop_seed must be an integer"; exit 1; }
+          else
+            [ -z "$FILES" ] && [ -z "$PROP_RUNS" ] && [ -z "$PROP_SEED" ] || { echo "::error::files, prop_runs and prop_seed are for kind=unit"; exit 1; }
+          fi
           # One line only: read takes the first line, so a newline would silently drop specs (or all of them).
           [[ "$SPECS" != *[[:cntrl:]]* ]] || { echo "::error::specs must be one line of space-separated paths"; exit 1; }
           read -ra specs <<< "$SPECS"
@@ -100,7 +155,7 @@ jobs:
             { echo "::error::grep may hold letters, digits, spaces and _ . , : ; ( ) / @ # & + = ? * | ^ { } [ ] \\ \$ ' -, up to 200 characters"; exit 1; }
           [[ "$REPEAT" =~ ^([1-9]|1[0-9]|20)$ ]] || { echo "::error::repeat_each must be 1 to 20"; exit 1; }
           [ -z "$FAILED_RUN" ] || [[ "$FAILED_RUN" =~ ^[1-9][0-9]{0,14}$ ]] || { echo "::error::failed_run must be a run ID"; exit 1; }
-          { echo "project=$PROJECT"; echo "kind=$kind"; echo "artifact=$artifact"; } >> "$GITHUB_OUTPUT"
+          { echo "project=$PROJECT"; echo "kind=$kind"; echo "artifact=$artifact"; echo "leg=$leg"; } >> "$GITHUB_OUTPUT"
       # The run must be this repo's ci workflow and finished. Its head need not be this ref's: re-running yesterday's
       # failures on today's fix is the point. Its branch and SHA are printed for the record.
       - name: The failed run is a finished ci run
@@ -119,6 +174,7 @@ jobs:
   e2e:
     name: ${{ needs.check.outputs.project }}
     needs: check
+    if: needs.check.outputs.kind != 'unit'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # The same image as ci.yml (keep the tag and digest in step with it). --add-host as ci.yml's test-build job: Node's
@@ -182,9 +238,22 @@ jobs:
           GREP: ${{ inputs.grep }}
           FAILED_RUN: ${{ inputs.failed_run }}
           ARTIFACT: ${{ needs.check.outputs.artifact }}
+          LEG: ${{ needs.check.outputs.leg }}
         run: |
           set -euo pipefail
           dir="$GITHUB_WORKSPACE/failed-run"
+          # A test-build project: its leg's artifact (each artifact downloads into a folder of its name), or the single
+          # artifact of a run from before the split. A leg whose artifact is missing fails here, by name.
+          if [ -n "$LEG" ]; then
+            if [ -d "$dir/playwright-test-build" ]; then
+              echo "Run $FAILED_RUN is from before the test-build split: reading playwright-test-build."
+            elif [ -d "$dir/playwright-test-build-$LEG" ]; then
+              echo "Reading the $LEG leg's artifact, playwright-test-build-$LEG."
+            else
+              echo "::error::Run $FAILED_RUN has no playwright-test-build-$LEG artifact (the $LEG leg's), nor a playwright-test-build one. Found: $(find "$dir" -mindepth 1 -maxdepth 1 -printf '%f ' 2>/dev/null)"
+              exit 1
+            fi
+          fi
           mapfile -t files < <(find "$dir" -type f -name .last-run.json 2>/dev/null | sort)
           [ "${#files[@]}" -gt 0 ] || { echo "::error::No .last-run.json in run $FAILED_RUN's $ARTIFACT artifacts (gone after 7 days, or from before ci.yml kept them)."; exit 1; }
           node - "$RUNNER_TEMP/last-failed.json" "${files[@]}" <<'EOF'
@@ -257,4 +326,43 @@ jobs:
           name: targeted-${{ needs.check.outputs.project }}
           path: app/e2e-artifacts
           include-hidden-files: true
+          retention-days: 7
+
+  # kind=unit: Vitest files of one project in the unit job's image and install, repeated in separate runs
+  # (scripts/targeted-unit.mjs), each run's inventory kept. Nothing to build: the unit suite runs from source.
+  unit:
+    name: unit ${{ needs.check.outputs.project }}
+    needs: check
+    if: needs.check.outputs.kind == 'unit'
+    runs-on: ubuntu-latest
+    # 20 runs of a property file of about a minute fit; the timeout stops a hang, not a slow file.
+    timeout-minutes: 60
+    # The same image as ci.yml's unit job (keep the tag and digest in step with it).
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      options: --user 1001 --ipc=host
+    defaults:
+      run:
+        working-directory: app
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci
+      - name: Vitest, ${{ needs.check.outputs.project }}
+        env:
+          PROJECT: ${{ needs.check.outputs.project }}
+          FILES: ${{ inputs.files }}
+          GREP: ${{ inputs.grep }}
+          REPEAT: ${{ inputs.repeat_each }}
+          VITE_PROP_RUNS: ${{ inputs.prop_runs }}
+          PROP_SEED: ${{ inputs.prop_seed }}
+          OUT_DIR: unit-artifacts
+        run: node --version && node scripts/targeted-unit.mjs
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: targeted-unit-${{ needs.check.outputs.project }}
+          path: app/unit-artifacts
           retention-days: 7

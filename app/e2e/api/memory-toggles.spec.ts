@@ -76,7 +76,7 @@ function seedFact(id: string, scope: 'brand' | 'person', owner: string | null, b
   writeSql('INSERT INTO memories (id, scope, owner_id, text, status, created_by, created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', id, scope, owner, body, 'active', by, now, now)
 }
 
-test('`m:learn` off: the agent\'s person save is refused and the Memory page stays empty; on again it saves; reset to unset means on', async ({ request }) => {
+test('`m:learn` off: the agent\'s person save is refused and the Memory page stays empty; on again it saves; reset to unset means on', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   test.setTimeout(400_000)
   await reset(request)
@@ -98,7 +98,7 @@ test('`m:learn` off: the agent\'s person save is refused and the Memory page sta
   }
 })
 
-test('`m:learn` off leaves team facts alone: they follow `m:ask`, so the agent\'s team save still waits', async ({ request }) => {
+test('`m:learn` off leaves team facts alone: they follow `m:ask`, so the agent\'s team save still waits', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   test.setTimeout(300_000)
   await reset(request)
@@ -112,7 +112,7 @@ test('`m:learn` off leaves team facts alone: they follow `m:ask`, so the agent\'
   }
 })
 
-test('`m:ask` on or unset: every team save waits; turning it off approves nothing already waiting; off, an admin\'s save is active at once and a member\'s still waits', async ({ request }) => {
+test('`m:ask` on or unset: every team save waits; turning it off approves nothing already waiting; off, an admin\'s save is active at once and a member\'s still waits', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   test.setTimeout(400_000)
   await reset(request)

@@ -178,7 +178,7 @@ async function rowMenu(page: Page, title: string, item: string) {
 
 // ---------- S1 to S4: a running answer (a container) ----------
 
-test('S1: Ask a question on Today and watch the answer stream into a new chat', async ({ context, page }) => {
+test('S1: Ask a question on Today and watch the answer stream into a new chat', { tag: '@remote' }, async ({ context, page }) => {
   needsContainer()
   test.setTimeout(240_000)
   await openAs(context, page, 'dana', '#/today')
@@ -194,7 +194,7 @@ test('S1: Ask a question on Today and watch the answer stream into a new chat', 
   await shot(page, 'S1-answer-in-a-new-chat')
 })
 
-test('S2: Reload mid-answer and the chat picks up where it was, with no lost or doubled part', async ({ context, page }) => {
+test('S2: Reload mid-answer and the chat picks up where it was, with no lost or doubled part', { tag: '@remote' }, async ({ context, page }) => {
   needsContainer()
   test.setTimeout(240_000)
   await openAs(context, page, 'dana', '#/today')
@@ -211,7 +211,7 @@ test('S2: Reload mid-answer and the chat picks up where it was, with no lost or 
   await shot(page, 'S2-after-the-reload')
 })
 
-test('S3: A second tab on the same chat shows the same stream, and a message sent from it joins the same run', async ({ browser, context, page }) => {
+test('S3: A second tab on the same chat shows the same stream, and a message sent from it joins the same run', { tag: '@remote' }, async ({ browser, context, page }) => {
   needsContainer()
   test.setTimeout(240_000)
   await openAs(context, page, 'dana', '#/today')
@@ -234,7 +234,7 @@ test('S3: A second tab on the same chat shows the same stream, and a message sen
   await shot(page, 'S3-both-tabs-both-answers')
 })
 
-test('S4: Stop mid-answer stops that turn only, and a follow-up sent while it runs is answered', async ({ context, page }) => {
+test('S4: Stop mid-answer stops that turn only, and a follow-up sent while it runs is answered', { tag: '@remote' }, async ({ context, page }) => {
   needsContainer()
   test.setTimeout(240_000)
   await openAs(context, page, 'dana', '#/today')
@@ -292,7 +292,7 @@ test('S5: All chats lists the server\'s chats; rename and pin survive a reload',
   await shot(page, 'S5-after-the-reload')
 })
 
-test('S5: An old chat with real turns opens after a reload, with its full history', async ({ context, page }) => {
+test('S5: An old chat with real turns opens after a reload, with its full history', { tag: '@remote' }, async ({ context, page }) => {
   needsContainer()
   test.setTimeout(240_000)
   await openAs(context, page, 'dana', '#/today')
@@ -342,7 +342,7 @@ test('S6: A second Member can\'t see the first person\'s chat', async ({ browser
 
 // ---------- S7: memory (a container) ----------
 
-test('S7: A fact the agent saves for you shows in your Memory and a new chat uses it; a team fact isn\'t used by a new chat (the admin approval is P6)', async ({ browser, context, page }) => {
+test('S7: A fact the agent saves for you shows in your Memory and a new chat uses it; a team fact isn\'t used by a new chat (the admin approval is P6)', { tag: '@remote' }, async ({ browser, context, page }) => {
   needsContainer()
   test.setTimeout(240_000)
   await openAs(context, page, 'dana', '#/today')
@@ -433,7 +433,7 @@ test('S8: Pause the agent; a new question is refused with a notice; resume', asy
   }
 })
 
-test('S8: A live answer stops when the agent is paused, and resuming starts nothing', async ({ browser, context, page }) => {
+test('S8: A live answer stops when the agent is paused, and resuming starts nothing', { tag: '@remote' }, async ({ browser, context, page }) => {
   needsContainer()
   test.setTimeout(240_000)
   await openAs(context, page, 'dana', '#/today')
@@ -496,7 +496,7 @@ test('S9: At the cap a new question gets the cap notice, and Usage shows the cap
 
 // ---------- S10: a file (a container) ----------
 
-test('S10: Attach a file to a question; the agent makes a spreadsheet from it; the file shows in the chat', async ({ context, page }) => {
+test('S10: Attach a file to a question; the agent makes a spreadsheet from it; the file shows in the chat', { tag: '@remote' }, async ({ context, page }) => {
   needsContainer()
   test.setTimeout(240_000)
   await openAs(context, page, 'dana', '#/today')
@@ -518,7 +518,7 @@ test('S10: Attach a file to a question; the agent makes a spreadsheet from it; t
   await shot(page, 'S10-attached-and-made')
 })
 
-test('S10: The attached file and the file the agent made download from the chat', async ({ context, page }) => {
+test('S10: The attached file and the file the agent made download from the chat', { tag: '@remote' }, async ({ context, page }) => {
   needsContainer()
   test.setTimeout(240_000)
   await openAs(context, page, 'dana', '#/today')

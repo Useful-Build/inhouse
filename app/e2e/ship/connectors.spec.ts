@@ -246,7 +246,7 @@ test('S1: As the Inhouse team, connect Slack with the pre-consented test user an
 
 // ---------- S2 and S3: questions that need the connectors ----------
 
-test('S2: Ask about a supplier delay and the orders it holds up and the answer cites Slack and Shopify', async ({ context, page, request }) => {
+test('S2: Ask about a supplier delay and the orders it holds up and the answer cites Slack and Shopify', { tag: '@remote' }, async ({ context, page, request }) => {
   needsContainer()
   test.setTimeout(300_000)
   await ensureConnected(request)
@@ -258,7 +258,7 @@ test('S2: Ask about a supplier delay and the orders it holds up and the answer c
   await expect(log(page).getByText('Sources: Slack #suppliers, Shopify orders.')).toBeVisible()
 })
 
-test('S3: Ask over the whole store and the answer comes from a code mode script and stays short', async ({ context, page, request }) => {
+test('S3: Ask over the whole store and the answer comes from a code mode script and stays short', { tag: '@remote' }, async ({ context, page, request }) => {
   needsContainer()
   test.setTimeout(300_000)
   await ensureConnected(request)
@@ -277,7 +277,7 @@ test('S3: Ask over the whole store and the answer comes from a code mode script 
 /** The fake Slack Web API's calls: any call at all means the hub's delivery binding was used (it reads the channel, then posts). */
 const slackWeb = async (request: APIRequestContext) => (await fakeState(request)).web
 
-test('S4: With Act stored, an alert to a listed Slack channel reaches the bell only and Slack gets no call; an unlisted channel is refused', async ({ context, page, request }) => {
+test('S4: With Act stored, an alert to a listed Slack channel reaches the bell only and Slack gets no call; an unlisted channel is refused', { tag: '@remote' }, async ({ context, page, request }) => {
   needsContainer()
   test.setTimeout(480_000)
   await ensureConnected(request)

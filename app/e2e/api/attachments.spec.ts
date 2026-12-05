@@ -180,7 +180,7 @@ test('HTML is kept with the no-network CSP stamped in and SVG cleaned (S-20); a 
   expect((await call(request, dana, 'GET', `/api/chats/${chatId}/files`)).json.items.map((i: { name: string }) => i.name).sort()).toEqual(['page.html', 'pic.svg'])
 })
 
-test('a file over the 50 MiB cap is refused and nothing is kept', async ({ request }) => {
+test('a file over the 50 MiB cap is refused and nothing is kept', { tag: '@remote' }, async ({ request }) => {
   // The server refuses before reading the body (correct: it never buffers 50 MiB), and wrangler dev's proxy then drops the
   // connection of a client still sending ("Network connection lost", a 500 to the spec). Locally the refusal is proven by
   // server/api/attachments.test.ts (too_large, no byte read, nothing kept); here only a deployed test build runs it.
@@ -194,7 +194,7 @@ test('a file over the 50 MiB cap is refused and nothing is kept', async ({ reque
 
 // W7 PR 2: what needs a container (the per-PR deployment). A turn on the scripted model saves a file; outputs are the team's
 // (BD11's second sentence), so any person on the brand reads one, while the chat itself stays the owner's.
-test('a file the agent wrote to outputs/ is listed, and downloads for any member as an attachment, byte for byte', async ({ request }) => {
+test('a file the agent wrote to outputs/ is listed, and downloads for any member as an attachment, byte for byte', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   const chat = await createChat(request, dana)
   const sent = await send(request, dana, chat, 'scenario:write-output make the table')
@@ -222,7 +222,7 @@ test('a file the agent wrote to outputs/ is listed, and downloads for any member
 })
 
 // S-16: an answer of 25 CSVs and a GIF (past the old 20-file cap) saves whole, and the GIF reads back as image/gif.
-test('an answer with 25 files and a GIF saves them all (S-16)', async ({ request }) => {
+test('an answer with 25 files and a GIF saves them all (S-16)', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   const chat = await createChat(request, dana)
   const sent = await send(request, dana, chat, 'scenario:write-many-outputs write the regions')
@@ -243,7 +243,7 @@ test('an answer with 25 files and a GIF saves them all (S-16)', async ({ request
 
 // M6 CAP-01: the agent wrote its file to the work folder's root, which the person never gets, and said it saved it. The
 // runner's outputs hook refuses that write and says where the file goes; the scenario writes it again to outputs/.
-test('a file the agent writes outside outputs/ is refused, and the same turn saves it to outputs/ for the person', async ({ request }) => {
+test('a file the agent writes outside outputs/ is refused, and the same turn saves it to outputs/ for the person', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   const chat = await createChat(request, dana)
   const sent = await send(request, dana, chat, 'scenario:write-outside-outputs save the supplier summary')
@@ -264,7 +264,7 @@ test('a file the agent writes outside outputs/ is refused, and the same turn sav
 
 // Prompt v9 S-04: the runner refuses an HTML page after the query, so the agent can't hear of it that turn. The chat's next
 // turn ends with the server's line naming the page and why; the scenario answers only when its prompt carries that line.
-test("a file the runner didn't keep is named, with why, in the chat's next turn", async ({ request }) => {
+test("a file the runner didn't keep is named, with why, in the chat's next turn", { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   const chat = await createChat(request, dana)
   const first = await send(request, dana, chat, 'scenario:write-refused-type make a sales page')
@@ -276,7 +276,7 @@ test("a file the runner didn't keep is named, with why, in the chat's next turn"
   expect(textOf(await answerOf(request, dana, chat, second.turnId))).toBe(NOT_SAVED_ANSWER)
 })
 
-test('an attachment is named in the turn that carries it: the send is accepted and the turn answers', async ({ request }) => {
+test('an attachment is named in the turn that carries it: the send is accepted and the turn answers', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   const chat = await createChat(request, dana)
   const up = await upload(request, dana, chat, 'stock list.csv', 'sku,qty\nmug,12\n')
