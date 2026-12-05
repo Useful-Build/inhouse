@@ -22,7 +22,7 @@
 //      the member approves still never reaches the tool: the hub's own write entry refuses it (`definition_changed`).
 // Phase 9 P2 (PR #915 deferred notes, PR #901 Fable):
 //  R11. (GPT H2) a card made before the mark, or under a revision written since (removed and put back, or saved again),
-//       is a member's to approve: the mark covers a card only at the revision pinned on it (0897), at the answer, at
+//       is a member's to approve: the mark covers a card only at the revision pinned on it (0898), at the answer, at
 //       the claim and in `whyRefused`, which names `approver_not_allowed` rather than throwing when the mark is put back
 //       between the claim and its read;
 //  R12. (round 3) a role change strands a card: promoted, the mark removed, then demoted, the person's own card waits

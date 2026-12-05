@@ -153,7 +153,7 @@ interface Row {
   only?: 'admin' | 'member'
   /**
    * Stage 2 S-40 (PR #915 GPT H2): the mark was written since this card was made, so it no longer covers it whatever it
-   * names now (the server pins the mark's revision on the card, 0897).
+   * names now (the server pins the mark's revision on the card, 0898).
    */
   markMoved?: true
 }

@@ -39,7 +39,7 @@ export async function resetPermissions(db: D1Database): Promise<void> {
 /**
  * Stage 2 S-40: `t:mcp_member_approve` stored as this exact text (`settings.value_json`: `'"mcp:notes"'`, or any forged
  * text), or reset (null, stored as `null`). As the settings store does, the row is never deleted and every write moves
- * its revision (a card is covered only at the revision it was pinned to, 0897), so a mark removed and put back is a new
+ * its revision (a card is covered only at the revision it was pinned to, 0898), so a mark removed and put back is a new
  * revision here too.
  */
 export async function membersApproveSetting(db: D1Database, valueJson: string | null): Promise<void> {
@@ -49,7 +49,7 @@ export async function membersApproveSetting(db: D1Database, valueJson: string | 
   ).bind(valueJson ?? 'null').run()
 }
 
-/** The revision 0897's insert trigger pins on a connected tool's row for `accountId` now: the mark's, if it names it. */
+/** The revision 0898's insert trigger pins on a connected tool's row for `accountId` now: the mark's, if it names it. */
 export async function pinnedMarkRev(db: D1Database, accountId: string): Promise<number | null> {
   return db.prepare(`SELECT rev FROM settings WHERE owner = 'brand' AND key = '${MEMBERS_APPROVE_KEY}' AND value_json = ?`)
     .bind(JSON.stringify(accountId)).first<number>('rev')

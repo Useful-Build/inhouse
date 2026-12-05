@@ -20,7 +20,7 @@
 //    the approver is still an active person whose role may do the operation; for an admins card, still an active admin
 //    (an admin demoted or removed during the hold stops the claim).
 // The outbox adds its own gate checks (state, revision, hold, epoch, pause generation). Every value is a bound parameter
-// or a column; `alias` must be a plain SQL identifier, and its row must carry `approver_kind` (Stage 1 M3-X) and `mark_rev` (0897). `alias.units` and `alias.records` are one call's (for a batch
+// or a column; `alias` must be a plain SQL identifier, and its row must carry `approver_kind` (Stage 1 M3-X) and `mark_rev` (0898). `alias.units` and `alias.records` are one call's (for a batch
 // item, M3-B, the item's: `units_max` bounds one call, never a batch's total). decide.property.test.ts checks this against `decideCore` on
 // random D1 states.
 import { OPERATION_KEYS, OPERATIONS } from '../outbox/operations/index.ts'

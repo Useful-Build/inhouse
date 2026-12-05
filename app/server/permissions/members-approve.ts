@@ -6,7 +6,7 @@
 // The mark is the brand setting `t:mcp_member_approve` (shared/contract/settings-table.ts): one account id, `mcp:<slug>`,
 // written through route 10 (an active Admin or the Inhouse team, db/settings.ts) with its `setting.changed` audit line.
 // Every card for a connected tool's write carries the mark's revision when it was made, if the mark named its tool then
-// (`outbox_actions.mark_rev`, pinned by 0897's insert trigger; PR #915 GPT H2). The mark covers a card only while it
+// (`outbox_actions.mark_rev`, pinned by 0898's insert trigger; PR #915 GPT H2). The mark covers a card only while it
 // still names the card's tool at that same revision: a card made before the mark, or under a mark written since (removed
 // and put back, or saved again), is never a member's to approve. It's read at the moment each decision is made:
 //  - the request (`decideCore`, from `DecideFacts.membersApprove`, outbox/facts.ts);
@@ -48,7 +48,7 @@ export const membersMayApprove = (marked: string | null | undefined, accountId: 
 
 /**
  * Whether the mark covers this row now, as a SQL condition: the mark names the row's account at the revision the row was
- * pinned to (`alias.mark_rev`, 0897). Holds no parameter, so it drops into any statement (the claim's guard and the
+ * pinned to (`alias.mark_rev`, 0898). Holds no parameter, so it drops into any statement (the claim's guard and the
  * answer's update read it in their own statement). `alias` is a plain SQL identifier of a table with `account_id`,
  * `operation` and `mark_rev`. Only `mcp.tool.call` matches. The account id must be a connection's (`CONNECTION_ID`, in
  * GLOB words), so a built-in account id never matches.

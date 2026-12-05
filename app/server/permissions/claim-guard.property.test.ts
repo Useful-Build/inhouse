@@ -21,7 +21,7 @@
 //  D7. with the mark, a grant-backed row passes exactly when `decideCore` (given the mark as the server reads it) runs
 //      with its grant, and a row the asker approved themselves passes exactly when `decideCore` neither refuses nor makes
 //      it an admins card; a mark naming any other tool, or forged, leaves a member's connected write an admins card. Each
-//      row is pinned as 0897's insert trigger pins it (the mark's revision if it names the row's tool); a row made before
+//      row is pinned as 0898's insert trigger pins it (the mark's revision if it names the row's tool); a row made before
 //      the mark, or under a revision written since (moved, removed, put back), never passes as a member's (PR #915 H2).
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
@@ -66,7 +66,7 @@ interface Row {
   scope_key: string; scope_json: string; records: number; units: number; approver_kind: 'person' | 'admins'
   /** Stage 2 S-41 (0895): a routine's row carries its routine and instruction digest; null otherwise. */
   routine_id: string | null; instruction_sha: string | null
-  /** Stage 2 S-40 (0897): the mark's revision pinned when the row was made, if it named the row's tool then. */
+  /** Stage 2 S-40 (0898): the mark's revision pinned when the row was made, if it named the row's tool then. */
   mark_rev: number | null
 }
 const COLS: readonly (keyof Row)[] = [
@@ -303,7 +303,7 @@ describe('the mark "members can approve" at the claim (D7, Stage 2 S-40)', () =>
       const v = decideCore({ ceiling: c.ceilings, grants: c.grants, allowOnceCount: 0, membersApprove }, c.ctx, c.r)
       const admins = v.verdict === 'exact' && v.approver === 'admins'
       const want = v.verdict !== 'refuse' && !admins && c.r.policyRev === POLICY_REV
-      // The row made now, so pinned as 0897's insert trigger pins it (the mark's revision, if it names the row's tool).
+      // The row made now, so pinned as 0898's insert trigger pins it (the mark's revision, if it names the row's tool).
       const got = await passes(rowOf(c.r, c.ctx, { verdict: v.verdict === 'exact' ? 'exact' : 'ask', mark_rev: await pinnedMarkRev(db, c.r.accountId) }), c.table)
       tally.push(`${want}/${got}${c.r.accountId === membersApprove ? '/marked' : ''}`)
       expect(got).toBe(want)

@@ -1,5 +1,5 @@
-// 0897_outbox_mark_rev (Stage 2 S-40 hardening, PR #915 GPT H2) on top of every earlier migration: a differential check
-// on a database of its own, migrated through 0896, then 0897. Ways it can fail:
+// 0898_outbox_mark_rev (Stage 2 S-40 hardening, PR #915 GPT H2) on top of every earlier migration: a differential check
+// on a database of its own, migrated through every earlier one, then 0898. Ways it can fail:
 //  1. it does more than add the column, create the insert trigger and pin the stored rows;
 //  2. a stored action changes other than its new column, or a row is lost; a connected tool's row the mark covers today
 //     isn't pinned to the mark's revision (it would be stranded: the member's Approve refused, the card not the admins'),
@@ -18,8 +18,8 @@ const migrations = e.TEST_MIGRATIONS
 const db = e.RESTORE_DB
 /** A statement without its comment lines, on one line. */
 const clean = (q: string) => q.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').trim()
-const m0897 = migrations.find(m => m.name.startsWith('0897_'))
-const statements = (m0897?.queries ?? []).map(clean).filter(q => q.length > 0)
+const m0898 = migrations.find(m => m.name.startsWith('0898_'))
+const statements = (m0898?.queries ?? []).map(clean).filter(q => q.length > 0)
 
 type Entry = { type: string; name: string; tbl_name: string; sql: string | null }
 async function schemaOf() {
@@ -43,11 +43,11 @@ async function schemaOf() {
 const ACTION = (id: string, operation: string, accountId: string) => db.prepare(
   `INSERT INTO outbox_actions (id, rev, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation,
      policy_rev, scope_json, scope_key, args_json, payload_hash, records, units, card_json, expires_at_ms, created_at_ms, updated_at_ms)
-   VALUES (?, 1, 'waiting', 'exact', 'chat', 'tool', 'm_0897', 'm_0897', 'c_0897', ?, 1000, ?, 3,
+   VALUES (?, 1, 'waiting', 'exact', 'chat', 'tool', 'm_0898', 'm_0898', 'c_0898', ?, 1000, ?, 3,
      '{}', ?, '{}', ?, 1, 1, '{"title":"T","lines":[],"label":"Tool","nudge":false}', 9, 1, 1)`,
 ).bind(id, accountId, operation, `k_${id}`, `h_${id}`)
 const MARK = (valueJson: string) => db.prepare(
-  `INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', ?, ?, 1, 1, 'm_0897', 'r')
+  `INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', ?, ?, 1, 1, 'm_0898', 'r')
    ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json, rev = rev + 1`,
 ).bind(MEMBERS_APPROVE_KEY, valueJson)
 const pinOf = (id: string) => db.prepare('SELECT mark_rev FROM outbox_actions WHERE id = ?').bind(id).first<number | null>('mark_rev')
@@ -59,25 +59,25 @@ let rowsAfter: Record<string, unknown>[]
 const rows = async () => (await db.prepare('SELECT * FROM outbox_actions ORDER BY id').all<Record<string, unknown>>()).results
 
 beforeAll(async () => {
-  await applyD1Migrations(db, migrations.filter(m => m.name < '0897_'))
+  await applyD1Migrations(db, migrations.filter(m => m.name < '0898_'))
   await db.batch([
-    db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES ('m_0897', 'person', 'member', 'active', 'Invented Person', 0)"),
+    db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES ('m_0898', 'person', 'member', 'active', 'Invented Person', 0)"),
     // The mark at revision 3, naming mcp:notes.
     MARK('"mcp:desk"'), MARK('"mcp:other"'), MARK('"mcp:notes"'),
-    ACTION('ac_0897_notes', 'mcp.tool.call', 'mcp:notes'),
-    ACTION('ac_0897_desk', 'mcp.tool.call', 'mcp:desk'),
-    ACTION('ac_0897_shop', 'shopify.order.tag_add', 'shopify:store'),
+    ACTION('ac_0898_notes', 'mcp.tool.call', 'mcp:notes'),
+    ACTION('ac_0898_desk', 'mcp.tool.call', 'mcp:desk'),
+    ACTION('ac_0898_shop', 'shopify.order.tag_add', 'shopify:store'),
   ])
   schemaBefore = await schemaOf()
   rowsBefore = await rows()
-  const mine = migrations.filter(m => m.name.startsWith('0897_'))
-  expect(mine.map(m => m.name)).toEqual(['0897_outbox_mark_rev.sql'])
+  const mine = migrations.filter(m => m.name.startsWith('0898_'))
+  expect(mine.map(m => m.name)).toEqual(['0898_outbox_mark_rev.sql'])
   await applyD1Migrations(db, mine)
   schemaAfter = await schemaOf()
   rowsAfter = await rows()
 })
 
-describe('0897_outbox_mark_rev', () => {
+describe('0898_outbox_mark_rev', () => {
   it('adds the column, the insert trigger and the pin of stored rows, nothing else (failure 1)', () => {
     expect(statements.map(q => q.replace(/;$/, ''))).toEqual([
       'ALTER TABLE outbox_actions ADD COLUMN mark_rev INTEGER',
@@ -90,7 +90,7 @@ describe('0897_outbox_mark_rev', () => {
 
   it('keeps every action as it was, pinning only the connected tool\'s row the mark covers today (failure 2)', () => {
     expect(rowsBefore).toHaveLength(3)
-    const pins: Record<string, number | null> = { ac_0897_notes: 3, ac_0897_desk: null, ac_0897_shop: null }
+    const pins: Record<string, number | null> = { ac_0898_notes: 3, ac_0898_desk: null, ac_0898_shop: null }
     expect(rowsAfter).toEqual(rowsBefore.map(r => ({ ...r, mark_rev: pins[r.id as string] })))
   })
 
@@ -110,25 +110,25 @@ describe('0897_outbox_mark_rev', () => {
   })
 
   it('pins each new row as the outbox reads the mark, whichever insert made it (failure 4)', async () => {
-    await db.batch([ACTION('ac_0897_n2', 'mcp.tool.call', 'mcp:notes'), ACTION('ac_0897_d2', 'mcp.tool.call', 'mcp:desk'), ACTION('ac_0897_s2', 'shopify.order.tag_add', 'mcp:notes')])
-    expect([await pinOf('ac_0897_n2'), await pinOf('ac_0897_d2'), await pinOf('ac_0897_s2')]).toEqual([3, null, null])
+    await db.batch([ACTION('ac_0898_n2', 'mcp.tool.call', 'mcp:notes'), ACTION('ac_0898_d2', 'mcp.tool.call', 'mcp:desk'), ACTION('ac_0898_s2', 'shopify.order.tag_add', 'mcp:notes')])
+    expect([await pinOf('ac_0898_n2'), await pinOf('ac_0898_d2'), await pinOf('ac_0898_s2')]).toEqual([3, null, null])
     // An insert from a select (a batch's remainder is made that way) is pinned too.
     await db.prepare(
       `INSERT INTO outbox_actions (id, rev, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation, policy_rev,
          scope_json, scope_key, args_json, payload_hash, records, units, card_json, expires_at_ms, created_at_ms, updated_at_ms)
-       SELECT 'ac_0897_copy', rev, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation, policy_rev,
-         scope_json, 'k_copy', args_json, 'h_copy', records, units, card_json, expires_at_ms, created_at_ms, updated_at_ms FROM outbox_actions WHERE id = 'ac_0897_n2'`,
+       SELECT 'ac_0898_copy', rev, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation, policy_rev,
+         scope_json, 'k_copy', args_json, 'h_copy', records, units, card_json, expires_at_ms, created_at_ms, updated_at_ms FROM outbox_actions WHERE id = 'ac_0898_n2'`,
     ).run()
-    expect(await pinOf('ac_0897_copy')).toBe(3)
+    expect(await pinOf('ac_0898_copy')).toBe(3)
     // Saved again (a new revision), removed (stored null) and forged: pinned to the revision now, or to none.
     await MARK('"mcp:notes"').run()
-    await ACTION('ac_0897_n4', 'mcp.tool.call', 'mcp:notes').run()
+    await ACTION('ac_0898_n4', 'mcp.tool.call', 'mcp:notes').run()
     await MARK('null').run()
-    await ACTION('ac_0897_none', 'mcp.tool.call', 'mcp:notes').run()
+    await ACTION('ac_0898_none', 'mcp.tool.call', 'mcp:notes').run()
     await MARK('"mcp:notes" ').run()
-    await ACTION('ac_0897_forged', 'mcp.tool.call', 'mcp:notes').run()
-    expect([await pinOf('ac_0897_n4'), await pinOf('ac_0897_none'), await pinOf('ac_0897_forged')]).toEqual([4, null, null])
+    await ACTION('ac_0898_forged', 'mcp.tool.call', 'mcp:notes').run()
+    expect([await pinOf('ac_0898_n4'), await pinOf('ac_0898_none'), await pinOf('ac_0898_forged')]).toEqual([4, null, null])
     // Rows already there keep the revision they were made under.
-    expect(await pinOf('ac_0897_n2')).toBe(3)
+    expect(await pinOf('ac_0898_n2')).toBe(3)
   })
 })
