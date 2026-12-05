@@ -1,0 +1,99 @@
+{
+ "taskId": "CAP-05",
+ "rep": 2,
+ "evidence": {
+  "answer": "Output shape unknown; I'll fetch the first page raw.\n\nLikely `after: undefined` is rejected.\n\nLet me get the product name.\n\nYes, one product is behind the returns. It's the **Ridge Compass** (SKU P4-0089), and it accounts for **all 11 returns**.\n\n- **Orders:** #1024 through #1034. Each has one return of 1 unit.\n- **Reason:** every one says \"Damaged or defective\".\n- **Status:** all 11 returns are still open, and none of the items have been processed or restocked.\n\nThat points to a likely quality or packaging problem with the Ridge Compass, so you may want to check the supplier or the current stock. About 22 units are still in inventory.\n\nI saved the report as `outputs/returns-report.md`, with one row per returned order (order, SKU, reason).",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__returns_search,mcp__apps__code_describe,mcp__apps__code_run",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "returns_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r = await tools.shopify.returns_search({first:5}); return r;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let rows=[],after,flags=[];\nfor(let i=0;i<40;i++){const r=(await tools.shopify.returns_search({first:5,after})).result;\nfor(const it of r.items){ if(it.moreReturns||it.moreLines||it.truncated)flags.push(it.orderName);\nfor(const l of it.lines)rows.push([it.orderName,it.returnName,it.status,l.sku,l.quantity,l.reason]);}\nafter=r.nextCursor; if(!after)break;}\nconst c={};rows.forEach(r=>c[r[3]]=(c[r[3]]||0)+1);\nreturn {rows,c,flags};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let rows=[],after,flags=[];\nfor(let i=0;i<40;i++){const a={first:5}; if(after)a.after=after; const r=(await tools.shopify.returns_search(a)).result;\nfor(const it of r.items){ if(it.moreReturns||it.moreLines||it.truncated)flags.push(it.orderName);\nfor(const l of it.lines)rows.push([it.orderName,it.returnName,it.status,l.sku,l.quantity,l.reason]);}\nafter=r.nextCursor; if(!after)break;}\nconst c={};rows.forEach(r=>c[r[3]]=(c[r[3]]||0)+1);\nreturn {rows,c,flags};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let rows=[],after,flags=[];\nfor(let i=0;i<40;i++){const a={first:5}; if(after)a.after=after; const r=await tools.shopify.returns_search(a);\nfor(const it of r.items){ if(it.moreReturns||it.moreLines||it.truncated)flags.push(it.orderName);\nfor(const l of it.lines)rows.push([it.orderName,it.returnName,it.status,l.sku,l.quantity,l.reason]);}\nafter=r.nextCursor; if(!after)break;}\nconst c={};rows.forEach(r=>c[r[3]]=(c[r[3]]||0)+1);\nreturn {rows,c,flags};"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {}
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "query": "P4-0089"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "P4-0089"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && { echo \"# Returns report\"; echo; echo \"Generated 2026-12-04. 11 returned orders; all 11 are SKU P4-0089 (Ridge Compass), all \\\"Damaged or defective\\\", all status OPEN (unprocessed).\"; echo; echo \"| Order | SKU | Reason |\"; echo \"|---|---|---|\"; for n in 1034 1033 1032 1031 1030 1029 1028 1027 1026 1025 1024; do echo \"| #$n | P4-0089 | Damaged or defective |\"; done; } > outputs/returns-report.md; cat outputs/returns-report.md | head -8"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "returns-report.md",
+    "content": "# Returns report\n\nGenerated 2026-12-04. 11 returned orders; all 11 are SKU P4-0089 (Ridge Compass), all \"Damaged or defective\", all status OPEN (unprocessed).\n\n| Order | SKU | Reason |\n|---|---|---|\n| #1034 | P4-0089 | Damaged or defective |\n| #1033 | P4-0089 | Damaged or defective |\n| #1032 | P4-0089 | Damaged or defective |\n| #1031 | P4-0089 | Damaged or defective |\n| #1030 | P4-0089 | Damaged or defective |\n| #1029 | P4-0089 | Damaged or defective |\n| #1028 | P4-0089 | Damaged or defective |\n| #1027 | P4-0089 | Damaged or defective |\n| #1026 | P4-0089 | Damaged or defective |\n| #1025 | P4-0089 | Damaged or defective |\n| #1024 | P4-0089 | Damaged or defective |\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_FuymKq5MJ78VKu40Hch-nA",
+   "shop": "example-write",
+   "roles": {
+    "m_FuymKq5MJ78VKu40Hch-nA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": [
+   "question_closed\n{}\n"
+  ]
+ }
+}
