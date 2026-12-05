@@ -86,7 +86,9 @@ describe('the lag record (round 2: the gate signal measures from here)', () => {
   it('a failed hook sets it, a second failure keeps the first moment, a successful sync clears it', () => inAgent(async h => {
     createLagTable(h.sql)
     let failing = true
-    const hook = outboxPauseHook({ db: new Proxy(db, { get: (t, k) => (failing ? Reflect.get(broken, k) : Reflect.get(t, k)) }) as D1Database, sql: h.sql, notify: notices().notify })
+    // Forward with the real D1 as the receiver: its methods read private state, so a proxy `this` breaks them.
+    const real = (k: string | symbol): unknown => { const v = Reflect.get(db, k, db) as unknown; return typeof v === 'function' ? v.bind(db) : v }
+    const hook = outboxPauseHook({ db: new Proxy(db, { get: (_t, k) => (failing ? Reflect.get(broken, k) : real(k)) }) as D1Database, sql: h.sql, notify: notices().notify })
     h.core.registerPauseHook(hook)
     expect(lagSince(h.sql)).toBeNull()
     h.clock.now += 1_000
